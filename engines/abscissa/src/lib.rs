@@ -3,6 +3,7 @@
 //! Unified Symbolic, Variational, Proof-Carrying E-Graph, and Differentiable SSA IR Kernel.
 
 pub mod ast;
+pub mod complex;
 pub mod dataset_gen;
 pub mod diff;
 pub mod diff_geom;
@@ -12,6 +13,10 @@ pub mod parser;
 pub mod tape;
 
 pub use ast::{BinOp, Expr, UnaryOp};
+pub use complex::{
+    CauchyRiemannReport, Complex64, ComplexDual, check_cauchy_riemann,
+    winding_number_zeros_minus_poles,
+};
 pub use dataset_gen::{BatchSummary, DatasetGenConfig, DatasetGenerator, SampleKind, SplitMix64, SyntheticSample};
 pub use diff::{MechanicsDerivation, derive_euler_lagrange, differentiate};
 pub use diff_geom::{CompiledMetricTensor, FirstFundamentalForm, MetricSample, ParametricSurface3D, integrate_verified};
