@@ -26,6 +26,9 @@
       <button class="tab-btn" role="tab" aria-selected="false" data-tab="pendulum">
         <span class="tab-idx">03</span> Symplectic Pendulum Lab
       </button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="grchaos">
+        <span class="tab-idx">04</span> GR Black Hole &amp; Chaos
+      </button>
     </nav>
 
     <div class="status-badge">ZERO-DEPS · PURE HTML5 / CANVAS</div>
@@ -360,6 +363,137 @@
             Symplectic <strong>St&ouml;rmer-Verlet</strong> preserves the canonical 2-form
             <code>d&theta; &wedge; dp</code>, keeping Hamiltonian energy oscillation strictly bounded
             even at large <strong>&Delta;t</strong> where Explicit Euler spirals outward uncontrollably.
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <!-- ================================================================
+         TAB 4: SCHWARZSCHILD BLACK HOLE & HÉNON-HEILES CHAOS LAB
+         ================================================================ -->
+    <section id="panel-grchaos" class="lab-panel" role="tabpanel">
+      <div class="stage-card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Schwarzschild Black Hole Lensing &amp; H&eacute;non&ndash;Heiles Chaos Lab</h2>
+            <div class="card-subtitle">Axis 4 (Spissitude) &mdash; Equatorial Null Geodesics (r<sub>s</sub> = 2M, r<sub>ph</sub> = 1.5 r<sub>s</sub>) &amp; Yoshida-4 Poincar&eacute; Sections</div>
+          </div>
+          <div class="legend-row">
+            <span class="legend-item"><span class="swatch" style="background:#f59e0b"></span> Photon Sphere / Probe Ray</span>
+            <span class="legend-item"><span class="swatch" style="background:#38bdf8"></span> Escaping Ray</span>
+            <span class="legend-item"><span class="swatch" style="background:#fb7185"></span> Captured Ray (|b| &lt; b<sub>crit</sub>)</span>
+          </div>
+        </div>
+
+        <div class="dual-stage-grid">
+          <div class="sub-canvas-box">
+            <canvas id="gr-blackhole-canvas"></canvas>
+            <div class="sub-canvas-label">Schwarzschild Null Geodesics &mdash; Click to Set b/M</div>
+            <div id="gr-hud" class="canvas-overlay-hud">
+              b<sub>crit</sub> = 3&radic;3 M &approx; 5.196 M &middot; Click canvas to aim probe photon
+            </div>
+          </div>
+          <div class="sub-canvas-box">
+            <canvas id="chaos-henon-canvas"></canvas>
+            <div id="chaos-canvas-label" class="sub-canvas-label">H&eacute;non&ndash;Heiles Poincar&eacute; Section (x = 0, p<sub>x</sub> &gt; 0)</div>
+            <div id="chaos-hud" class="canvas-overlay-hud">
+              Yoshida-4 symplectic tangent map &middot; Regular KAM tori vs Chaotic sea
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <aside class="inspector-card">
+        <div class="card-header">
+          <h3 class="card-title">Relativity &amp; Chaos Inspector</h3>
+          <span class="card-subtitle">GR + Lyapunov</span>
+        </div>
+        <div class="inspector-body">
+          <div>
+            <div class="section-label">Schwarzschild Null-Geodesic Raytracer</div>
+            <div class="control-group">
+              <div class="slider-row">
+                <div class="slider-head">
+                  <span>Probe Impact Parameter (b / M)</span>
+                  <span id="gr-b-val" class="val">5.60 M</span>
+                </div>
+                <input id="gr-b-slider" type="range" min="1.0" max="10.5" step="0.05" value="5.60" />
+              </div>
+
+              <div class="slider-row">
+                <div class="slider-head">
+                  <span>Lensing Bundle Rays</span>
+                  <span id="gr-bundle-val" class="val">15 rays</span>
+                </div>
+                <input id="gr-bundle-count" type="range" min="5" max="25" step="2" value="15" />
+              </div>
+
+              <label class="toggle-row" for="gr-show-bundle">
+                <span>Show Multi-Ray Lensing Bundle</span>
+                <input id="gr-show-bundle" type="checkbox" checked />
+              </label>
+            </div>
+          </div>
+
+          <div class="metrics-grid">
+            <div class="metric-tile">
+              <div class="m-label">Probe Fate</div>
+              <div id="metric-gr-fate" class="m-val emerald">ESCAPED</div>
+            </div>
+            <div class="metric-tile">
+              <div class="m-label">Deflection &Delta;&phi;</div>
+              <div id="metric-gr-deflect" class="m-val amber">0.00&deg;</div>
+            </div>
+            <div class="metric-tile">
+              <div class="m-label">Closest Approach</div>
+              <div id="metric-gr-rmin" class="m-val cyan">0.00 M</div>
+            </div>
+            <div class="metric-tile">
+              <div class="m-label">Critical b<sub>crit</sub></div>
+              <div id="metric-gr-bcrit" class="m-val">5.196 M</div>
+            </div>
+          </div>
+
+          <div>
+            <div class="section-label">H&eacute;non&ndash;Heiles Dynamical Regime</div>
+            <div class="preset-grid">
+              <button class="preset-btn active" data-hh="regular">
+                <span class="eq">E = 1/12 &approx; 0.0833 (Regular)</span>
+                <span class="desc">Integrable KAM invariant tori, Benettin MLE &approx; 0</span>
+              </button>
+              <button class="preset-btn" data-hh="mixed">
+                <span class="eq">E = 1/8 = 0.1250 (Mixed)</span>
+                <span class="desc">Resonant stability islands surrounded by chaotic web</span>
+              </button>
+              <button class="preset-btn" data-hh="chaotic">
+                <span class="eq">E = 1/6 &approx; 0.1667 (Chaotic)</span>
+                <span class="desc">Ergodic chaotic sea, positive Lyapunov exponent (&lambda; &gt; 0.02)</span>
+              </button>
+            </div>
+          </div>
+
+          <label class="toggle-row" for="hh-show-poincare">
+            <span>Poincar&eacute; Section (Off = 2D Orbit)</span>
+            <input id="hh-show-poincare" type="checkbox" checked />
+          </label>
+
+          <div class="metrics-grid">
+            <div class="metric-tile">
+              <div class="m-label">Energy H</div>
+              <div id="metric-hh-energy" class="m-val cyan">0.0833</div>
+            </div>
+            <div class="metric-tile">
+              <div class="m-label">Benettin MLE &lambda;</div>
+              <div id="metric-hh-mle" class="m-val emerald">0.0000</div>
+            </div>
+            <div class="metric-tile">
+              <div class="m-label">Yoshida-4 |&Delta;E|</div>
+              <div id="metric-hh-drift" class="m-val">0.00e+0</div>
+            </div>
+            <div class="metric-tile">
+              <div class="m-label">Section Crossings</div>
+              <div id="metric-hh-crossings" class="m-val amber">0</div>
+            </div>
           </div>
         </div>
       </aside>

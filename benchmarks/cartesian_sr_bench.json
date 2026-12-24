@@ -1,0 +1,934 @@
+{
+  "benchmark_name": "Cartesian-SR-Bench",
+  "version": "1.0.0",
+  "description": "Held-out 24-problem neuro-symbolic verification benchmark spanning Classical Physics/Feynman formulas, Implicit 2D curves (including zero-sign-change), and Differential PDE/Hamiltonian physics laws.",
+  "vocab_size": 292,
+  "num_problems": 24,
+  "track_counts": {
+    "classical_physics": 8,
+    "implicit_2d": 8,
+    "differential_physics": 8
+  },
+  "problems": [
+    {
+      "id": "phys_01_kinetic_energy",
+      "track": "classical_physics",
+      "name": "Kinetic Energy E_k = 0.5*m*v^2",
+      "task": "<TASK:DATA_REG>",
+      "infix": "1.25 * x^2",
+      "template_prefix": [
+        "OP:*",
+        "VAR:c0",
+        "OP:sq",
+        "VAR:x"
+      ],
+      "true_params": [
+        1.25
+      ],
+      "domain": [
+        -3.0,
+        3.0
+      ],
+      "ground_truth_prefix": [
+        "OP:*",
+        "NUM:1.25",
+        "OP:sq",
+        "VAR:x"
+      ],
+      "ground_truth_token_count": 10
+    },
+    {
+      "id": "phys_02_harmonic_potential",
+      "track": "classical_physics",
+      "name": "Displaced Harmonic Potential V = 0.5*k*(x - x0)^2",
+      "task": "<TASK:DATA_REG>",
+      "infix": "1.75 * (x - 0.6)^2",
+      "template_prefix": [
+        "OP:*",
+        "VAR:c0",
+        "OP:sq",
+        "OP:-",
+        "VAR:x",
+        "VAR:c1"
+      ],
+      "true_params": [
+        1.75,
+        0.6000000000000001
+      ],
+      "domain": [
+        -2.5,
+        3.5
+      ],
+      "ground_truth_prefix": [
+        "OP:*",
+        "NUM:1.75",
+        "OP:sq",
+        "OP:-",
+        "VAR:x",
+        "NUM:0.6"
+      ],
+      "ground_truth_token_count": 15
+    },
+    {
+      "id": "phys_03_coulomb_potential",
+      "track": "classical_physics",
+      "name": "Softened Coulomb Potential V = k / sqrt(x^2 + a^2)",
+      "task": "<TASK:DATA_REG>",
+      "infix": "3.2 / sqrt(x^2 + 0.8)",
+      "template_prefix": [
+        "OP:/",
+        "VAR:c0",
+        "OP:sqrt",
+        "OP:+",
+        "OP:sq",
+        "VAR:x",
+        "VAR:c1"
+      ],
+      "true_params": [
+        3.2,
+        0.8
+      ],
+      "domain": [
+        -3.5,
+        3.5
+      ],
+      "ground_truth_prefix": [
+        "OP:/",
+        "NUM:3.2",
+        "OP:sqrt",
+        "OP:+",
+        "OP:sq",
+        "VAR:x",
+        "NUM:0.8"
+      ],
+      "ground_truth_token_count": 16
+    },
+    {
+      "id": "phys_04_damped_oscillation",
+      "track": "classical_physics",
+      "name": "Damped Harmonic Oscillation A*exp(-g*t)*cos(w*t)",
+      "task": "<TASK:DATA_REG>",
+      "infix": "2.4 * exp(-0.45 * x) * cos(2.1 * x)",
+      "template_prefix": [
+        "OP:*",
+        "OP:*",
+        "VAR:c0",
+        "OP:exp",
+        "OP:neg",
+        "OP:*",
+        "VAR:c1",
+        "VAR:x",
+        "OP:cos",
+        "OP:*",
+        "VAR:c2",
+        "VAR:x"
+      ],
+      "true_params": [
+        2.4,
+        0.45,
+        2.1
+      ],
+      "domain": [
+        0.1,
+        4.0
+      ],
+      "ground_truth_prefix": [
+        "OP:*",
+        "OP:*",
+        "NUM:2.4",
+        "OP:exp",
+        "OP:neg",
+        "OP:*",
+        "NUM:0.45",
+        "VAR:x",
+        "OP:cos",
+        "OP:*",
+        "NUM:2.1",
+        "VAR:x"
+      ],
+      "ground_truth_token_count": 24
+    },
+    {
+      "id": "phys_05_lorentz_gamma",
+      "track": "classical_physics",
+      "name": "Relativistic Lorentz Factor 1 / sqrt(1 - (v/c)^2)",
+      "task": "<TASK:DATA_REG>",
+      "infix": "1 / sqrt(1 - 0.8 * x^2)",
+      "template_prefix": [
+        "OP:/",
+        "INT:1",
+        "OP:sqrt",
+        "OP:-",
+        "INT:1",
+        "OP:*",
+        "VAR:c0",
+        "OP:sq",
+        "VAR:x"
+      ],
+      "true_params": [
+        0.8
+      ],
+      "domain": [
+        -0.9,
+        0.9
+      ],
+      "ground_truth_prefix": [
+        "OP:/",
+        "INT:1",
+        "OP:sqrt",
+        "OP:-",
+        "INT:1",
+        "OP:*",
+        "NUM:0.8",
+        "OP:sq",
+        "VAR:x"
+      ],
+      "ground_truth_token_count": 15
+    },
+    {
+      "id": "phys_06_gaussian_packet",
+      "track": "classical_physics",
+      "name": "Gaussian Wavepacket A*exp(-b*(x - x0)^2)",
+      "task": "<TASK:DATA_REG>",
+      "infix": "2.2 * exp(-0.75 * (x - (-0.5))^2)",
+      "template_prefix": [
+        "OP:*",
+        "VAR:c0",
+        "OP:exp",
+        "OP:neg",
+        "OP:*",
+        "VAR:c1",
+        "OP:sq",
+        "OP:-",
+        "VAR:x",
+        "VAR:c2"
+      ],
+      "true_params": [
+        2.2,
+        0.75,
+        -0.5
+      ],
+      "domain": [
+        -3.0,
+        2.5
+      ],
+      "ground_truth_prefix": [
+        "OP:*",
+        "NUM:2.2",
+        "OP:exp",
+        "OP:neg",
+        "OP:*",
+        "NUM:0.75",
+        "OP:sq",
+        "OP:-",
+        "VAR:x",
+        "NUM:-0.5"
+      ],
+      "ground_truth_token_count": 22
+    },
+    {
+      "id": "phys_07_planck_radiance",
+      "track": "classical_physics",
+      "name": "Planck Blackbody Radiance a*x^3 / (exp(b*x) - 1)",
+      "task": "<TASK:DATA_REG>",
+      "infix": "(2.5 * x^3) / (exp(1.2 * x) - 1)",
+      "template_prefix": [
+        "OP:/",
+        "OP:*",
+        "VAR:c0",
+        "OP:^",
+        "VAR:x",
+        "INT:3",
+        "OP:-",
+        "OP:exp",
+        "OP:*",
+        "VAR:c1",
+        "VAR:x",
+        "INT:1"
+      ],
+      "true_params": [
+        2.5,
+        1.2
+      ],
+      "domain": [
+        0.4,
+        4.5
+      ],
+      "ground_truth_prefix": [
+        "OP:/",
+        "OP:*",
+        "NUM:2.5",
+        "OP:^",
+        "VAR:x",
+        "INT:3",
+        "OP:-",
+        "OP:exp",
+        "OP:*",
+        "NUM:1.2",
+        "VAR:x",
+        "INT:1"
+      ],
+      "ground_truth_token_count": 21
+    },
+    {
+      "id": "phys_08_hooke_anharmonic",
+      "track": "classical_physics",
+      "name": "Anharmonic Hooke Restoring Force -(k*x + a*x^3)",
+      "task": "<TASK:DATA_REG>",
+      "infix": "-(2.6 * x + 0.35 * x^3)",
+      "template_prefix": [
+        "OP:neg",
+        "OP:+",
+        "OP:*",
+        "VAR:c0",
+        "VAR:x",
+        "OP:*",
+        "VAR:c1",
+        "OP:^",
+        "VAR:x",
+        "INT:3"
+      ],
+      "true_params": [
+        2.6,
+        0.35000000000000003
+      ],
+      "domain": [
+        -2.5,
+        2.5
+      ],
+      "ground_truth_prefix": [
+        "OP:neg",
+        "OP:+",
+        "OP:*",
+        "NUM:2.6",
+        "VAR:x",
+        "OP:*",
+        "NUM:0.35",
+        "OP:^",
+        "VAR:x",
+        "INT:3"
+      ],
+      "ground_truth_token_count": 19
+    },
+    {
+      "id": "imp_01_double_root_circle",
+      "track": "implicit_2d",
+      "name": "Zero-Sign-Change Double-Root Circle (x^2 + y^2 - 9)^2 = 0",
+      "task": "<TASK:IMPLICIT_2D>",
+      "infix": "(x^2 + y^2 - 9)^2 = 0",
+      "template_prefix": [
+        "OP:sq",
+        "OP:-",
+        "OP:+",
+        "OP:sq",
+        "VAR:x",
+        "OP:sq",
+        "VAR:y",
+        "VAR:c0"
+      ],
+      "true_params": [
+        9.0
+      ],
+      "domain": [
+        -3.5,
+        3.5
+      ],
+      "ground_truth_prefix": [
+        "OP:sq",
+        "OP:-",
+        "OP:+",
+        "OP:sq",
+        "VAR:x",
+        "OP:sq",
+        "VAR:y",
+        "INT:9"
+      ],
+      "ground_truth_token_count": 11
+    },
+    {
+      "id": "imp_02_bernoulli_lemniscate",
+      "track": "implicit_2d",
+      "name": "Bernoulli Lemniscate (x^2 + y^2)^2 - 8*(x^2 - y^2) = 0",
+      "task": "<TASK:IMPLICIT_2D>",
+      "infix": "(x^2 + y^2)^2 - 8 * (x^2 - y^2) = 0",
+      "template_prefix": [
+        "OP:-",
+        "OP:sq",
+        "OP:+",
+        "OP:sq",
+        "VAR:x",
+        "OP:sq",
+        "VAR:y",
+        "OP:*",
+        "VAR:c0",
+        "OP:-",
+        "OP:sq",
+        "VAR:x",
+        "OP:sq",
+        "VAR:y"
+      ],
+      "true_params": [
+        8.0
+      ],
+      "domain": [
+        -3.2,
+        3.2
+      ],
+      "ground_truth_prefix": [
+        "OP:-",
+        "OP:sq",
+        "OP:+",
+        "OP:sq",
+        "VAR:x",
+        "OP:sq",
+        "VAR:y",
+        "OP:*",
+        "INT:8",
+        "OP:-",
+        "OP:sq",
+        "VAR:x",
+        "OP:sq",
+        "VAR:y"
+      ],
+      "ground_truth_token_count": 17
+    },
+    {
+      "id": "imp_03_ellipse",
+      "track": "implicit_2d",
+      "name": "Canonical Ellipse 0.25*x^2 + 0.64*y^2 - 1 = 0",
+      "task": "<TASK:IMPLICIT_2D>",
+      "infix": "0.25 * x^2 + 0.64 * y^2 - 1 = 0",
+      "template_prefix": [
+        "OP:-",
+        "OP:+",
+        "OP:*",
+        "VAR:c0",
+        "OP:sq",
+        "VAR:x",
+        "OP:*",
+        "VAR:c1",
+        "OP:sq",
+        "VAR:y",
+        "INT:1"
+      ],
+      "true_params": [
+        0.25,
+        0.6400000000000001
+      ],
+      "domain": [
+        -2.5,
+        2.5
+      ],
+      "ground_truth_prefix": [
+        "OP:-",
+        "OP:+",
+        "OP:*",
+        "NUM:0.25",
+        "OP:sq",
+        "VAR:x",
+        "OP:*",
+        "NUM:0.64",
+        "OP:sq",
+        "VAR:y",
+        "INT:1"
+      ],
+      "ground_truth_token_count": 20
+    },
+    {
+      "id": "imp_04_hyperbola",
+      "track": "implicit_2d",
+      "name": "Hyperbola 0.5*x^2 - 0.8*y^2 - 1 = 0",
+      "task": "<TASK:IMPLICIT_2D>",
+      "infix": "0.5 * x^2 - 0.8 * y^2 - 1 = 0",
+      "template_prefix": [
+        "OP:-",
+        "OP:-",
+        "OP:*",
+        "VAR:c0",
+        "OP:sq",
+        "VAR:x",
+        "OP:*",
+        "VAR:c1",
+        "OP:sq",
+        "VAR:y",
+        "INT:1"
+      ],
+      "true_params": [
+        0.5,
+        0.8
+      ],
+      "domain": [
+        -3.5,
+        3.5
+      ],
+      "ground_truth_prefix": [
+        "OP:-",
+        "OP:-",
+        "OP:*",
+        "NUM:0.5",
+        "OP:sq",
+        "VAR:x",
+        "OP:*",
+        "NUM:0.8",
+        "OP:sq",
+        "VAR:y",
+        "INT:1"
+      ],
+      "ground_truth_token_count": 20
+    },
+    {
+      "id": "imp_05_folium_descartes",
+      "track": "implicit_2d",
+      "name": "Folium of Descartes x^3 + y^3 - 3*x*y = 0",
+      "task": "<TASK:IMPLICIT_2D>",
+      "infix": "x^3 + y^3 - 3 * x * y = 0",
+      "template_prefix": [
+        "OP:-",
+        "OP:+",
+        "OP:^",
+        "VAR:x",
+        "INT:3",
+        "OP:^",
+        "VAR:y",
+        "INT:3",
+        "OP:*",
+        "VAR:c0",
+        "OP:*",
+        "VAR:x",
+        "VAR:y"
+      ],
+      "true_params": [
+        3.0
+      ],
+      "domain": [
+        -2.5,
+        2.5
+      ],
+      "ground_truth_prefix": [
+        "OP:-",
+        "OP:+",
+        "OP:^",
+        "VAR:x",
+        "INT:3",
+        "OP:^",
+        "VAR:y",
+        "INT:3",
+        "OP:*",
+        "INT:3",
+        "OP:*",
+        "VAR:x",
+        "VAR:y"
+      ],
+      "ground_truth_token_count": 16
+    },
+    {
+      "id": "imp_06_elliptic_curve",
+      "track": "implicit_2d",
+      "name": "Weierstrass Elliptic Curve y^2 - (x^3 - 2*x + 1.5) = 0",
+      "task": "<TASK:IMPLICIT_2D>",
+      "infix": "y^2 - (x^3 + (-2)*x + 1.5) = 0",
+      "template_prefix": [
+        "OP:-",
+        "OP:sq",
+        "VAR:y",
+        "OP:+",
+        "OP:+",
+        "OP:^",
+        "VAR:x",
+        "INT:3",
+        "OP:*",
+        "VAR:c0",
+        "VAR:x",
+        "VAR:c1"
+      ],
+      "true_params": [
+        -2.0,
+        1.5
+      ],
+      "domain": [
+        -2.2,
+        2.5
+      ],
+      "ground_truth_prefix": [
+        "OP:-",
+        "OP:sq",
+        "VAR:y",
+        "OP:+",
+        "OP:+",
+        "OP:^",
+        "VAR:x",
+        "INT:3",
+        "OP:*",
+        "INT:-2",
+        "VAR:x",
+        "NUM:1.5"
+      ],
+      "ground_truth_token_count": 18
+    },
+    {
+      "id": "imp_07_trig_contour",
+      "track": "implicit_2d",
+      "name": "Periodic Trig Contour sin(1.2*x) + cos(1.5*y) - 0.35 = 0",
+      "task": "<TASK:IMPLICIT_2D>",
+      "infix": "sin(1.2 * x) + cos(1.5 * y) - 0.35 = 0",
+      "template_prefix": [
+        "OP:-",
+        "OP:+",
+        "OP:sin",
+        "OP:*",
+        "VAR:c0",
+        "VAR:x",
+        "OP:cos",
+        "OP:*",
+        "VAR:c1",
+        "VAR:y",
+        "VAR:c2"
+      ],
+      "true_params": [
+        1.2,
+        1.5,
+        0.35000000000000003
+      ],
+      "domain": [
+        -2.5,
+        2.5
+      ],
+      "ground_truth_prefix": [
+        "OP:-",
+        "OP:+",
+        "OP:sin",
+        "OP:*",
+        "NUM:1.2",
+        "VAR:x",
+        "OP:cos",
+        "OP:*",
+        "NUM:1.5",
+        "VAR:y",
+        "NUM:0.35"
+      ],
+      "ground_truth_token_count": 23
+    },
+    {
+      "id": "imp_08_hyperbolic_sine_web",
+      "track": "implicit_2d",
+      "name": "Hyperbolic Sine Contour sin(0.8*x*y) - 0.25 = 0",
+      "task": "<TASK:IMPLICIT_2D>",
+      "infix": "sin(0.8 * x * y) - 0.25 = 0",
+      "template_prefix": [
+        "OP:-",
+        "OP:sin",
+        "OP:*",
+        "VAR:c0",
+        "OP:*",
+        "VAR:x",
+        "VAR:y",
+        "VAR:c1"
+      ],
+      "true_params": [
+        0.8,
+        0.25
+      ],
+      "domain": [
+        -2.5,
+        2.5
+      ],
+      "ground_truth_prefix": [
+        "OP:-",
+        "OP:sin",
+        "OP:*",
+        "NUM:0.8",
+        "OP:*",
+        "VAR:x",
+        "VAR:y",
+        "NUM:0.25"
+      ],
+      "ground_truth_token_count": 17
+    },
+    {
+      "id": "law_01_heat_pde",
+      "track": "differential_physics",
+      "name": "1D Heat Diffusion PDE u_t = 0.65 * u_xx",
+      "task": "<TASK:PDE_DISCOVER>",
+      "infix": "u_t = 0.65 * diff_x(diff_x(y))",
+      "template_prefix": [
+        "OP:*",
+        "VAR:c0",
+        "OP:diff_x",
+        "OP:diff_x",
+        "VAR:y"
+      ],
+      "true_params": [
+        0.65
+      ],
+      "law_kind": "heat_pde",
+      "ground_truth_prefix": [
+        "OP:*",
+        "NUM:0.65",
+        "OP:diff_x",
+        "OP:diff_x",
+        "VAR:y"
+      ],
+      "ground_truth_token_count": 11
+    },
+    {
+      "id": "law_02_wave_pde",
+      "track": "differential_physics",
+      "name": "1D Linear Wave PDE u_tt = 2.25 * u_xx",
+      "task": "<TASK:PDE_DISCOVER>",
+      "infix": "u_tt = 2.25 * diff_x(diff_x(y))",
+      "template_prefix": [
+        "OP:*",
+        "VAR:c0",
+        "OP:diff_x",
+        "OP:diff_x",
+        "VAR:y"
+      ],
+      "true_params": [
+        2.25
+      ],
+      "law_kind": "wave_pde",
+      "ground_truth_prefix": [
+        "OP:*",
+        "NUM:2.25",
+        "OP:diff_x",
+        "OP:diff_x",
+        "VAR:y"
+      ],
+      "ground_truth_token_count": 11
+    },
+    {
+      "id": "law_03_burgers_pde",
+      "track": "differential_physics",
+      "name": "1D Viscous Burgers PDE u_t = 0.45*u_xx - 1.0*u*u_x",
+      "task": "<TASK:PDE_DISCOVER>",
+      "infix": "u_t = 0.45 * diff_x(diff_x(y)) - 1.0 * y * diff_x(y)",
+      "template_prefix": [
+        "OP:-",
+        "OP:*",
+        "VAR:c0",
+        "OP:diff_x",
+        "OP:diff_x",
+        "VAR:y",
+        "OP:*",
+        "VAR:c1",
+        "OP:*",
+        "VAR:y",
+        "OP:diff_x",
+        "VAR:y"
+      ],
+      "true_params": [
+        0.45,
+        1.0
+      ],
+      "law_kind": "burgers_pde",
+      "ground_truth_prefix": [
+        "OP:-",
+        "OP:*",
+        "NUM:0.45",
+        "OP:diff_x",
+        "OP:diff_x",
+        "VAR:y",
+        "OP:*",
+        "INT:1",
+        "OP:*",
+        "VAR:y",
+        "OP:diff_x",
+        "VAR:y"
+      ],
+      "ground_truth_token_count": 18
+    },
+    {
+      "id": "law_04_klein_gordon_pde",
+      "track": "differential_physics",
+      "name": "1D Klein-Gordon PDE u_tt = 1.8*u_xx - 1.2*u",
+      "task": "<TASK:PDE_DISCOVER>",
+      "infix": "u_tt = 1.8 * diff_x(diff_x(y)) - 1.2 * y",
+      "template_prefix": [
+        "OP:-",
+        "OP:*",
+        "VAR:c0",
+        "OP:diff_x",
+        "OP:diff_x",
+        "VAR:y",
+        "OP:*",
+        "VAR:c1",
+        "VAR:y"
+      ],
+      "true_params": [
+        1.8,
+        1.2
+      ],
+      "law_kind": "klein_gordon_pde",
+      "ground_truth_prefix": [
+        "OP:-",
+        "OP:*",
+        "NUM:1.8",
+        "OP:diff_x",
+        "OP:diff_x",
+        "VAR:y",
+        "OP:*",
+        "NUM:1.2",
+        "VAR:y"
+      ],
+      "ground_truth_token_count": 18
+    },
+    {
+      "id": "law_05_pendulum_hamiltonian",
+      "track": "differential_physics",
+      "name": "Nonlinear Pendulum Hamiltonian H = 0.5*p^2 + 9.81*(1 - cos(q))",
+      "task": "<TASK:LAGRANGIAN>",
+      "infix": "0.5 * p^2 + 9.81 * (1 - cos(q))",
+      "template_prefix": [
+        "OP:+",
+        "OP:*",
+        "NUM:0.5",
+        "OP:sq",
+        "VAR:p",
+        "OP:*",
+        "VAR:c0",
+        "OP:-",
+        "INT:1",
+        "OP:cos",
+        "VAR:q"
+      ],
+      "true_params": [
+        9.81
+      ],
+      "law_kind": "pendulum_hamiltonian",
+      "ground_truth_prefix": [
+        "OP:+",
+        "OP:*",
+        "NUM:0.5",
+        "OP:sq",
+        "VAR:p",
+        "OP:*",
+        "NUM:9.81",
+        "OP:-",
+        "INT:1",
+        "OP:cos",
+        "VAR:q"
+      ],
+      "ground_truth_token_count": 20
+    },
+    {
+      "id": "law_06_harmonic_hamiltonian",
+      "track": "differential_physics",
+      "name": "Harmonic Oscillator Hamiltonian H = 0.5*p^2 + 2.5*q^2",
+      "task": "<TASK:LAGRANGIAN>",
+      "infix": "0.5 * p^2 + 2.5 * q^2",
+      "template_prefix": [
+        "OP:+",
+        "OP:*",
+        "NUM:0.5",
+        "OP:sq",
+        "VAR:p",
+        "OP:*",
+        "VAR:c0",
+        "OP:sq",
+        "VAR:q"
+      ],
+      "true_params": [
+        2.5
+      ],
+      "law_kind": "harmonic_hamiltonian",
+      "ground_truth_prefix": [
+        "OP:+",
+        "OP:*",
+        "NUM:0.5",
+        "OP:sq",
+        "VAR:p",
+        "OP:*",
+        "NUM:2.5",
+        "OP:sq",
+        "VAR:q"
+      ],
+      "ground_truth_token_count": 18
+    },
+    {
+      "id": "law_07_duffing_hamiltonian",
+      "track": "differential_physics",
+      "name": "Anharmonic Duffing Hamiltonian H = 0.5*p^2 + 1.5*q^2 + 0.6*q^4",
+      "task": "<TASK:LAGRANGIAN>",
+      "infix": "0.5 * p^2 + 1.5 * q^2 + 0.6 * q^4",
+      "template_prefix": [
+        "OP:+",
+        "OP:*",
+        "NUM:0.5",
+        "OP:sq",
+        "VAR:p",
+        "OP:+",
+        "OP:*",
+        "VAR:c0",
+        "OP:sq",
+        "VAR:q",
+        "OP:*",
+        "VAR:c1",
+        "OP:^",
+        "VAR:q",
+        "INT:4"
+      ],
+      "true_params": [
+        1.5,
+        0.6000000000000001
+      ],
+      "law_kind": "duffing_hamiltonian",
+      "ground_truth_prefix": [
+        "OP:+",
+        "OP:*",
+        "NUM:0.5",
+        "OP:sq",
+        "VAR:p",
+        "OP:+",
+        "OP:*",
+        "NUM:1.5",
+        "OP:sq",
+        "VAR:q",
+        "OP:*",
+        "NUM:0.6",
+        "OP:^",
+        "VAR:q",
+        "INT:4"
+      ],
+      "ground_truth_token_count": 27
+    },
+    {
+      "id": "law_08_kepler_effective_potential",
+      "track": "differential_physics",
+      "name": "Kepler Effective Radial Potential V_eff(r) = -4.0/r + 1.8/r^2",
+      "task": "<TASK:LAGRANGIAN>",
+      "infix": "-(4.0 / x) + 1.8 / x^2",
+      "template_prefix": [
+        "OP:+",
+        "OP:neg",
+        "OP:/",
+        "VAR:c0",
+        "VAR:x",
+        "OP:/",
+        "VAR:c1",
+        "OP:sq",
+        "VAR:x"
+      ],
+      "true_params": [
+        4.0,
+        1.8
+      ],
+      "law_kind": "kepler_potential",
+      "domain": [
+        0.5,
+        5.0
+      ],
+      "ground_truth_prefix": [
+        "OP:+",
+        "OP:neg",
+        "OP:/",
+        "INT:4",
+        "VAR:x",
+        "OP:/",
+        "NUM:1.8",
+        "OP:sq",
+        "VAR:x"
+      ],
+      "ground_truth_token_count": 15
+    }
+  ]
+}
