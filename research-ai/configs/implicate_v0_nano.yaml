@@ -1,4 +1,4 @@
-# Implicate-v0 (Nano): From-Scratch Proof-of-Life Configuration (~15M params)
+# Implicate-v0 (Nano): baseline configuration (~15M parameters)
 experiment_name: implicate_v0_nano
 seed: 2026
 
@@ -9,7 +9,7 @@ storage:
 
 model:
   architecture: CartesiaNet-v0
-  pretrained_weights: null # STRICTLY FROM SCRATCH
+  pretrained_weights: null # random initialization (tabula rasa)
   d_model: 256
   n_heads: 8
   enc_layers: 4

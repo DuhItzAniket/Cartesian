@@ -1,1 +1,1 @@
-"""Project Cartesian — Axis 6 (`Implicate`) From-Scratch Neuro-Symbolic AI Package."""
+"""Project Cartesian — Axis 6 (`Implicate`) neuro-symbolic modeling package."""

@@ -1,7 +1,6 @@
-"""100% From-Scratch Physics PDE & Hamiltonian Discovery Synthetic Data Factory.
+"""Physics PDE and Hamiltonian discovery synthetic data factory for Project Cartesian.
 
-ZERO external datasets. ZERO pretrained weights.
-Generates mathematically verified spatio-temporal PDE & symplectic ODE trajectories
+Generates verified spatio-temporal PDE and symplectic ODE trajectories
 augmented with `FoundPDE`-style finite-difference spatial/temporal derivative features
 and spectral DFT signatures, paired with canonical symbolic prefix tokens for
 `CartesiaNetV0` (`<TASK:PDE_DISCOVER>` and `<TASK:LAGRANGIAN>`).
@@ -691,7 +690,7 @@ def run_smoke_test() -> None:
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Project Cartesian From-Scratch Physics PDE & Hamiltonian Discovery Data Factory."
+        description="Project Cartesian physics PDE and Hamiltonian synthetic data factory."
     )
     parser.add_argument("--smoke-test", action="store_true", help="Run 60-sample verified PDE/ODE smoke test.")
     parser.add_argument("--dataset-id", default="physics_pde_v0_nano", help="Dataset identifier in vault.")

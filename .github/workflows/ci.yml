@@ -159,7 +159,7 @@ jobs:
           fi
 
   python-implicate:
-    name: Python Implicate AI (From-Scratch Verification)
+    name: Python Implicate & Benchmarks
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository (SHA-256 git)
@@ -183,7 +183,7 @@ jobs:
       - name: Verify Implicate Math Tokenizer & Grammar Mask
         run: python3 research-ai/cartesian_ai/tokenizer.py
 
-      - name: Run Synthetic Data Factories, Native Exporter & Trainer Dry-Run
+      - name: Run Synthetic Data Factories, Native Bridge/Exporter, Trainer Dry-Run & Benchmarks
         run: |
           if [ -f research-ai/cartesian_ai/data_factory.py ]; then
             python3 research-ai/cartesian_ai/data_factory.py --smoke-test
@@ -193,6 +193,9 @@ jobs:
           fi
           if [ -f research-ai/cartesian_ai/export_native.py ]; then
             python3 research-ai/cartesian_ai/export_native.py --self-test
+          fi
+          if [ -f research-ai/cartesian_ai/native_bridge.py ]; then
+            python3 research-ai/cartesian_ai/native_bridge.py --self-test
           fi
           if [ -f research-ai/cartesian_ai/train.py ]; then
             python3 research-ai/cartesian_ai/train.py --dry-run

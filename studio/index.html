@@ -75,7 +75,7 @@
             <div class="preset-grid">
               <button class="preset-btn active" data-preset="double-circle">
                 <span class="eq">(x&sup2; + y&sup2; - 9)&sup2; = 0</span>
-                <span class="desc">Non-negative double root (no sign change — Marching Squares fails!)</span>
+                <span class="desc">Non-negative double root (no sign change; Marching Squares omits the locus)</span>
               </button>
               <button class="preset-btn" data-preset="sin-xy">
                 <span class="eq">sin(x &middot; y) = 0</span>
@@ -266,7 +266,7 @@
           </div>
           <div class="legend-row">
             <span class="legend-item"><span class="swatch" style="background:#38bdf8"></span> Symplectic St&ouml;rmer-Verlet</span>
-            <span class="legend-item"><span class="swatch" style="background:#fb7185"></span> Explicit Euler (Drifts!)</span>
+            <span class="legend-item"><span class="swatch" style="background:#fb7185"></span> Explicit Euler (non-symplectic)</span>
           </div>
         </div>
 

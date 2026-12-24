@@ -1,6 +1,6 @@
-"""100% From-Scratch Resumable PyTorch Trainer for `CartesiaNetV0` (`Implicate`).
+"""Resumable PyTorch trainer for `CartesiaNetV0` (`Implicate`).
 
-STRICT RULE: Zero pretrained weights. All parameters are initialized strictly from scratch.
+Parameters are randomly initialized (tabula rasa; `pretrained_weights: null`).
 Features:
   - AdamW (decoupled weight decay) + linear warmup + cosine annealing LR schedule
   - Gradient clipping + AMP (`bf16`/`fp16` on CUDA, `fp32` on CPU)
@@ -156,12 +156,12 @@ def load_config(path: Path) -> Dict[str, Any]:
     if not isinstance(cfg, dict):
         raise ValueError(f"Config at {path} did not parse to a mapping")
 
-    # Enforce strict from-scratch rule
+    # Enforce tabula rasa initialization
     pretrained = cfg.get("model", {}).get("pretrained_weights", None)
     if pretrained is not None:
         raise ValueError(
-            f"STRICT POLICY VIOLATION: pretrained_weights={pretrained!r}. "
-            "CartesiaNet must be trained 100% from scratch (pretrained_weights: null)."
+            f"Unsupported configuration: pretrained_weights={pretrained!r}. "
+            "CartesiaNet requires random initialization (pretrained_weights: null)."
         )
     return cfg
 
@@ -683,7 +683,7 @@ def run_training(
     else:
         num_params = sum(p.numel() for p in model.parameters())
         print(
-            f"[Implicate Trainer] Initialized CartesiaNetV0 100% from scratch "
+            f"[Implicate Trainer] Initialized CartesiaNetV0 "
             f"({num_params / 1e6:.2f}M params) on {device} (precision={amp_dtype})."
         )
 
@@ -868,7 +868,7 @@ def run_dry_run(config_path: Path) -> None:
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Project Cartesian 100% From-Scratch Resumable Trainer for CartesiaNetV0."
+        description="Project Cartesian resumable PyTorch trainer for CartesiaNetV0."
     )
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG_PATH, help="YAML training config path.")
     parser.add_argument("--dataset-id", default=None, help="Dataset ID inside CartesianVault/datasets/.")
