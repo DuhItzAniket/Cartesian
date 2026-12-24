@@ -1,0 +1,713 @@
+#!/usr/bin/env python3
+"""Zero-Dependency Publication-Grade SVG Figure Generator for Project Cartesian.
+
+Reads ONLY the real measured empirical JSON outputs in `benchmarks/results/`:
+  - `benchmarks/results/cpp_physics_benchmarks.json`
+  - `benchmarks/results/rust_and_lean_benchmarks.json`
+  - `benchmarks/results/implicate_ablation.json`
+
+Generates 4 reproducible vector SVG figures in `paper/figures/` using the
+colorblind-safe Okabe-Ito palette and crisp scientific typography:
+  1. `paper/figures/fig1_symplectic_convergence.svg`
+  2. `paper/figures/fig2_egraph_fidget_ablation.svg`
+  3. `paper/figures/fig3_gr_and_chaos.svg`
+  4. `paper/figures/fig4_implicate_grammar_ablation.svg`
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import xml.etree.ElementTree as ET
+from pathlib import Path
+from typing import Dict, List, Sequence, Tuple
+from xml.sax.saxutils import escape
+
+# Okabe-Ito colorblind-safe scientific palette
+BLUE = "#0072B2"
+VERMILION = "#D55E00"
+GREEN = "#009E73"
+ORANGE = "#E69F00"
+PURPLE = "#CC79A7"
+SKY = "#56B4E9"
+INK = "#111827"
+SLATE = "#4B5563"
+MUTED = "#6B7280"
+GRID = "#E5E7EB"
+PANEL_BG = "#FAFBFC"
+PANEL_BORDER = "#D1D5DB"
+
+FONT_FAMILY = "'DejaVu Sans', 'Helvetica Neue', Arial, sans-serif"
+
+
+def fmt_sci_tspan(val: float, sig: int = 2) -> str:
+    """Format a positive float as crisp SVG scientific notation `a.b x 10^k`."""
+    if val == 0.0:
+        return "0"
+    exp = int(math.floor(math.log10(abs(val))))
+    mant = val / (10.0 ** exp)
+    if abs(exp) <= 1 and 0.1 <= abs(val) < 100.0:
+        return f"{val:.{sig}f}"
+    return (
+        f"{mant:.{sig - 1}f}&#215;10"
+        f"<tspan baseline-shift=\"super\" font-size=\"75%\">{exp}</tspan>"
+    )
+
+
+def fmt_pow10_tspan(exp: int) -> str:
+    return f"10<tspan baseline-shift=\"super\" font-size=\"75%\">{exp}</tspan>"
+
+
+def svg_header(width: int, height: int, title: str, desc: str) -> List[str]:
+    return [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
+        f'viewBox="0 0 {width} {height}" role="img" aria-label="{escape(title)}">',
+        f"  <title>{escape(title)}</title>",
+        f"  <desc>{escape(desc)}</desc>",
+        "  <style>",
+        f"    text {{ font-family: {FONT_FAMILY}; fill: {INK}; }}",
+        "    .fig-title { font-size: 16px; font-weight: 700; }",
+        "    .fig-sub { font-size: 11px; fill: #4B5563; }",
+        "    .panel-title { font-size: 13px; font-weight: 700; }",
+        "    .axis-label { font-size: 11px; font-weight: 600; fill: #1F2937; }",
+        "    .tick-label { font-size: 10px; fill: #4B5563; }",
+        "    .val-label { font-size: 9.5px; font-weight: 600; }",
+        "    .legend-text { font-size: 10.5px; fill: #1F2937; }",
+        "    .badge-text { font-size: 10px; font-weight: 600; }",
+        "  </style>",
+        f'  <rect x="0" y="0" width="{width}" height="{height}" fill="#FFFFFF"/>',
+    ]
+
+
+def marker_svg(kind: str, cx: float, cy: float, r: float, color: str) -> str:
+    if kind == "circle":
+        return f'  <circle cx="{cx:.2f}" cy="{cy:.2f}" r="{r:.2f}" fill="{color}" stroke="#FFFFFF" stroke-width="1.3"/>'
+    if kind == "square":
+        return (
+            f'  <rect x="{cx - r:.2f}" y="{cy - r:.2f}" width="{2 * r:.2f}" height="{2 * r:.2f}" '
+            f'fill="{color}" stroke="#FFFFFF" stroke-width="1.3"/>'
+        )
+    if kind == "diamond":
+        pts = f"{cx:.2f},{cy - r * 1.25:.2f} {cx + r * 1.25:.2f},{cy:.2f} {cx:.2f},{cy + r * 1.25:.2f} {cx - r * 1.25:.2f},{cy:.2f}"
+        return f'  <polygon points="{pts}" fill="{color}" stroke="#FFFFFF" stroke-width="1.3"/>'
+    # triangle
+    pts = f"{cx:.2f},{cy - r * 1.25:.2f} {cx + r * 1.15:.2f},{cy + r:.2f} {cx - r * 1.15:.2f},{cy + r:.2f}"
+    return f'  <polygon points="{pts}" fill="{color}" stroke="#FFFFFF" stroke-width="1.3"/>'
+
+
+# ============================================================================
+# Figure 1: Symplectic Convergence & Energy Drift Ablation
+# ============================================================================
+
+def generate_fig1(cpp_data: Dict, out_path: Path) -> None:
+    w, h = 980, 470
+    lines = svg_header(
+        w,
+        h,
+        "Symplectic Integrator Convergence Ablation",
+        "Log-log energy drift vs timestep dt for Euler, Stormer-Verlet, RK4, and Yoshida-4 over 100,000 nonlinear pendulum steps.",
+    )
+    lines.append(
+        '  <text x="24" y="28" class="fig-title">Figure 1. Symplectic Integrator Convergence &amp; Long-Horizon Energy Conservation</text>'
+    )
+    sym = cpp_data["symplectic_ablation"]
+    lines.append(
+        f'  <text x="24" y="45" class="fig-sub">Nonlinear pendulum H(q,p) = 0.5p&#178; + 1 &#8722; cos(q), '
+        f'q&#8320; = {sym["q0"]}, p&#8320; = {sym["p0"]}, N = {sym["steps"]:,} steps (C++23 Applicate)</text>'
+    )
+
+    # Panel A: Log-log Max Energy Drift vs dt
+    p1x, p1y, p1w, p1h = 74, 82, 470, 290
+    lines.append(f'  <rect x="{p1x}" y="{p1y}" width="{p1w}" height="{p1h}" fill="{PANEL_BG}" stroke="{PANEL_BORDER}" stroke-width="1"/>')
+    lines.append(f'  <text x="{p1x}" y="{p1y - 10}" class="panel-title">(a) Max Energy Drift vs. Step Size &#916;t (Log-Log)</text>')
+
+    log_x_min, log_x_max = math.log10(0.004), math.log10(0.05)
+    log_y_min, log_y_max = -12.0, 2.5
+
+    def map_x1(dt: float) -> float:
+        return p1x + (math.log10(dt) - log_x_min) / (log_x_max - log_x_min) * p1w
+
+    def map_y1(val: float) -> float:
+        lv = max(log_y_min, min(log_y_max, math.log10(max(val, 1e-16))))
+        return p1y + p1h - (lv - log_y_min) / (log_y_max - log_y_min) * p1h
+
+    # Y gridlines (even powers of 10 from -12 to 2)
+    for exp in range(-12, 3, 2):
+        yy = map_y1(10.0 ** exp)
+        lines.append(f'  <line x1="{p1x}" y1="{yy:.2f}" x2="{p1x + p1w}" y2="{yy:.2f}" stroke="{GRID}" stroke-width="1"/>')
+        lines.append(f'  <text x="{p1x - 8}" y="{yy + 4:.2f}" text-anchor="end" class="tick-label">{fmt_pow10_tspan(exp)}</text>')
+
+    # X gridlines for dt values
+    dts = [0.005, 0.01, 0.02, 0.04]
+    for dt in dts:
+        xx = map_x1(dt)
+        lines.append(f'  <line x1="{xx:.2f}" y1="{p1y}" x2="{xx:.2f}" y2="{p1y + p1h}" stroke="{GRID}" stroke-width="1"/>')
+        lines.append(f'  <text x="{xx:.2f}" y="{p1y + p1h + 17}" text-anchor="middle" class="tick-label">{dt:g}</text>')
+
+    lines.append(f'  <text x="{p1x + p1w / 2:.1f}" y="{p1y + p1h + 36}" text-anchor="middle" class="axis-label">Timestep &#916;t (log scale)</text>')
+    lines.append(
+        f'  <text x="20" y="{p1y + p1h / 2:.1f}" text-anchor="middle" class="axis-label" '
+        f'transform="rotate(-90 20 {p1y + p1h / 2:.1f})">Max Energy Drift max |E(t) &#8722; E&#8320;|</text>'
+    )
+
+    methods_by_name = {m["name"]: m for m in sym["methods"]}
+
+    # Reference slope guides O(dt^2) and O(dt^4)
+    v_ref_dt = 0.005
+    v_ref_y = methods_by_name["stormer_verlet"]["runs"][-1]["max_energy_drift"] * 3.2
+    x_s1, y_s1 = map_x1(0.005), map_y1(v_ref_y)
+    x_s2, y_s2 = map_x1(0.04), map_y1(v_ref_y * (0.04 / v_ref_dt) ** 2)
+    lines.append(f'  <line x1="{x_s1:.2f}" y1="{y_s1:.2f}" x2="{x_s2:.2f}" y2="{y_s2:.2f}" stroke="{SLATE}" stroke-width="1.2" stroke-dasharray="4,3"/>')
+    lines.append(f'  <text x="{x_s2 - 4:.2f}" y="{y_s2 - 6:.2f}" text-anchor="end" class="tick-label" style="fill:{SLATE};">slope 2: O(&#916;t&#178;)</text>')
+
+    y_ref_y = methods_by_name["yoshida4"]["runs"][-1]["max_energy_drift"] * 0.25
+    x_q1, y_q1 = map_x1(0.005), map_y1(y_ref_y)
+    x_q2, y_q2 = map_x1(0.04), map_y1(y_ref_y * (0.04 / 0.005) ** 4)
+    lines.append(f'  <line x1="{x_q1:.2f}" y1="{y_q1:.2f}" x2="{x_q2:.2f}" y2="{y_q2:.2f}" stroke="{SLATE}" stroke-width="1.2" stroke-dasharray="4,3"/>')
+    lines.append(f'  <text x="{x_q2 - 4:.2f}" y="{y_q2 + 13:.2f}" text-anchor="end" class="tick-label" style="fill:{SLATE};">slope 4: O(&#916;t&#8308;)</text>')
+
+    style_map = [
+        ("explicit_euler", "Explicit Euler (1st)", VERMILION, "triangle", ""),
+        ("stormer_verlet", f'St&#246;rmer-Verlet (symp., p={methods_by_name["stormer_verlet"]["empirical_convergence_order"]:.2f})', ORANGE, "square", ""),
+        ("rk4", "Classic RK4 (4th, secular)", PURPLE, "diamond", "6,3"),
+        ("yoshida4", f'Yoshida-4 (symp., p={methods_by_name["yoshida4"]["empirical_convergence_order"]:.2f})', BLUE, "circle", ""),
+    ]
+
+    for mname, _label, color, mk, dash in style_map:
+        runs = sorted(methods_by_name[mname]["runs"], key=lambda r: r["dt"])
+        pts = [(map_x1(r["dt"]), map_y1(r["max_energy_drift"])) for r in runs]
+        poly = " ".join(f"{x:.2f},{y:.2f}" for x, y in pts)
+        dash_attr = f' stroke-dasharray="{dash}"' if dash else ""
+        lines.append(f'  <polyline points="{poly}" fill="none" stroke="{color}" stroke-width="2.4"{dash_attr}/>')
+        for x, y in pts:
+            lines.append(marker_svg(mk, x, y, 4.3, color))
+
+    # Dedicated 2x2 legend strip cleanly BELOW Panel A x-axis (zero curve overlap)
+    leg_x, leg_y, leg_w, leg_h = p1x, p1y + p1h + 44, p1w, 40
+    lines.append(f'  <rect x="{leg_x}" y="{leg_y}" width="{leg_w}" height="{leg_h}" rx="4" fill="#FFFFFF" stroke="{PANEL_BORDER}" stroke-width="1"/>')
+    for idx, (_mname, label, color, mk, dash) in enumerate(style_map):
+        col = idx % 2
+        row = idx // 2
+        lx = leg_x + 12 + col * 232
+        ly = leg_y + 14 + row * 17
+        dash_attr = f' stroke-dasharray="{dash}"' if dash else ""
+        lines.append(f'  <line x1="{lx}" y1="{ly}" x2="{lx + 22}" y2="{ly}" stroke="{color}" stroke-width="2.3"{dash_attr}/>')
+        lines.append(marker_svg(mk, lx + 11, ly, 3.4, color))
+        lines.append(f'  <text x="{lx + 29}" y="{ly + 3.5}" class="legend-text">{label}</text>')
+
+    # Panel B: Final vs Max Energy Drift at dt = 0.005 (Log Bar Comparison) + Throughput
+    p2x, p2y, p2w, p2h = 615, 82, 340, 290
+    lines.append(f'  <rect x="{p2x}" y="{p2y}" width="{p2w}" height="{p2h}" fill="{PANEL_BG}" stroke="{PANEL_BORDER}" stroke-width="1"/>')
+    lines.append(f'  <text x="{p2x}" y="{p2y - 10}" class="panel-title">(b) Drift at &#916;t = 0.005: Max vs. Final (100k Steps)</text>')
+
+    b_log_min, b_log_max = -13.0, 2.0
+
+    def map_y2(val: float) -> float:
+        lv = max(b_log_min, min(b_log_max, math.log10(max(val, 1e-16))))
+        return p2y + p2h - (lv - b_log_min) / (b_log_max - b_log_min) * p2h
+
+    for exp in range(-12, 3, 3):
+        yy = map_y2(10.0 ** exp)
+        lines.append(f'  <line x1="{p2x}" y1="{yy:.2f}" x2="{p2x + p2w}" y2="{yy:.2f}" stroke="{GRID}" stroke-width="1"/>')
+        lines.append(f'  <text x="{p2x - 8}" y="{yy + 4:.2f}" text-anchor="end" class="tick-label">{fmt_pow10_tspan(exp)}</text>')
+
+    bar_methods = [
+        ("explicit_euler", "Euler", VERMILION),
+        ("stormer_verlet", "Verlet", ORANGE),
+        ("rk4", "RK4", PURPLE),
+        ("yoshida4", "Yoshida-4", BLUE),
+    ]
+    group_w = p2w / len(bar_methods)
+    bw = 26.0
+    base_y = p2y + p2h
+
+    for i, (mname, short_label, color) in enumerate(bar_methods):
+        run005 = min(methods_by_name[mname]["runs"], key=lambda r: r["dt"])
+        gx = p2x + i * group_w + group_w / 2.0
+        y_max = map_y2(run005["max_energy_drift"])
+        y_fin = map_y2(run005["final_energy_drift"])
+
+        lines.append(f'  <rect x="{gx - bw - 2:.2f}" y="{y_max:.2f}" width="{bw:.2f}" height="{base_y - y_max:.2f}" fill="{color}" rx="2"/>')
+        lines.append(f'  <rect x="{gx + 2:.2f}" y="{y_fin:.2f}" width="{bw:.2f}" height="{base_y - y_fin:.2f}" fill="{color}" fill-opacity="0.45" stroke="{color}" stroke-width="1.2" rx="2"/>')
+
+        lines.append(f'  <text x="{gx - bw / 2 - 2:.2f}" y="{y_max - 5:.2f}" text-anchor="middle" class="val-label" style="fill:{color};">{fmt_sci_tspan(run005["max_energy_drift"], 2)}</text>')
+        lines.append(f'  <text x="{gx + bw / 2 + 2:.2f}" y="{y_fin - 5:.2f}" text-anchor="middle" class="val-label" style="fill:{SLATE};">{fmt_sci_tspan(run005["final_energy_drift"], 2)}</text>')
+
+        tps_m = run005["steps_per_sec"] / 1e6
+        lines.append(f'  <text x="{gx:.2f}" y="{base_y + 16}" text-anchor="middle" class="axis-label">{short_label}</text>')
+        lines.append(f'  <text x="{gx:.2f}" y="{base_y + 30}" text-anchor="middle" class="tick-label">{tps_m:.1f}M/s</text>')
+
+    # Mini legend for Panel B in top-right open whitespace (above RK4/Yoshida bars)
+    b_lx, b_ly = p2x + 150, p2y + 10
+    lines.append(f'  <rect x="{b_lx}" y="{b_ly}" width="180" height="44" rx="4" fill="#FFFFFF" fill-opacity="0.95" stroke="{PANEL_BORDER}" stroke-width="1"/>')
+    lines.append(f'  <rect x="{b_lx + 10}" y="{b_ly + 10}" width="12" height="10" fill="{BLUE}" rx="1"/>')
+    lines.append(f'  <text x="{b_lx + 28}" y="{b_ly + 19}" class="legend-text">Max Drift (bounded)</text>')
+    lines.append(f'  <rect x="{b_lx + 10}" y="{b_ly + 26}" width="12" height="10" fill="{BLUE}" fill-opacity="0.45" stroke="{BLUE}" stroke-width="1" rx="1"/>')
+    lines.append(f'  <text x="{b_lx + 28}" y="{b_ly + 35}" class="legend-text">Final Drift (t = 500)</text>')
+
+    # Highlight badge for Yoshida-4 vs RK4 secular drift
+    rk4_fin = min(methods_by_name["rk4"]["runs"], key=lambda r: r["dt"])["final_energy_drift"]
+    y4_fin = min(methods_by_name["yoshida4"]["runs"], key=lambda r: r["dt"])["final_energy_drift"]
+    ratio = rk4_fin / y4_fin
+    lines.append(f'  <rect x="{p2x + 128}" y="{p2y + 62}" width="202" height="24" rx="4" fill="#EFF6FF" stroke="{BLUE}" stroke-width="1"/>')
+    lines.append(f'  <text x="{p2x + 229}" y="{p2y + 78}" text-anchor="middle" class="badge-text" style="fill:{BLUE};">Yoshida-4: {ratio:.1f}&#215; lower final drift than RK4</text>')
+
+    lines.append("</svg>")
+    out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+# ============================================================================
+# Figure 2: E-Graph Interval Tightening + Fidget Spatial Specialization
+# ============================================================================
+
+def generate_fig2(rust_data: Dict, out_path: Path) -> None:
+    w, h = 980, 468
+    lines = svg_header(
+        w,
+        h,
+        "E-Graph Interval Tightening and Fidget Spatial Tape Specialization",
+        "Panel A shows Ordinate quadtree interval evaluation reduction after Lean-certified E-graph tightening; Panel B shows Fidget CSG tape pruning and speedup scaling.",
+    )
+    ab1 = rust_data["ablation_1_egraph_interval_tightening"]
+    ab1_sum = ab1["summary"]
+    ab2_scenes = rust_data["ablation_2_fidget_spatial_specialization"]["scenes"]
+
+    lines.append(
+        '  <text x="24" y="28" class="fig-title">Figure 2. Proof-Carrying E-Graph Interval Tightening &amp; Fidget Spatial Tape Specialization</text>'
+    )
+    lines.append(
+        f'  <text x="24" y="45" class="fig-sub">Rust Abscissa + Ordinate + Lean 4 Axioma ({ab1_sum["lean_verified_count"]}/{ab1_sum["total_expressions"]} '
+        f'certificates verified, mean Lean replay {ab1_sum["mean_lean_replay_ms"]:.2f} ms)</text>'
+    )
+
+    # Panel A: Horizontal grouped bars for 2D implicit curves showing eval reduction
+    p1x, p1y, p1w, p1h = 152, 82, 343, 290
+    lines.append(f'  <rect x="{p1x}" y="{p1y}" width="{p1w}" height="{p1h}" fill="{PANEL_BG}" stroke="{PANEL_BORDER}" stroke-width="1"/>')
+    lines.append(f'  <text x="24" y="{p1y - 10}" class="panel-title">(a) Quadtree Interval Evals: Raw vs. E-Graph Tightened (2D Curves)</text>')
+
+    label_map = {
+        "implicit_2d_factored_cubic": "Factored Cubic",
+        "implicit_2d_hyperbola_factor": "Shifted Hyperbola",
+        "implicit_2d_circle_cancel_sq": "Circle + Cancel",
+        "implicit_2d_bilinear_saddle": "Bilinear Saddle",
+        "implicit_2d_tangent_quartic": "Tangent Quartic",
+        "implicit_2d_identity_line": "Identity Line",
+    }
+    cases_by_name = {c["name"]: c for c in ab1["cases"]}
+    ordered_names = [
+        "implicit_2d_factored_cubic",
+        "implicit_2d_hyperbola_factor",
+        "implicit_2d_circle_cancel_sq",
+        "implicit_2d_bilinear_saddle",
+        "implicit_2d_tangent_quartic",
+        "implicit_2d_identity_line",
+    ]
+    selected = [cases_by_name[n] for n in ordered_names if n in cases_by_name]
+    max_eval = max(c["orig_interval_evals"] for c in selected)
+    x_cap = math.ceil(max_eval / 500.0) * 500.0 + 450.0
+
+    for tick in range(0, int(x_cap) + 1, 500):
+        xx = p1x + (tick / x_cap) * p1w
+        lines.append(f'  <line x1="{xx:.2f}" y1="{p1y}" x2="{xx:.2f}" y2="{p1y + p1h}" stroke="{GRID}" stroke-width="1"/>')
+        lines.append(f'  <text x="{xx:.2f}" y="{p1y + p1h + 16}" text-anchor="middle" class="tick-label">{tick}</text>')
+
+    lines.append(f'  <text x="{p1x + p1w / 2:.1f}" y="{p1y + p1h + 36}" text-anchor="middle" class="axis-label">Certified Quadtree Interval Evaluations (depth = 7)</text>')
+
+    row_h = p1h / len(selected)
+    bh = 13.0
+    for idx, c in enumerate(selected):
+        cy = p1y + idx * row_h + row_h / 2.0
+        w_orig = (c["orig_interval_evals"] / x_cap) * p1w
+        w_opt = (c["opt_interval_evals"] / x_cap) * p1w
+        red = c["interval_eval_reduction_pct"]
+
+        lines.append(f'  <text x="{p1x - 8}" y="{cy + 4:.2f}" text-anchor="end" class="axis-label">{label_map[c["name"]]}</text>')
+        lines.append(f'  <rect x="{p1x}" y="{cy - bh - 1:.2f}" width="{w_orig:.2f}" height="{bh:.2f}" fill="{ORANGE}" fill-opacity="0.82" rx="2"/>')
+        lines.append(f'  <rect x="{p1x}" y="{cy + 1:.2f}" width="{w_opt:.2f}" height="{bh:.2f}" fill="{BLUE}" rx="2"/>')
+
+        if red > 0.5:
+            tag = f'&#8722;{red:.1f}%'
+            tag_color = GREEN
+        else:
+            tag = f'0.0% ({c["orig_nodes"]}&#8594;{c["opt_nodes"]}n)'
+            tag_color = MUTED
+        label_x = p1x + max(w_orig, w_opt) + 5
+        lines.append(f'  <text x="{label_x:.2f}" y="{cy + 4:.2f}" class="val-label" style="fill:{tag_color};">{tag}</text>')
+
+    # Dedicated legend bar cleanly BELOW Panel A x-axis (zero bar/label overlap)
+    alx, aly = p1x, p1y + p1h + 44
+    lines.append(f'  <rect x="{alx}" y="{aly}" width="{p1w}" height="28" rx="4" fill="#FFFFFF" stroke="{PANEL_BORDER}" stroke-width="1"/>')
+    lines.append(f'  <rect x="{alx + 12}" y="{aly + 9}" width="12" height="10" fill="{ORANGE}" fill-opacity="0.82" rx="1"/>')
+    lines.append(f'  <text x="{alx + 30}" y="{aly + 18}" class="legend-text">Original AST</text>')
+    lines.append(f'  <rect x="{alx + 128}" y="{aly + 9}" width="12" height="10" fill="{BLUE}" rx="1"/>')
+    lines.append(f'  <text x="{alx + 146}" y="{aly + 18}" class="legend-text">Lean-Certified Opt. (&#8722;{ab1_sum["implicit_2d_interval_eval_reduction_pct"]:.1f}% total)</text>')
+
+    # Panel B: Fidget Spatial Tape Specialization across 4..32 CSG circles (Dual Axis: Tape Len Bars + Speedup Curves)
+    p2x, p2y, p2w, p2h = 570, 82, 345, 290
+    lines.append(f'  <rect x="{p2x}" y="{p2y}" width="{p2w}" height="{p2h}" fill="{PANEL_BG}" stroke="{PANEL_BORDER}" stroke-width="1"/>')
+    lines.append(f'  <text x="{p2x}" y="{p2y - 10}" class="panel-title">(b) Fidget CSG Tape Pruning &amp; Raster Speedup</text>')
+
+    max_len = max(s["full_tape_len"] for s in ab2_scenes)
+    y_len_max = math.ceil(max_len / 20.0) * 20.0 + 10.0
+    max_spd = max(s["leaf_raster_speedup"] for s in ab2_scenes)
+    y_spd_max = math.ceil(max_spd) + 1.0
+
+    def map_ylen(val: float) -> float:
+        return p2y + p2h - (val / y_len_max) * p2h
+
+    def map_yspd(val: float) -> float:
+        return p2y + p2h - (val / y_spd_max) * p2h
+
+    for tick in range(0, int(y_len_max) + 1, 30):
+        yy = map_ylen(tick)
+        lines.append(f'  <line x1="{p2x}" y1="{yy:.2f}" x2="{p2x + p2w}" y2="{yy:.2f}" stroke="{GRID}" stroke-width="1"/>')
+        lines.append(f'  <text x="{p2x - 7}" y="{yy + 4:.2f}" text-anchor="end" class="tick-label">{tick}</text>')
+
+    for tick in range(0, int(y_spd_max) + 1, 2):
+        yy = map_yspd(tick)
+        lines.append(f'  <text x="{p2x + p2w + 7}" y="{yy + 4:.2f}" text-anchor="start" class="tick-label" style="fill:{VERMILION};">{tick}&#215;</text>')
+
+    lines.append(
+        f'  <text x="{p2x - 40}" y="{p2y + p2h / 2:.1f}" text-anchor="middle" class="axis-label" '
+        f'transform="rotate(-90 {p2x - 40} {p2y + p2h / 2:.1f})">SSA Tape Instructions</text>'
+    )
+    lines.append(
+        f'  <text x="{p2x + p2w + 46}" y="{p2y + p2h / 2:.1f}" text-anchor="middle" class="axis-label" style="fill:{VERMILION};" '
+        f'transform="rotate(90 {p2x + p2w + 46} {p2y + p2h / 2:.1f})">Speedup (&#215; over Full Tape)</text>'
+    )
+    lines.append(f'  <text x="{p2x + p2w / 2:.1f}" y="{p2y + p2h + 36}" text-anchor="middle" class="axis-label">CSG Scene Complexity (Union of N Circles)</text>')
+
+    col_w = p2w / len(ab2_scenes)
+    bw2 = 22.0
+    base2 = p2y + p2h
+    raster_pts = []
+    e2e_pts = []
+
+    for i, sc in enumerate(ab2_scenes):
+        cx = p2x + i * col_w + col_w / 2.0
+        y_full = map_ylen(sc["full_tape_len"])
+        y_leaf = map_ylen(sc["avg_leaf_tape_len"])
+        lines.append(f'  <rect x="{cx - bw2 - 1:.2f}" y="{y_full:.2f}" width="{bw2:.2f}" height="{base2 - y_full:.2f}" fill="{SKY}" fill-opacity="0.55" stroke="{BLUE}" stroke-width="0.9" rx="2"/>')
+        lines.append(f'  <rect x="{cx + 1:.2f}" y="{y_leaf:.2f}" width="{bw2:.2f}" height="{base2 - y_leaf:.2f}" fill="{GREEN}" rx="2"/>')
+
+        lines.append(f'  <text x="{cx - bw2 / 2 - 1:.2f}" y="{y_full - 4:.2f}" text-anchor="middle" class="val-label" style="fill:{BLUE};">{sc["full_tape_len"]}</text>')
+        lines.append(f'  <text x="{cx + bw2 / 2 + 1:.2f}" y="{y_leaf - 4:.2f}" text-anchor="middle" class="val-label" style="fill:{GREEN};">{sc["avg_leaf_tape_len"]:.1f}</text>')
+        lines.append(f'  <text x="{cx:.2f}" y="{base2 + 16}" text-anchor="middle" class="axis-label">N={sc["num_primitives"]}</text>')
+
+        raster_pts.append((cx, map_yspd(sc["leaf_raster_speedup"]), sc["leaf_raster_speedup"]))
+        e2e_pts.append((cx, map_yspd(sc["end_to_end_speedup"]), sc["end_to_end_speedup"]))
+
+    r_poly = " ".join(f"{x:.2f},{y:.2f}" for x, y, _ in raster_pts)
+    e_poly = " ".join(f"{x:.2f},{y:.2f}" for x, y, _ in e2e_pts)
+    lines.append(f'  <polyline points="{r_poly}" fill="none" stroke="{VERMILION}" stroke-width="2.4"/>')
+    lines.append(f'  <polyline points="{e_poly}" fill="none" stroke="{PURPLE}" stroke-width="2.0" stroke-dasharray="5,3"/>')
+    for x, y, val in raster_pts:
+        lines.append(marker_svg("circle", x, y, 4.0, VERMILION))
+        lines.append(f'  <text x="{x - 4:.2f}" y="{y - 9:.2f}" text-anchor="middle" class="val-label" style="fill:{VERMILION};">{val:.2f}&#215;</text>')
+    for x, y, _val in e2e_pts:
+        lines.append(marker_svg("diamond", x, y, 3.6, PURPLE))
+
+    # Legend for Panel B in top-left open whitespace
+    blx, bly = p2x + 8, p2y + 8
+    lines.append(f'  <rect x="{blx}" y="{bly}" width="176" height="84" rx="4" fill="#FFFFFF" fill-opacity="0.95" stroke="{PANEL_BORDER}" stroke-width="1"/>')
+    lines.append(f'  <rect x="{blx + 8}" y="{bly + 10}" width="12" height="9" fill="{SKY}" fill-opacity="0.55" stroke="{BLUE}" stroke-width="0.9"/>')
+    lines.append(f'  <text x="{blx + 26}" y="{bly + 18}" class="legend-text">Full Tape Length</text>')
+    lines.append(f'  <rect x="{blx + 8}" y="{bly + 28}" width="12" height="9" fill="{GREEN}"/>')
+    lines.append(f'  <text x="{blx + 26}" y="{bly + 36}" class="legend-text">Specialized Leaf (&#8722;{ab2_scenes[-1]["tape_len_reduction_pct"]:.0f}%)</text>')
+    lines.append(f'  <line x1="{blx + 8}" y1="{bly + 51}" x2="{blx + 22}" y2="{bly + 51}" stroke="{VERMILION}" stroke-width="2.2"/>')
+    lines.append(marker_svg("circle", blx + 15, bly + 51, 3.0, VERMILION))
+    lines.append(f'  <text x="{blx + 26}" y="{bly + 55}" class="legend-text">Leaf Raster Speedup</text>')
+    lines.append(f'  <line x1="{blx + 8}" y1="{bly + 69}" x2="{blx + 22}" y2="{bly + 69}" stroke="{PURPLE}" stroke-width="2.0" stroke-dasharray="4,2"/>')
+    lines.append(marker_svg("diamond", blx + 15, bly + 69, 3.0, PURPLE))
+    lines.append(f'  <text x="{blx + 26}" y="{bly + 73}" class="legend-text">End-to-End Speedup</text>')
+
+    lines.append("</svg>")
+    out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+# ============================================================================
+# Figure 3: Schwarzschild GR Precision & Henon-Heiles Chaos / Benettin MLE
+# ============================================================================
+
+def generate_fig3(cpp_data: Dict, out_path: Path) -> None:
+    w, h = 980, 440
+    lines = svg_header(
+        w,
+        h,
+        "Schwarzschild General Relativity Invariants and Henon-Heiles Chaos MLE",
+        "Panel A shows Schwarzschild GR geodesic conservation drifts and analytical deflection/precession accuracy; Panel B shows Henon-Heiles regular vs chaotic Benettin Maximal Lyapunov Exponent.",
+    )
+    gr = cpp_data["schwarzschild_gr_geodesics"]
+    kg = cpp_data["pde_wave2d_klein_gordon"]["linear_periodic"]
+    qm = cpp_data["quantum_ssfm_1d"]
+    ch = cpp_data["chaos_henon_heiles"]
+
+    lines.append(
+        '  <text x="24" y="28" class="fig-title">Figure 3. Relativistic Geodesic Invariants, PDE Conservation &amp; H&#233;non&#8211;Heiles Chaos</text>'
+    )
+    lines.append(
+        '  <text x="24" y="45" class="fig-sub">C++23 Spissitude &amp; Applicate: Schwarzschild exact metric geodesics, 2D Klein&#8211;Gordon shadow energy, unitary SSFM, and Benettin MLE</text>'
+    )
+
+    # Panel A: Log-scale Invariant Conservation Precision
+    p1x, p1y, p1w, p1h = 185, 82, 325, 290
+    lines.append(f'  <rect x="{p1x}" y="{p1y}" width="{p1w}" height="{p1h}" fill="{PANEL_BG}" stroke="{PANEL_BORDER}" stroke-width="1"/>')
+    lines.append(f'  <text x="24" y="{p1y - 10}" class="panel-title">(a) Machine-Precision Invariant Conservation (&#8722;log&#8321;&#8320; Drift)</text>')
+
+    inv_items = [
+        ("GR Photon Sphere Null", gr["photon_sphere_r3M"]["max_null_norm_drift"], BLUE),
+        ("2D KG Shadow Energy", kg["rel_shadow_energy_drift"], GREEN),
+        ("GR Perihelion 4-Vel", gr["perihelion_weak_field"]["max_4vel_norm_drift"], BLUE),
+        ("GR Light Bend Null", gr["light_deflection_b80M"]["max_null_norm_drift"], SKY),
+        ("Quantum SSFM Norm", qm["norm_drift"], PURPLE),
+        ("H&#233;non&#8211;Heiles E Drift", ch["chaotic_E_1_6"]["max_energy_drift"], ORANGE),
+    ]
+    max_digits = 16.0
+
+    for d in range(0, 17, 4):
+        xx = p1x + (d / max_digits) * p1w
+        lines.append(f'  <line x1="{xx:.2f}" y1="{p1y}" x2="{xx:.2f}" y2="{p1y + p1h}" stroke="{GRID}" stroke-width="1"/>')
+        lines.append(f'  <text x="{xx:.2f}" y="{p1y + p1h + 16}" text-anchor="middle" class="tick-label">{d}</text>')
+
+    lines.append(f'  <text x="{p1x + p1w / 2:.1f}" y="{p1y + p1h + 36}" text-anchor="middle" class="axis-label">Conserved Digits: &#8722;log&#8321;&#8320;(max |drift|)  (IEEE-754 f64 max &#8776; 15.9)</text>')
+
+    eps_x = p1x + (15.65 / max_digits) * p1w
+    lines.append(f'  <line x1="{eps_x:.2f}" y1="{p1y}" x2="{eps_x:.2f}" y2="{p1y + p1h}" stroke="{SLATE}" stroke-width="1.2" stroke-dasharray="4,3"/>')
+
+    rh = (p1h - 52) / len(inv_items)
+    bh = 20.0
+    for i, (label, drift, color) in enumerate(inv_items):
+        cy = p1y + 10 + i * rh + rh / 2.0
+        digits = -math.log10(max(drift, 1e-16))
+        bw = (digits / max_digits) * p1w
+        lines.append(f'  <text x="{p1x - 8}" y="{cy + 4:.2f}" text-anchor="end" class="axis-label">{label}</text>')
+        lines.append(f'  <rect x="{p1x}" y="{cy - bh / 2:.2f}" width="{bw:.2f}" height="{bh:.2f}" fill="{color}" rx="3"/>')
+        lines.append(f'  <text x="{p1x + bw - 6:.2f}" y="{cy + 4:.2f}" text-anchor="end" class="val-label" style="fill:#FFFFFF;">{fmt_sci_tspan(drift, 2)}</text>')
+
+    ld = gr["light_deflection_b80M"]
+    pw = gr["perihelion_weak_field"]
+    lines.append(f'  <rect x="{p1x + 6}" y="{p1y + p1h - 44}" width="{p1w - 12}" height="38" rx="4" fill="#EFF6FF" stroke="{BLUE}" stroke-width="1"/>')
+    lines.append(
+        f'  <text x="{p1x + p1w / 2:.1f}" y="{p1y + p1h - 27}" text-anchor="middle" class="badge-text" style="fill:{BLUE};">'
+        f'Light Bend (b=80M): {ld["measured_deflection_rad"]:.5f} rad ({ld["rel_error_vs_2pn"] * 100:.2f}% vs 2PN)</text>'
+    )
+    lines.append(
+        f'  <text x="{p1x + p1w / 2:.1f}" y="{p1y + p1h - 13}" text-anchor="middle" class="tick-label" style="fill:{SLATE};">'
+        f'Perihelion: {pw["measured_precession_rad"]:.5f} rad ({pw["rel_error_vs_einstein"] * 100:.2f}% vs 1PN) | Photon r=3M drift = 0</text>'
+    )
+
+    # Panel B: Henon-Heiles Regular vs Chaotic Benettin MLE & Energy Drift (Log Scale)
+    p2x, p2y, p2w, p2h = 590, 82, 365, 290
+    lines.append(f'  <rect x="{p2x}" y="{p2y}" width="{p2w}" height="{p2h}" fill="{PANEL_BG}" stroke="{PANEL_BORDER}" stroke-width="1"/>')
+    lines.append(f'  <text x="{p2x}" y="{p2y - 10}" class="panel-title">(b) H&#233;non&#8211;Heiles Chaos: Benettin MLE vs. Energy Drift</text>')
+
+    reg = ch["regular_E_1_12"]
+    cha = ch["chaotic_E_1_6"]
+    b_min, b_max = -11.0, 0.2
+
+    def map_y2(v: float) -> float:
+        lv = max(b_min, min(b_max, math.log10(max(v, 1e-12))))
+        return p2y + p2h - (lv - b_min) / (b_max - b_min) * p2h
+
+    for exp in range(-10, 1, 2):
+        yy = map_y2(10.0 ** exp)
+        lines.append(f'  <line x1="{p2x}" y1="{yy:.2f}" x2="{p2x + p2w}" y2="{yy:.2f}" stroke="{GRID}" stroke-width="1"/>')
+        lines.append(f'  <text x="{p2x - 8}" y="{yy + 4:.2f}" text-anchor="end" class="tick-label">{fmt_pow10_tspan(exp)}</text>')
+
+    lines.append(
+        f'  <text x="{p2x - 45}" y="{p2y + p2h / 2:.1f}" text-anchor="middle" class="axis-label" '
+        f'transform="rotate(-90 {p2x - 45} {p2y + p2h / 2:.1f})">Magnitude (log scale)</text>'
+    )
+
+    groups = [
+        ("Regular Orbit (E = 1/12)", reg["max_lyapunov_exponent"], reg["max_energy_drift"], reg["poincare_crossings"], GREEN),
+        ("Chaotic Orbit (E = 1/6)", cha["max_lyapunov_exponent"], cha["max_energy_drift"], cha["poincare_crossings"], VERMILION),
+    ]
+    gw = p2w / 2.0
+    bw2 = 42.0
+    base2 = p2y + p2h
+    for i, (glabel, mle, edrift, crossings, color) in enumerate(groups):
+        gx = p2x + i * gw + gw / 2.0
+        y_mle = map_y2(mle)
+        y_ed = map_y2(edrift)
+        lines.append(f'  <rect x="{gx - bw2 - 4:.2f}" y="{y_mle:.2f}" width="{bw2:.2f}" height="{base2 - y_mle:.2f}" fill="{color}" rx="3"/>')
+        lines.append(f'  <rect x="{gx + 4:.2f}" y="{y_ed:.2f}" width="{bw2:.2f}" height="{base2 - y_ed:.2f}" fill="{BLUE}" fill-opacity="0.72" rx="3"/>')
+
+        lines.append(f'  <text x="{gx - bw2 / 2 - 4:.2f}" y="{y_mle - 6:.2f}" text-anchor="middle" class="val-label" style="fill:{color};">{fmt_sci_tspan(mle, 3)}</text>')
+        lines.append(f'  <text x="{gx + bw2 / 2 + 4:.2f}" y="{y_ed - 6:.2f}" text-anchor="middle" class="val-label" style="fill:{BLUE};">{fmt_sci_tspan(edrift, 2)}</text>')
+
+        lines.append(f'  <text x="{gx:.2f}" y="{base2 + 16}" text-anchor="middle" class="axis-label">{glabel}</text>')
+        lines.append(f'  <text x="{gx:.2f}" y="{base2 + 30}" text-anchor="middle" class="tick-label">T={int(reg["total_time"])}, {crossings} Poincar&#233; crossings</text>')
+
+    # Both callout badge and mini-legend cleanly stacked in top-left whitespace (x=600..800, y=92..182), completely clear of Chaotic bar (x >= 818)!
+    sep = cha["max_lyapunov_exponent"] / reg["max_lyapunov_exponent"]
+    lines.append(f'  <rect x="{p2x + 10}" y="{p2y + 10}" width="198" height="42" rx="4" fill="#FFF7ED" stroke="{VERMILION}" stroke-width="1"/>')
+    lines.append(f'  <text x="{p2x + 109}" y="{p2y + 27}" text-anchor="middle" class="badge-text" style="fill:{VERMILION};">{sep:,.0f}&#215; MLE Chaos Separation</text>')
+    lines.append(f'  <text x="{p2x + 109}" y="{p2y + 43}" text-anchor="middle" class="tick-label">Symplectic &#916;E &lt; 6&#215;10<tspan baseline-shift="super" font-size="75%">&#8722;10</tspan> (100k steps)</text>')
+
+    lines.append(f'  <rect x="{p2x + 10}" y="{p2y + 58}" width="198" height="42" rx="4" fill="#FFFFFF" fill-opacity="0.95" stroke="{PANEL_BORDER}" stroke-width="1"/>')
+    lines.append(f'  <rect x="{p2x + 18}" y="{p2y + 66}" width="11" height="10" fill="{GREEN}" rx="1"/>')
+    lines.append(f'  <rect x="{p2x + 31}" y="{p2y + 66}" width="11" height="10" fill="{VERMILION}" rx="1"/>')
+    lines.append(f'  <text x="{p2x + 48}" y="{p2y + 75}" class="legend-text">Max MLE &#955;&#8321; (Reg / Chaotic)</text>')
+    lines.append(f'  <rect x="{p2x + 18}" y="{p2y + 82}" width="24" height="10" fill="{BLUE}" fill-opacity="0.72" rx="1"/>')
+    lines.append(f'  <text x="{p2x + 48}" y="{p2y + 91}" class="legend-text">Max |&#916;E| Energy Drift</text>')
+
+    lines.append("</svg>")
+    out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+# ============================================================================
+# Figure 4: Implicate O(1) Grammar-Masking & 292-Token Tokenizer Ablation
+# ============================================================================
+
+def generate_fig4(imp_data: Dict, cpp_data: Dict, out_path: Path) -> None:
+    w, h = 980, 472
+    lines = svg_header(
+        w,
+        h,
+        "Implicate Grammar-Constrained Decoding and Tokenizer Compression Ablation",
+        "Panel A shows unmasked vs O(1) grammar-masked syntactic validity across sampling temperatures; Panel B shows 292-token prefix vs character-level token lengths.",
+    )
+    gm = imp_data["grammar_masking_ablation"]
+    tok = imp_data["tokenizer_ablation"]
+    rt = cpp_data["implicate_rt_native_cpp23"]
+
+    lines.append(
+        '  <text x="24" y="28" class="fig-title">Figure 4. Axis 6 (Implicate): O(1) Grammar-Constrained Decoding &amp; Tokenizer Efficiency</text>'
+    )
+    lines.append(
+        f'  <text x="24" y="45" class="fig-sub">100% from-scratch {tok["vocab_size"]}-token prefix vocabulary, '
+        f'{gm["total_sequences_per_mode"]:,} sequences/mode across T &#8712; {{0.5, 1.0, 1.5, 2.0}}, '
+        f'mask latency {gm["mask_step_latency_us"]:.2f} &#956;s/step</text>'
+    )
+
+    # Panel A: Grouped vertical bars across temperatures T = 0.5, 1.0, 1.5, 2.0
+    p1x, p1y, p1w, p1h = 70, 82, 415, 285
+    lines.append(f'  <rect x="{p1x}" y="{p1y}" width="{p1w}" height="{p1h}" fill="{PANEL_BG}" stroke="{PANEL_BORDER}" stroke-width="1"/>')
+    lines.append(f'  <text x="{p1x}" y="{p1y - 10}" class="panel-title">(a) Syntactic Validity: Unmasked vs. O(1) Grammar Mask</text>')
+
+    for pct in range(0, 101, 20):
+        yy = p1y + p1h - (pct / 100.0) * p1h
+        lines.append(f'  <line x1="{p1x}" y1="{yy:.2f}" x2="{p1x + p1w}" y2="{yy:.2f}" stroke="{GRID}" stroke-width="1"/>')
+        lines.append(f'  <text x="{p1x - 8}" y="{yy + 4:.2f}" text-anchor="end" class="tick-label">{pct}%</text>')
+
+    lines.append(
+        f'  <text x="20" y="{p1y + p1h / 2:.1f}" text-anchor="middle" class="axis-label" '
+        f'transform="rotate(-90 20 {p1y + p1h / 2:.1f})">AST Syntactic Validity (%)</text>'
+    )
+    lines.append(f'  <text x="{p1x + p1w / 2:.1f}" y="{p1y + p1h + 36}" text-anchor="middle" class="axis-label">Sampling Temperature T (500 sequences each)</text>')
+
+    temps = gm["by_temperature"]
+    gw = p1w / len(temps)
+    bw = 30.0
+    base_y = p1y + p1h
+    for i, t in enumerate(temps):
+        gx = p1x + i * gw + gw / 2.0
+        u_pct = t["unmasked_syntax_validity_pct"]
+        m_pct = t["masked_syntax_validity_pct"]
+        uh = max(2.5, (u_pct / 100.0) * p1h)
+        mh = (m_pct / 100.0) * p1h
+
+        lines.append(f'  <rect x="{gx - bw - 3:.2f}" y="{base_y - uh:.2f}" width="{bw:.2f}" height="{uh:.2f}" fill="{VERMILION}" rx="2"/>')
+        lines.append(f'  <rect x="{gx + 3:.2f}" y="{base_y - mh:.2f}" width="{bw:.2f}" height="{mh:.2f}" fill="{GREEN}" rx="2"/>')
+
+        lines.append(f'  <text x="{gx - bw / 2 - 3:.2f}" y="{base_y - uh - 6:.2f}" text-anchor="middle" class="val-label" style="fill:{VERMILION};">{u_pct:.1f}%</text>')
+        lines.append(f'  <text x="{gx + bw / 2 + 3:.2f}" y="{base_y - mh + 15:.2f}" text-anchor="middle" class="val-label" style="fill:#FFFFFF;">{m_pct:.0f}%</text>')
+        lines.append(f'  <text x="{gx:.2f}" y="{base_y + 17}" text-anchor="middle" class="axis-label">T = {t["temperature"]:.1f}</text>')
+
+    # Dedicated legend strip cleanly BELOW Panel A x-axis (zero bar overlap)
+    lx, ly = p1x, p1y + p1h + 44
+    lines.append(f'  <rect x="{lx}" y="{ly}" width="{p1w}" height="46" rx="4" fill="#FFFFFF" stroke="{PANEL_BORDER}" stroke-width="1"/>')
+    lines.append(f'  <rect x="{lx + 10}" y="{ly + 8}" width="12" height="10" fill="{VERMILION}" rx="1"/>')
+    lines.append(f'  <text x="{lx + 28}" y="{ly + 17}" class="legend-text">Unmasked ({gm["overall_unmasked_syntax_validity_pct"]:.2f}%)</text>')
+    lines.append(f'  <rect x="{lx + 186}" y="{ly + 8}" width="12" height="10" fill="{GREEN}" rx="1"/>')
+    lines.append(f'  <text x="{lx + 204}" y="{ly + 17}" class="legend-text">O(1) Arity Mask ({gm["overall_masked_syntax_validity_pct"]:.2f}%)</text>')
+    lines.append(f'  <text x="{lx + 10}" y="{ly + 37}" class="tick-label" style="fill:{BLUE};">Native C++23 Implicate-RT: {rt["valid_ast_count"]}/{rt["trials"]} valid ASTs ({rt["mean_ms_per_token"]:.2f} ms/tok, {rt["mean_ms_per_sample"]:.1f} ms/sample)</text>')
+
+    # Panel B: Tokenizer Compression (Cartesian 292-Token Prefix vs Character-Level)
+    p2x, p2y, p2w, p2h = 565, 82, 390, 285
+    lines.append(f'  <rect x="{p2x}" y="{p2y}" width="{p2w}" height="{p2h}" fill="{PANEL_BG}" stroke="{PANEL_BORDER}" stroke-width="1"/>')
+    lines.append(f'  <text x="{p2x}" y="{p2y - 10}" class="panel-title">(b) Sequence Length: 292-Token Prefix vs. Char-Level</text>')
+
+    ct = tok["cartesian_body_tokens"]
+    ch_t = tok["char_level_tokens"]
+    y_max = 80.0
+
+    for tick in range(0, 81, 20):
+        yy = p2y + p2h - (tick / y_max) * p2h
+        lines.append(f'  <line x1="{p2x}" y1="{yy:.2f}" x2="{p2x + p2w}" y2="{yy:.2f}" stroke="{GRID}" stroke-width="1"/>')
+        lines.append(f'  <text x="{p2x - 8}" y="{yy + 4:.2f}" text-anchor="end" class="tick-label">{tick}</text>')
+
+    lines.append(
+        f'  <text x="{p2x - 38}" y="{p2y + p2h / 2:.1f}" text-anchor="middle" class="axis-label" '
+        f'transform="rotate(-90 {p2x - 38} {p2y + p2h / 2:.1f})">Tokens per Formula (n = {tok["num_expressions"]})</text>'
+    )
+    lines.append(f'  <text x="{p2x + p2w / 2:.1f}" y="{p2y + p2h + 36}" text-anchor="middle" class="axis-label">Distribution Statistic (1D, 2D Implicit, Diff, PDE)</text>')
+
+    stats = [
+        ("Mean", ch_t["mean"], ct["mean"]),
+        ("Median", ch_t["median"], ct["median"]),
+        ("P95", ch_t["p95"], ct["p95"]),
+        ("Max", float(ch_t["max"]), float(ct["max"])),
+    ]
+    sgw = p2w / len(stats)
+    sbw = 28.0
+    for i, (slabel, char_v, cart_v) in enumerate(stats):
+        gx = p2x + i * sgw + sgw / 2.0
+        h_char = (char_v / y_max) * p2h
+        h_cart = (cart_v / y_max) * p2h
+
+        lines.append(f'  <rect x="{gx - sbw - 2:.2f}" y="{base_y - h_char:.2f}" width="{sbw:.2f}" height="{h_char:.2f}" fill="{ORANGE}" fill-opacity="0.85" rx="2"/>')
+        lines.append(f'  <rect x="{gx + 2:.2f}" y="{base_y - h_cart:.2f}" width="{sbw:.2f}" height="{h_cart:.2f}" fill="{BLUE}" rx="2"/>')
+
+        lines.append(f'  <text x="{gx - sbw / 2 - 2:.2f}" y="{base_y - h_char - 5:.2f}" text-anchor="middle" class="val-label" style="fill:{SLATE};">{char_v:.1f}</text>')
+        lines.append(f'  <text x="{gx + sbw / 2 + 2:.2f}" y="{base_y - h_cart - 5:.2f}" text-anchor="middle" class="val-label" style="fill:{BLUE};">{cart_v:.1f}</text>')
+        lines.append(f'  <text x="{gx:.2f}" y="{base_y + 17}" text-anchor="middle" class="axis-label">{slabel}</text>')
+
+    # Dedicated legend strip cleanly BELOW Panel B x-axis + compression callout in top-left open space
+    comp = tok["compression_ratio_char_over_cartesian"]["overall_total_ratio"]
+    f_err = tok["scientific_float_precision_1e-5_to_1e5"]["mean_rel_error"]
+    lines.append(f'  <rect x="{p2x + 10}" y="{p2y + 10}" width="184" height="40" rx="4" fill="#EFF6FF" stroke="{BLUE}" stroke-width="1"/>')
+    lines.append(f'  <text x="{p2x + 102}" y="{p2y + 26}" text-anchor="middle" class="badge-text" style="fill:{BLUE};">{comp:.2f}&#215; Token Compression</text>')
+    lines.append(f'  <text x="{p2x + 102}" y="{p2y + 41}" text-anchor="middle" class="tick-label">Float rel. err: {fmt_sci_tspan(f_err, 2)}</text>')
+
+    blx2, bly2 = p2x, p2y + p2h + 44
+    lines.append(f'  <rect x="{blx2}" y="{bly2}" width="{p2w}" height="46" rx="4" fill="#FFFFFF" stroke="{PANEL_BORDER}" stroke-width="1"/>')
+    lines.append(f'  <rect x="{blx2 + 10}" y="{bly2 + 8}" width="12" height="10" fill="{ORANGE}" fill-opacity="0.85" rx="1"/>')
+    lines.append(f'  <text x="{blx2 + 28}" y="{bly2 + 17}" class="legend-text">Character-Level Baseline</text>')
+    lines.append(f'  <rect x="{blx2 + 194}" y="{bly2 + 8}" width="12" height="10" fill="{BLUE}" rx="1"/>')
+    lines.append(f'  <text x="{blx2 + 212}" y="{bly2 + 17}" class="legend-text">Cartesian 292-Token Prefix</text>')
+    lines.append(f'  <text x="{blx2 + 10}" y="{bly2 + 37}" class="tick-label" style="fill:{SLATE};">Mean {ch_t["mean"]:.1f} &#8594; {ct["mean"]:.1f} tokens | Median {ch_t["median"]:.0f} &#8594; {ct["median"]:.0f} | P95 {ch_t["p95"]:.0f} &#8594; {ct["p95"]:.0f}</text>')
+
+    lines.append("</svg>")
+    out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def main() -> None:
+    repo_root = Path(__file__).resolve().parent.parent
+    results_dir = repo_root / "benchmarks" / "results"
+    fig_dir = repo_root / "paper" / "figures"
+    fig_dir.mkdir(parents=True, exist_ok=True)
+
+    cpp_data = json.loads((results_dir / "cpp_physics_benchmarks.json").read_text(encoding="utf-8"))
+    rust_data = json.loads((results_dir / "rust_and_lean_benchmarks.json").read_text(encoding="utf-8"))
+    imp_data = json.loads((results_dir / "implicate_ablation.json").read_text(encoding="utf-8"))
+
+    targets: Sequence[Tuple[Path, object]] = [
+        (fig_dir / "fig1_symplectic_convergence.svg", lambda p: generate_fig1(cpp_data, p)),
+        (fig_dir / "fig2_egraph_fidget_ablation.svg", lambda p: generate_fig2(rust_data, p)),
+        (fig_dir / "fig3_gr_and_chaos.svg", lambda p: generate_fig3(cpp_data, p)),
+        (fig_dir / "fig4_implicate_grammar_ablation.svg", lambda p: generate_fig4(imp_data, cpp_data, p)),
+    ]
+
+    for path, builder in targets:
+        builder(path)
+        # Strict XML well-formedness self-verification
+        tree = ET.parse(path)
+        root = tree.getroot()
+        assert root.tag.endswith("svg"), f"Unexpected root tag in {path}: {root.tag}"
+        print(f"[OK] Generated & XML-validated {path.relative_to(repo_root)} ({path.stat().st_size:,} bytes)")
+
+
+if __name__ == "__main__":
+    main()
