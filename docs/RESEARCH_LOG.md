@@ -50,20 +50,29 @@
   - `research-ai/notebooks/01_train_implicate_nano.ipynb`: Synced to Google Drive `/Cartesian/notebooks/` (**File ID:** `1h7hYNTvfFtbe3TMBi-uHSgrwHOrhwini`).
   - `studio/{index.html, styles.css, app.js}`: Zero-dependency interactive Studio with certified interval quadtree implicit plotter (`(x^2+y^2-9)^2=0`, `sin(x*y)=0`, `x^2+y^2=0`), live Grab-and-Bend LM curve fitting, and symplectic Störmer–Verlet vs. Explicit Euler nonlinear pendulum simulator.
 
-### Entry 005 — Wave 2B: Publication Benchmarks, Chaos/Lyapunov, Native C++23 AI Runtime `.ctsn`, Lean 4 Interval Multiplication, ADRs & Manuscript
+### Entry 005 — Wave 2B: Publication Benchmarks, Chaos/Lyapunov, Native C++23 AI Runtime `.ctsn`, Lean 4 Interval Multiplication, ADRs & Manuscript (PRs #22–#25)
 - **Date:** 2026-12-24
-- **Status:** Completed & Verified across all 4 parallel workstreams (PRs #4–#7 scope)
+- **PRs / Commits (all 4/4 CI PASS before merge):**
+  - PR #22 (`feat/implicate-pde-export-ablation`) $\to$ squash SHA `057d2110c22e5d8b5b285215e1a12c17ac876a2e81b474c24c6d04c7c08380eb` (CI run `51649382375`)
+  - PR #24 (`feat/abscissa-bench-and-ablation`) $\to$ squash SHA `376f1ab747a3a65a2675e1c74329b7110d95782f2f4775727138ccab5fac7db0` (CI run `51649696968`)
+  - PR #23 (`feat/phase3-4-chaos-implicate-rt-lean-mul` + Wave 2B CI) $\to$ squash SHA `da1ff5d04a4b9ae15eef882b01de3d3c9d5207c0c143c202e1659cb36e53c487` (CI run `51649945697`)
+  - PR #25 (`docs/research-paper-adrs-log`) $\to$ squash SHA `468c506dbf7506c34a1125cdfeb2e3a3e2d98498ee1bcffde66472822b5672bf` (CI run `51650366735`)
+  - Combined `main` push CI at `468c506`: Run **`51650555966` — 4/4 SUCCESS**.
+
+### Entry 006 — Wave 3: Formal AD $\equiv$ Symbolic Theorem, 3D Marching Tetrahedra, Differential Geometry, Publication Vector Figures, Cartesian-SR-Bench & Studio Lab 4
+- **Date:** 2026-12-24
+- **Status:** Completed across all 4 Wave 3 streams (PRs #8–#11 scope)
 - **Deliverables:**
-  - **Rust + Lean 4 Benchmark & Dataset Engine (`bench-dev`):** `engines/abscissa/src/dataset_gen.rs`, `engines/cartesian-cli/src/bin/cartesian_bench.rs`, `benchmarks/results/rust_and_lean_benchmarks.json`.
-  - **C++23 Physics, Chaos, Native AI Runtime & Lean 4 Interval Multiplication (`physics-dev`):** `engines/applicate/src/bench_physics.cpp`, `engines/spissitude/include/cartesian/chaos.hpp`, `engines/implicate-rt/` (zero-Python `.ctsn` v1 C++23 runtime), `engines/axioma/Axioma/Interval.lean` (`IInterval.mul` + zero-`sorry` `IInterval.mul_sound`), `benchmarks/results/cpp_physics_benchmarks.json`.
-  - **Physics PDE Factory, `.ctsn` Exporter, Grammar Ablation & Drive Starter Dataset (`ai-studio-dev`):** `research-ai/cartesian_ai/{pde_data.py, export_native.py, bench_ai.py}`, `research-ai/notebooks/02_train_implicate_physics_pde.ipynb`, `benchmarks/results/implicate_ablation.json`, plus 5,000-sample Drive dataset `math_symbolic_v0_5k` and uploaded Colab notebook.
-  - **Publication Documentation & LaTeX Paper (`roadmap-architect`):** `docs/ADRS/ADR-001`..`ADR-005`, `docs/RESEARCH_LOG.md`, `paper/{cartesian_paper.tex, references.bib, ARTIFACT_CHECKLIST.md}`.
+  - **Symbolic Differential Geometry, Self-Verified Integration & 4 Publication SVGs (`bench-dev`, PR 8):** `engines/abscissa/src/diff_geom.rs` (6 unit tests, 18/18 Rust workspace tests green), `benchmarks/generate_figures.py`, and `paper/figures/{fig1_symplectic_convergence, fig2_egraph_fidget_ablation, fig3_gr_and_chaos, fig4_implicate_grammar_ablation}.svg` (all XML-validated).
+  - **3D Marching Tetrahedra Mesh Extractor & Lean 4 Forward-AD $\equiv$ Symbolic Differentiation (`physics-dev`, PR 9):** `engines/applicate/include/cartesian/mesh_export.hpp` + Tests 6–7 in `test_applicate.cpp` (watertight Sphere $\chi=2$ & Torus $\chi=0$, `.obj`/`.stl` export, exact dual-AD normals), and `engines/axioma/Axioma/Calculus.lean` (29/29 Lake jobs, 0 `sorry`s).
+  - **Cartesian-SR-Bench Closed-Loop Verification & Studio Lab 4 (`ai-studio-dev`, PR 10):** 24-problem held-out `benchmarks/cartesian_sr_bench.json` (uploaded to Drive ID `1Mc9LZf1p2yf9ThfvxKamP3tAE3ZYNbZz`), `research-ai/cartesian_ai/eval_closed_loop.py`, `benchmarks/results/closed_loop_eval.json`, and `studio/` **Lab 4: GR Black Hole & Chaos** (RK4 Schwarzschild null-geodesic raytracer + Yoshida-4 Hénon–Heiles Poincaré/MLE explorer, 70/70 DOM IDs matched).
+  - **Paper v2 Figure Integration & Final Publication Polish (`roadmap-architect`, PR 11):** Embedded all 4 SVG figures, Theorem `thm:ad_equiv`, 3D meshing/differential-geometry results, and Table 6 (`tab:closed_loop`) in `paper/cartesian_paper.tex`, plus updated `paper/ARTIFACT_CHECKLIST.md`, `docs/RESEARCH_LOG.md`, and `ROADMAP.md`.
 
 ---
 
 ## 2. Complete Inventory of Machine-Checked Lean 4 Theorems (`Axioma`, Zero `sorry`s)
 
-All theorems compile cleanly under `leanprover/lean4:v4.37.1` (26/26 Lake jobs, 0 warnings, 0 `sorry`/`admit` occurrences):
+All theorems compile cleanly under `leanprover/lean4:v4.37.1` (**29/29 Lake jobs**, 0 warnings, 0 `sorry`/`admit` occurrences across all 7 Lean files):
 
 | Module | Theorem / Lemma | Mathematical Property Verified |
 | :--- | :--- | :--- |
@@ -73,6 +82,8 @@ All theorems compile cleanly under `leanprover/lean4:v4.37.1` (26/26 Lake jobs, 
 | `Axioma.Interval` | `IInterval.add_sound`, `sub_sound`, `neg_sound` | Sound interval inclusion for affine arithmetic operations |
 | `Axioma.Interval` | `IInterval.mul_sound` | Sound 4-corner min/max interval multiplication inclusion (`min4`/`max4` + bilinear endpoint lemmas) |
 | `Axioma.Interval` | `IInterval.zero_excluded_sound` | Fundamental Certified Plotting Theorem: `lo > 0 ∨ hi < 0 → x ≠ 0` |
+| `Axioma.Calculus` | `DualInt.{add_comm, mul_comm, mul_assoc, sq_eq_mul_self}` | Exact commutative ring laws for `ℤ[ε]/(ε²)` dual numbers |
+| `Axioma.Calculus` | `dualEval_val_eq_eval`, `dualEval_der_eq_diff_eval`, `diff_preserves_isPoly`, `dualEval_eq_eval_and_diff` | Machine-checked equivalence between forward-mode dual-number AD (`AExpr.dualEval`) and symbolic differentiation (`AExpr.diff`) across all `AExpr.IsPoly` expressions (including higher-order closure) |
 | `Axioma.Physics` | `momentum_times_velocity_is_energy`, `force_times_length_is_energy`, `energy_times_time_is_action` | Compile-time SI base dimension identities (`Dim`, `Qty`) |
 | `Axioma.Physics` | `invariant_preserved_n_steps`, `invariant_preserved_comp`, `invariant_preserved_comp_n_steps` | Inductive conservation over arbitrary trajectory lengths and composed canonical maps |
 | `Axioma.Physics` | `involution_conjugates_repeat`, `involution_conjugates_repeat_sandwich`, `time_reversal_exact_return`, `invariant_preserved_time_reversed` | Time-reversal symmetry (`R ∘ step^n ∘ R = step_inv^n`) and exact forward–reverse return |
@@ -81,9 +92,9 @@ All theorems compile cleanly under `leanprover/lean4:v4.37.1` (26/26 Lake jobs, 
 
 ---
 
-## 3. Empirical Benchmark Summary (Wave 2B Measured Results)
+## 3. Empirical Benchmark Summary (Wave 2B & Wave 3 Measured Results)
 
-All metrics below are reproduced directly from `benchmarks/results/{rust_and_lean_benchmarks, cpp_physics_benchmarks, implicate_ablation}.json`:
+All metrics below are reproduced directly from `benchmarks/results/{rust_and_lean_benchmarks, cpp_physics_benchmarks, implicate_ablation, closed_loop_eval}.json` and CTest/Cargo test outputs:
 
 ### 3.1 Rust `Abscissa` + `Ordinate` + Lean 4 `Axioma` (`rust_and_lean_benchmarks.json`)
 - **Ablation 1 — Proof-Carrying E-Graph Interval Tightening:**
@@ -118,6 +129,17 @@ All metrics below are reproduced directly from `benchmarks/results/{rust_and_lea
 - **292-Token Scientific Prefix Tokenizer (500 expressions):** Mean **16.504 tokens** vs **42.774 chars** (**2.5917×** compression); 1,000 log-uniform floats in `[1e-5, 1e5]` encoded with mean rel error **9.82e-5** (max `4.85e-4`).
 - **Pure-Python Synthetic Factories & `.ctsn` I/O:** `explicit_1d` `381.58 samples/s`, `symbolic_diff` `394.35 samples/s`, `implicit_2d` `45.41 samples/s`, `pde_hamiltonian` `71.01 samples/s` (mean FD rel residual `0.002312`, max Yoshida-4 drift `4.73e-4`); `.ctsn` (`2.12 MB`, 133 tensors) write `28.18 ms` (`71.65 MB/s`), read `5.12 ms` (`394.30 MB/s`).
 
+### 3.4 Wave 3 Meshing, Differential Geometry & Closed-Loop `Cartesian-SR-Bench` (`closed_loop_eval.json`)
+- **3D Marching Tetrahedra (`mesh_export.hpp`):**
+  - Unit Sphere (`32³` grid): `V=6,386, F=12,768`, watertight 2-manifold **`χ = 2`**, `max|F(v)| = 4.97e-7`, analytical outward normal alignment **`min(n · v/|v|) = 1.000000`**, area `12.5553` (**0.088%** error vs `4π`), signed volume `4.17996` (**0.211%** error vs `4π/3`).
+  - Torus (`40×40×16` grid): `V=10,492, F=20,984`, watertight genus-1 manifold **`χ = 0`**, `max|F(v)| = 2.22e-4`, exact normal alignment **`1.000000`**, area `39.4442` (**0.087%** error vs `4π²Rr`), signed volume `9.81548` (**0.548%** error vs `2π²Rr²`).
+- **Symbolic Differential Geometry & Integration (`diff_geom.rs`):** 6/6 unit tests passing (18/18 workspace Rust tests) verifying sphere (`E=1, F=0, G=sin²u, K=1, |H|=1`), torus (`R=3, r=1`), hyperbolic paraboloid saddle (`K = -1/(1+u²+v²)²`), and self-verified `integrate_verified` against symbolic + dual-AD differentiation.
+- **Closed-Loop `Cartesian-SR-Bench` (24 held-out problems, ±25% perturbation, `seed=2026`):**
+  - **Overall (24/24):** Grammar validity **100.0%**, Exact constant recovery **24/24 (100.0%)**, Mean $R^2$: **`-2.3835 → 1.0000`**, Mean RMSE before `1.375886` → Max RMSE after **`1.688e-12`**, Max param err `1.299e-6`, Mean LM **5.38 iters** (**11.09 ms**).
+  - Track 1 Classical Physics (8/8): `100.0%`, Mean $R^2$ `-5.1020 → 1.0000`, max RMSE `8.582e-13`, `5.25 iters` (`13.81 ms`).
+  - Track 2 Implicit 2D (8/8, incl. double-root circle): `100.0%`, max RMSE `1.688e-12`, `6.75 iters` (`14.36 ms`).
+  - Track 3 Differential PDEs & Hamiltonians (8/8): `100.0%`, Mean $R^2$ `0.3350 → 1.0000`, max RMSE `4.653e-13`, `4.12 iters` (`5.10 ms`).
+
 ---
 
 ## 4. Google Drive Storage Vault Asset Registry
@@ -129,6 +151,8 @@ All metrics below are reproduced directly from `benchmarks/results/{rust_and_lea
   - `02_train_implicate_physics_pde.ipynb` (`1pSUi7-g9qWF5Nqb13flqmwJR7Nfy350-`, Phase 6 Physics PDE trainer + `.ctsn` export)
 - **Datasets (`1lknF98-117c8FHe-DqqHIeneNXLe9ROA`):**
   - `math_symbolic_v0_5k/` (`1-DsfpZvI4ItecrVz897HpPDK8Y0uyCon` — 5,000 verified samples across 5 compressed `.jsonl.gz` shards + SHA-256 `manifest.json` `1rkgG8NjoYlKV5Q_oWMIMJ8yoAAlFgGWs`; `explicit_1d=1667, implicit_2d=1667, symbolic_diff=1666`).
+- **Benchmarks (`1OR3DrbpUbUUqomzv3BNVBkEjXCCoF2kS`):**
+  - `cartesian_sr_bench.json` (`1Mc9LZf1p2yf9ThfvxKamP3tAE3ZYNbZz` — 24 curated held-out problems across Classical Physics/Feynman, Implicit 2D Curves, and Differential PDEs/Hamiltonians).
 
 ---
 
