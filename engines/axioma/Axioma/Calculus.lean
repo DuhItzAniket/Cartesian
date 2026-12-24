@@ -180,4 +180,93 @@ theorem dualEval_eq_eval_and_diff (env : String → Int) (x : String) {e : AExpr
       simp only at hv hd
       rw [hv, hd]
 
+/-!
+  ### Algebraic Linearity & Higher-Order Differentiation Theorems
+  Proves standard differential calculus laws (linearity, scalar homogeneity, Leibniz product rule)
+  and extends forward-mode AD / symbolic differentiation equivalence to arbitrary `k`-th order
+  iterated derivatives `AExpr.diffN`.
+-/
+
+theorem diff_const_eval (env : String → Int) (x : String) (c : Int) :
+    ((AExpr.int c).diff x).eval env = 0 := rfl
+
+theorem diff_var_self_eval (env : String → Int) (x : String) :
+    ((AExpr.var x).diff x).eval env = 1 := by
+  simp [AExpr.diff, AExpr.eval]
+
+theorem diff_var_other_eval (env : String → Int) (x y : String) (hne : y ≠ x) :
+    ((AExpr.var y).diff x).eval env = 0 := by
+  simp [AExpr.diff, AExpr.eval, hne]
+
+theorem diff_neg_eval (env : String → Int) (x : String) (a : AExpr) :
+    ((AExpr.neg a).diff x).eval env = -((a.diff x).eval env) := rfl
+
+theorem diff_add_eval (env : String → Int) (x : String) (a b : AExpr) :
+    ((AExpr.add a b).diff x).eval env = (a.diff x).eval env + (b.diff x).eval env := rfl
+
+theorem diff_sub_eval (env : String → Int) (x : String) (a b : AExpr) :
+    ((AExpr.sub a b).diff x).eval env = (a.diff x).eval env - (b.diff x).eval env := rfl
+
+theorem diff_scale_eval (env : String → Int) (x : String) (c : Int) (a : AExpr) :
+    ((AExpr.mul (.int c) a).diff x).eval env = c * (a.diff x).eval env := by
+  simp only [AExpr.diff, AExpr.eval]
+  grind
+
+theorem diff_mul_eval (env : String → Int) (x : String) (a b : AExpr) :
+    ((AExpr.mul a b).diff x).eval env =
+      (a.diff x).eval env * b.eval env + a.eval env * (b.diff x).eval env := rfl
+
+theorem diff_linear_comb_eval (env : String → Int) (x : String) (c1 c2 : Int) (a b : AExpr) :
+    ((AExpr.add (.mul (.int c1) a) (.mul (.int c2) b)).diff x).eval env =
+      c1 * (a.diff x).eval env + c2 * (b.diff x).eval env := by
+  simp only [AExpr.diff, AExpr.eval]
+  grind
+
+/-- Iterated `k`-th order symbolic derivative `∂^k e / ∂x^k`. -/
+def AExpr.diffN (x : String) : Nat → AExpr → AExpr
+  | 0, e => e
+  | k + 1, e => (e.diffN x k).diff x
+
+theorem diffN_zero (x : String) (e : AExpr) : e.diffN x 0 = e := rfl
+
+theorem diffN_succ (x : String) (k : Nat) (e : AExpr) :
+    e.diffN x (k + 1) = (e.diffN x k).diff x := rfl
+
+/-- Iterated symbolic differentiation preserves `AExpr.IsPoly` for every order `k`. -/
+theorem diffN_preserves_isPoly (x : String) :
+    ∀ (k : Nat) {e : AExpr}, e.IsPoly → (e.diffN x k).IsPoly
+  | 0, _, hp => hp
+  | k + 1, _, hp => diff_preserves_isPoly x (diffN_preserves_isPoly x k hp)
+
+/-- Higher-Order AD ≡ Symbolic Equivalence:
+    Forward-mode dual evaluation of the `k`-th symbolic derivative equals the `(k+1)`-th
+    symbolic derivative for every `k : Nat` and polynomial expression `e`. -/
+theorem dualEval_der_diffN_eq (env : String → Int) (x : String) (k : Nat)
+    {e : AExpr} (hp : e.IsPoly) :
+    ((e.diffN x k).dualEval env x).der = (e.diffN x (k + 1)).eval env :=
+  dualEval_der_eq_diff_eval env x (diffN_preserves_isPoly x k hp)
+
+/-- `k`-th order symbolic differentiation is additive for every `k : Nat`. -/
+theorem diffN_add_eval (env : String → Int) (x : String) :
+    ∀ (k : Nat) (a b : AExpr),
+      ((AExpr.add a b).diffN x k).eval env = (a.diffN x k).eval env + (b.diffN x k).eval env := by
+  intro k a b
+  induction k with
+  | zero =>
+      rfl
+  | succ m ih =>
+      have hStep : ∀ (p q : AExpr), (AExpr.add p q).diff x = AExpr.add (p.diff x) (q.diff x) :=
+        fun _ _ => rfl
+      have hDist : ∀ (n : Nat) (p q : AExpr),
+          (AExpr.add p q).diffN x n = AExpr.add (p.diffN x n) (q.diffN x n) := by
+        intro n
+        induction n with
+        | zero => intro _ _; rfl
+        | succ r ihr =>
+            intro p q
+            simp only [AExpr.diffN, ihr p q, hStep]
+      rw [hDist (m + 1) a b]
+      rfl
+
 end Axioma
+

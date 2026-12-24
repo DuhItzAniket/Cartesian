@@ -1,5 +1,6 @@
 #include "cartesian/chaos.hpp"
 #include "cartesian/gr_geodesic.hpp"
+#include "cartesian/kerr_geodesic.hpp"
 #include "cartesian/spissitude.hpp"
 
 #include <cmath>
@@ -183,6 +184,78 @@ int main() {
         require(ch.max_lyapunov_exponent > 0.02, "Chaotic E=1/6 orbit MLE should be strictly positive (> 0.02)");
         require(reg.poincare_crossings > 50 && ch.poincare_crossings > 50,
                 "Expected > 50 Poincaré surface-of-section crossings");
+    }
+
+    // 8. Equatorial Kerr Rotating Black Hole Geodesics: Exact Radii, Frame Dragging & Lense-Thirring Shift
+    {
+        // (a) Exact Schwarzschild reduction as a -> 0
+        const KerrMetric schw{.mass = 1.0, .spin = 0.0};
+        const double b_crit_schw = 3.0 * std::sqrt(3.0);
+        require(std::abs(schw.event_horizon_radius() - 2.0) < 1e-14, "Kerr(a=0) r_+ != 2M");
+        require(std::abs(schw.prograde_photon_radius() - 3.0) < 1e-14, "Kerr(a=0) r_ph^+ != 3M");
+        require(std::abs(schw.retrograde_photon_radius() - 3.0) < 1e-14, "Kerr(a=0) r_ph^- != 3M");
+        require(std::abs(schw.isco_radius(true) - 6.0) < 1e-13, "Kerr(a=0) r_ISCO^+ != 6M");
+        require(std::abs(schw.isco_radius(false) - 6.0) < 1e-13, "Kerr(a=0) r_ISCO^- != 6M");
+        require(std::abs(schw.prograde_critical_impact_parameter() - b_crit_schw) < 1e-13,
+                "Kerr(a=0) b_crit^+ != 3*sqrt(3)*M");
+        require(std::abs(schw.retrograde_critical_impact_parameter() + b_crit_schw) < 1e-13,
+                "Kerr(a=0) b_crit^- != -3*sqrt(3)*M");
+
+        // (b) Near-extremal Thorne limit a = 0.998M
+        const KerrMetric ext{.mass = 1.0, .spin = 0.998};
+        const double ext_rp = ext.prograde_photon_radius();
+        const double ext_rm = ext.retrograde_photon_radius();
+        const double ext_isco_p = ext.isco_radius(true);
+        const double ext_isco_m = ext.isco_radius(false);
+        std::cout << "[Spissitude C++23] Kerr Extremal (a=0.998M): r_+=" << ext.event_horizon_radius()
+                  << " r_ph^+=" << ext_rp << " r_ph^-=" << ext_rm
+                  << " r_ISCO^+=" << ext_isco_p << " r_ISCO^-=" << ext_isco_m << "\n";
+        require(ext_rp > 1.06 && ext_rp < 1.09, "Kerr(a=0.998M) r_ph^+ out of expected ~1.074M range");
+        require(ext_rm > 3.99 && ext_rm < 4.00, "Kerr(a=0.998M) r_ph^- out of expected ~3.998M range");
+        require(ext_isco_p > 1.20 && ext_isco_p < 1.26, "Kerr(a=0.998M) prograde ISCO out of expected ~1.237M");
+        require(ext_isco_m > 8.98 && ext_isco_m < 9.00, "Kerr(a=0.998M) retrograde ISCO out of expected ~8.994M");
+
+        // (c) Frame-dragging capture asymmetry at a = 0.9M: prograde b=+4M escapes, retrograde b=-4M captured
+        const KerrMetric kerr{.mass = 1.0, .spin = 0.9};
+        const double bp_crit = kerr.prograde_critical_impact_parameter();
+        const double bm_crit = kerr.retrograde_critical_impact_parameter();
+        require(bp_crit < 4.0 && std::abs(bm_crit) > 4.0, "Expected |b_crit^+| < 4M < |b_crit^-| for a=0.9M");
+
+        const auto pro_4 = trace_kerr_null_geodesic(kerr, 40.0, +4.0, 0.005, 50000);
+        const auto ret_4 = trace_kerr_null_geodesic(kerr, 40.0, -4.0, 0.005, 50000);
+        std::cout << "[Spissitude C++23] Kerr Frame-Dragging Asymmetry (a=0.9M, b_crit^+=+" << bp_crit
+                  << ", b_crit^-=" << bm_crit << "): b=+4M escaped=" << pro_4.escaped_to_r_start
+                  << " (dphi=" << pro_4.measured_deflection_rad << " rad, norm_drift="
+                  << pro_4.max_null_norm_drift << "), b=-4M captured=" << ret_4.captured_by_horizon << "\n";
+        require(pro_4.escaped_to_r_start && !pro_4.captured_by_horizon,
+                "Prograde photon at b=+4M (a=0.9M) should escape");
+        require(ret_4.captured_by_horizon && !ret_4.escaped_to_r_start,
+                "Retrograde photon at b=-4M (a=0.9M) should be captured");
+        require(pro_4.max_null_norm_drift < 1e-12, "Kerr prograde null 4-velocity norm drift exceeded 1e-12");
+
+        // (d) Weak-field Lense-Thirring frame-dragging shift:
+        //     Leading order: Delta_phi_LT = 4*a*M/b^2; 3PN: 4*a*M/b^2 + 10*pi*a*M^2/b^3.
+        const double b_wf = 200.0;
+        const auto pro_wf = trace_kerr_null_geodesic(kerr, 10000.0, +b_wf, 0.25, 200000);
+        const auto ret_wf = trace_kerr_null_geodesic(kerr, 10000.0, -b_wf, 0.25, 200000);
+        const double lt_measured = 0.5 * (ret_wf.measured_deflection_rad - pro_wf.measured_deflection_rad);
+        const double lt_leading = (4.0 * kerr.spin * kerr.mass) / (b_wf * b_wf);
+        const double lt_3pn = lt_leading + (10.0 * std::numbers::pi * kerr.spin * kerr.mass * kerr.mass) /
+                                               (b_wf * b_wf * b_wf);
+        const double lt_rel_err = std::abs(lt_measured - lt_leading) / lt_leading;
+        const double lt_3pn_err = std::abs(lt_measured - lt_3pn) / lt_3pn;
+        std::cout << "[Spissitude C++23] Kerr Lense-Thirring Shift (a=0.9M, b=200M): measured="
+                  << lt_measured << " rad, leading(4aM/b^2)=" << lt_leading
+                  << " rad (rel_err=" << lt_rel_err << "), 3PN=" << lt_3pn
+                  << " rad (rel_3pn_err=" << lt_3pn_err << "), norm_drift_pro="
+                  << pro_wf.max_null_norm_drift << ", norm_drift_ret=" << ret_wf.max_null_norm_drift << "\n";
+        require(pro_wf.escaped_to_r_start && ret_wf.escaped_to_r_start, "Weak-field Kerr photons must escape");
+        require(ret_wf.measured_deflection_rad > pro_wf.measured_deflection_rad,
+                "Retrograde photon must bend more strongly than prograde photon");
+        require(lt_rel_err < 0.05, "Lense-Thirring shift deviated > 5% from leading 4aM/b^2");
+        require(lt_3pn_err < 0.01, "Lense-Thirring shift deviated > 1% from 3PN formula");
+        require(pro_wf.max_null_norm_drift < 1e-12 && ret_wf.max_null_norm_drift < 1e-12,
+                "Weak-field Kerr null 4-velocity norm drift exceeded 1e-12");
     }
 
     return 0;
