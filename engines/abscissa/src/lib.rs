@@ -5,6 +5,7 @@
 pub mod ast;
 pub mod dataset_gen;
 pub mod diff;
+pub mod diff_geom;
 pub mod egraph;
 pub mod ffi_abi;
 pub mod parser;
@@ -13,6 +14,7 @@ pub mod tape;
 pub use ast::{BinOp, Expr, UnaryOp};
 pub use dataset_gen::{BatchSummary, DatasetGenConfig, DatasetGenerator, SampleKind, SplitMix64, SyntheticSample};
 pub use diff::{MechanicsDerivation, derive_euler_lagrange, differentiate};
+pub use diff_geom::{CompiledMetricTensor, FirstFundamentalForm, MetricSample, ParametricSurface3D, integrate_verified};
 pub use egraph::{CostModel, EGraph, RewriteCertificate, RewriteDir, RewriteStep, RuleId, simplify_certified, simplify_numeric};
 pub use ffi_abi::{CartesianInstr, CartesianOpCode, CartesianTapeView, SymplecticSummary};
 pub use parser::{ParseError, parse_expr, parse_implicit};
