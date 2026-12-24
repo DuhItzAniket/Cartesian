@@ -14,7 +14,7 @@ Project Cartesian unifies four computation domains that impose conflicting syste
 1. **Symbolic algebra, E-graph saturation, AST parsing, and interval quadtree spatial subdivision** require algebraic data types, exhaustive pattern matching, memory safety without garbage-collection pauses, and ergonomic concurrency.
 2. **Tight inner numerical loops** (symplectic Hamiltonians over $10^5$–$10^6$ steps, 2D/3D PDE stencils, unitary FFT split-step propagation, Schwarzschild geodesic RK4, and quantized transformer inference) demand predictable SIMD vectorization, zero heap allocation inside step loops, and flat contiguous memory layouts.
 3. **Machine-checked formal verification** of algebraic rewrites, interval inclusion, dimensional homogeneity, and discrete physical invariants requires a small, audited dependent-type kernel (`Lean 4`).
-4. **From-scratch deep learning research** benefits from PyTorch GPU/Colab experimentation (`bf16` AMP) while requiring zero Python dependency in native workstation deployment.
+4. **Neural symbolic-discovery training** benefits from PyTorch GPU/Colab experimentation (`bf16` AMP) while requiring no Python dependency in native workstation deployment.
 
 A single-language implementation either sacrifices formal soundness (pure C++/Rust), inner-loop numerical control (pure Python/Lean), or memory safety and rapid symbolic prototyping (pure C++). Conversely, naive polyglot architectures pay severe serialization overhead (JSON, Protobuf, or IPC pipes) whenever symbolic expressions are evaluated inside numerical integrators.
 

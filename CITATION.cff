@@ -1,6 +1,6 @@
 cff-version: 1.2.0
-title: "Project Cartesian: A Proof-Carrying, Differentiable, Multi-Axis Computational Kernel and From-Scratch Neuro-Symbolic Framework for Certified Mathematics and Symplectic Physics"
-message: "If you use Project Cartesian, its Lean 4 Axioma proofs, C++23 symplectic/GR kernels, or from-scratch Implicate stack in your research, please cite it using the metadata below."
+title: "Project Cartesian: A Proof-Carrying, Differentiable, Multi-Axis Computational Kernel and Neuro-Symbolic Framework for Certified Mathematics and Symplectic Physics"
+message: "If you use Project Cartesian, its Lean 4 Axioma proofs, C++23 symplectic/GR kernels, or Implicate runtime in your research, please cite it using the metadata below."
 type: software
 version: "0.1.0-alpha"
 date-released: "2026-12-24"
@@ -12,26 +12,27 @@ authors:
     given-names: Aniket
     alias: DuhItzAniket
 keywords:
-  - pure-mathematics
+  - symbolic-computation
   - formal-verification
+  - theorem-proving
   - lean4
   - e-graphs
   - interval-arithmetic
-  - symplectic-integrator
+  - differential-geometry
+  - symplectic-integration
   - general-relativity
-  - neuro-symbolic-ai
-  - from-scratch-ai
+  - neuro-symbolic
+  - scientific-computing
   - rust
   - cpp23
 abstract: >-
-  Project Cartesian is a polyglot, research-grade pure mathematics, bare-metal
-  physics simulation, certified interactive geometry, and 100% from-scratch
-  neuro-symbolic discovery workstation built natively in Rust (Abscissa,
-  Ordinate), C++23 (Applicate, Spissitude, implicate-rt), Lean 4.37.1 (Axioma),
-  and PyTorch-to-Native (Implicate).
+  Project Cartesian is a polyglot computational mathematics, symplectic physics
+  simulation, certified interval geometry, and formal verification workstation
+  implemented in Rust (Abscissa, Ordinate), C++23 (Applicate, Spissitude,
+  implicate-rt), Lean 4.37.1 (Axioma), and PyTorch-to-native C++23 (Implicate).
 preferred-citation:
   type: article
-  title: "Project Cartesian: A Proof-Carrying, Differentiable, Multi-Axis Computational Kernel and From-Scratch Neuro-Symbolic Framework for Certified Mathematics and Symplectic Physics"
+  title: "Project Cartesian: A Proof-Carrying, Differentiable, Multi-Axis Computational Kernel and Neuro-Symbolic Framework for Certified Mathematics and Symplectic Physics"
   authors:
     - family-names: Kumar
       given-names: Aniket

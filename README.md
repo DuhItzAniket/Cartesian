@@ -1,166 +1,179 @@
 <p align="center">
-  <img src="docs/assets/cartesian_banner.jpg" alt="Project Cartesian — 6-Axis Proof-Carrying Mathematics, Symplectic Physics & From-Scratch Neuro-Symbolic Workstation" width="100%" />
+  <img src="docs/assets/cartesian_banner.jpg" alt="Project Cartesian" width="100%" />
 </p>
 
-<h1 align="center">Project Cartesian</h1>
+<h1 align="center">Cartesian</h1>
 
 <p align="center">
-  <strong>A Proof-Carrying, Differentiable, 6-Axis Computational Kernel for Pure Mathematics, Symplectic Physics, Certified Geometry &amp; 100% From-Scratch Neuro-Symbolic Discovery</strong>
+  Symbolic computation, certified interval geometry, symplectic physics simulation, and Lean 4 formal verification in Rust and C++23.
 </p>
 
 <p align="center">
-  <a href="https://github.com/DuhItzAniket/Cartesian/actions/workflows/ci.yml"><img src="https://github.com/DuhItzAniket/Cartesian/actions/workflows/ci.yml/badge.svg" alt="CI Status" /></a>
-  <img src="https://img.shields.io/badge/Rust-2024%20Edition-orange?logo=rust" alt="Rust 2024" />
-  <img src="https://img.shields.io/badge/C%2B%2B-23%20Bare--Metal-00599C?logo=cplusplus" alt="C++23" />
-  <img src="https://img.shields.io/badge/Lean%204.37.1-0%20sorry%20(29%2F29)-4B32C3" alt="Lean 4.37.1 Zero Sorry" />
-  <img src="https://img.shields.io/badge/Implicate%20AI-0%20Pretrained%20Weights-B60205" alt="100% From-Scratch AI" />
-  <a href="paper/cartesian_paper.tex"><img src="https://img.shields.io/badge/Paper-LaTeX%20Manuscript-1D76DB" alt="Paper Draft" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-0E8A16" alt="MIT License" /></a>
+  <a href="https://github.com/DuhItzAniket/Cartesian/actions/workflows/ci.yml"><img src="https://github.com/DuhItzAniket/Cartesian/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <img src="https://img.shields.io/badge/Rust-stable-555555?logo=rust" alt="Rust" />
+  <img src="https://img.shields.io/badge/C%2B%2B-23-00599C?logo=cplusplus" alt="C++23" />
+  <img src="https://img.shields.io/badge/Lean-4.37.1-4B32C3" alt="Lean 4.37.1" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-2E7D32" alt="MIT License" /></a>
 </p>
 
 <p align="center">
   <a href="#architecture">Architecture</a> ·
-  <a href="#the-6-axis-orthogonal-engine-mesh">Engines</a> ·
-  <a href="#verified-empirical-results">Empirical Results</a> ·
-  <a href="#formal-proofs-axioma-lean-4">Formal Proofs</a> ·
-  <a href="#interactive-research-studio">Studio</a> ·
-  <a href="#from-scratch-neuro-symbolic-ai-implicate">From-Scratch AI</a> ·
-  <a href="#research-paper--documentation">Paper</a> ·
-  <a href="#quickstart">Quickstart</a>
+  <a href="#engine-matrix">Engines</a> ·
+  <a href="#physics-and-relativity">Physics</a> ·
+  <a href="#formal-verification">Formal Verification</a> ·
+  <a href="#measured-benchmarks">Benchmarks</a> ·
+  <a href="#symbolic-discovery-and-studio">Implicate &amp; Studio</a> ·
+  <a href="#quickstart">Quickstart</a> ·
+  <a href="#documentation-and-paper">Paper</a>
 </p>
 
 ---
 
-**Project Cartesian** unifies four domains that traditionally live in incompatible silos: **symbolic computer algebra**, **certified interactive geometry**, **structure-preserving bare-metal physics**, and **machine-checked formal verification**—closed into a **100% from-scratch neuro-symbolic discovery loop** (`pretrained_weights: null`).
+**Cartesian** is a polyglot computational mathematics and physics research platform organized across six orthogonal engines written in **Rust**, **C++23**, and **Lean 4.37.1**. It connects symbolic computer algebra, certified interval-arithmetic visualization, structure-preserving numerical integrators, machine-checked formal proofs, and grammar-constrained symbolic discovery inside a single repository.
 
-Unlike point-sampled graphing calculators (which silently miss zero-sign-change curves like $(x^2+y^2-9)^2 = 0$), monolithic untrusted CAS tools, non-symplectic ODE solvers, or web-scraped LLM wrappers, Cartesian links **Rust**, **C++23**, and **Lean 4.37.1** through two audited contracts:
-1. A **zero-copy 16-byte `#[repr(C)]` SSA Register Tape C-ABI** compiling symbolic Euler–Lagrange equations, Hamiltonians, and implicit varieties in Rust for direct execution inside C++23 symplectic, PDE, quantum, and 3D meshing kernels.
-2. A **zero-`sorry` Lean 4 reflection kernel (`Axioma`)** independently verifying E-graph algebraic rewrite certificates, 4-corner interval inclusion soundness, Forward-AD $\equiv$ Symbolic Differentiation equivalence, discrete Liouville symplectic 2-form conservation, and 4D $P/T/PT$ Minkowski symmetry invariance.
+Core design contracts:
+- **Zero-copy SSA register tape C-ABI:** Symbolic ASTs—including Euler–Lagrange equations, Hamiltonians, and implicit varieties—compile in Rust (`Abscissa`) to a 16-byte `#[repr(C)]` instruction stream executed directly by C++23 scalar and dual-number virtual machines (`Applicate`, `Spissitude`) without heap allocation or serialization.
+- **Proof-carrying algebraic simplification:** Equality saturation in Rust emits explicit rewrite chains independently checked by a zero-`sorry` Lean 4 reflection kernel (`Axioma`, `axioma-check`), keeping the search engine outside the trusted computing base.
+- **Certified geometry and bidirectional manipulation:** Interval quadtrees with spatial tape specialization classify implicit varieties without missing zero-sign-change curves such as $(x^2+y^2-9)^2 = 0$, while forward dual-number Jacobians solve parameter updates directly from dragged curve handles.
+- **Grammar-constrained symbolic discovery:** `CartesiaNet` (`Implicate`) is trained tabula rasa on synthetic corpora generated by Cartesian's own engines, decoded under an $O(1)$ arity-stack grammar mask over a 292-token prefix vocabulary, and exported to a standalone C++23 runtime (`.ctsn`).
 
 ---
 
 ## Architecture
 
+<p align="center">
+  <img src="docs/assets/cartesian_axes_plate.jpg" alt="Cartesian Six-Axis Orthogonal Engine Mesh" width="100%" />
+</p>
+
 ```mermaid
 flowchart LR
-    A["Axis 1: Abscissa (Rust)\nParser, E-Graph CAS, Euler-Lagrange\nDiffGeom, SSA Tape, Dual AD"]
-    B["Axis 2: Ordinate (Rust)\nCertified Interval Quadtree\nFidget Pruning & LM Grab-and-Bend"]
-    C["Axis 3: Applicate (C++23)\nZero-Copy Tape VM, Yoshida-4\n2D Klein-Gordon, SSFM, 3D Mesh"]
-    D["Axis 4: Spissitude (C++23)\n4D SO(4) & Lorentz SO(3,1)\nSchwarzschild GR & Lyapunov Chaos"]
-    E["Axis 5: Axioma (Lean 4.37.1)\nZero-Sorry Proof Kernel\nCert Replay, Interval, AD==Symb"]
-    F["Axis 6: Implicate (PyTorch -> C++23)\nFrom-Scratch CartesiaNet\nO(1) Grammar Mask & .ctsn RT"]
+    A["Abscissa (Rust)\nParser, E-Graph CAS, Euler-Lagrange\nDiffGeom, SSA Tape, Dual AD"]
+    B["Ordinate (Rust)\nCertified Interval Quadtree\nFidget Pruning, LM Direct Manipulation"]
+    C["Applicate (C++23)\nZero-Copy Tape VM, Yoshida-4\n2D Klein-Gordon, SSFM, 3D Mesh"]
+    D["Spissitude (C++23)\n4D SO(4), Lorentz SO(3,1)\nSchwarzschild GR, Lyapunov Chaos"]
+    E["Axioma (Lean 4.37.1)\nRewrite Soundness, Interval Inclusion\nAD == Symbolic, Conservation Laws"]
+    F["Implicate (PyTorch -> C++23)\nCartesiaNet, 292-Token Grammar Mask\nNative .ctsn Inference Runtime"]
 
-    A -->|"16-byte #[repr(C)] Zero-Copy SSA Tape"| C
-    A -->|"Interval-Tight Tape + Trace"| B
-    A -->|"Rewrite Certificates (axioma-check)"| E
-    C -->|"Metric & Symplectic Invariants"| D
-    E -.->|"Formal Conservation & AD Proofs"| C
+    A -->|"16-byte #[repr(C)] SSA Tape"| C
+    A -->|"Interval-Tight Tape & Trace"| B
+    A -->|"Rewrite Certificates"| E
+    C -->|"Metric & Symplectic Flows"| D
+    E -.->|"Formal Invariant Proofs"| C
     E -.->|"P/T/PT Minkowski Invariance"| D
-    F -->|"100% Valid Prefix ASTs (.ctsn)"| A
-    A -->|"44.6k Verified Exprs/s"| F
-    C -->|"Verified PDE/ODE Rollouts"| F
+    F -->|"Valid Prefix ASTs (.ctsn)"| A
+    A -->|"Synthetic Symbolic Corpora"| F
+    C -->|"Synthetic PDE/ODE Rollouts"| F
 ```
 
 ---
 
-## The 6-Axis Orthogonal Engine Mesh
+## Engine Matrix
 
-| Axis | Engine | Language | Primary Modules | Core Responsibilities |
+| Axis | Engine | Language | Primary Modules | Scope |
 | :---: | :--- | :---: | :--- | :--- |
-| **Axis 1 ($x$)** | **`Abscissa`** | **Rust** | [`engines/abscissa/`](engines/abscissa/src/lib.rs) (`egraph.rs`, `tape.rs`, `diff_geom.rs`, `dataset_gen.rs`, `ffi_abi.rs`) | Pratt parser, symbolic diff & Euler–Lagrange, proof-carrying interval-tightening E-graph CAS, symbolic 3D differential geometry & self-verified integration, 16-byte SSA tape compiler, interval & forward dual-number AD |
-| **Axis 2 ($y$)** | **`Ordinate`** | **Rust** | [`engines/ordinate/`](engines/ordinate/src/lib.rs) & [`studio/`](studio/index.html) | Certified 2D interval quadtree plotting (never misses zero-sign-change curves), Fidget trace-pruned spatial tape specialization, bidirectional damped Levenberg–Marquardt "Grab-and-Bend" curve manipulation |
-| **Axis 3 ($z$)** | **`Applicate`** | **C++23** | [`engines/applicate/`](engines/applicate/include/cartesian/abi.hpp) (`tape_vm.hpp`, `symplectic.hpp`, `pde_wave2d.hpp`, `pde_quantum.hpp`, `mesh_export.hpp`) | Zero-copy scalar/dual SSA Tape VM, Störmer–Verlet & Yoshida-4 symplectic integrators, 2D Wave/Klein–Gordon Leapfrog PDE with shadow Hamiltonian, unitary Quantum SSFM, watertight 3D Marching Tetrahedra `.obj`/`.stl` mesher |
-| **Axis 4 ($w, t$)** | **`Spissitude`** | **C++23** | [`engines/spissitude/`](engines/spissitude/include/cartesian/spissitude.hpp) (`gr_geodesic.hpp`, `chaos.hpp`) | 6-plane $SO(4)$ rotors, $SO(3,1)$ Minkowski boosts, RK4 equatorial Schwarzschild GR timelike/null geodesics (perihelion precession, photon sphere, lensing), Hénon–Heiles Yoshida-4 + Benettin Lyapunov MLE chaos |
-| **Axis 5 (Formal)** | **`Axioma`** | **Lean 4.37.1** | [`engines/axioma/Axioma/`](engines/axioma/Axioma.lean) (`RewriteRules.lean`, `CertChecker.lean`, `Interval.lean`, `Calculus.lean`, `Physics.lean`) | Zero-dependency, **zero-`sorry`** proof kernel: 22-rule rewrite soundness & `axioma-check` replay, 4-corner interval multiplication & zero-exclusion, Forward-AD $\equiv$ Symbolic Diff, SI dimensions, discrete Liouville 2-form & $P/T/PT$ Minkowski invariance |
-| **Axis 6 (Latent)** | **`Implicate`** | **PyTorch $\to$ C++23** | [`research-ai/`](research-ai/cartesian_ai/model_spec.py) & [`engines/implicate-rt/`](engines/implicate-rt/include/cartesian/implicate_rt.hpp) | 100% from-scratch tri-modal `CartesiaNet` (`pretrained_weights: null`), 292-token scientific prefix tokenizer with $O(1)$ arity grammar masking, synthetic math/PDE factories, `.ctsn` v1 binary exporter & zero-Python C++23 inference runtime |
+| **1 ($x$)** | `Abscissa` | Rust | [`engines/abscissa/`](engines/abscissa/src/lib.rs) (`egraph.rs`, `tape.rs`, `diff_geom.rs`, `dataset_gen.rs`, `ffi_abi.rs`) | Pratt parser, symbolic differentiation, Euler–Lagrange derivation, proof-carrying interval-tightening E-graph, parametric surface differential geometry, self-verified integration, 16-byte SSA tape compiler, interval and dual-number evaluation |
+| **2 ($y$)** | `Ordinate` | Rust | [`engines/ordinate/`](engines/ordinate/src/lib.rs), [`studio/`](studio/index.html) | Certified 2D interval quadtree plotting, Fidget trace-driven spatial tape specialization, bidirectional damped Levenberg–Marquardt curve manipulation, zero-dependency 4-lab browser studio |
+| **3 ($z$)** | `Applicate` | C++23 | [`engines/applicate/`](engines/applicate/include/cartesian/abi.hpp) (`tape_vm.hpp`, `symplectic.hpp`, `pde_wave2d.hpp`, `pde_quantum.hpp`, `mesh_export.hpp`) | Zero-copy scalar/dual SSA Tape VM, Störmer–Verlet and Yoshida-4 symplectic integrators, 2D Wave/Klein–Gordon Leapfrog PDE solver with shadow Hamiltonian, unitary Quantum SSFM, watertight 3D Marching Tetrahedra `.obj`/`.stl` extractor |
+| **4 ($w, t$)** | `Spissitude` | C++23 | [`engines/spissitude/`](engines/spissitude/include/cartesian/spissitude.hpp) (`gr_geodesic.hpp`, `chaos.hpp`) | 6-plane $SO(4)$ Euclidean rotors, $SO(3,1)$ Minkowski boosts, RK4 equatorial Schwarzschild timelike and null geodesics (perihelion precession, photon sphere, lensing), Hénon–Heiles symplectic chaos and Benettin Lyapunov MLE |
+| **5 (Formal)** | `Axioma` | Lean 4.37.1 | [`engines/axioma/Axioma/`](engines/axioma/Axioma.lean) (`RewriteRules.lean`, `CertChecker.lean`, `Interval.lean`, `Calculus.lean`, `Physics.lean`) | Zero-dependency, zero-`sorry` proof kernel: 22-rule rewrite soundness and `axioma-check` reflection, 4-corner interval multiplication and zero-exclusion, Forward-AD $\equiv$ Symbolic Differentiation, SI dimensions, discrete Liouville 2-form and $P/T/PT$ Minkowski invariance |
+| **6 (Latent)** | `Implicate` | PyTorch / C++23 | [`research-ai/`](research-ai/cartesian_ai/model_spec.py), [`engines/implicate-rt/`](engines/implicate-rt/include/cartesian/implicate_rt.hpp) | Tri-modal `CartesiaNet` trained tabula rasa on synthetic engine corpora, 292-token scientific prefix tokenizer with $O(1)$ arity grammar masking, `.ctsn` v1 binary exporter, and standalone C++23 inference runtime |
 
 ---
 
-## Verified Empirical Results
+## Physics and Relativity
 
-Every number below is reproducibly measured by our benchmark harness and stored verbatim in [`benchmarks/results/`](benchmarks/results/) and [`paper/cartesian_paper.tex`](paper/cartesian_paper.tex):
+<p align="center">
+  <img src="docs/assets/cartesian_physics_plate.jpg" alt="Symplectic Phase Space, Quantum SSFM, Schwarzschild Geodesics, and 3D Implicit Meshing" width="100%" />
+</p>
 
-| Subsystem / Benchmark | Key Measured Metric | Artifact Source |
+Numerical kernels in `Applicate` and `Spissitude` are structured around exact geometric invariants rather than generic black-box stepping:
+- **Symplectic Hamiltonians (`symplectic.hpp`):** Separable Hamiltonians $H(q, p) = T(p) + V(q)$ compiled by `Abscissa` execute through Störmer–Verlet (order 2) and Yoshida-4 (order 4) compositions with bounded oscillatory energy error and zero secular drift.
+- **2D Wave & Klein–Gordon PDE (`pde_wave2d.hpp`):** Contiguous row-major Kick–Drift–Kick Leapfrog with FSAL reuse, strict CFL validation, and exact modified (shadow) Leapfrog Hamiltonian tracking conserved to $\sim 10^{-14}$ on linear fields.
+- **Unitary Quantum SSFM (`pde_quantum.hpp`):** Symmetric Strang split-step Fourier evolution preserving $\|\psi\|_2^2 = 1$ to floating-point precision.
+- **Schwarzschild Geodesics & Chaos (`gr_geodesic.hpp`, `chaos.hpp`):** Equatorial timelike and null geodesics monitoring 4-velocity normalization and Killing invariants $(E, L)$, alongside 2-DOF Hénon–Heiles variational Benettin MLE estimation.
+- **3D Implicit Surface Extraction (`mesh_export.hpp`):** Conforming 6-tetrahedra Kuhn Marching Tetrahedra over zero-copy `CartesianTapeView` fields with Illinois root refinement and exact dual-AD outward normals.
+
+---
+
+## Formal Verification
+
+All modules in [`engines/axioma/Axioma/`](engines/axioma/Axioma.lean) compile under `leanprover/lean4:v4.37.1` (29/29 Lake build jobs) with zero external dependencies and zero `sorry` or `admit` terms (enforced in CI):
+
+| Module | Verified Declarations | Property |
 | :--- | :--- | :--- |
-| **Proof-Carrying E-Graph Tightening** (`Abscissa` + `Axioma` + `Ordinate`) | **12/12 (100.0%)** Lean 4 verified (`8.49 ms` mean replay); variable occurrences **57 → 30 (-47.37%)**; 2D quadtree evals **-26.28%** (up to **-50.54%** on cubic) | [`rust_and_lean_benchmarks.json`](benchmarks/results/rust_and_lean_benchmarks.json) |
-| **Fidget CSG Spatial Tape Pruning** (`32` circles, depth 6) | Avg leaf tape **132 → 15.78 (-88.04%)**; boundary leaves **-90.41%**; **8.05×** leaf-raster & **7.24×** end-to-end speedup | [`rust_and_lean_benchmarks.json`](benchmarks/results/rust_and_lean_benchmarks.json) |
-| **Bidirectional Grab-and-Bend LM** (`Ordinate`, 4 families) | Residuals **$10^{-23}$–$10^{-26}$** in **10.09–34.67 µs** (>475× faster than 60 FPS budget); locked constraints preserved identically | [`rust_and_lean_benchmarks.json`](benchmarks/results/rust_and_lean_benchmarks.json) |
-| **Zero-Copy SSA Tape & Rust Dataset Gen** | C++23 **7.55 M evals/s** (**1.16×** vs Rust, **0.0** parity err); Rust verified dataset gen **44,633.4 exprs/s** | [`rust_and_lean_benchmarks.json`](benchmarks/results/rust_and_lean_benchmarks.json) |
-| **Symplectic Yoshida-4 vs RK4 / Euler** (Pendulum, $10^5$ steps) | Empirical order **3.99999** (Verlet **2.00002**); **40×** lower drift than RK4 at $\Delta t=0.04$; **$1.93 \times 10^{-11}$** max drift at $\Delta t=0.005$ | [`cpp_physics_benchmarks.json`](benchmarks/results/cpp_physics_benchmarks.json) |
-| **2D Klein–Gordon PDE & Quantum SSFM** (`Applicate`) | **311.32 M cell-updates/s**, shadow Hamiltonian drift **$1.62 \times 10^{-14}$**; Quantum SSFM norm drift **$4.45 \times 10^{-12}$** | [`cpp_physics_benchmarks.json`](benchmarks/results/cpp_physics_benchmarks.json) |
-| **Schwarzschild GR & Hénon–Heiles Chaos** (`Spissitude`) | Photon sphere ($r=3M$) **0.0** radius drift (`1.33e-15` null norm); light bending **0.17%** vs 2PN; Hénon–Heiles MLE **3,033×** chaos separation (`3.27e-5` vs `0.0993`) | [`cpp_physics_benchmarks.json`](benchmarks/results/cpp_physics_benchmarks.json) |
-| **3D Implicit Marching Tetrahedra** (`mesh_export.hpp`) | Watertight 2-manifolds: Sphere ($\chi=2$, area err **0.088%**, $\min \mathbf{n}\cdot\hat{\mathbf{v}}=1.000000$); Torus ($\chi=0$, area err **0.087%**) | [`test_applicate.cpp`](engines/applicate/src/test_applicate.cpp) |
-| **$O(1)$ Grammar Masking & Native `.ctsn` RT** (`Implicate`) | Validity **0.05% → 100.00%** across $T \in \{0.5..2.0\}$ (`7.12 µs/step`); **2.59×** token compression; C++23 `implicate-rt` **20/20 (100%)** valid at **2.30 ms/tok** | [`implicate_ablation.json`](benchmarks/results/implicate_ablation.json) |
-| **`Cartesian-SR-Bench` Closed-Loop Suite** (24 problems, ±25% perturb) | **24/24 (100.0%)** grammar validity & exact constant recovery; mean $R^2$: **-2.3835 → 1.0000**, max RMSE **$1.69 \times 10^{-12}$** in **5.38 LM iters** (`11.09 ms`) | [`closed_loop_eval.json`](benchmarks/results/closed_loop_eval.json) |
+| `RewriteRules.lean` | `checkRootRule_sound` | Denotational soundness of all 22 `RuleId` algebraic rewrites |
+| `CertChecker.lean` | `checkStepAtPath_sound`, `verifyChain_sound` | Reflection-based translation validation of multi-step `Abscissa` E-graph rewrite chains |
+| `Interval.lean` | `IInterval.{add,sub,neg,mul,zero_excluded}_sound` | Inclusion soundness (including 4-corner multiplication) and certified zero-set tile pruning |
+| `Calculus.lean` | `dualEval_val_eq_eval`, `dualEval_der_eq_diff_eval`, `diff_preserves_isPoly`, `dualEval_eq_eval_and_diff` | Constructive equivalence of forward-mode dual-number AD and symbolic differentiation on `AExpr.IsPoly` |
+| `Physics.lean` | `invariant_preserved_n_steps`, `leapfrogStep_n_preserves_symplecticForm`, `leapfrogStep_exact_time_reversal`, `minkowskiNormSq_invariant_*` | SI dimensional types, discrete Liouville area conservation, exact time-reversal return, and 4D $P/T/PT$ ($\mathbb{Z}_2 \times \mathbb{Z}_2$) Minkowski invariance |
 
-### Publication Vector Figures (Generated Deterministically from JSONs)
+---
 
-| Figure 1: Symplectic Convergence | Figure 2: E-Graph & Fidget Pruning |
+## Measured Benchmarks
+
+All figures below come directly from deterministic benchmark runs archived in [`benchmarks/results/`](benchmarks/results/) and reported in [`paper/cartesian_paper.tex`](paper/cartesian_paper.tex).
+
+| Benchmark | Measured Result | Source Artifact |
+| :--- | :--- | :--- |
+| **E-Graph Interval Tightening** (`Abscissa` + `Axioma` + `Ordinate`) | 12/12 certificates verified by `axioma-check` (mean replay 8.49 ms); variable occurrences 57 → 30 (-47.37%); 2D quadtree evals -26.28% (up to -50.54% on cubic) | [`rust_and_lean_benchmarks.json`](benchmarks/results/rust_and_lean_benchmarks.json) |
+| **Fidget Spatial Tape Specialization** (32-circle CSG, depth 6) | Mean leaf tape 132 → 15.78 (-88.04%); boundary leaves -90.41%; 8.05× leaf-raster speedup, 7.24× end-to-end | [`rust_and_lean_benchmarks.json`](benchmarks/results/rust_and_lean_benchmarks.json) |
+| **Bidirectional LM Direct Manipulation** (4 curve families) | Final residual norms $10^{-23}$–$10^{-26}$ in 10.09–34.67 µs; locked constraints preserved | [`rust_and_lean_benchmarks.json`](benchmarks/results/rust_and_lean_benchmarks.json) |
+| **Zero-Copy SSA Tape & Dataset Throughput** | C++23 7.55 M evals/s (1.16× vs Rust, 0.0 parity error); Rust synthetic generator 44,633.4 exprs/s | [`rust_and_lean_benchmarks.json`](benchmarks/results/rust_and_lean_benchmarks.json) |
+| **Symplectic Convergence** (Pendulum, $10^5$ steps) | Yoshida-4 empirical order 3.99999 (Verlet 2.00002); 40× lower max drift than RK4 at $\Delta t=0.04$; $1.93\times 10^{-11}$ drift at $\Delta t=0.005$ | [`cpp_physics_benchmarks.json`](benchmarks/results/cpp_physics_benchmarks.json) |
+| **2D Klein–Gordon PDE & Quantum SSFM** | 311.32 M cell-updates/s, shadow energy drift $1.62\times 10^{-14}$; SSFM norm drift $4.45\times 10^{-12}$ | [`cpp_physics_benchmarks.json`](benchmarks/results/cpp_physics_benchmarks.json) |
+| **Schwarzschild GR & Hénon–Heiles Chaos** | Photon sphere ($r=3M$) 0.0 radius drift ($1.33\times 10^{-15}$ null norm); light bending 0.17% vs 2PN; Hénon–Heiles MLE $3.27\times 10^{-5}$ (regular) vs $0.0993$ (chaotic) | [`cpp_physics_benchmarks.json`](benchmarks/results/cpp_physics_benchmarks.json) |
+| **3D Marching Tetrahedra Meshing** (`mesh_export.hpp`) | Watertight manifolds: Sphere ($\chi=2$, area err 0.088%, $\min \mathbf{n}\cdot\hat{\mathbf{v}}=1.000000$); Torus ($\chi=0$, area err 0.087%) | [`test_applicate.cpp`](engines/applicate/src/test_applicate.cpp) |
+| **$O(1)$ Grammar Masking & Native `.ctsn` RT** | Syntactic validity 0.05% (unmasked) → 100.00% (masked, 7.12 µs/step); 2.59× token compression; C++23 `implicate-rt` 20/20 valid at 2.30 ms/tok | [`implicate_ablation.json`](benchmarks/results/implicate_ablation.json) |
+| **`Cartesian-SR-Bench` Closed-Loop Suite** (24 problems, ±25% perturb) | 24/24 grammar valid and exact constant recovery; mean $R^2$: -2.3835 → 1.0000; max RMSE $1.69\times 10^{-12}$ in 5.38 LM iters (11.09 ms) | [`closed_loop_eval.json`](benchmarks/results/closed_loop_eval.json) |
+
+### Vector Benchmark Figures
+
+| Symplectic Convergence | E-Graph Tightening & Fidget Pruning |
 | :---: | :---: |
 | [<img src="paper/figures/fig1_symplectic_convergence.svg" alt="Symplectic Convergence" width="100%" />](paper/figures/fig1_symplectic_convergence.svg) | [<img src="paper/figures/fig2_egraph_fidget_ablation.svg" alt="E-Graph and Fidget Ablation" width="100%" />](paper/figures/fig2_egraph_fidget_ablation.svg) |
-| **Figure 3: GR Invariants & Lyapunov Chaos** | **Figure 4: $O(1)$ Grammar Masking & Tokenization** |
+| **GR Invariants & Lyapunov Chaos** | **$O(1)$ Grammar Masking & Tokenization** |
 | [<img src="paper/figures/fig3_gr_and_chaos.svg" alt="GR and Chaos" width="100%" />](paper/figures/fig3_gr_and_chaos.svg) | [<img src="paper/figures/fig4_implicate_grammar_ablation.svg" alt="Implicate Grammar Ablation" width="100%" />](paper/figures/fig4_implicate_grammar_ablation.svg) |
 
 ---
 
-## Formal Proofs (`Axioma`, Lean 4)
+## Symbolic Discovery and Studio
 
-All proofs in [`engines/axioma/Axioma/`](engines/axioma/Axioma.lean) compile under `leanprover/lean4:v4.37.1` (**29/29 Lake build jobs**) with **zero external dependencies** and **zero `sorry`s** (strictly gated in CI):
-
-- **`RewriteRules.lean` & `CertChecker.lean`**: `checkRootRule_sound`, `checkStepAtPath_sound`, `verifyChain_sound` — translation validation of Rust `Abscissa` E-graph rewrite certificates by reflection.
-- **`Interval.lean`**: `IInterval.add_sound`, `sub_sound`, `neg_sound`, `mul_sound` (4-corner min/max), and `zero_excluded_sound` (Fundamental Certified Plotting Theorem).
-- **`Calculus.lean`**: `dualEval_val_eq_eval`, `dualEval_der_eq_diff_eval`, `diff_preserves_isPoly`, `dualEval_eq_eval_and_diff` — constructive kernel proof that forward-mode dual-number AD equals symbolic differentiation across all polynomial/ring expressions.
-- **`Physics.lean`**: Compile-time SI base dimension identities (`Dim`, `Qty`), `invariant_preserved_n_steps`, discrete Liouville symplectic 2-form preservation (`leapfrogStep_n_preserves_symplecticForm`), exact $n$-step time-reversal return (`leapfrogStep_exact_time_reversal`), and 4D Euclidean & Minkowski `(-,+,+,+)` invariance under spatial parity $P$, time reversal $T$, and $PT$ ($\mathbb{Z}_2 \times \mathbb{Z}_2$).
-
----
-
-## Interactive Research Studio
-
-Open [`studio/index.html`](studio/index.html) directly in any modern browser (zero build step, zero external dependencies) to explore four live interactive laboratories:
-1. **Certified 2D Interval Quadtree Plotter**: Renders zero-sign-change curves (`(x^2 + y^2 - 9)^2 = 0`, `sin(x*y) = 0`, `x^2 + y^2 = 0`) with toggleable interval-proof tile overlays and hover interval bounds.
-2. **Bidirectional Grab-and-Bend**: Drag curve handles directly and watch exact Jacobian Levenberg–Marquardt back-solve symbolic parameters and live `Implicate` prefix tokens in real time.
-3. **Symplectic vs. Explicit Euler Pendulum**: Live phase-space trajectory and Hamiltonian energy-drift comparison.
-4. **GR Black Hole & Chaos Lab**: Interactive RK4 Schwarzschild null-geodesic raytracer (event horizon $r_s=2M$, photon sphere $1.5\,r_s$, critical impact parameter $b_{\text{crit}} = 3\sqrt{3}M$) paired with a Yoshida-4 Hénon–Heiles Regular/Mixed/Chaotic Poincaré section and Benettin MLE explorer.
-
----
-
-## From-Scratch Neuro-Symbolic AI (`Implicate`)
-
-`Implicate` enforces a **zero-pretrained-weights** scientific invariant (`pretrained_weights: null`):
-- **Storage & Compute Split** ([`docs/DRIVE_VAULT.md`](docs/DRIVE_VAULT.md)): Source code, formal proofs, configs, and lightweight benchmarks live on GitHub; sharded synthetic datasets, atomic 15-minute resumable Colab checkpoints, and exported `.ctsn`/`.safetensors` weights live in Google Drive (`/Cartesian/`).
-- **Turnkey Colab Notebooks**:
-  - [`00_cartesian_colab_bootstrap.ipynb`](research-ai/notebooks/00_cartesian_colab_bootstrap.ipynb) — Drive vault bootstrap
-  - [`01_train_implicate_nano.ipynb`](research-ai/notebooks/01_train_implicate_nano.ipynb) ([Open in Colab](https://colab.research.google.com/drive/1h7hYNTvfFtbe3TMBi-uHSgrwHOrhwini)) — From-scratch `CartesiaNet-v0` Nano trainer
-  - [`02_train_implicate_physics_pde.ipynb`](research-ai/notebooks/02_train_implicate_physics_pde.ipynb) ([Open in Colab](https://colab.research.google.com/drive/1pSUi7-g9qWF5Nqb13flqmwJR7Nfy350-)) — Physics PDE discovery + native `.ctsn` export
+- **Browser Studio ([`studio/index.html`](studio/index.html)):** Standalone HTML/CSS/Canvas application with no build step covering four interactive laboratories: (1) Certified 2D Interval Quadtree Plotter, (2) Bidirectional Grab-and-Bend LM Parameter Solver, (3) Symplectic vs. Euler Pendulum Phase Space, and (4) Schwarzschild Null-Geodesic Raytracer & Hénon–Heiles Poincaré/MLE Explorer.
+- **Training & Storage Split ([`docs/DRIVE_VAULT.md`](docs/DRIVE_VAULT.md)):** Source code, formal proofs, configurations, and lightweight benchmarks remain in GitHub; sharded synthetic corpora, resumable Colab checkpoints, and exported `.ctsn` model files reside in Google Drive (`/Cartesian/`).
+- **Colab Notebooks:**
+  - [`00_cartesian_colab_bootstrap.ipynb`](research-ai/notebooks/00_cartesian_colab_bootstrap.ipynb) — Storage vault initialization
+  - [`01_train_implicate_nano.ipynb`](research-ai/notebooks/01_train_implicate_nano.ipynb) ([Colab](https://colab.research.google.com/drive/1h7hYNTvfFtbe3TMBi-uHSgrwHOrhwini)) — `CartesiaNet-v0` Nano training
+  - [`02_train_implicate_physics_pde.ipynb`](research-ai/notebooks/02_train_implicate_physics_pde.ipynb) ([Colab](https://colab.research.google.com/drive/1pSUi7-g9qWF5Nqb13flqmwJR7Nfy350-)) — PDE/Hamiltonian discovery training and `.ctsn` export
+  - [`03_l4_full_training_and_eval.ipynb`](research-ai/notebooks/03_l4_full_training_and_eval.ipynb) ([Colab](https://colab.research.google.com/drive/1CXlX0rzQb65S-qw-wsc9jY3j_X_GTYBl)) — NVIDIA L4 (`bf16`) end-to-end training, `Cartesian-SR-Bench` evaluation, and C++23 `implicate-rt` verification
 
 ---
 
 ## Quickstart
 
-### Full Polyglot Build & Verification (Rust + C++23 + Lean 4 + Python)
+Run the full polyglot build and verification script across C++23, Lean 4, Rust, and Python:
 
 ```bash
 ./scripts/verify_all.sh
 ```
 
-### Run Individual Subsystems & Benchmarks
+Individual component verification and benchmark reproduction:
 
 ```bash
-# 1. C++23 Physics, GR, Chaos, 3D Meshing & Native Implicate-RT (3 CTest suites + benchmark JSON)
+# C++23 physics, GR, chaos, 3D meshing, and native implicate-rt
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j$(nproc)
 ctest --test-dir build --output-on-failure
 ./build/engines/applicate/bench_physics
 
-# 2. Lean 4.37.1 Formal Kernel (29/29 jobs, strictly 0 sorry)
+# Lean 4.37.1 formal kernel (29/29 jobs, 0 sorry)
 (cd engines/axioma && lake build)
 
-# 3. Rust Engines (18 tests, 6-Axis CLI Demo & E-Graph/Fidget/LM Benchmark Suite)
+# Rust symbolic/visual engines, 6-axis CLI, and Rust+Lean benchmark suite
 cargo test --workspace
 cargo run -p cartesian-cli
 cargo run --release -p cartesian-cli --bin cartesian_bench
 
-# 4. Python From-Scratch AI, Closed-Loop SR-Bench & Publication Vector Figures
+# Python symbolic factories, closed-loop SR-Bench, and SVG figure generation
 python3 research-ai/cartesian_ai/tokenizer.py
 python3 research-ai/cartesian_ai/data_factory.py --smoke-test
 python3 research-ai/cartesian_ai/pde_data.py --smoke-test
@@ -171,48 +184,44 @@ python3 benchmarks/generate_figures.py
 
 ---
 
-## Repository Map
+## Repository Structure
 
 ```text
 Cartesian/
 ├── engines/
-│   ├── abscissa/         # Axis 1 (Rust): AST, E-Graph CAS, DiffGeom, SSA Tape, Dataset Gen
-│   ├── ordinate/         # Axis 2 (Rust): Certified 2D Interval Quadtree & LM Direct Manipulation
-│   ├── applicate/        # Axis 3 (C++23): Tape VM, Yoshida-4, 2D KG PDE, Quantum SSFM, 3D Mesh
-│   ├── spissitude/       # Axis 4 (C++23): 4D SO(4)/Lorentz, Schwarzschild GR, Hénon–Heiles Chaos
-│   ├── axioma/           # Axis 5 (Lean 4.37.1): Zero-Sorry Proof Kernel & axioma-check
-│   ├── implicate-rt/     # Axis 6 Native (C++23): Zero-Python .ctsn v1 CartesiaNet Runtime
-│   └── cartesian-cli/    # Polyglot 6-Axis Verification Driver & cartesian_bench
-├── research-ai/          # Axis 6 Training: 292-tok Tokenizer, Factories, Trainer, Colab Notebooks
-├── studio/               # Zero-Dependency 4-Lab Interactive Web Research Studio
-├── benchmarks/           # Cartesian-SR-Bench, SVG Figure Generator & Empirical Result JSONs
-├── paper/                # Conference/Journal LaTeX Manuscript, BibTeX, Figures & Artifact Checklist
-├── docs/                 # Architecture Contracts, ADRs (001–005), Research Log & Drive Vault Spec
-├── ROADMAP.md            # 5-Stage, 9-Phase Master Research & Engineering Roadmap
-└── scripts/verify_all.sh # Single-Command Full-Stack Polyglot Verification Script
+│   ├── abscissa/         # Rust: AST, E-Graph CAS, DiffGeom, SSA Tape, Dataset Gen
+│   ├── ordinate/         # Rust: Certified 2D Interval Quadtree, LM Direct Manipulation
+│   ├── applicate/        # C++23: Tape VM, Yoshida-4, 2D KG PDE, Quantum SSFM, 3D Mesh
+│   ├── spissitude/       # C++23: 4D SO(4)/Lorentz, Schwarzschild GR, Hénon-Heiles Chaos
+│   ├── axioma/           # Lean 4.37.1: Proof kernel & axioma-check binary
+│   ├── implicate-rt/     # C++23: Standalone .ctsn v1 CartesiaNet inference runtime
+│   └── cartesian-cli/    # Polyglot 6-axis verification driver & cartesian_bench
+├── research-ai/          # 292-token tokenizer, synthetic factories, trainer, Colab notebooks
+├── studio/               # Zero-dependency 4-lab browser application
+├── benchmarks/           # Cartesian-SR-Bench, SVG generator, measured JSON results
+├── paper/                # LaTeX manuscript, BibTeX, vector figures, artifact checklist
+├── docs/                 # ABI contracts, ADRs (001-005), research log, visual plates
+├── ROADMAP.md            # Multi-stage technical roadmap
+└── scripts/verify_all.sh # Full-stack verification entry point
 ```
 
 ---
 
-## Research Paper & Documentation
+## Documentation and Paper
 
-- **Master Manuscript:** [`paper/cartesian_paper.tex`](paper/cartesian_paper.tex) & [`paper/references.bib`](paper/references.bib)
-- **ACM/NeurIPS Artifact Evaluation Checklist:** [`paper/ARTIFACT_CHECKLIST.md`](paper/ARTIFACT_CHECKLIST.md)
-- **Master Multi-Stage Roadmap:** [`ROADMAP.md`](ROADMAP.md) & [`docs/roadmap_manifest.json`](docs/roadmap_manifest.json)
-- **Chronological Scientific Research Log:** [`docs/RESEARCH_LOG.md`](docs/RESEARCH_LOG.md)
-- **Architecture & FFI Contracts:** [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) & Architecture Decision Records ([`ADR-001`](docs/ADRS/ADR-001-polyglot-zero-copy-abi.md), [`ADR-002`](docs/ADRS/ADR-002-proof-carrying-egraph-cas.md), [`ADR-003`](docs/ADRS/ADR-003-certified-interval-and-autodiff-ui.md), [`ADR-004`](docs/ADRS/ADR-004-symplectic-physics-and-gr-kernels.md), [`ADR-005`](docs/ADRS/ADR-005-from-scratch-implicate-cartesianet.md))
-- **Community & Governance:** [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) · [`SECURITY.md`](SECURITY.md) · [`CHANGELOG.md`](CHANGELOG.md) · [`CITATION.cff`](CITATION.cff)
+- **Manuscript:** [`paper/cartesian_paper.tex`](paper/cartesian_paper.tex) · [`paper/references.bib`](paper/references.bib) · [`paper/ARTIFACT_CHECKLIST.md`](paper/ARTIFACT_CHECKLIST.md)
+- **Technical Records:** [`ROADMAP.md`](ROADMAP.md) · [`docs/RESEARCH_LOG.md`](docs/RESEARCH_LOG.md) · [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · [`docs/DRIVE_VAULT.md`](docs/DRIVE_VAULT.md)
+- **Architecture Decision Records:** [`ADR-001`](docs/ADRS/ADR-001-polyglot-zero-copy-abi.md) · [`ADR-002`](docs/ADRS/ADR-002-proof-carrying-egraph-cas.md) · [`ADR-003`](docs/ADRS/ADR-003-certified-interval-and-autodiff-ui.md) · [`ADR-004`](docs/ADRS/ADR-004-symplectic-physics-and-gr-kernels.md) · [`ADR-005`](docs/ADRS/ADR-005-from-scratch-implicate-cartesianet.md)
+- **Project Governance:** [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) · [`SECURITY.md`](SECURITY.md) · [`CHANGELOG.md`](CHANGELOG.md) · [`CITATION.cff`](CITATION.cff)
 
 ---
 
 ## Citation
 
-If you build upon Project Cartesian's proof-carrying E-graph CAS, zero-copy SSA ABI, Lean 4 formal physics/AD proofs, or from-scratch `Implicate` stack, please cite:
-
 ```bibtex
 @software{kumar2026cartesian,
   author  = {Aniket Kumar and {The Project Cartesian Contributors}},
-  title   = {Project Cartesian: A Proof-Carrying, Differentiable, Multi-Axis Computational Kernel and From-Scratch Neuro-Symbolic Framework for Certified Mathematics and Symplectic Physics},
+  title   = {Project Cartesian: A Proof-Carrying, Differentiable, Multi-Axis Computational Kernel and Neuro-Symbolic Framework for Certified Mathematics and Symplectic Physics},
   year    = {2026},
   version = {0.1.0-alpha},
   url     = {https://github.com/DuhItzAniket/Cartesian}
@@ -223,4 +232,4 @@ If you build upon Project Cartesian's proof-carrying E-graph CAS, zero-copy SSA 
 
 ## License
 
-Project Cartesian is released under the [MIT License](LICENSE) — Copyright © 2026 Aniket Kumar.
+Released under the [MIT License](LICENSE). Copyright © 2026 Aniket Kumar.
