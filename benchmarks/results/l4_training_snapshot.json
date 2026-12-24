@@ -1,0 +1,96 @@
+{
+  "run_name": "l4_implicate_v1",
+  "dataset_id": "l4_multitask_v1",
+  "hardware": "NVIDIA L4 (24 GB VRAM, bf16)",
+  "model_architecture": "CartesiaNet-v0 (d_model=384, n_heads=8, enc=6, dec=8, d_ff=1536, ~35M params)",
+  "drive_run_folder_id": "1ZCQdqn2bGqU5CZr9WVslrOiVmJGJzbfx",
+  "drive_releases_folder_id": "1ZkDWq2ZYL0apGK1PSgVfjs89u3yy-xjG",
+  "snapshot_utc": "2026-12-24T20:30:45.608249+00:00",
+  "status": "in_progress",
+  "progress_pct": 27.5,
+  "checkpoint_revisions_observed": 11,
+  "mean_sec_per_500_steps": 136.27,
+  "latest_run_state": {
+    "best_val_loss": 0.5601723546231628,
+    "dataset_id": "l4_multitask_v1",
+    "last_metrics": {
+      "decoded_samples": 8.0,
+      "exact_match_rate": 0.125,
+      "grad_norm": 0.3542848825454712,
+      "lr": 0.00044056307459279504,
+      "syntax_validity_rate": 1.0,
+      "token_accuracy": 0.832619302630013,
+      "train_loss": 0.03304180130362511,
+      "val_loss": 1.1918934707795952
+    },
+    "latest_checkpoint": "/content/drive/MyDrive/Cartesian/runs/l4_implicate_v1/checkpoints/latest.pt",
+    "run_name": "l4_implicate_v1",
+    "step": 5500,
+    "total_steps": 20000,
+    "updated_at_utc": "2026-12-24T20:30:29.071563+00:00"
+  },
+  "checkpoints": [
+    {
+      "name": "best.pt",
+      "drive_id": "1zzz_bptOmMpzork9nIgwt3L3EDSMsJUt",
+      "size_bytes": 423636271
+    },
+    {
+      "name": "latest.pt",
+      "drive_id": "1THK8a3BY1SmwJDzL3AEKvU_uSlswEmR6",
+      "size_bytes": 423636271
+    }
+  ],
+  "history": [
+    {
+      "step": 1500,
+      "train_loss": 0.5038263201713562,
+      "val_loss": 0.5601723546231628,
+      "best_val_loss": 0.5601723546231628,
+      "token_accuracy": 0.8211948113768892,
+      "syntax_validity_rate": 1.0,
+      "exact_match_rate": 0.125,
+      "lr": 0.0004992345800665284,
+      "grad_norm": 0.5351860523223877,
+      "updated_at_utc": "2026-12-24T20:12:29.651427+00:00"
+    },
+    {
+      "step": 4500,
+      "train_loss": 0.053204718977212906,
+      "val_loss": 1.1175515609427065,
+      "best_val_loss": 0.5601723546231628,
+      "token_accuracy": 0.8320837796025229,
+      "syntax_validity_rate": 1.0,
+      "exact_match_rate": 0.125,
+      "lr": 0.0004633828031852009,
+      "grad_norm": 0.43233802914619446,
+      "updated_at_utc": "2026-12-24T20:25:59.237241+00:00"
+    },
+    {
+      "step": 5000,
+      "train_loss": 0.03622090071439743,
+      "val_loss": 1.16762242651434,
+      "best_val_loss": 0.5601723546231628,
+      "token_accuracy": 0.8310127335475426,
+      "syntax_validity_rate": 1.0,
+      "exact_match_rate": 0.125,
+      "lr": 0.0004525794627860154,
+      "grad_norm": 0.35898682475090027,
+      "updated_at_utc": "2026-12-24T20:28:14.175630+00:00"
+    },
+    {
+      "step": 5500,
+      "train_loss": 0.03304180130362511,
+      "val_loss": 1.1918934707795952,
+      "best_val_loss": 0.5601723546231628,
+      "token_accuracy": 0.832619302630013,
+      "syntax_validity_rate": 1.0,
+      "exact_match_rate": 0.125,
+      "lr": 0.00044056307459279504,
+      "grad_norm": 0.3542848825454712,
+      "updated_at_utc": "2026-12-24T20:30:29.071563+00:00"
+    }
+  ],
+  "l4_eval_report": null,
+  "native_ctsn_verification": null
+}
