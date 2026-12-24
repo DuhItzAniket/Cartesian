@@ -78,15 +78,22 @@
   - PR #34 (`feat/native-ctypes-bridge-and-cleanup`) $\to$ squash SHA `b88ca11c1e5ad274b1f9e407a662ca6ca8a7d99794174683e486518d2ed5dd08` (CI run `51660385559`): `native_bridge.py` (`sizeof(CartesianInstr)=16`, Yoshida-4 parity `dq=7.34e-14`), editorial pass on `research-ai/` and `studio/`.
   - PR #35 (`docs/deslop-and-visual-plates`) $\to$ squash SHA `c6884ab04690bb8ad84bd19cfaa08fb8969b912ea2c62d1d3bbaf8ef95870088` (CI run `51660600715`); combined `main` push CI run **`51660799890` — 4/4 SUCCESS**.
 
-### Entry 008 — Wave 6: Lean 4 Yee Shadow Hamiltonian Proof, Extended C++/Rust Benchmarks, Live NVIDIA L4 Telemetry, Studio Lab 5 & Paper v3
+### Entry 008 — Wave 6: Lean 4 Yee Shadow Hamiltonian Proof, Extended C++/Rust Benchmarks, Live NVIDIA L4 Telemetry, Studio Lab 5 & Paper v3 (PRs #36–#39)
 - **Date:** 2026-12-24
-- **Deliverables (PRs 18–21 scope):**
-  - `engines/axioma/Axioma/YeeFDTD.lean` (32/32 Lake jobs, 0 `sorry`s): Proved `yeeStep_n_preserves_shadowH`, `yeeStep_det_one`, `yeeShadowH_courant_decomposition`, `yeeShadowH_nonneg_of_courant`, and `syncYeeStep_n_preserves_shadowH`.
-  - `engines/applicate/src/bench_physics.cpp` $\to$ `benchmarks/results/cpp_physics_benchmarks.json`: Added `maxwell_yee_2d`, `kerr_geodesics`, and `marching_tetrahedra_3d` (9 total C++23 benchmark sections).
-  - `research-ai/cartesian_ai/pull_l4_results.py` $\to$ `benchmarks/results/l4_training_snapshot.json`: Captured live NVIDIA L4 (`bf16`) training progression on `l4_multitask_v1` (steps 1,500–5,500/20,000, `best.pt val_loss=0.5602`, `token_accuracy=83.26%`, `syntax_validity=100.0%`).
-  - `studio/{index.html, app.js}`: Added Kerr spin slider (`a/M ∈ [-0.95, +0.95]`) to Lab 4 and **Lab 5: Complex Domain Coloring** (85/85 DOM IDs matched).
-  - `engines/cartesian-cli/src/bin/cartesian_bench.rs` + `benchmarks/generate_figures.py`: Added `benchmark_5_complex_and_diff_geom` (`rust_and_lean_benchmarks.json` `schema_version: 1.1`) and generated `paper/figures/fig5_l4_training_and_em_kerr.svg` (5/5 XML-validated SVGs).
-  - Paper v3 (`paper/cartesian_paper.tex`) + synchronized `README.md`, `ROADMAP.md`, `CHANGELOG.md` (`v0.2.0-alpha`), `ARTIFACT_CHECKLIST.md`, and this log.
+- **PRs / Commits (all 4/4 CI PASS before merge):**
+  - PR #36 (`feat/yee-lean-proof-and-cpp-bench`) $\to$ squash SHA `43211dede9fb142c8f16f6a521eb3d721fdff31428f04f1bbb44ae11ea3043d5` (CI run `51661867083`)
+  - PR #37 (`feat/l4-telemetry-and-studio-lab5`) $\to$ squash SHA `e170e424d1bcc8545a319e1d9a34313952bd5c0ad047fc8c75fb43fe7dedc0f2` (CI run `51662146213`)
+  - PR #38 (`feat/complex-bench-and-fig5`) $\to$ squash SHA `641c15198ac00f73c46b02e5119219c330e826fad394e1502099b735ed1ddbd4` (CI run `51662521222`)
+  - PR #39 (`docs/paper-v3-l4-and-wave6`) $\to$ squash SHA `7a9057d89f70ef01d922329185d95bde9492c2c2ac2ca51d050506729d8a7ae3` (CI run `51663573007`)
+  - Combined `main` push CI at `7a9057d`: Run **`51663776212` — 4/4 SUCCESS** (32/32 Lean 4 Lake jobs, 0 `sorry`s, 24/24 Rust tests, 3/3 CTest suites, 5/5 SVGs).
+
+### Entry 009 — Wave 7: Completed 20,000-Step NVIDIA L4 Training Run & Regularized 200k Scaling Pipeline (PR 22)
+- **Date:** 2026-12-24
+- **Deliverables:**
+  - `benchmarks/results/l4_training_snapshot.json`: Pulled completed 20,000 / 20,000-step NVIDIA L4 (`bf16`) run (`~946 samples/s`, 90.2 min, 40 Drive checkpoint revisions, `metrics.jsonl` Drive ID `14WZ0Y112kwCWNnIYZnHmuOqDnBtFiAhg`).
+  - `research-ai/configs/implicate_v1_l4_regularized.yaml` & `research-ai/notebooks/04_l4_v1_scale_200k.ipynb` (Drive File ID `1LkSIJehNwfpSk_pjwLkr845Ty3zycvFg`): Regularized 200k-sample scaling configuration (`dropout=0.15`, `weight_decay=0.05`, `lr=3e-4`, 25k steps) directly addressing the small-corpus memorization observed after step 1,500 on 20k samples.
+  - `benchmarks/generate_figures.py` & `paper/figures/fig5_l4_training_and_em_kerr.svg`: Refreshed Panel (a) for the complete 0–20,000 step trajectory.
+  - Synchronized `paper/cartesian_paper.tex`, `README.md`, `paper/ARTIFACT_CHECKLIST.md`, `CHANGELOG.md`, and this log.
 
 ---
 
@@ -113,7 +120,7 @@ All theorems compile cleanly under `leanprover/lean4:v4.37.1` (**32/32 Lake jobs
 
 ---
 
-## 3. Empirical Benchmark Summary (Waves 2B–6 Measured Results)
+## 3. Empirical Benchmark Summary (Waves 2B–7 Measured Results)
 
 All metrics below are reproduced directly from `benchmarks/results/{rust_and_lean_benchmarks, cpp_physics_benchmarks, implicate_ablation, closed_loop_eval, l4_training_snapshot}.json`:
 
@@ -136,14 +143,15 @@ All metrics below are reproduced directly from `benchmarks/results/{rust_and_lea
 - **3D Marching Tetrahedra (`mesh_export.hpp`):** Sphere (`32³`, `9.02 ms`, `V=6,386, F=12,768, χ=2`, area err `0.088%`); Torus (`40×40×16`, `14.22 ms`, `V=10,492, F=20,984, χ=0`, area err `0.087%`).
 - **Native C++23 `implicate-rt`:** `d_model=64`, 69 tensors, `.ctsn` v1 `max_logit_diff = 0.0`, **20/20 (100.0%)** grammar-valid ASTs, **44.35 ms/sample** (**2.40 ms/tok**).
 
-### 3.3 Axis 6 `Implicate`, Closed-Loop SR-Bench & Live NVIDIA L4 Training (`implicate_ablation.json`, `closed_loop_eval.json`, `l4_training_snapshot.json`)
+### 3.3 Axis 6 `Implicate`, Closed-Loop SR-Bench & Completed NVIDIA L4 Training (`implicate_ablation.json`, `closed_loop_eval.json`, `l4_training_snapshot.json`)
 - **$O(1)$ Grammar Masking & Tokenizer:** Unmasked **0.05%** vs masked **100.00%** (`7.12 µs/step`); 292-token compression **2.59×** (`16.50` vs `42.77` chars).
 - **Closed-Loop `Cartesian-SR-Bench` (24 held-out problems):** **24/24 (100.0%)** grammar valid & exact recovery, mean $R^2$ **`-2.3835 → 1.0000`**, max RMSE **`1.69e-12`** in **5.38 LM iters** (`11.09 ms`).
-- **Live NVIDIA L4 (`bf16`) `CartesiaNet-v0` Run (`l4_implicate_v1` on 20k `l4_multitask_v1`):**
+- **Completed NVIDIA L4 (`bf16`) `CartesiaNet-v0` Run (`l4_implicate_v1` on 20k `l4_multitask_v1`, 40 checkpoint revisions, ~946 samples/s, 90.2 min):**
   - Step 1,500 / 20,000: `train_loss=0.5038`, **`val_loss=0.5602` (`best.pt`)**, `token_accuracy=82.12%`, `syntax_validity=100.0%`, `exact_match=12.5%`.
   - Step 4,500 / 20,000: `train_loss=0.0532`, `val_loss=1.1176`, `token_accuracy=83.21%`, `syntax_validity=100.0%`, `exact_match=12.5%`.
   - Step 5,000 / 20,000: `train_loss=0.0362`, `val_loss=1.1676`, `token_accuracy=83.10%`, `syntax_validity=100.0%`, `exact_match=12.5%`.
-  - Step 5,500 / 20,000 (27.5%): `train_loss=0.0330`, `val_loss=1.1919`, **`token_accuracy=83.26%`**, `syntax_validity=100.0%`, `exact_match=12.5%` (`~136.3 s / 500 steps`; overfitting onset after step 1,500 on 20k samples motivates scaling to 10M synthetic samples).
+  - Step 5,500 / 20,000: `train_loss=0.0330`, `val_loss=1.1919`, `token_accuracy=83.26%`, `syntax_validity=100.0%`, `exact_match=12.5%`.
+  - Step 20,000 / 20,000 (**completed**): **`train_loss=0.000626`**, `val_loss=1.8094`, **`token_accuracy=83.53%`**, **`syntax_validity=100.0%`**, `exact_match=12.5%`, `grad_norm=0.0256`, `lr=5.00e-5` (classic small-corpus memorization after ~280 epochs on 20k samples motivates `implicate_v1_l4_regularized.yaml` + `04_l4_v1_scale_200k.ipynb` and online Rust synthetic streaming).
 
 ---
 
@@ -154,12 +162,13 @@ All metrics below are reproduced directly from `benchmarks/results/{rust_and_lea
   - `00_cartesian_colab_bootstrap.ipynb` (Phase 0 bootstrap)
   - `01_train_implicate_nano.ipynb` (`1h7hYNTvfFtbe3TMBi-uHSgrwHOrhwini`, Phase 5 Nano trainer)
   - `02_train_implicate_physics_pde.ipynb` (`1pSUi7-g9qWF5Nqb13flqmwJR7Nfy350-`, Phase 6 Physics PDE trainer + `.ctsn` export)
-  - `03_l4_full_training_and_eval.ipynb` (`1CXlX0rzQb65S-qw-wsc9jY3j_X_GTYBl`, NVIDIA L4 `bf16` end-to-end training, evaluation & native `.ctsn` test)
+  - `03_l4_full_training_and_eval.ipynb` (`1CXlX0rzQb65S-qw-wsc9jY3j_X_GTYBl`, NVIDIA L4 `bf16` 20k training, evaluation & native `.ctsn` test)
+  - `04_l4_v1_scale_200k.ipynb` (`1LkSIJehNwfpSk_pjwLkr845Ty3zycvFg`, Regularized 200k-sample NVIDIA L4 `bf16` scaling pipeline)
 - **Datasets (`1lknF98-117c8FHe-DqqHIeneNXLe9ROA`):**
   - `math_symbolic_v0_5k/` (`1-DsfpZvI4ItecrVz897HpPDK8Y0uyCon` — 5,000 verified samples, 5 shards + `manifest.json`)
   - `l4_multitask_v1/` (`1O_qyASbpnwWlnd4Jn4VBBu8SeBQCG83N` — 20,000 verified math + PDE samples, 20 shards + `manifest.json` `1VwnGlZQq3CcgT3n2-9ZI_fuGYZxOrNnc`)
 - **Runs (`1mU75gzrHf4Gdm_M8Gg2wIgYEwFFAqryB`):**
-  - `l4_implicate_v1/` (`1ZCQdqn2bGqU5CZr9WVslrOiVmJGJzbfx` — `best.pt` `1zzz_bptOmMpzork9nIgwt3L3EDSMsJUt`, `latest.pt` `1THK8a3BY1SmwJDzL3AEKvU_uSlswEmR6`, `run_state.json` `1OoKa5ewbNUGOKlTjhd_A39DkGsitP15Z`)
+  - `l4_implicate_v1/` (`1ZCQdqn2bGqU5CZr9WVslrOiVmJGJzbfx` — `best.pt` `1zzz_bptOmMpzork9nIgwt3L3EDSMsJUt`, `latest.pt` `1THK8a3BY1SmwJDzL3AEKvU_uSlswEmR6`, `run_state.json` `1OoKa5ewbNUGOKlTjhd_A39DkGsitP15Z`, `metrics.jsonl` `14WZ0Y112kwCWNnIYZnHmuOqDnBtFiAhg`)
 - **Benchmarks (`1OR3DrbpUbUUqomzv3BNVBkEjXCCoF2kS`):**
   - `cartesian_sr_bench.json` (`1Mc9LZf1p2yf9ThfvxKamP3tAE3ZYNbZz` — 24 curated held-out problems across 3 tracks).
 

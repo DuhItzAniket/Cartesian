@@ -69,14 +69,14 @@ Every number and plot reported in Section 6 of `paper/cartesian_paper.tex` is ge
 | **Table 4 & Fig. 3:** 2D Klein–Gordon PDE, Unitary Quantum SSFM, Schwarzschild GR Geodesics & Hénon–Heiles Chaos/Lyapunov | `./build/engines/applicate/bench_physics` & `ctest --test-dir build --output-on-failure` | `benchmarks/results/cpp_physics_benchmarks.json`, `paper/figures/fig3_gr_and_chaos.svg` |
 | **Table 5 & Fig. 4:** $O(1)$ Grammar-Masking Ablation, 292-Token Efficiency, Synthetic Factory Throughput & Native C++23 `.ctsn` Runtime | `python3 research-ai/cartesian_ai/bench_ai.py` & `ctest --test-dir build -R implicate_rt_suite` | `benchmarks/results/implicate_ablation.json`, `paper/figures/fig4_implicate_grammar_ablation.svg` |
 | **Table 6:** 24-Problem Held-Out `Cartesian-SR-Bench` Closed-Loop Grammar & LM Constant Recovery | `python3 research-ai/cartesian_ai/eval_closed_loop.py` | `benchmarks/cartesian_sr_bench.json`, `benchmarks/results/closed_loop_eval.json` |
-| **Table 7 & Fig. 5:** 2D Maxwell Yee-FDTD, Rotating Kerr Frame-Dragging, 3D Marching Tetrahedra, DiffGeom/Complex Analysis, and Live NVIDIA L4 Training Snapshot | `./build/engines/applicate/bench_physics`, `cargo run --release -p cartesian-cli --bin cartesian_bench`, `python3 research-ai/cartesian_ai/pull_l4_results.py` | `benchmarks/results/{cpp_physics_benchmarks,rust_and_lean_benchmarks,l4_training_snapshot}.json`, `paper/figures/fig5_l4_training_and_em_kerr.svg` |
+| **Table 7 & Fig. 5:** 2D Maxwell Yee-FDTD, Rotating Kerr Frame-Dragging, 3D Marching Tetrahedra, DiffGeom/Complex Analysis, and Completed 20,000-Step NVIDIA L4 Training Snapshot | `./build/engines/applicate/bench_physics`, `cargo run --release -p cartesian-cli --bin cartesian_bench`, `python3 research-ai/cartesian_ai/pull_l4_results.py` | `benchmarks/results/{cpp_physics_benchmarks,rust_and_lean_benchmarks,l4_training_snapshot}.json`, `paper/figures/fig5_l4_training_and_em_kerr.svg` |
 | **All 5 Publication Vector Figures (`paper/figures/fig1..fig5*.svg`)** | `python3 benchmarks/generate_figures.py` | XML-validated SVG figures rendered strictly from `benchmarks/results/*.json` |
 
 ---
 
 ## 5. Additional Reproducibility and Provenance Checks
 
-- **Synthetic Training Provenance:** Confirm `pretrained_weights: null` in `research-ai/configs/implicate_v0_nano.yaml` and `implicate_v0_l4.yaml`; `train.py --dry-run` verifies random initialization and 100.0% grammar-masked validity.
+- **Synthetic Training Provenance:** Confirm `pretrained_weights: null` in `research-ai/configs/implicate_v0_nano.yaml`, `implicate_v0_l4.yaml`, and `implicate_v1_l4_regularized.yaml`; `train.py --dry-run` verifies random initialization and 100.0% grammar-masked validity.
 - **Cross-Language ABI & `.ctsn` Parity:**
   - `python3 research-ai/cartesian_ai/native_bridge.py --self-test`
   - `python3 research-ai/cartesian_ai/export_native.py --self-test`
@@ -88,8 +88,8 @@ Every number and plot reported in Section 6 of `paper/cartesian_paper.tex` is ge
   - `python3 research-ai/cartesian_ai/pull_l4_results.py`
   - `python3 benchmarks/generate_figures.py`
 - **Google Drive Storage Vault (`/Cartesian/`, Folder ID `1ZOnzgUAOw-AEErVlasBLVEhR6a5zNPS-`):**
-  - Colab notebooks (`/Cartesian/notebooks/`): `00_cartesian_colab_bootstrap.ipynb`, `01_train_implicate_nano.ipynb` (`1h7hYNTvfFtbe3TMBi-uHSgrwHOrhwini`), `02_train_implicate_physics_pde.ipynb` (`1pSUi7-g9qWF5Nqb13flqmwJR7Nfy350-`), `03_l4_full_training_and_eval.ipynb` (`1CXlX0rzQb65S-qw-wsc9jY3j_X_GTYBl`).
+  - Colab notebooks (`/Cartesian/notebooks/`): `00_cartesian_colab_bootstrap.ipynb`, `01_train_implicate_nano.ipynb` (`1h7hYNTvfFtbe3TMBi-uHSgrwHOrhwini`), `02_train_implicate_physics_pde.ipynb` (`1pSUi7-g9qWF5Nqb13flqmwJR7Nfy350-`), `03_l4_full_training_and_eval.ipynb` (`1CXlX0rzQb65S-qw-wsc9jY3j_X_GTYBl`), `04_l4_v1_scale_200k.ipynb` (`1LkSIJehNwfpSk_pjwLkr845Ty3zycvFg`).
   - Datasets (`/Cartesian/datasets/`): `math_symbolic_v0_5k/` (`1-DsfpZvI4ItecrVz897HpPDK8Y0uyCon`), `l4_multitask_v1/` (`1O_qyASbpnwWlnd4Jn4VBBu8SeBQCG83N`, 20 shards + `manifest.json`).
-  - Live L4 Run (`/Cartesian/runs/`): `l4_implicate_v1/` (`1ZCQdqn2bGqU5CZr9WVslrOiVmJGJzbfx`, `best.pt` + `latest.pt` + `run_state.json`).
+  - Completed 20k L4 Run (`/Cartesian/runs/`): `l4_implicate_v1/` (`1ZCQdqn2bGqU5CZr9WVslrOiVmJGJzbfx`, `best.pt` + `latest.pt` + `run_state.json` + `metrics.jsonl` `14WZ0Y112kwCWNnIYZnHmuOqDnBtFiAhg`).
   - Held-out benchmark suite (`/Cartesian/benchmarks/`): `cartesian_sr_bench.json` (File ID `1Mc9LZf1p2yf9ThfvxKamP3tAE3ZYNbZz`, 24 curated problems across 3 tracks).
 - **Continuous Integration Parity:** All 4 GitHub Actions jobs (`cpp23-physics`, `lean4-axioma`, `rust-polyglot`, `python-implicate`) in `.github/workflows/ci.yml` verify the full polyglot stack on every PR and push to `main`.

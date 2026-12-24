@@ -5,29 +5,29 @@
   "model_architecture": "CartesiaNet-v0 (d_model=384, n_heads=8, enc=6, dec=8, d_ff=1536, ~35M params)",
   "drive_run_folder_id": "1ZCQdqn2bGqU5CZr9WVslrOiVmJGJzbfx",
   "drive_releases_folder_id": "1ZkDWq2ZYL0apGK1PSgVfjs89u3yy-xjG",
-  "snapshot_utc": "2026-12-24T20:30:45.608249+00:00",
-  "status": "in_progress",
-  "progress_pct": 27.5,
-  "checkpoint_revisions_observed": 11,
-  "mean_sec_per_500_steps": 136.27,
+  "snapshot_utc": "2026-12-24T21:59:37.091485+00:00",
+  "status": "completed",
+  "progress_pct": 100.0,
+  "checkpoint_revisions_observed": 40,
+  "mean_sec_per_500_steps": 135.3,
   "latest_run_state": {
     "best_val_loss": 0.5601723546231628,
     "dataset_id": "l4_multitask_v1",
     "last_metrics": {
       "decoded_samples": 8.0,
       "exact_match_rate": 0.125,
-      "grad_norm": 0.3542848825454712,
-      "lr": 0.00044056307459279504,
+      "grad_norm": 0.02560633234679699,
+      "lr": 5.000000307570774e-05,
       "syntax_validity_rate": 1.0,
-      "token_accuracy": 0.832619302630013,
-      "train_loss": 0.03304180130362511,
-      "val_loss": 1.1918934707795952
+      "token_accuracy": 0.835296917767464,
+      "train_loss": 0.0006255873013287783,
+      "val_loss": 1.809407581137317
     },
     "latest_checkpoint": "/content/drive/MyDrive/Cartesian/runs/l4_implicate_v1/checkpoints/latest.pt",
     "run_name": "l4_implicate_v1",
-    "step": 5500,
+    "step": 20000,
     "total_steps": 20000,
-    "updated_at_utc": "2026-12-24T20:30:29.071563+00:00"
+    "updated_at_utc": "2026-12-24T21:35:42.689868+00:00"
   },
   "checkpoints": [
     {
@@ -89,6 +89,18 @@
       "lr": 0.00044056307459279504,
       "grad_norm": 0.3542848825454712,
       "updated_at_utc": "2026-12-24T20:30:29.071563+00:00"
+    },
+    {
+      "step": 20000,
+      "train_loss": 0.0006255873013287783,
+      "val_loss": 1.809407581137317,
+      "best_val_loss": 0.5601723546231628,
+      "token_accuracy": 0.835296917767464,
+      "syntax_validity_rate": 1.0,
+      "exact_match_rate": 0.125,
+      "lr": 5.000000307570774e-05,
+      "grad_norm": 0.02560633234679699,
+      "updated_at_utc": "2026-12-24T21:35:42.689868+00:00"
     }
   ],
   "l4_eval_report": null,

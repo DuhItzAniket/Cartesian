@@ -704,9 +704,10 @@ def generate_fig5(l4_data: Dict, cpp_data: Dict, rust_data: Dict, out_path: Path
     lines.append(
         '  <text x="24" y="28" class="fig-title">Figure 5. Live NVIDIA L4 CartesiaNet-v0 Training &amp; Extended Physics / Geometry Verification</text>'
     )
+    status_str = "completed" if l4_data.get("status") == "completed" else f'{l4_data["progress_pct"]:.1f}%'
     lines.append(
         f'  <text x="24" y="45" class="fig-sub">{escape(l4_data["model_architecture"])} on {escape(l4_data["hardware"])} '
-        f'(step {latest["step"]:,}/{latest["total_steps"]:,}, {l4_data["progress_pct"]:.1f}%) &amp; C++23/Rust precision invariants</text>'
+        f'(step {latest["step"]:,}/{latest["total_steps"]:,}, {status_str}) &amp; C++23/Rust precision invariants</text>'
     )
 
     # Panel A: Dual-axis NVIDIA L4 training progression (Loss on left, Accuracy/Validity % on right)
@@ -714,12 +715,17 @@ def generate_fig5(l4_data: Dict, cpp_data: Dict, rust_data: Dict, out_path: Path
     lines.append(f'  <rect x="{p1x}" y="{p1y}" width="{p1w}" height="{p1h}" fill="{PANEL_BG}" stroke="{PANEL_BORDER}" stroke-width="1"/>')
     lines.append(f'  <text x="24" y="{p1y - 10}" class="panel-title">(a) CartesiaNet-v0 Training Trajectory (NVIDIA L4, bf16)</text>')
 
-    max_step = max((pt["step"] for pt in history), default=5000)
-    min_step = min((pt["step"] for pt in history), default=0)
-    x_min = max(0, min_step - 500)
-    x_max = max_step + 500
-    max_loss_obs = max((max(pt["train_loss"], pt["val_loss"]) for pt in history), default=1.4)
-    y_loss_max = max(1.4, math.ceil(max_loss_obs * 5.0) / 5.0 + 0.1)
+    max_step = max((pt["step"] for pt in history), default=20000)
+    x_min = 0.0
+    if max_step >= 10000:
+        x_max = float(math.ceil(max_step / 5000.0) * 5000)
+        step_ticks = list(range(0, int(x_max) + 1, 5000))
+    else:
+        x_max = float(max_step + 500)
+        step_ticks = sorted({pt["step"] for pt in history})
+
+    max_loss_obs = max((max(pt["train_loss"], pt["val_loss"]) for pt in history), default=1.8)
+    y_loss_max = max(2.0, math.ceil(max_loss_obs * 2.5) / 2.5)
 
     def map_xa(step: float) -> float:
         return p1x + ((step - x_min) / max(1.0, x_max - x_min)) * p1w
@@ -743,12 +749,12 @@ def generate_fig5(l4_data: Dict, cpp_data: Dict, rust_data: Dict, out_path: Path
         yy = map_ypct(float(pct))
         lines.append(f'  <text x="{p1x + p1w + 7}" y="{yy + 4:.2f}" text-anchor="start" class="tick-label" style="fill:{GREEN};">{pct}%</text>')
 
-    # Vertical gridlines for observed steps
-    step_ticks = sorted({pt["step"] for pt in history})
+    # Uniform vertical gridlines
     for st in step_ticks:
         xx = map_xa(float(st))
         lines.append(f'  <line x1="{xx:.2f}" y1="{p1y}" x2="{xx:.2f}" y2="{p1y + p1h}" stroke="{GRID}" stroke-width="1"/>')
-        lines.append(f'  <text x="{xx:.2f}" y="{p1y + p1h + 16}" text-anchor="middle" class="tick-label">{st:,}</text>')
+        tick_lbl = f"{st // 1000}k" if st >= 1000 and st % 1000 == 0 else f"{st:,}"
+        lines.append(f'  <text x="{xx:.2f}" y="{p1y + p1h + 16}" text-anchor="middle" class="tick-label">{tick_lbl}</text>')
 
     lines.append(f'  <text x="{p1x + p1w / 2:.1f}" y="{p1y + p1h + 34}" text-anchor="middle" class="axis-label">Training Step (batch 128, {l4_data["mean_sec_per_500_steps"]:.1f}s / 500 steps)</text>')
     lines.append(
@@ -773,16 +779,21 @@ def generate_fig5(l4_data: Dict, cpp_data: Dict, rust_data: Dict, out_path: Path
 
         for i, (x, y, v) in enumerate(tr_pts):
             lines.append(marker_svg("circle", x, y, 4.0, BLUE))
-            if i == 0 or i == len(tr_pts) - 1:
-                lines.append(f'  <text x="{x:.2f}" y="{y - 8:.2f}" text-anchor="middle" class="val-label" style="fill:{BLUE};">{v:.3f}</text>')
+            if i == 0:
+                lines.append(f'  <text x="{x + 4:.2f}" y="{y + 15:.2f}" text-anchor="start" class="val-label" style="fill:{BLUE};">{v:.3f}</text>')
+            elif i == len(tr_pts) - 1:
+                v_str = f"{v:.4f}" if v < 0.01 else f"{v:.3f}"
+                lines.append(f'  <text x="{x - 6:.2f}" y="{y - 8:.2f}" text-anchor="end" class="val-label" style="fill:{BLUE};">{v_str}</text>')
         for i, (x, y, v) in enumerate(va_pts):
             lines.append(marker_svg("square", x, y, 3.8, VERMILION))
             if i == len(va_pts) - 1:
-                lines.append(f'  <text x="{x:.2f}" y="{y - 9:.2f}" text-anchor="middle" class="val-label" style="fill:{VERMILION};">{v:.3f}</text>')
+                lines.append(f'  <text x="{x - 6:.2f}" y="{y - 9:.2f}" text-anchor="end" class="val-label" style="fill:{VERMILION};">{v:.3f}</text>')
         for i, (x, y, v) in enumerate(ac_pts):
             lines.append(marker_svg("diamond", x, y, 3.9, GREEN))
-            if i == 0 or i == len(ac_pts) - 1:
-                lines.append(f'  <text x="{x:.2f}" y="{y + 15:.2f}" text-anchor="middle" class="val-label" style="fill:{GREEN};">{v:.1f}%</text>')
+            if i == 0:
+                lines.append(f'  <text x="{x + 5:.2f}" y="{y + 15:.2f}" text-anchor="start" class="val-label" style="fill:{GREEN};">{v:.1f}%</text>')
+            elif i == len(ac_pts) - 1:
+                lines.append(f'  <text x="{x - 6:.2f}" y="{y + 16:.2f}" text-anchor="end" class="val-label" style="fill:{GREEN};">{v:.1f}%</text>')
         for x, y, _v in sy_pts:
             lines.append(marker_svg("triangle", x, y, 3.6, PURPLE))
 
@@ -791,7 +802,7 @@ def generate_fig5(l4_data: Dict, cpp_data: Dict, rust_data: Dict, out_path: Path
         bx = map_xa(best_pt["step"])
         by = map_yloss(best_pt["val_loss"])
         lines.append(f'  <circle cx="{bx:.2f}" cy="{by:.2f}" r="8.5" fill="none" stroke="{ORANGE}" stroke-width="1.8"/>')
-        lines.append(f'  <text x="{bx + 12:.2f}" y="{by + 4:.2f}" class="val-label" style="fill:{ORANGE};">best.pt ({best_val:.3f})</text>')
+        lines.append(f'  <text x="{bx + 12:.2f}" y="{by - 6:.2f}" class="val-label" style="fill:{ORANGE};">best.pt @ {best_pt["step"]:,} ({best_val:.3f})</text>')
 
     # Dedicated legend strip cleanly BELOW Panel A x-axis
     alx, aly = p1x, p1y + p1h + 44
