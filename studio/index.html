@@ -29,6 +29,9 @@
       <button class="tab-btn" role="tab" aria-selected="false" data-tab="grchaos">
         <span class="tab-idx">04</span> GR Black Hole &amp; Chaos
       </button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="complex">
+        <span class="tab-idx">05</span> Complex Domain Coloring
+      </button>
     </nav>
 
     <div class="status-badge">ZERO-DEPS · PURE HTML5 / CANVAS</div>
@@ -410,14 +413,22 @@
         </div>
         <div class="inspector-body">
           <div>
-            <div class="section-label">Schwarzschild Null-Geodesic Raytracer</div>
+            <div class="section-label">Schwarzschild / Kerr Null-Geodesic Raytracer</div>
             <div class="control-group">
+              <div class="slider-row">
+                <div class="slider-head">
+                  <span>Kerr Spin Parameter (a / M)</span>
+                  <span id="gr-spin-val" class="val">0.00 M</span>
+                </div>
+                <input id="gr-spin-slider" type="range" min="-0.95" max="0.95" step="0.05" value="0.00" />
+              </div>
+
               <div class="slider-row">
                 <div class="slider-head">
                   <span>Probe Impact Parameter (b / M)</span>
                   <span id="gr-b-val" class="val">5.60 M</span>
                 </div>
-                <input id="gr-b-slider" type="range" min="1.0" max="10.5" step="0.05" value="5.60" />
+                <input id="gr-b-slider" type="range" min="-10.5" max="10.5" step="0.05" value="5.60" />
               </div>
 
               <div class="slider-row">
@@ -494,6 +505,116 @@
               <div class="m-label">Section Crossings</div>
               <div id="metric-hh-crossings" class="m-val amber">0</div>
             </div>
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <!-- ================================================================
+         TAB 5: COMPLEX DOMAIN COLORING & ZERO/POLE DETECTION
+         ================================================================ -->
+    <section id="panel-complex" class="lab-panel" role="tabpanel">
+      <div class="stage-card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Complex Domain Coloring &amp; Argument Principle Lab</h2>
+            <div class="card-subtitle">Axis 1/2 (Abscissa &amp; Ordinate) &mdash; Phase Hue, Log-Modulus Iso-Contours &amp; Zero/Pole Detection</div>
+          </div>
+          <div class="legend-row">
+            <span class="legend-item"><span class="swatch" style="background:#34d399"></span> Detected Zero (+1 winding)</span>
+            <span class="legend-item"><span class="swatch" style="background:#fb7185"></span> Detected Pole (&minus;1 winding)</span>
+          </div>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="complex-canvas"></canvas>
+          <div id="complex-hud" class="canvas-overlay-hud">
+            Hover over the complex plane to inspect z, f(z), |f(z)|, and arg(f(z))
+          </div>
+        </div>
+      </div>
+
+      <aside class="inspector-card">
+        <div class="card-header">
+          <h3 class="card-title">Complex Analysis Inspector</h3>
+          <span class="card-subtitle">f : &Copf; &rarr; &Copf;</span>
+        </div>
+        <div class="inspector-body">
+          <div class="formula-box">
+            <div id="complex-formula" class="formula-main">f(z) = z&sup3; &minus; 1</div>
+            <div id="complex-desc" class="formula-tokens">3 simple zeros at the cube roots of unity</div>
+          </div>
+
+          <div>
+            <div class="section-label">Holomorphic &amp; Meromorphic Functions</div>
+            <div class="preset-grid">
+              <button class="preset-btn active" data-complex="z3-minus-1">
+                <span class="eq">f(z) = z&sup3; &minus; 1</span>
+                <span class="desc">Three simple zeros at 1, e<sup>&plusmn;2&pi;i/3</sup></span>
+              </button>
+              <button class="preset-btn" data-complex="mobius">
+                <span class="eq">f(z) = (z &minus; 1) / (z + 1)</span>
+                <span class="desc">Meromorphic Cayley map: zero at +1, pole at &minus;1</span>
+              </button>
+              <button class="preset-btn" data-complex="sin-z">
+                <span class="eq">f(z) = sin(z)</span>
+                <span class="desc">Entire periodic function with real zeros at k&pi;</span>
+              </button>
+              <button class="preset-btn" data-complex="z4-plus-1">
+                <span class="eq">f(z) = z&#8308; + 1</span>
+                <span class="desc">Four simple zeros at e<sup>i(&pi;/4 + k&pi;/2)</sup></span>
+              </button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <label class="toggle-row" for="complex-show-markers">
+              <span>Show Detected Zero &amp; Pole Markers</span>
+              <input id="complex-show-markers" type="checkbox" checked />
+            </label>
+
+            <label class="toggle-row" for="complex-show-contours">
+              <span>Show log&#8322;|f(z)| Modulus Contours</span>
+              <input id="complex-show-contours" type="checkbox" checked />
+            </label>
+
+            <div class="slider-row">
+              <div class="slider-head">
+                <span>Viewport Half-Span</span>
+                <span id="complex-span-val" class="val">&plusmn;2.50</span>
+              </div>
+              <input id="complex-span" type="range" min="1.5" max="6.0" step="0.25" value="2.50" />
+            </div>
+
+            <div class="btn-row">
+              <button id="complex-reset" class="btn primary">Reset View</button>
+            </div>
+          </div>
+
+          <div>
+            <div class="section-label">Argument Principle Telemetry</div>
+            <div class="metrics-grid">
+              <div class="metric-tile">
+                <div class="m-label">Detected Zeros</div>
+                <div id="metric-cx-zeros" class="m-val emerald">0</div>
+              </div>
+              <div class="metric-tile">
+                <div class="m-label">Detected Poles</div>
+                <div id="metric-cx-poles" class="m-val coral">0</div>
+              </div>
+              <div class="metric-tile">
+                <div class="m-label">Winding N &minus; P</div>
+                <div id="metric-cx-winding" class="m-val cyan">0.00</div>
+              </div>
+              <div class="metric-tile">
+                <div class="m-label">Render Time</div>
+                <div id="metric-cx-ms" class="m-val amber">0.0 ms</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="hint-note">
+            Phase <strong>arg(f(z))</strong> maps to cyclic hue; zeros and poles are detected from
+            2&times;2 cell phase-winding totals matching the discrete Argument Principle.
           </div>
         </div>
       </aside>

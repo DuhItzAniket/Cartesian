@@ -1375,18 +1375,49 @@
   ];
   const YOSHIDA_D = [YOSHIDA_W1, YOSHIDA_W0, YOSHIDA_W1, 0];
 
-  /** Exact RK4 Schwarzschild equatorial null geodesic (M = 1, r_s = 2, r_ph = 3). */
-  function traceSchwarzschildNullRay(impactB) {
+  /** Analytical equatorial Kerr radii & critical impact parameters (M = 1). */
+  function kerrRadii(spinA) {
     const M = 1.0;
-    const rS = 2.0 * M;
+    const a = clamp(spinA, -0.99, 0.99);
+    const aAbs = Math.abs(a);
+    const rPlus = M + Math.sqrt(Math.max(0, M * M - a * a));
+    const rPhPro = 2.0 * M * (1.0 + Math.cos((2.0 / 3.0) * Math.acos(-aAbs / M)));
+    const rPhRetro = 2.0 * M * (1.0 + Math.cos((2.0 / 3.0) * Math.acos(aAbs / M)));
+
+    let bCritPos = 3.0 * Math.sqrt(3.0) * M;
+    let bCritNeg = -3.0 * Math.sqrt(3.0) * M;
+    if (aAbs > 1e-4) {
+      // For a > 0, incoming ray at y = +b has L = -b < 0 (retrograde), y = -b has L = +b > 0 (prograde)
+      const calcL = (rp, sgnA) =>
+        -(rp * rp * rp - 3.0 * M * rp * rp + a * a * rp + a * a * M) /
+        (sgnA * (rp - M));
+      const lPro = calcL(rPhPro, a);
+      const lRetro = calcL(rPhRetro, a);
+      // Since y_incoming = -L, critical y coordinates are yCrit = -L
+      const yA = -lPro;
+      const yB = -lRetro;
+      bCritPos = Math.max(yA, yB);
+      bCritNeg = Math.min(yA, yB);
+    }
+    return { rPlus, rPhPro, rPhRetro, bCritPos, bCritNeg };
+  }
+
+  /** Exact RK4 equatorial Kerr / Schwarzschild null geodesic (M = 1, E = 1). */
+  function traceKerrNullRay(impactB, spinA = 0.0) {
+    const M = 1.0;
+    const a = clamp(spinA, -0.99, 0.99);
+    const kr = kerrRadii(a);
     const x0 = -15.5;
     const y0 = impactB;
     const bAbs = Math.abs(impactB);
-    const L = -impactB; // Incoming from -x toward +x: y>0 implies dphi/dlam < 0
+    const L = -impactB; // Incoming from -x toward +x: y > 0 implies L < 0
 
     let r = Math.hypot(x0, y0);
     let phi = Math.atan2(y0, x0);
-    const radialSq = Math.max(0, 1.0 - (1.0 - rS / r) * ((L * L) / (r * r)));
+    const radialSq = Math.max(
+      0,
+      1.0 + (a * a - L * L) / (r * r) + (2.0 * M * (L - a) * (L - a)) / (r * r * r)
+    );
     let pr = -Math.sqrt(radialSq);
 
     const pts = [{ x: x0, y: y0 }];
@@ -1394,17 +1425,20 @@
     let captured = false;
 
     const deriv = (rr, ppr) => {
-      const invR = 1.0 / Math.max(rr, 0.2);
+      const rSafe = Math.max(rr, kr.rPlus * 0.5);
+      const invR = 1.0 / rSafe;
       const invR2 = invR * invR;
-      const dPhi = L * invR2;
-      const dPr = L * L * invR2 * invR * (1.0 - 3.0 * M * invR);
+      const delta = Math.max(1e-5, rSafe * rSafe - 2.0 * M * rSafe + a * a);
+      const dPhi = ((rSafe - 2.0 * M) * L + 2.0 * M * a) / (rSafe * delta);
+      const dPr =
+        (L * L - a * a) * invR2 * invR -
+        3.0 * M * (L - a) * (L - a) * invR2 * invR2;
       return [ppr, dPhi, dPr];
     };
 
     const hBase = 0.08;
-    for (let step = 0; step < 900; step++) {
-      // Adaptive step refinement near photon sphere r = 3M
-      const h = r < 5.5 ? hBase * 0.35 : hBase;
+    for (let step = 0; step < 960; step++) {
+      const h = r < 5.5 ? hBase * 0.32 : hBase;
 
       const [k1r, k1p, k1pr] = deriv(r, pr);
       const [k2r, k2p, k2pr] = deriv(r + 0.5 * h * k1r, pr + 0.5 * h * k1pr);
@@ -1420,7 +1454,7 @@
       const y = r * Math.sin(phi);
       pts.push({ x, y });
 
-      if (r <= rS * 1.015) {
+      if (r <= kr.rPlus * 1.02) {
         captured = true;
         break;
       }
@@ -1429,14 +1463,12 @@
       }
     }
 
-    // Compute exact deflection angle from outgoing velocity vector vs incoming +x
     let deflectionRad = 0;
     if (!captured && pts.length >= 2) {
       const pEnd = pts[pts.length - 1];
       const pPrev = pts[pts.length - 2];
       const outAngle = Math.atan2(pEnd.y - pPrev.y, pEnd.x - pPrev.x);
       deflectionRad = Math.abs(outAngle);
-      // Account for winding around the photon sphere when b is very close to b_crit
       const totalSwept = Math.abs(phi - Math.atan2(y0, x0));
       if (totalSwept > Math.PI * 1.35) {
         deflectionRad = Math.max(0, totalSwept - Math.PI);
@@ -1575,6 +1607,8 @@
     const grHudEl = document.getElementById("gr-hud");
     const chaosHudEl = document.getElementById("chaos-hud");
 
+    const spinSlider = document.getElementById("gr-spin-slider");
+    const spinValEl = document.getElementById("gr-spin-val");
     const bSlider = document.getElementById("gr-b-slider");
     const bValEl = document.getElementById("gr-b-val");
     const bundleSlider = document.getElementById("gr-bundle-count");
@@ -1598,8 +1632,8 @@
       chaotic: { energy: 1 / 6, label: "Strongly Chaotic" },
     };
 
-    const B_CRIT = 3 * Math.sqrt(3);
     const state = {
+      spinA: Number(spinSlider.value),
       probeB: Number(bSlider.value),
       bundleCount: Number(bundleSlider.value),
       showBundle: showBundleEl.checked,
@@ -1619,6 +1653,7 @@
       const synced = syncCanvasSize(grCanvas);
       if (!synced) return;
       const { ctx, w, h } = synced;
+      const kr = kerrRadii(state.spinA);
 
       const halfY = 12.5;
       const halfX = halfY * (w / h);
@@ -1640,7 +1675,7 @@
         for (let i = 0; i < n; i++) {
           const b = -9.5 + (19.0 * i) / Math.max(1, n - 1);
           if (Math.abs(b) < 0.35) continue;
-          const ray = traceSchwarzschildNullRay(b);
+          const ray = traceKerrNullRay(b, state.spinA);
           ctx.strokeStyle = ray.captured
             ? "rgba(251, 113, 133, 0.55)"
             : "rgba(56, 189, 248, 0.55)";
@@ -1656,12 +1691,12 @@
         }
       }
 
-      // Draw critical impact parameter guide lines y = +-b_crit
-      ctx.strokeStyle = "rgba(245, 158, 11, 0.25)";
+      // Draw asymmetric critical impact parameter guide lines y = bCritPos / bCritNeg
+      ctx.strokeStyle = "rgba(245, 158, 11, 0.28)";
       ctx.lineWidth = 1;
       ctx.setLineDash([4, 4]);
-      for (const sgn of [1, -1]) {
-        const sy = toSy(sgn * B_CRIT);
+      for (const yCrit of [kr.bCritPos, kr.bCritNeg]) {
+        const sy = toSy(yCrit);
         ctx.beginPath();
         ctx.moveTo(0, sy);
         ctx.lineTo(w, sy);
@@ -1670,7 +1705,7 @@
       ctx.setLineDash([]);
 
       // Highlighted probe ray
-      const probe = traceSchwarzschildNullRay(state.probeB);
+      const probe = traceKerrNullRay(state.probeB, state.spinA);
       ctx.save();
       ctx.strokeStyle = probe.captured ? "rgba(251, 113, 133, 0.35)" : "rgba(245, 158, 11, 0.32)";
       ctx.lineWidth = 6;
@@ -1687,28 +1722,35 @@
       ctx.stroke();
       ctx.restore();
 
-      // Photon sphere r = 1.5 r_s = 3M
       const ox = toSx(0);
       const oy = toSy(0);
-      ctx.strokeStyle = "rgba(245, 158, 11, 0.8)";
-      ctx.lineWidth = 1.5;
+
+      // Prograde (amber) and retrograde (violet) photon spheres
+      ctx.lineWidth = 1.4;
       ctx.setLineDash([5, 4]);
+      ctx.strokeStyle = "rgba(245, 158, 11, 0.85)";
       ctx.beginPath();
-      ctx.arc(ox, oy, 3.0 * pxPerM, 0, Math.PI * 2);
+      ctx.arc(ox, oy, kr.rPhPro * pxPerM, 0, Math.PI * 2);
       ctx.stroke();
+      if (Math.abs(state.spinA) > 0.01) {
+        ctx.strokeStyle = "rgba(167, 139, 250, 0.8)";
+        ctx.beginPath();
+        ctx.arc(ox, oy, kr.rPhRetro * pxPerM, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       ctx.setLineDash([]);
 
-      // Event horizon glow & black disk r_s = 2M
-      const grad = ctx.createRadialGradient(ox, oy, 1.8 * pxPerM, ox, oy, 3.8 * pxPerM);
+      // Event horizon glow & black disk r_+ = M + sqrt(M^2 - a^2)
+      const grad = ctx.createRadialGradient(ox, oy, kr.rPlus * 0.9 * pxPerM, ox, oy, (kr.rPlus + 1.8) * pxPerM);
       grad.addColorStop(0, "rgba(245, 158, 11, 0.38)");
       grad.addColorStop(1, "rgba(245, 158, 11, 0.0)");
       ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.arc(ox, oy, 3.8 * pxPerM, 0, Math.PI * 2);
+      ctx.arc(ox, oy, (kr.rPlus + 1.8) * pxPerM, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.beginPath();
-      ctx.arc(ox, oy, 2.0 * pxPerM, 0, Math.PI * 2);
+      ctx.arc(ox, oy, kr.rPlus * pxPerM, 0, Math.PI * 2);
       ctx.fillStyle = "#02040a";
       ctx.fill();
       ctx.strokeStyle = "#f59e0b";
@@ -1721,12 +1763,15 @@
       deflectEl.textContent = probe.captured
         ? "HORIZON"
         : `${probe.deflectionDeg.toFixed(1)}° (${probe.deflectionRad.toFixed(3)} rad)`;
-      rminEl.textContent = probe.captured ? "< 2.00 M" : `${probe.rMin.toFixed(2)} M`;
-      bcritEl.textContent = `${B_CRIT.toFixed(3)} M`;
+      rminEl.textContent = probe.captured ? `< ${kr.rPlus.toFixed(2)} M` : `${probe.rMin.toFixed(2)} M`;
+      bcritEl.textContent =
+        Math.abs(state.spinA) > 0.01
+          ? `+${kr.bCritPos.toFixed(2)} / ${kr.bCritNeg.toFixed(2)} M`
+          : `${kr.bCritPos.toFixed(3)} M`;
       const einsteinDeg = ((4.0 / Math.max(probe.bAbs, 0.1)) * 180) / Math.PI;
       grHudEl.innerHTML = probe.captured
-        ? `b = <strong>${probe.bAbs.toFixed(2)}M</strong> &lt; b<sub>crit</sub> (5.196M) &rarr; <strong>CAPTURED</strong> at event horizon r<sub>s</sub>=2M`
-        : `b = <strong>${probe.bAbs.toFixed(2)}M</strong> &middot; Exact GR &Delta;&phi; = <strong>${probe.deflectionDeg.toFixed(1)}&deg;</strong> (weak-field 4M/b = ${einsteinDeg.toFixed(1)}&deg;)`;
+        ? `a=${state.spinA.toFixed(2)}M &middot; r<sub>ph</sub><sup>&plusmn;</sup>=(${kr.rPhPro.toFixed(2)}, ${kr.rPhRetro.toFixed(2)})M &middot; b=<strong>${probe.b.toFixed(2)}M</strong> &rarr; <strong>CAPTURED</strong>`
+        : `a=${state.spinA.toFixed(2)}M &middot; r<sub>ph</sub><sup>&plusmn;</sup>=(${kr.rPhPro.toFixed(2)}, ${kr.rPhRetro.toFixed(2)})M &middot; &Delta;&phi;=<strong>${probe.deflectionDeg.toFixed(1)}&deg;</strong> (4M/b=${einsteinDeg.toFixed(1)}&deg;)`;
     }
 
     function renderChaos() {
@@ -1819,6 +1864,12 @@
       renderChaos();
     }
 
+    spinSlider.addEventListener("input", () => {
+      state.spinA = Number(spinSlider.value);
+      spinValEl.textContent = `${state.spinA.toFixed(2)} M`;
+      renderBlackHole();
+    });
+
     bSlider.addEventListener("input", () => {
       state.probeB = Number(bSlider.value);
       bValEl.textContent = `${state.probeB.toFixed(2)} M`;
@@ -1840,7 +1891,7 @@
       const rect = grCanvas.getBoundingClientRect();
       const py = e.clientY - rect.top;
       const wy = 12.5 - (py / rect.height) * 25.0;
-      const bVal = clamp(Math.abs(wy), 1.0, 10.5);
+      const bVal = clamp(wy, -10.5, 10.5);
       state.probeB = Number(bVal.toFixed(2));
       bSlider.value = String(state.probeB);
       bValEl.textContent = `${state.probeB.toFixed(2)} M`;
@@ -1868,6 +1919,314 @@
   }
 
   // -------------------------------------------------------------------------
+  // LAB 5: COMPLEX DOMAIN COLORING & ARGUMENT PRINCIPLE ZERO/POLE DETECTOR
+  // -------------------------------------------------------------------------
+
+  const COMPLEX_PRESETS = {
+    "z3-minus-1": {
+      formula: "f(z) = z³ − 1",
+      desc: "3 simple zeros at 1, exp(±2πi/3)",
+      evalC: (re, im) => {
+        const r2 = re * re - im * im;
+        const i2 = 2 * re * im;
+        return [r2 * re - i2 * im - 1.0, r2 * im + i2 * re];
+      },
+    },
+    mobius: {
+      formula: "f(z) = (z − 1) / (z + 1)",
+      desc: "1 simple zero at +1, 1 simple pole at −1",
+      evalC: (re, im) => {
+        const nr = re - 1.0;
+        const ni = im;
+        const dr = re + 1.0;
+        const di = im;
+        const denom = dr * dr + di * di;
+        if (denom < 1e-18) return [1e9, 0];
+        return [(nr * dr + ni * di) / denom, (ni * dr - nr * di) / denom];
+      },
+    },
+    "sin-z": {
+      formula: "f(z) = sin(z)",
+      desc: "Entire periodic function with real zeros at kπ",
+      evalC: (re, im) => {
+        const clampedIm = clamp(im, -20, 20);
+        return [Math.sin(re) * Math.cosh(clampedIm), Math.cos(re) * Math.sinh(clampedIm)];
+      },
+    },
+    "z4-plus-1": {
+      formula: "f(z) = z⁴ + 1",
+      desc: "4 simple zeros at exp(i(π/4 + kπ/2))",
+      evalC: (re, im) => {
+        const r2 = re * re - im * im;
+        const i2 = 2 * re * im;
+        return [r2 * r2 - i2 * i2 + 1.0, 2 * r2 * i2];
+      },
+    },
+  };
+
+  function hsvToRgb(h, s, v) {
+    const h6 = ((h % 1) + 1) % 1 * 6;
+    const i = Math.floor(h6);
+    const f = h6 - i;
+    const p = v * (1 - s);
+    const q = v * (1 - f * s);
+    const t = v * (1 - (1 - f) * s);
+    let r = 0, g = 0, b = 0;
+    if (i === 0) { r = v; g = t; b = p; }
+    else if (i === 1) { r = q; g = v; b = p; }
+    else if (i === 2) { r = p; g = v; b = t; }
+    else if (i === 3) { r = p; g = q; b = v; }
+    else if (i === 4) { r = t; g = p; b = v; }
+    else { r = v; g = p; b = q; }
+    return [Math.round(r * 255), Math.round(g * 255), Math.round(b * 255)];
+  }
+
+  function wrapAngleDiff(d) {
+    let x = d;
+    while (x > Math.PI) x -= 2 * Math.PI;
+    while (x <= -Math.PI) x += 2 * Math.PI;
+    return x;
+  }
+
+  function initComplexLab() {
+    const canvas = document.getElementById("complex-canvas");
+    const hudEl = document.getElementById("complex-hud");
+    const formulaEl = document.getElementById("complex-formula");
+    const descEl = document.getElementById("complex-desc");
+    const showMarkersEl = document.getElementById("complex-show-markers");
+    const showContoursEl = document.getElementById("complex-show-contours");
+    const spanSlider = document.getElementById("complex-span");
+    const spanValEl = document.getElementById("complex-span-val");
+    const resetBtn = document.getElementById("complex-reset");
+
+    const zerosEl = document.getElementById("metric-cx-zeros");
+    const polesEl = document.getElementById("metric-cx-poles");
+    const windingEl = document.getElementById("metric-cx-winding");
+    const msEl = document.getElementById("metric-cx-ms");
+
+    const state = {
+      presetKey: "z3-minus-1",
+      halfSpanY: Number(spanSlider.value),
+      showMarkers: showMarkersEl.checked,
+      showContours: showContoursEl.checked,
+      bounds: { xMin: -2.5, xMax: 2.5, yMin: -2.5, yMax: 2.5 },
+    };
+
+    function render() {
+      const synced = syncCanvasSize(canvas);
+      if (!synced) return;
+      const { ctx, w, h } = synced;
+      const preset = COMPLEX_PRESETS[state.presetKey];
+
+      const t0 = performance.now();
+      const halfY = state.halfSpanY;
+      const halfX = halfY * (w / h);
+      const b = { xMin: -halfX, xMax: halfX, yMin: -halfY, yMax: halfY };
+      state.bounds = b;
+
+      // Render domain-coloring raster onto an offscreen canvas at crisp 1x logical resolution
+      const off = document.createElement("canvas");
+      off.width = w;
+      off.height = h;
+      const octx = off.getContext("2d");
+      const img = octx.createImageData(w, h);
+      const data = img.data;
+
+      const dx = (b.xMax - b.xMin) / w;
+      const dy = (b.yMax - b.yMin) / h;
+
+      for (let py = 0; py < h; py++) {
+        const im = b.yMax - (py + 0.5) * dy;
+        const rowOff = py * w * 4;
+        for (let px = 0; px < w; px++) {
+          const re = b.xMin + (px + 0.5) * dx;
+          const [u, v] = preset.evalC(re, im);
+          const mag = Math.hypot(u, v);
+          const arg = Math.atan2(v, u);
+          const hue = (arg + Math.PI) / (2 * Math.PI);
+
+          let val = 0.88;
+          let sat = 0.84;
+          if (!Number.isFinite(mag) || mag > 1e6) {
+            sat = 0.1;
+            val = 0.98;
+          } else if (mag < 1e-6) {
+            val = 0.08;
+          } else {
+            const log2m = Math.log2(mag);
+            if (state.showContours) {
+              const frac = log2m - Math.floor(log2m);
+              val = 0.62 + 0.34 * Math.pow(frac, 0.55);
+            }
+            // Gently lighten very large moduli and darken near zeros
+            const sigmoid = (2 / Math.PI) * Math.atan(0.45 * log2m);
+            if (sigmoid > 0) {
+              sat = clamp(0.88 - 0.52 * sigmoid, 0.2, 0.92);
+            } else {
+              val = clamp(val * (1.0 + 0.45 * sigmoid), 0.12, 0.96);
+            }
+          }
+
+          const [rC, gC, bC] = hsvToRgb(hue, sat, val);
+          const idx = rowOff + px * 4;
+          data[idx] = rC;
+          data[idx + 1] = gC;
+          data[idx + 2] = bC;
+          data[idx + 3] = 255;
+        }
+      }
+      octx.putImageData(img, 0, 0);
+      ctx.drawImage(off, 0, 0, w, h);
+
+      // Subtle coordinate grid overlay
+      drawCartesianGrid(ctx, w, h, b.xMin, b.xMax, b.yMin, b.yMax);
+
+      // Coarse 96x96 phase-winding grid for automatic zero/pole detection + boundary N - P
+      const gN = 96;
+      const phases = new Float64Array((gN + 1) * (gN + 1));
+      const mags = new Float64Array((gN + 1) * (gN + 1));
+      for (let j = 0; j <= gN; j++) {
+        const im = b.yMax - (j / gN) * (b.yMax - b.yMin);
+        for (let i = 0; i <= gN; i++) {
+          const re = b.xMin + (i / gN) * (b.xMax - b.xMin);
+          const [u, v] = preset.evalC(re, im);
+          const idx = j * (gN + 1) + i;
+          phases[idx] = Math.atan2(v, u);
+          mags[idx] = Math.hypot(u, v);
+        }
+      }
+
+      const zeros = [];
+      const poles = [];
+      let totalWinding = 0;
+      for (let j = 0; j < gN; j++) {
+        for (let i = 0; i < gN; i++) {
+          const p00 = phases[j * (gN + 1) + i];
+          const p10 = phases[j * (gN + 1) + (i + 1)];
+          const p11 = phases[(j + 1) * (gN + 1) + (i + 1)];
+          const p01 = phases[(j + 1) * (gN + 1) + i];
+          // Counter-clockwise loop in complex plane: bottom-left -> bottom-right -> top-right -> top-left
+          const dSum =
+            wrapAngleDiff(p11 - p01) +
+            wrapAngleDiff(p10 - p11) +
+            wrapAngleDiff(p00 - p10) +
+            wrapAngleDiff(p01 - p00);
+          const wind = Math.round(dSum / (2 * Math.PI));
+          if (wind !== 0) {
+            totalWinding += wind;
+            const cx = b.xMin + ((i + 0.5) / gN) * (b.xMax - b.xMin);
+            const cy = b.yMax - ((j + 0.5) / gN) * (b.yMax - b.yMin);
+            const avgMag =
+              0.25 *
+              (mags[j * (gN + 1) + i] +
+                mags[j * (gN + 1) + (i + 1)] +
+                mags[(j + 1) * (gN + 1) + (i + 1)] +
+                mags[(j + 1) * (gN + 1) + i]);
+            if (wind > 0 && avgMag < 5.0) {
+              zeros.push({ re: cx, im: cy });
+            } else if (wind < 0 && avgMag > 0.2) {
+              poles.push({ re: cx, im: cy });
+            }
+          }
+        }
+      }
+
+      const toSx = (x) => ((x - b.xMin) / (b.xMax - b.xMin)) * w;
+      const toSy = (y) => ((b.yMax - y) / (b.yMax - b.yMin)) * h;
+
+      if (state.showMarkers) {
+        zeros.forEach((pt) => {
+          const sx = toSx(pt.re);
+          const sy = toSy(pt.im);
+          ctx.beginPath();
+          ctx.arc(sx, sy, 8, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(6, 9, 17, 0.72)";
+          ctx.fill();
+          ctx.lineWidth = 2.4;
+          ctx.strokeStyle = "#34d399";
+          ctx.stroke();
+        });
+
+        poles.forEach((pt) => {
+          const sx = toSx(pt.re);
+          const sy = toSy(pt.im);
+          ctx.strokeStyle = "#fb7185";
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(sx - 7, sy - 7);
+          ctx.lineTo(sx + 7, sy + 7);
+          ctx.moveTo(sx + 7, sy - 7);
+          ctx.lineTo(sx - 7, sy + 7);
+          ctx.stroke();
+        });
+      }
+
+      const elapsed = performance.now() - t0;
+      formulaEl.textContent = preset.formula;
+      descEl.textContent = preset.desc;
+      zerosEl.textContent = String(zeros.length);
+      polesEl.textContent = String(poles.length);
+      windingEl.textContent = `${totalWinding >= 0 ? "+" : ""}${totalWinding}`;
+      msEl.textContent = `${elapsed.toFixed(1)} ms`;
+    }
+
+    document.querySelectorAll("#panel-complex .preset-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.complex;
+        if (!COMPLEX_PRESETS[key]) return;
+        document
+          .querySelectorAll("#panel-complex .preset-btn")
+          .forEach((b) => b.classList.toggle("active", b === btn));
+        state.presetKey = key;
+        render();
+      });
+    });
+
+    showMarkersEl.addEventListener("change", () => {
+      state.showMarkers = showMarkersEl.checked;
+      render();
+    });
+
+    showContoursEl.addEventListener("change", () => {
+      state.showContours = showContoursEl.checked;
+      render();
+    });
+
+    spanSlider.addEventListener("input", () => {
+      state.halfSpanY = Number(spanSlider.value);
+      spanValEl.textContent = `±${state.halfSpanY.toFixed(2)}`;
+      render();
+    });
+
+    resetBtn.addEventListener("click", () => {
+      state.halfSpanY = 2.5;
+      spanSlider.value = "2.50";
+      spanValEl.textContent = "±2.50";
+      render();
+    });
+
+    canvas.addEventListener("pointermove", (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      const b = state.bounds;
+      const re = b.xMin + (px / rect.width) * (b.xMax - b.xMin);
+      const im = b.yMax - (py / rect.height) * (b.yMax - b.yMin);
+      const [u, v] = COMPLEX_PRESETS[state.presetKey].evalC(re, im);
+      const mag = Math.hypot(u, v);
+      const arg = Math.atan2(v, u);
+      const deg = (arg * 180) / Math.PI;
+      hudEl.innerHTML =
+        `z = <strong>${re.toFixed(2)} ${im >= 0 ? "+" : "−"} ${Math.abs(im).toFixed(2)}i</strong> &middot; ` +
+        `f(z) = ${u.toFixed(2)} ${v >= 0 ? "+" : "−"} ${Math.abs(v).toFixed(2)}i &middot; ` +
+        `|f(z)| = <strong>${mag < 1e4 ? mag.toFixed(3) : mag.toExponential(2)}</strong> &middot; ` +
+        `arg = ${arg.toFixed(2)} rad (${deg.toFixed(0)}&deg;)`;
+    });
+
+    return { render };
+  }
+
+  // -------------------------------------------------------------------------
   // Studio Bootstrap & Tab Coordinator
   // -------------------------------------------------------------------------
 
@@ -1876,6 +2235,7 @@
     const grabLab = initGrabLab();
     const pendulumLab = initPendulumLab();
     const grChaosLab = initGrChaosLab();
+    const complexLab = initComplexLab();
 
     let activeTab = "interval";
 
@@ -1893,19 +2253,21 @@
       if (tabName === "grab") grabLab.render();
       if (tabName === "pendulum") pendulumLab.render();
       if (tabName === "grchaos") grChaosLab.render();
+      if (tabName === "complex") complexLab.render();
     }
 
     document.querySelectorAll(".tab-btn").forEach((btn) => {
       btn.addEventListener("click", () => switchTab(btn.dataset.tab));
     });
 
-    // Keyboard shortcuts: 1, 2, 3, 4 to switch labs
+    // Keyboard shortcuts: 1-5 to switch labs
     window.addEventListener("keydown", (e) => {
       if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
       if (e.key === "1") switchTab("interval");
       if (e.key === "2") switchTab("grab");
       if (e.key === "3") switchTab("pendulum");
       if (e.key === "4") switchTab("grchaos");
+      if (e.key === "5") switchTab("complex");
     });
 
     window.addEventListener("resize", () => {
@@ -1913,6 +2275,7 @@
       if (activeTab === "grab") grabLab.render();
       if (activeTab === "pendulum") pendulumLab.render();
       if (activeTab === "grchaos") grChaosLab.render();
+      if (activeTab === "complex") complexLab.render();
     });
 
     // Initial render
