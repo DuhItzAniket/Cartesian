@@ -1,0 +1,185 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace cartesian::implicate {
+
+/// Exact `.ctsn` v1 binary header configuration (matches `research-ai/cartesian_ai/export_native.py`).
+struct CtsnConfig {
+    uint32_t version = 1;
+    uint32_t vocab_size = 292;
+    uint32_t d_model = 64;
+    uint32_t n_heads = 4;
+    uint32_t enc_layers = 2;
+    uint32_t dec_layers = 2;
+    uint32_t d_ff = 256;
+    uint32_t max_seq_len = 64;
+    uint32_t num_tensors = 0;
+};
+
+struct TensorF32 {
+    std::string name;
+    std::vector<uint32_t> shape;
+    std::vector<float> data;
+
+    [[nodiscard]] size_t numel() const noexcept {
+        size_t n = 1;
+        for (const uint32_t d : shape) {
+            n *= static_cast<size_t>(d);
+        }
+        return shape.empty() ? 0 : n;
+    }
+};
+
+/// Exact O(1) arity-stack + scientific-float micro-token grammar state
+/// (100% aligned with `research-ai/cartesian_ai/tokenizer.py`).
+struct GrammarState {
+    int32_t open_slots = 1;
+    int32_t float_phase = 0; // 0=AST node, 1=MH, 2=ML, 3=EXP
+    bool done = false;
+};
+
+/// Exact 292-token Cartesian Mathematical & Scientific-Float Vocabulary + O(1) Grammar Automaton.
+class GrammarTokenizer {
+public:
+    static constexpr uint32_t kPadId = 0;
+    static constexpr uint32_t kBosId = 1;
+    static constexpr uint32_t kEosId = 2;
+    static constexpr uint32_t kTaskSketch2D = 3;
+    static constexpr uint32_t kTaskDataReg = 4;
+    static constexpr uint32_t kTaskImplicit2D = 5;
+    static constexpr uint32_t kTaskSdf3D = 6;
+    static constexpr uint32_t kTaskPdeDiscover = 7;
+    static constexpr uint32_t kTaskLagrangian = 8;
+    static constexpr uint32_t kTaskIntegrate = 9;
+    static constexpr uint32_t kTaskLeanTactic = 10;
+
+    static constexpr uint32_t kBinaryBegin = 11;
+    static constexpr uint32_t kBinaryEnd = 18;      // [11, 18) -> 7 binary ops
+    static constexpr uint32_t kUnaryBegin = 18;
+    static constexpr uint32_t kUnaryEnd = 28;       // [18, 28) -> 10 unary ops
+    static constexpr uint32_t kLeafBegin = 28;
+    static constexpr uint32_t kLeafEnd = 77;        // [28, 77) -> 16 vars + 33 small ints
+    static constexpr uint32_t kFloatSignBegin = 77;
+    static constexpr uint32_t kFloatSignEnd = 79;   // [77, 79) -> F:+, F:-
+    static constexpr uint32_t kMantissaHiBegin = 79;
+    static constexpr uint32_t kMantissaHiEnd = 179; // [79, 179) -> MH:00..MH:99
+    static constexpr uint32_t kMantissaLoBegin = 179;
+    static constexpr uint32_t kMantissaLoEnd = 279; // [179, 279) -> ML:00..ML:99
+    static constexpr uint32_t kExpBegin = 279;
+    static constexpr uint32_t kExpEnd = 292;        // [279, 292) -> E:-6..E:+6
+    static constexpr uint32_t kVocabSize = 292;
+
+    GrammarTokenizer();
+
+    [[nodiscard]] static constexpr bool is_binary(uint32_t id) noexcept {
+        return id >= kBinaryBegin && id < kBinaryEnd;
+    }
+    [[nodiscard]] static constexpr bool is_unary(uint32_t id) noexcept {
+        return id >= kUnaryBegin && id < kUnaryEnd;
+    }
+    [[nodiscard]] static constexpr bool is_leaf(uint32_t id) noexcept {
+        return id >= kLeafBegin && id < kLeafEnd;
+    }
+    [[nodiscard]] static constexpr bool is_float_sign(uint32_t id) noexcept {
+        return id >= kFloatSignBegin && id < kFloatSignEnd;
+    }
+    [[nodiscard]] static constexpr bool is_mh(uint32_t id) noexcept {
+        return id >= kMantissaHiBegin && id < kMantissaHiEnd;
+    }
+    [[nodiscard]] static constexpr bool is_ml(uint32_t id) noexcept {
+        return id >= kMantissaLoBegin && id < kMantissaLoEnd;
+    }
+    [[nodiscard]] static constexpr bool is_exp(uint32_t id) noexcept {
+        return id >= kExpBegin && id < kExpEnd;
+    }
+
+    /// Mask disallowed tokens in `logits` to -infinity in O(V) with O(1) range checks.
+    static void apply_grammar_mask(
+        std::vector<float>& logits,
+        const GrammarState& state,
+        int32_t remaining_budget) noexcept;
+
+    /// Advance the grammar automaton by one emitted token ID.
+    [[nodiscard]] static GrammarState step_grammar(
+        const GrammarState& state,
+        uint32_t token_id) noexcept;
+
+    /// Independent verifier confirming a generated token sequence `[BOS, TASK, ..., EOS]`
+    /// forms a syntactically complete, well-typed Polish prefix mathematical AST.
+    [[nodiscard]] static bool verify_sequence(const std::vector<uint32_t>& token_ids) noexcept;
+
+    [[nodiscard]] const std::string& token_name(uint32_t id) const;
+    [[nodiscard]] std::string format_tokens(const std::vector<uint32_t>& token_ids) const;
+
+private:
+    std::vector<std::string> vocab_;
+};
+
+struct DecodeResult {
+    std::vector<uint32_t> token_ids;
+    std::string formatted;
+    bool valid_ast = false;
+    double elapsed_ms = 0.0;
+    double ms_per_token = 0.0;
+};
+
+/// Native Zero-Python C++23 Inference Runtime for `CartesiaNetV0` (`.ctsn` v1).
+/// Implements SignLogFourierEmbed + Pre-LN Multi-Head Self/Cross-Attention + GELU FFN + LayerNorm
+/// + O(1) Arity Grammar-Constrained Greedy Decoding.
+class CartesiaNetRuntime {
+public:
+    /// Load weights from a `.ctsn` v1 little-endian binary file.
+    [[nodiscard]] static CartesiaNetRuntime load_ctsn(const std::string& path);
+
+    /// Save current weights to a `.ctsn` v1 little-endian binary file.
+    void save_ctsn(const std::string& path) const;
+
+    /// Create a deterministically initialized from-scratch CartesiaNetRuntime (zero pretrained weights).
+    [[nodiscard]] static CartesiaNetRuntime create_seeded(
+        CtsnConfig cfg,
+        uint64_t seed = 2026,
+        uint32_t num_numeric_dims = 2,
+        uint32_t num_fourier_bands = 8);
+
+    [[nodiscard]] const CtsnConfig& config() const noexcept { return cfg_; }
+    [[nodiscard]] size_t num_tensors() const noexcept { return tensors_.size(); }
+    [[nodiscard]] uint32_t num_numeric_dims() const noexcept { return num_numeric_dims_; }
+    [[nodiscard]] uint32_t num_fourier_bands() const noexcept { return num_fourier_bands_; }
+
+    /// Encode numeric observation point cloud `points` of shape `[num_points, num_numeric_dims]`
+    /// (flattened row-major) via SignLogFourierEmbed + optional `num_encoder` layers -> `[num_points, d_model]`.
+    [[nodiscard]] std::vector<float> encode_points(
+        const std::vector<float>& points,
+        size_t num_points) const;
+
+    /// Run autoregressive Transformer Decoder over `tgt_tokens` attending to `memory` `[mem_len, d_model]`.
+    /// Returns logits for the final sequence position `[vocab_size]`.
+    [[nodiscard]] std::vector<float> decode_last_logits(
+        const std::vector<uint32_t>& tgt_tokens,
+        const std::vector<float>& memory,
+        size_t mem_len) const;
+
+    /// Full greedy grammar-constrained decoding from numeric observations `[num_points, num_numeric_dims]`.
+    [[nodiscard]] DecodeResult greedy_decode(
+        const std::vector<float>& points,
+        size_t num_points,
+        uint32_t task_token_id = GrammarTokenizer::kTaskDataReg,
+        uint32_t max_new_tokens = 32) const;
+
+private:
+    const TensorF32& require_tensor(const std::string& name) const;
+    const TensorF32* find_tensor(const std::string& name) const noexcept;
+    void infer_numeric_geometry();
+
+    CtsnConfig cfg_{};
+    uint32_t num_numeric_dims_ = 2;
+    uint32_t num_fourier_bands_ = 8;
+    std::vector<std::string> tensor_order_;
+    std::unordered_map<std::string, TensorF32> tensors_;
+};
+
+} // namespace cartesian::implicate

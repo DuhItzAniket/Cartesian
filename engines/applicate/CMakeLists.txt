@@ -12,3 +12,8 @@ if(CARTESIAN_BUILD_TESTS)
     target_compile_options(test_applicate PRIVATE -O3 -Wall -Wextra)
     add_test(NAME applicate_physics_suite COMMAND test_applicate)
 endif()
+
+add_executable(bench_physics src/bench_physics.cpp)
+target_link_libraries(bench_physics PRIVATE cartesian_applicate cartesian_spissitude cartesian_implicate_rt)
+target_compile_options(bench_physics PRIVATE -O3 -Wall -Wextra)
+

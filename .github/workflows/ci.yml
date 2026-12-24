@@ -32,8 +32,16 @@ jobs:
       - name: Build Applicate & Spissitude
         run: cmake --build build -j"$(nproc)"
 
-      - name: Run C++23 Physics Test Suite (CTest)
+      - name: Run C++23 Physics & Implicate-RT Test Suites (CTest)
         run: ctest --test-dir build --output-on-failure
+
+      - name: Cross-Language Python <-> C++23 .ctsn Parity Check (if present)
+        run: |
+          if [ -f research-ai/cartesian_ai/export_native.py ] && [ -x build/engines/implicate-rt/test_implicate_rt ]; then
+            python3 research-ai/cartesian_ai/export_native.py --generate-test --out /tmp/ci_parity.ctsn
+            ./build/engines/implicate-rt/test_implicate_rt --load /tmp/ci_parity.ctsn
+            rm -f /tmp/ci_parity.ctsn
+          fi
 
   lean4-axioma:
     name: Lean 4 Formal Proofs (Axioma)
@@ -125,7 +133,7 @@ jobs:
       - name: Install Rust stable toolchain
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Build C++23 Physics Engines
+      - name: Build C++23 Physics & Implicate-RT Engines
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCARTESIAN_BUILD_TESTS=ON
           cmake --build build -j"$(nproc)"
@@ -143,6 +151,12 @@ jobs:
 
       - name: Run End-to-End 6-Axis Polyglot CLI Verification
         run: cargo run -p cartesian-cli
+
+      - name: Run Rust & Lean 4 Benchmark Harness (if present)
+        run: |
+          if [ -f engines/cartesian-cli/src/bin/cartesian_bench.rs ]; then
+            cargo run --release -p cartesian-cli --bin cartesian_bench
+          fi
 
   python-implicate:
     name: Python Implicate AI (From-Scratch Verification)
@@ -169,18 +183,31 @@ jobs:
       - name: Verify Implicate Math Tokenizer & Grammar Mask
         run: python3 research-ai/cartesian_ai/tokenizer.py
 
-      - name: Run Synthetic Data Factory Smoke Test (if present)
+      - name: Run Synthetic Data Factories, Native Exporter & Trainer Dry-Run
         run: |
           if [ -f research-ai/cartesian_ai/data_factory.py ]; then
             python3 research-ai/cartesian_ai/data_factory.py --smoke-test
           fi
+          if [ -f research-ai/cartesian_ai/pde_data.py ]; then
+            python3 research-ai/cartesian_ai/pde_data.py --smoke-test
+          fi
+          if [ -f research-ai/cartesian_ai/export_native.py ]; then
+            python3 research-ai/cartesian_ai/export_native.py --self-test
+          fi
+          if [ -f research-ai/cartesian_ai/train.py ]; then
+            python3 research-ai/cartesian_ai/train.py --dry-run
+          fi
 
-      - name: Validate Colab Notebooks & Run Any research-ai Unit Tests
+      - name: Validate Colab Notebooks, Benchmark JSONs & Any research-ai Unit Tests
         run: |
           shopt -s nullglob
           for nb in research-ai/notebooks/*.ipynb; do
             echo "Validating notebook JSON: $nb"
             python3 -m json.tool "$nb" > /dev/null
+          done
+          for bj in benchmarks/results/*.json; do
+            echo "Validating benchmark JSON: $bj"
+            python3 -m json.tool "$bj" > /dev/null
           done
           if find research-ai -name 'test_*.py' | grep -q .; then
             python3 -m unittest discover -s research-ai -p 'test_*.py' -v

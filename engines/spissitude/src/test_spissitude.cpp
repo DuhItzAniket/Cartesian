@@ -1,3 +1,4 @@
+#include "cartesian/chaos.hpp"
 #include "cartesian/gr_geodesic.hpp"
 #include "cartesian/spissitude.hpp"
 
@@ -155,6 +156,33 @@ int main() {
         require(escape.closest_approach_r > bh.photon_sphere_radius(), "Escaping photon dipped inside photon sphere");
         require(escape.measured_deflection_rad > 2.0, "Strong-lensing deflection smaller than expected");
         require(escape.max_norm_drift < 1e-8, "Strong-lensing null norm drift exceeded 1e-8");
+    }
+
+    // 7. Coupled Chaotic Dynamics: Hénon-Heiles Symplectic Tangent-Map & Benettin MLE
+    {
+        // Regular quasi-periodic KAM orbit at E = 1/12 (MLE -> 0 as O(log(T)/T))
+        const auto s_reg = make_henon_heiles_state(1.0 / 12.0, 0.1, 0.0);
+        const auto reg = estimate_henon_heiles_lyapunov(s_reg, 0.01, 100000, 100);
+
+        // Chaotic orbit at critical energy E = 1/6 (strongly positive MLE > 0.02)
+        const auto s_ch = make_henon_heiles_state(1.0 / 6.0, -0.1, 0.1);
+        const auto ch = estimate_henon_heiles_lyapunov(s_ch, 0.01, 100000, 100);
+
+        std::cout << "[Spissitude C++23] Hénon-Heiles Regular (E=1/12, T=" << reg.total_time
+                  << "): MLE=" << reg.max_lyapunov_exponent
+                  << " max_E_drift=" << reg.max_energy_drift
+                  << " poincare=" << reg.poincare_crossings << "\n";
+        std::cout << "[Spissitude C++23] Hénon-Heiles Chaotic (E=1/6, T=" << ch.total_time
+                  << "): MLE=" << ch.max_lyapunov_exponent
+                  << " max_E_drift=" << ch.max_energy_drift
+                  << " poincare=" << ch.poincare_crossings << "\n";
+
+        require(reg.max_energy_drift < 1e-9, "Hénon-Heiles regular symplectic energy drift exceeded 1e-9");
+        require(ch.max_energy_drift < 1e-9, "Hénon-Heiles chaotic symplectic energy drift exceeded 1e-9");
+        require(reg.max_lyapunov_exponent < 0.01, "Regular E=1/12 orbit MLE should approach 0 (< 0.01)");
+        require(ch.max_lyapunov_exponent > 0.02, "Chaotic E=1/6 orbit MLE should be strictly positive (> 0.02)");
+        require(reg.poincare_crossings > 50 && ch.poincare_crossings > 50,
+                "Expected > 50 Poincaré surface-of-section crossings");
     }
 
     return 0;
