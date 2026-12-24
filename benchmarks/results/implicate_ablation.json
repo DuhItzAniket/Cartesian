@@ -1,0 +1,162 @@
+{
+  "benchmark_suite": "Project Cartesian Axis 6 (Implicate) Ablations",
+  "timestamp_utc": "2026-12-24T19:01:07.762622+00:00",
+  "environment": {
+    "python_version": "3.12.16",
+    "platform": "Linux-6.18.65-x86_64-with-glibc2.39",
+    "numpy_available": false
+  },
+  "seed": 2026,
+  "total_benchmark_sec": 33.001,
+  "grammar_masking_ablation": {
+    "max_seq_len": 48,
+    "total_sequences_per_mode": 2000,
+    "overall_unmasked_syntax_validity_pct": 0.05,
+    "overall_masked_syntax_validity_pct": 100.0,
+    "mask_step_latency_us": 7.117,
+    "mask_steps_per_sec": 140500.0,
+    "by_temperature": [
+      {
+        "temperature": 0.5,
+        "num_sequences": 500,
+        "unmasked_syntax_validity_pct": 0.0,
+        "unmasked_ast_parse_pct": 0.0,
+        "masked_syntax_validity_pct": 100.0,
+        "masked_ast_parse_pct": 100.0,
+        "masked_ast_depth_mean": 1.354,
+        "masked_ast_depth_p95": 3.0,
+        "masked_ast_depth_max": 6,
+        "masked_body_len_mean": 1.618,
+        "masked_body_len_p95": 4.0
+      },
+      {
+        "temperature": 1.0,
+        "num_sequences": 500,
+        "unmasked_syntax_validity_pct": 0.0,
+        "unmasked_ast_parse_pct": 0.0,
+        "masked_syntax_validity_pct": 100.0,
+        "masked_ast_parse_pct": 100.0,
+        "masked_ast_depth_mean": 1.382,
+        "masked_ast_depth_p95": 3.0,
+        "masked_ast_depth_max": 6,
+        "masked_body_len_mean": 1.732,
+        "masked_body_len_p95": 4.0
+      },
+      {
+        "temperature": 1.5,
+        "num_sequences": 500,
+        "unmasked_syntax_validity_pct": 0.0,
+        "unmasked_ast_parse_pct": 0.0,
+        "masked_syntax_validity_pct": 100.0,
+        "masked_ast_parse_pct": 100.0,
+        "masked_ast_depth_mean": 1.384,
+        "masked_ast_depth_p95": 3.0,
+        "masked_ast_depth_max": 6,
+        "masked_body_len_mean": 1.672,
+        "masked_body_len_p95": 4.0
+      },
+      {
+        "temperature": 2.0,
+        "num_sequences": 500,
+        "unmasked_syntax_validity_pct": 0.2,
+        "unmasked_ast_parse_pct": 0.2,
+        "masked_syntax_validity_pct": 100.0,
+        "masked_ast_parse_pct": 100.0,
+        "masked_ast_depth_mean": 1.368,
+        "masked_ast_depth_p95": 3.0,
+        "masked_ast_depth_max": 6,
+        "masked_body_len_mean": 1.682,
+        "masked_body_len_p95": 4.0
+      }
+    ],
+    "masked_ast_depth_summary": {
+      "min": 1,
+      "mean": 1.372,
+      "median": 1.0,
+      "p95": 3.0,
+      "max": 6,
+      "histogram": {
+        "2": 331,
+        "1": 1502,
+        "4": 23,
+        "3": 121,
+        "5": 13,
+        "6": 10
+      }
+    },
+    "masked_body_length_mean": 1.676
+  },
+  "tokenizer_ablation": {
+    "vocab_size": 292,
+    "num_expressions": 500,
+    "domain_breakdown": {
+      "explicit_1d": 125,
+      "implicit_2d": 125,
+      "symbolic_diff": 125,
+      "pde_hamiltonian": 125
+    },
+    "cartesian_body_tokens": {
+      "mean": 16.504,
+      "median": 17.0,
+      "p95": 24.0,
+      "max": 31
+    },
+    "char_level_tokens": {
+      "mean": 42.774,
+      "median": 42.0,
+      "p95": 65.0,
+      "max": 74
+    },
+    "compression_ratio_char_over_cartesian": {
+      "overall_total_ratio": 2.5917,
+      "mean": 2.6883,
+      "median": 2.5333
+    },
+    "scientific_float_precision_1e-5_to_1e5": {
+      "num_floats": 1000,
+      "mean_rel_error": 9.82e-05,
+      "median_rel_error": 6.63e-05,
+      "max_rel_error": 0.0004852
+    }
+  },
+  "throughput_benchmarks": {
+    "backend": "Pure Python",
+    "data_factory_explicit_1d": {
+      "num_samples": 60,
+      "total_sec": 0.1572,
+      "samples_per_sec": 381.58,
+      "ms_per_sample": 2.621
+    },
+    "data_factory_implicit_2d": {
+      "num_samples": 60,
+      "total_sec": 1.3213,
+      "samples_per_sec": 45.41,
+      "ms_per_sample": 22.022
+    },
+    "data_factory_symbolic_diff": {
+      "num_samples": 60,
+      "total_sec": 0.1521,
+      "samples_per_sec": 394.35,
+      "ms_per_sample": 2.536
+    },
+    "pde_hamiltonian_factory": {
+      "num_samples": 60,
+      "total_sec": 0.8449,
+      "samples_per_sec": 71.01,
+      "ms_per_sample": 14.082,
+      "mean_fd_relative_residual": 0.002312,
+      "max_fd_relative_residual": 0.012356,
+      "max_symplectic_energy_drift": 0.000472596
+    },
+    "ctsn_binary_serialization": {
+      "model_config": "d64_e2_d4_ff256",
+      "num_tensors": 133,
+      "total_params": 527304,
+      "file_bytes": 2117152,
+      "write_ms": 28.178,
+      "read_ms": 5.121,
+      "write_mb_per_sec": 71.65,
+      "read_mb_per_sec": 394.3
+    }
+  }
+}
