@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.2.0-alpha] — 2026-12-24
+
+Second alpha milestone adding 2D TMz Maxwell Yee-FDTD electromagnetism, rotating Kerr black hole geodesics, holomorphic complex analysis and domain coloring, Lean 4 staggered Yee shadow Hamiltonian & Courant stability proofs, higher-order `diffN` theorems, Python `ctypes` C++23 FFI bridge, live NVIDIA L4 training telemetry, Studio Lab 5, and Paper v3 with 5 vector figures and 7 empirical tables.
+
+### Added
+- **Holomorphic Complex Analysis & Domain Coloring ([#32](https://github.com/DuhItzAniket/Cartesian/pull/32), `b262381`):** Added `engines/abscissa/src/complex.rs` (`Complex64`, `ComplexDual`, Cauchy–Riemann check, periodic-trapezoidal Argument Principle contour integration) and `engines/ordinate/src/complex_plot.rs` (2D domain coloring with zero/pole detection, 24/24 Rust workspace tests).
+- **2D TMz Maxwell Yee-FDTD, Rotating Kerr Geodesics & Lean 4 Higher-Order `diffN` ([#33](https://github.com/DuhItzAniket/Cartesian/pull/33), `90e8379`):** Added `engines/applicate/include/cartesian/pde_maxwell2d.hpp` (PEC `TM_{11}` shadow drift `6.77e-15`, `231.81 M cell-ups/s`), `engines/spissitude/include/cartesian/kerr_geodesic.hpp` (exact `r_+`, `r_ph^±`, `r_ISCO^±`, frame-dragging capture asymmetry, 3PN Lense–Thirring `0.14%`), and algebraic linearity + iterated `AExpr.diffN` equivalence theorems in `Axioma/Calculus.lean`.
+- **Python `ctypes` C++23 Bridge & Editorial Cleanup ([#34](https://github.com/DuhItzAniket/Cartesian/pull/34), `b88ca11`):** Added `research-ai/cartesian_ai/native_bridge.py` compiling and calling `Applicate`/`Spissitude` C-ABI symbols directly from Python (`dq = 7.34e-14` over 10k Yoshida-4 steps) and cleaned `research-ai/` and `studio/` documentation.
+- **Upgraded Visual Plates & Technical Documentation Overhaul ([#35](https://github.com/DuhItzAniket/Cartesian/pull/35), `c6884ab`):** Added `docs/assets/{cartesian_banner, cartesian_axes_plate, cartesian_physics_plate}.jpg`, tightened `README.md`, `CITATION.cff`, `ROADMAP.md`, ADRs, and manuscript prose to strict systems-research tone.
+- **Lean 4 Yee Shadow Hamiltonian Proof, Extended Benchmarks, Live L4 Telemetry, Studio Lab 5 & Paper v3 (Wave 6):**
+  - Added `engines/axioma/Axioma/YeeFDTD.lean` (32/32 Lake jobs, 0 `sorry`s) proving exact staggered Yee & Velocity-Verlet shadow Hamiltonian conservation, symplectic `det = 1`, and discrete Courant stability positivity (`h²·k ≤ 4 → H_shadow ≥ 0`).
+  - Expanded `bench_physics.cpp` (`maxwell_yee_2d`, `kerr_geodesics`, `marching_tetrahedra_3d`) and `cartesian_bench.rs` (`benchmark_5_complex_and_diff_geom`).
+  - Added `research-ai/cartesian_ai/pull_l4_results.py` and `benchmarks/results/l4_training_snapshot.json` recording live NVIDIA L4 (`bf16`) `CartesiaNet-v0` training progression (steps 1,500–5,500/20,000, `best.pt val_loss = 0.5602`, `token_accuracy = 83.26%`, `100.0%` grammar validity).
+  - Upgraded `studio/` with Lab 4 Kerr spin slider (`a/M ∈ [-0.95, +0.95]`) and Lab 5 Complex Domain Coloring (85/85 DOM IDs).
+  - Added `paper/figures/fig5_l4_training_and_em_kerr.svg` and updated `paper/cartesian_paper.tex` (Theorem `thm:yee_fdtd`, Table 7, Figure 5), `README.md`, `ROADMAP.md`, `docs/RESEARCH_LOG.md`, and `paper/ARTIFACT_CHECKLIST.md`.
+
+---
+
 ## [0.1.0-alpha] — 2026-12-24
 
 Initial alpha release spanning **Genesis (`716ab06`) + Waves 1–5** across all six engines (`Abscissa`, `Ordinate`, `Applicate`, `Spissitude`, `Axioma`, `Implicate`), with 4/4 passing polyglot CI (`cpp23-physics`, `lean4-axioma`, `rust-polyglot`, `python-implicate`), zero `sorry`s in Lean 4, and reproducible empirical benchmark artifacts.
