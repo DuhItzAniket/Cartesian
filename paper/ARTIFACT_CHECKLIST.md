@@ -52,7 +52,8 @@ rg '\b(sorry|admit)\b' engines/axioma/Axioma/ engines/axioma/Main.lean
 | Time-reversal involution conjugacy & exact return | `engines/axioma/Axioma/Physics.lean` | `involution_conjugates_repeat_sandwich`, `time_reversal_exact_return`, `leapfrogStep_exact_time_reversal` |
 | Discrete Liouville symplectic 2-form preservation | `engines/axioma/Axioma/Physics.lean` | `kickMap_preserves_symplecticForm`, `driftMap_preserves_symplecticForm`, `leapfrogStep_n_preserves_symplecticForm` |
 | 2D quadratic form & 4D Euclidean/Minkowski $P, T, PT$ invariance | `engines/axioma/Axioma/Physics.lean` | `minkowskiNormSq_invariant_parity`, `minkowskiNormSq_invariant_timeReversal`, `minkowskiNormSq_invariant_parityTime`, `minkowskiDot_invariant_*`, `euclideanNormSq4D_invariant_*` |
-| Forward-Mode Dual-Number AD $\equiv$ Symbolic Differentiation (primal, derivative, higher-order closure) | `engines/axioma/Axioma/Calculus.lean` | `dualEval_val_eq_eval`, `dualEval_der_eq_diff_eval`, `diff_preserves_isPoly`, `dualEval_eq_eval_and_diff` |
+| Forward-Mode Dual-Number AD $\equiv$ Symbolic Differentiation & Higher-Order `diffN` | `engines/axioma/Axioma/Calculus.lean` | `dualEval_val_eq_eval`, `dualEval_der_eq_diff_eval`, `diff_add_eval`, `diff_mul_eval`, `diffN_preserves_isPoly`, `dualEval_der_diffN_eq` |
+| Staggered Yee / Leapfrog Shadow Hamiltonian Conservation & Courant Positivity | `engines/axioma/Axioma/YeeFDTD.lean` | `yeeStep_n_preserves_shadowH`, `yeeStep_det_one`, `yeeShadowH_courant_decomposition`, `yeeShadowH_nonneg_of_courant`, `syncYeeStep_n_preserves_shadowH` |
 
 ---
 
@@ -68,22 +69,27 @@ Every number and plot reported in Section 6 of `paper/cartesian_paper.tex` is ge
 | **Table 4 & Fig. 3:** 2D Klein–Gordon PDE, Unitary Quantum SSFM, Schwarzschild GR Geodesics & Hénon–Heiles Chaos/Lyapunov | `./build/engines/applicate/bench_physics` & `ctest --test-dir build --output-on-failure` | `benchmarks/results/cpp_physics_benchmarks.json`, `paper/figures/fig3_gr_and_chaos.svg` |
 | **Table 5 & Fig. 4:** $O(1)$ Grammar-Masking Ablation, 292-Token Efficiency, Synthetic Factory Throughput & Native C++23 `.ctsn` Runtime | `python3 research-ai/cartesian_ai/bench_ai.py` & `ctest --test-dir build -R implicate_rt_suite` | `benchmarks/results/implicate_ablation.json`, `paper/figures/fig4_implicate_grammar_ablation.svg` |
 | **Table 6:** 24-Problem Held-Out `Cartesian-SR-Bench` Closed-Loop Grammar & LM Constant Recovery | `python3 research-ai/cartesian_ai/eval_closed_loop.py` | `benchmarks/cartesian_sr_bench.json`, `benchmarks/results/closed_loop_eval.json` |
-| **Sec. 6.4 (3D Meshing & Differential Geometry):** Marching Tetrahedra Sphere/Torus (`mesh_export.hpp`) & Parametric Metric / Verified Integration (`diff_geom.rs`) | `ctest --test-dir build -R applicate_physics_suite` & `cargo test -p abscissa diff_geom` | Watertight $\chi=2$ sphere / $\chi=0$ torus; 6/6 `diff_geom` unit tests |
-| **All 4 Publication Vector Figures (`paper/figures/fig1..fig4*.svg`)** | `python3 benchmarks/generate_figures.py` | XML-validated SVG figures rendered strictly from `benchmarks/results/*.json` |
+| **Table 7 & Fig. 5:** 2D Maxwell Yee-FDTD, Rotating Kerr Frame-Dragging, 3D Marching Tetrahedra, DiffGeom/Complex Analysis, and Live NVIDIA L4 Training Snapshot | `./build/engines/applicate/bench_physics`, `cargo run --release -p cartesian-cli --bin cartesian_bench`, `python3 research-ai/cartesian_ai/pull_l4_results.py` | `benchmarks/results/{cpp_physics_benchmarks,rust_and_lean_benchmarks,l4_training_snapshot}.json`, `paper/figures/fig5_l4_training_and_em_kerr.svg` |
+| **All 5 Publication Vector Figures (`paper/figures/fig1..fig5*.svg`)** | `python3 benchmarks/generate_figures.py` | XML-validated SVG figures rendered strictly from `benchmarks/results/*.json` |
 
 ---
 
 ## 5. Additional Reproducibility and Provenance Checks
 
 - **Synthetic Training Provenance:** Confirm `pretrained_weights: null` in `research-ai/configs/implicate_v0_nano.yaml` and `implicate_v0_l4.yaml`; `train.py --dry-run` verifies random initialization and 100.0% grammar-masked validity.
-- **Cross-Language `.ctsn` Parity:** Run `python3 research-ai/cartesian_ai/export_native.py --self-test` and `ctest --test-dir build -R implicate_rt_suite --output-on-failure`.
+- **Cross-Language ABI & `.ctsn` Parity:**
+  - `python3 research-ai/cartesian_ai/native_bridge.py --self-test`
+  - `python3 research-ai/cartesian_ai/export_native.py --self-test`
+  - `ctest --test-dir build -R implicate_rt_suite --output-on-failure`
 - **Synthetic Data Factory and Closed-Loop Verification:**
   - `python3 research-ai/cartesian_ai/data_factory.py --smoke-test`
   - `python3 research-ai/cartesian_ai/pde_data.py --smoke-test`
   - `python3 research-ai/cartesian_ai/eval_closed_loop.py`
+  - `python3 research-ai/cartesian_ai/pull_l4_results.py`
   - `python3 benchmarks/generate_figures.py`
 - **Google Drive Storage Vault (`/Cartesian/`, Folder ID `1ZOnzgUAOw-AEErVlasBLVEhR6a5zNPS-`):**
   - Colab notebooks (`/Cartesian/notebooks/`): `00_cartesian_colab_bootstrap.ipynb`, `01_train_implicate_nano.ipynb` (`1h7hYNTvfFtbe3TMBi-uHSgrwHOrhwini`), `02_train_implicate_physics_pde.ipynb` (`1pSUi7-g9qWF5Nqb13flqmwJR7Nfy350-`), `03_l4_full_training_and_eval.ipynb` (`1CXlX0rzQb65S-qw-wsc9jY3j_X_GTYBl`).
-  - Starter verified dataset (`/Cartesian/datasets/`): `math_symbolic_v0_5k/` (Folder ID `1-DsfpZvI4ItecrVz897HpPDK8Y0uyCon`, 5 compressed shards + SHA-256 `manifest.json` `1rkgG8NjoYlKV5Q_oWMIMJ8yoAAlFgGWs`).
+  - Datasets (`/Cartesian/datasets/`): `math_symbolic_v0_5k/` (`1-DsfpZvI4ItecrVz897HpPDK8Y0uyCon`), `l4_multitask_v1/` (`1O_qyASbpnwWlnd4Jn4VBBu8SeBQCG83N`, 20 shards + `manifest.json`).
+  - Live L4 Run (`/Cartesian/runs/`): `l4_implicate_v1/` (`1ZCQdqn2bGqU5CZr9WVslrOiVmJGJzbfx`, `best.pt` + `latest.pt` + `run_state.json`).
   - Held-out benchmark suite (`/Cartesian/benchmarks/`): `cartesian_sr_bench.json` (File ID `1Mc9LZf1p2yf9ThfvxKamP3tAE3ZYNbZz`, 24 curated problems across 3 tracks).
 - **Continuous Integration Parity:** All 4 GitHub Actions jobs (`cpp23-physics`, `lean4-axioma`, `rust-polyglot`, `python-implicate`) in `.github/workflows/ci.yml` verify the full polyglot stack on every PR and push to `main`.
