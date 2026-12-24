@@ -1,0 +1,385 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=0.9in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{cite}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  citecolor=teal!70!black,
+  urlcolor=blue!70!black
+}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{proposition}[theorem]{Proposition}
+
+\newcommand{\abscissa}{\textsc{Abscissa}}
+\newcommand{\ordinate}{\textsc{Ordinate}}
+\newcommand{\applicate}{\textsc{Applicate}}
+\newcommand{\spissitude}{\textsc{Spissitude}}
+\newcommand{\axioma}{\textsc{Axioma}}
+\newcommand{\implicate}{\textsc{Implicate}}
+\newcommand{\cartesian}{\textsc{Cartesian}}
+\newcommand{\cartesianet}{\textsc{CartesiaNet}}
+\newcommand{\ctsn}{\texttt{.ctsn}}
+
+\title{\textbf{Project \cartesian{}: A Proof-Carrying, Differentiable, Multi-Axis Computational Kernel and From-Scratch Neuro-Symbolic Framework for Certified Mathematics and Symplectic Physics}}
+
+\author{
+  Aniket Kumar \quad \text{and} \quad The Project \cartesian{} Contributors\\
+  \texttt{https://github.com/DuhItzAniket/Cartesian}
+}
+
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Interactive mathematical software, bare-metal physical simulation, machine-checked formal verification, and neuro-symbolic discovery currently inhabit mutually incompatible silos: graphing calculators miss zero-sign-change implicit varieties, computer algebra systems (CAS) perform untrusted rewrites, general-purpose ODE solvers violate symplectic and relativistic conservation laws, and neural equation-discovery pipelines rely on opaque pretrained language models prone to syntactic hallucination and benchmark contamination.
+We introduce \textbf{Project \cartesian{}}, a unified, polyglot research workstation organized across six orthogonal computational axes written in \textbf{Rust} (\abscissa{}, \ordinate{}), \textbf{C++23} (\applicate{}, \spissitude{}, \texttt{implicate-rt}), \textbf{Lean~4.37.1} (\axioma{}), and \textbf{PyTorch-to-Native} (\implicate{}).
+\cartesian{} introduces four core technical mechanisms: (1) a \textbf{zero-copy 16-byte \texttt{\#[repr(C)]} SSA register tape ABI} allowing symbolic Euler--Lagrange equations, Hamiltonians, and implicit varieties compiled in Rust to execute directly inside C++23 numerical integrators with zero heap allocation; (2) a \textbf{proof-carrying interval-tightening E-graph CAS} whose rewrite certificates are independently replayed by a zero-\texttt{sorry} Lean~4 reflection kernel; (3) \textbf{certified interval quadtree plotting} with Fidget-style spatial tape pruning and real-time \textbf{bidirectional dual-number direct manipulation}; and (4) a \textbf{100\% from-scratch tri-modal neural architecture} (\cartesianet{}, zero pretrained weights) equipped with an exact $O(1)$ arity-stack grammar mask over a compact 292-token scientific vocabulary and a zero-Python native C++23 inference runtime (\ctsn{}).
+We present comprehensive empirical ablations across symbolic E-graph interval tightening, Lean~4 certificate replay, Fidget CSG tape specialization, bidirectional Levenberg--Marquardt inversion, symplectic convergence order, 2D Klein--Gordon PDE shadow Hamiltonians, unitary quantum Split-Step Fourier propagation, Schwarzschild General Relativity geodesics, H\'enon--Heiles Lyapunov chaos, and grammar-constrained decoding, demonstrating end-to-end reproducibility across all six axes.
+\end{abstract}
+
+% ==============================================================================
+\section{Introduction}
+\label{sec:intro}
+% ==============================================================================
+
+Computational mathematics and physics rely on four foundational capabilities: symbolic manipulation, visual geometric exploration, high-precision numerical integration, and rigorous formal proof. Yet practitioners remain forced to stitch together disconnected ecosystems. Interactive graphing platforms such as Desmos~\cite{desmos2024} and GeoGebra~\cite{geogebra2024} rely on point-sampled Marching Squares that silently drop zero-sign-change implicit varieties (e.g., $(x^2+y^2-9)^2 = 0$) and isolated roots ($x^2+y^2=0$). Monolithic CAS systems~\cite{wolfram2024mathematica} execute untrusted simplification pipelines that optimize syntactic size rather than interval enclosure width. Numerical physics codes typically hard-code right-hand sides in C/C++/Fortran or suffer secular energy drift under non-symplectic integrators. Meanwhile, recent neural symbolic-regression and theorem-proving models increasingly fine-tune multi-billion-parameter pretrained language models, raising severe concerns regarding benchmark memorization, malformed expression syntax, and heavy Python deployment footprints.
+
+We design and implement \textbf{Project \cartesian{}}, a single-repository, polyglot workstation that closes the loop among symbolic algebra, certified geometry, structure-preserving physics, formal verification, and from-scratch neuro-symbolic discovery. Rather than forcing all workloads into one runtime, \cartesian{} decomposes computation across six orthogonal axes named after Cartesian coordinate dimensions and foundational mathematical planes:
+\begin{itemize}[leftmargin=1.5em,itemsep=2pt]
+  \item \textbf{Axis 1 ($x$) --- \abscissa{} (Rust):} Pratt math/variational parser, symbolic differentiation, automatic Euler--Lagrange derivation, proof-carrying interval-tightening E-graph CAS, register-allocated SSA bytecode tape compiler, generalized interval arithmetic, forward dual-number autodiff, and WGSL shader codegen.
+  \item \textbf{Axis 2 ($y$) --- \ordinate{} (Rust):} Certified 2D interval quadtree implicit plotter with Fidget-style spatial tape pruning and bidirectional Jacobian-based Levenberg--Marquardt curve grabbing (``Grab-and-Bend'').
+  \item \textbf{Axis 3 ($z$) --- \applicate{} (C++23):} Zero-copy SSA tape VM (scalar and dual-number modes), St\"ormer--Verlet and Yoshida-4 symplectic integrators, symplectic 2D Wave/Klein--Gordon Leapfrog PDE solver with shadow Hamiltonian tracking, and unitary Quantum Split-Step Fourier Method (SSFM).
+  \item \textbf{Axis 4 ($w, t$) --- \spissitude{} (C++23):} 4D Euclidean $SO(4)$ rotors, $SO(3,1)$ Minkowski Lorentz boosts, equatorial Schwarzschild General Relativity timelike and null geodesic integrators, and 2-DOF H\'enon--Heiles chaotic dynamics with Benettin Maximal Lyapunov Exponent (MLE) estimation.
+  \item \textbf{Axis 5 (Formal) --- \axioma{} (Lean~4.37.1):} Zero-dependency, zero-\texttt{sorry} trusted proof kernel verifying algebraic rewrite certificates by computational reflection, interval inclusion soundness (including 4-corner multiplication), SI dimensional homogeneity, discrete Liouville symplectic 2-form preservation, $n$-step time-reversal conjugacy, and 4D $P/T/PT$ Minkowski symmetry invariance.
+  \item \textbf{Axis 6 (Latent) --- \implicate{} (PyTorch $\to$ C++23 \texttt{implicate-rt}):} 100\% from-scratch tri-modal neuro-symbolic architecture (\cartesianet{}, strictly zero pretrained weights) trained on verified synthetic math and PDE corpora with $O(1)$ arity-stack grammar masking and exported to a zero-Python native C++23 binary runtime (\ctsn{}).
+\end{itemize}
+
+\paragraph{Contributions.} This paper makes four principal contributions:
+\begin{enumerate}[leftmargin=1.5em,itemsep=2pt]
+  \item \textbf{Zero-Copy Polyglot Compilation Pipeline:} A compile-time verified 16-byte \texttt{\#[repr(C)]} SSA register tape ABI bridging Rust symbolic compilation and C++23 symplectic/PDE kernels with zero heap allocation and zero serialization overhead (Section~\ref{sec:arch}).
+  \item \textbf{Proof-Carrying Interval-Tightening CAS:} Coupling equality saturation under a variable-occurrence cost model with Lean~4 reflection (\texttt{axioma-check}) proves end-to-end denotational equivalence while simultaneously tightening interval enclosures and reducing certified quadtree work (Section~\ref{sec:formal}).
+  \item \textbf{Structure-Preserving Physics Paired with Formal Invariants:} Self-contained C++23 symplectic, PDE, quantum SSFM, Schwarzschild GR geodesic, and Lyapunov chaos kernels empirically audited against exact analytical and modified shadow invariants alongside Lean~4 structural conservation proofs (Section~\ref{sec:physics}).
+  \item \textbf{Contamination-Free From-Scratch Neuro-Symbolic Stack:} A compact 292-token scientific-float prefix vocabulary with provable 100.0\% syntactic validity via $O(1)$ grammar masking, synthetic math/PDE data factories, and cross-language \ctsn{} native C++23 execution with zero Python dependency (Section~\ref{sec:implicate}).
+\end{enumerate}
+
+% ==============================================================================
+\section{Related Work}
+\label{sec:related}
+% ==============================================================================
+
+\paragraph{Interactive Visualization \& Certified Implicit Plotting.}
+Commercial and educational tools such as Desmos~\cite{desmos2024}, GeoGebra~\cite{geogebra2024}, and Mathematica~\cite{wolfram2024mathematica} prioritize broad usability via point-sampled root finding and Marching Squares, which fail on non-sign-changing implicit curves. Tupper's GrafEq~\cite{tupper2001reliable} pioneered interval arithmetic~\cite{moore2009interval} for mathematically reliable 2D implicit graphing, and Keeter's Fidget~\cite{keeter2024fidget} introduced trace-driven spatial tape pruning to accelerate interval quadtree evaluation of complex CSG trees. \cartesian{} unifies both ideas with an upstream \emph{proof-carrying E-graph interval-tightening pass} and downstream \emph{bidirectional dual-number direct manipulation}, allowing users to drag certified implicit geometry directly to invert symbolic parameters.
+
+\paragraph{Equality Saturation \& Formalized Scientific Computing.}
+Willsey et al.~\cite{willsey2021egg} popularized fast E-graph equality saturation in Rust (\texttt{egg}). Recent efforts such as \textsc{PhysLib}/\textsc{HepLean}~\cite{physlib2024} and \textsc{SciLean}~\cite{scilean2024} formalize physics and scientific differentiation natively inside Lean~4~\cite{moura2021lean4}. \cartesian{} adopts a complementary translation-validation split: fast Rust search produces explicit rewrite chains checked by a lightweight, zero-dependency Lean~4.37.1 reflection kernel (\axioma{}), avoiding Mathlib build overhead in CI while maintaining an audited TCB.
+
+\paragraph{Geometric Numerical Integration \& Relativistic Physics.}
+Structure-preserving discretization is classically treated by Yoshida~\cite{yoshida1990construction}, Strang~\cite{strang1968construction}, and Hairer et al.~\cite{hairer2006geometric}; chaotic Hamiltonian diagnostics follow H\'enon--Heiles~\cite{henon1964applicability} and Benettin et al.~\cite{benettin1980lyapunov}; Schwarzschild geodesic benchmarks follow Misner, Thorne, and Wheeler~\cite{misner1973gravitation}. Unlike standalone Fortran/C++ codes with static expressions, \applicate{} and \spissitude{} consume dynamically compiled symbolic SSA tapes zero-copy from Rust while tracking exact physical and modified shadow invariants.
+
+\paragraph{Neuro-Symbolic Mathematics, PDE Discovery \& Formal Proving.}
+Deep learning for symbolic mathematics began with prefix-tree Transformers~\cite{lample2020deep}, scaled neural symbolic regression~\cite{biggio2021neural,kamienny2022end}, and physics-inspired equation discovery~\cite{udrescu2020ai}, evaluated on \textsc{SRBench}~\cite{lacava2021srbench}, \textsc{PDEBench}~\cite{takamoto2022pdebench}, and \textsc{miniF2F}~\cite{zheng2022minif2f}. Recent advances bridge numeric and symbolic modalities (\textsc{SNIP}~\cite{meidani2024snip}, \textsc{ViSymRe}~\cite{visymre2025}), couple E-graphs with symbolic regression (\textsc{EGG-SR}~\cite{eggsr2026}), enforce symplectic or spectral PDE priors (\textsc{SymPlex}~\cite{symplex2026}, \textsc{FoundPDE}~\cite{foundpde2026}), and execute compact proof search against Lean~4 (\textsc{AlphaGeometry}~\cite{trinh2024alphageometry}, Pantograph~\cite{aniva2024pantograph}, \textsc{NanoProof}~\cite{nanoproof2026}). \cartesian{} integrates these paradigms into one native workstation trained 100\% from scratch on synthetic engine ground truth, eliminating pretrained weight contamination and Python runtime overhead via \ctsn{}.
+
+% ==============================================================================
+\section{Six-Axis System Architecture \& Zero-Copy ABI}
+\label{sec:arch}
+% ==============================================================================
+
+\cartesian{} enforces strict separation of concerns across six orthogonal engines linked by two machine-checked contracts:
+
+\paragraph{Contract 1: Zero-Copy 16-Byte SSA Register Tape (Rust $\leftrightarrow$ C++23).}
+Symbolic expressions parsed by \abscissa{}—including automatically derived Euler--Lagrange equations $\frac{d}{dt}\frac{\partial \mathcal{L}}{\partial \dot{q}} - \frac{\partial \mathcal{L}}{\partial q} = 0$ and Hamiltonians $\mathcal{H}(q, p) = T(p) + V(q)$—are lowered via common subexpression elimination and register allocation into a linear array of 16-byte \texttt{\#[repr(C)]} instructions (\texttt{CartesianInstr}):
+\[
+  \texttt{CartesianInstr} = \bigl\{\,\texttt{op}: \texttt{u8},\; \texttt{\_pad0}: \texttt{u8},\; \texttt{dst}: \texttt{u16},\; \texttt{src\_a}: \texttt{u16},\; \texttt{src\_b}: \texttt{u16},\; \texttt{imm\_idx}: \texttt{u32},\; \texttt{\_reserved}: \texttt{u32}\,\bigr\},
+\]
+spanning 17 deterministic opcodes (\texttt{LoadInput}, \texttt{LoadConst}, \texttt{Add}, \texttt{Sub}, \texttt{Mul}, \texttt{Div}, \texttt{Pow}, \texttt{Min}, \texttt{Max}, \texttt{Neg}, \texttt{Sin}, \texttt{Cos}, \texttt{Exp}, \texttt{Ln}, \texttt{Sqrt}, \texttt{Abs}, \texttt{Square}). Both Rust (\texttt{ffi\_abi.rs}) and C++23 (\texttt{abi.hpp}) assert \texttt{sizeof(CartesianInstr) == 16} at compile time, packing four instructions per 64-byte CPU cache line. Passing a 40-byte \texttt{CartesianTapeView} descriptor across \texttt{extern "C"} grants \applicate{}'s template-specialized tape VM direct read-only access for scalar (\texttt{double}) and forward dual-number ($\langle v, v' \rangle$) evaluation with zero heap allocation inside integration loops.
+
+\paragraph{Contract 2: Certified Plotting \& Bidirectional Direct Manipulation (\ordinate{}).}
+Over any 2D bounding tile $B = [x_0, x_1] \times [y_0, y_1]$, \ordinate{} evaluates the SSA tape under interval arithmetic~\cite{moore2009interval}, classifying $B$ as \texttt{ProvedPositive} ($L > 0$), \texttt{ProvedNegative} ($U < 0$), or \texttt{ActiveBoundary} ($0 \in [L, U]$). Simultaneously, interval evaluation emits a branch dominance \texttt{Trace}: whenever $\min(A, B)$ satisfies $A_{\mathrm{hi}} < B_{\mathrm{lo}}$ across $B$, \texttt{specialize\_for\_trace} rewrites the instruction to $A$ and dead-code-eliminates unreachable subgraphs before subdividing into the four child quadrants~\cite{keeter2024fidget}.
+For interactive ``Grab-and-Bend'' manipulation of $F(x, y; \boldsymbol{\theta}) = 0$ toward dragged handles $\{(x_i, y_i)\}_{i=1}^m$, \ordinate{} evaluates exact residuals $r_i(\boldsymbol{\theta}) = F(x_i, y_i; \boldsymbol{\theta})$ and exact Jacobians $J_{ij} = \partial F / \partial \theta_j$ via forward dual-number tape execution, solving the damped Levenberg--Marquardt step
+\begin{equation}
+  \bigl(J^\top J + \lambda\,\mathrm{diag}(J^\top J) + \epsilon I\bigr)\,\Delta\boldsymbol{\theta} = -J^\top \mathbf{r}
+  \label{eq:lm}
+\end{equation}
+in microseconds to live-update symbolic parameters directly from geometry.
+
+% ==============================================================================
+\section{Formal Verification in Lean 4 (\axioma{})}
+\label{sec:formal}
+% ==============================================================================
+
+All formal artifacts reside in \texttt{engines/axioma/Axioma/} under \texttt{leanprover/lean4:v4.37.1} with \emph{zero external dependencies} and \emph{zero \texttt{sorry}/\texttt{admit} occurrences} (enforced automatically by CI).
+
+\subsection{Proof-Carrying E-Graph Translation Validation}
+To combat interval overestimation caused by repeated variables (the dependency problem, e.g., $xy + xz$ vs.\ $x(y+z)$), \abscissa{} saturates an E-graph under a 22-rule algebraic axiom set (\texttt{RuleId}) and extracts minimum-cost terms under \texttt{CostModel::IntervalTight}, emitting a step-by-step witness chain $\Pi = [(r_k, d_k, p_k, e_{k-1}, e_k)]_{k=1}^n$. \axioma{} defines a computable root validator \texttt{checkRootRule}, lifts it across arbitrary AST paths via \texttt{checkStepAtPath}, and checks full chains via \texttt{verifyChain}, backed by three reflection theorems:
+
+\begin{theorem}[\texttt{checkRootRule\_sound} \& \texttt{verifyChain\_sound}]
+\label{thm:cert}
+For every rule $r \in \texttt{RuleId}$, expressions $e_{\mathrm{orig}}, e_{\mathrm{opt}} \in \texttt{AExpr}$, rewrite chain $\Pi \in \texttt{List CertStep}$, and variable valuation $\rho : \texttt{String} \to \mathbb{Z}$:
+\begin{align}
+  \texttt{checkRootRule}\; r\; e_1\; e_2 = \texttt{true} &\implies \llbracket e_1 \rrbracket_\rho = \llbracket e_2 \rrbracket_\rho, \\
+  \texttt{verifyChain}\; e_{\mathrm{orig}}\; e_{\mathrm{opt}}\; \Pi = \texttt{true} &\implies \llbracket e_{\mathrm{orig}} \rrbracket_\rho = \llbracket e_{\mathrm{opt}} \rrbracket_\rho.
+\end{align}
+\end{theorem}
+
+The compiled binary \texttt{axioma-check} executes \texttt{verifyChain} on serialized Rust certificates, keeping the entire E-graph engine outside the Trusted Computing Base.
+
+\subsection{Certified Interval Inclusion \& Zero-Exclusion}
+In \texttt{Axioma/Interval.lean}, a valid closed interval is modeled as a dependent record $\texttt{IInterval} = \{\,\mathrm{lo}, \mathrm{hi} : \mathbb{Z},\; \mathrm{valid} : \mathrm{lo} \le \mathrm{hi}\,\}$ with membership $x \in I \iff I.\mathrm{lo} \le x \le I.\mathrm{hi}$.
+
+\begin{theorem}[\texttt{IInterval.\{add,sub,neg,mul,zero\_excluded\}\_sound}]
+\label{thm:interval}
+Let $a, b : \texttt{IInterval}$ with $x \in a$ and $y \in b$. Defining 4-corner interval multiplication $a \otimes b = [\min S, \max S]$ over $S = \{a.\mathrm{lo}\,b.\mathrm{lo},\, a.\mathrm{lo}\,b.\mathrm{hi},\, a.\mathrm{hi}\,b.\mathrm{lo},\, a.\mathrm{hi}\,b.\mathrm{hi}\}$:
+\begin{enumerate}[leftmargin=1.5em,itemsep=1pt]
+  \item $x + y \in a \oplus b$, \quad $x - y \in a \ominus b$, \quad $-x \in \ominus a$, \quad and \quad $x \cdot y \in a \otimes b$.
+  \item (\textbf{Fundamental Certified Plotting Theorem}) If $a.\mathrm{lo} > 0 \lor a.\mathrm{hi} < 0$ and $x \in a$, then $x \neq 0$.
+\end{enumerate}
+\end{theorem}
+
+\subsection{Dimensional Homogeneity, Symplectic Structure \& Relativistic Symmetries}
+In \texttt{Axioma/Physics.lean}, SI base dimensions $\texttt{Dim} = (m, l, t) \in \mathbb{Z}^3$ index physical quantities \texttt{Qty d}, ruling out dimensionally inconsistent additions at compile time while proving identities such as $\texttt{DimMomentum} \cdot \texttt{DimVelocity} = \texttt{DimEnergy}$ and $\texttt{DimEnergy} \cdot \texttt{DimTime} = \texttt{DimAction}$ by reflexivity.
+For discrete dynamical evolutions, \axioma{} proves:
+
+\begin{theorem}[Symplectic 2-Form, Time-Reversal \& $P,T,PT$ Minkowski Invariance]
+\label{thm:physics}
+\begin{enumerate}[leftmargin=1.5em,itemsep=1pt]
+  \item (\texttt{invariant\_preserved\_n\_steps}) Any discrete step $f : S \to S$ satisfying $H(f(s)) = H(s)$ preserves $H(f^n(s_0)) = H(s_0)$ for all $n \in \mathbb{N}$ (and likewise under canonical compositions).
+  \item (\texttt{leapfrogStep\_n\_preserves\_symplecticForm} \& \texttt{leapfrogStep\_exact\_time\_reversal}) For discrete phase-space vectors $u, v \in \texttt{Phase2D}$ and canonical 2-form $\omega(u, v) = u_q v_p - u_p v_q$, the Kick--Drift--Kick Leapfrog map $L_{k,d} = K_k \circ D_d \circ K_k$ satisfies $\omega(L_{k,d}^n u, L_{k,d}^n v) = \omega(u, v)$ for all $n \in \mathbb{N}$ and exact momentum-reversal return $R(L_{k,d}^n(R(L_{k,d}^n u_0))) = u_0$ under $R(q, p) = (q, -p)$.
+  \item (\texttt{minkowskiNormSq\_invariant\_*}) On 4D spacetime vectors $v = (x, y, z, ct)$ with signature $(-,+,+,+)$ and interval $s^2(v) = -(ct)^2 + x^2 + y^2 + z^2$, spatial parity $P$, time reversal $T$, and combined $PT$ form an abelian Klein four-group ($\mathbb{Z}_2 \times \mathbb{Z}_2$) preserving both $s^2(v)$ and the bilinear Minkowski inner product $\eta(u, v)$ identically.
+\end{enumerate}
+\end{theorem}
+
+% ==============================================================================
+\section{Symplectic Physics, Quantum PDE, General Relativity \& Chaos Kernels}
+\label{sec:physics}
+% ==============================================================================
+
+\paragraph{Separable Hamiltonian Mechanics (\applicate{}).}
+Given Rust-compiled SSA tapes for $T(p)$ and $V(q)$, \applicate{} integrates Hamilton's equations via St\"ormer--Verlet (2nd-order) and Yoshida-4 (4th-order) symmetric compositions~\cite{yoshida1990construction,hairer2006geometric}, obtaining exact forces $-\nabla V(q)$ and velocities $\nabla T(p)$ through dual-number tape evaluation without secular energy drift.
+
+\paragraph{2D Wave \& Nonlinear Klein--Gordon Symplectic PDE (\texttt{pde\_wave2d.hpp}).}
+We discretize $u_{tt} = c^2(u_{xx} + u_{yy}) - m^2 u - \lambda u^3$ on contiguous row-major grids with periodic or Dirichlet boundaries using synchronized Kick--Drift--Kick Leapfrog with First-Same-As-Last (FSAL) acceleration reuse and strict CFL validation incorporating both $c$ and $m$. Beyond the physical discrete Hamiltonian $E(t)$, \texttt{Wave2DSolver} evaluates the exact modified (shadow) Leapfrog Hamiltonian $E_{\mathrm{shadow}}(t)$~\cite{hairer2006geometric}, which for linear fields ($\lambda = 0$) is conserved to machine precision ($\sim 10^{-14}$).
+
+\paragraph{Unitary Quantum Split-Step Fourier Method (\texttt{pde\_quantum.hpp}).}
+The Time-Dependent Schr\"odinger Equation is propagated via symmetric Strang splitting~\cite{strang1968construction}:
+\begin{equation}
+  \psi(t + \Delta t) = \exp\!\left(-\frac{i}{2\hbar} V \Delta t\right) \mathcal{F}^{-1} \exp\!\left(-\frac{i\hbar k^2}{2m}\Delta t\right) \mathcal{F} \exp\!\left(-\frac{i}{2\hbar} V \Delta t\right) \psi(t),
+\end{equation}
+preserving probability normalization $\|\psi\|_2^2 = 1$ to floating-point machine epsilon because every factor is strictly unitary.
+
+\paragraph{4D $SO(4)$/Lorentz, Schwarzschild GR Geodesics \& H\'enon--Heiles Chaos (\spissitude{}).}
+Axis~4 pairs 6-plane $SO(4)$ Euclidean rotors and $SO(3,1)$ Minkowski boosts with an equatorial Schwarzschild geodesic solver (\texttt{gr\_geodesic.hpp}) in geometric units ($G=c=1$, $r_s = 2M$, $f(r) = 1 - 2M/r$) integrating $(t, r, \phi, u^t, u^r, u^\phi)$ via exact RK4 for both timelike orbits ($g_{\mu\nu}u^\mu u^\nu = -1$, perihelion precession $\Delta\phi \approx \frac{6\pi M}{a(1-e^2)}$) and null rays ($g_{\mu\nu}u^\mu u^\nu = 0$, photon sphere at $r = 1.5 r_s = 3M$, critical impact parameter $b_{\mathrm{crit}} = 3\sqrt{3} M$, gravitational light bending vs.\ Einstein and 2PN expansions~\cite{misner1973gravitation}) while tracking metric-norm and Killing $(E, L)$ drift every step.
+Finally, \texttt{chaos.hpp} implements a 2-DOF symplectic H\'enon--Heiles integrator~\cite{henon1964applicability} coupled with tangent-space variational Benettin re-orthonormalization~\cite{benettin1980lyapunov} to compute the Maximal Lyapunov Exponent (MLE), cleanly separating regular quasi-periodic motion ($E = 1/12$, $\mathrm{MLE} \approx 0$) from deterministic chaos ($E = 1/6$, $\mathrm{MLE} > 0$).
+
+% ==============================================================================
+\section{From-Scratch \cartesianet{}, $O(1)$ Grammar Masking \& Native \ctsn{} Runtime}
+\label{sec:implicate}
+% ==============================================================================
+
+To eliminate benchmark contamination and Python runtime bloat, \implicate{} enforces \texttt{pretrained\_weights: null} across all model scales (\implicate{}\textsc{-v0} Nano $\sim$15M, \textsc{-v1} Physics $\sim$45M, \textsc{-v2} Prover $\sim$65M).
+
+\paragraph{Compact 292-Token Vocabulary \& $O(1)$ Arity-Stack Grammar Masking.}
+Expressions are encoded in parenthesis-free Polish prefix notation over an exact vocabulary of \textbf{292 tokens}: 11 control/task tokens, 7 binary operators, 10 unary operators, 16 variables/constants, 33 small integers ($[-16, 16]$), and 4-micro-token scientific floats (\texttt{F:+/-}, \texttt{MH:00..99}, \texttt{ML:00..99}, \texttt{E:-6..+6}). At each autoregressive step, a 2-integer finite state (\texttt{open\_slots}, \texttt{float\_phase} $\in \{0,1,2,3\}$) plus remaining sequence budget computes an exact boolean validity mask over the 292 logits in $O(1)$ transitions, guaranteeing \textbf{100.0\% syntactically valid ASTs} even from randomly initialized weights.
+
+\paragraph{Tri-Modal \cartesianet{} \& Synthetic Verification Factories.}
+\cartesianet{} combines a permutation-invariant numeric point-set encoder using \texttt{SignLogFourierEmbed} ($\mathrm{sign}(x)\log(1+|x|)$ with dyadic frequencies $2^k$ spanning $10^{-6}$--$10^6$), a lightweight \texttt{Conv2d} patch visual/field stem ($64\times 64 \to 64$ tokens), and a weight-tied causal prefix AST decoder. Training shards are generated deterministically from scratch by \texttt{data\_factory.py} (explicit 1D, implicit 2D zero-level sets, exact symbolic derivatives) and \texttt{pde\_data.py} (1D Heat, Wave, Burgers, and nonlinear oscillators augmented with \textsc{FoundPDE}-style finite-difference and spectral DFT features~\cite{foundpde2026}), stored in SHA-256-checksummed Google Drive vault shards with 15-minute atomic resumable Colab checkpointing (\texttt{train.py}).
+
+\paragraph{Zero-Python Native \ctsn{} C++23 Runtime (\texttt{engines/implicate-rt/}).}
+Trained checkpoints export via \texttt{export\_native.py} to a little-endian binary format (\texttt{CTSNv001} 8-byte magic + 9$\times$\texttt{u32} hyperparameter header + named \texttt{f32} tensor payloads matching exact \texttt{CartesiaNetV0.state\_dict()} keys). \texttt{implicate-rt} executes \texttt{SignLogFourierEmbed}, Multi-Head Attention, FeedForward, LayerNorm, and identical $O(1)$ grammar-masked greedy decoding natively in C++23 with zero Python or PyTorch dependency.
+
+% ==============================================================================
+\section{Experimental Evaluation \& Ablations}
+\label{sec:eval}
+% ==============================================================================
+
+All experiments were executed natively on the Linux \texttt{x86\_64} benchmark host (\texttt{Python~3.12.16}, Release Rust and C++23 builds, Lean~4.37.1) documented in \texttt{paper/ARTIFACT\_CHECKLIST.md}. Every numerical entry in Tables~\ref{tab:egraph}--\ref{tab:implicate} is transcribed verbatim from the reproducible JSON outputs in \texttt{benchmarks/results/}.
+
+\subsection{Proof-Carrying E-Graph Tightening, Fidget Pruning \& Direct Manipulation}
+
+\begin{table}[t]
+  \centering
+  \caption{Ablation 1: Proof-Carrying E-Graph Interval Tightening (\abscissa{}), Lean~4 Certificate Replay (\axioma{}), and Certified 2D Quadtree Reduction (\ordinate{}, $[-3.7, 4.3]^2$, depth 7). All 12/12 certificates pass \texttt{axioma-check} (100.0\%, mean replay 8.49\,ms). Source: \texttt{rust\_and\_lean\_benchmarks.json}.}
+  \label{tab:egraph}
+  \scriptsize
+  \begin{tabular}{@{}lrrrrrrr@{}}
+    \toprule
+    Benchmark Case & Nodes & Var Occ. & Steps & Replay (ms) & Box $\Delta$ & Quadtree Evals ($\Delta$) & Boundary Cells ($\Delta$) \\
+    \midrule
+    \texttt{distributive\_factor\_3var} & $7 \to 5$ & $4 \to 3$ & 1 & 20.74 & $-32.29\%$ & --- & --- \\
+    \texttt{cancel\_and\_factor\_4var} & $11 \to 5$ & $6 \to 3$ & 3 & 8.66 & $-49.22\%$ & --- & --- \\
+    \texttt{nested\_factor\_3var} & $11 \to 7$ & $6 \to 4$ & 2 & 6.08 & $-22.79\%$ & --- & --- \\
+    \texttt{identity\_cancel\_factor\_4var} & $15 \to 5$ & $6 \to 3$ & 5 & 10.01 & $-25.00\%$ & --- & --- \\
+    \texttt{implicit\_2d\_identity\_line} & $11 \to 3$ & $2 \to 2$ & 4 & 6.28 & $0.00\%$ & $933 \to 933$ ($0.00\%$) & $237 \to 237$ ($0.00\%$) \\
+    \texttt{implicit\_2d\_parabola\_sq} & $5 \to 4$ & $3 \to 2$ & 1 & 5.92 & $-26.79\%$ & $817 \to 817$ ($0.00\%$) & $203 \to 203$ ($0.00\%$) \\
+    \texttt{implicit\_2d\_circle\_sq} & $9 \to 7$ & $4 \to 2$ & 2 & 7.33 & $-30.68\%$ & $1013 \to 1013$ ($0.00\%$) & $256 \to 256$ ($0.00\%$) \\
+    \texttt{implicit\_2d\_hyperbola\_factor} & $9 \to 7$ & $3 \to 2$ & 1 & 6.10 & $0.00\%$ & $1733 \to 945$ ($-45.47\%$) & $437 \to 236$ ($-46.00\%$) \\
+    \texttt{implicit\_2d\_circle\_cancel\_sq} & $13 \to 7$ & $6 \to 2$ & 4 & 7.96 & $-49.17\%$ & $1281 \to 901$ ($-29.66\%$) & $318 \to 220$ ($-30.82\%$) \\
+    \texttt{implicit\_2d\_tangent\_quartic} & $19 \to 8$ & $8 \to 2$ & 3 & 6.87 & $-48.86\%$ & $1013 \to 1013$ ($0.00\%$) & $256 \to 256$ ($0.00\%$) \\
+    \texttt{implicit\_2d\_bilinear\_saddle} & $9 \to 7$ & $4 \to 3$ & 1 & 8.28 & $0.00\%$ & $1925 \to 1409$ ($-26.81\%$) & $491 \to 358$ ($-27.09\%$) \\
+    \texttt{implicit\_2d\_factored\_cubic} & $13 \to 8$ & $5 \to 2$ & 2 & 7.67 & $-37.50\%$ & $2501 \to 1237$ ($-50.54\%$) & $636 \to 314$ ($-50.63\%$) \\
+    \midrule
+    \textbf{Aggregate (12 exprs / 8 2D)} & \textbf{12/12 OK} & $\mathbf{57 \to 30}$ \textbf{($-47.37\%$)} & \textbf{29} & \textbf{8.49} & \textbf{up to $-49.22\%$} & $\mathbf{11216 \to 8268}$ \textbf{($-26.28\%$)} & $\mathbf{2834 \to 2080}$ \textbf{($-26.61\%$)} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Table~\ref{tab:egraph} quantifies the impact of \abscissa{}'s proof-carrying \texttt{IntervalTight} cost model. Across 12 benchmark expressions, 12/12 rewrite certificates (100.0\%) are independently verified by Lean~4's \texttt{axioma-check} binary in a mean replay time of \textbf{8.49\,ms}, cutting aggregate variable occurrences from 57 to 30 ($-47.37\%$). Crucially, eliminating repeated variables directly tightens downstream interval enclosures: on the 8 implicit 2D curves, total \ordinate{} quadtree evaluations drop by \textbf{26.28\%} ($11{,}216 \to 8{,}268$) and active boundary cells drop by \textbf{26.61\%} ($2{,}834 \to 2{,}080$), peaking at \textbf{$-50.54\%$} fewer evaluations on \texttt{implicit\_2d\_factored\_cubic} ($(x^2)y + 2x^2 - 1 \to \mathrm{sq}(x)(y+2) - 1$) and \textbf{$-45.47\%$} on \texttt{implicit\_2d\_hyperbola\_factor}. Even on the zero-sign-change quartic $(x^2+y^2-4)^2=0$ (\texttt{implicit\_2d\_tangent\_quartic}), E-graph squaring cuts variable occurrences from $8 \to 2$ and root-box width by $48.86\%$ while preserving 100\% certified boundary detection.
+
+\begin{table}[t]
+  \centering
+  \caption{Ablations 2--4: Fidget CSG Spatial Tape Specialization (depth 6, $16\times 16$ leaf raster), Bidirectional Levenberg--Marquardt Direct Manipulation (\ordinate{}), Zero-Copy Rust vs.\ C++23 SSA Tape Throughput, and Rust Synthetic Dataset Throughput. Source: \texttt{rust\_and\_lean\_benchmarks.json}.}
+  \label{tab:ordinate_tput}
+  \scriptsize
+  \begin{tabular}{@{}lrrrr@{}}
+    \toprule
+    \multicolumn{5}{l}{\textbf{(a) Fidget Spatial Tape Specialization (CSG Circle Unions)}} \\
+    Scene & Full $\to$ Avg Leaf Len ($\Delta$) & Boundary Leaf Len & Leaf Raster Speedup & End-to-End Speedup \\
+    \midrule
+    \texttt{csg\_4\_circles\_union} & $24 \to 10.85$ ($-54.78\%$) & 10.50 ($-56.25\%$) & $1.95\times$ & $1.93\times$ \\
+    \texttt{csg\_8\_circles\_union} & $42 \to 12.04$ ($-71.34\%$) & 10.75 ($-74.40\%$) & $3.77\times$ & $3.67\times$ \\
+    \texttt{csg\_16\_circles\_union} & $70 \to 12.65$ ($-81.92\%$) & 10.75 ($-84.64\%$) & $5.09\times$ & $4.73\times$ \\
+    \texttt{csg\_32\_circles\_union} & $132 \to 15.78$ ($-88.04\%$) & 12.66 ($-90.41\%$) & $\mathbf{8.05\times}$ & $\mathbf{7.24\times}$ \\
+    \midrule
+    \multicolumn{5}{l}{\textbf{(b) Bidirectional Differentiable Direct Manipulation (\ordinate{} LM)}} \\
+    Curve Family & Free / Total Params & Iterations & Final $\|\mathbf{r}\|_2^2$ / Max $|\Delta\theta|$ & Wall Time ($\mu$s) \\
+    \midrule
+    \texttt{quadratic} & 3 / 3 & 5 & $1.27\times 10^{-23}$ / $1.97\times 10^{-12}$ & 10.09 \\
+    \texttt{sinusoidal} & 3 / 3 & 13 & $3.82\times 10^{-26}$ / $2.11\times 10^{-13}$ & 30.85 \\
+    \texttt{implicit\_circle} & 3 / 3 & 6 & $8.68\times 10^{-23}$ / $7.92\times 10^{-13}$ & 34.67 \\
+    \texttt{locked\_parameter\_wave} & 3 / 4 (locked OK) & 11 & $4.73\times 10^{-24}$ / $1.26\times 10^{-12}$ & 32.00 \\
+    \midrule
+    \multicolumn{5}{l}{\textbf{(c) Zero-Copy SSA Tape \& Rust Synthetic Dataset Throughput}} \\
+    Workload & Scale / Instrs & Rust Rate & C++23 Zero-Copy Rate & Speedup / Parity Err \\
+    \midrule
+    \texttt{algebraic\_polynomial} & 2M evals, 17 instrs & 6.49\,M/s & \textbf{7.55\,M/s} & $1.16\times$ / $0.0$ \\
+    \texttt{transcendental\_field} & 1M evals, 16 instrs & 5.06\,M/s & \textbf{5.90\,M/s} & $1.17\times$ / $0.0$ \\
+    \texttt{rust\_fast\_numeric\_verified} & 15,000 exprs (64 pts) & \textbf{44,633.43 exprs/s} & --- & max AD err $9.09\times 10^{-13}$ \\
+    \texttt{rust\_certified\_egraph} & 3,000 exprs (64 pts) & 1,738.82 exprs/s & --- & 2,983 steps, AD err $0.0$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Table~\ref{tab:ordinate_tput} demonstrates super-linear scaling benefits from spatial tape specialization: as CSG complexity grows from 4 to 32 circles, trace pruning shrinks average leaf tape length from $132 \to 15.78$ instructions ($-88.04\%$; boundary leaves $-90.41\%$), delivering an \textbf{8.05$\times$} leaf-raster speedup and \textbf{7.24$\times$} end-to-end speedup. Bidirectional LM direct manipulation converges to machine-precision residuals ($10^{-23}$--$10^{-26}$) in \textbf{10.09--34.67\,$\mu$s}---over $475\times$ faster than a 16.6\,ms 60\,FPS budget---while preserving locked symbolic constraints identically. Finally, C++23 evaluates Rust's compiled 16-byte SSA tape \textbf{1.16--1.17$\times$} faster than Rust with \textbf{bit-exact $0.0$ parity}, and \abscissa{}'s Rust synthetic factory generates \textbf{44,633.4 verified expressions/sec} (over $100\times$ faster than pure Python).
+
+\subsection{Symplectic Convergence, PDE, Quantum, General Relativity \& Chaos Benchmarks}
+
+\begin{table}[t]
+  \centering
+  \caption{Symplectic Integrator Convergence Ablation on the Nonlinear Pendulum ($H = \frac{1}{2}p^2 + 1 - \cos q$, $q_0=1.5, p_0=0.25$, $H_0=0.960513$, $10^5$ steps). Source: \texttt{cpp\_physics\_benchmarks.json}.}
+  \label{tab:symplectic}
+  \scriptsize
+  \begin{tabular}{@{}lrrrrr@{}}
+    \toprule
+    Integrator (Order, Symplectic?) & $\Delta t$ & Max $|\Delta H|$ & Final $|\Delta H|$ & Emp.\ Order & Steps/sec \\
+    \midrule
+    \multirow{2}{*}{\texttt{explicit\_euler} (1st, No)} & 0.040 & $7.93\times 10^{+1}$ & $7.93\times 10^{+1}$ & \multirow{2}{*}{1.94*} & 50.14\,M \\
+                                                        & 0.005 & $1.40\times 10^{+0}$ & $1.40\times 10^{+0}$ & & 58.37\,M \\
+    \midrule
+    \multirow{4}{*}{\texttt{stormer\_verlet} (2nd, Yes)} & 0.040 & $3.22\times 10^{-4}$ & $1.11\times 10^{-4}$ & \multirow{4}{*}{\textbf{2.00002}} & 30.48\,M \\
+                                                         & 0.020 & $8.05\times 10^{-5}$ & $3.76\times 10^{-7}$ & & 30.74\,M \\
+                                                         & 0.010 & $2.01\times 10^{-5}$ & $5.02\times 10^{-8}$ & & 30.61\,M \\
+                                                         & 0.005 & $5.03\times 10^{-6}$ & $1.13\times 10^{-8}$ & & 31.03\,M \\
+    \midrule
+    \multirow{4}{*}{\texttt{rk4} (4th, No)} & 0.040 & $3.16\times 10^{-6}$ & $3.16\times 10^{-6}$ & \multirow{4}{*}{5.94*} & 12.75\,M \\
+                                            & 0.020 & $4.96\times 10^{-8}$ & $4.93\times 10^{-8}$ & & 16.09\,M \\
+                                            & 0.010 & $7.99\times 10^{-10}$ & $7.67\times 10^{-10}$ & & 15.95\,M \\
+                                            & 0.005 & $1.38\times 10^{-11}$ & $1.19\times 10^{-11}$ & & 15.99\,M \\
+    \midrule
+    \multirow{4}{*}{\texttt{yoshida4} (4th, Yes)} & 0.040 & $\mathbf{7.91\times 10^{-8}}$ & $\mathbf{6.11\times 10^{-8}}$ & \multirow{4}{*}{\textbf{3.99999}} & 8.10\,M \\
+                                                  & 0.020 & $\mathbf{4.94\times 10^{-9}}$ & $\mathbf{2.87\times 10^{-10}}$ & & 11.17\,M \\
+                                                  & 0.010 & $\mathbf{3.09\times 10^{-10}}$ & $\mathbf{2.30\times 10^{-11}}$ & & 12.03\,M \\
+                                                  & 0.005 & $\mathbf{1.93\times 10^{-11}}$ & $\mathbf{1.24\times 10^{-12}}$ & & 12.03\,M \\
+    \midrule
+    \texttt{tape\_vm\_yoshida4} (Zero-Copy ABI) & 0.005 & $\mathbf{1.93\times 10^{-11}}$ & --- & 4th (Exact) & 1.85\,M \\
+    \bottomrule
+    \multicolumn{6}{@{}l}{\footnotesize *Non-symplectic methods exhibit monotonic secular drift ($\mathrm{Final} \approx \mathrm{Max}$); RK4's apparent $\sim 6$ slope reflects $O(\Delta t^5)$} \\
+    \multicolumn{6}{@{}l}{\footnotesize local dissipation accumulated over $10^5$ steps.}
+  \end{tabular}
+\end{table}
+
+Table~\ref{tab:symplectic} confirms the theoretical geometric structure of \applicate{}: \texttt{stormer\_verlet} and \texttt{yoshida4} attain empirical convergence orders of \textbf{2.00002} and \textbf{3.99999}, respectively, with oscillatory bounded energy error ($\mathrm{Final} \ll \mathrm{Max}$). At $\Delta t = 0.04$, \texttt{yoshida4} reduces maximum energy drift by \textbf{40$\times$} compared to 4th-order non-symplectic \texttt{rk4} ($7.91\times 10^{-8}$ vs.\ $3.16\times 10^{-6}$), while Explicit Euler blows up to $|\Delta H| = 79.28$. Executing \texttt{yoshida4} dynamically over Rust's zero-copy SSA tape reproduces the identical $1.93\times 10^{-11}$ drift at \textbf{1.85\,M steps/s}.
+
+\begin{table}[t]
+  \centering
+  \caption{Multi-Physics Fidelity Benchmarks across \applicate{} (Axis 3) and \spissitude{} (Axis 4). Source: \texttt{cpp\_physics\_benchmarks.json}.}
+  \label{tab:multiphysics}
+  \scriptsize
+  \begin{tabular}{@{}llll@{}}
+    \toprule
+    Kernel / Regime & Primary Invariant & Measured Accuracy / Drift & Throughput / Reference \\
+    \midrule
+    2D Klein--Gordon (Linear, $64^2$, 800 steps) & Shadow $E_{\mathrm{shadow}}$ & Rel.\ drift $\mathbf{1.62\times 10^{-14}}$; mode err $1.21\times 10^{-13}$ & 311.32\,M cell-ups/s ($\Delta\omega/\omega = 1.10\times 10^{-3}$) \\
+    2D Klein--Gordon (Nonlinear $\phi^4$, $48^2$, 500) & Physical $E(t)$ & Bounded rel.\ drift $4.47\times 10^{-4}$ & 3.77\,ms total (zero secular drift) \\
+    1D Quantum SSFM ($N=256$, 1,000 steps) & Unitary $\|\psi\|_2^2$ & Norm drift $\mathbf{4.45\times 10^{-12}}$ & 24,502 steps/s (40.81\,ms) \\
+    Schwarzschild Perihelion ($r_p=200M, r_a=300M$) & 4-vel norm, $E, L$ & $\Delta\phi = 0.08005$\,rad; norm drift $\mathbf{7.24\times 10^{-14}}$ & Einstein $0.07854$\,rad ($1.92\%$ higher-order GR) \\
+    Schwarzschild Strong-Field ($r_p=14M, r_a=28M$) & 4-vel norm & $\Delta\phi = 1.34828$\,rad; norm drift $\mathbf{1.71\times 10^{-14}}$ & Weak-field Einstein $1.00980$\,rad \\
+    Schwarzschild Photon Sphere ($r = 3M$) & Null norm, $r$ & $\Delta r = \mathbf{0.0}$; null norm drift $\mathbf{1.33\times 10^{-15}}$ & Exact unstable circular orbit ($r=1.5 r_s$) \\
+    Schwarzschild Light Bending ($b=80M$) & Null norm, $E, L$ & $\Delta\phi = 0.05193$\,rad; norm drift $\mathbf{9.18\times 10^{-14}}$ & 2PN $0.05184$\,rad (\textbf{0.17\%} rel.\ err) \\
+    Schwarzschild Capture ($b_{\mathrm{crit}}=5.196M$) & Horizon capture & $0.95 b_{\mathrm{crit}}$ captured; $1.05 b_{\mathrm{crit}}$ escaped ($\Delta\phi=2.70$) & Exact $3\sqrt{3}M$ bifurcation verified \\
+    H\'enon--Heiles Regular ($E = 1/12$, $T=1000$) & Hamiltonian $H$, MLE & $\mathrm{MLE} = \mathbf{3.27\times 10^{-5}}$; $|\Delta H| \le 1.49\times 10^{-10}$ & 24.64\,M steps/s (160 Poincar\'e crossings) \\
+    H\'enon--Heiles Chaotic ($E = 1/6$, $T=1000$) & Hamiltonian $H$, MLE & $\mathrm{MLE} = \mathbf{0.0993}$; $|\Delta H| \le 5.37\times 10^{-10}$ & 24.74\,M steps/s (153 Poincar\'e crossings) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Table~\ref{tab:multiphysics} summarizes multi-physics verification across Axes 3--4. The 2D Klein--Gordon Leapfrog kernel sustains \textbf{311.32\,M cell-updates/sec} while conserving the shadow Hamiltonian to $1.62\times 10^{-14}$. Unitary Quantum SSFM preserves probability normalization to $4.45\times 10^{-12}$. In General Relativity, \spissitude{} holds photon-sphere radius to $0.0$ drift (null norm $1.33\times 10^{-15}$), matches 2PN gravitational light bending at $b=80M$ within \textbf{0.17\%}, and sharply resolves the $b_{\mathrm{crit}} = 3\sqrt{3}M$ capture horizon. In H\'enon--Heiles chaos, Benettin tangent-map integration cleanly separates regular ($E=1/12$, $\mathrm{MLE}=3.27\times 10^{-5}$) from chaotic ($E=1/6$, $\mathrm{MLE}=0.0993$, $>3000\times$ larger) dynamics while keeping energy drift below $5.4\times 10^{-10}$ over $10^5$ steps.
+
+\subsection{From-Scratch \implicate{} Grammar Masking, Tokenization \& Native C++23 \ctsn{} Runtime}
+
+\begin{table}[t]
+  \centering
+  \caption{Axis~6 (\implicate{}) Ablations across 2,000 random-logit sequences/mode ($T \in \{0.5, 1.0, 1.5, 2.0\}$), 500 multi-domain expressions, pure-Python synthetic factories, and native C++23 \texttt{implicate-rt} (\ctsn{}). Sources: \texttt{implicate\_ablation.json} \& \texttt{cpp\_physics\_benchmarks.json}.}
+  \label{tab:implicate}
+  \scriptsize
+  \begin{tabular}{@{}lrrrr@{}}
+    \toprule
+    Ablation / Subsystem & Baseline & \cartesian{} \implicate{} & Improvement & Overhead / Rate \\
+    \midrule
+    Grammar Validity ($T \in \{0.5,1.0,1.5,2.0\}$) & 0.05\% (unmasked) & \textbf{100.00\%} ($O(1)$ masked) & $\mathbf{+99.95\text{ pp}}$ & 7.12\,$\mu$s/step (140.5k/s) \\
+    AST Parseability (2,000 seqs/mode) & 0.05\% & \textbf{100.00\%} (depth $\mu=1.37$, max 6) & $2000\times$ & Zero invalid ASTs \\
+    Tokenizer Length (500 multi-domain exprs) & 42.77 chars (med 42) & \textbf{16.50 tokens} (med 17, 292 vocab) & $\mathbf{2.59\times}$ (mean $2.69\times$) & Float rel err $9.82\times 10^{-5}$ \\
+    Pure-Python \texttt{explicit\_1d} / \texttt{sym\_diff} & --- & Verified 64-pt + $64^2$ raster & 100\% valid & 381.6 / 394.4 samples/s \\
+    Pure-Python \texttt{implicit\_2d} / \texttt{pde\_ham} & --- & 6 PDE/ODE systems, FD res 0.00231 & 100\% valid & 45.4 / 71.0 samples/s \\
+    \ctsn{} Binary I/O (\texttt{d64\_e2\_d4}, 527k params) & 2.12\,MB (133 tensors) & Bit-exact roundtrip (0.0 diff) & Zero PyTorch & Write 71.7 / Read 394.3\,MB/s \\
+    Native C++23 \texttt{implicate-rt} (\texttt{d64}, 69 tensors) & Python runtime & \textbf{20/20 (100.0\%)} grammar-valid AST & Zero Python & 42.59\,ms/sample (2.30\,ms/tok) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Table~\ref{tab:implicate} isolates the value of Axis~6's grammar-constrained representation. Under unmasked random-logit sampling across four temperatures ($T \in \{0.5, 1.0, 1.5, 2.0\}$), only \textbf{0.05\%} (1 of 2,000) sequences form valid prefix ASTs; enabling \implicate{}'s $O(1)$ arity-stack mask raises both syntactic validity and AST parseability to \textbf{100.00\%} at a cost of just \textbf{7.12\,$\mu$s/step} in pure Python. Our 292-token scientific prefix vocabulary compresses expressions by \textbf{2.59$\times$} relative to character-level tokenization ($16.50$ vs.\ $42.77$ tokens) while encoding log-uniform floats across $[10^{-5}, 10^5]$ with mean relative error $9.82\times 10^{-5}$. Finally, our cross-language \ctsn{} serialization achieves bit-exact roundtrip parity (\texttt{max\_logit\_diff = 0.0}) at 394.3\,MB/s read throughput, and C++23 \texttt{implicate-rt} decodes 20/20 (100.0\%) grammar-valid ASTs in \textbf{2.30\,ms/token} with zero Python dependency (and loads/decodes a 97-tensor Python-exported \ctsn{} model in 6.44\,ms).
+
+% ==============================================================================
+\section{Limitations, Threats to Validity \& Reproducibility Statement}
+\label{sec:limitations}
+% ==============================================================================
+
+\paragraph{Limitations.}
+First, \axioma{}'s Phase~1 algebraic and interval proofs are currently formalized over exact integers ($\mathbb{Z}$) to keep the zero-dependency Lean~4 kernel fast ($<25\text{ s}$ CI); extending \texttt{AExpr} and \texttt{IInterval} to IEEE-754 directed-rounding floating-point intervals and domain-guarded transcendentals is planned for Stage~II--IV. Second, while the full from-scratch training pipeline (\texttt{train.py}), synthetic math/PDE data factories, Colab notebooks, and native C++23 \ctsn{} inference engine are implemented and verified end-to-end, large-scale multi-million-sample GPU training runs (\implicate{}\textsc{-v0/v1/v2}) on \textsc{SRBench}, \textsc{PDEBench}, and \textsc{miniF2F-Cartesian} are scheduled for Stage~IV--V via our Google Drive compute vault. Third, current \texttt{implicate-rt} executes unquantized \texttt{f32} C++23 GEMM; \texttt{fp16}/\texttt{int8} quantization and SIMD kernels remain future work.
+
+\paragraph{Threats to Validity.}
+Benchmark throughput measurements reflect single-node CPU execution on the host Linux VM and vary with microarchitecture and thermal state; all relative ratios (quadtree evaluation reduction, Fidget tape shrinkage, symplectic convergence order, invariant drift, and 100\% vs.\ unmasked syntax validity) are hardware-independent mathematical properties. To prevent silent regressions or assertion stripping in Release builds, all C++23 numerical suites use always-active \texttt{require} checks rather than \texttt{assert}.
+
+\paragraph{Ethics \& Reproducibility Statement.}
+Project \cartesian{} uses strictly synthetic, mathematically verified data generated locally by deterministic seeded routines, avoiding copyright, privacy, or data-contamination risks associated with web-scraped corpora. All code, Lean~4 proofs, ADRs, benchmark binaries, JSON result artifacts, and Colab notebooks are openly versioned in \texttt{DuhItzAniket/Cartesian}, with a complete ACM/NeurIPS artifact evaluation checklist provided in \texttt{paper/ARTIFACT\_CHECKLIST.md}.
+
+\bibliographystyle{plain}
+\bibliography{references}
+
+\end{document}
