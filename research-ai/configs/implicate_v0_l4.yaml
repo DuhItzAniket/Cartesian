@@ -1,0 +1,41 @@
+# Implicate-v0 (L4): 100% From-Scratch Configuration Tuned for NVIDIA L4 (24 GB VRAM, bf16)
+experiment_name: l4_implicate_v1
+seed: 2026
+
+storage:
+  drive_root: /content/drive/MyDrive/Cartesian
+  local_fallback: ./local_vault
+  checkpoint_every_minutes: 10
+
+model:
+  architecture: CartesiaNet-v0
+  pretrained_weights: null # STRICTLY FROM SCRATCH (ZERO PRETRAINED WEIGHTS)
+  d_model: 384
+  n_heads: 8
+  enc_layers: 6
+  dec_layers: 8
+  d_ff: 1536
+  dropout: 0.05
+  max_seq_len: 128
+
+data:
+  dataset_id: l4_multitask_v1
+  tasks:
+    - SKETCH_2D
+    - DATA_REG
+    - IMPLICIT_2D
+    - SYMBOLIC_DIFF
+    - PDE_DISCOVER
+    - LAGRANGIAN
+  num_points_per_sample: 64
+  raster_resolution: 64
+
+training:
+  batch_size: 256
+  precision: bf16
+  optimizer: adamw
+  lr: 5.0e-4
+  weight_decay: 0.01
+  warmup_steps: 1000
+  total_steps: 20000
+  grad_clip: 1.0
