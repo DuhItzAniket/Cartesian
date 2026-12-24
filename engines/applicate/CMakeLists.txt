@@ -1,0 +1,14 @@
+add_library(cartesian_applicate STATIC
+    src/applicate_capi.cpp
+)
+target_include_directories(cartesian_applicate PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+target_compile_options(cartesian_applicate PRIVATE -O3 -Wall -Wextra)
+
+if(CARTESIAN_BUILD_TESTS)
+    add_executable(test_applicate src/test_applicate.cpp)
+    target_link_libraries(test_applicate PRIVATE cartesian_applicate)
+    target_compile_options(test_applicate PRIVATE -O3 -Wall -Wextra)
+    add_test(NAME applicate_physics_suite COMMAND test_applicate)
+endif()

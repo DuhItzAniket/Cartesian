@@ -1,0 +1,12 @@
+[workspace]
+resolver = "2"
+members = [
+    "engines/abscissa",
+    "engines/ordinate",
+    "engines/cartesian-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"

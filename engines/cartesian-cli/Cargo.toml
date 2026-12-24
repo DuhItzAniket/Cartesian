@@ -1,0 +1,10 @@
+[package]
+name = "cartesian-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "End-to-end Polyglot Research Driver uniting Rust (Abscissa, Ordinate), C++23 (Applicate, Spissitude), and Lean 4 (Axioma)."
+
+[dependencies]
+abscissa = { path = "../abscissa" }
+ordinate = { path = "../ordinate" }

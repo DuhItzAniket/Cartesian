@@ -1,0 +1,9 @@
+[package]
+name = "ordinate"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Axis 2 of Project Cartesian: Certified 2D Interval Quadtree Plotter & Bidirectional Differentiable Direct-Manipulation Solver."
+
+[dependencies]
+abscissa = { path = "../abscissa" }

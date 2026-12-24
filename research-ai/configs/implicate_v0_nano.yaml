@@ -1,0 +1,40 @@
+# Implicate-v0 (Nano): From-Scratch Proof-of-Life Configuration (~15M params)
+experiment_name: implicate_v0_nano
+seed: 2026
+
+storage:
+  drive_root: /content/drive/MyDrive/Cartesian
+  local_fallback: ./local_vault
+  checkpoint_every_minutes: 15
+
+model:
+  architecture: CartesiaNet-v0
+  pretrained_weights: null # STRICTLY FROM SCRATCH
+  d_model: 256
+  n_heads: 8
+  enc_layers: 4
+  dec_layers: 6
+  d_ff: 1024
+  dropout: 0.05
+  max_seq_len: 128
+
+data:
+  dataset_id: math_symbolic_v0_10m
+  tasks:
+    - SKETCH_2D
+    - DATA_REG
+    - IMPLICIT_2D
+    - SYMBOLIC_DIFF
+    - SYMBOLIC_INT
+  num_points_per_sample: 64
+  raster_resolution: 64
+
+training:
+  batch_size: 256
+  precision: bf16
+  optimizer: adamw
+  lr: 6.0e-4
+  weight_decay: 0.01
+  warmup_steps: 2000
+  total_steps: 100000
+  grad_clip: 1.0

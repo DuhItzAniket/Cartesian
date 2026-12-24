@@ -1,0 +1,38 @@
+# Rust
+/target
+**/*.rs.bk
+
+# C++ / CMake
+/build
+build-*/
+*.o
+*.a
+*.so
+*.dylib
+*.dll
+
+# Lean 4 / Lake
+engines/axioma/.lake/
+.lake/
+
+# Python / AI
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.onnx
+*.parquet
+*.h5
+*.hdf5
+wandb/
+local_vault/
+
+# OS / IDE
+.DS_Store
+.vscode/
+.idea/
+*.swp

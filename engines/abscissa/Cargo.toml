@@ -1,0 +1,9 @@
+[package]
+name = "abscissa"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Axis 1 of Project Cartesian: Symbolic AST, Proof-Carrying E-Graph CAS, Euler-Lagrange Derivation, SSA Tape, Interval Arithmetic, Autodiff, and WGSL Codegen."
+
+[dependencies]
+# Zero external dependencies by design for deterministic, instant compilation across native, WASM, and offline environments.

@@ -1,0 +1,10 @@
+name = "axioma"
+version = "0.1.0"
+defaultTargets = ["Axioma", "axioma-check"]
+
+[[lean_lib]]
+name = "Axioma"
+
+[[lean_exe]]
+name = "axioma-check"
+root = "Main"
