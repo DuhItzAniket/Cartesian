@@ -1,0 +1,322 @@
+{
+  "benchmark_suite": "cartesian_cpp23_physics_and_implicate_rt",
+  "symplectic_ablation": {
+    "system": "nonlinear_pendulum",
+    "hamiltonian": "0.5 * p^2 + (1 - cos(q))",
+    "q0": 1.5,
+    "p0": 0.25,
+    "steps": 100000,
+    "tape_vm_yoshida4_dt005": {
+      "dt": 0.005,
+      "max_energy_drift": 1.93094429335e-11,
+      "steps_per_sec": 1854515.51997
+    },
+    "methods": [
+      {
+        "name": "explicit_euler",
+        "theoretical_order": 1,
+        "symplectic": false,
+        "empirical_convergence_order": 1.9409015578,
+        "runs": [
+          {
+            "dt": 0.04,
+            "steps": 100000,
+            "initial_energy": 0.960512798332,
+            "final_energy": 80.2450339623,
+            "max_energy_drift": 79.2845211639,
+            "final_energy_drift": 79.2845211639,
+            "elapsed_ms": 1.994595,
+            "steps_per_sec": 50135491.1649
+          },
+          {
+            "dt": 0.02,
+            "steps": 100000,
+            "initial_energy": 0.960512798332,
+            "final_energy": 20.996128746,
+            "max_energy_drift": 20.0621715816,
+            "final_energy_drift": 20.0356159477,
+            "elapsed_ms": 1.958611,
+            "steps_per_sec": 51056590.6145
+          },
+          {
+            "dt": 0.01,
+            "steps": 100000,
+            "initial_energy": 0.960512798332,
+            "final_energy": 6.0541562414,
+            "max_energy_drift": 5.09364344307,
+            "final_energy_drift": 5.09364344307,
+            "elapsed_ms": 1.896536,
+            "steps_per_sec": 52727709.8879
+          },
+          {
+            "dt": 0.005,
+            "steps": 100000,
+            "initial_energy": 0.960512798332,
+            "final_energy": 2.35964109185,
+            "max_energy_drift": 1.40081132776,
+            "final_energy_drift": 1.39912829352,
+            "elapsed_ms": 1.713205,
+            "steps_per_sec": 58370130.8366
+          }
+        ]
+      },
+      {
+        "name": "stormer_verlet",
+        "theoretical_order": 2,
+        "symplectic": true,
+        "empirical_convergence_order": 2.0000187186,
+        "runs": [
+          {
+            "dt": 0.04,
+            "steps": 100000,
+            "initial_energy": 0.960512798332,
+            "final_energy": 0.960402277918,
+            "max_energy_drift": 0.000321891480291,
+            "final_energy_drift": 0.000110520414638,
+            "elapsed_ms": 3.281008,
+            "steps_per_sec": 30478438.3336
+          },
+          {
+            "dt": 0.02,
+            "steps": 100000,
+            "initial_energy": 0.960512798332,
+            "final_energy": 0.960512422644,
+            "max_energy_drift": 8.04699772972e-05,
+            "final_energy_drift": 3.756887893e-07,
+            "elapsed_ms": 3.25287,
+            "steps_per_sec": 30742083.145
+          },
+          {
+            "dt": 0.01,
+            "steps": 100000,
+            "initial_energy": 0.960512798332,
+            "final_energy": 0.960512848545,
+            "max_energy_drift": 2.01174099164e-05,
+            "final_energy_drift": 5.02123103097e-08,
+            "elapsed_ms": 3.266602,
+            "steps_per_sec": 30612850.9075
+          },
+          {
+            "dt": 0.005,
+            "steps": 100000,
+            "initial_energy": 0.960512798332,
+            "final_energy": 0.960512809639,
+            "max_energy_drift": 5.0293586118e-06,
+            "final_energy_drift": 1.13069026364e-08,
+            "elapsed_ms": 3.222189,
+            "steps_per_sec": 31034802.7381
+          }
+        ]
+      },
+      {
+        "name": "rk4",
+        "theoretical_order": 4,
+        "symplectic": false,
+        "empirical_convergence_order": 5.93519188515,
+        "runs": [
+          {
+            "dt": 0.04,
+            "steps": 100000,
+            "initial_energy": 0.960512798332,
+            "final_energy": 0.960509636625,
+            "max_energy_drift": 3.1617073678e-06,
+            "final_energy_drift": 3.1617073678e-06,
+            "elapsed_ms": 7.844073,
+            "steps_per_sec": 12748479.0108
+          },
+          {
+            "dt": 0.02,
+            "steps": 100000,
+            "initial_energy": 0.960512798332,
+            "final_energy": 0.960512748987,
+            "max_energy_drift": 4.9623714804e-08,
+            "final_energy_drift": 4.934530351e-08,
+            "elapsed_ms": 6.213972,
+            "steps_per_sec": 16092766.4302
+          },
+          {
+            "dt": 0.01,
+            "steps": 100000,
+            "initial_energy": 0.960512798332,
+            "final_energy": 0.960512797565,
+            "max_energy_drift": 7.98595300999e-10,
+            "final_energy_drift": 7.67355512465e-10,
+            "elapsed_ms": 6.27039,
+            "steps_per_sec": 15947971.3383
+          },
+          {
+            "dt": 0.005,
+            "steps": 100000,
+            "initial_energy": 0.960512798332,
+            "final_energy": 0.96051279832,
+            "max_energy_drift": 1.38009603745e-11,
+            "final_energy_drift": 1.18784981851e-11,
+            "elapsed_ms": 6.253103,
+            "steps_per_sec": 15992060.2619
+          }
+        ]
+      },
+      {
+        "name": "yoshida4",
+        "theoretical_order": 4,
+        "symplectic": true,
+        "empirical_convergence_order": 3.99999451724,
+        "runs": [
+          {
+            "dt": 0.04,
+            "steps": 100000,
+            "initial_energy": 0.960512798332,
+            "final_energy": 0.960512859396,
+            "max_energy_drift": 7.90905765324e-08,
+            "final_energy_drift": 6.10641396337e-08,
+            "elapsed_ms": 12.347946,
+            "steps_per_sec": 8098512.90247
+          },
+          {
+            "dt": 0.02,
+            "steps": 100000,
+            "initial_energy": 0.960512798332,
+            "final_energy": 0.960512798619,
+            "max_energy_drift": 4.94056617839e-09,
+            "final_energy_drift": 2.86562440444e-10,
+            "elapsed_ms": 8.950554,
+            "steps_per_sec": 11172492.7865
+          },
+          {
+            "dt": 0.01,
+            "steps": 100000,
+            "initial_energy": 0.960512798332,
+            "final_energy": 0.960512798309,
+            "max_energy_drift": 3.08731928911e-10,
+            "final_energy_drift": 2.29994912004e-11,
+            "elapsed_ms": 8.310017,
+            "steps_per_sec": 12033669.7265
+          },
+          {
+            "dt": 0.005,
+            "steps": 100000,
+            "initial_energy": 0.960512798332,
+            "final_energy": 0.960512798331,
+            "max_energy_drift": 1.93094429335e-11,
+            "final_energy_drift": 1.2351231149e-12,
+            "elapsed_ms": 8.310301,
+            "steps_per_sec": 12033258.4825
+          }
+        ]
+      }
+    ]
+  },
+  "pde_wave2d_klein_gordon": {
+    "linear_periodic": {
+      "grid": "64x64",
+      "steps": 800,
+      "cfl_number": 0.4,
+      "initial_energy": 41.2238149171,
+      "rel_phys_energy_drift": 0.00103006119939,
+      "rel_shadow_energy_drift": 1.62187543581e-14,
+      "omega_num": 2.89077178878,
+      "omega_exact": 2.8939592257,
+      "rel_dispersion_error": 0.00110141044526,
+      "max_mode_error": 1.21236354289e-13,
+      "elapsed_ms": 10.525425,
+      "cell_updates_per_sec": 311322345.654
+    },
+    "nonlinear_phi4_periodic": {
+      "grid": "48x48",
+      "steps": 500,
+      "initial_energy": 1.35930482878,
+      "final_energy": 1.35898678555,
+      "rel_phys_energy_drift": 0.000447482706158,
+      "elapsed_ms": 3.768808
+    }
+  },
+  "quantum_ssfm_1d": {
+    "grid_points": 256,
+    "steps": 1000,
+    "dt": 0.01,
+    "probability_norm": 1,
+    "norm_drift": 4.45110615033e-12,
+    "elapsed_ms": 40.813616,
+    "steps_per_sec": 24501.6271041
+  },
+  "schwarzschild_gr_geodesics": {
+    "perihelion_weak_field": {
+      "r_perihelion_M": 200.0,
+      "r_aphelion_M": 300.0,
+      "measured_precession_rad": 0.0800472904073,
+      "einstein_approx_rad": 0.0785398163397,
+      "rel_error_vs_einstein": 0.0191937559543,
+      "max_4vel_norm_drift": 7.23865412056e-14,
+      "max_energy_drift": 3.59712259979e-14,
+      "max_angular_momentum_drift": 2.70006239589e-13,
+      "elapsed_ms": 2.531962
+    },
+    "perihelion_strong_field": {
+      "r_perihelion_M": 14.0,
+      "r_aphelion_M": 28.0,
+      "measured_precession_rad": 1.3482800245,
+      "einstein_weak_approx_rad": 1.00979763865,
+      "max_4vel_norm_drift": 1.70974345792e-14
+    },
+    "photon_sphere_r3M": {
+      "radius_M": 3.0,
+      "swept_phi_rad": 2.88675134595,
+      "max_radius_drift": 0,
+      "max_null_norm_drift": 1.33226762955e-15
+    },
+    "light_deflection_b80M": {
+      "impact_parameter_M": 80.0,
+      "measured_deflection_rad": 0.0519284952198,
+      "einstein_4M_over_b_rad": 0.05,
+      "post_newtonian_2pn_rad": 0.0518407769455,
+      "rel_error_vs_einstein": 0.0385699043952,
+      "rel_error_vs_2pn": 0.00169207098095,
+      "closest_approach_M": 78.9806040937,
+      "max_null_norm_drift": 9.18154441365e-14,
+      "max_energy_drift": 1.67643676718e-14,
+      "max_angular_momentum_drift": 6.06803496339e-12,
+      "elapsed_ms": 4.080642
+    },
+    "capture_boundary": {
+      "b_crit_M": 5.19615242271,
+      "subcritical_095_captured": true,
+      "supercritical_105_escaped": true,
+      "supercritical_105_deflection_rad": 2.69550593371
+    }
+  },
+  "chaos_henon_heiles": {
+    "regular_E_1_12": {
+      "energy": 0.0833333333333,
+      "total_time": 1000,
+      "steps": 100000,
+      "max_lyapunov_exponent": 3.27436067759e-05,
+      "max_energy_drift": 1.48522236176e-10,
+      "poincare_crossings": 160,
+      "elapsed_ms": 4.058573,
+      "steps_per_sec": 24639202.0052
+    },
+    "chaotic_E_1_6": {
+      "energy": 0.166666666667,
+      "total_time": 1000,
+      "steps": 100000,
+      "max_lyapunov_exponent": 0.0993150577705,
+      "max_energy_drift": 5.3717610915e-10,
+      "poincare_crossings": 153,
+      "elapsed_ms": 4.042527,
+      "steps_per_sec": 24737002.375
+    }
+  },
+  "implicate_rt_native_cpp23": {
+    "d_model": 64,
+    "n_heads": 4,
+    "enc_layers": 2,
+    "dec_layers": 2,
+    "d_ff": 256,
+    "num_tensors": 69,
+    "trials": 20,
+    "valid_ast_count": 20,
+    "syntax_validity_rate": 1,
+    "mean_ms_per_sample": 42.58718005,
+    "mean_ms_per_token": 2.30200973243
+  }
+}

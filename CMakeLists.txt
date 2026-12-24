@@ -15,3 +15,5 @@ endif()
 
 add_subdirectory(engines/applicate)
 add_subdirectory(engines/spissitude)
+add_subdirectory(engines/implicate-rt)
+

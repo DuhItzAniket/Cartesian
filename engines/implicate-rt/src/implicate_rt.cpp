@@ -1,0 +1,904 @@
+#include "cartesian/implicate_rt.hpp"
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cmath>
+#include <cstring>
+#include <fstream>
+#include <limits>
+#include <numeric>
+#include <random>
+#include <sstream>
+#include <stdexcept>
+
+namespace cartesian::implicate {
+
+namespace {
+
+constexpr char kCtsnMagic[8] = {'C', 'T', 'S', 'N', 'v', '0', '0', '1'};
+constexpr float kLayerNormEps = 1e-5f;
+
+void write_u32_le(std::ostream& out, uint32_t v) {
+    const uint8_t b[4] = {
+        static_cast<uint8_t>(v & 0xFFu),
+        static_cast<uint8_t>((v >> 8) & 0xFFu),
+        static_cast<uint8_t>((v >> 16) & 0xFFu),
+        static_cast<uint8_t>((v >> 24) & 0xFFu),
+    };
+    out.write(reinterpret_cast<const char*>(b), 4);
+}
+
+void write_u64_le(std::ostream& out, uint64_t v) {
+    uint8_t b[8];
+    for (int i = 0; i < 8; ++i) {
+        b[i] = static_cast<uint8_t>((v >> (8 * i)) & 0xFFu);
+    }
+    out.write(reinterpret_cast<const char*>(b), 8);
+}
+
+uint32_t read_u32_le(std::istream& in) {
+    uint8_t b[4]{};
+    if (!in.read(reinterpret_cast<char*>(b), 4)) {
+        throw std::runtime_error("Unexpected EOF while reading u32 from .ctsn file");
+    }
+    return static_cast<uint32_t>(b[0]) |
+           (static_cast<uint32_t>(b[1]) << 8) |
+           (static_cast<uint32_t>(b[2]) << 16) |
+           (static_cast<uint32_t>(b[3]) << 24);
+}
+
+uint64_t read_u64_le(std::istream& in) {
+    uint8_t b[8]{};
+    if (!in.read(reinterpret_cast<char*>(b), 8)) {
+        throw std::runtime_error("Unexpected EOF while reading u64 from .ctsn file");
+    }
+    uint64_t v = 0;
+    for (int i = 0; i < 8; ++i) {
+        v |= (static_cast<uint64_t>(b[i]) << (8 * i));
+    }
+    return v;
+}
+
+inline float silu(float x) noexcept {
+    return x / (1.0f + std::exp(-x));
+}
+
+inline float gelu_exact(float x) noexcept {
+    constexpr float kInvSqrt2 = 0.7071067811865475244f;
+    return 0.5f * x * (1.0f + std::erff(x * kInvSqrt2));
+}
+
+/// Apply LayerNorm along the last dimension of a `[seq_len, dim]` buffer.
+void layer_norm(
+    const float* x,
+    const float* gamma,
+    const float* beta,
+    float* out,
+    size_t seq_len,
+    size_t dim) noexcept {
+    for (size_t t = 0; t < seq_len; ++t) {
+        const float* xr = x + t * dim;
+        float* orow = out + t * dim;
+        float mean = 0.0f;
+        for (size_t d = 0; d < dim; ++d) {
+            mean += xr[d];
+        }
+        mean /= static_cast<float>(dim);
+
+        float var = 0.0f;
+        for (size_t d = 0; d < dim; ++d) {
+            const float diff = xr[d] - mean;
+            var += diff * diff;
+        }
+        var /= static_cast<float>(dim);
+        const float inv_std = 1.0f / std::sqrt(var + kLayerNormEps);
+
+        for (size_t d = 0; d < dim; ++d) {
+            orow[d] = (xr[d] - mean) * inv_std * gamma[d] + beta[d];
+        }
+    }
+}
+
+/// Linear layer: out[T, out_dim] = x[T, in_dim] * weight[out_dim, in_dim]^T + bias[out_dim] (bias optional).
+void linear_forward(
+    const float* x,
+    const float* weight,
+    const float* bias,
+    float* out,
+    size_t seq_len,
+    size_t in_dim,
+    size_t out_dim) noexcept {
+    for (size_t t = 0; t < seq_len; ++t) {
+        const float* xr = x + t * in_dim;
+        float* orow = out + t * out_dim;
+        for (size_t o = 0; o < out_dim; ++o) {
+            const float* wr = weight + o * in_dim;
+            float acc = bias ? bias[o] : 0.0f;
+            for (size_t i = 0; i < in_dim; ++i) {
+                acc += xr[i] * wr[i];
+            }
+            orow[o] = acc;
+        }
+    }
+}
+
+/// Multi-Head Attention supporting both self-attention (causal or bidirectional) and cross-attention.
+/// Follows PyTorch `nn.MultiheadAttention` packed `in_proj_weight` `[3*d_model, d_model]` layout:
+///   rows `[0..D)` -> Q, `[D..2D)` -> K, `[2D..3D)` -> V.
+void multihead_attention(
+    const float* query,
+    size_t q_len,
+    const float* kv,
+    size_t kv_len,
+    const float* in_proj_w,
+    const float* in_proj_b,
+    const float* out_proj_w,
+    const float* out_proj_b,
+    float* out,
+    size_t d_model,
+    size_t n_heads,
+    bool causal) {
+    const size_t head_dim = d_model / n_heads;
+    const float scale = 1.0f / std::sqrt(static_cast<float>(head_dim));
+
+    std::vector<float> q_proj(q_len * d_model);
+    std::vector<float> k_proj(kv_len * d_model);
+    std::vector<float> v_proj(kv_len * d_model);
+
+    linear_forward(query, in_proj_w, in_proj_b, q_proj.data(), q_len, d_model, d_model);
+    linear_forward(kv, in_proj_w + d_model * d_model, in_proj_b + d_model, k_proj.data(), kv_len, d_model, d_model);
+    linear_forward(kv, in_proj_w + 2 * d_model * d_model, in_proj_b + 2 * d_model, v_proj.data(), kv_len, d_model, d_model);
+
+    std::vector<float> ctx(q_len * d_model, 0.0f);
+    std::vector<float> scores(kv_len, 0.0f);
+
+    for (size_t h = 0; h < n_heads; ++h) {
+        const size_t h_off = h * head_dim;
+        for (size_t qi = 0; qi < q_len; ++qi) {
+            const float* qvec = q_proj.data() + qi * d_model + h_off;
+            const size_t max_k = causal ? std::min(kv_len, qi + 1) : kv_len;
+
+            float max_score = -std::numeric_limits<float>::infinity();
+            for (size_t ki = 0; ki < max_k; ++ki) {
+                const float* kvec = k_proj.data() + ki * d_model + h_off;
+                float dot = 0.0f;
+                for (size_t d = 0; d < head_dim; ++d) {
+                    dot += qvec[d] * kvec[d];
+                }
+                const float s = dot * scale;
+                scores[ki] = s;
+                if (s > max_score) {
+                    max_score = s;
+                }
+            }
+
+            float sum_exp = 0.0f;
+            for (size_t ki = 0; ki < max_k; ++ki) {
+                const float e = std::exp(scores[ki] - max_score);
+                scores[ki] = e;
+                sum_exp += e;
+            }
+            const float inv_sum = (sum_exp > 0.0f) ? (1.0f / sum_exp) : 0.0f;
+
+            float* cvec = ctx.data() + qi * d_model + h_off;
+            for (size_t ki = 0; ki < max_k; ++ki) {
+                const float w = scores[ki] * inv_sum;
+                const float* vvec = v_proj.data() + ki * d_model + h_off;
+                for (size_t d = 0; d < head_dim; ++d) {
+                    cvec[d] += w * vvec[d];
+                }
+            }
+        }
+    }
+
+    linear_forward(ctx.data(), out_proj_w, out_proj_b, out, q_len, d_model, d_model);
+}
+
+void ffn_gelu(
+    const float* x,
+    const float* w1,
+    const float* b1,
+    const float* w2,
+    const float* b2,
+    float* out,
+    size_t seq_len,
+    size_t d_model,
+    size_t d_ff) {
+    std::vector<float> hidden(seq_len * d_ff);
+    linear_forward(x, w1, b1, hidden.data(), seq_len, d_model, d_ff);
+    for (float& v : hidden) {
+        v = gelu_exact(v);
+    }
+    linear_forward(hidden.data(), w2, b2, out, seq_len, d_ff, d_model);
+}
+
+void add_inplace(std::vector<float>& dst, const std::vector<float>& src) noexcept {
+    for (size_t i = 0; i < dst.size(); ++i) {
+        dst[i] += src[i];
+    }
+}
+
+} // namespace
+
+// ============================================================================
+// GrammarTokenizer (292-token vocabulary + O(1) arity automaton)
+// ============================================================================
+
+GrammarTokenizer::GrammarTokenizer() {
+    vocab_.reserve(kVocabSize);
+
+    // 11 Task/Special tokens (IDs 0..10)
+    const std::array<const char*, 11> task_tokens = {
+        "<PAD>",
+        "<BOS>",
+        "<EOS>",
+        "<TASK:SKETCH_2D>",
+        "<TASK:DATA_REG>",
+        "<TASK:IMPLICIT_2D>",
+        "<TASK:SDF_3D>",
+        "<TASK:PDE_DISCOVER>",
+        "<TASK:LAGRANGIAN>",
+        "<TASK:INTEGRATE>",
+        "<TASK:LEAN_TACTIC>",
+    };
+    for (const char* t : task_tokens) {
+        vocab_.emplace_back(t);
+    }
+
+    // 7 Binary ops (IDs 11..17)
+    const std::array<const char*, 7> binary_ops = {"+", "-", "*", "/", "^", "min", "max"};
+    for (const char* op : binary_ops) {
+        vocab_.emplace_back(std::string("OP:") + op);
+    }
+
+    // 10 Unary ops (IDs 18..27)
+    const std::array<const char*, 10> unary_ops = {
+        "neg", "sin", "cos", "exp", "ln", "sqrt", "abs", "sq", "diff_x", "diff_t"};
+    for (const char* op : unary_ops) {
+        vocab_.emplace_back(std::string("OP:") + op);
+    }
+
+    // 16 Variables (IDs 28..43)
+    const std::array<const char*, 16> vars = {
+        "x", "y", "z", "w", "t", "q", "dq", "p", "m", "k", "c0", "c1", "c2", "c3", "pi", "e"};
+    for (const char* v : vars) {
+        vocab_.emplace_back(std::string("VAR:") + v);
+    }
+
+    // 33 Small ints (IDs 44..76)
+    for (int i = -16; i <= 16; ++i) {
+        vocab_.emplace_back("INT:" + std::to_string(i));
+    }
+
+    // 2 Float signs (IDs 77..78)
+    vocab_.emplace_back("F:+");
+    vocab_.emplace_back("F:-");
+
+    // 100 Mantissa Hi (IDs 79..178)
+    for (int i = 0; i < 100; ++i) {
+        char buf[16];
+        std::snprintf(buf, sizeof(buf), "MH:%02d", i);
+        vocab_.emplace_back(buf);
+    }
+
+    // 100 Mantissa Lo (IDs 179..278)
+    for (int i = 0; i < 100; ++i) {
+        char buf[16];
+        std::snprintf(buf, sizeof(buf), "ML:%02d", i);
+        vocab_.emplace_back(buf);
+    }
+
+    // 13 Exponents (IDs 279..291)
+    for (int e = -6; e <= 6; ++e) {
+        char buf[16];
+        std::snprintf(buf, sizeof(buf), "E:%+d", e);
+        vocab_.emplace_back(buf);
+    }
+}
+
+void GrammarTokenizer::apply_grammar_mask(
+    std::vector<float>& logits,
+    const GrammarState& state,
+    int32_t remaining_budget) noexcept {
+    constexpr float kNegInf = -std::numeric_limits<float>::infinity();
+    const uint32_t vocab = static_cast<uint32_t>(logits.size());
+
+    for (uint32_t id = 0; id < vocab; ++id) {
+        bool allowed = false;
+        if (state.done) {
+            allowed = (id == kPadId);
+        } else if (state.float_phase == 1) {
+            allowed = is_mh(id);
+        } else if (state.float_phase == 2) {
+            allowed = is_ml(id);
+        } else if (state.float_phase == 3) {
+            allowed = is_exp(id);
+        } else if (state.open_slots == 0) {
+            allowed = (id == kEosId);
+        } else {
+            if (is_leaf(id)) {
+                allowed = true;
+            } else if (is_float_sign(id) && remaining_budget >= state.open_slots + 3) {
+                allowed = true;
+            } else if (is_unary(id) && remaining_budget >= state.open_slots + 1) {
+                allowed = true;
+            } else if (is_binary(id) && remaining_budget >= state.open_slots + 2) {
+                allowed = true;
+            }
+        }
+        if (!allowed) {
+            logits[id] = kNegInf;
+        }
+    }
+}
+
+GrammarState GrammarTokenizer::step_grammar(const GrammarState& state, uint32_t token_id) noexcept {
+    if (token_id == kEosId) {
+        return GrammarState{.open_slots = 0, .float_phase = 0, .done = true};
+    }
+    if (state.float_phase == 1) {
+        return GrammarState{.open_slots = state.open_slots, .float_phase = 2, .done = false};
+    }
+    if (state.float_phase == 2) {
+        return GrammarState{.open_slots = state.open_slots, .float_phase = 3, .done = false};
+    }
+    if (state.float_phase == 3) {
+        return GrammarState{.open_slots = state.open_slots - 1, .float_phase = 0, .done = false};
+    }
+    if (is_float_sign(token_id)) {
+        return GrammarState{.open_slots = state.open_slots, .float_phase = 1, .done = false};
+    }
+    if (is_binary(token_id)) {
+        return GrammarState{.open_slots = state.open_slots + 1, .float_phase = 0, .done = false};
+    }
+    if (is_unary(token_id)) {
+        return GrammarState{.open_slots = state.open_slots, .float_phase = 0, .done = false};
+    }
+    if (is_leaf(token_id)) {
+        return GrammarState{.open_slots = state.open_slots - 1, .float_phase = 0, .done = false};
+    }
+    return state;
+}
+
+bool GrammarTokenizer::verify_sequence(const std::vector<uint32_t>& token_ids) noexcept {
+    if (token_ids.size() < 4) {
+        return false;
+    }
+    if (token_ids[0] != kBosId) {
+        return false;
+    }
+    if (token_ids[1] < kTaskSketch2D || token_ids[1] > kTaskLeanTactic) {
+        return false;
+    }
+
+    GrammarState state{};
+    for (size_t i = 2; i < token_ids.size(); ++i) {
+        const uint32_t id = token_ids[i];
+        if (state.done) {
+            if (id != kPadId) {
+                return false;
+            }
+            continue;
+        }
+        if (state.float_phase == 1) {
+            if (!is_mh(id)) return false;
+        } else if (state.float_phase == 2) {
+            if (!is_ml(id)) return false;
+        } else if (state.float_phase == 3) {
+            if (!is_exp(id)) return false;
+        } else if (state.open_slots == 0) {
+            if (id != kEosId) return false;
+        } else {
+            if (!(is_leaf(id) || is_float_sign(id) || is_unary(id) || is_binary(id))) {
+                return false;
+            }
+        }
+        state = step_grammar(state, id);
+    }
+    return state.done && state.open_slots == 0 && state.float_phase == 0;
+}
+
+const std::string& GrammarTokenizer::token_name(uint32_t id) const {
+    if (id >= vocab_.size()) {
+        throw std::out_of_range("Token ID out of GrammarTokenizer vocabulary range");
+    }
+    return vocab_[id];
+}
+
+std::string GrammarTokenizer::format_tokens(const std::vector<uint32_t>& token_ids) const {
+    std::ostringstream oss;
+    for (size_t i = 0; i < token_ids.size(); ++i) {
+        if (i > 0) oss << ' ';
+        oss << token_name(token_ids[i]);
+    }
+    return oss.str();
+}
+
+// ============================================================================
+// CartesiaNetRuntime (.ctsn v1 binary loader/saver + C++23 forward pass)
+// ============================================================================
+
+const TensorF32& CartesiaNetRuntime::require_tensor(const std::string& name) const {
+    const auto it = tensors_.find(name);
+    if (it == tensors_.end()) {
+        throw std::runtime_error("Missing required tensor in .ctsn model: " + name);
+    }
+    return it->second;
+}
+
+const TensorF32* CartesiaNetRuntime::find_tensor(const std::string& name) const noexcept {
+    const auto it = tensors_.find(name);
+    return (it == tensors_.end()) ? nullptr : &it->second;
+}
+
+void CartesiaNetRuntime::infer_numeric_geometry() {
+    if (const TensorF32* freqs = find_tensor("num_embed.freqs")) {
+        if (!freqs->shape.empty() && freqs->shape[0] > 0) {
+            num_fourier_bands_ = freqs->shape[0];
+        }
+    }
+    if (const TensorF32* w0 = find_tensor("num_embed.proj.0.weight")) {
+        if (w0->shape.size() == 2) {
+            const uint32_t feat_dim = w0->shape[1];
+            const uint32_t denom = 1u + 2u * num_fourier_bands_;
+            if (denom > 0 && (feat_dim % denom) == 0) {
+                num_numeric_dims_ = feat_dim / denom;
+            }
+        }
+    }
+}
+
+CartesiaNetRuntime CartesiaNetRuntime::load_ctsn(const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        throw std::runtime_error("Failed to open .ctsn file for reading: " + path);
+    }
+
+    char magic[8]{};
+    if (!in.read(magic, 8) || std::memcmp(magic, kCtsnMagic, 8) != 0) {
+        throw std::runtime_error("Invalid .ctsn magic header in file: " + path);
+    }
+
+    CtsnConfig cfg{};
+    cfg.version = read_u32_le(in);
+    cfg.vocab_size = read_u32_le(in);
+    cfg.d_model = read_u32_le(in);
+    cfg.n_heads = read_u32_le(in);
+    cfg.enc_layers = read_u32_le(in);
+    cfg.dec_layers = read_u32_le(in);
+    cfg.d_ff = read_u32_le(in);
+    cfg.max_seq_len = read_u32_le(in);
+    cfg.num_tensors = read_u32_le(in);
+
+    if (cfg.version != 1) {
+        throw std::runtime_error("Unsupported .ctsn version: " + std::to_string(cfg.version));
+    }
+    if (cfg.d_model == 0 || cfg.n_heads == 0 || (cfg.d_model % cfg.n_heads) != 0) {
+        throw std::runtime_error("Invalid .ctsn d_model / n_heads configuration");
+    }
+
+    CartesiaNetRuntime rt;
+    rt.cfg_ = cfg;
+    rt.tensor_order_.reserve(cfg.num_tensors);
+
+    for (uint32_t idx = 0; idx < cfg.num_tensors; ++idx) {
+        const uint32_t name_len = read_u32_le(in);
+        std::string name(name_len, '\0');
+        if (name_len > 0 && !in.read(name.data(), static_cast<std::streamsize>(name_len))) {
+            throw std::runtime_error("Unexpected EOF while reading tensor name");
+        }
+
+        const uint32_t ndim = read_u32_le(in);
+        std::vector<uint32_t> shape(ndim);
+        uint64_t expected_numel = (ndim == 0) ? 0 : 1;
+        for (uint32_t d = 0; d < ndim; ++d) {
+            shape[d] = read_u32_le(in);
+            expected_numel *= static_cast<uint64_t>(shape[d]);
+        }
+
+        const uint32_t dtype = read_u32_le(in);
+        if (dtype != 0) {
+            throw std::runtime_error("Unsupported .ctsn tensor dtype (expected 0=f32) for tensor: " + name);
+        }
+
+        const uint64_t num_bytes = read_u64_le(in);
+        if (num_bytes != expected_numel * sizeof(float)) {
+            throw std::runtime_error("Tensor byte count mismatch for tensor: " + name);
+        }
+
+        std::vector<float> data(static_cast<size_t>(expected_numel));
+        if (num_bytes > 0 &&
+            !in.read(reinterpret_cast<char*>(data.data()), static_cast<std::streamsize>(num_bytes))) {
+            throw std::runtime_error("Unexpected EOF while reading tensor payload: " + name);
+        }
+
+        std::string key = name;
+        rt.tensor_order_.push_back(key);
+        rt.tensors_.emplace(std::move(key), TensorF32{
+            .name = std::move(name),
+            .shape = std::move(shape),
+            .data = std::move(data),
+        });
+    }
+
+    rt.infer_numeric_geometry();
+    return rt;
+}
+
+void CartesiaNetRuntime::save_ctsn(const std::string& path) const {
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    if (!out) {
+        throw std::runtime_error("Failed to open .ctsn file for writing: " + path);
+    }
+
+    out.write(kCtsnMagic, 8);
+    write_u32_le(out, cfg_.version);
+    write_u32_le(out, cfg_.vocab_size);
+    write_u32_le(out, cfg_.d_model);
+    write_u32_le(out, cfg_.n_heads);
+    write_u32_le(out, cfg_.enc_layers);
+    write_u32_le(out, cfg_.dec_layers);
+    write_u32_le(out, cfg_.d_ff);
+    write_u32_le(out, cfg_.max_seq_len);
+    write_u32_le(out, static_cast<uint32_t>(tensor_order_.size()));
+
+    for (const std::string& name : tensor_order_) {
+        const TensorF32& t = tensors_.at(name);
+        write_u32_le(out, static_cast<uint32_t>(t.name.size()));
+        out.write(t.name.data(), static_cast<std::streamsize>(t.name.size()));
+        write_u32_le(out, static_cast<uint32_t>(t.shape.size()));
+        for (const uint32_t dim : t.shape) {
+            write_u32_le(out, dim);
+        }
+        write_u32_le(out, 0u); // dtype = f32
+        const uint64_t num_bytes = static_cast<uint64_t>(t.data.size()) * sizeof(float);
+        write_u64_le(out, num_bytes);
+        if (num_bytes > 0) {
+            out.write(reinterpret_cast<const char*>(t.data.data()), static_cast<std::streamsize>(num_bytes));
+        }
+    }
+
+    if (!out.good()) {
+        throw std::runtime_error("I/O error while writing .ctsn file: " + path);
+    }
+}
+
+CartesiaNetRuntime CartesiaNetRuntime::create_seeded(
+    CtsnConfig cfg,
+    uint64_t seed,
+    uint32_t num_numeric_dims,
+    uint32_t num_fourier_bands) {
+    if (cfg.d_model == 0 || cfg.n_heads == 0 || (cfg.d_model % cfg.n_heads) != 0) {
+        throw std::invalid_argument("CartesiaNetRuntime::create_seeded requires d_model divisible by n_heads");
+    }
+
+    std::mt19937_64 rng(seed);
+    std::normal_distribution<float> norm_dist(0.0f, 0.02f);
+
+    CartesiaNetRuntime rt;
+    rt.cfg_ = cfg;
+    rt.cfg_.version = 1;
+    rt.num_numeric_dims_ = num_numeric_dims;
+    rt.num_fourier_bands_ = num_fourier_bands;
+
+    auto add_normal = [&](const std::string& name, std::vector<uint32_t> shape) {
+        size_t n = 1;
+        for (uint32_t d : shape) n *= d;
+        std::vector<float> data(n);
+        for (float& v : data) v = norm_dist(rng);
+        rt.tensor_order_.push_back(name);
+        rt.tensors_.emplace(name, TensorF32{name, std::move(shape), std::move(data)});
+    };
+
+    auto add_fill = [&](const std::string& name, std::vector<uint32_t> shape, float val) {
+        size_t n = 1;
+        for (uint32_t d : shape) n *= d;
+        rt.tensor_order_.push_back(name);
+        rt.tensors_.emplace(name, TensorF32{name, std::move(shape), std::vector<float>(n, val)});
+    };
+
+    // 1. SignLogFourierEmbed
+    {
+        std::vector<float> freqs(num_fourier_bands);
+        for (uint32_t k = 0; k < num_fourier_bands; ++k) {
+            freqs[k] = std::pow(2.0f, static_cast<float>(k));
+        }
+        rt.tensor_order_.emplace_back("num_embed.freqs");
+        rt.tensors_.emplace("num_embed.freqs",
+                            TensorF32{"num_embed.freqs", {num_fourier_bands}, std::move(freqs)});
+        const uint32_t feat_dim = num_numeric_dims * (1u + 2u * num_fourier_bands);
+        add_normal("num_embed.proj.0.weight", {cfg.d_model, feat_dim});
+        add_fill("num_embed.proj.0.bias", {cfg.d_model}, 0.0f);
+        add_normal("num_embed.proj.2.weight", {cfg.d_model, cfg.d_model});
+        add_fill("num_embed.proj.2.bias", {cfg.d_model}, 0.0f);
+    }
+
+    // 2. Numeric Transformer Encoder layers
+    for (uint32_t i = 0; i < cfg.enc_layers; ++i) {
+        const std::string p = "num_encoder.layers." + std::to_string(i) + ".";
+        add_fill(p + "norm1.weight", {cfg.d_model}, 1.0f);
+        add_fill(p + "norm1.bias", {cfg.d_model}, 0.0f);
+        add_normal(p + "self_attn.in_proj_weight", {3u * cfg.d_model, cfg.d_model});
+        add_fill(p + "self_attn.in_proj_bias", {3u * cfg.d_model}, 0.0f);
+        add_normal(p + "self_attn.out_proj.weight", {cfg.d_model, cfg.d_model});
+        add_fill(p + "self_attn.out_proj.bias", {cfg.d_model}, 0.0f);
+        add_fill(p + "norm2.weight", {cfg.d_model}, 1.0f);
+        add_fill(p + "norm2.bias", {cfg.d_model}, 0.0f);
+        add_normal(p + "linear1.weight", {cfg.d_ff, cfg.d_model});
+        add_fill(p + "linear1.bias", {cfg.d_ff}, 0.0f);
+        add_normal(p + "linear2.weight", {cfg.d_model, cfg.d_ff});
+        add_fill(p + "linear2.bias", {cfg.d_model}, 0.0f);
+    }
+
+    // 3. Embeddings
+    add_normal("tok_emb.weight", {cfg.vocab_size, cfg.d_model});
+    add_normal("pos_emb.weight", {cfg.max_seq_len, cfg.d_model});
+
+    // 4. Symbolic Transformer Decoder layers
+    for (uint32_t i = 0; i < cfg.dec_layers; ++i) {
+        const std::string p = "decoder.layers." + std::to_string(i) + ".";
+        add_fill(p + "norm1.weight", {cfg.d_model}, 1.0f);
+        add_fill(p + "norm1.bias", {cfg.d_model}, 0.0f);
+        add_normal(p + "self_attn.in_proj_weight", {3u * cfg.d_model, cfg.d_model});
+        add_fill(p + "self_attn.in_proj_bias", {3u * cfg.d_model}, 0.0f);
+        add_normal(p + "self_attn.out_proj.weight", {cfg.d_model, cfg.d_model});
+        add_fill(p + "self_attn.out_proj.bias", {cfg.d_model}, 0.0f);
+
+        add_fill(p + "norm2.weight", {cfg.d_model}, 1.0f);
+        add_fill(p + "norm2.bias", {cfg.d_model}, 0.0f);
+        add_normal(p + "multihead_attn.in_proj_weight", {3u * cfg.d_model, cfg.d_model});
+        add_fill(p + "multihead_attn.in_proj_bias", {3u * cfg.d_model}, 0.0f);
+        add_normal(p + "multihead_attn.out_proj.weight", {cfg.d_model, cfg.d_model});
+        add_fill(p + "multihead_attn.out_proj.bias", {cfg.d_model}, 0.0f);
+
+        add_fill(p + "norm3.weight", {cfg.d_model}, 1.0f);
+        add_fill(p + "norm3.bias", {cfg.d_model}, 0.0f);
+        add_normal(p + "linear1.weight", {cfg.d_ff, cfg.d_model});
+        add_fill(p + "linear1.bias", {cfg.d_ff}, 0.0f);
+        add_normal(p + "linear2.weight", {cfg.d_model, cfg.d_ff});
+        add_fill(p + "linear2.bias", {cfg.d_model}, 0.0f);
+    }
+
+    // 5. Final LayerNorm (lm_head shares tok_emb.weight via weight tying)
+    add_fill("norm_f.weight", {cfg.d_model}, 1.0f);
+    add_fill("norm_f.bias", {cfg.d_model}, 0.0f);
+
+    rt.cfg_.num_tensors = static_cast<uint32_t>(rt.tensor_order_.size());
+    return rt;
+}
+
+std::vector<float> CartesiaNetRuntime::encode_points(
+    const std::vector<float>& points,
+    size_t num_points) const {
+    const size_t D = num_numeric_dims_;
+    const size_t K = num_fourier_bands_;
+    const size_t d_model = cfg_.d_model;
+    const size_t feat_dim = D * (1 + 2 * K);
+
+    if (points.size() != num_points * D) {
+        throw std::invalid_argument("encode_points: points buffer size does not match num_points * num_numeric_dims");
+    }
+
+    const TensorF32& freqs = require_tensor("num_embed.freqs");
+    const TensorF32& w0 = require_tensor("num_embed.proj.0.weight");
+    const TensorF32& b0 = require_tensor("num_embed.proj.0.bias");
+    const TensorF32& w2 = require_tensor("num_embed.proj.2.weight");
+    const TensorF32& b2 = require_tensor("num_embed.proj.2.bias");
+
+    // SignLogFourier feature expansion
+    std::vector<float> feats(num_points * feat_dim, 0.0f);
+    for (size_t n = 0; n < num_points; ++n) {
+        const float* pt = points.data() + n * D;
+        float* frow = feats.data() + n * feat_dim;
+        for (size_t d = 0; d < D; ++d) {
+            const float x = pt[d];
+            const float sgn = (x > 0.0f) ? 1.0f : ((x < 0.0f) ? -1.0f : 0.0f);
+            const float sl = sgn * std::log1pf(std::abs(x));
+            frow[d] = sl;
+            for (size_t k = 0; k < K; ++k) {
+                const float angle = sl * freqs.data[k];
+                frow[D + d * K + k] = std::sin(angle);
+                frow[D + D * K + d * K + k] = std::cos(angle);
+            }
+        }
+    }
+
+    std::vector<float> h1(num_points * d_model);
+    linear_forward(feats.data(), w0.data.data(), b0.data.data(), h1.data(), num_points, feat_dim, d_model);
+    for (float& v : h1) {
+        v = silu(v);
+    }
+    std::vector<float> x(num_points * d_model);
+    linear_forward(h1.data(), w2.data.data(), b2.data.data(), x.data(), num_points, d_model, d_model);
+
+    // Optional Pre-LN TransformerEncoder layers
+    std::vector<float> norm_buf(num_points * d_model);
+    std::vector<float> sub_out(num_points * d_model);
+    for (uint32_t i = 0; i < cfg_.enc_layers; ++i) {
+        const std::string p = "num_encoder.layers." + std::to_string(i) + ".";
+        if (!find_tensor(p + "norm1.weight")) {
+            break;
+        }
+        const auto& n1w = require_tensor(p + "norm1.weight");
+        const auto& n1b = require_tensor(p + "norm1.bias");
+        const auto& aiw = require_tensor(p + "self_attn.in_proj_weight");
+        const auto& aib = require_tensor(p + "self_attn.in_proj_bias");
+        const auto& aow = require_tensor(p + "self_attn.out_proj.weight");
+        const auto& aob = require_tensor(p + "self_attn.out_proj.bias");
+
+        layer_norm(x.data(), n1w.data.data(), n1b.data.data(), norm_buf.data(), num_points, d_model);
+        multihead_attention(
+            norm_buf.data(), num_points, norm_buf.data(), num_points,
+            aiw.data.data(), aib.data.data(), aow.data.data(), aob.data.data(),
+            sub_out.data(), d_model, cfg_.n_heads, false);
+        add_inplace(x, sub_out);
+
+        const auto& n2w = require_tensor(p + "norm2.weight");
+        const auto& n2b = require_tensor(p + "norm2.bias");
+        const auto& l1w = require_tensor(p + "linear1.weight");
+        const auto& l1b = require_tensor(p + "linear1.bias");
+        const auto& l2w = require_tensor(p + "linear2.weight");
+        const auto& l2b = require_tensor(p + "linear2.bias");
+
+        layer_norm(x.data(), n2w.data.data(), n2b.data.data(), norm_buf.data(), num_points, d_model);
+        ffn_gelu(
+            norm_buf.data(), l1w.data.data(), l1b.data.data(), l2w.data.data(), l2b.data.data(),
+            sub_out.data(), num_points, d_model, cfg_.d_ff);
+        add_inplace(x, sub_out);
+    }
+
+    return x;
+}
+
+std::vector<float> CartesiaNetRuntime::decode_last_logits(
+    const std::vector<uint32_t>& tgt_tokens,
+    const std::vector<float>& memory,
+    size_t mem_len) const {
+    const size_t T = tgt_tokens.size();
+    const size_t d_model = cfg_.d_model;
+    if (T == 0 || T > cfg_.max_seq_len) {
+        throw std::invalid_argument("decode_last_logits: target sequence length out of [1, max_seq_len]");
+    }
+    if (memory.size() != mem_len * d_model) {
+        throw std::invalid_argument("decode_last_logits: memory size mismatch");
+    }
+
+    const TensorF32& tok_emb = require_tensor("tok_emb.weight");
+    const TensorF32& pos_emb = require_tensor("pos_emb.weight");
+
+    std::vector<float> x(T * d_model);
+    for (size_t t = 0; t < T; ++t) {
+        const uint32_t tid = tgt_tokens[t];
+        if (tid >= cfg_.vocab_size) {
+            throw std::out_of_range("decode_last_logits: token ID >= vocab_size");
+        }
+        const float* te = tok_emb.data.data() + static_cast<size_t>(tid) * d_model;
+        const float* pe = pos_emb.data.data() + t * d_model;
+        float* xr = x.data() + t * d_model;
+        for (size_t d = 0; d < d_model; ++d) {
+            xr[d] = te[d] + pe[d];
+        }
+    }
+
+    std::vector<float> norm_buf(T * d_model);
+    std::vector<float> sub_out(T * d_model);
+
+    for (uint32_t i = 0; i < cfg_.dec_layers; ++i) {
+        const std::string p = "decoder.layers." + std::to_string(i) + ".";
+
+        // 1. Causal Self-Attention
+        {
+            const auto& n1w = require_tensor(p + "norm1.weight");
+            const auto& n1b = require_tensor(p + "norm1.bias");
+            const auto& aiw = require_tensor(p + "self_attn.in_proj_weight");
+            const auto& aib = require_tensor(p + "self_attn.in_proj_bias");
+            const auto& aow = require_tensor(p + "self_attn.out_proj.weight");
+            const auto& aob = require_tensor(p + "self_attn.out_proj.bias");
+
+            layer_norm(x.data(), n1w.data.data(), n1b.data.data(), norm_buf.data(), T, d_model);
+            multihead_attention(
+                norm_buf.data(), T, norm_buf.data(), T,
+                aiw.data.data(), aib.data.data(), aow.data.data(), aob.data.data(),
+                sub_out.data(), d_model, cfg_.n_heads, true);
+            add_inplace(x, sub_out);
+        }
+
+        // 2. Cross-Attention to Encoded Observations Memory
+        {
+            const auto& n2w = require_tensor(p + "norm2.weight");
+            const auto& n2b = require_tensor(p + "norm2.bias");
+            const auto& ciw = require_tensor(p + "multihead_attn.in_proj_weight");
+            const auto& cib = require_tensor(p + "multihead_attn.in_proj_bias");
+            const auto& cow = require_tensor(p + "multihead_attn.out_proj.weight");
+            const auto& cob = require_tensor(p + "multihead_attn.out_proj.bias");
+
+            layer_norm(x.data(), n2w.data.data(), n2b.data.data(), norm_buf.data(), T, d_model);
+            multihead_attention(
+                norm_buf.data(), T, memory.data(), mem_len,
+                ciw.data.data(), cib.data.data(), cow.data.data(), cob.data.data(),
+                sub_out.data(), d_model, cfg_.n_heads, false);
+            add_inplace(x, sub_out);
+        }
+
+        // 3. Pre-LN GELU FeedForward
+        {
+            const auto& n3w = require_tensor(p + "norm3.weight");
+            const auto& n3b = require_tensor(p + "norm3.bias");
+            const auto& l1w = require_tensor(p + "linear1.weight");
+            const auto& l1b = require_tensor(p + "linear1.bias");
+            const auto& l2w = require_tensor(p + "linear2.weight");
+            const auto& l2b = require_tensor(p + "linear2.bias");
+
+            layer_norm(x.data(), n3w.data.data(), n3b.data.data(), norm_buf.data(), T, d_model);
+            ffn_gelu(
+                norm_buf.data(), l1w.data.data(), l1b.data.data(), l2w.data.data(), l2b.data.data(),
+                sub_out.data(), T, d_model, cfg_.d_ff);
+            add_inplace(x, sub_out);
+        }
+    }
+
+    // Final LayerNorm on last token position only -> LM Head projection
+    const auto& nfw = require_tensor("norm_f.weight");
+    const auto& nfb = require_tensor("norm_f.bias");
+    std::vector<float> last_norm(d_model);
+    layer_norm(x.data() + (T - 1) * d_model, nfw.data.data(), nfb.data.data(), last_norm.data(), 1, d_model);
+
+    const TensorF32* lm_head = find_tensor("lm_head.weight");
+    const TensorF32& head_w = lm_head ? *lm_head : tok_emb;
+
+    std::vector<float> logits(cfg_.vocab_size);
+    linear_forward(last_norm.data(), head_w.data.data(), nullptr, logits.data(), 1, d_model, cfg_.vocab_size);
+    return logits;
+}
+
+DecodeResult CartesiaNetRuntime::greedy_decode(
+    const std::vector<float>& points,
+    size_t num_points,
+    uint32_t task_token_id,
+    uint32_t max_new_tokens) const {
+    const auto t0 = std::chrono::steady_clock::now();
+
+    const std::vector<float> memory = encode_points(points, num_points);
+    const uint32_t capped_new =
+        std::min<uint32_t>(max_new_tokens, (cfg_.max_seq_len > 2) ? (cfg_.max_seq_len - 2) : 1);
+
+    std::vector<uint32_t> tokens;
+    tokens.reserve(2 + capped_new);
+    tokens.push_back(GrammarTokenizer::kBosId);
+    tokens.push_back(task_token_id);
+
+    GrammarState state{};
+    for (uint32_t step = 0; step < capped_new && !state.done; ++step) {
+        std::vector<float> logits = decode_last_logits(tokens, memory, num_points);
+        const int32_t remaining_budget = static_cast<int32_t>(capped_new - step);
+        GrammarTokenizer::apply_grammar_mask(logits, state, remaining_budget);
+
+        uint32_t best_id = GrammarTokenizer::kPadId;
+        float best_val = -std::numeric_limits<float>::infinity();
+        for (uint32_t id = 0; id < logits.size(); ++id) {
+            if (logits[id] > best_val) {
+                best_val = logits[id];
+                best_id = id;
+            }
+        }
+
+        tokens.push_back(best_id);
+        state = GrammarTokenizer::step_grammar(state, best_id);
+    }
+
+    const auto t1 = std::chrono::steady_clock::now();
+    const double elapsed_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
+    const size_t generated = (tokens.size() > 2) ? (tokens.size() - 2) : 1;
+
+    GrammarTokenizer tok;
+    return DecodeResult{
+        .token_ids = tokens,
+        .formatted = tok.format_tokens(tokens),
+        .valid_ast = GrammarTokenizer::verify_sequence(tokens),
+        .elapsed_ms = elapsed_ms,
+        .ms_per_token = elapsed_ms / static_cast<double>(generated),
+    };
+}
+
+} // namespace cartesian::implicate
