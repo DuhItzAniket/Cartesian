@@ -40,17 +40,17 @@
     - Photon sphere null orbit ($r = 1.5 r_s = 3M$, 4-velocity norm drift $1.3 \times 10^{-15}$); light bending at $b = 80M$ ($0.17\%$ vs. 2PN expansion, norm drift $9.2 \times 10^{-14}$); sharp capture/escape bifurcation at $b_{\text{crit}} = 3\sqrt{3} M$.
   - `engines/axioma/Axioma/Physics.lean`: Extended with zero-`sorry` Lean 4.37.1 proofs for discrete Liouville symplectic 2-form preservation, $n$-step involution-conjugated time-reversal return, and 2D/4D Euclidean & Minkowski $P, T, PT$ ($\mathbb{Z}_2 \times \mathbb{Z}_2$) invariance.
 
-### Entry 004 — 100% From-Scratch Data Factory, Resumable Trainer, Colab Notebook & Interactive Web Studio (PR #21)
+### Entry 004 — Synthetic Data Factory, Resumable Trainer, Colab Notebook & Interactive Browser Studio (PR #21)
 - **Date:** 2026-12-24
 - **PR / Commit:** PR #21 (`feat/phase2-4-studio-and-implicate`) $\to$ squash SHA `1f38cb20e11808ff9708f70b1c14a7bbc87110493770d94b9998a90c67d6efb8`
 - **CI Verification:** PR run `51647411895` (4/4 PASS: C++23 22s, Lean 4 18s, Python 11s, Rust polyglot 45s)
 - **Summary:**
   - `research-ai/cartesian_ai/data_factory.py`: Deterministic pure-Python (+ optional NumPy) generator for `explicit_1d`, `implicit_2d`, and `symbolic_diff` writing sharded `.jsonl.gz` + SHA-256 `manifest.json` (`--smoke-test`: 100/100 verified, 100.0% syntax validity).
-  - `research-ai/cartesian_ai/train.py`: Strictly from-scratch (`pretrained_weights: null`) PyTorch trainer with AdamW + cosine warmup + AMP + atomic 15-minute resumable Drive checkpointing (`latest.pt`, `best.pt`, `run_state.json`) and grammar-constrained greedy/beam evaluation (100.0% syntax validity).
+  - `research-ai/cartesian_ai/train.py`: Tabula rasa (`pretrained_weights: null`) PyTorch trainer with AdamW + cosine warmup + AMP + atomic 15-minute resumable Drive checkpointing (`latest.pt`, `best.pt`, `run_state.json`) and grammar-constrained greedy/beam evaluation (100.0% syntax validity).
   - `research-ai/notebooks/01_train_implicate_nano.ipynb`: Synced to Google Drive `/Cartesian/notebooks/` (**File ID:** `1h7hYNTvfFtbe3TMBi-uHSgrwHOrhwini`).
   - `studio/{index.html, styles.css, app.js}`: Zero-dependency interactive Studio with certified interval quadtree implicit plotter (`(x^2+y^2-9)^2=0`, `sin(x*y)=0`, `x^2+y^2=0`), live Grab-and-Bend LM curve fitting, and symplectic Störmer–Verlet vs. Explicit Euler nonlinear pendulum simulator.
 
-### Entry 005 — Wave 2B: Publication Benchmarks, Chaos/Lyapunov, Native C++23 AI Runtime `.ctsn`, Lean 4 Interval Multiplication, ADRs & Manuscript (PRs #22–#25)
+### Entry 005 — Wave 2B: Empirical Benchmarks, Chaos/Lyapunov, Native C++23 Runtime `.ctsn`, Lean 4 Interval Multiplication, ADRs & Manuscript (PRs #22–#25)
 - **Date:** 2026-12-24
 - **PRs / Commits (all 4/4 CI PASS before merge):**
   - PR #22 (`feat/implicate-pde-export-ablation`) $\to$ squash SHA `057d2110c22e5d8b5b285215e1a12c17ac876a2e81b474c24c6d04c7c08380eb` (CI run `51649382375`)
@@ -59,14 +59,21 @@
   - PR #25 (`docs/research-paper-adrs-log`) $\to$ squash SHA `468c506dbf7506c34a1125cdfeb2e3a3e2d98498ee1bcffde66472822b5672bf` (CI run `51650366735`)
   - Combined `main` push CI at `468c506`: Run **`51650555966` — 4/4 SUCCESS**.
 
-### Entry 006 — Wave 3: Formal AD $\equiv$ Symbolic Theorem, 3D Marching Tetrahedra, Differential Geometry, Publication Vector Figures, Cartesian-SR-Bench & Studio Lab 4
+### Entry 006 — Wave 3: Formal AD $\equiv$ Symbolic Theorem, 3D Marching Tetrahedra, Differential Geometry, Vector Figures, Cartesian-SR-Bench & Studio Lab 4 (PRs #26–#29)
 - **Date:** 2026-12-24
-- **Status:** Completed across all 4 Wave 3 streams (PRs #8–#11 scope)
-- **Deliverables:**
-  - **Symbolic Differential Geometry, Self-Verified Integration & 4 Publication SVGs (`bench-dev`, PR 8):** `engines/abscissa/src/diff_geom.rs` (6 unit tests, 18/18 Rust workspace tests green), `benchmarks/generate_figures.py`, and `paper/figures/{fig1_symplectic_convergence, fig2_egraph_fidget_ablation, fig3_gr_and_chaos, fig4_implicate_grammar_ablation}.svg` (all XML-validated).
-  - **3D Marching Tetrahedra Mesh Extractor & Lean 4 Forward-AD $\equiv$ Symbolic Differentiation (`physics-dev`, PR 9):** `engines/applicate/include/cartesian/mesh_export.hpp` + Tests 6–7 in `test_applicate.cpp` (watertight Sphere $\chi=2$ & Torus $\chi=0$, `.obj`/`.stl` export, exact dual-AD normals), and `engines/axioma/Axioma/Calculus.lean` (29/29 Lake jobs, 0 `sorry`s).
-  - **Cartesian-SR-Bench Closed-Loop Verification & Studio Lab 4 (`ai-studio-dev`, PR 10):** 24-problem held-out `benchmarks/cartesian_sr_bench.json` (uploaded to Drive ID `1Mc9LZf1p2yf9ThfvxKamP3tAE3ZYNbZz`), `research-ai/cartesian_ai/eval_closed_loop.py`, `benchmarks/results/closed_loop_eval.json`, and `studio/` **Lab 4: GR Black Hole & Chaos** (RK4 Schwarzschild null-geodesic raytracer + Yoshida-4 Hénon–Heiles Poincaré/MLE explorer, 70/70 DOM IDs matched).
-  - **Paper v2 Figure Integration & Final Publication Polish (`roadmap-architect`, PR 11):** Embedded all 4 SVG figures, Theorem `thm:ad_equiv`, 3D meshing/differential-geometry results, and Table 6 (`tab:closed_loop`) in `paper/cartesian_paper.tex`, plus updated `paper/ARTIFACT_CHECKLIST.md`, `docs/RESEARCH_LOG.md`, and `ROADMAP.md`.
+- **PRs / Commits (all 4/4 CI PASS before merge):**
+  - PR #26 (`feat/applicate-mesh3d-and-axioma-calculus`) $\to$ squash SHA `bb024d82f0c29762d1abd8e38008ecae608b37132750ed6514cf265d933b1280` (CI run `51651908845`)
+  - PR #27 (`feat/implicate-srbench-and-studio-lab4` + Wave 3 CI) $\to$ squash SHA `094560ebe08b9a64e999c3ce867a9bd5c8745eeb0592363ec5a7546560f47875` (CI run `51652076515`)
+  - PR #28 (`feat/abscissa-diffgeom-and-figures`) $\to$ squash SHA `4ce4a06f37ad317efed57c1af2c021c820ed19278dc93bb3a9e923b2edbf2b85` (CI run `51652301453`)
+  - PR #29 (`docs/paper-v2-figures-and-wave3`) $\to$ squash SHA `b8bd9a2a957711013516cf6e6d58ad83c691787a828b39919d637948570fca65` (CI run `51653124645`)
+  - Combined `main` push CI at `b8bd9a2`: Run **`51653365086` — 4/4 SUCCESS**.
+
+### Entry 007 — Wave 4: L4 Colab Pipeline, Repository Governance & Wave 5 Technical Editorial Pass (PRs #30–#31+)
+- **Date:** 2026-12-24
+- **PRs / Commits (all 4/4 CI PASS before merge):**
+  - PR #30 (`feat/colab-l4-turnkey-pipeline`) $\to$ squash SHA `d80a37c9025397e8a4ed816920f23ac04dd612159bc16cf4fd99841574540ea7` (CI run `51657033596`); Colab L4 notebook uploaded to Drive File ID `1CXlX0rzQb65S-qw-wsc9jY3j_X_GTYBl`.
+  - PR #31 (`docs/github-showcase-banners-community`) $\to$ squash SHA `00db3c6f8f3a706848fec3a6bbc721496bdd754d7ebc8613c11ba8e6852c5132` (CI run `51657036051`); `main` push CI run `51657257870` (4/4 SUCCESS).
+  - Wave 5: Upgraded technical plates (`docs/assets/{cartesian_banner, cartesian_axes_plate, cartesian_physics_plate}.jpg`) and repository-wide editorial tightening removing promotional wording.
 
 ---
 
@@ -149,6 +156,7 @@ All metrics below are reproduced directly from `benchmarks/results/{rust_and_lea
   - `00_cartesian_colab_bootstrap.ipynb` (Phase 0 bootstrap)
   - `01_train_implicate_nano.ipynb` (`1h7hYNTvfFtbe3TMBi-uHSgrwHOrhwini`, Phase 5 Nano trainer)
   - `02_train_implicate_physics_pde.ipynb` (`1pSUi7-g9qWF5Nqb13flqmwJR7Nfy350-`, Phase 6 Physics PDE trainer + `.ctsn` export)
+  - `03_l4_full_training_and_eval.ipynb` (`1CXlX0rzQb65S-qw-wsc9jY3j_X_GTYBl`, NVIDIA L4 `bf16` end-to-end training, evaluation & native `.ctsn` test)
 - **Datasets (`1lknF98-117c8FHe-DqqHIeneNXLe9ROA`):**
   - `math_symbolic_v0_5k/` (`1-DsfpZvI4ItecrVz897HpPDK8Y0uyCon` — 5,000 verified samples across 5 compressed `.jsonl.gz` shards + SHA-256 `manifest.json` `1rkgG8NjoYlKV5Q_oWMIMJ8yoAAlFgGWs`; `explicit_1d=1667, implicit_2d=1667, symbolic_diff=1666`).
 - **Benchmarks (`1OR3DrbpUbUUqomzv3BNVBkEjXCCoF2kS`):**
@@ -162,5 +170,5 @@ All metrics below are reproduced directly from `benchmarks/results/{rust_and_lea
 | :--- | :--- |
 | **POPL / PLDI** | Proof-carrying interval-tightening E-graph CAS (`Abscissa` $\to$ Lean 4 `Axioma` reflection), Fidget trace-pruned SSA compilation, and zero-copy 16-byte Rust/C++23 ABI |
 | **SIGGRAPH / TOG** | Certified interval quadtree implicit plotting + spatial tape pruning + real-time bidirectional dual-number Grab-and-Bend manipulation |
-| **NeurIPS / ICLR** | 100% from-scratch tri-modal `CartesiaNet`, $O(1)$ arity grammar masking guaranteeing 100% syntactic validity, and closed-loop native physics/Lean verification |
+| **NeurIPS / ICLR** | Tabula rasa tri-modal `CartesiaNet`, $O(1)$ arity grammar masking guaranteeing 100% syntactic validity, and closed-loop native physics/Lean verification |
 | **Computer Physics Communications (CPC)** | Integrated zero-copy symbolic-to-symplectic C++23 framework (Yoshida-4, 2D Klein–Gordon shadow Hamiltonians, unitary SSFM, Schwarzschild GR geodesics, Hénon–Heiles Benettin MLE) with Lean 4 formal invariants |

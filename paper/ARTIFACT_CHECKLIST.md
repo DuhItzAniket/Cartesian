@@ -73,17 +73,17 @@ Every number and plot reported in Section 6 of `paper/cartesian_paper.tex` is ge
 
 ---
 
-## 5. Additional Reproducibility & Provenance Checks
+## 5. Additional Reproducibility and Provenance Checks
 
-- **Zero Pretrained Weights Audit:** Confirm `pretrained_weights: null` in `research-ai/configs/implicate_v0_nano.yaml` and `train.py` (`--dry-run` verifies random initialization and 100% grammar-masked validity).
+- **Synthetic Training Provenance:** Confirm `pretrained_weights: null` in `research-ai/configs/implicate_v0_nano.yaml` and `implicate_v0_l4.yaml`; `train.py --dry-run` verifies random initialization and 100.0% grammar-masked validity.
 - **Cross-Language `.ctsn` Parity:** Run `python3 research-ai/cartesian_ai/export_native.py --self-test` and `ctest --test-dir build -R implicate_rt_suite --output-on-failure`.
-- **Synthetic Data Factory & Closed-Loop Verification:**
+- **Synthetic Data Factory and Closed-Loop Verification:**
   - `python3 research-ai/cartesian_ai/data_factory.py --smoke-test`
   - `python3 research-ai/cartesian_ai/pde_data.py --smoke-test`
   - `python3 research-ai/cartesian_ai/eval_closed_loop.py`
   - `python3 benchmarks/generate_figures.py`
 - **Google Drive Storage Vault (`/Cartesian/`, Folder ID `1ZOnzgUAOw-AEErVlasBLVEhR6a5zNPS-`):**
-  - Colab notebooks (`/Cartesian/notebooks/`): `00_cartesian_colab_bootstrap.ipynb`, `01_train_implicate_nano.ipynb` (`1h7hYNTvfFtbe3TMBi-uHSgrwHOrhwini`), `02_train_implicate_physics_pde.ipynb` (`1pSUi7-g9qWF5Nqb13flqmwJR7Nfy350-`).
+  - Colab notebooks (`/Cartesian/notebooks/`): `00_cartesian_colab_bootstrap.ipynb`, `01_train_implicate_nano.ipynb` (`1h7hYNTvfFtbe3TMBi-uHSgrwHOrhwini`), `02_train_implicate_physics_pde.ipynb` (`1pSUi7-g9qWF5Nqb13flqmwJR7Nfy350-`), `03_l4_full_training_and_eval.ipynb` (`1CXlX0rzQb65S-qw-wsc9jY3j_X_GTYBl`).
   - Starter verified dataset (`/Cartesian/datasets/`): `math_symbolic_v0_5k/` (Folder ID `1-DsfpZvI4ItecrVz897HpPDK8Y0uyCon`, 5 compressed shards + SHA-256 `manifest.json` `1rkgG8NjoYlKV5Q_oWMIMJ8yoAAlFgGWs`).
   - Held-out benchmark suite (`/Cartesian/benchmarks/`): `cartesian_sr_bench.json` (File ID `1Mc9LZf1p2yf9ThfvxKamP3tAE3ZYNbZz`, 24 curated problems across 3 tracks).
 - **Continuous Integration Parity:** All 4 GitHub Actions jobs (`cpp23-physics`, `lean4-axioma`, `rust-polyglot`, `python-implicate`) in `.github/workflows/ci.yml` verify the full polyglot stack on every PR and push to `main`.
