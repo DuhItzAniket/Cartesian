@@ -197,18 +197,29 @@ jobs:
           if [ -f research-ai/cartesian_ai/train.py ]; then
             python3 research-ai/cartesian_ai/train.py --dry-run
           fi
+          if [ -f research-ai/cartesian_ai/eval_closed_loop.py ]; then
+            python3 research-ai/cartesian_ai/eval_closed_loop.py
+          fi
+          if [ -f benchmarks/generate_figures.py ]; then
+            python3 benchmarks/generate_figures.py
+            python3 -c "import pathlib, xml.etree.ElementTree as ET; svgs = sorted(pathlib.Path('paper/figures').glob('*.svg')); assert svgs, 'Expected SVGs'; [ET.parse(p) for p in svgs]; print(f'Validated {len(svgs)} generated SVG figures.')"
+          fi
 
-      - name: Validate Colab Notebooks, Benchmark JSONs & Any research-ai Unit Tests
+      - name: Validate Notebooks, Benchmark JSONs, Studio JS & Any research-ai Unit Tests
         run: |
           shopt -s nullglob
           for nb in research-ai/notebooks/*.ipynb; do
             echo "Validating notebook JSON: $nb"
             python3 -m json.tool "$nb" > /dev/null
           done
-          for bj in benchmarks/results/*.json; do
+          for bj in benchmarks/*.json benchmarks/results/*.json; do
             echo "Validating benchmark JSON: $bj"
             python3 -m json.tool "$bj" > /dev/null
           done
+          if [ -f studio/app.js ]; then
+            echo "Checking Studio JS syntax: studio/app.js"
+            node --check studio/app.js
+          fi
           if find research-ai -name 'test_*.py' | grep -q .; then
             python3 -m unittest discover -s research-ai -p 'test_*.py' -v
           else

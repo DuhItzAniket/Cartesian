@@ -1,0 +1,769 @@
+{
+  "benchmark_suite": "Cartesian-SR-Bench Closed-Loop Verification & LM Constant Refinement",
+  "benchmark_file": "benchmarks/cartesian_sr_bench.json",
+  "timestamp_utc": "2026-12-24T19:20:45.732899+00:00",
+  "environment": {
+    "python_version": "3.12.16",
+    "platform": "Linux-6.18.65-x86_64-with-glibc2.39"
+  },
+  "perturbation_scale": 0.25,
+  "seed": 2026,
+  "overall": {
+    "num_problems": 24,
+    "grammar_validity_pct": 100.0,
+    "exact_recovery_count": 24,
+    "exact_recovery_rate_pct": 100.0,
+    "mean_rmse_before": 1.375886,
+    "max_rmse_after": 1.688e-12,
+    "max_param_err_after": 1.299e-06,
+    "mean_r2_before": -2.383478,
+    "mean_r2_after": 1.0,
+    "mean_lm_iters": 5.38,
+    "mean_lm_time_us": 11090.08
+  },
+  "by_track": {
+    "classical_physics": {
+      "num_problems": 8,
+      "grammar_validity_pct": 100.0,
+      "exact_recovery_count": 8,
+      "exact_recovery_rate_pct": 100.0,
+      "mean_rmse_before": 1.090568,
+      "max_rmse_after": 8.582e-13,
+      "max_param_err_after": 2.855e-12,
+      "mean_r2_before": -5.102004,
+      "mean_r2_after": 1.0,
+      "mean_lm_iters": 5.25,
+      "mean_lm_time_us": 13808.71
+    },
+    "implicit_2d": {
+      "num_problems": 8,
+      "grammar_validity_pct": 100.0,
+      "exact_recovery_count": 8,
+      "exact_recovery_rate_pct": 100.0,
+      "mean_rmse_before": 2.464039,
+      "max_rmse_after": 1.688e-12,
+      "max_param_err_after": 1.299e-06,
+      "mean_r2_before": null,
+      "mean_r2_after": null,
+      "mean_lm_iters": 6.75,
+      "mean_lm_time_us": 14360.67
+    },
+    "differential_physics": {
+      "num_problems": 8,
+      "grammar_validity_pct": 100.0,
+      "exact_recovery_count": 8,
+      "exact_recovery_rate_pct": 100.0,
+      "mean_rmse_before": 0.57305,
+      "max_rmse_after": 4.653e-13,
+      "max_param_err_after": 1.594e-12,
+      "mean_r2_before": 0.335047,
+      "mean_r2_after": 1.0,
+      "mean_lm_iters": 4.12,
+      "mean_lm_time_us": 5100.86
+    }
+  },
+  "problems": [
+    {
+      "id": "phys_01_kinetic_energy",
+      "track": "classical_physics",
+      "name": "Kinetic Energy E_k = 0.5*m*v^2",
+      "task": "<TASK:DATA_REG>",
+      "grammar_valid": true,
+      "num_params": 1,
+      "true_params": [
+        1.25
+      ],
+      "init_params": [
+        1.5625
+      ],
+      "refined_params": [
+        1.25
+      ],
+      "rmse_before": 1.31093149,
+      "rmse_after": 9.17e-16,
+      "max_resid_after": 1.776e-15,
+      "r2_before": 0.859273,
+      "r2_after": 1.0,
+      "max_param_err_before": 0.3125,
+      "max_param_err_after": 2.22e-16,
+      "lm_iters": 4,
+      "lm_time_us": 3146.82,
+      "exact_recovery": true
+    },
+    {
+      "id": "phys_02_harmonic_potential",
+      "track": "classical_physics",
+      "name": "Displaced Harmonic Potential V = 0.5*k*(x - x0)^2",
+      "task": "<TASK:DATA_REG>",
+      "grammar_valid": true,
+      "num_params": 2,
+      "true_params": [
+        1.75,
+        0.6000000000000001
+      ],
+      "init_params": [
+        1.3125,
+        0.75
+      ],
+      "refined_params": [
+        1.75,
+        0.6
+      ],
+      "rmse_before": 1.86795151,
+      "rmse_after": 1.907e-16,
+      "max_resid_after": 8.882e-16,
+      "r2_before": 0.856519,
+      "r2_after": 1.0,
+      "max_param_err_before": 0.4375,
+      "max_param_err_after": 1.11e-16,
+      "lm_iters": 5,
+      "lm_time_us": 8412.34,
+      "exact_recovery": true
+    },
+    {
+      "id": "phys_03_coulomb_potential",
+      "track": "classical_physics",
+      "name": "Softened Coulomb Potential V = k / sqrt(x^2 + a^2)",
+      "task": "<TASK:DATA_REG>",
+      "grammar_valid": true,
+      "num_params": 2,
+      "true_params": [
+        3.2,
+        0.8
+      ],
+      "init_params": [
+        4.0,
+        0.6
+      ],
+      "refined_params": [
+        3.2,
+        0.8
+      ],
+      "rmse_before": 0.74818631,
+      "rmse_after": 1.559e-13,
+      "max_resid_after": 2.802e-13,
+      "r2_before": 0.235257,
+      "r2_after": 1.0,
+      "max_param_err_before": 0.8,
+      "max_param_err_after": 4.992e-13,
+      "lm_iters": 5,
+      "lm_time_us": 9813.84,
+      "exact_recovery": true
+    },
+    {
+      "id": "phys_04_damped_oscillation",
+      "track": "classical_physics",
+      "name": "Damped Harmonic Oscillation A*exp(-g*t)*cos(w*t)",
+      "task": "<TASK:DATA_REG>",
+      "grammar_valid": true,
+      "num_params": 3,
+      "true_params": [
+        2.4,
+        0.45,
+        2.1
+      ],
+      "init_params": [
+        1.8,
+        0.5625,
+        1.575
+      ],
+      "refined_params": [
+        2.4,
+        0.45,
+        2.1
+      ],
+      "rmse_before": 0.51873825,
+      "rmse_after": 8.582e-13,
+      "max_resid_after": 2.463e-12,
+      "r2_before": 0.629764,
+      "r2_after": 1.0,
+      "max_param_err_before": 0.6,
+      "max_param_err_after": 2.855e-12,
+      "lm_iters": 7,
+      "lm_time_us": 31306.44,
+      "exact_recovery": true
+    },
+    {
+      "id": "phys_05_lorentz_gamma",
+      "track": "classical_physics",
+      "name": "Relativistic Lorentz Factor 1 / sqrt(1 - (v/c)^2)",
+      "task": "<TASK:DATA_REG>",
+      "grammar_valid": true,
+      "num_params": 1,
+      "true_params": [
+        0.8
+      ],
+      "init_params": [
+        0.98
+      ],
+      "refined_params": [
+        0.8
+      ],
+      "rmse_before": 0.14945328,
+      "rmse_after": 4.943e-15,
+      "max_resid_after": 1.554e-14,
+      "r2_before": 0.38922,
+      "r2_after": 1.0,
+      "max_param_err_before": 0.18,
+      "max_param_err_after": 7.994e-15,
+      "lm_iters": 5,
+      "lm_time_us": 7940.66,
+      "exact_recovery": true
+    },
+    {
+      "id": "phys_06_gaussian_packet",
+      "track": "classical_physics",
+      "name": "Gaussian Wavepacket A*exp(-b*(x - x0)^2)",
+      "task": "<TASK:DATA_REG>",
+      "grammar_valid": true,
+      "num_params": 3,
+      "true_params": [
+        2.2,
+        0.75,
+        -0.5
+      ],
+      "init_params": [
+        1.65,
+        0.9375,
+        -0.625
+      ],
+      "refined_params": [
+        2.2,
+        0.75,
+        -0.5
+      ],
+      "rmse_before": 0.34971798,
+      "rmse_after": 5.286e-13,
+      "max_resid_after": 9.956e-13,
+      "r2_before": 0.798061,
+      "r2_after": 1.0,
+      "max_param_err_before": 0.55,
+      "max_param_err_after": 1.003e-12,
+      "lm_iters": 5,
+      "lm_time_us": 18848.09,
+      "exact_recovery": true
+    },
+    {
+      "id": "phys_07_planck_radiance",
+      "track": "classical_physics",
+      "name": "Planck Blackbody Radiance a*x^3 / (exp(b*x) - 1)",
+      "task": "<TASK:DATA_REG>",
+      "grammar_valid": true,
+      "num_params": 2,
+      "true_params": [
+        2.5,
+        1.2
+      ],
+      "init_params": [
+        3.125,
+        0.9
+      ],
+      "refined_params": [
+        2.5,
+        1.2
+      ],
+      "rmse_before": 3.32247471,
+      "rmse_after": 1.25e-13,
+      "max_resid_after": 1.734e-13,
+      "r2_before": -45.578148,
+      "r2_after": 1.0,
+      "max_param_err_before": 0.625,
+      "max_param_err_after": 7.017e-13,
+      "lm_iters": 6,
+      "lm_time_us": 19017.49,
+      "exact_recovery": true
+    },
+    {
+      "id": "phys_08_hooke_anharmonic",
+      "track": "classical_physics",
+      "name": "Anharmonic Hooke Restoring Force -(k*x + a*x^3)",
+      "task": "<TASK:DATA_REG>",
+      "grammar_valid": true,
+      "num_params": 2,
+      "true_params": [
+        2.6,
+        0.35000000000000003
+      ],
+      "init_params": [
+        1.95,
+        0.45
+      ],
+      "refined_params": [
+        2.6,
+        0.35
+      ],
+      "rmse_before": 0.45709386,
+      "rmse_after": 7.365e-16,
+      "max_resid_after": 1.776e-15,
+      "r2_before": 0.994024,
+      "r2_after": 1.0,
+      "max_param_err_before": 0.65,
+      "max_param_err_after": 4.441e-16,
+      "lm_iters": 5,
+      "lm_time_us": 11983.97,
+      "exact_recovery": true
+    },
+    {
+      "id": "imp_01_double_root_circle",
+      "track": "implicit_2d",
+      "name": "Zero-Sign-Change Double-Root Circle (x^2 + y^2 - 9)^2 = 0",
+      "task": "<TASK:IMPLICIT_2D>",
+      "grammar_valid": true,
+      "num_params": 1,
+      "true_params": [
+        9.0
+      ],
+      "init_params": [
+        11.25
+      ],
+      "refined_params": [
+        9.0000013
+      ],
+      "rmse_before": 5.0625,
+      "rmse_after": 1.688e-12,
+      "max_resid_after": 1.688e-12,
+      "r2_before": null,
+      "r2_after": null,
+      "max_param_err_before": 2.25,
+      "max_param_err_after": 1.299e-06,
+      "lm_iters": 23,
+      "lm_time_us": 31812.3,
+      "exact_recovery": true
+    },
+    {
+      "id": "imp_02_bernoulli_lemniscate",
+      "track": "implicit_2d",
+      "name": "Bernoulli Lemniscate (x^2 + y^2)^2 - 8*(x^2 - y^2) = 0",
+      "task": "<TASK:IMPLICIT_2D>",
+      "grammar_valid": true,
+      "num_params": 1,
+      "true_params": [
+        8.0
+      ],
+      "init_params": [
+        6.0
+      ],
+      "refined_params": [
+        8.0
+      ],
+      "rmse_before": 10.41936258,
+      "rmse_after": 1.137e-14,
+      "max_resid_after": 3.553e-14,
+      "r2_before": null,
+      "r2_after": null,
+      "max_param_err_before": 2.0,
+      "max_param_err_after": 1.776e-15,
+      "lm_iters": 4,
+      "lm_time_us": 8073.6,
+      "exact_recovery": true
+    },
+    {
+      "id": "imp_03_ellipse",
+      "track": "implicit_2d",
+      "name": "Canonical Ellipse 0.25*x^2 + 0.64*y^2 - 1 = 0",
+      "task": "<TASK:IMPLICIT_2D>",
+      "grammar_valid": true,
+      "num_params": 2,
+      "true_params": [
+        0.25,
+        0.6400000000000001
+      ],
+      "init_params": [
+        0.35,
+        0.48
+      ],
+      "refined_params": [
+        0.25,
+        0.64
+      ],
+      "rmse_before": 0.2417385,
+      "rmse_after": 7.974e-16,
+      "max_resid_after": 1.332e-15,
+      "r2_before": null,
+      "r2_after": null,
+      "max_param_err_before": 0.16,
+      "max_param_err_after": 8.882e-16,
+      "lm_iters": 4,
+      "lm_time_us": 10696.18,
+      "exact_recovery": true
+    },
+    {
+      "id": "imp_04_hyperbola",
+      "track": "implicit_2d",
+      "name": "Hyperbola 0.5*x^2 - 0.8*y^2 - 1 = 0",
+      "task": "<TASK:IMPLICIT_2D>",
+      "grammar_valid": true,
+      "num_params": 2,
+      "true_params": [
+        0.5,
+        0.8
+      ],
+      "init_params": [
+        0.375,
+        1.0
+      ],
+      "refined_params": [
+        0.5,
+        0.8
+      ],
+      "rmse_before": 0.92821431,
+      "rmse_after": 6.384e-16,
+      "max_resid_after": 1.332e-15,
+      "r2_before": null,
+      "r2_after": null,
+      "max_param_err_before": 0.2,
+      "max_param_err_after": 8.882e-16,
+      "lm_iters": 5,
+      "lm_time_us": 14145.34,
+      "exact_recovery": true
+    },
+    {
+      "id": "imp_05_folium_descartes",
+      "track": "implicit_2d",
+      "name": "Folium of Descartes x^3 + y^3 - 3*x*y = 0",
+      "task": "<TASK:IMPLICIT_2D>",
+      "grammar_valid": true,
+      "num_params": 1,
+      "true_params": [
+        3.0
+      ],
+      "init_params": [
+        3.75
+      ],
+      "refined_params": [
+        3.0
+      ],
+      "rmse_before": 1.72656521,
+      "rmse_after": 1.422e-15,
+      "max_resid_after": 4.441e-15,
+      "r2_before": null,
+      "r2_after": null,
+      "max_param_err_before": 0.75,
+      "max_param_err_after": 8.882e-16,
+      "lm_iters": 4,
+      "lm_time_us": 7731.56,
+      "exact_recovery": true
+    },
+    {
+      "id": "imp_06_elliptic_curve",
+      "track": "implicit_2d",
+      "name": "Weierstrass Elliptic Curve y^2 - (x^3 - 2*x + 1.5) = 0",
+      "task": "<TASK:IMPLICIT_2D>",
+      "grammar_valid": true,
+      "num_params": 2,
+      "true_params": [
+        -2.0,
+        1.5
+      ],
+      "init_params": [
+        -2.5,
+        1.875
+      ],
+      "refined_params": [
+        -2.0,
+        1.5
+      ],
+      "rmse_before": 0.60353935,
+      "rmse_after": 1.323e-15,
+      "max_resid_after": 2.442e-15,
+      "r2_before": null,
+      "r2_after": null,
+      "max_param_err_before": 0.5,
+      "max_param_err_after": 1.11e-15,
+      "lm_iters": 4,
+      "lm_time_us": 12469.92,
+      "exact_recovery": true
+    },
+    {
+      "id": "imp_07_trig_contour",
+      "track": "implicit_2d",
+      "name": "Periodic Trig Contour sin(1.2*x) + cos(1.5*y) - 0.35 = 0",
+      "task": "<TASK:IMPLICIT_2D>",
+      "grammar_valid": true,
+      "num_params": 3,
+      "true_params": [
+        1.2,
+        1.5,
+        0.35000000000000003
+      ],
+      "init_params": [
+        1.5,
+        1.125,
+        0.45
+      ],
+      "refined_params": [
+        1.2,
+        1.5,
+        0.35
+      ],
+      "rmse_before": 0.37383397,
+      "rmse_after": 1.406e-15,
+      "max_resid_after": 3.497e-15,
+      "r2_before": null,
+      "r2_after": null,
+      "max_param_err_before": 0.375,
+      "max_param_err_after": 3.331e-15,
+      "lm_iters": 5,
+      "lm_time_us": 20196.94,
+      "exact_recovery": true
+    },
+    {
+      "id": "imp_08_hyperbolic_sine_web",
+      "track": "implicit_2d",
+      "name": "Hyperbolic Sine Contour sin(0.8*x*y) - 0.25 = 0",
+      "task": "<TASK:IMPLICIT_2D>",
+      "grammar_valid": true,
+      "num_params": 2,
+      "true_params": [
+        0.8,
+        0.25
+      ],
+      "init_params": [
+        0.6,
+        0.35
+      ],
+      "refined_params": [
+        0.8,
+        0.25
+      ],
+      "rmse_before": 0.35656112,
+      "rmse_after": 5.98e-16,
+      "max_resid_after": 7.772e-16,
+      "r2_before": null,
+      "r2_after": null,
+      "max_param_err_before": 0.2,
+      "max_param_err_after": 6.661e-16,
+      "lm_iters": 5,
+      "lm_time_us": 9759.53,
+      "exact_recovery": true
+    },
+    {
+      "id": "law_01_heat_pde",
+      "track": "differential_physics",
+      "name": "1D Heat Diffusion PDE u_t = 0.65 * u_xx",
+      "task": "<TASK:PDE_DISCOVER>",
+      "grammar_valid": true,
+      "num_params": 1,
+      "true_params": [
+        0.65
+      ],
+      "init_params": [
+        0.8125
+      ],
+      "refined_params": [
+        0.65
+      ],
+      "rmse_before": 0.21147235,
+      "rmse_after": 1.447e-16,
+      "max_resid_after": 4.441e-16,
+      "r2_before": 0.937274,
+      "r2_after": 1.0,
+      "max_param_err_before": 0.1625,
+      "max_param_err_after": 1.11e-16,
+      "lm_iters": 4,
+      "lm_time_us": 281.67,
+      "exact_recovery": true
+    },
+    {
+      "id": "law_02_wave_pde",
+      "track": "differential_physics",
+      "name": "1D Linear Wave PDE u_tt = 2.25 * u_xx",
+      "task": "<TASK:PDE_DISCOVER>",
+      "grammar_valid": true,
+      "num_params": 1,
+      "true_params": [
+        2.25
+      ],
+      "init_params": [
+        1.6875
+      ],
+      "refined_params": [
+        2.25
+      ],
+      "rmse_before": 0.75406862,
+      "rmse_after": 6.188e-16,
+      "max_resid_after": 1.776e-15,
+      "r2_before": 0.937456,
+      "r2_after": 1.0,
+      "max_param_err_before": 0.5625,
+      "max_param_err_after": 4.441e-16,
+      "lm_iters": 4,
+      "lm_time_us": 287.69,
+      "exact_recovery": true
+    },
+    {
+      "id": "law_03_burgers_pde",
+      "track": "differential_physics",
+      "name": "1D Viscous Burgers PDE u_t = 0.45*u_xx - 1.0*u*u_x",
+      "task": "<TASK:PDE_DISCOVER>",
+      "grammar_valid": true,
+      "num_params": 2,
+      "true_params": [
+        0.45,
+        1.0
+      ],
+      "init_params": [
+        0.5625,
+        0.75
+      ],
+      "refined_params": [
+        0.45,
+        1.0
+      ],
+      "rmse_before": 0.11797625,
+      "rmse_after": 1.572e-16,
+      "max_resid_after": 3.331e-16,
+      "r2_before": 0.668888,
+      "r2_after": 1.0,
+      "max_param_err_before": 0.25,
+      "max_param_err_after": 4.441e-16,
+      "lm_iters": 4,
+      "lm_time_us": 556.22,
+      "exact_recovery": true
+    },
+    {
+      "id": "law_04_klein_gordon_pde",
+      "track": "differential_physics",
+      "name": "1D Klein-Gordon PDE u_tt = 1.8*u_xx - 1.2*u",
+      "task": "<TASK:PDE_DISCOVER>",
+      "grammar_valid": true,
+      "num_params": 2,
+      "true_params": [
+        1.8,
+        1.2
+      ],
+      "init_params": [
+        1.35,
+        1.5
+      ],
+      "refined_params": [
+        1.8,
+        1.2
+      ],
+      "rmse_before": 0.54685872,
+      "rmse_after": 1.913e-13,
+      "max_resid_after": 5.489e-13,
+      "r2_before": 0.974052,
+      "r2_after": 1.0,
+      "max_param_err_before": 0.45,
+      "max_param_err_after": 5.191e-13,
+      "lm_iters": 4,
+      "lm_time_us": 526.66,
+      "exact_recovery": true
+    },
+    {
+      "id": "law_05_pendulum_hamiltonian",
+      "track": "differential_physics",
+      "name": "Nonlinear Pendulum Hamiltonian H = 0.5*p^2 + 9.81*(1 - cos(q))",
+      "task": "<TASK:LAGRANGIAN>",
+      "grammar_valid": true,
+      "num_params": 1,
+      "true_params": [
+        9.81
+      ],
+      "init_params": [
+        12.2625
+      ],
+      "refined_params": [
+        9.81
+      ],
+      "rmse_before": 1.09434469,
+      "rmse_after": 8.248e-16,
+      "max_resid_after": 1.776e-15,
+      "r2_before": 0.929753,
+      "r2_after": 1.0,
+      "max_param_err_before": 2.4525,
+      "max_param_err_after": 1.776e-15,
+      "lm_iters": 4,
+      "lm_time_us": 6990.57,
+      "exact_recovery": true
+    },
+    {
+      "id": "law_06_harmonic_hamiltonian",
+      "track": "differential_physics",
+      "name": "Harmonic Oscillator Hamiltonian H = 0.5*p^2 + 2.5*q^2",
+      "task": "<TASK:LAGRANGIAN>",
+      "grammar_valid": true,
+      "num_params": 1,
+      "true_params": [
+        2.5
+      ],
+      "init_params": [
+        1.875
+      ],
+      "refined_params": [
+        2.5
+      ],
+      "rmse_before": 0.69870011,
+      "rmse_after": 6.572e-16,
+      "max_resid_after": 1.776e-15,
+      "r2_before": 0.938138,
+      "r2_after": 1.0,
+      "max_param_err_before": 0.625,
+      "max_param_err_after": 4.441e-16,
+      "lm_iters": 4,
+      "lm_time_us": 5722.71,
+      "exact_recovery": true
+    },
+    {
+      "id": "law_07_duffing_hamiltonian",
+      "track": "differential_physics",
+      "name": "Anharmonic Duffing Hamiltonian H = 0.5*p^2 + 1.5*q^2 + 0.6*q^4",
+      "task": "<TASK:LAGRANGIAN>",
+      "grammar_valid": true,
+      "num_params": 2,
+      "true_params": [
+        1.5,
+        0.6000000000000001
+      ],
+      "init_params": [
+        1.875,
+        0.45
+      ],
+      "refined_params": [
+        1.5,
+        0.6
+      ],
+      "rmse_before": 0.13060348,
+      "rmse_after": 1.112e-15,
+      "max_resid_after": 3.553e-15,
+      "r2_before": 0.99889,
+      "r2_after": 1.0,
+      "max_param_err_before": 0.375,
+      "max_param_err_after": 2.442e-15,
+      "lm_iters": 5,
+      "lm_time_us": 17541.19,
+      "exact_recovery": true
+    },
+    {
+      "id": "law_08_kepler_effective_potential",
+      "track": "differential_physics",
+      "name": "Kepler Effective Radial Potential V_eff(r) = -4.0/r + 1.8/r^2",
+      "task": "<TASK:LAGRANGIAN>",
+      "grammar_valid": true,
+      "num_params": 2,
+      "true_params": [
+        4.0,
+        1.8
+      ],
+      "init_params": [
+        3.0,
+        2.25
+      ],
+      "refined_params": [
+        4.0,
+        1.8
+      ],
+      "rmse_before": 1.03037722,
+      "rmse_after": 4.653e-13,
+      "max_resid_after": 1.62e-12,
+      "r2_before": -3.704074,
+      "r2_after": 1.0,
+      "max_param_err_before": 1.0,
+      "max_param_err_after": 1.594e-12,
+      "lm_iters": 4,
+      "lm_time_us": 8900.21,
+      "exact_recovery": true
+    }
+  ]
+}

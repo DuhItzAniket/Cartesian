@@ -1361,6 +1361,513 @@
   }
 
   // -------------------------------------------------------------------------
+  // LAB 4: SCHWARZSCHILD BLACK HOLE RAYTRACER & HÉNON-HEILES CHAOS LAB
+  // -------------------------------------------------------------------------
+
+  const YOSHIDA_CBRT2 = Math.cbrt(2);
+  const YOSHIDA_W1 = 1 / (2 - YOSHIDA_CBRT2);
+  const YOSHIDA_W0 = -YOSHIDA_CBRT2 / (2 - YOSHIDA_CBRT2);
+  const YOSHIDA_C = [
+    0.5 * YOSHIDA_W1,
+    0.5 * (YOSHIDA_W0 + YOSHIDA_W1),
+    0.5 * (YOSHIDA_W0 + YOSHIDA_W1),
+    0.5 * YOSHIDA_W1,
+  ];
+  const YOSHIDA_D = [YOSHIDA_W1, YOSHIDA_W0, YOSHIDA_W1, 0];
+
+  /** Exact RK4 Schwarzschild equatorial null geodesic (M = 1, r_s = 2, r_ph = 3). */
+  function traceSchwarzschildNullRay(impactB) {
+    const M = 1.0;
+    const rS = 2.0 * M;
+    const x0 = -15.5;
+    const y0 = impactB;
+    const bAbs = Math.abs(impactB);
+    const L = -impactB; // Incoming from -x toward +x: y>0 implies dphi/dlam < 0
+
+    let r = Math.hypot(x0, y0);
+    let phi = Math.atan2(y0, x0);
+    const radialSq = Math.max(0, 1.0 - (1.0 - rS / r) * ((L * L) / (r * r)));
+    let pr = -Math.sqrt(radialSq);
+
+    const pts = [{ x: x0, y: y0 }];
+    let rMin = r;
+    let captured = false;
+
+    const deriv = (rr, ppr) => {
+      const invR = 1.0 / Math.max(rr, 0.2);
+      const invR2 = invR * invR;
+      const dPhi = L * invR2;
+      const dPr = L * L * invR2 * invR * (1.0 - 3.0 * M * invR);
+      return [ppr, dPhi, dPr];
+    };
+
+    const hBase = 0.08;
+    for (let step = 0; step < 900; step++) {
+      // Adaptive step refinement near photon sphere r = 3M
+      const h = r < 5.5 ? hBase * 0.35 : hBase;
+
+      const [k1r, k1p, k1pr] = deriv(r, pr);
+      const [k2r, k2p, k2pr] = deriv(r + 0.5 * h * k1r, pr + 0.5 * h * k1pr);
+      const [k3r, k3p, k3pr] = deriv(r + 0.5 * h * k2r, pr + 0.5 * h * k2pr);
+      const [k4r, k4p, k4pr] = deriv(r + h * k3r, pr + h * k3pr);
+
+      r += (h / 6.0) * (k1r + 2 * k2r + 2 * k3r + k4r);
+      phi += (h / 6.0) * (k1p + 2 * k2p + 2 * k3p + k4p);
+      pr += (h / 6.0) * (k1pr + 2 * k2pr + 2 * k3pr + k4pr);
+
+      if (r < rMin) rMin = r;
+      const x = r * Math.cos(phi);
+      const y = r * Math.sin(phi);
+      pts.push({ x, y });
+
+      if (r <= rS * 1.015) {
+        captured = true;
+        break;
+      }
+      if (r > 18.0 && pr > 0) {
+        break;
+      }
+    }
+
+    // Compute exact deflection angle from outgoing velocity vector vs incoming +x
+    let deflectionRad = 0;
+    if (!captured && pts.length >= 2) {
+      const pEnd = pts[pts.length - 1];
+      const pPrev = pts[pts.length - 2];
+      const outAngle = Math.atan2(pEnd.y - pPrev.y, pEnd.x - pPrev.x);
+      deflectionRad = Math.abs(outAngle);
+      // Account for winding around the photon sphere when b is very close to b_crit
+      const totalSwept = Math.abs(phi - Math.atan2(y0, x0));
+      if (totalSwept > Math.PI * 1.35) {
+        deflectionRad = Math.max(0, totalSwept - Math.PI);
+      }
+    }
+
+    return {
+      b: impactB,
+      bAbs,
+      pts,
+      rMin,
+      captured,
+      deflectionRad,
+      deflectionDeg: (deflectionRad * 180) / Math.PI,
+    };
+  }
+
+  /** Yoshida-4 symplectic Hénon-Heiles Poincaré section + Benettin MLE integrator. */
+  function computeHenonHeilesRegime(energy) {
+    const dt = 0.05;
+    const ham = (x, y, px, py) =>
+      0.5 * (px * px + py * py + x * x + y * y) + x * x * y - (y * y * y) / 3.0;
+
+    const palette = ["#38bdf8", "#34d399", "#f59e0b", "#a78bfa", "#fb7185", "#2dd4bf"];
+    // Choose initial y0 seeds strictly inside the accessible well at x = 0, py = 0
+    const ySeeds =
+      energy < 0.1
+        ? [-0.30, -0.18, -0.05, 0.08, 0.22, 0.34]
+        : energy < 0.14
+        ? [-0.36, -0.22, -0.08, 0.06, 0.22, 0.38]
+        : [-0.42, -0.26, -0.10, 0.05, 0.22, 0.40];
+
+    const orbits = [];
+    let maxDrift = 0;
+    let totalCrossings = 0;
+    let mleEstimate = 0;
+
+    ySeeds.forEach((y0, orbIdx) => {
+      const pxSq = 2.0 * energy - y0 * y0 + (2.0 / 3.0) * y0 * y0 * y0;
+      if (pxSq <= 1e-5) return;
+
+      let x = 0.0;
+      let y = y0;
+      let px = Math.sqrt(pxSq);
+      let py = 0.0;
+      const e0 = ham(x, y, px, py);
+
+      // Tangent vector for Benettin MLE on representative chaotic/regular orbit (index 2)
+      const trackMle = orbIdx === 2;
+      let dx = 1e-6;
+      let dy = 0.0;
+      let dpx = 0.0;
+      let dpy = 0.0;
+      let logSum = 0.0;
+      let mleTime = 0.0;
+
+      const crossings = [];
+      const trail = [];
+      const steps = 4200;
+
+      for (let s = 0; s < steps; s++) {
+        const prevX = x;
+        const prevY = y;
+        const prevPy = py;
+
+        for (let k = 0; k < 4; k++) {
+          const c = YOSHIDA_C[k] * dt;
+          const d = YOSHIDA_D[k] * dt;
+          x += c * px;
+          y += c * py;
+          if (trackMle) {
+            dx += c * dpx;
+            dy += c * dpy;
+          }
+          if (d !== 0) {
+            const fx = -x - 2.0 * x * y;
+            const fy = -y - x * x + y * y;
+            px += d * fx;
+            py += d * fy;
+            if (trackMle) {
+              // Variational tangent map: dF/dx = -(1 + 2y), dF/dy = -2x, dG/dy = -(1 - 2y)
+              const dfx = -(1.0 + 2.0 * y) * dx - 2.0 * x * dy;
+              const dfy = -2.0 * x * dx - (1.0 - 2.0 * y) * dy;
+              dpx += d * dfx;
+              dpy += d * dfy;
+            }
+          }
+        }
+
+        // Guard against escape outside saddle for E = 1/6 numerical boundary
+        if (x * x + y * y > 4.0) break;
+
+        if (orbIdx === 2 && s < 1400 && s % 2 === 0) {
+          trail.push({ x, y });
+        }
+
+        if (prevX < 0 && x >= 0 && px > 0) {
+          const frac = -prevX / Math.max(x - prevX, 1e-12);
+          const cy = prevY + frac * (y - prevY);
+          const cpy = prevPy + frac * (py - prevPy);
+          crossings.push({ y: cy, py: cpy });
+          totalCrossings += 1;
+        }
+
+        if (s % 40 === 0) {
+          const drift = Math.abs(ham(x, y, px, py) - e0);
+          if (drift > maxDrift) maxDrift = drift;
+          if (trackMle) {
+            const norm = Math.hypot(dx, dy, dpx, dpy);
+            if (norm > 1e-15) {
+              logSum += Math.log(norm / 1e-6);
+              mleTime += 40 * dt;
+              const inv = 1e-6 / norm;
+              dx *= inv;
+              dy *= inv;
+              dpx *= inv;
+              dpy *= inv;
+            }
+          }
+        }
+      }
+
+      if (trackMle && mleTime > 0) {
+        mleEstimate = Math.max(0, logSum / mleTime);
+      }
+      orbits.push({ color: palette[orbIdx % palette.length], crossings, trail });
+    });
+
+    return { energy, orbits, maxDrift, totalCrossings, mleEstimate };
+  }
+
+  function initGrChaosLab() {
+    const grCanvas = document.getElementById("gr-blackhole-canvas");
+    const chaosCanvas = document.getElementById("chaos-henon-canvas");
+    const chaosLabelEl = document.getElementById("chaos-canvas-label");
+    const grHudEl = document.getElementById("gr-hud");
+    const chaosHudEl = document.getElementById("chaos-hud");
+
+    const bSlider = document.getElementById("gr-b-slider");
+    const bValEl = document.getElementById("gr-b-val");
+    const bundleSlider = document.getElementById("gr-bundle-count");
+    const bundleValEl = document.getElementById("gr-bundle-val");
+    const showBundleEl = document.getElementById("gr-show-bundle");
+
+    const fateEl = document.getElementById("metric-gr-fate");
+    const deflectEl = document.getElementById("metric-gr-deflect");
+    const rminEl = document.getElementById("metric-gr-rmin");
+    const bcritEl = document.getElementById("metric-gr-bcrit");
+
+    const showPoincareEl = document.getElementById("hh-show-poincare");
+    const hhEnergyEl = document.getElementById("metric-hh-energy");
+    const hhMleEl = document.getElementById("metric-hh-mle");
+    const hhDriftEl = document.getElementById("metric-hh-drift");
+    const hhCrossEl = document.getElementById("metric-hh-crossings");
+
+    const HH_REGIMES = {
+      regular: { energy: 1 / 12, label: "Regular KAM" },
+      mixed: { energy: 1 / 8, label: "Mixed Islands + Web" },
+      chaotic: { energy: 1 / 6, label: "Strongly Chaotic" },
+    };
+
+    const B_CRIT = 3 * Math.sqrt(3);
+    const state = {
+      probeB: Number(bSlider.value),
+      bundleCount: Number(bundleSlider.value),
+      showBundle: showBundleEl.checked,
+      hhKey: "regular",
+      showPoincare: showPoincareEl.checked,
+      hhCache: {},
+    };
+
+    function getHhData(key) {
+      if (!state.hhCache[key]) {
+        state.hhCache[key] = computeHenonHeilesRegime(HH_REGIMES[key].energy);
+      }
+      return state.hhCache[key];
+    }
+
+    function renderBlackHole() {
+      const synced = syncCanvasSize(grCanvas);
+      if (!synced) return;
+      const { ctx, w, h } = synced;
+
+      const halfY = 12.5;
+      const halfX = halfY * (w / h);
+      const xMin = -halfX;
+      const xMax = halfX;
+      const yMin = -halfY;
+      const yMax = halfY;
+      const toSx = (x) => ((x - xMin) / (xMax - xMin)) * w;
+      const toSy = (y) => ((yMax - y) / (yMax - yMin)) * h;
+      const pxPerM = w / (xMax - xMin);
+
+      ctx.fillStyle = "#060911";
+      ctx.fillRect(0, 0, w, h);
+      drawCartesianGrid(ctx, w, h, xMin, xMax, yMin, yMax);
+
+      // Draw lensing bundle
+      if (state.showBundle) {
+        const n = state.bundleCount;
+        for (let i = 0; i < n; i++) {
+          const b = -9.5 + (19.0 * i) / Math.max(1, n - 1);
+          if (Math.abs(b) < 0.35) continue;
+          const ray = traceSchwarzschildNullRay(b);
+          ctx.strokeStyle = ray.captured
+            ? "rgba(251, 113, 133, 0.55)"
+            : "rgba(56, 189, 248, 0.55)";
+          ctx.lineWidth = 1.35;
+          ctx.beginPath();
+          ray.pts.forEach((pt, idx) => {
+            const sx = toSx(pt.x);
+            const sy = toSy(pt.y);
+            if (idx === 0) ctx.moveTo(sx, sy);
+            else ctx.lineTo(sx, sy);
+          });
+          ctx.stroke();
+        }
+      }
+
+      // Draw critical impact parameter guide lines y = +-b_crit
+      ctx.strokeStyle = "rgba(245, 158, 11, 0.25)";
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 4]);
+      for (const sgn of [1, -1]) {
+        const sy = toSy(sgn * B_CRIT);
+        ctx.beginPath();
+        ctx.moveTo(0, sy);
+        ctx.lineTo(w, sy);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+
+      // Highlighted probe ray
+      const probe = traceSchwarzschildNullRay(state.probeB);
+      ctx.save();
+      ctx.strokeStyle = probe.captured ? "rgba(251, 113, 133, 0.35)" : "rgba(245, 158, 11, 0.32)";
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      probe.pts.forEach((pt, idx) => {
+        const sx = toSx(pt.x);
+        const sy = toSy(pt.y);
+        if (idx === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+      });
+      ctx.stroke();
+      ctx.strokeStyle = probe.captured ? "#fb7185" : "#fbbf24";
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+      ctx.restore();
+
+      // Photon sphere r = 1.5 r_s = 3M
+      const ox = toSx(0);
+      const oy = toSy(0);
+      ctx.strokeStyle = "rgba(245, 158, 11, 0.8)";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(ox, oy, 3.0 * pxPerM, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Event horizon glow & black disk r_s = 2M
+      const grad = ctx.createRadialGradient(ox, oy, 1.8 * pxPerM, ox, oy, 3.8 * pxPerM);
+      grad.addColorStop(0, "rgba(245, 158, 11, 0.38)");
+      grad.addColorStop(1, "rgba(245, 158, 11, 0.0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(ox, oy, 3.8 * pxPerM, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(ox, oy, 2.0 * pxPerM, 0, Math.PI * 2);
+      ctx.fillStyle = "#02040a";
+      ctx.fill();
+      ctx.strokeStyle = "#f59e0b";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Update telemetry
+      fateEl.textContent = probe.captured ? "CAPTURED" : "ESCAPED";
+      fateEl.className = `m-val ${probe.captured ? "coral" : "emerald"}`;
+      deflectEl.textContent = probe.captured
+        ? "HORIZON"
+        : `${probe.deflectionDeg.toFixed(1)}° (${probe.deflectionRad.toFixed(3)} rad)`;
+      rminEl.textContent = probe.captured ? "< 2.00 M" : `${probe.rMin.toFixed(2)} M`;
+      bcritEl.textContent = `${B_CRIT.toFixed(3)} M`;
+      const einsteinDeg = ((4.0 / Math.max(probe.bAbs, 0.1)) * 180) / Math.PI;
+      grHudEl.innerHTML = probe.captured
+        ? `b = <strong>${probe.bAbs.toFixed(2)}M</strong> &lt; b<sub>crit</sub> (5.196M) &rarr; <strong>CAPTURED</strong> at event horizon r<sub>s</sub>=2M`
+        : `b = <strong>${probe.bAbs.toFixed(2)}M</strong> &middot; Exact GR &Delta;&phi; = <strong>${probe.deflectionDeg.toFixed(1)}&deg;</strong> (weak-field 4M/b = ${einsteinDeg.toFixed(1)}&deg;)`;
+    }
+
+    function renderChaos() {
+      const synced = syncCanvasSize(chaosCanvas);
+      if (!synced) return;
+      const { ctx, w, h } = synced;
+      const data = getHhData(state.hhKey);
+      const E = data.energy;
+
+      ctx.fillStyle = "#060911";
+      ctx.fillRect(0, 0, w, h);
+
+      if (state.showPoincare) {
+        chaosLabelEl.innerHTML = "H&eacute;non&ndash;Heiles Poincar&eacute; Section (x = 0, p<sub>x</sub> &gt; 0)";
+        const xMin = -0.75;
+        const xMax = 1.1;
+        const yMin = -0.75;
+        const yMax = 0.75;
+        const toSx = (v) => ((v - xMin) / (xMax - xMin)) * w;
+        const toSy = (v) => ((yMax - v) / (yMax - yMin)) * h;
+        drawCartesianGrid(ctx, w, h, xMin, xMax, yMin, yMax);
+
+        // Draw energetic boundary curve py^2 + y^2 - (2/3)y^3 = 2E
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.42)";
+        ctx.lineWidth = 1.4;
+        for (const sgn of [1, -1]) {
+          ctx.beginPath();
+          let started = false;
+          for (let i = 0; i <= 220; i++) {
+            const y = xMin + ((xMax - xMin) * i) / 220;
+            const py2 = 2.0 * E - y * y + (2.0 / 3.0) * y * y * y;
+            if (py2 >= 0 && y <= 1.02) {
+              const sx = toSx(y);
+              const sy = toSy(sgn * Math.sqrt(py2));
+              if (!started) {
+                ctx.moveTo(sx, sy);
+                started = true;
+              } else {
+                ctx.lineTo(sx, sy);
+              }
+            } else {
+              started = false;
+            }
+          }
+          ctx.stroke();
+        }
+
+        // Plot color-coded Poincaré surface-of-section crossings
+        data.orbits.forEach((orb) => {
+          ctx.fillStyle = orb.color;
+          for (let i = 0; i < orb.crossings.length; i++) {
+            const pt = orb.crossings[i];
+            ctx.fillRect(toSx(pt.y) - 1.3, toSy(pt.py) - 1.3, 2.6, 2.6);
+          }
+        });
+      } else {
+        chaosLabelEl.innerHTML = "H&eacute;non&ndash;Heiles Configuration Orbit (x, y)";
+        const bound = 1.15;
+        const halfX = bound * (w / h);
+        const toSx = (v) => ((v + halfX) / (2 * halfX)) * w;
+        const toSy = (v) => ((bound - v) / (2 * bound)) * h;
+        drawCartesianGrid(ctx, w, h, -halfX, halfX, -bound, bound);
+
+        // Plot representative Yoshida-4 trajectory in (x, y)
+        const mainOrb = data.orbits[2] || data.orbits[0];
+        if (mainOrb && mainOrb.trail.length > 1) {
+          ctx.strokeStyle = "rgba(56, 189, 248, 0.85)";
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          mainOrb.trail.forEach((pt, idx) => {
+            const sx = toSx(pt.x);
+            const sy = toSy(pt.y);
+            if (idx === 0) ctx.moveTo(sx, sy);
+            else ctx.lineTo(sx, sy);
+          });
+          ctx.stroke();
+        }
+      }
+
+      hhEnergyEl.textContent = E.toFixed(4);
+      hhMleEl.textContent = data.mleEstimate.toFixed(4);
+      hhMleEl.className = `m-val ${data.mleEstimate > 0.02 ? "coral" : "emerald"}`;
+      hhDriftEl.textContent = data.maxDrift.toExponential(2);
+      hhCrossEl.textContent = data.totalCrossings.toLocaleString();
+      chaosHudEl.innerHTML = `Regime: <strong>${HH_REGIMES[state.hhKey].label}</strong> &middot; MLE &lambda; = <strong>${data.mleEstimate.toFixed(4)}</strong> &middot; Yoshida-4 |&Delta;E| = ${data.maxDrift.toExponential(1)}`;
+    }
+
+    function render() {
+      renderBlackHole();
+      renderChaos();
+    }
+
+    bSlider.addEventListener("input", () => {
+      state.probeB = Number(bSlider.value);
+      bValEl.textContent = `${state.probeB.toFixed(2)} M`;
+      renderBlackHole();
+    });
+
+    bundleSlider.addEventListener("input", () => {
+      state.bundleCount = Number(bundleSlider.value);
+      bundleValEl.textContent = `${state.bundleCount} rays`;
+      renderBlackHole();
+    });
+
+    showBundleEl.addEventListener("change", () => {
+      state.showBundle = showBundleEl.checked;
+      renderBlackHole();
+    });
+
+    grCanvas.addEventListener("pointerdown", (e) => {
+      const rect = grCanvas.getBoundingClientRect();
+      const py = e.clientY - rect.top;
+      const wy = 12.5 - (py / rect.height) * 25.0;
+      const bVal = clamp(Math.abs(wy), 1.0, 10.5);
+      state.probeB = Number(bVal.toFixed(2));
+      bSlider.value = String(state.probeB);
+      bValEl.textContent = `${state.probeB.toFixed(2)} M`;
+      renderBlackHole();
+    });
+
+    document.querySelectorAll("#panel-grchaos .preset-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.hh;
+        if (!HH_REGIMES[key]) return;
+        document
+          .querySelectorAll("#panel-grchaos .preset-btn")
+          .forEach((b) => b.classList.toggle("active", b === btn));
+        state.hhKey = key;
+        renderChaos();
+      });
+    });
+
+    showPoincareEl.addEventListener("change", () => {
+      state.showPoincare = showPoincareEl.checked;
+      renderChaos();
+    });
+
+    return { render };
+  }
+
+  // -------------------------------------------------------------------------
   // Studio Bootstrap & Tab Coordinator
   // -------------------------------------------------------------------------
 
@@ -1368,6 +1875,7 @@
     const intervalLab = initIntervalLab();
     const grabLab = initGrabLab();
     const pendulumLab = initPendulumLab();
+    const grChaosLab = initGrChaosLab();
 
     let activeTab = "interval";
 
@@ -1384,24 +1892,27 @@
       if (tabName === "interval") intervalLab.render();
       if (tabName === "grab") grabLab.render();
       if (tabName === "pendulum") pendulumLab.render();
+      if (tabName === "grchaos") grChaosLab.render();
     }
 
     document.querySelectorAll(".tab-btn").forEach((btn) => {
       btn.addEventListener("click", () => switchTab(btn.dataset.tab));
     });
 
-    // Keyboard shortcuts: 1, 2, 3 to switch labs
+    // Keyboard shortcuts: 1, 2, 3, 4 to switch labs
     window.addEventListener("keydown", (e) => {
       if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
       if (e.key === "1") switchTab("interval");
       if (e.key === "2") switchTab("grab");
       if (e.key === "3") switchTab("pendulum");
+      if (e.key === "4") switchTab("grchaos");
     });
 
     window.addEventListener("resize", () => {
       if (activeTab === "interval") intervalLab.render();
       if (activeTab === "grab") grabLab.render();
       if (activeTab === "pendulum") pendulumLab.render();
+      if (activeTab === "grchaos") grChaosLab.render();
     });
 
     // Initial render
