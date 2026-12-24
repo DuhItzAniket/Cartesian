@@ -1,6 +1,9 @@
 #include "cartesian/chaos.hpp"
 #include "cartesian/gr_geodesic.hpp"
 #include "cartesian/implicate_rt.hpp"
+#include "cartesian/kerr_geodesic.hpp"
+#include "cartesian/mesh_export.hpp"
+#include "cartesian/pde_maxwell2d.hpp"
 #include "cartesian/pde_quantum.hpp"
 #include "cartesian/pde_wave2d.hpp"
 #include "cartesian/symplectic.hpp"
@@ -18,6 +21,7 @@
 #include <random>
 #include <sstream>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace {
@@ -449,6 +453,183 @@ int main(int argc, char** argv) {
     }
 
     // ------------------------------------------------------------------------
+    // 7. 2D TMz Maxwell Yee-FDTD Electromagnetic Cavity & Periodic Benchmarks
+    // ------------------------------------------------------------------------
+    Maxwell2DConfig mx_pec_cfg{
+        .nx = 64,
+        .ny = 64,
+        .lx = 1.0,
+        .ly = 1.0,
+        .epsilon = 1.0,
+        .mu = 1.0,
+        .bc = MaxwellBC2D::PEC,
+    };
+    MaxwellYee2D mx_cav(mx_pec_cfg);
+    mx_cav.init_tm_mode(1, 1, 1.0);
+    const double mx_dt = 0.5 * mx_cav.max_stable_dt();
+    constexpr uint64_t mx_steps = 800;
+    const auto mx_t0 = Clock::now();
+    const auto mx_res = mx_cav.evolve(mx_dt, mx_steps);
+    const auto mx_t1 = Clock::now();
+    const double mx_ms = std::chrono::duration<double, std::milli>(mx_t1 - mx_t0).count();
+    const double mx_kx = std::numbers::pi / mx_pec_cfg.lx;
+    const double mx_ky = std::numbers::pi / mx_pec_cfg.ly;
+    const double mx_omega_num = MaxwellYee2D::discrete_yee_omega(
+        mx_kx, mx_ky, mx_cav.dx(), mx_cav.dy(), mx_dt, mx_cav.wave_speed());
+    const double mx_omega_exact = MaxwellYee2D::continuum_omega(mx_kx, mx_ky, mx_cav.wave_speed());
+    double mx_max_mode_err = 0.0;
+    const double mx_cos_wt = std::cos(mx_omega_num * mx_res.final_time);
+    for (size_t j = 0; j < mx_cav.ez_ny(); ++j) {
+        const double y = static_cast<double>(j) * mx_cav.dy();
+        for (size_t i = 0; i < mx_cav.ez_nx(); ++i) {
+            const double x = static_cast<double>(i) * mx_cav.dx();
+            mx_max_mode_err = std::max(
+                mx_max_mode_err,
+                std::abs(mx_cav.ez(i, j) - std::sin(mx_kx * x) * std::sin(mx_ky * y) * mx_cos_wt));
+        }
+    }
+
+    Maxwell2DConfig mx_per_cfg{
+        .nx = 48,
+        .ny = 48,
+        .lx = 2.0,
+        .ly = 2.0,
+        .epsilon = 1.5,
+        .mu = 0.8,
+        .bc = MaxwellBC2D::Periodic,
+    };
+    MaxwellYee2D mx_per(mx_per_cfg);
+    mx_per.init_gaussian_ez(1.0, 1.0, 0.2, 1.0);
+    const auto mx_per_t0 = Clock::now();
+    const auto mx_per_res = mx_per.evolve(0.45 * mx_per.max_stable_dt(), 400);
+    const auto mx_per_t1 = Clock::now();
+    const double mx_per_ms = std::chrono::duration<double, std::milli>(mx_per_t1 - mx_per_t0).count();
+
+    // ------------------------------------------------------------------------
+    // 8. Equatorial Kerr Rotating Black Hole Geodesic Benchmarks
+    // ------------------------------------------------------------------------
+    const KerrMetric kerr_ext{.mass = 1.0, .spin = 0.998};
+    const KerrMetric kerr_09{.mass = 1.0, .spin = 0.9};
+    const auto kerr_pro_4 = trace_kerr_null_geodesic(kerr_09, 40.0, +4.0, 0.005, 50000);
+    const auto kerr_ret_4 = trace_kerr_null_geodesic(kerr_09, 40.0, -4.0, 0.005, 50000);
+
+    const double kerr_b_wf = 200.0;
+    const auto kerr_lt_t0 = Clock::now();
+    const auto kerr_pro_wf = trace_kerr_null_geodesic(kerr_09, 10000.0, +kerr_b_wf, 0.25, 200000);
+    const auto kerr_ret_wf = trace_kerr_null_geodesic(kerr_09, 10000.0, -kerr_b_wf, 0.25, 200000);
+    const auto kerr_lt_t1 = Clock::now();
+    const double kerr_lt_ms = std::chrono::duration<double, std::milli>(kerr_lt_t1 - kerr_lt_t0).count();
+    const double kerr_lt_meas = 0.5 * (kerr_ret_wf.measured_deflection_rad - kerr_pro_wf.measured_deflection_rad);
+    const double kerr_lt_lead = (4.0 * kerr_09.spin * kerr_09.mass) / (kerr_b_wf * kerr_b_wf);
+    const double kerr_lt_3pn = kerr_lt_lead +
+        (10.0 * std::numbers::pi * kerr_09.spin * kerr_09.mass * kerr_09.mass) / (kerr_b_wf * kerr_b_wf * kerr_b_wf);
+
+    // ------------------------------------------------------------------------
+    // 9. 3D Implicit Surface Marching Tetrahedra Benchmarks (Sphere & Torus)
+    // ------------------------------------------------------------------------
+    auto check_manifold = [](const ImplicitMesh3D& mesh) {
+        std::unordered_map<uint64_t, int> edges;
+        for (const auto& t : mesh.triangles) {
+            const uint32_t idx[3] = {t.i0, t.i1, t.i2};
+            for (int e = 0; e < 3; ++e) {
+                const uint32_t a = idx[e];
+                const uint32_t b = idx[(e + 1) % 3];
+                const uint64_t key = (static_cast<uint64_t>(std::min(a, b)) << 32) | std::max(a, b);
+                ++edges[key];
+            }
+        }
+        bool watertight = true;
+        for (const auto& [k, c] : edges) {
+            (void)k;
+            if (c != 2) watertight = false;
+        }
+        const int64_t chi = static_cast<int64_t>(mesh.vertices.size()) -
+                            static_cast<int64_t>(edges.size()) +
+                            static_cast<int64_t>(mesh.triangles.size());
+        return std::pair<int64_t, bool>{chi, watertight};
+    };
+
+    const double sp_consts[] = {1.0};
+    const CartesianInstr sp_instrs[] = {
+        {OP_LOAD_INPUT, 0, 0, 0, 0, 0, 0},
+        {OP_LOAD_INPUT, 0, 1, 0, 0, 1, 0},
+        {OP_LOAD_INPUT, 0, 2, 0, 0, 2, 0},
+        {OP_SQUARE,     0, 3, 0, 0, 0, 0},
+        {OP_SQUARE,     0, 4, 1, 0, 0, 0},
+        {OP_SQUARE,     0, 5, 2, 0, 0, 0},
+        {OP_ADD,        0, 6, 3, 4, 0, 0},
+        {OP_ADD,        0, 7, 6, 5, 0, 0},
+        {OP_LOAD_CONST, 0, 8, 0, 0, 0, 0},
+        {OP_SUB,        0, 9, 7, 8, 0, 0},
+    };
+    const CartesianTapeView sp_tape{sp_instrs, 10, sp_consts, 1, 10, 9};
+    const MeshExtractConfig sp_cfg{
+        .x_min = -1.5, .x_max = 1.5, .y_min = -1.5, .y_max = 1.5, .z_min = -1.5, .z_max = 1.5,
+        .nx = 32, .ny = 32, .nz = 32, .isovalue = 0.0, .edge_refine_iters = 4,
+    };
+    const auto sp_t0 = Clock::now();
+    const ImplicitMesh3D sp_mesh = extract_marching_tetrahedra(sp_tape, sp_cfg);
+    const auto sp_t1 = Clock::now();
+    const double sp_ms = std::chrono::duration<double, std::milli>(sp_t1 - sp_t0).count();
+    const auto [sp_chi, sp_wt] = check_manifold(sp_mesh);
+    double sp_max_f = 0.0;
+    double sp_min_ndot = 1.0;
+    for (size_t i = 0; i < sp_mesh.vertices.size(); ++i) {
+        const auto& v = sp_mesh.vertices[i];
+        const auto& n = sp_mesh.normals[i];
+        const double in[3] = {v.x, v.y, v.z};
+        sp_max_f = std::max(sp_max_f, std::abs(eval_scalar(sp_tape, in)));
+        const double r = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+        sp_min_ndot = std::min(sp_min_ndot, (n.x * v.x + n.y * v.y + n.z * v.z) / r);
+    }
+    const double sp_area = sp_mesh.surface_area();
+    const double sp_vol = sp_mesh.signed_volume();
+
+    const double tor_consts[] = {2.0, 0.25};
+    const CartesianInstr tor_instrs[] = {
+        {OP_LOAD_INPUT, 0,  0, 0, 0, 0, 0},
+        {OP_LOAD_INPUT, 0,  1, 0, 0, 1, 0},
+        {OP_LOAD_INPUT, 0,  2, 0, 0, 2, 0},
+        {OP_SQUARE,     0,  3, 0, 0, 0, 0},
+        {OP_SQUARE,     0,  4, 1, 0, 0, 0},
+        {OP_ADD,        0,  5, 3, 4, 0, 0},
+        {OP_SQRT,       0,  6, 5, 0, 0, 0},
+        {OP_LOAD_CONST, 0,  7, 0, 0, 0, 0},
+        {OP_SUB,        0,  8, 6, 7, 0, 0},
+        {OP_SQUARE,     0,  9, 8, 0, 0, 0},
+        {OP_SQUARE,     0, 10, 2, 0, 0, 0},
+        {OP_ADD,        0, 11, 9, 10, 0, 0},
+        {OP_LOAD_CONST, 0, 12, 0, 0, 1, 0},
+        {OP_SUB,        0, 13, 11, 12, 0, 0},
+    };
+    const CartesianTapeView tor_tape{tor_instrs, 14, tor_consts, 2, 14, 13};
+    const MeshExtractConfig tor_cfg{
+        .x_min = -2.8, .x_max = 2.8, .y_min = -2.8, .y_max = 2.8, .z_min = -0.8, .z_max = 0.8,
+        .nx = 40, .ny = 40, .nz = 16, .isovalue = 0.0, .edge_refine_iters = 4,
+    };
+    const auto tor_t0 = Clock::now();
+    const ImplicitMesh3D tor_mesh = extract_marching_tetrahedra(tor_tape, tor_cfg);
+    const auto tor_t1 = Clock::now();
+    const double tor_ms = std::chrono::duration<double, std::milli>(tor_t1 - tor_t0).count();
+    const auto [tor_chi, tor_wt] = check_manifold(tor_mesh);
+    double tor_max_f = 0.0;
+    double tor_min_ndot = 1.0;
+    for (size_t i = 0; i < tor_mesh.vertices.size(); ++i) {
+        const auto& v = tor_mesh.vertices[i];
+        const auto& n = tor_mesh.normals[i];
+        const double in[3] = {v.x, v.y, v.z};
+        tor_max_f = std::max(tor_max_f, std::abs(eval_scalar(tor_tape, in)));
+        const double rho = std::sqrt(v.x * v.x + v.y * v.y);
+        const double ex = (rho - 2.0) * (v.x / rho);
+        const double ey = (rho - 2.0) * (v.y / rho);
+        const double ez = v.z;
+        const double elen = std::sqrt(ex * ex + ey * ey + ez * ez);
+        tor_min_ndot = std::min(tor_min_ndot, (n.x * ex + n.y * ey + n.z * ez) / elen);
+    }
+    const double tor_area = tor_mesh.surface_area();
+    const double tor_vol = tor_mesh.signed_volume();
+
+    // ------------------------------------------------------------------------
     // Serialize clean, publication-grade JSON
     // ------------------------------------------------------------------------
     std::ofstream out(out_path, std::ios::trunc);
@@ -618,6 +799,97 @@ int main(int argc, char** argv) {
     out << "    \"syntax_validity_rate\": " << json_num(static_cast<double>(rt_valid) / static_cast<double>(kRtTrials)) << ",\n";
     out << "    \"mean_ms_per_sample\": " << json_num(rt_total_ms / static_cast<double>(kRtTrials)) << ",\n";
     out << "    \"mean_ms_per_token\": " << json_num((rt_total_tokens > 0) ? (rt_total_ms / static_cast<double>(rt_total_tokens)) : 0.0) << "\n";
+    out << "  },\n";
+
+    out << "  \"maxwell_yee_2d\": {\n";
+    out << "    \"pec_cavity_tm11\": {\n";
+    out << "      \"grid\": \"64x64\",\n";
+    out << "      \"steps\": " << mx_steps << ",\n";
+    out << "      \"courant_number\": " << json_num(mx_res.courant_number) << ",\n";
+    out << "      \"initial_energy\": " << json_num(mx_res.initial_energy) << ",\n";
+    out << "      \"rel_phys_energy_drift\": " << json_num(mx_res.max_energy_drift / mx_res.initial_energy) << ",\n";
+    out << "      \"rel_shadow_energy_drift\": " << json_num(mx_res.max_shadow_energy_drift / mx_res.initial_shadow_energy) << ",\n";
+    out << "      \"omega_num\": " << json_num(mx_omega_num) << ",\n";
+    out << "      \"omega_exact\": " << json_num(mx_omega_exact) << ",\n";
+    out << "      \"rel_freq_err\": " << json_num(std::abs(mx_omega_num - mx_omega_exact) / mx_omega_exact) << ",\n";
+    out << "      \"max_mode_err\": " << json_num(mx_max_mode_err) << ",\n";
+    out << "      \"elapsed_ms\": " << json_num(mx_ms) << ",\n";
+    out << "      \"cell_updates_per_sec\": " << json_num(static_cast<double>(mx_pec_cfg.nx * mx_pec_cfg.ny * mx_steps) / (mx_ms * 1e-3)) << "\n";
+    out << "    },\n";
+    out << "    \"periodic_pulse\": {\n";
+    out << "      \"grid\": \"48x48\",\n";
+    out << "      \"steps\": 400,\n";
+    out << "      \"rel_shadow_energy_drift\": " << json_num(mx_per_res.max_shadow_energy_drift / mx_per_res.initial_shadow_energy) << ",\n";
+    out << "      \"elapsed_ms\": " << json_num(mx_per_ms) << "\n";
+    out << "    }\n";
+    out << "  },\n";
+
+    out << "  \"kerr_geodesics\": {\n";
+    out << "    \"extremal_a0998M\": {\n";
+    out << "      \"spin_a_over_M\": 0.998,\n";
+    out << "      \"r_horizon_M\": " << json_num(kerr_ext.event_horizon_radius()) << ",\n";
+    out << "      \"r_ph_prograde_M\": " << json_num(kerr_ext.prograde_photon_radius()) << ",\n";
+    out << "      \"r_ph_retrograde_M\": " << json_num(kerr_ext.retrograde_photon_radius()) << ",\n";
+    out << "      \"r_isco_prograde_M\": " << json_num(kerr_ext.isco_radius(true)) << ",\n";
+    out << "      \"r_isco_retrograde_M\": " << json_num(kerr_ext.isco_radius(false)) << "\n";
+    out << "    },\n";
+    out << "    \"frame_dragging_a09M_b4M\": {\n";
+    out << "      \"spin_a_over_M\": 0.9,\n";
+    out << "      \"b_crit_prograde_M\": " << json_num(kerr_09.prograde_critical_impact_parameter()) << ",\n";
+    out << "      \"b_crit_retrograde_M\": " << json_num(kerr_09.retrograde_critical_impact_parameter()) << ",\n";
+    out << "      \"prograde_b4_escaped\": " << (kerr_pro_4.escaped_to_r_start ? "true" : "false") << ",\n";
+    out << "      \"prograde_b4_deflection_rad\": " << json_num(kerr_pro_4.measured_deflection_rad) << ",\n";
+    out << "      \"prograde_b4_null_norm_drift\": " << json_num(kerr_pro_4.max_null_norm_drift) << ",\n";
+    out << "      \"retrograde_b4_captured\": " << (kerr_ret_4.captured_by_horizon ? "true" : "false") << "\n";
+    out << "    },\n";
+    out << "    \"lense_thirring_a09M_b200M\": {\n";
+    out << "      \"spin_a_over_M\": 0.9,\n";
+    out << "      \"impact_parameter_M\": " << json_num(kerr_b_wf) << ",\n";
+    out << "      \"measured_lt_shift_rad\": " << json_num(kerr_lt_meas) << ",\n";
+    out << "      \"leading_4aM_over_b2_rad\": " << json_num(kerr_lt_lead) << ",\n";
+    out << "      \"analytic_3pn_rad\": " << json_num(kerr_lt_3pn) << ",\n";
+    out << "      \"rel_err_leading\": " << json_num(std::abs(kerr_lt_meas - kerr_lt_lead) / kerr_lt_lead) << ",\n";
+    out << "      \"rel_err_3pn\": " << json_num(std::abs(kerr_lt_meas - kerr_lt_3pn) / kerr_lt_3pn) << ",\n";
+    out << "      \"null_norm_drift_pro\": " << json_num(kerr_pro_wf.max_null_norm_drift) << ",\n";
+    out << "      \"null_norm_drift_ret\": " << json_num(kerr_ret_wf.max_null_norm_drift) << ",\n";
+    out << "      \"elapsed_ms\": " << json_num(kerr_lt_ms) << "\n";
+    out << "    }\n";
+    out << "  },\n";
+
+    const double sp_exact_area = 4.0 * std::numbers::pi;
+    const double sp_exact_vol = (4.0 / 3.0) * std::numbers::pi;
+    const double tor_exact_area = 4.0 * std::numbers::pi * std::numbers::pi * 2.0 * 0.5;
+    const double tor_exact_vol = 2.0 * std::numbers::pi * std::numbers::pi * 2.0 * 0.25;
+
+    out << "  \"marching_tetrahedra_3d\": {\n";
+    out << "    \"unit_sphere_32\": {\n";
+    out << "      \"grid\": \"32x32x32\",\n";
+    out << "      \"vertices\": " << sp_mesh.vertices.size() << ",\n";
+    out << "      \"triangles\": " << sp_mesh.triangles.size() << ",\n";
+    out << "      \"euler_chi\": " << sp_chi << ",\n";
+    out << "      \"watertight\": " << (sp_wt ? "true" : "false") << ",\n";
+    out << "      \"max_abs_f\": " << json_num(sp_max_f) << ",\n";
+    out << "      \"min_normal_alignment\": " << json_num(sp_min_ndot) << ",\n";
+    out << "      \"surface_area\": " << json_num(sp_area) << ",\n";
+    out << "      \"rel_area_err\": " << json_num(std::abs(sp_area - sp_exact_area) / sp_exact_area) << ",\n";
+    out << "      \"signed_volume\": " << json_num(sp_vol) << ",\n";
+    out << "      \"rel_vol_err\": " << json_num(std::abs(sp_vol - sp_exact_vol) / sp_exact_vol) << ",\n";
+    out << "      \"extract_ms\": " << json_num(sp_ms) << "\n";
+    out << "    },\n";
+    out << "    \"torus_40x40x16\": {\n";
+    out << "      \"grid\": \"40x40x16\",\n";
+    out << "      \"vertices\": " << tor_mesh.vertices.size() << ",\n";
+    out << "      \"triangles\": " << tor_mesh.triangles.size() << ",\n";
+    out << "      \"euler_chi\": " << tor_chi << ",\n";
+    out << "      \"watertight\": " << (tor_wt ? "true" : "false") << ",\n";
+    out << "      \"max_abs_f\": " << json_num(tor_max_f) << ",\n";
+    out << "      \"min_normal_alignment\": " << json_num(tor_min_ndot) << ",\n";
+    out << "      \"surface_area\": " << json_num(tor_area) << ",\n";
+    out << "      \"rel_area_err\": " << json_num(std::abs(tor_area - tor_exact_area) / tor_exact_area) << ",\n";
+    out << "      \"signed_volume\": " << json_num(tor_vol) << ",\n";
+    out << "      \"rel_vol_err\": " << json_num(std::abs(tor_vol - tor_exact_vol) / tor_exact_vol) << ",\n";
+    out << "      \"extract_ms\": " << json_num(tor_ms) << "\n";
+    out << "    }\n";
     out << "  }\n";
     out << "}\n";
     out.close();
