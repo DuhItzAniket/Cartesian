@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Project Cartesian — Interactive Research Studio</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">xy</div>
+      <div class="brand-text">
+        <h1>Project Cartesian · Research Studio</h1>
+        <p>Certified Interval Geometry · Direct-Manipulation Symbolic Lab · Symplectic Physics</p>
+      </div>
+    </div>
+
+    <nav class="tab-nav" role="tablist" aria-label="Cartesian Research Labs">
+      <button class="tab-btn active" role="tab" aria-selected="true" data-tab="interval">
+        <span class="tab-idx">01</span> Certified Interval Plotter
+      </button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="grab">
+        <span class="tab-idx">02</span> Grab-and-Bend Symbolic Lab
+      </button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="pendulum">
+        <span class="tab-idx">03</span> Symplectic Pendulum Lab
+      </button>
+    </nav>
+
+    <div class="status-badge">ZERO-DEPS · PURE HTML5 / CANVAS</div>
+  </header>
+
+  <main class="workspace">
+    <!-- ================================================================
+         TAB 1: CERTIFIED INTERVAL-ARITHMETIC 2D IMPLICIT PLOTTER
+         ================================================================ -->
+    <section id="panel-interval" class="lab-panel active" role="tabpanel">
+      <div class="stage-card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Certified Interval-Arithmetic 2D Implicit Plotter</h2>
+            <div class="card-subtitle">Axis 1/2 (Abscissa &amp; Ordinate) — Recursive Quadtree Inclusion Proof</div>
+          </div>
+          <div class="legend-row">
+            <span class="legend-item"><span class="swatch" style="background:#38bdf8"></span> 0 &isin; F(B) Root Tile</span>
+            <span class="legend-item"><span class="swatch" style="background:rgba(59,130,246,0.35);border:1px solid #60a5fa"></span> Certified F &gt; 0</span>
+            <span class="legend-item"><span class="swatch" style="background:rgba(244,63,94,0.35);border:1px solid #fb7185"></span> Certified F &lt; 0</span>
+          </div>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="interval-canvas"></canvas>
+          <div id="interval-hud" class="canvas-overlay-hud">
+            Hover to inspect tile interval bound &middot; Drag to pan &middot; Scroll to zoom
+          </div>
+        </div>
+      </div>
+
+      <aside class="inspector-card">
+        <div class="card-header">
+          <h3 class="card-title">Interval Proof Inspector</h3>
+          <span class="card-subtitle">F(x, y) = 0</span>
+        </div>
+        <div class="inspector-body">
+          <div class="formula-box">
+            <div id="interval-formula" class="formula-main">(x^2 + y^2 - 9)^2 = 0</div>
+            <div id="interval-tokens" class="formula-tokens">OP:sq OP:- OP:+ OP:sq VAR:x OP:sq VAR:y INT:9</div>
+          </div>
+
+          <div>
+            <div class="section-label">Pathological &amp; Certified Presets</div>
+            <div class="preset-grid">
+              <button class="preset-btn active" data-preset="double-circle">
+                <span class="eq">(x&sup2; + y&sup2; - 9)&sup2; = 0</span>
+                <span class="desc">Non-negative double root (no sign change — Marching Squares fails!)</span>
+              </button>
+              <button class="preset-btn" data-preset="sin-xy">
+                <span class="eq">sin(x &middot; y) = 0</span>
+                <span class="desc">Infinite hyperbolic contour family + coordinate axes</span>
+              </button>
+              <button class="preset-btn" data-preset="isolated-point">
+                <span class="eq">x&sup2; + y&sup2; = 0</span>
+                <span class="desc">Isolated zero at origin (0, 0) — certified inclusion proof</span>
+              </button>
+              <button class="preset-btn" data-preset="lemniscate">
+                <span class="eq">(x&sup2; + y&sup2;)&sup2; - 9(x&sup2; - y&sup2;) = 0</span>
+                <span class="desc">Bernoulli lemniscate with self-intersection singularity</span>
+              </button>
+              <button class="preset-btn" data-preset="trig-lattice">
+                <span class="eq">sin(2x) + cos(2y) - 0.5 = 0</span>
+                <span class="desc">Periodic cellular contour lattice with mixed sign tiles</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <label class="toggle-row" for="interval-show-proof">
+              <span>Show Interval-Tile Proof Partition</span>
+              <input id="interval-show-proof" type="checkbox" checked />
+            </label>
+
+            <div class="slider-row">
+              <div class="slider-head">
+                <span>Quadtree Max Depth</span>
+                <span id="interval-depth-val" class="val">8 (256&times;256)</span>
+              </div>
+              <input id="interval-depth" type="range" min="5" max="9" step="1" value="8" />
+            </div>
+
+            <div class="btn-row">
+              <button id="interval-zoom-in" class="btn">Zoom In +</button>
+              <button id="interval-zoom-out" class="btn">Zoom Out &minus;</button>
+              <button id="interval-reset-view" class="btn primary">Reset View</button>
+            </div>
+          </div>
+
+          <div>
+            <div class="section-label">Certification Telemetry</div>
+            <div class="metrics-grid">
+              <div class="metric-tile">
+                <div class="m-label">Tiles Evaluated</div>
+                <div id="metric-tiles-eval" class="m-val">0</div>
+              </div>
+              <div class="metric-tile">
+                <div class="m-label">Pruned (Certified Empty)</div>
+                <div id="metric-tiles-pruned" class="m-val emerald">0</div>
+              </div>
+              <div class="metric-tile">
+                <div class="m-label">Active Root Tiles</div>
+                <div id="metric-tiles-root" class="m-val cyan">0</div>
+              </div>
+              <div class="metric-tile">
+                <div class="m-label">Subdivision Time</div>
+                <div id="metric-render-ms" class="m-val amber">0.0 ms</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="hint-note">
+            Every pruned tile is mathematically certified root-free because its interval image
+            <strong>F([x&#8320;,x&#8321;], [y&#8320;,y&#8321;])</strong> strictly excludes 0.
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <!-- ================================================================
+         TAB 2: LIVE BIDIRECTIONAL GRAB-AND-BEND CURVE MANIPULATION
+         ================================================================ -->
+    <section id="panel-grab" class="lab-panel" role="tabpanel">
+      <div class="stage-card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Bidirectional Grab-and-Bend Symbolic Lab</h2>
+            <div class="card-subtitle">Drag curve handles directly &mdash; damped Levenberg-Marquardt solves parameters live</div>
+          </div>
+          <div class="legend-row">
+            <span class="legend-item"><span class="swatch" style="background:#38bdf8"></span> Solved Curve</span>
+            <span class="legend-item"><span class="swatch" style="background:#f59e0b"></span> Draggable Handles</span>
+          </div>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="grab-canvas"></canvas>
+          <div id="grab-hud" class="canvas-overlay-hud">
+            Grab any glowing amber handle and drag to bend the curve &mdash; or adjust sliders on the right
+          </div>
+        </div>
+      </div>
+
+      <aside class="inspector-card">
+        <div class="card-header">
+          <h3 class="card-title">Live Symbolic Solver</h3>
+          <span class="card-subtitle">Canvas &harr; Parameters</span>
+        </div>
+        <div class="inspector-body">
+          <div class="formula-box">
+            <div id="grab-formula" class="formula-main">y = 2.00 &middot; sin(1.00 &middot; x) + 0.00</div>
+            <div id="grab-tokens" class="formula-tokens">OP:+ OP:* INT:2 OP:sin OP:* INT:1 VAR:x INT:0</div>
+          </div>
+
+          <div>
+            <div class="section-label">Parametric Curve Family</div>
+            <div class="preset-grid">
+              <button class="preset-btn active" data-family="sinusoid">
+                <span class="eq">y = a &middot; sin(b &middot; x) + c</span>
+                <span class="desc">Amplitude, frequency &amp; vertical offset nonlinear solver</span>
+              </button>
+              <button class="preset-btn" data-family="parabola">
+                <span class="eq">y = a &middot; (x - h)&sup2; + k</span>
+                <span class="desc">Vertex-form parabola with curvature &amp; vertex handles</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <div class="slider-row">
+              <div class="slider-head">
+                <span id="grab-p1-label">Amplitude (a)</span>
+                <span id="grab-p1-val" class="val">2.00</span>
+              </div>
+              <input id="grab-p1" type="range" min="-4" max="4" step="0.01" value="2" />
+            </div>
+
+            <div class="slider-row">
+              <div class="slider-head">
+                <span id="grab-p2-label">Frequency (b)</span>
+                <span id="grab-p2-val" class="val">1.00</span>
+              </div>
+              <input id="grab-p2" type="range" min="0.25" max="3.5" step="0.01" value="1" />
+            </div>
+
+            <div class="slider-row">
+              <div class="slider-head">
+                <span id="grab-p3-label">Offset (c)</span>
+                <span id="grab-p3-val" class="val">0.00</span>
+              </div>
+              <input id="grab-p3" type="range" min="-3.5" max="3.5" step="0.01" value="0" />
+            </div>
+
+            <label class="toggle-row" for="grab-pin-others">
+              <span>Pin Other Handles During Drag</span>
+              <input id="grab-pin-others" type="checkbox" checked />
+            </label>
+
+            <div class="btn-row">
+              <button id="grab-randomize" class="btn">Perturb</button>
+              <button id="grab-reset" class="btn primary">Reset Curve</button>
+            </div>
+          </div>
+
+          <div>
+            <div class="section-label">Solver Telemetry</div>
+            <div class="metrics-grid">
+              <div class="metric-tile">
+                <div class="m-label">Handle RMS Residual</div>
+                <div id="metric-grab-rms" class="m-val emerald">0.0000</div>
+              </div>
+              <div class="metric-tile">
+                <div class="m-label">LM Iterations</div>
+                <div id="metric-grab-iters" class="m-val cyan">0</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="hint-note">
+            Bidirectional coupling: dragging a handle invokes an analytical-Jacobian
+            <strong>Levenberg-Marquardt</strong> step, updating both the sliders and the
+            <strong>Implicate</strong> canonical Polish prefix tokens.
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <!-- ================================================================
+         TAB 3: NONLINEAR PENDULUM SYMPLECTIC PHASE-SPACE SIMULATOR
+         ================================================================ -->
+    <section id="panel-pendulum" class="lab-panel" role="tabpanel">
+      <div class="stage-card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Nonlinear Pendulum Symplectic Phase-Space &amp; Energy Lab</h2>
+            <div class="card-subtitle">Axis 3 (Applicate) &mdash; H(&theta;, p) = &frac12;p&sup2; + (g/L)(1 &minus; cos &theta;)</div>
+          </div>
+          <div class="legend-row">
+            <span class="legend-item"><span class="swatch" style="background:#38bdf8"></span> Symplectic St&ouml;rmer-Verlet</span>
+            <span class="legend-item"><span class="swatch" style="background:#fb7185"></span> Explicit Euler (Drifts!)</span>
+          </div>
+        </div>
+
+        <div class="physics-stage-grid">
+          <div class="sub-canvas-box">
+            <canvas id="pendulum-rig-canvas"></canvas>
+            <div class="sub-canvas-label">Physical Rig &theta;(t)</div>
+          </div>
+          <div class="sub-canvas-box">
+            <canvas id="pendulum-phase-canvas"></canvas>
+            <div class="sub-canvas-label">Phase Portrait (&theta;, p) &mdash; Click to Launch</div>
+          </div>
+          <div class="sub-canvas-box wide">
+            <canvas id="pendulum-energy-canvas"></canvas>
+            <div class="sub-canvas-label">Hamiltonian Energy Drift &Delta;E(t) = E(t) &minus; E(0)</div>
+          </div>
+        </div>
+      </div>
+
+      <aside class="inspector-card">
+        <div class="card-header">
+          <h3 class="card-title">Symplectic Integrator Controls</h3>
+          <span class="card-subtitle">Verlet vs Euler</span>
+        </div>
+        <div class="inspector-body">
+          <div class="btn-row">
+            <button id="pend-play-pause" class="btn primary">Pause</button>
+            <button id="pend-step" class="btn">Step +1</button>
+            <button id="pend-reset" class="btn">Reset</button>
+          </div>
+
+          <div class="control-group">
+            <div class="slider-row">
+              <div class="slider-head">
+                <span>Initial Angle (&theta;&#8320;)</span>
+                <span id="pend-theta0-val" class="val">2.10 rad</span>
+              </div>
+              <input id="pend-theta0" type="range" min="-3.05" max="3.05" step="0.01" value="2.10" />
+            </div>
+
+            <div class="slider-row">
+              <div class="slider-head">
+                <span>Initial Momentum (p&#8320;)</span>
+                <span id="pend-p0-val" class="val">0.00</span>
+              </div>
+              <input id="pend-p0" type="range" min="-6.0" max="6.0" step="0.05" value="0.00" />
+            </div>
+
+            <div class="slider-row">
+              <div class="slider-head">
+                <span>Timestep (&Delta;t)</span>
+                <span id="pend-dt-val" class="val">0.080 s</span>
+              </div>
+              <input id="pend-dt" type="range" min="0.01" max="0.20" step="0.005" value="0.08" />
+            </div>
+
+            <div class="slider-row">
+              <div class="slider-head">
+                <span>Gravity Ratio (g/L)</span>
+                <span id="pend-g-val" class="val">9.81 s&sup2;</span>
+              </div>
+              <input id="pend-g" type="range" min="1.0" max="20.0" step="0.1" value="9.81" />
+            </div>
+
+            <label class="toggle-row" for="pend-show-euler">
+              <span>Overlay Explicit Euler Comparison</span>
+              <input id="pend-show-euler" type="checkbox" checked />
+            </label>
+          </div>
+
+          <div>
+            <div class="section-label">Conservation Invariants</div>
+            <div class="metrics-grid">
+              <div class="metric-tile">
+                <div class="m-label">Sim Time t</div>
+                <div id="metric-pend-time" class="m-val">0.00 s</div>
+              </div>
+              <div class="metric-tile">
+                <div class="m-label">Initial Energy E&#8320;</div>
+                <div id="metric-pend-e0" class="m-val cyan">0.0000</div>
+              </div>
+              <div class="metric-tile">
+                <div class="m-label">Verlet |&Delta;E|</div>
+                <div id="metric-pend-verlet-drift" class="m-val emerald">0.00000</div>
+              </div>
+              <div class="metric-tile">
+                <div class="m-label">Euler |&Delta;E|</div>
+                <div id="metric-pend-euler-drift" class="m-val coral">0.00000</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="hint-note">
+            Symplectic <strong>St&ouml;rmer-Verlet</strong> preserves the canonical 2-form
+            <code>d&theta; &wedge; dp</code>, keeping Hamiltonian energy oscillation strictly bounded
+            even at large <strong>&Delta;t</strong> where Explicit Euler spirals outward uncontrollably.
+          </div>
+        </div>
+      </aside>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
