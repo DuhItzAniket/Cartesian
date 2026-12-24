@@ -1,4 +1,5 @@
 #include "cartesian/mesh_export.hpp"
+#include "cartesian/pde_maxwell2d.hpp"
 #include "cartesian/pde_quantum.hpp"
 #include "cartesian/pde_wave2d.hpp"
 #include "cartesian/symplectic.hpp"
@@ -387,6 +388,93 @@ int main() {
         require(vol_rel_err < 0.02, "Torus signed volume deviated > 2% from 2*pi^2*R*r^2");
         require(obj.find("o torus") != std::string::npos && stl.find("solid torus") != std::string::npos,
                 "Torus OBJ/STL export header missing");
+    }
+
+    // 8. Test 2D TMz Maxwell Yee-FDTD: PEC Cavity TM_{11} Resonance, Periodic Energy & Courant Guard
+    {
+        using namespace cartesian::applicate;
+        Maxwell2DConfig pec_cfg{
+            .nx = 64,
+            .ny = 64,
+            .lx = 1.0,
+            .ly = 1.0,
+            .epsilon = 1.0,
+            .mu = 1.0,
+            .bc = MaxwellBC2D::PEC,
+        };
+        MaxwellYee2D cav(pec_cfg);
+        cav.init_tm_mode(1, 1, 1.0);
+
+        // Verify Courant guard rejects unstable timesteps
+        const double bad_dt = 1.05 * cav.max_stable_dt();
+        require(!cav.is_courant_stable(bad_dt), "MaxwellYee2D failed to flag unstable Courant dt");
+        bool caught_cfl = false;
+        try {
+            cav.step(bad_dt);
+        } catch (const std::invalid_argument&) {
+            caught_cfl = true;
+        }
+        require(caught_cfl, "MaxwellYee2D::step did not throw on Courant violation");
+
+        const double dt = 0.5 * cav.max_stable_dt();
+        const auto res = cav.evolve(dt, 800);
+        const double rel_shadow = res.max_shadow_energy_drift / res.initial_shadow_energy;
+        const double rel_phys = res.max_energy_drift / res.initial_energy;
+
+        // Verify PEC cavity walls remain identically zero
+        for (size_t i = 0; i < cav.ez_nx(); ++i) {
+            require(cav.ez(i, 0) == 0.0 && cav.ez(i, cav.ez_ny() - 1) == 0.0, "PEC y-wall violated");
+        }
+        for (size_t j = 0; j < cav.ez_ny(); ++j) {
+            require(cav.ez(0, j) == 0.0 && cav.ez(cav.ez_nx() - 1, j) == 0.0, "PEC x-wall violated");
+        }
+
+        const double kx = std::numbers::pi / pec_cfg.lx;
+        const double ky = std::numbers::pi / pec_cfg.ly;
+        const double omega_num = MaxwellYee2D::discrete_yee_omega(kx, ky, cav.dx(), cav.dy(), dt, cav.wave_speed());
+        const double omega_exact = MaxwellYee2D::continuum_omega(kx, ky, cav.wave_speed());
+        const double rel_freq_err = std::abs(omega_num - omega_exact) / omega_exact;
+        const double cos_wt = std::cos(omega_num * res.final_time);
+
+        double max_mode_err = 0.0;
+        for (size_t j = 0; j < cav.ez_ny(); ++j) {
+            const double y = static_cast<double>(j) * cav.dy();
+            for (size_t i = 0; i < cav.ez_nx(); ++i) {
+                const double x = static_cast<double>(i) * cav.dx();
+                const double expected = std::sin(kx * x) * std::sin(ky * y) * cos_wt;
+                max_mode_err = std::max(max_mode_err, std::abs(cav.ez(i, j) - expected));
+            }
+        }
+
+        std::cout << "[Applicate C++23] 2D Maxwell Yee-FDTD PEC Cavity TM11 (800 steps, S="
+                  << res.courant_number << "): U0=" << res.initial_energy
+                  << " rel_U_drift=" << rel_phys << " rel_shadow_drift=" << rel_shadow
+                  << " omega_num=" << omega_num << " omega_exact=" << omega_exact
+                  << " rel_freq_err=" << rel_freq_err << " max_mode_err=" << max_mode_err << "\n";
+
+        require(res.courant_number > 0.0 && res.courant_number < 1.0, "Maxwell Courant number out of bounds");
+        require(rel_shadow < 1e-13, "Maxwell PEC shadow electromagnetic energy drift exceeded 1e-13");
+        require(rel_phys < 5e-3, "Maxwell PEC physical electromagnetic energy drift exceeded 5e-3");
+        require(max_mode_err < 1e-12, "Maxwell PEC TM11 standing mode error exceeded 1e-12");
+        require(rel_freq_err < 5e-3, "Maxwell PEC TM11 continuum resonance error exceeded 5e-3");
+
+        // Periodic Gaussian pulse electromagnetic energy conservation
+        Maxwell2DConfig per_cfg{
+            .nx = 48,
+            .ny = 48,
+            .lx = 2.0,
+            .ly = 2.0,
+            .epsilon = 1.5,
+            .mu = 0.8,
+            .bc = MaxwellBC2D::Periodic,
+        };
+        MaxwellYee2D per(per_cfg);
+        per.init_gaussian_ez(1.0, 1.0, 0.2, 1.0);
+        const auto pres = per.evolve(0.45 * per.max_stable_dt(), 400);
+        const double per_rel_shadow = pres.max_shadow_energy_drift / pres.initial_shadow_energy;
+        std::cout << "[Applicate C++23] 2D Maxwell Yee-FDTD Periodic Pulse (400 steps): rel_shadow_drift="
+                  << per_rel_shadow << "\n";
+        require(per_rel_shadow < 1e-13, "Maxwell Periodic shadow electromagnetic energy drift exceeded 1e-13");
     }
 
     return 0;
