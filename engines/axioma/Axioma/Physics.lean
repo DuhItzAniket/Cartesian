@@ -61,4 +61,374 @@ theorem invariant_preserved_n_steps {S : Type} (step : S → S) (H : S → Int)
       rw [hStep]
       exact ih s0
 
+/-!
+  ### Discrete Symplectic & Time-Reversal Symmetry Theorems
+  Formally verifies the structural invariants underlying `Applicate`'s Leapfrog and Yoshida
+  symplectic integrators: composition of invariant-preserving maps, involution-conjugated
+  time reversal (`R ∘ step^n ∘ R = step_inv^n`), exact forward-reverse return, and
+  exact preservation of the 2D canonical symplectic 2-form `ω(u, v) = q₁p₂ - p₁q₂`.
+-/
+
+/-- Helper lemma: unfolding one step from the inner argument of `Nat.repeat`. -/
+theorem repeat_succ_apply {S : Type} (f : S → S) :
+    ∀ (n : Nat) (x : S), Nat.repeat f (n + 1) x = Nat.repeat f n (f x) := by
+  intro n
+  induction n with
+  | zero =>
+      intro x
+      rfl
+  | succ k ih =>
+      intro x
+      change f (Nat.repeat f (k + 1) x) = f (Nat.repeat f k (f x))
+      rw [ih x]
+
+/-- Composing two invariant-preserving maps preserves the invariant `H`. -/
+theorem invariant_preserved_comp {S : Type} (f g : S → S) (H : S → Int)
+    (hf : ∀ s, H (f s) = H s) (hg : ∀ s, H (g s) = H s) :
+    ∀ s, H (g (f s)) = H s := by
+  intro s
+  rw [hg, hf]
+
+/-- Iterating a composition of invariant-preserving canonical maps preserves `H` for all `n`. -/
+theorem invariant_preserved_comp_n_steps {S : Type} (f g : S → S) (H : S → Int)
+    (hf : ∀ s, H (f s) = H s) (hg : ∀ s, H (g s) = H s) :
+    ∀ (n : Nat) (s0 : S), H (Nat.repeat (fun s => g (f s)) n s0) = H s0 :=
+  invariant_preserved_n_steps (fun s => g (f s)) H (invariant_preserved_comp f g H hf hg)
+
+/-- Involution Conjugacy Theorem (n steps):
+    If `R` conjugates `step` to `step_inv` (`R (step s) = step_inv (R s)`),
+    then `R` intertwines `n`-step trajectories: `R (step^n s0) = step_inv^n (R s0)`. -/
+theorem involution_conjugates_repeat {S : Type} (R step step_inv : S → S)
+    (hConj : ∀ s, R (step s) = step_inv (R s)) :
+    ∀ (n : Nat) (s0 : S), R (Nat.repeat step n s0) = Nat.repeat step_inv n (R s0) := by
+  intro n
+  induction n with
+  | zero =>
+      intro s0
+      rfl
+  | succ k ih =>
+      intro s0
+      change R (step (Nat.repeat step k s0)) = step_inv (Nat.repeat step_inv k (R s0))
+      rw [hConj, ih s0]
+
+/-- Sandwich Form of Time-Reversal Symmetry:
+    For an involution `R` (`R (R s) = s`) conjugating `step` to `step_inv`,
+    `R (step^n (R s0)) = step_inv^n s0` for every trajectory length `n`. -/
+theorem involution_conjugates_repeat_sandwich {S : Type} (R step step_inv : S → S)
+    (hInv : ∀ s, R (R s) = s)
+    (hConj : ∀ s, R (step s) = step_inv (R s)) :
+    ∀ (n : Nat) (s0 : S), R (Nat.repeat step n (R s0)) = Nat.repeat step_inv n s0 := by
+  intro n s0
+  rw [involution_conjugates_repeat R step step_inv hConj n (R s0), hInv s0]
+
+/-- If `step_inv` is a left inverse of `step`, then `step_inv^n (step^n s0) = s0`. -/
+theorem repeat_left_inv {S : Type} (step step_inv : S → S)
+    (hLeftInv : ∀ s, step_inv (step s) = s) :
+    ∀ (n : Nat) (s0 : S), Nat.repeat step_inv n (Nat.repeat step n s0) = s0 := by
+  intro n
+  induction n with
+  | zero =>
+      intro s0
+      rfl
+  | succ k ih =>
+      intro s0
+      rw [repeat_succ_apply step_inv k (Nat.repeat step (k + 1) s0)]
+      change Nat.repeat step_inv k (step_inv (step (Nat.repeat step k s0))) = s0
+      rw [hLeftInv, ih s0]
+
+/-- Exact Time-Reversal Return Theorem:
+    Evolving forward `n` steps, applying time-reversal `R`, evolving `n` steps again,
+    and applying `R` returns identically to the initial state `s0`. -/
+theorem time_reversal_exact_return {S : Type} (R step step_inv : S → S)
+    (hInv : ∀ s, R (R s) = s)
+    (hConj : ∀ s, R (step s) = step_inv (R s))
+    (hLeftInv : ∀ s, step_inv (step s) = s) :
+    ∀ (n : Nat) (s0 : S), R (Nat.repeat step n (R (Nat.repeat step n s0))) = s0 := by
+  intro n s0
+  rw [involution_conjugates_repeat_sandwich R step step_inv hInv hConj n (Nat.repeat step n s0)]
+  exact repeat_left_inv step step_inv hLeftInv n s0
+
+/-- Time-Reversed Energy Conservation:
+    If `H` is invariant under involution `R` and preserved by `step`,
+    then `H` is automatically preserved across arbitrarily many steps of `step_inv`. -/
+theorem invariant_preserved_time_reversed {S : Type} (R step step_inv : S → S) (H : S → Int)
+    (hInv : ∀ s, R (R s) = s)
+    (hConj : ∀ s, R (step s) = step_inv (R s))
+    (hHR : ∀ s, H (R s) = H s)
+    (hStep : ∀ s, H (step s) = H s) :
+    ∀ (n : Nat) (s0 : S), H (Nat.repeat step_inv n s0) = H s0 := by
+  intro n s0
+  rw [← involution_conjugates_repeat_sandwich R step step_inv hInv hConj n s0]
+  rw [hHR, invariant_preserved_n_steps step H hStep n (R s0), hHR]
+
+/-- Discrete 2D canonical phase-space point `(q, p)`. -/
+structure Phase2D where
+  q : Int
+  p : Int
+  deriving DecidableEq, Repr
+
+/-- Canonical symplectic 2-form `ω(u, v) = u.q * v.p - u.p * v.q` (oriented phase-space area). -/
+def symplecticForm (u v : Phase2D) : Int :=
+  u.q * v.p - u.p * v.q
+
+/-- Linear canonical Kick shear `(q, p) ↦ (q, p + k * q)`. -/
+def kickMap (k : Int) (u : Phase2D) : Phase2D :=
+  ⟨u.q, u.p + k * u.q⟩
+
+/-- Linear canonical Drift shear `(q, p) ↦ (q + d * p, p)`. -/
+def driftMap (d : Int) (u : Phase2D) : Phase2D :=
+  ⟨u.q + d * u.p, u.p⟩
+
+/-- Symmetric Kick-Drift-Kick Leapfrog (Störmer-Verlet) step on linear phase space. -/
+def leapfrogStep (k d : Int) (u : Phase2D) : Phase2D :=
+  kickMap k (driftMap d (kickMap k u))
+
+/-- Momentum reversal involution `R(q, p) = (q, -p)`. -/
+def Phase2D.timeReverse (u : Phase2D) : Phase2D :=
+  ⟨u.q, -u.p⟩
+
+theorem kickMap_preserves_symplecticForm (k : Int) (u v : Phase2D) :
+    symplecticForm (kickMap k u) (kickMap k v) = symplecticForm u v := by
+  simp only [symplecticForm, kickMap]
+  grind
+
+theorem driftMap_preserves_symplecticForm (d : Int) (u v : Phase2D) :
+    symplecticForm (driftMap d u) (driftMap d v) = symplecticForm u v := by
+  simp only [symplecticForm, driftMap]
+  grind
+
+theorem leapfrogStep_preserves_symplecticForm (k d : Int) (u v : Phase2D) :
+    symplecticForm (leapfrogStep k d u) (leapfrogStep k d v) = symplecticForm u v := by
+  unfold leapfrogStep
+  rw [kickMap_preserves_symplecticForm, driftMap_preserves_symplecticForm, kickMap_preserves_symplecticForm]
+
+/-- Discrete Liouville Theorem: `n` iterations of Leapfrog preserve phase-space area identically. -/
+theorem leapfrogStep_n_preserves_symplecticForm (k d : Int) :
+    ∀ (n : Nat) (u v : Phase2D),
+      symplecticForm (Nat.repeat (leapfrogStep k d) n u) (Nat.repeat (leapfrogStep k d) n v) =
+      symplecticForm u v := by
+  intro n
+  induction n with
+  | zero =>
+      intro u v
+      rfl
+  | succ m ih =>
+      intro u v
+      change symplecticForm (leapfrogStep k d (Nat.repeat (leapfrogStep k d) m u))
+                            (leapfrogStep k d (Nat.repeat (leapfrogStep k d) m v)) =
+             symplecticForm u v
+      rw [leapfrogStep_preserves_symplecticForm, ih u v]
+
+theorem phase2D_timeReverse_involutive (u : Phase2D) :
+    u.timeReverse.timeReverse = u := by
+  cases u with
+  | mk q p =>
+      simp only [Phase2D.timeReverse]
+      grind
+
+theorem leapfrogStep_time_reversal_conjugacy (k d : Int) (u : Phase2D) :
+    (leapfrogStep k d u).timeReverse = leapfrogStep (-k) (-d) u.timeReverse := by
+  cases u with
+  | mk q p =>
+      simp only [leapfrogStep, kickMap, driftMap, Phase2D.timeReverse]
+      grind
+
+theorem leapfrogStep_left_inverse (k d : Int) (u : Phase2D) :
+    leapfrogStep (-k) (-d) (leapfrogStep k d u) = u := by
+  cases u with
+  | mk q p =>
+      simp only [leapfrogStep, kickMap, driftMap]
+      grind
+
+/-- Concrete instantiation: Kick-Drift-Kick Leapfrog exhibits exact n-step time-reversal return. -/
+theorem leapfrogStep_exact_time_reversal (k d : Int) (n : Nat) (u0 : Phase2D) :
+    (Nat.repeat (leapfrogStep k d) n (Nat.repeat (leapfrogStep k d) n u0).timeReverse).timeReverse = u0 :=
+  time_reversal_exact_return
+    Phase2D.timeReverse
+    (leapfrogStep k d)
+    (leapfrogStep (-k) (-d))
+    phase2D_timeReverse_involutive
+    (leapfrogStep_time_reversal_conjugacy k d)
+    (leapfrogStep_left_inverse k d)
+    n u0
+
+/-!
+  ### 2D/4D Quadratic Form & Minkowski Spacetime Discrete Symmetry Invariants (`P`, `T`, `PT`)
+  Formally proves exact algebraic invariance of diagonal quadratic forms and the 4D
+  Euclidean & Minkowski spacetime intervals used by `Spissitude` (Axis 4) under discrete
+  reflections, spatial parity `P`, time reversal `T`, and combined `PT` symmetry.
+-/
+
+/-- 2D discrete vector. -/
+structure Vec2 where
+  x : Int
+  y : Int
+  deriving DecidableEq, Repr
+
+/-- General diagonal 2D quadratic form `Q_{a,b}(x, y) = a x² + b y²`. -/
+def quadForm2D (a b : Int) (v : Vec2) : Int :=
+  a * (v.x * v.x) + b * (v.y * v.y)
+
+def Vec2.reflectX (v : Vec2) : Vec2 := ⟨-v.x, v.y⟩
+def Vec2.reflectY (v : Vec2) : Vec2 := ⟨v.x, -v.y⟩
+def Vec2.reflectOrigin (v : Vec2) : Vec2 := ⟨-v.x, -v.y⟩
+def Vec2.swap (v : Vec2) : Vec2 := ⟨v.y, v.x⟩
+
+theorem Vec2.reflectX_involutive (v : Vec2) : v.reflectX.reflectX = v := by
+  cases v; simp only [Vec2.reflectX]; grind
+
+theorem Vec2.reflectY_involutive (v : Vec2) : v.reflectY.reflectY = v := by
+  cases v; simp only [Vec2.reflectY]; grind
+
+theorem Vec2.reflectOrigin_involutive (v : Vec2) : v.reflectOrigin.reflectOrigin = v := by
+  cases v; simp only [Vec2.reflectOrigin]; grind
+
+theorem Vec2.swap_involutive (v : Vec2) : v.swap.swap = v := by
+  cases v; rfl
+
+theorem quadForm2D_invariant_reflectX (a b : Int) (v : Vec2) :
+    quadForm2D a b v.reflectX = quadForm2D a b v := by
+  simp only [quadForm2D, Vec2.reflectX]; grind
+
+theorem quadForm2D_invariant_reflectY (a b : Int) (v : Vec2) :
+    quadForm2D a b v.reflectY = quadForm2D a b v := by
+  simp only [quadForm2D, Vec2.reflectY]; grind
+
+theorem quadForm2D_invariant_reflectOrigin (a b : Int) (v : Vec2) :
+    quadForm2D a b v.reflectOrigin = quadForm2D a b v := by
+  simp only [quadForm2D, Vec2.reflectOrigin]; grind
+
+theorem quadForm2D_isotropic_invariant_swap (a : Int) (v : Vec2) :
+    quadForm2D a a v.swap = quadForm2D a a v := by
+  simp only [quadForm2D, Vec2.swap]; grind
+
+/-- 4D discrete vector matching `CartesianVec4` convention: `(x, y, z, w)` with `w = c*t`. -/
+structure Vec4 where
+  x : Int
+  y : Int
+  z : Int
+  w : Int
+  deriving DecidableEq, Repr
+
+/-- 4D Euclidean quadratic form `x² + y² + z² + w²` (preserved by SO(4) and reflections). -/
+def euclideanNormSq4D (v : Vec4) : Int :=
+  v.x * v.x + v.y * v.y + v.z * v.z + v.w * v.w
+
+/-- 4D Minkowski spacetime interval squared `-(ct)² + x² + y² + z²` with signature `(-, +, +, +)`. -/
+def minkowskiNormSq (v : Vec4) : Int :=
+  -(v.w * v.w) + v.x * v.x + v.y * v.y + v.z * v.z
+
+/-- 4D Minkowski bilinear inner product `η(u, v) = -u_w v_w + u_x v_x + u_y v_y + u_z v_z`. -/
+def minkowskiDot (u v : Vec4) : Int :=
+  -(u.w * v.w) + u.x * v.x + u.y * v.y + u.z * v.z
+
+/-- Spatial parity inversion `P : (x, y, z, ct) ↦ (-x, -y, -z, ct)`. -/
+def Vec4.parity (v : Vec4) : Vec4 := ⟨-v.x, -v.y, -v.z, v.w⟩
+
+/-- Time reversal `T : (x, y, z, ct) ↦ (x, y, z, -ct)`. -/
+def Vec4.timeReversal (v : Vec4) : Vec4 := ⟨v.x, v.y, v.z, -v.w⟩
+
+/-- Combined spacetime inversion `PT : (x, y, z, ct) ↦ (-x, -y, -z, -ct)`. -/
+def Vec4.parityTime (v : Vec4) : Vec4 := ⟨-v.x, -v.y, -v.z, -v.w⟩
+
+/-- Individual 4D coordinate reflections. -/
+def Vec4.reflectX (v : Vec4) : Vec4 := ⟨-v.x, v.y, v.z, v.w⟩
+def Vec4.reflectY (v : Vec4) : Vec4 := ⟨v.x, -v.y, v.z, v.w⟩
+def Vec4.reflectZ (v : Vec4) : Vec4 := ⟨v.x, v.y, -v.z, v.w⟩
+def Vec4.reflectW (v : Vec4) : Vec4 := ⟨v.x, v.y, v.z, -v.w⟩
+
+theorem Vec4.parity_involutive (v : Vec4) : v.parity.parity = v := by
+  cases v; simp only [Vec4.parity]; grind
+
+theorem Vec4.timeReversal_involutive (v : Vec4) : v.timeReversal.timeReversal = v := by
+  cases v; simp only [Vec4.timeReversal]; grind
+
+theorem Vec4.parityTime_involutive (v : Vec4) : v.parityTime.parityTime = v := by
+  cases v; simp only [Vec4.parityTime]; grind
+
+/-- `P` and `T` commute and generate `PT` (Klein four-group `ℤ₂ × ℤ₂`). -/
+theorem Vec4.parity_comp_timeReversal (v : Vec4) :
+    v.timeReversal.parity = v.parityTime := by
+  cases v; rfl
+
+theorem Vec4.timeReversal_comp_parity (v : Vec4) :
+    v.parity.timeReversal = v.parityTime := by
+  cases v; rfl
+
+theorem Vec4.parity_timeReversal_comm (v : Vec4) :
+    v.timeReversal.parity = v.parity.timeReversal := by
+  cases v; rfl
+
+/-- Exact invariance of the 4D Minkowski spacetime norm under `P`, `T`, `PT`, and axial reflections. -/
+theorem minkowskiNormSq_invariant_parity (v : Vec4) :
+    minkowskiNormSq v.parity = minkowskiNormSq v := by
+  simp only [minkowskiNormSq, Vec4.parity]; grind
+
+theorem minkowskiNormSq_invariant_timeReversal (v : Vec4) :
+    minkowskiNormSq v.timeReversal = minkowskiNormSq v := by
+  simp only [minkowskiNormSq, Vec4.timeReversal]; grind
+
+theorem minkowskiNormSq_invariant_parityTime (v : Vec4) :
+    minkowskiNormSq v.parityTime = minkowskiNormSq v := by
+  simp only [minkowskiNormSq, Vec4.parityTime]; grind
+
+theorem minkowskiNormSq_invariant_reflectX (v : Vec4) :
+    minkowskiNormSq v.reflectX = minkowskiNormSq v := by
+  simp only [minkowskiNormSq, Vec4.reflectX]; grind
+
+theorem minkowskiNormSq_invariant_reflectY (v : Vec4) :
+    minkowskiNormSq v.reflectY = minkowskiNormSq v := by
+  simp only [minkowskiNormSq, Vec4.reflectY]; grind
+
+theorem minkowskiNormSq_invariant_reflectZ (v : Vec4) :
+    minkowskiNormSq v.reflectZ = minkowskiNormSq v := by
+  simp only [minkowskiNormSq, Vec4.reflectZ]; grind
+
+theorem minkowskiNormSq_invariant_reflectW (v : Vec4) :
+    minkowskiNormSq v.reflectW = minkowskiNormSq v := by
+  simp only [minkowskiNormSq, Vec4.reflectW]; grind
+
+/-- Exact invariance of the 4D Minkowski bilinear inner product under `P`, `T`, and `PT`. -/
+theorem minkowskiDot_invariant_parity (u v : Vec4) :
+    minkowskiDot u.parity v.parity = minkowskiDot u v := by
+  simp only [minkowskiDot, Vec4.parity]; grind
+
+theorem minkowskiDot_invariant_timeReversal (u v : Vec4) :
+    minkowskiDot u.timeReversal v.timeReversal = minkowskiDot u v := by
+  simp only [minkowskiDot, Vec4.timeReversal]; grind
+
+theorem minkowskiDot_invariant_parityTime (u v : Vec4) :
+    minkowskiDot u.parityTime v.parityTime = minkowskiDot u v := by
+  simp only [minkowskiDot, Vec4.parityTime]; grind
+
+/-- Exact invariance of the 4D Euclidean norm squared under `P`, `T`, `PT`, and axial reflections. -/
+theorem euclideanNormSq4D_invariant_parity (v : Vec4) :
+    euclideanNormSq4D v.parity = euclideanNormSq4D v := by
+  simp only [euclideanNormSq4D, Vec4.parity]; grind
+
+theorem euclideanNormSq4D_invariant_timeReversal (v : Vec4) :
+    euclideanNormSq4D v.timeReversal = euclideanNormSq4D v := by
+  simp only [euclideanNormSq4D, Vec4.timeReversal]; grind
+
+theorem euclideanNormSq4D_invariant_parityTime (v : Vec4) :
+    euclideanNormSq4D v.parityTime = euclideanNormSq4D v := by
+  simp only [euclideanNormSq4D, Vec4.parityTime]; grind
+
+theorem euclideanNormSq4D_invariant_reflectX (v : Vec4) :
+    euclideanNormSq4D v.reflectX = euclideanNormSq4D v := by
+  simp only [euclideanNormSq4D, Vec4.reflectX]; grind
+
+theorem euclideanNormSq4D_invariant_reflectY (v : Vec4) :
+    euclideanNormSq4D v.reflectY = euclideanNormSq4D v := by
+  simp only [euclideanNormSq4D, Vec4.reflectY]; grind
+
+theorem euclideanNormSq4D_invariant_reflectZ (v : Vec4) :
+    euclideanNormSq4D v.reflectZ = euclideanNormSq4D v := by
+  simp only [euclideanNormSq4D, Vec4.reflectZ]; grind
+
+theorem euclideanNormSq4D_invariant_reflectW (v : Vec4) :
+    euclideanNormSq4D v.reflectW = euclideanNormSq4D v := by
+  simp only [euclideanNormSq4D, Vec4.reflectW]; grind
+
 end Axioma
+
