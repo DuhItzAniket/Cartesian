@@ -97,7 +97,7 @@
   <text x="642.50" y="112.84" text-anchor="middle" class="val-label" style="fill:#D55E00;">1.40</text>
   <text x="672.50" y="112.85" text-anchor="middle" class="val-label" style="fill:#4B5563;">1.40</text>
   <text x="657.50" y="388" text-anchor="middle" class="axis-label">Euler</text>
-  <text x="657.50" y="402" text-anchor="middle" class="tick-label">58.4M/s</text>
+  <text x="657.50" y="402" text-anchor="middle" class="tick-label">59.7M/s</text>
   <rect x="714.50" y="223.10" width="26.00" height="148.90" fill="#E69F00" rx="2"/>
   <rect x="744.50" y="274.30" width="26.00" height="97.70" fill="#E69F00" fill-opacity="0.45" stroke="#E69F00" stroke-width="1.2" rx="2"/>
   <text x="727.50" y="218.10" text-anchor="middle" class="val-label" style="fill:#E69F00;">5.0&#215;10<tspan baseline-shift="super" font-size="75%">-6</tspan></text>
@@ -109,13 +109,13 @@
   <text x="812.50" y="325.63" text-anchor="middle" class="val-label" style="fill:#CC79A7;">1.4&#215;10<tspan baseline-shift="super" font-size="75%">-11</tspan></text>
   <text x="842.50" y="326.89" text-anchor="middle" class="val-label" style="fill:#4B5563;">1.2&#215;10<tspan baseline-shift="super" font-size="75%">-11</tspan></text>
   <text x="827.50" y="388" text-anchor="middle" class="axis-label">RK4</text>
-  <text x="827.50" y="402" text-anchor="middle" class="tick-label">16.0M/s</text>
+  <text x="827.50" y="402" text-anchor="middle" class="tick-label">16.1M/s</text>
   <rect x="884.50" y="327.81" width="26.00" height="44.19" fill="#0072B2" rx="2"/>
   <rect x="914.50" y="350.89" width="26.00" height="21.11" fill="#0072B2" fill-opacity="0.45" stroke="#0072B2" stroke-width="1.2" rx="2"/>
   <text x="897.50" y="322.81" text-anchor="middle" class="val-label" style="fill:#0072B2;">1.9&#215;10<tspan baseline-shift="super" font-size="75%">-11</tspan></text>
   <text x="927.50" y="345.89" text-anchor="middle" class="val-label" style="fill:#4B5563;">1.2&#215;10<tspan baseline-shift="super" font-size="75%">-12</tspan></text>
   <text x="912.50" y="388" text-anchor="middle" class="axis-label">Yoshida-4</text>
-  <text x="912.50" y="402" text-anchor="middle" class="tick-label">12.0M/s</text>
+  <text x="912.50" y="402" text-anchor="middle" class="tick-label">12.1M/s</text>
   <rect x="765" y="92" width="180" height="44" rx="4" fill="#FFFFFF" fill-opacity="0.95" stroke="#D1D5DB" stroke-width="1"/>
   <rect x="775" y="102" width="12" height="10" fill="#0072B2" rx="1"/>
   <text x="793" y="111" class="legend-text">Max Drift (bounded)</text>

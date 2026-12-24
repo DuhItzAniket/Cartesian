@@ -6,6 +6,7 @@
 //!   - Ablation 2: Fidget Spatial Tape Specialization (`Abscissa` + `Ordinate`)
 //!   - Ablation 3: Bidirectional Differentiable Direct Manipulation (`Ordinate` LM)
 //!   - Benchmark 4: Zero-Copy Rust vs C++23 SSA Tape Throughput & Rust Synthetic Dataset Generation
+//!   - Benchmark 5: Parametric Differential Geometry & Complex Analysis / Domain Coloring
 
 use std::fs;
 use std::hint::black_box;
@@ -15,10 +16,14 @@ use std::process::{Command, Stdio};
 use std::time::Instant;
 
 use abscissa::{
-    CartesianTapeView, CostModel, DatasetGenConfig, DatasetGenerator, Expr, Interval, Tape,
-    parse_expr, parse_implicit, simplify_certified,
+    CartesianTapeView, Complex64, CostModel, DatasetGenConfig, DatasetGenerator, Expr, Interval,
+    ParametricSurface3D, Tape, check_cauchy_riemann, parse_expr, parse_implicit,
+    simplify_certified, winding_number_zeros_minus_poles,
 };
-use ordinate::{CellClass, CertifiedPlotResult, QuadCell, certified_plot_2d, solve_direct_manipulation};
+use ordinate::{
+    CellClass, CertifiedPlotResult, QuadCell, SingularityKind, certified_plot_2d,
+    complex_domain_plot, solve_direct_manipulation,
+};
 
 unsafe extern "C" {
     fn cartesian_applicate_eval_scalar(
@@ -1056,6 +1061,337 @@ fn run_benchmark_4() -> (Vec<TapeThroughputRow>, Vec<DatasetThroughputRow>) {
 }
 
 // ============================================================================
+// Benchmark 5: Parametric Differential Geometry & Complex Analysis
+// ============================================================================
+
+struct DiffGeomBenchRow {
+    surface: &'static str,
+    max_metric_err: f64,
+    max_gaussian_curvature_err: f64,
+    max_mean_curvature_err: f64,
+    area_rel_err: Option<f64>,
+    num_evals: usize,
+    elapsed_ms: f64,
+    million_evals_per_sec: f64,
+}
+
+struct ComplexBenchRow {
+    name: &'static str,
+    expression: &'static str,
+    cauchy_riemann_residual: f64,
+    is_holomorphic: bool,
+    winding_exact: f64,
+    winding_measured: f64,
+    winding_abs_err: f64,
+    domain_plot_grid: usize,
+    domain_plot_ms: f64,
+    million_pixels_per_sec: f64,
+    detected_zeros: usize,
+    detected_poles: usize,
+    max_singularity_pos_err: f64,
+}
+
+fn run_benchmark_5() -> (Vec<DiffGeomBenchRow>, Vec<ComplexBenchRow>) {
+    println!("\n=== Benchmark 5: Differential Geometry & Complex Analysis ===");
+    let num_evals = 200_000usize;
+    let mut dg_rows = Vec::with_capacity(3);
+
+    // 1. Unit Sphere: r(u, v) = (sin(u)*cos(v), sin(u)*sin(v), cos(u))
+    {
+        let sphere = ParametricSurface3D::new(
+            parse_expr("sin(u) * cos(v)").unwrap(),
+            parse_expr("sin(u) * sin(v)").unwrap(),
+            parse_expr("cos(u)").unwrap(),
+            "u",
+            "v",
+        );
+        let (_form, metric) = sphere.compile_metric();
+        let mut max_m = 0.0f64;
+        let mut max_k = 0.0f64;
+        let mut max_h = 0.0f64;
+        for iu in 1..10 {
+            let u = 0.25 * (iu as f64);
+            for iv in 0..8 {
+                let v = 0.7 * (iv as f64);
+                let s = metric.eval(u, v);
+                let sin2 = u.sin() * u.sin();
+                max_m = max_m
+                    .max((s.e - 1.0).abs())
+                    .max(s.f.abs())
+                    .max((s.g - sin2).abs());
+                max_k = max_k.max((s.gaussian_curvature - 1.0).abs());
+                max_h = max_h.max((s.mean_curvature.abs() - 1.0).abs());
+            }
+        }
+        let area = metric.integrate_surface_area(
+            (0.0, std::f64::consts::PI),
+            (0.0, std::f64::consts::TAU),
+            128,
+            128,
+        );
+        let exact_area = 4.0 * std::f64::consts::PI;
+        let area_rel_err = (area - exact_area).abs() / exact_area;
+
+        let t0 = Instant::now();
+        let mut acc = 0.0f64;
+        for i in 0..num_evals {
+            let u = 0.3 + 2.5 * ((i & 1023) as f64) / 1024.0;
+            let v = 6.0 * (((i * 7) & 1023) as f64) / 1024.0;
+            acc += metric.eval(u, v).gaussian_curvature;
+        }
+        black_box(acc);
+        let elapsed_ms = t0.elapsed().as_secs_f64() * 1e3;
+        let meps = (num_evals as f64) / (elapsed_ms * 1e3);
+
+        assert!(max_k < 1e-11 && max_h < 1e-11 && area_rel_err < 1e-4);
+        println!(
+            "  DiffGeom {:<22} | max_K_err {:.2e} | max_H_err {:.2e} | area_err {:.2e} | {:.3} M evals/s",
+            "unit_sphere", max_k, max_h, area_rel_err, meps
+        );
+        dg_rows.push(DiffGeomBenchRow {
+            surface: "unit_sphere",
+            max_metric_err: max_m,
+            max_gaussian_curvature_err: max_k,
+            max_mean_curvature_err: max_h,
+            area_rel_err: Some(area_rel_err),
+            num_evals,
+            elapsed_ms,
+            million_evals_per_sec: meps,
+        });
+    }
+
+    // 2. Torus (R=3, r=1)
+    {
+        let torus = ParametricSurface3D::new(
+            parse_expr("(3 + cos(u)) * cos(v)").unwrap(),
+            parse_expr("(3 + cos(u)) * sin(v)").unwrap(),
+            parse_expr("sin(u)").unwrap(),
+            "u",
+            "v",
+        );
+        let (_form, metric) = torus.compile_metric();
+        let mut max_m = 0.0f64;
+        let mut max_k = 0.0f64;
+        let mut max_h = 0.0f64;
+        for iu in 0..10 {
+            let u = 0.6 * (iu as f64);
+            for iv in 0..8 {
+                let v = 0.75 * (iv as f64);
+                let s = metric.eval(u, v);
+                let ring = 3.0 + u.cos();
+                let exp_k = u.cos() / ring;
+                let exp_h_abs = ((3.0 + 2.0 * u.cos()) / (2.0 * ring)).abs();
+                max_m = max_m
+                    .max((s.e - 1.0).abs())
+                    .max(s.f.abs())
+                    .max((s.g - ring * ring).abs());
+                max_k = max_k.max((s.gaussian_curvature - exp_k).abs());
+                max_h = max_h.max((s.mean_curvature.abs() - exp_h_abs).abs());
+            }
+        }
+        let area = metric.integrate_surface_area(
+            (0.0, std::f64::consts::TAU),
+            (0.0, std::f64::consts::TAU),
+            96,
+            96,
+        );
+        let exact_area = 4.0 * std::f64::consts::PI * std::f64::consts::PI * 3.0;
+        let area_rel_err = (area - exact_area).abs() / exact_area;
+
+        let t0 = Instant::now();
+        let mut acc = 0.0f64;
+        for i in 0..num_evals {
+            let u = 6.0 * ((i & 1023) as f64) / 1024.0;
+            let v = 6.0 * (((i * 7) & 1023) as f64) / 1024.0;
+            acc += metric.eval(u, v).gaussian_curvature;
+        }
+        black_box(acc);
+        let elapsed_ms = t0.elapsed().as_secs_f64() * 1e3;
+        let meps = (num_evals as f64) / (elapsed_ms * 1e3);
+
+        assert!(max_k < 1e-11 && max_h < 1e-11 && area_rel_err < 1e-6);
+        println!(
+            "  DiffGeom {:<22} | max_K_err {:.2e} | max_H_err {:.2e} | area_err {:.2e} | {:.3} M evals/s",
+            "torus_R3_r1", max_k, max_h, area_rel_err, meps
+        );
+        dg_rows.push(DiffGeomBenchRow {
+            surface: "torus_R3_r1",
+            max_metric_err: max_m,
+            max_gaussian_curvature_err: max_k,
+            max_mean_curvature_err: max_h,
+            area_rel_err: Some(area_rel_err),
+            num_evals,
+            elapsed_ms,
+            million_evals_per_sec: meps,
+        });
+    }
+
+    // 3. Hyperbolic Paraboloid: r(u, v) = (u, v, u * v)
+    {
+        let saddle = ParametricSurface3D::new(
+            parse_expr("u").unwrap(),
+            parse_expr("v").unwrap(),
+            parse_expr("u * v").unwrap(),
+            "u",
+            "v",
+        );
+        let (_form, metric) = saddle.compile_metric();
+        let mut max_m = 0.0f64;
+        let mut max_k = 0.0f64;
+        let mut max_h = 0.0f64;
+        for iu in -4..=4 {
+            let u = 0.35 * (iu as f64);
+            for iv in -4..=4 {
+                let v = 0.35 * (iv as f64);
+                let s = metric.eval(u, v);
+                let det = 1.0 + u * u + v * v;
+                let exp_k = -1.0 / (det * det);
+                let exp_h = -u * v / (det * det.sqrt());
+                max_m = max_m
+                    .max((s.e - (1.0 + v * v)).abs())
+                    .max((s.f - u * v).abs())
+                    .max((s.g - (1.0 + u * u)).abs());
+                max_k = max_k.max((s.gaussian_curvature - exp_k).abs());
+                max_h = max_h.max((s.mean_curvature - exp_h).abs());
+            }
+        }
+
+        let t0 = Instant::now();
+        let mut acc = 0.0f64;
+        for i in 0..num_evals {
+            let u = -1.5 + 3.0 * ((i & 1023) as f64) / 1024.0;
+            let v = -1.5 + 3.0 * (((i * 7) & 1023) as f64) / 1024.0;
+            acc += metric.eval(u, v).gaussian_curvature;
+        }
+        black_box(acc);
+        let elapsed_ms = t0.elapsed().as_secs_f64() * 1e3;
+        let meps = (num_evals as f64) / (elapsed_ms * 1e3);
+
+        assert!(max_k < 1e-12 && max_h < 1e-12);
+        println!(
+            "  DiffGeom {:<22} | max_K_err {:.2e} | max_H_err {:.2e} | area_err n/a      | {:.3} M evals/s",
+            "hyperbolic_paraboloid", max_k, max_h, meps
+        );
+        dg_rows.push(DiffGeomBenchRow {
+            surface: "hyperbolic_paraboloid",
+            max_metric_err: max_m,
+            max_gaussian_curvature_err: max_k,
+            max_mean_curvature_err: max_h,
+            area_rel_err: None,
+            num_evals,
+            elapsed_ms,
+            million_evals_per_sec: meps,
+        });
+    }
+
+    // Complex Analysis & 128x128 Domain Coloring Benchmarks
+    let grid = 128usize;
+    let plot_runs = 10usize;
+    let mut cx_rows = Vec::with_capacity(3);
+
+    let complex_cases: [(&str, &str, Complex64, Complex64, f64, f64, (f64, f64), Vec<(SingularityKind, f64, f64)>); 3] = [
+        (
+            "cube_roots_of_unity",
+            "z^3 - 1",
+            Complex64::new(0.8, -0.6),
+            Complex64::zero(),
+            2.0,
+            3.0,
+            (-2.0, 2.0),
+            vec![
+                (SingularityKind::Zero, 1.0, 0.0),
+                (SingularityKind::Zero, -0.5, (3.0f64.sqrt()) / 2.0),
+                (SingularityKind::Zero, -0.5, -(3.0f64.sqrt()) / 2.0),
+            ],
+        ),
+        (
+            "mobius_zero_pole",
+            "(z - 0.5) / (z + 0.5)",
+            Complex64::new(0.9, 0.7),
+            Complex64::zero(),
+            1.0,
+            0.0,
+            (-2.0, 2.0),
+            vec![
+                (SingularityKind::Zero, 0.5, 0.0),
+                (SingularityKind::Pole, -0.5, 0.0),
+            ],
+        ),
+        (
+            "holomorphic_exp_sin",
+            "exp(z) * sin(z)",
+            Complex64::new(0.7, -1.1),
+            Complex64::zero(),
+            1.0,
+            1.0,
+            (-2.0, 2.0),
+            vec![(SingularityKind::Zero, 0.0, 0.0)],
+        ),
+    ];
+
+    for (name, expr_str, cr_pt, c_center, c_rad, w_exact, bounds, expected_sings) in complex_cases {
+        let expr = parse_expr(expr_str).unwrap();
+        let tape = Tape::compile(&expr, &["z"]);
+        let cr = check_cauchy_riemann(&tape, cr_pt, 1e-6, 1e-6);
+        assert!(cr.is_holomorphic, "CR failed for {}", name);
+
+        let w_meas = winding_number_zeros_minus_poles(&tape, c_center, c_rad, 128);
+        let w_err = (w_meas - w_exact).abs();
+        assert!(w_err < 1e-10, "winding err {} for {}", w_err, name);
+
+        // Warmup + timed 128x128 domain plot + root/pole detection
+        let plot = complex_domain_plot(&tape, bounds, bounds, grid, grid);
+        let t0 = Instant::now();
+        for _ in 0..plot_runs {
+            let p = complex_domain_plot(&tape, bounds, bounds, grid, grid);
+            black_box(p.candidates.len());
+        }
+        let plot_ms = (t0.elapsed().as_secs_f64() * 1e3) / (plot_runs as f64);
+        let mpix_s = ((grid * grid) as f64) / (plot_ms * 1e3);
+
+        let detected_zeros = plot.candidates.iter().filter(|c| c.kind == SingularityKind::Zero).count();
+        let detected_poles = plot.candidates.iter().filter(|c| c.kind == SingularityKind::Pole).count();
+
+        let mut max_pos_err = 0.0f64;
+        for &(ekind, er, ei) in &expected_sings {
+            let best = plot
+                .candidates
+                .iter()
+                .filter(|c| c.kind == ekind)
+                .map(|c| (c.re - er).hypot(c.im - ei))
+                .fold(f64::INFINITY, f64::min);
+            if best > max_pos_err {
+                max_pos_err = best;
+            }
+        }
+        assert!(max_pos_err < 1e-6, "singularity pos err {} on {}", max_pos_err, name);
+
+        println!(
+            "  Complex  {:<22} | CR {:.2e} | N-P err {:.2e} | 128x128 {:6.2}ms ({:.2} Mpx/s) | Z={}, P={} | pos_err {:.2e}",
+            name, cr.residual, w_err, plot_ms, mpix_s, detected_zeros, detected_poles, max_pos_err
+        );
+
+        cx_rows.push(ComplexBenchRow {
+            name,
+            expression: expr_str,
+            cauchy_riemann_residual: cr.residual,
+            is_holomorphic: cr.is_holomorphic,
+            winding_exact: w_exact,
+            winding_measured: w_meas,
+            winding_abs_err: w_err,
+            domain_plot_grid: grid,
+            domain_plot_ms: plot_ms,
+            million_pixels_per_sec: mpix_s,
+            detected_zeros,
+            detected_poles,
+            max_singularity_pos_err: max_pos_err,
+        });
+    }
+
+    (dg_rows, cx_rows)
+}
+
+// ============================================================================
 // Hand-formatted deterministic JSON serializer (zero external crates)
 // ============================================================================
 
@@ -1065,8 +1401,10 @@ fn render_json(
     ab3: &[Ablation3Row],
     tape_tp: &[TapeThroughputRow],
     ds_tp: &[DatasetThroughputRow],
+    dg_rows: &[DiffGeomBenchRow],
+    cx_rows: &[ComplexBenchRow],
 ) -> String {
-    let mut j = String::with_capacity(16384);
+    let mut j = String::with_capacity(24576);
 
     // Aggregate summaries for Ablation 1
     let ab1_total = ab1.len();
@@ -1093,7 +1431,7 @@ fn render_json(
 
     j.push_str("{\n");
     j.push_str("  \"suite\": \"Project Cartesian Rust + C++23 + Lean 4 Empirical Benchmarks\",\n");
-    j.push_str("  \"schema_version\": \"1.0\",\n");
+    j.push_str("  \"schema_version\": \"1.1\",\n");
 
     // --- Ablation 1 ---
     j.push_str("  \"ablation_1_egraph_interval_tightening\": {\n");
@@ -1233,6 +1571,49 @@ fn render_json(
         j.push_str(if idx + 1 < ds_tp.len() { "      },\n" } else { "      }\n" });
     }
     j.push_str("    ]\n");
+    j.push_str("  },\n");
+
+    // --- Benchmark 5 ---
+    j.push_str("  \"benchmark_5_complex_and_diff_geom\": {\n");
+    j.push_str("    \"diff_geom_surfaces\": [\n");
+    for (idx, r) in dg_rows.iter().enumerate() {
+        j.push_str("      {\n");
+        j.push_str(&format!("        \"surface\": \"{}\",\n", json_escape(r.surface)));
+        j.push_str(&format!("        \"max_metric_err\": {:.6e},\n", r.max_metric_err));
+        j.push_str(&format!("        \"max_gaussian_curvature_err\": {:.6e},\n", r.max_gaussian_curvature_err));
+        j.push_str(&format!("        \"max_mean_curvature_err\": {:.6e},\n", r.max_mean_curvature_err));
+        j.push_str(&format!(
+            "        \"area_rel_err\": {},\n",
+            match r.area_rel_err {
+                Some(v) => format!("{:.6e}", v),
+                None => "null".to_string(),
+            }
+        ));
+        j.push_str(&format!("        \"num_evals\": {},\n", r.num_evals));
+        j.push_str(&format!("        \"elapsed_ms\": {:.4},\n", r.elapsed_ms));
+        j.push_str(&format!("        \"million_evals_per_sec\": {:.4}\n", r.million_evals_per_sec));
+        j.push_str(if idx + 1 < dg_rows.len() { "      },\n" } else { "      }\n" });
+    }
+    j.push_str("    ],\n");
+    j.push_str("    \"complex_analysis\": [\n");
+    for (idx, r) in cx_rows.iter().enumerate() {
+        j.push_str("      {\n");
+        j.push_str(&format!("        \"name\": \"{}\",\n", json_escape(r.name)));
+        j.push_str(&format!("        \"expression\": \"{}\",\n", json_escape(r.expression)));
+        j.push_str(&format!("        \"cauchy_riemann_residual\": {:.6e},\n", r.cauchy_riemann_residual));
+        j.push_str(&format!("        \"is_holomorphic\": {},\n", r.is_holomorphic));
+        j.push_str(&format!("        \"winding_exact\": {:.1},\n", r.winding_exact));
+        j.push_str(&format!("        \"winding_measured\": {:.12},\n", r.winding_measured));
+        j.push_str(&format!("        \"winding_abs_err\": {:.6e},\n", r.winding_abs_err));
+        j.push_str(&format!("        \"domain_plot_grid\": {},\n", r.domain_plot_grid));
+        j.push_str(&format!("        \"domain_plot_ms\": {:.4},\n", r.domain_plot_ms));
+        j.push_str(&format!("        \"million_pixels_per_sec\": {:.4},\n", r.million_pixels_per_sec));
+        j.push_str(&format!("        \"detected_zeros\": {},\n", r.detected_zeros));
+        j.push_str(&format!("        \"detected_poles\": {},\n", r.detected_poles));
+        j.push_str(&format!("        \"max_singularity_pos_err\": {:.6e}\n", r.max_singularity_pos_err));
+        j.push_str(if idx + 1 < cx_rows.len() { "      },\n" } else { "      }\n" });
+    }
+    j.push_str("    ]\n");
     j.push_str("  }\n");
     j.push_str("}\n");
 
@@ -1247,8 +1628,9 @@ fn main() {
     let ab2 = run_ablation_2();
     let ab3 = run_ablation_3();
     let (tape_tp, ds_tp) = run_benchmark_4();
+    let (dg_rows, cx_rows) = run_benchmark_5();
 
-    let json = render_json(&ab1, &ab2, &ab3, &tape_tp, &ds_tp);
+    let json = render_json(&ab1, &ab2, &ab3, &tape_tp, &ds_tp, &dg_rows, &cx_rows);
 
     let out_dir = root.join("benchmarks/results");
     fs::create_dir_all(&out_dir).expect("failed to create benchmarks/results directory");

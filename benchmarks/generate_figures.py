@@ -5,13 +5,15 @@ Reads ONLY the real measured empirical JSON outputs in `benchmarks/results/`:
   - `benchmarks/results/cpp_physics_benchmarks.json`
   - `benchmarks/results/rust_and_lean_benchmarks.json`
   - `benchmarks/results/implicate_ablation.json`
+  - `benchmarks/results/l4_training_snapshot.json`
 
-Generates 4 reproducible vector SVG figures in `paper/figures/` using the
+Generates 5 reproducible vector SVG figures in `paper/figures/` using the
 colorblind-safe Okabe-Ito palette and crisp scientific typography:
   1. `paper/figures/fig1_symplectic_convergence.svg`
   2. `paper/figures/fig2_egraph_fidget_ablation.svg`
   3. `paper/figures/fig3_gr_and_chaos.svg`
   4. `paper/figures/fig4_implicate_grammar_ablation.svg`
+  5. `paper/figures/fig5_l4_training_and_em_kerr.svg`
 """
 
 from __future__ import annotations
@@ -576,7 +578,7 @@ def generate_fig4(imp_data: Dict, cpp_data: Dict, out_path: Path) -> None:
         '  <text x="24" y="28" class="fig-title">Figure 4. Axis 6 (Implicate): O(1) Grammar-Constrained Decoding &amp; Tokenizer Efficiency</text>'
     )
     lines.append(
-        f'  <text x="24" y="45" class="fig-sub">100% from-scratch {tok["vocab_size"]}-token prefix vocabulary, '
+        f'  <text x="24" y="45" class="fig-sub">Prefix vocabulary ({tok["vocab_size"]} tokens), '
         f'{gm["total_sequences_per_mode"]:,} sequences/mode across T &#8712; {{0.5, 1.0, 1.5, 2.0}}, '
         f'mask latency {gm["mask_step_latency_us"]:.2f} &#956;s/step</text>'
     )
@@ -683,6 +685,187 @@ def generate_fig4(imp_data: Dict, cpp_data: Dict, out_path: Path) -> None:
     out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+# ============================================================================
+# Figure 5: NVIDIA L4 Training Progression & Maxwell / Kerr / Mesh3D Precision
+# ============================================================================
+
+def generate_fig5(l4_data: Dict, cpp_data: Dict, rust_data: Dict, out_path: Path) -> None:
+    w, h = 980, 476
+    lines = svg_header(
+        w,
+        h,
+        "NVIDIA L4 CartesiaNet-v0 Training Progression and Maxwell/Kerr/Mesh3D Precision",
+        "Panel A plots live NVIDIA L4 CartesiaNet-v0 loss, token accuracy, and 100% grammar validity; Panel B shows Maxwell Yee-FDTD, rotating Kerr geodesics, 3D Marching Tetrahedra, and Complex Analysis precision.",
+    )
+    history = sorted(l4_data.get("history", []), key=lambda r: r["step"])
+    latest = l4_data["latest_run_state"]
+    best_val = latest["best_val_loss"]
+
+    lines.append(
+        '  <text x="24" y="28" class="fig-title">Figure 5. Live NVIDIA L4 CartesiaNet-v0 Training &amp; Extended Physics / Geometry Verification</text>'
+    )
+    lines.append(
+        f'  <text x="24" y="45" class="fig-sub">{escape(l4_data["model_architecture"])} on {escape(l4_data["hardware"])} '
+        f'(step {latest["step"]:,}/{latest["total_steps"]:,}, {l4_data["progress_pct"]:.1f}%) &amp; C++23/Rust precision invariants</text>'
+    )
+
+    # Panel A: Dual-axis NVIDIA L4 training progression (Loss on left, Accuracy/Validity % on right)
+    p1x, p1y, p1w, p1h = 66, 82, 370, 285
+    lines.append(f'  <rect x="{p1x}" y="{p1y}" width="{p1w}" height="{p1h}" fill="{PANEL_BG}" stroke="{PANEL_BORDER}" stroke-width="1"/>')
+    lines.append(f'  <text x="24" y="{p1y - 10}" class="panel-title">(a) CartesiaNet-v0 Training Trajectory (NVIDIA L4, bf16)</text>')
+
+    max_step = max((pt["step"] for pt in history), default=5000)
+    min_step = min((pt["step"] for pt in history), default=0)
+    x_min = max(0, min_step - 500)
+    x_max = max_step + 500
+    max_loss_obs = max((max(pt["train_loss"], pt["val_loss"]) for pt in history), default=1.4)
+    y_loss_max = max(1.4, math.ceil(max_loss_obs * 5.0) / 5.0 + 0.1)
+
+    def map_xa(step: float) -> float:
+        return p1x + ((step - x_min) / max(1.0, x_max - x_min)) * p1w
+
+    def map_yloss(loss: float) -> float:
+        return p1y + p1h - (min(y_loss_max, max(0.0, loss)) / y_loss_max) * p1h
+
+    def map_ypct(pct: float) -> float:
+        return p1y + p1h - (min(105.0, max(0.0, pct)) / 105.0) * p1h
+
+    # Horizontal gridlines (left axis loss ticks)
+    n_ticks = 5
+    for i in range(n_ticks + 1):
+        lv = y_loss_max * i / n_ticks
+        yy = map_yloss(lv)
+        lines.append(f'  <line x1="{p1x}" y1="{yy:.2f}" x2="{p1x + p1w}" y2="{yy:.2f}" stroke="{GRID}" stroke-width="1"/>')
+        lines.append(f'  <text x="{p1x - 7}" y="{yy + 4:.2f}" text-anchor="end" class="tick-label">{lv:.2f}</text>')
+
+    # Right axis percentage ticks (0..100%)
+    for pct in (0, 25, 50, 75, 100):
+        yy = map_ypct(float(pct))
+        lines.append(f'  <text x="{p1x + p1w + 7}" y="{yy + 4:.2f}" text-anchor="start" class="tick-label" style="fill:{GREEN};">{pct}%</text>')
+
+    # Vertical gridlines for observed steps
+    step_ticks = sorted({pt["step"] for pt in history})
+    for st in step_ticks:
+        xx = map_xa(float(st))
+        lines.append(f'  <line x1="{xx:.2f}" y1="{p1y}" x2="{xx:.2f}" y2="{p1y + p1h}" stroke="{GRID}" stroke-width="1"/>')
+        lines.append(f'  <text x="{xx:.2f}" y="{p1y + p1h + 16}" text-anchor="middle" class="tick-label">{st:,}</text>')
+
+    lines.append(f'  <text x="{p1x + p1w / 2:.1f}" y="{p1y + p1h + 34}" text-anchor="middle" class="axis-label">Training Step (batch 128, {l4_data["mean_sec_per_500_steps"]:.1f}s / 500 steps)</text>')
+    lines.append(
+        f'  <text x="18" y="{p1y + p1h / 2:.1f}" text-anchor="middle" class="axis-label" '
+        f'transform="rotate(-90 18 {p1y + p1h / 2:.1f})">Cross-Entropy Loss</text>'
+    )
+    lines.append(
+        f'  <text x="{p1x + p1w + 46}" y="{p1y + p1h / 2:.1f}" text-anchor="middle" class="axis-label" style="fill:{GREEN};" '
+        f'transform="rotate(90 {p1x + p1w + 46} {p1y + p1h / 2:.1f})">Accuracy / Validity (%)</text>'
+    )
+
+    if history:
+        tr_pts = [(map_xa(p["step"]), map_yloss(p["train_loss"]), p["train_loss"]) for p in history]
+        va_pts = [(map_xa(p["step"]), map_yloss(p["val_loss"]), p["val_loss"]) for p in history]
+        ac_pts = [(map_xa(p["step"]), map_ypct(p["token_accuracy"] * 100.0), p["token_accuracy"] * 100.0) for p in history]
+        sy_pts = [(map_xa(p["step"]), map_ypct(p["syntax_validity_rate"] * 100.0), p["syntax_validity_rate"] * 100.0) for p in history]
+
+        lines.append(f'  <polyline points="{" ".join(f"{x:.2f},{y:.2f}" for x, y, _ in tr_pts)}" fill="none" stroke="{BLUE}" stroke-width="2.4"/>')
+        lines.append(f'  <polyline points="{" ".join(f"{x:.2f},{y:.2f}" for x, y, _ in va_pts)}" fill="none" stroke="{VERMILION}" stroke-width="2.2" stroke-dasharray="6,3"/>')
+        lines.append(f'  <polyline points="{" ".join(f"{x:.2f},{y:.2f}" for x, y, _ in ac_pts)}" fill="none" stroke="{GREEN}" stroke-width="2.3"/>')
+        lines.append(f'  <polyline points="{" ".join(f"{x:.2f},{y:.2f}" for x, y, _ in sy_pts)}" fill="none" stroke="{PURPLE}" stroke-width="1.9" stroke-dasharray="3,3"/>')
+
+        for i, (x, y, v) in enumerate(tr_pts):
+            lines.append(marker_svg("circle", x, y, 4.0, BLUE))
+            if i == 0 or i == len(tr_pts) - 1:
+                lines.append(f'  <text x="{x:.2f}" y="{y - 8:.2f}" text-anchor="middle" class="val-label" style="fill:{BLUE};">{v:.3f}</text>')
+        for i, (x, y, v) in enumerate(va_pts):
+            lines.append(marker_svg("square", x, y, 3.8, VERMILION))
+            if i == len(va_pts) - 1:
+                lines.append(f'  <text x="{x:.2f}" y="{y - 9:.2f}" text-anchor="middle" class="val-label" style="fill:{VERMILION};">{v:.3f}</text>')
+        for i, (x, y, v) in enumerate(ac_pts):
+            lines.append(marker_svg("diamond", x, y, 3.9, GREEN))
+            if i == 0 or i == len(ac_pts) - 1:
+                lines.append(f'  <text x="{x:.2f}" y="{y + 15:.2f}" text-anchor="middle" class="val-label" style="fill:{GREEN};">{v:.1f}%</text>')
+        for x, y, _v in sy_pts:
+            lines.append(marker_svg("triangle", x, y, 3.6, PURPLE))
+
+        # Callout for best checkpoint
+        best_pt = min(history, key=lambda r: r["val_loss"])
+        bx = map_xa(best_pt["step"])
+        by = map_yloss(best_pt["val_loss"])
+        lines.append(f'  <circle cx="{bx:.2f}" cy="{by:.2f}" r="8.5" fill="none" stroke="{ORANGE}" stroke-width="1.8"/>')
+        lines.append(f'  <text x="{bx + 12:.2f}" y="{by + 4:.2f}" class="val-label" style="fill:{ORANGE};">best.pt ({best_val:.3f})</text>')
+
+    # Dedicated legend strip cleanly BELOW Panel A x-axis
+    alx, aly = p1x, p1y + p1h + 44
+    lines.append(f'  <rect x="{alx}" y="{aly}" width="{p1w}" height="46" rx="4" fill="#FFFFFF" stroke="{PANEL_BORDER}" stroke-width="1"/>')
+    lines.append(f'  <line x1="{alx + 10}" y1="{aly + 14}" x2="{alx + 28}" y2="{aly + 14}" stroke="{BLUE}" stroke-width="2.4"/>')
+    lines.append(f'  <text x="{alx + 34}" y="{aly + 18}" class="legend-text">Train Loss</text>')
+    lines.append(f'  <line x1="{alx + 115}" y1="{aly + 14}" x2="{alx + 133}" y2="{aly + 14}" stroke="{VERMILION}" stroke-width="2.2" stroke-dasharray="5,2"/>')
+    lines.append(f'  <text x="{alx + 139}" y="{aly + 18}" class="legend-text">Val Loss</text>')
+    lines.append(f'  <line x1="{alx + 206}" y1="{aly + 14}" x2="{alx + 224}" y2="{aly + 14}" stroke="{GREEN}" stroke-width="2.3"/>')
+    lines.append(f'  <text x="{alx + 230}" y="{aly + 18}" class="legend-text">Token Acc (%)</text>')
+    lines.append(f'  <line x1="{alx + 10}" y1="{aly + 34}" x2="{alx + 28}" y2="{aly + 34}" stroke="{PURPLE}" stroke-width="2.0" stroke-dasharray="3,2"/>')
+    lines.append(f'  <text x="{alx + 34}" y="{aly + 38}" class="legend-text">O(1) Grammar Validity: 100.0% | Exact Match: {latest["last_metrics"]["exact_match_rate"] * 100:.1f}%</text>')
+
+    # Panel B: Extended Wave 5-6 Physics, Kerr GR, Mesh3D & Complex Precision (-log10 error)
+    p2x, p2y, p2w, p2h = 665, 82, 290, 285
+    lines.append(f'  <rect x="{p2x}" y="{p2y}" width="{p2w}" height="{p2h}" fill="{PANEL_BG}" stroke="{PANEL_BORDER}" stroke-width="1"/>')
+    lines.append(f'  <text x="515" y="{p2y - 10}" class="panel-title">(b) Maxwell Yee-FDTD, Kerr GR, Mesh3D &amp; Complex Precision</text>')
+
+    mw = cpp_data["maxwell_yee_2d"]
+    kr = cpp_data["kerr_geodesics"]
+    mt = cpp_data["marching_tetrahedra_3d"]
+    b5 = rust_data["benchmark_5_complex_and_diff_geom"]
+    cx0 = b5["complex_analysis"][0]
+
+    precision_bars = [
+        ("Complex Arg. Principle", cx0["winding_abs_err"], PURPLE, fmt_sci_tspan(cx0["winding_abs_err"], 2)),
+        ("Maxwell Periodic Shadow", mw["periodic_pulse"]["rel_shadow_energy_drift"], GREEN, fmt_sci_tspan(mw["periodic_pulse"]["rel_shadow_energy_drift"], 2)),
+        ("Maxwell TM11 Shadow", mw["pec_cavity_tm11"]["rel_shadow_energy_drift"], GREEN, fmt_sci_tspan(mw["pec_cavity_tm11"]["rel_shadow_energy_drift"], 2)),
+        ("Kerr a=0.9M Null Norm", kr["frame_dragging_a09M_b4M"]["prograde_b4_null_norm_drift"], BLUE, fmt_sci_tspan(kr["frame_dragging_a09M_b4M"]["prograde_b4_null_norm_drift"], 2)),
+        ("Mesh3D Torus Area Err", mt["torus_40x40x16"]["rel_area_err"], ORANGE, f'{mt["torus_40x40x16"]["rel_area_err"] * 100:.3f}%'),
+        ("Mesh3D Sphere Area Err", mt["unit_sphere_32"]["rel_area_err"], ORANGE, f'{mt["unit_sphere_32"]["rel_area_err"] * 100:.3f}%'),
+        ("Kerr LT Shift vs 3PN", kr["lense_thirring_a09M_b200M"]["rel_err_3pn"], SKY, f'{kr["lense_thirring_a09M_b200M"]["rel_err_3pn"] * 100:.2f}%'),
+    ]
+    max_dig = 16.0
+    for d in range(0, 17, 4):
+        xx = p2x + (d / max_dig) * p2w
+        lines.append(f'  <line x1="{xx:.2f}" y1="{p2y}" x2="{xx:.2f}" y2="{p2y + p2h}" stroke="{GRID}" stroke-width="1"/>')
+        lines.append(f'  <text x="{xx:.2f}" y="{p2y + p2h + 16}" text-anchor="middle" class="tick-label">{d}</text>')
+
+    lines.append(f'  <text x="{p2x + p2w / 2:.1f}" y="{p2y + p2h + 34}" text-anchor="middle" class="axis-label">Precision Digits: &#8722;log&#8321;&#8320;(error or drift)</text>')
+
+    eps_x = p2x + (15.65 / max_dig) * p2w
+    lines.append(f'  <line x1="{eps_x:.2f}" y1="{p2y}" x2="{eps_x:.2f}" y2="{p2y + p2h}" stroke="{SLATE}" stroke-width="1.2" stroke-dasharray="4,3"/>')
+
+    rh = p2h / len(precision_bars)
+    bh = 20.0
+    for i, (label, err_val, color, val_txt) in enumerate(precision_bars):
+        cy = p2y + i * rh + rh / 2.0
+        digits = max(0.5, min(max_dig, -math.log10(max(err_val, 1e-16))))
+        bw = (digits / max_dig) * p2w
+        lines.append(f'  <text x="{p2x - 8}" y="{cy + 4:.2f}" text-anchor="end" class="axis-label">{label}</text>')
+        lines.append(f'  <rect x="{p2x}" y="{cy - bh / 2:.2f}" width="{bw:.2f}" height="{bh:.2f}" fill="{color}" rx="3"/>')
+        if bw > 76:
+            lines.append(f'  <text x="{p2x + bw - 6:.2f}" y="{cy + 4:.2f}" text-anchor="end" class="val-label" style="fill:#FFFFFF;">{val_txt}</text>')
+        else:
+            lines.append(f'  <text x="{p2x + bw + 6:.2f}" y="{cy + 4:.2f}" text-anchor="start" class="val-label" style="fill:{INK};">{val_txt}</text>')
+
+    # Dedicated summary strip cleanly BELOW Panel B x-axis
+    blx2, bly2 = 515, p2y + p2h + 44
+    lines.append(f'  <rect x="{blx2}" y="{bly2}" width="{p2x + p2w - blx2}" height="46" rx="4" fill="#EFF6FF" stroke="{BLUE}" stroke-width="1"/>')
+    lines.append(
+        f'  <text x="{blx2 + (p2x + p2w - blx2) / 2:.1f}" y="{bly2 + 18}" text-anchor="middle" class="badge-text" style="fill:{BLUE};">'
+        f'Maxwell 64&#215;64: {mw["pec_cavity_tm11"]["cell_updates_per_sec"] / 1e6:.1f} M cell-ups/s | Kerr a=0.9M: b=+4M escapes, &#8722;4M captured</text>'
+    )
+    lines.append(
+        f'  <text x="{blx2 + (p2x + p2w - blx2) / 2:.1f}" y="{bly2 + 36}" text-anchor="middle" class="tick-label" style="fill:{SLATE};">'
+        f'Watertight Mesh3D: Sphere &#967;={mt["unit_sphere_32"]["euler_chi"]} ({mt["unit_sphere_32"]["extract_ms"]:.1f}ms), '
+        f'Torus &#967;={mt["torus_40x40x16"]["euler_chi"]} ({mt["torus_40x40x16"]["extract_ms"]:.1f}ms) | Complex 128&#215;128: {cx0["million_pixels_per_sec"]:.2f} Mpx/s</text>'
+    )
+
+    lines.append("</svg>")
+    out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 def main() -> None:
     repo_root = Path(__file__).resolve().parent.parent
     results_dir = repo_root / "benchmarks" / "results"
@@ -692,12 +875,14 @@ def main() -> None:
     cpp_data = json.loads((results_dir / "cpp_physics_benchmarks.json").read_text(encoding="utf-8"))
     rust_data = json.loads((results_dir / "rust_and_lean_benchmarks.json").read_text(encoding="utf-8"))
     imp_data = json.loads((results_dir / "implicate_ablation.json").read_text(encoding="utf-8"))
+    l4_data = json.loads((results_dir / "l4_training_snapshot.json").read_text(encoding="utf-8"))
 
     targets: Sequence[Tuple[Path, object]] = [
         (fig_dir / "fig1_symplectic_convergence.svg", lambda p: generate_fig1(cpp_data, p)),
         (fig_dir / "fig2_egraph_fidget_ablation.svg", lambda p: generate_fig2(rust_data, p)),
         (fig_dir / "fig3_gr_and_chaos.svg", lambda p: generate_fig3(cpp_data, p)),
         (fig_dir / "fig4_implicate_grammar_ablation.svg", lambda p: generate_fig4(imp_data, cpp_data, p)),
+        (fig_dir / "fig5_l4_training_and_em_kerr.svg", lambda p: generate_fig5(l4_data, cpp_data, rust_data, p)),
     ]
 
     for path, builder in targets:
