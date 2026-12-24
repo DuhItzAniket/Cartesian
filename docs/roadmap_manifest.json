@@ -1,0 +1,309 @@
+{
+  "project_title": "Cartesian Roadmap",
+  "labels": [
+    {
+      "name": "axis:abscissa",
+      "color": "1D76DB",
+      "description": "Axis 1 (Rust): Symbolic AST, Proof-Carrying E-Graph CAS, Euler-Lagrange, SSA Tape, Interval/Dual Autodiff & WGSL Codegen"
+    },
+    {
+      "name": "axis:ordinate",
+      "color": "0E8A16",
+      "description": "Axis 2 (Rust): Certified 2D/Complex Interval Quadtree Plotting, GPU Studio & Bidirectional Grab-and-Bend Direct Manipulation"
+    },
+    {
+      "name": "axis:applicate",
+      "color": "D93F0B",
+      "description": "Axis 3 (C++23): Bare-Metal SSA Tape VM, Symplectic Integrators, 2D/3D PDE Solvers & Quantum SSFM"
+    },
+    {
+      "name": "axis:spissitude",
+      "color": "5319E7",
+      "description": "Axis 4 (C++23): 4D SO(4) Rotors, Ana-Kata Slicing, Minkowski Lorentz Boosts & General Relativity Geodesics"
+    },
+    {
+      "name": "axis:axioma",
+      "color": "FBCA04",
+      "description": "Axis 5 (Lean 4): Trusted Formal Proof Kernel, Rewrite Soundness Certificates, Interval & Physics Conservation Theorems"
+    },
+    {
+      "name": "axis:implicate",
+      "color": "B60205",
+      "description": "Axis 6 (PyTorch Colab -> Native): 100% From-Scratch CartesiaNet Neuro-Symbolic Math, Physics & Prover Models"
+    },
+    {
+      "name": "stage:1",
+      "color": "0052CC",
+      "description": "Stage I: Core Symbolic & Formal Foundation (Phase 0-1)"
+    },
+    {
+      "name": "stage:2",
+      "color": "006B75",
+      "description": "Stage II: Interactive Visual Mathematics & Bidirectional Direct Manipulation (Phase 2)"
+    },
+    {
+      "name": "stage:3",
+      "color": "C5DEF5",
+      "description": "Stage III: Bare-Metal Physics & Relativistic Simulation (Phase 3-4)"
+    },
+    {
+      "name": "stage:4",
+      "color": "D4C5F9",
+      "description": "Stage IV: 100% From-Scratch Neuro-Symbolic Discovery AI (Phase 5-7)"
+    },
+    {
+      "name": "stage:5",
+      "color": "BFDADC",
+      "description": "Stage V: Unification, Publication Benchmarks & Native Packaging (Phase 8)"
+    },
+    {
+      "name": "ci",
+      "color": "2B3137",
+      "description": "Continuous Integration, Build Automation & Verification Gates"
+    },
+    {
+      "name": "roadmap",
+      "color": "0075CA",
+      "description": "Master Architecture, Milestones, Governance & Release Tracking"
+    },
+    {
+      "name": "physics",
+      "color": "E99695",
+      "description": "Numerical Physics, Symplectic Mechanics, PDEs, Quantum SSFM & General Relativity"
+    },
+    {
+      "name": "formal-proof",
+      "color": "FEF2C0",
+      "description": "Machine-Checked Lean 4 Theorems, Zero-Sorry Certificates & Translation Validation"
+    },
+    {
+      "name": "ai-from-scratch",
+      "color": "F9D0C4",
+      "description": "Strictly From-Scratch Neural Models (Zero Pretrained Weights) & Synthetic Data Factories"
+    }
+  ],
+  "milestones": [
+    {
+      "title": "M0: Phase 0 — Polyglot Genesis & Architecture Foundation",
+      "description": "Stage I (Phase 0): 6-Axis Rust/C++23/Lean 4/Python workspace scaffolding, zero-copy SSA Tape C-ABI contract, Google Drive vault layout, and end-to-end verify_all.sh pipeline (commit 716ab06).",
+      "state": "closed"
+    },
+    {
+      "title": "M1: Phase 1 — Abscissa E-Graph/SSA & Axioma Lean 4 Kernel",
+      "description": "Stage I (Phase 1): Expanded proof-carrying E-Graph rewrite rules, WGSL shader codegen, zero-sorry Lean 4 soundness/interval/physics theorems, and 4-language GitHub Actions CI.",
+      "state": "open"
+    },
+    {
+      "title": "M2: Phase 2 — Ordinate Certified 2D/Complex GPU Studio & Direct Manipulation",
+      "description": "Stage II (Phase 2): Certified 2D/Complex interval quadtree GPU renderer, bidirectional Levenberg-Marquardt Grab-and-Bend manipulation, and interactive Studio + Sketch Pad.",
+      "state": "open"
+    },
+    {
+      "title": "M3: Phase 3 — Applicate 2D/3D PDEs, Symplectic Mechanics & Quantum SSFM",
+      "description": "Stage III (Phase 3): Bare-metal C++23 multi-DOF Yoshida-4/Stormer-Verlet integrators, 2D/3D PDE solvers (Heat, Wave, Reaction-Diffusion, Navier-Stokes), and unitary Quantum SSFM.",
+      "state": "open"
+    },
+    {
+      "title": "M4: Phase 4 — Spissitude 4D Hyperspace & General Relativity Geodesics",
+      "description": "Stage III (Phase 4): 6-plane SO(4) rotors, Ana-Kata 3D hyperplane slicing, Minkowski SO(3,1) boosts, Schwarzschild/Kerr GR geodesic integrators, and Axioma conservation proofs.",
+      "state": "open"
+    },
+    {
+      "title": "M5: Phase 5 — Implicate-v0 Nano (~15M) From-Scratch Equation Discovery",
+      "description": "Stage IV (Phase 5): 10M synthetic Parquet dataset factory, 100% from-scratch CartesiaNet-v0 (~15M) training in Colab with atomic Drive checkpoints, and grammar-constrained decoding.",
+      "state": "open"
+    },
+    {
+      "title": "M6: Phase 6–7 — Implicate-v1 Physics (~45M) & Implicate-v2 Lean 4 Prover (~65M)",
+      "description": "Stage IV (Phase 6-7): Spatiotemporal trajectory/field-to-PDE/Lagrangian discovery (~45M), Lean 4 execution-guided proof search via Pantograph/NanoProof (~65M), and native .safetensors inference runtime.",
+      "state": "open"
+    },
+    {
+      "title": "M7: Phase 8 — Publication Benchmarks & Native Desktop Workstation Release",
+      "description": "Stage V (Phase 8): Reproducible SRBench, AI Feynman, Implicit-1K, PDEBench & MiniF2F-Cartesian evaluation harness plus unified native Rust + C++23 + Lean 4 Desktop Release v1.0.",
+      "state": "open"
+    }
+  ],
+  "issues": [
+    {
+      "title": "[Phase 0] Polyglot Genesis: 6-Axis Workspace, Zero-Copy C-ABI & End-to-End Verification Pipeline",
+      "body": "## Objective\nEstablish the foundational 6-Axis polyglot monorepo (`Abscissa`, `Ordinate`, `Applicate`, `Spissitude`, `Axioma`, `Implicate`), zero-copy SSA Tape C-ABI contract, Drive Vault spec, and unified verification script.\n\n## Completed Deliverables (Commit `716ab06`)\n- Cargo workspace (`engines/abscissa`, `engines/ordinate`, `engines/cartesian-cli`), CMake C++23 libraries (`engines/applicate`, `engines/spissitude`), Lean 4 Lake kernel (`engines/axioma`, `v4.37.1`), and `research-ai/` Python package.\n- Verified `CartesianOpCode`, `CartesianInstr`, and `CartesianTapeView` ABI parity between `engines/abscissa/src/ffi_abi.rs` and `engines/applicate/include/cartesian/abi.hpp`.\n- `./scripts/verify_all.sh` green across C++23, Lean 4, Rust, and Python sanity checks.\n- Drive Vault structure documented in `docs/DRIVE_VAULT.md` (`MyDrive/Cartesian/`).\n\n## Verification Gate\n- `./scripts/verify_all.sh` exits 0 with 0 `sorry`s and 100,000 verified Yoshida-4 steps in `cartesian-cli`.",
+      "labels": ["stage:1", "roadmap", "axis:abscissa", "axis:applicate", "axis:axioma"],
+      "milestone": "M0: Phase 0 — Polyglot Genesis & Architecture Foundation",
+      "stage": "Stage I",
+      "phase": "Phase 0",
+      "axis": "Cross-Axis",
+      "status": "Done"
+    },
+    {
+      "title": "[Phase 1] Abscissa Core: Proof-Carrying E-Graph CAS, Variational Euler-Lagrange & SSA Register Tape",
+      "body": "## Objective\nDeliver the core symbolic engine in `engines/abscissa` with Pratt parsing, symbolic differentiation, Euler-Lagrange derivation, interval-tightening E-Graph saturation with certificate emission, register-allocated SSA bytecode tape, interval arithmetic, and forward dual-number autodiff.\n\n## Completed Deliverables (Commit `716ab06`)\n- `engines/abscissa/src/{ast.rs, parser.rs, diff.rs, egraph.rs, tape.rs, ffi_abi.rs}`.\n- `simplify_certified` producing `Axioma`-compatible rewrite certificates verified locally and by Lean 4.\n- `derive_euler_lagrange` generating symbolic equations of motion compiled directly to zero-copy SSA tapes.\n\n## Verification Gate\n- `cargo test -p abscissa` passes 100% of parser, E-Graph, autodiff, interval, and ABI assertions.",
+      "labels": ["stage:1", "axis:abscissa"],
+      "milestone": "M1: Phase 1 — Abscissa E-Graph/SSA & Axioma Lean 4 Kernel",
+      "stage": "Stage I",
+      "phase": "Phase 1",
+      "axis": "Abscissa",
+      "status": "Done"
+    },
+    {
+      "title": "[Phase 1] Axioma Kernel: Expand Machine-Checked Rewrite Soundness, Interval Inclusion & Dimensional Proofs (Zero sorry)",
+      "body": "## Objective\nExpand `engines/axioma/Axioma/{RewriteRules.lean, Interval.lean, Physics.lean, CertChecker.lean}` to cover algebraic/trigonometric/log-exp rewrite rules, transcendental interval inclusion soundness, discrete symplectic conservation, and relativistic invariants.\n\n## Deliverables\n- 1-to-1 Lean 4 soundness proofs for every expanded `Abscissa` E-Graph rule ID.\n- Outward-rounding interval inclusion theorems in `Axioma/Interval.lean`.\n- Formal Minkowski interval invariance and discrete conservation proofs in `Axioma/Physics.lean`.\n- Fuzz harness verifying 10,000 random E-Graph rewrite certificates via `axioma-check`.\n\n## Verification Gate & Target Metrics\n- `lake build` succeeds with **0 `sorry`s** across `engines/axioma/Axioma/`.\n- 100% replay acceptance on valid certificates, 0 false accepts on mutated certificates, `< 5 ms` median replay latency.\n- Drive Vault benchmark: `benchmarks/rewrite_cert_corpus_v1.parquet`.",
+      "labels": ["stage:1", "axis:axioma", "formal-proof"],
+      "milestone": "M1: Phase 1 — Abscissa E-Graph/SSA & Axioma Lean 4 Kernel",
+      "stage": "Stage I",
+      "phase": "Phase 1",
+      "axis": "Axioma",
+      "status": "In Progress"
+    },
+    {
+      "title": "[Phase 1] Polyglot CI & Master Roadmap Governance: 4-Language GitHub Actions & Zero-sorry Enforcement",
+      "body": "## Objective\nEstablish automated 4-language Continuous Integration (`.github/workflows/ci.yml`), Master Roadmap (`ROADMAP.md`), structured project manifest (`docs/roadmap_manifest.json`), and GitHub Project/Milestone tracking.\n\n## Deliverables\n- `.github/workflows/ci.yml` running `cpp23-physics`, `lean4-axioma` (with strict zero-`sorry` check), `rust-polyglot`, and `python-implicate` on every push and PR.\n- `ROADMAP.md` and `docs/roadmap_manifest.json` aligned with commit `716ab06`.\n- GitHub Labels, Milestones, Issues, and Cartesian Roadmap Project v2 board populated.\n\n## Verification Gate\n- All 4 CI jobs pass cleanly on PR checks.",
+      "labels": ["stage:1", "ci", "roadmap"],
+      "milestone": "M1: Phase 1 — Abscissa E-Graph/SSA & Axioma Lean 4 Kernel",
+      "stage": "Stage I",
+      "phase": "Phase 1",
+      "axis": "Cross-Axis",
+      "status": "In Progress"
+    },
+    {
+      "title": "[Phase 2] Ordinate Certified 2D/Complex Interval Quadtree & Trace-Pruned WGSL GPU Renderer",
+      "body": "## Objective\nUpgrade `engines/ordinate` and `Abscissa`'s WGSL backend to render certified 2D implicit curves and complex domain-coloring plots at interactive frame rates without missing zero-sign-change varieties.\n\n## Deliverables\n- Affine-arithmetic refinement inside `certified_plot_2d` for tighter bounds on high-degree implicit expressions like `(x^2 + y^2 - 9)^2 = 0`.\n- Complex interval rectangle evaluator (`w = f(z)`) with certified pole and branch-cut classification.\n- WGSL compute shader codegen from `Abscissa` SSA register tapes with spatial trace pruning.\n\n## Verification Gate & Target Metrics\n- 100% zero-miss detection across 200 pathological Tupper/Implicit curves.\n- `>= 45%` tape length reduction at quadtree depth `>= 6`.\n- `60 FPS` (`< 16.6 ms`) at `1920x1080` up to quadtree depth 9.",
+      "labels": ["stage:2", "axis:ordinate", "axis:abscissa"],
+      "milestone": "M2: Phase 2 — Ordinate Certified 2D/Complex GPU Studio & Direct Manipulation",
+      "stage": "Stage II",
+      "phase": "Phase 2",
+      "axis": "Ordinate",
+      "status": "In Progress"
+    },
+    {
+      "title": "[Phase 2] Bidirectional Grab-and-Bend Direct Manipulation: Damped Levenberg-Marquardt & Live Parameter Back-Solve",
+      "body": "## Objective\nExtend `solve_direct_manipulation` in `engines/ordinate` to support multi-handle interactive curve grabbing with live symbolic parameter inversion and constrained trust-region updates.\n\n## Deliverables\n- Multi-point Jacobian assembly `J = dF/dtheta` via `Abscissa` forward dual-number tape evaluation.\n- Adaptive trust-region Levenberg-Marquardt solver supporting parameter bounds, locked symbols, and regularizing priors.\n- Live AST/LaTeX round-trip sync reflecting continuous parameter updates in real time.\n\n## Verification Gate & Target Metrics\n- `< 2.0 ms` per LM iteration for up to 16 symbolic parameters.\n- Residual convergence `< 1e-8` on constrained conic, spline, and trigonometric curve drags.",
+      "labels": ["stage:2", "axis:ordinate"],
+      "milestone": "M2: Phase 2 — Ordinate Certified 2D/Complex GPU Studio & Direct Manipulation",
+      "stage": "Stage II",
+      "phase": "Phase 2",
+      "axis": "Ordinate",
+      "status": "In Progress"
+    },
+    {
+      "title": "[Phase 2] Interactive Cartesian Studio & Freehand Sketch Pad Prototype (64x64 Raster + Point-Set Export)",
+      "body": "## Objective\nBuild the interactive Studio frontend (`studio/`) integrating certified 2D plotting visualization, Grab-and-Bend handles, physics sandbox controls, and a Freehand Sketch Pad formatted for `Implicate-v0`.\n\n## Deliverables\n- Interactive mathematical canvas displaying active quadtree tiles vs. pruned certified regions.\n- Freehand Sketch Pad exporting resampled `(64, 2)` coordinate sequences and `64x64` anti-aliased rasters matching `CartesiaNetConfig`.\n- End-to-end local bridge for invoking `Abscissa`/`Ordinate` and previewing `Implicate-v0` candidates.\n\n## Verification Gate & Target Metrics\n- 100% schema parity with `research-ai/cartesian_ai/model_spec.py` (`num_points_per_sample=64`, `raster_resolution=64`).\n- Drive Vault dataset spec: `datasets/sketch_primitives_v0/` and `benchmarks/implicit_1k.parquet`.",
+      "labels": ["stage:2", "axis:ordinate", "axis:implicate"],
+      "milestone": "M2: Phase 2 — Ordinate Certified 2D/Complex GPU Studio & Direct Manipulation",
+      "stage": "Stage II",
+      "phase": "Phase 2",
+      "axis": "Ordinate",
+      "status": "In Progress"
+    },
+    {
+      "title": "[Phase 3] Applicate Symplectic Mechanics: Multi-DOF Yoshida-4, Stormer-Verlet & Hamiltonian Energy-Drift Verification",
+      "body": "## Objective\nExpand `engines/applicate` symplectic integrators to general N-DOF separable and coupled Hamiltonian systems driven zero-copy by `Abscissa`-compiled SSA tapes.\n\n## Deliverables\n- General N-DOF Störmer-Verlet, Yoshida-4, and Yoshida-6 integrators (`engines/applicate/include/cartesian/symplectic.hpp`).\n- SIMD batch trajectory evaluator (SoA layout) for ensemble phase-space flows, Poincaré sections, and Lyapunov spectra.\n- C-ABI exports and `ctest` verification benchmarks (Kepler 2-body, double pendulum, Hénon-Heiles).\n\n## Verification Gate & Target Metrics\n- Relative Hamiltonian energy drift `|dH / H0| < 1e-10` over `1,000,000` Yoshida-4 steps (`dt = 1e-3`).\n- `>= 2.5e8` scalar SSA VM instruction evals/sec per core.",
+      "labels": ["stage:3", "axis:applicate", "physics"],
+      "milestone": "M3: Phase 3 — Applicate 2D/3D PDEs, Symplectic Mechanics & Quantum SSFM",
+      "stage": "Stage III",
+      "phase": "Phase 3",
+      "axis": "Applicate",
+      "status": "In Progress"
+    },
+    {
+      "title": "[Phase 3] Applicate 2D/3D PDE & Unitary Quantum SSFM Kernels (Heat, Wave, Reaction-Diffusion, TDSE)",
+      "body": "## Objective\nImplement bare-metal C++23 2D/3D PDE solvers and unitary Split-Step Fourier Method (SSFM) quantum wavepacket propagation with `Abscissa`-compiled potentials and forcing functions.\n\n## Deliverables\n- Symplectic 2D Leapfrog Wave & Klein-Gordon solver (`engines/applicate/include/cartesian/pde_wave2d.hpp`) plus 2D/3D finite-difference & spectral kernels for Heat, Burgers, Gray-Scott Reaction-Diffusion, and 2D Navier-Stokes (`pde_quantum.hpp`).\n- 1D/2D TDSE & Gross-Pitaevskii SSFM solver with real-time observables (`|psi|^2`, `<x>`, `<p>`, `<H>`).\n- CFL stability validator exposed through the C-ABI.\n\n## Verification Gate & Target Metrics\n- Quantum L2 norm conservation `| ||psi||^2 - 1 | < 1e-12` over 50,000 SSFM steps.\n- Verified `O(dx^2)` spatial convergence on manufactured analytical PDE solutions via `ctest`.\n- Drive Vault dataset: `datasets/pde_trajectories_v1/` (~40 GB sharded Parquet/Zarr).",
+      "labels": ["stage:3", "axis:applicate", "physics"],
+      "milestone": "M3: Phase 3 — Applicate 2D/3D PDEs, Symplectic Mechanics & Quantum SSFM",
+      "stage": "Stage III",
+      "phase": "Phase 3",
+      "axis": "Applicate",
+      "status": "In Progress"
+    },
+    {
+      "title": "[Phase 4] Spissitude 4D Hyperspace Engine: 6-Plane SO(4) Rotors, Ana-Kata Slicing & Minkowski Lorentz Boosts",
+      "body": "## Objective\nComplete the 4D Euclidean and Minkowski geometry engine in `engines/spissitude` with bivector SO(4) rotors, real-time Ana-Kata 3D hyperplane slicing, and general 3D-direction SO(3,1) Lorentz transformations.\n\n## Deliverables\n- Full 6-plane (`XY, XZ, XW, YZ, YW, ZW`) SO(4) rotor composition without gimbal lock.\n- Ana-Kata 3D hyperplane slicer for 4D polytopes (tesseract, 24-cell, 600-cell) and implicit 4D hypersurfaces `F(x,y,z,w)=0` evaluated via `Abscissa` SSA tapes.\n- General 3D Lorentz boost + Thomas-Wigner rotation + relativistic Doppler/aberration utilities.\n\n## Verification Gate & Target Metrics\n- Norm preservation `< 1e-14` across 10,000 composed SO(4) rotors.\n- Minkowski interval preservation `|ds^2_after - ds^2_before| < 1e-13` up to `beta = 0.9999`.",
+      "labels": ["stage:3", "axis:spissitude", "physics"],
+      "milestone": "M4: Phase 4 — Spissitude 4D Hyperspace & General Relativity Geodesics",
+      "stage": "Stage III",
+      "phase": "Phase 4",
+      "axis": "Spissitude",
+      "status": "In Progress"
+    },
+    {
+      "title": "[Phase 4] Spissitude General Relativity Geodesic Integrator (Schwarzschild/Kerr) + Axioma Formal Conservation Proofs",
+      "body": "## Objective\nImplement timelike and null General Relativity geodesic integration in `engines/spissitude/include/cartesian/gr_geodesic.hpp` coupled with symbolic Christoffel derivation and machine-checked relativistic conservation theorems in `engines/axioma`.\n\n## Deliverables\n- Analytical and SSA-tape-differentiated Christoffel symbol evaluators for Schwarzschild, Kerr, and FLRW metrics (`gr_geodesic.hpp`, `test_spissitude.cpp`).\n- RK4/RKF45 and Hamiltonian geodesic integrators for perihelion precession, ISCO orbits, photon-sphere capture (`r = 1.5 r_s`), and black-hole lensing.\n- Zero-`sorry` Lean 4 proofs in `engines/axioma/Axioma/Physics.lean` verifying time-reversal symmetry, Lorentz/P/T/PT Minkowski norm invariance, and Killing conservation laws.\n\n## Verification Gate & Target Metrics\n- Schwarzschild perihelion precession relative error `< 1e-7`; critical impact parameter `3*sqrt(3)*M` error `< 1e-8`.\n- Four-velocity normalization and Killing `(E, L_z)` drift `< 1e-10` over `10^4` orbits.\n- Drive Vault dataset: `datasets/gr_geodesics_v1/` (~12 GB Parquet).",
+      "labels": ["stage:3", "axis:spissitude", "axis:axioma", "physics", "formal-proof"],
+      "milestone": "M4: Phase 4 — Spissitude 4D Hyperspace & General Relativity Geodesics",
+      "stage": "Stage III",
+      "phase": "Phase 4",
+      "axis": "Spissitude",
+      "status": "In Progress"
+    },
+    {
+      "title": "[Phase 5] Implicate Synthetic Data Factory v0: 10M Verified Symbolic, Sketch & Implicit-Curve Parquet Shards",
+      "body": "## Objective\nBuild the deterministic synthetic ground-truth generator feeding `Implicate-v0` using `Abscissa` and `Ordinate` to emit 10M canonical, deduplicated, numerically verified mathematical samples.\n\n## Deliverables\n- `research-ai/cartesian_ai/data_factory.py` covering `SKETCH_2D`, `DATA_REG`, `IMPLICIT_2D`, `SYMBOLIC_DIFF`, and `SYMBOLIC_INT`.\n- Canonicalization via `Abscissa` E-Graph to prevent train/eval leakage across equivalent algebraic forms.\n- Sharded compressed/Parquet writer streaming directly to `MyDrive/Cartesian/datasets/math_symbolic_v0_10m/` with SHA-256 manifests.\n\n## Verification Gate & Target Metrics\n- 0% NaN/Inf/degenerate samples; 0% AST overlap between train and held-out `Implicit-1K` / `Feynman` splits.\n- Throughput `>= 25,000` verified samples/sec across multiprocessing workers.",
+      "labels": ["stage:4", "axis:implicate", "axis:abscissa", "ai-from-scratch"],
+      "milestone": "M5: Phase 5 — Implicate-v0 Nano (~15M) From-Scratch Equation Discovery",
+      "stage": "Stage IV",
+      "phase": "Phase 5",
+      "axis": "Implicate",
+      "status": "Planned"
+    },
+    {
+      "title": "[Phase 5] Implicate-v0 Nano (~15M CartesiaNet-v0): From-Scratch Colab Training, Atomic Drive Checkpoints & Grammar-Constrained Decoding",
+      "body": "## Objective\nTrain `CartesiaNet-v0` (~15M params, `pretrained_weights: null`) 100% from scratch in Google Colab using `research-ai/configs/implicate_v0_nano.yaml` with grammar-constrained prefix AST decoding and Levenberg-Marquardt constant refinement.\n\n## Deliverables\n- PyTorch `bf16` trainer (`research-ai/cartesian_ai/train.py`) with 15-minute atomic resumable Drive checkpoints (`MyDrive/Cartesian/runs/implicate_v0_nano/latest.pt`) and `metrics.jsonl` logging.\n- Colab GPU notebook `research-ai/notebooks/01_train_implicate_nano.ipynb`.\n- Arity-stack finite-state grammar mask during beam search + `Ordinate` LM parameter refinement.\n- Exported `.safetensors` release at `MyDrive/Cartesian/releases/implicate_v0_nano/model.safetensors`.\n\n## Verification Gate & Target Metrics\n- 100.0% syntactically valid decoded ASTs.\n- `>= 85%` exact skeleton recovery on held-out `DATA_REG` (`R^2 >= 0.999` post-LM) and `>= 80%` top-5 recovery on `Implicit-1K`.",
+      "labels": ["stage:4", "axis:implicate", "ai-from-scratch"],
+      "milestone": "M5: Phase 5 — Implicate-v0 Nano (~15M) From-Scratch Equation Discovery",
+      "stage": "Stage IV",
+      "phase": "Phase 5",
+      "axis": "Implicate",
+      "status": "Planned"
+    },
+    {
+      "title": "[Phase 6] Implicate-v1 Physics (~45M CartesiaNet-v1): Trajectory/Field-to-PDE & Symbolic Lagrangian Discovery",
+      "body": "## Objective\nScale `CartesiaNet` from scratch to ~45M parameters (`d_model=512, enc_layers=6, dec_layers=8`) with a spatiotemporal 3D patch + spectral Fourier encoder to infer governing PDEs and Lagrangians directly from noisy trajectories and fields.\n\n## Deliverables\n- Physics Data Factory v1 backed by `Applicate` & `Spissitude` (`MyDrive/Cartesian/datasets/physics_pde_v1_5m/`, ~85 GB).\n- `CartesiaNet-v1` architecture and Colab training notebook (`02_train_implicate_v1_physics.ipynb`) with `Axioma.Physics` dimensional beam pruning.\n- Execution-guided reranker compiling top-K hypotheses via `Abscissa` into `Applicate` for 50-step validation rollouts.\n\n## Verification Gate & Target Metrics\n- `>= 85%` exact Lagrangian/ODE recovery and `>= 80%` unseen PDE operator recovery under 1% Gaussian observation noise.\n- 100% dimensional consistency verified by `Axioma.Physics`.\n- Release artifact: `MyDrive/Cartesian/releases/implicate_v1_physics/model.safetensors`.",
+      "labels": ["stage:4", "axis:implicate", "axis:applicate", "physics", "ai-from-scratch"],
+      "milestone": "M6: Phase 6–7 — Implicate-v1 Physics (~45M) & Implicate-v2 Lean 4 Prover (~65M)",
+      "stage": "Stage IV",
+      "phase": "Phase 6",
+      "axis": "Implicate",
+      "status": "Planned"
+    },
+    {
+      "title": "[Phase 7] Implicate-v2 Prover (~65M CartesiaNet-v2): Lean 4 Execution-Guided Proof Search via Pantograph / NanoProof",
+      "body": "## Objective\nTrain `CartesiaNet-v2` (~65M params, `pretrained_weights: null`) as a dual policy/value theorem prover integrated directly with Lean 4 (`v4.37.1`) via Pantograph / NanoProof execution-guided best-first/MCTS search.\n\n## Deliverables\n- Interactive Lean 4 goal-state IPC bridge (`research-ai/cartesian_ai/lean_search.py`) verifying every candidate tactic step against the Lean 4 kernel.\n- 2M synthetic `(goal_state, tactic, next_goals, value)` corpus (`MyDrive/Cartesian/datasets/lean4_prooftrees_v2/`, ~35 GB).\n- Supervised tactic pre-training + iterative expert-iteration loop in Colab (`03_train_implicate_v2_prover.ipynb`).\n\n## Verification Gate & Target Metrics\n- 100% of accepted proofs compile in Lean 4 with **zero `sorry`s**.\n- `>= 90%` pass@16 on `Axioma` verification subgoals and `>= 45%` pass@32 on `MiniF2F-Cartesian`.\n- Release artifact: `MyDrive/Cartesian/releases/implicate_v2_prover/model.safetensors`.",
+      "labels": ["stage:4", "axis:implicate", "axis:axioma", "formal-proof", "ai-from-scratch"],
+      "milestone": "M6: Phase 6–7 — Implicate-v1 Physics (~45M) & Implicate-v2 Lean 4 Prover (~65M)",
+      "stage": "Stage IV",
+      "phase": "Phase 7",
+      "axis": "Implicate",
+      "status": "Planned"
+    },
+    {
+      "title": "[Phase 7] Native Implicate Inference Runtime: Export .safetensors to Zero-Dependency Rust/C++23 Inference + Abscissa/Axioma Verification Loop",
+      "body": "## Objective\nEliminate the Python/PyTorch runtime dependency from desktop deployment by building a native Rust/C++23 `.safetensors` inference engine (`engines/implicate-rt`) supporting `Implicate-v0/v1/v2`.\n\n## Deliverables\n- Native `fp16`/`int8` quantized transformer forward pass with KV-cache, grammar-constrained beam decoding, and memory-mapped `.safetensors` loader.\n- Direct in-process handoff from `Implicate` decoded ASTs into `Abscissa` E-Graph canonicalization, `Ordinate` LM refinement, and `Axioma` proof checking.\n\n## Verification Gate & Target Metrics\n- Max logit discrepancy `< 1e-3` vs. PyTorch `bf16` reference across 1,000 test prompts.\n- Cold load `< 250 ms` and top-8 `Implicate-v0` beam decode `< 40 ms` on CPU.",
+      "labels": ["stage:4", "axis:implicate", "axis:abscissa", "ai-from-scratch"],
+      "milestone": "M6: Phase 6–7 — Implicate-v1 Physics (~45M) & Implicate-v2 Lean 4 Prover (~65M)",
+      "stage": "Stage IV",
+      "phase": "Phase 7",
+      "axis": "Implicate",
+      "status": "Planned"
+    },
+    {
+      "title": "[Phase 8] Publication Benchmark Harness: SRBench, Feynman, Implicit-1K, PDEBench & MiniF2F-Cartesian Evaluation Suites",
+      "body": "## Objective\nBuild a deterministic, reproducible publication benchmark harness evaluating Cartesian end-to-end across symbolic regression, certified implicit plotting, PDE discovery, relativistic physics fidelity, and Lean 4 theorem proving.\n\n## Deliverables\n- Unified benchmark CLI and frozen evaluation datasets stored at `MyDrive/Cartesian/benchmarks/cartesian_pub_v1/` with SHA-256 manifests.\n- Automated LaTeX/Markdown result table and Pareto-front figure generator for SRBench, AI Feynman, Implicit-1K, PDEBench-Cartesian, Relativity Fidelity, and MiniF2F-Cartesian.\n\n## Verification Gate & Target Metrics\n- One-command reproduction matches published numbers within `+-0.5%` on clean CI runners.\n- Complete provenance audit linking every benchmark score to exact commit SHA and from-scratch training run ID.",
+      "labels": ["stage:5", "roadmap", "physics", "formal-proof", "ai-from-scratch"],
+      "milestone": "M7: Phase 8 — Publication Benchmarks & Native Desktop Workstation Release",
+      "stage": "Stage V",
+      "phase": "Phase 8",
+      "axis": "Cross-Axis",
+      "status": "Planned"
+    },
+    {
+      "title": "[Phase 8] Native Cartesian Workstation v1.0 Release: Unified Rust + C++23 + Lean 4 + Implicate Desktop Package",
+      "body": "## Objective\nPackage all 6 axes (`Abscissa`, `Ordinate`, `Applicate`, `Spissitude`, `Axioma`, native `Implicate`) into a cross-platform native desktop workstation release with zero Python dependency.\n\n## Deliverables\n- Unified native desktop binary bundling GPU Studio UI, linked C++23 physics/GR kernels, Lean 4 `axioma-check` daemon, and `.safetensors` model manager.\n- Cross-platform release CI for Linux `x86_64`, macOS `arm64`, and Windows `x86_64` with SHA-256 build attestations.\n- Full-stack verification demo: Freehand Sketch -> `Implicate-v0` -> `Abscissa` -> `Axioma` -> `Ordinate` Grab-and-Bend -> `Applicate`/`Spissitude` 100k-step simulation.\n\n## Verification Gate & Target Metrics\n- Native installer footprint `< 120 MB` (excluding optional downloaded `.safetensors` weights).\n- End-to-end 6-axis demo completes in `< 1.5 s` on standard laptop hardware with zero errors.",
+      "labels": ["stage:5", "roadmap", "ci"],
+      "milestone": "M7: Phase 8 — Publication Benchmarks & Native Desktop Workstation Release",
+      "stage": "Stage V",
+      "phase": "Phase 8",
+      "axis": "Cross-Axis",
+      "status": "Planned"
+    }
+  ]
+}
