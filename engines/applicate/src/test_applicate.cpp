@@ -1,3 +1,4 @@
+#include "cartesian/mesh_export.hpp"
 #include "cartesian/pde_quantum.hpp"
 #include "cartesian/pde_wave2d.hpp"
 #include "cartesian/symplectic.hpp"
@@ -7,6 +8,8 @@
 #include <iostream>
 #include <numbers>
 #include <stdexcept>
+#include <string>
+#include <unordered_map>
 
 namespace {
 void require(bool condition, const char* message) {
@@ -192,6 +195,198 @@ int main() {
                   << res.initial_energy << " Ef=" << res.final_energy
                   << " rel_E_drift=" << rel_phys << "\n";
         require(rel_phys < 5e-3, "Nonlinear Klein-Gordon phi^4 energy drift exceeded 5e-3");
+    }
+
+    // 6. Test 3D Implicit Surface Marching Tetrahedra: Unit Sphere x^2 + y^2 + z^2 - 1 = 0
+    {
+        using namespace cartesian::applicate;
+        const double s_consts[] = {1.0};
+        const CartesianInstr s_instrs[] = {
+            {OP_LOAD_INPUT, 0, 0, 0, 0, 0, 0}, // r0 = x
+            {OP_LOAD_INPUT, 0, 1, 0, 0, 1, 0}, // r1 = y
+            {OP_LOAD_INPUT, 0, 2, 0, 0, 2, 0}, // r2 = z
+            {OP_SQUARE,     0, 3, 0, 0, 0, 0}, // r3 = x^2
+            {OP_SQUARE,     0, 4, 1, 0, 0, 0}, // r4 = y^2
+            {OP_SQUARE,     0, 5, 2, 0, 0, 0}, // r5 = z^2
+            {OP_ADD,        0, 6, 3, 4, 0, 0}, // r6 = x^2 + y^2
+            {OP_ADD,        0, 7, 6, 5, 0, 0}, // r7 = x^2 + y^2 + z^2
+            {OP_LOAD_CONST, 0, 8, 0, 0, 0, 0}, // r8 = 1.0
+            {OP_SUB,        0, 9, 7, 8, 0, 0}, // r9 = x^2 + y^2 + z^2 - 1
+        };
+        const CartesianTapeView sphere_tape{s_instrs, 10, s_consts, 1, 10, 9};
+
+        const MeshExtractConfig cfg{
+            .x_min = -1.5, .x_max = 1.5,
+            .y_min = -1.5, .y_max = 1.5,
+            .z_min = -1.5, .z_max = 1.5,
+            .nx = 32, .ny = 32, .nz = 32,
+            .isovalue = 0.0,
+            .edge_refine_iters = 4,
+        };
+        const ImplicitMesh3D mesh = extract_marching_tetrahedra(sphere_tape, cfg);
+
+        require(!mesh.vertices.empty() && mesh.triangles.size() > 1000, "Sphere mesh triangle count too small");
+        require(mesh.normals.size() == mesh.vertices.size(), "Sphere mesh normal count mismatch");
+
+        double max_res = 0.0;
+        double min_norm_dot = 1.0;
+        for (size_t i = 0; i < mesh.vertices.size(); ++i) {
+            const auto& v = mesh.vertices[i];
+            const auto& n = mesh.normals[i];
+            const double in[3] = {v.x, v.y, v.z};
+            max_res = std::max(max_res, std::abs(eval_scalar(sphere_tape, in)));
+            const double r = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+            const double dot = (n.x * v.x + n.y * v.y + n.z * v.z) / r;
+            min_norm_dot = std::min(min_norm_dot, dot);
+        }
+
+        // Verify watertight 2-manifold edge incidence & Euler characteristic V - E + F = 2
+        std::unordered_map<uint64_t, int> edge_counts;
+        for (const auto& t : mesh.triangles) {
+            const uint32_t idx[3] = {t.i0, t.i1, t.i2};
+            for (int e = 0; e < 3; ++e) {
+                const uint32_t a = idx[e];
+                const uint32_t b = idx[(e + 1) % 3];
+                const uint64_t key = (static_cast<uint64_t>(std::min(a, b)) << 32) | std::max(a, b);
+                ++edge_counts[key];
+            }
+        }
+        bool watertight = true;
+        for (const auto& [k, cnt] : edge_counts) {
+            (void)k;
+            if (cnt != 2) watertight = false;
+        }
+        const int64_t euler_chi = static_cast<int64_t>(mesh.vertices.size()) -
+                                  static_cast<int64_t>(edge_counts.size()) +
+                                  static_cast<int64_t>(mesh.triangles.size());
+
+        const double area = mesh.surface_area();
+        const double exact_area = 4.0 * std::numbers::pi;
+        const double area_rel_err = std::abs(area - exact_area) / exact_area;
+        const double vol = mesh.signed_volume();
+        const double exact_vol = (4.0 / 3.0) * std::numbers::pi;
+        const double vol_rel_err = std::abs(vol - exact_vol) / exact_vol;
+
+        const std::string obj = mesh.to_obj("unit_sphere");
+        const std::string stl = mesh.to_ascii_stl("unit_sphere");
+
+        std::cout << "[Applicate C++23] 3D Marching Tetrahedra Unit Sphere (32^3): V="
+                  << mesh.vertices.size() << " F=" << mesh.triangles.size()
+                  << " chi=" << euler_chi << " watertight=" << watertight
+                  << " max|F|=" << max_res << " min_n_dot=" << min_norm_dot
+                  << " area=" << area << " (rel_err=" << area_rel_err
+                  << ") vol=" << vol << " (rel_err=" << vol_rel_err << ")\n";
+
+        require(watertight && euler_chi == 2, "Unit sphere mesh must be a watertight genus-0 manifold (chi=2)");
+        require(max_res < 1e-2, "Unit sphere vertex implicit residual exceeded 1e-2");
+        require(min_norm_dot > 0.999, "Unit sphere analytical outward normal alignment < 0.999");
+        require(area_rel_err < 0.015, "Unit sphere surface area deviated > 1.5% from 4*pi");
+        require(vol_rel_err < 0.015, "Unit sphere signed volume deviated > 1.5% from 4*pi/3");
+        require(obj.find("o unit_sphere") != std::string::npos &&
+                    obj.find("\nv ") != std::string::npos &&
+                    obj.find("\nvn ") != std::string::npos &&
+                    obj.find("\nf ") != std::string::npos,
+                "OBJ export missing required sections");
+        require(stl.find("solid unit_sphere") != std::string::npos &&
+                    stl.find("facet normal") != std::string::npos &&
+                    stl.find("endsolid unit_sphere") != std::string::npos,
+                "ASCII STL export missing required sections");
+    }
+
+    // 7. Test 3D Implicit Surface Marching Tetrahedra: Torus (sqrt(x^2 + y^2) - 2)^2 + z^2 - 0.25 = 0
+    {
+        using namespace cartesian::applicate;
+        const double t_consts[] = {2.0, 0.25};
+        const CartesianInstr t_instrs[] = {
+            {OP_LOAD_INPUT, 0,  0, 0, 0, 0, 0}, // r0 = x
+            {OP_LOAD_INPUT, 0,  1, 0, 0, 1, 0}, // r1 = y
+            {OP_LOAD_INPUT, 0,  2, 0, 0, 2, 0}, // r2 = z
+            {OP_SQUARE,     0,  3, 0, 0, 0, 0}, // r3 = x^2
+            {OP_SQUARE,     0,  4, 1, 0, 0, 0}, // r4 = y^2
+            {OP_ADD,        0,  5, 3, 4, 0, 0}, // r5 = x^2 + y^2
+            {OP_SQRT,       0,  6, 5, 0, 0, 0}, // r6 = sqrt(x^2 + y^2)
+            {OP_LOAD_CONST, 0,  7, 0, 0, 0, 0}, // r7 = 2.0 (major radius R)
+            {OP_SUB,        0,  8, 6, 7, 0, 0}, // r8 = rho - 2.0
+            {OP_SQUARE,     0,  9, 8, 0, 0, 0}, // r9 = (rho - 2)^2
+            {OP_SQUARE,     0, 10, 2, 0, 0, 0}, // r10 = z^2
+            {OP_ADD,        0, 11, 9, 10, 0, 0}, // r11 = (rho - 2)^2 + z^2
+            {OP_LOAD_CONST, 0, 12, 0, 0, 1, 0}, // r12 = 0.25 (minor radius r^2)
+            {OP_SUB,        0, 13, 11, 12, 0, 0}, // r13 = (rho - 2)^2 + z^2 - 0.25
+        };
+        const CartesianTapeView torus_tape{t_instrs, 14, t_consts, 2, 14, 13};
+
+        const MeshExtractConfig cfg{
+            .x_min = -2.8, .x_max = 2.8,
+            .y_min = -2.8, .y_max = 2.8,
+            .z_min = -0.8, .z_max = 0.8,
+            .nx = 40, .ny = 40, .nz = 16,
+            .isovalue = 0.0,
+            .edge_refine_iters = 4,
+        };
+        const ImplicitMesh3D mesh = extract_marching_tetrahedra(torus_tape, cfg);
+
+        require(!mesh.vertices.empty() && mesh.triangles.size() > 1000, "Torus mesh triangle count too small");
+
+        double max_res = 0.0;
+        double min_norm_dot = 1.0;
+        for (size_t i = 0; i < mesh.vertices.size(); ++i) {
+            const auto& v = mesh.vertices[i];
+            const auto& n = mesh.normals[i];
+            const double in[3] = {v.x, v.y, v.z};
+            max_res = std::max(max_res, std::abs(eval_scalar(torus_tape, in)));
+            // Exact torus outward unit normal: ((rho - R) * x / rho, (rho - R) * y / rho, z) / r
+            const double rho = std::sqrt(v.x * v.x + v.y * v.y);
+            const double ex = (rho - 2.0) * (v.x / rho);
+            const double ey = (rho - 2.0) * (v.y / rho);
+            const double ez = v.z;
+            const double elen = std::sqrt(ex * ex + ey * ey + ez * ez);
+            const double dot = (n.x * ex + n.y * ey + n.z * ez) / elen;
+            min_norm_dot = std::min(min_norm_dot, dot);
+        }
+
+        std::unordered_map<uint64_t, int> edge_counts;
+        for (const auto& t : mesh.triangles) {
+            const uint32_t idx[3] = {t.i0, t.i1, t.i2};
+            for (int e = 0; e < 3; ++e) {
+                const uint32_t a = idx[e];
+                const uint32_t b = idx[(e + 1) % 3];
+                const uint64_t key = (static_cast<uint64_t>(std::min(a, b)) << 32) | std::max(a, b);
+                ++edge_counts[key];
+            }
+        }
+        bool watertight = true;
+        for (const auto& [k, cnt] : edge_counts) {
+            (void)k;
+            if (cnt != 2) watertight = false;
+        }
+        const int64_t euler_chi = static_cast<int64_t>(mesh.vertices.size()) -
+                                  static_cast<int64_t>(edge_counts.size()) +
+                                  static_cast<int64_t>(mesh.triangles.size());
+
+        const double area = mesh.surface_area();
+        const double exact_area = 4.0 * std::numbers::pi * std::numbers::pi * 2.0 * 0.5; // 4*pi^2*R*r
+        const double area_rel_err = std::abs(area - exact_area) / exact_area;
+        const double vol = mesh.signed_volume();
+        const double exact_vol = 2.0 * std::numbers::pi * std::numbers::pi * 2.0 * 0.25; // 2*pi^2*R*r^2
+        const double vol_rel_err = std::abs(vol - exact_vol) / exact_vol;
+
+        const std::string obj = mesh.to_obj("torus");
+        const std::string stl = mesh.to_ascii_stl("torus");
+
+        std::cout << "[Applicate C++23] 3D Marching Tetrahedra Torus (40x40x16): V="
+                  << mesh.vertices.size() << " F=" << mesh.triangles.size()
+                  << " chi=" << euler_chi << " watertight=" << watertight
+                  << " max|F|=" << max_res << " min_n_dot=" << min_norm_dot
+                  << " area=" << area << " (rel_err=" << area_rel_err
+                  << ") vol=" << vol << " (rel_err=" << vol_rel_err << ")\n";
+
+        require(watertight && euler_chi == 0, "Torus mesh must be a watertight genus-1 manifold (chi=0)");
+        require(max_res < 1e-2, "Torus vertex implicit residual exceeded 1e-2");
+        require(min_norm_dot > 0.999, "Torus analytical outward normal alignment < 0.999");
+        require(area_rel_err < 0.02, "Torus surface area deviated > 2% from 4*pi^2*R*r");
+        require(vol_rel_err < 0.02, "Torus signed volume deviated > 2% from 2*pi^2*R*r^2");
+        require(obj.find("o torus") != std::string::npos && stl.find("solid torus") != std::string::npos,
+                "Torus OBJ/STL export header missing");
     }
 
     return 0;
