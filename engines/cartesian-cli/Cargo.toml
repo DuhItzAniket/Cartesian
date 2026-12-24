@@ -1,5 +1,6 @@
 [package]
 name = "cartesian-cli"
+default-run = "cartesian-cli"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

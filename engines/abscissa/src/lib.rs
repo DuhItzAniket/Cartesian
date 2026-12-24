@@ -3,6 +3,7 @@
 //! Unified Symbolic, Variational, Proof-Carrying E-Graph, and Differentiable SSA IR Kernel.
 
 pub mod ast;
+pub mod dataset_gen;
 pub mod diff;
 pub mod egraph;
 pub mod ffi_abi;
@@ -10,6 +11,7 @@ pub mod parser;
 pub mod tape;
 
 pub use ast::{BinOp, Expr, UnaryOp};
+pub use dataset_gen::{BatchSummary, DatasetGenConfig, DatasetGenerator, SampleKind, SplitMix64, SyntheticSample};
 pub use diff::{MechanicsDerivation, derive_euler_lagrange, differentiate};
 pub use egraph::{CostModel, EGraph, RewriteCertificate, RewriteDir, RewriteStep, RuleId, simplify_certified, simplify_numeric};
 pub use ffi_abi::{CartesianInstr, CartesianOpCode, CartesianTapeView, SymplecticSummary};
