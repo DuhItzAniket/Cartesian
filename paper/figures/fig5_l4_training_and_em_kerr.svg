@@ -14,64 +14,70 @@
   </style>
   <rect x="0" y="0" width="980" height="476" fill="#FFFFFF"/>
   <text x="24" y="28" class="fig-title">Figure 5. Live NVIDIA L4 CartesiaNet-v0 Training &amp; Extended Physics / Geometry Verification</text>
-  <text x="24" y="45" class="fig-sub">CartesiaNet-v0 (d_model=384, n_heads=8, enc=6, dec=8, d_ff=1536, ~35M params) on NVIDIA L4 (24 GB VRAM, bf16) (step 5,500/20,000, 27.5%) &amp; C++23/Rust precision invariants</text>
+  <text x="24" y="45" class="fig-sub">CartesiaNet-v0 (d_model=384, n_heads=8, enc=6, dec=8, d_ff=1536, ~35M params) on NVIDIA L4 (24 GB VRAM, bf16) (step 20,000/20,000, completed) &amp; C++23/Rust precision invariants</text>
   <rect x="66" y="82" width="370" height="285" fill="#FAFBFC" stroke="#D1D5DB" stroke-width="1"/>
   <text x="24" y="72" class="panel-title">(a) CartesiaNet-v0 Training Trajectory (NVIDIA L4, bf16)</text>
   <line x1="66" y1="367.00" x2="436" y2="367.00" stroke="#E5E7EB" stroke-width="1"/>
   <text x="59" y="371.00" text-anchor="end" class="tick-label">0.00</text>
   <line x1="66" y1="310.00" x2="436" y2="310.00" stroke="#E5E7EB" stroke-width="1"/>
-  <text x="59" y="314.00" text-anchor="end" class="tick-label">0.28</text>
+  <text x="59" y="314.00" text-anchor="end" class="tick-label">0.40</text>
   <line x1="66" y1="253.00" x2="436" y2="253.00" stroke="#E5E7EB" stroke-width="1"/>
-  <text x="59" y="257.00" text-anchor="end" class="tick-label">0.56</text>
+  <text x="59" y="257.00" text-anchor="end" class="tick-label">0.80</text>
   <line x1="66" y1="196.00" x2="436" y2="196.00" stroke="#E5E7EB" stroke-width="1"/>
-  <text x="59" y="200.00" text-anchor="end" class="tick-label">0.84</text>
+  <text x="59" y="200.00" text-anchor="end" class="tick-label">1.20</text>
   <line x1="66" y1="139.00" x2="436" y2="139.00" stroke="#E5E7EB" stroke-width="1"/>
-  <text x="59" y="143.00" text-anchor="end" class="tick-label">1.12</text>
+  <text x="59" y="143.00" text-anchor="end" class="tick-label">1.60</text>
   <line x1="66" y1="82.00" x2="436" y2="82.00" stroke="#E5E7EB" stroke-width="1"/>
-  <text x="59" y="86.00" text-anchor="end" class="tick-label">1.40</text>
+  <text x="59" y="86.00" text-anchor="end" class="tick-label">2.00</text>
   <text x="443" y="371.00" text-anchor="start" class="tick-label" style="fill:#009E73;">0%</text>
   <text x="443" y="303.14" text-anchor="start" class="tick-label" style="fill:#009E73;">25%</text>
   <text x="443" y="235.29" text-anchor="start" class="tick-label" style="fill:#009E73;">50%</text>
   <text x="443" y="167.43" text-anchor="start" class="tick-label" style="fill:#009E73;">75%</text>
   <text x="443" y="99.57" text-anchor="start" class="tick-label" style="fill:#009E73;">100%</text>
-  <line x1="103.00" y1="82" x2="103.00" y2="367" stroke="#E5E7EB" stroke-width="1"/>
-  <text x="103.00" y="383" text-anchor="middle" class="tick-label">1,500</text>
-  <line x1="325.00" y1="82" x2="325.00" y2="367" stroke="#E5E7EB" stroke-width="1"/>
-  <text x="325.00" y="383" text-anchor="middle" class="tick-label">4,500</text>
-  <line x1="362.00" y1="82" x2="362.00" y2="367" stroke="#E5E7EB" stroke-width="1"/>
-  <text x="362.00" y="383" text-anchor="middle" class="tick-label">5,000</text>
-  <line x1="399.00" y1="82" x2="399.00" y2="367" stroke="#E5E7EB" stroke-width="1"/>
-  <text x="399.00" y="383" text-anchor="middle" class="tick-label">5,500</text>
-  <text x="251.0" y="401" text-anchor="middle" class="axis-label">Training Step (batch 128, 136.3s / 500 steps)</text>
+  <line x1="66.00" y1="82" x2="66.00" y2="367" stroke="#E5E7EB" stroke-width="1"/>
+  <text x="66.00" y="383" text-anchor="middle" class="tick-label">0</text>
+  <line x1="158.50" y1="82" x2="158.50" y2="367" stroke="#E5E7EB" stroke-width="1"/>
+  <text x="158.50" y="383" text-anchor="middle" class="tick-label">5k</text>
+  <line x1="251.00" y1="82" x2="251.00" y2="367" stroke="#E5E7EB" stroke-width="1"/>
+  <text x="251.00" y="383" text-anchor="middle" class="tick-label">10k</text>
+  <line x1="343.50" y1="82" x2="343.50" y2="367" stroke="#E5E7EB" stroke-width="1"/>
+  <text x="343.50" y="383" text-anchor="middle" class="tick-label">15k</text>
+  <line x1="436.00" y1="82" x2="436.00" y2="367" stroke="#E5E7EB" stroke-width="1"/>
+  <text x="436.00" y="383" text-anchor="middle" class="tick-label">20k</text>
+  <text x="251.0" y="401" text-anchor="middle" class="axis-label">Training Step (batch 128, 135.3s / 500 steps)</text>
   <text x="18" y="224.5" text-anchor="middle" class="axis-label" transform="rotate(-90 18 224.5)">Cross-Entropy Loss</text>
   <text x="482" y="224.5" text-anchor="middle" class="axis-label" style="fill:#009E73;" transform="rotate(90 482 224.5)">Accuracy / Validity (%)</text>
-  <polyline points="103.00,264.44 325.00,356.17 362.00,359.63 399.00,360.27" fill="none" stroke="#0072B2" stroke-width="2.4"/>
-  <polyline points="103.00,252.96 325.00,139.50 362.00,129.31 399.00,124.36" fill="none" stroke="#D55E00" stroke-width="2.2" stroke-dasharray="6,3"/>
-  <polyline points="103.00,144.10 325.00,141.15 362.00,141.44 399.00,141.00" fill="none" stroke="#009E73" stroke-width="2.3"/>
-  <polyline points="103.00,95.57 325.00,95.57 362.00,95.57 399.00,95.57" fill="none" stroke="#CC79A7" stroke-width="1.9" stroke-dasharray="3,3"/>
-  <circle cx="103.00" cy="264.44" r="4.00" fill="#0072B2" stroke="#FFFFFF" stroke-width="1.3"/>
-  <text x="103.00" y="256.44" text-anchor="middle" class="val-label" style="fill:#0072B2;">0.504</text>
-  <circle cx="325.00" cy="356.17" r="4.00" fill="#0072B2" stroke="#FFFFFF" stroke-width="1.3"/>
-  <circle cx="362.00" cy="359.63" r="4.00" fill="#0072B2" stroke="#FFFFFF" stroke-width="1.3"/>
-  <circle cx="399.00" cy="360.27" r="4.00" fill="#0072B2" stroke="#FFFFFF" stroke-width="1.3"/>
-  <text x="399.00" y="352.27" text-anchor="middle" class="val-label" style="fill:#0072B2;">0.033</text>
-  <rect x="99.20" y="249.16" width="7.60" height="7.60" fill="#D55E00" stroke="#FFFFFF" stroke-width="1.3"/>
-  <rect x="321.20" y="135.70" width="7.60" height="7.60" fill="#D55E00" stroke="#FFFFFF" stroke-width="1.3"/>
-  <rect x="358.20" y="125.51" width="7.60" height="7.60" fill="#D55E00" stroke="#FFFFFF" stroke-width="1.3"/>
-  <rect x="395.20" y="120.56" width="7.60" height="7.60" fill="#D55E00" stroke="#FFFFFF" stroke-width="1.3"/>
-  <text x="399.00" y="115.36" text-anchor="middle" class="val-label" style="fill:#D55E00;">1.192</text>
-  <polygon points="103.00,139.23 107.88,144.10 103.00,148.98 98.12,144.10" fill="#009E73" stroke="#FFFFFF" stroke-width="1.3"/>
-  <text x="103.00" y="159.10" text-anchor="middle" class="val-label" style="fill:#009E73;">82.1%</text>
-  <polygon points="325.00,136.27 329.88,141.15 325.00,146.02 320.12,141.15" fill="#009E73" stroke="#FFFFFF" stroke-width="1.3"/>
-  <polygon points="362.00,136.56 366.88,141.44 362.00,146.31 357.12,141.44" fill="#009E73" stroke="#FFFFFF" stroke-width="1.3"/>
-  <polygon points="399.00,136.13 403.88,141.00 399.00,145.88 394.12,141.00" fill="#009E73" stroke="#FFFFFF" stroke-width="1.3"/>
-  <text x="399.00" y="156.00" text-anchor="middle" class="val-label" style="fill:#009E73;">83.3%</text>
-  <polygon points="103.00,91.07 107.14,99.17 98.86,99.17" fill="#CC79A7" stroke="#FFFFFF" stroke-width="1.3"/>
-  <polygon points="325.00,91.07 329.14,99.17 320.86,99.17" fill="#CC79A7" stroke="#FFFFFF" stroke-width="1.3"/>
-  <polygon points="362.00,91.07 366.14,99.17 357.86,99.17" fill="#CC79A7" stroke="#FFFFFF" stroke-width="1.3"/>
-  <polygon points="399.00,91.07 403.14,99.17 394.86,99.17" fill="#CC79A7" stroke="#FFFFFF" stroke-width="1.3"/>
-  <circle cx="103.00" cy="252.96" r="8.5" fill="none" stroke="#E69F00" stroke-width="1.8"/>
-  <text x="115.00" y="256.96" class="val-label" style="fill:#E69F00;">best.pt (0.560)</text>
+  <polyline points="93.75,295.20 149.25,359.42 158.50,361.84 167.75,362.29 436.00,366.91" fill="none" stroke="#0072B2" stroke-width="2.4"/>
+  <polyline points="93.75,287.18 149.25,207.75 158.50,200.61 167.75,197.16 436.00,109.16" fill="none" stroke="#D55E00" stroke-width="2.2" stroke-dasharray="6,3"/>
+  <polyline points="93.75,144.10 149.25,141.15 158.50,141.44 167.75,141.00 436.00,140.28" fill="none" stroke="#009E73" stroke-width="2.3"/>
+  <polyline points="93.75,95.57 149.25,95.57 158.50,95.57 167.75,95.57 436.00,95.57" fill="none" stroke="#CC79A7" stroke-width="1.9" stroke-dasharray="3,3"/>
+  <circle cx="93.75" cy="295.20" r="4.00" fill="#0072B2" stroke="#FFFFFF" stroke-width="1.3"/>
+  <text x="97.75" y="310.20" text-anchor="start" class="val-label" style="fill:#0072B2;">0.504</text>
+  <circle cx="149.25" cy="359.42" r="4.00" fill="#0072B2" stroke="#FFFFFF" stroke-width="1.3"/>
+  <circle cx="158.50" cy="361.84" r="4.00" fill="#0072B2" stroke="#FFFFFF" stroke-width="1.3"/>
+  <circle cx="167.75" cy="362.29" r="4.00" fill="#0072B2" stroke="#FFFFFF" stroke-width="1.3"/>
+  <circle cx="436.00" cy="366.91" r="4.00" fill="#0072B2" stroke="#FFFFFF" stroke-width="1.3"/>
+  <text x="430.00" y="358.91" text-anchor="end" class="val-label" style="fill:#0072B2;">0.0006</text>
+  <rect x="89.95" y="283.38" width="7.60" height="7.60" fill="#D55E00" stroke="#FFFFFF" stroke-width="1.3"/>
+  <rect x="145.45" y="203.95" width="7.60" height="7.60" fill="#D55E00" stroke="#FFFFFF" stroke-width="1.3"/>
+  <rect x="154.70" y="196.81" width="7.60" height="7.60" fill="#D55E00" stroke="#FFFFFF" stroke-width="1.3"/>
+  <rect x="163.95" y="193.36" width="7.60" height="7.60" fill="#D55E00" stroke="#FFFFFF" stroke-width="1.3"/>
+  <rect x="432.20" y="105.36" width="7.60" height="7.60" fill="#D55E00" stroke="#FFFFFF" stroke-width="1.3"/>
+  <text x="430.00" y="100.16" text-anchor="end" class="val-label" style="fill:#D55E00;">1.809</text>
+  <polygon points="93.75,139.23 98.62,144.10 93.75,148.98 88.88,144.10" fill="#009E73" stroke="#FFFFFF" stroke-width="1.3"/>
+  <text x="98.75" y="159.10" text-anchor="start" class="val-label" style="fill:#009E73;">82.1%</text>
+  <polygon points="149.25,136.27 154.12,141.15 149.25,146.02 144.38,141.15" fill="#009E73" stroke="#FFFFFF" stroke-width="1.3"/>
+  <polygon points="158.50,136.56 163.38,141.44 158.50,146.31 153.62,141.44" fill="#009E73" stroke="#FFFFFF" stroke-width="1.3"/>
+  <polygon points="167.75,136.13 172.62,141.00 167.75,145.88 162.88,141.00" fill="#009E73" stroke="#FFFFFF" stroke-width="1.3"/>
+  <polygon points="436.00,135.40 440.88,140.28 436.00,145.15 431.12,140.28" fill="#009E73" stroke="#FFFFFF" stroke-width="1.3"/>
+  <text x="430.00" y="156.28" text-anchor="end" class="val-label" style="fill:#009E73;">83.5%</text>
+  <polygon points="93.75,91.07 97.89,99.17 89.61,99.17" fill="#CC79A7" stroke="#FFFFFF" stroke-width="1.3"/>
+  <polygon points="149.25,91.07 153.39,99.17 145.11,99.17" fill="#CC79A7" stroke="#FFFFFF" stroke-width="1.3"/>
+  <polygon points="158.50,91.07 162.64,99.17 154.36,99.17" fill="#CC79A7" stroke="#FFFFFF" stroke-width="1.3"/>
+  <polygon points="167.75,91.07 171.89,99.17 163.61,99.17" fill="#CC79A7" stroke="#FFFFFF" stroke-width="1.3"/>
+  <polygon points="436.00,91.07 440.14,99.17 431.86,99.17" fill="#CC79A7" stroke="#FFFFFF" stroke-width="1.3"/>
+  <circle cx="93.75" cy="287.18" r="8.5" fill="none" stroke="#E69F00" stroke-width="1.8"/>
+  <text x="105.75" y="281.18" class="val-label" style="fill:#E69F00;">best.pt @ 1,500 (0.560)</text>
   <rect x="66" y="411" width="370" height="46" rx="4" fill="#FFFFFF" stroke="#D1D5DB" stroke-width="1"/>
   <line x1="76" y1="425" x2="94" y2="425" stroke="#0072B2" stroke-width="2.4"/>
   <text x="100" y="429" class="legend-text">Train Loss</text>

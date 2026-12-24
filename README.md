@@ -126,7 +126,7 @@ All figures below come directly from deterministic benchmark runs archived in [`
 | **3D Marching Tetrahedra Meshing** (`mesh_export.hpp`) | Watertight manifolds: Sphere ($\chi=2$, 9.02 ms, area err 0.088%, $\min \mathbf{n}\cdot\hat{\mathbf{v}}=1.000000$); Torus ($\chi=0$, 14.22 ms, area err 0.087%) | [`cpp_physics_benchmarks.json`](benchmarks/results/cpp_physics_benchmarks.json) |
 | **$O(1)$ Grammar Masking & Native `.ctsn` RT** | Syntactic validity 0.05% (unmasked) → 100.00% (masked, 7.12 µs/step); 2.59× token compression; C++23 `implicate-rt` 20/20 valid at 2.40 ms/tok | [`implicate_ablation.json`](benchmarks/results/implicate_ablation.json) |
 | **`Cartesian-SR-Bench` Closed-Loop Suite** (24 problems, ±25% perturb) | 24/24 grammar valid and exact constant recovery; mean $R^2$: -2.3835 → 1.0000; max RMSE $1.69\times 10^{-12}$ in 5.38 LM iters (11.09 ms) | [`closed_loop_eval.json`](benchmarks/results/closed_loop_eval.json) |
-| **Live NVIDIA L4 (`bf16`) `CartesiaNet-v0` Run** (`l4_multitask_v1`) | Step 5,500 / 20,000: train loss 0.0330, `best.pt` val loss 0.5602 (step 1,500), token accuracy 83.26%, 100.0% grammar validity | [`l4_training_snapshot.json`](benchmarks/results/l4_training_snapshot.json) |
+| **Completed NVIDIA L4 (`bf16`) `CartesiaNet-v0` Run** (`l4_multitask_v1`) | 20,000 / 20,000 steps (~946 samples/s, 90.2 min): final train loss 0.000626, `best.pt` val loss 0.5602 (step 1,500), val loss 1.8094 (step 20k), token accuracy 83.53%, 100.0% grammar validity | [`l4_training_snapshot.json`](benchmarks/results/l4_training_snapshot.json) |
 
 ### Vector Benchmark Figures
 
@@ -137,7 +137,7 @@ All figures below come directly from deterministic benchmark runs archived in [`
 | [<img src="paper/figures/fig3_gr_and_chaos.svg" alt="GR and Chaos" width="100%" />](paper/figures/fig3_gr_and_chaos.svg) | [<img src="paper/figures/fig4_implicate_grammar_ablation.svg" alt="Implicate Grammar Ablation" width="100%" />](paper/figures/fig4_implicate_grammar_ablation.svg) |
 
 <p align="center">
-  <a href="paper/figures/fig5_l4_training_and_em_kerr.svg"><img src="paper/figures/fig5_l4_training_and_em_kerr.svg" alt="Live NVIDIA L4 Training and Maxwell/Kerr Verification" width="75%" /></a>
+  <a href="paper/figures/fig5_l4_training_and_em_kerr.svg"><img src="paper/figures/fig5_l4_training_and_em_kerr.svg" alt="Completed NVIDIA L4 Training and Maxwell/Kerr Verification" width="75%" /></a>
 </p>
 
 ---
@@ -150,7 +150,8 @@ All figures below come directly from deterministic benchmark runs archived in [`
   - [`00_cartesian_colab_bootstrap.ipynb`](research-ai/notebooks/00_cartesian_colab_bootstrap.ipynb) — Storage vault initialization
   - [`01_train_implicate_nano.ipynb`](research-ai/notebooks/01_train_implicate_nano.ipynb) ([Colab](https://colab.research.google.com/drive/1h7hYNTvfFtbe3TMBi-uHSgrwHOrhwini)) — `CartesiaNet-v0` Nano training
   - [`02_train_implicate_physics_pde.ipynb`](research-ai/notebooks/02_train_implicate_physics_pde.ipynb) ([Colab](https://colab.research.google.com/drive/1pSUi7-g9qWF5Nqb13flqmwJR7Nfy350-)) — PDE/Hamiltonian discovery training and `.ctsn` export
-  - [`03_l4_full_training_and_eval.ipynb`](research-ai/notebooks/03_l4_full_training_and_eval.ipynb) ([Colab](https://colab.research.google.com/drive/1CXlX0rzQb65S-qw-wsc9jY3j_X_GTYBl)) — NVIDIA L4 (`bf16`) end-to-end training, `Cartesian-SR-Bench` evaluation, and C++23 `implicate-rt` verification
+  - [`03_l4_full_training_and_eval.ipynb`](research-ai/notebooks/03_l4_full_training_and_eval.ipynb) ([Colab](https://colab.research.google.com/drive/1CXlX0rzQb65S-qw-wsc9jY3j_X_GTYBl)) — NVIDIA L4 (`bf16`) 20k-sample training, `Cartesian-SR-Bench` evaluation, and C++23 `implicate-rt` verification
+  - [`04_l4_v1_scale_200k.ipynb`](research-ai/notebooks/04_l4_v1_scale_200k.ipynb) ([Colab](https://colab.research.google.com/drive/1LkSIJehNwfpSk_pjwLkr845Ty3zycvFg)) — Regularized 200k-sample NVIDIA L4 (`bf16`, `dropout=0.15`, `weight_decay=0.05`) scaling run and `.ctsn` export
 
 ---
 
