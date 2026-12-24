@@ -8,6 +8,12 @@
 //!    `(x_i, y_i)`, computes exact parameter Jacobians via `Abscissa`'s dual-number tape
 //!    and solves a damped Levenberg-Marquardt system to live-update parameters `θ`!
 
+pub mod complex_plot;
+
+pub use complex_plot::{
+    ComplexDomainPlot, ComplexPixel, SingularityCandidate, SingularityKind, complex_domain_plot,
+};
+
 use abscissa::{Interval, Tape};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
