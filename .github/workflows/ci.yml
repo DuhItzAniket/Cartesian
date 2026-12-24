@@ -1,0 +1,189 @@
+name: Cartesian Polyglot CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cpp23-physics:
+    name: C++23 Physics (Applicate & Spissitude)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository (SHA-256 git)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags --depth=1 origin "${GITHUB_REF}"
+          git checkout --force FETCH_HEAD
+          git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
+
+      - name: Configure CMake (C++23 Release)
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCARTESIAN_BUILD_TESTS=ON
+
+      - name: Build Applicate & Spissitude
+        run: cmake --build build -j"$(nproc)"
+
+      - name: Run C++23 Physics Test Suite (CTest)
+        run: ctest --test-dir build --output-on-failure
+
+  lean4-axioma:
+    name: Lean 4 Formal Proofs (Axioma)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository (SHA-256 git)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags --depth=1 origin "${GITHUB_REF}"
+          git checkout --force FETCH_HEAD
+          git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
+
+      - name: Install elan & Lean 4 toolchain
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Build Axioma & Verify Zero 'sorry' Warnings
+        working-directory: engines/axioma
+        run: |
+          set -o pipefail
+          lake build 2>&1 | tee /tmp/lake-build.log
+          if grep -E "declaration uses '(sorry|admit)'" /tmp/lake-build.log; then
+            echo "::error::Lean 4 build emitted sorry/admit warning!"
+            exit 1
+          fi
+
+      - name: Enforce Zero 'sorry' in Axioma Source Code
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, sys
+
+          def strip_lean_comments(src: str) -> str:
+              out = []
+              i, n, depth = 0, len(src), 0
+              while i < n:
+                  if depth == 0 and src[i:i+2] == "--":
+                      while i < n and src[i] != "\n":
+                          i += 1
+                  elif src[i:i+2] == "/-":
+                      depth += 1
+                      i += 2
+                  elif depth > 0 and src[i:i+2] == "-/":
+                      depth -= 1
+                      i += 2
+                  else:
+                      if depth == 0:
+                          out.append(src[i])
+                      i += 1
+              return "".join(out)
+
+          roots = sorted(pathlib.Path("engines/axioma/Axioma").rglob("*.lean"))
+          main_lean = pathlib.Path("engines/axioma/Main.lean")
+          if main_lean.exists():
+              roots.append(main_lean)
+
+          bad = []
+          for p in roots:
+              code = strip_lean_comments(p.read_text(encoding="utf-8"))
+              for lineno, line in enumerate(code.splitlines(), 1):
+                  if re.search(r"\b(sorry|admit)\b", line):
+                      bad.append(f"{p}:{lineno}: {line.strip()}")
+
+          if bad:
+              print("Found forbidden sorry/admit in Lean 4 sources:", file=sys.stderr)
+              print("\n".join(bad), file=sys.stderr)
+              sys.exit(1)
+          print(f"Verified zero sorry/admit across {len(roots)} Lean 4 files.")
+          PY
+
+  rust-polyglot:
+    name: Rust & Full 6-Axis Polyglot Pipeline
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository (SHA-256 git)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags --depth=1 origin "${GITHUB_REF}"
+          git checkout --force FETCH_HEAD
+          git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build C++23 Physics Engines
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCARTESIAN_BUILD_TESTS=ON
+          cmake --build build -j"$(nproc)"
+
+      - name: Install elan & Build Lean 4 Axioma Checker
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.elan/bin:$PATH"
+          (cd engines/axioma && lake build)
+
+      - name: Run Rust Workspace Tests (Abscissa, Ordinate, CLI)
+        run: cargo test --workspace
+
+      - name: Run End-to-End 6-Axis Polyglot CLI Verification
+        run: cargo run -p cartesian-cli
+
+  python-implicate:
+    name: Python Implicate AI (From-Scratch Verification)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository (SHA-256 git)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags --depth=1 origin "${GITHUB_REF}"
+          git checkout --force FETCH_HEAD
+          git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Syntax-check Implicate AI Python modules
+        run: python3 -m py_compile research-ai/cartesian_ai/*.py
+
+      - name: Verify Implicate Math Tokenizer & Grammar Mask
+        run: python3 research-ai/cartesian_ai/tokenizer.py
+
+      - name: Run Synthetic Data Factory Smoke Test (if present)
+        run: |
+          if [ -f research-ai/cartesian_ai/data_factory.py ]; then
+            python3 research-ai/cartesian_ai/data_factory.py --smoke-test
+          fi
+
+      - name: Validate Colab Notebooks & Run Any research-ai Unit Tests
+        run: |
+          shopt -s nullglob
+          for nb in research-ai/notebooks/*.ipynb; do
+            echo "Validating notebook JSON: $nb"
+            python3 -m json.tool "$nb" > /dev/null
+          done
+          if find research-ai -name 'test_*.py' | grep -q .; then
+            python3 -m unittest discover -s research-ai -p 'test_*.py' -v
+          else
+            echo "No additional test_*.py files under research-ai/."
+          fi
