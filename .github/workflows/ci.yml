@@ -38,7 +38,7 @@ jobs:
       - name: Cross-Language Python <-> C++23 .ctsn Parity Check (if present)
         run: |
           if [ -f research-ai/cartesian_ai/export_native.py ] && [ -x build/engines/implicate-rt/test_implicate_rt ]; then
-            python3 research-ai/cartesian_ai/export_native.py --generate-test /tmp/ci_parity.ctsn
+            python3 research-ai/cartesian_ai/export_native.py --generate-test --out /tmp/ci_parity.ctsn
             ./build/engines/implicate-rt/test_implicate_rt --load /tmp/ci_parity.ctsn
             rm -f /tmp/ci_parity.ctsn
           fi
