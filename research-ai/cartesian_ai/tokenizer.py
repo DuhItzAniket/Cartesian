@@ -1,11 +1,11 @@
-"""Compact ~384-token Grammar-Constrained Mathematical & Scientific-Float Tokenizer.
+"""Compact 292-token grammar-constrained mathematical and scientific-float tokenizer.
 
-Designed specifically for from-scratch training (`Implicate` / `CartesiaNet`):
-- Tiny vocabulary (~384 tokens) keeps embedding parameters < 200K.
+Designed for `Implicate` / `CartesiaNet`:
+- Compact vocabulary (292 tokens) keeps embedding parameters under 200K.
 - Scientific floating-point numbers decompose into 4 micro-tokens:
     [FLOAT_SIGN, MANTISSA_HI (00..99), MANTISSA_LO (00..99), EXP (E-6..E+6)]
-- Provides an exact O(1) arity stack mask so autoregressive decoding NEVER produces
-  a syntactically invalid mathematical AST.
+- Provides an exact O(1) arity stack mask so autoregressive decoding produces
+  only syntactically valid prefix mathematical ASTs.
 """
 
 from __future__ import annotations

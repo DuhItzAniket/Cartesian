@@ -1,4 +1,4 @@
-# Implicate-v0 (L4): 100% From-Scratch Configuration Tuned for NVIDIA L4 (24 GB VRAM, bf16)
+# Implicate-v0 (L4): configuration tuned for NVIDIA L4 (24 GB VRAM, bf16)
 experiment_name: l4_implicate_v1
 seed: 2026
 
@@ -9,7 +9,7 @@ storage:
 
 model:
   architecture: CartesiaNet-v0
-  pretrained_weights: null # STRICTLY FROM SCRATCH (ZERO PRETRAINED WEIGHTS)
+  pretrained_weights: null # random initialization (tabula rasa)
   d_model: 384
   n_heads: 8
   enc_layers: 6

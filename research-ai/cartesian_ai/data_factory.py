@@ -1,7 +1,6 @@
-"""100% From-Scratch Synthetic Math & Physics Data Factory for Project Cartesian (`Implicate`).
+"""Synthetic mathematical expression data factory for Project Cartesian (`Implicate`).
 
-ZERO external datasets. ZERO pretrained weights.
-Generates mathematically verified symbolic + numeric + raster training shards directly
+Generates verified symbolic, numeric, and raster training shards directly
 into `CartesianVault` with SHA-256 checksums in `manifest.json`:
   1. Explicit 1D functions `y = f(x)` (`<TASK:DATA_REG>` / `<TASK:SKETCH_2D>`)
   2. Implicit 2D curves `F(x, y) = 0` (`<TASK:IMPLICIT_2D>`)
@@ -1256,7 +1255,7 @@ def run_smoke_test() -> None:
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Project Cartesian 100% From-Scratch Synthetic Math & Physics Data Factory."
+        description="Project Cartesian synthetic mathematical data factory."
     )
     parser.add_argument("--smoke-test", action="store_true", help="Run 100-sample end-to-end self-test.")
     parser.add_argument("--dataset-id", default="math_symbolic_v0_nano", help="Dataset identifier in vault.")
