@@ -1,0 +1,1429 @@
+/* Project Cartesian — Interactive Research Studio Prototype (Pure ES2022 + Canvas)
+ * Zero external dependencies. Implements:
+ *   1. Certified Interval-Arithmetic 2D Implicit Plotter (Recursive Quadtree)
+ *   2. Bidirectional Grab-and-Bend Symbolic Lab (Damped Levenberg-Marquardt)
+ *   3. Nonlinear Pendulum Symplectic Störmer-Verlet vs Explicit Euler Simulator
+ */
+
+(() => {
+  "use strict";
+
+  // -------------------------------------------------------------------------
+  // Shared Canvas & Math Helpers
+  // -------------------------------------------------------------------------
+
+  function syncCanvasSize(canvas) {
+    const rect = canvas.getBoundingClientRect();
+    const w = Math.floor(rect.width);
+    const h = Math.floor(rect.height);
+    if (w <= 0 || h <= 0) {
+      return null;
+    }
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const targetW = Math.floor(w * dpr);
+    const targetH = Math.floor(h * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h };
+  }
+
+  function clamp(v, lo, hi) {
+    return Math.max(lo, Math.min(hi, v));
+  }
+
+  /** Format a numeric constant using the exact Implicate tokenizer micro-token convention. */
+  function toImplicateNumTokens(val) {
+    if (Math.abs(val) < 1e-3) {
+      return "INT:0";
+    }
+    const rounded = Math.round(val);
+    if (Math.abs(val - rounded) < 1e-2 && rounded >= -16 && rounded <= 16) {
+      return `INT:${rounded}`;
+    }
+    const sign = val >= 0 ? "F:+" : "F:-";
+    const aval = Math.abs(val);
+    const exp = clamp(Math.floor(Math.log10(aval)), -6, 6);
+    const scaled = aval / Math.pow(10, exp);
+    const digits = clamp(Math.round(scaled * 1000), 0, 9999);
+    const mh = String(Math.floor(digits / 100)).padStart(2, "0");
+    const ml = String(digits % 100).padStart(2, "0");
+    const expStr = exp >= 0 ? `+${exp}` : `${exp}`;
+    return `${sign} MH:${mh} ML:${ml} E:${expStr}`;
+  }
+
+  function drawCartesianGrid(ctx, w, h, xMin, xMax, yMin, yMax) {
+    const toSx = (x) => ((x - xMin) / (xMax - xMin)) * w;
+    const toSy = (y) => ((yMax - y) / (yMax - yMin)) * h;
+
+    const span = xMax - xMin;
+    const rawStep = span / 8;
+    const pow10 = Math.pow(10, Math.floor(Math.log10(rawStep)));
+    const norm = rawStep / pow10;
+    const step = (norm < 1.5 ? 1 : norm < 3.5 ? 2 : norm < 7.5 ? 5 : 10) * pow10;
+
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.11)";
+    ctx.beginPath();
+    const xStart = Math.ceil(xMin / step) * step;
+    for (let x = xStart; x <= xMax + 1e-9; x += step) {
+      const sx = toSx(x);
+      ctx.moveTo(sx, 0);
+      ctx.lineTo(sx, h);
+    }
+    const yStart = Math.ceil(yMin / step) * step;
+    for (let y = yStart; y <= yMax + 1e-9; y += step) {
+      const sy = toSy(y);
+      ctx.moveTo(0, sy);
+      ctx.lineTo(w, sy);
+    }
+    ctx.stroke();
+
+    // Primary axes
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.36)";
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    if (xMin <= 0 && xMax >= 0) {
+      const sx0 = toSx(0);
+      ctx.moveTo(sx0, 0);
+      ctx.lineTo(sx0, h);
+    }
+    if (yMin <= 0 && yMax >= 0) {
+      const sy0 = toSy(0);
+      ctx.moveTo(0, sy0);
+      ctx.lineTo(w, sy0);
+    }
+    ctx.stroke();
+
+    // Tick labels
+    ctx.fillStyle = "rgba(148, 163, 184, 0.55)";
+    ctx.font = '10.5px ui-monospace, Menlo, Consolas, monospace';
+    const axisY = clamp(toSy(0) + 13, 14, h - 6);
+    for (let x = xStart; x <= xMax + 1e-9; x += step) {
+      if (Math.abs(x) < step * 0.01) continue;
+      const sx = toSx(x);
+      if (sx > 18 && sx < w - 22) {
+        ctx.fillText(Number(x.toFixed(2)).toString(), sx + 3, axisY);
+      }
+    }
+    const axisX = clamp(toSx(0) + 5, 6, w - 34);
+    for (let y = yStart; y <= yMax + 1e-9; y += step) {
+      if (Math.abs(y) < step * 0.01) continue;
+      const sy = toSy(y);
+      if (sy > 14 && sy < h - 10) {
+        ctx.fillText(Number(y.toFixed(2)).toString(), axisX, sy - 3);
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // LAB 1: CERTIFIED INTERVAL-ARITHMETIC 2D IMPLICIT PLOTTER
+  // -------------------------------------------------------------------------
+
+  const IA = {
+    c: (v) => [v, v],
+    add: (a, b) => [a[0] + b[0], a[1] + b[1]],
+    sub: (a, b) => [a[0] - b[1], a[1] - b[0]],
+    mul: (a, b) => {
+      const p1 = a[0] * b[0];
+      const p2 = a[0] * b[1];
+      const p3 = a[1] * b[0];
+      const p4 = a[1] * b[1];
+      return [Math.min(p1, p2, p3, p4), Math.max(p1, p2, p3, p4)];
+    },
+    sq: (a) => {
+      const lo2 = a[0] * a[0];
+      const hi2 = a[1] * a[1];
+      if (a[0] <= 0 && a[1] >= 0) {
+        return [0, Math.max(lo2, hi2)];
+      }
+      return [Math.min(lo2, hi2), Math.max(lo2, hi2)];
+    },
+    sin: (a) => {
+      const TWO_PI = 2 * Math.PI;
+      const HALF_PI = 0.5 * Math.PI;
+      if (a[1] - a[0] >= TWO_PI) {
+        return [-1, 1];
+      }
+      let lo = Math.min(Math.sin(a[0]), Math.sin(a[1]));
+      let hi = Math.max(Math.sin(a[0]), Math.sin(a[1]));
+      const kMax = Math.ceil((a[0] - HALF_PI) / TWO_PI);
+      if (HALF_PI + kMax * TWO_PI <= a[1]) {
+        hi = 1;
+      }
+      const kMin = Math.ceil((a[0] + HALF_PI) / TWO_PI);
+      if (-HALF_PI + kMin * TWO_PI <= a[1]) {
+        lo = -1;
+      }
+      return [lo, hi];
+    },
+    cos: (a) => IA.sin([a[0] + 0.5 * Math.PI, a[1] + 0.5 * Math.PI]),
+  };
+
+  const INTERVAL_PRESETS = {
+    "double-circle": {
+      formula: "(x^2 + y^2 - 9)^2 = 0",
+      tokens: "<TASK:IMPLICIT_2D> OP:sq OP:- OP:+ OP:sq VAR:x OP:sq VAR:y INT:9",
+      evalInterval: (X, Y) => IA.sq(IA.sub(IA.add(IA.sq(X), IA.sq(Y)), IA.c(9))),
+      defaultSpan: 4.8,
+    },
+    "sin-xy": {
+      formula: "sin(x * y) = 0",
+      tokens: "<TASK:IMPLICIT_2D> OP:sin OP:* VAR:x VAR:y",
+      evalInterval: (X, Y) => IA.sin(IA.mul(X, Y)),
+      defaultSpan: 5.5,
+    },
+    "isolated-point": {
+      formula: "x^2 + y^2 = 0",
+      tokens: "<TASK:IMPLICIT_2D> OP:+ OP:sq VAR:x OP:sq VAR:y",
+      evalInterval: (X, Y) => IA.add(IA.sq(X), IA.sq(Y)),
+      defaultSpan: 4.0,
+    },
+    lemniscate: {
+      formula: "(x^2 + y^2)^2 - 9*(x^2 - y^2) = 0",
+      tokens: "<TASK:IMPLICIT_2D> OP:- OP:sq OP:+ OP:sq VAR:x OP:sq VAR:y OP:* INT:9 OP:- OP:sq VAR:x OP:sq VAR:y",
+      evalInterval: (X, Y) => {
+        const x2 = IA.sq(X);
+        const y2 = IA.sq(Y);
+        return IA.sub(IA.sq(IA.add(x2, y2)), IA.mul(IA.c(9), IA.sub(x2, y2)));
+      },
+      defaultSpan: 4.2,
+    },
+    "trig-lattice": {
+      formula: "sin(2*x) + cos(2*y) - 0.5 = 0",
+      tokens: "<TASK:IMPLICIT_2D> OP:- OP:+ OP:sin OP:* INT:2 VAR:x OP:cos OP:* INT:2 VAR:y F:+ MH:50 ML:00 E:-1",
+      evalInterval: (X, Y) =>
+        IA.sub(IA.add(IA.sin(IA.mul(IA.c(2), X)), IA.cos(IA.mul(IA.c(2), Y))), IA.c(0.5)),
+      defaultSpan: 4.8,
+    },
+  };
+
+  function initIntervalLab() {
+    const canvas = document.getElementById("interval-canvas");
+    const hudEl = document.getElementById("interval-hud");
+    const formulaEl = document.getElementById("interval-formula");
+    const tokensEl = document.getElementById("interval-tokens");
+    const showProofEl = document.getElementById("interval-show-proof");
+    const depthEl = document.getElementById("interval-depth");
+    const depthValEl = document.getElementById("interval-depth-val");
+    const evalEl = document.getElementById("metric-tiles-eval");
+    const prunedEl = document.getElementById("metric-tiles-pruned");
+    const rootEl = document.getElementById("metric-tiles-root");
+    const msEl = document.getElementById("metric-render-ms");
+
+    const state = {
+      presetKey: "double-circle",
+      cx: 0,
+      cy: 0,
+      halfSpanY: INTERVAL_PRESETS["double-circle"].defaultSpan,
+      maxDepth: Number(depthEl.value),
+      showProof: showProofEl.checked,
+      lastTiles: [],
+      dragging: false,
+      dragStartX: 0,
+      dragStartY: 0,
+      dragStartCx: 0,
+      dragStartCy: 0,
+      bounds: { xMin: -5, xMax: 5, yMin: -5, yMax: 5 },
+    };
+
+    function getViewportBounds(w, h) {
+      const aspect = w / h;
+      const hy = state.halfSpanY;
+      const hx = hy * aspect;
+      return {
+        xMin: state.cx - hx,
+        xMax: state.cx + hx,
+        yMin: state.cy - hy,
+        yMax: state.cy + hy,
+      };
+    }
+
+    function render() {
+      const synced = syncCanvasSize(canvas);
+      if (!synced) return;
+      const { ctx, w, h } = synced;
+      const preset = INTERVAL_PRESETS[state.presetKey];
+      const b = getViewportBounds(w, h);
+      state.bounds = b;
+
+      const t0 = performance.now();
+      const prunedPos = [];
+      const prunedNeg = [];
+      const rootTiles = [];
+      let evaluated = 0;
+
+      // Subdivide in square world coordinates covering the viewport
+      const maxSpan = Math.max(b.xMax - b.xMin, b.yMax - b.yMin);
+      const half = 0.5 * maxSpan;
+      const rootX0 = state.cx - half;
+      const rootX1 = state.cx + half;
+      const rootY0 = state.cy - half;
+      const rootY1 = state.cy + half;
+
+      function subdivide(x0, x1, y0, y1, depth) {
+        if (x1 < b.xMin || x0 > b.xMax || y1 < b.yMin || y0 > b.yMax) {
+          return;
+        }
+        evaluated += 1;
+        const [lo, hi] = preset.evalInterval([x0, x1], [y0, y1]);
+        if (lo > 0) {
+          prunedPos.push({ x0, x1, y0, y1, lo, hi, kind: "pos" });
+          return;
+        }
+        if (hi < 0) {
+          prunedNeg.push({ x0, x1, y0, y1, lo, hi, kind: "neg" });
+          return;
+        }
+        if (depth >= state.maxDepth) {
+          rootTiles.push({ x0, x1, y0, y1, lo, hi, kind: "root" });
+          return;
+        }
+        const xm = 0.5 * (x0 + x1);
+        const ym = 0.5 * (y0 + y1);
+        subdivide(x0, xm, ym, y1, depth + 1);
+        subdivide(xm, x1, ym, y1, depth + 1);
+        subdivide(x0, xm, y0, ym, depth + 1);
+        subdivide(xm, x1, y0, ym, depth + 1);
+      }
+
+      subdivide(rootX0, rootX1, rootY0, rootY1, 0);
+      const elapsed = performance.now() - t0;
+      state.lastTiles = [...rootTiles, ...prunedPos, ...prunedNeg];
+
+      // Paint background
+      ctx.fillStyle = "#060911";
+      ctx.fillRect(0, 0, w, h);
+
+      const toSx = (x) => ((x - b.xMin) / (b.xMax - b.xMin)) * w;
+      const toSy = (y) => ((b.yMax - y) / (b.yMax - b.yMin)) * h;
+
+      if (state.showProof) {
+        // Draw certified positive tiles
+        ctx.fillStyle = "rgba(59, 130, 246, 0.11)";
+        ctx.strokeStyle = "rgba(96, 165, 250, 0.24)";
+        ctx.lineWidth = 0.75;
+        for (let i = 0; i < prunedPos.length; i++) {
+          const t = prunedPos[i];
+          const sx = toSx(t.x0);
+          const sy = toSy(t.y1);
+          const sw = toSx(t.x1) - sx;
+          const sh = toSy(t.y0) - sy;
+          ctx.fillRect(sx, sy, sw, sh);
+          if (sw > 4 && sh > 4) ctx.strokeRect(sx, sy, sw, sh);
+        }
+
+        // Draw certified negative tiles
+        ctx.fillStyle = "rgba(244, 63, 94, 0.12)";
+        ctx.strokeStyle = "rgba(251, 113, 133, 0.26)";
+        for (let i = 0; i < prunedNeg.length; i++) {
+          const t = prunedNeg[i];
+          const sx = toSx(t.x0);
+          const sy = toSy(t.y1);
+          const sw = toSx(t.x1) - sx;
+          const sh = toSy(t.y0) - sy;
+          ctx.fillRect(sx, sy, sw, sh);
+          if (sw > 4 && sh > 4) ctx.strokeRect(sx, sy, sw, sh);
+        }
+      }
+
+      drawCartesianGrid(ctx, w, h, b.xMin, b.xMax, b.yMin, b.yMax);
+
+      // Draw active root-enclosing tiles (0 in F(B))
+      ctx.fillStyle = state.showProof ? "rgba(56, 189, 248, 0.92)" : "#38bdf8";
+      for (let i = 0; i < rootTiles.length; i++) {
+        const t = rootTiles[i];
+        const sx = toSx(t.x0);
+        const sy = toSy(t.y1);
+        const sw = Math.max(2.2, toSx(t.x1) - sx);
+        const sh = Math.max(2.2, toSy(t.y0) - sy);
+        ctx.fillRect(sx, sy, sw, sh);
+      }
+
+      // Highlight isolated point clearly with subtle concentric target ring when active
+      if (state.presetKey === "isolated-point") {
+        const ox = toSx(0);
+        const oy = toSy(0);
+        ctx.strokeStyle = "rgba(245, 158, 11, 0.85)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(ox, oy, 11, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Update UI readouts
+      formulaEl.textContent = preset.formula;
+      tokensEl.textContent = preset.tokens;
+      evalEl.textContent = evaluated.toLocaleString();
+      prunedEl.textContent = (prunedPos.length + prunedNeg.length).toLocaleString();
+      rootEl.textContent = rootTiles.length.toLocaleString();
+      msEl.textContent = `${elapsed.toFixed(1)} ms`;
+    }
+
+    // Preset selection
+    document.querySelectorAll("#panel-interval .preset-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.preset;
+        if (!INTERVAL_PRESETS[key]) return;
+        document
+          .querySelectorAll("#panel-interval .preset-btn")
+          .forEach((b) => b.classList.toggle("active", b === btn));
+        state.presetKey = key;
+        state.cx = 0;
+        state.cy = 0;
+        state.halfSpanY = INTERVAL_PRESETS[key].defaultSpan;
+        render();
+      });
+    });
+
+    showProofEl.addEventListener("change", () => {
+      state.showProof = showProofEl.checked;
+      render();
+    });
+
+    depthEl.addEventListener("input", () => {
+      state.maxDepth = Number(depthEl.value);
+      const res = 1 << state.maxDepth;
+      depthValEl.textContent = `${state.maxDepth} (${res}×${res})`;
+      render();
+    });
+
+    document.getElementById("interval-zoom-in").addEventListener("click", () => {
+      state.halfSpanY = Math.max(0.25, state.halfSpanY * 0.72);
+      render();
+    });
+
+    document.getElementById("interval-zoom-out").addEventListener("click", () => {
+      state.halfSpanY = Math.min(25, state.halfSpanY * 1.38);
+      render();
+    });
+
+    document.getElementById("interval-reset-view").addEventListener("click", () => {
+      state.cx = 0;
+      state.cy = 0;
+      state.halfSpanY = INTERVAL_PRESETS[state.presetKey].defaultSpan;
+      render();
+    });
+
+    // Pointer pan + live interval bound inspection
+    canvas.addEventListener("pointerdown", (e) => {
+      state.dragging = true;
+      state.dragStartX = e.clientX;
+      state.dragStartY = e.clientY;
+      state.dragStartCx = state.cx;
+      state.dragStartCy = state.cy;
+      canvas.setPointerCapture(e.pointerId);
+    });
+
+    canvas.addEventListener("pointermove", (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      if (state.dragging) {
+        const dxPx = e.clientX - state.dragStartX;
+        const dyPx = e.clientY - state.dragStartY;
+        const b = state.bounds;
+        state.cx = state.dragStartCx - (dxPx / rect.width) * (b.xMax - b.xMin);
+        state.cy = state.dragStartCy + (dyPx / rect.height) * (b.yMax - b.yMin);
+        render();
+        return;
+      }
+
+      const b = state.bounds;
+      const wx = b.xMin + (px / rect.width) * (b.xMax - b.xMin);
+      const wy = b.yMax - (py / rect.height) * (b.yMax - b.yMin);
+      let hit = null;
+      for (let i = 0; i < state.lastTiles.length; i++) {
+        const t = state.lastTiles[i];
+        if (wx >= t.x0 && wx <= t.x1 && wy >= t.y0 && wy <= t.y1) {
+          hit = t;
+          break;
+        }
+      }
+      if (hit) {
+        const tag =
+          hit.kind === "root"
+            ? "0 ∈ F(B) [ROOT TILE]"
+            : hit.kind === "pos"
+            ? "CERTIFIED F > 0"
+            : "CERTIFIED F < 0";
+        hudEl.innerHTML = `(${wx.toFixed(2)}, ${wy.toFixed(2)}) &middot; <strong>${tag}</strong> &middot; F(B) = [${hit.lo.toFixed(3)}, ${hit.hi.toFixed(3)}]`;
+      }
+    });
+
+    const endDrag = () => {
+      state.dragging = false;
+    };
+    canvas.addEventListener("pointerup", endDrag);
+    canvas.addEventListener("pointercancel", endDrag);
+
+    canvas.addEventListener(
+      "wheel",
+      (e) => {
+        e.preventDefault();
+        const factor = e.deltaY > 0 ? 1.15 : 0.87;
+        state.halfSpanY = clamp(state.halfSpanY * factor, 0.2, 30);
+        render();
+      },
+      { passive: false }
+    );
+
+    return { render };
+  }
+
+  // -------------------------------------------------------------------------
+  // LAB 2: LIVE BIDIRECTIONAL GRAB-AND-BEND CURVE MANIPULATION
+  // -------------------------------------------------------------------------
+
+  function solveLinear3x3(A, b) {
+    // Gaussian elimination with partial pivoting for 3x3 normal equations
+    const M = [
+      [A[0][0], A[0][1], A[0][2], b[0]],
+      [A[1][0], A[1][1], A[1][2], b[1]],
+      [A[2][0], A[2][1], A[2][2], b[2]],
+    ];
+    for (let col = 0; col < 3; col++) {
+      let pivotRow = col;
+      let maxAbs = Math.abs(M[col][col]);
+      for (let r = col + 1; r < 3; r++) {
+        if (Math.abs(M[r][col]) > maxAbs) {
+          maxAbs = Math.abs(M[r][col]);
+          pivotRow = r;
+        }
+      }
+      if (maxAbs < 1e-12) return null;
+      if (pivotRow !== col) {
+        const tmp = M[col];
+        M[col] = M[pivotRow];
+        M[pivotRow] = tmp;
+      }
+      const piv = M[col][col];
+      for (let r = col + 1; r < 3; r++) {
+        const f = M[r][col] / piv;
+        for (let c = col; c < 4; c++) {
+          M[r][c] -= f * M[col][c];
+        }
+      }
+    }
+    const x = [0, 0, 0];
+    for (let r = 2; r >= 0; r--) {
+      let sum = M[r][3];
+      for (let c = r + 1; c < 3; c++) {
+        sum -= M[r][c] * x[c];
+      }
+      x[r] = sum / M[r][r];
+    }
+    return x;
+  }
+
+  const GRAB_FAMILIES = {
+    sinusoid: {
+      labels: ["Amplitude (a)", "Frequency (b)", "Vertical Offset (c)"],
+      bounds: [
+        [-4.0, 4.0],
+        [0.25, 3.5],
+        [-3.5, 3.5],
+      ],
+      defaults: [2.0, 1.0, 0.0],
+      defaultHandleXs: [-1.8, 0.0, 1.8],
+      evalY: (x, p) => p[0] * Math.sin(p[1] * x) + p[2],
+      jacobian: (x, p) => [
+        Math.sin(p[1] * x),
+        p[0] * x * Math.cos(p[1] * x),
+        1.0,
+      ],
+      formatFormula: (p) =>
+        `y = ${p[0].toFixed(2)} · sin(${p[1].toFixed(2)} · x) ${p[2] >= 0 ? "+" : "−"} ${Math.abs(p[2]).toFixed(2)}`,
+      formatTokens: (p) =>
+        `<TASK:DATA_REG> OP:+ OP:* ${toImplicateNumTokens(p[0])} OP:sin OP:* ${toImplicateNumTokens(p[1])} VAR:x ${toImplicateNumTokens(p[2])}`,
+    },
+    parabola: {
+      labels: ["Curvature (a)", "Vertex X (h)", "Vertex Y (k)"],
+      bounds: [
+        [-2.5, 2.5],
+        [-3.5, 3.5],
+        [-3.5, 3.5],
+      ],
+      defaults: [0.45, 0.0, -1.5],
+      defaultHandleXs: [-2.0, 0.0, 2.0],
+      evalY: (x, p) => p[0] * (x - p[1]) * (x - p[1]) + p[2],
+      jacobian: (x, p) => [
+        (x - p[1]) * (x - p[1]),
+        -2.0 * p[0] * (x - p[1]),
+        1.0,
+      ],
+      formatFormula: (p) =>
+        `y = ${p[0].toFixed(2)} · (x ${p[1] >= 0 ? "−" : "+"} ${Math.abs(p[1]).toFixed(2)})² ${p[2] >= 0 ? "+" : "−"} ${Math.abs(p[2]).toFixed(2)}`,
+      formatTokens: (p) =>
+        `<TASK:DATA_REG> OP:+ OP:* ${toImplicateNumTokens(p[0])} OP:sq OP:- VAR:x ${toImplicateNumTokens(p[1])} ${toImplicateNumTokens(p[2])}`,
+    },
+  };
+
+  function initGrabLab() {
+    const canvas = document.getElementById("grab-canvas");
+    const hudEl = document.getElementById("grab-hud");
+    const formulaEl = document.getElementById("grab-formula");
+    const tokensEl = document.getElementById("grab-tokens");
+    const rmsEl = document.getElementById("metric-grab-rms");
+    const itersEl = document.getElementById("metric-grab-iters");
+    const pinOthersEl = document.getElementById("grab-pin-others");
+
+    const sliders = [
+      document.getElementById("grab-p1"),
+      document.getElementById("grab-p2"),
+      document.getElementById("grab-p3"),
+    ];
+    const sliderLabels = [
+      document.getElementById("grab-p1-label"),
+      document.getElementById("grab-p2-label"),
+      document.getElementById("grab-p3-label"),
+    ];
+    const sliderVals = [
+      document.getElementById("grab-p1-val"),
+      document.getElementById("grab-p2-val"),
+      document.getElementById("grab-p3-val"),
+    ];
+
+    const state = {
+      familyKey: "sinusoid",
+      params: [...GRAB_FAMILIES.sinusoid.defaults],
+      handles: [],
+      activeHandle: -1,
+      hoverHandle: -1,
+      lastRms: 0,
+      lastIters: 0,
+      bounds: { xMin: -5, xMax: 5, yMin: -4.2, yMax: 4.2 },
+    };
+
+    function resetHandlesToCurve() {
+      const fam = GRAB_FAMILIES[state.familyKey];
+      const xs =
+        state.familyKey === "parabola"
+          ? [state.params[1] - 2.0, state.params[1], state.params[1] + 2.0]
+          : fam.defaultHandleXs;
+      state.handles = xs.map((x) => ({
+        x,
+        y: fam.evalY(x, state.params),
+      }));
+    }
+
+    function syncSlidersFromParams() {
+      const fam = GRAB_FAMILIES[state.familyKey];
+      for (let i = 0; i < 3; i++) {
+        sliderLabels[i].textContent = fam.labels[i];
+        sliders[i].min = String(fam.bounds[i][0]);
+        sliders[i].max = String(fam.bounds[i][1]);
+        sliders[i].value = String(state.params[i]);
+        sliderVals[i].textContent = state.params[i].toFixed(2);
+      }
+      formulaEl.textContent = fam.formatFormula(state.params);
+      tokensEl.textContent = fam.formatTokens(state.params);
+      rmsEl.textContent = state.lastRms.toFixed(4);
+      itersEl.textContent = String(state.lastIters);
+    }
+
+    function solveLevenbergMarquardt(targets, weights) {
+      const fam = GRAB_FAMILIES[state.familyKey];
+      let p = [...state.params];
+      const pInit = [...state.params];
+      let lambda = 0.05;
+      const priorReg = pinOthersEl.checked ? 0.002 : 0.03;
+
+      const evalCost = (cand) => {
+        let s = 0;
+        for (let i = 0; i < targets.length; i++) {
+          const r = fam.evalY(targets[i].x, cand) - targets[i].y;
+          s += weights[i] * r * r;
+        }
+        for (let j = 0; j < 3; j++) {
+          const dp = cand[j] - pInit[j];
+          s += priorReg * dp * dp;
+        }
+        return s;
+      };
+
+      let cost = evalCost(p);
+      let iters = 0;
+      for (let iter = 0; iter < 24; iter++) {
+        iters = iter + 1;
+        const JTJ = [
+          [0, 0, 0],
+          [0, 0, 0],
+          [0, 0, 0],
+        ];
+        const JTr = [0, 0, 0];
+
+        for (let i = 0; i < targets.length; i++) {
+          const w = weights[i];
+          const r = targets[i].y - fam.evalY(targets[i].x, p);
+          const J = fam.jacobian(targets[i].x, p);
+          for (let a = 0; a < 3; a++) {
+            JTr[a] += w * J[a] * r;
+            for (let b = 0; b < 3; b++) {
+              JTJ[a][b] += w * J[a] * J[b];
+            }
+          }
+        }
+
+        for (let j = 0; j < 3; j++) {
+          JTJ[j][j] += lambda + priorReg;
+          JTr[j] -= priorReg * (p[j] - pInit[j]);
+        }
+
+        const delta = solveLinear3x3(JTJ, JTr);
+        if (!delta) break;
+
+        const cand = [
+          clamp(p[0] + delta[0], fam.bounds[0][0], fam.bounds[0][1]),
+          clamp(p[1] + delta[1], fam.bounds[1][0], fam.bounds[1][1]),
+          clamp(p[2] + delta[2], fam.bounds[2][0], fam.bounds[2][1]),
+        ];
+        const candCost = evalCost(cand);
+        if (candCost < cost) {
+          const improv = cost - candCost;
+          p = cand;
+          cost = candCost;
+          lambda = Math.max(1e-5, lambda * 0.45);
+          if (improv < 1e-8) break;
+        } else {
+          lambda = Math.min(1e4, lambda * 4.0);
+        }
+      }
+
+      let sqErr = 0;
+      for (let i = 0; i < targets.length; i++) {
+        const diff = fam.evalY(targets[i].x, p) - targets[i].y;
+        sqErr += diff * diff;
+      }
+      state.params = p;
+      state.lastRms = Math.sqrt(sqErr / targets.length);
+      state.lastIters = iters;
+    }
+
+    function render() {
+      const synced = syncCanvasSize(canvas);
+      if (!synced) return;
+      const { ctx, w, h } = synced;
+      const fam = GRAB_FAMILIES[state.familyKey];
+
+      const halfY = 4.2;
+      const halfX = halfY * (w / h);
+      const b = { xMin: -halfX, xMax: halfX, yMin: -halfY, yMax: halfY };
+      state.bounds = b;
+
+      const toSx = (x) => ((x - b.xMin) / (b.xMax - b.xMin)) * w;
+      const toSy = (y) => ((b.yMax - y) / (b.yMax - b.yMin)) * h;
+
+      ctx.fillStyle = "#060911";
+      ctx.fillRect(0, 0, w, h);
+      drawCartesianGrid(ctx, w, h, b.xMin, b.xMax, b.yMin, b.yMax);
+
+      // Draw solved curve with subtle glow
+      ctx.save();
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.25)";
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      const samples = 280;
+      for (let i = 0; i <= samples; i++) {
+        const x = b.xMin + ((b.xMax - b.xMin) * i) / samples;
+        const y = fam.evalY(x, state.params);
+        const sx = toSx(x);
+        const sy = toSy(y);
+        if (i === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+      }
+      ctx.stroke();
+
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.restore();
+
+      // Draw draggable handles and spring tether if residual > 0
+      for (let i = 0; i < state.handles.length; i++) {
+        const hnd = state.handles[i];
+        const curveY = fam.evalY(hnd.x, state.params);
+        const hx = toSx(hnd.x);
+        const hy = toSy(hnd.y);
+        const cy = toSy(curveY);
+
+        if (Math.abs(hy - cy) > 2) {
+          ctx.strokeStyle = "rgba(245, 158, 11, 0.55)";
+          ctx.setLineDash([4, 4]);
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(hx, cy);
+          ctx.lineTo(hx, hy);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        const isActive = i === state.activeHandle;
+        const isHover = i === state.hoverHandle;
+        const radius = isActive ? 10 : isHover ? 9 : 7.5;
+
+        ctx.beginPath();
+        ctx.arc(hx, hy, radius + 6, 0, Math.PI * 2);
+        ctx.fillStyle = isActive
+          ? "rgba(245, 158, 11, 0.28)"
+          : "rgba(245, 158, 11, 0.12)";
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(hx, hy, radius, 0, Math.PI * 2);
+        ctx.fillStyle = isActive ? "#fbbf24" : "#f59e0b";
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#070b14";
+        ctx.stroke();
+
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = '11px ui-monospace, Menlo, Consolas, monospace';
+        ctx.fillText(`H${i + 1} (${hnd.x.toFixed(1)}, ${hnd.y.toFixed(1)})`, hx + 13, hy - 10);
+      }
+
+      syncSlidersFromParams();
+    }
+
+    function clientToWorld(e) {
+      const rect = canvas.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      const b = state.bounds;
+      return {
+        px,
+        py,
+        wx: b.xMin + (px / rect.width) * (b.xMax - b.xMin),
+        wy: b.yMax - (py / rect.height) * (b.yMax - b.yMin),
+        w: rect.width,
+        h: rect.height,
+      };
+    }
+
+    canvas.addEventListener("pointerdown", (e) => {
+      const { px, py, w, h } = clientToWorld(e);
+      const b = state.bounds;
+      const toSx = (x) => ((x - b.xMin) / (b.xMax - b.xMin)) * w;
+      const toSy = (y) => ((b.yMax - y) / (b.yMax - b.yMin)) * h;
+
+      let best = -1;
+      let bestDist = 22;
+      for (let i = 0; i < state.handles.length; i++) {
+        const d = Math.hypot(toSx(state.handles[i].x) - px, toSy(state.handles[i].y) - py);
+        if (d < bestDist) {
+          bestDist = d;
+          best = i;
+        }
+      }
+      if (best !== -1) {
+        state.activeHandle = best;
+        canvas.setPointerCapture(e.pointerId);
+        canvas.style.cursor = "grabbing";
+        render();
+      }
+    });
+
+    canvas.addEventListener("pointermove", (e) => {
+      const { px, py, wx, wy, w, h } = clientToWorld(e);
+      const b = state.bounds;
+      const toSx = (x) => ((x - b.xMin) / (b.xMax - b.xMin)) * w;
+      const toSy = (y) => ((b.yMax - y) / (b.yMax - b.yMin)) * h;
+
+      if (state.activeHandle !== -1) {
+        const idx = state.activeHandle;
+        const clampedX = clamp(wx, b.xMin + 0.3, b.xMax - 0.3);
+        const clampedY = clamp(wy, b.yMin + 0.2, b.yMax - 0.2);
+        // Keep middle sinusoid handle near x=0 if user wants pure vertical offset, otherwise free drag
+        state.handles[idx] = { x: clampedX, y: clampedY };
+
+        const weights = state.handles.map((_, i) =>
+          i === idx ? 1.0 : pinOthersEl.checked ? 0.85 : 0.2
+        );
+        solveLevenbergMarquardt(state.handles, weights);
+        hudEl.innerHTML = `Dragging <strong>H${idx + 1}</strong> &rarr; (${clampedX.toFixed(2)}, ${clampedY.toFixed(2)}) &middot; Solved in <strong>${state.lastIters}</strong> LM iters (RMS ${state.lastRms.toFixed(4)})`;
+        render();
+        return;
+      }
+
+      let hover = -1;
+      for (let i = 0; i < state.handles.length; i++) {
+        const d = Math.hypot(toSx(state.handles[i].x) - px, toSy(state.handles[i].y) - py);
+        if (d < 20) {
+          hover = i;
+          break;
+        }
+      }
+      if (hover !== state.hoverHandle) {
+        state.hoverHandle = hover;
+        canvas.style.cursor = hover !== -1 ? "grab" : "crosshair";
+        render();
+      }
+    });
+
+    const releaseHandle = () => {
+      if (state.activeHandle !== -1) {
+        const fam = GRAB_FAMILIES[state.familyKey];
+        for (let i = 0; i < state.handles.length; i++) {
+          state.handles[i].y = fam.evalY(state.handles[i].x, state.params);
+        }
+        state.activeHandle = -1;
+        canvas.style.cursor = "crosshair";
+        render();
+      }
+    };
+    canvas.addEventListener("pointerup", releaseHandle);
+    canvas.addEventListener("pointercancel", releaseHandle);
+
+    // Bidirectional slider -> curve coupling
+    sliders.forEach((sl, idx) => {
+      sl.addEventListener("input", () => {
+        state.params[idx] = Number(sl.value);
+        state.lastRms = 0;
+        state.lastIters = 0;
+        const fam = GRAB_FAMILIES[state.familyKey];
+        if (state.familyKey === "parabola" && idx === 1) {
+          resetHandlesToCurve();
+        } else {
+          for (let i = 0; i < state.handles.length; i++) {
+            state.handles[i].y = fam.evalY(state.handles[i].x, state.params);
+          }
+        }
+        render();
+      });
+    });
+
+    // Family switcher
+    document.querySelectorAll("#panel-grab .preset-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const famKey = btn.dataset.family;
+        if (!GRAB_FAMILIES[famKey]) return;
+        document
+          .querySelectorAll("#panel-grab .preset-btn")
+          .forEach((b) => b.classList.toggle("active", b === btn));
+        state.familyKey = famKey;
+        state.params = [...GRAB_FAMILIES[famKey].defaults];
+        state.lastRms = 0;
+        state.lastIters = 0;
+        resetHandlesToCurve();
+        render();
+      });
+    });
+
+    document.getElementById("grab-reset").addEventListener("click", () => {
+      state.params = [...GRAB_FAMILIES[state.familyKey].defaults];
+      state.lastRms = 0;
+      state.lastIters = 0;
+      resetHandlesToCurve();
+      render();
+    });
+
+    document.getElementById("grab-randomize").addEventListener("click", () => {
+      const fam = GRAB_FAMILIES[state.familyKey];
+      state.params = fam.bounds.map(([lo, hi]) => {
+        const margin = (hi - lo) * 0.2;
+        return Number((lo + margin + Math.random() * (hi - lo - 2 * margin)).toFixed(2));
+      });
+      state.lastRms = 0;
+      state.lastIters = 0;
+      resetHandlesToCurve();
+      render();
+    });
+
+    resetHandlesToCurve();
+    return { render };
+  }
+
+  // -------------------------------------------------------------------------
+  // LAB 3: NONLINEAR PENDULUM SYMPLECTIC PHASE-SPACE & ENERGY SIMULATOR
+  // -------------------------------------------------------------------------
+
+  function initPendulumLab() {
+    const rigCanvas = document.getElementById("pendulum-rig-canvas");
+    const phaseCanvas = document.getElementById("pendulum-phase-canvas");
+    const energyCanvas = document.getElementById("pendulum-energy-canvas");
+
+    const playBtn = document.getElementById("pend-play-pause");
+    const stepBtn = document.getElementById("pend-step");
+    const resetBtn = document.getElementById("pend-reset");
+
+    const theta0El = document.getElementById("pend-theta0");
+    const theta0ValEl = document.getElementById("pend-theta0-val");
+    const p0El = document.getElementById("pend-p0");
+    const p0ValEl = document.getElementById("pend-p0-val");
+    const dtEl = document.getElementById("pend-dt");
+    const dtValEl = document.getElementById("pend-dt-val");
+    const gEl = document.getElementById("pend-g");
+    const gValEl = document.getElementById("pend-g-val");
+    const showEulerEl = document.getElementById("pend-show-euler");
+
+    const timeEl = document.getElementById("metric-pend-time");
+    const e0El = document.getElementById("metric-pend-e0");
+    const verletDriftEl = document.getElementById("metric-pend-verlet-drift");
+    const eulerDriftEl = document.getElementById("metric-pend-euler-drift");
+
+    const hamiltonian = (theta, p, g) => 0.5 * p * p + g * (1.0 - Math.cos(theta));
+
+    const wrapAngle = (a) => {
+      let r = ((a + Math.PI) % (2 * Math.PI));
+      if (r < 0) r += 2 * Math.PI;
+      return r - Math.PI;
+    };
+
+    const state = {
+      running: true,
+      theta0: Number(theta0El.value),
+      p0: Number(p0El.value),
+      dt: Number(dtEl.value),
+      g: Number(gEl.value),
+      showEuler: showEulerEl.checked,
+      t: 0,
+      e0: 0,
+      verlet: { theta: 0, p: 0, trail: [] },
+      euler: { theta: 0, p: 0, trail: [] },
+      energyHistory: [],
+    };
+
+    function resetSim() {
+      state.t = 0;
+      state.e0 = hamiltonian(state.theta0, state.p0, state.g);
+      state.verlet = {
+        theta: state.theta0,
+        p: state.p0,
+        trail: [{ theta: wrapAngle(state.theta0), p: state.p0 }],
+      };
+      state.euler = {
+        theta: state.theta0,
+        p: state.p0,
+        trail: [{ theta: wrapAngle(state.theta0), p: state.p0 }],
+      };
+      state.energyHistory = [{ t: 0, dVerlet: 0, dEuler: 0 }];
+      render();
+    }
+
+    function stepPhysics() {
+      const { dt, g } = state;
+
+      // 1. Symplectic Störmer-Verlet (Leapfrog)
+      const pHalf = state.verlet.p - 0.5 * dt * g * Math.sin(state.verlet.theta);
+      const thNext = state.verlet.theta + dt * pHalf;
+      const pNext = pHalf - 0.5 * dt * g * Math.sin(thNext);
+      state.verlet.theta = thNext;
+      state.verlet.p = pNext;
+      state.verlet.trail.push({ theta: wrapAngle(thNext), p: pNext });
+      if (state.verlet.trail.length > 480) state.verlet.trail.shift();
+
+      // 2. Non-Symplectic Explicit Euler (for direct contrast)
+      const eThNext = state.euler.theta + dt * state.euler.p;
+      const ePNext = state.euler.p - dt * g * Math.sin(state.euler.theta);
+      // Cap runaway Euler momentum so canvas stays legible
+      state.euler.theta = eThNext;
+      state.euler.p = clamp(ePNext, -25, 25);
+      state.euler.trail.push({ theta: wrapAngle(eThNext), p: state.euler.p });
+      if (state.euler.trail.length > 480) state.euler.trail.shift();
+
+      state.t += dt;
+      const dVerlet = hamiltonian(state.verlet.theta, state.verlet.p, g) - state.e0;
+      const dEuler = hamiltonian(state.euler.theta, state.euler.p, g) - state.e0;
+      state.energyHistory.push({ t: state.t, dVerlet, dEuler });
+      if (state.energyHistory.length > 360) state.energyHistory.shift();
+    }
+
+    function renderRig() {
+      const synced = syncCanvasSize(rigCanvas);
+      if (!synced) return;
+      const { ctx, w, h } = synced;
+
+      ctx.fillStyle = "#060911";
+      ctx.fillRect(0, 0, w, h);
+
+      const cx = w * 0.5;
+      const cy = h * 0.44;
+      const rodLen = Math.min(w, h) * 0.36;
+
+      // Reference circle & vertical plumb line
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.14)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rodLen, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx, cy + rodLen + 12);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Ghost Explicit Euler pendulum
+      if (state.showEuler) {
+        const ex = cx + rodLen * Math.sin(state.euler.theta);
+        const ey = cy + rodLen * Math.cos(state.euler.theta);
+        ctx.strokeStyle = "rgba(251, 113, 133, 0.45)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(ex, ey, 9, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(251, 113, 133, 0.55)";
+        ctx.fill();
+      }
+
+      // Symplectic Verlet pendulum
+      const bx = cx + rodLen * Math.sin(state.verlet.theta);
+      const by = cy + rodLen * Math.cos(state.verlet.theta);
+
+      ctx.strokeStyle = "#e2e8f0";
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+
+      // Tangential velocity vector
+      const vScale = 9;
+      const vx = state.verlet.p * Math.cos(state.verlet.theta) * vScale;
+      const vy = -state.verlet.p * Math.sin(state.verlet.theta) * vScale;
+      ctx.strokeStyle = "#34d399";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(bx, by);
+      ctx.lineTo(bx + vx, by + vy);
+      ctx.stroke();
+
+      // Glowing bob
+      ctx.beginPath();
+      ctx.arc(bx, by, 18, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(56, 189, 248, 0.2)";
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(bx, by, 11, 0, Math.PI * 2);
+      ctx.fillStyle = "#38bdf8";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#070b14";
+      ctx.stroke();
+
+      // Pivot
+      ctx.beginPath();
+      ctx.arc(cx, cy, 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = "#94a3b8";
+      ctx.fill();
+    }
+
+    function renderPhase() {
+      const synced = syncCanvasSize(phaseCanvas);
+      if (!synced) return;
+      const { ctx, w, h } = synced;
+
+      const xMin = -Math.PI;
+      const xMax = Math.PI;
+      const pBound = Math.max(7.5, Math.sqrt(4.5 * state.g) + 1.5);
+      const yMin = -pBound;
+      const yMax = pBound;
+
+      const toSx = (th) => ((th - xMin) / (xMax - xMin)) * w;
+      const toSy = (p) => ((yMax - p) / (yMax - yMin)) * h;
+
+      ctx.fillStyle = "#060911";
+      ctx.fillRect(0, 0, w, h);
+      drawCartesianGrid(ctx, w, h, xMin, xMax, yMin, yMax);
+
+      // Draw exact Hamiltonian iso-energy contours + separatrix (E = 2g)
+      const sepE = 2 * state.g;
+      const levels = [0.25 * sepE, 0.55 * sepE, 0.85 * sepE, sepE, 1.35 * sepE, 1.8 * sepE];
+      levels.forEach((E) => {
+        const isSep = Math.abs(E - sepE) < 1e-6;
+        ctx.strokeStyle = isSep ? "rgba(245, 158, 11, 0.35)" : "rgba(148, 163, 184, 0.14)";
+        ctx.lineWidth = isSep ? 1.4 : 1;
+        for (const sign of [1, -1]) {
+          ctx.beginPath();
+          let started = false;
+          for (let i = 0; i <= 140; i++) {
+            const th = xMin + ((xMax - xMin) * i) / 140;
+            const inside = 2 * (E - state.g * (1 - Math.cos(th)));
+            if (inside >= 0) {
+              const sx = toSx(th);
+              const sy = toSy(sign * Math.sqrt(inside));
+              if (!started) {
+                ctx.moveTo(sx, sy);
+                started = true;
+              } else {
+                ctx.lineTo(sx, sy);
+              }
+            } else {
+              started = false;
+            }
+          }
+          ctx.stroke();
+        }
+      });
+
+      const drawTrail = (trail, color, dotColor) => {
+        if (trail.length < 2) return;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let i = 0; i < trail.length; i++) {
+          const cur = trail[i];
+          const sx = toSx(cur.theta);
+          const sy = toSy(cur.p);
+          if (i === 0 || Math.abs(cur.theta - trail[i - 1].theta) > Math.PI) {
+            ctx.moveTo(sx, sy);
+          } else {
+            ctx.lineTo(sx, sy);
+          }
+        }
+        ctx.stroke();
+
+        const head = trail[trail.length - 1];
+        ctx.beginPath();
+        ctx.arc(toSx(head.theta), toSy(head.p), 5, 0, Math.PI * 2);
+        ctx.fillStyle = dotColor;
+        ctx.fill();
+      };
+
+      if (state.showEuler) {
+        drawTrail(state.euler.trail, "rgba(251, 113, 133, 0.65)", "#fb7185");
+      }
+      drawTrail(state.verlet.trail, "#38bdf8", "#7dd3fc");
+    }
+
+    function renderEnergy() {
+      const synced = syncCanvasSize(energyCanvas);
+      if (!synced) return;
+      const { ctx, w, h } = synced;
+
+      ctx.fillStyle = "#060911";
+      ctx.fillRect(0, 0, w, h);
+
+      const padL = 52;
+      const padR = 16;
+      const padT = 26;
+      const padB = 20;
+      const plotW = Math.max(10, w - padL - padR);
+      const plotH = Math.max(10, h - padT - padB);
+
+      let maxAbs = 0.05;
+      for (let i = 0; i < state.energyHistory.length; i++) {
+        const pt = state.energyHistory[i];
+        maxAbs = Math.max(maxAbs, Math.abs(pt.dVerlet));
+        if (state.showEuler) {
+          maxAbs = Math.max(maxAbs, Math.min(25, Math.abs(pt.dEuler)));
+        }
+      }
+      maxAbs *= 1.15;
+
+      const toX = (idx) =>
+        padL + (idx / Math.max(1, state.energyHistory.length - 1)) * plotW;
+      const toY = (val) =>
+        padT + (0.5 - clamp(val, -maxAbs, maxAbs) / (2 * maxAbs)) * plotH;
+
+      // Zero energy drift baseline
+      const y0 = toY(0);
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.25)";
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(padL, y0);
+      ctx.lineTo(padL + plotW, y0);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Y scale labels
+      ctx.fillStyle = "rgba(148, 163, 184, 0.65)";
+      ctx.font = '10px ui-monospace, Menlo, Consolas, monospace';
+      ctx.fillText(`+${maxAbs.toFixed(2)}`, 6, padT + 6);
+      ctx.fillText("0.00", 14, y0 + 3);
+      ctx.fillText(`-${maxAbs.toFixed(2)}`, 6, padT + plotH);
+
+      if (state.energyHistory.length >= 2) {
+        if (state.showEuler) {
+          ctx.strokeStyle = "rgba(251, 113, 133, 0.85)";
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          state.energyHistory.forEach((pt, idx) => {
+            const x = toX(idx);
+            const y = toY(pt.dEuler);
+            if (idx === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          });
+          ctx.stroke();
+        }
+
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        state.energyHistory.forEach((pt, idx) => {
+          const x = toX(idx);
+          const y = toY(pt.dVerlet);
+          if (idx === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+      }
+    }
+
+    function render() {
+      renderRig();
+      renderPhase();
+      renderEnergy();
+
+      const last = state.energyHistory[state.energyHistory.length - 1] || {
+        dVerlet: 0,
+        dEuler: 0,
+      };
+      timeEl.textContent = `${state.t.toFixed(2)} s`;
+      e0El.textContent = state.e0.toFixed(4);
+      verletDriftEl.textContent = Math.abs(last.dVerlet).toFixed(5);
+      eulerDriftEl.textContent = Math.abs(last.dEuler).toFixed(5);
+    }
+
+    // Controls
+    playBtn.addEventListener("click", () => {
+      state.running = !state.running;
+      playBtn.textContent = state.running ? "Pause" : "Resume";
+    });
+
+    stepBtn.addEventListener("click", () => {
+      state.running = false;
+      playBtn.textContent = "Resume";
+      stepPhysics();
+      render();
+    });
+
+    resetBtn.addEventListener("click", () => {
+      resetSim();
+    });
+
+    theta0El.addEventListener("input", () => {
+      state.theta0 = Number(theta0El.value);
+      theta0ValEl.textContent = `${state.theta0.toFixed(2)} rad`;
+      resetSim();
+    });
+
+    p0El.addEventListener("input", () => {
+      state.p0 = Number(p0El.value);
+      p0ValEl.textContent = state.p0.toFixed(2);
+      resetSim();
+    });
+
+    dtEl.addEventListener("input", () => {
+      state.dt = Number(dtEl.value);
+      dtValEl.textContent = `${state.dt.toFixed(3)} s`;
+      resetSim();
+    });
+
+    gEl.addEventListener("input", () => {
+      state.g = Number(gEl.value);
+      gValEl.textContent = `${state.g.toFixed(2)} s²`;
+      resetSim();
+    });
+
+    showEulerEl.addEventListener("change", () => {
+      state.showEuler = showEulerEl.checked;
+      render();
+    });
+
+    // Click inside phase space to launch trajectory from (theta, p)
+    phaseCanvas.addEventListener("pointerdown", (e) => {
+      const rect = phaseCanvas.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      const pBound = Math.max(7.5, Math.sqrt(4.5 * state.g) + 1.5);
+      const th = clamp(-Math.PI + (px / rect.width) * (2 * Math.PI), -3.05, 3.05);
+      const p = clamp(pBound - (py / rect.height) * (2 * pBound), -6.0, 6.0);
+      state.theta0 = Number(th.toFixed(2));
+      state.p0 = Number(p.toFixed(2));
+      theta0El.value = String(state.theta0);
+      theta0ValEl.textContent = `${state.theta0.toFixed(2)} rad`;
+      p0El.value = String(state.p0);
+      p0ValEl.textContent = state.p0.toFixed(2);
+      resetSim();
+    });
+
+    resetSim();
+    return {
+      render,
+      tick: () => {
+        if (state.running) {
+          stepPhysics();
+          render();
+        }
+      },
+    };
+  }
+
+  // -------------------------------------------------------------------------
+  // Studio Bootstrap & Tab Coordinator
+  // -------------------------------------------------------------------------
+
+  function bootStudio() {
+    const intervalLab = initIntervalLab();
+    const grabLab = initGrabLab();
+    const pendulumLab = initPendulumLab();
+
+    let activeTab = "interval";
+
+    function switchTab(tabName) {
+      activeTab = tabName;
+      document.querySelectorAll(".tab-btn").forEach((btn) => {
+        const isTarget = btn.dataset.tab === tabName;
+        btn.classList.toggle("active", isTarget);
+        btn.setAttribute("aria-selected", String(isTarget));
+      });
+      document.querySelectorAll(".lab-panel").forEach((panel) => {
+        panel.classList.toggle("active", panel.id === `panel-${tabName}`);
+      });
+      if (tabName === "interval") intervalLab.render();
+      if (tabName === "grab") grabLab.render();
+      if (tabName === "pendulum") pendulumLab.render();
+    }
+
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    });
+
+    // Keyboard shortcuts: 1, 2, 3 to switch labs
+    window.addEventListener("keydown", (e) => {
+      if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+      if (e.key === "1") switchTab("interval");
+      if (e.key === "2") switchTab("grab");
+      if (e.key === "3") switchTab("pendulum");
+    });
+
+    window.addEventListener("resize", () => {
+      if (activeTab === "interval") intervalLab.render();
+      if (activeTab === "grab") grabLab.render();
+      if (activeTab === "pendulum") pendulumLab.render();
+    });
+
+    // Initial render
+    intervalLab.render();
+
+    // Animation loop for symplectic pendulum lab
+    let lastTick = performance.now();
+    function frame(now) {
+      if (activeTab === "pendulum" && now - lastTick >= 28) {
+        pendulumLab.tick();
+        lastTick = now;
+      }
+      window.requestAnimationFrame(frame);
+    }
+    window.requestAnimationFrame(frame);
+  }
+
+  if (typeof document !== "undefined") {
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", bootStudio);
+    } else {
+      bootStudio();
+    }
+  }
+})();
