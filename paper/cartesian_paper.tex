@@ -11,6 +11,7 @@
 \usepackage{array}
 \usepackage{enumitem}
 \usepackage{xcolor}
+\usepackage{graphicx}
 \usepackage{hyperref}
 \usepackage{cite}
 
@@ -166,8 +167,21 @@ For discrete dynamical evolutions, \axioma{} proves:
 \end{enumerate}
 \end{theorem}
 
+\subsection{Equivalence of Forward-Mode Dual-Number AD and Symbolic Differentiation}
+A cornerstone guarantee of \cartesian{} is that its fast forward-mode dual-number SSA evaluator (\texttt{Abscissa::Tape::eval\_dual} and \texttt{Applicate::eval\_dual}, used inside symplectic forces, direct-manipulation Jacobians, and 3D isosurface normals) is mathematically identical to its symbolic differentiator (\texttt{Abscissa::differentiate}). In \texttt{Axioma/Calculus.lean}, we model exact dual numbers $\texttt{DualInt} = \langle \mathrm{val}, \mathrm{der} \rangle \in \mathbb{Z}[\varepsilon]/(\varepsilon^2)$, forward-mode evaluation \texttt{AExpr.dualEval}, symbolic differentiation \texttt{AExpr.diff}, and the polynomial/ring sub-language predicate \texttt{AExpr.IsPoly} (closed under \texttt{int}, \texttt{var}, \texttt{neg}, \texttt{sq}, \texttt{add}, \texttt{sub}, \texttt{mul}, and constant-integer exponents \texttt{pow a (int n)}), and prove constructively with zero \texttt{sorry}s:
+
+\begin{theorem}[Forward-AD $\equiv$ Symbolic Differentiation (\texttt{Axioma/Calculus.lean})]
+\label{thm:ad_equiv}
+For every variable environment $\rho : \texttt{String} \to \mathbb{Z}$, differentiation variable $x$, and expression $e : \texttt{AExpr}$:
+\begin{enumerate}[leftmargin=1.5em,itemsep=1pt]
+  \item (\texttt{dualEval\_val\_eq\_eval}, unconditional) $(e.\texttt{dualEval}\;\rho\;x).\mathrm{val} = e.\texttt{eval}\;\rho$.
+  \item (\texttt{dualEval\_der\_eq\_diff\_eval}) If $e.\texttt{IsPoly}$, then $(e.\texttt{dualEval}\;\rho\;x).\mathrm{der} = (e.\texttt{diff}\;x).\texttt{eval}\;\rho$.
+  \item (\texttt{diff\_preserves\_isPoly} \& \texttt{dualEval\_eq\_eval\_and\_diff}) If $e.\texttt{IsPoly}$, then $(e.\texttt{diff}\;x).\texttt{IsPoly}$ (enabling arbitrary higher-order equivalence by induction) and $e.\texttt{dualEval}\;\rho\;x = \langle e.\texttt{eval}\;\rho,\; (e.\texttt{diff}\;x).\texttt{eval}\;\rho \rangle$.
+\end{enumerate}
+\end{theorem}
+
 % ==============================================================================
-\section{Symplectic Physics, Quantum PDE, General Relativity \& Chaos Kernels}
+\section{Symplectic Physics, Geometry, General Relativity \& Chaos Kernels}
 \label{sec:physics}
 % ==============================================================================
 
@@ -183,6 +197,10 @@ The Time-Dependent Schr\"odinger Equation is propagated via symmetric Strang spl
   \psi(t + \Delta t) = \exp\!\left(-\frac{i}{2\hbar} V \Delta t\right) \mathcal{F}^{-1} \exp\!\left(-\frac{i\hbar k^2}{2m}\Delta t\right) \mathcal{F} \exp\!\left(-\frac{i}{2\hbar} V \Delta t\right) \psi(t),
 \end{equation}
 preserving probability normalization $\|\psi\|_2^2 = 1$ to floating-point machine epsilon because every factor is strictly unitary.
+
+\paragraph{Symbolic Differential Geometry, Self-Verified Integration \& 3D Implicit Meshing.}
+On Axis~1 (\texttt{engines/abscissa/src/diff\_geom.rs}), \abscissa{} symbolically derives the First Fundamental Form $(E, F, G)$, surface area element $\det I = EG - F^2$, and Second Fundamental Form $(L, M, N)$ for arbitrary parametric 3D surfaces $\mathbf{r}(u, v) = (X, Y, Z)$, compiling them into SSA tapes for exact pointwise Gaussian curvature $K$, Mean curvature $H$, and surface-area quadrature. A companion symbolic integrator \texttt{integrate\_verified} handles polynomials, affine powers, reciprocals, trigonometric, and exponential forms while automatically cross-verifying every candidate antiderivative against both \texttt{Abscissa::differentiate} and forward dual-number AD (rejecting non-elementary integrands such as $e^{-x^2}$ and $\sin(x^2)$).
+On Axis~3 (\texttt{engines/applicate/include/cartesian/mesh\_export.hpp}), a topologically unambiguous 3D \textbf{Marching Tetrahedra} extractor (conforming 6-tetrahedra Kuhn cube decomposition with shared-edge vertex welding and Illinois-accelerated root refinement) extracts watertight 2-manifold triangle meshes directly from zero-copy \texttt{CartesianTapeView} fields $F(x, y, z) = 0$, computing exact analytical outward normals $\mathbf{n} = \nabla F / \|\nabla F\|$ via \texttt{eval\_dual} and exporting Wavefront \texttt{.obj} and ASCII \texttt{.stl}.
 
 \paragraph{4D $SO(4)$/Lorentz, Schwarzschild GR Geodesics \& H\'enon--Heiles Chaos (\spissitude{}).}
 Axis~4 pairs 6-plane $SO(4)$ Euclidean rotors and $SO(3,1)$ Minkowski boosts with an equatorial Schwarzschild geodesic solver (\texttt{gr\_geodesic.hpp}) in geometric units ($G=c=1$, $r_s = 2M$, $f(r) = 1 - 2M/r$) integrating $(t, r, \phi, u^t, u^r, u^\phi)$ via exact RK4 for both timelike orbits ($g_{\mu\nu}u^\mu u^\nu = -1$, perihelion precession $\Delta\phi \approx \frac{6\pi M}{a(1-e^2)}$) and null rays ($g_{\mu\nu}u^\mu u^\nu = 0$, photon sphere at $r = 1.5 r_s = 3M$, critical impact parameter $b_{\mathrm{crit}} = 3\sqrt{3} M$, gravitational light bending vs.\ Einstein and 2PN expansions~\cite{misner1973gravitation}) while tracking metric-norm and Killing $(E, L)$ drift every step.
@@ -209,9 +227,16 @@ Trained checkpoints export via \texttt{export\_native.py} to a little-endian bin
 \label{sec:eval}
 % ==============================================================================
 
-All experiments were executed natively on the Linux \texttt{x86\_64} benchmark host (\texttt{Python~3.12.16}, Release Rust and C++23 builds, Lean~4.37.1) documented in \texttt{paper/ARTIFACT\_CHECKLIST.md}. Every numerical entry in Tables~\ref{tab:egraph}--\ref{tab:implicate} is transcribed verbatim from the reproducible JSON outputs in \texttt{benchmarks/results/}.
+All experiments were executed natively on the Linux \texttt{x86\_64} benchmark host (\texttt{Python~3.12.16}, Release Rust and C++23 builds, Lean~4.37.1) documented in \texttt{paper/ARTIFACT\_CHECKLIST.md}. Every numerical entry in Tables~\ref{tab:egraph}--\ref{tab:closed_loop} and Figures~\ref{fig:egraph_fidget}--\ref{fig:implicate} is transcribed or rendered directly from the reproducible JSON outputs in \texttt{benchmarks/results/}.
 
 \subsection{Proof-Carrying E-Graph Tightening, Fidget Pruning \& Direct Manipulation}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.96\linewidth]{figures/fig2_egraph_fidget_ablation.svg}
+  \caption{Two-panel symbolic/visual ablation generated from \texttt{rust\_and\_lean\_benchmarks.json}. \textbf{Left:} \abscissa{} proof-carrying E-graph interval tightening reduces \ordinate{} 2D quadtree evaluations by up to $50.5\%$ (12/12 certificates verified by Lean~4 \axioma{}). \textbf{Right:} Fidget spatial tape specialization shrinks 32-circle CSG leaf tapes by $88.0\%$ ($132 \to 15.8$ instructions), yielding $8.05\times$ leaf-raster and $7.24\times$ end-to-end speedups.}
+  \label{fig:egraph_fidget}
+\end{figure}
 
 \begin{table}[t]
   \centering
@@ -240,7 +265,7 @@ All experiments were executed natively on the Linux \texttt{x86\_64} benchmark h
   \end{tabular}
 \end{table}
 
-Table~\ref{tab:egraph} quantifies the impact of \abscissa{}'s proof-carrying \texttt{IntervalTight} cost model. Across 12 benchmark expressions, 12/12 rewrite certificates (100.0\%) are independently verified by Lean~4's \texttt{axioma-check} binary in a mean replay time of \textbf{8.49\,ms}, cutting aggregate variable occurrences from 57 to 30 ($-47.37\%$). Crucially, eliminating repeated variables directly tightens downstream interval enclosures: on the 8 implicit 2D curves, total \ordinate{} quadtree evaluations drop by \textbf{26.28\%} ($11{,}216 \to 8{,}268$) and active boundary cells drop by \textbf{26.61\%} ($2{,}834 \to 2{,}080$), peaking at \textbf{$-50.54\%$} fewer evaluations on \texttt{implicit\_2d\_factored\_cubic} ($(x^2)y + 2x^2 - 1 \to \mathrm{sq}(x)(y+2) - 1$) and \textbf{$-45.47\%$} on \texttt{implicit\_2d\_hyperbola\_factor}. Even on the zero-sign-change quartic $(x^2+y^2-4)^2=0$ (\texttt{implicit\_2d\_tangent\_quartic}), E-graph squaring cuts variable occurrences from $8 \to 2$ and root-box width by $48.86\%$ while preserving 100\% certified boundary detection.
+Table~\ref{tab:egraph} and Figure~\ref{fig:egraph_fidget} (left) quantify the impact of \abscissa{}'s proof-carrying \texttt{IntervalTight} cost model. Across 12 benchmark expressions, 12/12 rewrite certificates (100.0\%) are independently verified by Lean~4's \texttt{axioma-check} binary in a mean replay time of \textbf{8.49\,ms}, cutting aggregate variable occurrences from 57 to 30 ($-47.37\%$). Crucially, eliminating repeated variables directly tightens downstream interval enclosures: on the 8 implicit 2D curves, total \ordinate{} quadtree evaluations drop by \textbf{26.28\%} ($11{,}216 \to 8{,}268$) and active boundary cells drop by \textbf{26.61\%} ($2{,}834 \to 2{,}080$), peaking at \textbf{$-50.54\%$} fewer evaluations on \texttt{implicit\_2d\_factored\_cubic} ($(x^2)y + 2x^2 - 1 \to \mathrm{sq}(x)(y+2) - 1$) and \textbf{$-45.47\%$} on \texttt{implicit\_2d\_hyperbola\_factor}. Even on the zero-sign-change quartic $(x^2+y^2-4)^2=0$ (\texttt{implicit\_2d\_tangent\_quartic}), E-graph squaring cuts variable occurrences from $8 \to 2$ and root-box width by $48.86\%$ while preserving 100\% certified boundary detection.
 
 \begin{table}[t]
   \centering
@@ -276,9 +301,16 @@ Table~\ref{tab:egraph} quantifies the impact of \abscissa{}'s proof-carrying \te
   \end{tabular}
 \end{table}
 
-Table~\ref{tab:ordinate_tput} demonstrates super-linear scaling benefits from spatial tape specialization: as CSG complexity grows from 4 to 32 circles, trace pruning shrinks average leaf tape length from $132 \to 15.78$ instructions ($-88.04\%$; boundary leaves $-90.41\%$), delivering an \textbf{8.05$\times$} leaf-raster speedup and \textbf{7.24$\times$} end-to-end speedup. Bidirectional LM direct manipulation converges to machine-precision residuals ($10^{-23}$--$10^{-26}$) in \textbf{10.09--34.67\,$\mu$s}---over $475\times$ faster than a 16.6\,ms 60\,FPS budget---while preserving locked symbolic constraints identically. Finally, C++23 evaluates Rust's compiled 16-byte SSA tape \textbf{1.16--1.17$\times$} faster than Rust with \textbf{bit-exact $0.0$ parity}, and \abscissa{}'s Rust synthetic factory generates \textbf{44,633.4 verified expressions/sec} (over $100\times$ faster than pure Python).
+Table~\ref{tab:ordinate_tput} and Figure~\ref{fig:egraph_fidget} (right) demonstrate super-linear scaling benefits from spatial tape specialization: as CSG complexity grows from 4 to 32 circles, trace pruning shrinks average leaf tape length from $132 \to 15.78$ instructions ($-88.04\%$; boundary leaves $-90.41\%$), delivering an \textbf{8.05$\times$} leaf-raster speedup and \textbf{7.24$\times$} end-to-end speedup. Bidirectional LM direct manipulation converges to machine-precision residuals ($10^{-23}$--$10^{-26}$) in \textbf{10.09--34.67\,$\mu$s}---over $475\times$ faster than a 16.6\,ms 60\,FPS budget---while preserving locked symbolic constraints identically. Finally, C++23 evaluates Rust's compiled 16-byte SSA tape \textbf{1.16--1.17$\times$} faster than Rust with \textbf{bit-exact $0.0$ parity}, and \abscissa{}'s Rust synthetic factory generates \textbf{44,633.4 verified expressions/sec} (over $100\times$ faster than pure Python).
 
 \subsection{Symplectic Convergence, PDE, Quantum, General Relativity \& Chaos Benchmarks}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.96\linewidth]{figures/fig1_symplectic_convergence.svg}
+  \caption{Symplectic integrator convergence ablation on the nonlinear pendulum ($10^5$ steps, \texttt{cpp\_physics\_benchmarks.json}). \textbf{Left:} Log--log maximum Hamiltonian energy drift vs.\ $\Delta t$ confirming exact empirical slopes $p=2.00$ (St\"ormer--Verlet) and $p=4.00$ (Yoshida-4) compared against non-symplectic Explicit Euler blowup and RK4 secular drift. \textbf{Right:} Max vs.\ final drift at $\Delta t=0.005$ showing $9.6\times$ lower final drift for symplectic Yoshida-4 vs.\ RK4.}
+  \label{fig:symplectic}
+\end{figure}
 
 \begin{table}[t]
   \centering
@@ -314,7 +346,14 @@ Table~\ref{tab:ordinate_tput} demonstrates super-linear scaling benefits from sp
   \end{tabular}
 \end{table}
 
-Table~\ref{tab:symplectic} confirms the theoretical geometric structure of \applicate{}: \texttt{stormer\_verlet} and \texttt{yoshida4} attain empirical convergence orders of \textbf{2.00002} and \textbf{3.99999}, respectively, with oscillatory bounded energy error ($\mathrm{Final} \ll \mathrm{Max}$). At $\Delta t = 0.04$, \texttt{yoshida4} reduces maximum energy drift by \textbf{40$\times$} compared to 4th-order non-symplectic \texttt{rk4} ($7.91\times 10^{-8}$ vs.\ $3.16\times 10^{-6}$), while Explicit Euler blows up to $|\Delta H| = 79.28$. Executing \texttt{yoshida4} dynamically over Rust's zero-copy SSA tape reproduces the identical $1.93\times 10^{-11}$ drift at \textbf{1.85\,M steps/s}.
+Table~\ref{tab:symplectic} and Figure~\ref{fig:symplectic} confirm the theoretical geometric structure of \applicate{}: \texttt{stormer\_verlet} and \texttt{yoshida4} attain empirical convergence orders of \textbf{2.00002} and \textbf{3.99999}, respectively, with oscillatory bounded energy error ($\mathrm{Final} \ll \mathrm{Max}$). At $\Delta t = 0.04$, \texttt{yoshida4} reduces maximum energy drift by \textbf{40$\times$} compared to 4th-order non-symplectic \texttt{rk4} ($7.91\times 10^{-8}$ vs.\ $3.16\times 10^{-6}$), while Explicit Euler blows up to $|\Delta H| = 79.28$. Executing \texttt{yoshida4} dynamically over Rust's zero-copy SSA tape reproduces the identical $1.93\times 10^{-11}$ drift at \textbf{1.85\,M steps/s}.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.96\linewidth]{figures/fig3_gr_and_chaos.svg}
+  \caption{Multi-physics invariant conservation and chaotic dynamics (\texttt{cpp\_physics\_benchmarks.json}). \textbf{Left:} Machine-precision invariant preservation ($-\log_{10}(\mathrm{drift})$) across Schwarzschild photon sphere ($1.33\times 10^{-15}$), 2D Klein--Gordon shadow Hamiltonian ($1.62\times 10^{-14}$), GR perihelion ($7.24\times 10^{-14}$), light deflection ($0.17\%$ vs.\ 2PN), and Quantum SSFM ($4.45\times 10^{-12}$). \textbf{Right:} H\'enon--Heiles regular ($E=1/12$, $\mathrm{MLE}=3.27\times 10^{-5}$) vs.\ chaotic ($E=1/6$, $\mathrm{MLE}=0.0993$, $3{,}033\times$ separation) with $|\Delta H| < 6\times 10^{-10}$.}
+  \label{fig:gr_chaos}
+\end{figure}
 
 \begin{table}[t]
   \centering
@@ -339,9 +378,16 @@ Table~\ref{tab:symplectic} confirms the theoretical geometric structure of \appl
   \end{tabular}
 \end{table}
 
-Table~\ref{tab:multiphysics} summarizes multi-physics verification across Axes 3--4. The 2D Klein--Gordon Leapfrog kernel sustains \textbf{311.32\,M cell-updates/sec} while conserving the shadow Hamiltonian to $1.62\times 10^{-14}$. Unitary Quantum SSFM preserves probability normalization to $4.45\times 10^{-12}$. In General Relativity, \spissitude{} holds photon-sphere radius to $0.0$ drift (null norm $1.33\times 10^{-15}$), matches 2PN gravitational light bending at $b=80M$ within \textbf{0.17\%}, and sharply resolves the $b_{\mathrm{crit}} = 3\sqrt{3}M$ capture horizon. In H\'enon--Heiles chaos, Benettin tangent-map integration cleanly separates regular ($E=1/12$, $\mathrm{MLE}=3.27\times 10^{-5}$) from chaotic ($E=1/6$, $\mathrm{MLE}=0.0993$, $>3000\times$ larger) dynamics while keeping energy drift below $5.4\times 10^{-10}$ over $10^5$ steps.
+Table~\ref{tab:multiphysics} and Figure~\ref{fig:gr_chaos} summarize multi-physics verification across Axes 3--4. The 2D Klein--Gordon Leapfrog kernel sustains \textbf{311.32\,M cell-updates/sec} while conserving the shadow Hamiltonian to $1.62\times 10^{-14}$. Unitary Quantum SSFM preserves probability normalization to $4.45\times 10^{-12}$. In General Relativity, \spissitude{} holds photon-sphere radius to $0.0$ drift (null norm $1.33\times 10^{-15}$), matches 2PN gravitational light bending at $b=80M$ within \textbf{0.17\%}, and sharply resolves the $b_{\mathrm{crit}} = 3\sqrt{3}M$ capture horizon. In H\'enon--Heiles chaos, Benettin tangent-map integration cleanly separates regular ($E=1/12$, $\mathrm{MLE}=3.27\times 10^{-5}$) from chaotic ($E=1/6$, $\mathrm{MLE}=0.0993$, $3{,}033\times$ larger) dynamics while keeping energy drift below $5.4\times 10^{-10}$ over $10^5$ steps.
 
 \subsection{From-Scratch \implicate{} Grammar Masking, Tokenization \& Native C++23 \ctsn{} Runtime}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.96\linewidth]{figures/fig4_implicate_grammar_ablation.svg}
+  \caption{Axis~6 (\implicate{}) representation ablations (\texttt{implicate\_ablation.json}). \textbf{Left:} Unmasked decoding achieves $0.05\%$ validity across $T \in \{0.5, 1.0, 1.5, 2.0\}$ whereas $O(1)$ arity grammar masking achieves $100.00\%$ validity in both Python ($7.12\,\mu$s/step) and native C++23 \texttt{implicate-rt} ($20/20$ valid, $2.30$\,ms/token). \textbf{Right:} 292-token scientific prefix compression achieves $2.59\times$ shorter sequences than character-level tokenization ($16.5$ vs.\ $42.8$ tokens).}
+  \label{fig:implicate}
+\end{figure}
 
 \begin{table}[t]
   \centering
@@ -363,7 +409,33 @@ Table~\ref{tab:multiphysics} summarizes multi-physics verification across Axes 3
   \end{tabular}
 \end{table}
 
-Table~\ref{tab:implicate} isolates the value of Axis~6's grammar-constrained representation. Under unmasked random-logit sampling across four temperatures ($T \in \{0.5, 1.0, 1.5, 2.0\}$), only \textbf{0.05\%} (1 of 2,000) sequences form valid prefix ASTs; enabling \implicate{}'s $O(1)$ arity-stack mask raises both syntactic validity and AST parseability to \textbf{100.00\%} at a cost of just \textbf{7.12\,$\mu$s/step} in pure Python. Our 292-token scientific prefix vocabulary compresses expressions by \textbf{2.59$\times$} relative to character-level tokenization ($16.50$ vs.\ $42.77$ tokens) while encoding log-uniform floats across $[10^{-5}, 10^5]$ with mean relative error $9.82\times 10^{-5}$. Finally, our cross-language \ctsn{} serialization achieves bit-exact roundtrip parity (\texttt{max\_logit\_diff = 0.0}) at 394.3\,MB/s read throughput, and C++23 \texttt{implicate-rt} decodes 20/20 (100.0\%) grammar-valid ASTs in \textbf{2.30\,ms/token} with zero Python dependency (and loads/decodes a 97-tensor Python-exported \ctsn{} model in 6.44\,ms).
+Table~\ref{tab:implicate} and Figure~\ref{fig:implicate} isolate the value of Axis~6's grammar-constrained representation. Under unmasked random-logit sampling across four temperatures ($T \in \{0.5, 1.0, 1.5, 2.0\}$), only \textbf{0.05\%} (1 of 2,000) sequences form valid prefix ASTs; enabling \implicate{}'s $O(1)$ arity-stack mask raises both syntactic validity and AST parseability to \textbf{100.00\%} at a cost of just \textbf{7.12\,$\mu$s/step} in pure Python. Our 292-token scientific prefix vocabulary compresses expressions by \textbf{2.59$\times$} relative to character-level tokenization ($16.50$ vs.\ $42.77$ tokens) while encoding log-uniform floats across $[10^{-5}, 10^5]$ with mean relative error $9.82\times 10^{-5}$. Finally, our cross-language \ctsn{} serialization achieves bit-exact roundtrip parity (\texttt{max\_logit\_diff = 0.0}) at 394.3\,MB/s read throughput, and C++23 \texttt{implicate-rt} decodes 20/20 (100.0\%) grammar-valid ASTs in \textbf{2.30\,ms/token} with zero Python dependency (and loads/decodes a 97-tensor Python-exported \ctsn{} model in 6.44\,ms).
+
+\subsection{3D Implicit Meshing, Differential Geometry \& Cartesian-SR-Bench Closed-Loop Verification}
+
+\begin{table}[t]
+  \centering
+  \caption{Closed-Loop Neuro-Symbolic Verification on the 24-problem held-out \textsc{Cartesian-SR-Bench} suite ($\pm 25\%$ constant perturbation, \texttt{seed=2026}). Source: \texttt{benchmarks/results/closed\_loop\_eval.json}.}
+  \label{tab:closed_loop}
+  \scriptsize
+  \begin{tabular}{@{}lrrrrrrr@{}}
+    \toprule
+    Benchmark Track & Grammar & Recovery & Mean $R^2$ (Pre $\to$ Post) & RMSE (Pre $\to$ Max Post) & Max $|\Delta\theta|$ & Mean LM Iters & Time (ms) \\
+    \midrule
+    Classical Physics / Feynman (8) & 100.0\% & 8/8 (100.0\%) & $-5.1020 \to \mathbf{1.0000}$ & $1.0906 \to 8.58\times 10^{-13}$ & $2.86\times 10^{-12}$ & 5.25 & 13.81 \\
+    Implicit 2D Curves (8) & 100.0\% & 8/8 (100.0\%) & --- & $2.4640 \to 1.69\times 10^{-12}$ & $1.30\times 10^{-6}$ & 6.75 & 14.36 \\
+    Differential PDEs / Hamiltonians (8) & 100.0\% & 8/8 (100.0\%) & $0.3350 \to \mathbf{1.0000}$ & $0.5731 \to 4.65\times 10^{-13}$ & $1.59\times 10^{-12}$ & 4.12 & 5.10 \\
+    \midrule
+    \textbf{Overall (24/24 Problems)} & \textbf{100.0\%} & \textbf{24/24 (100.0\%)} & $\mathbf{-2.3835 \to 1.0000}$ & $\mathbf{1.3759 \to 1.69\times 10^{-12}}$ & $\mathbf{1.30\times 10^{-6}}$ & \textbf{5.38} & \textbf{11.09} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{3D Marching Tetrahedra \& Differential Geometry.}
+Across our zero-copy 3D implicit meshing suite (\texttt{test\_applicate}), extracting the unit sphere $x^2+y^2+z^2-1=0$ on a $32^3$ grid yields a watertight 2-manifold ($V=6{,}386$, $F=12{,}768$, Euler characteristic $\chi = 2$) with $\max|F(v)| = 4.97\times 10^{-7}$, exact analytical outward normal alignment $\min(\mathbf{n}\cdot \mathbf{v}/\|\mathbf{v}\|) = 1.000000$, surface area $12.5553$ (\textbf{0.088\%} error vs.\ $4\pi$), and signed volume $4.17996$ (\textbf{0.211\%} error vs.\ $4\pi/3$). Extracting the torus $(\sqrt{x^2+y^2}-2)^2 + z^2 - 0.25 = 0$ on a $40\times 40\times 16$ grid yields a watertight genus-1 manifold ($V=10{,}492$, $F=20{,}984$, $\chi = 0$) with $\max|F(v)| = 2.22\times 10^{-4}$, exact normal alignment $1.000000$, area $39.4442$ (\textbf{0.087\%} error vs.\ $4\pi^2 R r$), and volume $9.81548$ (\textbf{0.548\%} error vs.\ $2\pi^2 R r^2$). On Axis~1 (\texttt{diff\_geom.rs}, 6/6 unit tests passing), symbolic First/Second Fundamental Form compilation recovers exact $E=1, F=0, G=\sin^2 u, K=1, |H|=1$ on the unit sphere, $K = \cos u / (3 + \cos u)$ on the $R=3, r=1$ torus, and $K = -1/(1+u^2+v^2)^2$ on the hyperbolic paraboloid, while \texttt{integrate\_verified} cross-checks every antiderivative against symbolic and dual-AD differentiation.
+
+\paragraph{Closed-Loop \textsc{Cartesian-SR-Bench} Verification.}
+Table~\ref{tab:closed_loop} reports closed-loop evaluation on our curated 24-problem held-out suite (\texttt{benchmarks/cartesian\_sr\_bench.json}, archived in the Google Drive vault under \texttt{/Cartesian/benchmarks/}). All 24/24 expressions pass $O(1)$ grammar-mask validation (100.0\%), and under $\pm 25\%$ constant perturbation, damped Levenberg--Marquardt refinement recovers \textbf{24/24 (100.0\%)} exact ground-truth parameters in a mean of \textbf{5.38 iterations} (\textbf{11.09\,ms}), driving mean $R^2$ from $-2.3835 \to \mathbf{1.0000}$ and worst-case RMSE across all tracks (including the zero-sign-change double-root circle $(x^2+y^2-9)^2=0$) down to $1.69\times 10^{-12}$.
 
 % ==============================================================================
 \section{Limitations, Threats to Validity \& Reproducibility Statement}
