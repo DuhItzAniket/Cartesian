@@ -1,6 +1,7 @@
 #include "cartesian/mesh_export.hpp"
 #include "cartesian/pde_maxwell2d.hpp"
 #include "cartesian/pde_quantum.hpp"
+#include "cartesian/pde_rd2d.hpp"
 #include "cartesian/pde_wave2d.hpp"
 #include "cartesian/symplectic.hpp"
 
@@ -475,6 +476,60 @@ int main() {
         std::cout << "[Applicate C++23] 2D Maxwell Yee-FDTD Periodic Pulse (400 steps): rel_shadow_drift="
                   << per_rel_shadow << "\n";
         require(per_rel_shadow < 1e-13, "Maxwell Periodic shadow electromagnetic energy drift exceeded 1e-13");
+    }
+
+    // 9. Test 2D Heat/Diffusion O(dx^2) Manufactured-Solution Convergence (N=16,32,64) & Gray-Scott RD
+    {
+        using namespace cartesian::applicate;
+        constexpr double D = 0.05;
+        constexpr double T_target = 0.25;
+        constexpr size_t grids[3] = {16, 32, 64};
+        double l2_errs[3]{};
+
+        for (int g = 0; g < 3; ++g) {
+            const size_t N = grids[g];
+            Heat2DSolver heat(Heat2DConfig{.nx = N, .ny = N, .lx = 1.0, .ly = 1.0, .diffusivity = D});
+            heat.init_fourier_mode(1, 1);
+
+            if (g == 0) {
+                bool caught_stab = false;
+                try {
+                    heat.step(1.1 * heat.max_stable_dt());
+                } catch (const std::invalid_argument&) {
+                    caught_stab = true;
+                }
+                require(caught_stab, "Heat2DSolver::step did not reject unstable timestep");
+            }
+
+            // Constant diffusive Courant number r = D*dt/dx^2 = 0.05 -> both spatial & temporal error scale as O(dx^2)
+            const double dt_des = 0.05 * heat.dx() * heat.dx() / D;
+            const uint64_t steps = static_cast<uint64_t>(std::llround(T_target / dt_des));
+            const double dt = T_target / static_cast<double>(steps);
+            heat.evolve(dt, steps);
+            const auto [l2, linf] = heat.fourier_mode_error(1, 1);
+            (void)linf;
+            l2_errs[g] = l2;
+        }
+
+        const double p16_32 = std::log2(l2_errs[0] / l2_errs[1]);
+        const double p32_64 = std::log2(l2_errs[1] / l2_errs[2]);
+        std::cout << "[Applicate C++23] 2D Heat Manufactured Solution O(dx^2): "
+                  << "L2(16)=" << l2_errs[0] << " L2(32)=" << l2_errs[1]
+                  << " L2(64)=" << l2_errs[2] << " p16->32=" << p16_32
+                  << " p32->64=" << p32_64 << "\n";
+        require(p16_32 > 1.95 && p16_32 < 2.05, "2D Heat convergence order (16->32) deviated from 2.0");
+        require(p32_64 > 1.95 && p32_64 < 2.05, "2D Heat convergence order (32->64) deviated from 2.0");
+
+        // Gray-Scott 2D Reaction-Diffusion pattern formation
+        GrayScott2DSolver gs(GrayScott2DConfig{.nx = 64, .ny = 64, .dx = 1.0, .du = 0.16, .dv = 0.08, .feed = 0.035, .kill = 0.060});
+        gs.seed_central_square(5);
+        const auto gs_res = gs.evolve(1.0, 1500);
+        std::cout << "[Applicate C++23] 2D Gray-Scott RD (64x64, 1500 steps): U=["
+                  << gs_res.u_min << ", " << gs_res.u_max << "] V=["
+                  << gs_res.v_min << ", " << gs_res.v_max << "] v_std=" << gs_res.v_std << "\n";
+        require(gs_res.u_min >= 0.0 && gs_res.u_max <= 1.0001, "Gray-Scott U escaped [0, 1]");
+        require(gs_res.v_min >= 0.0 && gs_res.v_max <= 1.0001, "Gray-Scott V escaped [0, 1]");
+        require(gs_res.v_std > 0.02, "Gray-Scott failed to sustain spatial pattern variance");
     }
 
     return 0;
