@@ -100,18 +100,20 @@
 
 ### Entry 011 — Wave 9: Controlled 200k Regularized NVIDIA L4 Scaling Experiment (`l4_implicate_v1_200k`) & Native `cartesia_v1_l4.ctsn` Verification (PR #43)
 - **Date:** 2026-12-25
-- **Deliverables:**
-  - `benchmarks/results/l4_v1_200k_snapshot.json`: Complete 25,000-step NVIDIA L4 (`bf16`, `~128.1 min`, 50 checkpoint revisions, 28 observed history points) telemetry for `l4_implicate_v1_200k` (`35,275,776` params, `dropout=0.15`, `weight_decay=0.05`, `lr=3e-4`, 200k samples).
-  - `benchmarks/results/l4_v1_200k_eval_report.json` (Drive `1t47MuYtLc_bKxKZZSKf45DFrsn3zoi23`): Held-out beam evaluation (`B=3, N=64`) achieving **100.0% (64/64)** valid ASTs, **85.90%** token overlap (**+29.50 pp** vs `v0`), **34.375%** zero-LM exact match (**11.0×** vs `v0`), and **24/24 (100.0%)** `Cartesian-SR-Bench` closed-loop LM recovery.
-  - `benchmarks/results/l4_v1_200k_native_rt_report.json`: Verified Colab-exported `cartesia_v1_l4.ctsn` (265 tensors, 135.01 MB, SHA-256 `e456d860f91e7af7ac23019ab638d3ab5b66ef2d94996a7dac75d7db99c53f38`, Drive `1EeU1Tg8LIVC2CEE3iE07XIeqqlxlt8MB`) live in C++23 `implicate-rt` (`valid_ast=1`, 26 tokens, `9,894.48 ms` / `380.56 ms/tok` CPU, Python cross-checked `True`).
-  - `benchmarks/generate_figures.py` & `paper/figures/fig5_l4_training_and_em_kerr.svg`: Upgraded Panel (a) to a controlled `v0` (20k) vs `v1` (200k regularized) validation-loss & accuracy overlay over 0–25,000 steps.
-  - Synchronized `paper/cartesian_paper.tex`, `README.md`, `paper/ARTIFACT_CHECKLIST.md`, `CHANGELOG.md`, and this log.
+- **PR / Commit:** PR #43 (`feat/l4-v1-200k-scaling-results`) $\to$ squash SHA `3626e16118d9f70e9f588396f9cb433db077a3420906f08df5d2e299897b6970` (PR CI `51740996230`, `main` push CI `51741184169` — 4/4 SUCCESS).
+
+### Entry 012 — Wave 10 (`v0.3.0-alpha`): Lean 4 `Relativity.lean`, 4D Ana–Kata Slicer, 2D Heat/Gray–Scott RD, Branch-Free Interval WGSL, 10.07× Bit-Exact C++23 KV-Cache, Real Neural+LM Ablation & Paper v4 (PRs #44–#46)
+- **Date:** 2026-12-25
+- **PRs / Commits (all 4/4 CI PASS before merge):**
+  - PR #44 (`feat/wave10a-relativity-polytope4d-pde-wgsl`) $\to$ squash SHA `71eb174b28ac46bb46e0d59fc1176ef9400eb9016f827010fdbb1a7e99f8e496` (CI `51744491427`): `Axioma/Relativity.lean` (13 theorems, 35/35 Lake jobs, 0 `sorry`s), `polytope4d.hpp` (4D Tesseract/16-Cell Ana–Kata $\chi=2$ slicer), `pde_rd2d.hpp` (2D Heat $O(\Delta x^2)$ order `2.0018`, Gray–Scott RD `148.0 M cell-ups/s`), `tape.rs` (`emit_wgsl_interval`, 26/26 Rust tests), `wave10_physics_geometry_bench.json`.
+  - PR #45 (`feat/wave10b-kvcache-neural-lm-v2-disambig`) $\to$ squash SHA `70deef3d654e3511cbfd7da4bb7390ae2110707bd6290629fcfae79eee0c1985` (PR CI `51744493079`, `main` push CI `51744741856` — 4/4 SUCCESS): C++23 `implicate-rt` Decoder KV-Cache + Encoder Cross-Attention Cache (`10.07×` bit-exact speedup on 35.28M `cartesia_v1_l4.ctsn`, `max_abs_logit_diff=0.0`, `40.39 ms/tok`), `eval_neural_plus_lm.py` + `l4_v1_neural_lm_ablation.json` (`96.88%` skeleton match, `1,927×` median RMSE reduction to `3.0e-6`, `90.62%` high-precision), `<TASK:SYMBOLIC_DIFF>` disambiguation (`vocab_size=292` preserved), `implicate_v2_l4_disambiguated.yaml`, and `05_l4_v2_disambiguated_300k.ipynb` (Drive ID `1tmrpXxj6FKZPDUN43thMw401FxC8G-wN`).
+  - PR #46 (`docs/wave10c-fig6-paper-v4-v030-alpha`): Figure 6 (`paper/figures/fig6_neural_lm_and_kvcache.svg`, 6/6 XML-valid SVGs), Paper v4 (8 empirical tables, 6 figures, Theorem `thm:relativity`), updated `ROADMAP.md`, `README.md`, `paper/ARTIFACT_CHECKLIST.md`, `CHANGELOG.md` (`v0.3.0-alpha`), and this log.
 
 ---
 
 ## 2. Complete Inventory of Machine-Checked Lean 4 Theorems (`Axioma`, Zero `sorry`s)
 
-All theorems compile cleanly under `leanprover/lean4:v4.37.1` (**32/32 Lake jobs**, 0 warnings, 0 `sorry`/`admit` occurrences across all 8 Lean files):
+All theorems compile cleanly under `leanprover/lean4:v4.37.1` (**35/35 Lake jobs**, 0 warnings, 0 `sorry`/`admit` occurrences across all 9 Lean files):
 
 | Module | Theorem / Lemma | Mathematical Property Verified |
 | :--- | :--- | :--- |
@@ -124,6 +126,7 @@ All theorems compile cleanly under `leanprover/lean4:v4.37.1` (**32/32 Lake jobs
 | `Axioma.Calculus` | `DualInt.{add_comm, mul_comm, mul_assoc, sq_eq_mul_self}` | Exact commutative ring laws for `ℤ[ε]/(ε²)` dual numbers |
 | `Axioma.Calculus` | `dualEval_val_eq_eval`, `dualEval_der_eq_diff_eval`, `diff_add_eval`, `diff_mul_eval`, `diffN_preserves_isPoly`, `dualEval_der_diffN_eq` | Machine-checked equivalence between forward-mode dual-number AD and symbolic differentiation, algebraic linearity, and iterated `k`-th order `diffN` equivalence across all `AExpr.IsPoly` |
 | `Axioma.YeeFDTD` | `yeeStep_n_preserves_shadowH`, `yeeStep_det_one`, `yeeShadowH_courant_decomposition`, `yeeShadowH_nonneg_of_courant`, `syncYeeStep_n_preserves_shadowH` | Exact staggered Yee & Velocity-Verlet shadow Hamiltonian conservation, symplectic area preservation (`det = 1`), and discrete Courant stability positivity (`h²·k ≤ 4 → H_shadow ≥ 0`) |
+| `Axioma.Relativity` | `rot4{XY,ZW,XW}_preserves_euclideanNormSq`, `rot4XY_ZW_comm`, `rot4_three_plane_preserves_euclideanNormSq`, `lorentzBoost2D_preserves_minkowski`, `lorentzBoost4X_preserves_minkowski{NormSq,Dot}`, `compose_palindromic_reversible` | 13 constructive theorems proving 4D $SO(4)$ planar/3-plane norm preservation, 2D/4D hyperbolic Lorentz boost interval & inner-product invariance, and palindromic symmetric integrator time-reversibility |
 | `Axioma.Physics` | `momentum_times_velocity_is_energy`, `force_times_length_is_energy`, `energy_times_time_is_action` | Compile-time SI base dimension identities (`Dim`, `Qty`) |
 | `Axioma.Physics` | `invariant_preserved_n_steps`, `invariant_preserved_comp`, `invariant_preserved_comp_n_steps` | Inductive conservation over arbitrary trajectory lengths and composed canonical maps |
 | `Axioma.Physics` | `involution_conjugates_repeat`, `involution_conjugates_repeat_sandwich`, `time_reversal_exact_return`, `invariant_preserved_time_reversed` | Time-reversal symmetry (`R ∘ step^n ∘ R = step_inv^n`) and exact forward–reverse return |
@@ -132,36 +135,35 @@ All theorems compile cleanly under `leanprover/lean4:v4.37.1` (**32/32 Lake jobs
 
 ---
 
-## 3. Empirical Benchmark Summary (Waves 2B–9 Measured Results)
+## 3. Empirical Benchmark Summary (Waves 2B–10 Measured Results)
 
-All metrics below are reproduced directly from `benchmarks/results/{rust_and_lean_benchmarks, cpp_physics_benchmarks, implicate_ablation, closed_loop_eval, l4_training_snapshot, l4_eval_report, l4_native_rt_report, l4_v1_200k_snapshot, l4_v1_200k_eval_report, l4_v1_200k_native_rt_report}.json`:
+All metrics below are reproduced directly from `benchmarks/results/{rust_and_lean_benchmarks, cpp_physics_benchmarks, implicate_ablation, closed_loop_eval, l4_training_snapshot, l4_eval_report, l4_native_rt_report, l4_v1_200k_snapshot, l4_v1_200k_eval_report, l4_v1_200k_native_rt_report, l4_v1_kvcache_bench, l4_v1_neural_lm_ablation, wave10_physics_geometry_bench}.json`:
 
 ### 3.1 Rust `Abscissa` + `Ordinate` + Lean 4 `Axioma` (`rust_and_lean_benchmarks.json`)
 - **Ablation 1 — Proof-Carrying E-Graph Interval Tightening:** 12/12 (100.0%) verified by `axioma-check` (mean replay **10.92 ms**); variable occurrences **57 → 30 (-47.37%)**; 8 implicit 2D curves quadtree evals **11,216 → 8,268 (-26.28%)**, boundary cells **2,834 → 2,080 (-26.61%)** (up to **-50.54%** on cubic).
 - **Ablation 2 — Fidget Spatial Tape Specialization (32 circles, depth 6, 16×16 leaf raster):** tape `132 → 15.78` (-88.04%; boundary `-90.41%`), leaf raster **7.62×**, end-to-end **6.92×**.
 - **Ablation 3 — Bidirectional Direct Manipulation (`Ordinate` LM):** `quadratic` **10.16 µs** (`1.27e-23`), `sinusoidal` **31.12 µs** (`3.82e-26`), `implicit_circle` **33.91 µs** (`8.68e-23`), `locked_parameter_wave` **33.34 µs** (`4.73e-24`).
 - **Benchmark 4 — Throughput:** Zero-copy SSA Tape C++23 **7.55 M/s** (`1.20×` vs Rust `6.28 M/s`, parity `0.0`); Rust synthetic dataset gen **42,358.23 exprs/s** (numeric verified) and **1,747.92 exprs/s** (certified E-graph).
-- **Benchmark 5 — Differential Geometry & Complex Analysis:**
+- **Benchmark 5 — Differential Geometry, Complex Analysis & Interval WGSL:**
   - `diff_geom` (200k pts/surface): `unit_sphere` `max_K_err = 5.55e-16`, `0.543 M/s`; `torus_R3_r1` `max_K_err = 1.67e-16`, `0.513 M/s`; `hyperbolic_paraboloid` `max_K_err = 1.11e-16`, `1.228 M/s`.
   - `complex_analysis` (`128×128` domain coloring): `z^3 - 1` `|N-P - 3| = 1.78e-15`, `3.66 ms` (**4.48 Mpx/s**), `max_pos_err = 1.11e-16`; `(z-0.5)/(z+0.5)` `|N-P| = 1.44e-16`, `3.31 ms` (**4.94 Mpx/s**), `pos_err = 0.0`; `exp(z)*sin(z)` `|N-P - 1| = 2.22e-16`, `4.85 ms` (**3.38 Mpx/s**).
+  - `Tape::emit_wgsl_interval` (`tape.rs`): Strictly branch-free `vec2<f32>` generalized interval WGSL emitter verified across 26/26 Rust workspace tests.
 
-### 3.2 C++23 Physics, Electromagnetism, GR, Chaos, 3D Meshing & Native `implicate-rt` (`cpp_physics_benchmarks.json`)
+### 3.2 C++23 Physics, Electromagnetism, GR, Chaos, 3D/4D Geometry & Native `implicate-rt`
 - **Symplectic Integrator Ablation:** `stormer_verlet` order **2.00002**, `yoshida4` order **3.99999** (`40×` lower drift than RK4 at `dt=0.04`, `1.93e-11` at `dt=0.005`; zero-copy Tape-VM Yoshida-4 **1.94 M steps/s**).
-- **2D Klein–Gordon PDE:** Linear `64×64` **287.69 M cell-ups/s**, shadow drift **1.62e-14**; Nonlinear $\phi^4$ `4.11 ms`, bounded drift `4.47e-4`.
-- **2D TMz Maxwell Yee-FDTD:** PEC `TM_{11}` (`64×64`, 800 steps) **231.81 M cell-ups/s**, shadow drift **6.77e-15**, `rel_freq_err = 7.53e-5`, `max_mode_err = 9.88e-14`; Periodic pulse shadow drift **4.86e-15** (`4.32 ms`).
+- **2D PDEs (`pde_wave2d`, `pde_maxwell2d`, `pde_rd2d`):** Klein–Gordon linear `287.69 M cell-ups/s` (`1.62e-14` shadow drift); Maxwell Yee-FDTD `TM_{11}` `231.81 M cell-ups/s` (`6.77e-15` shadow drift); 2D Heat manufactured mode empirical order **`2.00184`** (`p(16→32)=2.00295`, `p(32→64)=2.00074`, **`955.78 M cell-ups/s`**); 2D Gray–Scott RD (`64×64`, 2,000 steps) **`148.01 M cell-ups/s`** (`v_std=0.1081`).
 - **Unitary Quantum SSFM:** `N=256`, 1,000 steps → norm drift **4.45e-12** (**29,640 steps/s**, `33.74 ms`).
-- **Schwarzschild & Kerr GR Geodesics:** Schwarzschild photon sphere `r=3M` (`0.0` radius drift, `1.33e-15` null norm), light bending `b=80M` (`0.17%` vs 2PN); Kerr extremal `a=0.998M` (`r_+ = 1.06321M`, `r_ph^+ = 1.07391M`, `r_ph^- = 3.99822M`); Kerr frame-dragging `a=0.9M` (`b=+4M` escape `2.177 rad`, `norm_drift = 1.98e-14`; `b=-4M` captured); weak-field Lense–Thirring `b=±200M` (`9.367e-5 rad`, **0.14%** vs 3PN, `norm_drift ≤ 3.58e-14`).
-- **Hénon–Heiles Chaos & Benettin MLE:** Regular `E=1/12` `MLE = 3.27e-5` (`24.64 M steps/s`) vs Chaotic `E=1/6` `MLE = 0.0993` (`24.89 M steps/s`, `3,033×` separation).
-- **3D Marching Tetrahedra (`mesh_export.hpp`):** Sphere (`32³`, `9.02 ms`, `V=6,386, F=12,768, χ=2`, area err `0.088%`); Torus (`40×40×16`, `14.22 ms`, `V=10,492, F=20,984, χ=0`, area err `0.087%`).
-- **Native C++23 `implicate-rt`:** `d_model=64`, 69 tensors, `.ctsn` v1 `max_logit_diff = 0.0`, **20/20 (100.0%)** valid ASTs, **2.40 ms/tok**; real L4-trained 35.28M `.ctsn` releases (`265` tensors, `135.01 MB`): `cartesia_v0_l4.ctsn` decoded `((1.5 * (x)^2) + x)` (`valid_ast=1`, 12 tokens, `214.73 ms/tok` CPU) and `cartesia_v1_l4.ctsn` decoded valid 26-token AST (`valid_ast=1`, `380.56 ms/tok` CPU, Python cross-checked `True`).
+- **4D Ana–Kata Polytopes (`polytope4d.hpp`):** Tesseract `(16,32,24,8)` & 16-Cell `(8,24,32,16)` (`χ_4 = 0`), 6-plane `SO(4)` max norm drift **`8.88e-16`** / **`4.44e-16`**, 5 watertight `χ = 2` cross-sections in **`183.66 µs`**.
+- **Schwarzschild & Kerr GR Geodesics:** Schwarzschild photon sphere `r=3M` (`0.0` radius drift, `1.33e-15` null norm), light bending `b=80M` (`0.17%` vs 2PN); Kerr frame-dragging `a=0.9M` (`b=+4M` escape vs `b=-4M` capture), Lense–Thirring `b=±200M` (**0.14%** vs 3PN).
+- **Hénon–Heiles Chaos & 3D Marching Tetrahedra:** Regular `E=1/12` `MLE = 3.27e-5` vs Chaotic `E=1/6` `MLE = 0.0993` (`3,033×`); Sphere (`χ=2`, `9.02 ms`, area err `0.088%`) & Torus (`χ=0`, `14.22 ms`, area err `0.087%`).
+- **Native KV-Cached C++23 `implicate-rt` (`l4_v1_kvcache_bench.json`):** Real 35.28M `cartesia_v1_l4.ctsn` (265 tensors, 135.01 MB): uncached **`9,762.43 ms`** (`406.77 ms/tok`) → KV-cached **`969.44 ms`** (**`40.39 ms/tok`**, **`10.07×` bit-exact speedup**, `max_abs_logit_diff = 0.0`, `tokens_identical = true`, `valid_ast = true`).
 
-### 3.3 Axis 6 `Implicate`, Closed-Loop SR-Bench & Controlled 35.28M L4 Scaling Study (`v0` 20k vs `v1` 200k Regularized)
-- **$O(1)$ Grammar Masking & Tokenizer:** Unmasked **0.05%** vs masked **100.00%** (`7.12 µs/step`); 292-token compression **2.59×** (`16.50` vs `42.77` chars).
-- **Closed-Loop `Cartesian-SR-Bench` (24 held-out problems):** **24/24 (100.0%)** grammar valid & exact recovery, mean $R^2$ **`-2.3835 → 1.0000`**, max RMSE **`1.69e-12`** in **5.38 LM iters** (`11.09 ms`).
-- **Controlled Scaling Comparison (`35,275,776` params, NVIDIA L4 `bf16`):**
-  - `v0` (20k corpus, `dropout=0.05`, `wd=0.01`, 20k steps, 90.2 min): `best_val_loss = 0.5602` (step 1,500), `final val_loss = 1.8094` (overfit, `train_loss = 0.000626`), `val tok_acc = 83.53%`, beam (`B=3, N=32`) token overlap `56.39%`, zero-LM exact match `3.125%` (1/32), grammar validity `100.0%`.
-  - `v1` (200k corpus, `dropout=0.15`, `wd=0.05`, 25k steps, 128.1 min): **`best_val_loss = 0.2959` (-47.19%, step 22,500)**, **`final val_loss = 0.2997` (-83.44%, zero collapse, `train_loss = 0.2086`)**, **`val tok_acc = 90.40%` (+6.87 pp)**, beam (`B=3, N=64`) token overlap **`85.90%` (+29.50 pp)**, zero-LM exact match **`34.375%` (22/64, 11.0×)**, grammar validity **`100.0%`**.
-  - **Qualitative Error Analysis (`l4_v1_200k_eval_report.json`):** Exact matches across all 3 families (`explicit_1d_006000`, `symbolic_diff_008000`, `implicit_2d_010000`, `symbolic_diff_014000`); scale-invariant implicit curve recovery (`0.9x^2 - 2y^2 - 1.37 = 0` → `0.66x^2 - 1.5y^2 - 1 = 0`); task-token aliasing on two `explicit_1d` quadratics outputting exact symbolic derivatives $f'(x)$ because `explicit_1d` and `symbolic_diff` share `<TASK:DATA_REG>`, motivating a dedicated `<TASK:SYMBOLIC_DIFF>` control token in `v2`.
+### 3.3 Axis 6 `Implicate`, Controlled L4 Scaling (`v0` vs `v1`) & Real Neural+LM Ablation
+- **$O(1)$ Grammar Masking & `Cartesian-SR-Bench`:** Unmasked **0.05%** vs masked **100.00%** (`7.12 µs/step`); 292-token compression **2.59×**; SR-Bench **24/24 (100.0%)** exact recovery (`-2.3835 → 1.0000` $R^2$, max RMSE `1.69e-12`).
+- **Controlled Scaling (`35,275,776` params, NVIDIA L4 `bf16`):** `v0` (20k) `best_val=0.5602` / `final=1.8094` / `tok_acc=83.53%` / beam `56.39%` / EM `3.125%` → `v1` (200k, `dropout=0.15, wd=0.05`) **`best_val=0.2959` (-47.19%)** / **`final=0.2997` (-83.44%)** / **`tok_acc=90.40%`** / beam **`85.90%`** / EM **`34.375%` (11.0×)** / `100.0%` valid.
+- **End-to-End Trained `CartesiaNet-v1` + Damped LM Ablation (`l4_v1_neural_lm_ablation.json`, `B=3`, `N=64`):**
+  - Overall (64): `100.0%` valid ASTs, **`96.88%` (62/64) exact symbolic skeleton match**, `92.00%` token overlap, median RMSE **`0.005283 → 1.0e-5`**, median $R^2$ **`0.999928 → 1.000000`**, high-precision **`73.44% → 90.62%` (58/64)** in `5.91` LM iters (`14.03 ms`).
+  - Continuous point-set tasks (48): **`97.92%`** skeleton match, median RMSE **`0.005780 → 3.0e-6` (`1,927×` reduction)**, high-precision **`68.75% → 87.50%`** (`explicit_1d`: `100.0%` skeleton, `95.83% → 100.0%`; `implicit_2d`: `95.83%` skeleton, `41.67% → 75.00%`, `+33.33 pp`; `symbolic_diff`: `93.75%` skeleton, `87.50% → 100.0%`).
 
 ---
 
@@ -174,6 +176,7 @@ All metrics below are reproduced directly from `benchmarks/results/{rust_and_lea
   - `02_train_implicate_physics_pde.ipynb` (`1pSUi7-g9qWF5Nqb13flqmwJR7Nfy350-`, Phase 6 Physics PDE trainer + `.ctsn` export)
   - `03_l4_full_training_and_eval.ipynb` (`1CXlX0rzQb65S-qw-wsc9jY3j_X_GTYBl`, NVIDIA L4 `bf16` 20k training, evaluation & native `.ctsn` test)
   - `04_l4_v1_scale_200k.ipynb` (`1LkSIJehNwfpSk_pjwLkr845Ty3zycvFg`, Regularized 200k-sample NVIDIA L4 `bf16` scaling pipeline)
+  - `05_l4_v2_disambiguated_300k.ipynb` (`1tmrpXxj6FKZPDUN43thMw401FxC8G-wN`, Task-disambiguated `<TASK:SYMBOLIC_DIFF>` 300k L4 pipeline + Neural+LM & KV-cache bench)
 - **Datasets (`1lknF98-117c8FHe-DqqHIeneNXLe9ROA`):**
   - `math_symbolic_v0_5k/` (`1-DsfpZvI4ItecrVz897HpPDK8Y0uyCon` — 5,000 verified samples, 5 shards + `manifest.json`)
   - `l4_multitask_v1/` (`1O_qyASbpnwWlnd4Jn4VBBu8SeBQCG83N` — 20,000 verified math + PDE samples, 20 shards + `manifest.json` `1VwnGlZQq3CcgT3n2-9ZI_fuGYZxOrNnc`)

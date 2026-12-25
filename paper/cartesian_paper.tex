@@ -192,6 +192,19 @@ For all integer stiffness $k$, timestep parameter $h$, $n \in \mathbb{N}$, and p
 \end{enumerate}
 \end{theorem}
 
+\subsection{4D $SO(4)$ Rotations, Hyperbolic Lorentz Boosts \& Palindromic Time-Reversibility}
+In \texttt{Axioma/Relativity.lean} (13 constructive theorems, zero \texttt{sorry}s, zero custom axioms; bringing \axioma{} to 35/35 Lake build jobs), we formally verify exact integer-scaled continuous symmetry actions mirroring \spissitude{}'s \texttt{rotate\_so4} and \texttt{lorentz\_boost\_x} as well as palindromic symmetric integrator compositions ($S_A \circ S_B \circ S_A$, covering St\"ormer--Verlet and Yoshida-4):
+
+\begin{theorem}[4D $SO(4)$, Lorentz Boost \& Palindromic Reversibility (\texttt{Axioma/Relativity.lean})]
+\label{thm:relativity}
+For all integer parameters and 4-vectors $u, v \in \texttt{Vec4}$:
+\begin{enumerate}[leftmargin=1.5em,itemsep=1pt]
+  \item (\texttt{rot4\_three\_plane\_preserves\_euclideanNormSq} \& \texttt{rot4XY\_ZW\_comm}) Orthogonal planes \texttt{XY} and \texttt{ZW} commute identically, and any 1-, 2-, or 3-plane $SO(4)$ composition (\texttt{XY}, \texttt{XW}, \texttt{ZW}) satisfying $c_i^2 + s_i^2 = \mathrm{scale}_i^2$ preserves $\|\cdot\|_2^2$ up to $\prod_i \mathrm{scale}_i^2$.
+  \item (\texttt{lorentzBoost2D\_preserves\_minkowski}, \texttt{lorentzBoost4X\_preserves\_minkowskiNormSq}, \texttt{lorentzBoost4X\_preserves\_minkowskiDot}) Every hyperbolic boost with $\mathrm{ch}^2 - \mathrm{sh}^2 = \mathrm{scale}^2$ (and collinear boost compositions) preserves both the Minkowski interval $-(ct)^2 + x^2 + y^2 + z^2$ and full bilinear inner product $\eta(u, v)$.
+  \item (\texttt{compose\_palindromic\_reversible}) Whenever an involution $R$ conjugates reversible sub-steps $S_A, S_B$, their palindromic composition $S_A \circ S_B \circ S_A$ is exactly time-reversible under $R$.
+\end{enumerate}
+\end{theorem}
+
 % ==============================================================================
 \section{Symplectic Physics, Geometry, General Relativity \& Chaos Kernels}
 \label{sec:physics}
@@ -234,7 +247,7 @@ Trained checkpoints export via \texttt{export\_native.py} to a little-endian bin
 \label{sec:eval}
 % ==============================================================================
 
-All experiments were executed natively on the Linux \texttt{x86\_64} benchmark host (\texttt{Python~3.12.16}, Release Rust and C++23 builds, Lean~4.37.1) and NVIDIA L4 GPU (\texttt{bf16}) documented in \texttt{paper/ARTIFACT\_CHECKLIST.md}. Every numerical entry in Tables~\ref{tab:egraph}--\ref{tab:wave6_ext} and Figures~\ref{fig:egraph_fidget}--\ref{fig:l4_em_kerr} is transcribed or rendered directly from the reproducible JSON outputs in \texttt{benchmarks/results/}.
+All experiments were executed natively on the Linux \texttt{x86\_64} benchmark host (\texttt{Python~3.12.16}, Release Rust and C++23 builds, Lean~4.37.1) and NVIDIA L4 GPU (\texttt{bf16}) documented in \texttt{paper/ARTIFACT\_CHECKLIST.md}. Every numerical entry in Tables~\ref{tab:egraph}--\ref{tab:wave10_ablation} and Figures~\ref{fig:egraph_fidget}--\ref{fig:wave10_lm_kv} is transcribed or rendered directly from the reproducible JSON outputs in \texttt{benchmarks/results/}.
 
 \subsection{Proof-Carrying E-Graph Tightening, Fidget Pruning \& Direct Manipulation}
 
@@ -480,7 +493,42 @@ Table~\ref{tab:wave6_ext} and Figure~\ref{fig:l4_em_kerr} report our Wave 5--9 e
 \paragraph{Controlled 35.28M-Parameter L4 Scaling Study (\texttt{v0} 20k vs.\ \texttt{v1} 200k Regularized) \& Error Analysis.}
 To test whether small-corpus memorization in \texttt{v0} (35,275,776 parameters, \texttt{d\_model=384}, \texttt{enc=6}, \texttt{dec=8}, 20k samples, 40 checkpoints, \texttt{val\_loss} rising from $0.5602$ at step 1,500 to $1.8094$ at step 20,000 while \texttt{train\_loss} collapsed to $0.000626$) is strictly data- and regularization-limited, we trained the identical 35.28M architecture (\texttt{l4\_implicate\_v1\_200k}) on a $10\times$ larger 200,000-sample synthetic corpus with stronger regularization (\texttt{dropout=0.15}, \texttt{weight\_decay=0.05}, \texttt{lr=3e-4}, 25,000 steps, 50 Drive checkpoints, $\sim 128.1$\,min on NVIDIA L4 \texttt{bf16}). Overfitting collapse disappears completely: \texttt{best\_val\_loss} drops \textbf{47.19\%} ($0.5602 \to \mathbf{0.2959}$ at step 22,500), final \texttt{val\_loss} drops \textbf{83.44\%} ($1.8094 \to \mathbf{0.2997}$, matching healthy \texttt{train\_loss} $= 0.2086$), teacher-forced validation token accuracy rises \textbf{+6.87\,pp} ($83.53\% \to \mathbf{90.40\%}$), held-out beam ($B=3$, $N=64$) token overlap jumps \textbf{+29.50\,pp} ($56.39\% \to \mathbf{85.90\%}$), and zero-LM exact symbolic+float match surges \textbf{11.0$\times$} ($3.125\% \to \mathbf{34.375\%}$, 22/64) while maintaining \textbf{100.0\%} grammar-masked AST validity and \textbf{24/24 (100.0\%)} closed-loop \textsc{Cartesian-SR-Bench} LM recovery.
 
-Qualitative inspection of \texttt{l4\_v1\_200k\_eval\_report.json} highlights three concrete properties: (1) byte-for-byte symbolic and numeric recovery across explicit polynomials, chain-rule trigonometric/radical derivatives, and implicit 2D curves (e.g., $\sin(0.57 xy) - 0.57 = 0$); (2) mathematically equivalent \emph{scale-invariant} implicit zero-set recovery---predicting $0.66 x^2 - 1.5 y^2 - 1 = 0$ for ground truth $0.9 x^2 - 2 y^2 - 1.37 = 0$ ($0.9/1.37 = 0.657$, $2/1.37 = 1.460$); and (3) a clean task-token aliasing diagnostic where two \texttt{explicit\_1d} quadratics ($0.76x^2 - 1.16x + 2$ and $-0.61x^2 - x - 1.43$) decode to their exact symbolic derivatives ($1.52x - 1.2$ and $-1.22x - 1$) because both tasks currently share \texttt{<TASK:DATA\_REG>}, directly motivating a dedicated \texttt{<TASK:SYMBOLIC\_DIFF>} control token in \texttt{v2}. Finally, both Colab-exported 35.28M-parameter \ctsn{} releases (\texttt{cartesia\_v0\_l4.ctsn} and \texttt{cartesia\_v1\_l4.ctsn}, each \textbf{265 tensors}, \textbf{135.01\,MB}; \texttt{v1} SHA-256 \texttt{e456d860...}) load and decode syntactically valid prefix ASTs natively inside standalone C++23 \texttt{implicate-rt} with zero Python dependency (\texttt{v1}: 26 tokens, \texttt{valid\_ast=1}, Python cross-checked valid, 380.56\,ms/token single-threaded CPU; \texttt{v0}: 12 tokens, 214.73\,ms/token).
+Qualitative inspection of \texttt{l4\_v1\_200k\_eval\_report.json} highlights three concrete properties: (1) byte-for-byte symbolic and numeric recovery across explicit polynomials, chain-rule trigonometric/radical derivatives, and implicit 2D curves (e.g., $\sin(0.57 xy) - 0.57 = 0$); (2) mathematically equivalent \emph{scale-invariant} implicit zero-set recovery---predicting $0.66 x^2 - 1.5 y^2 - 1 = 0$ for ground truth $0.9 x^2 - 2 y^2 - 1.37 = 0$ ($0.9/1.37 = 0.657$, $2/1.37 = 1.460$); and (3) a clean task-token aliasing diagnostic where two \texttt{explicit\_1d} quadratics ($0.76x^2 - 1.16x + 2$ and $-0.61x^2 - x - 1.43$) decode to their exact symbolic derivatives ($1.52x - 1.2$ and $-1.22x - 1$) because both tasks currently share \texttt{<TASK:DATA\_REG>}, directly motivating a dedicated \texttt{<TASK:SYMBOLIC\_DIFF>} control token in \texttt{v2} (implemented on unused slot ID~9 while preserving \texttt{vocab\_size} $= 292$). Finally, both Colab-exported 35.28M-parameter \ctsn{} releases (\texttt{cartesia\_v0\_l4.ctsn} and \texttt{cartesia\_v1\_l4.ctsn}, each \textbf{265 tensors}, \textbf{135.01\,MB}; \texttt{v1} SHA-256 \texttt{e456d860...}) load and decode syntactically valid prefix ASTs natively inside standalone C++23 \texttt{implicate-rt} with zero Python dependency.
+
+\subsection{End-to-End Neural+LM Ablation, 10.07$\times$ C++23 KV-Cache \& Wave 10 Geometry/PDE Benchmarks}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.96\linewidth]{figures/fig6_neural_lm_and_kvcache.svg}
+  \caption{Wave 10 end-to-end neuro-symbolic and native runtime ablations (\texttt{l4\_v1\_neural\_lm\_ablation.json}, \texttt{l4\_v1\_kvcache\_bench.json}, \texttt{wave10\_physics\_geometry\_bench.json}). \textbf{Left:} Actual trained 35.28M \cartesianet{}\textsc{-v1} (\texttt{best\_v1.pt}, $B=3$, $N=64$) Raw Neural Beam vs.\ Closed-Loop Neural + Damped LM high-precision recovery ($73.44\% \to 90.62\%$ overall; $41.67\% \to 75.00\%$ on \texttt{implicit\_2d}; $96.88\%$ exact skeleton match; $1{,}927\times$ continuous median RMSE drop to $3.0\times 10^{-6}$). \textbf{Right:} Native zero-Python C++23 \texttt{implicate-rt} Decoder KV-Cache + Cross-Attention Cache delivers a \textbf{10.07$\times$ bit-exact speedup} ($9{,}762.4 \to 969.4$\,ms, $40.39$\,ms/tok CPU, $\max|\Delta\text{logit}| = 0.0$) on the real 35.28M \texttt{cartesia\_v1\_l4.ctsn}.}
+  \label{fig:wave10_lm_kv}
+\end{figure}
+
+\begin{table}[t]
+  \centering
+  \caption{Wave 10 Ablations: End-to-End Trained \cartesianet{}\textsc{-v1} Neural Beam + Damped LM Refinement ($N=64$), Native C++23 KV-Cache Acceleration (\texttt{cartesia\_v1\_l4.ctsn}), 4D Ana--Kata Polytope Slicing, 2D Heat/Gray--Scott PDEs, and Branch-Free Interval WGSL. Sources: \texttt{l4\_v1\_neural\_lm\_ablation.json}, \texttt{l4\_v1\_kvcache\_bench.json}, \texttt{wave10\_physics\_geometry\_bench.json}.}
+  \label{tab:wave10_ablation}
+  \scriptsize
+  \begin{tabular}{@{}llll@{}}
+    \toprule
+    Subsystem / Ablation & Primary Metric & Measured Result & Latency / Parity \\
+    \midrule
+    Neural+LM Overall ($N=64$, \texttt{v1 best.pt}) & Skeleton / High-Prec.\ & \textbf{96.88\%} (62/64); $73.44\% \to \mathbf{90.62\%}$ (58/64) & Med.\ RMSE $5.28\times 10^{-3} \to 1.0\times 10^{-5}$ (14.03\,ms) \\
+    Neural+LM Continuous ($N=48$: 1D + 2D) & Med.\ RMSE / High-Prec.\ & $5.78\times 10^{-3} \to \mathbf{3.0\times 10^{-6}}$ (\textbf{1,927$\times$}); $68.75\% \to 87.50\%$ & 97.92\% skeleton; \texttt{explicit\_1d} 100\%, \texttt{implicit\_2d} 75\% \\
+    Neural+LM \texttt{symbolic\_diff} ($N=16$) & Exact / High-Prec.\ & 93.75\% skeleton; 56.25\% zero-LM EM; $87.50\% \to \mathbf{100.0\%}$ & Med.\ $R^2$: $0.999958 \to \mathbf{1.000000}$ (20.57\,ms) \\
+    \midrule
+    C++23 KV-Cache (35.28M \texttt{cartesia\_v1\_l4.ctsn}) & Uncached $\to$ Cached & $9{,}762.43 \to \mathbf{969.44}$\,ms (\textbf{10.07$\times$}, \textbf{40.39\,ms/tok}) & $\max|\Delta\text{logit}| = \mathbf{0.0}$; 26 tok identical; \texttt{valid\_ast=1} \\
+    C++23 KV-Cache ($d=64$ PyTorch export, 97t) & Uncached $\to$ Cached & $3.34 \to 2.85$\,ms ($1.17\times$, 4 tok) & $\max|\Delta\text{logit}| = \mathbf{0.0}$; \texttt{valid\_ast=1} \\
+    \midrule
+    4D Ana--Kata Slicer (Tesseract, 16-Cell) & $SO(4)$ Drift / $\chi$ & $\le \mathbf{8.88\times 10^{-16}}$ / $\mathbf{4.44\times 10^{-16}}$; 5/5 slices $\chi = \mathbf{2}$ & 183.66\,$\mu$s total for 5 watertight slices \\
+    2D Heat Manufactured Mode ($N=16,32,64$) & Spatial Order $p$ & $p(16{\to}32)=2.00295$, $p(32{\to}64)=2.00074$ ($\bar{p}=\mathbf{2.00184}$) & \textbf{955.78\,M cell-ups/s} at $64^2$ ($L_2 = 7.74\times 10^{-6}$) \\
+    2D Gray--Scott RD ($64^2$, 2,000 steps) & Turing Pattern $V$ & $U \in [0.272, 0.902]$, $V \in [0.0025, 0.354]$ ($\sigma_V = 0.1081$) & \textbf{148.01\,M cell-ups/s} (55.35\,ms) \\
+    Rust Interval WGSL (\texttt{emit\_wgsl\_interval}) & Branch-Free Soundness & 0 \texttt{if}/\texttt{else} branches; outward \texttt{vec2<f32>} bounds & 26/26 Rust workspace tests passing \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Table~\ref{tab:wave10_ablation} and Figure~\ref{fig:wave10_lm_kv} close the empirical loop across all six axes. First, coupling actual trained \cartesianet{}\textsc{-v1} beam hypotheses ($B=3$, $N=64$ held-out samples from \texttt{l4\_multitask\_v1\_200k}) directly into damped Levenberg--Marquardt constant refinement confirms our neuro-symbolic hypothesis: \cartesianet{}\textsc{-v1} recovers the exact symbolic AST skeleton on \textbf{96.88\%} (62/64) of samples (\textbf{100.0\%} on \texttt{explicit\_1d}), after which 5.91 LM iterations (14.03\,ms) cut continuous-task median RMSE by \textbf{1,927$\times$} ($5.78\times 10^{-3} \to 3.0\times 10^{-6}$) and raise high-precision recovery from $73.44\% \to \mathbf{90.62\%}$ ($41.67\% \to \mathbf{75.00\%}$ on \texttt{implicit\_2d}, $95.83\% \to \mathbf{100.0\%}$ on \texttt{explicit\_1d}, and $87.50\% \to \mathbf{100.0\%}$ on \texttt{symbolic\_diff}). Second, adding exact Decoder KV-Caching and Encoder Cross-Attention Caching to standalone C++23 \texttt{implicate-rt} accelerates real 35.28M-parameter \texttt{cartesia\_v1\_l4.ctsn} CPU decoding by \textbf{10.07$\times$} ($9{,}762.43 \to \mathbf{969.44}$\,ms, \textbf{40.39\,ms/token}) with bit-exact \textbf{0.0} maximum logit discrepancy. Third, Axis~1--4 extensions achieve $\le 8.88\times 10^{-16}$ 6-plane $SO(4)$ drift across 5 watertight $\chi = 2$ 4D Ana--Kata cross-sections (183.66\,$\mu$s), empirical spatial order $\bar{p} = \mathbf{2.00184}$ on 2D Heat diffusion (\textbf{955.78\,M cell-updates/sec}), \textbf{148.01\,M cell-updates/sec} on 2D Gray--Scott Turing reaction--diffusion, and strictly branch-free \texttt{vec2<f32>} interval WGSL shader emission.
 
 % ==============================================================================
 \section{Limitations, Threats to Validity \& Reproducibility Statement}
