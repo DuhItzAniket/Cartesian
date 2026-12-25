@@ -55,6 +55,7 @@ public:
     static constexpr uint32_t kTaskPdeDiscover = 7;
     static constexpr uint32_t kTaskLagrangian = 8;
     static constexpr uint32_t kTaskIntegrate = 9;
+    static constexpr uint32_t kTaskSymbolicDiff = kTaskIntegrate; // Disambiguated calculus task slot (vocab_size=292 preserved)
     static constexpr uint32_t kTaskLeanTactic = 10;
 
     static constexpr uint32_t kBinaryBegin = 11;
@@ -119,6 +120,20 @@ private:
     std::vector<std::string> vocab_;
 };
 
+/// Per-layer KV cache holding precomputed encoder cross-attention K/V and incremental self-attention K/V.
+struct DecoderLayerKVCache {
+    std::vector<float> cross_k; // [mem_len, d_model]
+    std::vector<float> cross_v; // [mem_len, d_model]
+    std::vector<float> self_k;  // [cur_len, d_model]
+    std::vector<float> self_v;  // [cur_len, d_model]
+};
+
+struct DecoderKVCache {
+    size_t mem_len = 0;
+    size_t cur_len = 0;
+    std::vector<DecoderLayerKVCache> layers;
+};
+
 struct DecodeResult {
     std::vector<uint32_t> token_ids;
     std::string formatted;
@@ -129,7 +144,7 @@ struct DecodeResult {
 
 /// Native Zero-Python C++23 Inference Runtime for `CartesiaNetV0` (`.ctsn` v1).
 /// Implements SignLogFourierEmbed + Pre-LN Multi-Head Self/Cross-Attention + GELU FFN + LayerNorm
-/// + O(1) Arity Grammar-Constrained Greedy Decoding.
+/// + Incremental Decoder/Cross-Attention KV-Cache + O(1) Arity Grammar-Constrained Greedy Decoding.
 class CartesiaNetRuntime {
 public:
     /// Load weights from a `.ctsn` v1 little-endian binary file.
@@ -138,7 +153,7 @@ public:
     /// Save current weights to a `.ctsn` v1 little-endian binary file.
     void save_ctsn(const std::string& path) const;
 
-    /// Create a deterministically initialized from-scratch CartesiaNetRuntime (zero pretrained weights).
+    /// Create a deterministically initialized CartesiaNetRuntime.
     [[nodiscard]] static CartesiaNetRuntime create_seeded(
         CtsnConfig cfg,
         uint64_t seed = 2026,
@@ -156,19 +171,34 @@ public:
         const std::vector<float>& points,
         size_t num_points) const;
 
-    /// Run autoregressive Transformer Decoder over `tgt_tokens` attending to `memory` `[mem_len, d_model]`.
+    /// Uncached reference decoder over full prefix `tgt_tokens` attending to `memory` `[mem_len, d_model]`.
     /// Returns logits for the final sequence position `[vocab_size]`.
     [[nodiscard]] std::vector<float> decode_last_logits(
         const std::vector<uint32_t>& tgt_tokens,
         const std::vector<float>& memory,
         size_t mem_len) const;
 
+    /// Precompute each decoder layer's cross-attention K/V once per encoded memory sequence.
+    [[nodiscard]] DecoderKVCache init_kv_cache(
+        const std::vector<float>& memory,
+        size_t mem_len) const;
+
+    /// Advance the incremental KV-cached decoder by one token at sequence index `pos`.
+    /// When `compute_logits` is true, returns `[vocab_size]` logits; otherwise returns empty vector.
+    [[nodiscard]] std::vector<float> decode_step_cached(
+        uint32_t token_id,
+        size_t pos,
+        DecoderKVCache& cache,
+        bool compute_logits = true) const;
+
     /// Full greedy grammar-constrained decoding from numeric observations `[num_points, num_numeric_dims]`.
+    /// Uses incremental KV-cache + precomputed cross-attention cache by default (`use_kv_cache = true`).
     [[nodiscard]] DecodeResult greedy_decode(
         const std::vector<float>& points,
         size_t num_points,
         uint32_t task_token_id = GrammarTokenizer::kTaskDataReg,
-        uint32_t max_new_tokens = 32) const;
+        uint32_t max_new_tokens = 32,
+        bool use_kv_cache = true) const;
 
 private:
     const TensorF32& require_tensor(const std::string& name) const;

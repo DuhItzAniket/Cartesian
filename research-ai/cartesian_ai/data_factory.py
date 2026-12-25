@@ -902,11 +902,15 @@ def generate_explicit_1d_sample(
     tokenizer: CartesianMathTokenizer,
     num_points: int = DEFAULT_NUM_POINTS,
     raster_size: int = DEFAULT_RASTER_SIZE,
+    disambiguate_tasks: bool = False,
 ) -> Dict[str, Any]:
     for _ in range(64):
         expr, family = _sample_explicit_1d_expr(rng, tokenizer)
         prefix_tokens = expr.to_prefix()
-        task = "<TASK:DATA_REG>" if (sample_idx % 2 == 0) else "<TASK:SKETCH_2D>"
+        if disambiguate_tasks:
+            task = "<TASK:DATA_REG>"
+        else:
+            task = "<TASK:DATA_REG>" if (sample_idx % 2 == 0) else "<TASK:SKETCH_2D>"
         token_ids = tokenizer.encode_prefix(prefix_tokens, task=task)
         if len(token_ids) > MAX_TOKEN_LEN or not verify_grammar_sequence(token_ids, tokenizer):
             continue
@@ -1004,13 +1008,14 @@ def generate_symbolic_diff_sample(
     tokenizer: CartesianMathTokenizer,
     num_points: int = DEFAULT_NUM_POINTS,
     raster_size: int = DEFAULT_RASTER_SIZE,
+    disambiguate_tasks: bool = False,
 ) -> Dict[str, Any]:
     h = 1e-5
     for _ in range(64):
         f, df, family = _sample_diff_pair(rng, tokenizer)
         src_prefix = ["OP:diff_x"] + f.to_prefix()
         tgt_prefix = df.to_prefix()
-        task = "<TASK:DATA_REG>"
+        task = "<TASK:SYMBOLIC_DIFF>" if disambiguate_tasks else "<TASK:DATA_REG>"
         src_ids = tokenizer.encode_prefix(src_prefix, task=task)
         tgt_ids = tokenizer.encode_prefix(tgt_prefix, task=task)
         if (
@@ -1098,6 +1103,7 @@ def generate_dataset(
     seed: int = 2026,
     num_points: int = DEFAULT_NUM_POINTS,
     raster_size: int = DEFAULT_RASTER_SIZE,
+    disambiguate_tasks: bool = False,
 ) -> Dict[str, Any]:
     """Generate a sharded `.jsonl.gz` verified synthetic dataset + `manifest.json` in `vault`."""
     rng = random.Random(seed)
@@ -1126,7 +1132,8 @@ def generate_dataset(
                     stype = sample_types[sample_cursor % len(sample_types)]
                     if stype == "explicit_1d":
                         rec = generate_explicit_1d_sample(
-                            sample_cursor, rng, tokenizer, num_points, raster_size
+                            sample_cursor, rng, tokenizer, num_points, raster_size,
+                            disambiguate_tasks=disambiguate_tasks,
                         )
                     elif stype == "implicit_2d":
                         rec = generate_implicit_2d_sample(
@@ -1134,7 +1141,8 @@ def generate_dataset(
                         )
                     else:
                         rec = generate_symbolic_diff_sample(
-                            sample_cursor, rng, tokenizer, num_points, raster_size
+                            sample_cursor, rng, tokenizer, num_points, raster_size,
+                            disambiguate_tasks=disambiguate_tasks,
                         )
                     gz.write(json.dumps(rec, separators=(",", ":")) + "\n")
                     task_counts[stype] += 1
@@ -1159,6 +1167,7 @@ def generate_dataset(
         "created_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
         "seed": seed,
         "vocab_size": tokenizer.vocab_size,
+        "disambiguate_tasks": disambiguate_tasks,
         "num_points_per_sample": num_points,
         "raster_resolution": raster_size,
         "total_samples": sample_cursor,
@@ -1245,6 +1254,16 @@ def run_smoke_test() -> None:
             assert len(raster) == DEFAULT_RASTER_SIZE and len(raster[0]) == DEFAULT_RASTER_SIZE
 
         assert checked == 100 and valid_grammar == 100
+
+        # Also verify disambiguated task-token mode (explicit_1d -> DATA_REG, symbolic_diff -> SYMBOLIC_DIFF)
+        rng_d = random.Random(2027)
+        rec_e = generate_explicit_1d_sample(1, rng_d, tokenizer, disambiguate_tasks=True)
+        rec_d = generate_symbolic_diff_sample(1, rng_d, tokenizer, disambiguate_tasks=True)
+        assert rec_e["task"] == "<TASK:DATA_REG>"
+        assert rec_d["task"] == "<TASK:SYMBOLIC_DIFF>"
+        assert rec_e["token_ids"][1] != rec_d["token_ids"][1]
+        assert verify_grammar_sequence(rec_d["token_ids"], tokenizer)
+
         backend = f"NumPy {np.__version__}" if np is not None else "Pure Python"
         print(
             f"[Implicate Data Factory] SMOKE-TEST OK ({backend}) — "
@@ -1265,6 +1284,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--vault-root", default=None, help="Optional vault root override (Drive or local).")
     parser.add_argument("--num-points", type=int, default=DEFAULT_NUM_POINTS)
     parser.add_argument("--raster-size", type=int, default=DEFAULT_RASTER_SIZE)
+    parser.add_argument(
+        "--disambiguate-tasks",
+        action="store_true",
+        help="Assign distinct control tokens (<TASK:DATA_REG> vs <TASK:SYMBOLIC_DIFF>) to eliminate task aliasing.",
+    )
     args = parser.parse_args(argv)
 
     if args.smoke_test:
@@ -1280,11 +1304,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         seed=args.seed,
         num_points=args.num_points,
         raster_size=args.raster_size,
+        disambiguate_tasks=args.disambiguate_tasks,
     )
     print(
         f"[Implicate Data Factory] Generated {manifest['total_samples']} verified samples "
         f"into {vault.root / 'datasets' / args.dataset_id} "
-        f"({len(manifest['shards'])} shards, breakdown={manifest['task_counts']})."
+        f"({len(manifest['shards'])} shards, disambiguate_tasks={args.disambiguate_tasks}, "
+        f"breakdown={manifest['task_counts']})."
     )
     return 0
 

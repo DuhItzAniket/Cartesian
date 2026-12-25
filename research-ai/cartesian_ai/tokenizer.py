@@ -62,6 +62,9 @@ class CartesianMathTokenizer:
         )
         self.tok_to_id = {tok: idx for idx, tok in enumerate(self.vocab)}
         self.id_to_tok = {idx: tok for idx, tok in enumerate(self.vocab)}
+        # Disambiguated calculus task alias sharing slot 9 (<TASK:INTEGRATE>) to keep vocab_size=292
+        # and 100% binary compatibility with existing v0/v1 .ctsn weights.
+        self.tok_to_id["<TASK:SYMBOLIC_DIFF>"] = self.tok_to_id["<TASK:INTEGRATE>"]
 
         self.pad_id = self.tok_to_id["<PAD>"]
         self.bos_id = self.tok_to_id["<BOS>"]

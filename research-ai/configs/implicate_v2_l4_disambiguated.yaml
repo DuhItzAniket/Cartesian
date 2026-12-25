@@ -1,0 +1,41 @@
+# Implicate-v2 (L4 Disambiguated): 300k task-disambiguated config for NVIDIA L4 (24 GB VRAM, bf16)
+experiment_name: l4_implicate_v2_300k
+seed: 2026
+
+storage:
+  drive_root: /content/drive/MyDrive/Cartesian
+  local_fallback: ./local_vault
+  checkpoint_every_minutes: 10
+
+model:
+  architecture: CartesiaNet-v0
+  pretrained_weights: null # random initialization (tabula rasa)
+  d_model: 384
+  n_heads: 8
+  enc_layers: 6
+  dec_layers: 8
+  d_ff: 1536
+  dropout: 0.15
+  max_seq_len: 128
+
+data:
+  dataset_id: l4_multitask_v2_disambiguated_300k
+  disambiguate_tasks: true # explicit_1d -> <TASK:DATA_REG>, symbolic_diff -> <TASK:SYMBOLIC_DIFF>
+  tasks:
+    - DATA_REG
+    - IMPLICIT_2D
+    - SYMBOLIC_DIFF
+    - PDE_DISCOVER
+    - LAGRANGIAN
+  num_points_per_sample: 64
+  raster_resolution: 64
+
+training:
+  batch_size: 256
+  precision: bf16
+  optimizer: adamw
+  lr: 3.0e-4
+  weight_decay: 0.05
+  warmup_steps: 1500
+  total_steps: 30000
+  grad_clip: 1.0
