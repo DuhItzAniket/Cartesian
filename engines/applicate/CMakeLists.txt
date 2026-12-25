@@ -25,5 +25,10 @@ add_executable(bench_wave12 src/bench_wave12.cpp)
 target_link_libraries(bench_wave12 PRIVATE cartesian_applicate)
 target_compile_options(bench_wave12 PRIVATE -O3 -Wall -Wextra)
 
+add_executable(bench_pdebench_ood src/bench_pdebench_ood.cpp)
+target_link_libraries(bench_pdebench_ood PRIVATE cartesian_applicate)
+target_compile_options(bench_pdebench_ood PRIVATE -O3 -Wall -Wextra)
+
+
 
 

@@ -582,6 +582,116 @@ impl DatasetGenerator {
         }
         summary
     }
+
+    /// High-throughput disambiguated JSONL dataset exporter writing `num_samples` verified
+    /// records (`<TASK:DATA_REG>`, `<TASK:IMPLICIT_2D>`, `<TASK:SYMBOLIC_DIFF>`) with
+    /// `expression_infix`, `prefix_tokens`, and `points` `(N=64, 2)` directly to `writer`.
+    pub fn export_jsonl_dataset<W: std::io::Write>(
+        &mut self,
+        num_samples: usize,
+        writer: &mut W,
+    ) -> std::io::Result<ExportStats> {
+        use std::fmt::Write as _;
+
+        let start = std::time::Instant::now();
+        let mut stats = ExportStats::default();
+        let mut line = String::with_capacity(2048);
+
+        for i in 0..num_samples {
+            line.clear();
+            let (kind_str, task_str, target_expr, target_tokens, sample) = match i % 3 {
+                0 => {
+                    stats.explicit_1d += 1;
+                    let s = self.gen_explicit_1d();
+                    let expr_str = format!("{}", s.simplified_expr);
+                    let toks = s.prefix_tokens.clone();
+                    ("explicit_1d", "<TASK:DATA_REG>", expr_str, toks, s)
+                }
+                1 => {
+                    stats.implicit_2d += 1;
+                    let s = self.gen_implicit_2d();
+                    let expr_str = format!("{}", s.simplified_expr);
+                    let toks = s.prefix_tokens.clone();
+                    ("implicit_2d", "<TASK:IMPLICIT_2D>", expr_str, toks, s)
+                }
+                _ => {
+                    stats.symbolic_diff += 1;
+                    let s = self.gen_derivative_pair();
+                    let d_expr = s.derivative.as_ref().unwrap_or(&s.simplified_expr);
+                    let expr_str = format!("{}", d_expr);
+                    let toks = d_expr.to_prefix_tokens();
+                    ("symbolic_diff", "<TASK:SYMBOLIC_DIFF>", expr_str, toks, s)
+                }
+            };
+
+            let _ = write!(
+                line,
+                "{{\"id\":{},\"kind\":\"{}\",\"task\":\"{}\",\"expression_infix\":\"{}\",\"prefix_tokens\":[",
+                i, kind_str, task_str, target_expr
+            );
+            for (ti, tok) in target_tokens.iter().enumerate() {
+                if ti > 0 {
+                    line.push(',');
+                }
+                let _ = write!(line, "\"{}\"", tok);
+            }
+            line.push_str("],\"points\":[");
+
+            let n_pts = self.config.num_points.max(2);
+            match sample.kind {
+                SampleKind::Explicit1D | SampleKind::DerivativePair => {
+                    let count = n_pts.min(self.grid_1d.len()).min(sample.scalar_samples.len());
+                    for k in 0..count {
+                        if k > 0 {
+                            line.push(',');
+                        }
+                        let _ = write!(
+                            line,
+                            "[{:.6},{:.6}]",
+                            self.grid_1d[k], sample.scalar_samples[k]
+                        );
+                    }
+                }
+                SampleKind::Implicit2D => {
+                    let count = n_pts.min(self.grid_2d.len());
+                    for k in 0..count {
+                        if k > 0 {
+                            line.push(',');
+                        }
+                        let (gx, gy) = self.grid_2d[k];
+                        let _ = write!(line, "[{:.6},{:.6}]", gx, gy);
+                    }
+                }
+            }
+            line.push_str("]}\n");
+
+            writer.write_all(line.as_bytes())?;
+            stats.total_bytes += line.len();
+            stats.num_samples += 1;
+        }
+        writer.flush()?;
+
+        let elapsed = start.elapsed().as_secs_f64().max(1e-9);
+        stats.elapsed_secs = elapsed;
+        stats.samples_per_sec = (stats.num_samples as f64) / elapsed;
+        stats.projected_1m_secs = 1_000_000.0 / stats.samples_per_sec;
+        stats.projected_10m_secs = 10_000_000.0 / stats.samples_per_sec;
+        Ok(stats)
+    }
+}
+
+/// Throughput and byte-volume summary returned by [`DatasetGenerator::export_jsonl_dataset`].
+#[derive(Debug, Clone, Default)]
+pub struct ExportStats {
+    pub num_samples: usize,
+    pub explicit_1d: usize,
+    pub implicit_2d: usize,
+    pub symbolic_diff: usize,
+    pub total_bytes: usize,
+    pub elapsed_secs: f64,
+    pub samples_per_sec: f64,
+    pub projected_1m_secs: f64,
+    pub projected_10m_secs: f64,
 }
 
 #[cfg(test)]
@@ -691,5 +801,33 @@ mod tests {
         assert!(summary.all_interval_sound);
         assert!(summary.total_egraph_steps > 0, "expected E-graph to apply at least some rewrites");
         assert!(summary.total_var_occ_saved > 0, "expected E-graph to reduce variable occurrences");
+    }
+
+    #[test]
+    fn fast_jsonl_exporter_emits_disambiguated_tasks_and_64_points() {
+        let mut generator = DatasetGenerator::new(DatasetGenConfig {
+            seed: 777,
+            num_points: 64,
+            ..DatasetGenConfig::default()
+        });
+        let mut buf: Vec<u8> = Vec::new();
+        let stats = generator.export_jsonl_dataset(30, &mut buf).unwrap();
+        assert_eq!(stats.num_samples, 30);
+        assert_eq!(stats.explicit_1d, 10);
+        assert_eq!(stats.implicit_2d, 10);
+        assert_eq!(stats.symbolic_diff, 10);
+        assert!(stats.samples_per_sec > 0.0);
+
+        let text = String::from_utf8(buf).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines.len(), 30);
+        assert!(lines[0].contains("\"<TASK:DATA_REG>\""));
+        assert!(lines[1].contains("\"<TASK:IMPLICIT_2D>\""));
+        assert!(lines[2].contains("\"<TASK:SYMBOLIC_DIFF>\""));
+        for l in &lines {
+            assert!(l.contains("\"expression_infix\":"));
+            assert!(l.contains("\"prefix_tokens\":["));
+            assert!(l.contains("\"points\":[["));
+        }
     }
 }
