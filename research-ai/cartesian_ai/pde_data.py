@@ -587,6 +587,8 @@ def generate_pde_dataset(
     shard_meta: List[Dict[str, Any]] = []
     num_shards = max(1, math.ceil(num_samples / shard_size))
     cursor = 0
+    rejected_attempts = 0
+    max_attempts = 32
 
     for shard_idx in range(num_shards):
         count_this = min(shard_size, num_samples - cursor)
@@ -599,15 +601,28 @@ def generate_pde_dataset(
             with gzip.open(tmp_path, "wt", encoding="utf-8", compresslevel=6) as gz:
                 for _ in range(count_this):
                     sys_name = PHYSICS_SYSTEMS[cursor % len(PHYSICS_SYSTEMS)]
-                    if sys_name == "pde_heat":
-                        rec = generate_heat_pde_sample(cursor, rng, tokenizer, num_points, raster_size)
-                    elif sys_name == "pde_wave":
-                        rec = generate_wave_pde_sample(cursor, rng, tokenizer, num_points, raster_size)
-                    elif sys_name == "pde_burgers":
-                        rec = generate_burgers_pde_sample(cursor, rng, tokenizer, num_points, raster_size)
-                    else:
-                        rec = generate_hamiltonian_ode_sample(
-                            cursor, rng, tokenizer, sys_name, num_points, raster_size
+                    rec: Optional[Dict[str, Any]] = None
+                    last_err: Optional[Exception] = None
+                    for _attempt in range(max_attempts):
+                        try:
+                            if sys_name == "pde_heat":
+                                rec = generate_heat_pde_sample(cursor, rng, tokenizer, num_points, raster_size)
+                            elif sys_name == "pde_wave":
+                                rec = generate_wave_pde_sample(cursor, rng, tokenizer, num_points, raster_size)
+                            elif sys_name == "pde_burgers":
+                                rec = generate_burgers_pde_sample(cursor, rng, tokenizer, num_points, raster_size)
+                            else:
+                                rec = generate_hamiltonian_ode_sample(
+                                    cursor, rng, tokenizer, sys_name, num_points, raster_size
+                                )
+                            break
+                        except (AssertionError, ValueError, ZeroDivisionError, OverflowError) as exc:
+                            rejected_attempts += 1
+                            last_err = exc
+                    if rec is None:
+                        raise RuntimeError(
+                            f"Failed to generate verified {sys_name} sample at cursor={cursor} "
+                            f"after {max_attempts} attempts: {last_err}"
                         )
                     gz.write(json.dumps(rec, separators=(",", ":")) + "\n")
                     counts[sys_name] += 1
@@ -635,6 +650,7 @@ def generate_pde_dataset(
         "num_points_per_sample": num_points,
         "raster_resolution": raster_size,
         "total_samples": cursor,
+        "rejected_attempts": rejected_attempts,
         "system_counts": counts,
         "shards": shard_meta,
     }
