@@ -2,7 +2,7 @@
 
 > **Polyglot Symbolic Computation, Bare-Metal Physics Simulation, Certified Interactive Geometry, and Formal Verification Workstation**
 > **Architecture:** Rust (`Abscissa`, `Ordinate`) · C++23 (`Applicate`, `Spissitude`, `implicate-rt`) · Lean 4 (`Axioma`) · PyTorch Colab $\to$ Native `.ctsn` Runtime (`Implicate`)
-> **Baseline:** Genesis `716ab06` $\to$ Wave 13 (`5e04e89`, 4/4 CI GREEN) · **`v0.5.0-alpha`** · **Milestones M0–M4 CLOSED** · **Storage Vault:** Google Drive `/Cartesian/` (Folder ID: `1ZOnzgUAOw-AEErVlasBLVEhR6a5zNPS-`)
+> **Baseline:** Genesis `716ab06` $\to$ Wave 14 (`8103da3`+, 4/4 CI GREEN) · **`v0.6.0-alpha`** · **Milestones M0–M4 CLOSED, Phase 6 COMPLETED** · **Storage Vault:** Google Drive `/Cartesian/` (Folder ID: `1ZOnzgUAOw-AEErVlasBLVEhR6a5zNPS-`)
 
 ---
 
@@ -44,9 +44,9 @@ flowchart LR
 | **Stage III** | **Phase 3** | `M3`: `Applicate` 2D PDEs (KG, Maxwell, Heat, Gray–Scott, Navier–Stokes), Symplectic, SSFM & 3D Meshing | `Applicate`, `Abscissa` | **CLOSED (Wave 13A)** | 24-regime PDEBench-OOD (`1,024 M/s` Heat, `1.02e-14` Maxwell, `1.61e-4` NS2D `Re 5..200`); Yoshida-4 `3.99999`; SSFM `4.45e-12` | `datasets/pde_trajectories_v1/` |
 | **Stage III** | **Phase 4** | `M4`: `Spissitude` 4D $SO(4)$/Lorentz, Ana–Kata Polytopes, Schwarzschild/Kerr GR & Chaos | `Spissitude`, `Axioma` | **CLOSED (Wave 10A)** | 4D Ana–Kata $\chi=2$ slicer (`4.44e-16` drift), photon sphere `0.0` drift, Kerr 3PN Lense–Thirring `0.14%`, Hénon–Heiles MLE `3,033×` | `datasets/gr_geodesics_v1/` |
 | **Stage IV** | **Phase 5** | `M5`: `Implicate-v0/v1/v2` (35.28M) & 19k/s Rust Fast Shard Exporter (`#12`) | `Implicate`, `Abscissa` | **V2 DONE; 10M Exporter Ready** | `v2` `val_loss=0.2597` (`-85.65%`), `tok_acc=91.32%`; Rust `export-dataset` `19,070 samples/s` (`10M` in `8.74 min`) | `runs/l4_implicate_v2_300k/`, `releases/implicate_v2_l4/cartesia_v2_l4.ctsn` (`1DNL6XLnP85NjURsuCkIOOw0lcWdsilih`) |
-| **Stage IV** | **Phase 6** | `M6`: `Implicate` 46.29M Physics L4 Scale-Out (`#14`) & INT8/Beam C++23 Runtime | `Implicate`, `Applicate` | **46.29M COLAB LIVE; INT8 RT DONE** | `cartesia_v2_l4.ctsn`: `3.92×` RAM, INT8 KV `23.37×` (`17.59 ms/tok`), `B=3` beam `653.4 ms`; 46.29M L4 notebook live on Drive | `notebooks/06_l4_implicate_physics_45m.ipynb` (`1S9urZi9VUvpVNYZ9_ToztlMUBFhbODzs`) |
+| **Stage IV** | **Phase 6** | `M6`: `Implicate-v1` Physics 46.29M (`#14`) & INT8/Beam C++23 Runtime | `Implicate`, `Applicate` | **COMPLETED (Wave 14)** | 46.29M `physics-45m`: `val_loss=0.3892` (gap `0.023`), 6-PDE beam `86.93%` (`100%` valid), `cartesia_physics_45m_l4.ctsn` INT8 `20.28×` (`24.07 ms/tok`, `3.93×` RAM, `cos=0.999993`) | `runs/l4_implicate_physics_45m/`, `releases/implicate_physics_45m/cartesia_physics_45m_l4.ctsn` (`1ntUd68suZtq0chzxE_WKgDzGDxuUXnLd`) |
 | **Stage IV** | **Phase 7** | `M6`: `Implicate-v2` Prover (`#15`), Lean Proof Factory & `MiniF2F-Cartesian` | `Implicate`, `Axioma` | **FACTORY & 91.7% BASELINE DONE** | `MiniF2F-Cartesian` `pass@1 41.67% → pass@8 91.67%` (`100%` soundness); `lean_proof_factory.py` `112.1` verified proofs/s | `datasets/lean4_prooftrees_v2/`, `releases/implicate_v2_prover.safetensors` |
-| **Stage V** | **Phase 8** | `M7`: Camera-Ready Paper v6 PDF, Community Suites (`#17`) & Desktop Bundle (`#18`) | Cross-Axis | **PAPER v6 PDF + SERVER DONE** | 20-page compiled PDF + arXiv bundle, 8 SVGs, 10 tables, AI Feynman-30 `30/30` clean & noisy, `./scripts/reproduce_paper.sh` | `releases/paper_v0.5.0/cartesian_paper.pdf` (`1WPSI2nsS4XaYMtwjPErVRPI6ww0i72J4`) |
+| **Stage V** | **Phase 8** | `M7`: Camera-Ready Paper PDF (`v0.6.0`), Community Suites (`#17`) & Desktop Bundle (`#18`) | Cross-Axis | **PAPER v0.6.0 PDF + SERVER DONE** | 19-page compiled PDF + arXiv bundle, 8 SVGs, 10 tables, AI Feynman-30 `30/30` clean & noisy, `./scripts/reproduce_paper.sh` | `releases/paper_v0.6.0/cartesian_paper.pdf` (`1GizGif5baMd-yyyWLzy8GmlGKPfMMqWZ`) |
 
 ---
 

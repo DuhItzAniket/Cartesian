@@ -60,9 +60,9 @@ ARXIV_DIR="$WORK_DIR/arxiv_src"
 mkdir -p "$ARXIV_DIR/figures"
 cp cartesian_paper.tex cartesian_paper.bbl references.bib "$ARXIV_DIR/"
 cp figures/fig*.pdf "$ARXIV_DIR/figures/"
-tar -czf "$OUT_DIR/cartesian_arxiv_v050.tar.gz" -C "$ARXIV_DIR" .
+tar -czf "$OUT_DIR/cartesian_arxiv_v060.tar.gz" -C "$ARXIV_DIR" .
 popd >/dev/null
 
 echo "Built PDF: $OUT_DIR/cartesian_paper.pdf"
-echo "Built arXiv bundle: $OUT_DIR/cartesian_arxiv_v050.tar.gz"
+echo "Built arXiv bundle: $OUT_DIR/cartesian_arxiv_v060.tar.gz"
 pdfinfo "$OUT_DIR/cartesian_paper.pdf" | grep -E "^(Title|Pages|Page size|File size|PDF version):" || true
