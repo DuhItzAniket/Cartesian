@@ -14,7 +14,7 @@ pub use complex_plot::{
     ComplexDomainPlot, ComplexPixel, SingularityCandidate, SingularityKind, complex_domain_plot,
 };
 
-use abscissa::{Interval, Tape};
+use abscissa::{AffineForm, Interval, Tape};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CellClass {
@@ -123,6 +123,99 @@ pub fn certified_plot_2d(
     }
 
     recurse(
+        tape,
+        x_bounds.0,
+        x_bounds.1,
+        y_bounds.0,
+        y_bounds.1,
+        0,
+        max_depth,
+        &mut result,
+    );
+    result
+}
+
+/// Certified 2D implicit zero-set subdivision using Affine Arithmetic (`Tape::eval_affine`).
+/// Eliminates the interval wrapping effect on correlated implicit curves, pruning strictly
+/// more tiles at shallow quadtree depths than naive Interval Arithmetic.
+pub fn certified_plot_2d_affine(
+    tape: &Tape,
+    x_bounds: (f64, f64),
+    y_bounds: (f64, f64),
+    max_depth: u32,
+) -> CertifiedPlotResult {
+    let mut result = CertifiedPlotResult {
+        cells: Vec::new(),
+        proved_pruned_tiles: 0,
+        active_boundary_cells: 0,
+        total_interval_evals: 0,
+    };
+
+    fn recurse_af(
+        tape: &Tape,
+        x0: f64,
+        x1: f64,
+        y0: f64,
+        y1: f64,
+        depth: u32,
+        max_depth: u32,
+        out: &mut CertifiedPlotResult,
+    ) {
+        out.total_interval_evals += 1;
+        let ax = AffineForm::from_interval(Interval::new(x0, x1), 1);
+        let ay = AffineForm::from_interval(Interval::new(y0, y1), 2);
+        let iv = tape.eval_affine(&[ax, ay]).to_interval();
+
+        if iv.strictly_positive() {
+            out.proved_pruned_tiles += 1;
+            out.cells.push(QuadCell {
+                x0,
+                x1,
+                y0,
+                y1,
+                depth,
+                class: CellClass::ProvedPositive,
+                specialized_tape_len: tape.instrs.len(),
+            });
+            return;
+        }
+        if iv.strictly_negative() {
+            out.proved_pruned_tiles += 1;
+            out.cells.push(QuadCell {
+                x0,
+                x1,
+                y0,
+                y1,
+                depth,
+                class: CellClass::ProvedNegative,
+                specialized_tape_len: tape.instrs.len(),
+            });
+            return;
+        }
+
+        if depth >= max_depth {
+            out.active_boundary_cells += 1;
+            out.cells.push(QuadCell {
+                x0,
+                x1,
+                y0,
+                y1,
+                depth,
+                class: CellClass::ActiveBoundary,
+                specialized_tape_len: tape.instrs.len(),
+            });
+            return;
+        }
+
+        let xm = 0.5 * (x0 + x1);
+        let ym = 0.5 * (y0 + y1);
+        recurse_af(tape, x0, xm, y0, ym, depth + 1, max_depth, out);
+        recurse_af(tape, xm, x1, y0, ym, depth + 1, max_depth, out);
+        recurse_af(tape, x0, xm, ym, y1, depth + 1, max_depth, out);
+        recurse_af(tape, xm, x1, ym, y1, depth + 1, max_depth, out);
+    }
+
+    recurse_af(
         tape,
         x_bounds.0,
         x_bounds.1,
@@ -316,5 +409,27 @@ mod tests {
         assert!((res.params[0] - 3.0).abs() < 1e-7);
         assert!((res.params[1] - 1.0).abs() < 1e-7);
         assert!((res.params[2] - 2.0).abs() < 1e-7);
+    }
+
+    #[test]
+    fn certified_affine_quadtree_reduces_evals_on_correlated_curve() {
+        // Correlated quadratic: x*(1 - x) + y*(1 - y) - 0.35 = 0 on [-1.5, 2.5]^2
+        let expr = parse_implicit("x * (1 - x) + y * (1 - y) - 0.35 = 0").unwrap();
+        let tape = Tape::compile(&expr, &["x", "y"]);
+        let ia_plot = certified_plot_2d(&tape, (-1.5, 2.5), (-1.5, 2.5), 6);
+        let af_plot = certified_plot_2d_affine(&tape, (-1.5, 2.5), (-1.5, 2.5), 6);
+        assert!(af_plot.active_boundary_cells > 0);
+        assert!(
+            af_plot.total_interval_evals < ia_plot.total_interval_evals,
+            "Expected affine quadtree evals ({}) < naive IA evals ({})",
+            af_plot.total_interval_evals,
+            ia_plot.total_interval_evals
+        );
+        assert!(
+            af_plot.active_boundary_cells < ia_plot.active_boundary_cells,
+            "Expected affine active boundary cells ({}) < naive IA ({})",
+            af_plot.active_boundary_cells,
+            ia_plot.active_boundary_cells
+        );
     }
 }

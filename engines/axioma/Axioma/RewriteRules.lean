@@ -31,6 +31,12 @@ inductive RuleId where
   | sqDef
   | addSame
   | constFold
+  | negAddDist
+  | negSubFlip
+  | sqNeg
+  | mulNegL
+  | mulNegR
+  | diffSquares
   deriving DecidableEq, Repr
 
 def RuleId.ofName? : String → Option RuleId
@@ -56,6 +62,12 @@ def RuleId.ofName? : String → Option RuleId
   | "sq_def"       => some .sqDef
   | "add_same"     => some .addSame
   | "const_fold"   => some .constFold
+  | "neg_add_dist" => some .negAddDist
+  | "neg_sub_flip" => some .negSubFlip
+  | "sq_neg"       => some .sqNeg
+  | "mul_neg_l"    => some .mulNegL
+  | "mul_neg_r"    => some .mulNegR
+  | "diff_squares" => some .diffSquares
   | _              => none
 
 /-- Computable root-level rule validator mirroring Abscissa's E-graph axioms. -/
@@ -155,6 +167,31 @@ def checkRootRule (r : RuleId) (lhs rhs : AExpr) : Bool :=
       | .sub (.int a) (.int b), .int c => decide (a - b = c)
       | .mul (.int a) (.int b), .int c => decide (a * b = c)
       | _, _ => false
+  | .negAddDist =>
+      match lhs, rhs with
+      | .neg (.add a1 b1), .add (.neg a2) (.neg b2) => decide (a1 = a2 ∧ b1 = b2)
+      | _, _ => false
+  | .negSubFlip =>
+      match lhs, rhs with
+      | .neg (.sub a1 b1), .sub b2 a2 => decide (a1 = a2 ∧ b1 = b2)
+      | _, _ => false
+  | .sqNeg =>
+      match lhs, rhs with
+      | .sq (.neg a1), .sq a2 => decide (a1 = a2)
+      | _, _ => false
+  | .mulNegL =>
+      match lhs, rhs with
+      | .mul (.neg a1) b1, .neg (.mul a2 b2) => decide (a1 = a2 ∧ b1 = b2)
+      | _, _ => false
+  | .mulNegR =>
+      match lhs, rhs with
+      | .mul a1 (.neg b1), .neg (.mul a2 b2) => decide (a1 = a2 ∧ b1 = b2)
+      | _, _ => false
+  | .diffSquares =>
+      match lhs, rhs with
+      | .sub (.sq a1) (.sq b1), .mul (.sub a2 b2) (.add a3 b3) =>
+          decide (a1 = a2 ∧ a1 = a3 ∧ b1 = b2 ∧ b1 = b3)
+      | _, _ => false
 
 /-- Core Soundness Theorem: any root rewrite accepted by `checkRootRule` preserves
     exact mathematical denotation under ALL variable environments. -/
@@ -252,5 +289,35 @@ theorem checkRootRule_sound (r : RuleId) (lhs rhs : AExpr)
   | constFold =>
       dsimp only [checkRootRule] at h
       split at h <;> simp_all [AExpr.eval]
+  | negAddDist =>
+      dsimp only [checkRootRule] at h
+      split at h
+      · simp at h; rcases h with ⟨rfl, rfl⟩; simp only [AExpr.eval]; grind
+      · simp at h
+  | negSubFlip =>
+      dsimp only [checkRootRule] at h
+      split at h
+      · simp at h; rcases h with ⟨rfl, rfl⟩; simp only [AExpr.eval]; grind
+      · simp at h
+  | sqNeg =>
+      dsimp only [checkRootRule] at h
+      split at h
+      · simp at h; subst h; simp only [AExpr.eval]; grind
+      · simp at h
+  | mulNegL =>
+      dsimp only [checkRootRule] at h
+      split at h
+      · simp at h; rcases h with ⟨rfl, rfl⟩; simp only [AExpr.eval]; grind
+      · simp at h
+  | mulNegR =>
+      dsimp only [checkRootRule] at h
+      split at h
+      · simp at h; rcases h with ⟨rfl, rfl⟩; simp only [AExpr.eval]; grind
+      · simp at h
+  | diffSquares =>
+      dsimp only [checkRootRule] at h
+      split at h
+      · simp at h; rcases h with ⟨rfl, rfl, rfl, rfl⟩; simp only [AExpr.eval]; grind
+      · simp at h
 
 end Axioma

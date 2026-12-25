@@ -420,6 +420,37 @@ impl Tape {
         (regs[self.output_reg as usize], trace)
     }
 
+    /// Mode 2B: True Affine Arithmetic evaluation over correlated noise symbols `var_forms`.
+    /// Tightens interval bounds dramatically on correlated expressions by canceling first-order
+    /// linear dependencies while accumulating nonlinear residuals conservatively.
+    pub fn eval_affine(&self, var_forms: &[crate::affine::AffineForm]) -> crate::affine::AffineForm {
+        use crate::affine::AffineForm;
+        let mut regs = vec![AffineForm::constant(0.0); self.num_regs as usize];
+        for ins in &self.instrs {
+            regs[ins.dst as usize] = match ins.op {
+                0 => var_forms[ins.imm_idx as usize].clone(),
+                1 => AffineForm::constant(self.consts[ins.imm_idx as usize]),
+                2 => regs[ins.src_a as usize].add(&regs[ins.src_b as usize]),
+                3 => regs[ins.src_a as usize].sub(&regs[ins.src_b as usize]),
+                4 => regs[ins.src_a as usize].mul(&regs[ins.src_b as usize]),
+                5 => regs[ins.src_a as usize].div(&regs[ins.src_b as usize]),
+                6 => regs[ins.src_a as usize].pow(&regs[ins.src_b as usize]),
+                7 => regs[ins.src_a as usize].min(&regs[ins.src_b as usize]),
+                8 => regs[ins.src_a as usize].max(&regs[ins.src_b as usize]),
+                9 => regs[ins.src_a as usize].neg(),
+                10 => regs[ins.src_a as usize].sin(),
+                11 => regs[ins.src_a as usize].cos(),
+                12 => regs[ins.src_a as usize].exp(),
+                13 => regs[ins.src_a as usize].ln(),
+                14 => regs[ins.src_a as usize].sqrt(),
+                15 => regs[ins.src_a as usize].abs(),
+                16 => regs[ins.src_a as usize].sq(),
+                _ => AffineForm::entire(),
+            };
+        }
+        regs[self.output_reg as usize].clone()
+    }
+
     /// Spatial tape specialization (Fidget's "One Weird Trick"):
     /// given a choice trace on a region, prune inactive `min`/`max` branches and dead instructions!
     pub fn specialize_for_trace(&self, trace: &[(usize, BranchChoice)]) -> Tape {
