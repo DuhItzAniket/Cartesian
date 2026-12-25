@@ -129,7 +129,7 @@ in microseconds to live-update symbolic parameters directly from geometry.
 All formal artifacts reside in \texttt{engines/axioma/Axioma/} under \texttt{leanprover/lean4:v4.37.1} with \emph{zero external dependencies} and \emph{zero \texttt{sorry}/\texttt{admit} occurrences} (enforced automatically by CI).
 
 \subsection{Proof-Carrying E-Graph Translation Validation}
-To combat interval overestimation caused by repeated variables (the dependency problem, e.g., $xy + xz$ vs.\ $x(y+z)$), \abscissa{} saturates an E-graph under a 22-rule algebraic axiom set (\texttt{RuleId}) and extracts minimum-cost terms under \texttt{CostModel::IntervalTight}, emitting a step-by-step witness chain $\Pi = [(r_k, d_k, p_k, e_{k-1}, e_k)]_{k=1}^n$. \axioma{} defines a computable root validator \texttt{checkRootRule}, lifts it across arbitrary AST paths via \texttt{checkStepAtPath}, and checks full chains via \texttt{verifyChain}, backed by three reflection theorems:
+To combat interval overestimation caused by repeated variables (the dependency problem, e.g., $xy + xz$ vs.\ $x(y+z)$), \abscissa{} saturates an E-graph under an algebraic axiom set backed by 28 machine-checked Lean~4 rewrite rules (\texttt{RuleId}, expanded with \texttt{neg\_add\_dist}, \texttt{neg\_sub\_flip}, \texttt{sq\_neg}, \texttt{mul\_neg\_l}, \texttt{mul\_neg\_r}, and \texttt{diff\_squares}) and extracts minimum-cost terms under \texttt{CostModel::IntervalTight}, emitting a step-by-step witness chain $\Pi = [(r_k, d_k, p_k, e_{k-1}, e_k)]_{k=1}^n$. \axioma{} defines a computable root validator \texttt{checkRootRule}, lifts it across arbitrary AST paths via \texttt{checkStepAtPath}, and checks full chains via \texttt{verifyChain}, backed by three reflection theorems:
 
 \begin{theorem}[\texttt{checkRootRule\_sound} \& \texttt{verifyChain\_sound}]
 \label{thm:cert}
@@ -193,7 +193,7 @@ For all integer stiffness $k$, timestep parameter $h$, $n \in \mathbb{N}$, and p
 \end{theorem}
 
 \subsection{4D $SO(4)$ Rotations, Hyperbolic Lorentz Boosts \& Palindromic Time-Reversibility}
-In \texttt{Axioma/Relativity.lean} (13 constructive theorems, zero \texttt{sorry}s, zero custom axioms; bringing \axioma{} to 35/35 Lake build jobs), we formally verify exact integer-scaled continuous symmetry actions mirroring \spissitude{}'s \texttt{rotate\_so4} and \texttt{lorentz\_boost\_x} as well as palindromic symmetric integrator compositions ($S_A \circ S_B \circ S_A$, covering St\"ormer--Verlet and Yoshida-4):
+In \texttt{Axioma/Relativity.lean} (13 constructive theorems, zero \texttt{sorry}s, zero custom axioms), we formally verify exact integer-scaled continuous symmetry actions mirroring \spissitude{}'s \texttt{rotate\_so4} and \texttt{lorentz\_boost\_x} as well as palindromic symmetric integrator compositions ($S_A \circ S_B \circ S_A$, covering St\"ormer--Verlet and Yoshida-4):
 
 \begin{theorem}[4D $SO(4)$, Lorentz Boost \& Palindromic Reversibility (\texttt{Axioma/Relativity.lean})]
 \label{thm:relativity}
@@ -202,6 +202,18 @@ For all integer parameters and 4-vectors $u, v \in \texttt{Vec4}$:
   \item (\texttt{rot4\_three\_plane\_preserves\_euclideanNormSq} \& \texttt{rot4XY\_ZW\_comm}) Orthogonal planes \texttt{XY} and \texttt{ZW} commute identically, and any 1-, 2-, or 3-plane $SO(4)$ composition (\texttt{XY}, \texttt{XW}, \texttt{ZW}) satisfying $c_i^2 + s_i^2 = \mathrm{scale}_i^2$ preserves $\|\cdot\|_2^2$ up to $\prod_i \mathrm{scale}_i^2$.
   \item (\texttt{lorentzBoost2D\_preserves\_minkowski}, \texttt{lorentzBoost4X\_preserves\_minkowskiNormSq}, \texttt{lorentzBoost4X\_preserves\_minkowskiDot}) Every hyperbolic boost with $\mathrm{ch}^2 - \mathrm{sh}^2 = \mathrm{scale}^2$ (and collinear boost compositions) preserves both the Minkowski interval $-(ct)^2 + x^2 + y^2 + z^2$ and full bilinear inner product $\eta(u, v)$.
   \item (\texttt{compose\_palindromic\_reversible}) Whenever an involution $R$ conjugates reversible sub-steps $S_A, S_B$, their palindromic composition $S_A \circ S_B \circ S_A$ is exactly time-reversible under $R$.
+\end{enumerate}
+\end{theorem}
+
+\subsection{Multi-Stage Drift--Kick Jacobian Symplecticity \& Yoshida-4 Area Preservation}
+In \texttt{Axioma/Symplectic.lean} (16 constructive theorems, bringing \axioma{} to \textbf{38/38 Lake build jobs} across 7 proof modules with zero \texttt{sorry}s), we prove multiplicative determinant preservation for $2\times 2$ phase-space Jacobians and lift unit-determinant symplecticity to arbitrary $m$-stage alternating drift--kick splitting integrators:
+
+\begin{theorem}[Multi-Stage Splitting \& $n$-Step Yoshida-4 Symplecticity (\texttt{Axioma/Symplectic.lean})]
+\label{thm:symplectic}
+For every $2\times 2$ Jacobian $M \in \texttt{Mat2}$, timestep $dt$, stiffness $k$, finite stage list $\texttt{ops} : \texttt{List StageOp}$, and $n \in \mathbb{N}$:
+\begin{enumerate}[leftmargin=1.5em,itemsep=1pt]
+  \item (\texttt{det2\_mul} \& \texttt{unit\_det\_preserves\_omega}) $\det(AB) = \det(A)\det(B)$ and $\omega(Mu, Mv) = \det(M)\,\omega(u, v)$; every drift shear $D(c, dt)$ and kick shear $K(d, dt, k)$ satisfies $\det = 1$.
+  \item (\texttt{composeStages\_det\_one} \& \texttt{yoshida\_n\_steps\_preserves\_omega}) Every finite drift--kick splitting composition---in particular the 4-stage Yoshida-4 map \texttt{yoshida4Mat}---satisfies $\det = 1$ and preserves $\omega(u, v)$ identically across arbitrary $n$ discrete integration steps.
 \end{enumerate}
 \end{theorem}
 
@@ -247,7 +259,7 @@ Trained checkpoints export via \texttt{export\_native.py} to a little-endian bin
 \label{sec:eval}
 % ==============================================================================
 
-All experiments were executed natively on the Linux \texttt{x86\_64} benchmark host (\texttt{Python~3.12.16}, Release Rust and C++23 builds, Lean~4.37.1) and NVIDIA L4 GPU (\texttt{bf16}) documented in \texttt{paper/ARTIFACT\_CHECKLIST.md}. Every numerical entry in Tables~\ref{tab:egraph}--\ref{tab:wave10_ablation} and Figures~\ref{fig:egraph_fidget}--\ref{fig:wave10_lm_kv} is transcribed or rendered directly from the reproducible JSON outputs in \texttt{benchmarks/results/}.
+All experiments were executed natively on the Linux \texttt{x86\_64} benchmark host (\texttt{Python~3.12.16}, Release Rust and C++23 builds, Lean~4.37.1) and NVIDIA L4 GPU (\texttt{bf16}) documented in \texttt{paper/ARTIFACT\_CHECKLIST.md} (reproducible via \texttt{./scripts/reproduce\_paper.sh}). Every numerical entry in Tables~\ref{tab:egraph}--\ref{tab:wave12_ablation} and Figures~\ref{fig:egraph_fidget}--\ref{fig:wave12_affine_prover} is transcribed or rendered directly from the reproducible JSON outputs in \texttt{benchmarks/results/}.
 
 \subsection{Proof-Carrying E-Graph Tightening, Fidget Pruning \& Direct Manipulation}
 
@@ -530,6 +542,39 @@ Holding architecture fixed at \textbf{35,275,776 parameters} (\texttt{d\_model=3
 \end{table}
 
 Table~\ref{tab:wave10_ablation} and Figure~\ref{fig:wave10_lm_kv} close the empirical loop across all six axes. Coupling actual trained \cartesianet{} beam hypotheses ($B=3$, $N=64$) directly into damped Levenberg--Marquardt constant refinement cuts continuous-task median RMSE by \textbf{1,927$\times$} in \texttt{v1} ($5.78\times 10^{-3} \to 3.0\times 10^{-6}$, $73.44\% \to \mathbf{90.62\%}$ high precision) and \textbf{2,693$\times$} in \texttt{v2} ($1.35\times 10^{-2} \to 5.0\times 10^{-6}$, achieving \textbf{100.0\%} post-LM high precision on both \texttt{explicit\_1d} and \texttt{symbolic\_diff} in 9.93--23.01\,ms). In native deployment, exact Decoder KV-Caching and Encoder Cross-Attention Caching in standalone C++23 \texttt{implicate-rt} accelerate real 35.28M-parameter \ctsn{} CPU decoding by \textbf{10.07$\times$} on \texttt{cartesia\_v1\_l4.ctsn} ($9{,}762.43 \to 969.44$\,ms, $40.39$\,ms/tok) and \textbf{10.61$\times$} on \texttt{cartesia\_v2\_l4.ctsn} ($10{,}391.9 \to \mathbf{979.27}$\,ms, \textbf{40.80\,ms/tok}) with bit-exact \textbf{0.0} maximum logit discrepancy; benchmarking \texttt{v2} at the exact 24-token expansion boundary also surfaced and resolved an off-by-one \texttt{<EOS>} slot-reservation check in \texttt{implicate\_rt.cpp} (\texttt{remaining\_budget = capped\_new - step - 1}), aligning C++23 termination semantics unconditionally with Python. Finally, Axis~1--4 extensions achieve $\le 8.88\times 10^{-16}$ 6-plane $SO(4)$ drift across 5 watertight $\chi = 2$ 4D Ana--Kata cross-sections (183.66\,$\mu$s), empirical spatial order $\bar{p} = \mathbf{2.00184}$ on 2D Heat diffusion (\textbf{955.78\,M cell-updates/sec}), \textbf{148.01\,M cell-updates/sec} on 2D Gray--Scott Turing reaction--diffusion, and strictly branch-free \texttt{vec2<f32>} interval WGSL shader emission.
+
+\subsection{Affine Arithmetic, 2D Navier--Stokes, 23.37$\times$ INT8 KV-Cache Beam Runtime \& MiniF2F-Cartesian Prover}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.96\linewidth]{figures/fig7_affine_ns2d_and_prover.svg}
+  \caption{Wave 12 verification across Axes~1--6 (\texttt{wave12\_affine\_ns2d\_bench.json}, \texttt{wave12\_implicate\_rt\_prover\_bench.json}). \textbf{Top-Left:} Rust True Affine Arithmetic vs.\ Naive IA tightening ($-87.5\%$ on $x^2-x$, $-56.1\%$ across 6 expressions, $-35.3\%$ quadtree evals, $-42.1\%$ boundary cells). \textbf{Top-Right:} 2D Incompressible Navier--Stokes Taylor--Green Vortex $O(\Delta x^2)$ convergence ($N=16,32,64$, empirical order $\bar{p}=1.9970$, enstrophy error $0.016\%$, $\max|\nabla\cdot\mathbf{u}| \le 1.05\times 10^{-15}$). \textbf{Bottom-Left:} Native C++23 35.28M \texttt{implicate-rt} INT8 KV-Cache ($422.2$\,ms, \textbf{23.37$\times$} vs.\ uncached, $17.59$\,ms/tok, $3.92\times$ RAM) and Beam $B=3$ ($653.4$\,ms, $3.38\times$). \textbf{Bottom-Right:} \textsc{MiniF2F-Cartesian} live Lean~4 proof search (\texttt{pass@1} $41.67\% \to$ \texttt{pass@8} \textbf{91.67\%}, $100.0\%$ Lean soundness, $0/6$ false positives).}
+  \label{fig:wave12_affine_prover}
+\end{figure}
+
+\begin{table}[t]
+  \centering
+  \caption{Wave 12 Verification: Rust Affine Arithmetic, 2D Incompressible Navier--Stokes (Taylor--Green), Native C++23 INT8 KV-Cache \& Beam Search (\texttt{cartesia\_v2\_l4.ctsn}, 35.28M), and \textsc{MiniF2F-Cartesian} Live Lean~4 Prover. Sources: \texttt{wave12\_affine\_ns2d\_bench.json}, \texttt{wave12\_implicate\_rt\_prover\_bench.json}.}
+  \label{tab:wave12_ablation}
+  \scriptsize
+  \begin{tabular}{@{}llll@{}}
+    \toprule
+    Subsystem / Benchmark & Key Metric & Measured Value & Throughput / Soundness \\
+    \midrule
+    Rust Affine Arithmetic (6 exprs, \texttt{affine.rs}) & Box Width Tightening & $43.59 \to \mathbf{19.13}$ (\textbf{-56.11\%}; $x^2-x$ \textbf{-87.50\%}) & $x(1-x)+y(1-y)$ -75.00\%; rational -61.96\% \\
+    Rust Affine 2D Quadtree ($d=7$, 4 curves) & Evals / Boundary Cells & $7{,}328 \to \mathbf{4{,}740}$ (\textbf{-35.32\%}); $1{,}866 \to \mathbf{1{,}080}$ (\textbf{-42.12\%}) & Up to -59.31\% evals / -63.37\% cells (29/29 tests) \\
+    2D Navier--Stokes Taylor--Green ($N=16,32,64$) & Spatial Order $p$ / Enstrophy & $p(16{\to}32)=1.9951$, $p(32{\to}64)=1.9988$ ($\bar{p}=\mathbf{1.9970}$) & Enst.\ err \textbf{0.016\%}; $\max|\nabla\cdot\mathbf{u}| \le 1.05\times 10^{-15}$ \\
+    \midrule
+    C++23 INT8 KV-Cache (35.28M \texttt{cartesia\_v2\_l4}) & RAM / Greedy Latency & $134.99 \to \mathbf{34.47}$\,MB (\textbf{3.92$\times$}); $9{,}867.5 \to \mathbf{422.21}$\,ms (\textbf{23.37$\times$}) & \textbf{17.59\,ms/tok} (2.39$\times$ vs.\ FP32 KV); $\cos=0.999985$ \\
+    C++23 Native Beam Search ($B=3$, 35.28M) & FP32 $\to$ INT8 Beam & $2{,}210.96 \to \mathbf{653.36}$\,ms (\textbf{3.38$\times$}, \textbf{27.22\,ms/tok}) & \texttt{b1\_eq\_greedy=1}; \texttt{valid\_ast=1} (0 Python) \\
+    \midrule
+    \textsc{MiniF2F-Cartesian} Live Lean~4 (24 oblig.) & \texttt{pass@1} $\to$ \texttt{pass@8} & $10/24$ ($41.67\%$) $\to$ \textbf{22/24 (91.67\%)} (+50.00\,pp) & Mean 310.45\,ms; \textbf{100.0\%} Lean soundness ($0/6$ FP) \\
+    \textsc{MiniF2F-Cartesian} By Domain ($6$ each) & \texttt{pass@8} Breakdown & E-Graph \textbf{100\%}; Diff/AD \textbf{100\%}; Rel./Symp.\ \textbf{100\%} & Interval Excl.\ $66.67\%$ (38/38 Lake jobs, 28 rules) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Table~\ref{tab:wave12_ablation} and Figure~\ref{fig:wave12_affine_prover} report our Wave~12 completions across all six axes. On Axes~1--2, zero-dependency True Affine Arithmetic (\texttt{affine.rs}) reduces total box width by \textbf{56.11\%} across six correlated expressions (reaching exact \textbf{-87.50\%} on $x^2 - x$ and \textbf{-75.00\%} on $x(1-x)+y(1-y)$ while honestly preserving Moore's single-occurrence optimality on $(x^2+y^2-1)^2-0.1$) and cuts 2D certified quadtree evaluations by \textbf{35.32\%} and boundary cells by \textbf{42.12\%}. On Axis~3, our 2D periodic spectral vorticity--streamfunction incompressible Navier--Stokes solver (\texttt{pde\_ns2d.hpp}) recovers analytical Taylor--Green decay at empirical spatial order $\bar{p} = \mathbf{1.9970}$ with enstrophy error \textbf{0.016\%} and discrete divergence $\le 1.05\times 10^{-15}$ (1.88--2.26\,M cell-updates/sec). On Axis~6, per-row symmetric INT8 weight quantization inside C++23 \texttt{implicate-rt} compresses 35.28M \texttt{cartesia\_v2\_l4.ctsn} weight RAM by \textbf{3.92$\times$} ($134.99 \to \mathbf{34.47}$\,MB) and cuts single-threaded CPU decoding latency to \textbf{422.21\,ms} (\textbf{17.59\,ms/token}, \textbf{23.37$\times$} faster than uncached FP32 and \textbf{2.39$\times$} faster than FP32 KV-cache) at logit cosine similarity \textbf{0.999985}, while native grammar-constrained C++23 beam search ($B=3$) executes in \textbf{653.36\,ms} (\textbf{3.38$\times$} speedup over FP32 $B=3$) with guaranteed \texttt{valid\_ast=1}. Finally, on our 24-obligation \textsc{MiniF2F-Cartesian} suite verified live against Lean~4 (\texttt{axioma-check} and \texttt{lake env lean}), execution-guided search raises proof success from \textbf{41.67\%} (\texttt{pass@1}) to \textbf{91.67\%} (\texttt{pass@8}, 22/24) while rejecting 6/6 adversarial forged certificates (\textbf{100.0\%} kernel soundness).
 
 % ==============================================================================
 \section{Limitations, Threats to Validity \& Reproducibility Statement}

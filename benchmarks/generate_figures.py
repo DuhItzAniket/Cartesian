@@ -13,8 +13,10 @@ Reads ONLY the real measured empirical JSON outputs in `benchmarks/results/`:
   - `benchmarks/results/l4_v2_300k_neural_lm_ablation.json`
   - `benchmarks/results/l4_v2_300k_kvcache_bench.json`
   - `benchmarks/results/wave10_physics_geometry_bench.json`
+  - `benchmarks/results/wave12_affine_ns2d_bench.json`
+  - `benchmarks/results/wave12_implicate_rt_prover_bench.json`
 
-Generates 6 reproducible vector SVG figures in `paper/figures/` using the
+Generates 7 reproducible vector SVG figures in `paper/figures/` using the
 colorblind-safe Okabe-Ito palette and crisp scientific typography:
   1. `paper/figures/fig1_symplectic_convergence.svg`
   2. `paper/figures/fig2_egraph_fidget_ablation.svg`
@@ -22,6 +24,7 @@ colorblind-safe Okabe-Ito palette and crisp scientific typography:
   4. `paper/figures/fig4_implicate_grammar_ablation.svg`
   5. `paper/figures/fig5_l4_training_and_em_kerr.svg`
   6. `paper/figures/fig6_neural_lm_and_kvcache.svg`
+  7. `paper/figures/fig7_affine_ns2d_and_prover.svg`
 """
 
 from __future__ import annotations
@@ -1108,6 +1111,240 @@ def generate_fig6(
     out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+# ============================================================================
+# Figure 7: Affine Arithmetic, 2D Navier-Stokes, INT8 Beam & MiniF2F-Cartesian
+# ============================================================================
+
+def generate_fig7(
+    w12_aff: Dict,
+    w12_prv: Dict,
+    out_path: Path,
+) -> None:
+    w, h = 980, 512
+    lines = svg_header(
+        w,
+        h,
+        "Wave 12 Affine Arithmetic, 2D Navier-Stokes, INT8 C++23 Beam Search, and MiniF2F-Cartesian Lean 4 Prover",
+        "Four-panel figure covering Rust Affine Arithmetic tightening, 2D incompressible Navier-Stokes Taylor-Green convergence, 35.28M INT8 KV-Cache and Beam C++23 latency, and MiniF2F-Cartesian live Lean 4 pass@1 vs pass@8.",
+    )
+    aff = w12_aff["affine_arithmetic_ablation"]
+    bw_by_name = {row["name"]: row for row in aff["box_width_ablation"]}
+    bw_tot = aff["box_width_totals"]
+    qt_tot = aff["quadtree_2d_totals"]
+    ns = w12_aff["navier_stokes_2d_taylor_green"]
+    ns64 = max(ns["grids"], key=lambda g: g["N"])
+
+    rt = w12_prv["implicate_rt_v2_35m"]
+    q8 = rt["int8_quantization"]
+    bm = rt["native_beam_search"]
+    mf = w12_prv["minif2f_cartesian_lean4"]
+    mf_ov = mf["overall"]
+    mf_dom = mf["by_domain"]
+
+    lines.append(
+        '  <text x="24" y="28" class="fig-title">Figure 7. Affine Arithmetic, 2D Navier&#8211;Stokes, INT8 C++23 Beam Search &amp; Lean 4 Proof Search</text>'
+    )
+    lines.append(
+        f'  <text x="24" y="45" class="fig-sub">Wave 12 verification: Rust affine tightening, C++23 Taylor&#8211;Green O(&#916;x&#178;), '
+        f'35.28M INT8 C++23 ({q8["compression_ratio"]:.2f}&#215; RAM), and MiniF2F-Cartesian ({mf_ov["num_obligations"]} live Lean 4 obligations)</text>'
+    )
+
+    # ------------------------------------------------------------------
+    # Top-Left (a1): Rust Affine Arithmetic Tightening (% reduction)
+    # ------------------------------------------------------------------
+    a1x, a1y, a1w, a1h = 152, 76, 318, 148
+    lines.append(f'  <rect x="{a1x}" y="{a1y}" width="{a1w}" height="{a1h}" fill="{PANEL_BG}" stroke="{PANEL_BORDER}" stroke-width="1"/>')
+    lines.append(f'  <text x="24" y="{a1y - 8}" class="panel-title">(a1) Rust Affine Arithmetic Tightening vs. Naive IA (%)</text>')
+
+    for pct in (0, 25, 50, 75, 100):
+        xx = a1x + (pct / 100.0) * a1w
+        lines.append(f'  <line x1="{xx:.2f}" y1="{a1y}" x2="{xx:.2f}" y2="{a1y + a1h}" stroke="{GRID}" stroke-width="1"/>')
+        lines.append(f'  <text x="{xx:.2f}" y="{a1y + a1h + 13}" text-anchor="middle" class="tick-label">{pct}%</text>')
+
+    aff_bars = [
+        ("x&#178; &#8722; x (box width)", bw_by_name["correlated_parabola"]["affine_vs_naive_reduction_pct"], BLUE),
+        ("x(1&#8722;x)+y(1&#8722;y) (box)", bw_by_name["logistic_sum_2d"]["affine_vs_naive_reduction_pct"], BLUE),
+        ("6-Expr Box Total", bw_tot["overall_affine_vs_naive_reduction_pct"], SKY),
+        ("Quadtree Bnd. Cells", qt_tot["overall_boundary_cell_reduction_pct"], GREEN),
+        ("Quadtree Evals (d=7)", qt_tot["overall_eval_reduction_pct"], GREEN),
+    ]
+    rh_a1 = a1h / len(aff_bars)
+    bh_a1 = 17.0
+    for i, (label, pct_v, color) in enumerate(aff_bars):
+        cy = a1y + i * rh_a1 + rh_a1 / 2.0
+        bw_px = (pct_v / 100.0) * a1w
+        lines.append(f'  <text x="{a1x - 7}" y="{cy + 3.5:.2f}" text-anchor="end" class="axis-label">{label}</text>')
+        lines.append(f'  <rect x="{a1x}" y="{cy - bh_a1 / 2:.2f}" width="{bw_px:.2f}" height="{bh_a1:.2f}" fill="{color}" rx="2.5"/>')
+        if bw_px > 62:
+            lines.append(f'  <text x="{a1x + bw_px - 6:.2f}" y="{cy + 3.5:.2f}" text-anchor="end" class="val-label" style="fill:#FFFFFF;">&#8722;{pct_v:.1f}%</text>')
+        else:
+            lines.append(f'  <text x="{a1x + bw_px + 5:.2f}" y="{cy + 3.5:.2f}" text-anchor="start" class="val-label" style="fill:{color};">&#8722;{pct_v:.1f}%</text>')
+
+    # ------------------------------------------------------------------
+    # Bottom-Left (a2): 2D Navier-Stokes Taylor-Green O(dx^2) Log-Log
+    # ------------------------------------------------------------------
+    a2x, a2y, a2w, a2h = 84, 266, 386, 152
+    lines.append(f'  <rect x="{a2x}" y="{a2y}" width="{a2w}" height="{a2h}" fill="{PANEL_BG}" stroke="{PANEL_BORDER}" stroke-width="1"/>')
+    lines.append(f'  <text x="24" y="{a2y - 8}" class="panel-title">(a2) 2D Navier&#8211;Stokes Taylor&#8211;Green Vortex O(&#916;x&#178;) Convergence</text>')
+
+    grids = sorted(ns["grids"], key=lambda g: g["h"])
+    lx_min, lx_max = math.log10(0.08), math.log10(0.48)
+    ly_min, ly_max = -4.5, -2.5
+
+    def map_ns_x(h_val: float) -> float:
+        return a2x + (math.log10(h_val) - lx_min) / (lx_max - lx_min) * a2w
+
+    def map_ns_y(err: float) -> float:
+        lv = max(ly_min, min(ly_max, math.log10(max(err, 1e-12))))
+        return a2y + a2h - (lv - ly_min) / (ly_max - ly_min) * a2h
+
+    for exp_y in (-4, -3):
+        yy = map_ns_y(10.0 ** exp_y)
+        lines.append(f'  <line x1="{a2x}" y1="{yy:.2f}" x2="{a2x + a2w}" y2="{yy:.2f}" stroke="{GRID}" stroke-width="1"/>')
+        lines.append(f'  <text x="{a2x - 7}" y="{yy + 4:.2f}" text-anchor="end" class="tick-label">{fmt_pow10_tspan(exp_y)}</text>')
+
+    for g in grids:
+        xx = map_ns_x(g["h"])
+        lines.append(f'  <line x1="{xx:.2f}" y1="{a2y}" x2="{xx:.2f}" y2="{a2y + a2h}" stroke="{GRID}" stroke-width="1"/>')
+        lines.append(f'  <text x="{xx:.2f}" y="{a2y + a2h + 14}" text-anchor="middle" class="tick-label">N={g["N"]} (h={g["h"]:.2f})</text>')
+
+    lines.append(
+        f'  <text x="20" y="{a2y + a2h / 2:.1f}" text-anchor="middle" class="axis-label" '
+        f'transform="rotate(-90 20 {a2y + a2h / 2:.1f})">Velocity L&#8322; / L&#8734; Error</text>'
+    )
+
+    # Reference O(h^2) slope line anchored cleanly below L2 curve
+    h0, h2 = grids[0]["h"], grids[-1]["h"]
+    y_ref0 = grids[0]["l2_error"] * 0.48
+    y_ref2 = y_ref0 * ((h2 / h0) ** 2)
+    lines.append(
+        f'  <line x1="{map_ns_x(h0):.2f}" y1="{map_ns_y(y_ref0):.2f}" '
+        f'x2="{map_ns_x(h2):.2f}" y2="{map_ns_y(y_ref2):.2f}" stroke="{SLATE}" stroke-width="1.2" stroke-dasharray="4,3"/>'
+    )
+    lines.append(
+        f'  <text x="{map_ns_x(h2) - 4:.2f}" y="{map_ns_y(y_ref2) + 12:.2f}" text-anchor="end" class="tick-label" style="fill:{SLATE};">slope 2: O(h&#178;)</text>'
+    )
+
+    l2_pts = [(map_ns_x(g["h"]), map_ns_y(g["l2_error"]), g["l2_error"]) for g in grids]
+    linf_pts = [(map_ns_x(g["h"]), map_ns_y(g["linf_error"]), g["linf_error"]) for g in grids]
+    lines.append(f'  <polyline points="{" ".join(f"{x:.2f},{y:.2f}" for x, y, _ in linf_pts)}" fill="none" stroke="{ORANGE}" stroke-width="2.0" stroke-dasharray="5,3"/>')
+    lines.append(f'  <polyline points="{" ".join(f"{x:.2f},{y:.2f}" for x, y, _ in l2_pts)}" fill="none" stroke="{BLUE}" stroke-width="2.4"/>')
+    for x, y, _ in linf_pts:
+        lines.append(marker_svg("square", x, y, 3.6, ORANGE))
+    for i, (x, y, val) in enumerate(l2_pts):
+        lines.append(marker_svg("circle", x, y, 4.1, BLUE))
+        anc = "start" if i == 0 else ("end" if i == len(l2_pts) - 1 else "middle")
+        dx_l = 7.0 if i == 0 else (-7.0 if i == len(l2_pts) - 1 else 0.0)
+        dy_l = 14.0 if i < len(l2_pts) - 1 else 15.0
+        lines.append(f'  <text x="{x + dx_l:.2f}" y="{y + dy_l:.2f}" text-anchor="{anc}" class="val-label" style="fill:{BLUE};">{fmt_sci_tspan(val, 2)}</text>')
+
+    # Order badge in open top-left of (a2)
+    lines.append(f'  <rect x="{a2x + 8}" y="{a2y + 8}" width="174" height="38" rx="4" fill="#EFF6FF" stroke="{BLUE}" stroke-width="1"/>')
+    lines.append(f'  <text x="{a2x + 95}" y="{a2y + 23}" text-anchor="middle" class="badge-text" style="fill:{BLUE};">Empirical Order p = {ns["empirical_order_l2_mean"]:.4f}</text>')
+    lines.append(f'  <text x="{a2x + 95}" y="{a2y + 38}" text-anchor="middle" class="tick-label" style="fill:{SLATE};">L&#8322; (solid) | L&#8734; (dashed)</text>')
+
+    # Left-column footer strip
+    lines.append(f'  <rect x="24" y="452" width="446" height="44" rx="4" fill="#F8FAFC" stroke="{PANEL_BORDER}" stroke-width="1"/>')
+    lines.append(
+        f'  <text x="247" y="470" text-anchor="middle" class="badge-text" style="fill:{BLUE};">'
+        f'NS2D (N=64, &#957;=0.05): Enstrophy err {ns64["enstrophy_rel_err"] * 100:.3f}% | max |&#8711;&#183;u| = {fmt_sci_tspan(ns64["max_divergence"], 2)}</text>'
+    )
+    lines.append(
+        f'  <text x="247" y="486" text-anchor="middle" class="tick-label" style="fill:{SLATE};">'
+        f'Lean 4 Axioma: 38/38 Lake jobs, 28 rewrite rules, 16 Yoshida-4 symplectic theorems (0 sorry)</text>'
+    )
+
+    # ------------------------------------------------------------------
+    # Top-Right (b1): C++23 Implicate-RT 35.28M INT8 KV-Cache & Beam (Log)
+    # ------------------------------------------------------------------
+    b1x, b1y, b1w, b1h = 626, 76, 329, 148
+    lines.append(f'  <rect x="{b1x}" y="{b1y}" width="{b1w}" height="{b1h}" fill="{PANEL_BG}" stroke="{PANEL_BORDER}" stroke-width="1"/>')
+    lines.append(f'  <text x="510" y="{b1y - 8}" class="panel-title">(b1) C++23 35.28M Implicate-RT: INT8 KV-Cache &amp; Beam B=3 (Log ms)</text>')
+
+    lmin_b, lmax_b = 2.0, 4.35  # 100 ms to ~22,400 ms
+
+    def map_rt_x(ms: float) -> float:
+        lv = max(lmin_b, min(lmax_b, math.log10(max(ms, 100.0))))
+        return b1x + (lv - lmin_b) / (lmax_b - lmin_b) * b1w
+
+    for exp_x in (2, 3, 4):
+        xx = map_rt_x(10.0 ** exp_x)
+        lines.append(f'  <line x1="{xx:.2f}" y1="{b1y}" x2="{xx:.2f}" y2="{b1y + b1h}" stroke="{GRID}" stroke-width="1"/>')
+        lines.append(f'  <text x="{xx:.2f}" y="{b1y + b1h + 13}" text-anchor="middle" class="tick-label">{fmt_pow10_tspan(exp_x)} ms</text>')
+
+    rt_bars = [
+        ("FP32 Uncached", q8["uncached_fp32_ms"], VERMILION, f'{q8["uncached_fp32_ms"]:,.0f} ms (1.0&#215;)'),
+        ("FP32 Beam B=3", bm["fp32_b3_ms"], ORANGE, f'{bm["fp32_b3_ms"]:,.0f} ms'),
+        ("FP32 KV Greedy", q8["cached_fp32_ms"], SKY, f'{q8["cached_fp32_ms"]:,.0f} ms ({q8["uncached_fp32_ms"] / q8["cached_fp32_ms"]:.1f}&#215;)'),
+        ("INT8 Beam B=3", bm["int8_b3_ms"], BLUE, f'{bm["int8_b3_ms"]:,.0f} ms ({bm["int8_vs_fp32_b3_speedup"]:.2f}&#215; vs FP32)'),
+        ("INT8 KV Greedy", q8["cached_int8_ms"], GREEN, f'{q8["cached_int8_ms"]:,.0f} ms ({q8["speedup_int8_vs_uncached"]:.2f}&#215;)'),
+    ]
+    rh_b1 = b1h / len(rt_bars)
+    bh_b1 = 17.0
+    for i, (label, ms_val, color, txt) in enumerate(rt_bars):
+        cy = b1y + i * rh_b1 + rh_b1 / 2.0
+        bx_end = map_rt_x(ms_val)
+        bw_px = max(4.0, bx_end - b1x)
+        lines.append(f'  <text x="{b1x - 7}" y="{cy + 3.5:.2f}" text-anchor="end" class="axis-label">{label}</text>')
+        lines.append(f'  <rect x="{b1x}" y="{cy - bh_b1 / 2:.2f}" width="{bw_px:.2f}" height="{bh_b1:.2f}" fill="{color}" rx="2.5"/>')
+        if bw_px > 145:
+            lines.append(f'  <text x="{b1x + bw_px - 6:.2f}" y="{cy + 3.5:.2f}" text-anchor="end" class="val-label" style="fill:#FFFFFF;">{txt}</text>')
+        else:
+            lines.append(f'  <text x="{b1x + bw_px + 5:.2f}" y="{cy + 3.5:.2f}" text-anchor="start" class="val-label" style="fill:{INK};">{txt}</text>')
+
+    # ------------------------------------------------------------------
+    # Bottom-Right (b2): MiniF2F-Cartesian Live Lean 4 Proof Search
+    # ------------------------------------------------------------------
+    b2x, b2y, b2w, b2h = 548, 266, 407, 152
+    lines.append(f'  <rect x="{b2x}" y="{b2y}" width="{b2w}" height="{b2h}" fill="{PANEL_BG}" stroke="{PANEL_BORDER}" stroke-width="1"/>')
+    lines.append(f'  <text x="510" y="{b2y - 8}" class="panel-title">(b2) MiniF2F-Cartesian Live Lean 4 Proof Search: pass@1 vs. pass@8</text>')
+
+    for pct in (0, 50, 100):
+        yy = b2y + b2h - (pct / 100.0) * b2h
+        lines.append(f'  <line x1="{b2x}" y1="{yy:.2f}" x2="{b2x + b2w}" y2="{yy:.2f}" stroke="{GRID}" stroke-width="1"/>')
+        lines.append(f'  <text x="{b2x - 7}" y="{yy + 4:.2f}" text-anchor="end" class="tick-label">{pct}%</text>')
+
+    dom_groups = [
+        ("Alg. E-Graph", mf_dom["algebraic_egraph"]["pass_at_1_pct"], mf_dom["algebraic_egraph"]["pass_at_8_pct"]),
+        ("Interval", mf_dom["interval_exclusion"]["pass_at_1_pct"], mf_dom["interval_exclusion"]["pass_at_8_pct"]),
+        ("Diff / AD", mf_dom["symbolic_diff_ad"]["pass_at_1_pct"], mf_dom["symbolic_diff_ad"]["pass_at_8_pct"]),
+        ("Rel./Symp.", mf_dom["relativity_symplectic"]["pass_at_1_pct"], mf_dom["relativity_symplectic"]["pass_at_8_pct"]),
+        ("Overall (24)", mf_ov["pass_at_1_pct"], mf_ov["pass_at_8_pct"]),
+    ]
+    gw_b2 = b2w / len(dom_groups)
+    bw_b2 = 24.0
+    base_b2 = b2y + b2h
+    for i, (dlabel, p1_v, p8_v) in enumerate(dom_groups):
+        gx = b2x + i * gw_b2 + gw_b2 / 2.0
+        h1 = (p1_v / 100.0) * b2h
+        h8 = (p8_v / 100.0) * b2h
+        lines.append(f'  <rect x="{gx - bw_b2 - 1.5:.2f}" y="{base_b2 - h1:.2f}" width="{bw_b2:.2f}" height="{h1:.2f}" fill="{ORANGE}" fill-opacity="0.86" rx="2"/>')
+        lines.append(f'  <rect x="{gx + 1.5:.2f}" y="{base_b2 - h8:.2f}" width="{bw_b2:.2f}" height="{h8:.2f}" fill="{BLUE}" rx="2"/>')
+
+        lines.append(f'  <text x="{gx - bw_b2 / 2 - 1.5:.2f}" y="{base_b2 - h1 - 4:.2f}" text-anchor="middle" class="val-label" style="fill:{SLATE};">{p1_v:.0f}%</text>')
+        if p8_v >= 90.0:
+            lines.append(f'  <text x="{gx + bw_b2 / 2 + 1.5:.2f}" y="{base_b2 - h8 + 13:.2f}" text-anchor="middle" class="val-label" style="fill:#FFFFFF;">{p8_v:.0f}%</text>')
+        else:
+            lines.append(f'  <text x="{gx + bw_b2 / 2 + 1.5:.2f}" y="{base_b2 - h8 - 4:.2f}" text-anchor="middle" class="val-label" style="fill:{BLUE};">{p8_v:.0f}%</text>')
+
+        lines.append(f'  <text x="{gx:.2f}" y="{base_b2 + 14}" text-anchor="middle" class="tick-label" style="fill:{INK};font-weight:600;">{dlabel}</text>')
+
+    # Right-column footer strip (legend + INT8/soundness stats)
+    lines.append(f'  <rect x="510" y="452" width="445" height="44" rx="4" fill="#ECFDF5" stroke="{GREEN}" stroke-width="1"/>')
+    lines.append(f'  <rect x="520" y="460" width="11" height="9" fill="{ORANGE}" fill-opacity="0.86" rx="1"/>')
+    lines.append(f'  <text x="536" y="468" class="legend-text">pass@1 ({mf_ov["pass_at_1_pct"]:.1f}%)</text>')
+    lines.append(f'  <rect x="630" y="460" width="11" height="9" fill="{BLUE}" rx="1"/>')
+    lines.append(f'  <text x="646" y="468" class="legend-text">pass@8 ({mf_ov["pass_at_8_pct"]:.1f}%) | Lean Soundness: {mf_ov["kernel_soundness_pct"]:.0f}% ({mf_ov["false_positives"]}/{mf_ov["adversarial_probes_tested"]} FP)</text>')
+    lines.append(
+        f'  <text x="520" y="486" class="tick-label" style="fill:{SLATE};">'
+        f'INT8 35.28M: {q8["fp32_weight_mb"]:.0f}&#8594;{q8["int8_weight_mb"]:.1f} MB ({q8["compression_ratio"]:.2f}&#215;), '
+        f'{q8["int8_ms_per_tok"]:.1f} ms/tok, cos={q8["logit_cosine_similarity"]:.6f}, valid_ast=true</text>'
+    )
+
+    lines.append("</svg>")
+    out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 def main() -> None:
     repo_root = Path(__file__).resolve().parent.parent
     results_dir = repo_root / "benchmarks" / "results"
@@ -1125,6 +1362,8 @@ def main() -> None:
     kv_v1 = json.loads((results_dir / "l4_v1_kvcache_bench.json").read_text(encoding="utf-8"))
     kv_v2 = json.loads((results_dir / "l4_v2_300k_kvcache_bench.json").read_text(encoding="utf-8"))
     w10_data = json.loads((results_dir / "wave10_physics_geometry_bench.json").read_text(encoding="utf-8"))
+    w12_aff = json.loads((results_dir / "wave12_affine_ns2d_bench.json").read_text(encoding="utf-8"))
+    w12_prv = json.loads((results_dir / "wave12_implicate_rt_prover_bench.json").read_text(encoding="utf-8"))
 
     targets: Sequence[Tuple[Path, object]] = [
         (fig_dir / "fig1_symplectic_convergence.svg", lambda p: generate_fig1(cpp_data, p)),
@@ -1133,6 +1372,7 @@ def main() -> None:
         (fig_dir / "fig4_implicate_grammar_ablation.svg", lambda p: generate_fig4(imp_data, cpp_data, p)),
         (fig_dir / "fig5_l4_training_and_em_kerr.svg", lambda p: generate_fig5(l4_v0, l4_v1, l4_v2, cpp_data, rust_data, p)),
         (fig_dir / "fig6_neural_lm_and_kvcache.svg", lambda p: generate_fig6(nlm_v1, nlm_v2, kv_v1, kv_v2, w10_data, p)),
+        (fig_dir / "fig7_affine_ns2d_and_prover.svg", lambda p: generate_fig7(w12_aff, w12_prv, p)),
     ]
 
     for path, builder in targets:

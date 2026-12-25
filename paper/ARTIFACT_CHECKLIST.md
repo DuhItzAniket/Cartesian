@@ -55,12 +55,13 @@ rg '\b(sorry|admit)\b' engines/axioma/Axioma/ engines/axioma/Main.lean
 | Forward-Mode Dual-Number AD $\equiv$ Symbolic Differentiation & Higher-Order `diffN` | `engines/axioma/Axioma/Calculus.lean` | `dualEval_val_eq_eval`, `dualEval_der_eq_diff_eval`, `diff_add_eval`, `diff_mul_eval`, `diffN_preserves_isPoly`, `dualEval_der_diffN_eq` |
 | Staggered Yee / Leapfrog Shadow Hamiltonian Conservation & Courant Positivity | `engines/axioma/Axioma/YeeFDTD.lean` | `yeeStep_n_preserves_shadowH`, `yeeStep_det_one`, `yeeShadowH_courant_decomposition`, `yeeShadowH_nonneg_of_courant`, `syncYeeStep_n_preserves_shadowH` |
 | 4D $SO(4)$ Rotations, Hyperbolic Lorentz Boosts & Palindromic Time-Reversibility | `engines/axioma/Axioma/Relativity.lean` | `rot4_three_plane_preserves_euclideanNormSq`, `rot4XY_ZW_comm`, `lorentzBoost2D_preserves_minkowski`, `lorentzBoost4X_preserves_minkowski{NormSq,Dot}`, `compose_palindromic_reversible` |
+| Multi-Stage Drift–Kick Jacobian & $n$-Step Yoshida-4 Symplectic Area Preservation | `engines/axioma/Axioma/Symplectic.lean` | `det2_mul`, `unit_det_preserves_omega`, `composeStages_det_one`, `yoshida4Mat_det_one`, `yoshida_n_steps_preserves_omega` (16 theorems; 38/38 Lake jobs, 28 verified rules in `RewriteRules.lean`) |
 
 ---
 
 ## 4. Empirical Table, Figure & Benchmark Traceability
 
-Every number and plot reported in Section 6 of `paper/cartesian_paper.tex` is generated directly by executing the deterministic benchmark binaries/scripts below:
+Every number and plot reported in Section 6 of `paper/cartesian_paper.tex` is generated directly by executing `./scripts/reproduce_paper.sh` or the deterministic benchmark binaries/scripts below:
 
 | Paper Table / Figure | Benchmark Command | Output Artifact |
 | :--- | :--- | :--- |
@@ -72,22 +73,24 @@ Every number and plot reported in Section 6 of `paper/cartesian_paper.tex` is ge
 | **Table 6:** 24-Problem Held-Out `Cartesian-SR-Bench` Closed-Loop Grammar & LM Constant Recovery | `python3 research-ai/cartesian_ai/eval_closed_loop.py` | `benchmarks/cartesian_sr_bench.json`, `benchmarks/results/closed_loop_eval.json` |
 | **Table 7 & Fig. 5:** 2D Maxwell Yee-FDTD, Rotating Kerr Frame-Dragging, 3D Marching Tetrahedra, DiffGeom/Complex Analysis, and 3-Stage 35.28M `v0` (20k) $\to$ `v1` (200k) $\to$ `v2` (300k Disambiguated) L4 Scaling | `./build/engines/applicate/bench_physics`, `cargo run --release -p cartesian-cli --bin cartesian_bench`, `python3 research-ai/cartesian_ai/pull_l4_results.py` | `benchmarks/results/{cpp_physics_benchmarks,rust_and_lean_benchmarks,l4_training_snapshot,l4_v1_200k_snapshot,l4_v2_300k_snapshot}.json`, `paper/figures/fig5_l4_training_and_em_kerr.svg` |
 | **Table 8 & Fig. 6:** End-to-End Trained `CartesiaNet` (`v1` & `v2`) Neural+LM Ablations, 10.61× / 10.07× Bit-Exact C++23 KV-Cache Benchmarks, 4D Ana–Kata Polytopes, 2D Heat/Gray–Scott RD, Interval WGSL | `python3 research-ai/cartesian_ai/eval_neural_plus_lm.py`, `./build/engines/implicate-rt/test_implicate_rt --bench-kv ...`, `./build/engines/applicate/bench_wave10`, `cargo test -p abscissa wgsl` | `benchmarks/results/{l4_v1_neural_lm_ablation,l4_v2_300k_neural_lm_ablation,l4_v1_kvcache_bench,l4_v2_300k_kvcache_bench,wave10_physics_geometry_bench}.json`, `paper/figures/fig6_neural_lm_and_kvcache.svg` |
-| **All 6 Publication Vector Figures (`paper/figures/fig1..fig6*.svg`)** | `python3 benchmarks/generate_figures.py` | XML-validated SVG figures rendered strictly from `benchmarks/results/*.json` |
+| **Table 9 & Fig. 7:** Rust Affine Arithmetic Tightening, 2D Incompressible Navier–Stokes Taylor–Green Vortex, C++23 INT8 Quantized KV-Cache (23.37×) & Beam Search (`B=3`), `MiniF2F-Cartesian` Live Lean 4 Proof Search | `./build/engines/applicate/bench_wave12`, `cargo run --release -p ordinate --bin bench_affine`, `./build/engines/implicate-rt/test_implicate_rt --bench-int8 / --bench-beam ...`, `python3 research-ai/cartesian_ai/lean_prover_bench.py` | `benchmarks/results/{wave12_affine_ns2d_bench,wave12_implicate_rt_prover_bench}.json`, `paper/figures/fig7_affine_ns2d_and_prover.svg` |
+| **All 7 Publication Vector Figures (`paper/figures/fig1..fig7*.svg`)** | `python3 benchmarks/generate_figures.py` | XML-validated SVG figures rendered strictly from `benchmarks/results/*.json` |
 
 ---
 
 ## 5. Additional Reproducibility and Provenance Checks
 
+- **Single-Command Paper v5 Driver:** Run `./scripts/reproduce_paper.sh` to verify C++23 Release + CTest, Lean 4 (38/38 Lake jobs, 0 `sorry`s), Rust (29/29 tests + CLI + Affine), Python Implicate + 7/7 XML-valid SVGs, and 6-Lab Studio syntax without modifying tracked JSON artifacts.
 - **Synthetic Training Provenance:** Confirm `pretrained_weights: null` in `research-ai/configs/implicate_v0_nano.yaml`, `implicate_v0_l4.yaml`, `implicate_v1_l4_regularized.yaml`, and `implicate_v2_l4_disambiguated.yaml`; `train.py --dry-run` verifies random initialization and 100.0% grammar-masked validity.
-- **Cross-Language ABI & `.ctsn` KV-Cache Parity:**
+- **Cross-Language ABI & `.ctsn` INT8/KV-Cache Parity:**
   - `python3 research-ai/cartesian_ai/native_bridge.py --self-test`
   - `python3 research-ai/cartesian_ai/export_native.py --self-test`
   - `ctest --test-dir build -R implicate_rt_suite --output-on-failure`
-- **Synthetic Data Factory and Closed-Loop Verification:**
+- **Synthetic Data Factory, Prover & Closed-Loop Verification:**
   - `python3 research-ai/cartesian_ai/data_factory.py --smoke-test`
   - `python3 research-ai/cartesian_ai/pde_data.py --smoke-test`
   - `python3 research-ai/cartesian_ai/eval_closed_loop.py`
-  - `python3 research-ai/cartesian_ai/pull_l4_results.py`
+  - `python3 research-ai/cartesian_ai/lean_prover_bench.py`
   - `python3 benchmarks/generate_figures.py`
 - **Google Drive Storage Vault (`/Cartesian/`, Folder ID `1ZOnzgUAOw-AEErVlasBLVEhR6a5zNPS-`):**
   - Colab notebooks (`/Cartesian/notebooks/`): `00_cartesian_colab_bootstrap.ipynb`, `01_train_implicate_nano.ipynb` (`1h7hYNTvfFtbe3TMBi-uHSgrwHOrhwini`), `02_train_implicate_physics_pde.ipynb` (`1pSUi7-g9qWF5Nqb13flqmwJR7Nfy350-`), `03_l4_full_training_and_eval.ipynb` (`1CXlX0rzQb65S-qw-wsc9jY3j_X_GTYBl`), `04_l4_v1_scale_200k.ipynb` (`1LkSIJehNwfpSk_pjwLkr845Ty3zycvFg`), `05_l4_v2_disambiguated_300k.ipynb` (`1tmrpXxj6FKZPDUN43thMw401FxC8G-wN`).
