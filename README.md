@@ -71,12 +71,12 @@ flowchart LR
 
 | Axis | Engine | Language | Primary Modules | Scope |
 | :---: | :--- | :---: | :--- | :--- |
-| **1 ($x$)** | `Abscissa` | Rust | [`engines/abscissa/`](engines/abscissa/src/lib.rs) (`egraph.rs`, `tape.rs`, `diff_geom.rs`, `complex.rs`, `dataset_gen.rs`, `ffi_abi.rs`) | Pratt parser, symbolic differentiation, Euler–Lagrange derivation, proof-carrying interval-tightening E-graph, parametric surface differential geometry, holomorphic complex analysis, self-verified integration, 16-byte SSA tape compiler, interval and dual-number evaluation |
+| **1 ($x$)** | `Abscissa` | Rust | [`engines/abscissa/`](engines/abscissa/src/lib.rs) (`egraph.rs`, `tape.rs`, `diff_geom.rs`, `complex.rs`, `dataset_gen.rs`, `ffi_abi.rs`) | Pratt parser, symbolic differentiation, Euler–Lagrange derivation, proof-carrying interval-tightening E-graph, parametric surface differential geometry, holomorphic complex analysis, self-verified integration, 16-byte SSA tape compiler, branch-free interval WGSL codegen (`emit_wgsl_interval`), interval and dual-number evaluation |
 | **2 ($y$)** | `Ordinate` | Rust | [`engines/ordinate/`](engines/ordinate/src/lib.rs) (`complex_plot.rs`), [`studio/`](studio/index.html) | Certified 2D interval quadtree plotting, Fidget trace-driven spatial tape specialization, complex domain coloring with zero/pole detection, bidirectional damped Levenberg–Marquardt curve manipulation, zero-dependency 5-lab browser studio |
-| **3 ($z$)** | `Applicate` | C++23 | [`engines/applicate/`](engines/applicate/include/cartesian/abi.hpp) (`tape_vm.hpp`, `symplectic.hpp`, `pde_wave2d.hpp`, `pde_maxwell2d.hpp`, `pde_quantum.hpp`, `mesh_export.hpp`) | Zero-copy scalar/dual SSA Tape VM, Störmer–Verlet and Yoshida-4 symplectic integrators, 2D Wave/Klein–Gordon Leapfrog PDE and 2D TMz Maxwell Yee-FDTD solvers with shadow energies, unitary Quantum SSFM, watertight 3D Marching Tetrahedra `.obj`/`.stl` extractor |
-| **4 ($w, t$)** | `Spissitude` | C++23 | [`engines/spissitude/`](engines/spissitude/include/cartesian/spissitude.hpp) (`gr_geodesic.hpp`, `kerr_geodesic.hpp`, `chaos.hpp`) | 6-plane $SO(4)$ Euclidean rotors, $SO(3,1)$ Minkowski boosts, equatorial Schwarzschild and rotating Kerr Boyer–Lindquist geodesics (perihelion precession, photon sphere, frame-dragging), Hénon–Heiles symplectic chaos and Benettin Lyapunov MLE |
-| **5 (Formal)** | `Axioma` | Lean 4.37.1 | [`engines/axioma/Axioma/`](engines/axioma/Axioma.lean) (`RewriteRules.lean`, `CertChecker.lean`, `Interval.lean`, `Calculus.lean`, `YeeFDTD.lean`, `Physics.lean`) | Zero-dependency, zero-`sorry` proof kernel: 22-rule rewrite soundness and `axioma-check` reflection, 4-corner interval multiplication and zero-exclusion, Forward-AD $\equiv$ Symbolic Diff and iterated `diffN`, staggered Yee shadow energy & Courant positivity, SI dimensions, discrete Liouville 2-form and $P/T/PT$ Minkowski invariance |
-| **6 (Latent)** | `Implicate` | PyTorch / C++23 | [`research-ai/`](research-ai/cartesian_ai/model_spec.py), [`engines/implicate-rt/`](engines/implicate-rt/include/cartesian/implicate_rt.hpp) | Tri-modal `CartesiaNet` trained tabula rasa on synthetic engine corpora, 292-token scientific prefix tokenizer with $O(1)$ arity grammar masking, `.ctsn` v1 binary exporter, Python `ctypes` C++23 bridge, and standalone C++23 inference runtime |
+| **3 ($z$)** | `Applicate` | C++23 | [`engines/applicate/`](engines/applicate/include/cartesian/abi.hpp) (`tape_vm.hpp`, `symplectic.hpp`, `pde_wave2d.hpp`, `pde_maxwell2d.hpp`, `pde_rd2d.hpp`, `pde_quantum.hpp`, `mesh_export.hpp`) | Zero-copy scalar/dual SSA Tape VM, Störmer–Verlet and Yoshida-4 symplectic integrators, 2D Klein–Gordon Leapfrog, 2D TMz Maxwell Yee-FDTD, 2D Heat diffusion & Gray–Scott reaction–diffusion, unitary Quantum SSFM, watertight 3D Marching Tetrahedra `.obj`/`.stl` extractor |
+| **4 ($w, t$)** | `Spissitude` | C++23 | [`engines/spissitude/`](engines/spissitude/include/cartesian/spissitude.hpp) (`polytope4d.hpp`, `gr_geodesic.hpp`, `kerr_geodesic.hpp`, `chaos.hpp`) | 6-plane $SO(4)$ Euclidean rotors, $SO(3,1)$ Minkowski boosts, 4D Tesseract/16-Cell Ana–Kata hyperplane slicer ($\chi = 2$), equatorial Schwarzschild and rotating Kerr Boyer–Lindquist geodesics, Hénon–Heiles symplectic chaos and Benettin Lyapunov MLE |
+| **5 (Formal)** | `Axioma` | Lean 4.37.1 | [`engines/axioma/Axioma/`](engines/axioma/Axioma.lean) (`RewriteRules.lean`, `CertChecker.lean`, `Interval.lean`, `Calculus.lean`, `YeeFDTD.lean`, `Relativity.lean`, `Physics.lean`) | Zero-dependency, zero-`sorry` proof kernel (35/35 Lake jobs): 22-rule rewrite soundness and `axioma-check` reflection, 4-corner interval multiplication and zero-exclusion, Forward-AD $\equiv$ Symbolic Diff and `diffN`, staggered Yee shadow energy & Courant positivity, 4D $SO(4)$/Lorentz & palindromic reversibility, SI dimensions, discrete Liouville 2-form |
+| **6 (Latent)** | `Implicate` | PyTorch / C++23 | [`research-ai/`](research-ai/cartesian_ai/model_spec.py), [`engines/implicate-rt/`](engines/implicate-rt/include/cartesian/implicate_rt.hpp) | Tri-modal `CartesiaNet` trained tabula rasa on synthetic engine corpora, 292-token scientific prefix tokenizer with $O(1)$ arity grammar masking, neural+LM constant refinement, `.ctsn` v1 binary exporter, Python `ctypes` C++23 bridge, and KV-cached standalone C++23 inference runtime |
 
 ---
 
@@ -88,16 +88,16 @@ flowchart LR
 
 Numerical kernels in `Applicate` and `Spissitude` are structured around exact geometric invariants rather than generic black-box stepping:
 - **Symplectic Hamiltonians (`symplectic.hpp`):** Separable Hamiltonians $H(q, p) = T(p) + V(q)$ compiled by `Abscissa` execute through Störmer–Verlet (order 2) and Yoshida-4 (order 4) compositions with bounded oscillatory energy error and zero secular drift.
-- **2D Klein–Gordon & 2D TMz Maxwell Yee-FDTD (`pde_wave2d.hpp`, `pde_maxwell2d.hpp`):** Contiguous row-major Leapfrog and staggered Yee-lattice FDTD kernels with strict CFL/Courant checks and exact shadow energy functionals conserved to $\sim 10^{-14}$–$10^{-15}$ on linear fields.
+- **2D Klein–Gordon, Maxwell Yee-FDTD, Heat & Gray–Scott RD (`pde_wave2d.hpp`, `pde_maxwell2d.hpp`, `pde_rd2d.hpp`):** Contiguous row-major Leapfrog, staggered Yee-lattice FDTD, 5-point $O(\Delta x^2)$ diffusion, and reaction–diffusion kernels with CFL/Courant verification and shadow energy functionals conserved to $\sim 10^{-14}$–$10^{-15}$ on linear fields.
 - **Unitary Quantum SSFM (`pde_quantum.hpp`):** Symmetric Strang split-step Fourier evolution preserving $\|\psi\|_2^2 = 1$ to floating-point precision.
-- **Schwarzschild, Rotating Kerr & Chaos (`gr_geodesic.hpp`, `kerr_geodesic.hpp`, `chaos.hpp`):** Equatorial timelike and null geodesics (including prograde/retrograde Kerr photon orbits, frame-dragging capture asymmetry, and Lense–Thirring shifts) alongside 2-DOF Hénon–Heiles variational Benettin MLE estimation.
+- **4D Ana–Kata Geometry, Schwarzschild, Rotating Kerr & Chaos (`polytope4d.hpp`, `gr_geodesic.hpp`, `kerr_geodesic.hpp`, `chaos.hpp`):** Exact 4D Tesseract and 16-Cell hyperplane cross-section slicing ($\chi = 2$), equatorial Schwarzschild and Kerr geodesics (prograde/retrograde photon orbits, frame-dragging capture asymmetry, Lense–Thirring shifts), and Hénon–Heiles variational Benettin MLE estimation.
 - **3D Implicit Surface Extraction (`mesh_export.hpp`):** Conforming 6-tetrahedra Kuhn Marching Tetrahedra over zero-copy `CartesianTapeView` fields with Illinois root refinement and exact dual-AD outward normals.
 
 ---
 
 ## Formal Verification
 
-All modules in [`engines/axioma/Axioma/`](engines/axioma/Axioma.lean) compile under `leanprover/lean4:v4.37.1` (32/32 Lake build jobs) with zero external dependencies and zero `sorry` or `admit` terms (enforced in CI):
+All modules in [`engines/axioma/Axioma/`](engines/axioma/Axioma.lean) compile under `leanprover/lean4:v4.37.1` (35/35 Lake build jobs) with zero external dependencies and zero `sorry` or `admit` terms (enforced in CI):
 
 | Module | Verified Declarations | Property |
 | :--- | :--- | :--- |
@@ -106,6 +106,7 @@ All modules in [`engines/axioma/Axioma/`](engines/axioma/Axioma.lean) compile un
 | `Interval.lean` | `IInterval.{add,sub,neg,mul,zero_excluded}_sound` | Inclusion soundness (including 4-corner multiplication) and certified zero-set tile pruning |
 | `Calculus.lean` | `dualEval_val_eq_eval`, `dualEval_der_eq_diff_eval`, `diff_add_eval`, `diff_mul_eval`, `diffN_preserves_isPoly`, `dualEval_der_diffN_eq` | Constructive equivalence of forward-mode dual-number AD and symbolic differentiation (including iterated $k$-th order `diffN`) on `AExpr.IsPoly` |
 | `YeeFDTD.lean` | `yeeStep_n_preserves_shadowH`, `yeeStep_det_one`, `yeeShadowH_courant_decomposition`, `yeeShadowH_nonneg_of_courant`, `syncYeeStep_n_preserves_shadowH` | Exact staggered Yee and Velocity-Verlet shadow Hamiltonian conservation, symplectic area preservation (`det = 1`), and discrete Courant stability positivity ($h^2 k \le 4 \implies H_{\mathrm{shadow}} \ge 0$) |
+| `Relativity.lean` | `rot4_three_plane_preserves_euclideanNormSq`, `rot4XY_ZW_comm`, `lorentzBoost4X_preserves_minkowskiNormSq`, `lorentzBoost4X_preserves_minkowskiDot`, `compose_palindromic_reversible` | 13 theorems proving 4D $SO(4)$ planar/3-plane norm preservation, 2D/4D hyperbolic Lorentz boost interval & inner-product invariance, and palindromic symmetric integrator time-reversibility |
 | `Physics.lean` | `invariant_preserved_n_steps`, `leapfrogStep_n_preserves_symplecticForm`, `leapfrogStep_exact_time_reversal`, `minkowskiNormSq_invariant_*` | SI dimensional types, discrete Liouville area conservation, exact time-reversal return, and 4D $P/T/PT$ ($\mathbb{Z}_2 \times \mathbb{Z}_2$) Minkowski invariance |
 
 ---
@@ -122,12 +123,13 @@ All figures below come directly from deterministic benchmark runs archived in [`
 | **Zero-Copy SSA Tape, DiffGeom & Complex Analysis** | C++23 7.55 M evals/s (1.20× vs Rust, 0.0 parity err); DiffGeom $|K-K^*| \le 5.55\times 10^{-16}$; Complex Arg. Principle $\le 1.78\times 10^{-15}$, $128^2$ plot up to 4.94 Mpx/s | [`rust_and_lean_benchmarks.json`](benchmarks/results/rust_and_lean_benchmarks.json) |
 | **Symplectic Convergence** (Pendulum, $10^5$ steps) | Yoshida-4 empirical order 3.99999 (Verlet 2.00002); 40× lower max drift than RK4 at $\Delta t=0.04$; $1.93\times 10^{-11}$ drift at $\Delta t=0.005$ | [`cpp_physics_benchmarks.json`](benchmarks/results/cpp_physics_benchmarks.json) |
 | **2D Klein–Gordon, Maxwell Yee-FDTD & Quantum SSFM** | KG 287.69 M cell-ups/s (shadow drift $1.62\times 10^{-14}$); Maxwell $\mathrm{TM}_{11}$ 231.81 M cell-ups/s (shadow drift $6.77\times 10^{-15}$); SSFM norm drift $4.45\times 10^{-12}$ | [`cpp_physics_benchmarks.json`](benchmarks/results/cpp_physics_benchmarks.json) |
+| **4D Ana–Kata Polytopes, 2D Heat & Gray–Scott RD** | 5 watertight $\chi=2$ slices in 183.66 µs ($SO(4)$ drift $\le 8.88\times 10^{-16}$); Heat $O(\Delta x^2)$ order 2.0018 (955.78 M cell-ups/s); Gray–Scott 148.01 M cell-ups/s | [`wave10_physics_geometry_bench.json`](benchmarks/results/wave10_physics_geometry_bench.json) |
 | **Schwarzschild, Rotating Kerr & Hénon–Heiles Chaos** | Schwarzschild photon sphere 0.0 radius drift ($1.33\times 10^{-15}$); Kerr ($a=0.9M$) frame-dragging capture asymmetry & 3PN Lense–Thirring 0.14%; Hénon–Heiles MLE $3.27\times 10^{-5}$ vs $0.0993$ | [`cpp_physics_benchmarks.json`](benchmarks/results/cpp_physics_benchmarks.json) |
 | **3D Marching Tetrahedra Meshing** (`mesh_export.hpp`) | Watertight manifolds: Sphere ($\chi=2$, 9.02 ms, area err 0.088%, $\min \mathbf{n}\cdot\hat{\mathbf{v}}=1.000000$); Torus ($\chi=0$, 14.22 ms, area err 0.087%) | [`cpp_physics_benchmarks.json`](benchmarks/results/cpp_physics_benchmarks.json) |
-| **$O(1)$ Grammar Masking & Native `.ctsn` RT** | Syntactic validity 0.05% (unmasked) → 100.00% (masked, 7.12 µs/step); 2.59× token compression; C++23 `implicate-rt` 20/20 valid at 2.40 ms/tok | [`implicate_ablation.json`](benchmarks/results/implicate_ablation.json) |
-| **`Cartesian-SR-Bench` Closed-Loop Suite** (24 problems, ±25% perturb) | 24/24 grammar valid and exact constant recovery; mean $R^2$: -2.3835 → 1.0000; max RMSE $1.69\times 10^{-12}$ in 5.38 LM iters (11.09 ms) | [`closed_loop_eval.json`](benchmarks/results/closed_loop_eval.json) |
-| **Controlled NVIDIA L4 (`bf16`) Scaling (`v0` 20k vs. `v1` 200k Regularized)** (35.28M params) | `v0` (20k, drop 0.05): best val loss 0.5602, final 1.8094 (overfit), val tok acc 83.53%, beam overlap 56.39%, exact match 3.125%. `v1` (200k, drop 0.15, wd 0.05, 25k steps): best val loss 0.2959 (-47.19%), final 0.2997 (-83.44%), val tok acc 90.40%, beam overlap 85.90% (+29.50 pp), exact match 34.375% (11.0×), 100.0% valid ASTs | [`l4_training_snapshot.json`](benchmarks/results/l4_training_snapshot.json), [`l4_v1_200k_snapshot.json`](benchmarks/results/l4_v1_200k_snapshot.json), [`l4_v1_200k_eval_report.json`](benchmarks/results/l4_v1_200k_eval_report.json) |
-| **Native C++23 `.ctsn` Inference on L4-Trained Weights** (`v0` & `v1`, 35.28M) | Exported `cartesia_v0_l4.ctsn` & `cartesia_v1_l4.ctsn` (265 tensors, 135.01 MB) loaded and decoded with `valid_ast=1` in standalone C++23 `implicate-rt` (`v0`: 12 tok, 214.73 ms/tok; `v1`: 26 tok, 380.56 ms/tok CPU) | [`l4_native_rt_report.json`](benchmarks/results/l4_native_rt_report.json), [`l4_v1_200k_native_rt_report.json`](benchmarks/results/l4_v1_200k_native_rt_report.json) |
+| **$O(1)$ Grammar Masking & `Cartesian-SR-Bench`** | Syntactic validity 0.05% (unmasked) → 100.00% (masked, 7.12 µs/step); 2.59× compression; SR-Bench 24/24 exact recovery ($R^2$: -2.3835 → 1.0000, max RMSE $1.69\times 10^{-12}$) | [`implicate_ablation.json`](benchmarks/results/implicate_ablation.json), [`closed_loop_eval.json`](benchmarks/results/closed_loop_eval.json) |
+| **Controlled NVIDIA L4 (`bf16`) Scaling (`v0` 20k vs. `v1` 200k)** (35.28M) | `v0` (20k): best val 0.5602, final 1.8094, beam overlap 56.39%, EM 3.125%. `v1` (200k, drop 0.15, wd 0.05): best val 0.2959 (-47.19%), final 0.2997 (-83.44%), val tok acc 90.40%, beam overlap 85.90%, EM 34.375% (11.0×), 100.0% valid | [`l4_training_snapshot.json`](benchmarks/results/l4_training_snapshot.json), [`l4_v1_200k_snapshot.json`](benchmarks/results/l4_v1_200k_snapshot.json), [`l4_v1_200k_eval_report.json`](benchmarks/results/l4_v1_200k_eval_report.json) |
+| **End-to-End Trained `CartesiaNet-v1` + LM Refinement** ($B=3, N=64$) | 100.0% valid ASTs, 96.88% exact skeleton match (100% on `explicit_1d`), continuous median RMSE $5.78\times 10^{-3} \to 3.0\times 10^{-6}$ (1,927× reduction), high-precision recovery 73.44% → 90.62% (`implicit_2d`: 41.67% → 75.00%) in 14.03 ms | [`l4_v1_neural_lm_ablation.json`](benchmarks/results/l4_v1_neural_lm_ablation.json) |
+| **KV-Cached Native C++23 `.ctsn` Runtime** (`cartesia_v1_l4.ctsn`, 35.28M) | Uncached 9,762.43 ms (406.77 ms/tok) → KV-Cached 969.44 ms (40.39 ms/tok CPU): **10.07×** bit-exact speedup (`max_abs_logit_diff = 0.0`, `tokens_identical = true`, `valid_ast = true`) | [`l4_v1_kvcache_bench.json`](benchmarks/results/l4_v1_kvcache_bench.json) |
 
 ### Vector Benchmark Figures
 
@@ -136,10 +138,8 @@ All figures below come directly from deterministic benchmark runs archived in [`
 | [<img src="paper/figures/fig1_symplectic_convergence.svg" alt="Symplectic Convergence" width="100%" />](paper/figures/fig1_symplectic_convergence.svg) | [<img src="paper/figures/fig2_egraph_fidget_ablation.svg" alt="E-Graph and Fidget Ablation" width="100%" />](paper/figures/fig2_egraph_fidget_ablation.svg) |
 | **GR Invariants & Lyapunov Chaos** | **$O(1)$ Grammar Masking & Tokenization** |
 | [<img src="paper/figures/fig3_gr_and_chaos.svg" alt="GR and Chaos" width="100%" />](paper/figures/fig3_gr_and_chaos.svg) | [<img src="paper/figures/fig4_implicate_grammar_ablation.svg" alt="Implicate Grammar Ablation" width="100%" />](paper/figures/fig4_implicate_grammar_ablation.svg) |
-
-<p align="center">
-  <a href="paper/figures/fig5_l4_training_and_em_kerr.svg"><img src="paper/figures/fig5_l4_training_and_em_kerr.svg" alt="Controlled NVIDIA L4 v0 vs v1 Scaling and Maxwell/Kerr Verification" width="75%" /></a>
-</p>
+| **Controlled L4 `v0` vs `v1` Scaling & Maxwell/Kerr** | **End-to-End Neural+LM & 10.07× KV-Cache Runtime** |
+| [<img src="paper/figures/fig5_l4_training_and_em_kerr.svg" alt="Controlled NVIDIA L4 v0 vs v1 Scaling and Maxwell/Kerr Verification" width="100%" />](paper/figures/fig5_l4_training_and_em_kerr.svg) | [<img src="paper/figures/fig6_neural_lm_and_kvcache.svg" alt="End-to-End Neural plus LM Ablation and C++23 KV-Cache Speedup" width="100%" />](paper/figures/fig6_neural_lm_and_kvcache.svg) |
 
 ---
 
@@ -153,6 +153,7 @@ All figures below come directly from deterministic benchmark runs archived in [`
   - [`02_train_implicate_physics_pde.ipynb`](research-ai/notebooks/02_train_implicate_physics_pde.ipynb) ([Colab](https://colab.research.google.com/drive/1pSUi7-g9qWF5Nqb13flqmwJR7Nfy350-)) — PDE/Hamiltonian discovery training and `.ctsn` export
   - [`03_l4_full_training_and_eval.ipynb`](research-ai/notebooks/03_l4_full_training_and_eval.ipynb) ([Colab](https://colab.research.google.com/drive/1CXlX0rzQb65S-qw-wsc9jY3j_X_GTYBl)) — NVIDIA L4 (`bf16`) 20k-sample training, `Cartesian-SR-Bench` evaluation, and C++23 `implicate-rt` verification
   - [`04_l4_v1_scale_200k.ipynb`](research-ai/notebooks/04_l4_v1_scale_200k.ipynb) ([Colab](https://colab.research.google.com/drive/1LkSIJehNwfpSk_pjwLkr845Ty3zycvFg)) — Regularized 200k-sample NVIDIA L4 (`bf16`, `dropout=0.15`, `weight_decay=0.05`) scaling run and `.ctsn` export
+  - [`05_l4_v2_disambiguated_300k.ipynb`](research-ai/notebooks/05_l4_v2_disambiguated_300k.ipynb) ([Colab](https://colab.research.google.com/drive/1tmrpXxj6FKZPDUN43thMw401FxC8G-wN)) — Task-disambiguated (`<TASK:SYMBOLIC_DIFF>`) 300k-sample NVIDIA L4 (`bf16`) run, Neural+LM ablation, and KV-cached C++23 benchmark
 
 ---
 
@@ -173,7 +174,7 @@ cmake --build build -j$(nproc)
 ctest --test-dir build --output-on-failure
 ./build/engines/applicate/bench_physics
 
-# Lean 4.37.1 formal kernel (29/29 jobs, 0 sorry)
+# Lean 4.37.1 formal kernel (35/35 jobs, 0 sorry)
 (cd engines/axioma && lake build)
 
 # Rust symbolic/visual engines, 6-axis CLI, and Rust+Lean benchmark suite

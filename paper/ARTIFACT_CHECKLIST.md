@@ -54,6 +54,7 @@ rg '\b(sorry|admit)\b' engines/axioma/Axioma/ engines/axioma/Main.lean
 | 2D quadratic form & 4D Euclidean/Minkowski $P, T, PT$ invariance | `engines/axioma/Axioma/Physics.lean` | `minkowskiNormSq_invariant_parity`, `minkowskiNormSq_invariant_timeReversal`, `minkowskiNormSq_invariant_parityTime`, `minkowskiDot_invariant_*`, `euclideanNormSq4D_invariant_*` |
 | Forward-Mode Dual-Number AD $\equiv$ Symbolic Differentiation & Higher-Order `diffN` | `engines/axioma/Axioma/Calculus.lean` | `dualEval_val_eq_eval`, `dualEval_der_eq_diff_eval`, `diff_add_eval`, `diff_mul_eval`, `diffN_preserves_isPoly`, `dualEval_der_diffN_eq` |
 | Staggered Yee / Leapfrog Shadow Hamiltonian Conservation & Courant Positivity | `engines/axioma/Axioma/YeeFDTD.lean` | `yeeStep_n_preserves_shadowH`, `yeeStep_det_one`, `yeeShadowH_courant_decomposition`, `yeeShadowH_nonneg_of_courant`, `syncYeeStep_n_preserves_shadowH` |
+| 4D $SO(4)$ Rotations, Hyperbolic Lorentz Boosts & Palindromic Time-Reversibility | `engines/axioma/Axioma/Relativity.lean` | `rot4_three_plane_preserves_euclideanNormSq`, `rot4XY_ZW_comm`, `lorentzBoost2D_preserves_minkowski`, `lorentzBoost4X_preserves_minkowski{NormSq,Dot}`, `compose_palindromic_reversible` |
 
 ---
 
@@ -70,14 +71,15 @@ Every number and plot reported in Section 6 of `paper/cartesian_paper.tex` is ge
 | **Table 5 & Fig. 4:** $O(1)$ Grammar-Masking Ablation, 292-Token Efficiency, Synthetic Factory Throughput & Native C++23 `.ctsn` Runtime | `python3 research-ai/cartesian_ai/bench_ai.py` & `ctest --test-dir build -R implicate_rt_suite` | `benchmarks/results/implicate_ablation.json`, `paper/figures/fig4_implicate_grammar_ablation.svg` |
 | **Table 6:** 24-Problem Held-Out `Cartesian-SR-Bench` Closed-Loop Grammar & LM Constant Recovery | `python3 research-ai/cartesian_ai/eval_closed_loop.py` | `benchmarks/cartesian_sr_bench.json`, `benchmarks/results/closed_loop_eval.json` |
 | **Table 7 & Fig. 5:** 2D Maxwell Yee-FDTD, Rotating Kerr Frame-Dragging, 3D Marching Tetrahedra, DiffGeom/Complex Analysis, Controlled 35.28M `v0` (20k) vs. `v1` (200k Regularized) L4 Scaling & Native C++23 `.ctsn` Verification | `./build/engines/applicate/bench_physics`, `cargo run --release -p cartesian-cli --bin cartesian_bench`, `python3 research-ai/cartesian_ai/pull_l4_results.py`, `export_native.py` & `test_implicate_rt --load` | `benchmarks/results/{cpp_physics_benchmarks,rust_and_lean_benchmarks,l4_training_snapshot,l4_eval_report,l4_native_rt_report,l4_v1_200k_snapshot,l4_v1_200k_eval_report,l4_v1_200k_native_rt_report}.json`, `paper/figures/fig5_l4_training_and_em_kerr.svg` |
-| **All 5 Publication Vector Figures (`paper/figures/fig1..fig5*.svg`)** | `python3 benchmarks/generate_figures.py` | XML-validated SVG figures rendered strictly from `benchmarks/results/*.json` |
+| **Table 8 & Fig. 6:** End-to-End Trained `CartesiaNet-v1` Neural Beam + LM Ablation, 10.07× Bit-Exact C++23 KV-Cache Benchmark, 4D Ana–Kata Polytope Slicing, 2D Heat $O(\Delta x^2)$ & Gray–Scott RD, Interval WGSL Codegen | `python3 research-ai/cartesian_ai/eval_neural_plus_lm.py`, `./build/engines/implicate-rt/test_implicate_rt --bench-kv ...`, `./build/engines/applicate/bench_wave10`, `cargo test -p abscissa wgsl` | `benchmarks/results/{l4_v1_neural_lm_ablation,l4_v1_kvcache_bench,wave10_physics_geometry_bench}.json`, `paper/figures/fig6_neural_lm_and_kvcache.svg` |
+| **All 6 Publication Vector Figures (`paper/figures/fig1..fig6*.svg`)** | `python3 benchmarks/generate_figures.py` | XML-validated SVG figures rendered strictly from `benchmarks/results/*.json` |
 
 ---
 
 ## 5. Additional Reproducibility and Provenance Checks
 
-- **Synthetic Training Provenance:** Confirm `pretrained_weights: null` in `research-ai/configs/implicate_v0_nano.yaml`, `implicate_v0_l4.yaml`, and `implicate_v1_l4_regularized.yaml`; `train.py --dry-run` verifies random initialization and 100.0% grammar-masked validity.
-- **Cross-Language ABI & `.ctsn` Parity:**
+- **Synthetic Training Provenance:** Confirm `pretrained_weights: null` in `research-ai/configs/implicate_v0_nano.yaml`, `implicate_v0_l4.yaml`, `implicate_v1_l4_regularized.yaml`, and `implicate_v2_l4_disambiguated.yaml`; `train.py --dry-run` verifies random initialization and 100.0% grammar-masked validity.
+- **Cross-Language ABI & `.ctsn` KV-Cache Parity:**
   - `python3 research-ai/cartesian_ai/native_bridge.py --self-test`
   - `python3 research-ai/cartesian_ai/export_native.py --self-test`
   - `ctest --test-dir build -R implicate_rt_suite --output-on-failure`
@@ -88,7 +90,7 @@ Every number and plot reported in Section 6 of `paper/cartesian_paper.tex` is ge
   - `python3 research-ai/cartesian_ai/pull_l4_results.py`
   - `python3 benchmarks/generate_figures.py`
 - **Google Drive Storage Vault (`/Cartesian/`, Folder ID `1ZOnzgUAOw-AEErVlasBLVEhR6a5zNPS-`):**
-  - Colab notebooks (`/Cartesian/notebooks/`): `00_cartesian_colab_bootstrap.ipynb`, `01_train_implicate_nano.ipynb` (`1h7hYNTvfFtbe3TMBi-uHSgrwHOrhwini`), `02_train_implicate_physics_pde.ipynb` (`1pSUi7-g9qWF5Nqb13flqmwJR7Nfy350-`), `03_l4_full_training_and_eval.ipynb` (`1CXlX0rzQb65S-qw-wsc9jY3j_X_GTYBl`), `04_l4_v1_scale_200k.ipynb` (`1LkSIJehNwfpSk_pjwLkr845Ty3zycvFg`).
+  - Colab notebooks (`/Cartesian/notebooks/`): `00_cartesian_colab_bootstrap.ipynb`, `01_train_implicate_nano.ipynb` (`1h7hYNTvfFtbe3TMBi-uHSgrwHOrhwini`), `02_train_implicate_physics_pde.ipynb` (`1pSUi7-g9qWF5Nqb13flqmwJR7Nfy350-`), `03_l4_full_training_and_eval.ipynb` (`1CXlX0rzQb65S-qw-wsc9jY3j_X_GTYBl`), `04_l4_v1_scale_200k.ipynb` (`1LkSIJehNwfpSk_pjwLkr845Ty3zycvFg`), `05_l4_v2_disambiguated_300k.ipynb` (`1tmrpXxj6FKZPDUN43thMw401FxC8G-wN`).
   - Datasets (`/Cartesian/datasets/`): `math_symbolic_v0_5k/` (`1-DsfpZvI4ItecrVz897HpPDK8Y0uyCon`), `l4_multitask_v1/` (`1O_qyASbpnwWlnd4Jn4VBBu8SeBQCG83N`, 20 shards), `l4_multitask_v1_200k/` (`1fqsX_ZW_OFU-Y_MU_gnTfAVmTgrel-RX`, 40 shards).
   - Completed L4 Runs (`/Cartesian/runs/`):
     - `l4_implicate_v1/` (`1ZCQdqn2bGqU5CZr9WVslrOiVmJGJzbfx`): `best.pt`, `latest.pt`, `run_state.json`, `metrics.jsonl` (`14WZ0Y112kwCWNnIYZnHmuOqDnBtFiAhg`), `l4_eval_report.json` (`1oSVDB7OwD1gtiFWr8cAAc6l7BHxNXRpc`), `closed_loop_sr_bench_eval.json` (`1sv7YHWMHUye2MeNNfbRzfXEeWT6VRggO`).
