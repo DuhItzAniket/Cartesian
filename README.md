@@ -134,6 +134,8 @@ All figures below come directly from deterministic benchmark runs archived in [`
 | **End-to-End Trained `CartesiaNet` + LM Refinement** (`v1` & `v2`, $B=3, N=64$) | `v1`: 96.88% skeleton match, continuous median RMSE $5.78\times 10^{-3} \to 3.0\times 10^{-6}$ (1,927×), HP 73.44% → 90.62%. `v2` (300k disambig): 100% `explicit_1d` skeleton (0 aliasing), continuous RMSE $1.35\times 10^{-2} \to 5.0\times 10^{-6}$ (2,693×), 100% post-LM HP on `explicit_1d` & `symbolic_diff` | [`l4_v1_neural_lm_ablation.json`](benchmarks/results/l4_v1_neural_lm_ablation.json), [`l4_v2_300k_neural_lm_ablation.json`](benchmarks/results/l4_v2_300k_neural_lm_ablation.json) |
 | **INT8 KV-Cache & Native Beam Search (`cartesia_v2_l4.ctsn`, 35.28M)** | RAM 134.99 → **34.47 MB** (**3.92×**); greedy 9,867.50 → **422.21 ms** (**17.59 ms/tok**, **23.37×** vs uncached, **2.39×** vs FP32 KV, cos 0.999985); native C++23 `B=3` beam 2,210.96 → **653.36 ms** (**3.38×**, `valid_ast=1`) | [`wave12_implicate_rt_prover_bench.json`](benchmarks/results/wave12_implicate_rt_prover_bench.json), [`l4_v2_300k_kvcache_bench.json`](benchmarks/results/l4_v2_300k_kvcache_bench.json) |
 | **`MiniF2F-Cartesian` Live Lean 4 Proof Search** (24 obligations + 6 adv.) | `pass@1` 10/24 (41.67%) → **`pass@8` 22/24 (91.67%)** (+50.00 pp); mean verify 310.45 ms; **100.0%** Lean-kernel soundness (0/6 false positives) | [`wave12_implicate_rt_prover_bench.json`](benchmarks/results/wave12_implicate_rt_prover_bench.json) |
+| **`Implicit-1K` & PDEBench-OOD (24 Regimes)** (`bench_implicit1k`, `bench_pdebench_ood`) | `Implicit-1K`: 0/1,000 missed, 0/200 zero-sign-change FN, 8,467 curves/s IA, -43.00% correlated cells (AA); PDEBench-OOD: Heat2D 1,024.28 M/s ($6.34\times 10^{-5}$), NS2D $Re\in[5,200]$ ($1.61\times 10^{-4}$, div $\le 1.28\times 10^{-15}$), Maxwell shadow $1.02\times 10^{-14}$ | [`wave13_community_benchmarks.json`](benchmarks/results/wave13_community_benchmarks.json) |
+| **AI Feynman-30 SR, Rust 19k/s Exporter, Lean Factory & Studio Server** | AI Feynman-30: 30/30 clean ($R^2=1.000000$, 745 µs) & 30/30 1%-noisy ($R^2=0.999991$, 2.13 ms); Rust exporter 19,069.61 samples/s (10M in 8.74 min); Lean factory 100/100 verified at 112.09 proofs/s; `studio/server.py` 4/4 HTTP 200 (2.74–25.47 ms) | [`wave13_feynman_prover_workstation.json`](benchmarks/results/wave13_feynman_prover_workstation.json), [`wave13_community_benchmarks.json`](benchmarks/results/wave13_community_benchmarks.json) |
 
 ### Vector Benchmark Figures
 
@@ -144,17 +146,15 @@ All figures below come directly from deterministic benchmark runs archived in [`
 | [<img src="paper/figures/fig3_gr_and_chaos.svg" alt="GR and Chaos" width="100%" />](paper/figures/fig3_gr_and_chaos.svg) | [<img src="paper/figures/fig4_implicate_grammar_ablation.svg" alt="Implicate Grammar Ablation" width="100%" />](paper/figures/fig4_implicate_grammar_ablation.svg) |
 | **3-Stage L4 `v0→v1→v2` Scaling & Maxwell/Kerr** | **End-to-End Neural+LM & 10.61× KV-Cache Runtime** |
 | [<img src="paper/figures/fig5_l4_training_and_em_kerr.svg" alt="3-Stage NVIDIA L4 v0 to v1 to v2 Scaling and Maxwell/Kerr Verification" width="100%" />](paper/figures/fig5_l4_training_and_em_kerr.svg) | [<img src="paper/figures/fig6_neural_lm_and_kvcache.svg" alt="End-to-End Neural plus LM Ablation and C++23 KV-Cache Speedup" width="100%" />](paper/figures/fig6_neural_lm_and_kvcache.svg) |
-
-<p align="center">
-  <a href="paper/figures/fig7_affine_ns2d_and_prover.svg"><img src="paper/figures/fig7_affine_ns2d_and_prover.svg" alt="Affine Arithmetic, 2D Navier-Stokes Taylor-Green, INT8 KV-Cache Beam Search, and MiniF2F-Cartesian Lean 4 Prover" width="75%" /></a>
-</p>
+| **Affine Arithmetic, Navier–Stokes, INT8 Beam & Prover** | **Implicit-1K, PDEBench-OOD, AI Feynman-30 & Workstation** |
+| [<img src="paper/figures/fig7_affine_ns2d_and_prover.svg" alt="Affine Arithmetic, 2D Navier-Stokes Taylor-Green, INT8 KV-Cache Beam Search, and MiniF2F-Cartesian Lean 4 Prover" width="100%" />](paper/figures/fig7_affine_ns2d_and_prover.svg) | [<img src="paper/figures/fig8_community_benchmarks_and_workstation.svg" alt="Implicit-1K, PDEBench-OOD, AI Feynman-30, and Unified Native Workstation Server" width="100%" />](paper/figures/fig8_community_benchmarks_and_workstation.svg) |
 
 ---
 
 ## Symbolic Discovery and Studio
 
-- **Browser Studio ([`studio/index.html`](studio/index.html)):** Standalone HTML/CSS/Canvas application with no build step covering six interactive laboratories: (1) Certified 2D Interval Quadtree Plotter, (2) Bidirectional Grab-and-Bend LM Parameter Solver, (3) Symplectic vs. Euler Pendulum Phase Space, (4) Schwarzschild & Rotating Kerr Black Hole Raytracer + Hénon–Heiles Poincaré/MLE Explorer, (5) Holomorphic Complex Domain Coloring with Zero/Pole Detection, and (6) 4D Ana–Kata Polytope Slicer (`SO(4)` rotations + $w_0$ hyperplane cross-sections) & Freehand Sketch Pad (`N=64` arc-length resampling + `64×64` raster preview + `CartesiaNet` JSON export).
-- **Training & Storage Split ([`docs/DRIVE_VAULT.md`](docs/DRIVE_VAULT.md)):** Source code, formal proofs, configurations, and lightweight benchmarks remain in GitHub; sharded synthetic corpora, resumable Colab checkpoints, and exported `.ctsn` model files reside in Google Drive (`/Cartesian/`).
+- **Unified Native Workstation ([`studio/server.py`](studio/server.py) & [`studio/index.html`](studio/index.html)):** Launch `python3 studio/server.py --port 8765` to serve the zero-build 6-Lab browser Studio alongside 4 live native REST endpoints backed by compiled Rust, C++23, and Lean 4 binaries (`GET /api/health`, `POST /api/verify-rewrite`, `POST /api/eval-expr`, `POST /api/infer-sketch`). Labs cover: (1) Certified 2D Interval Quadtree Plotter, (2) Bidirectional Grab-and-Bend LM Parameter Solver, (3) Symplectic vs. Euler Pendulum Phase Space, (4) Schwarzschild & Rotating Kerr Black Hole Raytracer + Hénon–Heiles Poincaré/MLE Explorer, (5) Holomorphic Complex Domain Coloring with Zero/Pole Detection, and (6) 4D Ana–Kata Polytope Slicer & Freehand Sketch Pad (`N=64` arc-length resampling + `64×64` raster preview + `CartesiaNet` JSON export).
+- **Training & Storage Split ([`docs/DRIVE_VAULT.md`](docs/DRIVE_VAULT.md)):** Source code, formal proofs, configurations, and lightweight benchmarks remain in GitHub; sharded synthetic corpora, resumable Colab checkpoints, compiled paper PDFs, and exported `.ctsn` model files reside in Google Drive (`/Cartesian/`).
 - **Colab Notebooks:**
   - [`00_cartesian_colab_bootstrap.ipynb`](research-ai/notebooks/00_cartesian_colab_bootstrap.ipynb) — Storage vault initialization
   - [`01_train_implicate_nano.ipynb`](research-ai/notebooks/01_train_implicate_nano.ipynb) ([Colab](https://colab.research.google.com/drive/1h7hYNTvfFtbe3TMBi-uHSgrwHOrhwini)) — `CartesiaNet-v0` Nano training
@@ -162,15 +162,22 @@ All figures below come directly from deterministic benchmark runs archived in [`
   - [`03_l4_full_training_and_eval.ipynb`](research-ai/notebooks/03_l4_full_training_and_eval.ipynb) ([Colab](https://colab.research.google.com/drive/1CXlX0rzQb65S-qw-wsc9jY3j_X_GTYBl)) — NVIDIA L4 (`bf16`) 20k-sample training, `Cartesian-SR-Bench` evaluation, and C++23 `implicate-rt` verification
   - [`04_l4_v1_scale_200k.ipynb`](research-ai/notebooks/04_l4_v1_scale_200k.ipynb) ([Colab](https://colab.research.google.com/drive/1LkSIJehNwfpSk_pjwLkr845Ty3zycvFg)) — Regularized 200k-sample NVIDIA L4 (`bf16`, `dropout=0.15`, `weight_decay=0.05`) scaling run and `.ctsn` export
   - [`05_l4_v2_disambiguated_300k.ipynb`](research-ai/notebooks/05_l4_v2_disambiguated_300k.ipynb) ([Colab](https://colab.research.google.com/drive/1tmrpXxj6FKZPDUN43thMw401FxC8G-wN)) — Task-disambiguated (`<TASK:SYMBOLIC_DIFF>`) 300k-sample NVIDIA L4 (`bf16`) run, Neural+LM ablation, and KV-cached C++23 benchmark
+  - [`06_l4_implicate_physics_45m.ipynb`](research-ai/notebooks/06_l4_implicate_physics_45m.ipynb) ([Colab](https://colab.research.google.com/drive/1S9urZi9VUvpVNYZ9_ToztlMUBFhbODzs)) — 46.29M-parameter Physics & Multi-Task NVIDIA L4 (`bf16`) run (`120k` PDE + `80k` math) with INT8/Beam `.ctsn` verification
 
 ---
 
 ## Quickstart
 
-Run the single-command Paper v5 reproducibility driver across C++23, Lean 4, Rust, Python, all 7 vector figures, and Studio:
+Run the single-command Paper v6 reproducibility driver across C++23, Lean 4, Rust, Python, all 8 vector figures, and the unified Studio server:
 
 ```bash
 ./scripts/reproduce_paper.sh
+
+# Compile camera-ready Paper v6 PDF (20 pages, 8 vector figures) + arXiv tarball:
+./paper/build_pdf.sh --out-dir /tmp/cartesian_paper_dist
+
+# Launch the Unified Native Workstation (6-Lab Studio + live Rust/C++23/Lean 4 REST API):
+python3 studio/server.py --port 8765
 ```
 
 Individual component verification and benchmark reproduction:
@@ -185,17 +192,14 @@ ctest --test-dir build --output-on-failure
 # Lean 4.37.1 formal kernel (38/38 jobs, 28 rewrite rules, 0 sorry)
 (cd engines/axioma && lake build)
 
-# Rust symbolic/visual engines (29/29 tests), 6-axis CLI, and benchmarks
+# Rust symbolic/visual engines (30/30 tests), 6-axis CLI, Implicit-1K, and 19k/s exporter
 cargo test --workspace
 cargo run -p cartesian-cli
-cargo run --release -p cartesian-cli --bin cartesian_bench
+cargo run --release -p cartesian-cli -- export-dataset --num-samples 50000 --out /tmp/dataset.jsonl
 
-# Python symbolic factories, closed-loop SR-Bench, MiniF2F-Cartesian prover, and SVG figures
-python3 research-ai/cartesian_ai/tokenizer.py
-python3 research-ai/cartesian_ai/data_factory.py --smoke-test
-python3 research-ai/cartesian_ai/pde_data.py --smoke-test
-python3 research-ai/cartesian_ai/export_native.py --self-test
-python3 research-ai/cartesian_ai/eval_closed_loop.py
+# Python symbolic factories, AI Feynman-30, Lean proof factory, and 8 SVG figures
+python3 research-ai/cartesian_ai/feynman_bench.py
+python3 research-ai/cartesian_ai/lean_proof_factory.py --smoke-test
 python3 research-ai/cartesian_ai/lean_prover_bench.py
 python3 benchmarks/generate_figures.py
 ```

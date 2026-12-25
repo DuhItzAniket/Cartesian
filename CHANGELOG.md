@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.5.0-alpha] — 2026-12-25
+
+Fifth alpha milestone completing Wave 13 (`#52`–`#55`), closing Milestones **M0–M4**, and delivering the compiled 20-page camera-ready **Paper v6 PDF** + arXiv source bundle: 46.29M Physics L4 Colab pipeline, `Implicit-1K` certified 2D suite, 24-regime PDEBench-OOD sweep, AI Feynman-30 SR suite, 19k/s Rust dataset exporter, live Lean 4 proof-tree factory, and Unified Native Workstation Server.
+
+### Added
+- **46.29M-Parameter Physics L4 Training Config & Colab Pipeline ([#52](https://github.com/DuhItzAniket/Cartesian/pull/52), `61c6be1`):** Added `research-ai/configs/implicate_v1_physics_45m.yaml` (`46,286,336` params, `d_model=512`, `disambiguate_tasks: true`) and `research-ai/notebooks/06_l4_implicate_physics_45m.ipynb` (Drive `1S9urZi9VUvpVNYZ9_ToztlMUBFhbODzs`).
+- **`Implicit-1K`, 24-Regime PDEBench-OOD & 19k/s Rust Dataset Exporter ([#53](https://github.com/DuhItzAniket/Cartesian/pull/53), `95a8471`):** Added `bench_implicit1k.rs` (`0/1,000` missed, `0/200` zero-sign-change FN, `8,467 curves/s` IA, `-43.00%` correlated boundary cells), `cartesian-cli export-dataset` (`19,069.61 samples/s`, 30/30 Rust tests), `bench_pdebench_ood.cpp` (`Heat2D` `1,024.28 M/s`, `NS2D` `Re 5..200`, `Maxwell` `1.02e-14`), and `wave13_community_benchmarks.json`.
+- **AI Feynman-30 SR, Live Lean 4 Proof-Tree Factory & Unified Studio Server ([#54](https://github.com/DuhItzAniket/Cartesian/pull/54), `5e04e89`):** Added `feynman_bench.py` (`30/30` clean `R²=1.0`, `30/30` 1%-noisy `R²=0.999991`), `lean_proof_factory.py` (`100/100` live-verified via `axioma-check` at `112.09 proofs/s`), `studio/server.py` (4/4 live Rust/C++23/Lean 4 REST endpoints HTTP 200 in `2.74–25.47 ms`), and `wave13_feynman_prover_workstation.json`.
+- **Figure 8, Camera-Ready Paper v6 PDF, arXiv Bundle & Reproducibility Driver (Wave 13C, PR #55):**
+  - Added `paper/figures/fig8_community_benchmarks_and_workstation.svg` (8/8 XML-valid SVGs) and `paper/build_pdf.sh` compiling the 20-page `cartesian_paper.pdf` (Drive `1WPSI2nsS4XaYMtwjPErVRPI6ww0i72J4`) + `cartesian_arxiv_v050.tar.gz` (Drive `11pNxUMOxj9I4iSfhxJ4bYFojJ3cntbAe`) with 0 undefined citations/references.
+  - Upgraded `paper/cartesian_paper.tex` to Paper v6 (10 empirical tables, 8 vector figures), expanded `scripts/reproduce_paper.sh` across Wave 13 suites, and synchronized `README.md`, `ROADMAP.md`, `docs/RESEARCH_LOG.md`, and `paper/ARTIFACT_CHECKLIST.md`.
+
+---
+
 ## [0.4.0-alpha] — 2026-12-25
 
 Fourth alpha milestone completing Wave 12 (`#49`–`#51`) and Paper v5: Lean 4 `Axioma/Symplectic.lean` & 28 verified rewrite rules (38/38 Lake jobs, 0 `sorry`s), Rust True Affine Arithmetic (`-56.11%` width, `-35.32%` quadtree evals), C++23 2D incompressible Navier–Stokes spectral solver (`p = 1.9970`), native C++23 INT8 Quantized KV-Cache (`23.37×` speedup, `17.59 ms/tok`, `3.92×` RAM) & grammar-constrained beam search (`B=3`, `653.36 ms`), `MiniF2F-Cartesian` live Lean 4 proof search (`41.67% -> 91.67%` `pass@8`, `100.0%` soundness), 6-Lab + Freehand Sketch Pad Studio, `scripts/reproduce_paper.sh`, and Figure 7.
@@ -19,7 +33,7 @@ Fourth alpha milestone completing Wave 12 (`#49`–`#51`) and Paper v5: Lean 4 `
   - Added per-row symmetric INT8 KV-Cache GEMV (`134.99 -> 34.47 MB`, `3.92×` RAM; `9,867.50 -> 422.21 ms`, `17.59 ms/tok`, `23.37×` vs uncached, `2.39×` vs FP32 KV, `cos = 0.999985`) and native C++23 grammar-constrained beam search (`B=3` INT8 `653.36 ms`, `3.38×`, `b1_eq_greedy = true`) in `engines/implicate-rt/`.
   - Added `research-ai/cartesian_ai/lean_prover_bench.py` (`MiniF2F-Cartesian`: 24 obligations + 6 adversarial probes, `pass@1 41.67% -> pass@8 91.67%`, `100.0%` Lean-kernel soundness, `0/6` false positives) and `benchmarks/results/wave12_implicate_rt_prover_bench.json`.
   - Upgraded `studio/` with Lab 6 (4D Ana–Kata Polytope Slicer + Freehand Sketch Pad exporting `N=64` point clouds and `64×64` rasters in `CartesiaNet` JSON format; 105/105 DOM IDs matched).
-- **Figure 7, Paper v5 & Single-Command Reproducibility Driver (Wave 12C, PR #51):**
+- **Figure 7, Paper v5 & Single-Command Reproducibility Driver ([#51](https://github.com/DuhItzAniket/Cartesian/pull/51), `6c3a3db`):**
   - Added executable `scripts/reproduce_paper.sh` and `paper/figures/fig7_affine_ns2d_and_prover.svg` (7/7 XML-valid Okabe-Ito SVGs), upgraded `paper/cartesian_paper.tex` to Paper v5 (Theorem `thm:symplectic`, Table 9, Figure 7), and synchronized `README.md`, `ROADMAP.md`, `docs/RESEARCH_LOG.md`, and `paper/ARTIFACT_CHECKLIST.md`.
 
 ---

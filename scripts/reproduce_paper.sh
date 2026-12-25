@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Single-command reproducibility driver for Project Cartesian (Paper v5, v0.4.0-alpha).
-# Executes C++23, Lean 4 (38/38 Lake jobs, 0 sorry), Rust (29/29), Python Implicate,
-# vector figure generation (7/7 XML-valid SVGs), and Studio syntax verification
-# without modifying tracked benchmark JSON artifacts in git.
+# Single-command reproducibility driver for Project Cartesian (Paper v6, v0.5.0-alpha).
+# Executes C++23, Lean 4 (38/38 Lake jobs, 0 sorry), Rust (30/30), Wave 10-13 benchmarks,
+# Python Implicate + AI Feynman-30 + Lean Proof Factory, 8/8 XML-valid SVGs, and Studio server.
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
@@ -55,33 +54,39 @@ for p in files:
 print(f"Verified zero sorry/admit across {len(files)} Lean 4 files.")
 PY
 
-echo "=== [3/5] Rust Symbolic/Visual Engines, 6-Axis CLI & Affine/PDE Benchmarks ==="
+echo "=== [3/5] Rust Engines (30/30), 6-Axis CLI, Implicit-1K & PDE Benchmarks ==="
 cargo test --workspace
 cargo run -p cartesian-cli
 cargo run --release -p ordinate --bin bench_affine > "$TMP_REPRO/affine.json"
+cargo run --release -p ordinate --bin bench_implicit1k -- "$TMP_REPRO/implicit1k.json"
 ./build/engines/applicate/bench_wave10 "$TMP_REPRO/wave10.json"
 ./build/engines/applicate/bench_wave12 "$TMP_REPRO/wave12.json" --affine-json "$TMP_REPRO/affine.json"
+./build/engines/applicate/bench_pdebench_ood "$TMP_REPRO/wave13_pde.json" --implicit1k-json "$TMP_REPRO/implicit1k.json"
 python3 -m json.tool "$TMP_REPRO/wave10.json" > /dev/null
 python3 -m json.tool "$TMP_REPRO/wave12.json" > /dev/null
+python3 -m json.tool "$TMP_REPRO/wave13_pde.json" > /dev/null
 
-echo "=== [4/5] Python Implicate Self-Tests, Closed-Loop SR-Bench & 7/7 SVG Figures ==="
-python3 -m py_compile research-ai/cartesian_ai/*.py
+echo "=== [4/5] Python Implicate, AI Feynman-30, Lean Proof Factory & 8/8 SVG Figures ==="
+python3 -m py_compile research-ai/cartesian_ai/*.py studio/server.py
 python3 research-ai/cartesian_ai/tokenizer.py
 python3 research-ai/cartesian_ai/data_factory.py --smoke-test
 python3 research-ai/cartesian_ai/pde_data.py --smoke-test
 python3 research-ai/cartesian_ai/export_native.py --self-test
 python3 research-ai/cartesian_ai/eval_closed_loop.py --out "$TMP_REPRO/closed_loop_eval.json"
+python3 research-ai/cartesian_ai/feynman_bench.py --out "$TMP_REPRO/feynman.json"
+python3 research-ai/cartesian_ai/lean_proof_factory.py --smoke-test
 python3 benchmarks/generate_figures.py
 python3 - <<'PY'
 import pathlib, xml.etree.ElementTree as ET
 svgs = sorted(pathlib.Path("paper/figures").glob("*.svg"))
-assert len(svgs) == 7, f"Expected 7 SVGs, found {len(svgs)}"
+assert len(svgs) == 8, f"Expected 8 SVGs, found {len(svgs)}"
 for p in svgs:
     ET.parse(p)
-print(f"Validated {len(svgs)}/7 XML-clean publication SVG figures.")
+print(f"Validated {len(svgs)}/8 XML-clean publication SVG figures.")
 PY
 
-echo "=== [5/5] Interactive 6-Lab Studio Syntax Check ==="
+echo "=== [5/5] Interactive 6-Lab Studio Syntax & Unified Workstation Server Self-Test ==="
 node --check studio/app.js
+python3 studio/server.py --self-test
 
-echo "PASS: Project Cartesian Paper v5 reproducibility verification complete."
+echo "PASS: Project Cartesian Paper v6 reproducibility verification complete."

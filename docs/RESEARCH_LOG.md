@@ -119,7 +119,15 @@
 - **PRs / Commits (all 4/4 CI PASS before merge):**
   - PR #49 (`feat/wave12a-symplectic-proofs-affine-ns2d`) $\to$ squash SHA `d728d8831b0dbfc46e457c0a525b61d5d5c04cdee3f19105dc25db771f675a8f` (CI `51783797962`): `Axioma/Symplectic.lean` (16 theorems, 38/38 Lake jobs, 0 `sorry`s), `RewriteRules.lean` (22 → 28 verified rules), Rust `abscissa/src/affine.rs` + `ordinate::certified_plot_2d_affine` (`-56.11%` width, `-35.32%` quadtree evals, 29/29 Rust tests), C++23 `pde_ns2d.hpp` (2D Taylor–Green Navier–Stokes `p = 1.9970`, `div ≤ 1.05e-15`), `wave12_affine_ns2d_bench.json`.
   - PR #50 (`feat/wave12b-int8-beam-studio6-prover`) $\to$ squash SHA `640517125f22aafaea8e27fa7b7355c11b6f3816df0870ba1c12fdeb7b817328` (PR CI `51783808712`, `main` push CI `51784026621` — 4/4 SUCCESS): Per-row symmetric INT8 KV-Cache (`3.92×` RAM, `23.37×` vs uncached, `17.59 ms/tok`, `cos = 0.999985`) & native C++23 `B=3` beam search (`653.36 ms`, `3.38×`), `lean_prover_bench.py` (`MiniF2F-Cartesian` `41.67% → 91.67%` `pass@8`, `100.0%` Lean soundness), 6-Lab + Sketch Pad Studio (105/105 DOM IDs), `wave12_implicate_rt_prover_bench.json`.
-  - PR #51 (`docs/wave12c-fig7-paper-v5-v040-alpha`): `scripts/reproduce_paper.sh`, Figure 7 (`paper/figures/fig7_affine_ns2d_and_prover.svg`, 7/7 XML-valid SVGs), Paper v5 (9 tables, 7 figures, 7 Lean modules / Theorem `thm:symplectic`), updated `README.md`, `ROADMAP.md`, `paper/ARTIFACT_CHECKLIST.md`, `CHANGELOG.md` (`v0.4.0-alpha`), and this log.
+  - PR #51 (`docs/wave12c-fig7-paper-v5-v040-alpha`) $\to$ squash SHA `6c3a3dbfb0202194c0b4d88adc68f5552a6ecb43abf1ba543808aebe0325dfd1` (PR CI `51786114851`, `main` push CI `51786314057` — 4/4 SUCCESS): Figure 7, Paper v5, `./scripts/reproduce_paper.sh`, `v0.4.0-alpha`, 10 completed issues closed.
+
+### Entry 015 — Wave 13 (`v0.5.0-alpha`): 46.29M Physics Colab, Implicit-1K, PDEBench-OOD, AI Feynman-30, Rust 19k/s Exporter, Lean Proof Factory, Unified Studio Server & Compiled 20-Page Paper v6 PDF (PRs #52–#55)
+- **Date:** 2026-12-25
+- **PRs / Commits (all 4/4 CI PASS before merge; Milestones M0–M4 CLOSED):**
+  - PR #52 (`feat/implicate-physics-45m-colab`) $\to$ squash SHA `61c6be19a4207b47b3eafd3bafe0540c4a08ae0d1c8afc7b50c6398e44b51c67` (CI `51824844295`): `implicate_v1_physics_45m.yaml` (**46,286,336** params) and `06_l4_implicate_physics_45m.ipynb` (Drive `1S9urZi9VUvpVNYZ9_ToztlMUBFhbODzs`).
+  - PR #53 (`feat/wave13a-implicit1k-pdebench-rust-exporter`) $\to$ squash SHA `95a847172745d8ee15b859575ce905de9dbad1045ecc03c86f5866d7743b2e46` (CI `51826146078`): `bench_implicit1k.rs` (1,000 curves, 0 missed, 8,467 curves/s IA, -43.00% correlated boundary cells), `cartesian-cli export-dataset` (19,069.61 samples/s, 30/30 Rust tests), `bench_pdebench_ood.cpp` (24 regimes, Heat2D `1,024.28 M/s`, NS2D `Re 5..200`, Maxwell `1.02e-14`), `wave13_community_benchmarks.json`.
+  - PR #54 (`feat/wave13b-feynman-lean-factory-studio-server`) $\to$ squash SHA `5e04e89bd17131583bfe78c3f936efce1a4ea40b474c430084b3bf59ec30baa9` (PR CI `51826155812`, `main` push CI `51826360836` — 4/4 SUCCESS): `feynman_bench.py` (AI Feynman-30: `30/30` clean `R²=1.0` & `30/30` 1%-noisy `R²=0.999991`), `lean_proof_factory.py` (`100/100` live-verified at `112.09 proofs/s`), `studio/server.py` (4/4 REST endpoints HTTP 200 in `2.74–25.47 ms`), `wave13_feynman_prover_workstation.json`.
+  - PR #55 (`docs/wave13c-fig8-paper-v6-pdf-v050-alpha`): Figure 8 (`paper/figures/fig8_community_benchmarks_and_workstation.svg`, 8/8 XML-valid SVGs), **Paper v6** (10 tables, 8 figures), `paper/build_pdf.sh` compiling clean 20-page `cartesian_paper.pdf` (Drive `1WPSI2nsS4XaYMtwjPErVRPI6ww0i72J4`, 928.3 KB) & `cartesian_arxiv_v050.tar.gz` (Drive `11pNxUMOxj9I4iSfhxJ4bYFojJ3cntbAe`, 289.3 KB) under `/Cartesian/releases/paper_v0.5.0/` (`1tAwdbfI7LHzlGOyMYyUQyI2YsT5umZ4J`), updated `scripts/reproduce_paper.sh`, `README.md`, `ROADMAP.md`, `paper/ARTIFACT_CHECKLIST.md`, `CHANGELOG.md` (`v0.5.0-alpha`), and this log.
 
 ---
 
@@ -148,32 +156,27 @@ All theorems compile cleanly under `leanprover/lean4:v4.37.1` (**38/38 Lake jobs
 
 ---
 
-## 3. Empirical Benchmark Summary (Waves 2B–12 Measured Results)
+## 3. Empirical Benchmark Summary (Waves 2B–13 Measured Results)
 
 All metrics below are reproduced directly from `benchmarks/results/*.json`:
 
 ### 3.1 Rust `Abscissa` + `Ordinate` + Lean 4 `Axioma`
 - **Ablation 1 — Proof-Carrying E-Graph Interval Tightening:** 12/12 (100.0%) verified by `axioma-check` (mean replay **10.92 ms**); variable occurrences **57 → 30 (-47.37%)**; 8 implicit 2D curves quadtree evals **11,216 → 8,268 (-26.28%)**, boundary cells **2,834 → 2,080 (-26.61%)** (up to **-50.54%** on cubic).
 - **True Affine Arithmetic (`affine.rs`, `wave12_affine_ns2d_bench.json`):** 6-expression box total width **43.59 → 19.13 (-56.11%)** (`x^2 - x` `-87.50%`, `x(1-x)+y(1-y)` `-75.00%`); 2D quadtree (`max_depth=7`, 4 curves) evals **7,328 → 4,740 (-35.32%)**, boundary cells **1,866 → 1,080 (-42.12%)** (up to `-59.31%` evals / `-63.37%` boundary cells).
-- **Ablation 2 — Fidget Spatial Tape Specialization (32 circles, depth 6, 16×16 leaf raster):** tape `132 → 15.78` (-88.04%; boundary `-90.41%`), leaf raster **7.62×**, end-to-end **6.92×**.
-- **Ablation 3 — Bidirectional Direct Manipulation (`Ordinate` LM):** `quadratic` **10.16 µs** (`1.27e-23`), `sinusoidal` **31.12 µs** (`3.82e-26`), `implicit_circle` **33.91 µs** (`8.68e-23`), `locked_parameter_wave` **33.34 µs** (`4.73e-24`).
-- **Benchmark 4 & 5 — Throughput, DiffGeom, Complex & Interval WGSL:** Zero-copy SSA Tape C++23 **7.55 M/s** (`1.20×` vs Rust, parity `0.0`); Rust synthetic dataset gen **42,358.23 exprs/s**; DiffGeom `max_K_err ≤ 5.55e-16`; Complex `|N-P| ≤ 1.78e-15` (`128²` plot up to `4.94 Mpx/s`); branch-free `emit_wgsl_interval` verified across 29/29 Rust tests.
+- **`Implicit-1K` Certified 2D Benchmark (`wave13_community_benchmarks.json`):** 1,000 curves (5 families × 200), **0/1,000 missed curves**, **0/200 zero-sign-change FN**, `8,467.22 curves/s` (IA), Affine cuts correlated polynomial evals `-35.88%` and boundary cells **`-43.00%`**.
+- **Ablation 2 & 3 — Fidget Pruning & Direct Manipulation:** Fidget tape `132 → 15.78` (-88.04%), leaf raster **7.62×**, end-to-end **6.92×**; LM direct manipulation residuals `$10^{-23}$–$10^{-26}$` in `10.16–33.91 µs`.
+- **Throughput, DiffGeom, Complex, Interval WGSL & Fast Exporter:** Zero-copy SSA Tape C++23 **7.55 M/s** (`1.20×` vs Rust, parity `0.0`); `cartesian-cli export-dataset` **19,069.61 disambiguated samples/s** (`50k` in `2.622 s`, `10M` projected `8.74 min`); DiffGeom `max_K_err ≤ 5.55e-16`; Complex `|N-P| ≤ 1.78e-15` (`128²` plot up to `4.94 Mpx/s`); branch-free `emit_wgsl_interval` verified across 30/30 Rust tests.
 
 ### 3.2 C++23 Physics, Fluids, Electromagnetism, GR, Chaos, 3D/4D Geometry & Native `implicate-rt`
 - **Symplectic Integrator Ablation:** `stormer_verlet` order **2.00002**, `yoshida4` order **3.99999** (`40×` lower drift than RK4 at `dt=0.04`, `1.93e-11` at `dt=0.005`; zero-copy Tape-VM Yoshida-4 **1.94 M steps/s**).
-- **2D PDEs (`pde_wave2d`, `pde_maxwell2d`, `pde_rd2d`, `pde_ns2d`):** Klein–Gordon linear `287.69 M cell-ups/s` (`1.62e-14` shadow drift); Maxwell Yee-FDTD `TM_{11}` `231.81 M cell-ups/s` (`6.77e-15` shadow drift); 2D Heat empirical order **`2.00184`** (`955.78 M cell-ups/s`); 2D Gray–Scott RD **`148.01 M cell-ups/s`**; 2D Incompressible Navier–Stokes Taylor–Green (`N=16,32,64`, `ν=0.05, T=1.0`): empirical order **`1.9970`** (`1.9951` / `1.9988`), enstrophy error **`0.016%`** (`1.606e-4`), `max |∇·u| ≤ 1.05e-15`, `1.88–2.26 M cell-ups/s`.
-- **Unitary Quantum SSFM & 4D Ana–Kata Polytopes:** SSFM norm drift **4.45e-12** (`29,640 steps/s`); 4D Tesseract/16-Cell `SO(4)` max norm drift `8.88e-16` / `4.44e-16`, 5 watertight `χ = 2` slices in `183.66 µs`.
-- **Schwarzschild, Kerr GR, Hénon–Heiles Chaos & 3D Meshing:** Schwarzschild photon sphere `0.0` drift; Kerr Lense–Thirring `0.14%` vs 3PN; Hénon–Heiles MLE `3.27e-5` vs `0.0993` (`3,033×`); Marching Tetrahedra Sphere (`χ=2`, `9.02 ms`, area err `0.088%`) & Torus (`χ=0`, `14.22 ms`, area err `0.087%`).
-- **Native INT8 KV-Cached & Beam-Search C++23 `implicate-rt` (`cartesia_v2_l4.ctsn`, 35.28M, 265 tensors):**
-  - Weight RAM: `134.99 MB → 34.47 MB` (**`3.92×`**).
-  - Greedy (26 tok): FP32 Uncached `9,867.50 ms` → FP32 KV `1,006.98 ms` (`41.96 ms/tok`) → **INT8 KV `422.21 ms` (`17.59 ms/tok`, `23.37×` vs uncached, `2.39×` vs FP32 KV, `cos = 0.999985`, `valid_ast = 1`)**.
-  - Native C++23 Beam (`B=3`): `b1_eq_greedy = true`; FP32 `B=3` `2,210.96 ms` → **INT8 `B=3` `653.36 ms` (`27.22 ms/tok`, `3.38×`, `valid_ast = 1`)**.
+- **2D PDEs & 24-Regime PDEBench-OOD (`wave13_community_benchmarks.json`):** Heat2D (`D ∈ [0.005, 0.2]`) `rel L2 ≤ 6.34e-5`, peak **`1,024.28 M cell-ups/s`**; Klein–Gordon (`m ∈ [0.1, 4.0]`) shadow drift `≤ 2.22e-14`, peak **`330.87 M/s`**; Maxwell Yee PEC modes `(1,1)..(3,2)` shadow drift `≤ 1.02e-14`, peak **`259.32 M/s`**; 2D Gray–Scott RD **`148.01 M/s`**; 2D Navier–Stokes Taylor–Green (`Re ∈ [5, 200]`) empirical order **`1.9970`**, `rel L2 ≤ 1.61e-4`, `max |∇·u| ≤ 1.28e-15`, peak `2.18 M/s`.
+- **Unitary Quantum SSFM, 4D Ana–Kata, GR, Chaos & 3D Meshing:** SSFM norm drift **4.45e-12**; 4D Tesseract/16-Cell `SO(4)` drift `≤ 8.88e-16`, 5 watertight `χ = 2` slices in `183.66 µs`; Schwarzschild photon sphere `0.0` drift; Kerr Lense–Thirring `0.14%`; Hénon–Heiles MLE `3,033×` separation; Marching Tetrahedra Sphere (`χ=2`) & Torus (`χ=0`) area err `0.087–0.088%`.
+- **Native INT8 KV-Cached & Beam-Search C++23 `implicate-rt` (`cartesia_v2_l4.ctsn`, 35.28M):** RAM `134.99 → 34.47 MB` (**`3.92×`**); greedy `9,867.50 → 422.21 ms` (**`17.59 ms/tok`**, **`23.37×`** vs uncached, **`2.39×`** vs FP32 KV, `cos = 0.999985`); native C++23 `B=3` beam `2,210.96 → 653.36 ms` (**`3.38×`**, `valid_ast = 1`).
 
-### 3.3 Axis 6 `Implicate`: 3-Stage Scaling (`v0 → v1 → v2`), Real Neural+LM Ablations & `MiniF2F-Cartesian` Prover
-- **$O(1)$ Grammar Masking & `Cartesian-SR-Bench`:** Unmasked **0.05%** vs masked **100.00%** (`7.12 µs/step`); 292-token compression **2.59×**; SR-Bench **24/24 (100.0%)** exact recovery (`-2.3835 → 1.0000` $R^2$, max RMSE `1.69e-12`).
-- **3-Point Controlled Scaling (`35,275,776` params, NVIDIA L4 `bf16`):** `v0` (20k) `best_val=0.5602` / `final=1.8094` / `tok_acc=83.53%` → `v1` (200k) `0.2959` / `0.2997` / `90.40%` → `v2` (300k disambiguated) **`0.2597` (`-53.65%` vs `v0`) / `0.2597` (`-85.65%`) / `91.32%`**, `<TASK:SYMBOLIC_DIFF>` raising `symbolic_diff` zero-LM EM `56.25% → 68.75% (+12.50 pp)`.
-- **End-to-End Trained Neural+LM Ablations ($B=3, N=64$):** `v1` `96.88%` skeleton, `1,927×` continuous RMSE drop (`3.0e-6`), HP `73.44% → 90.62%`; `v2` `100.0%` `explicit_1d` skeleton (0 aliasing), `2,693×` continuous RMSE drop (`5.0e-6`), `100.0%` post-LM HP on both `explicit_1d` and `symbolic_diff`.
-- **Live Lean 4 `MiniF2F-Cartesian` Prover (`wave12_implicate_rt_prover_bench.json`, 24 obligations + 6 adv.):** **`pass@1 = 10/24 (41.67%)` → `pass@8 = 22/24 (91.67%)`** (`+50.00 pp`), mean verify `310.45 ms`, **100.0% Lean-kernel soundness (`0/6` false positives)** (`algebraic_egraph: 100%`, `interval_exclusion: 66.67%`, `symbolic_diff_ad: 100%`, `relativity_symplectic: 100%`).
+### 3.3 Axis 6 `Implicate`, AI Feynman-30, Lean Proof Factory & Unified Studio Server
+- **$O(1)$ Grammar Masking, `Cartesian-SR-Bench` & AI Feynman-30:** Unmasked `0.05%` vs masked **`100.00%`**; SR-Bench **24/24** exact recovery; **AI Feynman-30 (`wave13_feynman_prover_workstation.json`)**: `30/30 (100%)` valid in `vocab=292`, Clean **`30/30` (`R²=1.000000`, `745.17 µs`)**, Noisy 1% **`30/30` (`R²=0.999991`, `2.13 ms`)**.
+- **3-Point L4 Scaling (`v0 → v1 → v2`) & Neural+LM:** `v2` (300k disambiguated) reaches `best/final val_loss = 0.2597` (`-85.65%` vs `v0`), `val tok_acc = 91.32%`, `symbolic_diff` zero-LM EM `68.75%` (`+12.50 pp`), `2,693×` continuous RMSE drop (`5.0e-6`), `100.0%` post-LM on `explicit_1d` & `symbolic_diff`.
+- **Live Lean 4 `MiniF2F-Cartesian`, Proof Factory & Studio Server:** `MiniF2F-Cartesian` **`pass@1 41.67% → pass@8 91.67%`** (`100.0%` soundness); `lean_proof_factory.py` **`100/100` live-verified at `112.09 proofs/s`**; `studio/server.py` **4/4 REST endpoints HTTP 200** (`health 2.74 ms`, `eval-expr 3.57 ms`, `verify-rewrite 11.49 ms [Lean=True]`, `infer-sketch 25.47 ms [R²=1.0]`).
 
 ---
 
@@ -187,6 +190,7 @@ All metrics below are reproduced directly from `benchmarks/results/*.json`:
   - `03_l4_full_training_and_eval.ipynb` (`1CXlX0rzQb65S-qw-wsc9jY3j_X_GTYBl`, NVIDIA L4 `bf16` 20k training, evaluation & native `.ctsn` test)
   - `04_l4_v1_scale_200k.ipynb` (`1LkSIJehNwfpSk_pjwLkr845Ty3zycvFg`, Regularized 200k-sample NVIDIA L4 `bf16` scaling pipeline)
   - `05_l4_v2_disambiguated_300k.ipynb` (`1tmrpXxj6FKZPDUN43thMw401FxC8G-wN`, Task-disambiguated `<TASK:SYMBOLIC_DIFF>` 300k L4 pipeline + Neural+LM & KV-cache bench)
+  - `06_l4_implicate_physics_45m.ipynb` (`1S9urZi9VUvpVNYZ9_ToztlMUBFhbODzs`, 46.29M-parameter Physics & Multi-Task L4 pipeline)
 - **Datasets (`1lknF98-117c8FHe-DqqHIeneNXLe9ROA`):**
   - `math_symbolic_v0_5k/` (`1-DsfpZvI4ItecrVz897HpPDK8Y0uyCon` — 5,000 verified samples, 5 shards + `manifest.json`)
   - `l4_multitask_v1/` (`1O_qyASbpnwWlnd4Jn4VBBu8SeBQCG83N` — 20,000 verified math + PDE samples, 20 shards + `manifest.json` `1VwnGlZQq3CcgT3n2-9ZI_fuGYZxOrNnc`)
@@ -200,6 +204,7 @@ All metrics below are reproduced directly from `benchmarks/results/*.json`:
   - `implicate_v0_l4/` (`1qwRzVqPdPy7lVHUamfMDj2ZOjt10S6Nu`) $\to$ `cartesia_v0_l4.ctsn` (`1TQEJqclanukbDHfkgsIvqs6K0yRoCaPY`, 135.01 MB, 265 tensors, SHA-256 `1c93df0a3f8a85e53776b86e2aa24a517e575811cef06d3c0f9aabc9e3574a27`)
   - `implicate_v1_l4/` (`196uYi9x064Oh1XbeTEyCZmNo-HbPoBUi`) $\to$ `cartesia_v1_l4.ctsn` (`1EeU1Tg8LIVC2CEE3iE07XIeqqlxlt8MB`, 135.01 MB, 265 tensors, SHA-256 `e456d860f91e7af7ac23019ab638d3ab5b66ef2d94996a7dac75d7db99c53f38`)
   - `implicate_v2_l4/` (`1WuzutpdQsB88eG0ZNSZonPBwh6Mwdc-Z`) $\to$ `cartesia_v2_l4.ctsn` (`1DNL6XLnP85NjURsuCkIOOw0lcWdsilih`, 135.01 MB, 265 tensors, SHA-256 `1f38c6ee1b89468423430aea1626ae0299b87c62e62180427bd8ea6263c2c8cf`)
+  - `paper_v0.5.0/` (`1tAwdbfI7LHzlGOyMYyUQyI2YsT5umZ4J`) $\to$ `cartesian_paper.pdf` (`1WPSI2nsS4XaYMtwjPErVRPI6ww0i72J4`, 20 pages, 928.3 KB) & `cartesian_arxiv_v050.tar.gz` (`11pNxUMOxj9I4iSfhxJ4bYFojJ3cntbAe`, 289.3 KB)
 - **Benchmarks (`1OR3DrbpUbUUqomzv3BNVBkEjXCCoF2kS`):**
   - `cartesian_sr_bench.json` (`1Mc9LZf1p2yf9ThfvxKamP3tAE3ZYNbZz` — 24 curated held-out problems across 3 tracks).
 
