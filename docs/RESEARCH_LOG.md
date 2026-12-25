@@ -95,11 +95,16 @@
 
 ### Entry 010 — Wave 8: 40-Checkpoint L4 Curve, Cell 5 Held-Out Beam Evaluation & Cell 6 Native 35.28M-Param `.ctsn` C++23 Runtime Verification (PR #42)
 - **Date:** 2026-12-25
+- **PR / Commit:** PR #42 (`feat/l4-eval-native-ctsn-and-40pt-curve`) $\to$ squash SHA `25ba0413700fc9e5b6646f54d4705d0c8512e74819a18a4a478b74fd5342d93d` (PR CI `51709287238`, `main` push CI `51709465454` — 4/4 SUCCESS).
+- **Summary:** Upgraded `l4_training_snapshot.json` to all 40 real L4 checkpoints (`35,275,776` params), integrated Cell 5 held-out beam eval (`l4_eval_report.json`: 100.0% valid, 56.39% token overlap) and Cell 6 native C++23 `.ctsn` verification (`l4_native_rt_report.json`: 265 tensors, 135.01 MB, `valid_ast=1`, 12 tokens, `214.73 ms/tok`).
+
+### Entry 011 — Wave 9: Controlled 200k Regularized NVIDIA L4 Scaling Experiment (`l4_implicate_v1_200k`) & Native `cartesia_v1_l4.ctsn` Verification (PR #43)
+- **Date:** 2026-12-25
 - **Deliverables:**
-  - `benchmarks/results/l4_training_snapshot.json`: Upgraded to all **40 real L4 checkpoints** (`step 500..20,000` every 500 steps) + exact `num_parameters: 35,275,776` (`35.28M`) and peak `token_accuracy = 83.6%`.
-  - `benchmarks/results/l4_eval_report.json` (Drive ID `1oSVDB7OwD1gtiFWr8cAAc6l7BHxNXRpc`): Held-out grammar-constrained beam decoding (`beam_size=3`, 32 samples from `l4_multitask_v1`, `best.pt`) achieving **100.0% (32/32)** syntactic validity and **56.39%** free-running token overlap (`pde_burgers: 87.5%`, `pde_heat: 81.8%`, `symbolic_diff: 68.2%`, `implicit_2d: 58.7%`, `explicit_1d: 39.3%`, `3.125%` raw exact match), plus 24/24 `Cartesian-SR-Bench` closed-loop LM recovery (Drive ID `1sv7YHWMHUye2MeNNfbRzfXEeWT6VRggO`).
-  - `benchmarks/results/l4_native_rt_report.json`: Exported `best.pt` to `cartesia_v0_l4.ctsn` (**265 tensors**, **135.01 MB**, SHA-256 `1c93df0a3f8a85e53776b86e2aa24a517e575811cef06d3c0f9aabc9e3574a27`, Drive Folder `1qwRzVqPdPy7lVHUamfMDj2ZOjt10S6Nu`, File ID `1TQEJqclanukbDHfkgsIvqs6K0yRoCaPY`) and verified standalone C++23 `implicate-rt` load & decode (`valid_ast=1`, `((1.5 * (x)^2) + x)`, 12 tokens in `2,576.73 ms` / `214.73 ms/tok` CPU, Python cross-checked `True`).
-  - `benchmarks/generate_figures.py` & `paper/figures/fig5_l4_training_and_em_kerr.svg`: Upgraded Panel (a) to smooth 40-point polylines with exact 35.28M param & `.ctsn` verification annotations.
+  - `benchmarks/results/l4_v1_200k_snapshot.json`: Complete 25,000-step NVIDIA L4 (`bf16`, `~128.1 min`, 50 checkpoint revisions, 28 observed history points) telemetry for `l4_implicate_v1_200k` (`35,275,776` params, `dropout=0.15`, `weight_decay=0.05`, `lr=3e-4`, 200k samples).
+  - `benchmarks/results/l4_v1_200k_eval_report.json` (Drive `1t47MuYtLc_bKxKZZSKf45DFrsn3zoi23`): Held-out beam evaluation (`B=3, N=64`) achieving **100.0% (64/64)** valid ASTs, **85.90%** token overlap (**+29.50 pp** vs `v0`), **34.375%** zero-LM exact match (**11.0×** vs `v0`), and **24/24 (100.0%)** `Cartesian-SR-Bench` closed-loop LM recovery.
+  - `benchmarks/results/l4_v1_200k_native_rt_report.json`: Verified Colab-exported `cartesia_v1_l4.ctsn` (265 tensors, 135.01 MB, SHA-256 `e456d860f91e7af7ac23019ab638d3ab5b66ef2d94996a7dac75d7db99c53f38`, Drive `1EeU1Tg8LIVC2CEE3iE07XIeqqlxlt8MB`) live in C++23 `implicate-rt` (`valid_ast=1`, 26 tokens, `9,894.48 ms` / `380.56 ms/tok` CPU, Python cross-checked `True`).
+  - `benchmarks/generate_figures.py` & `paper/figures/fig5_l4_training_and_em_kerr.svg`: Upgraded Panel (a) to a controlled `v0` (20k) vs `v1` (200k regularized) validation-loss & accuracy overlay over 0–25,000 steps.
   - Synchronized `paper/cartesian_paper.tex`, `README.md`, `paper/ARTIFACT_CHECKLIST.md`, `CHANGELOG.md`, and this log.
 
 ---
@@ -127,9 +132,9 @@ All theorems compile cleanly under `leanprover/lean4:v4.37.1` (**32/32 Lake jobs
 
 ---
 
-## 3. Empirical Benchmark Summary (Waves 2B–8 Measured Results)
+## 3. Empirical Benchmark Summary (Waves 2B–9 Measured Results)
 
-All metrics below are reproduced directly from `benchmarks/results/{rust_and_lean_benchmarks, cpp_physics_benchmarks, implicate_ablation, closed_loop_eval, l4_training_snapshot, l4_eval_report, l4_native_rt_report}.json`:
+All metrics below are reproduced directly from `benchmarks/results/{rust_and_lean_benchmarks, cpp_physics_benchmarks, implicate_ablation, closed_loop_eval, l4_training_snapshot, l4_eval_report, l4_native_rt_report, l4_v1_200k_snapshot, l4_v1_200k_eval_report, l4_v1_200k_native_rt_report}.json`:
 
 ### 3.1 Rust `Abscissa` + `Ordinate` + Lean 4 `Axioma` (`rust_and_lean_benchmarks.json`)
 - **Ablation 1 — Proof-Carrying E-Graph Interval Tightening:** 12/12 (100.0%) verified by `axioma-check` (mean replay **10.92 ms**); variable occurrences **57 → 30 (-47.37%)**; 8 implicit 2D curves quadtree evals **11,216 → 8,268 (-26.28%)**, boundary cells **2,834 → 2,080 (-26.61%)** (up to **-50.54%** on cubic).
@@ -148,17 +153,15 @@ All metrics below are reproduced directly from `benchmarks/results/{rust_and_lea
 - **Schwarzschild & Kerr GR Geodesics:** Schwarzschild photon sphere `r=3M` (`0.0` radius drift, `1.33e-15` null norm), light bending `b=80M` (`0.17%` vs 2PN); Kerr extremal `a=0.998M` (`r_+ = 1.06321M`, `r_ph^+ = 1.07391M`, `r_ph^- = 3.99822M`); Kerr frame-dragging `a=0.9M` (`b=+4M` escape `2.177 rad`, `norm_drift = 1.98e-14`; `b=-4M` captured); weak-field Lense–Thirring `b=±200M` (`9.367e-5 rad`, **0.14%** vs 3PN, `norm_drift ≤ 3.58e-14`).
 - **Hénon–Heiles Chaos & Benettin MLE:** Regular `E=1/12` `MLE = 3.27e-5` (`24.64 M steps/s`) vs Chaotic `E=1/6` `MLE = 0.0993` (`24.89 M steps/s`, `3,033×` separation).
 - **3D Marching Tetrahedra (`mesh_export.hpp`):** Sphere (`32³`, `9.02 ms`, `V=6,386, F=12,768, χ=2`, area err `0.088%`); Torus (`40×40×16`, `14.22 ms`, `V=10,492, F=20,984, χ=0`, area err `0.087%`).
-- **Native C++23 `implicate-rt`:** `d_model=64`, 69 tensors, `.ctsn` v1 `max_logit_diff = 0.0`, **20/20 (100.0%)** grammar-valid ASTs, **44.35 ms/sample** (**2.40 ms/tok**); real L4-trained 35.28M `.ctsn` (`265` tensors, `135.01 MB`) loaded & decoded valid AST `((1.5 * (x)^2) + x)` in `2,576.73 ms` (`12` tokens, `214.73 ms/tok` CPU).
+- **Native C++23 `implicate-rt`:** `d_model=64`, 69 tensors, `.ctsn` v1 `max_logit_diff = 0.0`, **20/20 (100.0%)** valid ASTs, **2.40 ms/tok**; real L4-trained 35.28M `.ctsn` releases (`265` tensors, `135.01 MB`): `cartesia_v0_l4.ctsn` decoded `((1.5 * (x)^2) + x)` (`valid_ast=1`, 12 tokens, `214.73 ms/tok` CPU) and `cartesia_v1_l4.ctsn` decoded valid 26-token AST (`valid_ast=1`, `380.56 ms/tok` CPU, Python cross-checked `True`).
 
-### 3.3 Axis 6 `Implicate`, Closed-Loop SR-Bench & Completed 35.28M NVIDIA L4 Training (`implicate_ablation.json`, `closed_loop_eval.json`, `l4_*.json`)
+### 3.3 Axis 6 `Implicate`, Closed-Loop SR-Bench & Controlled 35.28M L4 Scaling Study (`v0` 20k vs `v1` 200k Regularized)
 - **$O(1)$ Grammar Masking & Tokenizer:** Unmasked **0.05%** vs masked **100.00%** (`7.12 µs/step`); 292-token compression **2.59×** (`16.50` vs `42.77` chars).
 - **Closed-Loop `Cartesian-SR-Bench` (24 held-out problems):** **24/24 (100.0%)** grammar valid & exact recovery, mean $R^2$ **`-2.3835 → 1.0000`**, max RMSE **`1.69e-12`** in **5.38 LM iters** (`11.09 ms`).
-- **Completed 40-Checkpoint NVIDIA L4 (`bf16`) `CartesiaNet-v0` Run (`35,275,776` params, `l4_implicate_v1` on 20k `l4_multitask_v1`, ~946 samples/s, 90.2 min):**
-  - Step 500: `train_loss=0.6954`, `val_loss=0.6817`, `token_accuracy=79.4%`, `syntax_validity=100.0%`.
-  - Step 1,500 (**`best.pt`**): `train_loss=0.5038`, **`val_loss=0.5602`**, `token_accuracy=82.12%`, `syntax_validity=100.0%`.
-  - Step 20,000 (**completed**): **`train_loss=0.000626`**, `val_loss=1.8094`, **peak `token_accuracy=83.6%`** (final `83.53%`), **`syntax_validity=100.0%` across all 40/40 checkpoints**.
-  - **Cell 5 Held-Out Beam Evaluation (`best.pt`, `B=3`, `N=32`, `l4_eval_report.json`):** **100.0% (32/32)** grammar validity, **56.39%** free-running token overlap (`pde_burgers: 87.5%`, `pde_heat: 81.8%`, `symbolic_diff: 68.2%`, `implicit_2d: 58.7%`, `explicit_1d: 39.3%`), `3.125%` raw exact match (`10.0%` symbolic diff) with skeleton-exact / 1–5% float-offset predictions justifying LM refinement.
-  - **Cell 6 Native `.ctsn` C++23 Runtime (`l4_native_rt_report.json`):** `cartesia_v0_l4.ctsn` (265 tensors, 135.01 MB, SHA-256 `1c93df0a...`) decoded `((1.5 * (x)^2) + x)` (`valid_ast=1`, Python verified `True`) in `2,576.73 ms` (`214.73 ms/tok` CPU, zero Python).
+- **Controlled Scaling Comparison (`35,275,776` params, NVIDIA L4 `bf16`):**
+  - `v0` (20k corpus, `dropout=0.05`, `wd=0.01`, 20k steps, 90.2 min): `best_val_loss = 0.5602` (step 1,500), `final val_loss = 1.8094` (overfit, `train_loss = 0.000626`), `val tok_acc = 83.53%`, beam (`B=3, N=32`) token overlap `56.39%`, zero-LM exact match `3.125%` (1/32), grammar validity `100.0%`.
+  - `v1` (200k corpus, `dropout=0.15`, `wd=0.05`, 25k steps, 128.1 min): **`best_val_loss = 0.2959` (-47.19%, step 22,500)**, **`final val_loss = 0.2997` (-83.44%, zero collapse, `train_loss = 0.2086`)**, **`val tok_acc = 90.40%` (+6.87 pp)**, beam (`B=3, N=64`) token overlap **`85.90%` (+29.50 pp)**, zero-LM exact match **`34.375%` (22/64, 11.0×)**, grammar validity **`100.0%`**.
+  - **Qualitative Error Analysis (`l4_v1_200k_eval_report.json`):** Exact matches across all 3 families (`explicit_1d_006000`, `symbolic_diff_008000`, `implicit_2d_010000`, `symbolic_diff_014000`); scale-invariant implicit curve recovery (`0.9x^2 - 2y^2 - 1.37 = 0` → `0.66x^2 - 1.5y^2 - 1 = 0`); task-token aliasing on two `explicit_1d` quadratics outputting exact symbolic derivatives $f'(x)$ because `explicit_1d` and `symbolic_diff` share `<TASK:DATA_REG>`, motivating a dedicated `<TASK:SYMBOLIC_DIFF>` control token in `v2`.
 
 ---
 
@@ -174,10 +177,13 @@ All metrics below are reproduced directly from `benchmarks/results/{rust_and_lea
 - **Datasets (`1lknF98-117c8FHe-DqqHIeneNXLe9ROA`):**
   - `math_symbolic_v0_5k/` (`1-DsfpZvI4ItecrVz897HpPDK8Y0uyCon` — 5,000 verified samples, 5 shards + `manifest.json`)
   - `l4_multitask_v1/` (`1O_qyASbpnwWlnd4Jn4VBBu8SeBQCG83N` — 20,000 verified math + PDE samples, 20 shards + `manifest.json` `1VwnGlZQq3CcgT3n2-9ZI_fuGYZxOrNnc`)
+  - `l4_multitask_v1_200k/` (`1fqsX_ZW_OFU-Y_MU_gnTfAVmTgrel-RX` — 200,000 verified math + PDE samples, 40 shards + `manifest.json`)
 - **Runs (`1mU75gzrHf4Gdm_M8Gg2wIgYEwFFAqryB`):**
   - `l4_implicate_v1/` (`1ZCQdqn2bGqU5CZr9WVslrOiVmJGJzbfx` — `best.pt` `1zzz_bptOmMpzork9nIgwt3L3EDSMsJUt`, `latest.pt` `1THK8a3BY1SmwJDzL3AEKvU_uSlswEmR6`, `run_state.json` `1OoKa5ewbNUGOKlTjhd_A39DkGsitP15Z`, `metrics.jsonl` `14WZ0Y112kwCWNnIYZnHmuOqDnBtFiAhg`, `l4_eval_report.json` `1oSVDB7OwD1gtiFWr8cAAc6l7BHxNXRpc`, `closed_loop_sr_bench_eval.json` `1sv7YHWMHUye2MeNNfbRzfXEeWT6VRggO`)
+  - `l4_implicate_v1_200k/` (`1MIYt0qd0TgbxerRoxPxyLLcvfGJ-uGkb` — `best.pt` `1oyrePL2BWSyCRNmFkwa2YGOcmOSB3TXH`, `latest.pt` `1tTFYPw-FQ2Zd9k1DT8caHRu30qvZGxuJ`, `run_state.json` `1ELTSCByqwbXqNb48ZNIcuE_iWkIF1RQq`, `metrics.jsonl` `1MpoMgjVU_Uh7A_Vk_G8WOL8tH0Jx1pe4`, `l4_v1_eval_report.json` `1t47MuYtLc_bKxKZZSKf45DFrsn3zoi23`, `closed_loop_sr_bench_eval.json` `1a8pEZPk1IMRgCHseKgN5ik3fpQrwu3MD`)
 - **Releases (`1ZkDWq2ZYL0apGK1PSgVfjs89u3yy-xjG`):**
   - `implicate_v0_l4/` (`1qwRzVqPdPy7lVHUamfMDj2ZOjt10S6Nu`) $\to$ `cartesia_v0_l4.ctsn` (`1TQEJqclanukbDHfkgsIvqs6K0yRoCaPY`, 135.01 MB, 265 tensors, SHA-256 `1c93df0a3f8a85e53776b86e2aa24a517e575811cef06d3c0f9aabc9e3574a27`)
+  - `implicate_v1_l4/` (`196uYi9x064Oh1XbeTEyCZmNo-HbPoBUi`) $\to$ `cartesia_v1_l4.ctsn` (`1EeU1Tg8LIVC2CEE3iE07XIeqqlxlt8MB`, 135.01 MB, 265 tensors, SHA-256 `e456d860f91e7af7ac23019ab638d3ab5b66ef2d94996a7dac75d7db99c53f38`)
 - **Benchmarks (`1OR3DrbpUbUUqomzv3BNVBkEjXCCoF2kS`):**
   - `cartesian_sr_bench.json` (`1Mc9LZf1p2yf9ThfvxKamP3tAE3ZYNbZz` — 24 curated held-out problems across 3 tracks).
 

@@ -1,0 +1,131 @@
+{
+  "beam_eval": {
+    "beam_size": 3,
+    "exact_match_rate": 0.34375,
+    "num_samples": 64,
+    "sample_predictions": [
+      {
+        "grammar_valid": true,
+        "ground_truth": "(((0.76 * (x)^2) + (-1.16 * x)) + 2)",
+        "id": "explicit_1d_000000",
+        "predicted": "((1.52 * x) + -1.2)",
+        "sample_type": "explicit_1d"
+      },
+      {
+        "grammar_valid": true,
+        "ground_truth": "(-2.51 * ((2 * x) / ((x)^2 + 1.65)))",
+        "id": "symbolic_diff_002000",
+        "predicted": "(-2.51 * ((2 * x) / ((x)^2 + 1.62)))",
+        "sample_type": "symbolic_diff"
+      },
+      {
+        "grammar_valid": true,
+        "ground_truth": "(((0.9 * (x)^2) - (2 * (y)^2)) - 1.37) = 0",
+        "id": "implicit_2d_004000",
+        "predicted": "(((0.66 * (x)^2) - (1.5 * (y)^2)) - 1)",
+        "sample_type": "implicit_2d"
+      },
+      {
+        "grammar_valid": true,
+        "ground_truth": "(((-0.15 * (x ^ 3)) + (2 * x)) + -1)",
+        "id": "explicit_1d_006000",
+        "predicted": "(((-0.15 * (x ^ 3)) + (2 * x)) + -1)",
+        "sample_type": "explicit_1d"
+      },
+      {
+        "grammar_valid": true,
+        "ground_truth": "(1.89 * cos((x + 1.26)))",
+        "id": "symbolic_diff_008000",
+        "predicted": "(1.89 * cos((x + 1.26)))",
+        "sample_type": "symbolic_diff"
+      },
+      {
+        "grammar_valid": true,
+        "ground_truth": "(sin((0.57 * (x * y))) - 0.57) = 0",
+        "id": "implicit_2d_010000",
+        "predicted": "(sin((0.57 * (x * y))) - 0.57)",
+        "sample_type": "implicit_2d"
+      },
+      {
+        "grammar_valid": true,
+        "ground_truth": "(((-0.61 * (x)^2) + (-x)) + -1.43)",
+        "id": "explicit_1d_012000",
+        "predicted": "((-1.22 * x) + -1)",
+        "sample_type": "explicit_1d"
+      },
+      {
+        "grammar_valid": true,
+        "ground_truth": "(-((2 * x) / (2 * sqrt(((x)^2 + 4)))))",
+        "id": "symbolic_diff_014000",
+        "predicted": "(-((2 * x) / (2 * sqrt(((x)^2 + 4)))))",
+        "sample_type": "symbolic_diff"
+      }
+    ],
+    "syntax_validity_rate": 1.0,
+    "token_overlap_accuracy": 0.8589634664401019
+  },
+  "best_val_loss": 0.29585472893620146,
+  "cartesian_sr_bench_by_track": {
+    "classical_physics": {
+      "exact_recovery_count": 8,
+      "exact_recovery_rate_pct": 100.0,
+      "grammar_validity_pct": 100.0,
+      "max_param_err_after": 2.855e-12,
+      "max_rmse_after": 8.582e-13,
+      "mean_lm_iters": 5.25,
+      "mean_lm_time_us": 6159.98,
+      "mean_r2_after": 1.0,
+      "mean_r2_before": -5.102004,
+      "mean_rmse_before": 1.090568,
+      "num_problems": 8
+    },
+    "differential_physics": {
+      "exact_recovery_count": 8,
+      "exact_recovery_rate_pct": 100.0,
+      "grammar_validity_pct": 100.0,
+      "max_param_err_after": 1.594e-12,
+      "max_rmse_after": 4.653e-13,
+      "mean_lm_iters": 4.12,
+      "mean_lm_time_us": 2464.14,
+      "mean_r2_after": 1.0,
+      "mean_r2_before": 0.335047,
+      "mean_rmse_before": 0.57305,
+      "num_problems": 8
+    },
+    "implicit_2d": {
+      "exact_recovery_count": 8,
+      "exact_recovery_rate_pct": 100.0,
+      "grammar_validity_pct": 100.0,
+      "max_param_err_after": 1.299e-06,
+      "max_rmse_after": 1.688e-12,
+      "mean_lm_iters": 6.75,
+      "mean_lm_time_us": 19506.04,
+      "mean_r2_after": null,
+      "mean_r2_before": null,
+      "mean_rmse_before": 2.464039,
+      "num_problems": 8
+    }
+  },
+  "cartesian_sr_bench_closed_loop": {
+    "exact_recovery_count": 24,
+    "exact_recovery_rate_pct": 100.0,
+    "grammar_validity_pct": 100.0,
+    "max_param_err_after": 1.299e-06,
+    "max_rmse_after": 1.688e-12,
+    "mean_lm_iters": 5.38,
+    "mean_lm_time_us": 9376.72,
+    "mean_r2_after": 1.0,
+    "mean_r2_before": -2.383478,
+    "mean_rmse_before": 1.375886,
+    "num_problems": 24
+  },
+  "checkpoint_step": 22500,
+  "checkpoint_used": "/content/drive/MyDrive/Cartesian/runs/l4_implicate_v1_200k/checkpoints/best.pt",
+  "evaluated_at_utc": "2026-12-25T06:08:20.862595+00:00",
+  "gpu_name": "NVIDIA L4",
+  "num_parameters": 35275776,
+  "run_name": "l4_implicate_v1_200k",
+  "drive_file_id": "1t47MuYtLc_bKxKZZSKf45DFrsn3zoi23",
+  "closed_loop_drive_file_id": "1a8pEZPk1IMRgCHseKgN5ik3fpQrwu3MD",
+  "checkpoint_drive_id": "1oyrePL2BWSyCRNmFkwa2YGOcmOSB3TXH"
+}

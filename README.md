@@ -126,8 +126,8 @@ All figures below come directly from deterministic benchmark runs archived in [`
 | **3D Marching Tetrahedra Meshing** (`mesh_export.hpp`) | Watertight manifolds: Sphere ($\chi=2$, 9.02 ms, area err 0.088%, $\min \mathbf{n}\cdot\hat{\mathbf{v}}=1.000000$); Torus ($\chi=0$, 14.22 ms, area err 0.087%) | [`cpp_physics_benchmarks.json`](benchmarks/results/cpp_physics_benchmarks.json) |
 | **$O(1)$ Grammar Masking & Native `.ctsn` RT** | Syntactic validity 0.05% (unmasked) → 100.00% (masked, 7.12 µs/step); 2.59× token compression; C++23 `implicate-rt` 20/20 valid at 2.40 ms/tok | [`implicate_ablation.json`](benchmarks/results/implicate_ablation.json) |
 | **`Cartesian-SR-Bench` Closed-Loop Suite** (24 problems, ±25% perturb) | 24/24 grammar valid and exact constant recovery; mean $R^2$: -2.3835 → 1.0000; max RMSE $1.69\times 10^{-12}$ in 5.38 LM iters (11.09 ms) | [`closed_loop_eval.json`](benchmarks/results/closed_loop_eval.json) |
-| **Completed NVIDIA L4 (`bf16`) `CartesiaNet-v0` Run** (35.28M params, 40 ckpts) | 20,000 / 20,000 steps (~946 samples/s, 90.2 min): `best.pt` val loss 0.5602 (step 1,500), final train loss 0.000626, peak token acc 83.6% (final 83.53%), 100.0% grammar validity | [`l4_training_snapshot.json`](benchmarks/results/l4_training_snapshot.json) |
-| **Held-Out Beam Eval & Native C++23 `.ctsn` Inference** (`best.pt`, 35.28M) | Beam ($B=3$, $N=32$): 100.0% valid ASTs, 56.39% token overlap (Burgers 87.5%, Heat 81.8%, SymDiff 68.2%); native `.ctsn` (265 tensors, 135.01 MB) decoded valid AST `((1.5 * (x)^2) + x)` in C++23 (214.73 ms/tok CPU) | [`l4_eval_report.json`](benchmarks/results/l4_eval_report.json), [`l4_native_rt_report.json`](benchmarks/results/l4_native_rt_report.json) |
+| **Controlled NVIDIA L4 (`bf16`) Scaling (`v0` 20k vs. `v1` 200k Regularized)** (35.28M params) | `v0` (20k, drop 0.05): best val loss 0.5602, final 1.8094 (overfit), val tok acc 83.53%, beam overlap 56.39%, exact match 3.125%. `v1` (200k, drop 0.15, wd 0.05, 25k steps): best val loss 0.2959 (-47.19%), final 0.2997 (-83.44%), val tok acc 90.40%, beam overlap 85.90% (+29.50 pp), exact match 34.375% (11.0×), 100.0% valid ASTs | [`l4_training_snapshot.json`](benchmarks/results/l4_training_snapshot.json), [`l4_v1_200k_snapshot.json`](benchmarks/results/l4_v1_200k_snapshot.json), [`l4_v1_200k_eval_report.json`](benchmarks/results/l4_v1_200k_eval_report.json) |
+| **Native C++23 `.ctsn` Inference on L4-Trained Weights** (`v0` & `v1`, 35.28M) | Exported `cartesia_v0_l4.ctsn` & `cartesia_v1_l4.ctsn` (265 tensors, 135.01 MB) loaded and decoded with `valid_ast=1` in standalone C++23 `implicate-rt` (`v0`: 12 tok, 214.73 ms/tok; `v1`: 26 tok, 380.56 ms/tok CPU) | [`l4_native_rt_report.json`](benchmarks/results/l4_native_rt_report.json), [`l4_v1_200k_native_rt_report.json`](benchmarks/results/l4_v1_200k_native_rt_report.json) |
 
 ### Vector Benchmark Figures
 
@@ -138,7 +138,7 @@ All figures below come directly from deterministic benchmark runs archived in [`
 | [<img src="paper/figures/fig3_gr_and_chaos.svg" alt="GR and Chaos" width="100%" />](paper/figures/fig3_gr_and_chaos.svg) | [<img src="paper/figures/fig4_implicate_grammar_ablation.svg" alt="Implicate Grammar Ablation" width="100%" />](paper/figures/fig4_implicate_grammar_ablation.svg) |
 
 <p align="center">
-  <a href="paper/figures/fig5_l4_training_and_em_kerr.svg"><img src="paper/figures/fig5_l4_training_and_em_kerr.svg" alt="Completed NVIDIA L4 Training and Maxwell/Kerr Verification" width="75%" /></a>
+  <a href="paper/figures/fig5_l4_training_and_em_kerr.svg"><img src="paper/figures/fig5_l4_training_and_em_kerr.svg" alt="Controlled NVIDIA L4 v0 vs v1 Scaling and Maxwell/Kerr Verification" width="75%" /></a>
 </p>
 
 ---
