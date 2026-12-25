@@ -112,21 +112,24 @@
 
 ### Entry 013 — Wave 11: Completed 300k Task-Disambiguated L4 `v2` Run (`l4_implicate_v2_300k`), 10.61× KV-Cache & `<EOS>` Boundary Fix (PR #48)
 - **Date:** 2026-12-25
-- **Deliverables:**
-  - `benchmarks/results/l4_v2_300k_snapshot.json`: Complete 30,000-step NVIDIA L4 (`bf16`, 60 Drive checkpoints, `~161.3 min`) telemetry for `l4_implicate_v2_300k` (`35,275,776` params, `disambiguate_tasks: true`) + `v0_v1_v2_progression`.
-  - `benchmarks/results/l4_v2_300k_neural_lm_ablation.json` (Drive `1Z3lduzL17VjeH4ZHaXfQ0Ii3Wq92iMOo`): 64-sample Neural+LM evaluation showing `<TASK:SYMBOLIC_DIFF>` boosts `symbolic_diff` zero-LM EM `56.25% -> 68.75% (+12.50 pp)` and raw high-precision `87.50% -> 93.75%`, with `100.0%` post-LM recovery on both `explicit_1d` and `symbolic_diff`, 0 task-aliasing errors, `2,693×` continuous median RMSE drop (`1.35e-2 -> 5.0e-6`), and `24/24` SR-Bench recovery.
-  - `benchmarks/results/l4_v2_300k_kvcache_bench.json` & `engines/implicate-rt/src/implicate_rt.cpp`: Verified Colab-exported `cartesia_v2_l4.ctsn` (265 tensors, 135.01 MB, SHA-256 `1f38c6ee...`, Drive `1DNL6XLnP85NjURsuCkIOOw0lcWdsilih`) live in C++23 `implicate-rt` (`10,391.9 ms -> 979.27 ms`, **`10.61×` bit-exact speedup**, `40.80 ms/tok`, `max_abs_logit_diff=0.0`, `valid_ast=1`), and fixed off-by-one `<EOS>` slot reservation (`remaining_budget = capped_new - step - 1`).
-  - Refreshed Figures 5 & 6 (`benchmarks/generate_figures.py`, `paper/figures/fig5*.svg`, `fig6*.svg`) and synchronized Paper v4, `README.md`, `ROADMAP.md`, `paper/ARTIFACT_CHECKLIST.md`, `CHANGELOG.md`, and this log.
+- **PR / Commit:** PR #48 (`feat/l4-v2-300k-disambiguated-and-eos-budget-fix`) $\to$ squash SHA `9a203b37ba0ba943751fe723bf6711df3c24c973adc4c42fa6481529239dfd0b` (PR CI `51780839170`, `main` push CI `51781015301` — 4/4 SUCCESS).
+
+### Entry 014 — Wave 12 (`v0.4.0-alpha`): Lean 4 `Symplectic.lean` & 28 Rules, Rust Affine Arithmetic, 2D Incompressible Navier–Stokes, 23.37× INT8 KV-Cache & Native Beam Search, `MiniF2F-Cartesian` Prover, 6-Lab Studio & Paper v5 (PRs #49–#51)
+- **Date:** 2026-12-25
+- **PRs / Commits (all 4/4 CI PASS before merge):**
+  - PR #49 (`feat/wave12a-symplectic-proofs-affine-ns2d`) $\to$ squash SHA `d728d8831b0dbfc46e457c0a525b61d5d5c04cdee3f19105dc25db771f675a8f` (CI `51783797962`): `Axioma/Symplectic.lean` (16 theorems, 38/38 Lake jobs, 0 `sorry`s), `RewriteRules.lean` (22 → 28 verified rules), Rust `abscissa/src/affine.rs` + `ordinate::certified_plot_2d_affine` (`-56.11%` width, `-35.32%` quadtree evals, 29/29 Rust tests), C++23 `pde_ns2d.hpp` (2D Taylor–Green Navier–Stokes `p = 1.9970`, `div ≤ 1.05e-15`), `wave12_affine_ns2d_bench.json`.
+  - PR #50 (`feat/wave12b-int8-beam-studio6-prover`) $\to$ squash SHA `640517125f22aafaea8e27fa7b7355c11b6f3816df0870ba1c12fdeb7b817328` (PR CI `51783808712`, `main` push CI `51784026621` — 4/4 SUCCESS): Per-row symmetric INT8 KV-Cache (`3.92×` RAM, `23.37×` vs uncached, `17.59 ms/tok`, `cos = 0.999985`) & native C++23 `B=3` beam search (`653.36 ms`, `3.38×`), `lean_prover_bench.py` (`MiniF2F-Cartesian` `41.67% → 91.67%` `pass@8`, `100.0%` Lean soundness), 6-Lab + Sketch Pad Studio (105/105 DOM IDs), `wave12_implicate_rt_prover_bench.json`.
+  - PR #51 (`docs/wave12c-fig7-paper-v5-v040-alpha`): `scripts/reproduce_paper.sh`, Figure 7 (`paper/figures/fig7_affine_ns2d_and_prover.svg`, 7/7 XML-valid SVGs), Paper v5 (9 tables, 7 figures, 7 Lean modules / Theorem `thm:symplectic`), updated `README.md`, `ROADMAP.md`, `paper/ARTIFACT_CHECKLIST.md`, `CHANGELOG.md` (`v0.4.0-alpha`), and this log.
 
 ---
 
 ## 2. Complete Inventory of Machine-Checked Lean 4 Theorems (`Axioma`, Zero `sorry`s)
 
-All theorems compile cleanly under `leanprover/lean4:v4.37.1` (**35/35 Lake jobs**, 0 warnings, 0 `sorry`/`admit` occurrences across all 9 Lean files):
+All theorems compile cleanly under `leanprover/lean4:v4.37.1` (**38/38 Lake jobs**, 0 warnings, 0 `sorry`/`admit` occurrences across all 10 Lean files):
 
 | Module | Theorem / Lemma | Mathematical Property Verified |
 | :--- | :--- | :--- |
-| `Axioma.RewriteRules` | `checkRootRule_sound` | All 22 `RuleId` algebraic rewrites preserve exact denotation `lhs.eval env = rhs.eval env` |
+| `Axioma.RewriteRules` | `checkRootRule_sound` | All 28 `RuleId` algebraic rewrites preserve exact denotation `lhs.eval env = rhs.eval env` |
 | `Axioma.CertChecker` | `checkStepAtPath_sound` | Arbitrary subterm-path lifting of forward/backward rule applications preserves denotation |
 | `Axioma.CertChecker` | `verifyChain_sound` | End-to-end translation validation of multi-step `Abscissa` E-Graph rewrite certificates |
 | `Axioma.Interval` | `IInterval.add_sound`, `sub_sound`, `neg_sound` | Sound interval inclusion for affine arithmetic operations |
@@ -136,6 +139,7 @@ All theorems compile cleanly under `leanprover/lean4:v4.37.1` (**35/35 Lake jobs
 | `Axioma.Calculus` | `dualEval_val_eq_eval`, `dualEval_der_eq_diff_eval`, `diff_add_eval`, `diff_mul_eval`, `diffN_preserves_isPoly`, `dualEval_der_diffN_eq` | Machine-checked equivalence between forward-mode dual-number AD and symbolic differentiation, algebraic linearity, and iterated `k`-th order `diffN` equivalence across all `AExpr.IsPoly` |
 | `Axioma.YeeFDTD` | `yeeStep_n_preserves_shadowH`, `yeeStep_det_one`, `yeeShadowH_courant_decomposition`, `yeeShadowH_nonneg_of_courant`, `syncYeeStep_n_preserves_shadowH` | Exact staggered Yee & Velocity-Verlet shadow Hamiltonian conservation, symplectic area preservation (`det = 1`), and discrete Courant stability positivity (`h²·k ≤ 4 → H_shadow ≥ 0`) |
 | `Axioma.Relativity` | `rot4{XY,ZW,XW}_preserves_euclideanNormSq`, `rot4XY_ZW_comm`, `rot4_three_plane_preserves_euclideanNormSq`, `lorentzBoost2D_preserves_minkowski`, `lorentzBoost4X_preserves_minkowski{NormSq,Dot}`, `compose_palindromic_reversible` | 13 constructive theorems proving 4D $SO(4)$ planar/3-plane norm preservation, 2D/4D hyperbolic Lorentz boost interval & inner-product invariance, and palindromic symmetric integrator time-reversibility |
+| `Axioma.Symplectic` | `det2_mul`, `unit_det_preserves_omega`, `driftMat_det_one`, `kickMat_det_one`, `composeStages_det_one`, `yoshida4Mat_det_one`, `yoshida_n_steps_preserves_omega` | 16 constructive theorems proving $2\times 2$ Jacobian determinant multiplicativity and exact canonical 2-form preservation for arbitrary drift–kick splitting & $n$-step Yoshida-4 integrators |
 | `Axioma.Physics` | `momentum_times_velocity_is_energy`, `force_times_length_is_energy`, `energy_times_time_is_action` | Compile-time SI base dimension identities (`Dim`, `Qty`) |
 | `Axioma.Physics` | `invariant_preserved_n_steps`, `invariant_preserved_comp`, `invariant_preserved_comp_n_steps` | Inductive conservation over arbitrary trajectory lengths and composed canonical maps |
 | `Axioma.Physics` | `involution_conjugates_repeat`, `involution_conjugates_repeat_sandwich`, `time_reversal_exact_return`, `invariant_preserved_time_reversed` | Time-reversal symmetry (`R ∘ step^n ∘ R = step_inv^n`) and exact forward–reverse return |
@@ -144,38 +148,32 @@ All theorems compile cleanly under `leanprover/lean4:v4.37.1` (**35/35 Lake jobs
 
 ---
 
-## 3. Empirical Benchmark Summary (Waves 2B–11 Measured Results)
+## 3. Empirical Benchmark Summary (Waves 2B–12 Measured Results)
 
 All metrics below are reproduced directly from `benchmarks/results/*.json`:
 
-### 3.1 Rust `Abscissa` + `Ordinate` + Lean 4 `Axioma` (`rust_and_lean_benchmarks.json`)
+### 3.1 Rust `Abscissa` + `Ordinate` + Lean 4 `Axioma`
 - **Ablation 1 — Proof-Carrying E-Graph Interval Tightening:** 12/12 (100.0%) verified by `axioma-check` (mean replay **10.92 ms**); variable occurrences **57 → 30 (-47.37%)**; 8 implicit 2D curves quadtree evals **11,216 → 8,268 (-26.28%)**, boundary cells **2,834 → 2,080 (-26.61%)** (up to **-50.54%** on cubic).
+- **True Affine Arithmetic (`affine.rs`, `wave12_affine_ns2d_bench.json`):** 6-expression box total width **43.59 → 19.13 (-56.11%)** (`x^2 - x` `-87.50%`, `x(1-x)+y(1-y)` `-75.00%`); 2D quadtree (`max_depth=7`, 4 curves) evals **7,328 → 4,740 (-35.32%)**, boundary cells **1,866 → 1,080 (-42.12%)** (up to `-59.31%` evals / `-63.37%` boundary cells).
 - **Ablation 2 — Fidget Spatial Tape Specialization (32 circles, depth 6, 16×16 leaf raster):** tape `132 → 15.78` (-88.04%; boundary `-90.41%`), leaf raster **7.62×**, end-to-end **6.92×**.
 - **Ablation 3 — Bidirectional Direct Manipulation (`Ordinate` LM):** `quadratic` **10.16 µs** (`1.27e-23`), `sinusoidal` **31.12 µs** (`3.82e-26`), `implicit_circle` **33.91 µs** (`8.68e-23`), `locked_parameter_wave` **33.34 µs** (`4.73e-24`).
-- **Benchmark 4 — Throughput:** Zero-copy SSA Tape C++23 **7.55 M/s** (`1.20×` vs Rust `6.28 M/s`, parity `0.0`); Rust synthetic dataset gen **42,358.23 exprs/s** (numeric verified) and **1,747.92 exprs/s** (certified E-graph).
-- **Benchmark 5 — Differential Geometry, Complex Analysis & Interval WGSL:**
-  - `diff_geom` (200k pts/surface): `unit_sphere` `max_K_err = 5.55e-16`, `0.543 M/s`; `torus_R3_r1` `max_K_err = 1.67e-16`, `0.513 M/s`; `hyperbolic_paraboloid` `max_K_err = 1.11e-16`, `1.228 M/s`.
-  - `complex_analysis` (`128×128` domain coloring): `z^3 - 1` `|N-P - 3| = 1.78e-15`, `3.66 ms` (**4.48 Mpx/s**), `max_pos_err = 1.11e-16`; `(z-0.5)/(z+0.5)` `|N-P| = 1.44e-16`, `3.31 ms` (**4.94 Mpx/s**), `pos_err = 0.0`; `exp(z)*sin(z)` `|N-P - 1| = 2.22e-16`, `4.85 ms` (**3.38 Mpx/s**).
-  - `Tape::emit_wgsl_interval` (`tape.rs`): Strictly branch-free `vec2<f32>` generalized interval WGSL emitter verified across 26/26 Rust workspace tests.
+- **Benchmark 4 & 5 — Throughput, DiffGeom, Complex & Interval WGSL:** Zero-copy SSA Tape C++23 **7.55 M/s** (`1.20×` vs Rust, parity `0.0`); Rust synthetic dataset gen **42,358.23 exprs/s**; DiffGeom `max_K_err ≤ 5.55e-16`; Complex `|N-P| ≤ 1.78e-15` (`128²` plot up to `4.94 Mpx/s`); branch-free `emit_wgsl_interval` verified across 29/29 Rust tests.
 
-### 3.2 C++23 Physics, Electromagnetism, GR, Chaos, 3D/4D Geometry & Native `implicate-rt`
+### 3.2 C++23 Physics, Fluids, Electromagnetism, GR, Chaos, 3D/4D Geometry & Native `implicate-rt`
 - **Symplectic Integrator Ablation:** `stormer_verlet` order **2.00002**, `yoshida4` order **3.99999** (`40×` lower drift than RK4 at `dt=0.04`, `1.93e-11` at `dt=0.005`; zero-copy Tape-VM Yoshida-4 **1.94 M steps/s**).
-- **2D PDEs (`pde_wave2d`, `pde_maxwell2d`, `pde_rd2d`):** Klein–Gordon linear `287.69 M cell-ups/s` (`1.62e-14` shadow drift); Maxwell Yee-FDTD `TM_{11}` `231.81 M cell-ups/s` (`6.77e-15` shadow drift); 2D Heat manufactured mode empirical order **`2.00184`** (`p(16→32)=2.00295`, `p(32→64)=2.00074`, **`955.78 M cell-ups/s`**); 2D Gray–Scott RD (`64×64`, 2,000 steps) **`148.01 M cell-ups/s`** (`v_std=0.1081`).
-- **Unitary Quantum SSFM:** `N=256`, 1,000 steps → norm drift **4.45e-12** (**29,640 steps/s**, `33.74 ms`).
-- **4D Ana–Kata Polytopes (`polytope4d.hpp`):** Tesseract `(16,32,24,8)` & 16-Cell `(8,24,32,16)` (`χ_4 = 0`), 6-plane `SO(4)` max norm drift **`8.88e-16`** / **`4.44e-16`**, 5 watertight `χ = 2` cross-sections in **`183.66 µs`**.
-- **Schwarzschild & Kerr GR Geodesics:** Schwarzschild photon sphere `r=3M` (`0.0` radius drift, `1.33e-15` null norm), light bending `b=80M` (`0.17%` vs 2PN); Kerr frame-dragging `a=0.9M` (`b=+4M` escape vs `b=-4M` capture), Lense–Thirring `b=±200M` (**0.14%** vs 3PN).
-- **Hénon–Heiles Chaos & 3D Marching Tetrahedra:** Regular `E=1/12` `MLE = 3.27e-5` vs Chaotic `E=1/6` `MLE = 0.0993` (`3,033×`); Sphere (`χ=2`, `9.02 ms`, area err `0.088%`) & Torus (`χ=0`, `14.22 ms`, area err `0.087%`).
-- **Native KV-Cached C++23 `implicate-rt`:** Real 35.28M `.ctsn` (265 tensors, 135.01 MB): `cartesia_v1_l4.ctsn` `9,762.43 ms → 969.44 ms` (**`10.07×`**, `40.39 ms/tok`); `cartesia_v2_l4.ctsn` `10,391.9 ms → 979.27 ms` (**`10.61×`**, `40.80 ms/tok`), both bit-exact (`max_abs_logit_diff = 0.0`, `tokens_identical = true`, `valid_ast = true`).
+- **2D PDEs (`pde_wave2d`, `pde_maxwell2d`, `pde_rd2d`, `pde_ns2d`):** Klein–Gordon linear `287.69 M cell-ups/s` (`1.62e-14` shadow drift); Maxwell Yee-FDTD `TM_{11}` `231.81 M cell-ups/s` (`6.77e-15` shadow drift); 2D Heat empirical order **`2.00184`** (`955.78 M cell-ups/s`); 2D Gray–Scott RD **`148.01 M cell-ups/s`**; 2D Incompressible Navier–Stokes Taylor–Green (`N=16,32,64`, `ν=0.05, T=1.0`): empirical order **`1.9970`** (`1.9951` / `1.9988`), enstrophy error **`0.016%`** (`1.606e-4`), `max |∇·u| ≤ 1.05e-15`, `1.88–2.26 M cell-ups/s`.
+- **Unitary Quantum SSFM & 4D Ana–Kata Polytopes:** SSFM norm drift **4.45e-12** (`29,640 steps/s`); 4D Tesseract/16-Cell `SO(4)` max norm drift `8.88e-16` / `4.44e-16`, 5 watertight `χ = 2` slices in `183.66 µs`.
+- **Schwarzschild, Kerr GR, Hénon–Heiles Chaos & 3D Meshing:** Schwarzschild photon sphere `0.0` drift; Kerr Lense–Thirring `0.14%` vs 3PN; Hénon–Heiles MLE `3.27e-5` vs `0.0993` (`3,033×`); Marching Tetrahedra Sphere (`χ=2`, `9.02 ms`, area err `0.088%`) & Torus (`χ=0`, `14.22 ms`, area err `0.087%`).
+- **Native INT8 KV-Cached & Beam-Search C++23 `implicate-rt` (`cartesia_v2_l4.ctsn`, 35.28M, 265 tensors):**
+  - Weight RAM: `134.99 MB → 34.47 MB` (**`3.92×`**).
+  - Greedy (26 tok): FP32 Uncached `9,867.50 ms` → FP32 KV `1,006.98 ms` (`41.96 ms/tok`) → **INT8 KV `422.21 ms` (`17.59 ms/tok`, `23.37×` vs uncached, `2.39×` vs FP32 KV, `cos = 0.999985`, `valid_ast = 1`)**.
+  - Native C++23 Beam (`B=3`): `b1_eq_greedy = true`; FP32 `B=3` `2,210.96 ms` → **INT8 `B=3` `653.36 ms` (`27.22 ms/tok`, `3.38×`, `valid_ast = 1`)**.
 
-### 3.3 Axis 6 `Implicate`: 3-Stage Scaling (`v0 → v1 → v2`) & Real Neural+LM Ablations
+### 3.3 Axis 6 `Implicate`: 3-Stage Scaling (`v0 → v1 → v2`), Real Neural+LM Ablations & `MiniF2F-Cartesian` Prover
 - **$O(1)$ Grammar Masking & `Cartesian-SR-Bench`:** Unmasked **0.05%** vs masked **100.00%** (`7.12 µs/step`); 292-token compression **2.59×**; SR-Bench **24/24 (100.0%)** exact recovery (`-2.3835 → 1.0000` $R^2$, max RMSE `1.69e-12`).
-- **3-Point Controlled Scaling (`35,275,776` params, NVIDIA L4 `bf16`):**
-  - `v0` (20k aliased, 20k steps): `best_val=0.5602` / `final=1.8094` / `tok_acc=83.53%` / `100.0%` valid.
-  - `v1` (200k aliased, 25k steps): `best_val=0.2959` (`-47.19%`) / `final=0.2997` (`-83.44%`) / `tok_acc=90.40%` / `symbolic_diff` EM `56.25%` / `100.0%` valid.
-  - `v2` (300k disambiguated, 30k steps): **`best_val=0.2597` (`-53.65%` vs `v0`, `-12.23%` vs `v1`)** / **`final=0.2597` (`-85.65%`)** / **`tok_acc=91.32%` (`+7.79 pp`)** / **`symbolic_diff` EM `68.75%` (`+12.50 pp`)** & raw HP **`93.75%`** / `100.0%` valid.
-- **End-to-End Trained Neural+LM Ablations ($B=3, N=64$):**
-  - `v1`: `96.88%` skeleton match, continuous median RMSE `5.78e-3 → 3.0e-6` (**`1,927×`**), overall HP `73.44% → 90.62%` (`14.03 ms`).
-  - `v2`: `92.19%` skeleton match (`100.0%` `explicit_1d`, 0 aliasing), continuous median RMSE `1.35e-2 → 5.0e-6` (**`2,693×`**), overall HP `68.75% → 81.25%` (`100.0%` post-LM on both `explicit_1d` and `symbolic_diff`, `12.20 ms`).
+- **3-Point Controlled Scaling (`35,275,776` params, NVIDIA L4 `bf16`):** `v0` (20k) `best_val=0.5602` / `final=1.8094` / `tok_acc=83.53%` → `v1` (200k) `0.2959` / `0.2997` / `90.40%` → `v2` (300k disambiguated) **`0.2597` (`-53.65%` vs `v0`) / `0.2597` (`-85.65%`) / `91.32%`**, `<TASK:SYMBOLIC_DIFF>` raising `symbolic_diff` zero-LM EM `56.25% → 68.75% (+12.50 pp)`.
+- **End-to-End Trained Neural+LM Ablations ($B=3, N=64$):** `v1` `96.88%` skeleton, `1,927×` continuous RMSE drop (`3.0e-6`), HP `73.44% → 90.62%`; `v2` `100.0%` `explicit_1d` skeleton (0 aliasing), `2,693×` continuous RMSE drop (`5.0e-6`), `100.0%` post-LM HP on both `explicit_1d` and `symbolic_diff`.
+- **Live Lean 4 `MiniF2F-Cartesian` Prover (`wave12_implicate_rt_prover_bench.json`, 24 obligations + 6 adv.):** **`pass@1 = 10/24 (41.67%)` → `pass@8 = 22/24 (91.67%)`** (`+50.00 pp`), mean verify `310.45 ms`, **100.0% Lean-kernel soundness (`0/6` false positives)** (`algebraic_egraph: 100%`, `interval_exclusion: 66.67%`, `symbolic_diff_ad: 100%`, `relativity_symplectic: 100%`).
 
 ---
 
