@@ -1,0 +1,40 @@
+{
+  "benchmark_suite": "Native C++23 Implicate-RT Decoder KV-Cache & Encoder Cross-Attention Cache Benchmark",
+  "evaluated_at_utc": "2026-12-25T06:58:47.454943+00:00",
+  "compiler": "g++ -std=c++23 -O3 -Wall -Wextra -Wpedantic",
+  "model_v1_35m": {
+    "ctsn_filename": "cartesia_v1_l4.ctsn",
+    "drive_file_id": "1EeU1Tg8LIVC2CEE3iE07XIeqqlxlt8MB",
+    "size_bytes": 141567666,
+    "sha256": "e456d860f91e7af7ac23019ab638d3ab5b66ef2d94996a7dac75d7db99c53f38",
+    "d_model": 384,
+    "enc_layers": 6,
+    "dec_layers": 8,
+    "num_tensors": 265,
+    "decoded_tokens": 26,
+    "uncached_ms": 9762.43,
+    "cached_ms": 969.435,
+    "uncached_ms_per_tok": 406.768,
+    "cached_ms_per_tok": 40.3931,
+    "speedup": 10.0702,
+    "max_abs_logit_diff": 0.0,
+    "tokens_identical": true,
+    "valid_ast_cpp": true,
+    "valid_ast_python": true,
+    "decoded_sequence": "<BOS> <TASK:DATA_REG> OP:* OP:* F:+ MH:11 ML:60 E:+0 F:+ MH:11 ML:60 E:+0 OP:- OP:- F:+ MH:12 ML:00 E:+0 F:+ MH:11 ML:60 E:+0 OP:- INT:2 INT:2 <EOS>",
+    "decoded_infix": "((1.16 * 1.16) * ((1.2 - 1.16) - (2 - 2)))"
+  },
+  "model_compact_d64_pytorch_export": {
+    "d_model": 64,
+    "enc_layers": 2,
+    "dec_layers": 2,
+    "num_tensors": 97,
+    "decoded_tokens": 4,
+    "uncached_ms": 3.34056,
+    "cached_ms": 2.8523,
+    "speedup": 1.1712,
+    "max_abs_logit_diff": 0.0,
+    "tokens_identical": true,
+    "valid_ast_cpp": true
+  }
+}

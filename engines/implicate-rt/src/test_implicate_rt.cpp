@@ -22,7 +22,9 @@ int main(int argc, char** argv) {
 
     // Optional cross-language .ctsn verification mode:
     //   ./test_implicate_rt --load <path.ctsn>
-    if (argc == 3 && std::string(argv[1]) == "--load") {
+    //   ./test_implicate_rt --bench-kv <path.ctsn>
+    if (argc == 3 && (std::string(argv[1]) == "--load" || std::string(argv[1]) == "--bench-kv")) {
+        const bool bench_kv = (std::string(argv[1]) == "--bench-kv");
         const std::string path = argv[2];
         const auto rt = CartesiaNetRuntime::load_ctsn(path);
         const size_t n_pts = 16;
@@ -35,16 +37,63 @@ int main(int argc, char** argv) {
                 pts[i * dims + 1] = std::sin(x) + 0.5f * x * x;
             }
         }
-        const auto res = rt.greedy_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, 24);
-        std::cout << "[Implicate-RT C++23] Loaded external .ctsn (" << path
-                  << "): d_model=" << rt.config().d_model
+
+        if (!bench_kv) {
+            const auto res = rt.greedy_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, 24, /*use_kv_cache=*/true);
+            std::cout << "[Implicate-RT C++23] Loaded external .ctsn (" << path
+                      << "): d_model=" << rt.config().d_model
+                      << " enc=" << rt.config().enc_layers
+                      << " dec=" << rt.config().dec_layers
+                      << " tensors=" << rt.num_tensors()
+                      << " valid_ast=" << res.valid_ast
+                      << " elapsed_ms=" << res.elapsed_ms
+                      << " seq=" << res.formatted << "\n";
+            require(res.valid_ast, "External .ctsn greedy decode failed AST validity check");
+            return 0;
+        }
+
+        const auto res_uncached =
+            rt.greedy_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, 24, /*use_kv_cache=*/false);
+        const auto res_cached =
+            rt.greedy_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, 24, /*use_kv_cache=*/true);
+
+        // Step-by-step logit equivalence check along the decoded token prefix
+        const auto mem = rt.encode_points(pts, n_pts);
+        DecoderKVCache cache = rt.init_kv_cache(mem, n_pts);
+        float max_logit_diff = 0.0f;
+        std::vector<uint32_t> prefix;
+        const size_t check_len = std::min<size_t>(res_cached.token_ids.size(), 12);
+        for (size_t pos = 0; pos < check_len; ++pos) {
+            const uint32_t tid = res_cached.token_ids[pos];
+            prefix.push_back(tid);
+            const auto logits_cached = rt.decode_step_cached(tid, pos, cache, /*compute_logits=*/true);
+            const auto logits_ref = rt.decode_last_logits(prefix, mem, n_pts);
+            for (size_t v = 0; v < logits_ref.size(); ++v) {
+                max_logit_diff = std::max(max_logit_diff, std::abs(logits_cached[v] - logits_ref[v]));
+            }
+        }
+
+        const bool tokens_identical = (res_cached.token_ids == res_uncached.token_ids);
+        const double speedup = res_uncached.elapsed_ms / std::max(res_cached.elapsed_ms, 1e-6);
+        std::cout << "[Implicate-RT KV-Bench] path=" << path
+                  << " d_model=" << rt.config().d_model
                   << " enc=" << rt.config().enc_layers
                   << " dec=" << rt.config().dec_layers
                   << " tensors=" << rt.num_tensors()
-                  << " valid_ast=" << res.valid_ast
-                  << " elapsed_ms=" << res.elapsed_ms
-                  << " seq=" << res.formatted << "\n";
-        require(res.valid_ast, "External .ctsn greedy decode failed AST validity check");
+                  << " decoded_tokens=" << res_cached.token_ids.size()
+                  << " uncached_ms=" << res_uncached.elapsed_ms
+                  << " cached_ms=" << res_cached.elapsed_ms
+                  << " uncached_ms_per_tok=" << res_uncached.ms_per_token
+                  << " cached_ms_per_tok=" << res_cached.ms_per_token
+                  << " speedup=" << speedup
+                  << " max_abs_logit_diff=" << max_logit_diff
+                  << " tokens_identical=" << tokens_identical
+                  << " valid_ast=" << res_cached.valid_ast
+                  << " seq=" << res_cached.formatted << "\n";
+
+        require(res_cached.valid_ast, "KV-cached decode produced invalid AST");
+        require(tokens_identical, "KV-cached token sequence differed from uncached reference");
+        require(max_logit_diff < 1e-4f, "KV-cached max_abs_logit_diff exceeded 1e-4");
         return 0;
     }
 
@@ -124,7 +173,35 @@ int main(int argc, char** argv) {
     }
     require(max_logit_diff == 0.0f, ".ctsn round-trip logits differed from original");
 
-    // 3. Verify 100% O(1) grammar-masked AST validity & measure native C++23 decoding latency
+    // 3. Verify exact KV-Cache vs Uncached equivalence across full greedy decoding
+    {
+        const auto res_uncached =
+            rt_loaded.greedy_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, 24, /*use_kv_cache=*/false);
+        const auto res_cached =
+            rt_loaded.greedy_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, 24, /*use_kv_cache=*/true);
+        require(res_cached.token_ids == res_uncached.token_ids, "KV-cached tokens != uncached tokens");
+
+        DecoderKVCache cache = rt_loaded.init_kv_cache(mem_loaded, n_pts);
+        float kv_max_diff = 0.0f;
+        std::vector<uint32_t> run_prefix;
+        for (size_t pos = 0; pos < res_cached.token_ids.size(); ++pos) {
+            const uint32_t tid = res_cached.token_ids[pos];
+            run_prefix.push_back(tid);
+            const auto lc = rt_loaded.decode_step_cached(tid, pos, cache, /*compute_logits=*/true);
+            const auto lu = rt_loaded.decode_last_logits(run_prefix, mem_loaded, n_pts);
+            for (size_t v = 0; v < lu.size(); ++v) {
+                kv_max_diff = std::max(kv_max_diff, std::abs(lc[v] - lu[v]));
+            }
+        }
+        require(kv_max_diff < 1e-4f, "KV-cached logit diff exceeded 1e-4");
+        const double kv_speedup = res_uncached.elapsed_ms / std::max(res_cached.elapsed_ms, 1e-6);
+        std::cout << "[Implicate-RT C++23] KV-Cache parity OK (max_abs_logit_diff=" << kv_max_diff
+                  << ", tokens_identical=1, uncached_ms=" << res_uncached.elapsed_ms
+                  << ", cached_ms=" << res_cached.elapsed_ms
+                  << ", speedup=" << kv_speedup << "x)\n";
+    }
+
+    // 4. Verify 100% O(1) grammar-masked AST validity & measure native C++23 KV-cached decoding latency
     std::mt19937 rng(42);
     std::uniform_real_distribution<float> dist(-5.0f, 5.0f);
     constexpr int kTrials = 20;
@@ -138,7 +215,7 @@ int main(int argc, char** argv) {
         for (float& v : rand_pts) {
             v = dist(rng);
         }
-        const auto res = rt_loaded.greedy_decode(rand_pts, n_pts, GrammarTokenizer::kTaskDataReg, 24);
+        const auto res = rt_loaded.greedy_decode(rand_pts, n_pts, GrammarTokenizer::kTaskDataReg, 24, /*use_kv_cache=*/true);
         if (res.valid_ast) {
             ++valid_count;
         }

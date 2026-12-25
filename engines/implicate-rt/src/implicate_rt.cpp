@@ -195,6 +195,66 @@ void multihead_attention(
     linear_forward(ctx.data(), out_proj_w, out_proj_b, out, q_len, d_model, d_model);
 }
 
+/// Single-query multi-head attention against pre-projected K/V buffers `[kv_len, d_model]`.
+void multihead_attention_single_query_cached(
+    const float* q_proj,
+    const float* k_proj,
+    const float* v_proj,
+    size_t kv_len,
+    const float* out_proj_w,
+    const float* out_proj_b,
+    float* out,
+    size_t d_model,
+    size_t n_heads,
+    std::vector<float>& ctx_scratch,
+    std::vector<float>& scores_scratch) noexcept {
+    const size_t head_dim = d_model / n_heads;
+    const float scale = 1.0f / std::sqrt(static_cast<float>(head_dim));
+
+    ctx_scratch.assign(d_model, 0.0f);
+    if (scores_scratch.size() < kv_len) {
+        scores_scratch.resize(kv_len);
+    }
+
+    for (size_t h = 0; h < n_heads; ++h) {
+        const size_t h_off = h * head_dim;
+        const float* qvec = q_proj + h_off;
+
+        float max_score = -std::numeric_limits<float>::infinity();
+        for (size_t ki = 0; ki < kv_len; ++ki) {
+            const float* kvec = k_proj + ki * d_model + h_off;
+            float dot = 0.0f;
+            for (size_t d = 0; d < head_dim; ++d) {
+                dot += qvec[d] * kvec[d];
+            }
+            const float s = dot * scale;
+            scores_scratch[ki] = s;
+            if (s > max_score) {
+                max_score = s;
+            }
+        }
+
+        float sum_exp = 0.0f;
+        for (size_t ki = 0; ki < kv_len; ++ki) {
+            const float e = std::exp(scores_scratch[ki] - max_score);
+            scores_scratch[ki] = e;
+            sum_exp += e;
+        }
+        const float inv_sum = (sum_exp > 0.0f) ? (1.0f / sum_exp) : 0.0f;
+
+        float* cvec = ctx_scratch.data() + h_off;
+        for (size_t ki = 0; ki < kv_len; ++ki) {
+            const float w = scores_scratch[ki] * inv_sum;
+            const float* vvec = v_proj + ki * d_model + h_off;
+            for (size_t d = 0; d < head_dim; ++d) {
+                cvec[d] += w * vvec[d];
+            }
+        }
+    }
+
+    linear_forward(ctx_scratch.data(), out_proj_w, out_proj_b, out, 1, d_model, d_model);
+}
+
 void ffn_gelu(
     const float* x,
     const float* w1,
@@ -852,11 +912,208 @@ std::vector<float> CartesiaNetRuntime::decode_last_logits(
     return logits;
 }
 
+DecoderKVCache CartesiaNetRuntime::init_kv_cache(
+    const std::vector<float>& memory,
+    size_t mem_len) const {
+    const size_t d_model = cfg_.d_model;
+    if (memory.size() != mem_len * d_model) {
+        throw std::invalid_argument("init_kv_cache: memory size mismatch");
+    }
+
+    DecoderKVCache cache;
+    cache.mem_len = mem_len;
+    cache.cur_len = 0;
+    cache.layers.resize(cfg_.dec_layers);
+
+    for (uint32_t i = 0; i < cfg_.dec_layers; ++i) {
+        const std::string p = "decoder.layers." + std::to_string(i) + ".";
+        const auto& ciw = require_tensor(p + "multihead_attn.in_proj_weight");
+        const auto& cib = require_tensor(p + "multihead_attn.in_proj_bias");
+
+        DecoderLayerKVCache& lc = cache.layers[i];
+        lc.cross_k.resize(mem_len * d_model);
+        lc.cross_v.resize(mem_len * d_model);
+        linear_forward(
+            memory.data(),
+            ciw.data.data() + d_model * d_model,
+            cib.data.data() + d_model,
+            lc.cross_k.data(),
+            mem_len,
+            d_model,
+            d_model);
+        linear_forward(
+            memory.data(),
+            ciw.data.data() + 2 * d_model * d_model,
+            cib.data.data() + 2 * d_model,
+            lc.cross_v.data(),
+            mem_len,
+            d_model,
+            d_model);
+
+        lc.self_k.reserve(static_cast<size_t>(cfg_.max_seq_len) * d_model);
+        lc.self_v.reserve(static_cast<size_t>(cfg_.max_seq_len) * d_model);
+    }
+    return cache;
+}
+
+std::vector<float> CartesiaNetRuntime::decode_step_cached(
+    uint32_t token_id,
+    size_t pos,
+    DecoderKVCache& cache,
+    bool compute_logits) const {
+    const size_t d_model = cfg_.d_model;
+    if (pos >= cfg_.max_seq_len) {
+        throw std::out_of_range("decode_step_cached: pos >= max_seq_len");
+    }
+    if (pos != cache.cur_len) {
+        throw std::invalid_argument("decode_step_cached: pos must equal cache.cur_len for sequential decoding");
+    }
+    if (token_id >= cfg_.vocab_size) {
+        throw std::out_of_range("decode_step_cached: token_id >= vocab_size");
+    }
+    if (cache.layers.size() != cfg_.dec_layers) {
+        throw std::invalid_argument("decode_step_cached: cache layer count mismatch");
+    }
+
+    const TensorF32& tok_emb = require_tensor("tok_emb.weight");
+    const TensorF32& pos_emb = require_tensor("pos_emb.weight");
+
+    std::vector<float> x(d_model);
+    const float* te = tok_emb.data.data() + static_cast<size_t>(token_id) * d_model;
+    const float* pe = pos_emb.data.data() + pos * d_model;
+    for (size_t d = 0; d < d_model; ++d) {
+        x[d] = te[d] + pe[d];
+    }
+
+    std::vector<float> norm_buf(d_model);
+    std::vector<float> q_proj(d_model);
+    std::vector<float> k_step(d_model);
+    std::vector<float> v_step(d_model);
+    std::vector<float> sub_out(d_model);
+    std::vector<float> ctx_scratch(d_model);
+    std::vector<float> scores_scratch(std::max(cache.mem_len, pos + 1));
+
+    const size_t new_len = pos + 1;
+
+    for (uint32_t i = 0; i < cfg_.dec_layers; ++i) {
+        const std::string p = "decoder.layers." + std::to_string(i) + ".";
+        DecoderLayerKVCache& lc = cache.layers[i];
+
+        // 1. Causal Self-Attention (project single step q/k/v, append k/v to cache)
+        {
+            const auto& n1w = require_tensor(p + "norm1.weight");
+            const auto& n1b = require_tensor(p + "norm1.bias");
+            const auto& aiw = require_tensor(p + "self_attn.in_proj_weight");
+            const auto& aib = require_tensor(p + "self_attn.in_proj_bias");
+            const auto& aow = require_tensor(p + "self_attn.out_proj.weight");
+            const auto& aob = require_tensor(p + "self_attn.out_proj.bias");
+
+            layer_norm(x.data(), n1w.data.data(), n1b.data.data(), norm_buf.data(), 1, d_model);
+            linear_forward(norm_buf.data(), aiw.data.data(), aib.data.data(), q_proj.data(), 1, d_model, d_model);
+            linear_forward(
+                norm_buf.data(),
+                aiw.data.data() + d_model * d_model,
+                aib.data.data() + d_model,
+                k_step.data(),
+                1,
+                d_model,
+                d_model);
+            linear_forward(
+                norm_buf.data(),
+                aiw.data.data() + 2 * d_model * d_model,
+                aib.data.data() + 2 * d_model,
+                v_step.data(),
+                1,
+                d_model,
+                d_model);
+
+            lc.self_k.insert(lc.self_k.end(), k_step.begin(), k_step.end());
+            lc.self_v.insert(lc.self_v.end(), v_step.begin(), v_step.end());
+
+            multihead_attention_single_query_cached(
+                q_proj.data(),
+                lc.self_k.data(),
+                lc.self_v.data(),
+                new_len,
+                aow.data.data(),
+                aob.data.data(),
+                sub_out.data(),
+                d_model,
+                cfg_.n_heads,
+                ctx_scratch,
+                scores_scratch);
+            add_inplace(x, sub_out);
+        }
+
+        // 2. Cross-Attention using precomputed memory K/V (project Q only)
+        {
+            const auto& n2w = require_tensor(p + "norm2.weight");
+            const auto& n2b = require_tensor(p + "norm2.bias");
+            const auto& ciw = require_tensor(p + "multihead_attn.in_proj_weight");
+            const auto& cib = require_tensor(p + "multihead_attn.in_proj_bias");
+            const auto& cow = require_tensor(p + "multihead_attn.out_proj.weight");
+            const auto& cob = require_tensor(p + "multihead_attn.out_proj.bias");
+
+            layer_norm(x.data(), n2w.data.data(), n2b.data.data(), norm_buf.data(), 1, d_model);
+            linear_forward(norm_buf.data(), ciw.data.data(), cib.data.data(), q_proj.data(), 1, d_model, d_model);
+
+            multihead_attention_single_query_cached(
+                q_proj.data(),
+                lc.cross_k.data(),
+                lc.cross_v.data(),
+                cache.mem_len,
+                cow.data.data(),
+                cob.data.data(),
+                sub_out.data(),
+                d_model,
+                cfg_.n_heads,
+                ctx_scratch,
+                scores_scratch);
+            add_inplace(x, sub_out);
+        }
+
+        // 3. Pre-LN GELU FeedForward (single position)
+        {
+            const auto& n3w = require_tensor(p + "norm3.weight");
+            const auto& n3b = require_tensor(p + "norm3.bias");
+            const auto& l1w = require_tensor(p + "linear1.weight");
+            const auto& l1b = require_tensor(p + "linear1.bias");
+            const auto& l2w = require_tensor(p + "linear2.weight");
+            const auto& l2b = require_tensor(p + "linear2.bias");
+
+            layer_norm(x.data(), n3w.data.data(), n3b.data.data(), norm_buf.data(), 1, d_model);
+            ffn_gelu(
+                norm_buf.data(), l1w.data.data(), l1b.data.data(), l2w.data.data(), l2b.data.data(),
+                sub_out.data(), 1, d_model, cfg_.d_ff);
+            add_inplace(x, sub_out);
+        }
+    }
+
+    cache.cur_len = new_len;
+
+    if (!compute_logits) {
+        return {};
+    }
+
+    const auto& nfw = require_tensor("norm_f.weight");
+    const auto& nfb = require_tensor("norm_f.bias");
+    std::vector<float> last_norm(d_model);
+    layer_norm(x.data(), nfw.data.data(), nfb.data.data(), last_norm.data(), 1, d_model);
+
+    const TensorF32* lm_head = find_tensor("lm_head.weight");
+    const TensorF32& head_w = lm_head ? *lm_head : tok_emb;
+
+    std::vector<float> logits(cfg_.vocab_size);
+    linear_forward(last_norm.data(), head_w.data.data(), nullptr, logits.data(), 1, d_model, cfg_.vocab_size);
+    return logits;
+}
+
 DecodeResult CartesiaNetRuntime::greedy_decode(
     const std::vector<float>& points,
     size_t num_points,
     uint32_t task_token_id,
-    uint32_t max_new_tokens) const {
+    uint32_t max_new_tokens,
+    bool use_kv_cache) const {
     const auto t0 = std::chrono::steady_clock::now();
 
     const std::vector<float> memory = encode_points(points, num_points);
@@ -869,22 +1126,50 @@ DecodeResult CartesiaNetRuntime::greedy_decode(
     tokens.push_back(task_token_id);
 
     GrammarState state{};
-    for (uint32_t step = 0; step < capped_new && !state.done; ++step) {
-        std::vector<float> logits = decode_last_logits(tokens, memory, num_points);
-        const int32_t remaining_budget = static_cast<int32_t>(capped_new - step);
-        GrammarTokenizer::apply_grammar_mask(logits, state, remaining_budget);
+    if (use_kv_cache) {
+        DecoderKVCache cache = init_kv_cache(memory, num_points);
+        // Prefill <BOS> at position 0 without computing unused logits
+        (void)decode_step_cached(GrammarTokenizer::kBosId, 0, cache, /*compute_logits=*/false);
+        uint32_t cur_tok = task_token_id;
+        size_t cur_pos = 1;
 
-        uint32_t best_id = GrammarTokenizer::kPadId;
-        float best_val = -std::numeric_limits<float>::infinity();
-        for (uint32_t id = 0; id < logits.size(); ++id) {
-            if (logits[id] > best_val) {
-                best_val = logits[id];
-                best_id = id;
+        for (uint32_t step = 0; step < capped_new && !state.done; ++step) {
+            std::vector<float> logits = decode_step_cached(cur_tok, cur_pos, cache, /*compute_logits=*/true);
+            const int32_t remaining_budget = static_cast<int32_t>(capped_new - step);
+            GrammarTokenizer::apply_grammar_mask(logits, state, remaining_budget);
+
+            uint32_t best_id = GrammarTokenizer::kPadId;
+            float best_val = -std::numeric_limits<float>::infinity();
+            for (uint32_t id = 0; id < logits.size(); ++id) {
+                if (logits[id] > best_val) {
+                    best_val = logits[id];
+                    best_id = id;
+                }
             }
-        }
 
-        tokens.push_back(best_id);
-        state = GrammarTokenizer::step_grammar(state, best_id);
+            tokens.push_back(best_id);
+            state = GrammarTokenizer::step_grammar(state, best_id);
+            cur_tok = best_id;
+            ++cur_pos;
+        }
+    } else {
+        for (uint32_t step = 0; step < capped_new && !state.done; ++step) {
+            std::vector<float> logits = decode_last_logits(tokens, memory, num_points);
+            const int32_t remaining_budget = static_cast<int32_t>(capped_new - step);
+            GrammarTokenizer::apply_grammar_mask(logits, state, remaining_budget);
+
+            uint32_t best_id = GrammarTokenizer::kPadId;
+            float best_val = -std::numeric_limits<float>::infinity();
+            for (uint32_t id = 0; id < logits.size(); ++id) {
+                if (logits[id] > best_val) {
+                    best_val = logits[id];
+                    best_id = id;
+                }
+            }
+
+            tokens.push_back(best_id);
+            state = GrammarTokenizer::step_grammar(state, best_id);
+        }
     }
 
     const auto t1 = std::chrono::steady_clock::now();
