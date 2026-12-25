@@ -15,8 +15,10 @@ Reads ONLY the real measured empirical JSON outputs in `benchmarks/results/`:
   - `benchmarks/results/wave10_physics_geometry_bench.json`
   - `benchmarks/results/wave12_affine_ns2d_bench.json`
   - `benchmarks/results/wave12_implicate_rt_prover_bench.json`
+  - `benchmarks/results/wave13_community_benchmarks.json`
+  - `benchmarks/results/wave13_feynman_prover_workstation.json`
 
-Generates 7 reproducible vector SVG figures in `paper/figures/` using the
+Generates 8 reproducible vector SVG figures in `paper/figures/` using the
 colorblind-safe Okabe-Ito palette and crisp scientific typography:
   1. `paper/figures/fig1_symplectic_convergence.svg`
   2. `paper/figures/fig2_egraph_fidget_ablation.svg`
@@ -25,6 +27,7 @@ colorblind-safe Okabe-Ito palette and crisp scientific typography:
   5. `paper/figures/fig5_l4_training_and_em_kerr.svg`
   6. `paper/figures/fig6_neural_lm_and_kvcache.svg`
   7. `paper/figures/fig7_affine_ns2d_and_prover.svg`
+  8. `paper/figures/fig8_community_benchmarks_and_workstation.svg`
 """
 
 from __future__ import annotations
@@ -1345,6 +1348,223 @@ def generate_fig7(
     out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+# ============================================================================
+# Figure 8: Implicit-1K, PDEBench-OOD, AI Feynman-30 & Native Workstation
+# ============================================================================
+
+def generate_fig8(
+    w13_comm: Dict,
+    w13_feyn: Dict,
+    out_path: Path,
+) -> None:
+    w, h = 980, 512
+    lines = svg_header(
+        w,
+        h,
+        "Wave 13 Community Benchmarks (Implicit-1K, PDEBench-OOD, AI Feynman-30) and Native Workstation",
+        "Four-panel figure showing Implicit-1K certified curve ablation, 24-regime PDEBench-style OOD precision, AI Feynman-30 clean vs noisy recovery across 5 physics domains, and native Rust/Lean/HTTP workstation throughput.",
+    )
+    i1k = w13_comm["implicit_1k_benchmark"]
+    i1k_fam = {f["name"]: f for f in i1k["families"]}
+    i1k_tot = i1k["totals"]
+    pde_s = w13_comm["pdebench_ood_24_regimes"]["summary"]
+    exp50 = w13_comm["rust_fast_dataset_exporter_50k"]
+
+    feyn = w13_feyn["ai_feynman_30"]
+    f_cl = feyn["clean_0pct"]
+    f_ns = feyn["noisy_1pct"]
+    lpf = w13_feyn["lean4_proof_tree_factory_100"]
+    srv = w13_feyn["workstation_server_self_test"]
+
+    lines.append(
+        '  <text x="24" y="28" class="fig-title">Figure 8. Community Benchmarks (Implicit-1K, PDEBench-OOD, AI Feynman-30) &amp; Native Workstation</text>'
+    )
+    lines.append(
+        f'  <text x="24" y="45" class="fig-sub">Wave 13 external evaluation: {i1k["total_curves"]:,} certified curves, '
+        f'{w13_comm["pdebench_ood_24_regimes"]["total_regimes"]} OOD PDE regimes, {f_cl["num_equations"]} Feynman laws (vocab={feyn["vocab_size"]}), '
+        f'and live Rust/Lean/HTTP throughput</text>'
+    )
+
+    # ------------------------------------------------------------------
+    # Top-Left (a1): Implicit-1K Boundary-Cell Reduction (Affine vs IA)
+    # ------------------------------------------------------------------
+    a1x, a1y, a1w, a1h = 152, 76, 318, 148
+    lines.append(f'  <rect x="{a1x}" y="{a1y}" width="{a1w}" height="{a1h}" fill="{PANEL_BG}" stroke="{PANEL_BORDER}" stroke-width="1"/>')
+    lines.append(f'  <text x="24" y="{a1y - 8}" class="panel-title">(a1) Implicit-1K (1,000 Curves): Affine Boundary-Cell Reduction</text>')
+
+    max_red = 50.0
+    for pct in (0, 10, 20, 30, 40, 50):
+        xx = a1x + (pct / max_red) * a1w
+        lines.append(f'  <line x1="{xx:.2f}" y1="{a1y}" x2="{xx:.2f}" y2="{a1y + a1h}" stroke="{GRID}" stroke-width="1"/>')
+        lines.append(f'  <text x="{xx:.2f}" y="{a1y + a1h + 13}" text-anchor="middle" class="tick-label">{pct}%</text>')
+
+    i1k_bars = [
+        ("Correlated Poly (200)", i1k_fam["correlated_polynomials"]["boundary_cell_reduction_pct"], BLUE),
+        ("Trig / Transc. (200)", i1k_fam["trig_and_transcendental"]["boundary_cell_reduction_pct"], GREEN),
+        ("Cusps / Self-Int. (200)", i1k_fam["cusps_and_self_intersections"]["boundary_cell_reduction_pct"], SKY),
+        ("All 1,000 Curves", i1k_tot["overall_boundary_cell_reduction_pct"], PURPLE),
+    ]
+    rh_a1 = a1h / len(i1k_bars)
+    bh_a1 = 20.0
+    for i, (label, red_pct, color) in enumerate(i1k_bars):
+        cy = a1y + i * rh_a1 + rh_a1 / 2.0
+        bw_px = max(4.0, (red_pct / max_red) * a1w)
+        lines.append(f'  <text x="{a1x - 7}" y="{cy + 3.5:.2f}" text-anchor="end" class="axis-label">{label}</text>')
+        lines.append(f'  <rect x="{a1x}" y="{cy - bh_a1 / 2:.2f}" width="{bw_px:.2f}" height="{bh_a1:.2f}" fill="{color}" rx="2.5"/>')
+        if bw_px > 62:
+            lines.append(f'  <text x="{a1x + bw_px - 6:.2f}" y="{cy + 3.5:.2f}" text-anchor="end" class="val-label" style="fill:#FFFFFF;">&#8722;{red_pct:.1f}%</text>')
+        else:
+            lines.append(f'  <text x="{a1x + bw_px + 5:.2f}" y="{cy + 3.5:.2f}" text-anchor="start" class="val-label" style="fill:{color};">&#8722;{red_pct:.1f}%</text>')
+
+    # Soundness & throughput badge cleanly in open bottom-right of (a1) (right of Cusps & All 1,000 bars)
+    lines.append(f'  <rect x="{a1x + 114}" y="{a1y + 84}" width="196" height="54" rx="4" fill="#EFF6FF" stroke="{BLUE}" stroke-width="1"/>')
+    lines.append(f'  <text x="{a1x + 212}" y="{a1y + 101}" text-anchor="middle" class="badge-text" style="fill:{BLUE};">0/1,000 Missed Curves</text>')
+    lines.append(f'  <text x="{a1x + 212}" y="{a1y + 116}" text-anchor="middle" class="tick-label" style="fill:{SLATE};">0/200 zero-sign-change FN</text>')
+    lines.append(f'  <text x="{a1x + 212}" y="{a1y + 130}" text-anchor="middle" class="tick-label" style="fill:{SLATE};">IA: {i1k_tot["naive_ia_curves_per_sec"]:,.0f} curves/s | AA: {i1k_tot["affine_curves_per_sec"]:,.0f}/s</text>')
+
+    # ------------------------------------------------------------------
+    # Bottom-Left (a2): PDEBench-Style OOD Suite (24 Regimes, 64x64)
+    # ------------------------------------------------------------------
+    a2x, a2y, a2w, a2h = 152, 266, 318, 152
+    lines.append(f'  <rect x="{a2x}" y="{a2y}" width="{a2w}" height="{a2h}" fill="{PANEL_BG}" stroke="{PANEL_BORDER}" stroke-width="1"/>')
+    lines.append(f'  <text x="24" y="{a2y - 8}" class="panel-title">(a2) PDEBench-OOD (24 Regimes, 64&#215;64): Precision (&#8722;log&#8321;&#8320; err)</text>')
+
+    max_dig = 16.0
+    for d in (0, 4, 8, 12, 16):
+        xx = a2x + (d / max_dig) * a2w
+        lines.append(f'  <line x1="{xx:.2f}" y1="{a2y}" x2="{xx:.2f}" y2="{a2y + a2h}" stroke="{GRID}" stroke-width="1"/>')
+        lines.append(f'  <text x="{xx:.2f}" y="{a2y + a2h + 14}" text-anchor="middle" class="tick-label">{d}</text>')
+
+    eps_x = a2x + (15.65 / max_dig) * a2w
+    lines.append(f'  <line x1="{eps_x:.2f}" y1="{a2y}" x2="{eps_x:.2f}" y2="{a2y + a2h}" stroke="{SLATE}" stroke-width="1.2" stroke-dasharray="4,3"/>')
+
+    pde_bars = [
+        ("NS2D Max Div (6 Re)", pde_s["ns2d_max_divergence"], GREEN),
+        ("Maxwell Shadow (6)", pde_s["maxwell_yee_max_rel_shadow_drift"], BLUE),
+        ("KG2D Shadow (6 m)", pde_s["klein_gordon_max_rel_shadow_drift"], BLUE),
+        ("Heat2D L&#8322; (1.02B/s)", pde_s["heat2d_max_rel_l2_error"], ORANGE),
+        ("NS2D L&#8322; (Re 5&#8211;200)", pde_s["ns2d_taylor_green_max_rel_l2_error"], SKY),
+        ("Maxwell Freq Err", pde_s["maxwell_yee_max_rel_freq_error"], PURPLE),
+    ]
+    rh_a2 = a2h / len(pde_bars)
+    bh_a2 = 16.5
+    for i, (label, err_v, color) in enumerate(pde_bars):
+        cy = a2y + i * rh_a2 + rh_a2 / 2.0
+        digs = max(0.5, min(max_dig, -math.log10(max(err_v, 1e-16))))
+        bw_px = (digs / max_dig) * a2w
+        lines.append(f'  <text x="{a2x - 7}" y="{cy + 3.5:.2f}" text-anchor="end" class="axis-label">{label}</text>')
+        lines.append(f'  <rect x="{a2x}" y="{cy - bh_a2 / 2:.2f}" width="{bw_px:.2f}" height="{bh_a2:.2f}" fill="{color}" rx="2.5"/>')
+        v_txt = fmt_sci_tspan(err_v, 2)
+        if bw_px > 82:
+            lines.append(f'  <text x="{a2x + bw_px - 6:.2f}" y="{cy + 3.5:.2f}" text-anchor="end" class="val-label" style="fill:#FFFFFF;">{v_txt}</text>')
+        else:
+            lines.append(f'  <text x="{a2x + bw_px + 5:.2f}" y="{cy + 3.5:.2f}" text-anchor="start" class="val-label" style="fill:{INK};">{v_txt}</text>')
+
+    # Left-column footer strip
+    lines.append(f'  <rect x="24" y="452" width="446" height="44" rx="4" fill="#F8FAFC" stroke="{PANEL_BORDER}" stroke-width="1"/>')
+    lines.append(
+        f'  <text x="247" y="470" text-anchor="middle" class="badge-text" style="fill:{BLUE};">'
+        f'Peak PDE Throughput: Heat {pde_s["heat2d_peak_m_cell_updates_per_sec"]:,.0f} M/s | KG {pde_s["klein_gordon_peak_m_cell_updates_per_sec"]:.0f} M/s | Maxwell {pde_s["maxwell_yee_peak_m_cell_updates_per_sec"]:.0f} M/s</text>'
+    )
+    lines.append(
+        f'  <text x="247" y="486" text-anchor="middle" class="tick-label" style="fill:{SLATE};">'
+        f'KG max disp err {fmt_sci_tspan(pde_s["klein_gordon_max_rel_disp_error"], 2)} | NS2D max enstrophy err {fmt_sci_tspan(pde_s["ns2d_taylor_green_max_enstrophy_rel_error"], 2)} (24/24 OOD pass)</text>'
+    )
+
+    # ------------------------------------------------------------------
+    # Top-Right (b1): AI Feynman-30 Clean (0%) vs Noisy (1%) Precision
+    # ------------------------------------------------------------------
+    b1x, b1y, b1w, b1h = 626, 76, 329, 148
+    lines.append(f'  <rect x="{b1x}" y="{b1y}" width="{b1w}" height="{b1h}" fill="{PANEL_BG}" stroke="{PANEL_BORDER}" stroke-width="1"/>')
+    lines.append(f'  <text x="510" y="{b1y - 8}" class="panel-title">(b1) AI Feynman-30 SR (30/30 Clean &amp; 1% Noise): &#8722;log&#8321;&#8320;(param err)</text>')
+
+    f_max_d = 12.0
+    for d in (0, 3, 6, 9, 12):
+        xx = b1x + (d / f_max_d) * b1w
+        lines.append(f'  <line x1="{xx:.2f}" y1="{b1y}" x2="{xx:.2f}" y2="{b1y + b1h}" stroke="{GRID}" stroke-width="1"/>')
+        lines.append(f'  <text x="{xx:.2f}" y="{b1y + b1h + 13}" text-anchor="middle" class="tick-label">{d}</text>')
+
+    feyn_domains = [
+        ("mechanics", "Mechanics (6)"),
+        ("electromagnetism", "Electromag. (6)"),
+        ("relativity_gravitation", "Rel. / Grav. (6)"),
+        ("optics_waves", "Optics / Waves (6)"),
+        ("thermodynamics", "Thermodyn. (6)"),
+    ]
+    rh_b1 = b1h / len(feyn_domains)
+    bh_b1 = 9.5
+    for i, (dkey, dlabel) in enumerate(feyn_domains):
+        cy = b1y + i * rh_b1 + rh_b1 / 2.0
+        cl_err = f_cl["by_domain"][dkey]["max_rel_param_err"]
+        ns_err = f_ns["by_domain"][dkey]["max_rel_param_err"]
+        cl_d = max(0.5, min(f_max_d, -math.log10(max(cl_err, 1e-12))))
+        ns_d = max(0.5, min(f_max_d, -math.log10(max(ns_err, 1e-12))))
+        w_cl = (cl_d / f_max_d) * b1w
+        w_ns = (ns_d / f_max_d) * b1w
+
+        lines.append(f'  <text x="{b1x - 7}" y="{cy + 3.5:.2f}" text-anchor="end" class="axis-label">{dlabel}</text>')
+        lines.append(f'  <rect x="{b1x}" y="{cy - bh_b1 - 0.8:.2f}" width="{w_cl:.2f}" height="{bh_b1:.2f}" fill="{BLUE}" rx="2"/>')
+        lines.append(f'  <rect x="{b1x}" y="{cy + 0.8:.2f}" width="{w_ns:.2f}" height="{bh_b1:.2f}" fill="{ORANGE}" fill-opacity="0.88" rx="2"/>')
+        lines.append(f'  <text x="{b1x + w_ns + 4:.2f}" y="{cy + bh_b1:.2f}" text-anchor="start" class="tick-label" style="fill:{SLATE};">{ns_err * 100:.2f}%</text>')
+
+    # Compact legend inside open bottom-right of (b1) or inline above (b2) — check open space: bars for Clean reach ~10-11 digits (x~920), so put Clean/Noisy summary cleanly in right footer!
+
+    # ------------------------------------------------------------------
+    # Bottom-Right (b2): Native Workstation Server Latency (4 REST APIs)
+    # ------------------------------------------------------------------
+    b2x, b2y, b2w, b2h = 626, 266, 329, 152
+    lines.append(f'  <rect x="{b2x}" y="{b2y}" width="{b2w}" height="{b2h}" fill="{PANEL_BG}" stroke="{PANEL_BORDER}" stroke-width="1"/>')
+    lines.append(f'  <text x="510" y="{b2y - 8}" class="panel-title">(b2) Unified Native Workstation Server (studio/server.py, HTTP 200)</text>')
+
+    max_ms = 30.0
+    for ms_t in (0, 10, 20, 30):
+        xx = b2x + (ms_t / max_ms) * b2w
+        lines.append(f'  <line x1="{xx:.2f}" y1="{b2y}" x2="{xx:.2f}" y2="{b2y + b2h}" stroke="{GRID}" stroke-width="1"/>')
+        lines.append(f'  <text x="{xx:.2f}" y="{b2y + b2h + 14}" text-anchor="middle" class="tick-label">{ms_t} ms</text>')
+
+    srv_bars = [
+        ("GET /api/health", srv["api_health"]["ms"], GREEN, f'{srv["api_health"]["ms"]:.2f} ms'),
+        ("POST /api/eval-expr", srv["api_eval_expr"]["ms"], SKY, f'{srv["api_eval_expr"]["ms"]:.2f} ms (AST ok)'),
+        ("POST /verify-rewrite", srv["api_verify_rewrite"]["ms"], BLUE, f'{srv["api_verify_rewrite"]["ms"]:.2f} ms (Lean=true)'),
+        ("POST /infer-sketch", srv["api_infer_sketch"]["ms"], ORANGE, f'{srv["api_infer_sketch"]["ms"]:.2f} ms (R&#178;=1.0)'),
+    ]
+    rh_b2 = b2h / len(srv_bars)
+    bh_b2 = 20.0
+    for i, (label, ms_v, color, txt) in enumerate(srv_bars):
+        cy = b2y + i * rh_b2 + rh_b2 / 2.0
+        bw_px = max(4.0, (ms_v / max_ms) * b2w)
+        lines.append(f'  <text x="{b2x - 7}" y="{cy + 3.5:.2f}" text-anchor="end" class="axis-label">{label}</text>')
+        lines.append(f'  <rect x="{b2x}" y="{cy - bh_b2 / 2:.2f}" width="{bw_px:.2f}" height="{bh_b2:.2f}" fill="{color}" rx="2.5"/>')
+        if bw_px > 165:
+            lines.append(f'  <text x="{b2x + bw_px - 6:.2f}" y="{cy + 3.5:.2f}" text-anchor="end" class="val-label" style="fill:#FFFFFF;">{txt}</text>')
+        else:
+            lines.append(f'  <text x="{b2x + bw_px + 5:.2f}" y="{cy + 3.5:.2f}" text-anchor="start" class="val-label" style="fill:{INK};">{txt}</text>')
+
+    # Throughput badge in open top-right of (b2) (right of short health & eval-expr bars)
+    lines.append(f'  <rect x="{b2x + 158}" y="{b2y + 8}" width="164" height="56" rx="4" fill="#ECFDF5" stroke="{GREEN}" stroke-width="1"/>')
+    lines.append(f'  <text x="{b2x + 240.0:.1f}" y="{b2y + 24}" text-anchor="middle" class="badge-text" style="fill:{GREEN};">Rust: {exp50["samples_per_sec"]:,.0f} samp/s</text>')
+    lines.append(f'  <text x="{b2x + 240.0:.1f}" y="{b2y + 39}" text-anchor="middle" class="tick-label" style="fill:{SLATE};">1M in {exp50["projected_1m_secs"]:.1f}s | 10M in {exp50["projected_10m_secs"] / 60.0:.1f}m</text>')
+    lines.append(f'  <text x="{b2x + 240.0:.1f}" y="{b2y + 54}" text-anchor="middle" class="tick-label" style="fill:{BLUE};">Lean Factory: {lpf["throughput_proofs_per_sec"]:.1f} proofs/s</text>')
+
+    # Right-column footer strip (AI Feynman legend + Clean/Noisy summary)
+    lines.append(f'  <rect x="510" y="452" width="445" height="44" rx="4" fill="#EFF6FF" stroke="{BLUE}" stroke-width="1"/>')
+    lines.append(f'  <rect x="520" y="460" width="11" height="9" fill="{BLUE}" rx="1"/>')
+    lines.append(
+        f'  <text x="536" y="468" class="legend-text">Clean 0%: {f_cl["recovered_count"]}/30 (R&#178;=1.0000, {f_cl["mean_lm_us"] / 1000.0:.2f}ms)</text>'
+    )
+    lines.append(f'  <rect x="748" y="460" width="11" height="9" fill="{ORANGE}" fill-opacity="0.88" rx="1"/>')
+    lines.append(
+        f'  <text x="764" y="468" class="legend-text">1% Noise: {f_ns["recovered_count"]}/30 ({f_ns["mean_lm_us"] / 1000.0:.2f}ms)</text>'
+    )
+    lines.append(
+        f'  <text x="520" y="486" class="tick-label" style="fill:{SLATE};">'
+        f'Noisy mean R&#178;={f_ns["mean_r2_after"]:.6f} | Lean Proof Factory: {lpf["verified_samples"]}/{lpf["total_samples"]} verified (mean {lpf["mean_replay_ms"]:.2f} ms/proof)</text>'
+    )
+
+    lines.append("</svg>")
+    out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 def main() -> None:
     repo_root = Path(__file__).resolve().parent.parent
     results_dir = repo_root / "benchmarks" / "results"
@@ -1364,6 +1584,8 @@ def main() -> None:
     w10_data = json.loads((results_dir / "wave10_physics_geometry_bench.json").read_text(encoding="utf-8"))
     w12_aff = json.loads((results_dir / "wave12_affine_ns2d_bench.json").read_text(encoding="utf-8"))
     w12_prv = json.loads((results_dir / "wave12_implicate_rt_prover_bench.json").read_text(encoding="utf-8"))
+    w13_comm = json.loads((results_dir / "wave13_community_benchmarks.json").read_text(encoding="utf-8"))
+    w13_feyn = json.loads((results_dir / "wave13_feynman_prover_workstation.json").read_text(encoding="utf-8"))
 
     targets: Sequence[Tuple[Path, object]] = [
         (fig_dir / "fig1_symplectic_convergence.svg", lambda p: generate_fig1(cpp_data, p)),
@@ -1373,6 +1595,7 @@ def main() -> None:
         (fig_dir / "fig5_l4_training_and_em_kerr.svg", lambda p: generate_fig5(l4_v0, l4_v1, l4_v2, cpp_data, rust_data, p)),
         (fig_dir / "fig6_neural_lm_and_kvcache.svg", lambda p: generate_fig6(nlm_v1, nlm_v2, kv_v1, kv_v2, w10_data, p)),
         (fig_dir / "fig7_affine_ns2d_and_prover.svg", lambda p: generate_fig7(w12_aff, w12_prv, p)),
+        (fig_dir / "fig8_community_benchmarks_and_workstation.svg", lambda p: generate_fig8(w13_comm, w13_feyn, p)),
     ]
 
     for path, builder in targets:

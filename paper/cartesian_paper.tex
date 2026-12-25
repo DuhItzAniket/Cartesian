@@ -19,13 +19,18 @@
   colorlinks=true,
   linkcolor=blue!60!black,
   citecolor=teal!70!black,
-  urlcolor=blue!70!black
+  urlcolor=blue!70!black,
+  pdftitle={Project Cartesian: A Proof-Carrying, Differentiable, Multi-Axis Computational Kernel and Neuro-Symbolic Framework},
+  pdfauthor={Aniket Kumar and The Project Cartesian Contributors}
 }
+\emergencystretch=3em
 
 \newtheorem{theorem}{Theorem}[section]
 \newtheorem{lemma}[theorem]{Lemma}
 \newtheorem{definition}[theorem]{Definition}
 \newtheorem{proposition}[theorem]{Proposition}
+\providecommand{\llbracket}{[\![}
+\providecommand{\rrbracket}{]\!]}
 
 \newcommand{\abscissa}{\textsc{Abscissa}}
 \newcommand{\ordinate}{\textsc{Ordinate}}
@@ -259,13 +264,13 @@ Trained checkpoints export via \texttt{export\_native.py} to a little-endian bin
 \label{sec:eval}
 % ==============================================================================
 
-All experiments were executed natively on the Linux \texttt{x86\_64} benchmark host (\texttt{Python~3.12.16}, Release Rust and C++23 builds, Lean~4.37.1) and NVIDIA L4 GPU (\texttt{bf16}) documented in \texttt{paper/ARTIFACT\_CHECKLIST.md} (reproducible via \texttt{./scripts/reproduce\_paper.sh}). Every numerical entry in Tables~\ref{tab:egraph}--\ref{tab:wave12_ablation} and Figures~\ref{fig:egraph_fidget}--\ref{fig:wave12_affine_prover} is transcribed or rendered directly from the reproducible JSON outputs in \texttt{benchmarks/results/}.
+All experiments were executed natively on the Linux \texttt{x86\_64} benchmark host (\texttt{Python~3.12.16}, Release Rust and C++23 builds, Lean~4.37.1) and NVIDIA L4 GPU (\texttt{bf16}) documented in \texttt{paper/ARTIFACT\_CHECKLIST.md} (reproducible via \texttt{./scripts/reproduce\_paper.sh}). Every numerical entry in Tables~\ref{tab:egraph}--\ref{tab:wave13_community} and Figures~\ref{fig:egraph_fidget}--\ref{fig:wave13_community} is transcribed or rendered directly from the reproducible JSON outputs in \texttt{benchmarks/results/}.
 
 \subsection{Proof-Carrying E-Graph Tightening, Fidget Pruning \& Direct Manipulation}
 
 \begin{figure}[t]
   \centering
-  \includegraphics[width=0.96\linewidth]{figures/fig2_egraph_fidget_ablation.svg}
+  \includegraphics[width=0.96\linewidth]{figures/fig2_egraph_fidget_ablation}
   \caption{Two-panel symbolic/visual ablation generated from \texttt{rust\_and\_lean\_benchmarks.json}. \textbf{Left:} \abscissa{} proof-carrying E-graph interval tightening reduces \ordinate{} 2D quadtree evaluations by up to $50.5\%$ (12/12 certificates verified by Lean~4 \axioma{}). \textbf{Right:} Fidget spatial tape specialization shrinks 32-circle CSG leaf tapes by $88.0\%$ ($132 \to 15.8$ instructions), yielding $7.62\times$ leaf-raster and $6.92\times$ end-to-end speedups.}
   \label{fig:egraph_fidget}
 \end{figure}
@@ -275,7 +280,8 @@ All experiments were executed natively on the Linux \texttt{x86\_64} benchmark h
   \caption{Ablation 1: Proof-Carrying E-Graph Interval Tightening (\abscissa{}), Lean~4 Certificate Replay (\axioma{}), and Certified 2D Quadtree Reduction (\ordinate{}, $[-3.7, 4.3]^2$, depth 7). All 12/12 certificates pass \texttt{axioma-check} (100.0\%, mean replay 10.92\,ms). Source: \texttt{rust\_and\_lean\_benchmarks.json}.}
   \label{tab:egraph}
   \scriptsize
-  \begin{tabular}{@{}lrrrrrrr@{}}
+  \resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lrrrrrrr@{}}
     \toprule
     Benchmark Case & Nodes & Var Occ. & Steps & Replay (ms) & Box $\Delta$ & Quadtree Evals ($\Delta$) & Boundary Cells ($\Delta$) \\
     \midrule
@@ -295,6 +301,7 @@ All experiments were executed natively on the Linux \texttt{x86\_64} benchmark h
     \textbf{Aggregate (12 exprs / 8 2D)} & \textbf{12/12 OK} & $\mathbf{57 \to 30}$ \textbf{($-47.37\%$)} & \textbf{29} & \textbf{10.92} & \textbf{up to $-49.22\%$} & $\mathbf{11216 \to 8268}$ \textbf{($-26.28\%$)} & $\mathbf{2834 \to 2080}$ \textbf{($-26.61\%$)} \\
     \bottomrule
   \end{tabular}
+  }
 \end{table}
 
 Table~\ref{tab:egraph} and Figure~\ref{fig:egraph_fidget} (left) quantify the impact of \abscissa{}'s proof-carrying \texttt{IntervalTight} cost model. Across 12 benchmark expressions, 12/12 rewrite certificates (100.0\%) are independently verified by Lean~4's \texttt{axioma-check} binary in a mean replay time of \textbf{10.92\,ms}, cutting aggregate variable occurrences from 57 to 30 ($-47.37\%$). Crucially, eliminating repeated variables directly tightens downstream interval enclosures: on the 8 implicit 2D curves, total \ordinate{} quadtree evaluations drop by \textbf{26.28\%} ($11{,}216 \to 8{,}268$) and active boundary cells drop by \textbf{26.61\%} ($2{,}834 \to 2{,}080$), peaking at \textbf{$-50.54\%$} fewer evaluations on \texttt{implicit\_2d\_factored\_cubic} ($(x^2)y + 2x^2 - 1 \to \mathrm{sq}(x)(y+2) - 1$) and \textbf{$-45.47\%$} on \texttt{implicit\_2d\_hyperbola\_factor}. Even on the zero-sign-change quartic $(x^2+y^2-4)^2=0$ (\texttt{implicit\_2d\_tangent\_quartic}), E-graph squaring cuts variable occurrences from $8 \to 2$ and root-box width by $48.86\%$ while preserving 100\% certified boundary detection.
@@ -304,7 +311,8 @@ Table~\ref{tab:egraph} and Figure~\ref{fig:egraph_fidget} (left) quantify the im
   \caption{Ablations 2--4: Fidget CSG Spatial Tape Specialization (depth 6, $16\times 16$ leaf raster), Bidirectional Levenberg--Marquardt Direct Manipulation (\ordinate{}), Zero-Copy Rust vs.\ C++23 SSA Tape Throughput, and Rust Synthetic Dataset Throughput. Source: \texttt{rust\_and\_lean\_benchmarks.json}.}
   \label{tab:ordinate_tput}
   \scriptsize
-  \begin{tabular}{@{}lrrrr@{}}
+  \resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lrrrr@{}}
     \toprule
     \multicolumn{5}{l}{\textbf{(a) Fidget Spatial Tape Specialization (CSG Circle Unions)}} \\
     Scene & Full $\to$ Avg Leaf Len ($\Delta$) & Boundary Leaf Len & Leaf Raster Speedup & End-to-End Speedup \\
@@ -331,6 +339,7 @@ Table~\ref{tab:egraph} and Figure~\ref{fig:egraph_fidget} (left) quantify the im
     \texttt{rust\_certified\_egraph} & 3,000 exprs (64 pts) & 1,747.92 exprs/s & --- & 2,983 steps, AD err $0.0$ \\
     \bottomrule
   \end{tabular}
+  }
 \end{table}
 
 Table~\ref{tab:ordinate_tput} and Figure~\ref{fig:egraph_fidget} (right) demonstrate super-linear scaling benefits from spatial tape specialization: as CSG complexity grows from 4 to 32 circles, trace pruning shrinks average leaf tape length from $132 \to 15.78$ instructions ($-88.04\%$; boundary leaves $-90.41\%$), delivering a \textbf{7.62$\times$} leaf-raster speedup and \textbf{6.92$\times$} end-to-end speedup. Bidirectional LM direct manipulation converges to machine-precision residuals ($10^{-23}$--$10^{-26}$) in \textbf{10.16--33.91\,$\mu$s}---over $480\times$ faster than a 16.6\,ms 60\,FPS budget---while preserving locked symbolic constraints identically. Finally, C++23 evaluates Rust's compiled 16-byte SSA tape \textbf{1.14--1.20$\times$} faster than Rust with \textbf{bit-exact $0.0$ parity}, and \abscissa{}'s Rust synthetic factory generates \textbf{42,358.2 verified expressions/sec} (over $100\times$ faster than pure Python).
@@ -339,7 +348,7 @@ Table~\ref{tab:ordinate_tput} and Figure~\ref{fig:egraph_fidget} (right) demonst
 
 \begin{figure}[t]
   \centering
-  \includegraphics[width=0.96\linewidth]{figures/fig1_symplectic_convergence.svg}
+  \includegraphics[width=0.96\linewidth]{figures/fig1_symplectic_convergence}
   \caption{Symplectic integrator convergence ablation on the nonlinear pendulum ($10^5$ steps, \texttt{cpp\_physics\_benchmarks.json}). \textbf{Left:} Log--log maximum Hamiltonian energy drift vs.\ $\Delta t$ confirming exact empirical slopes $p=2.00$ (St\"ormer--Verlet) and $p=4.00$ (Yoshida-4) compared against non-symplectic Explicit Euler blowup and RK4 secular drift. \textbf{Right:} Max vs.\ final drift at $\Delta t=0.005$ showing $9.6\times$ lower final drift for symplectic Yoshida-4 vs.\ RK4.}
   \label{fig:symplectic}
 \end{figure}
@@ -349,7 +358,8 @@ Table~\ref{tab:ordinate_tput} and Figure~\ref{fig:egraph_fidget} (right) demonst
   \caption{Symplectic Integrator Convergence Ablation on the Nonlinear Pendulum ($H = \frac{1}{2}p^2 + 1 - \cos q$, $q_0=1.5, p_0=0.25$, $H_0=0.960513$, $10^5$ steps). Source: \texttt{cpp\_physics\_benchmarks.json}.}
   \label{tab:symplectic}
   \scriptsize
-  \begin{tabular}{@{}lrrrrr@{}}
+  \resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lrrrrr@{}}
     \toprule
     Integrator (Order, Symplectic?) & $\Delta t$ & Max $|\Delta H|$ & Final $|\Delta H|$ & Emp.\ Order & Steps/sec \\
     \midrule
@@ -376,13 +386,14 @@ Table~\ref{tab:ordinate_tput} and Figure~\ref{fig:egraph_fidget} (right) demonst
     \multicolumn{6}{@{}l}{\footnotesize *Non-symplectic methods exhibit monotonic secular drift ($\mathrm{Final} \approx \mathrm{Max}$); RK4's apparent $\sim 6$ slope reflects $O(\Delta t^5)$} \\
     \multicolumn{6}{@{}l}{\footnotesize local dissipation accumulated over $10^5$ steps.}
   \end{tabular}
+  }
 \end{table}
 
 Table~\ref{tab:symplectic} and Figure~\ref{fig:symplectic} confirm the theoretical geometric structure of \applicate{}: \texttt{stormer\_verlet} and \texttt{yoshida4} attain empirical convergence orders of \textbf{2.00002} and \textbf{3.99999}, respectively, with oscillatory bounded energy error ($\mathrm{Final} \ll \mathrm{Max}$). At $\Delta t = 0.04$, \texttt{yoshida4} reduces maximum energy drift by \textbf{40$\times$} compared to 4th-order non-symplectic \texttt{rk4} ($7.91\times 10^{-8}$ vs.\ $3.16\times 10^{-6}$), while Explicit Euler blows up to $|\Delta H| = 79.28$. Executing \texttt{yoshida4} dynamically over Rust's zero-copy SSA tape reproduces the identical $1.93\times 10^{-11}$ drift at \textbf{1.94\,M steps/s}.
 
 \begin{figure}[t]
   \centering
-  \includegraphics[width=0.96\linewidth]{figures/fig3_gr_and_chaos.svg}
+  \includegraphics[width=0.96\linewidth]{figures/fig3_gr_and_chaos}
   \caption{Multi-physics invariant conservation and chaotic dynamics (\texttt{cpp\_physics\_benchmarks.json}). \textbf{Left:} Machine-precision invariant preservation ($-\log_{10}(\mathrm{drift})$) across Schwarzschild photon sphere ($1.33\times 10^{-15}$), 2D Klein--Gordon shadow Hamiltonian ($1.62\times 10^{-14}$), GR perihelion ($7.24\times 10^{-14}$), light deflection ($0.17\%$ vs.\ 2PN), and Quantum SSFM ($4.45\times 10^{-12}$). \textbf{Right:} H\'enon--Heiles regular ($E=1/12$, $\mathrm{MLE}=3.27\times 10^{-5}$) vs.\ chaotic ($E=1/6$, $\mathrm{MLE}=0.0993$, $3{,}033\times$ separation) with $|\Delta H| < 6\times 10^{-10}$.}
   \label{fig:gr_chaos}
 \end{figure}
@@ -392,7 +403,8 @@ Table~\ref{tab:symplectic} and Figure~\ref{fig:symplectic} confirm the theoretic
   \caption{Multi-Physics Fidelity Benchmarks across \applicate{} (Axis 3) and \spissitude{} (Axis 4). Source: \texttt{cpp\_physics\_benchmarks.json}.}
   \label{tab:multiphysics}
   \scriptsize
-  \begin{tabular}{@{}llll@{}}
+  \resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}llll@{}}
     \toprule
     Kernel / Regime & Primary Invariant & Measured Accuracy / Drift & Throughput / Reference \\
     \midrule
@@ -408,6 +420,7 @@ Table~\ref{tab:symplectic} and Figure~\ref{fig:symplectic} confirm the theoretic
     H\'enon--Heiles Chaotic ($E = 1/6$, $T=1000$) & Hamiltonian $H$, MLE & $\mathrm{MLE} = \mathbf{0.0993}$; $|\Delta H| \le 5.37\times 10^{-10}$ & 24.89\,M steps/s (153 Poincar\'e crossings) \\
     \bottomrule
   \end{tabular}
+  }
 \end{table}
 
 Table~\ref{tab:multiphysics} and Figure~\ref{fig:gr_chaos} summarize multi-physics verification across Axes 3--4. The 2D Klein--Gordon Leapfrog kernel sustains \textbf{287.69\,M cell-updates/sec} while conserving the shadow Hamiltonian to $1.62\times 10^{-14}$. Unitary Quantum SSFM preserves probability normalization to $4.45\times 10^{-12}$. In General Relativity, \spissitude{} holds photon-sphere radius to $0.0$ drift (null norm $1.33\times 10^{-15}$), matches 2PN gravitational light bending at $b=80M$ within \textbf{0.17\%}, and sharply resolves the $b_{\mathrm{crit}} = 3\sqrt{3}M$ capture horizon. In H\'enon--Heiles chaos, Benettin tangent-map integration cleanly separates regular ($E=1/12$, $\mathrm{MLE}=3.27\times 10^{-5}$) from chaotic ($E=1/6$, $\mathrm{MLE}=0.0993$, $3{,}033\times$ larger) dynamics while keeping energy drift below $5.4\times 10^{-10}$ over $10^5$ steps.
@@ -416,7 +429,7 @@ Table~\ref{tab:multiphysics} and Figure~\ref{fig:gr_chaos} summarize multi-physi
 
 \begin{figure}[t]
   \centering
-  \includegraphics[width=0.96\linewidth]{figures/fig4_implicate_grammar_ablation.svg}
+  \includegraphics[width=0.96\linewidth]{figures/fig4_implicate_grammar_ablation}
   \caption{Axis~6 (\implicate{}) representation ablations (\texttt{implicate\_ablation.json}). \textbf{Left:} Unmasked decoding achieves $0.05\%$ validity across $T \in \{0.5, 1.0, 1.5, 2.0\}$ whereas $O(1)$ arity grammar masking achieves $100.00\%$ validity in both Python ($7.12\,\mu$s/step) and native C++23 \texttt{implicate-rt} ($20/20$ valid, $2.40$\,ms/token). \textbf{Right:} 292-token scientific prefix compression achieves $2.59\times$ shorter sequences than character-level tokenization ($16.5$ vs.\ $42.8$ tokens).}
   \label{fig:implicate}
 \end{figure}
@@ -426,7 +439,8 @@ Table~\ref{tab:multiphysics} and Figure~\ref{fig:gr_chaos} summarize multi-physi
   \caption{Axis~6 (\implicate{}) Ablations across 2,000 random-logit sequences/mode ($T \in \{0.5, 1.0, 1.5, 2.0\}$), 500 multi-domain expressions, pure-Python synthetic factories, and native C++23 \texttt{implicate-rt} (\ctsn{}). Sources: \texttt{implicate\_ablation.json} \& \texttt{cpp\_physics\_benchmarks.json}.}
   \label{tab:implicate}
   \scriptsize
-  \begin{tabular}{@{}lrrrr@{}}
+  \resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lrrrr@{}}
     \toprule
     Ablation / Subsystem & Baseline & \cartesian{} \implicate{} & Improvement & Overhead / Rate \\
     \midrule
@@ -439,6 +453,7 @@ Table~\ref{tab:multiphysics} and Figure~\ref{fig:gr_chaos} summarize multi-physi
     Native C++23 \texttt{implicate-rt} (\texttt{d64}, 69 tensors) & Python runtime & \textbf{20/20 (100.0\%)} grammar-valid AST & Zero Python & 44.35\,ms/sample (2.40\,ms/tok) \\
     \bottomrule
   \end{tabular}
+  }
 \end{table}
 
 Table~\ref{tab:implicate} and Figure~\ref{fig:implicate} isolate the value of Axis~6's grammar-constrained representation. Under unmasked random-logit sampling across four temperatures ($T \in \{0.5, 1.0, 1.5, 2.0\}$), only \textbf{0.05\%} (1 of 2,000) sequences form valid prefix ASTs; enabling \implicate{}'s $O(1)$ arity-stack mask raises both syntactic validity and AST parseability to \textbf{100.00\%} at a cost of just \textbf{7.12\,$\mu$s/step} in pure Python. Our 292-token scientific prefix vocabulary compresses expressions by \textbf{2.59$\times$} relative to character-level tokenization ($16.50$ vs.\ $42.77$ tokens) while encoding log-uniform floats across $[10^{-5}, 10^5]$ with mean relative error $9.82\times 10^{-5}$. Finally, our cross-language \ctsn{} serialization achieves bit-exact roundtrip parity (\texttt{max\_logit\_diff = 0.0}) at 394.3\,MB/s read throughput, and C++23 \texttt{implicate-rt} decodes 20/20 (100.0\%) grammar-valid ASTs in \textbf{2.40\,ms/token} with zero Python dependency (and loads/decodes a 97-tensor Python-exported \ctsn{} model in 6.44\,ms).
@@ -450,7 +465,8 @@ Table~\ref{tab:implicate} and Figure~\ref{fig:implicate} isolate the value of Ax
   \caption{Closed-Loop Neuro-Symbolic Verification on the 24-problem held-out \textsc{Cartesian-SR-Bench} suite ($\pm 25\%$ constant perturbation, \texttt{seed=2026}). Source: \texttt{benchmarks/results/closed\_loop\_eval.json}.}
   \label{tab:closed_loop}
   \scriptsize
-  \begin{tabular}{@{}lrrrrrrr@{}}
+  \resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lrrrrrrr@{}}
     \toprule
     Benchmark Track & Grammar & Recovery & Mean $R^2$ (Pre $\to$ Post) & RMSE (Pre $\to$ Max Post) & Max $|\Delta\theta|$ & Mean LM Iters & Time (ms) \\
     \midrule
@@ -461,6 +477,7 @@ Table~\ref{tab:implicate} and Figure~\ref{fig:implicate} isolate the value of Ax
     \textbf{Overall (24/24 Problems)} & \textbf{100.0\%} & \textbf{24/24 (100.0\%)} & $\mathbf{-2.3835 \to 1.0000}$ & $\mathbf{1.3759 \to 1.69\times 10^{-12}}$ & $\mathbf{1.30\times 10^{-6}}$ & \textbf{5.38} & \textbf{11.09} \\
     \bottomrule
   \end{tabular}
+  }
 \end{table}
 
 \paragraph{3D Marching Tetrahedra \& Closed-Loop \textsc{Cartesian-SR-Bench}.}
@@ -471,7 +488,7 @@ Table~\ref{tab:closed_loop} reports closed-loop evaluation on our curated 24-pro
 
 \begin{figure}[t]
   \centering
-  \includegraphics[width=0.96\linewidth]{figures/fig5_l4_training_and_em_kerr.svg}
+  \includegraphics[width=0.96\linewidth]{figures/fig5_l4_training_and_em_kerr}
   \caption{Extended Wave 5--11 empirical verification (\texttt{l4\_training\_snapshot.json}, \texttt{l4\_v1\_200k\_*}, \texttt{l4\_v2\_300k\_*}, \texttt{cpp\_physics\_benchmarks.json}, \texttt{rust\_and\_lean\_benchmarks.json}). \textbf{Left:} Three-stage controlled scaling on the identical 35.28M-parameter \cartesianet{} architecture (\texttt{bf16}, NVIDIA L4): \texttt{v0} (20k aliased) overfits after step 1,500 (\texttt{val\_loss} $0.560 \to 1.809$), \texttt{v1} (200k aliased, \texttt{dropout=0.15}, \texttt{wd=0.05}) drops monotonically to $0.2959$ / $0.2997$ (\texttt{tok\_acc} $90.40\%$), and \texttt{v2} (300k task-disambiguated with \texttt{<TASK:SYMBOLIC\_DIFF>}, 30k steps) reaches \texttt{best/final val\_loss} $= 0.2597$ ($-85.65\%$ vs.\ \texttt{v0}, $-13.36\%$ vs.\ \texttt{v1}) and $91.32\%$ token accuracy with $100.0\%$ grammar validity. \textbf{Right:} Precision verification across Complex Argument Principle ($1.8\times 10^{-15}$), Maxwell Yee-FDTD shadow drift ($4.9$--$6.8\times 10^{-15}$), Kerr null norm ($2.0\times 10^{-14}$), 3D mesh area error ($0.087$--$0.088\%$), and Kerr 3PN Lense--Thirring shift ($0.14\%$).}
   \label{fig:l4_em_kerr}
 \end{figure}
@@ -481,7 +498,8 @@ Table~\ref{tab:closed_loop} reports closed-loop evaluation on our curated 24-pro
   \caption{Extended Verification across Electromagnetism, Rotating Kerr Spacetime, Differential Geometry, Complex Analysis, and the 3-Point 35.28M-Parameter L4 Scaling \& Disambiguation Study (\texttt{v0} 20k $\to$ \texttt{v1} 200k $\to$ \texttt{v2} 300k). Sources: \texttt{cpp\_physics\_benchmarks.json}, \texttt{rust\_and\_lean\_benchmarks.json}, \texttt{l4\_*}.json.}
   \label{tab:wave6_ext}
   \scriptsize
-  \begin{tabular}{@{}llll@{}}
+  \resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}llll@{}}
     \toprule
     Subsystem / Benchmark & Key Metric & Measured Value & Throughput / Reference \\
     \midrule
@@ -498,6 +516,7 @@ Table~\ref{tab:closed_loop} reports closed-loop evaluation on our curated 24-pro
     L4 \texttt{v2} \texttt{symbolic\_diff} (\texttt{<TASK:SYMBOLIC\_DIFF>}) & Zero-LM EM / HP & \textbf{68.75\%} EM (+12.50\,pp vs.\ \texttt{v1}); $93.75\% \to \mathbf{100.0\%}$ LM & \texttt{explicit\_1d} 100\% skeleton (0 aliasing), 24/24 SR-Bench \\
     \bottomrule
   \end{tabular}
+  }
 \end{table}
 
 Table~\ref{tab:wave6_ext} and Figure~\ref{fig:l4_em_kerr} report our Wave 5--11 extensions. In electromagnetism, \texttt{MaxwellYee2D} sustains \textbf{231.81\,M cell-updates/sec} while conserving the discrete Yee shadow energy to $6.77\times 10^{-15}$ (matching Theorem~\ref{thm:yee_fdtd}). In Kerr spacetime ($a=0.9M$), Boyer--Lindquist RK4 resolves sharp frame-dragging asymmetry ($b=+4M$ prograde escape vs.\ $b=-4M$ retrograde capture) and matches the 3PN Lense--Thirring shift at $b=\pm 200M$ within \textbf{0.14\%}. On Axis~1--2, compiled differential-geometry tapes recover exact Gaussian and Mean curvatures to $5.55\times 10^{-16}$, and $128\times 128$ complex domain coloring locates all zeros and poles to $1.11\times 10^{-16}$ at up to \textbf{4.94\,Mpx/sec}.
@@ -512,7 +531,7 @@ Holding architecture fixed at \textbf{35,275,776 parameters} (\texttt{d\_model=3
 
 \begin{figure}[t]
   \centering
-  \includegraphics[width=0.96\linewidth]{figures/fig6_neural_lm_and_kvcache.svg}
+  \includegraphics[width=0.96\linewidth]{figures/fig6_neural_lm_and_kvcache}
   \caption{End-to-end neuro-symbolic and KV-cached native C++23 runtime ablations (\texttt{l4\_v1\_neural\_lm\_ablation.json}, \texttt{l4\_v2\_300k\_*}, \texttt{wave10\_physics\_geometry\_bench.json}). \textbf{Left:} Actual trained 35.28M \cartesianet{}\textsc{-v1} ($B=3$, $N=64$) Raw Neural Beam vs.\ Closed-Loop Neural + Damped LM high-precision recovery ($73.44\% \to 90.62\%$ overall; $41.67\% \to 75.00\%$ on \texttt{implicit\_2d}; $96.88\%$ skeleton match; $1{,}927\times$ continuous median RMSE drop) alongside \texttt{v2} \texttt{<TASK:SYMBOLIC\_DIFF>} zero-LM EM jump ($56.25\% \to 68.75\%$, $+12.50$\,pp). \textbf{Right:} Native zero-Python C++23 \texttt{implicate-rt} Decoder KV-Cache + Cross-Attention Cache delivers \textbf{10.61$\times$} (\texttt{v2}: $10{,}391.9 \to 979.27$\,ms, $40.80$\,ms/tok) and \textbf{10.07$\times$} (\texttt{v1}: $9{,}762.4 \to 969.4$\,ms) bit-exact speedups ($\max|\Delta\text{logit}| = 0.0$) on real 35.28M \ctsn{} weights.}
   \label{fig:wave10_lm_kv}
 \end{figure}
@@ -522,7 +541,8 @@ Holding architecture fixed at \textbf{35,275,776 parameters} (\texttt{d\_model=3
   \caption{End-to-End Trained \cartesianet{} Neural+LM Ablations (\texttt{v1} \& \texttt{v2}, $N=64$), Native C++23 KV-Cache Acceleration (\texttt{cartesia\_v1/v2\_l4.ctsn}), 4D Ana--Kata Polytope Slicing, 2D Heat/Gray--Scott PDEs, and Branch-Free Interval WGSL. Sources: \texttt{l4\_v1\_*}, \texttt{l4\_v2\_300k\_*}, \texttt{wave10\_physics\_geometry\_bench.json}.}
   \label{tab:wave10_ablation}
   \scriptsize
-  \begin{tabular}{@{}llll@{}}
+  \resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}llll@{}}
     \toprule
     Subsystem / Ablation & Primary Metric & Measured Result & Latency / Parity \\
     \midrule
@@ -539,6 +559,7 @@ Holding architecture fixed at \textbf{35,275,776 parameters} (\texttt{d\_model=3
     Rust Interval WGSL (\texttt{emit\_wgsl\_interval}) & Branch-Free Soundness & 0 \texttt{if}/\texttt{else} branches; outward \texttt{vec2<f32>} bounds & 26/26 Rust workspace tests passing \\
     \bottomrule
   \end{tabular}
+  }
 \end{table}
 
 Table~\ref{tab:wave10_ablation} and Figure~\ref{fig:wave10_lm_kv} close the empirical loop across all six axes. Coupling actual trained \cartesianet{} beam hypotheses ($B=3$, $N=64$) directly into damped Levenberg--Marquardt constant refinement cuts continuous-task median RMSE by \textbf{1,927$\times$} in \texttt{v1} ($5.78\times 10^{-3} \to 3.0\times 10^{-6}$, $73.44\% \to \mathbf{90.62\%}$ high precision) and \textbf{2,693$\times$} in \texttt{v2} ($1.35\times 10^{-2} \to 5.0\times 10^{-6}$, achieving \textbf{100.0\%} post-LM high precision on both \texttt{explicit\_1d} and \texttt{symbolic\_diff} in 9.93--23.01\,ms). In native deployment, exact Decoder KV-Caching and Encoder Cross-Attention Caching in standalone C++23 \texttt{implicate-rt} accelerate real 35.28M-parameter \ctsn{} CPU decoding by \textbf{10.07$\times$} on \texttt{cartesia\_v1\_l4.ctsn} ($9{,}762.43 \to 969.44$\,ms, $40.39$\,ms/tok) and \textbf{10.61$\times$} on \texttt{cartesia\_v2\_l4.ctsn} ($10{,}391.9 \to \mathbf{979.27}$\,ms, \textbf{40.80\,ms/tok}) with bit-exact \textbf{0.0} maximum logit discrepancy; benchmarking \texttt{v2} at the exact 24-token expansion boundary also surfaced and resolved an off-by-one \texttt{<EOS>} slot-reservation check in \texttt{implicate\_rt.cpp} (\texttt{remaining\_budget = capped\_new - step - 1}), aligning C++23 termination semantics unconditionally with Python. Finally, Axis~1--4 extensions achieve $\le 8.88\times 10^{-16}$ 6-plane $SO(4)$ drift across 5 watertight $\chi = 2$ 4D Ana--Kata cross-sections (183.66\,$\mu$s), empirical spatial order $\bar{p} = \mathbf{2.00184}$ on 2D Heat diffusion (\textbf{955.78\,M cell-updates/sec}), \textbf{148.01\,M cell-updates/sec} on 2D Gray--Scott Turing reaction--diffusion, and strictly branch-free \texttt{vec2<f32>} interval WGSL shader emission.
@@ -547,7 +568,7 @@ Table~\ref{tab:wave10_ablation} and Figure~\ref{fig:wave10_lm_kv} close the empi
 
 \begin{figure}[t]
   \centering
-  \includegraphics[width=0.96\linewidth]{figures/fig7_affine_ns2d_and_prover.svg}
+  \includegraphics[width=0.96\linewidth]{figures/fig7_affine_ns2d_and_prover}
   \caption{Wave 12 verification across Axes~1--6 (\texttt{wave12\_affine\_ns2d\_bench.json}, \texttt{wave12\_implicate\_rt\_prover\_bench.json}). \textbf{Top-Left:} Rust True Affine Arithmetic vs.\ Naive IA tightening ($-87.5\%$ on $x^2-x$, $-56.1\%$ across 6 expressions, $-35.3\%$ quadtree evals, $-42.1\%$ boundary cells). \textbf{Top-Right:} 2D Incompressible Navier--Stokes Taylor--Green Vortex $O(\Delta x^2)$ convergence ($N=16,32,64$, empirical order $\bar{p}=1.9970$, enstrophy error $0.016\%$, $\max|\nabla\cdot\mathbf{u}| \le 1.05\times 10^{-15}$). \textbf{Bottom-Left:} Native C++23 35.28M \texttt{implicate-rt} INT8 KV-Cache ($422.2$\,ms, \textbf{23.37$\times$} vs.\ uncached, $17.59$\,ms/tok, $3.92\times$ RAM) and Beam $B=3$ ($653.4$\,ms, $3.38\times$). \textbf{Bottom-Right:} \textsc{MiniF2F-Cartesian} live Lean~4 proof search (\texttt{pass@1} $41.67\% \to$ \texttt{pass@8} \textbf{91.67\%}, $100.0\%$ Lean soundness, $0/6$ false positives).}
   \label{fig:wave12_affine_prover}
 \end{figure}
@@ -557,7 +578,8 @@ Table~\ref{tab:wave10_ablation} and Figure~\ref{fig:wave10_lm_kv} close the empi
   \caption{Wave 12 Verification: Rust Affine Arithmetic, 2D Incompressible Navier--Stokes (Taylor--Green), Native C++23 INT8 KV-Cache \& Beam Search (\texttt{cartesia\_v2\_l4.ctsn}, 35.28M), and \textsc{MiniF2F-Cartesian} Live Lean~4 Prover. Sources: \texttt{wave12\_affine\_ns2d\_bench.json}, \texttt{wave12\_implicate\_rt\_prover\_bench.json}.}
   \label{tab:wave12_ablation}
   \scriptsize
-  \begin{tabular}{@{}llll@{}}
+  \resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}llll@{}}
     \toprule
     Subsystem / Benchmark & Key Metric & Measured Value & Throughput / Soundness \\
     \midrule
@@ -572,9 +594,46 @@ Table~\ref{tab:wave10_ablation} and Figure~\ref{fig:wave10_lm_kv} close the empi
     \textsc{MiniF2F-Cartesian} By Domain ($6$ each) & \texttt{pass@8} Breakdown & E-Graph \textbf{100\%}; Diff/AD \textbf{100\%}; Rel./Symp.\ \textbf{100\%} & Interval Excl.\ $66.67\%$ (38/38 Lake jobs, 28 rules) \\
     \bottomrule
   \end{tabular}
+  }
 \end{table}
 
 Table~\ref{tab:wave12_ablation} and Figure~\ref{fig:wave12_affine_prover} report our Wave~12 completions across all six axes. On Axes~1--2, zero-dependency True Affine Arithmetic (\texttt{affine.rs}) reduces total box width by \textbf{56.11\%} across six correlated expressions (reaching exact \textbf{-87.50\%} on $x^2 - x$ and \textbf{-75.00\%} on $x(1-x)+y(1-y)$ while honestly preserving Moore's single-occurrence optimality on $(x^2+y^2-1)^2-0.1$) and cuts 2D certified quadtree evaluations by \textbf{35.32\%} and boundary cells by \textbf{42.12\%}. On Axis~3, our 2D periodic spectral vorticity--streamfunction incompressible Navier--Stokes solver (\texttt{pde\_ns2d.hpp}) recovers analytical Taylor--Green decay at empirical spatial order $\bar{p} = \mathbf{1.9970}$ with enstrophy error \textbf{0.016\%} and discrete divergence $\le 1.05\times 10^{-15}$ (1.88--2.26\,M cell-updates/sec). On Axis~6, per-row symmetric INT8 weight quantization inside C++23 \texttt{implicate-rt} compresses 35.28M \texttt{cartesia\_v2\_l4.ctsn} weight RAM by \textbf{3.92$\times$} ($134.99 \to \mathbf{34.47}$\,MB) and cuts single-threaded CPU decoding latency to \textbf{422.21\,ms} (\textbf{17.59\,ms/token}, \textbf{23.37$\times$} faster than uncached FP32 and \textbf{2.39$\times$} faster than FP32 KV-cache) at logit cosine similarity \textbf{0.999985}, while native grammar-constrained C++23 beam search ($B=3$) executes in \textbf{653.36\,ms} (\textbf{3.38$\times$} speedup over FP32 $B=3$) with guaranteed \texttt{valid\_ast=1}. Finally, on our 24-obligation \textsc{MiniF2F-Cartesian} suite verified live against Lean~4 (\texttt{axioma-check} and \texttt{lake env lean}), execution-guided search raises proof success from \textbf{41.67\%} (\texttt{pass@1}) to \textbf{91.67\%} (\texttt{pass@8}, 22/24) while rejecting 6/6 adversarial forged certificates (\textbf{100.0\%} kernel soundness).
+
+\subsection{Community Benchmarks: Implicit-1K, PDEBench-OOD, AI Feynman-30 \& Native Workstation}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.96\linewidth]{figures/fig8_community_benchmarks_and_workstation}
+  \caption{Wave 13 community benchmarks and native workstation evaluation (\texttt{wave13\_community\_benchmarks.json}, \texttt{wave13\_feynman\_prover\_workstation.json}). \textbf{Top-Left:} \textsc{Implicit-1K} (1,000 curves, 5 families): Affine Arithmetic cuts correlated-polynomial boundary cells by \textbf{43.0\%} with \textbf{0/1,000} missed curves and \textbf{0/200} zero-sign-change false negatives (8,467 curves/s IA). \textbf{Top-Right:} 24-regime PDEBench-style OOD sweep across Heat2D ($6.34\times 10^{-5}$ at 1.02\,B cell-ups/s), NS2D ($Re \in [5, 200]$, $1.61\times 10^{-4}$, div $\le 1.28\times 10^{-15}$), Maxwell Yee ($1.02\times 10^{-14}$ shadow), and Klein--Gordon ($2.22\times 10^{-14}$ shadow). \textbf{Bottom-Left:} AI Feynman-30 classical physics SR (\texttt{vocab=292}): \textbf{30/30} clean ($R^2 = 1.000000$, 0.75\,ms) and \textbf{30/30} 1\%-noisy ($R^2 = 0.999991$, 2.13\,ms). \textbf{Bottom-Right:} Native Studio REST server (\texttt{studio/server.py}, 4/4 HTTP 200 in 2.74--25.47\,ms), Rust exporter (19,070 samples/s), and Lean proof factory (112.09 verified proofs/s).}
+  \label{fig:wave13_community}
+\end{figure}
+
+\begin{table}[t]
+  \centering
+  \caption{Wave 13 Community Benchmarks \& Native Workstation Verification: \textsc{Implicit-1K}, 24-Regime PDEBench-OOD, AI Feynman-30 Classical Physics SR, Rust Fast Shard Exporter, Live Lean~4 Proof-Tree Factory, and Unified Studio Server. Sources: \texttt{wave13\_community\_benchmarks.json}, \texttt{wave13\_feynman\_prover\_workstation.json}.}
+  \label{tab:wave13_community}
+  \scriptsize
+  \resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}llll@{}}
+    \toprule
+    Suite / Component & Coverage & Measured Accuracy / Soundness & Throughput / Latency \\
+    \midrule
+    \textsc{Implicit-1K} Certified 2D ($d=6$) & 1,000 curves (5 families) & \textbf{0/1,000} missed; \textbf{0/200} zero-sign-change FN & 8,467 curves/s (IA); -43.00\% corr.\ cells (AA) \\
+    PDEBench-OOD: 2D Heat \& Klein--Gordon & 12 OOD regimes ($64^2$) & Heat rel $L_2 \le \mathbf{6.34\times 10^{-5}}$; KG shadow $\le \mathbf{2.22\times 10^{-14}}$ & Peak \textbf{1,024.28\,M} / \textbf{330.87\,M} cell-ups/s \\
+    PDEBench-OOD: Maxwell Yee \& NS2D & 12 OOD regimes ($64^2$) & Yee shadow $\le \mathbf{1.02\times 10^{-14}}$; NS2D $L_2 \le 1.61\times 10^{-4}$ & Peak 259.32\,M / 2.18\,M/s; div $\le 1.28\times 10^{-15}$ \\
+    \midrule
+    AI Feynman-30 SR (Clean, 0\% noise) & 30 eqs (5 physics domains) & \textbf{30/30 (100\%)} valid \& recovered; $R^2 = \mathbf{1.000000}$ & Max param err $1.06\times 10^{-9}$; 3.67 iters (745\,$\mu$s) \\
+    AI Feynman-30 SR (Noisy, 1\% Gaussian) & 30 eqs (5 physics domains) & \textbf{30/30 (100\%)} recovered; $R^2 = \mathbf{0.999991}$ & Max param err 2.03\%; 7.00 iters (2.13\,ms) \\
+    \midrule
+    Rust Fast Dataset Exporter (\texttt{cartesian-cli}) & 50,000 disambig.\ JSONL & 16.7k each (\texttt{1d}, \texttt{2d}, \texttt{diff}); 76.99\,MB valid JSONL & \textbf{19,069.61 samples/s} (1M in 52.4\,s, 10M in 8.7\,m) \\
+    Lean~4 Proof-Tree Factory (\texttt{axioma-check}) & 100 trees (depths 1--4) & \textbf{100/100 (100\%)} live Lean-verified; SHA-256 shards & \textbf{112.09 proofs/s} (mean replay 8.69\,ms) \\
+    Unified Studio Server (\texttt{studio/server.py}) & 6-Lab UI + 4 REST APIs & \textbf{4/4} HTTP 200 (Lean \texttt{verified=true}, sketch $R^2=1.0$) & \texttt{health} 2.74\,ms; \texttt{verify} 11.49\,ms; \texttt{sketch} 25.47\,ms \\
+    \bottomrule
+  \end{tabular}
+  }
+\end{table}
+
+Table~\ref{tab:wave13_community} and Figure~\ref{fig:wave13_community} benchmark \cartesian{} against community-scale suites and workstation integration targets. On \textsc{Implicit-1K} (1,000 curves across zero-sign-change squared varieties, cusps, correlated polynomials, trigonometric level sets, and CSG composites), both Naive IA and Affine Arithmetic miss \textbf{0/1,000} curves and produce \textbf{0/200} zero-sign-change false negatives while Affine Arithmetic cuts correlated-polynomial evaluations by \textbf{35.88\%} and boundary cells by \textbf{43.00\%} (Naive IA sustains \textbf{8,467.22 curves/sec}). Across 24 out-of-distribution PDEBench-style parameter regimes on $64^2$ grids, 2D Heat peaks at \textbf{1,024.28\,M cell-updates/sec} (rel $L_2 \le 6.34\times 10^{-5}$), Klein--Gordon and Maxwell Yee conserve shadow energies to $\le 2.22\times 10^{-14}$ and $\le 1.02\times 10^{-14}$, and 2D Navier--Stokes across $Re \in [5, 200]$ maintains $\max|\nabla\cdot\mathbf{u}| \le 1.28\times 10^{-15}$ and rel $L_2 \le 1.61\times 10^{-4}$. On the 30-equation AI Feynman classical physics suite~\cite{udrescu2020ai} encoded in our 292-token grammar (\textbf{30/30} valid), closed-loop LM recovers \textbf{30/30} equations cleanly ($R^2 = 1.000000$, 745\,$\mu$s) and under 1\% Gaussian noise ($R^2 = 0.999991$, 2.13\,ms). Finally, \texttt{cartesian-cli export-dataset} streams disambiguated 64-point JSONL corpora at \textbf{19,069.61 samples/sec} (projecting 10M shards in 8.74\,min), \texttt{lean\_proof\_factory.py} emits \textbf{112.09} live \texttt{axioma-check}-verified proof trees/sec (100/100 verified), and \texttt{studio/server.py} unifies the 6-Lab browser UI with live Rust, C++23, and Lean~4 REST endpoints (4/4 HTTP~200 in 2.74--25.47\,ms).
 
 % ==============================================================================
 \section{Limitations, Threats to Validity \& Reproducibility Statement}
