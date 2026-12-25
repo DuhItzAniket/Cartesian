@@ -20,13 +20,19 @@ void require(bool condition, const char* message) {
 int main(int argc, char** argv) {
     using namespace cartesian::implicate;
 
-    // Optional cross-language .ctsn verification mode:
+    // Optional cross-language .ctsn verification modes:
     //   ./test_implicate_rt --load <path.ctsn>
     //   ./test_implicate_rt --bench-kv <path.ctsn>
-    if (argc == 3 && (std::string(argv[1]) == "--load" || std::string(argv[1]) == "--bench-kv")) {
-        const bool bench_kv = (std::string(argv[1]) == "--bench-kv");
+    //   ./test_implicate_rt --bench-int8 <path.ctsn>
+    //   ./test_implicate_rt --bench-beam <path.ctsn>
+    if (argc == 3 &&
+        (std::string(argv[1]) == "--load" ||
+         std::string(argv[1]) == "--bench-kv" ||
+         std::string(argv[1]) == "--bench-int8" ||
+         std::string(argv[1]) == "--bench-beam")) {
+        const std::string mode = argv[1];
         const std::string path = argv[2];
-        const auto rt = CartesiaNetRuntime::load_ctsn(path);
+        auto rt = CartesiaNetRuntime::load_ctsn(path);
         const size_t n_pts = 16;
         const uint32_t dims = rt.num_numeric_dims();
         std::vector<float> pts(n_pts * dims, 0.0f);
@@ -38,7 +44,7 @@ int main(int argc, char** argv) {
             }
         }
 
-        if (!bench_kv) {
+        if (mode == "--load") {
             const auto res = rt.greedy_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, 24, /*use_kv_cache=*/true);
             std::cout << "[Implicate-RT C++23] Loaded external .ctsn (" << path
                       << "): d_model=" << rt.config().d_model
@@ -49,6 +55,96 @@ int main(int argc, char** argv) {
                       << " elapsed_ms=" << res.elapsed_ms
                       << " seq=" << res.formatted << "\n";
             require(res.valid_ast, "External .ctsn greedy decode failed AST validity check");
+            return 0;
+        }
+
+        if (mode == "--bench-int8") {
+            rt.quantize_weights_int8();
+            const double fp32_mb = static_cast<double>(rt.fp32_weight_bytes()) / (1024.0 * 1024.0);
+            const double int8_mb = static_cast<double>(rt.int8_weight_bytes()) / (1024.0 * 1024.0);
+            const double compression = fp32_mb / std::max(int8_mb, 1e-6);
+
+            const auto res_uncached =
+                rt.greedy_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, 24, /*use_kv_cache=*/false, /*use_int8=*/false);
+            const auto res_fp32 =
+                rt.greedy_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, 24, /*use_kv_cache=*/true, /*use_int8=*/false);
+            const auto res_int8 =
+                rt.greedy_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, 24, /*use_kv_cache=*/true, /*use_int8=*/true);
+
+            // Compute first-step logit cosine similarity and max absolute logit diff (FP32 vs INT8)
+            const auto mem = rt.encode_points(pts, n_pts);
+            auto c_fp32 = rt.init_kv_cache(mem, n_pts, false);
+            auto c_int8 = rt.init_kv_cache(mem, n_pts, true);
+            (void)rt.decode_step_cached(GrammarTokenizer::kBosId, 0, c_fp32, false);
+            (void)rt.decode_step_cached_int8(GrammarTokenizer::kBosId, 0, c_int8, false);
+            const auto l_fp32 = rt.decode_step_cached(GrammarTokenizer::kTaskDataReg, 1, c_fp32, true);
+            const auto l_int8 = rt.decode_step_cached_int8(GrammarTokenizer::kTaskDataReg, 1, c_int8, true);
+
+            double dot = 0.0, n1 = 0.0, n2 = 0.0;
+            float max_diff = 0.0f;
+            for (size_t i = 0; i < l_fp32.size(); ++i) {
+                dot += static_cast<double>(l_fp32[i]) * static_cast<double>(l_int8[i]);
+                n1 += static_cast<double>(l_fp32[i]) * static_cast<double>(l_fp32[i]);
+                n2 += static_cast<double>(l_int8[i]) * static_cast<double>(l_int8[i]);
+                max_diff = std::max(max_diff, std::abs(l_fp32[i] - l_int8[i]));
+            }
+            const double cos_sim = dot / std::max(std::sqrt(n1 * n2), 1e-12);
+            const double spd_vs_uncached = res_uncached.elapsed_ms / std::max(res_int8.elapsed_ms, 1e-6);
+            const double spd_vs_fp32 = res_fp32.elapsed_ms / std::max(res_int8.elapsed_ms, 1e-6);
+
+            std::cout << "[Implicate-RT INT8-Bench] path=" << path
+                      << " d_model=" << rt.config().d_model
+                      << " tensors=" << rt.num_tensors()
+                      << " fp32_mb=" << fp32_mb
+                      << " int8_mb=" << int8_mb
+                      << " compression=" << compression
+                      << " uncached_ms=" << res_uncached.elapsed_ms
+                      << " fp32_cached_ms=" << res_fp32.elapsed_ms
+                      << " int8_cached_ms=" << res_int8.elapsed_ms
+                      << " fp32_ms_per_tok=" << res_fp32.ms_per_token
+                      << " int8_ms_per_tok=" << res_int8.ms_per_token
+                      << " speedup_vs_uncached=" << spd_vs_uncached
+                      << " speedup_vs_fp32=" << spd_vs_fp32
+                      << " logit_cos_sim=" << cos_sim
+                      << " logit_max_diff=" << max_diff
+                      << " tokens_match_fp32=" << (res_int8.token_ids == res_fp32.token_ids)
+                      << " decoded_tokens=" << res_int8.token_ids.size()
+                      << " valid_ast=" << res_int8.valid_ast
+                      << " seq=" << res_int8.formatted << "\n";
+            require(res_int8.valid_ast, "INT8 KV-cached decode produced invalid AST");
+            require(cos_sim > 0.99, "INT8 logit cosine similarity below 0.99");
+            return 0;
+        }
+
+        if (mode == "--bench-beam") {
+            rt.quantize_weights_int8();
+            const auto greedy_fp32 =
+                rt.greedy_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, 24, /*use_kv_cache=*/true, /*use_int8=*/false);
+            const auto beam1_fp32 =
+                rt.beam_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, /*beam_size=*/1, 24, /*use_int8=*/false);
+            const auto beam3_fp32 =
+                rt.beam_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, /*beam_size=*/3, 24, /*use_int8=*/false);
+            const auto beam3_int8 =
+                rt.beam_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, /*beam_size=*/3, 24, /*use_int8=*/true);
+
+            const bool b1_eq_greedy = (beam1_fp32.token_ids == greedy_fp32.token_ids);
+            std::cout << "[Implicate-RT Beam-Bench] path=" << path
+                      << " d_model=" << rt.config().d_model
+                      << " tensors=" << rt.num_tensors()
+                      << " b1_eq_greedy=" << b1_eq_greedy
+                      << " b3_fp32_ms=" << beam3_fp32.elapsed_ms
+                      << " b3_fp32_ms_per_tok=" << beam3_fp32.ms_per_token
+                      << " b3_fp32_logp=" << beam3_fp32.log_prob
+                      << " b3_fp32_tokens=" << beam3_fp32.token_ids.size()
+                      << " b3_fp32_valid=" << beam3_fp32.valid_ast
+                      << " b3_int8_ms=" << beam3_int8.elapsed_ms
+                      << " b3_int8_ms_per_tok=" << beam3_int8.ms_per_token
+                      << " b3_int8_logp=" << beam3_int8.log_prob
+                      << " b3_int8_tokens=" << beam3_int8.token_ids.size()
+                      << " b3_int8_valid=" << beam3_int8.valid_ast
+                      << " b3_fp32_seq=" << beam3_fp32.formatted << "\n";
+            require(b1_eq_greedy, "beam_decode(B=1) did not match greedy_decode");
+            require(beam3_fp32.valid_ast && beam3_int8.valid_ast, "beam_decode(B=3) produced invalid AST");
             return 0;
         }
 
@@ -237,5 +333,45 @@ int main(int argc, char** argv) {
               << mean_ms_per_token << " ms/tok), sample=\"" << sample_expr << "\"\n";
 
     require(valid_count == kTrials, "Grammar-masked greedy decoding produced an invalid AST");
+
+    // 5. Verify Grammar-Constrained Beam Search (B=1 == greedy, B=3 valid) & INT8 Weight Quantization
+    {
+        auto rt_q = rt_loaded;
+        rt_q.quantize_weights_int8();
+        require(rt_q.has_int8_weights(), "INT8 quantization did not populate quantized tensors");
+        const double comp_ratio =
+            static_cast<double>(rt_q.fp32_weight_bytes()) / std::max<double>(rt_q.int8_weight_bytes(), 1.0);
+        require(comp_ratio > 3.2, "INT8 weight compression ratio unexpectedly low");
+
+        const auto g_fp32 = rt_q.greedy_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, 24, true, false);
+        const auto b1_fp32 = rt_q.beam_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, 1, 24, false);
+        const auto b3_fp32 = rt_q.beam_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, 3, 24, false);
+        const auto b3_int8 = rt_q.beam_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, 3, 24, true);
+
+        require(b1_fp32.token_ids == g_fp32.token_ids, "beam_decode(B=1) must match greedy_decode exactly");
+        require(b3_fp32.valid_ast, "beam_decode(B=3, FP32) produced invalid AST");
+        require(b3_int8.valid_ast, "beam_decode(B=3, INT8) produced invalid AST");
+
+        auto c_f = rt_q.init_kv_cache(mem_loaded, n_pts, false);
+        auto c_i = rt_q.init_kv_cache(mem_loaded, n_pts, true);
+        (void)rt_q.decode_step_cached(GrammarTokenizer::kBosId, 0, c_f, false);
+        (void)rt_q.decode_step_cached_int8(GrammarTokenizer::kBosId, 0, c_i, false);
+        const auto lf = rt_q.decode_step_cached(GrammarTokenizer::kTaskDataReg, 1, c_f, true);
+        const auto li = rt_q.decode_step_cached_int8(GrammarTokenizer::kTaskDataReg, 1, c_i, true);
+        double dot = 0.0, nf = 0.0, ni = 0.0;
+        for (size_t i = 0; i < lf.size(); ++i) {
+            dot += static_cast<double>(lf[i]) * static_cast<double>(li[i]);
+            nf += static_cast<double>(lf[i]) * static_cast<double>(lf[i]);
+            ni += static_cast<double>(li[i]) * static_cast<double>(li[i]);
+        }
+        const double cos_sim = dot / std::max(std::sqrt(nf * ni), 1e-12);
+        require(cos_sim > 0.99, "INT8 quantized logit cosine similarity < 0.99");
+
+        std::cout << "[Implicate-RT C++23] Beam(B=3) & INT8 OK (b1_eq_greedy=1, comp=" << comp_ratio
+                  << "x, cos_sim=" << cos_sim
+                  << ", b3_fp32_ms=" << b3_fp32.elapsed_ms
+                  << ", b3_int8_ms=" << b3_int8.elapsed_ms << ")\n";
+    }
+
     return 0;
 }

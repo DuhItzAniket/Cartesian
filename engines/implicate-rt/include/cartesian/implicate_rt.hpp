@@ -134,6 +134,13 @@ struct DecoderKVCache {
     std::vector<DecoderLayerKVCache> layers;
 };
 
+struct QuantizedTensorI8 {
+    uint32_t rows = 0;
+    uint32_t cols = 0;
+    std::vector<int8_t> data;  // [rows, cols]
+    std::vector<float> scales; // [rows]: w_fp32[r, c] ~= scales[r] * data[r, c]
+};
+
 struct DecodeResult {
     std::vector<uint32_t> token_ids;
     std::string formatted;
@@ -142,9 +149,20 @@ struct DecodeResult {
     double ms_per_token = 0.0;
 };
 
+struct BeamDecodeResult {
+    std::vector<uint32_t> token_ids;
+    std::string formatted;
+    bool valid_ast = false;
+    double log_prob = 0.0;
+    double elapsed_ms = 0.0;
+    double ms_per_token = 0.0;
+    uint32_t beam_size = 3;
+};
+
 /// Native Zero-Python C++23 Inference Runtime for `CartesiaNetV0` (`.ctsn` v1).
 /// Implements SignLogFourierEmbed + Pre-LN Multi-Head Self/Cross-Attention + GELU FFN + LayerNorm
-/// + Incremental Decoder/Cross-Attention KV-Cache + O(1) Arity Grammar-Constrained Greedy Decoding.
+/// + Incremental Decoder/Cross-Attention KV-Cache + Per-Row INT8 Quantized GEMV
+/// + O(1) Arity Grammar-Constrained Greedy & Beam Decoding.
 class CartesiaNetRuntime {
 public:
     /// Load weights from a `.ctsn` v1 little-endian binary file.
@@ -159,6 +177,12 @@ public:
         uint64_t seed = 2026,
         uint32_t num_numeric_dims = 2,
         uint32_t num_fourier_bands = 8);
+
+    /// Quantize all 2D projection weight matrices to per-row symmetric INT8 + FP32 scale.
+    void quantize_weights_int8();
+    [[nodiscard]] bool has_int8_weights() const noexcept { return !quantized_i8_.empty(); }
+    [[nodiscard]] size_t fp32_weight_bytes() const noexcept;
+    [[nodiscard]] size_t int8_weight_bytes() const noexcept;
 
     [[nodiscard]] const CtsnConfig& config() const noexcept { return cfg_; }
     [[nodiscard]] size_t num_tensors() const noexcept { return tensors_.size(); }
@@ -181,28 +205,46 @@ public:
     /// Precompute each decoder layer's cross-attention K/V once per encoded memory sequence.
     [[nodiscard]] DecoderKVCache init_kv_cache(
         const std::vector<float>& memory,
-        size_t mem_len) const;
+        size_t mem_len,
+        bool use_int8 = false) const;
 
-    /// Advance the incremental KV-cached decoder by one token at sequence index `pos`.
-    /// When `compute_logits` is true, returns `[vocab_size]` logits; otherwise returns empty vector.
+    /// Advance the incremental KV-cached decoder by one token at sequence index `pos` (FP32 weights).
     [[nodiscard]] std::vector<float> decode_step_cached(
         uint32_t token_id,
         size_t pos,
         DecoderKVCache& cache,
         bool compute_logits = true) const;
 
+    /// Advance the incremental KV-cached decoder using per-row symmetric INT8 quantized weights.
+    [[nodiscard]] std::vector<float> decode_step_cached_int8(
+        uint32_t token_id,
+        size_t pos,
+        DecoderKVCache& cache,
+        bool compute_logits = true) const;
+
     /// Full greedy grammar-constrained decoding from numeric observations `[num_points, num_numeric_dims]`.
-    /// Uses incremental KV-cache + precomputed cross-attention cache by default (`use_kv_cache = true`).
     [[nodiscard]] DecodeResult greedy_decode(
         const std::vector<float>& points,
         size_t num_points,
         uint32_t task_token_id = GrammarTokenizer::kTaskDataReg,
         uint32_t max_new_tokens = 32,
-        bool use_kv_cache = true) const;
+        bool use_kv_cache = true,
+        bool use_int8 = false) const;
+
+    /// Full grammar-constrained beam search with per-beam KV caches and exact <EOS> reservation.
+    [[nodiscard]] BeamDecodeResult beam_decode(
+        const std::vector<float>& points,
+        size_t num_points,
+        uint32_t task_token_id = GrammarTokenizer::kTaskDataReg,
+        uint32_t beam_size = 3,
+        uint32_t max_new_tokens = 24,
+        bool use_int8 = false) const;
 
 private:
     const TensorF32& require_tensor(const std::string& name) const;
     const TensorF32* find_tensor(const std::string& name) const noexcept;
+    const QuantizedTensorI8& require_qtensor(const std::string& name) const;
+    const QuantizedTensorI8* find_qtensor(const std::string& name) const noexcept;
     void infer_numeric_geometry();
 
     CtsnConfig cfg_{};
@@ -210,6 +252,7 @@ private:
     uint32_t num_fourier_bands_ = 8;
     std::vector<std::string> tensor_order_;
     std::unordered_map<std::string, TensorF32> tensors_;
+    std::unordered_map<std::string, QuantizedTensorI8> quantized_i8_;
 };
 
 } // namespace cartesian::implicate

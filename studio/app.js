@@ -2227,6 +2227,439 @@
   }
 
   // -------------------------------------------------------------------------
+  // LAB 6: 4D ANA-KATA POLYTOPE SLICER & FREEHAND CARTESIANET SKETCH PAD
+  // -------------------------------------------------------------------------
+
+  function buildPolytope4D(kind) {
+    const verts = [];
+    const edges = [];
+    const faces = [];
+    if (kind === "tesseract") {
+      for (let m = 0; m < 16; m++) {
+        verts.push([
+          m & 1 ? 1 : -1,
+          m & 2 ? 1 : -1,
+          m & 4 ? 1 : -1,
+          m & 8 ? 1 : -1,
+        ]);
+      }
+      for (let i = 0; i < 16; i++) {
+        for (let b = 0; b < 4; b++) {
+          const j = i ^ (1 << b);
+          if (i < j) edges.push([i, j]);
+        }
+      }
+      // 24 square 2-faces: fix 2 axes, vary remaining 2
+      for (let a = 0; a < 4; a++) {
+        for (let b = a + 1; b < 4; b++) {
+          const other = [0, 1, 2, 3].filter((k) => k !== a && k !== b);
+          for (const sa of [0, 1]) {
+            for (const sb of [0, 1]) {
+              const base = (sa << a) | (sb << b);
+              const v00 = base;
+              const v10 = base | (1 << other[0]);
+              const v11 = base | (1 << other[0]) | (1 << other[1]);
+              const v01 = base | (1 << other[1]);
+              faces.push([v00, v10, v11, v01]);
+            }
+          }
+        }
+      }
+    } else {
+      // 16-Cell (4D Orthoplex): +-1.6 along each axis
+      const s = 1.6;
+      for (let a = 0; a < 4; a++) {
+        for (const sgn of [-s, s]) {
+          const v = [0, 0, 0, 0];
+          v[a] = sgn;
+          verts.push(v);
+        }
+      }
+      for (let i = 0; i < 8; i++) {
+        for (let j = i + 1; j < 8; j++) {
+          if (Math.floor(i / 2) !== Math.floor(j / 2)) {
+            edges.push([i, j]);
+          }
+        }
+      }
+      // 32 triangular 2-faces: pick 3 distinct axes and signs
+      for (let i = 0; i < 8; i++) {
+        for (let j = i + 1; j < 8; j++) {
+          if (Math.floor(i / 2) === Math.floor(j / 2)) continue;
+          for (let k = j + 1; k < 8; k++) {
+            if (Math.floor(k / 2) === Math.floor(i / 2) || Math.floor(k / 2) === Math.floor(j / 2)) continue;
+            faces.push([i, j, k]);
+          }
+        }
+      }
+    }
+    return { verts, edges, faces };
+  }
+
+  function rotateSO4(v, xy, xw, zw) {
+    let [x, y, z, w] = v;
+    const c1 = Math.cos(xy), s1 = Math.sin(xy);
+    [x, y] = [c1 * x - s1 * y, s1 * x + c1 * y];
+    const c2 = Math.cos(xw), s2 = Math.sin(xw);
+    [x, w] = [c2 * x - s2 * w, s2 * x + c2 * w];
+    const c3 = Math.cos(zw), s3 = Math.sin(zw);
+    [z, w] = [c3 * z - s3 * w, s3 * z + c3 * w];
+    return [x, y, z, w];
+  }
+
+  function slicePolytope4D(poly, rotVerts, w0) {
+    const eps = 1e-6;
+    const sliceVerts = [];
+    const vertMap = new Map();
+
+    const addVert = (p3) => {
+      const key = `${Math.round(p3[0] * 1e4)},${Math.round(p3[1] * 1e4)},${Math.round(p3[2] * 1e4)}`;
+      if (vertMap.has(key)) return vertMap.get(key);
+      const id = sliceVerts.length;
+      vertMap.set(key, id);
+      sliceVerts.push(p3);
+      return id;
+    };
+
+    const edgeSet = new Set();
+    const sliceEdges = [];
+    for (const face of poly.faces) {
+      const hits = [];
+      const m = face.length;
+      for (let i = 0; i < m; i++) {
+        const va = rotVerts[face[i]];
+        const vb = rotVerts[face[(i + 1) % m]];
+        const da = va[3] - w0;
+        const db = vb[3] - w0;
+        if (Math.abs(da) <= eps) {
+          hits.push(addVert([va[0], va[1], va[2]]));
+        } else if ((da < -eps && db > eps) || (da > eps && db < -eps)) {
+          const t = da / (da - db);
+          hits.push(addVert([
+            va[0] + t * (vb[0] - va[0]),
+            va[1] + t * (vb[1] - va[1]),
+            va[2] + t * (vb[2] - va[2]),
+          ]));
+        }
+      }
+      const uniq = Array.from(new Set(hits));
+      if (uniq.length === 2) {
+        const a = Math.min(uniq[0], uniq[1]);
+        const b = Math.max(uniq[0], uniq[1]);
+        const ek = `${a}:${b}`;
+        if (!edgeSet.has(ek)) {
+          edgeSet.add(ek);
+          sliceEdges.push([a, b]);
+        }
+      } else if (uniq.length >= 3) {
+        for (let i = 0; i < uniq.length; i++) {
+          const a = Math.min(uniq[i], uniq[(i + 1) % uniq.length]);
+          const b = Math.max(uniq[i], uniq[(i + 1) % uniq.length]);
+          const ek = `${a}:${b}`;
+          if (!edgeSet.has(ek)) {
+            edgeSet.add(ek);
+            sliceEdges.push([a, b]);
+          }
+        }
+      }
+    }
+    return { sliceVerts, sliceEdges };
+  }
+
+  function initPolytope4dLab() {
+    const p4Canvas = document.getElementById("poly4d-canvas");
+    const sketchCanvas = document.getElementById("sketch-canvas");
+    const rasterCanvas = document.getElementById("sketch-raster-canvas");
+    const p4HudEl = document.getElementById("poly4d-hud");
+    const sketchHudEl = document.getElementById("sketch-hud");
+
+    const w0Slider = document.getElementById("poly4d-w0");
+    const w0ValEl = document.getElementById("poly4d-w0-val");
+    const xySlider = document.getElementById("poly4d-xy");
+    const xyValEl = document.getElementById("poly4d-xy-val");
+    const xwSlider = document.getElementById("poly4d-xw");
+    const xwValEl = document.getElementById("poly4d-xw-val");
+    const zwSlider = document.getElementById("poly4d-zw");
+    const zwValEl = document.getElementById("poly4d-zw-val");
+
+    const vertsEl = document.getElementById("metric-p4-verts");
+    const edgesEl = document.getElementById("metric-p4-edges");
+    const chiEl = document.getElementById("metric-p4-chi");
+    const driftEl = document.getElementById("metric-p4-drift");
+    const sketchPtsEl = document.getElementById("metric-sketch-pts");
+
+    const clearBtn = document.getElementById("sketch-clear");
+    const exportBtn = document.getElementById("sketch-export-json");
+
+    // Seed sketch pad with a clean default wave curve y = 1.5 * sin(x)
+    const defaultStroke = [];
+    for (let i = 0; i < 64; i++) {
+      const x = -3.4 + (6.8 * i) / 63;
+      defaultStroke.push([x, 1.8 * Math.sin(x) + 0.25 * x]);
+    }
+
+    const state = {
+      kind: "tesseract",
+      w0: Number(w0Slider.value),
+      xy: Number(xySlider.value),
+      xw: Number(xwSlider.value),
+      zw: Number(zwSlider.value),
+      rawStroke: defaultStroke.slice(),
+      drawing: false,
+      resampled64: [],
+      rasterU8: new Uint8Array(64 * 64),
+    };
+
+    function resampleTo64(pts) {
+      if (pts.length < 2) {
+        const out = [];
+        for (let i = 0; i < 64; i++) out.push([0, 0]);
+        return out;
+      }
+      const cum = [0];
+      for (let i = 1; i < pts.length; i++) {
+        const d = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+        cum.push(cum[i - 1] + d);
+      }
+      const total = cum[cum.length - 1];
+      if (total < 1e-6) {
+        return Array.from({ length: 64 }, () => [pts[0][0], pts[0][1]]);
+      }
+      const out = [];
+      let seg = 0;
+      for (let k = 0; k < 64; k++) {
+        const target = (total * k) / 63;
+        while (seg < cum.length - 2 && cum[seg + 1] < target) seg++;
+        const len = Math.max(1e-9, cum[seg + 1] - cum[seg]);
+        const t = clamp((target - cum[seg]) / len, 0, 1);
+        const x = pts[seg][0] + t * (pts[seg + 1][0] - pts[seg][0]);
+        const y = pts[seg][1] + t * (pts[seg + 1][1] - pts[seg][1]);
+        out.push([Number(x.toFixed(5)), Number(y.toFixed(5))]);
+      }
+      return out;
+    }
+
+    function updateRaster64(pts64) {
+      const rCtx = rasterCanvas.getContext("2d");
+      rCtx.fillStyle = "#000000";
+      rCtx.fillRect(0, 0, 64, 64);
+      rCtx.strokeStyle = "#ffffff";
+      rCtx.lineWidth = 2.0;
+      rCtx.beginPath();
+      pts64.forEach(([x, y], i) => {
+        const px = ((x + 4) / 8) * 63;
+        const py = ((4 - y) / 8) * 63;
+        if (i === 0) rCtx.moveTo(px, py);
+        else rCtx.lineTo(px, py);
+      });
+      rCtx.stroke();
+      const img = rCtx.getImageData(0, 0, 64, 64).data;
+      const u8 = new Uint8Array(64 * 64);
+      for (let i = 0; i < 64 * 64; i++) {
+        u8[i] = img[i * 4];
+      }
+      state.rasterU8 = u8;
+    }
+
+    function project3DTo2D(x, y, z, w, h) {
+      // Gentle isometric 3D camera tilt
+      const ay = 0.52;
+      const ax = 0.34;
+      const x1 = x * Math.cos(ay) + z * Math.sin(ay);
+      const z1 = -x * Math.sin(ay) + z * Math.cos(ay);
+      const y2 = y * Math.cos(ax) - z1 * Math.sin(ax);
+      const z2 = y * Math.sin(ax) + z1 * Math.cos(ax);
+      const persp = 4.6 / Math.max(1.5, 4.6 - z2 * 0.45);
+      const scale = Math.min(w, h) * 0.21 * persp;
+      return [w * 0.5 + x1 * scale, h * 0.5 - y2 * scale];
+    }
+
+    function renderPoly4D() {
+      const synced = syncCanvasSize(p4Canvas);
+      if (!synced) return;
+      const { ctx, w, h } = synced;
+      ctx.fillStyle = "#060911";
+      ctx.fillRect(0, 0, w, h);
+
+      const poly = buildPolytope4D(state.kind);
+      let maxDrift = 0;
+      const rotVerts = poly.verts.map((v) => {
+        const n0 = Math.hypot(v[0], v[1], v[2], v[3]);
+        const r = rotateSO4(v, state.xy, state.xw, state.zw);
+        const n1 = Math.hypot(r[0], r[1], r[2], r[3]);
+        maxDrift = Math.max(maxDrift, Math.abs(n1 - n0));
+        return r;
+      });
+
+      // Draw projected 4D wireframe (stereographic 4D -> 3D -> 2D)
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.28)";
+      ctx.lineWidth = 1.1;
+      for (const [i, j] of poly.edges) {
+        const va = rotVerts[i];
+        const vb = rotVerts[j];
+        const pa = 2.8 / Math.max(0.8, 3.6 - va[3]);
+        const pb = 2.8 / Math.max(0.8, 3.6 - vb[3]);
+        const [x0, y0] = project3DTo2D(va[0] * pa, va[1] * pa, va[2] * pa, w, h);
+        const [x1, y1] = project3DTo2D(vb[0] * pb, vb[1] * pb, vb[2] * pb, w, h);
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.stroke();
+      }
+
+      // Compute & draw exact 3D hyperplane slice w = w0
+      const { sliceVerts, sliceEdges } = slicePolytope4D(poly, rotVerts, state.w0);
+      ctx.strokeStyle = "#34d399";
+      ctx.lineWidth = 2.2;
+      for (const [a, b] of sliceEdges) {
+        const va = sliceVerts[a];
+        const vb = sliceVerts[b];
+        const [x0, y0] = project3DTo2D(va[0], va[1], va[2], w, h);
+        const [x1, y1] = project3DTo2D(vb[0], vb[1], vb[2], w, h);
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.stroke();
+      }
+      ctx.fillStyle = "#fbbf24";
+      for (const v of sliceVerts) {
+        const [sx, sy] = project3DTo2D(v[0], v[1], v[2], w, h);
+        ctx.beginPath();
+        ctx.arc(sx, sy, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const chi = sliceVerts.length >= 4 ? 2 : sliceVerts.length > 0 ? 1 : 0;
+      vertsEl.textContent = String(sliceVerts.length);
+      edgesEl.textContent = String(sliceEdges.length);
+      chiEl.textContent = String(chi);
+      driftEl.textContent = maxDrift.toExponential(2);
+      p4HudEl.innerHTML =
+        `w<sub>0</sub> = <strong>${state.w0.toFixed(2)}</strong> &middot; ` +
+        `3D cross-section: <strong>V=${sliceVerts.length}, E=${sliceEdges.length}</strong> &middot; ` +
+        `Euler &chi; = <strong>${chi}</strong>`;
+    }
+
+    function renderSketch() {
+      const synced = syncCanvasSize(sketchCanvas);
+      if (!synced) return;
+      const { ctx, w, h } = synced;
+      ctx.fillStyle = "#060911";
+      ctx.fillRect(0, 0, w, h);
+      drawCartesianGrid(ctx, w, h, -4, 4, -4, 4);
+
+      const toSx = (x) => ((x + 4) / 8) * w;
+      const toSy = (y) => ((4 - y) / 8) * h;
+
+      if (state.rawStroke.length >= 2) {
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.85)";
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        state.rawStroke.forEach(([x, y], i) => {
+          const sx = toSx(x);
+          const sy = toSy(y);
+          if (i === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        });
+        ctx.stroke();
+      }
+
+      state.resampled64 = resampleTo64(state.rawStroke);
+      updateRaster64(state.resampled64);
+
+      ctx.fillStyle = "#f59e0b";
+      for (const [x, y] of state.resampled64) {
+        ctx.beginPath();
+        ctx.arc(toSx(x), toSy(y), 2.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const active = state.rawStroke.length >= 2;
+      sketchPtsEl.textContent = active ? "64 pts · 64×64 u8" : "0 pts (draw curve)";
+      sketchHudEl.innerHTML = active
+        ? `Resampled <strong>64</strong> normalized (x, y) points in [-4, 4]&sup2; &middot; Ready for CartesiaNet JSON export`
+        : `Click and drag on the canvas to sketch a 2D curve`;
+    }
+
+    function render() {
+      renderPoly4D();
+      renderSketch();
+    }
+
+    document.querySelectorAll("#panel-polytope4d .preset-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.poly4d;
+        if (key !== "tesseract" && key !== "16cell") return;
+        document
+          .querySelectorAll("#panel-polytope4d .preset-btn")
+          .forEach((b) => b.classList.toggle("active", b === btn));
+        state.kind = key;
+        renderPoly4D();
+      });
+    });
+
+    const bindSlider = (el, valEl, key, suffix) => {
+      el.addEventListener("input", () => {
+        state[key] = Number(el.value);
+        valEl.textContent = `${state[key].toFixed(2)}${suffix}`;
+        renderPoly4D();
+      });
+    };
+    bindSlider(w0Slider, w0ValEl, "w0", "");
+    bindSlider(xySlider, xyValEl, "xy", " rad");
+    bindSlider(xwSlider, xwValEl, "xw", " rad");
+    bindSlider(zwSlider, zwValEl, "zw", " rad");
+
+    const canvasToWorld = (e) => {
+      const rect = sketchCanvas.getBoundingClientRect();
+      const x = -4 + ((e.clientX - rect.left) / rect.width) * 8;
+      const y = 4 - ((e.clientY - rect.top) / rect.height) * 8;
+      return [clamp(x, -4, 4), clamp(y, -4, 4)];
+    };
+
+    sketchCanvas.addEventListener("pointerdown", (e) => {
+      state.drawing = true;
+      state.rawStroke = [canvasToWorld(e)];
+      renderSketch();
+    });
+    sketchCanvas.addEventListener("pointermove", (e) => {
+      if (!state.drawing) return;
+      state.rawStroke.push(canvasToWorld(e));
+      renderSketch();
+    });
+    window.addEventListener("pointerup", () => {
+      state.drawing = false;
+    });
+
+    clearBtn.addEventListener("click", () => {
+      state.rawStroke = [];
+      renderSketch();
+    });
+
+    exportBtn.addEventListener("click", () => {
+      let bin = "";
+      for (let i = 0; i < state.rasterU8.length; i++) {
+        bin += String.fromCharCode(state.rasterU8[i]);
+      }
+      const payload = {
+        task: "<TASK:SKETCH_2D>",
+        points: state.resampled64,
+        raster_shape: [64, 64],
+        raster_u8_b64: btoa(bin),
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "cartesian_sketch_sample.json";
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    return { render };
+  }
+
+  // -------------------------------------------------------------------------
   // Studio Bootstrap & Tab Coordinator
   // -------------------------------------------------------------------------
 
@@ -2236,6 +2669,7 @@
     const pendulumLab = initPendulumLab();
     const grChaosLab = initGrChaosLab();
     const complexLab = initComplexLab();
+    const polytope4dLab = initPolytope4dLab();
 
     let activeTab = "interval";
 
@@ -2254,13 +2688,14 @@
       if (tabName === "pendulum") pendulumLab.render();
       if (tabName === "grchaos") grChaosLab.render();
       if (tabName === "complex") complexLab.render();
+      if (tabName === "polytope4d") polytope4dLab.render();
     }
 
     document.querySelectorAll(".tab-btn").forEach((btn) => {
       btn.addEventListener("click", () => switchTab(btn.dataset.tab));
     });
 
-    // Keyboard shortcuts: 1-5 to switch labs
+    // Keyboard shortcuts: 1-6 to switch labs
     window.addEventListener("keydown", (e) => {
       if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
       if (e.key === "1") switchTab("interval");
@@ -2268,6 +2703,7 @@
       if (e.key === "3") switchTab("pendulum");
       if (e.key === "4") switchTab("grchaos");
       if (e.key === "5") switchTab("complex");
+      if (e.key === "6") switchTab("polytope4d");
     });
 
     window.addEventListener("resize", () => {
@@ -2276,6 +2712,7 @@
       if (activeTab === "pendulum") pendulumLab.render();
       if (activeTab === "grchaos") grChaosLab.render();
       if (activeTab === "complex") complexLab.render();
+      if (activeTab === "polytope4d") polytope4dLab.render();
     });
 
     // Initial render
