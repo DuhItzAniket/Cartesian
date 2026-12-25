@@ -14,3 +14,8 @@ if(CARTESIAN_BUILD_TESTS)
     add_test(NAME spissitude_relativity_suite COMMAND test_spissitude)
 endif()
 
+add_executable(bench_wave15_gr src/bench_wave15_gr.cpp)
+target_link_libraries(bench_wave15_gr PRIVATE cartesian_spissitude)
+target_compile_options(bench_wave15_gr PRIVATE -O3 -Wall -Wextra)
+
+

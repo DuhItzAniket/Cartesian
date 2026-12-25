@@ -583,9 +583,76 @@ impl DatasetGenerator {
         summary
     }
 
+    /// Emit exact `CartesianMathTokenizer` (vocab_size = 292) Polish prefix tokens for `expr`.
+    fn push_cartesian_tokens(expr: &Expr, out: &mut Vec<String>) {
+        match expr {
+            Expr::Num(v) => {
+                let rounded = v.round();
+                if (*v - rounded).abs() < 1e-12 && rounded >= -16.0 && rounded <= 16.0 {
+                    out.push(format!("INT:{}", rounded as i64));
+                } else {
+                    let sign = if *v < 0.0 { "F:-" } else { "F:+" };
+                    let mag = v.abs();
+                    if mag < 1e-12 {
+                        out.push("INT:0".to_string());
+                    } else {
+                        let exp = (mag.log10().floor() as i32).clamp(-6, 6);
+                        let scaled = mag / 10.0f64.powi(exp);
+                        let mut digits = (scaled * 1000.0).round() as i32;
+                        let mut adj_exp = exp;
+                        if digits >= 10000 {
+                            digits /= 10;
+                            adj_exp = (adj_exp + 1).min(6);
+                        }
+                        digits = digits.clamp(0, 9999);
+                        let mh = digits / 100;
+                        let ml = digits % 100;
+                        out.push(sign.to_string());
+                        out.push(format!("MH:{:02}", mh));
+                        out.push(format!("ML:{:02}", ml));
+                        if adj_exp >= 0 {
+                            out.push(format!("E:+{}", adj_exp));
+                        } else {
+                            out.push(format!("E:{}", adj_exp));
+                        }
+                    }
+                }
+            }
+            Expr::Var(name) => out.push(format!("VAR:{}", name)),
+            Expr::Unary(op, a) => {
+                let tok = match op {
+                    UnaryOp::Neg => "OP:neg",
+                    UnaryOp::Sin => "OP:sin",
+                    UnaryOp::Cos => "OP:cos",
+                    UnaryOp::Exp => "OP:exp",
+                    UnaryOp::Ln => "OP:ln",
+                    UnaryOp::Sqrt => "OP:sqrt",
+                    UnaryOp::Abs => "OP:abs",
+                    UnaryOp::Square => "OP:sq",
+                };
+                out.push(tok.to_string());
+                Self::push_cartesian_tokens(a, out);
+            }
+            Expr::Binary(op, l, r) => {
+                let tok = match op {
+                    BinOp::Add => "OP:+",
+                    BinOp::Sub => "OP:-",
+                    BinOp::Mul => "OP:*",
+                    BinOp::Div => "OP:/",
+                    BinOp::Pow => "OP:^",
+                    BinOp::Min => "OP:min",
+                    BinOp::Max => "OP:max",
+                };
+                out.push(tok.to_string());
+                Self::push_cartesian_tokens(l, out);
+                Self::push_cartesian_tokens(r, out);
+            }
+        }
+    }
+
     /// High-throughput disambiguated JSONL dataset exporter writing `num_samples` verified
     /// records (`<TASK:DATA_REG>`, `<TASK:IMPLICIT_2D>`, `<TASK:SYMBOLIC_DIFF>`) with
-    /// `expression_infix`, `prefix_tokens`, and `points` `(N=64, 2)` directly to `writer`.
+    /// `expression_infix`, exact 292-vocab `prefix_tokens`, and `points` `(N=64, 2)` directly to `writer`.
     pub fn export_jsonl_dataset<W: std::io::Write>(
         &mut self,
         num_samples: usize,
@@ -596,31 +663,33 @@ impl DatasetGenerator {
         let start = std::time::Instant::now();
         let mut stats = ExportStats::default();
         let mut line = String::with_capacity(2048);
+        let mut toks: Vec<String> = Vec::with_capacity(32);
 
         for i in 0..num_samples {
             line.clear();
-            let (kind_str, task_str, target_expr, target_tokens, sample) = match i % 3 {
+            toks.clear();
+            let (kind_str, task_str, target_expr, sample) = match i % 3 {
                 0 => {
                     stats.explicit_1d += 1;
                     let s = self.gen_explicit_1d();
                     let expr_str = format!("{}", s.simplified_expr);
-                    let toks = s.prefix_tokens.clone();
-                    ("explicit_1d", "<TASK:DATA_REG>", expr_str, toks, s)
+                    Self::push_cartesian_tokens(&s.simplified_expr, &mut toks);
+                    ("explicit_1d", "<TASK:DATA_REG>", expr_str, s)
                 }
                 1 => {
                     stats.implicit_2d += 1;
                     let s = self.gen_implicit_2d();
                     let expr_str = format!("{}", s.simplified_expr);
-                    let toks = s.prefix_tokens.clone();
-                    ("implicit_2d", "<TASK:IMPLICIT_2D>", expr_str, toks, s)
+                    Self::push_cartesian_tokens(&s.simplified_expr, &mut toks);
+                    ("implicit_2d", "<TASK:IMPLICIT_2D>", expr_str, s)
                 }
                 _ => {
                     stats.symbolic_diff += 1;
                     let s = self.gen_derivative_pair();
                     let d_expr = s.derivative.as_ref().unwrap_or(&s.simplified_expr);
                     let expr_str = format!("{}", d_expr);
-                    let toks = d_expr.to_prefix_tokens();
-                    ("symbolic_diff", "<TASK:SYMBOLIC_DIFF>", expr_str, toks, s)
+                    Self::push_cartesian_tokens(d_expr, &mut toks);
+                    ("symbolic_diff", "<TASK:SYMBOLIC_DIFF>", expr_str, s)
                 }
             };
 
@@ -629,7 +698,7 @@ impl DatasetGenerator {
                 "{{\"id\":{},\"kind\":\"{}\",\"task\":\"{}\",\"expression_infix\":\"{}\",\"prefix_tokens\":[",
                 i, kind_str, task_str, target_expr
             );
-            for (ti, tok) in target_tokens.iter().enumerate() {
+            for (ti, tok) in toks.iter().enumerate() {
                 if ti > 0 {
                     line.push(',');
                 }
@@ -678,6 +747,100 @@ impl DatasetGenerator {
         stats.projected_10m_secs = 10_000_000.0 / stats.samples_per_sec;
         Ok(stats)
     }
+
+    /// Export `num_samples` disambiguated JSONL records across `num_shards` files
+    /// (`shard_00000.jsonl` .. `shard_{K-1}.jsonl`) plus a `manifest.json` index inside `out_dir`.
+    pub fn export_sharded_dataset(
+        &mut self,
+        num_samples: usize,
+        num_shards: usize,
+        out_dir: &std::path::Path,
+    ) -> std::io::Result<ShardedExportStats> {
+        use std::io::Write as _;
+
+        let k = num_shards.max(1);
+        std::fs::create_dir_all(out_dir)?;
+
+        let start = std::time::Instant::now();
+        let base = num_samples / k;
+        let rem = num_samples % k;
+
+        let mut shards = Vec::with_capacity(k);
+        let mut total_bytes = 0usize;
+        let mut tot_e1d = 0usize;
+        let mut tot_i2d = 0usize;
+        let mut tot_sdiff = 0usize;
+        let mut tot_samples = 0usize;
+
+        for sidx in 0..k {
+            let count = base + if sidx < rem { 1 } else { 0 };
+            let filename = format!("shard_{:05}.jsonl", sidx);
+            let path = out_dir.join(&filename);
+            let file = std::fs::File::create(&path)?;
+            let mut writer = std::io::BufWriter::with_capacity(256 * 1024, file);
+            let st = self.export_jsonl_dataset(count, &mut writer)?;
+            total_bytes += st.total_bytes;
+            tot_e1d += st.explicit_1d;
+            tot_i2d += st.implicit_2d;
+            tot_sdiff += st.symbolic_diff;
+            tot_samples += st.num_samples;
+            shards.push(ShardInfo {
+                filename,
+                num_samples: st.num_samples,
+                size_bytes: st.total_bytes,
+                explicit_1d: st.explicit_1d,
+                implicit_2d: st.implicit_2d,
+                symbolic_diff: st.symbolic_diff,
+            });
+        }
+
+        // Write manifest.json with per-shard stats and disambiguate_tasks flag
+        let mut manifest = String::with_capacity(512 + k * 192);
+        manifest.push_str("{\n");
+        manifest.push_str("  \"disambiguate_tasks\": true,\n");
+        manifest.push_str(&format!("  \"num_samples\": {},\n", tot_samples));
+        manifest.push_str(&format!("  \"num_shards\": {},\n", k));
+        manifest.push_str(&format!("  \"total_bytes\": {},\n", total_bytes));
+        manifest.push_str(&format!(
+            "  \"task_counts\": {{\"explicit_1d\": {}, \"implicit_2d\": {}, \"symbolic_diff\": {}}},\n",
+            tot_e1d, tot_i2d, tot_sdiff
+        ));
+        manifest.push_str("  \"shards\": [\n");
+        for (i, sh) in shards.iter().enumerate() {
+            manifest.push_str(&format!(
+                "    {{\"filename\": \"{}\", \"num_samples\": {}, \"size_bytes\": {}, \"task_counts\": {{\"explicit_1d\": {}, \"implicit_2d\": {}, \"symbolic_diff\": {}}}}}{}\n",
+                sh.filename,
+                sh.num_samples,
+                sh.size_bytes,
+                sh.explicit_1d,
+                sh.implicit_2d,
+                sh.symbolic_diff,
+                if i + 1 < shards.len() { "," } else { "" }
+            ));
+        }
+        manifest.push_str("  ]\n");
+        manifest.push_str("}\n");
+
+        let mut mf = std::fs::File::create(out_dir.join("manifest.json"))?;
+        mf.write_all(manifest.as_bytes())?;
+        mf.flush()?;
+
+        let elapsed = start.elapsed().as_secs_f64().max(1e-9);
+        let sps = (tot_samples as f64) / elapsed;
+        Ok(ShardedExportStats {
+            num_samples: tot_samples,
+            num_shards: k,
+            explicit_1d: tot_e1d,
+            implicit_2d: tot_i2d,
+            symbolic_diff: tot_sdiff,
+            total_bytes,
+            elapsed_secs: elapsed,
+            samples_per_sec: sps,
+            projected_1m_secs: 1_000_000.0 / sps,
+            projected_10m_secs: 10_000_000.0 / sps,
+            shards,
+        })
+    }
 }
 
 /// Throughput and byte-volume summary returned by [`DatasetGenerator::export_jsonl_dataset`].
@@ -692,6 +855,33 @@ pub struct ExportStats {
     pub samples_per_sec: f64,
     pub projected_1m_secs: f64,
     pub projected_10m_secs: f64,
+}
+
+/// Per-shard metadata written to `manifest.json` by [`DatasetGenerator::export_sharded_dataset`].
+#[derive(Debug, Clone)]
+pub struct ShardInfo {
+    pub filename: String,
+    pub num_samples: usize,
+    pub size_bytes: usize,
+    pub explicit_1d: usize,
+    pub implicit_2d: usize,
+    pub symbolic_diff: usize,
+}
+
+/// Aggregate throughput & shard inventory returned by [`DatasetGenerator::export_sharded_dataset`].
+#[derive(Debug, Clone)]
+pub struct ShardedExportStats {
+    pub num_samples: usize,
+    pub num_shards: usize,
+    pub explicit_1d: usize,
+    pub implicit_2d: usize,
+    pub symbolic_diff: usize,
+    pub total_bytes: usize,
+    pub elapsed_secs: f64,
+    pub samples_per_sec: f64,
+    pub projected_1m_secs: f64,
+    pub projected_10m_secs: f64,
+    pub shards: Vec<ShardInfo>,
 }
 
 #[cfg(test)]
@@ -829,5 +1019,41 @@ mod tests {
             assert!(l.contains("\"prefix_tokens\":["));
             assert!(l.contains("\"points\":[["));
         }
+    }
+
+    #[test]
+    fn sharded_exporter_writes_manifest_and_disambiguated_shards() {
+        let dir = std::env::temp_dir().join("cartesian_test_shards_w15");
+        let _ = std::fs::remove_dir_all(&dir);
+
+        let mut generator = DatasetGenerator::new(DatasetGenConfig {
+            seed: 909,
+            num_points: 64,
+            ..DatasetGenConfig::default()
+        });
+        let stats = generator.export_sharded_dataset(33, 3, &dir).unwrap();
+        assert_eq!(stats.num_samples, 33);
+        assert_eq!(stats.num_shards, 3);
+        assert_eq!(stats.shards.len(), 3);
+        assert_eq!(stats.explicit_1d + stats.implicit_2d + stats.symbolic_diff, 33);
+
+        let manifest = std::fs::read_to_string(dir.join("manifest.json")).unwrap();
+        assert!(manifest.contains("\"disambiguate_tasks\": true"));
+        assert!(manifest.contains("\"num_samples\": 33"));
+        assert!(manifest.contains("\"shard_00000.jsonl\""));
+        assert!(manifest.contains("\"shard_00002.jsonl\""));
+
+        let mut total_lines = 0usize;
+        for sh in &stats.shards {
+            let content = std::fs::read_to_string(dir.join(&sh.filename)).unwrap();
+            let lines: Vec<&str> = content.lines().collect();
+            assert_eq!(lines.len(), sh.num_samples);
+            assert!(content.contains("\"<TASK:DATA_REG>\""));
+            assert!(content.contains("\"<TASK:IMPLICIT_2D>\""));
+            assert!(content.contains("\"<TASK:SYMBOLIC_DIFF>\""));
+            total_lines += lines.len();
+        }
+        assert_eq!(total_lines, 33);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

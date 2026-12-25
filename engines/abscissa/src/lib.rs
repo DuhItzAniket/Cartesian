@@ -19,7 +19,10 @@ pub use complex::{
     CauchyRiemannReport, Complex64, ComplexDual, check_cauchy_riemann,
     winding_number_zeros_minus_poles,
 };
-pub use dataset_gen::{BatchSummary, DatasetGenConfig, DatasetGenerator, ExportStats, SampleKind, SplitMix64, SyntheticSample};
+pub use dataset_gen::{
+    BatchSummary, DatasetGenConfig, DatasetGenerator, ExportStats, SampleKind, ShardInfo,
+    ShardedExportStats, SplitMix64, SyntheticSample,
+};
 pub use diff::{MechanicsDerivation, derive_euler_lagrange, differentiate};
 pub use diff_geom::{CompiledMetricTensor, FirstFundamentalForm, MetricSample, ParametricSurface3D, integrate_verified};
 pub use egraph::{CostModel, EGraph, RewriteCertificate, RewriteDir, RewriteStep, RuleId, simplify_certified, simplify_numeric};

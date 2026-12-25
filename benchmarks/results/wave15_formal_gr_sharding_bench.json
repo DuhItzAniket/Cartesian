@@ -1,0 +1,105 @@
+{
+  "benchmark_suite": "cartesian_wave15_formal_interval_gr_and_sharding",
+  "axioma_lean4_interval_wave15": {
+    "module": "Axioma/Interval.lean",
+    "new_theorems": [
+      "IInterval.subbox_mem", "IInterval.subbox_excludes_zero",
+      "IInterval.sq_nonneg_lo", "IInterval.sq_sound",
+      "IInterval.abs_nonneg_lo", "IInterval.abs_sound",
+      "IInterval.min_sound", "IInterval.max_sound"
+    ],
+    "lake_jobs": 38,
+    "sorry_count": 0
+  },
+  "schwarzschild_multi_orbit_precession": {
+    "eccentric_a100M_e02": {
+      "a_M": 100.0,
+      "eccentricity": 0.2,
+      "r_perihelion_M": 80.0,
+      "r_aphelion_M": 120.0,
+      "orbits_completed": 4,
+      "mean_precession_rad": 0.206084608882,
+      "einstein_1pn_rad": 0.196349540849,
+      "rel_error_vs_einstein": 0.0495802943616,
+      "max_orbit_spread_rad": 4.73932004752e-12,
+      "max_norm_drift": 7.23865412056e-14,
+      "max_energy_drift": 3.56381590905e-14,
+      "max_angular_momentum_drift": 3.21520587931e-13,
+      "steps_executed": 102127,
+      "elapsed_ms": 5.135539
+    },
+    "weak_field_a250M_e02": {
+      "a_M": 250.0,
+      "eccentricity": 0.2,
+      "r_perihelion_M": 200.0,
+      "r_aphelion_M": 300.0,
+      "orbits_completed": 4,
+      "mean_precession_rad": 0.0800472904078,
+      "einstein_1pn_rad": 0.0785398163397,
+      "rel_error_vs_einstein": 0.0191937559609,
+      "max_orbit_spread_rad": 2.57394106029e-12,
+      "max_norm_drift": 8.21565038223e-14,
+      "steps_executed": 199911,
+      "elapsed_ms": 10.117561
+    }
+  },
+  "shapiro_gravitational_time_delay": {
+    "mass_M": 1.0,
+    "half_baseline_R_M": 500,
+    "flat_space_time_M": 1000,
+    "rays": [
+      {
+        "impact_parameter_M": 25,
+        "closest_approach_M": 23.9326163821,
+        "total_coord_time_M": 1017.80665432,
+        "measured_excess_delay_M": 17.8066543159,
+        "analytic_shapiro_1pn_M": 16.7555178165,
+        "rel_error": 0.0627337520094,
+        "max_null_norm_drift": 4.99489338779e-13,
+        "steps_executed": 20045,
+        "elapsed_ms": 1.020274
+      },
+      {
+        "impact_parameter_M": 50,
+        "closest_approach_M": 48.968286977,
+        "total_coord_time_M": 1014.48572426,
+        "measured_excess_delay_M": 14.4857242645,
+        "analytic_shapiro_1pn_M": 13.9829290942,
+        "rel_error": 0.0359577858738,
+        "max_null_norm_drift": 5.08482145278e-14,
+        "steps_executed": 20043,
+        "elapsed_ms": 1.032128
+      },
+      {
+        "impact_parameter_M": 100,
+        "closest_approach_M": 98.9845865438,
+        "total_coord_time_M": 1011.51589655,
+        "measured_excess_delay_M": 11.5158965536,
+        "analytic_shapiro_1pn_M": 11.210340372,
+        "rel_error": 0.0272566373093,
+        "max_null_norm_drift": 1.12687636999e-14,
+        "steps_executed": 20042,
+        "elapsed_ms": 1.01786
+      }
+    ]
+  },
+  "rust_sharded_dataset_100k": {
+  "num_samples": 100000,
+  "num_shards": 10,
+  "disambiguate_tasks": true,
+  "explicit_1d": 33340,
+  "implicit_2d": 33330,
+  "symbolic_diff": 33330,
+  "total_bytes": 160610266,
+  "total_mb": 153.1699,
+  "elapsed_secs": 5.092524,
+  "samples_per_sec": 19636.63,
+  "projected_1m_secs": 50.93,
+  "projected_10m_secs": 509.25,
+  "python_shards_parsed": 10,
+  "python_records_parsed": 100000,
+  "tokenizer_parity_checked": 1000,
+  "tokenizer_parity_valid": 1000,
+  "tokenizer_parity_rate": 1.0
+}
+}

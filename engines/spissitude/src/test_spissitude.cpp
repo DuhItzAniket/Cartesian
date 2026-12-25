@@ -334,5 +334,47 @@ int main() {
                   << " chi=" << s_c16_rot.euler_chi << " vol=" << s_c16_rot.volume << "\n";
     }
 
+    // 10. Multi-Orbit Schwarzschild Perihelion Precession (a=100M & a=250M, e=0.2) & Shapiro Time-Delay
+    {
+        const SchwarzschildMetric bh{.mass = 1.0};
+        // Moderate field: a = 100M, e = 0.2 -> r_p = 80M, r_a = 120M
+        const auto multi100 = measure_multi_orbit_precession(bh, 80.0, 120.0, 4, 0.25, 400000);
+        // Weak field: a = 250M, e = 0.2 -> r_p = 200M, r_a = 300M (matches 1PN Einstein < 2%)
+        const auto multi250 = measure_multi_orbit_precession(bh, 200.0, 300.0, 4, 0.5, 600000);
+        std::cout << "[Spissitude C++23] Multi-Orbit Perihelion Precession (4 orbits, e=0.2): "
+                  << "a=100M mean=" << multi100.mean_precession_rad << " rad (1PN=" << multi100.einstein_1pn_rad
+                  << ", rel=" << multi100.rel_error_vs_einstein << ", spread=" << multi100.max_orbit_spread_rad
+                  << ") | a=250M mean=" << multi250.mean_precession_rad << " rad (1PN=" << multi250.einstein_1pn_rad
+                  << ", rel=" << multi250.rel_error_vs_einstein << ", norm_drift=" << multi250.max_norm_drift << ")\n";
+        require(multi100.orbits_completed == 4 && multi250.orbits_completed == 4,
+                "Multi-orbit precession failed to complete 4 orbits");
+        require(multi100.rel_error_vs_einstein < 0.06, "a=100M precession deviated unexpectedly from 1PN");
+        require(multi250.rel_error_vs_einstein < 0.02, "a=250M weak-field precession deviated > 2% from Einstein 1PN");
+        require(multi100.max_orbit_spread_rad < 1e-6 && multi250.max_orbit_spread_rad < 1e-6,
+                "Multi-orbit precession spread across orbits too large");
+        require(multi100.max_norm_drift < 1e-11 && multi250.max_norm_drift < 1e-11,
+                "Multi-orbit 4-velocity norm drift exceeded 1e-11");
+
+        // Shapiro gravitational time-delay across b in {25M, 50M, 100M} with R = 500M
+        constexpr double R = 500.0;
+        constexpr double bs[3] = {25.0, 50.0, 100.0};
+        double prev_delay = 1e9;
+        for (double b : bs) {
+            const auto sh = measure_shapiro_time_delay(bh, R, b, 0.05, 100000);
+            const double sh_2pn = sh.analytic_shapiro_1pn + (7.5 * std::numbers::pi * bh.mass * bh.mass) / b;
+            const double rel_2pn = std::abs(sh.measured_excess_delay - sh_2pn) / sh_2pn;
+            std::cout << "[Spissitude C++23] Shapiro Time-Delay (R=500M, b=" << b << "M): "
+                      << "measured=" << sh.measured_excess_delay << "M, 1PN=" << sh.analytic_shapiro_1pn
+                      << "M (rel_1pn=" << sh.rel_error << ", rel_2pn=" << rel_2pn
+                      << "), null_norm_drift=" << sh.max_null_norm_drift << "\n";
+            require(sh.escaped, "Shapiro null ray failed to escape to r_end");
+            require(sh.measured_excess_delay < prev_delay, "Shapiro delay must decrease monotonically with b");
+            prev_delay = sh.measured_excess_delay;
+            require(sh.rel_error < 0.07 && rel_2pn < 0.02,
+                    "Shapiro time delay deviated from 1PN/2PN post-Newtonian predictions");
+            require(sh.max_null_norm_drift < 1e-11, "Shapiro null norm drift exceeded 1e-11");
+        }
+    }
+
     return 0;
 }
