@@ -1,5 +1,6 @@
 #include "cartesian/mesh_export.hpp"
 #include "cartesian/pde_maxwell2d.hpp"
+#include "cartesian/pde_ns2d.hpp"
 #include "cartesian/pde_quantum.hpp"
 #include "cartesian/pde_rd2d.hpp"
 #include "cartesian/pde_wave2d.hpp"
@@ -530,6 +531,53 @@ int main() {
         require(gs_res.u_min >= 0.0 && gs_res.u_max <= 1.0001, "Gray-Scott U escaped [0, 1]");
         require(gs_res.v_min >= 0.0 && gs_res.v_max <= 1.0001, "Gray-Scott V escaped [0, 1]");
         require(gs_res.v_std > 0.02, "Gray-Scott failed to sustain spatial pattern variance");
+    }
+
+    // 10. Test 2D Incompressible Navier-Stokes (Vorticity-Streamfunction): Taylor-Green O(dx^2) & Enstrophy Decay
+    {
+        using namespace cartesian::applicate;
+        constexpr double nu = 0.05;
+        constexpr double T_target = 1.0;
+        constexpr size_t grids[3] = {16, 32, 64};
+        double l2_errs[3]{};
+        double enstrophy_rel_errs[3]{};
+
+        for (int g = 0; g < 3; ++g) {
+            const size_t N = grids[g];
+            NavierStokes2DSolver ns(NavierStokes2DConfig{.n = N, .viscosity = nu});
+            ns.init_taylor_green();
+
+            // Small fixed dt = 0.01 (100 RK4 steps) -> O(dt^4) ~ 1e-10 isolates pure O(dx^2) spatial error
+            const auto res = ns.evolve_rk4(0.01, 100);
+            const auto [l2, linf] = ns.taylor_green_error();
+            (void)linf;
+            const double z_exact = ns.exact_taylor_green_enstrophy(T_target);
+            const double z_rel = std::abs(res.final_enstrophy - z_exact) / z_exact;
+
+            l2_errs[g] = l2;
+            enstrophy_rel_errs[g] = z_rel;
+            require(res.max_divergence < 1e-13, "Navier-Stokes velocity field must be discrete divergence-free");
+            require(std::abs(res.mean_vorticity) < 1e-13, "Navier-Stokes periodic mean vorticity must remain 0");
+        }
+
+        const double p16_32 = std::log2(l2_errs[0] / l2_errs[1]);
+        const double p32_64 = std::log2(l2_errs[1] / l2_errs[2]);
+        std::cout << "[Applicate C++23] 2D Navier-Stokes Taylor-Green O(dx^2) (T=1, nu=0.05): "
+                  << "L2(16)=" << l2_errs[0] << " L2(32)=" << l2_errs[1] << " L2(64)=" << l2_errs[2]
+                  << " p16->32=" << p16_32 << " p32->64=" << p32_64
+                  << " Z_rel(64)=" << enstrophy_rel_errs[2] << "\n";
+        require(p16_32 > 1.95 && p16_32 < 2.05, "Navier-Stokes Taylor-Green order (16->32) deviated from 2.0");
+        require(p32_64 > 1.95 && p32_64 < 2.05, "Navier-Stokes Taylor-Green order (32->64) deviated from 2.0");
+        require(enstrophy_rel_errs[2] < 5e-4, "Taylor-Green enstrophy decay relative error @ 64^2 exceeded 5e-4");
+
+        // Multi-mode vortex field with active nonlinear advection (u . grad) omega != 0
+        NavierStokes2DSolver vp(NavierStokes2DConfig{.n = 32, .viscosity = 0.02});
+        vp.init_vortex_pair();
+        const auto vpres = vp.evolve_rk4(0.01, 50);
+        require(vpres.max_divergence < 1e-13, "Vortex-pair velocity divergence exceeded 1e-13");
+        require(std::abs(vpres.mean_vorticity) < 1e-13, "Vortex-pair mean vorticity drift exceeded 1e-13");
+        require(vpres.final_enstrophy < vpres.initial_enstrophy && vpres.final_enstrophy > 0.0,
+                "Viscous vortex-pair enstrophy must decay monotonically");
     }
 
     return 0;

@@ -1,0 +1,193 @@
+{
+  "benchmark_suite": "cartesian_wave12_affine_ns2d_and_lean_symplectic",
+  "axioma_lean4_wave12": {
+    "verified_rewrite_rules": 28,
+    "new_rewrite_rules_added": ["neg_add_dist", "neg_sub_flip", "sq_neg", "mul_neg_l", "mul_neg_r", "diff_squares"],
+    "symplectic_module": "Axioma/Symplectic.lean",
+    "symplectic_theorems": [
+      "det2_id", "det2_mul", "det2_mul_one", "applyMat2_mul",
+      "applyMat2_symplecticForm", "unit_det_preserves_omega",
+      "driftMat_det_one", "kickMat_det_one", "driftMat_preserves_omega", "kickMat_preserves_omega",
+      "stageMat_det_one", "composeStages_det_one", "composeStages_preserves_omega",
+      "yoshida4Mat_det_one", "yoshida4Mat_preserves_omega", "yoshida_n_steps_preserves_omega"
+    ],
+    "lake_jobs": 38,
+    "sorry_count": 0
+  },
+  "navier_stokes_2d_taylor_green": {
+    "domain": "[0, 2*pi)^2",
+    "viscosity": 0.05,
+    "final_time": 1,
+    "dt": 0.01,
+    "steps": 100,
+    "empirical_order_l2_16_to_32": 1.99513013121,
+    "empirical_order_l2_32_to_64": 1.99878310979,
+    "empirical_order_l2_mean": 1.9969566205,
+    "empirical_order_enstrophy_16_to_32": 1.99582120827,
+    "empirical_order_enstrophy_32_to_64": 1.99895666195,
+    "grids": [
+      {
+        "N": 16,
+        "h": 0.392699081699,
+        "l2_error": 0.00115758979321,
+        "linf_error": 0.00231517958643,
+        "enstrophy_num": 0.410413477106,
+        "enstrophy_exact": 0.409365376539,
+        "enstrophy_rel_err": 0.00256030584599,
+        "max_divergence": 3.33066907388e-16,
+        "elapsed_ms": 11.336145,
+        "million_cell_updates_per_sec": 2.25826328086
+      },
+      {
+        "N": 32,
+        "h": 0.196349540849,
+        "l2_error": 0.000290375970346,
+        "linf_error": 0.000580751940692,
+        "enstrophy_num": 0.409628161741,
+        "enstrophy_exact": 0.409365376539,
+        "enstrophy_rel_err": 0.000641933141956,
+        "max_divergence": 5.55111512313e-16,
+        "elapsed_ms": 47.111486,
+        "million_cell_updates_per_sec": 2.17356760939
+      },
+      {
+        "N": 64,
+        "h": 0.0981747704247,
+        "l2_error": 7.26552502906e-05,
+        "linf_error": 0.000145310500582,
+        "enstrophy_num": 0.409431120367,
+        "enstrophy_exact": 0.409365376539,
+        "enstrophy_rel_err": 0.000160599386863,
+        "max_divergence": 1.05471187339e-15,
+        "elapsed_ms": 218.170135,
+        "million_cell_updates_per_sec": 1.87743386601
+      }
+    ]
+  },
+  "affine_arithmetic_ablation": {
+  "box_width_ablation": [
+    {
+      "name": "correlated_parabola",
+      "expr": "x^2 - x",
+      "naive_ia_width": 2.000000000000,
+      "egraph_ia_width": 2.000000000000,
+      "affine_width": 0.250000000000,
+      "affine_vs_naive_reduction_pct": 87.500000
+    },
+    {
+      "name": "binomial_cancellation",
+      "expr": "(x - 1)^2 - x^2 + 2 * x",
+      "naive_ia_width": 28.000000000000,
+      "egraph_ia_width": 28.000000000000,
+      "affine_width": 12.500000000000,
+      "affine_vs_naive_reduction_pct": 55.357143
+    },
+    {
+      "name": "double_root_annulus",
+      "expr": "(x^2 + y^2 - 1)^2 - 0.1",
+      "naive_ia_width": 0.462400000000,
+      "egraph_ia_width": 0.462400000000,
+      "affine_width": 0.771281250000,
+      "affine_vs_naive_reduction_pct": -66.799578
+    },
+    {
+      "name": "logistic_sum_2d",
+      "expr": "x * (1 - x) + y * (1 - y)",
+      "naive_ia_width": 2.000000000000,
+      "egraph_ia_width": 2.000000000000,
+      "affine_width": 0.500000000000,
+      "affine_vs_naive_reduction_pct": 75.000000
+    },
+    {
+      "name": "wilkinson_correlated_cubic",
+      "expr": "x * (x - 1) * (x - 2) - (x^3 - 3 * x^2)",
+      "naive_ia_width": 8.080000000000,
+      "egraph_ia_width": 8.080000000000,
+      "affine_width": 3.950000000000,
+      "affine_vs_naive_reduction_pct": 51.113861
+    },
+    {
+      "name": "correlated_rational",
+      "expr": "(x + 2) / (x + 3) - x / (x + 3)",
+      "naive_ia_width": 3.047619047619,
+      "egraph_ia_width": 3.047619047619,
+      "affine_width": 1.159451719090,
+      "affine_vs_naive_reduction_pct": 61.955490
+    }
+  ],
+  "box_width_totals": {
+    "naive_ia_total_width": 43.590019047619,
+    "egraph_ia_total_width": 43.590019047619,
+    "affine_total_width": 19.130732969090,
+    "overall_affine_vs_naive_reduction_pct": 56.112125
+  },
+  "quadtree_2d_ablation": [
+    {
+      "name": "logistic_2d_contour",
+      "expr": "x * (1 - x) + y * (1 - y) - 0.35 = 0",
+      "max_depth": 7,
+      "naive_ia_evals": 757,
+      "egraph_ia_evals": 757,
+      "affine_evals": 485,
+      "eval_reduction_pct": 35.931308,
+      "naive_ia_boundary_cells": 200,
+      "affine_boundary_cells": 100,
+      "boundary_cell_reduction_pct": 50.000000,
+      "naive_ia_ms": 0.126982,
+      "affine_ms": 0.371079
+    },
+    {
+      "name": "double_root_annulus_curve",
+      "expr": "(x^2 + y^2 - 1)^2 - 0.1 = 0",
+      "max_depth": 7,
+      "naive_ia_evals": 1973,
+      "egraph_ia_evals": 1973,
+      "affine_evals": 2309,
+      "eval_reduction_pct": -17.029904,
+      "naive_ia_boundary_cells": 504,
+      "affine_boundary_cells": 524,
+      "boundary_cell_reduction_pct": -3.968254,
+      "naive_ia_ms": 0.359011,
+      "affine_ms": 1.521295
+    },
+    {
+      "name": "correlated_saddle_quadratic",
+      "expr": "x^2 - x + y^2 - y + 0.15 = 0",
+      "max_depth": 7,
+      "naive_ia_evals": 1585,
+      "egraph_ia_evals": 1585,
+      "affine_evals": 645,
+      "eval_reduction_pct": 59.305994,
+      "naive_ia_boundary_cells": 404,
+      "affine_boundary_cells": 148,
+      "boundary_cell_reduction_pct": 63.366337,
+      "naive_ia_ms": 0.296400,
+      "affine_ms": 0.590046
+    },
+    {
+      "name": "correlated_trig_drift",
+      "expr": "sin(x) - 0.5 * x + y^2 - y = 0",
+      "max_depth": 7,
+      "naive_ia_evals": 3013,
+      "egraph_ia_evals": 3013,
+      "affine_evals": 1301,
+      "eval_reduction_pct": 56.820445,
+      "naive_ia_boundary_cells": 758,
+      "affine_boundary_cells": 308,
+      "boundary_cell_reduction_pct": 59.366755,
+      "naive_ia_ms": 0.849278,
+      "affine_ms": 1.164986
+    }
+  ],
+  "quadtree_2d_totals": {
+    "naive_ia_evals": 7328,
+    "egraph_ia_evals": 7328,
+    "affine_evals": 4740,
+    "overall_eval_reduction_pct": 35.316594,
+    "naive_ia_boundary_cells": 1866,
+    "affine_boundary_cells": 1080,
+    "overall_boundary_cell_reduction_pct": 42.122186
+  }
+}
+
+}

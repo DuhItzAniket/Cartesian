@@ -2,6 +2,7 @@
 //!
 //! Unified Symbolic, Variational, Proof-Carrying E-Graph, and Differentiable SSA IR Kernel.
 
+pub mod affine;
 pub mod ast;
 pub mod complex;
 pub mod dataset_gen;
@@ -12,6 +13,7 @@ pub mod ffi_abi;
 pub mod parser;
 pub mod tape;
 
+pub use affine::AffineForm;
 pub use ast::{BinOp, Expr, UnaryOp};
 pub use complex::{
     CauchyRiemannReport, Complex64, ComplexDual, check_cauchy_riemann,

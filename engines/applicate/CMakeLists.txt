@@ -21,4 +21,9 @@ add_executable(bench_wave10 src/bench_wave10.cpp)
 target_link_libraries(bench_wave10 PRIVATE cartesian_applicate cartesian_spissitude)
 target_compile_options(bench_wave10 PRIVATE -O3 -Wall -Wextra)
 
+add_executable(bench_wave12 src/bench_wave12.cpp)
+target_link_libraries(bench_wave12 PRIVATE cartesian_applicate)
+target_compile_options(bench_wave12 PRIVATE -O3 -Wall -Wextra)
+
+
 
