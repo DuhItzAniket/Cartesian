@@ -686,175 +686,171 @@ def generate_fig4(imp_data: Dict, cpp_data: Dict, out_path: Path) -> None:
 
 
 # ============================================================================
-# Figure 5: NVIDIA L4 Training Progression & Maxwell / Kerr / Mesh3D Precision
+# Figure 5: NVIDIA L4 v0 vs v1 (200k) Scaling & Maxwell / Kerr / Mesh3D Precision
 # ============================================================================
 
-def generate_fig5(l4_data: Dict, cpp_data: Dict, rust_data: Dict, out_path: Path) -> None:
+def generate_fig5(
+    l4_v0: Dict,
+    l4_v1: Dict,
+    cpp_data: Dict,
+    rust_data: Dict,
+    out_path: Path,
+) -> None:
     w, h = 980, 476
     lines = svg_header(
         w,
         h,
-        "NVIDIA L4 CartesiaNet-v0 Training Progression and Maxwell/Kerr/Mesh3D Precision",
-        "Panel A plots live NVIDIA L4 CartesiaNet-v0 loss, token accuracy, and 100% grammar validity; Panel B shows Maxwell Yee-FDTD, rotating Kerr geodesics, 3D Marching Tetrahedra, and Complex Analysis precision.",
+        "NVIDIA L4 CartesiaNet v0 vs v1 Scaling and Maxwell/Kerr/Mesh3D Precision",
+        "Panel A compares v0 (20k) vs v1 (200k regularized) CartesiaNet validation loss and token accuracy on NVIDIA L4; Panel B shows Maxwell Yee-FDTD, rotating Kerr geodesics, 3D Marching Tetrahedra, and Complex Analysis precision.",
     )
-    history = sorted(l4_data.get("history", []), key=lambda r: r["step"])
-    latest = l4_data["latest_run_state"]
-    best_val = latest["best_val_loss"]
+    h_v0 = sorted(l4_v0.get("history", []), key=lambda r: r["step"])
+    h_v1 = sorted(l4_v1.get("history", []), key=lambda r: r["step"])
+    cmp_data = l4_v1["v0_vs_v1_scaling_comparison"]
+    n_params_m = l4_v1.get("num_parameters", 35275776) / 1e6
 
     lines.append(
-        '  <text x="24" y="28" class="fig-title">Figure 5. Live NVIDIA L4 CartesiaNet-v0 Training &amp; Extended Physics / Geometry Verification</text>'
+        '  <text x="24" y="28" class="fig-title">Figure 5. Controlled L4 Scaling (v0 20k vs. v1 200k Regularized) &amp; Extended Physics Precision</text>'
     )
-    status_str = "completed" if l4_data.get("status") == "completed" else f'{l4_data["progress_pct"]:.1f}%'
     lines.append(
-        f'  <text x="24" y="45" class="fig-sub">{escape(l4_data["model_architecture"])} on {escape(l4_data["hardware"])} '
-        f'(step {latest["step"]:,}/{latest["total_steps"]:,}, {status_str}) &amp; C++23/Rust precision invariants</text>'
+        f'  <text x="24" y="45" class="fig-sub">Identical {n_params_m:.2f}M-param CartesiaNet ({l4_v1["num_parameters"]:,} params, NVIDIA L4 bf16): '
+        f'v0 (20k, drop 0.05) vs. v1 (200k, drop 0.15, wd 0.05) &amp; C++23/Rust invariants</text>'
     )
 
-    # Panel A: Dual-axis NVIDIA L4 training progression (Loss on left, Accuracy/Validity % on right)
+    # Panel A: Controlled v0 vs v1 overlay on 0..25k step axis
     p1x, p1y, p1w, p1h = 66, 82, 370, 285
     lines.append(f'  <rect x="{p1x}" y="{p1y}" width="{p1w}" height="{p1h}" fill="{PANEL_BG}" stroke="{PANEL_BORDER}" stroke-width="1"/>')
-    lines.append(f'  <text x="24" y="{p1y - 10}" class="panel-title">(a) CartesiaNet-v0 Training Trajectory (NVIDIA L4, bf16)</text>')
+    lines.append(f'  <text x="24" y="{p1y - 10}" class="panel-title">(a) L4 Scaling: v0 (20k) Overfit vs. v1 (200k Regularized)</text>')
 
-    max_step = max((pt["step"] for pt in history), default=20000)
     x_min = 0.0
-    if max_step >= 10000:
-        x_max = float(math.ceil(max_step / 5000.0) * 5000)
-        step_ticks = list(range(0, int(x_max) + 1, 5000))
-    else:
-        x_max = float(max_step + 500)
-        step_ticks = sorted({pt["step"] for pt in history})
-
-    max_loss_obs = max((max(pt["train_loss"], pt["val_loss"]) for pt in history), default=1.8)
-    y_loss_max = max(2.0, math.ceil(max_loss_obs * 2.5) / 2.5)
+    x_max = 25000.0
+    step_ticks = [0, 5000, 10000, 15000, 20000, 25000]
+    y_loss_max = 2.0
+    y_acc_min, y_acc_max = 50.0, 100.0
 
     def map_xa(step: float) -> float:
-        return p1x + ((step - x_min) / max(1.0, x_max - x_min)) * p1w
+        return p1x + ((step - x_min) / (x_max - x_min)) * p1w
 
     def map_yloss(loss: float) -> float:
         return p1y + p1h - (min(y_loss_max, max(0.0, loss)) / y_loss_max) * p1h
 
-    def map_ypct(pct: float) -> float:
-        return p1y + p1h - (min(105.0, max(0.0, pct)) / 105.0) * p1h
+    def map_yacc(pct: float) -> float:
+        return p1y + p1h - ((min(y_acc_max, max(y_acc_min, pct)) - y_acc_min) / (y_acc_max - y_acc_min)) * p1h
 
-    # Horizontal gridlines (left axis loss ticks)
-    n_ticks = 5
-    for i in range(n_ticks + 1):
-        lv = y_loss_max * i / n_ticks
+    # Horizontal gridlines (left axis loss ticks 0.0..2.0)
+    for i in range(6):
+        lv = y_loss_max * i / 5.0
         yy = map_yloss(lv)
         lines.append(f'  <line x1="{p1x}" y1="{yy:.2f}" x2="{p1x + p1w}" y2="{yy:.2f}" stroke="{GRID}" stroke-width="1"/>')
         lines.append(f'  <text x="{p1x - 7}" y="{yy + 4:.2f}" text-anchor="end" class="tick-label">{lv:.2f}</text>')
 
-    # Right axis percentage ticks (0..100%)
-    for pct in (0, 25, 50, 75, 100):
-        yy = map_ypct(float(pct))
+    # Right axis percentage ticks (50%..100%)
+    for pct in (50, 60, 70, 80, 90, 100):
+        yy = map_yacc(float(pct))
         lines.append(f'  <text x="{p1x + p1w + 7}" y="{yy + 4:.2f}" text-anchor="start" class="tick-label" style="fill:{GREEN};">{pct}%</text>')
 
-    # Uniform vertical gridlines
+    # Uniform vertical gridlines (0..25k)
     for st in step_ticks:
         xx = map_xa(float(st))
         lines.append(f'  <line x1="{xx:.2f}" y1="{p1y}" x2="{xx:.2f}" y2="{p1y + p1h}" stroke="{GRID}" stroke-width="1"/>')
-        tick_lbl = f"{st // 1000}k" if st >= 1000 and st % 1000 == 0 else f"{st:,}"
+        tick_lbl = f"{st // 1000}k" if st >= 1000 else "0"
         lines.append(f'  <text x="{xx:.2f}" y="{p1y + p1h + 16}" text-anchor="middle" class="tick-label">{tick_lbl}</text>')
 
-    lines.append(f'  <text x="{p1x + p1w / 2:.1f}" y="{p1y + p1h + 34}" text-anchor="middle" class="axis-label">Training Step (batch 128, {l4_data["mean_sec_per_500_steps"]:.1f}s / 500 steps)</text>')
+    lines.append(f'  <text x="{p1x + p1w / 2:.1f}" y="{p1y + p1h + 34}" text-anchor="middle" class="axis-label">Training Step (v0: 20k steps; v1: 25k steps, 200k samples)</text>')
     lines.append(
         f'  <text x="18" y="{p1y + p1h / 2:.1f}" text-anchor="middle" class="axis-label" '
         f'transform="rotate(-90 18 {p1y + p1h / 2:.1f})">Cross-Entropy Loss</text>'
     )
     lines.append(
         f'  <text x="{p1x + p1w + 46}" y="{p1y + p1h / 2:.1f}" text-anchor="middle" class="axis-label" style="fill:{GREEN};" '
-        f'transform="rotate(90 {p1x + p1w + 46} {p1y + p1h / 2:.1f})">Accuracy / Validity (%)</text>'
+        f'transform="rotate(90 {p1x + p1w + 46} {p1y + p1h / 2:.1f})">v1 Val Token Accuracy (%)</text>'
     )
 
-    if history:
-        tr_pts = [(map_xa(p["step"]), map_yloss(p["train_loss"]), p["train_loss"]) for p in history]
-        va_pts = [(map_xa(p["step"]), map_yloss(p["val_loss"]), p["val_loss"]) for p in history]
-        ac_pts = [(map_xa(p["step"]), map_ypct(p["token_accuracy"] * 100.0), p["token_accuracy"] * 100.0) for p in history]
-        sy_pts = [(map_xa(p["step"]), map_ypct(p["syntax_validity_rate"] * 100.0), p["syntax_validity_rate"] * 100.0) for p in history]
+    # 1. Plot v0 (20k) Validation Loss (dashed vermilion showing memorization rise)
+    v0_val_pts = [(map_xa(p["step"]), map_yloss(p["val_loss"]), p["val_loss"], p["step"]) for p in h_v0]
+    lines.append(
+        f'  <polyline points="{" ".join(f"{x:.2f},{y:.2f}" for x, y, _, _ in v0_val_pts)}" '
+        f'fill="none" stroke="{VERMILION}" stroke-width="2.2" stroke-dasharray="6,3" stroke-linejoin="round"/>'
+    )
+    v0_best = min(h_v0, key=lambda r: r["val_loss"])
+    v0_bx, v0_by = map_xa(v0_best["step"]), map_yloss(v0_best["val_loss"])
+    lines.append(marker_svg("square", v0_bx, v0_by, 3.6, VERMILION))
+    v0_ex, v0_ey, v0_ev, _ = v0_val_pts[-1]
+    lines.append(marker_svg("square", v0_ex, v0_ey, 3.8, VERMILION))
+    lines.append(f'  <text x="{v0_ex:.2f}" y="{v0_ey - 9:.2f}" text-anchor="middle" class="val-label" style="fill:{VERMILION};">v0: {v0_ev:.3f}</text>')
 
-        best_idx = min(range(len(history)), key=lambda idx: history[idx]["val_loss"])
-        best_pt = history[best_idx]
-        bx = map_xa(best_pt["step"])
-        by = map_yloss(best_pt["val_loss"])
+    # 2. Plot v1 (200k) Train Loss (subtle sky-blue dashed curve tracking tightly below v1 val loss)
+    v1_tr_pts = [(map_xa(p["step"]), map_yloss(p["train_loss"]), p["train_loss"], p["step"]) for p in h_v1]
+    lines.append(
+        f'  <polyline points="{" ".join(f"{x:.2f},{y:.2f}" for x, y, _, _ in v1_tr_pts)}" '
+        f'fill="none" stroke="{SKY}" stroke-width="1.8" stroke-dasharray="3,2" stroke-linejoin="round"/>'
+    )
+    v1_tx, v1_ty, v1_tv, _ = v1_tr_pts[-1]
+    lines.append(marker_svg("circle", v1_tx, v1_ty, 3.2, SKY))
+    lines.append(f'  <text x="{v1_tx - 6:.2f}" y="{v1_ty + 14:.2f}" text-anchor="end" class="val-label" style="fill:{SLATE};">train {v1_tv:.3f}</text>')
 
-        # Subtle vertical drop-line marking optimal generalization checkpoint (best.pt)
-        lines.append(
-            f'  <line x1="{bx:.2f}" y1="{by:.2f}" x2="{bx:.2f}" y2="{p1y + p1h}" '
-            f'stroke="{ORANGE}" stroke-width="1.2" stroke-dasharray="3,3" stroke-opacity="0.8"/>'
-        )
+    # 3. Plot v1 (200k) Validation Loss (solid blue monotonic descent, with best.pt marker at 22.5k)
+    # Include observed best checkpoint point (step 22,500, val_loss 0.2959) cleanly along the curve if not already in history
+    v1_val_curve = [(p["step"], p["val_loss"]) for p in h_v1]
+    best_v1_step = l4_v1.get("best_checkpoint_step", 22500)
+    best_v1_loss = l4_v1["latest_run_state"]["best_val_loss"]
+    if all(st != best_v1_step for st, _ in v1_val_curve):
+        v1_val_curve.append((best_v1_step, best_v1_loss))
+        v1_val_curve.sort(key=lambda pair: pair[0])
 
-        lines.append(
-            f'  <polyline points="{" ".join(f"{x:.2f},{y:.2f}" for x, y, _ in tr_pts)}" '
-            f'fill="none" stroke="{BLUE}" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round"/>'
-        )
-        lines.append(
-            f'  <polyline points="{" ".join(f"{x:.2f},{y:.2f}" for x, y, _ in va_pts)}" '
-            f'fill="none" stroke="{VERMILION}" stroke-width="2.2" stroke-dasharray="6,3" stroke-linejoin="round"/>'
-        )
-        lines.append(
-            f'  <polyline points="{" ".join(f"{x:.2f},{y:.2f}" for x, y, _ in ac_pts)}" '
-            f'fill="none" stroke="{GREEN}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>'
-        )
-        lines.append(
-            f'  <polyline points="{" ".join(f"{x:.2f},{y:.2f}" for x, y, _ in sy_pts)}" '
-            f'fill="none" stroke="{PURPLE}" stroke-width="1.8" stroke-dasharray="3,3"/>'
-        )
+    v1_val_pts = [(map_xa(st), map_yloss(vl), vl, st) for st, vl in v1_val_curve]
+    lines.append(
+        f'  <polyline points="{" ".join(f"{x:.2f},{y:.2f}" for x, y, _, _ in v1_val_pts)}" '
+        f'fill="none" stroke="{BLUE}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>'
+    )
+    v1_sx, v1_sy, v1_sv, _ = v1_val_pts[0]
+    v1_ex, v1_ey, v1_ev, _ = v1_val_pts[-1]
+    v1_bx, v1_by = map_xa(best_v1_step), map_yloss(best_v1_loss)
+    lines.append(marker_svg("circle", v1_sx, v1_sy, 3.6, BLUE))
+    lines.append(marker_svg("circle", v1_bx, v1_by, 3.9, BLUE))
+    lines.append(f'  <circle cx="{v1_bx:.2f}" cy="{v1_by:.2f}" r="7.5" fill="none" stroke="{ORANGE}" stroke-width="1.8"/>')
+    lines.append(marker_svg("circle", v1_ex, v1_ey, 3.6, BLUE))
+    lines.append(f'  <text x="{v1_bx - 4:.2f}" y="{v1_by - 12:.2f}" text-anchor="end" class="val-label" style="fill:{BLUE};">v1 best: {best_v1_loss:.3f} (@22.5k)</text>')
 
-        # Place crisp milestone markers only at start, best.pt, midpoint (if >=10 pts), and final step to prevent 40-point clutter
-        last_idx = len(history) - 1
-        milestone_indices = {0, best_idx, last_idx}
-        if len(history) >= 10:
-            milestone_indices.add(len(history) // 2)
+    # 4. Plot v1 (200k) Token Accuracy on Right Axis (solid green)
+    v1_acc_pts = [(map_xa(p["step"]), map_yacc(p["token_accuracy"] * 100.0), p["token_accuracy"] * 100.0) for p in h_v1]
+    lines.append(
+        f'  <polyline points="{" ".join(f"{x:.2f},{y:.2f}" for x, y, _ in v1_acc_pts)}" '
+        f'fill="none" stroke="{GREEN}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>'
+    )
+    a_sx, a_sy, a_sv = v1_acc_pts[0]
+    a_ex, a_ey, a_ev = v1_acc_pts[-1]
+    lines.append(marker_svg("diamond", a_sx, a_sy, 3.6, GREEN))
+    lines.append(marker_svg("diamond", a_ex, a_ey, 3.9, GREEN))
+    lines.append(f'  <text x="{a_sx + 6:.2f}" y="{a_sy - 7:.2f}" text-anchor="start" class="val-label" style="fill:{GREEN};">{a_sv:.1f}%</text>')
+    lines.append(f'  <text x="{a_ex - 6:.2f}" y="{a_ey - 8:.2f}" text-anchor="end" class="val-label" style="fill:{GREEN};">{a_ev:.1f}%</text>')
 
-        for i in sorted(milestone_indices):
-            x_t, y_t, v_t = tr_pts[i]
-            x_v, y_v, v_v = va_pts[i]
-            x_a, y_a, v_a = ac_pts[i]
-            x_s, y_s, _ = sy_pts[i]
-
-            lines.append(marker_svg("circle", x_t, y_t, 3.8, BLUE))
-            lines.append(marker_svg("square", x_v, y_v, 3.6, VERMILION))
-            lines.append(marker_svg("diamond", x_a, y_a, 3.7, GREEN))
-            if i in (0, last_idx):
-                lines.append(marker_svg("triangle", x_s, y_s, 3.4, PURPLE))
-
-            if i == 0:
-                lines.append(f'  <text x="{x_t + 5:.2f}" y="{y_t - 8:.2f}" text-anchor="start" class="val-label" style="fill:{BLUE};">{v_t:.3f}</text>')
-                lines.append(f'  <text x="{x_a + 5:.2f}" y="{y_a + 15:.2f}" text-anchor="start" class="val-label" style="fill:{GREEN};">{v_a:.1f}%</text>')
-            elif i == last_idx:
-                v_str = f"{v_t:.4f}" if v_t < 0.01 else f"{v_t:.3f}"
-                lines.append(f'  <text x="{x_t - 6:.2f}" y="{y_t - 8:.2f}" text-anchor="end" class="val-label" style="fill:{BLUE};">{v_str}</text>')
-                lines.append(f'  <text x="{x_v - 6:.2f}" y="{y_v - 9:.2f}" text-anchor="end" class="val-label" style="fill:{VERMILION};">{v_v:.3f}</text>')
-                lines.append(f'  <text x="{x_a - 6:.2f}" y="{y_a + 16:.2f}" text-anchor="end" class="val-label" style="fill:{GREEN};">{v_a:.1f}%</text>')
-
-        # Callout for best checkpoint (placed cleanly in open middle region right of the U-curve trough)
-        lines.append(f'  <circle cx="{bx:.2f}" cy="{by:.2f}" r="8.0" fill="none" stroke="{ORANGE}" stroke-width="1.8"/>')
-        lines.append(f'  <text x="{bx + 14:.2f}" y="{by + 15:.2f}" class="val-label" style="fill:{ORANGE};">best.pt @ {best_pt["step"]:,} ({best_val:.3f})</text>')
+    # Generalization-gap callout badge positioned in open middle-right whitespace between v0 (rising) and v1 (low)
+    final_red_pct = (1.0 - cmp_data["v1_final_val_loss"] / cmp_data["v0_final_val_loss"]) * 100.0
+    lines.append(f'  <rect x="{p1x + 114}" y="{p1y + 130}" width="244" height="44" rx="4" fill="#EFF6FF" stroke="{BLUE}" stroke-width="1"/>')
+    lines.append(
+        f'  <text x="{p1x + 236}" y="{p1y + 148}" text-anchor="middle" class="badge-text" style="fill:{BLUE};">'
+        f'&#8722;{cmp_data["val_loss_reduction_pct"]:.1f}% best val | &#8722;{final_red_pct:.1f}% final val</text>'
+    )
+    lines.append(
+        f'  <text x="{p1x + 236}" y="{p1y + 165}" text-anchor="middle" class="tick-label" style="fill:{SLATE};">'
+        f'Beam overlap: {cmp_data["v0_beam_token_overlap"] * 100:.1f}% &#8594; {cmp_data["v1_beam_token_overlap"] * 100:.1f}% | Exact match: {cmp_data["exact_match_multiplier"]:.1f}&#215;</text>'
+    )
 
     # Dedicated legend strip cleanly BELOW Panel A x-axis
     alx, aly = p1x, p1y + p1h + 44
     lines.append(f'  <rect x="{alx}" y="{aly}" width="{p1w}" height="46" rx="4" fill="#FFFFFF" stroke="{PANEL_BORDER}" stroke-width="1"/>')
-    lines.append(f'  <line x1="{alx + 10}" y1="{aly + 14}" x2="{alx + 28}" y2="{aly + 14}" stroke="{BLUE}" stroke-width="2.4"/>')
-    lines.append(f'  <text x="{alx + 34}" y="{aly + 18}" class="legend-text">Train Loss</text>')
-    lines.append(f'  <line x1="{alx + 115}" y1="{aly + 14}" x2="{alx + 133}" y2="{aly + 14}" stroke="{VERMILION}" stroke-width="2.2" stroke-dasharray="5,2"/>')
-    lines.append(f'  <text x="{alx + 139}" y="{aly + 18}" class="legend-text">Val Loss</text>')
-    lines.append(f'  <line x1="{alx + 206}" y1="{aly + 14}" x2="{alx + 224}" y2="{aly + 14}" stroke="{GREEN}" stroke-width="2.3"/>')
-    lines.append(f'  <text x="{alx + 230}" y="{aly + 18}" class="legend-text">Token Acc (%)</text>')
-    lines.append(f'  <line x1="{alx + 10}" y1="{aly + 34}" x2="{alx + 28}" y2="{aly + 34}" stroke="{PURPLE}" stroke-width="2.0" stroke-dasharray="3,2"/>')
-    ctsn_info = l4_data.get("native_ctsn_verification")
-    n_ckpts = len(history)
-    if ctsn_info and ctsn_info.get("verified"):
-        n_params_m = l4_data.get("num_parameters", 35275776) / 1e6
-        bottom_note = (
-            f'O(1) Validity: 100.0% ({n_ckpts}/{n_ckpts} ckpts) | '
-            f'C++23 .ctsn ({n_params_m:.2f}M, {ctsn_info["num_tensors"]}t): valid AST'
-        )
-    else:
-        bottom_note = (
-            f'O(1) Grammar Validity: 100.0% | Exact Match: '
-            f'{latest["last_metrics"]["exact_match_rate"] * 100:.1f}%'
-        )
-    lines.append(f'  <text x="{alx + 34}" y="{aly + 38}" class="legend-text">{bottom_note}</text>')
+    lines.append(f'  <line x1="{alx + 8}" y1="{aly + 14}" x2="{alx + 26}" y2="{aly + 14}" stroke="{VERMILION}" stroke-width="2.2" stroke-dasharray="5,2"/>')
+    lines.append(f'  <text x="{alx + 31}" y="{aly + 18}" class="legend-text">v0 Val (20k)</text>')
+    lines.append(f'  <line x1="{alx + 112}" y1="{aly + 14}" x2="{alx + 130}" y2="{aly + 14}" stroke="{BLUE}" stroke-width="2.4"/>')
+    lines.append(f'  <text x="{alx + 135}" y="{aly + 18}" class="legend-text">v1 Val (200k)</text>')
+    lines.append(f'  <line x1="{alx + 224}" y1="{aly + 14}" x2="{alx + 242}" y2="{aly + 14}" stroke="{SKY}" stroke-width="1.8" stroke-dasharray="3,2"/>')
+    lines.append(f'  <text x="{alx + 247}" y="{aly + 18}" class="legend-text">v1 Train</text>')
+    lines.append(f'  <line x1="{alx + 8}" y1="{aly + 34}" x2="{alx + 26}" y2="{aly + 34}" stroke="{GREEN}" stroke-width="2.2"/>')
+    ctsn_v1 = l4_v1["native_ctsn_verification"]
+    lines.append(
+        f'  <text x="{alx + 31}" y="{aly + 38}" class="legend-text">'
+        f'v1 Token Acc (90.4%) | O(1) Validity 100% | C++23 .ctsn ({ctsn_v1["num_tensors"]}t)</text>'
+    )
 
     # Panel B: Extended Wave 5-6 Physics, Kerr GR, Mesh3D & Complex Precision (-log10 error)
     p2x, p2y, p2w, p2h = 665, 82, 290, 285
@@ -926,14 +922,15 @@ def main() -> None:
     cpp_data = json.loads((results_dir / "cpp_physics_benchmarks.json").read_text(encoding="utf-8"))
     rust_data = json.loads((results_dir / "rust_and_lean_benchmarks.json").read_text(encoding="utf-8"))
     imp_data = json.loads((results_dir / "implicate_ablation.json").read_text(encoding="utf-8"))
-    l4_data = json.loads((results_dir / "l4_training_snapshot.json").read_text(encoding="utf-8"))
+    l4_v0 = json.loads((results_dir / "l4_training_snapshot.json").read_text(encoding="utf-8"))
+    l4_v1 = json.loads((results_dir / "l4_v1_200k_snapshot.json").read_text(encoding="utf-8"))
 
     targets: Sequence[Tuple[Path, object]] = [
         (fig_dir / "fig1_symplectic_convergence.svg", lambda p: generate_fig1(cpp_data, p)),
         (fig_dir / "fig2_egraph_fidget_ablation.svg", lambda p: generate_fig2(rust_data, p)),
         (fig_dir / "fig3_gr_and_chaos.svg", lambda p: generate_fig3(cpp_data, p)),
         (fig_dir / "fig4_implicate_grammar_ablation.svg", lambda p: generate_fig4(imp_data, cpp_data, p)),
-        (fig_dir / "fig5_l4_training_and_em_kerr.svg", lambda p: generate_fig5(l4_data, cpp_data, rust_data, p)),
+        (fig_dir / "fig5_l4_training_and_em_kerr.svg", lambda p: generate_fig5(l4_v0, l4_v1, cpp_data, rust_data, p)),
     ]
 
     for path, builder in targets:
