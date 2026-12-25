@@ -123,6 +123,66 @@ void linear_forward(
     }
 }
 
+/// Per-row symmetric INT8 weight + dynamic per-token INT8 activation GEMV (int32 accumulation):
+///   out[t, o] = (x_scale * w_scale[row_offset + o]) * sum_i (qx[i] * qw[row_offset + o, i]) + bias[o].
+void linear_forward_i8(
+    const float* x,
+    const QuantizedTensorI8& qw,
+    size_t row_offset,
+    const float* bias,
+    float* out,
+    size_t seq_len,
+    size_t in_dim,
+    size_t out_dim) noexcept {
+    const int8_t* wbase = qw.data.data() + row_offset * in_dim;
+    const float* sbase = qw.scales.data() + row_offset;
+    std::vector<int8_t> qx(in_dim);
+
+    for (size_t t = 0; t < seq_len; ++t) {
+        const float* xr = x + t * in_dim;
+        float max_abs = 0.0f;
+        for (size_t i = 0; i < in_dim; ++i) {
+            const float a = std::abs(xr[i]);
+            if (a > max_abs) max_abs = a;
+        }
+        const float x_scale = (max_abs > 1e-12f) ? (max_abs / 127.0f) : 1.0f;
+        const float inv_x = (max_abs > 1e-12f) ? (127.0f / max_abs) : 0.0f;
+        for (size_t i = 0; i < in_dim; ++i) {
+            const long qv = std::lrintf(xr[i] * inv_x);
+            qx[i] = static_cast<int8_t>(std::clamp(qv, -127L, 127L));
+        }
+
+        float* orow = out + t * out_dim;
+        const int8_t* qxp = qx.data();
+        for (size_t o = 0; o < out_dim; ++o) {
+            const int8_t* wr = wbase + o * in_dim;
+            int32_t acc = 0;
+            for (size_t i = 0; i < in_dim; ++i) {
+                acc += static_cast<int32_t>(qxp[i]) * static_cast<int32_t>(wr[i]);
+            }
+            orow[o] = static_cast<float>(acc) * (x_scale * sbase[o]) + (bias ? bias[o] : 0.0f);
+        }
+    }
+}
+
+void ffn_gelu_i8(
+    const float* x,
+    const QuantizedTensorI8& w1,
+    const float* b1,
+    const QuantizedTensorI8& w2,
+    const float* b2,
+    float* out,
+    size_t seq_len,
+    size_t d_model,
+    size_t d_ff) {
+    std::vector<float> hidden(seq_len * d_ff);
+    linear_forward_i8(x, w1, 0, b1, hidden.data(), seq_len, d_model, d_ff);
+    for (float& v : hidden) {
+        v = gelu_exact(v);
+    }
+    linear_forward_i8(hidden.data(), w2, 0, b2, out, seq_len, d_ff, d_model);
+}
+
 /// Multi-Head Attention supporting both self-attention (causal or bidirectional) and cross-attention.
 /// Follows PyTorch `nn.MultiheadAttention` packed `in_proj_weight` `[3*d_model, d_model]` layout:
 ///   rows `[0..D)` -> Q, `[D..2D)` -> K, `[2D..3D)` -> V.
@@ -490,6 +550,81 @@ const TensorF32& CartesiaNetRuntime::require_tensor(const std::string& name) con
 const TensorF32* CartesiaNetRuntime::find_tensor(const std::string& name) const noexcept {
     const auto it = tensors_.find(name);
     return (it == tensors_.end()) ? nullptr : &it->second;
+}
+
+const QuantizedTensorI8& CartesiaNetRuntime::require_qtensor(const std::string& name) const {
+    const auto it = quantized_i8_.find(name);
+    if (it == quantized_i8_.end()) {
+        throw std::runtime_error("Missing quantized INT8 tensor (call quantize_weights_int8() first): " + name);
+    }
+    return it->second;
+}
+
+const QuantizedTensorI8* CartesiaNetRuntime::find_qtensor(const std::string& name) const noexcept {
+    const auto it = quantized_i8_.find(name);
+    return (it == quantized_i8_.end()) ? nullptr : &it->second;
+}
+
+void CartesiaNetRuntime::quantize_weights_int8() {
+    quantized_i8_.clear();
+    for (const std::string& name : tensor_order_) {
+        const TensorF32& t = tensors_.at(name);
+        if (t.shape.size() != 2) {
+            continue;
+        }
+        const uint32_t rows = t.shape[0];
+        const uint32_t cols = t.shape[1];
+        QuantizedTensorI8 qt;
+        qt.rows = rows;
+        qt.cols = cols;
+        qt.data.resize(static_cast<size_t>(rows) * static_cast<size_t>(cols));
+        qt.scales.resize(rows);
+
+        for (uint32_t r = 0; r < rows; ++r) {
+            const float* row_ptr = t.data.data() + static_cast<size_t>(r) * cols;
+            float max_abs = 0.0f;
+            for (uint32_t c = 0; c < cols; ++c) {
+                const float a = std::abs(row_ptr[c]);
+                if (a > max_abs) {
+                    max_abs = a;
+                }
+            }
+            const float scale = (max_abs > 1e-12f) ? (max_abs / 127.0f) : 1.0f;
+            const float inv_scale = (max_abs > 1e-12f) ? (127.0f / max_abs) : 0.0f;
+            qt.scales[r] = scale;
+
+            int8_t* q_row = qt.data.data() + static_cast<size_t>(r) * cols;
+            for (uint32_t c = 0; c < cols; ++c) {
+                const long qv = std::lrintf(row_ptr[c] * inv_scale);
+                const long clamped = std::clamp(qv, -127L, 127L);
+                q_row[c] = static_cast<int8_t>(clamped);
+            }
+        }
+        quantized_i8_.emplace(name, std::move(qt));
+    }
+}
+
+size_t CartesiaNetRuntime::fp32_weight_bytes() const noexcept {
+    size_t total = 0;
+    for (const auto& [name, t] : tensors_) {
+        (void)name;
+        total += t.data.size() * sizeof(float);
+    }
+    return total;
+}
+
+size_t CartesiaNetRuntime::int8_weight_bytes() const noexcept {
+    size_t total = 0;
+    for (const auto& [name, t] : tensors_) {
+        const auto qit = quantized_i8_.find(name);
+        if (qit != quantized_i8_.end()) {
+            total += qit->second.data.size() * sizeof(int8_t) +
+                     qit->second.scales.size() * sizeof(float);
+        } else {
+            total += t.data.size() * sizeof(float);
+        }
+    }
+    return total;
 }
 
 void CartesiaNetRuntime::infer_numeric_geometry() {
@@ -914,7 +1049,8 @@ std::vector<float> CartesiaNetRuntime::decode_last_logits(
 
 DecoderKVCache CartesiaNetRuntime::init_kv_cache(
     const std::vector<float>& memory,
-    size_t mem_len) const {
+    size_t mem_len,
+    bool use_int8) const {
     const size_t d_model = cfg_.d_model;
     if (memory.size() != mem_len * d_model) {
         throw std::invalid_argument("init_kv_cache: memory size mismatch");
@@ -927,28 +1063,38 @@ DecoderKVCache CartesiaNetRuntime::init_kv_cache(
 
     for (uint32_t i = 0; i < cfg_.dec_layers; ++i) {
         const std::string p = "decoder.layers." + std::to_string(i) + ".";
-        const auto& ciw = require_tensor(p + "multihead_attn.in_proj_weight");
         const auto& cib = require_tensor(p + "multihead_attn.in_proj_bias");
 
         DecoderLayerKVCache& lc = cache.layers[i];
         lc.cross_k.resize(mem_len * d_model);
         lc.cross_v.resize(mem_len * d_model);
-        linear_forward(
-            memory.data(),
-            ciw.data.data() + d_model * d_model,
-            cib.data.data() + d_model,
-            lc.cross_k.data(),
-            mem_len,
-            d_model,
-            d_model);
-        linear_forward(
-            memory.data(),
-            ciw.data.data() + 2 * d_model * d_model,
-            cib.data.data() + 2 * d_model,
-            lc.cross_v.data(),
-            mem_len,
-            d_model,
-            d_model);
+        if (use_int8) {
+            const auto& qciw = require_qtensor(p + "multihead_attn.in_proj_weight");
+            linear_forward_i8(
+                memory.data(), qciw, d_model, cib.data.data() + d_model,
+                lc.cross_k.data(), mem_len, d_model, d_model);
+            linear_forward_i8(
+                memory.data(), qciw, 2 * d_model, cib.data.data() + 2 * d_model,
+                lc.cross_v.data(), mem_len, d_model, d_model);
+        } else {
+            const auto& ciw = require_tensor(p + "multihead_attn.in_proj_weight");
+            linear_forward(
+                memory.data(),
+                ciw.data.data() + d_model * d_model,
+                cib.data.data() + d_model,
+                lc.cross_k.data(),
+                mem_len,
+                d_model,
+                d_model);
+            linear_forward(
+                memory.data(),
+                ciw.data.data() + 2 * d_model * d_model,
+                cib.data.data() + 2 * d_model,
+                lc.cross_v.data(),
+                mem_len,
+                d_model,
+                d_model);
+        }
 
         lc.self_k.reserve(static_cast<size_t>(cfg_.max_seq_len) * d_model);
         lc.self_v.reserve(static_cast<size_t>(cfg_.max_seq_len) * d_model);
@@ -1108,12 +1254,172 @@ std::vector<float> CartesiaNetRuntime::decode_step_cached(
     return logits;
 }
 
+std::vector<float> CartesiaNetRuntime::decode_step_cached_int8(
+    uint32_t token_id,
+    size_t pos,
+    DecoderKVCache& cache,
+    bool compute_logits) const {
+    const size_t d_model = cfg_.d_model;
+    if (pos >= cfg_.max_seq_len) {
+        throw std::out_of_range("decode_step_cached_int8: pos >= max_seq_len");
+    }
+    if (pos != cache.cur_len) {
+        throw std::invalid_argument("decode_step_cached_int8: pos must equal cache.cur_len");
+    }
+    if (token_id >= cfg_.vocab_size) {
+        throw std::out_of_range("decode_step_cached_int8: token_id >= vocab_size");
+    }
+    if (cache.layers.size() != cfg_.dec_layers) {
+        throw std::invalid_argument("decode_step_cached_int8: cache layer count mismatch");
+    }
+
+    const TensorF32& tok_emb = require_tensor("tok_emb.weight");
+    const TensorF32& pos_emb = require_tensor("pos_emb.weight");
+
+    std::vector<float> x(d_model);
+    const float* te = tok_emb.data.data() + static_cast<size_t>(token_id) * d_model;
+    const float* pe = pos_emb.data.data() + pos * d_model;
+    for (size_t d = 0; d < d_model; ++d) {
+        x[d] = te[d] + pe[d];
+    }
+
+    std::vector<float> norm_buf(d_model);
+    std::vector<float> q_proj(d_model);
+    std::vector<float> k_step(d_model);
+    std::vector<float> v_step(d_model);
+    std::vector<float> sub_out(d_model);
+    std::vector<float> ctx_scratch(d_model);
+    std::vector<float> scores_scratch(std::max(cache.mem_len, pos + 1));
+
+    const size_t new_len = pos + 1;
+    const size_t head_dim = d_model / cfg_.n_heads;
+    const float scale = 1.0f / std::sqrt(static_cast<float>(head_dim));
+
+    auto mha_i8_out = [&](
+                          const float* qvec_all,
+                          const float* k_all,
+                          const float* v_all,
+                          size_t kv_len,
+                          const QuantizedTensorI8& qow,
+                          const float* ob) {
+        ctx_scratch.assign(d_model, 0.0f);
+        if (scores_scratch.size() < kv_len) {
+            scores_scratch.resize(kv_len);
+        }
+        for (size_t h = 0; h < cfg_.n_heads; ++h) {
+            const size_t h_off = h * head_dim;
+            const float* qvec = qvec_all + h_off;
+            float max_score = -std::numeric_limits<float>::infinity();
+            for (size_t ki = 0; ki < kv_len; ++ki) {
+                const float* kvec = k_all + ki * d_model + h_off;
+                float dot = 0.0f;
+                for (size_t d = 0; d < head_dim; ++d) {
+                    dot += qvec[d] * kvec[d];
+                }
+                const float s = dot * scale;
+                scores_scratch[ki] = s;
+                if (s > max_score) max_score = s;
+            }
+            float sum_exp = 0.0f;
+            for (size_t ki = 0; ki < kv_len; ++ki) {
+                const float e = std::exp(scores_scratch[ki] - max_score);
+                scores_scratch[ki] = e;
+                sum_exp += e;
+            }
+            const float inv_sum = (sum_exp > 0.0f) ? (1.0f / sum_exp) : 0.0f;
+            float* cvec = ctx_scratch.data() + h_off;
+            for (size_t ki = 0; ki < kv_len; ++ki) {
+                const float w = scores_scratch[ki] * inv_sum;
+                const float* vvec = v_all + ki * d_model + h_off;
+                for (size_t d = 0; d < head_dim; ++d) {
+                    cvec[d] += w * vvec[d];
+                }
+            }
+        }
+        linear_forward_i8(ctx_scratch.data(), qow, 0, ob, sub_out.data(), 1, d_model, d_model);
+    };
+
+    for (uint32_t i = 0; i < cfg_.dec_layers; ++i) {
+        const std::string p = "decoder.layers." + std::to_string(i) + ".";
+        DecoderLayerKVCache& lc = cache.layers[i];
+
+        // 1. Causal Self-Attention (INT8 projections, FP32 accumulation)
+        {
+            const auto& n1w = require_tensor(p + "norm1.weight");
+            const auto& n1b = require_tensor(p + "norm1.bias");
+            const auto& qaiw = require_qtensor(p + "self_attn.in_proj_weight");
+            const auto& aib = require_tensor(p + "self_attn.in_proj_bias");
+            const auto& qaow = require_qtensor(p + "self_attn.out_proj.weight");
+            const auto& aob = require_tensor(p + "self_attn.out_proj.bias");
+
+            layer_norm(x.data(), n1w.data.data(), n1b.data.data(), norm_buf.data(), 1, d_model);
+            linear_forward_i8(norm_buf.data(), qaiw, 0, aib.data.data(), q_proj.data(), 1, d_model, d_model);
+            linear_forward_i8(norm_buf.data(), qaiw, d_model, aib.data.data() + d_model, k_step.data(), 1, d_model, d_model);
+            linear_forward_i8(norm_buf.data(), qaiw, 2 * d_model, aib.data.data() + 2 * d_model, v_step.data(), 1, d_model, d_model);
+
+            lc.self_k.insert(lc.self_k.end(), k_step.begin(), k_step.end());
+            lc.self_v.insert(lc.self_v.end(), v_step.begin(), v_step.end());
+
+            mha_i8_out(q_proj.data(), lc.self_k.data(), lc.self_v.data(), new_len, qaow, aob.data.data());
+            add_inplace(x, sub_out);
+        }
+
+        // 2. Cross-Attention using precomputed memory K/V (INT8 Q & out_proj)
+        {
+            const auto& n2w = require_tensor(p + "norm2.weight");
+            const auto& n2b = require_tensor(p + "norm2.bias");
+            const auto& qciw = require_qtensor(p + "multihead_attn.in_proj_weight");
+            const auto& cib = require_tensor(p + "multihead_attn.in_proj_bias");
+            const auto& qcow = require_qtensor(p + "multihead_attn.out_proj.weight");
+            const auto& cob = require_tensor(p + "multihead_attn.out_proj.bias");
+
+            layer_norm(x.data(), n2w.data.data(), n2b.data.data(), norm_buf.data(), 1, d_model);
+            linear_forward_i8(norm_buf.data(), qciw, 0, cib.data.data(), q_proj.data(), 1, d_model, d_model);
+
+            mha_i8_out(q_proj.data(), lc.cross_k.data(), lc.cross_v.data(), cache.mem_len, qcow, cob.data.data());
+            add_inplace(x, sub_out);
+        }
+
+        // 3. Pre-LN GELU FFN (INT8 weights)
+        {
+            const auto& n3w = require_tensor(p + "norm3.weight");
+            const auto& n3b = require_tensor(p + "norm3.bias");
+            const auto& ql1w = require_qtensor(p + "linear1.weight");
+            const auto& l1b = require_tensor(p + "linear1.bias");
+            const auto& ql2w = require_qtensor(p + "linear2.weight");
+            const auto& l2b = require_tensor(p + "linear2.bias");
+
+            layer_norm(x.data(), n3w.data.data(), n3b.data.data(), norm_buf.data(), 1, d_model);
+            ffn_gelu_i8(norm_buf.data(), ql1w, l1b.data.data(), ql2w, l2b.data.data(), sub_out.data(), 1, d_model, cfg_.d_ff);
+            add_inplace(x, sub_out);
+        }
+    }
+
+    cache.cur_len = new_len;
+    if (!compute_logits) {
+        return {};
+    }
+
+    const auto& nfw = require_tensor("norm_f.weight");
+    const auto& nfb = require_tensor("norm_f.bias");
+    std::vector<float> last_norm(d_model);
+    layer_norm(x.data(), nfw.data.data(), nfb.data.data(), last_norm.data(), 1, d_model);
+
+    const QuantizedTensorI8* qlm = find_qtensor("lm_head.weight");
+    const QuantizedTensorI8& qhead = qlm ? *qlm : require_qtensor("tok_emb.weight");
+
+    std::vector<float> logits(cfg_.vocab_size);
+    linear_forward_i8(last_norm.data(), qhead, 0, nullptr, logits.data(), 1, d_model, cfg_.vocab_size);
+    return logits;
+}
+
 DecodeResult CartesiaNetRuntime::greedy_decode(
     const std::vector<float>& points,
     size_t num_points,
     uint32_t task_token_id,
     uint32_t max_new_tokens,
-    bool use_kv_cache) const {
+    bool use_kv_cache,
+    bool use_int8) const {
     const auto t0 = std::chrono::steady_clock::now();
 
     const std::vector<float> memory = encode_points(points, num_points);
@@ -1127,14 +1433,19 @@ DecodeResult CartesiaNetRuntime::greedy_decode(
 
     GrammarState state{};
     if (use_kv_cache) {
-        DecoderKVCache cache = init_kv_cache(memory, num_points);
-        // Prefill <BOS> at position 0 without computing unused logits
-        (void)decode_step_cached(GrammarTokenizer::kBosId, 0, cache, /*compute_logits=*/false);
+        DecoderKVCache cache = init_kv_cache(memory, num_points, use_int8);
+        if (use_int8) {
+            (void)decode_step_cached_int8(GrammarTokenizer::kBosId, 0, cache, /*compute_logits=*/false);
+        } else {
+            (void)decode_step_cached(GrammarTokenizer::kBosId, 0, cache, /*compute_logits=*/false);
+        }
         uint32_t cur_tok = task_token_id;
         size_t cur_pos = 1;
 
         for (uint32_t step = 0; step < capped_new && !state.done; ++step) {
-            std::vector<float> logits = decode_step_cached(cur_tok, cur_pos, cache, /*compute_logits=*/true);
+            std::vector<float> logits = use_int8
+                ? decode_step_cached_int8(cur_tok, cur_pos, cache, /*compute_logits=*/true)
+                : decode_step_cached(cur_tok, cur_pos, cache, /*compute_logits=*/true);
             // Reserve 1 token for final <EOS>, matching Python tokenizer.get_valid_token_mask semantics.
             const int32_t remaining_budget = static_cast<int32_t>(capped_new - step) - 1;
             GrammarTokenizer::apply_grammar_mask(logits, state, remaining_budget);
@@ -1185,6 +1496,167 @@ DecodeResult CartesiaNetRuntime::greedy_decode(
         .valid_ast = GrammarTokenizer::verify_sequence(tokens),
         .elapsed_ms = elapsed_ms,
         .ms_per_token = elapsed_ms / static_cast<double>(generated),
+    };
+}
+
+BeamDecodeResult CartesiaNetRuntime::beam_decode(
+    const std::vector<float>& points,
+    size_t num_points,
+    uint32_t task_token_id,
+    uint32_t beam_size,
+    uint32_t max_new_tokens,
+    bool use_int8) const {
+    const auto t0 = std::chrono::steady_clock::now();
+    const uint32_t B = std::max<uint32_t>(1u, beam_size);
+
+    const std::vector<float> memory = encode_points(points, num_points);
+    const uint32_t capped_new =
+        std::min<uint32_t>(max_new_tokens, (cfg_.max_seq_len > 2) ? (cfg_.max_seq_len - 2) : 1);
+
+    DecoderKVCache base_cache = init_kv_cache(memory, num_points, use_int8);
+    if (use_int8) {
+        (void)decode_step_cached_int8(GrammarTokenizer::kBosId, 0, base_cache, /*compute_logits=*/false);
+    } else {
+        (void)decode_step_cached(GrammarTokenizer::kBosId, 0, base_cache, /*compute_logits=*/false);
+    }
+
+    struct BeamHyp {
+        std::vector<uint32_t> tokens;
+        GrammarState state;
+        double score = 0.0;
+        uint32_t last_tok = GrammarTokenizer::kTaskDataReg;
+        size_t cur_pos = 1;
+        DecoderKVCache cache;
+    };
+
+    std::vector<BeamHyp> beams;
+    beams.push_back(BeamHyp{
+        .tokens = {GrammarTokenizer::kBosId, task_token_id},
+        .state = GrammarState{},
+        .score = 0.0,
+        .last_tok = task_token_id,
+        .cur_pos = 1,
+        .cache = std::move(base_cache),
+    });
+
+    for (uint32_t step = 0; step < capped_new; ++step) {
+        bool all_done = true;
+        for (const auto& b : beams) {
+            if (!b.state.done) {
+                all_done = false;
+                break;
+            }
+        }
+        if (all_done) {
+            break;
+        }
+
+        struct Candidate {
+            double score;
+            size_t parent_idx;
+            uint32_t next_tok;
+            bool carry_done;
+        };
+        std::vector<Candidate> candidates;
+        candidates.reserve(beams.size() * B);
+
+        const int32_t remaining_budget = static_cast<int32_t>(capped_new - step) - 1;
+
+        for (size_t bi = 0; bi < beams.size(); ++bi) {
+            auto& b = beams[bi];
+            if (b.state.done) {
+                candidates.push_back(Candidate{b.score, bi, GrammarTokenizer::kPadId, true});
+                continue;
+            }
+
+            std::vector<float> logits = use_int8
+                ? decode_step_cached_int8(b.last_tok, b.cur_pos, b.cache, /*compute_logits=*/true)
+                : decode_step_cached(b.last_tok, b.cur_pos, b.cache, /*compute_logits=*/true);
+            GrammarTokenizer::apply_grammar_mask(logits, b.state, remaining_budget);
+
+            // Exact log-softmax over grammar-allowed tokens
+            float max_l = -std::numeric_limits<float>::infinity();
+            for (const float lv : logits) {
+                if (lv > max_l) max_l = lv;
+            }
+            double sum_exp = 0.0;
+            for (const float lv : logits) {
+                if (std::isfinite(lv)) {
+                    sum_exp += std::exp(static_cast<double>(lv - max_l));
+                }
+            }
+            const double log_denom = static_cast<double>(max_l) + std::log(std::max(sum_exp, 1e-30));
+
+            std::vector<std::pair<double, uint32_t>> scored;
+            scored.reserve(logits.size());
+            for (uint32_t id = 0; id < logits.size(); ++id) {
+                if (std::isfinite(logits[id])) {
+                    const double lp = static_cast<double>(logits[id]) - log_denom;
+                    scored.emplace_back(b.score + lp, id);
+                }
+            }
+            const size_t k = std::min<size_t>(B, scored.size());
+            std::partial_sort(
+                scored.begin(),
+                scored.begin() + static_cast<std::ptrdiff_t>(k),
+                scored.end(),
+                [](const auto& lhs, const auto& rhs) { return lhs.first > rhs.first; });
+            for (size_t j = 0; j < k; ++j) {
+                candidates.push_back(Candidate{scored[j].first, bi, scored[j].second, false});
+            }
+        }
+
+        const size_t keep = std::min<size_t>(B, candidates.size());
+        std::partial_sort(
+            candidates.begin(),
+            candidates.begin() + static_cast<std::ptrdiff_t>(keep),
+            candidates.end(),
+            [](const Candidate& a, const Candidate& b) { return a.score > b.score; });
+
+        std::vector<BeamHyp> next_beams;
+        next_beams.reserve(keep);
+        for (size_t j = 0; j < keep; ++j) {
+            const Candidate& cand = candidates[j];
+            const BeamHyp& parent = beams[cand.parent_idx];
+            if (cand.carry_done) {
+                next_beams.push_back(parent);
+            } else {
+                BeamHyp child = parent;
+                child.tokens.push_back(cand.next_tok);
+                child.state = GrammarTokenizer::step_grammar(parent.state, cand.next_tok);
+                child.score = cand.score;
+                child.last_tok = cand.next_tok;
+                child.cur_pos = parent.cur_pos + 1;
+                next_beams.push_back(std::move(child));
+            }
+        }
+        beams = std::move(next_beams);
+    }
+
+    // Select highest-scoring completed (valid) beam
+    size_t best_idx = 0;
+    double best_score = -std::numeric_limits<double>::infinity();
+    for (size_t i = 0; i < beams.size(); ++i) {
+        if (beams[i].state.done && beams[i].score > best_score) {
+            best_score = beams[i].score;
+            best_idx = i;
+        }
+    }
+    const BeamHyp& winner = beams[best_idx];
+
+    const auto t1 = std::chrono::steady_clock::now();
+    const double elapsed_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
+    const size_t generated = (winner.tokens.size() > 2) ? (winner.tokens.size() - 2) : 1;
+
+    GrammarTokenizer tok;
+    return BeamDecodeResult{
+        .token_ids = winner.tokens,
+        .formatted = tok.format_tokens(winner.tokens),
+        .valid_ast = GrammarTokenizer::verify_sequence(winner.tokens),
+        .log_prob = winner.score,
+        .elapsed_ms = elapsed_ms,
+        .ms_per_token = elapsed_ms / static_cast<double>(generated),
+        .beam_size = B,
     };
 }
 

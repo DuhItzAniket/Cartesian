@@ -32,6 +32,9 @@
       <button class="tab-btn" role="tab" aria-selected="false" data-tab="complex">
         <span class="tab-idx">05</span> Complex Domain Coloring
       </button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="polytope4d">
+        <span class="tab-idx">06</span> 4D Polytope &amp; Sketch
+      </button>
     </nav>
 
     <div class="status-badge">ZERO-DEPS · PURE HTML5 / CANVAS</div>
@@ -615,6 +618,129 @@
           <div class="hint-note">
             Phase <strong>arg(f(z))</strong> maps to cyclic hue; zeros and poles are detected from
             2&times;2 cell phase-winding totals matching the discrete Argument Principle.
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <!-- ================================================================
+         TAB 6: 4D ANA-KATA POLYTOPE SLICER & FREEHAND SKETCH PAD
+         ================================================================ -->
+    <section id="panel-polytope4d" class="lab-panel" role="tabpanel">
+      <div class="stage-card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">4D Ana&ndash;Kata Polytope Slicer &amp; Freehand Sketch Pad</h2>
+            <div class="card-subtitle">Axis 4 (Spissitude) SO(4) Hyperplane Slicing &amp; Axis 6 (Implicate) 64-Point / 64&times;64 Raster Builder</div>
+          </div>
+          <div class="legend-row">
+            <span class="legend-item"><span class="swatch" style="background:#38bdf8"></span> 4D Wireframe</span>
+            <span class="legend-item"><span class="swatch" style="background:#34d399"></span> 3D Hyperplane Slice (w = w&#8320;)</span>
+            <span class="legend-item"><span class="swatch" style="background:#f59e0b"></span> 64 Resampled Points</span>
+          </div>
+        </div>
+        <div class="dual-canvas-grid">
+          <div class="sub-canvas-box">
+            <canvas id="poly4d-canvas"></canvas>
+            <div class="sub-canvas-label">4D Polytope &amp; Hyperplane Slice (w = w&#8320;)</div>
+            <div id="poly4d-hud" class="canvas-overlay-hud">
+              SO(4) 6-plane rotor &middot; Exact hyperplane intersection
+            </div>
+          </div>
+          <div class="sub-canvas-box">
+            <canvas id="sketch-canvas"></canvas>
+            <div class="sub-canvas-label">Freehand 2D Curve Sketch Pad (Draw to Resample N = 64)</div>
+            <div id="sketch-hud" class="canvas-overlay-hud">
+              Draw any curve to generate normalized 64-point cloud &amp; 64&times;64 raster
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <aside class="inspector-card">
+        <div class="card-header">
+          <h3 class="card-title">4D Slicer &amp; Sketch Inspector</h3>
+          <span class="card-subtitle">SO(4) + Implicate</span>
+        </div>
+        <div class="inspector-body">
+          <div>
+            <div class="section-label">4D Regular Polytope</div>
+            <div class="preset-grid">
+              <button class="preset-btn active" data-poly4d="tesseract">
+                <span class="eq">4D Tesseract (8-Cell)</span>
+                <span class="desc">16 vertices, 32 edges, 24 faces, 8 cubic cells (&chi;&#8324; = 0)</span>
+              </button>
+              <button class="preset-btn" data-poly4d="16cell">
+                <span class="eq">4D Orthoplex (16-Cell)</span>
+                <span class="desc">8 vertices, 24 edges, 32 faces, 16 tetrahedral cells (&chi;&#8324; = 0)</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <div class="slider-row">
+              <div class="slider-head">
+                <span>Ana&ndash;Kata Hyperplane w&#8320;</span>
+                <span id="poly4d-w0-val" class="val">0.00</span>
+              </div>
+              <input id="poly4d-w0" type="range" min="-1.40" max="1.40" step="0.05" value="0.00" />
+            </div>
+            <div class="slider-row">
+              <div class="slider-head">
+                <span>SO(4) Plane XY (&theta;<sub>xy</sub>)</span>
+                <span id="poly4d-xy-val" class="val">0.40 rad</span>
+              </div>
+              <input id="poly4d-xy" type="range" min="-3.14" max="3.14" step="0.05" value="0.40" />
+            </div>
+            <div class="slider-row">
+              <div class="slider-head">
+                <span>SO(4) Plane XW (&theta;<sub>xw</sub>)</span>
+                <span id="poly4d-xw-val" class="val">0.55 rad</span>
+              </div>
+              <input id="poly4d-xw" type="range" min="-3.14" max="3.14" step="0.05" value="0.55" />
+            </div>
+            <div class="slider-row">
+              <div class="slider-head">
+                <span>SO(4) Plane ZW (&theta;<sub>zw</sub>)</span>
+                <span id="poly4d-zw-val" class="val">0.30 rad</span>
+              </div>
+              <input id="poly4d-zw" type="range" min="-3.14" max="3.14" step="0.05" value="0.30" />
+            </div>
+          </div>
+
+          <div class="metrics-grid">
+            <div class="metric-tile">
+              <div class="m-label">Slice Vertices</div>
+              <div id="metric-p4-verts" class="m-val emerald">0</div>
+            </div>
+            <div class="metric-tile">
+              <div class="m-label">Slice Edges</div>
+              <div id="metric-p4-edges" class="m-val cyan">0</div>
+            </div>
+            <div class="metric-tile">
+              <div class="m-label">Euler &chi; (3D Slice)</div>
+              <div id="metric-p4-chi" class="m-val amber">2</div>
+            </div>
+            <div class="metric-tile">
+              <div class="m-label">SO(4) Norm Drift</div>
+              <div id="metric-p4-drift" class="m-val">0.00e+0</div>
+            </div>
+          </div>
+
+          <div>
+            <div class="section-label">CartesiaNet Sketch Pad Controls</div>
+            <div class="btn-row">
+              <button id="sketch-clear" class="btn">Clear Sketch</button>
+              <button id="sketch-export-json" class="btn primary">Export CartesiaNet JSON</button>
+            </div>
+          </div>
+
+          <div style="display:flex;align-items:center;gap:12px;">
+            <canvas id="sketch-raster-canvas" width="64" height="64" style="width:64px;height:64px;border:1px solid rgba(148,163,184,0.28);border-radius:6px;background:#060911;image-rendering:pixelated;"></canvas>
+            <div class="metric-tile" style="flex:1;">
+              <div class="m-label">Resampled Schema</div>
+              <div id="metric-sketch-pts" class="m-val cyan">64 pts &middot; 64&times;64 u8</div>
+            </div>
           </div>
         </div>
       </aside>

@@ -1,0 +1,395 @@
+{
+  "benchmark_suite": "Wave 12 Native C++23 INT8/Beam Implicate-RT & MiniF2F-Cartesian Live Lean 4 Prover",
+  "evaluated_at_utc": "2026-12-25T12:13:19.878702+00:00",
+  "minif2f_cartesian_lean4": {
+    "benchmark_name": "MiniF2F-Cartesian (24 Obligations, Live Lean 4 Kernel Verification)",
+    "evaluated_at_utc": "2026-12-25T12:13:19.878660+00:00",
+    "overall": {
+      "num_obligations": 24,
+      "pass_at_1_count": 10,
+      "pass_at_1_pct": 41.67,
+      "pass_at_8_count": 22,
+      "pass_at_8_pct": 91.67,
+      "mean_verify_ms": 310.45,
+      "adversarial_probes_tested": 6,
+      "false_positives": 0,
+      "kernel_soundness_pct": 100.0,
+      "total_wall_sec": 11.98
+    },
+    "by_domain": {
+      "algebraic_egraph": {
+        "num_obligations": 6,
+        "pass_at_1_count": 1,
+        "pass_at_1_pct": 16.67,
+        "pass_at_8_count": 6,
+        "pass_at_8_pct": 100.0,
+        "mean_verify_ms": 16.15
+      },
+      "interval_exclusion": {
+        "num_obligations": 6,
+        "pass_at_1_count": 3,
+        "pass_at_1_pct": 50.0,
+        "pass_at_8_count": 4,
+        "pass_at_8_pct": 66.67,
+        "mean_verify_ms": 420.73
+      },
+      "symbolic_diff_ad": {
+        "num_obligations": 6,
+        "pass_at_1_count": 2,
+        "pass_at_1_pct": 33.33,
+        "pass_at_8_count": 6,
+        "pass_at_8_pct": 100.0,
+        "mean_verify_ms": 400.89
+      },
+      "relativity_symplectic": {
+        "num_obligations": 6,
+        "pass_at_1_count": 4,
+        "pass_at_1_pct": 66.67,
+        "pass_at_8_count": 6,
+        "pass_at_8_pct": 100.0,
+        "mean_verify_ms": 404.02
+      }
+    },
+    "adversarial_soundness": [
+      {
+        "id": "adv_cert_01_forged_target",
+        "verifier": "axioma-check",
+        "rejected": true,
+        "ms": 7.11
+      },
+      {
+        "id": "adv_cert_02_wrong_rule",
+        "verifier": "axioma-check",
+        "rejected": true,
+        "ms": 7.07
+      },
+      {
+        "id": "adv_cert_03_skipped_step",
+        "verifier": "axioma-check",
+        "rejected": true,
+        "ms": 6.37
+      },
+      {
+        "id": "adv_cert_04_bad_sub_self",
+        "verifier": "axioma-check",
+        "rejected": true,
+        "ms": 7.18
+      },
+      {
+        "id": "adv_lean_01_false_arith",
+        "verifier": "lake env lean",
+        "rejected": true,
+        "ms": 359.48
+      },
+      {
+        "id": "adv_lean_02_bad_lorentz",
+        "verifier": "lake env lean",
+        "rejected": true,
+        "ms": 375.91
+      }
+    ],
+    "obligations": [
+      {
+        "id": "alg_01_add_zero_r",
+        "domain": "algebraic_egraph",
+        "verifier": "axioma-check",
+        "statement": "(add (var x) (int 0)) = (var x)",
+        "pass_at_1": true,
+        "pass_at_8": true,
+        "solved_at_attempt": 1,
+        "verify_ms": 14.13,
+        "total_search_ms": 14.13
+      },
+      {
+        "id": "alg_02_mul_one_add_zero",
+        "domain": "algebraic_egraph",
+        "verifier": "axioma-check",
+        "statement": "(add (mul (var x) (int 1)) (int 0)) = (var x)",
+        "pass_at_1": false,
+        "pass_at_8": true,
+        "solved_at_attempt": 2,
+        "verify_ms": 38.33,
+        "total_search_ms": 45.72
+      },
+      {
+        "id": "alg_03_mul_zero_cancel",
+        "domain": "algebraic_egraph",
+        "verifier": "axioma-check",
+        "statement": "(add (var x) (mul (var y) (int 0))) = (var x)",
+        "pass_at_1": false,
+        "pass_at_8": true,
+        "solved_at_attempt": 2,
+        "verify_ms": 7.05,
+        "total_search_ms": 13.7
+      },
+      {
+        "id": "alg_04_double_neg_sub_zero",
+        "domain": "algebraic_egraph",
+        "verifier": "axioma-check",
+        "statement": "(sub (neg (neg (var x))) (int 0)) = (var x)",
+        "pass_at_1": false,
+        "pass_at_8": true,
+        "solved_at_attempt": 2,
+        "verify_ms": 7.23,
+        "total_search_ms": 14.53
+      },
+      {
+        "id": "alg_05_pow_one_comm",
+        "domain": "algebraic_egraph",
+        "verifier": "axioma-check",
+        "statement": "(mul (int 1) (add (int 0) (pow (var x) (int 1)))) = (var x)",
+        "pass_at_1": false,
+        "pass_at_8": true,
+        "solved_at_attempt": 3,
+        "verify_ms": 23.52,
+        "total_search_ms": 38.57
+      },
+      {
+        "id": "alg_06_sub_self_mul",
+        "domain": "algebraic_egraph",
+        "verifier": "axioma-check",
+        "statement": "(mul (add (var x) (int 0)) (sub (var y) (var y))) = (int 0)",
+        "pass_at_1": false,
+        "pass_at_8": true,
+        "solved_at_attempt": 2,
+        "verify_ms": 6.64,
+        "total_search_ms": 13.96
+      },
+      {
+        "id": "int_01_pos_linear",
+        "domain": "interval_exclusion",
+        "verifier": "lake env lean",
+        "statement": "x in [1, 10] -> 2*x + 3 != 0",
+        "pass_at_1": true,
+        "pass_at_8": true,
+        "solved_at_attempt": 1,
+        "verify_ms": 597.72,
+        "total_search_ms": 597.72
+      },
+      {
+        "id": "int_02_add_interval_excl",
+        "domain": "interval_exclusion",
+        "verifier": "lake env lean",
+        "statement": "x in [2, 5], y in [3, 6] -> x + y != 0",
+        "pass_at_1": true,
+        "pass_at_8": true,
+        "solved_at_attempt": 1,
+        "verify_ms": 379.51,
+        "total_search_ms": 379.51
+      },
+      {
+        "id": "int_03_neg_interval_excl",
+        "domain": "interval_exclusion",
+        "verifier": "lake env lean",
+        "statement": "x in [4, 9] -> -x != 0",
+        "pass_at_1": true,
+        "pass_at_8": true,
+        "solved_at_attempt": 1,
+        "verify_ms": 385.24,
+        "total_search_ms": 385.24
+      },
+      {
+        "id": "int_04_sq_plus_one",
+        "domain": "interval_exclusion",
+        "verifier": "lake env lean",
+        "statement": "forall x : Int, x * x + 1 != 0",
+        "pass_at_1": false,
+        "pass_at_8": false,
+        "solved_at_attempt": null,
+        "verify_ms": 433.53,
+        "total_search_ms": 785.13
+      },
+      {
+        "id": "int_05_sum_squares_plus_one",
+        "domain": "interval_exclusion",
+        "verifier": "lake env lean",
+        "statement": "forall x y : Int, x * x + y * y + 1 != 0",
+        "pass_at_1": false,
+        "pass_at_8": false,
+        "solved_at_attempt": null,
+        "verify_ms": 394.4,
+        "total_search_ms": 812.3
+      },
+      {
+        "id": "int_06_mul_interval_excl",
+        "domain": "interval_exclusion",
+        "verifier": "lake env lean",
+        "statement": "x in [2, 4], y in [3, 5] -> x * y != 0",
+        "pass_at_1": false,
+        "pass_at_8": true,
+        "solved_at_attempt": 2,
+        "verify_ms": 333.97,
+        "total_search_ms": 754.81
+      },
+      {
+        "id": "diff_01_const_zero",
+        "domain": "symbolic_diff_ad",
+        "verifier": "lake env lean",
+        "statement": "diff x (int 7) evaluates to 0",
+        "pass_at_1": true,
+        "pass_at_8": true,
+        "solved_at_attempt": 1,
+        "verify_ms": 336.73,
+        "total_search_ms": 336.73
+      },
+      {
+        "id": "diff_02_var_self",
+        "domain": "symbolic_diff_ad",
+        "verifier": "lake env lean",
+        "statement": "diff x (var x) evaluates to 1",
+        "pass_at_1": true,
+        "pass_at_8": true,
+        "solved_at_attempt": 1,
+        "verify_ms": 407.94,
+        "total_search_ms": 407.94
+      },
+      {
+        "id": "diff_03_dual_eq_sq",
+        "domain": "symbolic_diff_ad",
+        "verifier": "lake env lean",
+        "statement": "dualEval.der (sq x) = (diff x (sq x)).eval",
+        "pass_at_1": false,
+        "pass_at_8": true,
+        "solved_at_attempt": 2,
+        "verify_ms": 536.92,
+        "total_search_ms": 914.21
+      },
+      {
+        "id": "diff_04_poly_add_dual",
+        "domain": "symbolic_diff_ad",
+        "verifier": "lake env lean",
+        "statement": "dualEval.der (x^2 + 3*x) = (diff x (x^2 + 3*x)).eval",
+        "pass_at_1": false,
+        "pass_at_8": true,
+        "solved_at_attempt": 2,
+        "verify_ms": 350.77,
+        "total_search_ms": 713.25
+      },
+      {
+        "id": "diff_05_linear_comb",
+        "domain": "symbolic_diff_ad",
+        "verifier": "lake env lean",
+        "statement": "diff x (2*a + 5*b) = 2*(diff x a) + 5*(diff x b)",
+        "pass_at_1": false,
+        "pass_at_8": true,
+        "solved_at_attempt": 2,
+        "verify_ms": 422.77,
+        "total_search_ms": 742.58
+      },
+      {
+        "id": "diff_06_higher_order_diffN",
+        "domain": "symbolic_diff_ad",
+        "verifier": "lake env lean",
+        "statement": "dualEval.der (diffN x k (x^2)) = (diffN x (k+1) (x^2)).eval",
+        "pass_at_1": false,
+        "pass_at_8": true,
+        "solved_at_attempt": 2,
+        "verify_ms": 350.22,
+        "total_search_ms": 945.26
+      },
+      {
+        "id": "phys_01_yee_n_shadow",
+        "domain": "relativity_symplectic",
+        "verifier": "lake env lean",
+        "statement": "n-step Yee FDTD preserves yeeShadowH",
+        "pass_at_1": true,
+        "pass_at_8": true,
+        "solved_at_attempt": 1,
+        "verify_ms": 434.54,
+        "total_search_ms": 434.54
+      },
+      {
+        "id": "phys_02_yee_courant_nonneg",
+        "domain": "relativity_symplectic",
+        "verifier": "lake env lean",
+        "statement": "0 <= k, h^2*k <= 4 -> 0 <= yeeShadowH",
+        "pass_at_1": false,
+        "pass_at_8": true,
+        "solved_at_attempt": 2,
+        "verify_ms": 345.61,
+        "total_search_ms": 701.51
+      },
+      {
+        "id": "phys_03_sync_yee_n_shadow",
+        "domain": "relativity_symplectic",
+        "verifier": "lake env lean",
+        "statement": "n-step synchronized Verlet/Yee preserves syncYeeShadowH",
+        "pass_at_1": true,
+        "pass_at_8": true,
+        "solved_at_attempt": 1,
+        "verify_ms": 441.7,
+        "total_search_ms": 441.7
+      },
+      {
+        "id": "phys_04_so4_xy_norm",
+        "domain": "relativity_symplectic",
+        "verifier": "lake env lean",
+        "statement": "SO(4) XY planar rotation preserves Euclidean 4-norm",
+        "pass_at_1": true,
+        "pass_at_8": true,
+        "solved_at_attempt": 1,
+        "verify_ms": 475.06,
+        "total_search_ms": 475.06
+      },
+      {
+        "id": "phys_05_so4_xy_zw_comp",
+        "domain": "relativity_symplectic",
+        "verifier": "lake env lean",
+        "statement": "SO(4) XY+ZW composition preserves Euclidean 4-norm",
+        "pass_at_1": false,
+        "pass_at_8": true,
+        "solved_at_attempt": 2,
+        "verify_ms": 358.34,
+        "total_search_ms": 866.78
+      },
+      {
+        "id": "phys_06_lorentz_4x_minkowski",
+        "domain": "relativity_symplectic",
+        "verifier": "lake env lean",
+        "statement": "4D Lorentz X-boost preserves Minkowski spacetime interval",
+        "pass_at_1": true,
+        "pass_at_8": true,
+        "solved_at_attempt": 1,
+        "verify_ms": 368.89,
+        "total_search_ms": 368.89
+      }
+    ]
+  },
+  "implicate_rt_v2_35m": {
+    "ctsn_filename": "cartesia_v2_l4.ctsn",
+    "drive_file_id": "1DNL6XLnP85NjURsuCkIOOw0lcWdsilih",
+    "size_bytes": 141567666,
+    "sha256": "1f38c6ee1b89468423430aea1626ae0299b87c62e62180427bd8ea6263c2c8cf",
+    "d_model": 384,
+    "num_tensors": 265,
+    "int8_quantization": {
+      "fp32_weight_mb": 134.99,
+      "int8_weight_mb": 34.47,
+      "compression_ratio": 3.917,
+      "uncached_fp32_ms": 9867.5,
+      "cached_fp32_ms": 1006.98,
+      "cached_int8_ms": 422.21,
+      "fp32_ms_per_tok": 41.96,
+      "int8_ms_per_tok": 17.59,
+      "speedup_int8_vs_uncached": 23.37,
+      "speedup_int8_vs_fp32_cached": 2.39,
+      "logit_cosine_similarity": 0.999985,
+      "logit_max_abs_diff": 0.101885,
+      "decoded_tokens": 26,
+      "valid_ast": true
+    },
+    "native_beam_search": {
+      "beam_size": 3,
+      "b1_matches_greedy": true,
+      "fp32_b3_ms": 2210.96,
+      "fp32_b3_ms_per_tok": 92.12,
+      "fp32_b3_log_prob": -9.2363,
+      "fp32_b3_valid_ast": true,
+      "int8_b3_ms": 653.36,
+      "int8_b3_ms_per_tok": 27.22,
+      "int8_b3_log_prob": -9.1645,
+      "int8_b3_valid_ast": true,
+      "int8_vs_fp32_b3_speedup": 3.38
+    }
+  }
+}
