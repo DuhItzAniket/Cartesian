@@ -1,0 +1,117 @@
+{
+  "benchmark_suite": "cartesian_wave10_physics_and_4d_geometry",
+  "polytope4d_ana_kata": {
+    "tesseract_f_vector": [16, 32, 24, 8],
+    "tesseract_euler_chi_4d": 0,
+    "cell16_f_vector": [8, 24, 32, 16],
+    "cell16_euler_chi_4d": 0,
+    "so4_6plane_max_norm_drift_tesseract": 8.881784197e-16,
+    "so4_6plane_max_norm_drift_16cell": 4.4408920985e-16,
+    "five_slices_total_us": 183.655,
+    "slices": {
+      "tesseract_w0_cube": {
+        "vertices": 8,
+        "edges": 12,
+        "faces": 6,
+        "euler_chi": 2,
+        "watertight": true,
+        "surface_area": 24,
+        "volume": 8
+      },
+      "tesseract_so4_6plane_w025": {
+        "vertices": 10,
+        "edges": 15,
+        "faces": 7,
+        "euler_chi": 2,
+        "watertight": true,
+        "surface_area": 26.3517578876,
+        "volume": 9.38027001742
+      },
+      "cell16_w0_octahedron": {
+        "vertices": 6,
+        "edges": 12,
+        "faces": 8,
+        "euler_chi": 2,
+        "watertight": true,
+        "surface_area": 6.92820323028,
+        "volume": 1.33333333333
+      },
+      "cell16_w05_scaled_octahedron": {
+        "vertices": 6,
+        "edges": 12,
+        "faces": 8,
+        "euler_chi": 2,
+        "watertight": true,
+        "surface_area": 1.73205080757,
+        "volume": 0.166666666667
+      },
+      "cell16_so4_6plane_w010": {
+        "vertices": 12,
+        "edges": 24,
+        "faces": 14,
+        "euler_chi": 2,
+        "watertight": true,
+        "surface_area": 5.038667636,
+        "volume": 0.87587849662
+      }
+    }
+  },
+  "heat2d_manufactured_convergence": {
+    "diffusivity": 0.05,
+    "final_time": 0.25,
+    "mode": [1, 1],
+    "empirical_order_l2_16_to_32": 2.00294912796,
+    "empirical_order_l2_32_to_64": 2.00073792382,
+    "empirical_order_l2_mean": 2.00184352589,
+    "empirical_order_linf_16_to_32": 2.0029491279,
+    "empirical_order_linf_32_to_64": 2.00073792296,
+    "grids": [
+      {
+        "N": 16,
+        "dx": 0.0625,
+        "dt": 0.00390625,
+        "steps": 64,
+        "l2_error": 0.000124215099971,
+        "linf_error": 0.000248430199942,
+        "elapsed_ms": 0.015608,
+        "million_cell_updates_per_sec": 922.603792927
+      },
+      {
+        "N": 32,
+        "dx": 0.03125,
+        "dt": 0.0009765625,
+        "steps": 256,
+        "l2_error": 3.09903603328e-05,
+        "linf_error": 6.19807206683e-05,
+        "elapsed_ms": 0.263576,
+        "million_cell_updates_per_sec": 933.377849273
+      },
+      {
+        "N": 64,
+        "dx": 0.015625,
+        "dt": 0.000244140625,
+        "steps": 1024,
+        "l2_error": 7.74362828309e-06,
+        "linf_error": 1.54872565761e-05,
+        "elapsed_ms": 4.252298,
+        "million_cell_updates_per_sec": 955.778734228
+      }
+    ]
+  },
+  "gray_scott_rd2d": {
+    "grid": "64x64",
+    "du": 0.16,
+    "dv": 0.08,
+    "feed": 0.035,
+    "kill": 0.06,
+    "steps": 2000,
+    "u_min": 0.272021670512,
+    "u_max": 0.901871808651,
+    "v_min": 0.00246167889268,
+    "v_max": 0.354313370124,
+    "v_mean": 0.160514811591,
+    "v_std": 0.108069975425,
+    "elapsed_ms": 55.347614,
+    "million_cell_updates_per_sec": 148.00999371
+  }
+}

@@ -1,6 +1,7 @@
 #include "cartesian/chaos.hpp"
 #include "cartesian/gr_geodesic.hpp"
 #include "cartesian/kerr_geodesic.hpp"
+#include "cartesian/polytope4d.hpp"
 #include "cartesian/spissitude.hpp"
 
 #include <cmath>
@@ -256,6 +257,81 @@ int main() {
         require(lt_3pn_err < 0.01, "Lense-Thirring shift deviated > 1% from 3PN formula");
         require(pro_wf.max_null_norm_drift < 1e-12 && ret_wf.max_null_norm_drift < 1e-12,
                 "Weak-field Kerr null 4-velocity norm drift exceeded 1e-12");
+    }
+
+    // 9. 4D Ana-Kata Polytope Slicer (Tesseract & 16-Cell) + 6-Plane SO(4) Norm Preservation
+    {
+        const Polytope4D tess = make_tesseract(1.0);
+        require(tess.vertices.size() == 16 && tess.edges.size() == 32 &&
+                    tess.faces.size() == 24 && tess.cells.size() == 8,
+                "Tesseract combinatorial f-vector must be (16, 32, 24, 8)");
+        require(tess.euler_characteristic_4d() == 0, "Tesseract 4D Euler characteristic must be 0");
+
+        const Polytope4D cell16 = make_16cell(1.0);
+        require(cell16.vertices.size() == 8 && cell16.edges.size() == 24 &&
+                    cell16.faces.size() == 32 && cell16.cells.size() == 16,
+                "16-Cell combinatorial f-vector must be (8, 24, 32, 16)");
+        require(cell16.euler_characteristic_4d() == 0, "16-Cell 4D Euler characteristic must be 0");
+
+        // 6-plane SO(4) rotor norm preservation
+        const SO4Angles rotor{.xy = 0.43, .xz = -0.29, .xw = 0.7853981633974483, .yz = 0.31, .yw = -0.52, .zw = 0.67};
+        const Polytope4D tess_rot = rotate_polytope4d(tess, rotor);
+        double max_norm_drift = 0.0;
+        for (size_t i = 0; i < tess.vertices.size(); ++i) {
+            max_norm_drift = std::max(
+                max_norm_drift,
+                std::abs(euclidean_norm_sq_4d(tess_rot.vertices[i]) - euclidean_norm_sq_4d(tess.vertices[i])));
+        }
+        require(max_norm_drift < 1e-14, "6-plane SO(4) Euclidean 4-norm drift exceeded 1e-14");
+
+        // Unrotated Tesseract sliced at w=0 -> Cube [-1,1]^3 (V=8, E=12, F=6, chi=2, area=24, vol=8)
+        const PolyhedronSlice3D s_cube = slice_hyperplane_w(tess, 0.0);
+        require(s_cube.watertight && s_cube.euler_chi == 2, "Tesseract w=0 slice must be watertight chi=2");
+        require(s_cube.vertices.size() == 8 && s_cube.num_edges == 12 && s_cube.faces.size() == 6,
+                "Tesseract w=0 slice must be a cube (8,12,6)");
+        require(std::abs(s_cube.surface_area - 24.0) < 1e-12 && std::abs(s_cube.volume - 8.0) < 1e-12,
+                "Tesseract w=0 cube area/volume mismatch");
+
+        // 45-deg XW-rotated Tesseract sliced at w=0 -> Prism 2*sqrt(2) x 2 x 2 (vol = 8*sqrt(2))
+        const Polytope4D tess_xw45 = rotate_polytope4d(tess, SO4Angles{.xw = std::numbers::pi / 4.0});
+        const PolyhedronSlice3D s_prism = slice_hyperplane_w(tess_xw45, 0.0);
+        require(s_prism.watertight && s_prism.euler_chi == 2, "XW-45 Tesseract slice must be watertight chi=2");
+        require(std::abs(s_prism.volume - 8.0 * std::sqrt(2.0)) < 1e-11, "XW-45 Tesseract prism volume mismatch");
+
+        // Generic 6-plane rotated Tesseract sliced at w=0.25 -> non-degenerate convex 3-polyhedron chi=2
+        const PolyhedronSlice3D s_gen = slice_hyperplane_w(tess_rot, 0.25);
+        require(s_gen.watertight && s_gen.euler_chi == 2 && s_gen.volume > 1.0,
+                "Generic 6-plane SO(4) Tesseract slice must be watertight with chi=2");
+
+        // Unrotated 16-Cell sliced at w=0 -> Regular Octahedron (V=6, E=12, F=8, chi=2, area=4*sqrt(3), vol=4/3)
+        const PolyhedronSlice3D s_oct0 = slice_hyperplane_w(cell16, 0.0);
+        require(s_oct0.watertight && s_oct0.euler_chi == 2, "16-Cell w=0 slice must be watertight chi=2");
+        require(s_oct0.vertices.size() == 6 && s_oct0.num_edges == 12 && s_oct0.faces.size() == 8,
+                "16-Cell w=0 slice must be an octahedron (6,12,8)");
+        require(std::abs(s_oct0.surface_area - 4.0 * std::sqrt(3.0)) < 1e-12 &&
+                    std::abs(s_oct0.volume - 4.0 / 3.0) < 1e-12,
+                "16-Cell w=0 octahedron area/volume mismatch");
+
+        // Unrotated 16-Cell sliced at w=0.5 -> Scaled Octahedron (scale=0.5, area=sqrt(3), vol=1/6)
+        const PolyhedronSlice3D s_oct5 = slice_hyperplane_w(cell16, 0.5);
+        require(s_oct5.watertight && s_oct5.euler_chi == 2, "16-Cell w=0.5 slice must be watertight chi=2");
+        require(std::abs(s_oct5.surface_area - std::sqrt(3.0)) < 1e-12 &&
+                    std::abs(s_oct5.volume - 1.0 / 6.0) < 1e-12,
+                "16-Cell w=0.5 octahedron area/volume mismatch");
+
+        // 6-plane rotated 16-Cell sliced at w=0 -> convex 3-polyhedron chi=2
+        const Polytope4D cell16_rot = rotate_polytope4d(cell16, rotor);
+        const PolyhedronSlice3D s_c16_rot = slice_hyperplane_w(cell16_rot, 0.1);
+        require(s_c16_rot.watertight && s_c16_rot.euler_chi == 2 && s_c16_rot.volume > 0.1,
+                "Rotated 16-Cell slice must be watertight with chi=2");
+
+        std::cout << "[Spissitude C++23] 4D Ana-Kata Polytope Slicer OK: SO4_norm_drift=" << max_norm_drift
+                  << " | Tesseract(rot,w=0.25): V=" << s_gen.vertices.size()
+                  << " E=" << s_gen.num_edges << " F=" << s_gen.faces.size()
+                  << " chi=" << s_gen.euler_chi << " vol=" << s_gen.volume
+                  << " | 16-Cell(rot,w=0.1): V=" << s_c16_rot.vertices.size()
+                  << " E=" << s_c16_rot.num_edges << " F=" << s_c16_rot.faces.size()
+                  << " chi=" << s_c16_rot.euler_chi << " vol=" << s_c16_rot.volume << "\n";
     }
 
     return 0;

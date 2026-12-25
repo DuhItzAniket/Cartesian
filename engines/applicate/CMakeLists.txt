@@ -17,3 +17,8 @@ add_executable(bench_physics src/bench_physics.cpp)
 target_link_libraries(bench_physics PRIVATE cartesian_applicate cartesian_spissitude cartesian_implicate_rt)
 target_compile_options(bench_physics PRIVATE -O3 -Wall -Wextra)
 
+add_executable(bench_wave10 src/bench_wave10.cpp)
+target_link_libraries(bench_wave10 PRIVATE cartesian_applicate cartesian_spissitude)
+target_compile_options(bench_wave10 PRIVATE -O3 -Wall -Wextra)
+
+

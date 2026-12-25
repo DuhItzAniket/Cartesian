@@ -596,4 +596,292 @@ impl Tape {
         out.push_str(&format!("    return r{};\n}}\n", self.output_reg));
         out
     }
+
+    /// Mode 5: Compile register-allocated SSA tape into branch-free Generalized Interval
+    /// Arithmetic WebGPU WGSL (`vec2<f32>` storing conservative outward `[lo, hi]` bounds).
+    ///
+    /// Emits strictly branch-free WGSL (using `min`/`max`/`select`, zero `if`/`else`
+    /// control-flow divergence across GPU lanes) with outward 1-ULP `f32` safety widening
+    /// for certified zero-set pruning on WebGPU compute/fragment shaders.
+    pub fn emit_wgsl_interval(&self, fn_name: &str) -> String {
+        let mut out = String::new();
+        out.push_str("// Cartesian Abscissa — Branch-Free Generalized Interval Arithmetic WGSL\n");
+        out.push_str("const IV_INF: f32 = 3.4028234e38f;\n");
+        out.push_str("const IV_EPS: f32 = 1.1920929e-7f;\n\n");
+
+        out.push_str("fn iv_widen(v: vec2<f32>) -> vec2<f32> {\n");
+        out.push_str("    let d = max(abs(v), vec2<f32>(1.0f)) * IV_EPS;\n");
+        out.push_str("    return vec2<f32>(v.x - d.x, v.y + d.y);\n");
+        out.push_str("}\n\n");
+
+        out.push_str("fn iv_add(a: vec2<f32>, b: vec2<f32>) -> vec2<f32> {\n");
+        out.push_str("    return iv_widen(a + b);\n");
+        out.push_str("}\n\n");
+
+        out.push_str("fn iv_sub(a: vec2<f32>, b: vec2<f32>) -> vec2<f32> {\n");
+        out.push_str("    return iv_widen(vec2<f32>(a.x - b.y, a.y - b.x));\n");
+        out.push_str("}\n\n");
+
+        out.push_str("fn iv_neg(a: vec2<f32>) -> vec2<f32> {\n");
+        out.push_str("    return vec2<f32>(-a.y, -a.x);\n");
+        out.push_str("}\n\n");
+
+        out.push_str("fn iv_mul(a: vec2<f32>, b: vec2<f32>) -> vec2<f32> {\n");
+        out.push_str("    let p0 = a.x * b.x;\n");
+        out.push_str("    let p1 = a.x * b.y;\n");
+        out.push_str("    let p2 = a.y * b.x;\n");
+        out.push_str("    let p3 = a.y * b.y;\n");
+        out.push_str("    return iv_widen(vec2<f32>(min(min(p0, p1), min(p2, p3)), max(max(p0, p1), max(p2, p3))));\n");
+        out.push_str("}\n\n");
+
+        out.push_str("fn iv_sq(a: vec2<f32>) -> vec2<f32> {\n");
+        out.push_str("    let s0 = a.x * a.x;\n");
+        out.push_str("    let s1 = a.y * a.y;\n");
+        out.push_str("    let crosses = (a.x <= 0.0f) && (a.y >= 0.0f);\n");
+        out.push_str("    let lo = select(min(s0, s1), 0.0f, crosses);\n");
+        out.push_str("    let hi = max(s0, s1);\n");
+        out.push_str("    return vec2<f32>(max(0.0f, lo - max(lo, 1.0f) * IV_EPS), hi + max(hi, 1.0f) * IV_EPS);\n");
+        out.push_str("}\n\n");
+
+        out.push_str("fn iv_abs(a: vec2<f32>) -> vec2<f32> {\n");
+        out.push_str("    let a0 = abs(a.x);\n");
+        out.push_str("    let a1 = abs(a.y);\n");
+        out.push_str("    let crosses = (a.x <= 0.0f) && (a.y >= 0.0f);\n");
+        out.push_str("    return vec2<f32>(select(min(a0, a1), 0.0f, crosses), max(a0, a1));\n");
+        out.push_str("}\n\n");
+
+        out.push_str("fn iv_min(a: vec2<f32>, b: vec2<f32>) -> vec2<f32> {\n");
+        out.push_str("    return min(a, b);\n");
+        out.push_str("}\n\n");
+
+        out.push_str("fn iv_max(a: vec2<f32>, b: vec2<f32>) -> vec2<f32> {\n");
+        out.push_str("    return max(a, b);\n");
+        out.push_str("}\n\n");
+
+        out.push_str("fn iv_div(a: vec2<f32>, b: vec2<f32>) -> vec2<f32> {\n");
+        out.push_str("    let safe = (b.x > 0.0f) || (b.y < 0.0f);\n");
+        out.push_str("    let inv_b = vec2<f32>(1.0f / select(1.0f, b.y, safe), 1.0f / select(1.0f, b.x, safe));\n");
+        out.push_str("    return select(vec2<f32>(-IV_INF, IV_INF), iv_mul(a, inv_b), safe);\n");
+        out.push_str("}\n\n");
+
+        out.push_str("fn iv_sqrt(a: vec2<f32>) -> vec2<f32> {\n");
+        out.push_str("    let ok = a.y >= 0.0f;\n");
+        out.push_str("    let r = iv_widen(vec2<f32>(sqrt(max(a.x, 0.0f)), sqrt(max(a.y, 0.0f))));\n");
+        out.push_str("    return select(vec2<f32>(-IV_INF, IV_INF), vec2<f32>(max(0.0f, r.x), r.y), ok);\n");
+        out.push_str("}\n\n");
+
+        let params = self
+            .var_names
+            .iter()
+            .map(|v| format!("{}: vec2<f32>", v))
+            .collect::<Vec<_>>()
+            .join(", ");
+        out.push_str(&format!("fn {}({}) -> vec2<f32> {{\n", fn_name, params));
+        for ins in &self.instrs {
+            let d = ins.dst;
+            let a = ins.src_a;
+            let b = ins.src_b;
+            let rhs = match ins.op {
+                0 => self.var_names[ins.imm_idx as usize].clone(),
+                1 => {
+                    let c = self.consts[ins.imm_idx as usize] as f32;
+                    format!("vec2<f32>({:.8}f, {:.8}f)", c, c)
+                }
+                2 => format!("iv_add(r{}, r{})", a, b),
+                3 => format!("iv_sub(r{}, r{})", a, b),
+                4 => format!("iv_mul(r{}, r{})", a, b),
+                5 => format!("iv_div(r{}, r{})", a, b),
+                6 => "vec2<f32>(-IV_INF, IV_INF)".to_string(),
+                7 => format!("iv_min(r{}, r{})", a, b),
+                8 => format!("iv_max(r{}, r{})", a, b),
+                9 => format!("iv_neg(r{})", a),
+                10 | 11 => "vec2<f32>(-1.0f, 1.0f)".to_string(),
+                12 => format!("iv_widen(vec2<f32>(exp(r{}.x), exp(r{}.y)))", a, a),
+                13 => format!(
+                    "select(vec2<f32>(-IV_INF, IV_INF), iv_widen(vec2<f32>(log(max(r{a}.x, 1.0e-38f)), log(max(r{a}.y, 1.0e-38f)))), r{a}.x > 0.0f)",
+                    a = a
+                ),
+                14 => format!("iv_sqrt(r{})", a),
+                15 => format!("iv_abs(r{})", a),
+                16 => format!("iv_sq(r{})", a),
+                _ => "vec2<f32>(-IV_INF, IV_INF)".to_string(),
+            };
+            out.push_str(&format!("    let r{}: vec2<f32> = {};\n", d, rhs));
+        }
+        out.push_str(&format!("    return r{};\n}}\n", self.output_reg));
+        out
+    }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn iv_f32_widen(lo: f32, hi: f32) -> (f32, f32) {
+        const EPS: f32 = 1.1920929e-7;
+        let dl = lo.abs().max(1.0) * EPS;
+        let dh = hi.abs().max(1.0) * EPS;
+        (lo - dl, hi + dh)
+    }
+
+    /// Reference f32 mirror of the emitted WGSL branch-free interval operations.
+    fn eval_wgsl_interval_mirror(tape: &Tape, inputs: &[(f32, f32)]) -> (f32, f32) {
+        let mut regs = vec![(0.0f32, 0.0f32); tape.num_regs as usize];
+        for ins in &tape.instrs {
+            let a = regs[ins.src_a as usize];
+            let b = regs[ins.src_b as usize];
+            regs[ins.dst as usize] = match ins.op {
+                0 => inputs[ins.imm_idx as usize],
+                1 => {
+                    let c = tape.consts[ins.imm_idx as usize] as f32;
+                    (c, c)
+                }
+                2 => iv_f32_widen(a.0 + b.0, a.1 + b.1),
+                3 => iv_f32_widen(a.0 - b.1, a.1 - b.0),
+                4 => {
+                    let p0 = a.0 * b.0;
+                    let p1 = a.0 * b.1;
+                    let p2 = a.1 * b.0;
+                    let p3 = a.1 * b.1;
+                    iv_f32_widen(p0.min(p1).min(p2.min(p3)), p0.max(p1).max(p2.max(p3)))
+                }
+                7 => (a.0.min(b.0), a.1.min(b.1)),
+                8 => (a.0.max(b.0), a.1.max(b.1)),
+                9 => (-a.1, -a.0),
+                15 => {
+                    let crosses = a.0 <= 0.0 && a.1 >= 0.0;
+                    let lo = if crosses { 0.0 } else { a.0.abs().min(a.1.abs()) };
+                    (lo, a.0.abs().max(a.1.abs()))
+                }
+                16 => {
+                    const EPS: f32 = 1.1920929e-7;
+                    let s0 = a.0 * a.0;
+                    let s1 = a.1 * a.1;
+                    let crosses = a.0 <= 0.0 && a.1 >= 0.0;
+                    let lo = if crosses { 0.0 } else { s0.min(s1) };
+                    let hi = s0.max(s1);
+                    ((lo - lo.max(1.0) * EPS).max(0.0), hi + hi.max(1.0) * EPS)
+                }
+                _ => (-3.4028234e38, 3.4028234e38),
+            };
+        }
+        regs[tape.output_reg as usize]
+    }
+
+    #[test]
+    fn wgsl_interval_codegen_is_branch_free_and_syntactically_valid() {
+        // Exercises all 8 core interval ops: Add, Sub, Mul, Neg, Square, Abs, Min, Max
+        let x = Expr::var("x");
+        let y = Expr::var("y");
+        let csg_box = Expr::binary(
+            BinOp::Max,
+            Expr::sub(Expr::unary(UnaryOp::Abs, x.clone()), Expr::num(1.0)),
+            Expr::sub(Expr::unary(UnaryOp::Abs, y.clone()), Expr::num(1.0)),
+        );
+        let circle = Expr::sub(
+            Expr::add(Expr::sq(x.clone()), Expr::sq(y.clone())),
+            Expr::num(2.0),
+        );
+        let cross = Expr::neg(Expr::mul(x, y));
+        let expr = Expr::binary(BinOp::Min, csg_box, Expr::add(circle, cross));
+
+        let tape = Tape::compile(&expr, &["x", "y"]);
+        let wgsl = tape.emit_wgsl_interval("eval_scene_iv");
+
+        // 1. Strictly branch-free (no `if` or `else` control flow in generated WGSL)
+        assert!(!wgsl.contains("if "), "WGSL interval codegen must be branch-free");
+        assert!(!wgsl.contains("else"), "WGSL interval codegen must be branch-free");
+
+        // 2. Balanced braces & required signature / helpers / op calls
+        let opens = wgsl.chars().filter(|&c| c == '{').count();
+        let closes = wgsl.chars().filter(|&c| c == '}').count();
+        assert_eq!(opens, closes);
+        assert!(wgsl.contains("fn eval_scene_iv(x: vec2<f32>, y: vec2<f32>) -> vec2<f32>"));
+        for op_fn in ["iv_add(", "iv_sub(", "iv_mul(", "iv_neg(", "iv_sq(", "iv_abs(", "iv_min(", "iv_max("] {
+            assert!(wgsl.contains(op_fn), "Missing expected WGSL interval call: {}", op_fn);
+        }
+
+        // 3. SSA register ordering inside the generated kernel
+        let kernel = wgsl
+            .split("fn eval_scene_iv")
+            .nth(1)
+            .expect("missing eval_scene_iv body");
+        assert!(kernel.contains(&format!("return r{};", tape.output_reg)));
+        for r in 0..tape.num_regs {
+            assert!(
+                kernel.contains(&format!("let r{}: vec2<f32> =", r)),
+                "Missing SSA definition for r{}",
+                r
+            );
+        }
+
+        // 4. Outward inclusion soundness against f64 Tape::eval_interval & interior sample points
+        let boxes = [
+            ((-1.5f32, -0.5f32), (-1.5f32, -0.5f32)),
+            ((-0.25f32, 0.75f32), (-0.5f32, 0.5f32)),
+            ((1.2f32, 2.0f32), (0.8f32, 1.6f32)),
+        ];
+        for (bx, by) in boxes {
+            let (wg_lo, wg_hi) = eval_wgsl_interval_mirror(&tape, &[bx, by]);
+            assert!(wg_lo <= wg_hi, "Invalid inverted interval [{}, {}]", wg_lo, wg_hi);
+            let (iv64, _) = tape.eval_interval(&[
+                Interval::new(bx.0 as f64, bx.1 as f64),
+                Interval::new(by.0 as f64, by.1 as f64),
+            ]);
+            // f32 outward-widened WGSL interval must conservatively enclose the f64 interval
+            assert!(
+                (wg_lo as f64) <= iv64.lo + 1e-5 && (wg_hi as f64) >= iv64.hi - 1e-5,
+                "WGSL interval [{}, {}] failed to enclose f64 interval [{}, {}]",
+                wg_lo,
+                wg_hi,
+                iv64.lo,
+                iv64.hi
+            );
+            // Every interior sample point must lie strictly inside [wg_lo, wg_hi]
+            for ix in 0..=8 {
+                let tx = ix as f64 / 8.0;
+                let sx = bx.0 as f64 + tx * (bx.1 as f64 - bx.0 as f64);
+                for iy in 0..=8 {
+                    let ty = iy as f64 / 8.0;
+                    let sy = by.0 as f64 + ty * (by.1 as f64 - by.0 as f64);
+                    let val = tape.eval_scalar(&[sx, sy]);
+                    assert!(
+                        (wg_lo as f64) <= val && val <= (wg_hi as f64),
+                        "Sample f({}, {}) = {} escaped WGSL interval [{}, {}]",
+                        sx,
+                        sy,
+                        val,
+                        wg_lo,
+                        wg_hi
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn wgsl_interval_double_root_circle_zero_exclusion() {
+        // Classic zero-sign-change curve (x^2 + y^2 - 9)^2 = 0
+        let x = Expr::var("x");
+        let y = Expr::var("y");
+        let expr = Expr::sq(Expr::sub(Expr::add(Expr::sq(x), Expr::sq(y)), Expr::num(9.0)));
+        let tape = Tape::compile(&expr, &["x", "y"]);
+        let wgsl = tape.emit_wgsl_interval("double_root_circle_iv");
+        assert!(wgsl.contains("iv_sq("));
+        assert!(!wgsl.contains("if "));
+
+        // Tile strictly inside the circle: [0, 1] x [0, 1] -> x^2 + y^2 <= 2 < 9 -> strictly > 0
+        let (lo_in, _) = eval_wgsl_interval_mirror(&tape, &[(0.0, 1.0), (0.0, 1.0)]);
+        assert!(lo_in > 0.0, "Interior tile should be certified root-free (lo={})", lo_in);
+
+        // Tile straddling the radius-3 boundary: [2.5, 3.5] x [-0.5, 0.5] -> must contain 0
+        let (lo_on, hi_on) = eval_wgsl_interval_mirror(&tape, &[(2.5, 3.5), (-0.5, 0.5)]);
+        assert!(
+            lo_on <= 0.0 && hi_on >= 0.0,
+            "Boundary tile must contain 0 (got [{}, {}])",
+            lo_on,
+            hi_on
+        );
+    }
+}
+
