@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="980" height="476" viewBox="0 0 980 476" role="img" aria-label="NVIDIA L4 CartesiaNet v0 vs v1 Scaling and Maxwell/Kerr/Mesh3D Precision">
-  <title>NVIDIA L4 CartesiaNet v0 vs v1 Scaling and Maxwell/Kerr/Mesh3D Precision</title>
-  <desc>Panel A compares v0 (20k) vs v1 (200k regularized) CartesiaNet validation loss and token accuracy on NVIDIA L4; Panel B shows Maxwell Yee-FDTD, rotating Kerr geodesics, 3D Marching Tetrahedra, and Complex Analysis precision.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="476" viewBox="0 0 980 476" role="img" aria-label="NVIDIA L4 CartesiaNet v0 vs v1 vs v2 Scaling and Maxwell/Kerr/Mesh3D Precision">
+  <title>NVIDIA L4 CartesiaNet v0 vs v1 vs v2 Scaling and Maxwell/Kerr/Mesh3D Precision</title>
+  <desc>Panel A compares v0 (20k aliased), v1 (200k aliased), and v2 (300k task-disambiguated) CartesiaNet validation loss and token accuracy on NVIDIA L4; Panel B shows Maxwell Yee-FDTD, rotating Kerr geodesics, 3D Marching Tetrahedra, and Complex Analysis precision.</desc>
   <style>
     text { font-family: 'DejaVu Sans', 'Helvetica Neue', Arial, sans-serif; fill: #111827; }
     .fig-title { font-size: 16px; font-weight: 700; }
@@ -13,10 +13,10 @@
     .badge-text { font-size: 10px; font-weight: 600; }
   </style>
   <rect x="0" y="0" width="980" height="476" fill="#FFFFFF"/>
-  <text x="24" y="28" class="fig-title">Figure 5. Controlled L4 Scaling (v0 20k vs. v1 200k Regularized) &amp; Extended Physics Precision</text>
-  <text x="24" y="45" class="fig-sub">Identical 35.28M-param CartesiaNet (35,275,776 params, NVIDIA L4 bf16): v0 (20k, drop 0.05) vs. v1 (200k, drop 0.15, wd 0.05) &amp; C++23/Rust invariants</text>
+  <text x="24" y="28" class="fig-title">Figure 5. Controlled 3-Point L4 Scaling (v0 20k &#8594; v1 200k &#8594; v2 300k) &amp; Extended Physics Precision</text>
+  <text x="24" y="45" class="fig-sub">Identical 35.28M-param CartesiaNet (35,275,776 params, NVIDIA L4 bf16): v0 (20k) vs. v1 (200k) vs. v2 (300k disambiguated) &amp; C++23/Rust invariants</text>
   <rect x="66" y="82" width="370" height="285" fill="#FAFBFC" stroke="#D1D5DB" stroke-width="1"/>
-  <text x="24" y="72" class="panel-title">(a) L4 Scaling: v0 (20k) Overfit vs. v1 (200k Regularized)</text>
+  <text x="24" y="72" class="panel-title">(a) L4 Scaling: v0 (20k) &#8594; v1 (200k) &#8594; v2 (300k Disambig.)</text>
   <line x1="66" y1="367.00" x2="436" y2="367.00" stroke="#E5E7EB" stroke-width="1"/>
   <text x="59" y="371.00" text-anchor="end" class="tick-label">0.00</text>
   <line x1="66" y1="310.00" x2="436" y2="310.00" stroke="#E5E7EB" stroke-width="1"/>
@@ -37,49 +37,57 @@
   <text x="443" y="86.00" text-anchor="start" class="tick-label" style="fill:#009E73;">100%</text>
   <line x1="66.00" y1="82" x2="66.00" y2="367" stroke="#E5E7EB" stroke-width="1"/>
   <text x="66.00" y="383" text-anchor="middle" class="tick-label">0</text>
-  <line x1="140.00" y1="82" x2="140.00" y2="367" stroke="#E5E7EB" stroke-width="1"/>
-  <text x="140.00" y="383" text-anchor="middle" class="tick-label">5k</text>
-  <line x1="214.00" y1="82" x2="214.00" y2="367" stroke="#E5E7EB" stroke-width="1"/>
-  <text x="214.00" y="383" text-anchor="middle" class="tick-label">10k</text>
-  <line x1="288.00" y1="82" x2="288.00" y2="367" stroke="#E5E7EB" stroke-width="1"/>
-  <text x="288.00" y="383" text-anchor="middle" class="tick-label">15k</text>
-  <line x1="362.00" y1="82" x2="362.00" y2="367" stroke="#E5E7EB" stroke-width="1"/>
-  <text x="362.00" y="383" text-anchor="middle" class="tick-label">20k</text>
+  <line x1="127.67" y1="82" x2="127.67" y2="367" stroke="#E5E7EB" stroke-width="1"/>
+  <text x="127.67" y="383" text-anchor="middle" class="tick-label">5k</text>
+  <line x1="189.33" y1="82" x2="189.33" y2="367" stroke="#E5E7EB" stroke-width="1"/>
+  <text x="189.33" y="383" text-anchor="middle" class="tick-label">10k</text>
+  <line x1="251.00" y1="82" x2="251.00" y2="367" stroke="#E5E7EB" stroke-width="1"/>
+  <text x="251.00" y="383" text-anchor="middle" class="tick-label">15k</text>
+  <line x1="312.67" y1="82" x2="312.67" y2="367" stroke="#E5E7EB" stroke-width="1"/>
+  <text x="312.67" y="383" text-anchor="middle" class="tick-label">20k</text>
+  <line x1="374.33" y1="82" x2="374.33" y2="367" stroke="#E5E7EB" stroke-width="1"/>
+  <text x="374.33" y="383" text-anchor="middle" class="tick-label">25k</text>
   <line x1="436.00" y1="82" x2="436.00" y2="367" stroke="#E5E7EB" stroke-width="1"/>
-  <text x="436.00" y="383" text-anchor="middle" class="tick-label">25k</text>
-  <text x="251.0" y="401" text-anchor="middle" class="axis-label">Training Step (v0: 20k steps; v1: 25k steps, 200k samples)</text>
+  <text x="436.00" y="383" text-anchor="middle" class="tick-label">30k</text>
+  <text x="251.0" y="401" text-anchor="middle" class="axis-label">Training Step (v0: 20k; v1: 25k; v2: 30k disambiguated)</text>
   <text x="18" y="224.5" text-anchor="middle" class="axis-label" transform="rotate(-90 18 224.5)">Cross-Entropy Loss</text>
-  <text x="482" y="224.5" text-anchor="middle" class="axis-label" style="fill:#009E73;" transform="rotate(90 482 224.5)">v1 Val Token Accuracy (%)</text>
-  <polyline points="73.40,269.86 80.80,282.28 88.20,287.18 95.60,283.21 103.00,263.83 110.40,244.21 117.80,227.95 125.20,216.26 132.60,207.75 140.00,200.61 147.40,197.16 154.80,190.81 162.20,186.32 169.60,183.20 177.00,178.46 184.40,175.98 191.80,173.26 199.20,168.55 206.60,163.91 214.00,161.61 221.40,158.12 228.80,156.67 236.20,154.25 243.60,152.94 251.00,146.65 258.40,144.37 265.80,142.04 273.20,138.69 280.60,137.57 288.00,132.73 295.40,130.09 302.80,127.40 310.20,123.75 317.60,121.67 325.00,119.34 332.40,118.27 339.80,115.52 347.20,114.22 354.60,112.11 362.00,109.16" fill="none" stroke="#D55E00" stroke-width="2.2" stroke-dasharray="6,3" stroke-linejoin="round"/>
-  <rect x="84.60" y="283.58" width="7.20" height="7.20" fill="#D55E00" stroke="#FFFFFF" stroke-width="1.3"/>
-  <rect x="358.20" y="105.36" width="7.60" height="7.60" fill="#D55E00" stroke="#FFFFFF" stroke-width="1.3"/>
-  <text x="362.00" y="100.16" text-anchor="middle" class="val-label" style="fill:#D55E00;">v0: 1.809</text>
-  <polyline points="73.40,247.27 80.80,271.43 88.20,284.22 95.60,291.12 103.00,297.22 110.40,298.51 117.80,300.38 125.20,307.16 132.60,304.31 140.00,307.42 147.40,309.70 154.80,312.44 162.20,315.87 169.60,309.37 177.00,312.85 184.40,313.53 191.80,317.28 199.20,317.10 206.60,316.63 214.00,317.01 221.40,317.17 228.80,317.11 236.20,320.36 243.60,320.17 251.00,322.70 258.40,323.24 265.80,324.61 436.00,337.27" fill="none" stroke="#56B4E9" stroke-width="1.8" stroke-dasharray="3,2" stroke-linejoin="round"/>
-  <circle cx="436.00" cy="337.27" r="3.20" fill="#56B4E9" stroke="#FFFFFF" stroke-width="1.3"/>
-  <text x="430.00" y="351.27" text-anchor="end" class="val-label" style="fill:#4B5563;">train 0.209</text>
-  <polyline points="73.40,252.44 80.80,275.79 88.20,285.05 95.60,292.44 103.00,296.13 110.40,299.18 117.80,302.65 125.20,304.78 132.60,306.59 140.00,307.58 147.40,309.06 154.80,310.26 162.20,311.74 169.60,311.98 177.00,312.92 184.40,312.98 191.80,314.45 199.20,315.73 206.60,315.46 214.00,316.46 221.40,317.67 228.80,318.09 236.20,318.56 243.60,318.72 251.00,319.53 258.40,319.98 265.80,320.03 399.00,324.84 436.00,324.29" fill="none" stroke="#0072B2" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
-  <circle cx="73.40" cy="252.44" r="3.60" fill="#0072B2" stroke="#FFFFFF" stroke-width="1.3"/>
-  <circle cx="399.00" cy="324.84" r="3.90" fill="#0072B2" stroke="#FFFFFF" stroke-width="1.3"/>
-  <circle cx="399.00" cy="324.84" r="7.5" fill="none" stroke="#E69F00" stroke-width="1.8"/>
-  <circle cx="436.00" cy="324.29" r="3.60" fill="#0072B2" stroke="#FFFFFF" stroke-width="1.3"/>
-  <text x="395.00" y="312.84" text-anchor="end" class="val-label" style="fill:#0072B2;">v1 best: 0.296 (@22.5k)</text>
-  <polyline points="73.40,209.11 80.80,196.00 88.20,189.16 95.60,182.89 103.00,177.76 110.40,174.34 117.80,170.35 125.20,167.50 132.60,165.79 140.00,164.08 147.40,162.37 154.80,160.66 162.20,158.95 169.60,158.95 177.00,157.24 184.40,156.67 191.80,154.96 199.20,153.82 206.60,153.82 214.00,152.68 221.40,150.97 228.80,150.40 236.20,149.26 243.60,149.26 251.00,148.12 258.40,146.98 265.80,146.98 436.00,136.72" fill="none" stroke="#009E73" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
-  <polygon points="73.40,204.61 77.90,209.11 73.40,213.61 68.90,209.11" fill="#009E73" stroke="#FFFFFF" stroke-width="1.3"/>
-  <polygon points="436.00,131.84 440.88,136.72 436.00,141.59 431.12,136.72" fill="#009E73" stroke="#FFFFFF" stroke-width="1.3"/>
-  <text x="79.40" y="202.11" text-anchor="start" class="val-label" style="fill:#009E73;">77.7%</text>
-  <text x="430.00" y="128.72" text-anchor="end" class="val-label" style="fill:#009E73;">90.4%</text>
-  <rect x="180" y="212" width="244" height="44" rx="4" fill="#EFF6FF" stroke="#0072B2" stroke-width="1"/>
-  <text x="302" y="230" text-anchor="middle" class="badge-text" style="fill:#0072B2;">&#8722;47.2% best val | &#8722;83.4% final val</text>
-  <text x="302" y="247" text-anchor="middle" class="tick-label" style="fill:#4B5563;">Beam overlap: 56.4% &#8594; 85.9% | Exact match: 11.0&#215;</text>
+  <text x="482" y="224.5" text-anchor="middle" class="axis-label" style="fill:#009E73;" transform="rotate(90 482 224.5)">Val Token Accuracy (%)</text>
+  <polyline points="72.17,269.86 78.33,282.28 84.50,287.18 90.67,283.21 96.83,263.83 103.00,244.21 109.17,227.95 115.33,216.26 121.50,207.75 127.67,200.61 133.83,197.16 140.00,190.81 146.17,186.32 152.33,183.20 158.50,178.46 164.67,175.98 170.83,173.26 177.00,168.55 183.17,163.91 189.33,161.61 195.50,158.12 201.67,156.67 207.83,154.25 214.00,152.94 220.17,146.65 226.33,144.37 232.50,142.04 238.67,138.69 244.83,137.57 251.00,132.73 257.17,130.09 263.33,127.40 269.50,123.75 275.67,121.67 281.83,119.34 288.00,118.27 294.17,115.52 300.33,114.22 306.50,112.11 312.67,109.16" fill="none" stroke="#D55E00" stroke-width="2.2" stroke-dasharray="6,3" stroke-linejoin="round"/>
+  <rect x="81.00" y="283.68" width="7.00" height="7.00" fill="#D55E00" stroke="#FFFFFF" stroke-width="1.3"/>
+  <rect x="308.87" y="105.36" width="7.60" height="7.60" fill="#D55E00" stroke="#FFFFFF" stroke-width="1.3"/>
+  <text x="312.67" y="100.16" text-anchor="middle" class="val-label" style="fill:#D55E00;">v0: 1.809</text>
+  <polyline points="72.17,247.27 78.33,271.43 84.50,284.22 90.67,291.12 96.83,297.22 103.00,298.51 109.17,300.38 115.33,307.16 121.50,304.31 127.67,307.42 133.83,309.70 140.00,312.44 146.17,315.87 152.33,309.37 158.50,312.85 164.67,313.53 170.83,317.28 177.00,317.10 183.17,316.63 189.33,317.01 195.50,317.17 201.67,317.11 207.83,320.36 214.00,320.17 220.17,322.70 226.33,323.24 232.50,324.61 374.33,337.27" fill="none" stroke="#56B4E9" stroke-width="1.7" stroke-dasharray="3,2" stroke-linejoin="round"/>
+  <circle cx="374.33" cy="337.27" r="3.00" fill="#56B4E9" stroke="#FFFFFF" stroke-width="1.3"/>
+  <polyline points="72.17,252.44 78.33,275.79 84.50,285.05 90.67,292.44 96.83,296.13 103.00,299.18 109.17,302.65 115.33,304.78 121.50,306.59 127.67,307.58 133.83,309.06 140.00,310.26 146.17,311.74 152.33,311.98 158.50,312.92 164.67,312.98 170.83,314.45 177.00,315.73 183.17,315.46 189.33,316.46 195.50,317.67 201.67,318.09 207.83,318.56 214.00,318.72 220.17,319.53 226.33,319.98 232.50,320.03 343.50,324.84 374.33,324.29" fill="none" stroke="#0072B2" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="72.17" cy="252.44" r="3.40" fill="#0072B2" stroke="#FFFFFF" stroke-width="1.3"/>
+  <circle cx="343.50" cy="324.84" r="3.80" fill="#0072B2" stroke="#FFFFFF" stroke-width="1.3"/>
+  <circle cx="374.33" cy="324.29" r="3.50" fill="#0072B2" stroke="#FFFFFF" stroke-width="1.3"/>
+  <text x="339.50" y="313.84" text-anchor="end" class="val-label" style="fill:#0072B2;">v1: 0.296</text>
+  <line x1="374.33" y1="324.29" x2="436.00" y2="330.00" stroke="#CC79A7" stroke-width="1.5" stroke-dasharray="3,2"/>
+  <circle cx="436.00" cy="337.87" r="3.10" fill="#56B4E9" stroke="#FFFFFF" stroke-width="1.3"/>
+  <polygon points="436.00,324.50 441.50,330.00 436.00,335.50 430.50,330.00" fill="#CC79A7" stroke="#FFFFFF" stroke-width="1.3"/>
+  <circle cx="436.00" cy="330.00" r="7.5" fill="none" stroke="#E69F00" stroke-width="1.8"/>
+  <text x="430.00" y="318.00" text-anchor="end" class="val-label" style="fill:#CC79A7;">v2: 0.260</text>
+  <text x="430.00" y="351.87" text-anchor="end" class="val-label" style="fill:#4B5563;">train 0.204</text>
+  <polyline points="72.17,209.11 78.33,196.00 84.50,189.16 90.67,182.89 96.83,177.76 103.00,174.34 109.17,170.35 115.33,167.50 121.50,165.79 127.67,164.08 133.83,162.37 140.00,160.66 146.17,158.95 152.33,158.95 158.50,157.24 164.67,156.67 170.83,154.96 177.00,153.82 183.17,153.82 189.33,152.68 195.50,150.97 201.67,150.40 207.83,149.26 214.00,149.26 220.17,148.12 226.33,146.98 232.50,146.98 374.33,136.72" fill="none" stroke="#009E73" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+  <line x1="374.33" y1="136.72" x2="436.00" y2="131.46" stroke="#009E73" stroke-width="1.6" stroke-dasharray="3,2"/>
+  <polygon points="72.17,204.73 76.54,209.11 72.17,213.48 67.79,209.11" fill="#009E73" stroke="#FFFFFF" stroke-width="1.3"/>
+  <polygon points="374.33,132.22 378.83,136.72 374.33,141.22 369.83,136.72" fill="#009E73" stroke="#FFFFFF" stroke-width="1.3"/>
+  <polygon points="436.00,126.21 441.25,131.46 436.00,136.71 430.75,131.46" fill="#009E73" stroke="#FFFFFF" stroke-width="1.3"/>
+  <text x="78.17" y="202.11" text-anchor="start" class="val-label" style="fill:#009E73;">77.7%</text>
+  <text x="430.00" y="123.46" text-anchor="end" class="val-label" style="fill:#009E73;">v2: 91.3%</text>
+  <rect x="158" y="210" width="268" height="44" rx="4" fill="#EFF6FF" stroke="#0072B2" stroke-width="1"/>
+  <text x="292" y="228" text-anchor="middle" class="badge-text" style="fill:#0072B2;">v0&#8594;v1&#8594;v2 val: 1.809&#8594;0.300&#8594;0.260 (&#8722;85.7%)</text>
+  <text x="292" y="245" text-anchor="middle" class="tick-label" style="fill:#4B5563;">tok_acc: 83.5&#8594;90.4&#8594;91.3% | SymDiff EM +12.5 pp</text>
   <rect x="66" y="411" width="370" height="46" rx="4" fill="#FFFFFF" stroke="#D1D5DB" stroke-width="1"/>
   <line x1="74" y1="425" x2="92" y2="425" stroke="#D55E00" stroke-width="2.2" stroke-dasharray="5,2"/>
   <text x="97" y="429" class="legend-text">v0 Val (20k)</text>
-  <line x1="178" y1="425" x2="196" y2="425" stroke="#0072B2" stroke-width="2.4"/>
-  <text x="201" y="429" class="legend-text">v1 Val (200k)</text>
-  <line x1="290" y1="425" x2="308" y2="425" stroke="#56B4E9" stroke-width="1.8" stroke-dasharray="3,2"/>
-  <text x="313" y="429" class="legend-text">v1 Train</text>
+  <line x1="174" y1="425" x2="192" y2="425" stroke="#0072B2" stroke-width="2.4"/>
+  <text x="197" y="429" class="legend-text">v1 Val (200k)</text>
+  <polygon points="290.00,420.25 294.75,425.00 290.00,429.75 285.25,425.00" fill="#CC79A7" stroke="#FFFFFF" stroke-width="1.3"/>
+  <text x="300" y="429" class="legend-text">v2 @30k (300k)</text>
   <line x1="74" y1="445" x2="92" y2="445" stroke="#009E73" stroke-width="2.2"/>
-  <text x="97" y="449" class="legend-text">v1 Token Acc (90.4%) | O(1) Validity 100% | C++23 .ctsn (265t)</text>
+  <text x="97" y="449" class="legend-text">Val Tok Acc (v1&#8594;v2) | O(1) Valid 100% | C++23 .ctsn (10.61&#215;)</text>
   <rect x="665" y="82" width="290" height="285" fill="#FAFBFC" stroke="#D1D5DB" stroke-width="1"/>
   <text x="515" y="72" class="panel-title">(b) Maxwell Yee-FDTD, Kerr GR, Mesh3D &amp; Complex Precision</text>
   <line x1="665.00" y1="82" x2="665.00" y2="367" stroke="#E5E7EB" stroke-width="1"/>

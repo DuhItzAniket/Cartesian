@@ -1135,7 +1135,8 @@ DecodeResult CartesiaNetRuntime::greedy_decode(
 
         for (uint32_t step = 0; step < capped_new && !state.done; ++step) {
             std::vector<float> logits = decode_step_cached(cur_tok, cur_pos, cache, /*compute_logits=*/true);
-            const int32_t remaining_budget = static_cast<int32_t>(capped_new - step);
+            // Reserve 1 token for final <EOS>, matching Python tokenizer.get_valid_token_mask semantics.
+            const int32_t remaining_budget = static_cast<int32_t>(capped_new - step) - 1;
             GrammarTokenizer::apply_grammar_mask(logits, state, remaining_budget);
 
             uint32_t best_id = GrammarTokenizer::kPadId;
@@ -1155,7 +1156,8 @@ DecodeResult CartesiaNetRuntime::greedy_decode(
     } else {
         for (uint32_t step = 0; step < capped_new && !state.done; ++step) {
             std::vector<float> logits = decode_last_logits(tokens, memory, num_points);
-            const int32_t remaining_budget = static_cast<int32_t>(capped_new - step);
+            // Reserve 1 token for final <EOS>, matching Python tokenizer.get_valid_token_mask semantics.
+            const int32_t remaining_budget = static_cast<int32_t>(capped_new - step) - 1;
             GrammarTokenizer::apply_grammar_mask(logits, state, remaining_budget);
 
             uint32_t best_id = GrammarTokenizer::kPadId;
