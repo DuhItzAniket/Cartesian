@@ -178,6 +178,10 @@ public:
         uint32_t num_numeric_dims = 2,
         uint32_t num_fourier_bands = 8);
 
+    /// Configure portable std::thread worker count for INT8 GEMV (default 1).
+    void set_num_threads(uint32_t n) noexcept { num_threads_ = (n == 0) ? 1u : n; }
+    [[nodiscard]] uint32_t num_threads() const noexcept { return num_threads_; }
+
     /// Quantize all 2D projection weight matrices to per-row symmetric INT8 + FP32 scale.
     void quantize_weights_int8();
     [[nodiscard]] bool has_int8_weights() const noexcept { return !quantized_i8_.empty(); }
@@ -250,6 +254,7 @@ private:
     CtsnConfig cfg_{};
     uint32_t num_numeric_dims_ = 2;
     uint32_t num_fourier_bands_ = 8;
+    uint32_t num_threads_ = 1;
     std::vector<std::string> tensor_order_;
     std::unordered_map<std::string, TensorF32> tensors_;
     std::unordered_map<std::string, QuantizedTensorI8> quantized_i8_;
