@@ -2,15 +2,20 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cmath>
+#include <condition_variable>
 #include <cstring>
 #include <fstream>
+#include <functional>
 #include <limits>
+#include <mutex>
 #include <numeric>
 #include <random>
 #include <sstream>
 #include <stdexcept>
+#include <thread>
 
 namespace cartesian::implicate {
 
@@ -123,6 +128,127 @@ void linear_forward(
     }
 }
 
+/// Lightweight persistent std::thread pool for row-partitioned GEMV (zero external deps).
+/// Uses brief atomic spin-wait before condvar sleep to achieve sub-microsecond barrier latency.
+class RowThreadPool {
+public:
+    static RowThreadPool& instance() {
+        static RowThreadPool pool;
+        return pool;
+    }
+
+    void ensure_workers(uint32_t total_threads) {
+        const size_t need_workers = (total_threads > 1) ? static_cast<size_t>(total_threads - 1) : 0;
+        std::lock_guard<std::mutex> lk(mu_);
+        while (workers_.size() < need_workers) {
+            const size_t wid = workers_.size();
+            workers_.emplace_back([this, wid]() { worker_loop(wid); });
+        }
+    }
+
+    template <typename Fn>
+    void parallel_rows(size_t total_rows, uint32_t num_threads, Fn&& fn) {
+        const uint32_t hw = std::max<uint32_t>(1u, num_threads);
+        if (hw <= 1 || total_rows < 64) {
+            fn(0, total_rows);
+            return;
+        }
+        ensure_workers(hw);
+
+        const size_t n_chunks = std::min<size_t>(hw, total_rows / 32);
+        if (n_chunks <= 1) {
+            fn(0, total_rows);
+            return;
+        }
+
+        const size_t active_workers = n_chunks - 1;
+        const size_t chunk_sz = (total_rows + n_chunks - 1) / n_chunks;
+        std::function<void(size_t, size_t)> task_fn = [&](size_t r0, size_t r1) { fn(r0, r1); };
+
+        current_task_ = &task_fn;
+        current_total_ = total_rows;
+        current_chunk_ = chunk_sz;
+        current_active_ = active_workers;
+        remaining_.store(active_workers, std::memory_order_release);
+        generation_.fetch_add(1, std::memory_order_release);
+        if (sleeping_workers_.load(std::memory_order_acquire) > 0) {
+            std::lock_guard<std::mutex> lk(mu_);
+            cv_work_.notify_all();
+        }
+
+        // Calling thread executes chunk 0 immediately
+        const size_t c0_end = std::min(total_rows, chunk_sz);
+        if (c0_end > 0) {
+            fn(0, c0_end);
+        }
+
+        // Spin briefly for workers to complete chunks 1..active_workers
+        while (remaining_.load(std::memory_order_acquire) != 0) {
+            // Busy-wait on active short GEMV chunks (<50 us)
+        }
+    }
+
+    ~RowThreadPool() {
+        {
+            std::lock_guard<std::mutex> lk(mu_);
+            stop_.store(true, std::memory_order_release);
+            generation_.fetch_add(1, std::memory_order_release);
+        }
+        cv_work_.notify_all();
+        for (std::thread& t : workers_) {
+            if (t.joinable()) t.join();
+        }
+    }
+
+private:
+    RowThreadPool() = default;
+
+    void worker_loop(size_t wid) {
+        uint64_t seen_gen = 0;
+        for (;;) {
+            // Brief spin to catch back-to-back GEMV calls without futex sleep/wake latency
+            uint64_t g = generation_.load(std::memory_order_acquire);
+            for (int spin = 0; g == seen_gen && spin < 20000; ++spin) {
+                if (stop_.load(std::memory_order_relaxed)) return;
+                g = generation_.load(std::memory_order_acquire);
+            }
+            if (g == seen_gen) {
+                std::unique_lock<std::mutex> lk(mu_);
+                sleeping_workers_.fetch_add(1, std::memory_order_acq_rel);
+                cv_work_.wait(lk, [&]() {
+                    return stop_.load(std::memory_order_acquire) ||
+                           generation_.load(std::memory_order_acquire) != seen_gen;
+                });
+                sleeping_workers_.fetch_sub(1, std::memory_order_acq_rel);
+                g = generation_.load(std::memory_order_acquire);
+            }
+            if (stop_.load(std::memory_order_acquire)) return;
+            seen_gen = g;
+
+            if (wid < current_active_) {
+                const size_t r0 = (wid + 1) * current_chunk_;
+                const size_t r1 = std::min(current_total_, r0 + current_chunk_);
+                if (r0 < r1 && current_task_) {
+                    (*current_task_)(r0, r1);
+                }
+                remaining_.fetch_sub(1, std::memory_order_release);
+            }
+        }
+    }
+
+    std::mutex mu_;
+    std::condition_variable cv_work_;
+    std::vector<std::thread> workers_;
+    std::function<void(size_t, size_t)>* current_task_ = nullptr;
+    size_t current_total_ = 0;
+    size_t current_chunk_ = 0;
+    size_t current_active_ = 0;
+    std::atomic<size_t> remaining_{0};
+    std::atomic<size_t> sleeping_workers_{0};
+    std::atomic<uint64_t> generation_{0};
+    std::atomic<bool> stop_{false};
+};
+
 /// Per-row symmetric INT8 weight + dynamic per-token INT8 activation GEMV (int32 accumulation):
 ///   out[t, o] = (x_scale * w_scale[row_offset + o]) * sum_i (qx[i] * qw[row_offset + o, i]) + bias[o].
 void linear_forward_i8(
@@ -133,7 +259,8 @@ void linear_forward_i8(
     float* out,
     size_t seq_len,
     size_t in_dim,
-    size_t out_dim) noexcept {
+    size_t out_dim,
+    uint32_t num_threads = 1) {
     const int8_t* wbase = qw.data.data() + row_offset * in_dim;
     const float* sbase = qw.scales.data() + row_offset;
     std::vector<int8_t> qx(in_dim);
@@ -154,13 +281,21 @@ void linear_forward_i8(
 
         float* orow = out + t * out_dim;
         const int8_t* qxp = qx.data();
-        for (size_t o = 0; o < out_dim; ++o) {
-            const int8_t* wr = wbase + o * in_dim;
-            int32_t acc = 0;
-            for (size_t i = 0; i < in_dim; ++i) {
-                acc += static_cast<int32_t>(qxp[i]) * static_cast<int32_t>(wr[i]);
+        auto compute_range = [&](size_t r0, size_t r1) {
+            for (size_t o = r0; o < r1; ++o) {
+                const int8_t* wr = wbase + o * in_dim;
+                int32_t acc = 0;
+                for (size_t i = 0; i < in_dim; ++i) {
+                    acc += static_cast<int32_t>(qxp[i]) * static_cast<int32_t>(wr[i]);
+                }
+                orow[o] = static_cast<float>(acc) * (x_scale * sbase[o]) + (bias ? bias[o] : 0.0f);
             }
-            orow[o] = static_cast<float>(acc) * (x_scale * sbase[o]) + (bias ? bias[o] : 0.0f);
+        };
+
+        if (num_threads > 1 && out_dim * in_dim >= 400000) {
+            RowThreadPool::instance().parallel_rows(out_dim, num_threads, compute_range);
+        } else {
+            compute_range(0, out_dim);
         }
     }
 }
@@ -174,13 +309,44 @@ void ffn_gelu_i8(
     float* out,
     size_t seq_len,
     size_t d_model,
-    size_t d_ff) {
+    size_t d_ff,
+    uint32_t num_threads = 1) {
     std::vector<float> hidden(seq_len * d_ff);
-    linear_forward_i8(x, w1, 0, b1, hidden.data(), seq_len, d_model, d_ff);
+    linear_forward_i8(x, w1, 0, b1, hidden.data(), seq_len, d_model, d_ff, num_threads);
     for (float& v : hidden) {
         v = gelu_exact(v);
     }
-    linear_forward_i8(hidden.data(), w2, 0, b2, out, seq_len, d_ff, d_model);
+    linear_forward_i8(hidden.data(), w2, 0, b2, out, seq_len, d_ff, d_model, num_threads);
+}
+
+/// Thread-parallel FP32 linear forward for large encoder matmuls (`seq_len * in_dim * out_dim >= 500000`).
+void linear_forward_mt(
+    const float* x,
+    const float* weight,
+    const float* bias,
+    float* out,
+    size_t seq_len,
+    size_t in_dim,
+    size_t out_dim,
+    uint32_t num_threads) {
+    if (num_threads <= 1 || seq_len * in_dim * out_dim < 500000) {
+        linear_forward(x, weight, bias, out, seq_len, in_dim, out_dim);
+        return;
+    }
+    RowThreadPool::instance().parallel_rows(out_dim, num_threads, [&](size_t r0, size_t r1) {
+        for (size_t t = 0; t < seq_len; ++t) {
+            const float* xr = x + t * in_dim;
+            float* orow = out + t * out_dim;
+            for (size_t o = r0; o < r1; ++o) {
+                const float* wr = weight + o * in_dim;
+                float acc = bias ? bias[o] : 0.0f;
+                for (size_t i = 0; i < in_dim; ++i) {
+                    acc += xr[i] * wr[i];
+                }
+                orow[o] = acc;
+            }
+        }
+    });
 }
 
 /// Multi-Head Attention supporting both self-attention (causal or bidirectional) and cross-attention.
@@ -198,7 +364,8 @@ void multihead_attention(
     float* out,
     size_t d_model,
     size_t n_heads,
-    bool causal) {
+    bool causal,
+    uint32_t num_threads = 1) {
     const size_t head_dim = d_model / n_heads;
     const float scale = 1.0f / std::sqrt(static_cast<float>(head_dim));
 
@@ -206,9 +373,9 @@ void multihead_attention(
     std::vector<float> k_proj(kv_len * d_model);
     std::vector<float> v_proj(kv_len * d_model);
 
-    linear_forward(query, in_proj_w, in_proj_b, q_proj.data(), q_len, d_model, d_model);
-    linear_forward(kv, in_proj_w + d_model * d_model, in_proj_b + d_model, k_proj.data(), kv_len, d_model, d_model);
-    linear_forward(kv, in_proj_w + 2 * d_model * d_model, in_proj_b + 2 * d_model, v_proj.data(), kv_len, d_model, d_model);
+    linear_forward_mt(query, in_proj_w, in_proj_b, q_proj.data(), q_len, d_model, d_model, num_threads);
+    linear_forward_mt(kv, in_proj_w + d_model * d_model, in_proj_b + d_model, k_proj.data(), kv_len, d_model, d_model, num_threads);
+    linear_forward_mt(kv, in_proj_w + 2 * d_model * d_model, in_proj_b + 2 * d_model, v_proj.data(), kv_len, d_model, d_model, num_threads);
 
     std::vector<float> ctx(q_len * d_model, 0.0f);
     std::vector<float> scores(kv_len, 0.0f);
@@ -252,7 +419,7 @@ void multihead_attention(
         }
     }
 
-    linear_forward(ctx.data(), out_proj_w, out_proj_b, out, q_len, d_model, d_model);
+    linear_forward_mt(ctx.data(), out_proj_w, out_proj_b, out, q_len, d_model, d_model, num_threads);
 }
 
 /// Single-query multi-head attention against pre-projected K/V buffers `[kv_len, d_model]`.
@@ -324,13 +491,14 @@ void ffn_gelu(
     float* out,
     size_t seq_len,
     size_t d_model,
-    size_t d_ff) {
+    size_t d_ff,
+    uint32_t num_threads = 1) {
     std::vector<float> hidden(seq_len * d_ff);
-    linear_forward(x, w1, b1, hidden.data(), seq_len, d_model, d_ff);
+    linear_forward_mt(x, w1, b1, hidden.data(), seq_len, d_model, d_ff, num_threads);
     for (float& v : hidden) {
         v = gelu_exact(v);
     }
-    linear_forward(hidden.data(), w2, b2, out, seq_len, d_ff, d_model);
+    linear_forward_mt(hidden.data(), w2, b2, out, seq_len, d_ff, d_model, num_threads);
 }
 
 void add_inplace(std::vector<float>& dst, const std::vector<float>& src) noexcept {
@@ -926,7 +1094,7 @@ std::vector<float> CartesiaNetRuntime::encode_points(
         multihead_attention(
             norm_buf.data(), num_points, norm_buf.data(), num_points,
             aiw.data.data(), aib.data.data(), aow.data.data(), aob.data.data(),
-            sub_out.data(), d_model, cfg_.n_heads, false);
+            sub_out.data(), d_model, cfg_.n_heads, false, num_threads_);
         add_inplace(x, sub_out);
 
         const auto& n2w = require_tensor(p + "norm2.weight");
@@ -939,7 +1107,7 @@ std::vector<float> CartesiaNetRuntime::encode_points(
         layer_norm(x.data(), n2w.data.data(), n2b.data.data(), norm_buf.data(), num_points, d_model);
         ffn_gelu(
             norm_buf.data(), l1w.data.data(), l1b.data.data(), l2w.data.data(), l2b.data.data(),
-            sub_out.data(), num_points, d_model, cfg_.d_ff);
+            sub_out.data(), num_points, d_model, cfg_.d_ff, num_threads_);
         add_inplace(x, sub_out);
     }
 
@@ -1072,10 +1240,10 @@ DecoderKVCache CartesiaNetRuntime::init_kv_cache(
             const auto& qciw = require_qtensor(p + "multihead_attn.in_proj_weight");
             linear_forward_i8(
                 memory.data(), qciw, d_model, cib.data.data() + d_model,
-                lc.cross_k.data(), mem_len, d_model, d_model);
+                lc.cross_k.data(), mem_len, d_model, d_model, num_threads_);
             linear_forward_i8(
                 memory.data(), qciw, 2 * d_model, cib.data.data() + 2 * d_model,
-                lc.cross_v.data(), mem_len, d_model, d_model);
+                lc.cross_v.data(), mem_len, d_model, d_model, num_threads_);
         } else {
             const auto& ciw = require_tensor(p + "multihead_attn.in_proj_weight");
             linear_forward(
@@ -1336,7 +1504,7 @@ std::vector<float> CartesiaNetRuntime::decode_step_cached_int8(
                 }
             }
         }
-        linear_forward_i8(ctx_scratch.data(), qow, 0, ob, sub_out.data(), 1, d_model, d_model);
+        linear_forward_i8(ctx_scratch.data(), qow, 0, ob, sub_out.data(), 1, d_model, d_model, num_threads_);
     };
 
     for (uint32_t i = 0; i < cfg_.dec_layers; ++i) {
@@ -1353,9 +1521,9 @@ std::vector<float> CartesiaNetRuntime::decode_step_cached_int8(
             const auto& aob = require_tensor(p + "self_attn.out_proj.bias");
 
             layer_norm(x.data(), n1w.data.data(), n1b.data.data(), norm_buf.data(), 1, d_model);
-            linear_forward_i8(norm_buf.data(), qaiw, 0, aib.data.data(), q_proj.data(), 1, d_model, d_model);
-            linear_forward_i8(norm_buf.data(), qaiw, d_model, aib.data.data() + d_model, k_step.data(), 1, d_model, d_model);
-            linear_forward_i8(norm_buf.data(), qaiw, 2 * d_model, aib.data.data() + 2 * d_model, v_step.data(), 1, d_model, d_model);
+            linear_forward_i8(norm_buf.data(), qaiw, 0, aib.data.data(), q_proj.data(), 1, d_model, d_model, num_threads_);
+            linear_forward_i8(norm_buf.data(), qaiw, d_model, aib.data.data() + d_model, k_step.data(), 1, d_model, d_model, num_threads_);
+            linear_forward_i8(norm_buf.data(), qaiw, 2 * d_model, aib.data.data() + 2 * d_model, v_step.data(), 1, d_model, d_model, num_threads_);
 
             lc.self_k.insert(lc.self_k.end(), k_step.begin(), k_step.end());
             lc.self_v.insert(lc.self_v.end(), v_step.begin(), v_step.end());
@@ -1374,7 +1542,7 @@ std::vector<float> CartesiaNetRuntime::decode_step_cached_int8(
             const auto& cob = require_tensor(p + "multihead_attn.out_proj.bias");
 
             layer_norm(x.data(), n2w.data.data(), n2b.data.data(), norm_buf.data(), 1, d_model);
-            linear_forward_i8(norm_buf.data(), qciw, 0, cib.data.data(), q_proj.data(), 1, d_model, d_model);
+            linear_forward_i8(norm_buf.data(), qciw, 0, cib.data.data(), q_proj.data(), 1, d_model, d_model, num_threads_);
 
             mha_i8_out(q_proj.data(), lc.cross_k.data(), lc.cross_v.data(), cache.mem_len, qcow, cob.data.data());
             add_inplace(x, sub_out);
@@ -1390,7 +1558,7 @@ std::vector<float> CartesiaNetRuntime::decode_step_cached_int8(
             const auto& l2b = require_tensor(p + "linear2.bias");
 
             layer_norm(x.data(), n3w.data.data(), n3b.data.data(), norm_buf.data(), 1, d_model);
-            ffn_gelu_i8(norm_buf.data(), ql1w, l1b.data.data(), ql2w, l2b.data.data(), sub_out.data(), 1, d_model, cfg_.d_ff);
+            ffn_gelu_i8(norm_buf.data(), ql1w, l1b.data.data(), ql2w, l2b.data.data(), sub_out.data(), 1, d_model, cfg_.d_ff, num_threads_);
             add_inplace(x, sub_out);
         }
     }
@@ -1409,7 +1577,7 @@ std::vector<float> CartesiaNetRuntime::decode_step_cached_int8(
     const QuantizedTensorI8& qhead = qlm ? *qlm : require_qtensor("tok_emb.weight");
 
     std::vector<float> logits(cfg_.vocab_size);
-    linear_forward_i8(last_norm.data(), qhead, 0, nullptr, logits.data(), 1, d_model, cfg_.vocab_size);
+    linear_forward_i8(last_norm.data(), qhead, 0, nullptr, logits.data(), 1, d_model, cfg_.vocab_size, num_threads_);
     return logits;
 }
 

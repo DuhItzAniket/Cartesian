@@ -1,9 +1,12 @@
+find_package(Threads REQUIRED)
+
 add_library(cartesian_implicate_rt STATIC
     src/implicate_rt.cpp
 )
 target_include_directories(cartesian_implicate_rt PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
+target_link_libraries(cartesian_implicate_rt PUBLIC Threads::Threads)
 target_compile_options(cartesian_implicate_rt PRIVATE -O3 -Wall -Wextra)
 
 if(CARTESIAN_BUILD_TESTS)

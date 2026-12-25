@@ -23,16 +23,23 @@ int main(int argc, char** argv) {
     // Optional cross-language .ctsn verification modes:
     //   ./test_implicate_rt --load <path.ctsn>
     //   ./test_implicate_rt --bench-kv <path.ctsn>
-    //   ./test_implicate_rt --bench-int8 <path.ctsn>
-    //   ./test_implicate_rt --bench-beam <path.ctsn>
-    if (argc == 3 &&
+    //   ./test_implicate_rt --bench-int8 <path.ctsn> [--threads N]
+    //   ./test_implicate_rt --bench-beam <path.ctsn> [--threads N]
+    //   ./test_implicate_rt --bench-mt <path.ctsn> [--threads N]
+    if ((argc == 3 || argc == 5) &&
         (std::string(argv[1]) == "--load" ||
          std::string(argv[1]) == "--bench-kv" ||
          std::string(argv[1]) == "--bench-int8" ||
-         std::string(argv[1]) == "--bench-beam")) {
+         std::string(argv[1]) == "--bench-beam" ||
+         std::string(argv[1]) == "--bench-mt")) {
         const std::string mode = argv[1];
         const std::string path = argv[2];
+        uint32_t threads = 1;
+        if (argc == 5 && std::string(argv[3]) == "--threads") {
+            threads = static_cast<uint32_t>(std::max(1, std::atoi(argv[4])));
+        }
         auto rt = CartesiaNetRuntime::load_ctsn(path);
+        rt.set_num_threads(threads);
         const size_t n_pts = 16;
         const uint32_t dims = rt.num_numeric_dims();
         std::vector<float> pts(n_pts * dims, 0.0f);
@@ -42,6 +49,66 @@ int main(int argc, char** argv) {
             if (dims > 1) {
                 pts[i * dims + 1] = std::sin(x) + 0.5f * x * x;
             }
+        }
+
+        if (mode == "--bench-mt") {
+            const uint32_t mt_threads = (threads > 1) ? threads : 4u;
+            rt.quantize_weights_int8();
+
+            rt.set_num_threads(1);
+            const auto g_t1 = rt.greedy_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, 24, true, true);
+            const auto b_t1 = rt.beam_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, 3, 24, true);
+
+            rt.set_num_threads(mt_threads);
+            const auto g_tn = rt.greedy_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, 24, true, true);
+            const auto b_tn = rt.beam_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, 3, 24, true);
+
+            // Bit-exact logit check (threads=1 vs threads=N)
+            const auto mem = rt.encode_points(pts, n_pts);
+            rt.set_num_threads(1);
+            auto c1 = rt.init_kv_cache(mem, n_pts, true);
+            (void)rt.decode_step_cached_int8(GrammarTokenizer::kBosId, 0, c1, false);
+            const auto l1 = rt.decode_step_cached_int8(GrammarTokenizer::kTaskDataReg, 1, c1, true);
+
+            rt.set_num_threads(mt_threads);
+            auto cn = rt.init_kv_cache(mem, n_pts, true);
+            (void)rt.decode_step_cached_int8(GrammarTokenizer::kBosId, 0, cn, false);
+            const auto ln = rt.decode_step_cached_int8(GrammarTokenizer::kTaskDataReg, 1, cn, true);
+
+            float max_diff = 0.0f;
+            for (size_t i = 0; i < l1.size(); ++i) {
+                max_diff = std::max(max_diff, std::abs(l1[i] - ln[i]));
+            }
+            const bool g_same = (g_t1.token_ids == g_tn.token_ids);
+            const bool b_same = (b_t1.token_ids == b_tn.token_ids);
+            const double g_speedup = g_t1.elapsed_ms / std::max(g_tn.elapsed_ms, 1e-6);
+            const double b_speedup = b_t1.elapsed_ms / std::max(b_tn.elapsed_ms, 1e-6);
+            const double g_tok_s_1 = 1000.0 / std::max(g_t1.ms_per_token, 1e-6);
+            const double g_tok_s_n = 1000.0 / std::max(g_tn.ms_per_token, 1e-6);
+            const double b_tok_s_1 = 1000.0 / std::max(b_t1.ms_per_token, 1e-6);
+            const double b_tok_s_n = 1000.0 / std::max(b_tn.ms_per_token, 1e-6);
+
+            std::cout << "[Implicate-RT MT-INT8-Bench] path=" << path
+                      << " d_model=" << rt.config().d_model
+                      << " tensors=" << rt.num_tensors()
+                      << " threads=" << mt_threads
+                      << " greedy_t1_ms=" << g_t1.elapsed_ms
+                      << " greedy_tn_ms=" << g_tn.elapsed_ms
+                      << " greedy_t1_tok_s=" << g_tok_s_1
+                      << " greedy_tn_tok_s=" << g_tok_s_n
+                      << " greedy_speedup=" << g_speedup
+                      << " beam3_t1_ms=" << b_t1.elapsed_ms
+                      << " beam3_tn_ms=" << b_tn.elapsed_ms
+                      << " beam3_t1_tok_s=" << b_tok_s_1
+                      << " beam3_tn_tok_s=" << b_tok_s_n
+                      << " beam3_speedup=" << b_speedup
+                      << " max_abs_logit_diff=" << max_diff
+                      << " tokens_identical=" << (g_same && b_same)
+                      << " valid_ast=" << (g_tn.valid_ast && b_tn.valid_ast) << "\n";
+            require(max_diff == 0.0f, "Multi-threaded INT8 logits differed from single-threaded");
+            require(g_same && b_same, "Multi-threaded INT8 token sequence differed from single-threaded");
+            require(g_tn.valid_ast && b_tn.valid_ast, "Multi-threaded INT8 produced invalid AST");
+            return 0;
         }
 
         if (mode == "--load") {
@@ -371,6 +438,37 @@ int main(int argc, char** argv) {
                   << "x, cos_sim=" << cos_sim
                   << ", b3_fp32_ms=" << b3_fp32.elapsed_ms
                   << ", b3_int8_ms=" << b3_int8.elapsed_ms << ")\n";
+
+        // 6. Verify bit-exact multi-threaded (threads=4) vs single-threaded (threads=1) INT8 GEMV
+        CtsnConfig cfg_mt = cfg;
+        cfg_mt.d_model = 128;
+        cfg_mt.d_ff = 256;
+        cfg_mt.enc_layers = 1;
+        cfg_mt.dec_layers = 1;
+        auto rt_mt = CartesiaNetRuntime::create_seeded(cfg_mt, 2027, 2, 8);
+        rt_mt.quantize_weights_int8();
+        const auto mem_mt = rt_mt.encode_points(pts, n_pts);
+
+        rt_mt.set_num_threads(1);
+        const auto g_t1 = rt_mt.greedy_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, 16, true, true);
+        auto c_t1 = rt_mt.init_kv_cache(mem_mt, n_pts, true);
+        (void)rt_mt.decode_step_cached_int8(GrammarTokenizer::kBosId, 0, c_t1, false);
+        const auto l_t1 = rt_mt.decode_step_cached_int8(GrammarTokenizer::kTaskDataReg, 1, c_t1, true);
+
+        rt_mt.set_num_threads(4);
+        const auto g_t4 = rt_mt.greedy_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, 16, true, true);
+        auto c_t4 = rt_mt.init_kv_cache(mem_mt, n_pts, true);
+        (void)rt_mt.decode_step_cached_int8(GrammarTokenizer::kBosId, 0, c_t4, false);
+        const auto l_t4 = rt_mt.decode_step_cached_int8(GrammarTokenizer::kTaskDataReg, 1, c_t4, true);
+
+        float mt_max_diff = 0.0f;
+        for (size_t i = 0; i < l_t1.size(); ++i) {
+            mt_max_diff = std::max(mt_max_diff, std::abs(l_t1[i] - l_t4[i]));
+        }
+        require(mt_max_diff == 0.0f, "Multi-threaded INT8 logits differed from single-threaded");
+        require(g_t1.token_ids == g_t4.token_ids, "Multi-threaded INT8 tokens differed from single-threaded");
+        std::cout << "[Implicate-RT C++23] Multi-thread INT8 parity OK (threads=1 vs 4, max_abs_logit_diff="
+                  << mt_max_diff << ", tokens_identical=1)\n";
     }
 
     return 0;
