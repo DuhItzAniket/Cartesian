@@ -75,13 +75,17 @@ if nn is not None:
                 batch_first=True,
                 norm_first=True,
             )
-            self.num_encoder = nn.TransformerEncoder(enc_layer, num_layers=cfg.enc_layers)
+            self.num_encoder = nn.TransformerEncoder(
+                enc_layer, num_layers=cfg.enc_layers, enable_nested_tensor=False
+            )
 
             # Modality 2: Lightweight Conv-Patch Visual/Field Stem (64x64 -> 8x8 = 64 tokens)
             self.vis_stem = nn.Conv2d(1, cfg.d_model, kernel_size=cfg.patch_size, stride=cfg.patch_size)
             num_patches = (cfg.raster_size // cfg.patch_size) ** 2
             self.vis_pos = nn.Parameter(torch.randn(1, num_patches, cfg.d_model) * 0.02)
-            self.vis_encoder = nn.TransformerEncoder(enc_layer, num_layers=max(2, cfg.enc_layers // 2))
+            self.vis_encoder = nn.TransformerEncoder(
+                enc_layer, num_layers=max(2, cfg.enc_layers // 2), enable_nested_tensor=False
+            )
 
             # Modality 3: Symbolic AST Decoder
             self.tok_emb = nn.Embedding(cfg.vocab_size, cfg.d_model)
