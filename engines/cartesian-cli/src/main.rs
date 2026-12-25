@@ -96,6 +96,8 @@ fn verify_in_lean_axioma(cert_text: &str) -> Result<String, String> {
 fn run_export_dataset(args: &[String]) {
     let mut num_samples: usize = 1000;
     let mut out_path = String::from("/tmp/cartesian_rust_dataset.jsonl");
+    let mut out_dir: Option<String> = None;
+    let mut num_shards: usize = 1;
     let mut seed: u64 = 0xCA7E_51A4_2026_0013;
     let mut json_summary = false;
 
@@ -108,6 +110,14 @@ fn run_export_dataset(args: &[String]) {
             }
             "--out" if i + 1 < args.len() => {
                 out_path = args[i + 1].clone();
+                i += 2;
+            }
+            "--out-dir" if i + 1 < args.len() => {
+                out_dir = Some(args[i + 1].clone());
+                i += 2;
+            }
+            "--shards" if i + 1 < args.len() => {
+                num_shards = args[i + 1].parse().expect("invalid --shards integer");
                 i += 2;
             }
             "--seed" if i + 1 < args.len() => {
@@ -125,13 +135,50 @@ fn run_export_dataset(args: &[String]) {
         }
     }
 
-    let file = std::fs::File::create(&out_path).expect("failed to create output JSONL file");
-    let mut writer = std::io::BufWriter::with_capacity(256 * 1024, file);
     let mut generator = DatasetGenerator::new(DatasetGenConfig {
         seed,
         num_points: 64,
         ..DatasetGenConfig::default()
     });
+
+    if let Some(dir_str) = out_dir {
+        let dir_path = std::path::Path::new(&dir_str);
+        let stats = generator
+            .export_sharded_dataset(num_samples, num_shards, dir_path)
+            .expect("failed to export sharded dataset");
+        if json_summary {
+            println!(
+                "{{\n  \"num_samples\": {},\n  \"num_shards\": {},\n  \"disambiguate_tasks\": true,\n  \"explicit_1d\": {},\n  \"implicit_2d\": {},\n  \"symbolic_diff\": {},\n  \"total_bytes\": {},\n  \"total_mb\": {:.4},\n  \"elapsed_secs\": {:.6},\n  \"samples_per_sec\": {:.2},\n  \"projected_1m_secs\": {:.2},\n  \"projected_10m_secs\": {:.2}\n}}",
+                stats.num_samples,
+                stats.num_shards,
+                stats.explicit_1d,
+                stats.implicit_2d,
+                stats.symbolic_diff,
+                stats.total_bytes,
+                (stats.total_bytes as f64) / (1024.0 * 1024.0),
+                stats.elapsed_secs,
+                stats.samples_per_sec,
+                stats.projected_1m_secs,
+                stats.projected_10m_secs
+            );
+        } else {
+            println!(
+                "[abscissa] exported {} disambiguated samples across {} shards -> {} ({:.2} MB) in {:.3}s ({:.1} samples/s | proj 1M: {:.1}s, 10M: {:.1}s)",
+                stats.num_samples,
+                stats.num_shards,
+                dir_str,
+                (stats.total_bytes as f64) / (1024.0 * 1024.0),
+                stats.elapsed_secs,
+                stats.samples_per_sec,
+                stats.projected_1m_secs,
+                stats.projected_10m_secs
+            );
+        }
+        return;
+    }
+
+    let file = std::fs::File::create(&out_path).expect("failed to create output JSONL file");
+    let mut writer = std::io::BufWriter::with_capacity(256 * 1024, file);
     let stats = generator
         .export_jsonl_dataset(num_samples, &mut writer)
         .expect("failed to export dataset");

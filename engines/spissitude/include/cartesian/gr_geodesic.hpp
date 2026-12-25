@@ -502,4 +502,216 @@ struct LightDeflectionResult {
     };
 }
 
+struct MultiOrbitPrecessionResult {
+    uint32_t orbits_completed = 0;
+    double mean_precession_rad = 0.0;
+    double max_orbit_spread_rad = 0.0;
+    double einstein_1pn_rad = 0.0;
+    double rel_error_vs_einstein = 0.0;
+    double max_norm_drift = 0.0;
+    double max_energy_drift = 0.0;
+    double max_angular_momentum_drift = 0.0;
+    uint64_t steps_executed = 0;
+};
+
+/// Integrate a bound eccentric Schwarzschild timelike orbit over `num_orbits` radial periods,
+/// locating every successive perihelion via 3-point quadratic interpolation of r(tau) and phi(tau).
+[[nodiscard]] inline MultiOrbitPrecessionResult measure_multi_orbit_precession(
+    const SchwarzschildMetric& metric,
+    double r_perihelion,
+    double r_aphelion,
+    uint32_t num_orbits,
+    double dtau,
+    uint64_t max_steps) {
+    if (num_orbits == 0) {
+        throw std::invalid_argument("measure_multi_orbit_precession requires num_orbits >= 1");
+    }
+    GeodesicState s = make_bound_timelike(metric, r_perihelion, r_aphelion);
+    const GeodesicInvariants inv0 = compute_invariants(metric, s);
+
+    double max_norm_drift = std::abs(inv0.norm + 1.0);
+    double max_e_drift = 0.0;
+    double max_l_drift = 0.0;
+
+    bool passed_aphelion = false;
+    double last_peri_phi = s.phi;
+    double sum_dphi = 0.0;
+    double min_dphi = 1e30;
+    double max_dphi = -1e30;
+    uint32_t orbits = 0;
+
+    GeodesicState prev2 = s;
+    GeodesicState prev1 = s;
+    bool pending_quad = false;
+    GeodesicState q_m{}, q_0{};
+
+    uint64_t steps_done = 0;
+    for (uint64_t step = 1; step <= max_steps && orbits < num_orbits; ++step) {
+        const GeodesicState curr = rk4_step(metric, prev1, dtau);
+        steps_done = step;
+
+        const GeodesicInvariants inv = compute_invariants(metric, curr);
+        max_norm_drift = std::max(max_norm_drift, std::abs(inv.norm + 1.0));
+        max_e_drift = std::max(max_e_drift, std::abs(inv.energy - inv0.energy));
+        max_l_drift = std::max(max_l_drift, std::abs(inv.angular_momentum - inv0.angular_momentum));
+
+        if (pending_quad) {
+            // 3-point quadratic vertex interpolation around local minimum q_0
+            const double ym = q_m.r;
+            const double y0 = q_0.r;
+            const double yp = curr.r;
+            const double denom = 2.0 * (ym - 2.0 * y0 + yp);
+            const double u = (std::abs(denom) > 1e-18) ? std::clamp((ym - yp) / denom, -0.5, 0.5) : 0.0;
+            const double phi_p = 0.5 * u * (u - 1.0) * q_m.phi +
+                                 (1.0 - u * u) * q_0.phi +
+                                 0.5 * u * (u + 1.0) * curr.phi;
+            const double orbit_prec = (phi_p - last_peri_phi) - 2.0 * std::numbers::pi;
+            last_peri_phi = phi_p;
+            sum_dphi += orbit_prec;
+            min_dphi = std::min(min_dphi, orbit_prec);
+            max_dphi = std::max(max_dphi, orbit_prec);
+            ++orbits;
+            passed_aphelion = false;
+            pending_quad = false;
+        }
+
+        if (prev1.ur > 0.0 && curr.ur <= 0.0) {
+            passed_aphelion = true;
+        }
+        if (passed_aphelion && prev1.ur < 0.0 && curr.ur >= 0.0) {
+            if (prev1.r <= curr.r && step >= 2) {
+                // prev1 is the discrete minimum; interpolate immediately using (prev2, prev1, curr)
+                const double ym = prev2.r;
+                const double y0 = prev1.r;
+                const double yp = curr.r;
+                const double denom = 2.0 * (ym - 2.0 * y0 + yp);
+                const double u = (std::abs(denom) > 1e-18) ? std::clamp((ym - yp) / denom, -0.5, 0.5) : 0.0;
+                const double phi_p = 0.5 * u * (u - 1.0) * prev2.phi +
+                                     (1.0 - u * u) * prev1.phi +
+                                     0.5 * u * (u + 1.0) * curr.phi;
+                const double orbit_prec = (phi_p - last_peri_phi) - 2.0 * std::numbers::pi;
+                last_peri_phi = phi_p;
+                sum_dphi += orbit_prec;
+                min_dphi = std::min(min_dphi, orbit_prec);
+                max_dphi = std::max(max_dphi, orbit_prec);
+                ++orbits;
+                passed_aphelion = false;
+            } else {
+                // curr is the discrete minimum; wait one step for right neighbor
+                q_m = prev1;
+                q_0 = curr;
+                pending_quad = true;
+            }
+        }
+
+        prev2 = prev1;
+        prev1 = curr;
+    }
+
+    const double einstein = einstein_perihelion_precession(metric, r_perihelion, r_aphelion);
+    const double mean_prec = (orbits > 0) ? (sum_dphi / static_cast<double>(orbits)) : 0.0;
+    const double spread = (orbits > 1) ? (max_dphi - min_dphi) : 0.0;
+
+    return MultiOrbitPrecessionResult{
+        .orbits_completed = orbits,
+        .mean_precession_rad = mean_prec,
+        .max_orbit_spread_rad = spread,
+        .einstein_1pn_rad = einstein,
+        .rel_error_vs_einstein = std::abs(mean_prec - einstein) / einstein,
+        .max_norm_drift = max_norm_drift,
+        .max_energy_drift = max_e_drift,
+        .max_angular_momentum_drift = max_l_drift,
+        .steps_executed = steps_done,
+    };
+}
+
+struct ShapiroDelayResult {
+    double impact_parameter = 0.0;
+    double half_baseline_r = 0.0;
+    double total_coord_time = 0.0;
+    double flat_space_time = 0.0;
+    double measured_excess_delay = 0.0;
+    double analytic_shapiro_1pn = 0.0;
+    double rel_error = 0.0;
+    double closest_approach_r = 0.0;
+    double max_null_norm_drift = 0.0;
+    uint64_t steps_executed = 0;
+    bool escaped = false;
+};
+
+/// Post-Newtonian Shapiro gravitational time-delay formula for a one-way null ray
+/// passing mass M at impact parameter b from x = -R to x = +R (R >> b >> M):
+///   Delta_t_Shapiro = 2*M * ln(4 * R^2 / b^2) + 2*M.
+[[nodiscard]] inline double shapiro_time_delay_1pn(
+    const SchwarzschildMetric& metric,
+    double half_baseline_r,
+    double impact_parameter) noexcept {
+    return 2.0 * metric.mass * std::log((4.0 * half_baseline_r * half_baseline_r) /
+                                        (impact_parameter * impact_parameter)) +
+           2.0 * metric.mass;
+}
+
+/// Measure exact Schwarzschild Shapiro gravitational time delay by integrating a null ray
+/// from radial distance r_end = sqrt(R^2 + b^2) inward past periapsis and back to r_end,
+/// computing excess coordinate time Delta_t = t_GR - 2*R.
+[[nodiscard]] inline ShapiroDelayResult measure_shapiro_time_delay(
+    const SchwarzschildMetric& metric,
+    double half_baseline_r,
+    double impact_parameter,
+    double dlambda,
+    uint64_t max_steps) {
+    const double r_end = std::sqrt(half_baseline_r * half_baseline_r + impact_parameter * impact_parameter);
+    const double flat_t = 2.0 * half_baseline_r;
+    const double analytic = shapiro_time_delay_1pn(metric, half_baseline_r, impact_parameter);
+
+    GeodesicState s = make_scattering_null(metric, r_end, impact_parameter, true, 1.0);
+    double max_norm_drift = std::abs(compute_invariants(metric, s).norm);
+    double min_r = s.r;
+    bool passed_periapsis = false;
+
+    for (uint64_t step = 1; step <= max_steps; ++step) {
+        const GeodesicState prev = s;
+        s = rk4_step(metric, s, dlambda);
+        min_r = std::min(min_r, s.r);
+        max_norm_drift = std::max(max_norm_drift, std::abs(compute_invariants(metric, s).norm));
+
+        if (!passed_periapsis && prev.ur < 0.0 && s.ur >= 0.0) {
+            passed_periapsis = true;
+        }
+        if (passed_periapsis && s.r >= r_end) {
+            const double alpha = (r_end - prev.r) / (s.r - prev.r);
+            const double t_gr = prev.t + alpha * (s.t - prev.t);
+            const double excess = t_gr - flat_t;
+            return ShapiroDelayResult{
+                .impact_parameter = impact_parameter,
+                .half_baseline_r = half_baseline_r,
+                .total_coord_time = t_gr,
+                .flat_space_time = flat_t,
+                .measured_excess_delay = excess,
+                .analytic_shapiro_1pn = analytic,
+                .rel_error = std::abs(excess - analytic) / analytic,
+                .closest_approach_r = min_r,
+                .max_null_norm_drift = max_norm_drift,
+                .steps_executed = step,
+                .escaped = true,
+            };
+        }
+    }
+
+    return ShapiroDelayResult{
+        .impact_parameter = impact_parameter,
+        .half_baseline_r = half_baseline_r,
+        .total_coord_time = s.t,
+        .flat_space_time = flat_t,
+        .measured_excess_delay = s.t - flat_t,
+        .analytic_shapiro_1pn = analytic,
+        .rel_error = 1.0,
+        .closest_approach_r = min_r,
+        .max_null_norm_drift = max_norm_drift,
+        .steps_executed = max_steps,
+        .escaped = false,
+    };
+}
+
 } // namespace cartesian::spissitude
+
