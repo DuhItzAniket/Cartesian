@@ -1060,9 +1060,14 @@ def run_closed_loop_eval(
             "mean_lm_time_us": round(statistics.mean(r["lm_time_us"] for r in rows), 2),
         }
 
+    try:
+        benchmark_file_label = str(bench_path.resolve().relative_to(_REPO_ROOT.resolve()))
+    except ValueError:
+        benchmark_file_label = str(bench_path)
+
     payload: Dict[str, Any] = {
         "benchmark_suite": "Cartesian-SR-Bench Closed-Loop Verification & LM Constant Refinement",
-        "benchmark_file": str(bench_path.relative_to(_REPO_ROOT)),
+        "benchmark_file": benchmark_file_label,
         "timestamp_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
         "environment": {
             "python_version": platform.python_version(),
