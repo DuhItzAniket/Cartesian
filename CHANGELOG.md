@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.6.0-alpha] — 2026-12-25
+
+Sixth alpha milestone completing Wave 14 (`#56`) and **Phase 6 (`#14`, 46.29M `Implicate-v1` Physics & Multi-Task Discovery)** alongside the updated 19-page camera-ready **Paper v0.6.0 PDF** and arXiv bundle.
+
+### Added
+- **Completed 46.29M Phase 6 Physics & Multi-Task Discovery L4 Run (`l4_implicate_physics_45m`, Wave 14, PR #56):**
+  - Added `benchmarks/results/l4_physics_45m_{snapshot,eval_report,neural_lm_ablation,rt_bench}.json`: full 50-checkpoint trajectory (`46,286,336` params, `best_val_loss = 0.3892` at step 24,500, `train_loss = 0.3659`, train–val gap `0.023`, `val tok_acc = 88.19%`, `100.0%` grammar validity).
+  - Multi-system held-out beam (`B=3, N=66`): `100.0%` valid ASTs and `86.93%` overall overlap (`harmonic_oscillator 94.44%`, `nonlinear_pendulum 94.37%`, `pde_burgers 92.19%`, `anharmonic_oscillator 88.43%`, `pde_wave 81.82%`, `pde_heat 76.14%`, `implicit_2d 96.15%`); 64-sample Neural+LM raises high-precision `43.75% -> 78.12%` (`+34.37 pp`, `2,240×` median RMSE drop, `100.0%` post-LM on `explicit_1d` [`12,669×`] & `symbolic_diff`, `24/24` SR-Bench).
+  - Verified real 46.29M `cartesia_physics_45m_l4.ctsn` (229 tensors, 177.15 MB, SHA-256 `f5a42a61...`, Drive `1ntUd68suZtq0chzxE_WKgDzGDxuUXnLd`) live in standalone C++23 `implicate-rt`: `3.93×` weight RAM (`177.14 -> 45.08 MB`), INT8 KV `553.62 ms` (`24.07 ms/tok` = `41.5 tok/s`, **`20.28×`** vs uncached, `2.26×` vs FP32 KV, `cos = 0.999993`), and `B=3` INT8 beam `861.84 ms` (`3.08×`, `valid_ast = 1`).
+  - Refreshed Figures 5 & 7 (`paper/figures/{fig5,fig7}.svg`), updated `paper/cartesian_paper.tex` & `paper/build_pdf.sh`, built 19-page `cartesian_paper.pdf` (Drive `1GizGif5baMd-yyyWLzy8GmlGKPfMMqWZ`) + `cartesian_arxiv_v060.tar.gz` (Drive `1MhKreKCn0QvklMtQuFwDHUG38NhBcxC8`), and synchronized `README.md`, `ROADMAP.md`, `docs/RESEARCH_LOG.md`, and `paper/ARTIFACT_CHECKLIST.md`.
+
+---
+
 ## [0.5.0-alpha] — 2026-12-25
 
 Fifth alpha milestone completing Wave 13 (`#52`–`#55`), closing Milestones **M0–M4**, and delivering the compiled 20-page camera-ready **Paper v6 PDF** + arXiv source bundle: 46.29M Physics L4 Colab pipeline, `Implicit-1K` certified 2D suite, 24-regime PDEBench-OOD sweep, AI Feynman-30 SR suite, 19k/s Rust dataset exporter, live Lean 4 proof-tree factory, and Unified Native Workstation Server.
@@ -14,7 +27,7 @@ Fifth alpha milestone completing Wave 13 (`#52`–`#55`), closing Milestones **M
 - **46.29M-Parameter Physics L4 Training Config & Colab Pipeline ([#52](https://github.com/DuhItzAniket/Cartesian/pull/52), `61c6be1`):** Added `research-ai/configs/implicate_v1_physics_45m.yaml` (`46,286,336` params, `d_model=512`, `disambiguate_tasks: true`) and `research-ai/notebooks/06_l4_implicate_physics_45m.ipynb` (Drive `1S9urZi9VUvpVNYZ9_ToztlMUBFhbODzs`).
 - **`Implicit-1K`, 24-Regime PDEBench-OOD & 19k/s Rust Dataset Exporter ([#53](https://github.com/DuhItzAniket/Cartesian/pull/53), `95a8471`):** Added `bench_implicit1k.rs` (`0/1,000` missed, `0/200` zero-sign-change FN, `8,467 curves/s` IA, `-43.00%` correlated boundary cells), `cartesian-cli export-dataset` (`19,069.61 samples/s`, 30/30 Rust tests), `bench_pdebench_ood.cpp` (`Heat2D` `1,024.28 M/s`, `NS2D` `Re 5..200`, `Maxwell` `1.02e-14`), and `wave13_community_benchmarks.json`.
 - **AI Feynman-30 SR, Live Lean 4 Proof-Tree Factory & Unified Studio Server ([#54](https://github.com/DuhItzAniket/Cartesian/pull/54), `5e04e89`):** Added `feynman_bench.py` (`30/30` clean `R²=1.0`, `30/30` 1%-noisy `R²=0.999991`), `lean_proof_factory.py` (`100/100` live-verified via `axioma-check` at `112.09 proofs/s`), `studio/server.py` (4/4 live Rust/C++23/Lean 4 REST endpoints HTTP 200 in `2.74–25.47 ms`), and `wave13_feynman_prover_workstation.json`.
-- **Figure 8, Camera-Ready Paper v6 PDF, arXiv Bundle & Reproducibility Driver (Wave 13C, PR #55):**
+- **Figure 8, Camera-Ready Paper v6 PDF, arXiv Bundle & Reproducibility Driver ([#55](https://github.com/DuhItzAniket/Cartesian/pull/55), `8103da3`):**
   - Added `paper/figures/fig8_community_benchmarks_and_workstation.svg` (8/8 XML-valid SVGs) and `paper/build_pdf.sh` compiling the 20-page `cartesian_paper.pdf` (Drive `1WPSI2nsS4XaYMtwjPErVRPI6ww0i72J4`) + `cartesian_arxiv_v050.tar.gz` (Drive `11pNxUMOxj9I4iSfhxJ4bYFojJ3cntbAe`) with 0 undefined citations/references.
   - Upgraded `paper/cartesian_paper.tex` to Paper v6 (10 empirical tables, 8 vector figures), expanded `scripts/reproduce_paper.sh` across Wave 13 suites, and synchronized `README.md`, `ROADMAP.md`, `docs/RESEARCH_LOG.md`, and `paper/ARTIFACT_CHECKLIST.md`.
 

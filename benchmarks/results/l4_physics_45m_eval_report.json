@@ -1,0 +1,264 @@
+{
+  "best_val_loss": 0.3891513740773237,
+  "cartesian_sr_bench_closed_loop": {
+    "exact_recovery_count": 24,
+    "exact_recovery_rate_pct": 100.0,
+    "grammar_validity_pct": 100.0,
+    "max_param_err_after": 1.299e-06,
+    "max_rmse_after": 1.688e-12,
+    "mean_lm_iters": 5.38,
+    "mean_lm_time_us": 9475.25,
+    "mean_r2_after": 1.0,
+    "mean_r2_before": -2.383478,
+    "mean_rmse_before": 1.375886,
+    "num_problems": 24
+  },
+  "checkpoint_step": 24500,
+  "checkpoint_used": "/content/drive/MyDrive/Cartesian/runs/l4_implicate_physics_45m/checkpoints/best.pt",
+  "evaluated_at_utc": "2026-12-25T19:39:03.219847+00:00",
+  "gpu_name": "NVIDIA L4",
+  "neural_plus_lm_by_task": {
+    "explicit_1d": {
+      "exact_match_pct": 12.5,
+      "high_precision_lm_count": 24,
+      "high_precision_lm_pct": 100.0,
+      "high_precision_raw_count": 12,
+      "high_precision_raw_pct": 50.0,
+      "mean_lm_iters": 5.58,
+      "mean_lm_ms": 7.98,
+      "mean_rmse_lm": 3e-06,
+      "mean_rmse_raw": 0.069345,
+      "mean_token_overlap_pct": 86.59,
+      "median_r2_lm": 1.0,
+      "median_r2_raw": 0.998964,
+      "median_rmse_lm": 3e-06,
+      "median_rmse_raw": 0.038006,
+      "num_samples": 24,
+      "skeleton_match_pct": 100.0,
+      "syntax_validity_pct": 100.0
+    },
+    "implicit_2d": {
+      "exact_match_pct": 12.5,
+      "high_precision_lm_count": 10,
+      "high_precision_lm_pct": 41.67,
+      "high_precision_raw_count": 3,
+      "high_precision_raw_pct": 12.5,
+      "mean_lm_iters": 5.96,
+      "mean_lm_ms": 6.97,
+      "mean_rmse_lm": 0.023659,
+      "mean_rmse_raw": 0.121862,
+      "mean_token_overlap_pct": 69.15,
+      "median_r2_lm": null,
+      "median_r2_raw": null,
+      "median_rmse_lm": 0.009907,
+      "median_rmse_raw": 0.058469,
+      "num_samples": 24,
+      "skeleton_match_pct": 79.17,
+      "syntax_validity_pct": 100.0
+    },
+    "symbolic_diff": {
+      "exact_match_pct": 12.5,
+      "high_precision_lm_count": 16,
+      "high_precision_lm_pct": 100.0,
+      "high_precision_raw_count": 13,
+      "high_precision_raw_pct": 81.25,
+      "mean_lm_iters": 10.62,
+      "mean_lm_ms": 22.43,
+      "mean_rmse_lm": 0.000425,
+      "mean_rmse_raw": 0.083425,
+      "mean_token_overlap_pct": 84.08,
+      "median_r2_lm": 1.0,
+      "median_r2_raw": 0.999833,
+      "median_rmse_lm": 1.8e-05,
+      "median_rmse_raw": 0.010952,
+      "num_samples": 16,
+      "skeleton_match_pct": 93.75,
+      "syntax_validity_pct": 100.0
+    }
+  },
+  "neural_plus_lm_overall_64": {
+    "exact_match_pct": 12.5,
+    "high_precision_lm_count": 50,
+    "high_precision_lm_pct": 78.12,
+    "high_precision_raw_count": 28,
+    "high_precision_raw_pct": 43.75,
+    "mean_lm_iters": 6.98,
+    "mean_lm_ms": 11.22,
+    "mean_rmse_lm": 0.008979,
+    "mean_rmse_raw": 0.092559,
+    "mean_token_overlap_pct": 79.42,
+    "median_r2_lm": 1.0,
+    "median_r2_raw": 0.999644,
+    "median_rmse_lm": 1.6e-05,
+    "median_rmse_raw": 0.035834,
+    "num_samples": 64,
+    "skeleton_match_pct": 90.62,
+    "syntax_validity_pct": 100.0
+  },
+  "num_parameters": 46286336,
+  "physics_and_math_beam_eval": {
+    "beam_size": 3,
+    "by_system": {
+      "anharmonic_oscillator": {
+        "exact_match_rate": 0.0,
+        "num_samples": 8,
+        "syntax_validity_rate": 1.0,
+        "token_overlap_accuracy": 0.8843
+      },
+      "explicit_1d": {
+        "exact_match_rate": 0.1667,
+        "num_samples": 6,
+        "syntax_validity_rate": 1.0,
+        "token_overlap_accuracy": 0.7434
+      },
+      "harmonic_oscillator": {
+        "exact_match_rate": 0.0,
+        "num_samples": 8,
+        "syntax_validity_rate": 1.0,
+        "token_overlap_accuracy": 0.9444
+      },
+      "implicit_2d": {
+        "exact_match_rate": 0.3333,
+        "num_samples": 6,
+        "syntax_validity_rate": 1.0,
+        "token_overlap_accuracy": 0.9615
+      },
+      "nonlinear_pendulum": {
+        "exact_match_rate": 0.0,
+        "num_samples": 8,
+        "syntax_validity_rate": 1.0,
+        "token_overlap_accuracy": 0.9437
+      },
+      "pde_burgers": {
+        "exact_match_rate": 0.0,
+        "num_samples": 8,
+        "syntax_validity_rate": 1.0,
+        "token_overlap_accuracy": 0.9219
+      },
+      "pde_heat": {
+        "exact_match_rate": 0.0,
+        "num_samples": 8,
+        "syntax_validity_rate": 1.0,
+        "token_overlap_accuracy": 0.7614
+      },
+      "pde_wave": {
+        "exact_match_rate": 0.0,
+        "num_samples": 8,
+        "syntax_validity_rate": 1.0,
+        "token_overlap_accuracy": 0.8182
+      },
+      "symbolic_diff": {
+        "exact_match_rate": 0.0,
+        "num_samples": 6,
+        "syntax_validity_rate": 1.0,
+        "token_overlap_accuracy": 0.7664
+      }
+    },
+    "exact_match_rate": 0.045455,
+    "num_samples": 66,
+    "sample_predictions": [
+      {
+        "exact_match": false,
+        "grammar_valid": true,
+        "ground_truth": "u_t = (0.569 * diff_x(diff_x(y)))",
+        "id": "pde_heat_115116",
+        "predicted": "(1.055 * diff_x(diff_x(y)))",
+        "sample_type": "pde_heat"
+      },
+      {
+        "exact_match": false,
+        "grammar_valid": true,
+        "ground_truth": "u_t = (1.67 * diff_x(diff_x(y)))",
+        "id": "pde_heat_115290",
+        "predicted": "(1.496 * diff_x(diff_x(y)))",
+        "sample_type": "pde_heat"
+      },
+      {
+        "exact_match": false,
+        "grammar_valid": true,
+        "ground_truth": "u_t = (1.581 * diff_x(diff_x(y)))",
+        "id": "pde_heat_115464",
+        "predicted": "(1.063 * diff_x(diff_x(y)))",
+        "sample_type": "pde_heat"
+      },
+      {
+        "exact_match": false,
+        "grammar_valid": true,
+        "ground_truth": "u_t = (1.503 * diff_x(diff_x(y)))",
+        "id": "pde_heat_115638",
+        "predicted": "(1.03 * diff_x(diff_x(y)))",
+        "sample_type": "pde_heat"
+      },
+      {
+        "exact_match": false,
+        "grammar_valid": true,
+        "ground_truth": "u_t = (0.493 * diff_x(diff_x(y)))",
+        "id": "pde_heat_115812",
+        "predicted": "(1.766 * diff_x(diff_x(y)))",
+        "sample_type": "pde_heat"
+      },
+      {
+        "exact_match": false,
+        "grammar_valid": true,
+        "ground_truth": "u_t = (0.384 * diff_x(diff_x(y)))",
+        "id": "pde_heat_115986",
+        "predicted": "(1.721 * diff_x(diff_x(y)))",
+        "sample_type": "pde_heat"
+      },
+      {
+        "exact_match": false,
+        "grammar_valid": true,
+        "ground_truth": "u_t = (0.295 * diff_x(diff_x(y)))",
+        "id": "pde_heat_116160",
+        "predicted": "(1.621 * diff_x(diff_x(y)))",
+        "sample_type": "pde_heat"
+      },
+      {
+        "exact_match": false,
+        "grammar_valid": true,
+        "ground_truth": "u_t = (0.971 * diff_x(diff_x(y)))",
+        "id": "pde_heat_116334",
+        "predicted": "(1.077 * diff_x(diff_x(y)))",
+        "sample_type": "pde_heat"
+      },
+      {
+        "exact_match": false,
+        "grammar_valid": true,
+        "ground_truth": "u_tt = (5.993 * diff_x(diff_x(y)))",
+        "id": "pde_wave_115087",
+        "predicted": "(1.96 * diff_x(diff_x(y)))",
+        "sample_type": "pde_wave"
+      },
+      {
+        "exact_match": false,
+        "grammar_valid": true,
+        "ground_truth": "u_tt = (1.411 * diff_x(diff_x(y)))",
+        "id": "pde_wave_115261",
+        "predicted": "(1.042 * diff_x(diff_x(y)))",
+        "sample_type": "pde_wave"
+      },
+      {
+        "exact_match": false,
+        "grammar_valid": true,
+        "ground_truth": "u_tt = (3.561 * diff_x(diff_x(y)))",
+        "id": "pde_wave_115435",
+        "predicted": "(1.513 * diff_x(diff_x(y)))",
+        "sample_type": "pde_wave"
+      },
+      {
+        "exact_match": false,
+        "grammar_valid": true,
+        "ground_truth": "u_tt = (3.172 * diff_x(diff_x(y)))",
+        "id": "pde_wave_115609",
+        "predicted": "(1.96 * diff_x(diff_x(y)))",
+        "sample_type": "pde_wave"
+      }
+    ],
+    "syntax_validity_rate": 1.0,
+    "token_overlap_accuracy": 0.86927
+  },
+  "run_name": "l4_implicate_physics_45m",
+  "drive_file_id": "1AClf5tTBNTLKnWCnWrS33OmB8FVVQ7aC",
+  "closed_loop_drive_file_id": "1m1rmJYormXKC67btCe2asN5Jx7VZpsia",
+  "checkpoint_drive_id": "1AzD0XcdeC4rw9r2Es9MMSGMIFKBLrHEe"
+}

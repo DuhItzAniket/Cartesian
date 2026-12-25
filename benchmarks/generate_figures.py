@@ -17,6 +17,8 @@ Reads ONLY the real measured empirical JSON outputs in `benchmarks/results/`:
   - `benchmarks/results/wave12_implicate_rt_prover_bench.json`
   - `benchmarks/results/wave13_community_benchmarks.json`
   - `benchmarks/results/wave13_feynman_prover_workstation.json`
+  - `benchmarks/results/l4_physics_45m_snapshot.json`
+  - `benchmarks/results/l4_physics_45m_rt_bench.json`
 
 Generates 8 reproducible vector SVG figures in `paper/figures/` using the
 colorblind-safe Okabe-Ito palette and crisp scientific typography:
@@ -700,13 +702,14 @@ def generate_fig4(imp_data: Dict, cpp_data: Dict, out_path: Path) -> None:
 
 
 # ============================================================================
-# Figure 5: NVIDIA L4 v0 vs v1 vs v2 (300k) Scaling & Maxwell / Kerr / Mesh3D
+# Figure 5: NVIDIA L4 4-Stage Scaling (v0/v1/v2/45M) & Maxwell / Kerr / Mesh3D
 # ============================================================================
 
 def generate_fig5(
     l4_v0: Dict,
     l4_v1: Dict,
     l4_v2: Dict,
+    l4_phys45: Dict,
     cpp_data: Dict,
     rust_data: Dict,
     out_path: Path,
@@ -715,31 +718,34 @@ def generate_fig5(
     lines = svg_header(
         w,
         h,
-        "NVIDIA L4 CartesiaNet v0 vs v1 vs v2 Scaling and Maxwell/Kerr/Mesh3D Precision",
-        "Panel A compares v0 (20k aliased), v1 (200k aliased), and v2 (300k task-disambiguated) CartesiaNet validation loss and token accuracy on NVIDIA L4; Panel B shows Maxwell Yee-FDTD, rotating Kerr geodesics, 3D Marching Tetrahedra, and Complex Analysis precision.",
+        "NVIDIA L4 CartesiaNet 4-Stage Scaling (v0, v1, v2, 45M Physics) and Maxwell/Kerr/Mesh3D Precision",
+        "Panel A compares v0 (20k), v1 (200k), v2 (300k disambiguated), and physics-45m (46.29M, 60% physics) CartesiaNet trajectories on NVIDIA L4; Panel B shows Maxwell Yee-FDTD, rotating Kerr geodesics, 3D Marching Tetrahedra, and Complex Analysis precision.",
     )
     h_v0 = sorted(l4_v0.get("history", []), key=lambda r: r["step"])
     h_v1 = sorted(l4_v1.get("history", []), key=lambda r: r["step"])
+    h_p45 = sorted(l4_phys45.get("history", []), key=lambda r: r["step"])
+    p45_lat = l4_phys45["latest_run_state"]
+    p45_gap = p45_lat["last_metrics"]["val_loss"] - p45_lat["last_metrics"]["train_loss"]
+    p45_params_m = l4_phys45["num_parameters"] / 1e6
+
     prog = l4_v2["v0_v1_v2_progression"]
     v2_p = prog["v2_300k_disambiguated"]
     v1_p = prog["v1_200k_aliased"]
     v0_p = prog["v0_20k_aliased"]
     d_v2_v0 = prog["deltas_v2_vs_v0"]
-    d_v2_v1 = prog["deltas_v2_vs_v1"]
-    n_params_m = l4_v2.get("num_parameters", 35275776) / 1e6
 
     lines.append(
-        '  <text x="24" y="28" class="fig-title">Figure 5. Controlled 3-Point L4 Scaling (v0 20k &#8594; v1 200k &#8594; v2 300k) &amp; Extended Physics Precision</text>'
+        '  <text x="24" y="28" class="fig-title">Figure 5. Controlled 4-Stage L4 Scaling (v0 &#8594; v1 &#8594; v2 &amp; 46.3M Physics) &amp; Extended Physics Precision</text>'
     )
     lines.append(
-        f'  <text x="24" y="45" class="fig-sub">Identical {n_params_m:.2f}M-param CartesiaNet ({l4_v2["num_parameters"]:,} params, NVIDIA L4 bf16): '
-        f'v0 (20k) vs. v1 (200k) vs. v2 (300k disambiguated) &amp; C++23/Rust invariants</text>'
+        f'  <text x="24" y="45" class="fig-sub">NVIDIA L4 bf16: 35.28M CartesiaNet (v0 20k, v1 200k, v2 300k) + '
+        f'{p45_params_m:.2f}M Physics-45M (60% PDE/Ham., 50 ckpts) &amp; C++23/Rust invariants</text>'
     )
 
-    # Panel A: Controlled v0 vs v1 vs v2 overlay on 0..30k step axis
+    # Panel A: Controlled 4-stage overlay on 0..30k step axis
     p1x, p1y, p1w, p1h = 66, 82, 370, 285
     lines.append(f'  <rect x="{p1x}" y="{p1y}" width="{p1w}" height="{p1h}" fill="{PANEL_BG}" stroke="{PANEL_BORDER}" stroke-width="1"/>')
-    lines.append(f'  <text x="24" y="{p1y - 10}" class="panel-title">(a) L4 Scaling: v0 (20k) &#8594; v1 (200k) &#8594; v2 (300k Disambig.)</text>')
+    lines.append(f'  <text x="24" y="{p1y - 10}" class="panel-title">(a) L4 Scaling: v0 (20k), v1 (200k), v2 (300k) &amp; 46.3M Physics</text>')
 
     x_min = 0.0
     x_max = 30000.0
@@ -756,26 +762,23 @@ def generate_fig5(
     def map_yacc(pct: float) -> float:
         return p1y + p1h - ((min(y_acc_max, max(y_acc_min, pct)) - y_acc_min) / (y_acc_max - y_acc_min)) * p1h
 
-    # Horizontal gridlines (left axis loss ticks 0.0..2.0)
     for i in range(6):
         lv = y_loss_max * i / 5.0
         yy = map_yloss(lv)
         lines.append(f'  <line x1="{p1x}" y1="{yy:.2f}" x2="{p1x + p1w}" y2="{yy:.2f}" stroke="{GRID}" stroke-width="1"/>')
         lines.append(f'  <text x="{p1x - 7}" y="{yy + 4:.2f}" text-anchor="end" class="tick-label">{lv:.2f}</text>')
 
-    # Right axis percentage ticks (50%..100%)
     for pct in (50, 60, 70, 80, 90, 100):
         yy = map_yacc(float(pct))
         lines.append(f'  <text x="{p1x + p1w + 7}" y="{yy + 4:.2f}" text-anchor="start" class="tick-label" style="fill:{GREEN};">{pct}%</text>')
 
-    # Uniform vertical gridlines (0..30k)
     for st in step_ticks:
         xx = map_xa(float(st))
         lines.append(f'  <line x1="{xx:.2f}" y1="{p1y}" x2="{xx:.2f}" y2="{p1y + p1h}" stroke="{GRID}" stroke-width="1"/>')
         tick_lbl = f"{st // 1000}k" if st >= 1000 else "0"
         lines.append(f'  <text x="{xx:.2f}" y="{p1y + p1h + 16}" text-anchor="middle" class="tick-label">{tick_lbl}</text>')
 
-    lines.append(f'  <text x="{p1x + p1w / 2:.1f}" y="{p1y + p1h + 34}" text-anchor="middle" class="axis-label">Training Step (v0: 20k; v1: 25k; v2: 30k disambiguated)</text>')
+    lines.append(f'  <text x="{p1x + p1w / 2:.1f}" y="{p1y + p1h + 34}" text-anchor="middle" class="axis-label">Training Step (v0: 20k; v1/45M: 25k; v2: 30k)</text>')
     lines.append(
         f'  <text x="18" y="{p1y + p1h / 2:.1f}" text-anchor="middle" class="axis-label" '
         f'transform="rotate(-90 18 {p1y + p1h / 2:.1f})">Cross-Entropy Loss</text>'
@@ -785,27 +788,30 @@ def generate_fig5(
         f'transform="rotate(90 {p1x + p1w + 46} {p1y + p1h / 2:.1f})">Val Token Accuracy (%)</text>'
     )
 
-    # 1. Plot v0 (20k) Validation Loss (dashed vermilion showing memorization rise)
+    # 1. v0 (20k) Validation Loss (dashed vermilion)
     v0_val_pts = [(map_xa(p["step"]), map_yloss(p["val_loss"]), p["val_loss"], p["step"]) for p in h_v0]
     lines.append(
         f'  <polyline points="{" ".join(f"{x:.2f},{y:.2f}" for x, y, _, _ in v0_val_pts)}" '
-        f'fill="none" stroke="{VERMILION}" stroke-width="2.2" stroke-dasharray="6,3" stroke-linejoin="round"/>'
+        f'fill="none" stroke="{VERMILION}" stroke-width="2.1" stroke-dasharray="6,3" stroke-linejoin="round"/>'
     )
     v0_best = min(h_v0, key=lambda r: r["val_loss"])
-    lines.append(marker_svg("square", map_xa(v0_best["step"]), map_yloss(v0_best["val_loss"]), 3.5, VERMILION))
+    lines.append(marker_svg("square", map_xa(v0_best["step"]), map_yloss(v0_best["val_loss"]), 3.3, VERMILION))
     v0_ex, v0_ey, v0_ev, _ = v0_val_pts[-1]
-    lines.append(marker_svg("square", v0_ex, v0_ey, 3.8, VERMILION))
+    lines.append(marker_svg("square", v0_ex, v0_ey, 3.7, VERMILION))
     lines.append(f'  <text x="{v0_ex:.2f}" y="{v0_ey - 9:.2f}" text-anchor="middle" class="val-label" style="fill:{VERMILION};">v0: {v0_ev:.3f}</text>')
 
-    # 2. Plot v1 (200k) Train Loss (subtle sky-blue dashed curve)
-    v1_tr_pts = [(map_xa(p["step"]), map_yloss(p["train_loss"]), p["train_loss"], p["step"]) for p in h_v1]
+    # 2. Physics-45M (46.29M, 60% physics, 50 checkpoints) Validation Loss (solid orange)
+    p45_val_pts = [(map_xa(p["step"]), map_yloss(p["val_loss"]), p["val_loss"], p["step"]) for p in h_p45]
     lines.append(
-        f'  <polyline points="{" ".join(f"{x:.2f},{y:.2f}" for x, y, _, _ in v1_tr_pts)}" '
-        f'fill="none" stroke="{SKY}" stroke-width="1.7" stroke-dasharray="3,2" stroke-linejoin="round"/>'
+        f'  <polyline points="{" ".join(f"{x:.2f},{y:.2f}" for x, y, _, _ in p45_val_pts)}" '
+        f'fill="none" stroke="{ORANGE}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>'
     )
-    lines.append(marker_svg("circle", v1_tr_pts[-1][0], v1_tr_pts[-1][1], 3.0, SKY))
+    p45_ex, p45_ey, p45_ev, _ = p45_val_pts[-1]
+    lines.append(marker_svg("triangle", p45_val_pts[0][0], p45_val_pts[0][1], 3.4, ORANGE))
+    lines.append(marker_svg("triangle", p45_ex, p45_ey, 4.0, ORANGE))
+    lines.append(f'  <text x="{p45_ex:.2f}" y="{p45_ey - 10:.2f}" text-anchor="middle" class="val-label" style="fill:{ORANGE};">45M: {p45_lat["best_val_loss"]:.3f}</text>')
 
-    # 3. Plot v1 (200k) Validation Loss (solid blue monotonic descent, with best.pt marker at 22.5k)
+    # 3. v1 (200k) Validation Loss (solid blue)
     v1_val_curve = [(p["step"], p["val_loss"]) for p in h_v1]
     best_v1_step = l4_v1.get("best_checkpoint_step", 22500)
     best_v1_loss = l4_v1["latest_run_state"]["best_val_loss"]
@@ -816,69 +822,64 @@ def generate_fig5(
     v1_val_pts = [(map_xa(st), map_yloss(vl), vl, st) for st, vl in v1_val_curve]
     lines.append(
         f'  <polyline points="{" ".join(f"{x:.2f},{y:.2f}" for x, y, _, _ in v1_val_pts)}" '
-        f'fill="none" stroke="{BLUE}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>'
+        f'fill="none" stroke="{BLUE}" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round"/>'
     )
     v1_bx, v1_by = map_xa(best_v1_step), map_yloss(best_v1_loss)
     v1_ex, v1_ey, _, _ = v1_val_pts[-1]
-    lines.append(marker_svg("circle", v1_val_pts[0][0], v1_val_pts[0][1], 3.4, BLUE))
-    lines.append(marker_svg("circle", v1_bx, v1_by, 3.8, BLUE))
-    lines.append(marker_svg("circle", v1_ex, v1_ey, 3.5, BLUE))
-    lines.append(f'  <text x="{v1_bx - 4:.2f}" y="{v1_by - 11:.2f}" text-anchor="end" class="val-label" style="fill:{BLUE};">v1: {best_v1_loss:.3f}</text>')
+    lines.append(marker_svg("circle", v1_bx, v1_by, 3.6, BLUE))
+    lines.append(marker_svg("circle", v1_ex, v1_ey, 3.4, BLUE))
+    lines.append(f'  <text x="{v1_bx - 4:.2f}" y="{v1_by + 16:.2f}" text-anchor="end" class="val-label" style="fill:{BLUE};">v1: {best_v1_loss:.3f}</text>')
 
-    # 4. Plot v2 (300k disambiguated) step 30k milestone markers (purple diamond + orange halo on val_loss 0.260)
+    # 4. v2 (300k disambiguated) step 30k milestone (purple diamond + orange halo)
     v2_x = map_xa(float(v2_p["steps"]))
     v2_vy = map_yloss(v2_p["best_val_loss"])
-    v2_ty = map_yloss(v2_p["final_train_loss"])
     v2_ay = map_yacc(v2_p["final_val_token_accuracy"] * 100.0)
-
-    # Subtle dotted connector from v1 final (25k) to v2 milestone (30k) showing scaling frontier
     lines.append(f'  <line x1="{v1_ex:.2f}" y1="{v1_ey:.2f}" x2="{v2_x:.2f}" y2="{v2_vy:.2f}" stroke="{PURPLE}" stroke-width="1.5" stroke-dasharray="3,2"/>')
-    lines.append(marker_svg("circle", v2_x, v2_ty, 3.1, SKY))
-    lines.append(marker_svg("diamond", v2_x, v2_vy, 4.4, PURPLE))
-    lines.append(f'  <circle cx="{v2_x:.2f}" cy="{v2_vy:.2f}" r="7.5" fill="none" stroke="{ORANGE}" stroke-width="1.8"/>')
-    lines.append(f'  <text x="{v2_x - 6:.2f}" y="{v2_vy - 12:.2f}" text-anchor="end" class="val-label" style="fill:{PURPLE};">v2: {v2_p["best_val_loss"]:.3f}</text>')
-    lines.append(f'  <text x="{v2_x - 6:.2f}" y="{v2_ty + 14:.2f}" text-anchor="end" class="val-label" style="fill:{SLATE};">train {v2_p["final_train_loss"]:.3f}</text>')
+    lines.append(marker_svg("diamond", v2_x, v2_vy, 4.3, PURPLE))
+    lines.append(f'  <circle cx="{v2_x:.2f}" cy="{v2_vy:.2f}" r="7.2" fill="none" stroke="{PURPLE}" stroke-width="1.5"/>')
+    lines.append(f'  <text x="{v2_x - 6:.2f}" y="{v2_vy + 17:.2f}" text-anchor="end" class="val-label" style="fill:{PURPLE};">v2: {v2_p["best_val_loss"]:.3f}</text>')
 
-    # 5. Plot v1 Token Accuracy curve + v2 30k Token Accuracy milestone on Right Axis (solid green)
+    # 5. Token Accuracy curves on Right Axis (v1->v2 solid green; 45M dotted sky-green)
     v1_acc_pts = [(map_xa(p["step"]), map_yacc(p["token_accuracy"] * 100.0), p["token_accuracy"] * 100.0) for p in h_v1]
     lines.append(
         f'  <polyline points="{" ".join(f"{x:.2f},{y:.2f}" for x, y, _ in v1_acc_pts)}" '
         f'fill="none" stroke="{GREEN}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>'
     )
     a_sx, a_sy, a_sv = v1_acc_pts[0]
-    a_ex, a_ey, _a_ev = v1_acc_pts[-1]
+    a_ex, a_ey, _ = v1_acc_pts[-1]
     lines.append(f'  <line x1="{a_ex:.2f}" y1="{a_ey:.2f}" x2="{v2_x:.2f}" y2="{v2_ay:.2f}" stroke="{GREEN}" stroke-width="1.6" stroke-dasharray="3,2"/>')
-    lines.append(marker_svg("diamond", a_sx, a_sy, 3.5, GREEN))
-    lines.append(marker_svg("diamond", a_ex, a_ey, 3.6, GREEN))
-    lines.append(marker_svg("diamond", v2_x, v2_ay, 4.2, GREEN))
+    lines.append(marker_svg("diamond", a_sx, a_sy, 3.4, GREEN))
+    lines.append(marker_svg("diamond", a_ex, a_ey, 3.5, GREEN))
+    lines.append(marker_svg("diamond", v2_x, v2_ay, 4.1, GREEN))
     lines.append(f'  <text x="{a_sx + 6:.2f}" y="{a_sy - 7:.2f}" text-anchor="start" class="val-label" style="fill:{GREEN};">{a_sv:.1f}%</text>')
     lines.append(f'  <text x="{v2_x - 6:.2f}" y="{v2_ay - 8:.2f}" text-anchor="end" class="val-label" style="fill:{GREEN};">v2: {v2_p["final_val_token_accuracy"] * 100:.1f}%</text>')
 
-    # 3-Point scaling callout badge positioned in open middle-right whitespace between v0 (rising) and v1/v2 (low)
-    lines.append(f'  <rect x="{p1x + 92}" y="{p1y + 128}" width="268" height="44" rx="4" fill="#EFF6FF" stroke="{BLUE}" stroke-width="1"/>')
+    # 4-Stage scaling callout badge in open middle-right whitespace between v0 (rising) and v1/45M (low)
+    lines.append(f'  <rect x="{p1x + 92}" y="{p1y + 124}" width="268" height="44" rx="4" fill="#EFF6FF" stroke="{BLUE}" stroke-width="1"/>')
     lines.append(
-        f'  <text x="{p1x + 226}" y="{p1y + 146}" text-anchor="middle" class="badge-text" style="fill:{BLUE};">'
+        f'  <text x="{p1x + 226}" y="{p1y + 142}" text-anchor="middle" class="badge-text" style="fill:{BLUE};">'
         f'v0&#8594;v1&#8594;v2 val: {v0_p["final_val_loss"]:.3f}&#8594;{v1_p["final_val_loss"]:.3f}&#8594;{v2_p["final_val_loss"]:.3f} (&#8722;{d_v2_v0["final_val_loss_pct"]:.1f}%)</text>'
     )
     lines.append(
-        f'  <text x="{p1x + 226}" y="{p1y + 163}" text-anchor="middle" class="tick-label" style="fill:{SLATE};">'
-        f'tok_acc: {v0_p["final_val_token_accuracy"] * 100:.1f}&#8594;{v1_p["final_val_token_accuracy"] * 100:.1f}&#8594;{v2_p["final_val_token_accuracy"] * 100:.1f}% | SymDiff EM +{d_v2_v1["symdiff_exact_match_pp"]:.1f} pp</text>'
+        f'  <text x="{p1x + 226}" y="{p1y + 159}" text-anchor="middle" class="tick-label" style="fill:{SLATE};">'
+        f'45M Physics (60% PDE): val {p45_lat["best_val_loss"]:.3f}, gap {p45_gap:.3f}, {p45_lat["last_metrics"]["token_accuracy"] * 100:.1f}% acc</text>'
     )
 
     # Dedicated legend strip cleanly BELOW Panel A x-axis
     alx, aly = p1x, p1y + p1h + 44
     lines.append(f'  <rect x="{alx}" y="{aly}" width="{p1w}" height="46" rx="4" fill="#FFFFFF" stroke="{PANEL_BORDER}" stroke-width="1"/>')
-    lines.append(f'  <line x1="{alx + 8}" y1="{aly + 14}" x2="{alx + 26}" y2="{aly + 14}" stroke="{VERMILION}" stroke-width="2.2" stroke-dasharray="5,2"/>')
-    lines.append(f'  <text x="{alx + 31}" y="{aly + 18}" class="legend-text">v0 Val (20k)</text>')
-    lines.append(f'  <line x1="{alx + 108}" y1="{aly + 14}" x2="{alx + 126}" y2="{aly + 14}" stroke="{BLUE}" stroke-width="2.4"/>')
-    lines.append(f'  <text x="{alx + 131}" y="{aly + 18}" class="legend-text">v1 Val (200k)</text>')
-    lines.append(marker_svg("diamond", alx + 224, aly + 14, 3.8, PURPLE))
-    lines.append(f'  <text x="{alx + 234}" y="{aly + 18}" class="legend-text">v2 @30k (300k)</text>')
-    lines.append(f'  <line x1="{alx + 8}" y1="{aly + 34}" x2="{alx + 26}" y2="{aly + 34}" stroke="{GREEN}" stroke-width="2.2"/>')
-    ctsn_v2 = l4_v2["native_ctsn_verification"]
+    lines.append(f'  <line x1="{alx + 8}" y1="{aly + 14}" x2="{alx + 24}" y2="{aly + 14}" stroke="{VERMILION}" stroke-width="2.1" stroke-dasharray="5,2"/>')
+    lines.append(f'  <text x="{alx + 28}" y="{aly + 18}" class="legend-text">v0 (20k)</text>')
+    lines.append(f'  <line x1="{alx + 86}" y1="{aly + 14}" x2="{alx + 102}" y2="{aly + 14}" stroke="{BLUE}" stroke-width="2.3"/>')
+    lines.append(f'  <text x="{alx + 106}" y="{aly + 18}" class="legend-text">v1 (200k)</text>')
+    lines.append(marker_svg("diamond", alx + 174, aly + 14, 3.6, PURPLE))
+    lines.append(f'  <text x="{alx + 183}" y="{aly + 18}" class="legend-text">v2 (300k)</text>')
+    lines.append(f'  <line x1="{alx + 246}" y1="{aly + 14}" x2="{alx + 262}" y2="{aly + 14}" stroke="{ORANGE}" stroke-width="2.2"/>')
+    lines.append(f'  <text x="{alx + 266}" y="{aly + 18}" class="legend-text">45M (60% PDE)</text>')
+    lines.append(f'  <line x1="{alx + 8}" y1="{aly + 34}" x2="{alx + 24}" y2="{aly + 34}" stroke="{GREEN}" stroke-width="2.2"/>')
     lines.append(
-        f'  <text x="{alx + 31}" y="{aly + 38}" class="legend-text">'
-        f'Val Tok Acc (v1&#8594;v2) | O(1) Valid 100% | C++23 .ctsn ({ctsn_v2["speedup"]:.2f}&#215;)</text>'
+        f'  <text x="{alx + 28}" y="{aly + 38}" class="legend-text">'
+        f'Val Tok Acc (v1&#8594;v2: 91.3%) | O(1) Valid 100% (all 4 models)</text>'
     )
 
     # Panel B: Extended Wave 5-6 Physics, Kerr GR, Mesh3D & Complex Precision (-log10 error)
@@ -1121,14 +1122,15 @@ def generate_fig6(
 def generate_fig7(
     w12_aff: Dict,
     w12_prv: Dict,
+    l4_p45_rt: Dict,
     out_path: Path,
 ) -> None:
     w, h = 980, 512
     lines = svg_header(
         w,
         h,
-        "Wave 12 Affine Arithmetic, 2D Navier-Stokes, INT8 C++23 Beam Search, and MiniF2F-Cartesian Lean 4 Prover",
-        "Four-panel figure covering Rust Affine Arithmetic tightening, 2D incompressible Navier-Stokes Taylor-Green convergence, 35.28M INT8 KV-Cache and Beam C++23 latency, and MiniF2F-Cartesian live Lean 4 pass@1 vs pass@8.",
+        "Wave 12/14 Affine Arithmetic, 2D Navier-Stokes, INT8 C++23 Beam Search (35M & 46M), and MiniF2F-Cartesian Lean 4 Prover",
+        "Four-panel figure covering Rust Affine Arithmetic tightening, 2D incompressible Navier-Stokes Taylor-Green convergence, 35.28M and 46.29M INT8 KV-Cache and Beam C++23 latency, and MiniF2F-Cartesian live Lean 4 pass@1 vs pass@8.",
     )
     aff = w12_aff["affine_arithmetic_ablation"]
     bw_by_name = {row["name"]: row for row in aff["box_width_ablation"]}
@@ -1140,6 +1142,8 @@ def generate_fig7(
     rt = w12_prv["implicate_rt_v2_35m"]
     q8 = rt["int8_quantization"]
     bm = rt["native_beam_search"]
+    q8_45 = l4_p45_rt["int8_quantization"]
+    bm_45 = l4_p45_rt["native_beam_search"]
     mf = w12_prv["minif2f_cartesian_lean4"]
     mf_ov = mf["overall"]
     mf_dom = mf["by_domain"]
@@ -1148,8 +1152,8 @@ def generate_fig7(
         '  <text x="24" y="28" class="fig-title">Figure 7. Affine Arithmetic, 2D Navier&#8211;Stokes, INT8 C++23 Beam Search &amp; Lean 4 Proof Search</text>'
     )
     lines.append(
-        f'  <text x="24" y="45" class="fig-sub">Wave 12 verification: Rust affine tightening, C++23 Taylor&#8211;Green O(&#916;x&#178;), '
-        f'35.28M INT8 C++23 ({q8["compression_ratio"]:.2f}&#215; RAM), and MiniF2F-Cartesian ({mf_ov["num_obligations"]} live Lean 4 obligations)</text>'
+        f'  <text x="24" y="45" class="fig-sub">Rust affine tightening, C++23 Taylor&#8211;Green O(&#916;x&#178;), '
+        f'35.28M &amp; 46.29M INT8 C++23 ({q8_45["compression_ratio"]:.2f}&#215; RAM), and MiniF2F-Cartesian ({mf_ov["num_obligations"]} live Lean 4 obligations)</text>'
     )
 
     # ------------------------------------------------------------------
@@ -1258,11 +1262,11 @@ def generate_fig7(
     )
 
     # ------------------------------------------------------------------
-    # Top-Right (b1): C++23 Implicate-RT 35.28M INT8 KV-Cache & Beam (Log)
+    # Top-Right (b1): C++23 Implicate-RT 35.28M & 46.29M INT8 & Beam (Log)
     # ------------------------------------------------------------------
     b1x, b1y, b1w, b1h = 626, 76, 329, 148
     lines.append(f'  <rect x="{b1x}" y="{b1y}" width="{b1w}" height="{b1h}" fill="{PANEL_BG}" stroke="{PANEL_BORDER}" stroke-width="1"/>')
-    lines.append(f'  <text x="510" y="{b1y - 8}" class="panel-title">(b1) C++23 35.28M Implicate-RT: INT8 KV-Cache &amp; Beam B=3 (Log ms)</text>')
+    lines.append(f'  <text x="510" y="{b1y - 8}" class="panel-title">(b1) C++23 Implicate-RT (35M &amp; 46M): INT8 KV &amp; Beam B=3 (Log ms)</text>')
 
     lmin_b, lmax_b = 2.0, 4.35  # 100 ms to ~22,400 ms
 
@@ -1276,21 +1280,23 @@ def generate_fig7(
         lines.append(f'  <text x="{xx:.2f}" y="{b1y + b1h + 13}" text-anchor="middle" class="tick-label">{fmt_pow10_tspan(exp_x)} ms</text>')
 
     rt_bars = [
-        ("FP32 Uncached", q8["uncached_fp32_ms"], VERMILION, f'{q8["uncached_fp32_ms"]:,.0f} ms (1.0&#215;)'),
-        ("FP32 Beam B=3", bm["fp32_b3_ms"], ORANGE, f'{bm["fp32_b3_ms"]:,.0f} ms'),
-        ("FP32 KV Greedy", q8["cached_fp32_ms"], SKY, f'{q8["cached_fp32_ms"]:,.0f} ms ({q8["uncached_fp32_ms"] / q8["cached_fp32_ms"]:.1f}&#215;)'),
-        ("INT8 Beam B=3", bm["int8_b3_ms"], BLUE, f'{bm["int8_b3_ms"]:,.0f} ms ({bm["int8_vs_fp32_b3_speedup"]:.2f}&#215; vs FP32)'),
-        ("INT8 KV Greedy", q8["cached_int8_ms"], GREEN, f'{q8["cached_int8_ms"]:,.0f} ms ({q8["speedup_int8_vs_uncached"]:.2f}&#215;)'),
+        ("46.3M Uncached", q8_45["uncached_fp32_ms"], VERMILION, f'{q8_45["uncached_fp32_ms"]:,.0f} ms (1.0&#215;)'),
+        ("35.3M Uncached", q8["uncached_fp32_ms"], VERMILION, f'{q8["uncached_fp32_ms"]:,.0f} ms (1.0&#215;)'),
+        ("46.3M INT8 B=3", bm_45["int8_b3_ms"], ORANGE, f'{bm_45["int8_b3_ms"]:,.0f} ms ({bm_45["int8_vs_fp32_b3_speedup"]:.2f}&#215; vs FP32)'),
+        ("35.3M INT8 B=3", bm["int8_b3_ms"], SKY, f'{bm["int8_b3_ms"]:,.0f} ms ({bm["int8_vs_fp32_b3_speedup"]:.2f}&#215; vs FP32)'),
+        ("46.3M INT8 KV", q8_45["cached_int8_ms"], BLUE, f'{q8_45["cached_int8_ms"]:,.0f} ms ({q8_45["speedup_int8_vs_uncached"]:.2f}&#215;, {q8_45["int8_ms_per_tok"]:.1f}ms/t)'),
+        ("35.3M INT8 KV", q8["cached_int8_ms"], GREEN, f'{q8["cached_int8_ms"]:,.0f} ms ({q8["speedup_int8_vs_uncached"]:.2f}&#215;, {q8["int8_ms_per_tok"]:.1f}ms/t)'),
     ]
     rh_b1 = b1h / len(rt_bars)
-    bh_b1 = 17.0
+    bh_b1 = 15.0
     for i, (label, ms_val, color, txt) in enumerate(rt_bars):
         cy = b1y + i * rh_b1 + rh_b1 / 2.0
         bx_end = map_rt_x(ms_val)
         bw_px = max(4.0, bx_end - b1x)
+        op_attr = ' fill-opacity="0.72"' if i == 1 else ""
         lines.append(f'  <text x="{b1x - 7}" y="{cy + 3.5:.2f}" text-anchor="end" class="axis-label">{label}</text>')
-        lines.append(f'  <rect x="{b1x}" y="{cy - bh_b1 / 2:.2f}" width="{bw_px:.2f}" height="{bh_b1:.2f}" fill="{color}" rx="2.5"/>')
-        if bw_px > 145:
+        lines.append(f'  <rect x="{b1x}" y="{cy - bh_b1 / 2:.2f}" width="{bw_px:.2f}" height="{bh_b1:.2f}" fill="{color}"{op_attr} rx="2"/>')
+        if bw_px > 180:
             lines.append(f'  <text x="{b1x + bw_px - 6:.2f}" y="{cy + 3.5:.2f}" text-anchor="end" class="val-label" style="fill:#FFFFFF;">{txt}</text>')
         else:
             lines.append(f'  <text x="{b1x + bw_px + 5:.2f}" y="{cy + 3.5:.2f}" text-anchor="start" class="val-label" style="fill:{INK};">{txt}</text>')
@@ -1340,8 +1346,8 @@ def generate_fig7(
     lines.append(f'  <text x="646" y="468" class="legend-text">pass@8 ({mf_ov["pass_at_8_pct"]:.1f}%) | Lean Soundness: {mf_ov["kernel_soundness_pct"]:.0f}% ({mf_ov["false_positives"]}/{mf_ov["adversarial_probes_tested"]} FP)</text>')
     lines.append(
         f'  <text x="520" y="486" class="tick-label" style="fill:{SLATE};">'
-        f'INT8 35.28M: {q8["fp32_weight_mb"]:.0f}&#8594;{q8["int8_weight_mb"]:.1f} MB ({q8["compression_ratio"]:.2f}&#215;), '
-        f'{q8["int8_ms_per_tok"]:.1f} ms/tok, cos={q8["logit_cosine_similarity"]:.6f}, valid_ast=true</text>'
+        f'INT8 46.3M: {q8_45["fp32_weight_mb"]:.0f}&#8594;{q8_45["int8_weight_mb"]:.1f} MB ({q8_45["compression_ratio"]:.2f}&#215;, cos={q8_45["logit_cosine_similarity"]:.6f}) | '
+        f'35.3M: {q8["fp32_weight_mb"]:.0f}&#8594;{q8["int8_weight_mb"]:.1f} MB ({q8["compression_ratio"]:.2f}&#215;)</text>'
     )
 
     lines.append("</svg>")
@@ -1586,15 +1592,17 @@ def main() -> None:
     w12_prv = json.loads((results_dir / "wave12_implicate_rt_prover_bench.json").read_text(encoding="utf-8"))
     w13_comm = json.loads((results_dir / "wave13_community_benchmarks.json").read_text(encoding="utf-8"))
     w13_feyn = json.loads((results_dir / "wave13_feynman_prover_workstation.json").read_text(encoding="utf-8"))
+    l4_phys45 = json.loads((results_dir / "l4_physics_45m_snapshot.json").read_text(encoding="utf-8"))
+    l4_p45_rt = json.loads((results_dir / "l4_physics_45m_rt_bench.json").read_text(encoding="utf-8"))
 
     targets: Sequence[Tuple[Path, object]] = [
         (fig_dir / "fig1_symplectic_convergence.svg", lambda p: generate_fig1(cpp_data, p)),
         (fig_dir / "fig2_egraph_fidget_ablation.svg", lambda p: generate_fig2(rust_data, p)),
         (fig_dir / "fig3_gr_and_chaos.svg", lambda p: generate_fig3(cpp_data, p)),
         (fig_dir / "fig4_implicate_grammar_ablation.svg", lambda p: generate_fig4(imp_data, cpp_data, p)),
-        (fig_dir / "fig5_l4_training_and_em_kerr.svg", lambda p: generate_fig5(l4_v0, l4_v1, l4_v2, cpp_data, rust_data, p)),
+        (fig_dir / "fig5_l4_training_and_em_kerr.svg", lambda p: generate_fig5(l4_v0, l4_v1, l4_v2, l4_phys45, cpp_data, rust_data, p)),
         (fig_dir / "fig6_neural_lm_and_kvcache.svg", lambda p: generate_fig6(nlm_v1, nlm_v2, kv_v1, kv_v2, w10_data, p)),
-        (fig_dir / "fig7_affine_ns2d_and_prover.svg", lambda p: generate_fig7(w12_aff, w12_prv, p)),
+        (fig_dir / "fig7_affine_ns2d_and_prover.svg", lambda p: generate_fig7(w12_aff, w12_prv, l4_p45_rt, p)),
         (fig_dir / "fig8_community_benchmarks_and_workstation.svg", lambda p: generate_fig8(w13_comm, w13_feyn, p)),
     ]
 
