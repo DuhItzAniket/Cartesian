@@ -1,0 +1,173 @@
+{
+  "run_name": "l4_implicate_v1",
+  "checkpoint_used": "/content/drive/MyDrive/Cartesian/runs/l4_implicate_v1/checkpoints/best.pt",
+  "checkpoint_drive_id": "1zzz_bptOmMpzork9nIgwt3L3EDSMsJUt",
+  "checkpoint_step": 1500,
+  "best_val_loss": 0.5601723546231628,
+  "eval_device": "cpu",
+  "torch_version": "2.16.0+cpu",
+  "model_init_warnings": 0,
+  "num_parameters": 35275776,
+  "evaluated_at_utc": "2026-12-25T02:16:43.616694+00:00",
+  "beam_eval": {
+    "beam_size": 3,
+    "num_samples": 32,
+    "total_decode_sec": 40.54,
+    "ms_per_sample": 1266.88,
+    "syntax_validity_rate": 1.0,
+    "exact_match_rate": 0.03125,
+    "token_overlap_accuracy": 0.563945,
+    "by_sample_type": {
+      "explicit_1d": {
+        "num_samples": 10,
+        "syntax_validity_rate": 1.0,
+        "exact_match_rate": 0.0,
+        "token_overlap_accuracy": 0.3927
+      },
+      "implicit_2d": {
+        "num_samples": 10,
+        "syntax_validity_rate": 1.0,
+        "exact_match_rate": 0.0,
+        "token_overlap_accuracy": 0.5873
+      },
+      "pde_burgers": {
+        "num_samples": 1,
+        "syntax_validity_rate": 1.0,
+        "exact_match_rate": 0.0,
+        "token_overlap_accuracy": 0.875
+      },
+      "pde_heat": {
+        "num_samples": 1,
+        "syntax_validity_rate": 1.0,
+        "exact_match_rate": 0.0,
+        "token_overlap_accuracy": 0.8182
+      },
+      "symbolic_diff": {
+        "num_samples": 10,
+        "syntax_validity_rate": 1.0,
+        "exact_match_rate": 0.1,
+        "token_overlap_accuracy": 0.6822
+      }
+    },
+    "sample_predictions": [
+      {
+        "id": "explicit_1d_000000",
+        "sample_type": "explicit_1d",
+        "grammar_valid": true,
+        "exact_match": false,
+        "ground_truth": "((2.14 / ((x)^2 + 1.97)) + 1)",
+        "predicted": "((3 / ((x)^2 + 2)) + 1)"
+      },
+      {
+        "id": "symbolic_diff_000500",
+        "sample_type": "symbolic_diff",
+        "grammar_valid": true,
+        "exact_match": false,
+        "ground_truth": "(3 * (exp((-(0.73 * (x)^2))) * (-(1.46 * x))))",
+        "predicted": "(3 * (exp((-(0.74 * (x)^2))) * (-(1.44 * x))))"
+      },
+      {
+        "id": "implicit_2d_001000",
+        "sample_type": "implicit_2d",
+        "grammar_valid": true,
+        "exact_match": false,
+        "ground_truth": "((sin((2 * x)) + cos(y)) - -0.78) = 0",
+        "predicted": "((sin((2 * x)) + cos((0.87 * y))) - -0.76)"
+      },
+      {
+        "id": "explicit_1d_001500",
+        "sample_type": "explicit_1d",
+        "grammar_valid": true,
+        "exact_match": false,
+        "ground_truth": "(exp((-(0.47 * (x)^2))) + 0.54)",
+        "predicted": "((4 / ((x)^2 + 2.35)) + 0.13)"
+      },
+      {
+        "id": "symbolic_diff_002000",
+        "sample_type": "symbolic_diff",
+        "grammar_valid": true,
+        "exact_match": false,
+        "ground_truth": "(-1.06 * ((2 * x) / (2 * sqrt(((x)^2 + 1.95)))))",
+        "predicted": "(-((2 * x) / (2 * sqrt(((x)^2 + 2)))))"
+      },
+      {
+        "id": "implicit_2d_002500",
+        "sample_type": "implicit_2d",
+        "grammar_valid": true,
+        "exact_match": false,
+        "ground_truth": "((sin((1.89 * x)) + cos((0.73 * y))) - -0.04) = 0",
+        "predicted": "((sin((1.99 * x)) + cos(y)) - -0.19)"
+      },
+      {
+        "id": "explicit_1d_003000",
+        "sample_type": "explicit_1d",
+        "grammar_valid": true,
+        "exact_match": false,
+        "ground_truth": "(exp((-(0.39 * abs(x)))) * sin((3 * x)))",
+        "predicted": "((1.14 * exp((-(0.43 * abs(x))))) * sin((3 * x)))"
+      },
+      {
+        "id": "symbolic_diff_003500",
+        "sample_type": "symbolic_diff",
+        "grammar_valid": true,
+        "exact_match": false,
+        "ground_truth": "(-1.82 * (exp((-(0.53 * (x)^2))) * (-(1.06 * x))))",
+        "predicted": "(-1.85 * (exp((-(0.53 * (x)^2))) * (-(1.06 * x))))"
+      }
+    ]
+  },
+  "cartesian_sr_bench_closed_loop": {
+    "num_problems": 24,
+    "grammar_validity_pct": 100.0,
+    "exact_recovery_count": 24,
+    "exact_recovery_rate_pct": 100.0,
+    "mean_rmse_before": 1.375886,
+    "max_rmse_after": 1.688e-12,
+    "max_param_err_after": 1.299e-06,
+    "mean_r2_before": -2.383478,
+    "mean_r2_after": 1.0,
+    "mean_lm_iters": 5.38,
+    "mean_lm_time_us": 15833.17
+  },
+  "cartesian_sr_bench_by_track": {
+    "classical_physics": {
+      "num_problems": 8,
+      "grammar_validity_pct": 100.0,
+      "exact_recovery_count": 8,
+      "exact_recovery_rate_pct": 100.0,
+      "mean_rmse_before": 1.090568,
+      "max_rmse_after": 8.582e-13,
+      "max_param_err_after": 2.855e-12,
+      "mean_r2_before": -5.102004,
+      "mean_r2_after": 1.0,
+      "mean_lm_iters": 5.25,
+      "mean_lm_time_us": 28714.34
+    },
+    "implicit_2d": {
+      "num_problems": 8,
+      "grammar_validity_pct": 100.0,
+      "exact_recovery_count": 8,
+      "exact_recovery_rate_pct": 100.0,
+      "mean_rmse_before": 2.464039,
+      "max_rmse_after": 1.688e-12,
+      "max_param_err_after": 1.299e-06,
+      "mean_r2_before": null,
+      "mean_r2_after": null,
+      "mean_lm_iters": 6.75,
+      "mean_lm_time_us": 13509.68
+    },
+    "differential_physics": {
+      "num_problems": 8,
+      "grammar_validity_pct": 100.0,
+      "exact_recovery_count": 8,
+      "exact_recovery_rate_pct": 100.0,
+      "mean_rmse_before": 0.57305,
+      "max_rmse_after": 4.653e-13,
+      "max_param_err_after": 1.594e-12,
+      "mean_r2_before": 0.335047,
+      "mean_r2_after": 1.0,
+      "mean_lm_iters": 4.12,
+      "mean_lm_time_us": 5275.5
+    }
+  }
+}

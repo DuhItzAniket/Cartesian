@@ -1,0 +1,32 @@
+{
+  "report_name": "Implicate-v0 L4 Trained Weights Native C++23 Runtime Verification",
+  "evaluated_at_utc": "2026-12-25T02:17:46.966417+00:00",
+  "source_checkpoint": "/content/drive/MyDrive/Cartesian/runs/l4_implicate_v1/checkpoints/best.pt",
+  "source_checkpoint_drive_id": "1zzz_bptOmMpzork9nIgwt3L3EDSMsJUt",
+  "source_checkpoint_step": 1500,
+  "num_parameters": 35275776,
+  "ctsn_artifact": {
+    "format": "CTSNv001",
+    "filename": "cartesia_v0_l4.ctsn",
+    "size_bytes": 141567666,
+    "size_mb": 135.01,
+    "sha256": "1c93df0a3f8a85e53776b86e2aa24a517e575811cef06d3c0f9aabc9e3574a27",
+    "num_tensors": 265,
+    "drive_folder_id": "1qwRzVqPdPy7lVHUamfMDj2ZOjt10S6Nu",
+    "drive_file_id": "1TQEJqclanukbDHfkgsIvqs6K0yRoCaPY"
+  },
+  "cpp23_implicate_rt": {
+    "compiler": "g++ -std=c++23 -O3 -Wall -Wextra",
+    "d_model": 384,
+    "enc_layers": 6,
+    "dec_layers": 8,
+    "valid_ast_cpp": true,
+    "valid_ast_python_cross_check": true,
+    "elapsed_ms": 2576.73,
+    "decoded_token_count": 12,
+    "ms_per_token": 214.73,
+    "decoded_sequence": "<BOS> <TASK:DATA_REG> OP:+ OP:* F:+ MH:15 ML:00 E:+0 OP:sq VAR:x VAR:x <EOS>",
+    "decoded_infix": "((1.5 * (x)^2) + x)",
+    "raw_stdout": "[Implicate-RT C++23] Loaded external .ctsn (/tmp/l4_work/cartesia_v0_l4.ctsn): d_model=384 enc=6 dec=8 tensors=265 valid_ast=1 elapsed_ms=2576.73 seq=<BOS> <TASK:DATA_REG> OP:+ OP:* F:+ MH:15 ML:00 E:+0 OP:sq VAR:x VAR:x <EOS>"
+  }
+}
