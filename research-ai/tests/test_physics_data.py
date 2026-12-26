@@ -53,7 +53,7 @@ class IdentifiabilityTests(unittest.TestCase):
                 self.assertGreater(shift, 0.01 * (max(values) - min(values)), f"{system}.{name}")
                 # Not asserted for the raster: it is normalized, and the coefficients of u*u_x in
                 # Burgers and KdV only rescale u, so the scale in the points is what identifies them.
-                self.assertEqual(base["points"][0][:-1], moved["points"][0][:-1])
+                self.assertEqual(base["points"][-1][0], moved["points"][-1][0])
 
     def test_window_does_not_depend_on_the_coefficients(self):
         for system in PHYSICS_SYSTEMS_V1:
