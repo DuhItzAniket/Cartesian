@@ -99,6 +99,17 @@ class SearchResult:
         return self.closed and self.verdict == "accepted"
 
 
+def listed_actions(g: Goal, rules: Sequence[Rule], inductions: int) -> tuple[tuple[Action, ...], bool]:
+    """The actions that the search considers below `inductions` inductions, and whether the list was cut."""
+    actions = engine.legal_actions(g, rules, MAX_ACTIONS + 1)
+    cut = len(actions) > MAX_ACTIONS
+    if cut:
+        actions.pop()
+    if inductions >= MAX_INDUCTIONS:
+        actions = [a for a in actions if a.kind != "ind"]
+    return tuple(actions), cut
+
+
 class Node:
     """One goal of the search graph. The cost `INFINITE` means that no action is left."""
 
@@ -252,13 +263,9 @@ class Search:
         self._update(node)
 
     def _state(self, node: Node) -> State:
-        actions = engine.legal_actions(node.goal, self.rules, MAX_ACTIONS + 1)
-        if len(actions) > MAX_ACTIONS:
-            self.truncated += 1
-            actions.pop()
-        if node.inductions >= MAX_INDUCTIONS:
-            actions = [a for a in actions if a.kind != "ind"]
-        return State(node.goal, tuple(actions), self.rules, self.theorem, self.theory)
+        actions, cut = listed_actions(node.goal, self.rules, node.inductions)
+        self.truncated += cut
+        return State(node.goal, actions, self.rules, self.theorem, self.theory)
 
     def _set_score(self, node: Node, state: State, priors: Sequence[float], h: float) -> None:
         if len(priors) != len(state.actions):
@@ -319,7 +326,9 @@ class Search:
                 if missing:
                     todo.extend(missing)
                 else:
-                    sizes[n.index] = min(1 + sum(sizes[k.index] if k.closer is None else 0 for k in ks) for ks in options)
+                    sizes[n.index] = min(
+                        1 + sum(sizes[k.index] if k.closer is None else 0 for k in ks) for ks in options
+                    )
         return sizes
 
     def shortest_actions(self, node: Node, sizes: dict[int, int]) -> list[int]:
@@ -449,7 +458,7 @@ def prove_many(
 ) -> list[SearchResult]:
     """`prove` for several theorems, with the scores of up to `width` searches computed in one batch.
 
-    `forward_calls` of a result counts the evaluated states of its search. `seconds` includes the time spent on the other
-    searches of the batch, so a comparison by time needs `width=1`.
+    `forward_calls` of a result counts the evaluated states of its search. `seconds` includes the time spent on
+    the other searches of the batch, so a comparison by time needs `width=1`.
     """
     return [s.result(gd.name, n, checker) for s, n in search_many(items, gd, b, seed, width, on_step)]

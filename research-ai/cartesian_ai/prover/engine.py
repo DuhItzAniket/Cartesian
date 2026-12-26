@@ -104,7 +104,7 @@ class Outcome:
 
 
 def match(pattern: Term, term: Term, sub: dict[str, Term]) -> bool:
-    """Extends `sub` so that the pattern becomes `term`. Only the names p0..p7 are bound; `sub` is partial on failure."""
+    """Extends `sub` so that the pattern becomes `term`. Only p0..p7 are bound. After a failure `sub` is incomplete."""
     head = pattern[0]
     if head in _BOUND:
         seen = sub.get(head)
@@ -170,6 +170,11 @@ def _sides(rule: Rule) -> tuple[_Side | None, _Side | None]:
         needed = types if ANY_TYPE not in types and _needs_types(pattern) else ()
         found.append(_Side(rule.name, rule.kind, rev, pattern, template, names, needed) if usable else None)
     return found[0], found[1]
+
+
+def is_usable(rule: Rule) -> bool:
+    """Whether some direction of the rule can be listed at all: matching must bind all its variables."""
+    return any(side is not None for side in _sides(rule))
 
 
 def _usable(rules: Sequence[Rule], rev: bool) -> list[_Side]:
@@ -329,9 +334,7 @@ def _rule_mentions(r: Rule, names: set[str]) -> bool:
 def _map_rule(r: Rule, sub: Mapping[str, Term]) -> Rule:
     if not _rule_mentions(r, set(sub)):
         return r
-    binders = tuple(
-        b if b[0] == "var" else ("prem", instantiate(b[1], sub), instantiate(b[2], sub)) for b in r.binders
-    )
+    binders = tuple(b if b[0] == "var" else ("prem", instantiate(b[1], sub), instantiate(b[2], sub)) for b in r.binders)
     return Rule(r.name, r.kind, binders, instantiate(r.lhs, sub), instantiate(r.rhs, sub))
 
 
@@ -653,7 +656,9 @@ def _listed(g: Goal, compiled: _Rules) -> Iterator[Action]:
     types = dict(g.vars)
     in_target = [v for v, _ in g.vars if v in target]
     present = [v for v, _ in g.vars if v in target or any(v in spots for _, spots in places)]
-    splittable = [v for v in present if _split_variable(g, v) is not None]
+    # No constructor has more than three arguments, so names can only run out in goals with many variables.
+    roomy = len(g.vars) + 3 <= len(VAR_NAMES)
+    splittable = present if roomy else [v for v in present if _split_variable(g, v) is not None]
     for v in splittable:
         if types[v] == "B":
             continue

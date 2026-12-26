@@ -12,6 +12,7 @@ import random
 import sys
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from functools import lru_cache
 
 from .engine import Goal, close, initial_goal, instantiate, match, normalise
 from .terms import (
@@ -220,17 +221,19 @@ def random_value(rng: random.Random, ty: str, limit: int) -> Value:
     return tree(rng.randint(0, limit))
 
 
-def fixed_inputs(types: Sequence[str], count: int = 64, limit: int = 5) -> list[tuple]:
+@lru_cache(maxsize=1024)
+def fixed_inputs(types: tuple[str, ...], count: int = 64, limit: int = 5) -> tuple[tuple, ...]:
     """The same inputs in every run for the same argument types. Used to compare functions by behaviour."""
     rng = random.Random("inputs " + " ".join(types))
     # The first inputs are small, so that base cases are always covered.
-    return [tuple(random_value(rng, ty, min(limit, 1 + i // 8)) for ty in types) for i in range(count)]
+    return tuple(tuple(random_value(rng, ty, min(limit, 1 + i // 8)) for ty in types) for i in range(count))
 
 
-def environments(types: Sequence[tuple[str, str]], count: int, limit: int, seed: str) -> list[dict[str, Value]]:
-    """`count` assignments for the variables `(name, type)`, starting with small values."""
+@lru_cache(maxsize=1024)
+def environments(types: tuple[tuple[str, str], ...], count: int, limit: int, seed: str) -> tuple[dict[str, Value], ...]:
+    """`count` assignments for the variables `(name, type)`, small ones first. Callers must not change them."""
     rng = random.Random(f"environments {seed} " + " ".join(ty for _, ty in types))
-    return [{name: random_value(rng, ty, min(limit, 1 + i // 4)) for name, ty in types} for i in range(count)]
+    return tuple({name: random_value(rng, ty, min(limit, 1 + i // 4)) for name, ty in types} for i in range(count))
 
 
 # Functions
@@ -381,8 +384,7 @@ def is_degenerate(fd: FunDef, funs: Sequence[FunDef]) -> bool:
     if any(ty == fd.ret and all(v == x[i] for v, x in zip(values, inputs)) for i, ty in enumerate(fd.args)):
         return True
     return any(
-        old.args == fd.args and old.ret == fd.ret and values == [compiled[old.name](*x) for x in inputs]
-        for old in funs
+        old.args == fd.args and old.ret == fd.ret and values == [compiled[old.name](*x) for x in inputs] for old in funs
     )
 
 
@@ -440,10 +442,10 @@ def _compositions(total: int, parts: int) -> Iterable[tuple[int, ...]]:
 
 
 class _Enumeration:
-    """Terms over a few variables with their vectors of values. A term with a known vector is not used in larger ones."""
+    """Terms over a few variables with their vectors of values. A term with a known vector is not extended further."""
 
     def __init__(self, theory: Theory, names: Sequence[tuple[str, str]], cfg: GenConfig) -> None:
-        self.envs = environments(names, cfg.enum_envs, 4, theory.id)
+        self.envs = environments(tuple(names), cfg.enum_envs, 4, "enumeration")
         self.rules = theory_rules(theory)
         self.unfold = {fd.name: [lhs for lhs, _ in fd.eqs] for fd in theory.funs}
         self.funs = compile_funs(theory.funs)
@@ -530,7 +532,7 @@ def _conditional_pairs(
             if not cfg.min_condition * len(vector) <= len(rows) < len(vector):
                 continue
             condition = (test, ("TRUE",) if value else ("FALSE",))
-            for ty, table in enum.first.items():
+            for table in enum.first.values():
                 seen: dict[tuple, Term] = {}
                 for full, t in table.items():
                     if t == test:
@@ -545,7 +547,9 @@ def _conditional_pairs(
     return found[:limit]
 
 
-def make_theorem(theory_id: str, index: int, hyp: tuple | None, lhs: Term, rhs: Term, types: Mapping[str, str]) -> Theorem:
+def make_theorem(
+    theory_id: str, index: int, hyp: tuple | None, lhs: Term, rhs: Term, types: Mapping[str, str]
+) -> Theorem:
     """A theorem whose variables are v0, v1, ... in order of occurrence. Index 0 is reserved for `render_step`."""
     order = dict.fromkeys((*variables(lhs), *variables(rhs), *(() if hyp is None else variables(hyp[0]))))
     names = {old: (f"v{i}",) for i, old in enumerate(order)}
@@ -639,7 +643,7 @@ def conjectures(theory: Theory, rng: random.Random, cfg: GenConfig) -> list[Theo
 
 
 def select(found: Sequence[Theorem], rng: random.Random, count: int, conditional: float) -> list[Theorem]:
-    """`count` theorems, spread evenly over term size; each is conditional with probability `conditional` if possible."""
+    """Up to `count` theorems, spread evenly over term size; each is conditional with probability `conditional`."""
     groups = {
         flag: sorted((t for t in found if (t.hyp is not None) is flag), key=lambda t: size(t.lhs) + size(t.rhs))
         for flag in (False, True)
