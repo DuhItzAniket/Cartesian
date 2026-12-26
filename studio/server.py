@@ -498,7 +498,9 @@ def _native_infer(model: NativeModel, xs: Sequence[float], ys: Sequence[float], 
         raise ApiError(HTTPStatus.GATEWAY_TIMEOUT, "implicate_infer did not finish in time") from None
     if proc.returncode != 0:
         detail = (proc.stderr.strip().splitlines() or ["no message"])[-1]
-        raise ApiError(HTTPStatus.BAD_GATEWAY, f"implicate_infer failed ({proc.returncode}): {detail[:400]}")
+        # Status 2 means that the observations do not suit the model, for example a missing raster.
+        status = HTTPStatus.BAD_REQUEST if proc.returncode == 2 else HTTPStatus.BAD_GATEWAY
+        raise ApiError(status, f"implicate_infer failed ({proc.returncode}): {detail[:400]}")
     out = json.loads(proc.stdout)
     if out.get("schema") != INFER_SCHEMA:
         raise ApiError(HTTPStatus.BAD_GATEWAY, "implicate_infer returned an unknown format")
