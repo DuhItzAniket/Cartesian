@@ -1,0 +1,232 @@
+// Command-line decoder used by `studio/server.py --ctsn <model>`.
+//
+//   implicate_infer --ctsn <model.ctsn> [--task SKETCH_2D|DATA_REG|IMPLICIT_2D]
+//                   [--beam N] [--max-new-tokens N] [--threads N] [--int8]
+//
+// Observations are read from standard input as text:
+//
+//   points <n>
+//   <x> <y>            (n lines)
+//   raster <s>         (optional)
+//   <s*s integers 0..255, row-major, first row at the top>
+//
+// One JSON object is written to standard output. Exit status: 0 decoded, 2 bad usage or input,
+// 3 the model could not be loaded or run.
+
+#include "cartesian/implicate_rt.hpp"
+
+#include <charconv>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <exception>
+#include <iostream>
+#include <span>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace {
+
+using cartesian::implicate::BeamDecodeResult;
+using cartesian::implicate::CartesiaNetRuntime;
+using cartesian::implicate::GrammarTokenizer;
+
+constexpr uint32_t kMaxPoints = 4096;
+constexpr uint32_t kMaxRasterSide = 512;
+
+struct UsageError : std::runtime_error {
+    using std::runtime_error::runtime_error;
+};
+
+struct Options {
+    std::string ctsn;
+    uint32_t task = GrammarTokenizer::kTaskSketch2D;
+    uint32_t beam = 3;
+    uint32_t max_new_tokens = 32;
+    uint32_t threads = 1;
+    bool int8 = false;
+};
+
+struct Observations {
+    std::vector<double> xy; // [n, 2]
+    std::vector<float> raster;
+    size_t num_points = 0;
+};
+
+uint32_t parse_count(std::string_view text, uint32_t lo, uint32_t hi, const char* what) {
+    uint32_t value = 0;
+    const auto [end, ec] = std::from_chars(text.data(), text.data() + text.size(), value);
+    if (ec != std::errc{} || end != text.data() + text.size() || value < lo || value > hi) {
+        throw UsageError(std::string(what) + " must be an integer in [" + std::to_string(lo) + ", " +
+                         std::to_string(hi) + "]");
+    }
+    return value;
+}
+
+Options parse_options(int argc, char** argv) {
+    Options opt;
+    for (int i = 1; i < argc; ++i) {
+        const std::string_view arg = argv[i];
+        if (arg == "--int8") {
+            opt.int8 = true;
+            continue;
+        }
+        if (i + 1 >= argc) {
+            throw UsageError("missing value for " + std::string(arg));
+        }
+        const std::string_view value = argv[++i];
+        if (arg == "--ctsn") {
+            opt.ctsn = value;
+        } else if (arg == "--task") {
+            if (value == "SKETCH_2D") {
+                opt.task = GrammarTokenizer::kTaskSketch2D;
+            } else if (value == "DATA_REG") {
+                opt.task = GrammarTokenizer::kTaskDataReg;
+            } else if (value == "IMPLICIT_2D") {
+                opt.task = GrammarTokenizer::kTaskImplicit2D;
+            } else {
+                throw UsageError("unknown task " + std::string(value));
+            }
+        } else if (arg == "--beam") {
+            opt.beam = parse_count(value, 1, 16, "--beam");
+        } else if (arg == "--max-new-tokens") {
+            opt.max_new_tokens = parse_count(value, 2, 512, "--max-new-tokens");
+        } else if (arg == "--threads") {
+            opt.threads = parse_count(value, 1, 64, "--threads");
+        } else {
+            throw UsageError("unknown option " + std::string(arg));
+        }
+    }
+    if (opt.ctsn.empty()) {
+        throw UsageError("--ctsn <model.ctsn> is required");
+    }
+    return opt;
+}
+
+Observations read_observations(std::istream& in) {
+    Observations obs;
+    std::string keyword;
+    std::string count;
+    if (!(in >> keyword >> count) || keyword != "points") {
+        throw UsageError("standard input must start with 'points <n>'");
+    }
+    obs.num_points = parse_count(count, 1, kMaxPoints, "the number of points");
+    obs.xy.resize(2 * obs.num_points);
+    for (double& v : obs.xy) {
+        if (!(in >> v) || !std::isfinite(v)) {
+            throw UsageError("expected finite point coordinates");
+        }
+    }
+    if (in >> keyword) {
+        if (keyword != "raster" || !(in >> count)) {
+            throw UsageError("expected 'raster <side>' after the points");
+        }
+        const size_t side = parse_count(count, 1, kMaxRasterSide, "the raster side");
+        obs.raster.resize(side * side);
+        for (float& v : obs.raster) {
+            int pixel = 0;
+            if (!(in >> pixel) || pixel < 0 || pixel > 255) {
+                throw UsageError("expected raster values in 0..255");
+            }
+            v = static_cast<float>(pixel) / 255.0F;
+        }
+    }
+    return obs;
+}
+
+/// Beam decoding with the raster when the runtime has a visual encoder. The template parameter lets the
+/// same source build against runtimes with and without raster input.
+template <typename Runtime>
+BeamDecodeResult decode(
+    const Runtime& rt, const std::vector<float>& points, const Observations& obs, const Options& opt, bool& raster_used) {
+    raster_used = false;
+    if constexpr (requires { rt.requires_raster(); }) {
+        if (rt.requires_raster()) {
+            if (obs.raster.empty()) {
+                throw UsageError("this model has a visual encoder and needs a raster");
+            }
+            raster_used = true;
+            return rt.beam_decode(points, obs.num_points, opt.task, opt.beam, opt.max_new_tokens, opt.int8,
+                                  std::span<const float>(obs.raster));
+        }
+    }
+    return rt.beam_decode(points, obs.num_points, opt.task, opt.beam, opt.max_new_tokens, opt.int8);
+}
+
+std::string json_string(std::string_view text) {
+    std::string out = "\"";
+    for (const char c : text) {
+        const auto u = static_cast<unsigned char>(c);
+        if (c == '"' || c == '\\') {
+            out += '\\';
+            out += c;
+        } else if (u < 0x20) {
+            char buf[8];
+            std::snprintf(buf, sizeof buf, "\\u%04x", u);
+            out += buf;
+        } else {
+            out += c;
+        }
+    }
+    return out + "\"";
+}
+
+int run(int argc, char** argv) {
+    const Options opt = parse_options(argc, argv);
+    const Observations obs = read_observations(std::cin);
+
+    CartesiaNetRuntime rt = CartesiaNetRuntime::load_ctsn(opt.ctsn);
+    rt.set_num_threads(opt.threads);
+    if (opt.int8) {
+        rt.quantize_weights_int8();
+    }
+    const size_t dims = rt.num_numeric_dims();
+    if (dims < 2) {
+        throw std::runtime_error("the model accepts fewer than two numeric columns");
+    }
+    std::vector<float> points(obs.num_points * dims, 0.0F);
+    for (size_t i = 0; i < obs.num_points; ++i) {
+        points[i * dims] = static_cast<float>(obs.xy[2 * i]);
+        points[i * dims + 1] = static_cast<float>(obs.xy[2 * i + 1]);
+    }
+
+    bool raster_used = false;
+    const BeamDecodeResult res = decode(rt, points, obs, opt, raster_used);
+
+    const GrammarTokenizer tokenizer;
+    std::cout << "{\"schema\":\"cartesian.implicate_infer.v1\",\"valid_ast\":" << (res.valid_ast ? "true" : "false")
+              << ",\"log_prob\":";
+    if (std::isfinite(res.log_prob)) {
+        std::cout << res.log_prob;
+    } else {
+        std::cout << "null";
+    }
+    std::cout << ",\"beam_size\":" << opt.beam << ",\"int8\":" << (opt.int8 ? "true" : "false")
+              << ",\"raster_used\":" << (raster_used ? "true" : "false") << ",\"d_model\":" << rt.config().d_model
+              << ",\"num_tensors\":" << rt.num_tensors() << ",\"num_points\":" << obs.num_points << ",\"token_ids\":[";
+    for (size_t i = 0; i < res.token_ids.size(); ++i) {
+        std::cout << (i == 0 ? "" : ",") << res.token_ids[i];
+    }
+    std::cout << "],\"tokens\":[";
+    for (size_t i = 0; i < res.token_ids.size(); ++i) {
+        std::cout << (i == 0 ? "" : ",") << json_string(tokenizer.token_name(res.token_ids[i]));
+    }
+    std::cout << "]}\n";
+    return 0;
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    try {
+        return run(argc, argv);
+    } catch (const UsageError& e) {
+        std::cerr << "implicate_infer: " << e.what() << "\n";
+        return 2;
+    } catch (const std::exception& e) {
+        std::cerr << "implicate_infer: " << e.what() << "\n";
+        return 3;
+    }
+}
