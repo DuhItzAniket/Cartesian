@@ -260,6 +260,9 @@ public:
 
     /// Quantise all weights with two or more axes (projections, embeddings, positional tables and the
     /// visual stem) to per-row symmetric INT8. Biases and LayerNorm parameters stay in FP32.
+    /// The INT8 path also rounds the input of every matrix product to INT8, per token. Its logits deviate
+    /// from those of the FP32 path by far more than rounding error, and they are a discontinuous function of
+    /// the input: a change of one ulp can change them visibly.
     void quantize_weights_int8(Fp32Weights fp32 = Fp32Weights::Release);
     [[nodiscard]] bool has_int8_weights() const noexcept { return !quantized_i8_.empty(); }
     [[nodiscard]] bool has_fp32_weights() const noexcept { return has_fp32_; }

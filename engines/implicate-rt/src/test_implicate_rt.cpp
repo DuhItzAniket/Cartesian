@@ -91,7 +91,11 @@ float max_abs_diff(const std::vector<float>& a, const std::vector<float>& b) {
     require(a.size() == b.size(), "Compared buffers differ in size");
     float diff = 0.0f;
     for (size_t i = 0; i < a.size(); ++i) {
-        diff = std::max(diff, std::abs(a[i] - b[i]));
+        const float d = std::abs(a[i] - b[i]);
+        if (std::isnan(d)) { // std::max would ignore it
+            return std::numeric_limits<float>::infinity();
+        }
+        diff = std::max(diff, d);
     }
     return diff;
 }
@@ -558,8 +562,10 @@ void test_pytorch_reference() {
     rt.quantize_weights_int8(Fp32Weights::Keep);
 
     float fp32_diff = 0.0f;
-    float int8_diff = 0.0f;
-    double int8_cos = 1.0;
+    float int8_diff = 0.0f;           // INT8 runtime against FP32 PyTorch: the error of the approximation
+    // INT8 runtime against the same approximation computed in PyTorch, best and worst input
+    float int8_definition_min = std::numeric_limits<float>::infinity();
+    float int8_definition_max = 0.0f;
     float without_raster_signal = 0.0f;
     std::vector<uint32_t> prefix(kRefPrefix.begin(), kRefPrefix.end());
     for (uint32_t i = 0; i < kRefLogits.size(); ++i) {
@@ -576,7 +582,10 @@ void test_pytorch_reference() {
         const std::vector<float> l8 = cached_logits(rt, mem8, prefix, true);
         require(max_abs_diff(l8, rt.decode_last_logits(prefix, mem8, true)) < 1e-4f, "INT8 cached != uncached");
         int8_diff = std::max(int8_diff, max_abs_diff(l8, expected));
-        int8_cos = std::min(int8_cos, cosine_similarity(l8, expected));
+        const std::vector<float> expected8(kRefInt8Logits[i].begin(), kRefInt8Logits[i].end());
+        const float definition_diff = max_abs_diff(l8, expected8);
+        int8_definition_min = std::min(int8_definition_min, definition_diff);
+        int8_definition_max = std::max(int8_definition_max, definition_diff);
 
         // The reference must be able to tell whether the raster was used.
         const std::vector<float> blank(obs.raster.size(), 0.0f);
@@ -585,10 +594,18 @@ void test_pytorch_reference() {
             max_abs_diff(rt.decode_last_logits(prefix, rt.encode(obs.points, obs.num_points, blank)), expected));
     }
     require(without_raster_signal > 0.1f, "The reference logits do not depend on the raster");
-    require(fp32_diff < 1e-3f, "FP32 logits differ from PyTorch by " + std::to_string(fp32_diff));
-    require(int8_cos > 0.99, "INT8 logits: cosine similarity to PyTorch " + std::to_string(int8_cos));
+    // The gate is 1e-3. The bound is lower because the measured difference is of the order of 1e-5, and a
+    // wrong constant in a small model can stay below the gate.
+    require(fp32_diff < 1e-4f, "FP32 logits differ from PyTorch by " + std::to_string(fp32_diff));
+    // Rounding to INT8 codes is discontinuous: a difference of one ulp in an activation close to the middle
+    // between two codes changes the code, and the change propagates. Whether that happens for an input depends
+    // on the compiler and the CPU. An error in the implementation, in contrast, affects every input.
+    require(int8_definition_min < 1e-4f,
+            "INT8 logits differ from the INT8 approximation computed by PyTorch by at least " + std::to_string(int8_definition_min));
+    require(int8_definition_max < 0.25f && int8_diff < 1.0f, "INT8 logits deviate too far from PyTorch");
 
     size_t normalisation_matters = 0;
+    size_t budget_matters = 0;
     for (uint32_t i = 0; i < kRefGreedy.size(); ++i) {
         const Observation obs = reference_observation(i);
         const auto greedy = rt.greedy_decode(
@@ -598,12 +615,29 @@ void test_pytorch_reference() {
             obs.points, obs.num_points, reference_task(i), 3, kRefMaxSeqLen, false, obs.raster);
         require(beam.token_ids == kRefBeam3[i], "Beam-3 sequence differs from PyTorch, input " + std::to_string(i));
         require(beam.valid_ast && greedy.valid_ast, "Invalid AST");
+        // Under a length limit the grammar must close the expression in time.
+        const auto greedy_short = rt.greedy_decode(
+            obs.points, obs.num_points, reference_task(i), kRefShortLen - 2, true, false, obs.raster);
+        const auto beam_short = rt.beam_decode(
+            obs.points, obs.num_points, reference_task(i), 3, kRefShortLen - 2, false, obs.raster);
+        require(greedy_short.token_ids == kRefGreedyShort[i], "Length-limited greedy sequence, input " + std::to_string(i));
+        require(beam_short.token_ids == kRefBeam3Short[i], "Length-limited beam-3 sequence, input " + std::to_string(i));
+        budget_matters += (kRefGreedy[i] != kRefGreedyShort[i]) ? 1 : 0;
+        for (const uint32_t budget : {2u, 3u, 4u, 5u, 7u}) {
+            for (const bool int8 : {false, true}) {
+                const auto g = rt.greedy_decode(obs.points, obs.num_points, reference_task(i), budget, true, int8, obs.raster);
+                const auto b = rt.beam_decode(obs.points, obs.num_points, reference_task(i), 3, budget, int8, obs.raster);
+                require(g.valid_ast && b.valid_ast && g.token_ids.size() <= budget + 2 && b.token_ids.size() <= budget + 2,
+                        "Invalid or overlong AST for a budget of " + std::to_string(budget) + " tokens");
+            }
+        }
         normalisation_matters += (kRefBeam3[i] != kRefBeam3Unnormalised[i]) ? 1 : 0;
     }
     require(normalisation_matters > 0, "The reference sequences do not depend on length normalisation");
+    require(budget_matters > 0, "The reference sequences do not reach the length limit");
     std::cout << "[Implicate-RT C++23] PyTorch reference OK (inputs=" << kRefLogits.size()
               << ", fp32_max_abs_logit_diff=" << fp32_diff << ", int8_max_abs_logit_diff=" << int8_diff
-              << ", int8_cos_sim=" << int8_cos << ", greedy and beam-3 sequences identical on " << kRefGreedy.size()
+              << ", int8_diff_from_definition=" << int8_definition_min << ".." << int8_definition_max << ", greedy and beam-3 sequences identical on " << kRefGreedy.size()
               << " inputs)\n";
 }
 
@@ -622,6 +656,30 @@ void test_input_contract() {
         require_throws<std::invalid_argument>(
             [&] { (void)rt.beam_decode(pts, n, kTask, 3, 8, int8); }, "beam_decode accepted a missing raster");
     }
+    // nn.Conv2d ignores rows and columns that do not fill a patch
+    const size_t side = kRefRasterSize + kRefPatchSize - 1;
+    std::vector<float> padded(side * side, 9.0f);
+    for (size_t r = 0; r < kRefRasterSize; ++r) {
+        std::copy_n(raster.begin() + static_cast<std::ptrdiff_t>(r * kRefRasterSize), kRefRasterSize,
+                    padded.begin() + static_cast<std::ptrdiff_t>(r * side));
+    }
+    require(rt.encode(pts, n, padded).data == rt.encode(pts, n, raster).data, "Incomplete patches changed the encoding");
+
+    // Decoding out of order, past the positional table or with an unknown token is refused
+    const EncodedMemory memory = rt.encode(pts, n, raster);
+    DecoderKVCache cache = rt.init_kv_cache(memory);
+    require_throws<std::invalid_argument>([&] { (void)rt.decode_step_cached(1, 1, cache); }, "Skipped position accepted");
+    require_throws<std::out_of_range>(
+        [&] { (void)rt.decode_step_cached(GrammarTokenizer::kVocabSize, 0, cache); }, "Unknown token accepted");
+    for (uint32_t pos = 0; pos < kRefMaxSeqLen; ++pos) {
+        (void)rt.decode_step_cached(1, pos, cache, false);
+    }
+    require_throws<std::out_of_range>(
+        [&] { (void)rt.decode_step_cached(1, kRefMaxSeqLen, cache); }, "Position past max_seq_len accepted");
+    require_throws<std::invalid_argument>([&] { (void)rt.decode_last_logits({}, memory); }, "Empty prefix accepted");
+    require_throws<std::invalid_argument>(
+        [&] { (void)rt.decode_last_logits(std::vector<uint32_t>(kRefMaxSeqLen + 1, 1), memory); }, "Overlong prefix accepted");
+
     // A memory assembled without visual tokens is refused by every decoder
     EncodedMemory partial = rt.encode(pts, n, raster);
     partial.data.resize(n * rt.config().d_model);
@@ -682,7 +740,11 @@ void test_loader(const std::filesystem::path& dir) {
         auto h = header;
         h[8] -= 1;
         if (tensors[i].name == "lm_head.weight") {
-            (void)CartesiaNetRuntime::load_ctsn_from_memory(build_ctsn(h, t).bytes);
+            const auto tied = CartesiaNetRuntime::load_ctsn_from_memory(build_ctsn(h, t).bytes);
+            const auto full = CartesiaNetRuntime::load_ctsn_from_memory(good);
+            const Observation obs = reference_observation(0);
+            const EncodedMemory mem = full.encode(obs.points, obs.num_points, obs.raster);
+            require(tied.decode_last_logits(kTaskPrefix, mem) == full.decode_last_logits(kTaskPrefix, mem), "Tied output head");
         } else {
             rejects(build_ctsn(h, t).bytes, "missing " + tensors[i].name);
         }
@@ -712,6 +774,23 @@ void test_loader(const std::filesystem::path& dir) {
         Bytes b = good;
         std::fill_n(b.begin() + static_cast<std::ptrdiff_t>(at), 4, std::byte{0xFF});
         rejects(b, "a length field of 2^32 - 1 at offset " + std::to_string(at));
+    }
+    // Type and byte count of the first record (three axes)
+    const size_t dtype_at = first_record + 4 + name_len + 4 + 3 * 4;
+    for (const size_t at : {dtype_at, dtype_at + 4, dtype_at + 8}) {
+        Bytes b = good;
+        b[at] ^= std::byte{1};
+        rejects(b, "a wrong type or byte count at offset " + std::to_string(at));
+    }
+    {
+        // From 6 numeric encoder layers on there are more than 2 visual ones
+        CtsnConfig deep = cfg;
+        deep.enc_layers = 6;
+        const auto t = model_tensors(deep, 8, kRefPatchSize, 64);
+        const Bytes image = build_ctsn(header_of(deep, t.size()), t).bytes;
+        require(std::count_if(t.begin(), t.end(), [](const TensorSpec& s) { return s.name.starts_with("vis_encoder.layers.2."); }) == 12,
+                "A model with 6 encoder layers has 3 visual encoder layers");
+        (void)CartesiaNetRuntime::load_ctsn_from_memory(image);
     }
     Bytes b = good;
     b.push_back(std::byte{0});
@@ -756,6 +835,41 @@ void test_loader(const std::filesystem::path& dir) {
     CartesiaNetRuntime nan_model = CartesiaNetRuntime::load_ctsn_from_memory(b);
     require_throws<std::runtime_error>([&] { (void)logits(nan_model); }, "NaN logit not reported");
     require_throws<std::runtime_error>([&] { nan_model.quantize_weights_int8(); }, "NaN weight quantised");
+    // Biases, norms and frequencies stay in FP32 in INT8 mode. INT8 activations cannot represent the NaN
+    // that results from a corrupt one, so it must be passed on by other means.
+    for (const float bad : {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity()}) {
+        size_t payload_end = good.size();
+        for (size_t i = tensors.size(); i-- > 0;) {
+            size_t bytes = 4;
+            for (const uint32_t dim : tensors[i].shape) {
+                bytes *= dim;
+            }
+            const size_t payload = payload_end - bytes;
+            payload_end = payload - (4 + tensors[i].name.size() + 4 + 4 * tensors[i].shape.size() + 4 + 8);
+            if (tensors[i].shape.size() != 1) {
+                continue;
+            }
+            b = good;
+            std::memcpy(b.data() + payload, &bad, 4);
+            CartesiaNetRuntime rt = CartesiaNetRuntime::load_ctsn_from_memory(b);
+            rt.quantize_weights_int8(Fp32Weights::Keep);
+            for (const bool int8 : {false, true}) {
+                require_throws<std::runtime_error>(
+                    [&] {
+                        (void)rt.greedy_decode(obs.points, obs.num_points, GrammarTokenizer::kTaskDataReg, 4, true, int8, obs.raster);
+                    },
+                    std::string(int8 ? "INT8" : "FP32") + " decoding hides a non-finite value in " + tensors[i].name);
+            }
+        }
+        require(payload_end == first_record, "Test error: record offsets");
+    }
+
+    // int32 sums of 127 * 127 are exact up to 133,144 columns only
+    CtsnConfig wide = cfg;
+    wide.d_model = 4;
+    CartesiaNetRuntime wide_model = CartesiaNetRuntime::create_seeded(wide, 1, 2, 33300);
+    require_throws<std::runtime_error>([&] { wide_model.quantize_weights_int8(); }, "INT8 accumulator can overflow");
+    CartesiaNetRuntime::create_seeded(wide, 1, 2, 33200).quantize_weights_int8();
 
     const FuzzCounts fuzz = fuzz_loader(CARTESIAN_TEST_SANITIZED ? 1500 : 3000, 2026);
     require(fuzz.rejected > 0 && fuzz.loaded > 0, "Loader fuzzing must exercise both outcomes");
@@ -898,8 +1012,8 @@ void test_thread_invariance() {
         }
     }
     require(RowThreadPool::instance().num_workers() == 15, "The thread tests did not use the thread pool");
-    std::cout << "[Implicate-RT C++23] Thread invariance OK (FP32 and INT8, d_model=128 and 384, 1/3/4/16 threads, "
-                 "bit-identical logits)\n";
+    std::cout << "[Implicate-RT C++23] Thread invariance OK (FP32 and INT8, d_model=128 with 1/3/4/16 threads, d_model=384 with "
+              << (CARTESIAN_TEST_SANITIZED ? "1/16" : "1/3/4/16") << " threads, bit-identical logits)\n";
 }
 
 /// INT8 mode must hold less memory than FP32 mode: by the runtime's own account and by the kernel's.
@@ -909,6 +1023,7 @@ void test_int8_memory(const std::filesystem::path& dir) {
     cfg.n_heads = 8;
     cfg.d_ff = 1536;
     const std::string path = (dir / "memory.ctsn").string();
+    bool measured = false;
     CartesiaNetRuntime::create_seeded(cfg, 1, 2, 8, 64).save_ctsn(path);
     for (const LoadMode mode : {LoadMode::Map, LoadMode::Copy}) {
         const auto before = process_memory_kb();
@@ -935,10 +1050,12 @@ void test_int8_memory(const std::filesystem::path& dir) {
             const double grown = (static_cast<double>(after.at("VmRSS")) - static_cast<double>(before.at("VmRSS"))) * 1024.0;
             require(grown < 0.5 * static_cast<double>(fp32),
                     "Resident memory grew by " + std::to_string(grown) + " bytes for " + std::to_string(fp32) + " bytes of FP32 weights");
+            measured = true;
         }
     }
     std::filesystem::remove(path);
-    std::cout << "[Implicate-RT C++23] INT8 memory OK (FP32 weights released, resident growth below half of FP32)\n";
+    std::cout << "[Implicate-RT C++23] INT8 memory OK (FP32 weights released, resident growth "
+              << (measured ? "below half of FP32" : "not measured in this build or on this system") << ")\n";
 }
 
 int run_suite() {
@@ -1195,7 +1312,8 @@ int bench_factors(const std::string& path, const Options& opts) {
     const Config& cached = find(true, false, 1);
     const Config& quantized = find(true, true, 1);
     const Config& threaded = find(true, true, threads);
-    require(quantized.logits == threaded.logits, "Logits depend on the number of threads");
+    require(quantized.logits == threaded.logits && cached.logits == find(true, false, threads).logits,
+            "Logits depend on the number of threads");
     require(max_abs_diff(base.logits, cached.logits) < 1e-3f, "Cached and uncached logits differ");
 
     std::cout << "{\n  \"benchmark\": \"implicate_rt_factors\",\n  \"model\": \"" << std::filesystem::path(path).filename().string()

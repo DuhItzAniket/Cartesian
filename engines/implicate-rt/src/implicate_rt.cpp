@@ -217,12 +217,21 @@ inline int32_t dot_i8(const int8_t* x, const int8_t* w, size_t n) noexcept {
     return acc;
 }
 
-/// Symmetric INT8 quantisation of one row. Returns the scale `s` with `x[i] ~= s * q[i]`.
+/// Symmetric INT8 quantisation of one row. Returns the scale `s` with `x[i] ~= s * q[i]`. INT8 has no
+/// code for NaN or infinity, so a row that holds one gets the scale NaN: every product with it is then NaN,
+/// as in FP32, and the failure reaches the check in `project_logits`.
 template <typename FloatPtr>
 float quantize_row(FloatPtr x, int8_t* q, size_t n) noexcept {
     float max_abs = 0.0f;
+    bool finite = true;
     for (size_t i = 0; i < n; ++i) {
-        max_abs = std::max(max_abs, std::abs(x[i]));
+        const float a = std::abs(x[i]);
+        finite &= (a <= std::numeric_limits<float>::max()); // false for NaN
+        max_abs = std::max(max_abs, a);
+    }
+    if (!finite) {
+        std::fill(q, q + n, int8_t{0});
+        return std::numeric_limits<float>::quiet_NaN();
     }
     const bool nonzero = max_abs > 1e-12f;
     const float inv = nonzero ? (127.0f / max_abs) : 0.0f;
