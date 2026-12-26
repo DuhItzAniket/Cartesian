@@ -382,8 +382,9 @@ def score_prediction(
         field = reconstruct_field(rec)
     refined = refine(rec, pred, field)
     best = refined if refined is not None else pred
-    refined_form = canonical_form(best, equation, up_to_constant=hamiltonian)
-    out["coefficient_error_refined"] = coefficient_error(refined_form, gold_form, hamiltonian)
+    if out["skeleton_match"]:  # refitting can also reach the true skeleton by making two terms merge
+        refined_form = canonical_form(best, equation, up_to_constant=hamiltonian)
+        out["coefficient_error_refined"] = coefficient_error(refined_form, gold_form, hamiltonian)
     out["refined"] = best.to_infix()
     if has_r2:
         out["r2_raw"] = law_r2(rec, pred, truth, field)

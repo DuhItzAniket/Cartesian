@@ -66,6 +66,28 @@ The space-time window is fixed per system and part of the input. Targets are ful
 
 `train.py` re-derives the tier of every record before training and stores the split, with the hashes of all training targets, in the checkpoint. `evaluate.py` refuses to score a target found among them.
 
+## Reference run of the pipeline (small CPU model)
+
+The commands under Workflow were run once, with the 672,576-parameter `implicate_v3_cpu_small` model trained for 3,000 steps on 23,794 records. The run was stopped at step 84 and resumed. It checks the pipeline and is not a competitive result. Evaluation used beam 3 and at most 40 records per tier and sample type, with data at all four noise levels. "Recovered" means that the skeleton is right and the refitted law has R² >= 0.999 against the true one (for curves, distance <= 1e-3).
+
+| Tier | Method | Exact | Skeleton | Recovered |
+|---|---|---|---|---|
+| Unseen constants | model | 0/600 | 486/600 | 428/600 |
+| | nearest neighbour | 0/600 | 399/600 | 351/600 |
+| | constant guess | 0/600 | 147/600 | 121/600 |
+| | sparse regression (physics only) | 55/480 | 431/480 | 429/480 |
+| Unseen skeleton | model | 0/200 | 0/200 | 0/200 |
+| | sparse regression (physics only) | 10/80 | 52/80 | 52/80 |
+| Unseen family | model | 0/160 | 0/160 | 0/160 |
+| | sparse regression (physics only) | 8/80 | 73/80 | 72/80 |
+
+- The network never produced a skeleton absent from its training set.
+- Before refinement, the median relative error of its constants was 18% (nearest neighbour 21%). The accuracy after refinement comes from least squares, not from the network.
+- Sparse regression uses a term library that contains every term of the generators. On physics records it does better than the network in every tier.
+- On Cartesian-SR-Bench, from observations only, the network recovered 4 of 24 problems. One of the 24 targets was in its training set.
+
+`feynman_bench.py --mode search`, without a network, found the structure of 28 of 30 formulas from clean data and 25 of 30 at 1% noise. Its candidate family was designed with these formulas in view.
+
 ## Tests
 
 ```bash

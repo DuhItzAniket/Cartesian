@@ -606,7 +606,6 @@ def score_all(
 def run_evaluation(args: argparse.Namespace) -> Dict[str, Any]:
     if torch is None or np is None:
         raise RuntimeError("evaluate.py needs PyTorch and NumPy")
-    torch.set_grad_enabled(False)
     device = torch.device(args.device or ("cuda" if torch.cuda.is_available() else "cpu"))
     tok = CartesianMathTokenizer()
     model, model_cfg, ckpt = load_model(args.checkpoint, device)

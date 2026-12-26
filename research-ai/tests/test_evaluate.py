@@ -177,6 +177,7 @@ class EvaluateDriverTests(unittest.TestCase):
     def test_scores_only_records_outside_the_training_tier(self):
         rc, report, rows = self.run_eval()
         self.assertEqual(rc, 0)
+        self.assertTrue(torch.is_grad_enabled(), "evaluation must not switch off gradients for its caller")
         self.assertEqual(set(report["results"]), set(evaluate.TEST_TIERS))
         self.assertTrue(report["selection"]["same_corpus_as_training"])
         split = torch.load(self.ckpt, weights_only=False)["split"]
