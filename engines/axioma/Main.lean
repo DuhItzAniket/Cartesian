@@ -1,74 +1,82 @@
 import Axioma
 
 /-!
-  Main entrypoint for `axioma-check`:
-  Reads a `RewriteCertificate` emitted by Rust `Abscissa` from stdin and verifies it
-  using `Axioma.verifyChain` (whose soundness theorem `verifyChain_sound` is proven in Lean 4!).
+  `axioma-check`: command-line front end of `Axioma.checkCertificate`, whose soundness theorem is
+  `Axioma.checkCertificate_sound`.
+
+      axioma-check              one certificate on standard input
+      axioma-check --batch      any number of certificates, each terminated by a line `END`
+      axioma-check --rules      print the names of the supported rules, one per line
+
+  Exit status: 0 if every certificate is verified, 1 if one is rejected, 2 on malformed input or
+  usage error (2 takes precedence over 1).
+
+  Trust: the soundness theorem is checked by the Lean kernel. The executable additionally relies
+  on the Lean compiler and runtime, and on this file for input and output.
 -/
 
 open Axioma
 
-private def trimStr (s : String) : String :=
-  let cs := s.toList.dropWhile Char.isWhitespace
-  let csRev := cs.reverse.dropWhile Char.isWhitespace
-  String.ofList csRev.reverse
+private def checkOne : IO UInt32 := do
+  let content ← (← IO.getStdin).readToEnd
+  match checkCertificate (content.splitOn "\n") with
+  | .verified c =>
+      IO.println s!"AXIOMA_VERIFIED ({c.steps.length} formally checked rewrite steps)"
+      IO.println s!"VERIFIED_ORIG {c.orig.render}"
+      IO.println s!"VERIFIED_OPT {c.opt.render}"
+      return 0
+  | .rejected why =>
+      IO.eprintln s!"AXIOMA_REJECTED: {why}"
+      return 1
+  | .malformed why =>
+      IO.eprintln s!"AXIOMA_PARSE_ERROR: {why}"
+      return 2
 
-private def parsePath (s : String) : Option (List Bool) :=
-  if s == "-" then
-    some []
-  else
-    s.toList.mapM fun c =>
-      if c == 'L' then some false
-      else if c == 'R' then some true
-      else none
-
-private def parseStepLine (line : String) : Option CertStep := do
-  let parts := line.splitOn " | "
-  if parts.length != 3 then none
-  let header := parts[0]!.splitOn " "
-  if header.length != 4 || header[0]! != "STEP" then none
-  let rule ← RuleId.ofName? header[1]!
-  let fwd ←
-    if header[2]! == "fwd" then some true
-    else if header[2]! == "bwd" then some false
-    else none
-  let path ← parsePath header[3]!
-  let before ← parseSExpr (trimStr parts[1]!)
-  let after ← parseSExpr (trimStr parts[2]!)
-  some { rule, fwd, path, before, after }
-
-def main : IO UInt32 := do
+/-- Answers `<index> AXIOMA_VERIFIED <steps>`, `<index> AXIOMA_REJECTED <reason>` or
+    `<index> AXIOMA_PARSE_ERROR <reason>` for each certificate, indices from 0, flushing after
+    each answer so that a client may keep the process open. A summary line follows at the end of
+    input. A certificate contains no line `END` of its own; a client that forwards text it did not
+    produce has to check this, since such a line would shift the numbering of the answers. -/
+private partial def checkBatch : IO UInt32 := do
   let stdin ← IO.getStdin
-  let content ← stdin.readToEnd
-  let lines := content.splitOn "\n" |>.map trimStr |>.filter (fun l => !l.isEmpty)
+  let stdout ← IO.getStdout
+  let answer (i : Nat) (text : String) : IO Unit := do
+    stdout.putStrLn s!"{i} {text.replace "\n" " "}"
+    stdout.flush
+  let rec loop (linesRev : List String) (good rejected malformed : Nat) : IO UInt32 := do
+    let i := good + rejected + malformed
+    let raw ← stdin.getLine
+    let line := if raw.endsWith "\n" then (raw.dropEnd 1).toString else raw
+    if raw.isEmpty then
+      let mut malformed := malformed
+      if linesRev.any (!·.isEmpty) then
+        answer i "AXIOMA_PARSE_ERROR input ends before END"
+        malformed := malformed + 1
+      stdout.putStrLn <| s!"AXIOMA_BATCH total={good + rejected + malformed} verified={good} " ++
+        s!"rejected={rejected} malformed={malformed}"
+      return if malformed > 0 then 2 else if rejected > 0 then 1 else 0
+    else if line = "END" then
+      match checkCertificate linesRev.reverse with
+      | .verified c =>
+          answer i s!"AXIOMA_VERIFIED {c.steps.length}"
+          loop [] (good + 1) rejected malformed
+      | .rejected why =>
+          answer i s!"AXIOMA_REJECTED {why}"
+          loop [] good (rejected + 1) malformed
+      | .malformed why =>
+          answer i s!"AXIOMA_PARSE_ERROR {why}"
+          loop [] good rejected (malformed + 1)
+    else
+      loop (line :: linesRev) good rejected malformed
+  loop [] 0 0 0
 
-  let mut origOpt : Option AExpr := none
-  let mut optOpt : Option AExpr := none
-  let mut stepsRev : List CertStep := []
-
-  for line in lines do
-    if line.startsWith "ORIG " then
-      origOpt := parseSExpr (trimStr (String.ofList (line.toList.drop 5)))
-    else if line.startsWith "OPT " then
-      optOpt := parseSExpr (trimStr (String.ofList (line.toList.drop 4)))
-    else if line.startsWith "STEPS " then
-      pure ()
-    else if line.startsWith "STEP " then
-      match parseStepLine line with
-      | some st => stepsRev := st :: stepsRev
-      | none =>
-          IO.eprintln s!"AXIOMA_PARSE_ERROR: invalid step line: {line}"
-          return 2
-
-  match origOpt, optOpt with
-  | some orig, some opt =>
-      let steps := stepsRev.reverse
-      if verifyChain orig opt steps then
-        IO.println s!"AXIOMA_VERIFIED ({steps.length} formally checked rewrite steps)"
-        return 0
-      else
-        IO.eprintln "AXIOMA_REJECTED: certificate failed kernel-sound rewrite validation"
-        return 1
-  | _, _ =>
-      IO.eprintln "AXIOMA_PARSE_ERROR: missing ORIG or OPT expression"
+def main (args : List String) : IO UInt32 := do
+  match args with
+  | [] => checkOne
+  | ["--batch"] => checkBatch
+  | ["--rules"] =>
+      for r in RuleId.all do IO.println r.name
+      return 0
+  | _ =>
+      IO.eprintln "usage: axioma-check [--batch | --rules]"
       return 2
