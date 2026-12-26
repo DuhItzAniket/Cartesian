@@ -85,9 +85,13 @@ def AExpr.render (e : AExpr) : String :=
         go ts (if t == ")" || acc.isEmpty || acc.endsWith "(" then acc ++ t else acc ++ " " ++ t)
   go e.tokens ""
 
-/-- Variable names may not contain separators or control characters. -/
+/-- Variable names may not contain separators, parentheses or control characters. The replacement
+    character U+FFFD is refused as well: `IO.FS.Stream.getLine` substitutes it for bytes that are
+    not UTF-8, so names that differ in the input could otherwise become equal. -/
 def validName (s : String) : Bool :=
-  !s.isEmpty && s.all fun c => !c.isWhitespace && c.toNat ≥ 32 && c.toNat ≠ 127 && c ≠ '|'
+  !s.isEmpty && s.all fun c =>
+    !c.isWhitespace && c.toNat ≥ 32 && c.toNat ≠ 127 && c.toNat ≠ 0xFFFD &&
+      c ≠ '|' && c ≠ '(' && c ≠ ')'
 
 /-- Side conditions of the format that the tree structure does not express. -/
 def AExpr.wellFormed : AExpr → Bool
@@ -117,11 +121,21 @@ def tokenizeSExpr (s : String) : List String :=
       else (c :: cur, out)
   flush cur out
 
+/-- Longest number that is read. The longest numeral of the format, the denominator `2 ^ 1074`, has
+    324 digits. The bound keeps the time to refuse an oversized number small. -/
+private def maxDigits : Nat := 400
+
+private def readInt? (s : String) : Option Int :=
+  if s.utf8ByteSize ≤ maxDigits then s.toInt? else none
+
+private def readNat? (s : String) : Option Nat :=
+  if s.utf8ByteSize ≤ maxDigits then s.toNat? else none
+
 private partial def parseTokens : List String → Option (AExpr × List String)
   | "(" :: "int" :: n :: ")" :: rest => do
-      return (.int (← n.toInt?), rest)
+      return (.int (← readInt? n), rest)
   | "(" :: "rat" :: p :: q :: ")" :: rest => do
-      return (.rat (mkRat (← p.toInt?) (← q.toNat?)), rest)
+      return (.rat (mkRat (← readInt? p) (← readNat? q)), rest)
   | "(" :: "var" :: name :: ")" :: rest => some (.var name, rest)
   | "(" :: head :: rest => do
       let (a, rest) ← parseTokens rest
@@ -142,7 +156,7 @@ private partial def parseTokens : List String → Option (AExpr × List String)
       | "mul" => binary .mul
       | "pow" =>
           match rest with
-          | "(" :: "int" :: n :: ")" :: ")" :: rest => return (.pow a (← n.toNat?), rest)
+          | "(" :: "int" :: n :: ")" :: ")" :: rest => return (.pow a (← readNat? n), rest)
           | _ => none
       | _ =>
           match UnFn.ofName? head, BinFn.ofName? head with
@@ -215,7 +229,7 @@ def parseCertificate (lines : List String) : Except String Certificate := do
   let orig ← parseExprField "ORIG" (← field "ORIG" origLine)
   let opt ← parseExprField "OPT" (← field "OPT" optLine)
   let countText ← field "STEPS" countLine
-  let some count := countText.toNat? | .error s!"invalid step count: {countText}"
+  let some count := readNat? countText | .error s!"invalid step count: {countText}"
   if toString count ≠ countText then .error s!"invalid step count: {countText}"
   if stepLines.length ≠ count then
     .error s!"STEPS declares {count} step lines but {stepLines.length} lines follow"

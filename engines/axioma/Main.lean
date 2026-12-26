@@ -18,7 +18,10 @@ import Axioma
 open Axioma
 
 private def checkOne : IO UInt32 := do
-  let content ← (← IO.getStdin).readToEnd
+  let bytes ← (← IO.getStdin).readBinToEnd
+  let some content := String.fromUTF8? bytes
+    | IO.eprintln "AXIOMA_PARSE_ERROR: input is not valid UTF-8"
+      return 2
   match checkCertificate (content.splitOn "\n") with
   | .verified c =>
       IO.println s!"AXIOMA_VERIFIED ({c.steps.length} formally checked rewrite steps)"
@@ -36,7 +39,10 @@ private def checkOne : IO UInt32 := do
     `<index> AXIOMA_PARSE_ERROR <reason>` for each certificate, indices from 0, flushing after
     each answer so that a client may keep the process open. A summary line follows at the end of
     input. A certificate contains no line `END` of its own; a client that forwards text it did not
-    produce has to check this, since such a line would shift the numbering of the answers. -/
+    produce has to check this, since such a line would shift the numbering of the answers.
+
+    `getLine` replaces bytes that are not UTF-8 by U+FFFD, which `validName` refuses, so a
+    certificate that contains such bytes is malformed here as in single mode. -/
 private partial def checkBatch : IO UInt32 := do
   let stdin ← IO.getStdin
   let stdout ← IO.getStdout

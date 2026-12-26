@@ -9,7 +9,9 @@ Usage: python3 tests/test_axioma_check.py [path/to/axioma-check]
 
 from __future__ import annotations
 
+import math
 import random
+import struct
 import subprocess
 import sys
 import threading
@@ -177,6 +179,62 @@ class AxiomaCheck(unittest.TestCase):
             with self.subTest(number=text):
                 self.malformed(cert(text, text, []))
 
+    def test_random_constants(self):
+        """The checker accepts exactly the finite binary64 values, in their canonical spelling."""
+        rng = random.Random(20260302)
+        pairs = []
+        for _ in range(1500):
+            bits = rng.getrandbits(64)
+            value = struct.unpack("d", struct.pack("Q", bits))[0]
+            if math.isfinite(value):
+                pairs.append(Fraction(value).as_integer_ratio())
+            pairs.append((rng.choice([1, -1]) * (rng.getrandbits(rng.randrange(1, 56)) | 1),
+                          2 ** rng.randrange(1, 1080)))
+            pairs.append((rng.getrandbits(rng.randrange(1, 60)) << rng.randrange(980), 1))
+            pairs.append((rng.randrange(-50, 50), rng.randrange(1, 50)))
+        expected = []
+        for p, q in pairs:
+            try:
+                representable = Fraction(float(Fraction(p, q))) == Fraction(p, q)
+            except OverflowError:
+                representable = False
+            canonical = math.gcd(p, q) == 1 and (q > 1 or abs(p) > 2**53)
+            expected.append("AXIOMA_VERIFIED" if representable and canonical
+                            else "AXIOMA_PARSE_ERROR")
+        self.assertGreater(min(map(expected.count, set(expected))), 1000)
+        records = [cert(f"(rat {p} {q})", f"(rat {p} {q})", []) for p, q in pairs]
+        for (p, q), (verdict, _), want in zip(pairs, batch(records), expected):
+            self.assertEqual(verdict, want, (p, q))
+
+    def test_bytes_that_are_not_utf8(self):
+        """Such names differ in the input, so they must not be read as the same variable."""
+        good = cert(X, X, []).encode()
+        for a, b in [(b"\xff", b"\xfe"), (b"\xc0\xaf", b"\xc0\xae"), (b"\xed\xa0\x80", b"\xe2")]:
+            text = b"ORIG (var %b)\nOPT (var %b)\nSTEPS 0\n" % (a, b)
+            with self.subTest(names=(a, b)):
+                one_shot = subprocess.run([str(BIN)], input=text, capture_output=True, timeout=120)
+                self.assertEqual((one_shot.returncode, one_shot.stdout), (2, b""))
+                self.assertIn(b"AXIOMA_PARSE_ERROR", one_shot.stderr)
+                many = subprocess.run([str(BIN), "--batch"], input=text + b"END\n" + good + b"END\n",
+                                      capture_output=True, timeout=120)
+                lines = many.stdout.splitlines()
+                self.assertEqual(many.returncode, 2)
+                self.assertTrue(lines[0].startswith(b"0 AXIOMA_PARSE_ERROR"), lines[0])
+                self.assertEqual(lines[1], b"1 AXIOMA_VERIFIED 0")
+
+    def test_large_input(self):
+        """Deep nesting is handled, and an oversized number is refused without being converted."""
+        for n in (1000, 100_000):
+            deep = "(neg " * n + X + ")" * n
+            self.accept(cert(deep, deep, []))
+            chain = f"(add {X} " * n + X + ")" * n
+            self.accept(cert(chain, chain, []))
+            self.malformed(cert("(neg " * n, X, []))
+        digits = "9" * 1_000_000
+        self.malformed(cert(f"(int {digits})", X, []))
+        self.malformed(cert(f"(rat 1 {digits})", X, []))
+        self.malformed(f"ORIG {X}\nOPT {X}\nSTEPS {digits}\n")
+
     def test_powers(self):
         self.accept(cert(f"(pow {X} (int 0))", f"(pow {X} (int 0))", []))
         for text in [f"(pow {X} (int -1))", f"(pow {X} {Y})", f"(pow {X} (sub (int 0) (int 1)))",
@@ -237,6 +295,11 @@ class AxiomaCheck(unittest.TestCase):
             "unary add": cert("(add (var x))", "(add (var x))", []),
             "binary sin": cert(f"(sin {X} {Y})", f"(sin {X} {Y})", []),
             "empty name": cert("(var )", "(var )", []),
+            "name )": cert("(var ))", "(var ))", []),
+            "name (": cert("(var ()", "(var ()", []),
+            "name with |": cert("(var a|b)", "(var a|b)", []),
+            "name with NUL": cert("(var a\0b)", "(var a\0b)", []),
+            "replacement character": cert("(var \ufffd)", "(var \ufffd)", []),
         }.items():
             with self.subTest(case=name):
                 self.malformed(text)

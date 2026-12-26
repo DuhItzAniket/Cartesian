@@ -16,8 +16,9 @@ import Axioma.Expr
     `e(x + h) = e(x) + h e'(x) + h² r` for some `r`.
 
   `abs`, `min`, `max` and `rpow` with a variable exponent are outside both fragments; their
-  tangent is set to `0` here and no theorem speaks about it. Everything is exact arithmetic over
-  a field of characteristic zero.
+  tangent is set to `0` here, unlike in the Rust code, and no theorem speaks about it. For the
+  exponent `0` both functions give `0`, whereas `eval_dual` computes `0 * x^(-1) * x'`, which is
+  NaN at `x = 0` in `f64`. Everything is exact arithmetic over a field of characteristic zero.
 -/
 
 namespace Axioma
