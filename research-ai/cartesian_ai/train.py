@@ -921,6 +921,10 @@ def run_training(
     start_step = 0
     best_val_loss = float("inf")
     data_state = {"seed": seed, "batch_size": batch_size, "num_records": len(train_ds)}
+    hyperparameters = {
+        "lr": base_lr, "weight_decay": weight_decay, "warmup_steps": warmup_steps, "total_steps": total_steps,
+        "grad_clip": grad_clip, "precision": requested_precision, "dropout": model_cfg.dropout,
+    }
     if ckpt is not None:
         model.load_state_dict(ckpt["model_state_dict"])
         optimizer.load_state_dict(ckpt["optimizer_state_dict"])
@@ -937,6 +941,17 @@ def run_training(
                 f"[Implicate Trainer] Data order changed ({ckpt['data_state']} -> {data_state}): "
                 "this resume is not an exact continuation."
             )
+        saved = ckpt.get("hyperparameters") or hyperparameters
+        changed = sorted(k for k in hyperparameters if saved.get(k) != hyperparameters[k])
+        if changed:
+            print(
+                "[Implicate Trainer] Changed since the checkpoint: "
+                + ", ".join(f"{k} {saved.get(k)} -> {hyperparameters[k]}" for k in changed)
+                + ". This resume is not an exact continuation."
+            )
+        # A weight decay stored in the optimizer state would silently override the configured one.
+        for group, decay in zip(optimizer.param_groups, (weight_decay, 0.0)):
+            group["weight_decay"] = decay
         print(f"[Implicate Trainer] Resumed `{run_name}` from {latest_ckpt} at step {start_step}.")
     else:
         num_params = sum(p.numel() for p in model.parameters())
@@ -957,6 +972,7 @@ def run_training(
             "metrics": metrics,
             "rng_state": capture_rng_state(),
             "data_state": data_state,
+            "hyperparameters": hyperparameters,
             "split": split_info,
             "data_warnings": data_warnings,
             "saved_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),

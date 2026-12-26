@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import math
 import random
 import sys
 import tempfile
@@ -79,6 +80,23 @@ class IdentifiabilityTests(unittest.TestCase):
             self.assertEqual(clean["coefficients"], noisy["coefficients"])
             self.assertNotEqual(clean["points"], noisy["points"])
             self.assertNotEqual(clean["raster_u8_b64"], noisy["raster_u8_b64"])
+
+    def test_noise_level_is_relative_to_the_standard_deviation_of_each_channel(self):
+        def deviation(values):
+            mean = sum(values) / len(values)
+            return math.sqrt(sum((v - mean) ** 2 for v in values) / len(values))
+
+        for system, channels in (("heat", (2,)), ("harmonic", (1, 2))):
+            for level in (0.005, 0.03):
+                for ch in channels:
+                    ratios = []
+                    for seed in range(6):
+                        clean, noisy = sample(system, seed), sample(system, seed, noise=level)
+                        self.assertEqual([p[0] for p in clean["points"]], [p[0] for p in noisy["points"]])
+                        diff = [a[ch] - b[ch] for a, b in zip(noisy["points"], clean["points"])]
+                        ratios.append(deviation(diff) / deviation([p[ch] for p in clean["points"]]) / level)
+                    # 384 draws; the 64 points of a field only estimate the deviation of the whole field
+                    self.assertAlmostEqual(sum(ratios) / len(ratios), 1.0, delta=0.15, msg=f"{system} {level} {ch}")
 
     def test_wrong_structure_fits_worse(self):
         rec = sample("heat_decay", 5)

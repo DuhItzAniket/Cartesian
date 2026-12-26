@@ -1,7 +1,9 @@
 """Trainer: exact resume, split bookkeeping and point-column handling."""
 
+import contextlib
 import copy
 import hashlib
+import io
 import sys
 import tempfile
 import unittest
@@ -176,6 +178,23 @@ class ResumeTests(unittest.TestCase):
         other["data"]["split"]["val_ratio"] = 0.3
         with self.assertRaisesRegex(ValueError, "different split"):
             self._run("guard", cfg=other)
+
+    def test_changed_hyperparameters_are_reported_on_resume(self):
+        def resume(cfg, stop):
+            text = io.StringIO()
+            with contextlib.redirect_stdout(text):
+                self._run("hyper", cfg=cfg, stop_after_step=stop)
+            return text.getvalue()
+
+        resume(TINY, 1)
+        self.assertNotIn("not an exact continuation", resume(TINY, 2))
+        other = copy.deepcopy(TINY)
+        other["training"].update(lr=5e-4, weight_decay=0.5)
+        text = resume(other, 3)
+        self.assertIn("lr 0.001 -> 0.0005", text)
+        self.assertIn("not an exact continuation", text)
+        decays = [g["weight_decay"] for g in self._ckpt("hyper")["optimizer_state_dict"]["param_groups"]]
+        self.assertEqual(decays, [0.5, 0.0])
 
     def test_checkpoint_without_split_continues_on_the_random_split(self):
         legacy = copy.deepcopy(TINY)
