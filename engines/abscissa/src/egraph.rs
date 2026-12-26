@@ -552,18 +552,20 @@ impl RewriteCertificate {
         Ok(CheckedRewrite { certificate: self, assurance: Assurance::LocalCheckOnly })
     }
 
-    /// True if some step erases a subterm containing `div`, `ln`, `sqrt` or `rpow`.
+    /// True if some step erases a subterm containing `div`, `ln`, `sqrt` or `rpow`, or introduces
+    /// one by applying an erasing rule backwards.
     ///
     /// Such subterms may be undefined at some inputs. The certificate still proves equality for
-    /// every total interpretation, but the result can be defined at points where the original is
-    /// not, as in `1/x - 1/x -> 0` at `x = 0`. If this returns `false`, the two expressions
-    /// contain the same possibly undefined subterms, up to rewriting inside them.
+    /// every total interpretation, but the two expressions can be defined at different points, as
+    /// in `1/x - 1/x -> 0` at `x = 0`. If this returns `false`, they contain the same possibly
+    /// undefined subterms, up to rewriting inside them.
     pub fn erases_partial_terms(&self) -> bool {
         self.steps.iter().any(|s| {
+            let larger = if s.dir == RewriteDir::Forward { &s.before } else { &s.after };
             matches!(
                 s.rule,
                 RuleId::SubSelf | RuleId::AddNegSelf | RuleId::MulZeroR | RuleId::MulZeroL
-            ) && subterm(&s.before, &s.path).is_some_and(has_partial_head)
+            ) && subterm(larger, &s.path).is_some_and(has_partial_head)
         })
     }
 }
@@ -752,9 +754,18 @@ impl AxiomaChecker {
     }
 
     /// Check many certificates with one process (`axioma-check --batch`). Entry `i` is `Ok` if
-    /// certificate `i` was accepted and holds the checker's reason otherwise. Certificates must not
-    /// contain a line `END`.
+    /// certificate `i` was accepted and holds the checker's reason otherwise.
+    ///
+    /// A text with a line `END` is an error: it would end the certificate early and shift all
+    /// later answers to the wrong certificate. Any other number of answers than `texts.len()` is an
+    /// error as well.
     pub fn check_batch(&self, texts: &[String]) -> Result<Vec<Result<(), String>>, AxiomaError> {
+        if let Some(i) = texts.iter().position(|t| t.split('\n').any(|line| line == "END")) {
+            return Err(AxiomaError::Rejected {
+                exit_code: None,
+                message: format!("certificate {} contains the batch separator END", i),
+            });
+        }
         let mut input = String::new();
         for t in texts {
             input.push_str(t);
@@ -767,8 +778,8 @@ impl AxiomaChecker {
         let stdout = String::from_utf8_lossy(&out.stdout);
         let answers: Vec<_> = stdout
             .lines()
-            .zip(0..texts.len())
-            .map_while(|(line, i)| {
+            .enumerate()
+            .map_while(|(i, line)| {
                 let answer = line.strip_prefix(&format!("{} ", i))?;
                 let accepted = answer.starts_with("AXIOMA_VERIFIED");
                 let refused = ["AXIOMA_REJECTED", "AXIOMA_PARSE_ERROR"]
@@ -863,8 +874,8 @@ pub struct SaturationConfig {
     /// Rounds of saturation and extraction. A round that hits a limit but lowers the cost is
     /// followed by another one that starts from the extracted term.
     pub max_rounds: usize,
-    /// Longest certificate that may be produced. If the recorded proof is longer, the round's
-    /// result is discarded.
+    /// Longest certificate that may be produced. A result whose recorded proof would exceed it is
+    /// discarded, see [`SaturationReport::proof_limit_reached`].
     pub max_proof_steps: usize,
 }
 
@@ -877,8 +888,10 @@ impl Default for SaturationConfig {
 /// Why the last round stopped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StopReason {
-    /// No rule adds a term or a merge: the e-graph contains every term reachable by the search
-    /// rules, except terms beyond the size bound.
+    /// No search rule adds a term or a merge. The search itself is restricted: terms beyond the
+    /// size bound are not added, a class known to equal a constant is matched only through that
+    /// constant, and `mul_one_r` backwards is applied only where it enables factoring. Saturation
+    /// therefore does not prove that the result is the cheapest equal expression.
     Saturated,
     NodeLimit,
     IterationLimit,
@@ -894,6 +907,9 @@ pub struct SaturationReport {
     pub iterations: usize,
     pub enodes: usize,
     pub eclasses: usize,
+    /// The e-graph held a cheaper term than the one returned, but its proof would have made the
+    /// certificate longer than [`SaturationConfig::max_proof_steps`].
+    pub proof_limit_reached: bool,
 }
 
 // ============================================================================
@@ -1901,6 +1917,7 @@ fn saturate_once(
     expr: &Expr,
     model: CostModel,
     config: &SaturationConfig,
+    max_proof_steps: usize,
 ) -> (Option<RewriteCertificate>, SaturationReport) {
     let mut egraph = EGraph::new();
     let root = egraph.add_expr(expr);
@@ -1927,18 +1944,19 @@ fn saturate_once(
     if stop_reason != StopReason::Saturated {
         run.reduce();
     }
-    let report = SaturationReport {
+    let mut report = SaturationReport {
         stop_reason,
         rounds: 1,
         iterations,
         enodes: run.egraph.enode_count(),
         eclasses: run.egraph.class_count(),
+        proof_limit_reached: false,
     };
-    let improved = run
-        .egraph
-        .extract(root, model)
-        .filter(|(cost, _)| *cost < model.score(expr) as u64)
-        .and_then(|(_, best)| run.egraph.explain_equality(root, best, config.max_proof_steps));
+    let cheaper =
+        run.egraph.extract(root, model).filter(|(cost, _)| *cost < model.score(expr) as u64);
+    let improved =
+        cheaper.and_then(|(_, best)| run.egraph.explain_equality(root, best, max_proof_steps));
+    report.proof_limit_reached = cheaper.is_some() && improved.is_none();
     (improved.map(shorten), report)
 }
 
@@ -1959,13 +1977,15 @@ pub fn simplify_with_report(
         iterations: 0,
         enodes: 0,
         eclasses: 0,
+        proof_limit_reached: false,
     };
     // NaN is not equal to itself, so `e - e = 0` fails for non-finite constants.
     if matches!(expr.check_representable(), Err(FormatError::NonFinite(_))) {
         return (total, report);
     }
     for round in 1..=config.max_rounds.max(1) {
-        let (step, last) = saturate_once(&total.optimized, cost_model, config);
+        let remaining = config.max_proof_steps - total.steps.len();
+        let (step, last) = saturate_once(&total.optimized, cost_model, config, remaining);
         report = SaturationReport { rounds: round, ..last };
         let Some(step) = step else { break };
         total.steps.extend(step.steps);
@@ -2426,6 +2446,34 @@ mod tests {
     }
 
     #[test]
+    fn extraction_reports_the_cost_of_the_term_it_builds() {
+        // `x^(1 + 1)` may not be extracted as `x^2`, so its exponent costs three nodes, not one.
+        let mut rng = SplitMix64::new(0xC057);
+        let mut sources = vec![p("x^(1 + 1)"), p("(x + 0)^((1 + 1) * 1)")];
+        sources.extend((0..100).map(|_| random_expr(&mut rng, 4)));
+        for e in sources {
+            for model in [CostModel::AstSize, CostModel::IntervalTight] {
+                let mut run = Saturation {
+                    max_term_size: 80,
+                    max_enodes: 200,
+                    egraph: EGraph::new(),
+                    applied: HashSet::new(),
+                };
+                let root = run.egraph.add_expr(&e);
+                for _ in 0..3 {
+                    run.reduce();
+                    run.explore();
+                }
+                let (cost, best) = run.egraph.extract(root, model).unwrap();
+                let term = run.egraph.term(best);
+                assert!(run.egraph.same_class(root, best));
+                assert_eq!(cost, model.score(&term) as u64, "{} -> {}", e, term);
+                assert!(cost <= model.score(&e) as u64);
+            }
+        }
+    }
+
+    #[test]
     fn non_finite_constants_are_neither_rewritten_nor_emitted() {
         for v in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
             let e = Expr::sub(Expr::num(v), Expr::num(v));
@@ -2452,6 +2500,76 @@ mod tests {
         bad.optimized = p("x + 1");
         assert_eq!(bad.check_locally(), Err(CertificateError::WrongResult));
         assert!(bad.into_locally_checked().is_err());
+        // Every step is a correct rule instance, but the second starts from another expression.
+        let mut broken = simplified("(x + 0) * 1", CostModel::AstSize);
+        assert_eq!(broken.steps.len(), 2);
+        let other = simplified("(y + 0) * 1", CostModel::AstSize);
+        broken.steps[1] = other.steps[1].clone();
+        broken.optimized = other.optimized;
+        assert_eq!(broken.check_locally(), Err(CertificateError::BrokenChain { index: 1 }));
+    }
+
+    #[test]
+    fn the_proof_limit_bounds_the_certificate_and_is_reported() {
+        let e = p("(x + 0) * 1 + (y * 1 + 0) - x - y + (z - z)");
+        for max_proof_steps in 0..24 {
+            let config = SaturationConfig { max_proof_steps, ..SaturationConfig::default() };
+            let (cert, report) = simplify_with_report(&e, CostModel::AstSize, &config);
+            assert!(cert.steps.len() <= max_proof_steps);
+            assert_eq!(cert.check_locally(), Ok(()));
+            // The expression is 0; anything else must be explained by the limit.
+            assert_eq!(cert.optimized != Expr::int(0), report.proof_limit_reached);
+        }
+        // Rounds share the limit. The sum needs several of them at this node budget.
+        let sum: Vec<String> = (0..20).map(|i| format!("{} * x * y{}", i % 7, i % 5)).collect();
+        for max_proof_steps in [20, 40, 60] {
+            let config = SaturationConfig {
+                max_enodes: 256,
+                max_proof_steps,
+                ..SaturationConfig::default()
+            };
+            let (cert, _) = simplify_with_report(&p(&sum.join(" + ")), CostModel::AstSize, &config);
+            assert!(cert.steps.len() <= max_proof_steps, "{}", cert.steps.len());
+        }
+    }
+
+    #[test]
+    fn batch_input_that_would_shift_the_answers_is_refused() {
+        // Without the check, the second certificate inside `texts[0]` would answer for `texts[1]`.
+        let good = simplified("x + 0", CostModel::AstSize).to_axioma_format().unwrap();
+        let texts = [format!("{}END\n{}", good, good), "garbage".to_string()];
+        let never_run = AxiomaChecker::at("/nonexistent/axioma-check");
+        assert!(matches!(never_run.check_batch(&texts), Err(AxiomaError::Rejected { .. })));
+        assert!(matches!(never_run.check_batch(&[good]), Err(AxiomaError::Io(_))));
+    }
+
+    /// The checker repeats what it verified, so an answer about another certificate is noticed.
+    #[cfg(unix)]
+    #[test]
+    fn an_answer_about_other_expressions_is_not_a_verification() {
+        let cert = simplified("x + 0", CostModel::AstSize);
+        let exe = std::env::temp_dir().join(format!("cartesian_stub_{}", std::process::id()));
+        for (orig, opt, accepted) in [
+            ("(add (var x) (int 0))", "(var x)", true),
+            ("(add (var y) (int 0))", "(var x)", false),
+            ("(add (var x) (int 0))", "(var y)", false),
+        ] {
+            let script = format!(
+                "#!/bin/sh\ncat >/dev/null\necho AXIOMA_VERIFIED\necho 'VERIFIED_ORIG {}'\necho 'VERIFIED_OPT {}'\n",
+                orig, opt
+            );
+            // Written by a child process: a descriptor open for writing here could leak into a
+            // concurrently forked child of another test and make `exec` fail with ETXTBSY.
+            let written = Command::new("sh")
+                .args(["-c", "printf %s \"$1\" > \"$0\" && chmod +x \"$0\""])
+                .arg(&exe)
+                .arg(&script)
+                .status();
+            assert!(written.unwrap().success());
+            let answer = AxiomaChecker::at(&exe).verify(&cert);
+            assert_eq!(answer.is_ok_and(|c| c.is_lean_verified()), accepted, "{} {}", orig, opt);
+        }
+        std::fs::remove_file(&exe).unwrap();
     }
 
     #[test]
@@ -2460,6 +2578,24 @@ mod tests {
         assert!(simplified("ln(x) * 0 + y", CostModel::AstSize).erases_partial_terms());
         assert!(!simplified("1/x + 1/x", CostModel::IntervalTight).erases_partial_terms());
         assert!(!simplified("x - x", CostModel::AstSize).erases_partial_terms());
+        // `y -> y + 1/x * 0` in two backward steps makes the result undefined at x = 0.
+        let step = |rule, path: Vec<u8>, before: &str, after: &str| RewriteStep {
+            rule,
+            dir: RewriteDir::Backward,
+            path,
+            before: p(before),
+            after: p(after),
+        };
+        let widened = RewriteCertificate {
+            original: p("y"),
+            optimized: p("y + 1/x * 0"),
+            steps: vec![
+                step(RuleId::AddZeroR, vec![], "y", "y + 0"),
+                step(RuleId::MulZeroR, vec![1], "y + 0", "y + 1/x * 0"),
+            ],
+        };
+        assert_eq!(widened.check_locally(), Ok(()));
+        assert!(widened.erases_partial_terms());
     }
 
     #[test]
