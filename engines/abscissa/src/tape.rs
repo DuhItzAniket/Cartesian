@@ -1606,7 +1606,7 @@ mod tests {
         let e = iv("x^10000000000", 1.0 + 1e-10, 1.0 + 1e-10);
         assert!(e.lo <= 2.718_282_053_1 && e.hi >= 2.718_282_053_1 && e.width() < 1e-4, "{:?}", e);
         // Odd powers keep their sign, even negative powers are positive.
-        assert_eq!(iv("x^3", -1.0, 2.0).contains(-1.5), false);
+        assert!(!iv("x^3", -1.0, 2.0).contains(-1.5));
         assert!(iv("x^-2", -1.0, 2.0).strictly_positive());
     }
 

@@ -23,7 +23,9 @@ pub use complex_plot::{
     ComplexCell, ComplexDomainPlot, ComplexPixel, SingularityCandidate, SingularityKind,
     SingularityMap, complex_domain_plot, locate_singularities,
 };
-pub use direct_manipulation::{Prior, SolverError, SolverOptions, SolverReport, Termination, solve_constrained};
+pub use direct_manipulation::{
+    Prior, SolverError, SolverOptions, SolverReport, Termination, bind_parameters, solve_constrained,
+};
 
 use abscissa::{Interval, Tape};
 

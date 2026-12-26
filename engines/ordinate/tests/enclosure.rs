@@ -131,6 +131,7 @@ fn check_random_tapes(seed: u64, tapes: usize, transcendental: bool) -> Tally {
         for _ in 0..6 {
             let p = [sample(&mut rng, boxx[0]), sample(&mut rng, boxx[1])];
             let full = tape.eval_scalar(&p);
+            assert!(full.is_nan() || ia.contains(full), "{:?} misses the computed {:e} of {}", ia, full, expr);
             // Interval enclosures also contain the values computed in round-to-nearest, so
             // specialisation leaves those unchanged.
             let v = sub_ia.eval_scalar(&p);

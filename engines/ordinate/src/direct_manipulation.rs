@@ -13,7 +13,7 @@
 //! the step is projected onto the box, and the damping is adapted from the ratio of actual to
 //! predicted reduction. It finds a local minimiser; nothing is claimed about global optimality.
 
-use abscissa::Tape;
+use abscissa::{Expr, Tape};
 
 /// Penalty `weight * (p - mean)^2` added to the objective.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -336,6 +336,17 @@ pub fn solve_constrained(
     })
 }
 
+/// `expr` with the named parameters replaced by numbers, for displaying the curve after a drag.
+/// The text form of the result parses back to an expression with the same values.
+///
+/// # Panics
+///
+/// Panics if `names` and `values` differ in length.
+pub fn bind_parameters(expr: &Expr, names: &[&str], values: &[f64]) -> Expr {
+    assert_eq!(names.len(), values.len(), "one value per parameter");
+    names.iter().zip(values).fold(expr.clone(), |e, (name, &v)| e.substitute(name, &Expr::num(v)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -492,5 +503,26 @@ mod tests {
             solve_constrained(&tape, &[(1.0, 0.0)], &[1.0], &bad).unwrap_err(),
             SolverError::LengthMismatch("locked")
         );
+    }
+
+    #[test]
+    fn fitted_parameters_survive_the_text_round_trip() {
+        let src = "y - (a * sin(b * x) + c)";
+        let names = ["a", "b", "c"];
+        let expr = parse_expr(src).unwrap();
+        let tape = compile(src, &names);
+        let pts = curve_points("a * sin(b * x) + c", &names, &[2.5, 1.8, -0.7], (0..5).map(|i| 0.5 * i as f64));
+        let fit = solve_constrained(&tape, &pts, &[1.0, 1.0, 0.0], &SolverOptions::default()).unwrap();
+        assert!(fit.residual_norm_sq < 1e-16, "{:?}", fit);
+        let bound = bind_parameters(&expr, &names, &fit.params);
+        let again = parse_expr(&bound.to_string()).unwrap();
+        for e in [&bound, &again] {
+            assert_eq!(e.free_vars(), ["x", "y"]);
+            let t = Tape::compile(e, &["x", "y"]);
+            for (x, y) in &pts {
+                let inputs: Vec<f64> = [*x, *y].into_iter().chain(fit.params.iter().copied()).collect();
+                assert_eq!(t.eval_scalar(&[*x, *y]), tape.eval_scalar(&inputs));
+            }
+        }
     }
 }
