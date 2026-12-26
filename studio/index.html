@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Project Cartesian — Interactive Research Studio</title>
+  <title>Project Cartesian: Research Studio</title>
+  <link rel="icon" href="data:," />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -12,13 +13,13 @@
       <div class="brand-mark">xy</div>
       <div class="brand-text">
         <h1>Project Cartesian · Research Studio</h1>
-        <p>Certified Interval Geometry · Direct-Manipulation Symbolic Lab · Symplectic Physics</p>
+        <p>Interval Geometry · Direct Manipulation · Symplectic Physics</p>
       </div>
     </div>
 
     <nav class="tab-nav" role="tablist" aria-label="Cartesian Research Labs">
       <button class="tab-btn active" role="tab" aria-selected="true" data-tab="interval">
-        <span class="tab-idx">01</span> Certified Interval Plotter
+        <span class="tab-idx">01</span> Interval Plotter
       </button>
       <button class="tab-btn" role="tab" aria-selected="false" data-tab="grab">
         <span class="tab-idx">02</span> Grab-and-Bend Symbolic Lab
@@ -35,26 +36,29 @@
       <button class="tab-btn" role="tab" aria-selected="false" data-tab="polytope4d">
         <span class="tab-idx">06</span> 4D Polytope &amp; Sketch
       </button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="engines">
+        <span class="tab-idx">07</span> Engines
+      </button>
     </nav>
 
-    <div class="status-badge">ZERO-DEPS · PURE HTML5 / CANVAS</div>
+    <div id="engine-badge" class="status-badge" role="status">Looking for the server</div>
   </header>
 
   <main class="workspace">
     <!-- ================================================================
-         TAB 1: CERTIFIED INTERVAL-ARITHMETIC 2D IMPLICIT PLOTTER
+         TAB 1: INTERVAL-ARITHMETIC 2D IMPLICIT PLOTTER
          ================================================================ -->
     <section id="panel-interval" class="lab-panel active" role="tabpanel">
       <div class="stage-card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">Certified Interval-Arithmetic 2D Implicit Plotter</h2>
-            <div class="card-subtitle">Axis 1/2 (Abscissa &amp; Ordinate) — Recursive Quadtree Inclusion Proof</div>
+            <h2 class="card-title">Interval-Arithmetic 2D Implicit Plotter <span class="prov prov-js" title="Computed in this page by app.js, not by the native engines">JavaScript preview</span></h2>
+            <div class="card-subtitle">Recursive quadtree exclusion test, a re-implementation of the idea behind the Rust engine Ordinate</div>
           </div>
           <div class="legend-row">
-            <span class="legend-item"><span class="swatch" style="background:#38bdf8"></span> 0 &isin; F(B) Root Tile</span>
-            <span class="legend-item"><span class="swatch" style="background:rgba(59,130,246,0.35);border:1px solid #60a5fa"></span> Certified F &gt; 0</span>
-            <span class="legend-item"><span class="swatch" style="background:rgba(244,63,94,0.35);border:1px solid #fb7185"></span> Certified F &lt; 0</span>
+            <span class="legend-item"><span class="swatch" style="background:#38bdf8"></span> Undecided, 0 &isin; F(B)</span>
+            <span class="legend-item"><span class="swatch" style="background:rgba(59,130,246,0.35);border:1px solid #60a5fa"></span> Excluded, F &gt; 0</span>
+            <span class="legend-item"><span class="swatch" style="background:rgba(244,63,94,0.35);border:1px solid #fb7185"></span> Excluded, F &lt; 0</span>
           </div>
         </div>
         <div class="canvas-wrap">
@@ -67,7 +71,7 @@
 
       <aside class="inspector-card">
         <div class="card-header">
-          <h3 class="card-title">Interval Proof Inspector</h3>
+          <h3 class="card-title">Interval Inspector</h3>
           <span class="card-subtitle">F(x, y) = 0</span>
         </div>
         <div class="inspector-body">
@@ -77,7 +81,7 @@
           </div>
 
           <div>
-            <div class="section-label">Pathological &amp; Certified Presets</div>
+            <div class="section-label">Presets</div>
             <div class="preset-grid">
               <button class="preset-btn active" data-preset="double-circle">
                 <span class="eq">(x&sup2; + y&sup2; - 9)&sup2; = 0</span>
@@ -89,7 +93,7 @@
               </button>
               <button class="preset-btn" data-preset="isolated-point">
                 <span class="eq">x&sup2; + y&sup2; = 0</span>
-                <span class="desc">Isolated zero at origin (0, 0) — certified inclusion proof</span>
+                <span class="desc">Isolated zero at the origin, without a sign change</span>
               </button>
               <button class="preset-btn" data-preset="lemniscate">
                 <span class="eq">(x&sup2; + y&sup2;)&sup2; - 9(x&sup2; - y&sup2;) = 0</span>
@@ -104,7 +108,7 @@
 
           <div class="control-group">
             <label class="toggle-row" for="interval-show-proof">
-              <span>Show Interval-Tile Proof Partition</span>
+              <span>Show Excluded Tiles</span>
               <input id="interval-show-proof" type="checkbox" checked />
             </label>
 
@@ -124,18 +128,18 @@
           </div>
 
           <div>
-            <div class="section-label">Certification Telemetry</div>
+            <div class="section-label">Subdivision Statistics</div>
             <div class="metrics-grid">
               <div class="metric-tile">
                 <div class="m-label">Tiles Evaluated</div>
                 <div id="metric-tiles-eval" class="m-val">0</div>
               </div>
               <div class="metric-tile">
-                <div class="m-label">Pruned (Certified Empty)</div>
+                <div class="m-label">Excluded Tiles</div>
                 <div id="metric-tiles-pruned" class="m-val emerald">0</div>
               </div>
               <div class="metric-tile">
-                <div class="m-label">Active Root Tiles</div>
+                <div class="m-label">Undecided Tiles</div>
                 <div id="metric-tiles-root" class="m-val cyan">0</div>
               </div>
               <div class="metric-tile">
@@ -146,8 +150,10 @@
           </div>
 
           <div class="hint-note">
-            Every pruned tile is mathematically certified root-free because its interval image
-            <strong>F([x&#8320;,x&#8321;], [y&#8320;,y&#8321;])</strong> strictly excludes 0.
+            An excluded tile contains no root: its interval image
+            <strong>F([x&#8320;,x&#8321;], [y&#8320;,y&#8321;])</strong> does not contain 0. The intervals are rounded
+            outward, assuming that the browser computes <code>Math.sin</code> within 4 ulp. This is neither the Rust
+            engine nor a proof checked by Lean. An undecided tile may or may not contain a root.
           </div>
         </div>
       </aside>
@@ -160,7 +166,7 @@
       <div class="stage-card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">Bidirectional Grab-and-Bend Symbolic Lab</h2>
+            <h2 class="card-title">Bidirectional Grab-and-Bend Symbolic Lab <span class="prov prov-js" title="Computed in this page by app.js, not by the native engines">JavaScript preview</span></h2>
             <div class="card-subtitle">Drag curve handles directly &mdash; damped Levenberg-Marquardt solves parameters live</div>
           </div>
           <div class="legend-row">
@@ -251,10 +257,15 @@
             </div>
           </div>
 
+          <div>
+            <div class="section-label">Server Check of This Curve</div>
+            <div id="grab-server-result" class="result-box" aria-live="polite"></div>
+          </div>
+
           <div class="hint-note">
             Bidirectional coupling: dragging a handle invokes an analytical-Jacobian
-            <strong>Levenberg-Marquardt</strong> step, updating both the sliders and the
-            <strong>Implicate</strong> canonical Polish prefix tokens.
+            <strong>Levenberg-Marquardt</strong> step in JavaScript, updating the sliders and the
+            <strong>Implicate</strong> prefix tokens. The server then evaluates the resulting expression.
           </div>
         </div>
       </aside>
@@ -267,8 +278,8 @@
       <div class="stage-card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">Nonlinear Pendulum Symplectic Phase-Space &amp; Energy Lab</h2>
-            <div class="card-subtitle">Axis 3 (Applicate) &mdash; H(&theta;, p) = &frac12;p&sup2; + (g/L)(1 &minus; cos &theta;)</div>
+            <h2 class="card-title">Nonlinear Pendulum Phase-Space &amp; Energy Lab <span class="prov prov-js" title="Computed in this page by app.js, not by the native engines">JavaScript preview</span></h2>
+            <div class="card-subtitle">H(&theta;, p) = &frac12;p&sup2; + (g/L)(1 &minus; cos &theta;)</div>
           </div>
           <div class="legend-row">
             <span class="legend-item"><span class="swatch" style="background:#38bdf8"></span> Symplectic St&ouml;rmer-Verlet</span>
@@ -367,8 +378,9 @@
 
           <div class="hint-note">
             Symplectic <strong>St&ouml;rmer-Verlet</strong> preserves the canonical 2-form
-            <code>d&theta; &wedge; dp</code>, keeping Hamiltonian energy oscillation strictly bounded
-            even at large <strong>&Delta;t</strong> where Explicit Euler spirals outward uncontrollably.
+            <code>d&theta; &wedge; dp</code>, so for step sizes well inside the
+            stability limit the energy error oscillates instead of growing. Explicit Euler gains energy at every
+            <strong>&Delta;t</strong> and spirals outward.
           </div>
         </div>
       </aside>
@@ -381,8 +393,8 @@
       <div class="stage-card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">Schwarzschild Black Hole Lensing &amp; H&eacute;non&ndash;Heiles Chaos Lab</h2>
-            <div class="card-subtitle">Axis 4 (Spissitude) &mdash; Equatorial Null Geodesics (r<sub>s</sub> = 2M, r<sub>ph</sub> = 1.5 r<sub>s</sub>) &amp; Yoshida-4 Poincar&eacute; Sections</div>
+            <h2 class="card-title">Schwarzschild Black Hole Lensing &amp; H&eacute;non&ndash;Heiles Chaos Lab <span class="prov prov-js" title="Computed in this page by app.js, not by the native engines">JavaScript preview</span></h2>
+            <div class="card-subtitle">Equatorial null geodesics (RK4, traced from r &asymp; 15.5 M, so angles are not asymptotic) &amp; Yoshida-4 Poincar&eacute; sections</div>
           </div>
           <div class="legend-row">
             <span class="legend-item"><span class="swatch" style="background:#f59e0b"></span> Photon Sphere / Probe Ray</span>
@@ -473,7 +485,7 @@
             <div class="preset-grid">
               <button class="preset-btn active" data-hh="regular">
                 <span class="eq">E = 1/12 &approx; 0.0833 (Regular)</span>
-                <span class="desc">Integrable KAM invariant tori, Benettin MLE &approx; 0</span>
+                <span class="desc">Mostly regular motion on invariant tori, Benettin MLE near 0</span>
               </button>
               <button class="preset-btn" data-hh="mixed">
                 <span class="eq">E = 1/8 = 0.1250 (Mixed)</span>
@@ -481,7 +493,7 @@
               </button>
               <button class="preset-btn" data-hh="chaotic">
                 <span class="eq">E = 1/6 &approx; 0.1667 (Chaotic)</span>
-                <span class="desc">Ergodic chaotic sea, positive Lyapunov exponent (&lambda; &gt; 0.02)</span>
+                <span class="desc">Predominantly chaotic, positive finite-time Lyapunov exponent</span>
               </button>
             </div>
           </div>
@@ -520,8 +532,8 @@
       <div class="stage-card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">Complex Domain Coloring &amp; Argument Principle Lab</h2>
-            <div class="card-subtitle">Axis 1/2 (Abscissa &amp; Ordinate) &mdash; Phase Hue, Log-Modulus Iso-Contours &amp; Zero/Pole Detection</div>
+            <h2 class="card-title">Complex Domain Coloring &amp; Argument Principle Lab <span class="prov prov-js" title="Computed in this page by app.js, not by the native engines">JavaScript preview</span></h2>
+            <div class="card-subtitle">Phase hue, log-modulus contours and zero/pole detection on a 96&times;96 grid</div>
           </div>
           <div class="legend-row">
             <span class="legend-item"><span class="swatch" style="background:#34d399"></span> Detected Zero (+1 winding)</span>
@@ -617,7 +629,8 @@
 
           <div class="hint-note">
             Phase <strong>arg(f(z))</strong> maps to cyclic hue; zeros and poles are detected from
-            2&times;2 cell phase-winding totals matching the discrete Argument Principle.
+            the phase winding of each grid cell (discrete argument principle). Zeros and poles closer than one cell
+            can cancel or merge.
           </div>
         </div>
       </aside>
@@ -630,28 +643,29 @@
       <div class="stage-card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">4D Ana&ndash;Kata Polytope Slicer &amp; Freehand Sketch Pad</h2>
-            <div class="card-subtitle">Axis 4 (Spissitude) SO(4) Hyperplane Slicing &amp; Axis 6 (Implicate) 64-Point / 64&times;64 Raster Builder</div>
+            <h2 class="card-title">4D Polytope Slicer &amp; Freehand Sketch Pad <span class="prov prov-js" title="Computed in this page by app.js, not by the native engines">JavaScript preview</span></h2>
+            <div class="card-subtitle">Hyperplane sections of rotated 4D polytopes; sketch input as 64 points and a 64&times;64 raster</div>
           </div>
           <div class="legend-row">
             <span class="legend-item"><span class="swatch" style="background:#38bdf8"></span> 4D Wireframe</span>
             <span class="legend-item"><span class="swatch" style="background:#34d399"></span> 3D Hyperplane Slice (w = w&#8320;)</span>
             <span class="legend-item"><span class="swatch" style="background:#f59e0b"></span> 64 Resampled Points</span>
+            <span class="legend-item"><span class="swatch" style="background:#a78bfa"></span> Expression from Server</span>
           </div>
         </div>
-        <div class="dual-canvas-grid">
+        <div class="dual-stage-grid">
           <div class="sub-canvas-box">
             <canvas id="poly4d-canvas"></canvas>
             <div class="sub-canvas-label">4D Polytope &amp; Hyperplane Slice (w = w&#8320;)</div>
             <div id="poly4d-hud" class="canvas-overlay-hud">
-              SO(4) 6-plane rotor &middot; Exact hyperplane intersection
+              Rotation in 3 of the 6 coordinate planes of SO(4)
             </div>
           </div>
           <div class="sub-canvas-box">
             <canvas id="sketch-canvas"></canvas>
             <div class="sub-canvas-label">Freehand 2D Curve Sketch Pad (Draw to Resample N = 64)</div>
             <div id="sketch-hud" class="canvas-overlay-hud">
-              Draw any curve to generate normalized 64-point cloud &amp; 64&times;64 raster
+              Draw a curve
             </div>
           </div>
         </div>
@@ -718,8 +732,12 @@
               <div id="metric-p4-edges" class="m-val cyan">0</div>
             </div>
             <div class="metric-tile">
-              <div class="m-label">Euler &chi; (3D Slice)</div>
-              <div id="metric-p4-chi" class="m-val amber">2</div>
+              <div class="m-label">Slice Faces</div>
+              <div id="metric-p4-faces" class="m-val">0</div>
+            </div>
+            <div class="metric-tile">
+              <div class="m-label">V &minus; E + F</div>
+              <div id="metric-p4-chi" class="m-val amber">0</div>
             </div>
             <div class="metric-tile">
               <div class="m-label">SO(4) Norm Drift</div>
@@ -728,11 +746,15 @@
           </div>
 
           <div>
-            <div class="section-label">CartesiaNet Sketch Pad Controls</div>
+            <div class="section-label">Sketch</div>
             <div class="btn-row">
               <button id="sketch-clear" class="btn">Clear Sketch</button>
-              <button id="sketch-export-json" class="btn primary">Export CartesiaNet JSON</button>
+              <button id="sketch-export-json" class="btn">Export JSON</button>
             </div>
+            <div class="btn-row" style="margin-top:8px;">
+              <button id="sketch-infer" class="btn primary" disabled>Fit Templates</button>
+            </div>
+            <div id="sketch-result" class="result-box" style="margin-top:10px;" aria-live="polite"></div>
           </div>
 
           <div style="display:flex;align-items:center;gap:12px;">
@@ -741,6 +763,66 @@
               <div class="m-label">Resampled Schema</div>
               <div id="metric-sketch-pts" class="m-val cyan">64 pts &middot; 64&times;64 u8</div>
             </div>
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <!-- ================================================================
+         TAB 7: ENGINE PANEL (calls studio/server.py)
+         ================================================================ -->
+    <section id="panel-engines" class="lab-panel" role="tabpanel">
+      <div class="engine-column">
+        <div class="stage-card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Evaluate an Expression</h2>
+              <div class="card-subtitle">Value, exact symbolic derivative and an interval enclosure of the range</div>
+            </div>
+          </div>
+          <div class="inspector-body">
+            <div class="field-row">
+              <label class="field grow">f(x)<input id="eval-expr" type="text" value="sin(16*(4*x)) + x^2" spellcheck="false" /></label>
+              <label class="field">x<input id="eval-x" type="number" step="any" value="1" /></label>
+              <label class="field">from<input id="eval-lo" type="number" step="any" value="0" /></label>
+              <label class="field">to<input id="eval-hi" type="number" step="any" value="1" /></label>
+              <button id="eval-run" class="btn primary" disabled>Evaluate</button>
+            </div>
+            <div id="eval-result" class="result-box" aria-live="polite"></div>
+            <div class="hint-note">
+              Functions: sin, cos, exp, ln, sqrt, abs, min, max; operators + &minus; * / ^; constants pi, e.
+              The label states which engine computed the answer.
+            </div>
+          </div>
+        </div>
+
+        <div class="stage-card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Check a Rewrite Certificate</h2>
+              <div class="card-subtitle">Runs the compiled Lean 4 program axioma-check</div>
+            </div>
+          </div>
+          <div class="inspector-body">
+            <textarea id="cert-text" class="cert-text" rows="7" spellcheck="false" aria-label="Rewrite certificate"></textarea>
+            <div class="btn-row">
+              <button id="cert-run" class="btn primary" disabled>Check Certificate</button>
+              <button id="cert-reset" class="btn" disabled>Restore Example</button>
+            </div>
+            <div id="cert-result" class="result-box" aria-live="polite"></div>
+          </div>
+        </div>
+      </div>
+
+      <aside class="inspector-card">
+        <div class="card-header"><h3 class="card-title">What Runs Where</h3></div>
+        <div class="inspector-body">
+          <div id="engine-table" class="result-box"></div>
+          <div class="hint-note">
+            <span class="prov prov-native">native</span> compiled Rust, C++ or Lean program started by the server.<br />
+            <span class="prov prov-python">Python</span> computed by the server in Python because the native interface is missing.<br />
+            <span class="prov prov-fit">template fit</span> least-squares fit of three fixed curve shapes; not a model.<br />
+            <span class="prov prov-js">JavaScript preview</span> computed in this page. All drawings in Labs 1&ndash;6 are of this kind.
           </div>
         </div>
       </aside>

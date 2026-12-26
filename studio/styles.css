@@ -1,5 +1,4 @@
-/* Project Cartesian — Interactive Research Studio Prototype
- * Precision Scientific Instrument Aesthetic (Zero External Dependencies)
+/* Project Cartesian: interactive Research Studio
  */
 
 :root {
@@ -148,12 +147,143 @@ body {
 .status-badge {
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--accent-emerald);
-  background: rgba(52, 211, 153, 0.1);
-  border: 1px solid rgba(52, 211, 153, 0.28);
+  color: var(--text-secondary);
+  background: rgba(148, 163, 184, 0.1);
+  border: 1px solid var(--border-subtle);
   padding: 5px 10px;
   border-radius: 999px;
   white-space: nowrap;
+}
+
+.status-badge.online {
+  color: var(--accent-emerald);
+  background: rgba(52, 211, 153, 0.1);
+  border-color: rgba(52, 211, 153, 0.28);
+}
+
+.status-badge.offline {
+  color: var(--accent-amber);
+  background: rgba(245, 158, 11, 0.1);
+  border-color: rgba(245, 158, 11, 0.3);
+}
+
+/* Provenance labels: which engine computed a result */
+.prov {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1px solid currentColor;
+  color: var(--text-secondary);
+}
+
+.card-title .prov {
+  margin-left: 8px;
+  vertical-align: 1px;
+}
+
+.prov-native { color: var(--accent-emerald); }
+.prov-python { color: var(--accent-cyan); }
+.prov-fit { color: var(--accent-violet); }
+.prov-js { color: var(--accent-amber); }
+
+.result-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 12px;
+}
+
+.result-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 14px;
+  width: 100%;
+  border-bottom: 1px solid var(--border-subtle);
+  padding-bottom: 5px;
+}
+
+.result-name {
+  color: var(--text-secondary);
+  flex: none;
+}
+
+.result-value {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.result-note {
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.result-error {
+  color: var(--accent-coral);
+}
+
+.engine-column {
+  display: grid;
+  gap: 18px;
+}
+
+.field-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.field-row .btn {
+  flex: none;
+  padding-inline: 22px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.field.grow {
+  flex: 1 1 260px;
+}
+
+.field input,
+.cert-text {
+  background: #060911;
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+
+.field input[type="number"] {
+  width: 92px;
+}
+
+.cert-text {
+  width: 100%;
+  resize: vertical;
+  line-height: 1.55;
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 /* Main Workspace */
