@@ -224,6 +224,64 @@ fn single_operations_are_enclosed_at_extreme_magnitudes() {
 }
 
 #[test]
+fn trigonometric_extrema_are_enclosed() {
+    // Boxes that contain, or barely miss, the float next to a multiple of pi/2, up to the largest
+    // argument that is reduced. Random boxes rarely come close enough to an extremum to notice a
+    // slightly misplaced critical point.
+    let mut rng = SplitMix64::new(0x7216);
+    let tapes = ["sin(x)", "cos(x)", "sin(x) - 0.5 * x", "cos(x) + 0.25 * x"]
+        .map(|s| Tape::compile(&parse_expr(s).unwrap(), &["x"]));
+    for case in 0..cases(1200) {
+        let range = [4.0, 100.0, 1e6, 6.8e8][case % 4];
+        let c = uniform(&mut rng, -range, range).round() * std::f64::consts::FRAC_PI_2;
+        let mut side = || match rng.gen_range_i64(0, 3) {
+            0 => rng.gen_range_i64(0, 4) as f64 * c.abs().max(1e-300) * f64::EPSILON,
+            _ => 10.0f64.powf(uniform(&mut rng, -8.0, 0.0)),
+        };
+        let boxx = [Interval::new(c - side(), c + side())];
+        for tape in &tapes {
+            let ia = tape.eval_interval(&boxx).0;
+            let hybrid = tape.eval_hybrid(&boxx);
+            for x in [boxx[0].lo, c, boxx[0].hi] {
+                let exact = eval_tape(tape, &[Ball::from_f64(x)]).unwrap();
+                assert!(exact.meets(ia.lo, ia.hi), "{:?} at {:e} in {:?}", ia, x, boxx);
+                assert!(exact.meets(hybrid.range.lo, hybrid.range.hi), "{:?} at {:e} in {:?}", hybrid.range, x, boxx);
+                assert!(affine_form_holds(&hybrid.affine, &boxx, &[x], &exact), "{:?} at {:e} in {:?}", hybrid, x, boxx);
+            }
+        }
+    }
+}
+
+#[test]
+fn powers_with_an_interval_exponent_are_enclosed() {
+    // A negative base is admissible where the exponent happens to be an integer.
+    let tape = Tape::compile(&parse_expr("x^y").unwrap(), &["x", "y"]);
+    for (x, y) in [((-2.0, 1.0), (1.5, 2.5)), ((-2.0, -1.0), (1.5, 3.0)), ((-3.0, 0.0), (-1.0, 0.5)), ((0.0, 2.0), (0.0, 3.0))] {
+        let boxx = [Interval::new(x.0, x.1), Interval::new(y.0, y.1)];
+        let ia = tape.eval_interval(&boxx).0;
+        let hybrid = tape.eval_hybrid(&boxx).range;
+        let affine = [AffineForm::from_interval(boxx[0], 1), AffineForm::from_interval(boxx[1], 2)];
+        let affine = tape.eval_affine(&affine).to_interval();
+        let mut defined = 0;
+        for i in 0..=8 {
+            for e in [-1.0, 0.0, 0.25, 1.5, 2.0, 2.5, 3.0] {
+                let p = [x.0 + (x.1 - x.0) * i as f64 / 8.0, e];
+                if e < y.0 || e > y.1 {
+                    continue;
+                }
+                if let Some(v) = eval_tape(&tape, &p.map(Ball::from_f64)) {
+                    defined += 1;
+                    for iv in [ia, hybrid, affine] {
+                        assert!(v.meets(iv.lo, iv.hi), "{:?} in {:?}: {:?}", p, boxx, iv);
+                    }
+                }
+            }
+        }
+        assert!(defined >= 9);
+    }
+}
+
+#[test]
 fn decimal_literals_are_enclosed() {
     // Constants replaced by the decimal numbers that the source text denotes.
     let src = "x^2 + 0.1 + 0.2 - 0.3";
@@ -237,6 +295,9 @@ fn decimal_literals_are_enclosed() {
     assert!(exact.meets(0.0, 0.0));
     let (iv, _) = tape.eval_interval(&[Interval::new(-1.0, 1.0)]);
     assert!(iv.contains_zero(), "{:?}", iv);
+    let at_zero = [Interval::point(0.0)];
+    assert!(tape.eval_hybrid(&at_zero).range.contains_zero());
+    assert!(tape.eval_affine(&[AffineForm::constant(0.0)]).to_interval().contains_zero());
 
     let mut rng = SplitMix64::new(77);
     let mut points = 0;
@@ -247,6 +308,8 @@ fn decimal_literals_are_enclosed() {
         let iv = const_enclosure(v);
         points += (iv.lo == iv.hi) as usize;
         assert!(Ball::from_decimal(digits, places).meets(iv.lo, iv.hi), "{}e-{} not in {:?}", digits, places, iv);
+        let form = AffineForm::literal(v).to_interval();
+        assert!(Ball::from_decimal(digits, places).meets(form.lo, form.hi), "{}e-{} not in {:?}", digits, places, form);
         assert!(iv.contains(v));
     }
     assert!(points > cases(500), "short dyadic constants should stay exact ({} points)", points);
