@@ -205,6 +205,7 @@ class RustEvalAdapter(ServerCase):
         out = self.eval(expression="1/x", x=0, interval=[-1, 1])
         self.assertEqual((out["engine"], out["value"], out["interval_bound"]), ("rust-abscissa", None, [None, None]))
         self.assertFalse(out["defined_on_interval"])
+        self.assertIn("nearest double", self.eval(expression="pi*x")["interval_method"])
 
     def test_unusable_cli_falls_back_with_label(self):
         for fault in ("legacy", "no-rounding", "zero-max"):

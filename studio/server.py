@@ -272,6 +272,9 @@ def handle_eval_expr(body: Dict[str, Any]) -> Dict[str, Any]:
         if not isinstance(bound, list) or len(bound) != 2:
             raise ApiError(HTTPStatus.BAD_GATEWAY, "cartesian-cli eval returned no interval_bound")
         value = _json_number(rust.get("value"))
+        method = str(rust.get("interval_method", "Abscissa interval arithmetic"))
+        if "VAR:pi" in prefix:
+            method += "; the Abscissa parser reads pi as the nearest double"
         result.update(
             {
                 "engine": "rust-abscissa",
@@ -280,7 +283,7 @@ def handle_eval_expr(body: Dict[str, Any]) -> Dict[str, Any]:
                 "value": value,
                 "derivative_value": None if value is None else _json_number(rust.get("derivative_value")),
                 "interval_bound": [_json_number(bound[0]), _json_number(bound[1])],
-                "interval_method": str(rust.get("interval_method", "Abscissa interval arithmetic")),
+                "interval_method": method,
             }
         )
     else:
