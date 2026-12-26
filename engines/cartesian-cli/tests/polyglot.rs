@@ -68,6 +68,7 @@ fn lean_verifies_expressions_outside_the_polynomial_fragment() {
     for src in [
         "sin(x) + 0",
         "0.5 * x + 0.5 * y",
+        "0.75 * x + 0.5 * x - 0.25 * x",
         "x * 1e-13 + 0",
         "sqrt(x) * 0 + y",
         "x^(1 + 1) - x^(3 - 1)",

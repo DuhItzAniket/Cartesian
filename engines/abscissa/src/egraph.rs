@@ -355,30 +355,44 @@ pub fn fingerprint(e: &Expr, seed: u64) -> Option<u64> {
     })
 }
 
-/// One application of `const_fold`: `-a`, `sq(a)`, `a + b`, `a - b` or `a * b` on integers.
+/// One application of `const_fold`: `-a`, `sq(a)`, `a + b`, `a - b` or `a * b` on constants.
 ///
-/// Returns `None` unless operands and result all lie in `[-2^53, 2^53]`, where the `f64` constant
-/// equals the exact integer. `2^53 + 1` is therefore left unevaluated.
+/// Returns `None` unless the `f64` result equals the exact result, so `2^53 + 1` and `0.1 + 0.2`
+/// are left unevaluated while `0.5 + 0.25` is folded. The Lean rule compares exact rationals and
+/// refuses rounded results.
 pub fn fold_constants(expr: &Expr) -> Option<Expr> {
+    let number = |e: &Expr| match e {
+        Expr::Num(v) => Some(*v),
+        _ => None,
+    };
     let value = match expr {
-        Expr::Unary(UnaryOp::Neg, a) => a.as_exact_int()?.checked_neg()?,
-        Expr::Unary(UnaryOp::Square, a) => {
-            let v = a.as_exact_int()?;
-            v.checked_mul(v)?
-        }
-        Expr::Binary(op, l, r) => fold_binary(*op, l.as_exact_int()?, r.as_exact_int()?)?,
+        Expr::Unary(UnaryOp::Neg, a) => -number(a)?,
+        Expr::Unary(UnaryOp::Square, a) => exact_product(number(a)?, number(a)?)?,
+        Expr::Binary(BinOp::Add, l, r) => exact_sum(number(l)?, number(r)?)?,
+        Expr::Binary(BinOp::Sub, l, r) => exact_sum(number(l)?, -number(r)?)?,
+        Expr::Binary(BinOp::Mul, l, r) => exact_product(number(l)?, number(r)?)?,
         _ => return None,
     };
-    Expr::try_int(value)
+    value.is_finite().then(|| Expr::num(value))
 }
 
-fn fold_binary(op: BinOp, a: i64, b: i64) -> Option<i64> {
-    match op {
-        BinOp::Add => a.checked_add(b),
-        BinOp::Sub => a.checked_sub(b),
-        BinOp::Mul => a.checked_mul(b),
-        _ => None,
+/// `a + b` if the rounding error, which Knuth's two-sum computes exactly, is zero.
+fn exact_sum(a: f64, b: f64) -> Option<f64> {
+    let s = a + b;
+    let t = s - a;
+    let error = (a - (s - t)) + (b - t);
+    (s.is_finite() && error == 0.0).then_some(s)
+}
+
+/// `a * b` if the rounding error is zero. The error is computed by a fused multiply-add, which is
+/// exact unless it underflows; products that small are not folded.
+fn exact_product(a: f64, b: f64) -> Option<f64> {
+    if a == 0.0 || b == 0.0 {
+        return (a.is_finite() && b.is_finite()).then_some(0.0);
     }
+    let p = a * b;
+    let exact = p.is_finite() && p.abs() > 1e-280 && a.mul_add(b, -p) == 0.0;
+    exact.then_some(p)
 }
 
 // ============================================================================
@@ -841,7 +855,8 @@ impl CostModel {
 /// Resource limits of one simplification.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SaturationConfig {
-    /// Stop growing once the e-graph holds this many e-nodes.
+    /// Stop growing once the e-graph holds this many e-nodes. Raised to twice the number of
+    /// e-nodes of the input where that is larger.
     pub max_enodes: usize,
     /// Maximum search, apply and rebuild iterations per round.
     pub max_iterations: usize,
@@ -917,11 +932,18 @@ impl ENode {
         }
     }
 
-    fn as_int(self) -> Option<i64> {
+    /// Bits of a finite constant.
+    fn as_constant(self) -> Option<u64> {
         match self {
-            ENode::Num(bits) => Expr::Num(f64::from_bits(bits)).as_exact_int(),
+            ENode::Num(bits) if f64::from_bits(bits).is_finite() => Some(bits),
             _ => None,
         }
+    }
+
+    /// Whether this is a literal that would turn `rpow` into an interpreted power as its exponent.
+    fn is_natural(self) -> bool {
+        matches!(self, ENode::Num(bits)
+            if Expr::Num(f64::from_bits(bits)).as_exact_int().is_some_and(|n| n >= 0))
     }
 }
 
@@ -947,7 +969,8 @@ struct EClass {
     nodes: Vec<EClassId>,
     /// Terms with an argument in this class.
     parents: Vec<EClassId>,
-    int: Option<i64>,
+    /// Bits of the constant that the terms of this class equal, if one is known.
+    constant: Option<u64>,
 }
 
 type Subst = [Option<EClassId>; PAT_VARS];
@@ -1046,7 +1069,7 @@ impl EGraph {
             self.forest[id] = Some((twin, edge));
             self.union_find[id] = self.find(twin);
         } else {
-            self.classes[id] = EClass { nodes: vec![id], parents: Vec::new(), int: node.as_int() };
+            self.classes[id] = EClass { nodes: vec![id], parents: Vec::new(), constant: node.as_constant() };
             self.memo.insert(canonical, id);
             self.enodes += 1;
             for &c in &kids[..n] {
@@ -1186,10 +1209,12 @@ impl EGraph {
         self.pending.extend(&moved.parents);
         let class = &mut self.classes[keep];
         debug_assert!(
-            class.int.is_none() || moved.int.is_none() || class.int == moved.int,
-            "merged distinct integers"
+            class.constant.is_none()
+                || moved.constant.is_none()
+                || class.constant == moved.constant,
+            "merged distinct constants"
         );
-        class.int = class.int.or(moved.int);
+        class.constant = class.constant.or(moved.constant);
         class.nodes.extend(moved.nodes);
         class.parents.extend(moved.parents);
         true
@@ -1229,15 +1254,15 @@ impl EGraph {
 
     // ---- e-matching --------------------------------------------------------
 
-    /// Terms of a class offered to the patterns. A class known to equal an integer offers only the
+    /// Terms of a class offered to the patterns. A class known to equal a constant offers only the
     /// literal: nothing cheaper exists, and matching inside the other representations of a
     /// constant generates sums of constants without end.
     fn matchable(&self, root: EClassId) -> &[EClassId] {
         let class = &self.classes[root];
-        if class.int.is_none() {
+        if class.constant.is_none() {
             return &class.nodes;
         }
-        let literal = class.nodes.iter().position(|&t| self.nodes[t].as_int().is_some());
+        let literal = class.nodes.iter().position(|&t| self.nodes[t].as_constant().is_some());
         literal.map_or(&[], |i| &class.nodes[i..=i])
     }
 
@@ -1275,7 +1300,7 @@ impl EGraph {
                 }
             },
             Pat::Int(n) => {
-                if self.classes[root].int == Some(*n) {
+                if self.classes[root].constant == Some(canonical_f64_bits(*n as f64)) {
                     out.push(subst);
                 }
             }
@@ -1351,7 +1376,7 @@ impl EGraph {
                 }
                 for &t in &self.classes[root].nodes {
                     let Some(cost) = cost_of(&best, t) else { continue };
-                    let literal = self.nodes[t].as_int().is_some_and(|n| n >= 0);
+                    let literal = self.nodes[t].is_natural();
                     for k in 0..2 {
                         if k == 1 && literal {
                             continue;
@@ -1489,7 +1514,7 @@ impl EGraph {
         let passes_literal = out[start..].iter().any(|s| {
             s.path == path
                 && matches!(s.result, StepResult::Term(t)
-                    if self.nodes[t].as_int().is_some_and(|n| n >= 0))
+                    if self.nodes[t].is_natural())
         });
         if !passes_literal {
             return;
@@ -1664,7 +1689,7 @@ impl Saturation {
                             ENode::Unary(UnaryOp::Neg | UnaryOp::Square, _)
                                 | ENode::Binary(BinOp::Add | BinOp::Sub | BinOp::Mul, ..)
                         );
-                        if foldable && kids[..n].iter().all(|&c| g.classes[g.find(c)].int.is_some())
+                        if foldable && kids[..n].iter().all(|&c| g.classes[g.find(c)].constant.is_some())
                         {
                             found.push((t, [None; PAT_VARS]));
                         }
@@ -1719,8 +1744,8 @@ impl Saturation {
             let (kids, n) = node.children();
             let mut literal = [0usize; 2];
             for i in 0..n {
-                let Some(v) = g.classes[g.find(kids[i])].int else { return false };
-                literal[i] = g.add_term(ENode::Num(canonical_f64_bits(v as f64)));
+                let Some(bits) = g.classes[g.find(kids[i])].constant else { return false };
+                literal[i] = g.add_term(ENode::Num(bits));
             }
             let mut i = 0;
             let lhs = node.map(|_| {
@@ -1881,7 +1906,7 @@ fn saturate_once(
     let root = egraph.add_expr(expr);
     let mut run = Saturation {
         max_term_size: 2 * egraph.sizes[root] + 32,
-        max_enodes: config.max_enodes.max(egraph.enodes),
+        max_enodes: config.max_enodes.max(2 * egraph.enodes),
         egraph,
         applied: HashSet::new(),
     };
@@ -2196,11 +2221,12 @@ mod tests {
     fn rule_names_match_the_lean_table_exactly() {
         // Read from the source so that a rule added on either side breaks this test.
         let lean = include_str!("../../axioma/Axioma/RewriteRules.lean");
+        // The table is written `| "name" => some .ctor` or `| .ctor => "name"`.
         let lean_names: Vec<&str> = lean
             .lines()
-            .filter_map(|l| l.trim().strip_prefix("| \"")?.split_once('"'))
-            .filter(|(_, rest)| rest.contains("=> some ."))
-            .map(|(name, _)| name)
+            .map(str::trim)
+            .filter(|l| l.starts_with('|') && l.contains("=>"))
+            .filter_map(|l| l.split('"').nth(1))
             .collect();
         let rust_names: Vec<&str> = RuleId::ALL.iter().map(|r| r.lean_name()).collect();
         assert_eq!(rust_names.len(), 28);
@@ -2320,7 +2346,7 @@ mod tests {
     }
 
     #[test]
-    fn integer_folding_stops_at_two_to_the_53() {
+    fn constant_folding_is_exact_or_absent() {
         // The exact values are 2^53 + 1, 1 and 9007199515875289, none of which the old folding
         // produced.
         for src in [
@@ -2332,6 +2358,24 @@ mod tests {
             let cert = simplified(src, CostModel::AstSize);
             assert!(cert.steps.iter().all(|s| s.rule != RuleId::ConstFold), "{}", src);
         }
+        for (src, folded) in [
+            ("0.5 + 0.25", Some(0.75)),
+            ("1.5 * 2.5", Some(3.75)),
+            ("sq(0.5)", Some(0.25)),
+            ("-(0.1)", Some(-0.1)),
+            ("9007199254740992 + 2", Some(9007199254740994.0)),
+            ("0 * 0.1", Some(0.0)),
+            ("0.1 + 0.2", None),
+            ("0.1 * 3", None),
+            ("1e200 * 1e200", None),
+            ("1e-200 * 1e-200", None),
+            ("1e308 + 1e308", None),
+            ("1 + 1e-30", None),
+        ] {
+            assert_eq!(fold_constants(&p(src)), folded.map(Expr::num), "{}", src);
+        }
+        let halves = simplified("0.5 * x + 0.5 * x", CostModel::AstSize);
+        assert_eq!(halves.optimized, p("x"));
         let forged = |l: Expr, r: Expr| RewriteCertificate {
             original: l.clone(),
             optimized: r.clone(),
@@ -2346,9 +2390,11 @@ mod tests {
         let two53 = Expr::int(1 << 53);
         assert!(!forged(Expr::add(two53.clone(), Expr::int(1)), two53.clone()).verify_locally());
         assert!(forged(Expr::neg(two53.clone()), Expr::int(-(1 << 53))).verify_locally());
-        // `-(-2^63)` overflowed `i64` negation.
+        // `-(-2^63)` used to overflow `i64` negation.
         let min = Expr::neg(Expr::num(-(2f64.powi(63))));
-        assert_eq!(simplify_certified(&min, CostModel::AstSize, 64).optimized, min);
+        let cert = simplify_certified(&min, CostModel::AstSize, 64);
+        assert_eq!(cert.optimized, Expr::num(2f64.powi(63)));
+        assert!(cert.verify_locally());
         assert_eq!(Expr::num(2f64.powi(63)).as_exact_int(), None);
     }
 

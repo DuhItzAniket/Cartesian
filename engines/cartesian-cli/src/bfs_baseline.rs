@@ -3,7 +3,7 @@
 //! This is the search that `simplify_certified` used before the e-graph engine: a FIFO queue of
 //! complete expression trees, 22 rules in a fixed order, and a cap on the number of trees. Its
 //! certificates are shortest in the number of steps among the trees it visits. The only change is
-//! that constant folding is limited to exact integers.
+//! that constants are folded only when the result is exact.
 
 use std::collections::{HashMap, VecDeque};
 
