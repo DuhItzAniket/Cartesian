@@ -2,6 +2,7 @@
 
 import contextlib
 import copy
+import fnmatch
 import io
 import json
 import shutil
@@ -41,6 +42,26 @@ class CompareResults(unittest.TestCase):
 
     def test_identical_results_pass(self):
         self.assertEqual(self.run_compare()[0], 0)
+
+    def test_every_published_section_is_compared_or_listed(self):
+        for path in sorted(RESULTS.glob("*.json")):
+            listed = [section for pattern, section, _ in cr.NOT_REPRODUCED if fnmatch.fnmatch(path.name, pattern)]
+            for key in json.loads(path.read_text()):
+                compared = any(
+                    s.published == path.name and (s.published_path[0] == key if s.published_path else key not in s.not_generated)
+                    for s in cr.SOURCES
+                )
+                label = key in ("benchmark_suite", "evaluated_at_utc")
+                self.assertTrue(compared or label or None in listed or key in listed, f"{path.name}: {key} is neither compared nor listed")
+
+    def test_dataset_and_proof_counts_are_compared(self):
+        self.data["proof-factory"]["shards"] = []  # hashes of records that contain measured times
+        self.assertEqual(self.run_compare("proof-factory")[0], 0)
+        self.data["proof-factory"]["verified_samples"] = 99
+        self.assertEqual(self.run_compare("proof-factory")[0], 1)
+        for section in ("exporter", "sharded-exporter"):
+            self.data[section]["total_bytes"] += 1
+            self.assertEqual(self.run_compare(section)[0], 1)
 
     def test_lost_recoveries_fail(self):
         self.data["sr-bench"]["overall"]["exact_recovery_count"] = 0

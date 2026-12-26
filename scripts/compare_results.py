@@ -14,7 +14,7 @@ DIR holds the files named in SOURCES below, as written by scripts/reproduce_pape
   * times, rates and descriptions of the machine are not compared.
 
 A field that is missing on either side is an error, so that a published number cannot outlive the code
-that produced it.  Files listed in NOT_REPRODUCED need a GPU, trained weights or a private dataset.
+that produced it.  NOT_REPRODUCED lists the published values that are not regenerated, with the reason.
 
 --update replaces the published values by the regenerated ones after listing the differences.  Use it when
 a change of the code is meant to change a result, and update the text that quotes the numbers as well.
@@ -43,6 +43,8 @@ class Source:
     generated_path: Tuple[str, ...] = ()
     #: Published keys, relative to published_path, that this program does not write.
     not_generated: Tuple[str, ...] = ()
+    #: Keys on both sides whose values depend on measured times, such as hashes of records that contain them.
+    not_compared: Tuple[str, ...] = ()
 
 
 SOURCES = [
@@ -57,18 +59,33 @@ SOURCES = [
         ("minif2f_cartesian_lean4",), ("minif2f_cartesian_lean4",),
     ),
     Source("wave13", "wave13_pde.json", "wave13_community_benchmarks.json", not_generated=("rust_fast_dataset_exporter_50k",)),
+    Source("exporter", "exporter.json", "wave13_community_benchmarks.json", ("rust_fast_dataset_exporter_50k",)),
     Source("feynman", "feynman.json", "wave13_feynman_prover_workstation.json", ("ai_feynman_30",)),
+    Source(
+        "proof-factory", "proof_factory.json", "wave13_feynman_prover_workstation.json", ("lean4_proof_tree_factory_100",),
+        not_compared=("shards",),
+    ),
     Source("wave15-gr", "wave15_gr.json", "wave15_formal_gr_sharding_bench.json", not_generated=("rust_sharded_dataset_100k",)),
+    Source(
+        "sharded-exporter", "sharded_exporter.json", "wave15_formal_gr_sharding_bench.json", ("rust_sharded_dataset_100k",),
+        not_generated=(
+            "python_shards_parsed", "python_records_parsed",
+            "tokenizer_parity_checked", "tokenizer_parity_valid", "tokenizer_parity_rate",
+        ),
+    ),
 ]
 
-NOT_REPRODUCED = {
-    "l4_*.json": "training runs and trained models on an NVIDIA L4 GPU",
-    "wave12_implicate_rt_prover_bench.json: implicate_rt_v2_35m": "timings with trained weights",
-    "wave13_community_benchmarks.json: rust_fast_dataset_exporter_50k": "throughput measurement",
-    "wave13_feynman_prover_workstation.json: lean4_proof_tree_factory_100, workstation_server_self_test": "timings",
-    "wave15_formal_gr_sharding_bench.json: rust_sharded_dataset_100k": "throughput measurement",
-    "wave15_mt_int8_workstation_bench.json": "timings with trained weights",
-}
+#: ``(file pattern, section or None for the whole file, reason)``.
+NOT_REPRODUCED = [
+    ("l4_*.json", None, "training runs and trained models on an NVIDIA L4 GPU"),
+    ("wave12_implicate_rt_prover_bench.json", "implicate_rt_v2_35m", "needs trained weights"),
+    ("wave13_feynman_prover_workstation.json", "workstation_server_self_test", "timings; tested by studio/server.py --self-test"),
+    (
+        "wave15_formal_gr_sharding_bench.json", "rust_sharded_dataset_100k",
+        "python_* and tokenizer_parity_* fields: no program in the repository writes them",
+    ),
+    ("wave15_mt_int8_workstation_bench.json", None, "needs trained weights; describes a published bundle"),
+]
 
 TIMING = re.compile(
     r"(^|_)(ms|us|ns|sec|secs|seconds)(_|$)|elapsed|per_sec|_per_s$|throughput|speedup|latency|"
@@ -141,7 +158,8 @@ def compare(source: Source, generated_dir: Path, published_dir: Path, rtol: floa
         return 0, [f"{gen_file} was not generated"]
     published = descend(json.loads((published_dir / source.published).read_text(encoding="utf-8")), source.published_path)
     generated = descend(json.loads(gen_file.read_text(encoding="utf-8")), source.generated_path)
-    published = {k: v for k, v in published.items() if k not in source.not_generated}
+    published = {k: v for k, v in published.items() if k not in source.not_generated + source.not_compared}
+    generated = {k: v for k, v in generated.items() if k not in source.not_compared}
     agreed, failures = 0, []
     for path, message in differences(published, generated, rtol):
         if message:
@@ -185,7 +203,7 @@ def main(argv: Any = None) -> int:
         if args.only and source.id not in args.only:
             continue
         agreed, failures = compare(source, args.generated, args.published, args.rtol)
-        print(f"{'FAIL' if failures else 'ok':4}  {source.id:10} {source.published}: {agreed} fields agree, {len(failures)} differ")
+        print(f"{'FAIL' if failures else 'ok':4}  {source.id:16} {source.published}: {agreed} fields agree, {len(failures)} differ")
         for line in failures[: args.max_lines]:
             print(f"        {line}")
         if len(failures) > args.max_lines:
@@ -198,8 +216,8 @@ def main(argv: Any = None) -> int:
                 failed.pop()
     if not args.only:
         print("Not reproduced here:")
-        for name, why in NOT_REPRODUCED.items():
-            print(f"        {name} ({why})")
+        for name, section, why in NOT_REPRODUCED:
+            print(f"        {name}{': ' + section if section else ''} ({why})")
     if failed:
         print(f"FAIL: regenerated values differ from the published ones: {', '.join(failed)}", file=sys.stderr)
         return 1

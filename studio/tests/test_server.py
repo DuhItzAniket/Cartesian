@@ -341,6 +341,31 @@ class NativeInference(ServerCase):
             proc = subprocess.run([str(self.model.exe), "--ctsn", str(self.model.ctsn)], input=text, capture_output=True, text=True)
             self.assertEqual((proc.returncode, proc.stdout), (2, ""), (text, proc.stderr))
 
+    def test_dependent_variable_goes_into_the_last_column(self):
+        # Models with three numeric columns are trained on (x, 0, y).  Here every weight that reads another
+        # column than the last one is zero, so the answer depends on y only if y is placed there.
+        from cartesian_ai import export_native as en
+
+        cfg = en.CartesiaNetConfig(vocab_size=292, d_model=32, n_heads=4, enc_layers=1, dec_layers=1, d_ff=64, num_numeric_dims=3)
+        bands = cfg.num_fourier_bands
+        tensors = en.generate_synthetic_cartesianet_tensors(cfg, include_visual=False)
+        for name, shape, data in tensors:
+            if name == "num_embed.proj.0.weight":
+                for i in range(len(data)):
+                    col = i % shape[1]
+                    dim = col if col < 3 else (col - 3) % (3 * bands) // bands
+                    data[i] = 50.0 * data[i] if dim == 2 else 0.0
+        path = self.model.ctsn.with_name("three_columns.ctsn")
+        en.write_ctsn(path, cfg, tensors)
+
+        def log_prob(text):
+            proc = subprocess.run([str(self.model.exe), "--ctsn", str(path)], input=text, capture_output=True, text=True, check=True)
+            return json.loads(proc.stdout)["log_prob"]
+
+        base = log_prob("points 2\n0 1\n1 2\n")
+        self.assertEqual(log_prob("points 2\n5 1\n-3 2\n"), base)
+        self.assertNotEqual(log_prob("points 2\n0 3\n1 -1\n"), base)
+
     def test_missing_model_file(self):
         with self.assertRaises(SystemExit):
             studio.load_native_model(Path("/nonexistent.ctsn"))

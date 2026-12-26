@@ -65,7 +65,10 @@ echo "=== [2/4] Rerun the benchmarks ==="
 CPP="${CARTESIAN_BUILD_DIR}/engines"
 RUST="${CARGO_TARGET_DIR}/release"
 AI=research-ai/cartesian_ai
-run() { echo "--- $*"; "$@" > "${WORK}/log.txt" 2>&1 || { cat "${WORK}/log.txt"; echo "FAIL: $1" >&2; exit 1; }; }
+run() {
+    echo "--- $*"
+    "$@" > "${WORK}/log.txt" 2> "${WORK}/err.txt" || { cat "${WORK}/log.txt" "${WORK}/err.txt"; echo "FAIL: $1" >&2; exit 1; }
+}
 
 run "${CPP}/applicate/bench_physics" "${GEN}/physics.json"
 run "${RUST}/bench_affine" "${GEN}/affine.json"
@@ -82,6 +85,13 @@ run python3 "${AI}/bench_ai.py" --out "${GEN}/implicate_ablation.json"
 run python3 "${AI}/eval_closed_loop.py" --out "${GEN}/closed_loop_eval.json"
 run python3 "${AI}/feynman_bench.py" --out "${GEN}/feynman.json"
 run python3 "${AI}/lean_prover_bench.py" --out "${GEN}/prover.json"
+run python3 "${AI}/lean_proof_factory.py" --dataset-id lean_proofs_smoke_100 --vault-root "${WORK}/vault"
+cp "${WORK}/vault/datasets/lean_proofs_smoke_100/manifest.json" "${GEN}/proof_factory.json"
+run "${RUST}/cartesian-cli" export-dataset --num-samples 50000 --out "${WORK}/dataset.jsonl" --json-summary
+cp "${WORK}/log.txt" "${GEN}/exporter.json"
+run "${RUST}/cartesian-cli" export-dataset --num-samples 100000 --shards 10 --out-dir "${WORK}/shards" --json-summary
+cp "${WORK}/log.txt" "${GEN}/sharded_exporter.json"
+rm -rf "${WORK}/dataset.jsonl" "${WORK}/shards"
 
 echo "=== [3/4] Compare with the published results ==="
 STATUS=0

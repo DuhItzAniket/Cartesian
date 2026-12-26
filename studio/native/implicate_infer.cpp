@@ -190,10 +190,12 @@ int run(int argc, char** argv) {
     if (dims < 2) {
         throw std::runtime_error("the model accepts fewer than two numeric columns");
     }
+    // As in training (adapt_points in train.py), the last column holds the dependent variable: a model with
+    // three numeric columns receives (x, 0, y).
     std::vector<float> points(obs.num_points * dims, 0.0F);
     for (size_t i = 0; i < obs.num_points; ++i) {
         points[i * dims] = static_cast<float>(obs.xy[2 * i]);
-        points[i * dims + 1] = static_cast<float>(obs.xy[2 * i + 1]);
+        points[i * dims + dims - 1] = static_cast<float>(obs.xy[2 * i + 1]);
     }
 
     bool raster_used = false;
