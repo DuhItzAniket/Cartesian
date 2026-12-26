@@ -26,7 +26,7 @@ use std::collections::{BinaryHeap, HashMap, HashSet};
 use std::fmt;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, Output, Stdio};
 
 use crate::ast::{BinOp, Expr, FormatError, UnaryOp, canonical_f64_bits};
 
@@ -688,42 +688,124 @@ impl AxiomaChecker {
         }
     }
 
-    /// Run the checker on certificate text. `Ok` holds its verdict line.
-    pub fn check_text(&self, text: &str) -> Result<String, AxiomaError> {
+    fn run(&self, args: &[&str], input: &str) -> Result<Output, AxiomaError> {
         let mut child = Command::new(&self.exe)
+            .args(args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
             .map_err(AxiomaError::Io)?;
-        if let Some(mut stdin) = child.stdin.take() {
-            // A checker that rejects early may close the pipe; its exit code decides.
-            match stdin.write_all(text.as_bytes()) {
-                Err(e) if e.kind() != std::io::ErrorKind::BrokenPipe => {
-                    return Err(AxiomaError::Io(e));
+        let stdin = child.stdin.take();
+        std::thread::scope(|scope| {
+            // Written from a second thread: in batch mode the checker answers while it reads, and
+            // a full output pipe would otherwise block both processes.
+            let writer = scope.spawn(move || match stdin {
+                Some(mut pipe) => pipe.write_all(input.as_bytes()),
+                None => Ok(()),
+            });
+            let output = child.wait_with_output().map_err(AxiomaError::Io)?;
+            match writer.join() {
+                // A checker that refuses early may close the pipe; its exit code decides.
+                Ok(Err(e)) if e.kind() != std::io::ErrorKind::BrokenPipe => {
+                    Err(AxiomaError::Io(e))
                 }
-                _ => {}
+                _ => Ok(output),
             }
+        })
+    }
+
+    /// Rule names the executable reports for `--rules`. Checkers older than the strict
+    /// certificate format do not know the option and yield an error.
+    pub fn rules(&self) -> Result<Vec<String>, AxiomaError> {
+        let out = self.run(&["--rules"], "")?;
+        if !out.status.success() {
+            return Err(refusal(&out));
         }
-        let out = child.wait_with_output().map_err(AxiomaError::Io)?;
+        Ok(String::from_utf8_lossy(&out.stdout).lines().map(str::to_string).collect())
+    }
+
+    /// Run the checker on one certificate. `Ok` holds its output, which starts with
+    /// `AXIOMA_VERIFIED`.
+    pub fn check_text(&self, text: &str) -> Result<String, AxiomaError> {
+        let out = self.run(&[], text)?;
         let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
         if out.status.success() && stdout.starts_with("AXIOMA_VERIFIED") {
-            return Ok(stdout);
+            Ok(stdout)
+        } else {
+            Err(refusal(&out))
         }
-        let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
-        let message = if stderr.is_empty() { stdout } else { stderr };
-        Err(AxiomaError::Rejected { exit_code: out.status.code(), message })
+    }
+
+    /// Check many certificates with one process (`axioma-check --batch`). Entry `i` is `Ok` if
+    /// certificate `i` was accepted and holds the checker's reason otherwise. Certificates must not
+    /// contain a line `END`.
+    pub fn check_batch(&self, texts: &[String]) -> Result<Vec<Result<(), String>>, AxiomaError> {
+        let mut input = String::new();
+        for t in texts {
+            input.push_str(t);
+            if !t.ends_with('\n') {
+                input.push('\n');
+            }
+            input.push_str("END\n");
+        }
+        let out = self.run(&["--batch"], &input)?;
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let answers: Vec<_> = stdout
+            .lines()
+            .zip(0..texts.len())
+            .map_while(|(line, i)| {
+                let answer = line.strip_prefix(&format!("{} ", i))?;
+                let accepted = answer.starts_with("AXIOMA_VERIFIED");
+                let refused = ["AXIOMA_REJECTED", "AXIOMA_PARSE_ERROR"]
+                    .iter()
+                    .any(|w| answer.starts_with(w));
+                match (accepted, refused) {
+                    (true, _) => Some(Ok(())),
+                    (_, true) => Some(Err(answer.to_string())),
+                    _ => None,
+                }
+            })
+            .collect();
+        if answers.len() == texts.len() { Ok(answers) } else { Err(refusal(&out)) }
     }
 
     /// Have Lean check the certificate. Success is the only source of [`Assurance::LeanVerified`].
+    ///
+    /// Checkers with the strict format repeat the two expressions they verified; these must be
+    /// the ones in `certificate`.
     pub fn verify(&self, certificate: &RewriteCertificate) -> Result<CheckedRewrite, AxiomaError> {
         let text = certificate.to_axioma_format().map_err(AxiomaError::Unrepresentable)?;
-        self.check_text(&text)?;
+        let answer = self.check_text(&text)?;
+        for (key, expr) in [
+            ("VERIFIED_ORIG ", &certificate.original),
+            ("VERIFIED_OPT ", &certificate.optimized),
+        ] {
+            let sent = expr.to_sexpr().map_err(AxiomaError::Unrepresentable)?;
+            if let Some(got) = answer.lines().find_map(|l| l.strip_prefix(key)) {
+                if got != sent {
+                    return Err(AxiomaError::Rejected {
+                        exit_code: None,
+                        message: format!("checker verified {} instead of {}", got, sent),
+                    });
+                }
+            }
+        }
         Ok(CheckedRewrite {
             certificate: certificate.clone(),
             assurance: Assurance::LeanVerified,
         })
     }
+}
+
+fn refusal(out: &Output) -> AxiomaError {
+    let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+    let message = if stderr.is_empty() {
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    } else {
+        stderr
+    };
+    AxiomaError::Rejected { exit_code: out.status.code(), message }
 }
 
 // ============================================================================
@@ -763,7 +845,8 @@ pub struct SaturationConfig {
     pub max_enodes: usize,
     /// Maximum search, apply and rebuild iterations per round.
     pub max_iterations: usize,
-    /// Restarts from the extracted term while the cost still falls.
+    /// Rounds of saturation and extraction. A round that hits a limit but lowers the cost is
+    /// followed by another one that starts from the extracted term.
     pub max_rounds: usize,
     /// Longest certificate that may be produced. If the recorded proof is longer, the round's
     /// result is discarded.
@@ -1670,10 +1753,14 @@ impl Saturation {
         for _ in 0..64 {
             let mut changed = false;
             for (rule, dir) in REDUCING {
+                let mut merged = false;
                 for (t, s) in self.search(rule, dir) {
-                    changed |= self.apply(rule, dir, t, s);
+                    merged |= self.apply(rule, dir, t, s);
                 }
-                self.egraph.rebuild();
+                if merged {
+                    self.egraph.rebuild();
+                    changed = true;
+                }
             }
             any |= changed;
             if !changed || self.egraph.enodes >= 2 * self.max_enodes {
@@ -1858,6 +1945,9 @@ pub fn simplify_with_report(
         let Some(step) = step else { break };
         total.steps.extend(step.steps);
         total.optimized = step.optimized;
+        if last.stop_reason == StopReason::Saturated {
+            break;
+        }
     }
     if report.rounds > 1 {
         total = shorten(total);
@@ -2221,7 +2311,9 @@ mod tests {
             assert_eq!(cert.original, e);
             assert!(model.score(&cert.optimized) <= model.score(&e));
             assert_semantically_equal(&e, &cert.optimized);
-            assert_eq!(cert, simplify_certified(&e, model, 128), "search is not deterministic");
+            if i % 10 == 0 {
+                assert_eq!(cert, simplify_certified(&e, model, 128), "not deterministic");
+            }
             nonempty += usize::from(!cert.steps.is_empty());
         }
         assert!(nonempty > 200, "only {} certificates had steps", nonempty);

@@ -5,11 +5,12 @@
 //!   Axis 4 (`Spissitude`, C++23)  -> 4D SO(4) Rotation & Minkowski Lorentz Boost Invariance
 //!   Axis 5 (`Axioma`, Lean 4)     -> Validation of Abscissa's rewrite certificate by the proved checker
 //!
-//! Subcommands: `export-dataset`, `compare-search`.
+//! Subcommands: `export-dataset`, `fuzz-certificates`, `compare-search`.
 
 mod bfs_baseline;
 mod compare;
 mod export;
+mod fuzz;
 
 use abscissa::{
     AxiomaChecker, CartesianTapeView, Complex64, CostModel,
@@ -66,10 +67,11 @@ fn main() {
     if let Some((command, rest)) = cli_args.split_first() {
         let code = match command.as_str() {
             "export-dataset" => export::run(rest),
+            "fuzz-certificates" => fuzz::run(rest),
             "compare-search" => compare::run(rest),
             other => {
                 eprintln!(
-                    "unknown command '{}'; available: export-dataset, compare-search, or no argument for the verification run",
+                    "unknown command '{}'; available: export-dataset, fuzz-certificates, compare-search, or no argument for the verification run",
                     other
                 );
                 2

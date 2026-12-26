@@ -42,6 +42,12 @@ fn correlated_polynomials(count: usize) -> Vec<Expr> {
         .collect()
 }
 
+/// Random polynomials with repeated subterms, most of which are too large to saturate.
+fn random_polynomials(count: usize) -> Vec<Expr> {
+    let mut rng = SplitMix64::new(4096);
+    (0..count).map(|i| crate::fuzz::random_expr(&mut rng, 3 + i % 3, false)).collect()
+}
+
 fn generator_expressions(count: usize) -> Vec<Expr> {
     let config = DatasetGenConfig { seed: 77, num_points: 4, ..DatasetGenConfig::default() };
     DatasetGenerator::new(config).gen_batch(count).into_iter().map(|s| s.expr).collect()
@@ -62,6 +68,9 @@ pub struct Comparison {
     pub steps_egraph_when_equal: usize,
     pub longest_egraph_certificate: usize,
     pub saturated: usize,
+    /// Wall time on this machine, for orientation only.
+    pub seconds_bfs: f64,
+    pub seconds_egraph: f64,
     pub worse_examples: Vec<String>,
 }
 
@@ -71,8 +80,12 @@ pub fn compare(expressions: &[Expr], model: CostModel, budget: usize) -> Compari
     let mut c = Comparison { expressions: expressions.len(), ..Comparison::default() };
     let config = SaturationConfig { max_enodes: budget, ..SaturationConfig::default() };
     for e in expressions {
+        let start = Instant::now();
         let bfs = simplify_breadth_first(e, model, budget);
+        let middle = Instant::now();
         let (eg, report) = simplify_with_report(e, model, &config);
+        c.seconds_bfs += (middle - start).as_secs_f64();
+        c.seconds_egraph += middle.elapsed().as_secs_f64();
         assert!(bfs.verify_locally() && eg.verify_locally(), "invalid certificate for {}", e);
         let (cost_bfs, cost_eg) = (model.score(&bfs.optimized), model.score(&eg.optimized));
         c.cost_original += model.score(e);
@@ -116,15 +129,15 @@ pub fn run(args: &[String]) -> i32 {
         ("ablation_1", ablation),
         ("dataset_generator", generator_expressions(count)),
         ("correlated_polynomials", correlated_polynomials(count)),
+        ("random_polynomials", random_polynomials(count)),
     ];
     println!("budget: whole expressions (breadth-first) or e-nodes (e-graph); cost: lower is better");
     for (name, exprs) in &sets {
         for model in [CostModel::IntervalTight, CostModel::AstSize] {
-            for budget in [64, 256, 1024, 4096] {
-                let start = Instant::now();
+            for budget in [64, 256, 1024] {
                 let c = compare(exprs, model, budget);
                 println!(
-                    "{:<23} {:<13} budget {:>4} | n {:>4} | e-graph better {:>3} equal {:>3} worse {:>3} | cost {} -> bfs {} , e-graph {} | steps where equal: bfs {} , e-graph {} | longest {} | saturated {} | {:.1}s for both",
+                    "{:<23} {:<13} budget {:>4} | n {:>4} | e-graph better {:>3} equal {:>3} worse {:>3} | cost {} -> bfs {} , e-graph {} | steps where equal: bfs {} , e-graph {} | longest {} | saturated {} | seconds {:.2} , {:.2}",
                     name,
                     format!("{:?}", model),
                     budget,
@@ -139,7 +152,8 @@ pub fn run(args: &[String]) -> i32 {
                     c.steps_egraph_when_equal,
                     c.longest_egraph_certificate,
                     c.saturated,
-                    start.elapsed().as_secs_f64()
+                    c.seconds_bfs,
+                    c.seconds_egraph
                 );
                 for w in &c.worse_examples {
                     println!("    worse: {}", w);
