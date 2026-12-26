@@ -1,14 +1,15 @@
-//! Symbolic Differential Geometry & Self-Verified Symbolic Integration for Axis 1 (`Abscissa`).
+//! Symbolic Differential Geometry & Numerically Checked Symbolic Integration (`Abscissa`).
 //!
 //! 1. **Parametric 3D Surface Differential Geometry**:
 //!    Computes exact symbolic partial derivatives `r_u`, `r_v`, First Fundamental Form `(E, F, G)`,
 //!    area determinant `det_I = E*G - F^2`, surface normal `r_u × r_v`, and Second Fundamental Form
 //!    `(L, M, N)` with compiled SSA `Tape` evaluators for exact Gaussian curvature `K`, Mean curvature `H`,
 //!    and numerical surface area quadrature.
-//! 2. **Self-Verified Symbolic Integration (`integrate_verified`)**:
+//! 2. **Symbolic Integration (`integrate_verified`)**:
 //!    Computes closed-form antiderivatives over linearity, polynomials, affine powers, `1/x`,
-//!    `sin(a*x+b)`, `cos(a*x+b)`, and `exp(a*x+b)`, automatically verifying every returned
-//!    antiderivative numerically against both symbolic differentiation and forward-mode dual AD.
+//!    `sin(a*x+b)`, `cos(a*x+b)`, and `exp(a*x+b)`. Every returned antiderivative was
+//!    differentiated and compared with the integrand at fixed probe points of both signs. This is
+//!    a numerical test, not a proof.
 
 use crate::ast::{BinOp, Expr, UnaryOp};
 use crate::diff::differentiate;
@@ -277,7 +278,7 @@ impl CompiledMetricTensor {
 }
 
 // ============================================================================
-// Part 2: Self-Verified Symbolic Integration
+// Part 2: Symbolic Integration
 // ============================================================================
 
 fn depends_on(expr: &Expr, var: &str) -> bool {
@@ -343,6 +344,8 @@ fn extract_linear(expr: &Expr, var: &str) -> Option<(Expr, Expr)> {
 }
 
 /// Extract monomial `coeff * var^power` (for products of constants and integer/real powers of `var`).
+///
+/// The monomial agrees with `expr` wherever `expr` is defined, for either sign of `var`.
 fn extract_monomial(expr: &Expr, var: &str) -> Option<(Expr, f64)> {
     match expr {
         e if !depends_on(e, var) => Some((e.clone(), 0.0)),
@@ -359,6 +362,14 @@ fn extract_monomial(expr: &Expr, var: &str) -> Option<(Expr, f64)> {
             if let Expr::Num(k) = exp.as_ref() {
                 if k.is_finite() {
                     let (c, p) = extract_monomial(base, var)?;
+                    if k.fract() != 0.0 {
+                        // (x^2)^0.5 is |x|, not x: an even power hides the sign of the base. A
+                        // coefficient may be pulled out of a real power only if it is positive.
+                        let even = p != 0.0 && p % 2.0 == 0.0;
+                        if even || !matches!(c, Expr::Num(v) if v > 0.0) {
+                            return None;
+                        }
+                    }
                     let c_pow = if c.is_one() {
                         Expr::num(1.0)
                     } else {
@@ -579,12 +590,15 @@ fn integrate_monomial(coeff: Expr, power: f64, var: &str) -> Option<Expr> {
     }
 }
 
-/// Verified symbolic integration `∫ expr d(var)`:
+/// Symbolic integration `∫ expr d(var)` with a numerical check.
 ///
-/// Computes an elementary closed-form antiderivative `F` and automatically self-verifies
-/// that `∂F/∂var == expr` numerically across deterministic test probes against BOTH
-/// `Abscissa::differentiate` and forward-mode dual-number AD (`Tape::eval_dual`).
-/// Returns `None` if no supported closed-form antiderivative exists or if self-verification fails.
+/// Computes an elementary closed-form antiderivative `F` and compares `∂F/∂var` with `expr` at
+/// fixed probe points, using both `differentiate` and forward-mode AD (`Tape::eval_dual`). The
+/// probes cover negative and positive values of `var` and two sign patterns of the parameters.
+/// The two sides must agree at every probe where `expr` is finite, and there must be at least
+/// three of them. The check can reject wrong results but does not prove a result correct.
+///
+/// Returns `None` if no supported closed form exists or the check fails.
 pub fn integrate_verified(expr: &Expr, var: &str) -> Option<Expr> {
     let antideriv = integrate_raw(expr, var)?;
     let sym_deriv = differentiate(&antideriv, var);
@@ -607,35 +621,39 @@ pub fn integrate_verified(expr: &Expr, var: &str) -> Option<Expr> {
     let anti_tape = Tape::compile(&antideriv, &var_refs);
     let diff_tape = Tape::compile(&sym_deriv, &var_refs);
 
-    // Deterministic probe values for `var` (positive & non-trivial to avoid poles at 0)
-    let probes = [0.37f64, 0.91, 1.43, 2.17, 2.83];
+    const MAGNITUDES: [f64; 5] = [0.37, 0.91, 1.43, 2.17, 2.83];
     let mut verified_count = 0usize;
 
-    for (pi, &x_val) in probes.iter().enumerate() {
-        let mut inputs = Vec::with_capacity(vars.len());
-        for (vi, _) in vars.iter().enumerate() {
-            if vi == var_idx {
-                inputs.push(x_val);
-            } else {
-                // Distinct deterministic parameter values
-                inputs.push(1.13 + 0.37 * (vi as f64) + 0.11 * (pi as f64));
+    for (pi, magnitude) in MAGNITUDES.into_iter().enumerate() {
+        for (x_val, alternate) in [
+            (magnitude, false),
+            (-magnitude, false),
+            (magnitude, true),
+            (-magnitude, true),
+        ] {
+            let inputs: Vec<f64> = (0..vars.len())
+                .map(|vi| {
+                    if vi == var_idx {
+                        return x_val;
+                    }
+                    let value = 1.13 + 0.37 * (vi as f64) + 0.11 * (pi as f64);
+                    if alternate && (vi + pi) % 2 == 0 { -value } else { value }
+                })
+                .collect();
+            let target = orig_tape.eval_scalar(&inputs);
+            if !target.is_finite() {
+                continue;
             }
+            let sym_d = diff_tape.eval_scalar(&inputs);
+            let dual_d = anti_tape.eval_dual(&inputs, var_idx).der;
+            let tol = 1e-8 * (1.0 + target.abs());
+            // Written so that a NaN derivative fails.
+            let agrees = (target - sym_d).abs() <= tol && (target - dual_d).abs() <= tol;
+            if !agrees {
+                return None;
+            }
+            verified_count += 1;
         }
-        let target = orig_tape.eval_scalar(&inputs);
-        let sym_d = diff_tape.eval_scalar(&inputs);
-        let dual_d = anti_tape.eval_dual(&inputs, var_idx).der;
-
-        if !target.is_finite() {
-            continue;
-        }
-        if !sym_d.is_finite() || !dual_d.is_finite() {
-            return None;
-        }
-        let tol = 1e-8 * (1.0 + target.abs());
-        if (target - sym_d).abs() > tol || (target - dual_d).abs() > tol {
-            return None;
-        }
-        verified_count += 1;
     }
 
     if verified_count >= 3 {
@@ -831,6 +849,27 @@ mod tests {
                 exact_def,
                 simp
             );
+        }
+    }
+
+    #[test]
+    fn antiderivatives_hold_for_both_signs_of_the_variable() {
+        // The integrand is |x|; x^2/2 is an antiderivative only for x > 0.
+        for src in ["(x^2)^0.5", "(x^4)^0.25", "sq(x)^1.5 / x"] {
+            assert_eq!(integrate_verified(&parse_expr(src).unwrap(), "x"), None, "{}", src);
+        }
+        for src in ["(x^3)^2", "(x^0.5)^3", "x^(-2)", "1 / (2 * x + 1)", "(4 * x)^0.5", "a / x"] {
+            let e = parse_expr(src).unwrap();
+            let anti = integrate_verified(&e, "x").unwrap_or_else(|| panic!("no result for {}", src));
+            let f = Tape::compile(&e, &["a", "x"]);
+            let g = Tape::compile(&anti, &["a", "x"]);
+            for x in [-1.9, -0.6, 0.8, 2.4] {
+                let want = f.eval_scalar(&[0.7, x]);
+                if want.is_finite() {
+                    let got = g.eval_dual(&[0.7, x], 1).der;
+                    assert!((got - want).abs() < 1e-10 * (1.0 + want.abs()), "{} at {}", src, x);
+                }
+            }
         }
     }
 
