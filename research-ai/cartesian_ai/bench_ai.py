@@ -1,12 +1,16 @@
-"""Reproducible Publication-Grade Ablation & Benchmark Suite for Axis 6 (`Implicate`).
+"""Grammar-mask, tokenizer and throughput benchmarks for `Implicate` (no trained model involved).
 
-Measures and writes verified empirical results to `benchmarks/results/implicate_ablation.json`:
+Writes results to `benchmarks/results/implicate_ablation.json`:
   1. Unmasked vs O(1) Arity Grammar-Masked Autoregressive Decoding Ablation
      (500 sequences x 4 temperatures = 2,000 trials per mode + masking latency in us/step)
   2. 292-Token Domain Prefix Tokenizer Compression & Scientific Float Precision Ablation
      (500 multi-domain expressions + 1,000 log-uniform floats spanning 1e-5 .. 1e5)
   3. Synthetic Data Factory (`data_factory.py` + `pde_data.py`) & Native `.ctsn`
      Serialization Throughput Benchmarks.
+
+The logits in (1) are random: it shows that the mask guarantees syntax, not that any model would emit
+0% or 100% valid output. The exit status is 1 if a masked sequence is invalid, the float codec exceeds
+its 5e-4 relative error bound, or the `.ctsn` round trip fails.
 """
 
 from __future__ import annotations
@@ -396,7 +400,9 @@ def run_throughput_benchmarks(tokenizer: CartesianMathTokenizer, seed: int = 202
         t_r0 = time.perf_counter()
         hdr, loaded = read_ctsn(out_path)
         read_ms = (time.perf_counter() - t_r0) * 1000.0
-        assert hdr.num_tensors == len(loaded)
+        roundtrip_exact = hdr.num_tensors == len(loaded) == len(tensors) and all(
+            loaded[name].shape == shape and loaded[name].data == data for name, shape, data in tensors
+        )
 
     size_mb = nbytes / (1024.0 * 1024.0)
     ctsn_stats = {
@@ -404,6 +410,7 @@ def run_throughput_benchmarks(tokenizer: CartesianMathTokenizer, seed: int = 202
         "num_tensors": len(tensors),
         "total_params": total_params,
         "file_bytes": nbytes,
+        "roundtrip_bit_exact": roundtrip_exact,
         "write_ms": round(write_ms, 3),
         "read_ms": round(read_ms, 3),
         "write_mb_per_sec": round(size_mb / max(write_ms / 1000.0, 1e-6), 2),
@@ -420,8 +427,23 @@ def run_throughput_benchmarks(tokenizer: CartesianMathTokenizer, seed: int = 202
     }
 
 
+def failed_gates(payload: Dict[str, Any]) -> List[str]:
+    """Deterministic properties that must hold; timings are never gated."""
+    failures = []
+    for row in payload["grammar_masking_ablation"]["by_temperature"]:
+        for key in ("masked_syntax_validity_pct", "masked_ast_parse_pct"):
+            if row[key] != 100.0:
+                failures.append(f"{key} = {row[key]} at temperature {row['temperature']} (required: 100)")
+    worst = payload["tokenizer_ablation"]["scientific_float_precision_1e-5_to_1e5"]["max_rel_error"]
+    if not worst <= 5.0e-4:
+        failures.append(f"float codec max_rel_error = {worst} (required: <= 5e-4)")
+    if not payload["throughput_benchmarks"]["ctsn_binary_serialization"]["roundtrip_bit_exact"]:
+        failures.append(".ctsn round trip is not bit-exact")
+    return failures
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="Project Cartesian Axis 6 (`Implicate`) Ablation Suite.")
+    parser = argparse.ArgumentParser(description="Grammar-mask, tokenizer and throughput benchmarks (no trained model).")
     parser.add_argument("--out", type=Path, default=DEFAULT_OUTPUT_PATH, help="Output JSON benchmark path.")
     parser.add_argument("--num-sequences", type=int, default=500, help="Sequences per temperature for grammar ablation.")
     parser.add_argument("--num-expressions", type=int, default=500, help="Expressions for tokenizer ablation.")
@@ -457,6 +479,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(payload, indent=2, sort_keys=False) + "\n", encoding="utf-8")
 
+    failures = failed_gates(payload)
+    for f in failures:
+        print(f"[Implicate Bench] GATE FAILED: {f}", file=sys.stderr)
     print(
         f"[Implicate Bench] Wrote {args.out} in {payload['total_benchmark_sec']:.2f}s — "
         f"Unmasked validity={grammar_res['overall_unmasked_syntax_validity_pct']:.2f}% vs "
@@ -465,7 +490,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         f"Tokenizer compression={tok_res['compression_ratio_char_over_cartesian']['overall_total_ratio']:.2f}x, "
         f"Float max_rel_err={tok_res['scientific_float_precision_1e-5_to_1e5']['max_rel_error']:.2e}"
     )
-    return 0
+    return 1 if failures else 0
 
 
 if __name__ == "__main__":

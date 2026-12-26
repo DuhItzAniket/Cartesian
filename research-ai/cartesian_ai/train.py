@@ -6,6 +6,13 @@ Features:
   - Gradient clipping + AMP (`bf16`/`fp16` on CUDA, `fp32` on CPU)
   - Atomic 15-minute / N-step resumable checkpointing to Google Drive or local vault
     (`/content/drive/MyDrive/Cartesian/runs/<run>/checkpoints/latest.pt` or `./local_vault`)
+  - Exact resume: the batch order is a function of (seed, step), and the RNG states that drive
+    dropout are in the checkpoint, so an interrupted run follows the same weights as an
+    uninterrupted one on the same hardware, software and number of CPU threads
+  - Train/held-out split by canonical target (`splits.py`). Every record passed to the optimizer is
+    re-checked against the split, and the split and the hashes of all training targets are stored in
+    the checkpoint for `evaluate.py`. `data.split.scheme: legacy_random_v0` reproduces the old
+    random split of the v0/v1/v2/physics-45m runs, which leaks targets into validation
   - Grammar-constrained greedy & beam-search evaluation callback reporting
     syntax-validity rate, teacher-forced token accuracy, and exact match rate
   - Safe `--dry-run` mode that verifies config, dataset loading, grammar decoding,
@@ -16,11 +23,15 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
+import json
 import math
 import os
 import random
+import signal
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -63,6 +74,17 @@ from cartesian_ai.data_factory import (  # noqa: E402
 )
 from cartesian_ai.drive_vault import CartesianVault  # noqa: E402
 from cartesian_ai.model_spec import CartesiaNetConfig  # noqa: E402
+from cartesian_ai.splits import (  # noqa: E402
+    SCHEME_HASH,
+    SCHEME_LEGACY,
+    TRAIN,
+    VAL,
+    SplitConfig,
+    assert_trainable,
+    pack_hashes,
+    split_records,
+    target_hash,
+)
 from cartesian_ai.tokenizer import CartesianMathTokenizer, GrammarState  # noqa: E402
 
 if torch is not None:
@@ -177,7 +199,7 @@ def build_model_config(cfg: Dict[str, Any], tokenizer: CartesianMathTokenizer) -
         dec_layers=int(m.get("dec_layers", 6)),
         d_ff=int(m.get("d_ff", 1024)),
         max_seq_len=int(m.get("max_seq_len", 128)),
-        num_numeric_dims=2,
+        num_numeric_dims=int(m.get("num_numeric_dims", 2)),
         num_fourier_bands=int(m.get("num_fourier_bands", 8)),
         raster_size=int(d.get("raster_resolution", DEFAULT_RASTER_SIZE)),
         patch_size=int(m.get("patch_size", 8)),
@@ -219,16 +241,151 @@ def load_records_split(
     records = list(iter_dataset_records(dataset_dir, verify_checksums=verify_checksums))
     if len(records) < 2:
         raise ValueError(f"Dataset at {dataset_dir} has fewer than 2 records ({len(records)})")
-    rng = random.Random(seed)
-    rng.shuffle(records)
-    val_count = max(1, int(round(len(records) * val_ratio)))
-    if len(records) >= 10:
+    val_idx, train_idx = legacy_split_indices(len(records), val_ratio, seed)
+    return [records[i] for i in train_idx], [records[i] for i in val_idx]
+
+
+def legacy_split_indices(num_records: int, val_ratio: float = 0.1, seed: int = 2026) -> Tuple[List[int], List[int]]:
+    """(validation, training) record positions of the random split used by the released checkpoints.
+
+    Depends only on the number of records, so held-out records of a large corpus can be found without
+    loading it. Targets are not deduplicated: most validation targets of the physics corpora also
+    occur in training. New runs use `splits.py` instead.
+    """
+    order = list(range(num_records))
+    random.Random(seed).shuffle(order)
+    val_count = max(1, int(round(num_records * val_ratio)))
+    if num_records >= 10:
         val_count = max(2, val_count)
-    val_records = records[:val_count]
-    train_records = records[val_count:]
-    if not train_records:
-        train_records = records
-    return train_records, val_records
+    return order[:val_count], order[val_count:] or order
+
+
+_TRAINING_FIELDS = (
+    "id", "sample_type", "family", "task", "points", "raster_u8_b64", "raster_shape", "token_ids", "target_is_equation",
+)
+# Generator 0.2 scaled the time window of these systems with the coefficient (see `physics_data.py`).
+UNIDENTIFIABLE_SAMPLE_TYPES = ("pde_heat", "pde_wave")
+
+
+def corpus_digest(dataset_dirs: Sequence[Path]) -> str:
+    """SHA-256 over the shard checksums listed in the manifests."""
+    h = hashlib.sha256()
+    for d in dataset_dirs:
+        manifest = json.loads((d / "manifest.json").read_text(encoding="utf-8"))
+        for shard in manifest["shards"]:
+            h.update(shard["sha256"].encode("ascii"))
+    return h.hexdigest()
+
+
+def resolve_split_spec(cfg: Dict[str, Any]) -> Dict[str, Any]:
+    """Read `data.split` of a config: {"scheme": ..., "explicit": bool, "config": options}."""
+    raw = cfg.get("data", {}).get("split")
+    if raw is None:
+        return {"scheme": SCHEME_HASH, "explicit": False, "config": SplitConfig().to_dict()}
+    opts = dict(raw)
+    scheme = opts.pop("scheme", SCHEME_HASH)
+    if scheme == SCHEME_HASH:
+        return {"scheme": scheme, "explicit": True, "config": SplitConfig.from_dict(opts).to_dict()}
+    if scheme == SCHEME_LEGACY:
+        config = {"val_ratio": float(opts.pop("val_ratio", 0.1)), "seed": int(opts.pop("seed", cfg.get("seed", 2026)))}
+        if opts:
+            raise ValueError(f"unknown split options: {sorted(opts)}")
+        return {"scheme": scheme, "explicit": True, "config": config}
+    raise ValueError(f"unknown split scheme {scheme!r}")
+
+
+def load_training_split(
+    dataset_dirs: Sequence[Path],
+    spec: Dict[str, Any],
+    verify_checksums: bool = True,
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], Dict[str, Any]]:
+    """Load (train, val) records and the description of the split that goes into the checkpoint."""
+    tok = CartesianMathTokenizer()
+
+    def stream():
+        for d in dataset_dirs:
+            for rec in iter_dataset_records(d, verify_checksums=verify_checksums):
+                yield {k: rec[k] for k in _TRAINING_FIELDS if k in rec}
+
+    if spec["scheme"] == SCHEME_HASH:
+        split_cfg = SplitConfig.from_dict(spec["config"])
+        res = split_records(stream(), split_cfg, tok)
+        train_records, val_records = res.records[TRAIN], res.records[VAL]
+        if not train_records or not val_records:
+            raise ValueError(
+                f"split leaves {len(train_records)} training and {len(val_records)} validation records; "
+                "use a larger dataset or a larger data.split.val_ratio"
+            )
+        train_hashes = assert_trainable(train_records, split_cfg, tok)
+        counts = {tier: len(v) for tier, v in res.records.items()}
+        dropped = res.duplicates_dropped
+    else:
+        records = list(stream())
+        if len(records) < 2:
+            raise ValueError(f"dataset has fewer than 2 records ({len(records)})")
+        val_idx, train_idx = legacy_split_indices(len(records), spec["config"]["val_ratio"], spec["config"]["seed"])
+        train_records, val_records = [records[i] for i in train_idx], [records[i] for i in val_idx]
+        train_hashes = [target_hash(r, tok) for r in train_records]
+        counts = {TRAIN: len(train_records), VAL: len(val_records)}
+        dropped = {}
+    packed = pack_hashes(train_hashes)
+    info = {
+        "scheme": spec["scheme"],
+        "config": spec["config"],
+        "corpus_sha256": corpus_digest(dataset_dirs),
+        "dataset_ids": [d.name for d in dataset_dirs],
+        "counts": counts,
+        "duplicates_dropped": dropped,
+        "num_train_targets": len(packed) // 8,
+        "train_targets_sha256": hashlib.sha256(packed).hexdigest(),
+        "train_target_hashes": packed,
+    }
+    return train_records, val_records, info
+
+
+def split_mismatch(saved: Dict[str, Any], current: Dict[str, Any]) -> Optional[str]:
+    """Name the first respect in which two split descriptions differ, or None."""
+    for key in ("scheme", "config", "corpus_sha256", "train_targets_sha256"):
+        if saved.get(key) != current.get(key):
+            return key
+    return None
+
+
+def adapt_points(points: Sequence[Sequence[float]], num_dims: int) -> List[List[float]]:
+    """Fit point columns to the model input width.
+
+    (x, y) becomes (x, 0, y) for a 3-column model: the last column stays the dependent variable and
+    the time column is zero. Dropping the time column of a (x, t, u) record would make its
+    coefficients unidentifiable, so that direction is an error.
+    """
+    width = len(points[0])
+    if width == num_dims:
+        return [list(p) for p in points]
+    if width == 2 and num_dims == 3:
+        return [[a, 0.0, b] for a, b in points]
+    raise ValueError(
+        f"records with {width}-column points cannot be used by a model with num_numeric_dims={num_dims}; "
+        "set model.num_numeric_dims to match the dataset"
+    )
+
+
+def epoch_order(num_records: int, seed: int, epoch: int) -> List[int]:
+    """Shuffled record positions for one epoch; a pure function of its arguments."""
+    order = list(range(num_records))
+    random.Random(f"epoch-order:{seed}:{epoch}").shuffle(order)
+    return order
+
+
+def batch_indices(step: int, num_records: int, batch_size: int, seed: int,
+                  _cache: Dict[Tuple[int, int, int], List[int]] = {}) -> List[int]:
+    """Record positions of the batch consumed by optimizer step `step` (0-based)."""
+    per_epoch = max(1, math.ceil(num_records / batch_size))
+    epoch, pos = divmod(step, per_epoch)
+    key = (num_records, seed, epoch)
+    if key not in _cache:
+        _cache.clear()
+        _cache[key] = epoch_order(num_records, seed, epoch)
+    return _cache[key][pos * batch_size : (pos + 1) * batch_size]
 
 
 if torch is not None:
@@ -241,8 +398,10 @@ if torch is not None:
             records: Sequence[Dict[str, Any]],
             max_seq_len: int = 128,
             raster_size: int = DEFAULT_RASTER_SIZE,
+            num_numeric_dims: int = 2,
         ) -> None:
             self.records = list(records)
+            self.num_numeric_dims = num_numeric_dims
             self.max_seq_len = max_seq_len
             self.raster_size = raster_size
 
@@ -251,7 +410,7 @@ if torch is not None:
 
         def __getitem__(self, idx: int) -> Dict[str, Any]:
             rec = self.records[idx]
-            points = torch.tensor(rec["points"], dtype=torch.float32)
+            points = torch.tensor(adapt_points(rec["points"], self.num_numeric_dims), dtype=torch.float32)
             if np is not None:
                 raster_arr = decode_raster_numpy(rec["raster_u8_b64"], self.raster_size)
                 raster = torch.from_numpy(raster_arr).unsqueeze(0)
@@ -378,12 +537,13 @@ if torch is not None:
         max_body_tokens = max(4, max_seq_len - 3)
         generated = [[tokenizer.bos_id, int(tid)] for tid in task_ids]
         states = [GrammarState() for _ in range(bsz)]
+        memory = model.encode(points, raster)
 
         for step in range(max_body_tokens + 1):
             if all(st.done for st in states):
                 break
             cur_tokens = torch.tensor(generated, dtype=torch.long, device=device)
-            logits = model(points, raster, cur_tokens)[:, -1, :]  # [B, V]
+            logits = model.decode(memory, cur_tokens)[:, -1, :]  # [B, V]
             remaining = max(0, max_body_tokens - step)
 
             for i in range(bsz):
@@ -406,13 +566,29 @@ if torch is not None:
         max_seq_len: int = 128,
         beam_size: int = 3,
     ) -> List[int]:
-        """Grammar-constrained beam search decoding for a single example."""
+        """Best sequence found by `beam_hypotheses`."""
+        return beam_hypotheses(
+            model, tokenizer, point_single, raster_single, task_id, max_seq_len=max_seq_len, beam_size=beam_size
+        )[0]
+
+    @torch.no_grad()
+    def beam_hypotheses(
+        model: nn.Module,
+        tokenizer: CartesianMathTokenizer,
+        point_single: torch.Tensor,
+        raster_single: torch.Tensor,
+        task_id: int,
+        max_seq_len: int = 128,
+        beam_size: int = 3,
+    ) -> List[List[int]]:
+        """Grammar-constrained beam search for one example: up to `beam_size` sequences, best first."""
         model.eval()
         device = point_single.device
         max_body_tokens = max(4, max_seq_len - 3)
         beams: List[Tuple[float, List[int], GrammarState]] = [
             (0.0, [tokenizer.bos_id, int(task_id)], GrammarState())
         ]
+        memory = model.encode(point_single.unsqueeze(0), raster_single.unsqueeze(0))
 
         for step in range(max_body_tokens + 1):
             if all(st.done for _, _, st in beams):
@@ -421,11 +597,8 @@ if torch is not None:
             active = [(idx, b) for idx, b in enumerate(beams) if not b[2].done]
             finished = [b for b in beams if b[2].done]
 
-            seq_len = len(active[0][1][1])
             batch_tokens = torch.tensor([b[1] for _, b in active], dtype=torch.long, device=device)
-            pts = point_single.unsqueeze(0).expand(len(active), -1, -1)
-            rst = raster_single.unsqueeze(0).expand(len(active), -1, -1, -1)
-            logits = model(pts, rst, batch_tokens)[:, -1, :]  # [K, V]
+            logits = model.decode(memory.expand(len(active), -1, -1), batch_tokens)[:, -1, :]  # [K, V]
 
             candidates: List[Tuple[float, List[int], GrammarState]] = list(finished)
             for row_i, (_, (score, seq, st)) in enumerate(active):
@@ -442,9 +615,8 @@ if torch is not None:
             # Normalize by length for fair beam ranking
             candidates.sort(key=lambda c: c[0] / max(1, len(c[1]) - 1), reverse=True)
             beams = candidates[:beam_size]
-            _ = seq_len
 
-        return beams[0][1]
+        return [seq for _, seq, _ in beams]
 
     @torch.no_grad()
     def evaluate_model(
@@ -561,6 +733,49 @@ def save_checkpoint_atomic(
             os.remove(tmp_name)
 
 
+def capture_rng_state() -> Dict[str, Any]:
+    """States of every generator the training loop can draw from."""
+    return {
+        "python": random.getstate(),
+        "numpy": np.random.get_state() if np is not None else None,
+        "torch": torch.get_rng_state(),
+        "cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None,
+    }
+
+
+def restore_rng_state(state: Dict[str, Any]) -> None:
+    random.setstate(state["python"])
+    if np is not None and state.get("numpy") is not None:
+        np.random.set_state(state["numpy"])
+    # `map_location` may have moved these byte tensors to the GPU
+    torch.set_rng_state(state["torch"].cpu())
+    if state.get("cuda") is not None and torch.cuda.is_available():
+        torch.cuda.set_rng_state_all([t.cpu() for t in state["cuda"]])
+
+
+class _StopRequest:
+    """Turn SIGINT/SIGTERM into a flag checked between steps, so checkpoints never hold half a step."""
+
+    def __init__(self) -> None:
+        self.requested = False
+        self._previous: Dict[int, Any] = {}
+
+    def __enter__(self) -> "_StopRequest":
+        if threading.current_thread() is threading.main_thread():
+            for sig in (signal.SIGINT, signal.SIGTERM):
+                self._previous[sig] = signal.signal(sig, self._handle)
+        return self
+
+    def _handle(self, signum: int, _frame: Any) -> None:
+        if self.requested and signum == signal.SIGINT:
+            raise KeyboardInterrupt  # second Ctrl-C: stop now, without saving
+        self.requested = True
+
+    def __exit__(self, *_exc: Any) -> None:
+        for sig, handler in self._previous.items():
+            signal.signal(sig, handler)
+
+
 def build_optimizer(model: Any, lr: float, weight_decay: float) -> Any:
     decay_params = []
     no_decay_params = []
@@ -598,7 +813,13 @@ def run_training(
     eval_every: int = 250,
     beam_size: int = 1,
     resume: bool = True,
+    stop_after_step: Optional[int] = None,
 ) -> Dict[str, Any]:
+    """Train on `dataset_id` (or several, comma-separated).
+
+    `stop_after_step` ends the session after that step with a checkpoint and leaves the learning-rate
+    schedule unchanged; running the same command again continues the same trajectory.
+    """
     if torch is None:
         raise RuntimeError(
             "PyTorch is not installed in this environment. Install `torch` (or run on Colab GPU) "
@@ -638,47 +859,99 @@ def run_training(
         amp_dtype = torch.float32
         use_scaler = False
 
-    dataset_dir = vault.root / "datasets" / dataset_id
-    train_records, val_records = load_records_split(dataset_dir, val_ratio=0.1, seed=seed)
-
-    collate_fn = make_collate_fn(tokenizer.pad_id)
-    train_ds = CartesianSymbolicDataset(train_records, model_cfg.max_seq_len, model_cfg.raster_size)
-    val_ds = CartesianSymbolicDataset(val_records, model_cfg.max_seq_len, model_cfg.raster_size)
-    train_loader = DataLoader(
-        train_ds,
-        batch_size=min(batch_size, len(train_ds)),
-        shuffle=True,
-        drop_last=False,
-        collate_fn=collate_fn,
-    )
-    val_loader = DataLoader(
-        val_ds,
-        batch_size=min(batch_size, len(val_ds)),
-        shuffle=False,
-        drop_last=False,
-        collate_fn=collate_fn,
-    )
-
-    model = CartesiaNetV0(model_cfg).to(device)
-    optimizer = build_optimizer(model, lr=base_lr, weight_decay=weight_decay)
-    scaler = torch.amp.GradScaler("cuda", enabled=use_scaler)
-
     run_dir = vault.run_dir(run_name)
     ckpt_dir = run_dir / "checkpoints"
     latest_ckpt = ckpt_dir / "latest.pt"
     best_ckpt = ckpt_dir / "best.pt"
     state_json = run_dir / "run_state.json"
 
-    start_step = 0
-    best_val_loss = float("inf")
+    ckpt: Optional[Dict[str, Any]] = None
     if resume and latest_ckpt.exists():
         ckpt = torch.load(latest_ckpt, map_location=device, weights_only=False)
+
+    split_spec = resolve_split_spec(cfg)
+    if ckpt is not None and "split" not in ckpt:
+        # Written before splits were recorded: it was trained on the random split with the run seed.
+        if split_spec["explicit"] and split_spec["scheme"] != SCHEME_LEGACY:
+            raise ValueError(
+                f"{latest_ckpt} was trained on the {SCHEME_LEGACY} split; continuing it on {split_spec['scheme']} "
+                "would leave its earlier training targets in the held-out tiers. Use a new --run-name."
+            )
+        split_spec = {"scheme": SCHEME_LEGACY, "explicit": False, "config": {"val_ratio": 0.1, "seed": seed}}
+        print(f"[Implicate Trainer] {latest_ckpt} records no split; continuing on {SCHEME_LEGACY}.")
+    dataset_dirs = [vault.root / "datasets" / d.strip() for d in dataset_id.split(",") if d.strip()]
+    train_records, val_records, split_info = load_training_split(dataset_dirs, split_spec)
+    if ckpt is not None and "split" in ckpt:
+        differs = split_mismatch(ckpt["split"], split_info)
+        if differs is not None:
+            raise ValueError(
+                f"{latest_ckpt} was trained on a different split ({differs} changed). Resuming could train on "
+                "records it reports as held out. Use the original dataset and split, or a new --run-name."
+            )
+    print(f"[Implicate Trainer] Split {split_info['scheme']}: {split_info['counts']}")
+
+    data_warnings: List[str] = []
+    affected = sum(1 for r in train_records if r.get("sample_type") in UNIDENTIFIABLE_SAMPLE_TYPES)
+    if affected:
+        data_warnings.append(
+            f"{affected} of {len(train_records)} training records come from the pde_data.py 0.2 heat/wave generators, "
+            "whose inputs do not determine the coefficient in the label; use physics_data.py for new runs"
+        )
+        print(f"[Implicate Trainer] WARNING: {data_warnings[-1]}", file=sys.stderr)
+
+    collate_fn = make_collate_fn(tokenizer.pad_id)
+    ds_args = (model_cfg.max_seq_len, model_cfg.raster_size, model_cfg.num_numeric_dims)
+    train_ds = CartesianSymbolicDataset(train_records, *ds_args)
+    val_ds = CartesianSymbolicDataset(val_records, *ds_args)
+    batch_size = min(batch_size, len(train_ds))
+    # Private generator: creating a DataLoader iterator draws a seed, which must not advance the global RNG.
+    val_loader = DataLoader(
+        val_ds,
+        batch_size=min(batch_size, len(val_ds)),
+        shuffle=False,
+        drop_last=False,
+        collate_fn=collate_fn,
+        generator=torch.Generator(),
+    )
+
+    model = CartesiaNetV0(model_cfg).to(device)
+    optimizer = build_optimizer(model, lr=base_lr, weight_decay=weight_decay)
+    scaler = torch.amp.GradScaler("cuda", enabled=use_scaler)
+
+    start_step = 0
+    best_val_loss = float("inf")
+    data_state = {"seed": seed, "batch_size": batch_size, "num_records": len(train_ds)}
+    hyperparameters = {
+        "lr": base_lr, "weight_decay": weight_decay, "warmup_steps": warmup_steps, "total_steps": total_steps,
+        "grad_clip": grad_clip, "precision": requested_precision, "dropout": model_cfg.dropout,
+    }
+    if ckpt is not None:
         model.load_state_dict(ckpt["model_state_dict"])
         optimizer.load_state_dict(ckpt["optimizer_state_dict"])
         if use_scaler and ckpt.get("scaler_state_dict") is not None:
             scaler.load_state_dict(ckpt["scaler_state_dict"])
         start_step = int(ckpt.get("step", 0))
         best_val_loss = float(ckpt.get("best_val_loss", float("inf")))
+        if ckpt.get("rng_state") is None:
+            print("[Implicate Trainer] Checkpoint has no RNG state: this resume is not an exact continuation.")
+        else:
+            restore_rng_state(ckpt["rng_state"])
+        if ckpt.get("data_state") not in (None, data_state):
+            print(
+                f"[Implicate Trainer] Data order changed ({ckpt['data_state']} -> {data_state}): "
+                "this resume is not an exact continuation."
+            )
+        saved = ckpt.get("hyperparameters") or hyperparameters
+        changed = sorted(k for k in hyperparameters if saved.get(k) != hyperparameters[k])
+        if changed:
+            print(
+                "[Implicate Trainer] Changed since the checkpoint: "
+                + ", ".join(f"{k} {saved.get(k)} -> {hyperparameters[k]}" for k in changed)
+                + ". This resume is not an exact continuation."
+            )
+        # A weight decay stored in the optimizer state would silently override the configured one.
+        for group, decay in zip(optimizer.param_groups, (weight_decay, 0.0)):
+            group["weight_decay"] = decay
         print(f"[Implicate Trainer] Resumed `{run_name}` from {latest_ckpt} at step {start_step}.")
     else:
         num_params = sum(p.numel() for p in model.parameters())
@@ -697,6 +970,11 @@ def run_training(
             "optimizer_state_dict": optimizer.state_dict(),
             "scaler_state_dict": scaler.state_dict() if use_scaler else None,
             "metrics": metrics,
+            "rng_state": capture_rng_state(),
+            "data_state": data_state,
+            "hyperparameters": hyperparameters,
+            "split": split_info,
+            "data_warnings": data_warnings,
             "saved_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
         }
         save_checkpoint_atomic(latest_ckpt, payload)
@@ -711,6 +989,7 @@ def run_training(
                 "total_steps": total_steps,
                 "best_val_loss": best_val_loss,
                 "last_metrics": metrics,
+                "split": {k: v for k, v in split_info.items() if k != "train_target_hashes"},
                 "latest_checkpoint": str(latest_ckpt),
                 "updated_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
             },
@@ -720,15 +999,12 @@ def run_training(
     last_ckpt_wall = time.monotonic()
     step = start_step
     last_metrics: Dict[str, float] = {}
-    data_iter = iter(train_loader)
+    end_step = total_steps if stop_after_step is None else min(total_steps, stop_after_step)
+    saved_step = start_step
 
-    try:
-        while step < total_steps:
-            try:
-                batch = next(data_iter)
-            except StopIteration:
-                data_iter = iter(train_loader)
-                batch = next(data_iter)
+    with _StopRequest() as stop:
+        while step < end_step and not stop.requested:
+            batch = collate_fn([train_ds[i] for i in batch_indices(step, len(train_ds), batch_size, seed)])
 
             lr_now = compute_cosine_warmup_lr(step, base_lr, warmup_steps, total_steps)
             for pg in optimizer.param_groups:
@@ -790,17 +1066,20 @@ def run_training(
                     f"lr={lr_now:.2e}"
                 )
                 _save_state(step, last_metrics, is_best=is_best)
+                saved_step = step
                 last_ckpt_wall = time.monotonic()
             elif (
                 (checkpoint_steps > 0 and step % checkpoint_steps == 0)
                 or (checkpoint_minutes > 0 and (time.monotonic() - last_ckpt_wall) >= checkpoint_minutes * 60.0)
             ):
                 _save_state(step, last_metrics, is_best=False)
+                saved_step = step
                 last_ckpt_wall = time.monotonic()
                 print(f"[Implicate Trainer] Atomic checkpoint saved at step {step} -> {latest_ckpt}")
-    except KeyboardInterrupt:
-        print(f"\n[Implicate Trainer] Interrupted at step {step}; saving atomic emergency checkpoint...")
-        _save_state(step, last_metrics, is_best=False)
+        if step > saved_step:
+            _save_state(step, last_metrics, is_best=False)
+        if step < total_steps:
+            print(f"[Implicate Trainer] Stopped at step {step}/{total_steps}; checkpoint -> {latest_ckpt}")
 
     return {"step": step, "best_val_loss": best_val_loss, "metrics": last_metrics, "run_dir": str(run_dir)}
 
@@ -820,8 +1099,8 @@ def run_dry_run(config_path: Path) -> None:
 
     with tempfile.TemporaryDirectory(prefix="cartesian_train_dryrun_") as tmpdir:
         vault = CartesianVault(root=tmpdir)
-        dataset_id = "dryrun_synth_32"
-        generate_dataset(vault, dataset_id=dataset_id, num_samples=32, shard_size=16, seed=2026)
+        dataset_id = "dryrun_synth_64"
+        generate_dataset(vault, dataset_id=dataset_id, num_samples=64, shard_size=32, seed=2026)
         dataset_dir = vault.root / "datasets" / dataset_id
         train_recs, val_recs = load_records_split(dataset_dir, val_ratio=0.15, seed=2026)
 
@@ -830,11 +1109,15 @@ def run_dry_run(config_path: Path) -> None:
         )
         assert decode_stats["greedy_syntax_validity"] == 1.0
         assert decode_stats["beam_syntax_validity"] == 1.0
+        dry_split = {"scheme": SCHEME_HASH, "val_ratio": 0.2}
+        _, _, dry_info = load_training_split([dataset_dir], resolve_split_spec({"data": {"split": dry_split}}))
+        assert dry_info["counts"][TRAIN] > 0 and dry_info["counts"][VAL] > 0
 
         if torch is not None:
             # Run 2 real training steps + atomic checkpoint + reload + grammar decode!
             dry_cfg = dict(cfg)
             dry_cfg["model"] = dict(cfg.get("model", {}))
+            dry_cfg["data"] = {**cfg.get("data", {}), "split": dry_split}
             dry_cfg["model"].update({"d_model": 64, "n_heads": 4, "enc_layers": 2, "dec_layers": 2, "d_ff": 128})
             res = run_training(
                 cfg=dry_cfg,
@@ -871,7 +1154,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         description="Project Cartesian resumable PyTorch trainer for CartesiaNetV0."
     )
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG_PATH, help="YAML training config path.")
-    parser.add_argument("--dataset-id", default=None, help="Dataset ID inside CartesianVault/datasets/.")
+    parser.add_argument(
+        "--dataset-id", default=None, help="Dataset ID inside CartesianVault/datasets/; several may be comma-separated."
+    )
     parser.add_argument("--run-name", default=None, help="Run name inside CartesianVault/runs/.")
     parser.add_argument("--vault-root", default=None, help="Optional vault root override (Drive or local).")
     parser.add_argument("--max-steps", type=int, default=None, help="Override total training steps.")
@@ -880,6 +1165,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--checkpoint-steps", type=int, default=500, help="Step-based checkpoint interval.")
     parser.add_argument("--eval-every", type=int, default=250, help="Evaluation cadence in steps.")
     parser.add_argument("--beam-size", type=int, default=1, help="Beam width for grammar-constrained eval.")
+    parser.add_argument(
+        "--stop-after-step", type=int, default=None,
+        help="Checkpoint and exit after this step without changing the LR schedule; rerun to continue exactly.",
+    )
     parser.add_argument("--no-resume", action="store_true", help="Ignore existing latest.pt checkpoint.")
     parser.add_argument("--dry-run", action="store_true", help="Verify config, dataset, and 2 steps (if torch present).")
     args = parser.parse_args(argv)
@@ -905,6 +1194,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         eval_every=args.eval_every,
         beam_size=args.beam_size,
         resume=not args.no_resume,
+        stop_after_step=args.stop_after_step,
     )
     return 0
 

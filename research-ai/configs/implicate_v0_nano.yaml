@@ -1,4 +1,4 @@
-# Implicate-v0 (Nano): baseline configuration (~15M parameters)
+# Implicate-v0 (Nano): baseline configuration (11.28M parameters)
 experiment_name: implicate_v0_nano
 seed: 2026
 

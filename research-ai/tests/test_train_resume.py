@@ -1,0 +1,245 @@
+"""Trainer: exact resume, split bookkeeping and point-column handling."""
+
+import contextlib
+import copy
+import hashlib
+import io
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from cartesian_ai import train  # noqa: E402
+from cartesian_ai.data_factory import generate_dataset  # noqa: E402
+from cartesian_ai.drive_vault import CartesianVault  # noqa: E402
+from cartesian_ai.physics_data import generate_physics_dataset  # noqa: E402
+from cartesian_ai.splits import (  # noqa: E402
+    SCHEME_HASH,
+    SCHEME_LEGACY,
+    TEST_TIERS,
+    TRAIN,
+    VAL,
+    HeldOutLeakError,
+    SplitConfig,
+    assert_trainable,
+    split_records,
+    target_hash,
+    unpack_hashes,
+)
+
+HAVE_TORCH = train.torch is not None
+
+TINY = {
+    "seed": 7,
+    "model": {
+        "pretrained_weights": None, "d_model": 32, "n_heads": 2, "enc_layers": 1, "dec_layers": 1, "d_ff": 32,
+        "dropout": 0.2, "max_seq_len": 64,
+    },
+    "data": {"split": {"scheme": SCHEME_HASH, "val_ratio": 0.15}},
+    "training": {"lr": 1e-3, "warmup_steps": 3, "total_steps": 12, "batch_size": 8, "precision": "fp32"},
+}
+
+
+class DataOrderTests(unittest.TestCase):
+    def test_batches_depend_only_on_step_and_cover_each_epoch_once(self):
+        n, bs = 23, 5
+        first = [train.batch_indices(s, n, bs, seed=1) for s in range(10)]
+        self.assertEqual(first[7], train.batch_indices(7, n, bs, seed=1))
+        for epoch in (0, 1):
+            seen = [i for b in first[5 * epoch : 5 * epoch + 5] for i in b]
+            self.assertEqual(sorted(seen), list(range(n)))
+        self.assertNotEqual(first[:5], first[5:])
+
+    def test_points_with_a_time_column_are_never_truncated(self):
+        self.assertEqual(train.adapt_points([[1.0, 2.0]], 2), [[1.0, 2.0]])
+        self.assertEqual(train.adapt_points([[1.0, 2.0]], 3), [[1.0, 0.0, 2.0]])
+        with self.assertRaises(ValueError):
+            train.adapt_points([[1.0, 0.5, 2.0]], 2)
+
+    def test_legacy_indices_reproduce_load_records_split(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            vault = CartesianVault(root=tmp)
+            generate_dataset(vault, "d", num_samples=33, shard_size=20, seed=5)
+            path = vault.root / "datasets" / "d"
+            tr, va = train.load_records_split(path, 0.1, 2026)
+            val_idx, train_idx = train.legacy_split_indices(33, 0.1, 2026)
+            ids = [r["id"] for r in train.iter_dataset_records(path)]
+            self.assertEqual([r["id"] for r in tr], [ids[i] for i in train_idx])
+            self.assertEqual([r["id"] for r in va], [ids[i] for i in val_idx])
+
+
+class SplitGuardTests(unittest.TestCase):
+    def test_loader_returns_only_training_tier_and_guard_rejects_the_rest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            vault = CartesianVault(root=tmp)
+            generate_dataset(vault, "math", num_samples=150, shard_size=80, seed=5)
+            generate_physics_dataset(vault, "phys", 48, shard_size=48, seed=5)
+            dirs = [vault.root / "datasets" / d for d in ("math", "phys")]
+            spec = train.resolve_split_spec({})
+            self.assertEqual(spec["scheme"], SCHEME_HASH)
+            tr, va, info = train.load_training_split(dirs, spec)
+            self.assertEqual(info["counts"][TRAIN], len(tr))
+            self.assertEqual(info["counts"][VAL], len(va))
+            hashes = unpack_hashes(info["train_target_hashes"])
+            self.assertEqual(hashlib.sha256(info["train_target_hashes"]).hexdigest(), info["train_targets_sha256"])
+
+            everything = [r for d in dirs for r in train.iter_dataset_records(d)]
+            cfg, tok = SplitConfig(), train.CartesianMathTokenizer()
+            res = split_records(everything, cfg, tok)
+            for tier in (VAL,) + TEST_TIERS:
+                self.assertTrue(res.records[tier], f"no {tier} records")
+                with self.assertRaises(HeldOutLeakError):
+                    assert_trainable(res.records[TRAIN][:3] + res.records[tier][:1], cfg, tok)
+                self.assertFalse(hashes & {target_hash(r, tok) for r in res.records[tier]})
+
+    def test_split_options_are_validated(self):
+        with self.assertRaises(ValueError):
+            train.resolve_split_spec({"data": {"split": {"scheme": "random"}}})
+        with self.assertRaises(ValueError):
+            train.resolve_split_spec({"data": {"split": {"val_rate": 0.1}}})
+
+
+@unittest.skipUnless(HAVE_TORCH, "requires torch")
+class ResumeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.vault = CartesianVault(root=cls.tmp.name)
+        generate_dataset(cls.vault, "math", num_samples=90, shard_size=45, seed=3)
+        generate_dataset(cls.vault, "math2", num_samples=60, shard_size=45, seed=4)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def _run(self, name, cfg=TINY, dataset="math", **kw):
+        kw = {"checkpoint_steps": 0, "checkpoint_minutes": 0, "eval_every": 5, **kw}
+        return train.run_training(copy.deepcopy(cfg), self.vault, dataset, name, **kw)
+
+    def _ckpt(self, name):
+        path = self.vault.run_dir(name) / "checkpoints" / "latest.pt"
+        return train.torch.load(path, map_location="cpu", weights_only=False)
+
+    def assert_same_state(self, a, b):
+        for k, v in a["model_state_dict"].items():
+            self.assertTrue(train.torch.equal(v, b["model_state_dict"][k]), f"weights differ: {k}")
+        for sa, sb in zip(a["optimizer_state_dict"]["state"].values(), b["optimizer_state_dict"]["state"].values()):
+            for k in sa:
+                self.assertTrue(train.torch.equal(sa[k], sb[k]), f"optimizer state differs: {k}")
+        self.assertTrue(train.torch.equal(a["rng_state"]["torch"], b["rng_state"]["torch"]))
+
+    def test_interrupted_run_equals_uninterrupted_run(self):
+        """12 steps in one session and in sessions ending at 2, 6 and 7 give identical bits.
+
+        The dataset has under 10 batches per epoch, so the interruptions fall in both epochs, and
+        dropout is on, so the RNG state matters as well as the data order.
+        """
+        self._run("whole")
+        for stop in (2, 6, 7, None):
+            train.torch.manual_seed(12345)  # a new process would not inherit the RNG state
+            train.random.seed(999)
+            self._run("pieces", stop_after_step=stop)
+        whole, pieces = self._ckpt("whole"), self._ckpt("pieces")
+        self.assertEqual((whole["step"], pieces["step"]), (12, 12))
+        self.assertEqual(whole["best_val_loss"], pieces["best_val_loss"])
+        self.assert_same_state(whole, pieces)
+
+    def test_stop_signal_saves_a_whole_step_and_resumes_exactly(self):
+        self._run("whole_sig")
+        original, calls = train.F.cross_entropy, [0]
+
+        def interrupting(*args, **kwargs):
+            calls[0] += 1
+            if calls[0] == 4:  # in the middle of a training step
+                train.signal.raise_signal(train.signal.SIGINT)
+            return original(*args, **kwargs)
+
+        train.F.cross_entropy = interrupting
+        try:
+            res = self._run("sig")
+        finally:
+            train.F.cross_entropy = original
+        self.assertEqual(res["step"], 4)
+        self._run("sig")
+        self.assert_same_state(self._ckpt("whole_sig"), self._ckpt("sig"))
+
+    def test_checkpoint_records_split_and_resume_refuses_another_one(self):
+        self._run("guard", stop_after_step=1)
+        ckpt = self._ckpt("guard")
+        self.assertEqual(ckpt["split"]["scheme"], SCHEME_HASH)
+        self.assertEqual(ckpt["split"]["counts"][TRAIN] + ckpt["split"]["duplicates_dropped"][TRAIN]
+                         + sum(ckpt["split"]["counts"][t] + ckpt["split"]["duplicates_dropped"][t]
+                               for t in (VAL,) + TEST_TIERS), 90)
+        with self.assertRaisesRegex(ValueError, "different split"):
+            self._run("guard", dataset="math2")
+        other = copy.deepcopy(TINY)
+        other["data"]["split"]["val_ratio"] = 0.3
+        with self.assertRaisesRegex(ValueError, "different split"):
+            self._run("guard", cfg=other)
+
+    def test_changed_hyperparameters_are_reported_on_resume(self):
+        def resume(cfg, stop):
+            text = io.StringIO()
+            with contextlib.redirect_stdout(text):
+                self._run("hyper", cfg=cfg, stop_after_step=stop)
+            return text.getvalue()
+
+        resume(TINY, 1)
+        self.assertNotIn("not an exact continuation", resume(TINY, 2))
+        other = copy.deepcopy(TINY)
+        other["training"].update(lr=5e-4, weight_decay=0.5)
+        text = resume(other, 3)
+        self.assertIn("lr 0.001 -> 0.0005", text)
+        self.assertIn("not an exact continuation", text)
+        decays = [g["weight_decay"] for g in self._ckpt("hyper")["optimizer_state_dict"]["param_groups"]]
+        self.assertEqual(decays, [0.5, 0.0])
+
+    def test_checkpoint_without_split_continues_on_the_random_split(self):
+        legacy = copy.deepcopy(TINY)
+        legacy["data"] = {"split": {"scheme": SCHEME_LEGACY}}
+        self._run("old", cfg=legacy, stop_after_step=2)
+        path = self.vault.run_dir("old") / "checkpoints" / "latest.pt"
+        ckpt = self._ckpt("old")
+        for key in ("split", "rng_state", "data_state", "data_warnings"):
+            del ckpt[key]  # the format written before this change
+        train.torch.save(ckpt, path)
+        plain = copy.deepcopy(TINY)
+        plain["data"] = {}
+        self._run("old", cfg=plain, stop_after_step=3)
+        self.assertEqual(self._ckpt("old")["split"]["scheme"], SCHEME_LEGACY)
+        train.torch.save(ckpt, path)
+        with self.assertRaisesRegex(ValueError, "new --run-name"):
+            self._run("old", cfg=TINY)
+
+    def test_attention_projections_differ_between_layers_at_init(self):
+        cfg = train.CartesiaNetConfig(d_model=32, n_heads=2, enc_layers=3, dec_layers=3, d_ff=32)
+        m = train.CartesiaNetV0(cfg)
+        groups = {
+            "numeric encoder": [layer.self_attn for layer in m.num_encoder.layers],
+            "visual encoder": [layer.self_attn for layer in m.vis_encoder.layers],
+            "decoder self": [layer.self_attn for layer in m.decoder.layers],
+            "decoder cross": [layer.multihead_attn for layer in m.decoder.layers],
+        }
+        for name, attns in groups.items():
+            for i in range(1, len(attns)):
+                self.assertFalse(train.torch.equal(attns[0].in_proj_weight, attns[i].in_proj_weight), name)
+            for a in attns:
+                self.assertAlmostEqual(float(a.in_proj_weight.detach().std()), 0.02, delta=0.002)
+                self.assertEqual(float(a.in_proj_bias.detach().abs().max()), 0.0)
+
+    def test_two_and_three_column_models(self):
+        tok = train.CartesianMathTokenizer()
+        for dims in (2, 3):
+            cfg = train.build_model_config({"model": {**TINY["model"], "num_numeric_dims": dims}}, tok)
+            model = train.CartesiaNetV0(cfg)
+            raster, ids = train.torch.zeros(1, 1, 64, 64), train.torch.tensor([[1, 4]])
+            self.assertEqual(model(train.torch.zeros(1, 9, dims), raster, ids).shape, (1, 2, tok.vocab_size))
+            with self.assertRaises(ValueError):
+                model(train.torch.zeros(1, 9, 5 - dims), raster, ids)
+        self.assertEqual(train.build_model_config({"model": {}}, tok).num_numeric_dims, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
