@@ -1272,6 +1272,27 @@ mod tests {
     }
 
     #[test]
+    fn ambiguous_boundary_turns_are_not_rounded_to_a_count() {
+        // z^3 with values known only to about 4 units: the turns along the boundary have wide
+        // enclosures, and on small squares more than one count is possible.
+        let (mut known, mut ambiguous) = (0, 0);
+        for src in ["z^3 + 1e16 - 1e16", "z + 1e16 - 1e16", "exp(z) * (z + 1e16 - 1e16)"] {
+            let zeros = if src.starts_with("z^3") { 3 } else { 1 };
+            for k in 2..40 {
+                let h = 0.5 * k as f64;
+                match classify(src, (-h, h), (-h, h)) {
+                    RegionClass::Holomorphic { zeros: None } => ambiguous += 1,
+                    other => {
+                        assert_eq!(other, RegionClass::Holomorphic { zeros: Some(zeros) }, "{} on {}", src, h);
+                        known += 1;
+                    }
+                }
+            }
+        }
+        assert!(known > 10 && ambiguous > 10, "{} {}", known, ambiguous);
+    }
+
+    #[test]
     fn counts_include_common_zeros() {
         let tape = Tape::compile(&parse_expr("sin(z) / z^2 * (z - 0.3) / (z - 0.32)").unwrap(), &["z"]);
         let r = classify_region(&tape, rect((-1.0, 1.1), (-1.0, 1.05)));
