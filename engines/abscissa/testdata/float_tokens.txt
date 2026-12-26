@@ -1,0 +1,63 @@
+# Tokens of CartesianMathTokenizer for boundary values. Each line holds a decimal literal and either
+# its tokens or the word "error". Read by the Rust encoder test (engines/abscissa/src/dataset_gen.rs)
+# and by the Python one (research-ai/tests/test_float_token_table.py).
+
+# Integers up to 16 have their own tokens; both zeros are INT:0.
+0 INT:0
+-0.0 INT:0
+1.0 INT:1
+16 INT:16
+-16 INT:-16
+17 F:+ MH:17 ML:00 E:+1
+-17 F:- MH:17 ML:00 E:+1
+16.5 F:+ MH:16 ML:50 E:+1
+
+# A carry out of the mantissa moves into the exponent.
+9.9994 F:+ MH:99 ML:99 E:+0
+9.9996 F:+ MH:10 ML:00 E:+1
+-9.9996 F:- MH:10 ML:00 E:+1
+0.099996 F:+ MH:10 ML:00 E:-1
+99999 F:+ MH:10 ML:00 E:+5
+999940 F:+ MH:99 ML:99 E:+5
+999960 F:+ MH:10 ML:00 E:+6
+9.9996e-6 F:+ MH:10 ML:00 E:-5
+
+# Exact ties go to the even digit.
+1.0625 F:+ MH:10 ML:62 E:+0
+1.1875 F:+ MH:11 ML:88 E:+0
+-1.3125 F:- MH:13 ML:12 E:+0
+1000.5 F:+ MH:10 ML:00 E:+3
+1001.5 F:+ MH:10 ML:02 E:+3
+-1002.5 F:- MH:10 ML:02 E:+3
+9998.5 F:+ MH:99 ML:98 E:+3
+9999.5 F:+ MH:10 ML:00 E:+4
+
+# A decimal tie that the binary scaling v / 10^e * 1000 moves off the midpoint.
+20.125 F:+ MH:20 ML:13 E:+1
+
+# Upper end: nothing that rounds above 9.999e6 has tokens.
+9.999e6 F:+ MH:99 ML:99 E:+6
+-9.999e6 F:- MH:99 ML:99 E:+6
+9999499 F:+ MH:99 ML:99 E:+6
+9999500 error
+9.9996e6 error
+-9.9996e6 error
+1e7 error
+-1e7 error
+1e8 error
+1.7976931348623157e308 error
+inf error
+-inf error
+nan error
+
+# Lower end: below 1e-6 the exponent stays at -6 and digits are lost, down to 1e-9.
+1e-6 F:+ MH:10 ML:00 E:-6
+9.9996e-7 F:+ MH:10 ML:00 E:-6
+1.2345e-7 F:+ MH:01 ML:23 E:-6
+1e-9 F:+ MH:00 ML:01 E:-6
+-1e-9 F:- MH:00 ML:01 E:-6
+6e-10 F:+ MH:00 ML:01 E:-6
+4e-10 error
+-4e-10 error
+1e-10 error
+5e-324 error
