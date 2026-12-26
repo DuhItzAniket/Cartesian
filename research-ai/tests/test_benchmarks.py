@@ -106,6 +106,14 @@ class StructureSearchTests(unittest.TestCase):
             self.assertTrue(row["grammar_valid"], row)
         self.assertFalse(res["structure_given"])
 
+    def test_search_mode_fails_when_nothing_is_found(self):
+        from cartesian_ai import structure_search
+
+        with mock.patch.object(structure_search, "search_structure", lambda *_a, **_k: None):
+            rc, text, res = run_main(feynman_bench, "--mode", "search")
+        self.assertEqual((rc, res["clean_0pct"]["found_count"]), (1, 0))
+        self.assertIn("FAILED", text)
+
     def test_reports_failure_outside_the_search_space(self):
         from cartesian_ai import structure_search
 

@@ -366,8 +366,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--mode", choices=("refine", "search"), default="refine",
                         help="refine: constants only, true structure given. search: structure and constants from data.")
     parser.add_argument("--min-clean", type=int, default=None,
-                        help="Exit 1 if fewer clean cases succeed (default: 30 for refine, 0 for search).")
-    parser.add_argument("--min-noisy", type=int, default=None, help="Same for 1%% noise.")
+                        help="Exit 1 if fewer clean cases succeed (default: 30 for refine, 25 for search; "
+                             "0 when --max-size changes the search).")
+    parser.add_argument("--min-noisy", type=int, default=None, help="Same for 1%% noise (default: 30 for refine, 20 for search).")
     parser.add_argument("--max-size", type=int, default=None, help="Search mode: largest enumerated expression.")
     args = parser.parse_args(argv)
 
@@ -379,10 +380,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     else:
         res = run_feynman_benchmark()
         count = "recovered_count"
-    default_gate = 30 if args.mode == "refine" else 0
+    if args.mode == "refine":
+        default_clean, default_noisy = 30, 30
+    else:  # below the measured 28 and 25, because ties between candidates depend on floating-point details
+        default_clean, default_noisy = (25, 20) if args.max_size is None else (0, 0)
     c, n = res["clean_0pct"], res["noisy_1pct"]
-    min_clean = default_gate if args.min_clean is None else args.min_clean
-    min_noisy = default_gate if args.min_noisy is None else args.min_noisy
+    min_clean = default_clean if args.min_clean is None else args.min_clean
+    min_noisy = default_noisy if args.min_noisy is None else args.min_noisy
     passed = c[count] >= min_clean and n[count] >= min_noisy
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
