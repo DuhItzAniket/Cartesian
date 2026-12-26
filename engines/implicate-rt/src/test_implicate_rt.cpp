@@ -1,293 +1,771 @@
+// Test suite and command-line tool of the Implicate runtime.
+//
+// Without arguments: run the test suite. With arguments:
+//
+//   --load          <model.ctsn>                 greedy decode of a fixed curve; requires a valid AST
+//   --bench-kv      <model.ctsn>                 cached against uncached decoding, with logit comparison
+//   --bench-int8    <model.ctsn> [--threads N]   INT8 against FP32, with logit comparison
+//   --bench-beam    <model.ctsn> [--threads N]   beam search in FP32 and INT8
+//   --bench-mt      <model.ctsn> [--threads N]   INT8 with 1 and N threads, with logit comparison
+//   --bench-factors <model.ctsn> [--threads N] [--tokens T] [--repeats R]
+//                   JSON: every combination of {no cache, cache} x {FP32, INT8} x {1, N threads} on the
+//                   same input, in one process, in interleaved order, for the same token sequence
+//   --memory        <model.ctsn> [--int8] [--copy]
+//                   JSON: resident memory of the process after loading, quantising and decoding
+//   --eval-logits   <model.ctsn> <prompts> <out> [--int8] [--uncached] [--threads N]
+//                   write the logits of every prefix of every prompt (float32, little-endian)
+//   --eval-decode   <model.ctsn> <prompts> [--beam B] [--max-new N] [--int8] [--threads N]
+//                   print the decoded token IDs, one prompt per line (greedy without --beam)
+//   --fuzz-loader   <iterations> [--seed S]      mutate a valid file and load it
+//
+// All benchmark modes use 64 points and, for a model with a visual encoder, a raster, which is the input
+// the model is trained on. The prompt file format is defined in `read_prompts` and written by
+// research-ai/tests/test_native_parity.py.
+
 #include "cartesian/implicate_rt.hpp"
 
+#include "row_thread_pool.hpp"
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <bit>
+#include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
+#include <fstream>
+#include <functional>
 #include <iostream>
+#include <limits>
+#include <map>
+#include <memory>
+#include <new>
 #include <random>
+#include <span>
+#include <stdexcept>
 #include <string>
+#include <string_view>
+#include <thread>
+#include <utility>
 #include <vector>
 
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+#define CARTESIAN_TEST_SANITIZED 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer) || __has_feature(memory_sanitizer)
+#define CARTESIAN_TEST_SANITIZED 1
+#endif
+#endif
+#ifndef CARTESIAN_TEST_SANITIZED
+#define CARTESIAN_TEST_SANITIZED 0
+#endif
+
 namespace {
-void require(bool condition, const char* message) {
+
+using namespace cartesian::implicate;
+
+#include "reference_logits.inc"
+
+void require(bool condition, const std::string& message) {
     if (!condition) {
-        std::cerr << "[Implicate-RT TEST FAILED] " << message << "\n";
+        std::cerr << "[Implicate-RT TEST FAILED] " << message << std::endl;
         std::exit(1);
     }
 }
-} // namespace
 
-int main(int argc, char** argv) {
-    using namespace cartesian::implicate;
-
-    // Optional cross-language .ctsn verification modes:
-    //   ./test_implicate_rt --load <path.ctsn>
-    //   ./test_implicate_rt --bench-kv <path.ctsn>
-    //   ./test_implicate_rt --bench-int8 <path.ctsn> [--threads N]
-    //   ./test_implicate_rt --bench-beam <path.ctsn> [--threads N]
-    //   ./test_implicate_rt --bench-mt <path.ctsn> [--threads N]
-    if ((argc == 3 || argc == 5) &&
-        (std::string(argv[1]) == "--load" ||
-         std::string(argv[1]) == "--bench-kv" ||
-         std::string(argv[1]) == "--bench-int8" ||
-         std::string(argv[1]) == "--bench-beam" ||
-         std::string(argv[1]) == "--bench-mt")) {
-        const std::string mode = argv[1];
-        const std::string path = argv[2];
-        uint32_t threads = 1;
-        if (argc == 5 && std::string(argv[3]) == "--threads") {
-            threads = static_cast<uint32_t>(std::max(1, std::atoi(argv[4])));
-        }
-        auto rt = CartesiaNetRuntime::load_ctsn(path);
-        rt.set_num_threads(threads);
-        const size_t n_pts = 16;
-        const uint32_t dims = rt.num_numeric_dims();
-        std::vector<float> pts(n_pts * dims, 0.0f);
-        for (size_t i = 0; i < n_pts; ++i) {
-            const float x = -2.0f + 4.0f * static_cast<float>(i) / static_cast<float>(n_pts - 1);
-            pts[i * dims + 0] = x;
-            if (dims > 1) {
-                pts[i * dims + 1] = std::sin(x) + 0.5f * x * x;
-            }
-        }
-
-        if (mode == "--bench-mt") {
-            const uint32_t mt_threads = (threads > 1) ? threads : 4u;
-            rt.quantize_weights_int8();
-
-            rt.set_num_threads(1);
-            const auto g_t1 = rt.greedy_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, 24, true, true);
-            const auto b_t1 = rt.beam_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, 3, 24, true);
-
-            rt.set_num_threads(mt_threads);
-            const auto g_tn = rt.greedy_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, 24, true, true);
-            const auto b_tn = rt.beam_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, 3, 24, true);
-
-            // Bit-exact logit check (threads=1 vs threads=N)
-            const auto mem = rt.encode_points(pts, n_pts);
-            rt.set_num_threads(1);
-            auto c1 = rt.init_kv_cache(mem, n_pts, true);
-            (void)rt.decode_step_cached_int8(GrammarTokenizer::kBosId, 0, c1, false);
-            const auto l1 = rt.decode_step_cached_int8(GrammarTokenizer::kTaskDataReg, 1, c1, true);
-
-            rt.set_num_threads(mt_threads);
-            auto cn = rt.init_kv_cache(mem, n_pts, true);
-            (void)rt.decode_step_cached_int8(GrammarTokenizer::kBosId, 0, cn, false);
-            const auto ln = rt.decode_step_cached_int8(GrammarTokenizer::kTaskDataReg, 1, cn, true);
-
-            float max_diff = 0.0f;
-            for (size_t i = 0; i < l1.size(); ++i) {
-                max_diff = std::max(max_diff, std::abs(l1[i] - ln[i]));
-            }
-            const bool g_same = (g_t1.token_ids == g_tn.token_ids);
-            const bool b_same = (b_t1.token_ids == b_tn.token_ids);
-            const double g_speedup = g_t1.elapsed_ms / std::max(g_tn.elapsed_ms, 1e-6);
-            const double b_speedup = b_t1.elapsed_ms / std::max(b_tn.elapsed_ms, 1e-6);
-            const double g_tok_s_1 = 1000.0 / std::max(g_t1.ms_per_token, 1e-6);
-            const double g_tok_s_n = 1000.0 / std::max(g_tn.ms_per_token, 1e-6);
-            const double b_tok_s_1 = 1000.0 / std::max(b_t1.ms_per_token, 1e-6);
-            const double b_tok_s_n = 1000.0 / std::max(b_tn.ms_per_token, 1e-6);
-
-            std::cout << "[Implicate-RT MT-INT8-Bench] path=" << path
-                      << " d_model=" << rt.config().d_model
-                      << " tensors=" << rt.num_tensors()
-                      << " threads=" << mt_threads
-                      << " greedy_t1_ms=" << g_t1.elapsed_ms
-                      << " greedy_tn_ms=" << g_tn.elapsed_ms
-                      << " greedy_t1_tok_s=" << g_tok_s_1
-                      << " greedy_tn_tok_s=" << g_tok_s_n
-                      << " greedy_speedup=" << g_speedup
-                      << " beam3_t1_ms=" << b_t1.elapsed_ms
-                      << " beam3_tn_ms=" << b_tn.elapsed_ms
-                      << " beam3_t1_tok_s=" << b_tok_s_1
-                      << " beam3_tn_tok_s=" << b_tok_s_n
-                      << " beam3_speedup=" << b_speedup
-                      << " max_abs_logit_diff=" << max_diff
-                      << " tokens_identical=" << (g_same && b_same)
-                      << " valid_ast=" << (g_tn.valid_ast && b_tn.valid_ast) << "\n";
-            require(max_diff == 0.0f, "Multi-threaded INT8 logits differed from single-threaded");
-            require(g_same && b_same, "Multi-threaded INT8 token sequence differed from single-threaded");
-            require(g_tn.valid_ast && b_tn.valid_ast, "Multi-threaded INT8 produced invalid AST");
-            return 0;
-        }
-
-        if (mode == "--load") {
-            const auto res = rt.greedy_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, 24, /*use_kv_cache=*/true);
-            std::cout << "[Implicate-RT C++23] Loaded external .ctsn (" << path
-                      << "): d_model=" << rt.config().d_model
-                      << " enc=" << rt.config().enc_layers
-                      << " dec=" << rt.config().dec_layers
-                      << " tensors=" << rt.num_tensors()
-                      << " valid_ast=" << res.valid_ast
-                      << " elapsed_ms=" << res.elapsed_ms
-                      << " seq=" << res.formatted << "\n";
-            require(res.valid_ast, "External .ctsn greedy decode failed AST validity check");
-            return 0;
-        }
-
-        if (mode == "--bench-int8") {
-            rt.quantize_weights_int8();
-            const double fp32_mb = static_cast<double>(rt.fp32_weight_bytes()) / (1024.0 * 1024.0);
-            const double int8_mb = static_cast<double>(rt.int8_weight_bytes()) / (1024.0 * 1024.0);
-            const double compression = fp32_mb / std::max(int8_mb, 1e-6);
-
-            const auto res_uncached =
-                rt.greedy_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, 24, /*use_kv_cache=*/false, /*use_int8=*/false);
-            const auto res_fp32 =
-                rt.greedy_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, 24, /*use_kv_cache=*/true, /*use_int8=*/false);
-            const auto res_int8 =
-                rt.greedy_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, 24, /*use_kv_cache=*/true, /*use_int8=*/true);
-
-            // Compute first-step logit cosine similarity and max absolute logit diff (FP32 vs INT8)
-            const auto mem = rt.encode_points(pts, n_pts);
-            auto c_fp32 = rt.init_kv_cache(mem, n_pts, false);
-            auto c_int8 = rt.init_kv_cache(mem, n_pts, true);
-            (void)rt.decode_step_cached(GrammarTokenizer::kBosId, 0, c_fp32, false);
-            (void)rt.decode_step_cached_int8(GrammarTokenizer::kBosId, 0, c_int8, false);
-            const auto l_fp32 = rt.decode_step_cached(GrammarTokenizer::kTaskDataReg, 1, c_fp32, true);
-            const auto l_int8 = rt.decode_step_cached_int8(GrammarTokenizer::kTaskDataReg, 1, c_int8, true);
-
-            double dot = 0.0, n1 = 0.0, n2 = 0.0;
-            float max_diff = 0.0f;
-            for (size_t i = 0; i < l_fp32.size(); ++i) {
-                dot += static_cast<double>(l_fp32[i]) * static_cast<double>(l_int8[i]);
-                n1 += static_cast<double>(l_fp32[i]) * static_cast<double>(l_fp32[i]);
-                n2 += static_cast<double>(l_int8[i]) * static_cast<double>(l_int8[i]);
-                max_diff = std::max(max_diff, std::abs(l_fp32[i] - l_int8[i]));
-            }
-            const double cos_sim = dot / std::max(std::sqrt(n1 * n2), 1e-12);
-            const double spd_vs_uncached = res_uncached.elapsed_ms / std::max(res_int8.elapsed_ms, 1e-6);
-            const double spd_vs_fp32 = res_fp32.elapsed_ms / std::max(res_int8.elapsed_ms, 1e-6);
-
-            std::cout << "[Implicate-RT INT8-Bench] path=" << path
-                      << " d_model=" << rt.config().d_model
-                      << " tensors=" << rt.num_tensors()
-                      << " fp32_mb=" << fp32_mb
-                      << " int8_mb=" << int8_mb
-                      << " compression=" << compression
-                      << " uncached_ms=" << res_uncached.elapsed_ms
-                      << " fp32_cached_ms=" << res_fp32.elapsed_ms
-                      << " int8_cached_ms=" << res_int8.elapsed_ms
-                      << " fp32_ms_per_tok=" << res_fp32.ms_per_token
-                      << " int8_ms_per_tok=" << res_int8.ms_per_token
-                      << " speedup_vs_uncached=" << spd_vs_uncached
-                      << " speedup_vs_fp32=" << spd_vs_fp32
-                      << " logit_cos_sim=" << cos_sim
-                      << " logit_max_diff=" << max_diff
-                      << " tokens_match_fp32=" << (res_int8.token_ids == res_fp32.token_ids)
-                      << " decoded_tokens=" << res_int8.token_ids.size()
-                      << " valid_ast=" << res_int8.valid_ast
-                      << " seq=" << res_int8.formatted << "\n";
-            require(res_int8.valid_ast, "INT8 KV-cached decode produced invalid AST");
-            require(cos_sim > 0.99, "INT8 logit cosine similarity below 0.99");
-            return 0;
-        }
-
-        if (mode == "--bench-beam") {
-            rt.quantize_weights_int8();
-            const auto greedy_fp32 =
-                rt.greedy_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, 24, /*use_kv_cache=*/true, /*use_int8=*/false);
-            const auto beam1_fp32 =
-                rt.beam_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, /*beam_size=*/1, 24, /*use_int8=*/false);
-            const auto beam3_fp32 =
-                rt.beam_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, /*beam_size=*/3, 24, /*use_int8=*/false);
-            const auto beam3_int8 =
-                rt.beam_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, /*beam_size=*/3, 24, /*use_int8=*/true);
-
-            const bool b1_eq_greedy = (beam1_fp32.token_ids == greedy_fp32.token_ids);
-            std::cout << "[Implicate-RT Beam-Bench] path=" << path
-                      << " d_model=" << rt.config().d_model
-                      << " tensors=" << rt.num_tensors()
-                      << " b1_eq_greedy=" << b1_eq_greedy
-                      << " b3_fp32_ms=" << beam3_fp32.elapsed_ms
-                      << " b3_fp32_ms_per_tok=" << beam3_fp32.ms_per_token
-                      << " b3_fp32_logp=" << beam3_fp32.log_prob
-                      << " b3_fp32_tokens=" << beam3_fp32.token_ids.size()
-                      << " b3_fp32_valid=" << beam3_fp32.valid_ast
-                      << " b3_int8_ms=" << beam3_int8.elapsed_ms
-                      << " b3_int8_ms_per_tok=" << beam3_int8.ms_per_token
-                      << " b3_int8_logp=" << beam3_int8.log_prob
-                      << " b3_int8_tokens=" << beam3_int8.token_ids.size()
-                      << " b3_int8_valid=" << beam3_int8.valid_ast
-                      << " b3_fp32_seq=" << beam3_fp32.formatted << "\n";
-            require(b1_eq_greedy, "beam_decode(B=1) did not match greedy_decode");
-            require(beam3_fp32.valid_ast && beam3_int8.valid_ast, "beam_decode(B=3) produced invalid AST");
-            return 0;
-        }
-
-        const auto res_uncached =
-            rt.greedy_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, 24, /*use_kv_cache=*/false);
-        const auto res_cached =
-            rt.greedy_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, 24, /*use_kv_cache=*/true);
-
-        // Step-by-step logit equivalence check along the decoded token prefix
-        const auto mem = rt.encode_points(pts, n_pts);
-        DecoderKVCache cache = rt.init_kv_cache(mem, n_pts);
-        float max_logit_diff = 0.0f;
-        std::vector<uint32_t> prefix;
-        const size_t check_len = std::min<size_t>(res_cached.token_ids.size(), 12);
-        for (size_t pos = 0; pos < check_len; ++pos) {
-            const uint32_t tid = res_cached.token_ids[pos];
-            prefix.push_back(tid);
-            const auto logits_cached = rt.decode_step_cached(tid, pos, cache, /*compute_logits=*/true);
-            const auto logits_ref = rt.decode_last_logits(prefix, mem, n_pts);
-            for (size_t v = 0; v < logits_ref.size(); ++v) {
-                max_logit_diff = std::max(max_logit_diff, std::abs(logits_cached[v] - logits_ref[v]));
-            }
-        }
-
-        const bool tokens_identical = (res_cached.token_ids == res_uncached.token_ids);
-        const double speedup = res_uncached.elapsed_ms / std::max(res_cached.elapsed_ms, 1e-6);
-        std::cout << "[Implicate-RT KV-Bench] path=" << path
-                  << " d_model=" << rt.config().d_model
-                  << " enc=" << rt.config().enc_layers
-                  << " dec=" << rt.config().dec_layers
-                  << " tensors=" << rt.num_tensors()
-                  << " decoded_tokens=" << res_cached.token_ids.size()
-                  << " uncached_ms=" << res_uncached.elapsed_ms
-                  << " cached_ms=" << res_cached.elapsed_ms
-                  << " uncached_ms_per_tok=" << res_uncached.ms_per_token
-                  << " cached_ms_per_tok=" << res_cached.ms_per_token
-                  << " speedup=" << speedup
-                  << " max_abs_logit_diff=" << max_logit_diff
-                  << " tokens_identical=" << tokens_identical
-                  << " valid_ast=" << res_cached.valid_ast
-                  << " seq=" << res_cached.formatted << "\n";
-
-        require(res_cached.valid_ast, "KV-cached decode produced invalid AST");
-        require(tokens_identical, "KV-cached token sequence differed from uncached reference");
-        require(max_logit_diff < 1e-4f, "KV-cached max_abs_logit_diff exceeded 1e-4");
-        return 0;
+template <typename Exception, typename Fn>
+void require_throws(const Fn& fn, const std::string& message) {
+    bool thrown = false;
+    try {
+        fn();
+    } catch (const Exception&) {
+        thrown = true;
     }
+    require(thrown, message);
+}
 
-    // 1. Verify exact 292-token vocabulary alignment with research-ai/cartesian_ai/tokenizer.py
+float max_abs_diff(const std::vector<float>& a, const std::vector<float>& b) {
+    require(a.size() == b.size(), "Compared buffers differ in size");
+    float diff = 0.0f;
+    for (size_t i = 0; i < a.size(); ++i) {
+        diff = std::max(diff, std::abs(a[i] - b[i]));
+    }
+    return diff;
+}
+
+double cosine_similarity(const std::vector<float>& a, const std::vector<float>& b) {
+    double dot = 0.0;
+    double na = 0.0;
+    double nb = 0.0;
+    for (size_t i = 0; i < a.size(); ++i) {
+        dot += static_cast<double>(a[i]) * static_cast<double>(b[i]);
+        na += static_cast<double>(a[i]) * static_cast<double>(a[i]);
+        nb += static_cast<double>(b[i]) * static_cast<double>(b[i]);
+    }
+    return dot / std::max(std::sqrt(na * nb), 1e-12);
+}
+
+// ----------------------------------------------------------------------------
+// Inputs
+// ----------------------------------------------------------------------------
+
+struct Observation {
+    std::vector<float> points;
+    size_t num_points = 0;
+    std::vector<float> raster; // empty for a model without a visual encoder
+};
+
+/// The curve y = sin(x) + 0.5 x^2 as data_factory.py presents an explicit_1d sample: 64 points at cell
+/// midpoints of [-4, 4], and an anti-aliased curve raster on [-4, 4]^2.
+Observation curve_observation(const CartesiaNetRuntime& rt) {
+    const auto f = [](double x) { return std::sin(x) + 0.5 * x * x; };
+    Observation obs;
+    obs.num_points = 64;
+    const uint32_t dims = rt.num_numeric_dims();
+    obs.points.assign(obs.num_points * dims, 0.0f);
+    for (size_t i = 0; i < obs.num_points; ++i) {
+        const double x = -4.0 + 8.0 * (static_cast<double>(i) + 0.5) / static_cast<double>(obs.num_points);
+        obs.points[i * dims] = static_cast<float>(x);
+        if (dims > 1) {
+            obs.points[i * dims + 1] = static_cast<float>(f(x));
+        }
+    }
+    const size_t side = rt.raster_size();
+    obs.raster.resize(side * side);
+    const double pixel = 8.0 / static_cast<double>(std::max<size_t>(side, 1));
+    for (size_t r = 0; r < side; ++r) {
+        for (size_t c = 0; c < side; ++c) {
+            const double x = -4.0 + (static_cast<double>(c) + 0.5) * pixel;
+            const double y = 4.0 - (static_cast<double>(r) + 0.5) * pixel;
+            const double slope = std::cos(x) + x;
+            const double dist = std::abs(y - f(x)) / (1.15 * pixel * std::sqrt(1.0 + slope * slope));
+            obs.raster[r * side + c] = static_cast<float>(std::rint(255.0 * std::exp(-dist * dist))) / 255.0f;
+        }
+    }
+    return obs;
+}
+
+/// Logits of `tokens.back()` after feeding all tokens through the KV cache.
+std::vector<float> cached_logits(
+    const CartesiaNetRuntime& rt,
+    const EncodedMemory& memory,
+    const std::vector<uint32_t>& tokens,
+    bool use_int8) {
+    DecoderKVCache cache = rt.init_kv_cache(memory, use_int8);
+    std::vector<float> logits;
+    for (size_t pos = 0; pos < tokens.size(); ++pos) {
+        const bool last = pos + 1 == tokens.size();
+        logits = use_int8 ? rt.decode_step_cached_int8(tokens[pos], pos, cache, last)
+                          : rt.decode_step_cached(tokens[pos], pos, cache, last);
+    }
+    return logits;
+}
+
+const std::vector<uint32_t> kTaskPrefix = {GrammarTokenizer::kBosId, GrammarTokenizer::kTaskDataReg};
+
+// ----------------------------------------------------------------------------
+// Process memory
+// ----------------------------------------------------------------------------
+
+/// Kilobyte fields of /proc/self/status; empty where that file does not exist.
+std::map<std::string, size_t> process_memory_kb() {
+    std::map<std::string, size_t> out;
+    std::ifstream in("/proc/self/status");
+    std::string line;
+    while (std::getline(in, line)) {
+        for (const char* key : {"VmRSS", "VmHWM", "RssAnon", "RssFile"}) {
+            if (line.starts_with(std::string(key) + ":")) {
+                out[key] = std::strtoull(line.c_str() + std::strlen(key) + 1, nullptr, 10);
+            }
+        }
+    }
+    return out;
+}
+
+// ----------------------------------------------------------------------------
+// Reference model: weights are a function of the tensor name, so that PyTorch and C++ can build the same
+// model without a weight file. Mirrors `reference_tensor` in research-ai/tests/test_native_parity.py.
+// ----------------------------------------------------------------------------
+
+uint64_t splitmix64(uint64_t x) {
+    x += 0x9E3779B97F4A7C15ull;
+    x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ull;
+    x = (x ^ (x >> 27)) * 0x94D049BB133111EBull;
+    return x ^ (x >> 31);
+}
+
+std::vector<float> reference_tensor(const std::string& name, size_t numel) {
+    std::vector<float> values(numel);
+    if (name == "num_embed.freqs") {
+        for (size_t k = 0; k < numel; ++k) {
+            values[k] = std::ldexp(1.0f, static_cast<int>(k));
+        }
+        return values;
+    }
+    const bool embedding = name == "tok_emb.weight" || name == "lm_head.weight"; // tied
+    const std::string key = embedding ? "tok_emb.weight.5" : name; // chosen so that decoded sequences vary in length
+    uint64_t seed = 0xCBF29CE484222325ull; // FNV-1a
+    for (const char c : key) {
+        seed = (seed ^ static_cast<unsigned char>(c)) * 0x100000001B3ull;
+    }
+    const bool norm = key.find("norm") != std::string::npos;
+    const bool bias = key.ends_with("bias");
+    const double scale = embedding ? 1.0 : (norm || bias) ? 0.25 : 0.5;
+    const double offset = (norm && !bias) ? 1.0 : 0.0;
+    for (size_t j = 0; j < numel; ++j) {
+        const double u = static_cast<double>(splitmix64(seed + j) >> 40) / 8388608.0 - 1.0; // [-1, 1)
+        values[j] = static_cast<float>(offset + scale * u);
+    }
+    return values;
+}
+
+struct TensorSpec {
+    std::string name;
+    std::vector<uint32_t> shape;
+};
+
+std::vector<TensorSpec> model_tensors(const CtsnConfig& c, uint32_t bands, uint32_t patch, uint32_t num_patches) {
+    const uint32_t d = c.d_model;
+    std::vector<TensorSpec> out;
+    const auto linear = [&](const std::string& p, uint32_t rows, uint32_t cols) {
+        out.push_back({p + ".weight", {rows, cols}});
+        out.push_back({p + ".bias", {rows}});
+    };
+    const auto attention = [&](const std::string& p) {
+        out.push_back({p + ".in_proj_weight", {3 * d, d}});
+        out.push_back({p + ".in_proj_bias", {3 * d}});
+        linear(p + ".out_proj", d, d);
+    };
+    const auto norm = [&](const std::string& p) {
+        out.push_back({p + ".weight", {d}});
+        out.push_back({p + ".bias", {d}});
+    };
+    const auto layers = [&](const std::string& stack, uint32_t n, bool decoder) {
+        for (uint32_t i = 0; i < n; ++i) {
+            const std::string p = stack + ".layers." + std::to_string(i) + ".";
+            attention(p + "self_attn");
+            if (decoder) {
+                attention(p + "multihead_attn");
+            }
+            linear(p + "linear1", c.d_ff, d);
+            linear(p + "linear2", d, c.d_ff);
+            norm(p + "norm1");
+            norm(p + "norm2");
+            if (decoder) {
+                norm(p + "norm3");
+            }
+        }
+    };
+    out.push_back({"vis_pos", {1, num_patches, d}});
+    out.push_back({"num_embed.freqs", {bands}});
+    linear("num_embed.proj.0", d, 2 * (1 + 2 * bands));
+    linear("num_embed.proj.2", d, d);
+    layers("num_encoder", c.enc_layers, false);
+    out.push_back({"vis_stem.weight", {d, 1, patch, patch}});
+    out.push_back({"vis_stem.bias", {d}});
+    layers("vis_encoder", std::max(2u, c.enc_layers / 2), false);
+    out.push_back({"tok_emb.weight", {c.vocab_size, d}});
+    out.push_back({"pos_emb.weight", {c.max_seq_len, d}});
+    layers("decoder", c.dec_layers, true);
+    norm("norm_f");
+    out.push_back({"lm_head.weight", {c.vocab_size, d}});
+    return out;
+}
+
+using Bytes = std::vector<std::byte>;
+
+void put_u32(Bytes& out, uint32_t v) {
+    for (int i = 0; i < 4; ++i) {
+        out.push_back(static_cast<std::byte>((v >> (8 * i)) & 0xFFu));
+    }
+}
+
+/// A `.ctsn` image built without the runtime's own writer, with the positions of its non-payload bytes.
+struct CtsnImage {
+    Bytes bytes;
+    std::vector<size_t> structural;
+};
+
+CtsnImage build_ctsn(const std::array<uint32_t, 9>& header, const std::vector<TensorSpec>& tensors) {
+    CtsnImage image;
+    Bytes& b = image.bytes;
+    size_t mark = 0;
+    const auto end_structural = [&] {
+        for (; mark < b.size(); ++mark) {
+            image.structural.push_back(mark);
+        }
+    };
+    for (const char c : std::string_view("CTSNv001")) {
+        b.push_back(static_cast<std::byte>(c));
+    }
+    for (const uint32_t v : header) {
+        put_u32(b, v);
+    }
+    for (const TensorSpec& t : tensors) {
+        put_u32(b, static_cast<uint32_t>(t.name.size()));
+        for (const char c : t.name) {
+            b.push_back(static_cast<std::byte>(c));
+        }
+        put_u32(b, static_cast<uint32_t>(t.shape.size()));
+        size_t numel = 1;
+        for (const uint32_t dim : t.shape) {
+            put_u32(b, dim);
+            numel *= dim;
+        }
+        put_u32(b, 0);
+        put_u32(b, static_cast<uint32_t>(numel * 4));
+        put_u32(b, 0);
+        end_structural();
+        for (const float v : reference_tensor(t.name, numel)) {
+            put_u32(b, std::bit_cast<uint32_t>(v));
+        }
+        mark = b.size();
+    }
+    return image;
+}
+
+CtsnConfig reference_config() {
+    return CtsnConfig{
+        .version = 1,
+        .vocab_size = GrammarTokenizer::kVocabSize,
+        .d_model = kRefDModel,
+        .n_heads = kRefNHeads,
+        .enc_layers = kRefEncLayers,
+        .dec_layers = kRefDecLayers,
+        .d_ff = kRefDff,
+        .max_seq_len = kRefMaxSeqLen,
+        .num_tensors = 0,
+    };
+}
+
+std::vector<TensorSpec> reference_tensors() {
+    const uint32_t grid = kRefRasterSize / kRefPatchSize;
+    return model_tensors(reference_config(), 8, kRefPatchSize, grid * grid);
+}
+
+std::array<uint32_t, 9> header_of(const CtsnConfig& c, size_t num_tensors) {
+    return {c.version, c.vocab_size, c.d_model, c.n_heads, c.enc_layers, c.dec_layers,
+            c.d_ff, c.max_seq_len, static_cast<uint32_t>(num_tensors)};
+}
+
+CtsnImage reference_image() {
+    const auto tensors = reference_tensors();
+    return build_ctsn(header_of(reference_config(), tensors.size()), tensors);
+}
+
+uint32_t reference_task(uint32_t index) {
+    return GrammarTokenizer::kTaskSketch2D + index % 8;
+}
+
+/// Input `index` of the reference file. Mirrors `reference_observation` in test_native_parity.py. The
+/// raster is not symmetric under transposition, so a wrong patch order changes the result.
+Observation reference_observation(uint32_t index) {
+    Observation obs;
+    obs.num_points = 10;
+    for (uint32_t i = 0; i < obs.num_points; ++i) {
+        const float x = -2.25f + 0.5f * static_cast<float>(i);
+        obs.points.push_back(x);
+        obs.points.push_back((x * x - static_cast<float>(index)) * 0.5f);
+    }
+    for (uint32_t r = 0; r < kRefRasterSize; ++r) {
+        for (uint32_t c = 0; c < kRefRasterSize; ++c) {
+            const uint32_t u8 = (r * r + 7 * c * (index + 1) + 31 * r) % 256;
+            obs.raster.push_back(static_cast<float>(u8) / 255.0f);
+        }
+    }
+    return obs;
+}
+
+// ----------------------------------------------------------------------------
+// Loader fuzzing
+// ----------------------------------------------------------------------------
+
+struct FuzzCounts {
+    size_t rejected = 0;
+    size_t loaded = 0;
+};
+
+/// Mutate a valid image and load it. The loader must either throw `std::runtime_error` or return a model
+/// that can be used. In particular it must not attempt an allocation derived from an unchecked length.
+FuzzCounts fuzz_loader(size_t iterations, uint64_t seed) {
+    const CtsnImage image = reference_image();
+    std::mt19937_64 rng(seed);
+    const auto below = [&](size_t n) { return static_cast<size_t>(rng() % n); };
+    const std::array<uint32_t, 14> interesting = {
+        0u, 1u, 2u, 3u, 4u, 16u, 32u, 64u, 255u, 4096u, 65536u, 0x3FFFFFFFu, 0x80000000u, 0xFFFFFFFFu};
+    const Observation obs = reference_observation(0);
+
+    FuzzCounts counts;
+    for (size_t it = 0; it < iterations; ++it) {
+        Bytes b = image.bytes;
+        const size_t edits = 1 + below(3);
+        for (size_t e = 0; e < edits && b.size() > 64; ++e) {
+            const size_t at = std::min(image.structural[below(image.structural.size())], b.size() - 5);
+            switch (below(8)) {
+            case 0: // bit flip in the header, a name, a shape, a type or a byte count
+                b[at] ^= static_cast<std::byte>(1u << below(8));
+                break;
+            case 1: { // header field
+                const uint32_t v = interesting[below(interesting.size())];
+                std::memcpy(b.data() + 8 + 4 * below(9), &v, 4);
+                break;
+            }
+            case 2: { // word in structural data
+                const uint32_t v = interesting[below(interesting.size())];
+                std::memcpy(b.data() + at, &v, 4);
+                break;
+            }
+            case 3: // truncation
+                b.resize(below(b.size()));
+                break;
+            case 4: // trailing data
+                b.resize(b.size() + 1 + below(64));
+                break;
+            case 5: { // removed slice
+                const size_t n = std::min(1 + below(64), b.size() - at);
+                b.erase(b.begin() + static_cast<std::ptrdiff_t>(at), b.begin() + static_cast<std::ptrdiff_t>(at + n));
+                break;
+            }
+            case 6: { // duplicated slice
+                const size_t n = std::min(1 + below(64), b.size() - at);
+                const Bytes slice(b.begin() + static_cast<std::ptrdiff_t>(at), b.begin() + static_cast<std::ptrdiff_t>(at + n));
+                b.insert(b.begin() + static_cast<std::ptrdiff_t>(at), slice.begin(), slice.end());
+                break;
+            }
+            default: { // weight, including NaN and infinity
+                const uint32_t v = (below(2) == 0) ? static_cast<uint32_t>(rng()) : 0x7F800000u + static_cast<uint32_t>(below(2));
+                std::memcpy(b.data() + below(b.size() - 4), &v, 4);
+                break;
+            }
+            }
+        }
+        try {
+            // An exactly sized heap block, so that AddressSanitizer detects any read past the end.
+            CartesiaNetRuntime rt = CartesiaNetRuntime::load_ctsn_from_memory(b);
+            ++counts.loaded;
+            const std::span<const float> raster =
+                rt.requires_raster() ? std::span<const float>(obs.raster) : std::span<const float>{};
+            try {
+                (void)rt.greedy_decode(obs.points, obs.num_points, GrammarTokenizer::kTaskDataReg, 3, true, false, raster);
+                rt.quantize_weights_int8();
+                (void)rt.greedy_decode(obs.points, obs.num_points, GrammarTokenizer::kTaskDataReg, 3, true, true, raster);
+            } catch (const std::runtime_error&) { // non-finite weight or logit
+            } catch (const std::invalid_argument&) { // input does not match the mutated geometry
+            }
+        } catch (const std::runtime_error&) {
+            ++counts.rejected;
+        } catch (const std::exception& e) {
+            require(false, "Loader fuzzing, iteration " + std::to_string(it) + ": unexpected " + e.what());
+        }
+    }
+    return counts;
+}
+
+// ----------------------------------------------------------------------------
+// Test suite
+// ----------------------------------------------------------------------------
+
+void test_grammar() {
+    // Vocabulary alignment with research-ai/cartesian_ai/tokenizer.py
+    const GrammarTokenizer tok;
+    require(tok.token_name(0) == "<PAD>", "ID 0 must be <PAD>");
+    require(tok.token_name(1) == "<BOS>", "ID 1 must be <BOS>");
+    require(tok.token_name(2) == "<EOS>", "ID 2 must be <EOS>");
+    require(tok.token_name(4) == "<TASK:DATA_REG>", "ID 4 must be <TASK:DATA_REG>");
+    require(tok.token_name(11) == "OP:+", "ID 11 must be OP:+");
+    require(tok.token_name(19) == "OP:sin", "ID 19 must be OP:sin");
+    require(tok.token_name(28) == "VAR:x", "ID 28 must be VAR:x");
+    require(tok.token_name(60) == "INT:0", "ID 60 must be INT:0");
+    require(tok.token_name(77) == "F:+", "ID 77 must be F:+");
+    require(tok.token_name(79) == "MH:00", "ID 79 must be MH:00");
+    require(tok.token_name(179) == "ML:00", "ID 179 must be ML:00");
+    require(tok.token_name(279) == "E:-6", "ID 279 must be E:-6");
+    require(tok.token_name(291) == "E:+6", "ID 291 must be E:+6");
+
+    // <BOS> <TASK:DATA_REG> OP:+ OP:* VAR:x VAR:x OP:sin F:+ MH:25 ML:00 E:+0 <EOS>
+    require(GrammarTokenizer::verify_sequence({1, 4, 11, 13, 28, 28, 19, 77, 104, 179, 285, 2}), "Valid prefix AST rejected");
+    // Binary operator without its second operand
+    require(!GrammarTokenizer::verify_sequence({1, 4, 11, 28, 2}), "Invalid truncated AST accepted");
+}
+
+void test_thread_pool() {
+    using cartesian::implicate::detail::RowThreadPool;
+    // Row counts and thread counts vary from call to call, so that the set of participating workers
+    // changes. In an earlier version a worker that did not take part in a job could read the fields of the
+    // next one, run a chunk twice, and let the caller return early.
+    const std::array<size_t, 7> row_counts = {96, 1536, 64, 384, 63, 1152, 292};
+    const std::array<uint32_t, 5> thread_counts = {16, 4, 2, 13, 1};
+    const int calls = CARTESIAN_TEST_SANITIZED ? 1500 : 5000;
+    const auto exercise = [&](RowThreadPool& pool, int offset) {
+        std::vector<uint32_t> hits(1536); // not atomic: ThreadSanitizer then also checks disjointness
+        for (int call = 0; call < calls; ++call) {
+            const size_t rows = row_counts[static_cast<size_t>(call + offset) % row_counts.size()];
+            const uint32_t threads = thread_counts[static_cast<size_t>(call / 3) % thread_counts.size()];
+            pool.parallel_rows(rows, threads, [&](size_t r0, size_t r1) {
+                for (size_t r = r0; r < r1; ++r) {
+                    ++hits[r];
+                }
+            });
+            for (size_t r = 0; r < hits.size(); ++r) {
+                if (hits[r] != (r < rows ? 1u : 0u)) {
+                    require(false, "Thread pool executed row " + std::to_string(r) + " of " + std::to_string(rows) + " " +
+                                       std::to_string(hits[r]) + " times");
+                }
+                hits[r] = 0;
+            }
+        }
+    };
     {
-        GrammarTokenizer tok;
-        require(tok.token_name(0) == "<PAD>", "ID 0 must be <PAD>");
-        require(tok.token_name(1) == "<BOS>", "ID 1 must be <BOS>");
-        require(tok.token_name(2) == "<EOS>", "ID 2 must be <EOS>");
-        require(tok.token_name(4) == "<TASK:DATA_REG>", "ID 4 must be <TASK:DATA_REG>");
-        require(tok.token_name(11) == "OP:+", "ID 11 must be OP:+");
-        require(tok.token_name(19) == "OP:sin", "ID 19 must be OP:sin");
-        require(tok.token_name(28) == "VAR:x", "ID 28 must be VAR:x");
-        require(tok.token_name(60) == "INT:0", "ID 60 must be INT:0");
-        require(tok.token_name(77) == "F:+", "ID 77 must be F:+");
-        require(tok.token_name(79) == "MH:00", "ID 79 must be MH:00");
-        require(tok.token_name(179) == "ML:00", "ID 179 must be ML:00");
-        require(tok.token_name(279) == "E:-6", "ID 279 must be E:-6");
-        require(tok.token_name(291) == "E:+6", "ID 291 must be E:+6");
+        RowThreadPool pool;
+        exercise(pool, 0);
+        require(pool.num_workers() == 15, "Thread pool did not use 16 threads");
+        // Several callers at once, as when one runtime serves several user threads
+        std::vector<std::thread> callers;
+        for (int i = 0; i < 3; ++i) {
+            callers.emplace_back([&, i] { exercise(pool, i); });
+        }
+        for (std::thread& t : callers) {
+            t.join();
+        }
+        // A job that itself uses the pool must not deadlock
+        std::atomic<size_t> inner{0};
+        pool.parallel_rows(64, 2, [&](size_t r0, size_t r1) {
+            for (size_t r = r0; r < r1; ++r) {
+                pool.parallel_rows(64, 2, [&](size_t s0, size_t s1) { inner += s1 - s0; });
+            }
+        });
+        require(inner == 64 * 64, "Nested thread pool call lost rows");
+    }
+    for (int i = 0; i < 50; ++i) { // construction and shutdown, with workers spinning or asleep
+        RowThreadPool pool;
+        std::atomic<size_t> rows{0};
+        pool.parallel_rows(256, 8, [&](size_t r0, size_t r1) { rows += r1 - r0; });
+        require(rows == 256, "Fresh thread pool lost rows");
+        if (i % 10 == 0) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+    }
+    std::cout << "[Implicate-RT C++23] Thread pool OK (" << 4 * calls << " calls, up to 16 threads, 3 concurrent callers)\n";
+}
 
-        // Valid prefix AST: <BOS> <TASK:DATA_REG> OP:+ OP:* VAR:x VAR:x OP:sin F:+ MH:25 ML:00 E:+0 <EOS>
-        const std::vector<uint32_t> valid_seq = {1, 4, 11, 13, 28, 28, 19, 77, 104, 179, 285, 2};
-        require(GrammarTokenizer::verify_sequence(valid_seq), "Valid prefix AST rejected");
+/// The gate of the runtime: logits and decoded sequences of PyTorch's CartesiaNetV0 on the same weights.
+void test_pytorch_reference() {
+    CartesiaNetRuntime rt = CartesiaNetRuntime::load_ctsn_from_memory(reference_image().bytes);
+    require(rt.requires_raster() && rt.raster_size() == kRefRasterSize, "Reference model geometry");
+    rt.quantize_weights_int8(Fp32Weights::Keep);
 
-        // Invalid prefix AST: truncated binary op missing 2nd operand
-        const std::vector<uint32_t> invalid_seq = {1, 4, 11, 28, 2};
-        require(!GrammarTokenizer::verify_sequence(invalid_seq), "Invalid truncated AST accepted");
+    float fp32_diff = 0.0f;
+    float int8_diff = 0.0f;
+    double int8_cos = 1.0;
+    float without_raster_signal = 0.0f;
+    std::vector<uint32_t> prefix(kRefPrefix.begin(), kRefPrefix.end());
+    for (uint32_t i = 0; i < kRefLogits.size(); ++i) {
+        prefix[1] = reference_task(i);
+        const Observation obs = reference_observation(i);
+        const std::vector<float> expected(kRefLogits[i].begin(), kRefLogits[i].end());
+        const EncodedMemory mem = rt.encode(obs.points, obs.num_points, obs.raster);
+        require(mem.num_visual_tokens == rt.num_visual_tokens(), "Memory lacks visual tokens");
+        const std::vector<float> uncached = rt.decode_last_logits(prefix, mem);
+        fp32_diff = std::max(fp32_diff, max_abs_diff(uncached, expected));
+        fp32_diff = std::max(fp32_diff, max_abs_diff(cached_logits(rt, mem, prefix, false), expected));
+
+        const EncodedMemory mem8 = rt.encode(obs.points, obs.num_points, obs.raster, true);
+        const std::vector<float> l8 = cached_logits(rt, mem8, prefix, true);
+        require(max_abs_diff(l8, rt.decode_last_logits(prefix, mem8, true)) < 1e-4f, "INT8 cached != uncached");
+        int8_diff = std::max(int8_diff, max_abs_diff(l8, expected));
+        int8_cos = std::min(int8_cos, cosine_similarity(l8, expected));
+
+        // The reference must be able to tell whether the raster was used.
+        const std::vector<float> blank(obs.raster.size(), 0.0f);
+        without_raster_signal = std::max(
+            without_raster_signal,
+            max_abs_diff(rt.decode_last_logits(prefix, rt.encode(obs.points, obs.num_points, blank)), expected));
+    }
+    require(without_raster_signal > 0.1f, "The reference logits do not depend on the raster");
+    require(fp32_diff < 1e-3f, "FP32 logits differ from PyTorch by " + std::to_string(fp32_diff));
+    require(int8_cos > 0.99, "INT8 logits: cosine similarity to PyTorch " + std::to_string(int8_cos));
+
+    size_t normalisation_matters = 0;
+    for (uint32_t i = 0; i < kRefGreedy.size(); ++i) {
+        const Observation obs = reference_observation(i);
+        const auto greedy = rt.greedy_decode(
+            obs.points, obs.num_points, reference_task(i), kRefMaxSeqLen, true, false, obs.raster);
+        require(greedy.token_ids == kRefGreedy[i], "Greedy sequence differs from PyTorch, input " + std::to_string(i));
+        const auto beam = rt.beam_decode(
+            obs.points, obs.num_points, reference_task(i), 3, kRefMaxSeqLen, false, obs.raster);
+        require(beam.token_ids == kRefBeam3[i], "Beam-3 sequence differs from PyTorch, input " + std::to_string(i));
+        require(beam.valid_ast && greedy.valid_ast, "Invalid AST");
+        normalisation_matters += (kRefBeam3[i] != kRefBeam3Unnormalised[i]) ? 1 : 0;
+    }
+    require(normalisation_matters > 0, "The reference sequences do not depend on length normalisation");
+    std::cout << "[Implicate-RT C++23] PyTorch reference OK (inputs=" << kRefLogits.size()
+              << ", fp32_max_abs_logit_diff=" << fp32_diff << ", int8_max_abs_logit_diff=" << int8_diff
+              << ", int8_cos_sim=" << int8_cos << ", greedy and beam-3 sequences identical on " << kRefGreedy.size()
+              << " inputs)\n";
+}
+
+void test_input_contract() {
+    CartesiaNetRuntime rt = CartesiaNetRuntime::load_ctsn_from_memory(reference_image().bytes);
+    rt.quantize_weights_int8(Fp32Weights::Keep);
+    const Observation obs = reference_observation(0);
+    const auto& [pts, n, raster] = obs;
+    constexpr uint32_t kTask = GrammarTokenizer::kTaskDataReg;
+    for (const bool int8 : {false, true}) {
+        require_throws<std::invalid_argument>([&] { (void)rt.encode(pts, n, {}, int8); }, "encode accepted a missing raster");
+        for (const bool cache : {false, true}) {
+            require_throws<std::invalid_argument>(
+                [&] { (void)rt.greedy_decode(pts, n, kTask, 8, cache, int8); }, "greedy_decode accepted a missing raster");
+        }
+        require_throws<std::invalid_argument>(
+            [&] { (void)rt.beam_decode(pts, n, kTask, 3, 8, int8); }, "beam_decode accepted a missing raster");
+    }
+    // A memory assembled without visual tokens is refused by every decoder
+    EncodedMemory partial = rt.encode(pts, n, raster);
+    partial.data.resize(n * rt.config().d_model);
+    partial.num_visual_tokens = 0;
+    require_throws<std::invalid_argument>([&] { (void)rt.init_kv_cache(partial); }, "init_kv_cache accepted a partial memory");
+    require_throws<std::invalid_argument>(
+        [&] { (void)rt.decode_last_logits(kTaskPrefix, partial); }, "decode_last_logits accepted a partial memory");
+
+    std::vector<float> bad = raster;
+    bad.pop_back();
+    require_throws<std::invalid_argument>([&] { (void)rt.encode(pts, n, bad); }, "Non-square raster accepted");
+    require_throws<std::invalid_argument>(
+        [&] { (void)rt.encode(pts, n, std::vector<float>(32 * 32)); }, "Raster of the wrong size accepted");
+    bad = raster;
+    bad[5] = std::numeric_limits<float>::quiet_NaN();
+    require_throws<std::invalid_argument>([&] { (void)rt.encode(pts, n, bad); }, "NaN in raster accepted");
+    std::vector<float> bad_pts = pts;
+    bad_pts[3] = std::numeric_limits<float>::infinity();
+    require_throws<std::invalid_argument>([&] { (void)rt.encode(bad_pts, n, raster); }, "Infinite point accepted");
+    require_throws<std::invalid_argument>([&] { (void)rt.encode({}, 0, raster); }, "Empty point set accepted");
+    require_throws<std::invalid_argument>(
+        [&] { (void)rt.greedy_decode(pts, n, GrammarTokenizer::kLeafBegin, 8, true, false, raster); }, "Non-task token accepted");
+
+    CtsnConfig cfg = reference_config();
+    const auto numeric_only = CartesiaNetRuntime::create_seeded(cfg);
+    require(!numeric_only.requires_raster(), "create_seeded default must have no visual encoder");
+    require_throws<std::invalid_argument>(
+        [&] { (void)numeric_only.encode(pts, n, raster); }, "A model without visual encoder accepted a raster");
+}
+
+void test_loader(const std::filesystem::path& dir) {
+    const CtsnConfig cfg = reference_config();
+    const std::vector<TensorSpec> tensors = reference_tensors();
+    const auto header = header_of(cfg, tensors.size());
+    const Bytes good = build_ctsn(header, tensors).bytes;
+    (void)CartesiaNetRuntime::load_ctsn_from_memory(good);
+
+    const auto rejects = [&](const Bytes& bytes, const std::string& what) {
+        require_throws<std::runtime_error>(
+            [&] { (void)CartesiaNetRuntime::load_ctsn_from_memory(bytes); }, "Loader accepted a file with " + what);
+    };
+    // Header fields that contradict the tensors: {field, value}
+    const std::array<const char*, 9> field_names = {
+        "version", "vocab_size", "d_model", "n_heads", "enc_layers", "dec_layers", "d_ff", "max_seq_len", "num_tensors"};
+    const std::vector<std::pair<size_t, uint32_t>> bad_fields = {
+        {0, 2}, {1, 5000}, {1, 100}, {2, 2 * cfg.d_model}, {2, 0}, {2, 0xFFFFFFF0u}, {3, 0}, {3, 3}, {4, 100}, {4, 1},
+        {4, 0xFFFFFFFFu}, {5, 0}, {5, 1}, {5, 100}, {6, 4096}, {6, 0}, {7, 4096}, {7, 0},
+        {8, 0}, {8, header[8] - 1}, {8, header[8] + 1}, {8, 0xFFFFFFFFu}};
+    for (const auto& [field, value] : bad_fields) {
+        auto h = header;
+        h[field] = value;
+        rejects(build_ctsn(h, tensors).bytes, std::string(field_names[field]) + "=" + std::to_string(value));
+    }
+    // Every single missing tensor, except the tied head, and every transposed or reshaped one
+    for (size_t i = 0; i < tensors.size(); ++i) {
+        auto t = tensors;
+        t.erase(t.begin() + static_cast<std::ptrdiff_t>(i));
+        auto h = header;
+        h[8] -= 1;
+        if (tensors[i].name == "lm_head.weight") {
+            (void)CartesiaNetRuntime::load_ctsn_from_memory(build_ctsn(h, t).bytes);
+        } else {
+            rejects(build_ctsn(h, t).bytes, "missing " + tensors[i].name);
+        }
+        t = tensors;
+        t[i].shape.push_back(1);
+        rejects(build_ctsn(header, t).bytes, "an additional axis on " + tensors[i].name);
+        t = tensors;
+        t[i].shape.back() += 1;
+        rejects(build_ctsn(header, t).bytes, "a wider " + tensors[i].name);
+    }
+    {
+        auto h = header;
+        h[8] += 1;
+        auto t = tensors;
+        t.push_back({"extra.weight", {4, 4}});
+        rejects(build_ctsn(h, t).bytes, "an unknown tensor");
+        t.back() = tensors.front();
+        rejects(build_ctsn(h, t).bytes, "a duplicate tensor");
+        t = tensors;
+        t[0].shape = {1, 60, cfg.d_model};
+        rejects(build_ctsn(header, t).bytes, "a non-square number of patches");
+    }
+    // Lengths of 2^32 - 1 must be rejected before they are used for an allocation
+    const size_t first_record = 8 + 9 * 4;
+    const size_t name_len = tensors[0].name.size();
+    for (const size_t at : {first_record, first_record + 4 + name_len, first_record + 8 + name_len}) {
+        Bytes b = good;
+        std::fill_n(b.begin() + static_cast<std::ptrdiff_t>(at), 4, std::byte{0xFF});
+        rejects(b, "a length field of 2^32 - 1 at offset " + std::to_string(at));
+    }
+    Bytes b = good;
+    b.push_back(std::byte{0});
+    rejects(b, "a trailing byte");
+    // Truncation at every structural boundary and at a regular stride
+    const CtsnImage image = reference_image();
+    size_t truncations = 0;
+    for (size_t len = 0; len < good.size(); len += (len < 4096) ? 1 : 997) {
+        rejects(Bytes(good.begin(), good.begin() + static_cast<std::ptrdiff_t>(len)), "length " + std::to_string(len));
+        ++truncations;
+    }
+    for (size_t i = 0; i < image.structural.size(); i += 5) {
+        rejects(Bytes(good.begin(), good.begin() + static_cast<std::ptrdiff_t>(image.structural[i])), "a truncated record");
+        ++truncations;
     }
 
-    // 2. Verify .ctsn v1 binary serialization round-trip & bit-exact forward pass parity
-    const CtsnConfig cfg{
+    // Files: both load modes give the same model; saving over a mapped file leaves the mapping intact
+    const std::string path = (dir / "model.ctsn").string();
+    std::ofstream(path, std::ios::binary).write(reinterpret_cast<const char*>(good.data()), static_cast<std::streamsize>(good.size()));
+    const auto mapped = CartesiaNetRuntime::load_ctsn(path);
+    const auto copied = CartesiaNetRuntime::load_ctsn(path, LoadMode::Copy);
+    require(!copied.is_memory_mapped(), "LoadMode::Copy mapped the file");
+    const Observation obs = reference_observation(1);
+    const auto logits = [&](const CartesiaNetRuntime& rt) {
+        return rt.decode_last_logits(kTaskPrefix, rt.encode(obs.points, obs.num_points, obs.raster));
+    };
+    const std::vector<float> before = logits(copied);
+    require(max_abs_diff(logits(mapped), before) == 0.0f, "Mapped and copied weights give different logits");
+    mapped.save_ctsn(path);
+    require(max_abs_diff(logits(mapped), before) == 0.0f, "Saving over a mapped file changed the model");
+    require(std::filesystem::file_size(path) == good.size(), "save_ctsn changed the file size");
+    require(max_abs_diff(logits(CartesiaNetRuntime::load_ctsn(path)), before) == 0.0f, "Round trip changed the logits");
+    std::filesystem::remove(path);
+    require(max_abs_diff(logits(mapped), before) == 0.0f, "Removing a mapped file changed the model");
+    require_throws<std::runtime_error>([&] { (void)CartesiaNetRuntime::load_ctsn(path); }, "Missing file accepted");
+    require_throws<std::runtime_error>([&] { (void)CartesiaNetRuntime::load_ctsn(dir.string()); }, "Directory accepted");
+
+    // A non-finite weight must not lead to a decoded expression
+    b = good;
+    const uint32_t nan_bits = 0x7FC00000u;
+    std::memcpy(b.data() + good.size() - 4 * 7, &nan_bits, 4); // in lm_head.weight
+    CartesiaNetRuntime nan_model = CartesiaNetRuntime::load_ctsn_from_memory(b);
+    require_throws<std::runtime_error>([&] { (void)logits(nan_model); }, "NaN logit not reported");
+    require_throws<std::runtime_error>([&] { nan_model.quantize_weights_int8(); }, "NaN weight quantised");
+
+    const FuzzCounts fuzz = fuzz_loader(CARTESIAN_TEST_SANITIZED ? 1500 : 3000, 2026);
+    require(fuzz.rejected > 0 && fuzz.loaded > 0, "Loader fuzzing must exercise both outcomes");
+    std::cout << "[Implicate-RT C++23] Loader OK (" << bad_fields.size() << " header errors, " << 3 * tensors.size()
+              << " tensor errors, " << truncations << " truncations; fuzzing: " << fuzz.rejected << " rejected, "
+              << fuzz.loaded << " loaded)\n";
+}
+
+CtsnConfig small_config() {
+    return CtsnConfig{
         .version = 1,
         .vocab_size = GrammarTokenizer::kVocabSize,
         .d_model = 64,
@@ -298,178 +776,619 @@ int main(int argc, char** argv) {
         .max_seq_len = 64,
         .num_tensors = 0,
     };
-    const auto rt_orig = CartesiaNetRuntime::create_seeded(cfg, 2026, 2, 8);
+}
 
-    const std::filesystem::path tmp_path =
-        std::filesystem::temp_directory_path() / "cartesian_test_implicate_v1.ctsn";
-    rt_orig.save_ctsn(tmp_path.string());
-    const auto rt_loaded = CartesiaNetRuntime::load_ctsn(tmp_path.string());
-    std::filesystem::remove(tmp_path);
+/// Round trip, KV cache, grammar and beam search, for a model without and with the visual encoder.
+void test_decoding(const std::filesystem::path& dir, uint32_t raster_size) {
+    const CtsnConfig cfg = small_config();
+    const auto rt_orig = CartesiaNetRuntime::create_seeded(cfg, 2026, 2, 8, raster_size);
+    const std::string path = (dir / "roundtrip.ctsn").string();
+    rt_orig.save_ctsn(path);
+    const auto rt = CartesiaNetRuntime::load_ctsn(path);
+    std::filesystem::remove(path);
+    require(rt.config().version == 1, "Loaded .ctsn version mismatch");
+    require(rt.config().vocab_size == cfg.vocab_size, "Loaded vocab_size mismatch");
+    require(rt.config().d_model == cfg.d_model, "Loaded d_model mismatch");
+    require(rt.config().n_heads == cfg.n_heads, "Loaded n_heads mismatch");
+    require(rt.config().enc_layers == cfg.enc_layers, "Loaded enc_layers mismatch");
+    require(rt.config().dec_layers == cfg.dec_layers, "Loaded dec_layers mismatch");
+    require(rt.num_tensors() == rt_orig.num_tensors(), "Loaded tensor count mismatch");
+    require(rt.raster_size() == raster_size, "Loaded raster size mismatch");
 
-    require(rt_loaded.config().version == 1, "Loaded .ctsn version mismatch");
-    require(rt_loaded.config().vocab_size == cfg.vocab_size, "Loaded vocab_size mismatch");
-    require(rt_loaded.config().d_model == cfg.d_model, "Loaded d_model mismatch");
-    require(rt_loaded.config().n_heads == cfg.n_heads, "Loaded n_heads mismatch");
-    require(rt_loaded.config().enc_layers == cfg.enc_layers, "Loaded enc_layers mismatch");
-    require(rt_loaded.config().dec_layers == cfg.dec_layers, "Loaded dec_layers mismatch");
-    require(rt_loaded.num_tensors() == rt_orig.num_tensors(), "Loaded tensor count mismatch");
+    const Observation obs = curve_observation(rt);
+    const EncodedMemory mem = rt.encode(obs.points, obs.num_points, obs.raster);
+    const std::vector<float> logits_orig =
+        rt_orig.decode_last_logits(kTaskPrefix, rt_orig.encode(obs.points, obs.num_points, obs.raster));
+    const float roundtrip_diff = max_abs_diff(rt.decode_last_logits(kTaskPrefix, mem), logits_orig);
+    require(roundtrip_diff == 0.0f, ".ctsn round-trip logits differed from original");
 
-    // Generate sample 2D curve observation points y = sin(x) + 0.25*x^2
-    const size_t n_pts = 32;
-    std::vector<float> pts(n_pts * 2);
-    for (size_t i = 0; i < n_pts; ++i) {
-        const float x = -3.0f + 6.0f * static_cast<float>(i) / static_cast<float>(n_pts - 1);
-        pts[2 * i + 0] = x;
-        pts[2 * i + 1] = std::sin(x) + 0.25f * x * x;
+    // KV cache against the uncached reference, along a full greedy decode
+    constexpr uint32_t kTask = GrammarTokenizer::kTaskDataReg;
+    const auto uncached = rt.greedy_decode(obs.points, obs.num_points, kTask, 24, false, false, obs.raster);
+    const auto cached = rt.greedy_decode(obs.points, obs.num_points, kTask, 24, true, false, obs.raster);
+    require(cached.token_ids == uncached.token_ids, "KV-cached tokens != uncached tokens");
+    DecoderKVCache cache = rt.init_kv_cache(mem);
+    float kv_max_diff = 0.0f;
+    std::vector<uint32_t> prefix;
+    for (size_t pos = 0; pos < cached.token_ids.size(); ++pos) {
+        prefix.push_back(cached.token_ids[pos]);
+        const auto lc = rt.decode_step_cached(prefix.back(), pos, cache, /*compute_logits=*/true);
+        kv_max_diff = std::max(kv_max_diff, max_abs_diff(lc, rt.decode_last_logits(prefix, mem)));
     }
+    require(kv_max_diff < 1e-4f, "KV-cached logit diff exceeded 1e-4");
 
-    const auto mem_orig = rt_orig.encode_points(pts, n_pts);
-    const auto mem_loaded = rt_loaded.encode_points(pts, n_pts);
-    const std::vector<uint32_t> prefix = {GrammarTokenizer::kBosId, GrammarTokenizer::kTaskDataReg};
-    const auto logits_orig = rt_orig.decode_last_logits(prefix, mem_orig, n_pts);
-    const auto logits_loaded = rt_loaded.decode_last_logits(prefix, mem_loaded, n_pts);
-
-    float max_logit_diff = 0.0f;
-    for (size_t i = 0; i < logits_orig.size(); ++i) {
-        require(std::isfinite(logits_loaded[i]), "Non-finite logit in forward pass");
-        max_logit_diff = std::max(max_logit_diff, std::abs(logits_orig[i] - logits_loaded[i]));
-    }
-    require(max_logit_diff == 0.0f, ".ctsn round-trip logits differed from original");
-
-    // 3. Verify exact KV-Cache vs Uncached equivalence across full greedy decoding
-    {
-        const auto res_uncached =
-            rt_loaded.greedy_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, 24, /*use_kv_cache=*/false);
-        const auto res_cached =
-            rt_loaded.greedy_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, 24, /*use_kv_cache=*/true);
-        require(res_cached.token_ids == res_uncached.token_ids, "KV-cached tokens != uncached tokens");
-
-        DecoderKVCache cache = rt_loaded.init_kv_cache(mem_loaded, n_pts);
-        float kv_max_diff = 0.0f;
-        std::vector<uint32_t> run_prefix;
-        for (size_t pos = 0; pos < res_cached.token_ids.size(); ++pos) {
-            const uint32_t tid = res_cached.token_ids[pos];
-            run_prefix.push_back(tid);
-            const auto lc = rt_loaded.decode_step_cached(tid, pos, cache, /*compute_logits=*/true);
-            const auto lu = rt_loaded.decode_last_logits(run_prefix, mem_loaded, n_pts);
-            for (size_t v = 0; v < lu.size(); ++v) {
-                kv_max_diff = std::max(kv_max_diff, std::abs(lc[v] - lu[v]));
-            }
-        }
-        require(kv_max_diff < 1e-4f, "KV-cached logit diff exceeded 1e-4");
-        const double kv_speedup = res_uncached.elapsed_ms / std::max(res_cached.elapsed_ms, 1e-6);
-        std::cout << "[Implicate-RT C++23] KV-Cache parity OK (max_abs_logit_diff=" << kv_max_diff
-                  << ", tokens_identical=1, uncached_ms=" << res_uncached.elapsed_ms
-                  << ", cached_ms=" << res_cached.elapsed_ms
-                  << ", speedup=" << kv_speedup << "x)\n";
-    }
-
-    // 4. Verify 100% O(1) grammar-masked AST validity & measure native C++23 KV-cached decoding latency
+    // Grammar mask: every decode of random points is a valid AST
     std::mt19937 rng(42);
     std::uniform_real_distribution<float> dist(-5.0f, 5.0f);
     constexpr int kTrials = 20;
-    int valid_count = 0;
-    double total_ms = 0.0;
-    size_t total_tokens = 0;
-    std::string sample_expr;
-
     for (int trial = 0; trial < kTrials; ++trial) {
-        std::vector<float> rand_pts(n_pts * 2);
+        std::vector<float> rand_pts(32 * 2);
         for (float& v : rand_pts) {
             v = dist(rng);
         }
-        const auto res = rt_loaded.greedy_decode(rand_pts, n_pts, GrammarTokenizer::kTaskDataReg, 24, /*use_kv_cache=*/true);
-        if (res.valid_ast) {
-            ++valid_count;
-        }
-        total_ms += res.elapsed_ms;
-        total_tokens += (res.token_ids.size() > 2) ? (res.token_ids.size() - 2) : 0;
-        if (trial == 0) {
-            sample_expr = res.formatted;
-        }
+        const auto res = rt.greedy_decode(rand_pts, 32, kTask, 24, true, false, obs.raster);
+        require(res.valid_ast, "Grammar-masked greedy decoding produced an invalid AST");
+        // The shortest possible budget: one AST token and <EOS>
+        require(rt.greedy_decode(rand_pts, 32, kTask, 2, true, false, obs.raster).token_ids.size() == 4, "Budget of 2 tokens");
     }
 
-    const double mean_ms_per_sample = total_ms / static_cast<double>(kTrials);
-    const double mean_ms_per_token = (total_tokens > 0) ? (total_ms / static_cast<double>(total_tokens)) : 0.0;
+    // Beam search and INT8
+    auto rt_q = rt;
+    rt_q.quantize_weights_int8(Fp32Weights::Keep);
+    const auto g_fp32 = rt_q.greedy_decode(obs.points, obs.num_points, kTask, 24, true, false, obs.raster);
+    const auto b1_fp32 = rt_q.beam_decode(obs.points, obs.num_points, kTask, 1, 24, false, obs.raster);
+    const auto b3_fp32 = rt_q.beam_decode(obs.points, obs.num_points, kTask, 3, 24, false, obs.raster);
+    const auto b3_int8 = rt_q.beam_decode(obs.points, obs.num_points, kTask, 3, 24, true, obs.raster);
+    require(b1_fp32.token_ids == g_fp32.token_ids, "beam_decode(B=1) must match greedy_decode exactly");
+    require(b3_fp32.valid_ast, "beam_decode(B=3, FP32) produced invalid AST");
+    require(b3_int8.valid_ast, "beam_decode(B=3, INT8) produced invalid AST");
+    require(b3_fp32.normalized_score >= b1_fp32.normalized_score - 1e-9, "beam_decode(B=3) ranked below greedy");
+    const EncodedMemory mem8 = rt_q.encode(obs.points, obs.num_points, obs.raster, true);
+    const double cos_sim =
+        cosine_similarity(cached_logits(rt_q, mem, kTaskPrefix, false), cached_logits(rt_q, mem8, kTaskPrefix, true));
+    require(cos_sim > 0.99, "INT8 quantized logit cosine similarity < 0.99");
+    const double ratio = static_cast<double>(rt_q.fp32_weight_bytes()) / static_cast<double>(rt_q.int8_weight_bytes());
+    require(ratio > 3.2, "INT8 weight compression ratio unexpectedly low");
 
-    std::cout << "[Implicate-RT C++23] .ctsn v1 roundtrip OK (max_logit_diff=" << max_logit_diff
-              << ", tensors=" << rt_loaded.num_tensors() << ")\n";
-    std::cout << "[Implicate-RT C++23] Grammar-Masked Greedy Decode (" << kTrials
-              << " trials, d_model=" << cfg.d_model << "): valid=" << valid_count << "/" << kTrials
-              << " (100.0%), mean=" << mean_ms_per_sample << " ms/sample ("
-              << mean_ms_per_token << " ms/tok), sample=\"" << sample_expr << "\"\n";
+    std::cout << "[Implicate-RT C++23] Decoding OK (memory=" << obs.num_points << "+" << mem.num_visual_tokens
+              << " tokens, tensors=" << rt.num_tensors() << ", roundtrip_diff=" << roundtrip_diff
+              << ", kv_max_abs_logit_diff=" << kv_max_diff << ", valid=" << kTrials << "/" << kTrials
+              << ", b1_eq_greedy=1, int8_cos_sim=" << cos_sim << ", weight size ratio=" << ratio << ")\n";
+}
 
-    require(valid_count == kTrials, "Grammar-masked greedy decoding produced an invalid AST");
-
-    // 5. Verify Grammar-Constrained Beam Search (B=1 == greedy, B=3 valid) & INT8 Weight Quantization
-    {
-        auto rt_q = rt_loaded;
-        rt_q.quantize_weights_int8();
-        require(rt_q.has_int8_weights(), "INT8 quantization did not populate quantized tensors");
-        const double comp_ratio =
-            static_cast<double>(rt_q.fp32_weight_bytes()) / std::max<double>(rt_q.int8_weight_bytes(), 1.0);
-        require(comp_ratio > 3.2, "INT8 weight compression ratio unexpectedly low");
-
-        const auto g_fp32 = rt_q.greedy_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, 24, true, false);
-        const auto b1_fp32 = rt_q.beam_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, 1, 24, false);
-        const auto b3_fp32 = rt_q.beam_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, 3, 24, false);
-        const auto b3_int8 = rt_q.beam_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, 3, 24, true);
-
-        require(b1_fp32.token_ids == g_fp32.token_ids, "beam_decode(B=1) must match greedy_decode exactly");
-        require(b3_fp32.valid_ast, "beam_decode(B=3, FP32) produced invalid AST");
-        require(b3_int8.valid_ast, "beam_decode(B=3, INT8) produced invalid AST");
-
-        auto c_f = rt_q.init_kv_cache(mem_loaded, n_pts, false);
-        auto c_i = rt_q.init_kv_cache(mem_loaded, n_pts, true);
-        (void)rt_q.decode_step_cached(GrammarTokenizer::kBosId, 0, c_f, false);
-        (void)rt_q.decode_step_cached_int8(GrammarTokenizer::kBosId, 0, c_i, false);
-        const auto lf = rt_q.decode_step_cached(GrammarTokenizer::kTaskDataReg, 1, c_f, true);
-        const auto li = rt_q.decode_step_cached_int8(GrammarTokenizer::kTaskDataReg, 1, c_i, true);
-        double dot = 0.0, nf = 0.0, ni = 0.0;
-        for (size_t i = 0; i < lf.size(); ++i) {
-            dot += static_cast<double>(lf[i]) * static_cast<double>(li[i]);
-            nf += static_cast<double>(lf[i]) * static_cast<double>(lf[i]);
-            ni += static_cast<double>(li[i]) * static_cast<double>(li[i]);
+/// Results must not depend on the number of threads, on models for which threads are actually used.
+void test_thread_invariance() {
+    using cartesian::implicate::detail::RowThreadPool;
+    CtsnConfig small = small_config();
+    small.d_model = 128;
+    small.enc_layers = 1;
+    small.dec_layers = 1;
+    CtsnConfig large = small; // the layer widths of the 35M configuration, at the default threshold
+    large.d_model = 384;
+    large.n_heads = 8;
+    large.d_ff = 1536;
+    for (const bool force : {true, false}) {
+        auto rt = CartesiaNetRuntime::create_seeded(force ? small : large, 2027, 2, 8, 64);
+        if (force) {
+            rt.set_parallel_threshold(1);
         }
-        const double cos_sim = dot / std::max(std::sqrt(nf * ni), 1e-12);
-        require(cos_sim > 0.99, "INT8 quantized logit cosine similarity < 0.99");
-
-        std::cout << "[Implicate-RT C++23] Beam(B=3) & INT8 OK (b1_eq_greedy=1, comp=" << comp_ratio
-                  << "x, cos_sim=" << cos_sim
-                  << ", b3_fp32_ms=" << b3_fp32.elapsed_ms
-                  << ", b3_int8_ms=" << b3_int8.elapsed_ms << ")\n";
-
-        // 6. Verify bit-exact multi-threaded (threads=4) vs single-threaded (threads=1) INT8 GEMV
-        CtsnConfig cfg_mt = cfg;
-        cfg_mt.d_model = 128;
-        cfg_mt.d_ff = 256;
-        cfg_mt.enc_layers = 1;
-        cfg_mt.dec_layers = 1;
-        auto rt_mt = CartesiaNetRuntime::create_seeded(cfg_mt, 2027, 2, 8);
-        rt_mt.quantize_weights_int8();
-        const auto mem_mt = rt_mt.encode_points(pts, n_pts);
-
-        rt_mt.set_num_threads(1);
-        const auto g_t1 = rt_mt.greedy_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, 16, true, true);
-        auto c_t1 = rt_mt.init_kv_cache(mem_mt, n_pts, true);
-        (void)rt_mt.decode_step_cached_int8(GrammarTokenizer::kBosId, 0, c_t1, false);
-        const auto l_t1 = rt_mt.decode_step_cached_int8(GrammarTokenizer::kTaskDataReg, 1, c_t1, true);
-
-        rt_mt.set_num_threads(4);
-        const auto g_t4 = rt_mt.greedy_decode(pts, n_pts, GrammarTokenizer::kTaskDataReg, 16, true, true);
-        auto c_t4 = rt_mt.init_kv_cache(mem_mt, n_pts, true);
-        (void)rt_mt.decode_step_cached_int8(GrammarTokenizer::kBosId, 0, c_t4, false);
-        const auto l_t4 = rt_mt.decode_step_cached_int8(GrammarTokenizer::kTaskDataReg, 1, c_t4, true);
-
-        float mt_max_diff = 0.0f;
-        for (size_t i = 0; i < l_t1.size(); ++i) {
-            mt_max_diff = std::max(mt_max_diff, std::abs(l_t1[i] - l_t4[i]));
+        rt.quantize_weights_int8(Fp32Weights::Keep);
+        const Observation obs = curve_observation(rt);
+        for (const bool int8 : {false, true}) {
+            std::vector<float> reference;
+            std::vector<uint32_t> tokens;
+            for (const uint32_t threads : {1u, 16u, 4u, 3u}) {
+                if (CARTESIAN_TEST_SANITIZED && !force && threads != 1 && threads != 16) {
+                    continue; // the large model is slow under ThreadSanitizer
+                }
+                rt.set_num_threads(threads);
+                const EncodedMemory mem = rt.encode(obs.points, obs.num_points, obs.raster, int8);
+                std::vector<float> logits = cached_logits(rt, mem, kTaskPrefix, int8);
+                const std::vector<float> direct = rt.decode_last_logits(kTaskPrefix, mem, int8);
+                logits.insert(logits.end(), direct.begin(), direct.end());
+                const auto decoded = rt.beam_decode(
+                    obs.points, obs.num_points, GrammarTokenizer::kTaskDataReg, 2, force ? 16 : 4, int8, obs.raster);
+                if (threads == 1) {
+                    reference = logits;
+                    tokens = decoded.token_ids;
+                }
+                require(logits == reference, "Logits depend on the number of threads");
+                require(decoded.token_ids == tokens, "Decoded tokens depend on the number of threads");
+            }
         }
-        require(mt_max_diff == 0.0f, "Multi-threaded INT8 logits differed from single-threaded");
-        require(g_t1.token_ids == g_t4.token_ids, "Multi-threaded INT8 tokens differed from single-threaded");
-        std::cout << "[Implicate-RT C++23] Multi-thread INT8 parity OK (threads=1 vs 4, max_abs_logit_diff="
-                  << mt_max_diff << ", tokens_identical=1)\n";
     }
+    require(RowThreadPool::instance().num_workers() == 15, "The thread tests did not use the thread pool");
+    std::cout << "[Implicate-RT C++23] Thread invariance OK (FP32 and INT8, d_model=128 and 384, 1/3/4/16 threads, "
+                 "bit-identical logits)\n";
+}
 
+/// INT8 mode must hold less memory than FP32 mode: by the runtime's own account and by the kernel's.
+void test_int8_memory(const std::filesystem::path& dir) {
+    CtsnConfig cfg = small_config();
+    cfg.d_model = 384;
+    cfg.n_heads = 8;
+    cfg.d_ff = 1536;
+    const std::string path = (dir / "memory.ctsn").string();
+    CartesiaNetRuntime::create_seeded(cfg, 1, 2, 8, 64).save_ctsn(path);
+    for (const LoadMode mode : {LoadMode::Map, LoadMode::Copy}) {
+        const auto before = process_memory_kb();
+        auto rt = CartesiaNetRuntime::load_ctsn(path, mode);
+        const size_t fp32 = rt.fp32_weight_bytes();
+        require(rt.held_weight_bytes() == fp32, "FP32 mode must hold the FP32 weights");
+        rt.quantize_weights_int8();
+        require(!rt.has_fp32_weights() && !rt.is_memory_mapped(), "FP32 weights still held");
+        require(rt.held_weight_bytes() == rt.int8_weight_bytes(), "INT8 mode holds more than the INT8 weights");
+        require(rt.fp32_weight_bytes() == fp32, "fp32_weight_bytes must not depend on the state");
+        require(static_cast<double>(fp32) / static_cast<double>(rt.int8_weight_bytes()) > 3.8, "INT8 weight size");
+
+        const Observation obs = curve_observation(rt);
+        const auto res = rt.greedy_decode(
+            obs.points, obs.num_points, GrammarTokenizer::kTaskDataReg, 4, true, true, obs.raster);
+        require(res.valid_ast, "INT8 decode without FP32 weights produced an invalid AST");
+        require_throws<std::logic_error>(
+            [&] { (void)rt.greedy_decode(obs.points, obs.num_points, GrammarTokenizer::kTaskDataReg, 4, true, false, obs.raster); },
+            "FP32 decode accepted after the FP32 weights were released");
+        require_throws<std::logic_error>([&] { rt.save_ctsn(path); }, "save_ctsn accepted without FP32 weights");
+
+        const auto after = process_memory_kb();
+        if (!CARTESIAN_TEST_SANITIZED && !before.empty() && !after.empty()) {
+            const double grown = (static_cast<double>(after.at("VmRSS")) - static_cast<double>(before.at("VmRSS"))) * 1024.0;
+            require(grown < 0.5 * static_cast<double>(fp32),
+                    "Resident memory grew by " + std::to_string(grown) + " bytes for " + std::to_string(fp32) + " bytes of FP32 weights");
+        }
+    }
+    std::filesystem::remove(path);
+    std::cout << "[Implicate-RT C++23] INT8 memory OK (FP32 weights released, resident growth below half of FP32)\n";
+}
+
+int run_suite() {
+    const std::filesystem::path dir =
+        std::filesystem::temp_directory_path() / ("cartesian_implicate_rt_" + std::to_string(std::random_device{}()));
+    std::filesystem::create_directory(dir);
+    test_grammar();
+    test_int8_memory(dir); // first, while the heap has no free blocks that would hide growth
+    test_pytorch_reference();
+    test_input_contract();
+    test_loader(dir);
+    test_decoding(dir, 0);
+    test_decoding(dir, 64);
+    test_thread_pool();
+    test_thread_invariance();
+    std::filesystem::remove_all(dir);
     return 0;
+}
+
+// ----------------------------------------------------------------------------
+// Command-line modes
+// ----------------------------------------------------------------------------
+
+struct Options {
+    std::map<std::string, std::string> values;
+
+    [[nodiscard]] bool has(const std::string& key) const { return values.contains(key); }
+    [[nodiscard]] uint32_t number(const std::string& key, uint32_t fallback) const {
+        const auto it = values.find(key);
+        return it == values.end() ? fallback : static_cast<uint32_t>(std::max(1, std::atoi(it->second.c_str())));
+    }
+};
+
+Options parse_options(int argc, char** argv, int first) {
+    Options opts;
+    for (int i = first; i < argc; ++i) {
+        const std::string key = argv[i];
+        if (key == "--int8" || key == "--uncached" || key == "--copy") {
+            opts.values[key] = "1";
+        } else if ((key == "--threads" || key == "--tokens" || key == "--repeats" || key == "--beam" ||
+                    key == "--max-new" || key == "--seed") && i + 1 < argc) {
+            opts.values[key] = argv[++i];
+        } else {
+            throw std::invalid_argument("Unknown or incomplete option: " + key);
+        }
+    }
+    return opts;
+}
+
+struct Prompt {
+    Observation obs;
+    std::vector<uint32_t> tokens;
+};
+
+/// Prompt file: "CTSNPRM1", u32 count, then per prompt: u32 num_points, u32 dims, f32[num_points * dims],
+/// u32 raster_values, f32[raster_values], u32 num_tokens, u32[num_tokens]. Little-endian.
+std::vector<Prompt> read_prompts(const std::string& path, uint32_t dims) {
+    std::ifstream in(path, std::ios::binary);
+    const auto read = [&](void* dst, size_t bytes) {
+        if (!in.read(static_cast<char*>(dst), static_cast<std::streamsize>(bytes))) {
+            throw std::runtime_error("Truncated or unreadable prompt file: " + path);
+        }
+    };
+    const auto u32 = [&] {
+        uint32_t v = 0;
+        read(&v, 4);
+        return v;
+    };
+    char magic[8];
+    read(magic, 8);
+    if (std::memcmp(magic, "CTSNPRM1", 8) != 0) {
+        throw std::runtime_error("Not a prompt file: " + path);
+    }
+    std::vector<Prompt> prompts(u32());
+    for (Prompt& p : prompts) {
+        p.obs.num_points = u32();
+        if (u32() != dims) {
+            throw std::runtime_error("Prompt and model differ in the number of coordinates");
+        }
+        p.obs.points.resize(p.obs.num_points * dims);
+        read(p.obs.points.data(), 4 * p.obs.points.size());
+        p.obs.raster.resize(u32());
+        read(p.obs.raster.data(), 4 * p.obs.raster.size());
+        p.tokens.resize(u32());
+        read(p.tokens.data(), 4 * p.tokens.size());
+    }
+    return prompts;
+}
+
+int eval_logits(CartesiaNetRuntime& rt, const std::string& prompts_path, const std::string& out_path, const Options& opts) {
+    const bool int8 = opts.has("--int8");
+    if (int8) {
+        rt.quantize_weights_int8();
+    }
+    std::ofstream out(out_path, std::ios::binary);
+    for (const Prompt& p : read_prompts(prompts_path, rt.num_numeric_dims())) {
+        const EncodedMemory mem = rt.encode(p.obs.points, p.obs.num_points, p.obs.raster, int8);
+        DecoderKVCache cache = rt.init_kv_cache(mem, int8);
+        std::vector<uint32_t> prefix;
+        for (size_t pos = 0; pos < p.tokens.size(); ++pos) {
+            prefix.push_back(p.tokens[pos]);
+            const std::vector<float> logits = opts.has("--uncached") ? rt.decode_last_logits(prefix, mem, int8)
+                : int8 ? rt.decode_step_cached_int8(prefix.back(), pos, cache)
+                       : rt.decode_step_cached(prefix.back(), pos, cache);
+            out.write(reinterpret_cast<const char*>(logits.data()), static_cast<std::streamsize>(4 * logits.size()));
+        }
+    }
+    out.close();
+    require(!out.fail(), "I/O error while writing " + out_path);
+    return 0;
+}
+
+int eval_decode(CartesiaNetRuntime& rt, const std::string& prompts_path, const Options& opts) {
+    const bool int8 = opts.has("--int8");
+    if (int8) {
+        rt.quantize_weights_int8();
+    }
+    const uint32_t max_new = opts.number("--max-new", rt.config().max_seq_len);
+    for (const Prompt& p : read_prompts(prompts_path, rt.num_numeric_dims())) {
+        require(p.tokens.size() >= 2, "A prompt needs <BOS> and a task token");
+        const auto& [pts, n, raster] = p.obs;
+        const std::vector<uint32_t> tokens = opts.has("--beam")
+            ? rt.beam_decode(pts, n, p.tokens[1], opts.number("--beam", 3), max_new, int8, raster).token_ids
+            : rt.greedy_decode(pts, n, p.tokens[1], max_new, true, int8, raster).token_ids;
+        for (size_t i = 0; i < tokens.size(); ++i) {
+            std::cout << (i > 0 ? " " : "") << tokens[i];
+        }
+        std::cout << "\n";
+    }
+    return 0;
+}
+
+int report_memory(const std::string& path, const Options& opts) {
+    const auto baseline = process_memory_kb();
+    require(!baseline.empty(), "--memory needs /proc/self/status");
+    std::vector<std::pair<std::string, std::map<std::string, size_t>>> stages = {{"start", baseline}};
+    CartesiaNetRuntime rt = CartesiaNetRuntime::load_ctsn(path, opts.has("--copy") ? LoadMode::Copy : LoadMode::Map);
+    stages.emplace_back("loaded", process_memory_kb());
+    const bool int8 = opts.has("--int8");
+    if (int8) {
+        rt.quantize_weights_int8();
+        stages.emplace_back("quantized", process_memory_kb());
+    }
+    {
+        const Observation obs = curve_observation(rt);
+        (void)rt.greedy_decode(obs.points, obs.num_points, GrammarTokenizer::kTaskDataReg, 24, true, int8, obs.raster);
+    }
+    stages.emplace_back("decoded", process_memory_kb());
+
+    std::cout << "{\"precision\": \"" << (int8 ? "int8" : "fp32") << "\", \"load_mode\": \""
+              << (opts.has("--copy") ? "copy" : "map") << "\", \"fp32_weight_bytes_computed\": " << rt.fp32_weight_bytes()
+              << ", \"held_weight_bytes_computed\": " << rt.held_weight_bytes() << ", \"process_kb\": {";
+    for (size_t i = 0; i < stages.size(); ++i) {
+        std::cout << (i > 0 ? ", " : "") << "\"" << stages[i].first << "\": {";
+        const char* sep = "";
+        for (const auto& [key, kb] : stages[i].second) {
+            std::cout << sep << "\"" << key << "\": " << kb;
+            sep = ", ";
+        }
+        std::cout << "}";
+    }
+    std::cout << "}}\n";
+    return 0;
+}
+
+double median(std::vector<double> v) {
+    std::sort(v.begin(), v.end());
+    const size_t n = v.size();
+    return (n % 2 == 1) ? v[n / 2] : 0.5 * (v[n / 2 - 1] + v[n / 2]);
+}
+
+/// Full factorial benchmark. Every configuration computes the logits for the same forced token sequence on
+/// the same observation, so all of them do the same task. The configurations run in the same process,
+/// interleaved in a different order in every repetition, and are summarised by medians.
+int bench_factors(const std::string& path, const Options& opts) {
+    CartesiaNetRuntime fp32 = CartesiaNetRuntime::load_ctsn(path);
+    CartesiaNetRuntime int8 = fp32;
+    int8.quantize_weights_int8();
+    const Observation obs = curve_observation(fp32);
+    const uint32_t threads = std::max(2u, opts.number("--threads", 4));
+    const uint32_t repeats = opts.number("--repeats", 5);
+    const uint32_t generated = std::min(opts.number("--tokens", 24), fp32.config().max_seq_len - 1);
+    // Position 0 is <BOS>, position 1 the task. Generating token g needs the logits at position g.
+    std::vector<uint32_t> forced(generated + 1, GrammarTokenizer::kLeafBegin);
+    forced[0] = GrammarTokenizer::kBosId;
+    if (generated >= 1) {
+        forced[1] = GrammarTokenizer::kTaskDataReg;
+    }
+
+    struct Config {
+        bool cache;
+        bool int8;
+        uint32_t threads;
+        std::vector<double> encode_ms;
+        std::vector<double> decode_ms;
+        std::vector<double> total_ms;
+        std::vector<float> logits;
+    };
+    std::vector<Config> configs;
+    for (const bool cache : {false, true}) {
+        for (const bool q : {false, true}) {
+            for (const uint32_t t : {1u, threads}) {
+                configs.push_back({cache, q, t, {}, {}, {}, {}});
+            }
+        }
+    }
+    using Clock = std::chrono::steady_clock;
+    const auto ms = [](Clock::time_point a, Clock::time_point b) {
+        return std::chrono::duration<double, std::milli>(b - a).count();
+    };
+    std::vector<size_t> order(configs.size());
+    for (size_t i = 0; i < order.size(); ++i) {
+        order[i] = i;
+    }
+    std::mt19937 rng(2026);
+    for (uint32_t rep = 0; rep <= repeats; ++rep) { // repetition 0 warms up and is discarded
+        std::shuffle(order.begin(), order.end(), rng);
+        for (const size_t ci : order) {
+            Config& c = configs[ci];
+            CartesiaNetRuntime& rt = c.int8 ? int8 : fp32;
+            rt.set_num_threads(c.threads);
+            const auto t0 = Clock::now();
+            const EncodedMemory mem = rt.encode(obs.points, obs.num_points, obs.raster, c.int8);
+            const auto t1 = Clock::now();
+            std::vector<float> logits;
+            if (c.cache) {
+                DecoderKVCache cache = rt.init_kv_cache(mem, c.int8);
+                for (size_t pos = 0; pos < forced.size(); ++pos) {
+                    logits = c.int8 ? rt.decode_step_cached_int8(forced[pos], pos, cache, pos > 0)
+                                    : rt.decode_step_cached(forced[pos], pos, cache, pos > 0);
+                }
+            } else {
+                std::vector<uint32_t> prefix = {forced[0]};
+                for (size_t pos = 1; pos < forced.size(); ++pos) {
+                    prefix.push_back(forced[pos]);
+                    logits = rt.decode_last_logits(prefix, mem, c.int8);
+                }
+            }
+            const auto t2 = Clock::now();
+            if (rep > 0) {
+                c.encode_ms.push_back(ms(t0, t1));
+                c.decode_ms.push_back(ms(t1, t2));
+                c.total_ms.push_back(ms(t0, t2));
+            }
+            c.logits = std::move(logits);
+        }
+    }
+    const auto find = [&](bool cache, bool q, uint32_t t) -> const Config& {
+        return *std::find_if(configs.begin(), configs.end(), [&](const Config& c) {
+            return c.cache == cache && c.int8 == q && c.threads == t;
+        });
+    };
+    const Config& base = find(false, false, 1);
+    const Config& cached = find(true, false, 1);
+    const Config& quantized = find(true, true, 1);
+    const Config& threaded = find(true, true, threads);
+    require(quantized.logits == threaded.logits, "Logits depend on the number of threads");
+    require(max_abs_diff(base.logits, cached.logits) < 1e-3f, "Cached and uncached logits differ");
+
+    std::cout << "{\n  \"benchmark\": \"implicate_rt_factors\",\n  \"model\": \"" << std::filesystem::path(path).filename().string()
+              << "\",\n  \"d_model\": " << fp32.config().d_model << ",\n  \"enc_layers\": " << fp32.config().enc_layers
+              << ",\n  \"dec_layers\": " << fp32.config().dec_layers << ",\n  \"point_tokens\": " << obs.num_points
+              << ",\n  \"visual_tokens\": " << fp32.num_visual_tokens() << ",\n  \"generated_tokens\": " << generated
+              << ",\n  \"repeats\": " << repeats << ",\n  \"hardware_threads\": " << std::thread::hardware_concurrency()
+              << ",\n  \"statistic\": \"median\",\n  \"configurations\": [\n";
+    for (size_t i = 0; i < configs.size(); ++i) {
+        const Config& c = configs[i];
+        std::cout << "    {\"kv_cache\": " << (c.cache ? "true" : "false") << ", \"precision\": \"" << (c.int8 ? "int8" : "fp32")
+                  << "\", \"threads\": " << c.threads << ", \"encode_ms\": " << median(c.encode_ms)
+                  << ", \"decode_ms\": " << median(c.decode_ms) << ", \"total_ms\": " << median(c.total_ms) << "}"
+                  << (i + 1 < configs.size() ? "," : "") << "\n";
+    }
+    const auto factor = [](const Config& a, const Config& b) { return median(a.total_ms) / median(b.total_ms); };
+    std::cout << "  ],\n  \"factors_of_total_ms\": {\n"
+              << "    \"kv_cache (fp32, 1 thread)\": " << factor(base, cached) << ",\n"
+              << "    \"int8 (kv cache, 1 thread)\": " << factor(cached, quantized) << ",\n"
+              << "    \"threads (kv cache, int8)\": " << factor(quantized, threaded) << ",\n"
+              << "    \"all three\": " << factor(base, threaded) << "\n  },\n"
+              << "  \"int8_vs_fp32_max_abs_logit_diff\": " << max_abs_diff(cached.logits, quantized.logits) << "\n}\n";
+    return 0;
+}
+
+int run_model_mode(const std::string& mode, const std::string& path, const Options& opts) {
+    constexpr uint32_t kTask = GrammarTokenizer::kTaskDataReg;
+    constexpr uint32_t kMaxNew = 24;
+    CartesiaNetRuntime rt = CartesiaNetRuntime::load_ctsn(path);
+    const uint32_t threads = opts.number("--threads", 1);
+    rt.set_num_threads(threads);
+    const Observation obs = curve_observation(rt);
+    const auto& [pts, n_pts, raster] = obs;
+    const auto greedy = [&](bool cache, bool int8) { return rt.greedy_decode(pts, n_pts, kTask, kMaxNew, cache, int8, raster); };
+    const auto beam = [&](uint32_t size, bool int8) { return rt.beam_decode(pts, n_pts, kTask, size, kMaxNew, int8, raster); };
+    const auto first_logits = [&](bool int8) {
+        return cached_logits(rt, rt.encode(pts, n_pts, raster, int8), kTaskPrefix, int8);
+    };
+    const std::string common = " path=" + path + " d_model=" + std::to_string(rt.config().d_model) +
+                               " enc=" + std::to_string(rt.config().enc_layers) + " dec=" + std::to_string(rt.config().dec_layers) +
+                               " tensors=" + std::to_string(rt.num_tensors()) + " points=" + std::to_string(n_pts) +
+                               " visual_tokens=" + std::to_string(rt.num_visual_tokens());
+
+    if (mode == "--load") {
+        const auto res = greedy(true, false);
+        std::cout << "[Implicate-RT C++23] Loaded external .ctsn (" << path << "): d_model=" << rt.config().d_model
+                  << " enc=" << rt.config().enc_layers << " dec=" << rt.config().dec_layers << " tensors=" << rt.num_tensors()
+                  << " points=" << n_pts << " visual_tokens=" << rt.num_visual_tokens() << " valid_ast=" << res.valid_ast
+                  << " elapsed_ms=" << res.elapsed_ms << " seq=" << res.formatted << "\n";
+        require(res.valid_ast, "External .ctsn greedy decode failed AST validity check");
+        return 0;
+    }
+
+    if (mode == "--bench-kv") {
+        const auto res_uncached = greedy(false, false);
+        const auto res_cached = greedy(true, false);
+        const EncodedMemory mem = rt.encode(pts, n_pts, raster);
+        DecoderKVCache cache = rt.init_kv_cache(mem);
+        float max_logit_diff = 0.0f;
+        std::vector<uint32_t> prefix;
+        for (size_t pos = 0; pos < std::min<size_t>(res_cached.token_ids.size(), 12); ++pos) {
+            prefix.push_back(res_cached.token_ids[pos]);
+            const auto logits = rt.decode_step_cached(prefix.back(), pos, cache, /*compute_logits=*/true);
+            max_logit_diff = std::max(max_logit_diff, max_abs_diff(logits, rt.decode_last_logits(prefix, mem)));
+        }
+        const bool same = res_cached.token_ids == res_uncached.token_ids;
+        std::cout << "[Implicate-RT KV-Bench]" << common << " decoded_tokens=" << res_cached.token_ids.size()
+                  << " uncached_ms=" << res_uncached.elapsed_ms << " cached_ms=" << res_cached.elapsed_ms
+                  << " uncached_ms_per_tok=" << res_uncached.ms_per_token << " cached_ms_per_tok=" << res_cached.ms_per_token
+                  << " speedup=" << res_uncached.elapsed_ms / std::max(res_cached.elapsed_ms, 1e-6)
+                  << " max_abs_logit_diff=" << max_logit_diff << " tokens_identical=" << same
+                  << " valid_ast=" << res_cached.valid_ast << " seq=" << res_cached.formatted << "\n";
+        require(res_cached.valid_ast, "KV-cached decode produced invalid AST");
+        require(same, "KV-cached token sequence differed from uncached reference");
+        require(max_logit_diff < 1e-4f, "KV-cached max_abs_logit_diff exceeded 1e-4");
+        return 0;
+    }
+
+    // The remaining modes compare FP32 with INT8, or need only INT8.
+    rt.quantize_weights_int8(mode == "--bench-mt" ? Fp32Weights::Release : Fp32Weights::Keep);
+
+    if (mode == "--bench-int8") {
+        const double fp32_mb = static_cast<double>(rt.fp32_weight_bytes()) / (1024.0 * 1024.0);
+        const double int8_mb = static_cast<double>(rt.int8_weight_bytes()) / (1024.0 * 1024.0);
+        const auto res_uncached = greedy(false, false);
+        const auto res_fp32 = greedy(true, false);
+        const auto res_int8 = greedy(true, true);
+        const auto l_fp32 = first_logits(false);
+        const auto l_int8 = first_logits(true);
+        const double cos_sim = cosine_similarity(l_fp32, l_int8);
+        // fp32_mb and int8_mb are weight sizes computed from the shapes; see --memory for resident memory.
+        std::cout << "[Implicate-RT INT8-Bench]" << common << " fp32_mb=" << fp32_mb << " int8_mb=" << int8_mb
+                  << " compression=" << fp32_mb / int8_mb << " uncached_ms=" << res_uncached.elapsed_ms
+                  << " fp32_cached_ms=" << res_fp32.elapsed_ms << " int8_cached_ms=" << res_int8.elapsed_ms
+                  << " fp32_ms_per_tok=" << res_fp32.ms_per_token << " int8_ms_per_tok=" << res_int8.ms_per_token
+                  << " speedup_vs_uncached=" << res_uncached.elapsed_ms / std::max(res_int8.elapsed_ms, 1e-6)
+                  << " speedup_vs_fp32=" << res_fp32.elapsed_ms / std::max(res_int8.elapsed_ms, 1e-6)
+                  << " logit_cos_sim=" << cos_sim << " logit_max_diff=" << max_abs_diff(l_fp32, l_int8)
+                  << " tokens_match_fp32=" << (res_int8.token_ids == res_fp32.token_ids)
+                  << " decoded_tokens=" << res_int8.token_ids.size() << " valid_ast=" << res_int8.valid_ast
+                  << " seq=" << res_int8.formatted << "\n";
+        require(res_int8.valid_ast, "INT8 KV-cached decode produced invalid AST");
+        require(cos_sim > 0.99, "INT8 logit cosine similarity below 0.99");
+        return 0;
+    }
+
+    if (mode == "--bench-beam") {
+        const auto greedy_fp32 = greedy(true, false);
+        const auto beam1_fp32 = beam(1, false);
+        const auto beam3_fp32 = beam(3, false);
+        const auto beam3_int8 = beam(3, true);
+        const bool b1_eq_greedy = beam1_fp32.token_ids == greedy_fp32.token_ids;
+        std::cout << "[Implicate-RT Beam-Bench]" << common << " b1_eq_greedy=" << b1_eq_greedy
+                  << " b3_fp32_ms=" << beam3_fp32.elapsed_ms << " b3_fp32_ms_per_tok=" << beam3_fp32.ms_per_token
+                  << " b3_fp32_logp=" << beam3_fp32.log_prob << " b3_fp32_tokens=" << beam3_fp32.token_ids.size()
+                  << " b3_fp32_valid=" << beam3_fp32.valid_ast << " b3_int8_ms=" << beam3_int8.elapsed_ms
+                  << " b3_int8_ms_per_tok=" << beam3_int8.ms_per_token << " b3_int8_logp=" << beam3_int8.log_prob
+                  << " b3_int8_tokens=" << beam3_int8.token_ids.size() << " b3_int8_valid=" << beam3_int8.valid_ast
+                  << " b3_fp32_seq=" << beam3_fp32.formatted << "\n";
+        require(b1_eq_greedy, "beam_decode(B=1) did not match greedy_decode");
+        require(beam3_fp32.valid_ast && beam3_int8.valid_ast, "beam_decode(B=3) produced invalid AST");
+        return 0;
+    }
+
+    // --bench-mt
+    const uint32_t mt_threads = (threads > 1) ? threads : 4u;
+    rt.set_num_threads(1);
+    const auto g_t1 = greedy(true, true);
+    const auto b_t1 = beam(3, true);
+    const auto l1 = first_logits(true);
+    rt.set_num_threads(mt_threads);
+    const auto g_tn = greedy(true, true);
+    const auto b_tn = beam(3, true);
+    const auto ln = first_logits(true);
+    const float max_diff = max_abs_diff(l1, ln);
+    const bool g_same = g_t1.token_ids == g_tn.token_ids;
+    const bool b_same = b_t1.token_ids == b_tn.token_ids;
+    const auto tok_s = [](const auto& r) { return 1000.0 / std::max(r.ms_per_token, 1e-6); };
+    std::cout << "[Implicate-RT MT-INT8-Bench]" << common << " threads=" << mt_threads
+              << " greedy_t1_ms=" << g_t1.elapsed_ms << " greedy_tn_ms=" << g_tn.elapsed_ms
+              << " greedy_t1_tok_s=" << tok_s(g_t1) << " greedy_tn_tok_s=" << tok_s(g_tn)
+              << " greedy_speedup=" << g_t1.elapsed_ms / std::max(g_tn.elapsed_ms, 1e-6)
+              << " beam3_t1_ms=" << b_t1.elapsed_ms << " beam3_tn_ms=" << b_tn.elapsed_ms
+              << " beam3_t1_tok_s=" << tok_s(b_t1) << " beam3_tn_tok_s=" << tok_s(b_tn)
+              << " beam3_speedup=" << b_t1.elapsed_ms / std::max(b_tn.elapsed_ms, 1e-6)
+              << " max_abs_logit_diff=" << max_diff << " tokens_identical=" << (g_same && b_same)
+              << " valid_ast=" << (g_tn.valid_ast && b_tn.valid_ast) << "\n";
+    require(max_diff == 0.0f, "Multi-threaded INT8 logits differed from single-threaded");
+    require(g_same && b_same, "Multi-threaded INT8 token sequence differed from single-threaded");
+    require(g_tn.valid_ast && b_tn.valid_ast, "Multi-threaded INT8 produced invalid AST");
+    return 0;
+}
+
+int run_command(int argc, char** argv) {
+    const std::string mode = argv[1];
+    const bool model_mode = mode == "--load" || mode == "--bench-kv" || mode == "--bench-int8" ||
+                            mode == "--bench-beam" || mode == "--bench-mt";
+    if (argc >= 3 && model_mode) {
+        return run_model_mode(mode, argv[2], parse_options(argc, argv, 3));
+    }
+    if (argc >= 3 && mode == "--bench-factors") {
+        return bench_factors(argv[2], parse_options(argc, argv, 3));
+    }
+    if (argc >= 3 && mode == "--memory") {
+        return report_memory(argv[2], parse_options(argc, argv, 3));
+    }
+    if (argc >= 5 && mode == "--eval-logits") {
+        const Options opts = parse_options(argc, argv, 5);
+        CartesiaNetRuntime rt = CartesiaNetRuntime::load_ctsn(argv[2]);
+        rt.set_num_threads(opts.number("--threads", 1));
+        return eval_logits(rt, argv[3], argv[4], opts);
+    }
+    if (argc >= 4 && mode == "--eval-decode") {
+        const Options opts = parse_options(argc, argv, 4);
+        CartesiaNetRuntime rt = CartesiaNetRuntime::load_ctsn(argv[2]);
+        rt.set_num_threads(opts.number("--threads", 1));
+        return eval_decode(rt, argv[3], opts);
+    }
+    if (argc >= 3 && mode == "--fuzz-loader") {
+        const auto counts = fuzz_loader(std::strtoull(argv[2], nullptr, 10), parse_options(argc, argv, 3).number("--seed", 1));
+        std::cout << "[Implicate-RT C++23] Loader fuzzing OK (" << counts.rejected << " rejected, " << counts.loaded << " loaded)\n";
+        return 0;
+    }
+    throw std::invalid_argument("Unknown mode or missing argument: " + mode);
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    try {
+        return argc == 1 ? run_suite() : run_command(argc, argv);
+    } catch (const std::exception& e) {
+        std::cerr << "[Implicate-RT ERROR] " << e.what() << "\n";
+        return 1;
+    }
 }

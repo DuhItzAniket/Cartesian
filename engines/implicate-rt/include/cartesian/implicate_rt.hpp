@@ -1,6 +1,9 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+#include <memory>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -20,10 +23,24 @@ struct CtsnConfig {
     uint32_t num_tensors = 0;
 };
 
+/// `float` with byte alignment. `.ctsn` v1 does not pad payloads, so weights that are used directly
+/// from a memory-mapped file are in general not 4-byte aligned.
+#if defined(__GNUC__) || defined(__clang__)
+using UnalignedF32 = float __attribute__((aligned(1)));
+#define CARTESIAN_IMPLICATE_UNALIGNED_F32 1
+#else
+using UnalignedF32 = float;
+#define CARTESIAN_IMPLICATE_UNALIGNED_F32 0
+#endif
+
+/// Immutable FP32 tensor. `data` points into storage kept alive by `owner` (a memory-mapped file, a
+/// whole-file buffer, or a per-tensor buffer). After `quantize_weights_int8(Fp32Weights::Release)`
+/// a quantised tensor keeps its name and shape, but `data` is null.
 struct TensorF32 {
     std::string name;
     std::vector<uint32_t> shape;
-    std::vector<float> data;
+    const UnalignedF32* data = nullptr;
+    std::shared_ptr<const void> owner;
 
     [[nodiscard]] size_t numel() const noexcept {
         size_t n = 1;
@@ -120,12 +137,28 @@ private:
     std::vector<std::string> vocab_;
 };
 
+/// Encoder output: numeric point tokens followed by visual patch tokens, each of width `d_model`.
+/// The token counts travel with the data so that a decoder can refuse a memory that lacks the visual
+/// tokens its model was trained with.
+struct EncodedMemory {
+    std::vector<float> data; // [num_points + num_visual_tokens, d_model]
+    size_t num_points = 0;
+    size_t num_visual_tokens = 0;
+
+    [[nodiscard]] size_t len() const noexcept { return num_points + num_visual_tokens; }
+};
+
+/// Encoder cross-attention K/V of one decoder layer. Constant during decoding, so beams share it.
+struct CrossAttentionKV {
+    std::vector<float> k; // [mem_len, d_model]
+    std::vector<float> v; // [mem_len, d_model]
+};
+
 /// Per-layer KV cache holding precomputed encoder cross-attention K/V and incremental self-attention K/V.
 struct DecoderLayerKVCache {
-    std::vector<float> cross_k; // [mem_len, d_model]
-    std::vector<float> cross_v; // [mem_len, d_model]
-    std::vector<float> self_k;  // [cur_len, d_model]
-    std::vector<float> self_v;  // [cur_len, d_model]
+    std::shared_ptr<const CrossAttentionKV> cross;
+    std::vector<float> self_k; // [cur_len, d_model]
+    std::vector<float> self_v; // [cur_len, d_model]
 };
 
 struct DecoderKVCache {
@@ -134,6 +167,8 @@ struct DecoderKVCache {
     std::vector<DecoderLayerKVCache> layers;
 };
 
+/// Per-row symmetric INT8 weights. A tensor with more than two axes is stored as a matrix:
+/// `vis_stem.weight` `[D, 1, P, P]` as `[D, P*P]` and `vis_pos` `[1, N, D]` as `[N, D]`.
 struct QuantizedTensorI8 {
     uint32_t rows = 0;
     uint32_t cols = 0;
@@ -153,111 +188,205 @@ struct BeamDecodeResult {
     std::vector<uint32_t> token_ids;
     std::string formatted;
     bool valid_ast = false;
-    double log_prob = 0.0;
+    double log_prob = 0.0;         // sum of token log-probabilities (not normalised)
+    double normalized_score = 0.0; // log_prob / (token_ids.size() - 1): the ranking criterion
     double elapsed_ms = 0.0;
     double ms_per_token = 0.0;
     uint32_t beam_size = 3;
 };
 
-/// Native Zero-Python C++23 Inference Runtime for `CartesiaNetV0` (`.ctsn` v1).
-/// Implements SignLogFourierEmbed + Pre-LN Multi-Head Self/Cross-Attention + GELU FFN + LayerNorm
-/// + Incremental Decoder/Cross-Attention KV-Cache + Per-Row INT8 Quantized GEMV
-/// + O(1) Arity Grammar-Constrained Greedy & Beam Decoding.
+/// How `load_ctsn` holds the FP32 weights.
+enum class LoadMode {
+    /// Use the weights in place from a private read-only mapping (POSIX with GCC or Clang on a
+    /// little-endian machine; otherwise falls back to `Copy`). Pages are read on first use. The file
+    /// may be unlinked or replaced by rename while mapped, but must not be truncated or modified.
+    Map,
+    /// Read the whole file into memory.
+    Copy,
+};
+
+/// What `quantize_weights_int8` does with the FP32 weights it has quantised.
+enum class Fp32Weights {
+    Release, ///< Drop them. Afterwards only the INT8 path is available.
+    Keep,    ///< Hold both sets, so that both paths can be compared. Uses more memory than FP32 alone.
+};
+
+/// Native C++23 inference runtime for `CartesiaNetV0` (`.ctsn` v1).
+///
+/// Implements the numeric point-set encoder, the visual patch encoder (`vis_stem`, `vis_pos`,
+/// `vis_encoder`) and the symbolic decoder of `research-ai/cartesian_ai/model_spec.py`, with an
+/// uncached reference decoder, a KV cache, per-row INT8 weights, and grammar-constrained greedy and
+/// beam search.
+///
+/// Raster input. A model whose file contains `vis_*` tensors was trained with a raster, and its output
+/// without one is not the output of that model. Every encoding and decoding entry point therefore
+/// throws `std::invalid_argument` if such a model receives no raster, or if a model without visual
+/// tensors receives one. A raster is square, row-major, with the first row at the top, and holds the
+/// values passed to PyTorch (`uint8 / 255`).
+///
+/// Methods with a `use_int8` argument throw `std::logic_error` if the weights of the requested
+/// precision are not held.
 class CartesiaNetRuntime {
 public:
-    /// Load weights from a `.ctsn` v1 little-endian binary file.
-    [[nodiscard]] static CartesiaNetRuntime load_ctsn(const std::string& path);
+    /// Load weights from a `.ctsn` v1 little-endian binary file. The complete file structure is checked:
+    /// the set of tensors and every shape must be exactly what the header implies. Throws
+    /// `std::runtime_error` for anything else.
+    [[nodiscard]] static CartesiaNetRuntime load_ctsn(const std::string& path, LoadMode mode = LoadMode::Map);
 
-    /// Save current weights to a `.ctsn` v1 little-endian binary file.
+    /// Parse a `.ctsn` v1 image held in memory (the bytes are copied).
+    [[nodiscard]] static CartesiaNetRuntime load_ctsn_from_memory(std::span<const std::byte> bytes);
+
+    /// Save the FP32 weights to a `.ctsn` v1 file, through a temporary file and a rename. Throws
+    /// `std::logic_error` if FP32 weights have been released.
     void save_ctsn(const std::string& path) const;
 
-    /// Create a deterministically initialized CartesiaNetRuntime.
+    /// Create a deterministically initialised runtime. `raster_size == 0` gives a model without the
+    /// visual encoder.
     [[nodiscard]] static CartesiaNetRuntime create_seeded(
         CtsnConfig cfg,
         uint64_t seed = 2026,
         uint32_t num_numeric_dims = 2,
-        uint32_t num_fourier_bands = 8);
+        uint32_t num_fourier_bands = 8,
+        uint32_t raster_size = 0,
+        uint32_t patch_size = 8);
 
-    /// Configure portable std::thread worker count for INT8 GEMV (default 1).
+    /// Number of threads for large matrix products, FP32 and INT8 (default 1). Results do not depend on it.
     void set_num_threads(uint32_t n) noexcept { num_threads_ = (n == 0) ? 1u : n; }
     [[nodiscard]] uint32_t num_threads() const noexcept { return num_threads_; }
 
-    /// Quantize all 2D projection weight matrices to per-row symmetric INT8 + FP32 scale.
-    void quantize_weights_int8();
+    /// Smallest number of multiply-adds in one matrix product for which threads are used.
+    void set_parallel_threshold(size_t min_macs) noexcept { parallel_threshold_ = min_macs; }
+    [[nodiscard]] size_t parallel_threshold() const noexcept { return parallel_threshold_; }
+
+    /// Quantise all weights with two or more axes (projections, embeddings, positional tables and the
+    /// visual stem) to per-row symmetric INT8. Biases and LayerNorm parameters stay in FP32.
+    void quantize_weights_int8(Fp32Weights fp32 = Fp32Weights::Release);
     [[nodiscard]] bool has_int8_weights() const noexcept { return !quantized_i8_.empty(); }
+    [[nodiscard]] bool has_fp32_weights() const noexcept { return has_fp32_; }
+
+    /// Size of all weights in FP32, computed from the shapes, whether or not they are held.
     [[nodiscard]] size_t fp32_weight_bytes() const noexcept;
+    /// Size of the weights used by the INT8 path (INT8 data, row scales, FP32 biases and norms).
     [[nodiscard]] size_t int8_weight_bytes() const noexcept;
+    /// Size of the weight arrays this object currently holds. For a mapped file this counts the mapped
+    /// tensors in full, although only the pages that have been read are resident.
+    [[nodiscard]] size_t held_weight_bytes() const noexcept;
+    /// True if some weights are used in place from a mapped file.
+    [[nodiscard]] bool is_memory_mapped() const noexcept { return mapped_; }
 
     [[nodiscard]] const CtsnConfig& config() const noexcept { return cfg_; }
     [[nodiscard]] size_t num_tensors() const noexcept { return tensors_.size(); }
     [[nodiscard]] uint32_t num_numeric_dims() const noexcept { return num_numeric_dims_; }
     [[nodiscard]] uint32_t num_fourier_bands() const noexcept { return num_fourier_bands_; }
 
-    /// Encode numeric observation point cloud `points` of shape `[num_points, num_numeric_dims]`
-    /// (flattened row-major) via SignLogFourierEmbed + optional `num_encoder` layers -> `[num_points, d_model]`.
-    [[nodiscard]] std::vector<float> encode_points(
+    /// Whether the model has a visual encoder and hence requires a raster.
+    [[nodiscard]] bool requires_raster() const noexcept { return num_patches_ != 0; }
+    [[nodiscard]] uint32_t num_visual_tokens() const noexcept { return num_patches_; }
+    [[nodiscard]] uint32_t patch_size() const noexcept { return patch_size_; }
+    /// Side of the smallest accepted raster, `patch_size * sqrt(num_visual_tokens)`; 0 without visual encoder.
+    /// Up to `patch_size - 1` additional rows and columns are accepted and ignored, as in `nn.Conv2d`.
+    [[nodiscard]] uint32_t raster_size() const noexcept { return patch_size_ * patch_grid_; }
+
+    /// Encode the observations: `points` `[num_points, num_numeric_dims]` row-major and, for a model with
+    /// a visual encoder, `raster` `[S, S]`. Output order is that of `CartesiaNetV0.forward`.
+    [[nodiscard]] EncodedMemory encode(
         const std::vector<float>& points,
-        size_t num_points) const;
-
-    /// Uncached reference decoder over full prefix `tgt_tokens` attending to `memory` `[mem_len, d_model]`.
-    /// Returns logits for the final sequence position `[vocab_size]`.
-    [[nodiscard]] std::vector<float> decode_last_logits(
-        const std::vector<uint32_t>& tgt_tokens,
-        const std::vector<float>& memory,
-        size_t mem_len) const;
-
-    /// Precompute each decoder layer's cross-attention K/V once per encoded memory sequence.
-    [[nodiscard]] DecoderKVCache init_kv_cache(
-        const std::vector<float>& memory,
-        size_t mem_len,
+        size_t num_points,
+        std::span<const float> raster = {},
         bool use_int8 = false) const;
 
-    /// Advance the incremental KV-cached decoder by one token at sequence index `pos` (FP32 weights).
+    /// Reference decoder without a cache, over the full prefix `tgt_tokens`. Returns the logits
+    /// `[vocab_size]` of the last position.
+    [[nodiscard]] std::vector<float> decode_last_logits(
+        const std::vector<uint32_t>& tgt_tokens,
+        const EncodedMemory& memory,
+        bool use_int8 = false) const;
+
+    /// Precompute each decoder layer's cross-attention K/V once per encoded memory.
+    [[nodiscard]] DecoderKVCache init_kv_cache(const EncodedMemory& memory, bool use_int8 = false) const;
+
+    /// Advance the KV-cached decoder by one token at sequence index `pos` (FP32 weights).
     [[nodiscard]] std::vector<float> decode_step_cached(
         uint32_t token_id,
         size_t pos,
         DecoderKVCache& cache,
         bool compute_logits = true) const;
 
-    /// Advance the incremental KV-cached decoder using per-row symmetric INT8 quantized weights.
+    /// Advance the KV-cached decoder by one token at sequence index `pos` (INT8 weights).
     [[nodiscard]] std::vector<float> decode_step_cached_int8(
         uint32_t token_id,
         size_t pos,
         DecoderKVCache& cache,
         bool compute_logits = true) const;
 
-    /// Full greedy grammar-constrained decoding from numeric observations `[num_points, num_numeric_dims]`.
+    /// Greedy grammar-constrained decoding. The sequence, including `<EOS>`, has at most
+    /// `2 + min(max_new_tokens, max_seq_len - 2)` tokens.
     [[nodiscard]] DecodeResult greedy_decode(
         const std::vector<float>& points,
         size_t num_points,
         uint32_t task_token_id = GrammarTokenizer::kTaskDataReg,
         uint32_t max_new_tokens = 32,
         bool use_kv_cache = true,
-        bool use_int8 = false) const;
+        bool use_int8 = false,
+        std::span<const float> raster = {}) const;
 
-    /// Full grammar-constrained beam search with per-beam KV caches and exact <EOS> reservation.
+    /// Grammar-constrained beam search with per-beam KV caches. Candidates are ranked by
+    /// `log_prob / (length - 1)`, as in `grammar_constrained_beam_decode` of `train.py`.
     [[nodiscard]] BeamDecodeResult beam_decode(
         const std::vector<float>& points,
         size_t num_points,
         uint32_t task_token_id = GrammarTokenizer::kTaskDataReg,
         uint32_t beam_size = 3,
         uint32_t max_new_tokens = 24,
-        bool use_int8 = false) const;
+        bool use_int8 = false,
+        std::span<const float> raster = {}) const;
 
 private:
-    const TensorF32& require_tensor(const std::string& name) const;
-    const TensorF32* find_tensor(const std::string& name) const noexcept;
-    const QuantizedTensorI8& require_qtensor(const std::string& name) const;
-    const QuantizedTensorI8* find_qtensor(const std::string& name) const noexcept;
-    void infer_numeric_geometry();
+    struct WeightRef;
+
+    [[nodiscard]] static CartesiaNetRuntime parse(
+        std::span<const std::byte> bytes,
+        const std::shared_ptr<const void>& owner);
+
+    [[nodiscard]] const TensorF32& require_tensor(const std::string& name) const;
+    [[nodiscard]] const UnalignedF32* vector_param(const std::string& name) const;
+    [[nodiscard]] WeightRef weight(const std::string& name, bool use_int8) const;
+    void require_precision(bool use_int8) const;
+    void validate_and_infer_geometry();
+    void add_tensor(std::string name, std::vector<uint32_t> shape, std::vector<float> values);
+
+    void linear(
+        const WeightRef& w, size_t row_offset, const UnalignedF32* bias,
+        const float* x, size_t seq_len, float* out, size_t out_dim) const;
+    void add_attention_block(
+        std::vector<float>& x, size_t len, const std::string& norm, const std::string& attn,
+        const EncodedMemory* memory, bool causal, bool use_int8) const;
+    void add_ffn_block(
+        std::vector<float>& x, size_t len, const std::string& layer, const char* norm, bool use_int8) const;
+    void run_encoder(std::vector<float>& x, size_t len, const char* stack, uint32_t layers, bool use_int8) const;
+    [[nodiscard]] std::vector<float> encode_points(
+        const std::vector<float>& points, size_t num_points, bool use_int8) const;
+    [[nodiscard]] std::vector<float> encode_raster(std::span<const float> raster, bool use_int8) const;
+    void check_memory(const EncodedMemory& memory) const;
+    void embed_token(uint32_t token_id, size_t pos, bool use_int8, float* out) const;
+    [[nodiscard]] std::vector<float> project_logits(const float* hidden, bool use_int8) const;
+    [[nodiscard]] std::vector<float> decode_step(
+        uint32_t token_id, size_t pos, DecoderKVCache& cache, bool compute_logits, bool use_int8) const;
 
     CtsnConfig cfg_{};
     uint32_t num_numeric_dims_ = 2;
     uint32_t num_fourier_bands_ = 8;
+    uint32_t num_vis_layers_ = 0;
+    uint32_t patch_size_ = 0;
+    uint32_t patch_grid_ = 0;
+    uint32_t num_patches_ = 0;
     uint32_t num_threads_ = 1;
+    size_t parallel_threshold_ = 400000;
+    bool has_fp32_ = true;
+    bool mapped_ = false;
     std::vector<std::string> tensor_order_;
     std::unordered_map<std::string, TensorF32> tensors_;
-    std::unordered_map<std::string, QuantizedTensorI8> quantized_i8_;
+    std::unordered_map<std::string, std::shared_ptr<const QuantizedTensorI8>> quantized_i8_;
 };
 
 } // namespace cartesian::implicate
