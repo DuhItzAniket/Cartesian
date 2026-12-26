@@ -38,7 +38,9 @@
 
   /**
    * Implicate tokens of a constant, following CartesianMathTokenizer.encode_float: an integer token only
-   * for exact integers in [-16, 16], otherwise four tokens with a 4-digit mantissa.
+   * for exact integers in [-16, 16], otherwise four tokens with a 4-digit mantissa.  Magnitudes that
+   * round to zero at the smallest exponent (below 5e-10) are shown as INT:0; larger ones than the
+   * vocabulary can express do not occur in this page.
    */
   function toImplicateNumTokens(val) {
     if (Number.isInteger(val) && Math.abs(val) <= 16) {
@@ -46,9 +48,13 @@
     }
     const sign = val >= 0 ? "F:+" : "F:-";
     const aval = Math.abs(val);
-    const exp = clamp(Math.floor(Math.log10(aval)), -6, 6);
-    const scaled = aval / Math.pow(10, exp);
-    const digits = clamp(Math.round(scaled * 1000), 0, 9999);
+    let exp = clamp(Math.floor(Math.log10(aval)), -6, 6);
+    let digits = Math.round((aval / Math.pow(10, exp)) * 1000);
+    if (digits === 0) return "INT:0";
+    if (digits >= 10000) {
+      exp += 1; // 9.9996 rounds to 10.00, which is 1.000e+1
+      digits = 1000;
+    }
     const mh = String(Math.floor(digits / 100)).padStart(2, "0");
     const ml = String(digits % 100).padStart(2, "0");
     const expStr = exp >= 0 ? `+${exp}` : `${exp}`;

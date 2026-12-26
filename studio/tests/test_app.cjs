@@ -148,6 +148,8 @@ test("constants use the token convention of CartesianMathTokenizer", () => {
   assert.equal(app.toImplicateNumTokens(-0), "INT:0");
   assert.equal(app.toImplicateNumTokens(2.005), "F:+ MH:20 ML:05 E:+0"); // used to be INT:2
   assert.equal(app.toImplicateNumTokens(-0.25), "F:- MH:25 ML:00 E:-1");
+  assert.equal(app.toImplicateNumTokens(9.9996), "F:+ MH:10 ML:00 E:+1"); // used to be 9.999
+  assert.equal(app.toImplicateNumTokens(1e-12), "INT:0");
   assert.equal(app.toImplicateNumTokens(17), "F:+ MH:17 ML:00 E:+1");
 });
 
