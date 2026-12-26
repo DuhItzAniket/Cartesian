@@ -19,6 +19,8 @@ Reads ONLY the real measured empirical JSON outputs in `benchmarks/results/`:
   - `benchmarks/results/wave13_feynman_prover_workstation.json`
   - `benchmarks/results/l4_physics_45m_snapshot.json`
   - `benchmarks/results/l4_physics_45m_rt_bench.json`
+  - `benchmarks/results/wave15_formal_gr_sharding_bench.json`
+  - `benchmarks/results/wave15_mt_int8_workstation_bench.json`
 
 Generates 8 reproducible vector SVG figures in `paper/figures/` using the
 colorblind-safe Okabe-Ito palette and crisp scientific typography:
@@ -1123,14 +1125,15 @@ def generate_fig7(
     w12_aff: Dict,
     w12_prv: Dict,
     l4_p45_rt: Dict,
+    w15_mt: Dict,
     out_path: Path,
 ) -> None:
     w, h = 980, 512
     lines = svg_header(
         w,
         h,
-        "Wave 12/14 Affine Arithmetic, 2D Navier-Stokes, INT8 C++23 Beam Search (35M & 46M), and MiniF2F-Cartesian Lean 4 Prover",
-        "Four-panel figure covering Rust Affine Arithmetic tightening, 2D incompressible Navier-Stokes Taylor-Green convergence, 35.28M and 46.29M INT8 KV-Cache and Beam C++23 latency, and MiniF2F-Cartesian live Lean 4 pass@1 vs pass@8.",
+        "Affine Arithmetic, 2D Navier-Stokes, 4-Thread INT8 C++23 Implicate-RT (35M & 46M), and MiniF2F-Cartesian Lean 4 Prover",
+        "Four-panel figure covering Rust Affine Arithmetic tightening, 2D incompressible Navier-Stokes Taylor-Green convergence, 1T and 4T INT8 KV-Cache C++23 latency on 35.28M and 46.29M models, and MiniF2F-Cartesian live Lean 4 pass@1 vs pass@8.",
     )
     aff = w12_aff["affine_arithmetic_ablation"]
     bw_by_name = {row["name"]: row for row in aff["box_width_ablation"]}
@@ -1141,19 +1144,19 @@ def generate_fig7(
 
     rt = w12_prv["implicate_rt_v2_35m"]
     q8 = rt["int8_quantization"]
-    bm = rt["native_beam_search"]
     q8_45 = l4_p45_rt["int8_quantization"]
-    bm_45 = l4_p45_rt["native_beam_search"]
+    mt35 = w15_mt["multithreaded_int8_implicate_rt"]["model_v2_35m"]
+    mt46 = w15_mt["multithreaded_int8_implicate_rt"]["model_physics_46m"]
     mf = w12_prv["minif2f_cartesian_lean4"]
     mf_ov = mf["overall"]
     mf_dom = mf["by_domain"]
 
     lines.append(
-        '  <text x="24" y="28" class="fig-title">Figure 7. Affine Arithmetic, 2D Navier&#8211;Stokes, INT8 C++23 Beam Search &amp; Lean 4 Proof Search</text>'
+        '  <text x="24" y="28" class="fig-title">Figure 7. Affine Arithmetic, 2D Navier&#8211;Stokes, 4T INT8 C++23 &amp; Lean 4 Proof Search</text>'
     )
     lines.append(
         f'  <text x="24" y="45" class="fig-sub">Rust affine tightening, C++23 Taylor&#8211;Green O(&#916;x&#178;), '
-        f'35.28M &amp; 46.29M INT8 C++23 ({q8_45["compression_ratio"]:.2f}&#215; RAM), and MiniF2F-Cartesian ({mf_ov["num_obligations"]} live Lean 4 obligations)</text>'
+        f'4-thread INT8 C++23 ({mt35["greedy_tn_tok_per_sec"]:.1f} / {mt46["greedy_tn_tok_per_sec"]:.1f} tok/s), and MiniF2F-Cartesian ({mf_ov["num_obligations"]} Lean 4 goals)</text>'
     )
 
     # ------------------------------------------------------------------
@@ -1220,7 +1223,6 @@ def generate_fig7(
         f'transform="rotate(-90 20 {a2y + a2h / 2:.1f})">Velocity L&#8322; / L&#8734; Error</text>'
     )
 
-    # Reference O(h^2) slope line anchored cleanly below L2 curve
     h0, h2 = grids[0]["h"], grids[-1]["h"]
     y_ref0 = grids[0]["l2_error"] * 0.48
     y_ref2 = y_ref0 * ((h2 / h0) ** 2)
@@ -1245,12 +1247,10 @@ def generate_fig7(
         dy_l = 14.0 if i < len(l2_pts) - 1 else 15.0
         lines.append(f'  <text x="{x + dx_l:.2f}" y="{y + dy_l:.2f}" text-anchor="{anc}" class="val-label" style="fill:{BLUE};">{fmt_sci_tspan(val, 2)}</text>')
 
-    # Order badge in open top-left of (a2)
     lines.append(f'  <rect x="{a2x + 8}" y="{a2y + 8}" width="174" height="38" rx="4" fill="#EFF6FF" stroke="{BLUE}" stroke-width="1"/>')
     lines.append(f'  <text x="{a2x + 95}" y="{a2y + 23}" text-anchor="middle" class="badge-text" style="fill:{BLUE};">Empirical Order p = {ns["empirical_order_l2_mean"]:.4f}</text>')
     lines.append(f'  <text x="{a2x + 95}" y="{a2y + 38}" text-anchor="middle" class="tick-label" style="fill:{SLATE};">L&#8322; (solid) | L&#8734; (dashed)</text>')
 
-    # Left-column footer strip
     lines.append(f'  <rect x="24" y="452" width="446" height="44" rx="4" fill="#F8FAFC" stroke="{PANEL_BORDER}" stroke-width="1"/>')
     lines.append(
         f'  <text x="247" y="470" text-anchor="middle" class="badge-text" style="fill:{BLUE};">'
@@ -1258,15 +1258,15 @@ def generate_fig7(
     )
     lines.append(
         f'  <text x="247" y="486" text-anchor="middle" class="tick-label" style="fill:{SLATE};">'
-        f'Lean 4 Axioma: 38/38 Lake jobs, 28 rewrite rules, 16 Yoshida-4 symplectic theorems (0 sorry)</text>'
+        f'Lean 4 Axioma: 38/38 Lake jobs, 28 rewrite rules, 16 Yoshida-4 + 13 Interval theorems (0 sorry)</text>'
     )
 
     # ------------------------------------------------------------------
-    # Top-Right (b1): C++23 Implicate-RT 35.28M & 46.29M INT8 & Beam (Log)
+    # Top-Right (b1): C++23 Implicate-RT 1T vs 4T INT8 KV-Cache (Log ms)
     # ------------------------------------------------------------------
     b1x, b1y, b1w, b1h = 626, 76, 329, 148
     lines.append(f'  <rect x="{b1x}" y="{b1y}" width="{b1w}" height="{b1h}" fill="{PANEL_BG}" stroke="{PANEL_BORDER}" stroke-width="1"/>')
-    lines.append(f'  <text x="510" y="{b1y - 8}" class="panel-title">(b1) C++23 Implicate-RT (35M &amp; 46M): INT8 KV &amp; Beam B=3 (Log ms)</text>')
+    lines.append(f'  <text x="510" y="{b1y - 8}" class="panel-title">(b1) C++23 Implicate-RT: 1T vs. 4-Thread INT8 KV-Cache (Log ms)</text>')
 
     lmin_b, lmax_b = 2.0, 4.35  # 100 ms to ~22,400 ms
 
@@ -1279,13 +1279,15 @@ def generate_fig7(
         lines.append(f'  <line x1="{xx:.2f}" y1="{b1y}" x2="{xx:.2f}" y2="{b1y + b1h}" stroke="{GRID}" stroke-width="1"/>')
         lines.append(f'  <text x="{xx:.2f}" y="{b1y + b1h + 13}" text-anchor="middle" class="tick-label">{fmt_pow10_tspan(exp_x)} ms</text>')
 
+    spd_46_4t = q8_45["uncached_fp32_ms"] / mt46["greedy_tn_ms"]
+    spd_35_4t = q8["uncached_fp32_ms"] / mt35["greedy_tn_ms"]
     rt_bars = [
         ("46.3M Uncached", q8_45["uncached_fp32_ms"], VERMILION, f'{q8_45["uncached_fp32_ms"]:,.0f} ms (1.0&#215;)'),
         ("35.3M Uncached", q8["uncached_fp32_ms"], VERMILION, f'{q8["uncached_fp32_ms"]:,.0f} ms (1.0&#215;)'),
-        ("46.3M INT8 B=3", bm_45["int8_b3_ms"], ORANGE, f'{bm_45["int8_b3_ms"]:,.0f} ms ({bm_45["int8_vs_fp32_b3_speedup"]:.2f}&#215; vs FP32)'),
-        ("35.3M INT8 B=3", bm["int8_b3_ms"], SKY, f'{bm["int8_b3_ms"]:,.0f} ms ({bm["int8_vs_fp32_b3_speedup"]:.2f}&#215; vs FP32)'),
-        ("46.3M INT8 KV", q8_45["cached_int8_ms"], BLUE, f'{q8_45["cached_int8_ms"]:,.0f} ms ({q8_45["speedup_int8_vs_uncached"]:.2f}&#215;, {q8_45["int8_ms_per_tok"]:.1f}ms/t)'),
-        ("35.3M INT8 KV", q8["cached_int8_ms"], GREEN, f'{q8["cached_int8_ms"]:,.0f} ms ({q8["speedup_int8_vs_uncached"]:.2f}&#215;, {q8["int8_ms_per_tok"]:.1f}ms/t)'),
+        ("46.3M 1T INT8", q8_45["cached_int8_ms"], ORANGE, f'{q8_45["cached_int8_ms"]:,.0f} ms ({q8_45["speedup_int8_vs_uncached"]:.1f}&#215;, 41.5 tok/s)'),
+        ("35.3M 1T INT8", q8["cached_int8_ms"], SKY, f'{q8["cached_int8_ms"]:,.0f} ms ({q8["speedup_int8_vs_uncached"]:.1f}&#215;, 58.8 tok/s)'),
+        ("46.3M 4T INT8", mt46["greedy_tn_ms"], BLUE, f'{mt46["greedy_tn_ms"]:.0f} ms ({mt46["greedy_tn_tok_per_sec"]:.1f} tok/s, {spd_46_4t:.1f}&#215;)'),
+        ("35.3M 4T INT8", mt35["greedy_tn_ms"], GREEN, f'{mt35["greedy_tn_ms"]:.0f} ms ({mt35["greedy_tn_tok_per_sec"]:.1f} tok/s, {spd_35_4t:.1f}&#215;)'),
     ]
     rh_b1 = b1h / len(rt_bars)
     bh_b1 = 15.0
@@ -1338,7 +1340,7 @@ def generate_fig7(
 
         lines.append(f'  <text x="{gx:.2f}" y="{base_b2 + 14}" text-anchor="middle" class="tick-label" style="fill:{INK};font-weight:600;">{dlabel}</text>')
 
-    # Right-column footer strip (legend + INT8/soundness stats)
+    # Right-column footer strip (legend + 4T INT8 bit-exactness / B=3 stats)
     lines.append(f'  <rect x="510" y="452" width="445" height="44" rx="4" fill="#ECFDF5" stroke="{GREEN}" stroke-width="1"/>')
     lines.append(f'  <rect x="520" y="460" width="11" height="9" fill="{ORANGE}" fill-opacity="0.86" rx="1"/>')
     lines.append(f'  <text x="536" y="468" class="legend-text">pass@1 ({mf_ov["pass_at_1_pct"]:.1f}%)</text>')
@@ -1346,8 +1348,7 @@ def generate_fig7(
     lines.append(f'  <text x="646" y="468" class="legend-text">pass@8 ({mf_ov["pass_at_8_pct"]:.1f}%) | Lean Soundness: {mf_ov["kernel_soundness_pct"]:.0f}% ({mf_ov["false_positives"]}/{mf_ov["adversarial_probes_tested"]} FP)</text>')
     lines.append(
         f'  <text x="520" y="486" class="tick-label" style="fill:{SLATE};">'
-        f'INT8 46.3M: {q8_45["fp32_weight_mb"]:.0f}&#8594;{q8_45["int8_weight_mb"]:.1f} MB ({q8_45["compression_ratio"]:.2f}&#215;, cos={q8_45["logit_cosine_similarity"]:.6f}) | '
-        f'35.3M: {q8["fp32_weight_mb"]:.0f}&#8594;{q8["int8_weight_mb"]:.1f} MB ({q8["compression_ratio"]:.2f}&#215;)</text>'
+        f'4T INT8: |&#916;logit|=0 vs 1T | B=3 4T: {mt35["beam3_tn_ms"]:.0f}ms (35M) / {mt46["beam3_tn_ms"]:.0f}ms (46M) | {q8_45["compression_ratio"]:.2f}&#215; RAM</text>'
     )
 
     lines.append("</svg>")
@@ -1361,20 +1362,23 @@ def generate_fig7(
 def generate_fig8(
     w13_comm: Dict,
     w13_feyn: Dict,
+    w15_gr: Dict,
+    w15_mt: Dict,
     out_path: Path,
 ) -> None:
     w, h = 980, 512
     lines = svg_header(
         w,
         h,
-        "Wave 13 Community Benchmarks (Implicit-1K, PDEBench-OOD, AI Feynman-30) and Native Workstation",
-        "Four-panel figure showing Implicit-1K certified curve ablation, 24-regime PDEBench-style OOD precision, AI Feynman-30 clean vs noisy recovery across 5 physics domains, and native Rust/Lean/HTTP workstation throughput.",
+        "Wave 13/15 Community Benchmarks (Implicit-1K, PDEBench-OOD, AI Feynman-30) and Native Workstation",
+        "Four-panel figure showing Implicit-1K certified curve ablation, 24-regime PDEBench-style OOD precision, AI Feynman-30 clean vs noisy recovery across 5 physics domains, and native Rust 10-shard/Lean/HTTP workstation throughput.",
     )
     i1k = w13_comm["implicit_1k_benchmark"]
     i1k_fam = {f["name"]: f for f in i1k["families"]}
     i1k_tot = i1k["totals"]
     pde_s = w13_comm["pdebench_ood_24_regimes"]["summary"]
-    exp50 = w13_comm["rust_fast_dataset_exporter_50k"]
+    exp100 = w15_gr["rust_sharded_dataset_100k"]
+    pkg = w15_mt["standalone_workstation_bundle"]
 
     feyn = w13_feyn["ai_feynman_30"]
     f_cl = feyn["clean_0pct"]
@@ -1386,9 +1390,9 @@ def generate_fig8(
         '  <text x="24" y="28" class="fig-title">Figure 8. Community Benchmarks (Implicit-1K, PDEBench-OOD, AI Feynman-30) &amp; Native Workstation</text>'
     )
     lines.append(
-        f'  <text x="24" y="45" class="fig-sub">Wave 13 external evaluation: {i1k["total_curves"]:,} certified curves, '
+        f'  <text x="24" y="45" class="fig-sub">External evaluation: {i1k["total_curves"]:,} certified curves, '
         f'{w13_comm["pdebench_ood_24_regimes"]["total_regimes"]} OOD PDE regimes, {f_cl["num_equations"]} Feynman laws (vocab={feyn["vocab_size"]}), '
-        f'and live Rust/Lean/HTTP throughput</text>'
+        f'and {pkg["size_mb"]:.2f} MB standalone workstation</text>'
     )
 
     # ------------------------------------------------------------------
@@ -1422,7 +1426,6 @@ def generate_fig8(
         else:
             lines.append(f'  <text x="{a1x + bw_px + 5:.2f}" y="{cy + 3.5:.2f}" text-anchor="start" class="val-label" style="fill:{color};">&#8722;{red_pct:.1f}%</text>')
 
-    # Soundness & throughput badge cleanly in open bottom-right of (a1) (right of Cusps & All 1,000 bars)
     lines.append(f'  <rect x="{a1x + 114}" y="{a1y + 84}" width="196" height="54" rx="4" fill="#EFF6FF" stroke="{BLUE}" stroke-width="1"/>')
     lines.append(f'  <text x="{a1x + 212}" y="{a1y + 101}" text-anchor="middle" class="badge-text" style="fill:{BLUE};">0/1,000 Missed Curves</text>')
     lines.append(f'  <text x="{a1x + 212}" y="{a1y + 116}" text-anchor="middle" class="tick-label" style="fill:{SLATE};">0/200 zero-sign-change FN</text>')
@@ -1466,7 +1469,6 @@ def generate_fig8(
         else:
             lines.append(f'  <text x="{a2x + bw_px + 5:.2f}" y="{cy + 3.5:.2f}" text-anchor="start" class="val-label" style="fill:{INK};">{v_txt}</text>')
 
-    # Left-column footer strip
     lines.append(f'  <rect x="24" y="452" width="446" height="44" rx="4" fill="#F8FAFC" stroke="{PANEL_BORDER}" stroke-width="1"/>')
     lines.append(
         f'  <text x="247" y="470" text-anchor="middle" class="badge-text" style="fill:{BLUE};">'
@@ -1513,8 +1515,6 @@ def generate_fig8(
         lines.append(f'  <rect x="{b1x}" y="{cy + 0.8:.2f}" width="{w_ns:.2f}" height="{bh_b1:.2f}" fill="{ORANGE}" fill-opacity="0.88" rx="2"/>')
         lines.append(f'  <text x="{b1x + w_ns + 4:.2f}" y="{cy + bh_b1:.2f}" text-anchor="start" class="tick-label" style="fill:{SLATE};">{ns_err * 100:.2f}%</text>')
 
-    # Compact legend inside open bottom-right of (b1) or inline above (b2) — check open space: bars for Clean reach ~10-11 digits (x~920), so put Clean/Noisy summary cleanly in right footer!
-
     # ------------------------------------------------------------------
     # Bottom-Right (b2): Native Workstation Server Latency (4 REST APIs)
     # ------------------------------------------------------------------
@@ -1546,13 +1546,13 @@ def generate_fig8(
         else:
             lines.append(f'  <text x="{b2x + bw_px + 5:.2f}" y="{cy + 3.5:.2f}" text-anchor="start" class="val-label" style="fill:{INK};">{txt}</text>')
 
-    # Throughput badge in open top-right of (b2) (right of short health & eval-expr bars)
-    lines.append(f'  <rect x="{b2x + 158}" y="{b2y + 8}" width="164" height="56" rx="4" fill="#ECFDF5" stroke="{GREEN}" stroke-width="1"/>')
-    lines.append(f'  <text x="{b2x + 240.0:.1f}" y="{b2y + 24}" text-anchor="middle" class="badge-text" style="fill:{GREEN};">Rust: {exp50["samples_per_sec"]:,.0f} samp/s</text>')
-    lines.append(f'  <text x="{b2x + 240.0:.1f}" y="{b2y + 39}" text-anchor="middle" class="tick-label" style="fill:{SLATE};">1M in {exp50["projected_1m_secs"]:.1f}s | 10M in {exp50["projected_10m_secs"] / 60.0:.1f}m</text>')
-    lines.append(f'  <text x="{b2x + 240.0:.1f}" y="{b2y + 54}" text-anchor="middle" class="tick-label" style="fill:{BLUE};">Lean Factory: {lpf["throughput_proofs_per_sec"]:.1f} proofs/s</text>')
+    # Throughput & standalone bundle badge in open top-right of (b2)
+    lines.append(f'  <rect x="{b2x + 150}" y="{b2y + 8}" width="172" height="56" rx="4" fill="#ECFDF5" stroke="{GREEN}" stroke-width="1"/>')
+    lines.append(f'  <text x="{b2x + 236.0:.1f}" y="{b2y + 24}" text-anchor="middle" class="badge-text" style="fill:{GREEN};">Rust 10-Shard: {exp100["samples_per_sec"]:,.0f}/s</text>')
+    lines.append(f'  <text x="{b2x + 236.0:.1f}" y="{b2y + 39}" text-anchor="middle" class="tick-label" style="fill:{SLATE};">1M in {exp100["projected_1m_secs"]:.1f}s | {int(exp100["tokenizer_parity_rate"] * 100)}% 292-vocab</text>')
+    lines.append(f'  <text x="{b2x + 236.0:.1f}" y="{b2y + 54}" text-anchor="middle" class="tick-label" style="fill:{BLUE};">Pkg: {pkg["size_mb"]:.2f} MB (17/17 SHA, 4/4)</text>')
 
-    # Right-column footer strip (AI Feynman legend + Clean/Noisy summary)
+    # Right-column footer strip (AI Feynman legend + Clean/Noisy + Lean factory summary)
     lines.append(f'  <rect x="510" y="452" width="445" height="44" rx="4" fill="#EFF6FF" stroke="{BLUE}" stroke-width="1"/>')
     lines.append(f'  <rect x="520" y="460" width="11" height="9" fill="{BLUE}" rx="1"/>')
     lines.append(
@@ -1564,7 +1564,7 @@ def generate_fig8(
     )
     lines.append(
         f'  <text x="520" y="486" class="tick-label" style="fill:{SLATE};">'
-        f'Noisy mean R&#178;={f_ns["mean_r2_after"]:.6f} | Lean Proof Factory: {lpf["verified_samples"]}/{lpf["total_samples"]} verified (mean {lpf["mean_replay_ms"]:.2f} ms/proof)</text>'
+        f'Noisy R&#178;={f_ns["mean_r2_after"]:.6f} | Lean Factory: {lpf["verified_samples"]}/{lpf["total_samples"]} ({lpf["throughput_proofs_per_sec"]:.1f} proofs/s)</text>'
     )
 
     lines.append("</svg>")
@@ -1594,6 +1594,8 @@ def main() -> None:
     w13_feyn = json.loads((results_dir / "wave13_feynman_prover_workstation.json").read_text(encoding="utf-8"))
     l4_phys45 = json.loads((results_dir / "l4_physics_45m_snapshot.json").read_text(encoding="utf-8"))
     l4_p45_rt = json.loads((results_dir / "l4_physics_45m_rt_bench.json").read_text(encoding="utf-8"))
+    w15_gr = json.loads((results_dir / "wave15_formal_gr_sharding_bench.json").read_text(encoding="utf-8"))
+    w15_mt = json.loads((results_dir / "wave15_mt_int8_workstation_bench.json").read_text(encoding="utf-8"))
 
     targets: Sequence[Tuple[Path, object]] = [
         (fig_dir / "fig1_symplectic_convergence.svg", lambda p: generate_fig1(cpp_data, p)),
@@ -1602,8 +1604,8 @@ def main() -> None:
         (fig_dir / "fig4_implicate_grammar_ablation.svg", lambda p: generate_fig4(imp_data, cpp_data, p)),
         (fig_dir / "fig5_l4_training_and_em_kerr.svg", lambda p: generate_fig5(l4_v0, l4_v1, l4_v2, l4_phys45, cpp_data, rust_data, p)),
         (fig_dir / "fig6_neural_lm_and_kvcache.svg", lambda p: generate_fig6(nlm_v1, nlm_v2, kv_v1, kv_v2, w10_data, p)),
-        (fig_dir / "fig7_affine_ns2d_and_prover.svg", lambda p: generate_fig7(w12_aff, w12_prv, l4_p45_rt, p)),
-        (fig_dir / "fig8_community_benchmarks_and_workstation.svg", lambda p: generate_fig8(w13_comm, w13_feyn, p)),
+        (fig_dir / "fig7_affine_ns2d_and_prover.svg", lambda p: generate_fig7(w12_aff, w12_prv, l4_p45_rt, w15_mt, p)),
+        (fig_dir / "fig8_community_benchmarks_and_workstation.svg", lambda p: generate_fig8(w13_comm, w13_feyn, w15_gr, w15_mt, p)),
     ]
 
     for path, builder in targets:
