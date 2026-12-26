@@ -1,0 +1,48 @@
+# Implicate-v3 Physics: 46.29M parameters, 3-column points (x, t, u) / (t, q, p), hash split.
+# Data: research-ai/cartesian_ai/physics_data.py plus disambiguated math from data_factory.py.
+# Not trained yet: no published weights or results use this file.
+experiment_name: implicate_v3_physics_identifiable
+seed: 2026
+
+storage:
+  drive_root: /content/drive/MyDrive/Cartesian
+  local_fallback: ./local_vault
+  checkpoint_every_minutes: 10
+
+model:
+  architecture: CartesiaNet-v0
+  pretrained_weights: null # random initialization
+  num_numeric_dims: 3
+  d_model: 512
+  n_heads: 8
+  enc_layers: 6
+  dec_layers: 6
+  d_ff: 1536
+  dropout: 0.1
+  max_seq_len: 128
+
+data:
+  dataset_id: physics_v1_200k,math_v1_200k
+  disambiguate_tasks: true
+  tasks:
+    - DATA_REG
+    - IMPLICIT_2D
+    - SYMBOLIC_DIFF
+    - PDE_DISCOVER
+    - LAGRANGIAN
+  num_points_per_sample: 64
+  raster_resolution: 64
+  split:
+    scheme: canonical_target_hash_v1
+    val_ratio: 0.02
+    test_ratio: 0.02
+
+training:
+  batch_size: 128
+  precision: bf16
+  optimizer: adamw
+  lr: 2.5e-4
+  weight_decay: 0.05
+  warmup_steps: 1500
+  total_steps: 50000
+  grad_clip: 1.0
