@@ -20,8 +20,9 @@ pub use complex::{
     winding_number_zeros_minus_poles,
 };
 pub use dataset_gen::{
-    BatchSummary, DatasetGenConfig, DatasetGenerator, ExportStats, SampleKind, ShardInfo,
-    ShardedExportStats, SplitMix64, SyntheticSample,
+    BatchSummary, DatasetGenConfig, DatasetGenerator, ExportOptions, ExportStats, SampleKind,
+    Sha256, ShardFormat, ShardInfo, ShardedExportStats, Split, SplitMix64, SyntheticSample,
+    canonical_curve, canonical_form, cartesian_token_id, to_hex,
 };
 pub use diff::{MechanicsDerivation, derive_euler_lagrange, differentiate};
 pub use diff_geom::{CompiledMetricTensor, FirstFundamentalForm, MetricSample, ParametricSurface3D, integrate_verified};

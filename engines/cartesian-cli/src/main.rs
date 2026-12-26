@@ -3,13 +3,16 @@
 //!   Axis 2 (`Ordinate`, Rust)     -> Certified 2D Interval Quadtree + Direct-Manipulation Jacobian Inversion
 //!   Axis 3 (`Applicate`, C++23)   -> Zero-copy C-ABI Yoshida-4 Symplectic Integration (100,000 steps)
 //!   Axis 4 (`Spissitude`, C++23)  -> 4D SO(4) Rotation & Minkowski Lorentz Boost Invariance
-//!   Axis 5 (`Axioma`, Lean 4)     -> Kernel-Verified Translation Validation of Abscissa's Rewrite Certificate
+//!   Axis 5 (`Axioma`, Lean 4)     -> Validation of Abscissa's rewrite certificate by the proved checker
+//!
+//! Subcommands: `export-dataset`, `compare-search`.
 
 mod bfs_baseline;
 mod compare;
+mod export;
 
 use abscissa::{
-    AxiomaChecker, CartesianTapeView, Complex64, CostModel, DatasetGenConfig, DatasetGenerator,
+    AxiomaChecker, CartesianTapeView, Complex64, CostModel,
     ParametricSurface3D, SymplecticSummary, Tape, check_cauchy_riemann, derive_euler_lagrange,
     integrate_verified, parse_expr, parse_implicit, simplify_certified,
     winding_number_zeros_minus_poles,
@@ -58,137 +61,21 @@ unsafe extern "C" {
     fn cartesian_spissitude_minkowski_interval_sq(spacetime_ct_xyz: CartesianVec4) -> f64;
 }
 
-fn run_export_dataset(args: &[String]) {
-    let mut num_samples: usize = 1000;
-    let mut out_path = String::from("/tmp/cartesian_rust_dataset.jsonl");
-    let mut out_dir: Option<String> = None;
-    let mut num_shards: usize = 1;
-    let mut seed: u64 = 0xCA7E_51A4_2026_0013;
-    let mut json_summary = false;
-
-    let mut i = 0;
-    while i < args.len() {
-        match args[i].as_str() {
-            "--num-samples" if i + 1 < args.len() => {
-                num_samples = args[i + 1].parse().expect("invalid --num-samples integer");
-                i += 2;
-            }
-            "--out" if i + 1 < args.len() => {
-                out_path = args[i + 1].clone();
-                i += 2;
-            }
-            "--out-dir" if i + 1 < args.len() => {
-                out_dir = Some(args[i + 1].clone());
-                i += 2;
-            }
-            "--shards" if i + 1 < args.len() => {
-                num_shards = args[i + 1].parse().expect("invalid --shards integer");
-                i += 2;
-            }
-            "--seed" if i + 1 < args.len() => {
-                seed = args[i + 1].parse().expect("invalid --seed u64");
-                i += 2;
-            }
-            "--json-summary" => {
-                json_summary = true;
-                i += 1;
-            }
-            other => {
-                eprintln!("Unknown argument for export-dataset: {}", other);
-                std::process::exit(2);
-            }
-        }
-    }
-
-    let mut generator = DatasetGenerator::new(DatasetGenConfig {
-        seed,
-        num_points: 64,
-        ..DatasetGenConfig::default()
-    });
-
-    if let Some(dir_str) = out_dir {
-        let dir_path = std::path::Path::new(&dir_str);
-        let stats = generator
-            .export_sharded_dataset(num_samples, num_shards, dir_path)
-            .expect("failed to export sharded dataset");
-        if json_summary {
-            println!(
-                "{{\n  \"num_samples\": {},\n  \"num_shards\": {},\n  \"disambiguate_tasks\": true,\n  \"explicit_1d\": {},\n  \"implicit_2d\": {},\n  \"symbolic_diff\": {},\n  \"total_bytes\": {},\n  \"total_mb\": {:.4},\n  \"elapsed_secs\": {:.6},\n  \"samples_per_sec\": {:.2},\n  \"projected_1m_secs\": {:.2},\n  \"projected_10m_secs\": {:.2}\n}}",
-                stats.num_samples,
-                stats.num_shards,
-                stats.explicit_1d,
-                stats.implicit_2d,
-                stats.symbolic_diff,
-                stats.total_bytes,
-                (stats.total_bytes as f64) / (1024.0 * 1024.0),
-                stats.elapsed_secs,
-                stats.samples_per_sec,
-                stats.projected_1m_secs,
-                stats.projected_10m_secs
-            );
-        } else {
-            println!(
-                "[abscissa] exported {} disambiguated samples across {} shards -> {} ({:.2} MB) in {:.3}s ({:.1} samples/s | proj 1M: {:.1}s, 10M: {:.1}s)",
-                stats.num_samples,
-                stats.num_shards,
-                dir_str,
-                (stats.total_bytes as f64) / (1024.0 * 1024.0),
-                stats.elapsed_secs,
-                stats.samples_per_sec,
-                stats.projected_1m_secs,
-                stats.projected_10m_secs
-            );
-        }
-        return;
-    }
-
-    let file = std::fs::File::create(&out_path).expect("failed to create output JSONL file");
-    let mut writer = std::io::BufWriter::with_capacity(256 * 1024, file);
-    let stats = generator
-        .export_jsonl_dataset(num_samples, &mut writer)
-        .expect("failed to export dataset");
-
-    if json_summary {
-        println!(
-            "{{\n  \"num_samples\": {},\n  \"explicit_1d\": {},\n  \"implicit_2d\": {},\n  \"symbolic_diff\": {},\n  \"total_bytes\": {},\n  \"total_mb\": {:.4},\n  \"elapsed_secs\": {:.6},\n  \"samples_per_sec\": {:.2},\n  \"projected_1m_secs\": {:.2},\n  \"projected_10m_secs\": {:.2}\n}}",
-            stats.num_samples,
-            stats.explicit_1d,
-            stats.implicit_2d,
-            stats.symbolic_diff,
-            stats.total_bytes,
-            (stats.total_bytes as f64) / (1024.0 * 1024.0),
-            stats.elapsed_secs,
-            stats.samples_per_sec,
-            stats.projected_1m_secs,
-            stats.projected_10m_secs
-        );
-    } else {
-        println!(
-            "[abscissa] exported {} disambiguated samples ({} explicit_1d, {} implicit_2d, {} symbolic_diff) -> {} ({:.2} MB) in {:.3}s ({:.1} samples/s | proj 1M: {:.1}s, 10M: {:.1}s)",
-            stats.num_samples,
-            stats.explicit_1d,
-            stats.implicit_2d,
-            stats.symbolic_diff,
-            out_path,
-            (stats.total_bytes as f64) / (1024.0 * 1024.0),
-            stats.elapsed_secs,
-            stats.samples_per_sec,
-            stats.projected_1m_secs,
-            stats.projected_10m_secs
-        );
-    }
-}
-
 fn main() {
     let cli_args: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(first) = cli_args.first() {
-        if first == "compare-search" {
-            std::process::exit(compare::run(&cli_args[1..]));
-        }
-        if first == "export-dataset" {
-            run_export_dataset(&cli_args[1..]);
-            return;
-        }
+    if let Some((command, rest)) = cli_args.split_first() {
+        let code = match command.as_str() {
+            "export-dataset" => export::run(rest),
+            "compare-search" => compare::run(rest),
+            other => {
+                eprintln!(
+                    "unknown command '{}'; available: export-dataset, compare-search, or no argument for the verification run",
+                    other
+                );
+                2
+            }
+        };
+        std::process::exit(code);
     }
 
     println!("Cartesian polyglot verification driver (Rust / C++23 / Lean 4)");
