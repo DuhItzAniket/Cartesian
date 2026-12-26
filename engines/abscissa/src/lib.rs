@@ -14,7 +14,7 @@ pub mod parser;
 pub mod tape;
 
 pub use affine::AffineForm;
-pub use ast::{BinOp, Expr, UnaryOp};
+pub use ast::{BinOp, Expr, FormatError, MAX_EXACT_INT, UnaryOp, exact_dyadic, is_identifier};
 pub use complex::{
     CauchyRiemannReport, Complex64, ComplexDual, check_cauchy_riemann,
     winding_number_zeros_minus_poles,
@@ -25,9 +25,14 @@ pub use dataset_gen::{
 };
 pub use diff::{MechanicsDerivation, derive_euler_lagrange, differentiate};
 pub use diff_geom::{CompiledMetricTensor, FirstFundamentalForm, MetricSample, ParametricSurface3D, integrate_verified};
-pub use egraph::{CostModel, EGraph, RewriteCertificate, RewriteDir, RewriteStep, RuleId, simplify_certified, simplify_numeric};
+pub use egraph::{
+    Assurance, AxiomaChecker, AxiomaError, CertificateError, CheckedRewrite, CostModel, EGraph,
+    RewriteCertificate, RewriteDir, RewriteStep, RuleId, SaturationConfig, SaturationReport,
+    StopReason, apply_rule_root, fingerprint, fold_constants, matches_rule_root, replace_at_path, simplify_certified,
+    simplify_numeric, simplify_with_report,
+};
 pub use ffi_abi::{CartesianInstr, CartesianOpCode, CartesianTapeView, SymplecticSummary};
-pub use parser::{ParseError, parse_expr, parse_implicit};
+pub use parser::{ParseError, parse_expr, parse_implicit, parse_latex};
 pub use tape::{BranchChoice, Dual, Interval, Tape};
 
 #[cfg(test)]

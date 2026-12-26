@@ -313,7 +313,7 @@ fn run_ablation_1(axioma_exe: &Path) -> Vec<Ablation1Row> {
     {
         let w_expr = parse_expr("x + 0").unwrap();
         let w_cert = simplify_certified(&w_expr, CostModel::IntervalTight, 64);
-        let (ok, _, _) = verify_in_lean_axioma(axioma_exe, &w_cert.to_axioma_format());
+        let (ok, _, _) = verify_in_lean_axioma(axioma_exe, &w_cert.to_axioma_format().expect("finite constants"));
         assert!(ok, "axioma-check warmup failed");
     }
 
@@ -327,7 +327,7 @@ fn run_ablation_1(axioma_exe: &Path) -> Vec<Ablation1Row> {
         let local_verified = cert.verify_locally();
         assert!(local_verified, "local certificate verification failed for {}", name);
 
-        let wire = cert.to_axioma_format();
+        let wire = cert.to_axioma_format().expect("finite constants");
         let (lean_verified, lean_replay_ms, lean_msg) = verify_in_lean_axioma(axioma_exe, &wire);
         assert!(
             lean_verified,

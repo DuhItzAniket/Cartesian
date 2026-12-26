@@ -5,12 +5,11 @@
 //!   Axis 4 (`Spissitude`, C++23)  -> 4D SO(4) Rotation & Minkowski Lorentz Boost Invariance
 //!   Axis 5 (`Axioma`, Lean 4)     -> Kernel-Verified Translation Validation of Abscissa's Rewrite Certificate
 
-use std::io::Write;
-use std::path::PathBuf;
-use std::process::{Command, Stdio};
+mod bfs_baseline;
+mod compare;
 
 use abscissa::{
-    CartesianTapeView, Complex64, CostModel, DatasetGenConfig, DatasetGenerator,
+    AxiomaChecker, CartesianTapeView, Complex64, CostModel, DatasetGenConfig, DatasetGenerator,
     ParametricSurface3D, SymplecticSummary, Tape, check_cauchy_riemann, derive_euler_lagrange,
     integrate_verified, parse_expr, parse_implicit, simplify_certified,
     winding_number_zeros_minus_poles,
@@ -57,40 +56,6 @@ unsafe extern "C" {
     ) -> CartesianVec4;
 
     fn cartesian_spissitude_minkowski_interval_sq(spacetime_ct_xyz: CartesianVec4) -> f64;
-}
-
-fn verify_in_lean_axioma(cert_text: &str) -> Result<String, String> {
-    let exe = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../axioma/.lake/build/bin/axioma-check");
-    if !exe.exists() {
-        return Err(format!(
-            "axioma-check binary not found at {} (run `lake build` in engines/axioma)",
-            exe.display()
-        ));
-    }
-    let mut child = Command::new(&exe)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("failed to spawn axioma-check: {}", e))?;
-
-    child
-        .stdin
-        .as_mut()
-        .unwrap()
-        .write_all(cert_text.as_bytes())
-        .map_err(|e| format!("failed to write certificate to axioma-check: {}", e))?;
-
-    let output = child
-        .wait_with_output()
-        .map_err(|e| format!("failed to wait on axioma-check: {}", e))?;
-
-    if output.status.success() {
-        Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
-    } else {
-        Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
-    }
 }
 
 fn run_export_dataset(args: &[String]) {
@@ -217,6 +182,9 @@ fn run_export_dataset(args: &[String]) {
 fn main() {
     let cli_args: Vec<String> = std::env::args().skip(1).collect();
     if let Some(first) = cli_args.first() {
+        if first == "compare-search" {
+            std::process::exit(compare::run(&cli_args[1..]));
+        }
         if first == "export-dataset" {
             run_export_dataset(&cli_args[1..]);
             return;
@@ -238,11 +206,16 @@ fn main() {
         cert.original.var_occurrences(),
         cert.optimized.var_occurrences()
     );
-    let cert_wire = cert.to_axioma_format();
-    match verify_in_lean_axioma(&cert_wire) {
-        Ok(msg) => println!("[axioma]   {}", msg),
-        Err(err) => panic!("Lean 4 Axioma verification failed: {}", err),
-    }
+    let checker = AxiomaChecker::locate().unwrap_or_else(|e| panic!("{}", e));
+    let checked = checker
+        .verify(&cert)
+        .unwrap_or_else(|e| panic!("Lean 4 Axioma verification failed: {}", e));
+    assert!(checked.is_lean_verified());
+    println!(
+        "[axioma]   accepted by {} ({} steps)",
+        checker.path().display(),
+        checked.certificate().steps.len()
+    );
 
     // 2. Axis 1 (Abscissa): Differential Geometry & Verified Symbolic Integration
     let sphere = ParametricSurface3D::new(
