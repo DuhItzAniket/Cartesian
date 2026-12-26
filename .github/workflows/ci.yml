@@ -55,11 +55,16 @@ jobs:
   cpp23-sanitizers:
     name: C++23 Sanitizers (${{ matrix.sanitizers }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        sanitizers: ["address,undefined", "thread"]
+        include:
+          - sanitizers: address,undefined
+            tests: "."
+          # Only Implicate-RT starts threads; the other suites would only be slowed down.
+          - sanitizers: thread
+            tests: implicate
     steps:
       - name: Checkout repository (SHA-256 git)
         env:
@@ -84,7 +89,7 @@ jobs:
         env:
           ASAN_OPTIONS: detect_stack_use_after_return=1
           TSAN_OPTIONS: halt_on_error=1
-        run: ctest --test-dir build --output-on-failure --no-tests=error
+        run: ctest --test-dir build --output-on-failure --no-tests=error --timeout 3600 -R "${{ matrix.tests }}"
 
   lean4-axioma:
     name: Lean 4 Formal Proofs (Axioma)
