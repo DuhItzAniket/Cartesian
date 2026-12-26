@@ -1,20 +1,20 @@
-"""Cartesian-SR-Bench: Held-Out 24-Problem Benchmark & Closed-Loop LM Verification Harness.
+"""Cartesian-SR-Bench: constant refinement from the true structure on 24 problems.
 
-Evaluates Axis 6 (`Implicate`) symbolic candidates across 3 held-out scientific tracks:
-  - Track 1 (8 problems): Classical Physics & Feynman Formulas (`<TASK:DATA_REG>`)
-  - Track 2 (8 problems): Implicit 2D Curves `F(x, y) = 0` (`<TASK:IMPLICIT_2D>`)
-  - Track 3 (8 problems): Differential PDEs & Hamiltonian Physics Laws
-                          (`<TASK:PDE_DISCOVER>` & `<TASK:LAGRANGIAN>`)
+This is NOT a symbolic-regression, discovery or closed-loop neural result. For each problem the
+harness takes the TRUE expression, moves its constants by about 25%, and measures whether damped
+Levenberg-Marquardt brings them back. No network is involved and no structure is searched for. It
+tests the refinement step and the grammar encoding of the 24 targets, nothing more. For a run in
+which a trained network sees only the observations, use `evaluate.py --sr-bench`; for a structure
+search without a network, use `structure_search.py`.
 
-For every held-out problem:
-  1. Verifies 100% conformance of ground-truth prefix AST tokens with `CartesianMathTokenizer`
-     and O(1) arity grammar masking.
-  2. Generates clean verified numerical observations (explicit samples, Newton-polished
-     implicit roots, exact PDE analytical stencils, or Yoshida-4 symplectic trajectories).
-  3. Perturbs symbolic constants (simulating raw neural token decode before refinement),
-     measures pre-refinement R^2 / RMSE / parameter error, and runs damped Levenberg-Marquardt
-     closed-loop constant refinement to recover exact constants.
-  4. Exports structured empirical results to `benchmarks/results/closed_loop_eval.json`.
+Tracks:
+  - Track 1 (8 problems): one-variable physics formulas (`<TASK:DATA_REG>`)
+  - Track 2 (8 problems): implicit curves F(x, y) = 0 (`<TASK:IMPLICIT_2D>`)
+  - Track 3 (8 problems): PDEs and Hamiltonians (`<TASK:PDE_DISCOVER>`, `<TASK:LAGRANGIAN>`),
+    regressed on exact derivatives and energies, not on observed fields
+
+Results go to `benchmarks/results/closed_loop_eval.json`. The exit status is 1 when fewer than
+`--min-recovery` problems are recovered (default: all) or a target fails the grammar check.
 """
 
 from __future__ import annotations
@@ -51,12 +51,12 @@ DEFAULT_RESULTS_PATH = _REPO_ROOT / "benchmarks" / "results" / "closed_loop_eval
 
 
 # ---------------------------------------------------------------------------
-# Curated 24-Problem Held-Out Suite Specification (`cartesian_sr_bench.json`)
+# Curated 24-Problem Suite Specification (`cartesian_sr_bench.json`)
 # ---------------------------------------------------------------------------
 
 
 def build_benchmark_spec(tokenizer: CartesianMathTokenizer) -> Dict[str, Any]:
-    """Construct the canonical 24-problem held-out benchmark specification."""
+    """Construct the 24-problem benchmark specification."""
 
     def _q(v: float) -> float:
         return quantize_const(v, tokenizer)
@@ -550,9 +550,8 @@ def build_benchmark_spec(tokenizer: CartesianMathTokenizer) -> Dict[str, Any]:
         "benchmark_name": "Cartesian-SR-Bench",
         "version": "1.0.0",
         "description": (
-            "Held-out 24-problem neuro-symbolic verification benchmark spanning "
-            "Classical Physics/Feynman formulas, Implicit 2D curves (including zero-sign-change), "
-            "and Differential PDE/Hamiltonian physics laws."
+            "24 problems with known structure and constants: one-variable physics formulas, "
+            "implicit 2D curves (including one without sign change), and PDE/Hamiltonian laws."
         ),
         "vocab_size": tokenizer.vocab_size,
         "num_problems": len(problems),
@@ -989,7 +988,7 @@ def run_closed_loop_eval(
         residual_fn, y_targets = _make_problem_evaluator(prob, rng)
         true_p = list(prob["true_params"])
 
-        # 2. Simulate perturbed neural candidate constants (+-25% noise, keeping domain validity)
+        # 2. Start from the true structure with constants moved by +-perturbation_scale
         init_p: List[float] = []
         for idx, val in enumerate(true_p):
             sign = 1.0 if ((idx + len(per_problem)) % 2 == 0) else -1.0
@@ -1007,7 +1006,7 @@ def run_closed_loop_eval(
         r2_before = _compute_r2(r_before, y_targets)
         param_err_before = max(abs(a - b) for a, b in zip(init_p, true_p))
 
-        # 3. Closed-loop damped Levenberg-Marquardt constant refinement
+        # 3. Damped Levenberg-Marquardt constant refinement
         t0 = time.perf_counter()
         p_after, lm_iters = levenberg_marquardt(residual_fn, init_p)
         lm_us = (time.perf_counter() - t0) * 1e6
@@ -1066,7 +1065,10 @@ def run_closed_loop_eval(
         benchmark_file_label = str(bench_path)
 
     payload: Dict[str, Any] = {
-        "benchmark_suite": "Cartesian-SR-Bench Closed-Loop Verification & LM Constant Refinement",
+        "benchmark_suite": "Cartesian-SR-Bench: Constant Refinement from the True Structure",
+        "evaluation_type": "constant_refinement_from_true_structure",
+        "structure_given": True,
+        "neural_model": None,
         "benchmark_file": benchmark_file_label,
         "timestamp_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
         "environment": {
@@ -1086,12 +1088,18 @@ def run_closed_loop_eval(
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="Cartesian-SR-Bench Closed-Loop Evaluation Harness.")
+    parser = argparse.ArgumentParser(
+        description="Cartesian-SR-Bench: constant refinement from the true structure (no model, no search)."
+    )
     parser.add_argument("--bench", type=Path, default=DEFAULT_BENCH_PATH, help="Benchmark JSON path.")
     parser.add_argument("--out", type=Path, default=DEFAULT_RESULTS_PATH, help="Results JSON output path.")
     parser.add_argument("--write-bench", action="store_true", help="Write/regenerate cartesian_sr_bench.json first.")
     parser.add_argument("--perturbation", type=float, default=0.25, help="Initial constant perturbation fraction.")
     parser.add_argument("--seed", type=int, default=2026)
+    parser.add_argument(
+        "--min-recovery", type=int, default=None,
+        help="Exit with status 1 if fewer problems are recovered (default: all of them).",
+    )
     args = parser.parse_args(argv)
 
     tokenizer = CartesianMathTokenizer()
@@ -1103,15 +1111,18 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     res = run_closed_loop_eval(args.bench, args.out, perturbation_scale=args.perturbation, seed=args.seed)
     ov = res["overall"]
+    required = ov["num_problems"] if args.min_recovery is None else args.min_recovery
+    passed = ov["exact_recovery_count"] >= required and ov["grammar_validity_pct"] == 100.0
     print(
-        f"[Cartesian-SR-Bench] Closed-Loop Eval OK — "
-        f"{ov['exact_recovery_count']}/{ov['num_problems']} ({ov['exact_recovery_rate_pct']:.1f}%) exact recovery, "
+        f"[Cartesian-SR-Bench] Constant refinement from the true structure (no model, no search) "
+        f"{'OK' if passed else 'FAILED'}: "
+        f"{ov['exact_recovery_count']}/{ov['num_problems']} constants recovered (required: {required}), "
         f"grammar_valid={ov['grammar_validity_pct']:.1f}%, "
         f"mean_R2: {ov['mean_r2_before']:.4f} -> {ov['mean_r2_after']:.10f}, "
         f"max_param_err={ov['max_param_err_after']:.2e}, "
         f"mean_LM={ov['mean_lm_iters']:.2f} iters ({ov['mean_lm_time_us']:.1f} us)"
     )
-    return 0
+    return 0 if passed else 1
 
 
 if __name__ == "__main__":

@@ -1,11 +1,20 @@
-"""AI Feynman 30-Equation Classical Physics Symbolic Regression Benchmark (Issue #17).
+"""Constant refinement and structure search on 30 formulas from the AI Feynman collection.
 
-Curates 30 canonical classical physics formulas from Udrescu & Tegmark (2020) across
-5 sub-disciplines (Mechanics, Electromagnetism, Relativity & Gravitation,
-Thermodynamics & Statistical Physics, Optics & Waves), verifies 100% grammar-valid
-`CartesianMathTokenizer` encoding (vocab_size = 292), and evaluates closed-loop
-damped Levenberg-Marquardt constant refinement under both clean (0%) and noisy (1%)
-observations.
+The formulas follow Udrescu and Tegmark (Science Advances 6, 2020): five groups of six, with some
+variables fixed to a constant and constants set to plain numbers. They are not the 100-equation AI
+Feynman benchmark, and results here are not comparable with published AI Feynman or SRBench rates.
+
+Two modes:
+
+  --mode refine (default)  The TRUE structure is given. Its constants are moved by 25% and damped
+                           Levenberg-Marquardt refits them on clean and on 1%-noise data. This tests
+                           the refinement step and the grammar encoding. It is not symbolic
+                           regression: nothing is discovered.
+  --mode search            Only (X, y) and the variable names are given. `structure_search.py`
+                           enumerates expressions; a formula counts as found if the returned
+                           structure can represent the truth. No network is involved.
+
+The exit status is 1 when a rate is below its gate (`--min-clean`, `--min-noisy`).
 """
 
 from __future__ import annotations
@@ -44,9 +53,15 @@ class FeynmanEquation:
     true_params: Tuple[float, ...]
     eval_fn: Callable[[Sequence[float], Sequence[float]], float]
 
+    @property
+    def variables(self) -> Tuple[str, ...]:
+        """Variable names in the argument order of `eval_fn` (first occurrence in the prefix)."""
+        names = (t[4:] for t in self.prefix_tokens if t.startswith("VAR:") and t not in ("VAR:c0", "VAR:c1"))
+        return tuple(dict.fromkeys(names))
+
 
 def _make_feynman_30() -> Tuple[FeynmanEquation, ...]:
-    """30 canonical AI Feynman physics equations with exact 292-vocab prefix ASTs."""
+    """The 30 formulas with their prefix ASTs in the 292-token vocabulary."""
     return (
         # --- Mechanics (6) ---
         FeynmanEquation(
@@ -151,13 +166,13 @@ def _make_feynman_30() -> Tuple[FeynmanEquation, ...]:
         ),
         # --- Thermodynamics & Statistical Physics (6) ---
         FeynmanEquation(
-            "I.6.2a", "Standard Gaussian density", "thermodynamics", "c0 * exp(-0.5 * c1 * x^2)",
+            "I.6.2a", "Standard Gaussian density", "thermodynamics", "c0 * exp(-c1 * x^2)",
             ("OP:*", "VAR:c0", "OP:exp", "OP:neg", "OP:*", "VAR:c1", "OP:sq", "VAR:x"),
             ((-2.5, 2.5),), (0.39894, 0.5),
             lambda v, p: p[0] * math.exp(-p[1] * (v[0] ** 2)),
         ),
         FeynmanEquation(
-            "I.6.2", "Scaled Gaussian density", "thermodynamics", "c0 * exp(-0.5 * (x / k)^2) / k",
+            "I.6.2", "Scaled Gaussian density", "thermodynamics", "c0 * exp(-c1 * (x / k)^2) / k",
             ("OP:/", "OP:*", "VAR:c0", "OP:exp", "OP:neg", "OP:*", "VAR:c1", "OP:sq", "OP:/", "VAR:x", "VAR:k", "VAR:k"),
             ((-2.5, 2.5), (0.8, 2.5)), (0.39894, 0.5),
             lambda v, p: p[0] * math.exp(-p[1] * ((v[0] / v[1]) ** 2)) / v[1],
@@ -333,7 +348,10 @@ def run_feynman_benchmark(
         }
 
     return {
-        "benchmark_name": "AI Feynman 30-Equation Classical Physics Symbolic Regression Suite",
+        "benchmark_name": "Feynman-30: Constant Refinement from the True Structure",
+        "evaluation_type": "constant_refinement_from_true_structure",
+        "structure_given": True,
+        "neural_model": None,
         "vocab_size": tok.vocab_size,
         "num_points_per_equation": num_points,
         "perturbation_scale": perturbation_scale,
@@ -343,24 +361,47 @@ def run_feynman_benchmark(
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="AI Feynman 30-equation physics SR benchmark.")
+    parser = argparse.ArgumentParser(description="Constant refinement or structure search on 30 Feynman formulas.")
     parser.add_argument("--out", type=Path, default=None, help="Optional JSON output path.")
+    parser.add_argument("--mode", choices=("refine", "search"), default="refine",
+                        help="refine: constants only, true structure given. search: structure and constants from data.")
+    parser.add_argument("--min-clean", type=int, default=None,
+                        help="Exit 1 if fewer clean cases succeed (default: 30 for refine, 0 for search).")
+    parser.add_argument("--min-noisy", type=int, default=None, help="Same for 1%% noise.")
+    parser.add_argument("--max-size", type=int, default=None, help="Search mode: largest enumerated expression.")
     args = parser.parse_args(argv)
 
-    res = run_feynman_benchmark()
+    if args.mode == "search":
+        from cartesian_ai.structure_search import run_feynman_search  # needs NumPy
+
+        res = run_feynman_search(_make_feynman_30(), **({} if args.max_size is None else {"max_size": args.max_size}))
+        count = "found_count"
+    else:
+        res = run_feynman_benchmark()
+        count = "recovered_count"
+    default_gate = 30 if args.mode == "refine" else 0
+    c, n = res["clean_0pct"], res["noisy_1pct"]
+    min_clean = default_gate if args.min_clean is None else args.min_clean
+    min_noisy = default_gate if args.min_noisy is None else args.min_noisy
+    passed = c[count] >= min_clean and n[count] >= min_noisy
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(res, indent=2) + "\n", encoding="utf-8")
-    c = res["clean_0pct"]
-    n = res["noisy_1pct"]
-    print(
-        f"[AI Feynman-30] OK (vocab={res['vocab_size']}) | "
-        f"Clean(0%): {c['recovered_count']}/30 ({c['recovery_rate_pct']}%), mean_R2={c['mean_r2_after']}, "
-        f"max_param_err={c['max_rel_param_err']}, mean_LM={c['mean_lm_iters']} iters ({c['mean_lm_us']} us) | "
-        f"Noisy(1%): {n['recovered_count']}/30 ({n['recovery_rate_pct']}%), mean_R2={n['mean_r2_after']}, "
-        f"max_param_err={n['max_rel_param_err']}"
-    )
-    return 0
+    status = "OK" if passed else "FAILED"
+    if args.mode == "search":
+        print(
+            f"[Feynman-30] Structure search without a network {status}: structure found for "
+            f"{c['found_count']}/30 (clean, required {min_clean}) and {n['found_count']}/30 (1% noise, required {min_noisy})"
+        )
+    else:
+        print(
+            f"[Feynman-30] Constant refinement from the true structure (no model, no search) {status} | "
+            f"Clean(0%): {c['recovered_count']}/30 (required {min_clean}), mean_R2={c['mean_r2_after']}, "
+            f"max_param_err={c['max_rel_param_err']}, mean_LM={c['mean_lm_iters']} iters ({c['mean_lm_us']} us) | "
+            f"Noisy(1%): {n['recovered_count']}/30 (required {min_noisy}), mean_R2={n['mean_r2_after']}, "
+            f"max_param_err={n['max_rel_param_err']}"
+        )
+    return 0 if passed else 1
 
 
 if __name__ == "__main__":
