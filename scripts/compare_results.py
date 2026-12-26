@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compare regenerated benchmark output with the published JSON files.
 
-    python3 scripts/compare_results.py --generated DIR [--only ID ...]
+    python3 scripts/compare_results.py --generated DIR [--only ID ...] [--update]
 
 DIR holds the files named in SOURCES below, as written by scripts/reproduce_paper.sh.  The exit status is
 0 only if every compared file was regenerated and every compared field agrees:
@@ -15,6 +15,9 @@ DIR holds the files named in SOURCES below, as written by scripts/reproduce_pape
 
 A field that is missing on either side is an error, so that a published number cannot outlive the code
 that produced it.  Files listed in NOT_REPRODUCED need a GPU, trained weights or a private dataset.
+
+--update replaces the published values by the regenerated ones after listing the differences.  Use it when
+a change of the code is meant to change a result, and update the text that quotes the numbers as well.
 """
 
 from __future__ import annotations
@@ -150,6 +153,23 @@ def compare(source: Source, generated_dir: Path, published_dir: Path, rtol: floa
     return agreed, failures
 
 
+def update(source: Source, generated_dir: Path, published_dir: Path) -> None:
+    """Write the regenerated section into the published file, keeping sections this program does not write."""
+    target = published_dir / source.published
+    raw = (generated_dir / source.generated).read_text(encoding="utf-8")
+    generated = descend(json.loads(raw), source.generated_path)
+    if not source.published_path and not source.generated_path and not source.not_generated:
+        target.write_text(raw, encoding="utf-8")
+        return
+    whole = json.loads(target.read_text(encoding="utf-8"))
+    section = descend(whole, source.published_path)
+    kept = {k: section[k] for k in source.not_generated if k in section}
+    section.clear()
+    section.update(generated)
+    section.update(kept)
+    target.write_text(json.dumps(whole, indent=2) + "\n", encoding="utf-8")
+
+
 def main(argv: Any = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--generated", type=Path, required=True)
@@ -157,6 +177,7 @@ def main(argv: Any = None) -> int:
     parser.add_argument("--rtol", type=float, default=0.005)
     parser.add_argument("--only", nargs="+", choices=[s.id for s in SOURCES], help="compare only these files")
     parser.add_argument("--max-lines", type=int, default=25, help="differences printed per file")
+    parser.add_argument("--update", action="store_true", help="replace the published values by the regenerated ones")
     args = parser.parse_args(argv)
 
     failed = []
@@ -171,6 +192,10 @@ def main(argv: Any = None) -> int:
             print(f"        ... and {len(failures) - args.max_lines} more")
         if failures:
             failed.append(source.id)
+            if args.update and (args.generated / source.generated).is_file():
+                update(source, args.generated, args.published)
+                print(f"        updated {args.published / source.published}")
+                failed.pop()
     if not args.only:
         print("Not reproduced here:")
         for name, why in NOT_REPRODUCED.items():
@@ -178,7 +203,7 @@ def main(argv: Any = None) -> int:
     if failed:
         print(f"FAIL: regenerated values differ from the published ones: {', '.join(failed)}", file=sys.stderr)
         return 1
-    print("PASS: regenerated values match the published ones")
+    print("Published values updated" if args.update else "PASS: regenerated values match the published ones")
     return 0
 
 

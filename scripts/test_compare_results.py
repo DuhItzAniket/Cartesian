@@ -4,6 +4,7 @@ import contextlib
 import copy
 import io
 import json
+import shutil
 import sys
 import tempfile
 import unittest
@@ -75,6 +76,27 @@ class CompareResults(unittest.TestCase):
         (self.dir / "physics.json").unlink(missing_ok=True)
         self.data["physics"] = None
         self.assertEqual(self.run_compare("physics")[0], 1)
+
+    def test_update_replaces_only_the_regenerated_section(self):
+        published = self.dir / "published"
+        shutil.copytree(RESULTS, published)
+        self.data["feynman"]["clean_0pct"]["recovered_count"] = 29
+        self.data["wave15-gr"]["benchmark_suite"] = "changed"
+        for s in cr.SOURCES:
+            (self.dir / s.generated).write_text(json.dumps(self.data[s.id]))
+        base = ["--generated", str(self.dir), "--published", str(published)]
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(cr.main(base), 1)
+            self.assertEqual(cr.main([*base, "--update"]), 0)
+            self.assertEqual(cr.main(base), 0)
+        new = json.loads((published / "wave13_feynman_prover_workstation.json").read_text())
+        self.assertEqual(new["ai_feynman_30"]["clean_0pct"]["recovered_count"], 29)
+        self.assertIn("lean4_proof_tree_factory_100", new)
+        gr = json.loads((published / "wave15_formal_gr_sharding_bench.json").read_text())
+        self.assertEqual(gr["benchmark_suite"], "changed")
+        self.assertIn("rust_sharded_dataset_100k", gr)
+        self.assertEqual((published / "wave10_physics_geometry_bench.json").read_bytes(),
+                         (RESULTS / "wave10_physics_geometry_bench.json").read_bytes())
 
     def test_times_are_ignored(self):
         self.data["physics"]["quantum_ssfm_1d"]["elapsed_ms"] = 1e9
