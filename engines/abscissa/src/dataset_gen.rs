@@ -1532,8 +1532,9 @@ fn rasterize_implicit(grid: &[Vec<f64>], domain: (f64, f64)) -> Vec<u8> {
         for col in 0..n {
             let (left, right) = (col.saturating_sub(1), (col + 1).min(n - 1));
             let (below, above) = (row.saturating_sub(1), (row + 1).min(n - 1));
-            let dx = (grid[row][right] - grid[row][left]) / (2.0 * pixel);
-            let dy = (grid[above][col] - grid[below][col]) / (2.0 * pixel);
+            // Central differences, one-sided at the border as in `numpy.gradient`.
+            let dx = (grid[row][right] - grid[row][left]) / ((right - left) as f64 * pixel);
+            let dy = (grid[above][col] - grid[below][col]) / ((above - below) as f64 * pixel);
             let distance = grid[row][col].abs() / (dx.hypot(dy) + 1e-6);
             out[(n - 1 - row) * n + col] = ink(distance / (pixel * STROKE));
         }
@@ -1993,6 +1994,12 @@ impl DatasetGenerator {
     ) -> std::io::Result<ShardedExportStats> {
         let num_shards = num_shards.max(1);
         std::fs::create_dir_all(out_dir)?;
+        // An export that fails must not leave the manifest of an earlier one beside its shards.
+        let manifest_path = out_dir.join("manifest.json");
+        match std::fs::remove_file(&manifest_path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+            _ => {}
+        }
         let start = std::time::Instant::now();
         let mut stream = RecordStream::new(&self.config, options);
         let mut shards = Vec::with_capacity(num_shards);
@@ -2028,10 +2035,7 @@ impl DatasetGenerator {
         }
         let total_bytes = shards.iter().map(|s| s.size_bytes).sum();
         let totals = ExportStats::new(&stream, total_bytes, start.elapsed().as_secs_f64());
-        std::fs::write(
-            out_dir.join("manifest.json"),
-            manifest_json(&self.config, options, &totals, &shards),
-        )?;
+        std::fs::write(&manifest_path, manifest_json(&self.config, options, &totals, &shards))?;
         Ok(ShardedExportStats { totals, shards })
     }
 }
@@ -2574,7 +2578,42 @@ mod tests {
             domain_max: 1e7 + 1.0,
             ..DatasetGenConfig::default()
         };
-        let result = DatasetGenerator::new(config).export_jsonl_dataset(3, &mut Vec::new());
-        assert!(result.is_err());
+        let mut generator = DatasetGenerator::new(config);
+        assert!(generator.export_jsonl_dataset(3, &mut Vec::new()).is_err());
+        // A failed export leaves no manifest, not even one from an earlier export.
+        let dir = std::env::temp_dir().join(format!("cartesian_failed_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("manifest.json"), "{}").unwrap();
+        assert!(generator.export_sharded_dataset(3, 1, &dir).is_err());
+        assert!(!dir.join("manifest.json").exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn implicit_image_has_uniform_stroke_up_to_the_border() {
+        // Axis-parallel lines through the outermost cells and, for comparison, through the middle
+        // of the image, each 0.4 cells from the nearest cell centres.
+        let domain = (-4.0, 4.0);
+        let pixel = 8.0 / RASTER_SIZE as f64;
+        let line = |axis: &str, c: f64| {
+            let f = Expr::sub(Expr::var(axis), Expr::num(c));
+            let tape = Tape::compile(&f, &["x", "y"]);
+            rasterize_implicit(&sample_grid(&tape, &cell_centres(domain, RASTER_SIZE)).unwrap(), domain)
+        };
+        let n = RASTER_SIZE;
+        let (edge, middle) = (4.0 - 0.9 * pixel, -0.9 * pixel);
+        let (top, centre) = (line("y", edge), line("y", middle));
+        let bottom = line("y", -edge);
+        for k in 0..2 {
+            assert!(top[k * n] > 100);
+            assert_eq!(top[k * n], centre[(32 + k) * n]);
+            assert_eq!(bottom[(n - 1 - k) * n], top[k * n]);
+        }
+        let (right, centre) = (line("x", edge), line("x", middle));
+        let left = line("x", -edge);
+        for k in 0..2 {
+            assert_eq!(right[n - 1 - k], centre[n / 2 - 1 - k]);
+            assert_eq!(left[k], right[n - 1 - k]);
+        }
     }
 }
