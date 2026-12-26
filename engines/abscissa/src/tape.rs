@@ -1095,7 +1095,8 @@ const MAX_UNROLLED_POWER: i64 = 1024;
 /// Error model: the accuracy requirements of the WGSL specification for `f32`. Addition,
 /// subtraction and multiplication are off by less than 1 ulp (either neighbour may be returned),
 /// division by at most 2.5 ulp, `exp` by `3 + 2|x|` ulp, `log` by 3 ulp or 2^-21, `sin` and `cos`
-/// by 2^-11 on `[-pi, pi]`, and `sqrt` is derived from `1 / inverseSqrt(x)`. Subnormals may be
+/// by 2^-11 on `[-pi, pi]`, and `sqrt` is that of `1 / inverseSqrt(x)`, which excludes zero.
+/// Subnormals may be
 /// flushed to zero, and results are unspecified once an overflow, infinity or NaN occurs. The
 /// widening constants exceed these errors by at least the rounding of the widening itself, and
 /// operands are clamped so that no operation can overflow.
@@ -1180,10 +1181,11 @@ fn iv_div(a: vec2<f32>, b: vec2<f32>) -> vec2<f32> {
 }
 
 fn iv_sqrt(a: vec2<f32>) -> vec2<f32> {
-    let c = clamp(a, vec2<f32>(0.0f, 0.0f), vec2<f32>(IV_BIG, IV_BIG));
+    let c = clamp(a, vec2<f32>(1.0e-30f, 1.0e-30f), vec2<f32>(IV_BIG, IV_BIG));
     let s = iv_widen(sqrt(c), 10.0f);
-    let r = vec2<f32>(max(0.0f, s.x), select(s.y, IV_INF, a.y > IV_BIG));
-    return select(iv_all(), r, a.y >= 0.0f);
+    let lo = select(max(0.0f, s.x), 0.0f, a.x < 1.0e-30f);
+    let hi = select(s.y, IV_INF, a.y > IV_BIG);
+    return select(iv_all(), vec2<f32>(lo, hi), a.y >= 0.0f);
 }
 
 fn iv_exp(a: vec2<f32>) -> vec2<f32> {
