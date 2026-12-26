@@ -1,5 +1,8 @@
 #pragma once
 
+#include "cartesian/cfl.hpp"
+#include "cartesian/numerics.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -52,7 +55,7 @@ public:
         if (cfg_.nx < 2 || cfg_.ny < 2) {
             throw std::invalid_argument("Heat2DSolver requires nx >= 2 and ny >= 2");
         }
-        if (!(cfg_.lx > 0.0) || !(cfg_.ly > 0.0) || !(cfg_.diffusivity > 0.0)) {
+        if (!cfl::positive(cfg_.lx) || !cfl::positive(cfg_.ly) || !cfl::positive(cfg_.diffusivity)) {
             throw std::invalid_argument("Heat2DSolver requires positive lx, ly, and diffusivity");
         }
     }
@@ -66,11 +69,11 @@ public:
 
     /// Strict 2D explicit diffusion stability bound: dt <= 1 / (2 D (1/dx^2 + 1/dy^2)).
     [[nodiscard]] double max_stable_dt() const noexcept {
-        return 1.0 / (2.0 * cfg_.diffusivity * (inv_dx2_ + inv_dy2_));
+        return cfl::heat2d(dx_, dy_, cfg_.diffusivity);
     }
 
     [[nodiscard]] bool is_stable(double dt) const noexcept {
-        return (dt > 0.0) && std::isfinite(dt) && (dt <= max_stable_dt() + 1e-15);
+        return cfl::accepts(dt, max_stable_dt(), false);
     }
 
     /// Analytical manufactured solution for Dirichlet Fourier mode (kx, ky) at (x, y, t):
@@ -124,7 +127,7 @@ public:
                 const double x = static_cast<double>(i) * dx_;
                 const double err = std::abs(row[i] - exact_fourier_mode(kx, ky, x, y, time_));
                 sum_sq += err * err;
-                max_err = std::max(max_err, err);
+                max_err = nan_max(max_err, err);
             }
         }
         return {std::sqrt(sum_sq * dx_ * dy_), max_err};
@@ -203,8 +206,9 @@ public:
         if (nx_ < 4 || ny_ < 4) {
             throw std::invalid_argument("GrayScott2DSolver requires nx >= 4 and ny >= 4");
         }
-        if (!(cfg_.dx > 0.0) || !(cfg_.du > 0.0) || !(cfg_.dv > 0.0)) {
-            throw std::invalid_argument("GrayScott2DSolver requires positive dx, du, dv");
+        if (!cfl::positive(cfg_.dx) || !cfl::positive(cfg_.du) || !cfl::positive(cfg_.dv) || !cfl::non_negative(cfg_.feed) ||
+            !cfl::non_negative(cfg_.kill)) {
+            throw std::invalid_argument("GrayScott2DSolver requires finite positive dx, du, dv and non-negative feed, kill");
         }
     }
 
@@ -216,10 +220,26 @@ public:
     [[nodiscard]] std::span<const double> u_field() const noexcept { return u_; }
     [[nodiscard]] std::span<const double> v_field() const noexcept { return v_; }
 
-    /// Explicit 2D diffusion stability bound for the faster diffusing species.
+    /// Forward-Euler limit dt <= 2 / max over cells of the Gershgorin bound on the operator linearized
+    /// about the current state (cfl::gray_scott2d). It includes the feed, kill and reaction rates: the
+    /// diffusion-only limit 1 / (4 max(D_u, D_v) / dx^2) is slightly too large and lets the checkerboard mode
+    /// grow. NaN if the field is not finite.
     [[nodiscard]] double max_stable_dt() const noexcept {
-        return 1.0 / (4.0 * std::max(cfg_.du, cfg_.dv) * inv_dx2_);
+        double reaction = 0.0;
+        double poison = 0.0;
+        for (size_t k = 0; k < u_.size(); ++k) {
+            const double r = v_[k] * v_[k] + 2.0 * std::abs(u_[k] * v_[k]);
+            reaction = (r > reaction) ? r : reaction;
+            poison += r - r;
+        }
+        if (poison != poison) {
+            return cfl::kInvalid;
+        }
+        // gray_scott2d depends on (u, v) only through v^2 + 2|uv|; (0, sqrt(r)) represents the worst cell.
+        return cfl::gray_scott2d(cfg_.dx, cfg_.du, cfg_.dv, cfg_.feed, cfg_.kill, 0.0, std::sqrt(reaction));
     }
+
+    [[nodiscard]] bool is_stable(double dt) const noexcept { return cfl::accepts(dt, max_stable_dt(), false); }
 
     /// Seed a deterministic central square + asymmetric perturbation to trigger pattern formation.
     void seed_central_square(size_t half_width = 4) noexcept {
@@ -238,19 +258,18 @@ public:
         steps_ = 0;
     }
 
+    /// One forward-Euler step; throws std::invalid_argument, leaving the state unchanged, if dt is unstable.
     void step(double dt) {
-        if (!(dt > 0.0) || dt > max_stable_dt()) {
-            throw std::invalid_argument("GrayScott2DSolver::step violated explicit 2D diffusion stability limit");
+        if (!is_stable(dt)) {
+            throw std::invalid_argument("GrayScott2DSolver: dt violates the explicit reaction-diffusion stability limit");
         }
         step_unchecked(dt);
     }
 
-    [[nodiscard]] GrayScott2DSummary evolve(double dt, uint64_t steps) {
-        if (!(dt > 0.0) || dt > max_stable_dt()) {
-            throw std::invalid_argument("GrayScott2DSolver::evolve violated explicit 2D diffusion stability limit");
-        }
+    /// Take `steps` steps, checking the state-dependent limit before each one.
+    GrayScott2DSummary evolve(double dt, uint64_t steps) {
         for (uint64_t s = 0; s < steps; ++s) {
-            step_unchecked(dt);
+            step(dt);
         }
         return diagnostics();
     }
@@ -261,10 +280,10 @@ public:
         double v_sum = 0.0;
         const size_t n = u_.size();
         for (size_t k = 0; k < n; ++k) {
-            u_min = std::min(u_min, u_[k]);
-            u_max = std::max(u_max, u_[k]);
-            v_min = std::min(v_min, v_[k]);
-            v_max = std::max(v_max, v_[k]);
+            u_min = nan_min(u_min, u_[k]);
+            u_max = nan_max(u_max, u_[k]);
+            v_min = nan_min(v_min, v_[k]);
+            v_max = nan_max(v_max, v_[k]);
             v_sum += v_[k];
         }
         const double v_mean = v_sum / static_cast<double>(n);

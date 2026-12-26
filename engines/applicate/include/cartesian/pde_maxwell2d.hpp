@@ -1,5 +1,8 @@
 #pragma once
 
+#include "cartesian/cfl.hpp"
+#include "cartesian/numerics.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -46,7 +49,7 @@ struct Maxwell2DSummary {
 /// Uses synchronized half-step H / full-step E / half-step H leapfrog (equivalent to
 /// classical Yee FDTD at half-integer magnetic steps while exposing synchronized (E^n, H^n)
 /// at integer times). Discrete curl operators satisfy exact skew-adjointness C_H = C_E^T,
-/// guaranteeing machine-precision conservation of the exact Yee shadow electromagnetic energy
+/// so the scheme conserves, up to rounding, the Yee shadow electromagnetic energy
 ///   U_shadow(E, H) = dx*dy * [ 0.5*eps*||E||^2 + 0.5*mu*||H||^2 - (dt^2 / (8*mu))*||C_E E||^2 ]
 /// whenever the 2D Courant stability condition c * dt * sqrt(1/dx^2 + 1/dy^2) < 1 holds.
 class MaxwellYee2D {
@@ -72,10 +75,10 @@ public:
         if (nx_ < 2 || ny_ < 2) {
             throw std::invalid_argument("MaxwellYee2D requires nx >= 2 and ny >= 2");
         }
-        if (!(cfg_.lx > 0.0) || !(cfg_.ly > 0.0)) {
+        if (!cfl::positive(cfg_.lx) || !cfl::positive(cfg_.ly)) {
             throw std::invalid_argument("MaxwellYee2D requires positive domain dimensions lx, ly");
         }
-        if (!(cfg_.epsilon > 0.0) || !(cfg_.mu > 0.0)) {
+        if (!cfl::positive(cfg_.epsilon) || !cfl::positive(cfg_.mu)) {
             throw std::invalid_argument("MaxwellYee2D requires positive permittivity and permeability");
         }
     }
@@ -209,15 +212,15 @@ public:
         for (uint64_t s = 0; s < steps; ++s) {
             step_unchecked(dt);
             if ((s & 15ULL) == 0 || s + 1 == steps) {
-                max_u_drift = std::max(max_u_drift, std::abs(electromagnetic_energy() - u0));
-                max_s_drift = std::max(max_s_drift, std::abs(exact_yee_shadow_energy(dt) - s0));
+                max_u_drift = nan_max(max_u_drift, std::abs(electromagnetic_energy() - u0));
+                max_s_drift = nan_max(max_s_drift, std::abs(exact_yee_shadow_energy(dt) - s0));
             }
         }
 
         const double uf = electromagnetic_energy();
         const double sf = exact_yee_shadow_energy(dt);
-        max_u_drift = std::max(max_u_drift, std::abs(uf - u0));
-        max_s_drift = std::max(max_s_drift, std::abs(sf - s0));
+        max_u_drift = nan_max(max_u_drift, std::abs(uf - u0));
+        max_s_drift = nan_max(max_s_drift, std::abs(sf - s0));
 
         return Maxwell2DSummary{
             .final_time = time_,
@@ -252,7 +255,7 @@ public:
 
     /// Exact modified (shadow) Yee leapfrog electromagnetic energy functional:
     ///   U_shadow(E, H) = U(E, H) - (dt^2 / (8 * mu)) * dx * dy * ||C_E E||^2.
-    /// Conserved to machine precision (~1e-15) at every integer time step!
+    /// The scheme conserves this functional exactly, so its drift measures rounding only, not accuracy.
     [[nodiscard]] double exact_yee_shadow_energy(double dt) const noexcept {
         const double u_phys = electromagnetic_energy();
         double curl_e_sq = 0.0;

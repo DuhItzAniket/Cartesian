@@ -1,3 +1,17 @@
+// Parameter sweep of the in-house PDE solvers on single analytic eigenmodes (4 solvers x 6 settings, 64^2).
+//
+// Each setting starts one solver from an exact eigenmode and compares with the closed-form solution. The sweep
+// uses no PDEBench data, compares with no external baseline and involves no learned model. Reading the output:
+//   - Klein-Gordon and Maxwell shadow-energy drift measures rounding, because the schemes conserve the shadow
+//     energy exactly; the accuracy figures are rel_disp_error and rel_freq_error.
+//   - The Navier-Stokes rows use the stationary Taylor-Green vortex, whose advection term is zero. They verify
+//     diffusion only, which is why the error falls as Re grows. test_pde.cpp verifies advection.
+//   - ns2d max_divergence is zero by construction up to rounding.
+//
+// Built as `bench_solver_sweep` and also under its former name `bench_pdebench_ood`, which
+// scripts/reproduce_paper.sh calls.
+
+#include "cartesian/numerics.hpp"
 #include "cartesian/pde_maxwell2d.hpp"
 #include "cartesian/pde_ns2d.hpp"
 #include "cartesian/pde_rd2d.hpp"
@@ -65,9 +79,9 @@ int main(int argc, char** argv) {
     using namespace cartesian::applicate;
 
     // ------------------------------------------------------------------------
-    // 1. 2D Heat Diffusion OOD Regimes: D in {0.005, 0.01, 0.025, 0.05, 0.1, 0.2}
+    // 1. 2D heat equation, mode (1,1): D in {0.005, 0.01, 0.025, 0.05, 0.1, 0.2}
     // ------------------------------------------------------------------------
-    struct HeatOodRow {
+    struct HeatRow {
         double diffusivity = 0.0;
         uint64_t steps = 0;
         double rel_l2_error = 0.0;
@@ -76,7 +90,7 @@ int main(int argc, char** argv) {
         double m_cell_ups = 0.0;
     };
     constexpr std::array<double, 6> kHeatDs = {0.005, 0.01, 0.025, 0.05, 0.1, 0.2};
-    std::vector<HeatOodRow> heat_rows;
+    std::vector<HeatRow> heat_rows;
     double heat_max_rel_l2 = 0.0;
     double heat_peak_mcups = 0.0;
 
@@ -99,15 +113,15 @@ int main(int argc, char** argv) {
         const double rel_l2 = l2 / exact_l2;
         const double mcups = (static_cast<double>((N - 1) * (N - 1) * steps) / (ms * 1e-3)) / 1e6;
 
-        heat_max_rel_l2 = std::max(heat_max_rel_l2, rel_l2);
+        heat_max_rel_l2 = nan_max(heat_max_rel_l2, rel_l2);
         heat_peak_mcups = std::max(heat_peak_mcups, mcups);
-        heat_rows.push_back(HeatOodRow{D, steps, rel_l2, linf, ms, mcups});
+        heat_rows.push_back(HeatRow{D, steps, rel_l2, linf, ms, mcups});
     }
 
     // ------------------------------------------------------------------------
-    // 2. 2D Klein-Gordon OOD Regimes: m in {0.1, 0.25, 0.75, 1.5, 2.5, 4.0}
+    // 2. 2D Klein-Gordon, standing mode (2,1): m in {0.1, 0.25, 0.75, 1.5, 2.5, 4.0}
     // ------------------------------------------------------------------------
-    struct KgOodRow {
+    struct KgRow {
         double mass = 0.0;
         double rel_shadow_drift = 0.0;
         double rel_disp_err = 0.0;
@@ -116,7 +130,7 @@ int main(int argc, char** argv) {
         double m_cell_ups = 0.0;
     };
     constexpr std::array<double, 6> kKgMasses = {0.1, 0.25, 0.75, 1.5, 2.5, 4.0};
-    std::vector<KgOodRow> kg_rows;
+    std::vector<KgRow> kg_rows;
     double kg_max_shadow = 0.0;
     double kg_max_disp = 0.0;
     double kg_peak_mcups = 0.0;
@@ -154,22 +168,22 @@ int main(int argc, char** argv) {
             const double y = static_cast<double>(j) * kg.dy();
             for (size_t i = 0; i < kg.nx(); ++i) {
                 const double x = static_cast<double>(i) * kg.dx();
-                max_mode = std::max(max_mode, std::abs(kg.u(i, j) - std::cos(kx * x) * std::cos(ky * y) * cos_wt));
+                max_mode = nan_max(max_mode, std::abs(kg.u(i, j) - std::cos(kx * x) * std::cos(ky * y) * cos_wt));
             }
         }
         const double rel_sh = res.max_shadow_energy_drift / res.initial_shadow_energy;
         const double mcups = (static_cast<double>(N * N * steps) / (ms * 1e-3)) / 1e6;
 
-        kg_max_shadow = std::max(kg_max_shadow, rel_sh);
-        kg_max_disp = std::max(kg_max_disp, rel_disp);
+        kg_max_shadow = nan_max(kg_max_shadow, rel_sh);
+        kg_max_disp = nan_max(kg_max_disp, rel_disp);
         kg_peak_mcups = std::max(kg_peak_mcups, mcups);
-        kg_rows.push_back(KgOodRow{m, rel_sh, rel_disp, max_mode, ms, mcups});
+        kg_rows.push_back(KgRow{m, rel_sh, rel_disp, max_mode, ms, mcups});
     }
 
     // ------------------------------------------------------------------------
-    // 3. 2D TMz Maxwell Yee PEC Cavity OOD Modes: (1,1)..(3,2)
+    // 3. 2D TMz Maxwell Yee PEC cavity modes (1,1)..(3,2)
     // ------------------------------------------------------------------------
-    struct MxOodRow {
+    struct MxRow {
         int mx = 0;
         int my = 0;
         double rel_shadow_drift = 0.0;
@@ -179,7 +193,7 @@ int main(int argc, char** argv) {
         double m_cell_ups = 0.0;
     };
     constexpr std::array<std::pair<int, int>, 6> kMxModes = {{{1, 1}, {1, 2}, {2, 1}, {2, 2}, {3, 1}, {3, 2}}};
-    std::vector<MxOodRow> mx_rows;
+    std::vector<MxRow> mx_rows;
     double mx_max_shadow = 0.0;
     double mx_max_freq = 0.0;
     double mx_peak_mcups = 0.0;
@@ -208,22 +222,22 @@ int main(int argc, char** argv) {
             const double y = static_cast<double>(j) * cav.dy();
             for (size_t i = 0; i < cav.ez_nx(); ++i) {
                 const double x = static_cast<double>(i) * cav.dx();
-                max_mode = std::max(max_mode, std::abs(cav.ez(i, j) - std::sin(kx * x) * std::sin(ky * y) * cos_wt));
+                max_mode = nan_max(max_mode, std::abs(cav.ez(i, j) - std::sin(kx * x) * std::sin(ky * y) * cos_wt));
             }
         }
         const double rel_sh = res.max_shadow_energy_drift / res.initial_shadow_energy;
         const double mcups = (static_cast<double>(N * N * steps) / (ms * 1e-3)) / 1e6;
 
-        mx_max_shadow = std::max(mx_max_shadow, rel_sh);
-        mx_max_freq = std::max(mx_max_freq, rel_freq);
+        mx_max_shadow = nan_max(mx_max_shadow, rel_sh);
+        mx_max_freq = nan_max(mx_max_freq, rel_freq);
         mx_peak_mcups = std::max(mx_peak_mcups, mcups);
-        mx_rows.push_back(MxOodRow{mx, my, rel_sh, rel_freq, max_mode, ms, mcups});
+        mx_rows.push_back(MxRow{mx, my, rel_sh, rel_freq, max_mode, ms, mcups});
     }
 
     // ------------------------------------------------------------------------
-    // 4. 2D Incompressible Navier-Stokes Taylor-Green OOD Regimes: Re in {5..200}
+    // 4. 2D Navier-Stokes, stationary Taylor-Green vortex: 1/nu in {5..200}
     // ------------------------------------------------------------------------
-    struct NsOodRow {
+    struct NsRow {
         double viscosity = 0.0;
         double reynolds = 0.0;
         double rel_l2_error = 0.0;
@@ -233,7 +247,7 @@ int main(int argc, char** argv) {
         double m_cell_ups = 0.0;
     };
     constexpr std::array<double, 6> kNsNus = {0.005, 0.01, 0.02, 0.05, 0.1, 0.2};
-    std::vector<NsOodRow> ns_rows;
+    std::vector<NsRow> ns_rows;
     double ns_max_rel_l2 = 0.0;
     double ns_max_z_err = 0.0;
     double ns_max_div = 0.0;
@@ -260,11 +274,11 @@ int main(int argc, char** argv) {
         const double z_rel = std::abs(res.final_enstrophy - z_ex) / z_ex;
         const double mcups = (static_cast<double>(N * N * steps) / (ms * 1e-3)) / 1e6;
 
-        ns_max_rel_l2 = std::max(ns_max_rel_l2, rel_l2);
-        ns_max_z_err = std::max(ns_max_z_err, z_rel);
-        ns_max_div = std::max(ns_max_div, res.max_divergence);
+        ns_max_rel_l2 = nan_max(ns_max_rel_l2, rel_l2);
+        ns_max_z_err = nan_max(ns_max_z_err, z_rel);
+        ns_max_div = nan_max(ns_max_div, res.max_divergence);
         ns_peak_mcups = std::max(ns_peak_mcups, mcups);
-        ns_rows.push_back(NsOodRow{nu, 1.0 / nu, rel_l2, z_rel, res.max_divergence, ms, mcups});
+        ns_rows.push_back(NsRow{nu, 1.0 / nu, rel_l2, z_rel, res.max_divergence, ms, mcups});
     }
 
     // ------------------------------------------------------------------------
@@ -278,8 +292,10 @@ int main(int argc, char** argv) {
 
     out << "{\n";
     out << "  \"benchmark_suite\": \"cartesian_wave13_community_benchmarks\",\n";
-    out << "  \"pdebench_ood_24_regimes\": {\n";
-    out << "    \"total_regimes\": 24,\n";
+    out << "  \"solver_sweep_24_settings\": {\n";
+    out << "    \"description\": \"In-house solvers on single analytic eigenmodes; no PDEBench data, external baseline or learned model\",\n";
+    out << "    \"ns2d_note\": \"Stationary Taylor-Green vortex: the advection term is identically zero, so these rows verify diffusion only\",\n";
+    out << "    \"total_settings\": 24,\n";
     out << "    \"summary\": {\n";
     out << "      \"heat2d_max_rel_l2_error\": " << json_num(heat_max_rel_l2) << ",\n";
     out << "      \"heat2d_peak_m_cell_updates_per_sec\": " << json_num(heat_peak_mcups) << ",\n";
@@ -295,7 +311,7 @@ int main(int argc, char** argv) {
     out << "      \"ns2d_peak_m_cell_updates_per_sec\": " << json_num(ns_peak_mcups) << "\n";
     out << "    },\n";
 
-    out << "    \"heat2d_regimes\": [\n";
+    out << "    \"heat2d_settings\": [\n";
     for (size_t i = 0; i < heat_rows.size(); ++i) {
         const auto& r = heat_rows[i];
         out << "      {\"D\": " << json_num(r.diffusivity)
@@ -308,7 +324,7 @@ int main(int argc, char** argv) {
     }
     out << "    ],\n";
 
-    out << "    \"klein_gordon_regimes\": [\n";
+    out << "    \"klein_gordon_settings\": [\n";
     for (size_t i = 0; i < kg_rows.size(); ++i) {
         const auto& r = kg_rows[i];
         out << "      {\"mass\": " << json_num(r.mass)
@@ -321,7 +337,7 @@ int main(int argc, char** argv) {
     }
     out << "    ],\n";
 
-    out << "    \"maxwell_yee_regimes\": [\n";
+    out << "    \"maxwell_yee_settings\": [\n";
     for (size_t i = 0; i < mx_rows.size(); ++i) {
         const auto& r = mx_rows[i];
         out << "      {\"mode\": [" << r.mx << ", " << r.my << "]"
@@ -334,7 +350,7 @@ int main(int argc, char** argv) {
     }
     out << "    ],\n";
 
-    out << "    \"navier_stokes_2d_regimes\": [\n";
+    out << "    \"navier_stokes_2d_settings\": [\n";
     for (size_t i = 0; i < ns_rows.size(); ++i) {
         const auto& r = ns_rows[i];
         out << "      {\"nu\": " << json_num(r.viscosity)
@@ -358,8 +374,8 @@ int main(int argc, char** argv) {
     out << "\n}\n";
     out.close();
 
-    std::cout << "[Wave 13A PDEBench-OOD] Wrote " << out_path
-              << " | 24 regimes: Heat max_rel_L2=" << heat_max_rel_l2
+    std::cout << "[Solver sweep, 24 analytic settings] Wrote " << out_path
+              << " | Heat max_rel_L2=" << heat_max_rel_l2
               << " (" << heat_peak_mcups << " M/s)"
               << " | KG max_shadow=" << kg_max_shadow << " (" << kg_peak_mcups << " M/s)"
               << " | Maxwell max_shadow=" << mx_max_shadow << " (" << mx_peak_mcups << " M/s)"
