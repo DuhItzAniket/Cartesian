@@ -11,6 +11,7 @@
 // Built as `bench_solver_sweep` and also under its former name `bench_pdebench_ood`, which
 // scripts/reproduce_paper.sh calls.
 
+#include "cartesian/numerics.hpp"
 #include "cartesian/pde_maxwell2d.hpp"
 #include "cartesian/pde_ns2d.hpp"
 #include "cartesian/pde_rd2d.hpp"
@@ -112,7 +113,7 @@ int main(int argc, char** argv) {
         const double rel_l2 = l2 / exact_l2;
         const double mcups = (static_cast<double>((N - 1) * (N - 1) * steps) / (ms * 1e-3)) / 1e6;
 
-        heat_max_rel_l2 = std::max(heat_max_rel_l2, rel_l2);
+        heat_max_rel_l2 = nan_max(heat_max_rel_l2, rel_l2);
         heat_peak_mcups = std::max(heat_peak_mcups, mcups);
         heat_rows.push_back(HeatRow{D, steps, rel_l2, linf, ms, mcups});
     }
@@ -167,14 +168,14 @@ int main(int argc, char** argv) {
             const double y = static_cast<double>(j) * kg.dy();
             for (size_t i = 0; i < kg.nx(); ++i) {
                 const double x = static_cast<double>(i) * kg.dx();
-                max_mode = std::max(max_mode, std::abs(kg.u(i, j) - std::cos(kx * x) * std::cos(ky * y) * cos_wt));
+                max_mode = nan_max(max_mode, std::abs(kg.u(i, j) - std::cos(kx * x) * std::cos(ky * y) * cos_wt));
             }
         }
         const double rel_sh = res.max_shadow_energy_drift / res.initial_shadow_energy;
         const double mcups = (static_cast<double>(N * N * steps) / (ms * 1e-3)) / 1e6;
 
-        kg_max_shadow = std::max(kg_max_shadow, rel_sh);
-        kg_max_disp = std::max(kg_max_disp, rel_disp);
+        kg_max_shadow = nan_max(kg_max_shadow, rel_sh);
+        kg_max_disp = nan_max(kg_max_disp, rel_disp);
         kg_peak_mcups = std::max(kg_peak_mcups, mcups);
         kg_rows.push_back(KgRow{m, rel_sh, rel_disp, max_mode, ms, mcups});
     }
@@ -221,14 +222,14 @@ int main(int argc, char** argv) {
             const double y = static_cast<double>(j) * cav.dy();
             for (size_t i = 0; i < cav.ez_nx(); ++i) {
                 const double x = static_cast<double>(i) * cav.dx();
-                max_mode = std::max(max_mode, std::abs(cav.ez(i, j) - std::sin(kx * x) * std::sin(ky * y) * cos_wt));
+                max_mode = nan_max(max_mode, std::abs(cav.ez(i, j) - std::sin(kx * x) * std::sin(ky * y) * cos_wt));
             }
         }
         const double rel_sh = res.max_shadow_energy_drift / res.initial_shadow_energy;
         const double mcups = (static_cast<double>(N * N * steps) / (ms * 1e-3)) / 1e6;
 
-        mx_max_shadow = std::max(mx_max_shadow, rel_sh);
-        mx_max_freq = std::max(mx_max_freq, rel_freq);
+        mx_max_shadow = nan_max(mx_max_shadow, rel_sh);
+        mx_max_freq = nan_max(mx_max_freq, rel_freq);
         mx_peak_mcups = std::max(mx_peak_mcups, mcups);
         mx_rows.push_back(MxRow{mx, my, rel_sh, rel_freq, max_mode, ms, mcups});
     }
@@ -273,9 +274,9 @@ int main(int argc, char** argv) {
         const double z_rel = std::abs(res.final_enstrophy - z_ex) / z_ex;
         const double mcups = (static_cast<double>(N * N * steps) / (ms * 1e-3)) / 1e6;
 
-        ns_max_rel_l2 = std::max(ns_max_rel_l2, rel_l2);
-        ns_max_z_err = std::max(ns_max_z_err, z_rel);
-        ns_max_div = std::max(ns_max_div, res.max_divergence);
+        ns_max_rel_l2 = nan_max(ns_max_rel_l2, rel_l2);
+        ns_max_z_err = nan_max(ns_max_z_err, z_rel);
+        ns_max_div = nan_max(ns_max_div, res.max_divergence);
         ns_peak_mcups = std::max(ns_peak_mcups, mcups);
         ns_rows.push_back(NsRow{nu, 1.0 / nu, rel_l2, z_rel, res.max_divergence, ms, mcups});
     }

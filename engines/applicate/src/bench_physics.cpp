@@ -3,6 +3,7 @@
 #include "cartesian/implicate_rt.hpp"
 #include "cartesian/kerr_geodesic.hpp"
 #include "cartesian/mesh_export.hpp"
+#include "cartesian/numerics.hpp"
 #include "cartesian/pde_maxwell2d.hpp"
 #include "cartesian/pde_quantum.hpp"
 #include "cartesian/pde_wave2d.hpp"
@@ -56,7 +57,7 @@ IntegratorRun run_explicit_euler(double q0, double p0, double dt, uint64_t steps
         q += dt * dq;
         p += dt * dp;
         if ((s & 63ULL) == 0 || s + 1 == steps) {
-            max_drift = std::max(max_drift, std::abs(pendulum_energy(q, p) - e0));
+            max_drift = cartesian::applicate::nan_max(max_drift, std::abs(pendulum_energy(q, p) - e0));
         }
     }
 
@@ -64,7 +65,7 @@ IntegratorRun run_explicit_euler(double q0, double p0, double dt, uint64_t steps
     const double elapsed_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
     const double ef = pendulum_energy(q, p);
     const double final_drift = std::abs(ef - e0);
-    max_drift = std::max(max_drift, final_drift);
+    max_drift = cartesian::applicate::nan_max(max_drift, final_drift);
 
     return IntegratorRun{
         .dt = dt,
@@ -91,7 +92,7 @@ IntegratorRun run_stormer_verlet(double q0, double p0, double dt, uint64_t steps
         q += dt * p;
         p -= half_dt * std::sin(q);
         if ((s & 63ULL) == 0 || s + 1 == steps) {
-            max_drift = std::max(max_drift, std::abs(pendulum_energy(q, p) - e0));
+            max_drift = cartesian::applicate::nan_max(max_drift, std::abs(pendulum_energy(q, p) - e0));
         }
     }
 
@@ -99,7 +100,7 @@ IntegratorRun run_stormer_verlet(double q0, double p0, double dt, uint64_t steps
     const double elapsed_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
     const double ef = pendulum_energy(q, p);
     const double final_drift = std::abs(ef - e0);
-    max_drift = std::max(max_drift, final_drift);
+    max_drift = cartesian::applicate::nan_max(max_drift, final_drift);
 
     return IntegratorRun{
         .dt = dt,
@@ -139,7 +140,7 @@ IntegratorRun run_rk4(double q0, double p0, double dt, uint64_t steps) noexcept 
         p += dt6 * (k1p + 2.0 * k2p + 2.0 * k3p + k4p);
 
         if ((s & 63ULL) == 0 || s + 1 == steps) {
-            max_drift = std::max(max_drift, std::abs(pendulum_energy(q, p) - e0));
+            max_drift = cartesian::applicate::nan_max(max_drift, std::abs(pendulum_energy(q, p) - e0));
         }
     }
 
@@ -147,7 +148,7 @@ IntegratorRun run_rk4(double q0, double p0, double dt, uint64_t steps) noexcept 
     const double elapsed_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
     const double ef = pendulum_energy(q, p);
     const double final_drift = std::abs(ef - e0);
-    max_drift = std::max(max_drift, final_drift);
+    max_drift = cartesian::applicate::nan_max(max_drift, final_drift);
 
     return IntegratorRun{
         .dt = dt,
@@ -184,7 +185,7 @@ IntegratorRun run_yoshida4_direct(double q0, double p0, double dt, uint64_t step
         q += c[3] * dt * p;
 
         if ((s & 63ULL) == 0 || s + 1 == steps) {
-            max_drift = std::max(max_drift, std::abs(pendulum_energy(q, p) - e0));
+            max_drift = cartesian::applicate::nan_max(max_drift, std::abs(pendulum_energy(q, p) - e0));
         }
     }
 
@@ -192,7 +193,7 @@ IntegratorRun run_yoshida4_direct(double q0, double p0, double dt, uint64_t step
     const double elapsed_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
     const double ef = pendulum_energy(q, p);
     const double final_drift = std::abs(ef - e0);
-    max_drift = std::max(max_drift, final_drift);
+    max_drift = cartesian::applicate::nan_max(max_drift, final_drift);
 
     return IntegratorRun{
         .dt = dt,
@@ -355,7 +356,7 @@ int main(int argc, char** argv) {
         const double y = static_cast<double>(j) * kg.dy();
         for (size_t i = 0; i < kg.nx(); ++i) {
             const double x = static_cast<double>(i) * kg.dx();
-            kg_max_mode_err = std::max(
+            kg_max_mode_err = cartesian::applicate::nan_max(
                 kg_max_mode_err,
                 std::abs(kg.u(i, j) - std::cos(kg_kx * x) * std::cos(kg_ky * y) * kg_cos_wt));
         }
@@ -500,7 +501,7 @@ int main(int argc, char** argv) {
         const double y = static_cast<double>(j) * mx_cav.dy();
         for (size_t i = 0; i < mx_cav.ez_nx(); ++i) {
             const double x = static_cast<double>(i) * mx_cav.dx();
-            mx_max_mode_err = std::max(
+            mx_max_mode_err = cartesian::applicate::nan_max(
                 mx_max_mode_err,
                 std::abs(mx_cav.ez(i, j) - std::sin(mx_kx * x) * std::sin(mx_ky * y) * mx_cos_wt));
         }
@@ -595,7 +596,7 @@ int main(int argc, char** argv) {
         const auto& v = sp_mesh.vertices[i];
         const auto& n = sp_mesh.normals[i];
         const double in[3] = {v.x, v.y, v.z};
-        sp_max_f = std::max(sp_max_f, std::abs(eval_scalar(sp_tape, in)));
+        sp_max_f = cartesian::applicate::nan_max(sp_max_f, std::abs(eval_scalar(sp_tape, in)));
         const double r = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
         sp_min_ndot = std::min(sp_min_ndot, (n.x * v.x + n.y * v.y + n.z * v.z) / r);
     }
@@ -635,7 +636,7 @@ int main(int argc, char** argv) {
         const auto& v = tor_mesh.vertices[i];
         const auto& n = tor_mesh.normals[i];
         const double in[3] = {v.x, v.y, v.z};
-        tor_max_f = std::max(tor_max_f, std::abs(eval_scalar(tor_tape, in)));
+        tor_max_f = cartesian::applicate::nan_max(tor_max_f, std::abs(eval_scalar(tor_tape, in)));
         const double rho = std::sqrt(v.x * v.x + v.y * v.y);
         const double ex = (rho - 2.0) * (v.x / rho);
         const double ey = (rho - 2.0) * (v.y / rho);
@@ -760,7 +761,7 @@ int main(int argc, char** argv) {
     out << "    \"photon_sphere_r3M\": {\n";
     out << "      \"radius_M\": 3.0,\n";
     out << "      \"swept_phi_rad\": " << json_num(gr_ph.total_dphi) << ",\n";
-    out << "      \"max_radius_drift\": " << json_num(std::max(std::abs(gr_ph.min_r - 3.0), std::abs(gr_ph.max_r - 3.0))) << ",\n";
+    out << "      \"max_radius_drift\": " << json_num(cartesian::applicate::nan_max(std::abs(gr_ph.min_r - 3.0), std::abs(gr_ph.max_r - 3.0))) << ",\n";
     out << "      \"max_null_norm_drift\": " << json_num(gr_ph.max_norm_drift) << "\n";
     out << "    },\n";
     out << "    \"light_deflection_b80M\": {\n";

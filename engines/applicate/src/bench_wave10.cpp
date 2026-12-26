@@ -1,3 +1,4 @@
+#include "cartesian/numerics.hpp"
 #include "cartesian/pde_rd2d.hpp"
 #include "cartesian/polytope4d.hpp"
 
@@ -50,7 +51,7 @@ int main(int argc, char** argv) {
     const Polytope4D tess_rot = rotate_polytope4d(tess, rotor);
     double tess_so4_drift = 0.0;
     for (size_t i = 0; i < tess.vertices.size(); ++i) {
-        tess_so4_drift = std::max(
+        tess_so4_drift = cartesian::applicate::nan_max(
             tess_so4_drift,
             std::abs(euclidean_norm_sq_4d(tess_rot.vertices[i]) - euclidean_norm_sq_4d(tess.vertices[i])));
     }
@@ -58,7 +59,7 @@ int main(int argc, char** argv) {
     const Polytope4D cell16_rot = rotate_polytope4d(cell16, rotor);
     double cell16_so4_drift = 0.0;
     for (size_t i = 0; i < cell16.vertices.size(); ++i) {
-        cell16_so4_drift = std::max(
+        cell16_so4_drift = cartesian::applicate::nan_max(
             cell16_so4_drift,
             std::abs(euclidean_norm_sq_4d(cell16_rot.vertices[i]) - euclidean_norm_sq_4d(cell16.vertices[i])));
     }
