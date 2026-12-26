@@ -601,7 +601,13 @@ fn integrate_monomial(coeff: Expr, power: f64, var: &str) -> Option<Expr> {
 /// Returns `None` if no supported closed form exists or the check fails.
 pub fn integrate_verified(expr: &Expr, var: &str) -> Option<Expr> {
     let antideriv = integrate_raw(expr, var)?;
-    let sym_deriv = differentiate(&antideriv, var);
+    derivative_matches_at_probes(&antideriv, expr, var).then_some(antideriv)
+}
+
+/// Whether `d(antideriv)/d(var)` agrees with `expr` at all probe points where `expr` is finite, of
+/// which there must be at least three.
+fn derivative_matches_at_probes(antideriv: &Expr, expr: &Expr, var: &str) -> bool {
+    let sym_deriv = differentiate(antideriv, var);
 
     // Collect union of all free variables across expr, antideriv, and sym_deriv, ensuring `var` is included.
     let mut vars = expr.free_vars();
@@ -614,11 +620,11 @@ pub fn integrate_verified(expr: &Expr, var: &str) -> Option<Expr> {
         vars.push(var.to_string());
     }
     vars.sort();
-    let var_idx = vars.iter().position(|v| v == var)?;
+    let Some(var_idx) = vars.iter().position(|v| v == var) else { return false };
     let var_refs: Vec<&str> = vars.iter().map(|s| s.as_str()).collect();
 
     let orig_tape = Tape::compile(expr, &var_refs);
-    let anti_tape = Tape::compile(&antideriv, &var_refs);
+    let anti_tape = Tape::compile(antideriv, &var_refs);
     let diff_tape = Tape::compile(&sym_deriv, &var_refs);
 
     const MAGNITUDES: [f64; 5] = [0.37, 0.91, 1.43, 2.17, 2.83];
@@ -650,17 +656,13 @@ pub fn integrate_verified(expr: &Expr, var: &str) -> Option<Expr> {
             // Written so that a NaN derivative fails.
             let agrees = (target - sym_d).abs() <= tol && (target - dual_d).abs() <= tol;
             if !agrees {
-                return None;
+                return false;
             }
             verified_count += 1;
         }
     }
 
-    if verified_count >= 3 {
-        Some(antideriv)
-    } else {
-        None
-    }
+    verified_count >= 3
 }
 
 #[cfg(test)]
@@ -854,6 +856,14 @@ mod tests {
 
     #[test]
     fn antiderivatives_hold_for_both_signs_of_the_variable() {
+        // Two independent defences: the monomial rule refuses to drop the sign, and the probes
+        // reject x^2/2 as an antiderivative of |x| although it is right for x > 0.
+        let e = |s: &str| parse_expr(s).unwrap();
+        assert!(extract_monomial(&e("(x^2)^0.5"), "x").is_none());
+        assert!(!derivative_matches_at_probes(&e("x^2 / 2"), &e("(x^2)^0.5"), "x"));
+        assert!(derivative_matches_at_probes(&e("x * abs(x) / 2"), &e("(x^2)^0.5"), "x"));
+        // The same for the sign of a parameter.
+        assert!(!derivative_matches_at_probes(&e("a * x"), &e("abs(a)"), "x"));
         // The integrand is |x|; x^2/2 is an antiderivative only for x > 0.
         for src in ["(x^2)^0.5", "(x^4)^0.25", "sq(x)^1.5 / x"] {
             assert_eq!(integrate_verified(&parse_expr(src).unwrap(), "x"), None, "{}", src);
