@@ -9,6 +9,7 @@
 //!    and solves a damped Levenberg-Marquardt system to live-update parameters `θ`!
 
 pub mod complex_plot;
+pub mod exact;
 
 pub use complex_plot::{
     ComplexDomainPlot, ComplexPixel, SingularityCandidate, SingularityKind, complex_domain_plot,
