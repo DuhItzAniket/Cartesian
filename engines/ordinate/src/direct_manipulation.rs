@@ -337,14 +337,16 @@ pub fn solve_constrained(
 }
 
 /// `expr` with the named parameters replaced by numbers, for displaying the curve after a drag.
-/// The text form of the result parses back to an expression with the same values.
+/// The text form of the result parses back to an expression with the same values. A negative number
+/// is therefore written as a negation: `-3 ^ 2` would be read as `-(3^2)`.
 ///
 /// # Panics
 ///
 /// Panics if `names` and `values` differ in length.
 pub fn bind_parameters(expr: &Expr, names: &[&str], values: &[f64]) -> Expr {
     assert_eq!(names.len(), values.len(), "one value per parameter");
-    names.iter().zip(values).fold(expr.clone(), |e, (name, &v)| e.substitute(name, &Expr::num(v)))
+    let literal = |v: f64| if v < 0.0 { Expr::neg(Expr::num(-v)) } else { Expr::num(v) };
+    names.iter().zip(values).fold(expr.clone(), |e, (name, &v)| e.substitute(name, &literal(v)))
 }
 
 #[cfg(test)]
@@ -522,6 +524,20 @@ mod tests {
             for (x, y) in &pts {
                 let inputs: Vec<f64> = [*x, *y].into_iter().chain(fit.params.iter().copied()).collect();
                 assert_eq!(t.eval_scalar(&[*x, *y]), tape.eval_scalar(&inputs));
+            }
+        }
+    }
+
+    #[test]
+    fn negative_parameters_survive_the_text_round_trip() {
+        for src in ["y - a^2", "y - a^x", "y - x^a", "y - -a", "y - 2^-a", "x - a - a"] {
+            for v in [-3.0, -2.5, -1e-9, 0.1] {
+                let bound = bind_parameters(&parse_expr(src).unwrap(), &["a"], &[v]);
+                let again = parse_expr(&bound.to_string()).unwrap();
+                let want = Tape::compile(&parse_expr(src).unwrap(), &["x", "y", "a"]).eval_scalar(&[2.0, 1.5, v]);
+                for e in [&bound, &again] {
+                    assert_eq!(Tape::compile(e, &["x", "y"]).eval_scalar(&[2.0, 1.5]), want, "{} at a = {}", src, v);
+                }
             }
         }
     }
