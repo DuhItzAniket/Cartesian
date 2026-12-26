@@ -18,7 +18,8 @@ pub mod direct_manipulation;
 pub mod exact;
 
 pub use complex_plot::{
-    ComplexDomainPlot, ComplexPixel, SingularityCandidate, SingularityKind, complex_domain_plot,
+    ComplexCell, ComplexDomainPlot, ComplexPixel, SingularityCandidate, SingularityKind,
+    SingularityMap, complex_domain_plot, locate_singularities,
 };
 pub use direct_manipulation::{Prior, SolverError, SolverOptions, SolverReport, Termination, solve_constrained};
 

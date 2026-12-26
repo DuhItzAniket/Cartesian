@@ -1,15 +1,26 @@
-//! Complex Domain Coloring & Topological Zero/Pole Field Detector for Axis 2 (`Ordinate`).
+//! Domain colouring and location of zeros, poles and branch cuts for Axis 2 (`Ordinate`).
 //!
-//! Evaluates a complex-analytic `Abscissa::Tape` over `[re_min, re_max] × [im_min, im_max]`
-//! to produce:
-//!   1. Structured domain-coloring pixel data (`phase`, `log_modulus`, `contour_band`, `rgb`)
-//!      mapping `arg(f(z))` to hue and `ln|f(z)|` to lightness + octave contour lines.
-//!   2. Automatic topological winding-cell zero and pole detection, refined via the Argument
-//!      Principle contour integral and complex Newton-Raphson iteration on `f(z)` / `1/f(z)`.
+//! [`complex_domain_plot`] evaluates a tape of one complex variable on a pixel grid (phase, log
+//! modulus, contour shading, sRGB) and calls [`locate_singularities`] for the viewport.
+//!
+//! # What is proved
+//!
+//! [`locate_singularities`] subdivides the viewport and classifies rectangles with
+//! `abscissa::complex::classify_region`. A candidate states the number of zeros minus poles in the
+//! rectangle `enclosure` and, if marked `exact`, that only one kind is present; this is proved
+//! under the floating-point assumptions stated in `abscissa::tape`. The position `re`, `im` is a
+//! numerical refinement; only its membership in the enclosure is guaranteed. The union of the candidate enclosures,
+//! `branch_cells` and `unresolved` contains every zero, every pole and every point where a
+//! multivalued subterm meets its cut, inside the viewport. Regions in `unresolved` are the honest
+//! remainder: nothing is claimed about them. Essential singularities, zeros lying on a branch cut,
+//! and functions using `abs`, `min` or `max` always end up there.
+//!
+//! The pixel values are ordinary floating-point evaluations.
 
-use std::f64::consts::{LN_2, PI, TAU};
+use std::f64::consts::{LN_2, PI};
 
-use abscissa::{Complex64, Tape, winding_number_zeros_minus_poles};
+use abscissa::complex::{ComplexInterval, RegionClass, classify_region};
+use abscissa::{Complex64, Interval, Tape};
 
 /// Single evaluated pixel of a complex domain-coloring plot.
 #[derive(Debug, Clone, Copy)]
@@ -27,23 +38,88 @@ pub struct ComplexPixel {
     pub rgb: [u8; 3],
 }
 
-/// Classification of an isolated singularity / root detected by phase winding.
+/// Kind of a located point.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum SingularityKind {
     Zero,
     Pole,
 }
 
-/// Detected zero or pole candidate inside the complex viewport.
+/// Closed rectangle in the complex plane.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ComplexCell {
+    pub re0: f64,
+    pub re1: f64,
+    pub im0: f64,
+    pub im1: f64,
+}
+
+impl ComplexCell {
+    fn rect(&self) -> ComplexInterval {
+        ComplexInterval::new(Interval::new(self.re0, self.re1), Interval::new(self.im0, self.im1))
+    }
+
+    fn center(&self) -> Complex64 {
+        Complex64::new(0.5 * self.re0 + 0.5 * self.re1, 0.5 * self.im0 + 0.5 * self.im1)
+    }
+
+    pub fn contains(&self, z: Complex64) -> bool {
+        self.re0 <= z.re && z.re <= self.re1 && self.im0 <= z.im && z.im <= self.im1
+    }
+
+    fn touches(&self, o: &Self) -> bool {
+        self.re0 <= o.re1 && o.re0 <= self.re1 && self.im0 <= o.im1 && o.im0 <= self.im1
+    }
+
+    fn hull(&self, o: &Self) -> Self {
+        Self {
+            re0: self.re0.min(o.re0),
+            re1: self.re1.max(o.re1),
+            im0: self.im0.min(o.im0),
+            im1: self.im1.max(o.im1),
+        }
+    }
+
+    /// Four parts sharing an interior point. It is placed off centre so that the dividing lines
+    /// do not run through the round numbers at which zeros and poles often lie.
+    fn split(&self) -> [Self; 4] {
+        const F: f64 = 0.487_304_687_5;
+        let re = self.re0 + F * (self.re1 - self.re0);
+        let im = self.im0 + F * (self.im1 - self.im0);
+        [
+            Self { re1: re, im1: im, ..*self },
+            Self { re0: re, im1: im, ..*self },
+            Self { re1: re, im0: im, ..*self },
+            Self { re0: re, im0: im, ..*self },
+        ]
+    }
+}
+
+/// Zero or pole, or an unresolved cluster of several of the same kind.
 #[derive(Debug, Clone, Copy)]
 pub struct SingularityCandidate {
     pub kind: SingularityKind,
+    /// Approximate position, from Newton's method. If several points are not separated, or the
+    /// iteration fails, this is some point of the enclosure.
     pub re: f64,
     pub im: f64,
-    /// Signed integer order (`> 0` for zeros, `< 0` for poles).
+    /// Proved number of zeros minus poles inside `enclosure`, with multiplicity.
     pub multiplicity: i32,
-    /// Raw Argument Principle winding integral around the candidate cell.
-    pub winding_estimate: f64,
+    /// If `true`, `enclosure` is proved to contain no point of the other kind. Otherwise it may
+    /// also contain zeros that cancel some of the poles, as for `sin(z) / z^2`, which has a simple
+    /// pole at 0 written as a double pole times a zero.
+    pub exact: bool,
+    pub enclosure: ComplexCell,
+}
+
+/// Result of [`locate_singularities`]; see the module documentation.
+#[derive(Debug, Clone, Default)]
+pub struct SingularityMap {
+    pub candidates: Vec<SingularityCandidate>,
+    /// Cells in which a multivalued subterm is proved to be discontinuous across its cut.
+    pub branch_cells: Vec<ComplexCell>,
+    /// Cells about which nothing could be established.
+    pub unresolved: Vec<ComplexCell>,
 }
 
 /// Output of [`complex_domain_plot`].
@@ -55,18 +131,8 @@ pub struct ComplexDomainPlot {
     pub im_bounds: (f64, f64),
     pub pixels: Vec<ComplexPixel>,
     pub candidates: Vec<SingularityCandidate>,
-}
-
-/// Wrap an angle difference into `(-π, π]`.
-#[inline]
-fn wrap_pi(mut d: f64) -> f64 {
-    while d > PI {
-        d -= TAU;
-    }
-    while d <= -PI {
-        d += TAU;
-    }
-    d
+    pub branch_cells: Vec<ComplexCell>,
+    pub unresolved: Vec<ComplexCell>,
 }
 
 /// Convert HSV (`h ∈ [0, 360)`, `s ∈ [0, 1]`, `v ∈ [0, 1]`) to 8-bit RGB.
@@ -108,38 +174,215 @@ fn colorize_complex(phase: f64, log_mod: f64) -> (f64, [u8; 3]) {
     (contour_band, hsv_to_rgb(hue, sat, val))
 }
 
-/// Refine a zero (`is_pole == false`) via `z <- z - f(z)/f'(z)` or a pole (`is_pole == true`)
-/// via Newton on `1/f(z)`: `z <- z + f(z)/f'(z)`, keeping iterates inside `max_radius` of `seed`.
-fn refine_singularity(
-    tape: &Tape,
-    seed: Complex64,
-    is_pole: bool,
-    max_radius: f64,
-) -> Complex64 {
-    let mut z = seed;
-    for _ in 0..8 {
+/// Newton iteration `z -= m f / f'` for a zero of multiplicity `m`, or `z += m f / f'` for a pole,
+/// started at the centre of `cell`. `None` if it does not converge to a point of the cell.
+fn refine(tape: &Tape, cell: &ComplexCell, kind: SingularityKind, multiplicity: u32) -> Option<Complex64> {
+    let size = (cell.re1 - cell.re0).hypot(cell.im1 - cell.im0);
+    let sign = if kind == SingularityKind::Zero { -1.0 } else { 1.0 };
+    let factor = Complex64::from_real(sign * multiplicity as f64);
+    let mut z = cell.center();
+    for _ in 0..60 {
         let d = tape.eval_complex_dual(&[z], 0);
-        if !d.val.is_finite() || !d.der.is_finite() || d.der.norm_sq() < 1e-30 {
+        if kind == SingularityKind::Zero && d.val == Complex64::zero() || !d.val.is_finite() {
             break;
         }
-        let step = d.val / d.der;
-        if !step.is_finite() {
-            break;
+        let step = factor * d.val / d.der;
+        if !step.is_finite() || step.abs() > 4.0 * size {
+            return None;
         }
-        let next = if is_pole { z + step } else { z - step };
-        if (next - seed).abs() > max_radius {
-            break;
-        }
-        z = next;
-        if step.abs() < 1e-13 {
+        z = z + step;
+        if step.abs() <= 1e-14 * (z.abs() + size) {
             break;
         }
     }
-    z
+    cell.contains(z).then_some(z)
 }
 
-/// Evaluate a 2D complex domain-coloring field and automatically detect zeros and poles
-/// over `[re_bounds.0, re_bounds.1] × [im_bounds.0, im_bounds.1]`.
+/// Proved content of a cell with a nonzero number of zeros minus poles.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Content {
+    kind: SingularityKind,
+    count: u32,
+    exact: bool,
+}
+
+fn content_of(class: RegionClass) -> Option<Content> {
+    match class {
+        RegionClass::Holomorphic { zeros: Some(count) } if count > 0 => {
+            Some(Content { kind: SingularityKind::Zero, count, exact: true })
+        }
+        RegionClass::Pole { order, exact } => {
+            Some(Content { kind: SingularityKind::Pole, count: order, exact })
+        }
+        _ => None,
+    }
+}
+
+struct Search<'a> {
+    tape: &'a Tape,
+    max_depth: u32,
+    budget: usize,
+    out: SingularityMap,
+}
+
+impl Search<'_> {
+    fn classify(&mut self, cell: &ComplexCell) -> RegionClass {
+        self.budget = self.budget.saturating_sub(1);
+        classify_region(self.tape, cell.rect()).class
+    }
+
+    /// Candidate for a cell with known content, with the enclosure reduced to a small square
+    /// around the refined position if that square can be shown to hold the whole content.
+    fn candidate(&mut self, cell: ComplexCell, content: Content) -> SingularityCandidate {
+        let mut enclosure = cell;
+        let position = refine(self.tape, &cell, content.kind, content.count);
+        if let Some(z) = position {
+            let size = (cell.re1 - cell.re0).max(cell.im1 - cell.im0);
+            for scale in [1e-9, 1e-6, 1e-3, 1e-1] {
+                let r = scale * size;
+                let square = ComplexCell { re0: z.re - r, re1: z.re + r, im0: z.im - r, im1: z.im + r };
+                if square.re0 < square.re1
+                    && square.im0 < square.im1
+                    && content_of(self.classify(&square)) == Some(content)
+                {
+                    enclosure = square;
+                    break;
+                }
+            }
+        }
+        let z = position.unwrap_or_else(|| cell.center());
+        let sign = if content.kind == SingularityKind::Zero { 1 } else { -1 };
+        SingularityCandidate {
+            kind: content.kind,
+            re: z.re,
+            im: z.im,
+            multiplicity: sign * content.count as i32,
+            exact: content.exact,
+            enclosure,
+        }
+    }
+
+    fn explore(&mut self, cell: ComplexCell, depth: u32) {
+        let class = self.classify(&cell);
+        let content = content_of(class);
+        match class {
+            RegionClass::Holomorphic { zeros: Some(0) } => return,
+            // These operations are not holomorphic on any smaller region either.
+            RegionClass::NonHolomorphic => {
+                self.out.unresolved.push(cell);
+                return;
+            }
+            _ => {}
+        }
+        // A single point is final once Newton's method finds it; otherwise a smaller cell provides a
+        // better starting point.
+        if let Some(single @ Content { kind, count: 1, exact: true }) = content {
+            if refine(self.tape, &cell, kind, 1).is_some() {
+                let c = self.candidate(cell, single);
+                self.out.candidates.push(c);
+                return;
+            }
+        }
+        if depth < self.max_depth && self.budget > 0 {
+            // Work on a copy of the state so that a failed attempt to separate the points of a
+            // cell with known content can be undone.
+            let before = [self.out.candidates.len(), self.out.branch_cells.len(), self.out.unresolved.len()];
+            for part in cell.split() {
+                self.explore(part, depth + 1);
+            }
+            if self.out.unresolved.len() == before[2] || !content.is_some_and(|c| c.exact) {
+                return;
+            }
+            self.out.candidates.truncate(before[0]);
+            self.out.branch_cells.truncate(before[1]);
+            self.out.unresolved.truncate(before[2]);
+        }
+        match (content, class) {
+            (Some(content), _) => {
+                let c = self.candidate(cell, content);
+                self.out.candidates.push(c);
+            }
+            (None, RegionClass::BranchCut) => self.out.branch_cells.push(cell),
+            _ => self.out.unresolved.push(cell),
+        }
+    }
+
+    /// A zero or pole on a dividing line, or on the edge of the viewport, leaves the adjacent cells
+    /// unresolved. Try again on enlarged bounding boxes of the connected groups of such cells.
+    fn retry_groups(&mut self) {
+        let mut cells = std::mem::take(&mut self.out.unresolved);
+        while let Some(first) = cells.pop() {
+            let mut group = vec![first];
+            let mut next = 0;
+            while next < group.len() {
+                let current = group[next];
+                next += 1;
+                let mut i = 0;
+                while i < cells.len() {
+                    if cells[i].touches(&current) {
+                        group.push(cells.swap_remove(i));
+                    } else {
+                        i += 1;
+                    }
+                }
+            }
+            let hull = group.iter().skip(1).fold(first, |acc, c| acc.hull(c));
+            // A large group comes from a curve of undecided cells, not from an isolated point.
+            let isolated = group.len() <= 16;
+            if isolated {
+                let (w, h) = (hull.re1 - hull.re0, hull.im1 - hull.im0);
+                let grown = ComplexCell {
+                    re0: hull.re0 - 0.31 * w,
+                    re1: hull.re1 + 0.37 * w,
+                    im0: hull.im0 - 0.29 * h,
+                    im1: hull.im1 + 0.41 * h,
+                };
+                let class = self.classify(&grown);
+                if class == (RegionClass::Holomorphic { zeros: Some(0) }) {
+                    continue;
+                }
+                if let Some(content) = content_of(class) {
+                    let c = self.candidate(grown, content);
+                    // Points of the enlarged box that were already found are not counted again.
+                    let known = self.out.candidates.iter().any(|o| o.enclosure.touches(&c.enclosure));
+                    if !known {
+                        self.out.candidates.push(c);
+                        continue;
+                    }
+                }
+            }
+            self.out.unresolved.extend(group);
+        }
+    }
+}
+
+/// Locate zeros, poles and branch cuts of a function of one complex variable in a rectangle, by
+/// at most `max_depth` subdivisions. A zero or pole slightly outside the rectangle may be included,
+/// but need not be. See the module documentation for the guarantees.
+///
+/// # Panics
+///
+/// Panics if the tape does not have exactly one input.
+pub fn locate_singularities(
+    tape: &Tape,
+    re_bounds: (f64, f64),
+    im_bounds: (f64, f64),
+    max_depth: u32,
+) -> SingularityMap {
+    let root = ComplexCell { re0: re_bounds.0, re1: re_bounds.1, im0: im_bounds.0, im1: im_bounds.1 };
+    // The budget bounds the work for functions with many undecidable regions.
+    let mut search = Search { tape, max_depth, budget: 60_000, out: SingularityMap::default() };
+    search.explore(root, 0);
+    search.retry_groups();
+    let mut out = search.out;
+    out.candidates.sort_by(|a, b| {
+        a.kind.cmp(&b.kind).then_with(|| a.re.total_cmp(&b.re)).then_with(|| a.im.total_cmp(&b.im))
+    });
+    out
+}
+
+/// Evaluate the domain-colouring field over `re_bounds × im_bounds` and locate zeros, poles and
+/// branch cuts down to about the size of a pixel.
 pub fn complex_domain_plot(
     tape: &Tape,
     re_bounds: (f64, f64),
@@ -180,79 +423,8 @@ pub fn complex_domain_plot(
         }
     }
 
-    // Topological phase-winding detection over every 2x2 pixel plaquette.
-    let cell_diag = dx.hypot(dy);
-    let contour_radius = 0.85 * cell_diag;
-    let merge_radius = 1.75 * cell_diag;
-    let mut candidates: Vec<SingularityCandidate> = Vec::new();
-
-    for iy in 0..(h - 1) {
-        for ix in 0..(w - 1) {
-            let p00 = pixels[iy * w + ix];
-            let p10 = pixels[iy * w + (ix + 1)];
-            let p11 = pixels[(iy + 1) * w + (ix + 1)];
-            let p01 = pixels[(iy + 1) * w + ix];
-
-            let dphi = wrap_pi(p10.phase - p00.phase)
-                + wrap_pi(p11.phase - p10.phase)
-                + wrap_pi(p01.phase - p11.phase)
-                + wrap_pi(p00.phase - p01.phase);
-            let approx_w = dphi / TAU;
-
-            // Also catch a zero/pole that landed near a pixel center with huge/tiny modulus.
-            let strong_winding = approx_w.abs() >= 0.45;
-            if !strong_winding {
-                continue;
-            }
-
-            let center = Complex64::new(0.5 * (p00.re + p11.re), 0.5 * (p00.im + p11.im));
-            let refined_w = winding_number_zeros_minus_poles(tape, center, contour_radius, 32);
-            if !refined_w.is_finite() {
-                continue;
-            }
-            let mult = refined_w.round() as i32;
-            if mult == 0 || (refined_w - (mult as f64)).abs() > 0.25 {
-                continue;
-            }
-
-            let is_pole = mult < 0;
-            let refined_pos = refine_singularity(tape, center, is_pole, 1.5 * cell_diag);
-            if refined_pos.re < re_bounds.0 - dx
-                || refined_pos.re > re_bounds.1 + dx
-                || refined_pos.im < im_bounds.0 - dy
-                || refined_pos.im > im_bounds.1 + dy
-            {
-                continue;
-            }
-
-            let kind = if is_pole {
-                SingularityKind::Pole
-            } else {
-                SingularityKind::Zero
-            };
-
-            // Deduplicate candidates within `merge_radius` of an existing candidate of the same kind.
-            let dup = candidates.iter().any(|c| {
-                c.kind == kind && (c.re - refined_pos.re).hypot(c.im - refined_pos.im) < merge_radius
-            });
-            if !dup {
-                candidates.push(SingularityCandidate {
-                    kind,
-                    re: refined_pos.re,
-                    im: refined_pos.im,
-                    multiplicity: mult,
-                    winding_estimate: refined_w,
-                });
-            }
-        }
-    }
-
-    candidates.sort_by(|a, b| {
-        a.kind
-            .cmp(&b.kind)
-            .then_with(|| a.re.total_cmp(&b.re))
-            .then_with(|| a.im.total_cmp(&b.im))
-    });
+    let depth = (w.max(h) as f64).log2().ceil() as u32;
+    let map = locate_singularities(tape, re_bounds, im_bounds, depth);
 
     ComplexDomainPlot {
         width: w,
@@ -260,7 +432,9 @@ pub fn complex_domain_plot(
         re_bounds,
         im_bounds,
         pixels,
-        candidates,
+        candidates: map.candidates,
+        branch_cells: map.branch_cells,
+        unresolved: map.unresolved,
     }
 }
 
@@ -336,5 +510,89 @@ mod tests {
         assert_eq!(poles[0].multiplicity, -1);
         assert!((zeros[0].re - 1.0).hypot(zeros[0].im) < 1e-6);
         assert!((poles[0].re + 1.0).hypot(poles[0].im) < 1e-6);
+    }
+
+    fn locate(src: &str, half: f64, depth: u32) -> SingularityMap {
+        let tape = Tape::compile(&parse_expr(src).unwrap(), &["z"]);
+        locate_singularities(&tape, (-half, half), (-half, half), depth)
+    }
+
+    /// Expected kind, position and multiplicity of every candidate, in sorted order.
+    fn assert_candidates(map: &SingularityMap, expected: &[(SingularityKind, f64, f64, i32)]) {
+        assert_eq!(map.candidates.len(), expected.len(), "{:?}", map.candidates);
+        for (c, &(kind, re, im, m)) in map.candidates.iter().zip(expected) {
+            assert!(c.kind == kind && c.multiplicity == m, "{:?}", c);
+            assert!((c.re - re).hypot(c.im - im) < 1e-7, "{:?}", c);
+            // Published positions are rounded, so allow for that when testing containment.
+            let e = c.enclosure;
+            let near = |lo: f64, v: f64, hi: f64| lo - 1e-12 <= v && v <= hi + 1e-12;
+            assert!(near(e.re0, re, e.re1) && near(e.im0, im, e.im1), "{:?}", c);
+        }
+    }
+
+    #[test]
+    fn close_zeros_and_poles_are_separated() {
+        use SingularityKind::*;
+        let m = locate("(z - 0.1) * (z + 0.1)", 2.0, 6);
+        assert_candidates(&m, &[(Zero, -0.1, 0.0, 1), (Zero, 0.1, 0.0, 1)]);
+        let m = locate("(z - 0.03) / (z + 0.03)", 2.0, 6);
+        assert_candidates(&m, &[(Zero, 0.03, 0.0, 1), (Pole, -0.03, 0.0, -1)]);
+        assert!(m.unresolved.is_empty());
+        for (src, count) in [("(z - 0.1) * (z + 0.1)", 2), ("(z - 0.03) / (z + 0.03)", 2), ("sin(z) / z^2", 3)] {
+            let tape = Tape::compile(&parse_expr(src).unwrap(), &["z"]);
+            let plot = complex_domain_plot(&tape, (-4.0, 4.0), (-4.0, 4.0), 48, 48);
+            assert_eq!(plot.candidates.len(), count, "{}: {:?}", src, plot.candidates);
+        }
+        let m = locate("sin(z) / z^2", 1.0, 6);
+        assert_candidates(&m, &[(Pole, 0.0, 0.0, -1)]);
+        assert!(!m.candidates[0].exact);
+        let m = locate("(z - 1)^3 / z^2", 2.0, 6);
+        assert_candidates(&m, &[(Zero, 1.0, 0.0, 3), (Pole, 0.0, 0.0, -2)]);
+        // Two simple zeros closer together than the resolution are reported as one cluster.
+        let m = locate("(z - 0.3) * (z - 0.3000001)", 2.0, 4);
+        assert_eq!(m.candidates.iter().map(|c| c.multiplicity).sum::<i32>(), 2);
+        assert!(m.unresolved.is_empty());
+    }
+
+    #[test]
+    fn zeros_on_the_edge_of_the_viewport_are_found() {
+        let z = SingularityKind::Zero;
+        let m = locate("z^2 - 1", 1.0, 6);
+        assert_candidates(&m, &[(z, -1.0, 0.0, 1), (z, 1.0, 0.0, 1)]);
+        assert!(m.unresolved.is_empty());
+        // The f64 constant PI is smaller than pi, so the zeros of sin at +-pi lie outside.
+        let m = locate("sin(z)", PI, 6);
+        assert_candidates(&m, &[(z, 0.0, 0.0, 1)]);
+        let m = locate("sin(z)", PI.next_up(), 6);
+        assert_candidates(&m, &[(z, -PI, 0.0, 1), (z, 0.0, 0.0, 1), (z, PI, 0.0, 1)]);
+    }
+
+    #[test]
+    fn essential_singularity_is_reported_as_unresolved() {
+        // Zeros at 1 / (k pi); no poles. The region around 0 cannot be decided.
+        let m = locate("sin(1 / z)", 1.0, 7);
+        // Zeros close to 0 may be reported as clusters, but never as poles.
+        assert!(m.candidates.iter().all(|c| c.kind == SingularityKind::Zero && c.multiplicity > 0));
+        for k in [1.0, -1.0, 2.0, -2.0, 3.0] {
+            let want = 1.0 / (k * PI);
+            assert!(m.candidates.iter().any(|c| (c.re - want).hypot(c.im) < 1e-7), "zero {} of {:?}", k, m.candidates);
+        }
+        assert!(m.unresolved.iter().any(|c| c.contains(Complex64::zero())));
+        assert!(m.unresolved.iter().all(|c| c.center().abs() < 0.3));
+    }
+
+    #[test]
+    fn branch_cuts_are_located() {
+        let m = locate("ln(z)", 2.0, 6);
+        assert_candidates(&m, &[(SingularityKind::Zero, 1.0, 0.0, 1)]);
+        assert!(!m.branch_cells.is_empty() && m.unresolved.is_empty(), "{:?}", m.unresolved);
+        for c in &m.branch_cells {
+            assert!(c.re0 <= 0.0 && c.im0 < 0.0 && c.im1 > 0.0, "{:?} is off the cut", c);
+        }
+        // The cells cover the cut from -2 to 0.
+        for k in 0..=200 {
+            let z = Complex64::new(-2.0 + 0.01 * k as f64, 0.0);
+            assert!(m.branch_cells.iter().any(|c| c.contains(z)), "{:?} not covered", z);
+        }
     }
 }
