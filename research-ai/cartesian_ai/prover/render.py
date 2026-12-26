@@ -16,7 +16,7 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from .engine import Action, Goal, Outcome
+from .engine import Action, Goal, Outcome, initial_goal
 from .terms import (
     CONSTRUCTORS,
     CONSTRUCTORS_OF,
@@ -130,9 +130,17 @@ def _equation(lhs: Term, rhs: Term) -> str:
     return f"{to_lean(lhs)} = {to_lean(rhs)}"
 
 
-def _forall(binders: Sequence[tuple[str, str]], premises: Sequence[str], conclusion: str) -> str:
-    quantifier = " ".join(f"({ident(name)} : {_type(ty)})" for name, ty in binders)
+def _forall(binders: Sequence[tuple[str, str]], premises: Sequence[str], conclusion: str, used: set[str]) -> str:
+    """Variables that are not in `used` are printed as `_`, because the linter objects to an unused name."""
+    names = [(ident(name) if name in used else "_", ty) for name, ty in binders]
+    quantifier = " ".join(f"({name} : {_type(ty)})" for name, ty in names)
     return (f"∀ {quantifier}, " if quantifier else "") + " → ".join((*premises, conclusion))
+
+
+def _rule_variables(rule: Rule) -> set[str]:
+    """Free variables of the statement and variables bound by it."""
+    sides = [rule.lhs, rule.rhs, *(side for b in rule.binders if b[0] == "prem" for side in b[1:])]
+    return {x for side in sides for x in variables(side)}
 
 
 def _rule_statement(rule: Rule) -> str:
@@ -141,17 +149,19 @@ def _rule_statement(rule: Rule) -> str:
     premises = [_equation(b[1], b[2]) for b in rule.binders if b[0] == "prem"]
     if [b[0] for b in rule.binders] != ["var"] * len(names) + ["prem"] * len(premises):
         raise RenderError(f"{rule.name}: a premise precedes a variable")
-    return _forall(names, premises, _equation(rule.lhs, rule.rhs))
+    return _forall(names, premises, _equation(rule.lhs, rule.rhs), _rule_variables(rule))
 
 
 def _parenthesised(text: str) -> str:
     return f"({text})" if "→" in text or text.startswith("∀") else text
 
 
-def _goal_statement(g: Goal) -> str:
-    """Closed proposition that says that `g` holds."""
-    premises = [_parenthesised(_rule_statement(r)) for r in (*g.hyps, *g.ihs)]
-    return _forall(g.vars, premises, _equation(g.lhs, g.rhs))
+def _goal_statement(g: Goal, assumed: Sequence[str] = ()) -> str:
+    """Closed proposition that says that `g` holds, provided that the closed propositions `assumed` hold."""
+    facts = (*g.hyps, *g.ihs)
+    used = {*variables(g.lhs), *variables(g.rhs)}.union(*map(_rule_variables, facts))
+    premises = [_parenthesised(text) for text in (*assumed, *map(_rule_statement, facts))]
+    return _forall(g.vars, premises, _equation(g.lhs, g.rhs), used)
 
 
 # Theories
@@ -223,14 +233,14 @@ def theory_source(theory: Theory) -> str:
         lines += [f"  {line}" for line in lemma.proof.rstrip("\n").split("\n")]
         lines.append("")
     for t in theory.theorems:
+        if t.theory != theory.id:
+            raise RenderError(f"{t.id} does not belong to {theory.id}")
         types = dict(t.vars)
-        premises = []
         if t.hyp is not None:
             _check_types(*t.hyp, types, funs)
-            premises.append(_equation(*t.hyp))
         _check_types(t.lhs, t.rhs, types, funs)
         name = statement_name(t).partition(".")[2]
-        lines.append(f"def {name} : Prop := {_forall(t.vars, premises, _equation(t.lhs, t.rhs))}")
+        lines.append(f"def {name} : Prop := {_goal_statement(initial_goal(t)[0])}")
     return "\n".join([*lines, "", f"end {theory.id}", ""])
 
 
@@ -496,8 +506,7 @@ class _Renderer:
 def render_body(t: Theorem, tree: ProofTree, theory: Theory) -> str:
     """Tactic text of the proof, starting with `intro`. This is the form that `Lemma.proof` holds."""
     g = tree.goal
-    hyps = [(r.lhs, r.rhs) for r in g.hyps]
-    if (tuple(g.vars), hyps, g.ihs, g.lhs, g.rhs) != (tuple(t.vars), [t.hyp] if t.hyp else [], (), t.lhs, t.rhs):
+    if g != initial_goal(t)[0]:
         raise RenderError(f"the root of the proof is not the statement of {t.id}")
     names = [ident(x) for x, _ in g.vars] + [ident(r.name) for r in g.hyps]
     lines = _Renderer(theory).tree(tree)
@@ -529,12 +538,11 @@ def render_step(g: Goal, a: Action, out: Outcome, theory: Theory) -> str:
             lines.append(renderer.closer(kid, closer))
         else:
             name = f"s{len(assumed) + 1}"
-            assumed.append((name, f"({_goal_statement(kid)})"))
+            assumed.append((name, _goal_statement(kid)))
             facts = [ident(x) for x, _ in kid.vars] + [ident(r.name) for r in (*kid.hyps, *kid.ihs)]
             lines.append(f"exact {' '.join((name, *facts))}")
         proofs.append(lines)
-    facts = [_parenthesised(_rule_statement(r)) for r in (*g.hyps, *g.ihs)]
-    statement = _forall(g.vars, [*(s for _, s in assumed), *facts], _equation(g.lhs, g.rhs))
+    statement = _goal_statement(g, [text for _, text in assumed])
     names = [ident(x) for x, _ in g.vars] + [n for n, _ in assumed] + [ident(r.name) for r in (*g.hyps, *g.ihs)]
     lines = [f"intro {' '.join(names)}"] if names else []
     lines += [f"show {_equation(g.lhs, g.rhs)}", *renderer.step(g, a, out.kids, proofs)]
