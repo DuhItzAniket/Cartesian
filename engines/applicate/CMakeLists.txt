@@ -15,7 +15,8 @@ if(CARTESIAN_BUILD_TESTS)
             applicate_tape_vm:test_tape_vm
             applicate_symplectic:test_symplectic
             applicate_quantum:test_quantum
-            applicate_pde:test_pde)
+            applicate_pde:test_pde
+            applicate_mesh:test_mesh)
         string(REPLACE ":" ";" pair ${suite})
         list(GET pair 0 test_name)
         list(GET pair 1 target)
