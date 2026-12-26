@@ -12,6 +12,9 @@
 //!   `Min(-0.0, 0.0)` is `-0.0` and `Min(0.0, -0.0)` is `0.0`.
 //! * In a dual-number evaluator, a NaN operand of `Min` or `Max` makes the value and the
 //!   derivative NaN.
+//! * In a dual-number evaluator, an operand of `Sqrt` or `Pow` with derivative zero contributes
+//!   derivative zero at 0 as well, where the slope of the function may be infinite. For example,
+//!   the derivative of `p * sqrt(x)` with respect to `p` at `x = 0` is 0 and not `0 / 0`.
 //!
 //! In C++ the scalar rule reads
 //! `(std::isnan(a) || std::isnan(b)) ? NaN : (a <= b ? a : b)`, and with `>=` for `Max`.

@@ -933,7 +933,14 @@ impl Tape {
                 },
                 6 => {
                     let v = a.val.powf(b.val);
-                    let d = if b.der == 0.0 {
+                    let zero_base = a.val == 0.0 && a.der == 0.0 && b.val > 0.0;
+                    let d = if v.is_nan() {
+                        f64::NAN
+                    } else if zero_base || (b.der == 0.0 && (a.der == 0.0 || b.val == 0.0)) {
+                        // The value is constant to first order, even where a partial derivative of
+                        // the power is infinite: x^0.5 and x^p with respect to p at x = 0.
+                        0.0
+                    } else if b.der == 0.0 {
                         b.val * a.val.powf(b.val - 1.0) * a.der
                     } else {
                         v * (b.der * a.val.ln() + b.val * a.der / a.val)
@@ -953,7 +960,9 @@ impl Tape {
                 13 => Dual { val: a.val.ln(), der: a.der / a.val },
                 14 => {
                     let s = a.val.sqrt();
-                    Dual { val: s, der: a.der / (2.0 * s) }
+                    // sqrt has an infinite slope at 0, but a constant operand stays constant.
+                    let der = if s == 0.0 && a.der == 0.0 { 0.0 } else { a.der / (2.0 * s) };
+                    Dual { val: s, der }
                 }
                 15 => Dual {
                     val: a.val.abs(),
@@ -1630,6 +1639,24 @@ mod tests {
         assert_eq!(tape.eval_dual(&[0.0], 0).der, 1.0);
         let tape = Tape::compile(&parse_expr("max(2 * x, x)").unwrap(), &["x"]);
         assert_eq!(tape.eval_dual(&[0.0], 0).der, 2.0);
+    }
+
+    #[test]
+    fn derivatives_with_respect_to_another_variable_are_finite_at_zero() {
+        // Partial derivative with respect to p at x = 0, where d/dx is infinite or 0 * inf.
+        for (src, p, want) in [
+            ("p * sqrt(x)", 2.0, 0.0),
+            ("p * x^0.5", 2.0, 0.0),
+            ("x^p", 1.5, 0.0),
+            ("p * x^0", 2.0, 1.0),
+        ] {
+            let tape = Tape::compile(&parse_expr(src).unwrap(), &["x", "p"]);
+            assert_eq!(tape.eval_dual(&[0.0, p], 1).der, want, "{}", src);
+        }
+        let der = |src: &str, x: f64| Tape::compile(&parse_expr(src).unwrap(), &["x"]).eval_dual(&[x], 0).der;
+        assert_eq!(der("x^0", 0.0), 0.0);
+        assert_eq!(der("sqrt(x)", 0.0), f64::INFINITY);
+        assert!(der("(0 * x - 1)^0.5", 1.0).is_nan());
     }
 
     /// Balanced sum of `k * x` for `k` in `lo..hi`.

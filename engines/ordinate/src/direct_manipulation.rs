@@ -529,6 +529,20 @@ mod tests {
     }
 
     #[test]
+    fn handles_at_a_vertical_tangent_are_accepted() {
+        for (src, f) in [
+            ("y = a * sqrt(x) + b", (|x| 2.0 * x.sqrt() + 1.5) as fn(f64) -> f64),
+            ("y = a * x^0.5 + b * x^0", |x| 2.0 * x.sqrt() + 1.5),
+            ("y = a * x^b", |x| 2.0 * x.powf(1.5)),
+        ] {
+            let pts: Vec<_> = [0.0, 1.0, 4.0].map(|x| (x, f(x))).into();
+            let s = solve_constrained(&compile(src, &["a", "b"]), &pts, &[1.0, 1.0], &SolverOptions::default());
+            let p = s.unwrap_or_else(|e| panic!("{}: {}", src, e)).params;
+            assert!((p[0] - 2.0).abs() < 1e-9 && (p[1] - 1.5).abs() < 1e-9, "{}: {:?}", src, p);
+        }
+    }
+
+    #[test]
     fn negative_parameters_survive_the_text_round_trip() {
         for src in ["y - a^2", "y - a^x", "y - x^a", "y - -a", "y - 2^-a", "x - a - a"] {
             for v in [-3.0, -2.5, -1e-9, 0.1] {
