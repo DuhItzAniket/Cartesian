@@ -274,6 +274,11 @@ int main(int argc, char** argv) {
         m.empirical_order = compute_mean_order(m.runs);
     }
 
+    // The rows above use the pendulum force hand-coded in this file, so that all four methods are timed on
+    // equal terms. These orders come from the library integrators driven by tapes, at the same step sizes.
+    double library_verlet_order = 0.0;
+    double library_yoshida4_order = 0.0;
+
     // Also benchmark tape-VM-driven Yoshida-4 via cartesian::applicate::integrate_yoshida4
     double tape_y4_drift = 0.0;
     double tape_y4_steps_per_sec = 0.0;
@@ -301,6 +306,18 @@ int main(int argc, char** argv) {
         const auto t1 = Clock::now();
         const double ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
         tape_y4_drift = s.max_energy_drift;
+        const auto library_order = [&](cartesian::applicate::SymplecticMethod method) {
+            std::vector<IntegratorRun> runs;
+            for (const double dt : kDts) {
+                double q = q0;
+                double p = p0;
+                const auto r = cartesian::applicate::integrate_separable(T_tape, V_tape, method, {&q, 1}, {&p, 1}, dt, kPendulumSteps);
+                runs.push_back({.dt = dt, .max_energy_drift = r.max_energy_drift});
+            }
+            return compute_mean_order(runs);
+        };
+        library_verlet_order = library_order(cartesian::applicate::SymplecticMethod::StormerVerlet);
+        library_yoshida4_order = library_order(cartesian::applicate::SymplecticMethod::Yoshida4);
         tape_y4_steps_per_sec = static_cast<double>(kPendulumSteps) / (ms * 1e-3);
     }
 
@@ -630,7 +647,7 @@ int main(int argc, char** argv) {
     const double tor_vol = tor_mesh.signed_volume();
 
     // ------------------------------------------------------------------------
-    // Serialize clean, publication-grade JSON
+    // Serialize JSON
     // ------------------------------------------------------------------------
     std::ofstream out(out_path, std::ios::trunc);
     if (!out) {
@@ -646,6 +663,9 @@ int main(int argc, char** argv) {
     out << "    \"q0\": " << json_num(q0) << ",\n";
     out << "    \"p0\": " << json_num(p0) << ",\n";
     out << "    \"steps\": " << kPendulumSteps << ",\n";
+    out << "    \"note\": \"Fixed step count, so the simulated time is steps * dt and differs between rows\",\n";
+    out << "    \"library_empirical_orders\": {\"stormer_verlet\": " << json_num(library_verlet_order)
+        << ", \"yoshida4\": " << json_num(library_yoshida4_order) << "},\n";
     out << "    \"tape_vm_yoshida4_dt005\": {\n";
     out << "      \"dt\": 0.005,\n";
     out << "      \"max_energy_drift\": " << json_num(tape_y4_drift) << ",\n";
@@ -894,7 +914,7 @@ int main(int argc, char** argv) {
     out << "}\n";
     out.close();
 
-    std::cout << "[Cartesian C++23 Bench] Wrote publication-grade benchmark results to " << out_path << "\n";
+    std::cout << "[Cartesian C++23 Bench] Wrote benchmark results to " << out_path << "\n";
     for (const auto& m : methods) {
         std::cout << "  - " << m.name << " (order=" << m.empirical_order
                   << ", symplectic=" << m.symplectic << "): dt=0.005 max_drift="

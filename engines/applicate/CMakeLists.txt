@@ -36,4 +36,7 @@ endfunction()
 applicate_benchmark(bench_physics bench_physics.cpp cartesian_spissitude cartesian_implicate_rt)
 applicate_benchmark(bench_wave10 bench_wave10.cpp cartesian_spissitude)
 applicate_benchmark(bench_wave12 bench_wave12.cpp)
-applicate_benchmark(bench_pdebench_ood bench_pdebench_ood.cpp)
+applicate_benchmark(bench_applicate_gates bench_applicate_gates.cpp)
+applicate_benchmark(bench_solver_sweep bench_solver_sweep.cpp)
+# Former name of bench_solver_sweep, still called by scripts/reproduce_paper.sh. The program uses no PDEBench data.
+applicate_benchmark(bench_pdebench_ood bench_solver_sweep.cpp)

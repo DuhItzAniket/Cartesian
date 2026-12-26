@@ -1,4 +1,5 @@
 #include "cartesian/pde_ns2d.hpp"
+#include "ns_manufactured.hpp"
 
 #include <array>
 #include <chrono>
@@ -100,6 +101,11 @@ int main(int argc, char** argv) {
     const double p16_32_z = std::log2(rows[0].enstrophy_rel_err / rows[1].enstrophy_rel_err);
     const double p32_64_z = std::log2(rows[1].enstrophy_rel_err / rows[2].enstrophy_rel_err);
 
+    // The Taylor-Green advection term is identically zero, so the study above verifies diffusion only. This
+    // manufactured solution has active advection; without the advection term its error does not converge.
+    const auto mms = cartesian::applicate::testing::manufactured_errors(AdvectionScheme::Arakawa);
+    const auto mms_control = cartesian::applicate::testing::manufactured_errors(AdvectionScheme::None);
+
     // Optional embedding of Rust Affine Arithmetic JSON measured by `bench_affine`
     std::string affine_raw;
     if (!affine_json_path.empty()) {
@@ -164,6 +170,17 @@ int main(int argc, char** argv) {
         out << "      }" << (i + 1 < rows.size() ? "," : "") << "\n";
     }
     out << "    ]\n";
+    out << "  },\n";
+
+    out << "  \"navier_stokes_2d_manufactured_active_advection\": {\n";
+    out << "    \"scheme\": \"Arakawa Jacobian, second-order finite differences, RK4\",\n";
+    out << "    \"viscosity\": 0.02, \"final_time\": 1, \"dt\": 0.01,\n";
+    out << "    \"N\": [32, 64, 128],\n";
+    out << "    \"l2_error\": [" << json_num(mms[0]) << ", " << json_num(mms[1]) << ", " << json_num(mms[2]) << "],\n";
+    out << "    \"empirical_order\": [" << json_num(std::log2(mms[0] / mms[1])) << ", "
+        << json_num(std::log2(mms[1] / mms[2])) << "],\n";
+    out << "    \"l2_error_with_advection_deleted\": [" << json_num(mms_control[0]) << ", " << json_num(mms_control[1])
+        << ", " << json_num(mms_control[2]) << "]\n";
     out << "  }";
 
     if (!affine_raw.empty()) {
