@@ -164,25 +164,33 @@ class EvalExpr(ServerCase):
 
 FAKE_CLI = """#!{python}
 import json, sys
-a = sys.argv[1:]
-if {legacy}:
+sys.path.insert(0, {studio!r})
+import expr_engine as ee
+fault, a = {fault!r}, sys.argv[1:]
+if fault == "legacy":  # before the eval interface existed, any argument started the full driver
     print("Cartesian polyglot verification driver"); sys.exit(0)
-assert a[0] == "eval" and a[1] == "--expr" and a[3] == "--x" and a[5] == "--interval", a
+assert a[0] == "eval" and a[1] == "--expr" and a[3] == "--x" and a[5] == "--interval" and len(a) == 8, a
 x, lo, hi = float(a[4]), float(a[6]), float(a[7])
-assert a[2] == "((x^2) + 1)" or a[2] == "((x ^ 2) + 1)", a[2]
-print(json.dumps({{"schema": "cartesian.eval.v1", "derivative": "2 * x", "value": x * x + 1, "derivative_value": 2 * x,
-                  "interval_bound": [{lo_bound}, None if hi > 100 else 2.0000000000000004 + hi * hi], "defined_on_interval": True}}))
+f = ee.parse_infix(a[2])
+df = ee.differentiate(f)
+box = ee.enclose(f, lo, hi)
+if fault == "no-rounding" and lo == hi:
+    box = ee.Enclosure(ee.evaluate(f, lo), ee.evaluate(f, lo))
+j = lambda v: v if v is not None and abs(v) < 1e300 else None
+print(json.dumps({{"schema": "cartesian.eval.v1", "derivative": ee.to_infix(df), "value": j(ee.evaluate(f, x)),
+                  "derivative_value": 0.0 if fault == "zero-max" and a[2].startswith("max") else j(ee.evaluate(df, x)),
+                  "interval_bound": [j(box.lo), j(box.hi)]}}))
 """
 
 
 class RustEvalAdapter(ServerCase):
     """The adapter against a stand-in for ``cartesian-cli``; the real binary is covered by ``--self-test``."""
 
-    def use_cli(self, **fields):
+    def use_cli(self, fault=None):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         exe = Path(tmp.name) / "cartesian-cli"
-        exe.write_text(FAKE_CLI.format(python=sys.executable, **{"legacy": False, "lo_bound": 0.5, **fields}))
+        exe.write_text(FAKE_CLI.format(python=sys.executable, studio=str(STUDIO), fault=fault))
         exe.chmod(exe.stat().st_mode | stat.S_IXUSR)
         patcher = mock.patch.object(studio, "find_binary", side_effect=lambda n: exe if n == "cartesian-cli" else None)
         patcher.start()
@@ -190,17 +198,19 @@ class RustEvalAdapter(ServerCase):
 
     def test_rust_result_is_used_and_labelled(self):
         self.use_cli()
-        out = self.eval(expression="x^2+1", x=3, interval=[0, 200])
+        out = self.eval(expression="x^2+1", x=3, interval=[0, 2])
         self.assertEqual((out["engine"], out["value"], out["derivative_value"]), ("rust-abscissa", 10.0, 6.0))
-        self.assertEqual(out["interval_bound"], [0.5, None])
+        self.assertTrue(out["interval_bound"][0] <= 1 and out["interval_bound"][1] >= 5)
+        self.assertTrue(out["defined_on_interval"])
+        out = self.eval(expression="1/x", x=0, interval=[-1, 1])
+        self.assertEqual((out["engine"], out["value"], out["interval_bound"]), ("rust-abscissa", None, [None, None]))
+        self.assertFalse(out["defined_on_interval"])
 
-    def test_cli_without_eval_falls_back_with_label(self):
-        self.use_cli(legacy=True)
-        self.assertEqual(self.eval(expression="x^2+1", x=3)["engine"], "python-fallback")
-
-    def test_cli_with_a_wrong_enclosure_is_not_trusted(self):
-        self.use_cli(lo_bound=1.5)
-        self.assertEqual(self.eval(expression="x^2+1", x=3)["engine"], "python-fallback")
+    def test_unusable_cli_falls_back_with_label(self):
+        for fault in ("legacy", "no-rounding", "zero-max"):
+            with self.subTest(fault):
+                self.use_cli(fault)
+                self.assertEqual(self.eval(expression="x^2+1", x=3)["engine"], "python-fallback")
 
 
 def curve(f, lo=-3.4, hi=3.4, n=64):

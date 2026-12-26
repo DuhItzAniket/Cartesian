@@ -1,0 +1,99 @@
+"""Tests of compare_results.py: it must fail when a result regresses.  Run: python3 scripts/test_compare_results.py"""
+
+import contextlib
+import copy
+import io
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import compare_results as cr  # noqa: E402
+
+RESULTS = cr.REPO_ROOT / "benchmarks" / "results"
+
+
+class CompareResults(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+        self.data = {}
+        for s in cr.SOURCES:  # regenerated output identical to the published files
+            pub = cr.descend(json.loads((RESULTS / s.published).read_text()), s.published_path)
+            pub = {k: v for k, v in pub.items() if k not in s.not_generated}
+            for key in reversed(s.generated_path):
+                pub = {key: pub}
+            self.data[s.id] = pub
+
+    def run_compare(self, *only):
+        for s in cr.SOURCES:
+            if self.data[s.id] is not None:
+                (self.dir / s.generated).write_text(json.dumps(self.data[s.id]))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = cr.main(["--generated", str(self.dir), *(["--only", *only] if only else [])])
+        return code, out.getvalue()
+
+    def test_identical_results_pass(self):
+        self.assertEqual(self.run_compare()[0], 0)
+
+    def test_lost_recoveries_fail(self):
+        self.data["sr-bench"]["overall"]["exact_recovery_count"] = 0
+        self.assertEqual(self.run_compare("sr-bench")[0], 1)
+        self.data["feynman"]["clean_0pct"]["recovered_count"] = 29
+        self.assertEqual(self.run_compare("feynman")[0], 1)
+
+    def test_tolerance_is_half_a_percent(self):
+        heat = self.data["wave10"]["heat2d_manufactured_convergence"]
+        value = heat["empirical_order_l2_mean"]
+        heat["empirical_order_l2_mean"] = value * 1.004
+        self.assertEqual(self.run_compare("wave10")[0], 0)
+        heat["empirical_order_l2_mean"] = value * 1.006
+        self.assertEqual(self.run_compare("wave10")[0], 1)
+
+    def test_rounding_level_fields_are_upper_bounds(self):
+        wave = self.data["physics"]["pde_wave2d_klein_gordon"]["linear_periodic"]
+        value = wave["rel_shadow_energy_drift"]
+        for factor, code in ((0.01, 0), (50, 0), (1000, 1)):
+            wave["rel_shadow_energy_drift"] = value * factor
+            self.assertEqual(self.run_compare("physics")[0], code, factor)
+
+    def test_missing_field_or_file_fails(self):
+        broken = copy.deepcopy(self.data["wave10"])
+        del broken["gray_scott_rd2d"]["v_mean"]
+        self.data["wave10"] = broken
+        code, out = self.run_compare("wave10")
+        self.assertEqual(code, 1)
+        self.assertIn("published, but not regenerated", out)
+        self.data["wave10"]["gray_scott_rd2d"]["v_mean"] = 0.160514811591
+        self.data["wave10"]["new_metric"] = 1
+        self.assertIn("regenerated, but not published", self.run_compare("wave10")[1])
+        (self.dir / "physics.json").unlink(missing_ok=True)
+        self.data["physics"] = None
+        self.assertEqual(self.run_compare("physics")[0], 1)
+
+    def test_times_are_ignored(self):
+        self.data["physics"]["quantum_ssfm_1d"]["elapsed_ms"] = 1e9
+        self.assertEqual(self.run_compare("physics")[0], 0)
+
+    def test_counts_inside_timed_groups_are_compared(self):
+        group = self.data["ablation"]["throughput_benchmarks"]["pde_hamiltonian_factory"]
+        group["ms_per_sample"] = 1e9
+        self.assertEqual(self.run_compare("ablation")[0], 0)
+        group["max_fd_relative_residual"] *= 2
+        self.assertEqual(self.run_compare("ablation")[0], 1)
+
+    def test_nan_boolean_and_null_changes_fail(self):
+        for section, key, value in (("wave10", "v_mean", float("nan")), ("wave10", "v_mean", None), ("wave10", "steps", True)):
+            saved = self.data[section]["gray_scott_rd2d"][key]
+            self.data[section]["gray_scott_rd2d"][key] = value
+            self.assertEqual(self.run_compare(section)[0], 1, (key, value))
+            self.data[section]["gray_scott_rd2d"][key] = saved
+
+
+if __name__ == "__main__":
+    unittest.main()

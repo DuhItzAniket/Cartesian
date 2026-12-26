@@ -2,10 +2,10 @@
 
 Serves the Studio page and four JSON endpoints.  What computes each answer:
 
-  GET  /api/health          file checks and one probe of ``cartesian-cli eval``
+  GET  /api/health          file checks and a one-time probe of ``cartesian-cli eval``
   POST /api/verify-rewrite  the compiled Lean 4 checker ``axioma-check``
-  POST /api/eval-expr       ``cartesian-cli eval`` (Rust, Abscissa) when the binary offers it,
-                            otherwise the outward-rounded Python engine in ``expr_engine.py``
+  POST /api/eval-expr       ``cartesian-cli eval`` (Rust, Abscissa) when the binary offers it and
+                            passes three soundness probes, otherwise the outward-rounded Python engine in ``expr_engine.py``
   POST /api/infer-sketch    with ``--ctsn <model>``: the native C++ decoder ``implicate_infer``;
                             without it: a least-squares fit of three fixed curve templates in
                             Python, with no neural network
@@ -36,6 +36,7 @@ import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
+from fractions import Fraction
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -169,8 +170,31 @@ def _json_number(value: Any) -> Optional[float]:
     return float(value)
 
 
+#: ``(expression, x, lo, hi, value, derivative, numbers the enclosure must contain)``.  The second probe
+#: detects a derivative that treats ``max`` as constant.  In the third, 0.1 * 3 rounds up in double
+#: precision, so an engine without outward rounding returns a box that excludes the true product.
+_RUST_PROBES: List[Tuple[str, float, float, float, float, float, List[Fraction]]] = [
+    ("x^2 + 1", 2.0, -1.0, 1.0, 5.0, 4.0, [Fraction(1), Fraction(2)]),
+    ("max(x, 0)", 2.0, -1.0, 2.0, 2.0, 1.0, [Fraction(0), Fraction(2)]),
+    ("0.1 * x", 3.0, 3.0, 3.0, 0.1 * 3.0, 0.1, [Fraction(0.1) * 3]),
+]
+
+
+def _rust_probes_pass(exe: Path) -> bool:
+    for text, x, lo, hi, value, derivative, members in _RUST_PROBES:
+        out = _run_rust_eval(exe, expr_engine.parse_infix(text), x, lo, hi)
+        if out is None or out.get("value") != value or out.get("derivative_value") != derivative:
+            return False
+        bound = out.get("interval_bound")
+        if not isinstance(bound, list) or len(bound) != 2 or any(_json_number(b) is None for b in bound):
+            return False
+        if not all(Fraction(bound[0]) <= m <= Fraction(bound[1]) for m in members):
+            return False
+    return True
+
+
 def rust_eval_available() -> bool:
-    """Whether the installed ``cartesian-cli`` implements the ``eval`` interface (probed once per build)."""
+    """Whether the installed ``cartesian-cli`` offers ``eval`` and passes the probes (run once per build)."""
     exe = find_binary("cartesian-cli")
     if exe is None:
         return False
@@ -179,21 +203,9 @@ def rust_eval_available() -> bool:
     with _rust_probe_lock:
         if key not in _rust_probe:
             try:
-                node = expr_engine.parse_infix("x^2 + 1")
-                out = _run_rust_eval(exe, node, 2.0, -1.0, 1.0)
+                _rust_probe[key] = _rust_probes_pass(exe)
             except (OSError, subprocess.TimeoutExpired):
-                out = None
-            bound = out.get("interval_bound") if out else None
-            _rust_probe[key] = bool(
-                out
-                and out.get("value") == 5.0
-                and out.get("derivative_value") == 4.0
-                and isinstance(bound, list)
-                and len(bound) == 2
-                and all(_json_number(b) is not None for b in bound)
-                and bound[0] <= 1.0
-                and bound[1] >= 2.0
-            )
+                _rust_probe[key] = False
         return _rust_probe[key]
 
 
@@ -239,6 +251,12 @@ def handle_eval_expr(body: Dict[str, Any]) -> Dict[str, Any]:
         "interval_domain": [lo, hi],
     }
 
+    # The domain analysis is done here in both cases; the Rust interface need not report it.
+    box = expr_engine.enclose(node, lo, hi)
+    result["defined_on_interval"] = box is not None and box.total
+    if box is None:
+        result["interval_empty"] = True
+
     rust: Optional[Dict[str, Any]] = None
     if rust_eval_available():
         exe = find_binary("cartesian-cli")
@@ -263,27 +281,22 @@ def handle_eval_expr(body: Dict[str, Any]) -> Dict[str, Any]:
                 "derivative_value": None if value is None else _json_number(rust.get("derivative_value")),
                 "interval_bound": [_json_number(bound[0]), _json_number(bound[1])],
                 "interval_method": str(rust.get("interval_method", "Abscissa interval arithmetic")),
-                "defined_on_interval": bool(rust.get("defined_on_interval", False)),
             }
         )
     else:
         value = expr_engine.evaluate(node, x)
-        box = expr_engine.enclose(node, lo, hi)
         result.update(
             {
                 "engine": "python-fallback",
-                "engine_label": "Python fallback (cartesian-cli eval not available)",
+                "engine_label": "Python fallback (no usable cartesian-cli eval)",
                 "derivative_infix": expr_engine.to_infix(derivative),
                 "value": value,
                 "derivative_value": None if value is None else expr_engine.evaluate(derivative, x),
                 "interval_bound": [None, None] if box is None else [_json_number(box.lo), _json_number(box.hi)],
                 "interval_method": "outward-rounded interval arithmetic in Python; "
                 f"assumes libm errors of at most {expr_engine.LIBM_ULPS} ulp",
-                "defined_on_interval": box is not None and box.total,
             }
         )
-        if box is None:
-            result["interval_empty"] = True
     result["elapsed_ms"] = round((time.perf_counter() - t0) * 1000.0, 3)
     return result
 
@@ -762,7 +775,7 @@ def run_self_test(model: Optional[NativeModel] = None, require_rust_eval: bool =
         _expect(st_h == 200 and info["vocab_size"] == 292, "health", info)
         missing = [k for k, v in info["binaries"].items() if not v["available"]]
         _expect(not missing, "native binaries missing", missing)
-        _expect(info["engines"]["eval_expr"] == "rust-abscissa" or not require_rust_eval, "cartesian-cli has no eval interface")
+        _expect(info["engines"]["eval_expr"] == "rust-abscissa" or not require_rust_eval, "cartesian-cli eval is missing or fails the probes")
 
         st_v, ver, v_ms = req("POST", "/api/verify-rewrite", {"certificate": _EXAMPLE_CERTIFICATE})
         _expect(st_v == 200 and ver["verified"] is True, "valid certificate rejected", ver)

@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""Compare regenerated benchmark output with the published JSON files.
+
+    python3 scripts/compare_results.py --generated DIR [--only ID ...]
+
+DIR holds the files named in SOURCES below, as written by scripts/reproduce_paper.sh.  The exit status is
+0 only if every compared file was regenerated and every compared field agrees:
+
+  * counts, strings, booleans and nulls must be identical;
+  * floating-point fields must agree within 0.5 % (--rtol);
+  * fields whose published magnitude is below 1e-9, and error fields matching BOUND_FIELDS below 1e-5,
+    measure rounding error or solver tolerance.  Their digits are not reproducible, so they are checked
+    as upper bounds: at most 100 times the published magnitude;
+  * times, rates and descriptions of the machine are not compared.
+
+A field that is missing on either side is an error, so that a published number cannot outlive the code
+that produced it.  Files listed in NOT_REPRODUCED need a GPU, trained weights or a private dataset.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import re
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Iterator, List, Sequence, Tuple
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+@dataclass(frozen=True)
+class Source:
+    id: str
+    generated: str  # file name in --generated
+    published: str  # file name in benchmarks/results
+    published_path: Tuple[str, ...] = ()
+    generated_path: Tuple[str, ...] = ()
+    #: Published keys, relative to published_path, that this program does not write.
+    not_generated: Tuple[str, ...] = ()
+
+
+SOURCES = [
+    Source("physics", "physics.json", "cpp_physics_benchmarks.json"),
+    Source("rust", "rust_and_lean.json", "rust_and_lean_benchmarks.json"),
+    Source("ablation", "implicate_ablation.json", "implicate_ablation.json"),
+    Source("sr-bench", "closed_loop_eval.json", "closed_loop_eval.json"),
+    Source("wave10", "wave10.json", "wave10_physics_geometry_bench.json"),
+    Source("wave12", "wave12.json", "wave12_affine_ns2d_bench.json"),
+    Source(
+        "prover", "prover.json", "wave12_implicate_rt_prover_bench.json",
+        ("minif2f_cartesian_lean4",), ("minif2f_cartesian_lean4",),
+    ),
+    Source("wave13", "wave13_pde.json", "wave13_community_benchmarks.json", not_generated=("rust_fast_dataset_exporter_50k",)),
+    Source("feynman", "feynman.json", "wave13_feynman_prover_workstation.json", ("ai_feynman_30",)),
+    Source("wave15-gr", "wave15_gr.json", "wave15_formal_gr_sharding_bench.json", not_generated=("rust_sharded_dataset_100k",)),
+]
+
+NOT_REPRODUCED = {
+    "l4_*.json": "training runs and trained models on an NVIDIA L4 GPU",
+    "wave12_implicate_rt_prover_bench.json: implicate_rt_v2_35m": "timings with trained weights",
+    "wave13_community_benchmarks.json: rust_fast_dataset_exporter_50k": "throughput measurement",
+    "wave13_feynman_prover_workstation.json: lean4_proof_tree_factory_100, workstation_server_self_test": "timings",
+    "wave15_formal_gr_sharding_bench.json: rust_sharded_dataset_100k": "throughput measurement",
+    "wave15_mt_int8_workstation_bench.json": "timings with trained weights",
+}
+
+TIMING = re.compile(
+    r"(^|_)(ms|us|ns|sec|secs|seconds)(_|$)|elapsed|per_sec|_per_s$|throughput|speedup|latency|"
+    r"(^|_)utc(_|$)|timestamp|fps|megapixels|mpx|projected"
+)
+MACHINE = re.compile(r"^(environment|python_version|platform|backend|compiler|numpy_available|hardware)$")
+BOUND_FIELDS = re.compile(r"rmse_after|param_err|residual")
+BOUND_BELOW = 1e-9
+BOUND_FIELDS_BELOW = 1e-5
+BOUND_FACTOR = 100.0
+
+
+def ignored(key: str, value: Any) -> bool:
+    """Times are ignored field by field: a group such as "throughput_benchmarks" also holds counts."""
+    if MACHINE.search(key):
+        return True
+    return bool(TIMING.search(key)) and not isinstance(value, dict) and not (isinstance(value, list) and any(isinstance(v, dict) for v in value))
+
+
+def is_number(v: Any) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def differences(pub: Any, gen: Any, rtol: float, path: str = "", key: str = "") -> Iterator[Tuple[str, str]]:
+    """Yield ``(path, message)`` for every disagreement, and ``(path, "")`` for every field that agrees."""
+    if isinstance(pub, dict) and isinstance(gen, dict):
+        for k in sorted(set(pub) | set(gen)):
+            where = f"{path}.{k}" if path else k
+            if ignored(k, pub.get(k, gen.get(k))):
+                continue
+            if k not in gen:
+                yield where, "published, but not regenerated"
+            elif k not in pub:
+                yield where, "regenerated, but not published"
+            else:
+                yield from differences(pub[k], gen[k], rtol, where, k)
+        return
+    if isinstance(pub, list) and isinstance(gen, list):
+        if len(pub) != len(gen):
+            yield path, f"{len(pub)} published entries, {len(gen)} regenerated"
+            return
+        for i, (a, b) in enumerate(zip(pub, gen)):
+            yield from differences(a, b, rtol, f"{path}[{i}]", key)
+        return
+    if is_number(pub) and is_number(gen) and (isinstance(pub, float) or isinstance(gen, float)):
+        if not (math.isfinite(pub) and math.isfinite(gen)):
+            yield path, "" if pub == gen or (pub != pub and gen != gen) else f"published {pub!r}, regenerated {gen!r}"
+        elif pub == gen:
+            yield path, ""
+        elif abs(pub) < (BOUND_FIELDS_BELOW if BOUND_FIELDS.search(key) else BOUND_BELOW):
+            # 1e-15 allows for quantities published as exactly zero.
+            limit = BOUND_FACTOR * abs(pub) + 1e-15
+            yield path, "" if abs(gen) <= limit else f"published {pub!r}, regenerated {gen!r}, bound {limit:.3g}"
+        else:
+            rel = abs(gen - pub) / abs(pub)
+            yield path, "" if rel <= rtol else f"published {pub!r}, regenerated {gen!r} ({100 * rel:.3g} % apart)"
+        return
+    yield path, "" if type(pub) is type(gen) and pub == gen else f"published {pub!r}, regenerated {gen!r}"
+
+
+def descend(data: Any, path: Sequence[str]) -> Any:
+    for key in path:
+        data = data[key]
+    return data
+
+
+def compare(source: Source, generated_dir: Path, published_dir: Path, rtol: float) -> Tuple[int, List[str]]:
+    gen_file = generated_dir / source.generated
+    if not gen_file.is_file():
+        return 0, [f"{gen_file} was not generated"]
+    published = descend(json.loads((published_dir / source.published).read_text(encoding="utf-8")), source.published_path)
+    generated = descend(json.loads(gen_file.read_text(encoding="utf-8")), source.generated_path)
+    published = {k: v for k, v in published.items() if k not in source.not_generated}
+    agreed, failures = 0, []
+    for path, message in differences(published, generated, rtol):
+        if message:
+            failures.append(f"{path}: {message}")
+        else:
+            agreed += 1
+    if agreed == 0 and not failures:
+        failures.append("no comparable field found")
+    return agreed, failures
+
+
+def main(argv: Any = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--generated", type=Path, required=True)
+    parser.add_argument("--published", type=Path, default=REPO_ROOT / "benchmarks" / "results")
+    parser.add_argument("--rtol", type=float, default=0.005)
+    parser.add_argument("--only", nargs="+", choices=[s.id for s in SOURCES], help="compare only these files")
+    parser.add_argument("--max-lines", type=int, default=25, help="differences printed per file")
+    args = parser.parse_args(argv)
+
+    failed = []
+    for source in SOURCES:
+        if args.only and source.id not in args.only:
+            continue
+        agreed, failures = compare(source, args.generated, args.published, args.rtol)
+        print(f"{'FAIL' if failures else 'ok':4}  {source.id:10} {source.published}: {agreed} fields agree, {len(failures)} differ")
+        for line in failures[: args.max_lines]:
+            print(f"        {line}")
+        if len(failures) > args.max_lines:
+            print(f"        ... and {len(failures) - args.max_lines} more")
+        if failures:
+            failed.append(source.id)
+    if not args.only:
+        print("Not reproduced here:")
+        for name, why in NOT_REPRODUCED.items():
+            print(f"        {name} ({why})")
+    if failed:
+        print(f"FAIL: regenerated values differ from the published ones: {', '.join(failed)}", file=sys.stderr)
+        return 1
+    print("PASS: regenerated values match the published ones")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

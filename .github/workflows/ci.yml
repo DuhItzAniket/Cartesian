@@ -7,14 +7,26 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# No job writes to the repository or publishes anything.
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+defaults:
+  run:
+    shell: bash
+
+env:
+  PYTHONDONTWRITEBYTECODE: "1"
+
 jobs:
   cpp23-physics:
-    name: C++23 Physics (Applicate & Spissitude)
+    name: C++23 Engines
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - name: Checkout repository (SHA-256 git)
         env:
@@ -26,26 +38,58 @@ jobs:
           git checkout --force FETCH_HEAD
           git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
 
-      - name: Configure CMake (C++23 Release)
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCARTESIAN_BUILD_TESTS=ON
+      - name: Configure (Release, warnings are errors)
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCARTESIAN_BUILD_TESTS=ON -DCARTESIAN_WERROR=ON
 
-      - name: Build Applicate & Spissitude
+      - name: Build
         run: cmake --build build -j"$(nproc)"
 
-      - name: Run C++23 Physics & Implicate-RT Test Suites (CTest)
-        run: ctest --test-dir build --output-on-failure
+      - name: Run the C++ test suites
+        run: ctest --test-dir build --output-on-failure --no-tests=error
 
-      - name: Cross-Language Python <-> C++23 .ctsn Parity Check (if present)
+      - name: Load a Python-written .ctsn file in the C++ runtime
         run: |
-          if [ -f research-ai/cartesian_ai/export_native.py ] && [ -x build/engines/implicate-rt/test_implicate_rt ]; then
-            python3 research-ai/cartesian_ai/export_native.py --generate-test --out /tmp/ci_parity.ctsn
-            ./build/engines/implicate-rt/test_implicate_rt --load /tmp/ci_parity.ctsn
-            rm -f /tmp/ci_parity.ctsn
-          fi
+          python3 research-ai/cartesian_ai/export_native.py --generate-test --out "$RUNNER_TEMP/parity.ctsn"
+          ./build/engines/implicate-rt/test_implicate_rt --load "$RUNNER_TEMP/parity.ctsn"
+
+  cpp23-sanitizers:
+    name: C++23 Sanitizers (${{ matrix.sanitizers }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitizers: ["address,undefined", "thread"]
+    steps:
+      - name: Checkout repository (SHA-256 git)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags --depth=1 origin "${GITHUB_REF}"
+          git checkout --force FETCH_HEAD
+          git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
+
+      - name: Lower address-space randomisation (needed by the sanitizer runtimes of GCC 13)
+        run: sudo sysctl vm.mmap_rnd_bits=28
+
+      - name: Build with -fsanitize=${{ matrix.sanitizers }}
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCARTESIAN_BUILD_TESTS=ON \
+            "-DCARTESIAN_SANITIZE=${{ matrix.sanitizers }}"
+          cmake --build build -j"$(nproc)"
+
+      - name: Run the C++ test suites
+        env:
+          ASAN_OPTIONS: detect_stack_use_after_return=1
+          TSAN_OPTIONS: halt_on_error=1
+        run: ctest --test-dir build --output-on-failure --no-tests=error
 
   lean4-axioma:
     name: Lean 4 Formal Proofs (Axioma)
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - name: Checkout repository (SHA-256 git)
         env:
@@ -57,68 +101,26 @@ jobs:
           git checkout --force FETCH_HEAD
           git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
 
-      - name: Install elan & Lean 4 toolchain
+      - name: Install elan and the pinned Lean 4 toolchain
         run: |
           curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
             | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
 
-      - name: Build Axioma & Verify Zero 'sorry' Warnings
+      - name: Build Axioma
         working-directory: engines/axioma
-        run: |
-          set -o pipefail
-          lake build 2>&1 | tee /tmp/lake-build.log
-          if grep -E "declaration uses '(sorry|admit)'" /tmp/lake-build.log; then
-            echo "::error::Lean 4 build emitted sorry/admit warning!"
-            exit 1
-          fi
+        run: lake build
 
-      - name: Enforce Zero 'sorry' in Axioma Source Code
-        run: |
-          python3 - <<'PY'
-          import pathlib, re, sys
+      - name: Verify sources, axioms and checker (no sorry, no custom axiom)
+        run: ./scripts/verify_lean.sh
 
-          def strip_lean_comments(src: str) -> str:
-              out = []
-              i, n, depth = 0, len(src), 0
-              while i < n:
-                  if depth == 0 and src[i:i+2] == "--":
-                      while i < n and src[i] != "\n":
-                          i += 1
-                  elif src[i:i+2] == "/-":
-                      depth += 1
-                      i += 2
-                  elif depth > 0 and src[i:i+2] == "-/":
-                      depth -= 1
-                      i += 2
-                  else:
-                      if depth == 0:
-                          out.append(src[i])
-                      i += 1
-              return "".join(out)
-
-          roots = sorted(pathlib.Path("engines/axioma/Axioma").rglob("*.lean"))
-          main_lean = pathlib.Path("engines/axioma/Main.lean")
-          if main_lean.exists():
-              roots.append(main_lean)
-
-          bad = []
-          for p in roots:
-              code = strip_lean_comments(p.read_text(encoding="utf-8"))
-              for lineno, line in enumerate(code.splitlines(), 1):
-                  if re.search(r"\b(sorry|admit)\b", line):
-                      bad.append(f"{p}:{lineno}: {line.strip()}")
-
-          if bad:
-              print("Found forbidden sorry/admit in Lean 4 sources:", file=sys.stderr)
-              print("\n".join(bad), file=sys.stderr)
-              sys.exit(1)
-          print(f"Verified zero sorry/admit across {len(roots)} Lean 4 files.")
-          PY
+      - name: Check that the verification detects injected defects
+        run: ./scripts/verify_lean.sh --self-test
 
   rust-polyglot:
     name: Rust & Full 6-Axis Polyglot Pipeline
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - name: Checkout repository (SHA-256 git)
         env:
@@ -133,34 +135,34 @@ jobs:
       - name: Install Rust stable toolchain
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Build C++23 Physics & Implicate-RT Engines
+      - name: Build C++23 engines
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCARTESIAN_BUILD_TESTS=ON
           cmake --build build -j"$(nproc)"
 
-      - name: Install elan & Build Lean 4 Axioma Checker
+      - name: Install elan and the pinned Lean 4 toolchain
         run: |
           curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
             | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-          export PATH="$HOME/.elan/bin:$PATH"
-          (cd engines/axioma && lake build)
 
-      - name: Run Rust Workspace Tests (Abscissa, Ordinate, CLI)
-        run: cargo test --workspace
+      - name: Build the Lean 4 certificate checker
+        working-directory: engines/axioma
+        run: lake build
 
-      - name: Run End-to-End 6-Axis Polyglot CLI Verification
-        run: cargo run -p cartesian-cli
+      - name: Run Rust workspace tests
+        run: cargo test --workspace --locked
 
-      - name: Run Rust & Lean 4 Benchmark Harness (if present)
-        run: |
-          if [ -f engines/cartesian-cli/src/bin/cartesian_bench.rs ]; then
-            cargo run --release -p cartesian-cli --bin cartesian_bench
-          fi
+      - name: Run the end-to-end polyglot driver
+        run: cargo run --locked -p cartesian-cli
+
+      - name: Verify generated Lean certificates from Python
+        run: python3 research-ai/cartesian_ai/lean_proof_factory.py --smoke-test
 
   python-implicate:
-    name: Python Implicate & Benchmarks
+    name: Python Implicate (standard library only)
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - name: Checkout repository (SHA-256 git)
         env:
@@ -177,54 +179,153 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Syntax-check Implicate AI Python modules
-        run: python3 -m py_compile research-ai/cartesian_ai/*.py
+      - name: Compile all Python modules
+        run: python3 -m compileall -q research-ai studio scripts benchmarks
 
-      - name: Verify Implicate Math Tokenizer & Grammar Mask
-        run: python3 research-ai/cartesian_ai/tokenizer.py
-
-      - name: Run Synthetic Data Factories, Native Bridge/Exporter, Trainer Dry-Run & Benchmarks
+      - name: Self-tests of the tokenizer, data factories, exporter, bridge and trainer
         run: |
-          if [ -f research-ai/cartesian_ai/data_factory.py ]; then
-            python3 research-ai/cartesian_ai/data_factory.py --smoke-test
-          fi
-          if [ -f research-ai/cartesian_ai/pde_data.py ]; then
-            python3 research-ai/cartesian_ai/pde_data.py --smoke-test
-          fi
-          if [ -f research-ai/cartesian_ai/export_native.py ]; then
-            python3 research-ai/cartesian_ai/export_native.py --self-test
-          fi
-          if [ -f research-ai/cartesian_ai/native_bridge.py ]; then
-            python3 research-ai/cartesian_ai/native_bridge.py --self-test
-          fi
-          if [ -f research-ai/cartesian_ai/train.py ]; then
-            python3 research-ai/cartesian_ai/train.py --dry-run
-          fi
-          if [ -f research-ai/cartesian_ai/eval_closed_loop.py ]; then
-            python3 research-ai/cartesian_ai/eval_closed_loop.py
-          fi
-          if [ -f benchmarks/generate_figures.py ]; then
-            python3 benchmarks/generate_figures.py
-            python3 -c "import pathlib, xml.etree.ElementTree as ET; svgs = sorted(pathlib.Path('paper/figures').glob('*.svg')); assert svgs, 'Expected SVGs'; [ET.parse(p) for p in svgs]; print(f'Validated {len(svgs)} generated SVG figures.')"
+          python3 research-ai/cartesian_ai/tokenizer.py
+          python3 research-ai/cartesian_ai/data_factory.py --smoke-test
+          python3 research-ai/cartesian_ai/pde_data.py --smoke-test
+          python3 research-ai/cartesian_ai/export_native.py --self-test
+          python3 research-ai/cartesian_ai/native_bridge.py --self-test
+          python3 research-ai/cartesian_ai/train.py --dry-run
+
+      - name: Unit tests (tests that need PyTorch run in the python-torch job)
+        run: python3 -m unittest discover -s research-ai/tests -t research-ai -v
+
+      - name: Constant-recovery benchmarks must match the published results
+        run: |
+          python3 scripts/test_compare_results.py
+          mkdir -p "$RUNNER_TEMP/results"
+          python3 research-ai/cartesian_ai/eval_closed_loop.py --out "$RUNNER_TEMP/results/closed_loop_eval.json"
+          python3 research-ai/cartesian_ai/feynman_bench.py --out "$RUNNER_TEMP/results/feynman.json"
+          python3 scripts/compare_results.py --generated "$RUNNER_TEMP/results" --only sr-bench feynman
+
+      - name: Validate notebooks, benchmark JSON files and figures
+        run: |
+          python3 - <<'PY'
+          import json
+          import pathlib
+          import xml.etree.ElementTree as ET
+
+          for pattern, parse in (
+              ("research-ai/notebooks/*.ipynb", lambda p: json.loads(p.read_text(encoding="utf-8"))),
+              ("benchmarks/**/*.json", lambda p: json.loads(p.read_text(encoding="utf-8"))),
+              ("paper/figures/*.svg", ET.parse),
+          ):
+              files = sorted(pathlib.Path(".").glob(pattern))
+              if not files:
+                  raise SystemExit(f"no file matches {pattern}")
+              for path in files:
+                  parse(path)
+              print(f"{len(files)} files match {pattern} and parse")
+          PY
+
+  python-torch:
+    name: Python Implicate (CPU PyTorch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository (SHA-256 git)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags --depth=1 origin "${GITHUB_REF}"
+          git checkout --force FETCH_HEAD
+          git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install CPU PyTorch and NumPy
+        run: |
+          python3 -m pip install --disable-pip-version-check numpy pyyaml
+          python3 -m pip install --disable-pip-version-check torch --index-url https://download.pytorch.org/whl/cpu
+          python3 -c "import numpy, torch; print('torch', torch.__version__, 'numpy', numpy.__version__)"
+
+      - name: Run research-ai/tests with PyTorch
+        run: python3 -m unittest discover -s research-ai/tests -t research-ai -v
+
+      - name: Trainer dry run with the real model
+        run: |
+          python3 research-ai/cartesian_ai/train.py --dry-run | tee "$RUNNER_TEMP/dry-run.log"
+          if grep -qi "torch not installed" "$RUNNER_TEMP/dry-run.log"; then
+            echo "::error::the trainer did not use PyTorch"
+            exit 1
           fi
 
-      - name: Validate Notebooks, Benchmark JSONs, Studio JS & Any research-ai Unit Tests
+  studio-and-bundle:
+    name: Studio & Workstation Bundle
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository (SHA-256 git)
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          shopt -s nullglob
-          for nb in research-ai/notebooks/*.ipynb; do
-            echo "Validating notebook JSON: $nb"
-            python3 -m json.tool "$nb" > /dev/null
-          done
-          for bj in benchmarks/*.json benchmarks/results/*.json; do
-            echo "Validating benchmark JSON: $bj"
-            python3 -m json.tool "$bj" > /dev/null
-          done
-          if [ -f studio/app.js ]; then
-            echo "Checking Studio JS syntax: studio/app.js"
-            node --check studio/app.js
-          fi
-          if find research-ai -name 'test_*.py' | grep -q .; then
-            python3 -m unittest discover -s research-ai -p 'test_*.py' -v
-          else
-            echo "No additional test_*.py files under research-ai/."
-          fi
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags --depth=1 origin "${GITHUB_REF}"
+          git checkout --force FETCH_HEAD
+          git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install elan and the pinned Lean 4 toolchain
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Build the bundle (all native programs, Studio page and server)
+        run: ./scripts/package_workstation.sh --out-dir "$RUNNER_TEMP/dist" --version ci
+
+      - name: Run every bundled program with the source tree hidden
+        run: ./scripts/smoke_test_bundle.sh "$RUNNER_TEMP/dist/cartesian-workstation-ci-linux-$(uname -m).tar.gz"
+
+      - name: Studio server and numerical tests
+        env:
+          CARTESIAN_REQUIRE_NATIVE: "1"
+        run: |
+          python3 -m unittest discover -s studio/tests -v
+          node --test studio/tests/test_app.cjs
+
+      - name: Studio browser test
+        run: |
+          npm install --no-audit --no-fund --prefix "$RUNNER_TEMP/browser" playwright@1.63.0
+          "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
+          python3 research-ai/cartesian_ai/export_native.py --generate-test --out "$RUNNER_TEMP/untrained.ctsn"
+          NODE_PATH="$RUNNER_TEMP/browser/node_modules" node studio/tests/test_ui.cjs --ctsn "$RUNNER_TEMP/untrained.ctsn"
+
+  reproduce-paper:
+    name: Reproduce Published Results
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository (SHA-256 git)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags --depth=1 origin "${GITHUB_REF}"
+          git checkout --force FETCH_HEAD
+          git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install elan and the pinned Lean 4 toolchain
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Rerun the benchmarks and compare them with benchmarks/results
+        run: ./scripts/reproduce_paper.sh --skip-verify

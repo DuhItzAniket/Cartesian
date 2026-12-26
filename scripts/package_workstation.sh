@@ -1,139 +1,137 @@
 #!/usr/bin/env bash
-# Self-contained Project Cartesian Native Workstation Release Packager (Issue #18).
-# Packages compiled Rust (`cartesian-cli`), Lean 4 (`axioma-check`), and C++23 (`test_implicate_rt`)
-# binaries alongside the 6-Lab Studio UI, Python workstation server, and SHA-256 CHECKSUMS.txt
-# into `cartesian-workstation-v0.7.0-linux-x86_64.tar.gz` inside `--out-dir`.
+# Build the workstation bundle: the native programs, the Studio page and its server.
+#
+#   scripts/package_workstation.sh [--out-dir DIR] [--version NAME] [--jobs N]
+#
+# Every binary is rebuilt from the current sources (incrementally, by cargo, lake and cmake), so the
+# bundle cannot contain a stale program. File order, owners and timestamps in the archive are fixed; the
+# same commit, toolchains and checkout path give the same archive. BUILD_INFO.json records the commit.
+#
+# The bundle needs a Linux system with a glibc at least as new as the build machine's, and Python 3.10+
+# (standard library only) for the Studio server. Test an archive with scripts/smoke_test_bundle.sh.
 
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-OUT_DIR="/tmp/cartesian_workstation_dist"
-VERSION="v0.7.0"
+OUT_DIR="${REPO_ROOT}/build/dist"
+VERSION=""
+JOBS="$(nproc)"
+
+usage() { sed -n '2,13p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --out-dir)
-            OUT_DIR="$2"
-            shift 2
-            ;;
-        --version)
-            VERSION="$2"
-            shift 2
-            ;;
-        -h|--help)
-            echo "Usage: $0 [--out-dir <dir>] [--version <v0.7.0>]"
-            exit 0
-            ;;
-        *)
-            echo "Unknown argument: $1" >&2
-            exit 1
-            ;;
+        --out-dir) OUT_DIR="$2"; shift 2 ;;
+        --version) VERSION="$2"; shift 2 ;;
+        --jobs) JOBS="$2"; shift 2 ;;
+        -h|--help) usage; exit 0 ;;
+        *) echo "Unknown argument: $1" >&2; exit 2 ;;
     esac
 done
 
+export PATH="${HOME}/.elan/bin:${HOME}/.cargo/bin:${PATH}"
+export PYTHONDONTWRITEBYTECODE=1
+
+COMMIT="$(git -C "${REPO_ROOT}" rev-parse HEAD)"
+DIRTY=false
+[[ -z "$(git -C "${REPO_ROOT}" status --porcelain)" ]] || DIRTY=true
+SOURCE_DATE_EPOCH="$(git -C "${REPO_ROOT}" log -1 --format=%ct)"
+export SOURCE_DATE_EPOCH
+VERSION="${VERSION:-dev-${COMMIT:0:12}}"
+if [[ ! "${VERSION}" =~ ^[A-Za-z0-9._+-]+$ ]]; then
+    echo "Invalid version: ${VERSION}" >&2
+    exit 2
+fi
+
 mkdir -p "${OUT_DIR}"
 OUT_DIR="$(cd "${OUT_DIR}" && pwd)"
-PKG_NAME="cartesian-workstation-${VERSION}-linux-x86_64"
+PKG_NAME="cartesian-workstation-${VERSION}-linux-$(uname -m)"
 TARBALL="${OUT_DIR}/${PKG_NAME}.tar.gz"
+BUILD_DIR="${CARTESIAN_BUILD_DIR:-${REPO_ROOT}/build}"
+TARGET_DIR="${CARGO_TARGET_DIR:-${REPO_ROOT}/target}"
 
-export PATH="${HOME}/.elan/bin:${HOME}/.cargo/bin:${PATH}"
-
-# 1. Ensure release binaries are built
-RUST_CLI_BIN="${REPO_ROOT}/target/release/cartesian-cli"
-if [[ ! -x "${RUST_CLI_BIN}" ]]; then
-    echo "[package_workstation] Building Rust cartesian-cli (release)..."
-    (cd "${REPO_ROOT}" && cargo build --release -p cartesian-cli)
-fi
-
-if [[ ! -x "${REPO_ROOT}/engines/axioma/.lake/build/bin/axioma-check" ]]; then
-    echo "[package_workstation] Building Lean 4 axioma-check..."
-    (cd "${REPO_ROOT}/engines/axioma" && lake build axioma-check)
-fi
-
-if [[ ! -x "${REPO_ROOT}/build/engines/implicate-rt/test_implicate_rt" ]]; then
-    echo "[package_workstation] Building C++23 test_implicate_rt (Release)..."
-    cmake -S "${REPO_ROOT}" -B "${REPO_ROOT}/build" -DCMAKE_BUILD_TYPE=Release >/dev/null
-    cmake --build "${REPO_ROOT}/build" --target test_implicate_rt -j"$(nproc)" >/dev/null
-fi
+echo "[package] Lean: axioma-check"
+(cd "${REPO_ROOT}/engines/axioma" && lake build axioma-check)
+echo "[package] C++: implicate_infer, test_implicate_rt"
+cmake -S "${REPO_ROOT}" -B "${BUILD_DIR}" -DCMAKE_BUILD_TYPE=Release -DCARTESIAN_BUILD_TESTS=ON >/dev/null
+cmake --build "${BUILD_DIR}" --target implicate_infer test_implicate_rt -j "${JOBS}"
+echo "[package] Rust: cartesian-cli"
+(cd "${REPO_ROOT}" && cargo build --release --locked -p cartesian-cli -j "${JOBS}")
 
 STAGE_ROOT="$(mktemp -d -t cartesian_pkg_XXXXXX)"
 trap 'rm -rf "${STAGE_ROOT}"' EXIT
-
 BUNDLE="${STAGE_ROOT}/${PKG_NAME}"
 mkdir -p "${BUNDLE}/bin" "${BUNDLE}/studio" "${BUNDLE}/research-ai/cartesian_ai"
 
-# 2. Copy native compiled binaries
-cp -p "${RUST_CLI_BIN}" "${BUNDLE}/bin/cartesian-cli"
-cp -p "${REPO_ROOT}/engines/axioma/.lake/build/bin/axioma-check" "${BUNDLE}/bin/axioma-check"
-cp -p "${REPO_ROOT}/build/engines/implicate-rt/test_implicate_rt" "${BUNDLE}/bin/test_implicate_rt"
+cp "${TARGET_DIR}/release/cartesian-cli" \
+   "${REPO_ROOT}/engines/axioma/.lake/build/bin/axioma-check" \
+   "${BUILD_DIR}/studio/native/implicate_infer" \
+   "${BUILD_DIR}/engines/implicate-rt/test_implicate_rt" \
+   "${BUNDLE}/bin/"
 
-# 3. Copy 6-Lab Studio UI, server, and minimal Python runtime modules required by server.py
-cp -p "${REPO_ROOT}/studio/index.html" "${BUNDLE}/studio/"
-cp -p "${REPO_ROOT}/studio/styles.css" "${BUNDLE}/studio/"
-cp -p "${REPO_ROOT}/studio/app.js" "${BUNDLE}/studio/"
-cp -p "${REPO_ROOT}/studio/server.py" "${BUNDLE}/studio/"
+cp "${REPO_ROOT}"/studio/{index.html,styles.css,app.js,server.py,expr_engine.py} "${BUNDLE}/studio/"
 
-for mod in __init__.py tokenizer.py data_factory.py drive_vault.py pde_data.py eval_closed_loop.py; do
-    cp -p "${REPO_ROOT}/research-ai/cartesian_ai/${mod}" "${BUNDLE}/research-ai/cartesian_ai/${mod}"
-done
-
-# 4. Copy top-level documentation & citation metadata
-cp -p "${REPO_ROOT}/README.md" "${BUNDLE}/README.md"
-cp -p "${REPO_ROOT}/LICENSE" "${BUNDLE}/LICENSE"
-cp -p "${REPO_ROOT}/CITATION.cff" "${BUNDLE}/CITATION.cff"
-
-# 5. Create standalone launcher `bin/cartesian-studio` wired to bundled paths
-cat > "${BUNDLE}/bin/cartesian-studio" << 'LAUNCHER'
-#!/usr/bin/env bash
-set -euo pipefail
-BUNDLE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-export CARTESIAN_BUNDLE_ROOT="${BUNDLE_ROOT}"
-exec python3 "${BUNDLE_ROOT}/studio/server.py" "$@"
-LAUNCHER
-chmod 0755 "${BUNDLE}/bin/cartesian-studio"
-
-# 6. Patch server.py inside bundle so bundled bin/ paths are detected automatically when run standalone
-python3 - "${BUNDLE}/studio/server.py" << 'PATCH'
+# Copy exactly the research-ai modules that the server imports, rather than a list kept by hand.
+python3 - "${REPO_ROOT}" <<'PY' | while IFS= read -r module; do
 import sys
 from pathlib import Path
 
-p = Path(sys.argv[1])
-txt = p.read_text(encoding="utf-8")
-old = '''def _detect_binaries() -> Dict[str, Dict[str, Any]]:
-    rust_rel = _REPO_ROOT / "engines" / "target" / "release" / "cartesian-cli"
-    rust_dbg = _REPO_ROOT / "engines" / "target" / "debug" / "cartesian-cli"
-    rust_bin = rust_rel if rust_rel.exists() else rust_dbg
-    cpp_bin = _REPO_ROOT / "build" / "engines" / "implicate-rt" / "test_implicate_rt"
-    lean_bin = _REPO_ROOT / "engines" / "axioma" / ".lake" / "build" / "bin" / "axioma-check"'''
-new = '''def _resolve_bin(bundled_name: str, fallback: Path) -> Path:
-    bundled = _REPO_ROOT / "bin" / bundled_name
-    return bundled if bundled.exists() else fallback
+root = Path(sys.argv[1])
+sys.path.insert(0, str(root / "studio"))
+import server  # noqa: E402,F401
 
+package = (root / "research-ai" / "cartesian_ai").resolve()
+for mod in list(sys.modules.values()):
+    origin = getattr(mod, "__file__", None)
+    if origin and Path(origin).resolve().parent == package:
+        print(Path(origin).resolve())
+PY
+    cp "${module}" "${BUNDLE}/research-ai/cartesian_ai/"
+done
+test -f "${BUNDLE}/research-ai/cartesian_ai/tokenizer.py"
 
-def _detect_binaries() -> Dict[str, Dict[str, Any]]:
-    rust_rel = _REPO_ROOT / "engines" / "target" / "release" / "cartesian-cli"
-    rust_dbg = _REPO_ROOT / "engines" / "target" / "debug" / "cartesian-cli"
-    rust_bin = _resolve_bin("cartesian-cli", rust_rel if rust_rel.exists() else rust_dbg)
-    cpp_bin = _resolve_bin("test_implicate_rt", _REPO_ROOT / "build" / "engines" / "implicate-rt" / "test_implicate_rt")
-    lean_bin = _resolve_bin("axioma-check", _REPO_ROOT / "engines" / "axioma" / ".lake" / "build" / "bin" / "axioma-check")'''
-assert old in txt, "Expected _detect_binaries block in studio/server.py"
-txt = txt.replace(old, new, 1)
-txt = txt.replace(
-    'lean_bin = _REPO_ROOT / "engines" / "axioma" / ".lake" / "build" / "bin" / "axioma-check"',
-    'lean_bin = _resolve_bin("axioma-check", _REPO_ROOT / "engines" / "axioma" / ".lake" / "build" / "bin" / "axioma-check")',
-)
-p.write_text(txt, encoding="utf-8")
-PATCH
+cp "${REPO_ROOT}/README.md" "${REPO_ROOT}/LICENSE" "${REPO_ROOT}/CITATION.cff" "${BUNDLE}/"
 
-# 7. Emit deterministic SHA-256 CHECKSUMS.txt covering every bundled file
+cat > "${BUNDLE}/bin/cartesian-studio" <<'LAUNCHER'
+#!/usr/bin/env bash
+# Start the Studio server. Requires Python 3.10 or newer (standard library only).
+set -euo pipefail
+BUNDLE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export PYTHONDONTWRITEBYTECODE=1
+exec python3 "${BUNDLE_ROOT}/studio/server.py" "$@"
+LAUNCHER
+
+python3 - "${BUNDLE}/BUILD_INFO.json" "${VERSION}" "${COMMIT}" "${DIRTY}" "$(uname -m)" \
+    "$(rustc --version)" "$(c++ --version | head -n 1)" \
+    "$(cat "${REPO_ROOT}/engines/axioma/lean-toolchain")" "$(ldd --version | head -n 1)" <<'PY'
+import json
+import sys
+
+out, version, commit, dirty, arch, rustc, cxx, lean, glibc = sys.argv[1:]
+info = {
+    "version": version,
+    "git_commit": commit,
+    "uncommitted_changes": dirty == "true",
+    "platform": f"linux-{arch}",
+    "requires": ["glibc at least as new as the build machine's", "Python 3.10+ (Studio server only)"],
+    "toolchains": {"rustc": rustc, "c++": cxx, "lean": lean, "glibc": glibc},
+}
+with open(out, "w", encoding="utf-8") as fh:
+    fh.write(json.dumps(info, indent=2) + "\n")
+PY
+
+find "${BUNDLE}" -type d -exec chmod 0755 {} +
+find "${BUNDLE}" -type f -exec chmod 0644 {} +
+chmod 0755 "${BUNDLE}"/bin/*
+
 (
     cd "${BUNDLE}"
-    find . -type f ! -name CHECKSUMS.txt | sort | sed 's|^\./||' | xargs sha256sum > CHECKSUMS.txt
+    find . -type f ! -name CHECKSUMS.txt -printf '%P\0' | LC_ALL=C sort -z | xargs -0 sha256sum > CHECKSUMS.txt
 )
 
-# 8. Build tarball
-tar -C "${STAGE_ROOT}" -czf "${TARBALL}" "${PKG_NAME}"
-TAR_SHA="$(sha256sum "${TARBALL}" | awk '{print $1}')"
-TAR_BYTES="$(stat -c '%s' "${TARBALL}")"
-FILE_COUNT="$(wc -l < "${BUNDLE}/CHECKSUMS.txt")"
-echo "[package_workstation] Built ${TARBALL} (${TAR_BYTES} bytes, ${FILE_COUNT} files + CHECKSUMS.txt, sha256=${TAR_SHA})"
+tar -C "${STAGE_ROOT}" --sort=name --owner=0 --group=0 --numeric-owner --mtime="@${SOURCE_DATE_EPOCH}" \
+    --format=ustar -cf - "${PKG_NAME}" | gzip -n -9 > "${TARBALL}.tmp"
+mv "${TARBALL}.tmp" "${TARBALL}"
+
+echo "[package] $(wc -l < "${BUNDLE}/CHECKSUMS.txt") files, commit ${COMMIT}, uncommitted changes: ${DIRTY}"
+(cd "${OUT_DIR}" && sha256sum "${PKG_NAME}.tar.gz")
