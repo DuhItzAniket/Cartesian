@@ -42,9 +42,21 @@ pub struct FuzzConfig {
 /// Random polynomial, or random expression over all heads if `heads` is set.
 pub fn random_expr(rng: &mut SplitMix64, depth: usize, heads: bool) -> Expr {
     const NAMES: [&str; 4] = ["x", "y", "z", "w"];
+    /// Constants at the limits of the format: around 2^53, the largest and the smallest numbers.
+    const EXTREME: [f64; 8] = [
+        9_007_199_254_740_991.0,
+        -9_007_199_254_740_992.0,
+        9_007_199_254_740_994.0,
+        1e23,
+        f64::MAX,
+        -f64::MIN_POSITIVE,
+        5e-324,
+        0.1,
+    ];
     if depth == 0 || rng.gen_range_usize(8) == 0 {
         return match rng.gen_range_usize(if heads { 5 } else { 4 }) {
             0 => Expr::int(rng.gen_range_i64(-3, 3)),
+            4 if rng.gen_range_usize(4) == 0 => Expr::num(EXTREME[rng.gen_range_usize(8)]),
             4 => Expr::num(rng.gen_range_i64(-40, 40) as f64 / 10.0),
             _ => Expr::var(NAMES[rng.gen_range_usize(4)]),
         };
@@ -194,10 +206,34 @@ fn valid_certificate(config: &FuzzConfig, index: usize) -> (&'static str, Rewrit
     }
 }
 
-const SEMANTIC_MUTATIONS: [&str; 9] = [
+fn leaves(e: &Expr) -> usize {
+    match e {
+        Expr::Num(_) | Expr::Var(_) => 1,
+        Expr::Unary(_, a) => leaves(a),
+        Expr::Binary(_, l, r) => leaves(l) + leaves(r),
+    }
+}
+
+/// Change leaf `k` of `e`, counted from the left: a constant to its neighbour (`f64` neighbour if
+/// it is not a small integer), a variable to another one.
+fn change_leaf(e: &Expr, k: usize) -> Expr {
+    match e {
+        Expr::Num(v) if v.fract() == 0.0 && v.abs() < 1e6 => Expr::num(v + 1.0),
+        Expr::Num(v) => Expr::num(f64::from_bits(v.to_bits() - 1)),
+        Expr::Var(s) => Expr::var(if s == "x" { "y" } else { "x" }),
+        Expr::Unary(op, a) => Expr::unary(*op, change_leaf(a, k)),
+        Expr::Binary(op, l, r) => match k.checked_sub(leaves(l)) {
+            None => Expr::binary(*op, change_leaf(l, k), (**r).clone()),
+            Some(k) => Expr::binary(*op, (**l).clone(), change_leaf(r, k)),
+        },
+    }
+}
+
+const SEMANTIC_MUTATIONS: [&str; 10] = [
     "result_off_by_one",
     "last_step_and_result_off_by_one",
-    "constant_changed_in_chain",
+    "leaf_changed_by_last_step",
+    "broken_chain",
     "wrong_rule",
     "wrong_path",
     "flipped_direction",
@@ -240,7 +276,13 @@ fn mutate(config: &FuzzConfig, index: usize, cert: &RewriteCertificate) -> (&'st
                     c.optimized = Expr::add(c.optimized, Expr::int(1));
                     c.steps[last].after = c.optimized.clone();
                 }
-                "constant_changed_in_chain" => {
+                // The chain stays connected and ends in OPT, so only the rule check can refuse it.
+                "leaf_changed_by_last_step" => {
+                    let leaf = rng.gen_range_usize(leaves(&c.optimized));
+                    c.optimized = change_leaf(&c.optimized, leaf);
+                    c.steps[last].after = c.optimized.clone();
+                }
+                "broken_chain" => {
                     let b = &c.steps[k].before;
                     c.steps[k].before = Expr::add(b.clone(), Expr::int(1));
                 }
@@ -260,7 +302,8 @@ fn mutate(config: &FuzzConfig, index: usize, cert: &RewriteCertificate) -> (&'st
                     c.steps.remove(k);
                 }
                 "duplicated_step" => c.steps.insert(k, c.steps[k].clone()),
-                _ => std::mem::swap(&mut c.original, &mut c.optimized),
+                "swapped_original_and_result" => std::mem::swap(&mut c.original, &mut c.optimized),
+                other => unreachable!("mutation {} has no implementation", other),
             }
             if !c.verify_locally() {
                 return (SEMANTIC_MUTATIONS[class], text(&c), claims_false_equation(&c));
@@ -284,7 +327,8 @@ fn mutate(config: &FuzzConfig, index: usize, cert: &RewriteCertificate) -> (&'st
                     let rule = cert.steps[0].rule.lean_name();
                     valid.replacen(&format!("STEP {} ", rule), "STEP trust_me ", 1)
                 }
-                _ => valid.replacen(")\nOPT", "\nOPT", 1),
+                "unbalanced_parenthesis" => valid.replacen(")\nOPT", "\nOPT", 1),
+                other => unreachable!("mutation {} has no implementation", other),
             };
             return (name, mutated, false);
         }

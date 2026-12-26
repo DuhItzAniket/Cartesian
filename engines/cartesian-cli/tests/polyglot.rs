@@ -70,6 +70,8 @@ fn lean_verifies_expressions_outside_the_polynomial_fragment() {
         "0.5 * x + 0.5 * y",
         "0.75 * x + 0.5 * x - 0.25 * x",
         "x * 1e-13 + 0",
+        "5e-324 * x + 5e-324 * y",
+        "9007199254740994 * (x + 0) + 9007199254740993",
         "sqrt(x) * 0 + y",
         "x^(1 + 1) - x^(3 - 1)",
         "min(x + 0, y) * 1",
@@ -91,14 +93,19 @@ fn lean_verifies_expressions_outside_the_polynomial_fragment() {
 #[cfg(unix)]
 #[test]
 fn checker_is_found_beside_the_executable_then_in_the_environment() {
-    use std::os::unix::fs::PermissionsExt;
     let dir = scratch("bundle");
+    // Files to be executed are written by child processes: a descriptor open for writing here could
+    // leak into a concurrently forked child of another test and make `exec` fail with ETXTBSY.
     let stub = |path: &Path, body: &str| {
-        std::fs::write(path, format!("#!/bin/sh\ncat >/dev/null\n{}\n", body)).unwrap();
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let written = Command::new("sh")
+            .args(["-c", "printf '#!/bin/sh\\ncat >/dev/null\\n%s\\n' \"$1\" > \"$0\" && chmod +x \"$0\""])
+            .arg(path)
+            .arg(body)
+            .status();
+        assert!(written.unwrap().success());
     };
     let cli = dir.join("cartesian-cli");
-    std::fs::copy(CLI, &cli).unwrap();
+    assert!(Command::new("cp").arg(CLI).arg(&cli).status().unwrap().success());
     let elsewhere = dir.join("elsewhere");
     stub(&elsewhere, "echo 'AXIOMA_REJECTED: stub' >&2; exit 1");
     let beside = dir.join("axioma-check");
