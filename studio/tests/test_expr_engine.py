@@ -1,5 +1,6 @@
 """Tests of the Python expression engine, including exact checks of the interval enclosures."""
 
+import decimal
 import math
 import random
 import sys
@@ -47,6 +48,20 @@ def exact(node, x):
         n = int(b)
         return a**n if a or n >= 0 else None
     raise AssertionError(kind)
+
+
+PI_60 = decimal.Decimal("3.14159265358979323846264338327950288419716939937510582097494459")
+
+
+def high_precision_sin(x):
+    """Taylor series after reduction by multiples of 2 pi, in the current decimal context."""
+    x -= 2 * PI_60 * (x / (2 * PI_60)).to_integral_value()
+    term, total, n = x, x, 1
+    while abs(term) > decimal.Decimal("1e-55"):
+        term *= -x * x / ((n + 1) * (n + 2))
+        total += term
+        n += 2
+    return total
 
 
 def random_algebraic(rng, depth):
@@ -111,6 +126,36 @@ class EnclosureSoundness(unittest.TestCase):
                         continue
                     self.assertLessEqual(box.lo, v, (text, a, b))
                     self.assertGreaterEqual(box.hi, v, (text, a, b))
+
+    def test_point_boxes_contain_high_precision_values(self):
+        # A box of one point leaves no room to hide: without widening for the libm error, or with a constant
+        # taken as a double, many of these fail.
+        rng = random.Random(12)
+        with decimal.localcontext(decimal.Context(prec=60)):
+            for name, value in (("pi", PI_60), ("e", decimal.Decimal(1).exp())):
+                box = ee.enclose(("var", name), 0.0, 0.0)
+                self.assertTrue(decimal.Decimal(box.lo) < value < decimal.Decimal(box.hi), name)
+            for _ in range(1500):
+                x = rng.choice([rng.uniform(-30, 30), rng.uniform(-1, 1)])
+                d = decimal.Decimal(x)
+                cases = [(("sin", ("var", "x")), high_precision_sin(d)), (("exp", ("var", "x")), d.exp()),
+                         (("cos", ("var", "x")), high_precision_sin(PI_60 / 2 - d)),
+                         (("*", ("var", "pi"), ("var", "x")), PI_60 * d), (("*", ("var", "e"), ("var", "x")), decimal.Decimal(1).exp() * d)]
+                if x > 0:
+                    cases += [(("ln", ("var", "x")), d.ln()), (("sqrt", ("var", "x")), d.sqrt()), (("^", ("var", "x"), ("num", 0.3)), d ** decimal.Decimal(0.3))]
+                for node, value in cases:
+                    box = ee.enclose(node, x, x)
+                    self.assertTrue(decimal.Decimal(box.lo) <= value <= decimal.Decimal(box.hi), (node, x))
+
+    def test_partially_defined_expressions(self):
+        self.assertFalse(ee.enclose(ee.parse_infix("sqrt(x)"), -1.0, 4.0).total)
+        self.assertTrue(ee.enclose(ee.parse_infix("sqrt(x)"), 0.0, 4.0).total)
+        # (-2)^x is defined at the integers only, where it takes both signs.
+        box = ee.enclose(ee.parse_infix("(-2)^x"), 1.0, 3.0)
+        self.assertTrue(box.lo <= -8.0 and box.hi >= 4.0 and not box.total, box)
+        self.assertIsNone(ee.enclose(ee.parse_infix("1/x"), 0.0, 0.0))
+        box = ee.enclose(ee.parse_infix("1/x"), -2.0, 0.0)
+        self.assertTrue(box.lo == -math.inf and -0.5 <= box.hi < -0.49, box)
 
     def test_trigonometric_extrema_are_exact(self):
         sin, cos = ee.parse_infix("sin(x)"), ee.parse_infix("cos(x)")

@@ -119,6 +119,11 @@ async function withServer(browser) {
     const value = 3 * Math.sin(1);
     assert.ok((await text(page, "#grab-server-result")).includes(value.toPrecision(10).replace(/0+$/, "")));
     await shot(page, "server-grab");
+    // Both curve families: the server must evaluate the same function as the page.
+    await page.click('[data-family="parabola"]');
+    await waitText(page, "#grab-server-result", /\^2/);
+    const gap = /at x = 1\s+(\S+)/.exec(await text(page, "#grab-server-result"));
+    assert.ok(gap && Number(gap[1]) < 1e-14, `JavaScript and server disagree: ${gap && gap[1]}`);
 
     // Lab 6: V - E + F is recomputed from the counts.
     await tab(page, "polytope4d");

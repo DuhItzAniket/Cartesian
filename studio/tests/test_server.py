@@ -86,6 +86,11 @@ class RequestGuards(ServerCase):
             self.assertEqual(self.request("GET", "/", host=host)[0], 421, host)
         self.assertEqual(self.request("GET", "/api/health", host=f"localhost:{self.port}")[0], 200)
 
+    def test_repeated_host_header_is_refused(self):
+        with socket.create_connection(("127.0.0.1", self.port), timeout=10) as s:
+            s.sendall(f"GET /api/health HTTP/1.1\r\nHost: 127.0.0.1:{self.port}\r\nHost: evil.example\r\n\r\n".encode())
+            self.assertIn(b" 421 ", s.recv(100))
+
     def test_foreign_origin_is_refused(self):
         body = {"expression": "x"}
         for origin in ("https://evil.example", "null", "http://127.0.0.1:1", f"https://127.0.0.1:{self.port}"):
@@ -169,6 +174,7 @@ class EvalExpr(ServerCase):
         self.assertFalse(out["defined_on_interval"])
         out = self.eval(expression="ln(x)", x=-1, interval=[-2, -1])
         self.assertIsNone(out["value"])
+        self.assertIsNone(out["derivative_value"])  # the formula 1/x has a value at -1, but ln(x) does not exist there
         self.assertTrue(out["interval_empty"])
 
     def test_derivatives_that_used_to_be_zero(self):
@@ -230,6 +236,8 @@ class RustEvalAdapter(ServerCase):
         out = self.eval(expression="1/x", x=0, interval=[-1, 1])
         self.assertEqual((out["engine"], out["value"], out["interval_bound"]), ("rust-abscissa", None, [None, None]))
         self.assertFalse(out["defined_on_interval"])
+        out = self.eval(expression="ln(x)", x=-1)
+        self.assertEqual((out["engine"], out["value"], out["derivative_value"]), ("rust-abscissa", None, None))
         self.assertIn("nearest double", self.eval(expression="pi*x")["interval_method"])
 
     def test_unusable_cli_falls_back_with_label(self):
@@ -289,6 +297,15 @@ class VerifyRewrite(ServerCase):
         self.assertFalse(self.post("/api/verify-rewrite", {"certificate": "AXIOMA_VERIFIED"})[1]["verified"])
         self.assertEqual(self.post("/api/verify-rewrite", {"certificate": " "})[0], 400)
         self.assertEqual(self.post("/api/verify-rewrite", b'{"certificate": "\\ud800"}')[0], 400)
+
+    def test_verdict_needs_both_the_exit_status_and_the_message(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / "axioma-check"
+            for text, code, want in (("AXIOMA_VERIFIED", 0, True), ("AXIOMA_VERIFIED", 1, False), ("usage", 0, False)):
+                exe.write_text(f"#!/bin/sh\ncat >/dev/null\necho {text}\nexit {code}\n")
+                exe.chmod(0o755)
+                with mock.patch.object(studio, "find_binary", return_value=exe):
+                    self.assertIs(self.post("/api/verify-rewrite", {"certificate": "x"})[1]["verified"], want, (text, code))
 
     def test_missing_checker_is_an_error_not_a_verdict(self):
         with mock.patch.object(studio, "find_binary", return_value=None):
