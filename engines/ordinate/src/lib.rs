@@ -11,11 +11,13 @@
 //! 3. **Complex functions.** [`complex_domain_plot`] produces domain-colouring data and locates
 //!    zeros and poles; see `complex_plot` for which of its results are proved.
 //! 4. **Reference arithmetic.** [`exact`] provides the multiple-precision evaluation against which
-//!    the enclosures are tested.
+//!    the enclosures are tested, and [`implicit_suite`] the curves and zero samples against which
+//!    the plotter is tested.
 
 pub mod complex_plot;
 pub mod direct_manipulation;
 pub mod exact;
+pub mod implicit_suite;
 
 pub use complex_plot::{
     ComplexCell, ComplexDomainPlot, ComplexPixel, SingularityCandidate, SingularityKind,
