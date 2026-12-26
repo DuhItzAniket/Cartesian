@@ -566,7 +566,22 @@ if torch is not None:
         max_seq_len: int = 128,
         beam_size: int = 3,
     ) -> List[int]:
-        """Grammar-constrained beam search decoding for a single example."""
+        """Best sequence found by `beam_hypotheses`."""
+        return beam_hypotheses(
+            model, tokenizer, point_single, raster_single, task_id, max_seq_len=max_seq_len, beam_size=beam_size
+        )[0]
+
+    @torch.no_grad()
+    def beam_hypotheses(
+        model: nn.Module,
+        tokenizer: CartesianMathTokenizer,
+        point_single: torch.Tensor,
+        raster_single: torch.Tensor,
+        task_id: int,
+        max_seq_len: int = 128,
+        beam_size: int = 3,
+    ) -> List[List[int]]:
+        """Grammar-constrained beam search for one example: up to `beam_size` sequences, best first."""
         model.eval()
         device = point_single.device
         max_body_tokens = max(4, max_seq_len - 3)
@@ -601,7 +616,7 @@ if torch is not None:
             candidates.sort(key=lambda c: c[0] / max(1, len(c[1]) - 1), reverse=True)
             beams = candidates[:beam_size]
 
-        return beams[0][1]
+        return [seq for _, seq, _ in beams]
 
     @torch.no_grad()
     def evaluate_model(

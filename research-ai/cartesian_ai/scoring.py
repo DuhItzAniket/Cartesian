@@ -246,6 +246,34 @@ def refine(rec: Dict[str, Any], expr: Expr, field: Optional[ObservedField] = Non
     return None
 
 
+def data_misfit(rec: Dict[str, Any], expr: Expr, field: Optional[ObservedField] = None) -> float:
+    """Unexplained fraction of the model input after refitting the constants of `expr`; no truth used.
+
+    Comparable between expressions for one record only. inf if the expression cannot be evaluated.
+    """
+    kind = record_kind(rec)
+    try:
+        if kind in ("field", "trajectory"):
+            fit = refit_law({**rec, "points": _trajectory_points(rec)} if kind == "trajectory" else rec, expr, field)
+            return 1.0 - fit.r2 if fit is not None else math.inf
+        best = refine(rec, expr, field)
+        if best is None:
+            return math.inf
+        if kind == "function":
+            truth = [y for _, y in rec["points"]]
+            errors = [best.eval_scalar(x) - y for x, y in rec["points"]]
+        elif kind == "derivative":
+            pts = rec["points"]
+            truth = [pts[k + 1][1] - pts[k - 1][1] for k in range(1, len(pts) - 1)]
+            errors = _simpson_residuals(pts)(best)
+        else:
+            truth, errors = [1.0], _curve_distances(best, rec["points"])
+        value = sum(e * e for e in errors) / max(sum(v * v for v in truth), 1e-300)
+        return value if math.isfinite(value) else math.inf
+    except (ValueError, TypeError, OverflowError, ZeroDivisionError):
+        return math.inf
+
+
 # ---------------------------------------------------------------------------
 # Agreement with the true law
 # ---------------------------------------------------------------------------

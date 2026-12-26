@@ -192,6 +192,17 @@ class EvaluateDriverTests(unittest.TestCase):
         family = report["results"][evaluate.TEST_TIERS[2]]
         self.assertEqual(family["constant_guess"]["overall"]["skeleton_match"]["count"], 0)
 
+    def test_reranking_picks_the_hypothesis_that_explains_the_input(self):
+        rec = physics_data.generate_physics_sample(0, random.Random(2), TOK, "burgers", 0.005)
+        heat = encode_expression(physics_data.FIELD_SYSTEMS["heat"].target({"D": 0.4}), rec["task"], TOK)
+        burgers = encode_expression(
+            physics_data.FIELD_SYSTEMS["burgers"].target({"nu": 0.3, "lam": 0.9}), rec["task"], TOK)
+        network = evaluate.ModelPredictor(None, None, TOK, None, 2)
+        network._last = (rec["id"], [heat, burgers])
+        self.assertEqual((network.first(rec), network.reranked(rec)), (heat, burgers))
+        network._last = (rec["id"], [burgers, heat])
+        self.assertEqual(network.reranked(rec), burgers)
+
     def test_leaked_target_is_an_error(self):
         ckpt = torch.load(self.ckpt, weights_only=False)
         cfg = evaluate.SplitConfig.from_dict(ckpt["split"]["config"])

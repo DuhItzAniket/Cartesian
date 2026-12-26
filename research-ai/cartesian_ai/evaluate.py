@@ -15,6 +15,12 @@ Only records the checkpoint was not trained on are scored:
     original corpora were generated with it. `--legacy-fresh-seed` instead draws new records from the
     old generators; those carry no information about target overlap.
 
+Methods:
+
+  model               the first beam hypothesis
+  model_reranked      the beam hypothesis whose refitted form explains the input best (ties go to the
+                      beam order). It uses the input only, never the truth.
+
 Baselines, given the same input as the model:
 
   constant_guess      the most frequent training skeleton of the task with typical constants
@@ -57,7 +63,12 @@ if str(_RESEARCH_AI_ROOT) not in sys.path:
     sys.path.insert(0, str(_RESEARCH_AI_ROOT))
 
 from cartesian_ai import data_factory, pde_data, physics_data  # noqa: E402
-from cartesian_ai.data_factory import iter_dataset_records, parse_prefix_ids, sha256_file  # noqa: E402
+from cartesian_ai.data_factory import (  # noqa: E402
+    iter_dataset_records,
+    parse_prefix_ids,
+    sha256_file,
+    verify_grammar_sequence,
+)
 from cartesian_ai.drive_vault import CartesianVault  # noqa: E402
 from cartesian_ai.identification import reconstruct_field, sparse_regression  # noqa: E402
 from cartesian_ai.scoring import (  # noqa: E402
@@ -65,6 +76,7 @@ from cartesian_ai.scoring import (  # noqa: E402
     R2_THRESHOLD,
     build_equation,
     build_hamiltonian,
+    data_misfit,
     encode_expression,
     record_kind,
     refine,
@@ -471,18 +483,33 @@ def load_model(checkpoint_path: Path, device: Any) -> Tuple[Any, Any, Dict[str, 
     return model, model_cfg, ckpt
 
 
-def make_model_predictor(model: Any, model_cfg: Any, tok: CartesianMathTokenizer, device: Any,
-                         beam_size: int) -> Callable[[Dict[str, Any]], List[int]]:
-    from cartesian_ai.train import CartesianSymbolicDataset, grammar_constrained_beam_decode
+class ModelPredictor:
+    """Beam search with the network; hypotheses of the latest record are kept for reranking."""
 
-    def predict(rec: Dict[str, Any]) -> List[int]:
-        item = CartesianSymbolicDataset([rec], model_cfg.max_seq_len, model_cfg.raster_size, model_cfg.num_numeric_dims)[0]
-        return grammar_constrained_beam_decode(
-            model, tok, item["points"].to(device), item["raster"].to(device), rec["token_ids"][1],
-            max_seq_len=model_cfg.max_seq_len, beam_size=beam_size,
-        )
+    def __init__(self, model: Any, model_cfg: Any, tok: CartesianMathTokenizer, device: Any, beam_size: int) -> None:
+        self.model, self.cfg, self.tok, self.device, self.beam_size = model, model_cfg, tok, device, beam_size
+        self._last: Tuple[Any, List[List[int]]] = (None, [])
 
-    return predict
+    def hypotheses(self, rec: Dict[str, Any]) -> List[List[int]]:
+        from cartesian_ai.train import CartesianSymbolicDataset, beam_hypotheses
+
+        if self._last[0] != rec["id"]:
+            item = CartesianSymbolicDataset([rec], self.cfg.max_seq_len, self.cfg.raster_size, self.cfg.num_numeric_dims)[0]
+            seqs = beam_hypotheses(
+                self.model, self.tok, item["points"].to(self.device), item["raster"].to(self.device), rec["token_ids"][1],
+                max_seq_len=self.cfg.max_seq_len, beam_size=self.beam_size,
+            )
+            self._last = (rec["id"], seqs)
+        return self._last[1]
+
+    def first(self, rec: Dict[str, Any], _field: Any = None) -> List[int]:
+        return self.hypotheses(rec)[0]
+
+    def reranked(self, rec: Dict[str, Any], field: Any = None) -> List[int]:
+        seqs = [s for s in self.hypotheses(rec) if verify_grammar_sequence(s, self.tok)] or self.hypotheses(rec)[:1]
+        if len(seqs) == 1:
+            return seqs[0]
+        return min(seqs, key=lambda s: data_misfit(rec, parse_prefix_ids(s, self.tok), field))
 
 
 # ---------------------------------------------------------------------------
@@ -550,7 +577,7 @@ def applies(name: str, rec: Dict[str, Any]) -> bool:
     kind = record_kind(rec)
     if name == "sparse_regression":
         return kind in ("field", "trajectory")
-    if name == "true_structure_fit":
+    if name in ("true_structure_fit", "model_reranked"):
         return kind != "field_without_time"
     return True
 
@@ -639,8 +666,10 @@ def run_evaluation(args: argparse.Namespace) -> Dict[str, Any]:
     if not groups:
         raise RuntimeError("no held-out records found in the given datasets")
 
-    predict = make_model_predictor(model, model_cfg, tok, device, args.beam_size)
-    predictors: Dict[str, Callable[[Dict[str, Any], Any], Optional[List[int]]]] = {"model": lambda r, f: predict(r)}
+    network = ModelPredictor(model, model_cfg, tok, device, args.beam_size)
+    predictors: Dict[str, Callable[[Dict[str, Any], Any], Optional[List[int]]]] = {"model": network.first}
+    if args.beam_size > 1:
+        predictors["model_reranked"] = network.reranked
     if use_baselines:
         if train_records:
             constant, nearest = ConstantGuess(train_records, tok), NearestNeighbour(train_records)
@@ -659,7 +688,7 @@ def run_evaluation(args: argparse.Namespace) -> Dict[str, Any]:
             all_rows.append({"group": group, "method": name, **row})
         report["results"][group] = {name: summarize_groups(rows, args.bootstrap) for name, rows in by_method.items()}
     if args.sr_bench:
-        report["sr_bench"] = _run_sr_bench(args.sr_bench, model_cfg.num_numeric_dims, predict, tok, split, args.bootstrap)
+        report["sr_bench"] = _run_sr_bench(args.sr_bench, model_cfg.num_numeric_dims, network.first, tok, split, args.bootstrap)
     if args.rows_out:
         args.rows_out.parent.mkdir(parents=True, exist_ok=True)
         with args.rows_out.open("w", encoding="utf-8") as f:
@@ -668,11 +697,11 @@ def run_evaluation(args: argparse.Namespace) -> Dict[str, Any]:
     return report
 
 
-def _run_sr_bench(path: Path, num_dims: int, predict: Callable[[Dict[str, Any]], List[int]], tok: CartesianMathTokenizer,
+def _run_sr_bench(path: Path, num_dims: int, predict: Callable[..., List[int]], tok: CartesianMathTokenizer,
                   split: Optional[Dict[str, Any]], resamples: int) -> Dict[str, Any]:
     records, skipped = sr_bench_records(path, num_dims)
     trained = unpack_hashes(split["train_target_hashes"]) if split else None
-    rows = [row for _, row in score_all(records, {"model": lambda r, f: predict(r)}, tok, "sr-bench")]
+    rows = [row for _, row in score_all(records, {"model": predict}, tok, "sr-bench")]
     return {
         "description": "Network predictions from observations only; the true structure is not given.",
         "num_problems": len(records) + len(skipped),
@@ -702,13 +731,13 @@ def print_table(report: Dict[str, Any]) -> None:
 
     for group, methods in report["results"].items():
         print(f"\n{group}")
-        print(f"  {'method':<20}{'n':>5}{'exact':>10}{'skeleton':>11}{'recovered':>11}{'median coef. err':>18}")
+        print(f"  {'method':<20}{'n':>5}{'exact':>10}{'skeleton':>11}{'recovered':>11}{'median coef. err':>26}")
         for name, res in methods.items():
             s = res["overall"]
             err = s.get("coefficient_error_refined")
             shown = f"{err['median']} (n={err['n']})" if err else "-"
             print(f"  {name:<20}{s['num_records']:>5}{rate(s, 'exact_canonical'):>10}{rate(s, 'skeleton_match'):>11}"
-                  f"{rate(s, 'recovered'):>11}{shown:>18}")
+                  f"{rate(s, 'recovered'):>11}{shown:>26}")
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
