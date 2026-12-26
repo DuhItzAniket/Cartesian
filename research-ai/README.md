@@ -21,7 +21,7 @@
 ## Known limits of the released checkpoints (v0, v1, v2, physics-45m)
 
 - **Heat and wave coefficients could not be learned.** Corpus v0 scaled the time window with the coefficient and gave the model no time axis, so records with different labels had byte-identical inputs (heat with D >= 0.25, and every wave record).
-- **Their validation split shares targets with training.** Records were shuffled and cut at 10%. The corpora contain about 40 distinct skeletons, shared by training and validation, so validation measures interpolation of constants in known templates.
+- **Their validation split shares targets with training.** Records were shuffled and cut at 10%. The physics-45m corpus, for example, has 40 distinct skeletons in 200,000 records, so validation measures interpolation of constants in known templates.
 - **Most records scored in the published evaluation were training records.** The notebooks and the earlier `eval_neural_plus_lm.py` sampled whole shards. For physics-45m, 55 of the 66 beam-evaluation records and 54 of the 64 ablation records belong to the training part of the split.
 - The 24/24 (SR-Bench) and 30/30 (Feynman) figures are constant refinement from the true structure. They involve no network and no search.
 
@@ -81,7 +81,7 @@ The commands under Workflow were run once, with the 672,576-parameter `implicate
 | Unseen family | model | 0/160 | 0/160 | 0/160 |
 | | sparse regression (physics only) | 8/80 | 73/80 | 72/80 |
 
-- The network never produced a skeleton absent from its training set.
+- The network did not predict the right skeleton for any record whose skeleton was withheld from training.
 - Before refinement, the median relative error of its constants was 18% (nearest neighbour 21%). The accuracy after refinement comes from least squares, not from the network.
 - Sparse regression uses a term library that contains every term of the generators. On physics records it does better than the network in every tier.
 - On Cartesian-SR-Bench, from observations only, the network recovered 4 of 24 problems. One of the 24 targets was in its training set.
