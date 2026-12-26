@@ -244,6 +244,29 @@ inline void set_symmetric(Christoffel4& g, size_t m, size_t a, size_t b, double 
 }
 } // namespace detail
 
+/// Closed-form Christoffel symbols of the Reissner-Nordstrom metric: with f = 1 - 2M/r + Q^2/r^2,
+/// Gamma^t_{tr} = -Gamma^r_{rr} = f'/(2f) and Gamma^r_{tt} = f f'/2; the angular part is that of
+/// any metric -f dt^2 + dr^2/f + r^2 dOmega^2.
+[[nodiscard]] inline Christoffel4 analytic_christoffel(const ReissnerNordstromSpacetime& s, const Vector4<double>& x) noexcept {
+    const double r = x[1];
+    const double q2 = s.charge * s.charge;
+    const double sn = std::sin(x[2]);
+    const double cs = std::cos(x[2]);
+    const double rf = r - 2.0 * s.mass + q2 / r;          // r f
+    const double half_df = (s.mass - q2 / r) / (r * r);   // f' / 2
+    Christoffel4 g{};
+    detail::set_symmetric(g, 0, 0, 1, half_df * r / rf);
+    g[1][0][0] = half_df * rf / r;
+    g[1][1][1] = -half_df * r / rf;
+    g[1][2][2] = -rf;
+    g[1][3][3] = -rf * sn * sn;
+    detail::set_symmetric(g, 2, 1, 2, 1.0 / r);
+    g[2][3][3] = -sn * cs;
+    detail::set_symmetric(g, 3, 1, 3, 1.0 / r);
+    detail::set_symmetric(g, 3, 2, 3, cs / sn);
+    return g;
+}
+
 /// Closed-form Christoffel symbols of the Schwarzschild metric.
 [[nodiscard]] inline Christoffel4 analytic_christoffel(const SchwarzschildSpacetime& s, const Vector4<double>& x) noexcept {
     const double M = s.mass;

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "cartesian/gr_geodesic.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -91,6 +93,7 @@ struct KerrNullScatteringResult {
     uint64_t steps_executed = 0;
     bool captured_by_horizon = false;
     bool escaped_to_r_start = false;
+    bool integration_failed = false; // see `photon_ray_failed`
 };
 
 /// Reconstruct exact Boyer-Lindquist u^t(r) from Killing constants (E, L).
@@ -233,7 +236,7 @@ struct KerrNullScatteringResult {
 
 /// Radius below which an ingoing equatorial photon with impact parameter of the given sign is
 /// certain to be captured: min(stop_factor * r_+, midpoint of r_+ and the photon orbit for that
-/// sign). An escaping photon turns outside its photon orbit, which for a prograde photon lies
+/// sign), and never less than r_+. An escaping photon turns outside its photon orbit, which for a prograde photon lies
 /// within 1% of the horizon once |a| exceeds about 0.999 M, so a multiple of r_+ alone is wrong.
 [[nodiscard]] inline double kerr_capture_radius(
     const KerrMetric& m,
@@ -241,11 +244,12 @@ struct KerrNullScatteringResult {
     double horizon_stop_factor = 1.01) noexcept {
     const double r_plus = m.event_horizon_radius();
     const double r_ph = (signed_impact_parameter >= 0.0) ? m.prograde_photon_radius() : m.retrograde_photon_radius();
-    return std::min(horizon_stop_factor * r_plus, 0.5 * (r_plus + r_ph));
+    return std::clamp(horizon_stop_factor * r_plus, r_plus, 0.5 * (r_plus + r_ph));
 }
 
 /// Trace an equatorial Kerr photon from `r_start` with signed impact parameter `b = L / E`,
 /// detecting horizon capture vs scattering deflection and monitoring g_{mu nu} u^mu u^nu = 0.
+/// A ray spoiled by too large a step sets `integration_failed` (see `photon_ray_failed`).
 [[nodiscard]] inline KerrNullScatteringResult trace_kerr_null_geodesic(
     const KerrMetric& m,
     double r_start,
@@ -256,12 +260,16 @@ struct KerrNullScatteringResult {
     KerrNullState s = make_kerr_scattering_null(m, r_start, signed_impact_parameter, true, 1.0);
     const double horizon_limit = kerr_capture_radius(m, signed_impact_parameter, horizon_stop_factor);
     const double ab = std::abs(signed_impact_parameter);
+    const double r_ph = (signed_impact_parameter >= 0.0) ? m.prograde_photon_radius() : m.retrograde_photon_radius();
 
     double max_norm_drift = std::abs(kerr_null_norm(m, s));
     double min_r = s.r;
     bool passed_periapsis = false;
+    bool failed = false;
+    uint64_t executed = 0;
 
     for (uint64_t step = 1; step <= max_steps; ++step) {
+        executed = step;
         const KerrNullState prev = s;
         double min_stage_r = 0.0;
         const KerrNullState next = kerr_null_rk4_step(m, s, dlambda, &min_stage_r);
@@ -284,6 +292,10 @@ struct KerrNullScatteringResult {
 
         if (!passed_periapsis && prev.ur < 0.0 && s.ur >= 0.0) {
             passed_periapsis = true;
+        }
+        if (passed_periapsis && photon_ray_failed(min_r, r_ph, max_norm_drift)) {
+            failed = true;
+            break;
         }
         if (passed_periapsis && s.r >= r_start) {
             const double alpha = (r_start - prev.r) / (s.r - prev.r);
@@ -312,9 +324,10 @@ struct KerrNullScatteringResult {
         .closest_approach_r = min_r,
         .max_null_norm_drift = max_norm_drift,
         .total_dphi = s.phi,
-        .steps_executed = max_steps,
+        .steps_executed = executed,
         .captured_by_horizon = false,
         .escaped_to_r_start = false,
+        .integration_failed = failed,
     };
 }
 

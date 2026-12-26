@@ -67,12 +67,14 @@ void test_christoffel() {
     require(sweep_christoffel(SchwarzschildSpacetime{1.0}, outside(2.0), "Schwarzschild") < 1e-12, "Schwarzschild Christoffel mismatch");
     require(sweep_christoffel(KerrSpacetime{1.0, 0.9}, outside(1.4359), "Kerr a=0.9") < 1e-11, "Kerr Christoffel mismatch");
     require(sweep_christoffel(KerrSpacetime{1.0, -0.998}, outside(1.0633), "Kerr a=-0.998") < 1e-10, "Near-extremal Kerr Christoffel mismatch");
+    require(sweep_christoffel(ReissnerNordstromSpacetime{1.0, 0.6}, outside(1.8), "Reissner-Nordstrom Q=0.6") < 1e-11, "RN Christoffel mismatch");
+    require(sweep_christoffel(ReissnerNordstromSpacetime{1.0, 0.999}, outside(1.0448), "Reissner-Nordstrom Q=0.999") < 1e-10, "Near-extremal RN Christoffel mismatch");
     const auto cosmic = [&] { return Vector4<double>{in(0.2, 3.0), in(0.05, 0.9), in(0.1, 3.0), in(0.0, 6.0)}; };
     require(sweep_christoffel(FLRWSpacetime<PowerLawScaleFactor>{{1.0, 2.0 / 3.0}, 1.0}, cosmic, "FLRW matter k=+1") < 1e-12, "FLRW Christoffel mismatch");
     require(sweep_christoffel(FLRWSpacetime<PowerLawScaleFactor>{{1.0, 0.5}, -1.0}, cosmic, "FLRW radiation k=-1") < 1e-12, "FLRW Christoffel mismatch");
     require(sweep_christoffel(FLRWSpacetime<ExponentialScaleFactor>{{0.7}, 0.0}, cosmic, "de Sitter") < 1e-12, "de Sitter Christoffel mismatch");
 
-    // Limits: Kerr(a=0) and Reissner-Nordstrom(Q=0) are Schwarzschild; RN against its known Gamma^r_tt.
+    // Limits: Kerr(a=0) and Reissner-Nordstrom(Q=0) are Schwarzschild.
     const Vector4<double> x{0.0, 7.0, 1.1, 0.3};
     const Christoffel4 s = analytic_christoffel(SchwarzschildSpacetime{1.0}, x);
     require(christoffel_error(christoffel(KerrSpacetime{1.0, 0.0}, x), s) < 1e-13, "Kerr(a=0) != Schwarzschild");
@@ -224,12 +226,13 @@ void test_general_geodesics() {
     }
 
     // (c) Kerr ISCO: a slightly perturbed circular orbit oscillates outside it and plunges inside.
-    for (const auto& [spin, prograde] : {std::pair{0.0, true}, std::pair{0.9, true}, std::pair{0.9, false}}) {
+    for (const auto& [spin, prograde] : {std::pair{0.0, true}, std::pair{0.9, true}, std::pair{0.9, false}, std::pair{-0.9, true}, std::pair{-0.9, false}}) {
         const KerrSpacetime kerr{1.0, spin};
         const KerrMetric closed{.mass = 1.0, .spin = spin};
-        const double isco = closed.isco_radius(prograde);
+        const double isco = closed.isco_radius(prograde); // co-rotating if prograde, for either sign of a
         const auto survives = [&](double r) {
             const Geodesic4State c = make_kerr_circular_timelike(kerr, r, prograde);
+            require((c.u[3] * spin > 0.0) == prograde || spin == 0.0, "Circular orbit rotates in the wrong direction");
             const Geodesic4State rhs = geodesic_rhs(kerr, c);
             require(std::abs(rhs.u[1]) < 1e-15, "Circular orbit must have no radial acceleration");
             Geodesic4State kicked = c;
@@ -316,6 +319,9 @@ void test_exact_references() {
         require(one.completed_orbit && many.orbits_completed == 4, "Orbit did not complete");
         require(err1 < 1e-9 && err4 < 1e-9, "Perihelion precession differs from the exact integral by more than 1e-9");
     }
+    // Near the separatrix r_a^-1 + 2 r_p^-1 = 1/(2M) the integrand is sharply peaked.
+    require(std::abs(exact_perihelion_precession(bh, 4.01, 1000.0) / 21.197998087414680682 - 1.0) < 1e-13, "Near-separatrix precession quadrature is wrong");
+    require(std::abs(exact_shapiro_delay(bh, 40.0, 5.2) / 48.870594930335090876 - 1.0) < 1e-13, "Near-critical Shapiro quadrature is wrong");
     // Mercury (a = 5.790905e7 km, e = 0.205630, GM/c^2 = 1.4766250 km): the 1PN formula itself is
     // off by about 1.2e-7, so a 1e-7 gate must refer to the exact integral.
     {
@@ -375,6 +381,52 @@ void test_capture() {
         for (int k = 1; k <= 200; ++k) {
             const auto ray = measure_light_deflection(bh, 40.0, b_crit * (1.0 + 0.005 * k), h, 100000);
             require(ray.escaped_to_r_start && !ray.captured_by_horizon, "Supercritical photon reported as captured");
+        }
+    }
+    // Steps that are far too large may fail to classify a ray but must not return a wrong answer
+    // as valid: no subcritical escape, and an escaping ray must be close to the exact delay.
+    int failed = 0;
+    for (double h : {1.0, 2.0}) {
+        for (int k = 0; k < 1000; ++k) {
+            const double sub = b_crit * (k + 0.5) / 1000.0;
+            const double super = b_crit * (1.0 + 0.002 * (k + 1));
+            const auto ray = measure_light_deflection(bh, 40.0, sub, h, 20000);
+            const auto sh = measure_shapiro_time_delay(bh, 40.0, sub, h, 20000);
+            const auto kerr = trace_kerr_null_geodesic(KerrMetric{.mass = 1.0, .spin = 0.0}, 40.0, sub, h, 20000);
+            require(!ray.escaped_to_r_start && !sh.escaped && !kerr.escaped_to_r_start, "Coarse step: subcritical photon reported as escaping");
+            const auto out = measure_shapiro_time_delay(bh, 40.0, super, h, 20000);
+            require(out.escaped != (out.captured_by_horizon || out.integration_failed), "Shapiro ray must have one status");
+            require(!out.escaped || std::abs(out.measured_excess_delay - exact_shapiro_delay(bh, 40.0, super)) < 0.1, "Coarse step: wrong Shapiro delay reported as valid");
+            require(out.escaped || std::isnan(out.measured_excess_delay), "A failed Shapiro ray must not return a delay");
+            failed += out.integration_failed ? 1 : 0;
+        }
+    }
+    require(failed > 0, "The coarse-step sweep was expected to exercise the failure path");
+    // The Kerr tracer's failure path: one step across the turning region of a near-critical photon.
+    int kerr_failed = 0;
+    for (int k = 1; k <= 400; ++k) {
+        const KerrMetric fast{.mass = 1.0, .spin = 0.9};
+        const auto ray = trace_kerr_null_geodesic(fast, 40.0, fast.prograde_critical_impact_parameter() * (1.0 + 0.002 * k), 5.0, 20000);
+        require(!ray.escaped_to_r_start || ray.max_null_norm_drift <= kMaxPhotonNormDrift, "Kerr ray with a large norm drift reported as an escape");
+        kerr_failed += ray.integration_failed ? 1 : 0;
+    }
+    for (double h : {1.0, 3.0, 5.0, 8.0}) {
+        for (int k = 0; k < 1000; ++k) {
+            const KerrMetric fast{.mass = 1.0, .spin = 0.9};
+            const double b = fast.prograde_critical_impact_parameter() * (k + 0.5) / 1000.0;
+            require(!trace_kerr_null_geodesic(fast, 40.0, b, h, 20000).escaped_to_r_start, "Coarse step: subcritical Kerr photon reported as escaping");
+        }
+    }
+    require(photon_ray_failed(2.9, 3.0, 0.0) && photon_ray_failed(3.5, 3.0, 0.01) && photon_ray_failed(3.5, 3.0, std::nan("")) &&
+                !photon_ray_failed(3.0, 3.0, 1e-9), "Photon ray consistency check is wrong");
+    require(kerr_failed > 0, "The coarse Kerr sweep was expected to exercise the failure path");
+    // The capture radius never exceeds the photon orbit, whatever stop factor is requested.
+    for (double factor : {0.0, 1.8, 3.0}) {
+        for (int k = 1; k <= 100; ++k) {
+            const double b = b_crit * (1.0 + 1e-3 * k);
+            require(measure_light_deflection(bh, 40.0, b, 0.01, 20000, factor).escaped_to_r_start, "Scattered photon reported as captured");
+            require(measure_shapiro_time_delay(bh, 40.0, b, 0.01, 20000, factor).escaped, "Scattered photon reported as captured (Shapiro)");
+            require(measure_light_deflection(bh, 40.0, b_crit * k / 101.0, 0.02, 20000, factor).captured_by_horizon, "Subcritical photon not captured");
         }
     }
     // Issue 11 gate: |b_crit - 3 sqrt(3) M| < 1e-8.

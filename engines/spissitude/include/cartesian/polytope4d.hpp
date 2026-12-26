@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <numbers>
 #include <stdexcept>
 #include <unordered_map>
@@ -426,14 +427,17 @@ inline uint64_t pair_key(uint32_t a, uint32_t b) noexcept {
 /// eps * circumradius. If some other vertex has |w - w0| in (tau, 8 tau], tau is raised to
 /// include it, so that the vertices classified "on" are well separated from the rest. Without
 /// the gap, a face with one more vertex than its affine span needs (a square, an octahedron,
-/// a cube) could be classified inconsistently. The growth stops at 1e-6 * circumradius.
+/// a cube) could be classified inconsistently. The growth stops at 1e-6 * circumradius, which is
+/// at least 10^4 times the starting value. The heights of a slightly tilted cell are fixed by four
+/// magnitudes (three slopes and the offset of the hyperplane), each of which can raise tau by a
+/// factor of about 8 (5500 in total for a cube), so the gap is found before that.
 inline std::vector<int> classify_vertices(const Polytope4D& poly, double w0, double eps) {
     double scale = 0.0;
     for (const auto& v : poly.vertices) {
         scale = std::max(scale, std::sqrt(euclidean_norm_sq_4d(v)));
     }
     double tau = eps * scale;
-    const double cap = std::max(tau, 1e-6 * scale);
+    const double cap = 1e-6 * scale;
     for (bool grew = true; grew;) {
         grew = false;
         for (const auto& v : poly.vertices) {
@@ -544,15 +548,18 @@ inline bool orient_faces(std::vector<std::vector<uint32_t>>& faces, size_t& num_
 ///
 /// Vertices with |w - w0| <= eps * circumradius (see `detail::classify_vertices`) are treated
 /// as lying on the hyperplane; coordinates, area and volume are floating-point values.
+/// `eps` must be in [0, 1e-10]; values below 8 machine epsilons are raised to that level, because
+/// the coordinates themselves are not more accurate.
 /// `dimension` tells a solid slice from the lower-dimensional ones at the extreme positions.
-/// If the incidence data of `poly` is not that of a convex polytope, `watertight` is false.
+/// `watertight` is false if the incidence data of `poly` does not close up along the slice.
 [[nodiscard]] inline PolyhedronSlice3D slice_hyperplane_w(
     const Polytope4D& poly,
     double w0,
     double eps = 1e-12) {
-    if (!std::isfinite(w0) || !(eps >= 0.0)) {
-        throw std::invalid_argument("slice_hyperplane_w requires finite w0 and eps >= 0");
+    if (!std::isfinite(w0) || !(eps >= 0.0) || !(eps <= 1e-10)) {
+        throw std::invalid_argument("slice_hyperplane_w requires finite w0 and 0 <= eps <= 1e-10");
     }
+    eps = std::max(eps, 8.0 * std::numeric_limits<double>::epsilon());
     if (poly.cell_faces.size() != poly.cells.size()) {
         Polytope4D with_incidence = poly;
         with_incidence.build_incidence();

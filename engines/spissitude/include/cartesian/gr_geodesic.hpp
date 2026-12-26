@@ -462,13 +462,28 @@ struct GeodesicStep {
     };
 }
 
+/// Radius below which an ingoing photon is certain to be captured: `stop_factor * r_s`, limited
+/// to the interval [r_s, 1.25 r_s]. The upper limit is the midpoint of the horizon and the photon
+/// sphere r = 3M = 1.5 r_s; a larger value would report scattered photons as captured.
+[[nodiscard]] inline double photon_capture_radius(const SchwarzschildMetric& metric, double stop_factor) noexcept {
+    return std::clamp(stop_factor, 1.0, 1.25) * metric.r_s();
+}
+
+/// Largest |g(u, u)| that a traced photon may have after periapsis; see `photon_ray_failed`.
+inline constexpr double kMaxPhotonNormDrift = 1e-3;
+
+/// Consistency check for a photon that has passed a turning point. An ingoing photon can only turn
+/// around outside the photon orbit, and its null norm must stay near zero. A violation comes from
+/// too large a step and means that the traced ray must not be reported as an escape.
+[[nodiscard]] inline bool photon_ray_failed(double min_r, double photon_orbit_r, double max_norm_drift) noexcept {
+    return !(min_r >= photon_orbit_r * (1.0 - 1e-9)) || !(max_norm_drift <= kMaxPhotonNormDrift);
+}
+
 /// Trace an incoming photon from `r_start` with impact parameter `impact_parameter`,
 /// measuring gravitational light bending, or horizon capture when b < b_crit.
 ///
-/// Capture is declared when any Runge-Kutta stage reaches `horizon_stop_factor * r_s`. An
-/// ingoing photon that turns around must do so outside the photon sphere r = 3M; a turning
-/// point inside it, or a null-norm drift above 1e-3 on an outgoing ray, can only come from too
-/// large a step and is reported as `integration_failed`, never as an escape.
+/// Capture is declared when any Runge-Kutta stage reaches `photon_capture_radius`. A ray that
+/// turns around but violates `photon_ray_failed` sets `integration_failed`, never an escape.
 [[nodiscard]] inline LightDeflectionResult measure_light_deflection(
     const SchwarzschildMetric& metric,
     double r_start,
@@ -478,8 +493,7 @@ struct GeodesicStep {
     double horizon_stop_factor = 1.005) {
     GeodesicState s = make_scattering_null(metric, r_start, impact_parameter, true, 1.0);
     const GeodesicInvariants inv0 = compute_invariants(metric, s);
-    const double horizon_limit = horizon_stop_factor * metric.r_s();
-    constexpr double kMaxNormDrift = 1e-3;
+    const double horizon_limit = photon_capture_radius(metric, horizon_stop_factor);
 
     double max_norm_drift = std::abs(inv0.norm);
     double max_e_drift = 0.0;
@@ -517,9 +531,8 @@ struct GeodesicStep {
 
         if (!passed_periapsis && prev.ur < 0.0 && s.ur >= 0.0) {
             passed_periapsis = true;
-            failed = !(min_r >= metric.photon_sphere_radius() * (1.0 - 1e-9));
         }
-        if (failed || (passed_periapsis && !(max_norm_drift <= kMaxNormDrift))) {
+        if (passed_periapsis && photon_ray_failed(min_r, metric.photon_sphere_radius(), max_norm_drift)) {
             failed = true;
             break;
         }
@@ -724,6 +737,7 @@ struct ShapiroDelayResult {
     uint64_t steps_executed = 0;
     bool escaped = false;
     bool captured_by_horizon = false;
+    bool integration_failed = false; // see `photon_ray_failed`
 };
 
 /// First post-Newtonian Shapiro delay for a one-way null ray from x = -R to x = +R at impact
@@ -742,8 +756,9 @@ struct ShapiroDelayResult {
 /// Measure the Schwarzschild Shapiro delay by integrating a null ray from the areal radius
 /// r_end = sqrt(R^2 + b^2) inward past periapsis and back to r_end. The delay is defined as
 /// coordinate time minus 2R, i.e. relative to the straight line with the same impact parameter
-/// b = L/E and the same end radii. Subcritical rays set `captured_by_horizon`. The exact value
-/// for comparison is `exact_shapiro_delay` in schwarzschild_exact.hpp.
+/// b = L/E and the same end radii. Subcritical rays set `captured_by_horizon`; rays spoiled by too
+/// large a step set `integration_failed`. In both cases the delay is NaN. The exact value for
+/// comparison is `exact_shapiro_delay` in schwarzschild_exact.hpp.
 [[nodiscard]] inline ShapiroDelayResult measure_shapiro_time_delay(
     const SchwarzschildMetric& metric,
     double half_baseline_r,
@@ -760,8 +775,9 @@ struct ShapiroDelayResult {
     double min_r = s.r;
     bool passed_periapsis = false;
     bool captured = false;
+    bool failed = false;
     uint64_t executed = 0;
-    const double horizon_limit = horizon_stop_factor * metric.r_s();
+    const double horizon_limit = photon_capture_radius(metric, horizon_stop_factor);
 
     for (uint64_t step = 1; step <= max_steps; ++step) {
         const GeodesicState prev = s;
@@ -777,6 +793,10 @@ struct ShapiroDelayResult {
 
         if (!passed_periapsis && prev.ur < 0.0 && s.ur >= 0.0) {
             passed_periapsis = true;
+        }
+        if (passed_periapsis && photon_ray_failed(min_r, metric.photon_sphere_radius(), max_norm_drift)) {
+            failed = true;
+            break;
         }
         if (passed_periapsis && s.r >= r_end) {
             const double alpha = (r_end - prev.r) / (s.r - prev.r);
@@ -811,6 +831,7 @@ struct ShapiroDelayResult {
         .steps_executed = executed,
         .escaped = false,
         .captured_by_horizon = captured,
+        .integration_failed = failed,
     };
 }
 
