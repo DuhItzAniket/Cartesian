@@ -60,7 +60,7 @@ class GenConfig:
     conditional: float = 0.15
     min_condition: float = 0.25  # share of environments in which a side condition must hold
     per_theory: int = 3
-    attempts: int = 60  # tries per function
+    attempts: int = 150  # tries per function
 
 
 class ValueLimit(Exception):
@@ -255,18 +255,17 @@ class _BodySampler:
 
     def sample(self, ty: str, nodes: int) -> Term | None:
         """A random term of type `ty` with at most `nodes` nodes, or None if none was found."""
-        options: list[tuple[object, float]] = [((name,), 3.0) for name, t in self.scope.items() if t == ty]
+        options: list[tuple[object, float]] = [((name,), 4.0) for name, t in self.scope.items() if t == ty]
         if ty == self.ret:
             options += [(call, 5.0) for call in self.calls]
         for head, (ret, args) in CONSTRUCTORS.items():
             if ret == ty and len(args) < nodes:
-                options.append(((head, *args), 3.0 if args else 1.0))
+                options.append(((head, *args), 2.0 if len(args) > 1 else 1.0))
         for fd in self.funs:
             if fd.ret == ty and len(fd.args) < nodes:
                 options.append(((fd.name, *fd.args), 3.0))
-        if nodes >= 4 and any(t == "B" for t in self.scope.values()) or any(fd.ret == "B" for fd in self.funs):
-            if nodes >= 4:
-                options.append((("SEL", "B", ty, ty), 2.0))
+        if nodes >= 4 and ("B" in self.scope.values() or any(fd.ret == "B" for fd in self.funs)):
+            options.append((("SEL", "B", ty, ty), 2.0))
         if not options:
             return None
         chosen = self.rng.choices([o for o, _ in options], [w for _, w in options])[0]
@@ -281,6 +280,8 @@ class _BodySampler:
                 return None
             left -= _positions_to_nodes(t, self.calls[0][0] if self.calls else "")
             args.append(t)
+        if chosen[0] == "SEL" and (args[0][0] in CONSTRUCTORS or args[1] == args[2]):
+            return None
         return (chosen[0], *args)
 
 
@@ -300,10 +301,10 @@ def _constructor_patterns(ty: str, first: int) -> list[tuple[Term, dict[str, str
     return found
 
 
-def _sample_fun(rng: random.Random, name: str, funs: Sequence[FunDef], cfg: GenConfig) -> FunDef | None:
+def _sample_fun(
+    rng: random.Random, name: str, ret: str, scheme: str, funs: Sequence[FunDef], cfg: GenConfig
+) -> FunDef | None:
     """A random definition whose step uses the recursion. Trivial functions are not yet excluded."""
-    ret = _choose(rng, cfg.ret_weights)
-    scheme = _choose(rng, cfg.scheme_weights)
     arity = _choose(rng, cfg.arity_weights)
     if scheme != "single":
         arity = max(arity, 2)
@@ -360,14 +361,22 @@ def _sample_fun(rng: random.Random, name: str, funs: Sequence[FunDef], cfg: GenC
 
 
 def is_degenerate(fd: FunDef, funs: Sequence[FunDef]) -> bool:
-    """Whether the function is constant, a projection, equal to an earlier function, or returns large values."""
+    """Whether the function ignores an argument, is a projection, equals an earlier function, or returns large values.
+
+    Ignoring every argument is being constant. All tests use the fixed inputs.
+    """
     inputs = fixed_inputs(fd.args)
     compiled = compile_funs((*funs, fd))
     try:
         values = [compiled[fd.name](*x) for x in inputs]
     except ValueLimit:
         return True
-    if all(v == values[0] for v in values):
+    try:
+        for i in range(len(fd.args)):
+            changed = [(*x[:i], y[i], *x[i + 1 :]) for x, y in zip(inputs, inputs[1:] + inputs[:1])]
+            if values == [compiled[fd.name](*x) for x in changed]:
+                return True
+    except ValueLimit:
         return True
     if any(ty == fd.ret and all(v == x[i] for v, x in zip(values, inputs)) for i, ty in enumerate(fd.args)):
         return True
@@ -385,16 +394,19 @@ def sample_theory(
     `allowed(fd, earlier)` decides whether a function may be used, for example because of the split it belongs to;
     `earlier` maps the names of the earlier functions to their definitions.
     """
-    wanted = rng.randint(cfg.min_funs, cfg.max_funs)
     funs: list[FunDef] = []
-    for _ in range(cfg.attempts * wanted):
-        if len(funs) == wanted:
+    for _ in range(rng.randint(cfg.min_funs, cfg.max_funs)):
+        # The type and the scheme stay fixed while candidates are rejected. Otherwise the accepted functions would not
+        # have the intended proportions, because some schemes are rejected more often than others.
+        ret = _choose(rng, cfg.ret_weights)
+        scheme = _choose(rng, cfg.scheme_weights)
+        for _ in range(cfg.attempts):
+            fd = _sample_fun(rng, f"f{len(funs)}", ret, scheme, funs, cfg)
+            if fd is None or not allowed(fd, {f.name: f for f in funs}) or is_degenerate(fd, funs):
+                continue
+            check_fun(fd, {f.name: f for f in funs})
+            funs.append(fd)
             break
-        fd = _sample_fun(rng, f"f{len(funs)}", funs, cfg)
-        if fd is None or not allowed(fd, {f.name: f for f in funs}) or is_degenerate(fd, funs):
-            continue
-        check_fun(fd, {f.name: f for f in funs})
-        funs.append(fd)
     if len(funs) < cfg.min_funs:
         return None
     return Theory(theory_id, tuple(funs), (), ())
@@ -534,7 +546,7 @@ def _conditional_pairs(
 
 
 def make_theorem(theory_id: str, index: int, hyp: tuple | None, lhs: Term, rhs: Term, types: Mapping[str, str]) -> Theorem:
-    """A theorem whose variables are v0, v1, ... in order of occurrence."""
+    """A theorem whose variables are v0, v1, ... in order of occurrence. Index 0 is reserved for `render_step`."""
     order = dict.fromkeys((*variables(lhs), *variables(rhs), *(() if hyp is None else variables(hyp[0]))))
     names = {old: (f"v{i}",) for i, old in enumerate(order)}
     return Theorem(
@@ -610,7 +622,7 @@ def explore(theory: Theory, rng: random.Random, cfg: GenConfig) -> tuple[list[Th
     kept: list[Theorem] = []
     refuted: list[Refuted] = []
     for hyp, a, b in (*plain, *conditional):
-        t = make_theorem(theory.id, len(kept), hyp, a, b, types)
+        t = make_theorem(theory.id, len(kept) + 1, hyp, a, b, types)
         if not t.vars or is_trivial(t, enum.rules) or any(is_instance(t, old) for old in kept):
             continue
         env, tested = refute(t, funs, cfg.test_envs)
