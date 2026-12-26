@@ -167,8 +167,21 @@ inline double op_square(double a) noexcept { return a * a; }
 inline double op_pow(double a, double b) noexcept { return std::pow(a, b); }
 
 // --- DualNumber<S> ------------------------------------------------------------
+
+// Declared first because op_sin and op_chain call them on nested duals.
 template <class S>
-inline DualNumber<S> op_cos(const DualNumber<S>& a) noexcept; // used by op_sin on nested duals
+inline DualNumber<S> op_cos(const DualNumber<S>& a) noexcept;
+template <class S>
+inline DualNumber<S> op_mul(const DualNumber<S>& a, const DualNumber<S>& b) noexcept;
+
+/// Chain-rule term partial * d, defined as 0 when d is exactly 0. A tangent that does not depend on the seeded
+/// input then stays 0 where the partial derivative is infinite, instead of becoming the NaN of 0 * inf:
+/// exp(2 ln(c)) with a constant c = 0 has value 0 and derivative 0.
+template <class S>
+inline S op_chain(const S& partial, const S& d) noexcept {
+    const S r = op_mul(partial, d);
+    return is_zero(d) ? S{} : r;
+}
 template <class S>
 inline DualNumber<S> op_add(const DualNumber<S>& a, const DualNumber<S>& b) noexcept {
     return {op_add(a.val, b.val), op_add(a.der, b.der)};
@@ -179,30 +192,36 @@ inline DualNumber<S> op_sub(const DualNumber<S>& a, const DualNumber<S>& b) noex
 }
 template <class S>
 inline DualNumber<S> op_mul(const DualNumber<S>& a, const DualNumber<S>& b) noexcept {
-    return {op_mul(a.val, b.val), op_add(op_mul(a.der, b.val), op_mul(a.val, b.der))};
+    return {op_mul(a.val, b.val), op_add(op_chain(b.val, a.der), op_chain(a.val, b.der))};
 }
+/// d(a/b) = (da - (a/b) db) / b. The textbook form with b^2 in the denominator over- or underflows for |b|
+/// beyond 1e154 or below 1e-162 although the derivative is representable.
 template <class S>
 inline DualNumber<S> op_div(const DualNumber<S>& a, const DualNumber<S>& b) noexcept {
-    return {op_div(a.val, b.val),
-            op_div(op_sub(op_mul(a.der, b.val), op_mul(a.val, b.der)), op_mul(b.val, b.val))};
+    const S v = op_div(a.val, b.val);
+    const S d = op_div(op_sub(a.der, op_chain(v, b.der)), b.val);
+    return {v, (is_zero(a.der) && is_zero(b.der)) ? S{} : d};
 }
 template <class S>
 inline DualNumber<S> op_neg(const DualNumber<S>& a) noexcept { return {op_neg(a.val), op_neg(a.der)}; }
 template <class S>
 inline DualNumber<S> op_sin(const DualNumber<S>& a) noexcept {
-    return {op_sin(a.val), op_mul(op_cos(a.val), a.der)};
+    return {op_sin(a.val), op_chain(op_cos(a.val), a.der)};
 }
 template <class S>
 inline DualNumber<S> op_cos(const DualNumber<S>& a) noexcept {
-    return {op_cos(a.val), op_mul(op_neg(op_sin(a.val)), a.der)};
+    return {op_cos(a.val), op_chain(op_neg(op_sin(a.val)), a.der)};
 }
 template <class S>
 inline DualNumber<S> op_exp(const DualNumber<S>& a) noexcept {
     const S e = op_exp(a.val);
-    return {e, op_mul(e, a.der)};
+    return {e, op_chain(e, a.der)};
 }
 template <class S>
-inline DualNumber<S> op_ln(const DualNumber<S>& a) noexcept { return {op_ln(a.val), op_div(a.der, a.val)}; }
+inline DualNumber<S> op_ln(const DualNumber<S>& a) noexcept {
+    const S d = op_div(a.der, a.val);
+    return {op_ln(a.val), is_zero(a.der) ? S{} : d};
+}
 
 /// A constant argument has derivative 0 even at 0. At points where sqrt(g) is not differentiable
 /// (g = 0 with zero gradient, such as sqrt(x^2+y^2) at the origin) this returns the subgradient 0.
@@ -222,7 +241,7 @@ template <class S>
 inline DualNumber<S> op_square(const DualNumber<S>& a) noexcept {
     S two;
     set_constant(two, 2.0);
-    return {op_square(a.val), op_mul(op_mul(two, a.val), a.der)};
+    return {op_square(a.val), op_chain(op_mul(two, a.val), a.der)};
 }
 
 /// d(a^b) = b a^(b-1) da + a^b ln(a) db, dropping each term whose coefficient vanishes in the limit, so

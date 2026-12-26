@@ -124,6 +124,38 @@ void test_derivative_edge_points() {
 
     const OwnedTape scaled_root([](TapeBuilder& b) { const Expr r = sqrt(b.constant(0.0)); return r * b.input(0); });
     CHECK(dual(scaled_root, {3.0}, 0).der == 0.0);
+    // Sub-expressions that do not depend on the input keep derivative 0 through infinite partials.
+    using Make = Expr (*)(TapeBuilder&);
+    const struct {
+        const char* name;
+        Make make;
+        double value;
+    } constants[] = {
+        {"exp(2 ln 0) + x", [](TapeBuilder& b) {
+             const Expr l = 2.0 * b.op(OP_LN, b.constant(0.0));
+             return b.op(OP_EXP, l) + b.input(0);
+         }, 3.0},
+        {"1/(1/0) + x", [](TapeBuilder& b) { const Expr inf = 1.0 / b.constant(0.0); return 1.0 / inf + b.input(0); }, 3.0},
+        {"1/(ln 0)^2 + x", [](TapeBuilder& b) {
+             const Expr l = b.op(OP_LN, b.constant(0.0));
+             return 1.0 / sq(l) + b.input(0);
+         }, 3.0},
+        {"1/exp(1000) + x", [](TapeBuilder& b) { return 1.0 / b.op(OP_EXP, b.constant(1000.0)) + b.input(0); }, 3.0},
+    };
+    for (const auto& c : constants) {
+        const Dual d = dual(OwnedTape(c.make), {3.0}, 0);
+        check(d.val == c.value && d.der == 1.0, c.name, __FILE__, __LINE__);
+    }
+    const OwnedTape logarithm([](TapeBuilder& b) { return b.op(OP_LN, b.input(0)); });
+    CHECK(std::isinf(dual(logarithm, {0.0}, 0).der)); // an infinite slope in the input itself is still reported
+
+    // Quotients whose denominator squared is out of range.
+    const OwnedTape quotient([](TapeBuilder& b) { const Expr x = b.input(0); return x / b.input(1); });
+    for (const double b : {1e200, 1e-200}) {
+        CHECK_NEAR(dual(quotient, {3.0, b}, 0).der * b, 1.0, 1e-15);
+        CHECK_NEAR(dual(quotient, {3.0 * b * 1e-20, b}, 1).der * b * 1e20, -3.0, 1e-14);
+    }
+
     const OwnedTape radius([](TapeBuilder& b) { const Expr x = b.input(0); return sqrt(sq(x) + sq(b.input(1))); });
     CHECK(dual(radius, {0.0, 0.0}, 0).der == 0.0); // documented subgradient
 }
