@@ -161,3 +161,22 @@ test("a photon near the critical impact parameter is not called escaped before i
   const near = app.traceKerrNullRay(5.196); // below b_crit = 5.19615...
   assert.equal(near.escaped, false);
 });
+
+test("the sketch raster follows the pixel convention of the training data", () => {
+  // Training rasters: pixel centres at -4 + (c + 1/2)/8, first row at the top, 255 exp(-(d / 1.15 px)^2).
+  const f = (x) => 0.5 * x + 0.3;
+  const raster = app.rasterizePolyline64([[-4, f(-4)], [0, f(0)], [4, f(4)]]);
+  assert.equal(raster.length, 64 * 64);
+  let bright = 0;
+  for (let r = 0; r < 64; r++) {
+    for (let c = 1; c < 63; c++) {
+      const [x, y] = [-4 + (c + 0.5) / 8, 4 - (r + 0.5) / 8];
+      const d = Math.abs(y - f(x)) / Math.sqrt(1.25); // perpendicular distance
+      const want = Math.round(255 * Math.exp(-((d / (1.15 / 8)) ** 2)));
+      if (want > 200) bright += 1;
+      assert.ok(Math.abs(raster[64 * r + c] - want) <= 1, `row ${r}, column ${c}: ${raster[64 * r + c]}, expected ${want}`);
+    }
+  }
+  assert.ok(bright > 60);
+  assert.ok(app.rasterizePolyline64([]).every((v) => v === 0));
+});

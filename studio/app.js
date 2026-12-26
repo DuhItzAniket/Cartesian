@@ -135,7 +135,8 @@
   // double is a rigorous bound.  up/down use the formula of Rump, Zimmermann, Boldo and Melquiond (BIT
   // 49, 2009), which is at least the successor / at most the predecessor for every finite double.
   // ECMAScript does not specify the accuracy of Math.sin; the endpoints are widened by 4 ulp, so the
-  // enclosures assume an error of at most 4 ulp there (V8 and SpiderMonkey use fdlibm, below 1 ulp).
+  // enclosures assume an error of at most 4 ulp there (the fdlibm and glibc routines used by current
+  // browsers stay below 1 ulp).
   const ULP_PHI = Math.pow(2, -53) * (1 + Math.pow(2, -52));
   const ULP_ETA = Number.MIN_VALUE;
   const up = (v) => v + (ULP_PHI * Math.abs(v) + ULP_ETA);
@@ -2421,6 +2422,37 @@
     return { sliceVerts, sliceEdges, faceCount, chi, solid: side.includes(1) && side.includes(-1) };
   }
 
+  /**
+   * 64x64 raster of a polyline in [-4, 4]^2, first row at the top, in the convention of the training data
+   * (data_factory.rasterize_explicit_1d): the pixel value is 255 exp(-(d/s)^2), where d is the distance of
+   * the pixel centre from the curve and s = 1.15 pixels.
+   */
+  function rasterizePolyline64(pts) {
+    const size = 64;
+    const pixel = 8 / size;
+    const stroke = 1.15 * pixel;
+    const out = new Uint8Array(size * size);
+    if (pts.length === 0) return out;
+    for (let r = 0; r < size; r++) {
+      const y = 4 - (r + 0.5) * pixel;
+      for (let c = 0; c < size; c++) {
+        const x = -4 + (c + 0.5) * pixel;
+        let d2 = Infinity;
+        for (let i = 0; i < pts.length; i++) {
+          const [ax, ay] = pts[i];
+          const [bx, by] = pts[Math.min(i + 1, pts.length - 1)];
+          const [ux, uy] = [bx - ax, by - ay];
+          const len2 = ux * ux + uy * uy;
+          const t = len2 > 0 ? clamp(((x - ax) * ux + (y - ay) * uy) / len2, 0, 1) : 0;
+          const [ex, ey] = [x - ax - t * ux, y - ay - t * uy];
+          d2 = Math.min(d2, ex * ex + ey * ey);
+        }
+        out[r * size + c] = Math.round(255 * Math.exp(-d2 / (stroke * stroke)));
+      }
+    }
+    return out;
+  }
+
   function initPolytope4dLab() {
     const p4Canvas = document.getElementById("poly4d-canvas");
     const sketchCanvas = document.getElementById("sketch-canvas");
@@ -2497,25 +2529,11 @@
     }
 
     function updateRaster64(pts64) {
-      const rCtx = rasterCanvas.getContext("2d", { willReadFrequently: true });
-      rCtx.fillStyle = "#000000";
-      rCtx.fillRect(0, 0, 64, 64);
-      rCtx.strokeStyle = "#ffffff";
-      rCtx.lineWidth = 2.0;
-      rCtx.beginPath();
-      pts64.forEach(([x, y], i) => {
-        const px = ((x + 4) / 8) * 63;
-        const py = ((4 - y) / 8) * 63;
-        if (i === 0) rCtx.moveTo(px, py);
-        else rCtx.lineTo(px, py);
-      });
-      rCtx.stroke();
-      const img = rCtx.getImageData(0, 0, 64, 64).data;
-      const u8 = new Uint8Array(64 * 64);
-      for (let i = 0; i < 64 * 64; i++) {
-        u8[i] = img[i * 4];
-      }
-      state.rasterU8 = u8;
+      state.rasterU8 = rasterizePolyline64(pts64);
+      const rCtx = rasterCanvas.getContext("2d");
+      const img = rCtx.createImageData(64, 64);
+      state.rasterU8.forEach((v, i) => img.data.set([v, v, v, 255], 4 * i));
+      rCtx.putImageData(img, 0, 0);
     }
 
     function project3DTo2D(x, y, z, w, h) {
@@ -2624,7 +2642,7 @@
       }
 
       state.resampled64 = resampleTo64(state.rawStroke);
-      updateRaster64(state.resampled64);
+      updateRaster64(state.rawStroke.length >= 2 ? state.resampled64 : []);
 
       if (state.fittedCurve) {
         ctx.strokeStyle = "#a78bfa";
@@ -2873,18 +2891,17 @@
     const box = document.getElementById("sketch-result");
     const btn = document.getElementById("sketch-infer");
     let serial = 0;
+    let intro = "";
     connect().then((info) => {
       const engine = info && info.engines.infer_sketch;
       btn.disabled = !info;
       btn.textContent = engine === "cpp-implicate-rt" ? "Decode with CartesiaNet" : "Fit Templates";
-      showMessage(
-        box,
-        !info
-          ? NO_SERVER
-          : engine === "cpp-implicate-rt"
-          ? `Decodes with the model file ${info.model.file} in the C++ runtime.`
-          : "No model file is loaded. The server fits three fixed curve shapes by least squares; no neural network is involved."
-      );
+      intro = !info
+        ? NO_SERVER
+        : engine === "cpp-implicate-rt"
+        ? `Decodes with the model file ${info.model.file} in the C++ runtime.`
+        : "No model file is loaded. The server fits three fixed curve shapes by least squares; no neural network is involved.";
+      showMessage(box, intro);
     });
     btn.addEventListener("click", async () => {
       const mine = ++serial;
@@ -2918,6 +2935,7 @@
       reset() {
         serial += 1;
         setCurve(null);
+        showMessage(box, intro); // the last result described another sketch
       },
     };
   }
@@ -2976,12 +2994,15 @@
 
     document.getElementById("cert-run").addEventListener("click", async () => {
       try {
-        const out = await callApi("/api/verify-rewrite", { certificate: certText.value });
+        const sent = certText.value;
+        const out = await callApi("/api/verify-rewrite", { certificate: sent });
+        if (certText.value !== sent) return; // the verdict is not about the text now on screen
         showResult(certBox, out.engine, out.engine_label, [["verdict", out.verified ? "accepted" : "rejected"]], out.verified ? out.stdout : out.stderr);
       } catch (err) {
         showMessage(certBox, err.message, true);
       }
     });
+    certText.addEventListener("input", () => showMessage(certBox, "Not checked yet."));
     document.getElementById("cert-reset").addEventListener("click", () => {
       certText.value = EXAMPLE_CERTIFICATE;
       showMessage(certBox, "Example restored. Edit any line and check again to see it rejected.");
@@ -3067,6 +3088,7 @@
     // Loaded by studio/tests/test_app.cjs under Node.
     module.exports = {
       IA, INTERVAL_PRESETS, GRAB_FAMILIES, buildPolytope4D, rotateSO4, slicePolytope4D, toImplicateNumTokens, traceKerrNullRay,
+      rasterizePolyline64,
     };
   } else if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", bootStudio);

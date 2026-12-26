@@ -91,7 +91,7 @@ def parse_prefix(tokens: Sequence[Any]) -> Node:
 
     def micro(kind: str, text: str) -> int:
         head, _, body = text.partition(":")
-        if head != kind or not re.fullmatch(r"[+-]?\d+", body):
+        if head != kind or not re.fullmatch(r"[+-]?[0-9]" if kind == "E" else r"[0-9]{2}", body):
             raise ExpressionError(f"expected {kind}: token, found {text!r}")
         return int(body)
 
@@ -418,10 +418,17 @@ def differentiate(node: Node) -> Node:
     if kind in ("min", "max"):
         if du == dv:
             return du
+        # sign = +-1 exactly, so the two weights are exactly 0 and 1 and the unselected branch leaves no
+        # rounding error.  du and dv occur once each: writing them twice would double the derivative at
+        # every nesting level.
         diff: Node = ("-", u, v)
-        jump = _mul(("/", diff, ("abs", diff)), _sub(du, dv))
-        total = _add(du, dv)
-        return ("/", _sub(total, jump) if kind == "min" else _add(total, jump), ("num", 2.0))
+        sign: Node = ("/", diff, ("abs", diff))
+        first, second = ("+", "-") if kind == "max" else ("-", "+")
+
+        def weight(op: str) -> Node:
+            return ("/", (op, _ONE, sign), ("num", 2.0))
+
+        return _add(_mul(weight(first), du), _mul(weight(second), dv))
     raise ExpressionError(f"the derivative of {kind!r} is not implemented")
 
 

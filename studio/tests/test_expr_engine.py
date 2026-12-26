@@ -146,6 +146,25 @@ class Derivatives(unittest.TestCase):
                               ("max(x,0)", -2, 0), ("min(x,0)", 2, 0), ("min(x, x^2)", 0.5, 1.0), ("x^-1", 2, -0.25)]:
             self.assertEqual(ee.evaluate(ee.differentiate(ee.parse_infix(text)), x), want, text)
 
+    def test_nested_min_max_stay_small(self):
+        # Writing du and dv twice doubled the derivative at every level: 2^60 nodes here.
+        text = "x"
+        for k in range(60):
+            text = f"{'min' if k % 3 == 2 else 'max'}({text}, {'x^2' if k % 2 else k})"
+        deriv = ee.differentiate(ee.parse_infix(text))
+        count, stack = 0, [deriv]
+        while stack and count <= 100_000:
+            node = stack.pop()
+            count += 1
+            if node[0] not in ("num", "var"):
+                stack.extend(node[1:])
+        self.assertLessEqual(count, 100_000)
+
+    def test_unselected_branch_leaves_no_rounding_error(self):
+        # (du + dv - |du - dv|) / 2 evaluated in double precision gives 0 here.
+        for text, x, want in [("max(1e20*x, x)", -1.0, 1.0), ("min(1e20*x, x)", 1.0, 1.0), ("max(x, 1e20*x)", 1.0, 1e20)]:
+            self.assertEqual(ee.evaluate(ee.differentiate(ee.parse_infix(text)), x), want, text)
+
     def test_undefined_at_kinks(self):
         for text in ("abs(x)", "max(x, 0)", "min(x, -x)", "sqrt(x)"):
             self.assertIsNone(ee.evaluate(ee.differentiate(ee.parse_infix(text)), 0.0), text)
@@ -183,7 +202,8 @@ class Parsing(unittest.TestCase):
         for text in ("", "y", "x+", "(x", "sin(x, x)", "foo(x)", "x x", "1e999", "x;1", "__import__(x)"):
             with self.assertRaises(ee.ExpressionError, msg=text):
                 ee.parse_infix(text)
-        for tokens in ([], ["OP:+", "VAR:x"], ["VAR:x", "VAR:x"], ["VAR:y"], ["OP:diff_x", "VAR:x"], ["NUM:nan"], [1], "x"):
+        for tokens in ([], ["OP:+", "VAR:x"], ["VAR:x", "VAR:x"], ["VAR:y"], ["OP:diff_x", "VAR:x"], ["NUM:nan"], [1], "x",
+                       ["F:+", "MH:123", "ML:00", "E:+0"], ["F:+", "MH:" + "1" * 5000, "ML:00", "E:+0"], ["F:+", "MH:10", "ML:00", "E:+10"]):
             with self.assertRaises(ee.ExpressionError, msg=str(tokens)):
                 ee.parse_prefix(tokens)
         with self.assertRaises(ee.ExpressionError):

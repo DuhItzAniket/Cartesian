@@ -4,6 +4,7 @@ Set CARTESIAN_REQUIRE_NATIVE=1 (as CI does) to make missing native binaries a fa
 """
 
 import base64
+import contextlib
 import http.client
 import json
 import math
@@ -14,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -113,6 +115,26 @@ class RequestGuards(ServerCase):
                 s.sendall(f"POST /api/eval-expr HTTP/1.1\r\nHost: 127.0.0.1:{self.port}\r\nContent-Type: application/json\r\nContent-Length: 50\r\n\r\n{{".encode())
                 self.assertEqual(s.recv(100), b"")
 
+    def test_client_that_trickles_bytes_is_disconnected(self):
+        # Every byte restarts the socket timeout, so only the limit on the whole request ends this one.
+        with mock.patch.object(studio, "REQUEST_TIMEOUT_S", 0.5):
+            with socket.create_connection(("127.0.0.1", self.port), timeout=10) as s:
+                s.sendall(f"POST /api/eval-expr HTTP/1.1\r\nHost: 127.0.0.1:{self.port}\r\nContent-Type: application/json\r\nContent-Length: 5000\r\n\r\n".encode())
+                deadline = time.monotonic() + 8
+                answer = b""
+                while not answer and time.monotonic() < deadline:
+                    with contextlib.suppress(OSError):
+                        s.sendall(b" ")
+                    s.settimeout(0.05)
+                    with contextlib.suppress(TimeoutError, ConnectionResetError):
+                        answer = s.recv(100)
+                self.assertIn(b" 400 ", answer)
+
+    def test_refusal_of_a_large_body_reaches_the_client(self):
+        for _ in range(5):
+            status, out = self.post("/api/eval-expr", b" " * (3 << 20))
+            self.assertEqual(status, 413, out)
+
     def test_number_of_running_jobs_is_limited(self):
         for _ in range(studio.MAX_CONCURRENT_JOBS):
             self.server.jobs.acquire()
@@ -160,6 +182,9 @@ class EvalExpr(ServerCase):
                      {"expression": "x", "interval": [0]}, {"prefix_tokens": ["OP:diff_x", "VAR:x"]}):
             self.assertEqual(self.post("/api/eval-expr", body)[0], 400, body)
         self.assertEqual(self.post("/api/eval-expr", b'{"expression": "x", "x": NaN}')[0], 400)
+        huge = b"1" * 400  # valid JSON integer above the range of double
+        self.assertEqual(self.post("/api/eval-expr", b'{"expression": "x", "x": %s}' % huge)[0], 400)
+        self.assertEqual(self.post("/api/eval-expr", b'{"expression": "x", "interval": [0, %s]}' % huge)[0], 400)
 
 
 FAKE_CLI = """#!{python}
@@ -263,6 +288,7 @@ class VerifyRewrite(ServerCase):
         self.assertFalse(self.post("/api/verify-rewrite", {"certificate": good.replace("OPT (var x)", "OPT (int 7)")})[1]["verified"])
         self.assertFalse(self.post("/api/verify-rewrite", {"certificate": "AXIOMA_VERIFIED"})[1]["verified"])
         self.assertEqual(self.post("/api/verify-rewrite", {"certificate": " "})[0], 400)
+        self.assertEqual(self.post("/api/verify-rewrite", b'{"certificate": "\\ud800"}')[0], 400)
 
     def test_missing_checker_is_an_error_not_a_verdict(self):
         with mock.patch.object(studio, "find_binary", return_value=None):
@@ -308,6 +334,12 @@ class NativeInference(ServerCase):
         self.server.model = studio.load_native_model(broken)
         status, out = self.post("/api/infer-sketch", {"points": curve(math.sin)})
         self.assertEqual(status, 502, out)
+
+    def test_decoder_rejects_malformed_observations(self):
+        # 1e300 is finite as a double but infinite as a float; it used to reach the model and crash it.
+        for text in ("points 1\n1e300 0\n", "points 1\nnan 0\n", "points 2\n0 0\n", "points 1\n0 0\nraster 1\n0 0\n", "points 9999\n", ""):
+            proc = subprocess.run([str(self.model.exe), "--ctsn", str(self.model.ctsn)], input=text, capture_output=True, text=True)
+            self.assertEqual((proc.returncode, proc.stdout), (2, ""), (text, proc.stderr))
 
     def test_missing_model_file(self):
         with self.assertRaises(SystemExit):

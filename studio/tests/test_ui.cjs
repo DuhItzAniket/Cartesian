@@ -134,6 +134,8 @@ async function withServer(browser) {
     assert.match(await text(page, "#sketch-result"), /Template least-squares fit/);
     await shot(page, "server-sketch-fit");
     await drawStroke(page, Array.from({ length: 40 }, (_, i) => [2 * Math.cos(i / 6.3), 2 * Math.sin(i / 6.3)]));
+    // The result of the previous sketch must not stay on screen next to the new one.
+    assert.doesNotMatch(await text(page, "#sketch-result"), /status/);
     await page.click("#sketch-infer");
     await waitText(page, "#sketch-result", /no fit/);
     await shot(page, "server-sketch-nofit");
@@ -153,6 +155,7 @@ async function withServer(browser) {
     await page.click("#cert-run");
     await waitText(page, "#cert-result", /accepted/);
     await page.fill("#cert-text", (await page.inputValue("#cert-text")).replace("OPT (var x)", "OPT (int 7)"));
+    assert.doesNotMatch(await text(page, "#cert-result"), /accepted/); // a verdict must not outlive its text
     await page.click("#cert-run");
     await waitText(page, "#cert-result", /rejected/);
     await shot(page, "server-engines");

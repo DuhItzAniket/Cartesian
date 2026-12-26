@@ -29,6 +29,7 @@ import ipaddress
 import json
 import math
 import os
+import socket
 import subprocess
 import sys
 import threading
@@ -60,6 +61,7 @@ MAX_BODY_BYTES = 1 << 20
 MAX_SKETCH_POINTS = 2048
 MAX_CERTIFICATE_CHARS = 512 * 1024
 SOCKET_TIMEOUT_S = 15.0
+REQUEST_TIMEOUT_S = 15.0
 LEAN_TIMEOUT_S = 10.0
 RUST_TIMEOUT_S = 10.0
 FIT_TIMEOUT_S = 10.0
@@ -165,9 +167,13 @@ def _run_rust_eval(exe: Path, node: expr_engine.Node, x: float, lo: float, hi: f
 
 
 def _json_number(value: Any) -> Optional[float]:
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
-    return float(value)
+    try:
+        number = float(value)
+    except OverflowError:  # an integer above the range of double
+        return None
+    return number if math.isfinite(number) else None
 
 
 #: ``(expression, x, lo, hi, value, derivative, numbers the enclosure must contain)``.  The second probe
@@ -315,21 +321,26 @@ def handle_verify_rewrite(body: Dict[str, Any]) -> Dict[str, Any]:
         raise ApiError(HTTPStatus.BAD_REQUEST, "certificate must be a non-empty string")
     if len(cert) > MAX_CERTIFICATE_CHARS:
         raise ApiError(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, f"certificate exceeds {MAX_CERTIFICATE_CHARS} characters")
+    try:
+        raw = cert.encode("utf-8")
+    except UnicodeEncodeError:  # JSON can spell a lone surrogate, which no text file can contain
+        raise ApiError(HTTPStatus.BAD_REQUEST, "certificate is not valid Unicode text") from None
     exe = find_binary("axioma-check")
     if exe is None:
         raise ApiError(HTTPStatus.SERVICE_UNAVAILABLE, "axioma-check is not built; run `lake build` in engines/axioma")
     t0 = time.perf_counter()
     try:
-        proc = subprocess.run([str(exe)], input=cert, capture_output=True, text=True, timeout=LEAN_TIMEOUT_S)
+        proc = subprocess.run([str(exe)], input=raw, capture_output=True, timeout=LEAN_TIMEOUT_S)
     except subprocess.TimeoutExpired:
         raise ApiError(HTTPStatus.GATEWAY_TIMEOUT, "axioma-check did not finish in time") from None
+    stdout, stderr = (stream.decode("utf-8", "replace") for stream in (proc.stdout, proc.stderr))
     return {
         "engine": "lean-axioma-check",
         "engine_label": "Lean 4 (Axioma), axioma-check",
-        "verified": proc.returncode == 0 and proc.stdout.startswith("AXIOMA_VERIFIED"),
+        "verified": proc.returncode == 0 and stdout.startswith("AXIOMA_VERIFIED"),
         "returncode": proc.returncode,
-        "stdout": proc.stdout.strip()[:4000],
-        "stderr": proc.stderr.strip()[:4000],
+        "stdout": stdout.strip()[:4000],
+        "stderr": stderr.strip()[:4000],
         "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
     }
 
@@ -621,6 +632,36 @@ class StudioHandler(BaseHTTPRequestHandler):
     sys_version = ""
     timeout = SOCKET_TIMEOUT_S
 
+    def setup(self) -> None:
+        super().setup()
+        # The socket timeout restarts with every byte received, so a client that sends one byte at a time
+        # needs a limit on the whole request as well.
+        self._read_limit = threading.Timer(REQUEST_TIMEOUT_S, self._stop_reading)
+        self._read_limit.daemon = True
+        self._read_limit.start()
+
+    def finish(self) -> None:
+        self._read_limit.cancel()
+        super().finish()
+
+    def _stop_reading(self) -> None:
+        try:
+            self.connection.shutdown(socket.SHUT_RD)
+        except OSError:
+            pass
+
+    def _discard_input(self) -> None:
+        """Read what a refused client still sends; closing with unread input would destroy the answer."""
+        try:
+            self.wfile.flush()
+            self.connection.shutdown(socket.SHUT_WR)
+            self.connection.settimeout(1.0)
+            for _ in range(256):
+                if not self.connection.recv(1 << 16):
+                    break
+        except OSError:
+            pass
+
     def log_message(self, format: str, *args: Any) -> None:
         return
 
@@ -665,6 +706,7 @@ class StudioHandler(BaseHTTPRequestHandler):
         except ApiError as exc:
             self.close_connection = True
             self._send_json({"error": str(exc)}, exc.status)
+            self._discard_input()
         except expr_engine.ExpressionError as exc:
             self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
         except (TimeoutError, ConnectionError):
@@ -699,6 +741,9 @@ class StudioHandler(BaseHTTPRequestHandler):
         if len(text) > 12 or int(text) > MAX_BODY_BYTES:
             raise ApiError(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, f"request body exceeds {MAX_BODY_BYTES} bytes")
         raw = self.rfile.read(int(text))
+        self._read_limit.cancel()
+        if len(raw) != int(text):
+            raise ApiError(HTTPStatus.BAD_REQUEST, "the request body ended early")
         try:
             body = json.loads(raw)
         except (ValueError, RecursionError):

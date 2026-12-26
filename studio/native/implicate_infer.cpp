@@ -35,6 +35,7 @@ using cartesian::implicate::GrammarTokenizer;
 
 constexpr uint32_t kMaxPoints = 4096;
 constexpr uint32_t kMaxRasterSide = 512;
+constexpr double kMaxCoordinate = 1e6; // the limit of studio/server.py; the model computes in float
 
 struct UsageError : std::runtime_error {
     using std::runtime_error::runtime_error;
@@ -115,8 +116,8 @@ Observations read_observations(std::istream& in) {
     obs.num_points = parse_count(count, 1, kMaxPoints, "the number of points");
     obs.xy.resize(2 * obs.num_points);
     for (double& v : obs.xy) {
-        if (!(in >> v) || !std::isfinite(v)) {
-            throw UsageError("expected finite point coordinates");
+        if (!(in >> v) || !(std::fabs(v) <= kMaxCoordinate)) {
+            throw UsageError("expected finite point coordinates of magnitude at most 1e6");
         }
     }
     if (in >> keyword) {
@@ -131,6 +132,9 @@ Observations read_observations(std::istream& in) {
                 throw UsageError("expected raster values in 0..255");
             }
             v = static_cast<float>(pixel) / 255.0F;
+        }
+        if (in >> keyword) {
+            throw UsageError("unexpected input after the raster");
         }
     }
     return obs;
