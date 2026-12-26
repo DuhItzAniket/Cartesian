@@ -694,7 +694,7 @@ def _given_statements(theory: Theory) -> list[Theorem]:
     for lemma in theory.lemmas:
         r = lemma.rule
         prem = next(((b[1], b[2]) for b in r.binders if b[0] == "prem"), None)
-        back = partial(theories.rename_vars, prefix="v")
+        back = theories.to_free
         vs = tuple(("v" + b[1][1:], b[2]) for b in r.binders if b[0] == "var")
         hyp = None if prem is None else (back(prem[0]), back(prem[1]))
         out.append(Theorem(f"{theory.id}.{r.name}", theory.id, vs, hyp, back(r.lhs), back(r.rhs), ()))

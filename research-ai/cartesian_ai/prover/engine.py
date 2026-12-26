@@ -268,13 +268,14 @@ def _clash(a: Term, b: Term) -> bool:
 
 
 def close(g: Goal) -> str | None:
-    """The first closer that proves the goal."""
+    """The first closer that proves the goal. An induction hypothesis without binders is a hypothesis like any other."""
     if g.lhs == g.rhs:
         return "rfl"
-    for h in g.hyps:
+    facts = [*g.hyps, *[r for r in g.ihs if not r.binders]] if g.ihs else g.hyps
+    for h in facts:
         if (h.lhs == g.lhs and h.rhs == g.rhs) or (h.lhs == g.rhs and h.rhs == g.lhs):
             return "hyp"
-    for h in g.hyps:
+    for h in facts:
         if _clash(h.lhs, h.rhs):
             return "absurd"
     return None

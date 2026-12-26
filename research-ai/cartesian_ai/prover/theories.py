@@ -584,22 +584,31 @@ def refute(t: Theorem, funs: Mapping[str, Callable[..., Value]], count: int = 20
     return None, tested
 
 
-def rename_vars(t: Term, prefix: str) -> Term:
+def to_bound(t: Term) -> Term:
     """Goal variables v<i> become bound variables p<i>."""
-    return (prefix + t[0][1:],) if t[0][0] == "v" else (t[0], *[rename_vars(a, prefix) for a in t[1:]])
+    return _rename(t, "v", "p")
+
+
+def to_free(t: Term) -> Term:
+    """Inverse of `to_bound`."""
+    return _rename(t, "p", "v")
+
+
+def _rename(t: Term, old: str, new: str) -> Term:
+    return (new + t[0][1:],) if t[0][0] == old else (t[0], *[_rename(a, old, new) for a in t[1:]])
 
 
 def is_instance(t: Theorem, general: Theorem) -> bool:
     """Whether `t` follows from `general` by substitution and symmetry. Both belong to the same theory."""
     if general.hyp is not None and t.hyp is None or len(general.vars) > len(BOUND_NAMES):
         return False
-    a, b = rename_vars(general.lhs, "p"), rename_vars(general.rhs, "p")
+    a, b = to_bound(general.lhs), to_bound(general.rhs)
     for lhs, rhs in ((t.lhs, t.rhs), (t.rhs, t.lhs)):
         sub: dict[str, Term] = {}
         if match(a, lhs, sub) and match(b, rhs, sub):
             if general.hyp is None:
                 return True
-            if match(rename_vars(general.hyp[0], "p"), t.hyp[0], sub) and general.hyp[1] == t.hyp[1]:
+            if match(to_bound(general.hyp[0]), t.hyp[0], sub) and general.hyp[1] == t.hyp[1]:
                 return True
     return False
 
@@ -663,8 +672,8 @@ def lemma_rule(t: Theorem, name: str) -> Rule:
     """The theorem as a rule that binds p0, p1, ... in the order of its variables, then its side condition."""
     binders = [("var", "p" + v[1:], ty) for v, ty in t.vars]
     if t.hyp is not None:
-        binders.append(("prem", rename_vars(t.hyp[0], "p"), rename_vars(t.hyp[1], "p")))
-    return Rule(name, "lem", tuple(binders), rename_vars(t.lhs, "p"), rename_vars(t.rhs, "p"))
+        binders.append(("prem", to_bound(t.hyp[0]), to_bound(t.hyp[1])))
+    return Rule(name, "lem", tuple(binders), to_bound(t.lhs), to_bound(t.rhs))
 
 
 # JSON

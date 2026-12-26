@@ -1,0 +1,432 @@
+"""Generator, keys, splits, labels and leakage audit of the prover corpus. Only `LeanTest` needs Lean."""
+
+import json
+import random
+import re
+import shutil
+import sys
+import tempfile
+import unittest
+from collections import Counter
+from dataclasses import replace
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import prover_golden as golden  # noqa: E402
+import prover_lean  # noqa: E402
+
+from cartesian_ai.prover import engine, keys, search  # noqa: E402
+from cartesian_ai.prover import prover_data as pd  # noqa: E402
+from cartesian_ai.prover import theories as th  # noqa: E402
+from cartesian_ai.prover.terms import FunDef, Theorem, evaluate, parse, type_of, value_size  # noqa: E402
+
+GEN = replace(th.GenConfig(), max_terms=500)
+TINY = pd.CorpusConfig(
+    train_theories=24, val_theories=2, test_theories=2, a_items=2, b_items=2, false_items=2, a_share=0.1, b_share=0.15,
+    teacher_calls=48, shard_theories=10, gen=GEN,
+)  # fmt: skip
+
+
+def anything(fd, earlier):
+    return True
+
+
+def sampled(count):
+    out = []
+    for i in range(count):
+        theory = th.sample_theory(random.Random(f"data tests {i}"), GEN, anything, f"T{i}")
+        if theory is not None:
+            out.append(theory)
+    return out
+
+
+THEORIES = sampled(40)
+ARITY = {"f0": 2, "f1": 2, "f2": 1, "f3": 2}
+
+
+def fun(name, args, ret, rec_arg, *eqs):
+    return FunDef(name, tuple(args), ret, rec_arg, tuple((parse(a, ARITY), parse(b, ARITY)) for a, b in eqs))
+
+
+ADD = fun("f0", "NN", "N", 0, ("f0 Z p0", "p0"), ("f0 S p0 p1", "S f0 p0 p1"))
+ADD_RIGHT = fun("f0", "NN", "N", 1, ("f0 p0 Z", "p0"), ("f0 p0 S p1", "S f0 p0 p1"))
+COUNT = fun("f0", "NL", "N", 1, ("f0 p0 NIL", "p0"), ("f0 p0 CONS p1 p2", "S f0 p0 p2"))
+COUNT_FLIPPED = fun("f0", "LN", "N", 0, ("f0 NIL p0", "p0"), ("f0 CONS p0 p1 p2", "S f0 p1 p2"))
+LESS = fun("f0", "NN", "B", 0, ("f0 Z p0", "TRUE"), ("f0 S p0 Z", "FALSE"), ("f0 S p0 S p1", "f0 p0 p1"))
+
+
+def skeleton(fd):
+    return keys.skeleton(fd, {}).skeleton
+
+
+def output(fd):
+    return keys.behaviours([fd])["f0"]
+
+
+class GeneratorTest(unittest.TestCase):
+    def test_compiled_functions_agree_with_the_evaluator(self):
+        checked = 0
+        for theory in [golden.golden_theory()[0], *THEORIES]:
+            funs = {fd.name: fd for fd in theory.funs}
+            compiled = th.compile_funs(theory.funs)
+            for fd in theory.funs:
+                for x in th.fixed_inputs(fd.args)[:20]:
+                    env = {f"v{i}": value for i, value in enumerate(x)}
+                    call = (fd.name, *((v,) for v in env))
+                    try:
+                        value = compiled[fd.name](*x)
+                    except th.ValueLimit:
+                        continue
+                    self.assertEqual(value, evaluate(call, env, funs))
+                    self.assertEqual(value, th.eval_compiled(call, env, compiled))
+                    checked += 1
+        self.assertGreater(checked, 1000)
+
+    def test_value_limits(self):
+        double = fun("f2", "N", "N", 0, ("f2 Z", "S Z"), ("f2 S p0", "f0 f2 p0 f2 p0"))
+        compiled = th.compile_funs([ADD, double])
+        self.assertEqual(compiled["f2"](5), 32)
+        with self.assertRaises(th.ValueLimit):
+            compiled["f2"](9)
+        with self.assertRaises(th.ValueLimit):
+            th.compile_funs([ADD], max_calls=50)["f0"](60, 1)
+        fourfold = fun("f2", "N", "N", 0, ("f2 Z", "S Z"), ("f2 S p0", "f0 f0 f2 p0 f2 p0 f0 f2 p0 f2 p0"))
+        self.assertFalse(th.is_degenerate(double, [ADD]))
+        self.assertTrue(th.is_degenerate(fourfold, [ADD]))
+
+    def test_theories_follow_the_configuration(self):
+        returns, functions = Counter(), 0
+        for theory in THEORIES:
+            self.assertTrue(GEN.min_funs <= len(theory.funs) <= GEN.max_funs)
+            earlier = []
+            for fd in theory.funs:
+                self.assertFalse(th.is_degenerate(fd, earlier))
+                self.assertTrue(any(fd.name in str(rhs) for _, rhs in fd.eqs), "no recursion")
+                earlier.append(fd)
+                returns[fd.ret] += 1
+                functions += 1
+            for fd in theory.funs:
+                self.assertTrue(all(value_size(v, fd.ret) <= 200 for v in self.outputs(fd, theory)))
+        self.assertGreater(returns["N"], returns["B"])
+        self.assertGreater(min(returns[ty] for ty in "NLB"), 0.05 * functions)
+
+    @staticmethod
+    def outputs(fd, theory):
+        compiled = th.compile_funs(theory.funs)
+        return [compiled[fd.name](*x) for x in th.fixed_inputs(fd.args)]
+
+    def test_degenerate_functions(self):
+        for eqs in (
+            (("f0 Z p0", "Z"), ("f0 S p0 p1", "f0 p0 p1")),  # constant
+            (("f0 Z p0", "p0"), ("f0 S p0 p1", "f0 p0 p1")),  # projection
+            (("f0 Z p0", "S Z"), ("f0 S p0 p1", "S f0 p0 p1")),  # ignores its second argument
+        ):
+            self.assertTrue(th.is_degenerate(fun("f0", "NN", "N", 0, *eqs), []))
+        copy = fun("f1", "NN", "N", 1, ("f1 p0 Z", "p0"), ("f1 p0 S p1", "S f1 p0 p1"))
+        self.assertTrue(th.is_degenerate(copy, [ADD]))
+        self.assertFalse(th.is_degenerate(ADD, []))
+        self.assertFalse(th.is_degenerate(LESS, []))
+
+    def test_conjectures(self):
+        conditional = total = 0
+        for theory in THEORIES[:15]:
+            rng = random.Random(theory.id)
+            found, refuted = th.explore(theory, rng, GEN)
+            again, _ = th.explore(theory, random.Random(theory.id), GEN)
+            self.assertEqual(found, again)
+            funs = {fd.name: fd for fd in theory.funs}
+            compiled = th.compile_funs(theory.funs)
+            rules = th.theory_rules(theory)
+            for i, t in enumerate(found):
+                types = dict(t.vars)
+                self.assertEqual(type_of(t.lhs, types, funs), type_of(t.rhs, types, funs))
+                self.assertFalse(th.is_trivial(t, rules))
+                self.assertFalse(any(th.is_instance(t, old) for old in found[:i]))
+                self.assertEqual(th.refute(t, compiled)[0], None)
+                conditional += t.hyp is not None
+                total += 1
+            for wrong in refuted[:20]:
+                t, env = wrong.theorem, {v: evaluate(value, {}, {}) for v, value in wrong.env}
+                if t.hyp is not None:
+                    self.assertEqual(evaluate(t.hyp[0], env, funs), evaluate(t.hyp[1], env, funs))
+                self.assertNotEqual(evaluate(t.lhs, env, funs), evaluate(t.rhs, env, funs))
+            self.assertLessEqual(len(th.select(found, rng, 3, 0.15)), 3)
+        self.assertGreater(total, 100)
+        self.assertGreater(conditional, 10)
+
+    def test_instances(self):
+        def theorem(types, lhs, rhs, hyp=None):
+            vs = tuple((f"v{i}", ty) for i, ty in enumerate(types))
+            hyp = None if hyp is None else tuple(parse(s, ARITY) for s in hyp)
+            return Theorem("T0.s1", "T0", vs, hyp, parse(lhs, ARITY), parse(rhs, ARITY), ())
+
+        swap = theorem("NN", "f0 v0 v1", "f0 v1 v0")
+        self.assertTrue(th.is_instance(theorem("N", "f0 S v0 Z", "f0 Z S v0"), swap))
+        self.assertTrue(th.is_instance(theorem("NN", "f0 v1 v0", "f0 v0 v1", ("f1 v0 v1", "Z")), swap))
+        self.assertFalse(th.is_instance(theorem("N", "f0 v0 Z", "v0"), swap))
+        self.assertFalse(th.is_instance(swap, theorem("NN", "f0 v0 v1", "f0 v1 v0", ("f1 v0 v1", "Z"))))
+
+    def test_json_round_trip(self):
+        theory, _ = golden.golden_theory()
+        self.assertEqual(th.theory_from_json(json.loads(json.dumps(th.theory_to_json(theory)))), theory)
+        ((found, _),) = search.search_many([(theory.theorems[1], theory)], pd.GoalSize(), pd.Budget(40), 0)
+        for n in found.nodes:
+            back = th.goal_from_json(json.loads(json.dumps(th.goal_to_json(n.goal))), th.arities(theory.funs))
+            self.assertEqual(back, n.goal)
+
+
+class KeyTest(unittest.TestCase):
+    def test_skeleton(self):
+        moved = fun("f0", "NN", "N", 0, ("f0 Z p0", "S S p0"), ("f0 S p0 p1", "S S S f0 p0 p1"))
+        self.assertEqual(skeleton(ADD), skeleton(moved), "constants and successors are erased")
+        self.assertEqual(skeleton(COUNT), skeleton(COUNT_FLIPPED), "the order of arguments does not matter")
+        self.assertEqual(skeleton(ADD), skeleton(ADD_RIGHT))
+        accumulate = fun("f0", "NN", "N", 0, ("f0 Z p0", "p0"), ("f0 S p0 p1", "f0 p0 S p1"))
+        self.assertNotEqual(output(ADD), output(LESS))
+        self.assertEqual(output(ADD), output(accumulate))
+        self.assertNotEqual(skeleton(ADD), skeleton(LESS))
+
+    def test_skeleton_follows_called_functions(self):
+        twice = fun("f2", "N", "N", 0, ("f2 Z", "Z"), ("f2 S p0", "f0 f2 p0 p0"))
+        a = keys.skeletons([ADD, twice])["f2"]
+        flipped = fun("f2", "N", "N", 0, ("f2 Z", "Z"), ("f2 S p0", "f0 p0 f2 p0"))
+        b = keys.skeletons([ADD_RIGHT, flipped])["f2"]
+        c = keys.skeletons([replace(LESS, ret="N"), twice])["f2"]
+        self.assertEqual(a, b)
+        self.assertNotEqual(a, c)
+
+    def test_behaviour(self):
+        self.assertEqual(output(ADD), output(ADD_RIGHT))
+        self.assertEqual(output(COUNT), output(COUNT_FLIPPED))
+        self.assertNotEqual(output(ADD), output(COUNT))
+
+    def test_statement_keys(self):
+        flip = {"f0": lambda a, b: ("f0", b, a)}
+
+        def swap_calls(t):
+            args = [swap_calls(a) for a in t[1:]]
+            return flip[t[0]](*args) if t[0] in flip else (t[0], *args)
+
+        t = Theorem("T0.s1", "T0", (("v0", "N"), ("v1", "L")), None, parse("f0 v0 CONS Z v1", ARITY), ("v0",), ())
+        key = keys.statement_key(t, keys.skeletons([COUNT]))
+        turned = replace(t, vars=(("v3", "L"), ("v1", "N")), lhs=("v1",), rhs=parse("f0 v1 CONS Z v3", ARITY))
+        self.assertEqual(key, keys.statement_key(turned, keys.skeletons([COUNT])))
+        other = replace(t, lhs=swap_calls(t.lhs))
+        self.assertEqual(key, keys.statement_key(other, keys.skeletons([COUNT_FLIPPED])))
+        changed = replace(t, lhs=parse("f0 v0 CONS S Z v1", ARITY))
+        self.assertNotEqual(key, keys.statement_key(changed, keys.skeletons([COUNT])))
+        self.assertEqual(keys.shape(t, [COUNT]), keys.shape(changed, [COUNT]))
+        self.assertEqual(keys.shape(t, [COUNT]), keys.shape(turned, [COUNT]))
+        self.assertNotEqual(keys.shape(t, [COUNT]), keys.shape(replace(t, hyp=(("v0",), ("Z",))), [COUNT]))
+
+    def test_split_shares(self):
+        sides = Counter(keys.side_of(keys.digest(str(i)), "salt") for i in range(20000))
+        for side, share in (("test", 0.15), ("val", 0.05), ("train", 0.80)):
+            self.assertAlmostEqual(sides[side] / 20000, share, delta=0.01)
+
+
+class CorpusTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.directory = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.directory.cleanup)
+        cls.root = Path(cls.directory.name) / "corpus"
+        cls.meta = pd.build_corpus(TINY, cls.root, workers=1, lean=False, log=lambda *_: None)
+
+    def planted(self):
+        root = Path(self.directory.name) / f"copy-{self.id().rpartition('.')[2]}"
+        shutil.rmtree(root, ignore_errors=True)
+        shutil.copytree(self.root, root)
+        return root
+
+    def change_training(self, root, edit):
+        path = root / "theories" / "train.jsonl"
+        rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+        edit(rows)
+        path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+
+    def test_audit_of_a_clean_corpus(self):
+        self.assertEqual(set(pd.audit_leakage(self.root).values()), {0})
+        self.assertFalse(self.meta["lean_checked"])
+        self.assertGreater(self.meta["counts"]["training states"], 50)
+
+    def test_tiers(self):
+        for tier, items in (("val_defs", 4), ("C_defs", 4), ("A_theorem", 2), ("B_shape", 2)):
+            found = pd.load_theories(self.root, tier)
+            self.assertEqual(sum(len(t.theorems) for t in found), items)
+            self.assertEqual(sum(bool(t.lemmas) for t in found), len(found) // 2)
+            for theory in found:
+                self.assertLessEqual(len(theory.lemmas), 4)
+                for t in theory.theorems:
+                    self.assertEqual(t.lemmas, tuple(lemma.rule.name for lemma in theory.lemmas))
+                side = {"val_defs": "val", "C_defs": "test"}.get(tier, "train")
+                for k in keys.skeletons(theory.funs).values():
+                    self.assertEqual(keys.side_of(k.skeleton, TINY.salt), side)
+        rows = [json.loads(s) for s in (self.root / "theories" / "F_false.jsonl").read_text().splitlines()]
+        self.assertEqual(len(rows), 2)
+        for row in rows:
+            theory = th.theory_from_json(row)
+            funs = {fd.name: fd for fd in theory.funs}
+            (t,) = theory.theorems
+            env = {v: evaluate(parse(value, {}), {}, {}) for v, value in row["counterexamples"][t.id]}
+            self.assertNotEqual(evaluate(t.lhs, env, funs), evaluate(t.rhs, env, funs))
+
+    def test_states_and_labels(self):
+        solved = failed = 0
+        for split in ("train", "val"):
+            for state, record in pd.load_states(self.root, split):
+                if record["size"] is None:
+                    self.assertEqual(record["good"], [])
+                    self.assertGreaterEqual(record["calls"], TINY.unsolved_after)
+                    failed += 1
+                    continue
+                solved += 1
+                self.assertTrue(record["good"])
+                # Some good action leaves goals whose known proofs have one call less in total.
+                for i in record["good"]:
+                    out = engine.apply(state.goal, state.actions[i], state.rules)
+                    self.assertEqual(record["size"] == 1, all(out.done), record)
+        self.assertGreater(solved, 50)
+        self.assertGreater(failed, 5)
+
+    def test_labels_start_shortest_known_proofs(self):
+        theory = pd.load_theories(self.root, "train")[0]
+        t = theory.theorems[0]
+        for t in theory.theorems:
+            taught = pd.teach(t, theory, 128)
+            sizes = taught.search.proof_sizes()
+            for n in taught.search.nodes:
+                if n.proved and n.actions is not None:
+                    self.assertEqual(sizes[n.index], self.shortest(n))
+                    self.assertTrue(taught.search.shortest_actions(n, sizes))
+
+    def shortest(self, node):
+        if node.closer is not None:
+            return 0
+        options = [ks for ks in node.executed.values() if ks is not None and all(k.proved for k in ks)]
+        return min(1 + sum(self.shortest(k) for k in ks) for ks in options)
+
+    def test_result_does_not_depend_on_the_number_of_workers(self):
+        root = Path(self.directory.name) / "two"
+        meta = pd.build_corpus(TINY, root, workers=2, lean=False, log=lambda *_: None)
+        self.assertEqual(meta["sha256"], self.meta["sha256"])
+
+    def test_existing_directory_is_not_overwritten(self):
+        with self.assertRaises(FileExistsError):
+            pd.build_corpus(TINY, self.root, lean=False)
+
+    # Planted leaks
+
+    def plant_statement(self, tier, change):
+        """Copies an evaluation theorem with its functions into the training file, after `change`."""
+        root = self.planted()
+        theory = next(t for t in pd.load_theories(root, tier) if t.theorems)
+        row = th.theory_to_json(replace(theory, id="T77", lemmas=(), theorems=theory.theorems[:1]))
+        row["theorems"][0]["id"] = "T77.s1"
+        row["theorems"][0]["lemmas"] = []
+        change(row["theorems"][0], row)
+        self.change_training(root, lambda rows: rows.append(row))
+        return pd.audit_leakage(root)
+
+    def test_renamed_theorem(self):
+        def rename(t, row):
+            t.update(json.loads(re.sub(r"v([0-9])", r"v1\1", json.dumps(t))))
+
+        found = self.plant_statement("A_theorem", rename)
+        self.assertEqual((found["theorems"], found["skeletons"]), (1, 0))
+        self.assertGreater(found["tier A instances"], 0)
+
+    def test_swapped_sides(self):
+        def swap(t, row):
+            t["lhs"], t["rhs"] = t["rhs"], t["lhs"]
+
+        self.assertEqual(self.plant_statement("A_theorem", swap)["theorems"], 1)
+        self.assertEqual(self.plant_statement("B_shape", swap)["tier B shapes"], 1)
+
+    def test_theorem_as_a_lemma(self):
+        root = self.planted()
+        theory = pd.load_theories(root, "A_theorem")[0]
+        rule = th.lemma_rule(theory.theorems[0], "lem0")
+        row = th.theory_to_json(replace(theory, id="T77", lemmas=(), theorems=()))
+        row["lemmas"] = [{"rule": th.rule_to_json(rule), "proof": "exact rfl"}]
+        self.change_training(root, lambda rows: rows.append(row))
+        self.assertEqual(pd.audit_leakage(root)["theorems"], 1)
+
+    def test_changed_constant(self):
+        """An extra successor in a statement keeps its shape, and one in a definition keeps its skeleton."""
+
+        def statement(t, row):
+            t["rhs"] = t["rhs"].replace("Z", "S Z") if "Z" in t["rhs"] else t["rhs"]
+            t["lhs"] = t["lhs"].replace("Z", "S Z")
+
+        self.assertEqual(self.plant_statement("B_shape", statement)["tier B shapes"], 1)
+
+        def definition(t, row):
+            for f in row["funs"]:
+                for eq in f["eqs"]:
+                    eq[1] = eq[1].replace("Z", "S Z")
+
+        self.assertGreater(self.plant_statement("C_defs", definition)["skeletons"], 0)
+
+    def test_addition_by_recursion_on_the_other_argument(self):
+        """A held-out function in another formulation is found by its behaviour."""
+        root = self.planted()
+        path = root / "theories" / "C_defs.jsonl"
+        held = th.theory_to_json(th.Theory("T200099", (ADD,), (), ()))
+        with path.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(held) + "\n")
+        # Addition by recursion on the other argument alone would already have the same skeleton. This one takes a
+        # successor from both arguments at once.
+        other = fun("f0", "NN", "N", 1, ("f0 p0 Z", "p0"), ("f0 Z S p0", "S p0"), ("f0 S p0 S p1", "S S f0 p0 p1"))
+        self.assertNotEqual(skeleton(other), skeleton(ADD))
+        row = th.theory_to_json(th.Theory("T77", (other,), (), ()))
+        self.change_training(root, lambda rows: rows.append(row))
+        # `max` of the external problems has the skeleton of this definition, so only the behaviour is compared here.
+        self.assertEqual(pd.audit_leakage(root)["behaviours"], 1)
+
+    def test_evaluation_goal_as_a_training_subgoal(self):
+        root = self.planted()
+        theory = pd.load_theories(root, "A_theorem")[0]
+        t = theory.theorems[0]
+        self.change_training(root, lambda rows: rows.append(th.theory_to_json(replace(theory, id="T77", theorems=()))))
+        goal = th.goal_to_json(engine.mirrored(engine.initial_goal(t)[0]))
+        ih = {"name": "ih0", "kind": "ih", "binders": [], "lhs": goal["lhs"], "rhs": goal["rhs"]}
+        extra = {"name": "h1", "kind": "hyp", "binders": [], "lhs": "TRUE", "rhs": "TRUE"}
+        record = {
+            "theory": "T77", "lemmas": [], "theorem": "T77.s1", "inductions": 1, "actions": 1, "good": [0], "size": 1,
+            "calls": 1, "goal": {**goal, "ihs": [ih], "hyps": [*goal["hyps"], extra]},
+        }  # fmt: skip
+        with (root / "states" / "train-00000.jsonl").open("a", encoding="utf-8") as f:
+            f.write(json.dumps(record) + "\n")
+        found = pd.audit_leakage(root)
+        self.assertEqual(found["states"], 1)
+        with self.assertRaises(pd.HeldOutLeakError):
+            pd.require_clean(root)
+
+    def test_configuration(self):
+        cfg = pd.CorpusConfig.from_mapping({"train_theories": 7, "gen": {"term_size": 6, "ret_weights": [["N", 1]]}})
+        self.assertEqual((cfg.train_theories, cfg.gen.term_size, cfg.gen.ret_weights), (7, 6, (("N", 1),)))
+        with self.assertRaises(TypeError):
+            pd.CorpusConfig.from_mapping({"train_theoreis": 7})
+
+
+class LeanTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        prover_lean.require_lean(server=True)
+
+    def test_teacher_proofs_are_checked(self):
+        cfg = replace(TINY, train_theories=16)
+        with tempfile.TemporaryDirectory() as directory:
+            meta = pd.build_corpus(cfg, Path(directory) / "corpus", lean=True, log=lambda *_: None)
+        counts = meta["counts"]
+        self.assertTrue(meta["lean_checked"])
+        self.assertGreater(counts["proved"], 5)
+        self.assertEqual(counts["proved"], counts["closed"], counts)
+        self.assertFalse([k for k in counts if "refused" in k or "rejected" in k], counts)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -13,7 +13,8 @@ before anything is spent on it.
 Costs are integers in units of 1/1000. Sums are therefore exact, and equal inputs give equal traces on every machine.
 
 Goals are shared inside one search: a kid that is already known is linked instead of copied. A link that would close a
-cycle makes its action dead, so the graph stays acyclic and costs can be updated from the bottom up.
+cycle makes its action dead, so the graph stays acyclic and costs can be updated from the bottom up. This can lose a
+proof: if a goal needs both K and X, and X was first linked below K, then X can no longer use K.
 """
 
 from __future__ import annotations

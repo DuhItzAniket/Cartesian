@@ -133,14 +133,17 @@ def _canonical_goal(g: Goal, canon: Mapping[str, FunKey]) -> Goal:
 
 
 def goal_keys(g: Goal, canon: Mapping[str, FunKey]) -> tuple[str, ...]:
-    """Keys under which a goal of a search counts as a statement: with its hypotheses, and its target alone.
+    """Keys under which a goal of a search counts as a statement.
 
-    Induction hypotheses are ignored, so that a statement is found even where it occurs below an induction.
+    They stand for the goal with all its hypotheses, with none, and with each one alone, because a statement is given
+    away also where unrelated hypotheses were added on the way. Induction hypotheses are ignored, so that a statement is
+    found even where it occurs below an induction.
     """
     c = _canonical_goal(g, canon)
     if not c.hyps:
         return (_least(c),)
-    return _least(c), _least(replace(c, hyps=()))
+    alone = [replace(c, hyps=(h,)) for h in c.hyps] if len(c.hyps) > 1 else []
+    return tuple(_least(x) for x in (c, replace(c, hyps=()), *alone))
 
 
 def statement_key(t: Theorem, canon: Mapping[str, FunKey]) -> str:
