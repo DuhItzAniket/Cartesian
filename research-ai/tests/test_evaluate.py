@@ -21,11 +21,18 @@ from cartesian_ai.data_factory import (  # noqa: E402
     generate_implicit_2d_sample,
     generate_symbolic_diff_sample,
     iter_dataset_records,
+    parse_prefix_ids,
 )
 from cartesian_ai.drive_vault import CartesianVault  # noqa: E402
 from cartesian_ai.identification import sparse_regression  # noqa: E402
 from cartesian_ai.pde_data import generate_heat_pde_sample, generate_pde_dataset  # noqa: E402
-from cartesian_ai.scoring import build_equation, encode_expression, score_prediction  # noqa: E402
+from cartesian_ai import scoring  # noqa: E402
+from cartesian_ai.scoring import (  # noqa: E402
+    build_equation,
+    encode_expression,
+    extract_and_bind_constants,
+    score_prediction,
+)
 from cartesian_ai.tokenizer import CartesianMathTokenizer  # noqa: E402
 
 try:
@@ -74,6 +81,40 @@ class ScoringTests(unittest.TestCase):
         s = score_prediction(rec, wrong_law, TOK)
         self.assertEqual((s["skeleton_match"], s["recovered"], s["coefficient_error_refined"]), (False, False, None))
         self.assertEqual(s["r2_refined"], -math.inf)
+
+    def test_curve_refinement_moves_every_constant(self):
+        """All constants off by 15%, the squared radius included, must come back."""
+        rng = random.Random(4)
+        seen = {}
+        while len(seen) < 3:
+            rec = generate_implicit_2d_sample(0, rng, TOK)
+            if rec["family"] in ("circle", "ellipse", "hyperbola"):
+                seen.setdefault(rec["family"], rec)
+        for family, rec in seen.items():
+            initial, rebuild = extract_and_bind_constants(parse_prefix_ids(rec["token_ids"], TOK))
+            moved = rebuild([v * (1.15 if i % 2 else 0.85) for i, v in enumerate(initial)])
+            s = score_prediction(rec, encode_expression(moved, rec["task"], TOK), TOK)
+            self.assertTrue(s["skeleton_match"] and not s["exact_canonical"], family)
+            self.assertTrue(s["recovered"], (family, s))
+
+    def test_a_larger_model_that_fits_is_not_a_recovery(self):
+        """u_t = D u_xx - g u fits heat data with g near 0, but it is another law."""
+        rec = physics_data.generate_physics_sample(0, random.Random(1), TOK, "heat")
+        bigger = physics_data.FIELD_SYSTEMS["heat_decay"].target({"D": 0.9, "g": 1.0})
+        s = score_prediction(rec, encode_expression(bigger, rec["task"], TOK), TOK)
+        self.assertGreater(s["r2_refined"], 0.9999)
+        self.assertEqual((s["skeleton_match"], s["recovered"]), (False, False))
+
+    def test_right_structure_with_a_poor_fit_is_not_a_recovery(self):
+        rec = physics_data.generate_physics_sample(0, random.Random(1), TOK, "heat_decay")
+        gold = {n: rec["coefficients"][n] for n in ("D", "g")}
+        spec = physics_data.FIELD_SYSTEMS["heat_decay"]
+        off = {"D": 1.1 * gold["D"], "g": 0.8 * gold["g"]}
+        with mock.patch.object(scoring, "refine", lambda _rec, expr, _field=None: expr):
+            s = score_prediction(rec, encode_expression(spec.target(off), rec["task"], TOK), TOK)
+        self.assertGreater(s["r2_refined"], 0.9)
+        self.assertEqual((s["skeleton_match"], s["recovered"]), (True, False))
+        self.assertAlmostEqual(s["coefficient_error_raw"], 0.15, delta=0.002)
 
     def test_wrong_function_is_not_recovered_however_well_it_fits(self):
         rec = generate_explicit_1d_sample(0, random.Random(8), TOK)
@@ -272,6 +313,44 @@ class EvaluateDriverTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "not a released preset"):
             self.run_eval(ckpt=path)
 
+    def test_recorded_random_split_is_used_with_its_own_ratio_and_seed(self):
+        """A new checkpoint on the random split must not be scored on another random split."""
+        cfg = copy.deepcopy(TINY)
+        cfg["data"]["split"] = {"scheme": "legacy_random_v0", "val_ratio": 0.25, "seed": 5}
+        with contextlib.redirect_stdout(io.StringIO()):
+            train.run_training(cfg, self.vault, "math,phys", "tiny_random", eval_every=100)
+        path = self.root / "runs" / "tiny_random" / "checkpoints" / "latest.pt"
+        ordered = [r["id"] for d in ("math", "phys") for r in iter_dataset_records(self.root / "datasets" / d)]
+        val_idx, _ = train.legacy_split_indices(len(ordered), 0.25, 5)
+        rc, report, rows = self.run_eval("--no-baselines", "--per-type", "500", ckpt=path)
+        self.assertEqual(rc, 0)
+        self.assertEqual({r["id"] for r in rows}, {ordered[i] for i in val_idx})
+        self.assertEqual((report["split"]["val_ratio"], report["split"]["seed"]), (0.25, 5))
+        for other in ("phys,math", "math"):
+            with self.assertRaisesRegex(evaluate.HeldOutLeakError, "training targets recorded"):
+                self.run_eval("--dataset-id", other, ckpt=path)
+        shard = sorted((self.root / "datasets" / "math").glob("shard_*.jsonl.gz"))[:1]
+        split = torch.load(path, weights_only=False)["split"]
+        with self.assertRaisesRegex(ValueError, "not from the corpus"):
+            list(eval_neural_plus_lm.heldout_records(shard, split, 2026))
+
+    def test_wrong_preset_for_a_released_checkpoint_is_refused(self):
+        path = self.legacy_checkpoint("l4_physics_v1_200k")
+        with self.assertRaisesRegex(ValueError, "trained on the physics-45m corpus"):
+            self.run_eval("--legacy-preset", "v1", ckpt=path)
+
+    def test_trivial_baselines(self):
+        recs = [r for d in ("math", "phys") for r in iter_dataset_records(self.root / "datasets" / d)]
+        nearest = evaluate.NearestNeighbour(recs)
+        for rec in recs[::20]:
+            moved = {**rec, "points": [[*p[:-1], p[-1] + 1e-4] for p in rec["points"]]}
+            self.assertEqual(nearest(moved), rec["token_ids"], rec["id"])
+        heat = [physics_data.generate_physics_sample(i, random.Random(i), TOK, "heat", 0.0, {"D": d})
+                for i, d in enumerate((0.2, 0.5, 0.6, 1.4))]
+        waves = [physics_data.generate_physics_sample(9 + i, random.Random(i), TOK, "wave") for i in range(2)]
+        guess = evaluate.ConstantGuess(waves + heat, TOK)(waves[0])
+        self.assertIn(guess, [heat[1]["token_ids"], heat[2]["token_ids"]])
+
     def test_fresh_records_for_released_checkpoints(self):
         path = self.legacy_checkpoint("l4_physics_v1_200k")
         rc, report, rows = self.run_eval("--legacy-fresh-seed", "991", "--no-baselines", "--per-type", "1", ckpt=path)
@@ -293,6 +372,11 @@ class EvaluateDriverTests(unittest.TestCase):
                                            str(self.write_config()), "--shards", str(shards[1]), "--out", str(out),
                                            "--beam-size", "1"])
         self.assertEqual(rc, 0)
+        with contextlib.redirect_stdout(io.StringIO()):
+            failing = eval_neural_plus_lm.main(["--checkpoint", str(self.root / "legacy.pt"), "--config",
+                                                str(self.root / "legacy.yaml"), "--shards", str(shards[1]), "--out",
+                                                str(out), "--beam-size", "1", "--min-high-precision-pct", "101"])
+        self.assertEqual(failing, 1)
         report = json.loads(out.read_text())
         self.assertEqual(report["heldout_split"], "legacy_random_v0")
         self.assertEqual(report["overall_all_64"]["num_samples"], len(got))

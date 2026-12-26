@@ -15,11 +15,15 @@ Only records the checkpoint was not trained on are scored:
     original corpora were generated with it. `--legacy-fresh-seed` instead draws new records from the
     old generators; those carry no information about target overlap.
 
+  * New checkpoints trained with `data.split.scheme: legacy_random_v0` are scored on that random split
+    with its recorded ratio and seed, and only if the datasets reproduce the recorded training targets.
+
 Methods:
 
   model               the first beam hypothesis
   model_reranked      the beam hypothesis whose refitted form explains the input best (ties go to the
-                      beam order). It uses the input only, never the truth.
+                      beam order). It uses the input only, never the truth. There is no penalty for
+                      extra terms, so a law that contains the true one is preferred to it.
 
 Baselines, given the same input as the model:
 
@@ -89,6 +93,7 @@ from cartesian_ai.splits import (  # noqa: E402
     TRAIN,
     HeldOutLeakError,
     SplitConfig,
+    pack_hashes,
     place_record,
     target_hash,
     unpack_hashes,
@@ -306,11 +311,12 @@ def preset_directories(vault: CartesianVault, preset: str) -> List[Path]:
 
 
 def select_legacy_split(
-    dataset_dirs: Sequence[Path], known: Dict[str, str], per_type: int, train_limit: int, tok: CartesianMathTokenizer
+    dataset_dirs: Sequence[Path], known: Dict[str, str], per_type: int, train_limit: int, tok: CartesianMathTokenizer,
+    val_ratio: float = 0.1, seed: int = 2026, recorded_train_targets: Optional[bytes] = None,
 ) -> Tuple[Dict[str, List[Dict[str, Any]]], List[Dict[str, Any]], Dict[str, Any]]:
-    """Reproduce train.load_records_split(val_ratio=0.1, seed=2026) without loading the corpus."""
+    """Reproduce the random split of train.load_records_split without loading the corpus."""
     total = sum(json.loads((d / "manifest.json").read_text(encoding="utf-8"))["total_samples"] for d in dataset_dirs)
-    val = set(legacy_split_indices(total, 0.1, 2026)[0])
+    val = set(legacy_split_indices(total, val_ratio, seed)[0])
     trained: set = set()
     held: List[Tuple[int, Dict[str, Any]]] = []
     train = RecordPool(max(1, train_limit))
@@ -334,6 +340,11 @@ def select_legacy_split(
             pos += 1
     if confirmed != len(known):
         raise RuntimeError(f"only {confirmed} of {len(known)} published records found in the corpus")
+    if recorded_train_targets is not None and pack_hashes(trained) != recorded_train_targets:
+        raise HeldOutLeakError(
+            f"the random split of {[d.name for d in dataset_dirs]} does not give the training targets recorded in the "
+            "checkpoint; pass --dataset-id with the original datasets in the original order"
+        )
     test = RecordPool(per_type)
     counts: Dict[str, Dict[str, int]] = {}
     for h, rec in held:
@@ -610,8 +621,11 @@ def run_evaluation(args: argparse.Namespace) -> Dict[str, Any]:
     tok = CartesianMathTokenizer()
     model, model_cfg, ckpt = load_model(args.checkpoint, device)
     vault = CartesianVault(root=args.vault_root)
-    trained_on = str(ckpt["config"].get("data", {}).get("dataset_id", ""))
     split = ckpt.get("split")
+    # The configuration holds the default dataset; --dataset-id may have replaced it for the run.
+    trained_on = (
+        ",".join(split["dataset_ids"]) if split is not None else str(ckpt["config"].get("data", {}).get("dataset_id", ""))
+    )
     report: Dict[str, Any] = {
         "report": "CartesiaNet held-out evaluation",
         "evaluated_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
@@ -632,8 +646,11 @@ def run_evaluation(args: argparse.Namespace) -> Dict[str, Any]:
     use_baselines = not args.no_baselines
     train_limit = args.baseline_train_limit if use_baselines else 0
     preset = args.legacy_preset
+    trained_preset = next((k for k, v in LEGACY_PRESETS.items() if v["dataset_id"] == trained_on), None)
+    if preset is not None and trained_preset not in (None, preset):
+        raise ValueError(f"the checkpoint was trained on the {trained_preset} corpus, not on {preset}")
     if preset is None and (split is None or split["scheme"] == SCHEME_LEGACY):
-        preset = next((k for k, v in LEGACY_PRESETS.items() if v["dataset_id"] == trained_on), None)
+        preset = trained_preset
     if split is not None and split["scheme"] == SCHEME_HASH:
         if args.legacy_preset or args.legacy_fresh_seed is not None:
             raise ValueError("this checkpoint records a hash split; legacy options do not apply")
@@ -649,18 +666,25 @@ def run_evaluation(args: argparse.Namespace) -> Dict[str, Any]:
         train_records, info = [], {"generator_seed": args.legacy_fresh_seed}
         report["split"] = {"scheme": "fresh_records", "preset": preset}
     else:
-        if args.dataset_id:
-            dirs = [vault.root / "datasets" / d.strip() for d in args.dataset_id.split(",") if d.strip()]
-            known: Dict[str, str] = {}
+        # A random split is a list of record positions, so it means nothing on any other corpus.
+        known: Dict[str, str] = LEGACY_PRESETS[preset]["known"] if preset is not None else {}
+        recorded = split["config"] if split is not None else {"val_ratio": 0.1, "seed": int(ckpt["config"].get("seed", 2026))}
+        ids = args.dataset_id or (",".join(split["dataset_ids"]) if split is not None and preset is None else None)
+        if ids:
+            dirs = [vault.root / "datasets" / d.strip() for d in ids.split(",") if d.strip()]
         elif preset is not None:
-            dirs, known = preset_directories(vault, preset), LEGACY_PRESETS[preset]["known"]
+            dirs = preset_directories(vault, preset)
         else:
             raise ValueError(
                 f"the checkpoint records no split and its dataset {trained_on!r} is not a released preset; pass "
                 f"--legacy-preset {{{','.join(LEGACY_PRESETS)}}} or --dataset-id with the original corpus"
             )
-        groups, train_records, info = select_legacy_split(dirs, known, args.per_type, train_limit, tok)
-        report["split"] = {"scheme": SCHEME_LEGACY, "preset": preset, "val_ratio": 0.1, "seed": 2026}
+        groups, train_records, info = select_legacy_split(
+            dirs, known, args.per_type, train_limit, tok, recorded["val_ratio"], recorded["seed"],
+            split["train_target_hashes"] if split is not None else None,
+        )
+        info["corpus_confirmed"] = split is not None or bool(known)
+        report["split"] = {"scheme": SCHEME_LEGACY, "preset": preset, **recorded}
     report["selection"] = {"max_records_per_group_and_sample_type": args.per_type, **info}
     if not groups:
         raise RuntimeError("no held-out records found in the given datasets")

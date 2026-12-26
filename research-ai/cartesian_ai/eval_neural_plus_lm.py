@@ -10,6 +10,8 @@ records. The dataset directory of the shards must contain its `manifest.json`.
 
 `evaluate.py` supersedes this script: it covers all tasks, separates unseen constants, skeletons and
 families, and adds baselines and confidence intervals. The JSON layout here is kept for the notebooks.
+For implicit curves the refinement minimizes F itself and holds one constant fixed, so it cannot, for
+example, correct the radius of a circle; `scoring.py` minimizes a distance and has no such limit.
 "High precision" means RMSE < 1e-4 or R^2 > 0.999 on the observed points. It does not require the
 true structure.
 """
@@ -49,7 +51,7 @@ from cartesian_ai.eval_closed_loop import levenberg_marquardt  # noqa: E402
 from cartesian_ai.scoring import extract_and_bind_constants  # noqa: E402
 from cartesian_ai.splits import SCHEME_HASH, TEST_TIERS, SplitConfig, place_record  # noqa: E402
 from cartesian_ai.tokenizer import CartesianMathTokenizer  # noqa: E402
-from cartesian_ai.train import adapt_points, legacy_split_indices, load_config  # noqa: E402
+from cartesian_ai.train import adapt_points, corpus_digest, legacy_split_indices, load_config  # noqa: E402
 
 if torch is not None:
     from cartesian_ai.model_spec import CartesiaNetV0
@@ -101,6 +103,10 @@ def heldout_records(shards: Sequence[Path], split: Optional[Dict[str, Any]], see
                     if place_record(rec, cfg, tok).tier in TEST_TIERS:
                         yield rec
         return
+    if split is not None:
+        parents = sorted({s.parent for s in shards})
+        if len(parents) != 1 or corpus_digest(parents) != split["corpus_sha256"]:
+            raise ValueError("the shards are not from the corpus recorded in the checkpoint; use evaluate.py --dataset-id")
     val_ratio = 0.1 if split is None else split["config"]["val_ratio"]
     split_seed = seed if split is None else split["config"]["seed"]
     for shard in shards:

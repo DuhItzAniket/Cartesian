@@ -7,8 +7,10 @@ Metrics (all per record; `evaluate.py` aggregates them):
   skeleton_match    equal canonical skeletons (sign and value of coefficients ignored)
                     Hamiltonians are compared up to an additive constant, here and above.
   coefficient_error median relative error over the constants, only when the skeleton matches.
-                    Constants equal to +-1 in the truth and the kinetic coefficient 0.5 are skipped:
-                    they are structure, not measurements.
+                    PDEs are scaled so that the leading time derivative has coefficient 1; implicit
+                    curves so that the first term of the canonical form has.
+                    Outside PDEs, constants equal to +-1 in the truth and the kinetic coefficient 0.5
+                    are skipped: they are structure, not measurements.
   r2                agreement of predicted and true law, not of prediction and noisy data:
                       functions        f(x) on a grid that avoids the input abscissae
                       PDEs             the right-hand side, in weak form on the observed field
@@ -98,7 +100,8 @@ def extract_and_bind_constants(
     """Return `(initial values, rebuild(values) -> Expr)` for the free constants of `expr`.
 
     Exponents in `base ^ const` are structure and stay fixed. With `anchor_last_const`, one nonzero
-    constant is also fixed, so that F(x, y) = 0 cannot be fitted by scaling F to zero.
+    constant is also fixed, so that a residual F(x, y) cannot be reduced by scaling F to zero. The fit
+    then cannot reach curves in which that constant differs (`eval_neural_plus_lm.py` has this limit).
     """
     found: List[float] = []
 
@@ -143,8 +146,8 @@ def extract_and_bind_constants(
     return initial, rebuild
 
 
-def _least_squares_refine(expr: Expr, residuals: Callable[[Expr], List[float]], anchor: bool) -> Expr:
-    initial, rebuild = extract_and_bind_constants(expr, anchor_last_const=anchor)
+def _least_squares_refine(expr: Expr, residuals: Callable[[Expr], List[float]]) -> Expr:
+    initial, rebuild = extract_and_bind_constants(expr)
     if not initial:
         return expr
 
@@ -230,11 +233,13 @@ def refine(rec: Dict[str, Any], expr: Expr, field: Optional[ObservedField] = Non
     kind = record_kind(rec)
     if kind == "function":
         pts = rec["points"]
-        return _least_squares_refine(expr, lambda e: [e.eval_scalar(x) - y for x, y in pts], False)
+        return _least_squares_refine(expr, lambda e: [e.eval_scalar(x) - y for x, y in pts])
     if kind == "derivative":
-        return _least_squares_refine(expr, _simpson_residuals(rec["points"]), False)
+        return _least_squares_refine(expr, _simpson_residuals(rec["points"]))
     if kind == "curve":
-        return _least_squares_refine(expr, lambda e: _curve_distances(e, rec["points"]), True)
+        # The distance F/|grad F| does not change when F is scaled, so no constant has to be held fixed.
+        # Holding one would freeze, for example, the radius of a circle at its predicted value.
+        return _least_squares_refine(expr, lambda e: _curve_distances(e, rec["points"]))
     if kind == "field":
         parts = equation_structure(expr)
         fit = refit_law(rec, expr, field)
@@ -324,20 +329,34 @@ def law_r2(rec: Dict[str, Any], pred: Expr, truth: Expr, field: Optional[Observe
     return None
 
 
+def _median_relative_error(pairs: Sequence[Tuple[float, float]]) -> Optional[float]:
+    errs = sorted(abs(a - b) / abs(b) for a, b in pairs)
+    if not errs:
+        return None
+    mid = len(errs) // 2
+    return errs[mid] if len(errs) % 2 else 0.5 * (errs[mid - 1] + errs[mid])
+
+
 def coefficient_error(pred: CanonicalForm, truth: CanonicalForm, hamiltonian: bool) -> Optional[float]:
     """Median relative error over the measured constants; None unless the skeletons are equal."""
     if pred.skeleton != truth.skeleton:
         return None
-    errs = []
-    for a, b, label in zip(pred.constants, truth.constants, truth.labels):
-        if abs(b) == 1.0 or (hamiltonian and label == "p^2"):
-            continue
-        errs.append(abs(a - b) / abs(b))
-    if not errs:
+    return _median_relative_error([
+        (a, b) for a, b, label in zip(pred.constants, truth.constants, truth.labels)
+        if abs(b) != 1.0 and not (hamiltonian and label == "p^2")
+    ])
+
+
+def equation_coefficient_error(pred: Expr, truth: Expr) -> Optional[float]:
+    """The same for an evolution equation, with its leading time derivative scaled to 1.
+
+    Canonical forms divide by whichever term sorts first. In u_t = D u_xx - g u that is g, and the
+    error would refer to 1/g and D/g instead of D and g.
+    """
+    a, b = equation_structure(pred), equation_structure(truth)
+    if a is None or b is None or a[:2] != b[:2]:
         return None
-    errs.sort()
-    mid = len(errs) // 2
-    return errs[mid] if len(errs) % 2 else 0.5 * (errs[mid - 1] + errs[mid])
+    return _median_relative_error(list(zip(a[2], b[2])))
 
 
 def score_prediction(
@@ -372,7 +391,14 @@ def score_prediction(
     gold_form, pred_form = (canonical_form(e, equation, up_to_constant=hamiltonian) for e in (truth, pred))
     out["exact_canonical"] = pred_form.key == gold_form.key
     out["skeleton_match"] = pred_form.skeleton == gold_form.skeleton
-    out["coefficient_error_raw"] = coefficient_error(pred_form, gold_form, hamiltonian)
+
+    def error_of(e: Expr) -> Optional[float]:
+        if kind == "field":
+            return equation_coefficient_error(e, truth)
+        return coefficient_error(canonical_form(e, equation, up_to_constant=hamiltonian), gold_form, hamiltonian)
+
+    if out["skeleton_match"]:  # refitting can also reach the true skeleton by making two terms merge
+        out["coefficient_error_raw"] = error_of(pred)
     out["predicted"] = pred.to_infix()
     if kind == "field_without_time":
         out["recovered"] = None  # the input does not determine the coefficient, so nothing can be refined
@@ -382,9 +408,8 @@ def score_prediction(
         field = reconstruct_field(rec)
     refined = refine(rec, pred, field)
     best = refined if refined is not None else pred
-    if out["skeleton_match"]:  # refitting can also reach the true skeleton by making two terms merge
-        refined_form = canonical_form(best, equation, up_to_constant=hamiltonian)
-        out["coefficient_error_refined"] = coefficient_error(refined_form, gold_form, hamiltonian)
+    if out["skeleton_match"]:
+        out["coefficient_error_refined"] = error_of(best)
     out["refined"] = best.to_infix()
     if has_r2:
         out["r2_raw"] = law_r2(rec, pred, truth, field)
