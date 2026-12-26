@@ -1009,6 +1009,21 @@ void test_thread_invariance() {
                 require(logits == reference, "Logits depend on the number of threads");
                 require(decoded.token_ids == tokens, "Decoded tokens depend on the number of threads");
             }
+            if (force) { // several user threads share one runtime and hence the pool
+                rt.set_num_threads(4);
+                std::array<bool, 3> same{};
+                std::vector<std::thread> users;
+                for (bool& ok : same) {
+                    users.emplace_back([&] {
+                        ok = rt.beam_decode(obs.points, obs.num_points, GrammarTokenizer::kTaskDataReg, 2, 16, int8, obs.raster)
+                                 .token_ids == tokens;
+                    });
+                }
+                for (std::thread& u : users) {
+                    u.join();
+                }
+                require(same == std::array<bool, 3>{true, true, true}, "Concurrent decodes differ from a single one");
+            }
         }
     }
     require(RowThreadPool::instance().num_workers() == 15, "The thread tests did not use the thread pool");
