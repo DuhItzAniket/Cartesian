@@ -72,8 +72,8 @@ The commands under Workflow were run once, with the 672,576-parameter `implicate
 
 | Tier | Method | Exact | Skeleton | Recovered |
 |---|---|---|---|---|
-| Unseen constants | model | 0/600 | 486/600 | 428/600 |
-| | nearest neighbour | 0/600 | 399/600 | 351/600 |
+| Unseen constants | model | 0/600 | 486/600 | 449/600 |
+| | nearest neighbour | 0/600 | 399/600 | 372/600 |
 | | constant guess | 0/600 | 147/600 | 121/600 |
 | | sparse regression (physics only) | 55/480 | 431/480 | 429/480 |
 | Unseen skeleton | model | 0/200 | 0/200 | 0/200 |
@@ -82,9 +82,10 @@ The commands under Workflow were run once, with the 672,576-parameter `implicate
 | | sparse regression (physics only) | 8/80 | 73/80 | 72/80 |
 
 - The network did not predict the right skeleton for any record whose skeleton was withheld from training.
-- Before refinement, the median relative error of its constants was 18% (nearest neighbour 21%). The accuracy after refinement comes from least squares, not from the network.
-- Sparse regression uses a term library that contains every term of the generators. On physics records it does better than the network in every tier.
-- On Cartesian-SR-Bench, from observations only, the network recovered 4 of 24 problems. One of the 24 targets was in its training set.
+- Before refinement, the median relative error of its constants was 17% (nearest neighbour 19%). The accuracy after refinement comes from least squares, not from the network.
+- The network confuses nested laws. It gave the right skeleton for 0 of 40 heat records and 4 of 40 wave records, because it adds a decay, advection or damping term. The refitted extra coefficient is then close to zero, but this does not count as recovery.
+- Sparse regression uses a term library that contains every term of the generators. Over all physics records it does better than the network in every tier (429 against 373 of 480 for unseen constants). The network does better on Duffing (34 against 16 of 40) and the double well (31 against 18 of 40).
+- On Cartesian-SR-Bench, from observations only, the network recovered 6 of 24 problems. One of the 24 targets was in its training set.
 
 `feynman_bench.py --mode search`, without a network, found the structure of 28 of 30 formulas from clean data and 25 of 30 at 1% noise. Its candidate family was designed with these formulas in view.
 

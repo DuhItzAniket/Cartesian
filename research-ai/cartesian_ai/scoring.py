@@ -20,7 +20,11 @@ Metrics (all per record; `evaluate.py` aggregates them):
   recovered         skeleton_match, and after refinement r2 >= 0.999 (curve_distance <= 1e-3)
 
 Refinement keeps the predicted structure and refits its constants to the model input by least
-squares. It never sees the true structure or constants. Standard library only.
+squares. It never sees the true structure or constants. In functions, derivatives and curves only
+constants that are written out are refitted: a predicted `sin(x)` keeps its unit coefficients although
+its skeleton equals that of `1.3*sin(0.7*x)`, so `recovered` is a conservative count there.
+
+Standard library only.
 """
 
 from __future__ import annotations
