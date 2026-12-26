@@ -726,18 +726,22 @@ def _gate_value(report: Dict[str, Any], path: str) -> float:
 
 
 def print_table(report: Dict[str, Any]) -> None:
+    """Counts, and median relative coefficient errors before and after refinement where the skeleton is right."""
+
     def rate(s: Dict[str, Any], key: str) -> str:
         return f"{s[key]['count']}/{s[key]['n']}" if key in s else "-"
 
+    def error(s: Dict[str, Any], key: str) -> str:
+        return f"{s[key]['median']:.2g}" if key in s else "-"
+
     for group, methods in report["results"].items():
         print(f"\n{group}")
-        print(f"  {'method':<20}{'n':>5}{'exact':>10}{'skeleton':>11}{'recovered':>11}{'median coef. err':>26}")
+        print(f"  {'method':<20}{'n':>5}{'exact':>10}{'skeleton':>11}{'recovered':>11}{'raw err':>10}{'refined err':>13}")
         for name, res in methods.items():
             s = res["overall"]
-            err = s.get("coefficient_error_refined")
-            shown = f"{err['median']} (n={err['n']})" if err else "-"
             print(f"  {name:<20}{s['num_records']:>5}{rate(s, 'exact_canonical'):>10}{rate(s, 'skeleton_match'):>11}"
-                  f"{rate(s, 'recovered'):>11}{shown:>26}")
+                  f"{rate(s, 'recovered'):>11}{error(s, 'coefficient_error_raw'):>10}"
+                  f"{error(s, 'coefficient_error_refined'):>13}")
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:

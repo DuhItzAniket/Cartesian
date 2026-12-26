@@ -21,7 +21,7 @@
 ## Known limits of the released checkpoints (v0, v1, v2, physics-45m)
 
 - **Heat and wave coefficients could not be learned.** Corpus v0 scaled the time window with the coefficient and gave the model no time axis, so records with different labels had byte-identical inputs (heat with D >= 0.25, and every wave record).
-- **Their validation split shares targets with training.** Records were shuffled and cut at 10%. The corpora contain about 40 distinct skeletons, all present in training, so validation measures interpolation of constants in known templates.
+- **Their validation split shares targets with training.** Records were shuffled and cut at 10%. The corpora contain about 40 distinct skeletons, shared by training and validation, so validation measures interpolation of constants in known templates.
 - **Most records scored in the published evaluation were training records.** The notebooks and the earlier `eval_neural_plus_lm.py` sampled whole shards. For physics-45m, 55 of the 66 beam-evaluation records and 54 of the 64 ablation records belong to the training part of the split.
 - The 24/24 (SR-Bench) and 30/30 (Feynman) figures are constant refinement from the true structure. They involve no network and no search.
 
