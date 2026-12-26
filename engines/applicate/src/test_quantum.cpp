@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <complex>
+#include <limits>
 #include <numbers>
 #include <vector>
 
@@ -81,6 +82,25 @@ void test_fft() {
         CHECK_NEAR(w.c, std::cos(2.0 * kPi * static_cast<double>(k) / 64.0), 1e-15);
         CHECK_NEAR(w.s, std::sin(2.0 * kPi * static_cast<double>(k) / 64.0), 1e-15);
     }
+
+    // The stored defect cancels the modulus error of the rounded pair (checked in extended precision), and
+    // `rotate` applies it: the squared modulus is preserved to one rounding, not to the 1e-16 of the pair.
+    double worst = 0.0;
+    double raw = 0.0;
+    for (int i = 0; i < 2000; ++i) {
+        const UnitPhase w = make_unit_phase(-31.0 + 0.0317 * i);
+        const long double c = w.c;
+        const long double s = w.s;
+        const long double defect = (1.0L - c * c) - s * s;
+        raw = std::max(raw, static_cast<double>(std::abs(defect)));
+        worst = std::max(worst, static_cast<double>(std::abs(defect - 2.0L * w.half_defect)));
+    }
+    CHECK(raw > 5e-17);
+    if constexpr (std::numeric_limits<long double>::digits >= 64) CHECK(worst < 5e-19);
+    const UnitPhase skewed{0.6, 0.8, 0.125}; // an exaggerated defect must scale the product by 1 + 1/8
+    const Complex turned = rotate({2.0, -1.0}, skewed);
+    CHECK_NEAR(turned.real(), 2.0 * 1.125, 1e-15);
+    CHECK_NEAR(turned.imag(), 1.0 * 1.125, 1e-15);
 }
 
 void test_norm_gate() {

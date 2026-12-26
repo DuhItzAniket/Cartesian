@@ -69,11 +69,11 @@ public:
 
     /// Strict 2D explicit diffusion stability bound: dt <= 1 / (2 D (1/dx^2 + 1/dy^2)).
     [[nodiscard]] double max_stable_dt() const noexcept {
-        return 1.0 / (2.0 * cfg_.diffusivity * (inv_dx2_ + inv_dy2_));
+        return cfl::heat2d(dx_, dy_, cfg_.diffusivity);
     }
 
     [[nodiscard]] bool is_stable(double dt) const noexcept {
-        return (dt > 0.0) && std::isfinite(dt) && (dt <= max_stable_dt() + 1e-15);
+        return cfl::accepts(dt, max_stable_dt(), false);
     }
 
     /// Analytical manufactured solution for Dirichlet Fourier mode (kx, ky) at (x, y, t):

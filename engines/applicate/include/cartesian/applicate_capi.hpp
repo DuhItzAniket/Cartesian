@@ -40,13 +40,15 @@ struct CartesianNdofSummary {
 int32_t cartesian_applicate_validate_tape(const CartesianTapeView* tape, size_t num_inputs);
 
 /// Integrate one N-DOF separable system H = T(p) + V(q) in place. `method` is the order: 2 (Stormer-Verlet),
-/// 4 or 6 (Yoshida). `q` and `p` have length `dof`; `summary` may be null.
+/// 4 or 6 (Yoshida). `q` and `p` have length `dof`; `summary` may be null. Returns CARTESIAN_NOT_CONVERGED if the
+/// final state is not finite; q, p and the summary (with a non-finite drift) are still written.
 int32_t cartesian_applicate_integrate_separable(
     const CartesianTapeView* kinetic_p, const CartesianTapeView* potential_q, size_t dof, int32_t method,
     double* q, double* p, double dt, uint64_t steps, CartesianNdofSummary* summary);
 
 /// The same for `count` trajectories in structure-of-arrays layout: coordinate d of trajectory i is
-/// q[d * count + i]. `max_energy_drift` (length `count`) may be null.
+/// q[d * count + i]. `max_energy_drift` (length `count`) may be null. Returns CARTESIAN_NOT_CONVERGED if any
+/// trajectory ends in a non-finite state; the trajectories are independent, so the finite ones remain valid.
 int32_t cartesian_applicate_integrate_ensemble(
     const CartesianTapeView* kinetic_p, const CartesianTapeView* potential_q, size_t dof, size_t count,
     int32_t method, double* q, double* p, double dt, uint64_t steps, double* max_energy_drift);

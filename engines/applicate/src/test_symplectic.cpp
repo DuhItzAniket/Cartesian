@@ -358,6 +358,16 @@ void test_double_pendulum() {
     Vec pb = p0;
     CHECK(throws<std::runtime_error>([&] { GaussLegendreIntegrator(h, 2).integrate(qb, pb, 5.0, 10); }));
     CHECK(qb == q0 && pb == p0);
+    // The same holds when the failure comes after many good steps: H = p^2/2 - q^4 reaches infinity in finite time.
+    const OwnedTape runaway([](TapeBuilder& b) { return 0.5 * sq(b.input(1)) - sq(sq(b.input(0))); });
+    Vec qr = {1.0};
+    Vec pr = {1.0};
+    GaussLegendreIntegrator(runaway, 1).integrate(qr, pr, 0.01, 10);
+    CHECK(qr[0] > 1.1);
+    const Vec qr0 = qr;
+    const Vec pr0 = pr;
+    CHECK(throws<std::runtime_error>([&] { GaussLegendreIntegrator(runaway, 1).integrate(qr, pr, 0.01, 1000); }));
+    CHECK(qr == qr0 && pr == pr0);
 }
 
 void test_c_api() {
@@ -382,6 +392,21 @@ void test_c_api() {
     Vec drift(2, -1.0);
     CHECK(cartesian_applicate_integrate_ensemble(&t, &v, 2, 2, 4, q.data(), p.data(), 0.001, 100, drift.data()) == CARTESIAN_OK);
     CHECK(drift[0] >= 0.0 && drift[0] < 1e-9 && q[0] != 0.7);
+
+    // A run that overflows is reported by the status as well as by the drift.
+    const OwnedTape t1([](TapeBuilder& x) { return half_sum_of_squares(x, 1); });
+    const OwnedTape quartic([](TapeBuilder& x) { return sq(sq(x.input(0))); });
+    const CartesianTapeView tv = t1;
+    const CartesianTapeView qv = quartic;
+    double q1 = 10.0;
+    double p1 = 0.0;
+    CHECK(cartesian_applicate_integrate_separable(&tv, &qv, 1, 4, &q1, &p1, 1.0, 200, &out) == CARTESIAN_NOT_CONVERGED);
+    CHECK(!std::isfinite(out.max_energy_drift));
+    Vec qs = {10.0, 0.1};
+    Vec ps = {0.0, 0.0};
+    CHECK(cartesian_applicate_integrate_ensemble(&tv, &qv, 1, 2, 4, qs.data(), ps.data(), 1.0, 200, nullptr) ==
+          CARTESIAN_NOT_CONVERGED);
+    CHECK(!std::isfinite(qs[0]) && std::isfinite(qs[1]) && std::isfinite(ps[1])); // the bounded one is unaffected
 
     const OwnedTape h([](TapeBuilder& x) { return double_pendulum_hamiltonian(x, 9.81); });
     const CartesianTapeView hv = h;

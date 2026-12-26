@@ -53,6 +53,15 @@ void write_summary(CartesianNdofSummary* out, const NdofSummary& s) noexcept {
     }
 }
 
+/// CARTESIAN_NOT_CONVERGED if the final state contains an infinity or NaN.
+int32_t finite_status(int32_t status, const double* q, const double* p, size_t n) noexcept {
+    if (status != CARTESIAN_OK) {
+        return status;
+    }
+    const double worst = nan_max(max_abs({q, n}), max_abs({p, n}));
+    return (worst == worst) ? CARTESIAN_OK : CARTESIAN_NOT_CONVERGED;
+}
+
 int32_t cfl_status(double dt, double limit, bool strict, double* max_dt) noexcept {
     if (max_dt != nullptr) {
         *max_dt = limit;
@@ -119,10 +128,11 @@ int32_t cartesian_applicate_integrate_separable(
     if (const int32_t s = check_separable(kinetic_p, potential_q, dof, q, p, dt); s != CARTESIAN_OK) {
         return s;
     }
-    return guarded([&] {
+    const int32_t status = guarded([&] {
         write_summary(summary, integrate_separable(*kinetic_p, *potential_q, static_cast<SymplecticMethod>(method),
                                                    {q, dof}, {p, dof}, dt, steps));
     });
+    return finite_status(status, q, p, dof);
 }
 
 int32_t cartesian_applicate_integrate_ensemble(
@@ -134,7 +144,7 @@ int32_t cartesian_applicate_integrate_ensemble(
     if (count > std::numeric_limits<size_t>::max() / (sizeof(double) * dof)) {
         return CARTESIAN_INVALID_ARGUMENT;
     }
-    return guarded([&] {
+    const int32_t status = guarded([&] {
         TrajectoryEnsemble ensemble(*kinetic_p, *potential_q, dof, count);
         std::copy_n(q, dof * count, ensemble.q().begin());
         std::copy_n(p, dof * count, ensemble.p().begin());
@@ -145,6 +155,7 @@ int32_t cartesian_applicate_integrate_ensemble(
             std::copy(drift.begin(), drift.end(), max_energy_drift);
         }
     });
+    return finite_status(status, q, p, dof * count);
 }
 
 int32_t cartesian_applicate_integrate_hamiltonian(

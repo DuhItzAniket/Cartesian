@@ -154,6 +154,54 @@ void test_open_and_undefined() {
     }
 }
 
+void test_scaling_and_shape() {
+    // Multiplying F by a constant changes neither the surface nor the accuracy of the edge roots.
+    const OwnedTape tiny([](TapeBuilder& b) {
+        const Expr xy = sq(b.input(0)) + sq(b.input(1));
+        return 1e-14 * (xy + sq(b.input(2)) - 1.0);
+    });
+    const ImplicitMesh3D a = extract_marching_tetrahedra(sphere(), box(1.5, 20));
+    const ImplicitMesh3D b = extract_marching_tetrahedra(tiny, box(1.5, 20));
+    CHECK(a.vertices.size() == b.vertices.size());
+    double worst = 0.0;
+    double off_sphere = 0.0;
+    for (size_t i = 0; i < a.vertices.size() && i < b.vertices.size(); ++i) {
+        const Vec3& v = b.vertices[i];
+        worst = std::max({worst, std::abs(a.vertices[i].x - v.x), std::abs(a.vertices[i].y - v.y), std::abs(a.vertices[i].z - v.z)});
+        off_sphere = std::max(off_sphere, std::abs(std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z) - 1.0));
+    }
+    CHECK(worst < 1e-9);
+    CHECK(off_sphere < 1e-6);
+
+    // A box with unequal bounds and cell counts, and a surface through F = isovalue != 0.
+    const OwnedTape ellipsoid([](TapeBuilder& t) {
+        const Expr xy = sq(t.input(0)) + 4.0 * sq(t.input(1));
+        return xy + 0.25 * sq(t.input(2));
+    });
+    const MeshExtractConfig cfg{.x_min = -1.25, .x_max = 1.5, .y_min = -0.75, .y_max = 0.625, .z_min = -2.5, .z_max = 2.25,
+                                .nx = 40, .ny = 24, .nz = 60, .isovalue = 1.0};
+    const ImplicitMesh3D e = extract_marching_tetrahedra(ellipsoid, cfg);
+    CHECK(e.analyze().closed_and_oriented() && e.analyze().euler_characteristic == 2);
+    CHECK_NEAR(e.signed_volume(), 4.0 * kPi / 3.0, 0.03);
+
+    // Clipped by all six faces of an unequal box, the surface ends exactly on them.
+    const MeshExtractConfig cut{.x_min = -0.75, .x_max = 0.625, .y_min = -0.5, .y_max = 0.75, .z_min = -0.875, .z_max = 0.5,
+                                .nx = 11, .ny = 13, .nz = 17};
+    const ImplicitMesh3D c = extract_marching_tetrahedra(sphere(), cut);
+    Vec3 lo{9.0, 9.0, 9.0};
+    Vec3 hi{-9.0, -9.0, -9.0};
+    for (const Vec3& v : c.vertices) {
+        lo = {std::min(lo.x, v.x), std::min(lo.y, v.y), std::min(lo.z, v.z)};
+        hi = {std::max(hi.x, v.x), std::max(hi.y, v.y), std::max(hi.z, v.z)};
+    }
+    CHECK_NEAR(lo.x, cut.x_min, 1e-14);
+    CHECK_NEAR(hi.x, cut.x_max, 1e-14);
+    CHECK_NEAR(lo.y, cut.y_min, 1e-14);
+    CHECK_NEAR(hi.y, cut.y_max, 1e-14);
+    CHECK_NEAR(lo.z, cut.z_min, 1e-14);
+    CHECK_NEAR(hi.z, cut.z_max, 1e-14);
+}
+
 void test_arguments() {
     const auto rejects = [](const CartesianTapeView& f, const MeshExtractConfig& cfg) {
         return throws<std::invalid_argument>([&] { (void)extract_marching_tetrahedra(f, cfg); });
@@ -180,6 +228,7 @@ int main() {
     test_sphere_through_nodes();
     test_node_aligned_solids();
     test_open_and_undefined();
+    test_scaling_and_shape();
     test_arguments();
     return finish("applicate mesh");
 }

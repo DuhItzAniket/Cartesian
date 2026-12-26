@@ -24,7 +24,9 @@ struct Burgers2DConfig {
 /// 2D viscous Burgers system on the periodic square:
 ///   u_t + u u_x + v u_y = nu lap(u),   v_t + u v_x + v v_y = nu lap(v).
 /// Centred second-order differences and classical RK4. There is no shock capturing: the viscous layer of
-/// width ~ nu / |jump| must be resolved by the grid or the solution oscillates.
+/// width ~ nu / |jump| must be resolved by the grid. If it is not, the solution oscillates and can grow without
+/// bound at any dt, because the centred advective form has no discrete energy bound; `step_rk4` then throws once
+/// the field stops being finite or outgrows dt.
 class Burgers2DSolver {
 public:
     explicit Burgers2DSolver(const Burgers2DConfig& cfg)

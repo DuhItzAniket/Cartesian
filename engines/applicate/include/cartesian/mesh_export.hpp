@@ -269,7 +269,8 @@ inline constexpr std::array<std::array<int, 4>, 6> kKuhnTets = {{
 /// agree. Vertices stay strictly inside their edges (`min_edge_fraction`), which excludes zero-area triangles
 /// also when the surface passes through grid nodes.
 ///
-/// Features smaller than a cell can be missed: only sign changes between grid nodes are seen. Tetrahedra
+/// Only sign changes between grid nodes are seen: features smaller than a cell can be missed, and a pole
+/// across which F changes sign (1/x at x = 0) yields a spurious sheet if no node samples it. Tetrahedra
 /// with a non-finite corner sample are skipped and counted, leaving a boundary.
 [[nodiscard]] inline ImplicitMesh3D extract_marching_tetrahedra(
     const CartesianTapeView& tape,
@@ -333,9 +334,11 @@ inline constexpr std::array<std::array<int, 4>, 6> kKuhnTets = {{
         double whi = fb;
         double t = -wlo / (whi - wlo);
         int last_side = 0;
+        // Relative to the corner values, so that scaling F by a constant does not move the surface.
+        const double tolerance = 1e-12 * std::max(std::abs(fa), std::abs(fb));
         for (int iter = 0; iter < cfg.edge_refine_iters; ++iter) {
             const double fm = f_at(at(t));
-            if (std::abs(fm) < 1e-12 || !std::isfinite(fm)) {
+            if (std::abs(fm) <= tolerance || !std::isfinite(fm)) {
                 break;
             }
             if ((fm < 0.0) == (fa < 0.0)) {

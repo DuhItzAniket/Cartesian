@@ -227,6 +227,19 @@ void test_heat3d() {
     CHECK(max_abs(s.field()) <= 1.0);
 }
 
+void test_heat2d_limit() {
+    // The limit is enforced relative to the grid, not with an absolute tolerance: here it is about 1e-17.
+    for (const double length : {1.0, 1e-7}) {
+        Heat2DSolver s({.nx = 16, .ny = 16, .lx = length, .ly = length, .diffusivity = 1.0});
+        const double limit = s.max_stable_dt();
+        CHECK(s.is_stable(limit) && !s.is_stable(1.001 * limit) && !s.is_stable(4.0 * limit));
+        CHECK(throws<std::invalid_argument>([&] { s.evolve(4.0 * limit, 1); }));
+        double reported = 0.0;
+        CHECK(cartesian_applicate_cfl_heat2d(s.dx(), s.dy(), 1.0, 4.0 * limit, &reported) == CARTESIAN_UNSTABLE_DT);
+        CHECK(reported == limit);
+    }
+}
+
 void test_wave_and_maxwell_order() {
     // Error against the continuum mode at fixed Courant number; time and space are both second order.
     Errors w{};
@@ -353,6 +366,7 @@ int main() {
     test_navier_stokes_limits();
     test_burgers();
     test_heat3d();
+    test_heat2d_limit();
     test_wave_and_maxwell_order();
     test_gray_scott_limit();
     test_cubic_wave_limit();
