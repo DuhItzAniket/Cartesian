@@ -2,21 +2,13 @@
 #include "cartesian/gr_geodesic.hpp"
 #include "cartesian/kerr_geodesic.hpp"
 #include "cartesian/polytope4d.hpp"
+#include "cartesian/schwarzschild_exact.hpp"
 #include "cartesian/spissitude.hpp"
+#include "test_require.hpp"
 
 #include <cmath>
-#include <cstdlib>
 #include <iostream>
 #include <numbers>
-
-namespace {
-void require(bool condition, const char* message) {
-    if (!condition) {
-        std::cerr << "[Spissitude TEST FAILED] " << message << "\n";
-        std::exit(1);
-    }
-}
-} // namespace
 
 int main() {
     using namespace cartesian::spissitude;
@@ -65,14 +57,16 @@ int main() {
                                weak.einstein_approx_rad;
         std::cout << "[Spissitude C++23] Weak-Field Perihelion Precession (r_p=200M, r_a=300M): "
                   << "measured=" << weak.measured_precession_rad
-                  << " rad, Einstein=" << weak.einstein_approx_rad
-                  << " rad, rel_diff=" << rel_err
+                  << " rad, 1PN formula=" << weak.einstein_approx_rad
+                  << " rad, gap_vs_1pn=" << rel_err
                   << ", norm_drift=" << weak.max_norm_drift
                   << ", E_drift=" << weak.max_energy_drift
                   << ", L_drift=" << weak.max_angular_momentum_drift << "\n";
         require(weak.completed_orbit, "Weak-field eccentric orbit did not complete radial period");
         require(weak.measured_precession_rad > 0.0, "Perihelion precession must be prograde (> 0)");
         require(rel_err < 0.025, "Weak-field perihelion precession deviated > 2.5% from Einstein formula");
+        require(std::abs(weak.measured_precession_rad / exact_perihelion_precession(bh, 200.0, 300.0) - 1.0) < 1e-9,
+                "Weak-field perihelion precession deviated > 1e-9 from the exact integral");
         require(std::abs(weak.measured_aphelion_r - 300.0) < 1e-3, "Aphelion radius mismatch");
         require(std::abs(weak.measured_return_perihelion_r - 200.0) < 1e-3, "Return perihelion radius mismatch");
         require(weak.max_norm_drift < 1e-10, "Weak-field orbit 4-velocity norm drift exceeded 1e-10");
@@ -88,6 +82,8 @@ int main() {
         require(strong.completed_orbit, "Strong-field eccentric orbit did not complete radial period");
         require(strong.measured_precession_rad > strong.einstein_approx_rad,
                 "Strong-field precession should exceed weak-field approximation");
+        require(std::abs(strong.measured_precession_rad / exact_perihelion_precession(bh, 14.0, 28.0) - 1.0) < 1e-9,
+                "Strong-field perihelion precession deviated > 1e-9 from the exact integral");
         require(strong.max_norm_drift < 1e-10, "Strong-field orbit 4-velocity norm drift exceeded 1e-10");
         require(strong.max_energy_drift < 1e-10, "Strong-field orbit Killing E drift exceeded 1e-10");
         require(strong.max_angular_momentum_drift < 1e-10, "Strong-field orbit Killing L drift exceeded 1e-10");
@@ -162,7 +158,8 @@ int main() {
 
     // 7. Coupled Chaotic Dynamics: Hénon-Heiles Symplectic Tangent-Map & Benettin MLE
     {
-        // Regular quasi-periodic KAM orbit at E = 1/12 (MLE -> 0 as O(log(T)/T))
+        // Regular quasi-periodic KAM orbit at E = 1/12 (exponent 0; the finite-time value is an
+        // oscillating residual, see lyapunov_convergence and test_spissitude_gr.cpp)
         const auto s_reg = make_henon_heiles_state(1.0 / 12.0, 0.1, 0.0);
         const auto reg = estimate_henon_heiles_lyapunov(s_reg, 0.01, 100000, 100);
 
@@ -181,7 +178,7 @@ int main() {
 
         require(reg.max_energy_drift < 1e-9, "Hénon-Heiles regular symplectic energy drift exceeded 1e-9");
         require(ch.max_energy_drift < 1e-9, "Hénon-Heiles chaotic symplectic energy drift exceeded 1e-9");
-        require(reg.max_lyapunov_exponent < 0.01, "Regular E=1/12 orbit MLE should approach 0 (< 0.01)");
+        require(std::abs(reg.max_lyapunov_exponent) < 0.01, "Regular E=1/12 orbit MLE should approach 0 (< 0.01)");
         require(ch.max_lyapunov_exponent > 0.02, "Chaotic E=1/6 orbit MLE should be strictly positive (> 0.02)");
         require(reg.poincare_crossings > 50 && ch.poincare_crossings > 50,
                 "Expected > 50 Poincaré surface-of-section crossings");
@@ -273,7 +270,8 @@ int main() {
                 "16-Cell combinatorial f-vector must be (8, 24, 32, 16)");
         require(cell16.euler_characteristic_4d() == 0, "16-Cell 4D Euler characteristic must be 0");
 
-        // 6-plane SO(4) rotor norm preservation
+        // Norm preservation of a single 6-plane rotation applied to each vertex. The
+        // 10,000-composition gate is in test_spissitude_geometry.cpp.
         const SO4Angles rotor{.xy = 0.43, .xz = -0.29, .xw = 0.7853981633974483, .yz = 0.31, .yw = -0.52, .zw = 0.67};
         const Polytope4D tess_rot = rotate_polytope4d(tess, rotor);
         double max_norm_drift = 0.0;
@@ -282,7 +280,7 @@ int main() {
                 max_norm_drift,
                 std::abs(euclidean_norm_sq_4d(tess_rot.vertices[i]) - euclidean_norm_sq_4d(tess.vertices[i])));
         }
-        require(max_norm_drift < 1e-14, "6-plane SO(4) Euclidean 4-norm drift exceeded 1e-14");
+        require(max_norm_drift < 1e-14, "Single 6-plane rotation changed the squared 4-norm by more than 1e-14");
 
         // Unrotated Tesseract sliced at w=0 -> Cube [-1,1]^3 (V=8, E=12, F=6, chi=2, area=24, vol=8)
         const PolyhedronSlice3D s_cube = slice_hyperplane_w(tess, 0.0);
@@ -325,7 +323,7 @@ int main() {
         require(s_c16_rot.watertight && s_c16_rot.euler_chi == 2 && s_c16_rot.volume > 0.1,
                 "Rotated 16-Cell slice must be watertight with chi=2");
 
-        std::cout << "[Spissitude C++23] 4D Ana-Kata Polytope Slicer OK: SO4_norm_drift=" << max_norm_drift
+        std::cout << "[Spissitude C++23] 4D Ana-Kata Polytope Slicer OK: single_rotation_norm_error=" << max_norm_drift
                   << " | Tesseract(rot,w=0.25): V=" << s_gen.vertices.size()
                   << " E=" << s_gen.num_edges << " F=" << s_gen.faces.size()
                   << " chi=" << s_gen.euler_chi << " vol=" << s_gen.volume
@@ -343,13 +341,13 @@ int main() {
         const auto multi250 = measure_multi_orbit_precession(bh, 200.0, 300.0, 4, 0.5, 600000);
         std::cout << "[Spissitude C++23] Multi-Orbit Perihelion Precession (4 orbits, e=0.2): "
                   << "a=100M mean=" << multi100.mean_precession_rad << " rad (1PN=" << multi100.einstein_1pn_rad
-                  << ", rel=" << multi100.rel_error_vs_einstein << ", spread=" << multi100.max_orbit_spread_rad
+                  << ", gap=" << multi100.gap_vs_1pn << ", spread=" << multi100.max_orbit_spread_rad
                   << ") | a=250M mean=" << multi250.mean_precession_rad << " rad (1PN=" << multi250.einstein_1pn_rad
-                  << ", rel=" << multi250.rel_error_vs_einstein << ", norm_drift=" << multi250.max_norm_drift << ")\n";
+                  << ", gap=" << multi250.gap_vs_1pn << ", norm_drift=" << multi250.max_norm_drift << ")\n";
         require(multi100.orbits_completed == 4 && multi250.orbits_completed == 4,
                 "Multi-orbit precession failed to complete 4 orbits");
-        require(multi100.rel_error_vs_einstein < 0.06, "a=100M precession deviated unexpectedly from 1PN");
-        require(multi250.rel_error_vs_einstein < 0.02, "a=250M weak-field precession deviated > 2% from Einstein 1PN");
+        require(multi100.gap_vs_1pn < 0.06, "a=100M precession deviated unexpectedly from 1PN");
+        require(multi250.gap_vs_1pn < 0.02, "a=250M weak-field precession deviated > 2% from Einstein 1PN");
         require(multi100.max_orbit_spread_rad < 1e-6 && multi250.max_orbit_spread_rad < 1e-6,
                 "Multi-orbit precession spread across orbits too large");
         require(multi100.max_norm_drift < 1e-11 && multi250.max_norm_drift < 1e-11,
@@ -365,12 +363,12 @@ int main() {
             const double rel_2pn = std::abs(sh.measured_excess_delay - sh_2pn) / sh_2pn;
             std::cout << "[Spissitude C++23] Shapiro Time-Delay (R=500M, b=" << b << "M): "
                       << "measured=" << sh.measured_excess_delay << "M, 1PN=" << sh.analytic_shapiro_1pn
-                      << "M (rel_1pn=" << sh.rel_error << ", rel_2pn=" << rel_2pn
+                      << "M (gap_1pn=" << sh.gap_vs_1pn << ", gap_2pn=" << rel_2pn
                       << "), null_norm_drift=" << sh.max_null_norm_drift << "\n";
             require(sh.escaped, "Shapiro null ray failed to escape to r_end");
             require(sh.measured_excess_delay < prev_delay, "Shapiro delay must decrease monotonically with b");
             prev_delay = sh.measured_excess_delay;
-            require(sh.rel_error < 0.07 && rel_2pn < 0.02,
+            require(sh.gap_vs_1pn < 0.07 && rel_2pn < 0.02,
                     "Shapiro time delay deviated from 1PN/2PN post-Newtonian predictions");
             require(sh.max_null_norm_drift < 1e-11, "Shapiro null norm drift exceeded 1e-11");
         }
