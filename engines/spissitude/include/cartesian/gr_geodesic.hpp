@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <numbers>
 #include <stdexcept>
 
@@ -44,7 +45,7 @@ struct GeodesicState {
     double uphi = 0.0;
 };
 
-/// Exact Killing & metric-norm invariants along an equatorial Schwarzschild geodesic.
+/// Killing and metric-norm invariants along an equatorial Schwarzschild geodesic.
 struct GeodesicInvariants {
     double norm = 0.0;             // g_{mu nu} u^mu u^nu (-1 timelike, 0 null)
     double energy = 0.0;           // E = -g_{tt} u^t = (1 - r_s / r) u^t
@@ -90,9 +91,10 @@ struct LightDeflectionResult {
     uint64_t steps_executed = 0;
     bool captured_by_horizon = false;
     bool escaped_to_r_start = false;
+    bool integration_failed = false; // turning point or norm drift that no true null geodesic can have
 };
 
-/// Compute exact spacetime 4-velocity normalization and Killing invariants (E, L).
+/// Compute the 4-velocity normalization and Killing invariants (E, L).
 [[nodiscard]] inline GeodesicInvariants compute_invariants(
     const SchwarzschildMetric& metric,
     const GeodesicState& s) noexcept {
@@ -107,7 +109,7 @@ struct LightDeflectionResult {
     };
 }
 
-/// Exact equatorial Schwarzschild geodesic equations: d(x^mu, u^mu)/dlambda.
+/// Equatorial Schwarzschild geodesic equations: d(x^mu, u^mu)/dlambda.
 [[nodiscard]] inline GeodesicState geodesic_rhs(
     const SchwarzschildMetric& metric,
     const GeodesicState& s) noexcept {
@@ -147,28 +149,54 @@ struct LightDeflectionResult {
     };
 }
 
-/// Classical 4th-order Runge-Kutta step for the equatorial Schwarzschild geodesic equations.
-[[nodiscard]] inline GeodesicState rk4_step(
+/// Result of one Runge-Kutta step together with the smallest radius at which the right-hand side
+/// was evaluated. The equations contain 1 / (r - r_s): if any stage reaches the horizon the step
+/// is meaningless, even when the combined result lies far outside. NaN stages give min = -inf.
+struct GeodesicStep {
+    GeodesicState state{};
+    double min_stage_r = 0.0;
+
+    [[nodiscard]] bool reaches(double horizon_limit) const noexcept {
+        return !std::isfinite(state.r) || !(min_stage_r > horizon_limit) || !(state.r > horizon_limit);
+    }
+};
+
+/// Classical 4th-order Runge-Kutta step for the equatorial Schwarzschild geodesic equations,
+/// reporting the smallest stage radius.
+[[nodiscard]] inline GeodesicStep rk4_step_tracked(
     const SchwarzschildMetric& metric,
     const GeodesicState& s,
     double dlambda) noexcept {
     const GeodesicState k1 = geodesic_rhs(metric, s);
-    const GeodesicState k2 = geodesic_rhs(metric, state_add_scaled(s, k1, 0.5 * dlambda));
-    const GeodesicState k3 = geodesic_rhs(metric, state_add_scaled(s, k2, 0.5 * dlambda));
-    const GeodesicState k4 = geodesic_rhs(metric, state_add_scaled(s, k3, dlambda));
+    const GeodesicState s2 = state_add_scaled(s, k1, 0.5 * dlambda);
+    const GeodesicState k2 = geodesic_rhs(metric, s2);
+    const GeodesicState s3 = state_add_scaled(s, k2, 0.5 * dlambda);
+    const GeodesicState k3 = geodesic_rhs(metric, s3);
+    const GeodesicState s4 = state_add_scaled(s, k3, dlambda);
+    const GeodesicState k4 = geodesic_rhs(metric, s4);
+    const bool finite = std::isfinite(s2.r) && std::isfinite(s3.r) && std::isfinite(s4.r);
+    const double min_r = finite ? std::min({s.r, s2.r, s3.r, s4.r}) : -std::numeric_limits<double>::infinity();
 
     const double h6 = dlambda / 6.0;
-    return GeodesicState{
+    return GeodesicStep{GeodesicState{
         .t = s.t + h6 * (k1.t + 2.0 * k2.t + 2.0 * k3.t + k4.t),
         .r = s.r + h6 * (k1.r + 2.0 * k2.r + 2.0 * k3.r + k4.r),
         .phi = s.phi + h6 * (k1.phi + 2.0 * k2.phi + 2.0 * k3.phi + k4.phi),
         .ut = s.ut + h6 * (k1.ut + 2.0 * k2.ut + 2.0 * k3.ut + k4.ut),
         .ur = s.ur + h6 * (k1.ur + 2.0 * k2.ur + 2.0 * k3.ur + k4.ur),
         .uphi = s.uphi + h6 * (k1.uphi + 2.0 * k2.uphi + 2.0 * k3.uphi + k4.uphi),
-    };
+    }, min_r};
 }
 
-/// Construct an exact circular timelike geodesic at radius r0 > 1.5 r_s (stable for r0 >= 3 r_s = 6M).
+/// Classical 4th-order Runge-Kutta step without the stage check. Only valid away from the horizon.
+[[nodiscard]] inline GeodesicState rk4_step(
+    const SchwarzschildMetric& metric,
+    const GeodesicState& s,
+    double dlambda) noexcept {
+    return rk4_step_tracked(metric, s, dlambda).state;
+}
+
+/// Construct a circular timelike geodesic at radius r0 > 1.5 r_s (stable for r0 >= 3 r_s = 6M).
 [[nodiscard]] inline GeodesicState make_circular_timelike(
     const SchwarzschildMetric& metric,
     double r0) {
@@ -189,8 +217,13 @@ struct LightDeflectionResult {
     };
 }
 
-/// Construct an exact bound eccentric timelike orbit starting at perihelion `r_perihelion`
-/// with exact turning points `r_perihelion` and `r_aphelion`.
+/// Construct a bound eccentric timelike orbit starting at perihelion `r_perihelion` with turning
+/// points `r_perihelion` and `r_aphelion`.
+///
+/// The radial equation is (du/dphi)^2 = r_s (u - u1)(u - u2)(u - u3) for u = 1/r, with
+/// u1 + u2 + u3 = 1/r_s. The two given radii are the turning points of one bound orbit only if
+/// the third root satisfies u3 > 1/r_perihelion; otherwise the region between them is forbidden
+/// or the inner radius is the start of a plunge, and the function throws.
 [[nodiscard]] inline GeodesicState make_bound_timelike(
     const SchwarzschildMetric& metric,
     double r_perihelion,
@@ -201,8 +234,9 @@ struct LightDeflectionResult {
     const double rs = metric.r_s();
     const double p1 = 1.0 / r_perihelion;
     const double p2 = 1.0 / r_aphelion;
+    const double p3 = 1.0 / rs - p1 - p2;
     const double denom = (p1 + p2) - rs * (p1 * p1 + p1 * p2 + p2 * p2);
-    if (!(denom > 0.0)) {
+    if (!(p3 > p1) || !(denom > 0.0)) {
         throw std::invalid_argument("Turning points do not admit a bound Schwarzschild timelike orbit");
     }
 
@@ -219,7 +253,7 @@ struct LightDeflectionResult {
     };
 }
 
-/// Construct the exact circular null geodesic on the Schwarzschild photon sphere r = 1.5 r_s = 3M.
+/// Construct the circular null geodesic on the Schwarzschild photon sphere r = 1.5 r_s = 3M.
 [[nodiscard]] inline GeodesicState make_photon_sphere_null(
     const SchwarzschildMetric& metric,
     double energy = 1.0) {
@@ -318,12 +352,12 @@ struct LightDeflectionResult {
     uint64_t executed = 0;
 
     for (uint64_t step = 0; step < steps && !captured; ++step) {
-        const GeodesicState next = rk4_step(metric, s, dlambda);
-        if (!std::isfinite(next.r) || next.r <= horizon_limit) {
+        const GeodesicStep next = rk4_step_tracked(metric, s, dlambda);
+        if (next.reaches(horizon_limit)) {
             captured = true;
             break;
         }
-        s = next;
+        s = next.state;
         ++executed;
 
         min_r = std::min(min_r, s.r);
@@ -352,7 +386,10 @@ struct LightDeflectionResult {
 }
 
 /// Integrate one complete radial period of a bound timelike orbit (perihelion -> aphelion -> perihelion)
-/// and measure the exact relativistic perihelion advance Delta_phi = phi_return - 2*pi.
+/// and measure the relativistic perihelion advance Delta_phi = phi_return - 2*pi. The exact
+/// value for comparison is `exact_perihelion_precession` in schwarzschild_exact.hpp.
+/// `completed_orbit` is false if the orbit does not close within `max_steps` or a Runge-Kutta
+/// stage reaches the horizon.
 [[nodiscard]] inline PerihelionPrecessionResult measure_perihelion_precession(
     const SchwarzschildMetric& metric,
     double r_perihelion,
@@ -367,10 +404,16 @@ struct LightDeflectionResult {
     double max_l_drift = 0.0;
     double max_r = s.r;
     bool passed_aphelion = false;
+    uint64_t executed = 0;
 
     for (uint64_t step = 1; step <= max_steps; ++step) {
         const GeodesicState prev = s;
-        s = rk4_step(metric, s, dlambda);
+        const GeodesicStep next = rk4_step_tracked(metric, s, dlambda);
+        if (next.reaches(metric.r_s())) {
+            break;
+        }
+        s = next.state;
+        ++executed;
         max_r = std::max(max_r, s.r);
 
         const GeodesicInvariants inv = compute_invariants(metric, s);
@@ -407,20 +450,25 @@ struct LightDeflectionResult {
     return PerihelionPrecessionResult{
         .measured_precession_rad = 0.0,
         .einstein_approx_rad = einstein_perihelion_precession(metric, r_perihelion, r_aphelion),
-        .radial_period_tau = static_cast<double>(max_steps) * dlambda,
+        .radial_period_tau = static_cast<double>(executed) * dlambda,
         .coordinate_period_t = s.t,
         .measured_aphelion_r = max_r,
         .measured_return_perihelion_r = s.r,
         .max_norm_drift = max_norm_drift,
         .max_energy_drift = max_e_drift,
         .max_angular_momentum_drift = max_l_drift,
-        .steps_executed = max_steps,
+        .steps_executed = executed,
         .completed_orbit = false,
     };
 }
 
 /// Trace an incoming photon from `r_start` with impact parameter `impact_parameter`,
-/// measuring gravitational light bending (or horizon capture when b < b_crit).
+/// measuring gravitational light bending, or horizon capture when b < b_crit.
+///
+/// Capture is declared when any Runge-Kutta stage reaches `horizon_stop_factor * r_s`. An
+/// ingoing photon that turns around must do so outside the photon sphere r = 3M; a turning
+/// point inside it, or a null-norm drift above 1e-3 on an outgoing ray, can only come from too
+/// large a step and is reported as `integration_failed`, never as an escape.
 [[nodiscard]] inline LightDeflectionResult measure_light_deflection(
     const SchwarzschildMetric& metric,
     double r_start,
@@ -431,17 +479,21 @@ struct LightDeflectionResult {
     GeodesicState s = make_scattering_null(metric, r_start, impact_parameter, true, 1.0);
     const GeodesicInvariants inv0 = compute_invariants(metric, s);
     const double horizon_limit = horizon_stop_factor * metric.r_s();
+    constexpr double kMaxNormDrift = 1e-3;
 
     double max_norm_drift = std::abs(inv0.norm);
     double max_e_drift = 0.0;
     double max_l_drift = 0.0;
     double min_r = s.r;
     bool passed_periapsis = false;
+    bool failed = false;
+    uint64_t executed = 0;
 
     for (uint64_t step = 1; step <= max_steps; ++step) {
+        executed = step;
         const GeodesicState prev = s;
-        const GeodesicState next = rk4_step(metric, s, dlambda);
-        if (!std::isfinite(next.r) || next.r <= horizon_limit) {
+        const GeodesicStep next = rk4_step_tracked(metric, s, dlambda);
+        if (next.reaches(horizon_limit)) {
             return LightDeflectionResult{
                 .measured_deflection_rad = 0.0,
                 .einstein_approx_rad = einstein_light_deflection(metric, impact_parameter),
@@ -455,7 +507,7 @@ struct LightDeflectionResult {
                 .escaped_to_r_start = false,
             };
         }
-        s = next;
+        s = next.state;
         min_r = std::min(min_r, s.r);
 
         const GeodesicInvariants inv = compute_invariants(metric, s);
@@ -465,6 +517,11 @@ struct LightDeflectionResult {
 
         if (!passed_periapsis && prev.ur < 0.0 && s.ur >= 0.0) {
             passed_periapsis = true;
+            failed = !(min_r >= metric.photon_sphere_radius() * (1.0 - 1e-9));
+        }
+        if (failed || (passed_periapsis && !(max_norm_drift <= kMaxNormDrift))) {
+            failed = true;
+            break;
         }
         if (passed_periapsis && s.r >= r_start) {
             // Interpolate exact outbound crossing r == r_start
@@ -496,10 +553,35 @@ struct LightDeflectionResult {
         .max_norm_drift = max_norm_drift,
         .max_energy_drift = max_e_drift,
         .max_angular_momentum_drift = max_l_drift,
-        .steps_executed = max_steps,
+        .steps_executed = executed,
         .captured_by_horizon = false,
         .escaped_to_r_start = false,
+        .integration_failed = failed,
     };
+}
+
+/// Critical impact parameter found by bisection on the traced rays: the boundary between
+/// captured and escaping photons started at `r_start`, to be compared with 3 sqrt(3) M.
+/// Throws if a ray fails or is undecided within `max_steps`.
+[[nodiscard]] inline double bisect_critical_impact_parameter(
+    const SchwarzschildMetric& metric,
+    double r_start,
+    double dlambda,
+    uint64_t max_steps) {
+    double lo = 0.5 * metric.critical_impact_parameter();
+    double hi = 1.5 * metric.critical_impact_parameter();
+    for (int i = 0; i < 60; ++i) {
+        const double mid = 0.5 * (lo + hi);
+        if (mid <= lo || mid >= hi) {
+            break;
+        }
+        const LightDeflectionResult ray = measure_light_deflection(metric, r_start, mid, dlambda, max_steps);
+        if (ray.captured_by_horizon == ray.escaped_to_r_start) {
+            throw std::runtime_error("bisect_critical_impact_parameter: ray undecided; change the step or step limit");
+        }
+        (ray.captured_by_horizon ? lo : hi) = mid;
+    }
+    return 0.5 * (lo + hi);
 }
 
 struct MultiOrbitPrecessionResult {
@@ -507,7 +589,7 @@ struct MultiOrbitPrecessionResult {
     double mean_precession_rad = 0.0;
     double max_orbit_spread_rad = 0.0;
     double einstein_1pn_rad = 0.0;
-    double rel_error_vs_einstein = 0.0;
+    double gap_vs_1pn = 0.0; // |mean - 1PN| / 1PN: truncation of the 1PN formula, not integration error
     double max_norm_drift = 0.0;
     double max_energy_drift = 0.0;
     double max_angular_momentum_drift = 0.0;
@@ -547,7 +629,11 @@ struct MultiOrbitPrecessionResult {
 
     uint64_t steps_done = 0;
     for (uint64_t step = 1; step <= max_steps && orbits < num_orbits; ++step) {
-        const GeodesicState curr = rk4_step(metric, prev1, dtau);
+        const GeodesicStep next = rk4_step_tracked(metric, prev1, dtau);
+        if (next.reaches(metric.r_s())) {
+            break;
+        }
+        const GeodesicState curr = next.state;
         steps_done = step;
 
         const GeodesicInvariants inv = compute_invariants(metric, curr);
@@ -617,7 +703,7 @@ struct MultiOrbitPrecessionResult {
         .mean_precession_rad = mean_prec,
         .max_orbit_spread_rad = spread,
         .einstein_1pn_rad = einstein,
-        .rel_error_vs_einstein = std::abs(mean_prec - einstein) / einstein,
+        .gap_vs_1pn = std::abs(mean_prec - einstein) / einstein,
         .max_norm_drift = max_norm_drift,
         .max_energy_drift = max_e_drift,
         .max_angular_momentum_drift = max_l_drift,
@@ -632,34 +718,39 @@ struct ShapiroDelayResult {
     double flat_space_time = 0.0;
     double measured_excess_delay = 0.0;
     double analytic_shapiro_1pn = 0.0;
-    double rel_error = 0.0;
+    double gap_vs_1pn = 0.0; // |measured - 1PN| / 1PN: truncation of the 1PN formula, not integration error
     double closest_approach_r = 0.0;
     double max_null_norm_drift = 0.0;
     uint64_t steps_executed = 0;
     bool escaped = false;
+    bool captured_by_horizon = false;
 };
 
-/// Post-Newtonian Shapiro gravitational time-delay formula for a one-way null ray
-/// passing mass M at impact parameter b from x = -R to x = +R (R >> b >> M):
-///   Delta_t_Shapiro = 2*M * ln(4 * R^2 / b^2) + 2*M.
+/// First post-Newtonian Shapiro delay for a one-way null ray from x = -R to x = +R at impact
+/// parameter b, relative to the flat-space time 2R, with end radius r = sqrt(R^2 + b^2):
+///   Delta_t = 4 M ln((r + R) / b) + 2 M r / R.
+/// This keeps all terms of first order in M at finite R. (For R >> b it tends to 2 M ln(4 R^2 / b^2) + 2 M.)
 [[nodiscard]] inline double shapiro_time_delay_1pn(
     const SchwarzschildMetric& metric,
     double half_baseline_r,
     double impact_parameter) noexcept {
-    return 2.0 * metric.mass * std::log((4.0 * half_baseline_r * half_baseline_r) /
-                                        (impact_parameter * impact_parameter)) +
-           2.0 * metric.mass;
+    const double r = std::hypot(half_baseline_r, impact_parameter);
+    return 4.0 * metric.mass * std::log((r + half_baseline_r) / impact_parameter) +
+           2.0 * metric.mass * r / half_baseline_r;
 }
 
-/// Measure exact Schwarzschild Shapiro gravitational time delay by integrating a null ray
-/// from radial distance r_end = sqrt(R^2 + b^2) inward past periapsis and back to r_end,
-/// computing excess coordinate time Delta_t = t_GR - 2*R.
+/// Measure the Schwarzschild Shapiro delay by integrating a null ray from the areal radius
+/// r_end = sqrt(R^2 + b^2) inward past periapsis and back to r_end. The delay is defined as
+/// coordinate time minus 2R, i.e. relative to the straight line with the same impact parameter
+/// b = L/E and the same end radii. Subcritical rays set `captured_by_horizon`. The exact value
+/// for comparison is `exact_shapiro_delay` in schwarzschild_exact.hpp.
 [[nodiscard]] inline ShapiroDelayResult measure_shapiro_time_delay(
     const SchwarzschildMetric& metric,
     double half_baseline_r,
     double impact_parameter,
     double dlambda,
-    uint64_t max_steps) {
+    uint64_t max_steps,
+    double horizon_stop_factor = 1.005) {
     const double r_end = std::sqrt(half_baseline_r * half_baseline_r + impact_parameter * impact_parameter);
     const double flat_t = 2.0 * half_baseline_r;
     const double analytic = shapiro_time_delay_1pn(metric, half_baseline_r, impact_parameter);
@@ -668,10 +759,19 @@ struct ShapiroDelayResult {
     double max_norm_drift = std::abs(compute_invariants(metric, s).norm);
     double min_r = s.r;
     bool passed_periapsis = false;
+    bool captured = false;
+    uint64_t executed = 0;
+    const double horizon_limit = horizon_stop_factor * metric.r_s();
 
     for (uint64_t step = 1; step <= max_steps; ++step) {
         const GeodesicState prev = s;
-        s = rk4_step(metric, s, dlambda);
+        const GeodesicStep next = rk4_step_tracked(metric, s, dlambda);
+        executed = step;
+        if (next.reaches(horizon_limit)) {
+            captured = true;
+            break;
+        }
+        s = next.state;
         min_r = std::min(min_r, s.r);
         max_norm_drift = std::max(max_norm_drift, std::abs(compute_invariants(metric, s).norm));
 
@@ -689,7 +789,7 @@ struct ShapiroDelayResult {
                 .flat_space_time = flat_t,
                 .measured_excess_delay = excess,
                 .analytic_shapiro_1pn = analytic,
-                .rel_error = std::abs(excess - analytic) / analytic,
+                .gap_vs_1pn = std::abs(excess - analytic) / analytic,
                 .closest_approach_r = min_r,
                 .max_null_norm_drift = max_norm_drift,
                 .steps_executed = step,
@@ -703,13 +803,14 @@ struct ShapiroDelayResult {
         .half_baseline_r = half_baseline_r,
         .total_coord_time = s.t,
         .flat_space_time = flat_t,
-        .measured_excess_delay = s.t - flat_t,
+        .measured_excess_delay = std::numeric_limits<double>::quiet_NaN(),
         .analytic_shapiro_1pn = analytic,
-        .rel_error = 1.0,
+        .gap_vs_1pn = std::numeric_limits<double>::quiet_NaN(),
         .closest_approach_r = min_r,
         .max_null_norm_drift = max_norm_drift,
-        .steps_executed = max_steps,
+        .steps_executed = executed,
         .escaped = false,
+        .captured_by_horizon = captured,
     };
 }
 

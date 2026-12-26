@@ -1,4 +1,7 @@
+#include "cartesian/chaos.hpp"
 #include "cartesian/gr_geodesic.hpp"
+#include "cartesian/kerr_geodesic.hpp"
+#include "cartesian/schwarzschild_exact.hpp"
 
 #include <array>
 #include <chrono>
@@ -92,66 +95,104 @@ int main(int argc, char** argv) {
     }
 
     out << "{\n";
-    out << "  \"benchmark_suite\": \"cartesian_wave15_formal_interval_gr_and_sharding\",\n";
-    out << "  \"axioma_lean4_interval_wave15\": {\n";
-    out << "    \"module\": \"Axioma/Interval.lean\",\n";
-    out << "    \"new_theorems\": [\n";
-    out << "      \"IInterval.subbox_mem\", \"IInterval.subbox_excludes_zero\",\n";
-    out << "      \"IInterval.sq_nonneg_lo\", \"IInterval.sq_sound\",\n";
-    out << "      \"IInterval.abs_nonneg_lo\", \"IInterval.abs_sound\",\n";
-    out << "      \"IInterval.min_sound\", \"IInterval.max_sound\"\n";
-    out << "    ],\n";
-    out << "    \"lake_jobs\": 38,\n";
-    out << "    \"sorry_count\": 0\n";
+    out << "  \"benchmark_suite\": \"cartesian_wave15_gr_and_sharding\",\n";
+    // Errors are relative to exact quadratures (schwarzschild_exact.hpp). The gap to the 1PN
+    // formulas is their own truncation error, not an error of the integrator.
+    const auto emit_orbit = [&](const char* name, double a, double rp, double ra,
+                                const MultiOrbitPrecessionResult& r, double ms, bool comma) {
+        const double exact = exact_perihelion_precession(bh, rp, ra);
+        out << "    \"" << name << "\": {\n";
+        out << "      \"a_M\": " << json_num(a) << ",\n";
+        out << "      \"eccentricity\": 0.2,\n";
+        out << "      \"r_perihelion_M\": " << json_num(rp) << ",\n";
+        out << "      \"r_aphelion_M\": " << json_num(ra) << ",\n";
+        out << "      \"orbits_completed\": " << r.orbits_completed << ",\n";
+        out << "      \"mean_precession_rad\": " << json_num(r.mean_precession_rad) << ",\n";
+        out << "      \"exact_precession_rad\": " << json_num(exact) << ",\n";
+        out << "      \"rel_error_vs_exact\": " << json_num(std::abs(r.mean_precession_rad / exact - 1.0)) << ",\n";
+        out << "      \"einstein_1pn_rad\": " << json_num(r.einstein_1pn_rad) << ",\n";
+        out << "      \"gap_vs_1pn\": " << json_num(r.gap_vs_1pn) << ",\n";
+        out << "      \"max_orbit_spread_rad\": " << json_num(r.max_orbit_spread_rad) << ",\n";
+        out << "      \"max_norm_drift\": " << json_num(r.max_norm_drift) << ",\n";
+        out << "      \"max_energy_drift\": " << json_num(r.max_energy_drift) << ",\n";
+        out << "      \"max_angular_momentum_drift\": " << json_num(r.max_angular_momentum_drift) << ",\n";
+        out << "      \"steps_executed\": " << r.steps_executed << ",\n";
+        out << "      \"elapsed_ms\": " << json_num(ms) << "\n";
+        out << "    }" << (comma ? "," : "") << "\n";
+    };
+    out << "  \"schwarzschild_multi_orbit_precession\": {\n";
+    emit_orbit("eccentric_a100M_e02", 100.0, 80.0, 120.0, prec_a100, prec_a100_ms, true);
+    emit_orbit("weak_field_a250M_e02", 250.0, 200.0, 300.0, prec_a250, prec_a250_ms, false);
     out << "  },\n";
 
-    out << "  \"schwarzschild_multi_orbit_precession\": {\n";
-    out << "    \"eccentric_a100M_e02\": {\n";
-    out << "      \"a_M\": 100.0,\n";
-    out << "      \"eccentricity\": 0.2,\n";
-    out << "      \"r_perihelion_M\": 80.0,\n";
-    out << "      \"r_aphelion_M\": 120.0,\n";
-    out << "      \"orbits_completed\": " << prec_a100.orbits_completed << ",\n";
-    out << "      \"mean_precession_rad\": " << json_num(prec_a100.mean_precession_rad) << ",\n";
-    out << "      \"einstein_1pn_rad\": " << json_num(prec_a100.einstein_1pn_rad) << ",\n";
-    out << "      \"rel_error_vs_einstein\": " << json_num(prec_a100.rel_error_vs_einstein) << ",\n";
-    out << "      \"max_orbit_spread_rad\": " << json_num(prec_a100.max_orbit_spread_rad) << ",\n";
-    out << "      \"max_norm_drift\": " << json_num(prec_a100.max_norm_drift) << ",\n";
-    out << "      \"max_energy_drift\": " << json_num(prec_a100.max_energy_drift) << ",\n";
-    out << "      \"max_angular_momentum_drift\": " << json_num(prec_a100.max_angular_momentum_drift) << ",\n";
-    out << "      \"steps_executed\": " << prec_a100.steps_executed << ",\n";
-    out << "      \"elapsed_ms\": " << json_num(prec_a100_ms) << "\n";
-    out << "    },\n";
-    out << "    \"weak_field_a250M_e02\": {\n";
-    out << "      \"a_M\": 250.0,\n";
-    out << "      \"eccentricity\": 0.2,\n";
-    out << "      \"r_perihelion_M\": 200.0,\n";
-    out << "      \"r_aphelion_M\": 300.0,\n";
-    out << "      \"orbits_completed\": " << prec_a250.orbits_completed << ",\n";
-    out << "      \"mean_precession_rad\": " << json_num(prec_a250.mean_precession_rad) << ",\n";
-    out << "      \"einstein_1pn_rad\": " << json_num(prec_a250.einstein_1pn_rad) << ",\n";
-    out << "      \"rel_error_vs_einstein\": " << json_num(prec_a250.rel_error_vs_einstein) << ",\n";
-    out << "      \"max_orbit_spread_rad\": " << json_num(prec_a250.max_orbit_spread_rad) << ",\n";
-    out << "      \"max_norm_drift\": " << json_num(prec_a250.max_norm_drift) << ",\n";
-    out << "      \"steps_executed\": " << prec_a250.steps_executed << ",\n";
-    out << "      \"elapsed_ms\": " << json_num(prec_a250_ms) << "\n";
-    out << "    }\n";
-    out << "  },\n";
+    out << "  \"critical_impact_parameter\": {\n";
+    out << "    \"method\": \"bisection on traced null rays from r = 40 M\",\n";
+    const double b_num = bisect_critical_impact_parameter(bh, 40.0, 0.02, 200000);
+    out << "    \"schwarzschild\": {\"dlambda\": 0.02, \"measured_M\": " << json_num(b_num)
+        << ", \"abs_error_M\": " << json_num(std::abs(b_num - bh.critical_impact_parameter())) << "},\n";
+    out << "    \"kerr\": [\n";
+    constexpr std::array<double, 4> kSpins = {0.9, 0.998, 0.999, 0.9999};
+    for (size_t i = 0; i < kSpins.size(); ++i) {
+        const KerrMetric kerr{.mass = 1.0, .spin = kSpins[i]};
+        const double pro = bisect_kerr_critical_impact_parameter(kerr, true, 40.0, 0.002, 200000);
+        const double retro = bisect_kerr_critical_impact_parameter(kerr, false, 40.0, 0.002, 200000);
+        out << "      {\"spin_M\": " << json_num(kSpins[i]) << ", \"dlambda\": 0.002, \"prograde_M\": " << json_num(pro)
+            << ", \"prograde_rel_error\": " << json_num(std::abs(pro / kerr.prograde_critical_impact_parameter() - 1.0))
+            << ", \"retrograde_M\": " << json_num(retro)
+            << ", \"retrograde_rel_error\": " << json_num(std::abs(retro / kerr.retrograde_critical_impact_parameter() - 1.0))
+            << "}" << (i + 1 < kSpins.size() ? "," : "") << "\n";
+    }
+    out << "    ]\n  },\n";
+
+    // Finite-time Lyapunov exponents ln||DPhi_T||_F / T of Henon-Heiles orbits. A regular orbit has
+    // exponent 0 and a finite-time value of order ln(T)/T; no ratio between orbits is meaningful.
+    struct HenonHeilesOrbit {
+        const char* name;
+        double energy, y0, py0;
+    };
+    constexpr std::array<HenonHeilesOrbit, 6> kOrbits = {{
+        {"regular_E1_12", 1.0 / 12.0, 0.1, 0.0},
+        {"E1_6_a", 1.0 / 6.0, -0.1, 0.1},
+        {"E1_6_b", 1.0 / 6.0, 0.0, 0.0},
+        {"E1_6_c", 1.0 / 6.0, 0.1, 0.1},
+        {"E1_6_d", 1.0 / 6.0, -0.2, 0.0},
+        {"E1_6_e", 1.0 / 6.0, 0.2, -0.2},
+    }};
+    const std::vector<double> times{100.0, 300.0, 1000.0, 3000.0, 10000.0, 30000.0};
+    out << "  \"henon_heiles_finite_time_lyapunov\": {\n";
+    out << "    \"definition\": \"ln(Frobenius norm of the tangent map over time T) / T\",\n    \"dt\": 0.01,\n    \"orbits\": [\n";
+    for (size_t i = 0; i < kOrbits.size(); ++i) {
+        const HenonHeilesOrbit& o = kOrbits[i];
+        const auto r = lyapunov_convergence(make_henon_heiles_state(o.energy, o.y0, o.py0), 0.01, times, 30);
+        out << "      {\"name\": \"" << o.name << "\", \"energy\": " << json_num(o.energy) << ", \"y0\": " << json_num(o.y0)
+            << ", \"py0\": " << json_num(o.py0) << ",\n       \"T\": [";
+        for (size_t k = 0; k < times.size(); ++k) out << (k ? ", " : "") << json_num(times[k]);
+        out << "],\n       \"lambda_T\": [";
+        for (size_t k = 0; k < times.size(); ++k) out << (k ? ", " : "") << json_num(r.checkpoints[k].lambda);
+        out << "],\n       \"block_mean\": " << json_num(r.block_mean) << ", \"block_standard_error\": " << json_num(r.block_standard_error)
+            << ", \"blocks\": " << r.blocks_used << ", \"max_energy_drift\": " << json_num(r.max_energy_drift) << "}"
+            << (i + 1 < kOrbits.size() ? "," : "") << "\n";
+    }
+    out << "    ]\n  },\n";
 
     out << "  \"shapiro_gravitational_time_delay\": {\n";
+    out << "    \"definition\": \"coordinate time along the ray with impact parameter b between areal radii sqrt(R^2 + b^2), minus 2R\",\n";
     out << "    \"mass_M\": 1.0,\n";
     out << "    \"half_baseline_R_M\": " << json_num(R) << ",\n";
     out << "    \"flat_space_time_M\": " << json_num(2.0 * R) << ",\n";
     out << "    \"rays\": [\n";
     for (size_t i = 0; i < shapiro_rows.size(); ++i) {
         const auto& r = shapiro_rows[i];
+        const double exact = exact_shapiro_delay(bh, R, r.res.impact_parameter);
         out << "      {\n";
         out << "        \"impact_parameter_M\": " << json_num(r.res.impact_parameter) << ",\n";
         out << "        \"closest_approach_M\": " << json_num(r.res.closest_approach_r) << ",\n";
         out << "        \"total_coord_time_M\": " << json_num(r.res.total_coord_time) << ",\n";
         out << "        \"measured_excess_delay_M\": " << json_num(r.res.measured_excess_delay) << ",\n";
-        out << "        \"analytic_shapiro_1pn_M\": " << json_num(r.res.analytic_shapiro_1pn) << ",\n";
-        out << "        \"rel_error\": " << json_num(r.res.rel_error) << ",\n";
+        out << "        \"exact_excess_delay_M\": " << json_num(exact) << ",\n";
+        out << "        \"abs_error_vs_exact_M\": " << json_num(std::abs(r.res.measured_excess_delay - exact)) << ",\n";
+        out << "        \"analytic_shapiro_1pn_finite_R_M\": " << json_num(r.res.analytic_shapiro_1pn) << ",\n";
+        out << "        \"gap_vs_1pn\": " << json_num(r.res.gap_vs_1pn) << ",\n";
         out << "        \"max_null_norm_drift\": " << json_num(r.res.max_null_norm_drift) << ",\n";
         out << "        \"steps_executed\": " << r.res.steps_executed << ",\n";
         out << "        \"elapsed_ms\": " << json_num(r.elapsed_ms) << "\n";
@@ -167,10 +208,8 @@ int main(int argc, char** argv) {
     out.close();
 
     std::cout << "[Wave 15A GR Bench] Wrote " << out_path
-              << " | a=100M rel_err=" << prec_a100.rel_error_vs_einstein
-              << " | a=250M rel_err=" << prec_a250.rel_error_vs_einstein
-              << " | Shapiro(b=25,50,100) rel_errs=(" << shapiro_rows[0].res.rel_error
-              << ", " << shapiro_rows[1].res.rel_error
-              << ", " << shapiro_rows[2].res.rel_error << ")\n";
+              << " | gap of 1PN formula: a=100M " << prec_a100.gap_vs_1pn
+              << ", a=250M " << prec_a250.gap_vs_1pn
+              << " | b_crit error " << std::abs(b_num - bh.critical_impact_parameter()) << " M\n";
     return 0;
 }

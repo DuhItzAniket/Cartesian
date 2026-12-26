@@ -158,14 +158,22 @@ struct KerrNullScatteringResult {
 }
 
 /// Classical 4th-order Runge-Kutta step for equatorial Kerr Boyer-Lindquist null geodesics.
+/// If `min_stage_r` is given it receives the smallest radius at which the equations were evaluated.
 [[nodiscard]] inline KerrNullState kerr_null_rk4_step(
     const KerrMetric& m,
     const KerrNullState& s,
-    double dlambda) noexcept {
+    double dlambda,
+    double* min_stage_r = nullptr) noexcept {
     const KerrNullState k1 = kerr_null_rhs(m, s);
-    const KerrNullState k2 = kerr_null_rhs(m, kerr_null_add_scaled(s, k1, 0.5 * dlambda));
-    const KerrNullState k3 = kerr_null_rhs(m, kerr_null_add_scaled(s, k2, 0.5 * dlambda));
-    const KerrNullState k4 = kerr_null_rhs(m, kerr_null_add_scaled(s, k3, dlambda));
+    const KerrNullState s2 = kerr_null_add_scaled(s, k1, 0.5 * dlambda);
+    const KerrNullState k2 = kerr_null_rhs(m, s2);
+    const KerrNullState s3 = kerr_null_add_scaled(s, k2, 0.5 * dlambda);
+    const KerrNullState k3 = kerr_null_rhs(m, s3);
+    const KerrNullState s4 = kerr_null_add_scaled(s, k3, dlambda);
+    const KerrNullState k4 = kerr_null_rhs(m, s4);
+    if (min_stage_r != nullptr) {
+        *min_stage_r = std::min({s.r, s2.r, s3.r, s4.r});
+    }
 
     const double h6 = dlambda / 6.0;
     return KerrNullState{
@@ -223,6 +231,19 @@ struct KerrNullScatteringResult {
     return 4.0 * x + 3.75 * std::numbers::pi * x * x - sgn * (4.0 * m.spin * m.mass) / (ab * ab);
 }
 
+/// Radius below which an ingoing equatorial photon with impact parameter of the given sign is
+/// certain to be captured: min(stop_factor * r_+, midpoint of r_+ and the photon orbit for that
+/// sign). An escaping photon turns outside its photon orbit, which for a prograde photon lies
+/// within 1% of the horizon once |a| exceeds about 0.999 M, so a multiple of r_+ alone is wrong.
+[[nodiscard]] inline double kerr_capture_radius(
+    const KerrMetric& m,
+    double signed_impact_parameter,
+    double horizon_stop_factor = 1.01) noexcept {
+    const double r_plus = m.event_horizon_radius();
+    const double r_ph = (signed_impact_parameter >= 0.0) ? m.prograde_photon_radius() : m.retrograde_photon_radius();
+    return std::min(horizon_stop_factor * r_plus, 0.5 * (r_plus + r_ph));
+}
+
 /// Trace an equatorial Kerr photon from `r_start` with signed impact parameter `b = L / E`,
 /// detecting horizon capture vs scattering deflection and monitoring g_{mu nu} u^mu u^nu = 0.
 [[nodiscard]] inline KerrNullScatteringResult trace_kerr_null_geodesic(
@@ -233,7 +254,7 @@ struct KerrNullScatteringResult {
     uint64_t max_steps,
     double horizon_stop_factor = 1.01) {
     KerrNullState s = make_kerr_scattering_null(m, r_start, signed_impact_parameter, true, 1.0);
-    const double horizon_limit = horizon_stop_factor * m.event_horizon_radius();
+    const double horizon_limit = kerr_capture_radius(m, signed_impact_parameter, horizon_stop_factor);
     const double ab = std::abs(signed_impact_parameter);
 
     double max_norm_drift = std::abs(kerr_null_norm(m, s));
@@ -242,8 +263,9 @@ struct KerrNullScatteringResult {
 
     for (uint64_t step = 1; step <= max_steps; ++step) {
         const KerrNullState prev = s;
-        const KerrNullState next = kerr_null_rk4_step(m, s, dlambda);
-        if (!std::isfinite(next.r) || next.r <= horizon_limit) {
+        double min_stage_r = 0.0;
+        const KerrNullState next = kerr_null_rk4_step(m, s, dlambda, &min_stage_r);
+        if (!std::isfinite(next.r) || !(min_stage_r > horizon_limit) || next.r <= horizon_limit) {
             return KerrNullScatteringResult{
                 .measured_deflection_rad = 0.0,
                 .einstein_schwarzschild_rad = (4.0 * m.mass) / ab,
@@ -294,6 +316,31 @@ struct KerrNullScatteringResult {
         .captured_by_horizon = false,
         .escaped_to_r_start = false,
     };
+}
+
+/// Critical impact parameter found by bisection on the traced rays (positive for prograde = true,
+/// negative otherwise), to be compared with the closed forms in `KerrMetric`.
+[[nodiscard]] inline double bisect_kerr_critical_impact_parameter(
+    const KerrMetric& m,
+    bool prograde,
+    double r_start,
+    double dlambda,
+    uint64_t max_steps) {
+    const double exact = prograde ? m.prograde_critical_impact_parameter() : m.retrograde_critical_impact_parameter();
+    double captured = 0.8 * exact;
+    double escaping = 1.2 * exact;
+    for (int i = 0; i < 60; ++i) {
+        const double mid = 0.5 * (captured + escaping);
+        if (mid == captured || mid == escaping) {
+            break;
+        }
+        const KerrNullScatteringResult ray = trace_kerr_null_geodesic(m, r_start, mid, dlambda, max_steps);
+        if (ray.captured_by_horizon == ray.escaped_to_r_start) {
+            throw std::runtime_error("bisect_kerr_critical_impact_parameter: ray undecided; change the step or step limit");
+        }
+        (ray.captured_by_horizon ? captured : escaping) = mid;
+    }
+    return 0.5 * (captured + escaping);
 }
 
 } // namespace cartesian::spissitude
