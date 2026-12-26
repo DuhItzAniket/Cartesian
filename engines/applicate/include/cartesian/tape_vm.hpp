@@ -164,7 +164,10 @@ inline double op_ln(double a) noexcept { return std::log(a); }
 inline double op_sqrt(double a) noexcept { return std::sqrt(a); }
 inline double op_abs(double a) noexcept { return std::abs(a); }
 inline double op_square(double a) noexcept { return a * a; }
-inline double op_pow(double a, double b) noexcept { return std::pow(a, b); }
+/// Unlike std::pow, NaN whenever an operand is NaN: an undefined subterm must not disappear in x^0 or 1^x.
+inline double op_pow(double a, double b) noexcept {
+    return (a != a || b != b) ? std::numeric_limits<double>::quiet_NaN() : std::pow(a, b);
+}
 
 // --- DualNumber<S> ------------------------------------------------------------
 
@@ -217,9 +220,11 @@ inline DualNumber<S> op_exp(const DualNumber<S>& a) noexcept {
     const S e = op_exp(a.val);
     return {e, op_chain(e, a.der)};
 }
+/// Adding S{} turns the operand -0.0 into 0.0; ln and sqrt are defined only to the right of 0, so their
+/// slope there is +inf.
 template <class S>
 inline DualNumber<S> op_ln(const DualNumber<S>& a) noexcept {
-    const S d = op_div(a.der, a.val);
+    const S d = op_div(a.der, op_add(a.val, S{}));
     return {op_ln(a.val), is_zero(a.der) ? S{} : d};
 }
 
@@ -231,7 +236,7 @@ inline DualNumber<S> op_sqrt(const DualNumber<S>& a) noexcept {
     if (is_zero(a.der)) {
         return {s, S{}};
     }
-    return {s, op_div(a.der, op_add(s, s))};
+    return {s, op_div(a.der, op_add(op_add(s, s), S{}))};
 }
 template <class S>
 inline DualNumber<S> op_abs(const DualNumber<S>& a) noexcept {
@@ -327,8 +332,18 @@ private:
     }
 };
 
+/// A function has no derivative where it is undefined, even if the formula gives a number (1/x for ln x at x < 0).
+template <class S>
+inline void poison_undefined(DualNumber<S>& x) noexcept {
+    const double v = primal(x);
+    if (v != v) {
+        set_nan(x);
+    }
+}
+
 /// The one tape interpreter. Dispatches each opcode once per W lanes; `load(imm_idx, lane)` supplies the
-/// inputs with their derivative seeds. Precondition: the tape passed `validate_tape`.
+/// inputs with their derivative seeds. The value and derivative rules are those documented in
+/// engines/abscissa/src/ffi_abi.rs. Precondition: the tape passed `validate_tape`.
 template <class S, size_t W, class Loader>
 inline void run_tape(const CartesianTapeView& tape, Lanes<S, W>* regs, const Loader& load) noexcept {
     for (size_t i = 0; i < tape.num_instrs; ++i) {
@@ -369,6 +384,15 @@ inline void run_tape(const CartesianTapeView& tape, Lanes<S, W>* regs, const Loa
             case OP_SQRT: unary([](const S& a) { return op_sqrt(a); }); break;
             case OP_ABS: unary([](const S& a) { return op_abs(a); }); break;
             case OP_SQUARE: unary([](const S& a) { return op_square(a); }); break;
+        }
+    }
+    if constexpr (ScalarTraits<S>::kComponents > 1) {
+        // Every operation propagates NaN, so checking the result covers all subterms.
+        Lanes<S, W>& out = regs[tape.output_reg];
+        for (size_t l = 0; l < W; ++l) {
+            S r = out.get(l);
+            poison_undefined(r);
+            out.set(l, r);
         }
     }
 }

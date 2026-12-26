@@ -452,6 +452,19 @@ pub fn tape_max(a: f64, b: f64) -> f64 {
     }
 }
 
+/// `pow` of the tape ABI: NaN if either operand is NaN, otherwise C `pow`. See [`crate::ffi_abi`].
+#[inline]
+pub fn tape_pow(a: f64, b: f64) -> f64 {
+    if a.is_nan() || b.is_nan() { f64::NAN } else { a.powf(b) }
+}
+
+/// Chain-rule term `partial * d`, which is 0 for a tangent of exactly 0 even if the partial
+/// derivative is infinite.
+#[inline]
+fn chain(partial: f64, d: f64) -> f64 {
+    if d == 0.0 { 0.0 } else { partial * d }
+}
+
 /// Forward-mode dual number `(value, derivative)`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Dual {
@@ -676,7 +689,7 @@ impl Tape {
                 3 => a - b,
                 4 => a * b,
                 5 => a / b,
-                6 => a.powf(b),
+                6 => tape_pow(a, b),
                 7 => tape_min(a, b),
                 8 => tape_max(a, b),
                 9 => -a,
@@ -908,71 +921,61 @@ impl Tape {
         }
     }
 
-    /// Forward-mode derivative with respect to input `deriv_idx`.
+    /// Forward-mode derivative with respect to input `deriv_idx`, by the rules in
+    /// [`crate::ffi_abi`]. The derivative is NaN wherever the value is.
     pub fn eval_dual(&self, inputs: &[f64], deriv_idx: usize) -> Dual {
         let mut regs = vec![Dual::constant(0.0); self.num_regs as usize];
         for ins in &self.instrs {
-            let a = regs[ins.src_a as usize];
-            let b = regs[ins.src_b as usize];
-            regs[ins.dst as usize] = match ins.op {
+            let Dual { val: a, der: da } = regs[ins.src_a as usize];
+            let Dual { val: b, der: db } = regs[ins.src_b as usize];
+            let (val, der) = match ins.op {
                 0 => {
                     let i = ins.imm_idx as usize;
-                    if i == deriv_idx {
-                        Dual::variable(inputs[i])
-                    } else {
-                        Dual::constant(inputs[i])
-                    }
+                    (inputs[i], if i == deriv_idx { 1.0 } else { 0.0 })
                 }
-                1 => Dual::constant(self.consts[ins.imm_idx as usize]),
-                2 => Dual { val: a.val + b.val, der: a.der + b.der },
-                3 => Dual { val: a.val - b.val, der: a.der - b.der },
-                4 => Dual { val: a.val * b.val, der: a.der * b.val + a.val * b.der },
-                5 => Dual {
-                    val: a.val / b.val,
-                    der: (a.der * b.val - a.val * b.der) / (b.val * b.val),
-                },
+                1 => (self.consts[ins.imm_idx as usize], 0.0),
+                2 => (a + b, da + db),
+                3 => (a - b, da - db),
+                4 => (a * b, chain(b, da) + chain(a, db)),
+                5 => {
+                    let v = a / b;
+                    (v, if da == 0.0 && db == 0.0 { 0.0 } else { (da - chain(v, db)) / b })
+                }
                 6 => {
-                    let v = a.val.powf(b.val);
-                    let zero_base = a.val == 0.0 && a.der == 0.0 && b.val > 0.0;
-                    let d = if v.is_nan() {
-                        f64::NAN
-                    } else if zero_base || (b.der == 0.0 && (a.der == 0.0 || b.val == 0.0)) {
-                        // The value is constant to first order, even where a partial derivative of
-                        // the power is infinite: x^0.5 and x^p with respect to p at x = 0.
-                        0.0
-                    } else if b.der == 0.0 {
-                        b.val * a.val.powf(b.val - 1.0) * a.der
-                    } else {
-                        v * (b.der * a.val.ln() + b.val * a.der / a.val)
-                    };
-                    Dual { val: v, der: d }
+                    let v = tape_pow(a, b);
+                    let mut d = 0.0;
+                    if da != 0.0 && b != 0.0 {
+                        d = b * tape_pow(a, b - 1.0) * da;
+                    }
+                    if db != 0.0 && !(a == 0.0 && b > 0.0) {
+                        d += v * a.ln() * db;
+                    }
+                    (v, d)
                 }
-                7 | 8 if a.val.is_nan() || b.val.is_nan() => Dual { val: f64::NAN, der: f64::NAN },
-                7 => if a.val <= b.val { a } else { b },
-                8 => if a.val >= b.val { a } else { b },
-                9 => Dual { val: -a.val, der: -a.der },
-                10 => Dual { val: a.val.sin(), der: a.val.cos() * a.der },
-                11 => Dual { val: a.val.cos(), der: -a.val.sin() * a.der },
+                7 | 8 if a.is_nan() || b.is_nan() => (f64::NAN, f64::NAN),
+                7 => if a <= b { (a, da) } else { (b, db) },
+                8 => if a >= b { (a, da) } else { (b, db) },
+                9 => (-a, -da),
+                10 => (a.sin(), chain(a.cos(), da)),
+                11 => (a.cos(), chain(-a.sin(), da)),
                 12 => {
-                    let e = a.val.exp();
-                    Dual { val: e, der: e * a.der }
+                    let v = a.exp();
+                    (v, chain(v, da))
                 }
-                13 => Dual { val: a.val.ln(), der: a.der / a.val },
+                // Adding 0.0 turns -0.0 into 0.0, where the slope is +inf.
+                13 => (a.ln(), if da == 0.0 { 0.0 } else { da / (a + 0.0) }),
                 14 => {
-                    let s = a.val.sqrt();
-                    // sqrt has an infinite slope at 0, but a constant operand stays constant.
-                    let der = if s == 0.0 && a.der == 0.0 { 0.0 } else { a.der / (2.0 * s) };
-                    Dual { val: s, der }
+                    let v = a.sqrt();
+                    (v, if da == 0.0 { 0.0 } else { da / (v + v + 0.0) })
                 }
-                15 => Dual {
-                    val: a.val.abs(),
-                    der: if a.val >= 0.0 { a.der } else { -a.der },
-                },
-                16 => Dual { val: a.val * a.val, der: 2.0 * a.val * a.der },
-                _ => Dual::constant(f64::NAN),
+                15 => (a.abs(), if a >= 0.0 { da } else { -da }),
+                16 => (a * a, chain(2.0 * a, da)),
+                _ => (f64::NAN, f64::NAN),
             };
+            regs[ins.dst as usize] = Dual { val, der };
         }
-        regs[self.output_reg as usize]
+        let out = regs[self.output_reg as usize];
+        if out.val.is_nan() { Dual { val: f64::NAN, der: f64::NAN } } else { out }
     }
 
     /// Compute `(f(x), ∇f(x))` across all inputs.

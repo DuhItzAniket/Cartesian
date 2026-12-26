@@ -30,6 +30,8 @@ fn main() {
             .args([
                 "-std=c++23",
                 "-O3",
+                // Rust never fuses a * b + c, so both tape evaluators round alike on every target.
+                "-ffp-contract=off",
                 "-fPIC",
                 "-c",
                 src.to_str().unwrap(),
