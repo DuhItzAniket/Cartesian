@@ -8,7 +8,7 @@ Features:
     (`/content/drive/MyDrive/Cartesian/runs/<run>/checkpoints/latest.pt` or `./local_vault`)
   - Exact resume: the batch order is a function of (seed, step), and the RNG states that drive
     dropout are in the checkpoint, so an interrupted run follows the same weights as an
-    uninterrupted one on the same hardware and software
+    uninterrupted one on the same hardware, software and number of CPU threads
   - Train/held-out split by canonical target (`splits.py`). Every record passed to the optimizer is
     re-checked against the split, and the split and the hashes of all training targets are stored in
     the checkpoint for `evaluate.py`. `data.split.scheme: legacy_random_v0` reproduces the old

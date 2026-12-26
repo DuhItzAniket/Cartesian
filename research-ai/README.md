@@ -81,6 +81,7 @@ The commands under Workflow were run once, with the 672,576-parameter `implicate
 | Unseen family | model | 0/160 | 0/160 | 0/160 |
 | | sparse regression (physics only) | 8/80 | 73/80 | 72/80 |
 
+- A second training from the same seed, without interruption and with regenerated data, gave 489/600 skeletons and 450/600 recovered. The weights differ from the first run: a resumed run is bit-identical only on the same software, hardware and thread count.
 - The network did not predict the right skeleton for any record whose skeleton was withheld from training.
 - Before refinement, the median relative error of its constants was 17% (nearest neighbour 19%). The accuracy after refinement comes from least squares, not from the network.
 - The network confuses nested laws. It gave the right skeleton for 0 of 40 heat records and 4 of 40 wave records, because it adds a decay, advection or damping term. The refitted extra coefficient is then close to zero, but this does not count as recovery.
