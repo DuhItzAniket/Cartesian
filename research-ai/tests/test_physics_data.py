@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -40,6 +41,16 @@ def recovery_error(rec):
 
 
 class IdentifiabilityTests(unittest.TestCase):
+    def test_unidentifiable_draws_are_rejected(self):
+        limit = physics_data.IDENTIFIABILITY_TOLERANCE
+        errors = [2.0 * limit, math.inf, 0.5 * limit]
+        with mock.patch.object(physics_data, "_identified", lambda *_a: errors.pop(0)):
+            rec = sample("heat")
+        self.assertEqual((errors, rec["clean_least_squares_error"]), ([], round(0.5 * limit, 6)))
+        with mock.patch.object(physics_data, "_identified", lambda *_a: math.inf):
+            with self.assertRaisesRegex(RuntimeError, "no identifiable heat record"):
+                sample("heat")
+
     def test_changing_one_coefficient_changes_the_input(self):
         """Same RNG state, one coefficient raised by 20%: the points must move by more than 1% of
         their range. The old heat and wave generators give exactly zero here."""
