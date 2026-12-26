@@ -21,6 +21,7 @@ import base64
 import math
 import sys
 from functools import lru_cache
+from itertools import combinations
 from pathlib import Path
 from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
@@ -366,3 +367,84 @@ def refit_law(rec: Dict[str, Any], expr: Expr, field: Optional[ObservedField] = 
     if fit is None:
         return None
     return LawFit(names, list(initial), fit.coefficients, fit.r2, fit.num_equations)
+
+
+# ---------------------------------------------------------------------------
+# Structure search by sparse regression (baseline without a network)
+# ---------------------------------------------------------------------------
+
+FIELD_LIBRARY: Tuple[Monomial, ...] = (
+    (("y", 1),), (("y", 2),), (("y", 3),), (("y_x", 1),), (("y_xx", 1),), (("y_xxx", 1),), (("y", 1), ("y_x", 1)),
+)
+FIRST_ORDER: Monomial = (("y_t", 1),)
+_Q = Var("q")
+POTENTIAL_LIBRARY: Tuple[Expr, ...] = (
+    _Q, Unary("sq", _Q), Binary("^", _Q, Const(3.0)), Binary("^", _Q, Const(4.0)), Unary("cos", _Q), Unary("sin", _Q),
+    Binary("/", Const(1.0), _Q), Binary("/", Const(1.0), Unary("sq", _Q)),
+)
+# A larger subset must cut the unexplained variance by this factor to be preferred. Fixed by hand,
+# not tuned on held-out data.
+SPARSITY_FACTOR = 3.0
+UNEXPLAINED_FLOOR = 1e-6
+
+
+class SparseLaw(NamedTuple):
+    lead: Optional[Monomial]  # None for a Hamiltonian
+    terms: List[Any]  # monomials for a field, expressions in q for a potential
+    coefficients: List[float]
+    r2: float
+
+
+def _best_subset(columns: Sequence[Sequence[float]], rhs: Sequence[float], always: Sequence[int],
+                 max_terms: int) -> Optional[Tuple[Tuple[int, ...], LinearFit]]:
+    """Exhaustive best subset per size, then the smallest size that a larger one does not clearly beat."""
+    free = [i for i in range(len(columns)) if i not in always]
+    chosen: Optional[Tuple[Tuple[int, ...], LinearFit]] = None
+    for size in range(1, max_terms + 1):
+        best = None
+        for subset in combinations(free, size):
+            idx = tuple(always) + subset
+            fit = _fit([columns[i] for i in idx], rhs)
+            if fit is not None and (best is None or fit.r2 > best[1].r2):
+                best = (idx, fit)
+        if best is None:
+            continue
+        if chosen is None or (1.0 - best[1].r2 + UNEXPLAINED_FLOOR) * SPARSITY_FACTOR < 1.0 - chosen[1].r2:
+            chosen = best
+    return chosen
+
+
+def sparse_regression(rec: Dict[str, Any], max_terms: int = 3, field: Optional[ObservedField] = None) -> Optional[SparseLaw]:
+    """Select the terms of the law, as well as their coefficients, from the model input alone."""
+    if rec["task"] == "<TASK:PDE_DISCOVER>":
+        obs = field if field is not None else reconstruct_field(rec)
+        columns = {m: weak_column(obs, m) for m in FIELD_LIBRARY + (FIRST_ORDER,) + LEADING_TERMS[:1]}
+        candidates = []
+        for lead in LEADING_TERMS:
+            library = list(FIELD_LIBRARY) + ([FIRST_ORDER] if lead != FIRST_ORDER else [])
+            sel = _best_subset([columns[m] or [] for m in library], columns[lead] or [], (), max_terms)
+            if sel is not None:
+                candidates.append((sel[1].r2, SparseLaw(lead, [library[i] for i in sel[0]], sel[1].coefficients, sel[1].r2)))
+        if not candidates:
+            return None
+        # First order in time wins unless second order explains the data clearly better.
+        by_lead = {c[1].lead: c[1] for c in candidates}
+        first, second = by_lead.get(FIRST_ORDER), by_lead.get(LEADING_TERMS[0])
+        if first is None or second is None:
+            return first or second
+        better = (1.0 - second.r2 + UNEXPLAINED_FLOOR) * SPARSITY_FACTOR < 1.0 - first.r2
+        return second if better else first
+    if rec["task"] == "<TASK:LAGRANGIAN>":
+        pts = [p if len(p) == 3 else [0.0, p[0], p[1]] for p in rec["points"]]
+        cols: List[List[float]] = [[1.0] * len(pts)]
+        basis: List[Expr] = []
+        for phi in POTENTIAL_LIBRARY:
+            col = [-evaluate_scalar(phi, {"q": q}) for _, q, _ in pts]
+            if all(math.isfinite(v) for v in col):
+                cols.append(col)
+                basis.append(phi)
+        sel = _best_subset(cols, [0.5 * p * p for _, _, p in pts], (0,), 2)
+        if sel is None:
+            return None
+        return SparseLaw(None, [basis[i - 1] for i in sel[0][1:]], sel[1].coefficients[1:], sel[1].r2)
+    return None

@@ -238,9 +238,14 @@ def _collect(s: Sum, context: str, consts: List[float], labels: List[str], skip_
                     _collect(arg, f"{context}{base[1]}>", consts, labels)
 
 
-def canonical_form(expr: Expr, equation: bool = False) -> CanonicalForm:
-    """Normal form of `expr`; with `equation=True`, of the solution set of `expr = 0`."""
+def canonical_form(expr: Expr, equation: bool = False, up_to_constant: bool = False) -> CanonicalForm:
+    """Normal form of `expr`; with `equation=True`, of the solution set of `expr = 0`.
+
+    `up_to_constant` drops the additive constant, which carries no information in a Hamiltonian.
+    """
     s = _nf(expr)
+    if up_to_constant:
+        s = tuple(t for t in s if t[1])
     if equation and s:
         s = _scale(s, 1.0 / s[0][0])
     consts: List[float] = []
