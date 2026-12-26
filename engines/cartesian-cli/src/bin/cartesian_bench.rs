@@ -10,14 +10,13 @@
 
 use std::fs;
 use std::hint::black_box;
-use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::time::Instant;
 
 use abscissa::{
-    CartesianTapeView, Complex64, CostModel, DatasetGenConfig, DatasetGenerator, Expr, Interval,
-    ParametricSurface3D, Tape, check_cauchy_riemann, parse_expr, parse_implicit,
+    AxiomaChecker, CartesianTapeView, Complex64, CostModel, DatasetGenConfig, DatasetGenerator, Expr, Interval,
+    ParametricSurface3D, RewriteCertificate, Tape, check_cauchy_riemann, parse_expr, parse_implicit,
     simplify_certified, winding_number_zeros_minus_poles,
 };
 use ordinate::{
@@ -76,52 +75,61 @@ fn repo_root() -> PathBuf {
         .to_path_buf()
 }
 
-fn ensure_axioma_binary(root: &Path) -> PathBuf {
-    let axioma_dir = root.join("engines/axioma");
-    let exe = axioma_dir.join(".lake/build/bin/axioma-check");
-    if exe.exists() {
-        return exe;
+/// The Lean checker, built with Lake first if it is not installed or built yet.
+fn axioma_checker(root: &Path) -> AxiomaChecker {
+    if let Ok(checker) = AxiomaChecker::locate() {
+        return checker;
     }
     let home = std::env::var("HOME").unwrap_or_default();
     let old_path = std::env::var("PATH").unwrap_or_default();
-    let new_path = format!("{}/.elan/bin:{}", home, old_path);
     let status = Command::new("lake")
         .arg("build")
-        .current_dir(&axioma_dir)
-        .env("PATH", new_path)
+        .current_dir(root.join("engines/axioma"))
+        .env("PATH", format!("{}/.elan/bin:{}", home, old_path))
         .status()
         .expect("failed to invoke `lake build` for engines/axioma");
     assert!(status.success(), "lake build failed in engines/axioma");
-    assert!(exe.exists(), "axioma-check missing after lake build");
-    exe
+    AxiomaChecker::locate().unwrap_or_else(|e| panic!("{}", e))
 }
 
-fn verify_in_lean_axioma(exe: &Path, cert_text: &str) -> (bool, f64, String) {
+/// Lean verdict on a certificate and the wall time of the checker process.
+fn replay_in_lean(checker: &AxiomaChecker, cert: &RewriteCertificate) -> (bool, f64, String) {
     let t0 = Instant::now();
-    let mut child = Command::new(exe)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("failed to spawn axioma-check");
-
-    child
-        .stdin
-        .as_mut()
-        .expect("stdin pipe")
-        .write_all(cert_text.as_bytes())
-        .expect("failed to write certificate to axioma-check");
-
-    let output = child.wait_with_output().expect("failed to wait on axioma-check");
+    let result = checker.verify(cert);
     let elapsed_ms = t0.elapsed().as_secs_f64() * 1e3;
-
-    if output.status.success() {
-        let msg = String::from_utf8_lossy(&output.stdout).trim().to_string();
-        (true, elapsed_ms, msg)
-    } else {
-        let msg = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        (false, elapsed_ms, msg)
+    match result {
+        Ok(checked) => (checked.is_lean_verified(), elapsed_ms, String::new()),
+        Err(e) => (false, elapsed_ms, e.to_string()),
     }
+}
+
+/// Lean acceptance on expressions that were not chosen by hand. Ablation 1 uses twelve integer
+/// polynomials, which says nothing about expressions with fractions or transcendental functions.
+struct LeanSampleCoverage {
+    seed: u64,
+    expressions: usize,
+    with_steps: usize,
+    lean_accepted: usize,
+}
+
+fn run_lean_sample(checker: &AxiomaChecker) -> LeanSampleCoverage {
+    let seed = 2026;
+    let expressions = 300;
+    let config = DatasetGenConfig { seed, num_points: 16, ..DatasetGenConfig::default() };
+    let certs: Vec<RewriteCertificate> = DatasetGenerator::new(config)
+        .gen_batch(expressions)
+        .iter()
+        .map(|s| simplify_certified(&s.expr, CostModel::IntervalTight, 256))
+        .filter(|c| !c.steps.is_empty())
+        .collect();
+    let lean_accepted = certs.iter().filter(|c| checker.verify(c).is_ok()).count();
+    println!(
+        "  Random generator sample: {} of {} non-trivial certificates accepted by Lean ({} expressions)",
+        lean_accepted,
+        certs.len(),
+        expressions
+    );
+    LeanSampleCoverage { seed, expressions, with_steps: certs.len(), lean_accepted }
 }
 
 /// Exact mirror of `ordinate::certified_plot_2d`, WITHOUT calling `tape.specialize_for_trace`.
@@ -288,7 +296,7 @@ struct Ablation1Row {
     opt_proved_pruned_tiles: Option<usize>,
 }
 
-fn run_ablation_1(axioma_exe: &Path) -> Vec<Ablation1Row> {
+fn run_ablation_1(checker: &AxiomaChecker) -> Vec<Ablation1Row> {
     let cases: [(&str, &str, bool); 12] = [
         ("distributive_factor_3var", "x * y + x * z", false),
         ("cancel_and_factor_4var", "x * y + x * z + (a - a)", false),
@@ -304,7 +312,7 @@ fn run_ablation_1(axioma_exe: &Path) -> Vec<Ablation1Row> {
         ("implicit_2d_factored_cubic", "(x * x) * y + (x * x) * 2 - 1", true),
     ];
 
-    let max_states = 4096;
+    let max_enodes = 4096;
     let quad_depth = 7u32;
     let quad_bounds = (-3.7, 4.3);
     let mut rows = Vec::with_capacity(cases.len());
@@ -313,7 +321,7 @@ fn run_ablation_1(axioma_exe: &Path) -> Vec<Ablation1Row> {
     {
         let w_expr = parse_expr("x + 0").unwrap();
         let w_cert = simplify_certified(&w_expr, CostModel::IntervalTight, 64);
-        let (ok, _, _) = verify_in_lean_axioma(axioma_exe, &w_cert.to_axioma_format());
+        let (ok, _, _) = replay_in_lean(checker, &w_cert);
         assert!(ok, "axioma-check warmup failed");
     }
 
@@ -321,14 +329,13 @@ fn run_ablation_1(axioma_exe: &Path) -> Vec<Ablation1Row> {
     for (name, src, is_implicit_2d) in cases {
         let expr = parse_expr(src).expect("failed to parse ablation 1 expr");
         let t0 = Instant::now();
-        let cert = simplify_certified(&expr, CostModel::IntervalTight, max_states);
+        let cert = simplify_certified(&expr, CostModel::IntervalTight, max_enodes);
         let egraph_ms = t0.elapsed().as_secs_f64() * 1e3;
 
         let local_verified = cert.verify_locally();
         assert!(local_verified, "local certificate verification failed for {}", name);
 
-        let wire = cert.to_axioma_format();
-        let (lean_verified, lean_replay_ms, lean_msg) = verify_in_lean_axioma(axioma_exe, &wire);
+        let (lean_verified, lean_replay_ms, lean_msg) = replay_in_lean(checker, &cert);
         assert!(
             lean_verified,
             "Lean 4 Axioma verification failed for {}: {}",
@@ -1397,6 +1404,7 @@ fn run_benchmark_5() -> (Vec<DiffGeomBenchRow>, Vec<ComplexBenchRow>) {
 
 fn render_json(
     ab1: &[Ablation1Row],
+    sample: &LeanSampleCoverage,
     ab2: &[Ablation2Row],
     ab3: &[Ablation3Row],
     tape_tp: &[TapeThroughputRow],
@@ -1413,6 +1421,12 @@ fn render_json(
     let ab1_opt_vars: usize = ab1.iter().map(|r| r.opt_var_occ).sum();
     let ab1_mean_lean_ms: f64 =
         ab1.iter().map(|r| r.lean_replay_ms).sum::<f64>() / (ab1_total.max(1) as f64);
+    let mut replay_ms: Vec<f64> = ab1.iter().map(|r| r.lean_replay_ms).collect();
+    replay_ms.sort_by(f64::total_cmp);
+    let ab1_median_lean_ms = match replay_ms.len() {
+        0 => 0.0,
+        n => 0.5 * (replay_ms[(n - 1) / 2] + replay_ms[n / 2]),
+    };
     let implicit_rows: Vec<&Ablation1Row> = ab1.iter().filter(|r| r.is_implicit_2d).collect();
     let imp_orig_evals: usize = implicit_rows.iter().filter_map(|r| r.orig_interval_evals).sum();
     let imp_opt_evals: usize = implicit_rows.iter().filter_map(|r| r.opt_interval_evals).sum();
@@ -1443,6 +1457,11 @@ fn render_json(
     j.push_str(&format!("      \"total_opt_var_occ\": {},\n", ab1_opt_vars));
     j.push_str(&format!("      \"var_occ_reduction_pct\": {:.4},\n", (1.0 - (ab1_opt_vars as f64) / (ab1_orig_vars.max(1) as f64)) * 100.0));
     j.push_str(&format!("      \"mean_lean_replay_ms\": {:.4},\n", ab1_mean_lean_ms));
+    j.push_str(&format!("      \"median_lean_replay_ms\": {:.4},\n", ab1_median_lean_ms));
+    j.push_str(&format!(
+        "      \"random_sample\": {{\"source\": \"DatasetGenerator\", \"seed\": {}, \"expressions\": {}, \"certificates_with_steps\": {}, \"lean_accepted\": {}}},\n",
+        sample.seed, sample.expressions, sample.with_steps, sample.lean_accepted
+    ));
     j.push_str("      \"quadtree_bounds\": [-3.7, 4.3],\n");
     j.push_str("      \"quadtree_max_depth\": 7,\n");
     j.push_str(&format!("      \"implicit_2d_count\": {},\n", implicit_rows.len()));
@@ -1622,15 +1641,16 @@ fn render_json(
 
 fn main() {
     let root = repo_root();
-    let axioma_exe = ensure_axioma_binary(&root);
+    let checker = axioma_checker(&root);
 
-    let ab1 = run_ablation_1(&axioma_exe);
+    let ab1 = run_ablation_1(&checker);
+    let sample = run_lean_sample(&checker);
     let ab2 = run_ablation_2();
     let ab3 = run_ablation_3();
     let (tape_tp, ds_tp) = run_benchmark_4();
     let (dg_rows, cx_rows) = run_benchmark_5();
 
-    let json = render_json(&ab1, &ab2, &ab3, &tape_tp, &ds_tp, &dg_rows, &cx_rows);
+    let json = render_json(&ab1, &sample, &ab2, &ab3, &tape_tp, &ds_tp, &dg_rows, &cx_rows);
 
     let out_dir = root.join("benchmarks/results");
     fs::create_dir_all(&out_dir).expect("failed to create benchmarks/results directory");
