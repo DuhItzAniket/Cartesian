@@ -9,6 +9,9 @@
 #   sources  no sorry, admit, native_decide or axiom declaration in any .lean file, comments and
 #            strings excluded; every library module is imported by the root module
 #   build    `lake build` succeeds without any warning
+#   kernel   the Lean kernel accepts every declaration again when the compiled modules are replayed
+#            (`leanchecker`, part of the toolchain); a declaration that metaprogramming adds without
+#            a kernel check passes the other stages
 #   axioms   every constant of the project depends on propext, Classical.choice and Quot.sound
 #            only, and the key theorems exist (engines/axioma/AxiomAudit.lean)
 #   checker  acceptance tests of the axioma-check executable
@@ -101,6 +104,16 @@ stage_build() {
   tail -n 1 <<<"$log"
 }
 
+stage_kernel() {
+  local log status=0
+  log="$(cd "$1" && lake env leanchecker --verbose Axioma Main 2>&1)" || status=$?
+  if [[ $status -ne 0 ]] || ! grep -q '^replaying Main$' <<<"$log"; then
+    grep -v '^replaying' <<<"$log"
+    return 1
+  fi
+  echo "$(grep -c '^replaying' <<<"$log") modules replayed"
+}
+
 stage_axioms() {
   local log status=0
   log="$(cd "$1" && lake env lean AxiomAudit.lean 2>&1)" || status=$?
@@ -113,12 +126,13 @@ stage_checker() {
   python3 "$1/tests/test_axioma_check.py" 2>&1
 }
 
-STAGES=(sources build axioms checker)
+STAGES=(sources build kernel axioms checker)
 declare -a FAILED
 declare -A REPORT
 
 # Text that shows that a stage failed because of a defect, not because it could not run.
-declare -A EVIDENCE=([sources]='\.lean:' [build]='declaration uses' [axioms]='AXIOM_AUDIT: ')
+declare -A EVIDENCE=([sources]='\.lean:' [build]='declaration uses'
+  [kernel]='leanchecker found a problem' [axioms]='AXIOM_AUDIT: ')
 
 # Runs the stages named after the directory. Sets FAILED to those that fail and REPORT to their
 # output.
@@ -168,9 +182,11 @@ self_test() {
   }
 
   expect() {
-    local name="$1" file="$2" expected="$3" stage
+    local name="$1" file="$2" expected="$3" stage stages=(sources build axioms)
+    # The replay is slow, so it runs only where it matters and in the two controls.
+    [[ -z "$expected" || "$expected" == *kernel* ]] && stages=(sources build kernel axioms)
     echo "Injected: $name ($file)"
-    run_stages "$copy" sources build axioms
+    run_stages "$copy" "${stages[@]}"
     for stage in $expected; do
       if [[ " ${FAILED[*]-} " != *" $stage "* ]]; then
         echo "  SELF-TEST ERROR: stage '$stage' did not catch: $name"
@@ -230,6 +246,19 @@ theorem selfTest : (1 : Nat) = 2 := hole%
 LEAN
   sed -i.bak '1i import Axioma.SelfTest' "$copy/Axioma.lean"
   expect "sorryAx under an assembled name" Axioma/SelfTest.lean "build axioms"
+
+  fresh_copy
+  cat >"$copy/Axioma/SelfTest.lean" <<'LEAN'
+import Lean
+open Lean Elab Command
+set_option debug.skipKernelTC true in
+run_cmd liftCoreM do
+  addDecl <| .thmDecl {
+    name := `selfTest, levelParams := []
+    type := mkNatEq (mkNatLit 1) (mkNatLit 2), value := mkConst ``True.intro }
+LEAN
+  sed -i.bak '1i import Axioma.SelfTest' "$copy/Axioma.lean"
+  expect "ill-typed proof hidden from the kernel" Axioma/SelfTest.lean "kernel"
 
   fresh_copy
   echo 'theorem selfTest : (1 : Nat) = 1 := rfl' >"$copy/Axioma/SelfTest.lean"

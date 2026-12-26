@@ -6,8 +6,10 @@ import Lean
   Axiom audit, run by `scripts/verify_lean.sh` with `lake env lean AxiomAudit.lean`.
 
   Every constant declared in a module of this project (`Axioma`, `Axioma.*`, `Main`) is examined,
-  whatever its namespace. The audit fails if one of them is itself an axiom, if its proof or definition depends on an axiom outside the three standard ones, if its
-  compiled code is replaced by an attribute, or if a key theorem is missing.
+  whatever its namespace. The audit fails if one of them is itself an axiom, if its proof or
+  definition depends on an axiom outside the three standard ones, if its compiled code is replaced
+  by an attribute, or if a key theorem is missing. It trusts that the kernel has accepted every
+  constant; the `kernel` stage of the script checks that separately.
 -/
 
 open Lean Elab Command
