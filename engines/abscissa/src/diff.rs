@@ -6,10 +6,12 @@ use crate::egraph::simplify_numeric;
 
 /// Symbolic partial derivative ∂expr / ∂var.
 ///
-/// The result is the derivative wherever `expr` is differentiable. At the kinks of `abs`, `min`
-/// and `max` it evaluates to NaN, because the branch is selected by the factor
-/// `(a - b) / abs(a - b)`; forward-mode AD (`Tape::eval_dual`) returns a one-sided derivative
-/// there instead. Constants are combined in `f64` by `simplify_numeric`.
+/// The result equals the derivative wherever it is defined. It evaluates to NaN where the argument
+/// of `abs` is 0 and where the two operands of `min` or `max` are equal, because the branch is
+/// selected by the factor `(a - b) / abs(a - b)`. This includes points where `expr` happens to be
+/// differentiable, such as `max(x^2, 0)` at 0. Forward-mode AD (`Tape::eval_dual`) returns the
+/// derivative of one operand there instead. Constants are combined in `f64` by
+/// `simplify_numeric`.
 pub fn differentiate(expr: &Expr, var: &str) -> Expr {
     let raw = match expr {
         Expr::Num(_) => Expr::num(0.0),
@@ -188,6 +190,9 @@ mod tests {
         }
         let kink = differentiate(&parse_expr("max(x, 0)").unwrap(), "x");
         assert!(at(&kink, 0.0).is_nan());
+        // Undefined at every tie, also where the function is differentiable.
+        let smooth_tie = differentiate(&parse_expr("max(x^2, 0)").unwrap(), "x");
+        assert!(at(&smooth_tie, 0.0).is_nan());
     }
 
     #[test]

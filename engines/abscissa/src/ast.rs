@@ -41,7 +41,8 @@ impl fmt::Display for FormatError {
 
 impl std::error::Error for FormatError {}
 
-/// True for names that the infix parser reads as one variable token.
+/// True for names that the infix parser reads as one name token. `pi` and `PI` are such names, but
+/// the parser turns them into the constant, so it never produces variables with these names.
 pub fn is_identifier(name: &str) -> bool {
     let mut chars = name.chars();
     matches!(chars.next(), Some(c) if c.is_ascii_alphabetic() || c == '_')
@@ -465,6 +466,8 @@ impl Expr {
                 Some((m, e)) => {
                     let _ = write!(out, "{} \\times 10^{{{}}}", m, e);
                 }
+                // `-0.0` equals `0.0` here and must not print a sign.
+                None if *v == 0.0 => out.push('0'),
                 None => {
                     let _ = write!(out, "{}", v);
                 }
@@ -589,13 +592,17 @@ fn latex_scientific(v: f64) -> Option<(String, String)> {
 }
 
 /// Infix form accepted by `parse_expr`, which reads back the identical tree for every
-/// expression with finite constants and identifier variable names. Negative constants are always
+/// expression with finite constants and identifier variable names other than `pi` and `PI`, which
+/// the parser reads as the constant. Negative constants are always
 /// parenthesised: `-3 ^ 2` would otherwise be read as `-(3 ^ 2)`.
 impl fmt::Display for Expr {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Expr::Num(v) => {
-                if *v < 0.0 {
+                if *v == 0.0 {
+                    // `Expr::Num(-0.0)` equals `Expr::Num(0.0)`; its sign would be read as `neg`.
+                    write!(f, "0")
+                } else if *v < 0.0 {
                     write!(f, "({})", v)
                 } else {
                     write!(f, "{}", v)
@@ -663,6 +670,10 @@ mod tests {
         let neg_base = Expr::pow(Expr::num(-3.0), Expr::var("x"));
         assert_eq!(neg_base.to_string(), "((-3) ^ x)");
         assert_eq!(parse_expr("-3 ^ 2").unwrap(), Expr::neg(Expr::pow(Expr::int(3), Expr::int(2))));
+        // A negative zero that bypassed `Expr::num` equals zero and prints like it.
+        let zero_base = Expr::pow(Expr::Num(-0.0), Expr::var("x"));
+        assert_eq!(parse_expr(&zero_base.to_string()).as_ref(), Ok(&zero_base));
+        assert_eq!(parse_latex(&zero_base.to_latex().unwrap()).as_ref(), Ok(&zero_base));
         let mut rng = SplitMix64::new(11);
         for i in 0..20_000 {
             let e = random_tree(&mut rng, i % 5);
