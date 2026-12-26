@@ -6,12 +6,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.7.0-alpha] — 2026-12-25
+
+Seventh alpha milestone completing Wave 15 (`#57`–`#59`), closing Issues `#12`, `#17`, `#18` and Milestones **M5 & M7** (17/18 total issues completed; sole remaining open issue `#15` Phase 7 64.82M Prover Colab run): 13-theorem `Interval.lean`, multi-orbit Schwarzschild precession & Shapiro gravitational time-delay, Rust 10-shard `19.6k/s` dataset exporter with 100% 292-vocab Python parity, 4-thread `106.03 tok/s` / `82.10 tok/s` INT8 C++23 runtime, Phase 7 64.82M Prover Colab, self-contained `2.30 MB` Linux workstation release bundle, and 20-page camera-ready **Paper v0.7.0 PDF**.
+
+### Added
+- **13-Theorem `Interval.lean`, Multi-Orbit GR Precession & Shapiro Delay, and Rust 10-Shard Exporter ([#57](https://github.com/DuhItzAniket/Cartesian/pull/57), `0f6e317`):**
+  - Added 8 zero-`sorry` theorems to `engines/axioma/Axioma/Interval.lean` (`subbox_mem`, `subbox_excludes_zero`, `sq_nonneg_lo`, `sq_sound`, `abs_nonneg_lo`, `abs_sound`, `min_sound`, `max_sound`; 38/38 Lake jobs).
+  - Added multi-orbit Schwarzschild precession (`1.92%` vs 1PN at `a=250M`, spread `2.57e-12 rad`, norm drift `8.22e-14`) and Shapiro gravitational time-delay (`17.81M / 14.49M / 11.52M` for `b=25,50,100M`) in `engines/spissitude/`.
+  - Added `--shards K --out-dir` to `cartesian-cli export-dataset` (`100k` records across 10 shards at `19,636.63 samples/s`, `1,000/1,000` 292-vocab Python parity, 31/31 Rust tests) and `benchmarks/results/wave15_formal_gr_sharding_bench.json`.
+- **4-Thread `std::thread` INT8 C++23 Runtime (`106 tok/s`), 64.82M Prover Colab & Standalone Workstation Packager ([#58](https://github.com/DuhItzAniket/Cartesian/pull/58), `4d81950`):**
+  - Added portable `std::thread` `RowThreadPool` in `engines/implicate-rt/` delivering bit-exact 1T-vs-4T (`|Δlogit| = 0.0`) INT8 KV-Cache decoding at `226.35 ms` (`106.03 tok/s`, `43.6×` vs uncached) on 35.28M `cartesia_v2_l4.ctsn` and `280.16 ms` (`82.10 tok/s`, `40.1×`) on 46.29M `cartesia_physics_45m_l4.ctsn`, plus 4T `B=3` beam in `497.97 ms` / `555.14 ms`.
+  - Added Phase 7 `research-ai/configs/implicate_v2_prover_65m.yaml` (`64,815,360` params) and `07_l4_implicate_v2_prover_65m.ipynb` (Drive `1W2ehrBRTSr8Y57bB2BLxT1pUQvvLAesc`).
+  - Added `scripts/package_workstation.sh` packaging the self-contained `2.30 MB` `cartesian-workstation-v0.7.0-linux-x86_64.tar.gz` (17/17 SHA-256, 4/4 HTTP 200 REST endpoints, Drive `1lwgo1lsOp1ax7tUAzAABIy6fPdi_H2ny`) and `benchmarks/results/wave15_mt_int8_workstation_bench.json`.
+- **Paper `v0.7.0` Compiled 20-Page PDF, arXiv Bundle & Final Release Polish (Wave 15C, PR #59):**
+  - Refreshed Figures 7 & 8 (`paper/figures/{fig7,fig8}.svg`), updated `paper/cartesian_paper.tex`, `paper/build_pdf.sh`, and `scripts/reproduce_paper.sh`, compiled 20-page `cartesian_paper.pdf` (Drive `1WgdFusEoZ1ms_SDtEfHssST03NvjVYMf`) + `cartesian_arxiv_v070.tar.gz` (Drive `18yXD43P42Fx_mRgfqUpQNWBufmsEUxuQ`), and synchronized `README.md`, `ROADMAP.md`, `docs/RESEARCH_LOG.md`, and `paper/ARTIFACT_CHECKLIST.md`.
+
+---
+
 ## [0.6.0-alpha] — 2026-12-25
 
 Sixth alpha milestone completing Wave 14 (`#56`) and **Phase 6 (`#14`, 46.29M `Implicate-v1` Physics & Multi-Task Discovery)** alongside the updated 19-page camera-ready **Paper v0.6.0 PDF** and arXiv bundle.
 
 ### Added
-- **Completed 46.29M Phase 6 Physics & Multi-Task Discovery L4 Run (`l4_implicate_physics_45m`, Wave 14, PR #56):**
+- **Completed 46.29M Phase 6 Physics & Multi-Task Discovery L4 Run (`l4_implicate_physics_45m`, [#56](https://github.com/DuhItzAniket/Cartesian/pull/56), `b4b38ef`):**
   - Added `benchmarks/results/l4_physics_45m_{snapshot,eval_report,neural_lm_ablation,rt_bench}.json`: full 50-checkpoint trajectory (`46,286,336` params, `best_val_loss = 0.3892` at step 24,500, `train_loss = 0.3659`, train–val gap `0.023`, `val tok_acc = 88.19%`, `100.0%` grammar validity).
   - Multi-system held-out beam (`B=3, N=66`): `100.0%` valid ASTs and `86.93%` overall overlap (`harmonic_oscillator 94.44%`, `nonlinear_pendulum 94.37%`, `pde_burgers 92.19%`, `anharmonic_oscillator 88.43%`, `pde_wave 81.82%`, `pde_heat 76.14%`, `implicit_2d 96.15%`); 64-sample Neural+LM raises high-precision `43.75% -> 78.12%` (`+34.37 pp`, `2,240×` median RMSE drop, `100.0%` post-LM on `explicit_1d` [`12,669×`] & `symbolic_diff`, `24/24` SR-Bench).
   - Verified real 46.29M `cartesia_physics_45m_l4.ctsn` (229 tensors, 177.15 MB, SHA-256 `f5a42a61...`, Drive `1ntUd68suZtq0chzxE_WKgDzGDxuUXnLd`) live in standalone C++23 `implicate-rt`: `3.93×` weight RAM (`177.14 -> 45.08 MB`), INT8 KV `553.62 ms` (`24.07 ms/tok` = `41.5 tok/s`, **`20.28×`** vs uncached, `2.26×` vs FP32 KV, `cos = 0.999993`), and `B=3` INT8 beam `861.84 ms` (`3.08×`, `valid_ast = 1`).

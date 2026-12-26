@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Single-command reproducibility driver for Project Cartesian (Paper v6, v0.5.0-alpha).
-# Executes C++23, Lean 4 (38/38 Lake jobs, 0 sorry), Rust (30/30), Wave 10-13 benchmarks,
+# Single-command reproducibility driver for Project Cartesian (Paper v0.7.0, v0.7.0-alpha).
+# Executes C++23, Lean 4 (38/38 Lake jobs, 0 sorry), Rust (31/31), Wave 10-15 benchmarks,
 # Python Implicate + AI Feynman-30 + Lean Proof Factory, 8/8 XML-valid SVGs, and Studio server.
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -13,7 +13,7 @@ trap 'rm -rf "$TMP_REPRO"' EXIT
 
 export PATH="$HOME/.elan/bin:$HOME/.cargo/bin:$PATH"
 
-echo "=== [1/5] C++23 Physics, Navier-Stokes & Implicate-RT (Release + CTest) ==="
+echo "=== [1/5] C++23 Physics, Relativity, Navier-Stokes & Implicate-RT (Release + CTest) ==="
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCARTESIAN_BUILD_TESTS=ON
 cmake --build build -j"$(nproc)"
 ctest --test-dir build --output-on-failure
@@ -54,7 +54,7 @@ for p in files:
 print(f"Verified zero sorry/admit across {len(files)} Lean 4 files.")
 PY
 
-echo "=== [3/5] Rust Engines (30/30), 6-Axis CLI, Implicit-1K & PDE Benchmarks ==="
+echo "=== [3/5] Rust Engines (31/31), 6-Axis CLI, Implicit-1K, GR & PDE Benchmarks ==="
 cargo test --workspace
 cargo run -p cartesian-cli
 cargo run --release -p ordinate --bin bench_affine > "$TMP_REPRO/affine.json"
@@ -62,9 +62,11 @@ cargo run --release -p ordinate --bin bench_implicit1k -- "$TMP_REPRO/implicit1k
 ./build/engines/applicate/bench_wave10 "$TMP_REPRO/wave10.json"
 ./build/engines/applicate/bench_wave12 "$TMP_REPRO/wave12.json" --affine-json "$TMP_REPRO/affine.json"
 ./build/engines/applicate/bench_pdebench_ood "$TMP_REPRO/wave13_pde.json" --implicit1k-json "$TMP_REPRO/implicit1k.json"
+./build/engines/spissitude/bench_wave15_gr "$TMP_REPRO/wave15_gr.json"
 python3 -m json.tool "$TMP_REPRO/wave10.json" > /dev/null
 python3 -m json.tool "$TMP_REPRO/wave12.json" > /dev/null
 python3 -m json.tool "$TMP_REPRO/wave13_pde.json" > /dev/null
+python3 -m json.tool "$TMP_REPRO/wave15_gr.json" > /dev/null
 
 echo "=== [4/5] Python Implicate, AI Feynman-30, Lean Proof Factory & 8/8 SVG Figures ==="
 python3 -m py_compile research-ai/cartesian_ai/*.py studio/server.py
@@ -89,4 +91,4 @@ echo "=== [5/5] Interactive 6-Lab Studio Syntax & Unified Workstation Server Sel
 node --check studio/app.js
 python3 studio/server.py --self-test
 
-echo "PASS: Project Cartesian Paper v6 reproducibility verification complete."
+echo "PASS: Project Cartesian Paper v0.7.0 reproducibility verification complete."
