@@ -725,9 +725,10 @@ pub enum RegionClass {
     /// Meromorphic on a neighbourhood of the rectangle, with a pole in it. `order` is the number
     /// of poles minus the number of zeros, with multiplicity; if `exact`, there are no zeros.
     Pole { order: u32, exact: bool },
-    /// The argument of some `ln`, `sqrt` or non-integer power is holomorphic on the rectangle and
-    /// takes values on the cut `(-∞, 0]` and on both sides of it. That subterm is discontinuous
-    /// there; the whole expression may still be continuous, as in `sqrt(z)^2`.
+    /// The argument of some `ln`, `sqrt` or power is holomorphic on the rectangle and takes values
+    /// on the cut `(-∞, 0]` and on both sides of it. For a power, the exponent is in addition
+    /// proved to be non-integer on the rectangle, or non-constant. That subterm is discontinuous
+    /// on the cut; the whole expression may still be continuous, as in `sqrt(z)^2`.
     BranchCut,
     /// The expression applies `abs`, `min` or `max`, which are not holomorphic operations.
     NonHolomorphic,
@@ -741,15 +742,21 @@ pub struct RegionReport {
     pub class: RegionClass,
     /// Enclosure of the function where it is defined; the whole plane near a pole.
     pub value: ComplexInterval,
+    /// Proved numbers of zeros, with multiplicity, of the numerator and the denominator of the
+    /// quotient as which the function was evaluated, if they had to be counted and could be.
+    /// Zeros common to both are included in both numbers.
+    pub counts: Option<(u32, u32)>,
 }
 
 /// Obstacle to treating a register as a quotient of two holomorphic functions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Obstacle {
-    /// The argument (register number) of a multivalued function may meet the cut.
-    Cut(u16),
+    /// The argument `arg` (register number) of a multivalued function may meet the cut. For a
+    /// power, `exponent` is the register of the exponent.
+    Cut { arg: u16, exponent: Option<u16> },
     NonHolomorphic,
-    /// A transcendental function of a quantity that may be unbounded.
+    /// A transcendental function of a quantity that may be unbounded, or a constant subterm that
+    /// may be undefined.
     Singular,
 }
 
@@ -808,11 +815,16 @@ impl Tape {
                     let fresh = ins.dst as u32 + 1;
                     match a.obstacle.or(b.obstacle) {
                         None if a.constant && b.constant => {
-                            let v = value_op(op, a.value(), b.value());
-                            Quotient { constant: true, ..Quotient::plain(v) }
+                            let (a, b) = (a.value(), b.value());
+                            let v = value_op(op, a, b);
+                            if constant_defined(op, a, b) {
+                                Quotient { constant: true, ..Quotient::plain(v) }
+                            } else {
+                                Quotient::blocked(v, Obstacle::Singular)
+                            }
                         }
                         Some(o) => Quotient::blocked(value_op(op, a.value(), b.value()), o),
-                        None => quotient_op(op, ins.src_a, a, b, fresh),
+                        None => quotient_op(op, (ins.src_a, ins.src_b), a, b, fresh),
                     }
                 }
             };
@@ -855,15 +867,27 @@ fn value_op(op: u8, a: ComplexInterval, b: ComplexInterval) -> ComplexInterval {
     }
 }
 
-/// The exponent, if it is a single real integer of moderate size.
-fn integer_exponent(e: ComplexInterval) -> Option<i64> {
-    let real = e.im == Interval::point(0.0) && e.re.lo == e.re.hi;
-    (real && e.re.lo.fract() == 0.0 && e.re.lo.abs() <= 1024.0).then_some(e.re.lo as i64)
+/// `true` if `op` is certainly defined for the constant operands `a` and `b`.
+fn constant_defined(op: u8, a: ComplexInterval, b: ComplexInterval) -> bool {
+    match op {
+        5 => !b.contains_zero(),
+        6 => !a.contains_zero() || integer_exponent(b).is_some_and(|n| n >= 0),
+        13 => !a.contains_zero(),
+        _ => true,
+    }
 }
 
-/// One operation on quotients without obstacles. `src` is the register number of `a`; `fresh`
-/// identifies a new denominator.
-fn quotient_op(op: u8, src: u16, mut a: Quotient, b: Quotient, fresh: u32) -> Quotient {
+/// The exponent, if it is a single real integer that `f64` represents without gaps.
+fn integer_exponent(e: ComplexInterval) -> Option<i64> {
+    let real = e.im == Interval::point(0.0) && e.re.lo == e.re.hi;
+    (real && e.re.lo.fract() == 0.0 && e.re.lo.abs() <= 9_007_199_254_740_992.0).then_some(e.re.lo as i64)
+}
+
+/// One operation on quotients without obstacles. `src` holds the register numbers of `a` and `b`;
+/// `fresh` identifies a new denominator.
+fn quotient_op(op: u8, src: (u16, u16), mut a: Quotient, b: Quotient, fresh: u32) -> Quotient {
+    // `c^w` with a constant `c` other than zero is `exp(w ln c)`, which has no cut.
+    let fixed_base = op == 6 && a.constant && !a.value().contains_zero();
     a.constant = false;
     let with_den = |num: ComplexInterval, den: ComplexInterval, trivial: bool| {
         if trivial { Quotient::plain(num) } else { Quotient { num, den, den_id: fresh, ..a } }
@@ -916,8 +940,9 @@ fn quotient_op(op: u8, src: u16, mut a: Quotient, b: Quotient, fresh: u32) -> Qu
             let binary = op == 6;
             if !a.is_holomorphic() || (binary && !b.is_holomorphic()) {
                 Quotient::blocked(v, Obstacle::Singular)
-            } else if matches!(op, 6 | 13 | 14) && a.value().meets_cut() {
-                Quotient::blocked(v, Obstacle::Cut(src))
+            } else if matches!(op, 6 | 13 | 14) && !fixed_base && a.value().meets_cut() {
+                let exponent = binary.then_some(src.1);
+                Quotient::blocked(v, Obstacle::Cut { arg: src.0, exponent })
             } else {
                 Quotient::plain(v)
             }
@@ -969,7 +994,9 @@ fn winding_pair(tape: &Tape, rect: ComplexInterval, reg: usize) -> Option<(i64, 
                 total[1] = total[1].add(d);
                 continue;
             }
-            let mid = c(0.5 * p.re + 0.5 * q.re, 0.5 * p.im + 0.5 * q.im);
+            // The coordinate shared by both ends must stay exact, which halving a subnormal is not.
+            let halfway = |s: f64, t: f64| if s == t { s } else { 0.5 * s + 0.5 * t };
+            let mid = c(halfway(p.re, q.re), halfway(p.im, q.im));
             if mid == p || mid == q {
                 return None;
             }
@@ -1010,6 +1037,21 @@ fn crosses_cut(tape: &Tape, rect: ComplexInterval, reg: usize) -> bool {
     seen[0] && seen[1]
 }
 
+/// Jumps of `a^w` across the cut of `a` are by the factor `exp(2πi w)`, which is 1 exactly for an
+/// integer `w`. `true` only if the holomorphic exponent `reg` takes no integer value on the
+/// rectangle, or is not constant there, so that its integer values are isolated.
+fn exponent_causes_jump(tape: &Tape, rect: ComplexInterval, reg: usize) -> bool {
+    let at = |z: ComplexInterval| tape.eval_quotients(&[z])[reg].value();
+    let w = at(rect);
+    if !w.im.contains_zero() || w.re.lo.ceil() > w.re.hi {
+        return true;
+    }
+    let a = at(ComplexInterval::point(Complex64::new(rect.re.lo, rect.im.lo)));
+    let b = at(ComplexInterval::point(Complex64::new(rect.re.hi, rect.im.hi)));
+    let disjoint = |p: Interval, q: Interval| p.hi < q.lo || q.hi < p.lo;
+    disjoint(a.re, b.re) || disjoint(a.im, b.im)
+}
+
 /// Classify a function of one complex variable on a closed rectangle. Every answer other than
 /// [`RegionClass::Unresolved`] is a proved statement; see [`RegionClass`].
 ///
@@ -1025,27 +1067,34 @@ pub fn classify_region(tape: &Tape, rect: ComplexInterval) -> RegionReport {
     assert!(rect.is_bounded(), "classify_region needs a bounded rectangle");
     let out = tape.output_reg as usize;
     let q = tape.eval_quotients(&[rect])[out];
+    let mut counts = None;
     let class = match q.obstacle {
         Some(Obstacle::NonHolomorphic) => RegionClass::NonHolomorphic,
-        Some(Obstacle::Cut(reg)) if crosses_cut(tape, rect, reg as usize) => RegionClass::BranchCut,
+        Some(Obstacle::Cut { arg, exponent })
+            if exponent.is_none_or(|e| exponent_causes_jump(tape, rect, e as usize))
+                && crosses_cut(tape, rect, arg as usize) =>
+        {
+            RegionClass::BranchCut
+        }
         Some(_) => RegionClass::Unresolved,
         None => {
             let holomorphic = q.is_holomorphic();
             if holomorphic && !q.num.contains_zero() {
                 RegionClass::Holomorphic { zeros: Some(0) }
             } else {
-                match winding_pair(tape, rect, out) {
-                    Some((n, 0)) => RegionClass::Holomorphic { zeros: u32::try_from(n).ok() },
-                    Some((n, d)) if d > n => {
-                        RegionClass::Pole { order: (d - n) as u32, exact: n == 0 }
-                    }
+                // Both functions are holomorphic, so neither count can be negative.
+                counts = winding_pair(tape, rect, out)
+                    .and_then(|(n, d)| Some((u32::try_from(n).ok()?, u32::try_from(d).ok()?)));
+                match counts {
+                    Some((n, 0)) => RegionClass::Holomorphic { zeros: Some(n) },
+                    Some((n, d)) if d > n => RegionClass::Pole { order: d - n, exact: n == 0 },
                     _ if holomorphic => RegionClass::Holomorphic { zeros: None },
                     _ => RegionClass::Unresolved,
                 }
             }
         }
     };
-    RegionReport { class, value: q.value() }
+    RegionReport { class, value: q.value(), counts }
 }
 
 #[cfg(test)]
@@ -1202,8 +1251,33 @@ mod tests {
         // A multivalued function of a constant is a constant.
         assert_eq!(classify("z - sqrt(-1)", (-0.5, 0.6), (0.5, 1.6)), Holomorphic { zeros: Some(1) });
         assert_eq!(classify("abs(z) - 1", (0.0, 2.0), (0.0, 1.0)), NonHolomorphic);
-        // An integer exponent has no cut.
+        // An integer exponent has no cut, however large.
         assert_eq!(classify("z^-1", (-2.0, -1.0), (-0.3, 0.4)), Holomorphic { zeros: Some(0) });
+        assert_eq!(classify("z^2000", (-1.0, -0.9), (-0.001, 0.002)), Holomorphic { zeros: Some(0) });
+        // The exponent equals 2 in exact arithmetic, but its enclosure is not a point: a cut must
+        // not be claimed.
+        assert_eq!(classify("z^(0.1 * 20)", (-2.0, -1.0), (-0.3, 0.4)), Unresolved);
+        assert_eq!(classify("z^(z - z + 2)", (-2.0, -1.0), (-0.3, 0.4)), Unresolved);
+        // Powers of a constant are entire; no logarithm of zero is defined.
+        assert_eq!(classify("(0 - 2)^z", (0.0, 1.0), (0.0, 1.0)), Holomorphic { zeros: Some(0) });
+        assert_eq!(classify("0^z", (1.0, 2.0), (0.0, 1.0)), Unresolved);
+    }
+
+    #[test]
+    fn undefined_constants_are_not_called_holomorphic() {
+        for src in ["z + 1 / 0", "z + ln(0)", "z + 0 / 0", "z^(0 / 0)", "z + 0^-1", "z * ln(1 - 1)"] {
+            assert_eq!(classify(src, (0.5, 1.0), (0.5, 1.0)), RegionClass::Unresolved, "{}", src);
+        }
+        assert_eq!(classify("z + 0^2 + 1 / 4", (0.5, 1.0), (0.5, 1.0)), RegionClass::Holomorphic { zeros: Some(0) });
+    }
+
+    #[test]
+    fn counts_include_common_zeros() {
+        let tape = Tape::compile(&parse_expr("sin(z) / z^2 * (z - 0.3) / (z - 0.32)").unwrap(), &["z"]);
+        let r = classify_region(&tape, rect((-1.0, 1.1), (-1.0, 1.05)));
+        assert_eq!((r.class, r.counts), (RegionClass::Pole { order: 1, exact: false }, Some((2, 3))));
+        let r = classify_region(&tape, rect((-0.1, 0.12), (-0.1, 0.1)));
+        assert_eq!((r.class, r.counts), (RegionClass::Pole { order: 1, exact: false }, Some((1, 2))));
     }
 
     #[test]

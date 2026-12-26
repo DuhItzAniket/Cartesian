@@ -4,6 +4,7 @@
 use abscissa::complex::{Complex64, ComplexInterval, RegionClass, classify_region};
 use abscissa::{Expr, Interval, SplitMix64, Tape, UnaryOp};
 use ordinate::exact::{Ball, pi};
+use ordinate::{ComplexCell, locate_singularities};
 
 /// Complex number with multiple-precision components.
 #[derive(Clone)]
@@ -245,4 +246,46 @@ fn counts_agree_with_prescribed_zeros_and_poles() {
     }
     println!("{} functions: {} holomorphic, {} with poles, {} undecided", total, resolved[0], resolved[1], resolved[2]);
     assert!(resolved[0] > total / 4 && resolved[1] > total / 10);
+}
+
+#[test]
+fn located_regions_cover_every_zero_and_pole() {
+    // Dyadic roots, so that containment in the closed cells is exact. A simple pole times a common
+    // zero makes the count inexact, and nearby pairs of a zero and a pole cancel at low depth.
+    let mut rng = SplitMix64::new(0xC07E2);
+    let z = Expr::var("z");
+    let (mut points, mut in_candidates) = (0, 0);
+    for case in 0..cases(1200) {
+        let mut root = || rng.gen_range_i64(-60, 60) as f64 / 64.0;
+        let common = root();
+        let pair = root();
+        let zeros = [common, pair, root()];
+        let poles = [common, common, pair + 1.0 / 64.0, root()];
+        let product = |roots: &[f64]| {
+            roots.iter().fold(Expr::int(1), |acc, &a| Expr::mul(acc, Expr::sub(z.clone(), Expr::num(a))))
+        };
+        let expr = Expr::div(product(&zeros), product(&poles));
+        let tape = Tape::compile(&expr, &["z"]);
+        let map = locate_singularities(&tape, (-1.0, 1.125), (-1.0, 1.0625), (case % 6) as u32);
+        for &p in zeros.iter().chain(&poles) {
+            let order = zeros.iter().filter(|&&q| q == p).count() as i64
+                - poles.iter().filter(|&&q| q == p).count() as i64;
+            if order == 0 {
+                continue; // removable
+            }
+            let at = Complex64::new(p, 0.0);
+            let hit = map.candidates.iter().any(|c| c.enclosure.contains(at));
+            let rest = |cells: &[ComplexCell]| cells.iter().any(|c| c.contains(at));
+            points += 1;
+            in_candidates += hit as usize;
+            assert!(hit || rest(&map.unresolved), "{} at depth {}: {} is not covered by {:?}", expr, case % 6, p, map);
+        }
+        // An exact candidate holds exactly the stated number of zeros or poles.
+        for c in map.candidates.iter().filter(|c| c.exact) {
+            let count = |roots: &[f64]| roots.iter().filter(|&&a| c.enclosure.contains(Complex64::new(a, 0.0))).count();
+            assert_eq!(count(&zeros) as i32 - count(&poles) as i32, c.multiplicity, "{:?} for {}", c, expr);
+        }
+    }
+    println!("{} points covered, {} of them by candidates", points, in_candidates);
+    assert!(in_candidates * 2 > points);
 }

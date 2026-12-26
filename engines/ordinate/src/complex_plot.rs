@@ -9,17 +9,18 @@
 //! `abscissa::complex::classify_region`. A candidate states the number of zeros minus poles in the
 //! rectangle `enclosure` and, if marked `exact`, that only one kind is present; this is proved
 //! under the floating-point assumptions stated in `abscissa::tape`. The position `re`, `im` is a
-//! numerical refinement; only its membership in the enclosure is guaranteed. The union of the candidate enclosures,
-//! `branch_cells` and `unresolved` contains every zero, every pole and every point where a
-//! multivalued subterm meets its cut, inside the viewport. Regions in `unresolved` are the honest
-//! remainder: nothing is claimed about them. Essential singularities, zeros lying on a branch cut,
-//! and functions using `abs`, `min` or `max` always end up there.
+//! numerical refinement; only its membership in the enclosure is guaranteed. The union of the
+//! candidate enclosures, `branch_cells` and `unresolved` contains every zero, every pole and every
+//! point where a multivalued subterm meets its cut, inside the viewport. Regions in `unresolved`
+//! are the remainder: nothing is claimed about them. Essential singularities, and functions using
+//! `abs`, `min` or `max`, end up there. A zero lying on a branch cut is covered by `branch_cells`
+//! or `unresolved` and does not appear as a candidate.
 //!
 //! The pixel values are ordinary floating-point evaluations.
 
 use std::f64::consts::{LN_2, PI};
 
-use abscissa::complex::{ComplexInterval, RegionClass, classify_region};
+use abscissa::complex::{ComplexInterval, RegionClass, RegionReport, classify_region};
 use abscissa::{Complex64, Interval, Tape};
 
 /// Single evaluated pixel of a complex domain-coloring plot.
@@ -204,15 +205,19 @@ struct Content {
     kind: SingularityKind,
     count: u32,
     exact: bool,
+    /// Zeros of numerator and denominator. Comparing these, and not only their difference, shows
+    /// whether a smaller region has lost a zero together with a pole.
+    counts: Option<(u32, u32)>,
 }
 
-fn content_of(class: RegionClass) -> Option<Content> {
-    match class {
+fn content_of(report: &RegionReport) -> Option<Content> {
+    let counts = report.counts;
+    match report.class {
         RegionClass::Holomorphic { zeros: Some(count) } if count > 0 => {
-            Some(Content { kind: SingularityKind::Zero, count, exact: true })
+            Some(Content { kind: SingularityKind::Zero, count, exact: true, counts })
         }
         RegionClass::Pole { order, exact } => {
-            Some(Content { kind: SingularityKind::Pole, count: order, exact })
+            Some(Content { kind: SingularityKind::Pole, count: order, exact, counts })
         }
         _ => None,
     }
@@ -226,9 +231,9 @@ struct Search<'a> {
 }
 
 impl Search<'_> {
-    fn classify(&mut self, cell: &ComplexCell) -> RegionClass {
+    fn classify(&mut self, cell: &ComplexCell) -> RegionReport {
         self.budget = self.budget.saturating_sub(1);
-        classify_region(self.tape, cell.rect()).class
+        classify_region(self.tape, cell.rect())
     }
 
     /// Candidate for a cell with known content, with the enclosure reduced to a small square
@@ -243,7 +248,7 @@ impl Search<'_> {
                 let square = ComplexCell { re0: z.re - r, re1: z.re + r, im0: z.im - r, im1: z.im + r };
                 if square.re0 < square.re1
                     && square.im0 < square.im1
-                    && content_of(self.classify(&square)) == Some(content)
+                    && content_of(&self.classify(&square)) == Some(content)
                 {
                     enclosure = square;
                     break;
@@ -263,8 +268,9 @@ impl Search<'_> {
     }
 
     fn explore(&mut self, cell: ComplexCell, depth: u32) {
-        let class = self.classify(&cell);
-        let content = content_of(class);
+        let report = self.classify(&cell);
+        let content = content_of(&report);
+        let class = report.class;
         match class {
             RegionClass::Holomorphic { zeros: Some(0) } => return,
             // These operations are not holomorphic on any smaller region either.
@@ -276,7 +282,7 @@ impl Search<'_> {
         }
         // A single point is final once Newton's method finds it; otherwise a smaller cell provides a
         // better starting point.
-        if let Some(single @ Content { kind, count: 1, exact: true }) = content {
+        if let Some(single @ Content { kind, count: 1, exact: true, .. }) = content {
             if refine(self.tape, &cell, kind, 1).is_some() {
                 let c = self.candidate(cell, single);
                 self.out.candidates.push(c);
@@ -337,11 +343,11 @@ impl Search<'_> {
                     im0: hull.im0 - 0.29 * h,
                     im1: hull.im1 + 0.41 * h,
                 };
-                let class = self.classify(&grown);
-                if class == (RegionClass::Holomorphic { zeros: Some(0) }) {
+                let report = self.classify(&grown);
+                if report.class == (RegionClass::Holomorphic { zeros: Some(0) }) {
                     continue;
                 }
-                if let Some(content) = content_of(class) {
+                if let Some(content) = content_of(&report) {
                     let c = self.candidate(grown, content);
                     // Points of the enlarged box that were already found are not counted again.
                     let known = self.out.candidates.iter().any(|o| o.enclosure.touches(&c.enclosure));
@@ -552,6 +558,29 @@ mod tests {
         let m = locate("(z - 0.3) * (z - 0.3000001)", 2.0, 4);
         assert_eq!(m.candidates.iter().map(|c| c.multiplicity).sum::<i32>(), 2);
         assert!(m.unresolved.is_empty());
+    }
+
+    #[test]
+    fn every_zero_and_pole_is_covered_at_any_depth() {
+        // The cancelling pair must not be lost when the enclosure of the pole at 0 is reduced.
+        for (src, points) in [
+            ("sin(z) / z^2 * (z - 0.3) / (z - 0.32)", vec![0.0, 0.3, 0.32]),
+            ("sin(z) / z^2 * (z - 0.1) / (z - 0.11)", vec![0.0, 0.1, 0.11]),
+            ("(z - 0.5) / (z - 0.52) / (z + 0.5)", vec![0.5, 0.52, -0.5]),
+            ("sqrt(z) * (z + 0.7)", vec![0.0, -0.7]),
+        ] {
+            let tape = Tape::compile(&parse_expr(src).unwrap(), &["z"]);
+            for depth in 0..6 {
+                let m = locate_singularities(&tape, (-1.0, 1.1), (-1.0, 1.05), depth);
+                for &p in &points {
+                    // The points are decimal numbers, so test a neighbour on either side as well.
+                    let near = |c: &ComplexCell| c.re0 - 1e-12 <= p && p <= c.re1 + 1e-12 && c.im0 <= 0.0 && 0.0 <= c.im1;
+                    let covered = m.candidates.iter().any(|c| near(&c.enclosure))
+                        || m.branch_cells.iter().chain(&m.unresolved).any(near);
+                    assert!(covered, "{} at depth {}: {} is lost in {:?}", src, depth, p, m);
+                }
+            }
+        }
     }
 
     #[test]
