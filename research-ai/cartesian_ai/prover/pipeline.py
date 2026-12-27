@@ -240,7 +240,7 @@ def stage_calibrate(run: Run) -> dict[str, Any]:
     place = run.out / "calibration"
     shutil.rmtree(place, ignore_errors=True)
     small = replace(
-        cfg, seed=cfg.seed + 1000, train_theories=40 * run.workers, val_theories=6, test_theories=6,
+        cfg, seed=cfg.seed + 1000, train_theories=40 * run.workers, val_theories=12, test_theories=6,
         a_items=0, b_items=0, false_items=2,
     )  # fmt: skip
     meta = prover_data.build_corpus(small, place / "corpus", run.workers, log=lambda _: None)
@@ -253,17 +253,18 @@ def stage_calibrate(run: Run) -> dict[str, Any]:
     given = run.trainer.steps()
     steps = clamp_steps(rate) if given is None else given
 
-    tiers = {t: load_theories(place / "corpus", t) for t in ("val_defs", "C_defs", "F_false")} | {"D_tip": ()}
+    # Only validation theorems are searched: test functions are simple and recur under every seed.
+    tiers = {t: load_theories(place / "corpus", t) for t in ("val_defs", "F_false")} | {"C_defs": (), "D_tip": ()}
     setup = Setup(symbolic["counts"], symbolic["linear"], dict.fromkeys(prover_bench.TUNING, 0.1), (str(checkpoint),), run.trainer.network)  # fmt: skip
     per_call: dict[str, float] = {}
     results = []
     for method in ("size", "linear", "neural"):
-        jobs = call_jobs(tiers, "val_defs", method) + call_jobs(tiers, "C_defs", method)
+        jobs = call_jobs(tiers, "val_defs", method)
         done, seconds = _timed(run, jobs, setup, tiers, place / f"{method}.jsonl")
         results += done
         per_call[method] = seconds / sum(len(job.theorems) for job in jobs)
-    chosen = [t.id for theory in tiers["C_defs"] for t in theory.theorems][: 2 * run.workers]
-    jobs = [prover_bench.Job("4s", "C_defs", prover_bench.AUTO_METHODS, (t,)) for t in chosen]
+    chosen = [t.id for theory in tiers["val_defs"] for t in theory.theorems][: 2 * run.workers]
+    jobs = [prover_bench.Job("4s", "val_defs", prover_bench.AUTO_METHODS, (t,)) for t in chosen]
     done, seconds = _timed(run, jobs, setup, tiers, place / "auto.jsonl")
     per_auto = seconds / len(jobs)
     results += done
@@ -504,13 +505,14 @@ def expert_round(run: Run, corpus: Path, checkpoint: Path, place: Path, number: 
     path = place / f"expert{number}.jsonl"
     results = run_jobs(jobs, setup, {"train": theories}, path, sha256(checkpoint), run.workers, log=run.log)
 
-    held = prover_data.held_out(corpus).statements
+    held = prover_data.held_out(corpus)
+    functions = {theory.id: theory.funs for theory in theories}
     canon = {theory.id: keys.skeletons(theory.funs) for theory in theories}
     arity = {theory.id: arities(theory.funs) for theory in theories}
     records, dropped = [], 0
     for record in (r for result in results for r in result["states"]):
         goal = goal_from_json(record["goal"], arity[record["theory"]])
-        if held.intersection(keys.goal_keys(goal, canon[record["theory"]])):
+        if prover_data.gives_away(goal, functions[record["theory"]], canon[record["theory"]], held):
             dropped += 1
         else:
             records.append(json.dumps(record, separators=(",", ":")) + "\n")
@@ -631,12 +633,12 @@ def similarity(corpus: Path, tiers: prover_bench.Tiers) -> dict[str, tuple[bool,
         tokens = shape.split()
         return frozenset(" ".join(p) for p in pairwise(tokens))
 
-    shapes = {keys.shape(t, theory.funs) for theory in load_theories(corpus, "train") for t in theory.theorems}
+    shapes = {keys.shape_text(t, theory.funs) for theory in load_theories(corpus, "train") for t in theory.theorems}
     training = [pairs(s) for s in shapes]
     found = {}
     for theory in tiers[stats.PRIMARY_TIER]:
         for t in theory.theorems:
-            shape = keys.shape(t, theory.funs)
+            shape = keys.shape_text(t, theory.funs)
             own = pairs(shape)
             best = max((2 * len(own & other) / max(1, len(own) + len(other)) for other in training), default=0.0)
             found[t.id] = (shape in shapes, best)

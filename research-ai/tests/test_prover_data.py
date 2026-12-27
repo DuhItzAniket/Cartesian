@@ -331,12 +331,61 @@ class CorpusTest(unittest.TestCase):
             for limit in (0, 4, 10**6):
                 cfg = replace(TINY, easy_states=limit, states_per_theorem=10**6)
                 records = pd.state_records(taught, t, random.Random(0), cfg)
-                easy = [n for n, r in enumerate(records) if n and r["size"] == 1 and r["good"] == [0]]
+                easy = [
+                    n
+                    for n, r in enumerate(records)
+                    if n and r["size"] == 1 and r["good"][0] == 0 and self.starts_with_norm(r, theory, t)
+                ]
                 kept[limit] = len(records) - len(easy), len(easy)
             self.assertEqual(len({rest for rest, _ in kept.values()}), 1)
             self.assertEqual([kept[0][1], kept[4][1]], [0, min(4, kept[10**6][1])])
             most = max(most, kept[10**6][1])
         self.assertGreater(most, 4)
+
+    def starts_with_norm(self, record, theory, t):
+        return pd.load_state(record, theory, th.theory_rules(theory, t.lemmas), t).actions[0].kind == "norm"
+
+    def test_labels_of_short_proofs_are_complete(self):
+        """Every action that starts a proof of the stored size, and only those, for sizes up to 3. The sizes are computed
+        here by plain recursion, without the memory and the bounds of `ShortProofs`."""
+
+        def least(goal, rules, inductions, limit):
+            return min((after(goal, a, rules, inductions, limit) for a in pd.listed_actions(goal, rules, inductions)[0]), default=99) if limit else 99  # fmt: skip
+
+        def after(goal, a, rules, inductions, limit):
+            out = engine.apply(goal, a, rules)
+            inductions += a.kind == "ind"
+            return 1 + sum(least(k, rules, inductions, limit - 1) for k, done in zip(out.kids, out.done) if not done)
+
+        checked = more = 0
+        for state, record in pd.load_states(self.root, "train"):
+            if record["size"] is None or record["size"] > 3 or len(state.actions) > 12:
+                continue
+            found = [after(state.goal, a, state.rules, record["inductions"], record["size"]) for a in state.actions]
+            self.assertEqual(min(found), record["size"])
+            self.assertEqual([i for i, n in enumerate(found) if n == record["size"]], record["good"])
+            checked += 1
+            more += len(record["good"]) > 1
+        self.assertGreater(checked, 50)
+        self.assertGreater(more, 10)
+
+    def test_functions_and_statements_do_not_crowd_a_tier(self):
+        cfg = replace(TINY, function_share=0.0)
+        with pd._Workers(1, {"cfg": cfg, "withheld": {"test": pd.tip_withheld()}}) as pool:
+            sampled, tries = pd._sample_side(pool, "test", 12, cfg)
+        uses = Counter(b for e in sampled for b in set(e.behaviours))
+        self.assertEqual(len(sampled), 20)
+        self.assertGreater(tries, 20)
+        self.assertEqual(max(uses.values()), 2)
+        e = sampled[0]
+        known = set()
+        first = pd._new_items(e, "test", random.Random(0), 2, 0.0, known)
+        self.assertEqual(len(known), 2)
+        second = pd._new_items(e, "test", random.Random(0), 2, 0.0, known)
+        self.assertFalse({t.id for t in first} & {t.id for t in second})
+        canon = keys.skeletons(e.theory.funs)
+        known |= {keys.statement_key(t, canon) for t in e.items("test")}
+        self.assertEqual(pd._new_items(e, "test", random.Random(0), 2, 0.0, known), [])
 
     def test_labels_start_shortest_known_proofs(self):
         theory = pd.load_theories(self.root, "train")[0]
@@ -483,6 +532,39 @@ class CorpusTest(unittest.TestCase):
         self.assertEqual(found["states"], 1)
         with self.assertRaises(pd.HeldOutLeakError):
             pd.require_clean(root)
+
+    def test_shape_of_an_evaluation_item_as_a_training_subgoal(self):
+        """The statement is about other functions, so only its shape gives it away."""
+        root = self.planted()
+        theory = pd.load_theories(root, "B_shape")[0]
+        goal = engine.initial_goal(theory.theorems[0])[0]
+        held = pd.held_out(root)
+        canon = {fd.name: keys.FunKey(f"other {fd.name}", tuple(range(len(fd.args)))) for fd in theory.funs}
+        self.assertFalse(held.statements.intersection(keys.goal_keys(goal, canon)))
+        self.assertTrue(pd.gives_away(goal, theory.funs, canon, held))
+        shapeless = replace(held, shapes=frozenset())
+        self.assertFalse(pd.gives_away(goal, theory.funs, canon, shapeless))
+
+        row = th.theory_to_json(replace(theory, id="T77", lemmas=(), theorems=()))
+        self.change_training(root, lambda rows: rows.append(row))
+        record = {"theory": "T77", "goal": th.goal_to_json(goal)}
+        with (root / "states" / "train-00000.jsonl").open("a", encoding="utf-8") as f:
+            f.write(json.dumps(record) + "\n")
+        self.assertEqual(pd.audit_leakage(root)["tier B shapes of states"], 1)
+
+    def test_overlaps_among_the_evaluation_tiers(self):
+        root = self.planted()
+        tested = pd.load_theories(root, "C_defs")[0]
+        path = root / "theories" / "val_defs.jsonl"
+        clean = path.read_text(encoding="utf-8")
+        for funs in (tested.funs, (ADD,)):  # addition occurs in the external problems
+            path.write_text(clean + json.dumps(th.theory_to_json(Theory("T100099", funs, (), ()))) + "\n")
+            self.assertGreater(pd.audit_leakage(root)["validation functions in a test tier"], 0)
+        path.write_text(clean, encoding="utf-8")
+        t = replace(tested.theorems[0], id="T200099.s1", theory="T200099", lemmas=())
+        with (root / "theories" / "C_defs.jsonl").open("a", encoding="utf-8") as f:
+            f.write(json.dumps(th.theory_to_json(Theory("T200099", tested.funs, (), (t,)))) + "\n")
+        self.assertEqual(pd.audit_leakage(root)["repeated items"], 1)
 
     def test_configuration(self):
         cfg = pd.CorpusConfig.from_mapping({"train_theories": 7, "gen": {"term_size": 6, "ret_weights": [["N", 1]]}})

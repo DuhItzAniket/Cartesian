@@ -192,10 +192,11 @@ def corpus_digest(root: Path) -> str:
 def training_keys(root: Path) -> dict[str, frozenset[str]]:
     """Keys of all training statements, search states, shapes and functions, recomputed from the files."""
     out: dict[str, set[str]] = {name: set() for name in ("statements", "shapes", "skeletons", "behaviours")}
-    canon, arity = {}, {}
+    canon, arity, functions = {}, {}, {}
     for theory in prover_data.load_theories(root, "train"):
         canon[theory.id] = keys.skeletons(theory.funs)
         arity[theory.id] = theories.arities(theory.funs)
+        functions[theory.id] = theory.funs
         out["skeletons"] |= {k.skeleton for k in canon[theory.id].values()}
         out["behaviours"] |= set(keys.behaviours(theory.funs).values())
         for t in prover_data._given_statements(theory):
@@ -205,6 +206,7 @@ def training_keys(root: Path) -> dict[str, frozenset[str]]:
         for r in prover_data._read_lines(path):
             goal = theories.goal_from_json(r["goal"], arity[r["theory"]])
             out["statements"].update(keys.goal_keys(goal, canon[r["theory"]]))
+            out["shapes"].add(keys.goal_shape(goal, functions[r["theory"]]))
     return {name: frozenset(found) for name, found in out.items()}
 
 
@@ -438,7 +440,8 @@ def train(
         schedule = {"steps": int(train_cfg.steps)}
     else:
         schedule = measured_steps(net, train_cfg, data["train"], seed)
-        torch.manual_seed(seed + 1)  # dropout must not depend on how long the measurement took
+    # Dropout must depend neither on how long the measurement took nor on whether it was made in this session.
+    torch.manual_seed(seed + 1)
     _write_json(schedule_file, schedule)
     steps = schedule["steps"]
     # What must agree for a checkpoint to be continued.

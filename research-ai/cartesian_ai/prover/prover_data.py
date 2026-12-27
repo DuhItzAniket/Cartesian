@@ -9,7 +9,8 @@ the index of its theory, so the corpus does not depend on the number of workers.
 1. Definitions are assigned to the training, validation or test side by the hash of their skeleton. Functions that
    occur in the external problems of `tip.py` are never used for training.
 2. Training theories are sampled, and their conjectures assigned to training, tier A or tier B by their keys.
-3. Validation and test theories are sampled. A function that behaves like a training function is refused.
+3. Validation and test theories are sampled. A function that behaves like a training function is refused, for
+   validation also one of the external problems, and for test also one of validation.
 4. The items of all tiers are fixed. Only now does proof search start.
 5. The teacher proves training theorems and the given lemmas. Lean checks every proof.
 6. The states of the searches are written to shards, without those that repeat an evaluation theorem.
@@ -23,6 +24,7 @@ import argparse
 import dataclasses
 import hashlib
 import json
+import math
 import multiprocessing
 import random
 import sys
@@ -35,7 +37,7 @@ from pathlib import Path
 from typing import Any
 
 from . import keys, theories
-from .engine import is_usable
+from .engine import Action, Goal, apply, exact_key, is_usable
 from .policy import BreadthFirst, GoalSize
 from .render import RenderError, proof_name, render_body, render_proof, statement_name
 from .search import Budget, Search, State, listed_actions, search_many
@@ -78,7 +80,9 @@ class CorpusConfig:
     teacher_alpha: float = 0.2
     states_per_theorem: int = 40
     easy_states: int = 4  # of these, goals that one `norm` proves
+    exhaustive_calls: int = 4  # proofs up to this size are searched exhaustively for the labels
     unsolved_after: int = 32
+    function_share: float = 0.05  # of the validation or test theories may contain the same function
     skip_one_step: bool = False  # no evaluation item that one induction or case split and `norm` prove
     shard_theories: int = 250
     gen: GenConfig = field(default_factory=GenConfig)
@@ -102,6 +106,19 @@ def _tuples(value: Any) -> Any:
 class Withheld:
     """Skeletons and behaviours that a training function must not have."""
 
+    skeletons: frozenset[str]
+    behaviours: frozenset[str]
+
+    def __or__(self, other: Withheld) -> Withheld:
+        return Withheld(self.skeletons | other.skeletons, self.behaviours | other.behaviours)
+
+
+@dataclass(frozen=True)
+class HeldOut:
+    """Keys of the evaluation items. `shapes` are those of tier B."""
+
+    statements: frozenset[str]
+    shapes: frozenset[str]
     skeletons: frozenset[str]
     behaviours: frozenset[str]
 
@@ -322,11 +339,57 @@ def make_lemmas(plan: Plan, rng: random.Random, cfg: CorpusConfig) -> tuple[Theo
 # Labels
 
 
+class ShortProofs:
+    """Sizes of the shortest proofs of at most a few calls, found by trying every action of every goal.
+
+    A search stops at its first proof. The actions that it never executed, and those that it executed and left, would
+    otherwise count as wrong although many of them start a proof that is as short or shorter.
+    """
+
+    NONE = 1 << 30
+
+    def __init__(self, rules: tuple[Rule, ...]) -> None:
+        self.rules = rules
+        self.known: dict[tuple[str, int], tuple[int, int]] = {}  # largest limit tried, size
+
+    def of_goal(self, g: Goal, inductions: int, limit: int) -> int:
+        """Size of the shortest proof with at most `limit` calls, or `NONE`."""
+        if limit <= 0:
+            return self.NONE
+        key = (exact_key(g), inductions)
+        tried, size = self.known.get(key, (0, self.NONE))
+        if size > tried and tried < limit:
+            size = self.NONE
+            for a in listed_actions(g, self.rules, inductions)[0]:
+                size = min(size, self.of_action(g, a, inductions, min(limit, size - 1)))
+                if size == 1:
+                    break
+            self.known[key] = (limit, size)
+        return size if size <= limit else self.NONE
+
+    def of_action(self, g: Goal, a: Action, inductions: int, limit: int) -> int:
+        """The same for proofs that start with the action `a`."""
+        if limit <= 0:
+            return self.NONE
+        out = apply(g, a, self.rules)
+        inductions += a.kind == "ind"
+        size = 1
+        kids = [k for k, closer in zip(out.kids, out.done) if closer is None]
+        for n, kid in enumerate(kids, 1):
+            # Each later kid needs one call at least.
+            size += self.of_goal(kid, inductions, limit - size - (len(kids) - n))
+            if size >= self.NONE:
+                return self.NONE
+        return size
+
+
 def state_records(taught: Taught, t: Theorem, rng: random.Random, cfg: CorpusConfig) -> list[dict]:
     """Training examples from a search graph.
 
     `good` holds the indices of the actions that start a shortest known proof of the goal, and `size` the number of
-    calls of that proof. A goal that stayed open after `unsolved_after` calls has no good action and no size.
+    calls of that proof. For goals that the search has solved, proofs of up to `exhaustive_calls` calls are known
+    completely; longer ones are those of the search. A goal that stayed open after `unsolved_after` calls has no good
+    action and no size.
 
     Most solved goals of a search are closed by a single `norm`. They teach little and would crowd out the others, so
     only `easy_states` of them are kept.
@@ -335,7 +398,13 @@ def state_records(taught: Taught, t: Theorem, rng: random.Random, cfg: CorpusCon
     sizes = search.proof_sizes()
     solved = [n for n in search.nodes if n.proved and n.actions is not None]
     failed = [n for n in search.nodes if not n.proved and n.actions and n.calls >= cfg.unsolved_after]
-    easy = [n for n in solved[1:] if sizes[n.index] == 1 and n.actions[n.choice].kind == "norm"]
+    short = ShortProofs(search.rules)
+    # `norm` is listed first wherever it changes the goal.
+    easy = [
+        n
+        for n in solved[1:]
+        if n.actions[0].kind == "norm" and short.of_action(n.goal, n.actions[0], n.inductions, 1) == 1
+    ]
     if len(easy) > cfg.easy_states:
         dropped = {n.index for n in easy}.difference(n.index for n in rng.sample(easy, cfg.easy_states))
         solved = [n for n in solved if n.index not in dropped]
@@ -344,14 +413,22 @@ def state_records(taught: Taught, t: Theorem, rng: random.Random, cfg: CorpusCon
         if len(nodes) > cfg.states_per_theorem:
             nodes = [nodes[0], *rng.sample(nodes[1:], cfg.states_per_theorem - 1)]
         for n in nodes:
+            size = sizes[n.index] if n.proved else None
+            good = search.shortest_actions(n, sizes) if n.proved else []
+            if size is not None:
+                limit = min(size, cfg.exhaustive_calls)
+                found = [short.of_action(n.goal, a, n.inductions, limit) for a in n.actions]
+                if min(found) <= limit:
+                    size = min(found)
+                    good = [i for i, calls in enumerate(found) if calls == size]
             records.append(
                 {
                     "theorem": t.id,
                     "goal": theories.goal_to_json(n.goal),
                     "inductions": n.inductions,
                     "actions": len(n.actions),
-                    "good": sorted(search.shortest_actions(n, sizes)) if n.proved else [],
-                    "size": sizes[n.index] if n.proved else None,
+                    "good": sorted(good),
+                    "size": size,
                     "calls": n.calls,
                 }
             )
@@ -393,12 +470,17 @@ def _server() -> Any:
     return _shared["server"]
 
 
+def gives_away(g: Goal, funs: Sequence[FunDef], canon: Mapping[str, keys.FunKey], held: HeldOut) -> bool:
+    """Whether a training goal is an evaluation statement or has the shape of an item of tier B."""
+    return bool(held.statements.intersection(keys.goal_keys(g, canon))) or keys.goal_shape(g, funs) in held.shapes
+
+
 def _prove_plan(plan: Plan) -> Proved:
     """Finds the lemmas of a theory, proves its items if they are for training, and has Lean check the results."""
     from .lean_server import LeanError
 
     cfg: CorpusConfig = _shared["cfg"]
-    heldout: frozenset[str] = _shared["heldout"]
+    held: HeldOut = _shared["held"]
     rng = random.Random(f"{cfg.seed} prove {plan.theory.id}")
     counts: Counter = Counter()
     theory, taught = plan.theory, []
@@ -433,7 +515,7 @@ def _prove_plan(plan: Plan) -> Proved:
                 counts["proved"] += 1
         for r in state_records(result, t, rng, cfg):
             goal = theories.goal_from_json(r["goal"], theories.arities(theory.funs))
-            if plan.tier == "train" and heldout.intersection(keys.goal_keys(goal, canon)):
+            if plan.tier == "train" and gives_away(goal, theory.funs, canon, held):
                 counts["states dropped as evaluation goals"] += 1
                 continue
             # A lemma was proved before the lemmas were given.
@@ -497,14 +579,58 @@ def _statement_plans(
     candidates = [e for e in explored if e.items(tier)]
     rng.shuffle(candidates)
     plans: list[Plan] = []
+    known: set[str] = set()
     for e in candidates:
         if len(plans) == 2 * count:
             break
         t = rng.choice(e.items(tier))
-        if exclude(keys.canonical_theorem(t, keys.skeletons(e.theory.funs))):
+        canon = keys.skeletons(e.theory.funs)
+        key = keys.statement_key(t, canon)
+        if key in known or exclude(keys.canonical_theorem(t, canon)):
             continue
+        known.add(key)
         plans.append(_plan(tier, len(plans), e.theory, [t], e.by_tier.get("train", []), len(plans) % 2 == 0))
     return plans
+
+
+def _sample_side(pool: _Workers, side: str, count: int, cfg: CorpusConfig) -> tuple[list[Explored], int]:
+    """Theories for `count` evaluation theories and a reserve, and the number of tries.
+
+    Simple functions are sampled again and again: without a limit, addition occurred in the statements of a third of the
+    test theories. The tier would then measure few functions, and its theories would not be independent, as the
+    resampling of theories assumes.
+    """
+    wanted = count + count // 2 + 2
+    limit = max(2, math.ceil(cfg.function_share * count))
+    uses: Counter = Counter()
+    sampled: list[Explored] = []
+    tries = 0
+    for e in pool.search(_explore, [(side, i) for i in range(40 * count + 40)]):
+        tries += 1
+        # With enough unconditional conjectures the choice of items can fill the theory whatever is drawn.
+        if e is None or sum(t.hyp is None for t in e.items(side)) < cfg.per_eval_theory:
+            continue
+        if any(uses[b] >= limit for b in e.behaviours):
+            continue
+        uses.update(set(e.behaviours))
+        sampled.append(e)
+        if len(sampled) == wanted:
+            break
+    return sampled, tries
+
+
+def _new_items(
+    e: Explored, side: str, rng: random.Random, count: int, conditional: float, known: set[str]
+) -> list[Theorem]:
+    """Items of a theory whose statements are not among `known`, to which they are added; none if none were found."""
+    canon = keys.skeletons(e.theory.funs)
+    for _ in range(20):
+        items = theories.select(e.items(side), rng, count, conditional)
+        own = {keys.statement_key(t, canon) for t in items}
+        if len(own) == len(items) and not own & known:
+            known |= own
+            return items
+    return []
 
 
 def _take_balanced(proved: Iterable[Proved], count: int) -> tuple[list[Proved], bool]:
@@ -555,7 +681,7 @@ def build_corpus(cfg: CorpusConfig, out: Path, workers: int = 1, lean: bool = Tr
         log(f"{name}: {seconds[name]} s")
 
     external = tip_withheld()
-    shared: dict[str, Any] = {"cfg": cfg, "lean": lean, "heldout": frozenset()}
+    shared: dict[str, Any] = {"cfg": cfg, "lean": lean}
     shared["withheld"] = {"train": external}
     rng = random.Random(f"{cfg.seed} choice")
 
@@ -593,44 +719,45 @@ def build_corpus(cfg: CorpusConfig, out: Path, workers: int = 1, lean: bool = Tr
     stage("statement tiers")
 
     # Validation and test theories.
-    withheld = Withheld(frozenset(train_skeletons), train_behaviours)
-    shared["withheld"] = {"val": withheld, "test": withheld}
+    training = Withheld(frozenset(train_skeletons), train_behaviours)
+    # The parameters are tuned on validation, so its functions must not be those of a test tier either.
+    shared["withheld"] = {"val": training | external}
     eval_plans: dict[str, list[Plan]] = {"A_theorem": a_plans, "B_shape": b_plans}
     false_rows = []
-    with _Workers(workers, shared) as pool:
-        for side, tier, count in (("val", "val_defs", cfg.val_theories), ("test", "C_defs", cfg.test_theories)):
-            sampled: list[Explored] = []
-            wanted = count + count // 2 + 2
-            tries = 0
-            for e in pool.search(_explore, [(side, i) for i in range(20 * count + 40)]):
-                tries += 1
-                # With enough unconditional conjectures the choice below can fill the theory whatever is drawn.
-                if e is not None and sum(t.hyp is None for t in e.items(side)) >= cfg.per_eval_theory:
-                    sampled.append(e)
-                if len(sampled) == wanted:
-                    break
-            # Bool functions are not equally frequent on the three sides, so each side has its own rate.
-            rate = conditional_rate([e.items(side) for e in sampled], cfg.gen.conditional)
-            plans: list[Plan] = []
-            for e in sampled:
-                items = theories.select(e.items(side), rng, cfg.per_eval_theory, rate)
-                plans.append(_plan(tier, len(plans), e.theory, items, e.by_tier[side], len(plans) % 2 == 0))
-                if side == "test" and e.refuted and len(false_rows) < cfg.false_items:
-                    false_rows.append(_false_row(e, rng.choice(e.refuted), len(false_rows)))
-            eval_plans[tier] = plans
-            counts[f"{tier} theories sampled"] = tries
-            if len(plans) < wanted:
-                raise RuntimeError(f"{tier}: only {len(plans)} of {wanted} theories were found")
+    for side, tier, count in (("val", "val_defs", cfg.val_theories), ("test", "C_defs", cfg.test_theories)):
+        with _Workers(workers, shared) as pool:
+            sampled, tries = _sample_side(pool, side, count, cfg)
+        counts[f"{tier} theories sampled"] = tries
+        if side == "val":
+            seen = Withheld(
+                frozenset(k for e in sampled for k in e.skeletons), frozenset(k for e in sampled for k in e.behaviours)
+            )
+            shared["withheld"] = {"test": training | seen}
+        # Bool functions are not equally frequent on the three sides, so each side has its own rate.
+        rate = conditional_rate([e.items(side) for e in sampled], cfg.gen.conditional)
+        plans: list[Plan] = []
+        chosen_keys: set[str] = set()
+        for e in sampled:
+            items = _new_items(e, side, rng, cfg.per_eval_theory, rate, chosen_keys)
+            if not items:
+                continue
+            plans.append(_plan(tier, len(plans), e.theory, items, e.by_tier[side], len(plans) % 2 == 0))
+            if side == "test" and e.refuted and len(false_rows) < cfg.false_items:
+                false_rows.append(_false_row(e, rng.choice(e.refuted), len(false_rows)))
+        eval_plans[tier] = plans
+        if len(plans) < count:
+            raise RuntimeError(f"{tier}: only {len(plans)} of {count} theories were found")
     counts[FALSE_TIER] = len(false_rows)
     stage("validation and test theories")
 
     # Proof search. From here on the items do not change; a tier only skips theories whose lemmas failed.
-    held: set[str] = set()
+    statements_held: set[str] = set()
     for plans in eval_plans.values():
         for p in plans:
             canon = keys.skeletons(p.theory.funs)
-            held |= {keys.statement_key(t, canon) for t in p.theory.theorems}
-    shared["heldout"] = frozenset(held)
+            statements_held |= {keys.statement_key(t, canon) for t in p.theory.theorems}
+    shapes = frozenset(keys.shape(t, p.theory.funs) for p in b_plans for t in p.theory.theorems)
+    shared["held"] = HeldOut(frozenset(statements_held), shapes, frozenset(), frozenset())
     with _Workers(workers, shared) as pool:
         for tier, count in zip(EVAL_TIERS, (cfg.val_theories, cfg.a_items, cfg.b_items, cfg.test_theories)):
             done = list(pool.map(_prove_plan, eval_plans[tier], 1))
@@ -718,16 +845,6 @@ def load_states(root: Path, split: str) -> Iterator[tuple[State, dict]]:
 # Audit
 
 
-@dataclass(frozen=True)
-class HeldOut:
-    """Keys of the evaluation items, recomputed from the files."""
-
-    statements: frozenset[str]
-    shapes: frozenset[str]
-    skeletons: frozenset[str]
-    behaviours: frozenset[str]
-
-
 def _given_statements(theory: Theory) -> list[Theorem]:
     """The items of a theory and its lemmas as theorems."""
     out = list(theory.theorems)
@@ -765,14 +882,20 @@ def audit_leakage(root: Path) -> dict[str, int]:
     root = Path(root)
     held = held_out(root)
     found = dict.fromkeys(
-        ("theorems", "states", "tier A instances", "skeletons", "behaviours", "tier B shapes", "unknown theories"), 0
+        (
+            *("theorems", "states", "tier A instances", "skeletons", "behaviours", "tier B shapes"),
+            *("tier B shapes of states", "unknown theories", "validation functions in a test tier", "repeated items"),
+        ),
+        0,
     )
     canon: dict[str, dict[str, keys.FunKey]] = {}
     arity: dict[str, dict[str, int]] = {}
+    functions: dict[str, tuple[FunDef, ...]] = {}
     training: list[Theorem] = []
     for theory in load_theories(root, "train"):
         canon[theory.id] = keys.skeletons(theory.funs)
         arity[theory.id] = theories.arities(theory.funs)
+        functions[theory.id] = theory.funs
         found["skeletons"] += sum(k.skeleton in held.skeletons for k in canon[theory.id].values())
         found["behaviours"] += sum(b in held.behaviours for b in keys.behaviours(theory.funs).values())
         for t in _given_statements(theory):
@@ -790,6 +913,27 @@ def audit_leakage(root: Path) -> dict[str, int]:
                 continue
             goal = theories.goal_from_json(r["goal"], arity[r["theory"]])
             found["states"] += bool(held.statements.intersection(keys.goal_keys(goal, canon[r["theory"]])))
+            found["tier B shapes of states"] += keys.goal_shape(goal, functions[r["theory"]]) in held.shapes
+    # The parameters are tuned on validation. Its functions must not be those of the primary tier or the external one.
+    external = tip_withheld()
+    of_side = {
+        tier: [
+            (theory, keys.skeletons(theory.funs), set(keys.behaviours(theory.funs).values()))
+            for theory in load_theories(root, tier)
+        ]
+        for tier in EVAL_TIERS
+    }
+    tested = external | Withheld(
+        frozenset(k.skeleton for _, c, _ in of_side["C_defs"] for k in c.values()),
+        frozenset(b for *_, outputs in of_side["C_defs"] for b in outputs),
+    )
+    for _, c, outputs in of_side["val_defs"]:
+        found["validation functions in a test tier"] += len(
+            {k.skeleton for k in c.values()} & tested.skeletons | outputs & tested.behaviours
+        )
+    for part in of_side.values():
+        items = [keys.statement_key(t, c) for theory, c, _ in part for t in theory.theorems]
+        found["repeated items"] += len(items) - len(set(items))
     return found
 
 

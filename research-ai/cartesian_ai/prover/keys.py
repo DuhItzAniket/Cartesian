@@ -123,8 +123,12 @@ def _canonical(t: Term, canon: Mapping[str, FunKey]) -> Term:
     return (t[0], *args) if key is None else (key.skeleton, *[args[i] for i in key.order])
 
 
+def _least_text(g: Goal) -> str:
+    return min(alpha_key(g), alpha_key(mirrored(g)))
+
+
 def _least(g: Goal) -> str:
-    return digest(min(alpha_key(g), alpha_key(mirrored(g))))
+    return digest(_least_text(g))
 
 
 def _canonical_goal(g: Goal, canon: Mapping[str, FunKey]) -> Goal:
@@ -151,8 +155,7 @@ def statement_key(t: Theorem, canon: Mapping[str, FunKey]) -> str:
     return goal_keys(initial_goal(t)[0], canon)[0]
 
 
-def shape(t: Theorem, funs: Sequence[FunDef]) -> str:
-    """Key of the statement with each function replaced by a hole that has its type, and without constants."""
+def _goal_shape(g: Goal, funs: Sequence[FunDef]) -> Goal:
     holes = {fd.name: f"?{''.join(fd.args)}>{fd.ret}" for fd in funs}
 
     def erase(s: Term) -> Term:
@@ -162,9 +165,23 @@ def shape(t: Theorem, funs: Sequence[FunDef]) -> str:
             return ("K",)
         return (holes.get(s[0], s[0]), *[erase(a) for a in s[1:]])
 
-    g = initial_goal(t)[0]
     hyps = tuple(Rule(h.name, h.kind, (), erase(h.lhs), erase(h.rhs)) for h in g.hyps)
-    return _least(Goal(g.vars, hyps, (), erase(g.lhs), erase(g.rhs)))
+    return Goal(g.vars, hyps, (), erase(g.lhs), erase(g.rhs))
+
+
+def shape_text(t: Theorem, funs: Sequence[FunDef]) -> str:
+    """The statement with each function replaced by a hole that has its type, and without constants."""
+    return _least_text(_goal_shape(initial_goal(t)[0], funs))
+
+
+def shape(t: Theorem, funs: Sequence[FunDef]) -> str:
+    """Key of `shape_text`."""
+    return digest(shape_text(t, funs))
+
+
+def goal_shape(g: Goal, funs: Sequence[FunDef]) -> str:
+    """The same key for a goal of a search. Its induction hypotheses are ignored."""
+    return _least(_goal_shape(g, funs))
 
 
 def canonical_theorem(t: Theorem, canon: Mapping[str, FunKey]) -> Theorem:
