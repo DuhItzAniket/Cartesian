@@ -16,9 +16,9 @@ Four terms are used throughout. A *tape* is the list of instructions into which 
 | met | The threshold is met, under the conditions stated in the row. |
 | partly met | The threshold is met for a stated part of the cases only. |
 | not met | The threshold was missed, or the quantity was never measured. The row says which. |
-| open | A measurement exists but does not decide the gate, for example a time taken on a loaded machine. |
+| open | A measurement exists but does not decide the gate, for example a time that is not part of the published run. |
 
-Numbers in this file come from the ledger [benchmarks/claims.json](benchmarks/claims.json) or from the test named beside them. `scripts/check_claims.py` compares the marked numbers with the ledger. Times and rates are replaced when the results are measured on an idle machine.
+Numbers in this file come from the ledger [benchmarks/claims.json](benchmarks/claims.json) or from the test named beside them. `scripts/check_claims.py` compares the marked numbers with the ledger. Times and rates were measured on 27 December 2026 on an idle virtual machine with 4 cores (`benchmarks/results/PROVENANCE.json`) and hold for that machine.
 
 ## Overview
 
@@ -31,7 +31,7 @@ Numbers in this file come from the ledger [benchmarks/claims.json](benchmarks/cl
 | 4 | Four-dimensional geometry and relativity | partly delivered | the 12 GB data set; proofs for general metrics |
 | 5 | Equation discovery from curves | partly delivered | 10M-record corpus; held-out scores of the released models; accuracy gates |
 | 6 | Discovery of physical laws | partly delivered, no gate met | a model trained on data that determine the coefficients; all accuracy gates |
-| 7 | Prover and native runtime | partly delivered | result of the new prover; runtime checks on released weights |
+| 7 | Prover and native runtime | partly delivered; prover gates G4 to G6 failed | larger prover networks; runtime checks on released weights |
 | 8 | Benchmarks and packaging | partly delivered | external baselines; a build without Python; macOS and Windows |
 
 The tracker shows 17 of the 18 issues as closed. For issues 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 16, 17 and 18 at least one deliverable or gate below is not reached or still open. They were closed too early. Issue 10 was closed with one gate that is missed as written. Issue 15 is open. Seven of the eight milestones are closed too, although only phase 0 is complete.
@@ -47,7 +47,7 @@ The tracker shows 17 of the 18 issues as closed. For issues 3, 4, 5, 6, 7, 8, 9,
 | Same results from both evaluators | delivered | `engines/cartesian-cli/tests/parity.rs`: values and derivatives agree bit for bit on 20,000 random expressions, for builds with the same math library and without fused multiply-add |
 | Vault layout and bootstrap notebook | delivered | [docs/DRIVE_VAULT.md](docs/DRIVE_VAULT.md), `research-ai/notebooks/00_cartesian_colab_bootstrap.ipynb` |
 
-Gate: `scripts/verify_all.sh` exits with 0. **Met** on 27 December, before the documents were rewritten. At present the script stops at its last check: the documents quote regenerated values, while the committed ledger still holds those of v0.7.0. The first step of the next work removes this difference, and the gate has to be repeated on the commit that is released.
+Gate: `scripts/verify_all.sh` exits with 0. **Met** for all builds and test suites in the publication run of 27 December 2026. That run leaves out the last section, the comparison of ledger, figures and texts, because texts are corrected after a publication; `scripts/check_claims.py --strict-text` and CI make this comparison. The gate has to be repeated on every commit that is released.
 
 ## Phase 1: symbolic core and proof checker (issues 2, 3, 4)
 
@@ -62,15 +62,15 @@ Gate: `scripts/verify_all.sh` exits with 0. **Met** on 27 December, before the d
 | Shader source from the tape | partly delivered | the source is interpreted under the WGSL accuracy table (`engines/ordinate/tests/wgsl.rs`) and accepted by naga (`scripts/validate_wgsl.sh`); it has not been run on a GPU |
 | Certificate fuzzing | delivered | `cartesian-cli fuzz-certificates` |
 | Certificate corpus `rewrite_cert_corpus_v1.parquet` | not delivered | there is no Parquet writer in the Rust workspace, which has no external dependencies |
-| Continuous integration | delivered | 9 jobs in `.github/workflows/ci.yml`. The present version has not run on GitHub yet |
+| Continuous integration | delivered | 9 jobs in `.github/workflows/ci.yml`, on pushes and pull requests to `main` and on request |
 
 | Gate | State | Evidence |
 |---|---|---|
 | No `sorry` and no additional axiom in the library | met | `scripts/verify_lean.sh`: every theorem uses at most `propext`, `Classical.choice` and `Quot.sound`; the script also replays the modules with `leanchecker` |
 | All valid certificates accepted, no altered one accepted, 10,000 each | met | <!--claim fuzz.valid_accepted-->10,000/10,000<!--/claim--> and <!--claim fuzz.mutants_accepted-->0/10,000<!--/claim-->, seed 2026, the project's own generator |
-| Median replay below 5 ms | open | `cartesian_bench` records the median over 12 certificates. On a loaded machine it was below the gate; the ledger holds only the mean |
+| Median replay below 5 ms | met for 12 hand-picked certificates | median 3.3 ms (`median_lean_replay_ms` in `benchmarks/results/rust_and_lean_benchmarks.json`), mean <!--claim egraph.lean_replay.mean-->3.4 ms<!--/claim-->, start of the checker included |
 | Simplification narrows enclosures (reported in the plan as passed, without a threshold) | met on hand-picked expressions | variable occurrences in 12 expressions fall by <!--claim egraph.occurrences.reduction-->47.4%<!--/claim-->, interval evaluations on 8 curves by <!--claim egraph.quadtree_evals.reduction-->26.3%<!--/claim-->. For 4 of the 8 curves the number of evaluations does not change |
-| All CI jobs pass on GitHub (issue 4) | open | the four jobs of v0.7.0 passed, but their proof check had gaps. The present workflow has not run on GitHub |
+| All CI jobs pass on GitHub (issue 4) | open | the four jobs of v0.7.0 passed, but their proof check had gaps. A manual run of the present workflow on 27 December 2026 (run 52069908066), made before the results were published, passed 7 of 10 jobs. The other 3 compare regenerated with published values and failed against those of v0.7.0. In a second run after the publication (run 52094350430, commit `81e8818`) the regenerated values of `reproduce-paper` agreed with the published ones; this job and `python-implicate` failed because the texts still quoted earlier values. The gate is met when a run on `main` passes completely |
 
 ## Phase 2: plotting, direct manipulation, Studio (issues 5, 6, 7)
 
@@ -91,7 +91,7 @@ Gate: `scripts/verify_all.sh` exits with 0. **Met** on 27 December, before the d
 | No zero lost on 200 difficult curves | met, as a finite test | <!--claim curves.zeros_missed.interval-->0 of 41,320<!--/claim--> verified zeros on 1,000 curves, and <!--claim curves.hard_cases.missed-->0<!--/claim--> of <!--claim curves.hard_cases.zeros-->1,118<!--/claim--> on 16 hard cases (`bench_implicit1k`) |
 | Tapes at least 45% shorter at depth 6 | met for unions of circles | <!--claim tape.circles4.leaf_reduction-->54.8%<!--/claim--> for 4 circles, <!--claim tape.circles32.leaf_reduction-->88.0%<!--/claim--> for 32. No other scene was measured |
 | 60 frames per second at 1920x1080, down to subdivision depth 9 | not met | no renderer and no GPU measurement |
-| Below 2 ms per iteration with 16 parameters | open | `bench_direct_manipulation` stayed below the gate on a loaded machine; no measurement is recorded in the results |
+| Below 2 ms per iteration with 16 parameters | open | `bench_direct_manipulation` stayed below the gate, but it is not part of the published run. The published run times four families with at most 4 parameters, at 2 to 4 µs per iteration |
 | Squared residual below 1e-8 on conic, spline and trigonometric curves | met | spline 7.5e-25 and sum of sinusoids 1.3e-26 with 16 parameters (`bench_direct_manipulation`) |
 | Sketch export matches the model input | met | `studio/tests/test_ui.cjs` |
 
@@ -117,8 +117,8 @@ Gate: `scripts/verify_all.sh` exits with 0. **Met** on 27 December, before the d
 | Quantum norm within 1e-12 over 50,000 steps | met | <!--claim ssfm.norm_error_50000-->4.6e-14<!--/claim-->, a measure of rounding, not of accuracy |
 | Coherent state within 1e-7 | met by the 4th-order composition at a step of 0.01 or less | L2 error 1.26e-8 at t = 10; Strang splitting misses it at the steps tested (`test_quantum`) |
 | Second-order convergence in space | met | heat <!--claim heat.order-->2.00<!--/claim-->; Navier-Stokes with active advection <!--claim navier_stokes.advection.order.64_128-->2.00<!--/claim-->; the other equations in `test_pde`. Gray-Scott has no reference solution |
-| 2.5e8 tape instructions per second and core | open | the three tapes of `bench_applicate_gates` were above the gate on a loaded machine, the slowest at <!--claim tape_vm.gate.kepler.scalar-->4.3e8<!--/claim-->; the run on an idle machine decides |
-| 1e9 instructions per second in batches | open | same program, same condition |
+| 2.5e8 tape instructions per second and core | partly met: for three of the five tapes measured | `bench_applicate_gates`: <!--claim tape_vm.gate.henon_heiles.scalar-->5.5e8<!--/claim-->, <!--claim tape_vm.gate.double_pendulum.scalar-->4.7e8<!--/claim--> and <!--claim tape_vm.gate.kepler.scalar-->4.3e8<!--/claim--> inside the C++ library. The two tapes of `cartesian_bench` reach 1.3e8 and 1.9e8 in Rust, and 1.2e8 and 1.5e8 through the C interface, which validates the tape at every call |
+| 1e9 instructions per second in batches | met for three tapes | batches of 8, one core: <!--claim tape_vm.gate.henon_heiles.batch8-->3.2e9<!--/claim-->, <!--claim tape_vm.gate.kepler.batch8-->1.3e9<!--/claim--> and <!--claim tape_vm.gate.double_pendulum.batch8-->1.1e9<!--/claim--> |
 | 120 steps per second for a 256x256 quantum grid | not met | not measured |
 
 ## Phase 4: four-dimensional geometry and relativity (issues 10, 11)
@@ -164,7 +164,7 @@ Gate: `scripts/verify_all.sh` exits with 0. **Met** on 27 December, before the d
 | Log of every measurement from step 0 for each released model | not met | the four `metrics.jsonl` files in the vault were written by the notebooks at the end of a run and are about 1 kB or smaller. The published loss curves were rebuilt from the revisions of `run_state.json` that Drive had kept: complete for v0 and physics-45m, 28 of 50 points for v1, one point for v2 |
 | No infinite, undefined or degenerate record | met by construction | the generators reject such records and draw again; the Rust exporter also checks each record by interval evaluation. Not measured on the four released corpora |
 | No target shared by training and the external test sets | not met | one of the 24 targets of the project's own SR set occurs in the training set of the CPU model. The sets of 1,000 curves and 30 Feynman formulas were not compared with the corpora |
-| 25,000 records per second | not met | <!--claim export.sharded.num_samples-->100,000<!--/claim--> records took <!--claim export.sharded.time-->25 s<!--/claim--> on a loaded machine |
+| 25,000 records per second | not met | <!--claim export.sharded.num_samples-->100,000<!--/claim--> records in ten files took <!--claim export.sharded.time-->10 s<!--/claim-->, about 10,000 per second; 50,000 records in one file were written at about 18,000 per second |
 | Every decoded expression well formed | met | <!--claim grammar.masked_valid-->100%<!--/claim-->, a property of the mask; it holds for random logits too |
 | 85% structures recovered on held-out functions, and a median R^2 of at least 0.999 after constant refinement | not met | no released model has a held-out score |
 | 80% of the 1,000 implicit curves and of sketches in the first five hypotheses | not met | not measured |
@@ -199,30 +199,30 @@ The replacement is InductionNet (`research-ai/cartesian_ai/prover/`). Its domain
 
 | Deliverable | State |
 |---|---|
-| Search engine, best-first search, rendering of complete Lean proofs | built and tested; a theorem counts only after Lean has accepted the script |
-| Proof server, final acceptance with replay in the kernel, tests that a cheating prover must fail | built and tested |
-| Corpus split by function definition, behaviour and statement, with leakage audit | built and tested on pilot corpora |
-| Network (about 1.2M parameters), non-neural policies, statistics, test lock | built and tested |
-| Registered CPU experiment | being run |
+| Search engine, best-first search, rendering of complete Lean proofs | delivered; a theorem counts only after Lean has accepted the script |
+| Proof server, final acceptance with replay in the kernel, tests that a cheating prover must fail | delivered |
+| Corpus split by function definition, behaviour and statement, with leakage audit | delivered. The audit stopped the first build of the registered corpus; after a correction all counts are 0 (`DEVIATIONS.md`, D22) |
+| Network (1,146,376 parameters), five simple search policies, linear model, statistics, test lock | delivered |
+| Registered CPU experiment | delivered: protocol pushed before training (`c4fa9f6`), three trainings, one test run on 27 December 2026 |
 | Larger networks (17M and 67M) and three rounds of expert iteration on a GPU | notebook `08_l4_inductive_prover.ipynb` prepared, not run |
 | Goal states exchanged with Lean at every step (Pantograph, NanoProof), tree search with a value estimate | replaced: the search runs in Python on a copy of the goal, and Lean checks the finished proof and a random sample of steps |
 | 2M recorded proof steps (35 GB) | not delivered |
 
-Gates, fixed before the network is trained:
+Gates, fixed before the network was trained:
 
-| Gate | Condition |
-|---|---|
-| G0 soundness | every counted proof passes the final check, no false conjecture is proved, no sampled step is refused, at most 1% of proofs closed by the search are refused by Lean |
-| G1 leakage | all audit counts are 0 |
-| G2 headroom | on validation, random guidance solves 5 to 60% and the best simple heuristic at most 80% within 256 steps |
-| G3a, G3b primary | on theorems about unseen functions, the network solves more than each of five non-neural policies, with 64 and with 256 steps |
-| G4 goal | the network solves more than the same network without sight of the goal |
-| G5 network | the network solves more than a linear model |
-| G6 time | the network solves more than the best simple heuristic in 4 seconds |
+| Gate | Condition | State | Measured |
+|---|---|---|---|
+| G0 soundness | every counted proof passes the final check, no false conjecture is proved, no sampled step is refused, at most 1% of proofs closed by the search are refused by Lean | met | <!--claim prover.proofs.accepted-->3,306<!--/claim--> of <!--claim prover.proofs.counted-->3,306<!--/claim--> proofs accepted, <!--claim prover.false.solved-->0<!--/claim--> of <!--claim prover.false.items-->50<!--/claim--> false conjectures proved, <!--claim prover.steps.rejected-->0<!--/claim--> of <!--claim prover.steps.audited-->500<!--/claim--> steps refused |
+| G1 leakage | all audit counts are 0 | met | 11 counts, all 0 |
+| G2 difficulty | on validation, random guidance solves 5 to 60% and the policy `freq_size` at most 80% within 256 steps | met | 46% and 70% |
+| G3a, G3b primary | on theorems about unseen functions, the network solves more than each of five simple search policies, with 64 and with 256 steps | met, by a small margin | <!--claim prover.c_defs.64.neural-->56.2%<!--/claim--> and <!--claim prover.c_defs.256.neural-->62.1%<!--/claim-->, against <!--claim prover.c_defs.64.freq_size-->53.3%<!--/claim--> and <!--claim prover.c_defs.256.freq_size-->59.2%<!--/claim--> for the best policy; lower bounds of the difference <!--claim prover.c_defs.64.vs_freq_size.low-->0.3%<!--/claim--> and <!--claim prover.c_defs.256.vs_freq_size.low-->0.6%<!--/claim--> |
+| G4 goal | the network solves more than the same network without sight of the goal | **not met** | <!--claim prover.c_defs.256.neural-->62.1%<!--/claim--> against <!--claim prover.c_defs.256.neural_goal_blind-->60.4%<!--/claim-->; lower bound <!--claim prover.c_defs.256.vs_neural_goal_blind.low-->0.0%<!--/claim--> |
+| G5 linear model | the network solves more than a linear model | **not met** | the linear model solves <!--claim prover.c_defs.64.linear-->57.9%<!--/claim--> and <!--claim prover.c_defs.256.linear-->63.3%<!--/claim--> |
+| G6 time | the network solves more than `freq_size` in 4 seconds | **not met** | <!--claim prover.c_defs.4s.neural-->60%<!--/claim--> against <!--claim prover.c_defs.4s.freq_size-->61%<!--/claim--> |
 
-"More" means that the lower limit of the confidence interval of the difference is above 0. The pilot on validation data suggests that G3b will not be reached even with good guidance, because little can be solved beyond the best simple heuristic. The gates were not changed for this reason (`research-ai/cartesian_ai/prover/DEVIATIONS.md`). Lean's own automation, induction followed by `grind` with a limit of 4 seconds, solved 59 of 100 pilot theorems; the best simple heuristic solved 70% of 200 with 256 steps. The comparison with this automation is reported but is not a gate.
+"More" means that the lower limit of the confidence interval of the difference is above 0. The rates of the network are means over three trainings, except at 4 seconds.
 
-Result: PENDING-PROVER-RESULT
+**What follows.** Guidance learned from proofs helps a little per step, but a linear model does it as well as the network. At 64 steps the exact McNemar test does not confirm the lead over `freq_size` (p = <!--claim prover.c_defs.64.vs_freq_size.p-->0.11<!--/claim-->). On 70 external problems, a secondary tier without a gate, the network solves <!--claim prover.d_tip.256.neural-->73%<!--/claim-->, the linear model <!--claim prover.d_tip.256.linear-->66%<!--/claim--> and `freq_size` <!--claim prover.d_tip.256.freq_size-->54%<!--/claim--> within 256 steps. These are uncorrected comparisons among several and a reason for a new registered experiment, not a finding. Lean's own automation, induction followed by `grind`, proves <!--claim prover.c_defs.4s.ind_grind-->44%<!--/claim--> of the primary tier in 4 seconds; that is a different resource. Pilot runs on validation data had suggested that G3b and G5 would fail; G3b passed and G5 failed. All tables are in [docs/RESULTS.md](docs/RESULTS.md#inductive-prover), and the changes to the plan in `research-ai/cartesian_ai/prover/DEVIATIONS.md`.
 
 The accuracy gates of issue 15 were never tested with a model and are not met: 90% within 16 attempts on proof goals from `engines/axioma`, and 45% within 32 attempts on MiniF2F-Cartesian. The second is withdrawn together with the set. The first is replaced by the gates above, which measure another domain; it is not claimed. The third gate of issue 15, that every accepted proof compiles in Lean without `sorry`, is kept as G0.
 
@@ -258,8 +258,8 @@ The accuracy gates of issue 15 were never tested with a model and are not met: 9
 
 | Gate | State | Evidence |
 |---|---|---|
-| Published tables reproduced within 0.5% by one command | not met at present | the published files still hold v0.7.0 values, which the corrected programs do not reproduce. The next step below closes this for everything except GPU results |
-| Every score linked to a commit and a training run | partly met | `PROVENANCE.json` is written with the next publication; the files from the GPU runs have none |
+| Published tables reproduced within 0.5% by one command | partly met | `scripts/reproduce_paper.sh --with-models` writes and compares every result file except those of the GPU runs, of four reference trainings and of the registered prover experiment. Rounding errors, times and the scores of the retrained network have rules of their own ([docs/REPRODUCIBILITY.md](docs/REPRODUCIBILITY.md#3-reproduce-the-published-results)) |
+| Every score linked to a commit and a training run | partly met | `benchmarks/results/PROVENANCE.json` covers 16 result files, and `prover_cpu_1m.json` contains its own record. The files of the GPU runs and of the four reference trainings have none |
 | Archive below 120 MB | met | <!--claim bundle.v070.bytes-->2,416,565<!--/claim--> bytes for v0.7.0, without model weights |
 | No Python dependency at run time | not met | the Studio server needs Python 3.10 or later |
 | Sketch, equation, proof check, plot and simulation in 1.5 s on a laptop | not met | the chain was not built and not measured |
@@ -270,16 +270,16 @@ The accuracy gates of issue 15 were never tested with a model and are not met: 9
 
 Durations are estimates, not measurements.
 
-1. **Publish the present results.** Merge all branches, then run `scripts/reproduce_paper.sh --with-models --update` on an idle machine, correct the quoted numbers that it lists, and commit. Until then the CI jobs `reproduce-paper` and `python-implicate` fail, because published and quoted values differ. About two hours for the PyTorch part. The steps are in [HANDOFF.md](HANDOFF.md).
-2. **Finish the prover experiment on the CPU.** Commit the registered protocol first, then train, test once and report the generated claim, whatever it says. One to two hours on four idle cores.
-3. **Run the CI workflow on GitHub** and correct what only shows there.
-4. **Score the released checkpoints** with notebook 09, after the merge into `main`, because the notebooks clone that branch. This gives the first held-out scores of v0, v1, v2 and physics-45m and the parity of the C++ runtime on real weights. It needs the Drive vault, and no training.
-5. **Train on identifiable data** with notebook 10, main arm first. `train.py` now logs every evaluation, and the notebook prints the curve. About 160 minutes on an L4 per arm. If gate G6 of that notebook fails, results on known structures are not evidence for the network.
-6. **Port the structure-level beam** and the selection rule to `train.py` and the C++ runtime, so that native decoding stops adding spurious terms.
-7. **Compare with external methods** on the same records, for example PySR, an implementation of SINDy and a public symbolic-regression benchmark. A journal paper on Implicate needs this; at present all baselines are the project's own.
-8. **Prepare the paper.** Check every reference against its original, build the PDF, and state the limits of each claim.
-9. **Train the larger provers** with notebook 08, if the CPU result justifies it.
-10. **Engineering that no claim depends on:** trigonometric rules in Lean and Rust together, an Ordinate endpoint for the Studio, a `.safetensors` reader, a GPU renderer, builds for macOS and Windows.
+The notebooks clone `main`, so steps 1 to 3 use what has been merged there.
+
+1. **Score the released checkpoints** with notebook 09, after a test of the environment with notebook 00. This gives the first held-out scores of v0, v1, v2 and physics-45m and the parity of the C++ runtime on real weights. It needs the Drive vault, and no training.
+2. **Train on identifiable data** with notebook 10, main arm first. About 160 minutes on an L4 per arm. If gate G6 of that notebook fails, results on known structures are not evidence for the network.
+3. **Train the larger provers** with notebook 08. The linear model has to stay in the comparison: the CPU experiment gives no reason to expect that the network beats it on theorems of the generator.
+4. **Test the prover on external problems in a new registered experiment.** The question, whether the network does better than the linear model on problems that do not come from the generator, was raised by a secondary tier. The 70 ported problems have now been searched, so a confirmation needs further problems, a single primary comparison, and a number of problems that can show a difference of the expected size.
+5. **Port the structure-level beam** and the selection rule to `train.py` and the C++ runtime, so that native decoding stops adding spurious terms.
+6. **Compare with external methods** on the same records, for example PySR, an implementation of SINDy and a public symbolic-regression benchmark. A journal paper on Implicate needs this; at present all baselines are the project's own.
+7. **Prepare the paper.** Check every reference against its original, build the PDF, and state the limits of each claim.
+8. **Engineering that no claim depends on:** trigonometric rules in Lean and Rust together, an Ordinate endpoint for the Studio, a `.safetensors` reader, a GPU renderer, builds for macOS and Windows.
 
 The data sets of 12 to 85 GB in the original plan are dropped until an experiment needs them. No present experiment does.
 

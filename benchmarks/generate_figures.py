@@ -3,7 +3,7 @@
 
     python3 benchmarks/generate_figures.py [--results DIR] [--out DIR]
 
-Writes paper/figures/fig1_*.svg to fig8_*.svg and captions.json, which holds the title, the caption, an
+Writes paper/figures/fig1_*.svg to fig9_*.svg and captions.json, which holds the title, the caption, an
 alternative text and the source files of every figure.  The numbers in the captions are computed from the same
 JSON files, so text that quotes them should be copied from there.
 
@@ -13,7 +13,8 @@ A panel whose data exist only in the newer files says so instead of being drawn 
 
 Conventions: every figure is drawn at 7 inches width with 7 to 8 point type; series differ in marker shape,
 fill or dash as well as in colour, so that they can be told apart in greyscale; error bars are 95 % Wilson
-intervals for proportions unless the caption says otherwise; no measured time or rate is plotted.
+intervals for proportions unless the caption says otherwise; no measured time or rate is plotted.  Figure 9 shows
+shares of theorems proved within a limit of 4 seconds beside shares within a number of steps, and labels them.
 """
 
 from __future__ import annotations
@@ -955,6 +956,114 @@ def fig8(r: Results, f: Figure) -> Caption:
     }
 
 
+# Name in the result file, label, colour, marker, filled, dash.
+PROVERS = [
+    ("linear", "linear model", ORANGE, "diamond", False, "5 2.5"),
+    ("neural", "network", BLUE, "circle", True, ""),
+    ("freq_size", "frequency and size", GREEN, "square", False, ""),
+    ("freq", "frequency", GREY, "up", False, ""),
+    ("size", "goal size", GREY, "down", False, "4 2"),
+    ("bfs", "breadth first", GREY, "square", True, "1.5 2"),
+    ("uniform", "uniform", GREY, "cross", True, ""),
+    ("neural_untrained", "untrained network", PURPLE, "up", True, "1.5 2"),
+]
+
+
+def spread(ys: Sequence[float], gap: float) -> List[float]:
+    """Move sorted positions apart until neighbours are at least `gap` from each other."""
+    out = list(ys)
+    for _ in range(200):
+        for i in range(len(out) - 1):
+            short = gap - (out[i + 1] - out[i])
+            if short > 1e-9:
+                out[i], out[i + 1] = out[i] - short / 2, out[i + 1] + short / 2
+    return out
+
+
+def fig9(r: Results, f: Figure) -> Caption:
+    data = r("prover_cpu_1m.json")
+    rates, compared, gates = data["rates"], data["comparisons"], data["gates"]
+    primary, external, budgets = rates["C_defs"], rates["D_tip"], ("16", "32", "64", "128", "256")
+
+    def points(v: float) -> str:
+        return "0.0" if abs(v) < 5e-4 else f"{100 * v:+.1f}".replace("-", "−")
+
+    n = primary["256"]["neural"]["n"]
+    f.title(6, 14, "a", f"{n} theorems about new functions")
+    ax = Axes(f, 38, 24, 140, 296, (14.5, 270), (0, 0.72), True)
+    ax.yticks([(v / 100, str(v)) for v in range(0, 71, 10)], "theorems proved / %", 24)
+    ax.xticks([(int(b), b) for b in budgets], "proof steps allowed")
+    ax.frame()
+    for b in ("64", "256"):
+        q = primary[b]["neural"]
+        ax.yerr(ax.px(int(b)), q["low"], q["high"], BLUE)
+    for name, _, color, kind, filled, dash in reversed(PROVERS):
+        ax.series([(int(b), primary[b][name]["rate"]) for b in budgets], color, kind, dash, filled, 1.0 if color == GREY else 1.3)
+    order = sorted(PROVERS, key=lambda m: -primary["256"][m[0]]["rate"])
+    ends = [ax.py(primary["256"][m[0]]["rate"]) for m in order]
+    for (_, label, *_rest), y, yy in zip(order, ends, spread(ends, 9.5)):
+        f.line(ax.px(256) + 5, y, ax.px(256) + 13, yy, GREY, 0.5)
+        f.text(ax.px(256) + 15, yy + 2.4, label, TICK)
+
+    f.title(272, 14, "b", "Network minus comparison, same theorems")
+    at256, at4s = compared["C_defs"]["256"], compared["C_defs"]["4s"]
+    rows = [(label, at256[name], gate) for name, label, gate in (
+        ("uniform", "uniform", "G3b"), ("bfs", "breadth first", "G3b"), ("size", "goal size", "G3b"), ("freq", "frequency", "G3b"),
+        ("freq_size", "frequency and size", "G3b"), ("neural_goal_blind", "network, goal hidden", "G4"), ("linear", "linear model", "G5"),
+    )] + [("frequency and size, 4 s", at4s["freq_size"], "G6")]
+    ax = Axes(f, 354, 34, 98, 124, (-0.11, 0.31), (0, 1))
+    f.text(478, 28, "gate", TICK, "middle", fill=MUTED)
+    ys = ax.rows([label for label, *_ in rows])
+    ax.xticks([(v / 100, f"{v:+d}".replace("-", "−") if v else "0") for v in (-10, 0, 10, 20, 30)], "difference / percentage points")
+    ax.frame(False)
+    f.line(ax.px(0), ax.y, ax.px(0), ax.y + ax.h, INK, 0.8)
+    for y, (_, c, gate) in zip(ys, rows):
+        passed = gates[gate]["passed"]
+        ax.xerr(c["low"], c["high"], y, BLUE)
+        f.marker(ax.px(c["difference"]), y, "circle", BLUE, passed)
+        f.text(478, y + 2.4, f"{gate} {'passed' if passed else 'failed'}", TICK, "middle", weight="" if passed else "bold")
+
+    m = external["256"]["neural"]["n"]
+    f.title(272, 204, "c", f"{m} external problems (TIP)")
+    ax = Axes(f, 354, 214, 142, 106, (0, 1), (0, 1))
+    shown = [("neural", "network", "256"), ("neural_goal_blind", "network, goal hidden", "256"), ("linear", "linear model", "256"), ("freq_size", "frequency and size", "256"),
+             ("freq", "frequency", "256"), ("size", "goal size", "256"), ("bfs", "breadth first", "256"), ("uniform", "uniform", "256"), ("ind_grind", "ind_grind (Lean), 4 s", "4s")]
+    style = {name: (color, kind, filled) for name, _, color, kind, filled, _ in PROVERS} | {"neural_goal_blind": (BLUE, "circle", False), "ind_grind": (INK, "diamond", True)}
+    ys = ax.rows([label for _, label, _ in shown])
+    ax.xticks(percents(), "problems proved / %, 256 steps or 4 s")
+    ax.frame()
+    for y, (name, _, budget) in zip(ys, shown):
+        q = external[budget][name]
+        color, kind, filled = style[name]
+        ax.xerr(q["low"], q["high"], y, color)
+        f.marker(ax.px(q["rate"]), y, kind, color, filled)
+
+    def share(tier: Dict[str, Any], budget: str, name: str) -> str:
+        return f"{100 * tier[budget][name]['rate']:.1f} %"
+
+    def interval(c: Dict[str, Any]) -> str:
+        return f"{points(c['difference'])} points, {100 * c['level']:g} % interval {points(c['low'])} to {points(c['high'])}"
+
+    def names(passed: bool) -> str:
+        return ", ".join(g for g, v in gates.items() if v["passed"] is passed)
+
+    return {
+        "title": "Inductive prover: theorems proved, paired differences with the gates, and external problems",
+        "caption": (
+            f"(a) Share of the {n} primary theorems, about functions that do not occur in training, proved within a number of proof steps. The network is the mean of {data['training_seeds']} trainings; its bars are 95 % Wilson "
+            f"intervals that allow for the two theorems of each theory, and those of the other methods are about as wide. At 64 and 256 steps: network {share(primary, '64', 'neural')} and {share(primary, '256', 'neural')}, linear model "
+            f"{share(primary, '64', 'linear')} and {share(primary, '256', 'linear')}, frequency and size {share(primary, '64', 'freq_size')} and {share(primary, '256', 'freq_size')}. "
+            f"(b) Difference between the network and each comparison on the same theorems, at 256 steps and in the last row at 4 s on {at4s['freq_size']['theorems']} theorems (one training), with intervals from resampling theories "
+            f"({100 * at256['freq_size']['level']:g} % for the gate G3b, 95 % otherwise). A gate is passed if the whole interval lies above zero (filled markers), G3b if this holds for all five policies. The version with the goal hidden is the first training alone. Frequency and size at 256 steps: {interval(at256['freq_size'])}; goal hidden: "
+            f"{interval(at256['neural_goal_blind'])}; linear model: {interval(at256['linear'])}; frequency and size at 4 s: {interval(at4s['freq_size'])}. Gates passed: {names(True)}; failed: {names(False)}. "
+            f"(c) {m} problems ported from TIP, a secondary tier without a gate: network {share(external, '256', 'neural')}, goal hidden {share(external, '256', 'neural_goal_blind')}, linear model {share(external, '256', 'linear')}, "
+            f"frequency and size {share(external, '256', 'freq_size')} at 256 steps, and the Lean script ind_grind {share(external, '4s', 'ind_grind')} at 4 s, which is a different resource. "
+            "These comparisons are not corrected for their number."
+        ),
+        "alt": "Share of theorems proved against the number of steps for eight methods, differences between the network and eight comparisons with intervals and gate results, and shares of external problems proved by nine methods.",
+    }
+
+
 FIGURES: List[Tuple[str, float, Callable[[Results, Figure], Caption]]] = [
     ("fig1_symplectic_convergence", 236, fig1),
     ("fig2_egraph_fidget_ablation", 232, fig2),
@@ -964,6 +1073,7 @@ FIGURES: List[Tuple[str, float, Callable[[Results, Figure], Caption]]] = [
     ("fig6_neural_lm_and_kvcache", 224, fig6),
     ("fig7_affine_ns2d_and_prover", 366, fig7),
     ("fig8_community_benchmarks_and_workstation", 208, fig8),
+    ("fig9_inductive_prover", 350, fig9),
 ]
 
 

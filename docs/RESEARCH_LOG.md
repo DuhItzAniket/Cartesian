@@ -1,6 +1,6 @@
 # Research log
 
-Dated record of the questions, methods, results and decisions of Project Cartesian. Entries 001 to 017 were written during the development up to `v0.7.0-alpha`. The review of 26 and 27 December 2026 (entries 018 to 034) showed that many of their statements do not hold. Such statements are marked in place with "withdrawn" or "corrected" and a number, W1 to W30, that refers to the table [Withdrawn and corrected statements](../CHANGELOG.md#withdrawn-and-corrected-statements) in the changelog. Withdrawn numbers are not repeated.
+Dated record of the questions, methods, results and decisions of Project Cartesian. Entries 001 to 017 were written during the development up to `v0.7.0-alpha`. The review of 26 and 27 December 2026 (entries 018 to 034; entries 035 to 037 report the final runs) showed that many of their statements do not hold. Such statements are marked in place with "withdrawn" or "corrected" and a number, W1 to W30, that refers to the table [Withdrawn and corrected statements](../CHANGELOG.md#withdrawn-and-corrected-statements) in the changelog. Withdrawn numbers are not repeated.
 
 Marked numbers in the new entries come from the ledger `benchmarks/claims.json`.
 
@@ -215,11 +215,11 @@ Marked numbers in the new entries come from the ledger `benchmarks/claims.json`.
 
 | Records | Network | Nearest training record | Sparse regression, physics only |
 |---|---|---|---|
-| New constants, known structures | <!--claim cpu_model.unseen_constants.model.recovered-->450/600<!--/claim--> | <!--claim cpu_model.unseen_constants.nearest_neighbour.recovered-->372/600<!--/claim--> | <!--claim cpu_model.unseen_constants.sparse_regression.recovered-->429/480<!--/claim--> |
+| New constants, known structures | <!--claim cpu_model.unseen_constants.model.recovered-->447/600<!--/claim--> | <!--claim cpu_model.unseen_constants.nearest_neighbour.recovered-->372/600<!--/claim--> | <!--claim cpu_model.unseen_constants.sparse_regression.recovered-->429/480<!--/claim--> |
 | Withheld structures | <!--claim cpu_model.unseen_skeleton.model.recovered-->0/200<!--/claim--> | <!--claim cpu_model.unseen_skeleton.nearest_neighbour.recovered-->0/200<!--/claim--> | <!--claim cpu_model.unseen_skeleton.sparse_regression.recovered-->52/80<!--/claim--> |
 | Withheld families | <!--claim cpu_model.unseen_family.model.recovered-->0/160<!--/claim--> | <!--claim cpu_model.unseen_family.nearest_neighbour.recovered-->0/160<!--/claim--> | <!--claim cpu_model.unseen_family.sparse_regression.recovered-->72/80<!--/claim--> |
 
-- **Reading:** The network has no exact match on new constants (<!--claim cpu_model.unseen_constants.model.exact-->0/600<!--/claim-->); sparse regression has <!--claim cpu_model.unseen_constants.sparse_regression.exact-->55/480<!--/claim-->. The network did not write a withheld structure. It also failed on two of the simplest laws: <!--claim cpu_model.unseen_constants.model.phys_heat-->0 of 40<!--/claim--> heat and <!--claim cpu_model.unseen_constants.model.phys_wave-->2 of 40<!--/claim--> wave records, although these structures are in the training data. The library of the sparse regression contains every term of the generator, which favours it.
+- **Reading:** The network has no exact match on new constants (<!--claim cpu_model.unseen_constants.model.exact-->0/600<!--/claim-->); sparse regression has <!--claim cpu_model.unseen_constants.sparse_regression.exact-->55/480<!--/claim-->. The network did not write a withheld structure. It also failed on two of the simplest laws: <!--claim cpu_model.unseen_constants.model.phys_heat-->1 of 40<!--/claim--> heat and <!--claim cpu_model.unseen_constants.model.phys_wave-->2 of 40<!--/claim--> wave records, although these structures are in the training data. The library of the sparse regression contains every term of the generator, which favours it.
 - **Decision:** Find out why heat and wave fail before training anything larger (entry 028).
 
 ### Entry 026: Checks that did not check
@@ -283,23 +283,63 @@ Marked numbers in the new entries come from the ledger `benchmarks/claims.json`.
 - **Domain:** Equations, some with one Boolean side condition, about structurally recursive first-order functions on natural numbers, Booleans, lists of natural numbers and binary trees. This is not competition mathematics and not general Lean proving.
 - **Design:** The search runs in Python. A theorem counts only after Lean has accepted a complete script, and all counted proofs are replayed in the kernel at the end. Training and test theories share no function, neither as text nor as behaviour. Gates G0 to G6 are listed in [ROADMAP.md](../ROADMAP.md).
 - **Pilot, validation data only:** With the statement size first specified, the best simple heuristic solved 81% of 200 validation theorems, above the limit of 80% that leaves room for a difference. With larger statements it solves 70%. No test theorem was searched. From the pilot, an advantage of the network over the best heuristic at 256 steps is unlikely to be detectable even with good guidance. The gates were not changed for this reason. Lean's own automation, induction followed by `grind` with a limit of 4 seconds, solves 59 of 100 pilot theorems. (`research-ai/cartesian_ai/prover/DEVIATIONS.md`)
-- **Result:** PENDING-PROVER-RESULT
+- **Result:** see entry 036.
 
 ### Entry 033: Related work and bibliography
 - **Date:** 2026-12-27
 - **Question:** Which ideas does the project share with earlier work, and are the references right?
 - **Result:** Five entries of the bibliography named real papers with wrong authors or titles. Search with an e-graph whose result Lean checks is established, as are e-graphs combined with interval analysis, tapes shortened per region, validity by constrained decoding, and editing a program by dragging its output. The paper had contrasted itself with only a part of this work.
 - **Limit:** Publisher and preprint sites were not reachable during this check, so most fields were confirmed from search results and not from the papers.
-- **Decision:** No claim to be the first. The bibliography was extended to 79 entries. Every reference has to be compared with its original before submission.
+- **Decision:** No claim to be the first. The bibliography was extended to 79 entries, and to 80 with the final version of the paper. Every reference has to be compared with its original before submission.
 
-### Entry 034: State at the end of 27 December and open questions
+### Entry 034: State before the final runs, and open questions
 - **Date:** 2026-12-27
 - **Done:** all reproduced findings except the open items in [ROADMAP.md](../ROADMAP.md) are repaired and tested; a complete regeneration with the present code gives a value for every entry of the ledger. The four checkpoints and the released weights were found in the Drive vault, by name and size.
-- **Not done:** the publication of these results from an idle machine; the first run of the new CI workflow on GitHub; held-out scores of the released models; the training on identifiable data; the prover experiment.
+- **Not done:** the publication of these results from an idle machine; the first run of the new CI workflow on GitHub; held-out scores of the released models; the training on identifiable data; the prover experiment. The first, second and last of these followed on the same day (entries 035 and 036).
 - **Open questions:**
   1. Does a model with 46M parameters, trained on identifiable data, do better than the closed list (G6) and better than all combinations of the training terms (G7)?
   2. Does the network help the prover, and does it use the goal?
   3. How do external methods of symbolic regression perform on the same records? None has been run.
+
+### Entry 035: Publication of the results and first run of the new CI workflow
+- **Date:** 2026-12-27
+- **Question:** Which published values change with the corrected programs on an idle machine, and do the checks run on GitHub?
+- **Method:** `scripts/reproduce_paper.sh --with-models --update` on a virtual machine with 4 cores and no other load, from commit `f4e8920`. Machine, versions, load and hashes are in `benchmarks/results/PROVENANCE.json`. The workflow was started by hand on GitHub before this publication (run 52069908066).
+- **Result:**
+  - All builds and test suites passed. The run took 37 minutes, of which 26 for the benchmarks and the small model.
+  - The new training of the small model recovers <!--claim cpu_model.unseen_constants.model.recovered-->447 of 600<!--/claim--> records with new constants, among them <!--claim cpu_model.unseen_constants.model.phys_heat-->1 of 40<!--/claim--> heat records. The first run of entry 028, with the same configuration, had <!--claim cpu_ref.small.constants.first.all-->449<!--/claim-->.
+  - Gates that had waited for an idle machine: the tape interpreter executes at least <!--claim tape_vm.gate.kepler.scalar-->4.3e8<!--/claim--> instructions per second (gate 2.5e8) and <!--claim tape_vm.gate.double_pendulum.batch8-->1.1e9<!--/claim--> in batches of 8 (gate 1e9) on three tapes inside the C++ library, but only 1.2e8 to 1.9e8 on the two tapes that `cartesian_bench` times in Rust and through the C interface; the median replay time of 12 certificates is 3.3 ms (gate 5 ms). The exporter writes about 10,000 records per second into ten files and misses its gate of 25,000.
+  - On GitHub 7 of 10 jobs passed. The 3 jobs that compare regenerated with published values failed, because the published values were still those of v0.7.0. This is what they are for. A second run after the publication (run 52094350430) was started before the texts were corrected. In it all values that `reproduce-paper` regenerated on the machine of GitHub agreed with the published ones, by the rules of `scripts/compare_results.py`; the job failed only on numbers quoted in the texts.
+- **Not decided:** the gate of 2 ms per iteration at 16 parameters. Its program is not part of the publication run.
+
+### Entry 036: The registered prover experiment
+- **Date:** 2026-12-27
+- **Question:** As in entry 032: with the same actions, search and number of steps, does a small network prove more theorems about functions that it has never seen than guidance without a network?
+- **Changes before registration:** Statements of up to 9 nodes per side, after gate G2 had failed in the first pilot. A limit of 300 minutes and three trainings instead of one, so that the training data need not be reduced and the spread between trainings can be seen. All 22 deviations from the specification are in `research-ai/cartesian_ai/prover/DEVIATIONS.md`.
+- **First build stopped:** The leakage audit stopped the first build of the corpus with 3,000 training theories. Two training theorems were also items of the tier that withholds statement shapes, because the shape of a statement depended on the order in which a function lists its arguments. The rule was corrected (D22). At that point nothing had been registered, trained or tested.
+- **Registration:** Protocol, gates and hashes of the test theorems, commit `c4fa9f6`, pushed at 08:31 UTC. The training started afterwards, and the test at 09:29 UTC. There was one test run.
+- **Result,** 240 theorems about unseen functions:
+
+| Method | 64 steps | 256 steps | 4 s (100 theorems) |
+|---|---|---|---|
+| network, mean of three trainings | <!--claim prover.c_defs.64.neural-->56.2%<!--/claim--> | <!--claim prover.c_defs.256.neural-->62.1%<!--/claim--> | <!--claim prover.c_defs.4s.neural-->60%<!--/claim--> |
+| linear model | <!--claim prover.c_defs.64.linear-->57.9%<!--/claim--> | <!--claim prover.c_defs.256.linear-->63.3%<!--/claim--> | <!--claim prover.c_defs.4s.linear-->63%<!--/claim--> |
+| `freq_size`, best simple policy | <!--claim prover.c_defs.64.freq_size-->53.3%<!--/claim--> | <!--claim prover.c_defs.256.freq_size-->59.2%<!--/claim--> | <!--claim prover.c_defs.4s.freq_size-->61%<!--/claim--> |
+
+  - Passed: G0 (all <!--claim prover.proofs.counted-->3,306<!--/claim--> counted proofs accepted by Lean, none of <!--claim prover.false.items-->50<!--/claim--> false statements proved), G1, G2, G3a and G3b. The lower bounds of the lead over `freq_size` are <!--claim prover.c_defs.64.vs_freq_size.low-->0.3%<!--/claim--> and <!--claim prover.c_defs.256.vs_freq_size.low-->0.6%<!--/claim-->. At 64 steps the exact McNemar test does not confirm this lead (p = <!--claim prover.c_defs.64.vs_freq_size.p-->0.11<!--/claim-->).
+  - Failed: G4 (lead over the same network without the goal), G5 (lead over the linear model) and G6 (lead at equal time).
+  - 70 external problems, a secondary tier without a gate, within 256 steps: network <!--claim prover.d_tip.256.neural-->73%<!--/claim-->, linear model <!--claim prover.d_tip.256.linear-->66%<!--/claim-->, network without the goal <!--claim prover.d_tip.256.neural_goal_blind-->63%<!--/claim-->, `freq_size` <!--claim prover.d_tip.256.freq_size-->54%<!--/claim-->.
+  - Lean's automation, induction followed by `grind`, with 4 seconds: <!--claim prover.c_defs.4s.ind_grind-->44%<!--/claim--> of the 240 theorems and <!--claim prover.d_tip.4s.ind_grind-->50%<!--/claim--> of the external problems. This is another resource than a number of steps.
+- **Reading:** Learning from proofs helps the search a little per step. A linear model on hand-made features gives the same help, so nothing here speaks for a neural network. The network reads the goal, as its validation losses show, but this did not lead to a demonstrable gain in proofs on the primary tier. Exchanging the definitions raises the losses only a little. The pilots had suggested that G3b and G5 would fail; G3b passed and G5 failed.
+- **Decision:** The three failed gates are named wherever the result is mentioned. The lead on the external problems rests on uncorrected comparisons among several and is treated as a hint. It will be tested, if at all, in a new registered experiment with problems that have not been searched. The linear model stays the reference for larger networks.
+
+### Entry 037: Open questions after the final runs
+- **Date:** 2026-12-27
+- **Open questions:**
+  1. Does a model with 46M parameters, trained on identifiable data, do better than the closed list (gate G6 of notebook 10) and better than all combinations of the training terms (G7)?
+  2. What are the held-out scores of the four released models (notebook 09)?
+  3. Does the prover network do better than the linear model on problems that do not come from the generator?
+  4. How do external methods of symbolic regression perform on the same records? None has been run.
 
 ---
 
@@ -397,4 +437,4 @@ The table of target venues of v0.7.0 is withdrawn, because it rested on statemen
 | Plotting | Subdivision with outward rounding, tested against exactly verified zeros (entry 019) | comparison with existing plotters; a proof for the library functions |
 | Numerical engines | Tape-driven integrators and geodesics with exact references (entries 021, 022) | comparison with established integrators |
 | Neural identification of laws | A negative result with its analysis: leakage, unidentifiable labels, a decoding fault, and a closed-list baseline that equals the network (entries 024 to 030) | external methods on the same records; a larger model on identifiable data |
-| Guided proof search | Preregistered protocol (entry 032) | the result |
+| Guided proof search | A preregistered experiment with a mixed result: a small lead per step over simple search policies, no lead over a linear model, none at equal time, and no benefit shown from seeing the goal (entry 036) | a new registered experiment on problems from another source; larger networks; comparison with existing inductive provers |

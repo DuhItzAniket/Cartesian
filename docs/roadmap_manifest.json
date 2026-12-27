@@ -90,7 +90,7 @@
     },
     {
       "title": "M1: Phase 1 — Abscissa E-Graph/SSA & Axioma Lean 4 Kernel",
-      "description": "Phase 1. Partly delivered: equality saturation with certificates, 28 rules proved in Lean, rounding theorems, certificate fuzzing. Missing: trigonometric, logarithmic and exponential rules, certificate corpus, replay time on an idle machine.",
+      "description": "Phase 1. Partly delivered: equality saturation with certificates, 28 rules proved in Lean, rounding theorems, certificate fuzzing. Missing: trigonometric, logarithmic and exponential rules, certificate corpus.",
       "state": "open"
     },
     {
@@ -100,12 +100,12 @@
     },
     {
       "title": "M3: Phase 3 — Applicate 2D/3D PDEs, Symplectic Mechanics & Quantum SSFM",
-      "description": "Phase 3. Partly delivered: symplectic and implicit integrators, 2D PDE solvers, 3D heat, split-step propagation. Missing: other 3D equations, time-dependent potentials, data set of 40 GB, instruction rate on an idle machine.",
+      "description": "Phase 3. Partly delivered: symplectic and implicit integrators, 2D PDE solvers, 3D heat, split-step propagation. Missing: other 3D equations, time-dependent potentials, data set of 40 GB.",
       "state": "open"
     },
     {
       "title": "M4: Phase 4 — Spissitude 4D Hyperspace & General Relativity Geodesics",
-      "description": "Phase 4. Partly delivered: rotors, polytope slices, boosts, geodesics in Schwarzschild, Reissner-Nordstrom, Kerr and FLRW metrics. Missing: data set of 12 GB, theorems for general metrics. The interval gate holds only in light-cone coordinates, the 10,000-orbit gate only for equatorial Schwarzschild orbits.",
+      "description": "Phase 4. Partly delivered: rotors, polytope slices, boosts, geodesics in Schwarzschild, Reissner-Nordstrom, Kerr and FLRW metrics. Missing: data set of 12 GB, theorems for general metrics. The interval gate holds only in light-cone coordinates, the 10,000-orbit gate for two equatorial Schwarzschild orbits and one inclined Kerr orbit with the Hamiltonian integrator.",
       "state": "open"
     },
     {
@@ -115,7 +115,7 @@
     },
     {
       "title": "M6: Phase 6–7 — Implicate-v1 Physics (~45M) & Implicate-v2 Lean 4 Prover (~65M)",
-      "description": "Phases 6 and 7. The 46M model was trained on data that do not determine all labels; its gates are not met, and the replacement run is prepared but not trained. The prover was redesigned as InductionNet. The C++ runtime is delivered for .ctsn files.",
+      "description": "Phases 6 and 7. The 46M model was trained on data that do not determine all labels; its gates are not met, and the replacement run is prepared but not trained. The prover was redesigned as InductionNet; its registered experiment passed five gates and failed three, and the network is no better than a linear model. The C++ runtime is delivered for .ctsn files.",
       "state": "open"
     },
     {
@@ -147,7 +147,7 @@
     },
     {
       "title": "[Phase 1] Axioma Kernel: Expand Machine-Checked Rewrite Soundness, Interval Inclusion & Dimensional Proofs (Zero sorry)",
-      "body": "## Objective\nMachine-checked soundness of the rewrite rules, of interval inclusion and of discrete conservation laws in engines/axioma.\n\n## Deliverables (27 December 2026)\n- delivered: a theorem for each of the 28 rules\n- not delivered: rules for trigonometric functions, logarithm and exponential\n- partly delivered: interval theorems with outward rounding: arithmetic and powers; no bounds for library functions\n- delivered: Minkowski invariance and discrete conservation in exact arithmetic\n- delivered: fuzzing with 10,000 certificates (cartesian-cli fuzz-certificates)\n- delivered: Lean proofs of dimensional identities (Physics.lean)\n- not delivered: rewrite_cert_corpus_v1.parquet\n\n## Gates\n- met: no sorry, no additional axiom (scripts/verify_lean.sh)\n- met: all valid certificates accepted, no altered one (ledger: fuzz.valid_accepted, fuzz.mutants_accepted)\n- open: median replay below 5 ms: below the gate for 12 certificates on a loaded machine; needs an idle machine\n\nEvidence and next steps: `ROADMAP.md`.",
+      "body": "## Objective\nMachine-checked soundness of the rewrite rules, of interval inclusion and of discrete conservation laws in engines/axioma.\n\n## Deliverables (27 December 2026)\n- delivered: a theorem for each of the 28 rules\n- not delivered: rules for trigonometric functions, logarithm and exponential\n- partly delivered: interval theorems with outward rounding: arithmetic and powers; no bounds for library functions\n- delivered: Minkowski invariance and discrete conservation in exact arithmetic\n- delivered: fuzzing with 10,000 certificates (cartesian-cli fuzz-certificates)\n- delivered: Lean proofs of dimensional identities (Physics.lean)\n- not delivered: rewrite_cert_corpus_v1.parquet\n\n## Gates\n- met: no sorry, no additional axiom (scripts/verify_lean.sh)\n- met: all valid certificates accepted, no altered one (ledger: fuzz.valid_accepted, fuzz.mutants_accepted)\n- met for 12 hand-picked certificates: median replay below 5 ms: 3.3 ms on an idle machine (benchmarks/results/rust_and_lean_benchmarks.json)\n\nEvidence and next steps: `ROADMAP.md`.",
       "labels": ["stage:1", "axis:axioma", "formal-proof"],
       "milestone": "M1: Phase 1 — Abscissa E-Graph/SSA & Axioma Lean 4 Kernel",
       "stage": "Stage I",
@@ -157,7 +157,7 @@
     },
     {
       "title": "[Phase 1] Polyglot CI & Master Roadmap Governance: 4-Language GitHub Actions & Zero-sorry Enforcement",
-      "body": "## Objective\nContinuous integration, roadmap and this manifest.\n\n## Deliverables (27 December 2026)\n- delivered: .github/workflows/ci.yml with 9 jobs; the proof gate calls scripts/verify_lean.sh and tests it with injected defects\n- delivered: ROADMAP.md and docs/roadmap_manifest.json\n\n## Gates\n- open: all jobs pass on GitHub: the four jobs of v0.7.0 did, but their proof check had gaps; the present workflow has not run on GitHub yet; the job reproduce-paper fails until the results are published again\n\nEvidence and next steps: `ROADMAP.md`.",
+      "body": "## Objective\nContinuous integration, roadmap and this manifest.\n\n## Deliverables (27 December 2026)\n- delivered: .github/workflows/ci.yml with 9 jobs; the proof gate calls scripts/verify_lean.sh and tests it with injected defects\n- delivered: ROADMAP.md and docs/roadmap_manifest.json\n\n## Gates\n- open: all jobs pass on GitHub: the four jobs of v0.7.0 did, but their proof check had gaps; a manual run of the present workflow on 27 December 2026 (run 52069908066), before the results were published, passed 7 of 10 jobs, and the 3 comparison jobs failed against the values of v0.7.0; in run 52094350430, after the publication, the regenerated values of reproduce-paper agreed and only numbers quoted in the texts failed; met when a run on main passes completely\n\nEvidence and next steps: `ROADMAP.md`.",
       "labels": ["stage:1", "ci", "roadmap"],
       "milestone": "M1: Phase 1 — Abscissa E-Graph/SSA & Axioma Lean 4 Kernel",
       "stage": "Stage I",
@@ -177,7 +177,7 @@
     },
     {
       "title": "[Phase 2] Bidirectional Grab-and-Bend Direct Manipulation: Damped Levenberg-Marquardt & Live Parameter Back-Solve",
-      "body": "## Objective\nFit the parameters of a curve to dragged points.\n\n## Deliverables (27 December 2026)\n- delivered: Jacobian from dual numbers\n- delivered: bounded Levenberg-Marquardt solver with locks and priors (solve_constrained)\n- partly delivered: live expression and LaTeX display: functions exist, not connected to the Studio\n\n## Gates\n- open: below 2 ms per iteration with 16 parameters: below the gate on a loaded machine (bench_direct_manipulation), no recorded value\n- met: squared residual below 1e-8 on conic, spline and trigonometric curves\n\nEvidence and next steps: `ROADMAP.md`.",
+      "body": "## Objective\nFit the parameters of a curve to dragged points.\n\n## Deliverables (27 December 2026)\n- delivered: Jacobian from dual numbers\n- delivered: bounded Levenberg-Marquardt solver with locks and priors (solve_constrained)\n- partly delivered: live expression and LaTeX display: functions exist, not connected to the Studio\n\n## Gates\n- open: below 2 ms per iteration with 16 parameters: bench_direct_manipulation stays below the gate but is not part of the published run, which has at most 4 parameters\n- met: squared residual below 1e-8 on conic, spline and trigonometric curves\n\nEvidence and next steps: `ROADMAP.md`.",
       "labels": ["stage:2", "axis:ordinate"],
       "milestone": "M2: Phase 2 — Ordinate Certified 2D/Complex GPU Studio & Direct Manipulation",
       "stage": "Stage II",
@@ -197,7 +197,7 @@
     },
     {
       "title": "[Phase 3] Applicate Symplectic Mechanics: Multi-DOF Yoshida-4, Stormer-Verlet & Hamiltonian Energy-Drift Verification",
-      "body": "## Objective\nSymplectic integrators for any number of degrees of freedom, driven by compiled expressions.\n\n## Deliverables (27 December 2026)\n- delivered: Stormer-Verlet, Yoshida-4, Yoshida-6; implicit Gauss-Legendre for non-separable systems\n- delivered: batch evaluation, Poincare sections, Lyapunov spectra; one thread, no hand-written AVX2 or NEON code\n- delivered: C interface and suites for Kepler, double pendulum, Henon-Heiles\n\n## Gates\n- met: energy error below 1e-10 over 1e6 steps for separable systems; double pendulum only at order 6 (ledger: energy_gate.*)\n- open: 2.5e8 instructions per second and core: above the gate on a loaded machine, idle measurement pending (ledger: tape_vm.gate.*)\n\nEvidence and next steps: `ROADMAP.md`.",
+      "body": "## Objective\nSymplectic integrators for any number of degrees of freedom, driven by compiled expressions.\n\n## Deliverables (27 December 2026)\n- delivered: Stormer-Verlet, Yoshida-4, Yoshida-6; implicit Gauss-Legendre for non-separable systems\n- delivered: batch evaluation, Poincare sections, Lyapunov spectra; one thread, no hand-written AVX2 or NEON code\n- delivered: C interface and suites for Kepler, double pendulum, Henon-Heiles\n\n## Gates\n- met: energy error below 1e-10 over 1e6 steps for separable systems; double pendulum only at order 6 (ledger: energy_gate.*)\n- partly met: 2.5e8 instructions per second and core: at least 4.3e8 for three tapes inside the C++ library (ledger: tape_vm.gate.*), 1.2e8 to 1.9e8 for the two tapes of cartesian_bench\n\nEvidence and next steps: `ROADMAP.md`.",
       "labels": ["stage:3", "axis:applicate", "physics"],
       "milestone": "M3: Phase 3 — Applicate 2D/3D PDEs, Symplectic Mechanics & Quantum SSFM",
       "stage": "Stage III",
@@ -267,7 +267,7 @@
     },
     {
       "title": "[Phase 7] Implicate-v2 Prover (~65M CartesiaNet-v2): Lean 4 Execution-Guided Proof Search via Pantograph / NanoProof",
-      "body": "## Objective\nA neural prover for Lean 4. The original plan was a model with 65M parameters, scored on proof goals from engines/axioma and on a set called MiniF2F-Cartesian. No such model was trained. The published figures came from a replay of hand-written proofs without a model, on statements that are not from miniF2F. The model and that set are withdrawn.\n\n## Deliverables (27 December 2026)\n- partly delivered: InductionNet: a goal-conditioned network that guides a best-first search for inductive theorems about recursive functions; research-ai/cartesian_ai/prover\n- partly delivered: corpus with leakage audit, proof server, final check in the Lean kernel, preregistered protocol\n- not delivered: GPU runs with larger networks: notebook 08 prepared\n\n## Gates\n- open: gates G0 to G6 of the new protocol: PENDING-PROVER-RESULT\n- kept as gate G0: every accepted proof compiles in Lean without sorry\n- not met: 90% within 16 attempts on goals from engines/axioma: never tested, replaced by the new protocol, which measures another domain\n- not met: 45% within 32 attempts on MiniF2F-Cartesian: withdrawn together with the set\n\nEvidence and next steps: `ROADMAP.md`.",
+      "body": "## Objective\nA neural prover for Lean 4. The original plan was a model with 65M parameters, scored on proof goals from engines/axioma and on a set called MiniF2F-Cartesian. No such model was trained. The published figures came from a replay of hand-written proofs without a model, on statements that are not from miniF2F. The model and that set are withdrawn.\n\n## Deliverables (27 December 2026)\n- delivered: InductionNet: a goal-conditioned network that guides a best-first search for inductive theorems about recursive functions; research-ai/cartesian_ai/prover\n- delivered: corpus with leakage audit, proof server, final check in the Lean kernel, protocol registered before training, one test run on 27 December 2026\n- not delivered: GPU runs with larger networks: notebook 08 prepared\n\n## Gates\n- met: G0 soundness, G1 leakage, G2 difficulty; no false statement proved\n- met by a small margin: G3a and G3b, more theorems about unseen functions than each of five simple search policies: 56.2% and 62.1% within 64 and 256 steps, against 53.3% and 59.2% for the best policy; at 64 steps not confirmed by the exact McNemar test (p = 0.11)\n- not met: G4, a benefit from seeing the goal\n- not met: G5, better than a linear model: the linear model solves 57.9% and 63.3%\n- not met: G6, better at equal time: 60% against 61% in 4 seconds\n- hint only: on 70 external problems, a tier without a gate, the network solves 73%, the linear model 66%\n- kept as gate G0: every accepted proof compiles in Lean without sorry\n- not met: 90% within 16 attempts on goals from engines/axioma: never tested, replaced by the new protocol, which measures another domain\n- not met: 45% within 32 attempts on MiniF2F-Cartesian: withdrawn together with the set\n\nEvidence and next steps: `ROADMAP.md`.",
       "labels": ["stage:4", "axis:implicate", "axis:axioma", "formal-proof", "ai-from-scratch"],
       "milestone": "M6: Phase 6–7 — Implicate-v1 Physics (~45M) & Implicate-v2 Lean 4 Prover (~65M)",
       "stage": "Stage IV",
@@ -287,7 +287,7 @@
     },
     {
       "title": "[Phase 8] Publication Benchmark Harness: SRBench, Feynman, Implicit-1K, PDEBench & MiniF2F-Cartesian Evaluation Suites",
-      "body": "## Objective\nReproducible benchmarks for every published statement.\n\n## Deliverables (27 December 2026)\n- delivered: scripts/reproduce_paper.sh, compare_results.py, check_claims.py, provenance.py\n- partly delivered: generated figures; tables are written by hand and checked against the ledger, no Pareto figure\n- not delivered: frozen sets cartesian_pub_v1\n- not delivered: SRBench, PDEBench and miniF2F; the sets in use are the project's own\n\n## Gates\n- not met: published tables reproduced by one command: after the next publication from an idle machine\n- partly met: every score linked to a commit and a training run; the GPU results have no provenance record\n\nEvidence and next steps: `ROADMAP.md`.",
+      "body": "## Objective\nReproducible benchmarks for every published statement.\n\n## Deliverables (27 December 2026)\n- delivered: scripts/reproduce_paper.sh, compare_results.py, check_claims.py, provenance.py\n- partly delivered: generated figures; tables are written by hand and checked against the ledger, no Pareto figure\n- not delivered: frozen sets cartesian_pub_v1\n- not delivered: SRBench, PDEBench and miniF2F; the sets in use are the project's own\n\n## Gates\n- partly met: published tables reproduced by one command: all except the GPU runs, four reference trainings and the registered prover experiment\n- partly met: every score linked to a commit and a training run; the GPU results have no provenance record\n\nEvidence and next steps: `ROADMAP.md`.",
       "labels": ["stage:5", "roadmap", "physics", "formal-proof", "ai-from-scratch"],
       "milestone": "M7: Phase 8 — Publication Benchmarks & Native Desktop Workstation Release",
       "stage": "Stage V",

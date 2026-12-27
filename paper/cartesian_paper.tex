@@ -42,6 +42,9 @@
 % A number marked with \claim{ID}{value} is checked against benchmarks/claims.json by
 % scripts/check_claims.py. The first argument is the identifier of the ledger entry.
 \newcommand{\claim}[2]{#2}
+% The checker multiplies a fraction by 100 if the quoted text has a percent sign. \pts\% supplies the sign
+% without printing it, for percentage points and for tables whose header gives the unit.
+\newcommand{\pts}[1]{}
 
 \newcommand{\abscissa}{\textsc{Abscissa}}
 \newcommand{\ordinate}{\textsc{Ordinate}}
@@ -74,7 +77,7 @@ Simplification by equality saturation emits a chain of rewrites that a separate 
 The plotter discards a tile only if an outward-rounded enclosure excludes zero. This is rigorous if the platform rounds as IEEE~754 prescribes and the mathematical library stays within an assumed error, which was sampled and not proved. In a test on 1{,}000 curves, no tile that contains one of 41{,}320 verified zeros was discarded. Affine forms leave fewer undecided cells but cost more evaluations in total.
 The solvers reach their design orders on smooth test problems, and the relativity code is compared with exact integrals instead of weak-field formulas.
 For symbolic regression the outcome is largely negative. A small transformer recovers laws with new constants in known structures once their constants are refitted, but a closed list of those structures, fitted without a network, does equally well, and the network almost never writes a physical structure that was absent from training. The published scores of our larger models were obtained mostly on training records.
-A learned prover for inductive theorems has been built, with acceptance criteria fixed in advance; its evaluation is not complete.
+A small learned prover for theorems by induction was tested once, under criteria registered before training. Of 240 theorems about functions that do not occur in training it proves \claim{prover.c_defs.256.neural}{62.1\,\%} within 256 search steps. This is slightly more than the best of five simple search policies, which proves \claim{prover.c_defs.256.freq_size}{59.2\,\%}. But a linear model proves \claim{prover.c_defs.256.linear}{63.3\,\%}, no benefit from conditioning on the goal was shown on these theorems, and there is no gain at equal time, so that three of the registered criteria are not met.
 \end{abstract}
 
 % ==============================================================================
@@ -106,7 +109,7 @@ Name & Language & Task \\
 
 \paragraph{Kinds of evidence.} We use four words with fixed meanings.
 \begin{description}[leftmargin=1.6em,itemsep=1pt,topsep=3pt]
-\item[Proved:] a theorem accepted by the Lean kernel. All such theorems concern exact arithmetic. None of them is about the Rust or C++ programs.
+\item[Proved:] a theorem accepted by the Lean kernel. Apart from the generated theorems of Section~\ref{sec:prover}, all of them concern exact arithmetic. None is about the Rust or C++ programs.
 \item[Enclosed:] computed with outward rounding by Rust code that is tested but not verified, under the assumptions in Section~\ref{sec:enclosures}.
 \item[Tested:] compared with a closed form, an exact integral or multiple-precision arithmetic on finitely many cases.
 \item[Measured:] the output of a benchmark program. Most numbers of this kind carry, in the source of this paper, the identifier of an entry in a ledger, and a script compares them with the result files. Section~\ref{sec:repro} names the exceptions.
@@ -118,10 +121,10 @@ Name & Language & Task \\
 \item A Lean~4 library without external dependencies that proves 28 rewrite rules and the checker for chains of them over every field of characteristic zero, for every interpretation of the non-ring functions; and that combines an accepted chain with an outward-rounded enclosure into one statement about the original expression (Section~\ref{sec:lean}).
 \item A test of zero-exclusion plotting against zeros located by exactly verified sign changes, and an account of when affine arithmetic pays: the number of undecided cells falls, but the total number of enclosure evaluations rises in each of five curve families (Section~\ref{sec:exp-plot}).
 \item An evaluation of neural symbolic regression on physical laws that includes the baseline of a closed list of training structures. On our data the network adds nothing measurable to that list. We also document why the published evaluation of our own larger models is not evidence of generalization (Section~\ref{sec:exp-neural}).
-\item A protocol for a small learned prover of inductive theorems, with withheld function definitions and criteria fixed before training (Section~\ref{sec:prover}). No result is reported yet.
+\item A registered evaluation of a small learned prover for inductive theorems, with whole function definitions withheld from training, every counted proof accepted by Lean, and a linear model among the comparisons (Section~\ref{sec:prover}). Within the same number of steps the network proves more theorems than each of five simple search policies, by a small margin over the best of them. It is not better than the linear model, and three of the five criteria on its performance are not met.
 \end{enumerate}
 
-We do not claim that any component outperforms a specialized system. No external plotter, integrator, geodesic code, symbolic-regression system or prover was run for comparison, and no public benchmark (\textsc{SRBench}, \textsc{PDEBench}, \textsc{miniF2F}) was evaluated.
+We do not claim that any component outperforms a specialized system. No external plotter, integrator, geodesic code, symbolic-regression system or learned prover was run for comparison, and no public benchmark (\textsc{SRBench}, \textsc{PDEBench}, \textsc{miniF2F}) was evaluated.
 
 % ==============================================================================
 \section{Related work}
@@ -160,7 +163,8 @@ Several studies warn about evaluation. \textsc{SRBench}~\cite{lacava2021srbench}
 
 \paragraph{Learned theorem proving.}
 HyperTree Proof Search~\cite{lample2022hypertree} trains a transformer with an online search over proof trees. LeanDojo~\cite{yang2023leandojo} opened Lean to such systems, and Pantograph~\cite{aniva2024pantograph} and LeanTree~\cite{kripner2025leantree} provide interfaces to proof states in Lean~4. NanoProof~\cite{nanoproof2026} is an open prover for Lean~4 that reports far less computation than HyperTree Proof Search. AlphaGeometry~\cite{trinh2024alphageometry} pairs a language model with a deduction engine for geometry and does not use Lean. A common benchmark is \textsc{miniF2F}~\cite{zheng2022minif2f}.
-Our prover addresses a narrow domain, equations about recursive functions, for which TIP~\cite{claessen2015tip} collects problems and miniCodeProps~\cite{lohn2024minicodeprops} gives a Lean version of some of them. Graph2Tac~\cite{blaauwbroek2024graph2tac} represents definitions that were not seen in training by their content; our encoding has the same purpose.
+Our prover addresses a narrow domain, equations about recursive functions, for which TIP~\cite{claessen2015tip} collects problems and miniCodeProps~\cite{lohn2024minicodeprops} gives a Lean version of some of them. Learning has been applied to inductive proofs before. Jiang et al.~\cite{jiang2018machine} select lemmas for a prover in the style of Boyer and Moore by machine learning. Gauthier and Urban~\cite{gauthier2025conjecturing} train a translation model in a loop with an SMT solver to propose induction predicates for problems about integer sequences~\cite{gauthier2023benchmark}. TacticToe~\cite{gauthier2021tactictoe} and ASTactic~\cite{yang2019coqgym} learn to predict tactics from human-written proofs in HOL4 and Coq, and Ayg\"un et al.~\cite{aygun2020synthetic} train a first-order prover on generated theorems, as we do in our domain. Without learning, Nagashima~\cite{nagashima2021faster} recommends arguments for induction in Isabelle/HOL by written heuristics, IsaPlanner uses rippling with case analysis~\cite{johansson2010case}, and HipSpec~\cite{claessen2013hipspec} finds auxiliary lemmas by theory exploration, which our prover cannot do. We ran none of these systems. Learned guidance for induction is thus not new; our contribution is the evaluation.
+Graph2Tac~\cite{blaauwbroek2024graph2tac} represents definitions that were not seen in training by their content. Our encoding has the same purpose, but our network makes little use of the definitions (Section~\ref{sec:prover}).
 
 % ==============================================================================
 \section{System design}
@@ -245,7 +249,7 @@ The last part shows that the bound 4 is sharp for the positivity of $E$. It does
 
 \subsection{What has to be trusted}
 
-For a verified rewrite one has to trust the Lean kernel, compiler and runtime, the parser of the certificate, and that the denotation above is the intended one. The e-graph, the extraction and the Rust checker need not be trusted. A script checks the library in five stages: it searches the sources for incomplete proofs and declared axioms, builds without warnings, replays all compiled modules through the kernel, lists the axioms used by every constant, and runs the tests of the checker. The replay matters, because a declaration can be added to a module without a kernel check. A self-test injects 13 defects, from an incomplete proof to a declaration that bypasses the kernel, and each is found.\footnote{\file{scripts/verify_lean.sh}, and the same script with the option \texttt{-{}-self-test}.}
+For a verified rewrite one has to trust the Lean kernel, compiler and runtime, the parser of the certificate, and that the denotation above is the intended one. The e-graph, the extraction and the Rust checker need not be trusted. A script checks the library in five stages: it searches the sources for incomplete proofs and declared axioms, builds without warnings, replays all compiled modules through the kernel, lists the axioms used by every constant, and runs the tests of the checker. The replay matters, because a declaration can be added to a module without a kernel check. A self-test injects 16 defects, from an incomplete proof to a declaration that bypasses the kernel, and each is found.\footnote{\file{scripts/verify_lean.sh}, and the same script with the option \texttt{-{}-self-test}.}
 
 % ==============================================================================
 \section{Methods}
@@ -376,7 +380,7 @@ Total & & $\claim{egraph.occurrences.before}{57}\to\claim{egraph.occurrences.aft
 \label{fig:egraph}
 \end{figure}
 
-\paragraph{Shorter tapes.} For unions of circles, the mean tape length in a leaf at depth 6 falls from \claim{tape.circles4.full}{24} to \claim{tape.circles4.leaf}{10.9} instructions for 4 circles and from \claim{tape.circles32.full}{132} to \claim{tape.circles32.leaf}{15.8} for 32 (Figure~\ref{fig:egraph}c). In a preliminary timing the plot of 32 circles was \claim{tape.circles32.total_factor}{5.5} times faster than with the full tape. Scenes without $\min$ and $\max$ do not benefit.
+\paragraph{Shorter tapes.} For unions of circles, the mean tape length in a leaf at depth 6 falls from \claim{tape.circles4.full}{24} to \claim{tape.circles4.leaf}{10.9} instructions for 4 circles and from \claim{tape.circles32.full}{132} to \claim{tape.circles32.leaf}{15.8} for 32 (Figure~\ref{fig:egraph}c). On the machine of the published run the plot of 32 circles was \claim{tape.circles32.total_factor}{5.2} times faster than with the full tape. Scenes without $\min$ and $\max$ do not benefit.
 
 \paragraph{Agreement of the evaluators.} On 20{,}000 random expressions at six points each, the Rust and C++ interpreters returned the same bits for values and derivatives, NaN included.\footnote{\texttt{cargo test -{}-release -p cartesian-cli -{}-test parity}, with g++ and with clang++. This assumes the same mathematical library and no fused multiply-add. NaN payloads are ignored.}
 
@@ -547,7 +551,7 @@ The refinement results of these models on functions, curves and derivatives (Fig
 \toprule
 Method & New constants & New structures & New families \\
 \midrule
-Network & \claim{cpu_model.unseen_constants.model.recovered}{450/600} & \claim{cpu_model.unseen_skeleton.model.recovered}{0/200} & \claim{cpu_model.unseen_family.model.recovered}{0/160} \\
+Network & \claim{cpu_model.unseen_constants.model.recovered}{447/600} & \claim{cpu_model.unseen_skeleton.model.recovered}{0/200} & \claim{cpu_model.unseen_family.model.recovered}{0/160} \\
 Nearest training record & \claim{cpu_model.unseen_constants.nearest_neighbour.recovered}{372/600} & \claim{cpu_model.unseen_skeleton.nearest_neighbour.recovered}{0/200} & \claim{cpu_model.unseen_family.nearest_neighbour.recovered}{0/160} \\
 Constant answer per type & \claim{cpu_model.unseen_constants.constant_guess.recovered}{121/600} & \claim{cpu_model.unseen_skeleton.constant_guess.recovered}{0/200} & \claim{cpu_model.unseen_family.constant_guess.recovered}{0/160} \\
 Sparse regression & \claim{cpu_model.unseen_constants.sparse_regression.recovered}{429/480} & \claim{cpu_model.unseen_skeleton.sparse_regression.recovered}{52/80} & \claim{cpu_model.unseen_family.sparse_regression.recovered}{72/80} \\
@@ -564,7 +568,7 @@ Sparse regression & \claim{cpu_model.unseen_constants.sparse_regression.recovere
 
 With new constants in known structures the network recovers three quarters of the laws, more than copying the nearest record. Sparse regression does better on the records to which it applies: of the 480 physical ones it recovers \claim{cpu_model.unseen_constants.sparse_regression.recovered}{429}, the network \claim{cpu_model.unseen_constants.model.recovered_physics}{374}. No prediction is exact before its constants are refitted (\claim{cpu_model.unseen_constants.model.exact}{0/600}), so the accuracy of the constants comes from least squares. On new structures and new families the network recovers nothing.
 
-The model failed on the simplest equations: \claim{cpu_model.unseen_constants.model.phys_heat}{0/40} records of the heat equation and \claim{cpu_model.unseen_constants.model.phys_wave}{2/40} of the wave equation. It wrote a larger law with one additional term whose refitted coefficient is close to zero. The cause is mainly the search. In prefix notation a law with one term reaches its first number earlier than a law with two, pays for several uncertain digits at once, and falls out of the beam. Among 40 validation records of each equation, the correct structure came first for \claim{cpu_ref.validation.structure_first.digits_counted.heat}{0} (heat) and \claim{cpu_ref.validation.structure_first.digits_counted.wave}{10} (wave) with digits counted, and for \claim{cpu_ref.validation.structure_first.digits_left_out.heat}{24} and \claim{cpu_ref.validation.structure_first.digits_left_out.wave}{34} without. On all 600 validation records even greedy decoding recovers more laws than this beam search, \claim{cpu_ref.validation.greedy}{503} against \claim{cpu_ref.validation.first}{461}.
+The model almost always failed on the simplest equations: it recovered \claim{cpu_model.unseen_constants.model.phys_heat}{1/40} records of the heat equation and \claim{cpu_model.unseen_constants.model.phys_wave}{2/40} of the wave equation. In the other cases it usually wrote a larger law with one additional term whose refitted coefficient is close to zero. The cause is mainly the search. In prefix notation a law with one term reaches its first number earlier than a law with two, pays for several uncertain digits at once, and falls out of the beam. Among 40 validation records of each equation, the correct structure came first for \claim{cpu_ref.validation.structure_first.digits_counted.heat}{0} (heat) and \claim{cpu_ref.validation.structure_first.digits_counted.wave}{10} (wave) with digits counted, and for \claim{cpu_ref.validation.structure_first.digits_left_out.heat}{24} and \claim{cpu_ref.validation.structure_first.digits_left_out.wave}{34} without. On all 600 validation records even greedy decoding recovers more laws than this beam search, \claim{cpu_ref.validation.greedy}{503} against \claim{cpu_ref.validation.first}{461}.
 
 \paragraph{Comparison with a closed list.} Searching over structures only and selecting with criterion~\eqref{eq:criterion} repairs this fault. In a reference run of the same configuration, the number of recovered laws with new constants rises from \claim{cpu_ref.small.constants.first.all}{449} to \claim{cpu_ref.small.constants.selected.all}{560 of 600}, with \claim{cpu_ref.small.constants.selected.phys_heat}{39 of 40} for the heat and \claim{cpu_ref.small.constants.selected.phys_wave}{40 of 40} for the wave equation. Table~\ref{tab:closed} puts this next to the baselines that apply the same criterion.
 
@@ -628,43 +632,129 @@ On a model with 35 million parameters and random weights, resident memory after 
 
 \paragraph{Question.} With the same actions, the same search and the same number of steps, does a small network trained from random weights prove more theorems about functions it has never seen than guidance without a network?
 
-\paragraph{Search.} A proof state is a goal with its variables, hypotheses and induction hypotheses. The program enumerates at most 96 legal actions per state: induction on a variable, with or without generalizing the others; case split on a variable or on a Boolean subterm; one rewrite at one position; normalization with the defining equations; and decomposition of an equation between equal constructors. A best-first search over the resulting tree of alternatives and subgoals is guided by a probability for each action and an estimate of the remaining proof size. The budget counts executed actions.
+\paragraph{Search.} A proof state is a goal with its variables, hypotheses and induction hypotheses. The program enumerates at most 96 legal actions per state: induction on a variable, with or without generalizing the others; case split on a variable or on a Boolean subterm; one rewrite at one position; normalization with the defining equations; and decomposition of an equation between equal constructors. A best-first search over the resulting graph of alternatives and subgoals is guided by a probability for each action and an estimate of the remaining proof size. One executed action is one step, and the budget counts steps.
 
-Search runs on a first-order copy of the goal in Python. A theorem counts as solved only if the complete proof script, which states every intermediate goal, is accepted by a Lean process. An error in the Python program can therefore lose a proof but cannot create one. Before results are reported, all proofs are rebuilt with a stock Lean installation, replayed through the kernel, and audited: the proved statement must be the registered one, and only the three standard axioms may occur.
+\paragraph{Role of Lean.} Search runs on a first-order copy of the goal in Python, which is not trusted. A theorem counts as solved only if Lean accepts the complete proof script, which states every intermediate goal. An error in the Python program can therefore lose a proof but cannot create one. After the test all counted proofs pass a separate final check:
+\begin{enumerate}[leftmargin=1.6em,itemsep=1pt,topsep=3pt]
+\item Before Lean sees a script, its text is compared with a fixed vocabulary: one theorem with the expected name and statement, and a body made only of the words that our renderer and the automation scripts use. This stage was added because Lean runs code while it compiles. In a test, a script written as an attack passed the later stages for a false statement, except for the sampled external checkers.
+\item A stock Lean installation compiles the scripts against statements generated from the registered files alone, without errors or warnings.
+\item \file{leanchecker} replays all declarations in the kernel.
+\item An audit requires the registered statement and at most the three standard axioms for every theorem, and nothing else in the files.
+\item For a sample of 40 proofs, the checkers that Lean's \texttt{lake check -{}-paranoid} runs, among them the independent programs lean4lean and nanoda, accept the exported theorems.
+\end{enumerate}
 
-\paragraph{Network.} The model, InductionNet, is a transformer with 1.1~million parameters. It reads the defining equations of the functions together with the goal and scores the listed actions and the proof size. Names of functions and variables are drawn at random for every example, so that the network can learn what a function does only from its equations.
+\paragraph{Network.} The model, InductionNet, is a transformer with 1.15~million parameters, five layers and width 128. It reads the defining equations, given lemmas, hypotheses and the goal, scores the listed actions, and estimates the remaining proof size. Names of functions and variables are drawn at random for every example, so that a function cannot be recognized by its name. As the frequency policies and the linear model do, the network is told which argument of a function the recursion runs over. It is trained from random weights for 3{,}000 steps of 64 states on a CPU, three times with different seeds. Rates of the network are means over the three trainings.
 
-\paragraph{Data.} Theories with random functions are generated, conjectures are found by testing, and training proofs come from symbolic search. Functions are assigned to training, validation or test by a hash of their definition with names removed. A withheld function that computes the same values as a training function on 64 fixed inputs is dropped. The primary test tier has 240 theorems from 120 theories in which every function is withheld. Further tiers withhold only the theorem or only the shape of the statement, contain 70 problems ported from TIP~\cite{claessen2015tip}, or contain 50 false conjectures that no method may prove. Unproved statements stay in the denominator.
+\paragraph{Comparisons.} All of the following use the same actions and the same search. Five simple policies use no trained model, only counts from training proofs where frequencies are needed: uniform guidance; breadth-first search; the frequency with which a class of actions was right in training proofs; the size of the goal; and the combination of the last two, called \emph{frequency and size}. The \emph{linear model} uses hand-made features, among them these frequencies, and is fitted to 40{,}000 of the training states at most, half of them solved, whereas the batches of the network are drawn from all of them. It is a learned model but not a neural network. Three ablations use the network of the first training: with the goal hidden, as in a tenth of its training states; without the estimate of the proof size; and with random weights instead of trained ones. The version with the goal hidden is not a network trained without goals, and it still receives the list of legal actions, which depends on the goal. Methods with a parameter have it chosen from five values on 100 validation theorems, by the number solved within 256 steps. Lean's own automation (\texttt{simp}, \texttt{grind}, and \texttt{ind\_grind}, our script that tries inductions followed by \texttt{grind}) runs with a limit of 4\,s and is reported without a gate.
+
+\paragraph{Data.} Theories with random functions are generated, conjectures are found by testing, and training proofs come from symbolic search. The search proves 4{,}397 of 7{,}733 training conjectures, which gives 87{,}896 training states, solved and open ones. Functions are assigned to training, validation or test by a hash of their definition with names removed. A withheld function that computes the same values as a training function on 64 fixed inputs is dropped, and functions of the external problems below are kept out of training in the same way. The primary test tier has 240 theorems from 120 theories in which every function is withheld. Secondary tiers withhold only the theorem or only the shape of the statement (60 theorems each), or contain 70 of the 86 IsaPlanner problems~\cite{johansson2010case} in TIP~\cite{claessen2015tip}, ported to lists of natural numbers. A last tier has 50 false conjectures that no method may prove. Unproved statements stay in the denominator.
+
+\paragraph{Statistics.} A theorem counts for a method with the share of its runs that prove it. Rates have 95\,\% Wilson intervals in which the number of theorems is divided by the design effect. This is the factor by which the variance of the rate, estimated from the 120 theories, exceeds the variance for independent theorems; it lies between 1.0 and 1.3 on the primary tier. The gates G3a to G6 are decided by intervals of paired differences. These are percentile bootstrap intervals from 10{,}000 resamples of whole theories, so that the two theorems of a theory stay together. G3a and G3b use 97.5\,\% intervals, because the two budgets share an error rate of 5\,\%. The five policies need no further correction, since each of these gates requires a lead over all of them. G4 to G6 and the secondary comparisons use 95\,\% intervals and are not corrected for their number. In simulations with a true difference of zero, the error on one side of the 97.5\,\% interval was 0.2 to 1.7\,\%, where 1.25\,\% is nominal.
+
+The exact two-sided McNemar test is reported beside the intervals and decides no gate. It uses only the theorems that one of two methods proves and the other does not. It treats theorems as independent, although those of one theory are not, and it needs one outcome per theorem, for which we take the majority of the runs. It therefore does not test exactly the difference of the rates. Neither the intervals nor the test contain the variation between trainings.
 
 \begin{table}[t]
 \centering\small
-\caption{Acceptance criteria of the prover experiment, fixed before training. Differences are paired by theorem, with intervals from resampling theories; the two primary comparisons use 97.5\,\% intervals, the others 95\,\%. The network ``beats'' another method or ``solves more'' if the lower end of the interval of the difference is above zero.}
+\caption{Acceptance criteria of the prover experiment, fixed before training, and their outcome. Differences are paired by theorem, with intervals from resampling theories; the comparisons of G3a and G3b use 97.5\,\% intervals, the others 95\,\%. The network ``beats'' another method or ``solves more'' if the lower end of the interval of the difference is above zero.}
 \label{tab:gates}
-\begin{tabularx}{\linewidth}{@{}lLP{4.4cm}@{}}
+\begin{tabularx}{\linewidth}{@{}lLP{3.7cm}l@{}}
 \toprule
-Gate & Condition & If it fails \\
+Gate & Condition & If it fails & Outcome \\
 \midrule
-G0 & Every counted proof passes the final check; no false conjecture is proved; no step of a random audit of 500 is rejected; at most 1\,\% mismatches between search and Lean & Result void \\
-G1 & No overlap between training and test in any of the leakage checks & Result void \\
-G2 & On validation, uniform guidance solves 5 to 60\,\% and the best simple heuristic at most 80\,\% & Term sizes are adjusted before the test is fixed \\
-G3a, G3b & On withheld functions the network solves more than each of five policies without a network, within 64 steps (a) and 256 steps (b) & The corresponding claim is dropped \\
-G4 & The network beats the same network with the goal hidden & No claim that it uses the goal \\
-G5 & The network beats a linear model on hand-made features & ``A linear model is as good'' \\
-G6 & The network beats the best simple heuristic at equal time (4\,s) & ``Helps per step, not per second'' \\
+G0 & Every counted proof passes the final check; no false conjecture is proved; no step of a random audit of 500 is rejected; at most 1\,\% mismatches between search and Lean & Result void & Passed \\
+G1 & No overlap between training and test in any of the leakage checks & Result void & Passed \\
+G2 & On validation, uniform guidance solves 5 to 60\,\% and frequency and size at most 80\,\% & Term sizes are adjusted before the test is fixed & Passed \\
+G3a & On the primary tier the network solves more than each of the five simple policies within 64 steps & No claim about fewer steps & Passed \\
+G3b & The same within 256 steps & No claim about more theorems & Passed \\
+G4 & Within 256 steps the network beats the same network with the goal hidden & No claim that conditioning on the goal helps & \textbf{Failed} \\
+G5 & Within 256 steps the network beats the linear model & ``A linear model is as good'' & \textbf{Failed} \\
+G6 & The network beats frequency and size at equal time (4\,s) & ``Helps per step, not per second'' & \textbf{Failed} \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-\paragraph{Criteria.} Table~\ref{tab:gates} lists the criteria. The protocol, the test theorems and their hashes are committed before training, and the test program refuses to run if they have changed. Lean's own automation (\texttt{simp}, \texttt{grind}, and a script that tries inductions followed by \texttt{grind}) is reported next to the network without a gate; if it solves more, the report says so in its summary.
+\paragraph{Registration.} The criteria of Table~\ref{tab:gates}, the budgets, the statistics, the test theorems and their hashes were committed and pushed on 27 December 2026 at 08:31 UTC, before the network was trained. The commit is \texttt{c4fa9f6} in the public repository; no independent registry was used. The rates of all methods without a network on the 100 validation theorems were known by then and are part of the registered file. The test program refuses to run if the criteria, the budgets, the statistics or the test theorems have changed, and it records every run on the test tiers. There was one. After it, only the wording of the generated summary was corrected, which had called the five simple policies ``the non-neural policies'', although the linear model is not neural either.
 
-The five policies without a network in G3 are uniform guidance, breadth-first search, the frequency of actions in training proofs, the size of the goal, and the combination of the last two, which is the best simple heuristic.
+\paragraph{Changes before registration.} The file \file{research-ai/cartesian_ai/prover/DEVIATIONS.md} lists 22 differences from the written specification (D1 to D22) with the observations behind them. These bear on the result:
+\begin{itemize}[leftmargin=1.4em,itemsep=1pt,topsep=3pt]
+\item In a pilot corpus gate G2 failed, because frequency and size solved up to 81\,\% of the validation theorems. Statements were then allowed 9 instead of 7 nodes per side, for training and evaluation alike (D9).
+\item Initial weights, learning rate and two inputs of the network, the recursive argument and all places of a variable, were chosen on validation data of pilots, and incomplete labels of short proofs were completed (D13, D14, D19).
+\item An early trial run of the program had searched four of the 70 external problems, with simple policies, Lean's automation and random scores. Its table was deleted unread and nothing was tuned with it (D11).
+\item A function may occur in at most 5\,\% of the theories of the primary tier (D15).
+\item The time limit was raised from 75 to 300 minutes and three trainings were planned instead of one (D21).
+\item The leakage audit stopped the first build of the registered corpus. Two training theorems equalled test items of the tier that withholds the shape, up to the order of a function's arguments. The key was corrected and the corpus rebuilt before registration (D22).
+\end{itemize}
+Pilots on validation data suggested that G3b and G5 would fail, and the specification expected that differences below about 9 percentage points could be missed. The criteria were not changed for these reasons. G3b was passed and G5 failed.
 
-In pilot corpora the gate G2 failed with the term sizes planned at first, and the sizes were raised before the test tiers were registered or evaluated. The pilots also show how little room there is. On 200 validation theorems, the best simple heuristic solves 70\,\% within 256 steps, and all symbolic methods together leave 53 open. The experiment can miss differences below about 9 percentage points. Gate G3b is therefore unlikely to be met even by a useful network. The file \file{DEVIATIONS.md} in \file{research-ai/cartesian_ai/prover} records all changes to the original specification with the observations that led to them.
+\begin{table}[t]
+\centering\footnotesize
+\caption{Primary tier: share of 240 theorems about functions that do not occur in training, proved within 64 and 256 steps, in percent. Network and uniform guidance are means of three runs. Difference: network minus the method in percentage points, with the interval of the registered level (97.5\,\% for the five simple policies, 95\,\% otherwise). $p$: exact McNemar test, in which a method with three runs solves a theorem if at least two of them do; not corrected for the number of comparisons. Source: \texttt{prover\_cpu\_1m.json} in \texttt{benchmarks/results}.}
+\label{tab:prover}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrr@{ }lr@{\hspace{12pt}}rr@{ }lr@{}}
+\toprule
+ & \multicolumn{4}{c}{64 steps} & \multicolumn{4}{c}{256 steps} \\
+\cmidrule(r{12pt}){2-5}\cmidrule{6-9}
+Method & Rate & \multicolumn{2}{c}{Difference} & $p$ & Rate & \multicolumn{2}{c}{Difference} & $p$ \\
+\midrule
+Network & \claim{prover.c_defs.64.neural}{56.2\pts\%} & & & & \claim{prover.c_defs.256.neural}{62.1\pts\%} & & & \\
+Linear model & \claim{prover.c_defs.64.linear}{57.9\pts\%} & $\claim{prover.c_defs.64.vs_linear.difference}{-1.7\pts\%}$ & [$\claim{prover.c_defs.64.vs_linear.low}{-4.4\pts\%}$, $\claim{prover.c_defs.64.vs_linear.high}{0.8\pts\%}$] & \claim{prover.c_defs.64.vs_linear.p}{0.23} & \claim{prover.c_defs.256.linear}{63.3\pts\%} & $\claim{prover.c_defs.256.vs_linear.difference}{-1.2\pts\%}$ & [$\claim{prover.c_defs.256.vs_linear.low}{-3.5\pts\%}$, $\claim{prover.c_defs.256.vs_linear.high}{0.8\pts\%}$] & \claim{prover.c_defs.256.vs_linear.p}{0.69} \\
+\midrule
+Frequency and size & \claim{prover.c_defs.64.freq_size}{53.3\pts\%} & $\claim{prover.c_defs.64.vs_freq_size.difference}{2.9\pts\%}$ & [$\claim{prover.c_defs.64.vs_freq_size.low}{0.3\pts\%}$, $\claim{prover.c_defs.64.vs_freq_size.high}{5.7\pts\%}$] & \claim{prover.c_defs.64.vs_freq_size.p}{0.11} & \claim{prover.c_defs.256.freq_size}{59.2\pts\%} & $\claim{prover.c_defs.256.vs_freq_size.difference}{2.9\pts\%}$ & [$\claim{prover.c_defs.256.vs_freq_size.low}{0.6\pts\%}$, $\claim{prover.c_defs.256.vs_freq_size.high}{5.8\pts\%}$] & \claim{prover.c_defs.256.vs_freq_size.p}{0.008} \\
+Frequency & \claim{prover.c_defs.64.freq}{47.1\pts\%} & $\claim{prover.c_defs.64.vs_freq.difference}{9.2\pts\%}$ & [$\claim{prover.c_defs.64.vs_freq.low}{5.6\pts\%}$, $\claim{prover.c_defs.64.vs_freq.high}{13.2\pts\%}$] & \claim{prover.c_defs.64.vs_freq.p}{$<10^{-4}$} & \claim{prover.c_defs.256.freq}{55.4\pts\%} & $\claim{prover.c_defs.256.vs_freq.difference}{6.7\pts\%}$ & [$\claim{prover.c_defs.256.vs_freq.low}{3.3\pts\%}$, $\claim{prover.c_defs.256.vs_freq.high}{10.3\pts\%}$] & \claim{prover.c_defs.256.vs_freq.p}{$<10^{-4}$} \\
+Goal size & \claim{prover.c_defs.64.size}{46.2\pts\%} & $\claim{prover.c_defs.64.vs_size.difference}{10.0\pts\%}$ & [$\claim{prover.c_defs.64.vs_size.low}{5.1\pts\%}$, $\claim{prover.c_defs.64.vs_size.high}{15.7\pts\%}$] & \claim{prover.c_defs.64.vs_size.p}{$<10^{-4}$} & \claim{prover.c_defs.256.size}{50.8\pts\%} & $\claim{prover.c_defs.256.vs_size.difference}{11.2\pts\%}$ & [$\claim{prover.c_defs.256.vs_size.low}{6.5\pts\%}$, $\claim{prover.c_defs.256.vs_size.high}{16.8\pts\%}$] & \claim{prover.c_defs.256.vs_size.p}{$<10^{-4}$} \\
+Breadth first & \claim{prover.c_defs.64.bfs}{39.6\pts\%} & $\claim{prover.c_defs.64.vs_bfs.difference}{16.7\pts\%}$ & [$\claim{prover.c_defs.64.vs_bfs.low}{11.1\pts\%}$, $\claim{prover.c_defs.64.vs_bfs.high}{23.1\pts\%}$] & \claim{prover.c_defs.64.vs_bfs.p}{$<10^{-4}$} & \claim{prover.c_defs.256.bfs}{46.2\pts\%} & $\claim{prover.c_defs.256.vs_bfs.difference}{15.8\pts\%}$ & [$\claim{prover.c_defs.256.vs_bfs.low}{10.4\pts\%}$, $\claim{prover.c_defs.256.vs_bfs.high}{21.7\pts\%}$] & \claim{prover.c_defs.256.vs_bfs.p}{$<10^{-4}$} \\
+Uniform & \claim{prover.c_defs.64.uniform}{22.9\pts\%} & $\claim{prover.c_defs.64.vs_uniform.difference}{33.3\pts\%}$ & [$\claim{prover.c_defs.64.vs_uniform.low}{26.4\pts\%}$, $\claim{prover.c_defs.64.vs_uniform.high}{40.6\pts\%}$] & \claim{prover.c_defs.64.vs_uniform.p}{$<10^{-4}$} & \claim{prover.c_defs.256.uniform}{40.3\pts\%} & $\claim{prover.c_defs.256.vs_uniform.difference}{21.8\pts\%}$ & [$\claim{prover.c_defs.256.vs_uniform.low}{16.0\pts\%}$, $\claim{prover.c_defs.256.vs_uniform.high}{27.9\pts\%}$] & \claim{prover.c_defs.256.vs_uniform.p}{$<10^{-4}$} \\
+\midrule
+Network, goal hidden & \claim{prover.c_defs.64.neural_goal_blind}{54.2\pts\%} & $\claim{prover.c_defs.64.vs_neural_goal_blind.difference}{2.1\pts\%}$ & [$\claim{prover.c_defs.64.vs_neural_goal_blind.low}{0.3\pts\%}$, $\claim{prover.c_defs.64.vs_neural_goal_blind.high}{4.2\pts\%}$] & \claim{prover.c_defs.64.vs_neural_goal_blind.p}{0.22} & \claim{prover.c_defs.256.neural_goal_blind}{60.4\pts\%} & $\claim{prover.c_defs.256.vs_neural_goal_blind.difference}{1.7\pts\%}$ & [$\claim{prover.c_defs.256.vs_neural_goal_blind.low}{0.0\pts\%}$, $\claim{prover.c_defs.256.vs_neural_goal_blind.high}{3.8\pts\%}$] & \claim{prover.c_defs.256.vs_neural_goal_blind.p}{0.06} \\
+Network, no size estimate & \claim{prover.c_defs.64.neural_policy_only}{53.8\pts\%} & $\claim{prover.c_defs.64.vs_neural_policy_only.difference}{2.5\pts\%}$ & [$\claim{prover.c_defs.64.vs_neural_policy_only.low}{1.1\pts\%}$, $\claim{prover.c_defs.64.vs_neural_policy_only.high}{4.0\pts\%}$] & \claim{prover.c_defs.64.vs_neural_policy_only.p}{0.06} & \claim{prover.c_defs.256.neural_policy_only}{60.4\pts\%} & $\claim{prover.c_defs.256.vs_neural_policy_only.difference}{1.7\pts\%}$ & [$\claim{prover.c_defs.256.vs_neural_policy_only.low}{0.3\pts\%}$, $\claim{prover.c_defs.256.vs_neural_policy_only.high}{3.5\pts\%}$] & \claim{prover.c_defs.256.vs_neural_policy_only.p}{0.06} \\
+Network, random weights & \claim{prover.c_defs.64.neural_untrained}{22.9\pts\%} & $\claim{prover.c_defs.64.vs_neural_untrained.difference}{33.3\pts\%}$ & [$\claim{prover.c_defs.64.vs_neural_untrained.low}{27.1\pts\%}$, $\claim{prover.c_defs.64.vs_neural_untrained.high}{39.7\pts\%}$] & \claim{prover.c_defs.64.vs_neural_untrained.p}{$<10^{-4}$} & \claim{prover.c_defs.256.neural_untrained}{38.8\pts\%} & $\claim{prover.c_defs.256.vs_neural_untrained.difference}{23.3\pts\%}$ & [$\claim{prover.c_defs.256.vs_neural_untrained.low}{17.9\pts\%}$, $\claim{prover.c_defs.256.vs_neural_untrained.high}{28.9\pts\%}$] & \claim{prover.c_defs.256.vs_neural_untrained.p}{$<10^{-4}$} \\
+\bottomrule
+\end{tabular}
+\end{table}
 
-\paragraph{Result.} The experiment had not been completed when this version was written. Its result will be inserted here, whether or not the criteria are met:
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig9_inductive_prover}
+\caption{(a) Share of the 240 primary theorems proved within a number of steps. The network is the mean of three trainings. Its bars are 95\,\% Wilson intervals that allow for the two theorems of each theory; those of the other methods are about as wide. (b) Difference between the network and each comparison on the same theorems at 256 steps, and in the last row at 4\,s on 100 theorems with one training, with the registered intervals. A gate is passed if the whole interval lies above zero (filled markers), G3b if this holds for all five policies. The version with the goal hidden is the first training alone. (c) The 70 external problems, a secondary tier without a gate, with 95\,\% intervals. The Lean script \texttt{ind\_grind} has a limit of 4\,s, which is a different resource. These comparisons are not corrected for their number.}
+\label{fig:prover}
+\end{figure}
 
-\noindent
-PENDING-PROVER-RESULT
+\paragraph{Soundness and leakage.} Over all methods and tiers \claim{prover.proofs.counted}{3{,}306} closed searches were counted, with \claim{prover.proofs.distinct}{1{,}353} distinct proofs. The final check accepted all of them. None of the \claim{prover.false.items}{50} false conjectures was proved. Of \claim{prover.steps.executed}{969{,}067} executed steps, a random sample of \claim{prover.steps.audited}{500} was sent to Lean, and \claim{prover.steps.rejected}{0} were rejected. All eleven counts of the leakage audit are zero.
+
+\paragraph{Result on the primary tier.} Table~\ref{tab:prover} and Figure~\ref{fig:prover} give the rates. G0 to G2 are conditions for a valid and informative experiment. Of the five criteria that concern the performance of the network, two are met and three are not.
+
+\emph{Met.} The network solves more theorems than each of the five simple policies within 64 and within 256 steps. Over frequency and size, the best of them, the lead is about 3 percentage points at both budgets, and the lower ends of the intervals are 0.3 and 0.6 points. The lead is small. At 64 steps 8 theorems are proved by the network alone and 2 by this policy alone, and the McNemar test does not confirm the lead ($p=\claim{prover.c_defs.64.vs_freq_size.p}{0.11}$). At 256 steps the numbers are 8 and 0 ($p=\claim{prover.c_defs.256.vs_freq_size.p}{0.008}$). The parameter of this policy was chosen at 256 steps, as registered. On the validation theorems another value solved 68 instead of 64 of 100 within 64 steps, so the policy is probably not at its best at the smaller budget, and this gap of 4 points is larger than the lead of the network there.
+
+\emph{Not met.} Three criteria failed.
+\begin{itemize}[leftmargin=1.4em,itemsep=1pt,topsep=3pt]
+\item G5: the linear model solves slightly more theorems than the network at both budgets. The intervals contain zero, so neither is shown to be better. The lead over the simple policies can therefore not be attributed to the neural network.
+\item G4: with the goal hidden, the network solves \claim{prover.c_defs.256.neural_goal_blind}{60.4\,\%} within 256 steps, and the interval of the difference begins at zero. In the first training alone, which this version uses, the numbers are 148 theorems with the goal and 145 without it. Conditioning on the goal is not shown to help on this tier.
+\item G6: at 4\,s per theorem, on 100 of the theorems and with one training, the network solves \claim{prover.c_defs.4s.neural}{60\,\%}, frequency and size \claim{prover.c_defs.4s.freq_size}{61\,\%} and the linear model \claim{prover.c_defs.4s.linear}{63\,\%}. Compared with frequency and size, the network saves steps but not time, because its evaluation costs more.
+\end{itemize}
+
+\paragraph{Reading.} Each of the three trainings solves more theorems than frequency and size and fewer than the linear model, at both budgets. There is little room above these methods: network, simple policies, linear model and Lean's automation together prove \claim{prover.solved_by_any}{159} of the 240 theorems, and some of the others may be false. We also measured which inputs the network uses. If the goals of the validation states are hidden, the policy loss rises from between 0.30 and 0.33 to between 0.44 and 0.46 in the three trainings. The goal thus matters for the choice of single actions, although hiding it costs few proofs on this tier. If the definitions are exchanged for those of another theory, it rises only to between 0.34 and 0.36. The network thus relies little on the defining equations, and we do not claim that it learns from them what a function does.
+
+Lean's \texttt{ind\_grind} proves \claim{prover.c_defs.4s.ind_grind}{44\,\%} of the primary tier within 4\,s. This cannot be compared directly with a rate within 256 steps, since the resources differ. Without induction, \texttt{simp} and \texttt{grind} prove none of these theorems, as expected.
+
+\begin{table}[t]
+\centering\small
+\caption{Secondary tiers: share proved within 256 steps, in percent, and by \texttt{ind\_grind} within 4\,s. These tiers have no gate. New theorems and new shapes concern functions that occur in training. A dash means not run.}
+\label{tab:prover2}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Tier & Network & Goal hidden & Linear model & Frequency and size & \texttt{ind\_grind}, 4\,s \\
+\midrule
+New theorems (60) & \claim{prover.a_theorem.256.neural}{70.0\pts\%} & -- & \claim{prover.a_theorem.256.linear}{75.0\pts\%} & \claim{prover.a_theorem.256.freq_size}{61.7\pts\%} & -- \\
+New shapes (60) & \claim{prover.b_shape.256.neural}{63.3\pts\%} & -- & \claim{prover.b_shape.256.linear}{60.0\pts\%} & \claim{prover.b_shape.256.freq_size}{58.3\pts\%} & -- \\
+TIP problems (70) & \claim{prover.d_tip.256.neural}{73.3\pts\%} & \claim{prover.d_tip.256.neural_goal_blind}{62.9\pts\%} & \claim{prover.d_tip.256.linear}{65.7\pts\%} & \claim{prover.d_tip.256.freq_size}{54.3\pts\%} & \claim{prover.d_tip.4s.ind_grind}{50.0\pts\%} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Secondary tiers.} Table~\ref{tab:prover2} gives the other tiers. On the external problems the network solves \claim{prover.d_tip.256.neural}{73\,\%} and the linear model \claim{prover.d_tip.256.linear}{66\,\%}, with a 95\,\% interval of the difference from \claim{prover.d_tip.256.vs_linear.low}{1.9\pts\%} to \claim{prover.d_tip.256.vs_linear.high}{14.3\pts\%} points ($p=\claim{prover.d_tip.256.vs_linear.p}{0.03}$). This is one of several uncorrected comparisons on 70 problems, in a tier without a criterion, and it treats the problems as independent, although many of them share functions. On the new theorems the order is reversed: the difference is $\claim{prover.a_theorem.256.vs_linear.difference}{-5.0\pts\%}$ points, with an interval from $\claim{prover.a_theorem.256.vs_linear.low}{-10.6\pts\%}$ to $\claim{prover.a_theorem.256.vs_linear.high}{-1.1\pts\%}$ ($p=\claim{prover.a_theorem.256.vs_linear.p}{0.50}$). We treat the lead on the external problems as a hint that has to be tested in a new registered experiment, and not as a finding. The problems were ported with limits of our own, so the rates cannot be compared with published ones.
+
+\paragraph{Limits.} The theorems of the primary tier come from one generator, and 44 of the 240 have a statement shape that also occurs in training, although their functions do not. The network proves 89\,\% of these 44 and 56\,\% of the others, the linear model 93 and 57\,\%, frequency and size 84 and 54\,\%. The intervals describe the choice of theories. They do not cover the variation between trainings, of which there are only three, nor another generator. The comparison at equal time holds for one machine and one implementation. No other learned prover was run. The trained weights are not published. Larger networks for a GPU are configured but have not been trained.
 
 % ==============================================================================
 \section{Targets met and not met}
@@ -682,21 +772,21 @@ The development plan of the project set numerical targets. Table~\ref{tab:target
 Target & State & Remark \\
 \midrule
 10{,}000 certificates: all valid accepted, no altered one & Met & Section~\ref{sec:exp-symbolic} \\
-Certificate check below 5\,ms (median) & Open & Awaits a measurement on an idle machine \\
+Certificate check below 5\,ms (median) & Met & 3.3\,ms, for the 12 certificates of Table~\ref{tab:egraph} \\
 Proved rules for trigonometric functions, logarithm, exponential & Not met & These functions are uninterpreted \\
 Tape at least 45\,\% shorter at depth 6 or more & Met & For unions of 4 to 32 circles \\
 Plots at 60 frames per second in $1920\times1080$ & Not met & No GPU renderer exists \\
-Fitting: residual below $10^{-8}$; 2\,ms per iteration at 16 parameters & Partly & Residual met; time not measured on an idle machine \\
+Fitting: residual below $10^{-8}$; 2\,ms per iteration at 16 parameters & Partly & Residual met; the time is not part of the published measurements \\
 Relative energy error below $10^{-10}$ in $10^6$ steps & Partly & Not for the double pendulum at order 4 \\
 Wave function norm within $10^{-12}$ in 50{,}000 steps & Met & Measures rounding, not accuracy \\
 Quantum solver at 120 steps per second on a $256\times256$ grid & Not met & Not measured \\
-$2.5\times10^8$ tape instructions per second and core & Open & Awaits a measurement on an idle machine \\
+Tape instructions per second and core: $2.5\times10^8$, in batches $10^9$ & Met & Slowest of three tapes: \claim{tape_vm.gate.kepler.scalar}{$4.3\times10^8$} and, eight points at a time, \claim{tape_vm.gate.double_pendulum.batch8}{$1.1\times10^9$} \\
 Rotations: norm within $10^{-14}$ after 10{,}000 compositions & Met & With normalization after each \\
 Lorentz interval within $10^{-13}$ up to $\beta=0.9999$ & Partly & In light-cone coordinates only \\
 Periapsis advance within $10^{-7}$; critical impact parameter within $10^{-8}$ & Met & Against exact values, not 1PN \\
 Drift below $10^{-10}$ over $10^4$ orbits & Met & Two orbits \\
 Data sets of field solutions (40\,GB), geodesics (12\,GB), certificates & Not met & Not generated \\
-Export of 10 million records at 25{,}000 per second & Not met & Largest export 100{,}000 \\
+Export of 10 million records at 25{,}000 per second & Not met & Largest export \claim{export.sharded.num_samples}{100{,}000} records, in \claim{export.sharded.time}{10\,s} \\
 First model: 85\,\% of structures of functions and 80\,\% of plane curves on held-out data & Not met & No held-out scores of the released models exist \\
 Recovery with 1\,\% noise: 85\,\% of ordinary and 80\,\% of partial differential equations & Not met & No model wrote a physical law exactly before refitting. After refitting, the small model with selection recovers all \claim{cpu_ref.small.constants.selected.noise_1pct}{120} physical records at 1\,\% noise, and so does the closed list without a network \\
 No target shared by training and external test sets & Not met & One of our 24 test problems occurs in the training data \\
@@ -705,12 +795,11 @@ Runtime within $10^{-3}$ of PyTorch & Partly & 32-bit only, small models only \\
 16-bit weights, \texttt{safetensors}, load below 250\,ms, beam of 8 below 40\,ms & Not met & Not implemented or not measured \\
 Sketch to simulation in 1.5\,s, without Python & Not met & Not built; the server needs Python \\
 Evaluation on \textsc{SRBench}, \textsc{PDEBench}, \textsc{miniF2F} & Not met & Not run \\
-Learned prover & Open & Section~\ref{sec:prover} \\
+Learned prover & Partly & Five of eight registered criteria met, of the five on performance two; not better than a linear model, no gain at equal time, no benefit of the goal shown (Section~\ref{sec:prover}) \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-\FloatBarrier
 % ==============================================================================
 \section{Limitations}
 \label{sec:limits}
@@ -720,9 +809,11 @@ Learned prover & Open & Section~\ref{sec:prover} \\
 
 \paragraph{Plotting.} An undecided cell need not contain a zero, topology is not guaranteed, and points where the function is undefined carry no information. The emitted shaders were checked for validity by a WGSL compiler and interpreted in software with the error bounds of the WGSL specification. They were never run on a GPU.
 
-\paragraph{Benchmarks of our own making.} The curve suite, the expressions of Table~\ref{tab:egraph}, the solver settings, the formulas and all training data were made by the same project that is being evaluated. No external system was measured. The only speed factor we quote compares our program with a variant of itself, and statements about accuracy refer to exact solutions where these exist.
+\paragraph{Benchmarks of our own making.} The curve suite, the expressions of Table~\ref{tab:egraph}, the solver settings, the formulas and all training data were made by the same project that is being evaluated. Apart from Lean's automation in Section~\ref{sec:prover}, no external system was measured. The only speed factor we quote compares our program with a variant of itself, and statements about accuracy refer to exact solutions where these exist.
 
-\paragraph{Neural results.} All held-out results come from models of 0.67 million parameters trained on a CPU for minutes. They show that our pipeline and baselines work and that the baselines matter. They do not show what larger models could do. The data are synthetic, the sparse regression library contains every term of the generators, and the closed list exists only because the number of training structures is small. The baselines of Table~\ref{tab:closed} were added after the first test results of the network were known, although their constants were chosen on validation records. New constants lie in the ranges used for training. The withheld physical structures and families are two systems each, so the results on them do not extend to new structures in general.
+\paragraph{Symbolic regression.} All held-out results come from models of 0.67 million parameters trained on a CPU for minutes. They show that our pipeline and baselines work and that the baselines matter. They do not show what larger models could do. The data are synthetic, the sparse regression library contains every term of the generators, and the closed list exists only because the number of training structures is small. The baselines of Table~\ref{tab:closed} were added after the first test results of the network were known, although their constants were chosen on validation records. New constants lie in the ranges used for training. The withheld physical structures and families are two systems each, so the results on them do not extend to new structures in general.
+
+\paragraph{Prover.} The lead of the network over the best simple policy is small, was found in one test on theorems of one generator, and disappears at equal time. A linear model does as well, and the network makes little use of the definitions it reads. The advantage on the external problems is a hint from a secondary comparison. The domain is narrow, and nothing follows from it for general theorem proving.
 
 \paragraph{Released models.} The weights of the four larger models were not available for this work and have not been rescored. A notebook for scoring them on held-out records is provided and was tested only without real weights.
 
@@ -731,9 +822,9 @@ Learned prover & Open & Section~\ref{sec:prover} \\
 \label{sec:repro}
 % ==============================================================================
 
-Code, proofs, configurations and result files are in the repository named on the title page, under the MIT licence. The script \file{scripts/reproduce_paper.sh} builds everything, runs the tests and benchmarks, and compares each result with the published file: counts must agree exactly, floating-point values within 0.5\,\%, and values at rounding level within a bound. With the option \texttt{-{}-with-models} it also trains and evaluates the small model of Table~\ref{tab:cpu}, which takes about two hours. Timings are not compared.
+Code, proofs, configurations and result files are in the repository named on the title page, under the MIT licence. The script \file{scripts/reproduce_paper.sh} builds everything, runs the tests and benchmarks, and compares each result with the published file: counts must agree exactly, floating-point values within 0.5\,\%, and values at rounding level within a bound. With the option \texttt{-{}-with-models} it also trains and evaluates the small model of Table~\ref{tab:cpu}. In the published run all benchmarks, this training included, took 26 minutes on four idle cores, after the tests. Timings are not compared.
 
-The numbers of the benchmark programs are linked to entries in \file{benchmarks/claims.json}, each of which names the generating command and a caveat, and \file{scripts/check_claims.py} fails if a quoted number does not round to the recorded value. Numbers that come only from a test program are not covered by this check; they are given with its name. The counts of Table~\ref{tab:closed} and of the text around it are covered, but the script does not repeat the four trainings behind them. They are recorded in \file{benchmarks/results/implicate_cpu_reference.json}, described in \file{research-ai/MODEL_CARDS.md}, and can be repeated with the commands in the checklist. A provenance file records commit, compilers, processor, load and checksums of a published run. Four other groups of results cannot be regenerated from the repository: training and evaluation of the released models, their timings, the refinement results in Figure~\ref{fig:lm}a, and the contents of the released archive. The commands are listed in \file{paper/ARTIFACT_CHECKLIST.md}.
+The numbers of the benchmark programs are linked to entries in \file{benchmarks/claims.json}, each of which names the generating command and a caveat, and \file{scripts/check_claims.py} fails if a quoted number does not round to the recorded value. Numbers that come only from a test program are not covered by this check; they are given with its name. The counts of Table~\ref{tab:closed} and of the text around it are covered, but the script does not repeat the four trainings behind them. They are recorded in \file{benchmarks/results/implicate_cpu_reference.json}, described in \file{research-ai/MODEL_CARDS.md}, and can be repeated with the commands in the checklist. The numbers of Section~\ref{sec:prover} are covered as well, except for the sizes of the training corpus, the losses, and counts taken directly from \file{prover_cpu_1m.json} or \file{prereg.json}. The median time of a certificate check in Table~\ref{tab:targets} is read from \file{rust_and_lean_benchmarks.json}. A provenance file records commit, compilers, processor, load and checksums of a published run. Four other groups of results cannot be regenerated from the repository: training and evaluation of the released models, their timings, the refinement results in Figure~\ref{fig:lm}a, and the contents of the released archive. The script does not repeat the prover experiment, whose test is meant to be run once per registration. Its corpus and test tiers can be rebuilt and compared with the registered hashes, and the whole experiment took about 100 minutes on four cores. The commands are listed in \file{paper/ARTIFACT_CHECKLIST.md}.
 
 All training data are synthetic and generated from recorded seeds. The project uses no personal data and no pretrained weights.
 
@@ -746,11 +837,14 @@ All training data are synthetic and generated from recorded seeds. The project u
 
 The learned part did not meet our expectations. On known structures a list does as well as the network, and on new ones regression over a library is more reliable. Earlier scores of our models looked strong because they were computed on training records and with a measure that a constant answer also satisfies. The comparison with the closed list costs little, and we suggest reporting it wherever the set of training structures can be enumerated.
 
-The next steps follow from the gaps: a connection between the Lean interval evaluator and the Rust code, rules for elementary functions with side conditions, comparisons with established systems on public benchmarks, a held-out evaluation of the larger models, and the result of the experiment on inductive proofs.
+The registered prover experiment gives a similar picture. With learned guidance the search proves more theorems in the same number of steps than with simple policies, by a small margin over the best one, but a linear model provides it as well as the network, and the gain is lost at equal time. In both experiments the strongest simple comparison changed the conclusion.
+
+The next steps follow from the gaps: a connection between the Lean interval evaluator and the Rust code, rules for elementary functions with side conditions, comparisons with established systems on public benchmarks, a held-out evaluation of the larger models, and a new registered experiment on whether the network's lead on the external proof problems is real.
 
 \bibliographystyle{plainnat}
 \bibliography{references}
 
+\clearpage
 \appendix
 
 % ==============================================================================
@@ -758,9 +852,9 @@ The next steps follow from the gaps: a connection between the Lean interval eval
 \label{sec:trace}
 % ==============================================================================
 
-Files are relative to \file{engines/axioma/Axioma/}. The declarations are in the namespace \lean{Axioma}.
+Table~\ref{tab:trace} names the theorems behind Section~\ref{sec:lean}. Files are relative to \file{engines/axioma/Axioma/}. The declarations are in the namespace \lean{Axioma}.
 
-\begin{table}[H]
+\begin{table}[t]
 \centering\footnotesize
 \caption{Statements of Section~\ref{sec:lean} and the theorems that prove them.}
 \label{tab:trace}
@@ -797,7 +891,7 @@ Earlier versions of this manuscript contained statements that did not survive re
 \item \emph{Fewer evaluations through affine arithmetic.} The affine evaluations were not counted (Section~\ref{sec:exp-plot}).
 \item \emph{A large ratio between the Lyapunov exponents of a chaotic and a regular orbit.} The second value tends to zero with time (Section~\ref{sec:exp-gr}).
 \item \emph{Large speed-up and memory factors of the inference runtime, and a zero difference to PyTorch.} The factors combined separate measurements, both weight formats were kept in memory, and the difference had compared the C++ program with itself (Section~\ref{sec:exp-runtime}).
-\item \emph{Throughput of the data exporter.} The exporter repeated targets and wrote no curve points. The present one writes unique targets; its speed is not claimed.
+\item \emph{Throughput of the data exporter.} The exporter repeated targets and wrote no curve points. The present one writes unique targets and is slower than the target of the plan (Table~\ref{tab:targets}).
 \item \emph{Rigorous interval bounds in the first releases.} End points were rounded to nearest and not outward. The present code rounds outward.
 \end{itemize}
 

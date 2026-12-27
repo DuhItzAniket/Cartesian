@@ -85,7 +85,9 @@ No checkpoint has been trained on it. It is the source for a larger mathematics 
 ## Theories of the inductive prover (`cartesian_ai/prover/prover_data.py`)
 
 - **Content.** Generated theories of 2 to 5 recursive functions on natural numbers, Booleans, lists and binary trees, with conjectures and proofs found by a search without a network. Every proof used for training was accepted by Lean.
-- **External part.** 70 problems of the TIP collection, ported to lists of natural numbers, under the BSD licence in `benchmarks/prover_v1/TIP_LICENSE`. They are used for testing only, and their functions are withheld from training.
+- **External part.** 70 problems of the TIP collection, ported to numbers, lists and trees of natural numbers, under the BSD licence in `benchmarks/prover_v1/TIP_LICENSE`. They are used for testing only, and their functions are withheld from training.
 - **Split.** By definition: the functions of the main test tier occur in training neither as syntax nor by behaviour on fixed inputs.
-- **Sizes.** 3,000 training theories are planned for the CPU profile (at least 1,000 if the machine is too slow) and 40,000 for the GPU profile. The sizes of a run are in its report.
+- **Sizes, CPU profile** (`corpus/meta.json` in the folder of the registered run, seed 2026). 3,000 training theories were drawn. They gave 7,733 training theorems, of which the search without a network proved 4,397, and 87,896 training states. Validation: 100 theorems in 50 theories. The test tiers are in `benchmarks/prover_v1/`. The corpus is not in git; the stage `data` of the pipeline rebuilds it.
+- **Sizes, GPU profile.** 40,000 training theories are planned. This corpus has not been built.
+- **Leakage audit.** All 11 counts of the registered corpus are 0. An earlier build was stopped by the audit because two training theorems were also test items (`cartesian_ai/prover/DEVIATIONS.md`, D22).
 - **Limits.** One generator with small functions. Unproved conjectures in the test tiers may be false; they stay in the denominator.

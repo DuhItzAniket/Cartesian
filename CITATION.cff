@@ -17,6 +17,7 @@ keywords:
   - interval-arithmetic
   - formal-verification
   - lean4
+  - automated-theorem-proving
   - geometric-integration
   - general-relativity
   - symbolic-regression
@@ -28,5 +29,5 @@ abstract: >-
   plotter in Rust (Abscissa, Ordinate), solvers for mechanics, partial
   differential equations and geodesics in C++23 (Applicate, Spissitude), a
   Lean 4 library with a checker for algebraic rewrite certificates (Axioma),
-  and neural symbolic regression trained on synthetic data in Python with a
-  C++23 runtime (Implicate).
+  neural symbolic regression trained on synthetic data in Python with a C++23
+  runtime (Implicate), and a search for inductive proofs that Lean checks.
