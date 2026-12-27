@@ -55,8 +55,8 @@ void run(double rp, double ra, double dtau) {
 }
 
 /// The orbit of test_spissitude_gr around a Kerr black hole with a = 0.9, between r = 2.85 M and 8 M, with the
-/// Hamiltonian integrator. Its error in H is bounded and of size O(h^4), and p_t = -E and p_phi = L are constant.
-/// Runge-Kutta methods let E, L and the norm drift in proportion to the time.
+/// Hamiltonian integrator. Its error in H is of size O(h^4) and did not grow over 10^4 periods; p_t = -E and p_phi = L are
+/// constant. With the Runge-Kutta methods E, L and the norm drift in proportion to the time.
 void run_inclined_kerr(uint64_t periods) {
     constexpr double kStep = 1.0 / 32.0;
     const KerrSpacetime kerr{1.0, 0.9};
