@@ -16,11 +16,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import prover_golden as golden  # noqa: E402
 import prover_lean  # noqa: E402
-
 from cartesian_ai.prover import engine, keys, search  # noqa: E402
 from cartesian_ai.prover import prover_data as pd  # noqa: E402
 from cartesian_ai.prover import theories as th  # noqa: E402
-from cartesian_ai.prover.terms import FunDef, Theorem, evaluate, parse, subterms, type_of, value_size  # noqa: E402
+from cartesian_ai.prover.terms import (  # noqa: E402
+    FunDef,
+    Theorem,
+    Theory,
+    evaluate,
+    parse,
+    subterms,
+    type_of,
+    value_size,
+)
 
 GEN = replace(th.GenConfig(), max_terms=500)
 TINY = pd.CorpusConfig(
@@ -352,6 +360,38 @@ class CorpusTest(unittest.TestCase):
     def test_existing_directory_is_not_overwritten(self):
         with self.assertRaises(FileExistsError):
             pd.build_corpus(TINY, self.root, lean=False)
+
+    def test_one_step_items_can_be_left_out(self):
+        def one_step(root, tier):
+            return [
+                th.is_one_step(t, th.theory_rules(theory))
+                for theory in pd.load_theories(root, tier)
+                for t in theory.theorems
+            ]
+
+        root = Path(self.directory.name) / "harder"
+        meta = pd.build_corpus(replace(TINY, skip_one_step=True), root, lean=False, log=lambda *_: None)
+        self.assertTrue(any(any(one_step(self.root, tier)) for tier in pd.EVAL_TIERS))
+        for tier in pd.EVAL_TIERS:
+            self.assertFalse(any(one_step(root, tier)), tier)
+        self.assertTrue(any(one_step(root, "train")))
+        self.assertEqual(set(pd.audit_leakage(root).values()), {0})
+        self.assertNotEqual(meta["sha256"], self.meta["sha256"])
+
+    def test_one_step_theorems(self):
+        theory = Theory("T1", (ADD,), (), ())
+        x, y, z = ("v0",), ("v1",), ("v2",)
+        rules = th.theory_rules(theory)
+
+        def theorem(lhs, rhs, count):
+            return Theorem("T1.s1", "T1", tuple((f"v{i}", "N") for i in range(count)), None, lhs, rhs, ())
+
+        # x + 0 = x and associativity still need the induction hypothesis after `norm`.
+        self.assertFalse(th.is_one_step(theorem(("f0", x, ("Z",)), x, 1), rules))
+        self.assertFalse(th.is_one_step(theorem(("f0", ("f0", x, y), z), ("f0", x, ("f0", y, z)), 3), rules))
+        is_zero = fun("f2", "N", "B", 0, ("f2 Z", "TRUE"), ("f2 S p0", "FALSE"))
+        both = th.theory_rules(Theory("T1", (ADD, is_zero), (), ()))
+        self.assertTrue(th.is_one_step(theorem(("f2", ("f0", x, ("S", y))), ("FALSE",), 2), both))
 
     # Planted leaks
 

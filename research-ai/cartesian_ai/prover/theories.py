@@ -14,7 +14,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import lru_cache
 
-from .engine import Goal, close, initial_goal, instantiate, match, normalise
+from .engine import Goal, apply, close, initial_goal, instantiate, legal_actions, match, normalise
 from .terms import (
     BOUND_NAMES,
     CONSTRUCTORS,
@@ -620,6 +620,16 @@ def is_trivial(t: Theorem, rules: Sequence[Rule]) -> bool:
     if closer is not None:
         return True
     return close(normalise(goal, rules)[0]) is not None
+
+
+def is_one_step(t: Theorem, rules: Sequence[Rule]) -> bool:
+    """Whether one induction or case split leaves only goals that are trivial. No policy takes part in this test."""
+    goal, _ = initial_goal(t)
+    # Inductions and case splits stand before all actions of which there can be many.
+    outcomes = (apply(goal, a, rules) for a in legal_actions(goal, rules) if a.kind in ("ind", "cas"))
+    return any(
+        all(closer or close(normalise(kid, rules)[0]) for kid, closer in zip(out.kids, out.done)) for out in outcomes
+    )
 
 
 def explore(theory: Theory, rng: random.Random, cfg: GenConfig) -> tuple[list[Theorem], list[Refuted]]:

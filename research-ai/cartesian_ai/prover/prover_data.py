@@ -79,6 +79,7 @@ class CorpusConfig:
     states_per_theorem: int = 40
     easy_states: int = 4  # of these, goals that one `norm` proves
     unsolved_after: int = 32
+    skip_one_step: bool = False  # no evaluation item that one induction or case split and `norm` prove
     shard_theories: int = 250
     gen: GenConfig = field(default_factory=GenConfig)
 
@@ -188,13 +189,21 @@ class _Workers:
 
 @dataclass(frozen=True)
 class Explored:
-    """A theory with its functions' keys and its conjectures by tier. Theorem numbers are not final."""
+    """A theory with its functions' keys and its conjectures by tier. Theorem numbers are not final.
+
+    `skipped` holds the ids of conjectures that may serve as lemmas but not as evaluation items.
+    """
 
     theory: Theory
     skeletons: tuple[str, ...]
     behaviours: tuple[str, ...]
     by_tier: dict[str, list[Theorem]]
     refuted: list[Refuted]
+    skipped: frozenset[str]
+
+    def items(self, tier: str) -> list[Theorem]:
+        """The conjectures from which the evaluation items of a tier are drawn."""
+        return [t for t in self.by_tier.get(tier, ()) if t.id not in self.skipped]
 
 
 def statement_tier(t: Theorem, theory: Theory, canon: Mapping[str, keys.FunKey], cfg: CorpusConfig) -> str:
@@ -224,10 +233,21 @@ def _explore(job: tuple[str, int]) -> Explored | None:
     for t in found:
         tier = statement_tier(t, theory, canon, cfg) if side == "train" else side
         by_tier.setdefault(tier, []).append(t)
+    skipped: frozenset[str] = frozenset()
+    if cfg.skip_one_step:
+        rules = theory_rules(theory)
+        skipped = frozenset(
+            t.id for tier, ts in by_tier.items() if tier != "train" for t in ts if theories.is_one_step(t, rules)
+        )
     behaviours = keys.behaviours(theory.funs)
     order = [fd.name for fd in theory.funs]
     return Explored(
-        theory, tuple(canon[n].skeleton for n in order), tuple(behaviours[n] for n in order), by_tier, refuted
+        theory,
+        tuple(canon[n].skeleton for n in order),
+        tuple(behaviours[n] for n in order),
+        by_tier,
+        refuted,
+        skipped,
     )
 
 
@@ -474,13 +494,13 @@ def _statement_plans(
     tier: str, explored: Sequence[Explored], count: int, rng: random.Random, exclude: Callable[[Theorem], bool]
 ) -> list[Plan]:
     """Plans for the items of tier A or B, one theorem per theory, with a surplus for failed lemmas."""
-    candidates = [e for e in explored if e.by_tier.get(tier)]
+    candidates = [e for e in explored if e.items(tier)]
     rng.shuffle(candidates)
     plans: list[Plan] = []
     for e in candidates:
         if len(plans) == 2 * count:
             break
-        t = rng.choice(e.by_tier[tier])
+        t = rng.choice(e.items(tier))
         if exclude(keys.canonical_theorem(t, keys.skeletons(e.theory.funs))):
             continue
         plans.append(_plan(tier, len(plans), e.theory, [t], e.by_tier.get("train", []), len(plans) % 2 == 0))
@@ -584,13 +604,13 @@ def build_corpus(cfg: CorpusConfig, out: Path, workers: int = 1, lean: bool = Tr
             tries = 0
             for e in pool.search(_explore, [(side, i) for i in range(20 * count + 40)]):
                 tries += 1
-                found = [] if e is None else e.by_tier.get(side, [])
-                if len(found) < cfg.per_eval_theory:
+                offered = [] if e is None else e.items(side)
+                if len(offered) < cfg.per_eval_theory:
                     continue
-                items = theories.select(found, rng, cfg.per_eval_theory, conditional)
+                items = theories.select(offered, rng, cfg.per_eval_theory, conditional)
                 if len(items) < cfg.per_eval_theory:
                     continue
-                plans.append(_plan(tier, len(plans), e.theory, items, found, len(plans) % 2 == 0))
+                plans.append(_plan(tier, len(plans), e.theory, items, e.by_tier[side], len(plans) % 2 == 0))
                 if side == "test" and e.refuted and len(false_rows) < cfg.false_items:
                     false_rows.append(_false_row(e, rng.choice(e.refuted), len(false_rows)))
                 if len(plans) == wanted:
