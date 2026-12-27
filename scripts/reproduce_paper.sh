@@ -78,6 +78,12 @@ restore() {
 }
 trap restore EXIT
 
+# Checked again after the build; this saves the time for building and testing if the machine is not idle.
+if [[ "${UPDATE}" -eq 1 && "${FORCE}" -eq 0 ]] && ! python3 scripts/provenance.py start --out "${WORK}/start.json" --max-busy 0.1; then
+    echo "FAIL: --update refused (--force overrides)" >&2
+    exit 1
+fi
+
 if [[ "${VERIFY}" -eq 1 ]]; then
     echo "=== [1/4] Build and test all engines ==="
     scripts/verify_all.sh
