@@ -60,13 +60,13 @@ The decision stands. Methods and exact statements are in [METHODS.md, sections 3
 **Corrections to the original text**
 
 - **Rounding matters everywhere, not only near subnormal numbers.** The first interval code did not round outward, and a wrong enclosure occurred at magnitude 1. All operations now round outward.
-- **The guarantee is conditional.** It assumes IEEE 754 rounding of `+ - * /` and `sqrt` and errors of at most 2 units in the last place in the library functions. The second assumption was sampled, not proved.
+- **The guarantee is conditional.** It assumes IEEE 754 rounding of `+ - * /` and `sqrt` and errors of at most 2 units in the last place in the library functions. The second assumption was sampled, not proved. Affine refinement also assumes accurate `asin` and `acos`, which were not sampled.
 - **The Lean theorems do not cover the Rust code.** They describe a model of interval evaluation with any outward rounding, over ordered fields.
 - **"Never missed"** means: no zero lies in a tile that is labelled free of zeros, under these assumptions. An undecided tile may be empty.
 - **Affine arithmetic** was added as an option (`certified_plot_2d_affine`). It leaves fewer undecided tiles on some families of curves and none fewer on squared curves, and needs more evaluations in total.
 - **The e-graph pass** reduces the work of the plotter on some curves and not on others.
 - **Fitting** uses a bounded Levenberg-Marquardt method with a QR solver, locks and priors instead of the normal equations in section 2. It finds a local minimum. Times depend on the machine.
-- **Pruning** follows Keeter (2020) and Fidget. Interval subdivision for plotting goes back to Duff (1992) and Tupper (2001).
+- **Pruning** follows Keeter (2020) and Fidget. Interval subdivision for plotting goes back at least to Suffern and Fackerell (1991), Duff (1992) and Tupper (2001).
 
 **Studio.** The six laboratories compute in JavaScript and are labelled as previews. No endpoint runs the Rust plotter.
 

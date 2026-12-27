@@ -19,7 +19,7 @@ Two kinds of faults are treated as serious.
 **Memory and access**
 
 - A tape, a `.ctsn` file, a certificate or an expression leads to memory access out of bounds, undefined behaviour, or unbounded use of time or memory.
-- The Studio server accepts requests from another host or another web page, or serves files other than its own four.
+- The Studio server accepts requests from another host or another web page, or serves files other than the three of its page (`index.html`, `app.js`, `styles.css`).
 - Credentials in the repository, in notebooks or in published files.
 
 What has to be trusted for each guarantee is listed in [docs/ARCHITECTURE.md, section 10](docs/ARCHITECTURE.md#10-what-has-to-be-trusted).

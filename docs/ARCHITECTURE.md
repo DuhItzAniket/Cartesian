@@ -77,7 +77,7 @@ The layout is defined twice, in [`ffi_abi.rs`](../engines/abscissa/src/ffi_abi.r
 | 4 | Mul | 10 | Sin | 16 | Square |
 | 5 | Div | 11 | Cos | | |
 
-`abi.hpp` declares the small set of functions that the driver calls. [`applicate_capi.hpp`](../engines/applicate/include/cartesian/applicate_capi.hpp) adds integration with several degrees of freedom, ensembles, implicit integration, Lyapunov spectra and time-step validators. [`spissitude_capi.hpp`](../engines/spissitude/include/cartesian/spissitude_capi.hpp) computes Christoffel symbols from ten tapes. No function throws across the boundary. Functions with an `int32_t` result return a status; the evaluation functions return NaN for a malformed tape.
+`abi.hpp` declares the small set of functions that the driver and its tests call. [`applicate_capi.hpp`](../engines/applicate/include/cartesian/applicate_capi.hpp) adds integration with several degrees of freedom, ensembles, implicit integration, Lyapunov spectra and time-step validators. [`spissitude_capi.hpp`](../engines/spissitude/include/cartesian/spissitude_capi.hpp) computes Christoffel symbols from ten tapes. No function throws across the boundary. Functions with an integer result return a status; the evaluation functions return NaN for a malformed tape.
 
 A tape that arrives in C++ is validated before use (`validate_tape` in [`tape_vm.hpp`](../engines/applicate/include/cartesian/tape_vm.hpp)): known operation codes, all indices in range, every register written before it is read. An accepted tape cannot make the interpreter access memory out of bounds, provided the pointers and lengths of the view are true.
 
@@ -98,7 +98,7 @@ All evaluators follow the rules in `ffi_abi.rs`.
 | Operation | Tangent |
 |---|---|
 | `Mul` | `chain(b, da) + chain(a, db)` |
-| `Div` with value `v` | `(da - chain(v, db)) / b`; the denominator is not squared |
+| `Div` with value `v` | `(da - chain(v, db)) / b`; 0 if `da` and `db` are both 0; the denominator is not squared |
 | `Sin`, `Cos`, `Exp`, `Square` | `chain(cos a, da)`, `chain(-sin a, da)`, `chain(v, da)`, `chain(2a, da)` |
 | `Abs` | `da` if `a >= 0`, otherwise `-da` |
 | `Ln`, `Sqrt` with value `v` | `da / a`, `da / (2v)`; 0 if `da` is 0; a zero operand counts as +0 |
@@ -132,7 +132,7 @@ A step holds the rule name, the direction (`fwd` or `bwd`), the position (`-` fo
 
 The program checks that
 
-1. the text has exactly this form;
+1. the text has this form; only additional spaces inside an expression and empty lines at the end are tolerated;
 2. the first step starts at `ORIG`, each step starts where the previous one ended, and the last ends at `OPT`;
 3. each step changes only the named position, and the change is an instance of the named rule in the named direction.
 
@@ -157,7 +157,7 @@ Little-endian, version 1, written by [`export_native.py`](../research-ai/cartesi
 | Header, 44 bytes | 8 bytes ASCII `CTSNv001`; 9 `uint32`: version (1), vocabulary size, model width, attention heads, encoder layers, decoder layers, feed-forward width, largest sequence length, number of tensors |
 | Each tensor | `uint32` name length, UTF-8 name, `uint32` number of axes, one `uint32` per axis, `uint32` type (0 = float32), `uint64` number of bytes, values |
 
-The loader requires exactly the set of tensors and the shapes that the header implies and refuses missing, additional, duplicate and trailing data. A non-finite weight that affects a result makes decoding fail with an error. The number of image-encoder layers is not stored; it is `max(2, encoder_layers / 2)` on both sides. On POSIX systems the file is mapped into memory and used in place. A mapped file may be replaced by renaming but must not be edited or truncated while in use. The payloads are not aligned.
+The loader requires exactly the set of tensors and the shapes that the header implies and refuses missing, additional, duplicate and trailing data. A non-finite weight that affects a result makes decoding fail with an error. The number of image-encoder layers is not stored; it is `max(2, encoder_layers / 2)` on both sides. On POSIX systems the file is mapped into memory and used in place. A mapped file may be replaced by renaming but must not be edited or truncated while in use. The payloads are not aligned. The token embedding also serves as the output matrix and is stored twice, as `tok_emb.weight` and `lm_head.weight`.
 
 There is no safetensors reader and no half-precision mode.
 
@@ -199,7 +199,7 @@ There is no safetensors reader and no half-precision mode.
 | Lean: sources, build, kernel replay, axioms, checker | `engines/axioma`, `engines/axioma/tests` | `scripts/verify_lean.sh` |
 | Python | `research-ai/tests` | `python3 -m unittest discover -s research-ai/tests -t research-ai` |
 | Studio | `studio/tests` | `python3 -m unittest discover -s studio/tests`; `node --test studio/tests/test_app.cjs`; `node studio/tests/test_ui.cjs` (needs Playwright) |
-| Result files, ledger, figures | `scripts/test_*.py` | see [REPRODUCIBILITY.md](REPRODUCIBILITY.md) |
+| Programs that compare result files, check the ledger and the export, and draw the figures | `scripts/test_*.py` | `python3 scripts/test_check_claims.py`, likewise for `test_compare_results.py`, `test_check_export.py` and `test_generate_figures.py` |
 
 [`ci.yml`](../.github/workflows/ci.yml) defines nine jobs. It runs on pushes and pull requests to `main` and on request.
 
@@ -223,7 +223,7 @@ A guarantee holds only if everything in its row is correct.
 |---|---|---|
 | Theorems in `engines/axioma` | Lean kernel; every module replayed by `leanchecker`; axioms audited | Lean kernel, the three standard axioms `propext`, `Classical.choice`, `Quot.sound`, and that the definitions say what the text claims |
 | An accepted certificate relates equal expressions (exact arithmetic) | Theorem `checkCertificate_sound` | The row above; Lean compiler and runtime; input and output code in `engines/axioma/Main.lean`; that the correct `axioma-check` program is run; that the Rust printer writes the intended expression |
-| A tile marked positive or negative by the plotter contains no zero | Outward-rounded interval arithmetic in Rust; tests against multiple-precision arithmetic | The Rust code and compiler; IEEE 754 rounding of `+ - * /` and `sqrt`; library errors of at most 2 units in the last place for `sin`, `cos`, `exp`, `ln` (sampled, not proved). The Lean interval theorems describe a model of this method, not this code |
+| A tile marked positive or negative by the plotter contains no zero | Outward-rounded interval arithmetic in Rust; tests against multiple-precision arithmetic | The Rust code and compiler; IEEE 754 rounding of `+ - * /` and `sqrt`; library errors of at most 2 units in the last place for `sin`, `cos`, `exp`, `ln` (sampled, not proved); with affine refinement also `asin` and `acos` accurate to 2⁻⁴⁹ (assumed, not sampled). The Lean interval theorems describe a model of this method, not this code |
 | Conservation and stability statements for integrators | Lean theorems for exact arithmetic; numerical tests for the C++ code | The theorems do not cover rounding, and the correspondence between model and code was checked by reading |
 | Accuracy of the solvers | Comparison with analytic or manufactured solutions | The compared cases are representative of the use |
 | Decoded expressions are syntactically valid | Grammar mask in the decoder | The mask code; holds for untrained models too and says nothing about correctness |

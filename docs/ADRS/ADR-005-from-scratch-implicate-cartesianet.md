@@ -71,7 +71,7 @@ Tokens, grammar mask, network and weight format are as decided. The scientific e
 - **The first physics data were defective.** Inputs of heat and wave records did not determine the coefficients. `physics_data.py` replaces them.
 - **Validity of 100 %** is a property of the mask. It holds for random weights and says nothing about the model.
 - **Sizes.** The configurations have 11.3 (nano), 35.3 (v0, v1, v2) and 46.3 (physics) million parameters. The numbers in section 2 were estimates.
-- **Weights** of the 35.3-million-parameter model take 141.6 MB in single precision, computed from the shapes, not less than 60 MB.
+- **Weights** of the 35.3-million-parameter model take 141.6 MB as a `.ctsn` file in single precision, computed from the shapes, not less than 60 MB. The file holds the shared embedding matrix twice.
 - **Result.** On a held-out test, the small reference model identifies laws whose structure it has seen. A list of the known structures without a network does equally well. It wrote no withheld physical structure as its first answer.
 
 **Runtime.** The C++ runtime first ignored the image encoder; it now implements the whole network, with a cache, INT8 weights and threads. In single precision it agrees with PyTorch within 10⁻³ in the logits on small trained models. INT8 does not meet this gate. The released weights were not measured. A comparison of logits with PyTorch runs in CTest against stored values.

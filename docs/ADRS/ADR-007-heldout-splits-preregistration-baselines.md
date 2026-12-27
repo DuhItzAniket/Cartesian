@@ -24,7 +24,7 @@ The released models v0, v1, v2 and physics-45m were evaluated in a way that supp
 3. **Identifiability is checked for every physics record.** Least squares on the network input must return the coefficients of the label.
 4. **Baselines see the same input and are tuned with the same care.** Required are a constant answer, the nearest training record, sparse regression, and the two controls that know the training data: the closed list of training structures and all combinations of training terms.
 5. **Choices are made on validation records only.** Checkpoint, beam size and constants of the selection rule never see the test tiers.
-6. **Gates are registered before training** (`prereg.py`). The file cannot be changed once a checkpoint exists. A gate that is not met is a negative result and is reported like any other. Later analyses are labelled exploratory.
+6. **Gates are registered before training** (`prereg.py`). A registered file cannot be changed, and none can be written once a checkpoint exists. A gate that is not met is a negative result and is reported like any other. Later analyses are labelled exploratory.
 7. **Intervals and paired tests.** Rates get Wilson intervals, two methods on the same records an exact McNemar test.
 
 ## 3. Alternatives considered

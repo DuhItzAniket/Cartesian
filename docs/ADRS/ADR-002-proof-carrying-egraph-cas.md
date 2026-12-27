@@ -60,7 +60,7 @@ The decision stands: untrusted search in Rust, checking in Lean. Method and theo
 - **Semantics.** The Lean semantics is no longer restricted to integers. It covers every field of characteristic zero, exact values of all finite doubles, and arbitrary interpretations of `sin`, `cos`, `exp`, `ln`, `sqrt`, `abs`, `div`, `min`, `max` and general powers.
 - **Search.** The first version was a breadth-first search over whole expressions. It was replaced by an e-graph with congruence closure and proof extraction.
 - **Constant folding** is applied only if the floating-point result is exact. The first version could fold with rounding.
-- **Format.** The checker accepts exactly one spelling of a certificate and reports malformed input separately from rejected input. A batch mode checks many certificates in one process.
+- **Format.** The checker accepts exactly one spelling of a certificate, apart from additional spaces inside expressions and empty lines at the end, and reports malformed input separately from rejected input. A batch mode checks many certificates in one process.
 
 **Consequences**
 
@@ -69,6 +69,6 @@ The decision stands: untrusted search in Rust, checking in Lean. Method and theo
 - The factored form is not optimal in general, and fewer occurrences of a variable do not always narrow an interval.
 - The Lean library depends on the axioms `propext`, `Classical.choice` and `Quot.sound`. It is not free of axioms and not constructive.
 
-**Not done.** Rules for trigonometric, exponential and logarithmic functions; a published corpus of certificates; the gate of 5 ms median checking time was not assessed.
+**Not done.** Rules for trigonometric, exponential and logarithmic functions; a published corpus of certificates; the gate of 5 ms median checking time has not been measured on an idle machine.
 
-**Prior work.** Checking results of an e-graph search in Lean is described by Rossel et al. (2026, doi:10.1145/3776667).
+**Prior work.** The scheme of an untrusted search with a checked result is translation validation (Pnueli, Siegel and Singerman 1998). Checking results of an e-graph search in Lean is described by Rossel et al. (2026, doi:10.1145/3776667).

@@ -42,7 +42,8 @@ The method is described in [METHODS.md, section 17](../METHODS.md#17-inductive-p
 - An error in the engine can lose proofs but cannot add one.
 - The claim is limited to this domain, these actions and these budgets.
 - With 240 theorems in the main tier, differences below about nine percentage points may go unnoticed.
-- Pilot runs on validation theorems showed that the best ranking without a network leaves little room at the larger budget. The gates were not changed.
+- In the first pilot corpus the best ranking without a network solved more than the 80 % that the protocol allows on validation. The statements were made longer before registration; the gates were not changed.
+- Pilot runs on validation theorems after this change showed that the best ranking without a network still leaves little room at the larger budget.
 - Deviations from the specification are recorded with their reasons in `research-ai/cartesian_ai/prover/DEVIATIONS.md`.
 - The larger configurations for a GPU have not been trained.
 

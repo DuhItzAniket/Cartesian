@@ -46,7 +46,7 @@ It checks in five stages that no source contains `sorry`, `admit`, `native_decid
 scripts/reproduce_paper.sh
 ```
 
-rebuilds everything, runs the tests, runs the benchmark programs again, compares their output with `benchmarks/results`, checks the ledger, and redraws the figures. It changes no file of the source tree and exits with status 1 if a test fails or a compared value differs.
+rebuilds everything, runs the tests, runs the benchmark programs again, compares their output with `benchmarks/results`, checks the ledger, and compares the committed figures with newly drawn ones. It leaves the source tree as it was and exits with status 1 if a test fails or a compared value or figure differs.
 
 | Option | Effect |
 |---|---|
@@ -88,6 +88,7 @@ From `scripts/compare_results.py`:
 - Other numbers must agree within 0.5 %.
 - Numbers that measure rounding error or solver tolerance (below 1e-9, or named error fields below 1e-5) are compared as bounds: at most 100 times the published value.
 - Times, rates and descriptions of the machine are not compared.
+- With `--with-models`, the scores of the trained CPU network and the logit differences of the runtime are not compared either, because the weights differ between machines. They must pass a gate instead: at least 65 % of the records with unseen constants recovered, and FP32 logits within 10⁻³ of PyTorch. The data splits and the baselines are compared.
 - A field that exists on one side only is an error.
 
 ### Other scripts
@@ -195,17 +196,17 @@ They are in `research-ai/notebooks/`. Data and checkpoints go to a Google Drive 
 
 | Notebook | Purpose | Status |
 |---|---|---|
-| `00_cartesian_colab_bootstrap.ipynb` | checks the environment; start here | runs in dry mode in the tests |
-| `01_train_implicate_nano.ipynb` | small demonstration | |
-| `02` to `06` | training of the released models | historical records with known defects; they refuse to run unless `LEGACY = True` |
+| `00_cartesian_colab_bootstrap.ipynb` | checks the environment; start here | run in dry mode only |
+| `01_train_implicate_nano.ipynb` | training of the 11.3-million-parameter configuration on mathematics; a demonstration | no published result |
+| `02` to `06` | training of the released models (`02`: an earlier demonstration on physics) | historical records with known defects; they refuse to run unless `LEGACY = True` |
 | `08_l4_inductive_prover.ipynb` | GPU profile of the inductive prover | not run |
-| `09_rescore_released_checkpoints.ipynb` | held-out scores and runtime parity of the released weights | needs the weights on Drive; not run |
-| `10_l4_physics_identifiable_v3.ipynb` | training of the 46.3-million-parameter configuration with registered gates | not run |
+| `09_rescore_released_checkpoints.ipynb` | held-out scores and runtime parity of the released weights | needs the weights on Drive; run in dry mode only |
+| `10_l4_physics_identifiable_v3.ipynb` | training of the 46.3-million-parameter configuration with registered gates | run in dry mode only; the model is not trained |
 
 1. Open notebook 00, choose a GPU runtime for training, and run all cells.
 2. The notebooks clone the default branch of the repository, so changes must be merged there first.
 3. After a disconnection run all cells again. Finished data sets and checkpoints are reused, and training continues from the last checkpoint.
-4. `CARTESIAN_RUN_NOTEBOOKS=1 python3 -m unittest discover -s research-ai/tests -t research-ai -p test_notebooks.py` executes notebooks 00, 09 and 10 in dry mode without Colab. It needs PyTorch.
+4. `CARTESIAN_RUN_NOTEBOOKS=1 python3 -m unittest discover -s research-ai/tests -t research-ai -p test_notebooks.py` executes notebooks 00, 09 and 10 in dry mode without Colab. It needs PyTorch. *Dry mode* replaces the large corpora and models by tiny ones and shows only that the cells run.
 
 ## 11. Inductive prover
 
@@ -214,4 +215,4 @@ cd research-ai
 python3 -m cartesian_ai.prover.pipeline --profile cpu --out RUN_DIR
 ```
 
-runs the stages build, calibrate, data, train, tune, freeze, test, check and report. An interrupted run is continued by the same command. The pipeline stops after `data` until the registered protocol in `benchmarks/prover_v1/` is committed. `--profile ci` runs all stages at a tiny scale and makes no claim. Methods and gates are in [METHODS.md, section 17](METHODS.md#17-inductive-prover-phase-7).
+runs the stages build, calibrate, data, train, tune, freeze, test, check and report. It needs Lean and PyTorch. The stage `calibrate` measures the machine, prints the expected duration and reduces the training data and the training steps if it exceeds 75 minutes, so an idle machine is required. An interrupted run is continued by the same command. The pipeline stops after `data` until the registered protocol in `benchmarks/prover_v1/` is committed. `--profile ci` runs all stages at a tiny scale and makes no claim. Methods and gates are in [METHODS.md, section 17](METHODS.md#17-inductive-prover-phase-7).

@@ -7,7 +7,8 @@ Scientific reference for the components of Project Cartesian. Each section gives
 - Numbers taken from the result files are linked to the claims ledger by invisible markers; see [REPRODUCIBILITY.md](REPRODUCIBILITY.md#6-the-claims-ledger). Other numbers name the test that prints them.
 - "Proved" is used in two senses, always named: *proved in Lean* means a theorem accepted by the Lean kernel, about exact arithmetic; *proved by interval arithmetic* means a computed enclosure, under the assumptions of [section 3](#3-interval-and-affine-arithmetic).
 - Double precision (`binary64`) is meant by "floating point" unless stated otherwise. An *ulp* is a unit in the last place.
-- Geometric units G = c = 1 and signature (-, +, +, +) are used for spacetimes, ħ = m = 1 for quantum mechanics.
+- Geometric units G = c = 1 and signature (-, +, +, +) are used for spacetimes, ħ = m = 1 for quantum mechanics. M is the mass of the black hole.
+- A *gate* is a numerical criterion that the roadmap or a registered protocol sets in advance.
 
 **Contents**
 
@@ -42,11 +43,11 @@ An expression is a tree of finite doubles, variables, the unary operations `neg,
 
 **Text.** Printing an expression with finite constants and valid variable names in infix form and parsing it gives the identical tree. LaTeX output has the same property, except that `a ^ 2` and `sq(a)` are typeset alike and both read back as `sq(a)`. Tests: `cargo test -p abscissa infix_round_trip`, `cargo test -p abscissa ast`.
 
-**Symbolic derivative.** `differentiate` applies the usual rules and simplifies. The derivative of `min(a, b)` and `max(a, b)` selects a branch with the factor (a - b)/|a - b|. It is therefore undefined (NaN) wherever a = b, also where the function is differentiable, for example max(x², 0) at 0. The same holds for `abs` where its argument is 0. The whole derivative is simplified again at each level, so the cost for a product of n factors grows about as n³.
+**Symbolic derivative.** `differentiate` applies the usual rules and simplifies. The derivative of `min(a, b)` and `max(a, b)` selects a branch with the factor (a - b)/|a - b|, unless a and b, or their derivatives, are the same expression. It is therefore undefined (NaN) wherever a = b, also where the function is differentiable, for example max(x², 0) at 0. The same holds for `abs` where its argument is 0. The whole derivative is simplified again at each level, so the cost for a product of n factors grows about as n³.
 
 **Forward-mode derivative.** Tapes are differentiated with dual numbers by the rules in [ARCHITECTURE.md, section 4](ARCHITECTURE.md#4-meaning-of-a-tape). The two derivatives agree up to rounding where both are defined; this is tested, and it is proved in Lean for a model of both algorithms ([section 18](#18-lean-library)). At ties of `min` and `max` the forward mode returns the derivative of the selected operand, where the symbolic one is undefined.
 
-**Integration.** `integrate_verified` finds antiderivatives by linearity and a short table (powers, affine arguments of `sin`, `cos`, `exp`, and 1/x). Each result is differentiated and compared with the integrand at fixed probe points of both signs. This is a numerical test, not a proof.
+**Integration.** `integrate_verified` finds antiderivatives by linearity, expansion of products, and a short table (powers and reciprocals of affine expressions; `sin`, `cos` and `exp` of affine arguments). Each result is differentiated and compared with the integrand at fixed probe points of both signs. This is a numerical test, not a proof.
 
 **Mechanics and geometry.** Equations of motion are derived from a Lagrangian by the Euler-Lagrange equations. First and second fundamental forms of parametric surfaces are derived symbolically and evaluated through tapes. On three surfaces with closed forms the largest curvature error is below 1e-15 (ledger entries `diffgeom.*`).
 
@@ -133,7 +134,7 @@ Checking one step costs time linear in the size of the two expressions, since wh
 | Altered certificates accepted | <!--claim fuzz.mutants_accepted-->0/10000<!--/claim--> | same |
 | ... of the altered ones, number that claim a false equation | <!--claim fuzz.false_equations-->1750<!--/claim--> | same |
 
-Interval evaluations of the plotter on the eight curves among the 12 expressions fall from <!--claim egraph.quadtree_evals.before-->11216<!--/claim--> to <!--claim egraph.quadtree_evals.after-->8268<!--/claim-->. The reduction is zero for four of the eight. `cartesian-cli compare-search` compares the e-graph with a breadth-first search over whole expressions. On its sets the e-graph result was never worse; this is an observation on these sets.
+Interval evaluations of the plotter on the eight curves among the 12 expressions fall from <!--claim egraph.quadtree_evals.before-->11216<!--/claim--> to <!--claim egraph.quadtree_evals.after-->8268<!--/claim-->. The reduction is zero for four of the eight. `cartesian-cli compare-search` compares the e-graph with a breadth-first search over whole expressions. On its 912 expressions the e-graph result was never worse, for either cost and for budgets of 64, 256 and 1,024. This is an observation on these expressions.
 
 A second producer of certificates, `research-ai/cartesian_ai/lean_proof_factory.py`, writes random chains of rule applications. They are valid by construction and not found by search.
 
@@ -147,9 +148,9 @@ Files: `engines/abscissa/src/{tape,affine}.rs`; reference arithmetic `engines/or
 
 **A1.** `+ - * /` and `sqrt` on doubles are correctly rounded to nearest (IEEE 754).
 
-**A2.** The library functions `sin`, `cos`, `exp`, `ln` have errors of at most 2 ulp; `atan2` as well, where complex functions are used.
+**A2.** The library functions `sin`, `cos`, `exp`, `ln` have errors of at most 2 ulp; `atan2` as well, where complex functions are used. The affine forms of `sin` and `cos` ([section 3.3](#33-affine-forms)) also need `asin` and `acos` accurate to 2⁻⁴⁹.
 
-A2 is not proved. It was compared with multiple-precision arithmetic on a finite sample; the largest error found was 0.504 ulp (`cargo test --release -p ordinate --test enclosure -- --nocapture`).
+A2 is not proved. It was compared with multiple-precision arithmetic on a finite sample; the largest error found was 0.504 ulp (`cargo test --release -p ordinate --test enclosure -- --nocapture`). `asin` and `acos` were not part of the sample.
 
 ### 3.2 Intervals
 
@@ -160,7 +161,7 @@ An interval [a, b] with possibly infinite ends stands for a set of real numbers.
 - For `exp`, `ln`, `sin` and `cos`, ends are moved by 4 steps, which covers 2 ulp also below a power of two.
 - For `sin` and `cos`, the interior extrema ±1 are included if the interval may contain one. Arguments beyond 2^30 in magnitude give [-1, 1].
 - For integer powers, repeated multiplication with outward rounding on absolute values.
-- If a divisor may be zero, or a negative base meets an exponent range that contains integers, the result is the whole line.
+- If a divisor may be zero, or a base that may be negative meets a non-constant exponent whose range contains an integer, the result is the whole line.
 
 A constant with a short exact decimal expansion is taken literally. Any other constant is widened by one ulp on each side, which covers the decimal number that the user wrote and, for π, the real number.
 
@@ -177,7 +178,9 @@ $$\hat x = x_0 + \sum_i x_i\,\varepsilon_i + e\,\varepsilon_e, \qquad \varepsilo
 where the symbols ε₁ and ε₂ are shared by all quantities that depend on the same input. Linear operations are exact up to rounding, so x - x is 0. All rounding errors and all nonlinear remainders are added, rounded up, to the single error radius e.
 
 - **Product.** The diagonal terms xᵢyᵢεᵢ² are replaced by xᵢyᵢ/2 with an error of |xᵢyᵢ|/2. The rest is bounded by the product of the radii minus half the sum of |xᵢyᵢ|.
-- **Convex or concave functions** (`exp`, `ln`, `sqrt`, reciprocal, square). f(u) - αu is bounded by its values at the ends and by a tangent. The bounds hold for every slope α, so α need only be close to optimal.
+- **Square.** u² = 2cu - c² + (u - c)² with the centre c; the last term is enclosed by an interval.
+- **Convex or concave functions** (`exp`, `ln`, `sqrt`, reciprocal). f(u) - αu is bounded by its values at the ends and by a tangent. The bounds hold for every slope α, so α need only be close to optimal.
+- **`abs`.** The same with |α| ≤ 1 and the lower bound 0.
 - **`sin`, `cos`.** The same with the secant slope and the enclosed stationary points.
 - **`min`, `max`** through |x - y|.
 
@@ -193,7 +196,7 @@ On six expressions chosen because they repeat variables, the sum of the widths i
 
 Files: `engines/ordinate/src/{lib,implicit_suite,exact}.rs`.
 
-The method follows Duff (1992) and Tupper (2001): subdivide, and discard what an interval excludes.
+The method is that of Suffern and Fackerell (1991), Duff (1992) and Tupper (2001): subdivide, and discard what an interval excludes.
 
 ### 4.1 Algorithm
 
@@ -217,9 +220,9 @@ The cost is one enclosure per visited tile, at most (4^(D+1) - 1)/3 tiles, each 
 
 ### 4.3 Zero verification
 
-To test the plotter against known zeros, the suite searches lines parallel to the axes for two nearby doubles at which F has opposite signs in multiple-precision arithmetic. F is continuous between them, so a zero lies between them. For squared curves the squared function is used. Every tile that meets such a bracket must be undecided. Zeros without a detected sign change are not found by this search, so this is a test on finitely many points and not a proof.
+To test the plotter against known zeros, the suite searches lines parallel to the axes for two nearby doubles at which F has opposite signs in multiple-precision arithmetic. F is continuous between them, so a zero lies between them. For squared curves the squared function is used. The tile that contains such a bracket must be undecided; if no single tile contains it, one of the tiles that it touches must be. Zeros without a detected sign change are not found by this search, so this is a test on finitely many points and not a proof.
 
-| 1,000 generated curves in five families, depth 6 (`bench_implicit1k`) | Intervals | With affine refinement |
+| 1,000 generated curves in five families, depth 6, 40 lines per curve (`bench_implicit1k`) | Intervals | With affine refinement |
 |---|---|---|
 | Tiles visited | <!--claim affine.curves.interval_tiles-->620924<!--/claim--> | <!--claim affine.curves.tiles-->527276<!--/claim--> |
 | Additional joint evaluations | 0 | <!--claim affine.curves.extra-->301226<!--/claim--> |
@@ -293,7 +296,7 @@ with optional priors (weight wⱼ, mean mⱼ), bounds, and locked parameters. Th
 - The damped linear problem is solved by Householder QR with column scaling; the step is projected onto the bounds.
 - The damping λ starts at 1e-3 and follows the ratio of actual to predicted decrease (Nielsen's rule).
 
-It finds a local minimiser. The residual F is algebraic, not the distance to the curve. The four benchmark cases have at most four parameters and start close to the solution; they end with squared residuals of at most <!--claim manipulation.sinusoidal.residual-->3.1e-25<!--/claim-->. Cases with 16 parameters are in `bench_direct_manipulation`. The roadmap gate of 2 ms per iteration has not been confirmed on an idle machine. Editing output to change parameters is an established idea (Chugh, Hempel, Spradlin and Albers 2016).
+It finds a local minimiser. The residual F is algebraic, not the distance to the curve. The four benchmark cases of `cartesian_bench` have at most four parameters, and their points lie on a known curve, without noise. They end with squared residuals of at most <!--claim manipulation.sinusoidal.residual-->3.1e-25<!--/claim-->. Cases with 16 parameters are in `bench_direct_manipulation`. The roadmap gate of 2 ms per iteration has not been confirmed on an idle machine. Editing output to change parameters is an established idea (Chugh, Hempel, Spradlin and Albers 2016).
 
 ---
 
@@ -311,7 +314,7 @@ For H(q, p) = T(p) + V(q) with N degrees of freedom, a step composes drifts q �
 | Yoshida-4 | 4 | 3 | w₁, w₀, w₁ with w₁ = 1/(2 - 2^(1/3)), w₀ = 1 - 2w₁ |
 | Yoshida-6 | 6 | 7 | solution A of Yoshida (1990) |
 
-Each map is symplectic in exact arithmetic. For linear forces and any number of stages this is proved in Lean (`composeStages_preserves_omega`, `yoshida_n_steps_preserves_omega`). The energy error of a symplectic method of order r stays of size O(h^r) for long times under known conditions (Hairer, Lubich and Wanner 2006); this theorem is cited, not proved here.
+Each map is symplectic in exact arithmetic. For one degree of freedom and a force that is linear in q with a constant coefficient, this is proved in Lean for any number of stages and steps (`composeStages_preserves_omega`, `yoshida_n_steps_preserves_omega`). The energy error of a symplectic method of order r stays of size O(h^r) for long times under known conditions (Hairer, Lubich and Wanner 2006); this theorem is cited, not proved here.
 
 `TrajectoryEnsemble` advances trajectories in structure-of-arrays layout with 8 lanes, on one thread.
 
@@ -355,7 +358,7 @@ Largest relative energy error over 10⁶ steps of h = 10⁻³, sampled every 64 
 
 Files: `engines/applicate/include/cartesian/{pde_*,cfl,fft,numerics}.hpp`.
 
-All solvers use uniform grids, double precision and one thread. Each explicit solver computes its largest admissible step and refuses a larger one. For linear equations with constant coefficients the limit is the stability limit of the scheme. Where the solution enters the limit, it is a von Neumann analysis of the equation linearised about the current field. That is the usual criterion, not a proof of nonlinear stability.
+All solvers use uniform grids, double precision and one thread. Each explicit solver computes its largest admissible step and refuses a larger one. For linear equations with constant coefficients the limit is sufficient for stability; for the wave, Maxwell and heat schemes it is also sharp if the grid carries the mode of highest frequency. Where the solution enters the limit, it is a von Neumann analysis of the equation linearised about the current field. That is the usual criterion, not a proof of nonlinear stability.
 
 | Equation | Space | Time | Step limit |
 |---|---|---|---|
@@ -365,7 +368,7 @@ All solvers use uniform grids, double precision and one thread. Each explicit so
 | Gray-Scott | 5-point | forward Euler | h ≤ 2 / max over cells of a Gershgorin bound with diffusion, feed, kill and reaction |
 | Navier-Stokes 2D, incompressible, periodic | centred order 2, Arakawa Jacobian | classical Runge-Kutta | 1/h ≥ 8ν/(2.785 Δ²) + max(\|u\| + \|v\|)/(2.828 Δ) |
 | Burgers 2D, viscous, periodic | centred order 2 | classical Runge-Kutta | the same |
-| Schrödinger and Gross-Pitaevskii, 1D and 2D, periodic | Fourier | Strang splitting (order 2) or its fourth-order composition | linear: none; with interaction k_max² h/2 < π |
+| Schrödinger and Gross-Pitaevskii, 1D and 2D, periodic | Fourier | Strang splitting (order 2) or its fourth-order composition | linear: none; with interaction k_max² \|h\|/2 < π for every Strang step, so 1.70 times smaller for the composition |
 
 ### 9.1 Wave and Klein-Gordon
 
@@ -447,7 +450,7 @@ After 10,000 compositions with this renormalisation the squared norm of a rotate
 
 ### 11.2 Boosts
 
-`lorentz_boost` handles any direction. In Cartesian doubles, the error of the interval ds² is of order ε γ² |v|², because the coordinates in the new frame are of size γ|v|; an absolute bound independent of γ is not possible. In light-cone coordinates u = ct + n·r, v = ct - n·r a boost multiplies u and v by reciprocal factors, and the error does not grow with γ². Over 20,000 random boosts up to β = 0.9999 the largest absolute error is 1.2e-11 in Cartesian and 1.8e-15 in light-cone coordinates (`test_spissitude_geometry`). The roadmap gate of 10⁻¹³ is met only in the second representation.
+`lorentz_boost` handles any direction. In Cartesian doubles, the error of the interval ds² is of order ε γ² |v|², because the coordinates in the new frame are of size γ|v|; an absolute bound independent of γ is not possible. In light-cone coordinates u = ct + n·r, v = ct - n·r a boost multiplies u and v by reciprocal factors, and the error does not grow with γ². Over 20,000 random boosts of events of size about 1, up to β = 0.9999, the largest absolute error is 1.2e-11 in Cartesian and 1.8e-15 in light-cone coordinates (`test_spissitude_geometry`). The roadmap gate of 10⁻¹³ is met only in the second representation.
 
 The Thomas-Wigner rotation of two boosts is computed from tan(θ/2) = |h₁ × h₂| / (1 + h₁·h₂) with hᵢ = tanh(rapidityᵢ/2) nᵢ.
 
@@ -495,12 +498,12 @@ Coordinates are Schwarzschild or Boyer-Lindquist. They are singular on the axis 
 | Integrator | Use |
 |---|---|
 | Classical Runge-Kutta, fixed step | equatorial Schwarzschild and Kerr, and any metric |
-| Runge-Kutta-Fehlberg 4(5), adaptive; relative tolerance 1e-11 by default | any metric |
+| Runge-Kutta-Fehlberg 4(5), adaptive; the fifth-order result is used; relative tolerance 1e-11 by default | any metric |
 | Gauss-Legendre, order 4, on H = ½ g^{μν}p_μp_ν | any metric; symplectic up to the solution of the stage equations; momenta of cyclic coordinates are conserved exactly |
 
 The equatorial Schwarzschild solver integrates (t, r, φ, uᵗ, uʳ, uᵠ) in the affine parameter with hand-written accelerations. It monitors the norm g(u, u), the energy E = (1 - 2M/r)uᵗ and the angular momentum L = r²uᵠ. The Kerr photon solver integrates r″ and reconstructs uᵗ and uᵠ from E and L. The Runge-Kutta methods do not conserve these quantities exactly. Over 10,000 radial periods their drift stays below 5.3e-12 (`test_spissitude_long_orbits`; gate 10⁻¹⁰).
 
-**Photons.** A ray is captured if any Runge-Kutta stage reaches the capture radius, which lies between the horizon and the photon orbit. A ray that turns inside the photon orbit or whose norm drifts too far is reported as failed, never as escaped.
+**Photons.** A ray is captured if any Runge-Kutta stage reaches the capture radius, which is never below the horizon and always inside the photon orbit. A ray that turns inside the photon orbit or whose norm drifts too far is reported as failed, never as escaped.
 
 **Bound orbits.** The turning points r_p < r_a determine a bound orbit only if the third root of the radial equation lies inside r_p; other pairs are refused.
 
@@ -512,7 +515,9 @@ $$\Delta\varphi = 2\int_0^\pi\left[(1-y)^{-1/2} - 1\right]d\chi,\qquad u = \tfra
 
 Deflection and time delay are treated in the same way with s² = r² - r₀². The integrands are smooth, and a composite 10-point Gauss rule is refined to rounding level.
 
-**Error and gap.** Two quantities must not be confused: the *error* is the distance of the integrator from the exact value; the *gap* is the distance of a post-Newtonian (PN) formula from the integration, which is the truncation error of the formula.
+**Error and gap.** Two quantities must not be confused: the *error* is the distance of the integrator from the exact value; the *gap* is the distance of a post-Newtonian (PN) formula from the integration, divided by the value of the formula. The gap is the truncation error of the formula. The first-order formulas are
+
+$$\Delta\varphi_{1PN} = 3\pi M\left(\frac{1}{r_p}+\frac{1}{r_a}\right),\qquad \Delta t_{1PN} = 4M\ln\frac{r+R}{b} + \frac{2Mr}{R},\quad r = \sqrt{R^2+b^2}.$$
 
 | Quantity | Value | Error of the integrator | Gap of the first-order PN formula |
 |---|---|---|---|
@@ -522,9 +527,9 @@ Deflection and time delay are treated in the same way with s² = r² - r₀². T
 | Time delay, b = 50 M | <!--claim shapiro.b50.delay-->14.48572<!--/claim--> M | <!--claim shapiro.b50.error-->6.0e-9<!--/claim--> M | <!--claim shapiro.b50.gap_1pn-->3.45%<!--/claim--> |
 | Time delay, b = 100 M | <!--claim shapiro.b100.delay-->11.51590<!--/claim--> M | <!--claim shapiro.b100.error-->1.9e-8<!--/claim--> M | <!--claim shapiro.b100.gap_1pn-->2.01%<!--/claim--> |
 
-The perihelion values are means of four orbits. The delay is the coordinate time between the areal radii √(R² + b²) minus 2R, with R = 500 M.
+The perihelion values are means of four orbits. The delay is the coordinate time along the ray between two points at areal radius √(R² + b²) on either side of the black hole, minus 2R, with R = 500 M; b is the impact parameter.
 
-The critical impact parameter 3√3 M is found by bisection on traced rays with an error of <!--claim schwarzschild.critical_b.error-->1.7e-11<!--/claim--> M at step 0.02. For Kerr up to a = 0.9999 M the relative errors against the closed form b = a ± √(r_ph³/M), with the photon orbit r_ph = 2M(1 + cos(⅔ arccos(∓a/M))), are at most <!--claim kerr.critical_b.a09999.prograde_error-->1.1e-12<!--/claim-->.
+The critical impact parameter 3√3 M is found by bisection on traced rays with an error of <!--claim schwarzschild.critical_b.error-->1.7e-11<!--/claim--> M at step 0.02. For Kerr up to a = 0.9999 M the relative errors against the closed form b = a ± √(r_ph³/M), with the photon orbit r_ph = 2M(1 + cos(⅔ arccos(∓a/M))) of Bardeen, Press and Teukolsky (1972), are at most <!--claim kerr.critical_b.a09999.prograde_error-->1.1e-12<!--/claim-->. The upper sign is for rays that move with the rotation.
 
 The deflection of one photon with b = 80 M starting at 4,000 M is <!--claim light_bending.b80.angle-->0.0519285<!--/claim--> rad, with a relative integrator error of <!--claim light_bending.b80.error-->5.7e-11<!--/claim-->.
 
@@ -534,7 +539,7 @@ The deflection of one photon with b = 80 M starting at 4,000 M is <!--claim ligh
 
 Files: `engines/spissitude/include/cartesian/chaos.hpp`, `engines/applicate/include/cartesian/trajectory_analysis.hpp`.
 
-System: Hénon-Heiles, H = ½(p_x² + p_y²) + ½(x² + y²) + x²y - y³/3, integrated with Yoshida-4 at h = 0.01. The tangent map DΦ_T is the derivative of the numerical map, propagated stage by stage. The finite-time exponent is
+System: Hénon-Heiles (1964), H = ½(p_x² + p_y²) + ½(x² + y²) + x²y - y³/3, integrated with Yoshida-4 at h = 0.01. The tangent map DΦ_T is the derivative of the numerical map, propagated stage by stage. The finite-time exponent is
 
 $$\lambda(T) = \frac{1}{T}\ln\lVert D\Phi_T\rVert_F ,$$
 
@@ -547,7 +552,7 @@ with the Frobenius norm, so it does not depend on an initial tangent vector. For
 | 10,000 | <!--claim henon_heiles.lyapunov.regular.t10000-->0.00071<!--/claim--> |
 | 30,000 | <!--claim henon_heiles.lyapunov.regular.t30000-->0.00028<!--/claim--> |
 
-Five orbits at E = 1/6 give mean growth rates over time blocks between <!--claim henon_heiles.lyapunov.chaotic_a.mean-->0.119<!--/claim--> and <!--claim henon_heiles.lyapunov.chaotic_c.mean-->0.134<!--/claim--> up to T = 30,000, with standard errors between <!--claim henon_heiles.lyapunov.chaotic_c.standard_error-->0.002<!--/claim--> and <!--claim henon_heiles.lyapunov.chaotic_b.standard_error-->0.006<!--/claim-->. The standard error treats blocks as independent and describes one trajectory only.
+Each run is divided into 30 time blocks, of which the first is discarded. Five orbits at E = 1/6 give mean growth rates over the other 29 between <!--claim henon_heiles.lyapunov.chaotic_a.mean-->0.119<!--/claim--> and <!--claim henon_heiles.lyapunov.chaotic_c.mean-->0.134<!--/claim--> up to T = 30,000, with standard errors between <!--claim henon_heiles.lyapunov.chaotic_c.standard_error-->0.002<!--/claim--> and <!--claim henon_heiles.lyapunov.chaotic_b.standard_error-->0.006<!--/claim-->. The standard error treats blocks as independent and describes one trajectory only.
 
 A ratio of the exponents at the two energies is meaningless, because the denominator tends to zero.
 
@@ -568,7 +573,7 @@ Two groups of models must be kept apart:
 
 ### 14.1 Tokens
 
-The vocabulary has <!--claim tokenizer.vocabulary-->292<!--/claim--> tokens: 11 control and task tokens, 7 binary and 10 unary operations, 16 names, the integers -16 to 16, and the parts of a number. A number is written as sign, two pairs of digits and a decimal exponent from -6 to 6: four tokens, four significant digits. The relative rounding error is at most 5·10⁻⁴ for 10⁻⁶ ≤ |v| ≤ 9.999·10⁶. Values that cannot be represented raise an error.
+The vocabulary has <!--claim tokenizer.vocabulary-->292<!--/claim--> tokens: 11 control and task tokens, 7 binary and 10 unary operations, 16 names, the integers -16 to 16, and the parts of a number. A number is written as sign, two pairs of digits and a decimal exponent from -6 to 6: four tokens, four significant digits. The relative rounding error is at most 5·10⁻⁴ for 10⁻⁶ ≤ |v| ≤ 9.999·10⁶. Between 10⁻⁹ and 10⁻⁶ digits are lost gradually. Values that cannot be represented raise an error.
 
 ### 14.2 Grammar mask
 
@@ -591,7 +596,7 @@ The state is updated in constant time; writing the mask costs time linear in the
 - **Points.** Each coordinate x becomes s = sign(x) ln(1 + |x|), with sin(2ᵏs) and cos(2ᵏs) for k = 0 to 7; two linear layers with SiLU; an encoder without positions, so the order of the points does not matter.
 - **Image.** Patches by a strided convolution, learned positions, an encoder with max(2, L/2) layers.
 - **Decoder.** Causal, with cross-attention to both sets of vectors; output weights tied to the token embedding.
-- Weights are drawn from N(0, 0.02²). No pretrained weights are used.
+- Weights are drawn from N(0, 0.02²), biases start at 0. No pretrained weights are used.
 
 | Configuration | Width / heads / encoder / decoder / feed-forward | Parameters | Trained |
 |---|---|---|---|
@@ -626,6 +631,7 @@ The tier of a record is a function of its target only (salted SHA-256), in this 
 | `train` | nothing | the rest |
 
 - Data sets with different seeds cannot leak into each other.
+- These rules hold for the split scheme `canonical_target_hash_v1`, the default for new runs. The released models used a random split of the records.
 - `train.py` recomputes the tier of every record, refuses withheld ones, and stores the hashes of all training targets in the checkpoint. `evaluate.py` refuses to score a target among them.
 - The validation tier selects checkpoints and rules and is not reported as a result.
 - "Unseen constants" measures interpolation: a withheld constant can have a close neighbour in training.
@@ -650,25 +656,26 @@ Selection uses the model input only, never the true law.
 
 | Metric | Definition |
 |---|---|
-| Exact | equal token sequence |
+| Exact | equal normal forms, constants included (nine digits). For the released models: equal token sequences |
 | Skeleton | equal skeletons |
 | Recovered | equal skeletons, and after refitting the constants to the input R² ≥ 0.999 against the true law, or root-mean-square distance ≤ 10⁻³ for curves |
 
 | Baseline | Information used |
 |---|---|
-| Constant guess | most frequent training skeleton of the task with typical constants |
+| Constant guess | most frequent training skeleton of the task with typical constants. For the released models: one answer per physical system, with the system assumed to be known |
 | Nearest neighbour | target of the training record with the closest input |
-| Sparse regression | best subset of a fixed library of terms, fields and trajectories only. The library contains every term of the generators |
-| `training_structures_ic` | every structure that occurs in training, fitted and chosen by J. A closed list without a network |
+| Sparse regression | best subset of a fixed library of terms, fields and trajectories only; a larger subset must explain the data better by a fixed factor. The library contains every term of the generators, which favours this method |
+| `sparse_regression_ic` | the same library, chosen by J |
+| `training_structures_ic` | every structure that occurs in the training records, fitted and chosen by J. A closed list without a network |
 | `training_terms_ic` | every combination of the terms that occur in training, chosen by J |
 
-The last two show whether the network does more than recognise a known list. Each has its own κ, tuned on validation records.
+The last two show whether the network does more than recognise a known list. The three methods that use J have their own κ each, tuned on validation records.
 
 **Two benchmarks without a network.** `eval_closed_loop.py` (24 problems) and `feynman_bench.py` (30 formulas) start from the *true* structure with constants moved by 25 % and refit them. They test the least-squares step. They recover <!--claim refinement.sr_set.recovered-->24/24<!--/claim--> and <!--claim refinement.feynman.clean.recovered-->30/30<!--/claim-->; no structure is searched. `feynman_bench.py --mode search` searches structures by enumeration with a description length criterion and finds <!--claim search.feynman.clean.found-->28/30<!--/claim--> formulas from clean data and <!--claim search.feynman.noisy.found-->25/30<!--/claim--> with 1 % noise. Its family of candidates was designed with these formulas in view. None of these results is comparable with published AI Feynman or SRBench rates.
 
 ### 14.8 What was measured
 
-**CPU reference model**, first hypothesis of the token beam, all noise levels (`scripts/reproduce_paper.sh --with-models`). Sparse regression applies to physics records only.
+**CPU reference model**, first hypothesis of the token beam of width 3, all noise levels, at most 40 records per type (`scripts/reproduce_paper.sh --with-models`). Sparse regression applies to physics records only. Nearest neighbour and constant guess are omitted in the last two tiers: they can only return training structures and recover nothing there.
 
 | Tier | Method | Exact | Recovered |
 |---|---|---|---|
@@ -683,19 +690,19 @@ The last two show whether the network does more than recognise a known list. Eac
 
 - Accurate constants come from least squares after decoding, not from the network.
 - With `model_selected`, recovery on unseen constants rises to 560 of 600 for the run described in the model cards. On known physical structures the closed list without a network does as well: 461 against 459 of 480, exact McNemar p = 0.63. **The network therefore adds nothing measurable to a list of the known structures.** Source: [`MODEL_CARDS.md`](../research-ai/MODEL_CARDS.md).
-- No withheld physical structure was written as first hypothesis in four training runs. Training on composite laws improves the recombined regression in some settings; that comparison is exploratory.
+- No withheld physical structure was written as first hypothesis in four training runs. `model_recombined` recovers 27, 28, 48 and 60 of the 80 records with withheld physical structures, against 54 for regression over the library without a network. With rules tuned on their own validation records, the two runs with composite laws reach 64; that comparison is exploratory.
 
 **Released models.** The physics-45m report covers 66 records, of which <!--claim baseline45m.in_training-->55/66<!--/claim--> belong to the training split. On these 66 records:
 
 | Method | Token overlap | Exact |
 |---|---|---|
-| physics-45m | <!--claim physics46m.overlap-->86.9%<!--/claim--> | 3 of 66 |
+| physics-45m | <!--claim physics46m.overlap-->86.9%<!--/claim--> | 3 of 66 (<!--claim physics46m.exact_rate-->4.5%<!--/claim-->) |
 | nearest neighbour | <!--claim baseline45m.overall_66.nearest_neighbour.overlap-->78.9%<!--/claim--> | <!--claim baseline45m.overall_66.nearest_neighbour.exact-->13/66<!--/claim--> |
 | one constant answer per system | <!--claim baseline45m.overall_66.constant_guess_per_system.overlap-->64.5%<!--/claim--> | <!--claim baseline45m.overall_66.constant_guess_per_system.exact-->0/66<!--/claim--> |
 
 Token overlap counts the given start tokens and rewards the common skeleton. Averaged over the six physical systems it is <!--claim physics46m.physical_systems.overlap-->87.9%<!--/claim--> for the model, <!--claim baseline45m.physical_systems.constant_guess_per_system.overlap-->85.1%<!--/claim--> for the constant answer and <!--claim baseline45m.physical_systems.nearest_neighbour.overlap-->86.4%<!--/claim--> for the nearest neighbour, and no law of the 48 physics records is exact. Held-out scores of the released models do not exist; `research-ai/notebooks/09_rescore_released_checkpoints.ipynb` computes them where the weights are available.
 
-**Gates not met.** At least 85 % of the ordinary and 80 % of the partial differential equations with exact recovery at 1 % noise (issue 14): not met by any measured checkpoint. The configuration `implicate_v3_physics_identifiable` has not been trained. `prereg.py` holds seven gates (G1 to G7) that must be registered before its training.
+**Gates not met.** At least 85 % of the ordinary and 80 % of the partial differential equations with exact recovery at 1 % noise (issue 14): not met by any measured checkpoint. After refitting the constants, the CPU reference model recovers all 120 physics records at 1 % noise with known structures, and so does the closed list without a network; this is not credited to the network. The configuration `implicate_v3_physics_identifiable` has not been trained. `prereg.py` holds seven gates (G1 to G7) that must be registered before its training.
 
 ---
 
@@ -715,7 +722,9 @@ The runtime implements both encoders, the decoder, the grammar mask, greedy deco
 | | Single precision | INT8 |
 |---|---|---|
 | Largest logit difference | <!--claim runtime.parity.fp32-->1.1e-5<!--/claim--> | <!--claim runtime.parity.int8-->0.35<!--/claim--> |
-| Same most probable token | | <!--claim runtime.parity.int8_argmax-->99.49%<!--/claim--> |
+| Same most probable token | 100% | <!--claim runtime.parity.int8_argmax-->99.49%<!--/claim--> |
+| Equal greedy sequences | 60 of 60 | 55 of 60 |
+| Equal beam-search sequences, width 3 | 20 of 20 | 17 of 20 |
 
 - The gate of 10⁻³ is met in single precision and not in INT8. The INT8 deviation is caused by the quantisation itself.
 - INT8 output is not reproducible to rounding error between compilers, because rounding to integers is discontinuous.
@@ -764,7 +773,7 @@ Goals are closed by equality of both sides, by a hypothesis, or by a contradicti
 
 ### 17.2 Search
 
-Best-first search in an AND/OR graph. An executed action costs c₀ - log π(a) plus the cost of its new goals, with c₀ = 0.5. A goal costs 0 if proved, the estimate h if not yet scored, and otherwise the minimum over its actions. The search follows the cheapest action from the root, enters the most expensive open goal at each executed action, and executes one new action. Equal goals are shared. Costs are integers in units of 1/1000, so a run is reproducible.
+Best-first search in an AND/OR graph. The guidance gives a probability π(a) to each listed action a, and to each goal an estimate h of the remaining cost. An action costs c₀ - log π(a) + h before it is executed, and c₀ - log π(a) plus the cost of its new goals afterwards, with c₀ = 0.5. A goal costs 0 if it is proved or has not been scored yet, and otherwise the minimum over its actions. For `bfs` every action costs 1 and h = 0. The search follows the cheapest action from the root, enters the most expensive open goal at each executed action, and executes one new action. Equal goals are shared. Costs are integers in units of 1/1000, so a run is reproducible.
 
 ### 17.3 Role of Lean
 
@@ -778,6 +787,7 @@ Functions are assigned to training, validation or test by a hash of their defini
 
 | Tier | Withheld from training | Planned size |
 |---|---|---|
+| `val_defs` (tuning only) | all functions | 100 theorems in 50 theories |
 | `A_theorem` | the statement | 60 |
 | `B_shape` | the shape of the statement | 60 |
 | `C_defs` (primary) | all functions, in syntax and behaviour | 240 theorems in 120 theories |
@@ -800,17 +810,19 @@ Methods with a parameter are tuned on validation with the same effort (five valu
 
 ### 17.6 Registration and gates
 
+In a first pilot corpus gate G2 failed: `freq_size` solved up to 81 % of the validation theorems. The generator was therefore changed before registration, from statements of at most 7 nodes per side to at most 9, for training and evaluation alike (entry D9 of `DEVIATIONS.md`).
+
 Tiers, gates, budgets and seeds are written to `benchmarks/prover_v1/prereg.json` and committed before the network is trained. The test refuses to run if a hash differs, and each run on the test tiers is recorded.
 
 | Gate | Condition | If it fails |
 |---|---|---|
-| G0 | every counted proof passes the final check, no false conjecture is proved, no audited step is rejected, at most 1 % mismatches | the result is void |
+| G0 | every counted proof passes the final check, no false conjecture is proved, no audited step is rejected, at most 1 % of the closed searches are refused by Lean | the result is void |
 | G1 | all counts of the leakage audit are 0 | the result is void |
 | G2 | on validation `uniform` solves 5 to 60 % and `freq_size` at most 80 % | the generator is adjusted before registration |
 | G3a, G3b (primary) | on `C_defs` at 64 (a) and 256 (b) steps, the lower bound of the difference to *each* of `uniform`, `bfs`, `freq`, `size`, `freq_size` is above 0 | no claim about fewer steps (a), more theorems (b) |
 | G4 | better than the network without sight of the goal, at 256 steps | no claim that reading the goal helps |
 | G5 | better than `linear`, at 256 steps | a linear model is as good |
-| G6 | better than `freq_size` at 4 s per theorem | helps per step, not per second |
+| G6 | better than `freq_size` at 4 s per theorem, on 100 theorems of `C_defs` | helps per step, not per second |
 
 The result is negative if G3 fails at both budgets. It is reported in the same place and form as a positive one. Validation runs before registration showed that little room is left above the best baseline at 256 steps; the gates were not changed for this reason.
 
@@ -835,16 +847,16 @@ All statements are about exact arithmetic in a commutative ring or an ordered or
 | `RewriteRules`, `CertChecker`, `CertFormat` | soundness of rules, chains and certificate text | [section 2.4](#24-statement) |
 | `Interval`, `Rounding`, `IntervalEval` | enclosure for `+ - *`, squares, powers, division, `abs`, `min`, `max` with any outward rounding; an accepted certificate and an enclosure that excludes 0 exclude zeros of the original expression (`certified_prune_sound`) | describes a Lean evaluator, not the Rust code; no overflow; no bounds for `sin`, `cos`, `exp`, `ln` |
 | `Calculus` | dual-number and symbolic derivative agree on ring operations, division, `sin`, `cos`, `exp`, `ln`, `sqrt` and powers with constant exponent; correctness of the derivative for polynomials: e(x + h) = e(x) + h e′(x) + h² r | agreement means equal formal rules; `abs`, `min`, `max` are not covered |
-| `Symplectic`, `Physics` | drift and kick compositions with linear force preserve area for any number of stages and steps; time reversal of leapfrog; units | linear forces |
+| `Symplectic`, `Physics` | drift and kick compositions with linear force preserve area for any number of stages and steps; time reversal of leapfrog; physical dimensions in types; reflections preserve quadratic forms | one degree of freedom, force -kq with constant k |
 | `YeeFDTD` | one mode with stiffness k and step h: exact invariant; it is non-negative for k ≥ 0 and h²k ≤ 4; the displacement is bounded for k > 0 and h²k < 4; the invariant takes negative values for h²k > 4. The invariant also exists for any self-adjoint stiffness operator, as a hypothesis | does not prove that the iteration grows above 4; grids, sources and boundaries are not modelled |
-| `Relativity` | plane rotations and boosts along x preserve the quadratic forms; palindromic compositions are reversible | |
+| `Relativity` | rotations in the planes xy, xw and zw and boosts along x preserve the quadratic forms, up to a common scale factor; palindromic compositions are reversible | no theorem about pairs of quaternions or boosts in other directions |
 | `Killing` | flat spacetime: an affine field satisfies the Killing equation if and only if its charge is conserved by every straight step; splitting schemes with central forces conserve angular momentum exactly; E, L and the norm are constant along the equatorial Schwarzschild equations | says nothing about the drift of Runge-Kutta; no general metrics |
 
 ---
 
 ## 19. Withdrawn statements
 
-These statements appeared in earlier versions and must not be used. `scripts/check_claims.py --strict-text` searches the text for many of them.
+These statements about methods appeared in earlier versions and must not be used. The complete list is in [LIMITATIONS.md](LIMITATIONS.md#withdrawn-statements). `scripts/check_claims.py --strict-text` searches the text for many of them.
 
 | Statement | Reason |
 |---|---|
@@ -866,6 +878,7 @@ These statements appeared in earlier versions and must not be used. `scripts/che
 Only sources used in this document. The bibliography of the paper is `paper/references.bib`.
 
 - A. Arakawa. Computational design for long-term numerical integration of the equations of fluid motion: two-dimensional incompressible flow. Part I. *J. Comput. Phys.* 1, 119-143 (1966). doi:10.1016/0021-9991(66)90015-5
+- J. M. Bardeen, W. H. Press, S. A. Teukolsky. Rotating black holes: locally nonrotating frames, energy extraction, and scalar synchrotron radiation. *Astrophys. J.* 178, 347 (1972).
 - G. Benettin, L. Galgani, A. Giorgilli, J.-M. Strelcyn. Lyapunov characteristic exponents for smooth dynamical systems and for Hamiltonian systems; a method for computing all of them. Parts 1 and 2. *Meccanica* 15 (1980). doi:10.1007/BF02128236, doi:10.1007/BF02128237
 - R. Chugh, B. Hempel, M. Spradlin, J. Albers. Programmatic and direct manipulation, together at last. PLDI 2016. doi:10.1145/2908080.2908103
 - K. Claessen, M. Johansson, D. Rosén, N. Smallbone. TIP: Tons of inductive problems. CICM 2015. doi:10.1007/978-3-319-20615-8_23
@@ -884,8 +897,9 @@ Only sources used in this document. The bibliography of the paper is `paper/refe
 - B. K. Petersen et al. Deep symbolic regression: recovering mathematical expressions from data via risk-seeking policy gradients. ICLR 2021.
 - S. Plantinga, G. Vegter. Isotopic approximation of implicit curves and surfaces. SGP 2004. doi:10.2312/SGP/SGP04/251-260
 - A. Pnueli, M. Siegel, E. Singerman. Translation validation. TACAS 1998. doi:10.1007/BFb0054170
-- M. Rossel et al. Towards pen-and-paper-style equational reasoning in interactive theorem provers by equality saturation. *Proc. ACM Program. Lang.* 10 (2026). doi:10.1145/3776667
+- M. Rossel, R. Schneider, T. Koehler, M. Steuwer, A. Goens. Towards pen-and-paper-style equational reasoning in interactive theorem provers by equality saturation. *Proc. ACM Program. Lang.* 10 (2026). doi:10.1145/3776667
 - G. Strang. On the construction and comparison of difference schemes. *SIAM J. Numer. Anal.* 5 (1968). doi:10.1137/0705041
+- K. G. Suffern, E. D. Fackerell. Interval methods in computer graphics. *Computers & Graphics* 15 (1991). doi:10.1016/0097-8493(91)90002-Y
 - J. Tupper. Reliable two-dimensional graphing methods for mathematical formulae with two free variables. SIGGRAPH 2001. doi:10.1145/383259.383267
 - J. A. C. Weideman, B. M. Herbst. Split-step methods for the solution of the nonlinear Schrödinger equation. *SIAM J. Numer. Anal.* 23 (1986). doi:10.1137/0723033
 - M. Willsey et al. egg: fast and extensible equality saturation. *Proc. ACM Program. Lang.* 5 (2021). doi:10.1145/3434304
