@@ -99,6 +99,13 @@ class VocabularyTest(unittest.TestCase):
         self.assertEqual(len(en.TOKENS), 99)
         self.assertEqual(len(set(en.TOKENS)), 99)
 
+    def test_parents_are_renumbered_like_their_tokens(self):
+        e = en.encode_state(STATES[0], 3, 192, 128)
+        for block in (e.defs, e.goal):
+            for _, depth, _, _, parent in block:
+                if depth > 1:
+                    self.assertIn(parent, {row[0] for row in block if row[1] == depth - 1})
+
     def test_random_numbers(self):
         """A table moves functions, variables and sources among themselves and nothing else."""
         table = en.relabel_table("a")
@@ -132,7 +139,8 @@ class BlockTest(unittest.TestCase):
             self.text(goal), "CLS HYP SRC_3 EQ FUN_0 VAR_0 VAR_0 Z GOAL EQ FUN_0 VAR_0 VAR_1 FUN_0 VAR_1 VAR_0"
         )
         number = en.TYPES["N"]
-        self.assertEqual([row[1:] for row in goal[-3:]], [(1, 2, number), (2, 1, number), (2, 2, number)])
+        self.assertEqual([row[1:4] for row in goal[-3:]], [(1, 2, number), (2, 1, number), (2, 2, number)])
+        self.assertEqual([en.TOKENS[row[4]] for row in goal[-3:]], ["EQ", "FUN_0", "FUN_0"])
 
     def test_premise_of_an_induction_hypothesis(self):
         rule = Rule("ih0", "ih", (("var", "p0", "L"), ("prem", term("f2 p0"), term("Z"))), term("p0"), term("v0"))
@@ -166,7 +174,7 @@ class BlockTest(unittest.TestCase):
         for s in STATES[:50]:
             seen, blind = (en.encode_state(s, 0, 192, 128, goal_blind=b) for b in (False, True))
             self.assertEqual((seen.defs, seen.actions, len(seen.goal)), (blind.defs, blind.actions, len(blind.goal)))
-            self.assertEqual(set(blind.goal[1:]), {(en.MASK, 0, 0, en.NO_TYPE)})
+            self.assertEqual(set(blind.goal[1:]), {en.HIDDEN})
 
 
 class PointerTest(unittest.TestCase):

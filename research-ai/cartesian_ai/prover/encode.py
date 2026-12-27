@@ -51,7 +51,9 @@ TYPES = {"N": 0, "B": 1, "L": 2, "T": 3, None: 4}
 NO_TYPE = TYPES[None]
 KINDS = {kind: i for i, kind in enumerate(ACTION_KINDS)}
 
-Row = tuple[int, int, int, int]  # token, depth, argument index, type
+Row = tuple[int, int, int, int, int]  # token, depth, argument index, type, token of the parent
+EMPTY: Row = (PAD, 0, 0, NO_TYPE, PAD)
+HIDDEN: Row = (MASK, 0, 0, NO_TYPE, PAD)
 
 
 @dataclass(frozen=True)
@@ -89,7 +91,7 @@ def relabel_table(rng_seed: object) -> tuple[int, ...]:
 
 
 def relabel(rows: Iterable[Row], table: Sequence[int]) -> tuple[Row, ...]:
-    return tuple([(table[token], *rest) for token, *rest in rows])
+    return tuple([(table[token], depth, arg, ty, table[parent]) for token, depth, arg, ty, parent in rows])
 
 
 class _Writer:
@@ -101,15 +103,16 @@ class _Writer:
         self.returns = returns
 
     def mark(self, token: int) -> None:
-        self.rows.append((token, 0, 0, NO_TYPE))
+        self.rows.append((token, 0, 0, NO_TYPE, PAD))
 
-    def term(self, t: Term, types: Mapping[str, str], ty: str | None, depth: int, arg: int) -> None:
+    def term(self, t: Term, types: Mapping[str, str], ty: str | None, depth: int, arg: int, parent: int) -> None:
         head = t[0]
-        self.rows.append((self.tokens[head], min(depth, MAX_TERM_DEPTH), arg, TYPES[ty]))
+        token = self.tokens[head]
+        self.rows.append((token, min(depth, MAX_TERM_DEPTH), arg, TYPES[ty], parent))
         if len(t) > 1:
             below = ("B", ty, ty) if head == "SEL" else self.returns[head][1]
             for i, a in enumerate(t[1:]):
-                self.term(a, types, below[i], depth + 1, i + 1)
+                self.term(a, types, below[i], depth + 1, i + 1, token)
 
     def _type(self, t: Term, types: Mapping[str, str]) -> str | None:
         while t[0] == "SEL":
@@ -122,8 +125,8 @@ class _Writer:
         ty = self._type(lhs, types)
         self.mark(_EQ)
         start = len(self.rows)
-        self.term(lhs, types, ty, 1, 1)
-        self.term(rhs, types, ty, 1, 2)
+        self.term(lhs, types, ty, 1, 1, _EQ)
+        self.term(rhs, types, ty, 1, 2, _EQ)
         return start
 
     def rule(self, r: Rule, source: int, types: Mapping[str, str]) -> tuple[int, int]:
@@ -278,7 +281,7 @@ def encode_goal(
 
     actions = [_action(a, position, occurrence, source, goal_token) for a in state.actions]
     if goal_blind:
-        rows = [rows[0], *[(MASK, 0, 0, NO_TYPE)] * (len(rows) - 1)]
+        rows = [rows[0], *[HIDDEN] * (len(rows) - 1)]
     return tuple(rows), tuple(actions), cut > 0 or len(w.rows) > max_goal
 
 

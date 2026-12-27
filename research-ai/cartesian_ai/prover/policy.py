@@ -1,7 +1,7 @@
-"""Guidance without a network: uniform, breadth first, action frequencies, goal size, and a linear model.
+"""Guidance of the search: uniform, breadth first, action frequencies, goal size, a linear model, and the network.
 
-A policy returns, for each state, one log-prior per action and an estimate `h` of the remaining cost. All policies of
-this file use the standard library only, and their parameters are plain JSON.
+A policy returns, for each state, one log-prior per action and an estimate `h` of the remaining cost. Only `Neural`
+needs PyTorch, which it imports when it is created. The parameters of the other policies are plain JSON.
 """
 
 from __future__ import annotations
@@ -10,10 +10,14 @@ import math
 import random
 from collections.abc import Iterable, Mapping, Sequence
 from functools import lru_cache
+from typing import TYPE_CHECKING
 
 from .engine import ACTION_KINDS, Action, Goal
 from .search import State
 from .terms import CONSTRUCTORS, Rule, Term, Theory, size
+
+if TYPE_CHECKING:
+    from .net import InductionNet
 
 Score = tuple[list[float], float]
 
@@ -399,3 +403,74 @@ def fit_linear(
         "losses": losses,
         "states": len(rows),
     }
+
+
+class Neural:
+    """The network. Definitions are encoded once per theorem, and their random numbers depend on the theorem alone.
+
+    `lam` scales the expected proof size to the estimate `h`; with 0 only the policy is used. `goal_blind` hides the
+    goal and its hypotheses from the network, which still sees the definitions and the kind and place of each action.
+    """
+
+    kept_theorems = 64
+
+    def __init__(
+        self, net: InductionNet, lam: float = 0.1, *, name: str = "neural", goal_blind: bool = False, seed: int = 0
+    ) -> None:
+        import torch
+
+        from . import encode
+        from . import net as network
+
+        self._torch, self._encode, self._network = torch, encode, network
+        self.net = net.eval()
+        self.device = next(net.parameters()).device
+        self.lam = lam
+        self.name = name
+        self.goal_blind = goal_blind
+        self.seed = seed
+        self.forward_calls = 0
+        self._known: dict[tuple, tuple] = {}
+
+    def _definitions(self, states: Sequence[State]) -> list[tuple]:
+        """For each state: its theory, definition block, table of random numbers, and encoded definitions."""
+        ids = [(s.theory.id, s.theorem) for s in states]
+        new = {}
+        for key, s in zip(ids, states, strict=True):
+            hit = self._known.get(key)
+            if hit is None or hit[0] is not s.theory:
+                new[key] = s
+        if new:
+            cfg = self.net.cfg
+            blocks = [self._encode.encode_definitions(s.theorem, s.theory, cfg.max_def, s.goal) for s in new.values()]
+            tables = [self._encode.relabel_table(f"{self.seed} {self.name} {s.theorem.id}") for s in new.values()]
+            rows = [self._encode.relabel(b.rows, table) for b, table in zip(blocks, tables, strict=True)]
+            for part, (key, s), block, table in zip(self._encoded(rows), new.items(), blocks, tables, strict=True):
+                self._known[key] = (s.theory, block, table, part)
+        found = [self._known[key] for key in ids]
+        while len(self._known) > max(self.kept_theorems, len(states)):
+            del self._known[next(iter(self._known))]
+        return found
+
+    def _encoded(self, rows: Sequence[Sequence[tuple]]) -> list:
+        defs, mask = self._network.pad_rows(rows)
+        return self.net.encode_defs(defs.to(self.device), mask.to(self.device)).split()
+
+    def score(self, states: Sequence[State]) -> list[Score]:
+        torch, encode, network = self._torch, self._encode, self._network
+        with torch.inference_mode():
+            known = self._definitions(states)
+            goals, actions = [], []
+            for s, (_, block, table, _) in zip(states, known, strict=True):
+                rows, listed, _ = encode.encode_goal(s, block, self.net.cfg.max_goal, self.goal_blind)
+                goals.append(encode.relabel(rows, table))
+                actions.append(listed)
+            batch = network.collate(goals, actions).to(self.device)
+            scores, bins = self.net(batch, network.DefCache.join([part for *_, part in known]))
+            self.forward_calls += len(states)
+            priors = torch.log_softmax(network.by_state(scores.double(), batch), -1).tolist()
+            sizes = torch.softmax(bins.double(), -1).tolist()
+        return [
+            ([min(0.0, p) for p in row[: len(s.actions)]], self.lam * expected_size(weights) if self.lam else 0.0)
+            for s, row, weights in zip(states, priors, sizes, strict=True)
+        ]
