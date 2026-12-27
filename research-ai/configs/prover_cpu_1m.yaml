@@ -24,7 +24,7 @@ data:
 training:
   batch_size: 64
   precision: fp32
-  lr: 1.0e-3
+  lr: 3.0e-4
   weight_decay: 0.01
   warmup_share: 0.05
   min_lr_ratio: 0.1

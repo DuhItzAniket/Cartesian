@@ -54,7 +54,7 @@ FORMAT = 1  # of `examples.pt`
 @dataclass(frozen=True)
 class TrainConfig:
     batch_size: int = 64
-    lr: float = 1e-3
+    lr: float = 3e-4
     weight_decay: float = 0.01
     warmup_share: float = 0.05
     min_lr_ratio: float = 0.1

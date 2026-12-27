@@ -119,23 +119,6 @@ def collate_states(states: Sequence[EncodedState]) -> Batch:
     return collate([s.goal for s in states], [s.actions for s in states], [s.defs for s in states])
 
 
-class Dropout(nn.Module):
-    """Dropout with one mask for all tokens of a block.
-
-    Drawing a number for each token and feature took a fifth of the time of a training step on a CPU.
-    """
-
-    def __init__(self, p: float) -> None:
-        super().__init__()
-        self.p = p
-
-    def forward(self, x: Tensor) -> Tensor:
-        if not self.training or not self.p:
-            return x
-        kept = x.new_full((x.shape[0], 1, x.shape[2]), 1 - self.p).bernoulli_()
-        return x * (kept / (1 - self.p))
-
-
 class Layer(nn.Module):
     """Pre-norm transformer layer whose keys and values can be extended by those of another block."""
 
@@ -148,7 +131,7 @@ class Layer(nn.Module):
         self.norm2 = nn.LayerNorm(cfg.d_model)
         self.up = nn.Linear(cfg.d_model, cfg.d_ff)
         self.down = nn.Linear(cfg.d_ff, cfg.d_model)
-        self.drop = Dropout(cfg.dropout)
+        self.drop = nn.Dropout(cfg.dropout)
 
     def forward(
         self, x: Tensor, visible: Tensor, before: tuple[Tensor, Tensor] | None = None
@@ -180,7 +163,7 @@ class InductionNet(nn.Module):
         self.goal_pos_emb = nn.Embedding(cfg.max_goal, d)
         self.layers = nn.ModuleList(Layer(cfg) for _ in range(cfg.n_layers))
         self.norm = nn.LayerNorm(d)
-        self.drop = Dropout(cfg.dropout)
+        self.drop = nn.Dropout(cfg.dropout)
         self.kind_emb = nn.Embedding(len(ACTION_KINDS), d)
         self.reversed_emb = nn.Embedding(2, d)
         self.generalises_emb = nn.Embedding(2, d)
@@ -191,9 +174,15 @@ class InductionNet(nn.Module):
 
     @staticmethod
     def _initialise(module: nn.Module) -> None:
-        if isinstance(module, (nn.Linear, nn.Embedding)):
+        """Embeddings from N(0, 0.02^2), linear maps from N(0, 1 / inputs).
+
+        With 0.02 everywhere, a linear map of 128 inputs shrinks its input by a factor of four, and the network did not
+        learn to use the goal within the number of steps that a CPU allows.
+        """
+        if isinstance(module, nn.Embedding):
             nn.init.normal_(module.weight, std=0.02)
         if isinstance(module, nn.Linear):
+            nn.init.normal_(module.weight, std=module.in_features**-0.5)
             nn.init.zeros_(module.bias)
 
     def _embed(self, rows: Tensor, positions: nn.Embedding) -> Tensor:
