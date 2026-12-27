@@ -23,6 +23,8 @@ void require(bool condition, const char* message) {
 }
 } // namespace
 
+// End-to-end checks of each engine at the settings used by the published benchmarks. The per-module suites
+// (test_tape_vm, test_symplectic, test_quantum, test_pde, test_mesh) test correctness in depth.
 int main() {
     // 1. Test Yoshida-4 Symplectic integration of nonlinear pendulum:
     //    T(p) = 0.5 * p^2,  V(q) = 1.0 - cos(q)
@@ -50,7 +52,8 @@ int main() {
               << " max_drift=" << summary.max_energy_drift << "\n";
     require(summary.max_energy_drift < 1e-10, "Yoshida-4 pendulum energy drift exceeded 1e-10");
 
-    // 2. Test Unitary Quantum Split-Step Fourier Evolution in harmonic potential V(x) = 0.5 * x^2
+    // 2. Split-step Fourier evolution in V(x) = 0.5 * x^2: norm only. Any unit-modulus phase passes this check;
+    //    test_quantum compares the state with exact solutions and runs the 50,000-step norm gate.
     cartesian::applicate::QuantumSplitStep1D qm(256, -10.0, 10.0, T_tape);
     qm.init_gaussian_wavepacket(-1.5, 0.8, 2.0);
     for (int i = 0; i < 200; ++i) {
@@ -570,14 +573,16 @@ int main() {
         require(p32_64 > 1.95 && p32_64 < 2.05, "Navier-Stokes Taylor-Green order (32->64) deviated from 2.0");
         require(enstrophy_rel_errs[2] < 5e-4, "Taylor-Green enstrophy decay relative error @ 64^2 exceeded 5e-4");
 
-        // Multi-mode vortex field with active nonlinear advection (u . grad) omega != 0
+        // The Taylor-Green advection term vanishes identically, so the orders above verify diffusion only, and
+        // the discrete divergence is zero by construction. Active advection is tested in test_pde.
+        // Vortex pair: sanity bounds for a viscous run with (u . grad) omega != 0.
         NavierStokes2DSolver vp(NavierStokes2DConfig{.n = 32, .viscosity = 0.02});
         vp.init_vortex_pair();
         const auto vpres = vp.evolve_rk4(0.01, 50);
         require(vpres.max_divergence < 1e-13, "Vortex-pair velocity divergence exceeded 1e-13");
         require(std::abs(vpres.mean_vorticity) < 1e-13, "Vortex-pair mean vorticity drift exceeded 1e-13");
         require(vpres.final_enstrophy < vpres.initial_enstrophy && vpres.final_enstrophy > 0.0,
-                "Viscous vortex-pair enstrophy must decay monotonically");
+                "Viscous vortex-pair enstrophy must decrease");
     }
 
     return 0;

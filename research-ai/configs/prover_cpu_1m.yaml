@@ -1,0 +1,39 @@
+# InductionNet with 1.15M parameters, trained from random weights on 4 CPU cores.
+experiment_name: prover_cpu_1m
+seed: 0
+
+model:
+  pretrained_weights: null # random initialization
+  d_model: 128
+  n_layers: 5
+  n_heads: 4
+  d_ff: 512
+  dropout: 0.05
+  max_def: 192
+  max_goal: 128
+
+# Fields of prover_data.CorpusConfig.
+data:
+  train_theories: 3000
+  val_theories: 50
+  test_theories: 120
+  a_items: 60
+  b_items: 60
+  false_items: 50
+
+training:
+  batch_size: 64
+  precision: fp32
+  lr: 3.0e-4
+  weight_decay: 0.01
+  warmup_share: 0.05
+  min_lr_ratio: 0.1
+  grad_clip: 1.0
+  value_weight: 0.5
+  goal_mask_share: 0.1
+  checkpoint_steps: 200
+  # null: as many steps as fit into `seconds`, measured before training, within the limits.
+  steps: null
+  seconds: 1800
+  min_steps: 600
+  max_steps: 3000

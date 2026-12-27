@@ -1,0 +1,201 @@
+{
+  "report": "Model-free baselines on the records of the published physics-45m beam evaluation",
+  "evaluated_report": "benchmarks/results/l4_physics_45m_eval_report.json",
+  "metric": "token_overlap_accuracy: equal tokens at equal positions divided by the longer length, summed over records",
+  "baseline_training_records": 40000,
+  "records": {
+    "num_samples": 66,
+    "published_ground_truths_confirmed": 12,
+    "in_training_split": 55,
+    "target_occurs_in_training": 62
+  },
+  "overall_66": {
+    "constant_guess_per_task": {
+      "num_samples": 66,
+      "exact_match_count": 0,
+      "token_overlap_accuracy": 0.4536
+    },
+    "constant_guess_per_system": {
+      "num_samples": 66,
+      "exact_match_count": 0,
+      "token_overlap_accuracy": 0.6451
+    },
+    "nearest_neighbour": {
+      "num_samples": 66,
+      "exact_match_count": 13,
+      "token_overlap_accuracy": 0.7886
+    }
+  },
+  "physics_48": {
+    "constant_guess_per_task": {
+      "num_samples": 48,
+      "exact_match_count": 0,
+      "token_overlap_accuracy": 0.574
+    },
+    "constant_guess_per_system": {
+      "num_samples": 48,
+      "exact_match_count": 0,
+      "token_overlap_accuracy": 0.8544
+    },
+    "nearest_neighbour": {
+      "num_samples": 48,
+      "exact_match_count": 10,
+      "token_overlap_accuracy": 0.8668
+    }
+  },
+  "by_system": {
+    "pde_heat": {
+      "constant_guess_per_task": {
+        "num_samples": 8,
+        "exact_match_count": 0,
+        "token_overlap_accuracy": 0.7614
+      },
+      "constant_guess_per_system": {
+        "num_samples": 8,
+        "exact_match_count": 0,
+        "token_overlap_accuracy": 0.7955
+      },
+      "nearest_neighbour": {
+        "num_samples": 8,
+        "exact_match_count": 1,
+        "token_overlap_accuracy": 0.7955
+      }
+    },
+    "pde_wave": {
+      "constant_guess_per_task": {
+        "num_samples": 8,
+        "exact_match_count": 0,
+        "token_overlap_accuracy": 0.8182
+      },
+      "constant_guess_per_system": {
+        "num_samples": 8,
+        "exact_match_count": 0,
+        "token_overlap_accuracy": 0.8295
+      },
+      "nearest_neighbour": {
+        "num_samples": 8,
+        "exact_match_count": 3,
+        "token_overlap_accuracy": 0.8636
+      }
+    },
+    "pde_burgers": {
+      "constant_guess_per_task": {
+        "num_samples": 8,
+        "exact_match_count": 0,
+        "token_overlap_accuracy": 0.1875
+      },
+      "constant_guess_per_system": {
+        "num_samples": 8,
+        "exact_match_count": 0,
+        "token_overlap_accuracy": 0.875
+      },
+      "nearest_neighbour": {
+        "num_samples": 8,
+        "exact_match_count": 1,
+        "token_overlap_accuracy": 0.8906
+      }
+    },
+    "nonlinear_pendulum": {
+      "constant_guess_per_task": {
+        "num_samples": 8,
+        "exact_match_count": 0,
+        "token_overlap_accuracy": 0.6375
+      },
+      "constant_guess_per_system": {
+        "num_samples": 8,
+        "exact_match_count": 0,
+        "token_overlap_accuracy": 0.8875
+      },
+      "nearest_neighbour": {
+        "num_samples": 8,
+        "exact_match_count": 3,
+        "token_overlap_accuracy": 0.9125
+      }
+    },
+    "harmonic_oscillator": {
+      "constant_guess_per_task": {
+        "num_samples": 8,
+        "exact_match_count": 0,
+        "token_overlap_accuracy": 0.8889
+      },
+      "constant_guess_per_system": {
+        "num_samples": 8,
+        "exact_match_count": 0,
+        "token_overlap_accuracy": 0.8889
+      },
+      "nearest_neighbour": {
+        "num_samples": 8,
+        "exact_match_count": 0,
+        "token_overlap_accuracy": 0.8904
+      }
+    },
+    "anharmonic_oscillator": {
+      "constant_guess_per_task": {
+        "num_samples": 8,
+        "exact_match_count": 0,
+        "token_overlap_accuracy": 0.3704
+      },
+      "constant_guess_per_system": {
+        "num_samples": 8,
+        "exact_match_count": 0,
+        "token_overlap_accuracy": 0.8287
+      },
+      "nearest_neighbour": {
+        "num_samples": 8,
+        "exact_match_count": 2,
+        "token_overlap_accuracy": 0.8333
+      }
+    },
+    "explicit_1d": {
+      "constant_guess_per_task": {
+        "num_samples": 6,
+        "exact_match_count": 0,
+        "token_overlap_accuracy": 0.1653
+      },
+      "constant_guess_per_system": {
+        "num_samples": 6,
+        "exact_match_count": 0,
+        "token_overlap_accuracy": 0.1653
+      },
+      "nearest_neighbour": {
+        "num_samples": 6,
+        "exact_match_count": 2,
+        "token_overlap_accuracy": 0.5424
+      }
+    },
+    "implicit_2d": {
+      "constant_guess_per_task": {
+        "num_samples": 6,
+        "exact_match_count": 0,
+        "token_overlap_accuracy": 0.2114
+      },
+      "constant_guess_per_system": {
+        "num_samples": 6,
+        "exact_match_count": 0,
+        "token_overlap_accuracy": 0.2114
+      },
+      "nearest_neighbour": {
+        "num_samples": 6,
+        "exact_match_count": 1,
+        "token_overlap_accuracy": 0.6154
+      }
+    },
+    "symbolic_diff": {
+      "constant_guess_per_task": {
+        "num_samples": 6,
+        "exact_match_count": 0,
+        "token_overlap_accuracy": 0.2029
+      },
+      "constant_guess_per_system": {
+        "num_samples": 6,
+        "exact_match_count": 0,
+        "token_overlap_accuracy": 0.2029
+      },
+      "nearest_neighbour": {
+        "num_samples": 6,
+        "exact_match_count": 0,
+        "token_overlap_accuracy": 0.6711
+      }
+    }
+  }
+}

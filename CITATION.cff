@@ -1,9 +1,9 @@
 cff-version: 1.2.0
-title: "Project Cartesian: A Proof-Carrying, Differentiable, Multi-Axis Computational Kernel and Neuro-Symbolic Framework for Certified Mathematics and Symplectic Physics"
-message: "If you use Project Cartesian, its Lean 4 Axioma proofs, C++23 symplectic/GR kernels, or Implicate runtime in your research, please cite it using the metadata below."
+title: "Project Cartesian"
+message: "If you use this software, please cite it with the data below, and name the version or commit you used."
 type: software
-version: "0.1.0-alpha"
-date-released: "2026-12-24"
+version: "0.7.0-alpha"
+date-released: "2026-12-25"
 license: MIT
 repository-code: "https://github.com/DuhItzAniket/Cartesian"
 url: "https://github.com/DuhItzAniket/Cartesian"
@@ -13,28 +13,21 @@ authors:
     alias: DuhItzAniket
 keywords:
   - symbolic-computation
-  - formal-verification
-  - theorem-proving
-  - lean4
-  - e-graphs
+  - equality-saturation
   - interval-arithmetic
-  - differential-geometry
-  - symplectic-integration
+  - formal-verification
+  - lean4
+  - automated-theorem-proving
+  - geometric-integration
   - general-relativity
-  - neuro-symbolic
-  - scientific-computing
+  - symbolic-regression
   - rust
   - cpp23
 abstract: >-
-  Project Cartesian is a polyglot computational mathematics, symplectic physics
-  simulation, certified interval geometry, and formal verification workstation
-  implemented in Rust (Abscissa, Ordinate), C++23 (Applicate, Spissitude,
-  implicate-rt), Lean 4.37.1 (Axioma), and PyTorch-to-native C++23 (Implicate).
-preferred-citation:
-  type: article
-  title: "Project Cartesian: A Proof-Carrying, Differentiable, Multi-Axis Computational Kernel and Neuro-Symbolic Framework for Certified Mathematics and Symplectic Physics"
-  authors:
-    - family-names: Kumar
-      given-names: Aniket
-  year: 2026
-  url: "https://github.com/DuhItzAniket/Cartesian/blob/main/paper/cartesian_paper.tex"
+  Project Cartesian is a research platform for symbolic mathematics and
+  mathematical physics. It contains a symbolic algebra engine and an interval
+  plotter in Rust (Abscissa, Ordinate), solvers for mechanics, partial
+  differential equations and geodesics in C++23 (Applicate, Spissitude), a
+  Lean 4 library with a checker for algebraic rewrite certificates (Axioma),
+  neural symbolic regression trained on synthetic data in Python with a C++23
+  runtime (Implicate), and a search for inductive proofs that Lean checks.

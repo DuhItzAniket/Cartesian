@@ -1,5 +1,8 @@
 #pragma once
 
+#include "cartesian/cfl.hpp"
+#include "cartesian/numerics.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -40,18 +43,19 @@ struct Wave2DSummary {
     uint64_t steps_executed = 0;
 };
 
-/// Cache-friendly C++23 2D Finite-Difference Leapfrog (Velocity-Verlet) Symplectic Solver
-/// for the 2D Wave & Nonlinear Klein-Gordon PDE:
+/// Second-order finite differences in space and leapfrog (velocity Verlet) in time for the wave and
+/// Klein-Gordon equations with an optional cubic term:
 ///     u_tt = c^2 (u_xx + u_yy) - m^2 u - lambda u^3
 ///
-/// Key numerical properties:
-/// - Synchronized kick-drift-kick Leapfrog with FSAL (First-Same-As-Last) acceleration reuse.
-/// - Flat row-major contiguous memory layout (stride-1 inner loops for SIMD auto-vectorization).
-/// - Exact discrete Hamiltonian energy functional E(t) with bounded O(dt^2) symplectic oscillation
-///   and zero secular drift for both linear and nonlinear Klein-Gordon fields.
-/// - Exact modified (shadow) Leapfrog Hamiltonian E_shadow(t) conserved to machine precision
-///   (~1e-14) for linear Wave and Klein-Gordon equations (lambda = 0).
-/// - Strict CFL stability validation incorporating both wave speed c and Klein-Gordon mass m.
+/// - Kick-drift-kick steps; the last acceleration of a step is reused as the first of the next one.
+/// - For lambda = 0 the modified (shadow) energy `exact_leapfrog_energy` is conserved up to rounding.
+///   The physical energy `hamiltonian_energy` therefore oscillates with an amplitude of O(dt^2) and
+///   does not drift, apart from rounding.
+/// - For lambda != 0 no conserved quantity of the scheme is known. The physical energy is not
+///   conserved exactly. The runs in the tests and benchmarks are too short to exclude a slow drift.
+/// - CFL validation from the wave speed c, the mass m and, for lambda > 0, the current amplitude through the
+///   linearized cubic term 3 lambda u^2. For lambda = 0 this is the stability limit of the grid mode of
+///   highest frequency; for lambda != 0 it is a frozen-coefficient criterion, re-evaluated before every step because the amplitude changes.
 class Wave2DSolver {
 public:
     explicit Wave2DSolver(Wave2DConfig cfg)
@@ -80,11 +84,11 @@ public:
                 throw std::invalid_argument("Wave2DSolver (Dirichlet) requires nx >= 3 and ny >= 3");
             }
         }
-        if (!(cfg_.lx > 0.0) || !(cfg_.ly > 0.0)) {
-            throw std::invalid_argument("Wave2DSolver requires positive domain lengths lx, ly");
+        if (!cfl::positive(cfg_.lx) || !cfl::positive(cfg_.ly)) {
+            throw std::invalid_argument("Wave2DSolver requires finite positive domain lengths lx, ly");
         }
-        if (!(cfg_.wave_speed >= 0.0) || !(cfg_.mass >= 0.0)) {
-            throw std::invalid_argument("Wave2DSolver requires non-negative wave_speed and mass");
+        if (!cfl::non_negative(cfg_.wave_speed) || !cfl::non_negative(cfg_.mass) || !std::isfinite(cfg_.nonlinearity)) {
+            throw std::invalid_argument("Wave2DSolver requires finite non-negative wave_speed and mass and finite nonlinearity");
         }
     }
 
@@ -109,20 +113,29 @@ public:
         return 4.0 * c2_ * (inv_dx2_ + inv_dy2_) + m2_;
     }
 
-    /// Strict upper bound on stable Leapfrog timestep dt < 2 / sqrt(lambda_max(A)).
+    /// Eigenvalue bound of the operator linearized about the current field:
+    /// max_linear_eigenvalue() + 3 max(lambda, 0) max(u^2). NaN if the field is not finite.
+    [[nodiscard]] double max_eigenvalue() const noexcept {
+        if (cfg_.nonlinearity == 0.0) {
+            return max_linear_eigenvalue();
+        }
+        const double u_max = max_abs(u_);
+        return max_linear_eigenvalue() + 3.0 * std::max(cfg_.nonlinearity, 0.0) * u_max * u_max;
+    }
+
+    /// Leapfrog stability limit dt < 2 / sqrt(max_eigenvalue()) for the current field.
     [[nodiscard]] double max_stable_dt() const noexcept {
-        const double lmax = max_linear_eigenvalue();
+        const double lmax = max_eigenvalue();
         if (lmax <= 0.0) {
             return std::numeric_limits<double>::infinity();
         }
         return 2.0 / std::sqrt(lmax);
     }
 
-    /// Dimensionless CFL stability number: nu = (dt / 2) * sqrt(4 c^2 (1/dx^2 + 1/dy^2) + m^2).
-    /// When m = 0, this reduces identically to c * dt * sqrt(1/dx^2 + 1/dy^2).
-    /// Linear Leapfrog stability holds iff 0 < nu < 1.
+    /// Dimensionless CFL stability number nu = (dt / 2) * sqrt(max_eigenvalue()).
+    /// When m = lambda = 0 this is c * dt * sqrt(1/dx^2 + 1/dy^2). Stable iff 0 < nu < 1 for lambda = 0.
     [[nodiscard]] double cfl_number(double dt) const noexcept {
-        return 0.5 * dt * std::sqrt(max_linear_eigenvalue());
+        return 0.5 * dt * std::sqrt(max_eigenvalue());
     }
 
     [[nodiscard]] bool is_cfl_stable(double dt) const noexcept {
@@ -213,7 +226,8 @@ public:
         step_unchecked(dt);
     }
 
-    /// Evolve for `steps` symplectic Leapfrog steps and return energy & CFL diagnostics.
+    /// Evolve for `steps` symplectic Leapfrog steps and return energy & CFL diagnostics. The reported CFL
+    /// number is the initial one. For lambda != 0 the run throws if the amplitude grows until dt is unstable.
     [[nodiscard]] Wave2DSummary evolve(double dt, uint64_t steps) {
         if (!is_cfl_stable(dt)) {
             throw std::invalid_argument("Wave2DSolver::evolve violated CFL stability condition");
@@ -222,25 +236,29 @@ public:
             compute_acceleration();
         }
 
+        const double cfl0 = cfl_number(dt);
         const double e0 = hamiltonian_energy();
         const double s0 = exact_leapfrog_energy(dt);
         double max_e_drift = 0.0;
         double max_s_drift = 0.0;
 
         for (uint64_t s = 0; s < steps; ++s) {
+            if (cfg_.nonlinearity != 0.0 && s > 0 && !is_cfl_stable(dt)) {
+                throw std::invalid_argument("Wave2DSolver::evolve: the field grew until dt violated the CFL condition");
+            }
             step_unchecked(dt);
             if ((s & 15ULL) == 0 || s + 1 == steps) {
                 const double e_cur = hamiltonian_energy();
                 const double s_cur = exact_leapfrog_energy(dt);
-                max_e_drift = std::max(max_e_drift, std::abs(e_cur - e0));
-                max_s_drift = std::max(max_s_drift, std::abs(s_cur - s0));
+                max_e_drift = nan_max(max_e_drift, std::abs(e_cur - e0));
+                max_s_drift = nan_max(max_s_drift, std::abs(s_cur - s0));
             }
         }
 
         const double ef = hamiltonian_energy();
         const double sf = exact_leapfrog_energy(dt);
-        max_e_drift = std::max(max_e_drift, std::abs(ef - e0));
-        max_s_drift = std::max(max_s_drift, std::abs(sf - s0));
+        max_e_drift = nan_max(max_e_drift, std::abs(ef - e0));
+        max_s_drift = nan_max(max_s_drift, std::abs(sf - s0));
 
         return Wave2DSummary{
             .final_time = time_,
@@ -250,12 +268,12 @@ public:
             .initial_shadow_energy = s0,
             .final_shadow_energy = sf,
             .max_shadow_energy_drift = max_s_drift,
-            .cfl_number = cfl_number(dt),
+            .cfl_number = cfl0,
             .steps_executed = steps,
         };
     }
 
-    /// Exact discrete physical Hamiltonian energy functional:
+    /// Energy of the semi-discrete system (continuous in time), which leapfrog does not conserve exactly:
     ///   E(u, v) = dx*dy * sum [ 0.5*v^2 + 0.5*c^2*(|D_x u|^2 + |D_y u|^2) + 0.5*m^2*u^2 + 0.25*lambda*u^4 ].
     [[nodiscard]] double hamiltonian_energy() const noexcept {
         double kinetic_and_local = 0.0;
@@ -308,9 +326,9 @@ public:
         return (kinetic_and_local + grad_energy) * (dx_ * dy_);
     }
 
-    /// Exact modified (shadow) Leapfrog Hamiltonian for linear Wave/Klein-Gordon (lambda = 0):
+    /// Modified (shadow) energy of leapfrog for the linear equations (lambda = 0):
     ///   E_shadow(u, v) = E(u, v) - (dt^2 / 8) * dx * dy * sum(a(u)^2).
-    /// This discrete functional is conserved to machine precision at every integer time step!
+    /// In exact arithmetic the scheme conserves this functional, so its drift measures rounding only, not accuracy.
     [[nodiscard]] double exact_leapfrog_energy(double dt) const noexcept {
         const double e_phys = hamiltonian_energy();
         double accel_sq = 0.0;

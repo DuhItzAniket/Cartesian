@@ -1,11 +1,14 @@
+#include "cartesian/bench_output.hpp"
 #include "cartesian/chaos.hpp"
 #include "cartesian/gr_geodesic.hpp"
 #include "cartesian/implicate_rt.hpp"
 #include "cartesian/kerr_geodesic.hpp"
 #include "cartesian/mesh_export.hpp"
+#include "cartesian/numerics.hpp"
 #include "cartesian/pde_maxwell2d.hpp"
 #include "cartesian/pde_quantum.hpp"
 #include "cartesian/pde_wave2d.hpp"
+#include "cartesian/schwarzschild_exact.hpp"
 #include "cartesian/symplectic.hpp"
 
 #include <algorithm>
@@ -13,8 +16,6 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
-#include <filesystem>
-#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <numbers>
@@ -56,7 +57,7 @@ IntegratorRun run_explicit_euler(double q0, double p0, double dt, uint64_t steps
         q += dt * dq;
         p += dt * dp;
         if ((s & 63ULL) == 0 || s + 1 == steps) {
-            max_drift = std::max(max_drift, std::abs(pendulum_energy(q, p) - e0));
+            max_drift = cartesian::applicate::nan_max(max_drift, std::abs(pendulum_energy(q, p) - e0));
         }
     }
 
@@ -64,7 +65,7 @@ IntegratorRun run_explicit_euler(double q0, double p0, double dt, uint64_t steps
     const double elapsed_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
     const double ef = pendulum_energy(q, p);
     const double final_drift = std::abs(ef - e0);
-    max_drift = std::max(max_drift, final_drift);
+    max_drift = cartesian::applicate::nan_max(max_drift, final_drift);
 
     return IntegratorRun{
         .dt = dt,
@@ -91,7 +92,7 @@ IntegratorRun run_stormer_verlet(double q0, double p0, double dt, uint64_t steps
         q += dt * p;
         p -= half_dt * std::sin(q);
         if ((s & 63ULL) == 0 || s + 1 == steps) {
-            max_drift = std::max(max_drift, std::abs(pendulum_energy(q, p) - e0));
+            max_drift = cartesian::applicate::nan_max(max_drift, std::abs(pendulum_energy(q, p) - e0));
         }
     }
 
@@ -99,7 +100,7 @@ IntegratorRun run_stormer_verlet(double q0, double p0, double dt, uint64_t steps
     const double elapsed_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
     const double ef = pendulum_energy(q, p);
     const double final_drift = std::abs(ef - e0);
-    max_drift = std::max(max_drift, final_drift);
+    max_drift = cartesian::applicate::nan_max(max_drift, final_drift);
 
     return IntegratorRun{
         .dt = dt,
@@ -139,7 +140,7 @@ IntegratorRun run_rk4(double q0, double p0, double dt, uint64_t steps) noexcept 
         p += dt6 * (k1p + 2.0 * k2p + 2.0 * k3p + k4p);
 
         if ((s & 63ULL) == 0 || s + 1 == steps) {
-            max_drift = std::max(max_drift, std::abs(pendulum_energy(q, p) - e0));
+            max_drift = cartesian::applicate::nan_max(max_drift, std::abs(pendulum_energy(q, p) - e0));
         }
     }
 
@@ -147,7 +148,7 @@ IntegratorRun run_rk4(double q0, double p0, double dt, uint64_t steps) noexcept 
     const double elapsed_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
     const double ef = pendulum_energy(q, p);
     const double final_drift = std::abs(ef - e0);
-    max_drift = std::max(max_drift, final_drift);
+    max_drift = cartesian::applicate::nan_max(max_drift, final_drift);
 
     return IntegratorRun{
         .dt = dt,
@@ -184,7 +185,7 @@ IntegratorRun run_yoshida4_direct(double q0, double p0, double dt, uint64_t step
         q += c[3] * dt * p;
 
         if ((s & 63ULL) == 0 || s + 1 == steps) {
-            max_drift = std::max(max_drift, std::abs(pendulum_energy(q, p) - e0));
+            max_drift = cartesian::applicate::nan_max(max_drift, std::abs(pendulum_energy(q, p) - e0));
         }
     }
 
@@ -192,7 +193,7 @@ IntegratorRun run_yoshida4_direct(double q0, double p0, double dt, uint64_t step
     const double elapsed_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
     const double ef = pendulum_energy(q, p);
     const double final_drift = std::abs(ef - e0);
-    max_drift = std::max(max_drift, final_drift);
+    max_drift = cartesian::applicate::nan_max(max_drift, final_drift);
 
     return IntegratorRun{
         .dt = dt,
@@ -233,13 +234,7 @@ double compute_mean_order(const std::vector<IntegratorRun>& runs) {
 } // namespace
 
 int main(int argc, char** argv) {
-    std::filesystem::path out_path = "benchmarks/results/cpp_physics_benchmarks.json";
-    if (argc >= 2) {
-        out_path = argv[1];
-    }
-    if (out_path.has_parent_path()) {
-        std::filesystem::create_directories(out_path.parent_path());
-    }
+    cartesian::BenchOutput output(argc, argv);
 
     // ------------------------------------------------------------------------
     // 1. Symplectic Integrator Convergence Ablation (Nonlinear Pendulum)
@@ -274,6 +269,11 @@ int main(int argc, char** argv) {
         m.empirical_order = compute_mean_order(m.runs);
     }
 
+    // The rows above use the pendulum force hand-coded in this file, so that all four methods are timed on
+    // equal terms. These orders come from the library integrators driven by tapes, at the same step sizes.
+    double library_verlet_order = 0.0;
+    double library_yoshida4_order = 0.0;
+
     // Also benchmark tape-VM-driven Yoshida-4 via cartesian::applicate::integrate_yoshida4
     double tape_y4_drift = 0.0;
     double tape_y4_steps_per_sec = 0.0;
@@ -301,6 +301,18 @@ int main(int argc, char** argv) {
         const auto t1 = Clock::now();
         const double ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
         tape_y4_drift = s.max_energy_drift;
+        const auto library_order = [&](cartesian::applicate::SymplecticMethod method) {
+            std::vector<IntegratorRun> runs;
+            for (const double dt : kDts) {
+                double q = q0;
+                double p = p0;
+                const auto r = cartesian::applicate::integrate_separable(T_tape, V_tape, method, {&q, 1}, {&p, 1}, dt, kPendulumSteps);
+                runs.push_back({.dt = dt, .max_energy_drift = r.max_energy_drift});
+            }
+            return compute_mean_order(runs);
+        };
+        library_verlet_order = library_order(cartesian::applicate::SymplecticMethod::StormerVerlet);
+        library_yoshida4_order = library_order(cartesian::applicate::SymplecticMethod::Yoshida4);
         tape_y4_steps_per_sec = static_cast<double>(kPendulumSteps) / (ms * 1e-3);
     }
 
@@ -338,7 +350,7 @@ int main(int argc, char** argv) {
         const double y = static_cast<double>(j) * kg.dy();
         for (size_t i = 0; i < kg.nx(); ++i) {
             const double x = static_cast<double>(i) * kg.dx();
-            kg_max_mode_err = std::max(
+            kg_max_mode_err = cartesian::applicate::nan_max(
                 kg_max_mode_err,
                 std::abs(kg.u(i, j) - std::cos(kg_kx * x) * std::cos(kg_ky * y) * kg_cos_wt));
         }
@@ -409,17 +421,29 @@ int main(int argc, char** argv) {
     const auto gr_escape = measure_light_deflection(bh, 40.0, 1.05 * b_crit, 0.02, 20000);
 
     // ------------------------------------------------------------------------
-    // 5. Coupled Chaotic Dynamics (Hénon-Heiles Symplectic Tangent-Map MLE)
+    // 5. Hénon-Heiles: finite-time Lyapunov exponents from the full tangent map
     // ------------------------------------------------------------------------
-    const auto ch_reg_t0 = Clock::now();
-    const auto hh_reg = estimate_henon_heiles_lyapunov(make_henon_heiles_state(1.0 / 12.0, 0.1, 0.0), 0.01, 100000, 100);
-    const auto ch_reg_t1 = Clock::now();
-    const double hh_reg_ms = std::chrono::duration<double, std::milli>(ch_reg_t1 - ch_reg_t0).count();
-
-    const auto ch_ch_t0 = Clock::now();
-    const auto hh_ch = estimate_henon_heiles_lyapunov(make_henon_heiles_state(1.0 / 6.0, -0.1, 0.1), 0.01, 100000, 100);
-    const auto ch_ch_t1 = Clock::now();
-    const double hh_ch_ms = std::chrono::duration<double, std::milli>(ch_ch_t1 - ch_ch_t0).count();
+    struct ChaosRow {
+        const char* name;
+        LyapunovSummary section; // energy and Poincaré crossings over T = 1000
+        LyapunovConvergence lyapunov;
+        double elapsed_ms = 0.0; // of lyapunov_convergence
+    };
+    const std::vector<double> hh_times{100.0, 300.0, 1000.0, 3000.0, 10000.0};
+    constexpr double hh_dt = 0.01;
+    constexpr size_t hh_blocks = 30;
+    const auto run_chaos = [&](const char* name, double energy, double y0, double py0) {
+        const HenonHeilesState start = make_henon_heiles_state(energy, y0, py0);
+        ChaosRow row{.name = name, .section = estimate_henon_heiles_lyapunov(start, hh_dt, 100000, 100), .lyapunov = {}};
+        const auto t0 = Clock::now();
+        row.lyapunov = lyapunov_convergence(start, hh_dt, hh_times, hh_blocks);
+        row.elapsed_ms = std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
+        return row;
+    };
+    const std::array<ChaosRow, 2> hh_rows{
+        run_chaos("regular_E_1_12", 1.0 / 12.0, 0.1, 0.0),
+        run_chaos("chaotic_E_1_6", 1.0 / 6.0, -0.1, 0.1),
+    };
 
     // ------------------------------------------------------------------------
     // 6. Axis 6 Native C++23 Implicate-RT Latency & Grammar Validity
@@ -483,7 +507,7 @@ int main(int argc, char** argv) {
         const double y = static_cast<double>(j) * mx_cav.dy();
         for (size_t i = 0; i < mx_cav.ez_nx(); ++i) {
             const double x = static_cast<double>(i) * mx_cav.dx();
-            mx_max_mode_err = std::max(
+            mx_max_mode_err = cartesian::applicate::nan_max(
                 mx_max_mode_err,
                 std::abs(mx_cav.ez(i, j) - std::sin(mx_kx * x) * std::sin(mx_ky * y) * mx_cos_wt));
         }
@@ -578,7 +602,7 @@ int main(int argc, char** argv) {
         const auto& v = sp_mesh.vertices[i];
         const auto& n = sp_mesh.normals[i];
         const double in[3] = {v.x, v.y, v.z};
-        sp_max_f = std::max(sp_max_f, std::abs(eval_scalar(sp_tape, in)));
+        sp_max_f = cartesian::applicate::nan_max(sp_max_f, std::abs(eval_scalar(sp_tape, in)));
         const double r = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
         sp_min_ndot = std::min(sp_min_ndot, (n.x * v.x + n.y * v.y + n.z * v.z) / r);
     }
@@ -618,7 +642,7 @@ int main(int argc, char** argv) {
         const auto& v = tor_mesh.vertices[i];
         const auto& n = tor_mesh.normals[i];
         const double in[3] = {v.x, v.y, v.z};
-        tor_max_f = std::max(tor_max_f, std::abs(eval_scalar(tor_tape, in)));
+        tor_max_f = cartesian::applicate::nan_max(tor_max_f, std::abs(eval_scalar(tor_tape, in)));
         const double rho = std::sqrt(v.x * v.x + v.y * v.y);
         const double ex = (rho - 2.0) * (v.x / rho);
         const double ey = (rho - 2.0) * (v.y / rho);
@@ -630,13 +654,9 @@ int main(int argc, char** argv) {
     const double tor_vol = tor_mesh.signed_volume();
 
     // ------------------------------------------------------------------------
-    // Serialize clean, publication-grade JSON
+    // Serialize JSON
     // ------------------------------------------------------------------------
-    std::ofstream out(out_path, std::ios::trunc);
-    if (!out) {
-        std::cerr << "Failed to open output JSON path: " << out_path << "\n";
-        return 1;
-    }
+    std::ostream& out = output.json;
 
     out << "{\n";
     out << "  \"benchmark_suite\": \"cartesian_cpp23_physics_and_implicate_rt\",\n";
@@ -646,6 +666,9 @@ int main(int argc, char** argv) {
     out << "    \"q0\": " << json_num(q0) << ",\n";
     out << "    \"p0\": " << json_num(p0) << ",\n";
     out << "    \"steps\": " << kPendulumSteps << ",\n";
+    out << "    \"note\": \"Fixed step count, so the simulated time is steps * dt and differs between rows\",\n";
+    out << "    \"library_empirical_orders\": {\"stormer_verlet\": " << json_num(library_verlet_order)
+        << ", \"yoshida4\": " << json_num(library_yoshida4_order) << "},\n";
     out << "    \"tape_vm_yoshida4_dt005\": {\n";
     out << "      \"dt\": 0.005,\n";
     out << "      \"max_energy_drift\": " << json_num(tape_y4_drift) << ",\n";
@@ -714,17 +737,21 @@ int main(int argc, char** argv) {
     out << "    \"steps_per_sec\": " << json_num(static_cast<double>(qm_steps) / (qm_ms * 1e-3)) << "\n";
     out << "  },\n";
 
-    const double weak_rel_err = std::abs(gr_weak.measured_precession_rad - gr_weak.einstein_approx_rad) / gr_weak.einstein_approx_rad;
-    const double bend_rel_einstein = std::abs(gr_bend.measured_deflection_rad - gr_bend.einstein_approx_rad) / gr_bend.einstein_approx_rad;
-    const double bend_rel_2pn = std::abs(gr_bend.measured_deflection_rad - gr_bend.post_newtonian_rad) / gr_bend.post_newtonian_rad;
+    // rel_error_vs_exact is the error of the integrator; gap_vs_* is the truncation error of the expansion.
+    const auto rel = [](double a, double b) { return std::abs(a - b) / std::abs(b); };
+    const double weak_exact = exact_perihelion_precession(bh, 200.0, 300.0);
+    const double strong_exact = exact_perihelion_precession(bh, 14.0, 28.0);
+    const double bend_exact = exact_light_deflection(bh, 4000.0, 80.0);
 
     out << "  \"schwarzschild_gr_geodesics\": {\n";
     out << "    \"perihelion_weak_field\": {\n";
     out << "      \"r_perihelion_M\": 200.0,\n";
     out << "      \"r_aphelion_M\": 300.0,\n";
     out << "      \"measured_precession_rad\": " << json_num(gr_weak.measured_precession_rad) << ",\n";
-    out << "      \"einstein_approx_rad\": " << json_num(gr_weak.einstein_approx_rad) << ",\n";
-    out << "      \"rel_error_vs_einstein\": " << json_num(weak_rel_err) << ",\n";
+    out << "      \"exact_precession_rad\": " << json_num(weak_exact) << ",\n";
+    out << "      \"rel_error_vs_exact\": " << json_num(rel(gr_weak.measured_precession_rad, weak_exact)) << ",\n";
+    out << "      \"einstein_1pn_rad\": " << json_num(gr_weak.einstein_approx_rad) << ",\n";
+    out << "      \"gap_vs_1pn\": " << json_num(rel(gr_weak.measured_precession_rad, gr_weak.einstein_approx_rad)) << ",\n";
     out << "      \"max_4vel_norm_drift\": " << json_num(gr_weak.max_norm_drift) << ",\n";
     out << "      \"max_energy_drift\": " << json_num(gr_weak.max_energy_drift) << ",\n";
     out << "      \"max_angular_momentum_drift\": " << json_num(gr_weak.max_angular_momentum_drift) << ",\n";
@@ -734,22 +761,27 @@ int main(int argc, char** argv) {
     out << "      \"r_perihelion_M\": 14.0,\n";
     out << "      \"r_aphelion_M\": 28.0,\n";
     out << "      \"measured_precession_rad\": " << json_num(gr_strong.measured_precession_rad) << ",\n";
-    out << "      \"einstein_weak_approx_rad\": " << json_num(gr_strong.einstein_approx_rad) << ",\n";
+    out << "      \"exact_precession_rad\": " << json_num(strong_exact) << ",\n";
+    out << "      \"rel_error_vs_exact\": " << json_num(rel(gr_strong.measured_precession_rad, strong_exact)) << ",\n";
+    out << "      \"einstein_1pn_rad\": " << json_num(gr_strong.einstein_approx_rad) << ",\n";
+    out << "      \"gap_vs_1pn\": " << json_num(rel(gr_strong.measured_precession_rad, gr_strong.einstein_approx_rad)) << ",\n";
     out << "      \"max_4vel_norm_drift\": " << json_num(gr_strong.max_norm_drift) << "\n";
     out << "    },\n";
     out << "    \"photon_sphere_r3M\": {\n";
     out << "      \"radius_M\": 3.0,\n";
     out << "      \"swept_phi_rad\": " << json_num(gr_ph.total_dphi) << ",\n";
-    out << "      \"max_radius_drift\": " << json_num(std::max(std::abs(gr_ph.min_r - 3.0), std::abs(gr_ph.max_r - 3.0))) << ",\n";
+    out << "      \"max_radius_drift\": " << json_num(cartesian::applicate::nan_max(std::abs(gr_ph.min_r - 3.0), std::abs(gr_ph.max_r - 3.0))) << ",\n";
     out << "      \"max_null_norm_drift\": " << json_num(gr_ph.max_norm_drift) << "\n";
     out << "    },\n";
     out << "    \"light_deflection_b80M\": {\n";
     out << "      \"impact_parameter_M\": 80.0,\n";
     out << "      \"measured_deflection_rad\": " << json_num(gr_bend.measured_deflection_rad) << ",\n";
+    out << "      \"exact_deflection_rad\": " << json_num(bend_exact) << ",\n";
+    out << "      \"rel_error_vs_exact\": " << json_num(rel(gr_bend.measured_deflection_rad, bend_exact)) << ",\n";
     out << "      \"einstein_4M_over_b_rad\": " << json_num(gr_bend.einstein_approx_rad) << ",\n";
     out << "      \"post_newtonian_2pn_rad\": " << json_num(gr_bend.post_newtonian_rad) << ",\n";
-    out << "      \"rel_error_vs_einstein\": " << json_num(bend_rel_einstein) << ",\n";
-    out << "      \"rel_error_vs_2pn\": " << json_num(bend_rel_2pn) << ",\n";
+    out << "      \"gap_vs_1pn\": " << json_num(rel(gr_bend.measured_deflection_rad, gr_bend.einstein_approx_rad)) << ",\n";
+    out << "      \"gap_vs_2pn\": " << json_num(rel(gr_bend.measured_deflection_rad, gr_bend.post_newtonian_rad)) << ",\n";
     out << "      \"closest_approach_M\": " << json_num(gr_bend.closest_approach_r) << ",\n";
     out << "      \"max_null_norm_drift\": " << json_num(gr_bend.max_norm_drift) << ",\n";
     out << "      \"max_energy_drift\": " << json_num(gr_bend.max_energy_drift) << ",\n";
@@ -765,26 +797,31 @@ int main(int argc, char** argv) {
     out << "  },\n";
 
     out << "  \"chaos_henon_heiles\": {\n";
-    out << "    \"regular_E_1_12\": {\n";
-    out << "      \"energy\": " << json_num(hh_reg.initial_energy) << ",\n";
-    out << "      \"total_time\": " << json_num(hh_reg.total_time) << ",\n";
-    out << "      \"steps\": " << hh_reg.steps_executed << ",\n";
-    out << "      \"max_lyapunov_exponent\": " << json_num(hh_reg.max_lyapunov_exponent) << ",\n";
-    out << "      \"max_energy_drift\": " << json_num(hh_reg.max_energy_drift) << ",\n";
-    out << "      \"poincare_crossings\": " << hh_reg.poincare_crossings << ",\n";
-    out << "      \"elapsed_ms\": " << json_num(hh_reg_ms) << ",\n";
-    out << "      \"steps_per_sec\": " << json_num(static_cast<double>(hh_reg.steps_executed) / (hh_reg_ms * 1e-3)) << "\n";
-    out << "    },\n";
-    out << "    \"chaotic_E_1_6\": {\n";
-    out << "      \"energy\": " << json_num(hh_ch.initial_energy) << ",\n";
-    out << "      \"total_time\": " << json_num(hh_ch.total_time) << ",\n";
-    out << "      \"steps\": " << hh_ch.steps_executed << ",\n";
-    out << "      \"max_lyapunov_exponent\": " << json_num(hh_ch.max_lyapunov_exponent) << ",\n";
-    out << "      \"max_energy_drift\": " << json_num(hh_ch.max_energy_drift) << ",\n";
-    out << "      \"poincare_crossings\": " << hh_ch.poincare_crossings << ",\n";
-    out << "      \"elapsed_ms\": " << json_num(hh_ch_ms) << ",\n";
-    out << "      \"steps_per_sec\": " << json_num(static_cast<double>(hh_ch.steps_executed) / (hh_ch_ms * 1e-3)) << "\n";
-    out << "    }\n";
+    out << "    \"definition\": \"lambda_T = ln(Frobenius norm of the tangent map over time T) / T\",\n";
+    out << "    \"dt\": " << json_num(hh_dt) << ",\n";
+    for (size_t i = 0; i < hh_rows.size(); ++i) {
+        const ChaosRow& row = hh_rows[i];
+        const LyapunovConvergence& ly = row.lyapunov;
+        const auto list = [&](auto field) {
+            for (size_t k = 0; k < ly.checkpoints.size(); ++k) out << (k ? ", " : "") << json_num(field(ly.checkpoints[k]));
+        };
+        out << "    \"" << row.name << "\": {\n";
+        out << "      \"energy\": " << json_num(row.section.initial_energy) << ",\n";
+        out << "      \"T\": [";
+        list([](const LyapunovCheckpoint& c) { return c.time; });
+        out << "],\n      \"lambda_T\": [";
+        list([](const LyapunovCheckpoint& c) { return c.lambda; });
+        out << "],\n";
+        out << "      \"block_mean\": " << json_num(ly.block_mean) << ",\n";
+        out << "      \"block_standard_error\": " << json_num(ly.block_standard_error) << ",\n";
+        out << "      \"blocks\": " << ly.blocks_used << ",\n";
+        out << "      \"max_energy_drift\": " << json_num(ly.max_energy_drift) << ",\n";
+        out << "      \"poincare_section_time\": " << json_num(row.section.total_time) << ",\n";
+        out << "      \"poincare_crossings\": " << row.section.poincare_crossings << ",\n";
+        out << "      \"elapsed_ms\": " << json_num(row.elapsed_ms) << ",\n";
+        out << "      \"steps_per_sec\": " << json_num(hh_times.back() / hh_dt / (row.elapsed_ms * 1e-3)) << "\n";
+        out << "    }" << (i + 1 < hh_rows.size() ? "," : "") << "\n";
+    }
     out << "  },\n";
 
     out << "  \"implicate_rt_native_cpp23\": {\n";
@@ -892,14 +929,13 @@ int main(int argc, char** argv) {
     out << "    }\n";
     out << "  }\n";
     out << "}\n";
-    out.close();
 
-    std::cout << "[Cartesian C++23 Bench] Wrote publication-grade benchmark results to " << out_path << "\n";
+    std::cout << "[Cartesian C++23 Bench]\n";
     for (const auto& m : methods) {
         std::cout << "  - " << m.name << " (order=" << m.empirical_order
                   << ", symplectic=" << m.symplectic << "): dt=0.005 max_drift="
                   << m.runs.back().max_energy_drift
                   << " (" << m.runs.back().steps_per_sec / 1e6 << " M steps/s)\n";
     }
-    return 0;
+    return output.save();
 }

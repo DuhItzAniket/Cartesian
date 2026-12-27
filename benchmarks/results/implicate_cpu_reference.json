@@ -1,0 +1,1004 @@
+{
+ "report": "CPU reference runs of the Implicate pipeline (672,576 parameters)",
+ "status": "Checks the pipeline and compares decoding rules. Not a competitive result.",
+ "metrics": "recovered: right canonical skeleton, and after refitting constants to the input R^2 >= 0.999 against the true law (curves: RMS distance <= 1e-3). Entries are [count, n, lower, upper] with 95% Wilson bounds. At most 40 records per tier and sample type. Data at noise 0, 0.5, 1 and 3% (physics); mathematics has no noise. Types without a recovered record are left out of recovered_by_type except for cpu_small. The baselines of the other runs are the same where they are not listed.",
+ "torch": "2.16.0+cu132",
+ "python": "3.13.18",
+ "commands": [
+  "python3 research-ai/cartesian_ai/physics_data.py --dataset-id physics_v1_cpu --num-samples 24000 --shard-size 2000 --seed 41 --vault-root VAULT",
+  "python3 research-ai/cartesian_ai/data_factory.py --dataset-id math_v1_cpu --num-samples 12000 --shard-size 2000 --seed 42 --disambiguate-tasks --vault-root VAULT",
+  "python3 research-ai/cartesian_ai/train.py --config research-ai/configs/implicate_v3_cpu_small.yaml --run-name cpu_small --vault-root VAULT",
+  "python3 research-ai/cartesian_ai/reranking.py --checkpoint VAULT/runs/cpu_small/checkpoints/best.pt --vault-root VAULT --per-type 40 --out selection.json",
+  "python3 research-ai/cartesian_ai/evaluate.py --checkpoint VAULT/runs/cpu_small/checkpoints/best.pt --vault-root VAULT --selection selection.json --sr-bench benchmarks/cartesian_sr_bench.json --out report.json --rows-out rows.jsonl",
+  "# diverse structures: physics_data.py --dataset-id physics_v1_composite_cpu --num-samples 8000 --seed 43 --systems composite_field,composite_field,composite_field,composite_potential, then train.py --config research-ai/configs/implicate_v3_cpu_composite.yaml --run-name cpu_composite, then evaluate.py with the same selection.json; for the section with own rules: reranking.py on that checkpoint, then evaluate.py with its output"
+ ],
+ "methods": {
+  "model": "first beam hypothesis, beam 3 ranked by log-probability per token (before)",
+  "model_reranked": "the same beam, smallest misfit (before)",
+  "model_greedy": "greedy decoding",
+  "model_selected": "structure-level beam and information criterion (after)",
+  "model_recombined": "best subset of the terms proposed by the beam (after)",
+  "sparse_regression_ic": "the same criterion on the full term library, without a network; it has its own constant tuned on validation",
+  "training_structures_ic": "the same criterion over the closed list of structures that occur in the training records, without a network; own constant tuned on validation",
+  "training_terms_ic": "the same criterion over all combinations of the terms in those structures, without a network; own constant tuned on validation"
+ },
+ "disclosures": [
+  "The test tiers of cpu_small had been scored earlier with the methods model and model_reranked. The new methods were scored on them after the rules were fixed on validation records; a second scoring with the same rules, to check reproducibility and to add baselines, gave the same rows.",
+  "A first version of the structure beam counted the digits in the ranking and used one rule for all methods (validation: model_selected 559/600, sparse_regression_ic 356/480). It was replaced on the basis of validation results only.",
+  "The grid for the constant kappa of sparse_regression_ic ended at 5, the value that was chosen. It was extended to 20 and the value 8 chosen, on validation records. training_structures_ic and training_terms_ic were added after the test results of the network were known; their constants were also chosen on validation records. The rules of the network did not change, and the 8,000 test rows of cpu_small were reproduced on the final decoding code without a difference.",
+  "cpu_composite was trained while the code encoded the raster before the points, which changes the order of the dropout draws. The original order was restored afterwards; cpu_composite_repeat uses it.",
+  "All runs used one machine shared with other jobs. cpu_small was stopped at step 84 and cpu_seed2027 at step 2000, then resumed.",
+  "Unseen constants measures interpolation. The term library of the sparse regression contains every term of the generators."
+ ],
+ "cause_of_spurious_terms_validation_40_records_each": {"right_skeleton_first": {"ranking": ["heat", "wave"], "per-token rank, digits counted (train.py)": [0, 10], "total rank, digits counted": [0, 10], "per-token rank, greedy digits": [16, 31], "total rank, greedy digits": [24, 34]}},
+ "selection_rules": {"select": {"beam_size": 5, "kappa": 3.0, "lam": 1.0, "floor": 1e-09}, "recombine": {"beam_size": 5, "kappa": 3.0, "lam": 0.5, "floor": 1e-09}, "library": {"beam_size": 5, "kappa": 8.0, "lam": 0.0, "floor": 1e-09}, "known": {"beam_size": 5, "kappa": 5.0, "lam": 0.0, "floor": 1e-09}, "terms": {"beam_size": 5, "kappa": 5.0, "lam": 0.0, "floor": 1e-09}},
+ "kappa_grid_of_the_baselines": {"library": [[0.0, 125], [0.5, 284], [1.0, 356], [2.0, 408], [3.0, 418], [5.0, 422], [8.0, 424], [12.0, 424], [20.0, 422]], "known": [[0.0, 278], [0.5, 406], [1.0, 430], [2.0, 449], [3.0, 452], [5.0, 453], [8.0, 451], [12.0, 450], [20.0, 446]], "terms": [[0.0, 125], [0.5, 307], [1.0, 367], [2.0, 412], [3.0, 419], [5.0, 424], [8.0, 424], [12.0, 424], [20.0, 422]]},
+ "structures_in_the_training_records": {"field": 8, "trajectory": 3},
+ "validation_used_for_selection": {
+  "records": 600,
+  "recovered_by_any_hypothesis_of_the_structure_beam": {"3": 557, "5": 566, "8": 567},
+  "methods": {
+   "model": {"skeleton_match": [497, 600, 0.796, 0.856], "recovered": [461, 600, 0.733, 0.8], "recovered_by_type": {"explicit_1d": "23/40", "implicit_2d": "30/40", "phys_advection_diffusion": "35/40", "phys_allen_cahn": "39/40", "phys_burgers": "39/40", "phys_damped_wave": "40/40", "phys_double_well": "31/40", "phys_duffing": "32/40", "phys_fisher_kpp": "36/40", "phys_harmonic": "38/40", "phys_heat": "0/40", "phys_heat_decay": "38/40", "phys_pendulum": "36/40", "phys_wave": "10/40", "symbolic_diff": "34/40"}},
+   "model_reranked": {"skeleton_match": [498, 600, 0.798, 0.858], "recovered": [466, 600, 0.742, 0.808], "recovered_by_type": {"explicit_1d": "23/40", "implicit_2d": "34/40", "phys_advection_diffusion": "35/40", "phys_allen_cahn": "39/40", "phys_burgers": "39/40", "phys_damped_wave": "40/40", "phys_double_well": "31/40", "phys_duffing": "32/40", "phys_fisher_kpp": "36/40", "phys_harmonic": "39/40", "phys_heat": "0/40", "phys_heat_decay": "38/40", "phys_pendulum": "36/40", "phys_wave": "10/40", "symbolic_diff": "34/40"}},
+   "model_greedy": {"skeleton_match": [532, 600, 0.859, 0.91], "recovered": [503, 600, 0.807, 0.866], "recovered_by_type": {"explicit_1d": "24/40", "implicit_2d": "36/40", "phys_advection_diffusion": "30/40", "phys_allen_cahn": "39/40", "phys_burgers": "40/40", "phys_damped_wave": "33/40", "phys_double_well": "31/40", "phys_duffing": "32/40", "phys_fisher_kpp": "36/40", "phys_harmonic": "38/40", "phys_heat": "23/40", "phys_heat_decay": "38/40", "phys_pendulum": "36/40", "phys_wave": "34/40", "symbolic_diff": "33/40"}},
+   "model_selected": {"skeleton_match": [583, 600, 0.955, 0.982], "recovered": [560, 600, 0.91, 0.951], "recovered_by_type": {"explicit_1d": "31/40", "implicit_2d": "40/40", "phys_advection_diffusion": "40/40", "phys_allen_cahn": "39/40", "phys_burgers": "40/40", "phys_damped_wave": "40/40", "phys_double_well": "31/40", "phys_duffing": "32/40", "phys_fisher_kpp": "36/40", "phys_harmonic": "40/40", "phys_heat": "40/40", "phys_heat_decay": "40/40", "phys_pendulum": "37/40", "phys_wave": "40/40", "symbolic_diff": "34/40"}},
+   "model_recombined": {"skeleton_match": [582, 600, 0.953, 0.981], "recovered": [561, 600, 0.912, 0.952], "recovered_by_type": {"explicit_1d": "31/40", "implicit_2d": "40/40", "phys_advection_diffusion": "40/40", "phys_allen_cahn": "39/40", "phys_burgers": "40/40", "phys_damped_wave": "40/40", "phys_double_well": "31/40", "phys_duffing": "32/40", "phys_fisher_kpp": "36/40", "phys_harmonic": "38/40", "phys_heat": "40/40", "phys_heat_decay": "40/40", "phys_pendulum": "40/40", "phys_wave": "40/40", "symbolic_diff": "34/40"}},
+   "sparse_regression_ic": {"skeleton_match": [430, 480, 0.865, 0.92], "recovered": [424, 480, 0.852, 0.909], "recovered_by_type": {"phys_advection_diffusion": "40/40", "phys_allen_cahn": "39/40", "phys_burgers": "40/40", "phys_damped_wave": "40/40", "phys_double_well": "19/40", "phys_duffing": "13/40", "phys_fisher_kpp": "35/40", "phys_harmonic": "38/40", "phys_heat": "40/40", "phys_heat_decay": "40/40", "phys_pendulum": "40/40", "phys_wave": "40/40"}},
+   "training_structures_ic": {"skeleton_match": [472, 480, 0.968, 0.992], "recovered": [453, 480, 0.919, 0.961], "recovered_by_type": {"phys_advection_diffusion": "40/40", "phys_allen_cahn": "39/40", "phys_burgers": "40/40", "phys_damped_wave": "40/40", "phys_double_well": "31/40", "phys_duffing": "30/40", "phys_fisher_kpp": "35/40", "phys_harmonic": "38/40", "phys_heat": "40/40", "phys_heat_decay": "40/40", "phys_pendulum": "40/40", "phys_wave": "40/40"}},
+   "training_terms_ic": {"skeleton_match": [430, 480, 0.865, 0.92], "recovered": [424, 480, 0.852, 0.909], "recovered_by_type": {"phys_advection_diffusion": "40/40", "phys_allen_cahn": "39/40", "phys_burgers": "40/40", "phys_damped_wave": "40/40", "phys_double_well": "19/40", "phys_duffing": "13/40", "phys_fisher_kpp": "35/40", "phys_harmonic": "38/40", "phys_heat": "40/40", "phys_heat_decay": "40/40", "phys_pendulum": "40/40", "phys_wave": "40/40"}}
+  }
+ },
+ "runs": {
+  "cpu_small": {
+   "what": "reference run, seed 2026; the rules were chosen on its validation tier",
+   "checkpoint_sha256": "c90c8bce4eba882bb7fe81998b0a9c56eee4ae1ebde6bfd3c69f3868a116a3aa",
+   "step": 3000,
+   "best_val_loss": 0.7053,
+   "val_token_accuracy": 0.8137,
+   "split_counts": {"test_unseen_constants": 1246, "test_unseen_family": 3977, "test_unseen_skeleton": 4840, "train": 23794, "val": 1270},
+   "corpus_sha256": "10b3c7dbd78bbd7b85555a9a320ba3845e3f0b4ffd86ba1267a9fb8b380d2709",
+   "cartesian_sr_bench_from_observations": {"problems": 24, "targets_in_training": 1, "model": 6, "model_selected": 8, "model_recombined": 8, "model_selected_ids": ["imp_07_trig_contour", "imp_08_hyperbolic_sine_web", "law_01_heat_pde", "law_02_wave_pde", "law_03_burgers_pde", "law_05_pendulum_hamiltonian", "law_06_harmonic_hamiltonian", "law_07_duffing_hamiltonian"]},
+   "test": {
+    "test_unseen_constants": {
+     "model": {
+      "exact_canonical": [0, 600],
+      "skeleton_match": [486, 600, 0.777, 0.839],
+      "recovered": [449, 600, 0.712, 0.781],
+      "recovered_by_type": {"explicit_1d": "20/40", "implicit_2d": "24/40", "phys_advection_diffusion": "37/40", "phys_allen_cahn": "40/40", "phys_burgers": "39/40", "phys_damped_wave": "39/40", "phys_double_well": "31/40", "phys_duffing": "34/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "37/40", "phys_heat": "0/40", "phys_heat_decay": "36/40", "phys_pendulum": "36/40", "phys_wave": "4/40", "symbolic_diff": "32/40"},
+      "recovered_by_noise_level": {"0": "100/121", "0.005": "98/118", "0.01": "95/120", "0.03": "80/121"},
+      "recovered_physics_only": [373, 480, 0.738, 0.812]
+     },
+     "model_reranked": {"exact_canonical": [0, 600], "skeleton_match": [488, 600, 0.78, 0.842], "recovered": [456, 600, 0.724, 0.792]},
+     "model_selected": {
+      "exact_canonical": [0, 600],
+      "skeleton_match": [584, 600, 0.957, 0.984],
+      "recovered": [560, 600, 0.91, 0.951],
+      "recovered_by_type": {"explicit_1d": "29/40", "implicit_2d": "36/40", "phys_advection_diffusion": "40/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_damped_wave": "40/40", "phys_double_well": "31/40", "phys_duffing": "34/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "39/40", "phys_heat": "39/40", "phys_heat_decay": "40/40", "phys_pendulum": "36/40", "phys_wave": "40/40", "symbolic_diff": "36/40"},
+      "recovered_by_noise_level": {"0": "121/121", "0.005": "118/118", "0.01": "120/120", "0.03": "100/121"},
+      "recovered_physics_only": [459, 480, 0.934, 0.971]
+     },
+     "model_recombined": {
+      "exact_canonical": [55, 600],
+      "skeleton_match": [583, 600, 0.955, 0.982],
+      "recovered": [559, 600, 0.909, 0.949],
+      "recovered_by_type": {"explicit_1d": "29/40", "implicit_2d": "36/40", "phys_advection_diffusion": "39/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_damped_wave": "40/40", "phys_double_well": "31/40", "phys_duffing": "33/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "39/40", "phys_heat": "39/40", "phys_heat_decay": "40/40", "phys_pendulum": "37/40", "phys_wave": "40/40", "symbolic_diff": "36/40"},
+      "recovered_by_noise_level": {"0": "120/121", "0.005": "118/118", "0.01": "119/120", "0.03": "101/121"},
+      "recovered_physics_only": [458, 480, 0.932, 0.97]
+     },
+     "nearest_neighbour": {"exact_canonical": [0, 600], "skeleton_match": [399, 600, 0.626, 0.702], "recovered": [372, 600, 0.581, 0.658]},
+     "constant_guess": {"exact_canonical": [0, 600], "skeleton_match": [147, 600, 0.212, 0.281], "recovered": [121, 600, 0.172, 0.236]},
+     "sparse_regression": {"exact_canonical": [55, 480], "skeleton_match": [431, 480, 0.868, 0.922], "recovered": [429, 480, 0.863, 0.918]},
+     "sparse_regression_ic": {
+      "exact_canonical": [55, 480],
+      "skeleton_match": [432, 480, 0.87, 0.924],
+      "recovered": [430, 480, 0.865, 0.92],
+      "recovered_by_type": {"phys_advection_diffusion": "40/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_damped_wave": "40/40", "phys_double_well": "18/40", "phys_duffing": "16/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "38/40", "phys_heat": "40/40", "phys_heat_decay": "40/40", "phys_pendulum": "38/40", "phys_wave": "40/40"},
+      "recovered_by_noise_level": {"0": "121/121", "0.005": "108/118", "0.01": "105/120", "0.03": "96/121"},
+      "recovered_physics_only": [430, 480, 0.865, 0.92]
+     },
+     "training_structures_ic": {
+      "exact_canonical": [55, 480],
+      "skeleton_match": [476, 480, 0.979, 0.997],
+      "recovered": [461, 480, 0.939, 0.975],
+      "recovered_by_type": {"phys_advection_diffusion": "40/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_damped_wave": "40/40", "phys_double_well": "31/40", "phys_duffing": "34/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "38/40", "phys_heat": "40/40", "phys_heat_decay": "40/40", "phys_pendulum": "38/40", "phys_wave": "40/40"},
+      "recovered_by_noise_level": {"0": "121/121", "0.005": "118/118", "0.01": "120/120", "0.03": "102/121"},
+      "recovered_physics_only": [461, 480, 0.939, 0.975]
+     },
+     "training_terms_ic": {
+      "exact_canonical": [55, 480],
+      "skeleton_match": [431, 480, 0.868, 0.922],
+      "recovered": [429, 480, 0.863, 0.918],
+      "recovered_by_type": {"phys_advection_diffusion": "39/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_damped_wave": "40/40", "phys_double_well": "18/40", "phys_duffing": "16/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "38/40", "phys_heat": "40/40", "phys_heat_decay": "40/40", "phys_pendulum": "38/40", "phys_wave": "40/40"},
+      "recovered_by_noise_level": {"0": "120/121", "0.005": "108/118", "0.01": "105/120", "0.03": "96/121"},
+      "recovered_physics_only": [429, 480, 0.863, 0.918]
+     },
+     "true_structure_fit": {"exact_canonical": [173, 600], "skeleton_match": [600, 600, 0.994, 1.0], "recovered": [583, 600, 0.955, 0.982]},
+     "paired_mcnemar_recovered": {
+      "model_selected vs model": {"n": 600, "only_first": 112, "only_second": 1, "p": 2.2e-32},
+      "model_selected vs nearest_neighbour": {"n": 600, "only_first": 199, "only_second": 11, "p": 8.64e-46},
+      "model_selected vs sparse_regression_ic": {"n": 480, "only_first": 32, "only_second": 3, "p": 4.18e-07},
+      "model_recombined vs model_selected": {"n": 600, "only_first": 1, "only_second": 2, "p": 1.0},
+      "model_recombined vs sparse_regression_ic": {"n": 480, "only_first": 31, "only_second": 3, "p": 7.66e-07},
+      "model_selected vs training_structures_ic": {"n": 480, "only_first": 1, "only_second": 3, "p": 0.625},
+      "model_recombined vs training_terms_ic": {"n": 480, "only_first": 31, "only_second": 2, "p": 1.31e-07}
+     }
+    },
+    "test_unseen_family": {
+     "model": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023], "recovered_by_type": {"implicit_2d": "0/40", "phys_kdv": "0/40", "phys_kepler_radial": "0/40", "symbolic_diff": "0/40"}, "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "model_reranked": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023]},
+     "model_selected": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023], "recovered_by_type": {"implicit_2d": "0/40", "phys_kdv": "0/40", "phys_kepler_radial": "0/40", "symbolic_diff": "0/40"}, "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "model_recombined": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023], "recovered_by_type": {"implicit_2d": "0/40", "phys_kdv": "0/40", "phys_kepler_radial": "0/40", "symbolic_diff": "0/40"}, "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "nearest_neighbour": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023]},
+     "constant_guess": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023]},
+     "sparse_regression": {"exact_canonical": [8, 80], "skeleton_match": [73, 80, 0.83, 0.957], "recovered": [72, 80, 0.815, 0.948]},
+     "sparse_regression_ic": {"exact_canonical": [8, 80], "skeleton_match": [77, 80, 0.895, 0.987], "recovered": [75, 80, 0.862, 0.973], "recovered_by_type": {"phys_kdv": "40/40", "phys_kepler_radial": "35/40"}, "recovered_physics_only": [75, 80, 0.862, 0.973]},
+     "training_structures_ic": {"exact_canonical": [0, 80], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046], "recovered_by_type": {"phys_kdv": "0/40", "phys_kepler_radial": "0/40"}, "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "training_terms_ic": {"exact_canonical": [0, 80], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046], "recovered_by_type": {"phys_kdv": "0/40", "phys_kepler_radial": "0/40"}, "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "true_structure_fit": {"exact_canonical": [88, 160], "skeleton_match": [160, 160, 0.977, 1.0], "recovered": [157, 160, 0.946, 0.994]},
+     "paired_mcnemar_recovered": {
+      "model_selected vs model": {"n": 160, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_selected vs nearest_neighbour": {"n": 160, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_selected vs sparse_regression_ic": {"n": 80, "only_first": 0, "only_second": 75, "p": 5.29e-23},
+      "model_recombined vs model_selected": {"n": 160, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_recombined vs sparse_regression_ic": {"n": 80, "only_first": 0, "only_second": 75, "p": 5.29e-23},
+      "model_selected vs training_structures_ic": {"n": 80, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_recombined vs training_terms_ic": {"n": 80, "only_first": 0, "only_second": 0, "p": 1.0}
+     }
+    },
+    "test_unseen_skeleton": {
+     "model": {"exact_canonical": [0, 200], "skeleton_match": [0, 200, 0.0, 0.019], "recovered": [0, 200, 0.0, 0.019], "recovered_by_type": {"explicit_1d": "0/40", "implicit_2d": "0/40", "phys_klein_gordon": "0/40", "phys_pendulum_spring": "0/40", "symbolic_diff": "0/40"}, "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "model_reranked": {"exact_canonical": [0, 200], "skeleton_match": [0, 200, 0.0, 0.019], "recovered": [0, 200, 0.0, 0.019]},
+     "model_selected": {"exact_canonical": [0, 200], "skeleton_match": [0, 200, 0.0, 0.019], "recovered": [0, 200, 0.0, 0.019], "recovered_by_type": {"explicit_1d": "0/40", "implicit_2d": "0/40", "phys_klein_gordon": "0/40", "phys_pendulum_spring": "0/40", "symbolic_diff": "0/40"}, "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "model_recombined": {"exact_canonical": [3, 200], "skeleton_match": [27, 200, 0.094, 0.189], "recovered": [27, 200, 0.094, 0.189], "recovered_by_type": {"explicit_1d": "0/40", "implicit_2d": "0/40", "phys_klein_gordon": "11/40", "phys_pendulum_spring": "16/40", "symbolic_diff": "0/40"}, "recovered_physics_only": [27, 80, 0.243, 0.446]},
+     "nearest_neighbour": {"exact_canonical": [0, 200], "skeleton_match": [0, 200, 0.0, 0.019], "recovered": [0, 200, 0.0, 0.019]},
+     "constant_guess": {"exact_canonical": [0, 200], "skeleton_match": [0, 200, 0.0, 0.019], "recovered": [0, 200, 0.0, 0.019]},
+     "sparse_regression": {"exact_canonical": [10, 80], "skeleton_match": [52, 80, 0.541, 0.745], "recovered": [52, 80, 0.541, 0.745]},
+     "sparse_regression_ic": {"exact_canonical": [10, 80], "skeleton_match": [54, 80, 0.566, 0.768], "recovered": [54, 80, 0.566, 0.768], "recovered_by_type": {"phys_klein_gordon": "40/40", "phys_pendulum_spring": "14/40"}, "recovered_physics_only": [54, 80, 0.566, 0.768]},
+     "training_structures_ic": {"exact_canonical": [0, 80], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046], "recovered_by_type": {"phys_klein_gordon": "0/40", "phys_pendulum_spring": "0/40"}, "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "training_terms_ic": {"exact_canonical": [10, 80], "skeleton_match": [55, 80, 0.579, 0.778], "recovered": [54, 80, 0.566, 0.768], "recovered_by_type": {"phys_klein_gordon": "40/40", "phys_pendulum_spring": "14/40"}, "recovered_physics_only": [54, 80, 0.566, 0.768]},
+     "true_structure_fit": {"exact_canonical": [130, 200], "skeleton_match": [200, 200, 0.981, 1.0], "recovered": [193, 200, 0.93, 0.983]},
+     "paired_mcnemar_recovered": {
+      "model_selected vs model": {"n": 200, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_selected vs nearest_neighbour": {"n": 200, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_selected vs sparse_regression_ic": {"n": 80, "only_first": 0, "only_second": 54, "p": 1.11e-16},
+      "model_recombined vs model_selected": {"n": 200, "only_first": 27, "only_second": 0, "p": 1.49e-08},
+      "model_recombined vs sparse_regression_ic": {"n": 80, "only_first": 11, "only_second": 38, "p": 0.000142},
+      "model_selected vs training_structures_ic": {"n": 80, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_recombined vs training_terms_ic": {"n": 80, "only_first": 11, "only_second": 38, "p": 0.000142}
+     }
+    }
+   }
+  },
+  "cpu_seed2027": {
+   "what": "second seed, same data; scored with the rules of cpu_small",
+   "checkpoint_sha256": "45d1d62c026ab0ecdcb52e49d4a46246aefee74a7a919b7c09d7be8ec5acb229",
+   "step": 3000,
+   "best_val_loss": 0.6902,
+   "val_token_accuracy": 0.8166,
+   "split_counts": {"test_unseen_constants": 1246, "test_unseen_family": 3977, "test_unseen_skeleton": 4840, "train": 23794, "val": 1270},
+   "corpus_sha256": "10b3c7dbd78bbd7b85555a9a320ba3845e3f0b4ffd86ba1267a9fb8b380d2709",
+   "cartesian_sr_bench_from_observations": {"problems": 24, "targets_in_training": 1, "model": 6, "model_selected": 8, "model_recombined": 9, "model_selected_ids": ["imp_07_trig_contour", "imp_08_hyperbolic_sine_web", "law_01_heat_pde", "law_02_wave_pde", "law_03_burgers_pde", "law_05_pendulum_hamiltonian", "law_06_harmonic_hamiltonian", "law_07_duffing_hamiltonian"]},
+   "test": {
+    "test_unseen_constants": {
+     "model": {"exact_canonical": [0, 600], "skeleton_match": [506, 600, 0.812, 0.87], "recovered": [474, 600, 0.756, 0.821], "recovered_physics_only": [401, 480, 0.8, 0.866], "recovered_by_type": {"explicit_1d": "16/40", "implicit_2d": "26/40", "phys_advection_diffusion": "39/40", "phys_allen_cahn": "40/40", "phys_burgers": "39/40", "phys_damped_wave": "39/40", "phys_double_well": "31/40", "phys_duffing": "34/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "37/40", "phys_heat": "14/40", "phys_heat_decay": "37/40", "phys_pendulum": "37/40", "phys_wave": "14/40", "symbolic_diff": "31/40"}},
+     "model_reranked": {"exact_canonical": [0, 600], "skeleton_match": [507, 600, 0.814, 0.872], "recovered": [480, 600, 0.766, 0.83]},
+     "model_selected": {"exact_canonical": [0, 600], "skeleton_match": [584, 600, 0.957, 0.984], "recovered": [561, 600, 0.912, 0.952], "recovered_physics_only": [460, 480, 0.937, 0.973], "recovered_by_type": {"explicit_1d": "30/40", "implicit_2d": "36/40", "phys_advection_diffusion": "40/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_damped_wave": "40/40", "phys_double_well": "31/40", "phys_duffing": "34/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "38/40", "phys_heat": "40/40", "phys_heat_decay": "40/40", "phys_pendulum": "37/40", "phys_wave": "40/40", "symbolic_diff": "35/40"}},
+     "model_recombined": {"exact_canonical": [55, 600], "skeleton_match": [583, 600, 0.955, 0.982], "recovered": [560, 600, 0.91, 0.951], "recovered_physics_only": [459, 480, 0.934, 0.971], "recovered_by_type": {"explicit_1d": "30/40", "implicit_2d": "36/40", "phys_advection_diffusion": "40/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_damped_wave": "40/40", "phys_double_well": "31/40", "phys_duffing": "33/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "38/40", "phys_heat": "40/40", "phys_heat_decay": "40/40", "phys_pendulum": "37/40", "phys_wave": "40/40", "symbolic_diff": "35/40"}},
+     "nearest_neighbour": {"exact_canonical": [0, 600], "skeleton_match": [399, 600, 0.626, 0.702], "recovered": [372, 600, 0.581, 0.658]},
+     "sparse_regression_ic": {"exact_canonical": [55, 480], "skeleton_match": [432, 480, 0.87, 0.924], "recovered": [430, 480, 0.865, 0.92], "recovered_physics_only": [430, 480, 0.865, 0.92], "recovered_by_type": {"phys_advection_diffusion": "40/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_damped_wave": "40/40", "phys_double_well": "18/40", "phys_duffing": "16/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "38/40", "phys_heat": "40/40", "phys_heat_decay": "40/40", "phys_pendulum": "38/40", "phys_wave": "40/40"}},
+     "training_structures_ic": {"exact_canonical": [55, 480], "skeleton_match": [476, 480, 0.979, 0.997], "recovered": [461, 480, 0.939, 0.975], "recovered_physics_only": [461, 480, 0.939, 0.975], "recovered_by_type": {"phys_advection_diffusion": "40/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_damped_wave": "40/40", "phys_double_well": "31/40", "phys_duffing": "34/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "38/40", "phys_heat": "40/40", "phys_heat_decay": "40/40", "phys_pendulum": "38/40", "phys_wave": "40/40"}},
+     "training_terms_ic": {"exact_canonical": [55, 480], "skeleton_match": [431, 480, 0.868, 0.922], "recovered": [429, 480, 0.863, 0.918], "recovered_physics_only": [429, 480, 0.863, 0.918], "recovered_by_type": {"phys_advection_diffusion": "39/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_damped_wave": "40/40", "phys_double_well": "18/40", "phys_duffing": "16/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "38/40", "phys_heat": "40/40", "phys_heat_decay": "40/40", "phys_pendulum": "38/40", "phys_wave": "40/40"}},
+     "paired_mcnemar_recovered": {
+      "model_selected vs model": {"n": 600, "only_first": 89, "only_second": 2, "p": 3.38e-24},
+      "model_selected vs nearest_neighbour": {"n": 600, "only_first": 201, "only_second": 12, "p": 2.14e-45},
+      "model_selected vs sparse_regression_ic": {"n": 480, "only_first": 32, "only_second": 2, "p": 6.94e-08},
+      "model_recombined vs model_selected": {"n": 600, "only_first": 0, "only_second": 1, "p": 1.0},
+      "model_recombined vs sparse_regression_ic": {"n": 480, "only_first": 31, "only_second": 2, "p": 1.31e-07},
+      "model_selected vs training_structures_ic": {"n": 480, "only_first": 1, "only_second": 2, "p": 1.0},
+      "model_recombined vs training_terms_ic": {"n": 480, "only_first": 32, "only_second": 2, "p": 6.94e-08}
+     }
+    },
+    "test_unseen_family": {
+     "model": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "model_reranked": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023]},
+     "model_selected": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "model_recombined": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "nearest_neighbour": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023]},
+     "sparse_regression_ic": {"exact_canonical": [8, 80], "skeleton_match": [77, 80, 0.895, 0.987], "recovered": [75, 80, 0.862, 0.973], "recovered_physics_only": [75, 80, 0.862, 0.973], "recovered_by_type": {"phys_kdv": "40/40", "phys_kepler_radial": "35/40"}},
+     "training_structures_ic": {"exact_canonical": [0, 80], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "training_terms_ic": {"exact_canonical": [0, 80], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "paired_mcnemar_recovered": {
+      "model_selected vs model": {"n": 160, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_selected vs nearest_neighbour": {"n": 160, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_selected vs sparse_regression_ic": {"n": 80, "only_first": 0, "only_second": 75, "p": 5.29e-23},
+      "model_recombined vs model_selected": {"n": 160, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_recombined vs sparse_regression_ic": {"n": 80, "only_first": 0, "only_second": 75, "p": 5.29e-23},
+      "model_selected vs training_structures_ic": {"n": 80, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_recombined vs training_terms_ic": {"n": 80, "only_first": 0, "only_second": 0, "p": 1.0}
+     }
+    },
+    "test_unseen_skeleton": {
+     "model": {"exact_canonical": [0, 200], "skeleton_match": [10, 200, 0.027, 0.09], "recovered": [10, 200, 0.027, 0.09], "recovered_physics_only": [0, 80, 0.0, 0.046], "recovered_by_type": {"symbolic_diff": "10/40"}},
+     "model_reranked": {"exact_canonical": [0, 200], "skeleton_match": [10, 200, 0.027, 0.09], "recovered": [10, 200, 0.027, 0.09]},
+     "model_selected": {"exact_canonical": [0, 200], "skeleton_match": [5, 200, 0.011, 0.057], "recovered": [5, 200, 0.011, 0.057], "recovered_physics_only": [0, 80, 0.0, 0.046], "recovered_by_type": {"symbolic_diff": "5/40"}},
+     "model_recombined": {"exact_canonical": [8, 200], "skeleton_match": [34, 200, 0.124, 0.228], "recovered": [33, 200, 0.12, 0.223], "recovered_physics_only": [28, 80, 0.255, 0.459], "recovered_by_type": {"phys_klein_gordon": "8/40", "phys_pendulum_spring": "20/40", "symbolic_diff": "5/40"}},
+     "nearest_neighbour": {"exact_canonical": [0, 200], "skeleton_match": [0, 200, 0.0, 0.019], "recovered": [0, 200, 0.0, 0.019]},
+     "sparse_regression_ic": {"exact_canonical": [10, 80], "skeleton_match": [54, 80, 0.566, 0.768], "recovered": [54, 80, 0.566, 0.768], "recovered_physics_only": [54, 80, 0.566, 0.768], "recovered_by_type": {"phys_klein_gordon": "40/40", "phys_pendulum_spring": "14/40"}},
+     "training_structures_ic": {"exact_canonical": [0, 80], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "training_terms_ic": {"exact_canonical": [10, 80], "skeleton_match": [55, 80, 0.579, 0.778], "recovered": [54, 80, 0.566, 0.768], "recovered_physics_only": [54, 80, 0.566, 0.768], "recovered_by_type": {"phys_klein_gordon": "40/40", "phys_pendulum_spring": "14/40"}},
+     "paired_mcnemar_recovered": {
+      "model_selected vs model": {"n": 200, "only_first": 0, "only_second": 5, "p": 0.0625},
+      "model_selected vs nearest_neighbour": {"n": 200, "only_first": 5, "only_second": 0, "p": 0.0625},
+      "model_selected vs sparse_regression_ic": {"n": 80, "only_first": 0, "only_second": 54, "p": 1.11e-16},
+      "model_recombined vs model_selected": {"n": 200, "only_first": 28, "only_second": 0, "p": 7.45e-09},
+      "model_recombined vs sparse_regression_ic": {"n": 80, "only_first": 8, "only_second": 34, "p": 6.88e-05},
+      "model_selected vs training_structures_ic": {"n": 80, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_recombined vs training_terms_ic": {"n": 80, "only_first": 8, "only_second": 34, "p": 6.88e-05}
+     }
+    }
+   }
+  },
+  "cpu_composite": {
+   "what": "same model, seed and steps, 8,000 additional records of composite laws; scored with the rules of cpu_small",
+   "checkpoint_sha256": "d54c5638e46c383f5ae5c5dd5ca6db6475b3ab1b8eefc0a79617cfe44a905a97",
+   "step": 3000,
+   "best_val_loss": 0.7602,
+   "val_token_accuracy": 0.8029,
+   "split_counts": {"test_unseen_constants": 1574, "test_unseen_family": 3977, "test_unseen_skeleton": 5627, "train": 30271, "val": 1598},
+   "corpus_sha256": "f3820b12f6bcbd6a5a901a1d39cd9cbe4af858c085be629d86bab526f30181c9",
+   "cartesian_sr_bench_from_observations": {"problems": 24, "targets_in_training": 1, "model": 6, "model_selected": 8, "model_recombined": 9, "model_selected_ids": ["imp_07_trig_contour", "imp_08_hyperbolic_sine_web", "law_01_heat_pde", "law_02_wave_pde", "law_03_burgers_pde", "law_05_pendulum_hamiltonian", "law_06_harmonic_hamiltonian", "law_07_duffing_hamiltonian"]},
+   "test_same_records_as_cpu_small": {
+    "test_unseen_constants": {
+     "model": {"exact_canonical": [0, 600], "skeleton_match": [403, 600, 0.633, 0.708], "recovered": [371, 600, 0.579, 0.656], "recovered_physics_only": [299, 480, 0.579, 0.665], "recovered_by_type": {"explicit_1d": "16/40", "implicit_2d": "25/40", "phys_advection_diffusion": "27/40", "phys_allen_cahn": "40/40", "phys_burgers": "25/40", "phys_damped_wave": "1/40", "phys_double_well": "31/40", "phys_duffing": "30/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "36/40", "phys_heat_decay": "33/40", "phys_pendulum": "36/40", "symbolic_diff": "31/40"}},
+     "model_reranked": {"exact_canonical": [0, 600], "skeleton_match": [404, 600, 0.635, 0.71], "recovered": [376, 600, 0.587, 0.664]},
+     "model_selected": {"exact_canonical": [0, 600], "skeleton_match": [579, 600, 0.947, 0.977], "recovered": [555, 600, 0.901, 0.943], "recovered_physics_only": [459, 480, 0.934, 0.971], "recovered_by_type": {"explicit_1d": "25/40", "implicit_2d": "33/40", "phys_advection_diffusion": "40/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_damped_wave": "40/40", "phys_double_well": "31/40", "phys_duffing": "34/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "39/40", "phys_heat": "39/40", "phys_heat_decay": "39/40", "phys_pendulum": "37/40", "phys_wave": "40/40", "symbolic_diff": "38/40"}},
+     "model_recombined": {"exact_canonical": [55, 600], "skeleton_match": [577, 600, 0.943, 0.974], "recovered": [554, 600, 0.899, 0.942], "recovered_physics_only": [458, 480, 0.932, 0.97], "recovered_by_type": {"explicit_1d": "25/40", "implicit_2d": "33/40", "phys_advection_diffusion": "38/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_damped_wave": "40/40", "phys_double_well": "31/40", "phys_duffing": "33/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "39/40", "phys_heat": "39/40", "phys_heat_decay": "40/40", "phys_pendulum": "38/40", "phys_wave": "40/40", "symbolic_diff": "38/40"}},
+     "nearest_neighbour": {"exact_canonical": [0, 600], "skeleton_match": [376, 600, 0.587, 0.664], "recovered": [351, 600, 0.545, 0.624]},
+     "sparse_regression_ic": {"exact_canonical": [55, 480], "skeleton_match": [432, 480, 0.87, 0.924], "recovered": [430, 480, 0.865, 0.92], "recovered_physics_only": [430, 480, 0.865, 0.92], "recovered_by_type": {"phys_advection_diffusion": "40/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_damped_wave": "40/40", "phys_double_well": "18/40", "phys_duffing": "16/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "38/40", "phys_heat": "40/40", "phys_heat_decay": "40/40", "phys_pendulum": "38/40", "phys_wave": "40/40"}},
+     "training_structures_ic": {"exact_canonical": [55, 480], "skeleton_match": [443, 480, 0.896, 0.944], "recovered": [438, 480, 0.884, 0.935], "recovered_physics_only": [438, 480, 0.884, 0.935], "recovered_by_type": {"phys_advection_diffusion": "39/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_damped_wave": "40/40", "phys_double_well": "18/40", "phys_duffing": "25/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "38/40", "phys_heat": "40/40", "phys_heat_decay": "40/40", "phys_pendulum": "38/40", "phys_wave": "40/40"}},
+     "training_terms_ic": {"exact_canonical": [55, 480], "skeleton_match": [431, 480, 0.868, 0.922], "recovered": [429, 480, 0.863, 0.918], "recovered_physics_only": [429, 480, 0.863, 0.918], "recovered_by_type": {"phys_advection_diffusion": "39/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_damped_wave": "40/40", "phys_double_well": "18/40", "phys_duffing": "16/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "38/40", "phys_heat": "40/40", "phys_heat_decay": "40/40", "phys_pendulum": "38/40", "phys_wave": "40/40"}},
+     "paired_mcnemar_recovered": {
+      "model_selected vs model": {"n": 600, "only_first": 184, "only_second": 0, "p": 8.16e-56},
+      "model_selected vs nearest_neighbour": {"n": 600, "only_first": 221, "only_second": 17, "p": 1.94e-46},
+      "model_selected vs sparse_regression_ic": {"n": 480, "only_first": 32, "only_second": 3, "p": 4.18e-07},
+      "model_recombined vs model_selected": {"n": 600, "only_first": 2, "only_second": 3, "p": 1.0},
+      "model_recombined vs sparse_regression_ic": {"n": 480, "only_first": 31, "only_second": 3, "p": 7.66e-07},
+      "model_selected vs training_structures_ic": {"n": 480, "only_first": 24, "only_second": 3, "p": 4.92e-05},
+      "model_recombined vs training_terms_ic": {"n": 480, "only_first": 31, "only_second": 2, "p": 1.31e-07}
+     }
+    },
+    "test_unseen_family": {
+     "model": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "model_reranked": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023]},
+     "model_selected": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "model_recombined": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "nearest_neighbour": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023]},
+     "sparse_regression_ic": {"exact_canonical": [8, 80], "skeleton_match": [77, 80, 0.895, 0.987], "recovered": [75, 80, 0.862, 0.973], "recovered_physics_only": [75, 80, 0.862, 0.973], "recovered_by_type": {"phys_kdv": "40/40", "phys_kepler_radial": "35/40"}},
+     "training_structures_ic": {"exact_canonical": [0, 80], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "training_terms_ic": {"exact_canonical": [0, 80], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "paired_mcnemar_recovered": {
+      "model_selected vs model": {"n": 160, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_selected vs nearest_neighbour": {"n": 160, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_selected vs sparse_regression_ic": {"n": 80, "only_first": 0, "only_second": 75, "p": 5.29e-23},
+      "model_recombined vs model_selected": {"n": 160, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_recombined vs sparse_regression_ic": {"n": 80, "only_first": 0, "only_second": 75, "p": 5.29e-23},
+      "model_selected vs training_structures_ic": {"n": 80, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_recombined vs training_terms_ic": {"n": 80, "only_first": 0, "only_second": 0, "p": 1.0}
+     }
+    },
+    "test_unseen_skeleton": {
+     "model": {"exact_canonical": [0, 200], "skeleton_match": [0, 200, 0.0, 0.019], "recovered": [0, 200, 0.0, 0.019], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "model_reranked": {"exact_canonical": [0, 200], "skeleton_match": [0, 200, 0.0, 0.019], "recovered": [0, 200, 0.0, 0.019]},
+     "model_selected": {"exact_canonical": [0, 200], "skeleton_match": [0, 200, 0.0, 0.019], "recovered": [0, 200, 0.0, 0.019], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "model_recombined": {"exact_canonical": [6, 200], "skeleton_match": [50, 200, 0.195, 0.314], "recovered": [48, 200, 0.186, 0.304], "recovered_physics_only": [48, 80, 0.49, 0.7], "recovered_by_type": {"phys_klein_gordon": "29/40", "phys_pendulum_spring": "19/40"}},
+     "nearest_neighbour": {"exact_canonical": [0, 200], "skeleton_match": [0, 200, 0.0, 0.019], "recovered": [0, 200, 0.0, 0.019]},
+     "sparse_regression_ic": {"exact_canonical": [10, 80], "skeleton_match": [54, 80, 0.566, 0.768], "recovered": [54, 80, 0.566, 0.768], "recovered_physics_only": [54, 80, 0.566, 0.768], "recovered_by_type": {"phys_klein_gordon": "40/40", "phys_pendulum_spring": "14/40"}},
+     "training_structures_ic": {"exact_canonical": [0, 80], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "training_terms_ic": {"exact_canonical": [10, 80], "skeleton_match": [55, 80, 0.579, 0.778], "recovered": [54, 80, 0.566, 0.768], "recovered_physics_only": [54, 80, 0.566, 0.768], "recovered_by_type": {"phys_klein_gordon": "40/40", "phys_pendulum_spring": "14/40"}},
+     "paired_mcnemar_recovered": {
+      "model_selected vs model": {"n": 200, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_selected vs nearest_neighbour": {"n": 200, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_selected vs sparse_regression_ic": {"n": 80, "only_first": 0, "only_second": 54, "p": 1.11e-16},
+      "model_recombined vs model_selected": {"n": 200, "only_first": 48, "only_second": 0, "p": 7.11e-15},
+      "model_recombined vs sparse_regression_ic": {"n": 80, "only_first": 9, "only_second": 15, "p": 0.307},
+      "model_selected vs training_structures_ic": {"n": 80, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_recombined vs training_terms_ic": {"n": 80, "only_first": 9, "only_second": 15, "p": 0.307}
+     }
+    }
+   },
+   "test_composite_records": {
+    "test_unseen_constants": {
+     "model": {"exact_canonical": [0, 80], "skeleton_match": [21, 80, 0.179, 0.368], "recovered": [19, 80, 0.158, 0.341], "recovered_physics_only": [19, 80, 0.158, 0.341], "recovered_by_type": {"phys_composite_field": "6/40", "phys_composite_potential": "13/40"}},
+     "model_reranked": {"exact_canonical": [0, 80], "skeleton_match": [21, 80, 0.179, 0.368], "recovered": [19, 80, 0.158, 0.341]},
+     "model_selected": {"exact_canonical": [0, 80], "skeleton_match": [54, 80, 0.566, 0.768], "recovered": [52, 80, 0.541, 0.745], "recovered_physics_only": [52, 80, 0.541, 0.745], "recovered_by_type": {"phys_composite_field": "26/40", "phys_composite_potential": "26/40"}},
+     "model_recombined": {"exact_canonical": [7, 80], "skeleton_match": [52, 80, 0.541, 0.745], "recovered": [50, 80, 0.515, 0.723], "recovered_physics_only": [50, 80, 0.515, 0.723], "recovered_by_type": {"phys_composite_field": "33/40", "phys_composite_potential": "17/40"}},
+     "nearest_neighbour": {"exact_canonical": [0, 80], "skeleton_match": [21, 80, 0.179, 0.368], "recovered": [18, 80, 0.147, 0.328]},
+     "sparse_regression_ic": {"exact_canonical": [7, 80], "skeleton_match": [57, 80, 0.605, 0.8], "recovered": [56, 80, 0.592, 0.789], "recovered_physics_only": [56, 80, 0.592, 0.789], "recovered_by_type": {"phys_composite_field": "40/40", "phys_composite_potential": "16/40"}},
+     "training_structures_ic": {"exact_canonical": [12, 80], "skeleton_match": [71, 80, 0.8, 0.94], "recovered": [69, 80, 0.77, 0.921], "recovered_physics_only": [69, 80, 0.77, 0.921], "recovered_by_type": {"phys_composite_field": "40/40", "phys_composite_potential": "29/40"}},
+     "training_terms_ic": {"exact_canonical": [7, 80], "skeleton_match": [57, 80, 0.605, 0.8], "recovered": [56, 80, 0.592, 0.789], "recovered_physics_only": [56, 80, 0.592, 0.789], "recovered_by_type": {"phys_composite_field": "40/40", "phys_composite_potential": "16/40"}},
+     "paired_mcnemar_recovered": {
+      "model_selected vs model": {"n": 80, "only_first": 33, "only_second": 0, "p": 2.33e-10},
+      "model_selected vs nearest_neighbour": {"n": 80, "only_first": 36, "only_second": 2, "p": 5.4e-09},
+      "model_selected vs sparse_regression_ic": {"n": 80, "only_first": 12, "only_second": 16, "p": 0.572},
+      "model_recombined vs model_selected": {"n": 80, "only_first": 9, "only_second": 11, "p": 0.824},
+      "model_recombined vs sparse_regression_ic": {"n": 80, "only_first": 2, "only_second": 8, "p": 0.109},
+      "model_selected vs training_structures_ic": {"n": 80, "only_first": 2, "only_second": 19, "p": 0.000221},
+      "model_recombined vs training_terms_ic": {"n": 80, "only_first": 2, "only_second": 8, "p": 0.109}
+     }
+    },
+    "test_unseen_skeleton": {
+     "model": {"exact_canonical": [0, 80], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "model_reranked": {"exact_canonical": [0, 80], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046]},
+     "model_selected": {"exact_canonical": [0, 80], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "model_recombined": {"exact_canonical": [7, 80], "skeleton_match": [67, 80, 0.742, 0.903], "recovered": [65, 80, 0.713, 0.883], "recovered_physics_only": [65, 80, 0.713, 0.883], "recovered_by_type": {"phys_composite_field": "34/40", "phys_composite_potential": "31/40"}},
+     "nearest_neighbour": {"exact_canonical": [0, 80], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046]},
+     "sparse_regression_ic": {"exact_canonical": [7, 80], "skeleton_match": [73, 80, 0.83, 0.957], "recovered": [71, 80, 0.8, 0.94], "recovered_physics_only": [71, 80, 0.8, 0.94], "recovered_by_type": {"phys_composite_field": "40/40", "phys_composite_potential": "31/40"}},
+     "training_structures_ic": {"exact_canonical": [1, 80], "skeleton_match": [1, 80, 0.002, 0.067], "recovered": [1, 80, 0.002, 0.067], "recovered_physics_only": [1, 80, 0.002, 0.067], "recovered_by_type": {"phys_composite_potential": "1/40"}},
+     "training_terms_ic": {"exact_canonical": [7, 80], "skeleton_match": [73, 80, 0.83, 0.957], "recovered": [71, 80, 0.8, 0.94], "recovered_physics_only": [71, 80, 0.8, 0.94], "recovered_by_type": {"phys_composite_field": "40/40", "phys_composite_potential": "31/40"}},
+     "paired_mcnemar_recovered": {
+      "model_selected vs model": {"n": 80, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_selected vs nearest_neighbour": {"n": 80, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_selected vs sparse_regression_ic": {"n": 80, "only_first": 0, "only_second": 71, "p": 8.47e-22},
+      "model_recombined vs model_selected": {"n": 80, "only_first": 65, "only_second": 0, "p": 5.42e-20},
+      "model_recombined vs sparse_regression_ic": {"n": 80, "only_first": 1, "only_second": 7, "p": 0.0703},
+      "model_selected vs training_structures_ic": {"n": 80, "only_first": 0, "only_second": 1, "p": 1.0},
+      "model_recombined vs training_terms_ic": {"n": 80, "only_first": 1, "only_second": 7, "p": 0.0703}
+     }
+    }
+   },
+   "test_all_records": {
+    "test_unseen_constants": {
+     "model": {
+      "exact_canonical": [0, 680],
+      "skeleton_match": [424, 680, 0.587, 0.659],
+      "recovered": [390, 680, 0.536, 0.61],
+      "recovered_physics_only": [318, 560, 0.527, 0.608],
+      "recovered_by_type": {"explicit_1d": "16/40", "implicit_2d": "25/40", "phys_advection_diffusion": "27/40", "phys_allen_cahn": "40/40", "phys_burgers": "25/40", "phys_composite_field": "6/40", "phys_composite_potential": "13/40", "phys_damped_wave": "1/40", "phys_double_well": "31/40", "phys_duffing": "30/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "36/40", "phys_heat_decay": "33/40", "phys_pendulum": "36/40", "symbolic_diff": "31/40"}
+     },
+     "model_reranked": {"exact_canonical": [0, 680], "skeleton_match": [425, 680, 0.588, 0.661], "recovered": [395, 680, 0.543, 0.617]},
+     "model_selected": {
+      "exact_canonical": [0, 680],
+      "skeleton_match": [633, 680, 0.909, 0.948],
+      "recovered": [607, 680, 0.867, 0.914],
+      "recovered_physics_only": [511, 560, 0.886, 0.933],
+      "recovered_by_type": {"explicit_1d": "25/40", "implicit_2d": "33/40", "phys_advection_diffusion": "40/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_composite_field": "26/40", "phys_composite_potential": "26/40", "phys_damped_wave": "40/40", "phys_double_well": "31/40", "phys_duffing": "34/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "39/40", "phys_heat": "39/40", "phys_heat_decay": "39/40", "phys_pendulum": "37/40", "phys_wave": "40/40", "symbolic_diff": "38/40"}
+     },
+     "model_recombined": {
+      "exact_canonical": [62, 680],
+      "skeleton_match": [629, 680, 0.903, 0.942],
+      "recovered": [604, 680, 0.862, 0.91],
+      "recovered_physics_only": [508, 560, 0.88, 0.928],
+      "recovered_by_type": {"explicit_1d": "25/40", "implicit_2d": "33/40", "phys_advection_diffusion": "38/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_composite_field": "33/40", "phys_composite_potential": "17/40", "phys_damped_wave": "40/40", "phys_double_well": "31/40", "phys_duffing": "33/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "39/40", "phys_heat": "39/40", "phys_heat_decay": "40/40", "phys_pendulum": "38/40", "phys_wave": "40/40", "symbolic_diff": "38/40"}
+     },
+     "nearest_neighbour": {"exact_canonical": [0, 680], "skeleton_match": [397, 680, 0.546, 0.62], "recovered": [369, 680, 0.505, 0.58]},
+     "sparse_regression_ic": {"exact_canonical": [62, 560], "skeleton_match": [489, 560, 0.843, 0.898], "recovered": [486, 560, 0.837, 0.893], "recovered_physics_only": [486, 560, 0.837, 0.893], "recovered_by_type": {"phys_advection_diffusion": "40/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_composite_field": "40/40", "phys_composite_potential": "16/40", "phys_damped_wave": "40/40", "phys_double_well": "18/40", "phys_duffing": "16/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "38/40", "phys_heat": "40/40", "phys_heat_decay": "40/40", "phys_pendulum": "38/40", "phys_wave": "40/40"}},
+     "training_structures_ic": {"exact_canonical": [67, 560], "skeleton_match": [514, 560, 0.892, 0.938], "recovered": [507, 560, 0.878, 0.927], "recovered_physics_only": [507, 560, 0.878, 0.927], "recovered_by_type": {"phys_advection_diffusion": "39/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_composite_field": "40/40", "phys_composite_potential": "29/40", "phys_damped_wave": "40/40", "phys_double_well": "18/40", "phys_duffing": "25/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "38/40", "phys_heat": "40/40", "phys_heat_decay": "40/40", "phys_pendulum": "38/40", "phys_wave": "40/40"}},
+     "training_terms_ic": {"exact_canonical": [62, 560], "skeleton_match": [488, 560, 0.841, 0.897], "recovered": [485, 560, 0.835, 0.892], "recovered_physics_only": [485, 560, 0.835, 0.892], "recovered_by_type": {"phys_advection_diffusion": "39/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_composite_field": "40/40", "phys_composite_potential": "16/40", "phys_damped_wave": "40/40", "phys_double_well": "18/40", "phys_duffing": "16/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "38/40", "phys_heat": "40/40", "phys_heat_decay": "40/40", "phys_pendulum": "38/40", "phys_wave": "40/40"}},
+     "paired_mcnemar_recovered": {
+      "model_selected vs model": {"n": 680, "only_first": 217, "only_second": 0, "p": 9.5e-66},
+      "model_selected vs nearest_neighbour": {"n": 680, "only_first": 257, "only_second": 19, "p": 1.85e-54},
+      "model_selected vs sparse_regression_ic": {"n": 560, "only_first": 44, "only_second": 19, "p": 0.00223},
+      "model_recombined vs model_selected": {"n": 680, "only_first": 11, "only_second": 14, "p": 0.69},
+      "model_recombined vs sparse_regression_ic": {"n": 560, "only_first": 33, "only_second": 11, "p": 0.00126},
+      "model_selected vs training_structures_ic": {"n": 560, "only_first": 26, "only_second": 22, "p": 0.665},
+      "model_recombined vs training_terms_ic": {"n": 560, "only_first": 33, "only_second": 10, "p": 0.000606}
+     }
+    },
+    "test_unseen_family": {
+     "model": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "model_reranked": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023]},
+     "model_selected": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "model_recombined": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "nearest_neighbour": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023]},
+     "sparse_regression_ic": {"exact_canonical": [8, 80], "skeleton_match": [77, 80, 0.895, 0.987], "recovered": [75, 80, 0.862, 0.973], "recovered_physics_only": [75, 80, 0.862, 0.973], "recovered_by_type": {"phys_kdv": "40/40", "phys_kepler_radial": "35/40"}},
+     "training_structures_ic": {"exact_canonical": [0, 80], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "training_terms_ic": {"exact_canonical": [0, 80], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "paired_mcnemar_recovered": {
+      "model_selected vs model": {"n": 160, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_selected vs nearest_neighbour": {"n": 160, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_selected vs sparse_regression_ic": {"n": 80, "only_first": 0, "only_second": 75, "p": 5.29e-23},
+      "model_recombined vs model_selected": {"n": 160, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_recombined vs sparse_regression_ic": {"n": 80, "only_first": 0, "only_second": 75, "p": 5.29e-23},
+      "model_selected vs training_structures_ic": {"n": 80, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_recombined vs training_terms_ic": {"n": 80, "only_first": 0, "only_second": 0, "p": 1.0}
+     }
+    },
+    "test_unseen_skeleton": {
+     "model": {"exact_canonical": [0, 280], "skeleton_match": [0, 280, 0.0, 0.014], "recovered": [0, 280, 0.0, 0.014], "recovered_physics_only": [0, 160, 0.0, 0.023]},
+     "model_reranked": {"exact_canonical": [0, 280], "skeleton_match": [0, 280, 0.0, 0.014], "recovered": [0, 280, 0.0, 0.014]},
+     "model_selected": {"exact_canonical": [0, 280], "skeleton_match": [0, 280, 0.0, 0.014], "recovered": [0, 280, 0.0, 0.014], "recovered_physics_only": [0, 160, 0.0, 0.023]},
+     "model_recombined": {"exact_canonical": [13, 280], "skeleton_match": [117, 280, 0.362, 0.476], "recovered": [113, 280, 0.348, 0.462], "recovered_physics_only": [113, 160, 0.632, 0.771], "recovered_by_type": {"phys_composite_field": "34/40", "phys_composite_potential": "31/40", "phys_klein_gordon": "29/40", "phys_pendulum_spring": "19/40"}},
+     "nearest_neighbour": {"exact_canonical": [0, 280], "skeleton_match": [0, 280, 0.0, 0.014], "recovered": [0, 280, 0.0, 0.014]},
+     "sparse_regression_ic": {"exact_canonical": [17, 160], "skeleton_match": [127, 160, 0.725, 0.849], "recovered": [125, 160, 0.711, 0.838], "recovered_physics_only": [125, 160, 0.711, 0.838], "recovered_by_type": {"phys_composite_field": "40/40", "phys_composite_potential": "31/40", "phys_klein_gordon": "40/40", "phys_pendulum_spring": "14/40"}},
+     "training_structures_ic": {"exact_canonical": [1, 160], "skeleton_match": [1, 160, 0.001, 0.035], "recovered": [1, 160, 0.001, 0.035], "recovered_physics_only": [1, 160, 0.001, 0.035], "recovered_by_type": {"phys_composite_potential": "1/40"}},
+     "training_terms_ic": {"exact_canonical": [17, 160], "skeleton_match": [128, 160, 0.731, 0.855], "recovered": [125, 160, 0.711, 0.838], "recovered_physics_only": [125, 160, 0.711, 0.838], "recovered_by_type": {"phys_composite_field": "40/40", "phys_composite_potential": "31/40", "phys_klein_gordon": "40/40", "phys_pendulum_spring": "14/40"}},
+     "paired_mcnemar_recovered": {
+      "model_selected vs model": {"n": 280, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_selected vs nearest_neighbour": {"n": 280, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_selected vs sparse_regression_ic": {"n": 160, "only_first": 0, "only_second": 125, "p": 4.7e-38},
+      "model_recombined vs model_selected": {"n": 280, "only_first": 113, "only_second": 0, "p": 1.93e-34},
+      "model_recombined vs sparse_regression_ic": {"n": 160, "only_first": 10, "only_second": 22, "p": 0.0501},
+      "model_selected vs training_structures_ic": {"n": 160, "only_first": 0, "only_second": 1, "p": 1.0},
+      "model_recombined vs training_terms_ic": {"n": 160, "only_first": 10, "only_second": 22, "p": 0.0501}
+     }
+    }
+   }
+  },
+  "cpu_composite_repeat": {
+   "what": "cpu_composite trained again with the same configuration and seed; only the order of the dropout draws differs, so it shows the spread between runs",
+   "checkpoint_sha256": "bedabacbdf07a08bffbbdab86fddc88593dba021b9d91a2ea65f3ba0b4147b73",
+   "step": 3000,
+   "best_val_loss": 0.7588,
+   "val_token_accuracy": 0.8031,
+   "split_counts": {"test_unseen_constants": 1574, "test_unseen_family": 3977, "test_unseen_skeleton": 5627, "train": 30271, "val": 1598},
+   "corpus_sha256": "f3820b12f6bcbd6a5a901a1d39cd9cbe4af858c085be629d86bab526f30181c9",
+   "cartesian_sr_bench_from_observations": {"problems": 24, "targets_in_training": 1, "model": 5, "model_selected": 8, "model_recombined": 9, "model_selected_ids": ["imp_07_trig_contour", "imp_08_hyperbolic_sine_web", "law_01_heat_pde", "law_02_wave_pde", "law_03_burgers_pde", "law_05_pendulum_hamiltonian", "law_06_harmonic_hamiltonian", "law_07_duffing_hamiltonian"]},
+   "test_same_records_as_cpu_small": {
+    "test_unseen_constants": {
+     "model": {"exact_canonical": [0, 600], "skeleton_match": [394, 600, 0.618, 0.694], "recovered": [359, 600, 0.559, 0.637], "recovered_physics_only": [295, 480, 0.57, 0.657], "recovered_by_type": {"explicit_1d": "15/40", "implicit_2d": "22/40", "phys_advection_diffusion": "31/40", "phys_allen_cahn": "37/40", "phys_burgers": "21/40", "phys_damped_wave": "6/40", "phys_double_well": "31/40", "phys_duffing": "28/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "34/40", "phys_heat_decay": "33/40", "phys_pendulum": "34/40", "symbolic_diff": "27/40"}},
+     "model_reranked": {"exact_canonical": [0, 600], "skeleton_match": [395, 600, 0.619, 0.695], "recovered": [364, 600, 0.567, 0.645]},
+     "model_selected": {"exact_canonical": [0, 600], "skeleton_match": [581, 600, 0.951, 0.98], "recovered": [558, 600, 0.907, 0.948], "recovered_physics_only": [458, 480, 0.932, 0.97], "recovered_by_type": {"explicit_1d": "29/40", "implicit_2d": "36/40", "phys_advection_diffusion": "39/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_damped_wave": "40/40", "phys_double_well": "31/40", "phys_duffing": "34/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "39/40", "phys_heat": "39/40", "phys_heat_decay": "39/40", "phys_pendulum": "37/40", "phys_wave": "40/40", "symbolic_diff": "35/40"}},
+     "model_recombined": {"exact_canonical": [55, 600], "skeleton_match": [578, 600, 0.945, 0.976], "recovered": [556, 600, 0.903, 0.945], "recovered_physics_only": [456, 480, 0.927, 0.966], "recovered_by_type": {"explicit_1d": "29/40", "implicit_2d": "36/40", "phys_advection_diffusion": "39/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_damped_wave": "40/40", "phys_double_well": "31/40", "phys_duffing": "33/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "38/40", "phys_heat": "39/40", "phys_heat_decay": "39/40", "phys_pendulum": "37/40", "phys_wave": "40/40", "symbolic_diff": "35/40"}},
+     "nearest_neighbour": {"exact_canonical": [0, 600], "skeleton_match": [376, 600, 0.587, 0.664], "recovered": [351, 600, 0.545, 0.624]},
+     "sparse_regression_ic": {"exact_canonical": [55, 480], "skeleton_match": [432, 480, 0.87, 0.924], "recovered": [430, 480, 0.865, 0.92], "recovered_physics_only": [430, 480, 0.865, 0.92], "recovered_by_type": {"phys_advection_diffusion": "40/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_damped_wave": "40/40", "phys_double_well": "18/40", "phys_duffing": "16/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "38/40", "phys_heat": "40/40", "phys_heat_decay": "40/40", "phys_pendulum": "38/40", "phys_wave": "40/40"}},
+     "training_structures_ic": {"exact_canonical": [55, 480], "skeleton_match": [443, 480, 0.896, 0.944], "recovered": [438, 480, 0.884, 0.935], "recovered_physics_only": [438, 480, 0.884, 0.935], "recovered_by_type": {"phys_advection_diffusion": "39/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_damped_wave": "40/40", "phys_double_well": "18/40", "phys_duffing": "25/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "38/40", "phys_heat": "40/40", "phys_heat_decay": "40/40", "phys_pendulum": "38/40", "phys_wave": "40/40"}},
+     "training_terms_ic": {"exact_canonical": [55, 480], "skeleton_match": [431, 480, 0.868, 0.922], "recovered": [429, 480, 0.863, 0.918], "recovered_physics_only": [429, 480, 0.863, 0.918], "recovered_by_type": {"phys_advection_diffusion": "39/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_damped_wave": "40/40", "phys_double_well": "18/40", "phys_duffing": "16/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "38/40", "phys_heat": "40/40", "phys_heat_decay": "40/40", "phys_pendulum": "38/40", "phys_wave": "40/40"}},
+     "paired_mcnemar_recovered": {
+      "model_selected vs model": {"n": 600, "only_first": 200, "only_second": 1, "p": 1.26e-58},
+      "model_selected vs nearest_neighbour": {"n": 600, "only_first": 221, "only_second": 14, "p": 4.68e-49},
+      "model_selected vs sparse_regression_ic": {"n": 480, "only_first": 32, "only_second": 4, "p": 1.94e-06},
+      "model_recombined vs model_selected": {"n": 600, "only_first": 0, "only_second": 2, "p": 0.5},
+      "model_recombined vs sparse_regression_ic": {"n": 480, "only_first": 31, "only_second": 5, "p": 1.29e-05},
+      "model_selected vs training_structures_ic": {"n": 480, "only_first": 23, "only_second": 3, "p": 8.8e-05},
+      "model_recombined vs training_terms_ic": {"n": 480, "only_first": 31, "only_second": 4, "p": 3.47e-06}
+     }
+    },
+    "test_unseen_family": {
+     "model": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "model_reranked": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023]},
+     "model_selected": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "model_recombined": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "nearest_neighbour": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023]},
+     "sparse_regression_ic": {"exact_canonical": [8, 80], "skeleton_match": [77, 80, 0.895, 0.987], "recovered": [75, 80, 0.862, 0.973], "recovered_physics_only": [75, 80, 0.862, 0.973], "recovered_by_type": {"phys_kdv": "40/40", "phys_kepler_radial": "35/40"}},
+     "training_structures_ic": {"exact_canonical": [0, 80], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "training_terms_ic": {"exact_canonical": [0, 80], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "paired_mcnemar_recovered": {
+      "model_selected vs model": {"n": 160, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_selected vs nearest_neighbour": {"n": 160, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_selected vs sparse_regression_ic": {"n": 80, "only_first": 0, "only_second": 75, "p": 5.29e-23},
+      "model_recombined vs model_selected": {"n": 160, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_recombined vs sparse_regression_ic": {"n": 80, "only_first": 0, "only_second": 75, "p": 5.29e-23},
+      "model_selected vs training_structures_ic": {"n": 80, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_recombined vs training_terms_ic": {"n": 80, "only_first": 0, "only_second": 0, "p": 1.0}
+     }
+    },
+    "test_unseen_skeleton": {
+     "model": {"exact_canonical": [0, 200], "skeleton_match": [8, 200, 0.02, 0.077], "recovered": [7, 200, 0.017, 0.07], "recovered_physics_only": [0, 80, 0.0, 0.046], "recovered_by_type": {"symbolic_diff": "7/40"}},
+     "model_reranked": {"exact_canonical": [0, 200], "skeleton_match": [7, 200, 0.017, 0.07], "recovered": [7, 200, 0.017, 0.07]},
+     "model_selected": {"exact_canonical": [0, 200], "skeleton_match": [11, 200, 0.031, 0.096], "recovered": [8, 200, 0.02, 0.077], "recovered_physics_only": [0, 80, 0.0, 0.046], "recovered_by_type": {"implicit_2d": "1/40", "symbolic_diff": "7/40"}},
+     "model_recombined": {"exact_canonical": [8, 200], "skeleton_match": [73, 200, 0.301, 0.434], "recovered": [68, 200, 0.278, 0.408], "recovered_physics_only": [60, 80, 0.645, 0.832], "recovered_by_type": {"implicit_2d": "1/40", "phys_klein_gordon": "35/40", "phys_pendulum_spring": "25/40", "symbolic_diff": "7/40"}},
+     "nearest_neighbour": {"exact_canonical": [0, 200], "skeleton_match": [0, 200, 0.0, 0.019], "recovered": [0, 200, 0.0, 0.019]},
+     "sparse_regression_ic": {"exact_canonical": [10, 80], "skeleton_match": [54, 80, 0.566, 0.768], "recovered": [54, 80, 0.566, 0.768], "recovered_physics_only": [54, 80, 0.566, 0.768], "recovered_by_type": {"phys_klein_gordon": "40/40", "phys_pendulum_spring": "14/40"}},
+     "training_structures_ic": {"exact_canonical": [0, 80], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "training_terms_ic": {"exact_canonical": [10, 80], "skeleton_match": [55, 80, 0.579, 0.778], "recovered": [54, 80, 0.566, 0.768], "recovered_physics_only": [54, 80, 0.566, 0.768], "recovered_by_type": {"phys_klein_gordon": "40/40", "phys_pendulum_spring": "14/40"}},
+     "paired_mcnemar_recovered": {
+      "model_selected vs model": {"n": 200, "only_first": 1, "only_second": 0, "p": 1.0},
+      "model_selected vs nearest_neighbour": {"n": 200, "only_first": 8, "only_second": 0, "p": 0.00781},
+      "model_selected vs sparse_regression_ic": {"n": 80, "only_first": 0, "only_second": 54, "p": 1.11e-16},
+      "model_recombined vs model_selected": {"n": 200, "only_first": 60, "only_second": 0, "p": 1.73e-18},
+      "model_recombined vs sparse_regression_ic": {"n": 80, "only_first": 13, "only_second": 7, "p": 0.263},
+      "model_selected vs training_structures_ic": {"n": 80, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_recombined vs training_terms_ic": {"n": 80, "only_first": 13, "only_second": 7, "p": 0.263}
+     }
+    }
+   },
+   "test_composite_records": {
+    "test_unseen_constants": {
+     "model": {"exact_canonical": [0, 80], "skeleton_match": [26, 80, 0.232, 0.434], "recovered": [24, 80, 0.211, 0.408], "recovered_physics_only": [24, 80, 0.211, 0.408], "recovered_by_type": {"phys_composite_field": "5/40", "phys_composite_potential": "19/40"}},
+     "model_reranked": {"exact_canonical": [0, 80], "skeleton_match": [26, 80, 0.232, 0.434], "recovered": [24, 80, 0.211, 0.408]},
+     "model_selected": {"exact_canonical": [0, 80], "skeleton_match": [58, 80, 0.619, 0.811], "recovered": [56, 80, 0.592, 0.789], "recovered_physics_only": [56, 80, 0.592, 0.789], "recovered_by_type": {"phys_composite_field": "29/40", "phys_composite_potential": "27/40"}},
+     "model_recombined": {"exact_canonical": [7, 80], "skeleton_match": [53, 80, 0.554, 0.757], "recovered": [51, 80, 0.528, 0.734], "recovered_physics_only": [51, 80, 0.528, 0.734], "recovered_by_type": {"phys_composite_field": "35/40", "phys_composite_potential": "16/40"}},
+     "nearest_neighbour": {"exact_canonical": [0, 80], "skeleton_match": [21, 80, 0.179, 0.368], "recovered": [18, 80, 0.147, 0.328]},
+     "sparse_regression_ic": {"exact_canonical": [7, 80], "skeleton_match": [57, 80, 0.605, 0.8], "recovered": [56, 80, 0.592, 0.789], "recovered_physics_only": [56, 80, 0.592, 0.789], "recovered_by_type": {"phys_composite_field": "40/40", "phys_composite_potential": "16/40"}},
+     "training_structures_ic": {"exact_canonical": [12, 80], "skeleton_match": [71, 80, 0.8, 0.94], "recovered": [69, 80, 0.77, 0.921], "recovered_physics_only": [69, 80, 0.77, 0.921], "recovered_by_type": {"phys_composite_field": "40/40", "phys_composite_potential": "29/40"}},
+     "training_terms_ic": {"exact_canonical": [7, 80], "skeleton_match": [57, 80, 0.605, 0.8], "recovered": [56, 80, 0.592, 0.789], "recovered_physics_only": [56, 80, 0.592, 0.789], "recovered_by_type": {"phys_composite_field": "40/40", "phys_composite_potential": "16/40"}},
+     "paired_mcnemar_recovered": {
+      "model_selected vs model": {"n": 80, "only_first": 34, "only_second": 2, "p": 1.94e-08},
+      "model_selected vs nearest_neighbour": {"n": 80, "only_first": 40, "only_second": 2, "p": 4.11e-10},
+      "model_selected vs sparse_regression_ic": {"n": 80, "only_first": 13, "only_second": 13, "p": 1.0},
+      "model_recombined vs model_selected": {"n": 80, "only_first": 8, "only_second": 13, "p": 0.383},
+      "model_recombined vs sparse_regression_ic": {"n": 80, "only_first": 1, "only_second": 6, "p": 0.125},
+      "model_selected vs training_structures_ic": {"n": 80, "only_first": 2, "only_second": 15, "p": 0.00235},
+      "model_recombined vs training_terms_ic": {"n": 80, "only_first": 1, "only_second": 6, "p": 0.125}
+     }
+    },
+    "test_unseen_skeleton": {
+     "model": {"exact_canonical": [0, 80], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "model_reranked": {"exact_canonical": [0, 80], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046]},
+     "model_selected": {"exact_canonical": [0, 80], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "model_recombined": {"exact_canonical": [7, 80], "skeleton_match": [68, 80, 0.756, 0.912], "recovered": [66, 80, 0.727, 0.893], "recovered_physics_only": [66, 80, 0.727, 0.893], "recovered_by_type": {"phys_composite_field": "34/40", "phys_composite_potential": "32/40"}},
+     "nearest_neighbour": {"exact_canonical": [0, 80], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046]},
+     "sparse_regression_ic": {"exact_canonical": [7, 80], "skeleton_match": [73, 80, 0.83, 0.957], "recovered": [71, 80, 0.8, 0.94], "recovered_physics_only": [71, 80, 0.8, 0.94], "recovered_by_type": {"phys_composite_field": "40/40", "phys_composite_potential": "31/40"}},
+     "training_structures_ic": {"exact_canonical": [1, 80], "skeleton_match": [1, 80, 0.002, 0.067], "recovered": [1, 80, 0.002, 0.067], "recovered_physics_only": [1, 80, 0.002, 0.067], "recovered_by_type": {"phys_composite_potential": "1/40"}},
+     "training_terms_ic": {"exact_canonical": [7, 80], "skeleton_match": [73, 80, 0.83, 0.957], "recovered": [71, 80, 0.8, 0.94], "recovered_physics_only": [71, 80, 0.8, 0.94], "recovered_by_type": {"phys_composite_field": "40/40", "phys_composite_potential": "31/40"}},
+     "paired_mcnemar_recovered": {
+      "model_selected vs model": {"n": 80, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_selected vs nearest_neighbour": {"n": 80, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_selected vs sparse_regression_ic": {"n": 80, "only_first": 0, "only_second": 71, "p": 8.47e-22},
+      "model_recombined vs model_selected": {"n": 80, "only_first": 66, "only_second": 0, "p": 2.71e-20},
+      "model_recombined vs sparse_regression_ic": {"n": 80, "only_first": 1, "only_second": 6, "p": 0.125},
+      "model_selected vs training_structures_ic": {"n": 80, "only_first": 0, "only_second": 1, "p": 1.0},
+      "model_recombined vs training_terms_ic": {"n": 80, "only_first": 1, "only_second": 6, "p": 0.125}
+     }
+    }
+   },
+   "test_all_records": {
+    "test_unseen_constants": {
+     "model": {
+      "exact_canonical": [0, 680],
+      "skeleton_match": [420, 680, 0.581, 0.653],
+      "recovered": [383, 680, 0.526, 0.6],
+      "recovered_physics_only": [319, 560, 0.528, 0.61],
+      "recovered_by_type": {"explicit_1d": "15/40", "implicit_2d": "22/40", "phys_advection_diffusion": "31/40", "phys_allen_cahn": "37/40", "phys_burgers": "21/40", "phys_composite_field": "5/40", "phys_composite_potential": "19/40", "phys_damped_wave": "6/40", "phys_double_well": "31/40", "phys_duffing": "28/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "34/40", "phys_heat_decay": "33/40", "phys_pendulum": "34/40", "symbolic_diff": "27/40"}
+     },
+     "model_reranked": {"exact_canonical": [0, 680], "skeleton_match": [421, 680, 0.582, 0.655], "recovered": [388, 680, 0.533, 0.607]},
+     "model_selected": {
+      "exact_canonical": [0, 680],
+      "skeleton_match": [639, 680, 0.919, 0.955],
+      "recovered": [614, 680, 0.878, 0.923],
+      "recovered_physics_only": [514, 560, 0.892, 0.938],
+      "recovered_by_type": {"explicit_1d": "29/40", "implicit_2d": "36/40", "phys_advection_diffusion": "39/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_composite_field": "29/40", "phys_composite_potential": "27/40", "phys_damped_wave": "40/40", "phys_double_well": "31/40", "phys_duffing": "34/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "39/40", "phys_heat": "39/40", "phys_heat_decay": "39/40", "phys_pendulum": "37/40", "phys_wave": "40/40", "symbolic_diff": "35/40"}
+     },
+     "model_recombined": {
+      "exact_canonical": [62, 680],
+      "skeleton_match": [631, 680, 0.906, 0.945],
+      "recovered": [607, 680, 0.867, 0.914],
+      "recovered_physics_only": [507, 560, 0.878, 0.927],
+      "recovered_by_type": {"explicit_1d": "29/40", "implicit_2d": "36/40", "phys_advection_diffusion": "39/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_composite_field": "35/40", "phys_composite_potential": "16/40", "phys_damped_wave": "40/40", "phys_double_well": "31/40", "phys_duffing": "33/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "38/40", "phys_heat": "39/40", "phys_heat_decay": "39/40", "phys_pendulum": "37/40", "phys_wave": "40/40", "symbolic_diff": "35/40"}
+     },
+     "nearest_neighbour": {"exact_canonical": [0, 680], "skeleton_match": [397, 680, 0.546, 0.62], "recovered": [369, 680, 0.505, 0.58]},
+     "sparse_regression_ic": {"exact_canonical": [62, 560], "skeleton_match": [489, 560, 0.843, 0.898], "recovered": [486, 560, 0.837, 0.893], "recovered_physics_only": [486, 560, 0.837, 0.893], "recovered_by_type": {"phys_advection_diffusion": "40/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_composite_field": "40/40", "phys_composite_potential": "16/40", "phys_damped_wave": "40/40", "phys_double_well": "18/40", "phys_duffing": "16/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "38/40", "phys_heat": "40/40", "phys_heat_decay": "40/40", "phys_pendulum": "38/40", "phys_wave": "40/40"}},
+     "training_structures_ic": {"exact_canonical": [67, 560], "skeleton_match": [514, 560, 0.892, 0.938], "recovered": [507, 560, 0.878, 0.927], "recovered_physics_only": [507, 560, 0.878, 0.927], "recovered_by_type": {"phys_advection_diffusion": "39/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_composite_field": "40/40", "phys_composite_potential": "29/40", "phys_damped_wave": "40/40", "phys_double_well": "18/40", "phys_duffing": "25/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "38/40", "phys_heat": "40/40", "phys_heat_decay": "40/40", "phys_pendulum": "38/40", "phys_wave": "40/40"}},
+     "training_terms_ic": {"exact_canonical": [62, 560], "skeleton_match": [488, 560, 0.841, 0.897], "recovered": [485, 560, 0.835, 0.892], "recovered_physics_only": [485, 560, 0.835, 0.892], "recovered_by_type": {"phys_advection_diffusion": "39/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_composite_field": "40/40", "phys_composite_potential": "16/40", "phys_damped_wave": "40/40", "phys_double_well": "18/40", "phys_duffing": "16/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "38/40", "phys_heat": "40/40", "phys_heat_decay": "40/40", "phys_pendulum": "38/40", "phys_wave": "40/40"}},
+     "paired_mcnemar_recovered": {
+      "model_selected vs model": {"n": 680, "only_first": 234, "only_second": 3, "p": 2.01e-65},
+      "model_selected vs nearest_neighbour": {"n": 680, "only_first": 261, "only_second": 16, "p": 3.24e-58},
+      "model_selected vs sparse_regression_ic": {"n": 560, "only_first": 45, "only_second": 17, "p": 0.000497},
+      "model_recombined vs model_selected": {"n": 680, "only_first": 8, "only_second": 15, "p": 0.21},
+      "model_recombined vs sparse_regression_ic": {"n": 560, "only_first": 32, "only_second": 11, "p": 0.00191},
+      "model_selected vs training_structures_ic": {"n": 560, "only_first": 25, "only_second": 18, "p": 0.36},
+      "model_recombined vs training_terms_ic": {"n": 560, "only_first": 32, "only_second": 10, "p": 0.000941}
+     }
+    },
+    "test_unseen_family": {
+     "model": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "model_reranked": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023]},
+     "model_selected": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "model_recombined": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "nearest_neighbour": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023]},
+     "sparse_regression_ic": {"exact_canonical": [8, 80], "skeleton_match": [77, 80, 0.895, 0.987], "recovered": [75, 80, 0.862, 0.973], "recovered_physics_only": [75, 80, 0.862, 0.973], "recovered_by_type": {"phys_kdv": "40/40", "phys_kepler_radial": "35/40"}},
+     "training_structures_ic": {"exact_canonical": [0, 80], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "training_terms_ic": {"exact_canonical": [0, 80], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "paired_mcnemar_recovered": {
+      "model_selected vs model": {"n": 160, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_selected vs nearest_neighbour": {"n": 160, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_selected vs sparse_regression_ic": {"n": 80, "only_first": 0, "only_second": 75, "p": 5.29e-23},
+      "model_recombined vs model_selected": {"n": 160, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_recombined vs sparse_regression_ic": {"n": 80, "only_first": 0, "only_second": 75, "p": 5.29e-23},
+      "model_selected vs training_structures_ic": {"n": 80, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_recombined vs training_terms_ic": {"n": 80, "only_first": 0, "only_second": 0, "p": 1.0}
+     }
+    },
+    "test_unseen_skeleton": {
+     "model": {"exact_canonical": [0, 280], "skeleton_match": [8, 280, 0.015, 0.055], "recovered": [7, 280, 0.012, 0.051], "recovered_physics_only": [0, 160, 0.0, 0.023], "recovered_by_type": {"symbolic_diff": "7/40"}},
+     "model_reranked": {"exact_canonical": [0, 280], "skeleton_match": [7, 280, 0.012, 0.051], "recovered": [7, 280, 0.012, 0.051]},
+     "model_selected": {"exact_canonical": [0, 280], "skeleton_match": [11, 280, 0.022, 0.069], "recovered": [8, 280, 0.015, 0.055], "recovered_physics_only": [0, 160, 0.0, 0.023], "recovered_by_type": {"implicit_2d": "1/40", "symbolic_diff": "7/40"}},
+     "model_recombined": {"exact_canonical": [15, 280], "skeleton_match": [141, 280, 0.445, 0.562], "recovered": [134, 280, 0.421, 0.537], "recovered_physics_only": [126, 160, 0.718, 0.844], "recovered_by_type": {"implicit_2d": "1/40", "phys_composite_field": "34/40", "phys_composite_potential": "32/40", "phys_klein_gordon": "35/40", "phys_pendulum_spring": "25/40", "symbolic_diff": "7/40"}},
+     "nearest_neighbour": {"exact_canonical": [0, 280], "skeleton_match": [0, 280, 0.0, 0.014], "recovered": [0, 280, 0.0, 0.014]},
+     "sparse_regression_ic": {"exact_canonical": [17, 160], "skeleton_match": [127, 160, 0.725, 0.849], "recovered": [125, 160, 0.711, 0.838], "recovered_physics_only": [125, 160, 0.711, 0.838], "recovered_by_type": {"phys_composite_field": "40/40", "phys_composite_potential": "31/40", "phys_klein_gordon": "40/40", "phys_pendulum_spring": "14/40"}},
+     "training_structures_ic": {"exact_canonical": [1, 160], "skeleton_match": [1, 160, 0.001, 0.035], "recovered": [1, 160, 0.001, 0.035], "recovered_physics_only": [1, 160, 0.001, 0.035], "recovered_by_type": {"phys_composite_potential": "1/40"}},
+     "training_terms_ic": {"exact_canonical": [17, 160], "skeleton_match": [128, 160, 0.731, 0.855], "recovered": [125, 160, 0.711, 0.838], "recovered_physics_only": [125, 160, 0.711, 0.838], "recovered_by_type": {"phys_composite_field": "40/40", "phys_composite_potential": "31/40", "phys_klein_gordon": "40/40", "phys_pendulum_spring": "14/40"}},
+     "paired_mcnemar_recovered": {
+      "model_selected vs model": {"n": 280, "only_first": 1, "only_second": 0, "p": 1.0},
+      "model_selected vs nearest_neighbour": {"n": 280, "only_first": 8, "only_second": 0, "p": 0.00781},
+      "model_selected vs sparse_regression_ic": {"n": 160, "only_first": 0, "only_second": 125, "p": 4.7e-38},
+      "model_recombined vs model_selected": {"n": 280, "only_first": 126, "only_second": 0, "p": 2.35e-38},
+      "model_recombined vs sparse_regression_ic": {"n": 160, "only_first": 14, "only_second": 13, "p": 1.0},
+      "model_selected vs training_structures_ic": {"n": 160, "only_first": 0, "only_second": 1, "p": 1.0},
+      "model_recombined vs training_terms_ic": {"n": 160, "only_first": 14, "only_second": 13, "p": 1.0}
+     }
+    }
+   }
+  }
+ },
+ "composite_runs_with_rules_tuned_on_their_own_validation_tier": {
+  "note": "exploratory: the same test records had been scored with the rules of cpu_small before",
+  "cpu_composite": {
+   "selection_rules": {"select": {"beam_size": 8, "kappa": 3.0, "lam": 1.0, "floor": 1e-09}, "recombine": {"beam_size": 8, "kappa": 3.0, "lam": 1.0, "floor": 1e-09}, "library": {"beam_size": 8, "kappa": 8.0, "lam": 0.0, "floor": 1e-09}, "known": {"beam_size": 8, "kappa": 5.0, "lam": 0.0, "floor": 1e-09}, "terms": {"beam_size": 8, "kappa": 5.0, "lam": 0.0, "floor": 1e-09}},
+   "test_same_records_as_cpu_small": {
+    "test_unseen_constants": {
+     "model": {"exact_canonical": [0, 600], "skeleton_match": [403, 600, 0.633, 0.708], "recovered": [371, 600, 0.579, 0.656], "recovered_physics_only": [299, 480, 0.579, 0.665], "recovered_by_type": {"explicit_1d": "16/40", "implicit_2d": "25/40", "phys_advection_diffusion": "27/40", "phys_allen_cahn": "40/40", "phys_burgers": "25/40", "phys_damped_wave": "1/40", "phys_double_well": "31/40", "phys_duffing": "30/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "36/40", "phys_heat_decay": "33/40", "phys_pendulum": "36/40", "symbolic_diff": "31/40"}},
+     "model_reranked": {"exact_canonical": [0, 600], "skeleton_match": [404, 600, 0.635, 0.71], "recovered": [376, 600, 0.587, 0.664]},
+     "model_selected": {"exact_canonical": [0, 600], "skeleton_match": [583, 600, 0.955, 0.982], "recovered": [560, 600, 0.91, 0.951], "recovered_physics_only": [460, 480, 0.937, 0.973], "recovered_by_type": {"explicit_1d": "27/40", "implicit_2d": "35/40", "phys_advection_diffusion": "40/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_damped_wave": "40/40", "phys_double_well": "31/40", "phys_duffing": "34/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "39/40", "phys_heat": "39/40", "phys_heat_decay": "40/40", "phys_pendulum": "37/40", "phys_wave": "40/40", "symbolic_diff": "38/40"}},
+     "model_recombined": {"exact_canonical": [55, 600], "skeleton_match": [581, 600, 0.951, 0.98], "recovered": [558, 600, 0.907, 0.948], "recovered_physics_only": [458, 480, 0.932, 0.97], "recovered_by_type": {"explicit_1d": "27/40", "implicit_2d": "35/40", "phys_advection_diffusion": "39/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_damped_wave": "40/40", "phys_double_well": "31/40", "phys_duffing": "33/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "39/40", "phys_heat": "39/40", "phys_heat_decay": "40/40", "phys_pendulum": "37/40", "phys_wave": "40/40", "symbolic_diff": "38/40"}},
+     "nearest_neighbour": {"exact_canonical": [0, 600], "skeleton_match": [376, 600, 0.587, 0.664], "recovered": [351, 600, 0.545, 0.624]},
+     "sparse_regression_ic": {"exact_canonical": [55, 480], "skeleton_match": [432, 480, 0.87, 0.924], "recovered": [430, 480, 0.865, 0.92], "recovered_physics_only": [430, 480, 0.865, 0.92], "recovered_by_type": {"phys_advection_diffusion": "40/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_damped_wave": "40/40", "phys_double_well": "18/40", "phys_duffing": "16/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "38/40", "phys_heat": "40/40", "phys_heat_decay": "40/40", "phys_pendulum": "38/40", "phys_wave": "40/40"}},
+     "training_structures_ic": {"exact_canonical": [55, 480], "skeleton_match": [443, 480, 0.896, 0.944], "recovered": [438, 480, 0.884, 0.935], "recovered_physics_only": [438, 480, 0.884, 0.935], "recovered_by_type": {"phys_advection_diffusion": "39/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_damped_wave": "40/40", "phys_double_well": "18/40", "phys_duffing": "25/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "38/40", "phys_heat": "40/40", "phys_heat_decay": "40/40", "phys_pendulum": "38/40", "phys_wave": "40/40"}},
+     "training_terms_ic": {"exact_canonical": [55, 480], "skeleton_match": [431, 480, 0.868, 0.922], "recovered": [429, 480, 0.863, 0.918], "recovered_physics_only": [429, 480, 0.863, 0.918], "recovered_by_type": {"phys_advection_diffusion": "39/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_damped_wave": "40/40", "phys_double_well": "18/40", "phys_duffing": "16/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "38/40", "phys_heat": "40/40", "phys_heat_decay": "40/40", "phys_pendulum": "38/40", "phys_wave": "40/40"}},
+     "paired_mcnemar_recovered": {
+      "model_selected vs model": {"n": 600, "only_first": 189, "only_second": 0, "p": 2.55e-57},
+      "model_selected vs nearest_neighbour": {"n": 600, "only_first": 223, "only_second": 14, "p": 1.32e-49},
+      "model_selected vs sparse_regression_ic": {"n": 480, "only_first": 32, "only_second": 2, "p": 6.94e-08},
+      "model_recombined vs model_selected": {"n": 600, "only_first": 0, "only_second": 2, "p": 0.5},
+      "model_recombined vs sparse_regression_ic": {"n": 480, "only_first": 31, "only_second": 3, "p": 7.66e-07},
+      "model_selected vs training_structures_ic": {"n": 480, "only_first": 24, "only_second": 2, "p": 1.05e-05},
+      "model_recombined vs training_terms_ic": {"n": 480, "only_first": 31, "only_second": 2, "p": 1.31e-07}
+     }
+    },
+    "test_unseen_family": {
+     "model": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "model_reranked": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023]},
+     "model_selected": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "model_recombined": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "nearest_neighbour": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023]},
+     "sparse_regression_ic": {"exact_canonical": [8, 80], "skeleton_match": [77, 80, 0.895, 0.987], "recovered": [75, 80, 0.862, 0.973], "recovered_physics_only": [75, 80, 0.862, 0.973], "recovered_by_type": {"phys_kdv": "40/40", "phys_kepler_radial": "35/40"}},
+     "training_structures_ic": {"exact_canonical": [0, 80], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "training_terms_ic": {"exact_canonical": [0, 80], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "paired_mcnemar_recovered": {
+      "model_selected vs model": {"n": 160, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_selected vs nearest_neighbour": {"n": 160, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_selected vs sparse_regression_ic": {"n": 80, "only_first": 0, "only_second": 75, "p": 5.29e-23},
+      "model_recombined vs model_selected": {"n": 160, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_recombined vs sparse_regression_ic": {"n": 80, "only_first": 0, "only_second": 75, "p": 5.29e-23},
+      "model_selected vs training_structures_ic": {"n": 80, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_recombined vs training_terms_ic": {"n": 80, "only_first": 0, "only_second": 0, "p": 1.0}
+     }
+    },
+    "test_unseen_skeleton": {
+     "model": {"exact_canonical": [0, 200], "skeleton_match": [0, 200, 0.0, 0.019], "recovered": [0, 200, 0.0, 0.019], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "model_reranked": {"exact_canonical": [0, 200], "skeleton_match": [0, 200, 0.0, 0.019], "recovered": [0, 200, 0.0, 0.019]},
+     "model_selected": {"exact_canonical": [0, 200], "skeleton_match": [3, 200, 0.005, 0.043], "recovered": [3, 200, 0.005, 0.043], "recovered_physics_only": [3, 80, 0.013, 0.105], "recovered_by_type": {"phys_klein_gordon": "1/40", "phys_pendulum_spring": "2/40"}},
+     "model_recombined": {"exact_canonical": [10, 200], "skeleton_match": [66, 200, 0.269, 0.398], "recovered": [64, 200, 0.259, 0.388], "recovered_physics_only": [64, 80, 0.7, 0.873], "recovered_by_type": {"phys_klein_gordon": "40/40", "phys_pendulum_spring": "24/40"}},
+     "nearest_neighbour": {"exact_canonical": [0, 200], "skeleton_match": [0, 200, 0.0, 0.019], "recovered": [0, 200, 0.0, 0.019]},
+     "sparse_regression_ic": {"exact_canonical": [10, 80], "skeleton_match": [54, 80, 0.566, 0.768], "recovered": [54, 80, 0.566, 0.768], "recovered_physics_only": [54, 80, 0.566, 0.768], "recovered_by_type": {"phys_klein_gordon": "40/40", "phys_pendulum_spring": "14/40"}},
+     "training_structures_ic": {"exact_canonical": [0, 80], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "training_terms_ic": {"exact_canonical": [10, 80], "skeleton_match": [55, 80, 0.579, 0.778], "recovered": [54, 80, 0.566, 0.768], "recovered_physics_only": [54, 80, 0.566, 0.768], "recovered_by_type": {"phys_klein_gordon": "40/40", "phys_pendulum_spring": "14/40"}},
+     "paired_mcnemar_recovered": {
+      "model_selected vs model": {"n": 200, "only_first": 3, "only_second": 0, "p": 0.25},
+      "model_selected vs nearest_neighbour": {"n": 200, "only_first": 3, "only_second": 0, "p": 0.25},
+      "model_selected vs sparse_regression_ic": {"n": 80, "only_first": 0, "only_second": 51, "p": 8.88e-16},
+      "model_recombined vs model_selected": {"n": 200, "only_first": 61, "only_second": 0, "p": 8.67e-19},
+      "model_recombined vs sparse_regression_ic": {"n": 80, "only_first": 10, "only_second": 0, "p": 0.00195},
+      "model_selected vs training_structures_ic": {"n": 80, "only_first": 3, "only_second": 0, "p": 0.25},
+      "model_recombined vs training_terms_ic": {"n": 80, "only_first": 10, "only_second": 0, "p": 0.00195}
+     }
+    }
+   },
+   "test_composite_records": {
+    "test_unseen_constants": {
+     "model": {"exact_canonical": [0, 80], "skeleton_match": [21, 80, 0.179, 0.368], "recovered": [19, 80, 0.158, 0.341], "recovered_physics_only": [19, 80, 0.158, 0.341], "recovered_by_type": {"phys_composite_field": "6/40", "phys_composite_potential": "13/40"}},
+     "model_reranked": {"exact_canonical": [0, 80], "skeleton_match": [21, 80, 0.179, 0.368], "recovered": [19, 80, 0.158, 0.341]},
+     "model_selected": {"exact_canonical": [0, 80], "skeleton_match": [63, 80, 0.686, 0.863], "recovered": [61, 80, 0.659, 0.842], "recovered_physics_only": [61, 80, 0.659, 0.842], "recovered_by_type": {"phys_composite_field": "34/40", "phys_composite_potential": "27/40"}},
+     "model_recombined": {"exact_canonical": [7, 80], "skeleton_match": [56, 80, 0.592, 0.789], "recovered": [54, 80, 0.566, 0.768], "recovered_physics_only": [54, 80, 0.566, 0.768], "recovered_by_type": {"phys_composite_field": "37/40", "phys_composite_potential": "17/40"}},
+     "nearest_neighbour": {"exact_canonical": [0, 80], "skeleton_match": [21, 80, 0.179, 0.368], "recovered": [18, 80, 0.147, 0.328]},
+     "sparse_regression_ic": {"exact_canonical": [7, 80], "skeleton_match": [57, 80, 0.605, 0.8], "recovered": [56, 80, 0.592, 0.789], "recovered_physics_only": [56, 80, 0.592, 0.789], "recovered_by_type": {"phys_composite_field": "40/40", "phys_composite_potential": "16/40"}},
+     "training_structures_ic": {"exact_canonical": [12, 80], "skeleton_match": [71, 80, 0.8, 0.94], "recovered": [69, 80, 0.77, 0.921], "recovered_physics_only": [69, 80, 0.77, 0.921], "recovered_by_type": {"phys_composite_field": "40/40", "phys_composite_potential": "29/40"}},
+     "training_terms_ic": {"exact_canonical": [7, 80], "skeleton_match": [57, 80, 0.605, 0.8], "recovered": [56, 80, 0.592, 0.789], "recovered_physics_only": [56, 80, 0.592, 0.789], "recovered_by_type": {"phys_composite_field": "40/40", "phys_composite_potential": "16/40"}},
+     "paired_mcnemar_recovered": {
+      "model_selected vs model": {"n": 80, "only_first": 43, "only_second": 1, "p": 5.12e-12},
+      "model_selected vs nearest_neighbour": {"n": 80, "only_first": 46, "only_second": 3, "p": 6.98e-11},
+      "model_selected vs sparse_regression_ic": {"n": 80, "only_first": 12, "only_second": 7, "p": 0.359},
+      "model_recombined vs model_selected": {"n": 80, "only_first": 4, "only_second": 11, "p": 0.118},
+      "model_recombined vs sparse_regression_ic": {"n": 80, "only_first": 2, "only_second": 4, "p": 0.688},
+      "model_selected vs training_structures_ic": {"n": 80, "only_first": 1, "only_second": 9, "p": 0.0215},
+      "model_recombined vs training_terms_ic": {"n": 80, "only_first": 2, "only_second": 4, "p": 0.688}
+     }
+    },
+    "test_unseen_skeleton": {
+     "model": {"exact_canonical": [0, 80], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "model_reranked": {"exact_canonical": [0, 80], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046]},
+     "model_selected": {"exact_canonical": [0, 80], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "model_recombined": {"exact_canonical": [7, 80], "skeleton_match": [72, 80, 0.815, 0.948], "recovered": [70, 80, 0.785, 0.931], "recovered_physics_only": [70, 80, 0.785, 0.931], "recovered_by_type": {"phys_composite_field": "39/40", "phys_composite_potential": "31/40"}},
+     "nearest_neighbour": {"exact_canonical": [0, 80], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046]},
+     "sparse_regression_ic": {"exact_canonical": [7, 80], "skeleton_match": [73, 80, 0.83, 0.957], "recovered": [71, 80, 0.8, 0.94], "recovered_physics_only": [71, 80, 0.8, 0.94], "recovered_by_type": {"phys_composite_field": "40/40", "phys_composite_potential": "31/40"}},
+     "training_structures_ic": {"exact_canonical": [1, 80], "skeleton_match": [1, 80, 0.002, 0.067], "recovered": [1, 80, 0.002, 0.067], "recovered_physics_only": [1, 80, 0.002, 0.067], "recovered_by_type": {"phys_composite_potential": "1/40"}},
+     "training_terms_ic": {"exact_canonical": [7, 80], "skeleton_match": [73, 80, 0.83, 0.957], "recovered": [71, 80, 0.8, 0.94], "recovered_physics_only": [71, 80, 0.8, 0.94], "recovered_by_type": {"phys_composite_field": "40/40", "phys_composite_potential": "31/40"}},
+     "paired_mcnemar_recovered": {
+      "model_selected vs model": {"n": 80, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_selected vs nearest_neighbour": {"n": 80, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_selected vs sparse_regression_ic": {"n": 80, "only_first": 0, "only_second": 71, "p": 8.47e-22},
+      "model_recombined vs model_selected": {"n": 80, "only_first": 70, "only_second": 0, "p": 1.69e-21},
+      "model_recombined vs sparse_regression_ic": {"n": 80, "only_first": 1, "only_second": 2, "p": 1.0},
+      "model_selected vs training_structures_ic": {"n": 80, "only_first": 0, "only_second": 1, "p": 1.0},
+      "model_recombined vs training_terms_ic": {"n": 80, "only_first": 1, "only_second": 2, "p": 1.0}
+     }
+    }
+   },
+   "test_all_records": {
+    "test_unseen_constants": {
+     "model": {
+      "exact_canonical": [0, 680],
+      "skeleton_match": [424, 680, 0.587, 0.659],
+      "recovered": [390, 680, 0.536, 0.61],
+      "recovered_physics_only": [318, 560, 0.527, 0.608],
+      "recovered_by_type": {"explicit_1d": "16/40", "implicit_2d": "25/40", "phys_advection_diffusion": "27/40", "phys_allen_cahn": "40/40", "phys_burgers": "25/40", "phys_composite_field": "6/40", "phys_composite_potential": "13/40", "phys_damped_wave": "1/40", "phys_double_well": "31/40", "phys_duffing": "30/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "36/40", "phys_heat_decay": "33/40", "phys_pendulum": "36/40", "symbolic_diff": "31/40"}
+     },
+     "model_reranked": {"exact_canonical": [0, 680], "skeleton_match": [425, 680, 0.588, 0.661], "recovered": [395, 680, 0.543, 0.617]},
+     "model_selected": {
+      "exact_canonical": [0, 680],
+      "skeleton_match": [646, 680, 0.931, 0.964],
+      "recovered": [621, 680, 0.89, 0.932],
+      "recovered_physics_only": [521, 560, 0.906, 0.949],
+      "recovered_by_type": {"explicit_1d": "27/40", "implicit_2d": "35/40", "phys_advection_diffusion": "40/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_composite_field": "34/40", "phys_composite_potential": "27/40", "phys_damped_wave": "40/40", "phys_double_well": "31/40", "phys_duffing": "34/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "39/40", "phys_heat": "39/40", "phys_heat_decay": "40/40", "phys_pendulum": "37/40", "phys_wave": "40/40", "symbolic_diff": "38/40"}
+     },
+     "model_recombined": {
+      "exact_canonical": [62, 680],
+      "skeleton_match": [637, 680, 0.916, 0.953],
+      "recovered": [612, 680, 0.875, 0.92],
+      "recovered_physics_only": [512, 560, 0.888, 0.935],
+      "recovered_by_type": {"explicit_1d": "27/40", "implicit_2d": "35/40", "phys_advection_diffusion": "39/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_composite_field": "37/40", "phys_composite_potential": "17/40", "phys_damped_wave": "40/40", "phys_double_well": "31/40", "phys_duffing": "33/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "39/40", "phys_heat": "39/40", "phys_heat_decay": "40/40", "phys_pendulum": "37/40", "phys_wave": "40/40", "symbolic_diff": "38/40"}
+     },
+     "nearest_neighbour": {"exact_canonical": [0, 680], "skeleton_match": [397, 680, 0.546, 0.62], "recovered": [369, 680, 0.505, 0.58]},
+     "sparse_regression_ic": {"exact_canonical": [62, 560], "skeleton_match": [489, 560, 0.843, 0.898], "recovered": [486, 560, 0.837, 0.893], "recovered_physics_only": [486, 560, 0.837, 0.893], "recovered_by_type": {"phys_advection_diffusion": "40/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_composite_field": "40/40", "phys_composite_potential": "16/40", "phys_damped_wave": "40/40", "phys_double_well": "18/40", "phys_duffing": "16/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "38/40", "phys_heat": "40/40", "phys_heat_decay": "40/40", "phys_pendulum": "38/40", "phys_wave": "40/40"}},
+     "training_structures_ic": {"exact_canonical": [67, 560], "skeleton_match": [514, 560, 0.892, 0.938], "recovered": [507, 560, 0.878, 0.927], "recovered_physics_only": [507, 560, 0.878, 0.927], "recovered_by_type": {"phys_advection_diffusion": "39/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_composite_field": "40/40", "phys_composite_potential": "29/40", "phys_damped_wave": "40/40", "phys_double_well": "18/40", "phys_duffing": "25/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "38/40", "phys_heat": "40/40", "phys_heat_decay": "40/40", "phys_pendulum": "38/40", "phys_wave": "40/40"}},
+     "training_terms_ic": {"exact_canonical": [62, 560], "skeleton_match": [488, 560, 0.841, 0.897], "recovered": [485, 560, 0.835, 0.892], "recovered_physics_only": [485, 560, 0.835, 0.892], "recovered_by_type": {"phys_advection_diffusion": "39/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_composite_field": "40/40", "phys_composite_potential": "16/40", "phys_damped_wave": "40/40", "phys_double_well": "18/40", "phys_duffing": "16/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "38/40", "phys_heat": "40/40", "phys_heat_decay": "40/40", "phys_pendulum": "38/40", "phys_wave": "40/40"}},
+     "paired_mcnemar_recovered": {
+      "model_selected vs model": {"n": 680, "only_first": 232, "only_second": 1, "p": 3.39e-68},
+      "model_selected vs nearest_neighbour": {"n": 680, "only_first": 269, "only_second": 17, "p": 1.7e-59},
+      "model_selected vs sparse_regression_ic": {"n": 560, "only_first": 44, "only_second": 9, "p": 1.22e-06},
+      "model_recombined vs model_selected": {"n": 680, "only_first": 4, "only_second": 13, "p": 0.049},
+      "model_recombined vs sparse_regression_ic": {"n": 560, "only_first": 33, "only_second": 7, "p": 4.23e-05},
+      "model_selected vs training_structures_ic": {"n": 560, "only_first": 25, "only_second": 11, "p": 0.0288},
+      "model_recombined vs training_terms_ic": {"n": 560, "only_first": 33, "only_second": 6, "p": 1.43e-05}
+     }
+    },
+    "test_unseen_family": {
+     "model": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "model_reranked": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023]},
+     "model_selected": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "model_recombined": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "nearest_neighbour": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023]},
+     "sparse_regression_ic": {"exact_canonical": [8, 80], "skeleton_match": [77, 80, 0.895, 0.987], "recovered": [75, 80, 0.862, 0.973], "recovered_physics_only": [75, 80, 0.862, 0.973], "recovered_by_type": {"phys_kdv": "40/40", "phys_kepler_radial": "35/40"}},
+     "training_structures_ic": {"exact_canonical": [0, 80], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "training_terms_ic": {"exact_canonical": [0, 80], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "paired_mcnemar_recovered": {
+      "model_selected vs model": {"n": 160, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_selected vs nearest_neighbour": {"n": 160, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_selected vs sparse_regression_ic": {"n": 80, "only_first": 0, "only_second": 75, "p": 5.29e-23},
+      "model_recombined vs model_selected": {"n": 160, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_recombined vs sparse_regression_ic": {"n": 80, "only_first": 0, "only_second": 75, "p": 5.29e-23},
+      "model_selected vs training_structures_ic": {"n": 80, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_recombined vs training_terms_ic": {"n": 80, "only_first": 0, "only_second": 0, "p": 1.0}
+     }
+    },
+    "test_unseen_skeleton": {
+     "model": {"exact_canonical": [0, 280], "skeleton_match": [0, 280, 0.0, 0.014], "recovered": [0, 280, 0.0, 0.014], "recovered_physics_only": [0, 160, 0.0, 0.023]},
+     "model_reranked": {"exact_canonical": [0, 280], "skeleton_match": [0, 280, 0.0, 0.014], "recovered": [0, 280, 0.0, 0.014]},
+     "model_selected": {"exact_canonical": [0, 280], "skeleton_match": [3, 280, 0.004, 0.031], "recovered": [3, 280, 0.004, 0.031], "recovered_physics_only": [3, 160, 0.006, 0.054], "recovered_by_type": {"phys_klein_gordon": "1/40", "phys_pendulum_spring": "2/40"}},
+     "model_recombined": {"exact_canonical": [17, 280], "skeleton_match": [138, 280, 0.435, 0.551], "recovered": [134, 280, 0.421, 0.537], "recovered_physics_only": [134, 160, 0.773, 0.887], "recovered_by_type": {"phys_composite_field": "39/40", "phys_composite_potential": "31/40", "phys_klein_gordon": "40/40", "phys_pendulum_spring": "24/40"}},
+     "nearest_neighbour": {"exact_canonical": [0, 280], "skeleton_match": [0, 280, 0.0, 0.014], "recovered": [0, 280, 0.0, 0.014]},
+     "sparse_regression_ic": {"exact_canonical": [17, 160], "skeleton_match": [127, 160, 0.725, 0.849], "recovered": [125, 160, 0.711, 0.838], "recovered_physics_only": [125, 160, 0.711, 0.838], "recovered_by_type": {"phys_composite_field": "40/40", "phys_composite_potential": "31/40", "phys_klein_gordon": "40/40", "phys_pendulum_spring": "14/40"}},
+     "training_structures_ic": {"exact_canonical": [1, 160], "skeleton_match": [1, 160, 0.001, 0.035], "recovered": [1, 160, 0.001, 0.035], "recovered_physics_only": [1, 160, 0.001, 0.035], "recovered_by_type": {"phys_composite_potential": "1/40"}},
+     "training_terms_ic": {"exact_canonical": [17, 160], "skeleton_match": [128, 160, 0.731, 0.855], "recovered": [125, 160, 0.711, 0.838], "recovered_physics_only": [125, 160, 0.711, 0.838], "recovered_by_type": {"phys_composite_field": "40/40", "phys_composite_potential": "31/40", "phys_klein_gordon": "40/40", "phys_pendulum_spring": "14/40"}},
+     "paired_mcnemar_recovered": {
+      "model_selected vs model": {"n": 280, "only_first": 3, "only_second": 0, "p": 0.25},
+      "model_selected vs nearest_neighbour": {"n": 280, "only_first": 3, "only_second": 0, "p": 0.25},
+      "model_selected vs sparse_regression_ic": {"n": 160, "only_first": 0, "only_second": 122, "p": 3.76e-37},
+      "model_recombined vs model_selected": {"n": 280, "only_first": 131, "only_second": 0, "p": 7.35e-40},
+      "model_recombined vs sparse_regression_ic": {"n": 160, "only_first": 11, "only_second": 2, "p": 0.0225},
+      "model_selected vs training_structures_ic": {"n": 160, "only_first": 3, "only_second": 1, "p": 0.625},
+      "model_recombined vs training_terms_ic": {"n": 160, "only_first": 11, "only_second": 2, "p": 0.0225}
+     }
+    }
+   }
+  },
+  "cpu_composite_repeat": {
+   "selection_rules": {"select": {"beam_size": 8, "kappa": 3.0, "lam": 1.0, "floor": 1e-09}, "recombine": {"beam_size": 8, "kappa": 3.0, "lam": 2.0, "floor": 1e-09}, "library": {"beam_size": 8, "kappa": 8.0, "lam": 0.0, "floor": 1e-09}, "known": {"beam_size": 8, "kappa": 5.0, "lam": 0.0, "floor": 1e-09}},
+   "test_same_records_as_cpu_small": {
+    "test_unseen_constants": {
+     "model": {"exact_canonical": [0, 600], "skeleton_match": [394, 600, 0.618, 0.694], "recovered": [359, 600, 0.559, 0.637], "recovered_physics_only": [295, 480, 0.57, 0.657], "recovered_by_type": {"explicit_1d": "15/40", "implicit_2d": "22/40", "phys_advection_diffusion": "31/40", "phys_allen_cahn": "37/40", "phys_burgers": "21/40", "phys_damped_wave": "6/40", "phys_double_well": "31/40", "phys_duffing": "28/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "34/40", "phys_heat_decay": "33/40", "phys_pendulum": "34/40", "symbolic_diff": "27/40"}},
+     "model_reranked": {"exact_canonical": [0, 600], "skeleton_match": [395, 600, 0.619, 0.695], "recovered": [364, 600, 0.567, 0.645]},
+     "model_selected": {"exact_canonical": [0, 600], "skeleton_match": [585, 600, 0.959, 0.985], "recovered": [562, 600, 0.914, 0.954], "recovered_physics_only": [458, 480, 0.932, 0.97], "recovered_by_type": {"explicit_1d": "33/40", "implicit_2d": "36/40", "phys_advection_diffusion": "39/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_damped_wave": "40/40", "phys_double_well": "31/40", "phys_duffing": "34/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "39/40", "phys_heat": "39/40", "phys_heat_decay": "39/40", "phys_pendulum": "37/40", "phys_wave": "40/40", "symbolic_diff": "35/40"}},
+     "model_recombined": {"exact_canonical": [55, 600], "skeleton_match": [583, 600, 0.955, 0.982], "recovered": [560, 600, 0.91, 0.951], "recovered_physics_only": [456, 480, 0.927, 0.966], "recovered_by_type": {"explicit_1d": "33/40", "implicit_2d": "36/40", "phys_advection_diffusion": "39/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_damped_wave": "40/40", "phys_double_well": "31/40", "phys_duffing": "33/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "38/40", "phys_heat": "39/40", "phys_heat_decay": "39/40", "phys_pendulum": "37/40", "phys_wave": "40/40", "symbolic_diff": "35/40"}},
+     "nearest_neighbour": {"exact_canonical": [0, 600], "skeleton_match": [376, 600, 0.587, 0.664], "recovered": [351, 600, 0.545, 0.624]},
+     "sparse_regression_ic": {"exact_canonical": [55, 480], "skeleton_match": [432, 480, 0.87, 0.924], "recovered": [430, 480, 0.865, 0.92], "recovered_physics_only": [430, 480, 0.865, 0.92], "recovered_by_type": {"phys_advection_diffusion": "40/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_damped_wave": "40/40", "phys_double_well": "18/40", "phys_duffing": "16/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "38/40", "phys_heat": "40/40", "phys_heat_decay": "40/40", "phys_pendulum": "38/40", "phys_wave": "40/40"}},
+     "training_structures_ic": {"exact_canonical": [55, 480], "skeleton_match": [443, 480, 0.896, 0.944], "recovered": [438, 480, 0.884, 0.935], "recovered_physics_only": [438, 480, 0.884, 0.935], "recovered_by_type": {"phys_advection_diffusion": "39/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_damped_wave": "40/40", "phys_double_well": "18/40", "phys_duffing": "25/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "38/40", "phys_heat": "40/40", "phys_heat_decay": "40/40", "phys_pendulum": "38/40", "phys_wave": "40/40"}},
+     "training_terms_ic": {"exact_canonical": [55, 480], "skeleton_match": [431, 480, 0.868, 0.922], "recovered": [429, 480, 0.863, 0.918], "recovered_physics_only": [429, 480, 0.863, 0.918], "recovered_by_type": {"phys_advection_diffusion": "39/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_damped_wave": "40/40", "phys_double_well": "18/40", "phys_duffing": "16/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "38/40", "phys_heat": "40/40", "phys_heat_decay": "40/40", "phys_pendulum": "38/40", "phys_wave": "40/40"}},
+     "paired_mcnemar_recovered": {
+      "model_selected vs model": {"n": 600, "only_first": 204, "only_second": 1, "p": 8.01e-60},
+      "model_selected vs nearest_neighbour": {"n": 600, "only_first": 222, "only_second": 11, "p": 3.3e-52},
+      "model_selected vs sparse_regression_ic": {"n": 480, "only_first": 32, "only_second": 4, "p": 1.94e-06},
+      "model_recombined vs model_selected": {"n": 600, "only_first": 0, "only_second": 2, "p": 0.5},
+      "model_recombined vs sparse_regression_ic": {"n": 480, "only_first": 31, "only_second": 5, "p": 1.29e-05},
+      "model_selected vs training_structures_ic": {"n": 480, "only_first": 23, "only_second": 3, "p": 8.8e-05},
+      "model_recombined vs training_terms_ic": {"n": 480, "only_first": 31, "only_second": 4, "p": 3.47e-06}
+     }
+    },
+    "test_unseen_family": {
+     "model": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "model_reranked": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023]},
+     "model_selected": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "model_recombined": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "nearest_neighbour": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023]},
+     "sparse_regression_ic": {"exact_canonical": [8, 80], "skeleton_match": [77, 80, 0.895, 0.987], "recovered": [75, 80, 0.862, 0.973], "recovered_physics_only": [75, 80, 0.862, 0.973], "recovered_by_type": {"phys_kdv": "40/40", "phys_kepler_radial": "35/40"}},
+     "training_structures_ic": {"exact_canonical": [0, 80], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "training_terms_ic": {"exact_canonical": [0, 80], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "paired_mcnemar_recovered": {
+      "model_selected vs model": {"n": 160, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_selected vs nearest_neighbour": {"n": 160, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_selected vs sparse_regression_ic": {"n": 80, "only_first": 0, "only_second": 75, "p": 5.29e-23},
+      "model_recombined vs model_selected": {"n": 160, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_recombined vs sparse_regression_ic": {"n": 80, "only_first": 0, "only_second": 75, "p": 5.29e-23},
+      "model_selected vs training_structures_ic": {"n": 80, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_recombined vs training_terms_ic": {"n": 80, "only_first": 0, "only_second": 0, "p": 1.0}
+     }
+    },
+    "test_unseen_skeleton": {
+     "model": {"exact_canonical": [0, 200], "skeleton_match": [8, 200, 0.02, 0.077], "recovered": [7, 200, 0.017, 0.07], "recovered_physics_only": [0, 80, 0.0, 0.046], "recovered_by_type": {"symbolic_diff": "7/40"}},
+     "model_reranked": {"exact_canonical": [0, 200], "skeleton_match": [7, 200, 0.017, 0.07], "recovered": [7, 200, 0.017, 0.07]},
+     "model_selected": {"exact_canonical": [0, 200], "skeleton_match": [14, 200, 0.042, 0.114], "recovered": [9, 200, 0.024, 0.083], "recovered_physics_only": [1, 80, 0.002, 0.067], "recovered_by_type": {"implicit_2d": "1/40", "phys_pendulum_spring": "1/40", "symbolic_diff": "7/40"}},
+     "model_recombined": {"exact_canonical": [10, 200], "skeleton_match": [77, 200, 0.32, 0.454], "recovered": [72, 200, 0.297, 0.429], "recovered_physics_only": [64, 80, 0.7, 0.873], "recovered_by_type": {"implicit_2d": "1/40", "phys_klein_gordon": "40/40", "phys_pendulum_spring": "24/40", "symbolic_diff": "7/40"}},
+     "nearest_neighbour": {"exact_canonical": [0, 200], "skeleton_match": [0, 200, 0.0, 0.019], "recovered": [0, 200, 0.0, 0.019]},
+     "sparse_regression_ic": {"exact_canonical": [10, 80], "skeleton_match": [54, 80, 0.566, 0.768], "recovered": [54, 80, 0.566, 0.768], "recovered_physics_only": [54, 80, 0.566, 0.768], "recovered_by_type": {"phys_klein_gordon": "40/40", "phys_pendulum_spring": "14/40"}},
+     "training_structures_ic": {"exact_canonical": [0, 80], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "training_terms_ic": {"exact_canonical": [10, 80], "skeleton_match": [55, 80, 0.579, 0.778], "recovered": [54, 80, 0.566, 0.768], "recovered_physics_only": [54, 80, 0.566, 0.768], "recovered_by_type": {"phys_klein_gordon": "40/40", "phys_pendulum_spring": "14/40"}},
+     "paired_mcnemar_recovered": {
+      "model_selected vs model": {"n": 200, "only_first": 2, "only_second": 0, "p": 0.5},
+      "model_selected vs nearest_neighbour": {"n": 200, "only_first": 9, "only_second": 0, "p": 0.00391},
+      "model_selected vs sparse_regression_ic": {"n": 80, "only_first": 1, "only_second": 54, "p": 3.11e-15},
+      "model_recombined vs model_selected": {"n": 200, "only_first": 64, "only_second": 1, "p": 3.58e-18},
+      "model_recombined vs sparse_regression_ic": {"n": 80, "only_first": 11, "only_second": 1, "p": 0.00635},
+      "model_selected vs training_structures_ic": {"n": 80, "only_first": 1, "only_second": 0, "p": 1.0},
+      "model_recombined vs training_terms_ic": {"n": 80, "only_first": 11, "only_second": 1, "p": 0.00635}
+     }
+    }
+   },
+   "test_composite_records": {
+    "test_unseen_constants": {
+     "model": {"exact_canonical": [0, 80], "skeleton_match": [26, 80, 0.232, 0.434], "recovered": [24, 80, 0.211, 0.408], "recovered_physics_only": [24, 80, 0.211, 0.408], "recovered_by_type": {"phys_composite_field": "5/40", "phys_composite_potential": "19/40"}},
+     "model_reranked": {"exact_canonical": [0, 80], "skeleton_match": [26, 80, 0.232, 0.434], "recovered": [24, 80, 0.211, 0.408]},
+     "model_selected": {"exact_canonical": [0, 80], "skeleton_match": [65, 80, 0.713, 0.883], "recovered": [63, 80, 0.686, 0.863], "recovered_physics_only": [63, 80, 0.686, 0.863], "recovered_by_type": {"phys_composite_field": "35/40", "phys_composite_potential": "28/40"}},
+     "model_recombined": {"exact_canonical": [7, 80], "skeleton_match": [58, 80, 0.619, 0.811], "recovered": [55, 80, 0.579, 0.778], "recovered_physics_only": [55, 80, 0.579, 0.778], "recovered_by_type": {"phys_composite_field": "38/40", "phys_composite_potential": "17/40"}},
+     "nearest_neighbour": {"exact_canonical": [0, 80], "skeleton_match": [21, 80, 0.179, 0.368], "recovered": [18, 80, 0.147, 0.328]},
+     "sparse_regression_ic": {"exact_canonical": [7, 80], "skeleton_match": [57, 80, 0.605, 0.8], "recovered": [56, 80, 0.592, 0.789], "recovered_physics_only": [56, 80, 0.592, 0.789], "recovered_by_type": {"phys_composite_field": "40/40", "phys_composite_potential": "16/40"}},
+     "training_structures_ic": {"exact_canonical": [12, 80], "skeleton_match": [71, 80, 0.8, 0.94], "recovered": [69, 80, 0.77, 0.921], "recovered_physics_only": [69, 80, 0.77, 0.921], "recovered_by_type": {"phys_composite_field": "40/40", "phys_composite_potential": "29/40"}},
+     "training_terms_ic": {"exact_canonical": [7, 80], "skeleton_match": [57, 80, 0.605, 0.8], "recovered": [56, 80, 0.592, 0.789], "recovered_physics_only": [56, 80, 0.592, 0.789], "recovered_by_type": {"phys_composite_field": "40/40", "phys_composite_potential": "16/40"}},
+     "paired_mcnemar_recovered": {
+      "model_selected vs model": {"n": 80, "only_first": 42, "only_second": 3, "p": 8.65e-10},
+      "model_selected vs nearest_neighbour": {"n": 80, "only_first": 47, "only_second": 2, "p": 4.36e-12},
+      "model_selected vs sparse_regression_ic": {"n": 80, "only_first": 13, "only_second": 6, "p": 0.167},
+      "model_recombined vs model_selected": {"n": 80, "only_first": 4, "only_second": 12, "p": 0.0768},
+      "model_recombined vs sparse_regression_ic": {"n": 80, "only_first": 2, "only_second": 3, "p": 1.0},
+      "model_selected vs training_structures_ic": {"n": 80, "only_first": 2, "only_second": 8, "p": 0.109},
+      "model_recombined vs training_terms_ic": {"n": 80, "only_first": 2, "only_second": 3, "p": 1.0}
+     }
+    },
+    "test_unseen_skeleton": {
+     "model": {"exact_canonical": [0, 80], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "model_reranked": {"exact_canonical": [0, 80], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046]},
+     "model_selected": {"exact_canonical": [0, 80], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "model_recombined": {"exact_canonical": [7, 80], "skeleton_match": [73, 80, 0.83, 0.957], "recovered": [71, 80, 0.8, 0.94], "recovered_physics_only": [71, 80, 0.8, 0.94], "recovered_by_type": {"phys_composite_field": "40/40", "phys_composite_potential": "31/40"}},
+     "nearest_neighbour": {"exact_canonical": [0, 80], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046]},
+     "sparse_regression_ic": {"exact_canonical": [7, 80], "skeleton_match": [73, 80, 0.83, 0.957], "recovered": [71, 80, 0.8, 0.94], "recovered_physics_only": [71, 80, 0.8, 0.94], "recovered_by_type": {"phys_composite_field": "40/40", "phys_composite_potential": "31/40"}},
+     "training_structures_ic": {"exact_canonical": [1, 80], "skeleton_match": [1, 80, 0.002, 0.067], "recovered": [1, 80, 0.002, 0.067], "recovered_physics_only": [1, 80, 0.002, 0.067], "recovered_by_type": {"phys_composite_potential": "1/40"}},
+     "training_terms_ic": {"exact_canonical": [7, 80], "skeleton_match": [73, 80, 0.83, 0.957], "recovered": [71, 80, 0.8, 0.94], "recovered_physics_only": [71, 80, 0.8, 0.94], "recovered_by_type": {"phys_composite_field": "40/40", "phys_composite_potential": "31/40"}},
+     "paired_mcnemar_recovered": {
+      "model_selected vs model": {"n": 80, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_selected vs nearest_neighbour": {"n": 80, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_selected vs sparse_regression_ic": {"n": 80, "only_first": 0, "only_second": 71, "p": 8.47e-22},
+      "model_recombined vs model_selected": {"n": 80, "only_first": 71, "only_second": 0, "p": 8.47e-22},
+      "model_recombined vs sparse_regression_ic": {"n": 80, "only_first": 1, "only_second": 1, "p": 1.0},
+      "model_selected vs training_structures_ic": {"n": 80, "only_first": 0, "only_second": 1, "p": 1.0},
+      "model_recombined vs training_terms_ic": {"n": 80, "only_first": 1, "only_second": 1, "p": 1.0}
+     }
+    }
+   },
+   "test_all_records": {
+    "test_unseen_constants": {
+     "model": {
+      "exact_canonical": [0, 680],
+      "skeleton_match": [420, 680, 0.581, 0.653],
+      "recovered": [383, 680, 0.526, 0.6],
+      "recovered_physics_only": [319, 560, 0.528, 0.61],
+      "recovered_by_type": {"explicit_1d": "15/40", "implicit_2d": "22/40", "phys_advection_diffusion": "31/40", "phys_allen_cahn": "37/40", "phys_burgers": "21/40", "phys_composite_field": "5/40", "phys_composite_potential": "19/40", "phys_damped_wave": "6/40", "phys_double_well": "31/40", "phys_duffing": "28/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "34/40", "phys_heat_decay": "33/40", "phys_pendulum": "34/40", "symbolic_diff": "27/40"}
+     },
+     "model_reranked": {"exact_canonical": [0, 680], "skeleton_match": [421, 680, 0.582, 0.655], "recovered": [388, 680, 0.533, 0.607]},
+     "model_selected": {
+      "exact_canonical": [0, 680],
+      "skeleton_match": [650, 680, 0.938, 0.969],
+      "recovered": [625, 680, 0.896, 0.937],
+      "recovered_physics_only": [521, 560, 0.906, 0.949],
+      "recovered_by_type": {"explicit_1d": "33/40", "implicit_2d": "36/40", "phys_advection_diffusion": "39/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_composite_field": "35/40", "phys_composite_potential": "28/40", "phys_damped_wave": "40/40", "phys_double_well": "31/40", "phys_duffing": "34/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "39/40", "phys_heat": "39/40", "phys_heat_decay": "39/40", "phys_pendulum": "37/40", "phys_wave": "40/40", "symbolic_diff": "35/40"}
+     },
+     "model_recombined": {
+      "exact_canonical": [62, 680],
+      "skeleton_match": [641, 680, 0.923, 0.958],
+      "recovered": [615, 680, 0.88, 0.924],
+      "recovered_physics_only": [511, 560, 0.886, 0.933],
+      "recovered_by_type": {"explicit_1d": "33/40", "implicit_2d": "36/40", "phys_advection_diffusion": "39/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_composite_field": "38/40", "phys_composite_potential": "17/40", "phys_damped_wave": "40/40", "phys_double_well": "31/40", "phys_duffing": "33/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "38/40", "phys_heat": "39/40", "phys_heat_decay": "39/40", "phys_pendulum": "37/40", "phys_wave": "40/40", "symbolic_diff": "35/40"}
+     },
+     "nearest_neighbour": {"exact_canonical": [0, 680], "skeleton_match": [397, 680, 0.546, 0.62], "recovered": [369, 680, 0.505, 0.58]},
+     "sparse_regression_ic": {"exact_canonical": [62, 560], "skeleton_match": [489, 560, 0.843, 0.898], "recovered": [486, 560, 0.837, 0.893], "recovered_physics_only": [486, 560, 0.837, 0.893], "recovered_by_type": {"phys_advection_diffusion": "40/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_composite_field": "40/40", "phys_composite_potential": "16/40", "phys_damped_wave": "40/40", "phys_double_well": "18/40", "phys_duffing": "16/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "38/40", "phys_heat": "40/40", "phys_heat_decay": "40/40", "phys_pendulum": "38/40", "phys_wave": "40/40"}},
+     "training_structures_ic": {"exact_canonical": [67, 560], "skeleton_match": [514, 560, 0.892, 0.938], "recovered": [507, 560, 0.878, 0.927], "recovered_physics_only": [507, 560, 0.878, 0.927], "recovered_by_type": {"phys_advection_diffusion": "39/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_composite_field": "40/40", "phys_composite_potential": "29/40", "phys_damped_wave": "40/40", "phys_double_well": "18/40", "phys_duffing": "25/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "38/40", "phys_heat": "40/40", "phys_heat_decay": "40/40", "phys_pendulum": "38/40", "phys_wave": "40/40"}},
+     "training_terms_ic": {"exact_canonical": [62, 560], "skeleton_match": [488, 560, 0.841, 0.897], "recovered": [485, 560, 0.835, 0.892], "recovered_physics_only": [485, 560, 0.835, 0.892], "recovered_by_type": {"phys_advection_diffusion": "39/40", "phys_allen_cahn": "40/40", "phys_burgers": "40/40", "phys_composite_field": "40/40", "phys_composite_potential": "16/40", "phys_damped_wave": "40/40", "phys_double_well": "18/40", "phys_duffing": "16/40", "phys_fisher_kpp": "40/40", "phys_harmonic": "38/40", "phys_heat": "40/40", "phys_heat_decay": "40/40", "phys_pendulum": "38/40", "phys_wave": "40/40"}},
+     "paired_mcnemar_recovered": {
+      "model_selected vs model": {"n": 680, "only_first": 246, "only_second": 4, "p": 1.79e-67},
+      "model_selected vs nearest_neighbour": {"n": 680, "only_first": 269, "only_second": 13, "p": 2.34e-63},
+      "model_selected vs sparse_regression_ic": {"n": 560, "only_first": 45, "only_second": 10, "p": 2.06e-06},
+      "model_recombined vs model_selected": {"n": 680, "only_first": 4, "only_second": 14, "p": 0.0309},
+      "model_recombined vs sparse_regression_ic": {"n": 560, "only_first": 33, "only_second": 8, "p": 0.000112},
+      "model_selected vs training_structures_ic": {"n": 560, "only_first": 25, "only_second": 11, "p": 0.0288},
+      "model_recombined vs training_terms_ic": {"n": 560, "only_first": 33, "only_second": 7, "p": 4.23e-05}
+     }
+    },
+    "test_unseen_family": {
+     "model": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "model_reranked": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023]},
+     "model_selected": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "model_recombined": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "nearest_neighbour": {"exact_canonical": [0, 160], "skeleton_match": [0, 160, 0.0, 0.023], "recovered": [0, 160, 0.0, 0.023]},
+     "sparse_regression_ic": {"exact_canonical": [8, 80], "skeleton_match": [77, 80, 0.895, 0.987], "recovered": [75, 80, 0.862, 0.973], "recovered_physics_only": [75, 80, 0.862, 0.973], "recovered_by_type": {"phys_kdv": "40/40", "phys_kepler_radial": "35/40"}},
+     "training_structures_ic": {"exact_canonical": [0, 80], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "training_terms_ic": {"exact_canonical": [0, 80], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046], "recovered_physics_only": [0, 80, 0.0, 0.046]},
+     "paired_mcnemar_recovered": {
+      "model_selected vs model": {"n": 160, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_selected vs nearest_neighbour": {"n": 160, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_selected vs sparse_regression_ic": {"n": 80, "only_first": 0, "only_second": 75, "p": 5.29e-23},
+      "model_recombined vs model_selected": {"n": 160, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_recombined vs sparse_regression_ic": {"n": 80, "only_first": 0, "only_second": 75, "p": 5.29e-23},
+      "model_selected vs training_structures_ic": {"n": 80, "only_first": 0, "only_second": 0, "p": 1.0},
+      "model_recombined vs training_terms_ic": {"n": 80, "only_first": 0, "only_second": 0, "p": 1.0}
+     }
+    },
+    "test_unseen_skeleton": {
+     "model": {"exact_canonical": [0, 280], "skeleton_match": [8, 280, 0.015, 0.055], "recovered": [7, 280, 0.012, 0.051], "recovered_physics_only": [0, 160, 0.0, 0.023], "recovered_by_type": {"symbolic_diff": "7/40"}},
+     "model_reranked": {"exact_canonical": [0, 280], "skeleton_match": [7, 280, 0.012, 0.051], "recovered": [7, 280, 0.012, 0.051]},
+     "model_selected": {"exact_canonical": [0, 280], "skeleton_match": [14, 280, 0.03, 0.082], "recovered": [9, 280, 0.017, 0.06], "recovered_physics_only": [1, 160, 0.001, 0.035], "recovered_by_type": {"implicit_2d": "1/40", "phys_pendulum_spring": "1/40", "symbolic_diff": "7/40"}},
+     "model_recombined": {"exact_canonical": [17, 280], "skeleton_match": [150, 280, 0.477, 0.593], "recovered": [143, 280, 0.452, 0.569], "recovered_physics_only": [135, 160, 0.78, 0.892], "recovered_by_type": {"implicit_2d": "1/40", "phys_composite_field": "40/40", "phys_composite_potential": "31/40", "phys_klein_gordon": "40/40", "phys_pendulum_spring": "24/40", "symbolic_diff": "7/40"}},
+     "nearest_neighbour": {"exact_canonical": [0, 280], "skeleton_match": [0, 280, 0.0, 0.014], "recovered": [0, 280, 0.0, 0.014]},
+     "sparse_regression_ic": {"exact_canonical": [17, 160], "skeleton_match": [127, 160, 0.725, 0.849], "recovered": [125, 160, 0.711, 0.838], "recovered_physics_only": [125, 160, 0.711, 0.838], "recovered_by_type": {"phys_composite_field": "40/40", "phys_composite_potential": "31/40", "phys_klein_gordon": "40/40", "phys_pendulum_spring": "14/40"}},
+     "training_structures_ic": {"exact_canonical": [1, 160], "skeleton_match": [1, 160, 0.001, 0.035], "recovered": [1, 160, 0.001, 0.035], "recovered_physics_only": [1, 160, 0.001, 0.035], "recovered_by_type": {"phys_composite_potential": "1/40"}},
+     "training_terms_ic": {"exact_canonical": [17, 160], "skeleton_match": [128, 160, 0.731, 0.855], "recovered": [125, 160, 0.711, 0.838], "recovered_physics_only": [125, 160, 0.711, 0.838], "recovered_by_type": {"phys_composite_field": "40/40", "phys_composite_potential": "31/40", "phys_klein_gordon": "40/40", "phys_pendulum_spring": "14/40"}},
+     "paired_mcnemar_recovered": {
+      "model_selected vs model": {"n": 280, "only_first": 2, "only_second": 0, "p": 0.5},
+      "model_selected vs nearest_neighbour": {"n": 280, "only_first": 9, "only_second": 0, "p": 0.00391},
+      "model_selected vs sparse_regression_ic": {"n": 160, "only_first": 1, "only_second": 125, "p": 2.99e-36},
+      "model_recombined vs model_selected": {"n": 280, "only_first": 135, "only_second": 1, "p": 3.15e-39},
+      "model_recombined vs sparse_regression_ic": {"n": 160, "only_first": 12, "only_second": 2, "p": 0.0129},
+      "model_selected vs training_structures_ic": {"n": 160, "only_first": 1, "only_second": 1, "p": 1.0},
+      "model_recombined vs training_terms_ic": {"n": 160, "only_first": 12, "only_second": 2, "p": 0.0129}
+     }
+    }
+   }
+  }
+ },
+ "cpu_small_on_composite_records": {
+  "test_unseen_constants": {
+   "model": {"exact_canonical": [0, 80, 0.0, 0.046], "skeleton_match": [19, 80, 0.158, 0.341], "recovered": [17, 80, 0.137, 0.314], "recovered_by_type": {"phys_composite_field": "4/40", "phys_composite_potential": "13/40"}, "recovered_by_noise_level": {"0": "7/22", "0.005": "7/18", "0.01": "2/20", "0.03": "1/20"}, "recovered_physics_only": [17, 80, 0.137, 0.314]},
+   "model_reranked": {"exact_canonical": [0, 80, 0.0, 0.046], "skeleton_match": [19, 80, 0.158, 0.341], "recovered": [17, 80, 0.137, 0.314]},
+   "model_selected": {"exact_canonical": [0, 80, 0.0, 0.046], "skeleton_match": [32, 80, 0.3, 0.51], "recovered": [30, 80, 0.277, 0.485], "recovered_by_type": {"phys_composite_field": "17/40", "phys_composite_potential": "13/40"}, "recovered_by_noise_level": {"0": "8/22", "0.005": "8/18", "0.01": "7/20", "0.03": "7/20"}, "recovered_physics_only": [30, 80, 0.277, 0.485]},
+   "model_recombined": {"exact_canonical": [5, 80, 0.027, 0.138], "skeleton_match": [40, 80, 0.393, 0.607], "recovered": [38, 80, 0.369, 0.583], "recovered_by_type": {"phys_composite_field": "25/40", "phys_composite_potential": "13/40"}, "recovered_by_noise_level": {"0": "11/22", "0.005": "9/18", "0.01": "10/20", "0.03": "8/20"}, "recovered_physics_only": [38, 80, 0.369, 0.583]},
+   "paired_mcnemar_recovered": {"model_selected vs model": {"n": 80, "only_first": 13, "only_second": 0, "p": 0.000244}, "model_recombined vs model_selected": {"n": 80, "only_first": 8, "only_second": 0, "p": 0.00781}}
+  },
+  "test_unseen_skeleton": {
+   "model": {"exact_canonical": [0, 80, 0.0, 0.046], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046], "recovered_by_type": {"phys_composite_field": "0/40", "phys_composite_potential": "0/40"}, "recovered_physics_only": [0, 80, 0.0, 0.046]},
+   "model_reranked": {"exact_canonical": [0, 80, 0.0, 0.046], "skeleton_match": [0, 80, 0.0, 0.046], "recovered": [0, 80, 0.0, 0.046]},
+   "model_selected": {"exact_canonical": [0, 80, 0.0, 0.046], "skeleton_match": [3, 80, 0.013, 0.105], "recovered": [3, 80, 0.013, 0.105], "recovered_by_type": {"phys_composite_field": "3/40", "phys_composite_potential": "0/40"}, "recovered_physics_only": [3, 80, 0.013, 0.105]},
+   "model_recombined": {"exact_canonical": [6, 80, 0.035, 0.154], "skeleton_match": [44, 80, 0.441, 0.654], "recovered": [42, 80, 0.417, 0.631], "recovered_by_type": {"phys_composite_field": "17/40", "phys_composite_potential": "25/40"}, "recovered_physics_only": [42, 80, 0.417, 0.631]},
+   "paired_mcnemar_recovered": {"model_selected vs model": {"n": 80, "only_first": 3, "only_second": 0, "p": 0.25}, "model_recombined vs model_selected": {"n": 80, "only_first": 39, "only_second": 0, "p": 3.64e-12}}
+  }
+ },
+ "native_parity_cpu_small": {
+  "parameters": 672576,
+  "fp32": {"prompts": 1000, "positions": 20881, "max_abs_logit": 23.737180709838867, "max_abs_dlogit": 1.52587890625e-05, "median_over_prompts_of_max_abs_dlogit": 7.62939453125e-06, "argmax_agreement": 1.0},
+  "int8": {"prompts": 1000, "positions": 20881, "max_abs_logit": 23.737180709838867, "max_abs_dlogit": 0.499112606048584, "median_over_prompts_of_max_abs_dlogit": 0.2236003875732422, "argmax_agreement": 0.9943968200756669},
+  "effect_of_blank_raster_in_pytorch": 13.603437423706055,
+  "greedy_equal_fp32": "60/60",
+  "greedy_equal_int8": "55/60",
+  "beam3_equal_fp32": "20/20",
+  "beam3_equal_int8": "18/20",
+  "fp32_gate": {"max_abs_dlogit_below": 0.001, "met": true},
+  "checkpoint": {"file": "best.pt", "sha256": "c90c8bce4eba882bb7fe81998b0a9c56eee4ae1ebde6bfd3c69f3868a116a3aa"}
+ },
+ "composite_laws_effect_on_unseen_skeletons_model_recombined": {"cpu_composite": {"with_composite_laws": 48, "cpu_small": 27, "n": 200, "only_first": 30, "only_second": 9, "mcnemar_p": 0.00107}, "cpu_composite_repeat": {"with_composite_laws": 68, "cpu_small": 27, "n": 200, "only_first": 42, "only_second": 1, "mcnemar_p": 1e-11}}
+}

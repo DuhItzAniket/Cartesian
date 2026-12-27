@@ -1,0 +1,36 @@
+# Implicate-v3 CPU: 0.67M-parameter 3-column model that exercises the whole pipeline without a GPU.
+experiment_name: implicate_v3_cpu_small
+seed: 2026
+
+model:
+  architecture: CartesiaNet-v0
+  pretrained_weights: null # random initialization
+  num_numeric_dims: 3
+  d_model: 96
+  n_heads: 4
+  enc_layers: 2
+  dec_layers: 2
+  d_ff: 256
+  patch_size: 16
+  dropout: 0.05
+  max_seq_len: 64
+
+data:
+  dataset_id: physics_v1_cpu,math_v1_cpu
+  disambiguate_tasks: true
+  num_points_per_sample: 64
+  raster_resolution: 64
+  split:
+    scheme: canonical_target_hash_v1
+    val_ratio: 0.05
+    test_ratio: 0.05
+
+training:
+  batch_size: 48
+  precision: fp32
+  optimizer: adamw
+  lr: 1.5e-3
+  weight_decay: 0.01
+  warmup_steps: 200
+  total_steps: 3000
+  grad_clip: 1.0

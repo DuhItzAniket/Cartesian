@@ -1,12 +1,18 @@
 import Axioma.Expr
 
 /-!
-  Axioma.RewriteRules — Machine-Checked Soundness Proofs for Every Algebraic Rewrite Rule
-  Used by Rust `Abscissa`'s E-Graph (`engines/abscissa/src/egraph.rs`).
-  ZERO `sorry`s. Every single rule is proven sound in Lean 4's kernel.
+  Axioma.RewriteRules — Soundness of the 28 algebraic rewrite rules.
+
+  The rules are those used by the e-graph in `engines/abscissa/src/egraph.rs`, plus further ring
+  identities. Every rule is proven sound over every field of characteristic zero and every
+  interpretation of the uninterpreted heads. No rule simplifies such a head.
 -/
 
 namespace Axioma
+
+open Lean.Grind
+
+attribute [local instance] Semiring.natCast Ring.intCast
 
 inductive RuleId where
   | addZeroR
@@ -39,38 +45,56 @@ inductive RuleId where
   | diffSquares
   deriving DecidableEq, Repr
 
-def RuleId.ofName? : String → Option RuleId
-  | "add_zero_r"   => some .addZeroR
-  | "add_zero_l"   => some .addZeroL
-  | "sub_zero_r"   => some .subZeroR
-  | "sub_self"     => some .subSelf
-  | "mul_one_r"    => some .mulOneR
-  | "mul_one_l"    => some .mulOneL
-  | "mul_zero_r"   => some .mulZeroR
-  | "mul_zero_l"   => some .mulZeroL
-  | "add_comm"     => some .addComm
-  | "mul_comm"     => some .mulComm
-  | "add_assoc"    => some .addAssoc
-  | "mul_assoc"    => some .mulAssoc
-  | "distrib_l"    => some .distribL
-  | "distrib_r"    => some .distribR
-  | "neg_neg"      => some .negNeg
-  | "sub_def"      => some .subDef
-  | "add_neg_self" => some .addNegSelf
-  | "pow_one"      => some .powOne
-  | "pow_two_sq"   => some .powTwoSq
-  | "sq_def"       => some .sqDef
-  | "add_same"     => some .addSame
-  | "const_fold"   => some .constFold
-  | "neg_add_dist" => some .negAddDist
-  | "neg_sub_flip" => some .negSubFlip
-  | "sq_neg"       => some .sqNeg
-  | "mul_neg_l"    => some .mulNegL
-  | "mul_neg_r"    => some .mulNegR
-  | "diff_squares" => some .diffSquares
-  | _              => none
+/-- Every rule, in declaration order. -/
+def RuleId.all : List RuleId :=
+  [.addZeroR, .addZeroL, .subZeroR, .subSelf, .mulOneR, .mulOneL, .mulZeroR,
+   .mulZeroL, .addComm, .mulComm, .addAssoc, .mulAssoc, .distribL, .distribR,
+   .negNeg, .subDef, .addNegSelf, .powOne, .powTwoSq, .sqDef, .addSame,
+   .constFold, .negAddDist, .negSubFlip, .sqNeg, .mulNegL, .mulNegR, .diffSquares]
 
-/-- Computable root-level rule validator mirroring Abscissa's E-graph axioms. -/
+theorem RuleId.mem_all (r : RuleId) : r ∈ RuleId.all := by
+  cases r <;> decide
+
+/-- Name of a rule in the certificate format; must equal `RuleId::lean_name` in Rust. -/
+def RuleId.name : RuleId → String
+  | .addZeroR => "add_zero_r"
+  | .addZeroL => "add_zero_l"
+  | .subZeroR => "sub_zero_r"
+  | .subSelf => "sub_self"
+  | .mulOneR => "mul_one_r"
+  | .mulOneL => "mul_one_l"
+  | .mulZeroR => "mul_zero_r"
+  | .mulZeroL => "mul_zero_l"
+  | .addComm => "add_comm"
+  | .mulComm => "mul_comm"
+  | .addAssoc => "add_assoc"
+  | .mulAssoc => "mul_assoc"
+  | .distribL => "distrib_l"
+  | .distribR => "distrib_r"
+  | .negNeg => "neg_neg"
+  | .subDef => "sub_def"
+  | .addNegSelf => "add_neg_self"
+  | .powOne => "pow_one"
+  | .powTwoSq => "pow_two_sq"
+  | .sqDef => "sq_def"
+  | .addSame => "add_same"
+  | .constFold => "const_fold"
+  | .negAddDist => "neg_add_dist"
+  | .negSubFlip => "neg_sub_flip"
+  | .sqNeg => "sq_neg"
+  | .mulNegL => "mul_neg_l"
+  | .mulNegR => "mul_neg_r"
+  | .diffSquares => "diff_squares"
+
+def RuleId.ofName? (s : String) : Option RuleId :=
+  RuleId.all.find? fun r => r.name == s
+
+theorem RuleId.ofName?_name (r : RuleId) : RuleId.ofName? r.name = some r := by
+  cases r <;> decide
+
+/-- Computable root-level rule validator mirroring Abscissa's e-graph axioms.
+    `const_fold` compares exact rational values, so it accepts a fold only when it is free of
+    rounding error. -/
 def checkRootRule (r : RuleId) (lhs rhs : AExpr) : Bool :=
   match r with
   | .addZeroR =>
@@ -145,11 +169,11 @@ def checkRootRule (r : RuleId) (lhs rhs : AExpr) : Bool :=
       | _, _ => false
   | .powOne =>
       match lhs with
-      | .pow a (.int 1) => decide (a = rhs)
+      | .pow a 1 => decide (a = rhs)
       | _ => false
   | .powTwoSq =>
       match lhs, rhs with
-      | .pow a1 (.int 2), .sq a2 => decide (a1 = a2)
+      | .pow a1 2, .sq a2 => decide (a1 = a2)
       | _, _ => false
   | .sqDef =>
       match lhs, rhs with
@@ -160,13 +184,28 @@ def checkRootRule (r : RuleId) (lhs rhs : AExpr) : Bool :=
       | .add a1 a2, .mul (.int 2) a3 => decide (a1 = a2 ∧ a1 = a3)
       | _, _ => false
   | .constFold =>
-      match lhs, rhs with
-      | .neg (.int a), .int c => decide (-a = c)
-      | .sq (.int a), .int c => decide (a * a = c)
-      | .add (.int a) (.int b), .int c => decide (a + b = c)
-      | .sub (.int a) (.int b), .int c => decide (a - b = c)
-      | .mul (.int a) (.int b), .int c => decide (a * b = c)
-      | _, _ => false
+      match lhs with
+      | .neg a =>
+          match a.num?, rhs.num? with
+          | some x, some z => decide (-x = z)
+          | _, _ => false
+      | .sq a =>
+          match a.num?, rhs.num? with
+          | some x, some z => decide (x * x = z)
+          | _, _ => false
+      | .add a b =>
+          match a.num?, b.num?, rhs.num? with
+          | some x, some y, some z => decide (x + y = z)
+          | _, _, _ => false
+      | .sub a b =>
+          match a.num?, b.num?, rhs.num? with
+          | some x, some y, some z => decide (x - y = z)
+          | _, _, _ => false
+      | .mul a b =>
+          match a.num?, b.num?, rhs.num? with
+          | some x, some y, some z => decide (x * y = z)
+          | _, _, _ => false
+      | _ => false
   | .negAddDist =>
       match lhs, rhs with
       | .neg (.add a1 b1), .add (.neg a2) (.neg b2) => decide (a1 = a2 ∧ b1 = b2)
@@ -193,131 +232,49 @@ def checkRootRule (r : RuleId) (lhs rhs : AExpr) : Bool :=
           decide (a1 = a2 ∧ a1 = a3 ∧ b1 = b2 ∧ b1 = b3)
       | _, _ => false
 
-/-- Core Soundness Theorem: any root rewrite accepted by `checkRootRule` preserves
-    exact mathematical denotation under ALL variable environments. -/
-theorem checkRootRule_sound (r : RuleId) (lhs rhs : AExpr)
-    (h : checkRootRule r lhs rhs = true) (env : String → Int) :
-    lhs.eval env = rhs.eval env := by
-  cases r with
-  | addZeroR =>
-      dsimp only [checkRootRule] at h
-      split at h <;> simp_all [AExpr.eval]
-  | addZeroL =>
-      dsimp only [checkRootRule] at h
-      split at h <;> simp_all [AExpr.eval]
-  | subZeroR =>
-      dsimp only [checkRootRule] at h
-      split at h <;> simp_all [AExpr.eval]
-  | subSelf =>
-      dsimp only [checkRootRule] at h
-      split at h <;> simp_all [AExpr.eval]
-  | mulOneR =>
-      dsimp only [checkRootRule] at h
-      split at h <;> simp_all [AExpr.eval]
-  | mulOneL =>
-      dsimp only [checkRootRule] at h
-      split at h <;> simp_all [AExpr.eval]
-  | mulZeroR =>
-      dsimp only [checkRootRule] at h
-      split at h <;> simp_all [AExpr.eval]
-  | mulZeroL =>
-      dsimp only [checkRootRule] at h
-      split at h <;> simp_all [AExpr.eval]
-  | addComm =>
-      dsimp only [checkRootRule] at h
-      split at h
-      · simp at h; rcases h with ⟨rfl, rfl⟩; simp [AExpr.eval, Int.add_comm]
+/-- Every root rewrite accepted by `checkRootRule` preserves the denotation in every field of
+    characteristic zero, for all variable values and all interpretations of the heads. -/
+theorem checkRootRule_sound {K : Type u} [Field K] [IsCharP K 0] (r : RuleId) (lhs rhs : AExpr)
+    (h : checkRootRule r lhs rhs = true) (v : Valuation K) :
+    lhs.evalIn v = rhs.evalIn v := by
+  cases r
+  case constFold =>
+    dsimp only [checkRootRule] at h
+    split at h
+    · split at h
+      · next hx hz =>
+          simp only [decide_eq_true_eq] at h
+          rw [AExpr.evalIn, AExpr.num?_sound v hx, AExpr.num?_sound v hz, ← h, ratTo_neg]
       · simp at h
-  | mulComm =>
-      dsimp only [checkRootRule] at h
-      split at h
-      · simp at h; rcases h with ⟨rfl, rfl⟩; simp [AExpr.eval, Int.mul_comm]
+    · split at h
+      · next hx hz =>
+          simp only [decide_eq_true_eq] at h
+          rw [AExpr.evalIn, AExpr.num?_sound v hx, AExpr.num?_sound v hz, ← h, ratTo_mul]
       · simp at h
-  | addAssoc =>
-      dsimp only [checkRootRule] at h
-      split at h
-      · simp at h; rcases h with ⟨rfl, rfl, rfl⟩; simp [AExpr.eval, Int.add_assoc]
+    · split at h
+      · next hx hy hz =>
+          simp only [decide_eq_true_eq] at h
+          rw [AExpr.evalIn, AExpr.num?_sound v hx, AExpr.num?_sound v hy, AExpr.num?_sound v hz,
+            ← h, ratTo_add]
       · simp at h
-  | mulAssoc =>
-      dsimp only [checkRootRule] at h
-      split at h
-      · simp at h; rcases h with ⟨rfl, rfl, rfl⟩; simp [AExpr.eval, Int.mul_assoc]
+    · split at h
+      · next hx hy hz =>
+          simp only [decide_eq_true_eq] at h
+          rw [AExpr.evalIn, AExpr.num?_sound v hx, AExpr.num?_sound v hy, AExpr.num?_sound v hz,
+            ← h, ratTo_sub]
       · simp at h
-  | distribL =>
-      dsimp only [checkRootRule] at h
-      split at h
-      · simp at h; rcases h with ⟨rfl, rfl, rfl, rfl⟩; simp [AExpr.eval, Int.mul_add]
+    · split at h
+      · next hx hy hz =>
+          simp only [decide_eq_true_eq] at h
+          rw [AExpr.evalIn, AExpr.num?_sound v hx, AExpr.num?_sound v hy, AExpr.num?_sound v hz,
+            ← h, ratTo_mul]
       · simp at h
-  | distribR =>
-      dsimp only [checkRootRule] at h
-      split at h
-      · simp at h; rcases h with ⟨rfl, rfl, rfl, rfl⟩; simp [AExpr.eval, Int.add_mul]
-      · simp at h
-  | negNeg =>
-      dsimp only [checkRootRule] at h
-      split at h <;> simp_all [AExpr.eval]
-  | subDef =>
-      dsimp only [checkRootRule] at h
-      split at h
-      · simp at h; rcases h with ⟨rfl, rfl⟩; simp [AExpr.eval, Int.sub_eq_add_neg]
-      · simp at h
-  | addNegSelf =>
-      dsimp only [checkRootRule] at h
-      split at h
-      · simp at h; subst h; simp [AExpr.eval]; omega
-      · simp at h
-  | powOne =>
-      dsimp only [checkRootRule] at h
-      split at h
-      · simp at h; subst h; simp [AExpr.eval, Int.pow_one]
-      · simp at h
-  | powTwoSq =>
-      dsimp only [checkRootRule] at h
-      split at h
-      · simp at h; subst h; simp [AExpr.eval, Int.pow_succ]
-      · simp at h
-  | sqDef =>
-      dsimp only [checkRootRule] at h
-      split at h
-      · simp at h; rcases h with ⟨rfl, rfl⟩; simp [AExpr.eval]
-      · simp at h
-  | addSame =>
-      dsimp only [checkRootRule] at h
-      split at h
-      · simp at h; rcases h with ⟨rfl, rfl⟩; simp [AExpr.eval]; omega
-      · simp at h
-  | constFold =>
-      dsimp only [checkRootRule] at h
-      split at h <;> simp_all [AExpr.eval]
-  | negAddDist =>
-      dsimp only [checkRootRule] at h
-      split at h
-      · simp at h; rcases h with ⟨rfl, rfl⟩; simp only [AExpr.eval]; grind
-      · simp at h
-  | negSubFlip =>
-      dsimp only [checkRootRule] at h
-      split at h
-      · simp at h; rcases h with ⟨rfl, rfl⟩; simp only [AExpr.eval]; grind
-      · simp at h
-  | sqNeg =>
-      dsimp only [checkRootRule] at h
-      split at h
-      · simp at h; subst h; simp only [AExpr.eval]; grind
-      · simp at h
-  | mulNegL =>
-      dsimp only [checkRootRule] at h
-      split at h
-      · simp at h; rcases h with ⟨rfl, rfl⟩; simp only [AExpr.eval]; grind
-      · simp at h
-  | mulNegR =>
-      dsimp only [checkRootRule] at h
-      split at h
-      · simp at h; rcases h with ⟨rfl, rfl⟩; simp only [AExpr.eval]; grind
-      · simp at h
-  | diffSquares =>
-      dsimp only [checkRootRule] at h
-      split at h
-      · simp at h; rcases h with ⟨rfl, rfl, rfl, rfl⟩; simp only [AExpr.eval]; grind
-      · simp at h
+    · simp at h
+  all_goals
+    dsimp only [checkRootRule] at h
+    split at h
+    · simp only [decide_eq_true_eq] at h
+      grind [AExpr.evalIn]
+    · exact absurd h (by decide)
 
 end Axioma

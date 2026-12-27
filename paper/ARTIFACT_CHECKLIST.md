@@ -1,107 +1,241 @@
-# Artifact Evaluation & Reproducibility Checklist (ACM / NeurIPS / POPL)
+# Artifact checklist
 
-This checklist maps every formal theorem, systems claim, and empirical benchmark table in `paper/cartesian_paper.tex` to exact source files, deterministic commands, and JSON artifacts in Project Cartesian (`DuhItzAniket/Cartesian`).
+This file maps every table, figure and formal statement of `cartesian_paper.tex` to the command that produces it, the expected output and a rough duration. [docs/REPRODUCIBILITY.md](../docs/REPRODUCIBILITY.md) explains the tools and the comparison rules in more detail.
 
----
+Run all commands from the root of the repository. Durations are rounded values for a machine with four cores (Intel Xeon, 2.1 GHz), most of them from the published run of 27 December 2026; `benchmarks/results/PROVENANCE.json` describes the machine. Marked numbers in this file are checked against `benchmarks/claims.json`.
 
-## 1. Environment & Tooling Requirements
+## 1. Requirements
 
-| Component | Version / Standard | Verification Command |
-| :--- | :--- | :--- |
-| Rust Toolchain | Stable (`cargo`, `rustc`, edition 2024/2021 workspace) | `cargo --version` |
-| C++ Compiler & Build | C++23 (`g++ >= 13` or `clang++ >= 17`) + CMake `>= 3.20` | `cmake --version && c++ --version` |
-| Lean 4 Proof Kernel | `leanprover/lean4:v4.37.1` (`engines/axioma/lean-toolchain`) | `lake --version && lean --version` |
-| Python Research Stack | Python `>= 3.10` (pure-Python core; optional NumPy & PyTorch `>= 2.2` for GPU Colab) | `python3 --version` |
-| Studio Prototype | Zero-dependency HTML5/CSS3/ES2022 Canvas (`node --check` optional for syntax lint) | `node --check studio/app.js` |
+| Tool | Version | Needed for |
+|---|---|---|
+| Rust, cargo | current stable, edition 2024 | `Abscissa`, `Ordinate`, the command-line programs |
+| CMake and a C++23 compiler | GCC 13 or clang 18 | `Applicate`, `Spissitude`, `implicate-rt` |
+| elan | installs Lean 4.37.1 from `engines/axioma/lean-toolchain` | `Axioma`, certificate checks |
+| Python | 3.10 or later, standard library | tools, tests, baselines without a network |
+| Node.js | 22 was used | Studio tests |
+| NumPy | any recent version | for `scripts/reproduce_paper.sh` |
+| PyTorch | CPU build suffices | for `--with-models` and the inductive prover |
+| pdflatex, bibtex, rsvg-convert, pdfinfo | TeX Live 2023 was used | only for the PDF |
 
----
+Tested on Linux, x86-64. A GPU is needed only for the notebooks in `research-ai/notebooks`.
 
-## 2. Single-Command Core Verification
+## 2. One command
 
 ```bash
-./scripts/verify_all.sh
+scripts/reproduce_paper.sh
 ```
 
-Executes:
-1. CMake Release build & CTest for C++23 engines (`Applicate`, `Spissitude`, `implicate-rt`).
-2. `lake build` in `engines/axioma` compiling the Lean 4.37.1 trusted kernel (`axioma-check`).
-3. `cargo test --workspace` and `cargo run -p cartesian-cli` verifying all axes end-to-end.
-4. Python tokenizer & from-scratch spec sanity checks in `research-ai/`.
+This builds all engines, runs all tests, runs the benchmarks again, compares the output with `benchmarks/results`, checks the ledger, and redraws the figures. The last line is
 
----
+```text
+PASS: all tests passed and every compared result was reproduced.
+```
 
-## 3. Formal Theorem Traceability (`Axioma`, Lean 4.37.1 — Zero `sorry`s)
+and the exit status is 0. On a difference the script lists the fields, ends with a line that starts with `FAIL`, and exits with status 1. It leaves the source tree unchanged. Expect about half an hour, including the first build.
 
-Audit zero `sorry` / `admit` across all library proofs:
+| Option | Effect |
+|---|---|
+| `--skip-verify` | build without running the test suites; a few minutes after the first build |
+| `--out DIR` | keep the generated files and `PROVENANCE.json` in the empty directory `DIR` |
+| `--with-models` | add the parts that need PyTorch: training and evaluation of the small model, baselines for the released physics model, parity of the runtime. In the published run all benchmarks took 26 minutes on four idle cores, in addition to the build and the tests |
+| `--update` | replace the published results, the ledger and the figures; see section 8 |
+
+`TORCH_PYTHON` names the interpreter with NumPy and PyTorch. `VAULT_ROOT` names a directory that keeps data sets and the trained small model between runs.
+
+To run the tests alone:
+
 ```bash
-rg '\b(sorry|admit)\b' engines/axioma/Axioma/ engines/axioma/Main.lean
-# Expected: exit code 1 (0 matches)
+scripts/verify_all.sh       # last line: PASS: all engines built and all test suites passed.
+```
+
+## 3. Formal statements
+
+```bash
+scripts/verify_lean.sh
+```
+
+Expected output, a few minutes including the first build:
+
+```text
+  ok    sources  21 Lean files contain no forbidden token
+  ok    build    Build completed successfully (... jobs).
+  ok    kernel   19 modules replayed
+  ok    axioms   AXIOM_AUDIT_OK: 222 theorems in the sources ...; 23 use no axiom, 191 use Classical.choice; ...
+  ok    checker  OK
+Lean verification passed.
+```
+
+The counts change if modules are added. `scripts/verify_lean.sh --self-test` injects 16 defects into a temporary copy and requires that each is found; it builds the library many times and takes several minutes.
+
+The table in the appendix of the paper names the Lean declaration for every theorem. The three numbered theorems are:
+
+| Paper | File in `engines/axioma/Axioma` | Declaration |
+|---|---|---|
+| Soundness of the checker | `CertChecker.lean` | `verifyChain_sound`, `verifyChain_sound_partial` |
+| Pruning after simplification | `IntervalEval.lean` | `certified_prune_sound` |
+| Discrete energy and Courant bound | `YeeFDTD.lean` | `yeeStep_n_preserves_shadowH`, `yeeShadowH_nonneg_of_courant`, `yeeStep_n_bounded`, `yeeCourant_sharp` |
+
+All of them concern exact arithmetic. The proposition on zero exclusion in the plotter is not proved in Lean. It rests on the assumption stated with it and on the tests in section 5.
+
+## 4. Build for single experiments
+
+```bash
+cargo build --release --workspace --locked
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCARTESIAN_BUILD_TESTS=ON
+cmake --build build -j
 (cd engines/axioma && lake build)
 ```
 
-| Paper Theorem / Claim | Lean 4 File | Exact Lean Declaration(s) |
-| :--- | :--- | :--- |
-| Algebraic root rewrite soundness (22 rules) | `engines/axioma/Axioma/RewriteRules.lean` | `Axioma.checkRootRule_sound` |
-| Subterm path lifting soundness | `engines/axioma/Axioma/CertChecker.lean` | `Axioma.checkStepAtPath_sound` |
-| End-to-end rewrite chain translation validation | `engines/axioma/Axioma/CertChecker.lean` | `Axioma.verifyChain_sound` |
-| Certified interval addition, subtraction, negation | `engines/axioma/Axioma/Interval.lean` | `IInterval.add_sound`, `IInterval.sub_sound`, `IInterval.neg_sound` |
-| Certified interval multiplication (4-corner min/max) | `engines/axioma/Axioma/Interval.lean` | `IInterval.mul_sound` |
-| Fundamental Certified Plotting zero-exclusion | `engines/axioma/Axioma/Interval.lean` | `IInterval.zero_excluded_sound` |
-| SI dimensional homogeneity identities | `engines/axioma/Axioma/Physics.lean` | `momentum_times_velocity_is_energy`, `force_times_length_is_energy`, `energy_times_time_is_action` |
-| Discrete $n$-step & composed invariant conservation | `engines/axioma/Axioma/Physics.lean` | `invariant_preserved_n_steps`, `invariant_preserved_comp_n_steps` |
-| Time-reversal involution conjugacy & exact return | `engines/axioma/Axioma/Physics.lean` | `involution_conjugates_repeat_sandwich`, `time_reversal_exact_return`, `leapfrogStep_exact_time_reversal` |
-| Discrete Liouville symplectic 2-form preservation | `engines/axioma/Axioma/Physics.lean` | `kickMap_preserves_symplecticForm`, `driftMap_preserves_symplecticForm`, `leapfrogStep_n_preserves_symplecticForm` |
-| 2D quadratic form & 4D Euclidean/Minkowski $P, T, PT$ invariance | `engines/axioma/Axioma/Physics.lean` | `minkowskiNormSq_invariant_parity`, `minkowskiNormSq_invariant_timeReversal`, `minkowskiNormSq_invariant_parityTime`, `minkowskiDot_invariant_*`, `euclideanNormSq4D_invariant_*` |
-| Forward-Mode Dual-Number AD $\equiv$ Symbolic Differentiation & Higher-Order `diffN` | `engines/axioma/Axioma/Calculus.lean` | `dualEval_val_eq_eval`, `dualEval_der_eq_diff_eval`, `diff_add_eval`, `diff_mul_eval`, `diffN_preserves_isPoly`, `dualEval_der_diffN_eq` |
-| Staggered Yee / Leapfrog Shadow Hamiltonian Conservation & Courant Positivity | `engines/axioma/Axioma/YeeFDTD.lean` | `yeeStep_n_preserves_shadowH`, `yeeStep_det_one`, `yeeShadowH_courant_decomposition`, `yeeShadowH_nonneg_of_courant`, `syncYeeStep_n_preserves_shadowH` |
-| 4D $SO(4)$ Rotations, Hyperbolic Lorentz Boosts & Palindromic Time-Reversibility | `engines/axioma/Axioma/Relativity.lean` | `rot4_three_plane_preserves_euclideanNormSq`, `rot4XY_ZW_comm`, `lorentzBoost2D_preserves_minkowski`, `lorentzBoost4X_preserves_minkowski{NormSq,Dot}`, `compose_palindromic_reversible` |
-| Multi-Stage Drift–Kick Jacobian & $n$-Step Yoshida-4 Symplectic Area Preservation | `engines/axioma/Axioma/Symplectic.lean` | `det2_mul`, `unit_det_preserves_omega`, `composeStages_det_one`, `yoshida4Mat_det_one`, `yoshida_n_steps_preserves_omega` (16 theorems; 38/38 Lake jobs, 28 verified rules in `RewriteRules.lean`) |
+## 5. Tables and figures
 
----
+`OUT.json` stands for any file name. The Rust and C++ programs save a result only if they are given a path.
 
-## 4. Empirical Table, Figure & Benchmark Traceability
+| Paper | Command | Expected | Duration |
+|---|---|---|---|
+| Table 2, Figure 1 (simplification, tape length) | `target/release/cartesian_bench OUT.json` | <!--claim egraph.lean_accepted-->12/12<!--/claim--> and <!--claim egraph.random.lean_accepted-->180/180<!--/claim--> certificates accepted; interval evaluations <!--claim egraph.quadtree_evals.before-->11,216<!--/claim--> before, <!--claim egraph.quadtree_evals.after-->8,268<!--/claim--> after; `median_lean_replay_ms` below 5 | seconds |
+| Certificates, section 6.1 | `target/release/cartesian-cli fuzz-certificates --json OUT.json` | valid <!--claim fuzz.valid_accepted-->10,000/10,000<!--/claim-->, altered <!--claim fuzz.mutants_accepted-->0/10,000<!--/claim-->, `"passed": true` | seconds |
+| Table 3, Figure 2b (curves) | `target/release/bench_implicit1k OUT.json` | missed zeros <!--claim curves.zeros_missed.interval-->0/41,320<!--/claim--> and <!--claim curves.zeros_missed.affine-->0/41,320<!--/claim-->; tiles <!--claim affine.curves.interval_tiles-->620,924<!--/claim--> with intervals, <!--claim affine.curves.tiles-->527,276<!--/claim--> combined plus <!--claim affine.curves.extra-->301,226<!--/claim--> affine evaluations | 10 s |
+| Figure 2a (enclosure widths) | `target/release/bench_affine OUT.json` | total width <!--claim affine.box.interval_width-->43.59<!--/claim--> and <!--claim affine.box.affine_width-->19.13<!--/claim--> | under a second |
+| Agreement of Rust and C++ | `cargo test --release -p cartesian-cli --test parity` | 3 tests pass | under a minute after the build |
+| Enclosures against multiple precision, library error | `cargo test --release -p ordinate --test enclosure -- --nocapture` | 9 tests pass; largest library error 0.510 units in the last place | under a minute after the build |
+| Fitting with 16 parameters | `target/release/bench_direct_manipulation` | 22 and 62 iterations; also prints the time per iteration, which is not part of the published results | seconds |
+| Figure 3 (pendulum), parts of Table 4 and Figure 5 | `build/engines/applicate/bench_physics OUT.json` | slopes <!--claim pendulum.verlet.order-->2.000<!--/claim-->, <!--claim pendulum.yoshida4.order-->4.000<!--/claim--> and, for RK4, <!--claim pendulum.rk4.order-->5.94<!--/claim--> | seconds |
+| Runs of a million steps, norm of the wave function | `build/engines/applicate/bench_applicate_gates OUT.json` | energy errors below 1e-10 except for the double pendulum at order 4 (<!--claim energy_gate.double_pendulum_gl4-->2e-9<!--/claim-->); tape instructions per second on the published machine at least <!--claim tape_vm.gate.kepler.scalar-->4.3e8<!--/claim-->, in batches of eight at least <!--claim tape_vm.gate.double_pendulum.batch8-->1.1e9<!--/claim--> | under a minute |
+| Table 4 (heat), rotations | `build/engines/applicate/bench_wave10 OUT.json` | order <!--claim heat.order.32_64-->2.001<!--/claim-->; norm error <!--claim rotor4.composition.norm_error-->1.1e-15<!--/claim--> after 10,000 compositions | seconds |
+| Table 4, Figure 2c (Navier-Stokes) | `build/engines/applicate/bench_wave12 OUT.json` | orders <!--claim navier_stokes.advection.order.32_64-->1.987<!--/claim--> and <!--claim navier_stokes.advection.order.64_128-->1.997<!--/claim--> with active advection | seconds |
+| Table 4 (Schrödinger, Burgers, heat in 3D) | `ctest --test-dir build --output-on-failure` | 12 of 12 suites pass | about a minute |
+| Figure 4a (24 solver settings) | `build/engines/applicate/bench_solver_sweep OUT.json` | largest error for heat <!--claim sweep.heat.l2-->6.3e-5<!--/claim--> | seconds |
+| Table 5, Figure 5 (relativity, chaos) | `build/engines/spissitude/bench_wave15_gr OUT.json` | critical impact parameter off by <!--claim schwarzschild.critical_b.error-->1.7e-11<!--/claim--> M | seconds |
+| Drift over 10,000 orbits | `build/engines/spissitude/test_spissitude_long_orbits 10000` | largest drift 5.3e-12 for the Schwarzschild orbits, 6.2e-11 for the Kerr orbit | about two minutes |
+| Figure 4b (constants, structure given) | `python3 research-ai/cartesian_ai/eval_closed_loop.py --out OUT.json` and `python3 research-ai/cartesian_ai/feynman_bench.py --out OUT.json` | <!--claim refinement.sr_set.recovered-->24/24<!--/claim-->; <!--claim refinement.feynman.clean.recovered-->30/30<!--/claim--> and <!--claim refinement.feynman.noisy.recovered-->30/30<!--/claim--> | seconds |
+| Figure 4c (search without a network) | `python3 research-ai/cartesian_ai/feynman_bench.py --mode search --out OUT.json` | <!--claim search.feynman.clean.found-->28/30<!--/claim--> without noise, <!--claim search.feynman.noisy.found-->25/30<!--/claim--> with 1 % noise | two minutes |
+| Figure 6 (mask, tokens) | `python3 research-ai/cartesian_ai/bench_ai.py --out OUT.json` | <!--claim grammar.masked_valid-->100 %<!--/claim--> and <!--claim grammar.unmasked_valid-->0.05 %<!--/claim--> well formed | 10 s |
+| Figure 2d (hand-written proofs) | `python3 research-ai/cartesian_ai/lean_prover_bench.py --out OUT.json` | <!--claim replay.first-->10/24<!--/claim--> and <!--claim replay.any-->22/24<!--/claim-->; false inputs accepted <!--claim replay.false_accepted-->0/6<!--/claim--> | seconds |
+| All figures | `python3 benchmarks/generate_figures.py --out DIR` | nine SVG files and `captions.json` | seconds |
 
-Every number and plot reported in Section 6 of `paper/cartesian_paper.tex` is generated directly by executing `./scripts/reproduce_paper.sh` or the deterministic benchmark binaries/scripts below:
+## 6. Neural symbolic regression
 
-| Paper Table / Figure | Benchmark Command | Output Artifact |
-| :--- | :--- | :--- |
-| **Table 1 & Fig. 2 (left):** E-Graph Interval Tightening + Lean 4 Certificate Replay + Quadtree Ablation | `cargo run --release -p cartesian-cli --bin cartesian_bench` | `benchmarks/results/rust_and_lean_benchmarks.json`, `paper/figures/fig2_egraph_fidget_ablation.svg` |
-| **Table 2 & Fig. 2 (right):** Fidget Spatial Tape Specialization, Bidirectional LM Direct Manipulation & SSA/Dataset Throughput | `cargo run --release -p cartesian-cli --bin cartesian_bench` | `benchmarks/results/rust_and_lean_benchmarks.json`, `paper/figures/fig2_egraph_fidget_ablation.svg` |
-| **Table 3 & Fig. 1:** Symplectic Convergence Ablation (Euler vs. Verlet vs. RK4 vs. Yoshida-4 across $\Delta t$) | `./build/engines/applicate/bench_physics` | `benchmarks/results/cpp_physics_benchmarks.json`, `paper/figures/fig1_symplectic_convergence.svg` |
-| **Table 4 & Fig. 3:** 2D Klein–Gordon PDE, Unitary Quantum SSFM, Schwarzschild Precession & Shapiro Time-Delay & Hénon–Heiles Chaos | `./build/engines/applicate/bench_physics`, `./build/engines/spissitude/bench_wave15_gr` | `benchmarks/results/{cpp_physics_benchmarks,wave15_formal_gr_sharding_bench}.json`, `paper/figures/fig3_gr_and_chaos.svg` |
-| **Table 5 & Fig. 4:** $O(1)$ Grammar-Masking Ablation, 292-Token Efficiency, Synthetic Factory Throughput & Native C++23 `.ctsn` Runtime | `python3 research-ai/cartesian_ai/bench_ai.py` & `ctest --test-dir build -R implicate_rt_suite` | `benchmarks/results/implicate_ablation.json`, `paper/figures/fig4_implicate_grammar_ablation.svg` |
-| **Table 6:** 24-Problem Held-Out `Cartesian-SR-Bench` Closed-Loop Grammar & LM Constant Recovery | `python3 research-ai/cartesian_ai/eval_closed_loop.py` | `benchmarks/cartesian_sr_bench.json`, `benchmarks/results/closed_loop_eval.json` |
-| **Table 7 & Fig. 5:** 2D Maxwell Yee-FDTD, Rotating Kerr Frame-Dragging, 3D Marching Tetrahedra, DiffGeom/Complex Analysis, and 4-Stage L4 Scaling (`v0` → `v1` → `v2` → `physics-45m` 46.29M) | `./build/engines/applicate/bench_physics`, `cargo run --release -p cartesian-cli --bin cartesian_bench`, `python3 research-ai/cartesian_ai/pull_l4_results.py` | `benchmarks/results/{cpp_physics_benchmarks,rust_and_lean_benchmarks,l4_training_snapshot,l4_v1_200k_snapshot,l4_v2_300k_snapshot,l4_physics_45m_snapshot,l4_physics_45m_eval_report}.json`, `paper/figures/fig5_l4_training_and_em_kerr.svg` |
-| **Table 8 & Fig. 6:** End-to-End Trained `CartesiaNet` (`v1`, `v2`, `physics-45m`) Neural+LM Ablations, 10.61× / 10.07× Bit-Exact C++23 KV-Cache, 4D Ana–Kata Polytopes, 2D Heat/Gray–Scott RD, Interval WGSL | `python3 research-ai/cartesian_ai/eval_neural_plus_lm.py`, `./build/engines/implicate-rt/test_implicate_rt --bench-kv ...`, `./build/engines/applicate/bench_wave10` | `benchmarks/results/{l4_v1_neural_lm_ablation,l4_v2_300k_neural_lm_ablation,l4_physics_45m_neural_lm_ablation,l4_v1_kvcache_bench,l4_v2_300k_kvcache_bench,wave10_physics_geometry_bench}.json`, `paper/figures/fig6_neural_lm_and_kvcache.svg` |
-| **Table 9 & Fig. 7:** Rust Affine Arithmetic, 2D Navier–Stokes Taylor–Green, C++23 1T/4T INT8 KV-Cache & Beam (`35.28M` & `46.29M`), `MiniF2F-Cartesian` Live Lean 4 Prover | `./build/engines/applicate/bench_wave12`, `bench_affine`, `test_implicate_rt --bench-mt --threads 4 ...`, `lean_prover_bench.py` | `benchmarks/results/{wave12_affine_ns2d_bench,wave12_implicate_rt_prover_bench,l4_physics_45m_rt_bench,wave15_mt_int8_workstation_bench}.json`, `paper/figures/fig7_affine_ns2d_and_prover.svg` |
-| **Table 10 & Fig. 8:** `Implicit-1K` (1,000 curves), 24-Regime PDEBench-OOD, AI Feynman-30 SR, Rust 10-Shard Exporter, Lean Proof Factory, and Standalone Workstation Bundle | `bench_implicit1k`, `bench_pdebench_ood`, `feynman_bench.py`, `lean_proof_factory.py --smoke-test`, `scripts/package_workstation.sh` | `benchmarks/results/{wave13_community_benchmarks,wave13_feynman_prover_workstation,wave15_formal_gr_sharding_bench,wave15_mt_int8_workstation_bench}.json`, `paper/figures/fig8_community_benchmarks_and_workstation.svg` |
-| **All 8 Publication Vector Figures & Compiled PDF (`paper/figures/fig1..fig8*.svg`)** | `python3 benchmarks/generate_figures.py` & `./paper/build_pdf.sh --out-dir /tmp/cartesian_paper_v070` | 8 XML-validated SVGs, 20-page `cartesian_paper.pdf`, and `cartesian_arxiv_v070.tar.gz` |
+| Paper | Command | Expected | Duration |
+|---|---|---|---|
+| Table 6, Figure 8b (small model, held-out records) | `scripts/reproduce_paper.sh --skip-verify --with-models` | network <!--claim cpu_model.unseen_constants.model.recovered-->447/600<!--/claim-->, <!--claim cpu_model.unseen_skeleton.model.recovered-->0/200<!--/claim-->, <!--claim cpu_model.unseen_family.model.recovered-->0/160<!--/claim--> | 13 minutes for this model: data 2, training 5, evaluation 6 |
+| Baselines in Figure 7b | included above; alone `python3 scripts/physics45m_baselines.py --vault-root VAULT --out OUT.json` | <!--claim baseline45m.in_training-->55/66<!--/claim--> records belong to the training split | six minutes, with the generation of a corpus of 200,000 records |
+| Section 6.7 (runtime against PyTorch) | included above; alone `python3 research-ai/tests/test_native_parity.py --measure --train-steps 800 --prompts 1000 --decode 60` | largest difference <!--claim runtime.parity.fp32-->1.1e-5<!--/claim--> in FP32, <!--claim runtime.parity.int8-->0.35<!--/claim--> in INT8 | two minutes |
+| Table 7 (selection, closed list) | the three commands below, after training as in [research-ai/README.md](../research-ai/README.md) | network with selection <!--claim cpu_ref.small.constants.selected.physics-->459/480<!--/claim-->, closed list <!--claim cpu_ref.small.constants.closed_list.physics-->461/480<!--/claim-->, recombined terms <!--claim cpu_ref.small.structures.recombined.physics-->27/80<!--/claim-->, regression without a network <!--claim cpu_ref.small.structures.library.physics-->54/80<!--/claim--> for the first seed; all counts are in `benchmarks/results/implicate_cpu_reference.json` and in the ledger under `cpu_ref`. `scripts/reproduce_paper.sh` does not repeat these trainings | each training 11 minutes or more on one core, evaluation in addition |
 
----
+```bash
+python3 research-ai/cartesian_ai/train.py --config research-ai/configs/implicate_v3_cpu_small.yaml --run-name cpu_small --vault-root VAULT
+python3 research-ai/cartesian_ai/reranking.py --checkpoint VAULT/runs/cpu_small/checkpoints/best.pt --vault-root VAULT --per-type 40 --out selection.json
+python3 research-ai/cartesian_ai/evaluate.py --checkpoint VAULT/runs/cpu_small/checkpoints/best.pt --vault-root VAULT --selection selection.json --out report.json
+```
 
-## 5. Additional Reproducibility and Provenance Checks
+The <!--claim cpu_model.unseen_constants.model.recovered_physics-->374 of 480<!--/claim--> physical records for the plain beam search are the sum of the `phys_*` rows of `implicate_cpu_small_eval.json`. The greedy decoding count, <!--claim cpu_ref.validation.greedy-->503 of 600<!--/claim--> validation records, is part of `selection.json`. In `report.json` the network with selection is called `model_selected`, the closed list `training_structures_ic`, the regression over the full library `sparse_regression_ic`, and the recombined terms `model_recombined`. The first hypothesis is called `model` and the combinations of training terms `training_terms_ic`. The table counts the physical systems only, whose record types begin with `phys_` in the group `by_sample_type`. The second seed needs a copy of the configuration with `seed: 2027`. The columns with composite laws use `research-ai/configs/implicate_v3_cpu_composite.yaml`; its first lines give the command for the additional data. Trained weights are bit-identical only on the same hardware, software and number of threads, so counts can differ by a few records.
 
-- **Single-Command Paper Driver, PDF Builder & Workstation Packager:**
-  - `./scripts/reproduce_paper.sh` verifies C++23 Release + CTest, Lean 4 (38/38 Lake jobs, 0 `sorry`s), Rust (31/31 tests + CLI + Affine + Implicit-1K), PDEBench-OOD, `bench_wave15_gr`, AI Feynman-30, Lean Proof Factory, 8/8 XML-valid SVGs, and `studio/server.py --self-test` without dirtying tracked JSONs.
-  - `./paper/build_pdf.sh --out-dir /tmp/cartesian_paper_v070` builds the 20-page `cartesian_paper.pdf` and arXiv source bundle `cartesian_arxiv_v070.tar.gz` with 0 undefined citations or references.
-  - `./scripts/package_workstation.sh --out-dir /tmp/cartesian_workstation_dist` builds the self-contained 2.30 MB `cartesian-workstation-v0.7.0-linux-x86_64.tar.gz` with SHA-256 `CHECKSUMS.txt`.
-- **Synthetic Training Provenance:** Confirm `pretrained_weights: null` in `implicate_v0_nano.yaml`, `implicate_v0_l4.yaml`, `implicate_v1_l4_regularized.yaml`, `implicate_v2_l4_disambiguated.yaml`, `implicate_v1_physics_45m.yaml`, and `implicate_v2_prover_65m.yaml`.
-- **Google Drive Storage Vault (`/Cartesian/`, Folder ID `1ZOnzgUAOw-AEErVlasBLVEhR6a5zNPS-`):**
-  - Colab notebooks (`/Cartesian/notebooks/`): `00_cartesian_colab_bootstrap.ipynb`, `01_train_implicate_nano.ipynb` (`1h7hYNTvfFtbe3TMBi-uHSgrwHOrhwini`), `02_train_implicate_physics_pde.ipynb` (`1pSUi7-g9qWF5Nqb13flqmwJR7Nfy350-`), `03_l4_full_training_and_eval.ipynb` (`1CXlX0rzQb65S-qw-wsc9jY3j_X_GTYBl`), `04_l4_v1_scale_200k.ipynb` (`1LkSIJehNwfpSk_pjwLkr845Ty3zycvFg`), `05_l4_v2_disambiguated_300k.ipynb` (`1tmrpXxj6FKZPDUN43thMw401FxC8G-wN`), `06_l4_implicate_physics_45m.ipynb` (`1S9urZi9VUvpVNYZ9_ToztlMUBFhbODzs`), `07_l4_implicate_v2_prover_65m.ipynb` (`1W2ehrBRTSr8Y57bB2BLxT1pUQvvLAesc`).
-  - Datasets (`/Cartesian/datasets/`): `math_symbolic_v0_5k/` (`1-DsfpZvI4ItecrVz897HpPDK8Y0uyCon`), `l4_multitask_v1/` (`1O_qyASbpnwWlnd4Jn4VBBu8SeBQCG83N`, 20 shards), `l4_multitask_v1_200k/` (`1fqsX_ZW_OFU-Y_MU_gnTfAVmTgrel-RX`, 40 shards), `l4_multitask_v2_disambiguated_300k/` (`1X6UwaHJqB1EnMqCPOgKz6G64_4wkknjF`, 60 shards), `l4_physics_v1_200k/` (`1_0rJZB_ikmQqy0ur_Lu1csAknRr7RTHq`, 40 shards).
-  - Completed L4 Runs (`/Cartesian/runs/`):
-    - `l4_implicate_v1/` (`1ZCQdqn2bGqU5CZr9WVslrOiVmJGJzbfx`): `best.pt`, `latest.pt`, `run_state.json`, `metrics.jsonl` (`14WZ0Y112kwCWNnIYZnHmuOqDnBtFiAhg`), `l4_eval_report.json` (`1oSVDB7OwD1gtiFWr8cAAc6l7BHxNXRpc`), `closed_loop_sr_bench_eval.json` (`1sv7YHWMHUye2MeNNfbRzfXEeWT6VRggO`).
-    - `l4_implicate_v1_200k/` (`1MIYt0qd0TgbxerRoxPxyLLcvfGJ-uGkb`): `best.pt` (`1oyrePL2BWSyCRNmFkwa2YGOcmOSB3TXH`), `latest.pt` (`1tTFYPw-FQ2Zd9k1DT8caHRu30qvZGxuJ`), `run_state.json` (`1ELTSCByqwbXqNb48ZNIcuE_iWkIF1RQq`), `metrics.jsonl` (`1MpoMgjVU_Uh7A_Vk_G8WOL8tH0Jx1pe4`), `l4_v1_eval_report.json` (`1t47MuYtLc_bKxKZZSKf45DFrsn3zoi23`), `closed_loop_sr_bench_eval.json` (`1a8pEZPk1IMRgCHseKgN5ik3fpQrwu3MD`).
-    - `l4_implicate_v2_300k/` (`1lcsnNGputdTaBJwsyUI-6OwI5xW18Tns`): `best.pt` (`10iJnpQq-apKxAcSqXXJAx3BVoIfi447C`), `latest.pt` (`1F1u_SLxSJRC1wO5szj5XHCU06EAvlRGL`), `run_state.json` (`1O8xSGQK86ZXkt8JJKsBIb_R9t1nh8zlM`), `metrics.jsonl` (`1BcwKZRWPUmlUT0CHHwE4_91sVwDh-66C`), `l4_v2_neural_lm_ablation.json` (`1Z3lduzL17VjeH4ZHaXfQ0Ii3Wq92iMOo`), `closed_loop_sr_bench_eval.json` (`1C6iLVSC3Pb0wopsR_18XRR3v1_HTrJ8J`).
-    - `l4_implicate_physics_45m/` (`1tNm3wtSMVpOBCOmgd-pCiAKla25wbHYe`): `best.pt` (`1AzD0XcdeC4rw9r2Es9MMSGMIFKBLrHEe`), `latest.pt` (`1u9oUglP3sVcvDK34Jg7IE0lL-MLtcMD0`), `run_state.json` (`1mcz9StKjPOk3D7rAXui7iHYuq8mHcJh7`), `metrics.jsonl` (`1RTaeFo6TFe54raPiqa4QFl0-rJcJ0bII`), `l4_physics_45m_eval_report.json` (`1AClf5tTBNTLKnWCnWrS33OmB8FVVQ7aC`), `l4_physics_45m_neural_lm_ablation.json` (`1BfUiADD9_TjNyv9kT-46luoZ037eZBEz`), `closed_loop_sr_bench_eval.json` (`1m1rmJYormXKC67btCe2asN5Jx7VZpsia`).
-  - Exported Releases (`/Cartesian/releases/`):
-    - `implicate_v0_l4/cartesia_v0_l4.ctsn` (`1TQEJqclanukbDHfkgsIvqs6K0yRoCaPY`, 135.01 MB, 265 tensors, SHA-256 `1c93df0a...`).
-    - `implicate_v1_l4/cartesia_v1_l4.ctsn` (`1EeU1Tg8LIVC2CEE3iE07XIeqqlxlt8MB`, 135.01 MB, 265 tensors, SHA-256 `e456d860...`).
-    - `implicate_v2_l4/cartesia_v2_l4.ctsn` (`1DNL6XLnP85NjURsuCkIOOw0lcWdsilih`, 135.01 MB, 265 tensors, SHA-256 `1f38c6ee...`).
-    - `implicate_physics_45m/cartesia_physics_45m_l4.ctsn` (`1ntUd68suZtq0chzxE_WKgDzGDxuUXnLd`, 177.15 MB, 229 tensors, SHA-256 `f5a42a61...`).
-    - `workstation_v0.7.0/` (`1I6Dfri70zrJym1XelQeIk303_CR4S7aw`): `cartesian-workstation-v0.7.0-linux-x86_64.tar.gz` (`1lwgo1lsOp1ax7tUAzAABIy6fPdi_H2ny`, 2.30 MB, 18 files, SHA-256 `05564c29...`).
-    - `paper_v0.5.0/` (`1tAwdbfI7LHzlGOyMYyUQyI2YsT5umZ4J`): `cartesian_paper.pdf` (`1WPSI2nsS4XaYMtwjPErVRPI6ww0i72J4`) & `cartesian_arxiv_v050.tar.gz` (`11pNxUMOxj9I4iSfhxJ4bYFojJ3cntbAe`).
-    - `paper_v0.6.0/` (`12k_ufr-W6_T6sl0kBM3jyPBb6p_4_ZMa`): `cartesian_paper.pdf` (`1GizGif5baMd-yyyWLzy8GmlGKPfMMqWZ`) & `cartesian_arxiv_v060.tar.gz` (`1MhKreKCn0QvklMtQuFwDHUG38NhBcxC8`).
-    - `paper_v0.7.0/` (`1ky06QN_8K-Flt39T_dJ-xkrIJycztr8x`): `cartesian_paper.pdf` (`1WgdFusEoZ1ms_SDtEfHssST03NvjVYMf`, 20 pages, 926.4 KB) & `cartesian_arxiv_v070.tar.gz` (`18yXD43P42Fx_mRgfqUpQNWBufmsEUxuQ`, 288.8 KB).
-  - Held-out benchmark suite (`/Cartesian/benchmarks/`): `cartesian_sr_bench.json` (File ID `1Mc9LZf1p2yf9ThfvxKamP3tAE3ZYNbZz`, 24 curated problems across 3 tracks).
-- **Continuous Integration Parity:** All 4 GitHub Actions jobs (`cpp23-physics`, `lean4-axioma`, `rust-polyglot`, `python-implicate`) in `.github/workflows/ci.yml` verify the full polyglot stack on every PR and push to `main`.
+## 7. Inductive prover (section 7: Tables 8 to 10, Figure 9)
+
+The program is `research-ai/cartesian_ai/prover/`. It needs PyTorch and Lean. The registered protocol, the test theorems and their hashes are in `benchmarks/prover_v1/`, and the result is `benchmarks/results/prover_cpu_1m.json`. `scripts/reproduce_paper.sh` does not repeat this experiment, because its test is meant to be run once per registration. The program records every run and does not prevent a second one. The published run took about 100 minutes with four workers.
+
+**Check the registered files**, seconds:
+
+```bash
+(cd benchmarks/prover_v1 && sha256sum -c --ignore-missing MANIFEST.sha256)
+```
+
+Expected: `OK` for the five files in `frozen/`. The other lines of the manifest belong to Lean files that are generated from them during the final check.
+
+**Rebuild the corpus and the test tiers**, 28 minutes:
+
+```bash
+cd research-ai
+python3 -m cartesian_ai.prover.pipeline --profile cpu --out RUN_DIR --until data
+```
+
+`RUN_DIR` is a new directory. The stage `data` ends with status 2 if a test tier differs from the registered one. Otherwise its log contains
+
+```text
+the tiers equal the registered ones in .../benchmarks/prover_v1
+```
+
+The training files have registered hashes as well, which the program does not compare. This command, run from the root of the repository, prints `True` if all of them agree:
+
+```bash
+python3 - RUN_DIR benchmarks/prover_v1 <<'PY'
+import json, sys
+run, registered = sys.argv[1:]
+print(json.load(open(run + "/corpus/meta.json"))["sha256"] == json.load(open(registered + "/prereg.json"))["corpus_sha256"])
+PY
+```
+
+In the registered corpus one training theory was left out, because Lean did not answer within its time limit. On another machine this can turn out differently, and then training files differ although the tiers agree.
+
+**All stages at a tiny scale**, with a corpus and tiers of their own and without a claim. The continuous integration runs this:
+
+```bash
+cd research-ai
+python3 -m cartesian_ai.prover.pipeline --profile ci --out CI_DIR
+```
+
+Expected: the last line is `== report finished in ...`, and `claim` in `CI_DIR/report.json` is `none (ci profile)`.
+
+**Final check of proofs.** The stage `check` of a run sends every counted proof through the stages described in the paper. That these stages refuse forged proofs is tested by attacks:
+
+```bash
+python3 -m unittest discover -s research-ai/tests -t research-ai -p 'test_prover_cheating.py'
+```
+
+Expected: `OK`, after about two minutes. It needs the proof server, built by `lake build Prover axioma-prover` in `engines/axioma`; without it the tests are skipped.
+
+**Repeat the whole experiment.** The command for the corpus with `--repeat-test` instead of `--until data` continues with training, tuning, test, check and report; without the option the test is refused, because it has been run. Use a copy of the repository: a complete run adds a line to `benchmarks/prover_v1/test_runs.jsonl` and replaces `benchmarks/results/prover_cpu_1m.json`. Such a run is a check of the published one and not a new test. Trained weights depend on hardware, software and number of threads, and the weights of the published run are not available, so counts of the network can differ. Counts within a number of steps should agree for the methods without a network.
+
+Published result, on 240 theorems about functions that do not occur in training:
+
+| Item | Value |
+|---|---|
+| Gates passed | G0 soundness, G1 leakage, G2 difficulty, G3a and G3b (more theorems than each of five simple search policies within 64 and 256 steps) |
+| Gates failed | G4 (conditioning on the goal not shown to help), G5 (a linear model is as good), G6 (no gain at equal time) |
+| Network, 64 and 256 steps | <!--claim prover.c_defs.64.neural-->56.2 %<!--/claim--> and <!--claim prover.c_defs.256.neural-->62.1 %<!--/claim--> |
+| Linear model | <!--claim prover.c_defs.64.linear-->57.9 %<!--/claim--> and <!--claim prover.c_defs.256.linear-->63.3 %<!--/claim--> |
+| Frequency and size, the best simple policy | <!--claim prover.c_defs.64.freq_size-->53.3 %<!--/claim--> and <!--claim prover.c_defs.256.freq_size-->59.2 %<!--/claim-->; the lead of the network is not confirmed by the McNemar test at 64 steps (p = <!--claim prover.c_defs.64.vs_freq_size.p-->0.11<!--/claim-->) |
+| At 4 s, 100 theorems | network <!--claim prover.c_defs.4s.neural-->60 %<!--/claim-->, frequency and size <!--claim prover.c_defs.4s.freq_size-->61 %<!--/claim-->, linear model <!--claim prover.c_defs.4s.linear-->63 %<!--/claim--> |
+| Proofs | <!--claim prover.proofs.counted-->3,306<!--/claim--> counted and <!--claim prover.proofs.accepted-->3,306<!--/claim--> accepted; false statements proved: <!--claim prover.false.solved-->0<!--/claim--> of <!--claim prover.false.items-->50<!--/claim--> |
+
+| Stage of the published run | Minutes |
+|---|---|
+| calibrate, data | 2, 26 |
+| train (three trainings), tune | 50, 8 |
+| test, check, report | 10, 3, under 1 |
+
+G0 to G2 are conditions for a valid and informative experiment. Of the five criteria on the performance of the network, two are met and three are not. On the external problems, a secondary tier without a gate, the network leads the linear model, and on new theorems about known functions it is behind; the paper reports both and treats neither as a finding.
+
+Changes to the specification are listed as D1 to D22 in [DEVIATIONS.md](../research-ai/cartesian_ai/prover/DEVIATIONS.md).
+
+## 8. Publishing new results
+
+```bash
+TORCH_PYTHON=python3 VAULT_ROOT=VAULT scripts/reproduce_paper.sh --with-models --update
+```
+
+This replaces `benchmarks/results`, `benchmarks/claims.json` and `paper/figures` by the results of one run and records commit, compilers, processor, load and checksums in `benchmarks/results/PROVENANCE.json`. Because timings are published as well, the script refuses to run with uncommitted changes or if other programs use more than a tenth of the processors. The script ends with a comparison of all texts with the new ledger and lists the quoted numbers that have to be changed. To repeat this check:
+
+```bash
+python3 scripts/check_claims.py --strict-text
+```
+
+## 9. The PDF
+
+```bash
+paper/build_pdf.sh --out-dir DIR
+```
+
+writes `cartesian_paper.pdf` and the source bundle `cartesian_arxiv_src.tar.gz` in less than a minute. `--figures DIR` takes the figures from another directory. The build fails if a citation, reference or figure is missing or a line is overfull by more than 5 pt. The text is set in Latin Modern if it is installed and in Times otherwise, so the number of pages varies.
+
+## 10. What cannot be reproduced from the repository
+
+| Result | Reason |
+|---|---|
+| Training curves in Figure 7a, evaluation of the 46-million model in Figure 7b, refinement in Figure 8a | need the released weights or a GPU, and an earlier version of the code. The result files `benchmarks/results/l4_*.json` are the published ones |
+| Timings of the released models | written by an earlier runtime in separate sessions; the paper does not use them |
+| Archive of version 0.7.0 | the present packaging script writes another list of files |
+| Weights of the inductive prover | not published; the training can be repeated (section 7) |
+| Speed factors and other times | depend on the machine; they are recorded but never compared |
+
+The comparison step of `scripts/reproduce_paper.sh` prints the full list of values that are not regenerated. The configurations of all models set `pretrained_weights: null`. The storage locations of weights and data sets are listed in [docs/DRIVE_VAULT.md](../docs/DRIVE_VAULT.md); notebook `research-ai/notebooks/09_rescore_released_checkpoints.ipynb` scores the released weights on held-out records once they are available.

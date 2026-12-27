@@ -5,6 +5,8 @@
 - **Axes:** `Abscissa` (Axis 1), `Axioma` (Axis 5)
 - **Key Files:** `engines/abscissa/src/egraph.rs`, `engines/axioma/Axioma/{Expr.lean, RewriteRules.lean, CertChecker.lean}`, `engines/axioma/Main.lean`
 
+> Sections 1 to 4 record the decision as it was made on 2026-12-24. Section 5 states what was built. Where they differ, section 5 is correct.
+
 ---
 
 ## 1. Context
@@ -45,3 +47,30 @@ We decouple **untrusted fast search** (`Abscissa` in Rust) from **minimal truste
 - **Positive:** Bugs in `Abscissa`'s E-graph search, union-find, or cost extraction can never produce an accepted unsound simplification—`axioma-check` rejects any invalid step; CI strictly enforces zero `sorry`s across `engines/axioma/Axioma/`.
 - **Negative / Risks:** Adding a new rewrite rule to `Abscissa` requires adding the matching `RuleId` case and Lean soundness proof in `Axioma/RewriteRules.lean`; current Phase 1 integer-ring semantics (`AExpr.eval : (String -> Int) -> Int`) must be extended with domain-guarded rational/real guards for division and transcendentals in subsequent stages.
 - **Mitigation:** `RuleId.ofName?` fails closed on unknown rules, preventing silent bypasses when Rust adds experimental rules before Lean proofs are written.
+
+---
+
+## 5. Status and consequences as built (2026-12-27)
+
+The decision stands: untrusted search in Rust, checking in Lean. Method and theorem are in [METHODS.md, section 2](../METHODS.md#2-rewriting-with-certificates).
+
+**Changes**
+
+- **Rules.** There are 28 rules, not 22. Rust and Lean use the same names in the same order, and a test compares them.
+- **Semantics.** The Lean semantics is no longer restricted to integers. It covers every field of characteristic zero, exact values of all finite doubles, and arbitrary interpretations of `sin`, `cos`, `exp`, `ln`, `sqrt`, `abs`, `div`, `min`, `max` and general powers.
+- **Search.** The first version was a breadth-first search over whole expressions. It was replaced by an e-graph with congruence closure and proof extraction.
+- **Constant folding** is applied only if the floating-point result is exact. The first version could fold with rounding.
+- **Format.** The checker accepts exactly one spelling of a certificate, apart from additional spaces inside expressions and empty lines at the end, and reports malformed input separately from rejected input. A batch mode checks many certificates in one process.
+
+**Consequences**
+
+- A fault in the search cannot lead to an accepted false certificate, given the trusted parts listed in [ARCHITECTURE.md, section 11](../ARCHITECTURE.md#11-what-has-to-be-trusted): the Lean kernel, compiler and runtime, and the input code of the checker.
+- The certificate states equality in exact arithmetic wherever both sides are defined. It does not cover floating-point evaluation, and it does not preserve where an expression is defined.
+- The factored form is not optimal in general, and fewer occurrences of a variable do not always narrow an interval.
+- The Lean library depends on the axioms `propext`, `Classical.choice` and `Quot.sound`. It is not free of axioms and not constructive.
+
+**Not done.** Rules for trigonometric, exponential and logarithmic functions; a published corpus of certificates.
+
+**Gate of 5 ms median checking time.** Met on 27 December 2026 for 12 hand-picked certificates: 3.2 ms, with the start of the checker (`benchmarks/results/rust_and_lean_benchmarks.json`).
+
+**Prior work.** The scheme of an untrusted search with a checked result is translation validation (Pnueli, Siegel and Singerman 1998). Checking results of an e-graph search in Lean is described by Rossel et al. (2026, doi:10.1145/3776667).

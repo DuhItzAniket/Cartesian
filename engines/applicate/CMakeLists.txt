@@ -1,34 +1,50 @@
+set(APPLICATE_WARNINGS -Wall -Wextra -Wpedantic)
+
 add_library(cartesian_applicate STATIC
     src/applicate_capi.cpp
 )
 target_include_directories(cartesian_applicate PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
-target_compile_options(cartesian_applicate PRIVATE -O3 -Wall -Wextra)
+target_compile_options(cartesian_applicate PRIVATE -O3 ${APPLICATE_WARNINGS})
 
 if(CARTESIAN_BUILD_TESTS)
-    add_executable(test_applicate src/test_applicate.cpp)
-    target_link_libraries(test_applicate PRIVATE cartesian_applicate)
-    target_compile_options(test_applicate PRIVATE -O3 -Wall -Wextra)
-    add_test(NAME applicate_physics_suite COMMAND test_applicate)
+    # applicate_physics_suite covers the published benchmark settings end to end; the others test one module each.
+    foreach(suite
+            applicate_physics_suite:test_applicate
+            applicate_tape_vm:test_tape_vm
+            applicate_symplectic:test_symplectic
+            applicate_quantum:test_quantum
+            applicate_pde:test_pde
+            applicate_mesh:test_mesh)
+        string(REPLACE ":" ";" pair ${suite})
+        list(GET pair 0 test_name)
+        list(GET pair 1 target)
+        add_executable(${target} src/${target}.cpp)
+        target_link_libraries(${target} PRIVATE cartesian_applicate)
+        target_compile_options(${target} PRIVATE -O3 ${APPLICATE_WARNINGS})
+        add_test(NAME ${test_name} COMMAND ${target})
+    endforeach()
 endif()
 
-add_executable(bench_physics src/bench_physics.cpp)
-target_link_libraries(bench_physics PRIVATE cartesian_applicate cartesian_spissitude cartesian_implicate_rt)
-target_compile_options(bench_physics PRIVATE -O3 -Wall -Wextra)
+function(applicate_benchmark target source)
+    add_executable(${target} src/${source})
+    target_link_libraries(${target} PRIVATE cartesian_applicate ${ARGN})
+    target_compile_options(${target} PRIVATE -O3 ${APPLICATE_WARNINGS})
+endfunction()
 
-add_executable(bench_wave10 src/bench_wave10.cpp)
-target_link_libraries(bench_wave10 PRIVATE cartesian_applicate cartesian_spissitude)
-target_compile_options(bench_wave10 PRIVATE -O3 -Wall -Wextra)
+applicate_benchmark(bench_physics bench_physics.cpp cartesian_spissitude cartesian_implicate_rt)
+applicate_benchmark(bench_wave10 bench_wave10.cpp cartesian_spissitude)
+applicate_benchmark(bench_wave12 bench_wave12.cpp)
+applicate_benchmark(bench_applicate_gates bench_applicate_gates.cpp)
+applicate_benchmark(bench_solver_sweep bench_solver_sweep.cpp)
+# Former name of bench_solver_sweep, kept for existing command lines. The program uses no PDEBench data.
+applicate_benchmark(bench_pdebench_ood bench_solver_sweep.cpp)
 
-add_executable(bench_wave12 src/bench_wave12.cpp)
-target_link_libraries(bench_wave12 PRIVATE cartesian_applicate)
-target_compile_options(bench_wave12 PRIVATE -O3 -Wall -Wextra)
-
-add_executable(bench_pdebench_ood src/bench_pdebench_ood.cpp)
-target_link_libraries(bench_pdebench_ood PRIVATE cartesian_applicate)
-target_compile_options(bench_pdebench_ood PRIVATE -O3 -Wall -Wextra)
-
-
-
-
+if(CARTESIAN_BUILD_TESTS)
+    # bench_applicate_gates uses the same code for its output but runs for most of a minute.
+    add_test(NAME benchmark_output COMMAND ${CMAKE_COMMAND}
+        "-DPROGRAMS=$<TARGET_FILE:bench_physics>,$<TARGET_FILE:bench_wave10>,$<TARGET_FILE:bench_wave12>,$<TARGET_FILE:bench_solver_sweep>,$<TARGET_FILE:bench_wave15_gr>"
+        -DDIR=${CMAKE_CURRENT_BINARY_DIR}/test_bench_output
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/src/test_bench_output.cmake)
+endif()

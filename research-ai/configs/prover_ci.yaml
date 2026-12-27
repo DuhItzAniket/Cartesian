@@ -1,0 +1,34 @@
+# InductionNet, plumbing test: a tiny network and corpus. Its results mean nothing.
+experiment_name: prover_ci
+seed: 0
+
+model:
+  pretrained_weights: null # random initialization
+  d_model: 32
+  n_layers: 2
+  n_heads: 2
+  d_ff: 64
+  dropout: 0.05
+  max_def: 192
+  max_goal: 128
+
+# Fields of prover_data.CorpusConfig.
+data:
+  train_theories: 24
+  val_theories: 5
+  test_theories: 5
+  a_items: 2
+  b_items: 2
+  false_items: 2
+  a_share: 0.1
+  b_share: 0.15
+  teacher_calls: 64
+  shard_theories: 12
+
+training:
+  batch_size: 16
+  precision: fp32
+  lr: 1.0e-3
+  weight_decay: 0.01
+  checkpoint_steps: 25
+  steps: 50

@@ -1,10 +1,10 @@
 """Synthetic mathematical expression data factory for Project Cartesian (`Implicate`).
 
-Generates verified symbolic, numeric, and raster training shards directly
+Generates symbolic, numeric, and raster training shards directly
 into `CartesianVault` with SHA-256 checksums in `manifest.json`:
   1. Explicit 1D functions `y = f(x)` (`<TASK:DATA_REG>` / `<TASK:SKETCH_2D>`)
   2. Implicit 2D curves `F(x, y) = 0` (`<TASK:IMPLICIT_2D>`)
-  3. Exact symbolic derivative pairs `(f(x), f'(x))` (numerically cross-checked)
+  3. Symbolic derivative pairs `(f(x), f'(x))` (numerically cross-checked)
 
 Works in pure Python 3.12 (stdlib only) and automatically accelerates raster/grid
 evaluation when NumPy is installed.
@@ -56,7 +56,7 @@ MAX_TOKEN_LEN = 120
 
 
 # ---------------------------------------------------------------------------
-# Lightweight Symbolic Expression AST + Exact Simplifier & Differentiator
+# Symbolic expressions: simplification and differentiation
 # ---------------------------------------------------------------------------
 
 
@@ -312,7 +312,11 @@ def quantize_expr(expr: Expr, tokenizer: CartesianMathTokenizer) -> Expr:
 
 
 def simplify(expr: Expr) -> Expr:
-    """Algebraically simplify an Expr AST while preserving exact mathematical semantics."""
+    """Algebraic simplification with constants folded in floating point.
+
+    The result can differ from the input by rounding, and `0 * u`, `0 / u` and `u ^ 0` are replaced
+    by a constant even where `u` is undefined or, for the quotient, zero.
+    """
     if isinstance(expr, (Const, Var)):
         return expr
 
@@ -384,7 +388,7 @@ def simplify(expr: Expr) -> Expr:
 
 
 def diff_expr(expr: Expr, var: str = "x") -> Expr:
-    """Compute exact symbolic derivative d(expr)/d(var)."""
+    """Compute the symbolic derivative d(expr)/d(var)."""
     if isinstance(expr, Const):
         return Const(0.0)
     if isinstance(expr, Var):
@@ -479,7 +483,7 @@ def parse_prefix_ids(token_ids: Sequence[int], tokenizer: CartesianMathTokenizer
 
 
 def verify_grammar_sequence(token_ids: Sequence[int], tokenizer: CartesianMathTokenizer) -> bool:
-    """Verify 100% conformance of `token_ids` with `CartesianMathTokenizer` O(1) grammar mask."""
+    """Whether the `CartesianMathTokenizer` grammar mask allows every token of `token_ids`."""
     if len(token_ids) < 4:
         return False
     if token_ids[0] != tokenizer.bos_id:
@@ -594,7 +598,7 @@ def rasterize_and_sample_implicit_2d(
     domain: Tuple[float, float] = (DOMAIN_MIN, DOMAIN_MAX),
     rng: Optional[random.Random] = None,
 ) -> Optional[Tuple[bytes, List[List[float]]]]:
-    """Render 64x64 zero-level-set raster for F(x, y) = 0 and extract `num_points` verified roots."""
+    """Render 64x64 zero-level-set raster for F(x, y) = 0 and extract `num_points` numerical roots."""
     lo, hi = domain
     span = hi - lo
     pixel_w = span / float(size)
@@ -1105,7 +1109,7 @@ def generate_dataset(
     raster_size: int = DEFAULT_RASTER_SIZE,
     disambiguate_tasks: bool = False,
 ) -> Dict[str, Any]:
-    """Generate a sharded `.jsonl.gz` verified synthetic dataset + `manifest.json` in `vault`."""
+    """Generate a sharded `.jsonl.gz` synthetic dataset + `manifest.json` in `vault`."""
     rng = random.Random(seed)
     tokenizer = CartesianMathTokenizer()
     dataset_dir = vault.root / "datasets" / dataset_id

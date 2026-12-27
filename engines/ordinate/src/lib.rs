@@ -1,28 +1,44 @@
 //! # Ordinate — Axis 2 of Project Cartesian
 //!
-//! 1. **Certified 2D Interval Quadtree Plotter** (Jeff Tupper + Matt Keeter Fidget):
-//!    Provably classifies every tile as `ProvedEmpty`, `ProvedFilled`, or `Boundary`
-//!    with dynamic trace-driven spatial tape pruning as tiles subdivide!
-//! 2. **Bidirectional Differentiable Direct Manipulation**:
-//!    Given an expression `F(x, y, θ_0, ..., θ_{k-1}) = 0` and dragged target points
-//!    `(x_i, y_i)`, computes exact parameter Jacobians via `Abscissa`'s dual-number tape
-//!    and solves a damped Levenberg-Marquardt system to live-update parameters `θ`!
+//! 1. **Implicit-curve plotter.** [`certified_plot_2d`] subdivides a rectangle and labels a tile
+//!    `ProvedPositive` or `ProvedNegative` only if an outward-rounded interval enclosure of the
+//!    function excludes zero on it. [`certified_plot_2d_affine`] adds affine arithmetic for the
+//!    tiles that intervals alone cannot decide. The label holds under the assumptions stated in
+//!    `abscissa::tape`: IEEE 754 rounding, and a bound on the error of the library functions that
+//!    was sampled and not proved.
+//! 2. **Direct manipulation.** [`solve_direct_manipulation`] and
+//!    [`direct_manipulation::solve_constrained`] adjust curve parameters so that the curve passes
+//!    through dragged points, with exact forward-mode Jacobians, bounds, locks and priors.
+//! 3. **Complex functions.** [`complex_domain_plot`] produces domain-colouring data and locates
+//!    zeros and poles; see `complex_plot` for which of its results are proved.
+//! 4. **Reference arithmetic.** [`exact`] provides the multiple-precision evaluation against which
+//!    the enclosures are tested, and [`implicit_suite`] the curves and zero samples against which
+//!    the plotter is tested.
 
 pub mod complex_plot;
+pub mod direct_manipulation;
+pub mod exact;
+pub mod implicit_suite;
 
 pub use complex_plot::{
-    ComplexDomainPlot, ComplexPixel, SingularityCandidate, SingularityKind, complex_domain_plot,
+    ComplexCell, ComplexDomainPlot, ComplexPixel, SingularityCandidate, SingularityKind,
+    SingularityMap, complex_domain_plot, locate_singularities,
+};
+pub use direct_manipulation::{
+    Prior, SolverError, SolverOptions, SolverReport, Termination, bind_parameters, solve_constrained,
 };
 
-use abscissa::{AffineForm, Interval, Tape};
+use abscissa::{Interval, Tape};
 
+/// Label of a closed tile. The proved labels speak about every real point of the tile at which the
+/// function is defined, and are vacuous if there is none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CellClass {
-    /// Interval arithmetic proved 0 ∉ F(X, Y) (strictly > 0).
+    /// The function is positive wherever it is defined on the tile.
     ProvedPositive,
-    /// Interval arithmetic proved 0 ∉ F(X, Y) (strictly < 0).
+    /// The function is negative wherever it is defined on the tile.
     ProvedNegative,
-    /// Leaf cell containing 0 ∈ F(X, Y): curve / zero-set may pass here.
+    /// Undecided tile at the maximum depth: a zero may or may not lie in it.
     ActiveBoundary,
 }
 
@@ -42,193 +58,137 @@ pub struct CertifiedPlotResult {
     pub cells: Vec<QuadCell>,
     pub proved_pruned_tiles: usize,
     pub active_boundary_cells: usize,
+    /// Number of tiles visited. Each visit costs one interval evaluation; the affine plotter
+    /// reports its additional evaluations in [`AffinePlotStats`].
     pub total_interval_evals: usize,
 }
 
-/// Certified 2D implicit zero-set subdivision over `[x_min, x_max] x [y_min, y_max]`.
+/// Work done by [`certified_plot_2d_affine`] beyond one interval evaluation per visited tile.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct AffinePlotStats {
+    /// Joint interval and affine evaluations, one for each tile that the interval left undecided.
+    pub affine_evals: usize,
+    /// Tiles decided by those evaluations.
+    pub affine_pruned_tiles: usize,
+}
+
+struct Tile {
+    x: (f64, f64),
+    y: (f64, f64),
+    depth: u32,
+}
+
+/// Subdivision shared by both plotters. `refine` is asked for a second enclosure of an undecided
+/// tile; it cannot influence the subdivision in any other way.
+fn subdivide(
+    tape: &Tape,
+    tile: Tile,
+    max_depth: u32,
+    refine: &mut dyn FnMut(&Tape, &[Interval; 2]) -> Interval,
+    out: &mut CertifiedPlotResult,
+) {
+    out.total_interval_evals += 1;
+    let boxx = [Interval::new(tile.x.0, tile.x.1), Interval::new(tile.y.0, tile.y.1)];
+    let (mut range, trace) = tape.eval_interval(&boxx);
+    if range.contains_zero() {
+        range = refine(tape, &boxx);
+    }
+    let class = if range.strictly_positive() {
+        CellClass::ProvedPositive
+    } else if range.strictly_negative() {
+        CellClass::ProvedNegative
+    } else {
+        CellClass::ActiveBoundary
+    };
+    if class == CellClass::ActiveBoundary && tile.depth < max_depth {
+        let sub = tape.specialize_for_trace(&trace);
+        let (xm, ym) = (0.5 * (tile.x.0 + tile.x.1), 0.5 * (tile.y.0 + tile.y.1));
+        for y in [(tile.y.0, ym), (ym, tile.y.1)] {
+            for x in [(tile.x.0, xm), (xm, tile.x.1)] {
+                subdivide(&sub, Tile { x, y, depth: tile.depth + 1 }, max_depth, refine, out);
+            }
+        }
+        return;
+    }
+    if class == CellClass::ActiveBoundary {
+        out.active_boundary_cells += 1;
+    } else {
+        out.proved_pruned_tiles += 1;
+    }
+    out.cells.push(QuadCell {
+        x0: tile.x.0,
+        x1: tile.x.1,
+        y0: tile.y.0,
+        y1: tile.y.1,
+        depth: tile.depth,
+        class,
+        specialized_tape_len: tape.instrs.len(),
+    });
+}
+
+fn plot(
+    tape: &Tape,
+    x: (f64, f64),
+    y: (f64, f64),
+    max_depth: u32,
+    refine: &mut dyn FnMut(&Tape, &[Interval; 2]) -> Interval,
+) -> CertifiedPlotResult {
+    let mut result = CertifiedPlotResult {
+        cells: Vec::new(),
+        proved_pruned_tiles: 0,
+        active_boundary_cells: 0,
+        total_interval_evals: 0,
+    };
+    subdivide(tape, Tile { x, y, depth: 0 }, max_depth, refine, &mut result);
+    result
+}
+
+/// Subdivision of `[x_min, x_max] x [y_min, y_max]` for the zero set of `tape`, by interval
+/// arithmetic. The cells cover the rectangle, and every zero in it lies in an `ActiveBoundary` cell.
 pub fn certified_plot_2d(
     tape: &Tape,
     x_bounds: (f64, f64),
     y_bounds: (f64, f64),
     max_depth: u32,
 ) -> CertifiedPlotResult {
-    let mut result = CertifiedPlotResult {
-        cells: Vec::new(),
-        proved_pruned_tiles: 0,
-        active_boundary_cells: 0,
-        total_interval_evals: 0,
-    };
-
-    fn recurse(
-        tape: &Tape,
-        x0: f64,
-        x1: f64,
-        y0: f64,
-        y1: f64,
-        depth: u32,
-        max_depth: u32,
-        out: &mut CertifiedPlotResult,
-    ) {
-        out.total_interval_evals += 1;
-        let (iv, trace) = tape.eval_interval(&[Interval::new(x0, x1), Interval::new(y0, y1)]);
-        if iv.strictly_positive() {
-            out.proved_pruned_tiles += 1;
-            out.cells.push(QuadCell {
-                x0,
-                x1,
-                y0,
-                y1,
-                depth,
-                class: CellClass::ProvedPositive,
-                specialized_tape_len: tape.instrs.len(),
-            });
-            return;
-        }
-        if iv.strictly_negative() {
-            out.proved_pruned_tiles += 1;
-            out.cells.push(QuadCell {
-                x0,
-                x1,
-                y0,
-                y1,
-                depth,
-                class: CellClass::ProvedNegative,
-                specialized_tape_len: tape.instrs.len(),
-            });
-            return;
-        }
-
-        if depth >= max_depth {
-            out.active_boundary_cells += 1;
-            out.cells.push(QuadCell {
-                x0,
-                x1,
-                y0,
-                y1,
-                depth,
-                class: CellClass::ActiveBoundary,
-                specialized_tape_len: tape.instrs.len(),
-            });
-            return;
-        }
-
-        // Spatial tape specialization before subdividing!
-        let sub_tape = tape.specialize_for_trace(&trace);
-        let xm = 0.5 * (x0 + x1);
-        let ym = 0.5 * (y0 + y1);
-        recurse(&sub_tape, x0, xm, y0, ym, depth + 1, max_depth, out);
-        recurse(&sub_tape, xm, x1, y0, ym, depth + 1, max_depth, out);
-        recurse(&sub_tape, x0, xm, ym, y1, depth + 1, max_depth, out);
-        recurse(&sub_tape, xm, x1, ym, y1, depth + 1, max_depth, out);
-    }
-
-    recurse(
-        tape,
-        x_bounds.0,
-        x_bounds.1,
-        y_bounds.0,
-        y_bounds.1,
-        0,
-        max_depth,
-        &mut result,
-    );
-    result
+    // An undecided interval enclosure contains zero, and so does the whole line.
+    plot(tape, x_bounds, y_bounds, max_depth, &mut |_, _| Interval::entire())
 }
 
-/// Certified 2D implicit zero-set subdivision using Affine Arithmetic (`Tape::eval_affine`).
-/// Eliminates the interval wrapping effect on correlated implicit curves, pruning strictly
-/// more tiles at shallow quadtree depths than naive Interval Arithmetic.
+/// As [`certified_plot_2d`], with a joint interval and affine enclosure for every tile that the
+/// interval enclosure leaves undecided.
+///
+/// Every tile pruned by [`certified_plot_2d`] is pruned here too, at the same or a smaller depth,
+/// because the interval test comes first and both plotters specialise the tape with the same
+/// trace. An undecided tile costs an affine evaluation in addition to the interval evaluation, so
+/// fewer tiles do not imply less time.
 pub fn certified_plot_2d_affine(
     tape: &Tape,
     x_bounds: (f64, f64),
     y_bounds: (f64, f64),
     max_depth: u32,
 ) -> CertifiedPlotResult {
-    let mut result = CertifiedPlotResult {
-        cells: Vec::new(),
-        proved_pruned_tiles: 0,
-        active_boundary_cells: 0,
-        total_interval_evals: 0,
-    };
-
-    fn recurse_af(
-        tape: &Tape,
-        x0: f64,
-        x1: f64,
-        y0: f64,
-        y1: f64,
-        depth: u32,
-        max_depth: u32,
-        out: &mut CertifiedPlotResult,
-    ) {
-        out.total_interval_evals += 1;
-        let ax = AffineForm::from_interval(Interval::new(x0, x1), 1);
-        let ay = AffineForm::from_interval(Interval::new(y0, y1), 2);
-        let iv = tape.eval_affine(&[ax, ay]).to_interval();
-
-        if iv.strictly_positive() {
-            out.proved_pruned_tiles += 1;
-            out.cells.push(QuadCell {
-                x0,
-                x1,
-                y0,
-                y1,
-                depth,
-                class: CellClass::ProvedPositive,
-                specialized_tape_len: tape.instrs.len(),
-            });
-            return;
-        }
-        if iv.strictly_negative() {
-            out.proved_pruned_tiles += 1;
-            out.cells.push(QuadCell {
-                x0,
-                x1,
-                y0,
-                y1,
-                depth,
-                class: CellClass::ProvedNegative,
-                specialized_tape_len: tape.instrs.len(),
-            });
-            return;
-        }
-
-        if depth >= max_depth {
-            out.active_boundary_cells += 1;
-            out.cells.push(QuadCell {
-                x0,
-                x1,
-                y0,
-                y1,
-                depth,
-                class: CellClass::ActiveBoundary,
-                specialized_tape_len: tape.instrs.len(),
-            });
-            return;
-        }
-
-        let xm = 0.5 * (x0 + x1);
-        let ym = 0.5 * (y0 + y1);
-        recurse_af(tape, x0, xm, y0, ym, depth + 1, max_depth, out);
-        recurse_af(tape, xm, x1, y0, ym, depth + 1, max_depth, out);
-        recurse_af(tape, x0, xm, ym, y1, depth + 1, max_depth, out);
-        recurse_af(tape, xm, x1, ym, y1, depth + 1, max_depth, out);
-    }
-
-    recurse_af(
-        tape,
-        x_bounds.0,
-        x_bounds.1,
-        y_bounds.0,
-        y_bounds.1,
-        0,
-        max_depth,
-        &mut result,
-    );
-    result
+    certified_plot_2d_affine_with_stats(tape, x_bounds, y_bounds, max_depth).0
 }
 
-/// Result of bidirectional differentiable direct manipulation (solving parameter updates θ).
+/// [`certified_plot_2d_affine`] together with the number of affine evaluations.
+pub fn certified_plot_2d_affine_with_stats(
+    tape: &Tape,
+    x_bounds: (f64, f64),
+    y_bounds: (f64, f64),
+    max_depth: u32,
+) -> (CertifiedPlotResult, AffinePlotStats) {
+    let mut stats = AffinePlotStats::default();
+    let result = plot(tape, x_bounds, y_bounds, max_depth, &mut |sub, boxx| {
+        let range = sub.eval_hybrid(boxx).range;
+        stats.affine_evals += 1;
+        stats.affine_pruned_tiles += !range.contains_zero() as usize;
+        range
+    });
+    (result, stats)
+}
+
+/// Result of [`solve_direct_manipulation`].
 #[derive(Debug, Clone)]
 pub struct DirectManipResult {
     pub params: Vec<f64>,
@@ -236,49 +196,16 @@ pub struct DirectManipResult {
     pub iterations: usize,
 }
 
-/// Solve a linear system `A x = b` via Gaussian elimination with partial pivoting.
-fn solve_linear_system(mut a: Vec<Vec<f64>>, mut b: Vec<f64>) -> Option<Vec<f64>> {
-    let n = b.len();
-    for col in 0..n {
-        let mut pivot = col;
-        let mut max_val = a[col][col].abs();
-        for row in (col + 1)..n {
-            if a[row][col].abs() > max_val {
-                max_val = a[row][col].abs();
-                pivot = row;
-            }
-        }
-        if max_val < 1e-14 {
-            return None;
-        }
-        a.swap(col, pivot);
-        b.swap(col, pivot);
-
-        let diag = a[col][col];
-        for row in (col + 1)..n {
-            let factor = a[row][col] / diag;
-            b[row] -= factor * b[col];
-            for k in col..n {
-                a[row][k] -= factor * a[col][k];
-            }
-        }
-    }
-    let mut x = vec![0.0; n];
-    for i in (0..n).rev() {
-        let mut sum = b[i];
-        for j in (i + 1)..n {
-            sum -= a[i][j] * x[j];
-        }
-        x[i] = sum / a[i][i];
-    }
-    Some(x)
-}
-
-/// Bidirectional Differentiable Direct Manipulation:
-/// Given a tape `F(x, y, p_0, ..., p_{k-1})` (where indices 0, 1 are `x, y` and `2..` are tunable params),
-/// a set of dragged/pinned target points `(x_i, y_i)`, initial parameter values, and an optional lock mask
-/// (`locked[j] == true` prevents parameter `j` from changing), runs damped Levenberg-Marquardt using
-/// exact forward autodiff Jacobians from `Abscissa`.
+/// Adjust the parameters of `F(x, y, p_0, ..., p_{k-1}) = 0` so that the curve passes through
+/// `target_points`, in the least-squares sense. `locked[j] == true` keeps parameter `j` fixed.
+///
+/// This is [`solve_constrained`] without bounds or priors. If the residual is not finite at the
+/// starting point, the parameters are returned unchanged after zero iterations.
+///
+/// # Panics
+///
+/// Panics if `locked` is neither empty nor of the same length as `initial_params`, or if the tape
+/// does not have `k + 2` inputs.
 pub fn solve_direct_manipulation(
     tape: &Tape,
     target_points: &[(f64, f64)],
@@ -286,93 +213,19 @@ pub fn solve_direct_manipulation(
     locked: &[bool],
     max_iters: usize,
 ) -> DirectManipResult {
-    let k = initial_params.len();
-    let mut params = initial_params.to_vec();
-    let mut lambda = 1e-3;
-
-    let eval_loss = |p: &[f64]| -> f64 {
-        let mut sum = 0.0;
-        let mut input = Vec::with_capacity(2 + k);
-        for &(x, y) in target_points {
-            input.clear();
-            input.push(x);
-            input.push(y);
-            input.extend_from_slice(p);
-            let r = tape.eval_scalar(&input);
-            sum += r * r;
-        }
-        sum
-    };
-
-    let mut cur_loss = eval_loss(&params);
-    let mut iters = 0;
-
-    let free_indices: Vec<usize> = (0..k).filter(|&j| !locked.get(j).copied().unwrap_or(false)).collect();
-    let m = free_indices.len();
-    if m == 0 {
-        return DirectManipResult {
-            params,
-            residual_norm_sq: cur_loss,
+    let opts = SolverOptions { locked: locked.to_vec(), max_iters, ..Default::default() };
+    match solve_constrained(tape, target_points, initial_params, &opts) {
+        Ok(s) => DirectManipResult {
+            params: s.params,
+            residual_norm_sq: s.residual_norm_sq,
+            iterations: s.iterations,
+        },
+        Err(SolverError::NonFiniteStart) => DirectManipResult {
+            params: initial_params.to_vec(),
+            residual_norm_sq: f64::NAN,
             iterations: 0,
-        };
-    }
-
-    for iter in 0..max_iters {
-        iters = iter + 1;
-        if cur_loss < 1e-18 {
-            break;
-        }
-        let mut jtj = vec![vec![0.0; m]; m];
-        let mut jtr = vec![0.0; m];
-        let mut input = Vec::with_capacity(2 + k);
-
-        for &(x, y) in target_points {
-            input.clear();
-            input.push(x);
-            input.push(y);
-            input.extend_from_slice(&params);
-
-            let mut r = 0.0;
-            let mut row_j = vec![0.0; m];
-            for (slot, &param_idx) in free_indices.iter().enumerate() {
-                let d = tape.eval_dual(&input, 2 + param_idx);
-                r = d.val;
-                row_j[slot] = d.der;
-            }
-            for a in 0..m {
-                jtr[a] -= row_j[a] * r;
-                for b in 0..m {
-                    jtj[a][b] += row_j[a] * row_j[b];
-                }
-            }
-        }
-
-        for a in 0..m {
-            jtj[a][a] += lambda * (1.0 + jtj[a][a]);
-        }
-
-        if let Some(delta) = solve_linear_system(jtj, jtr) {
-            let mut candidate = params.clone();
-            for (slot, &param_idx) in free_indices.iter().enumerate() {
-                candidate[param_idx] += delta[slot];
-            }
-            let cand_loss = eval_loss(&candidate);
-            if cand_loss < cur_loss {
-                params = candidate;
-                cur_loss = cand_loss;
-                lambda = (lambda * 0.3).max(1e-10);
-            } else {
-                lambda = (lambda * 5.0).min(1e6);
-            }
-        } else {
-            lambda = (lambda * 10.0).min(1e6);
-        }
-    }
-
-    DirectManipResult {
-        params,
-        residual_norm_sq: cur_loss,
-        iterations: iters,
+        },
+        Err(e) => panic!("{}", e),
     }
 }
 

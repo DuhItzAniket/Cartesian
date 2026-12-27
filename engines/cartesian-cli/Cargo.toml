@@ -4,7 +4,7 @@ default-run = "cartesian-cli"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "End-to-end Polyglot Research Driver uniting Rust (Abscissa, Ordinate), C++23 (Applicate, Spissitude), and Lean 4 (Axioma)."
+description = "Command-line program of Project Cartesian; runs the Rust, C++ and Lean components on one example."
 
 [dependencies]
 abscissa = { path = "../abscissa" }

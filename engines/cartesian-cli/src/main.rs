@@ -1,16 +1,20 @@
-//! End-to-End Polyglot Verification Driver for Project Cartesian:
-//!   Axis 1 (`Abscissa`, Rust)     -> Parse, E-Graph Simplify + Certificate, Euler-Lagrange, SSA Tape, WGSL
-//!   Axis 2 (`Ordinate`, Rust)     -> Certified 2D Interval Quadtree + Direct-Manipulation Jacobian Inversion
-//!   Axis 3 (`Applicate`, C++23)   -> Zero-copy C-ABI Yoshida-4 Symplectic Integration (100,000 steps)
-//!   Axis 4 (`Spissitude`, C++23)  -> 4D SO(4) Rotation & Minkowski Lorentz Boost Invariance
-//!   Axis 5 (`Axioma`, Lean 4)     -> Kernel-Verified Translation Validation of Abscissa's Rewrite Certificate
+//! Command-line program of Project Cartesian; `USAGE` lists the subcommands.
+//!
+//! Without arguments it runs one example through every engine and checks the results:
+//!   Abscissa (Rust)     parsing, simplification with a certificate, Euler-Lagrange equations, tapes
+//!   Ordinate (Rust)     interval plot of a curve without a sign change, curve fitting
+//!   Applicate (C++23)   100,000 Yoshida-4 steps on tapes compiled in Rust, read without a copy
+//!   Spissitude (C++23)  one rotation of four-space and one Lorentz boost
+//!   Axioma (Lean 4)     the certificate, checked by `axioma-check`
 
-use std::io::Write;
-use std::path::PathBuf;
-use std::process::{Command, Stdio};
+mod bfs_baseline;
+mod compare;
+mod eval;
+mod export;
+mod fuzz;
 
 use abscissa::{
-    CartesianTapeView, Complex64, CostModel, DatasetGenConfig, DatasetGenerator,
+    AxiomaChecker, CartesianTapeView, Complex64, CostModel,
     ParametricSurface3D, SymplecticSummary, Tape, check_cauchy_riemann, derive_euler_lagrange,
     integrate_verified, parse_expr, parse_implicit, simplify_certified,
     winding_number_zeros_minus_poles,
@@ -18,6 +22,44 @@ use abscissa::{
 use ordinate::{
     SingularityKind, certified_plot_2d, complex_domain_plot, solve_direct_manipulation,
 };
+
+const USAGE: &str = "usage: cartesian-cli [COMMAND [ARGUMENTS]]
+
+Commands:
+  eval               value, derivative and enclosure of an expression in x, as JSON
+  export-dataset     generate training records
+  fuzz-certificates  check generated and altered certificates with the Lean checker
+  compare-search     compare the e-graph with a breadth-first search over whole expressions
+  help               this text; 'cartesian-cli COMMAND --help' describes a command
+
+Without a command, one example runs through all engines and the results are checked. This needs the
+Lean checker: run 'lake build' in engines/axioma first.";
+
+type Command = (&'static str, &'static str, fn(&[String]) -> i32);
+
+const COMMANDS: [Command; 4] = [
+    ("eval", eval::USAGE, eval::run),
+    ("export-dataset", export::USAGE, export::run),
+    ("fuzz-certificates", fuzz::USAGE, fuzz::run),
+    ("compare-search", compare::USAGE, compare::run),
+];
+
+/// Runs a subcommand and returns the exit status.
+fn dispatch(command: &str, args: &[String]) -> i32 {
+    if matches!(command, "help" | "--help" | "-h") {
+        println!("{USAGE}");
+        return 0;
+    }
+    let Some((_, usage, run)) = COMMANDS.iter().find(|(name, _, _)| *name == command) else {
+        eprintln!("cartesian-cli: unknown command '{command}'\n{USAGE}");
+        return 2;
+    };
+    if args.first().is_some_and(|a| a == "help") || args.iter().any(|a| a == "--help" || a == "-h") {
+        println!("{usage}");
+        return 0;
+    }
+    run(args)
+}
 
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
@@ -59,168 +101,14 @@ unsafe extern "C" {
     fn cartesian_spissitude_minkowski_interval_sq(spacetime_ct_xyz: CartesianVec4) -> f64;
 }
 
-fn verify_in_lean_axioma(cert_text: &str) -> Result<String, String> {
-    let exe = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../axioma/.lake/build/bin/axioma-check");
-    if !exe.exists() {
-        return Err(format!(
-            "axioma-check binary not found at {} (run `lake build` in engines/axioma)",
-            exe.display()
-        ));
-    }
-    let mut child = Command::new(&exe)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("failed to spawn axioma-check: {}", e))?;
-
-    child
-        .stdin
-        .as_mut()
-        .unwrap()
-        .write_all(cert_text.as_bytes())
-        .map_err(|e| format!("failed to write certificate to axioma-check: {}", e))?;
-
-    let output = child
-        .wait_with_output()
-        .map_err(|e| format!("failed to wait on axioma-check: {}", e))?;
-
-    if output.status.success() {
-        Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
-    } else {
-        Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
-    }
-}
-
-fn run_export_dataset(args: &[String]) {
-    let mut num_samples: usize = 1000;
-    let mut out_path = String::from("/tmp/cartesian_rust_dataset.jsonl");
-    let mut out_dir: Option<String> = None;
-    let mut num_shards: usize = 1;
-    let mut seed: u64 = 0xCA7E_51A4_2026_0013;
-    let mut json_summary = false;
-
-    let mut i = 0;
-    while i < args.len() {
-        match args[i].as_str() {
-            "--num-samples" if i + 1 < args.len() => {
-                num_samples = args[i + 1].parse().expect("invalid --num-samples integer");
-                i += 2;
-            }
-            "--out" if i + 1 < args.len() => {
-                out_path = args[i + 1].clone();
-                i += 2;
-            }
-            "--out-dir" if i + 1 < args.len() => {
-                out_dir = Some(args[i + 1].clone());
-                i += 2;
-            }
-            "--shards" if i + 1 < args.len() => {
-                num_shards = args[i + 1].parse().expect("invalid --shards integer");
-                i += 2;
-            }
-            "--seed" if i + 1 < args.len() => {
-                seed = args[i + 1].parse().expect("invalid --seed u64");
-                i += 2;
-            }
-            "--json-summary" => {
-                json_summary = true;
-                i += 1;
-            }
-            other => {
-                eprintln!("Unknown argument for export-dataset: {}", other);
-                std::process::exit(2);
-            }
-        }
-    }
-
-    let mut generator = DatasetGenerator::new(DatasetGenConfig {
-        seed,
-        num_points: 64,
-        ..DatasetGenConfig::default()
-    });
-
-    if let Some(dir_str) = out_dir {
-        let dir_path = std::path::Path::new(&dir_str);
-        let stats = generator
-            .export_sharded_dataset(num_samples, num_shards, dir_path)
-            .expect("failed to export sharded dataset");
-        if json_summary {
-            println!(
-                "{{\n  \"num_samples\": {},\n  \"num_shards\": {},\n  \"disambiguate_tasks\": true,\n  \"explicit_1d\": {},\n  \"implicit_2d\": {},\n  \"symbolic_diff\": {},\n  \"total_bytes\": {},\n  \"total_mb\": {:.4},\n  \"elapsed_secs\": {:.6},\n  \"samples_per_sec\": {:.2},\n  \"projected_1m_secs\": {:.2},\n  \"projected_10m_secs\": {:.2}\n}}",
-                stats.num_samples,
-                stats.num_shards,
-                stats.explicit_1d,
-                stats.implicit_2d,
-                stats.symbolic_diff,
-                stats.total_bytes,
-                (stats.total_bytes as f64) / (1024.0 * 1024.0),
-                stats.elapsed_secs,
-                stats.samples_per_sec,
-                stats.projected_1m_secs,
-                stats.projected_10m_secs
-            );
-        } else {
-            println!(
-                "[abscissa] exported {} disambiguated samples across {} shards -> {} ({:.2} MB) in {:.3}s ({:.1} samples/s | proj 1M: {:.1}s, 10M: {:.1}s)",
-                stats.num_samples,
-                stats.num_shards,
-                dir_str,
-                (stats.total_bytes as f64) / (1024.0 * 1024.0),
-                stats.elapsed_secs,
-                stats.samples_per_sec,
-                stats.projected_1m_secs,
-                stats.projected_10m_secs
-            );
-        }
-        return;
-    }
-
-    let file = std::fs::File::create(&out_path).expect("failed to create output JSONL file");
-    let mut writer = std::io::BufWriter::with_capacity(256 * 1024, file);
-    let stats = generator
-        .export_jsonl_dataset(num_samples, &mut writer)
-        .expect("failed to export dataset");
-
-    if json_summary {
-        println!(
-            "{{\n  \"num_samples\": {},\n  \"explicit_1d\": {},\n  \"implicit_2d\": {},\n  \"symbolic_diff\": {},\n  \"total_bytes\": {},\n  \"total_mb\": {:.4},\n  \"elapsed_secs\": {:.6},\n  \"samples_per_sec\": {:.2},\n  \"projected_1m_secs\": {:.2},\n  \"projected_10m_secs\": {:.2}\n}}",
-            stats.num_samples,
-            stats.explicit_1d,
-            stats.implicit_2d,
-            stats.symbolic_diff,
-            stats.total_bytes,
-            (stats.total_bytes as f64) / (1024.0 * 1024.0),
-            stats.elapsed_secs,
-            stats.samples_per_sec,
-            stats.projected_1m_secs,
-            stats.projected_10m_secs
-        );
-    } else {
-        println!(
-            "[abscissa] exported {} disambiguated samples ({} explicit_1d, {} implicit_2d, {} symbolic_diff) -> {} ({:.2} MB) in {:.3}s ({:.1} samples/s | proj 1M: {:.1}s, 10M: {:.1}s)",
-            stats.num_samples,
-            stats.explicit_1d,
-            stats.implicit_2d,
-            stats.symbolic_diff,
-            out_path,
-            (stats.total_bytes as f64) / (1024.0 * 1024.0),
-            stats.elapsed_secs,
-            stats.samples_per_sec,
-            stats.projected_1m_secs,
-            stats.projected_10m_secs
-        );
-    }
-}
-
 fn main() {
-    let cli_args: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(first) = cli_args.first() {
-        if first == "export-dataset" {
-            run_export_dataset(&cli_args[1..]);
-            return;
-        }
+    let cli_args: Result<Vec<String>, _> = std::env::args_os().skip(1).map(|arg| arg.into_string()).collect();
+    let cli_args = cli_args.unwrap_or_else(|arg| {
+        eprintln!("cartesian-cli: the argument {arg:?} is not valid UTF-8");
+        std::process::exit(2)
+    });
+    if let Some((command, rest)) = cli_args.split_first() {
+        std::process::exit(dispatch(command, rest));
     }
 
     println!("Cartesian polyglot verification driver (Rust / C++23 / Lean 4)");
@@ -238,11 +126,16 @@ fn main() {
         cert.original.var_occurrences(),
         cert.optimized.var_occurrences()
     );
-    let cert_wire = cert.to_axioma_format();
-    match verify_in_lean_axioma(&cert_wire) {
-        Ok(msg) => println!("[axioma]   {}", msg),
-        Err(err) => panic!("Lean 4 Axioma verification failed: {}", err),
-    }
+    let checker = AxiomaChecker::locate().unwrap_or_else(|e| panic!("{}", e));
+    let checked = checker
+        .verify(&cert)
+        .unwrap_or_else(|e| panic!("Lean 4 Axioma verification failed: {}", e));
+    assert!(checked.is_lean_verified());
+    println!(
+        "[axioma]   accepted by {} ({} steps)",
+        checker.path().display(),
+        checked.certificate().steps.len()
+    );
 
     // 2. Axis 1 (Abscissa): Differential Geometry & Verified Symbolic Integration
     let sphere = ParametricSurface3D::new(

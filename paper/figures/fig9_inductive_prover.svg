@@ -1,0 +1,269 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="7in" height="4.8611in" viewBox="0 0 504 350" role="img" aria-labelledby="t d" font-family="Helvetica, Arial, 'Liberation Sans', 'DejaVu Sans', sans-serif">
+<title id="t">Inductive prover: theorems proved, paired differences with the gates, and external problems</title>
+<desc id="d">Share of theorems proved against the number of steps for eight methods, differences between the network and eight comparisons with intervals and gate results, and shares of external problems proved by nine methods.</desc>
+<rect width="504" height="350" fill="#ffffff"/>
+<text x="6.00" y="14.00" font-size="9" fill="#1a1a1a" font-weight="bold">a</text>
+<text x="17.00" y="14.00" font-size="8" fill="#1a1a1a">240 theorems about new functions</text>
+<line x1="38.00" y1="320.00" x2="178.00" y2="320.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<text x="34.00" y="322.40" font-size="7" fill="#555555" text-anchor="end">0</text>
+<line x1="38.00" y1="278.89" x2="178.00" y2="278.89" stroke="#e3e3e3" stroke-width="0.5"/>
+<text x="34.00" y="281.29" font-size="7" fill="#555555" text-anchor="end">10</text>
+<line x1="38.00" y1="237.78" x2="178.00" y2="237.78" stroke="#e3e3e3" stroke-width="0.5"/>
+<text x="34.00" y="240.18" font-size="7" fill="#555555" text-anchor="end">20</text>
+<line x1="38.00" y1="196.67" x2="178.00" y2="196.67" stroke="#e3e3e3" stroke-width="0.5"/>
+<text x="34.00" y="199.07" font-size="7" fill="#555555" text-anchor="end">30</text>
+<line x1="38.00" y1="155.56" x2="178.00" y2="155.56" stroke="#e3e3e3" stroke-width="0.5"/>
+<text x="34.00" y="157.96" font-size="7" fill="#555555" text-anchor="end">40</text>
+<line x1="38.00" y1="114.44" x2="178.00" y2="114.44" stroke="#e3e3e3" stroke-width="0.5"/>
+<text x="34.00" y="116.84" font-size="7" fill="#555555" text-anchor="end">50</text>
+<line x1="38.00" y1="73.33" x2="178.00" y2="73.33" stroke="#e3e3e3" stroke-width="0.5"/>
+<text x="34.00" y="75.73" font-size="7" fill="#555555" text-anchor="end">60</text>
+<line x1="38.00" y1="32.22" x2="178.00" y2="32.22" stroke="#e3e3e3" stroke-width="0.5"/>
+<text x="34.00" y="34.62" font-size="7" fill="#555555" text-anchor="end">70</text>
+<text x="14.00" y="172.00" font-size="7.5" fill="#1a1a1a" text-anchor="middle" transform="rotate(-90 14.00 172.00)">theorems proved / %</text>
+<line x1="42.71" y1="24.00" x2="42.71" y2="320.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<line x1="42.71" y1="320.00" x2="42.71" y2="322.50" stroke="#8c8c8c" stroke-width="0.7"/>
+<text x="42.71" y="330.00" font-size="7" fill="#555555" text-anchor="middle">16</text>
+<line x1="75.90" y1="24.00" x2="75.90" y2="320.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<line x1="75.90" y1="320.00" x2="75.90" y2="322.50" stroke="#8c8c8c" stroke-width="0.7"/>
+<text x="75.90" y="330.00" font-size="7" fill="#555555" text-anchor="middle">32</text>
+<line x1="109.08" y1="24.00" x2="109.08" y2="320.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<line x1="109.08" y1="320.00" x2="109.08" y2="322.50" stroke="#8c8c8c" stroke-width="0.7"/>
+<text x="109.08" y="330.00" font-size="7" fill="#555555" text-anchor="middle">64</text>
+<line x1="142.27" y1="24.00" x2="142.27" y2="320.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<line x1="142.27" y1="320.00" x2="142.27" y2="322.50" stroke="#8c8c8c" stroke-width="0.7"/>
+<text x="142.27" y="330.00" font-size="7" fill="#555555" text-anchor="middle">128</text>
+<line x1="175.45" y1="24.00" x2="175.45" y2="320.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<line x1="175.45" y1="320.00" x2="175.45" y2="322.50" stroke="#8c8c8c" stroke-width="0.7"/>
+<text x="175.45" y="330.00" font-size="7" fill="#555555" text-anchor="middle">256</text>
+<text x="108.00" y="341.00" font-size="7.5" fill="#1a1a1a" text-anchor="middle">proof steps allowed</text>
+<line x1="38.00" y1="320.00" x2="178.00" y2="320.00" stroke="#8c8c8c" stroke-width="0.7"/>
+<line x1="38.00" y1="24.00" x2="38.00" y2="320.00" stroke="#8c8c8c" stroke-width="0.7"/>
+<line x1="109.08" y1="116.77" x2="109.08" y2="61.67" stroke="#1c5cb8" stroke-width="0.9"/>
+<line x1="107.08" y1="116.77" x2="111.08" y2="116.77" stroke="#1c5cb8" stroke-width="0.9"/>
+<line x1="107.08" y1="61.67" x2="111.08" y2="61.67" stroke="#1c5cb8" stroke-width="0.9"/>
+<line x1="175.45" y1="92.88" x2="175.45" y2="38.50" stroke="#1c5cb8" stroke-width="0.9"/>
+<line x1="173.45" y1="92.88" x2="177.45" y2="92.88" stroke="#1c5cb8" stroke-width="0.9"/>
+<line x1="173.45" y1="38.50" x2="177.45" y2="38.50" stroke="#1c5cb8" stroke-width="0.9"/>
+<polyline points="42.71,287.45 75.90,249.77 109.08,225.79 142.27,191.53 175.45,160.69" fill="none" stroke="#a0337a" stroke-width="1.3" stroke-linejoin="round" stroke-dasharray="1.5 2"/>
+<polygon points="42.71,284.21 45.82,289.88 39.61,289.88" fill="#a0337a" stroke="#a0337a" stroke-width="1.1"/>
+<polygon points="75.90,246.53 79.00,252.20 72.79,252.20" fill="#a0337a" stroke="#a0337a" stroke-width="1.1"/>
+<polygon points="109.08,222.55 112.19,228.22 105.98,228.22" fill="#a0337a" stroke="#a0337a" stroke-width="1.1"/>
+<polygon points="142.27,188.29 145.37,193.96 139.16,193.96" fill="#a0337a" stroke="#a0337a" stroke-width="1.1"/>
+<polygon points="175.45,157.45 178.56,163.12 172.35,163.12" fill="#a0337a" stroke="#a0337a" stroke-width="1.1"/>
+<polyline points="42.71,282.31 75.90,245.77 109.08,225.79 142.27,193.24 175.45,154.41" fill="none" stroke="#8a8a8a" stroke-width="1" stroke-linejoin="round"/>
+<line x1="40.28" y1="284.74" x2="45.14" y2="279.88" stroke="#8a8a8a" stroke-width="1.3"/>
+<line x1="40.28" y1="279.88" x2="45.14" y2="284.74" stroke="#8a8a8a" stroke-width="1.3"/>
+<line x1="73.47" y1="248.20" x2="78.33" y2="243.34" stroke="#8a8a8a" stroke-width="1.3"/>
+<line x1="73.47" y1="243.34" x2="78.33" y2="248.20" stroke="#8a8a8a" stroke-width="1.3"/>
+<line x1="106.65" y1="228.22" x2="111.51" y2="223.36" stroke="#8a8a8a" stroke-width="1.3"/>
+<line x1="106.65" y1="223.36" x2="111.51" y2="228.22" stroke="#8a8a8a" stroke-width="1.3"/>
+<line x1="139.84" y1="195.67" x2="144.70" y2="190.81" stroke="#8a8a8a" stroke-width="1.3"/>
+<line x1="139.84" y1="190.81" x2="144.70" y2="195.67" stroke="#8a8a8a" stroke-width="1.3"/>
+<line x1="173.02" y1="156.84" x2="177.88" y2="151.98" stroke="#8a8a8a" stroke-width="1.3"/>
+<line x1="173.02" y1="151.98" x2="177.88" y2="156.84" stroke="#8a8a8a" stroke-width="1.3"/>
+<polyline points="42.71,198.38 75.90,182.96 109.08,157.27 142.27,135.00 175.45,129.86" fill="none" stroke="#8a8a8a" stroke-width="1" stroke-linejoin="round" stroke-dasharray="1.5 2"/>
+<polygon points="40.28,195.95 45.14,195.95 45.14,200.81 40.28,200.81" fill="#8a8a8a" stroke="#8a8a8a" stroke-width="1.1"/>
+<polygon points="73.47,180.53 78.33,180.53 78.33,185.39 73.47,185.39" fill="#8a8a8a" stroke="#8a8a8a" stroke-width="1.1"/>
+<polygon points="106.65,154.84 111.51,154.84 111.51,159.70 106.65,159.70" fill="#8a8a8a" stroke="#8a8a8a" stroke-width="1.1"/>
+<polygon points="139.84,132.57 144.70,132.57 144.70,137.43 139.84,137.43" fill="#8a8a8a" stroke="#8a8a8a" stroke-width="1.1"/>
+<polygon points="173.02,127.43 177.88,127.43 177.88,132.29 173.02,132.29" fill="#8a8a8a" stroke="#8a8a8a" stroke-width="1.1"/>
+<polyline points="42.71,167.55 75.90,143.56 109.08,129.86 142.27,123.01 175.45,111.02" fill="none" stroke="#8a8a8a" stroke-width="1" stroke-linejoin="round" stroke-dasharray="4 2"/>
+<polygon points="42.71,170.79 45.82,165.12 39.61,165.12" fill="#ffffff" stroke="#8a8a8a" stroke-width="1.1"/>
+<polygon points="75.90,146.80 79.00,141.13 72.79,141.13" fill="#ffffff" stroke="#8a8a8a" stroke-width="1.1"/>
+<polygon points="109.08,133.10 112.19,127.43 105.98,127.43" fill="#ffffff" stroke="#8a8a8a" stroke-width="1.1"/>
+<polygon points="142.27,126.25 145.37,120.58 139.16,120.58" fill="#ffffff" stroke="#8a8a8a" stroke-width="1.1"/>
+<polygon points="175.45,114.26 178.56,108.59 172.35,108.59" fill="#ffffff" stroke="#8a8a8a" stroke-width="1.1"/>
+<polyline points="42.71,176.11 75.90,143.56 109.08,126.44 142.27,104.17 175.45,92.18" fill="none" stroke="#8a8a8a" stroke-width="1" stroke-linejoin="round"/>
+<polygon points="42.71,172.87 45.82,178.54 39.61,178.54" fill="#ffffff" stroke="#8a8a8a" stroke-width="1.1"/>
+<polygon points="75.90,140.32 79.00,145.99 72.79,145.99" fill="#ffffff" stroke="#8a8a8a" stroke-width="1.1"/>
+<polygon points="109.08,123.20 112.19,128.87 105.98,128.87" fill="#ffffff" stroke="#8a8a8a" stroke-width="1.1"/>
+<polygon points="142.27,100.93 145.37,106.60 139.16,106.60" fill="#ffffff" stroke="#8a8a8a" stroke-width="1.1"/>
+<polygon points="175.45,88.94 178.56,94.61 172.35,94.61" fill="#ffffff" stroke="#8a8a8a" stroke-width="1.1"/>
+<polyline points="42.71,146.99 75.90,126.44 109.08,100.74 142.27,90.46 175.45,76.76" fill="none" stroke="#0a8f6a" stroke-width="1.3" stroke-linejoin="round"/>
+<polygon points="40.28,144.56 45.14,144.56 45.14,149.42 40.28,149.42" fill="#ffffff" stroke="#0a8f6a" stroke-width="1.1"/>
+<polygon points="73.47,124.01 78.33,124.01 78.33,128.87 73.47,128.87" fill="#ffffff" stroke="#0a8f6a" stroke-width="1.1"/>
+<polygon points="106.65,98.31 111.51,98.31 111.51,103.17 106.65,103.17" fill="#ffffff" stroke="#0a8f6a" stroke-width="1.1"/>
+<polygon points="139.84,88.03 144.70,88.03 144.70,92.89 139.84,92.89" fill="#ffffff" stroke="#0a8f6a" stroke-width="1.1"/>
+<polygon points="173.02,74.33 177.88,74.33 177.88,79.19 173.02,79.19" fill="#ffffff" stroke="#0a8f6a" stroke-width="1.1"/>
+<polyline points="42.71,127.01 75.90,98.46 109.08,88.75 142.27,73.90 175.45,64.77" fill="none" stroke="#1c5cb8" stroke-width="1.3" stroke-linejoin="round"/>
+<circle cx="42.71" cy="127.01" r="2.7" fill="#1c5cb8" stroke="#1c5cb8" stroke-width="1.1"/>
+<circle cx="75.90" cy="98.46" r="2.7" fill="#1c5cb8" stroke="#1c5cb8" stroke-width="1.1"/>
+<circle cx="109.08" cy="88.75" r="2.7" fill="#1c5cb8" stroke="#1c5cb8" stroke-width="1.1"/>
+<circle cx="142.27" cy="73.90" r="2.7" fill="#1c5cb8" stroke="#1c5cb8" stroke-width="1.1"/>
+<circle cx="175.45" cy="64.77" r="2.7" fill="#1c5cb8" stroke="#1c5cb8" stroke-width="1.1"/>
+<polyline points="42.71,117.87 75.90,97.31 109.08,81.90 142.27,69.91 175.45,59.63" fill="none" stroke="#e6860a" stroke-width="1.3" stroke-linejoin="round" stroke-dasharray="5 2.5"/>
+<polygon points="42.71,114.36 46.22,117.87 42.71,121.38 39.20,117.87" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<polygon points="75.90,93.80 79.41,97.31 75.90,100.82 72.39,97.31" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<polygon points="109.08,78.39 112.59,81.90 109.08,85.41 105.57,81.90" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<polygon points="142.27,66.40 145.78,69.91 142.27,73.42 138.76,69.91" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<polygon points="175.45,56.12 178.96,59.63 175.45,63.14 171.94,59.63" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<line x1="180.45" y1="59.63" x2="188.45" y2="57.45" stroke="#8a8a8a" stroke-width="0.5"/>
+<text x="190.45" y="59.85" font-size="7" fill="#1a1a1a">linear model</text>
+<line x1="180.45" y1="64.77" x2="188.45" y2="66.95" stroke="#8a8a8a" stroke-width="0.5"/>
+<text x="190.45" y="69.35" font-size="7" fill="#1a1a1a">network</text>
+<line x1="180.45" y1="76.76" x2="188.45" y2="76.76" stroke="#8a8a8a" stroke-width="0.5"/>
+<text x="190.45" y="79.16" font-size="7" fill="#1a1a1a">frequency and size</text>
+<line x1="180.45" y1="92.18" x2="188.45" y2="92.18" stroke="#8a8a8a" stroke-width="0.5"/>
+<text x="190.45" y="94.58" font-size="7" fill="#1a1a1a">frequency</text>
+<line x1="180.45" y1="111.02" x2="188.45" y2="111.02" stroke="#8a8a8a" stroke-width="0.5"/>
+<text x="190.45" y="113.42" font-size="7" fill="#1a1a1a">goal size</text>
+<line x1="180.45" y1="129.86" x2="188.45" y2="129.86" stroke="#8a8a8a" stroke-width="0.5"/>
+<text x="190.45" y="132.26" font-size="7" fill="#1a1a1a">breadth first</text>
+<line x1="180.45" y1="154.41" x2="188.45" y2="152.80" stroke="#8a8a8a" stroke-width="0.5"/>
+<text x="190.45" y="155.20" font-size="7" fill="#1a1a1a">uniform</text>
+<line x1="180.45" y1="160.69" x2="188.45" y2="162.30" stroke="#8a8a8a" stroke-width="0.5"/>
+<text x="190.45" y="164.70" font-size="7" fill="#1a1a1a">untrained network</text>
+<text x="272.00" y="14.00" font-size="9" fill="#1a1a1a" font-weight="bold">b</text>
+<text x="283.00" y="14.00" font-size="8" fill="#1a1a1a">Network minus comparison, same theorems</text>
+<text x="478.00" y="28.00" font-size="7" fill="#555555" text-anchor="middle">gate</text>
+<text x="349.00" y="44.15" font-size="7" fill="#1a1a1a" text-anchor="end">uniform</text>
+<line x1="354.00" y1="41.75" x2="452.00" y2="41.75" stroke="#e3e3e3" stroke-width="0.5"/>
+<text x="349.00" y="59.65" font-size="7" fill="#1a1a1a" text-anchor="end">breadth first</text>
+<line x1="354.00" y1="57.25" x2="452.00" y2="57.25" stroke="#e3e3e3" stroke-width="0.5"/>
+<text x="349.00" y="75.15" font-size="7" fill="#1a1a1a" text-anchor="end">goal size</text>
+<line x1="354.00" y1="72.75" x2="452.00" y2="72.75" stroke="#e3e3e3" stroke-width="0.5"/>
+<text x="349.00" y="90.65" font-size="7" fill="#1a1a1a" text-anchor="end">frequency</text>
+<line x1="354.00" y1="88.25" x2="452.00" y2="88.25" stroke="#e3e3e3" stroke-width="0.5"/>
+<text x="349.00" y="106.15" font-size="7" fill="#1a1a1a" text-anchor="end">frequency and size</text>
+<line x1="354.00" y1="103.75" x2="452.00" y2="103.75" stroke="#e3e3e3" stroke-width="0.5"/>
+<text x="349.00" y="121.65" font-size="7" fill="#1a1a1a" text-anchor="end">network, goal hidden</text>
+<line x1="354.00" y1="119.25" x2="452.00" y2="119.25" stroke="#e3e3e3" stroke-width="0.5"/>
+<text x="349.00" y="137.15" font-size="7" fill="#1a1a1a" text-anchor="end">linear model</text>
+<line x1="354.00" y1="134.75" x2="452.00" y2="134.75" stroke="#e3e3e3" stroke-width="0.5"/>
+<text x="349.00" y="152.65" font-size="7" fill="#1a1a1a" text-anchor="end">frequency and size, 4 s</text>
+<line x1="354.00" y1="150.25" x2="452.00" y2="150.25" stroke="#e3e3e3" stroke-width="0.5"/>
+<line x1="356.33" y1="34.00" x2="356.33" y2="158.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<line x1="356.33" y1="158.00" x2="356.33" y2="160.50" stroke="#8c8c8c" stroke-width="0.7"/>
+<text x="356.33" y="168.00" font-size="7" fill="#555555" text-anchor="middle">−10</text>
+<line x1="379.67" y1="34.00" x2="379.67" y2="158.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<line x1="379.67" y1="158.00" x2="379.67" y2="160.50" stroke="#8c8c8c" stroke-width="0.7"/>
+<text x="379.67" y="168.00" font-size="7" fill="#555555" text-anchor="middle">0</text>
+<line x1="403.00" y1="34.00" x2="403.00" y2="158.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<line x1="403.00" y1="158.00" x2="403.00" y2="160.50" stroke="#8c8c8c" stroke-width="0.7"/>
+<text x="403.00" y="168.00" font-size="7" fill="#555555" text-anchor="middle">+10</text>
+<line x1="426.33" y1="34.00" x2="426.33" y2="158.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<line x1="426.33" y1="158.00" x2="426.33" y2="160.50" stroke="#8c8c8c" stroke-width="0.7"/>
+<text x="426.33" y="168.00" font-size="7" fill="#555555" text-anchor="middle">+20</text>
+<line x1="449.67" y1="34.00" x2="449.67" y2="158.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<line x1="449.67" y1="158.00" x2="449.67" y2="160.50" stroke="#8c8c8c" stroke-width="0.7"/>
+<text x="449.67" y="168.00" font-size="7" fill="#555555" text-anchor="middle">+30</text>
+<text x="403.00" y="179.00" font-size="7.5" fill="#1a1a1a" text-anchor="middle">difference / percentage points</text>
+<line x1="354.00" y1="158.00" x2="452.00" y2="158.00" stroke="#8c8c8c" stroke-width="0.7"/>
+<line x1="379.67" y1="34.00" x2="379.67" y2="158.00" stroke="#1a1a1a" stroke-width="0.8"/>
+<line x1="416.94" y1="41.75" x2="444.81" y2="41.75" stroke="#1c5cb8" stroke-width="0.9"/>
+<line x1="416.94" y1="39.75" x2="416.94" y2="43.75" stroke="#1c5cb8" stroke-width="0.9"/>
+<line x1="444.81" y1="39.75" x2="444.81" y2="43.75" stroke="#1c5cb8" stroke-width="0.9"/>
+<circle cx="430.55" cy="41.75" r="2.7" fill="#1c5cb8" stroke="#1c5cb8" stroke-width="1.1"/>
+<text x="478.00" y="44.15" font-size="7" fill="#1a1a1a" text-anchor="middle">G3b passed</text>
+<line x1="403.97" y1="57.25" x2="430.22" y2="57.25" stroke="#1c5cb8" stroke-width="0.9"/>
+<line x1="403.97" y1="55.25" x2="403.97" y2="59.25" stroke="#1c5cb8" stroke-width="0.9"/>
+<line x1="430.22" y1="55.25" x2="430.22" y2="59.25" stroke="#1c5cb8" stroke-width="0.9"/>
+<circle cx="416.61" cy="57.25" r="2.7" fill="#1c5cb8" stroke="#1c5cb8" stroke-width="1.1"/>
+<text x="478.00" y="59.65" font-size="7" fill="#1a1a1a" text-anchor="middle">G3b passed</text>
+<line x1="394.90" y1="72.75" x2="418.88" y2="72.75" stroke="#1c5cb8" stroke-width="0.9"/>
+<line x1="394.90" y1="70.75" x2="394.90" y2="74.75" stroke="#1c5cb8" stroke-width="0.9"/>
+<line x1="418.88" y1="70.75" x2="418.88" y2="74.75" stroke="#1c5cb8" stroke-width="0.9"/>
+<circle cx="405.92" cy="72.75" r="2.7" fill="#1c5cb8" stroke="#1c5cb8" stroke-width="1.1"/>
+<text x="478.00" y="75.15" font-size="7" fill="#1a1a1a" text-anchor="middle">G3b passed</text>
+<line x1="387.44" y1="88.25" x2="403.65" y2="88.25" stroke="#1c5cb8" stroke-width="0.9"/>
+<line x1="387.44" y1="86.25" x2="387.44" y2="90.25" stroke="#1c5cb8" stroke-width="0.9"/>
+<line x1="403.65" y1="86.25" x2="403.65" y2="90.25" stroke="#1c5cb8" stroke-width="0.9"/>
+<circle cx="395.22" cy="88.25" r="2.7" fill="#1c5cb8" stroke="#1c5cb8" stroke-width="1.1"/>
+<text x="478.00" y="90.65" font-size="7" fill="#1a1a1a" text-anchor="middle">G3b passed</text>
+<line x1="380.96" y1="103.75" x2="393.28" y2="103.75" stroke="#1c5cb8" stroke-width="0.9"/>
+<line x1="380.96" y1="101.75" x2="380.96" y2="105.75" stroke="#1c5cb8" stroke-width="0.9"/>
+<line x1="393.28" y1="101.75" x2="393.28" y2="105.75" stroke="#1c5cb8" stroke-width="0.9"/>
+<circle cx="386.47" cy="103.75" r="2.7" fill="#1c5cb8" stroke="#1c5cb8" stroke-width="1.1"/>
+<text x="478.00" y="106.15" font-size="7" fill="#1a1a1a" text-anchor="middle">G3b passed</text>
+<line x1="379.67" y1="119.25" x2="388.42" y2="119.25" stroke="#1c5cb8" stroke-width="0.9"/>
+<line x1="379.67" y1="117.25" x2="379.67" y2="121.25" stroke="#1c5cb8" stroke-width="0.9"/>
+<line x1="388.42" y1="117.25" x2="388.42" y2="121.25" stroke="#1c5cb8" stroke-width="0.9"/>
+<circle cx="383.56" cy="119.25" r="2.7" fill="#ffffff" stroke="#1c5cb8" stroke-width="1.1"/>
+<text x="478.00" y="121.65" font-size="7" fill="#1a1a1a" text-anchor="middle" font-weight="bold">G4 failed</text>
+<line x1="371.56" y1="134.75" x2="381.61" y2="134.75" stroke="#1c5cb8" stroke-width="0.9"/>
+<line x1="371.56" y1="132.75" x2="371.56" y2="136.75" stroke="#1c5cb8" stroke-width="0.9"/>
+<line x1="381.61" y1="132.75" x2="381.61" y2="136.75" stroke="#1c5cb8" stroke-width="0.9"/>
+<circle cx="376.75" cy="134.75" r="2.7" fill="#ffffff" stroke="#1c5cb8" stroke-width="1.1"/>
+<text x="478.00" y="137.15" font-size="7" fill="#1a1a1a" text-anchor="middle" font-weight="bold">G5 failed</text>
+<line x1="372.67" y1="150.25" x2="379.67" y2="150.25" stroke="#1c5cb8" stroke-width="0.9"/>
+<line x1="372.67" y1="148.25" x2="372.67" y2="152.25" stroke="#1c5cb8" stroke-width="0.9"/>
+<line x1="379.67" y1="148.25" x2="379.67" y2="152.25" stroke="#1c5cb8" stroke-width="0.9"/>
+<circle cx="377.33" cy="150.25" r="2.7" fill="#ffffff" stroke="#1c5cb8" stroke-width="1.1"/>
+<text x="478.00" y="152.65" font-size="7" fill="#1a1a1a" text-anchor="middle" font-weight="bold">G6 failed</text>
+<text x="272.00" y="204.00" font-size="9" fill="#1a1a1a" font-weight="bold">c</text>
+<text x="283.00" y="204.00" font-size="8" fill="#1a1a1a">70 external problems (TIP)</text>
+<text x="349.00" y="222.29" font-size="7" fill="#1a1a1a" text-anchor="end">network</text>
+<line x1="354.00" y1="219.89" x2="496.00" y2="219.89" stroke="#e3e3e3" stroke-width="0.5"/>
+<text x="349.00" y="234.07" font-size="7" fill="#1a1a1a" text-anchor="end">network, goal hidden</text>
+<line x1="354.00" y1="231.67" x2="496.00" y2="231.67" stroke="#e3e3e3" stroke-width="0.5"/>
+<text x="349.00" y="245.84" font-size="7" fill="#1a1a1a" text-anchor="end">linear model</text>
+<line x1="354.00" y1="243.44" x2="496.00" y2="243.44" stroke="#e3e3e3" stroke-width="0.5"/>
+<text x="349.00" y="257.62" font-size="7" fill="#1a1a1a" text-anchor="end">frequency and size</text>
+<line x1="354.00" y1="255.22" x2="496.00" y2="255.22" stroke="#e3e3e3" stroke-width="0.5"/>
+<text x="349.00" y="269.40" font-size="7" fill="#1a1a1a" text-anchor="end">frequency</text>
+<line x1="354.00" y1="267.00" x2="496.00" y2="267.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<text x="349.00" y="281.18" font-size="7" fill="#1a1a1a" text-anchor="end">goal size</text>
+<line x1="354.00" y1="278.78" x2="496.00" y2="278.78" stroke="#e3e3e3" stroke-width="0.5"/>
+<text x="349.00" y="292.96" font-size="7" fill="#1a1a1a" text-anchor="end">breadth first</text>
+<line x1="354.00" y1="290.56" x2="496.00" y2="290.56" stroke="#e3e3e3" stroke-width="0.5"/>
+<text x="349.00" y="304.73" font-size="7" fill="#1a1a1a" text-anchor="end">uniform</text>
+<line x1="354.00" y1="302.33" x2="496.00" y2="302.33" stroke="#e3e3e3" stroke-width="0.5"/>
+<text x="349.00" y="316.51" font-size="7" fill="#1a1a1a" text-anchor="end">ind_grind (Lean), 4 s</text>
+<line x1="354.00" y1="314.11" x2="496.00" y2="314.11" stroke="#e3e3e3" stroke-width="0.5"/>
+<line x1="354.00" y1="214.00" x2="354.00" y2="320.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<line x1="354.00" y1="320.00" x2="354.00" y2="322.50" stroke="#8c8c8c" stroke-width="0.7"/>
+<text x="354.00" y="330.00" font-size="7" fill="#555555" text-anchor="middle">0</text>
+<line x1="389.50" y1="214.00" x2="389.50" y2="320.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<line x1="389.50" y1="320.00" x2="389.50" y2="322.50" stroke="#8c8c8c" stroke-width="0.7"/>
+<text x="389.50" y="330.00" font-size="7" fill="#555555" text-anchor="middle">25</text>
+<line x1="425.00" y1="214.00" x2="425.00" y2="320.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<line x1="425.00" y1="320.00" x2="425.00" y2="322.50" stroke="#8c8c8c" stroke-width="0.7"/>
+<text x="425.00" y="330.00" font-size="7" fill="#555555" text-anchor="middle">50</text>
+<line x1="460.50" y1="214.00" x2="460.50" y2="320.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<line x1="460.50" y1="320.00" x2="460.50" y2="322.50" stroke="#8c8c8c" stroke-width="0.7"/>
+<text x="460.50" y="330.00" font-size="7" fill="#555555" text-anchor="middle">75</text>
+<line x1="496.00" y1="214.00" x2="496.00" y2="320.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<line x1="496.00" y1="320.00" x2="496.00" y2="322.50" stroke="#8c8c8c" stroke-width="0.7"/>
+<text x="496.00" y="330.00" font-size="7" fill="#555555" text-anchor="middle">100</text>
+<text x="425.00" y="341.00" font-size="7.5" fill="#1a1a1a" text-anchor="middle">problems proved / %, 256 steps or 4 s</text>
+<line x1="354.00" y1="320.00" x2="496.00" y2="320.00" stroke="#8c8c8c" stroke-width="0.7"/>
+<line x1="354.00" y1="214.00" x2="354.00" y2="320.00" stroke="#8c8c8c" stroke-width="0.7"/>
+<line x1="441.98" y1="219.89" x2="470.84" y2="219.89" stroke="#1c5cb8" stroke-width="0.9"/>
+<line x1="441.98" y1="217.89" x2="441.98" y2="221.89" stroke="#1c5cb8" stroke-width="0.9"/>
+<line x1="470.84" y1="217.89" x2="470.84" y2="221.89" stroke="#1c5cb8" stroke-width="0.9"/>
+<circle cx="458.13" cy="219.89" r="2.7" fill="#1c5cb8" stroke="#1c5cb8" stroke-width="1.1"/>
+<line x1="426.51" y1="231.67" x2="458.08" y2="231.67" stroke="#1c5cb8" stroke-width="0.9"/>
+<line x1="426.51" y1="229.67" x2="426.51" y2="233.67" stroke="#1c5cb8" stroke-width="0.9"/>
+<line x1="458.08" y1="229.67" x2="458.08" y2="233.67" stroke="#1c5cb8" stroke-width="0.9"/>
+<circle cx="443.26" cy="231.67" r="2.7" fill="#ffffff" stroke="#1c5cb8" stroke-width="1.1"/>
+<line x1="430.61" y1="243.44" x2="461.66" y2="243.44" stroke="#e6860a" stroke-width="0.9"/>
+<line x1="430.61" y1="241.44" x2="430.61" y2="245.44" stroke="#e6860a" stroke-width="0.9"/>
+<line x1="461.66" y1="241.44" x2="461.66" y2="245.44" stroke="#e6860a" stroke-width="0.9"/>
+<polygon points="447.31,239.93 450.82,243.44 447.31,246.95 443.80,243.44" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<line x1="414.52" y1="255.22" x2="447.01" y2="255.22" stroke="#0a8f6a" stroke-width="0.9"/>
+<line x1="414.52" y1="253.22" x2="414.52" y2="257.22" stroke="#0a8f6a" stroke-width="0.9"/>
+<line x1="447.01" y1="253.22" x2="447.01" y2="257.22" stroke="#0a8f6a" stroke-width="0.9"/>
+<polygon points="428.66,252.79 433.52,252.79 433.52,257.65 428.66,257.65" fill="#ffffff" stroke="#0a8f6a" stroke-width="1.1"/>
+<line x1="408.70" y1="267.00" x2="441.30" y2="267.00" stroke="#8a8a8a" stroke-width="0.9"/>
+<line x1="408.70" y1="265.00" x2="408.70" y2="269.00" stroke="#8a8a8a" stroke-width="0.9"/>
+<line x1="441.30" y1="265.00" x2="441.30" y2="269.00" stroke="#8a8a8a" stroke-width="0.9"/>
+<polygon points="425.00,263.76 428.11,269.43 421.89,269.43" fill="#ffffff" stroke="#8a8a8a" stroke-width="1.1"/>
+<line x1="369.83" y1="278.78" x2="395.62" y2="278.78" stroke="#8a8a8a" stroke-width="0.9"/>
+<line x1="369.83" y1="276.78" x2="369.83" y2="280.78" stroke="#8a8a8a" stroke-width="0.9"/>
+<line x1="395.62" y1="276.78" x2="395.62" y2="280.78" stroke="#8a8a8a" stroke-width="0.9"/>
+<polygon points="380.37,282.02 383.48,276.35 377.27,276.35" fill="#ffffff" stroke="#8a8a8a" stroke-width="1.1"/>
+<line x1="371.41" y1="290.56" x2="397.88" y2="290.56" stroke="#8a8a8a" stroke-width="0.9"/>
+<line x1="371.41" y1="288.56" x2="371.41" y2="292.56" stroke="#8a8a8a" stroke-width="0.9"/>
+<line x1="397.88" y1="288.56" x2="397.88" y2="292.56" stroke="#8a8a8a" stroke-width="0.9"/>
+<polygon points="379.97,288.13 384.83,288.13 384.83,292.99 379.97,292.99" fill="#8a8a8a" stroke="#8a8a8a" stroke-width="1.1"/>
+<line x1="370.41" y1="302.33" x2="396.26" y2="302.33" stroke="#8a8a8a" stroke-width="0.9"/>
+<line x1="370.41" y1="300.33" x2="370.41" y2="304.33" stroke="#8a8a8a" stroke-width="0.9"/>
+<line x1="396.26" y1="300.33" x2="396.26" y2="304.33" stroke="#8a8a8a" stroke-width="0.9"/>
+<line x1="378.62" y1="304.76" x2="383.48" y2="299.90" stroke="#8a8a8a" stroke-width="1.3"/>
+<line x1="378.62" y1="299.90" x2="383.48" y2="304.76" stroke="#8a8a8a" stroke-width="1.3"/>
+<line x1="408.70" y1="314.11" x2="441.30" y2="314.11" stroke="#1a1a1a" stroke-width="0.9"/>
+<line x1="408.70" y1="312.11" x2="408.70" y2="316.11" stroke="#1a1a1a" stroke-width="0.9"/>
+<line x1="441.30" y1="312.11" x2="441.30" y2="316.11" stroke="#1a1a1a" stroke-width="0.9"/>
+<polygon points="425.00,310.60 428.51,314.11 425.00,317.62 421.49,314.11" fill="#1a1a1a" stroke="#1a1a1a" stroke-width="1.1"/>
+</svg>

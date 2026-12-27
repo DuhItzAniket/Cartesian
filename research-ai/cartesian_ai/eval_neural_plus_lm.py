@@ -1,14 +1,19 @@
-"""End-to-End Neural (`CartesiaNet-v1`) + Damped Levenberg-Marquardt Constant Refinement Ablation.
+"""Network beam search versus beam search plus Levenberg-Marquardt constant refinement (math tasks).
 
-Evaluates a trained `CartesiaNetV0` checkpoint (`beam_size=3`) on held-out synthetic
-samples (`explicit_1d`, `implicit_2d`, `symbolic_diff`), extracts mutable continuous
-constants from the decoded symbolic AST skeleton, refines them via damped
-Levenberg-Marquardt directly against the observed `(x, y)` point set (with zero
-ground-truth parameter leakage), and measures:
-  - Raw Neural Beam vs Neural Beam + LM RMSE & R^2
-  - Exact skeleton match rate & exact match rate
-  - High-precision recovery rate (`RMSE < 1e-4` / `R^2 > 0.999`)
-  - Grammar validity rate (100% invariant) & LM convergence time
+Decodes held-out `explicit_1d`, `implicit_2d` and `symbolic_diff` records, then refits the constants
+of the predicted expression to the observed points without using the true structure or constants.
+
+Which records are held out is taken from the checkpoint: its recorded split, or, for checkpoints
+written before splits were recorded, the random 10% split of `train.load_records_split`. Earlier
+versions of this script took every 17th record of the given shards, about 90% of which were training
+records. The dataset directory of the shards must contain its `manifest.json`.
+
+`evaluate.py` supersedes this script: it covers all tasks, separates unseen constants, skeletons and
+families, and adds baselines and confidence intervals. The JSON layout here is kept for the notebooks.
+For implicit curves the refinement minimizes F itself and holds one constant fixed, so it cannot, for
+example, correct the radius of a circle; `scoring.py` minimizes a distance and has no such limit.
+"High precision" means RMSE < 1e-4 or R^2 > 0.999 on the observed points. It does not require the
+true structure.
 """
 
 from __future__ import annotations
@@ -22,7 +27,7 @@ import statistics
 import sys
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Sequence
 
 try:
     import torch
@@ -35,103 +40,23 @@ _REPO_ROOT = _RESEARCH_AI_ROOT.parent
 if str(_RESEARCH_AI_ROOT) not in sys.path:
     sys.path.insert(0, str(_RESEARCH_AI_ROOT))
 
+from cartesian_ai.canonical import ast_skeleton  # noqa: E402
+from cartesian_ai.checkpoint_io import load_checkpoint  # noqa: E402
 from cartesian_ai.data_factory import (  # noqa: E402
-    Binary,
-    Const,
     Expr,
-    Unary,
-    Var,
     decode_raster_numpy,
     parse_prefix_ids,
     verify_grammar_sequence,
 )
 from cartesian_ai.eval_closed_loop import levenberg_marquardt  # noqa: E402
-from cartesian_ai.model_spec import CartesiaNetV0  # noqa: E402
+from cartesian_ai.scoring import extract_and_bind_constants  # noqa: E402
+from cartesian_ai.splits import SCHEME_HASH, TEST_TIERS, SplitConfig, place_record  # noqa: E402
 from cartesian_ai.tokenizer import CartesianMathTokenizer  # noqa: E402
-from cartesian_ai.train import (  # noqa: E402
-    build_model_config,
-    grammar_constrained_beam_decode,
-    load_config,
-)
+from cartesian_ai.train import adapt_points, corpus_digest, legacy_split_indices, load_config  # noqa: E402
 
-
-def ast_skeleton(expr: Expr) -> str:
-    """Canonical structural skeleton replacing continuous leaf constants with placeholder `C`."""
-    if isinstance(expr, Const):
-        return "C"
-    if isinstance(expr, Var):
-        return f"V:{expr.name}"
-    if isinstance(expr, Unary):
-        return f"U:{expr.op}({ast_skeleton(expr.arg)})"
-    if isinstance(expr, Binary):
-        # Preserve integer power exponents (e.g. x^3) as structural, not free continuous constants
-        if expr.op == "^" and isinstance(expr.right, Const):
-            return f"B:^({ast_skeleton(expr.left)},{int(round(expr.right.value))})"
-        return f"B:{expr.op}({ast_skeleton(expr.left)},{ast_skeleton(expr.right)})"
-    return "?"
-
-
-def extract_and_bind_constants(
-    expr: Expr,
-    anchor_last_const: bool = False,
-) -> Tuple[List[float], Any]:
-    """Return `(init_params, rebuild(params) -> Expr)` for mutable continuous constants in `expr`.
-
-    Exponents of `Binary('^', base, Const(n))` are kept structural.
-    When `anchor_last_const=True` (used for homogeneous implicit curves `F(x, y) = 0`),
-    one non-zero scale constant is held fixed so LM cannot collapse `F(x, y) == 0` trivially.
-    """
-    all_consts: List[float] = []
-
-    def _collect(node: Expr, is_power_exp: bool = False) -> None:
-        if isinstance(node, Const):
-            if not is_power_exp:
-                all_consts.append(float(node.value))
-            return
-        if isinstance(node, Unary):
-            _collect(node.arg, False)
-        elif isinstance(node, Binary):
-            _collect(node.left, False)
-            _collect(node.right, node.op == "^")
-
-    _collect(expr, False)
-
-    anchor_idx = -1
-    if anchor_last_const and len(all_consts) >= 2:
-        for idx in range(len(all_consts) - 1, -1, -1):
-            if abs(all_consts[idx]) > 1e-3:
-                anchor_idx = idx
-                break
-
-    free_init = [v for idx, v in enumerate(all_consts) if idx != anchor_idx]
-
-    def _rebuild(params: Sequence[float]) -> Expr:
-        seen_idx = 0
-        free_cursor = 0
-
-        def _rec(node: Expr, is_power_exp: bool = False) -> Expr:
-            nonlocal seen_idx, free_cursor
-            if isinstance(node, Const):
-                if is_power_exp:
-                    return Const(node.value)
-                cur = seen_idx
-                seen_idx += 1
-                if cur == anchor_idx:
-                    return Const(node.value)
-                val = float(params[free_cursor])
-                free_cursor += 1
-                return Const(val)
-            if isinstance(node, Var):
-                return Var(node.name)
-            if isinstance(node, Unary):
-                return Unary(node.op, _rec(node.arg, False))
-            if isinstance(node, Binary):
-                return Binary(node.op, _rec(node.left, False), _rec(node.right, node.op == "^"))
-            return node
-
-        return _rec(expr, False)
-
-    return free_init, _rebuild
+if torch is not None:
+    from cartesian_ai.model_spec import CartesiaNetV0
+    from cartesian_ai.train import build_model_config, grammar_constrained_beam_decode
 
 
 def _eval_points(expr: Expr, points: Sequence[Sequence[float]], mode: str) -> Optional[List[float]]:
@@ -167,36 +92,58 @@ def _r2(residuals: Sequence[float], ys: Sequence[float]) -> Optional[float]:
     return 1.0 - ss_res / ss_tot
 
 
+def heldout_records(shards: Sequence[Path], split: Optional[Dict[str, Any]], seed: int) -> Iterator[Dict[str, Any]]:
+    """Yield the records of `shards` that a checkpoint with this split was not trained on."""
+    tok = CartesianMathTokenizer()
+    if split is not None and split["scheme"] == SCHEME_HASH:
+        cfg = SplitConfig.from_dict(split["config"])
+        for shard in shards:
+            with gzip.open(shard, "rt", encoding="utf-8") as gz:
+                for line in gz:
+                    rec = json.loads(line)
+                    if place_record(rec, cfg, tok).tier in TEST_TIERS:
+                        yield rec
+        return
+    if split is not None:
+        parents = sorted({s.parent for s in shards})
+        if len(parents) != 1 or corpus_digest(parents) != split["corpus_sha256"]:
+            raise ValueError("the shards are not from the corpus recorded in the checkpoint; use evaluate.py --dataset-id")
+    val_ratio = 0.1 if split is None else split["config"]["val_ratio"]
+    split_seed = seed if split is None else split["config"]["seed"]
+    for shard in shards:
+        manifest_path = shard.parent / "manifest.json"
+        if not manifest_path.exists():
+            raise FileNotFoundError(f"{manifest_path} is needed to tell held-out records from training records")
+        entries = json.loads(manifest_path.read_text(encoding="utf-8"))["shards"]
+        names = [e["filename"] for e in entries]
+        if shard.name not in names:
+            raise ValueError(f"{shard.name} is not listed in {manifest_path}")
+        k = names.index(shard.name)
+        first = sum(e["num_samples"] for e in entries[:k])
+        held = set(legacy_split_indices(sum(e["num_samples"] for e in entries), val_ratio, split_seed)[0])
+        with gzip.open(shard, "rt", encoding="utf-8") as gz:
+            for i, line in enumerate(gz):
+                if first + i in held:
+                    yield json.loads(line)
+
+
 def _load_balanced_heldout_samples(
     shards: Sequence[Path],
+    split: Optional[Dict[str, Any]],
+    seed: int,
     n_explicit: int = 24,
     n_implicit: int = 24,
     n_symdiff: int = 16,
 ) -> List[Dict[str, Any]]:
-    buckets: Dict[str, List[Dict[str, Any]]] = {
-        "explicit_1d": [],
-        "implicit_2d": [],
-        "symbolic_diff": [],
-    }
-    targets = {
-        "explicit_1d": n_explicit,
-        "implicit_2d": n_implicit,
-        "symbolic_diff": n_symdiff,
-    }
-    for shard_path in shards:
-        with gzip.open(shard_path, "rt", encoding="utf-8") as gz:
-            for idx, line in enumerate(gz):
-                if idx % 17 != 0:
-                    continue
-                rec = json.loads(line)
-                st = rec.get("sample_type")
-                if st in buckets and len(buckets[st]) < targets[st]:
-                    buckets[st].append(rec)
-                if all(len(buckets[k]) >= targets[k] for k in targets):
-                    break
+    targets = {"explicit_1d": n_explicit, "implicit_2d": n_implicit, "symbolic_diff": n_symdiff}
+    buckets: Dict[str, List[Dict[str, Any]]] = {k: [] for k in targets}
+    for rec in heldout_records(shards, split, seed):
+        st = rec.get("sample_type")
+        if st in buckets and len(buckets[st]) < targets[st]:
+            buckets[st].append(rec)
         if all(len(buckets[k]) >= targets[k] for k in targets):
             break
-    return buckets["explicit_1d"] + buckets["implicit_2d"] + buckets["symbolic_diff"]
+    return [r for k in targets for r in buckets[k]]
 
 
 def run_ablation(
@@ -217,14 +164,18 @@ def run_ablation(
     cfg = load_config(config_path)
     model_cfg = build_model_config(cfg, tok)
     model = CartesiaNetV0(model_cfg).to(device)
-    ckpt = torch.load(checkpoint_path, map_location=device, weights_only=False)
+    ckpt = load_checkpoint(checkpoint_path, device)
     model.load_state_dict(ckpt["model_state_dict"])
     model.eval()
     num_params = int(sum(p.numel() for p in model.parameters()))
 
+    split = ckpt.get("split")
     samples = _load_balanced_heldout_samples(
-        shard_paths, n_explicit=n_explicit, n_implicit=n_implicit, n_symdiff=n_symdiff
+        shard_paths, split, int(ckpt.get("config", cfg).get("seed", 2026)), n_explicit=n_explicit, n_implicit=n_implicit, n_symdiff=n_symdiff
     )
+
+    if not samples:
+        raise RuntimeError("the given shards contain no held-out math records for this checkpoint")
 
     rows: List[Dict[str, Any]] = []
     t_all = time.perf_counter()
@@ -232,7 +183,9 @@ def run_ablation(
     for idx, rec in enumerate(samples):
         st = rec["sample_type"]
         pts = rec["points"]
-        pts_t = torch.tensor(pts, dtype=torch.float32, device=device)
+        pts_t = torch.tensor(
+            adapt_points(pts, model_cfg.num_numeric_dims), dtype=torch.float32, device=device
+        )
         rst_t = torch.from_numpy(decode_raster_numpy(rec["raster_u8_b64"])).unsqueeze(0).to(device)
         task_id = tok.tok_to_id[rec["task"]]
 
@@ -380,17 +333,18 @@ def run_ablation(
     continuous_subset = [r for r in rows if r["sample_type"] in ("explicit_1d", "implicit_2d")]
 
     payload = {
-        "benchmark_suite": "End-to-End Trained CartesiaNet-v1 (200k) Neural Beam vs Neural Beam + Damped LM Constant Refinement",
+        "benchmark_suite": "CartesiaNet beam search vs beam search + Levenberg-Marquardt constant refinement",
+        "experiment_name": ckpt.get("config", cfg).get("experiment_name"),
+        "heldout_split": "legacy_random_v0" if split is None else split["scheme"],
         "evaluated_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
         "checkpoint": str(checkpoint_path.name),
-        "checkpoint_drive_id": "1oyrePL2BWSyCRNmFkwa2YGOcmOSB3TXH",
         "checkpoint_step": int(ckpt.get("step", 0)),
         "num_parameters": num_params,
         "beam_size": beam_size,
         "eval_device": str(device),
         "total_eval_sec": round(time.perf_counter() - t_all, 2),
         "overall_all_64": _summarize(rows),
-        "continuous_point_tasks_48": _summarize(continuous_subset),
+        "continuous_point_tasks_48": _summarize(continuous_subset) if continuous_subset else None,
         "by_task": by_task,
         "representative_examples": [
             r
@@ -406,7 +360,7 @@ def run_ablation(
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(
-        description="End-to-end trained Neural Beam vs Neural Beam + LM constant refinement ablation."
+        description="Network beam search vs beam search + constant refinement on held-out math records."
     )
     parser.add_argument("--checkpoint", type=Path, required=True, help="Path to trained CartesiaNet best.pt")
     parser.add_argument(
@@ -414,13 +368,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         type=Path,
         default=_RESEARCH_AI_ROOT / "configs" / "implicate_v1_l4_regularized.yaml",
     )
-    parser.add_argument("--shards", type=Path, nargs="+", required=True, help="Held-out .jsonl.gz shards")
+    parser.add_argument("--shards", type=Path, nargs="+", required=True, help="Dataset shards; only records held out from this checkpoint are used.")
     parser.add_argument(
         "--out",
         type=Path,
         default=_REPO_ROOT / "benchmarks" / "results" / "l4_v1_neural_lm_ablation.json",
     )
     parser.add_argument("--beam-size", type=int, default=3)
+    parser.add_argument("--min-high-precision-pct", type=float, default=0.0,
+                        help="Exit with status 1 below this rate of high-precision fits after refinement.")
     args = parser.parse_args(argv)
 
     res = run_ablation(
@@ -430,16 +386,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         out_path=args.out,
         beam_size=args.beam_size,
     )
-    c48 = res["continuous_point_tasks_48"]
-    all64 = res["overall_all_64"]
+    total = res["overall_all_64"]
+    passed = total["syntax_validity_pct"] == 100.0 and total["high_precision_lm_pct"] >= args.min_high_precision_pct
     print(
-        f"[Neural+LM Ablation] DONE -> {args.out} | "
-        f"All64: valid={all64['syntax_validity_pct']}%, skeleton={all64['skeleton_match_pct']}%, "
-        f"high_prec raw->{all64['high_precision_raw_pct']}% vs LM->{all64['high_precision_lm_pct']}% | "
-        f"Continuous48 (1D+2D): med_RMSE {c48['median_rmse_raw']} -> {c48['median_rmse_lm']}, "
-        f"high_prec {c48['high_precision_raw_pct']}% -> {c48['high_precision_lm_pct']}%"
+        f"[Neural+LM Ablation] {'DONE' if passed else 'FAILED'} -> {args.out} | "
+        f"n={total['num_samples']} held-out ({res['heldout_split']}): valid={total['syntax_validity_pct']}%, "
+        f"exact={total['exact_match_pct']}%, skeleton={total['skeleton_match_pct']}%, "
+        f"high_prec raw={total['high_precision_raw_pct']}% refined={total['high_precision_lm_pct']}%"
     )
-    return 0
+    return 0 if passed else 1
 
 
 if __name__ == "__main__":

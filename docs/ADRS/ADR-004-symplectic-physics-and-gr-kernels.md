@@ -5,6 +5,8 @@
 - **Axes:** `Applicate` (Axis 3), `Spissitude` (Axis 4), `Axioma` (Axis 5)
 - **Key Files:** `engines/applicate/include/cartesian/{symplectic.hpp, pde_quantum.hpp, pde_wave2d.hpp}`, `engines/spissitude/include/cartesian/{spissitude.hpp, gr_geodesic.hpp, chaos.hpp}`, `engines/axioma/Axioma/Physics.lean`
 
+> Sections 1 to 4 record the decision as it was made on 2026-12-24. Section 5 states what was built. Where they differ, section 5 is correct.
+
 ---
 
 ## 1. Context
@@ -48,3 +50,23 @@ All C++23 physics kernels in `Applicate` (Axis 3) and `Spissitude` (Axis 4) are 
 - **Positive:** Every physical regime preserves its fundamental mathematical invariant (symplectic 2-form, shadow Hamiltonian, quantum unitarity, Lorentz/Killing invariants); zero external C++ library dependencies; clean CMake/CTest verification suites.
 - **Negative / Risks:** Fixed-step symplectic integrators cannot naively adapt $\Delta t$ without breaking symplecticity; GR geodesics approaching the event horizon ($r \to r_s$) require small step sizes or horizon capture termination.
 - **Mitigation:** `Wave2DSolver` rejects unstable CFL configurations at runtime; `gr_geodesic.hpp` explicitly detects and flags horizon capture (`captured_by_horizon`) and records worst-case invariant drift in every summary struct.
+
+---
+
+## 5. Status and consequences as built (2026-12-27)
+
+The decision stands. Schemes, step limits and tests are in [METHODS.md, sections 8 to 13](../METHODS.md#8-integrators-for-hamiltonian-systems).
+
+**Corrections to the original text**
+
+- **Runge-Kutta against symplectic methods.** On the pendulum, the energy error of Yoshida-4 stays bounded and that of classical Runge-Kutta grows. For small steps and moderate times Runge-Kutta is still the more accurate of the two. The choice depends on step and duration.
+- **Conserved discrete energies** measure rounding only. Accuracy is stated separately, by frequency errors and orders of convergence.
+- **Norm of the wave function.** Unitary factors alone did not suffice: rounding errors of stored phase factors grew linearly. Factors are now applied with compensated products. Norm conservation says nothing about the accuracy of the wave function.
+- **"Exact" Runge-Kutta geodesics.** The equations are exact, the integration is not. Results are compared with quadratures of the first integrals, and the distance to post-Newtonian formulas is reported separately as the error of the formula.
+- **Lyapunov exponents** are finite-time values. For the regular orbit the value falls towards zero, so no ratio between the two energies may be given.
+- **Step limits** for nonlinear equations come from linearised analysis and are not proofs of stability.
+- **Lean theorems** cover splitting methods with one degree of freedom, single modes and exact arithmetic. They do not cover the grids, boundaries or rounding of the C++ solvers.
+
+**Added since the decision.** Implicit Gauss-Legendre methods for non-separable systems, Yoshida-6, ensembles, Maxwell, heat, Gray-Scott, Navier-Stokes and Burgers solvers, Gross-Pitaevskii in 2D, Kerr spacetime, Christoffel symbols by automatic differentiation for any metric, rotations by quaternion pairs, and slices of polytopes.
+
+**Not done.** The two planned data sets of trajectories and geodesics; solvers in 3D other than heat; the double pendulum misses the energy gate of 10⁻¹⁰ at order 4 and meets it at order 6.

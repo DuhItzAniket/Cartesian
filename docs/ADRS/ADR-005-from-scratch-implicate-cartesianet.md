@@ -5,6 +5,8 @@
 - **Axes:** `Implicate` (Axis 6), `Abscissa` (Axis 1), `Axioma` (Axis 5)
 - **Key Files:** `research-ai/cartesian_ai/{tokenizer.py, model_spec.py, data_factory.py, pde_data.py, train.py, export_native.py}`, `research-ai/configs/implicate_v0_nano.yaml`, `engines/implicate-rt/`
 
+> Sections 1 to 4 record the decision as it was made on 2026-12-24. Section 5 states what was built. Where they differ, section 5 is correct.
+
 ---
 
 ## 1. Context
@@ -56,3 +58,24 @@ Axis 6 (`Implicate`) trains `CartesiaNet` **tabula rasa** (`pretrained_weights: 
 - **Positive:** Auditable synthetic provenance (`pretrained_weights: null`); provable 100.0% syntax validity even at random initialization; compact `< 60 MB` native weights; direct Google Colab training $\to$ native C++23 desktop execution.
 - **Negative / Risks:** Custom `.ctsn` exporter and C++23 loader must maintain strict tensor naming and dtype parity; pure `f32` C++23 GEMM is slower than BLAS/CUDA on large batch sizes (future quantization to `fp16`/`int8` + SIMD planned in Phase 7).
 - **Mitigation:** Cross-language roundtrip tests (`export_native.py --self-test` + CTest `implicate_rt_suite`) verify exact header, tensor layout, and grammar-mask parity on every commit.
+
+---
+
+## 5. Status and consequences as built (2026-12-27)
+
+Tokens, grammar mask, network and weight format are as decided. The scientific expectations were not met. Methods are in [METHODS.md, sections 14 and 15](../METHODS.md#14-neural-symbolic-regression), models in [MODEL_CARDS.md](../../research-ai/MODEL_CARDS.md), data in [DATASHEETS.md](../../research-ai/DATASHEETS.md).
+
+**Corrections to the original text**
+
+- **Synthetic data do not prevent contamination.** The released models were trained and scored on records with the same targets. Rules against this are in [ADR-007](ADR-007-heldout-splits-preregistration-baselines.md).
+- **The first physics data were defective.** Inputs of heat and wave records did not determine the coefficients. `physics_data.py` replaces them.
+- **Validity of 100 %** is a property of the mask. It holds for random weights and says nothing about the model.
+- **Sizes.** The configurations have 11.3 (nano), 35.3 (v0, v1, v2) and 46.3 (physics) million parameters. The numbers in section 2 were estimates.
+- **Weights** of the 35.3-million-parameter model take 141.6 MB as a `.ctsn` file in single precision, computed from the shapes, not less than 60 MB. The file holds the shared embedding matrix twice.
+- **Result.** On a held-out test, the small reference model identifies laws whose structure it has seen. A list of the known structures without a network does equally well. It wrote no withheld physical structure as its first answer.
+
+**Runtime.** The C++ runtime first ignored the image encoder; it now implements the whole network, with a cache, INT8 weights and threads. In single precision it agrees with PyTorch within 10⁻³ in the logits on small trained models. INT8 does not meet this gate. The released weights were not measured. A comparison of logits with PyTorch runs in CTest against stored values.
+
+**Not done.** Training of a model on the corrected data at full size; half precision and safetensors in the runtime; direct coupling of the runtime to the other engines.
+
+**Successor for theorem proving.** The planned prover on the basis of this network was dropped. See [ADR-008](ADR-008-inductive-prover.md).

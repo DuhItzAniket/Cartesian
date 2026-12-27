@@ -29,6 +29,10 @@ data:
     - LAGRANGIAN
   num_points_per_sample: 64
   raster_resolution: 64
+  split: # the random split of the released run; new runs use canonical_target_hash_v1
+    scheme: legacy_random_v0
+    val_ratio: 0.1
+    seed: 2026
 
 training:
   batch_size: 256

@@ -1,11 +1,11 @@
+#include "cartesian/bench_output.hpp"
 #include "cartesian/pde_ns2d.hpp"
+#include "ns_manufactured.hpp"
 
 #include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
-#include <filesystem>
-#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <sstream>
@@ -28,19 +28,7 @@ std::string json_num(double v) {
 } // namespace
 
 int main(int argc, char** argv) {
-    std::filesystem::path out_path = "benchmarks/results/wave12_affine_ns2d_bench.json";
-    std::filesystem::path affine_json_path;
-    for (int i = 1; i < argc; ++i) {
-        const std::string arg = argv[i];
-        if (arg == "--affine-json" && i + 1 < argc) {
-            affine_json_path = argv[++i];
-        } else {
-            out_path = arg;
-        }
-    }
-    if (out_path.has_parent_path()) {
-        std::filesystem::create_directories(out_path.parent_path());
-    }
+    cartesian::BenchOutput output(argc, argv, {"--affine-json"});
 
     // ------------------------------------------------------------------------
     // 1. 2D Incompressible Navier-Stokes Taylor-Green Vortex O(dx^2) Study
@@ -100,42 +88,18 @@ int main(int argc, char** argv) {
     const double p16_32_z = std::log2(rows[0].enstrophy_rel_err / rows[1].enstrophy_rel_err);
     const double p32_64_z = std::log2(rows[1].enstrophy_rel_err / rows[2].enstrophy_rel_err);
 
-    // Optional embedding of Rust Affine Arithmetic JSON measured by `bench_affine`
-    std::string affine_raw;
-    if (!affine_json_path.empty()) {
-        std::ifstream fin(affine_json_path);
-        if (!fin) {
-            std::cerr << "Failed to read affine JSON: " << affine_json_path << "\n";
-            return 1;
-        }
-        std::ostringstream ss;
-        ss << fin.rdbuf();
-        affine_raw = ss.str();
-    }
+    // The Taylor-Green advection term is identically zero, so the study above verifies diffusion only. This
+    // manufactured solution has active advection; without the advection term its error does not converge.
+    const auto mms = cartesian::applicate::testing::manufactured_errors(AdvectionScheme::Arakawa);
+    const auto mms_control = cartesian::applicate::testing::manufactured_errors(AdvectionScheme::None);
 
-    std::ofstream out(out_path, std::ios::trunc);
-    if (!out) {
-        std::cerr << "Failed to open output JSON path: " << out_path << "\n";
-        return 1;
-    }
+    // Optional embedding of Rust Affine Arithmetic JSON measured by `bench_affine`
+    const std::string& affine_raw = output.input("--affine-json");
+
+    std::ostream& out = output.json;
 
     out << "{\n";
-    out << "  \"benchmark_suite\": \"cartesian_wave12_affine_ns2d_and_lean_symplectic\",\n";
-    out << "  \"axioma_lean4_wave12\": {\n";
-    out << "    \"verified_rewrite_rules\": 28,\n";
-    out << "    \"new_rewrite_rules_added\": [\"neg_add_dist\", \"neg_sub_flip\", \"sq_neg\", \"mul_neg_l\", \"mul_neg_r\", \"diff_squares\"],\n";
-    out << "    \"symplectic_module\": \"Axioma/Symplectic.lean\",\n";
-    out << "    \"symplectic_theorems\": [\n";
-    out << "      \"det2_id\", \"det2_mul\", \"det2_mul_one\", \"applyMat2_mul\",\n";
-    out << "      \"applyMat2_symplecticForm\", \"unit_det_preserves_omega\",\n";
-    out << "      \"driftMat_det_one\", \"kickMat_det_one\", \"driftMat_preserves_omega\", \"kickMat_preserves_omega\",\n";
-    out << "      \"stageMat_det_one\", \"composeStages_det_one\", \"composeStages_preserves_omega\",\n";
-    out << "      \"yoshida4Mat_det_one\", \"yoshida4Mat_preserves_omega\", \"yoshida_n_steps_preserves_omega\"\n";
-    out << "    ],\n";
-    out << "    \"lake_jobs\": 38,\n";
-    out << "    \"sorry_count\": 0\n";
-    out << "  },\n";
-
+    out << "  \"benchmark_suite\": \"cartesian_wave12_affine_ns2d\",\n";
     out << "  \"navier_stokes_2d_taylor_green\": {\n";
     out << "    \"domain\": \"[0, 2*pi)^2\",\n";
     out << "    \"viscosity\": " << json_num(nu) << ",\n";
@@ -164,6 +128,17 @@ int main(int argc, char** argv) {
         out << "      }" << (i + 1 < rows.size() ? "," : "") << "\n";
     }
     out << "    ]\n";
+    out << "  },\n";
+
+    out << "  \"navier_stokes_2d_manufactured_active_advection\": {\n";
+    out << "    \"scheme\": \"Arakawa Jacobian, second-order finite differences, RK4\",\n";
+    out << "    \"viscosity\": 0.02, \"final_time\": 1, \"dt\": 0.01,\n";
+    out << "    \"N\": [32, 64, 128],\n";
+    out << "    \"l2_error\": [" << json_num(mms[0]) << ", " << json_num(mms[1]) << ", " << json_num(mms[2]) << "],\n";
+    out << "    \"empirical_order\": [" << json_num(std::log2(mms[0] / mms[1])) << ", "
+        << json_num(std::log2(mms[1] / mms[2])) << "],\n";
+    out << "    \"l2_error_with_advection_deleted\": [" << json_num(mms_control[0]) << ", " << json_num(mms_control[1])
+        << ", " << json_num(mms_control[2]) << "]\n";
     out << "  }";
 
     if (!affine_raw.empty()) {
@@ -172,11 +147,10 @@ int main(int argc, char** argv) {
         out << "\n";
     }
     out << "}\n";
-    out.close();
 
-    std::cout << "[Wave 12A Bench] Wrote " << out_path
+    std::cout << "[Wave 12A Bench]"
               << " | NS2D Taylor-Green order=" << p_mean_l2
               << " | Z_rel(64)=" << rows.back().enstrophy_rel_err
               << " | peak_throughput=" << rows.back().million_cell_updates_per_sec << " M cell-ups/s\n";
-    return 0;
+    return output.save();
 }

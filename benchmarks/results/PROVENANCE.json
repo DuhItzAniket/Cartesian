@@ -1,0 +1,283 @@
+{
+  "schema": "cartesian.provenance.v1",
+  "started_utc": "2026-12-27T11:05:55+00:00",
+  "git": {
+    "commit": "f4eb96bf6ccc11a57e4c74a127c2c6c9cf3036c93f2be79b1e7c7fed64f24afb",
+    "commit_date": "2026-12-27T11:05:48+00:00",
+    "dirty": false,
+    "changed_files": []
+  },
+  "toolchains": {
+    "c++": "c++ (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+    "cmake": "cmake version 3.28.3",
+    "cmake_settings": {
+      "CMAKE_BUILD_TYPE": "Release",
+      "CMAKE_CXX_COMPILER": "/usr/bin/c++",
+      "CMAKE_CXX_FLAGS_RELEASE": "-O3 -DNDEBUG"
+    },
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+    "rustflags": "",
+    "lean": "leanprover/lean4:v4.37.1",
+    "python": "3.13.18",
+    "python_models": {
+      "numpy": "2.5.5",
+      "torch": "2.16.0+cu132",
+      "threads": 4
+    },
+    "node": "v22.24.0",
+    "libc": "glibc 2.39"
+  },
+  "machine": {
+    "cpu_model": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "architecture": "x86_64",
+    "logical_cpus": 4,
+    "memory_gib": 15.7,
+    "virtual_machine": true,
+    "kernel": "6.18.44-fc-v5796",
+    "omp_num_threads": null
+  },
+  "load": {
+    "average_1_5_15_min_at_start": [
+      1.3125,
+      0.796875,
+      1.05517578125
+    ],
+    "busy_fraction_before_benchmarks": 0.0015,
+    "average_1_5_15_min_at_end": [
+      2.85400390625,
+      1.99755859375,
+      1.4765625
+    ]
+  },
+  "fit_for_publication": true,
+  "finished_utc": "2026-12-27T11:10:00+00:00",
+  "files": {
+    "cpp_physics_benchmarks.json": {
+      "sha256": "b18182a3f68f7d146398ea932f1f60a72e1cf2629dd2bf3372b27a59324b30b6",
+      "written_by": [
+        "physics"
+      ],
+      "sections_not_from_this_run": []
+    },
+    "rust_and_lean_benchmarks.json": {
+      "sha256": "aabc27d1a6a54aa604ca09618263319456e5d7c3b1e42aee3fc4cb5df6b7355e",
+      "written_by": [
+        "rust"
+      ],
+      "sections_not_from_this_run": []
+    },
+    "implicate_ablation.json": {
+      "sha256": "1edbcc2ab31b85d66b0e7d015754595c9a6bec50698e27f261a9788628815bac",
+      "written_by": [
+        "ablation"
+      ],
+      "sections_not_from_this_run": []
+    },
+    "closed_loop_eval.json": {
+      "sha256": "fcd5fb4fb1a5b7c5079c728c25f3b6f0015a3dfcd24e65117c6c9e67c05406a8",
+      "written_by": [
+        "sr-bench"
+      ],
+      "sections_not_from_this_run": []
+    },
+    "wave10_physics_geometry_bench.json": {
+      "sha256": "ea62d106b2fbfbd828420577258d779b8fad4febe381d15da7bfd6851c3dd1b1",
+      "written_by": [
+        "wave10"
+      ],
+      "sections_not_from_this_run": []
+    },
+    "wave12_affine_ns2d_bench.json": {
+      "sha256": "623830920de91adc32d3d5cf78ad7f52e221959d76320718a1a49e84ce207381",
+      "written_by": [
+        "wave12"
+      ],
+      "sections_not_from_this_run": []
+    },
+    "applicate_gates.json": {
+      "sha256": "31303dd4b7a0d4f48c92a0cbaf51193347a51ac6e433a06d13db3e0e66aa96f0",
+      "written_by": [
+        "applicate-gates"
+      ],
+      "sections_not_from_this_run": []
+    },
+    "certificate_fuzz.json": {
+      "sha256": "08f90035ea5316220b83d180666ec5e7c0c16151eb13745f34ae029ae5da3f15",
+      "written_by": [
+        "certificate-fuzz"
+      ],
+      "sections_not_from_this_run": []
+    },
+    "wave12_implicate_rt_prover_bench.json": {
+      "sha256": "b52eb2326396343be65ff96c49131e07bec1647c0b78bd256e9aecacc55679c7",
+      "written_by": [
+        "prover"
+      ],
+      "sections_not_from_this_run": [
+        "benchmark_suite",
+        "evaluated_at_utc",
+        "implicate_rt_v2_35m"
+      ]
+    },
+    "wave13_community_benchmarks.json": {
+      "sha256": "fa15e55b1e4cbdc8f65e4d3cdf2e50d3836524ddb6571079a1c93ec52be0f2ef",
+      "written_by": [
+        "wave13",
+        "exporter"
+      ],
+      "sections_not_from_this_run": []
+    },
+    "wave13_feynman_prover_workstation.json": {
+      "sha256": "6c94da98a97d65029b1fca612dcb9761875c201993e605c600ad64d8e22ec522",
+      "written_by": [
+        "feynman",
+        "studio",
+        "proof-factory"
+      ],
+      "sections_not_from_this_run": [
+        "benchmark_suite",
+        "evaluated_at_utc"
+      ]
+    },
+    "feynman_structure_search.json": {
+      "sha256": "4986c9ba8e31b628bd6ec69933891232a1ef05c5ea224487166d2a1863fc98b3",
+      "written_by": [
+        "feynman-search"
+      ],
+      "sections_not_from_this_run": []
+    },
+    "wave15_formal_gr_sharding_bench.json": {
+      "sha256": "c331a9ccce00b1edeb1b84c9926621b791bc9e802262af6b74546625f9d56604",
+      "written_by": [
+        "wave15-gr",
+        "sharded-exporter"
+      ],
+      "sections_not_from_this_run": []
+    }
+  },
+  "files_from_earlier_runs": {
+    "l4_physics_45m_baselines.json": {
+      "sha256": "4e9393908d5b83da9c2e7c6d192cea719732ae361d6795c1ddaeabcf2411429d",
+      "written_by": [
+        "physics-45m-baselines"
+      ],
+      "run": {
+        "commit": "f4e89208f8297e8fdd6ef015244ffc8dd845b5fdb7aa31a1de140cdae38208c3",
+        "dirty": false,
+        "finished_utc": "2026-12-27T10:20:14+00:00",
+        "cpu_model": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "toolchains": {
+          "c++": "c++ (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+          "cmake": "cmake version 3.28.3",
+          "cmake_settings": {
+            "CMAKE_BUILD_TYPE": "Release",
+            "CMAKE_CXX_COMPILER": "/usr/bin/c++",
+            "CMAKE_CXX_FLAGS_RELEASE": "-O3 -DNDEBUG"
+          },
+          "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+          "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+          "rustflags": "",
+          "lean": "leanprover/lean4:v4.37.1",
+          "python": "3.13.18",
+          "python_models": {
+            "numpy": "2.5.5",
+            "torch": "2.16.0+cu132",
+            "threads": 4
+          },
+          "node": "v22.24.0",
+          "libc": "glibc 2.39"
+        },
+        "fit_for_publication": true
+      }
+    },
+    "implicate_cpu_small_eval.json": {
+      "sha256": "1dffce6164d3f4f0c1bd2b821e9adbf4e98fe7232850d7157e035103b11e6d56",
+      "written_by": [
+        "cpu-model"
+      ],
+      "run": {
+        "commit": "f4e89208f8297e8fdd6ef015244ffc8dd845b5fdb7aa31a1de140cdae38208c3",
+        "dirty": false,
+        "finished_utc": "2026-12-27T10:20:14+00:00",
+        "cpu_model": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "toolchains": {
+          "c++": "c++ (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+          "cmake": "cmake version 3.28.3",
+          "cmake_settings": {
+            "CMAKE_BUILD_TYPE": "Release",
+            "CMAKE_CXX_COMPILER": "/usr/bin/c++",
+            "CMAKE_CXX_FLAGS_RELEASE": "-O3 -DNDEBUG"
+          },
+          "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+          "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+          "rustflags": "",
+          "lean": "leanprover/lean4:v4.37.1",
+          "python": "3.13.18",
+          "python_models": {
+            "numpy": "2.5.5",
+            "torch": "2.16.0+cu132",
+            "threads": 4
+          },
+          "node": "v22.24.0",
+          "libc": "glibc 2.39"
+        },
+        "fit_for_publication": true
+      }
+    },
+    "implicate_rt_parity.json": {
+      "sha256": "a1ead8fdd6b37e88c64cc13d9702dde10ee43dd073c5a6ea8bb6c8847c8940b5",
+      "written_by": [
+        "rt-parity"
+      ],
+      "run": {
+        "commit": "f4e89208f8297e8fdd6ef015244ffc8dd845b5fdb7aa31a1de140cdae38208c3",
+        "dirty": false,
+        "finished_utc": "2026-12-27T10:20:14+00:00",
+        "cpu_model": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "toolchains": {
+          "c++": "c++ (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+          "cmake": "cmake version 3.28.3",
+          "cmake_settings": {
+            "CMAKE_BUILD_TYPE": "Release",
+            "CMAKE_CXX_COMPILER": "/usr/bin/c++",
+            "CMAKE_CXX_FLAGS_RELEASE": "-O3 -DNDEBUG"
+          },
+          "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+          "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+          "rustflags": "",
+          "lean": "leanprover/lean4:v4.37.1",
+          "python": "3.13.18",
+          "python_models": {
+            "numpy": "2.5.5",
+            "torch": "2.16.0+cu132",
+            "threads": 4
+          },
+          "node": "v22.24.0",
+          "libc": "glibc 2.39"
+        },
+        "fit_for_publication": true
+      }
+    }
+  },
+  "files_without_provenance": [
+    "implicate_cpu_reference.json",
+    "l4_eval_report.json",
+    "l4_native_rt_report.json",
+    "l4_physics_45m_eval_report.json",
+    "l4_physics_45m_neural_lm_ablation.json",
+    "l4_physics_45m_rt_bench.json",
+    "l4_physics_45m_snapshot.json",
+    "l4_training_snapshot.json",
+    "l4_v1_200k_eval_report.json",
+    "l4_v1_200k_native_rt_report.json",
+    "l4_v1_200k_snapshot.json",
+    "l4_v1_kvcache_bench.json",
+    "l4_v1_neural_lm_ablation.json",
+    "l4_v2_300k_kvcache_bench.json",
+    "l4_v2_300k_neural_lm_ablation.json",
+    "l4_v2_300k_snapshot.json",
+    "prover_cpu_1m.json",
+    "wave15_mt_int8_workstation_bench.json"
+  ]
+}

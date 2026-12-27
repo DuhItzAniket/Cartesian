@@ -1,459 +1,237 @@
-//! Implicit-1K Certified 2D Curve Benchmark (`Ordinate` + `Abscissa`).
+//! Implicit-1K benchmark: 1,000 implicit curves in five families, plotted to depth 6 by interval
+//! arithmetic alone and with the additional affine enclosure, plus a list of hard cases.
 //!
-//! Evaluates 1,000 reproducible 2D implicit curves across 5 mathematical families (200 each)
-//! at quadtree depth `max_depth = 6`, comparing Naive Interval Arithmetic vs. Affine Arithmetic
-//! (and E-Graph-Tightened IA on correlated polynomials), and verifying 0 false-negative prunes
-//! across all 200 zero-sign-change squared varieties.
+//! Every plot is checked against zeros located by exactly verified sign changes (see
+//! `ordinate::implicit_suite`). The program aborts if any of them lies in a tile that was declared
+//! free of zeros, or if the affine plotter visits more tiles than the interval plotter.
+//!
+//! Usage: `bench_implicit1k [output.json]`.
 
+use std::fmt::Write;
 use std::time::Instant;
 
-use abscissa::{BinOp, CostModel, Expr, SplitMix64, Tape, UnaryOp, simplify_certified};
-use ordinate::{CellClass, CertifiedPlotResult, certified_plot_2d, certified_plot_2d_affine};
+use abscissa::{CostModel, SplitMix64, Tape, simplify_certified};
+use ordinate::implicit_suite::{
+    Curve, ZeroBracket, confirmed_cells, families, hard_cases, missed_zeros, zero_brackets,
+};
+use ordinate::{
+    AffinePlotStats, CellClass, CertifiedPlotResult, certified_plot_2d, certified_plot_2d_affine_with_stats,
+};
 
-struct CurveSpec {
-    expr: Expr,
-    /// Optional known exact root `(x*, y*)` inside the plot box for zero-false-negative verification.
-    witness: Option<(f64, f64)>,
-}
+/// Lines per axis and scan points per line used to find zeros of each curve. The odd number of
+/// points keeps the scan off the round coordinates at which some curves run.
+const LINES: usize = 20;
+const SAMPLES: usize = 97;
 
-fn witness_covered(res: &CertifiedPlotResult, wx: f64, wy: f64) -> bool {
-    res.cells.iter().any(|c| {
+/// The approximate zero computed from the curve parameters lies within 1e-12 of an undecided tile.
+fn near_zero_covered(plot: &CertifiedPlotResult, (x, y): (f64, f64)) -> bool {
+    const SLACK: f64 = 1e-12;
+    plot.cells.iter().any(|c| {
         c.class == CellClass::ActiveBoundary
-            && wx >= c.x0 - 1e-12
-            && wx <= c.x1 + 1e-12
-            && wy >= c.y0 - 1e-12
-            && wy <= c.y1 + 1e-12
+            && (c.x0 - SLACK..=c.x1 + SLACK).contains(&x)
+            && (c.y0 - SLACK..=c.y1 + SLACK).contains(&y)
     })
 }
 
-fn gen_zero_sign_change(rng: &mut SplitMix64, count: usize) -> Vec<CurveSpec> {
-    let x = Expr::var("x");
-    let y = Expr::var("y");
-    let mut out = Vec::with_capacity(count);
-    for i in 0..count {
-        let spec = match i % 3 {
-            0 => {
-                // Squared circle: ((x - cx)^2 + (y - cy)^2 - r^2)^2 = 0
-                let cx = -0.8 + 1.6 * rng.next_f64();
-                let cy = -0.8 + 1.6 * rng.next_f64();
-                let r = 0.6 + 1.1 * rng.next_f64();
-                let dx = Expr::sub(x.clone(), Expr::num(cx));
-                let dy = Expr::sub(y.clone(), Expr::num(cy));
-                let inner = Expr::sub(Expr::add(Expr::sq(dx), Expr::sq(dy)), Expr::num(r * r));
-                CurveSpec {
-                    expr: Expr::sq(inner),
-                    witness: Some((cx + r, cy)),
-                }
-            }
-            1 => {
-                // Squared ellipse: (a*(x - cx)^2 + b*(y - cy)^2 - r^2)^2 = 0
-                let cx = -0.6 + 1.2 * rng.next_f64();
-                let cy = -0.6 + 1.2 * rng.next_f64();
-                let a = 0.7 + 1.3 * rng.next_f64();
-                let b = 0.7 + 1.3 * rng.next_f64();
-                let r2 = 0.8 + 1.4 * rng.next_f64();
-                let dx = Expr::sub(x.clone(), Expr::num(cx));
-                let dy = Expr::sub(y.clone(), Expr::num(cy));
-                let inner = Expr::sub(
-                    Expr::add(Expr::mul(Expr::num(a), Expr::sq(dx)), Expr::mul(Expr::num(b), Expr::sq(dy))),
-                    Expr::num(r2),
-                );
-                let wx = cx + (r2 / a).sqrt();
-                CurveSpec {
-                    expr: Expr::sq(inner),
-                    witness: Some((wx, cy)),
-                }
-            }
-            _ => {
-                // Squared parabola: (a*x^2 - y - c)^2 = 0
-                let a = 0.3 + 0.8 * rng.next_f64();
-                let c = -0.8 + 1.6 * rng.next_f64();
-                let inner = Expr::sub(
-                    Expr::sub(Expr::mul(Expr::num(a), Expr::sq(x.clone())), y.clone()),
-                    Expr::num(c),
-                );
-                CurveSpec {
-                    expr: Expr::sq(inner),
-                    witness: Some((0.0, -c)),
-                }
-            }
-        };
-        out.push(spec);
-    }
-    out
+#[derive(Default)]
+struct PlotterTotals {
+    tiles: usize,
+    boundary_cells: usize,
+    /// Plots without any undecided tile.
+    empty_plots: usize,
+    near_zeros_missed: usize,
+    zeros_missed: usize,
+    confirmed_cells: usize,
+    seconds: f64,
 }
 
-fn gen_cusps_and_self_intersections(rng: &mut SplitMix64, count: usize) -> Vec<CurveSpec> {
-    let x = Expr::var("x");
-    let y = Expr::var("y");
-    let mut out = Vec::with_capacity(count);
-    for i in 0..count {
-        let expr = match i % 4 {
-            0 => {
-                // Cuspidal cubic: y^2 - a * (x - cx)^3 = 0
-                let a = 0.4 + 1.4 * rng.next_f64();
-                let cx = -0.6 + 1.2 * rng.next_f64();
-                let dx = Expr::sub(x.clone(), Expr::num(cx));
-                Expr::sub(
-                    Expr::sq(y.clone()),
-                    Expr::mul(Expr::num(a), Expr::mul(Expr::sq(dx.clone()), dx)),
-                )
-            }
-            1 => {
-                // Bernoulli lemniscate: (x^2 + y^2)^2 - a * (x^2 - y^2) = 0
-                let a = 1.0 + 3.0 * rng.next_f64();
-                let r2 = Expr::add(Expr::sq(x.clone()), Expr::sq(y.clone()));
-                let diff = Expr::sub(Expr::sq(x.clone()), Expr::sq(y.clone()));
-                Expr::sub(Expr::sq(r2), Expr::mul(Expr::num(a), diff))
-            }
-            2 => {
-                // Nodal cubic: y^2 - x^2 * (x + a) = 0
-                let a = 0.5 + 1.5 * rng.next_f64();
-                Expr::sub(
-                    Expr::sq(y.clone()),
-                    Expr::mul(Expr::sq(x.clone()), Expr::add(x.clone(), Expr::num(a))),
-                )
-            }
-            _ => {
-                // Crossing hyperbola/grid: (x^2 - a)*(y^2 - b) = 0
-                let a = 0.5 + 2.0 * rng.next_f64();
-                let b = 0.5 + 2.0 * rng.next_f64();
-                Expr::mul(
-                    Expr::sub(Expr::sq(x.clone()), Expr::num(a)),
-                    Expr::sub(Expr::sq(y.clone()), Expr::num(b)),
-                )
-            }
-        };
-        out.push(CurveSpec { expr, witness: None });
+impl PlotterTotals {
+    fn add(&mut self, plot: &CertifiedPlotResult, curve: &Curve, zeros: &[ZeroBracket]) {
+        self.tiles += plot.total_interval_evals;
+        self.boundary_cells += plot.active_boundary_cells;
+        self.empty_plots += (plot.active_boundary_cells == 0) as usize;
+        self.near_zeros_missed += curve.near_zero.is_some_and(|p| !near_zero_covered(plot, p)) as usize;
+        self.zeros_missed += missed_zeros(plot, zeros);
+        self.confirmed_cells += confirmed_cells(plot, zeros);
     }
-    out
+
+    fn merge(&mut self, o: &Self) {
+        self.tiles += o.tiles;
+        self.boundary_cells += o.boundary_cells;
+        self.empty_plots += o.empty_plots;
+        self.near_zeros_missed += o.near_zeros_missed;
+        self.zeros_missed += o.zeros_missed;
+        self.confirmed_cells += o.confirmed_cells;
+        self.seconds += o.seconds;
+    }
 }
 
-fn gen_correlated_polynomials(rng: &mut SplitMix64, count: usize) -> Vec<CurveSpec> {
-    let x = Expr::var("x");
-    let y = Expr::var("y");
-    let mut out = Vec::with_capacity(count);
-    for i in 0..count {
-        let expr = match i % 3 {
-            0 => {
-                // Logistic-like correlated sum: x*(a - x) + y*(b - y) - c = 0 (always real-valued for c < 0.5)
-                let a = rng.gen_range_i64(1, 3);
-                let b = rng.gen_range_i64(1, 3);
-                let c = 0.05 + 0.35 * rng.next_f64();
-                Expr::sub(
-                    Expr::add(
-                        Expr::mul(x.clone(), Expr::sub(Expr::int(a), x.clone())),
-                        Expr::mul(y.clone(), Expr::sub(Expr::int(b), y.clone())),
-                    ),
-                    Expr::num(c),
-                )
-            }
-            1 => {
-                // Correlated quadratic with linear cancellation: x^2 - a*x + y^2 - b*y + c = 0
-                let a = rng.gen_nonzero_i64(2);
-                let b = rng.gen_nonzero_i64(2);
-                let c = -1.0 + 1.2 * rng.next_f64();
-                Expr::add(
-                    Expr::add(
-                        Expr::sub(Expr::sq(x.clone()), Expr::mul(Expr::int(a), x.clone())),
-                        Expr::sub(Expr::sq(y.clone()), Expr::mul(Expr::int(b), y.clone())),
-                    ),
-                    Expr::num(c),
-                )
-            }
-            _ => {
-                // Expanded factorable bilinear form: x*y + x*a + y*b - c = 0
-                let a = rng.gen_nonzero_i64(2);
-                let b = rng.gen_nonzero_i64(2);
-                let c = rng.gen_nonzero_i64(3);
-                Expr::sub(
-                    Expr::add(
-                        Expr::add(
-                            Expr::mul(x.clone(), y.clone()),
-                            Expr::mul(x.clone(), Expr::int(a)),
-                        ),
-                        Expr::mul(y.clone(), Expr::int(b)),
-                    ),
-                    Expr::int(c),
-                )
-            }
-        };
-        out.push(CurveSpec { expr, witness: None });
-    }
-    out
-}
-
-fn gen_trig_transcendental(rng: &mut SplitMix64, count: usize) -> Vec<CurveSpec> {
-    let x = Expr::var("x");
-    let y = Expr::var("y");
-    let mut out = Vec::with_capacity(count);
-    for i in 0..count {
-        let expr = match i % 3 {
-            0 => {
-                // sin(a*x) - k*x + y^2 - b*y = 0
-                let a = 0.8 + 1.2 * rng.next_f64();
-                let k = 0.3 + 0.6 * rng.next_f64();
-                let b = 0.5 + 1.5 * rng.next_f64();
-                Expr::add(
-                    Expr::sub(
-                        Expr::unary(UnaryOp::Sin, Expr::mul(Expr::num(a), x.clone())),
-                        Expr::mul(Expr::num(k), x.clone()),
-                    ),
-                    Expr::sub(Expr::sq(y.clone()), Expr::mul(Expr::num(b), y.clone())),
-                )
-            }
-            1 => {
-                // sin(a*x) + cos(b*y) - c = 0
-                let a = 0.8 + 1.6 * rng.next_f64();
-                let b = 0.8 + 1.6 * rng.next_f64();
-                let c = -0.8 + 1.6 * rng.next_f64();
-                Expr::sub(
-                    Expr::add(
-                        Expr::unary(UnaryOp::Sin, Expr::mul(Expr::num(a), x.clone())),
-                        Expr::unary(UnaryOp::Cos, Expr::mul(Expr::num(b), y.clone())),
-                    ),
-                    Expr::num(c),
-                )
-            }
-            _ => {
-                // exp(0.35 * x) - y^2 - c = 0
-                let s = 0.25 + 0.3 * rng.next_f64();
-                let c = 0.2 + 0.8 * rng.next_f64();
-                Expr::sub(
-                    Expr::sub(
-                        Expr::unary(UnaryOp::Exp, Expr::mul(Expr::num(s), x.clone())),
-                        Expr::sq(y.clone()),
-                    ),
-                    Expr::num(c),
-                )
-            }
-        };
-        out.push(CurveSpec { expr, witness: None });
-    }
-    out
-}
-
-fn gen_csg_composites(rng: &mut SplitMix64, count: usize) -> Vec<CurveSpec> {
-    let x = Expr::var("x");
-    let y = Expr::var("y");
-    let mut out = Vec::with_capacity(count);
-    for i in 0..count {
-        let cx1 = -1.4 + 1.0 * rng.next_f64();
-        let cy1 = -1.0 + 2.0 * rng.next_f64();
-        let r1 = 0.7 + 0.7 * rng.next_f64();
-        let cx2 = 0.4 + 1.0 * rng.next_f64();
-        let cy2 = -1.0 + 2.0 * rng.next_f64();
-        let r2 = 0.7 + 0.7 * rng.next_f64();
-
-        let d1 = Expr::sub(
-            Expr::add(
-                Expr::sq(Expr::sub(x.clone(), Expr::num(cx1))),
-                Expr::sq(Expr::sub(y.clone(), Expr::num(cy1))),
-            ),
-            Expr::num(r1 * r1),
-        );
-        let d2 = Expr::sub(
-            Expr::add(
-                Expr::sq(Expr::sub(x.clone(), Expr::num(cx2))),
-                Expr::sq(Expr::sub(y.clone(), Expr::num(cy2))),
-            ),
-            Expr::num(r2 * r2),
-        );
-        let expr = if i % 2 == 0 {
-            Expr::binary(BinOp::Min, d1, d2)
-        } else {
-            let box_sdf = Expr::binary(
-                BinOp::Max,
-                Expr::sub(Expr::unary(UnaryOp::Abs, x.clone()), Expr::num(1.5)),
-                Expr::sub(Expr::unary(UnaryOp::Abs, y.clone()), Expr::num(1.5)),
-            );
-            Expr::binary(BinOp::Max, d1, box_sdf)
-        };
-        out.push(CurveSpec { expr, witness: None });
-    }
-    out
-}
-
-struct FamilyResult {
-    name: &'static str,
+#[derive(Default)]
+struct Row {
     curves: usize,
-    missed_ia: usize,
-    missed_affine: usize,
-    witness_fn_ia: usize,
-    witness_fn_affine: usize,
-    ia_evals: usize,
-    egraph_ia_evals: Option<usize>,
-    affine_evals: usize,
-    ia_boundary_cells: usize,
-    affine_boundary_cells: usize,
-    ia_ms: f64,
-    affine_ms: f64,
+    zeros: usize,
+    curves_with_zeros: usize,
+    ia: PlotterTotals,
+    affine: PlotterTotals,
+    affine_stats: AffinePlotStats,
+    egraph_tiles: Option<usize>,
 }
 
-fn eval_family(
-    name: &'static str,
-    specs: &[CurveSpec],
-    run_egraph: bool,
-    bounds: (f64, f64),
-    max_depth: u32,
-) -> FamilyResult {
-    let mut missed_ia = 0usize;
-    let mut missed_affine = 0usize;
-    let mut witness_fn_ia = 0usize;
-    let mut witness_fn_affine = 0usize;
-    let mut ia_evals = 0usize;
-    let mut eg_evals = 0usize;
-    let mut af_evals = 0usize;
-    let mut ia_cells = 0usize;
-    let mut af_cells = 0usize;
+fn run(curves: &[Curve], bounds: (f64, f64), depth: u32, egraph: bool, rng: &mut SplitMix64) -> Row {
+    let mut row = Row { curves: curves.len(), ..Row::default() };
+    let tapes: Vec<Tape> = curves.iter().map(|c| Tape::compile(&c.expr, &["x", "y"])).collect();
 
-    let tapes: Vec<Tape> = specs.iter().map(|s| Tape::compile(&s.expr, &["x", "y"])).collect();
+    let t = Instant::now();
+    let ia: Vec<_> = tapes.iter().map(|t| certified_plot_2d(t, bounds, bounds, depth)).collect();
+    row.ia.seconds = t.elapsed().as_secs_f64();
+    let t = Instant::now();
+    let affine: Vec<_> =
+        tapes.iter().map(|t| certified_plot_2d_affine_with_stats(t, bounds, bounds, depth)).collect();
+    row.affine.seconds = t.elapsed().as_secs_f64();
 
-    let t0 = Instant::now();
-    for (spec, tape) in specs.iter().zip(tapes.iter()) {
-        let r = certified_plot_2d(tape, bounds, bounds, max_depth);
-        if r.active_boundary_cells == 0 {
-            missed_ia += 1;
-        }
-        if let Some((wx, wy)) = spec.witness {
-            if !witness_covered(&r, wx, wy) {
-                witness_fn_ia += 1;
-            }
-        }
-        ia_evals += r.total_interval_evals;
-        ia_cells += r.active_boundary_cells;
+    for ((curve, ia), (af, stats)) in curves.iter().zip(&ia).zip(&affine) {
+        let sign_tape = Tape::compile(&curve.sign_changing, &["x", "y"]);
+        let zeros = zero_brackets(&sign_tape, bounds, LINES, SAMPLES, rng);
+        row.zeros += zeros.len();
+        row.curves_with_zeros += !zeros.is_empty() as usize;
+        row.ia.add(ia, curve, &zeros);
+        row.affine.add(af, curve, &zeros);
+        row.affine_stats.affine_evals += stats.affine_evals;
+        row.affine_stats.affine_pruned_tiles += stats.affine_pruned_tiles;
+        assert!(af.total_interval_evals <= ia.total_interval_evals, "affine plot visits more tiles");
     }
-    let ia_ms = t0.elapsed().as_secs_f64() * 1e3;
-
-    if run_egraph {
-        for spec in specs {
-            let cert = simplify_certified(&spec.expr, CostModel::IntervalTight, 256);
-            let opt_tape = Tape::compile(&cert.optimized, &["x", "y"]);
-            let r = certified_plot_2d(&opt_tape, bounds, bounds, max_depth);
-            eg_evals += r.total_interval_evals;
-        }
+    if egraph {
+        let tiles = curves.iter().map(|c| {
+            let cert = simplify_certified(&c.expr, CostModel::IntervalTight, 256);
+            let tape = Tape::compile(&cert.optimized, &["x", "y"]);
+            certified_plot_2d(&tape, bounds, bounds, depth).total_interval_evals
+        });
+        row.egraph_tiles = Some(tiles.sum());
     }
+    row
+}
 
-    let t1 = Instant::now();
-    for (spec, tape) in specs.iter().zip(tapes.iter()) {
-        let r = certified_plot_2d_affine(tape, bounds, bounds, max_depth);
-        if r.active_boundary_cells == 0 {
-            missed_affine += 1;
-        }
-        if let Some((wx, wy)) = spec.witness {
-            if !witness_covered(&r, wx, wy) {
-                witness_fn_affine += 1;
-            }
-        }
-        af_evals += r.total_interval_evals;
-        af_cells += r.active_boundary_cells;
-    }
-    let affine_ms = t1.elapsed().as_secs_f64() * 1e3;
+fn reduction_pct(from: usize, to: usize) -> f64 {
+    100.0 * (1.0 - to as f64 / from as f64)
+}
 
-    FamilyResult {
-        name,
-        curves: specs.len(),
-        missed_ia,
-        missed_affine,
-        witness_fn_ia,
-        witness_fn_affine,
-        ia_evals,
-        egraph_ia_evals: if run_egraph { Some(eg_evals) } else { None },
-        affine_evals: af_evals,
-        ia_boundary_cells: ia_cells,
-        affine_boundary_cells: af_cells,
-        ia_ms,
-        affine_ms,
-    }
+/// JSON members shared by the family rows and the totals.
+fn members(r: &Row, indent: &str) -> String {
+    let mut s = String::new();
+    let mut put = |key: &str, value: String| writeln!(s, "{indent}\"{key}\": {value},").unwrap();
+    put("naive_ia_evals", r.ia.tiles.to_string());
+    put("affine_evals", r.affine.tiles.to_string());
+    put("affine_form_evals", r.affine_stats.affine_evals.to_string());
+    put("affine_pruned_tiles", r.affine_stats.affine_pruned_tiles.to_string());
+    put("naive_ia_boundary_cells", r.ia.boundary_cells.to_string());
+    put("affine_boundary_cells", r.affine.boundary_cells.to_string());
+    put("verified_zeros", r.zeros.to_string());
+    put("curves_with_verified_zeros", r.curves_with_zeros.to_string());
+    put("verified_zeros_missed_ia", r.ia.zeros_missed.to_string());
+    put("verified_zeros_missed_affine", r.affine.zeros_missed.to_string());
+    put("naive_ia_cells_with_verified_zero", r.ia.confirmed_cells.to_string());
+    put("affine_cells_with_verified_zero", r.affine.confirmed_cells.to_string());
+    put("naive_ia_curves_per_sec", format!("{:.2}", r.curves as f64 / r.ia.seconds));
+    put("affine_curves_per_sec", format!("{:.2}", r.curves as f64 / r.affine.seconds));
+    s
 }
 
 fn main() {
-    let mut rng = SplitMix64::new(0x13A0_1000_2026);
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.len() > 1 || args.iter().any(|a| a.starts_with('-')) {
+        eprintln!("usage: bench_implicit1k [OUTPUT.json]");
+        std::process::exit(2);
+    }
     let bounds = (-3.0, 3.0);
     let max_depth = 6u32;
+    let mut rng = SplitMix64::new(0x5A3B);
 
-    let fam1 = gen_zero_sign_change(&mut rng, 200);
-    let fam2 = gen_cusps_and_self_intersections(&mut rng, 200);
-    let fam3 = gen_correlated_polynomials(&mut rng, 200);
-    let fam4 = gen_trig_transcendental(&mut rng, 200);
-    let fam5 = gen_csg_composites(&mut rng, 200);
-
-    let results = [
-        eval_family("zero_sign_change_squared", &fam1, false, bounds, max_depth),
-        eval_family("cusps_and_self_intersections", &fam2, false, bounds, max_depth),
-        eval_family("correlated_polynomials", &fam3, true, bounds, max_depth),
-        eval_family("trig_and_transcendental", &fam4, false, bounds, max_depth),
-        eval_family("csg_min_max_composites", &fam5, false, bounds, max_depth),
-    ];
-
-    // Strict soundness gate: 0 missed zero-sign-change curves & 0 false-negative witness prunes!
-    assert_eq!(results[0].missed_ia, 0, "Naive IA missed a zero-sign-change curve");
-    assert_eq!(results[0].missed_affine, 0, "Affine IA missed a zero-sign-change curve");
-    assert_eq!(results[0].witness_fn_ia, 0, "Naive IA had a false-negative witness prune");
-    assert_eq!(results[0].witness_fn_affine, 0, "Affine IA had a false-negative witness prune");
-
-    let tot_curves: usize = results.iter().map(|r| r.curves).sum();
-    let tot_ia_evals: usize = results.iter().map(|r| r.ia_evals).sum();
-    let tot_af_evals: usize = results.iter().map(|r| r.affine_evals).sum();
-    let tot_ia_cells: usize = results.iter().map(|r| r.ia_boundary_cells).sum();
-    let tot_af_cells: usize = results.iter().map(|r| r.affine_boundary_cells).sum();
-    let tot_ia_ms: f64 = results.iter().map(|r| r.ia_ms).sum();
-    let tot_af_ms: f64 = results.iter().map(|r| r.affine_ms).sum();
-
-    let mut out = String::new();
-    out.push_str("{\n");
-    out.push_str(&format!("  \"total_curves\": {},\n", tot_curves));
-    out.push_str(&format!("  \"max_depth\": {},\n", max_depth));
-    out.push_str("  \"domain\": [-3.0, 3.0],\n");
-    out.push_str(&format!(
-        "  \"zero_sign_change_missed_ia\": {},\n  \"zero_sign_change_missed_affine\": {},\n  \"zero_sign_change_false_negatives_ia\": {},\n  \"zero_sign_change_false_negatives_affine\": {},\n",
-        results[0].missed_ia,
-        results[0].missed_affine,
-        results[0].witness_fn_ia,
-        results[0].witness_fn_affine
-    ));
-    out.push_str(&format!(
-        "  \"totals\": {{\n    \"naive_ia_evals\": {},\n    \"affine_evals\": {},\n    \"overall_eval_reduction_pct\": {:.4},\n    \"naive_ia_boundary_cells\": {},\n    \"affine_boundary_cells\": {},\n    \"overall_boundary_cell_reduction_pct\": {:.4},\n    \"naive_ia_elapsed_ms\": {:.3},\n    \"affine_elapsed_ms\": {:.3},\n    \"naive_ia_curves_per_sec\": {:.2},\n    \"affine_curves_per_sec\": {:.2}\n  }},\n",
-        tot_ia_evals,
-        tot_af_evals,
-        100.0 * (1.0 - tot_af_evals as f64 / tot_ia_evals as f64),
-        tot_ia_cells,
-        tot_af_cells,
-        100.0 * (1.0 - tot_af_cells as f64 / tot_ia_cells as f64),
-        tot_ia_ms,
-        tot_af_ms,
-        (tot_curves as f64) / (tot_ia_ms * 1e-3),
-        (tot_curves as f64) / (tot_af_ms * 1e-3)
-    ));
-    out.push_str("  \"families\": [\n");
-    for (idx, r) in results.iter().enumerate() {
-        let eg_str = match r.egraph_ia_evals {
-            Some(v) => format!("{}", v),
-            None => "null".to_string(),
-        };
-        out.push_str(&format!(
-            "    {{\n      \"name\": \"{}\",\n      \"curves\": {},\n      \"missed_ia\": {},\n      \"missed_affine\": {},\n      \"naive_ia_evals\": {},\n      \"egraph_ia_evals\": {},\n      \"affine_evals\": {},\n      \"eval_reduction_pct\": {:.4},\n      \"naive_ia_boundary_cells\": {},\n      \"affine_boundary_cells\": {},\n      \"boundary_cell_reduction_pct\": {:.4},\n      \"naive_ia_curves_per_sec\": {:.2},\n      \"affine_curves_per_sec\": {:.2}\n    }}{}\n",
-            r.name,
-            r.curves,
-            r.missed_ia,
-            r.missed_affine,
-            r.ia_evals,
-            eg_str,
-            r.affine_evals,
-            100.0 * (1.0 - r.affine_evals as f64 / r.ia_evals as f64),
-            r.ia_boundary_cells,
-            r.affine_boundary_cells,
-            100.0 * (1.0 - r.affine_boundary_cells as f64 / r.ia_boundary_cells as f64),
-            (r.curves as f64) / (r.ia_ms * 1e-3),
-            (r.curves as f64) / (r.affine_ms * 1e-3),
-            if idx + 1 < results.len() { "," } else { "" }
-        ));
+    let mut total = Row::default();
+    let mut rows = Vec::new();
+    for (name, curves) in families(200) {
+        let row = run(&curves, bounds, max_depth, name == "correlated_polynomials", &mut rng);
+        for (plotter, t) in [("interval", &row.ia), ("affine", &row.affine)] {
+            assert_eq!(t.zeros_missed, 0, "{} plotter lost a verified zero in {}", plotter, name);
+            assert_eq!(t.near_zeros_missed, 0, "{} plotter lost a parametric zero in {}", plotter, name);
+            assert_eq!(t.empty_plots, 0, "{} plotter lost a whole curve in {}", plotter, name);
+        }
+        total.curves += row.curves;
+        total.zeros += row.zeros;
+        total.curves_with_zeros += row.curves_with_zeros;
+        total.ia.merge(&row.ia);
+        total.affine.merge(&row.affine);
+        total.affine_stats.affine_evals += row.affine_stats.affine_evals;
+        total.affine_stats.affine_pruned_tiles += row.affine_stats.affine_pruned_tiles;
+        rows.push((name, row));
     }
-    out.push_str("  ]\n");
-    out.push_str("}\n");
 
-    if let Some(path) = std::env::args().nth(1) {
-        std::fs::write(&path, &out).expect("write implicit1k json");
+    let mut out = String::from("{\n");
+    let w = &mut out;
+    writeln!(w, "  \"total_curves\": {},", total.curves).unwrap();
+    writeln!(w, "  \"max_depth\": {},", max_depth).unwrap();
+    writeln!(w, "  \"domain\": [{:.1}, {:.1}],", bounds.0, bounds.1).unwrap();
+    writeln!(w, "  \"definitions\": {{").unwrap();
+    writeln!(w, "    \"naive_ia_evals\": \"tiles visited by the interval plotter, one interval evaluation each\",").unwrap();
+    writeln!(w, "    \"affine_evals\": \"tiles visited by the combined plotter, one interval evaluation each\",").unwrap();
+    writeln!(w, "    \"affine_form_evals\": \"additional joint interval and affine evaluations of the combined plotter\",").unwrap();
+    writeln!(w, "    \"verified_zeros\": \"zeros bracketed by exactly verified sign changes on {} random lines per curve\"", 2 * LINES).unwrap();
+    writeln!(w, "  }},").unwrap();
+    let squared = &rows[0].1;
+    writeln!(w, "  \"zero_sign_change_missed_ia\": {},", squared.ia.empty_plots).unwrap();
+    writeln!(w, "  \"zero_sign_change_missed_affine\": {},", squared.affine.empty_plots).unwrap();
+    writeln!(w, "  \"zero_sign_change_false_negatives_ia\": {},", squared.ia.near_zeros_missed).unwrap();
+    writeln!(w, "  \"zero_sign_change_false_negatives_affine\": {},", squared.affine.near_zeros_missed).unwrap();
+    writeln!(w, "  \"totals\": {{").unwrap();
+    w.push_str(&members(&total, "    "));
+    writeln!(w, "    \"overall_eval_reduction_pct\": {:.4},", reduction_pct(total.ia.tiles, total.affine.tiles)).unwrap();
+    writeln!(w, "    \"overall_boundary_cell_reduction_pct\": {:.4},", reduction_pct(total.ia.boundary_cells, total.affine.boundary_cells)).unwrap();
+    writeln!(w, "    \"naive_ia_elapsed_ms\": {:.3},", total.ia.seconds * 1e3).unwrap();
+    writeln!(w, "    \"affine_elapsed_ms\": {:.3}", total.affine.seconds * 1e3).unwrap();
+    writeln!(w, "  }},").unwrap();
+
+    writeln!(w, "  \"families\": [").unwrap();
+    for (i, (name, r)) in rows.iter().enumerate() {
+        writeln!(w, "    {{").unwrap();
+        writeln!(w, "      \"name\": \"{}\",", name).unwrap();
+        writeln!(w, "      \"curves\": {},", r.curves).unwrap();
+        writeln!(w, "      \"missed_ia\": {},", r.ia.empty_plots).unwrap();
+        writeln!(w, "      \"missed_affine\": {},", r.affine.empty_plots).unwrap();
+        w.push_str(&members(r, "      "));
+        let egraph = r.egraph_tiles.map_or("null".to_string(), |v| v.to_string());
+        writeln!(w, "      \"egraph_ia_evals\": {},", egraph).unwrap();
+        writeln!(w, "      \"eval_reduction_pct\": {:.4},", reduction_pct(r.ia.tiles, r.affine.tiles)).unwrap();
+        writeln!(w, "      \"boundary_cell_reduction_pct\": {:.4}", reduction_pct(r.ia.boundary_cells, r.affine.boundary_cells)).unwrap();
+        writeln!(w, "    }}{}", if i + 1 < rows.len() { "," } else { "" }).unwrap();
+    }
+    writeln!(w, "  ],").unwrap();
+
+    writeln!(w, "  \"hard_cases\": [").unwrap();
+    let hard = hard_cases();
+    for (i, case) in hard.iter().enumerate() {
+        let tape = Tape::compile(&case.curve.expr, &["x", "y"]);
+        let sign_tape = Tape::compile(&case.curve.sign_changing, &["x", "y"]);
+        let mut zeros = zero_brackets(&sign_tape, case.bounds, LINES, SAMPLES, &mut rng);
+        zeros.extend(case.on_curve.iter().map(|&(x, y)| ZeroBracket::point(x, y)));
+        let depth = 7;
+        let ia = certified_plot_2d(&tape, case.bounds, case.bounds, depth);
+        let (af, stats) = certified_plot_2d_affine_with_stats(&tape, case.bounds, case.bounds, depth);
+        let missed = [missed_zeros(&ia, &zeros), missed_zeros(&af, &zeros)];
+        assert_eq!(missed, [0, 0], "lost a zero of {}", case.name);
+        writeln!(
+            w,
+            "    {{\"name\": \"{}\", \"expr\": \"{}\", \"max_depth\": {}, \"verified_zeros\": {}, \"missed_ia\": {}, \"missed_affine\": {}, \"naive_ia_evals\": {}, \"affine_evals\": {}, \"affine_form_evals\": {}, \"naive_ia_boundary_cells\": {}, \"affine_boundary_cells\": {}}}{}",
+            case.name, case.curve.expr, depth, zeros.len(), missed[0], missed[1],
+            ia.total_interval_evals, af.total_interval_evals, stats.affine_evals,
+            ia.active_boundary_cells, af.active_boundary_cells,
+            if i + 1 < hard.len() { "," } else { "" }
+        )
+        .unwrap();
+    }
+    writeln!(w, "  ]").unwrap();
+    writeln!(w, "}}").unwrap();
+
+    if let Some(path) = args.first() {
+        std::fs::write(path, &out).expect("write implicit1k json");
     } else {
         print!("{}", out);
     }

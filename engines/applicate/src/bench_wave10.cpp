@@ -1,3 +1,5 @@
+#include "cartesian/bench_output.hpp"
+#include "cartesian/numerics.hpp"
 #include "cartesian/pde_rd2d.hpp"
 #include "cartesian/polytope4d.hpp"
 
@@ -6,11 +8,10 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
-#include <filesystem>
-#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <numbers>
+#include <random>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -28,19 +29,64 @@ std::string json_num(double v) {
     return oss.str();
 }
 
+/// Norm and orthogonality errors after composing `count` random rotations, worst of `sequences` runs.
+struct CompositionErrors {
+    double norm_sq = 0.0;             // | |Rv|^2 - |v|^2 | of the composed rotor on unit vectors
+    double orthogonality = 0.0;       // largest entry of |R^T R - 1|
+    double norm_sq_successive = 0.0;  // the same rotations applied one after another to one unit vector
+};
+
+CompositionErrors compose_random_rotors(int count, int sequences) {
+    using namespace cartesian::spissitude;
+    using cartesian::applicate::nan_max;
+    // Built from raw generator output, because the standard distributions differ between libraries.
+    std::mt19937_64 rng(2026);
+    const auto uniform = [&] { return static_cast<double>(rng() >> 11) * 0x1.0p-52 - 1.0; };
+    const auto unit_vector = [&] {
+        for (;;) {
+            const CartesianVec4 v{uniform(), uniform(), uniform(), uniform()};
+            const double n = std::sqrt(euclidean_norm_sq_4d(v));
+            if (n > 0.1 && n < 1.0) return CartesianVec4{v.x / n, v.y / n, v.z / n, v.w / n};
+        }
+    };
+    const auto norm_error = [](const CartesianVec4& a, const CartesianVec4& b) {
+        return std::abs(euclidean_norm_sq_4d(a) - euclidean_norm_sq_4d(b));
+    };
+    CompositionErrors worst;
+    for (int s = 0; s < sequences; ++s) {
+        Rotor4 total;
+        const CartesianVec4 start = unit_vector();
+        CartesianVec4 moved = start;
+        for (int k = 0; k < count; ++k) {
+            const auto angle = [&] { return std::numbers::pi * uniform(); };
+            const SO4Angles a{.xy = angle(), .xz = angle(), .xw = angle(), .yz = angle(), .yw = angle(), .zw = angle()};
+            total = total.then(rotor_from_angles(a));
+            moved = rotate_so4_6plane(moved, a);
+        }
+        worst.norm_sq_successive = nan_max(worst.norm_sq_successive, norm_error(moved, start));
+        for (int k = 0; k < 100; ++k) {
+            const CartesianVec4 v = unit_vector();
+            worst.norm_sq = nan_max(worst.norm_sq, norm_error(total.apply(v), v));
+        }
+        const auto m = total.matrix();
+        for (size_t i = 0; i < 4; ++i) {
+            for (size_t j = 0; j < 4; ++j) {
+                double e = (i == j) ? -1.0 : 0.0;
+                for (size_t k = 0; k < 4; ++k) e += m[k][i] * m[k][j];
+                worst.orthogonality = nan_max(worst.orthogonality, std::abs(e));
+            }
+        }
+    }
+    return worst;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
-    std::filesystem::path out_path = "benchmarks/results/wave10_physics_geometry_bench.json";
-    if (argc >= 2) {
-        out_path = argv[1];
-    }
-    if (out_path.has_parent_path()) {
-        std::filesystem::create_directories(out_path.parent_path());
-    }
+    cartesian::BenchOutput output(argc, argv);
 
     // ------------------------------------------------------------------------
-    // 1. 4D Ana-Kata Polytope Slicer & 6-Plane SO(4) Rotor Benchmarks
+    // 1. 4D Ana-Kata Polytope Slicer & SO(4) Rotation Benchmarks
     // ------------------------------------------------------------------------
     using namespace cartesian::spissitude;
     const Polytope4D tess = make_tesseract(1.0);
@@ -48,20 +94,24 @@ int main(int argc, char** argv) {
     const SO4Angles rotor{.xy = 0.43, .xz = -0.29, .xw = std::numbers::pi / 4.0, .yz = 0.31, .yw = -0.52, .zw = 0.67};
 
     const Polytope4D tess_rot = rotate_polytope4d(tess, rotor);
-    double tess_so4_drift = 0.0;
+    double tess_single_error = 0.0;
     for (size_t i = 0; i < tess.vertices.size(); ++i) {
-        tess_so4_drift = std::max(
-            tess_so4_drift,
+        tess_single_error = cartesian::applicate::nan_max(
+            tess_single_error,
             std::abs(euclidean_norm_sq_4d(tess_rot.vertices[i]) - euclidean_norm_sq_4d(tess.vertices[i])));
     }
 
     const Polytope4D cell16_rot = rotate_polytope4d(cell16, rotor);
-    double cell16_so4_drift = 0.0;
+    double cell16_single_error = 0.0;
     for (size_t i = 0; i < cell16.vertices.size(); ++i) {
-        cell16_so4_drift = std::max(
-            cell16_so4_drift,
+        cell16_single_error = cartesian::applicate::nan_max(
+            cell16_single_error,
             std::abs(euclidean_norm_sq_4d(cell16_rot.vertices[i]) - euclidean_norm_sq_4d(cell16.vertices[i])));
     }
+
+    constexpr int kCompositions = 10000;
+    constexpr int kSequences = 20;
+    const CompositionErrors composed = compose_random_rotors(kCompositions, kSequences);
 
     const auto s_t0 = Clock::now();
     const PolyhedronSlice3D s_cube = slice_hyperplane_w(tess, 0.0);
@@ -130,11 +180,7 @@ int main(int argc, char** argv) {
     // ------------------------------------------------------------------------
     // Serialize clean JSON
     // ------------------------------------------------------------------------
-    std::ofstream out(out_path, std::ios::trunc);
-    if (!out) {
-        std::cerr << "Failed to open output JSON path: " << out_path << "\n";
-        return 1;
-    }
+    std::ostream& out = output.json;
 
     auto emit_slice = [&](const char* name, const PolyhedronSlice3D& s, bool trailing_comma) {
         out << "      \"" << name << "\": {\n";
@@ -151,12 +197,21 @@ int main(int argc, char** argv) {
     out << "{\n";
     out << "  \"benchmark_suite\": \"cartesian_wave10_physics_and_4d_geometry\",\n";
     out << "  \"polytope4d_ana_kata\": {\n";
-    out << "    \"tesseract_f_vector\": [16, 32, 24, 8],\n";
+    out << "    \"tesseract_f_vector\": [" << tess.vertices.size() << ", " << tess.edges.size() << ", " << tess.faces.size() << ", "
+        << tess.cells.size() << "],\n";
     out << "    \"tesseract_euler_chi_4d\": " << tess.euler_characteristic_4d() << ",\n";
-    out << "    \"cell16_f_vector\": [8, 24, 32, 16],\n";
+    out << "    \"cell16_f_vector\": [" << cell16.vertices.size() << ", " << cell16.edges.size() << ", " << cell16.faces.size() << ", "
+        << cell16.cells.size() << "],\n";
     out << "    \"cell16_euler_chi_4d\": " << cell16.euler_characteristic_4d() << ",\n";
-    out << "    \"so4_6plane_max_norm_drift_tesseract\": " << json_num(tess_so4_drift) << ",\n";
-    out << "    \"so4_6plane_max_norm_drift_16cell\": " << json_num(cell16_so4_drift) << ",\n";
+    out << "    \"single_6plane_rotation_max_norm_sq_error_tesseract\": " << json_num(tess_single_error) << ",\n";
+    out << "    \"single_6plane_rotation_max_norm_sq_error_16cell\": " << json_num(cell16_single_error) << ",\n";
+    out << "    \"rotor4_composition\": {\n";
+    out << "      \"compositions\": " << kCompositions << ",\n";
+    out << "      \"sequences\": " << kSequences << ",\n";
+    out << "      \"max_norm_sq_error\": " << json_num(composed.norm_sq) << ",\n";
+    out << "      \"max_orthogonality_error\": " << json_num(composed.orthogonality) << ",\n";
+    out << "      \"max_norm_sq_error_successive_6plane_rotations\": " << json_num(composed.norm_sq_successive) << "\n";
+    out << "    },\n";
     out << "    \"five_slices_total_us\": " << json_num(slice_total_us) << ",\n";
     out << "    \"slices\": {\n";
     emit_slice("tesseract_w0_cube", s_cube, true);
@@ -210,12 +265,11 @@ int main(int argc, char** argv) {
     out << "    \"million_cell_updates_per_sec\": " << json_num(gs_cell_ups / 1e6) << "\n";
     out << "  }\n";
     out << "}\n";
-    out.close();
 
-    std::cout << "[Wave 10A Bench] Wrote " << out_path
-              << " | SO4_drift=" << tess_so4_drift
+    std::cout << "[Wave 10A Bench]"
+              << " | SO4 norm error after " << kCompositions << " compositions=" << composed.norm_sq
               << " | Heat2D_order=" << p_mean_l2
               << " (" << heat_rows.back().cell_updates_per_sec / 1e6 << " M cell-ups/s @ 64^2)"
               << " | GrayScott=" << gs_cell_ups / 1e6 << " M cell-ups/s (v_std=" << gs_res.v_std << ")\n";
-    return 0;
+    return output.save();
 }

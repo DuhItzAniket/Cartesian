@@ -36,3 +36,9 @@ local_vault/
 .vscode/
 .idea/
 *.swp
+
+# Browser test tooling
+node_modules/
+
+# Release bundles
+*.tar.gz

@@ -5,17 +5,21 @@ target_include_directories(cartesian_spissitude PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
     ${CMAKE_SOURCE_DIR}/engines/applicate/include
 )
-target_compile_options(cartesian_spissitude PRIVATE -O3 -Wall -Wextra)
+set(SPISSITUDE_WARNINGS -O3 -Wall -Wextra -Wpedantic)
+target_compile_options(cartesian_spissitude PRIVATE ${SPISSITUDE_WARNINGS})
 
 if(CARTESIAN_BUILD_TESTS)
-    add_executable(test_spissitude src/test_spissitude.cpp)
-    target_link_libraries(test_spissitude PRIVATE cartesian_spissitude)
-    target_compile_options(test_spissitude PRIVATE -O3 -Wall -Wextra)
+    foreach(suite test_spissitude test_spissitude_geometry test_spissitude_gr test_spissitude_long_orbits)
+        add_executable(${suite} src/${suite}.cpp)
+        target_link_libraries(${suite} PRIVATE cartesian_spissitude)
+        target_compile_options(${suite} PRIVATE ${SPISSITUDE_WARNINGS})
+    endforeach()
     add_test(NAME spissitude_relativity_suite COMMAND test_spissitude)
+    add_test(NAME spissitude_geometry_suite COMMAND test_spissitude_geometry)
+    add_test(NAME spissitude_spacetime_suite COMMAND test_spissitude_gr)
+    add_test(NAME spissitude_long_orbit_suite COMMAND test_spissitude_long_orbits)
 endif()
 
 add_executable(bench_wave15_gr src/bench_wave15_gr.cpp)
 target_link_libraries(bench_wave15_gr PRIVATE cartesian_spissitude)
-target_compile_options(bench_wave15_gr PRIVATE -O3 -Wall -Wextra)
-
-
+target_compile_options(bench_wave15_gr PRIVATE ${SPISSITUDE_WARNINGS})

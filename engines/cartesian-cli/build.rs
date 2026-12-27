@@ -20,6 +20,7 @@ fn main() {
     println!("cargo:rerun-if-changed={}", applicate_inc.display());
     println!("cargo:rerun-if-changed={}", spissitude_inc.display());
 
+    println!("cargo:rerun-if-env-changed=CXX");
     let cxx = env::var("CXX").unwrap_or_else(|_| "g++".to_string());
     let obj_app = out_dir.join("applicate_capi.o");
     let obj_spi = out_dir.join("spissitude_capi.o");
@@ -30,6 +31,8 @@ fn main() {
             .args([
                 "-std=c++23",
                 "-O3",
+                // Rust never fuses a * b + c, so both tape evaluators round alike on every target.
+                "-ffp-contract=off",
                 "-fPIC",
                 "-c",
                 src.to_str().unwrap(),

@@ -1,8 +1,9 @@
-/* Project Cartesian — Interactive Research Studio Prototype (Pure ES2022 + Canvas)
- * Zero external dependencies. Implements:
- *   1. Certified Interval-Arithmetic 2D Implicit Plotter (Recursive Quadtree)
- *   2. Bidirectional Grab-and-Bend Symbolic Lab (Damped Levenberg-Marquardt)
- *   3. Nonlinear Pendulum Symplectic Störmer-Verlet vs Explicit Euler Simulator
+/* Project Cartesian: interactive Studio (ES2022 + Canvas, no dependencies).
+ *
+ * Everything drawn by Labs 1-6 is computed in this file, in JavaScript, and is a preview of the ideas
+ * implemented by the native engines, not output of those engines.  When the page is served by
+ * studio/server.py it also calls the local API; every such result is shown with the name of the engine
+ * that produced it.  See the "Engine Interface" section.
  */
 
 (() => {
@@ -35,20 +36,25 @@
     return Math.max(lo, Math.min(hi, v));
   }
 
-  /** Format a numeric constant using the exact Implicate tokenizer micro-token convention. */
+  /**
+   * Implicate tokens of a constant, following CartesianMathTokenizer.encode_float: an integer token only
+   * for exact integers in [-16, 16], otherwise four tokens with a 4-digit mantissa.  Magnitudes that
+   * round to zero at the smallest exponent (below 5e-10) are shown as INT:0; larger ones than the
+   * vocabulary can express do not occur in this page.
+   */
   function toImplicateNumTokens(val) {
-    if (Math.abs(val) < 1e-3) {
-      return "INT:0";
-    }
-    const rounded = Math.round(val);
-    if (Math.abs(val - rounded) < 1e-2 && rounded >= -16 && rounded <= 16) {
-      return `INT:${rounded}`;
+    if (Number.isInteger(val) && Math.abs(val) <= 16) {
+      return `INT:${val === 0 ? 0 : val}`;
     }
     const sign = val >= 0 ? "F:+" : "F:-";
     const aval = Math.abs(val);
-    const exp = clamp(Math.floor(Math.log10(aval)), -6, 6);
-    const scaled = aval / Math.pow(10, exp);
-    const digits = clamp(Math.round(scaled * 1000), 0, 9999);
+    let exp = clamp(Math.floor(Math.log10(aval)), -6, 6);
+    let digits = Math.round((aval / Math.pow(10, exp)) * 1000);
+    if (digits === 0) return "INT:0";
+    if (digits >= 10000) {
+      exp += 1; // 9.9996 rounds to 10.00, which is 1.000e+1
+      digits = 1000;
+    }
     const mh = String(Math.floor(digits / 100)).padStart(2, "0");
     const ml = String(digits % 100).padStart(2, "0");
     const expStr = exp >= 0 ? `+${exp}` : `${exp}`;
@@ -99,7 +105,7 @@
     ctx.stroke();
 
     // Tick labels
-    ctx.fillStyle = "rgba(148, 163, 184, 0.55)";
+    ctx.fillStyle = "rgba(148, 163, 184, 0.85)";
     ctx.font = '10.5px ui-monospace, Menlo, Consolas, monospace';
     const axisY = clamp(toSy(0) + 13, 14, h - 6);
     for (let x = xStart; x <= xMax + 1e-9; x += step) {
@@ -120,47 +126,75 @@
   }
 
   // -------------------------------------------------------------------------
-  // LAB 1: CERTIFIED INTERVAL-ARITHMETIC 2D IMPLICIT PLOTTER
+  // LAB 1: INTERVAL-ARITHMETIC 2D IMPLICIT PLOTTER (JavaScript preview of Ordinate)
   // -------------------------------------------------------------------------
+
+  // Interval arithmetic with outward rounding.
+  //
+  // For + - * the IEEE-754 result is correctly rounded, so moving an endpoint past its neighbouring
+  // double is a rigorous bound.  up/down use the formula of Rump, Zimmermann, Boldo and Melquiond (BIT
+  // 49, 2009), which is at least the successor / at most the predecessor for every finite double.
+  // ECMAScript does not specify the accuracy of Math.sin; the endpoints are widened by 4 ulp, so the
+  // enclosures assume an error of at most 4 ulp there (the fdlibm and glibc routines used by current
+  // browsers stay below 1 ulp).
+  const ULP_PHI = Math.pow(2, -53) * (1 + Math.pow(2, -52));
+  const ULP_ETA = Number.MIN_VALUE;
+  const up = (v) => v + (ULP_PHI * Math.abs(v) + ULP_ETA);
+  const down = (v) => v - (ULP_PHI * Math.abs(v) + ULP_ETA);
+  const PI_LO = Math.PI; // the double below pi
+  const PI_HI = 3.1415926535897936; // the double above pi
+  const LIBM_REL = Math.pow(2, -50); // 4 ulp <= 2^-50 |v|
+
+  /** May [a0, a1] contain (quarter + 4k) * pi/2 for some integer k?  Never answers no wrongly. */
+  function mayContainExtremum(a0, a1, quarter) {
+    for (let k = Math.floor((a0 / (0.5 * Math.PI) - quarter) / 4) - 1; ; k++) {
+      const m = 0.5 * (quarter + 4 * k); // exact
+      const lo = down(Math.min(m * PI_LO, m * PI_HI));
+      const hi = up(Math.max(m * PI_LO, m * PI_HI));
+      if (lo > a1) return false;
+      if (hi >= a0) return true;
+    }
+  }
+
+  function trigInterval(a, fn, maxQuarter) {
+    if (!(Math.abs(a[0]) < 1e8 && Math.abs(a[1]) < 1e8) || a[1] - a[0] >= 6.3) return [-1, 1];
+    const s0 = fn(a[0]);
+    const s1 = fn(a[1]);
+    let lo = Math.min(s0, s1);
+    let hi = Math.max(s0, s1);
+    lo = Math.max(-1, down(lo - LIBM_REL * Math.abs(lo)));
+    hi = Math.min(1, up(hi + LIBM_REL * Math.abs(hi)));
+    if (mayContainExtremum(a[0], a[1], maxQuarter)) hi = 1;
+    if (mayContainExtremum(a[0], a[1], maxQuarter + 2)) lo = -1;
+    return [lo, hi];
+  }
 
   const IA = {
     c: (v) => [v, v],
-    add: (a, b) => [a[0] + b[0], a[1] + b[1]],
-    sub: (a, b) => [a[0] - b[1], a[1] - b[0]],
+    add: (a, b) => [down(a[0] + b[0]), up(a[1] + b[1])],
+    sub: (a, b) => [down(a[0] - b[1]), up(a[1] - b[0])],
     mul: (a, b) => {
-      const p1 = a[0] * b[0];
-      const p2 = a[0] * b[1];
-      const p3 = a[1] * b[0];
-      const p4 = a[1] * b[1];
-      return [Math.min(p1, p2, p3, p4), Math.max(p1, p2, p3, p4)];
-    },
-    sq: (a) => {
-      const lo2 = a[0] * a[0];
-      const hi2 = a[1] * a[1];
-      if (a[0] <= 0 && a[1] >= 0) {
-        return [0, Math.max(lo2, hi2)];
-      }
-      return [Math.min(lo2, hi2), Math.max(lo2, hi2)];
-    },
-    sin: (a) => {
-      const TWO_PI = 2 * Math.PI;
-      const HALF_PI = 0.5 * Math.PI;
-      if (a[1] - a[0] >= TWO_PI) {
-        return [-1, 1];
-      }
-      let lo = Math.min(Math.sin(a[0]), Math.sin(a[1]));
-      let hi = Math.max(Math.sin(a[0]), Math.sin(a[1]));
-      const kMax = Math.ceil((a[0] - HALF_PI) / TWO_PI);
-      if (HALF_PI + kMax * TWO_PI <= a[1]) {
-        hi = 1;
-      }
-      const kMin = Math.ceil((a[0] + HALF_PI) / TWO_PI);
-      if (-HALF_PI + kMin * TWO_PI <= a[1]) {
-        lo = -1;
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (const x of a) {
+        for (const y of b) {
+          const p = x * y;
+          const exact = x === 0 || y === 0;
+          lo = Math.min(lo, exact ? 0 : down(p));
+          hi = Math.max(hi, exact ? 0 : up(p));
+        }
       }
       return [lo, hi];
     },
-    cos: (a) => IA.sin([a[0] + 0.5 * Math.PI, a[1] + 0.5 * Math.PI]),
+    sq: (a) => {
+      const m0 = Math.abs(a[0]);
+      const m1 = Math.abs(a[1]);
+      const hi = Math.max(m0, m1);
+      const lo = a[0] <= 0 && a[1] >= 0 ? 0 : Math.min(m0, m1);
+      return [lo === 0 ? 0 : Math.max(0, down(lo * lo)), hi === 0 ? 0 : up(hi * hi)];
+    },
+    sin: (a) => trigInterval(a, Math.sin, 1),
+    cos: (a) => trigInterval(a, Math.cos, 0),
   };
 
   const INTERVAL_PRESETS = {
@@ -302,7 +336,7 @@
       const toSy = (y) => ((b.yMax - y) / (b.yMax - b.yMin)) * h;
 
       if (state.showProof) {
-        // Draw certified positive tiles
+        // Draw tiles excluded with F > 0
         ctx.fillStyle = "rgba(59, 130, 246, 0.11)";
         ctx.strokeStyle = "rgba(96, 165, 250, 0.24)";
         ctx.lineWidth = 0.75;
@@ -316,7 +350,7 @@
           if (sw > 4 && sh > 4) ctx.strokeRect(sx, sy, sw, sh);
         }
 
-        // Draw certified negative tiles
+        // Draw tiles excluded with F < 0
         ctx.fillStyle = "rgba(244, 63, 94, 0.12)";
         ctx.strokeStyle = "rgba(251, 113, 133, 0.26)";
         for (let i = 0; i < prunedNeg.length; i++) {
@@ -332,7 +366,7 @@
 
       drawCartesianGrid(ctx, w, h, b.xMin, b.xMax, b.yMin, b.yMax);
 
-      // Draw active root-enclosing tiles (0 in F(B))
+      // Draw undecided tiles (0 in F(B)): they may contain a root
       ctx.fillStyle = state.showProof ? "rgba(56, 189, 248, 0.92)" : "#38bdf8";
       for (let i = 0; i < rootTiles.length; i++) {
         const t = rootTiles[i];
@@ -408,7 +442,7 @@
       render();
     });
 
-    // Pointer pan + live interval bound inspection
+    // Pointer pan and interval bound under the pointer
     canvas.addEventListener("pointerdown", (e) => {
       state.dragging = true;
       state.dragStartX = e.clientX;
@@ -446,10 +480,10 @@
       if (hit) {
         const tag =
           hit.kind === "root"
-            ? "0 ∈ F(B) [ROOT TILE]"
+            ? "UNDECIDED, 0 ∈ F(B)"
             : hit.kind === "pos"
-            ? "CERTIFIED F > 0"
-            : "CERTIFIED F < 0";
+            ? "EXCLUDED, F > 0"
+            : "EXCLUDED, F < 0";
         hudEl.innerHTML = `(${wx.toFixed(2)}, ${wy.toFixed(2)}) &middot; <strong>${tag}</strong> &middot; F(B) = [${hit.lo.toFixed(3)}, ${hit.hi.toFixed(3)}]`;
       }
     });
@@ -471,11 +505,26 @@
       { passive: false }
     );
 
+    // The same with the keyboard when the plot has the focus.
+    canvas.addEventListener("keydown", (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const step = 0.2 * state.halfSpanY;
+      if (e.key === "ArrowLeft") state.cx -= step;
+      else if (e.key === "ArrowRight") state.cx += step;
+      else if (e.key === "ArrowUp") state.cy += step;
+      else if (e.key === "ArrowDown") state.cy -= step;
+      else if (e.key === "+" || e.key === "=") state.halfSpanY = clamp(state.halfSpanY * 0.87, 0.2, 30);
+      else if (e.key === "-") state.halfSpanY = clamp(state.halfSpanY * 1.15, 0.2, 30);
+      else return;
+      e.preventDefault();
+      render();
+    });
+
     return { render };
   }
 
   // -------------------------------------------------------------------------
-  // LAB 2: LIVE BIDIRECTIONAL GRAB-AND-BEND CURVE MANIPULATION
+  // LAB 2: GRAB-AND-BEND CURVE MANIPULATION
   // -------------------------------------------------------------------------
 
   function solveLinear3x3(A, b) {
@@ -587,6 +636,18 @@
       document.getElementById("grab-p3-val"),
     ];
 
+    // The current curve as prefix tokens with full-precision constants, for the server.
+    const exactTokens = () => {
+      const [a, b, c] = state.params.map((v) => `NUM:${v}`);
+      return state.familyKey === "sinusoid"
+        ? ["OP:+", "OP:*", a, "OP:sin", "OP:*", b, "VAR:x", c]
+        : ["OP:+", "OP:*", a, "OP:sq", "OP:-", "VAR:x", b, c];
+    };
+    const serverCheck = initGrabServerCheck(() => ({
+      tokens: exactTokens(),
+      evalY: (x) => GRAB_FAMILIES[state.familyKey].evalY(x, state.params),
+    }));
+
     const state = {
       familyKey: "sinusoid",
       params: [...GRAB_FAMILIES.sinusoid.defaults],
@@ -623,6 +684,7 @@
       tokensEl.textContent = fam.formatTokens(state.params);
       rmsEl.textContent = state.lastRms.toFixed(4);
       itersEl.textContent = String(state.lastIters);
+      serverCheck.schedule();
     }
 
     function solveLevenbergMarquardt(targets, weights) {
@@ -973,7 +1035,7 @@
     };
 
     const state = {
-      running: true,
+      running: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
       theta0: Number(theta0El.value),
       p0: Number(p0El.value),
       dt: Number(dtEl.value),
@@ -1286,6 +1348,7 @@
     }
 
     // Controls
+    playBtn.textContent = state.running ? "Pause" : "Resume";
     playBtn.addEventListener("click", () => {
       state.running = !state.running;
       playBtn.textContent = state.running ? "Pause" : "Resume";
@@ -1402,7 +1465,7 @@
     return { rPlus, rPhPro, rPhRetro, bCritPos, bCritNeg };
   }
 
-  /** Exact RK4 equatorial Kerr / Schwarzschild null geodesic (M = 1, E = 1). */
+  /** RK4 integration of an equatorial Kerr / Schwarzschild null geodesic from a finite distance (M = 1, E = 1). */
   function traceKerrNullRay(impactB, spinA = 0.0) {
     const M = 1.0;
     const a = clamp(spinA, -0.99, 0.99);
@@ -1423,6 +1486,7 @@
     const pts = [{ x: x0, y: y0 }];
     let rMin = r;
     let captured = false;
+    let escaped = false;
 
     const deriv = (rr, ppr) => {
       const rSafe = Math.max(rr, kr.rPlus * 0.5);
@@ -1437,7 +1501,7 @@
     };
 
     const hBase = 0.08;
-    for (let step = 0; step < 960; step++) {
+    for (let step = 0; step < 3000; step++) {
       const h = r < 5.5 ? hBase * 0.32 : hBase;
 
       const [k1r, k1p, k1pr] = deriv(r, pr);
@@ -1459,12 +1523,13 @@
         break;
       }
       if (r > 18.0 && pr > 0) {
+        escaped = true;
         break;
       }
     }
 
     let deflectionRad = 0;
-    if (!captured && pts.length >= 2) {
+    if (escaped && pts.length >= 2) {
       const pEnd = pts[pts.length - 1];
       const pPrev = pts[pts.length - 2];
       const outAngle = Math.atan2(pEnd.y - pPrev.y, pEnd.x - pPrev.x);
@@ -1481,6 +1546,7 @@
       pts,
       rMin,
       captured,
+      escaped,
       deflectionRad,
       deflectionDeg: (deflectionRad * 180) / Math.PI,
     };
@@ -1573,7 +1639,7 @@
           totalCrossings += 1;
         }
 
-        if (s % 40 === 0) {
+        if ((s + 1) % 40 === 0) {
           const drift = Math.abs(ham(x, y, px, py) - e0);
           if (drift > maxDrift) maxDrift = drift;
           if (trackMle) {
@@ -1592,7 +1658,7 @@
       }
 
       if (trackMle && mleTime > 0) {
-        mleEstimate = Math.max(0, logSum / mleTime);
+        mleEstimate = logSum / mleTime; // finite-time estimate; may be slightly negative
       }
       orbits.push({ color: palette[orbIdx % palette.length], crossings, trail });
     });
@@ -1758,10 +1824,12 @@
       ctx.stroke();
 
       // Update telemetry
-      fateEl.textContent = probe.captured ? "CAPTURED" : "ESCAPED";
-      fateEl.className = `m-val ${probe.captured ? "coral" : "emerald"}`;
+      fateEl.textContent = probe.captured ? "CAPTURED" : probe.escaped ? "ESCAPED" : "UNRESOLVED";
+      fateEl.className = `m-val ${probe.captured ? "coral" : probe.escaped ? "emerald" : "amber"}`;
       deflectEl.textContent = probe.captured
         ? "HORIZON"
+        : !probe.escaped
+        ? "UNRESOLVED"
         : `${probe.deflectionDeg.toFixed(1)}° (${probe.deflectionRad.toFixed(3)} rad)`;
       rminEl.textContent = probe.captured ? `< ${kr.rPlus.toFixed(2)} M` : `${probe.rMin.toFixed(2)} M`;
       bcritEl.textContent =
@@ -1852,11 +1920,11 @@
       }
 
       hhEnergyEl.textContent = E.toFixed(4);
-      hhMleEl.textContent = data.mleEstimate.toFixed(4);
+      hhMleEl.textContent = data.mleEstimate.toExponential(1);
       hhMleEl.className = `m-val ${data.mleEstimate > 0.02 ? "coral" : "emerald"}`;
       hhDriftEl.textContent = data.maxDrift.toExponential(2);
       hhCrossEl.textContent = data.totalCrossings.toLocaleString();
-      chaosHudEl.innerHTML = `Regime: <strong>${HH_REGIMES[state.hhKey].label}</strong> &middot; MLE &lambda; = <strong>${data.mleEstimate.toFixed(4)}</strong> &middot; Yoshida-4 |&Delta;E| = ${data.maxDrift.toExponential(1)}`;
+      chaosHudEl.innerHTML = `Regime: <strong>${HH_REGIMES[state.hhKey].label}</strong> &middot; &lambda;(T) = <strong>${data.mleEstimate.toExponential(1)}</strong> &middot; Yoshida-4 |&Delta;E| = ${data.maxDrift.toExponential(1)}`;
     }
 
     function render() {
@@ -1988,6 +2056,43 @@
     return x;
   }
 
+  /** Zeros and poles of f in a box from the winding of its phase around the cells of an n x n grid.
+   *
+   *  Each edge gets one increment, which the two cells beside it use with opposite signs.  A zero on an edge,
+   *  where the phase jumps by exactly pi, is therefore counted once.  The grid is moved by a fraction of a cell
+   *  so that its lines avoid the axes, on which the zeros of simple functions lie.
+   */
+  function locateZerosAndPoles(evalC, b, n) {
+    const hx = (b.xMax - b.xMin) / n;
+    const hy = (b.yMax - b.yMin) / n;
+    const x0 = b.xMin + 0.137 * hx;
+    const y0 = b.yMin + 0.137 * hy;
+    const phase = [];
+    for (let j = 0; j < n; j++) {
+      const row = new Float64Array(n);
+      for (let i = 0; i < n; i++) {
+        const [u, v] = evalC(x0 + i * hx, y0 + j * hy);
+        row[i] = Math.atan2(v, u);
+      }
+      phase.push(row);
+    }
+    const right = (j, i) => wrapAngleDiff(phase[j][i + 1] - phase[j][i]);
+    const up = (j, i) => wrapAngleDiff(phase[j + 1][i] - phase[j][i]);
+    const zeros = [];
+    const poles = [];
+    let totalWinding = 0;
+    for (let j = 0; j + 1 < n; j++) {
+      for (let i = 0; i + 1 < n; i++) {
+        const sum = right(j, i) + up(j, i + 1) - right(j + 1, i) - up(j, i);
+        const wind = Math.round(sum / (2 * Math.PI));
+        if (wind === 0) continue;
+        totalWinding += wind;
+        (wind > 0 ? zeros : poles).push({ re: x0 + (i + 0.5) * hx, im: y0 + (j + 0.5) * hy });
+      }
+    }
+    return { zeros, poles, totalWinding };
+  }
+
   function initComplexLab() {
     const canvas = document.getElementById("complex-canvas");
     const hudEl = document.getElementById("complex-hud");
@@ -2081,55 +2186,7 @@
       // Subtle coordinate grid overlay
       drawCartesianGrid(ctx, w, h, b.xMin, b.xMax, b.yMin, b.yMax);
 
-      // Coarse 96x96 phase-winding grid for automatic zero/pole detection + boundary N - P
-      const gN = 96;
-      const phases = new Float64Array((gN + 1) * (gN + 1));
-      const mags = new Float64Array((gN + 1) * (gN + 1));
-      for (let j = 0; j <= gN; j++) {
-        const im = b.yMax - (j / gN) * (b.yMax - b.yMin);
-        for (let i = 0; i <= gN; i++) {
-          const re = b.xMin + (i / gN) * (b.xMax - b.xMin);
-          const [u, v] = preset.evalC(re, im);
-          const idx = j * (gN + 1) + i;
-          phases[idx] = Math.atan2(v, u);
-          mags[idx] = Math.hypot(u, v);
-        }
-      }
-
-      const zeros = [];
-      const poles = [];
-      let totalWinding = 0;
-      for (let j = 0; j < gN; j++) {
-        for (let i = 0; i < gN; i++) {
-          const p00 = phases[j * (gN + 1) + i];
-          const p10 = phases[j * (gN + 1) + (i + 1)];
-          const p11 = phases[(j + 1) * (gN + 1) + (i + 1)];
-          const p01 = phases[(j + 1) * (gN + 1) + i];
-          // Counter-clockwise loop in complex plane: bottom-left -> bottom-right -> top-right -> top-left
-          const dSum =
-            wrapAngleDiff(p11 - p01) +
-            wrapAngleDiff(p10 - p11) +
-            wrapAngleDiff(p00 - p10) +
-            wrapAngleDiff(p01 - p00);
-          const wind = Math.round(dSum / (2 * Math.PI));
-          if (wind !== 0) {
-            totalWinding += wind;
-            const cx = b.xMin + ((i + 0.5) / gN) * (b.xMax - b.xMin);
-            const cy = b.yMax - ((j + 0.5) / gN) * (b.yMax - b.yMin);
-            const avgMag =
-              0.25 *
-              (mags[j * (gN + 1) + i] +
-                mags[j * (gN + 1) + (i + 1)] +
-                mags[(j + 1) * (gN + 1) + (i + 1)] +
-                mags[(j + 1) * (gN + 1) + i]);
-            if (wind > 0 && avgMag < 5.0) {
-              zeros.push({ re: cx, im: cy });
-            } else if (wind < 0 && avgMag > 0.2) {
-              poles.push({ re: cx, im: cy });
-            }
-          }
-        }
-      }
+      const { zeros, poles, totalWinding } = locateZerosAndPoles(preset.evalC, b, 96);
 
       const toSx = (x) => ((x - b.xMin) / (b.xMax - b.xMin)) * w;
       const toSy = (y) => ((b.yMax - y) / (b.yMax - b.yMin)) * h;
@@ -2234,6 +2291,7 @@
     const verts = [];
     const edges = [];
     const faces = [];
+    const cells = []; // 3-cells as vertex lists
     if (kind === "tesseract") {
       for (let m = 0; m < 16; m++) {
         verts.push([
@@ -2247,6 +2305,12 @@
         for (let b = 0; b < 4; b++) {
           const j = i ^ (1 << b);
           if (i < j) edges.push([i, j]);
+        }
+      }
+      // 8 cubic 3-cells: fix 1 axis
+      for (let a = 0; a < 4; a++) {
+        for (const side of [0, 1]) {
+          cells.push([...Array(16).keys()].filter((m) => ((m >> a) & 1) === side));
         }
       }
       // 24 square 2-faces: fix 2 axes, vary remaining 2
@@ -2292,8 +2356,12 @@
           }
         }
       }
+      // 16 tetrahedral 3-cells: one vertex per axis
+      for (let m = 0; m < 16; m++) {
+        cells.push([0, 1, 2, 3].map((a) => 2 * a + ((m >> a) & 1)));
+      }
     }
-    return { verts, edges, faces };
+    return { verts, edges, faces, cells };
   }
 
   function rotateSO4(v, xy, xw, zw) {
@@ -2307,63 +2375,87 @@
     return [x, y, z, w];
   }
 
+  /**
+   * Cross-section of a convex 4D polytope with the hyperplane w = w0.
+   *
+   * Vertices are classified as below, on or above the hyperplane (tolerance 1e-9, far above the rounding
+   * error of the rotation).  The faces of the section then follow from incidence alone: a k-face that
+   * has vertices strictly on both sides contributes one (k-1)-face, and a k-face lying in the hyperplane
+   * contributes itself.  V, E and F are counted this way and are not adjusted to any expected value.
+   */
   function slicePolytope4D(poly, rotVerts, w0) {
-    const eps = 1e-6;
+    const side = rotVerts.map((v) => {
+      const d = v[3] - w0;
+      return Math.abs(d) <= 1e-9 ? 0 : d > 0 ? 1 : -1;
+    });
+    const crosses = (f) => f.some((i) => side[i] > 0) && f.some((i) => side[i] < 0);
+    const within = (f) => f.every((i) => side[i] === 0);
+
     const sliceVerts = [];
-    const vertMap = new Map();
-
-    const addVert = (p3) => {
-      const key = `${Math.round(p3[0] * 1e4)},${Math.round(p3[1] * 1e4)},${Math.round(p3[2] * 1e4)}`;
-      if (vertMap.has(key)) return vertMap.get(key);
-      const id = sliceVerts.length;
-      vertMap.set(key, id);
-      sliceVerts.push(p3);
-      return id;
-    };
-
-    const edgeSet = new Set();
-    const sliceEdges = [];
-    for (const face of poly.faces) {
-      const hits = [];
-      const m = face.length;
-      for (let i = 0; i < m; i++) {
-        const va = rotVerts[face[i]];
-        const vb = rotVerts[face[(i + 1) % m]];
-        const da = va[3] - w0;
-        const db = vb[3] - w0;
-        if (Math.abs(da) <= eps) {
-          hits.push(addVert([va[0], va[1], va[2]]));
-        } else if ((da < -eps && db > eps) || (da > eps && db < -eps)) {
-          const t = da / (da - db);
-          hits.push(addVert([
-            va[0] + t * (vb[0] - va[0]),
-            va[1] + t * (vb[1] - va[1]),
-            va[2] + t * (vb[2] - va[2]),
-          ]));
-        }
+    const vertexOf = new Map(); // polytope vertex "i" or crossed edge "i:j" -> slice vertex
+    side.forEach((s, i) => {
+      if (s === 0) {
+        vertexOf.set(`${i}`, sliceVerts.length);
+        sliceVerts.push(rotVerts[i].slice(0, 3));
       }
-      const uniq = Array.from(new Set(hits));
-      if (uniq.length === 2) {
-        const a = Math.min(uniq[0], uniq[1]);
-        const b = Math.max(uniq[0], uniq[1]);
-        const ek = `${a}:${b}`;
-        if (!edgeSet.has(ek)) {
-          edgeSet.add(ek);
-          sliceEdges.push([a, b]);
+    });
+    const edgeKey = (i, j) => (i < j ? `${i}:${j}` : `${j}:${i}`);
+    for (const [i, j] of poly.edges) {
+      if (side[i] * side[j] >= 0) continue;
+      const va = rotVerts[i];
+      const vb = rotVerts[j];
+      const t = (va[3] - w0) / (va[3] - vb[3]);
+      vertexOf.set(edgeKey(i, j), sliceVerts.length);
+      sliceVerts.push([0, 1, 2].map((k) => va[k] + t * (vb[k] - va[k])));
+    }
+
+    const sliceEdges = poly.edges
+      .filter(within)
+      .map(([i, j]) => [vertexOf.get(`${i}`), vertexOf.get(`${j}`)]);
+    for (const face of poly.faces) {
+      if (!crosses(face)) continue;
+      const ends = [];
+      face.forEach((i, k) => {
+        const j = face[(k + 1) % face.length];
+        if (side[i] === 0) ends.push(vertexOf.get(`${i}`));
+        if (side[i] * side[j] < 0) ends.push(vertexOf.get(edgeKey(i, j)));
+      });
+      sliceEdges.push(ends); // a line crossing a convex polygon meets its boundary in two points
+    }
+    const faceCount = poly.cells.filter(crosses).length + poly.faces.filter(within).length;
+    const chi = sliceVerts.length - sliceEdges.length + faceCount;
+    return { sliceVerts, sliceEdges, faceCount, chi, solid: side.includes(1) && side.includes(-1) };
+  }
+
+  /**
+   * 64x64 raster of a polyline in [-4, 4]^2, first row at the top, in the convention of the training data
+   * (data_factory.rasterize_explicit_1d): the pixel value is 255 exp(-(d/s)^2), where d is the distance of
+   * the pixel centre from the curve and s = 1.15 pixels.
+   */
+  function rasterizePolyline64(pts) {
+    const size = 64;
+    const pixel = 8 / size;
+    const stroke = 1.15 * pixel;
+    const out = new Uint8Array(size * size);
+    if (pts.length === 0) return out;
+    for (let r = 0; r < size; r++) {
+      const y = 4 - (r + 0.5) * pixel;
+      for (let c = 0; c < size; c++) {
+        const x = -4 + (c + 0.5) * pixel;
+        let d2 = Infinity;
+        for (let i = 0; i < pts.length; i++) {
+          const [ax, ay] = pts[i];
+          const [bx, by] = pts[Math.min(i + 1, pts.length - 1)];
+          const [ux, uy] = [bx - ax, by - ay];
+          const len2 = ux * ux + uy * uy;
+          const t = len2 > 0 ? clamp(((x - ax) * ux + (y - ay) * uy) / len2, 0, 1) : 0;
+          const [ex, ey] = [x - ax - t * ux, y - ay - t * uy];
+          d2 = Math.min(d2, ex * ex + ey * ey);
         }
-      } else if (uniq.length >= 3) {
-        for (let i = 0; i < uniq.length; i++) {
-          const a = Math.min(uniq[i], uniq[(i + 1) % uniq.length]);
-          const b = Math.max(uniq[i], uniq[(i + 1) % uniq.length]);
-          const ek = `${a}:${b}`;
-          if (!edgeSet.has(ek)) {
-            edgeSet.add(ek);
-            sliceEdges.push([a, b]);
-          }
-        }
+        out[r * size + c] = Math.round(255 * Math.exp(-d2 / (stroke * stroke)));
       }
     }
-    return { sliceVerts, sliceEdges };
+    return out;
   }
 
   function initPolytope4dLab() {
@@ -2384,6 +2476,7 @@
 
     const vertsEl = document.getElementById("metric-p4-verts");
     const edgesEl = document.getElementById("metric-p4-edges");
+    const facesEl = document.getElementById("metric-p4-faces");
     const chiEl = document.getElementById("metric-p4-chi");
     const driftEl = document.getElementById("metric-p4-drift");
     const sketchPtsEl = document.getElementById("metric-sketch-pts");
@@ -2391,7 +2484,7 @@
     const clearBtn = document.getElementById("sketch-clear");
     const exportBtn = document.getElementById("sketch-export-json");
 
-    // Seed sketch pad with a clean default wave curve y = 1.5 * sin(x)
+    // Initial sketch: y = 1.8 sin(x) + 0.25 x
     const defaultStroke = [];
     for (let i = 0; i < 64; i++) {
       const x = -3.4 + (6.8 * i) / 63;
@@ -2408,6 +2501,7 @@
       drawing: false,
       resampled64: [],
       rasterU8: new Uint8Array(64 * 64),
+      fittedCurve: null,
     };
 
     function resampleTo64(pts) {
@@ -2440,25 +2534,11 @@
     }
 
     function updateRaster64(pts64) {
+      state.rasterU8 = rasterizePolyline64(pts64);
       const rCtx = rasterCanvas.getContext("2d");
-      rCtx.fillStyle = "#000000";
-      rCtx.fillRect(0, 0, 64, 64);
-      rCtx.strokeStyle = "#ffffff";
-      rCtx.lineWidth = 2.0;
-      rCtx.beginPath();
-      pts64.forEach(([x, y], i) => {
-        const px = ((x + 4) / 8) * 63;
-        const py = ((4 - y) / 8) * 63;
-        if (i === 0) rCtx.moveTo(px, py);
-        else rCtx.lineTo(px, py);
-      });
-      rCtx.stroke();
-      const img = rCtx.getImageData(0, 0, 64, 64).data;
-      const u8 = new Uint8Array(64 * 64);
-      for (let i = 0; i < 64 * 64; i++) {
-        u8[i] = img[i * 4];
-      }
-      state.rasterU8 = u8;
+      const img = rCtx.createImageData(64, 64);
+      state.rasterU8.forEach((v, i) => img.data.set([v, v, v, 255], 4 * i));
+      rCtx.putImageData(img, 0, 0);
     }
 
     function project3DTo2D(x, y, z, w, h) {
@@ -2507,8 +2587,8 @@
         ctx.stroke();
       }
 
-      // Compute & draw exact 3D hyperplane slice w = w0
-      const { sliceVerts, sliceEdges } = slicePolytope4D(poly, rotVerts, state.w0);
+      // Compute and draw the 3D hyperplane slice w = w0
+      const { sliceVerts, sliceEdges, faceCount, chi, solid } = slicePolytope4D(poly, rotVerts, state.w0);
       ctx.strokeStyle = "#34d399";
       ctx.lineWidth = 2.2;
       for (const [a, b] of sliceEdges) {
@@ -2529,15 +2609,17 @@
         ctx.fill();
       }
 
-      const chi = sliceVerts.length >= 4 ? 2 : sliceVerts.length > 0 ? 1 : 0;
       vertsEl.textContent = String(sliceVerts.length);
       edgesEl.textContent = String(sliceEdges.length);
-      chiEl.textContent = String(chi);
+      facesEl.textContent = String(faceCount);
+      chiEl.textContent = sliceVerts.length === 0 ? "empty" : String(chi);
       driftEl.textContent = maxDrift.toExponential(2);
       p4HudEl.innerHTML =
         `w<sub>0</sub> = <strong>${state.w0.toFixed(2)}</strong> &middot; ` +
-        `3D cross-section: <strong>V=${sliceVerts.length}, E=${sliceEdges.length}</strong> &middot; ` +
-        `Euler &chi; = <strong>${chi}</strong>`;
+        (sliceVerts.length === 0
+          ? "the hyperplane misses the polytope"
+          : `${solid ? "3D cross-section" : "tangent section"}: V &minus; E + F = ` +
+            `${sliceVerts.length} &minus; ${sliceEdges.length} + ${faceCount} = <strong>${chi}</strong>`);
     }
 
     function renderSketch() {
@@ -2565,7 +2647,26 @@
       }
 
       state.resampled64 = resampleTo64(state.rawStroke);
-      updateRaster64(state.resampled64);
+      updateRaster64(state.rawStroke.length >= 2 ? state.resampled64 : []);
+
+      if (state.fittedCurve) {
+        ctx.strokeStyle = "#a78bfa";
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        let pen = false;
+        for (const [x, y] of state.fittedCurve) {
+          if (y === null) {
+            pen = false;
+            continue;
+          }
+          if (pen) ctx.lineTo(toSx(x), toSy(y));
+          else ctx.moveTo(toSx(x), toSy(y));
+          pen = true;
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
 
       ctx.fillStyle = "#f59e0b";
       for (const [x, y] of state.resampled64) {
@@ -2577,7 +2678,7 @@
       const active = state.rawStroke.length >= 2;
       sketchPtsEl.textContent = active ? "64 pts · 64×64 u8" : "0 pts (draw curve)";
       sketchHudEl.innerHTML = active
-        ? `Resampled <strong>64</strong> normalized (x, y) points in [-4, 4]&sup2; &middot; Ready for CartesiaNet JSON export`
+        ? `Resampled <strong>64</strong> points by arc length in [-4, 4]&sup2;`
         : `Click and drag on the canvas to sketch a 2D curve`;
     }
 
@@ -2620,6 +2721,7 @@
     sketchCanvas.addEventListener("pointerdown", (e) => {
       state.drawing = true;
       state.rawStroke = [canvasToWorld(e)];
+      sketchInference.reset();
       renderSketch();
     });
     sketchCanvas.addEventListener("pointermove", (e) => {
@@ -2633,21 +2735,32 @@
 
     clearBtn.addEventListener("click", () => {
       state.rawStroke = [];
+      sketchInference.reset();
       renderSketch();
     });
 
-    exportBtn.addEventListener("click", () => {
+    const sketchPayload = () => {
       let bin = "";
       for (let i = 0; i < state.rasterU8.length; i++) {
         bin += String.fromCharCode(state.rasterU8[i]);
       }
-      const payload = {
+      return {
         task: "<TASK:SKETCH_2D>",
         points: state.resampled64,
         raster_shape: [64, 64],
         raster_u8_b64: btoa(bin),
       };
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    };
+    const sketchInference = initSketchInference(
+      () => (state.rawStroke.length >= 2 ? sketchPayload() : null),
+      (curve) => {
+        state.fittedCurve = curve;
+        renderSketch();
+      }
+    );
+
+    exportBtn.addEventListener("click", () => {
+      const blob = new Blob([JSON.stringify(sketchPayload(), null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -2657,6 +2770,250 @@
     });
 
     return { render };
+  }
+
+  // -------------------------------------------------------------------------
+  // Engine Interface: calls to studio/server.py
+  // -------------------------------------------------------------------------
+
+  const engines = { info: null, ready: null };
+
+  async function callApi(path, body) {
+    const init = body === undefined
+      ? {}
+      : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+    const resp = await fetch(path, { ...init, cache: "no-store" });
+    const isJson = (resp.headers.get("Content-Type") || "").startsWith("application/json");
+    const data = isJson ? await resp.json() : null;
+    if (!resp.ok || data === null) {
+      throw new Error((data && data.error) || `the server answered HTTP ${resp.status}`);
+    }
+    return data;
+  }
+
+  /** Resolves to the health report, or null when the page has no Studio server behind it. */
+  function connect() {
+    if (!engines.ready) {
+      engines.ready =
+        location.protocol === "http:"
+          ? callApi("/api/health").then(
+              (info) => (engines.info = info.engines ? info : null),
+              () => null
+            )
+          : Promise.resolve(null);
+    }
+    return engines.ready;
+  }
+
+  const ENGINE_KIND = {
+    "rust-abscissa": "native",
+    "lean-axioma-check": "native",
+    "cpp-implicate-rt": "native",
+    "python-fallback": "python",
+    "python-template-fit": "fit",
+  };
+  const ENGINE_SHORT = {
+    "rust-abscissa": "native Rust",
+    "lean-axioma-check": "native Lean 4",
+    "cpp-implicate-rt": "native C++",
+    "python-fallback": "Python",
+    "python-template-fit": "template fit",
+    unavailable: "unavailable",
+  };
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  /** Replace the content of a result box by an engine label and rows of [name, value]. */
+  function showResult(box, engine, label, rows, note) {
+    box.replaceChildren(el("span", `prov prov-${ENGINE_KIND[engine] || "none"}`, label));
+    for (const [name, value] of rows) {
+      const row = el("div", "result-row");
+      row.append(el("span", "result-name", name), el("span", "result-value", value));
+      box.append(row);
+    }
+    if (note) box.append(el("div", "result-note", note));
+  }
+
+  function showMessage(box, text, isError = false) {
+    box.replaceChildren(el("div", isError ? "result-error" : "result-note", text));
+  }
+
+  const fmt = (v, digits = 10) => (v === null || v === undefined ? "undefined" : String(Number(v.toPrecision(digits))));
+  /** Endpoints are printed in full: rounding them could move a bound inward. */
+  const fmtBound = ([lo, hi]) => `[${lo === null ? "-∞" : lo}, ${hi === null ? "+∞" : hi}]`;
+
+  function evalRows(out) {
+    return [
+      ["f(x)", out.expression_infix],
+      [`f(${out.x})`, fmt(out.value)],
+      [`f'(${out.x})`, fmt(out.derivative_value)],
+      [`range on [${out.interval_domain.join(", ")}]`, out.interval_empty ? "f is undefined there" : fmtBound(out.interval_bound)],
+    ];
+  }
+
+  const evalNote = (out) =>
+    `Range: ${out.interval_method}.` + (out.defined_on_interval ? "" : " f may be undefined at some points of the interval.");
+
+  const NO_SERVER = "No server: start studio/server.py and open the address it prints.";
+
+  /** Lab 2: evaluate the current curve on the server and compare it with the JavaScript value. */
+  function initGrabServerCheck(current) {
+    const box = document.getElementById("grab-server-result");
+    let timer = 0;
+    let serial = 0;
+    async function run() {
+      const mine = ++serial;
+      if (!(await connect())) {
+        showMessage(box, NO_SERVER);
+        return;
+      }
+      const { tokens, evalY } = current();
+      try {
+        const out = await callApi("/api/eval-expr", { prefix_tokens: tokens, x: 1, interval: [-4, 4] });
+        if (mine !== serial) return; // a newer curve is already being evaluated
+        const local = evalY(1);
+        const diff = out.value === null ? "undefined" : Math.abs(local - out.value).toExponential(1);
+        showResult(box, out.engine, out.engine_label, [...evalRows(out), ["|JavaScript − server| at x = 1", diff]], evalNote(out));
+      } catch (err) {
+        if (mine === serial) showMessage(box, err.message, true);
+      }
+    }
+    return {
+      schedule() {
+        clearTimeout(timer);
+        timer = setTimeout(run, 180);
+      },
+    };
+  }
+
+  /** Lab 6: send the sketch to /api/infer-sketch and overlay the accepted curve. */
+  function initSketchInference(getPayload, setCurve) {
+    const box = document.getElementById("sketch-result");
+    const btn = document.getElementById("sketch-infer");
+    let serial = 0;
+    let intro = "";
+    connect().then((info) => {
+      const engine = info && info.engines.infer_sketch;
+      btn.disabled = !info;
+      btn.textContent = engine === "cpp-implicate-rt" ? "Decode with CartesiaNet" : "Fit Templates";
+      intro = !info
+        ? NO_SERVER
+        : engine === "cpp-implicate-rt"
+        ? `Decodes with the model file ${info.model.file} in the C++ runtime.`
+        : "No model file is loaded. The server fits three fixed curve shapes by least squares; no neural network is involved.";
+      showMessage(box, intro);
+    });
+    btn.addEventListener("click", async () => {
+      const mine = ++serial;
+      const payload = getPayload();
+      setCurve(null);
+      if (!payload) {
+        showMessage(box, "Draw a curve first.");
+        return;
+      }
+      btn.disabled = true;
+      showMessage(box, "Computing…");
+      try {
+        const out = await callApi("/api/infer-sketch", payload);
+        if (mine !== serial) return;
+        const rows = [];
+        const found = out.status === "fit" ? out : out.rejected_candidate;
+        rows.push(["status", out.status === "fit" ? "fit" : "no fit"]);
+        if (found) rows.push([out.status === "fit" ? "y" : "rejected candidate", found.expression_infix]);
+        if (out.r2 !== null && out.r2 !== undefined) rows.push(["R² on the sketch", out.r2.toFixed(4)]);
+        if (out.model) rows.push(["model", `${out.model.file}, SHA-256 ${out.model.sha256.slice(0, 12)}`]);
+        if (out.model) rows.push(["raster used", out.raster_used ? "yes" : "no"]);
+        showResult(box, out.engine, out.engine_label, rows, out.status === "fit" ? "" : `Not accepted: ${out.reason}.`);
+        if (out.status === "fit") setCurve(out.curve);
+      } catch (err) {
+        if (mine === serial) showMessage(box, err.message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+    return {
+      reset() {
+        serial += 1;
+        setCurve(null);
+        showMessage(box, intro); // the last result described another sketch
+      },
+    };
+  }
+
+  const EXAMPLE_CERTIFICATE = [
+    "ORIG (add (mul (var x) (int 1)) (int 0))",
+    "OPT (var x)",
+    "STEPS 2",
+    "STEP add_zero_r fwd - | (add (mul (var x) (int 1)) (int 0)) | (mul (var x) (int 1))",
+    "STEP mul_one_r fwd - | (mul (var x) (int 1)) | (var x)",
+  ].join("\n");
+
+  function initEnginesPanel() {
+    const badge = document.getElementById("engine-badge");
+    const table = document.getElementById("engine-table");
+    const evalBox = document.getElementById("eval-result");
+    const certBox = document.getElementById("cert-result");
+    const certText = document.getElementById("cert-text");
+    certText.value = EXAMPLE_CERTIFICATE;
+
+    connect().then((info) => {
+      badge.className = `status-badge ${info ? "online" : "offline"}`;
+      badge.textContent = info ? "Server connected" : "No server: JavaScript preview only";
+      document.querySelectorAll("#panel-engines button").forEach((b) => (b.disabled = !info));
+      if (!info) {
+        showMessage(table, NO_SERVER);
+        return;
+      }
+      const names = { eval_expr: "Expression evaluation", verify_rewrite: "Certificate checking", infer_sketch: "Sketch to expression" };
+      table.replaceChildren();
+      for (const [key, engine] of Object.entries(info.engines)) {
+        const row = el("div", "result-row");
+        row.append(el("span", "result-name", names[key] || key), el("span", `prov prov-${ENGINE_KIND[engine] || "none"}`, ENGINE_SHORT[engine] || engine));
+        table.append(row);
+      }
+      for (const [key, bin] of Object.entries(info.binaries)) {
+        const row = el("div", "result-row");
+        row.append(el("span", "result-name", key), el("span", "result-value", bin.available ? bin.path : "not built"));
+        table.append(row);
+      }
+    });
+
+    document.getElementById("eval-run").addEventListener("click", async () => {
+      const num = (id) => Number(document.getElementById(id).value);
+      try {
+        const out = await callApi("/api/eval-expr", {
+          expression: document.getElementById("eval-expr").value,
+          x: num("eval-x"),
+          interval: [num("eval-lo"), num("eval-hi")],
+        });
+        showResult(evalBox, out.engine, out.engine_label, [...evalRows(out), ["f'(x)", out.derivative_infix]], evalNote(out));
+      } catch (err) {
+        showMessage(evalBox, err.message, true);
+      }
+    });
+
+    document.getElementById("cert-run").addEventListener("click", async () => {
+      try {
+        const sent = certText.value;
+        const out = await callApi("/api/verify-rewrite", { certificate: sent });
+        if (certText.value !== sent) return; // the verdict is not about the text now on screen
+        showResult(certBox, out.engine, out.engine_label, [["verdict", out.verified ? "accepted" : "rejected"]], out.verified ? out.stdout : out.stderr);
+      } catch (err) {
+        showMessage(certBox, err.message, true);
+      }
+    });
+    certText.addEventListener("input", () => showMessage(certBox, "Not checked yet."));
+    document.getElementById("cert-reset").addEventListener("click", () => {
+      certText.value = EXAMPLE_CERTIFICATE;
+      showMessage(certBox, "Example restored. Edit any line and check again to see it rejected.");
+    });
+
+    return { render() {} };
   }
 
   // -------------------------------------------------------------------------
@@ -2670,6 +3027,7 @@
     const grChaosLab = initGrChaosLab();
     const complexLab = initComplexLab();
     const polytope4dLab = initPolytope4dLab();
+    initEnginesPanel();
 
     let activeTab = "interval";
 
@@ -2679,6 +3037,7 @@
         const isTarget = btn.dataset.tab === tabName;
         btn.classList.toggle("active", isTarget);
         btn.setAttribute("aria-selected", String(isTarget));
+        btn.tabIndex = isTarget ? 0 : -1;
       });
       document.querySelectorAll(".lab-panel").forEach((panel) => {
         panel.classList.toggle("active", panel.id === `panel-${tabName}`);
@@ -2695,15 +3054,22 @@
       btn.addEventListener("click", () => switchTab(btn.dataset.tab));
     });
 
-    // Keyboard shortcuts: 1-6 to switch labs
-    window.addEventListener("keydown", (e) => {
-      if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
-      if (e.key === "1") switchTab("interval");
-      if (e.key === "2") switchTab("grab");
-      if (e.key === "3") switchTab("pendulum");
-      if (e.key === "4") switchTab("grchaos");
-      if (e.key === "5") switchTab("complex");
-      if (e.key === "6") switchTab("polytope4d");
+    // In the tab list the arrow keys, Home, End and the digits 1 to 7 select a tab.  Digits do nothing
+    // elsewhere, so that speech input and browser shortcuts such as Ctrl+1 do not switch the lab.
+    const tabs = Array.from(document.querySelectorAll(".tab-btn"));
+    document.querySelector(".tab-nav").addEventListener("keydown", (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const at = tabs.findIndex((t) => t.dataset.tab === activeTab);
+      let to = -1;
+      if (e.key === "ArrowRight") to = (at + 1) % tabs.length;
+      else if (e.key === "ArrowLeft") to = (at + tabs.length - 1) % tabs.length;
+      else if (e.key === "Home") to = 0;
+      else if (e.key === "End") to = tabs.length - 1;
+      else if (/^[1-7]$/.test(e.key)) to = Number(e.key) - 1;
+      if (to < 0) return;
+      e.preventDefault();
+      switchTab(tabs[to].dataset.tab);
+      tabs[to].focus();
     });
 
     window.addEventListener("resize", () => {
@@ -2730,11 +3096,15 @@
     window.requestAnimationFrame(frame);
   }
 
-  if (typeof document !== "undefined") {
-    if (document.readyState === "loading") {
-      document.addEventListener("DOMContentLoaded", bootStudio);
-    } else {
-      bootStudio();
-    }
+  if (typeof document === "undefined") {
+    // Loaded by studio/tests/test_app.cjs under Node.
+    module.exports = {
+      IA, INTERVAL_PRESETS, GRAB_FAMILIES, buildPolytope4D, rotateSO4, slicePolytope4D, toImplicateNumTokens, traceKerrNullRay,
+      rasterizePolyline64, COMPLEX_PRESETS, locateZerosAndPoles,
+    };
+  } else if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", bootStudio);
+  } else {
+    bootStudio();
   }
 })();

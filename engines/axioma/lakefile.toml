@@ -8,3 +8,13 @@ name = "Axioma"
 [[lean_exe]]
 name = "axioma-check"
 root = "Main"
+
+# The proof server of the Python prover. It is not a default target and nothing in `Axioma` or
+# `Main` imports it.
+[[lean_lib]]
+name = "Prover"
+
+[[lean_exe]]
+name = "axioma-prover"
+root = "ProverMain"
+supportInterpreter = true

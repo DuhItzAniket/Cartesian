@@ -1,0 +1,467 @@
+{
+ "format": 1,
+ "protocol": {
+  "primary_tier": "C_defs",
+  "calls": [
+   16,
+   32,
+   64,
+   128,
+   256
+  ],
+  "primary_calls": [
+   64,
+   256
+  ],
+  "seconds": 4.0,
+  "seconds_slack": 0.05,
+  "timed_theorems": 100,
+  "timed_methods": [
+   "neural",
+   "linear",
+   "freq_size"
+  ],
+  "methods": [
+   "neural",
+   "uniform",
+   "bfs",
+   "freq",
+   "size",
+   "freq_size",
+   "linear"
+  ],
+  "ablations": [
+   "neural_policy_only",
+   "neural_goal_blind",
+   "neural_untrained"
+  ],
+  "automation": [
+   "simp",
+   "simp_all",
+   "grind",
+   "omega",
+   "decide",
+   "ind_grind"
+  ],
+  "tiers_with_ablations_and_automation": [
+   "C_defs",
+   "D_tip",
+   "F_false"
+  ],
+  "uniform_seeds": [
+   0,
+   1,
+   2
+  ],
+  "tuning": {
+   "values": {
+    "size": [
+     0.05,
+     0.1,
+     0.2,
+     0.4,
+     0.8
+    ],
+    "freq_size": [
+     0.05,
+     0.1,
+     0.2,
+     0.4,
+     0.8
+    ],
+    "linear": [
+     0.0,
+     0.05,
+     0.1,
+     0.2,
+     0.4
+    ],
+    "neural": [
+     0.0,
+     0.05,
+     0.1,
+     0.2,
+     0.4
+    ]
+   },
+   "rule": "most validation theorems solved at 256 calls, then at 64 calls, then the smaller value",
+   "ablations": "the value of neural; 0 for neural_policy_only"
+  },
+  "statistics": {
+   "rates": "Wilson 95%, with the number of theorems divided by the design effect of the theories",
+   "differences": "percentile bootstrap over theories, paired by theorem, mean over seeds",
+   "resamples": 10000,
+   "level_primary": 0.975,
+   "level_other": 0.95
+  },
+  "steps_audited": 500,
+  "gates": {
+   "G0": {
+    "condition": "every counted proof passes the final check; no item of F_false is solved; no step of the audit is rejected; mismatches between the engine and Lean are at most 1% of the closed searches",
+    "if_failed": "the result is void"
+   },
+   "G1": {
+    "condition": "every count of the leakage audit is 0",
+    "if_failed": "the result is void"
+   },
+   "G2": {
+    "condition": "on validation at 256 calls uniform solves 5% to 60% and freq_size at most 80%",
+    "if_failed": "the term sizes are adjusted before the freeze"
+   },
+   "G3a": {
+    "condition": "on C_defs at 64 calls the lower bound of neural - b is above 0 for each of uniform, bfs, freq, size, freq_size",
+    "if_failed": "no claim about fewer steps"
+   },
+   "G3b": {
+    "condition": "on C_defs at 256 calls the lower bound of neural - b is above 0 for each of uniform, bfs, freq, size, freq_size",
+    "if_failed": "no claim about more theorems"
+   },
+   "G4": {
+    "condition": "on C_defs at 256 calls the lower bound of neural - neural_goal_blind is above 0",
+    "if_failed": "no claim that goal conditioning helps"
+   },
+   "G5": {
+    "condition": "on C_defs at 256 calls the lower bound of neural - linear is above 0",
+    "if_failed": "a linear model is as good"
+   },
+   "G6": {
+    "condition": "on the timed subset of C_defs at 4 s the lower bound of neural - freq_size is above 0",
+    "if_failed": "helps per step, not per second"
+   }
+  }
+ },
+ "tiers": {
+  "A_theorem": {
+   "theories": 60,
+   "theorems": 60,
+   "sha256": "990c91acbc3c2fb4265f3f4ef1f51b90db966e706fefc1fae9a27cee2b3728d0"
+  },
+  "B_shape": {
+   "theories": 60,
+   "theorems": 60,
+   "sha256": "f20f4a6c78f1fc1357a5733307126c1c8aa3fc1797ebb31aa538c14ee9124ce8"
+  },
+  "C_defs": {
+   "theories": 120,
+   "theorems": 240,
+   "sha256": "2005679422eb76fd3f038c29be28f2802e1e1c7042d5c306b4cf472cb243b8c9"
+  },
+  "D_tip": {
+   "theories": 70,
+   "theorems": 70,
+   "sha256": "fdce65f271a5bb619175920494dc60832df1263201fac79d5da486935c5f14bd"
+  },
+  "F_false": {
+   "theories": 50,
+   "theorems": 50,
+   "sha256": "30652a6e9c2fb0a126274cde829f948970792a3b912a838692a4175699b0db2c"
+  }
+ },
+ "manifest_sha256": "80d2d240adbc30d5ac9a739d527ea77ee61b5ba969c4b5428f600e1f163f90f1",
+ "timed_subset": [
+  "T200001.s1",
+  "T200001.s2",
+  "T200003.s1",
+  "T200003.s2",
+  "T200007.s1",
+  "T200007.s2",
+  "T200008.s1",
+  "T200008.s2",
+  "T200011.s1",
+  "T200011.s2",
+  "T200012.s1",
+  "T200012.s2",
+  "T200014.s1",
+  "T200014.s2",
+  "T200015.s1",
+  "T200015.s2",
+  "T200016.s1",
+  "T200016.s2",
+  "T200021.s1",
+  "T200021.s2",
+  "T200023.s1",
+  "T200023.s2",
+  "T200024.s1",
+  "T200024.s2",
+  "T200025.s1",
+  "T200025.s2",
+  "T200029.s1",
+  "T200029.s2",
+  "T200031.s1",
+  "T200031.s2",
+  "T200034.s1",
+  "T200034.s2",
+  "T200035.s1",
+  "T200035.s2",
+  "T200036.s1",
+  "T200036.s2",
+  "T200037.s1",
+  "T200037.s2",
+  "T200041.s1",
+  "T200041.s2",
+  "T200042.s1",
+  "T200042.s2",
+  "T200044.s1",
+  "T200044.s2",
+  "T200045.s1",
+  "T200045.s2",
+  "T200047.s1",
+  "T200047.s2",
+  "T200049.s1",
+  "T200049.s2",
+  "T200055.s1",
+  "T200055.s2",
+  "T200058.s1",
+  "T200058.s2",
+  "T200061.s1",
+  "T200061.s2",
+  "T200066.s1",
+  "T200066.s2",
+  "T200072.s1",
+  "T200072.s2",
+  "T200079.s1",
+  "T200079.s2",
+  "T200081.s1",
+  "T200081.s2",
+  "T200083.s1",
+  "T200083.s2",
+  "T200086.s1",
+  "T200086.s2",
+  "T200088.s1",
+  "T200088.s2",
+  "T200092.s1",
+  "T200092.s2",
+  "T200093.s1",
+  "T200093.s2",
+  "T200100.s1",
+  "T200100.s2",
+  "T200101.s1",
+  "T200101.s2",
+  "T200103.s1",
+  "T200103.s2",
+  "T200105.s1",
+  "T200105.s2",
+  "T200107.s1",
+  "T200107.s2",
+  "T200108.s1",
+  "T200108.s2",
+  "T200109.s1",
+  "T200109.s2",
+  "T200110.s1",
+  "T200110.s2",
+  "T200111.s1",
+  "T200111.s2",
+  "T200112.s1",
+  "T200112.s2",
+  "T200115.s1",
+  "T200115.s2",
+  "T200116.s1",
+  "T200116.s2",
+  "T200118.s1",
+  "T200118.s2"
+ ],
+ "profile": "cpu",
+ "written": "2026-12-27T08:30:46Z",
+ "corpus_config": {
+  "seed": 2026,
+  "salt": "cartesian-prover-v1",
+  "train_theories": 3000,
+  "val_theories": 50,
+  "test_theories": 120,
+  "per_eval_theory": 2,
+  "a_items": 60,
+  "b_items": 60,
+  "false_items": 50,
+  "a_share": 0.03,
+  "b_share": 0.1,
+  "teacher_calls": 512,
+  "teacher_alpha": 0.2,
+  "states_per_theorem": 40,
+  "easy_states": 4,
+  "exhaustive_calls": 4,
+  "unsolved_after": 32,
+  "function_share": 0.05,
+  "skip_one_step": false,
+  "shard_theories": 250,
+  "gen": {
+   "min_funs": 2,
+   "max_funs": 5,
+   "ret_weights": [
+    [
+     "N",
+     45
+    ],
+    [
+     "L",
+     30
+    ],
+    [
+     "B",
+     20
+    ],
+    [
+     "T",
+     5
+    ]
+   ],
+   "rec_weights": [
+    [
+     "N",
+     45
+    ],
+    [
+     "L",
+     45
+    ],
+    [
+     "T",
+     10
+    ]
+   ],
+   "arg_weights": [
+    [
+     "N",
+     50
+    ],
+    [
+     "L",
+     40
+    ],
+    [
+     "B",
+     5
+    ],
+    [
+     "T",
+     5
+    ]
+   ],
+   "arity_weights": [
+    [
+     1,
+     30
+    ],
+    [
+     2,
+     50
+    ],
+    [
+     3,
+     20
+    ]
+   ],
+   "scheme_weights": [
+    [
+     "single",
+     50
+    ],
+    [
+     "accumulator",
+     25
+    ],
+    [
+     "simultaneous",
+     25
+    ]
+   ],
+   "body_nodes": 6,
+   "term_size": 9,
+   "max_terms": 6000,
+   "max_vars": 3,
+   "enum_envs": 24,
+   "test_envs": 200,
+   "conditional": 0.15,
+   "min_condition": 0.25,
+   "per_theory": 3,
+   "attempts": 150
+  }
+ },
+ "corpus_sha256": {
+  "states/train-00000.jsonl": "034ae90c3058f2c9c5be634f4205a6669d814d53b3358f1b5e117850ecf4ff04",
+  "states/train-00001.jsonl": "90b174613e76e30b2153145f40a3a6e614d65e8bc2aa29bf9c5ca40d9cad896f",
+  "states/train-00002.jsonl": "b8f7b5fc3c410a0dbb5d173bfdd9ae5ac43b2d0a12cdc2e5ee0a5b7a61211034",
+  "states/train-00003.jsonl": "b65614aaecd05e3b98caf116db32b52ce04b76f300d77df037c70d5d84055fae",
+  "states/train-00004.jsonl": "1a864d371d17d70aa18cba599e3c1370f5a8ec174a92995789f4e8a2b891a8ab",
+  "states/train-00005.jsonl": "418488e90f157a15c55599b46e5caadce0e9f96730558a682384c8898e6a2f32",
+  "states/train-00006.jsonl": "79a929d68c7f6e04be1003491070b67e12aa8aa45c7fbe3a5bf823868d32dbbb",
+  "states/train-00007.jsonl": "b2516c896e560f777f8660204bb716a6c2648a8d3609be51a97c58247faa3602",
+  "states/train-00008.jsonl": "3b1ced1d1819a8f1349c960a03ed131e987fb07fd5c08dc3b356b0d2c0a01868",
+  "states/train-00009.jsonl": "9c70bf3696d5619d06b09347a66317c6ac046e1d5d32cd5b6c9bfbe5d627b03d",
+  "states/train-00010.jsonl": "ce2779216555188ec7e2b79d610d59a95fd71ef1e63cf319a5a134b66274fd16",
+  "states/val.jsonl": "bc516b50535eeb71d03c655768696c46d9e4ad73386db1e89e13836e3371a2de",
+  "theories/A_theorem.jsonl": "229efebbbf196445ed2aca2869a87e3d273f98a7988a46cd89dfb4e07f632be1",
+  "theories/B_shape.jsonl": "593b687b4776e4c0e3cca778cd3160b39b87e78e85b72346b6d7683d8cd00399",
+  "theories/C_defs.jsonl": "408c7c216429fcc47a7ed5885b87e27b3d394a95e67dbd897b9b56ae040890f9",
+  "theories/F_false.jsonl": "dbf10c8e1f1003e4362e3a692bad50a18d185fd3a115f47c15badf77e6cc36ef",
+  "theories/train.jsonl": "4395a2bc9ec57b90c0f58d189116116ccc5c09dd433291a6958b9abad90c5350",
+  "theories/val_defs.jsonl": "71324570021793a65ec76ce938ec0dce8cf14a32e24baf864a0cb9701ac62038"
+ },
+ "counterexamples_sha256": "ec489e0702dafc5f48606e460487342852d8d45ac3a36961d6d9ae9094a20774",
+ "network_config_sha256": "075ce167cfed68a4fac2e3f4f1279cf6617987072208fcdad28478a6c6b8e53e",
+ "training_seeds": 3,
+ "validation_before_training": {
+  "n": 100,
+  "uniform": 0.46,
+  "bfs": 0.58,
+  "freq": 0.67,
+  "size": 0.57,
+  "freq_size": 0.7,
+  "linear": 0.72,
+  "tuned": {
+   "size": {
+    "value": 0.8,
+    "solved_256": {
+     "0.05": 56,
+     "0.1": 56,
+     "0.2": 55,
+     "0.4": 56,
+     "0.8": 57
+    },
+    "solved_64": {
+     "0.05": 44,
+     "0.1": 46,
+     "0.2": 49,
+     "0.4": 52,
+     "0.8": 51
+    },
+    "n": 100
+   },
+   "freq_size": {
+    "value": 0.2,
+    "solved_256": {
+     "0.05": 70,
+     "0.1": 69,
+     "0.2": 70,
+     "0.4": 69,
+     "0.8": 69
+    },
+    "solved_64": {
+     "0.05": 57,
+     "0.1": 59,
+     "0.2": 64,
+     "0.4": 68,
+     "0.8": 66
+    },
+    "n": 100
+   },
+   "linear": {
+    "value": 0.2,
+    "solved_256": {
+     "0.0": 69,
+     "0.05": 69,
+     "0.1": 71,
+     "0.2": 72,
+     "0.4": 72
+    },
+    "solved_64": {
+     "0.0": 63,
+     "0.05": 65,
+     "0.1": 66,
+     "0.2": 66,
+     "0.4": 64
+    },
+    "n": 100
+   }
+  }
+ }
+}
