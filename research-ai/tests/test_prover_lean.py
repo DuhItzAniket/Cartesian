@@ -8,6 +8,7 @@ import sys
 import tempfile
 import time
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
@@ -21,7 +22,7 @@ from cartesian_ai.prover import theories as gen  # noqa: E402
 from cartesian_ai.prover.lean_server import AUTO_METHODS, LeanError, LeanServer  # noqa: E402
 from cartesian_ai.prover.render import proof_name, render_proof, statement_name  # noqa: E402
 from cartesian_ai.prover.search import Budget, prove_many  # noqa: E402
-from cartesian_ai.prover.terms import Theory  # noqa: E402
+from cartesian_ai.prover.terms import Theory, def_rules  # noqa: E402
 
 
 def setUpModule():
@@ -128,6 +129,36 @@ class CheckTest(unittest.TestCase):
             self.assertGreater(count, 0, method)
         self.assertGreater(solved["ind_grind"], solved["grind"])
 
+    def test_automation_is_given_every_equation_and_lemma(self):
+        """The baseline would be weaker than the report says if an argument or a kind of attempt were missing."""
+        equations = sorted(r.name for fd in self.theory.funs for r in def_rules(fd))
+        lemmas = [lemma.rule.name for lemma in self.theory.lemmas]
+        self.assertGreater(len(lemmas), 3)
+        simp = "[" + ", ".join((*equations, *lemmas, "sel_1", "sel_2")) + "]"
+        grind = "[" + ", ".join((*(f"= {name}" for name in equations), *lemmas)) + "]"
+        lines = {}
+        for method in ("simp", "simp_all", "grind"):
+            result = self.server.auto("T0", "T0.Stmt1", method, 10000)
+            self.assertTrue(result.closed)
+            lines[method] = result.script.splitlines()[-1].strip()
+        self.assertEqual(lines, {"simp": f"simp {simp}", "simp_all": f"simp_all {simp}", "grind": f"grind {grind}"})
+
+        # Reversal onto an accumulator needs the accumulator generalised.
+        add, _, onto = golden.FUNS[:3]
+        needs = golden.statement("T1.s1", "L L", None, "f2 f2 v0 v1 NIL", "f2 v1 v0")
+        wrong = golden.statement("T1.s2", "N N", None, "f0 v0 v1", "v0")
+        theory = Theory("T1", (add, onto), (), tuple(replace(t, theory="T1") for t in (needs, wrong)))
+        with LeanServer() as server:
+            server.load(theory)
+            result = server.auto("T1", "T1.Stmt1", "ind_grind", 20000)
+            arguments = "f0_1, f0_2, f2_1, f2_2"
+            close = f"first | rfl | (simp_all [{arguments}, sel_1, sel_2]; done) | grind [= {arguments.replace(', ', ', = ')}]"
+            self.assertEqual(result.script.splitlines()[-1].strip(), f"induction v0 generalizing v1 <;> {close}")
+            # For two variables and one call: `grind`, four inductions, one functional induction, two case analyses,
+            # two nested inductions.
+            result = server.auto("T1", "T1.Stmt2", "ind_grind", 60000)
+            self.assertEqual((result.closed, result.tried), (False, 10))
+
     def test_searched_proofs(self):
         """The search, the engine and the renderer agree with Lean on generated theorems."""
         rng = random.Random(3)
@@ -205,10 +236,10 @@ class ProcessTest(unittest.TestCase):
             server.load(Theory("T0", (golden.FUNS[0], product, power), (), (t,)))
             full = server.auto("T0", "T0.Stmt1", "ind_grind", 20000)
             self.assertFalse(full.closed)
-            short = server.auto("T0", "T0.Stmt1", "ind_grind", 150)
+            short = server.auto("T0", "T0.Stmt1", "ind_grind", 400)
             self.assertFalse(short.closed or short.failed)
             self.assertLess(short.tried, full.tried)
-            self.assertLess(short.ms, 150 + 1000)
+            self.assertLess(short.ms, 400 + 350)
 
 
 class ProtocolTest(unittest.TestCase):

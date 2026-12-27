@@ -163,6 +163,13 @@ class Listing(unittest.TestCase):
         # `Z` contains neither a function nor a variable; `v1` does.
         self.assertEqual(back, [("h1", 2), ("h1", 4)])
 
+    def test_rewrites_that_change_nothing_are_not_listed(self):
+        """Each would cost a call and lead back to the same goal."""
+        commute = Rule("lem9", "lem", (("var", "p0", "N"), ("var", "p1", "N")), term("f0 p0 p1"), term("f0 p1 p0"))
+        g = goal("N N", "f0 v0 v0", "f0 v0 v1")
+        found = [(a.pos, a.rev) for a in legal_actions(g, (*RULES, commute), 10_000) if a.src == "lem9"]
+        self.assertEqual(found, [(3, False), (3, True)])
+
     def test_bare_and_conditional_patterns_respect_types(self):
         rule = Rule("lem9", "lem", (("var", "p0", "L"),), ("p0",), ("f3", ("p0",), ("NIL",)))
         g = goal("L N", "CONS v1 v0", "CONS Z v0")
