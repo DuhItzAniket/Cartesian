@@ -5,6 +5,8 @@
 - **Axes:** `Abscissa` (Axis 1), `Ordinate` (Axis 2), `Applicate` (Axis 3), `Spissitude` (Axis 4), `Axioma` (Axis 5), `Implicate` (Axis 6)
 - **Key Files:** `engines/abscissa/src/ffi_abi.rs`, `engines/applicate/include/cartesian/abi.hpp`, `engines/applicate/include/cartesian/tape_vm.hpp`, `engines/cartesian-cli/src/main.rs`
 
+> Sections 1 to 4 record the decision as it was made on 2026-12-24. Section 5 states what was built. Where they differ, section 5 is correct.
+
 ---
 
 ## 1. Context
@@ -22,7 +24,7 @@ A single-language implementation either sacrifices formal soundness (pure C++/Ru
 
 ## 2. Decision
 
-We adopt a **6-Axis Polyglot Architecture** coupled by a **strictly verified zero-copy C-ABI** for register-allocated Static Single Assignment (SSA) expression tapes:
+We adopt a **6-Axis Polyglot Architecture** coupled by a **strictly verified zero-copy C-ABI** for Static Single Assignment (SSA) expression tapes:
 
 | Layer | Language | Engines | Rationale |
 | :--- | :---: | :--- | :--- |
@@ -33,7 +35,7 @@ We adopt a **6-Axis Polyglot Architecture** coupled by a **strictly verified zer
 
 ### Zero-Copy SSA Register Tape Contract
 
-`Abscissa` compiles any symbolic AST (e.g., Euler–Lagrange equations of motion, Hamiltonians $T(p), V(q)$, implicit curves $F(x,y)$, or metric tensors $g_{\mu\nu}$) into a linear, register-allocated instruction stream shared bit-for-bit with C++23:
+`Abscissa` compiles any symbolic AST (e.g., Euler–Lagrange equations of motion, Hamiltonians $T(p), V(q)$, implicit curves $F(x,y)$, or metric tensors $g_{\mu\nu}$) into a linear instruction stream shared bit-for-bit with C++23:
 
 - **`CartesianOpCode` (`repr(u8)` / `uint8_t`)**: 17 deterministic opcodes (`LoadInput = 0` through `Square = 16`).
 - **`CartesianInstr` (`#[repr(C)]`, strictly 16 bytes)**:
@@ -68,3 +70,21 @@ Passing a `&CartesianTapeView` across `extern "C"` transmits a 40-byte stack des
 - **Positive:** Symbolic expressions edited or discovered at runtime execute inside C++23 integrators without recompiling C++; compile-time `static_assert` catches ABI drift immediately in CI; 4-instruction-per-cache-line alignment maximizes L1 cache utilization.
 - **Negative / Risks:** Modifying `CartesianOpCode` or `CartesianInstr` requires synchronized updates in `ffi_abi.rs` and `abi.hpp`; unsafe FFI boundary requires careful lifetime management ensuring Rust `Tape` buffers outlive `CartesianTapeView` calls.
 - **Mitigation:** All four languages are tested together on every commit in `.github/workflows/ci.yml` (`cpp23-physics`, `lean4-axioma`, `rust-polyglot`, `python-implicate`), including end-to-end `cartesian-cli` execution.
+
+---
+
+## 5. Status and consequences as built (2026-12-27)
+
+The decision stands. The language split and the shared tape are in use. The layout in section 2 is the present one; it is described in [ARCHITECTURE.md, sections 3 and 4](../ARCHITECTURE.md#3-the-c-abi).
+
+**Terminology.** The original text said that the registers of the tape are allocated. The phrase was removed from section 2, because this does not happen: instruction *i* writes register *i*, and no register is reused. The limit is 65,536 instructions, and larger expressions are refused with an error.
+
+**Differences from the original text**
+
+- **The layout is not enough.** Both interpreters were first written with different rules for undefined values and for derivatives at special points. The semantics are now part of the contract, written in `ffi_abi.rs`, and compared bit for bit by `engines/cartesian-cli/tests/parity.rs`. The agreement assumes the same mathematical library and no fused multiply-add.
+- **Validation.** C++ checks every tape before use. A malformed tape gives NaN or an error status.
+- **Use by Spissitude.** Metrics and implicit hypersurfaces can be given as tapes. The published Schwarzschild, Kerr and Hénon-Heiles results use right-hand sides written in C++.
+- **Shaders.** Emitted WGSL cannot follow the NaN rules.
+- **Speed.** Statements about compile time, cache use and rates in section 3 are expectations, not measurements. Measured rates are in the ledger entries `tape_vm.*` and hold for one machine. Interpreting a tape is slower than a hard-coded right-hand side.
+- **Prior work.** Symbolic right-hand sides for a compiled integrator exist elsewhere, for example in heyoka (Biscani and Izzo 2021, doi:10.1093/mnras/stab1032), which generates machine code.
+- **Continuous integration** now has nine jobs, on pushes and pull requests to `main`.

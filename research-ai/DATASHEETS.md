@@ -1,12 +1,12 @@
 # Datasheets
 
-One section per corpus that a released or reference checkpoint was trained on, and per corpus prepared for new runs. All corpora are synthetic. They contain no personal data, no measurements and no text from other sources. The code that generates them is in `cartesian_ai/` and has the license of the repository.
+One section per corpus that a released or reference checkpoint was trained on, and per corpus prepared for new runs. All corpora are synthetic, except for 70 external test problems of the inductive prover (last section). They contain no personal data, no measurements and no text from other sources. The code that generates them is in `cartesian_ai/` and has the license of the repository.
 
-## Common properties
+## Common properties of the symbolic regression corpora
 
 - **Record.** 64 points, a 64x64 raster (8 bits per pixel), a task token, and the target expression as prefix tokens and as text.
 - **Storage.** Compressed JSON lines in shards, with a `manifest.json` that holds the seed, the generator version and a SHA-256 per shard. Corpora live in the Drive vault, not in git. The seeds below regenerate them; the legacy corpora need NumPy.
-- **Constants** are rounded to the tokenizer's grid (three to four significant digits).
+- **Constants** are rounded to the tokenizer's grid of four significant digits; most generators round to two or three decimals first.
 - **What the corpora are not.** They are not samples of problems that occur in practice. They consist of a small number of templates with random constants, so a score on them describes these templates only.
 
 ## Legacy corpora (used by the released checkpoints; do not use for training)
@@ -71,3 +71,21 @@ Equal parts of explicit functions, implicit curves and derivatives. The input ha
 The split is a function of the canonical target: 64 bits of a salted SHA-256 decide the tier. Equal laws written differently stay together. The tiers are unseen constants, unseen skeletons (Klein-Gordon, pendulum with spring and 8% of the others) and unseen families (KdV, radial Kepler, lemniscates, derivatives of logarithms). `train.py` recomputes the tier of each record and stores the hashes of all training targets in the checkpoint.
 
 "Unseen constants" measures interpolation: a withheld constant can have a training neighbour 0.001 away.
+
+## Expressions from the Rust exporter (`cartesian-cli export-dataset`)
+
+No checkpoint has been trained on it. It is the source for a larger mathematics corpus.
+
+- **Content.** Explicit functions, implicit curves and derivatives in equal parts, with 64 points and a 64x64 raster. Points of implicit curves satisfy |F| <= 1e-6.
+- **Published run.** <!--claim export.sharded.num_samples-->100,000<!--/claim--> records in ten shards. <!--claim export.sharded.duplicates_rejected-->12,773<!--/claim--> draws were rejected because their target occurred before in the same task.
+- **Split.** By a hash of the canonical target, 8 : 1 : 1: <!--claim export.sharded.train-->79,905<!--/claim-->, <!--claim export.sharded.val-->9,848<!--/claim--> and <!--claim export.sharded.test-->10,247<!--/claim--> records. This rule and its normal form differ from those of `splits.py`; a function can be a target in test while its derivative record is in training.
+- **Limits.** The families are finite. The exporter returns an error instead of repeating targets. The largest run was 100,000 records.
+- Shards written by version 0.7.0 repeat targets and contain no points on implicit curves. Do not use them for training.
+
+## Theories of the inductive prover (`cartesian_ai/prover/prover_data.py`)
+
+- **Content.** Generated theories of 2 to 5 recursive functions on natural numbers, Booleans, lists and binary trees, with conjectures and proofs found by a search without a network. Every proof used for training was accepted by Lean.
+- **External part.** 70 problems of the TIP collection, ported to lists of natural numbers, under the BSD licence in `benchmarks/prover_v1/TIP_LICENSE`. They are used for testing only, and their functions are withheld from training.
+- **Split.** By definition: the functions of the main test tier occur in training neither as syntax nor by behaviour on fixed inputs.
+- **Sizes.** 3,000 training theories are planned for the CPU profile (at least 1,000 if the machine is too slow) and 40,000 for the GPU profile. The sizes of a run are in its report.
+- **Limits.** One generator with small functions. Unproved conjectures in the test tiers may be false; they stay in the denominator.
