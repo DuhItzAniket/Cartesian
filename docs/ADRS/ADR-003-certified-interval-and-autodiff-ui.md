@@ -70,4 +70,4 @@ The decision stands. Methods and exact statements are in [METHODS.md, sections 3
 
 **Studio.** The six laboratories compute in JavaScript and are labelled as previews. No endpoint runs the Rust plotter.
 
-**Not done.** A GPU renderer and the gate of 60 frames per second; a confirmation of the gate of 2 ms per solver iteration on an idle machine.
+**Not done.** A GPU renderer and the gate of 60 frames per second; a published measurement for the gate of 2 ms per solver iteration at 16 parameters. The published run has at most 4 parameters.

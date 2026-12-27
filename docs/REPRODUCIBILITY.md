@@ -33,7 +33,7 @@ builds all engines and runs all test suites, and ends with `PASS`. It needs the 
 | `CARGO_TARGET_DIR` | Cargo output | `target` |
 | `JOBS` | parallel compiler jobs | number of processors |
 
-Single parts are listed in [ARCHITECTURE.md, section 9](ARCHITECTURE.md#9-tests-and-continuous-integration). For the Lean library alone:
+Single parts are listed in [ARCHITECTURE.md, section 10](ARCHITECTURE.md#10-tests-and-continuous-integration). For the Lean library alone:
 
 ```bash
 scripts/verify_lean.sh
@@ -53,8 +53,19 @@ rebuilds everything, runs the tests, runs the benchmark programs again, compares
 |---|---|
 | `--skip-verify` | build, but do not run the test suites |
 | `--out DIR` | keep the generated files and `PROVENANCE.json` in the empty directory `DIR` |
-| `--with-models` | also run the parts that need PyTorch: baselines on the physics-45m records, training and evaluation of the small CPU model, parity of the C++ runtime. Expect about two hours on two processor cores |
+| `--with-models` | also run the parts that need PyTorch: baselines on the physics-45m records, training and evaluation of the small CPU model, parity of the C++ runtime |
 | `--update` | replace the published results, the ledger and the figures (section 7) |
+
+**Durations** of the published run on 27 December 2026, on an idle virtual machine with 4 cores (Intel Xeon, 2.1 GHz). Files of earlier builds were present, so a first build takes longer.
+
+| Part | Time |
+|---|---|
+| builds and all test suites | 10 minutes |
+| benchmarks without PyTorch | 4 minutes, of which the structure search takes 2 |
+| baselines on the physics-45m records, with generation of the corpus | 6.5 minutes |
+| parity of the C++ runtime | 2.5 minutes |
+| data, training and evaluation of the small CPU model | 13 minutes |
+| whole run with `--with-models --update` | 37 minutes |
 
 `TORCH_PYTHON` names the Python interpreter with NumPy and PyTorch. `VAULT_ROOT` names a directory in which generated data sets and the trained small model are kept between runs.
 
@@ -116,7 +127,7 @@ All random choices come from fixed seeds. With the same seed, code and mathemati
 | Data of the CPU model | physics 41, mathematics 42 |
 | Training of the CPU model | `seed: 2026` in `research-ai/configs/implicate_v3_cpu_small.yaml` |
 | Corpora of the released models | [`DATASHEETS.md`](../research-ai/DATASHEETS.md) |
-| Inductive prover | corpus 2026 (CPU) and 2027 (GPU), see `research-ai/cartesian_ai/prover/DEVIATIONS.md` |
+| Inductive prover | corpus 2026 (CPU) and 2027 (GPU), see `research-ai/cartesian_ai/prover/DEVIATIONS.md`; network trainings 0, 1 and 2 |
 
 ## 5. Provenance
 
@@ -128,7 +139,7 @@ All random choices come from fixed seeds. With the same seed, code and mathemati
 - the load before and after the run, and whether the run was fit for publication;
 - the SHA-256 of every published file, the sections a run did not write, and the files that come from elsewhere.
 
-A file is listed as written by a run only if it holds exactly the values of that run. If the file is absent, the published results were not made by this procedure.
+A file is listed as written by a run only if it holds exactly the values of that run. The prover experiment records its commit, machine and versions in its own result file.
 
 ## 6. The claims ledger
 
@@ -179,7 +190,7 @@ git diff --stat
 | Errors at rounding level (1e-13 and below) | the digits differ with compiler, flags and library; quote them as bounds |
 | Double pendulum energy errors | changed when only rounding changed; quote one digit |
 | Bit-for-bit agreement of the Rust and C++ tape interpreters | holds with the same library and without fused multiply-add |
-| Trained weights | equal bit by bit only with the same processor, PyTorch build and thread count. Two trainings of the CPU model recovered <!--claim cpu_ref.small.constants.first.all-->449<!--/claim--> and <!--claim cpu_model.unseen_constants.model.recovered-->450 of 600<!--/claim--> records |
+| Trained weights | equal bit by bit only with the same processor, PyTorch build and thread count. Two trainings of the CPU model recovered <!--claim cpu_ref.small.constants.first.all-->449<!--/claim--> and <!--claim cpu_model.unseen_constants.model.recovered-->447 of 600<!--/claim--> records |
 | INT8 decoding | may differ between compilers; equal for any number of threads in one build |
 | Workstation archive | byte-identical for the same commit, tools and checkout path |
 
@@ -191,6 +202,7 @@ git diff --stat
 | Refinement reports of these models (`l4_*_neural_lm_ablation.json`) | the present program scores withheld records only and gives other numbers by design |
 | Runtime measurements on the released weights, `wave15_mt_int8_workstation_bench.json` and the runtime part of `wave12_implicate_rt_prover_bench.json` | need the weights; they were written by an earlier runtime that ignored the image input |
 | The four trainings behind the comparison with a closed list (`implicate_cpu_reference.json`) | `reproduce_paper.sh --with-models` repeats only the first configuration and scores it without the tuned decoding rules. The commands are in the ledger under the generator `cpu-reference`; about 11 minutes or more per training on one core, evaluation in addition. The weights are not published, and new weights can change counts by a few records, or by 12 of 80 in the worst case seen |
+| The registered prover experiment (`prover_cpu_1m.json`) | its test is run once by design, see [section 11](#11-inductive-prover). The corpus and the test theorems can be rebuilt and compared with the registered hashes; the weights are not published |
 | Times of v0.7.0 | the machine was not recorded |
 
 The corpora of the released models can be regenerated. `research-ai/cartesian_ai/evaluate.py` does so, checks them against published records, and scores validation records only. This needs NumPy, PyTorch and the weights.
@@ -220,4 +232,28 @@ cd research-ai
 python3 -m cartesian_ai.prover.pipeline --profile cpu --out RUN_DIR
 ```
 
-runs the stages build, calibrate, data, train, tune, freeze, test, check and report. It needs Lean and PyTorch. The stage `calibrate` measures the machine, prints the expected duration and reduces the training data and the training steps if it exceeds 75 minutes, so an idle machine is required. An interrupted run is continued by the same command. The pipeline stops after `data` until the registered protocol in `benchmarks/prover_v1/` is committed. `--profile ci` runs all stages at a tiny scale and makes no claim. Methods and gates are in [METHODS.md, section 17](METHODS.md#17-inductive-prover-phase-7).
+runs the stages build, calibrate, data, train, tune, freeze, test, check and report. It needs Lean, NumPy and PyTorch. An interrupted run is continued by the same command. Methods and gates are in [METHODS.md, section 17](METHODS.md#17-inductive-prover-phase-7), results in [RESULTS.md](RESULTS.md#inductive-prover).
+
+**The published run.** One run on 27 December 2026 on the machine of section 3, with 4 workers:
+
+| Stage | Time |
+|---|---|
+| calibrate | 2 minutes |
+| data: corpus, proofs of the teacher, leakage audit, simple policies and linear model on validation | 26 minutes |
+| train: three trainings | 50 minutes |
+| tune | 8 minutes |
+| test | 10 minutes |
+| check: 1,353 distinct proofs with stock Lean | 3 minutes |
+| together | 100 minutes |
+
+`calibrate` measures the machine and prints a projection. For a protocol that is not registered yet, it reduces the training data and then the training steps if the projection exceeds the limit of 300 minutes. The machine has to be idle, because one part of the test has a limit of 4 s per theorem.
+
+**Why the test is run once.** The gates, budgets, seeds and test theorems were registered in `benchmarks/prover_v1/` before the training. A test that is repeated until it passes, or after changes that were made because of its result, would no longer mean what the registered error levels say. The pipeline therefore refuses to test if a registered file differs, and adds a line to `test_runs.jsonl` for every run on the test tiers. The report prints their number. `scripts/reproduce_paper.sh` and CI do not repeat the experiment.
+
+**What can be checked without a new test.**
+
+- `python3 -m cartesian_ai.prover.pipeline --profile cpu --out RUN_DIR --until data` rebuilds the corpus from its seed and stops with an error if a test tier differs from the registered one. The theorems of the test are not searched. Without `--until data` the pipeline goes on to the test. The training states can differ by a single theory: Lean has a limit of about 30 s to load one, and in the published run one training theory was left out for this reason.
+- `scripts/check_claims.py` compares the quoted numbers with the result file. That file contains, for every method and theorem, the number of steps after which the proof was complete.
+- `--profile ci` runs all stages in a few minutes at a tiny scale, with theorems of its own, and makes no claim.
+
+**A repetition** in a copy of the repository is a new run: other processors and versions of PyTorch give other weights. It appends to `test_runs.jsonl` and replaces `benchmarks/results/prover_cpu_1m.json` in that copy. A new question needs a new registration with other test theorems, in another folder (`--root`).

@@ -1,6 +1,6 @@
 # ADR-007: Held-out splits, registered gates and baselines for learned components
 
-- **Status:** Accepted. Implemented for new data, training and evaluation. No large model has been trained under these rules yet.
+- **Status:** Accepted. Implemented for new data, training and evaluation. The first experiment with registered gates that was completed is that of the prover ([ADR-008](ADR-008-inductive-prover.md)). No large model has been trained under these rules.
 - **Date:** 2026-12-27
 - **Axes:** Implicate
 - **Key files:** `research-ai/cartesian_ai/{canonical,splits,physics_data,identification,evaluate,reranking,prereg}.py`

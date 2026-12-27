@@ -64,11 +64,13 @@ The decision stands: untrusted search in Rust, checking in Lean. Method and theo
 
 **Consequences**
 
-- A fault in the search cannot lead to an accepted false certificate, given the trusted parts listed in [ARCHITECTURE.md, section 10](../ARCHITECTURE.md#10-what-has-to-be-trusted): the Lean kernel, compiler and runtime, and the input code of the checker.
+- A fault in the search cannot lead to an accepted false certificate, given the trusted parts listed in [ARCHITECTURE.md, section 11](../ARCHITECTURE.md#11-what-has-to-be-trusted): the Lean kernel, compiler and runtime, and the input code of the checker.
 - The certificate states equality in exact arithmetic wherever both sides are defined. It does not cover floating-point evaluation, and it does not preserve where an expression is defined.
 - The factored form is not optimal in general, and fewer occurrences of a variable do not always narrow an interval.
 - The Lean library depends on the axioms `propext`, `Classical.choice` and `Quot.sound`. It is not free of axioms and not constructive.
 
-**Not done.** Rules for trigonometric, exponential and logarithmic functions; a published corpus of certificates; the gate of 5 ms median checking time has not been measured on an idle machine.
+**Not done.** Rules for trigonometric, exponential and logarithmic functions; a published corpus of certificates.
+
+**Gate of 5 ms median checking time.** Met on 27 December 2026 for 12 hand-picked certificates: 3.3 ms, with the start of the checker (`benchmarks/results/rust_and_lean_benchmarks.json`).
 
 **Prior work.** The scheme of an untrusted search with a checked result is translation validation (Pnueli, Siegel and Singerman 1998). Checking results of an e-graph search in Lean is described by Rossel et al. (2026, doi:10.1145/3776667).

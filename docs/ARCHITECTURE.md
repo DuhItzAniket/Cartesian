@@ -10,7 +10,7 @@ This document describes how the parts of Project Cartesian fit together: compone
 | Ordinate | Rust | [`engines/ordinate`](../engines/ordinate) | Plotting of implicit curves by subdivision, complex plots, fitting of curve parameters to dragged points, multiple-precision reference arithmetic for tests |
 | Applicate | C++23 | [`engines/applicate`](../engines/applicate) | Tape interpreter, integrators for Hamiltonian systems, solvers for partial differential equations, triangle meshes |
 | Spissitude | C++23 | [`engines/spissitude`](../engines/spissitude) | Rotations and polytopes in four dimensions, special relativity, geodesics in curved spacetimes, Lyapunov exponents |
-| Axioma | Lean 4.37.1 | [`engines/axioma`](../engines/axioma) | Proofs about rewrite rules, intervals, integrators and symmetries; the certificate checker `axioma-check` |
+| Axioma | Lean 4.37.1 | [`engines/axioma`](../engines/axioma) | Proofs about rewrite rules, intervals, integrators and symmetries; the certificate checker `axioma-check`; the proof server and the proof audit of the inductive prover |
 | Implicate | Python (PyTorch) | [`research-ai`](../research-ai) | Neural symbolic regression: synthetic data, model, training, evaluation, baselines; the prover for inductive theorems |
 | Implicate runtime | C++23 | [`engines/implicate-rt`](../engines/implicate-rt) | Inference for trained Implicate models without Python |
 | Driver | Rust | [`engines/cartesian-cli`](../engines/cartesian-cli) | Command-line program that links Rust and C++ and calls Lean; benchmarks |
@@ -36,12 +36,13 @@ flowchart TD
     ST -->|"child process"| INF["implicate_infer"]
     INF --> RT
     PV["Inductive prover (Python)"] -->|"JSON lines on pipes"| LS["axioma-prover (Lean)"]
+    PV -->|"complete proof scripts, files"| FC["Final check: lean, leanchecker, ProofAudit.lean"]
 ```
 
 There are four kinds of boundary.
 
 1. **Shared memory between Rust and C++.** A tape is passed as a view of two arrays (section 3). Nothing is copied or converted.
-2. **Text to Lean.** Certificates go to the standard input of `axioma-check` (section 5). The prover sends one JSON object per line to its own Lean process.
+2. **Text to Lean.** Certificates go to the standard input of `axioma-check` (section 5). The prover sends one JSON object per line to its own Lean process, and proof files to the final check (section 8).
 3. **Files between Python and C++.** Trained weights are stored in `.ctsn` files (section 6).
 4. **HTTP between browser and server**, on the loopback interface only (section 7).
 
@@ -177,45 +178,80 @@ There is no safetensors reader and no half-precision mode.
 - Decoding of sketches was tested with untrained weights only.
 - The server binds to a loopback address, checks `Host`, `Origin` and `Sec-Fetch-Site`, accepts JSON bodies up to 1 MiB, runs at most four jobs at a time and limits their duration. It has no authentication and is not meant for a network. See [SECURITY.md](../SECURITY.md).
 
-## 8. Build system
+## 8. Inductive prover
+
+The prover (`research-ai/cartesian_ai/prover/`) searches in Python and lets Lean decide. The method is described in [METHODS.md, section 17](METHODS.md#17-inductive-prover-phase-7).
+
+| Part | File | Role | Trusted |
+|---|---|---|---|
+| Terms, actions, search | `terms.py`, `engine.py`, `search.py` | works on a first-order copy of the goal and proposes complete proofs | no |
+| Guidance | `policy.py`, `encode.py`, `net.py` | simple policies, linear model, network | no |
+| Proof script | `render.py` | writes theories and proofs as Lean text | no |
+| Proof server `axioma-prover` | `engines/axioma/Prover/Server.lean`, `engines/axioma/ProverMain.lean`; client `lean_server.py` | checks scripts during a run without starting Lean each time; also runs Lean's own automation for comparison | no |
+| Final check | `prover_check.py` | text filter, compilation with stock Lean against the registered statements, kernel replay with `leanchecker`, a sample with `lake check --paranoid` | yes |
+| Audit of the compiled proofs | `engines/axioma/ProofAudit.lean` | exact statement, axioms, no foreign declaration; reads the modules as data | yes |
+| Protocol and test theorems | `benchmarks/prover_v1/` | registered before training; hashes are compared before every test | the statements are |
+
+The server answers one JSON object per line with one line. Its commands are `hello` (the text that every theory may use), `load` and `drop` (a theory), `check` (a script against a statement), `auto` (one method of Lean's automation with a time limit) and `quit`. It keeps at most 16 theories in memory. A client that gets no answer in time kills the process and starts another one; such a script counts as neither accepted nor refused.
+
+`python3 -m cartesian_ai.prover.pipeline` runs the experiment in nine stages: build, calibrate, data, train, tune, freeze, test, check, report. It stops after `data` until a newly written protocol is committed.
+
+`axioma-prover` is not a default target of `lake build`; `lake build Prover axioma-prover` builds it. Nothing in `Axioma` or `Main` imports it.
+
+## 9. Build system
 
 | Part | Tool | Command | Output |
 |---|---|---|---|
 | C++ | CMake 3.22 or later, compiler with C++23 | `cmake -S . -B build && cmake --build build` | `build/engines/...`, `build/studio/native/implicate_infer` |
 | Rust | Cargo, edition 2024 | `cargo build --release --workspace --locked` | `target/release` |
-| Lean | elan; version pinned in `engines/axioma/lean-toolchain` | `lake build` in `engines/axioma` | `engines/axioma/.lake/build/bin/axioma-check` |
+| Lean | elan; version pinned in `engines/axioma/lean-toolchain` | `lake build` in `engines/axioma`; `lake build Prover axioma-prover` for the prover | `axioma-check` and `axioma-prover` in `engines/axioma/.lake/build/bin` |
 | Python | none | | |
 
 - `engines/cartesian-cli/build.rs` compiles the C interfaces of Applicate and Spissitude with `CXX` (default `g++`) and links them into the driver. CMake is not needed for this.
 - CMake options: `CARTESIAN_BUILD_TESTS` (on by default), `CARTESIAN_WERROR`, `CARTESIAN_SANITIZE` (for example `address,undefined`), and `CARTESIAN_IMPLICATE_SANITIZE` for the runtime alone.
 - `scripts/package_workstation.sh` builds an archive with the programs, the page and the server for Linux. It needs Python 3.10 or later and a C library at least as new as that of the build machine. `scripts/smoke_test_bundle.sh` runs the archive with the source tree hidden.
 
-## 9. Tests and continuous integration
+## 10. Tests and continuous integration
 
 | What | Where | Command |
 |---|---|---|
 | C++ suites (11 programs) | `engines/*/src/test_*.cpp` | `ctest --test-dir build` |
 | Rust unit and integration tests | `engines/*/src`, `engines/ordinate/tests`, `engines/cartesian-cli/tests` | `cargo test --workspace` |
 | Lean: sources, build, kernel replay, axioms, checker | `engines/axioma`, `engines/axioma/tests` | `scripts/verify_lean.sh` |
+| Prover: engine, rendering, server, final check, attempts to cheat, benchmark, leakage audit | `research-ai/tests/test_prover_*.py` | the Python command below; tests that need Lean are skipped without it; with `CARTESIAN_REQUIRE_LEAN=1` they fail instead |
 | Python | `research-ai/tests` | `python3 -m unittest discover -s research-ai/tests -t research-ai` |
 | Studio | `studio/tests` | `python3 -m unittest discover -s studio/tests`; `node --test studio/tests/test_app.cjs`; `node studio/tests/test_ui.cjs` (needs Playwright) |
 | Programs that compare result files, check the ledger and the export, and draw the figures | `scripts/test_*.py` | `python3 scripts/test_check_claims.py`, likewise for `test_compare_results.py`, `test_check_export.py`, `test_reproduce_paper.py` and `test_generate_figures.py` |
 
-[`ci.yml`](../.github/workflows/ci.yml) defines nine jobs. It runs on pushes and pull requests to `main` and on request.
+**Scope of `scripts/verify_lean.sh`.** Five stages, all of which must pass:
+
+| Stage | What it covers |
+|---|---|
+| sources | no `sorry`, `admit`, `native_decide` or axiom declaration in any of the 21 Lean files, including the proof server and both audit programs; every module of `Axioma` and `Prover` is imported by its root |
+| build | `Axioma`, `axioma-check`, `Prover` and `axioma-prover` build without warnings, and `ProofAudit.lean` compiles |
+| kernel | `leanchecker` replays the 19 compiled modules, those of the proof server included |
+| axioms | `AxiomAudit.lean` examines every constant of `Axioma` and `Main`: 222 theorems, of which 23 use no axiom and none uses one beyond the three standard axioms. The proof server has no theorems and is left out |
+| checker | acceptance tests of `axioma-check` |
+
+The script does not check the proofs that the inductive prover finds. That is done by `prover_check.py` in each run.
+
+[`ci.yml`](../.github/workflows/ci.yml) defines nine jobs; one of them runs twice, with different sanitizers, so GitHub shows ten. It runs on pushes and pull requests to `main` and on request.
 
 | Job | Content |
 |---|---|
 | `cpp23-physics` | C++ build with warnings as errors, all C++ suites, loading of a `.ctsn` file written by Python |
 | `cpp23-sanitizers` | All C++ suites with the address and undefined-behaviour sanitizers; the runtime suite with the thread sanitizer |
-| `lean4-axioma` | `scripts/verify_lean.sh` and its self-test, which injects defects and requires that they are found |
+| `lean4-axioma` | `scripts/verify_lean.sh` and its self-test, which injects defects and requires that they are found; the proof server; all prover tests with Lean, including proofs that try to cheat |
 | `rust-polyglot` | Rust tests with C++ and Lean, the driver, validation of shader source with naga |
 | `python-implicate` | Python tests with the standard library only; constant refinement compared with the published files; ledger, figures, and quoted numbers and withdrawn statements in all texts |
-| `python-torch` | Python tests with PyTorch on the CPU |
+| `python-torch` | Python tests with PyTorch on the CPU; the whole prover pipeline with a tiny network and corpus of its own (`--profile ci`), which makes no claim and must pass G0 and G1 |
 | `studio-and-bundle` | Archive built and run with the source tree hidden; Studio tests including a browser |
 | `reproduce-paper` | Benchmarks run again and compared with the published result files |
 | `reproduce-models` | The same with the programs that need PyTorch; only on request |
 
-## 10. What has to be trusted
+No job repeats the registered prover experiment.
+
+## 11. What has to be trusted
 
 A guarantee holds only if everything in its row is correct.
 
@@ -228,6 +264,6 @@ A guarantee holds only if everything in its row is correct.
 | Accuracy of the solvers | Comparison with analytic or manufactured solutions | The compared cases are representative of the use |
 | Decoded expressions are syntactically valid | Grammar mask in the decoder | The mask code; holds for untrained models too and says nothing about correctness |
 | Results of the neural models | Evaluation on withheld records, or, for the released models, published files that mostly describe training records | The synthetic generators, the split code and the reported commit |
-| A theorem counted as proved by the inductive prover | Lean kernel on a complete proof script; statement compared with the frozen one | Lean kernel, `leanchecker`, `ProofAudit.lean`, and that the frozen statements mean what is claimed. The Python search is not trusted |
+| A theorem counted as proved by the inductive prover | Lean kernel on a complete proof script; statement compared with the registered one | Lean kernel and compiler, `leanchecker`, `prover_check.py`, `ProofAudit.lean`, and that the registered statements mean what is claimed. The Python search, the network and the proof server are not trusted |
 
 Generated by untrusted search and then checked: rewrite certificates and proofs of the inductive prover. Everything else is ordinary tested code.
