@@ -1,99 +1,140 @@
-# Axis 6: `Implicate`, a neuro-symbolic model for expressions and physical laws
+# Implicate: neural symbolic regression, and an inductive prover
 
-`Implicate` (`CartesiaNet`) is a transformer that maps numeric points and a 64x64 raster to a symbolic expression in prefix form. It is trained from random initialization on synthetic data generated in this directory. Datasets, checkpoints and reports live in a vault, either `./local_vault` or a Google Drive folder.
+`Implicate` is a transformer (`CartesiaNet`) that maps 64 numeric points and a 64×64 image to one symbolic expression: a function, an implicit curve, a derivative, a partial differential equation or a Hamiltonian. It starts from random weights and is trained on synthetic data generated in this directory. The directory also holds the prover for inductive theorems (Phase 7 of the roadmap).
 
-## Components
+**What it can and cannot do.** In our tests the network recognizes structures that occur in its training data. For known physical laws it is as good as, and not better than, fitting every known law and choosing the best. It did not produce a physical law of a new structure as its first answer. All data are synthetic. Details are in [docs/RESULTS.md](../docs/RESULTS.md#learning-implicate) and [docs/LIMITATIONS.md](../docs/LIMITATIONS.md#learning-implicate).
+
+- [MODEL_CARDS.md](MODEL_CARDS.md): every trained model, its scores and known defects
+- [DATASHEETS.md](DATASHEETS.md): every training corpus and its known defects
+- [docs/METHODS.md](../docs/METHODS.md#14-neural-symbolic-regression): network, data, metrics and baselines
+
+Datasets, checkpoints and reports are kept in a *vault*, a folder outside git: `./local_vault`, any directory given with `--vault-root`, or a Google Drive folder ([docs/DRIVE_VAULT.md](../docs/DRIVE_VAULT.md)).
+
+## Requirements
+
+Python 3.10 or later. The tokenizer, the data generators, the exporter and the refinement benchmarks run with the standard library. Training and evaluation need NumPy and PyTorch. The Lean programs need the build of [`engines/axioma`](../engines/axioma), the C++ bridge a C++23 compiler.
+
+## Files in `cartesian_ai/`
 
 | File | Purpose |
 |---|---|
-| `cartesian_ai/tokenizer.py` | 292 tokens; numbers use sign, two mantissa tokens and an exponent. A stack mask allows only syntactically valid prefix expressions during decoding, so 100% syntactic validity is a property of the mask, not of the trained model. |
-| `cartesian_ai/model_spec.py` | Point encoder, raster encoder and autoregressive decoder. `num_numeric_dims` is 2 for `(x, y)` and 3 for `(x, t, u)` or `(t, q, p)`. |
-| `cartesian_ai/data_factory.py` | Explicit functions, implicit curves and derivatives. |
-| `cartesian_ai/physics_data.py` | Physics corpus v1: 16 PDE and Hamiltonian systems with identifiable coefficients. Use this for new runs. |
-| `cartesian_ai/pde_data.py` | Physics corpus v0, frozen so that the released checkpoints can be re-scored. See the defect below. |
-| `cartesian_ai/canonical.py`, `splits.py` | Normal form of targets and the split by hash of that normal form. |
-| `cartesian_ai/train.py` | Trainer with atomic checkpoints, exact resume and a guard against held-out records. |
-| `cartesian_ai/evaluate.py`, `scoring.py`, `identification.py` | Held-out evaluation, metrics, constant refinement and classical baselines. |
-| `cartesian_ai/structure_search.py` | Enumerative structure search, no network. |
-| `cartesian_ai/eval_closed_loop.py`, `feynman_bench.py` | Constant refinement starting from the **true** structure. |
-| `cartesian_ai/export_native.py`, `native_bridge.py` | `.ctsn` export and the C++ bridge. |
-
-## Known limits of the released checkpoints (v0, v1, v2, physics-45m)
-
-- **Heat and wave coefficients could not be learned.** Corpus v0 scaled the time window with the coefficient and gave the model no time axis, so records with different labels had byte-identical inputs (heat with D >= 0.25, and every wave record).
-- **Their validation split shares targets with training.** Records were shuffled and cut at 10%. The physics-45m corpus, for example, has 40 distinct skeletons in 200,000 records, so validation measures interpolation of constants in known templates.
-- **Most records scored in the published evaluation were training records.** The notebooks and the earlier `eval_neural_plus_lm.py` sampled whole shards. For physics-45m, 55 of the 66 beam-evaluation records and 54 of the 64 ablation records belong to the training part of the split.
-- The 24/24 (SR-Bench) and 30/30 (Feynman) figures are constant refinement from the true structure. They involve no network and no search.
-
-`evaluate.py` can re-score these checkpoints fairly: it regenerates the original corpus from its seeds, checks it against published records, and scores validation records only.
+| `tokenizer.py` | <!--claim tokenizer.vocabulary-->292<!--/claim--> tokens; a number is a sign, two mantissa tokens and an exponent. A mask allows only well-formed prefix expressions during decoding, so 100 % validity is a property of the mask and not of a trained model. |
+| `model_spec.py` | Encoder for points, encoder for the image, autoregressive decoder. `num_numeric_dims` is 2 for (x, y) and 3 for (x, t, u) or (t, q, p). |
+| `data_factory.py` | Generator of functions, implicit curves and derivatives |
+| `physics_data.py` | Physics corpus v1: 16 systems whose coefficients can be identified from the input, and composite laws. Use this for new runs. |
+| `pde_data.py` | Physics corpus v0, frozen. It has a known defect and is kept only to score the released models. |
+| `canonical.py`, `splits.py` | Normal form of targets; split by the hash of that form |
+| `train.py` | Trainer with atomic checkpoints, exact resume, and a check that refuses held-out records |
+| `evaluate.py`, `scoring.py`, `identification.py` | Held-out evaluation, metrics, refinement of constants, baselines |
+| `reranking.py` | Beam search over structures; selection by an information criterion; tuning of its rules on validation records |
+| `prereg.py` | Gates written before a training run and judged once afterwards |
+| `structure_search.py` | Enumerative search without a network |
+| `eval_closed_loop.py`, `feynman_bench.py` | Refinement of constants from the **true** structure; `feynman_bench.py --mode search` searches for the structure |
+| `bench_ai.py` | Grammar mask and tokenizer |
+| `export_native.py`, `native_bridge.py` | Export to `.ctsn`, the file format of the C++ runtime; access to the C++ engines from Python |
+| `lean_proof_factory.py`, `lean_prover_bench.py` | Tests of the Lean checker with generated rewrite chains and with hand-written proofs. Neither involves a model. |
+| `drive_vault.py`, `pull_l4_results.py` | Vault layout; import of results from notebook runs |
+| `eval_neural_plus_lm.py` | Earlier evaluation of the released models on functions, curves and derivatives |
 
 ## Workflow
+
+`VAULT` is a directory of your choice. These are the commands of the CPU reference run. The model has <!--claim cpu_model.parameters-->672,576<!--/claim--> parameters; training took about ten minutes on one core.
 
 ```bash
 # 1. Data
 python3 research-ai/cartesian_ai/physics_data.py --dataset-id physics_v1_cpu --num-samples 24000 --shard-size 2000 --seed 41 --vault-root VAULT
 python3 research-ai/cartesian_ai/data_factory.py --dataset-id math_v1_cpu --num-samples 12000 --shard-size 2000 --seed 42 --disambiguate-tasks --vault-root VAULT
 
-# 2. Training; rerun the same command after an interruption to continue exactly
+# 2. Training; the same command continues an interrupted run exactly
 python3 research-ai/cartesian_ai/train.py --config research-ai/configs/implicate_v3_cpu_small.yaml --run-name cpu_small --vault-root VAULT
 
-# 3. Held-out evaluation with baselines and 95% intervals
+# 3. Choose the decoding rules on validation records
+python3 research-ai/cartesian_ai/reranking.py --checkpoint VAULT/runs/cpu_small/checkpoints/best.pt --vault-root VAULT --per-type 40 --out selection.json
+
+# 4. Score held-out records, with baselines and 95 % intervals
 python3 research-ai/cartesian_ai/evaluate.py --checkpoint VAULT/runs/cpu_small/checkpoints/best.pt --vault-root VAULT \
-    --sr-bench benchmarks/cartesian_sr_bench.json --out report.json
+    --selection selection.json --sr-bench benchmarks/cartesian_sr_bench.json --out report.json --rows-out rows.jsonl
 
-# Re-score a released checkpoint on its original validation split
-python3 research-ai/cartesian_ai/evaluate.py --checkpoint best.pt --vault-root VAULT --legacy-preset physics-45m --out report.json
-
-# Structure search without a network
-python3 research-ai/cartesian_ai/feynman_bench.py --mode search
+# 5. Compare the C++ runtime with PyTorch on this model
+python3 research-ai/tests/test_native_parity.py --measure --checkpoint VAULT/runs/cpu_small/checkpoints/best.pt --prompts 1000 --decode 60
 ```
 
-`configs/implicate_v3_physics_identifiable.yaml` is the 46.3M-parameter configuration for the new corpus. It has not been trained.
+`scripts/reproduce_paper.sh --with-models` runs steps 1, 2 and 4 without `--selection`, that is with the default beam search, and compares the counts with the published file.
+
+To score a released checkpoint on its original validation records, which are regenerated from their seeds and compared with published records first:
+
+```bash
+python3 research-ai/cartesian_ai/evaluate.py --checkpoint best.pt --vault-root VAULT --legacy-preset physics-45m --out report.json
+```
 
 ## Physics corpus v1
 
-Fields: heat, heat with decay, advection-diffusion, wave, Klein-Gordon, damped wave, Burgers, KdV, Fisher-KPP, Allen-Cahn. Trajectories: harmonic, Duffing, double well, pendulum, pendulum with spring, radial Kepler. Coupled oscillators are not included, because one trajectory needs five input columns.
+**Fields:** heat, heat with decay, advection–diffusion, wave, Klein–Gordon, damped wave, Burgers, Korteweg–de Vries, Fisher–KPP, Allen–Cahn. **Trajectories:** harmonic oscillator, Duffing, double well, pendulum, pendulum with a spring, radial Kepler. **Composite laws** (optional): one to three terms with random coefficients. Coupled oscillators are not included, because one trajectory would need five input columns.
 
-The space-time window is fixed per system and part of the input. Targets are full equations, so `u_t` and `u_tt` laws differ. Each record carries observation noise of 0, 0.5, 1 or 3% of the standard deviation. A record is accepted only if weak-form least squares recovers its coefficients within 5% from the noise-free network input.
+The window in space and time is fixed for each system and is part of the input. Targets are full equations. Each record carries noise of 0, 0.5, 1 or 3 % of the standard deviation. A record is accepted only if least squares on the noise-free network input recovers its coefficients within 5 %.
 
-## Held-out tiers
+## Held-out sets
 
-| Tier | Withheld from training | Default |
+| Set | Withheld from training | Default |
 |---|---|---|
-| `test_unseen_constants` | this set of constants | 5% of targets by hash |
-| `test_unseen_skeleton` | the skeleton | Klein-Gordon, pendulum with spring, and 8% of skeletons by hash |
-| `test_unseen_family` | the generating family | KdV, radial Kepler, lemniscate, derivatives of logarithms |
+| `test_unseen_constants` | this set of constants | 5 % of targets, by hash |
+| `test_unseen_skeleton` | the structure | Klein–Gordon, pendulum with a spring, and 8 % of structures by hash |
+| `test_unseen_family` | the generating family | Korteweg–de Vries, radial Kepler, lemniscate, derivatives of logarithms |
 
-`train.py` re-derives the tier of every record before training and stores the split, with the hashes of all training targets, in the checkpoint. `evaluate.py` refuses to score a target found among them.
+`train.py` derives the set of every record again before training and stores the split, with the hashes of all training targets, in the checkpoint. `evaluate.py` refuses to score a target found among them.
 
-## Reference run of the pipeline (small CPU model)
+## Result of the CPU reference run
 
-The commands under Workflow were run once, with the 672,576-parameter `implicate_v3_cpu_small` model trained for 3,000 steps on 23,794 records. The run was stopped at step 84 and resumed. It checks the pipeline and is not a competitive result. Evaluation used beam 3 and at most 40 records per tier and sample type, with data at all four noise levels. "Recovered" means that the skeleton is right and the refitted law has R² >= 0.999 against the true one (for curves, distance <= 1e-3).
+Records recovered with the default beam search: the structure is right, and the refitted law agrees with the true one (R² ≥ 0.999; for curves, a distance of at most 10⁻³).
 
-| Tier | Method | Exact | Skeleton | Recovered |
-|---|---|---|---|---|
-| Unseen constants | model | 0/600 | 486/600 | 449/600 |
-| | nearest neighbour | 0/600 | 399/600 | 372/600 |
-| | constant guess | 0/600 | 147/600 | 121/600 |
-| | sparse regression (physics only) | 55/480 | 431/480 | 429/480 |
-| Unseen skeleton | model | 0/200 | 0/200 | 0/200 |
-| | sparse regression (physics only) | 10/80 | 52/80 | 52/80 |
-| Unseen family | model | 0/160 | 0/160 | 0/160 |
-| | sparse regression (physics only) | 8/80 | 73/80 | 72/80 |
+| Held out | Network | Nearest training record | Sparse regression, physics only |
+|---|---|---|---|
+| constants | <!--claim cpu_model.unseen_constants.model.recovered-->450/600<!--/claim--> | <!--claim cpu_model.unseen_constants.nearest_neighbour.recovered-->372/600<!--/claim--> | <!--claim cpu_model.unseen_constants.sparse_regression.recovered-->429/480<!--/claim--> |
+| structures | <!--claim cpu_model.unseen_skeleton.model.recovered-->0/200<!--/claim--> | <!--claim cpu_model.unseen_skeleton.nearest_neighbour.recovered-->0/200<!--/claim--> | <!--claim cpu_model.unseen_skeleton.sparse_regression.recovered-->52/80<!--/claim--> |
+| families | <!--claim cpu_model.unseen_family.model.recovered-->0/160<!--/claim--> | <!--claim cpu_model.unseen_family.nearest_neighbour.recovered-->0/160<!--/claim--> | <!--claim cpu_model.unseen_family.sparse_regression.recovered-->72/80<!--/claim--> |
 
-- A second training from the same seed, without interruption and with regenerated data, gave 489/600 skeletons and 450/600 recovered. The weights differ from the first run: a resumed run is bit-identical only on the same software, hardware and thread count.
-- The network did not predict the right skeleton for any record whose skeleton was withheld from training.
-- Before refinement, the median relative error of its constants was 17% (nearest neighbour 19%). The accuracy after refinement comes from least squares, not from the network.
-- The network confuses nested laws. It gave the right skeleton for 0 of 40 heat records and 4 of 40 wave records, because it adds a decay, advection or damping term. The refitted extra coefficient is then close to zero, but this does not count as recovery.
-- Sparse regression uses a term library that contains every term of the generators. Over all physics records it does better than the network in every tier (429 against 373 of 480 for unseen constants). The network does better on Duffing (34 against 16 of 40) and the double well (31 against 18 of 40).
-- On Cartesian-SR-Bench, from observations only, the network recovered 6 of 24 problems. One of the 24 targets was in its training set.
+No expression was exact, constants included: <!--claim cpu_model.unseen_constants.model.exact-->0/600<!--/claim-->. The default beam search confuses the heat and wave equations with larger laws. The rules of step 3 repair this: with them the network recovers 560 of 600 records with new constants, among them 459 of 480 physics records. A list of all 11 physical structures in the training data, fitted without a network, recovers 461 (`benchmarks/results/implicate_cpu_reference.json`). A second seed, runs with composite laws and the behaviour on unseen structures are in [docs/RESULTS.md](../docs/RESULTS.md#unseen-structures).
 
-`feynman_bench.py --mode search`, without a network, found the structure of 28 of 30 formulas from clean data and 25 of 30 at 1% noise. Its candidate family was designed with these formulas in view.
+## Released checkpoints
+
+The weights of v0, v1, v2 (35.3 million parameters) and physics-45m (46.3 million) are in the Drive vault, not in git. Their published scores are not held-out scores: <!--claim baseline45m.in_training-->55/66<!--/claim--> records of the physics-45m evaluation were training records. Heat and wave coefficients could not be learned from their corpus. See [MODEL_CARDS.md](MODEL_CARDS.md) before using them.
+
+## Configurations
+
+| File in `configs/` | Use |
+|---|---|
+| `implicate_v3_cpu_small.yaml`, `implicate_v3_cpu_composite.yaml` | CPU reference runs |
+| `implicate_v3_physics_identifiable.yaml` | 46.3 million parameters on the corrected corpus; **not trained** |
+| `implicate_v0_nano.yaml`, `implicate_v0_l4.yaml`, `implicate_v1_l4_regularized.yaml`, `implicate_v2_l4_disambiguated.yaml`, `implicate_v1_physics_45m.yaml` | earlier configurations; the last four belong to the released checkpoints |
+
+## Notebooks
+
+| Notebook in `notebooks/` | State |
+|---|---|
+| `00_cartesian_colab_bootstrap.ipynb` | creates the vault |
+| `01_train_implicate_nano.ipynb` | small training run on functions and curves |
+| `02` to `06` | historical record of the released runs; they refuse to run unless `LEGACY = True` |
+| `08_l4_inductive_prover.ipynb` | training of the inductive prover on a GPU; **not yet run** |
+| `09_rescore_released_checkpoints.ipynb` | held-out scores of the released checkpoints; needs their weights; **not yet run on them** |
+| `10_l4_physics_identifiable_v3.ipynb` | training on the corrected corpus with gates registered beforehand; tested without a GPU in dry mode, **not yet run** |
+
+## Inductive prover
+
+`cartesian_ai/prover/` searches for proofs of equations about recursive functions on numbers, truth values, lists and trees. A small network, trained from random weights, ranks induction, case analysis, unfolding and rewriting steps; Lean checks every finished proof. The question is whether the network does better than five symbolic policies with the same actions and the same number of steps. The gates and test theorems are registered before the training.
+
+```bash
+cd research-ai
+python3 -m cartesian_ai.prover.pipeline --profile cpu --out RUN_DIR
+```
+
+Method: [docs/METHODS.md](../docs/METHODS.md#17-inductive-prover-phase-7). Gates and result: [docs/RESULTS.md](../docs/RESULTS.md#inductive-prover).
+
+Result: PENDING-PROVER-RESULT
 
 ## Tests
 
 ```bash
-python3 -m unittest discover -s research-ai -p 'test_*.py'
+python3 -m unittest discover -s research-ai/tests -t research-ai
 ```
 
-Tests that need PyTorch or NumPy are skipped when these are missing.
+Tests that need NumPy or PyTorch are skipped if these are missing. `CARTESIAN_RUN_NOTEBOOKS=1` adds dry runs of notebooks 00, 09 and 10.
