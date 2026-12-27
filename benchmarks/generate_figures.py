@@ -594,10 +594,10 @@ SYSTEMS = [
 
 def fig5(r: Results, f: Figure) -> Caption:
     runs = [
-        ("l4_training_snapshot.json", "20k records, 35M", PURPLE, "1.5 2"),
-        ("l4_v1_200k_snapshot.json", "200k, 35M", ORANGE, "5 2.5"),
-        ("l4_v2_300k_snapshot.json", "300k, 35M", GREEN, "8 2 2 2"),
-        ("l4_physics_45m_snapshot.json", "200k mostly physics, 46M", BLUE, ""),
+        ("l4_training_snapshot.json", "20k records, 35M", PURPLE, "1.5 2", "circle"),
+        ("l4_v1_200k_snapshot.json", "200k, 35M", ORANGE, "5 2.5", "square"),
+        ("l4_v2_300k_snapshot.json", "300k, 35M", GREEN, "8 2 2 2", "diamond"),
+        ("l4_physics_45m_snapshot.json", "200k mostly physics, 46M", BLUE, "", "up"),
     ]
     f.title(6, 14, "a", "Loss on the random validation split")
     ax = Axes(f, 42, 64, 176, 138, (0, 31000), (0.2, 2.0), False, True)
@@ -605,22 +605,25 @@ def fig5(r: Results, f: Figure) -> Caption:
     ax.xticks([(v, f"{v // 1000}") for v in (0, 10000, 20000, 30000)], "training steps / 1000")
     ax.frame()
     best = []
-    for i, (name, label, color, dash) in enumerate(runs):
+    for i, (name, label, color, dash, marker) in enumerate(runs):
         snap = r(name)
         # Some runs were not logged throughout.  Only consecutive evaluations are joined.
         logged = [(h["step"], h["val_loss"]) for h in snap["history"]]
-        part = logged[:1]
+        part, alone, joined = logged[:1], False, False
         for a, b in zip(logged, logged[1:] + [(math.inf, 0.0)]):
             if b[0] - a[0] <= 1000:
                 part.append(b)
                 continue
             if len(part) > 1:
                 ax.series(part, color, "", dash)
+                joined = True
             else:
-                f.marker(*ax.at(*part[0]), "square", color, False)
+                f.marker(*ax.at(*part[0]), marker, color, False)
+                alone = True
             part = [b]
         best.append((label, snap["latest_run_state"]["best_val_loss"], snap["latest_run_state"]["last_metrics"]["val_loss"]))
-        f.legend(42, 26 + 9.5 * i, [{"label": label + " parameters", "color": color, "line": True, "dash": dash}])
+        f.legend(42, 26 + 9.5 * i, [{"label": label + " parameters", "color": color, "line": joined, "dash": dash,
+                                        "kind": marker if alone else "", "filled": False}])
 
     report = r("l4_physics_45m_eval_report.json")["physics_and_math_beam_eval"]
     base = r.optional("l4_physics_45m_baselines.json")
@@ -676,7 +679,7 @@ def fig5(r: Results, f: Figure) -> Caption:
         "caption": (
             "(a) Validation loss of four training runs on an NVIDIA L4 GPU; one run each, so no spread is shown. The validation records are a random 10 % of each corpus, and many share their "
             "target with a training record, so the curves compare fits to four different corpora and not generalization. "
-            "Only consecutive logged evaluations are joined; single squares are isolated evaluations (the 200k run was not logged between steps 13,500 and 25,000, and of the 300k run only the last evaluation is recorded). Lowest and last values: "
+            "Only consecutive logged evaluations are joined; single markers are isolated evaluations (the 200k run was not logged between steps 13,500 and 25,000, and of the 300k run only the last evaluation is recorded). Lowest and last values: "
             + "; ".join(f"{label}: {b:.3f} and {last:.3f}" for label, b, last in best) + ". " + text
         ),
         "alt": "Validation loss against training steps for four runs, and token overlap with exact-match counts by system for the model and two baselines without a network.",
