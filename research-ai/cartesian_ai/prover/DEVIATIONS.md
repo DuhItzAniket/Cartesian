@@ -111,6 +111,7 @@ Settings were compared on separately drawn theories of the validation side, with
 | 300 | size 8, 6,000 terms | 0.567 | 0.793 | 0.34 |
 | 300 | size 9, 3,000 terms | 0.550 | 0.797 | 0.32 |
 | 300 | **size 9, 6,000 terms** | 0.487 | 0.733 | 0.31 |
+| 300 | size 9, 12,000 terms | 0.487 | 0.743 | 0.33 |
 | 160 | size 7, 3,000 terms (specified) | 0.581 | 0.775 | 0.34 |
 | 160 | size 9, 12,000 terms | 0.469 | 0.719 | 0.26 |
 | 160 | bodies of 8 nodes | 0.556 | 0.806 | 0.38 |
