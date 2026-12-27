@@ -11,7 +11,10 @@ C++ suite, which compares with the PyTorch logits stored in `engines/implicate-r
 
     python -m unittest discover -s research-ai/tests -p 'test_native_parity.py' -v
     python research-ai/tests/test_native_parity.py --measure --train-steps 600 --prompts 1000
+    python research-ai/tests/test_native_parity.py --measure --checkpoint best.pt --prompts 1000 --out parity.json
     python research-ai/tests/test_native_parity.py --write-reference
+
+With `--checkpoint` the weights of a training run are compared, and the exit status is 1 if the FP32 gate fails.
 
 `CARTESIAN_IMPLICATE_RT_BIN` names an existing `test_implicate_rt`; otherwise it is compiled.
 """
@@ -140,6 +143,30 @@ def make_records(count: int, seed: int) -> List[Prompt]:
         points = np.asarray(rec["points"], dtype=np.float32)
         raster = data_factory.decode_raster_numpy(rec["raster_u8_b64"])
         out.append((points, raster, list(rec["token_ids"])))
+    return out
+
+
+def make_records_for(cfg: Any, count: int, seed: int) -> List[Prompt]:
+    """Prompts for a trained checkpoint: half symbolic, half physics, with the number of columns it expects."""
+    from cartesian_ai import physics_data
+    from cartesian_ai.evaluate import fresh_legacy_records
+    from cartesian_ai.train import adapt_points
+
+    tokenizer, rng = CartesianMathTokenizer(), random.Random(seed)
+    half = count // 2
+    if cfg.num_numeric_dims == 3:
+        systems = physics_data.PHYSICS_SYSTEMS_V1
+        physics = [physics_data.generate_physics_sample(i, rng, tokenizer, systems[i % len(systems)], 0.01) for i in range(half)]
+    else:
+        legacy = [r for r in fresh_legacy_records("physics-45m", seed, math.ceil(half / 6)) if r["sample_type"] not in
+                  ("explicit_1d", "implicit_2d", "symbolic_diff")]
+        physics = rng.sample(legacy, half)
+    out = make_records(count - half, seed)
+    out += [(np.asarray(r["points"], dtype=np.float32), data_factory.decode_raster_numpy(r["raster_u8_b64"]),
+             list(r["token_ids"])) for r in physics]
+    out = [(np.asarray(adapt_points(p.tolist(), cfg.num_numeric_dims), dtype=np.float32), r, t[: cfg.max_seq_len])
+           for p, r, t in out]
+    rng.shuffle(out)
     return out
 
 
@@ -594,6 +621,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--train-records", type=int, default=1500)
     parser.add_argument("--prompts", type=int, default=NUM_GATE_PROMPTS)
     parser.add_argument("--decode", type=int, default=60, help="Prompts for greedy decoding; a third of them for beam search.")
+    parser.add_argument("--checkpoint", type=Path, default=None, help="Measure this train.py checkpoint instead of a new model.")
+    parser.add_argument("--threads", type=int, default=1, help="PyTorch threads.")
+    parser.add_argument("--out", type=Path, default=None, help="Also write the JSON here.")
     parser.add_argument("--save", type=Path, default=None, help="Keep the exported .ctsn file here.")
     for flag, default in (("d-model", 64), ("n-heads", 4), ("enc-layers", 2), ("dec-layers", 2), ("d-ff", 192),
                           ("max-seq-len", 64)):
@@ -605,22 +635,39 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         parser.error(f"unknown arguments: {rest}")
     if _SKIP_REASON is not None and not (args.write_reference and torch is not None):
         parser.exit(1, _SKIP_REASON + "\n")
-    torch.set_num_threads(1)
+    torch.set_num_threads(args.threads)
     if args.write_reference:
         _REFERENCE_PATH.write_text(render_reference(compute_reference()), encoding="utf-8")
         print(f"Wrote {_REFERENCE_PATH}")
     if args.measure:
         with tempfile.TemporaryDirectory(prefix="cartesian_native_parity_") as tmp:
             work_dir = Path(tmp)
-            model = make_model(
-                args.train_steps, train_records=args.train_records, d_model=args.d_model, n_heads=args.n_heads,
-                enc_layers=args.enc_layers, dec_layers=args.dec_layers, d_ff=args.d_ff,
-                max_seq_len=args.max_seq_len,
-            )
+            if args.checkpoint is not None:
+                from cartesian_ai.evaluate import load_model
+
+                model, model_cfg, _ = load_model(args.checkpoint, torch.device("cpu"))
+                prompts = make_records_for(model_cfg, args.prompts, 7)
+            else:
+                model = make_model(
+                    args.train_steps, train_records=args.train_records, d_model=args.d_model, n_heads=args.n_heads,
+                    enc_layers=args.enc_layers, dec_layers=args.dec_layers, d_ff=args.d_ff,
+                    max_seq_len=args.max_seq_len,
+                )
+                prompts = make_records(args.prompts, 7)
             binary = build_runtime(work_dir)
-            print(json.dumps(measure(model, "model", make_records(args.prompts, 7), binary, work_dir, args.decode), indent=2))
+            result = measure(model, "model", prompts, binary, work_dir, args.decode)
+            result["fp32_gate"] = {"max_abs_dlogit_below": LOGIT_GATE, "met": result["fp32"]["max_abs_dlogit"] < LOGIT_GATE}
+            if args.checkpoint is not None:
+                result["checkpoint"] = {"file": args.checkpoint.name, "sha256": data_factory.sha256_file(args.checkpoint)}
+            print(json.dumps(result, indent=2))
+            if args.out is not None:
+                args.out.parent.mkdir(parents=True, exist_ok=True)
+                args.out.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
             if args.save is not None:
+                args.save.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(work_dir / "model.ctsn", args.save)
+            if args.checkpoint is not None and not result["fp32_gate"]["met"]:
+                return 1
     return 0
 
 

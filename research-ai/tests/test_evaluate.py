@@ -2,6 +2,7 @@
 
 import contextlib
 import copy
+import dataclasses
 import io
 import json
 import math
@@ -41,7 +42,7 @@ try:
 except ImportError:
     torch = None
 
-from cartesian_ai import eval_neural_plus_lm, evaluate, train  # noqa: E402
+from cartesian_ai import eval_neural_plus_lm, evaluate, reranking, train  # noqa: E402
 
 TOK = CartesianMathTokenizer()
 
@@ -201,6 +202,10 @@ class EvaluateDriverTests(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             train.run_training(copy.deepcopy(TINY), cls.vault, "math,phys", "tiny", eval_every=100)
         cls.ckpt = cls.root / "runs" / "tiny" / "checkpoints" / "latest.pt"
+        # One structure per record: an untrained network writes long expressions that are slow to refit.
+        cls.fast = cls.root / "fast_rules.json"
+        one = reranking.SelectionRule(beam_size=1)
+        cls.fast.write_text(json.dumps({"rules": dataclasses.asdict(reranking.SelectionRules(one, one, one, one, one))}))
 
     @classmethod
     def tearDownClass(cls):
@@ -212,7 +217,7 @@ class EvaluateDriverTests(unittest.TestCase):
         with contextlib.redirect_stdout(text), contextlib.redirect_stderr(text):
             rc = evaluate.main(["--checkpoint", str(ckpt or self.ckpt), "--vault-root", str(self.root), "--beam-size", "1",
                                 "--per-type", "2", "--bootstrap", "100", "--device", "cpu", "--out", str(out),
-                                "--rows-out", str(rows), *argv])
+                                "--rows-out", str(rows), "--selection", str(self.fast), *argv])
         return rc, json.loads(out.read_text()), [json.loads(line) for line in rows.read_text().splitlines()]
 
     def test_scores_only_records_outside_the_training_tier(self):
@@ -230,7 +235,10 @@ class EvaluateDriverTests(unittest.TestCase):
             self.assertEqual(place.tier, row["group"])
             self.assertNotIn(place.target_hash, trained)
         methods = {r["method"] for r in rows}
-        self.assertEqual(methods, {"model", "constant_guess", "nearest_neighbour", "sparse_regression", "true_structure_fit"})
+        self.assertEqual(methods, {
+            "model", "model_selected", "model_recombined", "constant_guess", "nearest_neighbour", "sparse_regression",
+            "sparse_regression_ic", "training_structures_ic", "training_terms_ic",
+            "true_structure_fit"})
         family = report["results"][evaluate.TEST_TIERS[2]]
         self.assertEqual(family["constant_guess"]["overall"]["skeleton_match"]["count"], 0)
 
@@ -244,6 +252,33 @@ class EvaluateDriverTests(unittest.TestCase):
         self.assertEqual((network.first(rec), network.reranked(rec)), (heat, burgers))
         network._last = (rec["id"], [burgers, heat])
         self.assertEqual(network.reranked(rec), burgers)
+
+    def test_rules_are_tuned_on_validation_records_only_and_reach_the_evaluation(self):
+        split = torch.load(self.ckpt, weights_only=False)["split"]
+        cfg, tiers = evaluate.SplitConfig.from_dict(split["config"]), set()
+        records = {r["id"]: r for d in ("math", "phys") for r in iter_dataset_records(self.root / "datasets" / d)}
+        # Beam 1 and 2 only: an untrained network writes long expressions that are slow to refit.
+        with mock.patch.object(scoring, "score_prediction", wraps=scoring.score_prediction) as spy, \
+                mock.patch.object(reranking.TrainingStructures, "add", autospec=True) as listed, \
+                mock.patch.object(reranking, "GRID_BEAM", (1, 2)):
+            report = reranking.tune(self.ckpt, str(self.root), 1, device_name="cpu")
+        for call in spy.call_args_list:
+            tiers.add(evaluate.place_record(records[call.args[0]["id"]], cfg, TOK).tier)
+        self.assertEqual(tiers, {"val"})
+        self.assertEqual({evaluate.place_record(c.args[1], cfg, TOK).tier for c in listed.call_args_list}, {"train"})
+        self.assertEqual(max(g["recovered"] for g in report["grid"]),
+                         report["results"]["model_selected"]["overall"]["recovered"]["count"])
+        path = self.root / "selection.json"
+        report["rules"]["select"].update(beam_size=1, kappa=5.0)
+        path.write_text(json.dumps(report))
+        with mock.patch.object(evaluate, "choose", wraps=evaluate.choose) as chosen:
+            _, scored, _ = self.run_eval("--no-baselines", "--selection", str(path))
+        self.assertEqual({k: v for k, v in scored["selection_rules"].items() if k != "source"}, report["rules"])
+        self.assertEqual({dataclasses.asdict(c.args[2]) == report["rules"]["select"] for c in chosen.call_args_list}, {True})
+        hypotheses = [tuple(h.ids) for c in chosen.call_args_list for h in c.args[1]]
+        self.assertEqual(len(hypotheses), chosen.call_count)
+        # Each record is judged on hypotheses decoded for it, not on those of the previous record.
+        self.assertEqual({c.args[0]["token_ids"][1] == c.args[1][0].ids[1] for c in chosen.call_args_list}, {True})
 
     def test_leaked_target_is_an_error(self):
         ckpt = torch.load(self.ckpt, weights_only=False)
@@ -355,7 +390,9 @@ class EvaluateDriverTests(unittest.TestCase):
         path = self.legacy_checkpoint("l4_physics_v1_200k")
         rc, report, rows = self.run_eval("--legacy-fresh-seed", "991", "--no-baselines", "--per-type", "1", ckpt=path)
         self.assertEqual((rc, set(report["results"])), (0, {evaluate.FRESH}))
-        self.assertEqual(len(rows), 9)
+        self.assertEqual(len([r for r in rows if r["method"] == "model"]), 9)
+        # Records without a time axis cannot be refitted, so nothing can be selected by misfit there.
+        self.assertEqual(len([r for r in rows if r["method"] == "model_selected"]), 6)
         with self.assertRaisesRegex(ValueError, "released training corpus"):
             self.run_eval("--legacy-fresh-seed", "202622", ckpt=path)
 

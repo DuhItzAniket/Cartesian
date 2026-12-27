@@ -1,0 +1,73 @@
+# Datasheets
+
+One section per corpus that a released or reference checkpoint was trained on, and per corpus prepared for new runs. All corpora are synthetic. They contain no personal data, no measurements and no text from other sources. The code that generates them is in `cartesian_ai/` and has the license of the repository.
+
+## Common properties
+
+- **Record.** 64 points, a 64x64 raster (8 bits per pixel), a task token, and the target expression as prefix tokens and as text.
+- **Storage.** Compressed JSON lines in shards, with a `manifest.json` that holds the seed, the generator version and a SHA-256 per shard. Corpora live in the Drive vault, not in git. The seeds below regenerate them; the legacy corpora need NumPy.
+- **Constants** are rounded to the tokenizer's grid (three to four significant digits).
+- **What the corpora are not.** They are not samples of problems that occur in practice. They consist of a small number of templates with random constants, so a score on them describes these templates only.
+
+## Legacy corpora (used by the released checkpoints; do not use for training)
+
+| Corpus | Checkpoint | Mathematics (records, seed) | Physics (records, seed) | Task tokens |
+|---|---|---|---|---|
+| `l4_multitask_v1` | v0 | 15,000, 2026 | 5,000, 2027 | functions and derivatives share one |
+| `l4_multitask_v1_200k` | v1 | 150,000, 202601 | 50,000, 202602 | functions and derivatives share one |
+| `l4_multitask_v2_disambiguated_300k` | v2 | 225,000, 202611 | 75,000, 202612 | separate |
+| `l4_physics_v1_200k` | physics-45m | 80,000, 202621 | 120,000, 202622 | separate |
+
+Mathematics comes from `data_factory.py` (explicit functions, implicit curves, derivatives). Physics comes from `pde_data.py` 0.2: heat, wave, Burgers, harmonic oscillator, anharmonic oscillator, pendulum.
+
+Known defects:
+
+1. **Heat and wave labels are not determined by the input.** The generator scaled the simulated time with the coefficient (0.65/D and 1.6/c) and gave the model no time axis. Heat records with D >= 0.25 and all wave records have identical inputs for different labels. Tests: `LegacyCorpusTests` in `tests/test_physics_data.py`.
+2. **Shared task token** (v0, v1): the input does not say whether the function or its derivative is asked for.
+3. **Few structures, repeated targets.** `l4_physics_v1_200k` has 40 distinct canonical skeletons in 200,000 records. It has 1,651 distinct heat targets, 2,000 wave targets and 951 Burgers targets.
+4. **Random split.** Records were shuffled and cut at 10%, so targets occur on both sides. For `l4_physics_v1_200k`, every heat, wave and Burgers target of the validation part also occurs in training.
+5. Trajectories are stored as (q, p) without time, and there is no observation noise.
+
+`pde_data.py` is frozen so that these corpora can be regenerated for scoring. The regenerated corpora of v0, v1, v2 and physics-45m contain the records whose true expressions were published with the models. `evaluate.py` repeats this check before it uses them.
+
+## Physics corpus v1 (`physics_data.py`)
+
+| Corpus | Records, seed | Used by |
+|---|---|---|
+| `physics_v1_cpu` | 24,000, 41 | CPU reference runs |
+| `physics_v1_200k` | 200,000, 202641 | notebook 10 (not generated yet) |
+
+- **Systems (16, equal shares):** heat, heat with decay, advection-diffusion, wave, Klein-Gordon, damped wave, Burgers, KdV, Fisher-KPP, Allen-Cahn; harmonic, Duffing, double well, pendulum, pendulum with spring, radial Kepler.
+- **Input:** (x, t, u) or (t, q, p) in a fixed space-time window per system. Targets are full equations or Hamiltonians.
+- **Noise:** each record draws 0, 0.5, 1 or 3% of the standard deviation of the observed channel.
+- **Acceptance:** least squares on the noise-free network input must return every coefficient of the label within 5%.
+- **Limits:** one field geometry, 64x64 samples, coefficients from uniform ranges of about one decade, periodic domains except KdV. Coupled systems are missing. For Duffing and the pendulum with spring the coefficients are poorly conditioned at 1% noise (median least-squares error 4 to 8%).
+- **Few structures:** without the held-out ones, training sees 8 distinct PDE skeletons and 3 distinct Hamiltonian skeletons.
+
+## Composite laws (`physics_data.py --systems composite_field,composite_potential`)
+
+| Corpus | Records, seed | Used by |
+|---|---|---|
+| `physics_v1_composite_cpu` | 8,000, 43 (three fields to one potential) | CPU runs with diverse structures |
+| `physics_v1_composite_80k` | 80,000, 202643 | notebook 10 (not generated yet) |
+
+- **Purpose:** to widen the set of structures, because models trained on the 16 named systems did not write a withheld physical structure as their first hypothesis. The CPU runs show that it does not change this; it improves the terms that the network proposes.
+- **Fields:** `u_t = D u_xx` plus 0 to 2 of `u, u^2, u^3, u_x, u u_x`, or `u_tt = c2 u_xx` plus 0 to 2 of `u, u^3, u_x, u_t`, with random coefficients of magnitude 0.25 or more. Sixth-order differences in space, fourth-order Runge-Kutta in time.
+- **Potentials:** 1 to 3 of `q, q^2, q^3, q^4, 1 - cos q` with a confining term.
+- The acceptance check, the noise levels and the split are the same. A composite record that equals a held-out law goes to the test tier, not to training (`test_held_out_structures_stay_held_out`).
+- **Limits:** the vocabulary of terms is the one of the sparse-regression library, so this corpus says nothing about laws with unknown terms. Laws with other terms are out of scope.
+
+## Mathematics corpus for new runs (`data_factory.py --disambiguate-tasks`)
+
+| Corpus | Records, seed | Used by |
+|---|---|---|
+| `math_v1_cpu` | 12,000, 42 | CPU reference runs |
+| `math_v1_200k` | 200,000, 202642 | notebook 10 (not generated yet) |
+
+Equal parts of explicit functions, implicit curves and derivatives. The input has no observation noise. In `math_v1_cpu` the training part has 16 function skeletons, 7 curve skeletons and 9 derivative skeletons, and rare skeletons occur a handful of times.
+
+## Split of all new corpora
+
+The split is a function of the canonical target: 64 bits of a salted SHA-256 decide the tier. Equal laws written differently stay together. The tiers are unseen constants, unseen skeletons (Klein-Gordon, pendulum with spring and 8% of the others) and unseen families (KdV, radial Kepler, lemniscates, derivatives of logarithms). `train.py` recomputes the tier of each record and stores the hashes of all training targets in the checkpoint.
+
+"Unseen constants" measures interpolation: a withheld constant can have a training neighbour 0.001 away.

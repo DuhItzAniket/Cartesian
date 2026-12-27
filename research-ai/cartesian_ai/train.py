@@ -188,6 +188,33 @@ def load_config(path: Path) -> Dict[str, Any]:
     return cfg
 
 
+def save_config(cfg: Dict[str, Any], path: Path) -> None:
+    """Write a config that `load_config` reads back unchanged, with or without PyYAML."""
+
+    def scalar(v: Any) -> str:
+        if v is None:
+            return "null"
+        if isinstance(v, float) and "e" in repr(v) and "." not in repr(v):
+            return repr(v).replace("e", ".0e")  # PyYAML reads 1e-05 as text and 1.0e-05 as a number
+        return str(v).lower() if isinstance(v, bool) else str(v)
+
+    def lines(node: Dict[str, Any], indent: str) -> List[str]:
+        out: List[str] = []
+        for key, v in node.items():
+            if isinstance(v, dict):
+                out += [f"{indent}{key}:"] + lines(v, indent + "  ")
+            elif isinstance(v, (list, tuple)):
+                out += [f"{indent}{key}:"] + [f"{indent}  - {scalar(x)}" for x in v]
+            else:
+                out.append(f"{indent}{key}: {scalar(v)}")
+        return out
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(lines(cfg, "")) + "\n", encoding="utf-8")
+    if load_config(path) != cfg:
+        raise ValueError(f"{path} does not read back as the configuration that was written")
+
+
 def build_model_config(cfg: Dict[str, Any], tokenizer: CartesianMathTokenizer) -> CartesiaNetConfig:
     m = cfg.get("model", {})
     d = cfg.get("data", {})
@@ -204,6 +231,7 @@ def build_model_config(cfg: Dict[str, Any], tokenizer: CartesianMathTokenizer) -
         raster_size=int(d.get("raster_resolution", DEFAULT_RASTER_SIZE)),
         patch_size=int(m.get("patch_size", 8)),
         dropout=float(m.get("dropout", 0.05)),
+        without_input=str(m.get("without_input") or ""),
     )
 
 

@@ -266,7 +266,8 @@ def polynomial_terms(expr: Expr, equation: bool = False, max_terms: int = 64) ->
         for coef, factors in s:
             acc = {(): coef}
             for base, exp in factors:
-                if exp < 0 or not float(exp).is_integer():
+                # A network can write y^(4e6); expanding it would take minutes and mean nothing.
+                if exp < 0 or exp > max_terms or not float(exp).is_integer():
                     return None
                 if base[0] == "var":
                     poly = {((base[1], 1),): 1.0}

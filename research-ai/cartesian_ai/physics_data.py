@@ -26,6 +26,15 @@ Systems (family: systems):
   pendulum:               pendulum, pendulum_spring                   Yoshida-4
   kepler_radial:          kepler_radial                               Yoshida-4
 
+Composite laws (`--systems composite_field,composite_potential`, not part of the default corpus):
+
+  composite_1d:           u_t = D u_xx + 0 to 2 terms, u_tt = c2 u_xx + 0 to 2 terms   6th-order differences + RK4
+  composite_potential:    1 to 3 terms of q, q^2, q^3, q^4, 1 - cos q                  Yoshida-4
+
+The named systems give the network fewer than a dozen distinct physical structures, which it learns to
+tell apart as classes. Composite records draw the set of terms at random. Their structures pass through
+the same hash split as every other record, so held-out structures stay held out.
+
 Coupled oscillators are not included: one trajectory needs (t, q1, q2, p1, p2), five columns.
 
 Standard library only (NumPy is not used). Each record has its own seed, so the output does not
@@ -76,7 +85,7 @@ from cartesian_ai.pde_data import (  # noqa: E402
 )
 from cartesian_ai.tokenizer import CartesianMathTokenizer  # noqa: E402
 
-PHYSICS_GENERATOR_VERSION = "1.0.0"
+PHYSICS_GENERATOR_VERSION = "1.1.0"  # 1.1.0 adds composite systems; the output of the others is unchanged
 MAX_TOKEN_LEN = 120
 NOISE_LEVELS = (0.0, 0.005, 0.01, 0.03)
 # Largest relative coefficient error tolerated on the noise-free input of an accepted record.
@@ -224,6 +233,54 @@ def _reaction_diffusion(u0: List[float], dx: float, ts: Sequence[float], d: floa
             k4 = rate([u[i] + h * k3[i] for i in range(n)])
             u = [u[i] + h / 6.0 * (k1[i] + 2.0 * k2[i] + 2.0 * k3[i] + k4[i]) for i in range(n)]
         out.append(list(u))
+    return out
+
+
+def _composite_solution(u0: List[float], v0: Optional[List[float]], dx: float, ts: Sequence[float],
+                        coefs: Sequence[Tuple[str, float]]) -> Grid:
+    """u_t = f or u_tt = f (when v0 is given), f = sum of `coefs` over _COMPOSITE_TERMS; periodic, RK4."""
+    n = len(u0)
+    c = dict(coefs)
+    d, adv, burg, damp = (c.get(k, 0.0) for k in ("u_xx", "u_x", "u u_x", "u_t"))
+    r1, r2, r3 = (c.get(k, 0.0) for k in ("u", "u^2", "u^3"))
+    a0, a1, a2, a3 = (d / (dx * dx) * w for w in (-49.0 / 18.0, 1.5, -0.15, 1.0 / 90.0))
+    b1, b2, b3 = 0.75 / dx, -0.15 / dx, 1.0 / (60.0 * dx)
+
+    def force(u: List[float]) -> List[float]:
+        e = u[-3:] + u + u[:3]
+        out = []
+        for i, w in enumerate(u):
+            lm3, lm2, lm1, rp1, rp2, rp3 = e[i], e[i + 1], e[i + 2], e[i + 4], e[i + 5], e[i + 6]
+            ux = b1 * (rp1 - lm1) + b2 * (rp2 - lm2) + b3 * (rp3 - lm3)
+            out.append(a0 * w + a1 * (rp1 + lm1) + a2 * (rp2 + lm2) + a3 * (rp3 + lm3)
+                       + (adv + burg * w) * ux + w * (r1 + w * (r2 + w * r3)))
+        return out
+
+    def rate(y: List[float]) -> List[float]:
+        if v0 is None:
+            return force(y)
+        v = y[n:]
+        return v + [f + damp * w for f, w in zip(force(y[:n]), v)]
+
+    frame = ts[1] - ts[0]
+    speed = abs(adv) + 3.0 * abs(burg)
+    # RK4 is stable up to 2.78 on the negative real axis and 2.82 on the imaginary axis.
+    stiff = 6.05 * d / (dx * dx) if v0 is None else math.sqrt(6.05 * d) / dx
+    sub = max(2, math.ceil(frame * (stiff + 1.59 * speed / dx) / 1.8))
+    h = frame / sub
+    y = list(u0) + (list(v0) if v0 is not None else [])
+    out = [list(u0)]
+    m = len(y)
+    for _ in range(len(ts) - 1):
+        for _ in range(sub):
+            k1 = rate(y)
+            k2 = rate([y[i] + 0.5 * h * k1[i] for i in range(m)])
+            k3 = rate([y[i] + 0.5 * h * k2[i] for i in range(m)])
+            k4 = rate([y[i] + h * k3[i] for i in range(m)])
+            y = [y[i] + h / 6.0 * (k1[i] + 2.0 * k2[i] + 2.0 * k3[i] + k4[i]) for i in range(m)]
+        if max(abs(w) for w in y[:n]) > 50.0:
+            raise OverflowError("the solution leaves the range of the corpus")
+        out.append(y[:n])
     return out
 
 
@@ -379,6 +436,74 @@ TRAJECTORY_SYSTEMS: Dict[str, TrajectorySystem] = {
 
 PHYSICS_SYSTEMS_V1: Tuple[str, ...] = tuple(FIELD_SYSTEMS) + tuple(TRAJECTORY_SYSTEMS)
 
+# Composite laws: a random set of terms with random coefficients.
+_COMPOSITE_TERMS: Dict[str, Expr] = {
+    "u_xx": _YXX, "u_x": _YX, "u u_x": Binary("*", _Y, _YX), "u_t": _YT,
+    "u": _Y, "u^2": Unary("sq", _Y), "u^3": Binary("^", _Y, Const(3.0)),
+}
+# Ranges of the coefficient on the right-hand side; signs that let the solution grow without bound are left out.
+_FIRST_ORDER_TERMS = (("u", -2.0, 1.5), ("u^2", -1.5, 1.5), ("u^3", -2.0, -0.3), ("u_x", -2.0, 2.0), ("u u_x", -1.5, 1.5))
+_SECOND_ORDER_TERMS = (("u", -4.0, -0.5), ("u^3", -2.0, -0.3), ("u_x", -1.0, 1.0), ("u_t", -1.2, -0.3))
+_POTENTIAL_TERMS: Dict[str, Tuple[Expr, Callable[[float], float], float, float]] = {
+    # basis function, -d/dq of it, coefficient range
+    "q": (_Q, lambda q: -1.0, -2.0, 2.0),
+    "q^2": (Unary("sq", _Q), lambda q: -2.0 * q, 0.3, 4.0),
+    "q^3": (Binary("^", _Q, Const(3.0)), lambda q: -3.0 * q * q, -0.5, 0.5),
+    "q^4": (Binary("^", _Q, Const(4.0)), lambda q: -4.0 * q ** 3, 0.3, 1.5),
+    # Written with its constant, as in the named pendulums. Without it, cos q + q^2 would get another
+    # skeleton than the held-out pendulum_spring although the two laws are the same.
+    "1 - cos q": (Binary("-", Const(1.0), Unary("cos", _Q)), lambda q: -math.sin(q), -6.0, 6.0),
+}
+COMPOSITE_SYSTEMS: Tuple[str, ...] = ("composite_field", "composite_potential")
+_MIN_COEFFICIENT = 0.25
+
+
+def _draw(rng: random.Random, lo: float, hi: float, tokenizer: CartesianMathTokenizer) -> float:
+    while True:
+        v = quantize_const(rng.uniform(lo, hi), tokenizer)
+        if abs(v) >= _MIN_COEFFICIENT:
+            return v
+
+
+def _signed_sum(terms: Sequence[Tuple[float, Expr]]) -> Expr:
+    """c1 e1 + c2 e2 - c3 e3: a negative coefficient after the first becomes a subtraction."""
+    total = _c(*terms[0])
+    for v, e in terms[1:]:
+        total = Binary("+" if v >= 0.0 else "-", total, _c(abs(v), e))
+    return total
+
+
+def _composite_field(rng: random.Random, tokenizer: CartesianMathTokenizer) -> FieldSystem:
+    second = rng.random() < 0.4
+    menu = _SECOND_ORDER_TERMS if second else _FIRST_ORDER_TERMS
+    extra = sorted(rng.sample(menu, rng.randint(0, 2)))
+    lead = ("u_xx", quantize_const(rng.uniform(*((0.25, 5.0) if second else (0.1, 1.2))), tokenizer))
+    coefs = [lead] + [(name, _draw(rng, lo, hi, tokenizer)) for name, lo, hi in extra]
+    target = _eq(_YTT if second else _YT, _signed_sum([(v, _COMPOSITE_TERMS[name]) for name, v in coefs]))
+
+    def solve(r: random.Random, _c0: Coefs, xs: Sequence[float], ts: Sequence[float]) -> Grid:
+        def profile() -> List[float]:
+            modes = [(k, _signed(r, 0.3, 0.9), r.uniform(0.0, TWO_PI)) for k in (1, 2, 3)]
+            shift = r.uniform(-0.5, 0.5)
+            return [shift + sum(a * math.cos(k * x + ph) for k, a, ph in modes) for x in xs]
+
+        return _composite_solution(profile(), profile() if second else None, xs[1] - xs[0], ts, coefs)
+
+    return FieldSystem("composite_1d", tuple((n, v, v) for n, v in coefs), (*_PERIODIC, 1.5 if second else 1.0),
+                       lambda _c0: target, solve, "u_tt" if second else "u_t")
+
+
+def _composite_potential(rng: random.Random, tokenizer: CartesianMathTokenizer) -> TrajectorySystem:
+    confining = rng.choice((("q^2",), ("q^4",), ("q^2", "q^4")))
+    others = [n for n in ("q", "q^3", "1 - cos q") if n != "q^3" or "q^4" in confining]
+    names = sorted(confining + tuple(rng.sample(others, rng.randint(0, min(3 - len(confining), 2)))))
+    coefs = [(n, _draw(rng, *_POTENTIAL_TERMS[n][2:], tokenizer)) for n in names]
+    target = Binary("+", _KINETIC, _signed_sum([(v, _POTENTIAL_TERMS[n][0]) for n, v in coefs]))
+    slopes = [(v, _POTENTIAL_TERMS[n][1]) for n, v in coefs]
+    return TrajectorySystem("composite_potential", tuple((n, v, v) for n, v in coefs), lambda _c0: target,
+                            lambda _c0: lambda q: sum(v * f(q) for v, f in slopes),
+                            lambda r, _c0: (_signed(r, 0.8, 2.2), r.uniform(-1.5, 1.5)))
+
 
 # ---------------------------------------------------------------------------
 # Records
@@ -432,10 +557,15 @@ def generate_physics_sample(
     raster_size: int = DEFAULT_RASTER_SIZE,
 ) -> Dict[str, Any]:
     """Draw one record of `system`; `coefficients` overrides the random draw."""
+    composite = {"composite_field": _composite_field, "composite_potential": _composite_potential}.get(system)
     spec: Any = FIELD_SYSTEMS.get(system) or TRAJECTORY_SYSTEMS.get(system)
-    if spec is None:
-        raise ValueError(f"unknown system {system!r}; choose from {PHYSICS_SYSTEMS_V1}")
+    if spec is None and composite is None:
+        raise ValueError(f"unknown system {system!r}; choose from {PHYSICS_SYSTEMS_V1 + COMPOSITE_SYSTEMS}")
+    if composite is not None and coefficients is not None:
+        raise ValueError("composite systems draw their own terms and coefficients")
     for _ in range(MAX_ATTEMPTS):
+        if composite is not None:
+            spec = composite(rng, tokenizer)
         coefs = {
             name: quantize_const(rng.uniform(lo, hi) if coefficients is None else coefficients[name], tokenizer)
             for name, lo, hi in spec.coefficients
@@ -447,7 +577,10 @@ def generate_physics_sample(
             step = length / (raster_size if periodic else raster_size - 1)
             xs = [x0 + i * step for i in range(raster_size)]
             ts = [t_len * j / (raster_size - 1) for j in range(raster_size)]
-            clean = spec.solve(rng, coefs, xs, ts)
+            try:
+                clean = spec.solve(rng, coefs, xs, ts)
+            except OverflowError:
+                continue
             pick = rng.random()
 
             def observe(level: float) -> Dict[str, Any]:
@@ -570,9 +703,9 @@ def generate_physics_dataset(
 ) -> Dict[str, Any]:
     if num_samples < 1 or shard_size < 1:
         raise ValueError("num_samples and shard_size must be positive")
-    unknown = sorted(set(systems) - set(PHYSICS_SYSTEMS_V1))
+    unknown = sorted(set(systems) - set(PHYSICS_SYSTEMS_V1 + COMPOSITE_SYSTEMS))
     if unknown or not systems:
-        raise ValueError(f"unknown systems {unknown}; choose from {PHYSICS_SYSTEMS_V1}")
+        raise ValueError(f"unknown systems {unknown}; choose from {PHYSICS_SYSTEMS_V1 + COMPOSITE_SYSTEMS}")
     if not noise_levels or min(noise_levels) < 0.0:
         raise ValueError("noise levels must be non-negative")
     dataset_dir = vault.root / "datasets" / dataset_id

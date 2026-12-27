@@ -327,6 +327,8 @@ def export_from_pytorch_checkpoint(ckpt_path: Path, out_path: Path) -> Tuple[Cts
     state_dict: Mapping[str, Any] = ckpt["model_state_dict"] if "model_state_dict" in ckpt else ckpt
     raw_cfg = ckpt.get("config", {})
     m = raw_cfg.get("model", {})
+    if m.get("without_input"):
+        raise ValueError(f"ablation checkpoint without {m['without_input']}: the native runtime always uses both inputs")
     tok = CartesianMathTokenizer()
     cfg = CartesiaNetConfig(
         vocab_size=int(ckpt.get("vocab_size", tok.vocab_size)),

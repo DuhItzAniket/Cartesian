@@ -1,5 +1,6 @@
 # Implicate-v3 Physics: 46.29M parameters, 3-column points (x, t, u) / (t, q, p), hash split.
-# Data: research-ai/cartesian_ai/physics_data.py plus disambiguated math from data_factory.py.
+# Data: physics_data.py (named systems, seed 202641, and composite laws, seed 202643) plus disambiguated math from
+# data_factory.py (seed 202642); notebook 10 generates all three.
 # Not trained yet: no published weights or results use this file.
 experiment_name: implicate_v3_physics_identifiable
 seed: 2026
@@ -22,7 +23,7 @@ model:
   max_seq_len: 128
 
 data:
-  dataset_id: physics_v1_200k,math_v1_200k
+  dataset_id: physics_v1_200k,physics_v1_composite_80k,math_v1_200k
   disambiguate_tasks: true
   tasks:
     - DATA_REG
