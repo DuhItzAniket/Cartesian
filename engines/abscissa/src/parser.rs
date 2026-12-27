@@ -1,6 +1,7 @@
 //! Recursive-descent Pratt parser for mathematical and analytical-mechanics expressions.
 
 use crate::ast::{BinOp, Expr, LATEX_GREEK, UnaryOp, is_identifier};
+use crate::tape::is_short_decimal;
 
 #[derive(Debug, Clone, PartialEq)]
 enum Token {
@@ -31,6 +32,45 @@ impl std::fmt::Display for ParseError {
 }
 
 impl std::error::Error for ParseError {}
+
+/// Significant digits of a decimal literal, without leading and trailing zeros, and the power of
+/// ten of the last one.
+fn decimal_digits(literal: &str) -> (String, i64) {
+    let (mantissa, exponent) = literal.split_once(['e', 'E']).unwrap_or((literal, "0"));
+    let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+    let all = format!("{}{}", whole, fraction);
+    let kept = all.trim_end_matches('0');
+    let digits = kept.trim_start_matches('0').to_string();
+    if digits.is_empty() {
+        return (digits, 0);
+    }
+    // An exponent beyond `i64` belongs to a literal that underflows, whose digits decide.
+    let exponent: i64 = exponent.parse().unwrap_or(0);
+    let last = exponent - fraction.len() as i64 + (all.len() - kept.len()) as i64;
+    (digits, last)
+}
+
+/// Value of an unsigned decimal literal.
+///
+/// The enclosures read a constant with a short decimal expansion as exactly that number, see
+/// [`crate::tape::const_enclosure`]. A literal that differs from such a constant but rounds to it,
+/// such as `1.00000000000000000001`, would silently denote another number, so it is refused.
+fn literal_value(literal: &str, position: usize) -> Result<f64, ParseError> {
+    let error = |message| ParseError { message, position };
+    let value: f64 =
+        literal.parse().map_err(|_| error(format!("invalid number literal '{}'", literal)))?;
+    if !value.is_finite() {
+        return Err(error(format!("number literal '{}' overflows f64", literal)));
+    }
+    // The shortest digits that identify a short decimal are its exact digits.
+    if is_short_decimal(value) && decimal_digits(literal) != decimal_digits(&format!("{:e}", value)) {
+        return Err(error(format!(
+            "number literal '{}' is not representable: f64 rounds it to {:?}; write that number if it is meant",
+            literal, value
+        )));
+    }
+    Ok(value)
+}
 
 fn tokenize(input: &str) -> Result<Vec<(Token, usize)>, ParseError> {
     let bytes = input.as_bytes();
@@ -100,18 +140,7 @@ fn tokenize(input: &str) -> Result<Vec<(Token, usize)>, ParseError> {
                         break;
                     }
                 }
-                let slice = &input[start..i];
-                let val: f64 = slice.parse().map_err(|_| ParseError {
-                    message: format!("invalid number literal '{}'", slice),
-                    position: start,
-                })?;
-                if !val.is_finite() {
-                    return Err(ParseError {
-                        message: format!("number literal '{}' overflows f64", slice),
-                        position: start,
-                    });
-                }
-                tokens.push((Token::Num(val), start));
+                tokens.push((Token::Num(literal_value(&input[start..i], start)?), start));
             }
             c if c.is_ascii_alphabetic() || c == '_' => {
                 i += 1;
@@ -412,10 +441,7 @@ fn tokenize_latex(input: &str) -> Result<Vec<(LatexToken, usize)>, ParseError> {
                     else {
                         return latex_error("\\times is only read in 'm \\times 10^{e}'", start);
                     };
-                    let value = format!("{}e{}", numeral, e).parse::<f64>().ok().filter(|v| v.is_finite());
-                    let Some(value) = value else {
-                        return latex_error(format!("invalid exponent '{}'", e), i);
-                    };
+                    let value = literal_value(&format!("{}e{}", numeral, e), start)?;
                     numeral = "";
                     tokens.pop();
                     tokens.push((LatexToken::Num(value), start));
@@ -433,10 +459,10 @@ fn tokenize_latex(input: &str) -> Result<Vec<(LatexToken, usize)>, ParseError> {
             while i < bytes.len() && (bytes[i].is_ascii_digit() || bytes[i] == b'.') {
                 i += 1;
             }
-            let Some(v) = input[start..i].parse::<f64>().ok().filter(|v| v.is_finite()) else {
-                return latex_error(format!("invalid number '{}'", &input[start..i]), start);
-            };
             numeral = &input[start..i];
+            // A mantissa is checked together with its exponent.
+            let is_mantissa = input[i..].trim_start().starts_with("\\times");
+            let v = if is_mantissa { f64::NAN } else { literal_value(numeral, start)? };
             tokens.push((LatexToken::Num(v), start));
         } else if c.is_ascii_alphabetic() {
             i += 1;

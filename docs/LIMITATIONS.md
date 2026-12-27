@@ -28,7 +28,7 @@ This document lists what Project Cartesian does not show, the assumptions behind
 
 ## Plotting: Ordinate
 
-- A tile marked positive or negative contains no zero **if** the processor rounds `+ - * /` and `sqrt` as IEEE 754 requires and the library functions `sin`, `cos`, `exp`, `ln` and `atan2` err by at most 2 units in the last place. The second condition was sampled (largest error seen 0.504), not proved.
+- A tile marked positive or negative contains no zero **if** the processor rounds `+ - * /` and `sqrt` as IEEE 754 requires and the library functions `sin`, `cos`, `exp`, `ln` and `atan2` err by at most 2 units in the last place. With affine refinement the same is needed for `asin` and `acos`. The second condition was sampled for all seven functions (largest error seen 0.510), not proved.
 - The Rust code itself is tested, not verified. The Lean theorems about intervals do not apply to it.
 - Undecided cells are not claimed to contain a zero. The plot shows where the curve can be, to the depth of the subdivision.
 - The combined plotter (intervals and affine forms) leaves fewer undecided cells on some families of curves but makes about a third more evaluations over all of them. Affine arithmetic gains nothing on squared curves, its intended use.

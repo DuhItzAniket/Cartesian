@@ -148,9 +148,9 @@ Files: `engines/abscissa/src/{tape,affine}.rs`; reference arithmetic `engines/or
 
 **A1.** `+ - * /` and `sqrt` on doubles are correctly rounded to nearest (IEEE 754).
 
-**A2.** The library functions `sin`, `cos`, `exp`, `ln` have errors of at most 2 ulp; `atan2` as well, where complex functions are used. The affine forms of `sin` and `cos` ([section 3.3](#33-affine-forms)) also need `asin` and `acos` accurate to 2⁻⁴⁹.
+**A2.** The library functions `sin`, `cos`, `exp`, `ln` have errors of at most 2 ulp; `atan2` as well, where complex functions are used. The affine forms of `sin` and `cos` ([section 3.3](#33-affine-forms)) also need the bound for `asin` and `acos`. There an absolute error of at most 2⁻⁴⁹ is sufficient, which follows from 2 ulp because the results are below 4.
 
-A2 is not proved. It was compared with multiple-precision arithmetic on a finite sample; the largest error found was 0.504 ulp (`cargo test --release -p ordinate --test enclosure -- --nocapture`). `asin` and `acos` were not part of the sample.
+A2 is not proved. It was compared with multiple-precision arithmetic on a finite sample; the largest error found for the seven functions was 0.510 ulp (`cargo test --release -p ordinate --test enclosure -- --nocapture`).
 
 ### 3.2 Intervals
 
@@ -163,7 +163,7 @@ An interval [a, b] with possibly infinite ends stands for a set of real numbers.
 - For integer powers, repeated multiplication with outward rounding on absolute values.
 - If a divisor may be zero, or a base that may be negative meets a non-constant exponent whose range contains an integer, the result is the whole line.
 
-A constant with a short exact decimal expansion is taken literally. Any other constant is widened by one ulp on each side, which covers the decimal number that the user wrote and, for π, the real number.
+A constant with a short exact decimal expansion is taken literally. The parser refuses a literal that rounds to such a constant without being equal to it, for example `1.00000000000000000001`, since the two could not be told apart afterwards. Any other constant is widened by one ulp on each side, which covers the decimal number that the user wrote and, for π, the real number.
 
 > **Enclosure property** (under A1 and A2). Let f be the real function denoted by a tape and X a box. For every x in X at which f is defined, f(x) lies in the interval computed for X. Points where a part of f is undefined carry no information.
 
@@ -181,7 +181,7 @@ where the symbols ε₁ and ε₂ are shared by all quantities that depend on th
 - **Square.** u² = 2cu - c² + (u - c)² with the centre c; the last term is enclosed by an interval.
 - **Convex or concave functions** (`exp`, `ln`, `sqrt`, reciprocal). f(u) - αu is bounded by its values at the ends and by a tangent. The bounds hold for every slope α, so α need only be close to optimal.
 - **`abs`.** The same with |α| ≤ 1 and the lower bound 0.
-- **`sin`, `cos`.** The same with the secant slope and the enclosed stationary points.
+- **`sin`, `cos`.** The same with the secant slope and the enclosed stationary points, which are located with `asin` and `acos`.
 - **`min`, `max`** through |x - y|.
 
 ### 3.4 Joint evaluation

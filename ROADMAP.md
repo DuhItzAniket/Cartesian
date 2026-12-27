@@ -76,7 +76,7 @@ Gate: `scripts/verify_all.sh` exits with 0. **Met** on 27 December, before the d
 
 | Deliverable | State | Evidence or missing part |
 |---|---|---|
-| Interval subdivision that labels tiles free of zeros | delivered | `certified_plot_2d`. The label holds under IEEE 754 rounding and for library functions within 2 units in the last place, a bound that was sampled and not proved |
+| Interval subdivision that labels tiles free of zeros | delivered | `certified_plot_2d`. The label holds under IEEE 754 rounding and for library functions (with affine refinement also `asin` and `acos`) within 2 units in the last place, a bound that was sampled and not proved |
 | Affine arithmetic as a refinement | partly delivered | `certified_plot_2d_affine` leaves <!--claim affine.curves.cell_reduction-->18.7%<!--/claim--> fewer undecided cells on 1,000 curves but makes more enclosure evaluations in total. On squared polynomials, the target of issue 5, it gains <!--claim affine.family.squares.tile_reduction-->0%<!--/claim--> |
 | Complex rectangles with zeros, poles and branch cuts | delivered | `classify_region` in `engines/abscissa/src/complex.rs`; `engines/ordinate/tests/complex_regions.rs` |
 | Domain colouring | delivered | `engines/ordinate/src/complex_plot.rs`, on the CPU |

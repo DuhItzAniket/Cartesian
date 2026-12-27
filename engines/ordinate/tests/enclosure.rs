@@ -8,7 +8,7 @@
 use abscissa::affine::AffineForm;
 use abscissa::tape::{LIBM_ULP_BOUND, const_enclosure};
 use abscissa::{BinOp, BranchChoice, Expr, Interval, SplitMix64, Tape, UnaryOp, parse_expr};
-use ordinate::exact::{Ball, eval_tape, eval_tape_with_consts};
+use ordinate::exact::{Ball, eval_tape, eval_tape_with_consts, pi};
 
 /// Number of random cases: `n` in an optimised build, fewer without optimisation, multiplied by
 /// the environment variable `CARTESIAN_TEST_SCALE` if it is set.
@@ -315,6 +315,33 @@ fn decimal_literals_are_enclosed() {
     assert!(points > cases(500), "short dyadic constants should stay exact ({} points)", points);
 }
 
+#[test]
+fn long_literals_are_enclosed_or_refused() {
+    // Literals with more digits than f64 holds. Many lie so close to a short decimal that they
+    // round to it, and the constant alone then no longer tells the two apart.
+    let mut rng = SplitMix64::new(78);
+    let (mut refused, mut read) = (0, 0);
+    for case in 0..cases(20_000) {
+        // head / 10^places is a dyadic number with a short decimal expansion.
+        let places = rng.gen_range_i64(0, 12) as u32;
+        let head = (rng.gen_range_i64(1, 1_000_000) >> rng.gen_range_i64(0, 19)).max(1) * 5i64.pow(places);
+        let gap = rng.gen_range_i64(1, 23) as u32;
+        let tail = if case % 8 == 0 { 0 } else { rng.gen_range_i64(-9, 10) };
+        let digits = head as i128 * 10i128.pow(gap) + tail as i128;
+        let literal = format!("{}e-{}", digits, places + gap);
+        let exact = Ball::from_decimal(head, places).add(&Ball::from_decimal(tail, places + gap));
+        let Ok(expr) = parse_expr(&literal) else {
+            assert!(tail != 0, "{} is exact", literal);
+            refused += 1;
+            continue;
+        };
+        read += 1;
+        let (iv, _) = Tape::compile(&expr, &[]).eval_interval(&[]);
+        assert!(exact.meets(iv.lo, iv.hi), "{} not in {:?}", literal, iv);
+    }
+    assert!(refused > cases(1000) && read > cases(1000), "{} refused, {} read", refused, read);
+}
+
 /// Error of `computed` in units in the last place of the exact value.
 fn ulp_error(exact: &Ball, computed: f64) -> f64 {
     let v = exact.lo.approx().abs();
@@ -322,10 +349,21 @@ fn ulp_error(exact: &Ball, computed: f64) -> f64 {
     exact.sub(&Ball::from_f64(computed)).abs().hi.approx() / ulp
 }
 
+/// Arc sine and arc cosine of a number in `[-1, 1]`.
+fn asin_acos(x: f64) -> (Ball, Ball) {
+    let (x, one) = (Ball::from_f64(x), Ball::from_int(1));
+    let root = one.sub(&x.sq()).sqrt().unwrap();
+    // asin(x) = 2 atan(x / (1 + sqrt(1 - x^2))), acos(x) = pi / 2 - asin(x)
+    let half = x.div(&one.add(&root)).unwrap().atan();
+    let asin = half.add(&half);
+    let acos = pi().mul(&Ball::from_f64(0.5)).sub(&asin);
+    (asin, acos)
+}
+
 #[test]
 fn library_functions_meet_the_assumed_accuracy() {
     let mut rng = SplitMix64::new(0x11B);
-    let mut worst = [0.0f64; 5];
+    let mut worst = [0.0f64; 7];
     for i in 0..cases(3000) {
         let small = scaled(&mut rng, -10.0, 1.0);
         let trig = if i % 3 == 0 { scaled(&mut rng, 1.0, 9.0) } else { small };
@@ -351,10 +389,25 @@ fn library_functions_meet_the_assumed_accuracy() {
         let (y, x) = (scaled(&mut rng, -5.0, 5.0), scaled(&mut rng, -5.0, 5.0).abs());
         let a = Ball::from_f64(y).div(&Ball::from_f64(x)).unwrap().atan();
         worst[4] = worst[4].max(ulp_error(&a, y.atan2(x)));
+        // The whole domain, small arguments and arguments close to 1 and -1.
+        let edge = (1.0 - scaled(&mut rng, -16.0, -1.0).abs()).copysign(small);
+        for t in [uniform(&mut rng, -1.0, 1.0), scaled(&mut rng, -10.0, 0.0), edge] {
+            let (asin, acos) = asin_acos(t);
+            if t != 0.0 {
+                worst[5] = worst[5].max(ulp_error(&asin, t.asin()));
+            }
+            if t != 1.0 {
+                worst[6] = worst[6].max(ulp_error(&acos, t.acos()));
+            }
+        }
     }
-    println!("largest observed error in ulp: sin {:.3}, cos {:.3}, exp {:.3}, ln {:.3}, atan2 {:.3}",
-        worst[0], worst[1], worst[2], worst[3], worst[4]);
-    for (name, w) in ["sin", "cos", "exp", "ln", "atan2"].iter().zip(worst) {
+    let (asin, acos) = asin_acos(-1.0);
+    worst[5] = worst[5].max(ulp_error(&asin, (-1.0f64).asin()));
+    worst[6] = worst[6].max(ulp_error(&acos, (-1.0f64).acos()));
+    let names = ["sin", "cos", "exp", "ln", "atan2", "asin", "acos"];
+    let report: Vec<String> = names.iter().zip(worst).map(|(n, w)| format!("{} {:.3}", n, w)).collect();
+    println!("largest observed error in ulp: {}", report.join(", "));
+    for (name, w) in names.iter().zip(worst) {
         assert!(w <= LIBM_ULP_BOUND as f64, "{} is off by {} ulp", name, w);
     }
 }

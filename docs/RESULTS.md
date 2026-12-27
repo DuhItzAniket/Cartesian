@@ -164,7 +164,7 @@ The enclosures of the other four expressions, which are not plotted, become <!--
 
 **Reading.** No verified zero was lost. This agrees with the argument for the method: if every operation rounds outward, an enclosure that excludes zero proves that the tile has no zero.
 
-**Caveat.** The argument is conditional. It assumes IEEE 754 rounding for `+ - * /` and `sqrt`, and an error of at most 2 units in the last place for the library functions `sin`, `cos`, `exp`, `ln` and `atan2`. The second assumption was sampled, not proved. The test covers finitely many points. The Lean theorems about intervals describe a Lean evaluator, not this Rust code.
+**Caveat.** The argument is conditional. It assumes IEEE 754 rounding for `+ - * /` and `sqrt`, and an error of at most 2 units in the last place for the library functions `sin`, `cos`, `exp`, `ln` and `atan2`, and with affine forms also `asin` and `acos`. The second assumption was sampled, not proved. The test covers finitely many points. The Lean theorems about intervals describe a Lean evaluator, not this Rust code.
 
 ### Affine arithmetic
 

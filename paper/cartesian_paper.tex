@@ -263,17 +263,17 @@ Every merge of two classes is stored with its reason, so that the chain from the
 
 \begin{assumption}
 \label{ass:fp}
-(a) The operations $+$, $-$, $\times$, $/$ and square root on doubles are correctly rounded to nearest. (b) The library functions $\sin$, $\cos$, $\exp$ and $\ln$, and the two-argument arc tangent for complex arguments, have errors of at most 2 units in the last place.
+(a) The operations $+$, $-$, $\times$, $/$ and square root on doubles are correctly rounded to nearest. (b) The library functions $\sin$, $\cos$, $\exp$ and $\ln$, the two-argument arc tangent for complex arguments, and $\arcsin$ and $\arccos$ for affine forms, have errors of at most 2 units in the last place.
 \end{assumption}
 
-Part (b) is not guaranteed by the Rust language. The largest error we observed in a comparison with multiple-precision arithmetic was 0.504 units.\footnote{Largest of five functions on a finite sample: \texttt{cargo test -{}-release -p ordinate -{}-test enclosure -{}- -{}-nocapture}.}
+Part (b) is not guaranteed by the Rust language. The largest error we observed in a comparison with multiple-precision arithmetic was 0.510 units.\footnote{Largest of seven functions on a finite sample: \texttt{cargo test -{}-release -p ordinate -{}-test enclosure -{}- -{}-nocapture}.}
 
 \begin{proposition}[Zero exclusion]
 \label{prop:plot}
 Let $F$ be the real function denoted by a tape, with its stored constants read as real numbers, and let the plotter label a tile $T$ as positive or negative. Under Assumption~\ref{ass:fp}, $F(x,y)\ne0$ at every point of $T$ at which $F$ is defined. Every zero of $F$ in the plotted rectangle therefore lies in an undecided cell.
 \end{proposition}
 
-\noindent\emph{Reason.} Each interval operation moves its rounded end points to the safe side: by one representable number for products, quotients and roots, by four for library functions, and for sums whenever the exactly computed rounding error requires it. By induction over the tape the result contains $F(x,y)$ wherever all subexpressions are defined. A tile is labelled only if this interval excludes zero, and the tiles cover the rectangle. A stored constant without a short exact decimal expansion is widened by one representable number on each side, so that the statement also covers a written literal such as $0.1$ or $\pi$. A literal with more than 15 significant digits that rounds to a short decimal is read as that decimal. This argument is informal: the Rust code is tested, not verified. The converse does not hold, and an undecided cell need not contain a zero.
+\noindent\emph{Reason.} Each interval operation moves its rounded end points to the safe side: by one representable number for products, quotients and roots, by four for library functions, and for sums whenever the exactly computed rounding error requires it. By induction over the tape the result contains $F(x,y)$ wherever all subexpressions are defined. A tile is labelled only if this interval excludes zero, and the tiles cover the rectangle. A stored constant without a short exact decimal expansion is widened by one representable number on each side, so that the statement also covers a written literal such as $0.1$ or $\pi$. The parser refuses a literal that rounds to a short decimal without being equal to it, such as $1.00000000000000000001$. This argument is informal: the Rust code is tested, not verified. The converse does not hold, and an undecided cell need not contain a zero.
 
 The plotter starts with the whole rectangle and splits every undecided tile into four until a maximal depth. While it evaluates a tile it records which operand of each $\min$ or $\max$ is decided on that tile. If the upper bound of one operand is at most the lower bound of the other, the operation is replaced by the selected operand, and instructions that are no longer needed are dropped for all descendants of the tile.
 
