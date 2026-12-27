@@ -10,7 +10,8 @@ use abscissa::{Interval, Tape, differentiate, parse_expr};
 pub const USAGE: &str = "usage: cartesian-cli eval --expr EXPRESSION --x NUMBER --interval LO HI
 
 Prints the value and the derivative of an expression in x at one point and an interval that contains
-its values on [LO, HI], as one JSON object. Numbers that are not finite are printed as null.";
+its values on [LO, HI], as one JSON object. Numbers that are not finite are printed as null.
+NUMBER, LO and HI are rounded to the nearest double first; interval_domain shows the interval that was used.";
 
 /// Longest accepted expression in bytes, which bounds the depth of the tree and so the stack. It does
 /// not bound the time: the derivative of a product of n factors takes time of order n^3.

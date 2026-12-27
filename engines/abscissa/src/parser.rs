@@ -46,7 +46,7 @@ fn decimal_digits(literal: &str) -> (String, i64) {
     }
     // An exponent beyond `i64` belongs to a literal that underflows, whose digits decide.
     let exponent: i64 = exponent.parse().unwrap_or(0);
-    let last = exponent - fraction.len() as i64 + (all.len() - kept.len()) as i64;
+    let last = exponent.saturating_sub(fraction.len() as i64).saturating_add((all.len() - kept.len()) as i64);
     (digits, last)
 }
 

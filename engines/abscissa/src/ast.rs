@@ -776,7 +776,7 @@ mod tests {
 
     #[test]
     fn literals_that_round_to_another_short_decimal_are_refused() {
-        for text in ["1.00000000000000000001", "0.49999999999999999999", "9007199254740993", "1e-400", "1e400", "1.2.3", "1e"] {
+        for text in ["1.00000000000000000001", "0.49999999999999999999", "9007199254740993", "1e-400", "0.5e-9223372036854775808", "1e400", "1.2.3", "1e"] {
             assert!(parse_expr(text).is_err(), "{}", text);
             assert!(parse_latex(text).is_err(), "{}", text);
         }
