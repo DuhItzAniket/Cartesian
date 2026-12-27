@@ -654,6 +654,22 @@ class WorkerTest(unittest.TestCase):
                 self.assertEqual((row["verdict"], row["solved"]), (verdict, verdict == "accepted"))
         self.assertEqual(self.run_job("calls", "bfs", closed=False, script=None)[0]["verdict"], "unchecked")
 
+    def test_sample_of_audited_steps(self):
+        """Every step of every kind can be drawn, on the path to a proof or not, and the smallest numbers are taken."""
+        self.worker.audit_share = 1.0
+        jobs = [prover_bench.Job("calls", "C_defs", (m,), tuple(self.ids)) for m in ("bfs", "uniform")]
+        results = [self.worker.run(job) for job in jobs]
+        steps, executed = [s for r in results for s in r["steps"]], sum(r["executed"] for r in results)
+        self.assertEqual((len(steps), executed), (sum(row["calls"] for row in rows_of(results)),) * 2)
+        kinds = {kind for _, _, _, kind, _ in steps}
+        self.assertTrue({"rw", "norm", "ind", "cas"} <= kinds, kinds)
+        with mock.patch.object(stats, "STEPS_AUDITED", 40):
+            drawn, total = prover_bench.audited_steps(results)
+            self.assertEqual((drawn, total), (sorted(steps)[:40], executed))
+            self.assertEqual({method for _, method, *_ in drawn}, {"bfs", "uniform"})
+            # The order in which workers deliver their results does not matter.
+            self.assertEqual(prover_bench.audited_steps(results[::-1])[0], drawn)
+
     def test_evaluations_of_the_network(self):
         with self.assertRaisesRegex(RuntimeError, "evaluations of the network"):
             self.run_job("calls", "size", forward_calls=1)
