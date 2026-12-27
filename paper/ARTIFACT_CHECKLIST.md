@@ -57,15 +57,15 @@ scripts/verify_lean.sh
 Expected output, a few minutes including the first build:
 
 ```text
-  ok    sources  17 Lean files contain no forbidden token
-  ok    build    Build completed successfully (53 jobs).
-  ok    kernel   16 modules replayed
+  ok    sources  21 Lean files contain no forbidden token
+  ok    build    Build completed successfully (... jobs).
+  ok    kernel   19 modules replayed
   ok    axioms   AXIOM_AUDIT_OK: 222 theorems in the sources ...; 23 use no axiom, 191 use Classical.choice; ...
   ok    checker  OK
 Lean verification passed.
 ```
 
-The counts change if modules are added. `scripts/verify_lean.sh --self-test` injects 13 defects into a temporary copy and requires that each is found; it builds the library many times and takes several minutes.
+The counts change if modules are added. `scripts/verify_lean.sh --self-test` injects 16 defects into a temporary copy and requires that each is found; it builds the library many times and takes several minutes.
 
 The table in the appendix of the paper names the Lean declaration for every theorem. The three numbered theorems are:
 
@@ -132,7 +132,7 @@ The <!--claim cpu_model.unseen_constants.model.recovered_physics-->374 of 480<!-
 
 ## 7. Inductive prover (section 7: Tables 8 to 10, Figure 9)
 
-The program is `research-ai/cartesian_ai/prover/`. It needs PyTorch and Lean. The registered protocol, the test theorems and their hashes are in `benchmarks/prover_v1/`, and the result is `benchmarks/results/prover_cpu_1m.json`. `scripts/reproduce_paper.sh` does not repeat this experiment, because the test may be run once per registration. The published run took about 100 minutes with four workers.
+The program is `research-ai/cartesian_ai/prover/`. It needs PyTorch and Lean. The registered protocol, the test theorems and their hashes are in `benchmarks/prover_v1/`, and the result is `benchmarks/results/prover_cpu_1m.json`. `scripts/reproduce_paper.sh` does not repeat this experiment, because its test is meant to be run once per registration. The program records every run and does not prevent a second one. The published run took about 100 minutes with four workers.
 
 **Check the registered files**, seconds:
 
@@ -203,6 +203,8 @@ Published result, on 240 theorems about functions that do not occur in training:
 | calibrate, data | 2, 26 |
 | train (three trainings), tune | 50, 8 |
 | test, check, report | 10, 3, under 1 |
+
+G0 to G2 are conditions for a valid and informative experiment. Of the five criteria on the performance of the network, two are met and three are not. On the external problems, a secondary tier without a gate, the network leads the linear model, and on new theorems about known functions it is behind; the paper reports both and treats neither as a finding.
 
 Changes to the specification are listed as D1 to D22 in [DEVIATIONS.md](../research-ai/cartesian_ai/prover/DEVIATIONS.md).
 
