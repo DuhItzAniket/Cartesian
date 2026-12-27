@@ -94,7 +94,7 @@ jobs:
   lean4-axioma:
     name: Lean 4 Formal Proofs (Axioma)
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - name: Checkout repository (SHA-256 git)
         env:
@@ -121,6 +121,16 @@ jobs:
 
       - name: Check that the verification detects injected defects
         run: ./scripts/verify_lean.sh --self-test
+
+      - name: Build the proof server
+        working-directory: engines/axioma
+        run: lake build Prover axioma-prover
+
+      # Without the variable, these tests are skipped where Lean is missing.
+      - name: Prover tests with Lean (engine, rendering, server, final check, cheating, benchmark)
+        env:
+          CARTESIAN_REQUIRE_LEAN: "1"
+        run: python3 -m unittest discover -s research-ai/tests -t research-ai -p 'test_prover_*.py' -v
 
   rust-polyglot:
     name: Rust & Full 6-Axis Polyglot Pipeline
@@ -263,6 +273,27 @@ jobs:
             echo "::error::the trainer did not use PyTorch"
             exit 1
           fi
+
+      - name: Install elan and the pinned Lean 4 toolchain
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      # Tiny network, corpus and tiers of their own. The run shows that all stages work and makes no claim.
+      - name: Prover pipeline with the ci profile
+        working-directory: research-ai
+        run: |
+          python3 -m cartesian_ai.prover.pipeline --profile ci --out "$RUNNER_TEMP/prover"
+          python3 - "$RUNNER_TEMP/prover/report.json" <<'PY'
+          import json
+          import sys
+
+          report = json.load(open(sys.argv[1], encoding="utf-8"))
+          assert report["claim"] == "none (ci profile)", report["claim"]
+          for gate in ("G0", "G1"):
+              assert report["gates"][gate]["passed"], report["gates"][gate]
+          PY
 
   studio-and-bundle:
     name: Studio & Workstation Bundle
