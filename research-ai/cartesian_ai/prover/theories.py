@@ -267,7 +267,8 @@ class _BodySampler:
         for fd in self.funs:
             if fd.ret == ty and len(fd.args) < nodes:
                 options.append(((fd.name, *fd.args), 3.0))
-        if nodes >= 4 and ("B" in self.scope.values() or any(fd.ret == "B" for fd in self.funs)):
+        has_test = "B" in self.scope.values() or any(fd.ret == "B" for fd in self.funs)
+        if nodes >= 4 and (has_test or self.calls and self.ret == "B"):
             options.append((("SEL", "B", ty, ty), 2.0))
         if not options:
             return None

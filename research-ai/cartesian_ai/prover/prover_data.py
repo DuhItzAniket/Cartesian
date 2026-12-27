@@ -439,6 +439,14 @@ def _accepted(server: Any, t: Theorem, search: Search, theory: Theory, counts: C
 # Building
 
 
+def conditional_rate(found: Sequence[Sequence[Theorem]], share: float) -> float:
+    """How often a theory that has conditional conjectures must give one, so that `share` of all items have a side
+    condition. Many theories have none, because none of their functions returns a Bool."""
+    offered = [ts for ts in found if ts]
+    able = sum(any(t.hyp is not None for t in ts) for ts in offered)
+    return min(1.0, share * len(offered) / able) if able else 0.0
+
+
 def _canonical(plan: Plan) -> list[Theorem]:
     canon = keys.skeletons(plan.theory.funs)
     return [keys.canonical_theorem(t, canon) for t in plan.theory.theorems]
@@ -544,12 +552,14 @@ def build_corpus(cfg: CorpusConfig, out: Path, workers: int = 1, lean: bool = Tr
     for tier in ("train", "A_theorem", "B_shape"):
         counts[f"conjectures {tier}"] = sum(len(e.by_tier.get(tier, ())) for e in explored)
 
+    conditional = conditional_rate([e.by_tier.get("train", []) for e in explored], cfg.gen.conditional)
     train_plans = []
     for n, e in enumerate(explored):
         found = e.by_tier.get("train", [])
-        items = theories.select(found, rng, cfg.gen.per_theory, cfg.gen.conditional)
+        items = theories.select(found, rng, cfg.gen.per_theory, conditional)
         if items:
             train_plans.append(_plan("train", n, e.theory, items, found, rng.random() < 0.5))
+    counts["conditional training theorems"] = sum(t.hyp is not None for p in train_plans for t in p.theory.theorems)
 
     # Tiers A and B. The pool from which training lemmas are drawn counts as training data as well.
     statements = []
@@ -577,7 +587,7 @@ def build_corpus(cfg: CorpusConfig, out: Path, workers: int = 1, lean: bool = Tr
                 found = [] if e is None else e.by_tier.get(side, [])
                 if len(found) < cfg.per_eval_theory:
                     continue
-                items = theories.select(found, rng, cfg.per_eval_theory, cfg.gen.conditional)
+                items = theories.select(found, rng, cfg.per_eval_theory, conditional)
                 if len(items) < cfg.per_eval_theory:
                     continue
                 plans.append(_plan(tier, len(plans), e.theory, items, found, len(plans) % 2 == 0))

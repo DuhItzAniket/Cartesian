@@ -12,15 +12,15 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import prover_golden as golden  # noqa: E402
+import prover_lean  # noqa: E402
+
 from cartesian_ai.prover import engine, policy, search  # noqa: E402
 from cartesian_ai.prover import theories as th  # noqa: E402
 from cartesian_ai.prover.engine import exact_key  # noqa: E402
 from cartesian_ai.prover.prover_data import teach  # noqa: E402
 from cartesian_ai.prover.search import Budget, prove, prove_many, search_many  # noqa: E402
 from cartesian_ai.prover.terms import Theorem  # noqa: E402
-
-import prover_golden as golden  # noqa: E402
-import prover_lean  # noqa: E402
 
 
 def sampled(count):

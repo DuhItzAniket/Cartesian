@@ -20,7 +20,7 @@ import prover_lean  # noqa: E402
 from cartesian_ai.prover import engine, keys, search  # noqa: E402
 from cartesian_ai.prover import prover_data as pd  # noqa: E402
 from cartesian_ai.prover import theories as th  # noqa: E402
-from cartesian_ai.prover.terms import FunDef, Theorem, evaluate, parse, type_of, value_size  # noqa: E402
+from cartesian_ai.prover.terms import FunDef, Theorem, evaluate, parse, subterms, type_of, value_size  # noqa: E402
 
 GEN = replace(th.GenConfig(), max_terms=500)
 TINY = pd.CorpusConfig(
@@ -116,6 +116,26 @@ class GeneratorTest(unittest.TestCase):
     def outputs(fd, theory):
         compiled = th.compile_funs(theory.funs)
         return [compiled[fd.name](*x) for x in th.fixed_inputs(fd.args)]
+
+    def test_bool_functions_may_test_their_own_result(self):
+        """Without this, functions such as `even` cannot occur, and few theories have side conditions."""
+        found = 0
+        for i in range(120):
+            fd = th._sample_fun(random.Random(i), "f0", "B", "single", (), GEN)
+            found += fd is not None and any(s[0] == "SEL" and s[1][0] == "f0" for _, r in fd.eqs for s in subterms(r))
+        self.assertGreater(found, 3)
+
+    def test_share_of_conditional_items(self):
+        plain = Theorem("T1.s1", "T1", (("v0", "N"),), None, ("v0",), ("v0",), ())
+        with_condition = replace(plain, hyp=(("v0",), ("Z",)))
+        offers = [[plain]] * 12 + [[plain, with_condition] * 3] * 8 + [[]] * 5
+        rate = pd.conditional_rate(offers, 0.15)
+        self.assertAlmostEqual(rate, 0.375)
+        self.assertEqual(pd.conditional_rate(offers[:12], 0.15), 0.0)
+        self.assertEqual(pd.conditional_rate([*offers[:12], offers[12]], 0.15), 1.0)
+        rng = random.Random(0)
+        chosen = [t for _ in range(100) for ts in offers for t in th.select(ts, rng, 1, rate)]
+        self.assertAlmostEqual(sum(t.hyp is not None for t in chosen) / len(chosen), 0.15, delta=0.03)
 
     def test_degenerate_functions(self):
         for eqs in (
