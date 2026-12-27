@@ -6,6 +6,7 @@ import math
 import random
 import sys
 import tempfile
+import time
 import unittest
 from collections import Counter
 from pathlib import Path
@@ -81,6 +82,21 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(len(grid), len(reranking.GRID_BEAM) * len(reranking.GRID_KAPPA) * len(reranking.GRID_LAMBDA))
         rule, _ = reranking.select_rule(lambda r: 2 if (r.beam_size, r.kappa, r.lam) == (8, 5.0, 0.0) else 1)
         self.assertEqual((rule.beam_size, rule.kappa, rule.lam), (8, 5.0, 0.0))
+
+
+class RobustnessTests(unittest.TestCase):
+    def test_a_huge_power_is_rejected_at_once(self):
+        from cartesian_ai.canonical import polynomial_terms
+        from cartesian_ai.data_factory import Binary, Const
+
+        y = physics_data._Y
+        self.assertIsNone(polynomial_terms(Binary("^", y, Const(9.0e6))))
+        self.assertEqual(polynomial_terms(Binary("^", y, Const(3.0))), {(("y", 3),): 1.0})
+        rec = physics_data.generate_physics_sample(0, random.Random(6), TOK, "heat")
+        ids = encode_expression(physics_data._eq(physics_data._YT, Binary("^", y, Const(9.0e6))), rec["task"], TOK)
+        start = time.process_time()
+        self.assertEqual(describe(rec, [(-1.0, ids)], TOK)[0].misfit, math.inf)
+        self.assertLess(time.process_time() - start, 5.0)
 
 
 class RecombinationTests(unittest.TestCase):
