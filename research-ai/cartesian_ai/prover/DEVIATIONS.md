@@ -137,7 +137,7 @@ Specified: nothing. The configuration files leave the seed of the corpus at 0.
 
 Observed: the random numbers of a theory depend only on the seed, the side of the split and its index. A tiny corpus with the seed of the experiment therefore contains the first functions of its test tier. The first trial run of the pipeline was such a case: seed 0, 5 theories of `C_defs`, the first 4 problems of `D_tip`, with symbolic policies, Lean automation and a policy with random scores in place of the network. Its table was deleted unread, apart from the total number of proofs, and nothing was tuned with it.
 
-Change: the CPU profile uses seed 2026, the L4 profile 2027, and the ci profile 9000. In the ci profile validation theorems stand in for the external problems. `calibrate` uses the seed of the profile plus 1000. Seeds 5, 6, 77 and 78 were used at step 5. No theorem of the CPU corpus has been searched before its registration.
+Change: the CPU profile uses seed 2026, the L4 profile 2027, and the ci profile 9000. In the ci profile validation theorems stand in for the external problems. `calibrate` uses the seed of the profile plus 1000. Seeds 5, 6, 77 and 78 were used at step 5. Seeds 8006 and 8126 were used for the review of leakage and model; their test tiers were built and compared with the training data, but no item of them was searched. No theorem of the CPU corpus has been searched before its registration.
 
 ### D12. The data generation may exceed the limit of the CPU profile (section 12)
 
@@ -361,3 +361,22 @@ In the search, on the 200 validation theorems, closed by the engine and not sent
 | network with random weights, lambda 0.1 | 0.285 | 0.455 | 0.520 | 0.550 |
 
 The five values of lambda give 0.705 to 0.720 at 256 calls. The standard error of a rate is 0.03. The network is about as good as `linear` and `freq_size` here. One state costs 2.9 ms on one thread, listing and execution included, against 0.2 to 0.5 ms for the symbolic policies.
+
+## Reduced CPU run
+
+The stages up to `freeze` of the CPU profile with seed 8126, 1,000 training theories, 1,000 training steps, 2 workers, 2 threads and a registration outside the repository. The evaluation tiers had their full sizes. The stages `test`, `check` and `report` were not run. The table contains validation results only (100 theorems, standard error 0.045), with proofs checked by Lean. The architecture of D19 was chosen on this corpus, so the figures of the network are slightly favourable.
+
+| Solved of 100 | 16 calls | 32 | 64 | 128 | 256 |
+|---|---|---|---|---|---|
+| network, lambda 0.4 | 53 | 63 | 66 | 70 | 72 |
+| `linear`, lambda 0.2 | 57 | 61 | 66 | 68 | 70 |
+| `freq_size`, alpha 0.2 | 49 | 55 | 62 | 66 | 70 |
+| `freq` | 44 | 52 | 59 | 63 | 66 |
+| `size`, alpha 0.8 | 42 | 52 | 56 | 59 | 61 |
+| `bfs` | 38 | 42 | 48 | 57 | 61 |
+
+- **Little room at 256 calls.** All policies in all settings together solve 75. The network solves 4 theorems that `freq_size` does not, and misses 2 that it does; against `linear` it is 3 and 1. With such numbers on 240 theorems, G3b (against `freq_size`) and G5 (against `linear`) are expected to fail. At 64 calls the best value for `freq_size` is 66 with another alpha, but alpha is chosen at 256 calls.
+- **Inputs of the network** (policy and value loss on validation states): 0.363 and 1.108 with all inputs, 0.420 and 1.429 without the goal, 0.383 and 1.118 with the definitions of another state. The network uses the goal, and the equations of the functions very little.
+- **Data.** 895 theories with at least 2 functions, 1,592 skeletons, 1,523 of 2,632 training theorems proved, 30,036 training states, `uniform` 0.50. All counts of the audit are 0 after the 2 states of D16 were removed.
+- **Duration.** Stage `data` took 17.4 minutes at load 4 to 6, training 9 minutes (0.5 s per step at load 2), tuning of the network 1.7 minutes.
+- **Projection.** `calibrate` for the CPU profile with 2 workers at load 1.3 to 1.8: 73.8 minutes with 1,500 training theories and 2,114 steps (data 25.2, training 18.0, tuning 3.5, test by calls 9.1, test by time 11.3, check 6.7). It was not measured with 4 workers.
