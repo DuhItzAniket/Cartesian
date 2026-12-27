@@ -44,8 +44,8 @@ independent and Gaussian. Not known: the noise level, the true structure, the sy
 those of the generator; the step is short enough that another integrator would do. They answer trajectories only. PDE
 records keep the answer of the registered lists.
 
-These lists were written after the test scores of the network and of the registered lists had been seen. Their results
-are exploratory and change no registered gate. Needs NumPy, no PyTorch and no checkpoint.
+These lists were written after the test scores of the network and of the registered lists, and the structures that the
+registered list confuses, had been seen. Their results are exploratory and change no registered gate. Needs NumPy, no PyTorch and no checkpoint.
 """
 
 from __future__ import annotations
@@ -101,7 +101,7 @@ METHODS = {
     "terms_trajectory_prior": Method(trajectory=True, prior=True, combinations=True),
 }
 PRIMARY = "list_trajectory_prior"
-#: (kappa, lam), chosen by --tune on 300 trajectories of the validation tier, before any test record was read.
+#: (kappa, lam), chosen by --tune on 300 trajectories of the validation tier, before these lists were run on a test tier.
 RULES: Dict[str, Tuple[float, float]] = {
     "list_prior": (1.0, 0.5),
     "list_trajectory": (2.0, 0.0),
