@@ -85,16 +85,16 @@ The files in `benchmarks/results` still hold the values of v0.7.0 until `scripts
 
 - **Lost zeros.** Interval endpoints were rounded to nearest, so tiles that contain a zero could be labelled free of zeros.
 - **False equations.** Constants were folded with rounding, for example for 2^53 + 1; folding now happens only if the result is exact.
-- **Wrong derivatives.** The symbolic derivative of `min` and `max` was 0, and symbolic integration had sign errors. Dual numbers gave NaN for `x^0` and `sqrt(0)` at constant arguments.
+- **Wrong derivatives.** The symbolic derivative of `min` and `max` was 0. Symbolic integration accepted `x^2/2` as antiderivative of `(x^2)^0.5`, which is wrong for negative x. Dual numbers gave NaN for `x^0` and `sqrt(0)` at constant arguments.
 - **Wrong constants in tokens.** Numbers that round up to the next power of ten lost their carry in the Python encoder.
-- **Checker.** `axioma-check` accepted some malformed certificates; names that differ only in invalid bytes were treated as equal in batch mode.
+- **Checker.** `axioma-check` accepted some malformed certificates, for example with a second header that replaced the first or with a wrong number of steps.
 - **Quantum propagation** lost norm slowly, about 2e-10 over 50,000 steps, because of rounded phase factors.
 - **Photon capture.** At a step of 0.02, 50 of 1,000 captured rays were reported as escaped in the deflection tracer and 421 of 1,000 in the delay tracer. Both counts are now 0.
 - **Polytope slices** that contain a cell of the tesseract were not closed.
 - **Meshes** had inconsistent orientation and could contain duplicate or degenerate triangles at grid nodes.
 - **C++ runtime.** It ignored the image encoder. Its thread pool could execute a row twice or not at all. INT8 mode turned NaN in the weights into finite values. Files were not validated.
 - **Training.** All attention layers started from the same random draw; resumed runs were not exact; records of the test part were not kept out of training.
-- **Evaluation.** Coefficient errors of PDEs were ratios of coefficients for 7 of 10 systems; one constant was frozen when curves were refitted.
+- **Evaluation.** The published refinement of implicit curves kept one constant fixed, so its precision is understated. `evaluate.py` does not have this limit; `eval_neural_plus_lm.py` still does, and says so.
 - **Studio.** The page never called its server; an enclosure of `sin(16*(4*x))` was too narrow by a factor of 10,000; the server returned 0 for the derivative of `x^3`.
 - **Archive.** `cartesian-cli` in the archive looked for the Lean checker in the source tree; it is now found beside the program.
 - **Checks that missed their target.** The search for `sorry` in the build log matched a quoting style that Lean no longer prints, and nothing looked at axioms. The reproduction script compared no value. Two benchmark programs returned success when nothing was recovered.

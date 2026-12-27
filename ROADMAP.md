@@ -25,9 +25,9 @@ Numbers in this file come from the ledger [benchmarks/claims.json](benchmarks/cl
 | Phase | Subject | State | Main items that are missing |
 |---|---|---|---|
 | 0 | Workspace and shared tape format | delivered | none |
-| 1 | Symbolic core and proof checker | partly delivered | trigonometric, logarithmic and exponential rewrite rules; certificate corpus |
+| 1 | Symbolic core and proof checker | partly delivered | trigonometric, logarithmic and exponential rewrite rules; proved bounds for library functions; certificate corpus |
 | 2 | Plotting, direct manipulation, Studio | partly delivered | GPU renderer; a Studio plot computed by Ordinate |
-| 3 | Mechanics, PDEs, quantum propagation | partly delivered | 3D equations other than heat; the 40 GB data set |
+| 3 | Mechanics, PDEs, quantum propagation | partly delivered | 3D equations other than heat; time-dependent potentials; the 40 GB data set |
 | 4 | Four-dimensional geometry and relativity | partly delivered | the 12 GB data set; proofs for general metrics |
 | 5 | Equation discovery from curves | partly delivered | 10M-record corpus; held-out scores of the released models; accuracy gates |
 | 6 | Discovery of physical laws | partly delivered, no gate met | a model trained on data that determine the coefficients; all accuracy gates |
@@ -153,9 +153,9 @@ Gate: `scripts/verify_all.sh` exits with 0. **Met** on 27 December, before the d
 | Data for symbolic integration | not delivered | |
 | Duplicate removal and a split without shared targets | delivered | `canonical.py`, `splits.py`, `dataset_gen.rs`; done by a normal form, not by the e-graph |
 | 10M records in Parquet | not delivered | compressed JSON lines with SHA-256 manifests; the largest export of the present Rust program has <!--claim export.sharded.num_samples-->100,000<!--/claim--> records |
-| Trainer with resumable checkpoints | delivered | `train.py`; exact resume is tested in `research-ai/tests/test_train_resume.py`. The planned log of all measurements (`metrics.jsonl`) is not written; only the last ones are kept |
+| Trainer with resumable checkpoints and a log | partly delivered | `train.py`; exact resume is tested in `research-ai/tests/test_train_resume.py`. The planned log of all measurements (`metrics.jsonl`) is not written; only the last ones are kept |
 | Grammar mask and constant refinement | delivered | `tokenizer.py`, `scoring.py` |
-| Trained models | delivered, with known defects | v0, v1 and v2 have <!--claim model.v2_300k.parameters-->35,275,776<!--/claim--> parameters. See [research-ai/MODEL_CARDS.md](research-ai/MODEL_CARDS.md) |
+| Trained models | delivered, with known defects | The planned 15M configuration `implicate_v0_nano.yaml` has no recorded run. The released models v0, v1 and v2 have <!--claim model.v2_300k.parameters-->35,275,776<!--/claim--> parameters. See [research-ai/MODEL_CARDS.md](research-ai/MODEL_CARDS.md) |
 | `.safetensors` release | not delivered | weights are released as `.ctsn` and `.pt` |
 
 | Gate | State | Evidence |
@@ -193,7 +193,7 @@ Gate: `scripts/verify_all.sh` exits with 0. **Met** on 27 December, before the d
 
 ### Prover
 
-The earlier plan, a 65M-parameter model scored on a set called MiniF2F-Cartesian, is withdrawn. That set was a replay of 24 hand-written proof lists without any model, and it contained no problem of miniF2F. No prover was trained.
+The earlier plan, a 65M-parameter model scored on a set called MiniF2F-Cartesian, is withdrawn. That set was a replay of 24 hand-written proof lists without any model, and it contained no problem of miniF2F. The planned prover was never trained.
 
 The replacement is InductionNet (`research-ai/cartesian_ai/prover/`). Its domain is stated narrowly: equations, some with one Boolean side condition, about structurally recursive first-order functions on natural numbers, Booleans, lists of natural numbers and binary trees. Proofs use induction, case analysis, unfolding and rewriting. This is not competition mathematics and not general Lean proving.
 
