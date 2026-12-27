@@ -18,25 +18,25 @@
     </div>
 
     <nav class="tab-nav" role="tablist" aria-label="Cartesian Research Labs">
-      <button class="tab-btn active" role="tab" aria-selected="true" data-tab="interval">
+      <button class="tab-btn active" role="tab" id="tab-interval" aria-controls="panel-interval" aria-selected="true" tabindex="0" data-tab="interval">
         <span class="tab-idx">01</span> Interval Plotter
       </button>
-      <button class="tab-btn" role="tab" aria-selected="false" data-tab="grab">
+      <button class="tab-btn" role="tab" id="tab-grab" aria-controls="panel-grab" aria-selected="false" tabindex="-1" data-tab="grab">
         <span class="tab-idx">02</span> Grab-and-Bend Symbolic Lab
       </button>
-      <button class="tab-btn" role="tab" aria-selected="false" data-tab="pendulum">
+      <button class="tab-btn" role="tab" id="tab-pendulum" aria-controls="panel-pendulum" aria-selected="false" tabindex="-1" data-tab="pendulum">
         <span class="tab-idx">03</span> Symplectic Pendulum Lab
       </button>
-      <button class="tab-btn" role="tab" aria-selected="false" data-tab="grchaos">
+      <button class="tab-btn" role="tab" id="tab-grchaos" aria-controls="panel-grchaos" aria-selected="false" tabindex="-1" data-tab="grchaos">
         <span class="tab-idx">04</span> GR Black Hole &amp; Chaos
       </button>
-      <button class="tab-btn" role="tab" aria-selected="false" data-tab="complex">
+      <button class="tab-btn" role="tab" id="tab-complex" aria-controls="panel-complex" aria-selected="false" tabindex="-1" data-tab="complex">
         <span class="tab-idx">05</span> Complex Domain Coloring
       </button>
-      <button class="tab-btn" role="tab" aria-selected="false" data-tab="polytope4d">
+      <button class="tab-btn" role="tab" id="tab-polytope4d" aria-controls="panel-polytope4d" aria-selected="false" tabindex="-1" data-tab="polytope4d">
         <span class="tab-idx">06</span> 4D Polytope &amp; Sketch
       </button>
-      <button class="tab-btn" role="tab" aria-selected="false" data-tab="engines">
+      <button class="tab-btn" role="tab" id="tab-engines" aria-controls="panel-engines" aria-selected="false" tabindex="-1" data-tab="engines">
         <span class="tab-idx">07</span> Engines
       </button>
     </nav>
@@ -48,7 +48,7 @@
     <!-- ================================================================
          TAB 1: INTERVAL-ARITHMETIC 2D IMPLICIT PLOTTER
          ================================================================ -->
-    <section id="panel-interval" class="lab-panel active" role="tabpanel">
+    <section id="panel-interval" class="lab-panel active" role="tabpanel" aria-labelledby="tab-interval">
       <div class="stage-card">
         <div class="card-header">
           <div>
@@ -62,7 +62,7 @@
           </div>
         </div>
         <div class="canvas-wrap">
-          <canvas id="interval-canvas"></canvas>
+          <canvas id="interval-canvas" tabindex="0" role="application" aria-label="Plot of the implicit curve and of the quadtree tiles. Arrow keys pan, plus and minus zoom; the statistics are listed beside it."></canvas>
           <div id="interval-hud" class="canvas-overlay-hud">
             Hover to inspect tile interval bound &middot; Drag to pan &middot; Scroll to zoom
           </div>
@@ -114,7 +114,7 @@
 
             <div class="slider-row">
               <div class="slider-head">
-                <span>Quadtree Max Depth</span>
+                <label for="interval-depth">Quadtree Max Depth</label>
                 <span id="interval-depth-val" class="val">8 (256&times;256)</span>
               </div>
               <input id="interval-depth" type="range" min="5" max="9" step="1" value="8" />
@@ -162,7 +162,7 @@
     <!-- ================================================================
          TAB 2: LIVE BIDIRECTIONAL GRAB-AND-BEND CURVE MANIPULATION
          ================================================================ -->
-    <section id="panel-grab" class="lab-panel" role="tabpanel">
+    <section id="panel-grab" class="lab-panel" role="tabpanel" aria-labelledby="tab-grab">
       <div class="stage-card">
         <div class="card-header">
           <div>
@@ -175,7 +175,7 @@
           </div>
         </div>
         <div class="canvas-wrap">
-          <canvas id="grab-canvas"></canvas>
+          <canvas id="grab-canvas" role="img" aria-label="Plot of the curve with draggable handles. The three parameter sliders change the same curve."></canvas>
           <div id="grab-hud" class="canvas-overlay-hud">
             Grab any glowing amber handle and drag to bend the curve &mdash; or adjust sliders on the right
           </div>
@@ -210,7 +210,7 @@
           <div class="control-group">
             <div class="slider-row">
               <div class="slider-head">
-                <span id="grab-p1-label">Amplitude (a)</span>
+                <label id="grab-p1-label" for="grab-p1">Amplitude (a)</label>
                 <span id="grab-p1-val" class="val">2.00</span>
               </div>
               <input id="grab-p1" type="range" min="-4" max="4" step="0.01" value="2" />
@@ -218,7 +218,7 @@
 
             <div class="slider-row">
               <div class="slider-head">
-                <span id="grab-p2-label">Frequency (b)</span>
+                <label id="grab-p2-label" for="grab-p2">Frequency (b)</label>
                 <span id="grab-p2-val" class="val">1.00</span>
               </div>
               <input id="grab-p2" type="range" min="0.25" max="3.5" step="0.01" value="1" />
@@ -226,7 +226,7 @@
 
             <div class="slider-row">
               <div class="slider-head">
-                <span id="grab-p3-label">Offset (c)</span>
+                <label id="grab-p3-label" for="grab-p3">Offset (c)</label>
                 <span id="grab-p3-val" class="val">0.00</span>
               </div>
               <input id="grab-p3" type="range" min="-3.5" max="3.5" step="0.01" value="0" />
@@ -274,7 +274,7 @@
     <!-- ================================================================
          TAB 3: NONLINEAR PENDULUM SYMPLECTIC PHASE-SPACE SIMULATOR
          ================================================================ -->
-    <section id="panel-pendulum" class="lab-panel" role="tabpanel">
+    <section id="panel-pendulum" class="lab-panel" role="tabpanel" aria-labelledby="tab-pendulum">
       <div class="stage-card">
         <div class="card-header">
           <div>
@@ -289,15 +289,15 @@
 
         <div class="physics-stage-grid">
           <div class="sub-canvas-box">
-            <canvas id="pendulum-rig-canvas"></canvas>
+            <canvas id="pendulum-rig-canvas" role="img" aria-label="Animation of the pendulum."></canvas>
             <div class="sub-canvas-label">Physical Rig &theta;(t)</div>
           </div>
           <div class="sub-canvas-box">
-            <canvas id="pendulum-phase-canvas"></canvas>
+            <canvas id="pendulum-phase-canvas" role="img" aria-label="Phase portrait of angle and momentum. The sliders for angle and momentum set the starting point as a click does."></canvas>
             <div class="sub-canvas-label">Phase Portrait (&theta;, p) &mdash; Click to Launch</div>
           </div>
           <div class="sub-canvas-box wide">
-            <canvas id="pendulum-energy-canvas"></canvas>
+            <canvas id="pendulum-energy-canvas" role="img" aria-label="Energy error of the two integrators over time. The current values are listed beside it."></canvas>
             <div class="sub-canvas-label">Hamiltonian Energy Drift &Delta;E(t) = E(t) &minus; E(0)</div>
           </div>
         </div>
@@ -318,7 +318,7 @@
           <div class="control-group">
             <div class="slider-row">
               <div class="slider-head">
-                <span>Initial Angle (&theta;&#8320;)</span>
+                <label for="pend-theta0">Initial Angle (&theta;&#8320;)</label>
                 <span id="pend-theta0-val" class="val">2.10 rad</span>
               </div>
               <input id="pend-theta0" type="range" min="-3.05" max="3.05" step="0.01" value="2.10" />
@@ -326,7 +326,7 @@
 
             <div class="slider-row">
               <div class="slider-head">
-                <span>Initial Momentum (p&#8320;)</span>
+                <label for="pend-p0">Initial Momentum (p&#8320;)</label>
                 <span id="pend-p0-val" class="val">0.00</span>
               </div>
               <input id="pend-p0" type="range" min="-6.0" max="6.0" step="0.05" value="0.00" />
@@ -334,7 +334,7 @@
 
             <div class="slider-row">
               <div class="slider-head">
-                <span>Timestep (&Delta;t)</span>
+                <label for="pend-dt">Timestep (&Delta;t)</label>
                 <span id="pend-dt-val" class="val">0.080 s</span>
               </div>
               <input id="pend-dt" type="range" min="0.01" max="0.20" step="0.005" value="0.08" />
@@ -342,10 +342,10 @@
 
             <div class="slider-row">
               <div class="slider-head">
-                <span>Gravity Ratio (g/L)</span>
+                <label for="pend-g">Gravity Ratio (g/L)</label>
                 <span id="pend-g-val" class="val">9.81 s&sup2;</span>
               </div>
-              <input id="pend-g" type="range" min="1.0" max="20.0" step="0.1" value="9.81" />
+              <input id="pend-g" type="range" min="1.0" max="20.0" step="0.01" value="9.81" />
             </div>
 
             <label class="toggle-row" for="pend-show-euler">
@@ -389,7 +389,7 @@
     <!-- ================================================================
          TAB 4: SCHWARZSCHILD BLACK HOLE & HÉNON-HEILES CHAOS LAB
          ================================================================ -->
-    <section id="panel-grchaos" class="lab-panel" role="tabpanel">
+    <section id="panel-grchaos" class="lab-panel" role="tabpanel" aria-labelledby="tab-grchaos">
       <div class="stage-card">
         <div class="card-header">
           <div>
@@ -399,20 +399,20 @@
           <div class="legend-row">
             <span class="legend-item"><span class="swatch" style="background:#f59e0b"></span> Photon Sphere / Probe Ray</span>
             <span class="legend-item"><span class="swatch" style="background:#38bdf8"></span> Escaping Ray</span>
-            <span class="legend-item"><span class="swatch" style="background:#fb7185"></span> Captured Ray (|b| &lt; b<sub>crit</sub>)</span>
+            <span class="legend-item"><span class="swatch" style="background:#fb7185"></span> <span>Captured Ray (|b| &lt; b<sub>crit</sub>)</span></span>
           </div>
         </div>
 
         <div class="dual-stage-grid">
           <div class="sub-canvas-box">
-            <canvas id="gr-blackhole-canvas"></canvas>
+            <canvas id="gr-blackhole-canvas" role="img" aria-label="Light rays near a black hole. The slider for the impact parameter moves the probe ray."></canvas>
             <div class="sub-canvas-label">Schwarzschild Null Geodesics &mdash; Click to Set b/M</div>
             <div id="gr-hud" class="canvas-overlay-hud">
               b<sub>crit</sub> = 3&radic;3 M &approx; 5.196 M &middot; Click canvas to aim probe photon
             </div>
           </div>
           <div class="sub-canvas-box">
-            <canvas id="chaos-henon-canvas"></canvas>
+            <canvas id="chaos-henon-canvas" role="img" aria-label="Poincaré section of the Hénon–Heiles system. The measured values are listed beside it."></canvas>
             <div id="chaos-canvas-label" class="sub-canvas-label">H&eacute;non&ndash;Heiles Poincar&eacute; Section (x = 0, p<sub>x</sub> &gt; 0)</div>
             <div id="chaos-hud" class="canvas-overlay-hud">
               Yoshida-4 symplectic tangent map &middot; Regular KAM tori vs Chaotic sea
@@ -432,7 +432,7 @@
             <div class="control-group">
               <div class="slider-row">
                 <div class="slider-head">
-                  <span>Kerr Spin Parameter (a / M)</span>
+                  <label for="gr-spin-slider">Kerr Spin Parameter (a / M)</label>
                   <span id="gr-spin-val" class="val">0.00 M</span>
                 </div>
                 <input id="gr-spin-slider" type="range" min="-0.95" max="0.95" step="0.05" value="0.00" />
@@ -440,7 +440,7 @@
 
               <div class="slider-row">
                 <div class="slider-head">
-                  <span>Probe Impact Parameter (b / M)</span>
+                  <label for="gr-b-slider">Probe Impact Parameter (b / M)</label>
                   <span id="gr-b-val" class="val">5.60 M</span>
                 </div>
                 <input id="gr-b-slider" type="range" min="-10.5" max="10.5" step="0.05" value="5.60" />
@@ -448,7 +448,7 @@
 
               <div class="slider-row">
                 <div class="slider-head">
-                  <span>Lensing Bundle Rays</span>
+                  <label for="gr-bundle-count">Lensing Bundle Rays</label>
                   <span id="gr-bundle-val" class="val">15 rays</span>
                 </div>
                 <input id="gr-bundle-count" type="range" min="5" max="25" step="2" value="15" />
@@ -509,7 +509,7 @@
               <div id="metric-hh-energy" class="m-val cyan">0.0833</div>
             </div>
             <div class="metric-tile">
-              <div class="m-label">Benettin MLE &lambda;</div>
+              <div class="m-label">Finite-time exponent &lambda;(T)</div>
               <div id="metric-hh-mle" class="m-val emerald">0.0000</div>
             </div>
             <div class="metric-tile">
@@ -528,7 +528,7 @@
     <!-- ================================================================
          TAB 5: COMPLEX DOMAIN COLORING & ZERO/POLE DETECTION
          ================================================================ -->
-    <section id="panel-complex" class="lab-panel" role="tabpanel">
+    <section id="panel-complex" class="lab-panel" role="tabpanel" aria-labelledby="tab-complex">
       <div class="stage-card">
         <div class="card-header">
           <div>
@@ -541,7 +541,7 @@
           </div>
         </div>
         <div class="canvas-wrap">
-          <canvas id="complex-canvas"></canvas>
+          <canvas id="complex-canvas" role="img" aria-label="Domain colouring of the selected function. Numbers of zeros and poles are listed beside it."></canvas>
           <div id="complex-hud" class="canvas-overlay-hud">
             Hover over the complex plane to inspect z, f(z), |f(z)|, and arg(f(z))
           </div>
@@ -594,7 +594,7 @@
 
             <div class="slider-row">
               <div class="slider-head">
-                <span>Viewport Half-Span</span>
+                <label for="complex-span">Viewport Half-Span</label>
                 <span id="complex-span-val" class="val">&plusmn;2.50</span>
               </div>
               <input id="complex-span" type="range" min="1.5" max="6.0" step="0.25" value="2.50" />
@@ -639,7 +639,7 @@
     <!-- ================================================================
          TAB 6: 4D ANA-KATA POLYTOPE SLICER & FREEHAND SKETCH PAD
          ================================================================ -->
-    <section id="panel-polytope4d" class="lab-panel" role="tabpanel">
+    <section id="panel-polytope4d" class="lab-panel" role="tabpanel" aria-labelledby="tab-polytope4d">
       <div class="stage-card">
         <div class="card-header">
           <div>
@@ -655,14 +655,14 @@
         </div>
         <div class="dual-stage-grid">
           <div class="sub-canvas-box">
-            <canvas id="poly4d-canvas"></canvas>
+            <canvas id="poly4d-canvas" role="img" aria-label="Projection of the polytope with its section by the hyperplane. Counts of vertices, edges and faces are listed beside it."></canvas>
             <div class="sub-canvas-label">4D Polytope &amp; Hyperplane Slice (w = w&#8320;)</div>
             <div id="poly4d-hud" class="canvas-overlay-hud">
               Rotation in 3 of the 6 coordinate planes of SO(4)
             </div>
           </div>
           <div class="sub-canvas-box">
-            <canvas id="sketch-canvas"></canvas>
+            <canvas id="sketch-canvas" role="img" aria-label="Drawing area for a curve; needs a pointer."></canvas>
             <div class="sub-canvas-label">Freehand 2D Curve Sketch Pad (Draw to Resample N = 64)</div>
             <div id="sketch-hud" class="canvas-overlay-hud">
               Draw a curve
@@ -694,31 +694,31 @@
           <div class="control-group">
             <div class="slider-row">
               <div class="slider-head">
-                <span>Ana&ndash;Kata Hyperplane w&#8320;</span>
+                <label for="poly4d-w0">Ana&ndash;Kata Hyperplane w&#8320;</label>
                 <span id="poly4d-w0-val" class="val">0.00</span>
               </div>
               <input id="poly4d-w0" type="range" min="-1.40" max="1.40" step="0.05" value="0.00" />
             </div>
             <div class="slider-row">
               <div class="slider-head">
-                <span>SO(4) Plane XY (&theta;<sub>xy</sub>)</span>
+                <label for="poly4d-xy">SO(4) Plane XY (&theta;<sub>xy</sub>)</label>
                 <span id="poly4d-xy-val" class="val">0.40 rad</span>
               </div>
-              <input id="poly4d-xy" type="range" min="-3.14" max="3.14" step="0.05" value="0.40" />
+              <input id="poly4d-xy" type="range" min="-3.14" max="3.14" step="0.01" value="0.40" />
             </div>
             <div class="slider-row">
               <div class="slider-head">
-                <span>SO(4) Plane XW (&theta;<sub>xw</sub>)</span>
+                <label for="poly4d-xw">SO(4) Plane XW (&theta;<sub>xw</sub>)</label>
                 <span id="poly4d-xw-val" class="val">0.55 rad</span>
               </div>
-              <input id="poly4d-xw" type="range" min="-3.14" max="3.14" step="0.05" value="0.55" />
+              <input id="poly4d-xw" type="range" min="-3.14" max="3.14" step="0.01" value="0.55" />
             </div>
             <div class="slider-row">
               <div class="slider-head">
-                <span>SO(4) Plane ZW (&theta;<sub>zw</sub>)</span>
+                <label for="poly4d-zw">SO(4) Plane ZW (&theta;<sub>zw</sub>)</label>
                 <span id="poly4d-zw-val" class="val">0.30 rad</span>
               </div>
-              <input id="poly4d-zw" type="range" min="-3.14" max="3.14" step="0.05" value="0.30" />
+              <input id="poly4d-zw" type="range" min="-3.14" max="3.14" step="0.01" value="0.30" />
             </div>
           </div>
 
@@ -758,7 +758,7 @@
           </div>
 
           <div style="display:flex;align-items:center;gap:12px;">
-            <canvas id="sketch-raster-canvas" width="64" height="64" style="width:64px;height:64px;border:1px solid rgba(148,163,184,0.28);border-radius:6px;background:#060911;image-rendering:pixelated;"></canvas>
+            <canvas id="sketch-raster-canvas" role="img" aria-label="The sketch as the 64 by 64 image sent to the server." width="64" height="64" style="width:64px;height:64px;border:1px solid rgba(148,163,184,0.28);border-radius:6px;background:#060911;image-rendering:pixelated;"></canvas>
             <div class="metric-tile" style="flex:1;">
               <div class="m-label">Resampled Schema</div>
               <div id="metric-sketch-pts" class="m-val cyan">64 pts &middot; 64&times;64 u8</div>
@@ -771,7 +771,7 @@
     <!-- ================================================================
          TAB 7: ENGINE PANEL (calls studio/server.py)
          ================================================================ -->
-    <section id="panel-engines" class="lab-panel" role="tabpanel">
+    <section id="panel-engines" class="lab-panel" role="tabpanel" aria-labelledby="tab-engines">
       <div class="engine-column">
         <div class="stage-card">
           <div class="card-header">

@@ -180,3 +180,47 @@ test("the sketch raster follows the pixel convention of the training data", () =
   assert.ok(bright > 60);
   assert.ok(app.rasterizePolyline64([]).every((v) => v === 0));
 });
+
+test("zeros and poles of the complex presets are counted once, at every zoom and aspect ratio", () => {
+  const roots = (n, first) => Array.from({ length: n }, (_, k) => [Math.cos((first + 2 * k) * Math.PI / n), Math.sin((first + 2 * k) * Math.PI / n)]);
+  const known = {
+    "z3-minus-1": { zeros: roots(3, 0), poles: [] },
+    mobius: { zeros: [[1, 0]], poles: [[-1, 0]] },
+    "sin-z": { zeros: Array.from({ length: 21 }, (_, k) => [(k - 10) * Math.PI, 0]), poles: [] },
+    "z4-plus-1": { zeros: roots(4, 1), poles: [] },
+  };
+  assert.deepEqual(Object.keys(app.COMPLEX_PRESETS).sort(), Object.keys(known).sort());
+  for (const [key, truth] of Object.entries(known)) {
+    for (let halfY = 1.5; halfY <= 6; halfY += 0.25) {
+      for (const aspect of [0.7, 1, 1056 / 540, 2.3]) {
+        const halfX = halfY * aspect;
+        const box = { xMin: -halfX, xMax: halfX, yMin: -halfY, yMax: halfY };
+        const cell = Math.max(2 * halfX, 2 * halfY) / 96;
+        const found = app.locateZerosAndPoles(app.COMPLEX_PRESETS[key].evalC, box, 96);
+        for (const kind of ["zeros", "poles"]) {
+          const inside = truth[kind].filter(([x, y]) => Math.abs(x) < halfX - 2 * cell && Math.abs(y) < halfY - 2 * cell);
+          const where = `${key} ${kind}, half-height ${halfY}, aspect ${aspect}`;
+          const near = found[kind].filter((p) => Math.abs(p.re) < halfX - 2 * cell);
+          assert.equal(near.length, inside.length, where);
+          for (const [x, y] of inside) assert.ok(near.some((p) => Math.hypot(p.re - x, p.im - y) < 1.5 * cell), where);
+        }
+        assert.equal(found.totalWinding, found.zeros.length - found.poles.length);
+      }
+    }
+  }
+});
+
+test("a zero on an edge or a node of the grid is counted once", () => {
+  // The shift of the grid is undone by the choice of the box, so that lines pass through the zero.
+  const n = 8, h = 0.25;
+  for (const [ox, oy] of [[3, 3], [3, 3.5], [3.5, 3], [3.5, 3.5]]) {
+    const box = { xMin: -(ox + 0.137) * h, yMin: -(oy + 0.137) * h };
+    box.xMax = box.xMin + n * h;
+    box.yMax = box.yMin + n * h;
+    const zero = app.locateZerosAndPoles((x, y) => [x, y], box, n);
+    assert.equal(zero.totalWinding, 1, `${ox} ${oy}`);
+    assert.equal(zero.zeros.length - zero.poles.length, 1);
+    const pole = app.locateZerosAndPoles((x, y) => [x, -y], box, n);
+    assert.equal(pole.totalWinding, -1, `${ox} ${oy}`);
+  }
+});
