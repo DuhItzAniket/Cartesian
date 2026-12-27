@@ -194,6 +194,8 @@ def save_config(cfg: Dict[str, Any], path: Path) -> None:
     def scalar(v: Any) -> str:
         if v is None:
             return "null"
+        if isinstance(v, float) and "e" in repr(v) and "." not in repr(v):
+            return repr(v).replace("e", ".0e")  # PyYAML reads 1e-05 as text and 1.0e-05 as a number
         return str(v).lower() if isinstance(v, bool) else str(v)
 
     def lines(node: Dict[str, Any], indent: str) -> List[str]:

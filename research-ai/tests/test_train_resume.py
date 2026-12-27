@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -68,6 +69,32 @@ class DataOrderTests(unittest.TestCase):
             ids = [r["id"] for r in train.iter_dataset_records(path)]
             self.assertEqual([r["id"] for r in tr], [ids[i] for i in train_idx])
             self.assertEqual([r["id"] for r in va], [ids[i] for i in val_idx])
+
+
+class ConfigTests(unittest.TestCase):
+    CONFIGS = Path(train.__file__).resolve().parent.parent / "configs"
+
+    def test_saved_config_reads_back_unchanged_with_and_without_pyyaml(self):
+        cfg = {"experiment_name": "x", "seed": 3, "model": {"pretrained_weights": None, "without_input": "raster"},
+               "data": {"disambiguate_tasks": True, "split": {"val_ratio": 0.05}, "tasks": ["A", "B"]},
+               "training": {"lr": 1e-05, "weight_decay": 0.01, "steps": 3000}}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "run" / "config.yaml"
+            for parser in (train.yaml, None):
+                with mock.patch.object(train, "yaml", parser):
+                    train.save_config(cfg, path)
+                    loaded = train.load_config(path)
+                    self.assertEqual(loaded, cfg)
+                    self.assertIsInstance(loaded["training"]["lr"], float)
+            with self.assertRaises(ValueError):
+                train.save_config({**cfg, "experiment_name": "3"}, path)  # would come back as a number
+
+    def test_released_runs_keep_their_random_split_and_new_runs_use_the_hash_split(self):
+        for name in ("implicate_v0_l4", "implicate_v1_l4_regularized", "implicate_v2_l4_disambiguated", "implicate_v1_physics_45m"):
+            spec = train.resolve_split_spec(train.load_config(self.CONFIGS / f"{name}.yaml"))
+            self.assertEqual((spec["scheme"], spec["config"]), (SCHEME_LEGACY, {"val_ratio": 0.1, "seed": 2026}), name)
+        for path in sorted(self.CONFIGS.glob("implicate_v3_*.yaml")):
+            self.assertEqual(train.resolve_split_spec(train.load_config(path))["scheme"], SCHEME_HASH, path.name)
 
 
 class SplitGuardTests(unittest.TestCase):
