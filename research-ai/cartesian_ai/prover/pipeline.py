@@ -725,9 +725,12 @@ def stage_report(run: Run) -> dict[str, Any]:
         "Theorems that no method proves stay in the denominator. Some of them may be false.",
         "outcomes: for each search and theorem the calls or seconds after which the proof was complete, - for no proof, "
         "x for a theorem on which the method was not run.",
+        "network_inputs: losses of each checkpoint on validation states with all inputs, without the goal, and with the "
+        "definitions of another theorem. Equal losses mean that the network does not use that input.",
         "D_tip is a port of 70 of the 86 problems of the source with its own limits. Results are not comparable with "
         "published ones.",
     ]
+    report["network_inputs"] = network_inputs(run, frozen["checkpoints"]) if frozen else []
     report["frozen"] = frozen
     report["prereg_sha256"] = sha256(run.root / "prereg.json")
     report["prereg_commit"] = prover_bench.commit_of(run.root)
@@ -744,6 +747,12 @@ def stage_report(run: Run) -> dict[str, Any]:
     run.log(f"test runs recorded: {len(history)}")
     run.log(f"claim: {report['claim']}")
     return {"claim": report["claim"]}
+
+
+def network_inputs(run: Run, checkpoints: Sequence[str]) -> list[dict[str, Any] | None]:
+    """What the training found out about the inputs that each checkpoint uses."""
+    logs = [(run.out / path).with_name("train_log.json") for path in checkpoints]
+    return [json.loads(log.read_text(encoding="utf-8")).get("inputs") if log.exists() else None for log in logs]
 
 
 def _external(verdicts: Mapping[str, Any]) -> dict[str, dict[str, int]]:

@@ -326,8 +326,16 @@ def _training_batch(examples: Examples, chosen: Sequence[int], seed: int, step: 
 
 
 @torch.no_grad()
-def validate(net: InductionNet, examples: Examples, batch_size: int, value_weight: float, blind: bool = False) -> dict:
+def validate(
+    net: InductionNet,
+    examples: Examples,
+    batch_size: int,
+    value_weight: float,
+    change: Callable[[Batch], None] | None = None,
+) -> dict[str, float]:
     """Losses and accuracies on all solved states and equally many unsolved ones, with fixed random numbers.
+
+    `change` may alter each batch first.
 
     `policy_loss` and `top1` refer to the solved states only and can be compared with `freq` of `prepare`.
     """
@@ -342,8 +350,8 @@ def validate(net: InductionNet, examples: Examples, batch_size: int, value_weigh
     for first in range(0, len(chosen), batch_size):
         part = chosen[first : first + batch_size]
         batch, bins = examples.batch(part, [relabel_table(f"validation {i}") for i in part])
-        if blind:
-            mask_goal(batch, torch.ones(len(part), dtype=torch.bool))
+        if change is not None:
+            change(batch)
         batch, bins = batch.to(device), bins.to(device)
         scores, logits = net(batch)
         loss, hit = policy_loss(scores, batch)
@@ -358,6 +366,30 @@ def validate(net: InductionNet, examples: Examples, batch_size: int, value_weigh
         "value_accuracy": right / len(chosen),
     }
     return {"loss": out["policy_loss"] + value_weight * out["value_loss"], **out}
+
+
+def hide_goals(batch: Batch) -> None:
+    mask_goal(batch, torch.ones(len(batch.goal), dtype=torch.bool))
+
+
+def exchange_definitions(batch: Batch) -> None:
+    """Gives every state the definitions of another one, whose functions have other equations under other numbers."""
+    shift = max(1, len(batch.defs) // 2)
+    batch.defs, batch.def_mask = batch.defs.roll(shift, 0), batch.def_mask.roll(shift, 0)
+    # Pointers to rules must stay inside the new block.
+    pointers = batch.actions[:, 4:6]
+    first = -batch.def_mask.sum(1)[batch.owner]
+    pointers[:] = torch.maximum(pointers, first[:, None])
+
+
+def inputs_used(net: InductionNet, examples: Examples, batch_size: int, value_weight: float) -> dict[str, dict]:
+    """Validation losses with all inputs, without the goals, and with wrong definitions.
+
+    A network that ignores an input has the same losses without it. No gate covers the use of the definitions, so the
+    report has to show it.
+    """
+    changes = {"all inputs": None, "goals hidden": hide_goals, "definitions exchanged": exchange_definitions}
+    return {name: validate(net, examples, batch_size, value_weight, change) for name, change in changes.items()}
 
 
 # Training
@@ -455,6 +487,7 @@ def train(
     trainer = _Trainer(net, train_cfg, data["train"], seed, steps)
     history: list[dict[str, float]] = []
     best: dict[str, float] | None = None
+    inputs: dict[str, dict] | None = None  # `inputs_used` of the best checkpoint, once the training is complete
     done = 0
     latest = out / "latest.pt"
     if latest.exists():
@@ -482,6 +515,7 @@ def train(
             "step": done,
             "best": best,
             "history": history,
+            "inputs": inputs,
         }
 
     def save(improved: bool) -> None:
@@ -535,6 +569,12 @@ def train(
                 start = time.perf_counter()
         if done > saved_step:
             save(False)
+    if done == steps:
+        chosen, _ = load_net(out / "best.pt", str(device))
+        inputs = inputs_used(chosen, data["val"], train_cfg.batch_size, train_cfg.value_weight)
+        _write_json(out / "train_log.json", summary())
+        for name, found in inputs.items():
+            log(f"best checkpoint, {name}: policy {found['policy_loss']:.3f}, value {found['value_loss']:.3f}")
     return summary()
 
 

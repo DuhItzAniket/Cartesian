@@ -141,6 +141,28 @@ class NetTest(unittest.TestCase):
         other = policy.Neural(small_net(3)).score([renamed(s) for s in states])
         self.assertEqual(gd.score(states), other)
 
+    def test_changed_inputs(self):
+        """The two changes of `inputs_used`: hidden goals as in the ablation, and definitions of another state."""
+        states = STATES[:40]
+        shown, blind = (
+            nets.collate_states([en.encode_state(s, 0, 192, 128, goal_blind=hidden) for s in states])
+            for hidden in (False, True)
+        )
+        before = shown.defs.clone()
+        lengths = shown.def_mask.sum(1)
+        tp.exchange_definitions(shown)
+        for i in range(40):
+            other = (i - 20) % 40
+            self.assertTrue(torch.equal(shown.defs[i], before[other]))
+            self.assertEqual(int(shown.def_mask[i].sum()), int(lengths[other]))
+            pointers = shown.actions[shown.owner == i, 4:6]
+            self.assertGreaterEqual(int(pointers.min()), -int(lengths[other]))
+        torch.testing.assert_close(shown.actions[:, 5], blind.actions[:, 5])
+        with torch.no_grad():
+            self.assertTrue(torch.isfinite(small_net(0)(shown)[0]).all())
+        tp.hide_goals(shown)
+        self.assertTrue(torch.equal(shown.goal, blind.goal))
+
     def test_loss(self):
         actions = [[(0, 0, 0, 0, 1, 1)] * 3, [(0, 0, 0, 0, 1, 1)] * 2]
         batch = nets.collate([[en.EMPTY] * 2] * 2, actions)
@@ -320,7 +342,12 @@ class TrainingTest(unittest.TestCase):
         data = tp.prepare(self.corpus, net.cfg, self.base / "best" / "examples.pt", self.fail)
         self.assertAlmostEqual(tp.validate(net, data["val"], 16, 0.5)["loss"], result["best"]["loss"], places=5)
         tp.require_unseen(saved["keys"], prover_data.held_out(self.corpus))
-        self.assertEqual(json.loads((self.base / "best" / "train_log.json").read_text())["step"], 12)
+        written = json.loads((self.base / "best" / "train_log.json").read_text())
+        self.assertEqual(written["step"], 12)
+        inputs = written["inputs"]
+        self.assertAlmostEqual(inputs["all inputs"]["loss"], result["best"]["loss"], places=5)
+        for change in ("goals hidden", "definitions exchanged"):
+            self.assertNotEqual(inputs[change]["loss"], inputs["all inputs"]["loss"])
 
     def test_another_run_is_not_continued(self):
         self.train("other", stop_after=1)
