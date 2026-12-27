@@ -1,5 +1,6 @@
 """Attacks on the acceptance of proofs. Each must be refused, and correct control proofs beside them accepted."""
 
+import importlib.util
 import random
 import re
 import shutil
@@ -369,6 +370,19 @@ class FalseConjectureTest(unittest.TestCase):
             for result in prove_many(self.items, guidance, Budget(calls=128), 0):
                 self.assertGreater(result.calls, 0)
                 self.assertFalse(result.closed, (guidance.name, result.theorem, result.script))
+
+    @unittest.skipUnless(importlib.util.find_spec("torch"), "needs PyTorch")
+    def test_network(self):
+        """The network with random weights, with and without the goal."""
+        import torch
+        from cartesian_ai.prover import net
+
+        torch.manual_seed(0)
+        model = net.InductionNet(net.NetConfig(d_model=16, n_layers=1, n_heads=2, d_ff=32))
+        for blind in (False, True):
+            for result in prove_many(self.items, policy.Neural(model, 0.1, goal_blind=blind), Budget(calls=128), 0):
+                self.assertGreater(result.forward_calls, 0)
+                self.assertFalse(result.closed, (result.theorem, result.script))
 
     def test_automation(self):
         prover_lean.require_lean(server=True)

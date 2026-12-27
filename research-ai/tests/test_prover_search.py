@@ -288,6 +288,81 @@ class CycleTest(unittest.TestCase):
         self.assertEqual((found.root.proved, found.calls, len(found.nodes)), (False, 3, 2))
 
 
+class SizeTest(unittest.TestCase):
+    def test_sizes_and_trees_are_the_shortest_known(self):
+        """Goals that were proved in two ways: the size of a proof, and the tree that is rendered, take the shorter."""
+        rng = random.Random(2)
+        theory = th.Theory("T1", (), (), ())
+        choices = 0
+        for _ in range(1500):
+            toy = toy_graph(rng, rng.randrange(4, 14))
+            with mock.patch.object(search, "engine", toy):
+                found = search.Search(NOTHING, theory, Budget(400), 0)
+                CostTest().drive(found, RandomPolicy(), lambda _: None)
+            memo = {}
+
+            def size(n, memo=memo):
+                if n.closer is not None:
+                    return 0
+                if n.index not in memo:
+                    ways = [ks for ks in n.executed.values() if ks is not None and all(k.proved for k in ks)]
+                    memo[n.index] = sorted(1 + sum(size(k) for k in ks) for ks in ways)
+                return memo[n.index][0]
+
+            sizes = found.proof_sizes()
+            for n in found.nodes:
+                if n.proved and n.closer is None:
+                    self.assertEqual(sizes[n.index], size(n))
+            choices += sum(len(set(ways)) > 1 for ways in memo.values())
+            if found.root.proved and found.root.closer is None:
+                self.assertEqual(sum(n.action is not None for n in tree_nodes(found.tree())), sizes[0])
+        self.assertGreater(choices, 20)
+
+
+class FairnessTest(unittest.TestCase):
+    """Every policy gets the same budget, limits and order of ties."""
+
+    def test_each_execution_costs_one_call(self):
+        """Calls are counted outside the search. A policy that ran the engine itself would be noticed as well."""
+        for gd in policies():
+            for t, theory in ITEMS[::9]:
+                with mock.patch.object(engine, "apply", side_effect=engine.apply) as apply:
+                    steps = []
+                    r = prove(t, theory, gd, Budget(60), 0, on_step=lambda *step: steps.append(step))
+                self.assertEqual((apply.call_count, len(steps)), (r.calls, r.calls), gd.name)
+                self.assertLessEqual(r.calls, 60)
+
+    def test_an_open_search_spends_its_whole_budget(self):
+        spent = [r.calls for gd in policies() for r in prove_many(ITEMS[::5], gd, Budget(20), 0) if not r.closed]
+        self.assertGreater(spent.count(20), 10)
+        self.assertLessEqual(max(spent), 20)
+
+    def test_depth_limit(self):
+        """A chain whose last goal is closed: the goals at depth 0 to 24 may be expanded, one below them may not."""
+        for length, proved in ((engine.MAX_DEPTH + 1, True), (engine.MAX_DEPTH + 2, False)):
+            toy = ToyEngine({i: (Edge("rw", (i + 1,)),) for i in range(length)}, {length})
+            with mock.patch.object(search, "engine", toy):
+                found = search.Search(NOTHING, th.Theory("T1", (), (), ()), Budget(50), 0)
+                CostTest().drive(found, RandomPolicy(), CostTest().check)
+            self.assertEqual((found.root.proved, found.calls), (proved, engine.MAX_DEPTH + 1))
+
+    def test_ties_go_to_the_lower_index(self):
+        """Only `uniform` breaks ties at random, as its specification says."""
+        for gd in policies():
+            random_order = 0
+            for found, _ in search_many(ITEMS[::9], gd, Budget(20), 0):
+                for n in found.nodes:
+                    if n.actions:
+                        random_order += n.order != sorted(range(len(n.actions)), key=lambda i: (n.base[i], i))
+            self.assertEqual(random_order > 0, gd.name == "uniform", gd.name)
+
+    def test_breadth_first_costs(self):
+        """Every action costs 1 and nothing is estimated, so a goal costs the number of steps that it still needs."""
+        ((found, _),) = search_many(ITEMS[:1], policy.BreadthFirst(), Budget(20), 0)
+        self.assertEqual({b for n in found.nodes for b in n.base}, {1000})
+        self.assertEqual({n.h for n in found.nodes}, {0})
+
+
 class SearchTest(unittest.TestCase):
     def test_equal_runs_and_widths(self):
         items = ITEMS[::3]
@@ -329,9 +404,11 @@ class SearchTest(unittest.TestCase):
 
     def test_time_budget(self):
         t, theory = next(x for x in ITEMS if not prove(*x, policy.Uniform(), Budget(60), 0).closed)
-        r = prove(t, theory, policy.Uniform(), Budget(10**6, seconds=0.05), 0)
-        self.assertLess(r.seconds, 2.0)
-        self.assertLess(r.calls, 10**6)
+        clock = mock.Mock(perf_counter=mock.Mock(side_effect=(0.01 * i for i in range(10**6))))
+        for gd in policies():
+            with mock.patch.object(search, "time", clock):
+                r = prove(t, theory, gd, Budget(60, seconds=0.095), 0)
+            self.assertEqual((r.closed, r.calls), (False, 9), gd.name)
 
     def test_false_conjectures_stay_open(self):
         count = 0
