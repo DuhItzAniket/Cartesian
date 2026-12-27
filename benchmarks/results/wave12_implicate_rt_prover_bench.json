@@ -1,8 +1,10 @@
 {
-  "benchmark_suite": "Wave 12 Native C++23 INT8/Beam Implicate-RT & MiniF2F-Cartesian Live Lean 4 Prover",
+  "benchmark_suite": "Certificate replay (no model) and, if logs are given, timings of the native Implicate-RT runtime",
   "evaluated_at_utc": "2026-12-25T12:13:19.878702+00:00",
   "minif2f_cartesian_lean4": {
-    "benchmark_name": "MiniF2F-Cartesian (24 Obligations, Live Lean 4 Kernel Verification)",
+    "benchmark_name": "axioma_certificate_replay",
+    "note": "Hand-written candidate proofs are replayed in a fixed order. No model is involved. pass_at_1 says that the first candidate of the list is accepted, pass_at_8 that one of at most eight is. The obligations are not MiniF2F problems.",
+    "superseded": "Not a measurement of a prover. Superseded by cartesian_ai.prover.prover_bench.",
     "evaluated_at_utc": "2026-12-25T12:13:19.878660+00:00",
     "overall": {
       "num_obligations": 24,
