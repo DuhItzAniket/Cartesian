@@ -151,7 +151,7 @@ Change: none. `calibrate` reduces training theories down to 1,000, then steps do
 
 Specified: all weights from N(0, 0.02²), learning rate 1e-3 for the CPU profile. Token embeddings are the sum of token, position, depth, argument index and type.
 
-Observed on the second pilot corpus (400 training theories, 480 steps of 64 states, one seed): with these settings the value output was the same for every goal (standard deviation of the probability of "not solved" at most 0.004 over 128 states, and a loss equal to that of the constant distribution, 1.39). `linear` reaches 1.16 on the same states. Three causes were found, and three changes were made.
+Observed on the second pilot corpus (400 training theories, 480 steps of 64 states, one seed): with these settings the value output was the same for every goal (standard deviation of the probability of "not solved" 0.016 over 256 states, and a loss equal to that of the constant distribution, 1.39). `linear` reaches 1.16 on the same states. Three causes were found, and three changes were made.
 
 | Linear maps | Learning rate | Validation loss | Policy loss | Value loss |
 |---|---|---|---|---|
@@ -258,7 +258,7 @@ Two pilot corpora of 400 training theories, 100 validation theories and small ev
 
 ## Pilot training
 
-`train_prover.py` on the second pilot corpus (seed 6, 400 training theories, 11,002 training states), 1,145,864 parameters, 480 steps, one thread, 6 min 30 s at load 1.4 to 3.5. This is a check of the code and not a result: the CPU profile has 7.5 times as many theories and at least 600 steps. No test tier was used.
+`train_prover.py` on the second pilot corpus (seed 6, 400 training theories, 11,002 training states), 1,145,864 parameters, 480 steps, one thread, 377 s for the steps and less than 8 minutes with validation, load 1.4 to 3.5. This is a check of the code and not a result: the CPU profile has 7.5 times as many theories and at least 600 steps. No test tier was used.
 
 | 1,517 solved validation states | Policy loss | Top-1 |
 |---|---|---|
