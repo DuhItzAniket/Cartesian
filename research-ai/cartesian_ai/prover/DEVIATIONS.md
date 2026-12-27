@@ -186,6 +186,32 @@ Observed: both theorems of a theory are often solved or missed together. On the 
 
 Change: the number of theorems in the formula is divided by the design effect, which is the variance of the rate estimated from the theories over the variance for independent theorems, and at least 1. The same simulation then gives 93.5% to 96.5%. The report shows the design effect of each rate. At 0/n and n/n nothing can be estimated and the plain interval is used, so it is too narrow there. The intervals of differences were not affected: they already resample theories. For these, the simulated error on one side of the 97.5% interval was 0.2% to 1.7% where 1.25% is nominal (1,500 trials each, true difference 0, 1% to 30% of the theorems solved by only one method, 1,000 resamples).
 
+### D14. Labels of short proofs are complete (sections 7 and 8)
+
+Specified: `A*` is the set of actions that start a shortest known proof, and labels come from the solved goals of the teacher's search.
+
+Observed: every labelled action does start a proof of the stored size, but the search knows few of the proofs. It stops at its first one and tries actions in a fixed order, so the labels showed this order rather than the goal. On the second pilot corpus, a search over all actions of all goals found, for proofs of up to 4 calls, another set of good actions or a shorter proof in 2,272 of 6,946 solved training states (33%). For stored sizes of 2 and 3, more than half of the states had good actions that were labelled as wrong; case splits on a variable at a recursive argument were good in 22% of cases and labelled good in 1%, because the induction on the same variable is listed first.
+
+Change: for every solved training state all proofs of up to 4 calls are found (`ShortProofs`, `CorpusConfig.exhaustive_calls`). Size and good actions follow from them; longer proofs are still those of the search. This took 19 s for the 400 theories at load 6. States that stayed open are not searched again: 13 of a sample of 150 have a proof of 4 calls, so "not solved" still means "not within the budget of the teacher".
+
+The symbolic policies fitted to both kinds of labels solve about the same share of 200 validation theorems (standard error 0.03): `freq` 0.675 with the old and 0.655 with the new labels at 256 calls, `freq_size` with its better alpha 0.70 and 0.68, `linear` 0.72 and 0.70; at 64 calls the best values are 0.67 in both cases for `linear`, and 0.64 and 0.675 for `freq_size`. The change is made because the old labels were wrong and not because it helps; losses before and after it cannot be compared.
+
+### D15. Evaluation theories share few functions, and validation shares none with the tests (section 8)
+
+Specified: functions of the test side are new to training, as syntax and as behaviour.
+
+Observed on a corpus with full evaluation tiers and another seed: this holds, but the generator finds simple functions again and again. Addition stood in the statements of 42 of the 120 theories of `C_defs`. The statistics resample theories as if they were independent. 20 of the 120 theories contained a function that behaves like one of only 10 validation theories, and 4 of 100 validation theories one of the external problems. 3 of 200 validation statements were repetitions.
+
+Change: a function, identified by its behaviour, occurs in at most 5% of the theories of `val_defs` and of `C_defs` (`CorpusConfig.function_share`); no statement occurs twice in a tier; the functions of validation are neither those of `C_defs` nor those of the external problems. Theories are drawn in the same way as before, and those that break the rule are passed over before any search. The audit counts violations.
+
+### D16. Further counts of the leakage audit (section 8)
+
+The audit also counts training states with the shape of a tier B item, validation functions in `C_defs` or in the external problems, and repeated items. A training goal with a shape of tier B is dropped like one that is an evaluation statement; none occurred in 20,278 states of two corpora.
+
+Not counted, and known: a training state can be an instance of a tier A theorem, usually its base case. This was so for 8 of 9,276 states with 60 items. Section 8 asks for instances among theorems only.
+
+The keys were computed again by a second program that shares no code with `keys.py` (`tests/test_prover_audit.py` holds a version of it). On two corpora with 3,220 functions and 3,362 statements it gave the same partition into equal and different keys for definitions, behaviours, statements and shapes.
+
 ## Points the specification leaves open
 
 These fix the interfaces and do not change the method.
