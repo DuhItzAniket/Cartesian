@@ -7,6 +7,10 @@ function(expect status dir)
     if(NOT got STREQUAL status)
         message(SEND_ERROR "${ARGN}: status ${got}, expected ${status}\n${out}${err}")
     endif()
+    # Standard output may be the result itself, as for bench_applicate_gates.
+    if(out MATCHES "not saved")
+        message(SEND_ERROR "${ARGN}: notice on standard output")
+    endif()
 endfunction()
 
 string(REPLACE "," ";" PROGRAMS "${PROGRAMS}")

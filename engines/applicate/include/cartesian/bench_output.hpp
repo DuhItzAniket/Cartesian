@@ -62,7 +62,8 @@ public:
     // Writes the result to the output path, if there is one. Returns the exit status of the program.
     [[nodiscard]] int save() const {
         if (path_.empty()) {
-            std::cout << "No output path given: the measurements were not saved.\n";
+            // Not on standard output, where bench_applicate_gates prints the result itself.
+            std::cerr << "No output path given: the measurements were not saved.\n";
             return EXIT_SUCCESS;
         }
         std::ofstream file(path_, std::ios::trunc);
