@@ -170,6 +170,22 @@ Dropout acts on the embeddings and on the outputs of attention and feed-forward 
 
 These choices were made on validation data. They are not tuned beyond the values shown, and one seed does not separate differences of a few hundredths.
 
+### D14. Scripts are read before Lean sees them (section 6)
+
+Specified: scripts go into the solution files, and the compiler, leanchecker, `ProofAudit.lean` and a sample of external checkers decide.
+
+Observed: Lean runs code while it compiles a file, and that code can write into the directory where the later stages read. A script for the false statement `f0 v0 v1 = v0` (addition) was accepted by all stages except the sampled external checkers, with an empty list of axioms. It placed a module `Init.Evil` with an unchecked theorem of type `False` beside links to the real `Init`, and replaced the compiled solution after the compiler had written it. leanchecker trusts imports, and the audit accepts every module below `Init`.
+
+Change: a stage `text` comes first. `render.check_script` accepts one theorem with exactly the expected name and statement, all other lines indented, and a body made of the words that the renderer and the scripts of the automation use, of local names and of rule names. The words include no command, no option, no tactic that runs code, and no name of another theorem. As a second line of defence, the hashes of all compiled files are compared again at the end, and a file that `check_proofs` did not write voids the run. The tests send each attack through stage `text`, and once more past it to the later stages.
+
+### D15. Intervals of rates (section 10)
+
+Specified: Wilson 95% intervals for rates.
+
+Observed: both theorems of a theory are often solved or missed together. On the 200 validation theorems of the second pilot, two theorems of a theory have a correlation of 0.33 for `size` and 0.42 for `bfs` at 256 calls. In a simulation with 120 theories of two theorems and a correlation of 0.36, the plain interval contains the true rate in fewer than 92% of 2,000 trials.
+
+Change: the number of theorems in the formula is divided by the design effect, which is the variance of the rate estimated from the theories over the variance for independent theorems, and at least 1. The same simulation then gives 93.5% to 96.5%. The report shows the design effect of each rate. At 0/n and n/n nothing can be estimated and the plain interval is used, so it is too narrow there. The intervals of differences were not affected: they already resample theories. For these, the simulated error on one side of the 97.5% interval was 0.2% to 1.7% where 1.25% is nominal (1,500 trials each, true difference 0, 1% to 30% of the theorems solved by only one method, 1,000 resamples).
+
 ## Points the specification leaves open
 
 These fix the interfaces and do not change the method.
@@ -183,6 +199,8 @@ These fix the interfaces and do not change the method.
 - **`evaluate`** returns Python values and raises `OutOfFuel` after `fuel` function calls. `value_size` has a limit, because trees with shared subtrees can be exponentially larger than the work that built them.
 - **Server.** `hello` carries the text of the prelude, so that `render.PRELUDE` is its only copy. `load` and `check` have no limit in the protocol; the client allows them 30 s plus the 1.5 s. A result with `failed` was neither accepted nor refused.
 - **`check_proofs`** returns its verdicts by `proof_key(theorem, script)`, since a theorem can have several proofs. The keyword arguments `root` (frozen tiers) and `jobs` have defaults. At most 100 scripts share a solution file; a file that fails is halved until the scripts at fault stand alone. Trusted files are compared again after all scripts were compiled, because a script can run code.
+- **Gates and coverage.** A lower bound counts for a gate only if the difference covers the same number of theorems as the rate of the network at that budget and has the registered level.
+- **Limits of Lean automation.** The methods run with the default options of Lean, including 200,000 heartbeats per attempt. Without that limit `ind_grind` solved the same 17 of 50 validation theorems with the same number of attempts at 4 s (load average 7 to 9), so the limit is no handicap. The time for choosing the arguments (at most 0.12 s per theory) is not charged.
 - **External checkers.** `lake check` accepts an export file without declarations, so the names in the file are compared with the request first. If they are not all there, the result is "not run".
 - **`ProofAudit.lean`** exempts `T.ctorIdx` and `T.ctorIdx._impl` from the ban on replaced code: Lean generates this pair for every inductive type, here for `Tree`.
 - **TIP port.** Overlapping equations of the source are split, so that each holds without a side condition. The text comes from commit bace5b2f of `tip-org/benchmarks`, fetched over the web. A comparison outside the repository interpreted the original SMT-LIB files and found the same values as the port for all 26 functions on 7,331 inputs, and all 70 statements true on both sides for 20,668 assignments of small values.
