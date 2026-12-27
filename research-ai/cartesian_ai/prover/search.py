@@ -13,8 +13,9 @@ of a branch becomes exact early.
 Costs are integers in units of 1/1000. Sums are therefore exact, and equal inputs give equal traces on every machine.
 
 Goals are shared inside one search: a kid that is already known is linked instead of copied. A link that would close a
-cycle makes its action dead, so the graph stays acyclic and costs can be updated from the bottom up. This can lose a
-proof: if a goal needs both K and X, and X was first linked below K, then X can no longer use K.
+cycle makes its action dead, so the graph stays acyclic and costs can be updated from the bottom up. Taken alone, this
+would lose proofs: if a goal needs both K and X, and X was first linked below K, then X could no longer use K. When the
+root has no action left, such actions are therefore opened again with a copy of K, unless every way to X leads through K.
 """
 
 from __future__ import annotations
@@ -165,6 +166,7 @@ class Search:
         self.nodes = [self.root]  # without goals that a closer proved at once
         self.known = {(0, self.root.key): self.root}
         self.with_key = {self.root.key: [self.root]}
+        self.blocked: list[tuple[Node, int, Outcome]] = []  # actions that are dead because of a cycle
         self.calls = 0
         self.scored = 0
         self.truncated = 0
@@ -219,9 +221,28 @@ class Search:
                     todo.append(p)
         return seen
 
-    def _link(self, node: Node, a: Action, out: Outcome) -> tuple[Node, ...] | None:
-        """Nodes for the new goals, or None if the action is dead."""
-        inductions = node.inductions + (a.kind == "ind")
+    def _inevitable(self, node: Node, key: str) -> bool:
+        """Whether every path from the root to the node contains a goal with this key."""
+        seen = {node.index}
+        todo = [node]
+        while todo:
+            n = todo.pop()
+            if n.key == key:
+                continue
+            if n is self.root:
+                return False
+            for p in n.parents:
+                if p.index not in seen:
+                    seen.add(p.index)
+                    todo.append(p)
+        return True
+
+    def _link(self, node: Node, i: int, out: Outcome, copy: bool = False) -> tuple[Node, ...] | None:
+        """Nodes for the new goals of action `i`, or None if the action is dead.
+
+        With `copy`, a goal whose link would close a cycle gets a node of its own if some path avoids it.
+        """
+        inductions = node.inductions + (node.actions[i].kind == "ind")
         above: set[int] | None = None
         kids: list[Node] = []
         new: list[Node] = []
@@ -232,24 +253,45 @@ class Search:
             if node.depth >= MAX_DEPTH:
                 return None
             key = engine.exact_key(goal)
-            for old in self.with_key.get(key, ()):
+            kid = self.known.get((inductions, key))
+            if key in self.with_key:
                 if above is None:
                     above = self._above(node)
-                if old.index in above:
-                    return None
-            kid = self.known.get((inductions, key)) or next((k for k in new if k.key == key), None)
+                if any(old.index in above for old in self.with_key[key]):
+                    if not copy or self._inevitable(node, key):
+                        self.blocked.append((node, i, out))
+                        return None
+                    kid = None
+            kid = kid or next((k for k in new if k.key == key), None)
             if kid is None:
                 kid = Node(goal, key, None, inductions, node.depth + 1, len(self.nodes) + len(new))
                 new.append(kid)
             kids.append(kid)
         for kid in new:
             self.nodes.append(kid)
-            self.known[inductions, kid.key] = kid
+            self.known.setdefault((inductions, kid.key), kid)
             self.with_key.setdefault(kid.key, []).append(kid)
         for kid in kids:
             if kid.index >= 0:
                 kid.parents.append(node)
         return tuple(kids)
+
+    def _reopen(self) -> bool:
+        """Links actions that a cycle has blocked, until the root has an action again. Returns whether it has one."""
+        progress = True
+        while progress and self.root.cost >= INFINITE:
+            progress = False
+            waiting, self.blocked = self.blocked, []
+            for n, (node, i, out) in enumerate(waiting):
+                if self.root.cost < INFINITE:
+                    self.blocked += waiting[n:]
+                    break
+                kids = self._link(node, i, out, copy=True)
+                if kids is not None:
+                    node.executed[i] = kids
+                    self._update(node)
+                    progress = True
+        return self.root.cost < INFINITE
 
     def _execute(self, node: Node) -> None:
         i = node.order[node.next]
@@ -260,7 +302,7 @@ class Search:
         self.trace.update(f"{node.index} {i} {a.kind} {a.src} {a.rev:d} {a.place} {a.pos}\n".encode())
         if self.on_step is not None:
             self.on_step(node.goal, a, out)
-        node.executed[i] = self._link(node, a, out)
+        node.executed[i] = self._link(node, i, out)
         self._update(node)
 
     def _state(self, node: Node) -> State:
@@ -287,7 +329,9 @@ class Search:
     def run(self) -> Generator[State, tuple[Sequence[float], float], None]:
         start = time.perf_counter()
         limit = self.budget.seconds
-        while not self.root.proved and self.root.cost < INFINITE and self.calls < self.budget.calls:
+        while not self.root.proved and self.calls < self.budget.calls:
+            if self.root.cost >= INFINITE and not self._reopen():
+                break
             if limit is not None and time.perf_counter() - start >= limit:
                 break
             node = self.root

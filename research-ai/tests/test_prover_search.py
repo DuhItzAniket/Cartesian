@@ -231,20 +231,23 @@ class CostTest(unittest.TestCase):
     def test_costs_match_exhaustive_evaluation_on_toy_graphs(self):
         rng = random.Random(1)
         theory = th.Theory("T1", (), (), ())
-        shared = proved = missed = 0
-        for _ in range(300):
+        shared = proved = missed = copied = 0
+        for _ in range(1500):
             toy = toy_graph(rng, rng.randrange(2, 14))
             with mock.patch.object(search, "engine", toy):
                 found = search.Search(NOTHING, theory, Budget(400), 0)
                 self.drive(found, RandomPolicy(), self.check)
             shared += any(len(n.parents) > 1 for n in found.nodes)
+            copied += len({n.key for n in found.nodes}) < len(found.nodes)
             if found.root.proved:
                 self.assertIn(0, toy.provable())
                 proved += 1
             else:
                 missed += 0 in toy.provable()
         self.assertGreater(shared, 50)
-        self.assertGreater(proved, 50)
+        self.assertGreater(proved, 250)
+        # Without the copies that a search makes before it gives up, some provable roots would stay open.
+        self.assertGreater(copied, 50)
         self.assertEqual(missed, 0)
 
     def test_costs_match_exhaustive_evaluation_on_theorems(self):
@@ -252,6 +255,36 @@ class CostTest(unittest.TestCase):
             for gd in policies():
                 found = search.Search(t, theory, Budget(30), 3, getattr(gd, "c0", 0.5), hasattr(gd, "random_ties"))
                 self.drive(found, gd, self.check)
+
+
+class CycleTest(unittest.TestCase):
+    def test_a_goal_first_met_below_another_can_still_use_it(self):
+        """The root needs K and X. X is met below K first, and its only proof uses K, which has another proof."""
+        root, k, x, closed = range(4)
+        toy = ToyEngine(
+            {
+                root: (Edge("rw", (k, x)),),
+                k: (Edge("rw", (x,), src="1"), Edge("rw", (closed,), src="2")),
+                x: (Edge("rw", (k,), src="3"),),
+            },
+            {closed},
+        )
+
+        class KeepOrder(RandomPolicy):
+            def score(self, states):
+                return [([-0.1 * i for i in range(len(s.actions))], 0.0) for s in states]
+
+        with mock.patch.object(search, "engine", toy):
+            found = search.Search(NOTHING, th.Theory("T1", (), (), ()), Budget(50), 0)
+            CostTest().drive(found, KeepOrder(), CostTest().check)
+        self.assertTrue(found.root.proved)
+
+    def test_a_goal_that_only_leads_to_itself_stays_open(self):
+        toy = ToyEngine({0: (Edge("rw", (1,)),), 1: (Edge("rw", (0,)), Edge("rw", (1,), src="1"))}, set())
+        with mock.patch.object(search, "engine", toy):
+            found = search.Search(NOTHING, th.Theory("T1", (), (), ()), Budget(50), 0)
+            CostTest().drive(found, RandomPolicy(), CostTest().check)
+        self.assertEqual((found.root.proved, found.calls, len(found.nodes)), (False, 3, 2))
 
 
 class SearchTest(unittest.TestCase):
