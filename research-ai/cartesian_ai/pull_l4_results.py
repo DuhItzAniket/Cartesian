@@ -1,4 +1,4 @@
-"""Pull live NVIDIA L4 training telemetry & optional `.ctsn` release verification from Google Drive.
+"""Copy training logs of the NVIDIA L4 runs from Google Drive and check that a `.ctsn` file loads.
 
 Reads `/Cartesian/runs/l4_implicate_v1/` and `/Cartesian/releases/` using the
 `gdrive readonly` CLI, merges any `run_state.json`, `metrics.jsonl`, and
@@ -269,7 +269,7 @@ def pull_l4_snapshot(
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="Pull live NVIDIA L4 training telemetry from Google Drive.")
+    parser = argparse.ArgumentParser(description="Copy the training logs of an NVIDIA L4 run from Google Drive.")
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT_PATH, help="Output JSON snapshot path.")
     parser.add_argument("--run-folder-id", default=DEFAULT_RUN_FOLDER_ID)
     parser.add_argument("--releases-folder-id", default=DEFAULT_RELEASES_FOLDER_ID)

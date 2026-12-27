@@ -1,4 +1,4 @@
-//! Affine arithmetic (Comba & Stolfi 1993; de Figueiredo & Stolfi 2004) with rigorous rounding.
+//! Affine arithmetic (Comba & Stolfi 1993; de Figueiredo & Stolfi 2004) with bounded rounding errors.
 //!
 //! An affine form tracks first-order dependence on shared noise symbols `eps_i` in `[-1, 1]`.
 //! Everything else, that is the remainder of each nonlinear operation and every floating-point

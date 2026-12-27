@@ -3,8 +3,9 @@
 //! 1. **Implicit-curve plotter.** [`certified_plot_2d`] subdivides a rectangle and labels a tile
 //!    `ProvedPositive` or `ProvedNegative` only if an outward-rounded interval enclosure of the
 //!    function excludes zero on it. [`certified_plot_2d_affine`] adds affine arithmetic for the
-//!    tiles that intervals alone cannot decide. The proof obligations and the assumption about the
-//!    accuracy of `sin`, `cos`, `exp` and `ln` are stated in `abscissa::tape`.
+//!    tiles that intervals alone cannot decide. The label holds under the assumptions stated in
+//!    `abscissa::tape`: IEEE 754 rounding, and a bound on the error of the library functions that
+//!    was sampled and not proved.
 //! 2. **Direct manipulation.** [`solve_direct_manipulation`] and
 //!    [`direct_manipulation::solve_constrained`] adjust curve parameters so that the curve passes
 //!    through dragged points, with exact forward-mode Jacobians, bounds, locks and priors.

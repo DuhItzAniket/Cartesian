@@ -43,20 +43,19 @@ struct Wave2DSummary {
     uint64_t steps_executed = 0;
 };
 
-/// Cache-friendly C++23 2D Finite-Difference Leapfrog (Velocity-Verlet) Symplectic Solver
-/// for the 2D Wave & Nonlinear Klein-Gordon PDE:
+/// Second-order finite differences in space and leapfrog (velocity Verlet) in time for the wave and
+/// Klein-Gordon equations with an optional cubic term:
 ///     u_tt = c^2 (u_xx + u_yy) - m^2 u - lambda u^3
 ///
-/// Key numerical properties:
-/// - Synchronized kick-drift-kick Leapfrog with FSAL (First-Same-As-Last) acceleration reuse.
-/// - Flat row-major contiguous memory layout (stride-1 inner loops for SIMD auto-vectorization).
-/// - Exact discrete Hamiltonian energy functional E(t) with bounded O(dt^2) symplectic oscillation
-///   and zero secular drift for both linear and nonlinear Klein-Gordon fields.
-/// - Exact modified (shadow) Leapfrog Hamiltonian E_shadow(t) conserved by construction
-///   (up to rounding) for linear Wave and Klein-Gordon equations (lambda = 0).
+/// - Kick-drift-kick steps; the last acceleration of a step is reused as the first of the next one.
+/// - For lambda = 0 the modified (shadow) energy `exact_leapfrog_energy` is conserved up to rounding.
+///   The physical energy `hamiltonian_energy` therefore oscillates with an amplitude of O(dt^2) and
+///   does not drift, apart from rounding.
+/// - For lambda != 0 no conserved quantity of the scheme is known. The physical energy is not
+///   conserved exactly. The runs in the tests and benchmarks are too short to exclude a slow drift.
 /// - CFL validation from the wave speed c, the mass m and, for lambda > 0, the current amplitude through the
-///   linearized cubic term 3 lambda u^2. For lambda = 0 the check is exact; for lambda != 0 it is a
-///   frozen-coefficient criterion, re-evaluated before every step because the amplitude changes.
+///   linearized cubic term 3 lambda u^2. For lambda = 0 this is the stability limit of the grid mode of
+///   highest frequency; for lambda != 0 it is a frozen-coefficient criterion, re-evaluated before every step because the amplitude changes.
 class Wave2DSolver {
 public:
     explicit Wave2DSolver(Wave2DConfig cfg)
@@ -274,7 +273,7 @@ public:
         };
     }
 
-    /// Exact discrete physical Hamiltonian energy functional:
+    /// Energy of the semi-discrete system (continuous in time), which leapfrog does not conserve exactly:
     ///   E(u, v) = dx*dy * sum [ 0.5*v^2 + 0.5*c^2*(|D_x u|^2 + |D_y u|^2) + 0.5*m^2*u^2 + 0.25*lambda*u^4 ].
     [[nodiscard]] double hamiltonian_energy() const noexcept {
         double kinetic_and_local = 0.0;
@@ -327,9 +326,9 @@ public:
         return (kinetic_and_local + grad_energy) * (dx_ * dy_);
     }
 
-    /// Exact modified (shadow) Leapfrog Hamiltonian for linear Wave/Klein-Gordon (lambda = 0):
+    /// Modified (shadow) energy of leapfrog for the linear equations (lambda = 0):
     ///   E_shadow(u, v) = E(u, v) - (dt^2 / 8) * dx * dy * sum(a(u)^2).
-    /// The scheme conserves this functional exactly, so its drift measures rounding only, not accuracy.
+    /// In exact arithmetic the scheme conserves this functional, so its drift measures rounding only, not accuracy.
     [[nodiscard]] double exact_leapfrog_energy(double dt) const noexcept {
         const double e_phys = hamiltonian_energy();
         double accel_sq = 0.0;

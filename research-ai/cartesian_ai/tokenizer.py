@@ -4,8 +4,8 @@ Designed for `Implicate` / `CartesiaNet`:
 - Compact vocabulary (292 tokens) keeps embedding parameters under 200K.
 - Scientific floating-point numbers decompose into 4 micro-tokens:
     [FLOAT_SIGN, MANTISSA_HI (00..99), MANTISSA_LO (00..99), EXP (E-6..E+6)]
-- Provides an exact O(1) arity stack mask so autoregressive decoding produces
-  only syntactically valid prefix mathematical ASTs.
+- Provides a mask of allowed next tokens, so that every completed sequence is a syntactically valid
+  prefix expression. This holds for untrained models too and says nothing about correctness.
 """
 
 from __future__ import annotations
@@ -68,8 +68,8 @@ class CartesianMathTokenizer:
         )
         self.tok_to_id = {tok: idx for idx, tok in enumerate(self.vocab)}
         self.id_to_tok = {idx: tok for idx, tok in enumerate(self.vocab)}
-        # Disambiguated calculus task alias sharing slot 9 (<TASK:INTEGRATE>) to keep vocab_size=292
-        # and 100% binary compatibility with existing v0/v1 .ctsn weights.
+        # Disambiguated calculus task alias sharing slot 9 (<TASK:INTEGRATE>) to keep vocab_size=292,
+        # so that existing v0/v1 .ctsn weights still load.
         self.tok_to_id["<TASK:SYMBOLIC_DIFF>"] = self.tok_to_id["<TASK:INTEGRATE>"]
 
         self.pad_id = self.tok_to_id["<PAD>"]
@@ -146,7 +146,7 @@ class CartesianMathTokenizer:
         return ids
 
     def valid_next_token_mask(self, state: GrammarState, remaining_budget: int) -> List[bool]:
-        """Return exact boolean mask over `vocab_size` guaranteeing 100% valid prefix ASTs."""
+        """Tokens that can still be completed to a valid prefix expression within `remaining_budget`."""
         mask = [False] * self.vocab_size
         if state.done:
             mask[self.pad_id] = True

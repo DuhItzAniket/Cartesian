@@ -255,7 +255,7 @@ public:
 
     /// Exact modified (shadow) Yee leapfrog electromagnetic energy functional:
     ///   U_shadow(E, H) = U(E, H) - (dt^2 / (8 * mu)) * dx * dy * ||C_E E||^2.
-    /// The scheme conserves this functional exactly, so its drift measures rounding only, not accuracy.
+    /// In exact arithmetic the scheme conserves this functional, so its drift measures rounding only, not accuracy.
     [[nodiscard]] double exact_yee_shadow_energy(double dt) const noexcept {
         const double u_phys = electromagnetic_energy();
         double curl_e_sq = 0.0;

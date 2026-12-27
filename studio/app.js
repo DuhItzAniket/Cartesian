@@ -442,7 +442,7 @@
       render();
     });
 
-    // Pointer pan + live interval bound inspection
+    // Pointer pan and interval bound under the pointer
     canvas.addEventListener("pointerdown", (e) => {
       state.dragging = true;
       state.dragStartX = e.clientX;
@@ -524,7 +524,7 @@
   }
 
   // -------------------------------------------------------------------------
-  // LAB 2: LIVE BIDIRECTIONAL GRAB-AND-BEND CURVE MANIPULATION
+  // LAB 2: GRAB-AND-BEND CURVE MANIPULATION
   // -------------------------------------------------------------------------
 
   function solveLinear3x3(A, b) {
