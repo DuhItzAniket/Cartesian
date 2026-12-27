@@ -23,7 +23,7 @@ RESULTS = cc.REPO_ROOT / "benchmarks" / "results"
 
 class Paths(unittest.TestCase):
     data = {"a": {"rows": [{"name": "x", "dt": 0.04, "v": 1.5, "ok": True}, {"name": "y", "dt": 0.005, "v": 2.5, "ok": False}], "k_1e-5": 3},
-            "by": {"heat": {"v": 0.25}, "wave": {"v": 0.75}, "other": {"v": 9}}}
+            "by": {"heat": {"v": 0.25}, "wave": {"v": 0.75}, "other": {"v": 9}}, "noise": {"0": 5, "0.01": 6}}
 
     def test_forms(self):
         for path, reduce, want in (
@@ -36,6 +36,7 @@ class Paths(unittest.TestCase):
             ("a.rows[*].v", "mean", 2.0),
             ("by.{heat,wave}.v", "mean", 0.5),
             ("a.k_1e-5", None, 3),
+            ('noise."0.01"', None, 6),
             (["a.gone", "a.k_1e-5"], None, 3),
         ):
             self.assertEqual(cc.resolve(self.data, path, reduce), want, path)
@@ -135,10 +136,12 @@ class Ledger(unittest.TestCase):
         entry.update(changes)
         self.ledger.write_text(json.dumps(data), encoding="utf-8")
 
-    def test_committed_ledger_agrees_with_results_and_text(self):
+    def test_committed_ledger_agrees_with_results(self):
+        # The quoted numbers are checked by `check_claims.py --strict-text`, which verify_all.sh and CI run after
+        # this file. During an update they may differ from the published values until the text is changed.
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
-            self.assertEqual(cc.main([]), 0, out.getvalue())
+            self.assertEqual(cc.main(["--text", str(self.empty())]), 0, out.getvalue())
 
     def test_generators_are_those_of_the_reproduction_script(self):
         data = json.loads(cc.LEDGER.read_text(encoding="utf-8"))
@@ -184,6 +187,18 @@ class Ledger(unittest.TestCase):
         before = self.ledger.read_bytes()
         self.assertEqual(self.run_check("--update")[0], 1)
         self.assertEqual(self.ledger.read_bytes(), before)  # a defective ledger is not written
+
+    def test_a_count_written_as_text_is_a_count(self):
+        (self.results / "new.json").write_text('{"score": {"heat": "39/40"}, "name": "a/b"}')
+        self.assertEqual(cc.measure({"file": "new.json", "path": "score.heat"}, self.results), {"value": 39, "total": 40, "ci95": cc.wilson(39, 40)})
+        self.assertEqual(cc.measure({"file": "new.json", "path": "name"}, self.results), {"value": "a/b"})
+
+    def test_all_maintained_texts_are_checked(self):
+        checked = {p for pattern in cc.TEXTS for p in cc.REPO_ROOT.glob(pattern)}
+        tracked = subprocess.run(["git", "ls-files", "-z", "*.md", "*.tex"], capture_output=True, text=True, cwd=cc.REPO_ROOT, check=True).stdout
+        for name in tracked.split("\0"):
+            if name and not name.startswith((".github/", "benchmarks/")) and "/cartesian_ai/" not in name:
+                self.assertIn(cc.REPO_ROOT / name, checked)
 
     def test_an_unlisted_result_file_fails(self):
         (self.results / "new.json").write_text("{}")

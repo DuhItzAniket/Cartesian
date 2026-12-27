@@ -19,9 +19,10 @@ has renamed would otherwise go unnoticed.
 the text that no longer agree are then listed, but are no error, because the text can only be changed later.
 --sources-only checks another set of result files without comparing the values.
 
-Paths: `a.b[2].c`, `a.rows[name=yoshida4,dt=0.005].x`, and `a.rows[*].x` or `a.{heat,wave}.x`, which need a
+Paths: `a.b[2].c`, `a."0.01".c` for a key with a dot, `a.rows[name=yoshida4,dt=0.005].x`, and `a.rows[*].x` or `a.{heat,wave}.x`, which need a
 "reduce": min, max, sum, mean or count (of true values).  A list of paths means the first one that exists.  "divide_by" is a second path.
-"of" is the path of a total: the value is then a count and gets a 95 % Wilson interval.
+"of" is the path of a total: the value is then a count and gets a 95 % Wilson interval.  A text "39/40" in a
+file is read as count and total.
 
 Markers.  Markdown: <!--claim ID-->4.00<!--/claim-->.  LaTeX: \\claim{ID}{4.00}, with \\newcommand{\\claim}[2]{#2}.
 The quoted number must equal the value rounded to the digits shown.  "449/600" and "449 of 600" are compared
@@ -45,7 +46,8 @@ import compare_results  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 LEDGER = REPO_ROOT / "benchmarks" / "claims.json"
-TEXTS = ("README.md", "ROADMAP.md", "paper/cartesian_paper.tex", "docs/*.md")
+# All maintained texts. The issue templates in .github hold no results.
+TEXTS = ("*.md", "docs/**/*.md", "research-ai/*.md", "paper/*.md", "paper/*.tex")
 NEEDS = {"gpu", "weights", "pytorch", "idle_machine"}
 REDUCE = {"min": min, "max": max, "sum": sum, "mean": lambda v: sum(v) / len(v), "count": lambda v: sum(1 for x in v if x is True)}
 FIELDS = {"id", "statement", "file", "path", "reduce", "divide_by", "of", "value", "total", "ci95", "unit", "generator", "needs", "caveat"}
@@ -59,9 +61,10 @@ FIELDS = {"id", "statement", "file", "path", "reduce", "divide_by", "of", "value
 def lookup(data: Any, path: str) -> List[Any]:
     """All values that a path leads to; KeyError if there is none."""
     nodes = [data]
-    # A dot inside brackets, as in [dt=0.005], does not separate.
-    for part in re.findall(r"(?:[^.\[\]]|\[[^\]]*\])+", path):
+    # A dot inside brackets or quotes, as in [dt=0.005] and "0.01", does not separate.
+    for part in re.findall(r'(?:"[^"]*"|[^.\[\]]|\[[^\]]*\])+', path):
         name, *selectors = re.split(r"\[", part)
+        name = name.strip('"')
         if name.startswith("{"):
             keys = name.strip("{}").split(",")
             if not all(isinstance(n, dict) and k in n for n in nodes for k in keys):
@@ -134,6 +137,10 @@ def measure(claim: Dict[str, Any], results: Path) -> Dict[str, Any]:
             return {"value": value, "total": total, "ci95": wilson(value, total)}
     except KeyError:
         return out
+    counts = re.fullmatch(r"(\d+)/(\d+)", value) if isinstance(value, str) else None
+    if counts:
+        k, n = int(counts[1]), int(counts[2])
+        return {"value": k, "total": n, "ci95": wilson(k, n)}
     return {"value": value}
 
 
