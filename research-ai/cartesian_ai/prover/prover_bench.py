@@ -518,21 +518,21 @@ def write_json(path: Path, value: Any) -> None:
     temporary.replace(path)
 
 
-def _git(*args: str) -> str | None:
-    run = subprocess.run(["git", *args], cwd=Path(__file__).parent, capture_output=True, text=True, check=False)
+def _git(*args: str, cwd: Path = Path(__file__).parent) -> str | None:
+    run = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=False)
     return run.stdout.strip() if run.returncode == 0 else None
 
 
 def commit_of(root: Path) -> dict[str, Any] | None:
     """Commit and time at which `prereg.json` was last changed, or None if the directory has uncommitted changes."""
     root = Path(root).resolve()
-    state = _git("status", "--porcelain", "--ignored", "--", str(root))
+    state = _git("status", "--porcelain", "--ignored", "--", str(root), cwd=root)
     if state is None:
         return None
     # The record of test runs grows after the commit by design.
-    if any(not line.endswith("/test_runs.jsonl") for line in state.splitlines()):
+    if any(Path(line[3:]).name != "test_runs.jsonl" for line in state.splitlines()):
         return None
-    last = _git("log", "-1", "--format=%H %cI", "--", str(root / "prereg.json"))
+    last = _git("log", "-1", "--format=%H %cI", "--", str(root / "prereg.json"), cwd=root)
     if not last:
         return None
     commit, when = last.split(" ", 1)

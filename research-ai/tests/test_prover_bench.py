@@ -7,6 +7,7 @@ import json
 import math
 import random
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -390,6 +391,24 @@ class LockTest(Directory):
         with self.assertRaisesRegex(LockError, "not committed"):
             self.unlock(commit=True)
 
+    def test_committed_protocol(self):
+        """The history has to hold the current files. Only the record of test runs may change afterwards."""
+
+        def git(*args):
+            identity = ("-c", "user.name=test", "-c", "user.email=test@example.org", "-c", "commit.gpgsign=false")
+            subprocess.run(["git", *identity, *args], cwd=self.root, check=True, capture_output=True)
+
+        git("init")
+        with self.assertRaisesRegex(LockError, "not committed"):
+            self.unlock(commit=True)
+        git("add", ".")
+        git("commit", "-m", "register")
+        (self.root / "test_runs.jsonl").touch()
+        self.unlock(commit=True)
+        self.assertEqual(set(prover_bench.commit_of(self.root)), {"commit", "time"})
+        (self.root / "counterexamples.json").touch()
+        self.assertIsNone(prover_bench.commit_of(self.root))
+
     def test_command_line_refuses(self):
         (self.run_dir / "frozen.json").unlink()
         arguments = ["--run", str(self.run_dir), "--root", str(self.root), "--tier", "test"]
@@ -410,6 +429,15 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(pipeline.fit_projection(seconds, 3000, 3000, 0, False), (1000, 600))
         # Registered tiers fix the corpus.
         self.assertEqual(pipeline.fit_projection(seconds, 3000, 3000, 5000, True), (3000, 2000))
+
+    def test_projection_of_the_corpus(self):
+        names = ("training theories", "statement tiers", "teacher", "validation and test theories")
+        took = {**dict.fromkeys(names, 1.0), "lemmas of the evaluation tiers": 2.0}
+        small = prover_data.CorpusConfig(train_theories=10, val_theories=4, test_theories=4, a_items=0, b_items=0)
+        self.assertAlmostEqual(pipeline.data_seconds(took, small, small), 6.0)
+        self.assertAlmostEqual(pipeline.data_seconds(took, small, replace(small, train_theories=30)), 12.0)
+        # 16 theories are sampled; 2 * 8 more are searched for lemmas, which doubles the last part.
+        self.assertAlmostEqual(pipeline.data_seconds(took, small, replace(small, a_items=8)), 8.0)
 
     def test_steps_from_the_rate(self):
         self.assertEqual([pipeline.clamp_steps(r) for r in (0.1, 1.0, 50.0)], [600, 1080, 3000])

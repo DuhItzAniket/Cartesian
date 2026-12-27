@@ -199,6 +199,27 @@ def clamp_steps(rate: float) -> int:
     return round(min(max(rate * TRAIN_SECONDS, MIN_STEPS), MAX_STEPS))
 
 
+def data_seconds(took: Mapping[str, float], small: CorpusConfig, cfg: CorpusConfig) -> float:
+    """Time to build `cfg`, from the times that `prover_data.build_corpus` reports for `small`.
+
+    The number of theories that are sampled or searched for lemmas includes the reserves of that function. Starting the
+    workers weighs more in a small corpus, so the result is rather too high.
+    """
+
+    def sampled(c: CorpusConfig) -> int:
+        return sum(n + n // 2 + 2 for n in (c.val_theories, c.test_theories))
+
+    def searched(c: CorpusConfig) -> int:
+        return sampled(c) + 2 * (c.a_items + c.b_items)
+
+    training = took["training theories"] + took["statement tiers"] + took["teacher"]
+    return (
+        training * cfg.train_theories / small.train_theories
+        + took["validation and test theories"] * sampled(cfg) / sampled(small)
+        + took["lemmas of the evaluation tiers"] * searched(cfg) / searched(small)
+    )
+
+
 def fit_projection(
     seconds: Callable[[int, int], float], theories: int, steps: int, limit: float, fixed_theories: bool
 ) -> tuple[int, int]:
@@ -223,12 +244,6 @@ def stage_calibrate(run: Run) -> dict[str, Any]:
         a_items=0, b_items=0, false_items=2,
     )  # fmt: skip
     meta = prover_data.build_corpus(small, place / "corpus", run.workers, log=lambda _: None)
-    took = meta["seconds"]
-    per_theory = (took["training theories"] + took["teacher"]) / small.train_theories
-    evaluated = small.val_theories + small.test_theories
-    per_eval = (took["validation and test theories"] + took["lemmas of the evaluation tiers"]) / evaluated
-    eval_theories = cfg.val_theories + cfg.test_theories + cfg.a_items + cfg.b_items
-
     start = time.monotonic()
     symbolic = fit_symbolic(place / "corpus", cfg.seed)
     fit = (time.monotonic() - start) / small.train_theories
@@ -282,7 +297,7 @@ def stage_calibrate(run: Run) -> dict[str, Any]:
     }
 
     def parts(theories: int, count: int) -> dict[str, float]:
-        data = theories * (per_theory + fit) + eval_theories * per_eval
+        data = data_seconds(meta["seconds"], small, replace(cfg, train_theories=theories)) + theories * fit
         training = len(run.profile.sizes) * run.seeds * count / rate
         return {"data": data, "train": training, **part}
 
@@ -298,7 +313,7 @@ def stage_calibrate(run: Run) -> dict[str, Any]:
         "steps": steps,
         "batches_per_second": rate,
         "seconds_per_theorem": {**per_call, "automation": per_auto},
-        "seconds_per_training_theory": per_theory,
+        "seconds_of_small_corpus": meta["seconds"],
         "projection_minutes": projection,
         "projection_total_minutes": total,
         "load_average": list(os.getloadavg()),
