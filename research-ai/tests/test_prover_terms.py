@@ -3,9 +3,7 @@
 The comparison with Lean needs the toolchain of `engines/axioma` and is skipped where `lean` is not installed.
 """
 
-import os
 import random
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -13,9 +11,12 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import prover_lean  # noqa: E402
 from cartesian_ai.prover import engine, render, search  # noqa: E402,F401
 from cartesian_ai.prover import terms as tm  # noqa: E402
+from cartesian_ai.prover.lean_server import lean_environment, toolchain  # noqa: E402
 from cartesian_ai.prover.terms import (  # noqa: E402
     FunDef,
     OutOfFuel,
@@ -311,8 +312,8 @@ class LeanText(unittest.TestCase):
             with self.subTest(t), self.assertRaises(TermError):
                 to_lean(t)
 
-    @unittest.skipUnless(shutil.which("lean"), "lean is not installed")
     def test_evaluator_agrees_with_lean(self):
+        prover_lean.require_lean()
         rng = random.Random(7)
         lines = [
             "set_option linter.unusedVariables false",
@@ -330,13 +331,12 @@ class LeanText(unittest.TestCase):
                 continue
             count += 1
             lines.append(f"example : {to_lean(t)} = {to_lean(quote(value, ty))} := rfl")
-        toolchain = Path(__file__).resolve().parents[2] / "engines" / "axioma" / "lean-toolchain"
-        env = {**os.environ, "ELAN_TOOLCHAIN": toolchain.read_text().strip()}
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "Terms.lean"
             path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            command = [str(toolchain() / "bin" / "lean"), "-j1", str(path)]
             run = subprocess.run(
-                ["lean", "-j1", str(path)], capture_output=True, text=True, env=env, timeout=300, check=False
+                command, capture_output=True, text=True, env=lean_environment(), timeout=300, check=False
             )
         self.assertEqual((run.returncode, run.stdout, run.stderr), (0, "", ""))
 
