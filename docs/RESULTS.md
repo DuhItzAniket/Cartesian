@@ -13,7 +13,7 @@ Learning: [CPU reference model](#cpu-reference-model), [known structures](#netwo
 
 ## How to read this document
 
-**Where the numbers come from.** Numbers with an entry in the claims ledger, [`benchmarks/claims.json`](../benchmarks/claims.json), carry an invisible marker in the source of this file. `python3 scripts/check_claims.py` fails if a marked number does not round to the value in the ledger. Unmarked numbers come from the test program or file named beside them.
+**Where the numbers come from.** Numbers with an entry in the claims ledger, [`benchmarks/claims.json`](../benchmarks/claims.json), carry an invisible marker in the source of this file. `python3 scripts/check_claims.py` fails if a marked number does not round to the value in the ledger. Unmarked numbers come from the test program or file named beside them, or are sums and differences of marked ones.
 
 **How to regenerate them.** `scripts/reproduce_paper.sh --out DIR` builds everything, runs the programs and compares the new files with [`benchmarks/results/`](../benchmarks/results). With `--with-models` it also trains and scores the small CPU model. The command under each heading writes one of these files; paths such as `build/` and `target/release/` are those of a standard build.
 
@@ -543,7 +543,7 @@ Implicate maps 64 points and a 64×64 image to an expression. Four terms are use
 
 **Question.** What does a small model learn on data whose coefficients can be identified from the input?
 
-**Method.** A model with <!--claim cpu_model.parameters-->672,576<!--/claim--> parameters was trained for 3,000 steps on 23,794 records of the corrected corpus: physical systems with 0 to 3 % noise, functions, curves and derivatives. Of the 16 physical systems, 12 occur in training, and 4 are withheld as new structures or families. The model is scored with beam search of width 3 on at most 40 held-out records per type. The nearest record is searched among 20,000 training records. Sparse regression, a classical method without a network, fits a library of candidate terms and keeps few of them.
+**Method.** A model with <!--claim cpu_model.parameters-->672,576<!--/claim--> parameters was trained for 3,000 steps on <!--claim cpu_ref.small.training_records-->23,794<!--/claim--> records of the corrected corpus: physical systems with 0 to 3 % noise, functions, curves and derivatives. Of the 16 physical systems, 12 occur in training, and 4 are withheld as new structures or families. The model is scored with beam search of width 3 on at most 40 held-out records per type. The nearest record is searched among 20,000 training records. Sparse regression, a classical method without a network, fits a library of candidate terms and keeps few of them.
 
 **Command.** `scripts/reproduce_paper.sh --with-models` (file `implicate_cpu_small_eval.json`)
 
@@ -560,7 +560,7 @@ Implicate maps 64 points and a 64×64 image to an expression. Four terms are use
 
 **Reading.** With new constants in known structures the network recovers <!--claim cpu_model.unseen_constants.model.recovered-->75 %<!--/claim--> of the records (95 % interval <!--claim cpu_model.unseen_constants.model.recovered:low-->71 %<!--/claim--> to <!--claim cpu_model.unseen_constants.model.recovered:high-->78 %<!--/claim-->), more than copying the nearest record. It never predicts all constants correctly; accurate constants come from the fit afterwards. With new structures or families it recovers nothing.
 
-Over the physics records of the first tier the network recovers 373 of 480 (first run in `benchmarks/results/implicate_cpu_reference.json`) and sparse regression 429 of 480.
+Over the physics records of the first tier the network recovers <!--claim cpu_model.unseen_constants.model.recovered_physics-->374 of 480<!--/claim--> and sparse regression <!--claim cpu_model.unseen_constants.sparse_regression.recovered-->429 of 480<!--/claim-->.
 
 **Caveat.** New constants test interpolation: a training record with almost the same constant may exist. The term library contains every term of the generators, which favours sparse regression. The model checks the pipeline and is not a competitive one.
 
@@ -568,32 +568,32 @@ Over the physics records of the first tier the network recovers 373 of 480 (firs
 
 **Question.** With better decoding, does the network identify known laws better than a method that simply tries every known law?
 
-**Method.** The default beam search returned the heat equation for <!--claim cpu_model.unseen_constants.model.phys_heat-->0/40<!--/claim--> heat records and the wave equation for <!--claim cpu_model.unseen_constants.model.phys_wave-->2/40<!--/claim--> wave records: it added a term whose fitted coefficient is almost zero. A second decoder, `model_selected`, searches over structures without counting digits and chooses with an information criterion that penalizes constants. Its rules were fixed on 600 validation records. The *closed list* fits each of the 11 physical structures that occur in the training records and applies the same criterion, without a network. *Sparse regression* here also uses this criterion; in the table above it chooses the number of terms by a fixed rule, which explains 429 there and 430 here.
+**Method.** The default beam search returned the heat equation for <!--claim cpu_model.unseen_constants.model.phys_heat-->0/40<!--/claim--> heat records and the wave equation for <!--claim cpu_model.unseen_constants.model.phys_wave-->2/40<!--/claim--> wave records: it added a term whose fitted coefficient is almost zero. A second decoder, `model_selected`, searches over structures without counting digits and chooses with an information criterion that penalizes constants. Its rules were fixed on 600 validation records. The *closed list* fits each of the <!--claim cpu_ref.training_structures.physics-->11<!--/claim--> physical structures that occur in the training records and applies the same criterion, without a network. *Sparse regression* here also uses this criterion; in the table above it chooses the number of terms by a fixed rule, which explains <!--claim cpu_model.unseen_constants.sparse_regression.recovered-->429<!--/claim--> there and <!--claim cpu_ref.small.constants.library.physics-->430<!--/claim--> here.
 
-**Command.** `reranking.py`, then `evaluate.py` with its output (see [research-ai/README.md](../research-ai/README.md#workflow)). The numbers of this section and the next are in `benchmarks/results/implicate_cpu_reference.json`, not in the ledger. Its first run and the ledger run above are two trainings of one configuration, so counts differ slightly.
+**Command.** `reranking.py`, then `evaluate.py` with its output (see [research-ai/README.md](../research-ai/README.md#workflow)). The numbers of this section and the next are in `benchmarks/results/implicate_cpu_reference.json`. The file holds four trainings of 26 and 27 December 2026 that `scripts/reproduce_paper.sh` does not repeat; the ledger entry of its generator, `cpu-reference`, has the commands. Its first run and the run of the section above are two trainings of one configuration, so counts differ slightly.
 
 Recovered records with new constants, two training seeds:
 
 | Method | All (600), seed 2026 | All (600), seed 2027 | Physics (480), seed 2026 | Physics (480), seed 2027 |
 |---|---|---|---|---|
-| network, first hypothesis | 449 | 474 | 373 | 401 |
-| network, `model_selected` | 560 | 561 | 459 | 460 |
-| closed list, no network | | | **461** | **461** |
-| sparse regression over the full library, same criterion | | | 430 | 430 |
+| network, first hypothesis | <!--claim cpu_ref.small.constants.first.all-->449<!--/claim--> | <!--claim cpu_ref.seed2027.constants.first.all-->474<!--/claim--> | <!--claim cpu_ref.small.constants.first.physics-->373<!--/claim--> | <!--claim cpu_ref.seed2027.constants.first.physics-->401<!--/claim--> |
+| network, `model_selected` | <!--claim cpu_ref.small.constants.selected.all-->560<!--/claim--> | <!--claim cpu_ref.seed2027.constants.selected.all-->561<!--/claim--> | <!--claim cpu_ref.small.constants.selected.physics-->459<!--/claim--> | <!--claim cpu_ref.seed2027.constants.selected.physics-->460<!--/claim--> |
+| closed list, no network | | | **<!--claim cpu_ref.small.constants.closed_list.physics-->461<!--/claim-->** | **<!--claim cpu_ref.seed2027.constants.closed_list.physics-->461<!--/claim-->** |
+| sparse regression over the full library, same criterion | | | <!--claim cpu_ref.small.constants.library.physics-->430<!--/claim--> | <!--claim cpu_ref.seed2027.constants.library.physics-->430<!--/claim--> |
 
-**Reading (negative).** The new decoder repairs the fault: heat rises from 0 to 39 of 40 records and wave from 4 to 40 of 40 in the first run. It does not show that the network is useful for known laws. The closed list recovers as many (461 against 459; 3 records only by the list, 1 only by the network; exact McNemar test p = 0.63). Both beat the full library because they never consider structures that do not occur.
+**Reading (negative).** The new decoder repairs the fault: heat rises from <!--claim cpu_ref.small.constants.first.phys_heat-->0<!--/claim--> to <!--claim cpu_ref.small.constants.selected.phys_heat-->39 of 40<!--/claim--> records and wave from <!--claim cpu_ref.small.constants.first.phys_wave-->4<!--/claim--> to <!--claim cpu_ref.small.constants.selected.phys_wave-->40 of 40<!--/claim--> in the first run. It does not show that the network is useful for known laws. The closed list recovers as many (<!--claim cpu_ref.small.constants.closed_list.physics-->461<!--/claim--> against <!--claim cpu_ref.small.constants.selected.physics-->459<!--/claim-->; <!--claim cpu_ref.small.constants.selected_vs_closed_list.physics.only_second-->3<!--/claim--> records only by the list, <!--claim cpu_ref.small.constants.selected_vs_closed_list.physics.only_first-->1<!--/claim--> only by the network; exact McNemar test p = <!--claim cpu_ref.small.constants.selected_vs_closed_list.physics.p-->0.63<!--/claim-->). Both beat the full library because they never consider structures that do not occur.
 
 **Longer list.** *Composite laws* are equations with one to three randomly chosen terms. With 8,000 records of them added, the training data contain 38 physical structures. Recovered physics records of two trainings:
 
 | Records | Network, `model_selected` | Closed list | Sparse regression |
 |---|---|---|---|
-| named systems (480) | 459 and 458 | 438 | 430 |
-| composite laws (80) | 52 and 56 | 69 | 56 |
-| together (560) | 511 and 514 | 507 | 486 |
+| named systems (480) | <!--claim cpu_ref.composite.constants.selected.physics-->459<!--/claim--> and <!--claim cpu_ref.composite_repeat.constants.selected.physics-->458<!--/claim--> | <!--claim cpu_ref.composite.constants.closed_list.physics-->438<!--/claim--> | <!--claim cpu_ref.composite.constants.library.physics-->430<!--/claim--> |
+| composite laws (80) | <!--claim cpu_ref.composite.constants.selected.composite_laws-->52<!--/claim--> and <!--claim cpu_ref.composite_repeat.constants.selected.composite_laws-->56<!--/claim--> | <!--claim cpu_ref.composite.constants.closed_list.composite_laws-->69<!--/claim--> | <!--claim cpu_ref.composite.constants.library.composite_laws-->56<!--/claim--> |
+| together (560) | <!--claim cpu_ref.composite.constants.selected.all_physics-->511<!--/claim--> and <!--claim cpu_ref.composite_repeat.constants.selected.all_physics-->514<!--/claim--> | <!--claim cpu_ref.composite.constants.closed_list.all_physics-->507<!--/claim--> | <!--claim cpu_ref.composite.constants.library.all_physics-->486<!--/claim--> |
 
-The totals of network and closed list do not differ significantly (p = 0.67 and 0.36). The network is better on the named systems (p < 0.0001 in both trainings) and worse on the composite laws (p = 0.0002 and 0.002). With decoding rules tuned on the validation records of these two runs, the network recovers 521 of 560 in both (p = 0.03 each). That comparison is exploratory, because the test records had been scored before with other rules.
+The totals of network and closed list do not differ significantly (p = <!--claim cpu_ref.composite.constants.selected_vs_closed_list.all_physics.p-->0.67<!--/claim--> and <!--claim cpu_ref.composite_repeat.constants.selected_vs_closed_list.all_physics.p-->0.36<!--/claim-->). The network is better on the named systems (p <!--claim cpu_ref.composite_repeat.constants.selected_vs_closed_list.physics.p-->< 0.0001<!--/claim--> in both trainings) and worse on the composite laws (p = <!--claim cpu_ref.composite.constants.selected_vs_closed_list.composite_laws.p-->0.0002<!--/claim--> and <!--claim cpu_ref.composite_repeat.constants.selected_vs_closed_list.composite_laws.p-->0.002<!--/claim-->). With decoding rules tuned on the validation records of these two runs, the network recovers <!--claim cpu_ref.composite.own_rules.constants.selected.all_physics-->521 of 560<!--/claim--> in both (p = <!--claim cpu_ref.composite.own_rules.constants.selected_vs_closed_list.all_physics.p-->0.03<!--/claim--> each). That comparison is exploratory, because the test records had been scored before with other rules.
 
-At 1 % noise `model_selected` recovers 120 of 120 physics records in the first run. The closed list also recovers 120, so this is not credited to the network.
+At 1 % noise `model_selected` recovers <!--claim cpu_ref.small.constants.selected.noise_1pct-->120 of 120<!--/claim--> physics records in the first run. The closed list also recovers <!--claim cpu_ref.small.constants.closed_list.noise_1pct-->120<!--/claim-->, so this is not credited to the network.
 
 **Caveat.** The closed-list baseline was added after the test results of the network were known; its constant was tuned on validation records. The new decoder exists in Python only. The C++ runtime and `train.py` still use the old beam search.
 
@@ -605,19 +605,21 @@ At 1 % noise `model_selected` recovers 120 of 120 physics records in the first r
 
 | Run | First hypothesis, all (200) | First hypothesis, physics (80) | `model_recombined`, physics (80) |
 |---|---|---|---|
-| seed 2026 | 0 | 0 | 27 |
-| seed 2027 | 10 | 0 | 28 |
-| with composite laws | 0 | 0 | 48 |
-| with composite laws, trained again | 7 | 0 | 60 |
-| sparse regression, no network | | | 54 |
+| seed 2026 | <!--claim cpu_ref.small.structures.first.all-->0<!--/claim--> | <!--claim cpu_ref.small.structures.first.physics-->0<!--/claim--> | <!--claim cpu_ref.small.structures.recombined.physics-->27<!--/claim--> |
+| seed 2027 | <!--claim cpu_ref.seed2027.structures.first.all-->10<!--/claim--> | <!--claim cpu_ref.seed2027.structures.first.physics-->0<!--/claim--> | <!--claim cpu_ref.seed2027.structures.recombined.physics-->28<!--/claim--> |
+| with composite laws | <!--claim cpu_ref.composite.structures.first.all-->0<!--/claim--> | <!--claim cpu_ref.composite.structures.first.physics-->0<!--/claim--> | <!--claim cpu_ref.composite.structures.recombined.physics-->48<!--/claim--> |
+| with composite laws, trained again | <!--claim cpu_ref.composite_repeat.structures.first.all-->7<!--/claim--> | <!--claim cpu_ref.composite_repeat.structures.first.physics-->0<!--/claim--> | <!--claim cpu_ref.composite_repeat.structures.recombined.physics-->60<!--/claim--> |
+| sparse regression, no network | | | <!--claim cpu_ref.small.structures.library.physics-->54<!--/claim--> |
 
-**Reading (negative).** As its first hypothesis the network never wrote a withheld physical law. The 17 records that it recovered are all derivatives. With the rules above, recombination does not beat sparse regression in any run (for 60 against 54, p = 0.26). Two trainings of the same configuration differ by 12 records, so single runs say little.
+**Reading (negative).** As its first hypothesis the network never wrote a withheld physical law. The 17 records that it recovered are all derivatives. With the rules above, recombination does not beat sparse regression in any run (for 60 against 54, p = <!--claim cpu_ref.composite_repeat.structures.recombined_vs_library.physics.p-->0.26<!--/claim-->). Two trainings of the same configuration differ by 12 records, so single runs say little.
 
-**Exploratory.** With rules tuned on their own validation records, both composite runs recover 64 of 80 against 54 (p = 0.002 and 0.006). The test records had been scored before with other rules, and the whole gain comes from one structure, the pendulum with a spring (24 against 14 of 40). With these rules `model_selected`, which returns a structure written by the network itself, found a withheld physical law for 3 and 1 of the 80 records.
+**Exploratory.** With rules tuned on their own validation records, both composite runs recover <!--claim cpu_ref.composite.own_rules.structures.recombined.physics-->64 of 80<!--/claim--> against <!--claim cpu_ref.composite.own_rules.structures.library.physics-->54<!--/claim--> (p = <!--claim cpu_ref.composite.own_rules.structures.recombined_vs_library.physics.p-->0.002<!--/claim--> and <!--claim cpu_ref.composite_repeat.own_rules.structures.recombined_vs_library.physics.p-->0.006<!--/claim-->). The test records had been scored before with other rules, and the whole gain comes from one structure, the pendulum with a spring (<!--claim cpu_ref.composite.own_rules.structures.recombined.phys_pendulum_spring-->24<!--/claim--> against <!--claim cpu_ref.composite.own_rules.structures.library.phys_pendulum_spring-->14 of 40<!--/claim-->). With these rules `model_selected`, which returns a structure written by the network itself, found a withheld physical law for <!--claim cpu_ref.composite.own_rules.structures.selected.physics-->3<!--/claim--> and <!--claim cpu_ref.composite_repeat.own_rules.structures.selected.physics-->1<!--/claim--> of the 80 records.
 
-**New families.** For withheld families (Korteweg–de Vries, radial Kepler, lemniscate, derivatives of logarithms) every method that uses the network recovers 0 of 160 records. Sparse regression recovers 75 of the 80 physics records.
+**Withheld composite laws.** Of 80 further records whose composite structure was withheld, the closed list recovers <!--claim cpu_ref.composite.structures.closed_list.composite_laws-->1<!--/claim--> in both composite runs. This is a special case of a known structure and not a leak: the trajectory of ½p² + 0.4341 q⁴ has no noise, the training structure p² + a q³ + b q⁴ fits it with a ≈ −8·10⁻⁷, and this constant is written as 0. No record with the structure p² + b q⁴ is in the training data, and no other method or count is affected.
 
-**Cartesian-SR-Bench.** On the project's own 24 problems (`benchmarks/cartesian_sr_bench.json`), from observations only, the first hypothesis is right for 5 or 6 problems and `model_selected` for 8, in four runs. One of the 24 targets occurs in training.
+**New families.** For withheld families (Korteweg–de Vries, radial Kepler, lemniscate, derivatives of logarithms) every method that uses the network recovers <!--claim cpu_ref.small.families.network_best.all-->0 of 160<!--/claim--> records in each run. Sparse regression recovers <!--claim cpu_ref.small.families.library.physics-->75<!--/claim--> of the 80 physics records.
+
+**Cartesian-SR-Bench.** On the project's own 24 problems (`benchmarks/cartesian_sr_bench.json`), from observations only, the first hypothesis is right for <!--claim cpu_ref.composite_repeat.sr_bench.first-->5<!--/claim--> or <!--claim cpu_ref.small.sr_bench.first-->6<!--/claim--> problems and `model_selected` for <!--claim cpu_ref.small.sr_bench.selected-->8<!--/claim-->, in four runs. One of the 24 targets occurs in training.
 
 ### Released models
 

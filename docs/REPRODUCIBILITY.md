@@ -178,7 +178,7 @@ git diff --stat
 | Errors at rounding level (1e-13 and below) | the digits differ with compiler, flags and library; quote them as bounds |
 | Double pendulum energy errors | changed when only rounding changed; quote one digit |
 | Bit-for-bit agreement of the Rust and C++ tape interpreters | holds with the same library and without fused multiply-add |
-| Trained weights | equal bit by bit only with the same processor, PyTorch build and thread count. Two trainings of the CPU model recovered 449 and 450 of 600 records |
+| Trained weights | equal bit by bit only with the same processor, PyTorch build and thread count. Two trainings of the CPU model recovered <!--claim cpu_ref.small.constants.first.all-->449<!--/claim--> and <!--claim cpu_model.unseen_constants.model.recovered-->450 of 600<!--/claim--> records |
 | INT8 decoding | may differ between compilers; equal for any number of threads in one build |
 | Workstation archive | byte-identical for the same commit, tools and checkout path |
 
@@ -189,6 +189,7 @@ git diff --stat
 | Training and evaluation of v0, v1, v2 and physics-45m (`l4_*.json` except the baselines) | need a GPU and weights that are not in the repository. They were measured on an NVIDIA L4 on 2026-12-25 with earlier code |
 | Refinement reports of these models (`l4_*_neural_lm_ablation.json`) | the present program scores withheld records only and gives other numbers by design |
 | Runtime measurements on the released weights, `wave15_mt_int8_workstation_bench.json` and the runtime part of `wave12_implicate_rt_prover_bench.json` | need the weights; they were written by an earlier runtime that ignored the image input |
+| The four trainings behind the comparison with a closed list (`implicate_cpu_reference.json`) | `reproduce_paper.sh --with-models` repeats only the first configuration and scores it without the tuned decoding rules. The commands are in the ledger under the generator `cpu-reference`; about 11 minutes or more per training on one core, evaluation in addition. The weights are not published, and new weights can change counts by a few records, or by 12 of 80 in the worst case seen |
 | Times of v0.7.0 | the machine was not recorded |
 
 The corpora of the released models can be regenerated. `research-ai/cartesian_ai/evaluate.py` does so, checks them against published records, and scores validation records only. This needs NumPy, PyTorch and the weights.

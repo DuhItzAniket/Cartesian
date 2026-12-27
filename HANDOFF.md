@@ -83,7 +83,7 @@ Details of the folders are in [docs/DRIVE_VAULT.md](docs/DRIVE_VAULT.md).
 - The folder `runs/l4_implicate_v1` contains model **v0**.
 - Do not train on `pde_data.py` corpora or on implicit-curve shards of the old Rust exporter.
 - Quote the closed-list baseline (`training_structures_ic`) wherever the network is compared with regression on known structures.
-- Two trainings of the same small configuration differed by 12 of 80 records. A single run does not support a small difference.
+- Two trainings of the same small configuration recovered <!--claim cpu_ref.composite.structures.recombined.physics-->48<!--/claim--> and <!--claim cpu_ref.composite_repeat.structures.recombined.physics-->60 of 80<!--/claim--> records. A single run does not support a small difference.
 - Selection files written before 27 December are refused; run `reranking.py` again.
 - Bit-identical resume holds for the same hardware, software and thread count only. On a loaded machine one thread was faster than two.
 - `train.py` keeps only the last measurements in `run_state.json`. Add a log before notebook 10 is started, or save the cell output. Drive keeps older revisions of the file only for a limited time.

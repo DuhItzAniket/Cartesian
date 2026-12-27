@@ -69,13 +69,13 @@ This document lists what Project Cartesian does not show, the assumptions behind
 ## Learning: Implicate
 
 - **Synthetic data only.** No model was tested on measured data.
-- **Known structures.** On laws whose structure occurs in training, it was not shown that the CPU reference model does better than a list of all training structures with a least-squares fit and an information criterion. Its only advantage in total (521 against 507 of 560 records, for models trained with composite laws) comes from an exploratory comparison.
+- **Known structures.** On laws whose structure occurs in training, it was not shown that the CPU reference model does better than a list of all training structures with a least-squares fit and an information criterion. Its only advantage in total (<!--claim cpu_ref.composite.own_rules.constants.selected.all_physics-->521<!--/claim--> against <!--claim cpu_ref.composite.constants.closed_list.all_physics-->507 of 560<!--/claim--> records, for models trained with composite laws) comes from an exploratory comparison.
 - **Unseen structures.** The first hypothesis of the network never was a withheld physical law. No method that uses the network recovered a record of a withheld family.
-- **Constants.** The network predicts constants with a median error of 14 to 17 %. Accurate constants come from the fit that follows.
+- **Constants.** The network predicts constants with a median error of <!--claim cpu_model.unseen_constants.model.constant_error-->17 %<!--/claim-->. Accurate constants come from the fit that follows.
 - **Interpolation.** "Unseen constants" means that the exact set of constants is new. A training record with almost the same constants can exist.
 - **Baselines.** The library of the sparse regression contains every term of the data generators. This favours it, and also the combination of network and regression.
 - **Order of the analysis.** The closed-list baselines were added, and the composite runs were scored a second time, after test results were known. These comparisons are marked in [RESULTS.md](RESULTS.md#network-against-a-closed-list).
-- **Spread between runs.** Two trainings of the same configuration differ by 12 of 80 records on unseen physical structures.
+- **Spread between runs.** Two trainings of the same configuration recover <!--claim cpu_ref.composite.structures.recombined.physics-->48<!--/claim--> and <!--claim cpu_ref.composite_repeat.structures.recombined.physics-->60 of 80<!--/claim--> records with unseen physical structures.
 - **Noise.** At 3 % noise the first CPU run recovers 100 of 121 physics records with new constants.
 - **Released models (v0, v1, v2, physics-45m).** They were trained by earlier code, on corpora in which the inputs of all wave records and of nearly all heat records did not determine the coefficient. Their published evaluations used records from training shards; for physics-45m, <!--claim baseline45m.in_training-->55/66<!--/claim--> belong to the training split. They have no held-out scores.
 - **Domains.** The physical laws have one space dimension and time, or one degree of freedom. Laws with terms outside the generators were not tested.
@@ -132,7 +132,7 @@ The main goals from the roadmap and the project issues that are not met, or not 
 | Data for symbolic integration; 92 % recovery for derivatives and integrals | not done; not measured |
 | No target shared by training data and test sets | **missed** for the CPU model: one of the 24 targets of the project's own regression set occurs in training |
 | At least 85 % of structures right on held-out functions, and 80 % on held-out curves (v0) | not measured for the released models |
-| At least 85 % exact recovery for trajectories and 80 % for fields at 1 % noise | **not met** by any model measured: the CPU network is exact, constants included, for <!--claim cpu_model.unseen_constants.model.exact-->0/600<!--/claim--> records. With constants refitted, it recovers all 120 physics records at 1 % noise, and so does the closed list without a network |
+| At least 85 % exact recovery for trajectories and 80 % for fields at 1 % noise | **not met** by any model measured: the CPU network is exact, constants included, for <!--claim cpu_model.unseen_constants.model.exact-->0/600<!--/claim--> records. With constants refitted, it recovers all <!--claim cpu_ref.small.constants.selected.noise_1pct-->120<!--/claim--> physics records at 1 % noise, and so does the closed list without a network |
 | 46-million-parameter model on the corrected corpus | not trained |
 | Coupled oscillators, a spectral space-time encoder, dimension checks and ranking by simulation in the physics model | not done |
 | Proof rates of 90 % (own statements) and 45 % (named after miniF2F) for the prover | not met and withdrawn as goals; replaced by the gates in [RESULTS.md](RESULTS.md#inductive-prover) |
