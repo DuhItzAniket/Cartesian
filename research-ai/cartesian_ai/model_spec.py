@@ -31,6 +31,11 @@ class CartesiaNetConfig:
     raster_size: int = 64
     patch_size: int = 8
     dropout: float = 0.05
+    without_input: str = ""  # ablation: "raster" or "points" hides that input from the decoder
+
+    def __post_init__(self) -> None:
+        if self.without_input not in ("", "raster", "points"):
+            raise ValueError(f"without_input must be '', 'raster' or 'points', got {self.without_input!r}")
 
 
 if nn is not None:
@@ -129,10 +134,13 @@ if nn is not None:
                 raise ValueError(
                     f"model expects {self.cfg.num_numeric_dims}-column points, got {points.shape[-1]} columns"
                 )
-            mem_num = self.num_encoder(self.num_embed(points))
+            if self.cfg.without_input == "raster":
+                return self.num_encoder(self.num_embed(points))
             vis_tokens = self.vis_stem(raster).flatten(2).transpose(1, 2) + self.vis_pos
             mem_vis = self.vis_encoder(vis_tokens)
-            return torch.cat([mem_num, mem_vis], dim=1)
+            if self.cfg.without_input == "points":
+                return mem_vis
+            return torch.cat([self.num_encoder(self.num_embed(points)), mem_vis], dim=1)
 
         def forward(
             self,

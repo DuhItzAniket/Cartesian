@@ -204,6 +204,7 @@ def build_model_config(cfg: Dict[str, Any], tokenizer: CartesianMathTokenizer) -
         raster_size=int(d.get("raster_resolution", DEFAULT_RASTER_SIZE)),
         patch_size=int(m.get("patch_size", 8)),
         dropout=float(m.get("dropout", 0.05)),
+        without_input=str(m.get("without_input") or ""),
     )
 
 
