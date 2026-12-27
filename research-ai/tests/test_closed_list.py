@@ -19,7 +19,7 @@ from cartesian_ai.data_factory import (  # noqa: E402
     parse_prefix_ids,
 )
 from cartesian_ai.reranking import SelectionRule  # noqa: E402
-from cartesian_ai.scoring import data_misfit, encode_expression, score_prediction  # noqa: E402
+from cartesian_ai.scoring import data_misfit, score_prediction  # noqa: E402
 from cartesian_ai.tokenizer import CartesianMathTokenizer  # noqa: E402
 
 try:
