@@ -41,7 +41,7 @@ Each of these four runs also has a file `metrics.jsonl` of about 1 kB or less. N
 | `releases/implicate_v3_main/` with `model.ctsn`, `native_parity.json`, `metrics.jsonl`, `manifest.json` | notebook 10 | overwritten |
 | `runs/prover_l4/` with `commit.txt`, `registered/`, checkpoints, `frozen.json`, `report.json` | notebook 08 | finished stages are skipped; every session uses the commit written in `commit.txt` |
 
-The rows files hold one line per record and method. `scripts/released_models_heldout.py` needs them to build the published result file, so they must not be deleted. The matching files of `closed_list.py` are not in the vault. They can be regenerated without weights; their counts stay the same, but the checksums of the report files change with the time stamps in them.
+The rows files hold one line per record and method. `scripts/released_models_heldout.py` needs them to build the published result file, so they must not be deleted. The matching files of `closed_list.py` are in `benchmarks/rescored_closed_list/closed_list_runs.tar.xz`. They can also be regenerated without weights; their counts stay the same, but the checksums of the report files change with the time stamps in them.
 
 ## Recorded releases
 

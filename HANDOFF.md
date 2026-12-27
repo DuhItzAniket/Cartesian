@@ -73,7 +73,7 @@ Details of the folders are in [docs/DRIVE_VAULT.md](docs/DRIVE_VAULT.md).
 - The columns of the released models are not a ranking: every model has its own corpus and records. Quote derivatives with the remark that a sine and a shifted cosine count as different structures, and `closed_list_constants` as exploratory.
 - The records of notebook 09 that are published now are used up for choices. A new method that is tuned after looking at them needs new records.
 - `closed_list.seconds` in the released scores was measured with four programs in parallel. Do not quote a speed from it.
-- The files that `closed_list.py` wrote (reports, rows, tuning) are not on Drive. Regenerate them, or copy them beside the reports of notebook 09 if they are still available; the result file holds their SHA-256.
+- The files that `closed_list.py` wrote (reports, rows, tuning) are on Drive in `benchmarks/rescored_closed_list/`. The result file holds their SHA-256.
 - Two trainings of the same small configuration recovered <!--claim cpu_ref.composite.structures.recombined.physics-->48<!--/claim--> and <!--claim cpu_ref.composite_repeat.structures.recombined.physics-->60 of 80<!--/claim--> records. A single run does not support a small difference.
 - Selection files written before 27 December are refused; run `reranking.py` again.
 - Bit-identical resume holds for the same hardware, software and thread count only. On a loaded machine one thread was faster than two.
