@@ -73,10 +73,11 @@ class JudgeTests(unittest.TestCase):
             path, rows = Path(tmp) / "p.json", Path(tmp) / "rows.jsonl"
             prereg.register(path, {})
             data = [row(i, m, False) for i in range(20) for m in
-                    ("model_selected", "nearest_neighbour", "model_recombined", "sparse_regression_ic")]
+                    ("model_selected", "nearest_neighbour", "model_recombined", "sparse_regression_ic",
+                     "training_structures_ic")]
             rows.write_text("\n".join(json.dumps(r) for r in data) + "\n")
             out = prereg.judge(path, rows, Path(tmp) / "v.json")
-            self.assertEqual((out["met"], out["negative_results"], out["not_judged"]), ([], ["G2", "G3", "G5"], ["G1", "G4"]))
+            self.assertEqual((out["met"], out["negative_results"], out["not_judged"]), ([], ["G2", "G3", "G5", "G6"], ["G1", "G4"]))
 
 
 if __name__ == "__main__":

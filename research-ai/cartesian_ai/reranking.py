@@ -28,7 +28,9 @@ the command below.
 best subset under the same criterion is returned. Its answer need not be a structure the network wrote, or
 one that occurs in training. It has at most 3 terms for fields and 2 for potentials, like the baseline, so
 composite potentials with 3 terms are out of its reach. `sparse_regression_ic` applies the criterion to the
-fixed library without a network, which shows what the network contributes.
+fixed library without a network. `training_structures_ic` applies it to the closed list of structures that
+occur in training, also without a network. On records with known structures the second one is the fairer
+control: the network, too, has only ever seen these structures.
 
 Everything reads the model input only, never the true law.
 
@@ -44,7 +46,7 @@ import argparse
 import json
 import math
 import sys
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, fields
 from itertools import combinations
 from pathlib import Path
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, Sequence, Tuple
@@ -103,11 +105,12 @@ class SelectionRule:
 
 @dataclass(frozen=True)
 class SelectionRules:
-    """One rule per method. The baseline gets its own, so that it is not judged with constants tuned for the network."""
+    """One rule per method. Each baseline gets its own, so that it is not judged with constants tuned for the network."""
 
     select: SelectionRule = SelectionRule()
     recombine: SelectionRule = SelectionRule(lam=0.5)
-    library: SelectionRule = SelectionRule(kappa=5.0, lam=0.0)
+    library: SelectionRule = SelectionRule(kappa=8.0, lam=0.0)
+    known: SelectionRule = SelectionRule(kappa=5.0, lam=0.0)
 
 
 # Chosen on the validation tier of configs/implicate_v3_cpu_small.yaml (600 records) by `tune`.
@@ -116,6 +119,8 @@ DEFAULT_RULES = SelectionRules()
 GRID_BEAM = (3, 5, 8)
 GRID_KAPPA = (0.0, 0.5, 1.0, 2.0, 3.0, 5.0)
 GRID_LAMBDA = (0.0, 0.5, 1.0, 2.0)
+# The baselines rank many more laws, so their best kappa can lie beyond the grid of the network's rule.
+GRID_KAPPA_BASELINE = GRID_KAPPA + (8.0, 12.0, 20.0)
 
 
 class Hypothesis(NamedTuple):
@@ -211,41 +216,61 @@ class CandidateLaw(NamedTuple):
         return build_equation(self.lead, self.terms, self.coefficients)
 
 
+def _fit_laws(rec: Dict[str, Any], candidates: Sequence[Tuple[Any, Tuple[Any, ...], float]],
+              field: Optional[ObservedField]) -> List[CandidateLaw]:
+    """Fit every (leading derivative, terms, log-probability); laws that cannot be fitted are left out."""
+    kind = record_kind(rec)
+    parts = {t for lead, terms, _ in candidates for t in (*terms, lead) if t is not None}
+    if kind == "field":
+        obs = field if field is not None else reconstruct_field(rec)
+        columns = {t: weak_column(obs, t) for t in parts}
+    else:
+        pts = _trajectory_points(rec)
+        columns = {t: [-evaluate_scalar(t, {"q": p[1]}) for p in pts] for t in parts}
+        columns = {t: c if all(math.isfinite(v) for v in c) else None for t, c in columns.items()}
+        energy, ones = [0.5 * p[2] * p[2] for p in pts], [1.0] * len(pts)
+    out = []
+    for lead, terms, log_prob in candidates:
+        if any(columns[t] is None for t in terms):
+            continue
+        if kind == "field":
+            fit: Optional[LinearFit] = _fit([columns[t] for t in terms], columns[lead])
+        else:
+            fit = _fit([ones] + [columns[t] for t in terms], energy)
+        if fit is not None:
+            coefficients = fit.coefficients if kind == "field" else fit.coefficients[1:]
+            out.append(CandidateLaw(lead, terms, coefficients, 1.0 - fit.r2, log_prob))
+    return out
+
+
 def _candidate_laws(rec: Dict[str, Any], leads: Dict[Any, float], terms: Dict[Any, float], known: Dict[Any, float],
                     field: Optional[ObservedField]) -> List[CandidateLaw]:
     """Fit every subset of `terms`. `leads` and `terms` map to log-probabilities.
 
     The log-probability of a combination the network did not write is that of its least likely part.
     """
-    kind = record_kind(rec)
-    if kind == "field":
-        obs = field if field is not None else reconstruct_field(rec)
-        columns = {t: weak_column(obs, t) for t in {**terms, **leads}}
-    else:
-        pts = _trajectory_points(rec)
-        columns = {t: [-evaluate_scalar(t, {"q": p[1]}) for p in pts] for t in terms}
-        columns = {t: c if all(math.isfinite(v) for v in c) else None for t, c in columns.items()}
-        energy, ones = [0.5 * p[2] * p[2] for p in pts], [1.0] * len(pts)
-    out = []
+    candidates = []
     for lead, lead_lp in leads.items():
-        free = [t for t in terms if t != lead and columns[t] is not None]
-        for size in range(1, min(MAX_TERMS[kind], len(free)) + 1):
+        free = [t for t in terms if t != lead]
+        for size in range(1, min(MAX_TERMS[record_kind(rec)], len(free)) + 1):
             for subset in combinations(free, size):
-                if kind == "field":
-                    fit: Optional[LinearFit] = _fit([columns[t] for t in subset], columns[lead])
-                else:
-                    fit = _fit([ones] + [columns[t] for t in subset], energy)
-                if fit is None:
-                    continue
                 lp = known.get((lead, frozenset(subset)), min([lead_lp] + [terms[t] for t in subset]))
-                coefficients = fit.coefficients if kind == "field" else fit.coefficients[1:]
-                out.append(CandidateLaw(lead, subset, coefficients, 1.0 - fit.r2, lp))
-    return out
+                candidates.append((lead, subset, lp))
+    return _fit_laws(rec, candidates, field)
 
 
 def _best_law(rec: Dict[str, Any], laws: Sequence[CandidateLaw], rule: SelectionRule) -> Optional[CandidateLaw]:
     n = num_observations(rec)
     return min(laws, key=lambda c: criterion(c.misfit, len(c.terms) + 1, c.log_prob, n, rule), default=None)
+
+
+def law_structure(kind: str, expr: Expr) -> Optional[Tuple[Any, List[Any]]]:
+    """(leading derivative or None, terms) of a PDE or Hamiltonian; None if it is not a sum of such terms."""
+    if kind == "field":
+        parts = equation_structure(expr)
+        return None if parts is None else (parts[0], parts[1])
+    split = split_potential(expr)
+    return None if split is None else (None, split[1])
 
 
 def proposed_laws(rec: Dict[str, Any], hyps: Sequence[Hypothesis], tok: CartesianMathTokenizer,
@@ -258,17 +283,10 @@ def proposed_laws(rec: Dict[str, Any], hyps: Sequence[Hypothesis], tok: Cartesia
     for h in hyps:
         if kind not in MAX_TERMS or not verify_grammar_sequence(h.ids, tok):
             continue
-        expr = parse_prefix_ids(h.ids, tok)
-        if kind == "field":
-            parts = equation_structure(expr)
-            if parts is None:
-                continue
-            lead, monos = parts[0], parts[1]
-        else:
-            split = split_potential(expr)
-            if split is None:
-                continue
-            lead, monos = None, split[1]
+        structure = law_structure(kind, parse_prefix_ids(h.ids, tok))
+        if structure is None:
+            continue
+        lead, monos = structure
         leads[lead] = max(leads.get(lead, -math.inf), h.log_prob)
         for m in monos:
             terms[m] = max(terms.get(m, -math.inf), h.log_prob)
@@ -284,6 +302,27 @@ def library_laws(rec: Dict[str, Any], field: Optional[ObservedField] = None) -> 
     else:
         leads, library = (None,), POTENTIAL_LIBRARY
     return _candidate_laws(rec, {k: 0.0 for k in leads}, {t: 0.0 for t in library}, {}, field)
+
+
+class TrainingStructures:
+    """The physical structures of a set of training records, for the closed-list baseline."""
+
+    def __init__(self, tok: CartesianMathTokenizer) -> None:
+        self.tok = tok
+        self.structures: Dict[str, Dict[Any, Tuple[Any, Tuple[Any, ...], float]]] = {k: {} for k in MAX_TERMS}
+
+    def add(self, rec: Dict[str, Any]) -> None:
+        kind = record_kind(rec)
+        structure = law_structure(kind, parse_prefix_ids(rec["token_ids"], self.tok)) if kind in MAX_TERMS else None
+        if structure is not None:
+            self.structures[kind].setdefault((structure[0], frozenset(structure[1])), (structure[0], tuple(structure[1]), 0.0))
+
+    def laws(self, rec: Dict[str, Any], field: Optional[ObservedField] = None) -> List[CandidateLaw]:
+        # Sorted, so that ties do not depend on the order of the training records.
+        return _fit_laws(rec, sorted(self.structures[record_kind(rec)].values(), key=repr), field)
+
+    def counts(self) -> Dict[str, int]:
+        return {kind: len(v) for kind, v in self.structures.items()}
 
 
 def _encode(law: Optional[CandidateLaw], rec: Dict[str, Any], tok: CartesianMathTokenizer) -> Optional[List[int]]:
@@ -306,23 +345,32 @@ def sparse_regression_ic(rec: Dict[str, Any], tok: CartesianMathTokenizer, rules
     return _encode(_best_law(rec, library_laws(rec, field), rules.library), rec, tok)
 
 
+def training_structures_ic(rec: Dict[str, Any], structures: TrainingStructures, tok: CartesianMathTokenizer,
+                           rules: "SelectionRules", field: Optional[ObservedField] = None) -> Optional[List[int]]:
+    """The criterion J over the structures that occur in training, without a network."""
+    return _encode(_best_law(rec, structures.laws(rec, field), rules.known), rec, tok)
+
+
 # ---------------------------------------------------------------------------
 # Choosing the rule on the validation tier
 # ---------------------------------------------------------------------------
 
 
 def select_rule(wins: Callable[[SelectionRule], int], beams: Sequence[int] = GRID_BEAM,
-                lams: Sequence[float] = GRID_LAMBDA) -> Tuple[SelectionRule, List[Dict[str, Any]]]:
+                lams: Sequence[float] = GRID_LAMBDA, kappas: Sequence[float] = GRID_KAPPA) -> Tuple[SelectionRule, List[Dict[str, Any]]]:
     """Most recoveries over the grid; ties go to the smaller beam, then lam and kappa nearest to 1."""
     grid = [{"beam_size": b, "kappa": k, "lam": lam, "recovered": wins(SelectionRule(b, k, lam))}
-            for b in beams for k in GRID_KAPPA for lam in lams]
+            for b in beams for k in kappas for lam in lams]
     best = min(grid, key=lambda g: (-g["recovered"], g["beam_size"], abs(g["lam"] - 1.0), abs(g["kappa"] - 1.0)))
     return SelectionRule(best["beam_size"], best["kappa"], best["lam"]), grid
 
 
 def load_rules(path: Path) -> SelectionRules:
     stored = json.loads(path.read_text(encoding="utf-8"))["rules"]
-    return SelectionRules(**{name: SelectionRule(**stored[name]) for name in ("select", "recombine", "library")})
+    names = [f.name for f in fields(SelectionRules)]
+    if sorted(stored) != sorted(names):
+        raise ValueError(f"{path} holds rules for {sorted(stored)}, expected {sorted(names)}; run reranking.py again")
+    return SelectionRules(**{name: SelectionRule(**stored[name]) for name in names})
 
 
 def tune(checkpoint: Path, vault_root: Optional[str], per_type: int, dataset_id: Optional[str] = None,
@@ -332,7 +380,7 @@ def tune(checkpoint: Path, vault_root: Optional[str], per_type: int, dataset_id:
     from cartesian_ai.drive_vault import CartesianVault
     from cartesian_ai.evaluate import ModelPredictor, RecordPool, load_model, summarize_groups
     from cartesian_ai.scoring import score_prediction
-    from cartesian_ai.splits import SCHEME_HASH, VAL, SplitConfig, place_record
+    from cartesian_ai.splits import SCHEME_HASH, TRAIN, VAL, SplitConfig, place_record
     from cartesian_ai.train import grammar_constrained_greedy_decode
 
     device = torch.device(device_name or ("cuda" if torch.cuda.is_available() else "cpu"))
@@ -342,6 +390,7 @@ def tune(checkpoint: Path, vault_root: Optional[str], per_type: int, dataset_id:
     if split is None or split["scheme"] != SCHEME_HASH:
         raise ValueError("the rule can be tuned only for a checkpoint that records a hash split")
     split_cfg, pool = SplitConfig.from_dict(split["config"]), RecordPool(per_type)
+    structures = TrainingStructures(tok)
     root = CartesianVault(root=vault_root).root / "datasets"
     ids = dataset_id.split(",") if dataset_id else split["dataset_ids"]
     for name in ids:
@@ -349,6 +398,8 @@ def tune(checkpoint: Path, vault_root: Optional[str], per_type: int, dataset_id:
             place = place_record(rec, split_cfg, tok)
             if place.tier == VAL:
                 pool.add(rec["sample_type"], place.target_hash, rec, unique=True)
+            elif place.tier == TRAIN:
+                structures.add(rec)
     records = [r for st in sorted(pool.items) for r in pool.records(st)]
     if not records:
         raise RuntimeError("the validation tier is empty")
@@ -358,13 +409,14 @@ def tune(checkpoint: Path, vault_root: Optional[str], per_type: int, dataset_id:
     hypotheses: Dict[int, List[List[Hypothesis]]] = {b: [] for b in GRID_BEAM}
     proposed: List[List[CandidateLaw]] = []
     library: List[List[CandidateLaw]] = []
-    fields: List[Optional[ObservedField]] = []
+    known: List[List[CandidateLaw]] = []
+    observed: List[Optional[ObservedField]] = []
     known_scores: Dict[Tuple[int, Tuple[int, ...]], Dict[str, Any]] = {}
 
     def score(i: int, ids: Optional[Sequence[int]]) -> Dict[str, Any]:
         key = (i, tuple(ids or ()))
         if key not in known_scores:
-            known_scores[key] = score_prediction(records[i], list(key[1]), tok, fields[i])
+            known_scores[key] = score_prediction(records[i], list(key[1]), tok, observed[i])
         return known_scores[key]
 
     def add(method: str, i: int, ids: Optional[Sequence[int]]) -> None:
@@ -374,7 +426,7 @@ def tune(checkpoint: Path, vault_root: Optional[str], per_type: int, dataset_id:
 
     for i, rec in enumerate(records):
         field = reconstruct_field(rec) if record_kind(rec) == "field" else None
-        fields.append(field)
+        observed.append(field)
         done: Dict[Tuple[int, ...], Hypothesis] = {}
         for beam in GRID_BEAM:
             pairs = network.structure_hypotheses(rec, beam)
@@ -383,6 +435,7 @@ def tune(checkpoint: Path, vault_root: Optional[str], per_type: int, dataset_id:
             hypotheses[beam].append([done[tuple(ids)]._replace(log_prob=lp) for lp, ids in pairs])
         proposed.append([])
         library.append(library_laws(rec, field) if record_kind(rec) in MAX_TERMS else [])
+        known.append(structures.laws(rec, field) if record_kind(rec) in MAX_TERMS else [])
         add("model", i, network.first(rec))
         add("model_reranked", i, network.reranked(rec, field))
         points, raster = network.tensors(rec)
@@ -401,20 +454,24 @@ def tune(checkpoint: Path, vault_root: Optional[str], per_type: int, dataset_id:
         return lambda rule: sum(
             bool(score(i, _encode(_best_law(records[i], laws[i], rule), records[i], tok))["recovered"]) for i in physics)
 
-    select, grid = select_rule(wins_selected)
+    select, grid = select_rule(wins_selected, beams=GRID_BEAM)
     for i in physics:
-        proposed[i] = proposed_laws(records[i], hypotheses[select.beam_size][i], tok, fields[i])
+        proposed[i] = proposed_laws(records[i], hypotheses[select.beam_size][i], tok, observed[i])
+    (library_rule, library_grid), (known_rule, known_grid) = (
+        select_rule(wins_law(laws), beams=(select.beam_size,), lams=(0.0,), kappas=GRID_KAPPA_BASELINE) for laws in (library, known))
     rules = SelectionRules(
         select=select,
         recombine=select_rule(wins_law(proposed), beams=(select.beam_size,))[0],
-        library=select_rule(wins_law(library), beams=(select.beam_size,), lams=(0.0,))[0],
+        library=library_rule,
+        known=known_rule,
     )
     for i in every:
         hyps = hypotheses[select.beam_size][i]
         add("model_selected", i, choose(records[i], hyps, select).ids)
-        add("model_recombined", i, recombine(records[i], hyps, tok, rules, fields[i]))
+        add("model_recombined", i, recombine(records[i], hyps, tok, rules, observed[i]))
         if record_kind(records[i]) in MAX_TERMS:
             add("sparse_regression_ic", i, _encode(_best_law(records[i], library[i], rules.library), records[i], tok))
+            add("training_structures_ic", i, _encode(_best_law(records[i], known[i], rules.known), records[i], tok))
     return {
         "report": "selection rules chosen on the validation tier",
         "checkpoint_sha256": sha256_file(checkpoint),
@@ -424,6 +481,8 @@ def tune(checkpoint: Path, vault_root: Optional[str], per_type: int, dataset_id:
         "recovered_by_any_hypothesis": {
             str(b): sum(any(score(i, h.ids)["recovered"] for h in hypotheses[b][i]) for i in every) for b in GRID_BEAM},
         "grid": grid,
+        "baseline_grids": {"library": library_grid, "known": known_grid},
+        "training_structures": structures.counts(),
         "results": {name: summarize_groups(r, 1000) for name, r in rows.items()},
     }
 

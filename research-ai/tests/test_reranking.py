@@ -10,6 +10,7 @@ import time
 import unittest
 from collections import Counter
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -62,6 +63,17 @@ class SelectionTests(unittest.TestCase):
         only_bad = hyps[:1]
         self.assertIs(choose(rec, only_bad, SelectionRule()), only_bad[0])
 
+    def test_only_the_first_beam_size_hypotheses_compete(self):
+        rec = physics_data.generate_physics_sample(0, random.Random(6), TOK, "heat")
+        hyps = describe(rec, [(-0.1, law("wave", c2=1.0)), (-0.2, rec["token_ids"])], TOK)
+        self.assertIs(choose(rec, hyps, SelectionRule(beam_size=1)), hyps[0])
+        self.assertIs(choose(rec, hyps, SelectionRule(beam_size=2)), hyps[1])
+
+    def test_misfits_below_the_rounding_of_the_input_are_equal(self):
+        rule = SelectionRule(kappa=0.0, lam=0.0)
+        self.assertEqual(criterion(1e-12, 2, 0.0, 64, rule), criterion(1e-15, 2, 0.0, 64, rule))
+        self.assertLess(criterion(1e-9, 2, 0.0, 64, rule), criterion(1e-8, 2, 0.0, 64, rule))
+
     def test_criterion_is_bic_for_kappa_one_without_a_prior(self):
         rule = SelectionRule(kappa=1.0, lam=0.0)
         self.assertAlmostEqual(criterion(0.01, 3, -7.0, 64, rule), 64 * math.log(0.01) + 3 * math.log(64))
@@ -72,9 +84,14 @@ class SelectionTests(unittest.TestCase):
                 SelectionRule(**bad)
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "rule.json"
-            rules = SelectionRules(SelectionRule(3, 1.0, 0.5), SelectionRule(3, 2.0), SelectionRule(3, 5.0, 0.0))
+            rules = SelectionRules(SelectionRule(3, 1.0, 0.5), SelectionRule(3, 2.0), SelectionRule(3, 5.0, 0.0), SelectionRule(3, 8.0, 0.0))
             path.write_text(json.dumps({"rules": dataclasses.asdict(rules)}))
             self.assertEqual(reranking.load_rules(path), rules)
+            incomplete = dataclasses.asdict(rules)
+            del incomplete["known"]
+            path.write_text(json.dumps({"rules": incomplete}))
+            with self.assertRaisesRegex(ValueError, "run reranking.py again"):
+                reranking.load_rules(path)
 
     def test_select_rule_breaks_ties_towards_the_cheapest(self):
         rule, grid = reranking.select_rule(lambda r: 1)
@@ -115,6 +132,27 @@ class RecombinationTests(unittest.TestCase):
         hyps = describe(rec, [(-0.1, law("heat_decay", D=0.7, g=0.5))], TOK)
         self.assertTrue(score_prediction(rec, recombine(rec, hyps, TOK, SelectionRules()), TOK)["recovered"])
 
+    def test_a_written_combination_keeps_its_own_probability(self):
+        rec = physics_data.generate_physics_sample(0, random.Random(9), TOK, "klein_gordon")
+        hyps = describe(rec, [(-0.1, law("wave", c2=1.0)), (-6.0, law("klein_gordon", c2=1.0, m2=1.0)),
+                              (-2.0, encode_expression(physics_data._eq(
+                                  physics_data._YTT, physics_data._c(-1.0, physics_data._Y)), rec["task"], TOK))], TOK)
+        laws = {frozenset(c.terms): c.log_prob for c in reranking.proposed_laws(rec, hyps, TOK)}
+        y, yxx = (("y", 1),), (("y_xx", 1),)
+        # y alone occurs with -2; the pair was written with -6, although each part is more probable.
+        self.assertEqual(laws, {frozenset([yxx]): -0.1, frozenset([y]): -2.0, frozenset([y, yxx]): -6.0})
+
+    def test_each_baseline_uses_its_own_rule(self):
+        rec = physics_data.generate_physics_sample(0, random.Random(3), TOK, "burgers", 0.01)
+        structures = reranking.TrainingStructures(TOK)
+        structures.add(rec)
+        for call, name in ((lambda r: reranking.sparse_regression_ic(rec, TOK, r), "library"),
+                           (lambda r: reranking.training_structures_ic(rec, structures, TOK, r), "known")):
+            with mock.patch.object(reranking, "_best_law", return_value=None) as best:
+                rules = SelectionRules(*(SelectionRule(kappa=float(k)) for k in range(4)))
+                self.assertIsNone(call(rules))
+            self.assertIs(best.call_args.args[2], getattr(rules, name))
+
     def test_other_kinds_fall_back_to_the_choice(self):
         rec = generate_explicit_1d_sample(0, random.Random(8), TOK)
         hyps = describe(rec, [(-0.1, rec["token_ids"])], TOK)
@@ -126,6 +164,26 @@ class RecombinationTests(unittest.TestCase):
         blind = {**rec, "token_ids": law("heat", D=1.0), "coefficients": {}, "noise_level": 9.0}
         self.assertEqual(ids, reranking.sparse_regression_ic(blind, TOK, SelectionRules()))
         self.assertTrue(score_prediction(rec, ids, TOK)["skeleton_match"])
+
+
+class TrainingStructuresTests(unittest.TestCase):
+    def setUp(self):
+        self.structures = reranking.TrainingStructures(TOK)
+        for system in ("heat", "heat_decay", "wave", "harmonic", "duffing"):
+            for i in range(3):  # several records of one structure count once
+                self.structures.add(physics_data.generate_physics_sample(i, random.Random(i), TOK, system))
+        self.structures.add(generate_explicit_1d_sample(0, random.Random(8), TOK))
+
+    def test_chooses_from_the_training_structures_only(self):
+        self.assertEqual(self.structures.counts(), {"field": 3, "trajectory": 2})
+        rules = SelectionRules()
+        for system, found in (("heat", True), ("wave", True), ("duffing", True), ("klein_gordon", False), ("pendulum", False)):
+            rec = physics_data.generate_physics_sample(0, random.Random(12), TOK, system)
+            blind = {**rec, "token_ids": law("heat", D=1.0), "coefficients": {}}
+            ids = reranking.training_structures_ic(blind, self.structures, TOK, rules)
+            self.assertEqual(score_prediction(rec, ids, TOK)["recovered"], found, system)
+            laws = {(c.lead, frozenset(c.terms)) for c in self.structures.laws(rec)}
+            self.assertEqual(len(laws), 3 if rec["task"] == "<TASK:PDE_DISCOVER>" else 2)
 
 
 class CompositeLawTests(unittest.TestCase):
@@ -209,6 +267,18 @@ class ModelTests(unittest.TestCase):
                     total += float(logp[tok_id])
                 state = TOK.step_grammar(state, tok_id)
             self.assertAlmostEqual(total, lp, places=3)
+
+    def test_dropout_draws_in_the_recorded_order(self):
+        """Encoding the raster first would change every training run that starts from a recorded seed."""
+        from cartesian_ai.model_spec import CartesiaNetConfig, CartesiaNetV0
+
+        model = CartesiaNetV0(CartesiaNetConfig(d_model=16, n_heads=2, enc_layers=1, dec_layers=1, d_ff=32,
+                                                num_numeric_dims=3, dropout=0.5)).train()
+        pts, raster = torch.randn(2, 64, 3), torch.rand(2, 1, 64, 64)
+        torch.manual_seed(1)
+        memory = model.encode(pts, raster)
+        torch.manual_seed(1)
+        self.assertTrue(torch.equal(memory[:, :64], model.num_encoder(model.num_embed(pts))))
 
     def test_ablated_input_has_no_influence(self):
         from cartesian_ai.export_native import export_from_pytorch_checkpoint

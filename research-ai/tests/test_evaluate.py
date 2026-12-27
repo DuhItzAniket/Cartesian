@@ -205,7 +205,7 @@ class EvaluateDriverTests(unittest.TestCase):
         # One structure per record: an untrained network writes long expressions that are slow to refit.
         cls.fast = cls.root / "fast_rules.json"
         one = reranking.SelectionRule(beam_size=1)
-        cls.fast.write_text(json.dumps({"rules": dataclasses.asdict(reranking.SelectionRules(one, one, one))}))
+        cls.fast.write_text(json.dumps({"rules": dataclasses.asdict(reranking.SelectionRules(one, one, one, one))}))
 
     @classmethod
     def tearDownClass(cls):
@@ -237,7 +237,7 @@ class EvaluateDriverTests(unittest.TestCase):
         methods = {r["method"] for r in rows}
         self.assertEqual(methods, {
             "model", "model_selected", "model_recombined", "constant_guess", "nearest_neighbour", "sparse_regression",
-            "sparse_regression_ic", "true_structure_fit"})
+            "sparse_regression_ic", "training_structures_ic", "true_structure_fit"})
         family = report["results"][evaluate.TEST_TIERS[2]]
         self.assertEqual(family["constant_guess"]["overall"]["skeleton_match"]["count"], 0)
 
@@ -258,8 +258,7 @@ class EvaluateDriverTests(unittest.TestCase):
         records = {r["id"]: r for d in ("math", "phys") for r in iter_dataset_records(self.root / "datasets" / d)}
         # Beam 1 and 2 only: an untrained network writes long expressions that are slow to refit.
         with mock.patch.object(scoring, "score_prediction", wraps=scoring.score_prediction) as spy, \
-                mock.patch.object(reranking, "GRID_BEAM", (1, 2)), \
-                mock.patch.object(reranking.select_rule, "__defaults__", ((1, 2), reranking.GRID_LAMBDA)):
+                mock.patch.object(reranking, "GRID_BEAM", (1, 2)):
             report = reranking.tune(self.ckpt, str(self.root), 1, device_name="cpu")
         for call in spy.call_args_list:
             tiers.add(evaluate.place_record(records[call.args[0]["id"]], cfg, TOK).tier)
@@ -269,8 +268,14 @@ class EvaluateDriverTests(unittest.TestCase):
         path = self.root / "selection.json"
         report["rules"]["select"].update(beam_size=1, kappa=5.0)
         path.write_text(json.dumps(report))
-        _, scored, _ = self.run_eval("--no-baselines", "--selection", str(path))
+        with mock.patch.object(evaluate, "choose", wraps=evaluate.choose) as chosen:
+            _, scored, _ = self.run_eval("--no-baselines", "--selection", str(path))
         self.assertEqual({k: v for k, v in scored["selection_rules"].items() if k != "source"}, report["rules"])
+        self.assertEqual({dataclasses.asdict(c.args[2]) == report["rules"]["select"] for c in chosen.call_args_list}, {True})
+        hypotheses = [tuple(h.ids) for c in chosen.call_args_list for h in c.args[1]]
+        self.assertEqual(len(hypotheses), chosen.call_count)
+        # Each record is judged on hypotheses decoded for it, not on those of the previous record.
+        self.assertEqual({c.args[0]["token_ids"][1] == c.args[1][0].ids[1] for c in chosen.call_args_list}, {True})
 
     def test_leaked_target_is_an_error(self):
         ckpt = torch.load(self.ckpt, weights_only=False)
