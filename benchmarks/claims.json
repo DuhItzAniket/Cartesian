@@ -22399,6 +22399,25 @@
    ]
   },
   {
+   "id": "released.physics-45m.unseen.model.harmonic_oscillator.exact",
+   "statement": "Exact laws before refitting, constants included, physics-45m, targets that do not occur in training, harmonic oscillator: network, first hypothesis",
+   "file": "released_models_heldout.json",
+   "path": "models.physics-45m.results.target_not_in_training.model.by_type.harmonic_oscillator.exact.count",
+   "generator": "released-heldout",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Synthetic records from the generators of the training corpus, at most 100 per type and group, without noise.",
+   "of": "models.physics-45m.results.target_not_in_training.model.by_type.harmonic_oscillator.exact.n",
+   "value": 2,
+   "total": 88,
+   "ci95": [
+    0.006255,
+    0.079125
+   ]
+  },
+  {
    "id": "released.physics-45m.unseen.model.anharmonic_oscillator.recovered",
    "statement": "Laws recovered after refitting, physics-45m, targets that do not occur in training, anharmonic oscillator: network, first hypothesis",
    "file": "released_models_heldout.json",
@@ -22418,6 +22437,25 @@
    ]
   },
   {
+   "id": "released.physics-45m.unseen.model.anharmonic_oscillator.exact",
+   "statement": "Exact laws before refitting, constants included, physics-45m, targets that do not occur in training, anharmonic oscillator: network, first hypothesis",
+   "file": "released_models_heldout.json",
+   "path": "models.physics-45m.results.target_not_in_training.model.by_type.anharmonic_oscillator.exact.count",
+   "generator": "released-heldout",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Synthetic records from the generators of the training corpus, at most 100 per type and group, without noise.",
+   "of": "models.physics-45m.results.target_not_in_training.model.by_type.anharmonic_oscillator.exact.n",
+   "value": 0,
+   "total": 100,
+   "ci95": [
+    0.0,
+    0.036993
+   ]
+  },
+  {
    "id": "released.physics-45m.unseen.model.nonlinear_pendulum.recovered",
    "statement": "Laws recovered after refitting, physics-45m, targets that do not occur in training, pendulum: network, first hypothesis",
    "file": "released_models_heldout.json",
@@ -22434,6 +22472,25 @@
    "ci95": [
     0.963007,
     1.0
+   ]
+  },
+  {
+   "id": "released.physics-45m.unseen.model.nonlinear_pendulum.exact",
+   "statement": "Exact laws before refitting, constants included, physics-45m, targets that do not occur in training, pendulum: network, first hypothesis",
+   "file": "released_models_heldout.json",
+   "path": "models.physics-45m.results.target_not_in_training.model.by_type.nonlinear_pendulum.exact.count",
+   "generator": "released-heldout",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Synthetic records from the generators of the training corpus, at most 100 per type and group, without noise.",
+   "of": "models.physics-45m.results.target_not_in_training.model.by_type.nonlinear_pendulum.exact.n",
+   "value": 0,
+   "total": 100,
+   "ci95": [
+    0.0,
+    0.036993
    ]
   },
   {
