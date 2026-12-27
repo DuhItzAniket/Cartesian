@@ -75,6 +75,11 @@ class FitTests(unittest.TestCase):
             self.assertTrue(np.allclose(dq[:, :, k], (up[0] - down[0]) / 2e-6, atol=1e-5))
             self.assertTrue(np.allclose(dp[:, :, k], (up[1] - down[1]) / 2e-6, atol=1e-5))
 
+    def test_names(self):
+        q = Var("q")
+        k = tl.Knowledge([{q: 1.0, Unary("sq", q): 1.0, Binary("^", q, Const(4.0)): 1.0, Unary("cos", q): 1.0}])
+        self.assertEqual(tl._name(k, (0, 1, 2, 3)), "cos(q) + q + q^2 + q^4")
+
     def test_energy_fit_is_the_registered_regression(self):
         for rec in records(8, 0.01):
             cols, _ = self.columns(rec)
@@ -144,11 +149,10 @@ class CriterionTests(unittest.TestCase):
         self.assertEqual({name: len(tl.grid(m)[1]) > 1 for name, m in tl.METHODS.items()},
                          {"list_prior": True, "list_trajectory": False, "list_trajectory_prior": True, "terms_trajectory_prior": False})
         self.assertIn(tl.PRIMARY, tl.METHODS)
-        if tl.RULES:
-            self.assertEqual(set(tl.RULES), set(tl.METHODS))
-            for name, (kappa, lam) in tl.RULES.items():
-                self.assertIn(kappa, tl.grid(tl.METHODS[name])[0])
-                self.assertIn(lam, tl.grid(tl.METHODS[name])[1])
+        self.assertEqual(set(tl.RULES), set(tl.METHODS))
+        for name, (kappa, lam) in tl.RULES.items():
+            self.assertIn(kappa, tl.grid(tl.METHODS[name])[0])
+            self.assertIn(lam, tl.grid(tl.METHODS[name])[1])
 
 
 @unittest.skipIf(np is None, "NumPy or PyTorch is not installed")

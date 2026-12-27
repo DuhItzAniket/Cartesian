@@ -101,8 +101,13 @@ METHODS = {
     "terms_trajectory_prior": Method(trajectory=True, prior=True, combinations=True),
 }
 PRIMARY = "list_trajectory_prior"
-#: (kappa, lam), chosen by --tune on the validation tier.
-RULES: Dict[str, Tuple[float, float]] = {}
+#: (kappa, lam), chosen by --tune on 300 trajectories of the validation tier, before any test record was read.
+RULES: Dict[str, Tuple[float, float]] = {
+    "list_prior": (1.0, 0.5),
+    "list_trajectory": (2.0, 0.0),
+    "list_trajectory_prior": (1.0, 0.5),
+    "terms_trajectory_prior": (0.5, 0.0),
+}
 
 
 # ---------------------------------------------------------------------------
@@ -436,22 +441,20 @@ def answer(knowledge: Knowledge, order: Sequence[Candidate], rec: Dict[str, Any]
 # ---------------------------------------------------------------------------
 
 
-def _scan_shard(job: Tuple[Path, Dict[str, Any]]) -> Tuple[List[int], List[Dict[Expr, float]]]:
-    """Target hashes of the training records of a shard, and the potentials of its training trajectories."""
-    from cartesian_ai.splits import TRAIN, SplitConfig, place_record
+def _scan_shard(job: Tuple[Path, Dict[str, Any]]) -> List[Tuple[str, int, bytes, Optional[Dict[Expr, float]]]]:
+    """(tier, target hash, hash of input for training records, potential of a training trajectory) of every record."""
+    from cartesian_ai.splits import TRAIN, SplitConfig, _input_hash, place_record
 
     path, config = job
-    cfg, tok = SplitConfig.from_dict(config), CartesianMathTokenizer()
-    hashes, laws = [], []
+    cfg, tok, out = SplitConfig.from_dict(config), CartesianMathTokenizer(), []
     with gzip.open(path, "rt", encoding="utf-8") as f:
         for line in f:
             rec = json.loads(line)
             place = place_record(rec, cfg, tok)
-            if place.tier == TRAIN:
-                hashes.append(place.target_hash)
-                if record_kind(rec) == "trajectory":
-                    laws.append(potential_constants(rec, tok))
-    return hashes, laws
+            trained = place.tier == TRAIN
+            law = potential_constants(rec, tok) if trained and record_kind(rec) == "trajectory" else None
+            out.append((place.tier, place.target_hash, _input_hash(rec) if trained else b"", law))
+    return out
 
 
 class Corpus(NamedTuple):
@@ -462,26 +465,39 @@ class Corpus(NamedTuple):
 
 
 def read_corpus(vault_root: Optional[str], split: Dict[str, Any], workers: int) -> Corpus:
-    """Regenerated corpus of a run, accepted only with the corpus and training targets that its report records."""
+    """Regenerated corpus of a run, accepted only with the training targets, counts and duplicates that its report records.
+
+    The digest of the shards is reported, not required: data_factory.py writes the time of creation into the gzip header
+    of the mathematics shards, so it changes with every generation.
+    """
     from cartesian_ai.drive_vault import CartesianVault
-    from cartesian_ai.splits import pack_hashes
+    from cartesian_ai.splits import TRAIN, pack_hashes
     from cartesian_ai.train import corpus_digest
 
     dirs = [CartesianVault(root=vault_root).root / "datasets" / name for name in split["dataset_ids"]]
     shards = [d / s["filename"] for d in dirs for s in json.loads((d / "manifest.json").read_text(encoding="utf-8"))["shards"]]
-    hashes: List[int] = []
+    seen: Dict[str, set] = {tier: set() for tier in split["counts"]}
+    dropped = dict.fromkeys(seen, 0)
     laws: List[Dict[Expr, float]] = []
     with multiprocessing.get_context("fork").Pool(workers) as pool:
-        for part, found in pool.imap(_scan_shard, [(s, split["config"]) for s in shards]):
-            hashes += part
-            laws += found
-    packed = pack_hashes(hashes)
+        for part in pool.imap(_scan_shard, [(s, split["config"]) for s in shards]):
+            for tier, target, content, law in part:
+                known = seen.setdefault(tier, set())
+                if (target, content) in known:  # as in splits.split_records
+                    dropped[tier] = dropped.get(tier, 0) + 1
+                    continue
+                known.add((target, content))
+                if law is not None:
+                    laws.append(law)
+    packed = pack_hashes(target for target, _ in seen[TRAIN])
+    counts = {tier: len(v) for tier, v in seen.items()}
     check = {
-        "corpus_sha256_equal": corpus_digest(dirs) == split["corpus_sha256"],
         "train_targets_sha256_equal": hashlib.sha256(packed).hexdigest() == split["train_targets_sha256"],
-        "training_records": len(hashes), "training_trajectories": len(laws),
+        "counts_equal": counts == split["counts"], "duplicates_equal": dropped == split["duplicates_dropped"],
+        "corpus_sha256_equal": corpus_digest(dirs) == split["corpus_sha256"],
+        "training_records": counts[TRAIN], "training_trajectories": len(laws),
     }
-    if not (check["corpus_sha256_equal"] and check["train_targets_sha256_equal"]):
+    if not (check["train_targets_sha256_equal"] and check["counts_equal"] and check["duplicates_equal"]):
         raise RuntimeError(f"this is not the corpus of the run: {check}")
     return Corpus(dirs, {**split, "train_target_hashes": packed}, laws, check)
 
@@ -587,7 +603,12 @@ def diagnose(knowledge: Knowledge, found: Dict[bool, List[Candidate]], rec: Dict
 
 
 def _name(knowledge: Knowledge, columns: Sequence[int]) -> str:
-    return " + ".join(knowledge.terms.terms[j].to_infix().strip("()").replace(")^2", "^2").replace(" ^ ", "^") for j in columns)
+    """Sum of the terms without coefficients, such as cos(q) + q^4."""
+    names = []
+    for j in columns:
+        text = knowledge.terms.terms[j].to_infix().replace("(q)^", "q^").replace(" ^ ", "^")
+        names.append(text[1:-1] if text.startswith("(") and text.endswith(")") else text)
+    return " + ".join(sorted(names))
 
 
 def _score(index: int) -> Tuple[List[Dict[str, Any]], Optional[Dict[str, Any]], float]:
