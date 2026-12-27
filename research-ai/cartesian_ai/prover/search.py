@@ -5,10 +5,10 @@ over its actions. An action costs `c0 - log prior + h` before it is executed and
 its kids` afterwards. The search repeatedly follows the cheapest action from the root, enters the unproved kid of
 largest cost at each executed action, and executes one action where that path ends.
 
-A policy is asked only about goals that the search reaches. Until then a goal counts with the lower bound 0. A path that
-arrives at a goal without a score stops there, scores it, updates the costs, and starts again from the root; this takes
-no call. Goals without a score are entered before their scored siblings, so that the cost of a branch becomes exact
-before anything is spent on it.
+A policy is asked only about goals that the search reaches. Until then nothing is known about a goal, and it counts with
+the lower bound 0. A path that arrives at a goal without a score scores it and executes its first action at once, without
+comparing it with the rest of the graph. Goals without a score are entered before their scored siblings, so that the cost
+of a branch becomes exact early.
 
 Costs are integers in units of 1/1000. Sums are therefore exact, and equal inputs give equal traces on every machine.
 
@@ -292,18 +292,21 @@ class Search:
                 break
             node = self.root
             path = [node]
-            while node.actions is not None and node.choice in node.executed:
+            while True:
+                if node.actions is None:
+                    state = self._state(node)
+                    priors, h = yield state
+                    self._set_score(node, state, priors, h)
+                    if node.choice < 0:
+                        break  # no action is legal; the costs above have changed, so the path is chosen again
+                if node.choice not in node.executed:
+                    for n in path:
+                        n.calls += 1
+                    self._execute(node)
+                    break
                 kids = [k for k in node.executed[node.choice] if not k.proved]
                 node = next((k for k in kids if k.actions is None), None) or max(kids, key=lambda k: k.cost)
                 path.append(node)
-            if node.actions is None:
-                state = self._state(node)
-                priors, h = yield state
-                self._set_score(node, state, priors, h)
-                continue
-            for n in path:
-                n.calls += 1
-            self._execute(node)
         self.seconds = time.perf_counter() - start
 
     # Results

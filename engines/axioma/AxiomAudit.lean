@@ -10,6 +10,9 @@ import Lean
   definition depends on an axiom outside the three standard ones, if its compiled code is replaced
   by an attribute, or if a key theorem is missing. It trusts that the kernel has accepted every
   constant; the `kernel` stage of the script checks that separately.
+
+  `Prover` and `ProverMain` are not imported here. The proof server is a program without theorems and
+  is not trusted: `ProofAudit.lean` audits the proofs that it accepted.
 -/
 
 open Lean Elab Command
