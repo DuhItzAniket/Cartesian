@@ -146,7 +146,7 @@ Gate: `scripts/verify_all.sh` exits with 0. **Met** in the review of 27 December
 | Data for symbolic integration | not delivered | |
 | Duplicate removal and a split without shared targets | delivered | `canonical.py`, `splits.py`, `dataset_gen.rs`; done by a normal form, not by the e-graph |
 | 10M records in Parquet | not delivered | compressed JSON lines with SHA-256 manifests; the largest export of the present Rust program has <!--claim export.sharded.num_samples-->100,000<!--/claim--> records |
-| Trainer with resumable checkpoints | delivered | `train.py`; exact resume is tested in `research-ai/tests/test_train_resume.py` |
+| Trainer with resumable checkpoints | delivered | `train.py`; exact resume is tested in `research-ai/tests/test_train_resume.py`. The planned log of all measurements (`metrics.jsonl`) is not written; only the last ones are kept |
 | Grammar mask and constant refinement | delivered | `tokenizer.py`, `scoring.py` |
 | Trained models | delivered, with known defects | v0, v1 and v2 have <!--claim model.v2_300k.parameters-->35,275,776<!--/claim--> parameters. See [research-ai/MODEL_CARDS.md](research-ai/MODEL_CARDS.md) |
 | `.safetensors` release | not delivered | weights are released as `.ctsn` and `.pt` |

@@ -9,7 +9,7 @@ Data sets, checkpoints, model weights and archives are kept outside git, in a fo
 | Folder | Content | Written by |
 |---|---|---|
 | `datasets/<id>/` | shards as `*.jsonl.gz` and a `manifest.json` with seed, generator version and SHA-256 per shard | `data_factory.py`, `physics_data.py`, `pde_data.py`, `lean_proof_factory.py` |
-| `runs/<name>/` | `config.yaml` or the settings of the run, `metrics.jsonl`, `run_state.json`, `checkpoints/latest.pt`, `checkpoints/best.pt` | `train.py`, notebooks 08 and 10 |
+| `runs/<name>/` | `checkpoints/latest.pt`, `checkpoints/best.pt` and `run_state.json` (step, best loss, last measurements); in notebook 10 also `config.yaml` and the reports | `train.py`, notebooks 08 and 10 |
 | `releases/<name>/` | exported weights (`*.ctsn`), archives, PDF files | notebooks, by hand |
 | `benchmarks/` | evaluation reports made on Colab, copy of the regression problems | notebook 09 |
 | `notebooks/` | copies of the notebooks | by hand |
@@ -30,7 +30,7 @@ Data sets, checkpoints, model weights and archives are kept outside git, in a fo
 
 The four `best.pt` files are the only items that cannot be regenerated. They need a second copy.
 
-The paths of the checkpoints were taken from notebooks 03 to 06, which wrote them.
+The paths of the checkpoints were taken from notebooks 03 to 06, which wrote them. The registry also lists a `metrics.jsonl` in each of these four runs. The present trainer writes no such file: it stores only the last measurements, so save the output of a training cell if the curve is needed.
 
 ## What the present code writes
 

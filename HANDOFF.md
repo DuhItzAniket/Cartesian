@@ -89,6 +89,7 @@ Details of the folders are in [docs/DRIVE_VAULT.md](docs/DRIVE_VAULT.md).
 - Two trainings of the same small configuration differed by 12 of 80 records. A single run does not support a small difference.
 - Selection files written before 27 December are refused; run `reranking.py` again.
 - Bit-identical resume holds for the same hardware, software and thread count only. On a loaded machine one thread was faster than two.
+- `train.py` keeps only the last measurements in `run_state.json`. Save the cell output of a long run, or add a log before notebook 10 is started.
 - `eval_closed_loop.py` without `--out` overwrites `benchmarks/results/closed_loop_eval.json`.
 
 **Prover**
