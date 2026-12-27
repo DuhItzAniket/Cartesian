@@ -599,22 +599,24 @@ def build_corpus(cfg: CorpusConfig, out: Path, workers: int = 1, lean: bool = Tr
     false_rows = []
     with _Workers(workers, shared) as pool:
         for side, tier, count in (("val", "val_defs", cfg.val_theories), ("test", "C_defs", cfg.test_theories)):
-            plans: list[Plan] = []
+            sampled: list[Explored] = []
             wanted = count + count // 2 + 2
             tries = 0
             for e in pool.search(_explore, [(side, i) for i in range(20 * count + 40)]):
                 tries += 1
-                offered = [] if e is None else e.items(side)
-                if len(offered) < cfg.per_eval_theory:
-                    continue
-                items = theories.select(offered, rng, cfg.per_eval_theory, conditional)
-                if len(items) < cfg.per_eval_theory:
-                    continue
+                # With enough unconditional conjectures the choice below can fill the theory whatever is drawn.
+                if e is not None and sum(t.hyp is None for t in e.items(side)) >= cfg.per_eval_theory:
+                    sampled.append(e)
+                if len(sampled) == wanted:
+                    break
+            # Bool functions are not equally frequent on the three sides, so each side has its own rate.
+            rate = conditional_rate([e.items(side) for e in sampled], cfg.gen.conditional)
+            plans: list[Plan] = []
+            for e in sampled:
+                items = theories.select(e.items(side), rng, cfg.per_eval_theory, rate)
                 plans.append(_plan(tier, len(plans), e.theory, items, e.by_tier[side], len(plans) % 2 == 0))
                 if side == "test" and e.refuted and len(false_rows) < cfg.false_items:
                     false_rows.append(_false_row(e, rng.choice(e.refuted), len(false_rows)))
-                if len(plans) == wanted:
-                    break
             eval_plans[tier] = plans
             counts[f"{tier} theories sampled"] = tries
             if len(plans) < wanted:
