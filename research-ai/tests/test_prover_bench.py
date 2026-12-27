@@ -1,0 +1,593 @@
+"""Statistics, gates, test lock and pipeline of the prover benchmark. Nothing here needs PyTorch."""
+
+import contextlib
+import copy
+import io
+import json
+import math
+import random
+import shutil
+import sys
+import tempfile
+import unittest
+from dataclasses import replace
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import prover_stub  # noqa: E402
+from cartesian_ai.evaluate import wilson_interval  # noqa: E402
+from cartesian_ai.prover import pipeline, prover_bench, prover_check, prover_data, stats  # noqa: E402
+from cartesian_ai.prover import theories as gen  # noqa: E402
+from cartesian_ai.prover.prover_bench import LockError, Setup, call_jobs, rows_of, run_jobs  # noqa: E402
+from cartesian_ai.prover.terms import Theory  # noqa: E402
+from prover_lean import require_lean  # noqa: E402
+
+QUIET = {"log": lambda _: None}
+
+
+class StatisticsTest(unittest.TestCase):
+    def test_bootstrap_coverage(self):
+        """Theories share a random effect, so an interval that ignores them would be too narrow."""
+        truth, spread = 0.1, 0.25
+        rng = random.Random(1)
+        hits = {True: 0, False: 0}
+        trials = 300
+        for trial in range(trials):
+            a, b, theory = [], [], []
+            for i in range(120):
+                shift = truth + rng.choice((-spread, spread))
+                for _ in range(2):
+                    # The outcomes differ by 1 with probability |shift|, so the mean difference is `shift`.
+                    d = math.copysign(1, shift) if rng.random() < abs(shift) else 0
+                    a.append(float(d > 0))
+                    b.append(float(d < 0))
+                    theory.append(str(i))
+            for grouped in hits:
+                clusters = theory if grouped else [str(i) for i in range(len(a))]
+                r = stats.paired_difference(a, b, clusters, resamples=400, seed=trial)
+                hits[grouped] += r["low"] <= truth <= r["high"]
+        self.assertGreaterEqual(hits[True] / trials, 0.91)
+        self.assertLessEqual(hits[True] / trials, 0.985)
+        self.assertLess(hits[False], hits[True])
+
+    def test_equal_methods_give_no_difference(self):
+        a = [float(i % 3 == 0) for i in range(60)]
+        r = stats.paired_difference(a, a, [str(i // 2) for i in range(60)])
+        self.assertEqual((r["difference"], r["low"], r["high"]), (0, 0, 0))
+
+    def test_wider_level_gives_wider_interval(self):
+        rng = random.Random(3)
+        a, b = [[float(rng.random() < p) for _ in range(240)] for p in (0.6, 0.5)]
+        clusters = [str(i // 2) for i in range(240)]
+        narrow, wide = (stats.paired_difference(a, b, clusters, level) for level in (0.95, 0.975))
+        self.assertLessEqual(wide["low"], narrow["low"])
+        self.assertGreaterEqual(wide["high"], narrow["high"])
+        self.assertLess(wide["low"], narrow["difference"])
+
+    def test_mcnemar(self):
+        self.assertEqual(stats.mcnemar([1, 0], [1, 0])["p"], 1.0)
+        # 5 against 0: 2 / 2^5. 7 against 1: 2 (1 + 8) / 2^8.
+        self.assertAlmostEqual(stats.mcnemar([1] * 5, [0] * 5)["p"], 2 / 32)
+        self.assertAlmostEqual(stats.mcnemar([1] * 7 + [0], [0] * 7 + [1])["p"], 18 / 256)
+        self.assertEqual(stats.mcnemar([1, 0], [0, 1])["p"], 1.0)
+        self.assertEqual(stats.mcnemar([1] * 3000, [0] * 3000)["p"], 0.0)
+
+    def test_wilson_at_the_ends(self):
+        low, high = wilson_interval(0, 240)
+        self.assertEqual(low, 0)
+        self.assertAlmostEqual(high, 0.0158, places=4)
+        low, high = wilson_interval(240, 240)
+        self.assertAlmostEqual(low, 1 - 0.0158, places=4)
+        self.assertEqual(high, 1)
+
+
+# Synthetic rows
+
+THEORIES = 120
+COPY = "copy of uniform"
+SOLVED_AT = {  # share of theorems solved within 64 and 256 calls
+    "uniform": (0.35, 0.50),
+    "bfs": (0.45, 0.55),
+    "freq": (0.50, 0.60),
+    "size": (0.48, 0.58),
+    "freq_size": (0.52, 0.62),
+    "linear": (0.55, 0.65),
+    "neural": (0.75, 0.85),
+    "neural_policy_only": (0.70, 0.80),
+    "neural_goal_blind": (0.40, 0.55),
+    "neural_untrained": (0.30, 0.45),
+}
+TIMED = {"neural": 0.9, "linear": 0.7, "freq_size": 0.65}
+AUTOMATION = {"simp": 0.0, "simp_all": 0.0, "grind": 0.02, "omega": 0.0, "decide": 0.0, "ind_grind": 0.55}
+
+
+def tiers():
+    """Tier C without functions: the tables read only the names and the lemmas."""
+    from cartesian_ai.prover.terms import Theorem
+
+    part = []
+    for i in range(THEORIES):
+        name = f"T{200_000 + i}"
+        lemmas = ("lem0",) if i % 2 else ()
+        items = tuple(Theorem(f"{name}.s{j}", name, (), None, ("Z",), ("Z",), lemmas) for j in (1, 2))
+        part.append(Theory(name, (), (), items))
+    return {"C_defs": part}
+
+
+def rows(changes=(), timed=(), automation=()):
+    """One row per theorem, method and seed. The solved theorems of a method depend on its name alone."""
+    calls = {**SOLVED_AT, **dict(changes)}
+    seconds = {**TIMED, **dict(timed)}
+    auto = {**AUTOMATION, **dict(automation)}
+    ids = [t.id for theory in tiers()["C_defs"] for t in theory.theorems]
+    out = []
+
+    def add(method, seed, setting, t, at):
+        row = {"tier": "C_defs", "theorem": t, "method": method, "seed": seed, "setting": setting, "value": None}
+        row |= {"closed": at is not None, "solved": at is not None, "script": f"{method} {t}" if at else ""}
+        row |= {"verdict": "accepted" if at else "unchecked", "calls": at or 256, "seconds": at or 4.0}
+        out.append({**row, "forward_calls": 0, "trace": "", "truncated": 0})
+
+    for method, shares in calls.items():
+        for seed in prover_bench.UNIFORM_SEEDS if method == "uniform" else (0,):
+            copied = shares == COPY
+            early, late = SOLVED_AT["uniform"] if copied else shares
+            rng = random.Random(f"{'uniform' if copied else method} {seed}")
+            for t in ids:
+                x = rng.random()
+                add(method, seed, "calls", t, 40 if x < early else 200 if x < late else None)
+    for method, share in seconds.items():
+        rng = random.Random(f"4s {method}")
+        for t in ids[:100]:
+            add(method, 0, "4s", t, 1.0 if rng.random() < share else None)
+    for method, share in auto.items():
+        rng = random.Random(f"auto {method}")
+        for t in ids:
+            add(method, 0, "4s", t, 1.0 if rng.random() < share else None)
+    return out
+
+
+def report(synthetic, accepted=lambda key: bool(key)):
+    steps = {"steps_executed": 90_000, "steps_accepted": 500, "steps_rejected": 0, "steps_unanswered": 0}
+    out = {
+        "profile": "cpu",
+        "missing": [],
+        "training_seeds": 1,
+        "leakage": {"theorems": 0, "states": 0},
+        "headroom": {"uniform": 0.51, "freq_size": 0.70},
+        "soundness": prover_bench.soundness(synthetic, accepted, steps, 50),
+    }
+    with mock.patch.object(stats, "RESAMPLES", 400):
+        out |= prover_bench.tables(synthetic, accepted, tiers())
+    return out
+
+
+def passed(r):
+    return {gate: result["passed"] for gate, result in stats.gates(r).items()}
+
+
+def claim(r):
+    return stats.claim(stats.gates(r), r)
+
+
+class GateTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.good = report(rows())
+
+    def test_all_gates_can_pass(self):
+        self.assertEqual(set(passed(self.good).values()), {True})
+        text = claim(self.good)
+        self.assertIn("needs fewer proof steps than the non-neural policies and proves more theorems", text)
+        self.assertNotIn(", but", text)
+        self.assertIn("trained once", text)
+
+    def test_a_network_that_copies_uniform_fails(self):
+        copied = report(rows({"neural": COPY, "neural_goal_blind": COPY}))
+        result = passed(copied)
+        for gate in ("G3a", "G3b", "G4", "G5"):
+            self.assertFalse(result[gate], gate)
+        self.assertTrue(claim(copied).startswith("The network did not beat the non-neural policies."))
+
+    def test_every_baseline_counts(self):
+        """One baseline as good as the network is enough to fail G3."""
+        for method in stats.G3_BASELINES:
+            result = passed(report(rows({method: SOLVED_AT["neural"]})))
+            self.assertEqual((result["G3a"], result["G3b"]), (False, False), method)
+
+    def test_each_gate_depends_on_its_numbers(self):
+        def changed(section, **values):
+            r = copy.deepcopy(self.good)
+            r[section].update(values)
+            return r
+
+        s = self.good["soundness"]
+        cases = [
+            ("G0", changed("soundness", accepted=s["counted"] - 1)),
+            ("G0", changed("soundness", false_solved=1)),
+            ("G0", changed("soundness", false_items=0)),
+            ("G0", changed("soundness", steps_rejected=1)),
+            ("G0", changed("soundness", steps_accepted=499)),
+            ("G0", changed("soundness", mismatches=math.ceil(0.011 * s["closed"]))),
+            ("G0", {**self.good, "soundness": {}}),
+            ("G1", changed("leakage", states=1)),
+            ("G1", {**self.good, "leakage": {}}),
+            ("G2", changed("headroom", uniform=0.61)),
+            ("G2", changed("headroom", uniform=0.04)),
+            ("G2", changed("headroom", freq_size=0.81)),
+        ]
+        for gate, r in cases:
+            result = passed(r)
+            self.assertEqual([g for g, ok in result.items() if not ok], [gate])
+            self.assertTrue(claim(r).startswith("The result is void: gate " + gate))
+
+    def test_a_missing_method_fails_its_gate(self):
+        for method, gates in (
+            ("bfs", {"G3a", "G3b"}),
+            ("neural_goal_blind", {"G4"}),
+            ("linear", {"G5"}),
+            ("freq_size", {"G3a", "G3b", "G6"}),
+        ):
+            without = report([r for r in rows() if r["method"] != method])
+            self.assertEqual({g for g, ok in passed(without).items() if not ok}, gates)
+
+    def test_partial_results_name_the_failure_first(self):
+        early = {m: (0.3, SOLVED_AT["neural"][1]) for m in stats.G3_BASELINES}
+        text = claim(report(rows({**early, "linear": SOLVED_AT["neural"]}, {"freq_size": 0.9})))
+        first = text.split(". ")[0]
+        self.assertIn("needs fewer proof steps", first)
+        self.assertIn("not shown that it proves more theorems", first)
+        self.assertIn("a linear model is as good", first)
+        self.assertIn("helps per step, not per second", first)
+
+    def test_automation_that_solves_more_is_named(self):
+        self.assertNotIn("ind_grind", claim(self.good))
+        text = claim(report(rows(automation={"ind_grind": 0.95})))
+        self.assertIn("Lean automation solves more", text.split(". ")[1])
+
+    def test_no_claim_without_a_complete_run(self):
+        self.assertEqual(claim({**self.good, "profile": "ci"}), "none (ci profile)")
+        self.assertTrue(claim({**self.good, "missing": ["stage check"]}).startswith("none (incomplete run"))
+
+    def test_rejected_proofs_do_not_count(self):
+        """A proof that the final check refuses is removed from the rates and voids the result."""
+        synthetic = rows()
+        victim = next(r["script"] for r in synthetic if r["method"] == "neural" and r["solved"])
+        r = report(synthetic, lambda key: bool(key) and key != victim)
+        before, after = (x["rates"]["C_defs"]["256"]["neural"]["solved"] for x in (self.good, r))
+        self.assertEqual(after, before - 1)
+        self.assertFalse(passed(r)["G0"])
+
+    def test_tables(self):
+        rates = self.good["rates"]["C_defs"]
+        self.assertEqual(rates["256"]["neural"]["n"], 240)
+        self.assertEqual(rates["4s"]["neural"]["n"], 100)
+        self.assertLess(rates["64"]["neural"]["rate"], rates["256"]["neural"]["rate"])
+        # Three seeds of `uniform` enter as a mean.
+        per_seed = [sum(r["solved"] for r in rows() if r["method"] == "uniform" and r["seed"] == s) for s in range(3)]
+        self.assertAlmostEqual(rates["256"]["uniform"]["solved"], sum(per_seed) / 3)
+        levels = self.good["comparisons"]["C_defs"]["256"]
+        self.assertEqual((levels["bfs"]["level"], levels["linear"]["level"]), (0.975, 0.95))
+        self.assertEqual(self.good["comparisons"]["C_defs"]["4s"]["freq_size"]["theorems"], 100)
+        lemmas = self.good["by_lemmas"]["C_defs"]["256"]
+        self.assertEqual({k: v["neural"]["n"] for k, v in lemmas.items()}, dict.fromkeys(prover_bench.STRATA, 120))
+        # The published outcomes are enough to compute a rate again.
+        outcomes = self.good["outcomes"]["C_defs"]
+        again = sum(c is not None and c <= 64 for c in outcomes["calls"]["neural"])
+        self.assertEqual(again, rates["64"]["neural"]["solved"])
+
+
+def small_tiers(count=3, first=1):
+    """Generated theories with two conjectures each."""
+    rng, found = random.Random(9100 + first), []
+    cfg = gen.GenConfig(max_terms=300)
+    while len(found) < count:
+        theory = gen.sample_theory(rng, cfg, lambda *_: True, f"T{first + len(found)}")
+        items = gen.conjectures(theory, rng, cfg)[:2] if theory else ()
+        if len(items) == 2:
+            found.append(Theory(theory.id, theory.funs, (), tuple(items)))
+    return found
+
+
+class Directory(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.dir = Path(temporary.name)
+
+
+class LockTest(Directory):
+    """Every change after the registration keeps the test locked."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tiers = {t: small_tiers(2, 10 * i + 1) for i, t in enumerate(prover_bench.TEST_TIERS)}
+
+    def setUp(self):
+        super().setUp()
+        self.root, self.run_dir = self.dir / "root", self.dir / "run"
+        prover_check.freeze(self.tiers, self.root)
+        prover_bench.write_prereg(self.root, self.tiers, {})
+        self.config = self.dir / "net.yaml"
+        self.config.write_text("model:\n")
+        self.checkpoint = self.run_dir / "net" / "best.json"
+        for name, value in (
+            ("corpus/meta.json", {}),
+            ("symbolic.json", {"counts": {}, "linear": None}),
+            ("checkpoints.json", {}),
+            ("tuning.json", {"methods": {"neural": {"value": 0.1}}}),
+            ("net/best.json", {"seed": 0, "keys": []}),
+        ):
+            prover_bench.write_json(self.run_dir / name, value)
+        self.freeze()
+
+    def freeze(self):
+        (self.run_dir / "frozen.json").unlink(missing_ok=True)
+        prover_bench.write_frozen(self.run_dir, self.root, [self.checkpoint], self.config, network="prover_stub")
+
+    def unlock(self, commit=False):
+        return prover_bench.unlock(self.run_dir, self.root, commit)
+
+    def assert_locked(self, pattern):
+        with self.assertRaisesRegex(LockError, pattern):
+            self.unlock()
+
+    def test_unchanged_files_unlock(self):
+        setup, prereg, _, _ = self.unlock()
+        self.assertEqual(setup.tuned, {"neural": 0.1})
+        self.assertEqual(prereg["protocol"]["statistics"]["resamples"], stats.RESAMPLES)
+
+    def test_missing_files(self):
+        for path, pattern in ((self.run_dir / "frozen.json", "frozen.json"), (self.root / "prereg.json", "prereg")):
+            path.unlink()
+            self.assert_locked(pattern)
+
+    def test_changed_inputs(self):
+        for name in ("net/best.json", "tuning.json", "symbolic.json", "corpus/meta.json", "checkpoints.json"):
+            with self.subTest(name):
+                path = self.run_dir / name
+                before = path.read_bytes()
+                path.write_bytes(before + b" ")
+                self.assert_locked(name)
+                path.write_bytes(before)
+        self.unlock()
+
+    def test_changed_tier(self):
+        path = self.root / "frozen" / "C_defs.jsonl"
+        lines = path.read_text().splitlines(keepends=True)
+        path.write_text("".join(lines[:-1]))
+        self.assert_locked("C_defs")
+
+    def test_changed_protocol(self):
+        with mock.patch.object(stats, "PRIMARY_LEVEL", 0.9):
+            self.assert_locked("statistics")
+        with mock.patch.dict(stats.GATES, {"G3b": ("another condition", "")}):
+            self.assert_locked("gates")
+
+    def test_changed_registration(self):
+        """A registration that is adapted to the code after the freeze is noticed as well."""
+        path = self.root / "prereg.json"
+        prover_bench.write_json(path, {**json.loads(path.read_text()), "written": "later"})
+        self.assert_locked("another prereg.json")
+        path.unlink()
+        (self.root / "test_runs.jsonl").touch()
+        with self.assertRaises(LockError):
+            prover_bench.write_prereg(self.root, self.tiers, {})
+            prover_bench.write_prereg(self.root, self.tiers, {})
+
+    def test_checkpoint_trained_on_an_evaluation_theorem(self):
+        key = sorted(prover_bench.held_out(self.tiers).statements)[0]
+        prover_bench.write_json(self.checkpoint, {"seed": 0, "keys": [key]})
+        self.freeze()
+        self.assert_locked("1 statements")
+
+    def test_uncommitted_protocol(self):
+        with self.assertRaisesRegex(LockError, "not committed"):
+            self.unlock(commit=True)
+
+    def test_command_line_refuses(self):
+        (self.run_dir / "frozen.json").unlink()
+        arguments = ["--run", str(self.run_dir), "--root", str(self.root), "--tier", "test"]
+        with contextlib.redirect_stderr(io.StringIO()) as errors:
+            self.assertEqual(prover_bench.main(arguments), 2)
+        self.assertIn("locked", errors.getvalue())
+        self.assertFalse((self.root / "test_runs.jsonl").exists())
+
+
+class PlanTest(unittest.TestCase):
+    def test_projection_reduces_theories_before_steps(self):
+        def seconds(theories, steps):
+            return theories + steps
+
+        self.assertEqual(pipeline.fit_projection(seconds, 3000, 3000, 9000, False), (3000, 3000))
+        self.assertEqual(pipeline.fit_projection(seconds, 3000, 3000, 5000, False), (2000, 3000))
+        self.assertEqual(pipeline.fit_projection(seconds, 3000, 3000, 3000, False), (1000, 2000))
+        self.assertEqual(pipeline.fit_projection(seconds, 3000, 3000, 0, False), (1000, 600))
+        # Registered tiers fix the corpus.
+        self.assertEqual(pipeline.fit_projection(seconds, 3000, 3000, 5000, True), (3000, 2000))
+
+    def test_steps_from_the_rate(self):
+        self.assertEqual([pipeline.clamp_steps(r) for r in (0.1, 1.0, 50.0)], [600, 1080, 3000])
+
+    def test_tuning_rule(self):
+        def row(value, calls):
+            return {"method": "size", "value": value, "solved": calls is not None, "calls": calls or 256}
+
+        # 0.2 and 0.4 solve two each at 256 calls; 0.4 solves more of them early.
+        found = [row(0.1, 10), row(0.1, None), row(0.4, 60), row(0.4, 90), row(0.2, 70), row(0.2, 90)]
+        self.assertEqual(prover_bench.tune([{"rows": found}], "size")["value"], 0.4)
+        self.assertEqual(prover_bench.tune([{"rows": found[:2] + [row(0.05, 10), row(0.05, None)]}], "size")["value"], 0.05)  # fmt: skip
+
+    def test_job_list(self):
+        parts = {t: small_tiers(1, 10 * i + 1) for i, t in enumerate(prover_bench.TEST_TIERS)}
+        setup = Setup(checkpoints=("a", "b"))
+        timed = prover_bench.timed_subset(parts, 1)
+        jobs = prover_bench.test_jobs(parts, setup, timed)
+        done = {(j.tier, j.setting, m, j.seed) for j in jobs for m in j.methods}
+        for tier in prover_bench.TEST_TIERS:
+            for method in ("neural", *prover_bench.SYMBOLIC):
+                self.assertIn((tier, "calls", method, 0), done)
+        self.assertIn(("A_theorem", "calls", "neural", 1), done)
+        self.assertIn(("C_defs", "calls", "uniform", 2), done)
+        self.assertIn(("D_tip", "calls", "neural_untrained", 0), done)
+        self.assertNotIn(("A_theorem", "calls", "neural_untrained", 0), done)
+        self.assertIn(("F_false", "4s", "ind_grind", 0), done)
+        self.assertEqual([j.theorems[0] for j in jobs if "neural" in j.methods and j.setting == "4s"], timed)
+
+
+class RunTest(Directory):
+    """Jobs with a proof server and the stub policy."""
+
+    @classmethod
+    def setUpClass(cls):
+        require_lean(server=True)
+        cls.tiers = {"val_defs": small_tiers(3)}
+
+    def setup_with(self, **checkpoint):
+        path = self.dir / "best.json"
+        path.write_text(json.dumps({"seed": 0, "keys": [], **checkpoint}))
+        return Setup(tuned={"neural": 0.1, "size": 0.2}, checkpoints=(str(path),), network="prover_stub")
+
+    def test_a_forward_that_raises_ends_the_benchmark(self):
+        """Neither scores nor rows may come out of a network that does not work, whatever the number of workers."""
+        for method in ("neural", *prover_bench.ABLATIONS):
+            path = self.dir / f"{method}.jsonl"
+            jobs = call_jobs(self.tiers, "val_defs", method)
+            with self.assertRaisesRegex(RuntimeError, "forward was called"):
+                run_jobs(jobs, self.setup_with(raises=True), self.tiers, path, "x")
+            self.assertEqual(prover_bench.read_results(path), [])
+        jobs = call_jobs(self.tiers, "val_defs", "size") + call_jobs(self.tiers, "val_defs", "neural")
+        with self.assertRaisesRegex(RuntimeError, "forward was called"):
+            run_jobs(jobs, self.setup_with(raises=True), self.tiers, self.dir / "two.jsonl", "x", workers=2)
+
+    def test_a_policy_that_does_not_use_the_network_is_noticed(self):
+        jobs = call_jobs(self.tiers, "val_defs", "neural")
+        with (
+            mock.patch.object(prover_stub.StubGuidance, "forward", lambda self, s: [0.0] * len(s.actions)),
+            self.assertRaisesRegex(RuntimeError, "0 evaluations of the network"),
+        ):
+            run_jobs(jobs, self.setup_with(), self.tiers, self.dir / "x.jsonl", "x")
+
+    def test_rows_resume_and_workers(self):
+        setup = self.setup_with()
+        first = [t.id for t in self.tiers["val_defs"][0].theorems][0]
+        jobs = [j for m in ("neural", "size", "uniform") for j in call_jobs(self.tiers, "val_defs", m)]
+        jobs.append(prover_bench.Job("4s", "val_defs", ("neural", "size", "simp", "ind_grind"), (first,)))
+        path = self.dir / "rows.jsonl"
+        results = run_jobs(jobs, setup, self.tiers, path, "x", audit=True)
+        rows = rows_of(results)
+        self.assertEqual(len(rows), 3 * 6 + 4)
+        for r in rows:
+            self.assertEqual(r["forward_calls"] > 0, r["method"] == "neural", r)
+            self.assertEqual(r["solved"], r["closed"] and r["verdict"] == "accepted")
+            self.assertEqual(bool(r["script"]), r["closed"])
+        self.assertGreater(sum(r["solved"] for r in rows), 0)
+
+        def comparable(results):
+            out = copy.deepcopy(list(results))
+            for r in rows_of(out):
+                r["seconds"] = 0
+            return [r for r in out if not r["job"].startswith("4s")]
+
+        # An interrupted file: the last line is cut, one job is missing.
+        lines = path.read_text().splitlines(keepends=True)
+        path.write_text("".join(lines[:-2]) + lines[-2][:50])
+        resumed = run_jobs(jobs, setup, self.tiers, path, "x", audit=True)
+        self.assertEqual(comparable(resumed), comparable(results))
+        parallel = run_jobs(jobs, setup, self.tiers, self.dir / "two.jsonl", "x", workers=2, audit=True)
+        self.assertEqual(comparable(parallel), comparable(results))
+        with self.assertRaises(LockError):
+            run_jobs(jobs, setup, self.tiers, path, "other inputs")
+
+        steps, executed = prover_bench.audited_steps(results)
+        self.assertGreaterEqual(executed, len(steps))
+        self.assertGreater(len(steps), 50)
+        checked = prover_bench.check_steps(steps[:50], self.tiers)
+        self.assertEqual((checked["steps_accepted"], checked["steps_rejected"]), (50, 0))
+        wrong = [
+            [*steps[0][:4], steps[0][4].replace("exact rfl", "exact Nat.zero").replace("show ", "show 0 = 1 → ", 1)]
+        ]
+        self.assertEqual(prover_bench.check_steps(wrong, self.tiers)["steps_rejected"], 1)
+
+
+class PipelineTest(Directory):
+    """All stages at a tiny scale, with a policy that is not a network."""
+
+    CORPUS = {
+        "seed": 9000, "train_theories": 24, "val_theories": 2, "test_theories": 2, "a_items": 2, "b_items": 2,
+        "false_items": 2, "a_share": 0.1, "b_share": 0.15, "teacher_calls": 64, "gen": {"max_terms": 1000},
+    }  # fmt: skip
+
+    @classmethod
+    def setUpClass(cls):
+        require_lean(server=True)
+
+    def run_with(self, out, log, **changes):
+        config = self.dir / "net.yaml"
+        config.write_text("model:\n")
+        profile = replace(pipeline.PROFILES["ci"], **changes)
+        return pipeline.Run(profile, out, prover_stub.StubTrainer(config, self.CORPUS), 1, log=log.append)
+
+    def test_pipeline(self):
+        log = []
+        run = self.run_with(self.dir / "run", log)
+        pipeline.execute(run, "train")
+        # The registration precedes the training, and a report of the unfinished run makes no claim.
+        self.assertTrue((run.root / "prereg.json").exists())
+        pipeline.stage_report(replace(run, profile=replace(run.profile, name="cpu")))
+        self.assertTrue(run.read("report.json")["claim"].startswith("none (incomplete run"))
+        pipeline.execute(run)
+        found = run.read("report.json")
+        self.assertEqual(found["claim"], "none (ci profile)")
+        self.assertEqual(found["missing"], [])
+        self.assertEqual(found["test_runs"], 1)
+        self.assertEqual(set(found["rates"]), set(prover_bench.TEST_TIERS))
+        self.assertTrue(found["gates"]["G0"]["passed"], found["soundness"])
+        self.assertTrue(found["gates"]["G1"]["passed"], found["leakage"])
+        self.assertEqual(run.trainer.trained, [("corpus", 0, 50, "")])
+
+        # A finished run does nothing more.
+        log.clear()
+        pipeline.execute(run)
+        self.assertEqual(log, [])
+
+        # Another run finds the registered tiers and reproduces them; a registration outside the history stops it.
+        again = self.run_with(self.dir / "again", log, root=run.root)
+        with self.assertRaises(pipeline.Pause):
+            pipeline.execute(again)
+        self.assertTrue(any("equal the registered ones" in line for line in log), log)
+        self.assertEqual(again.trainer.trained, [])
+
+        # The tiers of another corpus are refused.
+        path = again.corpus / "theories" / "F_false.jsonl"
+        path.write_text("".join(path.read_text().splitlines(keepends=True)[:-1]))
+        with self.assertRaisesRegex(LockError, "F_false"):
+            pipeline.register(again, pipeline.corpus_config(again))
+
+    def test_expert_round(self):
+        """New states come from training theorems only and are added to a copy of the corpus."""
+        out = self.dir / "run"
+        run = self.run_with(out, [])
+        cfg = pipeline.corpus_config(run)
+        prover_data.build_corpus(replace(cfg, teacher_calls=2), run.corpus, 1, **QUIET)
+        before = sorted(p.name for p in run.corpus.rglob("*"))
+        checkpoint = run.trainer.train(run.corpus, out / "net", 0, 1, "")
+        extended = pipeline.expert_round(run, run.corpus, checkpoint, out / "net", 1)
+        self.assertEqual(sorted(p.name for p in run.corpus.rglob("*")), before)
+        info = json.loads((extended / "meta.json").read_text())["expert round 1"]
+        self.assertGreater(info["proved"], 0)
+        self.assertGreater(info["states"], info["proved"])
+        old, new = (sum(1 for _ in prover_data.load_states(c, "train")) for c in (run.corpus, extended))
+        self.assertEqual(new - old, info["states"])
+        # What is proved now is not searched again.
+        theories = prover_data.load_theories(extended, "train")
+        left = pipeline._open_theorems(extended, theories)
+        self.assertEqual(len(left), info["open"] - info["proved"])
+        shutil.rmtree(extended)
+
+
+if __name__ == "__main__":
+    unittest.main()
