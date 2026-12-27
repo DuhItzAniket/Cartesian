@@ -65,6 +65,7 @@ _RESEARCH_AI_ROOT = _THIS_DIR.parent
 if str(_RESEARCH_AI_ROOT) not in sys.path:
     sys.path.insert(0, str(_RESEARCH_AI_ROOT))
 
+from cartesian_ai.checkpoint_io import load_checkpoint  # noqa: E402
 from cartesian_ai.data_factory import (  # noqa: E402
     DEFAULT_RASTER_SIZE,
     decode_raster_numpy,
@@ -764,10 +765,14 @@ def save_checkpoint_atomic(
 
 
 def capture_rng_state() -> Dict[str, Any]:
-    """States of every generator the training loop can draw from."""
+    """States of every generator the training loop can draw from, as plain numbers and tensors (see checkpoint_io)."""
+    numpy_state = None
+    if np is not None:
+        name, keys, *rest = np.random.get_state()
+        numpy_state = (name, keys.tolist(), *rest)
     return {
         "python": random.getstate(),
-        "numpy": np.random.get_state() if np is not None else None,
+        "numpy": numpy_state,
         "torch": torch.get_rng_state(),
         "cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None,
     }
@@ -776,7 +781,8 @@ def capture_rng_state() -> Dict[str, Any]:
 def restore_rng_state(state: Dict[str, Any]) -> None:
     random.setstate(state["python"])
     if np is not None and state.get("numpy") is not None:
-        np.random.set_state(state["numpy"])
+        name, keys, *rest = state["numpy"]
+        np.random.set_state((name, np.asarray(keys, dtype=np.uint32), *rest))
     # `map_location` may have moved these byte tensors to the GPU
     torch.set_rng_state(state["torch"].cpu())
     if state.get("cuda") is not None and torch.cuda.is_available():
@@ -898,7 +904,7 @@ def run_training(
 
     ckpt: Optional[Dict[str, Any]] = None
     if resume and latest_ckpt.exists():
-        ckpt = torch.load(latest_ckpt, map_location=device, weights_only=False)
+        ckpt = load_checkpoint(latest_ckpt, device)
 
     split_spec = resolve_split_spec(cfg)
     if ckpt is not None and "split" not in ckpt:

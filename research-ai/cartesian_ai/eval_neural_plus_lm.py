@@ -41,6 +41,7 @@ if str(_RESEARCH_AI_ROOT) not in sys.path:
     sys.path.insert(0, str(_RESEARCH_AI_ROOT))
 
 from cartesian_ai.canonical import ast_skeleton  # noqa: E402
+from cartesian_ai.checkpoint_io import load_checkpoint  # noqa: E402
 from cartesian_ai.data_factory import (  # noqa: E402
     Expr,
     decode_raster_numpy,
@@ -163,7 +164,7 @@ def run_ablation(
     cfg = load_config(config_path)
     model_cfg = build_model_config(cfg, tok)
     model = CartesiaNetV0(model_cfg).to(device)
-    ckpt = torch.load(checkpoint_path, map_location=device, weights_only=False)
+    ckpt = load_checkpoint(checkpoint_path, device)
     model.load_state_dict(ckpt["model_state_dict"])
     model.eval()
     num_params = int(sum(p.numel() for p in model.parameters()))

@@ -49,6 +49,7 @@ The files in `benchmarks/results` still hold the values of v0.7.0 until `scripts
 - `reranking.py`: beam search over structures instead of digits, and a selection rule with a penalty per term that is tuned on validation records.
 - Baselines without a network, among them every structure and every combination of terms that occurs in the training set.
 - `structure_search.py`: search for a formula without a network and without its known structure.
+- `metrics.jsonl` in the folder of every training run: `train.py` appends each evaluation, and a return to an older checkpoint leaves no contradictory steps (`metrics_log.py`).
 - `prereg.py` and notebooks 09 (scores of the released checkpoints) and 10 (training on identifiable data, seven gates fixed before training). Notebook 10 has not been run.
 - Image encoder in the C++ runtime; logits compared with PyTorch over 1,000 inputs.
 - Model cards and data sheets: `research-ai/MODEL_CARDS.md`, `research-ai/DATASHEETS.md`.
@@ -56,6 +57,7 @@ The files in `benchmarks/results` still hold the values of v0.7.0 until `scripts
 
 **Checks and publication**
 - `benchmarks/claims.json` with one entry per published quantity, `scripts/check_claims.py`, `scripts/provenance.py`, `scripts/check_export.py`, `scripts/physics45m_baselines.py`.
+- `benchmarks/results/implicate_cpu_reference.json`: the four trainings that compare the small network with methods without a network, with ledger entries for every quoted count. The reproduction script does not repeat them.
 - `engines/cartesian-cli/tests/parity.rs` (Rust and C++ evaluators agree bit for bit on 20,000 random expressions) and `spacetime_tapes.rs`.
 - Sanitizer builds, a PyTorch job, a browser test of the Studio and a smoke test of the archive in CI. The new workflow has not run on GitHub yet.
 
@@ -76,7 +78,8 @@ The files in `benchmarks/results` still hold the values of v0.7.0 until `scripts
 - `.ctsn` files are memory-mapped; INT8 mode releases the FP32 weights; beam search ranks by log-probability per token, as in Python.
 - New training runs use the hash split. The configurations of the released models keep their old random split so that they can be scored.
 - Notebooks 02 to 06 begin with a list of their defects and refuse to run unless `LEGACY = True` is set.
-- `scripts/reproduce_paper.sh` compares regenerated values with the published ones and fails if they differ. `--update` publishes, and is refused on a busy machine or a modified tree.
+- `scripts/reproduce_paper.sh` compares regenerated values with the published ones and fails if they differ. `--update` publishes, and is refused on a busy machine or a modified tree. It checks the texts against the ledger after the replacement.
+- `scripts/verify_all.sh` and CI compare the marked numbers of all maintained texts with the ledger and fail on withdrawn statements.
 - The Studio server binds to the local interface, checks origin and request size, limits computing time, and names the engine behind every result.
 - `cartesian_bench` writes a file only if a path is given.
 - README, paper, bibliography, architecture document and decision records are rewritten or annotated to describe what the code does. The paper has a new title. `paper/build_pdf.sh` fails on undefined references and names the bundle `cartesian_arxiv_src.tar.gz`.
@@ -95,6 +98,7 @@ The files in `benchmarks/results` still hold the values of v0.7.0 until `scripts
 - **C++ runtime.** It ignored the image encoder. Its thread pool could execute a row twice or not at all. INT8 mode turned NaN in the weights into finite values. Files were not validated.
 - **Training.** All attention layers started from the same random draw; resumed runs were not exact; records of the test part were not kept out of training.
 - **Evaluation.** The published refinement of implicit curves kept one constant fixed, so its precision is understated. `evaluate.py` does not have this limit; `eval_neural_plus_lm.py` still does, and says so.
+- **Checkpoints.** Reading a `.pt` file could execute code stored in it. All programs outside the prover now read them as data (`checkpoint_io.py`); the released checkpoints have the format that is still accepted.
 - **Studio.** The page never called its server; an enclosure of `sin(16*(4*x))` was too narrow by a factor of 10,000; the server returned 0 for the derivative of `x^3`.
 - **Archive.** `cartesian-cli` in the archive looked for the Lean checker in the source tree; it is now found beside the program.
 - **Checks that missed their target.** The search for `sorry` in the build log matched a quoting style that Lean no longer prints, and nothing looked at axioms. The reproduction script compared no value. Two benchmark programs returned success when nothing was recovered.

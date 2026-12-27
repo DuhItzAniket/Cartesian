@@ -14,6 +14,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from cartesian_ai import train  # noqa: E402
+from cartesian_ai.checkpoint_io import load_checkpoint  # noqa: E402
 from cartesian_ai.data_factory import generate_dataset  # noqa: E402
 from cartesian_ai.drive_vault import CartesianVault  # noqa: E402
 from cartesian_ai.metrics_log import append_event, read_metrics  # noqa: E402
@@ -190,7 +191,7 @@ class ResumeTests(unittest.TestCase):
 
     def _ckpt(self, name):
         path = self.vault.run_dir(name) / "checkpoints" / "latest.pt"
-        return train.torch.load(path, map_location="cpu", weights_only=False)
+        return load_checkpoint(path)
 
     def assert_same_state(self, a, b):
         for k, v in a["model_state_dict"].items():

@@ -25,6 +25,7 @@ Python 3.10 or later. The tokenizer, the data generators, the exporter and the r
 | `pde_data.py` | Physics corpus v0, frozen. It has a known defect and is kept only to score the released models. |
 | `canonical.py`, `splits.py` | Normal form of targets; split by the hash of that form |
 | `train.py`, `metrics_log.py` | Trainer with atomic checkpoints, exact resume, and a check that refuses held-out records; append-only log of every evaluation in `metrics.jsonl` |
+| `checkpoint_io.py` | The only place that reads `.pt` files; it refuses files that contain anything but data |
 | `evaluate.py`, `scoring.py`, `identification.py` | Held-out evaluation, metrics, refinement of constants, baselines |
 | `reranking.py` | Beam search over structures; selection by an information criterion; tuning of its rules on validation records |
 | `prereg.py` | Gates written before a training run and judged once afterwards |
