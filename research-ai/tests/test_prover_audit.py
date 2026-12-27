@@ -17,7 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from cartesian_ai.prover import keys  # noqa: E402
+from cartesian_ai.prover import keys, pipeline  # noqa: E402
 from cartesian_ai.prover import prover_data as pd  # noqa: E402
 from test_prover_data import TINY  # noqa: E402
 
@@ -290,6 +290,17 @@ class IndependentAuditTest(unittest.TestCase):
                 for r in self.read[tier]:
                     self.assertTrue(definitions.isdisjoint(d for d, _ in r.definitions.values()))
                     self.assertTrue(outputs.isdisjoint(r.outputs.values()))
+
+    def test_similarity_to_training(self):
+        """The overlap compares the texts of the shapes. Hashes of shapes would have no overlap at all."""
+        tested = pd.load_theories(self.root, "C_defs")
+        training = pd.load_theories(self.root, "train")
+        near = pipeline.similarity(self.root, {"C_defs": [*tested, training[0]]})
+        for t in training[0].theorems:
+            self.assertEqual(near[t.id], (True, 1.0))
+        overlaps = [near[t.id][1] for theory in tested for t in theory.theorems]
+        self.assertTrue(all(0 < x <= 1 for x in overlaps), overlaps)
+        self.assertGreater(len(set(overlaps)), 1)
 
     def lines(self, name):
         return [json.loads(line) for line in (self.root / name).read_text(encoding="utf-8").splitlines()]

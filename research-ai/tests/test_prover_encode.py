@@ -3,6 +3,7 @@
 import random
 import sys
 import unittest
+from collections import Counter
 from dataclasses import replace
 from pathlib import Path
 
@@ -241,6 +242,58 @@ class LimitTest(unittest.TestCase):
                 self.assertLessEqual(len(e.defs), 40)
                 for *_, p1, p2 in e.actions:
                     self.assertTrue(-len(e.defs) <= p1 < len(e.goal) and 0 <= p2 < len(e.goal))
+
+
+class TruncationTest(unittest.TestCase):
+    def test_pointers_that_remain_name_the_same_things(self):
+        """Under tight limits a pointer either still stands at its rule, variable or place, or at the token that stands
+        for a missing one: CLS for a rule and GOAL for the rest. Every pointer is read back into names."""
+        kinds = Counter()
+        for limits in ((192, 128), (60, 40), (40, 20)):
+            for s in STATES:
+                defs = en.encode_definitions(s.theorem, s.theory, limits[0], s.goal, s.rules)
+                goal, actions, cut = en.encode_goal(s, defs, limits[1])
+                cut = cut or defs.dropped > 0
+                names = {
+                    token: name for name, token in (*defs.functions.items(), *en._numbered_variables(s.goal).items())
+                }
+                names |= {en.VOCABULARY[f"PAT_{i}"]: f"p{i}" for i in range(8)}
+
+                def at(p, count=1):
+                    block, p = (goal, p) if p >= 0 else (defs.rows, -1 - p)
+                    return [names.get(row[0], en.TOKENS[row[0]]) for row in block[p : p + count]]
+
+                rules = {r.name: r for r in (*s.rules, *s.goal.hyps, *s.goal.ihs)}
+                for a, (*_, p1, p2) in zip(s.actions, actions, strict=True):
+                    place = p2
+                    if a.kind == "rw":
+                        r = rules[a.src]
+                        text = [
+                            x for b in r.binders if b[0] == "prem" for x in ("IMP", "EQ", *heads(b[1]), *heads(b[2]))
+                        ]
+                        text += ["EQ", *heads(r.lhs), *heads(r.rhs)]
+                        found = at(p1, 1 + len(text))
+                        if p1 == 0:
+                            kinds["no rule"] += 1
+                            unreachable = r.kind == "def" and r.lhs[0] not in en._reachable(
+                                [s.theorem.lhs, s.theorem.rhs, *(s.theorem.hyp or ())], s.theory
+                            )
+                            self.assertTrue(cut or unreachable, a)
+                        else:
+                            kinds["rule"] += 1
+                            self.assertRegex(found[0], "^SRC")
+                            self.assertEqual(found[1:], text)
+                    elif a.kind == "split":
+                        place = p1
+                    elif a.kind in ("ind", "cas"):
+                        self.assertIn(at(p1), [[a.src], ["GOAL"]] if cut else [[a.src]])
+                        continue
+                    if a.kind in ("rw", "split"):
+                        equation = s.goal if a.place == "g" else rules[a.place]
+                        head = [*heads(equation.lhs), *heads(equation.rhs)][a.pos]
+                        kinds["missing place"] += at(place) == ["GOAL"]
+                        self.assertIn(at(place), [[head], ["GOAL"]] if cut else [[head]])
+        self.assertGreater(min(kinds[k] for k in ("rule", "no rule", "missing place")), 20)
 
 
 def renamed(s):

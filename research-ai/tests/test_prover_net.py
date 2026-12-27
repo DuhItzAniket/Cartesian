@@ -335,6 +335,13 @@ class TrainingTest(unittest.TestCase):
         self.assertGreater(first["schedule"]["measured steps per second"], 0)
         with mock.patch.object(tp, "measured_steps", side_effect=AssertionError("measured again")):
             self.assertEqual(self.train("measured", cfg)["step"], 2)
+            # Repeating the run from its stored schedule, or after an interruption before the first checkpoint.
+            (self.base / "repeated").mkdir()
+            shutil.copy(self.base / "measured" / "schedule.json", self.base / "repeated")
+            self.train("repeated", cfg)
+        a, b = (torch.load(self.base / name / "latest.pt", weights_only=False) for name in ("measured", "repeated"))
+        for key, value in a["model"].items():
+            self.assertTrue(torch.equal(value, b["model"][key]), key)
 
     def leaking(self, name):
         root = self.base / name
