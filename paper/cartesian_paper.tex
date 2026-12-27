@@ -197,7 +197,7 @@ The browser application in \file{studio/} has six pages for plotting, curve fitt
 \label{sec:lean}
 % ==============================================================================
 
-\axioma{} is written for Lean~4.37.1~\cite{moura2021lean4} and uses only what ships with Lean; it does not depend on Mathlib. It contains 208 theorems.\footnote{Counted by \file{scripts/verify_lean.sh}, which also reports that 23 of them use no axiom and 177 use classical choice.} The only axioms on which they depend are the three standard ones of Lean, which state propositional extensionality, choice, and soundness of quotients (\lean{propext}, \lean{Classical.choice}, \lean{Quot.sound}). Table~\ref{tab:trace} in the appendix lists the declarations behind each statement of this section.
+\axioma{} is written for Lean~4.37.1~\cite{moura2021lean4} and uses only what ships with Lean; it does not depend on Mathlib. It contains 218 theorems.\footnote{Counted by \file{scripts/verify_lean.sh}, which also reports that 23 of them use no axiom and 187 use classical choice.} The only axioms on which they depend are the three standard ones of Lean, which state propositional extensionality, choice, and soundness of quotients (\lean{propext}, \lean{Classical.choice}, \lean{Quot.sound}). Table~\ref{tab:trace} in the appendix lists the declarations behind each statement of this section.
 
 \subsection{Semantics and certificate checking}
 
@@ -228,9 +228,9 @@ The theorem describes an evaluator written in Lean. The Rust evaluator follows t
 
 \subsection{Differentiation, integrators, spacetime}
 
-\paragraph{Differentiation.} Evaluation with dual numbers and symbolic differentiation give the same derivative for expressions built from ring operations, natural powers, division, $\sin$, $\cos$, $\exp$, $\ln$, square root and powers with constant exponent. This says that both apply the same formal rules. That the result \emph{is} the derivative is proved only for polynomials, in the form $e(x+h)=e(x)+h\,e'(x)+h^2r$. The functions $|\cdot|$, $\min$ and $\max$ are outside both statements.
+\paragraph{Differentiation.} Evaluation with dual numbers and symbolic differentiation give the same derivative for expressions built from ring operations, natural powers, division, $\sin$, $\cos$, $\exp$, $\ln$, square root and powers with constant exponent. This says that both apply the same formal rules. That the result \emph{is} the derivative is proved only for polynomials: $e(x+h)=e(x)+h\,e'(x)+h^2r(h)$ with a polynomial $r$ that does not depend on $h$, and, in an ordered field, $|e(x+h)-e(x)-h\,e'(x)|\le\varepsilon|h|$ for all sufficiently small $h$. The functions $|\cdot|$, $\min$ and $\max$ are outside both statements.
 
-\paragraph{Splitting integrators.} For a linear force in one degree of freedom, every finite sequence of drift steps (position updates) and kick steps (momentum updates) has a Jacobian of determinant one and preserves the symplectic form for any number of steps. The leapfrog step for the same system is also exactly reversible. For central forces, which may be nonlinear, every such sequence conserves angular momentum exactly.
+\paragraph{Splitting integrators.} In one degree of freedom, with a force $f(q)$, every finite sequence of drift steps (position updates) and kick steps (momentum updates) has a Jacobian of determinant one at every point and preserves the symplectic form. The Jacobian is the product of the matrices of the stages along the trajectory, each kick with its own value of $f'$. That this product is the first-order part of the composed map is proved algebraically, by a chain rule for increments along a fixed element, and not with limits. For a linear force the leapfrog step is also exactly reversible. Several degrees of freedom are not covered. For central forces, which may be nonlinear, every such sequence conserves angular momentum exactly.
 
 \paragraph{Staggered wave equation.} One mode of the leapfrog or Yee scheme is $q'=q+hp$, $p'=p-hkq'$.
 
@@ -241,7 +241,7 @@ The quantity $E=p^2+kq^2+hkqp$ is conserved by every number of steps. If $k\ge0$
 
 The last part shows that the bound 4 is sharp for the positivity of $E$. It does not prove that the iteration grows. The conservation law is also proved for any self-adjoint stiffness operator in place of $k$; that the difference operators of our two-dimensional solvers are self-adjoint is not proved.
 
-\paragraph{Spacetime.} Products of rotations in the $xy$, $xw$ and $zw$ planes of four-dimensional space, and Lorentz boosts along one axis, preserve their quadratic forms. An affine vector field on flat spacetime satisfies the Killing equation if and only if the associated charge is conserved along straight lines. Along the exact equatorial geodesic equations of the Schwarzschild metric, the energy, the angular momentum and the norm of the four-velocity have derivative zero. Nothing is proved about the drift of these quantities in a Runge--Kutta integration, and other metrics are not covered.
+\paragraph{Spacetime.} Every finite product of rotations in the six coordinate planes of four-dimensional space, and Lorentz boosts along one axis, preserve their quadratic forms. An affine vector field on flat spacetime satisfies the Killing equation if and only if the associated charge is conserved along straight lines. Along the exact equatorial geodesic equations of the Schwarzschild metric, the energy, the angular momentum and the norm of the four-velocity have derivative zero. Nothing is proved about the drift of these quantities in a Runge--Kutta integration, and other metrics are not covered.
 
 \subsection{What has to be trusted}
 
@@ -775,11 +775,11 @@ Interval operations & \file{Interval.lean} & \lean{IInterval.add_sound}, \lean{m
 Outward rounding & \file{Rounding.lean} & \lean{OutwardRounding.mul_sound}, \lean{div_sound}, \lean{NearestRounding.pred_rn_le}, \lean{le_succ_rn} \\
 Whole expressions, pruning (Theorem~\ref{thm:prune}) & \file{IntervalEval.lean} & \lean{AExpr.ieval_sound}, \lean{certified_prune_sound} \\
 Dual numbers and symbolic derivative agree & \file{Calculus.lean} & \lean{dualEval_der_eq_diff_evalIn_elem} \\
-Derivative of polynomials & \file{Calculus.lean} & \lean{diff_is_derivative} \\
-Splitting steps preserve area & \file{Symplectic.lean} & \lean{composeStages_det_one}, \lean{yoshida_n_steps_preserves_omega} \\
+Derivative of polynomials & \file{Calculus.lean} & \lean{diff_is_derivative}, \lean{diff_is_limit} \\
+Splitting steps preserve area & \file{Symplectic.lean} & \lean{jacobianAlong_det_one}, \lean{applyStages_first_order}, \lean{yoshida_n_steps_preserves_omega} \\
 Leapfrog is reversible & \file{Physics.lean} & \lean{leapfrogStep_exact_time_reversal} \\
 Discrete energy, Courant bound (Theorem~\ref{thm:yee}) & \file{YeeFDTD.lean} & \lean{yeeStep_n_preserves_shadowH}, \lean{yeeShadowH_nonneg_of_courant}, \lean{yeeStep_n_bounded}, \lean{yeeCourant_sharp}, \lean{SymmetricWave.step_n_preserves_energy} \\
-Rotations and boosts & \file{Relativity.lean} & \lean{rot4_three_plane_preserves_euclideanNormSq}, \lean{lorentzBoost4X_preserves_minkowskiDot} \\
+Rotations and boosts & \file{Relativity.lean} & \lean{rotPlanes_preserve_euclideanNormSq}, \lean{lorentzBoost4X_preserves_minkowskiDot} \\
 Killing fields, angular momentum, Schwarzschild invariants & \file{Killing.lean} & \lean{flat_killing_iff}, \lean{splittingStep_n_preserves_angularMomentum}, \lean{schwarzschild_energy_conserved}, \lean{schwarzschild_angularMomentum_conserved}, \lean{schwarzschild_norm_conserved} \\
 \bottomrule
 \end{tabularx}

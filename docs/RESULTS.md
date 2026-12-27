@@ -498,7 +498,7 @@ The Shapiro delay is defined here as the coordinate time along the ray between a
 
 **Command.** `scripts/verify_lean.sh`
 
-**Result.** The library has 208 theorems and depends only on `propext`, `Classical.choice` and `Quot.sound`, the standard axioms of Lean.
+**Result.** The library has 218 theorems and depends only on `propext`, `Classical.choice` and `Quot.sound`, the standard axioms of Lean.
 
 | Subject | What is proved | Scope |
 |---|---|---|
@@ -506,9 +506,9 @@ The Shapiro delay is defined here as the coordinate time along the ray between a
 | Differentiation | forward automatic and symbolic differentiation apply the same formal rules and give the same value; that this value is the derivative is shown for polynomials only | `abs`, `min`, `max` and powers with a variable exponent are not covered |
 | Intervals | enclosures are preserved under outward rounding | correctly rounded operations, no overflow; describes the Lean evaluator |
 | Leapfrog and Yee stepping | a discrete energy is conserved, and is non-negative under the Courant condition h²k ≤ 4 | one linear mode with stiffness k ≥ 0 and step h; conservation also for a self-adjoint operator. Sources and boundaries of the C++ solvers are not modelled |
-| Integrators | drift and kick steps, Yoshida-4 and any other composition of them preserve the symplectic form; leapfrog is time-reversible | one degree of freedom and a linear force, as 2×2 matrices |
+| Integrators | any finite sequence of drift and kick steps, Yoshida-4 included, has a Jacobian of determinant 1 along the trajectory and preserves the symplectic form, for an arbitrary force f(q); leapfrog with a linear force is time-reversible | one degree of freedom, as 2×2 matrices; the Jacobian is defined algebraically, without limits |
 | Central forces | drift and kick steps conserve angular momentum | any step size and number of steps |
-| Relativity | rotations in the coordinate planes xy, zw and xw, boosts along x, and some compositions of these preserve their norms; an affine field on flat spacetime satisfies the Killing equation if and only if its charge is conserved on straight lines; energy and angular momentum have zero derivative along the equatorial Schwarzschild equations | exact equations, not the numerical integrator; no curvature and no general metric |
+| Relativity | every finite composition of rotations in the six coordinate planes of four-space, and boosts along x, preserve their quadratic forms; an affine field on flat spacetime satisfies the Killing equation if and only if its charge is conserved on straight lines; energy and angular momentum have zero derivative along the equatorial Schwarzschild equations | exact equations, not the numerical integrator; no curvature and no general metric |
 
 **Caveat.** No theorem concerns the floating-point behaviour of the Rust or C++ programs.
 

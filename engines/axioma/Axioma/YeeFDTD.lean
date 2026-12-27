@@ -10,7 +10,8 @@ import Axioma.Physics
   and area preservation are identities over an arbitrary commutative ring. Positivity and
   boundedness hold over every ordered commutative ring, in particular over `Rat` and the reals,
   so they cover every real step with `h² k` in `[0, 4]`, not only integer values.
-  `yeeCourant_sharp` shows that the bound `4` cannot be improved.
+  `yeeCourant_sharp` shows that the bound `4` cannot be improved for positivity: above it the
+  discrete energy takes negative values. That the iteration then grows is not proven.
 
   `SymmetricWave` extends the conservation law from one mode to an arbitrary self-adjoint
   stiffness operator. All statements concern exact arithmetic. The C++ solvers `Wave2DSolver` and

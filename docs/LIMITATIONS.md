@@ -62,7 +62,7 @@ This document lists what Project Cartesian does not show, the assumptions behind
 - The theorems concern exact arithmetic. No theorem states anything about the floating-point results of the Rust or C++ programs.
 - The interval theorems assume correctly rounded operations and no overflow, and describe an evaluator written in Lean. Library functions such as `sin` enter only through assumed bounds at the end points.
 - The agreement of automatic and symbolic differentiation does not cover `abs`, `min`, `max` and powers with a variable exponent. That the result is the analytic derivative is shown for polynomials only.
-- The theorems on symplectic integrators concern one degree of freedom and a linear force. The Courant theorem concerns one linear mode. That larger steps make the scheme blow up is not proved.
+- The theorems on symplectic integrators concern one degree of freedom, with a force that depends on the position only; time reversal is proved for a linear force. The Courant theorem concerns one linear mode. That larger steps make the scheme blow up is not proved.
 - The theorems on geodesics concern the differential equations and flat spacetime. The drift of the Runge–Kutta integrator is not bounded.
 - A theorem rests on the Lean kernel and on the axioms `propext`, `Classical.choice` and `Quot.sound`. The certificate checker is compiled code, so its verdict also rests on the Lean compiler.
 

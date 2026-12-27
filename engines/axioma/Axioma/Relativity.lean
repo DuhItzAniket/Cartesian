@@ -1,18 +1,24 @@
 import Axioma.Physics
 
 /-!
-  Axioma.Relativity — Formally Verified 4D SO(4) Rotations, Hyperbolic Minkowski
-  Lorentz Boosts, and Palindromic Yoshida Time-Reversibility Theorems.
+  Axioma.Relativity — Rotations in the coordinate planes of four-space, Lorentz boosts along the
+  x-axis, and time reversal of palindromic compositions.
 
-  Identities of exact arithmetic over an arbitrary commutative ring `K` (`Int`, `Rat`, or the
-  reals). With `K` a field and `scale = 1` they are the usual rotations and boosts; for integers
-  `scale` carries the common denominator. Proven here:
-  1. Exact Euclidean 4-norm preservation under planar SO(4) rotations (XY, ZW, XW)
-     and multi-plane compositions mirroring `cartesian::spissitude::rotate_so4`.
-  2. Exact Minkowski interval & bilinear inner-product invariance under 2D and 4D
-     hyperbolic Lorentz boosts mirroring `cartesian::spissitude::lorentz_boost_x`.
-  3. Exact time-reversibility of palindromic symmetric integrator compositions
-     (`stepA ∘ stepB ∘ stepA`), covering Störmer-Verlet and 4th-order Yoshida schemes.
+  Identities of exact arithmetic over an arbitrary commutative ring `K`. With `scale = 1` the maps
+  are the usual rotations and boosts; for integers `scale` carries a common denominator, and the
+  quadratic form is multiplied by `scale²`.
+
+  1. A rotation in any of the six coordinate planes, and every finite composition of such
+     rotations, preserves `x² + y² + z² + w²` (`rotPlanes_preserve_euclideanNormSq`). The planes
+     xy, zw and xw, used by `cartesian::spissitude::rotate_so4`, also have theorems of their own.
+     That these compositions make up all of SO(4) is not proven here.
+  2. A boost along the x-axis preserves the Minkowski inner product, and two of them in a row the
+     interval. Boosts in other directions are not treated here; `Axioma.Killing` treats the
+     infinitesimal ones.
+  3. If an involution conjugates two maps to their left inverses, `n` steps of `stepA ∘ stepB ∘
+     stepA` are undone by reversing and running `n` more steps. The hypotheses are not checked
+     for a particular integrator here; `leapfrogStep_exact_time_reversal` in `Axioma.Physics`
+     does so for leapfrog with a linear force.
 -/
 
 namespace Axioma
@@ -21,7 +27,7 @@ open Lean.Grind
 
 variable {K : Type} [CommRing K]
 
-/-! ### 1. Exact 4D SO(4) Planar Rotations & Multi-Plane Compositions -/
+/-! ### 1. Rotations in coordinate planes and their compositions -/
 
 /-- Exact integer-scaled SO(4) rotation in the XY plane (where `c² + s² = scale²`). -/
 def rot4XY (c s scale : K) (v : Vec4 K) : Vec4 K :=
@@ -78,8 +84,8 @@ theorem rot4XY_ZW_comp_preserves_euclideanNormSq
   rw [rot4XY_preserves_euclideanNormSq c1 s1 sc1 _ h1]
   grind
 
-/-- Full 3-plane SO(4) rotation (XY -> XW -> ZW, mirroring `cartesian::spissitude::rotate_so4`)
-    preserves the 4D Euclidean norm squared exactly. -/
+/-- Rotation in the planes XY, XW and ZW in this order, as in `cartesian::spissitude::rotate_so4`,
+    preserves the 4D Euclidean norm squared. -/
 theorem rot4_three_plane_preserves_euclideanNormSq
     (c1 s1 sc1 c2 s2 sc2 c3 s3 sc3 : K) (v : Vec4 K)
     (h1 : c1 * c1 + s1 * s1 = sc1 * sc1)
@@ -92,7 +98,79 @@ theorem rot4_three_plane_preserves_euclideanNormSq
   rw [rot4XY_preserves_euclideanNormSq c1 s1 sc1 _ h1]
   grind
 
-/-! ### 2. Exact 2D & 4D Hyperbolic Minkowski Lorentz Boost Invariance -/
+/-- The six coordinate planes of four-space. -/
+inductive Plane4 where
+  | xy | xz | xw | yz | yw | zw
+  deriving DecidableEq, Repr
+
+/-- Rotation in a coordinate plane by the angle with cosine `c` and sine `s`, multiplied by
+    `scale`: the first axis of the plane turns towards the second. -/
+structure PlaneRotation (K : Type := Int) where
+  plane : Plane4
+  c : K
+  s : K
+  scale : K
+
+def PlaneRotation.apply (r : PlaneRotation K) (v : Vec4 K) : Vec4 K :=
+  let ⟨plane, c, s, m⟩ := r
+  match plane with
+  | .xy => rot4XY c s m v
+  | .xz => ⟨c * v.x - s * v.z, m * v.y, s * v.x + c * v.z, m * v.w⟩
+  | .xw => rot4XW c s m v
+  | .yz => ⟨m * v.x, c * v.y - s * v.z, s * v.y + c * v.z, m * v.w⟩
+  | .yw => ⟨m * v.x, c * v.y - s * v.w, m * v.z, s * v.y + c * v.w⟩
+  | .zw => rot4ZW c s m v
+
+/-- `c² + s² = scale²`. -/
+def PlaneRotation.IsRotation (r : PlaneRotation K) : Prop :=
+  r.c * r.c + r.s * r.s = r.scale * r.scale
+
+/-- A rotation in any coordinate plane preserves the quadratic form, up to the factor `scale²`. -/
+theorem PlaneRotation.preserves_euclideanNormSq (r : PlaneRotation K) (hr : r.IsRotation)
+    (v : Vec4 K) :
+    euclideanNormSq4D (r.apply v) = (r.scale * r.scale) * euclideanNormSq4D v := by
+  obtain ⟨plane, c, s, m⟩ := r
+  simp only [PlaneRotation.IsRotation] at hr
+  cases plane <;> simp only [PlaneRotation.apply, rot4XY, rot4XW, rot4ZW, euclideanNormSq4D] <;>
+    grind
+
+/-- Composition of a finite sequence of plane rotations; the first one of the list acts first. -/
+def rotPlanes : List (PlaneRotation K) → Vec4 K → Vec4 K
+  | [], v        => v
+  | r :: rest, v => rotPlanes rest (r.apply v)
+
+/-- Product of the factors `scale²`. -/
+def scaleSq : List (PlaneRotation K) → K
+  | []        => 1
+  | r :: rest => r.scale * r.scale * scaleSq rest
+
+theorem rotPlanes_euclideanNormSq :
+    ∀ (rs : List (PlaneRotation K)) (_ : ∀ r ∈ rs, r.IsRotation) (v : Vec4 K),
+      euclideanNormSq4D (rotPlanes rs v) = scaleSq rs * euclideanNormSq4D v
+  | [], _, v => by simp only [rotPlanes, scaleSq]; grind
+  | r :: rest, h, v => by
+      simp only [rotPlanes, scaleSq]
+      rw [rotPlanes_euclideanNormSq rest (fun t ht => h t (.tail _ ht)),
+        r.preserves_euclideanNormSq (h r (.head _))]
+      grind
+
+/-- Every finite composition of rotations in coordinate planes, in any order, preserves
+    `x² + y² + z² + w²`. -/
+theorem rotPlanes_preserve_euclideanNormSq (rs : List (PlaneRotation K))
+    (h : ∀ r ∈ rs, r.scale = 1 ∧ r.IsRotation) (v : Vec4 K) :
+    euclideanNormSq4D (rotPlanes rs v) = euclideanNormSq4D v := by
+  have hs : ∀ rs : List (PlaneRotation K), (∀ r ∈ rs, r.scale = 1 ∧ r.IsRotation) →
+      scaleSq rs = 1 := by
+    intro rs
+    induction rs with
+    | nil => intro _; rfl
+    | cons r rest ih =>
+        intro h
+        rw [scaleSq, ih fun t ht => h t (.tail _ ht), (h r (.head _)).1]
+        grind
+  rw [rotPlanes_euclideanNormSq rs fun r hr => (h r hr).2, hs rs h, Semiring.one_mul]
+
+/-! ### 2. Lorentz boosts along the x-axis -/
 
 /-- Exact 2D hyperbolic Minkowski Lorentz boost invariance (`ch² - sh² = scale²`). -/
 theorem lorentzBoost2D_preserves_minkowski (ch sh scale ct x : K)
@@ -138,7 +216,7 @@ theorem lorentzBoost4X_comp_preserves_minkowskiNormSq
   rw [lorentzBoost4X_preserves_minkowskiNormSq ch1 sh1 sc1 _ h1]
   grind
 
-/-! ### 3. Discrete Yoshida / Palindromic Symmetric Composition Time-Reversibility -/
+/-! ### 3. Time reversal of palindromic compositions -/
 
 /-- Palindromic symmetric composition `stepA ∘ stepB ∘ stepA` (structural pattern of
     Störmer–Verlet and 4th-order Yoshida `S₂(w₁dt) ∘ S₂(w₀dt) ∘ S₂(w₁dt)`). -/
@@ -169,8 +247,8 @@ theorem compose_palindromic_left_inv {S : Type _}
   simp only [palindromicComp, palindromicCompInv]
   rw [hInvA, hInvB, hInvA]
 
-/-- Palindromic Symmetric Composition Time-Reversibility Theorem (n steps):
-    If involution `R` (`R ∘ R = id`) conjugates `stepA`/`stepB` to their inverses
+/-- Time reversal of a palindromic composition, `n` steps.
+    If the involution `R` (`R ∘ R = id`) conjugates `stepA`/`stepB` to their inverses
     `stepA_inv`/`stepB_inv`, then `n` forward steps of the palindromic composition
     `stepA ∘ stepB ∘ stepA`, followed by `R`, `n` more steps, and `R`, returns
     identically to `s0`. -/

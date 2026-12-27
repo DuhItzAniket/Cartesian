@@ -1,18 +1,24 @@
 import Axioma.Physics
 
 /-!
-  Axioma.Symplectic — Formally Verified 2x2 Jacobian Symplectic Composition &
-  Multi-Stage Yoshida-4 Phase-Space Area Preservation Theorems.
+  Axioma.Symplectic — Area preservation of splitting methods with ONE degree of freedom.
 
-  Exact identities over an arbitrary commutative ring `K`. In particular the stage weights `c_i`,
-  `d_i` may be the irrational Yoshida weights when `K` is the field of real numbers.
-  Proven here:
-  1. Multiplicativity of 2x2 Jacobian determinants (`det2 (mul2 A B) = det2 A * det2 B`)
-     and exact scaling of the canonical 2-form `ω(M u, M v) = det2 M * ω(u, v)`.
-  2. Unit Jacobian determinant (`det2 = 1`) and exact 2-form preservation for canonical
-     drift `D(c, dt)` and kick `K(d, dt, k)` shear maps.
-  3. Arbitrary `m`-stage alternating drift–kick composition and the 4-stage Yoshida-4
-     symplectic integrator preserve `ω` identically across arbitrarily many `n` steps.
+  The phase space is the plane `(q, p)`. A stage is a drift `q ↦ q + c dt p` or a kick
+  `p ↦ p + d dt f(q)`. All statements are identities over an arbitrary commutative ring `K`, so
+  the stage weights may be the irrational Yoshida weights when `K` is the field of real numbers.
+
+  1. 2x2 matrices: `det2 (mul2 A B) = det2 A * det2 B` and `ω(M u, M v) = det2 M * ω(u, v)`.
+  2. Linear force `f(q) = -k q` with one constant coefficient `k`: every finite sequence of drifts
+     and kicks has determinant 1 and preserves `ω`. The Yoshida-4 step and its `n`-fold iteration
+     are instances.
+  3. Arbitrary force: for every pair of functions `f`, `f'` and every finite sequence of stages,
+     the product of the stage Jacobians along the trajectory has determinant 1 and preserves `ω`
+     (`jacobianAlong_det_one`). Every kick has its own entry `f'(q_i)`. Several steps, also of
+     different size, are one longer sequence. If `f'` is the first-order coefficient of `f`, the
+     product is the first-order part of the composed map (`applyStages_first_order`).
+
+  Not covered: several degrees of freedom, forces that depend on time or momentum, limits and
+  derivatives in the sense of analysis, conservation of energy, and rounding.
 -/
 
 namespace Axioma
@@ -117,8 +123,9 @@ def composeStages (dt k : K) : List (StageOp K) → Mat2 K
   | []         => idMat2
   | op :: rest => mul2 (stageMat dt k op) (composeStages dt k rest)
 
-/-- General Splitting Symplecticity Theorem: ANY finite sequence of alternating drift
-    and kick stages (Störmer–Verlet, Forest–Ruth, Yoshida-4, Yoshida-6, ...) has `det2 = 1`. -/
+/-- Any finite sequence of drift and kick stages (Störmer–Verlet, Forest–Ruth, Yoshida-4,
+    Yoshida-6, ...) has `det2 = 1` for the linear force `-k q`. For other forces see
+    `jacobianAlong_det_one`. -/
 theorem composeStages_det_one (dt k : K) :
     ∀ (ops : List (StageOp K)), det2 (composeStages dt k ops) = 1
   | []         => det2_id
@@ -147,9 +154,8 @@ theorem yoshida4Mat_preserves_omega (c1 c2 c3 c4 d1 d2 d3 dt k : K) (u v : Phase
       symplecticForm u v :=
   composeStages_preserves_omega dt k _ u v
 
-/-- Multi-Step Yoshida-4 Discrete Liouville Theorem:
-    Iterating any 4-stage Yoshida-4 symplectic map for arbitrary `n` discrete steps
-    preserves the canonical 2-form `ω` identically (zero secular phase-space volume drift). -/
+/-- `n` steps of the Yoshida-4 pattern preserve the canonical 2-form `ω`, for the linear force
+    `-k q` and any weights. -/
 theorem yoshida_n_steps_preserves_omega (c1 c2 c3 c4 d1 d2 d3 dt k : K) :
     ∀ (n : Nat) (u v : Phase2D K),
       let step := applyMat2 (yoshida4Mat c1 c2 c3 c4 d1 d2 d3 dt k)
@@ -170,5 +176,77 @@ theorem yoshida_n_steps_preserves_omega (c1 c2 c3 c4 d1 d2 d3 dt k : K) :
         symplecticForm u v
       rw [yoshida4Mat_preserves_omega]
       exact ih u v
+
+/-! ### Arbitrary force -/
+
+/-- A drift, or a kick by the force `f`. -/
+def stageMap (f : K → K) (dt : K) : StageOp K → Phase2D K → Phase2D K
+  | .drift c, u => ⟨u.q + c * dt * u.p, u.p⟩
+  | .kick d, u  => ⟨u.q, u.p + d * dt * f u.q⟩
+
+/-- Jacobian of `stageMap` at `u`, where `f'` is the derivative of the force. -/
+def stageJacobian (f' : K → K) (dt : K) : StageOp K → Phase2D K → Mat2 K
+  | .drift c, _ => driftMat c dt
+  | .kick d, u  => kickMat d dt (-f' u.q)
+
+/-- Composition of a finite sequence of stages; the last one of the list acts first, as in
+    `composeStages`. -/
+def applyStages (f : K → K) (dt : K) : List (StageOp K) → Phase2D K → Phase2D K
+  | [], u         => u
+  | op :: rest, u => stageMap f dt op (applyStages f dt rest u)
+
+/-- Product of the stage Jacobians, each taken at the point that the trajectory has reached. -/
+def jacobianAlong (f f' : K → K) (dt : K) : List (StageOp K) → Phase2D K → Mat2 K
+  | [], _         => idMat2
+  | op :: rest, u =>
+      mul2 (stageJacobian f' dt op (applyStages f dt rest u)) (jacobianAlong f f' dt rest u)
+
+theorem stageJacobian_det_one (f' : K → K) (dt : K) (op : StageOp K) (u : Phase2D K) :
+    det2 (stageJacobian f' dt op u) = 1 := by
+  cases op with
+  | drift c => exact driftMat_det_one c dt
+  | kick d  => exact kickMat_det_one d dt _
+
+/-- **Area preservation for an arbitrary force.** The Jacobian of any finite sequence of drifts
+    and kicks has determinant 1 at every point. Nothing is assumed about `f` and `f'`. -/
+theorem jacobianAlong_det_one (f f' : K → K) (dt : K) (u : Phase2D K) :
+    ∀ ops : List (StageOp K), det2 (jacobianAlong f f' dt ops u) = 1
+  | []         => det2_id
+  | op :: rest =>
+      det2_mul_one _ _ (stageJacobian_det_one f' dt op _) (jacobianAlong_det_one f f' dt u rest)
+
+theorem jacobianAlong_preserves_omega (f f' : K → K) (dt : K) (ops : List (StageOp K))
+    (s u v : Phase2D K) :
+    symplecticForm (applyMat2 (jacobianAlong f f' dt ops s) u)
+        (applyMat2 (jacobianAlong f f' dt ops s) v) = symplecticForm u v :=
+  unit_det_preserves_omega _ (jacobianAlong_det_one f f' dt s ops) u v
+
+/-- One kick-drift-kick step (Störmer–Verlet) with an arbitrary force. -/
+theorem kickDriftKick_det_one (f f' : K → K) (d₁ c d₂ dt : K) (u : Phase2D K) :
+    det2 (jacobianAlong f f' dt [.kick d₂, .drift c, .kick d₁] u) = 1 :=
+  jacobianAlong_det_one f f' dt u _
+
+/-- The hypothesis of the next theorem holds for nonlinear forces, for example `f(q) = q³`. -/
+example (e : K) (he : e * e = 0) (q a : K) :
+    (q + e * a) * (q + e * a) * (q + e * a) = q * q * q + e * (3 * (q * q) * a) := by grind
+
+/-- Chain rule. If `f(q + e a) = f(q) + e f'(q) a` for a fixed `e` and all `q`, `a`, then the
+    composed map expands in the same way with the matrix `jacobianAlong`. With `e` the unit of the
+    dual numbers, `e² = 0`, the hypothesis says that `f'` is the derivative of `f`. -/
+theorem applyStages_first_order (f f' : K → K) (dt e : K)
+    (hf : ∀ q a, f (q + e * a) = f q + e * (f' q * a)) (u v : Phase2D K) :
+    ∀ ops : List (StageOp K),
+      let w := applyMat2 (jacobianAlong f f' dt ops u) v
+      applyStages f dt ops ⟨u.q + e * v.q, u.p + e * v.p⟩ =
+        ⟨(applyStages f dt ops u).q + e * w.q, (applyStages f dt ops u).p + e * w.p⟩
+  | [] => by
+      simp only [applyStages, jacobianAlong, applyMat2, idMat2, Phase2D.mk.injEq]; grind
+  | op :: rest => by
+      have ih := applyStages_first_order f f' dt e hf u v rest
+      simp only at ih
+      simp only [applyStages, jacobianAlong, applyMat2_mul, ih]
+      cases op <;>
+        simp only [stageMap, stageJacobian, applyMat2, driftMat, kickMat, hf, Phase2D.mk.injEq] <;>
+        grind
 
 end Axioma

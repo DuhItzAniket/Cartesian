@@ -314,7 +314,7 @@ For H(q, p) = T(p) + V(q) with N degrees of freedom, a step composes drifts q �
 | Yoshida-4 | 4 | 3 | w₁, w₀, w₁ with w₁ = 1/(2 - 2^(1/3)), w₀ = 1 - 2w₁ |
 | Yoshida-6 | 6 | 7 | solution A of Yoshida (1990) |
 
-Each map is symplectic in exact arithmetic. For one degree of freedom and a force that is linear in q with a constant coefficient, this is proved in Lean for any number of stages and steps (`composeStages_preserves_omega`, `yoshida_n_steps_preserves_omega`). The energy error of a symplectic method of order r stays of size O(h^r) for long times under known conditions (Hairer, Lubich and Wanner 2006); this theorem is cited, not proved here.
+Each map is symplectic in exact arithmetic. For one degree of freedom this is proved in Lean for every force f(q) and any finite sequence of stages: the Jacobian along the trajectory has determinant 1 (`jacobianAlong_det_one`, `jacobianAlong_preserves_omega`). The energy error of a symplectic method of order r stays of size O(h^r) for long times under known conditions (Hairer, Lubich and Wanner 2006); this theorem is cited, not proved here.
 
 `TrajectoryEnsemble` advances trajectories in structure-of-arrays layout with 8 lanes, on one thread.
 
@@ -838,7 +838,7 @@ The larger networks of the GPU profile (1.2, 17 and 67 million parameters) have 
 
 ## 18. Lean library
 
-Files: `engines/axioma/Axioma/`. The gate is `scripts/verify_lean.sh`. It reports 208 theorems, of which 23 use no axiom; none uses an axiom beyond `propext`, `Classical.choice` and `Quot.sound`. The library is self-contained and does not use Mathlib.
+Files: `engines/axioma/Axioma/`. The gate is `scripts/verify_lean.sh`. It reports 218 theorems, of which 23 use no axiom; none uses an axiom beyond `propext`, `Classical.choice` and `Quot.sound`. The library is self-contained and does not use Mathlib.
 
 All statements are about exact arithmetic in a commutative ring or an ordered or general field.
 
@@ -846,10 +846,10 @@ All statements are about exact arithmetic in a commutative ring or an ordered or
 |---|---|---|
 | `RewriteRules`, `CertChecker`, `CertFormat` | soundness of rules, chains and certificate text | [section 2.4](#24-statement) |
 | `Interval`, `Rounding`, `IntervalEval` | enclosure for `+ - *`, squares, powers, division, `abs`, `min`, `max` with any outward rounding; an accepted certificate and an enclosure that excludes 0 exclude zeros of the original expression (`certified_prune_sound`) | describes a Lean evaluator, not the Rust code; no overflow; no bounds for `sin`, `cos`, `exp`, `ln` |
-| `Calculus` | dual-number and symbolic derivative agree on ring operations, division, `sin`, `cos`, `exp`, `ln`, `sqrt` and powers with constant exponent; correctness of the derivative for polynomials: e(x + h) = e(x) + h e′(x) + h² r | agreement means equal formal rules; `abs`, `min`, `max` are not covered |
-| `Symplectic`, `Physics` | drift and kick compositions with linear force preserve area for any number of stages and steps; time reversal of leapfrog; physical dimensions in types; reflections preserve quadratic forms | one degree of freedom, force -kq with constant k |
+| `Calculus` | dual-number and symbolic derivative agree on ring operations, division, `sin`, `cos`, `exp`, `ln`, `sqrt` and powers with constant exponent; correctness of the derivative for polynomials: e(x + h) = e(x) + h e′(x) + h² r(h) with a polynomial r (`diff_is_derivative`), and the usual statement with limits in an ordered field (`diff_is_limit`) | agreement means equal formal rules; `abs`, `min`, `max` are not covered |
+| `Symplectic`, `Physics` | any finite sequence of drifts and kicks with an arbitrary force f(q) has a Jacobian of determinant 1, with its own f′(qᵢ) at every kick (`jacobianAlong_det_one`); this product is the first-order part of the map (`applyStages_first_order`); time reversal of leapfrog with linear force; physical dimensions in types; reflections preserve quadratic forms | one degree of freedom; derivatives are first-order coefficients, not limits |
 | `YeeFDTD` | one mode with stiffness k and step h: exact invariant; it is non-negative for k ≥ 0 and h²k ≤ 4; the displacement is bounded for k > 0 and h²k < 4; the invariant takes negative values for h²k > 4. The invariant also exists for any self-adjoint stiffness operator, as a hypothesis | does not prove that the iteration grows above 4; grids, sources and boundaries are not modelled |
-| `Relativity` | rotations in the planes xy, xw and zw and boosts along x preserve the quadratic forms, up to a common scale factor; palindromic compositions are reversible | no theorem about pairs of quaternions or boosts in other directions |
+| `Relativity` | every finite composition of rotations in the six coordinate planes (`rotPlanes_preserve_euclideanNormSq`) and boosts along x preserve the quadratic forms, up to a common scale factor; palindromic compositions are reversible | not proved that these compositions make up all rotations; no theorem about pairs of quaternions or boosts in other directions |
 | `Killing` | flat spacetime: an affine field satisfies the Killing equation if and only if its charge is conserved by every straight step; splitting schemes with central forces conserve angular momentum exactly; E, L and the norm are constant along the equatorial Schwarzschild equations | says nothing about the drift of Runge-Kutta; no general metrics |
 
 ---

@@ -1,4 +1,5 @@
 import Axioma.Expr
+import Axioma.Interval
 
 /-!
   Axioma.Calculus — Forward-mode dual numbers and symbolic differentiation.
@@ -11,9 +12,10 @@ import Axioma.Expr
     natural exponents, `div`, `sin`, `cos`, `exp`, `ln`, `sqrt`, and `rpow` with a constant
     exponent. The heads are uninterpreted, so this says that both algorithms apply the same
     formal rules, not that those rules are the analytic derivatives.
-  * Correctness (`diff_is_derivative`): on the polynomial fragment `IsPoly` the symbolic
-    derivative is the first-order coefficient of `h` in `e(x + h)`, that is
-    `e(x + h) = e(x) + h e'(x) + h² r` for some `r`.
+  * Correctness on the polynomial fragment `IsPoly`. In every field of characteristic zero,
+    `e(x + h) = e(x) + h e'(x) + h² r(h)` with a polynomial `r` that does not depend on `h`
+    (`diff_is_derivative`). In every ordered field the symbolic derivative is the derivative in
+    the sense of limits (`diff_is_limit`).
 
   `abs`, `min`, `max` and `rpow` with a variable exponent are outside both fragments; their
   tangent is set to `0` here, unlike in the Rust code, and no theorem speaks about it. For the
@@ -308,57 +310,75 @@ theorem diff_preserves_isElem (x : String) {e : AExpr} (h : e.IsElem) : (e.diff 
 def Valuation.shift (v : Valuation K) (x : String) (h : K) : Valuation K :=
   { v with var := fun s => if s = x then v.var s + h else v.var s }
 
-private theorem pow_expand (a d h r : K) : ∀ n : Nat,
-    ∃ t, (a + h * d + h * h * r) ^ n = a ^ n + h * ((n : K) * a ^ (n - 1) * d) + h * h * t
-  | 0 => ⟨0, by
+/-- Functions that are polynomials in their argument, with fixed coefficients. -/
+inductive PolyFun : (K → K) → Prop
+  | const (c : K) : PolyFun fun _ => c
+  | arg : PolyFun fun h => h
+  | add {f g : K → K} : PolyFun f → PolyFun g → PolyFun fun h => f h + g h
+  | sub {f g : K → K} : PolyFun f → PolyFun g → PolyFun fun h => f h - g h
+  | mul {f g : K → K} : PolyFun f → PolyFun g → PolyFun fun h => f h * g h
+
+private theorem pow_expand (a d : K) {r : K → K} (hr : PolyFun r) : ∀ n : Nat,
+    ∃ t, PolyFun t ∧
+      ∀ h, (a + h * d + h * h * r h) ^ n = a ^ n + h * ((n : K) * a ^ (n - 1) * d) + h * h * t h
+  | 0 => ⟨fun _ => 0, .const 0, fun h => by
       rw [Semiring.pow_zero, Semiring.pow_zero, Semiring.natCast_zero]; grind⟩
   | n + 1 => by
-      obtain ⟨t, ht⟩ := pow_expand a d h r n
+      obtain ⟨t, hpt, ht⟩ := pow_expand a d hr n
       have hn : (n : K) * a ^ (n - 1) * a = (n : K) * a ^ n := by
         cases n with
         | zero => rw [Semiring.natCast_zero]; grind
         | succ m => rw [Nat.add_sub_cancel, Semiring.pow_succ, Semiring.mul_assoc]
-      refine ⟨t * (a + h * d + h * h * r) + ((n : K) * a ^ (n - 1) * d) * (d + h * r) +
-        a ^ n * r, ?_⟩
-      rw [Semiring.pow_succ, ht, Semiring.natCast_succ, Nat.add_sub_cancel, Semiring.pow_succ]
-      generalize (n : K) * a ^ (n - 1) = p at *
-      generalize a ^ n = q at *
-      grind
+      refine ⟨fun h => t h * (a + h * d + h * h * r h) +
+        ((n : K) * a ^ (n - 1) * d) * (d + h * r h) + a ^ n * r h, ?_, fun h => ?_⟩
+      · exact .add (.add (.mul hpt (.add (.add (.const _) (.mul .arg (.const _)))
+          (.mul (.mul .arg .arg) hr))) (.mul (.const _) (.add (.const _) (.mul .arg hr))))
+          (.mul (.const _) hr)
+      · rw [Semiring.pow_succ, ht, Semiring.natCast_succ, Nat.add_sub_cancel, Semiring.pow_succ]
+        generalize (n : K) * a ^ (n - 1) = p at *
+        generalize a ^ n = q at *
+        grind
 
 /-- **Correctness on polynomials.** The symbolic derivative is the coefficient of `h` in the
-    expansion of `e(x + h)`; the remainder is divisible by `h²`. -/
-theorem diff_is_derivative (v : Valuation K) (x : String) (h : K) {e : AExpr} (he : e.IsPoly) :
-    ∃ r, e.evalIn (v.shift x h) = e.evalIn v + h * (e.diff x).evalIn v + h * h * r := by
+    expansion of `e(x + h)`: the remainder is `h²` times a polynomial in `h`. The polynomial is
+    chosen before `h`. If it could depend on `h`, the equation would hold in a field with any
+    number in place of the derivative. -/
+theorem diff_is_derivative (v : Valuation K) (x : String) {e : AExpr} (he : e.IsPoly) :
+    ∃ r, PolyFun r ∧
+      ∀ h, e.evalIn (v.shift x h) = e.evalIn v + h * (e.diff x).evalIn v + h * h * r h := by
   induction he with
   | int n | rat q =>
-      exact ⟨0, by simp only [AExpr.evalIn, AExpr.diff, Ring.intCast_zero]; grind⟩
+      exact ⟨_, .const 0, fun h => by
+        simp only [AExpr.evalIn, AExpr.diff, Ring.intCast_zero]; grind⟩
   | var s =>
-      refine ⟨0, ?_⟩
+      refine ⟨_, .const 0, fun h => ?_⟩
       simp only [AExpr.evalIn, AExpr.diff, Valuation.shift]
       split <;> simp only [AExpr.evalIn, Ring.intCast_zero, Ring.intCast_one] <;> grind
   | neg _ ih =>
-      obtain ⟨r, hr⟩ := ih
-      exact ⟨-r, by simp only [AExpr.evalIn, AExpr.diff, hr]; grind⟩
+      obtain ⟨r, hp, hr⟩ := ih
+      exact ⟨_, .sub (.const 0) hp, fun h => by
+        simp only [AExpr.evalIn, AExpr.diff, hr]; grind⟩
   | @sq a _ ih =>
-      obtain ⟨r, hr⟩ := ih
-      refine ⟨2 * a.evalIn v * r + ((a.diff x).evalIn v + h * r) * ((a.diff x).evalIn v + h * r),
-        ?_⟩
+      obtain ⟨r, hp, hr⟩ := ih
+      have hq := PolyFun.add (.const ((a.diff x).evalIn v)) (.mul .arg hp)
+      refine ⟨_, .add (.mul (.const (2 * a.evalIn v)) hp) (.mul hq hq), fun h => ?_⟩
       simp only [AExpr.evalIn, AExpr.diff, hr]; grind
   | add _ _ iha ihb =>
-      obtain ⟨r, hr⟩ := iha; obtain ⟨t, ht⟩ := ihb
-      exact ⟨r + t, by simp only [AExpr.evalIn, AExpr.diff, hr, ht]; grind⟩
+      obtain ⟨r, hp, hr⟩ := iha; obtain ⟨t, hq, ht⟩ := ihb
+      exact ⟨_, .add hp hq, fun h => by simp only [AExpr.evalIn, AExpr.diff, hr, ht]; grind⟩
   | sub _ _ iha ihb =>
-      obtain ⟨r, hr⟩ := iha; obtain ⟨t, ht⟩ := ihb
-      exact ⟨r - t, by simp only [AExpr.evalIn, AExpr.diff, hr, ht]; grind⟩
+      obtain ⟨r, hp, hr⟩ := iha; obtain ⟨t, hq, ht⟩ := ihb
+      exact ⟨_, .sub hp hq, fun h => by simp only [AExpr.evalIn, AExpr.diff, hr, ht]; grind⟩
   | @mul a b _ _ iha ihb =>
-      obtain ⟨r, hr⟩ := iha; obtain ⟨t, ht⟩ := ihb
-      refine ⟨a.evalIn v * t + r * b.evalIn v +
-        ((a.diff x).evalIn v + h * r) * ((b.diff x).evalIn v + h * t), ?_⟩
+      obtain ⟨r, hp, hr⟩ := iha; obtain ⟨t, hq, ht⟩ := ihb
+      refine ⟨_, .add (.add (.mul (.const (a.evalIn v)) hq) (.mul hp (.const (b.evalIn v))))
+        (.mul (.add (.const ((a.diff x).evalIn v)) (.mul .arg hp))
+          (.add (.const ((b.diff x).evalIn v)) (.mul .arg hq))), fun h => ?_⟩
       simp only [AExpr.evalIn, AExpr.diff, hr, ht]; grind
   | @pow a n _ ih =>
-      obtain ⟨r, hr⟩ := ih
-      obtain ⟨t, ht⟩ := pow_expand (a.evalIn v) ((a.diff x).evalIn v) h r n
-      refine ⟨t, ?_⟩
+      obtain ⟨r, hp, hr⟩ := ih
+      obtain ⟨t, hq, ht⟩ := pow_expand (a.evalIn v) ((a.diff x).evalIn v) hp n
+      refine ⟨t, hq, fun h => ?_⟩
       rw [AExpr.evalIn, hr, ht]
       cases n with
       | zero =>
@@ -366,6 +386,70 @@ theorem diff_is_derivative (v : Valuation K) (x : String) (h : K) {e : AExpr} (h
             Semiring.zero_mul]
       | succ n =>
           simp only [AExpr.evalIn, AExpr.diff, Nat.add_sub_cancel, Ring.intCast_natCast]
+
+section Limit
+
+variable {K : Type} [Field K] [LE K] [LT K] [Std.LawfulOrderLT K] [Std.IsLinearOrder K]
+  [OrderedRing K]
+
+private theorem abs_mul_le {a b m n : K} (ha : -m ≤ a ∧ a ≤ m) (hb : -n ≤ b ∧ b ≤ n) :
+    -(m * n) ≤ a * b ∧ a * b ≤ m * n := by
+  have h1 : 0 ≤ (m - a) * (n + b) := OrderedRing.mul_nonneg (by grind) (by grind)
+  have h2 : 0 ≤ (m + a) * (n - b) := OrderedRing.mul_nonneg (by grind) (by grind)
+  have h3 : 0 ≤ (m - a) * (n - b) := OrderedRing.mul_nonneg (by grind) (by grind)
+  have h4 : 0 ≤ (m + a) * (n + b) := OrderedRing.mul_nonneg (by grind) (by grind)
+  grind
+
+/-- A polynomial is bounded on `[-1, 1]`. -/
+theorem PolyFun.bounded {r : K → K} (hr : PolyFun r) :
+    ∃ m, 0 < m ∧ ∀ h, -1 ≤ h ∧ h ≤ 1 → -m ≤ r h ∧ r h ≤ m := by
+  have h01 : (0 : K) < 1 := OrderedRing.zero_lt_one
+  induction hr with
+  | const c =>
+      rcases Std.le_total (a := (0 : K)) (b := c) with h | h
+      · exact ⟨c + 1, by grind, fun _ _ => by grind⟩
+      · exact ⟨-c + 1, by grind, fun _ _ => by grind⟩
+  | arg => exact ⟨1, h01, fun _ h => h⟩
+  | add _ _ hf hg =>
+      obtain ⟨m, hm, hf⟩ := hf; obtain ⟨n, hn, hg⟩ := hg
+      exact ⟨m + n, by grind, fun h hh => by have := hf h hh; have := hg h hh; grind⟩
+  | sub _ _ hf hg =>
+      obtain ⟨m, hm, hf⟩ := hf; obtain ⟨n, hn, hg⟩ := hg
+      exact ⟨m + n, by grind, fun h hh => by have := hf h hh; have := hg h hh; grind⟩
+  | mul _ _ hf hg =>
+      obtain ⟨m, hm, hf⟩ := hf; obtain ⟨n, hn, hg⟩ := hg
+      exact ⟨m * n, OrderedRing.mul_pos hm hn, fun h hh => abs_mul_le (hf h hh) (hg h hh)⟩
+
+/-- **The symbolic derivative of a polynomial is its derivative** in the sense of limits:
+    `|e(x + h) - e(x) - h e'(x)| ≤ ε |h|` for all sufficiently small `h`. -/
+theorem diff_is_limit [DecidableLE K] (v : Valuation K) (x : String) {e : AExpr} (he : e.IsPoly)
+    {ε : K} (hε : 0 < ε) : ∃ δ, 0 < δ ∧ ∀ h, absVal h ≤ δ →
+      absVal (e.evalIn (v.shift x h) - e.evalIn v - h * (e.diff x).evalIn v) ≤ ε * absVal h := by
+  obtain ⟨r, hp, hr⟩ := diff_is_derivative v x he
+  obtain ⟨m, hm, hb⟩ := hp.bounded
+  have hinv : 0 < m⁻¹ := (Field.IsOrdered.inv_pos_iff (R := K)).2 hm
+  have hcancel : ε * m⁻¹ * m = ε := by
+    rw [Semiring.mul_assoc, CommSemiring.mul_comm m⁻¹, Field.mul_inv_cancel (by grind),
+      Semiring.mul_one]
+  obtain ⟨δ, h0, h1, hδ⟩ : ∃ δ : K, 0 < δ ∧ δ ≤ 1 ∧ δ * m ≤ ε := by
+    rcases Std.le_total (a := ε * m⁻¹) (b := (1 : K)) with h | h
+    · exact ⟨ε * m⁻¹, OrderedRing.mul_pos hε hinv, h, by grind⟩
+    · refine ⟨1, OrderedRing.zero_lt_one, by grind, ?_⟩
+      have := OrderedRing.mul_le_mul_of_nonneg_right h (Std.le_of_lt hm)
+      grind
+  refine ⟨δ, h0, fun h hh => ?_⟩
+  have hself : -absVal h ≤ h ∧ h ≤ absVal h := by simp only [absVal]; grind
+  have hrem := abs_mul_le hself (hb h (by grind))
+  have hsmall := OrderedRing.mul_le_mul_of_nonneg_right hh (Std.le_of_lt hm)
+  have hprod := abs_mul_le hself (n := ε) (b := h * r h) (by grind)
+  have hexp : e.evalIn (v.shift x h) - e.evalIn v - h * (e.diff x).evalIn v = h * (h * r h) := by
+    rw [hr]; grind
+  rw [hexp]
+  generalize absVal h = a at *
+  simp only [absVal]
+  grind
+
+end Limit
 
 /-! ### Linearity, product rule and iterated derivatives -/
 
