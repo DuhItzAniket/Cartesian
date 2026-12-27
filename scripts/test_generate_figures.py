@@ -42,7 +42,7 @@ class Figures(unittest.TestCase):
             self.assertEqual((committed / name).read_bytes(), (self.dir / "a" / name).read_bytes(), name)
 
     def test_every_figure_has_a_caption_and_existing_sources(self):
-        self.assertEqual(len(self.captions), 8)
+        self.assertEqual(len(self.captions), 9)
         for name, info in self.captions.items():
             for key in ("title", "caption", "alt"):
                 self.assertTrue(info[key].strip(), (name, key))
@@ -126,6 +126,38 @@ class Figures(unittest.TestCase):
         self.assertIn("reaches 50.0 % on the same records and the target of the closest of 1,000 training records 40.0 %, with 0 and 2 exact", caption)
         self.assertIn("80.0 % for the constant answer and 70.0 % for the closest record", caption)
         self.assertIn("does not exceed the constant answer for: heat", caption)
+
+    def test_the_prover_figure_shows_failed_gates_and_every_policy(self):
+        caption = self.captions["fig9_inductive_prover"]["caption"]
+        self.assertIn("Gates passed: G0, G1, G2, G3a, G3b; failed: G4, G5, G6.", caption)
+        self.assertIn("a secondary tier without a gate", caption)
+        self.assertIn("a different resource", caption)
+        svg = ET.parse(self.dir / "a" / "fig9_inductive_prover.svg").getroot()
+        texts = ["".join(e.itertext()) for e in svg.iter(SVG + "text")]
+        self.assertEqual([t for t in texts if t.endswith("failed")], ["G4 failed", "G5 failed", "G6 failed"])
+        self.assertEqual(texts.count("G3b passed"), 5)
+        for name in ("network", "linear model", "frequency and size", "frequency", "goal size", "breadth first", "uniform"):
+            self.assertGreaterEqual(texts.count(name), 2, name)
+        self.assertEqual(len(list(svg.iter(SVG + "polyline"))), 8)
+
+    def test_the_prover_figure_follows_the_result_file(self):
+        changed = self.dir / "results_prover"
+        shutil.copytree(RESULTS, changed)
+        path = changed / "prover_cpu_1m.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["gates"]["G3b"]["passed"] = False
+        data["rates"]["C_defs"]["256"]["neural"]["rate"] = 0.1
+        data["comparisons"]["C_defs"]["256"]["freq_size"].update(difference=-0.02, low=-0.05, high=0.01)
+        path.write_text(json.dumps(data), encoding="utf-8")
+        caption = draw(changed, self.dir / "f")["fig9_inductive_prover"]["caption"]
+        self.assertIn("network 56.2 % and 10.0 %", caption)
+        self.assertIn("Frequency and size at 256 steps: −2.0 points, 97.5 % interval −5.0 to +1.0", caption)
+        self.assertIn("failed: G3b, G4, G5, G6.", caption)
+
+    def test_labels_of_close_curves_are_moved_apart(self):
+        ys = gf.spread([10.0, 11.0, 30.0], 9.5)
+        self.assertTrue(all(b - a >= 9.5 - 1e-6 for a, b in zip(ys, ys[1:])))
+        self.assertAlmostEqual(ys[2], 30.0)
 
     def test_a_missing_result_file_is_an_error(self):
         empty = self.dir / "empty"
