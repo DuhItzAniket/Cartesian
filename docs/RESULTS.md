@@ -603,7 +603,7 @@ At 1 % noise `model_selected` recovers 120 of 120 physics records in the first r
 
 **Reading (negative).** As its first hypothesis the network never wrote a withheld physical law. The 17 records that it recovered are all derivatives. With the rules above, recombination does not beat sparse regression in any run (for 60 against 54, p = 0.26). Two trainings of the same configuration differ by 12 records, so single runs say little.
 
-**Exploratory.** With rules tuned on their own validation records, both composite runs recover 64 of 80 against 54 (p = 0.002 and 0.006). The test records had been scored before with other rules, and the whole gain comes from one structure, the pendulum with a spring (24 against 14 of 40).
+**Exploratory.** With rules tuned on their own validation records, both composite runs recover 64 of 80 against 54 (p = 0.002 and 0.006). The test records had been scored before with other rules, and the whole gain comes from one structure, the pendulum with a spring (24 against 14 of 40). With these rules `model_selected`, which returns a structure written by the network itself, found a withheld physical law for 3 and 1 of the 80 records.
 
 **New families.** For withheld families (Korteweg–de Vries, radial Kepler, lemniscate, derivatives of logarithms) every method that uses the network recovers 0 of 160 records. Sparse regression recovers 75 of the 80 physics records.
 
