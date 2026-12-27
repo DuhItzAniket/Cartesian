@@ -147,6 +147,29 @@ Observed: two runs of `calibrate` with 2 workers and other jobs on the machine (
 
 Change: none. `calibrate` reduces training theories down to 1,000, then steps down to 600, and says so if that is not enough. It has to run on the idle machine of the experiment.
 
+### D13. The network did not learn to use the goal (section 7)
+
+Specified: all weights from N(0, 0.02²), learning rate 1e-3 for the CPU profile. Token embeddings are the sum of token, position, depth, argument index and type.
+
+Observed on the second pilot corpus (400 training theories, 480 steps of 64 states, one seed): with these settings the value output was the same for every goal (standard deviation of the probability of "not solved" at most 0.004 over 128 states, and a loss equal to that of the constant distribution, 1.39). `linear` reaches 1.16 on the same states. Three causes were found, and three changes were made.
+
+| Linear maps | Learning rate | Validation loss | Policy loss | Value loss |
+|---|---|---|---|---|
+| N(0, 0.02²) | 1e-3 | 1.135 | 0.436 | 1.397 |
+| N(0, 1/inputs) | 1e-3 | 1.107 | 0.422 | 1.370 |
+| N(0, 0.02²) | 3e-4 | 1.103 | 0.432 | 1.341 |
+| **N(0, 1/inputs)** | **3e-4** | **1.006** | 0.431 | **1.150** |
+
+- **Initial weights** of linear maps are drawn from N(0, 1/inputs), those of embeddings still from N(0, 0.02²). A map of 128 inputs with weights of size 0.02 shrinks its input by a factor of four.
+- **Learning rate** 3e-4 for the CPU profile as well, which is the value that the specification has for the L4.
+- **The token of the parent** is a fifth part of the embedding, renumbered like the token itself. It is part of the syntax, as the depth and the argument index are, and says nothing about the meaning of a function. The reason is `test_goal_decides`, where the network has to find the definition of the function in the goal under random numbers it has never seen. With the parent, a network of 2 layers makes every choice right after 100 steps for 3 of 3 seeds; without it, after 550 steps for one seed and not within 600 for the other two. On the pilot corpus the parent makes no visible difference (validation loss 1.006 with it, 1.019 without).
+
+Also tried and rejected: dropout with one mask for all tokens of a block. It raised the value loss of a small network from 1.18 to 1.47. The first two rows of the table are pilot runs before and after a return to independent dropout, so they differ in this respect too.
+
+Dropout acts on the embeddings and on the outputs of attention and feed-forward layers, not on the attention weights.
+
+These choices were made on validation data. They are not tuned beyond the values shown, and one seed does not separate differences of a few hundredths.
+
 ## Points the specification leaves open
 
 These fix the interfaces and do not change the method.
@@ -189,6 +212,11 @@ Benchmark and pipeline:
 - **`ind_grind` against the network** in the claim compares 4 s with 256 calls on all C theorems. The report also has the comparison at 4 s on the 100 timed theorems.
 - **Expert rounds** search only training theorems that are still open, with 256 calls and lambda 0.1. The round is repeated from the network of the previous one, trained from new random weights each time.
 - **L4 profile.** Its tiers A and B depend on its own training corpus, so it registers its own tiers and does not share those of the CPU profile.
+- **`encode_state`** takes a `State`, because the encoding needs the actions, the lemmas and the theorem besides the goal. Its random numbers are drawn in two steps: functions, variables and rules are numbered by first occurrence, and a random table then replaces the numbers. Renaming therefore leaves the encoding itself unchanged, not only the distribution.
+- **Reachable functions.** A definition can be folded from right to left although its function is not reachable from the statement. Such a rewrite points to `CLS`. This concerns 438 of 21,525 listed rewrites in the training states of the second pilot, and none of the good ones. No state of that corpus and no statement of the TIP port exceeds the limits of 192 and 128 tokens (at most 184 and 121).
+- **Goal-blind** states keep the positions to which the actions point, and the actions themselves. The number of listed actions and their kinds still say something about the goal.
+- **`forward_calls`** counts states evaluated by the network, not batches.
+- **`train_prover.py`** writes the keys of its training data to the checkpoint; `require_unseen` compares them with any evaluation tiers. The encoded corpus is kept beside the checkpoint and belongs to the hashes of the corpus files.
 
 ## Spikes
 
@@ -199,6 +227,7 @@ Shared machine with 4 cores and other jobs running; the load average stands besi
 | S1 engine | 0.6 ms per call | 0.18 to 0.25 ms wall for the symbolic policies, 0.47 ms for `linear`, load 8 to 9; 234 theorems, 256 calls, listing and scoring included |
 | S2 rendering | 30 golden proofs pass stock Lean | 32 of 32, with the templates of D1 to D3 |
 | S3 yield | 30% proved, 500 skeletons | 270 of 414 proved (65%), all accepted by Lean; 315 skeletons from 148 theories, so the 3,000 theories of the CPU profile are expected to exceed 500 |
+| S4 training | 1 batch of 64 per second | 2.1 per second with 2 threads and 1.3 with one, load 2.6, validation states of the second pilot. At load 7 to 9 one thread made 1.1 per second and two threads 0.4 to 0.5, because they wait for each other |
 | S5 automation | `grind` stops within 1 s of its limit | 14 statements at limits of 0.5, 2 and 4 s: the methods with `grind` overran by at most 33 ms (load average 3) and the watchdog was not needed. `ind_grind` reached its limit in 6 of 42 calls, `grind` alone in none |
 
 CPU time per training theory: 0.15 s for functions and conjectures, 0.22 s for the teacher, 0.27 s for Lean. These values are for the generator before D9; see the next section for the present one.
@@ -226,3 +255,28 @@ Two pilot corpora of 400 training theories, 100 validation theories and small ev
 - **Rendering.** 7,474 steps from searches and random walks on training theories, with lemmas, hypotheses and induction hypotheses, were sent through `render_step` to the proof server: 0 refused. 3,476 come from an earlier corpus with the specified sizes (at least 202 of each kind), 3,998 from seed 6 (at least 255 of each kind).
 - **Final acceptance.** 73 distinct proofs of validation theorems of the earlier corpus and 39 of seed 6, from `size`, `bfs` and `ind_grind`, passed `check_proofs` with leanchecker and `ProofAudit.lean`; the external checkers accepted all 40 and 39 of the sample.
 - **Duration.** Functions and conjectures took 170 s and the teacher with Lean 234 s for 400 theories with 2 workers under load. Scaled linearly this is about 25 minutes for 3,000 theories with 4 workers, against 13 in the specification. It is an estimate for a loaded machine and has to be measured by `calibrate`.
+
+## Pilot training
+
+`train_prover.py` on the second pilot corpus (seed 6, 400 training theories, 11,002 training states), 1,145,864 parameters, 480 steps, one thread, 6 min 30 s at load 1.4 to 3.5. This is a check of the code and not a result: the CPU profile has 7.5 times as many theories and at least 600 steps. No test tier was used.
+
+| 1,517 solved validation states | Policy loss | Top-1 |
+|---|---|---|
+| `freq` | 0.436 | 0.898 |
+| `linear` | 0.409 | 0.901 |
+| network | 0.431 | 0.890 |
+
+**The network does not beat `freq` on these states.** Its loss is lower by 0.005, which is within the change from one checkpoint to the next (0.431 to 0.474), and its first choice is right less often. On the 565 states whose proof has more than one step, both `linear` and the network are behind `freq` in loss (0.76 for `freq` and 0.92 for the network at sizes 2 to 4), while on training states of these sizes the network is far better (0.50). It overfits the 594 training theorems, so more theories are the first thing to expect an improvement from; that is not measured. On states of size 1, 63% of all, there is almost nothing to gain: `freq` ranks a good action first in 99.5% of them.
+
+In the search, on the 200 validation theorems, closed by the engine and not sent to Lean:
+
+| Method | 16 calls | 64 | 128 | 256 |
+|---|---|---|---|---|
+| `freq_size`, best alpha at 256 (0.4) | 0.590 | 0.635 | 0.670 | 0.700 |
+| `linear`, lambda 0.2 | 0.575 | 0.670 | 0.695 | 0.720 |
+| network, lambda 0.2 | 0.500 | 0.650 | 0.695 | 0.720 |
+| network, lambda 0 | 0.510 | 0.630 | 0.685 | 0.705 |
+| network without the goal, lambda 0.1 | 0.490 | 0.620 | 0.635 | 0.675 |
+| network with random weights, lambda 0.1 | 0.285 | 0.455 | 0.520 | 0.550 |
+
+The five values of lambda give 0.705 to 0.720 at 256 calls. The standard error of a rate is 0.03. The network is about as good as `linear` and `freq_size` here. One state costs 2.9 ms on one thread, listing and execution included, against 0.2 to 0.5 ms for the symbolic policies.
