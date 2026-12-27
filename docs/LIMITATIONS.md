@@ -84,7 +84,7 @@ This document lists what Project Cartesian does not show, the assumptions behind
   - Heat, wave and Burgers records have no score, for the reasons above and because the input has no time axis.
   - The four models were scored on four corpora, so their numbers are not a ranking.
   - At most 100 records per type, no noise, and p values without correction for their number. The closed list for functions, curves and derivatives was added after the scores of the network were known; its variant with rounded constants also after its own first scores.
-  - The structure must equal that of the target. A sine and a shifted cosine are one function but two structures, which moves the scores for derivatives by more than 10 records.
+  - The structure must equal that of the target. A sine and a shifted cosine are one function but two structures, which moves the scores for derivatives by several records, in v1 and physics-45m by more than 10.
 - **Domains.** The physical laws have one space dimension and time, or one degree of freedom. Laws with terms outside the generators were not tested.
 - **Decoding.** The structure-level decoder that repairs the heat and wave equations exists in Python only, not in the C++ runtime.
 - **No confidence.** The models always return a well-formed expression and give no calibrated measure of trust.

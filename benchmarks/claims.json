@@ -24636,6 +24636,63 @@
    ]
   },
   {
+   "id": "released.v0.unseen.nearest_of_all.harmonic_oscillator.recovered",
+   "statement": "Laws recovered after refitting, v0, targets that do not occur in training, harmonic oscillator: nearest of all training records, no network",
+   "file": "released_models_heldout.json",
+   "path": "models.v0.results.target_not_in_training.nearest_of_all.by_type.harmonic_oscillator.recovered.count",
+   "generator": "released-heldout",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Synthetic records from the generators of the training corpus, at most 100 per type and group. Unlike nearest_neighbour it is not limited to a sample of 20,000 records. In v0 both search the same 18,000.",
+   "of": "models.v0.results.target_not_in_training.nearest_of_all.by_type.harmonic_oscillator.recovered.n",
+   "value": 66,
+   "total": 81,
+   "ci95": [
+    0.716684,
+    0.884437
+   ]
+  },
+  {
+   "id": "released.v0.unseen.nearest_of_all.anharmonic_oscillator.recovered",
+   "statement": "Laws recovered after refitting, v0, targets that do not occur in training, anharmonic oscillator: nearest of all training records, no network",
+   "file": "released_models_heldout.json",
+   "path": "models.v0.results.target_not_in_training.nearest_of_all.by_type.anharmonic_oscillator.recovered.count",
+   "generator": "released-heldout",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Synthetic records from the generators of the training corpus, at most 100 per type and group. Unlike nearest_neighbour it is not limited to a sample of 20,000 records. In v0 both search the same 18,000.",
+   "of": "models.v0.results.target_not_in_training.nearest_of_all.by_type.anharmonic_oscillator.recovered.n",
+   "value": 79,
+   "total": 92,
+   "ci95": [
+    0.773114,
+    0.915523
+   ]
+  },
+  {
+   "id": "released.v0.unseen.nearest_of_all.nonlinear_pendulum.recovered",
+   "statement": "Laws recovered after refitting, v0, targets that do not occur in training, pendulum: nearest of all training records, no network",
+   "file": "released_models_heldout.json",
+   "path": "models.v0.results.target_not_in_training.nearest_of_all.by_type.nonlinear_pendulum.recovered.count",
+   "generator": "released-heldout",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Synthetic records from the generators of the training corpus, at most 100 per type and group. Unlike nearest_neighbour it is not limited to a sample of 20,000 records. In v0 both search the same 18,000.",
+   "of": "models.v0.results.target_not_in_training.nearest_of_all.by_type.nonlinear_pendulum.recovered.n",
+   "value": 55,
+   "total": 70,
+   "ci95": [
+    0.676088,
+    0.865613
+   ]
+  },
+  {
    "id": "released.v0.unseen.model.explicit_1d.skeleton",
    "statement": "Structure right, whatever becomes of the constants, v0, targets that do not occur in training, explicit_1d: network, first hypothesis",
    "file": "released_models_heldout.json",
@@ -25467,6 +25524,63 @@
    ]
   },
   {
+   "id": "released.v1.unseen.nearest_of_all.harmonic_oscillator.recovered",
+   "statement": "Laws recovered after refitting, v1, targets that do not occur in training, harmonic oscillator: nearest of all training records, no network",
+   "file": "released_models_heldout.json",
+   "path": "models.v1.results.target_not_in_training.nearest_of_all.by_type.harmonic_oscillator.recovered.count",
+   "generator": "released-heldout",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Synthetic records from the generators of the training corpus, at most 100 per type and group. Unlike nearest_neighbour it is not limited to a sample of 20,000 records. In v0 both search the same 18,000.",
+   "of": "models.v1.results.target_not_in_training.nearest_of_all.by_type.harmonic_oscillator.recovered.n",
+   "value": 91,
+   "total": 100,
+   "ci95": [
+    0.837738,
+    0.951927
+   ]
+  },
+  {
+   "id": "released.v1.unseen.nearest_of_all.anharmonic_oscillator.recovered",
+   "statement": "Laws recovered after refitting, v1, targets that do not occur in training, anharmonic oscillator: nearest of all training records, no network",
+   "file": "released_models_heldout.json",
+   "path": "models.v1.results.target_not_in_training.nearest_of_all.by_type.anharmonic_oscillator.recovered.count",
+   "generator": "released-heldout",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Synthetic records from the generators of the training corpus, at most 100 per type and group. Unlike nearest_neighbour it is not limited to a sample of 20,000 records. In v0 both search the same 18,000.",
+   "of": "models.v1.results.target_not_in_training.nearest_of_all.by_type.anharmonic_oscillator.recovered.n",
+   "value": 98,
+   "total": 100,
+   "ci95": [
+    0.929988,
+    0.994498
+   ]
+  },
+  {
+   "id": "released.v1.unseen.nearest_of_all.nonlinear_pendulum.recovered",
+   "statement": "Laws recovered after refitting, v1, targets that do not occur in training, pendulum: nearest of all training records, no network",
+   "file": "released_models_heldout.json",
+   "path": "models.v1.results.target_not_in_training.nearest_of_all.by_type.nonlinear_pendulum.recovered.count",
+   "generator": "released-heldout",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Synthetic records from the generators of the training corpus, at most 100 per type and group. Unlike nearest_neighbour it is not limited to a sample of 20,000 records. In v0 both search the same 18,000.",
+   "of": "models.v1.results.target_not_in_training.nearest_of_all.by_type.nonlinear_pendulum.recovered.n",
+   "value": 88,
+   "total": 100,
+   "ci95": [
+    0.801879,
+    0.930006
+   ]
+  },
+  {
    "id": "released.v1.unseen.model.explicit_1d.skeleton",
    "statement": "Structure right, whatever becomes of the constants, v1, targets that do not occur in training, explicit_1d: network, first hypothesis",
    "file": "released_models_heldout.json",
@@ -26290,6 +26404,63 @@
    ],
    "caveat": "Synthetic records from the generators of the training corpus, at most 100 per type and group. Unlike nearest_neighbour it is not limited to a sample of 20,000 records. In v0 both search the same 18,000. For symbolic_diff a sine and a shifted cosine are one function with two skeletons, of which only one counts; law_agrees counts both.",
    "of": "models.v2.results.target_not_in_training.nearest_of_all.by_type.symbolic_diff.recovered.n",
+   "value": 86,
+   "total": 100,
+   "ci95": [
+    0.778628,
+    0.914737
+   ]
+  },
+  {
+   "id": "released.v2.unseen.nearest_of_all.harmonic_oscillator.recovered",
+   "statement": "Laws recovered after refitting, v2, targets that do not occur in training, harmonic oscillator: nearest of all training records, no network",
+   "file": "released_models_heldout.json",
+   "path": "models.v2.results.target_not_in_training.nearest_of_all.by_type.harmonic_oscillator.recovered.count",
+   "generator": "released-heldout",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Synthetic records from the generators of the training corpus, at most 100 per type and group. Unlike nearest_neighbour it is not limited to a sample of 20,000 records. In v0 both search the same 18,000.",
+   "of": "models.v2.results.target_not_in_training.nearest_of_all.by_type.harmonic_oscillator.recovered.n",
+   "value": 87,
+   "total": 100,
+   "ci95": [
+    0.790196,
+    0.922428
+   ]
+  },
+  {
+   "id": "released.v2.unseen.nearest_of_all.anharmonic_oscillator.recovered",
+   "statement": "Laws recovered after refitting, v2, targets that do not occur in training, anharmonic oscillator: nearest of all training records, no network",
+   "file": "released_models_heldout.json",
+   "path": "models.v2.results.target_not_in_training.nearest_of_all.by_type.anharmonic_oscillator.recovered.count",
+   "generator": "released-heldout",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Synthetic records from the generators of the training corpus, at most 100 per type and group. Unlike nearest_neighbour it is not limited to a sample of 20,000 records. In v0 both search the same 18,000.",
+   "of": "models.v2.results.target_not_in_training.nearest_of_all.by_type.anharmonic_oscillator.recovered.n",
+   "value": 96,
+   "total": 100,
+   "ci95": [
+    0.901629,
+    0.984337
+   ]
+  },
+  {
+   "id": "released.v2.unseen.nearest_of_all.nonlinear_pendulum.recovered",
+   "statement": "Laws recovered after refitting, v2, targets that do not occur in training, pendulum: nearest of all training records, no network",
+   "file": "released_models_heldout.json",
+   "path": "models.v2.results.target_not_in_training.nearest_of_all.by_type.nonlinear_pendulum.recovered.count",
+   "generator": "released-heldout",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Synthetic records from the generators of the training corpus, at most 100 per type and group. Unlike nearest_neighbour it is not limited to a sample of 20,000 records. In v0 both search the same 18,000.",
+   "of": "models.v2.results.target_not_in_training.nearest_of_all.by_type.nonlinear_pendulum.recovered.n",
    "value": 86,
    "total": 100,
    "ci95": [
@@ -27126,6 +27297,63 @@
    "ci95": [
     0.767164,
     0.90694
+   ]
+  },
+  {
+   "id": "released.physics-45m.unseen.nearest_of_all.harmonic_oscillator.recovered",
+   "statement": "Laws recovered after refitting, physics-45m, targets that do not occur in training, harmonic oscillator: nearest of all training records, no network",
+   "file": "released_models_heldout.json",
+   "path": "models.physics-45m.results.target_not_in_training.nearest_of_all.by_type.harmonic_oscillator.recovered.count",
+   "generator": "released-heldout",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Synthetic records from the generators of the training corpus, at most 100 per type and group. Unlike nearest_neighbour it is not limited to a sample of 20,000 records. In v0 both search the same 18,000.",
+   "of": "models.physics-45m.results.target_not_in_training.nearest_of_all.by_type.harmonic_oscillator.recovered.n",
+   "value": 78,
+   "total": 88,
+   "ci95": [
+    0.803314,
+    0.937092
+   ]
+  },
+  {
+   "id": "released.physics-45m.unseen.nearest_of_all.anharmonic_oscillator.recovered",
+   "statement": "Laws recovered after refitting, physics-45m, targets that do not occur in training, anharmonic oscillator: nearest of all training records, no network",
+   "file": "released_models_heldout.json",
+   "path": "models.physics-45m.results.target_not_in_training.nearest_of_all.by_type.anharmonic_oscillator.recovered.count",
+   "generator": "released-heldout",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Synthetic records from the generators of the training corpus, at most 100 per type and group. Unlike nearest_neighbour it is not limited to a sample of 20,000 records. In v0 both search the same 18,000.",
+   "of": "models.physics-45m.results.target_not_in_training.nearest_of_all.by_type.anharmonic_oscillator.recovered.n",
+   "value": 95,
+   "total": 100,
+   "ci95": [
+    0.88825,
+    0.978456
+   ]
+  },
+  {
+   "id": "released.physics-45m.unseen.nearest_of_all.nonlinear_pendulum.recovered",
+   "statement": "Laws recovered after refitting, physics-45m, targets that do not occur in training, pendulum: nearest of all training records, no network",
+   "file": "released_models_heldout.json",
+   "path": "models.physics-45m.results.target_not_in_training.nearest_of_all.by_type.nonlinear_pendulum.recovered.count",
+   "generator": "released-heldout",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Synthetic records from the generators of the training corpus, at most 100 per type and group. Unlike nearest_neighbour it is not limited to a sample of 20,000 records. In v0 both search the same 18,000.",
+   "of": "models.physics-45m.results.target_not_in_training.nearest_of_all.by_type.nonlinear_pendulum.recovered.n",
+   "value": 90,
+   "total": 100,
+   "ci95": [
+    0.825634,
+    0.944771
    ]
   },
   {

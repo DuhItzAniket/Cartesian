@@ -731,7 +731,7 @@ These records do not support a statement about generalisation. The **held-out sc
 
 - The columns belong to different corpora and are not a ranking.
 - v0 is worse than the closed list. The totals of the other models do not differ significantly from it. All structures of these records occur in training.
-- An additional measure, *same law*, counts a refitted function or derivative as right if it reaches R² ≥ 0.999 against the true one, whatever its skeleton. It is needed because a sine and a shifted cosine are one function with two skeletons. By this measure `model_selected` is never ahead of the closed list by more than one record.
+- An additional measure, *same law*, counts a refitted function or derivative as right if it reaches R² ≥ 0.999 against the true one, whatever its skeleton. It is needed because a sine and a shifted cosine are one function with two skeletons. It also accepts a different law that is numerically close to the true one on the interval of the record. By this measure `model_selected` is never ahead of the closed list by more than one record.
 - Heat, wave and Burgers records have only the exact and the skeleton score. A refit is impossible without the time axis, and for wave and most heat records the input does not determine the coefficient.
 
 Tables by type and the paired tests are in [RESULTS.md](RESULTS.md#released-models).
