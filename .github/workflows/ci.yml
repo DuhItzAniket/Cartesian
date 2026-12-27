@@ -228,6 +228,7 @@ jobs:
         run: |
           python3 scripts/check_claims.py --strict-text
           python3 scripts/test_check_claims.py
+          python3 scripts/test_released_models_heldout.py
           python3 scripts/test_check_export.py
           python3 scripts/test_reproduce_paper.py
           python3 scripts/test_generate_figures.py

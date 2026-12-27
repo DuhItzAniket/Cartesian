@@ -38,6 +38,7 @@ The released models v0, v1, v2 and physics-45m were evaluated in a way that supp
 - The released models keep their scores with a clear label. New scores need their weights (`research-ai/notebooks/09_rescore_released_checkpoints.ipynb`).
 - On the small reference model the network adds nothing measurable to the closed list on known structures, and it wrote no withheld physical structure as first answer. See [MODEL_CARDS.md](../../research-ai/MODEL_CARDS.md).
 - "Unseen constants" measures interpolation and must be described so.
+- *Added on 27 December 2026:* the released models were scored again with their weights, on validation records of the old random split whose target does not occur in training. The rules of this record were applied as far as the old split allows: the closed list and the nearest training record stand beside every score, with paired tests. No structure was withheld when these models were trained, so there is no score for new structures. Results are in [RESULTS.md](../RESULTS.md#released-models).
 - The normal form does not recognise every equality, so two equal laws in unrecognised forms could still fall on both sides.
 - Intervals describe the synthetic generator, not measured data.
 - The gate of issue 14 (85 % of ordinary and 80 % of partial differential equations at 1 % noise) is not met by any measured checkpoint.

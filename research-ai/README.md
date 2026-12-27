@@ -27,6 +27,7 @@ Python 3.10 or later. The tokenizer, the data generators, the exporter and the r
 | `train.py`, `metrics_log.py` | Trainer with atomic checkpoints, exact resume, and a check that refuses held-out records; append-only log of every evaluation in `metrics.jsonl` |
 | `checkpoint_io.py` | The only place that reads `.pt` files; it refuses files that contain anything but data |
 | `evaluate.py`, `scoring.py`, `identification.py` | Held-out evaluation, metrics, refinement of constants, baselines |
+| `closed_list.py` | Closed list of training structures for functions, curves and derivatives of the released models; a baseline without a network. Needs NumPy only |
 | `reranking.py` | Beam search over structures; selection by an information criterion; tuning of its rules on validation records |
 | `prereg.py` | Gates written before a training run and judged once afterwards |
 | `structure_search.py` | Enumerative search without a network |
@@ -65,7 +66,13 @@ python3 research-ai/tests/test_native_parity.py --measure --checkpoint VAULT/run
 To score a released checkpoint on its original validation records, which are regenerated from their seeds and compared with published records first:
 
 ```bash
-python3 research-ai/cartesian_ai/evaluate.py --checkpoint best.pt --vault-root VAULT --legacy-preset physics-45m --out report.json
+python3 research-ai/cartesian_ai/evaluate.py --checkpoint best.pt --vault-root VAULT --legacy-preset physics-45m --out report.json --rows-out rows.jsonl
+```
+
+The closed list on the same records, without weights and without PyTorch:
+
+```bash
+python3 research-ai/cartesian_ai/closed_list.py --legacy-preset physics-45m --vault-root VAULT --rows rows.jsonl --out closed.json --rows-out closed_rows.jsonl
 ```
 
 ## Physics corpus v1
@@ -98,14 +105,16 @@ No expression was exact, constants included: <!--claim cpu_model.unseen_constant
 
 ## Released checkpoints
 
-The weights of v0, v1, v2 (35.3 million parameters) and physics-45m (46.3 million) are in the Drive vault, not in git. Their published scores are not held-out scores: <!--claim baseline45m.in_training-->55/66<!--/claim--> records of the physics-45m evaluation were training records. The coefficients of wave records and of nearly all heat records could not be learned from their corpora. See [MODEL_CARDS.md](MODEL_CARDS.md) before using them.
+The weights of v0, v1, v2 (35.3 million parameters) and physics-45m (46.3 million) are in the Drive vault, not in git. Their published scores are not held-out scores: <!--claim baseline45m.in_training-->55/66<!--/claim--> records of the physics-45m evaluation were training records. The coefficients of wave records and of nearly all heat records could not be learned from their corpora.
+
+They were scored again on 27 December 2026, on validation records whose target does not occur in training. With `model_selected`, <!--claim released.v0.unseen.model_selected.overall.recovered-->514/543<!--/claim-->, <!--claim released.v1.unseen.model_selected.overall.recovered-->585/600<!--/claim-->, <!--claim released.v2.unseen.model_selected.overall.recovered-->585/600<!--/claim--> and <!--claim released.physics-45m.unseen.model_selected.overall.recovered-->580/588<!--/claim--> laws are recovered (v0, v1, v2, physics-45m). A closed list of the training structures without a network recovers <!--claim released.v0.unseen.closed_list.overall.recovered-->532<!--/claim-->, <!--claim released.v1.unseen.closed_list.overall.recovered-->577<!--/claim-->, <!--claim released.v2.unseen.closed_list.overall.recovered-->584<!--/claim--> and <!--claim released.physics-45m.unseen.closed_list.overall.recovered-->572<!--/claim-->. The structures of all these records occur in training, and the four sets of records differ, so this is neither a test on new structures nor a ranking. See [MODEL_CARDS.md](MODEL_CARDS.md) before using the models and [docs/RESULTS.md](../docs/RESULTS.md#released-models) for the details.
 
 ## Configurations
 
 | File in `configs/` | Use |
 |---|---|
 | `implicate_v3_cpu_small.yaml`, `implicate_v3_cpu_composite.yaml` | CPU reference runs |
-| `implicate_v3_physics_identifiable.yaml` | 46.3 million parameters on the corrected corpus; **not trained** |
+| `implicate_v3_physics_identifiable.yaml` | 46.3 million parameters on the corrected corpus; training started on 27 December 2026, **no result yet** |
 | `implicate_v0_nano.yaml`, `implicate_v0_l4.yaml`, `implicate_v1_l4_regularized.yaml`, `implicate_v2_l4_disambiguated.yaml`, `implicate_v1_physics_45m.yaml` | earlier configurations; the last four belong to the released checkpoints |
 | `prover_ci.yaml`, `prover_cpu_1m.yaml`, `prover_l4.yaml` | inductive prover: test of the pipeline, CPU experiment, GPU experiment |
 
@@ -117,8 +126,8 @@ The weights of v0, v1, v2 (35.3 million parameters) and physics-45m (46.3 millio
 | `01_train_implicate_nano.ipynb` | small training run on functions and curves |
 | `02` to `06` | historical record of the released runs; they refuse to run unless `LEGACY = True` |
 | `08_l4_inductive_prover.ipynb` | training of the inductive prover on a GPU; **not yet run** |
-| `09_rescore_released_checkpoints.ipynb` | held-out scores of the released checkpoints; needs their weights; **not yet run on them** |
-| `10_l4_physics_identifiable_v3.ipynb` | training on the corrected corpus with gates registered beforehand; tested without a GPU in dry mode, **not yet run** |
+| `09_rescore_released_checkpoints.ipynb` | held-out scores and runtime parity of the released checkpoints; needs their weights; run on 27 December 2026 |
+| `10_l4_physics_identifiable_v3.ipynb` | training on the corrected corpus with gates registered beforehand; started on 27 December 2026, **no result yet** |
 
 ## Inductive prover
 

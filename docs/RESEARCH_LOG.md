@@ -193,7 +193,7 @@ Marked numbers in the new entries come from the ledger `benchmarks/claims.json`.
 - **Question:** Does the runtime compute the trained model?
 - **Method:** Comparison of logits with PyTorch over 1,000 inputs, instead of between two paths of the same program.
 - **Result:** The old runtime ignored the image encoder; differences exceeded 13 for small trained models. After the repair the largest difference is <!--claim runtime.parity.fp32-->1.1e-5<!--/claim--> in FP32 for a model with 321,472 parameters. INT8 differs by up to <!--claim runtime.parity.int8-->0.35<!--/claim--> and misses the gate of 1e-3; an independent implementation of the same quantization shows that this is the approximation and not an error. The old thread pool could run a row twice or not at all. INT8 mode used more memory than FP32, because both copies of the weights stayed in memory.
-- **Open:** The released 35M and 46M weights are on Drive and were not measured. The structure-level search of entry 028 does not exist in the runtime.
+- **Open:** The released 35M and 46M weights are on Drive and were not measured (done in entry 038). The structure-level search of entry 028 does not exist in the runtime.
 - **Decision:** All speed factors are withdrawn. New ones are published only from a single session on an idle machine.
 
 ### Entry 024: Leakage and unidentifiable labels in the training data
@@ -340,6 +340,35 @@ Marked numbers in the new entries come from the ledger `benchmarks/claims.json`.
   2. What are the held-out scores of the four released models (notebook 09)?
   3. Does the prover network do better than the linear model on problems that do not come from the generator?
   4. How do external methods of symbolic regression perform on the same records? None has been run.
+- **Note:** Question 2 is answered in entry 038.
+
+### Entry 038: Held-out scores of the released models
+- **Date:** 2026-12-27
+- **Question:** How many laws do v0, v1, v2 and physics-45m recover on records whose target does not occur in their training data, and is this more than methods without a network recover?
+- **Method:** The owner ran notebooks 00 and 09 on Colab (NVIDIA T4, commit `df25abb`). The original random split was repeated on the original corpora, and at most 100 validation records per type were scored, separately for targets that do and do not occur in training. The rows, one per record and method, were counted again by an independent program without a difference. For functions, curves and derivatives the notebook has no closed list, so one was written afterwards (`closed_list.py`) and run on the same records. Its rule was chosen on 300 new laws before it was run on a scored record. The counts of the network and of the old baselines were known by then.
+- **Result,** laws recovered, targets not in training:
+
+| Method | v0 | v1 | v2 | physics-45m |
+|---|---|---|---|---|
+| network, first hypothesis | <!--claim released.v0.unseen.model.overall.recovered-->465/543<!--/claim--> | <!--claim released.v1.unseen.model.overall.recovered-->580/600<!--/claim--> | <!--claim released.v2.unseen.model.overall.recovered-->580/600<!--/claim--> | <!--claim released.physics-45m.unseen.model.overall.recovered-->567/588<!--/claim--> |
+| network, `model_selected` | <!--claim released.v0.unseen.model_selected.overall.recovered-->514/543<!--/claim--> | <!--claim released.v1.unseen.model_selected.overall.recovered-->585/600<!--/claim--> | <!--claim released.v2.unseen.model_selected.overall.recovered-->585/600<!--/claim--> | <!--claim released.physics-45m.unseen.model_selected.overall.recovered-->580/588<!--/claim--> |
+| closed list, no network | <!--claim released.v0.unseen.closed_list.overall.recovered-->532/543<!--/claim--> | <!--claim released.v1.unseen.closed_list.overall.recovered-->577/600<!--/claim--> | <!--claim released.v2.unseen.closed_list.overall.recovered-->584/600<!--/claim--> | <!--claim released.physics-45m.unseen.closed_list.overall.recovered-->572/588<!--/claim--> |
+| closed list with rounded constants (exploratory) | <!--claim released.v0.unseen.closed_list_constants.overall.recovered-->537/543<!--/claim--> | <!--claim released.v1.unseen.closed_list_constants.overall.recovered-->594/600<!--/claim--> | <!--claim released.v2.unseen.closed_list_constants.overall.recovered-->595/600<!--/claim--> | <!--claim released.physics-45m.unseen.closed_list_constants.overall.recovered-->584/588<!--/claim--> |
+| nearest of all training records | <!--claim released.v0.unseen.nearest_of_all.overall.recovered-->427/543<!--/claim--> | <!--claim released.v1.unseen.nearest_of_all.overall.recovered-->522/600<!--/claim--> | <!--claim released.v2.unseen.nearest_of_all.overall.recovered-->536/600<!--/claim--> | <!--claim released.physics-45m.unseen.nearest_of_all.overall.recovered-->506/588<!--/claim--> |
+
+  - `model_selected` against the closed list: p = <!--claim released.v0.unseen.model_selected.vs_closed_list.overall.p-->1 × 10⁻⁴<!--/claim-->, <!--claim released.v1.unseen.model_selected.vs_closed_list.overall.p-->0.13<!--/claim-->, <!--claim released.v2.unseen.model_selected.vs_closed_list.overall.p-->1<!--/claim-->, <!--claim released.physics-45m.unseen.model_selected.vs_closed_list.overall.p-->0.057<!--/claim--> (exact McNemar test, not corrected). Only v0 differs, and it is worse.
+  - The network leads for derivatives with physics-45m (<!--claim released.physics-45m.unseen.model_selected.symbolic_diff.recovered-->94<!--/claim--> against <!--claim released.physics-45m.unseen.closed_list.symbolic_diff.recovered-->84 of 100<!--/claim-->). The answers of the list agree numerically with the true derivatives (R² ≥ 0.999). Most of its misses are a sine for a shifted cosine, which counts as another structure; in a few, over all four corpora, it merges two sines of neighbouring frequencies into one. With the knowledge that most training constants have two decimals, the list reaches <!--claim released.physics-45m.unseen.closed_list_constants.symbolic_diff.recovered-->99<!--/claim-->.
+  - The first check of the closed list by a second pass found it incomplete in three ways: its rule had been tuned on the generators of the scored records while that of the network had not, the nearest neighbour searched only 20,000 records, and there was no count by numerical agreement beside the one by structure. The missing comparisons were added. They change the reading of single differences and not the conclusion.
+  - The structure of every scored record occurs in training. Exact before refitting: <!--claim released.v0.unseen.model.exact-->4/662<!--/claim-->, <!--claim released.v1.unseen.model.exact-->48/625<!--/claim-->, <!--claim released.v2.unseen.model.exact-->59/602<!--/claim--> and <!--claim released.physics-45m.unseen.model.exact-->22/588<!--/claim-->.
+  - Heat, wave and Burgers records have no recovery score: no time axis, and for wave and most heat records no information about the coefficient (entry 024).
+  - Cartesian-SR-Bench from observations, 16 of 24 problems run: first hypothesis <!--claim released.v0.sr_bench.model-->4<!--/claim-->, <!--claim released.v1.sr_bench.model-->4<!--/claim-->, <!--claim released.v2.sr_bench.model-->5<!--/claim-->, <!--claim released.physics-45m.sr_bench.model-->3<!--/claim-->, `model_selected` <!--claim released.v0.sr_bench.model_selected-->4<!--/claim-->, <!--claim released.v1.sr_bench.model_selected-->6<!--/claim-->, <!--claim released.v2.sr_bench.model_selected-->6<!--/claim-->, <!--claim released.physics-45m.sr_bench.model_selected-->5<!--/claim-->, closed list <!--claim released.v0.sr_bench.closed_list-->6<!--/claim-->, <!--claim released.v1.sr_bench.closed_list-->7<!--/claim-->, <!--claim released.v2.sr_bench.closed_list-->7<!--/claim-->, <!--claim released.physics-45m.sr_bench.closed_list-->7<!--/claim-->.
+  - Runtime on the released weights: largest logit difference <!--claim released.v0.parity.fp32-->5.0 × 10⁻⁵<!--/claim-->, <!--claim released.v1.parity.fp32-->3.4 × 10⁻⁴<!--/claim-->, <!--claim released.v2.parity.fp32-->3.3 × 10⁻⁴<!--/claim-->, <!--claim released.physics-45m.parity.fp32-->1.1 × 10⁻⁴<!--/claim--> in FP32, below the gate of 1e-3; <!--claim released.v0.parity.int8-->0.76<!--/claim-->, <!--claim released.v1.parity.int8-->1.17<!--/claim-->, <!--claim released.v2.parity.int8-->2.41<!--/claim-->, <!--claim released.physics-45m.parity.int8-->1.11<!--/claim--> in INT8.
+- **Reading:** There is no evidence that these networks identify laws better than fitting the 36 or 37 structures of functions, curves and derivatives, and the few Hamiltonians, that occur in training. This repeats entry 029 with models 50 to 70 times larger. The scores of v0.7.0 stay withdrawn; the new ones do not confirm them. The four models were scored on different records and are not ranked.
+- **Decision:** No score of a released model is quoted without the closed list on the same records. Derivatives are quoted with the remark on equal functions. Values from the variant with rounded constants are marked as exploratory.
+
+### Entry 039: Open questions after the scoring of the released models
+- **Date:** 2026-12-27
+- **Open questions:** Questions 1, 3 and 4 of entry 037 remain. The owner started notebook 10 on this day; its verdict will answer question 1.
 
 ---
 
@@ -424,6 +453,7 @@ Recorded on 25 December 2026 from the uploads of the development. On 27 December
   - `paper_v0.7.0/` (`1ky06QN_8K-Flt39T_dJ-xkrIJycztr8x`) $\to$ `cartesian_paper.pdf` (`1WgdFusEoZ1ms_SDtEfHssST03NvjVYMf`, 20 pages, 926.4 KB) & `cartesian_arxiv_v070.tar.gz` (`18yXD43P42Fx_mRgfqUpQNWBufmsEUxuQ`, 288.8 KB)
 - **Benchmarks (`1OR3DrbpUbUUqomzv3BNVBkEjXCCoF2kS`):**
   - `cartesian_sr_bench.json` (`1Mc9LZf1p2yf9ThfvxKamP3tAE3ZYNbZz` — 24 curated problems across 3 tracks, not held out).
+  - `rescored/`, added on 27 December 2026: reports and rows of notebook 09 for `v0`, `v1`, `v2` and `physics-45m` (entry 038).
 
 ---
 
@@ -436,5 +466,5 @@ The table of target venues of v0.7.0 is withdrawn, because it rested on statemen
 | Checked simplification | An e-graph search whose rewrite chains a small Lean checker verifies in exact arithmetic (entry 020) | comparison with existing tools; rules beyond ring identities |
 | Plotting | Subdivision with outward rounding, tested against exactly verified zeros (entry 019) | comparison with existing plotters; a proof for the library functions |
 | Numerical engines | Tape-driven integrators and geodesics with exact references (entries 021, 022) | comparison with established integrators |
-| Neural identification of laws | A negative result with its analysis: leakage, unidentifiable labels, a decoding fault, and a closed-list baseline that equals the network (entries 024 to 030) | external methods on the same records; a larger model on identifiable data |
+| Neural identification of laws | A negative result with its analysis: leakage, unidentifiable labels, a decoding fault, and a closed-list baseline that equals the network (entries 024 to 030 and 038) | external methods on the same records; a larger model on identifiable data |
 | Guided proof search | A preregistered experiment with a mixed result: a small lead per step over simple search policies, no lead over a linear model, none at equal time, and no benefit shown from seeing the goal (entry 036) | a new registered experiment on problems from another source; larger networks; comparison with existing inductive provers |

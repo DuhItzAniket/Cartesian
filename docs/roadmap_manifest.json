@@ -110,12 +110,12 @@
     },
     {
       "title": "M5: Phase 5 — Implicate-v0 Nano (~15M) From-Scratch Equation Discovery",
-      "description": "Phase 5. Partly delivered: generators, leak-free split, trainer, three trained models without held-out scores. Missing: 10M-record corpus, throughput gate, accuracy gates, .safetensors release.",
+      "description": "Phase 5. Partly delivered: generators, leak-free split, trainer, three trained models, scored on held-out records on 27 December 2026 and not better than a closed list of training structures. Missing: 10M-record corpus, symbolic integration, throughput gate, part of the accuracy gates, .safetensors release.",
       "state": "open"
     },
     {
       "title": "M6: Phase 6–7 — Implicate-v1 Physics (~45M) & Implicate-v2 Lean 4 Prover (~65M)",
-      "description": "Phases 6 and 7. The 46M model was trained on data that do not determine all labels; its gates are not met, and the replacement run is prepared but not trained. The prover was redesigned as InductionNet; its registered experiment passed five gates and failed three, and the network is no better than a linear model. The C++ runtime is delivered for .ctsn files.",
+      "description": "Phases 6 and 7. The 46M model was trained on data that do not determine all labels; its gates are not met, and on held-out records it is not better than a closed list of training structures. The replacement run was started on 27 December 2026 and has no result yet. The prover was redesigned as InductionNet; its registered experiment passed five gates and failed three, and the network is no better than a linear model. The C++ runtime is delivered for .ctsn files.",
       "state": "open"
     },
     {
@@ -247,7 +247,7 @@
     },
     {
       "title": "[Phase 5] Implicate-v0 Nano (~15M CartesiaNet-v0): From-Scratch Colab Training, Atomic Drive Checkpoints & Grammar-Constrained Decoding",
-      "body": "## Objective\nTrain a model that maps points and a raster to an expression.\n\n## Deliverables (27 December 2026)\n- delivered: trainer with atomic checkpoints, exact resume and a log of every evaluation (metrics.jsonl); the released models were trained before the log existed\n- delivered: grammar mask, beam search, constant refinement\n- partly delivered: v0, v1 and v2 were trained on corpora with known defects (research-ai/MODEL_CARDS.md)\n- not delivered: .safetensors release; weights exist as .ctsn and .pt\n\n## Gates\n- met: every decoded expression well formed: a property of the mask\n- not met: 85% structures with R^2 of at least 0.999 on held-out functions, and 80% of implicit curves in the first five hypotheses: no held-out score of a released model exists; notebook 09 produces it\n\nEvidence and next steps: `ROADMAP.md`.",
+      "body": "## Objective\nTrain a model that maps points and a raster to an expression.\n\n## Deliverables (27 December 2026)\n- delivered: trainer with atomic checkpoints, exact resume and a log of every evaluation (metrics.jsonl); the released models were trained before the log existed\n- delivered: grammar mask, beam search, constant refinement\n- partly delivered: v0, v1 and v2 were trained on corpora with known defects (research-ai/MODEL_CARDS.md)\n- not delivered: .safetensors release; weights exist as .ctsn and .pt\n\n## Gates\n- met: every decoded expression well formed: a property of the mask\n- partly met: 85% structures with a median R^2 of at least 0.999 on held-out functions: right structure for 96 (v1) and 99 (v2) of 100 functions with new constants in known structures and without noise; v0 misses it with 82. A closed list of the training structures without a network does as well (ledger: released.*)\n- not met: 80% of the 1,000 implicit curves and of sketches in the first five hypotheses: not measured on these sets\n- not met: 92% for derivatives and integrals: integration was not built\n\nEvidence and next steps: `ROADMAP.md`.",
       "labels": ["stage:4", "axis:implicate", "ai-from-scratch"],
       "milestone": "M5: Phase 5 — Implicate-v0 Nano (~15M) From-Scratch Equation Discovery",
       "stage": "Stage IV",
@@ -257,7 +257,7 @@
     },
     {
       "title": "[Phase 6] Implicate-v1 Physics (~45M CartesiaNet-v1): Trajectory/Field-to-PDE & Symbolic Lagrangian Discovery",
-      "body": "## Objective\nRecover PDEs and Hamiltonians from noisy fields and trajectories.\n\n## Deliverables (27 December 2026)\n- partly delivered: physics_data.py: 16 systems with identifiable coefficients; no coupled oscillators, no 5M corpus\n- not delivered: 3D space-time encoder with a spectral branch\n- partly delivered: 46M model trained, but its heat and wave inputs do not determine their coefficients\n- not delivered: pruning by physical dimensions\n- not delivered: reranking by simulation in Applicate; reranking by misfit to the input exists\n- partly delivered: notebook 10 with preregistered gates: prepared, not run\n\n## Gates\n- not met: 85% of mechanical laws and 80% of PDEs, exact, at 1% noise (ledger: physics46m.*.exact_rate, cpu_model.unseen_constants.model.exact)\n- not met: dimensional consistency: not implemented\n\nEvidence and next steps: `ROADMAP.md`.",
+      "body": "## Objective\nRecover PDEs and Hamiltonians from noisy fields and trajectories.\n\n## Deliverables (27 December 2026)\n- partly delivered: physics_data.py: 16 systems with identifiable coefficients; no coupled oscillators, no 5M corpus\n- not delivered: 3D space-time encoder with a spectral branch\n- partly delivered: 46M model trained, but its heat and wave inputs do not determine their coefficients\n- not delivered: pruning by physical dimensions\n- not delivered: reranking by simulation in Applicate; reranking by misfit to the input exists\n- partly delivered: notebook 10 with preregistered gates: started on 27 December 2026, no result yet\n\n## Gates\n- not met: 85% of mechanical laws and 80% of PDEs, exact, at 1% noise (ledger: physics46m.*.exact_rate, cpu_model.unseen_constants.model.exact)\n- not met: dimensional consistency: not implemented\n\nEvidence and next steps: `ROADMAP.md`.",
       "labels": ["stage:4", "axis:implicate", "axis:applicate", "physics", "ai-from-scratch"],
       "milestone": "M6: Phase 6–7 — Implicate-v1 Physics (~45M) & Implicate-v2 Lean 4 Prover (~65M)",
       "stage": "Stage IV",
@@ -277,7 +277,7 @@
     },
     {
       "title": "[Phase 7] Native Implicate Inference Runtime: Export .safetensors to Zero-Dependency Rust/C++23 Inference + Abscissa/Axioma Verification Loop",
-      "body": "## Objective\nRun the models without Python.\n\n## Deliverables (27 December 2026)\n- delivered: C++ runtime with key-value cache, INT8, grammar mask, beam search and image encoder\n- partly delivered: memory-mapped files in the .ctsn format; no .safetensors reader\n- not delivered: fp16\n- not delivered: direct hand-over to Abscissa, Ordinate and Axioma\n\n## Gates\n- partly met: logits within 1e-3 of PyTorch over 1,000 inputs: met in FP32 on small models, not measured on released weights, not met in INT8 (ledger: runtime.parity.*)\n- not met: loading in 250 ms and beam search with 8 hypotheses in 40 ms: not measured\n\nEvidence and next steps: `ROADMAP.md`.",
+      "body": "## Objective\nRun the models without Python.\n\n## Deliverables (27 December 2026)\n- delivered: C++ runtime with key-value cache, INT8, grammar mask, beam search and image encoder\n- partly delivered: memory-mapped files in the .ctsn format; no .safetensors reader\n- not delivered: fp16\n- not delivered: direct hand-over to Abscissa, Ordinate and Axioma\n\n## Gates\n- partly met: logits within 1e-3 of PyTorch over 1,000 inputs: met in FP32 on small models and on the four released ones, not met in INT8 (ledger: runtime.parity.*, released.*.parity.*)\n- not met: loading in 250 ms and beam search with 8 hypotheses in 40 ms: not measured\n\nEvidence and next steps: `ROADMAP.md`.",
       "labels": ["stage:4", "axis:implicate", "axis:abscissa", "ai-from-scratch"],
       "milestone": "M6: Phase 6–7 — Implicate-v1 Physics (~45M) & Implicate-v2 Lean 4 Prover (~65M)",
       "stage": "Stage IV",

@@ -127,6 +127,25 @@ class Figures(unittest.TestCase):
         self.assertIn("80.0 % for the constant answer and 70.0 % for the closest record", caption)
         self.assertIn("does not exceed the constant answer for: heat", caption)
 
+    def test_the_released_models_are_shown_beside_the_closed_list(self):
+        name = "fig6_neural_lm_and_kvcache"
+        self.assertIn("benchmarks/results/released_models_heldout.json", self.captions[name]["sources"])
+        self.assertIn("v0: 465, 514, 532 and 427 of 543", self.captions[name]["caption"])
+        self.assertIn("The structure of every record occurs in training.", self.captions[name]["caption"])
+        texts = ["".join(e.itertext()) for e in ET.parse(self.dir / "a" / f"{name}.svg").getroot().iter(SVG + "text")]
+        for label in ("closed list", "network, selected", "share of records / %, axis from 70"):
+            self.assertIn(label, texts)
+        changed = self.dir / "results_released"
+        shutil.copytree(RESULTS, changed)
+        path = changed / "released_models_heldout.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["models"]["v0"]["results"]["target_not_in_training"]["closed_list"]["overall"]["recovered"].update(count=500)
+        data["models"]["v1"]["skeleton_in_training"]["target_not_in_training"]["overall"]["count"] -= 3
+        path.write_text(json.dumps(data), encoding="utf-8")
+        caption = draw(changed, self.dir / "g")[name]["caption"]
+        self.assertIn("v0: 465, 514, 500 and 427 of 543", caption)
+        self.assertIn("The structure of 3 records does not occur in training.", caption)
+
     def test_the_prover_figure_shows_failed_gates_and_every_policy(self):
         caption = self.captions["fig9_inductive_prover"]["caption"]
         self.assertIn("Gates passed: G0, G1, G2, G3a, G3b; failed: G4, G5, G6.", caption)

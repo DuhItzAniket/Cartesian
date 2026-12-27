@@ -29,9 +29,9 @@ Numbers in this file come from the ledger [benchmarks/claims.json](benchmarks/cl
 | 2 | Plotting, direct manipulation, Studio | partly delivered | GPU renderer; a Studio plot computed by Ordinate |
 | 3 | Mechanics, PDEs, quantum propagation | partly delivered | 3D equations other than heat; time-dependent potentials; the 40 GB data set |
 | 4 | Four-dimensional geometry and relativity | partly delivered | the 12 GB data set; proofs for general metrics |
-| 5 | Equation discovery from curves | partly delivered | 10M-record corpus; held-out scores of the released models; accuracy gates |
+| 5 | Equation discovery from curves | partly delivered | 10M-record corpus; symbolic integration; accuracy gates, met in part |
 | 6 | Discovery of physical laws | partly delivered, no gate met | a model trained on data that determine the coefficients; all accuracy gates |
-| 7 | Prover and native runtime | partly delivered; prover gates G4 to G6 failed | larger prover networks; runtime checks on released weights |
+| 7 | Prover and native runtime | partly delivered; prover gates G4 to G6 failed | larger prover networks; INT8 accuracy; loading and decoding times |
 | 8 | Benchmarks and packaging | partly delivered | external baselines; a build without Python; macOS and Windows |
 
 The tracker shows 17 of the 18 issues as closed. For issues 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 16, 17 and 18 at least one deliverable or gate below is not reached or still open. They were closed too early. Issue 10 was closed with one gate that is missed as written. Issue 15 is open. Seven of the eight milestones are closed too, although only phase 0 is complete.
@@ -166,9 +166,9 @@ Gate: `scripts/verify_all.sh` exits with 0. **Met** for all builds and test suit
 | No target shared by training and the external test sets | not met | one of the 24 targets of the project's own SR set occurs in the training set of the CPU model. The sets of 1,000 curves and 30 Feynman formulas were not compared with the corpora |
 | 25,000 records per second | not met | <!--claim export.sharded.num_samples-->100,000<!--/claim--> records in ten files took <!--claim export.sharded.time-->11 s<!--/claim-->, about 9,000 per second; 50,000 records in one file were written at about 17,000 per second |
 | Every decoded expression well formed | met | <!--claim grammar.masked_valid-->100%<!--/claim-->, a property of the mask; it holds for random logits too |
-| 85% structures recovered on held-out functions, and a median R^2 of at least 0.999 after constant refinement | not met | no released model has a held-out score |
-| 80% of the 1,000 implicit curves and of sketches in the first five hypotheses | not met | not measured |
-| 92% for derivatives and integrals | not met | not measured; integration was not built |
+| 85% structures recovered on held-out functions, and a median R^2 of at least 0.999 after constant refinement | partly met | v1, v2 and physics-45m have the right structure as first hypothesis for <!--claim released.v1.unseen.model.explicit_1d.skeleton-->96<!--/claim-->, <!--claim released.v2.unseen.model.explicit_1d.skeleton-->99<!--/claim--> and <!--claim released.physics-45m.unseen.model.explicit_1d.skeleton-->95<!--/claim--> of 100 functions whose target does not occur in training, v0 for <!--claim released.v0.unseen.model.explicit_1d.skeleton-->82<!--/claim-->. The refitted function reaches R^2 of 0.999 in <!--claim released.v0.unseen.model.explicit_1d.law_agrees-->65<!--/claim-->, <!--claim released.v1.unseen.model.explicit_1d.law_agrees-->98<!--/claim-->, <!--claim released.v2.unseen.model.explicit_1d.law_agrees-->100<!--/claim--> and <!--claim released.physics-45m.unseen.model.explicit_1d.law_agrees-->96<!--/claim--> of 100, so the median does as well. Restrictions: the data have no noise, which the plan asked for, and every structure occurs in training. A closed list without a network recovers <!--claim released.v2.unseen.closed_list.explicit_1d.recovered-->98<!--/claim--> to <!--claim released.v0.unseen.closed_list.explicit_1d.recovered-->100<!--/claim-->, so meeting the threshold is no evidence for the network ([docs/RESULTS.md](docs/RESULTS.md#released-models)) |
+| 80% of the 1,000 implicit curves and of sketches in the first five hypotheses | not met | not measured on these sets. On held-out curves of the training generator the released models recover <!--claim released.v0.unseen.model_selected.implicit_2d.recovered-->98<!--/claim-->, <!--claim released.v1.unseen.model_selected.implicit_2d.recovered-->100<!--/claim-->, <!--claim released.v2.unseen.model_selected.implicit_2d.recovered-->100<!--/claim--> and <!--claim released.physics-45m.unseen.model_selected.implicit_2d.recovered-->100<!--/claim--> of 100 by selection among five hypotheses, the closed list <!--claim released.v0.unseen.closed_list.implicit_2d.recovered-->99<!--/claim--> to <!--claim released.v1.unseen.closed_list.implicit_2d.recovered-->100<!--/claim-->. This does not decide the gate |
+| 92% for derivatives and integrals | not met | integration was not built. For derivatives the refitted first hypothesis equals the true function numerically (R^2 of at least 0.999) in <!--claim released.v0.unseen.model.symbolic_diff.law_agrees-->88<!--/claim-->, <!--claim released.v1.unseen.model.symbolic_diff.law_agrees-->99<!--/claim-->, <!--claim released.v2.unseen.model.symbolic_diff.law_agrees-->99<!--/claim--> and <!--claim released.physics-45m.unseen.model.symbolic_diff.law_agrees-->100<!--/claim--> of 100 records, and the closed list in all; the check by Abscissa and Axioma that the plan names was not made |
 | Beam search with 8 hypotheses in 40 ms | not met | not measured. With 3 hypotheses the runtime of v0.7.0 needed <!--claim runtime.v2.int8.beam3_tn-->498 ms<!--/claim--> on four threads |
 
 ## Phase 6: discovery of physical laws (issue 14)
@@ -180,11 +180,11 @@ Gate: `scripts/verify_all.sh` exits with 0. **Met** for all builds and test suit
 | 3D space-time encoder with a spectral branch | not delivered | the model reads 64 points and one 64x64 raster, as v0 does |
 | Pruning by physical dimensions | not delivered | |
 | Reranking by simulation in Applicate | not delivered | `reranking.py` ranks hypotheses by their misfit to the input instead |
-| Training run on identifiable data | prepared, not run | `research-ai/notebooks/10_l4_physics_identifiable_v3.ipynb`, seven preregistered gates |
+| Training run on identifiable data | started by the owner on 27 December 2026, no result yet | `research-ai/notebooks/10_l4_physics_identifiable_v3.ipynb`, seven preregistered gates |
 
 | Gate | State | Evidence |
 |---|---|---|
-| 85% of mechanical laws and 80% of PDEs at 1% noise, exact, on unseen parameters | not met | The published evaluation of the 46M model has <!--claim physics46m.pde_heat.exact_rate-->0%<!--/claim--> exact matches on each of the six physical systems, and <!--claim baseline45m.in_training-->55 of 66<!--/claim--> scored records belong to its training data |
+| 85% of mechanical laws and 80% of PDEs at 1% noise, exact, on unseen parameters | not met | The published evaluation of the 46M model has <!--claim physics46m.pde_heat.exact_rate-->0%<!--/claim--> exact matches on each of the six physical systems, and <!--claim baseline45m.in_training-->55 of 66<!--/claim--> scored records belong to its training data. On held-out records it is exact before refitting for <!--claim released.physics-45m.unseen.model.harmonic_oscillator.exact-->2 of 88<!--/claim--> harmonic oscillators, <!--claim released.physics-45m.unseen.model.anharmonic_oscillator.exact-->0 of 100<!--/claim--> anharmonic ones and <!--claim released.physics-45m.unseen.model.nonlinear_pendulum.exact-->0 of 100<!--/claim--> pendulums. After refitting it recovers all harmonic and anharmonic oscillators and pendulums, and so does a closed list without a network. Its corpus has no noise, and its heat, wave and Burgers records cannot be scored, so these scores do not meet the gate |
 | Every accepted law dimensionally consistent | not met | not implemented |
 
 **What is known from small models.** Four models with <!--claim cpu_model.parameters-->672,576<!--/claim--> parameters were trained on a CPU to test the method. None of them predicts all constants of a law exactly, which is what the gates ask for. A record counts as *recovered* if the structure is right and the constants are right after a least-squares fit. On laws with known structure and new constants, a corrected beam search recovers most records. A baseline that fits every structure of the training set, without a network, does equally well (<!--claim cpu_ref.small.constants.closed_list.physics-->461<!--/claim--> against <!--claim cpu_ref.small.constants.selected.physics-->459 of 480<!--/claim-->; at 1% noise both recover all <!--claim cpu_ref.small.constants.selected.noise_1pct-->120<!--/claim-->). A withheld physical law was never the first hypothesis of the network, while sparse regression without a network recovers <!--claim cpu_ref.small.structures.library.physics-->54 of 80<!--/claim-->. Details are in [research-ai/MODEL_CARDS.md](research-ai/MODEL_CARDS.md) and in entries 028 to 030 of [docs/RESEARCH_LOG.md](docs/RESEARCH_LOG.md).
@@ -239,8 +239,8 @@ The accuracy gates of issue 15 were never tested with a model and are not met: 9
 
 | Gate | State | Evidence |
 |---|---|---|
-| Logits within 1e-3 of PyTorch over 1,000 inputs | met in FP32 for small models only | <!--claim runtime.parity.fp32-->1.1e-5<!--/claim--> with 321,472 parameters. The released weights were not measured; notebook 09 does it |
-| The same in INT8 | not met | <!--claim runtime.parity.int8-->0.35<!--/claim-->; caused by the approximation |
+| Logits within 1e-3 of PyTorch over 1,000 inputs | met in FP32 | <!--claim runtime.parity.fp32-->1.1e-5<!--/claim--> with 321,472 parameters; <!--claim released.v0.parity.fp32-->5.0e-5<!--/claim-->, <!--claim released.v1.parity.fp32-->3.4e-4<!--/claim-->, <!--claim released.v2.parity.fp32-->3.3e-4<!--/claim--> and <!--claim released.physics-45m.parity.fp32-->1.1e-4<!--/claim--> on the released weights of v0, v1, v2 and physics-45m |
+| The same in INT8 | not met | <!--claim runtime.parity.int8-->0.35<!--/claim--> on the small model, <!--claim released.v0.parity.int8-->0.76<!--/claim-->, <!--claim released.v1.parity.int8-->1.17<!--/claim-->, <!--claim released.v2.parity.int8-->2.41<!--/claim--> and <!--claim released.physics-45m.parity.int8-->1.11<!--/claim--> on the released weights; caused by the approximation |
 | Loading in 250 ms, beam search with 8 hypotheses in 40 ms | not met | not measured |
 
 ## Phase 8: benchmarks and packaging (issues 17, 18)
@@ -259,7 +259,7 @@ The accuracy gates of issue 15 were never tested with a model and are not met: 9
 | Gate | State | Evidence |
 |---|---|---|
 | Published tables reproduced within 0.5% by one command | partly met | `scripts/reproduce_paper.sh --with-models` writes and compares every result file except those of the GPU runs, of four reference trainings and of the registered prover experiment. Rounding errors, times and the scores of the retrained network have rules of their own ([docs/REPRODUCIBILITY.md](docs/REPRODUCIBILITY.md#3-reproduce-the-published-results)) |
-| Every score linked to a commit and a training run | partly met | `benchmarks/results/PROVENANCE.json` covers 16 result files, and `prover_cpu_1m.json` contains its own record. The files of the GPU runs and of the four reference trainings have none |
+| Every score linked to a commit and a training run | partly met | `benchmarks/results/PROVENANCE.json` covers 16 result files, and `prover_cpu_1m.json` contains its own record. `released_models_heldout.json` holds the commit of the evaluation and the SHA-256 of the four checkpoints. The older files of the GPU runs and those of the four reference trainings have no such record |
 | Archive below 120 MB | met | <!--claim bundle.v070.bytes-->2,416,565<!--/claim--> bytes for v0.7.0, without model weights |
 | No Python dependency at run time | not met | the Studio server needs Python 3.10 or later |
 | Sketch, equation, proof check, plot and simulation in 1.5 s on a laptop | not met | the chain was not built and not measured |
@@ -270,16 +270,15 @@ The accuracy gates of issue 15 were never tested with a model and are not met: 9
 
 Durations are estimates, not measurements.
 
-The notebooks clone `main`, so steps 1 to 3 use what has been merged there.
+The notebooks clone `main`, so steps 1 and 2 use what has been merged there. The scoring of the released checkpoints with notebook 09, formerly the first step, was done on 27 December 2026.
 
-1. **Score the released checkpoints** with notebook 09, after a test of the environment with notebook 00. This gives the first held-out scores of v0, v1, v2 and physics-45m and the parity of the C++ runtime on real weights. It needs the Drive vault, and no training.
-2. **Train on identifiable data** with notebook 10, main arm first. About 160 minutes on an L4 per arm. If gate G6 of that notebook fails, results on known structures are not evidence for the network.
-3. **Train the larger provers** with notebook 08. The linear model has to stay in the comparison: the CPU experiment gives no reason to expect that the network beats it on theorems of the generator.
-4. **Test the prover on external problems in a new registered experiment.** The question, whether the network does better than the linear model on problems that do not come from the generator, was raised by a secondary tier. The 70 ported problems have now been searched, so a confirmation needs further problems, a single primary comparison, and a number of problems that can show a difference of the expected size.
-5. **Port the structure-level beam** and the selection rule to `train.py` and the C++ runtime, so that native decoding stops adding spurious terms.
-6. **Compare with external methods** on the same records, for example PySR, an implementation of SINDy and a public symbolic-regression benchmark. A journal paper on Implicate needs this; at present all baselines are the project's own.
-7. **Prepare the paper.** Check every reference against its original, build the PDF, and state the limits of each claim.
-8. **Engineering that no claim depends on:** trigonometric rules in Lean and Rust together, an Ordinate endpoint for the Studio, a `.safetensors` reader, a GPU renderer, builds for macOS and Windows.
+1. **Finish the training on identifiable data** with notebook 10, main arm first. The owner started it on 27 December 2026. About 160 minutes on an L4 per arm. If gate G6 of that notebook fails, results on known structures are not evidence for the network. The scores of the released models give no reason to expect that size alone changes this. Until its verdict is written, no file that this notebook uses may change its behaviour (`prereg.py`, `reranking.py`, `evaluate.py`, `scoring.py`).
+2. **Train the larger provers** with notebook 08. The linear model has to stay in the comparison: the CPU experiment gives no reason to expect that the network beats it on theorems of the generator.
+3. **Test the prover on external problems in a new registered experiment.** The question, whether the network does better than the linear model on problems that do not come from the generator, was raised by a secondary tier. The 70 ported problems have now been searched, so a confirmation needs further problems, a single primary comparison, and a number of problems that can show a difference of the expected size.
+4. **Port the structure-level beam** and the selection rule to `train.py` and the C++ runtime, so that native decoding stops adding spurious terms.
+5. **Compare with external methods** on the same records, for example PySR, an implementation of SINDy and a public symbolic-regression benchmark. A journal paper on Implicate needs this; at present all baselines are the project's own.
+6. **Prepare the paper.** Check every reference against its original, build the PDF, and state the limits of each claim.
+7. **Engineering that no claim depends on:** trigonometric rules in Lean and Rust together, an Ordinate endpoint for the Studio, a `.safetensors` reader, a GPU renderer, builds for macOS and Windows.
 
 The data sets of 12 to 85 GB in the original plan are dropped until an experiment needs them. No present experiment does.
 

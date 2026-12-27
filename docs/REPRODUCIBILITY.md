@@ -198,14 +198,34 @@ git diff --stat
 
 | Result | Reason |
 |---|---|
-| Training and evaluation of v0, v1, v2 and physics-45m (`l4_*.json` except the baselines) | need a GPU and weights that are not in the repository. They were measured on an NVIDIA L4 on 2026-12-25 with earlier code |
+| Training and published evaluation of v0, v1, v2 and physics-45m (`l4_*.json` except the baselines) | need a GPU and weights that are not in the repository. They were measured on an NVIDIA L4 on 2026-12-25 with earlier code |
 | Refinement reports of these models (`l4_*_neural_lm_ablation.json`) | the present program scores withheld records only and gives other numbers by design |
-| Runtime measurements on the released weights, `wave15_mt_int8_workstation_bench.json` and the runtime part of `wave12_implicate_rt_prover_bench.json` | need the weights; they were written by an earlier runtime that ignored the image input |
+| Held-out scores and runtime parity of the released models (`released_models_heldout.json`) | the network part needs the weights, which are private in the Drive vault. The baselines can be repeated without them, see below |
+| Older runtime measurements on the released weights, `wave15_mt_int8_workstation_bench.json` and the runtime part of `wave12_implicate_rt_prover_bench.json` | need the weights; they were written by an earlier runtime that ignored the image input |
 | The four trainings behind the comparison with a closed list (`implicate_cpu_reference.json`) | `reproduce_paper.sh --with-models` repeats only the first configuration and scores it without the tuned decoding rules. The commands are in the ledger under the generator `cpu-reference`; about 11 minutes or more per training on one core, evaluation in addition. The weights are not published, and new weights can change counts by a few records, or by 12 of 80 in the worst case seen |
 | The registered prover experiment (`prover_cpu_1m.json`) | its test is run once by design, see [section 11](#11-inductive-prover). The corpus and the test theorems can be rebuilt and compared with the registered hashes; the weights are not published |
 | Times of v0.7.0 | the machine was not recorded |
 
 The corpora of the released models can be regenerated. `research-ai/cartesian_ai/evaluate.py` does so, checks them against published records, and scores validation records only. This needs NumPy, PyTorch and the weights.
+
+**Held-out scores of the released models.** The published file was made in three steps. `PRESET` is `v0`, `v1`, `v2` or `physics-45m`.
+
+```bash
+# 1. Network, first baselines and runtime parity: notebook 09 on Colab, commit df25abb, NVIDIA T4,
+#    32 to 41 minutes per model. It writes implicate_PRESET.json and implicate_PRESET_rows.jsonl.
+
+# 2. Closed list and nearest of all training records: NumPy only, no weights and no GPU
+python3 research-ai/cartesian_ai/closed_list.py --legacy-preset PRESET --vault-root VAULT --tune --per-type 100 --out CLOSED/PRESET_tuning.json
+python3 research-ai/cartesian_ai/closed_list.py --legacy-preset PRESET --vault-root VAULT --per-type 100 --rows REPORTS/implicate_PRESET_rows.jsonl \
+    --sr-bench benchmarks/cartesian_sr_bench.json --out CLOSED/PRESET.json --rows-out CLOSED/PRESET_rows.jsonl
+
+# 3. One result file for all four models, standard library only
+python3 scripts/released_models_heldout.py --reports REPORTS --closed CLOSED --out OUT.json
+```
+
+- Step 2 generates the corpus from its seed if `VAULT` does not hold it, and stops if the records, their laws or the two old baselines differ from the rows of the notebook. Without `--rows` it scores the same records alone.
+- Step 3 counts every number again from the rows, compares the counts with the reports of the notebook and stops at a difference. The result file holds the SHA-256 of all inputs and of the checkpoints.
+- The reports and rows of the notebook are in the vault ([DRIVE_VAULT.md](DRIVE_VAULT.md)), not in git, and the vault is private. Without them only step 2 can be repeated, without `--rows`.
 
 ## 10. Notebooks for Google Colab
 
@@ -213,12 +233,12 @@ They are in `research-ai/notebooks/`. Data and checkpoints go to a Google Drive 
 
 | Notebook | Purpose | Status |
 |---|---|---|
-| `00_cartesian_colab_bootstrap.ipynb` | checks the environment; start here | run in dry mode only |
+| `00_cartesian_colab_bootstrap.ipynb` | checks the environment; start here | run on Colab on 27 December 2026 (T4) without an error |
 | `01_train_implicate_nano.ipynb` | training of the 11.3-million-parameter configuration on mathematics; a demonstration | no published result |
 | `02` to `06` | training of the released models (`02`: an earlier demonstration on physics) | historical records with known defects; they refuse to run unless `LEGACY = True` |
 | `08_l4_inductive_prover.ipynb` | GPU profile of the inductive prover | not run |
-| `09_rescore_released_checkpoints.ipynb` | held-out scores and runtime parity of the released weights | needs the weights on Drive; run in dry mode only |
-| `10_l4_physics_identifiable_v3.ipynb` | training of the 46.3-million-parameter configuration with registered gates | run in dry mode only; the model is not trained |
+| `09_rescore_released_checkpoints.ipynb` | held-out scores and runtime parity of the released weights | run on Colab on 27 December 2026 (T4, commit `df25abb`); results in [RESULTS.md](RESULTS.md#released-models). Needs the weights on Drive |
+| `10_l4_physics_identifiable_v3.ipynb` | training of the 46.3-million-parameter configuration with registered gates | started on Colab by the owner on 27 December 2026; no result yet |
 
 1. Open notebook 00, choose a GPU runtime for training, and run all cells.
 2. The notebooks clone the default branch of the repository, so changes must be merged there first.
