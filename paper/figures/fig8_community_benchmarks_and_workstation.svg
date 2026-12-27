@@ -205,8 +205,31 @@
 <circle cx="457.66" cy="88.00" r="2" fill="#1c5cb8" stroke="#1c5cb8" stroke-width="1.1"/>
 <text x="236.00" y="144.00" font-size="9" fill="#1a1a1a" font-weight="bold">c</text>
 <text x="247.00" y="144.00" font-size="8" fill="#1a1a1a">Feynman formulas found without the structure</text>
-<rect x="290.00" y="154.00" width="206.00" height="40.00" fill="#f6f6f6" stroke="#e3e3e3" stroke-width="0.8"/>
-<text x="393.00" y="164.00" font-size="7" fill="#555555" text-anchor="middle">Structure search</text>
-<text x="393.00" y="174.00" font-size="7" fill="#555555" text-anchor="middle" font-style="italic">not in this set of result files;</text>
-<text x="393.00" y="184.00" font-size="7" fill="#555555" text-anchor="middle" font-style="italic">written by scripts/reproduce_paper.sh</text>
+<text x="285.00" y="162.40" font-size="7" fill="#1a1a1a" text-anchor="end">no noise</text>
+<line x1="290.00" y1="160.00" x2="496.00" y2="160.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<text x="285.00" y="174.40" font-size="7" fill="#1a1a1a" text-anchor="end">1 % noise</text>
+<line x1="290.00" y1="172.00" x2="496.00" y2="172.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<line x1="290.00" y1="154.00" x2="290.00" y2="178.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<line x1="290.00" y1="178.00" x2="290.00" y2="180.50" stroke="#8c8c8c" stroke-width="0.7"/>
+<text x="290.00" y="188.00" font-size="7" fill="#555555" text-anchor="middle">0</text>
+<line x1="358.67" y1="154.00" x2="358.67" y2="178.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<line x1="358.67" y1="178.00" x2="358.67" y2="180.50" stroke="#8c8c8c" stroke-width="0.7"/>
+<text x="358.67" y="188.00" font-size="7" fill="#555555" text-anchor="middle">10</text>
+<line x1="427.33" y1="154.00" x2="427.33" y2="178.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<line x1="427.33" y1="178.00" x2="427.33" y2="180.50" stroke="#8c8c8c" stroke-width="0.7"/>
+<text x="427.33" y="188.00" font-size="7" fill="#555555" text-anchor="middle">20</text>
+<line x1="496.00" y1="154.00" x2="496.00" y2="178.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<line x1="496.00" y1="178.00" x2="496.00" y2="180.50" stroke="#8c8c8c" stroke-width="0.7"/>
+<text x="496.00" y="188.00" font-size="7" fill="#555555" text-anchor="middle">30</text>
+<text x="393.00" y="199.00" font-size="7.5" fill="#1a1a1a" text-anchor="middle">formulas, of 30</text>
+<line x1="290.00" y1="178.00" x2="496.00" y2="178.00" stroke="#8c8c8c" stroke-width="0.7"/>
+<line x1="290.00" y1="154.00" x2="290.00" y2="178.00" stroke="#8c8c8c" stroke-width="0.7"/>
+<rect x="290.00" y="156.80" width="192.27" height="6.40" fill="#ffffff" stroke="#1c5cb8" stroke-width="0.8"/>
+<line x1="452.07" y1="160.00" x2="492.19" y2="160.00" stroke="#1a1a1a" stroke-width="0.9"/>
+<line x1="452.07" y1="158.00" x2="452.07" y2="162.00" stroke="#1a1a1a" stroke-width="0.9"/>
+<line x1="492.19" y1="158.00" x2="492.19" y2="162.00" stroke="#1a1a1a" stroke-width="0.9"/>
+<rect x="290.00" y="168.80" width="171.67" height="6.40" fill="#ffffff" stroke="#1c5cb8" stroke-width="0.8"/>
+<line x1="426.86" y1="172.00" x2="480.89" y2="172.00" stroke="#1a1a1a" stroke-width="0.9"/>
+<line x1="426.86" y1="170.00" x2="426.86" y2="174.00" stroke="#1a1a1a" stroke-width="0.9"/>
+<line x1="480.89" y1="170.00" x2="480.89" y2="174.00" stroke="#1a1a1a" stroke-width="0.9"/>
 </svg>

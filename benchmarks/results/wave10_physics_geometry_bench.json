@@ -5,9 +5,16 @@
     "tesseract_euler_chi_4d": 0,
     "cell16_f_vector": [8, 24, 32, 16],
     "cell16_euler_chi_4d": 0,
-    "so4_6plane_max_norm_drift_tesseract": 8.881784197e-16,
-    "so4_6plane_max_norm_drift_16cell": 4.4408920985e-16,
-    "five_slices_total_us": 183.655,
+    "single_6plane_rotation_max_norm_sq_error_tesseract": 8.881784197e-16,
+    "single_6plane_rotation_max_norm_sq_error_16cell": 4.4408920985e-16,
+    "rotor4_composition": {
+      "compositions": 10000,
+      "sequences": 20,
+      "max_norm_sq_error": 1.11022302463e-15,
+      "max_orthogonality_error": 8.82974249272e-16,
+      "max_norm_sq_error_successive_6plane_rotations": 3.29736238314e-14
+    },
+    "five_slices_total_us": 83.273,
     "slices": {
       "tesseract_w0_cube": {
         "vertices": 8,
@@ -73,8 +80,8 @@
         "steps": 64,
         "l2_error": 0.000124215099971,
         "linf_error": 0.000248430199942,
-        "elapsed_ms": 0.015608,
-        "million_cell_updates_per_sec": 922.603792927
+        "elapsed_ms": 0.011278,
+        "million_cell_updates_per_sec": 1276.82213158
       },
       {
         "N": 32,
@@ -83,8 +90,8 @@
         "steps": 256,
         "l2_error": 3.09903603328e-05,
         "linf_error": 6.19807206683e-05,
-        "elapsed_ms": 0.263576,
-        "million_cell_updates_per_sec": 933.377849273
+        "elapsed_ms": 0.145519,
+        "million_cell_updates_per_sec": 1690.61084807
       },
       {
         "N": 64,
@@ -93,8 +100,8 @@
         "steps": 1024,
         "l2_error": 7.74362828309e-06,
         "linf_error": 1.54872565761e-05,
-        "elapsed_ms": 4.252298,
-        "million_cell_updates_per_sec": 955.778734228
+        "elapsed_ms": 2.720582,
+        "million_cell_updates_per_sec": 1493.89211573
       }
     ]
   },
@@ -111,7 +118,7 @@
     "v_max": 0.354313370124,
     "v_mean": 0.160514811591,
     "v_std": 0.108069975425,
-    "elapsed_ms": 55.347614,
-    "million_cell_updates_per_sec": 148.00999371
+    "elapsed_ms": 31.342079,
+    "million_cell_updates_per_sec": 261.373854619
   }
 }

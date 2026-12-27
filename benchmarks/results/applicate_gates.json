@@ -1,0 +1,35 @@
+{
+  "benchmark_suite": "cartesian_applicate_phase3_gates",
+  "throughput": {
+    "gate_instr_per_sec": 2.5e8,
+    "rows": [
+      {"tape": "henon_heiles_potential (arithmetic only)", "instructions": 15, "scalar_instr_per_sec": 554913294.798, "batch8_instr_per_sec": 3183020574.62, "checksum_finite": true},
+      {"tape": "kepler_potential (sqrt, div)", "instructions": 9, "scalar_instr_per_sec": 432168207.97, "batch8_instr_per_sec": 1326458280.11, "checksum_finite": true},
+      {"tape": "double_pendulum_hamiltonian (4 trigonometric)", "instructions": 31, "scalar_instr_per_sec": 470753001.636, "batch8_instr_per_sec": 1148242838.31, "checksum_finite": true}
+    ]
+  },
+  "energy_drift_1e6_steps_dt_1e-3": {
+    "gate": 1e-10,
+    "energy_sampled_every": 64,
+    "rows": [
+      {"system": "pendulum q0=1.5 p0=0.25", "method": "yoshida4", "max_rel_energy_drift": 4.06517683511e-13, "meets_gate": true},
+      {"system": "kepler e=0.1", "method": "yoshida4", "max_rel_energy_drift": 2.31814567542e-13, "meets_gate": true},
+      {"system": "kepler e=0.3", "method": "yoshida4", "max_rel_energy_drift": 1.18238752123e-12, "meets_gate": true},
+      {"system": "kepler e=0.6", "method": "yoshida4", "max_rel_energy_drift": 4.15801837406e-11, "meets_gate": true},
+      {"system": "henon_heiles E=1/12", "method": "yoshida4", "max_rel_energy_drift": 3.03257419176e-13, "meets_gate": true},
+      {"system": "double_pendulum theta=(2,2.5) g=9.81", "method": "gauss_legendre4", "max_rel_energy_drift": 1.65041637674e-09, "meets_gate": false},
+      {"system": "double_pendulum theta=(2,2.5) g=9.81", "method": "gauss_legendre6", "max_rel_energy_drift": 2.3700987453e-13, "meets_gate": true}
+    ]
+  },
+  "ssfm_norm_error_50000_steps": {
+    "gate": 1e-12,
+    "rows": [
+      {"n": 64, "dt": 0.01, "g": 0, "max_abs_norm_minus_1": 4.61852778244e-14, "meets_gate": true},
+      {"n": 256, "dt": 0.01, "g": 0, "max_abs_norm_minus_1": 2.6645352591e-14, "meets_gate": true},
+      {"n": 1024, "dt": 0.01, "g": 0, "max_abs_norm_minus_1": 1.12132525487e-14, "meets_gate": true},
+      {"n": 64, "dt": 0.01, "g": 1, "max_abs_norm_minus_1": 2.5202062659e-14, "meets_gate": true},
+      {"n": 256, "dt": 0.00349705685505, "g": 1, "max_abs_norm_minus_1": 3.33066907388e-14, "meets_gate": true},
+      {"n": 1024, "dt": 0.00021856605344, "g": 1, "max_abs_norm_minus_1": 1.31006316906e-14, "meets_gate": true}
+    ]
+  }
+}

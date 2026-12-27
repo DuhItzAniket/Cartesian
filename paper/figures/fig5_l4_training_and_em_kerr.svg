@@ -48,6 +48,10 @@
 <text x="243.00" y="14.00" font-size="8" fill="#1a1a1a">46M physics model: token overlap and exact matches</text>
 <circle cx="243.00" cy="24.40" r="2.7" fill="#1c5cb8" stroke="#1c5cb8" stroke-width="1.1"/>
 <text x="253.00" y="27.00" font-size="7" fill="#1a1a1a">model</text>
+<polygon points="285.67,20.89 289.18,24.40 285.67,27.91 282.16,24.40" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<text x="295.67" y="27.00" font-size="7" fill="#1a1a1a">one constant answer per system</text>
+<polygon points="412.76,21.16 415.87,26.83 409.66,26.83" fill="#ffffff" stroke="#0a8f6a" stroke-width="1.1"/>
+<text x="422.76" y="27.00" font-size="7" fill="#1a1a1a">nearest record</text>
 <text x="307.00" y="68.40" font-size="7" fill="#1a1a1a" text-anchor="end">harmonic oscillator</text>
 <line x1="312.00" y1="66.00" x2="416.00" y2="66.00" stroke="#e3e3e3" stroke-width="0.5"/>
 <text x="307.00" y="84.40" font-size="7" fill="#1a1a1a" text-anchor="end">pendulum</text>
@@ -84,24 +88,62 @@
 <text x="364.00" y="223.00" font-size="7.5" fill="#1a1a1a" text-anchor="middle">token overlap / %</text>
 <line x1="312.00" y1="202.00" x2="416.00" y2="202.00" stroke="#8c8c8c" stroke-width="0.7"/>
 <line x1="312.00" y1="58.00" x2="312.00" y2="202.00" stroke="#8c8c8c" stroke-width="0.7"/>
-<text x="446.00" y="43.00" font-size="7" fill="#1a1a1a" text-anchor="middle">exact matches</text>
-<text x="446.00" y="53.00" font-size="7" fill="#555555" text-anchor="middle">model</text>
+<text x="461.00" y="43.00" font-size="7" fill="#1a1a1a" text-anchor="middle">exact matches</text>
+<text x="433.00" y="53.00" font-size="7" fill="#555555" text-anchor="middle">model</text>
+<text x="461.00" y="53.00" font-size="7" fill="#555555" text-anchor="middle">constant</text>
+<text x="490.00" y="53.00" font-size="7" fill="#555555" text-anchor="middle">nearest</text>
+<polygon points="404.60,62.76 407.71,68.43 401.50,68.43" fill="#ffffff" stroke="#0a8f6a" stroke-width="1.1"/>
+<polygon points="404.45,61.58 408.87,66.00 404.45,70.42 400.03,66.00" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
 <circle cx="410.22" cy="66.00" r="2.2" fill="#1c5cb8" stroke="#1c5cb8" stroke-width="1.1"/>
-<text x="446.00" y="68.40" font-size="7" fill="#1a1a1a" text-anchor="middle">0/8</text>
+<text x="433.00" y="68.40" font-size="7" fill="#1a1a1a" text-anchor="middle">0/8</text>
+<text x="461.00" y="68.40" font-size="7" fill="#1a1a1a" text-anchor="middle">0/8</text>
+<text x="490.00" y="68.40" font-size="7" fill="#1a1a1a" text-anchor="middle">0/8</text>
+<polygon points="406.90,78.76 410.00,84.43 403.79,84.43" fill="#ffffff" stroke="#0a8f6a" stroke-width="1.1"/>
+<polygon points="404.30,77.58 408.72,82.00 404.30,86.42 399.88,82.00" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
 <circle cx="410.14" cy="82.00" r="2.2" fill="#1c5cb8" stroke="#1c5cb8" stroke-width="1.1"/>
-<text x="446.00" y="84.40" font-size="7" fill="#1a1a1a" text-anchor="middle">0/8</text>
+<text x="433.00" y="84.40" font-size="7" fill="#1a1a1a" text-anchor="middle">0/8</text>
+<text x="461.00" y="84.40" font-size="7" fill="#1a1a1a" text-anchor="middle">0/8</text>
+<text x="490.00" y="84.40" font-size="7" fill="#1a1a1a" text-anchor="middle">3/8</text>
+<polygon points="398.66,94.76 401.77,100.43 395.56,100.43" fill="#ffffff" stroke="#0a8f6a" stroke-width="1.1"/>
+<polygon points="398.18,93.58 402.60,98.00 398.18,102.42 393.76,98.00" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
 <circle cx="403.97" cy="98.00" r="2.2" fill="#1c5cb8" stroke="#1c5cb8" stroke-width="1.1"/>
-<text x="446.00" y="100.40" font-size="7" fill="#1a1a1a" text-anchor="middle">0/8</text>
+<text x="433.00" y="100.40" font-size="7" fill="#1a1a1a" text-anchor="middle">0/8</text>
+<text x="461.00" y="100.40" font-size="7" fill="#1a1a1a" text-anchor="middle">0/8</text>
+<text x="490.00" y="100.40" font-size="7" fill="#1a1a1a" text-anchor="middle">2/8</text>
+<polygon points="404.62,110.76 407.73,116.43 401.52,116.43" fill="#ffffff" stroke="#0a8f6a" stroke-width="1.1"/>
+<polygon points="403.00,109.58 407.42,114.00 403.00,118.42 398.58,114.00" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
 <circle cx="407.88" cy="114.00" r="2.2" fill="#1c5cb8" stroke="#1c5cb8" stroke-width="1.1"/>
-<text x="446.00" y="116.40" font-size="7" fill="#1a1a1a" text-anchor="middle">0/8</text>
+<text x="433.00" y="116.40" font-size="7" fill="#1a1a1a" text-anchor="middle">0/8</text>
+<text x="461.00" y="116.40" font-size="7" fill="#1a1a1a" text-anchor="middle">0/8</text>
+<text x="490.00" y="116.40" font-size="7" fill="#1a1a1a" text-anchor="middle">1/8</text>
+<polygon points="401.81,126.76 404.92,132.43 398.71,132.43" fill="#ffffff" stroke="#0a8f6a" stroke-width="1.1"/>
+<polygon points="398.27,125.58 402.69,130.00 398.27,134.42 393.85,130.00" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
 <circle cx="397.09" cy="130.00" r="2.2" fill="#1c5cb8" stroke="#1c5cb8" stroke-width="1.1"/>
-<text x="446.00" y="132.40" font-size="7" fill="#1a1a1a" text-anchor="middle">0/8</text>
+<text x="433.00" y="132.40" font-size="7" fill="#1a1a1a" text-anchor="middle">0/8</text>
+<text x="461.00" y="132.40" font-size="7" fill="#1a1a1a" text-anchor="middle">0/8</text>
+<text x="490.00" y="132.40" font-size="7" fill="#1a1a1a" text-anchor="middle">3/8</text>
+<polygon points="394.73,142.76 397.84,148.43 391.63,148.43" fill="#ffffff" stroke="#0a8f6a" stroke-width="1.1"/>
+<polygon points="394.73,141.58 399.15,146.00 394.73,150.42 390.31,146.00" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
 <circle cx="391.19" cy="146.00" r="2.2" fill="#1c5cb8" stroke="#1c5cb8" stroke-width="1.1"/>
-<text x="446.00" y="148.40" font-size="7" fill="#1a1a1a" text-anchor="middle">0/8</text>
+<text x="433.00" y="148.40" font-size="7" fill="#1a1a1a" text-anchor="middle">0/8</text>
+<text x="461.00" y="148.40" font-size="7" fill="#1a1a1a" text-anchor="middle">0/8</text>
+<text x="490.00" y="148.40" font-size="7" fill="#1a1a1a" text-anchor="middle">1/8</text>
+<polygon points="376.00,158.76 379.11,164.43 372.90,164.43" fill="#ffffff" stroke="#0a8f6a" stroke-width="1.1"/>
+<polygon points="333.99,157.58 338.41,162.00 333.99,166.42 329.57,162.00" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
 <circle cx="412.00" cy="162.00" r="2.2" fill="#1c5cb8" stroke="#1c5cb8" stroke-width="1.1"/>
-<text x="446.00" y="164.40" font-size="7" fill="#1a1a1a" text-anchor="middle">2/6</text>
+<text x="433.00" y="164.40" font-size="7" fill="#1a1a1a" text-anchor="middle">2/6</text>
+<text x="461.00" y="164.40" font-size="7" fill="#1a1a1a" text-anchor="middle">0/6</text>
+<text x="490.00" y="164.40" font-size="7" fill="#1a1a1a" text-anchor="middle">1/6</text>
+<polygon points="381.79,174.76 384.90,180.43 378.69,180.43" fill="#ffffff" stroke="#0a8f6a" stroke-width="1.1"/>
+<polygon points="333.10,173.58 337.52,178.00 333.10,182.42 328.68,178.00" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
 <circle cx="391.71" cy="178.00" r="2.2" fill="#1c5cb8" stroke="#1c5cb8" stroke-width="1.1"/>
-<text x="446.00" y="180.40" font-size="7" fill="#1a1a1a" text-anchor="middle">0/6</text>
+<text x="433.00" y="180.40" font-size="7" fill="#1a1a1a" text-anchor="middle">0/6</text>
+<text x="461.00" y="180.40" font-size="7" fill="#1a1a1a" text-anchor="middle">0/6</text>
+<text x="490.00" y="180.40" font-size="7" fill="#1a1a1a" text-anchor="middle">0/6</text>
+<polygon points="368.41,190.76 371.51,196.43 365.30,196.43" fill="#ffffff" stroke="#0a8f6a" stroke-width="1.1"/>
+<polygon points="329.19,189.58 333.61,194.00 329.19,198.42 324.77,194.00" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
 <circle cx="389.31" cy="194.00" r="2.2" fill="#1c5cb8" stroke="#1c5cb8" stroke-width="1.1"/>
-<text x="446.00" y="196.40" font-size="7" fill="#1a1a1a" text-anchor="middle">1/6</text>
+<text x="433.00" y="196.40" font-size="7" fill="#1a1a1a" text-anchor="middle">1/6</text>
+<text x="461.00" y="196.40" font-size="7" fill="#1a1a1a" text-anchor="middle">0/6</text>
+<text x="490.00" y="196.40" font-size="7" fill="#1a1a1a" text-anchor="middle">2/6</text>
 </svg>

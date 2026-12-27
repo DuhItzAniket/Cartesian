@@ -1,0 +1,627 @@
+{
+  "benchmark_name": "Feynman-30: Structure Search by Enumeration",
+  "evaluation_type": "structure_search_from_observations",
+  "structure_given": false,
+  "neural_model": null,
+  "num_points_per_equation": 64,
+  "max_size": 6,
+  "max_prefactor_size": 5,
+  "criterion": "with its constants refitted, the returned structure reproduces 256 fresh noise-free points from a widened domain to 1e-6 relative RMS",
+  "caveat": "the candidate family was designed with these formulas in view",
+  "clean_0pct": {
+    "noise_level": 0.0,
+    "num_equations": 30,
+    "found_count": 28,
+    "found_rate_pct": 93.33,
+    "equations": [
+      {
+        "feynman_id": "I.12.1",
+        "name": "Coulomb friction",
+        "truth": "c0 * x",
+        "found": true,
+        "expression": "(0.35 * x)",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.13.4",
+        "name": "Kinetic energy",
+        "truth": "0.5 * m * x^2",
+        "found": true,
+        "expression": "(m * (0.5 * (x)^2))",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.14.3",
+        "name": "Gravitational potential energy",
+        "truth": "c0 * m * x",
+        "found": true,
+        "expression": "(m * (9.81 * x))",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.14.4",
+        "name": "Hooke elastic potential",
+        "truth": "0.5 * k * x^2",
+        "found": true,
+        "expression": "(k * (0.5 * (x)^2))",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.18.12",
+        "name": "Mechanical torque",
+        "truth": "c0 * x * y * sin(z)",
+        "found": true,
+        "expression": "(x * (1 * (sin(z) * y)))",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.39.1",
+        "name": "Monatomic ideal gas internal energy",
+        "truth": "1.5 * x * y",
+        "found": true,
+        "expression": "(x * (1.5 * y))",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.12.2",
+        "name": "Coulomb electrostatic force",
+        "truth": "c0 * q * x / y^2",
+        "found": true,
+        "expression": "(q * (2.25 * (x / (y)^2)))",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.12.4",
+        "name": "Point-charge electric field",
+        "truth": "c0 * q / x^2",
+        "found": true,
+        "expression": "(3.18 * (q / (x)^2))",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.12.5",
+        "name": "Electric force on charge",
+        "truth": "c0 * q * x",
+        "found": true,
+        "expression": "(q * (1.25 * x))",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.25.13",
+        "name": "Capacitor voltage",
+        "truth": "c0 * q / k",
+        "found": true,
+        "expression": "(1 * (q / k))",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "II.3.24",
+        "name": "Isotropic radiant flux",
+        "truth": "c0 * x / y^2",
+        "found": true,
+        "expression": "(0.07958 * (x / (y)^2))",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "II.8.31",
+        "name": "Electric field energy density",
+        "truth": "0.5 * c0 * x^2",
+        "found": true,
+        "expression": "(0.4427 * (x)^2)",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.9.18",
+        "name": "Newtonian gravitation",
+        "truth": "c0 * m * x / y^2",
+        "found": true,
+        "expression": "(m * (6.674 * (x / (y)^2)))",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.15.3x",
+        "name": "Lorentz position transform",
+        "truth": "(x - y * t) / sqrt(1 - y^2 / c0^2)",
+        "found": true,
+        "expression": "((x - (y * t)) * (1 / sqrt((1 + (-0.1111 * (y)^2)))))",
+        "grammar_valid": true,
+        "num_constants": 2,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.15.10",
+        "name": "Relativistic momentum",
+        "truth": "m * x / sqrt(1 - x^2 / c0^2)",
+        "found": true,
+        "expression": "(m * (1 / sqrt((-0.1111 + (1 * ((1 / x))^2)))))",
+        "grammar_valid": true,
+        "num_constants": 2,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.16.6",
+        "name": "Relativistic velocity addition",
+        "truth": "(x + y) / (1 + x * y / c0^2)",
+        "found": true,
+        "expression": "((x + y) * (1 / (1 + (0.1111 * (x * y)))))",
+        "grammar_valid": true,
+        "num_constants": 2,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.48.20",
+        "name": "Relativistic total energy",
+        "truth": "m * c0^2 / sqrt(1 - x^2 / c0^2)",
+        "found": true,
+        "expression": "(m * (1 / sqrt((0.01235 + (-0.001372 * (x)^2)))))",
+        "grammar_valid": true,
+        "num_constants": 2,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "II.11.3",
+        "name": "Driven oscillator amplitude",
+        "truth": "c0 * x / (k^2 - y^2)",
+        "found": true,
+        "expression": "(x * (1 / (0.5714 * ((k)^2 - (y)^2))))",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.6.2a",
+        "name": "Standard Gaussian density",
+        "truth": "c0 * exp(-c1 * x^2)",
+        "found": true,
+        "expression": "exp((-0.9189 + (-0.5 * (x)^2)))",
+        "grammar_valid": true,
+        "num_constants": 2,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.6.2",
+        "name": "Scaled Gaussian density",
+        "truth": "c0 * exp(-c1 * (x / k)^2) / k",
+        "found": true,
+        "expression": "((1 / k) * exp((-0.9189 + (-0.5 * ((x / k))^2))))",
+        "grammar_valid": true,
+        "num_constants": 2,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.40.1",
+        "name": "Barometric pressure law",
+        "truth": "c0 * exp(-c1 * x / y)",
+        "found": true,
+        "expression": "exp((0.01292 + (-1.45 * (x / y))))",
+        "grammar_valid": true,
+        "num_constants": 2,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.43.16",
+        "name": "Ion drift velocity",
+        "truth": "c0 * x * y / z",
+        "found": true,
+        "expression": "(x * (0.85 * (y / z)))",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.43.43",
+        "name": "Ideal gas thermal conductivity",
+        "truth": "c0 * x / (y - 1)",
+        "found": true,
+        "expression": "(1.38 * (x / (y - 1)))",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.47.23",
+        "name": "Acoustic sound speed",
+        "truth": "sqrt(c0 * x / y)",
+        "found": true,
+        "expression": "(1.183 * sqrt((x / y)))",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.27.6",
+        "name": "Thin lens imaging law",
+        "truth": "1 / (1 / x + c0 / y)",
+        "found": true,
+        "expression": "(1 / ((1 / x) + (1.5 * (1 / y))))",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.29.4",
+        "name": "Dispersion wave number",
+        "truth": "c0 * x / y",
+        "found": true,
+        "expression": "(2 * (x / y))",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.29.16",
+        "name": "Two-wave interference amplitude",
+        "truth": "sqrt(x^2 + y^2 + c0 * x * y * cos(z))",
+        "found": true,
+        "expression": "sqrt((((x)^2 + (y)^2) + (2 * ((x * y) * cos(z)))))",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.30.3",
+        "name": "Coherent harmonic intensity",
+        "truth": "c0 * sin(c1 * x)^2",
+        "found": false,
+        "expression": "((x)^2 * exp((1.498 + (-0.2456 * (exp(x) * x)))))",
+        "grammar_valid": true,
+        "num_constants": 2,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.32.5",
+        "name": "Larmor dipole radiation power",
+        "truth": "c0 * q^2 * x^2",
+        "found": true,
+        "expression": "(0.667 * ((q * x))^2)",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.34.14",
+        "name": "Relativistic Doppler shift",
+        "truth": "x * (1 + y / c0) / sqrt(1 - y^2 / c0^2)",
+        "found": false,
+        "expression": "(x * (1 / sqrt((-1.74 + (3.88 * sqrt((1 / (y + 2))))))))",
+        "grammar_valid": true,
+        "num_constants": 2,
+        "checked_points": 256
+      }
+    ]
+  },
+  "noisy_1pct": {
+    "noise_level": 0.01,
+    "num_equations": 30,
+    "found_count": 25,
+    "found_rate_pct": 83.33,
+    "equations": [
+      {
+        "feynman_id": "I.12.1",
+        "name": "Coulomb friction",
+        "truth": "c0 * x",
+        "found": true,
+        "expression": "(0.3503 * x)",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.13.4",
+        "name": "Kinetic energy",
+        "truth": "0.5 * m * x^2",
+        "found": true,
+        "expression": "((x)^2 * (0.4996 * m))",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.14.3",
+        "name": "Gravitational potential energy",
+        "truth": "c0 * m * x",
+        "found": true,
+        "expression": "(m * (9.825 * x))",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.14.4",
+        "name": "Hooke elastic potential",
+        "truth": "0.5 * k * x^2",
+        "found": true,
+        "expression": "(k * (0.5 * (x)^2))",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.18.12",
+        "name": "Mechanical torque",
+        "truth": "c0 * x * y * sin(z)",
+        "found": true,
+        "expression": "(x * (1 * (sin(z) * y)))",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.39.1",
+        "name": "Monatomic ideal gas internal energy",
+        "truth": "1.5 * x * y",
+        "found": true,
+        "expression": "(x * (1.501 * y))",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.12.2",
+        "name": "Coulomb electrostatic force",
+        "truth": "c0 * q * x / y^2",
+        "found": true,
+        "expression": "(2.251 * (q / ((y)^2 / x)))",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.12.4",
+        "name": "Point-charge electric field",
+        "truth": "c0 * q / x^2",
+        "found": true,
+        "expression": "(3.176 * (q / (x)^2))",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.12.5",
+        "name": "Electric force on charge",
+        "truth": "c0 * q * x",
+        "found": true,
+        "expression": "(x * (1.251 * q))",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.25.13",
+        "name": "Capacitor voltage",
+        "truth": "c0 * q / k",
+        "found": true,
+        "expression": "(1.001 * (q / k))",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "II.3.24",
+        "name": "Isotropic radiant flux",
+        "truth": "c0 * x / y^2",
+        "found": true,
+        "expression": "(0.07948 * (x / (y)^2))",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "II.8.31",
+        "name": "Electric field energy density",
+        "truth": "0.5 * c0 * x^2",
+        "found": true,
+        "expression": "(0.4431 * (x)^2)",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.9.18",
+        "name": "Newtonian gravitation",
+        "truth": "c0 * m * x / y^2",
+        "found": true,
+        "expression": "((x / (y)^2) * (6.671 * m))",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.15.3x",
+        "name": "Lorentz position transform",
+        "truth": "(x - y * t) / sqrt(1 - y^2 / c0^2)",
+        "found": false,
+        "expression": "((x - (y * t)) * exp((0.06115 * (y)^2)))",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.15.10",
+        "name": "Relativistic momentum",
+        "truth": "m * x / sqrt(1 - x^2 / c0^2)",
+        "found": false,
+        "expression": "((m * x) * exp((0.00364 * (((x + 1))^2)^2)))",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.16.6",
+        "name": "Relativistic velocity addition",
+        "truth": "(x + y) / (1 + x * y / c0^2)",
+        "found": true,
+        "expression": "((x + y) * (1 / (1.001 + (0.1119 * (x * y)))))",
+        "grammar_valid": true,
+        "num_constants": 2,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.48.20",
+        "name": "Relativistic total energy",
+        "truth": "m * c0^2 / sqrt(1 - x^2 / c0^2)",
+        "found": false,
+        "expression": "(m * (8.339 + (-0.6882 * (x - exp(x)))))",
+        "grammar_valid": true,
+        "num_constants": 2,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "II.11.3",
+        "name": "Driven oscillator amplitude",
+        "truth": "c0 * x / (k^2 - y^2)",
+        "found": true,
+        "expression": "(x * (1 / (0.571 * ((k)^2 - (y)^2))))",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.6.2a",
+        "name": "Standard Gaussian density",
+        "truth": "c0 * exp(-c1 * x^2)",
+        "found": true,
+        "expression": "exp((-0.9187 + (-0.5002 * (x)^2)))",
+        "grammar_valid": true,
+        "num_constants": 2,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.6.2",
+        "name": "Scaled Gaussian density",
+        "truth": "c0 * exp(-c1 * (x / k)^2) / k",
+        "found": true,
+        "expression": "((2 / k) * exp((-1.613 + (-0.4976 * ((x / k))^2))))",
+        "grammar_valid": true,
+        "num_constants": 2,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.40.1",
+        "name": "Barometric pressure law",
+        "truth": "c0 * exp(-c1 * x / y)",
+        "found": true,
+        "expression": "exp((0.0138 + (-1.449 * (x / y))))",
+        "grammar_valid": true,
+        "num_constants": 2,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.43.16",
+        "name": "Ion drift velocity",
+        "truth": "c0 * x * y / z",
+        "found": true,
+        "expression": "((y / z) * (0.8491 * x))",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.43.43",
+        "name": "Ideal gas thermal conductivity",
+        "truth": "c0 * x / (y - 1)",
+        "found": true,
+        "expression": "(1.381 * (x / (y - 1)))",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.47.23",
+        "name": "Acoustic sound speed",
+        "truth": "sqrt(c0 * x / y)",
+        "found": true,
+        "expression": "sqrt((1.399 * (x / y)))",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.27.6",
+        "name": "Thin lens imaging law",
+        "truth": "1 / (1 / x + c0 / y)",
+        "found": true,
+        "expression": "(1 / ((1 / x) + (1.501 * (1 / y))))",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.29.4",
+        "name": "Dispersion wave number",
+        "truth": "c0 * x / y",
+        "found": true,
+        "expression": "(2 * (x / y))",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.29.16",
+        "name": "Two-wave interference amplitude",
+        "truth": "sqrt(x^2 + y^2 + c0 * x * y * cos(z))",
+        "found": true,
+        "expression": "sqrt((((x)^2 + (y)^2) + (2.022 * ((x * y) * cos(z)))))",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.30.3",
+        "name": "Coherent harmonic intensity",
+        "truth": "c0 * sin(c1 * x)^2",
+        "found": false,
+        "expression": "((x)^2 * exp((1.494 + (-0.2456 * (exp(x) * x)))))",
+        "grammar_valid": true,
+        "num_constants": 2,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.32.5",
+        "name": "Larmor dipole radiation power",
+        "truth": "c0 * q^2 * x^2",
+        "found": true,
+        "expression": "(0.6678 * ((q * x))^2)",
+        "grammar_valid": true,
+        "num_constants": 1,
+        "checked_points": 256
+      },
+      {
+        "feynman_id": "I.34.14",
+        "name": "Relativistic Doppler shift",
+        "truth": "x * (1 + y / c0) / sqrt(1 - y^2 / c0^2)",
+        "found": false,
+        "expression": "(x * (0.8695 + (0.1448 * (exp(y) + y))))",
+        "grammar_valid": true,
+        "num_constants": 2,
+        "checked_points": 256
+      }
+    ]
+  }
+}

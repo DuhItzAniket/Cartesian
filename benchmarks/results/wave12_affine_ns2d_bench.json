@@ -1,19 +1,5 @@
 {
-  "benchmark_suite": "cartesian_wave12_affine_ns2d_and_lean_symplectic",
-  "axioma_lean4_wave12": {
-    "verified_rewrite_rules": 28,
-    "new_rewrite_rules_added": ["neg_add_dist", "neg_sub_flip", "sq_neg", "mul_neg_l", "mul_neg_r", "diff_squares"],
-    "symplectic_module": "Axioma/Symplectic.lean",
-    "symplectic_theorems": [
-      "det2_id", "det2_mul", "det2_mul_one", "applyMat2_mul",
-      "applyMat2_symplecticForm", "unit_det_preserves_omega",
-      "driftMat_det_one", "kickMat_det_one", "driftMat_preserves_omega", "kickMat_preserves_omega",
-      "stageMat_det_one", "composeStages_det_one", "composeStages_preserves_omega",
-      "yoshida4Mat_det_one", "yoshida4Mat_preserves_omega", "yoshida_n_steps_preserves_omega"
-    ],
-    "lake_jobs": 38,
-    "sorry_count": 0
-  },
+  "benchmark_suite": "cartesian_wave12_affine_ns2d",
   "navier_stokes_2d_taylor_green": {
     "domain": "[0, 2*pi)^2",
     "viscosity": 0.05,
@@ -34,9 +20,9 @@
         "enstrophy_num": 0.410413477106,
         "enstrophy_exact": 0.409365376539,
         "enstrophy_rel_err": 0.00256030584599,
-        "max_divergence": 3.33066907388e-16,
-        "elapsed_ms": 11.336145,
-        "million_cell_updates_per_sec": 2.25826328086
+        "max_divergence": 2.22044604925e-16,
+        "elapsed_ms": 1.901447,
+        "million_cell_updates_per_sec": 13.4634307451
       },
       {
         "N": 32,
@@ -45,10 +31,10 @@
         "linf_error": 0.000580751940692,
         "enstrophy_num": 0.409628161741,
         "enstrophy_exact": 0.409365376539,
-        "enstrophy_rel_err": 0.000641933141956,
-        "max_divergence": 5.55111512313e-16,
-        "elapsed_ms": 47.111486,
-        "million_cell_updates_per_sec": 2.17356760939
+        "enstrophy_rel_err": 0.000641933141957,
+        "max_divergence": 4.4408920985e-16,
+        "elapsed_ms": 8.224569,
+        "million_cell_updates_per_sec": 12.4505004457
       },
       {
         "N": 64,
@@ -58,11 +44,19 @@
         "enstrophy_num": 0.409431120367,
         "enstrophy_exact": 0.409365376539,
         "enstrophy_rel_err": 0.000160599386863,
-        "max_divergence": 1.05471187339e-15,
-        "elapsed_ms": 218.170135,
-        "million_cell_updates_per_sec": 1.87743386601
+        "max_divergence": 1.27675647832e-15,
+        "elapsed_ms": 42.926091,
+        "million_cell_updates_per_sec": 9.54198228765
       }
     ]
+  },
+  "navier_stokes_2d_manufactured_active_advection": {
+    "scheme": "Arakawa Jacobian, second-order finite differences, RK4",
+    "viscosity": 0.02, "final_time": 1, "dt": 0.01,
+    "N": [32, 64, 128],
+    "l2_error": [0.0316797546148, 0.00798957791087, 0.00200162520811],
+    "empirical_order": [1.98736996788, 1.99694742386],
+    "l2_error_with_advection_deleted": [0.6874320251, 0.686397504102, 0.686136883635]
   },
   "affine_arithmetic_ablation": {
   "box_width_ablation": [
@@ -72,14 +66,16 @@
       "naive_ia_width": 2.000000000000,
       "egraph_ia_width": 2.000000000000,
       "affine_width": 0.250000000000,
+      "combined_width": 0.250000000000,
       "affine_vs_naive_reduction_pct": 87.500000
     },
     {
       "name": "binomial_cancellation",
       "expr": "(x - 1)^2 - x^2 + 2 * x",
       "naive_ia_width": 28.000000000000,
-      "egraph_ia_width": 28.000000000000,
+      "egraph_ia_width": 0.000000000000,
       "affine_width": 12.500000000000,
+      "combined_width": 12.500000000000,
       "affine_vs_naive_reduction_pct": 55.357143
     },
     {
@@ -88,22 +84,25 @@
       "naive_ia_width": 0.462400000000,
       "egraph_ia_width": 0.462400000000,
       "affine_width": 0.771281250000,
+      "combined_width": 0.462400000000,
       "affine_vs_naive_reduction_pct": -66.799578
     },
     {
       "name": "logistic_sum_2d",
       "expr": "x * (1 - x) + y * (1 - y)",
       "naive_ia_width": 2.000000000000,
-      "egraph_ia_width": 2.000000000000,
+      "egraph_ia_width": 4.000000000000,
       "affine_width": 0.500000000000,
+      "combined_width": 0.500000000000,
       "affine_vs_naive_reduction_pct": 75.000000
     },
     {
       "name": "wilkinson_correlated_cubic",
       "expr": "x * (x - 1) * (x - 2) - (x^3 - 3 * x^2)",
       "naive_ia_width": 8.080000000000,
-      "egraph_ia_width": 8.080000000000,
+      "egraph_ia_width": 10.240000000000,
       "affine_width": 3.950000000000,
+      "combined_width": 3.950000000000,
       "affine_vs_naive_reduction_pct": 51.113861
     },
     {
@@ -112,13 +111,15 @@
       "naive_ia_width": 3.047619047619,
       "egraph_ia_width": 3.047619047619,
       "affine_width": 1.159451719090,
+      "combined_width": 1.159451719090,
       "affine_vs_naive_reduction_pct": 61.955490
     }
   ],
   "box_width_totals": {
     "naive_ia_total_width": 43.590019047619,
-    "egraph_ia_total_width": 43.590019047619,
+    "egraph_ia_total_width": 19.750019047619,
     "affine_total_width": 19.130732969090,
+    "combined_total_width": 18.821851719090,
     "overall_affine_vs_naive_reduction_pct": 56.112125
   },
   "quadtree_2d_ablation": [
@@ -127,14 +128,15 @@
       "expr": "x * (1 - x) + y * (1 - y) - 0.35 = 0",
       "max_depth": 7,
       "naive_ia_evals": 757,
-      "egraph_ia_evals": 757,
-      "affine_evals": 485,
-      "eval_reduction_pct": 35.931308,
+      "egraph_ia_evals": 1421,
+      "affine_evals": 453,
+      "affine_form_evals": 333,
+      "eval_reduction_pct": 40.158520,
       "naive_ia_boundary_cells": 200,
       "affine_boundary_cells": 100,
       "boundary_cell_reduction_pct": 50.000000,
-      "naive_ia_ms": 0.126982,
-      "affine_ms": 0.371079
+      "naive_ia_ms": 0.165712,
+      "affine_ms": 0.318833
     },
     {
       "name": "double_root_annulus_curve",
@@ -142,13 +144,14 @@
       "max_depth": 7,
       "naive_ia_evals": 1973,
       "egraph_ia_evals": 1973,
-      "affine_evals": 2309,
-      "eval_reduction_pct": -17.029904,
+      "affine_evals": 1973,
+      "affine_form_evals": 997,
+      "eval_reduction_pct": 0.000000,
       "naive_ia_boundary_cells": 504,
-      "affine_boundary_cells": 524,
-      "boundary_cell_reduction_pct": -3.968254,
-      "naive_ia_ms": 0.359011,
-      "affine_ms": 1.521295
+      "affine_boundary_cells": 504,
+      "boundary_cell_reduction_pct": 0.000000,
+      "naive_ia_ms": 0.372838,
+      "affine_ms": 1.316276
     },
     {
       "name": "correlated_saddle_quadratic",
@@ -156,13 +159,14 @@
       "max_depth": 7,
       "naive_ia_evals": 1585,
       "egraph_ia_evals": 1585,
-      "affine_evals": 645,
-      "eval_reduction_pct": 59.305994,
+      "affine_evals": 637,
+      "affine_form_evals": 571,
+      "eval_reduction_pct": 59.810726,
       "naive_ia_boundary_cells": 404,
       "affine_boundary_cells": 148,
       "boundary_cell_reduction_pct": 63.366337,
-      "naive_ia_ms": 0.296400,
-      "affine_ms": 0.590046
+      "naive_ia_ms": 0.282385,
+      "affine_ms": 0.579094
     },
     {
       "name": "correlated_trig_drift",
@@ -170,23 +174,25 @@
       "max_depth": 7,
       "naive_ia_evals": 3013,
       "egraph_ia_evals": 3013,
-      "affine_evals": 1301,
-      "eval_reduction_pct": 56.820445,
+      "affine_evals": 1297,
+      "affine_form_evals": 1052,
+      "eval_reduction_pct": 56.953203,
       "naive_ia_boundary_cells": 758,
       "affine_boundary_cells": 308,
       "boundary_cell_reduction_pct": 59.366755,
-      "naive_ia_ms": 0.849278,
-      "affine_ms": 1.164986
+      "naive_ia_ms": 0.658952,
+      "affine_ms": 1.476691
     }
   ],
   "quadtree_2d_totals": {
     "naive_ia_evals": 7328,
-    "egraph_ia_evals": 7328,
-    "affine_evals": 4740,
-    "overall_eval_reduction_pct": 35.316594,
+    "egraph_ia_evals": 7992,
+    "affine_evals": 4360,
+    "affine_form_evals": 2953,
+    "overall_eval_reduction_pct": 40.502183,
     "naive_ia_boundary_cells": 1866,
-    "affine_boundary_cells": 1080,
-    "overall_boundary_cell_reduction_pct": 42.122186
+    "affine_boundary_cells": 1060,
+    "overall_boundary_cell_reduction_pct": 43.193998
   }
 }
 

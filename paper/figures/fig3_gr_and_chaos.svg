@@ -72,10 +72,10 @@
 <text x="396.00" y="139.00" font-size="7.5" fill="#1a1a1a" text-anchor="middle">impact parameter b / M</text>
 <line x1="296.00" y1="118.00" x2="496.00" y2="118.00" stroke="#8c8c8c" stroke-width="0.7"/>
 <line x1="296.00" y1="34.00" x2="296.00" y2="118.00" stroke="#8c8c8c" stroke-width="0.7"/>
-<polyline points="316.01,54.95 395.54,80.83 475.08,106.70" fill="none" stroke="#e6860a" stroke-width="1.3" stroke-linejoin="round" stroke-dasharray="5 2.5"/>
-<polygon points="316.01,51.44 319.52,54.95 316.01,58.46 312.50,54.95" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
-<polygon points="395.54,77.32 399.05,80.83 395.54,84.34 392.03,80.83" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
-<polygon points="475.08,103.19 478.59,106.70 475.08,110.21 471.57,106.70" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<polyline points="316.01,54.90 395.54,80.64 475.08,105.97" fill="none" stroke="#e6860a" stroke-width="1.3" stroke-linejoin="round" stroke-dasharray="5 2.5"/>
+<polygon points="316.01,51.39 319.52,54.90 316.01,58.41 312.50,54.90" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<polygon points="395.54,77.13 399.05,80.64 395.54,84.15 392.03,80.64" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<polygon points="475.08,102.46 478.59,105.97 475.08,109.48 471.57,105.97" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
 <polyline points="316.01,45.14 395.54,76.13 475.08,103.85" fill="none" stroke="#1c5cb8" stroke-width="1.3" stroke-linejoin="round"/>
 <circle cx="316.01" cy="45.14" r="2.7" fill="#1c5cb8" stroke="#1c5cb8" stroke-width="1.1"/>
 <circle cx="395.54" cy="76.13" r="2.7" fill="#1c5cb8" stroke="#1c5cb8" stroke-width="1.1"/>
@@ -84,12 +84,115 @@
 <text x="17.00" y="166.00" font-size="8" fill="#1a1a1a">Hénon–Heiles: finite-time Lyapunov exponent</text>
 <text x="330.00" y="166.00" font-size="9" fill="#1a1a1a" font-weight="bold">d</text>
 <text x="341.00" y="166.00" font-size="8" fill="#1a1a1a">Block averages, E = 1/6</text>
-<rect x="50.00" y="176.00" width="250.00" height="112.00" fill="#f6f6f6" stroke="#e3e3e3" stroke-width="0.8"/>
-<text x="175.00" y="222.00" font-size="7" fill="#555555" text-anchor="middle">Exponents at increasing times</text>
-<text x="175.00" y="232.00" font-size="7" fill="#555555" text-anchor="middle" font-style="italic">not in this set of result files;</text>
-<text x="175.00" y="242.00" font-size="7" fill="#555555" text-anchor="middle" font-style="italic">written by scripts/reproduce_paper.sh</text>
-<rect x="366.00" y="176.00" width="130.00" height="112.00" fill="#f6f6f6" stroke="#e3e3e3" stroke-width="0.8"/>
-<text x="431.00" y="222.00" font-size="7" fill="#555555" text-anchor="middle">Block averages</text>
-<text x="431.00" y="232.00" font-size="7" fill="#555555" text-anchor="middle" font-style="italic">not in this set of result files;</text>
-<text x="431.00" y="242.00" font-size="7" fill="#555555" text-anchor="middle" font-style="italic">written by scripts/reproduce_paper.sh</text>
+<line x1="50.00" y1="288.00" x2="300.00" y2="288.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<text x="46.00" y="290.40" font-size="7" fill="#555555" text-anchor="end">10<tspan dy="-2.52" font-size="5.04">-4</tspan></text>
+<line x1="50.00" y1="260.00" x2="300.00" y2="260.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<text x="46.00" y="262.40" font-size="7" fill="#555555" text-anchor="end">10<tspan dy="-2.52" font-size="5.04">-3</tspan></text>
+<line x1="50.00" y1="232.00" x2="300.00" y2="232.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<text x="46.00" y="234.40" font-size="7" fill="#555555" text-anchor="end">10<tspan dy="-2.52" font-size="5.04">-2</tspan></text>
+<line x1="50.00" y1="204.00" x2="300.00" y2="204.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<text x="46.00" y="206.40" font-size="7" fill="#555555" text-anchor="end">10<tspan dy="-2.52" font-size="5.04">-1</tspan></text>
+<line x1="50.00" y1="176.00" x2="300.00" y2="176.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<text x="46.00" y="178.40" font-size="7" fill="#555555" text-anchor="end">10<tspan dy="-2.52" font-size="5.04">0</tspan></text>
+<text x="22.00" y="232.00" font-size="7.5" fill="#1a1a1a" text-anchor="middle" transform="rotate(-90 22.00 232.00)">ln ‖M<tspan dy="1.35" font-size="5.40">T</tspan><tspan dy="-1.35">‖ / T</tspan></text>
+<line x1="58.81" y1="176.00" x2="58.81" y2="288.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<line x1="58.81" y1="288.00" x2="58.81" y2="290.50" stroke="#8c8c8c" stroke-width="0.7"/>
+<text x="58.81" y="298.00" font-size="7" fill="#555555" text-anchor="middle">10<tspan dy="-2.52" font-size="5.04">2</tspan></text>
+<line x1="149.71" y1="176.00" x2="149.71" y2="288.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<line x1="149.71" y1="288.00" x2="149.71" y2="290.50" stroke="#8c8c8c" stroke-width="0.7"/>
+<text x="149.71" y="298.00" font-size="7" fill="#555555" text-anchor="middle">10<tspan dy="-2.52" font-size="5.04">3</tspan></text>
+<line x1="240.62" y1="176.00" x2="240.62" y2="288.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<line x1="240.62" y1="288.00" x2="240.62" y2="290.50" stroke="#8c8c8c" stroke-width="0.7"/>
+<text x="240.62" y="298.00" font-size="7" fill="#555555" text-anchor="middle">10<tspan dy="-2.52" font-size="5.04">4</tspan></text>
+<text x="175.00" y="309.00" font-size="7.5" fill="#1a1a1a" text-anchor="middle">integration time T</text>
+<line x1="50.00" y1="288.00" x2="300.00" y2="288.00" stroke="#8c8c8c" stroke-width="0.7"/>
+<line x1="50.00" y1="176.00" x2="50.00" y2="288.00" stroke="#8c8c8c" stroke-width="0.7"/>
+<polyline points="58.81,219.78 86.17,226.51 122.35,235.71 149.71,242.85 193.09,254.42 240.62,267.35 283.99,279.34" fill="none" stroke="#8c8c8c" stroke-width="0.9" stroke-linejoin="round" stroke-dasharray="2 2"/>
+<polyline points="58.81,196.53 102.18,199.75 149.71,203.79 193.09,208.80 240.62,203.87 283.99,201.92" fill="none" stroke="#e6860a" stroke-width="0.9" stroke-linejoin="round"/>
+<polygon points="56.38,194.10 61.24,194.10 61.24,198.96 56.38,198.96" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<polygon points="99.75,197.32 104.61,197.32 104.61,202.18 99.75,202.18" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<polygon points="147.28,201.36 152.14,201.36 152.14,206.22 147.28,206.22" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<polygon points="190.66,206.37 195.52,206.37 195.52,211.23 190.66,211.23" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<polygon points="238.19,201.44 243.05,201.44 243.05,206.30 238.19,206.30" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<polygon points="281.56,199.49 286.42,199.49 286.42,204.35 281.56,204.35" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<polyline points="58.81,206.70 102.18,208.30 149.71,202.82 193.09,200.39 240.62,201.97 283.99,201.81" fill="none" stroke="#e6860a" stroke-width="0.9" stroke-linejoin="round"/>
+<polygon points="56.38,204.27 61.24,204.27 61.24,209.13 56.38,209.13" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<polygon points="99.75,205.87 104.61,205.87 104.61,210.73 99.75,210.73" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<polygon points="147.28,200.39 152.14,200.39 152.14,205.25 147.28,205.25" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<polygon points="190.66,197.96 195.52,197.96 195.52,202.82 190.66,202.82" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<polygon points="238.19,199.54 243.05,199.54 243.05,204.40 238.19,204.40" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<polygon points="281.56,199.38 286.42,199.38 286.42,204.24 281.56,204.24" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<polyline points="58.81,200.39 102.18,201.84 149.71,201.08 193.09,200.34 240.62,200.26 283.99,200.48" fill="none" stroke="#e6860a" stroke-width="0.9" stroke-linejoin="round"/>
+<polygon points="56.38,197.96 61.24,197.96 61.24,202.82 56.38,202.82" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<polygon points="99.75,199.41 104.61,199.41 104.61,204.27 99.75,204.27" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<polygon points="147.28,198.65 152.14,198.65 152.14,203.51 147.28,203.51" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<polygon points="190.66,197.91 195.52,197.91 195.52,202.77 190.66,202.77" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<polygon points="238.19,197.83 243.05,197.83 243.05,202.69 238.19,202.69" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<polygon points="281.56,198.05 286.42,198.05 286.42,202.91 281.56,202.91" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<polyline points="58.81,197.03 102.18,197.70 149.71,199.52 193.09,199.80 240.62,200.47 283.99,200.49" fill="none" stroke="#e6860a" stroke-width="0.9" stroke-linejoin="round"/>
+<polygon points="56.38,194.60 61.24,194.60 61.24,199.46 56.38,199.46" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<polygon points="99.75,195.27 104.61,195.27 104.61,200.13 99.75,200.13" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<polygon points="147.28,197.09 152.14,197.09 152.14,201.95 147.28,201.95" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<polygon points="190.66,197.37 195.52,197.37 195.52,202.23 190.66,202.23" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<polygon points="238.19,198.04 243.05,198.04 243.05,202.90 238.19,202.90" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<polygon points="281.56,198.06 286.42,198.06 286.42,202.92 281.56,202.92" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<polyline points="58.81,196.57 102.18,197.60 149.71,199.44 193.09,199.93 240.62,200.43 283.99,200.54" fill="none" stroke="#e6860a" stroke-width="0.9" stroke-linejoin="round"/>
+<polygon points="56.38,194.14 61.24,194.14 61.24,199.00 56.38,199.00" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<polygon points="99.75,195.17 104.61,195.17 104.61,200.03 99.75,200.03" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<polygon points="147.28,197.01 152.14,197.01 152.14,201.87 147.28,201.87" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<polygon points="190.66,197.50 195.52,197.50 195.52,202.36 190.66,202.36" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<polygon points="238.19,198.00 243.05,198.00 243.05,202.86 238.19,202.86" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<polygon points="281.56,198.11 286.42,198.11 286.42,202.97 281.56,202.97" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<polyline points="58.81,219.78 102.18,229.53 149.71,240.74 193.09,251.17 240.62,264.16 283.99,275.34" fill="none" stroke="#1c5cb8" stroke-width="1.3" stroke-linejoin="round"/>
+<circle cx="58.81" cy="219.78" r="2.7" fill="#1c5cb8" stroke="#1c5cb8" stroke-width="1.1"/>
+<circle cx="102.18" cy="229.53" r="2.7" fill="#1c5cb8" stroke="#1c5cb8" stroke-width="1.1"/>
+<circle cx="149.71" cy="240.74" r="2.7" fill="#1c5cb8" stroke="#1c5cb8" stroke-width="1.1"/>
+<circle cx="193.09" cy="251.17" r="2.7" fill="#1c5cb8" stroke="#1c5cb8" stroke-width="1.1"/>
+<circle cx="240.62" cy="264.16" r="2.7" fill="#1c5cb8" stroke="#1c5cb8" stroke-width="1.1"/>
+<circle cx="283.99" cy="275.34" r="2.7" fill="#1c5cb8" stroke="#1c5cb8" stroke-width="1.1"/>
+<text x="156.91" y="189.86" font-size="7" fill="#1a1a1a" text-anchor="middle">five orbits at E = 1/6</text>
+<text x="165.72" y="235.50" font-size="7" fill="#1a1a1a">one orbit at E = 1/12</text>
+<text x="132.71" y="258.84" font-size="7" fill="#555555">∝ ln T / T</text>
+<text x="361.00" y="189.60" font-size="7" fill="#1a1a1a" text-anchor="end">orbit a</text>
+<line x1="366.00" y1="187.20" x2="496.00" y2="187.20" stroke="#e3e3e3" stroke-width="0.5"/>
+<text x="361.00" y="212.00" font-size="7" fill="#1a1a1a" text-anchor="end">orbit b</text>
+<line x1="366.00" y1="209.60" x2="496.00" y2="209.60" stroke="#e3e3e3" stroke-width="0.5"/>
+<text x="361.00" y="234.40" font-size="7" fill="#1a1a1a" text-anchor="end">orbit c</text>
+<line x1="366.00" y1="232.00" x2="496.00" y2="232.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<text x="361.00" y="256.80" font-size="7" fill="#1a1a1a" text-anchor="end">orbit d</text>
+<line x1="366.00" y1="254.40" x2="496.00" y2="254.40" stroke="#e3e3e3" stroke-width="0.5"/>
+<text x="361.00" y="279.20" font-size="7" fill="#1a1a1a" text-anchor="end">orbit e</text>
+<line x1="366.00" y1="276.80" x2="496.00" y2="276.80" stroke="#e3e3e3" stroke-width="0.5"/>
+<line x1="366.00" y1="176.00" x2="366.00" y2="288.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<line x1="366.00" y1="288.00" x2="366.00" y2="290.50" stroke="#8c8c8c" stroke-width="0.7"/>
+<text x="366.00" y="298.00" font-size="7" fill="#555555" text-anchor="middle">0.10</text>
+<line x1="418.00" y1="176.00" x2="418.00" y2="288.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<line x1="418.00" y1="288.00" x2="418.00" y2="290.50" stroke="#8c8c8c" stroke-width="0.7"/>
+<text x="418.00" y="298.00" font-size="7" fill="#555555" text-anchor="middle">0.12</text>
+<line x1="470.00" y1="176.00" x2="470.00" y2="288.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<line x1="470.00" y1="288.00" x2="470.00" y2="290.50" stroke="#8c8c8c" stroke-width="0.7"/>
+<text x="470.00" y="298.00" font-size="7" fill="#555555" text-anchor="middle">0.14</text>
+<text x="431.00" y="309.00" font-size="7.5" fill="#1a1a1a" text-anchor="middle">exponent (mean ± standard error)</text>
+<line x1="366.00" y1="288.00" x2="496.00" y2="288.00" stroke="#8c8c8c" stroke-width="0.7"/>
+<line x1="366.00" y1="176.00" x2="366.00" y2="288.00" stroke="#8c8c8c" stroke-width="0.7"/>
+<line x1="402.35" y1="187.20" x2="429.65" y2="187.20" stroke="#e6860a" stroke-width="0.9"/>
+<line x1="402.35" y1="185.20" x2="402.35" y2="189.20" stroke="#e6860a" stroke-width="0.9"/>
+<line x1="429.65" y1="185.20" x2="429.65" y2="189.20" stroke="#e6860a" stroke-width="0.9"/>
+<polygon points="413.57,184.77 418.43,184.77 418.43,189.63 413.57,189.63" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<line x1="402.28" y1="209.60" x2="434.03" y2="209.60" stroke="#e6860a" stroke-width="0.9"/>
+<line x1="402.28" y1="207.60" x2="402.28" y2="211.60" stroke="#e6860a" stroke-width="0.9"/>
+<line x1="434.03" y1="207.60" x2="434.03" y2="211.60" stroke="#e6860a" stroke-width="0.9"/>
+<polygon points="415.72,207.17 420.58,207.17 420.58,212.03 415.72,212.03" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<line x1="448.58" y1="232.00" x2="459.09" y2="232.00" stroke="#e6860a" stroke-width="0.9"/>
+<line x1="448.58" y1="230.00" x2="448.58" y2="234.00" stroke="#e6860a" stroke-width="0.9"/>
+<line x1="459.09" y1="230.00" x2="459.09" y2="234.00" stroke="#e6860a" stroke-width="0.9"/>
+<polygon points="451.40,229.57 456.26,229.57 456.26,234.43 451.40,234.43" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<line x1="445.63" y1="254.40" x2="458.27" y2="254.40" stroke="#e6860a" stroke-width="0.9"/>
+<line x1="445.63" y1="252.40" x2="445.63" y2="256.40" stroke="#e6860a" stroke-width="0.9"/>
+<line x1="458.27" y1="252.40" x2="458.27" y2="256.40" stroke="#e6860a" stroke-width="0.9"/>
+<polygon points="449.52,251.97 454.38,251.97 454.38,256.83 449.52,256.83" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<line x1="443.04" y1="276.80" x2="457.96" y2="276.80" stroke="#e6860a" stroke-width="0.9"/>
+<line x1="443.04" y1="274.80" x2="443.04" y2="278.80" stroke="#e6860a" stroke-width="0.9"/>
+<line x1="457.96" y1="274.80" x2="457.96" y2="278.80" stroke="#e6860a" stroke-width="0.9"/>
+<polygon points="448.07,274.37 452.93,274.37 452.93,279.23 448.07,279.23" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
 </svg>

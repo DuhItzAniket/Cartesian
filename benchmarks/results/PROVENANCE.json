@@ -1,0 +1,201 @@
+{
+  "schema": "cartesian.provenance.v1",
+  "started_utc": "2026-12-27T09:54:31+00:00",
+  "git": {
+    "commit": "f4e89208f8297e8fdd6ef015244ffc8dd845b5fdb7aa31a1de140cdae38208c3",
+    "commit_date": "2026-12-27T09:44:18+00:00",
+    "dirty": false,
+    "changed_files": []
+  },
+  "toolchains": {
+    "c++": "c++ (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+    "cmake": "cmake version 3.28.3",
+    "cmake_settings": {
+      "CMAKE_BUILD_TYPE": "Release",
+      "CMAKE_CXX_COMPILER": "/usr/bin/c++",
+      "CMAKE_CXX_FLAGS_RELEASE": "-O3 -DNDEBUG"
+    },
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+    "rustflags": "",
+    "lean": "leanprover/lean4:v4.37.1",
+    "python": "3.13.18",
+    "python_models": {
+      "numpy": "2.5.5",
+      "torch": "2.16.0+cu132",
+      "threads": 4
+    },
+    "node": "v22.24.0",
+    "libc": "glibc 2.39"
+  },
+  "machine": {
+    "cpu_model": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "architecture": "x86_64",
+    "logical_cpus": 4,
+    "memory_gib": 15.7,
+    "virtual_machine": true,
+    "kernel": "6.18.44-fc-v5796",
+    "omp_num_threads": null
+  },
+  "load": {
+    "average_1_5_15_min_at_start": [
+      0.94189453125,
+      1.2802734375,
+      2.22412109375
+    ],
+    "busy_fraction_before_benchmarks": 0.001,
+    "average_1_5_15_min_at_end": [
+      1.9892578125,
+      1.9990234375,
+      2.06787109375
+    ]
+  },
+  "fit_for_publication": true,
+  "finished_utc": "2026-12-27T10:20:14+00:00",
+  "files": {
+    "cpp_physics_benchmarks.json": {
+      "sha256": "c6432dddc48f749e0ba87b31859bb66157e0948fef500d5ad7a0da5267746db1",
+      "written_by": [
+        "physics"
+      ],
+      "sections_not_from_this_run": []
+    },
+    "rust_and_lean_benchmarks.json": {
+      "sha256": "0edad41234926f785ab8c7063c2e80c8e5d36869cf58d0034eee950c31208442",
+      "written_by": [
+        "rust"
+      ],
+      "sections_not_from_this_run": []
+    },
+    "implicate_ablation.json": {
+      "sha256": "46768de3ee8f9384ad045a5737821f239ba9cb888301db2be35ad6dd31617b4d",
+      "written_by": [
+        "ablation"
+      ],
+      "sections_not_from_this_run": []
+    },
+    "closed_loop_eval.json": {
+      "sha256": "429422e404468fa371d378b19417a3777bad9e38e7b57e96ce01a769ac7b0cfc",
+      "written_by": [
+        "sr-bench"
+      ],
+      "sections_not_from_this_run": []
+    },
+    "wave10_physics_geometry_bench.json": {
+      "sha256": "94e8716f81ad9bd0534f18b16adec46a9370958082fc769cee8731158833742a",
+      "written_by": [
+        "wave10"
+      ],
+      "sections_not_from_this_run": []
+    },
+    "wave12_affine_ns2d_bench.json": {
+      "sha256": "9224148d31e135df52245df475cbfdb16aaa54686bed79ce63a91164c0edfef1",
+      "written_by": [
+        "wave12"
+      ],
+      "sections_not_from_this_run": []
+    },
+    "applicate_gates.json": {
+      "sha256": "a4fecf6f079509ca22f0997a596858c22513b3db3616a4981a54d498311cc55d",
+      "written_by": [
+        "applicate-gates"
+      ],
+      "sections_not_from_this_run": []
+    },
+    "certificate_fuzz.json": {
+      "sha256": "08f90035ea5316220b83d180666ec5e7c0c16151eb13745f34ae029ae5da3f15",
+      "written_by": [
+        "certificate-fuzz"
+      ],
+      "sections_not_from_this_run": []
+    },
+    "wave12_implicate_rt_prover_bench.json": {
+      "sha256": "a4df5f8c17eae4540391ea0d32cfc1d415a467d098efe4025b8cc8d4b81b8914",
+      "written_by": [
+        "prover"
+      ],
+      "sections_not_from_this_run": [
+        "benchmark_suite",
+        "evaluated_at_utc",
+        "implicate_rt_v2_35m"
+      ]
+    },
+    "wave13_community_benchmarks.json": {
+      "sha256": "ba267dcf5ca62888f1a079fae7ad972dabf6d28eb8a7f26348ac9d8ca23f0aba",
+      "written_by": [
+        "wave13",
+        "exporter"
+      ],
+      "sections_not_from_this_run": []
+    },
+    "wave13_feynman_prover_workstation.json": {
+      "sha256": "7e090e8b21a75f2ff4baae73acf61401dc321e11b22eb339a194810f56d42753",
+      "written_by": [
+        "feynman",
+        "studio",
+        "proof-factory"
+      ],
+      "sections_not_from_this_run": [
+        "benchmark_suite",
+        "evaluated_at_utc"
+      ]
+    },
+    "feynman_structure_search.json": {
+      "sha256": "38f7f606fd6d52aa5b2aad5c981133a52bb40d092cf3d2d803718a2ba3a0e677",
+      "written_by": [
+        "feynman-search"
+      ],
+      "sections_not_from_this_run": []
+    },
+    "wave15_formal_gr_sharding_bench.json": {
+      "sha256": "137636b13d98a76723d6832a38be0be1be9b8c5c6140b877ba7bf62759ff5ef9",
+      "written_by": [
+        "wave15-gr",
+        "sharded-exporter"
+      ],
+      "sections_not_from_this_run": []
+    },
+    "l4_physics_45m_baselines.json": {
+      "sha256": "4e9393908d5b83da9c2e7c6d192cea719732ae361d6795c1ddaeabcf2411429d",
+      "written_by": [
+        "physics-45m-baselines"
+      ],
+      "sections_not_from_this_run": []
+    },
+    "implicate_cpu_small_eval.json": {
+      "sha256": "1dffce6164d3f4f0c1bd2b821e9adbf4e98fe7232850d7157e035103b11e6d56",
+      "written_by": [
+        "cpu-model"
+      ],
+      "sections_not_from_this_run": []
+    },
+    "implicate_rt_parity.json": {
+      "sha256": "a1ead8fdd6b37e88c64cc13d9702dde10ee43dd073c5a6ea8bb6c8847c8940b5",
+      "written_by": [
+        "rt-parity"
+      ],
+      "sections_not_from_this_run": []
+    }
+  },
+  "files_from_earlier_runs": {},
+  "files_without_provenance": [
+    "implicate_cpu_reference.json",
+    "l4_eval_report.json",
+    "l4_native_rt_report.json",
+    "l4_physics_45m_eval_report.json",
+    "l4_physics_45m_neural_lm_ablation.json",
+    "l4_physics_45m_rt_bench.json",
+    "l4_physics_45m_snapshot.json",
+    "l4_training_snapshot.json",
+    "l4_v1_200k_eval_report.json",
+    "l4_v1_200k_native_rt_report.json",
+    "l4_v1_200k_snapshot.json",
+    "l4_v1_kvcache_bench.json",
+    "l4_v1_neural_lm_ablation.json",
+    "l4_v2_300k_kvcache_bench.json",
+    "l4_v2_300k_neural_lm_ablation.json",
+    "l4_v2_300k_snapshot.json",
+    "prover_cpu_1m.json",
+    "wave15_mt_int8_workstation_bench.json"
+  ]
+}

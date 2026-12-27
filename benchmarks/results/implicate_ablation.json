@@ -1,20 +1,20 @@
 {
   "benchmark_suite": "Project Cartesian Axis 6 (Implicate) Ablations",
-  "timestamp_utc": "2026-12-24T19:01:07.762622+00:00",
+  "timestamp_utc": "2026-12-27T09:55:36.636932+00:00",
   "environment": {
-    "python_version": "3.12.16",
-    "platform": "Linux-6.18.65-x86_64-with-glibc2.39",
-    "numpy_available": false
+    "python_version": "3.13.18",
+    "platform": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39",
+    "numpy_available": true
   },
   "seed": 2026,
-  "total_benchmark_sec": 33.001,
+  "total_benchmark_sec": 9.063,
   "grammar_masking_ablation": {
     "max_seq_len": 48,
     "total_sequences_per_mode": 2000,
     "overall_unmasked_syntax_validity_pct": 0.05,
     "overall_masked_syntax_validity_pct": 100.0,
-    "mask_step_latency_us": 7.117,
-    "mask_steps_per_sec": 140500.0,
+    "mask_step_latency_us": 2.656,
+    "mask_steps_per_sec": 376565.8,
     "by_temperature": [
       {
         "temperature": 0.5,
@@ -120,30 +120,30 @@
     }
   },
   "throughput_benchmarks": {
-    "backend": "Pure Python",
+    "backend": "NumPy 2.5.3",
     "data_factory_explicit_1d": {
       "num_samples": 60,
-      "total_sec": 0.1572,
-      "samples_per_sec": 381.58,
-      "ms_per_sample": 2.621
+      "total_sec": 0.026,
+      "samples_per_sec": 2305.88,
+      "ms_per_sample": 0.434
     },
     "data_factory_implicit_2d": {
       "num_samples": 60,
-      "total_sec": 1.3213,
-      "samples_per_sec": 45.41,
-      "ms_per_sample": 22.022
+      "total_sec": 0.1308,
+      "samples_per_sec": 458.62,
+      "ms_per_sample": 2.18
     },
     "data_factory_symbolic_diff": {
       "num_samples": 60,
-      "total_sec": 0.1521,
-      "samples_per_sec": 394.35,
-      "ms_per_sample": 2.536
+      "total_sec": 0.0303,
+      "samples_per_sec": 1977.64,
+      "ms_per_sample": 0.506
     },
     "pde_hamiltonian_factory": {
       "num_samples": 60,
-      "total_sec": 0.8449,
-      "samples_per_sec": 71.01,
-      "ms_per_sample": 14.082,
+      "total_sec": 0.1063,
+      "samples_per_sec": 564.37,
+      "ms_per_sample": 1.772,
       "mean_fd_relative_residual": 0.002312,
       "max_fd_relative_residual": 0.012356,
       "max_symplectic_energy_drift": 0.000472596
@@ -153,10 +153,11 @@
       "num_tensors": 133,
       "total_params": 527304,
       "file_bytes": 2117152,
-      "write_ms": 28.178,
-      "read_ms": 5.121,
-      "write_mb_per_sec": 71.65,
-      "read_mb_per_sec": 394.3
+      "roundtrip_bit_exact": true,
+      "write_ms": 3.178,
+      "read_ms": 1.612,
+      "write_mb_per_sec": 635.36,
+      "read_mb_per_sec": 1252.25
     }
   }
 }

@@ -176,10 +176,10 @@
 <circle cx="443.75" cy="152.40" r="2.7" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
 <circle cx="466.25" cy="118.00" r="2.7" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
 <circle cx="488.76" cy="41.83" r="2.7" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
-<polyline points="421.24,190.67 443.75,189.21 466.25,188.45 488.76,184.61" fill="none" stroke="#1c5cb8" stroke-width="1.3" stroke-linejoin="round"/>
+<polyline points="421.24,190.67 443.75,189.21 466.25,187.75 488.76,184.61" fill="none" stroke="#1c5cb8" stroke-width="1.3" stroke-linejoin="round"/>
 <circle cx="421.24" cy="190.67" r="2.7" fill="#1c5cb8" stroke="#1c5cb8" stroke-width="1.1"/>
 <circle cx="443.75" cy="189.21" r="2.7" fill="#1c5cb8" stroke="#1c5cb8" stroke-width="1.1"/>
-<circle cx="466.25" cy="188.45" r="2.7" fill="#1c5cb8" stroke="#1c5cb8" stroke-width="1.1"/>
+<circle cx="466.25" cy="187.75" r="2.7" fill="#1c5cb8" stroke="#1c5cb8" stroke-width="1.1"/>
 <circle cx="488.76" cy="184.61" r="2.7" fill="#1c5cb8" stroke="#1c5cb8" stroke-width="1.1"/>
 <text x="461.25" y="115.00" font-size="7" fill="#1a1a1a" text-anchor="end">whole scene</text>
 <text x="455.53" y="179.43" font-size="7" fill="#1a1a1a" text-anchor="middle">mean per leaf</text>

@@ -1,49 +1,249 @@
 {
-  "benchmark_suite": "cartesian_wave15_formal_interval_gr_and_sharding",
-  "axioma_lean4_interval_wave15": {
-    "module": "Axioma/Interval.lean",
-    "new_theorems": [
-      "IInterval.subbox_mem", "IInterval.subbox_excludes_zero",
-      "IInterval.sq_nonneg_lo", "IInterval.sq_sound",
-      "IInterval.abs_nonneg_lo", "IInterval.abs_sound",
-      "IInterval.min_sound", "IInterval.max_sound"
-    ],
-    "lake_jobs": 38,
-    "sorry_count": 0
-  },
+  "benchmark_suite": "cartesian_wave15_gr_and_sharding",
   "schwarzschild_multi_orbit_precession": {
     "eccentric_a100M_e02": {
-      "a_M": 100.0,
+      "a_M": 100,
       "eccentricity": 0.2,
-      "r_perihelion_M": 80.0,
-      "r_aphelion_M": 120.0,
+      "r_perihelion_M": 80,
+      "r_aphelion_M": 120,
       "orbits_completed": 4,
       "mean_precession_rad": 0.206084608882,
+      "exact_precession_rad": 0.206084608882,
+      "rel_error_vs_exact": 2.97739610744e-12,
       "einstein_1pn_rad": 0.196349540849,
-      "rel_error_vs_einstein": 0.0495802943616,
+      "gap_vs_1pn": 0.0495802943616,
       "max_orbit_spread_rad": 4.73932004752e-12,
       "max_norm_drift": 7.23865412056e-14,
       "max_energy_drift": 3.56381590905e-14,
       "max_angular_momentum_drift": 3.21520587931e-13,
       "steps_executed": 102127,
-      "elapsed_ms": 5.135539
+      "elapsed_ms": 6.373132
     },
     "weak_field_a250M_e02": {
-      "a_M": 250.0,
+      "a_M": 250,
       "eccentricity": 0.2,
-      "r_perihelion_M": 200.0,
-      "r_aphelion_M": 300.0,
+      "r_perihelion_M": 200,
+      "r_aphelion_M": 300,
       "orbits_completed": 4,
       "mean_precession_rad": 0.0800472904078,
+      "exact_precession_rad": 0.0800472904073,
+      "rel_error_vs_exact": 6.61692922677e-12,
       "einstein_1pn_rad": 0.0785398163397,
-      "rel_error_vs_einstein": 0.0191937559609,
+      "gap_vs_1pn": 0.0191937559609,
       "max_orbit_spread_rad": 2.57394106029e-12,
       "max_norm_drift": 8.21565038223e-14,
+      "max_energy_drift": 4.08562073062e-14,
+      "max_angular_momentum_drift": 7.46069872548e-13,
       "steps_executed": 199911,
-      "elapsed_ms": 10.117561
+      "elapsed_ms": 12.346873
     }
   },
+  "critical_impact_parameter": {
+    "method": "bisection on traced null rays from r = 40 M",
+    "schwarzschild": {
+      "dlambda": 0.02,
+      "measured_M": 5.19615242272,
+      "abs_error_M": 1.68380864807e-11
+    },
+    "kerr": [
+      {
+        "spin_M": 0.9,
+        "dlambda": 0.002,
+        "prograde_M": 2.84442140348,
+        "prograde_rel_error": 2.0650148258e-14,
+        "retrograde_M": -6.83231923045,
+        "retrograde_rel_error": 1.55431223448e-15
+      },
+      {
+        "spin_M": 0.998,
+        "dlambda": 0.002,
+        "prograde_M": 2.11088779455,
+        "prograde_rel_error": 3.66151553521e-13,
+        "retrograde_M": -6.9966662714,
+        "retrograde_rel_error": 5.10702591328e-15
+      },
+      {
+        "spin_M": 0.999,
+        "dlambda": 0.002,
+        "prograde_M": 2.07812987106,
+        "prograde_rel_error": 3.75477426928e-13,
+        "retrograde_M": -6.99833323454,
+        "retrograde_rel_error": 8.65973959208e-15
+      },
+      {
+        "spin_M": 0.9999,
+        "dlambda": 0.002,
+        "prograde_M": 2.02456167701,
+        "prograde_rel_error": 1.1270984146e-12,
+        "retrograde_M": -6.99983333235,
+        "retrograde_rel_error": 3.33066907388e-15
+      }
+    ]
+  },
+  "henon_heiles_finite_time_lyapunov": {
+    "definition": "ln(Frobenius norm of the tangent map over time T) / T",
+    "dt": 0.01,
+    "orbits": [
+      {
+        "name": "regular_E1_12",
+        "energy": 0.0833333333333,
+        "y0": 0.1,
+        "py0": 0,
+        "T": [
+          100,
+          300,
+          1000,
+          3000,
+          10000,
+          30000
+        ],
+        "lambda_T": [
+          0.0273086189479,
+          0.012248096257,
+          0.00487361987524,
+          0.00206775721648,
+          0.000710361879469,
+          0.000283144645665
+        ],
+        "block_mean": 0.000124852396369,
+        "block_standard_error": 3.46441166932e-05,
+        "blocks": 29,
+        "max_energy_drift": 1.48629594743e-10
+      },
+      {
+        "name": "E1_6_a",
+        "energy": 0.166666666667,
+        "y0": -0.1,
+        "py0": 0.1,
+        "T": [
+          100,
+          300,
+          1000,
+          3000,
+          10000,
+          30000
+        ],
+        "lambda_T": [
+          0.184797105183,
+          0.14188073237,
+          0.101754227419,
+          0.0673733079812,
+          0.101096761147,
+          0.118647943469
+        ],
+        "block_mean": 0.119230485401,
+        "block_standard_error": 0.00525091508874,
+        "blocks": 29,
+        "max_energy_drift": 5.39363609331e-10
+      },
+      {
+        "name": "E1_6_b",
+        "energy": 0.166666666667,
+        "y0": 0,
+        "py0": 0,
+        "T": [
+          100,
+          300,
+          1000,
+          3000,
+          10000,
+          30000
+        ],
+        "lambda_T": [
+          0.0800881140193,
+          0.0702368954245,
+          0.110202307017,
+          0.134522099412,
+          0.118169731538,
+          0.119730641847
+        ],
+        "block_mean": 0.120059205117,
+        "block_standard_error": 0.00610626904836,
+        "blocks": 29,
+        "max_energy_drift": 5.36712618793e-10
+      },
+      {
+        "name": "E1_6_c",
+        "energy": 0.166666666667,
+        "y0": 0.1,
+        "py0": 0.1,
+        "T": [
+          100,
+          300,
+          1000,
+          3000,
+          10000,
+          30000
+        ],
+        "lambda_T": [
+          0.134540802962,
+          0.119391745506,
+          0.127139296574,
+          0.135123220909,
+          0.136001277066,
+          0.133559532494
+        ],
+        "block_mean": 0.13378091994,
+        "block_standard_error": 0.00202123962776,
+        "blocks": 29,
+        "max_energy_drift": 5.21559267996e-10
+      },
+      {
+        "name": "E1_6_d",
+        "energy": 0.166666666667,
+        "y0": -0.2,
+        "py0": 0,
+        "T": [
+          100,
+          300,
+          1000,
+          3000,
+          10000,
+          30000
+        ],
+        "lambda_T": [
+          0.177324827201,
+          0.167818305233,
+          0.144512971478,
+          0.141215982156,
+          0.133713028649,
+          0.133438892764
+        ],
+        "block_mean": 0.133057027981,
+        "block_standard_error": 0.00242997666534,
+        "blocks": 29,
+        "max_energy_drift": 5.11269582226e-10
+      },
+      {
+        "name": "E1_6_e",
+        "energy": 0.166666666667,
+        "y0": 0.2,
+        "py0": -0.2,
+        "T": [
+          100,
+          300,
+          1000,
+          3000,
+          10000,
+          30000
+        ],
+        "lambda_T": [
+          0.184197787496,
+          0.169312367215,
+          0.145556889079,
+          0.139800681303,
+          0.134103041177,
+          0.132935333263
+        ],
+        "block_mean": 0.132500107201,
+        "block_standard_error": 0.00286743570434,
+        "blocks": 29,
+        "max_energy_drift": 5.12126729912e-10
+      }
+    ]
+  },
   "shapiro_gravitational_time_delay": {
+    "definition": "coordinate time along the ray with impact parameter b between areal radii sqrt(R^2 + b^2), minus 2R",
     "mass_M": 1.0,
     "half_baseline_R_M": 500,
     "flat_space_time_M": 1000,
@@ -53,53 +253,61 @@
         "closest_approach_M": 23.9326163821,
         "total_coord_time_M": 1017.80665432,
         "measured_excess_delay_M": 17.8066543159,
-        "analytic_shapiro_1pn_M": 16.7555178165,
-        "rel_error": 0.0627337520094,
+        "exact_excess_delay_M": 17.8066543199,
+        "abs_error_vs_exact_M": 3.9776999472e-09,
+        "analytic_shapiro_1pn_finite_R_M": 16.7605139154,
+        "gap_vs_1pn": 0.0624169644091,
         "max_null_norm_drift": 4.99489338779e-13,
         "steps_executed": 20045,
-        "elapsed_ms": 1.020274
+        "elapsed_ms": 1.949799
       },
       {
         "impact_parameter_M": 50,
         "closest_approach_M": 48.968286977,
         "total_coord_time_M": 1014.48572426,
         "measured_excess_delay_M": 14.4857242645,
-        "analytic_shapiro_1pn_M": 13.9829290942,
-        "rel_error": 0.0359577858738,
+        "exact_excess_delay_M": 14.4857242705,
+        "abs_error_vs_exact_M": 5.99610139318e-09,
+        "analytic_shapiro_1pn_finite_R_M": 14.0028669254,
+        "gap_vs_1pn": 0.0344827485422,
         "max_null_norm_drift": 5.08482145278e-14,
         "steps_executed": 20043,
-        "elapsed_ms": 1.032128
+        "elapsed_ms": 1.952667
       },
       {
         "impact_parameter_M": 100,
         "closest_approach_M": 98.9845865438,
         "total_coord_time_M": 1011.51589655,
         "measured_excess_delay_M": 11.5158965536,
-        "analytic_shapiro_1pn_M": 11.210340372,
-        "rel_error": 0.0272566373093,
+        "exact_excess_delay_M": 11.5158965724,
+        "abs_error_vs_exact_M": 1.88055153671e-08,
+        "analytic_shapiro_1pn_finite_R_M": 11.2893611705,
+        "gap_vs_1pn": 0.020066271214,
         "max_null_norm_drift": 1.12687636999e-14,
         "steps_executed": 20042,
-        "elapsed_ms": 1.01786
+        "elapsed_ms": 1.957622
       }
     ]
   },
   "rust_sharded_dataset_100k": {
-  "num_samples": 100000,
-  "num_shards": 10,
-  "disambiguate_tasks": true,
-  "explicit_1d": 33340,
-  "implicit_2d": 33330,
-  "symbolic_diff": 33330,
-  "total_bytes": 160610266,
-  "total_mb": 153.1699,
-  "elapsed_secs": 5.092524,
-  "samples_per_sec": 19636.63,
-  "projected_1m_secs": 50.93,
-  "projected_10m_secs": 509.25,
-  "python_shards_parsed": 10,
-  "python_records_parsed": 100000,
-  "tokenizer_parity_checked": 1000,
-  "tokenizer_parity_valid": 1000,
-  "tokenizer_parity_rate": 1.0
-}
+    "num_samples": 100000,
+    "unique_targets_per_task": 100000,
+    "duplicates_rejected": 12773,
+    "num_shards": 10,
+    "disambiguate_tasks": true,
+    "explicit_1d": 33334,
+    "implicit_2d": 33333,
+    "symbolic_diff": 33333,
+    "train": 79905,
+    "val": 9848,
+    "test": 10247,
+    "total_bytes": 196948750,
+    "elapsed_secs": 9.989968,
+    "samples_per_sec": 10010.04,
+    "python_shards_parsed": 10,
+    "python_records_parsed": 100000,
+    "tokenizer_parity_checked": 100000,
+    "tokenizer_parity_valid": 100000,
+    "tokenizer_parity_rate": 1.0
+  }
 }

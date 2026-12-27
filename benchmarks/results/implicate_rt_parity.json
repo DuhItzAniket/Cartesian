@@ -1,0 +1,28 @@
+{
+  "parameters": 321472,
+  "fp32": {
+    "prompts": 1000,
+    "positions": 19467,
+    "max_abs_logit": 14.461756706237793,
+    "max_abs_dlogit": 1.1444091796875e-05,
+    "median_over_prompts_of_max_abs_dlogit": 3.814697265625e-06,
+    "argmax_agreement": 1.0
+  },
+  "int8": {
+    "prompts": 1000,
+    "positions": 19467,
+    "max_abs_logit": 14.461756706237793,
+    "max_abs_dlogit": 0.3503994941711426,
+    "median_over_prompts_of_max_abs_dlogit": 0.10288698971271515,
+    "argmax_agreement": 0.9948631016592182
+  },
+  "effect_of_blank_raster_in_pytorch": 13.19986343383789,
+  "greedy_equal_fp32": "60/60",
+  "greedy_equal_int8": "55/60",
+  "beam3_equal_fp32": "20/20",
+  "beam3_equal_int8": "17/20",
+  "fp32_gate": {
+    "max_abs_dlogit_below": 0.001,
+    "met": true
+  }
+}
