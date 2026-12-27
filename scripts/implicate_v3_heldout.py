@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Collect the registered experiment implicate_v3_physics_identifiable in one file.  Standard library only.
 
-    python3 scripts/implicate_v3_heldout.py --run DIR --lists DIR --commit COMMIT --out benchmarks/results/implicate_v3_physics.json
+    python3 scripts/implicate_v3_heldout.py --run DIR --lists DIR --audit FILE --commit COMMIT --out benchmarks/results/implicate_v3_physics.json
 
 --run holds what notebook 10 wrote: preregistration.json, selection.json, heldout_eval.json, heldout_rows.jsonl,
 verdict.json and native_parity.json.  --lists holds what research-ai/cartesian_ai/trajectory_list.py wrote for the
-same records: tuning.json, lists.json and lists_rows.jsonl.
+same records: tuning.json, lists.json and lists_rows.jsonl.  --audit is what research-ai/cartesian_ai/split_audit.py wrote.
 
 Every count is taken from the rows, one per record and method.  The program stops if a count differs from the report of
 the notebook, if the verdict does not follow from the registered gates and the rows, if the registration was edited, or
@@ -26,6 +26,10 @@ if the lists were run on other records or with other rules than those chosen on 
       why_the_registered_list_fails   from the diagnosis of trajectory_list.py: noisy trajectories with known structures.
                              right_structure_by_criterion uses kappa = lam = 1, no tuned constant: the fit alone, with the shares of the
                              structures in training, with the distribution of their constants, and with both
+      distance_from_training   from split_audit.py: records whose target or points occur in training; the relative distance of
+                             the constants to the nearest training record of the same skeleton; nearest_of_all, the nearest
+                             of all training records instead of 20,000; and pairs by that distance.  In pairs_by_distance
+                             below_0.01 means 0.001 <= distance < 0.01, and so on
 """
 
 from __future__ import annotations
@@ -57,6 +61,8 @@ POST_HOC_PAIRS = {
     NEW_STRUCTURE: [("model_recombined", "terms_trajectory_prior"), ("model_selected", "terms_trajectory_prior"),
                     ("terms_trajectory_prior", "training_terms_ic")],
 }
+#: upper ends of the ranges of the distance to the nearest training constants
+DISTANCES = (0.001, 0.01, 0.1, float("inf"))
 MARKS = {"recovered": recovered, "law_agrees": same_law}
 Row = Dict[str, Any]
 Rows = Dict[str, Dict[str, List[Row]]]  # tier -> method -> rows
@@ -233,6 +239,45 @@ def post_hoc(rows: Rows, lists: Path, run_paths: Dict[str, Path]) -> Dict[str, A
     }
 
 
+def distance_from_training(rows: Rows, path: Path, rows_sha256: str) -> Dict[str, Any]:
+    audit = json.loads(path.read_text(encoding="utf-8"))
+    records = audit["records"]
+    if audit["rows_sha256"] != rows_sha256 or {(r["group"], i) for i, r in records.items()} != {(t, r["id"]) for t, m in rows.items() for r in m["model"]}:
+        raise ValueError("the audit of the split belongs to other rows")
+    known = rows[KNOWN]
+    by_id = {m: {r["id"]: r for r in known[m]} for m in ("model_selected", "nearest_neighbour", "training_structures_ic", "list_prior", PRIMARY, "true_structure_fit")}
+    by_id["nearest_of_all"] = {i: {"recovered": r["nearest_of_all"]} for i, r in records.items() if r["group"] == KNOWN}
+
+    def ranges(selected: Sequence[Row]) -> Dict[str, Any]:
+        out, low = {}, 0.0
+        for high in DISTANCES:
+            ids = [r["id"] for r in selected if low <= records[r["id"]]["distance"] < high]
+            name = f"below_{high:g}" if high < float("inf") else f"from_{low:g}"
+            low = high
+            out[name] = {
+                "n": len(ids), "types": len({by_id["model_selected"][i]["sample_type"] for i in ids}),
+                "recovered": {m: sum(recovered(of[i]) for i in ids) for m, of in by_id.items()},
+                "model_selected_against": {m: pair(by_id["model_selected"], by_id[m], ids) for m in ("nearest_of_all", "training_structures_ic", "list_prior", PRIMARY)},
+            }
+        return out
+
+    def nearest(selected: Sequence[Row]) -> Dict[str, Any]:
+        ids = [r["id"] for r in selected]
+        return {"recovered": rate([records[i]["nearest_of_all"] for i in ids]), "model_selected_against": pair(by_id["model_selected"], by_id["nearest_of_all"], ids)}
+
+    model = known["model_selected"]
+    types = {t: [records[r["id"]] for r in model if r["sample_type"] == t] for t in sorted({r["sample_type"] for r in model})}
+    return {
+        "overlap": {t: {"n": len(rs), **{k: sum(r[k] for r in rs) for k in ("target_in_training", "points_in_training")}}
+                    for t in rows for rs in [[r for r in records.values() if r["group"] == t]]},
+        "nearest_training_constants": {t: {"n": len(rs), "median_distance": float(f"{statistics.median(r['distance'] for r in rs):.3g}"),
+                                           "largest_distance": float(f"{max(r['distance'] for r in rs):.3g}"),
+                                           "equal_to_3_digits": sum(r["digits"] >= 3 for r in rs)} for t, rs in types.items()},
+        "nearest_of_all": {"all": nearest(model), "physics": nearest([r for r in model if is_physics(r)]), "trajectories": nearest([r for r in model if is_trajectory(r)])},
+        "pairs_by_distance": {"physics": ranges([r for r in model if is_physics(r)]), "trajectories": ranges([r for r in model if is_trajectory(r)])},
+    }
+
+
 def bench(report: Dict[str, Any]) -> Dict[str, Any]:
     problems = report["problems"]
     solved = {"model": [p["id"] for p in problems if p["recovered"]], **{m: s["recovered_ids"] for m, s in report["other_methods"].items()}}
@@ -242,7 +287,7 @@ def bench(report: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def collect(run: Path, lists: Path) -> Dict[str, Any]:
+def collect(run: Path, lists: Path, audit: Path) -> Dict[str, Any]:
     names = ("preregistration.json", "selection.json", "heldout_eval.json", "heldout_rows.jsonl", "verdict.json", "native_parity.json")
     paths = {n: run / n for n in names}
     selection, report, verdict, parity = (json.loads(paths[n].read_text(encoding="utf-8")) for n in ("selection.json", "heldout_eval.json", "verdict.json", "native_parity.json"))
@@ -276,7 +321,8 @@ def collect(run: Path, lists: Path) -> Dict[str, Any]:
         "checkpoint": report["checkpoint"],
     }
     out["post_hoc"] = post_hoc(rows, lists, paths)
-    out["sha256"] = {n: sha256(p) for n, p in paths.items()} | {f"lists/{n}": sha256(lists / n) for n in ("tuning.json", "lists.json", "lists_rows.jsonl")}
+    out["post_hoc"]["distance_from_training"] = distance_from_training(rows, audit, sha256(paths["heldout_rows.jsonl"]))
+    out["sha256"] = {n: sha256(p) for n, p in paths.items()} | {f"lists/{n}": sha256(lists / n) for n in ("tuning.json", "lists.json", "lists_rows.jsonl")} | {"audit.json": sha256(audit)}
     return out
 
 
@@ -284,6 +330,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("--run", type=Path, required=True)
     p.add_argument("--lists", type=Path, required=True)
+    p.add_argument("--audit", type=Path, required=True)
     p.add_argument("--commit", required=True, help="Commit of the repository that notebook 10 ran.")
     p.add_argument("--out", type=Path, required=True)
     args = p.parse_args(argv)
@@ -297,10 +344,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             "--tune --out LISTS/tuning.json",
             "python3 research-ai/cartesian_ai/trajectory_list.py --vault-root VAULT --split RUN/heldout_eval.json --selection RUN/selection.json "
             "--rows RUN/heldout_rows.jsonl --out LISTS/lists.json --rows-out LISTS/lists_rows.jsonl",
-            "python3 scripts/implicate_v3_heldout.py --run RUN --lists LISTS --commit COMMIT --out benchmarks/results/implicate_v3_physics.json",
+            "python3 research-ai/cartesian_ai/split_audit.py --vault-root VAULT --split RUN/heldout_eval.json --rows RUN/heldout_rows.jsonl --out AUDIT",
+            "python3 scripts/implicate_v3_heldout.py --run RUN --lists LISTS --audit AUDIT --commit COMMIT --out benchmarks/results/implicate_v3_physics.json",
         ],
         "run": {"repository_commit": args.commit, "gpu": "NVIDIA L4 (Google Colab)"},
-        **collect(args.run, args.lists),
+        **collect(args.run, args.lists, args.audit),
     }
     args.out.write_text(dump(result) + "\n", encoding="utf-8")
     print(f"{args.out}: {args.out.stat().st_size} bytes")

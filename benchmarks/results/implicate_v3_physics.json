@@ -5,7 +5,8 @@
   "research-ai/notebooks/10_l4_physics_identifiable_v3.ipynb",
   "python3 research-ai/cartesian_ai/trajectory_list.py --vault-root VAULT --split RUN/heldout_eval.json --selection RUN/selection.json --tune --out LISTS/tuning.json",
   "python3 research-ai/cartesian_ai/trajectory_list.py --vault-root VAULT --split RUN/heldout_eval.json --selection RUN/selection.json --rows RUN/heldout_rows.jsonl --out LISTS/lists.json --rows-out LISTS/lists_rows.jsonl",
-  "python3 scripts/implicate_v3_heldout.py --run RUN --lists LISTS --commit COMMIT --out benchmarks/results/implicate_v3_physics.json"
+  "python3 research-ai/cartesian_ai/split_audit.py --vault-root VAULT --split RUN/heldout_eval.json --rows RUN/heldout_rows.jsonl --out AUDIT",
+  "python3 scripts/implicate_v3_heldout.py --run RUN --lists LISTS --audit AUDIT --commit COMMIT --out benchmarks/results/implicate_v3_physics.json"
  ],
  "run": {"repository_commit": "df25abbf49f6d723588741078a7480e38d31d9b73664ccb59588c3b85c3c3b31", "gpu": "NVIDIA L4 (Google Colab)"},
  "registration": {
@@ -6944,6 +6945,131 @@
     }
    },
    "median_largest_error_of_the_constants_of_the_true_structure": {"0.005": {"energy": 0.00936, "trajectory": 0.00303}, "0.01": {"energy": 0.0124, "trajectory": 0.00457}, "0.03": {"energy": 0.0514, "trajectory": 0.0125}}
+  },
+  "distance_from_training": {
+   "overlap": {
+    "test_unseen_constants": {"n": 3040, "target_in_training": 0, "points_in_training": 1},
+    "test_unseen_skeleton": {"n": 1400, "target_in_training": 0, "points_in_training": 0},
+    "test_unseen_family": {"n": 800, "target_in_training": 0, "points_in_training": 0}
+   },
+   "nearest_training_constants": {
+    "explicit_1d": {"n": 200, "median_distance": 0.0638, "largest_distance": 0.8, "equal_to_3_digits": 0},
+    "implicit_2d": {"n": 200, "median_distance": 0.0267, "largest_distance": 0.328, "equal_to_3_digits": 0},
+    "phys_advection_diffusion": {"n": 200, "median_distance": 0.0067, "largest_distance": 0.0371, "equal_to_3_digits": 10},
+    "phys_allen_cahn": {"n": 200, "median_distance": 0.00584, "largest_distance": 0.037, "equal_to_3_digits": 6},
+    "phys_burgers": {"n": 200, "median_distance": 0.00498, "largest_distance": 0.0259, "equal_to_3_digits": 17},
+    "phys_composite_field": {"n": 200, "median_distance": 0.0175, "largest_distance": 0.273, "equal_to_3_digits": 48},
+    "phys_composite_potential": {"n": 200, "median_distance": 0.0423, "largest_distance": 0.762, "equal_to_3_digits": 25},
+    "phys_damped_wave": {"n": 200, "median_distance": 0.00508, "largest_distance": 0.0291, "equal_to_3_digits": 20},
+    "phys_double_well": {"n": 200, "median_distance": 0.00462, "largest_distance": 0.0164, "equal_to_3_digits": 39},
+    "phys_duffing": {"n": 200, "median_distance": 0.00614, "largest_distance": 0.0298, "equal_to_3_digits": 19},
+    "phys_fisher_kpp": {"n": 200, "median_distance": 0.00686, "largest_distance": 0.0287, "equal_to_3_digits": 15},
+    "phys_harmonic": {"n": 88, "median_distance": 0.000304, "largest_distance": 0.000992, "equal_to_3_digits": 86},
+    "phys_heat": {"n": 119, "median_distance": 0.000191, "largest_distance": 0.000997, "equal_to_3_digits": 119},
+    "phys_heat_decay": {"n": 200, "median_distance": 0.006, "largest_distance": 0.03, "equal_to_3_digits": 6},
+    "phys_pendulum": {"n": 123, "median_distance": 0.000212, "largest_distance": 0.00153, "equal_to_3_digits": 123},
+    "phys_wave": {"n": 110, "median_distance": 0.000265, "largest_distance": 0.000999, "equal_to_3_digits": 110},
+    "symbolic_diff": {"n": 200, "median_distance": 0.0172, "largest_distance": 0.5, "equal_to_3_digits": 0}
+   },
+   "nearest_of_all": {
+    "all": {"recovered": {"count": 1868, "n": 3040, "ci95": [0.597, 0.6316]}, "model_selected_against": {"n": 3040, "both": 1852, "only_method": 1015, "only_other": 16, "neither": 157, "mcnemar_p": 6.12e-276}},
+    "physics": {"recovered": {"count": 1365, "n": 2440, "ci95": [0.5396, 0.579]}, "model_selected_against": {"n": 2440, "both": 1359, "only_method": 938, "only_other": 6, "neither": 137, "mcnemar_p": 1.31e-269}},
+    "trajectories": {"recovered": {"count": 584, "n": 811, "ci95": [0.6882, 0.7499]}, "model_selected_against": {"n": 811, "both": 578, "only_method": 99, "only_other": 6, "neither": 128, "mcnemar_p": 8.44e-23}}
+   },
+   "pairs_by_distance": {
+    "physics": {
+     "below_0.001": {
+      "n": 555,
+      "types": 14,
+      "recovered": {"model_selected": 540, "nearest_neighbour": 284, "training_structures_ic": 537, "list_prior": 541, "list_trajectory_prior": 545, "true_structure_fit": 545, "nearest_of_all": 310},
+      "model_selected_against": {
+       "nearest_of_all": {"n": 555, "both": 308, "only_method": 232, "only_other": 2, "neither": 13, "mcnemar_p": 1.99e-66},
+       "training_structures_ic": {"n": 555, "both": 533, "only_method": 7, "only_other": 4, "neither": 11, "mcnemar_p": 0.549},
+       "list_prior": {"n": 555, "both": 537, "only_method": 3, "only_other": 4, "neither": 11, "mcnemar_p": 1.0},
+       "list_trajectory_prior": {"n": 555, "both": 540, "only_method": 0, "only_other": 5, "neither": 10, "mcnemar_p": 0.0625}
+      }
+     },
+     "below_0.01": {
+      "n": 1317,
+      "types": 11,
+      "recovered": {"model_selected": 1250, "nearest_neighbour": 752, "training_structures_ic": 1147, "list_prior": 1248, "list_trajectory_prior": 1249, "true_structure_fit": 1252, "nearest_of_all": 803},
+      "model_selected_against": {
+       "nearest_of_all": {"n": 1317, "both": 803, "only_method": 447, "only_other": 0, "neither": 67, "mcnemar_p": 5.5e-135},
+       "training_structures_ic": {"n": 1317, "both": 1145, "only_method": 105, "only_other": 2, "neither": 65, "mcnemar_p": 7.12e-29},
+       "list_prior": {"n": 1317, "both": 1246, "only_method": 4, "only_other": 2, "neither": 65, "mcnemar_p": 0.688},
+       "list_trajectory_prior": {"n": 1317, "both": 1247, "only_method": 3, "only_other": 2, "neither": 65, "mcnemar_p": 1.0}
+      }
+     },
+     "below_0.1": {
+      "n": 487,
+      "types": 10,
+      "recovered": {"model_selected": 447, "nearest_neighbour": 201, "training_structures_ic": 423, "list_prior": 443, "list_trajectory_prior": 448, "true_structure_fit": 461, "nearest_of_all": 234},
+      "model_selected_against": {
+       "nearest_of_all": {"n": 487, "both": 231, "only_method": 216, "only_other": 3, "neither": 37, "mcnemar_p": 4.16e-60},
+       "training_structures_ic": {"n": 487, "both": 418, "only_method": 29, "only_other": 5, "neither": 35, "mcnemar_p": 3.86e-05},
+       "list_prior": {"n": 487, "both": 441, "only_method": 6, "only_other": 2, "neither": 38, "mcnemar_p": 0.289},
+       "list_trajectory_prior": {"n": 487, "both": 444, "only_method": 3, "only_other": 4, "neither": 36, "mcnemar_p": 1.0}
+      }
+     },
+     "from_0.1": {
+      "n": 81,
+      "types": 2,
+      "recovered": {"model_selected": 60, "nearest_neighbour": 16, "training_structures_ic": 59, "list_prior": 68, "list_trajectory_prior": 69, "true_structure_fit": 77, "nearest_of_all": 18},
+      "model_selected_against": {
+       "nearest_of_all": {"n": 81, "both": 17, "only_method": 43, "only_other": 1, "neither": 20, "mcnemar_p": 5.12e-12},
+       "training_structures_ic": {"n": 81, "both": 53, "only_method": 7, "only_other": 6, "neither": 15, "mcnemar_p": 1.0},
+       "list_prior": {"n": 81, "both": 60, "only_method": 0, "only_other": 8, "neither": 13, "mcnemar_p": 0.00781},
+       "list_trajectory_prior": {"n": 81, "both": 60, "only_method": 0, "only_other": 9, "neither": 12, "mcnemar_p": 0.00391}
+      }
+     }
+    },
+    "trajectories": {
+     "below_0.001": {
+      "n": 246,
+      "types": 5,
+      "recovered": {"model_selected": 231, "nearest_neighbour": 189, "training_structures_ic": 228, "list_prior": 232, "list_trajectory_prior": 236, "true_structure_fit": 236, "nearest_of_all": 206},
+      "model_selected_against": {
+       "nearest_of_all": {"n": 246, "both": 204, "only_method": 27, "only_other": 2, "neither": 13, "mcnemar_p": 1.62e-06},
+       "training_structures_ic": {"n": 246, "both": 224, "only_method": 7, "only_other": 4, "neither": 11, "mcnemar_p": 0.549},
+       "list_prior": {"n": 246, "both": 228, "only_method": 3, "only_other": 4, "neither": 11, "mcnemar_p": 1.0},
+       "list_trajectory_prior": {"n": 246, "both": 231, "only_method": 0, "only_other": 5, "neither": 10, "mcnemar_p": 0.0625}
+      }
+     },
+     "below_0.01": {
+      "n": 362,
+      "types": 4,
+      "recovered": {"model_selected": 300, "nearest_neighbour": 273, "training_structures_ic": 196, "list_prior": 297, "list_trajectory_prior": 298, "true_structure_fit": 300, "nearest_of_all": 280},
+      "model_selected_against": {
+       "nearest_of_all": {"n": 362, "both": 280, "only_method": 20, "only_other": 0, "neither": 62, "mcnemar_p": 1.91e-06},
+       "training_structures_ic": {"n": 362, "both": 196, "only_method": 104, "only_other": 0, "neither": 62, "mcnemar_p": 9.86e-32},
+       "list_prior": {"n": 362, "both": 297, "only_method": 3, "only_other": 0, "neither": 62, "mcnemar_p": 0.25},
+       "list_trajectory_prior": {"n": 362, "both": 298, "only_method": 2, "only_other": 0, "neither": 62, "mcnemar_p": 0.5}
+      }
+     },
+     "below_0.1": {
+      "n": 155,
+      "types": 3,
+      "recovered": {"model_selected": 117, "nearest_neighbour": 67, "training_structures_ic": 92, "list_prior": 112, "list_trajectory_prior": 117, "true_structure_fit": 129, "nearest_of_all": 81},
+      "model_selected_against": {
+       "nearest_of_all": {"n": 155, "both": 78, "only_method": 39, "only_other": 3, "neither": 35, "mcnemar_p": 5.63e-09},
+       "training_structures_ic": {"n": 155, "both": 89, "only_method": 28, "only_other": 3, "neither": 35, "mcnemar_p": 4.65e-06},
+       "list_prior": {"n": 155, "both": 112, "only_method": 5, "only_other": 0, "neither": 38, "mcnemar_p": 0.0625},
+       "list_trajectory_prior": {"n": 155, "both": 115, "only_method": 2, "only_other": 2, "neither": 36, "mcnemar_p": 1.0}
+      }
+     },
+     "from_0.1": {
+      "n": 48,
+      "types": 1,
+      "recovered": {"model_selected": 29, "nearest_neighbour": 15, "training_structures_ic": 26, "list_prior": 35, "list_trajectory_prior": 36, "true_structure_fit": 44, "nearest_of_all": 17},
+      "model_selected_against": {
+       "nearest_of_all": {"n": 48, "both": 16, "only_method": 13, "only_other": 1, "neither": 18, "mcnemar_p": 0.00183},
+       "training_structures_ic": {"n": 48, "both": 22, "only_method": 7, "only_other": 4, "neither": 15, "mcnemar_p": 0.549},
+       "list_prior": {"n": 48, "both": 29, "only_method": 0, "only_other": 6, "neither": 13, "mcnemar_p": 0.0312},
+       "list_trajectory_prior": {"n": 48, "both": 29, "only_method": 0, "only_other": 7, "neither": 12, "mcnemar_p": 0.0156}
+      }
+     }
+    }
+   }
   }
  },
  "sha256": {
@@ -6955,6 +7081,7 @@
   "native_parity.json": "3a4ef96f9239e5e81156222a89ef65839db4756d2f19eb095b096aecba0162f1",
   "lists/tuning.json": "abe801833074ce5d1be47efd7be8854e3889552c7d70260b6d4f449328e76639",
   "lists/lists.json": "208bb53f7ea40731d8182a8d2eeea59bfe08bb241ad98c34e8f2e4118beb6da0",
-  "lists/lists_rows.jsonl": "f839e6294f79d18959aba58f5d67d41e2ba3a4237ac7602dbc748fef1d943649"
+  "lists/lists_rows.jsonl": "f839e6294f79d18959aba58f5d67d41e2ba3a4237ac7602dbc748fef1d943649",
+  "audit.json": "93d523ab29f11d7fe4c81d37c4abc3327854e8e0a5cc8ca4e6fa8c0e842793bc"
  }
 }

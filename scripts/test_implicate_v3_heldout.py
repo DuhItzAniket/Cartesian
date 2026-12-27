@@ -59,6 +59,10 @@ def write_inputs(root, change=lambda files: None):
                              "rules": chosen, "structures": structures, "primary": v3.PRIMARY, "methods": {}, "corpus": {}, "seconds_per_record": {}, "finished_at_utc": "d",
                              "diagnosis": [item, {**item, "noise_level": 0.0}, {**item, "id": f"{v3.KNOWN}_{WELL}_0", "registered": "q^2 + q^4", "registered_right": True}]},
     }
+    distance = {WELL: 0.0004, HEAT: 0.02, CURVE: 0.5}
+    files["audit.json"] = {"records": {r["id"]: {
+        "group": r["group"], "target_in_training": False, "points_in_training": r["sample_type"] == CURVE and r["id"].endswith("0"), "nearest_of_all": r["id"].endswith("1"),
+        **({"distance": distance[r["sample_type"]], "digits": 3 if r["sample_type"] == WELL else 1} if r["group"] == v3.KNOWN else {})} for r in rows if r["method"] == "model"}}
     change(files)
     for name, data in files.items():
         path = root / name
@@ -68,6 +72,7 @@ def write_inputs(root, change=lambda files: None):
     lists["comparison_with_rows"].setdefault("sha256", sha256(root / "run/heldout_rows.jsonl"))
     lists.setdefault("rows_sha256", sha256(root / "lists/lists_rows.jsonl"))
     (root / "lists/lists.json").write_text(json.dumps(lists))
+    (root / "audit.json").write_text(json.dumps({"rows_sha256": sha256(root / "run/heldout_rows.jsonl"), **files["audit.json"]}))
     plan = {"question": "q", "selection_rule": "r", "evaluation": {}, "seed": 1, "datasets": [["d", 1.0]],
             "config": {"experiment_name": "e", "model": {}, "training": {}}}
     prereg.register(root / "run/preregistration.json", plan)
@@ -80,7 +85,7 @@ class CollectTests(unittest.TestCase):
             root = Path(tmp)
             write_inputs(root, change)
             after(root)
-            v3.main(["--run", str(root / "run"), "--lists", str(root / "lists"), "--commit", "abc", "--out", str(root / "out.json")])
+            v3.main(["--run", str(root / "run"), "--lists", str(root / "lists"), "--audit", str(root / "audit.json"), "--commit", "abc", "--out", str(root / "out.json")])
             return json.loads((root / "out.json").read_text())
 
     def test_counts_and_pairs(self):
@@ -110,6 +115,15 @@ class CollectTests(unittest.TestCase):
                          {"model_selected": 2, "registered": 1, "energy_fit": 0, "trajectory_fit": 2})
         self.assertEqual(why["wrong"]["all"]["median_deviance_true_minus_chosen_if_same_number"], {"energy": 1.0, "trajectory": -2.0})
 
+    def test_distance_from_training(self):
+        d = self.collect()["post_hoc"]["distance_from_training"]
+        self.assertEqual(d["overlap"][v3.KNOWN], {"n": 6, "target_in_training": 0, "points_in_training": 1})
+        self.assertEqual(d["nearest_training_constants"][WELL], {"n": 2, "median_distance": 0.0004, "largest_distance": 0.0004, "equal_to_3_digits": 2})
+        self.assertEqual({k: v["n"] for k, v in d["pairs_by_distance"]["physics"].items()}, {"below_0.001": 2, "below_0.01": 0, "below_0.1": 2, "from_0.1": 0})
+        well = d["pairs_by_distance"]["trajectories"]["below_0.001"]
+        self.assertEqual((well["recovered"]["model_selected"], well["recovered"]["training_structures_ic"], well["recovered"][v3.PRIMARY]), (2, 1, 2))
+        self.assertEqual((d["nearest_of_all"]["all"]["recovered"]["count"], d["nearest_of_all"]["all"]["model_selected_against"]["only_method"]), (3, 3))
+
     def test_disagreements_stop_the_program(self):
         def report(files):
             files["run/heldout_eval.json"]["results"][v3.KNOWN]["model"]["by_noise_level"]["0.01"]["recovered"]["count"] -= 1
@@ -129,7 +143,10 @@ class CollectTests(unittest.TestCase):
         def baseline(files):
             files["lists/lists.json"]["comparison_with_rows"]["baselines"]["constant_guess"]["different"] = ["a"]
 
-        for change, message in ((report, "report"), (rules, "other rules"), (other_rows, "other rows"), (missing, "not run on the records"),
+        def audit(files):
+            files["audit.json"]["rows_sha256"] = "0"
+
+        for change, message in ((audit, "audit of the split"), (report, "report"), (rules, "other rules"), (other_rows, "other rows"), (missing, "not run on the records"),
                                 (checkpoint, "different checkpoints"), (baseline, "differ")):
             with self.subTest(change.__name__), self.assertRaisesRegex(ValueError, message):
                 self.collect(change)

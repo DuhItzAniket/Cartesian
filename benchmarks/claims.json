@@ -271,7 +271,7 @@
    "note": "The network was scored on 2026-12-27 on an NVIDIA T4 with commit df25abb. The weights and the rows of the notebook are in the Drive vault, not in git; the file holds their SHA-256. The closed list needs neither weights nor a GPU: it regenerates the corpora from their seeds and stops unless ids, true laws and two baselines agree with the rows of the notebook. Its rule was chosen on new records, not on the scored ones. closed_list_constants was added after the scores had been seen and is exploratory. The file was made on 2026-12-27 on a CPU; the answers of closed_list and closed_list_token_only did not change from commit c587a75."
   },
   "implicate-v3": {
-   "command": "research-ai/notebooks/10_l4_physics_identifiable_v3.ipynb (training, network, registered baselines, verdict, parity); python3 research-ai/cartesian_ai/trajectory_list.py --vault-root VAULT --split RUN/heldout_eval.json --selection RUN/selection.json --tune --out LISTS/tuning.json, then without --tune and with --rows RUN/heldout_rows.jsonl --out LISTS/lists.json --rows-out LISTS/lists_rows.jsonl (post hoc lists); python3 scripts/implicate_v3_heldout.py --run RUN --lists LISTS --commit COMMIT --out benchmarks/results/implicate_v3_physics.json",
+   "command": "research-ai/notebooks/10_l4_physics_identifiable_v3.ipynb (training, network, registered baselines, verdict, parity); python3 research-ai/cartesian_ai/trajectory_list.py --vault-root VAULT --split RUN/heldout_eval.json --selection RUN/selection.json --tune --out LISTS/tuning.json, then without --tune and with --rows RUN/heldout_rows.jsonl --out LISTS/lists.json --rows-out LISTS/lists_rows.jsonl (post hoc lists); python3 research-ai/cartesian_ai/split_audit.py --vault-root VAULT --split RUN/heldout_eval.json --rows RUN/heldout_rows.jsonl --out AUDIT (distance of the scored records from training); python3 scripts/implicate_v3_heldout.py --run RUN --lists LISTS --audit AUDIT --commit COMMIT --out benchmarks/results/implicate_v3_physics.json",
    "run_by": null,
    "files": [
     "implicate_v3_physics.json"
@@ -28059,7 +28059,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Gate G3 is met. Registered before training, judged once. The nearest record is searched in 20,000 training records.",
+   "caveat": "Gate G3 is met. Registered before training, judged once. The nearest record is searched in 20,000 training records. With all training records: v3.known.nearest_of_all.all.recovered.",
    "of": "verdict.gates[id=G3].n",
    "value": 2867,
    "total": 3040,
@@ -28078,7 +28078,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Gate G3 is met. Registered before training, judged once. The nearest record is searched in 20,000 training records.",
+   "caveat": "Gate G3 is met. Registered before training, judged once. The nearest record is searched in 20,000 training records. With all training records: v3.known.nearest_of_all.all.recovered.",
    "of": "verdict.gates[id=G3].n",
    "value": 1704,
    "total": 3040,
@@ -28097,7 +28097,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Gate G3 is met. Registered before training, judged once. The nearest record is searched in 20,000 training records.",
+   "caveat": "Gate G3 is met. Registered before training, judged once. The nearest record is searched in 20,000 training records. With all training records: v3.known.nearest_of_all.all.recovered.",
    "value": 1180
   },
   {
@@ -28110,7 +28110,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Gate G3 is met. Registered before training, judged once. The nearest record is searched in 20,000 training records.",
+   "caveat": "Gate G3 is met. Registered before training, judged once. The nearest record is searched in 20,000 training records. With all training records: v3.known.nearest_of_all.all.recovered.",
    "value": 17
   },
   {
@@ -28123,7 +28123,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Gate G3 is met. Registered before training, judged once. The nearest record is searched in 20,000 training records.",
+   "caveat": "Gate G3 is met. Registered before training, judged once. The nearest record is searched in 20,000 training records. With all training records: v3.known.nearest_of_all.all.recovered. The value is near the smallest number that double precision can hold: quote it as below 1e-300.",
    "value": 5e-323
   },
   {
@@ -33697,7 +33697,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 123
   },
   {
@@ -33710,7 +33710,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 22
   },
   {
@@ -33723,7 +33723,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 3.21e-18
   },
   {
@@ -33736,7 +33736,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 3
   },
   {
@@ -33749,7 +33749,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 8
   },
   {
@@ -33762,7 +33762,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 0.227
   },
   {
@@ -33775,7 +33775,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 121
   },
   {
@@ -33788,7 +33788,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 16
   },
   {
@@ -33801,7 +33801,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 3.9e-21
   },
   {
@@ -33814,7 +33814,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 2
   },
   {
@@ -33827,7 +33827,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 7
   },
   {
@@ -33840,7 +33840,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 0.18
   },
   {
@@ -33853,7 +33853,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 6
   },
   {
@@ -33866,7 +33866,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 20
   },
   {
@@ -33879,7 +33879,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 0.00936
   },
   {
@@ -33892,7 +33892,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 1
   },
   {
@@ -33905,7 +33905,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 6
   },
   {
@@ -33918,7 +33918,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 0.125
   },
   {
@@ -33931,7 +33931,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 4
   },
   {
@@ -33944,7 +33944,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 14
   },
   {
@@ -33957,7 +33957,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 0.0309
   },
   {
@@ -33970,7 +33970,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 0
   },
   {
@@ -33983,7 +33983,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 5
   },
   {
@@ -33996,7 +33996,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 0.0625
   },
   {
@@ -34009,7 +34009,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 116
   },
   {
@@ -34022,7 +34022,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 27
   },
   {
@@ -34035,7 +34035,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 2.42e-14
   },
   {
@@ -34048,7 +34048,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 1
   },
   {
@@ -34061,7 +34061,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 8
   },
   {
@@ -34074,7 +34074,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 0.0391
   },
   {
@@ -34087,7 +34087,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 114
   },
   {
@@ -34100,7 +34100,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 21
   },
   {
@@ -34113,7 +34113,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 1.16e-16
   },
   {
@@ -34126,7 +34126,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 0
   },
   {
@@ -34139,7 +34139,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 7
   },
   {
@@ -34152,7 +34152,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 0.0156
   },
   {
@@ -34165,7 +34165,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 4
   },
   {
@@ -34178,7 +34178,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 83
   },
   {
@@ -34191,7 +34191,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 3.02e-20
   },
   {
@@ -34204,7 +34204,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 2
   },
   {
@@ -34217,7 +34217,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 68
   },
   {
@@ -34230,7 +34230,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 4.21e-18
   },
   {
@@ -34243,7 +34243,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 2
   },
   {
@@ -34256,7 +34256,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 81
   },
   {
@@ -34269,7 +34269,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 7.21e-22
   },
   {
@@ -34282,7 +34282,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 1
   },
   {
@@ -34295,7 +34295,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 67
   },
   {
@@ -34308,7 +34308,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 4.68e-19
   },
   {
@@ -34321,7 +34321,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 107
   },
   {
@@ -34334,7 +34334,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 83
   },
   {
@@ -34347,7 +34347,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 0.0949
   },
   {
@@ -34360,7 +34360,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 2
   },
   {
@@ -34373,7 +34373,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 70
   },
   {
@@ -34386,7 +34386,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 1.11e-18
   },
   {
@@ -34399,7 +34399,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 105
   },
   {
@@ -34412,7 +34412,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 81
   },
   {
@@ -34425,7 +34425,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 0.0914
   },
   {
@@ -34438,7 +34438,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 1
   },
   {
@@ -34451,7 +34451,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 69
   },
   {
@@ -34464,7 +34464,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 1.2e-19
   },
   {
@@ -34633,7 +34633,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 5
   },
   {
@@ -34646,7 +34646,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 322
   },
   {
@@ -34659,7 +34659,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 2.24e-88
   },
   {
@@ -34672,7 +34672,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 1
   },
   {
@@ -34685,7 +34685,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 261
   },
   {
@@ -34698,7 +34698,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 7.1e-77
   },
   {
@@ -34711,7 +34711,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 5
   },
   {
@@ -34724,7 +34724,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 137
   },
   {
@@ -34737,7 +34737,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 1.67e-34
   },
   {
@@ -34750,7 +34750,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 1
   },
   {
@@ -34763,7 +34763,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 109
   },
   {
@@ -34776,7 +34776,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 1.71e-31
   },
   {
@@ -34789,7 +34789,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 0
   },
   {
@@ -34802,7 +34802,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 741
   },
   {
@@ -34815,7 +34815,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 1.73e-223
   },
   {
@@ -34828,7 +34828,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 2
   },
   {
@@ -34841,7 +34841,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 319
   },
   {
@@ -34854,7 +34854,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 2.42e-92
   },
   {
@@ -34867,7 +34867,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 0
   },
   {
@@ -34880,7 +34880,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 345
   },
   {
@@ -34893,7 +34893,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 2.79e-104
   },
   {
@@ -34906,7 +34906,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 2
   },
   {
@@ -34919,7 +34919,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 168
   },
   {
@@ -34932,7 +34932,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen. The list fits the trajectory, the network's candidates are compared by the energy regression; like for like in this respect is v3.known.list_prior.physics.recovered.",
    "value": 1.94e-47
   },
   {
@@ -35808,6 +35808,1474 @@
     0.066787,
     0.358531
    ]
+  },
+  {
+   "id": "v3.split.known.target_in_training",
+   "statement": "Scored records whose canonical target occurs in the training part, known structures, unseen constants",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.overlap.test_unseen_constants.target_in_training",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory check of the split. Equal means equal constants; for near neighbours see v3.split.double_well.equal_to_3_digits.",
+   "of": "post_hoc.distance_from_training.overlap.test_unseen_constants.n",
+   "value": 0,
+   "total": 3040,
+   "ci95": [
+    0.0,
+    0.001262
+   ]
+  },
+  {
+   "id": "v3.split.known.points_in_training",
+   "statement": "Scored records whose points occur in a training record of any task, known structures, unseen constants",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.overlap.test_unseen_constants.points_in_training",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory check of the split. The points of a function can also occur in training as the input of a derivative record, whose target is another one.",
+   "of": "post_hoc.distance_from_training.overlap.test_unseen_constants.n",
+   "value": 1,
+   "total": 3040,
+   "ci95": [
+    5.8e-05,
+    0.001861
+   ]
+  },
+  {
+   "id": "v3.split.new_structure.target_in_training",
+   "statement": "Scored records whose canonical target occurs in the training part, structures that do not occur in training",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.overlap.test_unseen_skeleton.target_in_training",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory check of the split. Equal means equal constants; for near neighbours see v3.split.double_well.equal_to_3_digits.",
+   "of": "post_hoc.distance_from_training.overlap.test_unseen_skeleton.n",
+   "value": 0,
+   "total": 1400,
+   "ci95": [
+    0.0,
+    0.002736
+   ]
+  },
+  {
+   "id": "v3.split.new_structure.points_in_training",
+   "statement": "Scored records whose points occur in a training record of any task, structures that do not occur in training",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.overlap.test_unseen_skeleton.points_in_training",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory check of the split. The points of a function can also occur in training as the input of a derivative record, whose target is another one.",
+   "of": "post_hoc.distance_from_training.overlap.test_unseen_skeleton.n",
+   "value": 0,
+   "total": 1400,
+   "ci95": [
+    0.0,
+    0.002736
+   ]
+  },
+  {
+   "id": "v3.split.new_family.target_in_training",
+   "statement": "Scored records whose canonical target occurs in the training part, unseen families",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.overlap.test_unseen_family.target_in_training",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory check of the split. Equal means equal constants; for near neighbours see v3.split.double_well.equal_to_3_digits.",
+   "of": "post_hoc.distance_from_training.overlap.test_unseen_family.n",
+   "value": 0,
+   "total": 800,
+   "ci95": [
+    0.0,
+    0.004779
+   ]
+  },
+  {
+   "id": "v3.split.new_family.points_in_training",
+   "statement": "Scored records whose points occur in a training record of any task, unseen families",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.overlap.test_unseen_family.points_in_training",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory check of the split. The points of a function can also occur in training as the input of a derivative record, whose target is another one.",
+   "of": "post_hoc.distance_from_training.overlap.test_unseen_family.n",
+   "value": 0,
+   "total": 800,
+   "ci95": [
+    0.0,
+    0.004779
+   ]
+  },
+  {
+   "id": "v3.split.harmonic.equal_to_3_digits",
+   "statement": "Test records with unseen constants whose constants all equal those of one training record to 3 significant digits, harmonic",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.nearest_training_constants.phys_harmonic.equal_to_3_digits",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory check of the split. Such records measure interpolation between near neighbours.",
+   "of": "post_hoc.distance_from_training.nearest_training_constants.phys_harmonic.n",
+   "value": 86,
+   "total": 88,
+   "ci95": [
+    0.920875,
+    0.993745
+   ]
+  },
+  {
+   "id": "v3.split.harmonic.median_distance",
+   "statement": "Median relative distance of the constants of a test record to the nearest training record of the same structure, harmonic",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.nearest_training_constants.phys_harmonic.median_distance",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory check of the split. Largest relative difference over the constants of the canonical form.",
+   "value": 0.000304
+  },
+  {
+   "id": "v3.split.pendulum.equal_to_3_digits",
+   "statement": "Test records with unseen constants whose constants all equal those of one training record to 3 significant digits, pendulum",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.nearest_training_constants.phys_pendulum.equal_to_3_digits",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory check of the split. Such records measure interpolation between near neighbours.",
+   "of": "post_hoc.distance_from_training.nearest_training_constants.phys_pendulum.n",
+   "value": 123,
+   "total": 123,
+   "ci95": [
+    0.969714,
+    1.0
+   ]
+  },
+  {
+   "id": "v3.split.pendulum.median_distance",
+   "statement": "Median relative distance of the constants of a test record to the nearest training record of the same structure, pendulum",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.nearest_training_constants.phys_pendulum.median_distance",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory check of the split. Largest relative difference over the constants of the canonical form.",
+   "value": 0.000212
+  },
+  {
+   "id": "v3.split.double_well.equal_to_3_digits",
+   "statement": "Test records with unseen constants whose constants all equal those of one training record to 3 significant digits, double well",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.nearest_training_constants.phys_double_well.equal_to_3_digits",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory check of the split. Such records measure interpolation between near neighbours.",
+   "of": "post_hoc.distance_from_training.nearest_training_constants.phys_double_well.n",
+   "value": 39,
+   "total": 200,
+   "ci95": [
+    0.146055,
+    0.25544
+   ]
+  },
+  {
+   "id": "v3.split.double_well.median_distance",
+   "statement": "Median relative distance of the constants of a test record to the nearest training record of the same structure, double well",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.nearest_training_constants.phys_double_well.median_distance",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory check of the split. Largest relative difference over the constants of the canonical form.",
+   "value": 0.00462
+  },
+  {
+   "id": "v3.split.duffing.equal_to_3_digits",
+   "statement": "Test records with unseen constants whose constants all equal those of one training record to 3 significant digits, duffing",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.nearest_training_constants.phys_duffing.equal_to_3_digits",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory check of the split. Such records measure interpolation between near neighbours.",
+   "of": "post_hoc.distance_from_training.nearest_training_constants.phys_duffing.n",
+   "value": 19,
+   "total": 200,
+   "ci95": [
+    0.061663,
+    0.143602
+   ]
+  },
+  {
+   "id": "v3.split.duffing.median_distance",
+   "statement": "Median relative distance of the constants of a test record to the nearest training record of the same structure, duffing",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.nearest_training_constants.phys_duffing.median_distance",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory check of the split. Largest relative difference over the constants of the canonical form.",
+   "value": 0.00614
+  },
+  {
+   "id": "v3.split.composite_potential.equal_to_3_digits",
+   "statement": "Test records with unseen constants whose constants all equal those of one training record to 3 significant digits, composite potential",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.nearest_training_constants.phys_composite_potential.equal_to_3_digits",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory check of the split. Such records measure interpolation between near neighbours.",
+   "of": "post_hoc.distance_from_training.nearest_training_constants.phys_composite_potential.n",
+   "value": 25,
+   "total": 200,
+   "ci95": [
+    0.08612,
+    0.178014
+   ]
+  },
+  {
+   "id": "v3.split.composite_potential.median_distance",
+   "statement": "Median relative distance of the constants of a test record to the nearest training record of the same structure, composite potential",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.nearest_training_constants.phys_composite_potential.median_distance",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory check of the split. Largest relative difference over the constants of the canonical form.",
+   "value": 0.0423
+  },
+  {
+   "id": "v3.split.composite_field.equal_to_3_digits",
+   "statement": "Test records with unseen constants whose constants all equal those of one training record to 3 significant digits, composite field",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.nearest_training_constants.phys_composite_field.equal_to_3_digits",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory check of the split. Such records measure interpolation between near neighbours.",
+   "of": "post_hoc.distance_from_training.nearest_training_constants.phys_composite_field.n",
+   "value": 48,
+   "total": 200,
+   "ci95": [
+    0.186066,
+    0.303733
+   ]
+  },
+  {
+   "id": "v3.split.composite_field.median_distance",
+   "statement": "Median relative distance of the constants of a test record to the nearest training record of the same structure, composite field",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.nearest_training_constants.phys_composite_field.median_distance",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory check of the split. Largest relative difference over the constants of the canonical form.",
+   "value": 0.0175
+  },
+  {
+   "id": "v3.split.heat.equal_to_3_digits",
+   "statement": "Test records with unseen constants whose constants all equal those of one training record to 3 significant digits, heat",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.nearest_training_constants.phys_heat.equal_to_3_digits",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory check of the split. Such records measure interpolation between near neighbours.",
+   "of": "post_hoc.distance_from_training.nearest_training_constants.phys_heat.n",
+   "value": 119,
+   "total": 119,
+   "ci95": [
+    0.968728,
+    1.0
+   ]
+  },
+  {
+   "id": "v3.split.heat.median_distance",
+   "statement": "Median relative distance of the constants of a test record to the nearest training record of the same structure, heat",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.nearest_training_constants.phys_heat.median_distance",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory check of the split. Largest relative difference over the constants of the canonical form.",
+   "value": 0.000191
+  },
+  {
+   "id": "v3.split.wave.equal_to_3_digits",
+   "statement": "Test records with unseen constants whose constants all equal those of one training record to 3 significant digits, wave",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.nearest_training_constants.phys_wave.equal_to_3_digits",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory check of the split. Such records measure interpolation between near neighbours.",
+   "of": "post_hoc.distance_from_training.nearest_training_constants.phys_wave.n",
+   "value": 110,
+   "total": 110,
+   "ci95": [
+    0.966256,
+    1.0
+   ]
+  },
+  {
+   "id": "v3.split.wave.median_distance",
+   "statement": "Median relative distance of the constants of a test record to the nearest training record of the same structure, wave",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.nearest_training_constants.phys_wave.median_distance",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory check of the split. Largest relative difference over the constants of the canonical form.",
+   "value": 0.000265
+  },
+  {
+   "id": "v3.known.nearest_of_all.all.recovered",
+   "statement": "Laws recovered after refitting, known structures, unseen constants, all records: nearest of all training records",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.nearest_of_all.all.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: added after the test scores had been seen. The registered comparison is v3.gate.g3.count, with 20,000 training records.",
+   "of": "post_hoc.distance_from_training.nearest_of_all.all.recovered.n",
+   "value": 1868,
+   "total": 3040,
+   "ci95": [
+    0.597038,
+    0.631621
+   ]
+  },
+  {
+   "id": "v3.known.model_selected.vs_nearest_of_all.all.recovered.only_method",
+   "statement": "network, selected hypothesis against the nearest of all training records, known structures, unseen constants, all records: records right only for the network",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.nearest_of_all.all.model_selected_against.only_method",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: added after the test scores had been seen. The registered comparison is v3.gate.g3.count, with 20,000 training records.",
+   "value": 1015
+  },
+  {
+   "id": "v3.known.model_selected.vs_nearest_of_all.all.recovered.only_other",
+   "statement": "network, selected hypothesis against the nearest of all training records, known structures, unseen constants, all records: records right only for the nearest record",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.nearest_of_all.all.model_selected_against.only_other",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: added after the test scores had been seen. The registered comparison is v3.gate.g3.count, with 20,000 training records.",
+   "value": 16
+  },
+  {
+   "id": "v3.known.model_selected.vs_nearest_of_all.all.recovered.p",
+   "statement": "network, selected hypothesis against the nearest of all training records, known structures, unseen constants, all records: exact two-sided McNemar p value",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.nearest_of_all.all.model_selected_against.mcnemar_p",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: added after the test scores had been seen. The registered comparison is v3.gate.g3.count, with 20,000 training records.",
+   "value": 6.12e-276
+  },
+  {
+   "id": "v3.known.nearest_of_all.physics.recovered",
+   "statement": "Laws recovered after refitting, known structures, unseen constants, physics records: nearest of all training records",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.nearest_of_all.physics.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: added after the test scores had been seen. The registered comparison is v3.gate.g3.count, with 20,000 training records.",
+   "of": "post_hoc.distance_from_training.nearest_of_all.physics.recovered.n",
+   "value": 1365,
+   "total": 2440,
+   "ci95": [
+    0.53965,
+    0.579016
+   ]
+  },
+  {
+   "id": "v3.known.model_selected.vs_nearest_of_all.physics.recovered.only_method",
+   "statement": "network, selected hypothesis against the nearest of all training records, known structures, unseen constants, physics records: records right only for the network",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.nearest_of_all.physics.model_selected_against.only_method",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: added after the test scores had been seen. The registered comparison is v3.gate.g3.count, with 20,000 training records.",
+   "value": 938
+  },
+  {
+   "id": "v3.known.model_selected.vs_nearest_of_all.physics.recovered.only_other",
+   "statement": "network, selected hypothesis against the nearest of all training records, known structures, unseen constants, physics records: records right only for the nearest record",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.nearest_of_all.physics.model_selected_against.only_other",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: added after the test scores had been seen. The registered comparison is v3.gate.g3.count, with 20,000 training records.",
+   "value": 6
+  },
+  {
+   "id": "v3.known.model_selected.vs_nearest_of_all.physics.recovered.p",
+   "statement": "network, selected hypothesis against the nearest of all training records, known structures, unseen constants, physics records: exact two-sided McNemar p value",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.nearest_of_all.physics.model_selected_against.mcnemar_p",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: added after the test scores had been seen. The registered comparison is v3.gate.g3.count, with 20,000 training records.",
+   "value": 1.31e-269
+  },
+  {
+   "id": "v3.known.nearest_of_all.trajectories.recovered",
+   "statement": "Laws recovered after refitting, known structures, unseen constants, trajectories: nearest of all training records",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.nearest_of_all.trajectories.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: added after the test scores had been seen. The registered comparison is v3.gate.g3.count, with 20,000 training records.",
+   "of": "post_hoc.distance_from_training.nearest_of_all.trajectories.recovered.n",
+   "value": 584,
+   "total": 811,
+   "ci95": [
+    0.688218,
+    0.749904
+   ]
+  },
+  {
+   "id": "v3.known.model_selected.vs_nearest_of_all.trajectories.recovered.only_method",
+   "statement": "network, selected hypothesis against the nearest of all training records, known structures, unseen constants, trajectories: records right only for the network",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.nearest_of_all.trajectories.model_selected_against.only_method",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: added after the test scores had been seen. The registered comparison is v3.gate.g3.count, with 20,000 training records.",
+   "value": 99
+  },
+  {
+   "id": "v3.known.model_selected.vs_nearest_of_all.trajectories.recovered.only_other",
+   "statement": "network, selected hypothesis against the nearest of all training records, known structures, unseen constants, trajectories: records right only for the nearest record",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.nearest_of_all.trajectories.model_selected_against.only_other",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: added after the test scores had been seen. The registered comparison is v3.gate.g3.count, with 20,000 training records.",
+   "value": 6
+  },
+  {
+   "id": "v3.known.model_selected.vs_nearest_of_all.trajectories.recovered.p",
+   "statement": "network, selected hypothesis against the nearest of all training records, known structures, unseen constants, trajectories: exact two-sided McNemar p value",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.nearest_of_all.trajectories.model_selected_against.mcnemar_p",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: added after the test scores had been seen. The registered comparison is v3.gate.g3.count, with 20,000 training records.",
+   "value": 8.44e-23
+  },
+  {
+   "id": "v3.distance.below_0_001.model_selected.recovered",
+   "statement": "Trajectories recovered, known structures, relative distance to the nearest training constants below 0.001: network, selected hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.001\".recovered.model_selected",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "of": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.001\".n",
+   "value": 231,
+   "total": 246,
+   "ci95": [
+    0.901845,
+    0.962703
+   ]
+  },
+  {
+   "id": "v3.distance.below_0_001.nearest_of_all.recovered",
+   "statement": "Trajectories recovered, known structures, relative distance to the nearest training constants below 0.001: nearest of all training records",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.001\".recovered.nearest_of_all",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "of": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.001\".n",
+   "value": 206,
+   "total": 246,
+   "ci95": [
+    0.786162,
+    0.878259
+   ]
+  },
+  {
+   "id": "v3.distance.below_0_001.training_structures_ic.recovered",
+   "statement": "Trajectories recovered, known structures, relative distance to the nearest training constants below 0.001: registered closed list",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.001\".recovered.training_structures_ic",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "of": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.001\".n",
+   "value": 228,
+   "total": 246,
+   "ci95": [
+    0.887315,
+    0.953218
+   ]
+  },
+  {
+   "id": "v3.distance.below_0_001.list_prior.recovered",
+   "statement": "Trajectories recovered, known structures, relative distance to the nearest training constants below 0.001: closed list, energy regression and prior",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.001\".recovered.list_prior",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "of": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.001\".n",
+   "value": 232,
+   "total": 246,
+   "ci95": [
+    0.906753,
+    0.9658
+   ]
+  },
+  {
+   "id": "v3.distance.below_0_001.list_trajectory_prior.recovered",
+   "statement": "Trajectories recovered, known structures, relative distance to the nearest training constants below 0.001: closed list, trajectory fit and prior",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.001\".recovered.list_trajectory_prior",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "of": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.001\".n",
+   "value": 236,
+   "total": 246,
+   "ci95": [
+    0.926802,
+    0.977772
+   ]
+  },
+  {
+   "id": "v3.distance.below_0_001.true_structure_fit.recovered",
+   "statement": "Trajectories recovered, known structures, relative distance to the nearest training constants below 0.001: true structure given",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.001\".recovered.true_structure_fit",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "of": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.001\".n",
+   "value": 236,
+   "total": 246,
+   "ci95": [
+    0.926802,
+    0.977772
+   ]
+  },
+  {
+   "id": "v3.distance.below_0_001.vs_training_structures_ic.only_method",
+   "statement": "Trajectories, known structures, relative distance to the nearest training constants below 0.001, network against registered closed list: records right only for the network",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.001\".model_selected_against.training_structures_ic.only_method",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "value": 7
+  },
+  {
+   "id": "v3.distance.below_0_001.vs_training_structures_ic.only_other",
+   "statement": "Trajectories, known structures, relative distance to the nearest training constants below 0.001, network against registered closed list: records right only for the list",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.001\".model_selected_against.training_structures_ic.only_other",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "value": 4
+  },
+  {
+   "id": "v3.distance.below_0_001.vs_training_structures_ic.p",
+   "statement": "Trajectories, known structures, relative distance to the nearest training constants below 0.001, network against registered closed list: exact two-sided McNemar p value",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.001\".model_selected_against.training_structures_ic.mcnemar_p",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "value": 0.549
+  },
+  {
+   "id": "v3.distance.below_0_001.vs_list_prior.only_method",
+   "statement": "Trajectories, known structures, relative distance to the nearest training constants below 0.001, network against closed list, energy regression and prior: records right only for the network",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.001\".model_selected_against.list_prior.only_method",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "value": 3
+  },
+  {
+   "id": "v3.distance.below_0_001.vs_list_prior.only_other",
+   "statement": "Trajectories, known structures, relative distance to the nearest training constants below 0.001, network against closed list, energy regression and prior: records right only for the list",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.001\".model_selected_against.list_prior.only_other",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "value": 4
+  },
+  {
+   "id": "v3.distance.below_0_001.vs_list_prior.p",
+   "statement": "Trajectories, known structures, relative distance to the nearest training constants below 0.001, network against closed list, energy regression and prior: exact two-sided McNemar p value",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.001\".model_selected_against.list_prior.mcnemar_p",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "value": 1.0
+  },
+  {
+   "id": "v3.distance.below_0_001.vs_list_trajectory_prior.only_method",
+   "statement": "Trajectories, known structures, relative distance to the nearest training constants below 0.001, network against closed list, trajectory fit and prior: records right only for the network",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.001\".model_selected_against.list_trajectory_prior.only_method",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "value": 0
+  },
+  {
+   "id": "v3.distance.below_0_001.vs_list_trajectory_prior.only_other",
+   "statement": "Trajectories, known structures, relative distance to the nearest training constants below 0.001, network against closed list, trajectory fit and prior: records right only for the list",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.001\".model_selected_against.list_trajectory_prior.only_other",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "value": 5
+  },
+  {
+   "id": "v3.distance.below_0_001.vs_list_trajectory_prior.p",
+   "statement": "Trajectories, known structures, relative distance to the nearest training constants below 0.001, network against closed list, trajectory fit and prior: exact two-sided McNemar p value",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.001\".model_selected_against.list_trajectory_prior.mcnemar_p",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "value": 0.0625
+  },
+  {
+   "id": "v3.distance.0_001_to_0_01.model_selected.recovered",
+   "statement": "Trajectories recovered, known structures, relative distance to the nearest training constants from 0.001 to 0.01: network, selected hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.01\".recovered.model_selected",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "of": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.01\".n",
+   "value": 300,
+   "total": 362,
+   "ci95": [
+    0.786518,
+    0.864037
+   ]
+  },
+  {
+   "id": "v3.distance.0_001_to_0_01.nearest_of_all.recovered",
+   "statement": "Trajectories recovered, known structures, relative distance to the nearest training constants from 0.001 to 0.01: nearest of all training records",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.01\".recovered.nearest_of_all",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "of": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.01\".n",
+   "value": 280,
+   "total": 362,
+   "ci95": [
+    0.727621,
+    0.813597
+   ]
+  },
+  {
+   "id": "v3.distance.0_001_to_0_01.training_structures_ic.recovered",
+   "statement": "Trajectories recovered, known structures, relative distance to the nearest training constants from 0.001 to 0.01: registered closed list",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.01\".recovered.training_structures_ic",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "of": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.01\".n",
+   "value": 196,
+   "total": 362,
+   "ci95": [
+    0.48994,
+    0.592063
+   ]
+  },
+  {
+   "id": "v3.distance.0_001_to_0_01.list_prior.recovered",
+   "statement": "Trajectories recovered, known structures, relative distance to the nearest training constants from 0.001 to 0.01: closed list, energy regression and prior",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.01\".recovered.list_prior",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "of": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.01\".n",
+   "value": 297,
+   "total": 362,
+   "ci95": [
+    0.777603,
+    0.856551
+   ]
+  },
+  {
+   "id": "v3.distance.0_001_to_0_01.list_trajectory_prior.recovered",
+   "statement": "Trajectories recovered, known structures, relative distance to the nearest training constants from 0.001 to 0.01: closed list, trajectory fit and prior",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.01\".recovered.list_trajectory_prior",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "of": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.01\".n",
+   "value": 298,
+   "total": 362,
+   "ci95": [
+    0.780571,
+    0.85905
+   ]
+  },
+  {
+   "id": "v3.distance.0_001_to_0_01.true_structure_fit.recovered",
+   "statement": "Trajectories recovered, known structures, relative distance to the nearest training constants from 0.001 to 0.01: true structure given",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.01\".recovered.true_structure_fit",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "of": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.01\".n",
+   "value": 300,
+   "total": 362,
+   "ci95": [
+    0.786518,
+    0.864037
+   ]
+  },
+  {
+   "id": "v3.distance.0_001_to_0_01.vs_training_structures_ic.only_method",
+   "statement": "Trajectories, known structures, relative distance to the nearest training constants from 0.001 to 0.01, network against registered closed list: records right only for the network",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.01\".model_selected_against.training_structures_ic.only_method",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "value": 104
+  },
+  {
+   "id": "v3.distance.0_001_to_0_01.vs_training_structures_ic.only_other",
+   "statement": "Trajectories, known structures, relative distance to the nearest training constants from 0.001 to 0.01, network against registered closed list: records right only for the list",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.01\".model_selected_against.training_structures_ic.only_other",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "value": 0
+  },
+  {
+   "id": "v3.distance.0_001_to_0_01.vs_training_structures_ic.p",
+   "statement": "Trajectories, known structures, relative distance to the nearest training constants from 0.001 to 0.01, network against registered closed list: exact two-sided McNemar p value",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.01\".model_selected_against.training_structures_ic.mcnemar_p",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "value": 9.86e-32
+  },
+  {
+   "id": "v3.distance.0_001_to_0_01.vs_list_prior.only_method",
+   "statement": "Trajectories, known structures, relative distance to the nearest training constants from 0.001 to 0.01, network against closed list, energy regression and prior: records right only for the network",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.01\".model_selected_against.list_prior.only_method",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "value": 3
+  },
+  {
+   "id": "v3.distance.0_001_to_0_01.vs_list_prior.only_other",
+   "statement": "Trajectories, known structures, relative distance to the nearest training constants from 0.001 to 0.01, network against closed list, energy regression and prior: records right only for the list",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.01\".model_selected_against.list_prior.only_other",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "value": 0
+  },
+  {
+   "id": "v3.distance.0_001_to_0_01.vs_list_prior.p",
+   "statement": "Trajectories, known structures, relative distance to the nearest training constants from 0.001 to 0.01, network against closed list, energy regression and prior: exact two-sided McNemar p value",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.01\".model_selected_against.list_prior.mcnemar_p",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "value": 0.25
+  },
+  {
+   "id": "v3.distance.0_001_to_0_01.vs_list_trajectory_prior.only_method",
+   "statement": "Trajectories, known structures, relative distance to the nearest training constants from 0.001 to 0.01, network against closed list, trajectory fit and prior: records right only for the network",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.01\".model_selected_against.list_trajectory_prior.only_method",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "value": 2
+  },
+  {
+   "id": "v3.distance.0_001_to_0_01.vs_list_trajectory_prior.only_other",
+   "statement": "Trajectories, known structures, relative distance to the nearest training constants from 0.001 to 0.01, network against closed list, trajectory fit and prior: records right only for the list",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.01\".model_selected_against.list_trajectory_prior.only_other",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "value": 0
+  },
+  {
+   "id": "v3.distance.0_001_to_0_01.vs_list_trajectory_prior.p",
+   "statement": "Trajectories, known structures, relative distance to the nearest training constants from 0.001 to 0.01, network against closed list, trajectory fit and prior: exact two-sided McNemar p value",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.01\".model_selected_against.list_trajectory_prior.mcnemar_p",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "value": 0.5
+  },
+  {
+   "id": "v3.distance.0_01_to_0_1.model_selected.recovered",
+   "statement": "Trajectories recovered, known structures, relative distance to the nearest training constants from 0.01 to 0.1: network, selected hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.1\".recovered.model_selected",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "of": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.1\".n",
+   "value": 117,
+   "total": 155,
+   "ci95": [
+    0.681493,
+    0.815858
+   ]
+  },
+  {
+   "id": "v3.distance.0_01_to_0_1.nearest_of_all.recovered",
+   "statement": "Trajectories recovered, known structures, relative distance to the nearest training constants from 0.01 to 0.1: nearest of all training records",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.1\".recovered.nearest_of_all",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "of": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.1\".n",
+   "value": 81,
+   "total": 155,
+   "ci95": [
+    0.444356,
+    0.599714
+   ]
+  },
+  {
+   "id": "v3.distance.0_01_to_0_1.training_structures_ic.recovered",
+   "statement": "Trajectories recovered, known structures, relative distance to the nearest training constants from 0.01 to 0.1: registered closed list",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.1\".recovered.training_structures_ic",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "of": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.1\".n",
+   "value": 92,
+   "total": 155,
+   "ci95": [
+    0.514869,
+    0.667703
+   ]
+  },
+  {
+   "id": "v3.distance.0_01_to_0_1.list_prior.recovered",
+   "statement": "Trajectories recovered, known structures, relative distance to the nearest training constants from 0.01 to 0.1: closed list, energy regression and prior",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.1\".recovered.list_prior",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "of": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.1\".n",
+   "value": 112,
+   "total": 155,
+   "ci95": [
+    0.647363,
+    0.787032
+   ]
+  },
+  {
+   "id": "v3.distance.0_01_to_0_1.list_trajectory_prior.recovered",
+   "statement": "Trajectories recovered, known structures, relative distance to the nearest training constants from 0.01 to 0.1: closed list, trajectory fit and prior",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.1\".recovered.list_trajectory_prior",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "of": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.1\".n",
+   "value": 117,
+   "total": 155,
+   "ci95": [
+    0.681493,
+    0.815858
+   ]
+  },
+  {
+   "id": "v3.distance.0_01_to_0_1.true_structure_fit.recovered",
+   "statement": "Trajectories recovered, known structures, relative distance to the nearest training constants from 0.01 to 0.1: true structure given",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.1\".recovered.true_structure_fit",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "of": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.1\".n",
+   "value": 129,
+   "total": 155,
+   "ci95": [
+    0.765564,
+    0.882881
+   ]
+  },
+  {
+   "id": "v3.distance.0_01_to_0_1.vs_training_structures_ic.only_method",
+   "statement": "Trajectories, known structures, relative distance to the nearest training constants from 0.01 to 0.1, network against registered closed list: records right only for the network",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.1\".model_selected_against.training_structures_ic.only_method",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "value": 28
+  },
+  {
+   "id": "v3.distance.0_01_to_0_1.vs_training_structures_ic.only_other",
+   "statement": "Trajectories, known structures, relative distance to the nearest training constants from 0.01 to 0.1, network against registered closed list: records right only for the list",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.1\".model_selected_against.training_structures_ic.only_other",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "value": 3
+  },
+  {
+   "id": "v3.distance.0_01_to_0_1.vs_training_structures_ic.p",
+   "statement": "Trajectories, known structures, relative distance to the nearest training constants from 0.01 to 0.1, network against registered closed list: exact two-sided McNemar p value",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.1\".model_selected_against.training_structures_ic.mcnemar_p",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "value": 4.65e-06
+  },
+  {
+   "id": "v3.distance.0_01_to_0_1.vs_list_prior.only_method",
+   "statement": "Trajectories, known structures, relative distance to the nearest training constants from 0.01 to 0.1, network against closed list, energy regression and prior: records right only for the network",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.1\".model_selected_against.list_prior.only_method",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "value": 5
+  },
+  {
+   "id": "v3.distance.0_01_to_0_1.vs_list_prior.only_other",
+   "statement": "Trajectories, known structures, relative distance to the nearest training constants from 0.01 to 0.1, network against closed list, energy regression and prior: records right only for the list",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.1\".model_selected_against.list_prior.only_other",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "value": 0
+  },
+  {
+   "id": "v3.distance.0_01_to_0_1.vs_list_prior.p",
+   "statement": "Trajectories, known structures, relative distance to the nearest training constants from 0.01 to 0.1, network against closed list, energy regression and prior: exact two-sided McNemar p value",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.1\".model_selected_against.list_prior.mcnemar_p",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "value": 0.0625
+  },
+  {
+   "id": "v3.distance.0_01_to_0_1.vs_list_trajectory_prior.only_method",
+   "statement": "Trajectories, known structures, relative distance to the nearest training constants from 0.01 to 0.1, network against closed list, trajectory fit and prior: records right only for the network",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.1\".model_selected_against.list_trajectory_prior.only_method",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "value": 2
+  },
+  {
+   "id": "v3.distance.0_01_to_0_1.vs_list_trajectory_prior.only_other",
+   "statement": "Trajectories, known structures, relative distance to the nearest training constants from 0.01 to 0.1, network against closed list, trajectory fit and prior: records right only for the list",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.1\".model_selected_against.list_trajectory_prior.only_other",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "value": 2
+  },
+  {
+   "id": "v3.distance.0_01_to_0_1.vs_list_trajectory_prior.p",
+   "statement": "Trajectories, known structures, relative distance to the nearest training constants from 0.01 to 0.1, network against closed list, trajectory fit and prior: exact two-sided McNemar p value",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"below_0.1\".model_selected_against.list_trajectory_prior.mcnemar_p",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "value": 1.0
+  },
+  {
+   "id": "v3.distance.from_0_1.model_selected.recovered",
+   "statement": "Trajectories recovered, known structures, relative distance to the nearest training constants 0.1 and more: network, selected hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"from_0.1\".recovered.model_selected",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "of": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"from_0.1\".n",
+   "value": 29,
+   "total": 48,
+   "ci95": [
+    0.463104,
+    0.729792
+   ]
+  },
+  {
+   "id": "v3.distance.from_0_1.nearest_of_all.recovered",
+   "statement": "Trajectories recovered, known structures, relative distance to the nearest training constants 0.1 and more: nearest of all training records",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"from_0.1\".recovered.nearest_of_all",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "of": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"from_0.1\".n",
+   "value": 17,
+   "total": 48,
+   "ci95": [
+    0.234336,
+    0.495609
+   ]
+  },
+  {
+   "id": "v3.distance.from_0_1.training_structures_ic.recovered",
+   "statement": "Trajectories recovered, known structures, relative distance to the nearest training constants 0.1 and more: registered closed list",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"from_0.1\".recovered.training_structures_ic",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "of": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"from_0.1\".n",
+   "value": 26,
+   "total": 48,
+   "ci95": [
+    0.402911,
+    0.674248
+   ]
+  },
+  {
+   "id": "v3.distance.from_0_1.list_prior.recovered",
+   "statement": "Trajectories recovered, known structures, relative distance to the nearest training constants 0.1 and more: closed list, energy regression and prior",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"from_0.1\".recovered.list_prior",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "of": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"from_0.1\".n",
+   "value": 35,
+   "total": 48,
+   "ci95": [
+    0.59003,
+    0.83434
+   ]
+  },
+  {
+   "id": "v3.distance.from_0_1.list_trajectory_prior.recovered",
+   "statement": "Trajectories recovered, known structures, relative distance to the nearest training constants 0.1 and more: closed list, trajectory fit and prior",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"from_0.1\".recovered.list_trajectory_prior",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "of": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"from_0.1\".n",
+   "value": 36,
+   "total": 48,
+   "ci95": [
+    0.612156,
+    0.850794
+   ]
+  },
+  {
+   "id": "v3.distance.from_0_1.true_structure_fit.recovered",
+   "statement": "Trajectories recovered, known structures, relative distance to the nearest training constants 0.1 and more: true structure given",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"from_0.1\".recovered.true_structure_fit",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "of": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"from_0.1\".n",
+   "value": 44,
+   "total": 48,
+   "ci95": [
+    0.804467,
+    0.967116
+   ]
+  },
+  {
+   "id": "v3.distance.from_0_1.vs_training_structures_ic.only_method",
+   "statement": "Trajectories, known structures, relative distance to the nearest training constants 0.1 and more, network against registered closed list: records right only for the network",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"from_0.1\".model_selected_against.training_structures_ic.only_method",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "value": 7
+  },
+  {
+   "id": "v3.distance.from_0_1.vs_training_structures_ic.only_other",
+   "statement": "Trajectories, known structures, relative distance to the nearest training constants 0.1 and more, network against registered closed list: records right only for the list",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"from_0.1\".model_selected_against.training_structures_ic.only_other",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "value": 4
+  },
+  {
+   "id": "v3.distance.from_0_1.vs_training_structures_ic.p",
+   "statement": "Trajectories, known structures, relative distance to the nearest training constants 0.1 and more, network against registered closed list: exact two-sided McNemar p value",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"from_0.1\".model_selected_against.training_structures_ic.mcnemar_p",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "value": 0.549
+  },
+  {
+   "id": "v3.distance.from_0_1.vs_list_prior.only_method",
+   "statement": "Trajectories, known structures, relative distance to the nearest training constants 0.1 and more, network against closed list, energy regression and prior: records right only for the network",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"from_0.1\".model_selected_against.list_prior.only_method",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "value": 0
+  },
+  {
+   "id": "v3.distance.from_0_1.vs_list_prior.only_other",
+   "statement": "Trajectories, known structures, relative distance to the nearest training constants 0.1 and more, network against closed list, energy regression and prior: records right only for the list",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"from_0.1\".model_selected_against.list_prior.only_other",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "value": 6
+  },
+  {
+   "id": "v3.distance.from_0_1.vs_list_prior.p",
+   "statement": "Trajectories, known structures, relative distance to the nearest training constants 0.1 and more, network against closed list, energy regression and prior: exact two-sided McNemar p value",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"from_0.1\".model_selected_against.list_prior.mcnemar_p",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "value": 0.0312
+  },
+  {
+   "id": "v3.distance.from_0_1.vs_list_trajectory_prior.only_method",
+   "statement": "Trajectories, known structures, relative distance to the nearest training constants 0.1 and more, network against closed list, trajectory fit and prior: records right only for the network",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"from_0.1\".model_selected_against.list_trajectory_prior.only_method",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "value": 0
+  },
+  {
+   "id": "v3.distance.from_0_1.vs_list_trajectory_prior.only_other",
+   "statement": "Trajectories, known structures, relative distance to the nearest training constants 0.1 and more, network against closed list, trajectory fit and prior: records right only for the list",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"from_0.1\".model_selected_against.list_trajectory_prior.only_other",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "value": 7
+  },
+  {
+   "id": "v3.distance.from_0_1.vs_list_trajectory_prior.p",
+   "statement": "Trajectories, known structures, relative distance to the nearest training constants 0.1 and more, network against closed list, trajectory fit and prior: exact two-sided McNemar p value",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.distance_from_training.pairs_by_distance.trajectories.\"from_0.1\".model_selected_against.list_trajectory_prior.mcnemar_p",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
+   "value": 0.0156
   }
  ]
 }
