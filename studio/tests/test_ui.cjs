@@ -120,7 +120,7 @@ async function exerciseControls(page) {
     }
     for (const button of await panel.locator("button:not([disabled])").all()) {
       const id = (await button.getAttribute("id")) || (await button.innerText()).split("\n")[0];
-      if (/export|infer|clear/.test(id)) continue; // download, server request, tested below
+      if (/export|infer|clear/.test(id)) continue; // tested below
       await button.click();
       await check(id);
     }
@@ -261,6 +261,15 @@ async function withServer(browser) {
     await page.click("#sketch-infer");
     await waitText(page, "#sketch-result", /no fit/);
     await shot(page, "server-sketch-nofit");
+
+    // The exported file holds the drawing; clearing removes it.
+    const [download] = await Promise.all([page.waitForEvent("download"), page.click("#sketch-export-json")]);
+    const exported = JSON.parse(fs.readFileSync(await download.path(), "utf8"));
+    assert.equal(exported.points.length, 64);
+    for (const [x, y] of exported.points) assert.ok(Math.abs(Math.hypot(x, y) - 2) < 0.1, `(${x}, ${y})`);
+    assert.equal(Buffer.from(exported.raster_u8_b64, "base64").length, 64 * 64);
+    await page.click("#sketch-clear");
+    assert.match(await text(page, "#metric-sketch-pts"), /^0 pts/);
 
     // Engine panel.
     await tab(page, "engines");
