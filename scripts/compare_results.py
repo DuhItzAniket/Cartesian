@@ -90,7 +90,7 @@ SOURCES = [
     ),
     Source(
         "rt-parity", "implicate_rt_parity.json", "implicate_rt_parity.json", group="models",
-        skip=r"max_abs_dlogit|dlogit|agreement|_equal_|effect_of",  # depends on the trained weights, see above
+        skip=r"^(fp32|int8)\.(max_abs_logit|\w*dlogit|argmax_agreement)$|_equal_|^effect_of",  # depends on the trained weights, see above
     ),
 ]
 

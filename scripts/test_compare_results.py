@@ -186,6 +186,15 @@ class CompareResults(unittest.TestCase):
                 self.assertEqual(skipped, method not in baselines, f"{tier}.{method}")
         self.assertTrue({"model", "model_selected", "model_recombined"} <= set(results["test_unseen_constants"]))
 
+    def test_parity_of_the_runtime_compares_the_set_up_and_the_gate_only(self):
+        """The logits belong to a model that is trained anew. The threshold and the outcome of the gate do not."""
+        source = next(s for s in cr.SOURCES if s.id == "rt-parity")
+        data = json.loads((RESULTS / source.published).read_text())
+        paths = [f"{k}.{q}" if isinstance(v, dict) else k for k, v in data.items() for q in (v if isinstance(v, dict) else [""])]
+        compared = {p for p in paths if not re.search(source.skip, p)}
+        self.assertEqual(compared, {"parameters", "fp32.prompts", "fp32.positions", "int8.prompts", "int8.positions",
+                                    "fp32_gate.max_abs_dlogit_below", "fp32_gate.met"})
+
     def test_times_are_ignored(self):
         self.data["physics"]["quantum_ssfm_1d"]["elapsed_ms"] = 1e9
         self.assertEqual(self.run_compare("physics")[0], 0)
