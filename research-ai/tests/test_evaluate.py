@@ -41,7 +41,7 @@ try:
 except ImportError:
     torch = None
 
-from cartesian_ai import eval_neural_plus_lm, evaluate, train  # noqa: E402
+from cartesian_ai import eval_neural_plus_lm, evaluate, reranking, train  # noqa: E402
 
 TOK = CartesianMathTokenizer()
 
@@ -230,7 +230,9 @@ class EvaluateDriverTests(unittest.TestCase):
             self.assertEqual(place.tier, row["group"])
             self.assertNotIn(place.target_hash, trained)
         methods = {r["method"] for r in rows}
-        self.assertEqual(methods, {"model", "constant_guess", "nearest_neighbour", "sparse_regression", "true_structure_fit"})
+        self.assertEqual(methods, {
+            "model", "model_selected", "model_recombined", "constant_guess", "nearest_neighbour", "sparse_regression",
+            "sparse_regression_ic", "true_structure_fit"})
         family = report["results"][evaluate.TEST_TIERS[2]]
         self.assertEqual(family["constant_guess"]["overall"]["skeleton_match"]["count"], 0)
 
@@ -244,6 +246,24 @@ class EvaluateDriverTests(unittest.TestCase):
         self.assertEqual((network.first(rec), network.reranked(rec)), (heat, burgers))
         network._last = (rec["id"], [burgers, heat])
         self.assertEqual(network.reranked(rec), burgers)
+
+    def test_rules_are_tuned_on_validation_records_only_and_reach_the_evaluation(self):
+        report = reranking.tune(self.ckpt, str(self.root), 2, device_name="cpu")
+        split = torch.load(self.ckpt, weights_only=False)["split"]
+        cfg, tiers = evaluate.SplitConfig.from_dict(split["config"]), set()
+        records = {r["id"]: r for d in ("math", "phys") for r in iter_dataset_records(self.root / "datasets" / d)}
+        with mock.patch.object(scoring, "score_prediction", wraps=scoring.score_prediction) as spy:
+            reranking.tune(self.ckpt, str(self.root), 1, device_name="cpu")
+        for call in spy.call_args_list:
+            tiers.add(evaluate.place_record(records[call.args[0]["id"]], cfg, TOK).tier)
+        self.assertEqual(tiers, {"val"})
+        self.assertEqual(max(g["recovered"] for g in report["grid"]),
+                         report["results"]["model_selected"]["overall"]["recovered"]["count"])
+        path = self.root / "selection.json"
+        report["rules"]["select"].update(beam_size=3, kappa=5.0)
+        path.write_text(json.dumps(report))
+        _, scored, _ = self.run_eval("--no-baselines", "--selection", str(path))
+        self.assertEqual({k: v for k, v in scored["selection_rules"].items() if k != "source"}, report["rules"])
 
     def test_leaked_target_is_an_error(self):
         ckpt = torch.load(self.ckpt, weights_only=False)
@@ -355,7 +375,9 @@ class EvaluateDriverTests(unittest.TestCase):
         path = self.legacy_checkpoint("l4_physics_v1_200k")
         rc, report, rows = self.run_eval("--legacy-fresh-seed", "991", "--no-baselines", "--per-type", "1", ckpt=path)
         self.assertEqual((rc, set(report["results"])), (0, {evaluate.FRESH}))
-        self.assertEqual(len(rows), 9)
+        self.assertEqual(len([r for r in rows if r["method"] == "model"]), 9)
+        # Records without a time axis cannot be refitted, so nothing can be selected by misfit there.
+        self.assertEqual(len([r for r in rows if r["method"] == "model_selected"]), 6)
         with self.assertRaisesRegex(ValueError, "released training corpus"):
             self.run_eval("--legacy-fresh-seed", "202622", ckpt=path)
 

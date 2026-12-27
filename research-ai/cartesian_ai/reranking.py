@@ -102,8 +102,8 @@ class SelectionRules:
     """One rule per method. The baseline gets its own, so that it is not judged with constants tuned for the network."""
 
     select: SelectionRule = SelectionRule()
-    recombine: SelectionRule = SelectionRule()
-    library: SelectionRule = SelectionRule(lam=0.0)
+    recombine: SelectionRule = SelectionRule(lam=0.5)
+    library: SelectionRule = SelectionRule(kappa=5.0, lam=0.0)
 
 
 # Chosen on the validation tier of configs/implicate_v3_cpu_small.yaml (600 records) by `tune`.
