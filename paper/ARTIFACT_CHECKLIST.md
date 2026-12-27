@@ -119,7 +119,7 @@ cmake --build build -j
 | Table 6, Figure 8b (small model, held-out records) | `scripts/reproduce_paper.sh --skip-verify --with-models` | network <!--claim cpu_model.unseen_constants.model.recovered-->450/600<!--/claim-->, <!--claim cpu_model.unseen_skeleton.model.recovered-->0/200<!--/claim-->, <!--claim cpu_model.unseen_family.model.recovered-->0/160<!--/claim--> | about two hours |
 | Baselines in Figure 7b | included above; alone `python3 scripts/physics45m_baselines.py --vault-root VAULT --out OUT.json` | <!--claim baseline45m.in_training-->55/66<!--/claim--> records belong to the training split | minutes to an hour; it generates a corpus of 200,000 records |
 | Section 6.7 (runtime against PyTorch) | included above; alone `python3 research-ai/tests/test_native_parity.py --measure --train-steps 800 --prompts 1000 --decode 60` | largest difference <!--claim runtime.parity.fp32-->1.1e-5<!--/claim--> in FP32, <!--claim runtime.parity.int8-->0.35<!--/claim--> in INT8 | minutes |
-| Table 7 (selection, closed list) | the three commands below, after training as in [research-ai/README.md](../research-ai/README.md) | the counts in `benchmarks/results/implicate_cpu_reference.json`, described in [research-ai/MODEL_CARDS.md](../research-ai/MODEL_CARDS.md) | each training 11 minutes or more on one core, evaluation in addition |
+| Table 7 (selection, closed list) | the three commands below, after training as in [research-ai/README.md](../research-ai/README.md) | network with selection <!--claim cpu_ref.small.constants.selected.physics-->459/480<!--/claim-->, closed list <!--claim cpu_ref.small.constants.closed_list.physics-->461/480<!--/claim-->, recombined terms <!--claim cpu_ref.small.structures.recombined.physics-->27/80<!--/claim-->, regression without a network <!--claim cpu_ref.small.structures.library.physics-->54/80<!--/claim--> for the first seed; all counts are in `benchmarks/results/implicate_cpu_reference.json` and in the ledger under `cpu_ref`. `scripts/reproduce_paper.sh` does not repeat these trainings | each training 11 minutes or more on one core, evaluation in addition |
 
 ```bash
 python3 research-ai/cartesian_ai/train.py --config research-ai/configs/implicate_v3_cpu_small.yaml --run-name cpu_small --vault-root VAULT
@@ -127,7 +127,7 @@ python3 research-ai/cartesian_ai/reranking.py --checkpoint VAULT/runs/cpu_small/
 python3 research-ai/cartesian_ai/evaluate.py --checkpoint VAULT/runs/cpu_small/checkpoints/best.pt --vault-root VAULT --selection selection.json --out report.json
 ```
 
-For the two other checks of the paper that are not in the ledger, 374 of 480 physical records for the plain beam search is the sum of the `phys_*` rows of `implicate_cpu_small_eval.json`, and the greedy decoding count is part of `selection.json`. In `report.json` the network with selection is called `model_selected`, the closed list `training_structures_ic`, the regression over the full library `sparse_regression_ic`, and the recombined terms `model_recombined`. The first hypothesis is called `model` and the combinations of training terms `training_terms_ic`. The table counts the physical systems only, whose record types begin with `phys_` in the group `by_sample_type`. The second seed needs a copy of the configuration with `seed: 2027`. The columns with composite laws use `research-ai/configs/implicate_v3_cpu_composite.yaml`; its first lines give the command for the additional data. Trained weights are bit-identical only on the same hardware, software and number of threads, so counts can differ by a few records.
+The <!--claim cpu_model.unseen_constants.model.recovered_physics-->374 of 480<!--/claim--> physical records for the plain beam search are the sum of the `phys_*` rows of `implicate_cpu_small_eval.json`. The greedy decoding count, <!--claim cpu_ref.validation.greedy-->503 of 600<!--/claim--> validation records, is part of `selection.json`. In `report.json` the network with selection is called `model_selected`, the closed list `training_structures_ic`, the regression over the full library `sparse_regression_ic`, and the recombined terms `model_recombined`. The first hypothesis is called `model` and the combinations of training terms `training_terms_ic`. The table counts the physical systems only, whose record types begin with `phys_` in the group `by_sample_type`. The second seed needs a copy of the configuration with `seed: 2027`. The columns with composite laws use `research-ai/configs/implicate_v3_cpu_composite.yaml`; its first lines give the command for the additional data. Trained weights are bit-identical only on the same hardware, software and number of threads, so counts can differ by a few records.
 
 ## 7. Inductive prover (section 7)
 
@@ -149,10 +149,10 @@ PENDING-PROVER-RESULT
 TORCH_PYTHON=python3 VAULT_ROOT=VAULT scripts/reproduce_paper.sh --with-models --update
 ```
 
-This replaces `benchmarks/results`, `benchmarks/claims.json` and `paper/figures` by the results of one run and records commit, compilers, processor, load and checksums in `benchmarks/results/PROVENANCE.json`. Because timings are published as well, the script refuses to run with uncommitted changes or if other programs use more than a tenth of the processors. Afterwards check the numbers quoted in the texts:
+This replaces `benchmarks/results`, `benchmarks/claims.json` and `paper/figures` by the results of one run and records commit, compilers, processor, load and checksums in `benchmarks/results/PROVENANCE.json`. Because timings are published as well, the script refuses to run with uncommitted changes or if other programs use more than a tenth of the processors. The script ends with a comparison of all texts with the new ledger and lists the quoted numbers that have to be changed. To repeat this check:
 
 ```bash
-python3 scripts/check_claims.py --strict-text --text README.md ROADMAP.md paper/cartesian_paper.tex paper/ARTIFACT_CHECKLIST.md
+python3 scripts/check_claims.py --strict-text
 ```
 
 ## 9. The PDF

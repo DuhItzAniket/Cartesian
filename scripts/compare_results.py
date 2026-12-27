@@ -97,6 +97,7 @@ SOURCES = [
 #: ``(file pattern, section or None for the whole file, reason)``.
 NOT_REPRODUCED = [
     ("l4_*.json", None, "training runs and trained models on an NVIDIA L4 GPU (l4_physics_45m_baselines.json excepted)"),
+    ("implicate_cpu_reference.json", None, "four trainings of the small CPU model with tuned decoding rules; --with-models repeats one of them, without the rules"),
     ("wave12_implicate_rt_prover_bench.json", "implicate_rt_v2_35m", "needs trained weights"),
     ("wave15_mt_int8_workstation_bench.json", None, "needs trained weights; describes a published bundle"),
 ]

@@ -12,7 +12,7 @@ Datasets, checkpoints and reports are kept in a *vault*, a folder outside git: `
 
 ## Requirements
 
-Python 3.10 or later. The tokenizer, the data generators, the exporter and the refinement benchmarks run with the standard library. Training and evaluation need NumPy and PyTorch. The Lean programs need the build of [`engines/axioma`](../engines/axioma), the C++ bridge a C++23 compiler.
+Python 3.10 or later. The tokenizer, the data generators, the exporter and the refinement benchmarks run with the standard library. Training and evaluation need NumPy and PyTorch 2.6 or later; older versions can execute code from a checkpoint and are refused. The Lean programs need the build of [`engines/axioma`](../engines/axioma), the C++ bridge a C++23 compiler.
 
 ## Files in `cartesian_ai/`
 
@@ -24,7 +24,8 @@ Python 3.10 or later. The tokenizer, the data generators, the exporter and the r
 | `physics_data.py` | Physics corpus v1: 16 systems whose coefficients can be identified from the input, and composite laws. Use this for new runs. |
 | `pde_data.py` | Physics corpus v0, frozen. It has a known defect and is kept only to score the released models. |
 | `canonical.py`, `splits.py` | Normal form of targets; split by the hash of that form |
-| `train.py` | Trainer with atomic checkpoints, exact resume, and a check that refuses held-out records |
+| `train.py`, `metrics_log.py` | Trainer with atomic checkpoints, exact resume, and a check that refuses held-out records; append-only log of every evaluation in `metrics.jsonl` |
+| `checkpoint_io.py` | The only place that reads `.pt` files; it refuses files that contain anything but data |
 | `evaluate.py`, `scoring.py`, `identification.py` | Held-out evaluation, metrics, refinement of constants, baselines |
 | `reranking.py` | Beam search over structures; selection by an information criterion; tuning of its rules on validation records |
 | `prereg.py` | Gates written before a training run and judged once afterwards |
@@ -93,7 +94,7 @@ Records recovered with the default beam search: the structure is right, and the 
 | structures | <!--claim cpu_model.unseen_skeleton.model.recovered-->0/200<!--/claim--> | <!--claim cpu_model.unseen_skeleton.nearest_neighbour.recovered-->0/200<!--/claim--> | <!--claim cpu_model.unseen_skeleton.sparse_regression.recovered-->52/80<!--/claim--> |
 | families | <!--claim cpu_model.unseen_family.model.recovered-->0/160<!--/claim--> | <!--claim cpu_model.unseen_family.nearest_neighbour.recovered-->0/160<!--/claim--> | <!--claim cpu_model.unseen_family.sparse_regression.recovered-->72/80<!--/claim--> |
 
-No expression was exact, constants included: <!--claim cpu_model.unseen_constants.model.exact-->0/600<!--/claim-->. The default beam search confuses the heat and wave equations with larger laws. The rules of step 3 repair this: with them the network recovers 560 of 600 records with new constants, among them 459 of 480 physics records. A list of all 11 physical structures in the training data, fitted without a network, recovers 461 (`benchmarks/results/implicate_cpu_reference.json`). A second seed, runs with composite laws and the behaviour on unseen structures are in [docs/RESULTS.md](../docs/RESULTS.md#unseen-structures).
+No expression was exact, constants included: <!--claim cpu_model.unseen_constants.model.exact-->0/600<!--/claim-->. The default beam search confuses the heat and wave equations with larger laws. The rules of step 3 repair this: with them the network recovers <!--claim cpu_ref.small.constants.selected.all-->560 of 600<!--/claim--> records with new constants, among them <!--claim cpu_ref.small.constants.selected.physics-->459 of 480<!--/claim--> physics records. A list of all <!--claim cpu_ref.training_structures.physics-->11<!--/claim--> physical structures in the training data, fitted without a network, recovers <!--claim cpu_ref.small.constants.closed_list.physics-->461<!--/claim--> (`benchmarks/results/implicate_cpu_reference.json`, a separate training). A second seed, runs with composite laws and the behaviour on unseen structures are in [docs/RESULTS.md](../docs/RESULTS.md#unseen-structures).
 
 ## Released checkpoints
 

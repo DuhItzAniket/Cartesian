@@ -4,6 +4,7 @@ import contextlib
 import copy
 import hashlib
 import io
+import json
 import sys
 import tempfile
 import unittest
@@ -13,8 +14,10 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from cartesian_ai import train  # noqa: E402
+from cartesian_ai.checkpoint_io import load_checkpoint  # noqa: E402
 from cartesian_ai.data_factory import generate_dataset  # noqa: E402
 from cartesian_ai.drive_vault import CartesianVault  # noqa: E402
+from cartesian_ai.metrics_log import append_event, read_metrics  # noqa: E402
 from cartesian_ai.physics_data import generate_physics_dataset  # noqa: E402
 from cartesian_ai.splits import (  # noqa: E402
     SCHEME_HASH,
@@ -128,6 +131,47 @@ class SplitGuardTests(unittest.TestCase):
             train.resolve_split_spec({"data": {"split": {"val_rate": 0.1}}})
 
 
+class MetricsLogTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name) / "metrics.jsonl"
+
+    def evaluations(self, *steps, loss=1.0):
+        for s in steps:
+            append_event(self.path, "evaluation", step=s, last_metrics={"val_loss": loss})
+
+    def losses(self):
+        return [(r["step"], r["last_metrics"]["val_loss"]) for r in read_metrics(self.path)]
+
+    def test_a_session_cancels_the_steps_it_repeats_and_changes_no_line(self):
+        append_event(self.path, "session", from_step=0)
+        self.evaluations(5, 10, 15)
+        before = self.path.read_bytes()
+        append_event(self.path, "session", from_step=7)
+        self.assertEqual(self.losses(), [(5, 1.0)])
+        self.evaluations(10, loss=2.0)
+        self.assertEqual(self.losses(), [(5, 1.0), (10, 2.0)])
+        self.assertTrue(self.path.read_bytes().startswith(before))
+        append_event(self.path, "session", from_step=0)
+        self.assertEqual(self.losses(), [])
+
+    def test_a_line_cut_off_at_the_end_of_a_session_is_ignored_and_other_damage_is_an_error(self):
+        self.evaluations(5, 10)
+        self.path.write_bytes(self.path.read_bytes()[:-20])
+        self.assertEqual(self.losses(), [(5, 1.0)])
+        append_event(self.path, "session", from_step=5)
+        self.evaluations(10, loss=3.0)
+        self.assertEqual(self.losses(), [(5, 1.0), (10, 3.0)])
+        self.path.write_bytes(self.path.read_bytes().replace(b'"step": 5', b'"step": '))
+        with self.assertRaisesRegex(ValueError, "metrics.jsonl:1"):
+            read_metrics(self.path)
+
+    def test_summaries_of_the_old_notebooks_are_read(self):
+        self.path.write_text(json.dumps({"run_name": "x", "step": 20000, "last_metrics": {"val_loss": 1.8}}) + "\n")
+        self.assertEqual(self.losses(), [(20000, 1.8)])
+
+
 @unittest.skipUnless(HAVE_TORCH, "requires torch")
 class ResumeTests(unittest.TestCase):
     @classmethod
@@ -147,7 +191,7 @@ class ResumeTests(unittest.TestCase):
 
     def _ckpt(self, name):
         path = self.vault.run_dir(name) / "checkpoints" / "latest.pt"
-        return train.torch.load(path, map_location="cpu", weights_only=False)
+        return load_checkpoint(path)
 
     def assert_same_state(self, a, b):
         for k, v in a["model_state_dict"].items():
@@ -172,6 +216,63 @@ class ResumeTests(unittest.TestCase):
         self.assertEqual((whole["step"], pieces["step"]), (12, 12))
         self.assertEqual(whole["best_val_loss"], pieces["best_val_loss"])
         self.assert_same_state(whole, pieces)
+
+    def _curve(self, name):
+        return [(r["step"], r["best_val_loss"], r["last_metrics"]) for r in read_metrics(self.vault.run_dir(name) / "metrics.jsonl")]
+
+    def test_log_holds_every_evaluation_once(self):
+        """In one session, in several, after a crash before the checkpoint and after going back to an old one."""
+        self._run("log_whole", eval_every=2)
+        whole = self._curve("log_whole")
+        self.assertEqual([s for s, _, _ in whole], [2, 4, 6, 8, 10, 12])
+        self.assertEqual(whole[-1][2], self._ckpt("log_whole")["metrics"])
+
+        run_dir = self.vault.run_dir("log_pieces")
+        latest = run_dir / "checkpoints" / "latest.pt"
+        for stop in (3, 6):
+            self._run("log_pieces", eval_every=2, stop_after_step=stop)
+        old = latest.read_bytes()
+        save = train.save_checkpoint_atomic
+        with mock.patch.object(train, "save_checkpoint_atomic", side_effect=OSError("disk full")):
+            with self.assertRaises(OSError):
+                self._run("log_pieces", eval_every=2)  # step 8 is logged, its checkpoint is lost
+        self.assertIs(train.save_checkpoint_atomic, save)
+        self._run("log_pieces", eval_every=2)
+        self.assertEqual(self._curve("log_pieces"), whole)
+
+        latest.write_bytes(old)
+        other = copy.deepcopy(TINY)
+        other["training"]["lr"] = 5e-4
+        lines = (run_dir / "metrics.jsonl").read_bytes()
+        self._run("log_pieces", cfg=other, eval_every=2)
+        branch = self._curve("log_pieces")
+        self.assertEqual([s for s, _, _ in branch], [2, 4, 6, 8, 10, 12])
+        self.assertEqual(branch[:3], whole[:3])
+        self.assertNotEqual(branch[3:], whole[3:])
+        self.assertEqual(branch[-1][2], self._ckpt("log_pieces")["metrics"])
+        self.assertTrue((run_dir / "metrics.jsonl").read_bytes().startswith(lines))
+
+        self._run("log_pieces", eval_every=2, resume=False)
+        self.assertEqual(self._curve("log_pieces"), whole)
+
+    def test_a_crash_between_the_two_checkpoints_does_not_leave_an_old_best(self):
+        self._run("two_files", eval_every=2, stop_after_step=2)
+        path = self.vault.run_dir("two_files") / "checkpoints" / "best.pt"
+        save, calls = train.save_checkpoint_atomic, []
+
+        def dies_after_one(*args):
+            if calls:
+                raise OSError("session ended")
+            calls.append(save(*args))
+
+        with mock.patch.object(train, "save_checkpoint_atomic", side_effect=dies_after_one):
+            with self.assertRaises(OSError):
+                self._run("two_files", eval_every=2, stop_after_step=4)
+        self.assertEqual(len(calls), 1)
+        self._run("two_files", eval_every=2, stop_after_step=4)
+        best = min(self._curve("two_files"), key=lambda r: r[2]["val_loss"])
+        self.assertEqual(best[0], 4, "the test needs an improvement at step 4")
+        self.assertEqual(load_checkpoint(path)["step"], 4)
 
     def test_stop_signal_saves_a_whole_step_and_resumes_exactly(self):
         self._run("whole_sig")

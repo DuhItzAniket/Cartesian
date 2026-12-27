@@ -33,7 +33,7 @@ Project Cartesian uses Rust, C++23, Lean 4 and Python. This page lists the rules
    | Rust | `cargo test --workspace --locked` (build the Lean checker first with `lake build` in `engines/axioma`) |
    | Python | `python3 -m unittest discover -s research-ai/tests -t research-ai` |
    | Studio | `python3 -m unittest discover -s studio/tests` and `node --test studio/tests/test_app.cjs` |
-   | Ledger and figures | `python3 scripts/check_claims.py` and `python3 scripts/test_generate_figures.py` |
+   | Ledger, texts and figures | `python3 scripts/check_claims.py --strict-text` and `python3 scripts/test_generate_figures.py` |
 
 4. If the change affects a published result, run `scripts/reproduce_paper.sh --skip-verify` and explain the differences. New values are published from an idle machine as described in [docs/REPRODUCIBILITY.md, section 7](docs/REPRODUCIBILITY.md#7-publish-a-new-set-of-results).
 5. Open a pull request with one topic and use the template. The jobs of continuous integration are listed in [docs/ARCHITECTURE.md, section 9](docs/ARCHITECTURE.md#9-tests-and-continuous-integration).

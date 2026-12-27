@@ -573,7 +573,7 @@ Two groups of models must be kept apart:
 
 ### 14.1 Tokens
 
-The vocabulary has <!--claim tokenizer.vocabulary-->292<!--/claim--> tokens: 11 control and task tokens, 7 binary and 10 unary operations, 16 names, the integers -16 to 16, and the parts of a number. A number is written as sign, two pairs of digits and a decimal exponent from -6 to 6: four tokens, four significant digits. The relative rounding error is at most 5·10⁻⁴ for 10⁻⁶ ≤ |v| ≤ 9.999·10⁶. Between 10⁻⁹ and 10⁻⁶ digits are lost gradually. Values that cannot be represented raise an error.
+The vocabulary has <!--claim tokenizer.vocabulary-->292<!--/claim--> tokens: 11 control and task tokens, 7 binary and 10 unary operations, 16 names, the integers -16 to 16, and the parts of a number. A number is written as sign, two pairs of digits and a decimal exponent from -6 to 6: four tokens, four significant digits. The relative rounding error is at most 5·10⁻⁴ for 10⁻⁶ ≤ |v| ≤ 9.999·10⁶. Between 10⁻⁹ and 10⁻⁶ digits are lost gradually. In an expression, a constant within 10⁻⁶ of an integer from -16 to 16 is written as that integer, so a fitted coefficient below 10⁻⁶ becomes 0. Values that cannot be represented raise an error.
 
 ### 14.2 Grammar mask
 
@@ -689,8 +689,9 @@ The last two show whether the network does more than recognise a known list. The
 | | sparse regression | <!--claim cpu_model.unseen_family.sparse_regression.exact-->8/80<!--/claim--> | <!--claim cpu_model.unseen_family.sparse_regression.recovered-->72/80<!--/claim--> |
 
 - Accurate constants come from least squares after decoding, not from the network.
-- With `model_selected`, recovery on unseen constants rises to 560 of 600 for the run described in the model cards. On known physical structures the closed list without a network does as well: 461 against 459 of 480, exact McNemar p = 0.63. **The network therefore adds nothing measurable to a list of the known structures.** Source: [`MODEL_CARDS.md`](../research-ai/MODEL_CARDS.md).
-- No withheld physical structure was written as first hypothesis in four training runs. `model_recombined` recovers 27, 28, 48 and 60 of the 80 records with withheld physical structures, against 54 for regression over the library without a network. With rules tuned on their own validation records, the two runs with composite laws reach 64; that comparison is exploratory.
+- With `model_selected`, recovery on unseen constants rises to <!--claim cpu_ref.small.constants.selected.all-->560 of 600<!--/claim--> for the run described in the model cards. On known physical structures the closed list without a network does as well: <!--claim cpu_ref.small.constants.closed_list.physics-->461<!--/claim--> against <!--claim cpu_ref.small.constants.selected.physics-->459 of 480<!--/claim-->, exact McNemar p = <!--claim cpu_ref.small.constants.selected_vs_closed_list.physics.p-->0.63<!--/claim-->. **The network therefore adds nothing measurable to a list of the known structures.** Source: [`MODEL_CARDS.md`](../research-ai/MODEL_CARDS.md).
+- No withheld physical structure was written as first hypothesis in four training runs. `model_recombined` recovers <!--claim cpu_ref.small.structures.recombined.physics-->27<!--/claim-->, <!--claim cpu_ref.seed2027.structures.recombined.physics-->28<!--/claim-->, <!--claim cpu_ref.composite.structures.recombined.physics-->48<!--/claim--> and <!--claim cpu_ref.composite_repeat.structures.recombined.physics-->60<!--/claim--> of the 80 records with withheld physical structures, against <!--claim cpu_ref.small.structures.library.physics-->54<!--/claim--> for regression over the library without a network. With rules tuned on their own validation records, the two runs with composite laws reach <!--claim cpu_ref.composite.own_rules.structures.recombined.physics-->64<!--/claim-->; that comparison is exploratory.
+- The closed list recovers <!--claim cpu_ref.composite.structures.closed_list.composite_laws-->1 of 80<!--/claim--> composite laws of withheld structure. This is not a leak: no training record has that structure. The law ½p² + 0.4341 q⁴, without noise, is a special case of the training structure p² + a q³ + b q⁴. The fit gives a ≈ −8·10⁻⁷, which is written as 0 (section 14.1), and the normal form drops the term.
 
 **Released models.** The physics-45m report covers 66 records, of which <!--claim baseline45m.in_training-->55/66<!--/claim--> belong to the training split. On these 66 records:
 
@@ -702,7 +703,7 @@ The last two show whether the network does more than recognise a known list. The
 
 Token overlap counts the given start tokens and rewards the common skeleton. Averaged over the six physical systems it is <!--claim physics46m.physical_systems.overlap-->87.9%<!--/claim--> for the model, <!--claim baseline45m.physical_systems.constant_guess_per_system.overlap-->85.1%<!--/claim--> for the constant answer and <!--claim baseline45m.physical_systems.nearest_neighbour.overlap-->86.4%<!--/claim--> for the nearest neighbour, and no law of the 48 physics records is exact. Held-out scores of the released models do not exist; `research-ai/notebooks/09_rescore_released_checkpoints.ipynb` computes them where the weights are available.
 
-**Gates not met.** At least 85 % of the ordinary and 80 % of the partial differential equations with exact recovery at 1 % noise (issue 14): not met by any measured checkpoint. After refitting the constants, the CPU reference model recovers all 120 physics records at 1 % noise with known structures, and so does the closed list without a network; this is not credited to the network. The configuration `implicate_v3_physics_identifiable` has not been trained. `prereg.py` holds seven gates (G1 to G7) that must be registered before its training.
+**Gates not met.** At least 85 % of the ordinary and 80 % of the partial differential equations with exact recovery at 1 % noise (issue 14): not met by any measured checkpoint. After refitting the constants, the CPU reference model recovers all <!--claim cpu_ref.small.constants.selected.noise_1pct-->120<!--/claim--> physics records at 1 % noise with known structures, and so does the closed list without a network; this is not credited to the network. The configuration `implicate_v3_physics_identifiable` has not been trained. `prereg.py` holds seven gates (G1 to G7) that must be registered before its training.
 
 ---
 
@@ -744,7 +745,7 @@ The runtime implements both encoders, the decoder, the grammar mask, greedy deco
 | Observed order of convergence | log₂ of the ratio of errors on grids refined by 2 | C++ tests |
 
 - Records come from one generator, so intervals describe this generator and no other data.
-- One training run says little: two trainings of one configuration recovered 48 and 60 of 80 records ([`MODEL_CARDS.md`](../research-ai/MODEL_CARDS.md)).
+- One training run says little: two trainings of one configuration recovered <!--claim cpu_ref.composite.structures.recombined.physics-->48<!--/claim--> and <!--claim cpu_ref.composite_repeat.structures.recombined.physics-->60 of 80<!--/claim--> records ([`MODEL_CARDS.md`](../research-ai/MODEL_CARDS.md)).
 - An analysis chosen after seeing test results is labelled exploratory.
 
 ---

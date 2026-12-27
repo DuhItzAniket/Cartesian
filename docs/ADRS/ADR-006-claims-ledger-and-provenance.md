@@ -26,7 +26,7 @@ A correct number with a wrong statement is as harmful as a wrong number. Checkin
 2. **Numbers in the text carry an invisible marker** with the identifier. A script checks that the quoted number is the ledger value, rounded to the digits shown.
 3. **Every result file is regenerated and compared** by `scripts/reproduce_paper.sh`. Published values that cannot be regenerated are listed with the reason.
 4. **Results, ledger and figures are replaced together** by the same script, only from a committed state and on an idle machine, and a provenance file with hashes records how they were made.
-5. **Withdrawn statements are search patterns** in the ledger, so they cannot return unnoticed.
+5. **Withdrawn statements are search patterns** in the ledger, so they cannot return unnoticed. `scripts/verify_all.sh` and continuous integration search all maintained texts for them.
 
 ## 3. Alternatives considered
 

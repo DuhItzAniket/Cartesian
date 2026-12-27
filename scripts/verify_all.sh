@@ -1,13 +1,23 @@
 #!/usr/bin/env bash
 # Build every engine and run every test suite.
 #
-#   scripts/verify_all.sh
+#   scripts/verify_all.sh [--skip-ledger]
+#
+#   --skip-ledger   leave out the checks of ledger, figures and texts. reproduce_paper.sh --update runs them
+#                   after it has replaced the published values.
 #
 # Needs cargo, elan, CMake with a C++23 compiler, Python 3 (standard library) and Node.js. Tests that
 # need PyTorch are skipped when it is not installed; CI runs them in a separate job. Build trees follow
 # CARTESIAN_BUILD_DIR (default build/) and CARGO_TARGET_DIR (default target/); JOBS limits parallelism.
 
 set -euo pipefail
+
+LEDGER=1
+case "${1:-}" in
+    "") ;;
+    --skip-ledger) LEDGER=0 ;;
+    *) echo "usage: $0 [--skip-ledger]" >&2; exit 2 ;;
+esac
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${ROOT_DIR}"
@@ -54,10 +64,15 @@ python3 studio/server.py --self-test --require-rust-eval
 python3 studio/server.py --self-test --ctsn "${WORK}/untrained.ctsn"
 
 section "Tools"
-python3 scripts/test_compare_results.py
-python3 scripts/test_check_claims.py
 python3 scripts/test_check_export.py
-python3 scripts/test_generate_figures.py
-python3 scripts/check_claims.py
+python3 scripts/test_reproduce_paper.py
+if [[ "${LEDGER}" -eq 1 ]]; then
+    python3 scripts/test_compare_results.py
+    python3 scripts/test_check_claims.py
+    python3 scripts/test_generate_figures.py
+    python3 scripts/check_claims.py --strict-text
+else
+    echo "Checks of ledger, figures and texts left out on request."
+fi
 
 printf '\nPASS: all engines built and all test suites passed.\n'

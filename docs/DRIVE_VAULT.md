@@ -9,7 +9,7 @@ Data sets, checkpoints, model weights and archives are kept outside git, in a fo
 | Folder | Content | Written by |
 |---|---|---|
 | `datasets/<id>/` | shards as `*.jsonl.gz` and a `manifest.json` with seed, generator version and SHA-256 per shard | `data_factory.py`, `physics_data.py`, `pde_data.py`, `lean_proof_factory.py` |
-| `runs/<name>/` | `checkpoints/latest.pt`, `checkpoints/best.pt` and `run_state.json` (step, best loss, last measurements); in notebook 10 also `config.yaml` and the reports | `train.py`, notebooks 08 and 10 |
+| `runs/<name>/` | `checkpoints/latest.pt`, `checkpoints/best.pt`, `run_state.json` (step, best loss, last measurements) and `metrics.jsonl` (every evaluation); in notebook 10 also `config.yaml` and the reports | `train.py`, notebooks 08 and 10 |
 | `releases/<name>/` | exported weights (`*.ctsn`), archives, PDF files | notebooks, by hand |
 | `benchmarks/` | evaluation reports made on Colab, copy of the regression problems | notebook 09 |
 | `notebooks/` | copies of the notebooks | by hand |
@@ -30,15 +30,15 @@ Data sets, checkpoints, model weights and archives are kept outside git, in a fo
 
 The four `best.pt` files (423.6 MB each for v0, v1 and v2, 555.7 MB for physics-45m) cannot be regenerated, because a new training run on a GPU would not give the same weights. They need a second copy.
 
-Each of these four runs also has a file `metrics.jsonl` of about 1 kB or less. Notebooks 03 to 06 appended one summary per run of a cell to it; it is not a log of the training. The trainer, then and now, stores only the last measurements in `run_state.json`. The published loss curves were rebuilt from the revisions of that file that Drive had kept. For v2 only the last point was published, although 60 revisions were counted; whether Drive still has them was not checked. Add a log to the trainer, or save the output of the training cell, before a run whose curve is needed.
+Each of these four runs also has a file `metrics.jsonl` of about 1 kB or less. Notebooks 03 to 06 appended one summary per run of a cell to it; it is not a log of the training. The trainer of that time stored only the last measurements in `run_state.json`. The published loss curves were rebuilt from the revisions of that file that Drive had kept. For v2 only the last point was published, although 60 revisions were counted; whether Drive still has them was not checked. The present trainer appends every evaluation to `metrics.jsonl`. `read_metrics` in `research-ai/cartesian_ai/metrics_log.py` reads both kinds of file.
 
 ## What the present code writes
 
 | Path in the vault | Written by | Behaviour on a second run |
 |---|---|---|
 | `benchmarks/rescored/implicate_<checkpoint>.json` and `..._rows.jsonl` | notebook 09 | an existing report is kept; move it away to score again |
-| `runs/implicate_v3_<arm>/` with `preregistration.json`, `selection.json`, `heldout_eval.json`, `verdict.json` | notebook 10 | training continues; the test is not scored twice; the registration is refused if a checkpoint already exists |
-| `releases/implicate_v3_main/` with `model.ctsn`, `native_parity.json`, `manifest.json` | notebook 10 | overwritten |
+| `runs/implicate_v3_<arm>/` with `preregistration.json`, `selection.json`, `heldout_eval.json`, `verdict.json` | notebook 10 | training continues and `metrics.jsonl` grows; the test is not scored twice; the registration is refused if a checkpoint already exists |
+| `releases/implicate_v3_main/` with `model.ctsn`, `native_parity.json`, `metrics.jsonl`, `manifest.json` | notebook 10 | overwritten |
 | `runs/prover_l4/` with `commit.txt`, `registered/`, checkpoints, `frozen.json`, `report.json` | notebook 08 | finished stages are skipped; every session uses the commit written in `commit.txt` |
 
 ## Recorded releases

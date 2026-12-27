@@ -11,7 +11,7 @@ How to rebuild, test and measure everything in this repository, how a published 
 | elan | Lean | installs the version pinned in `engines/axioma/lean-toolchain` (4.37.1) |
 | Python | tests, tools, Studio server | 3.10 or later, standard library only |
 | Node.js | Studio tests | 22 was used |
-| NumPy, PyTorch | training, evaluation, parity | optional; CPU versions are enough for everything except the GPU notebooks |
+| NumPy, PyTorch 2.6 or later | training, evaluation, parity | optional; CPU versions are enough for everything except the GPU notebooks |
 | Playwright with Chromium | browser test of the Studio | optional |
 | naga 31.0.1 | check of shader source | optional: `cargo install naga-cli --version 31.0.1 --locked` |
 | pdflatex, bibtex, rsvg-convert | the PDF | optional |
@@ -136,10 +136,12 @@ A file is listed as written by a run only if it holds exactly the values of that
 ```bash
 python3 scripts/check_claims.py            # check ledger against results and marked numbers
 python3 scripts/check_claims.py --list     # all entries with values
-python3 scripts/check_claims.py --strict-text --text README.md   # also search for withdrawn statements
+python3 scripts/check_claims.py --strict-text   # also fail on withdrawn statements
 ```
 
 **Quoting a number.** Take the value from the ledger, round it, and mark it. The marker is invisible in the rendered text.
+
+The command checks all maintained texts: the Markdown files in the main folder, `docs/`, `research-ai/` and `paper/`, and the paper. `--text FILE` restricts it.
 
 | Format | Marker |
 |---|---|
@@ -163,7 +165,8 @@ git diff --stat
 
 - The script refuses if other programs use more than 10 % of the processors or if the tree has uncommitted changes, because times are published too. `--force` overrides this and is recorded.
 - The load is checked before the build and before the benchmarks, not during them. Keep the machine idle for the whole run.
-- Results, ledger and figures are replaced together, and only if every step succeeds. Numbers in the text that no longer agree are listed and have to be changed by hand.
+- The test suites run first. They leave out the comparison of the texts with the ledger, because the texts may quote old or new values at this point.
+- Results, ledger and figures are replaced together, and only if every step succeeds. Then the script checks ledger, figures and texts. Numbers in the text that no longer agree are listed and have to be changed by hand; afterwards `scripts/verify_all.sh` must pass.
 - A result file that a program starts to write needs an entry in `scripts/compare_results.py` and at least one claim.
 
 ## 8. Differences between machines
@@ -175,7 +178,7 @@ git diff --stat
 | Errors at rounding level (1e-13 and below) | the digits differ with compiler, flags and library; quote them as bounds |
 | Double pendulum energy errors | changed when only rounding changed; quote one digit |
 | Bit-for-bit agreement of the Rust and C++ tape interpreters | holds with the same library and without fused multiply-add |
-| Trained weights | equal bit by bit only with the same processor, PyTorch build and thread count. Two trainings of the CPU model recovered 449 and 450 of 600 records |
+| Trained weights | equal bit by bit only with the same processor, PyTorch build and thread count. Two trainings of the CPU model recovered <!--claim cpu_ref.small.constants.first.all-->449<!--/claim--> and <!--claim cpu_model.unseen_constants.model.recovered-->450 of 600<!--/claim--> records |
 | INT8 decoding | may differ between compilers; equal for any number of threads in one build |
 | Workstation archive | byte-identical for the same commit, tools and checkout path |
 
@@ -186,6 +189,7 @@ git diff --stat
 | Training and evaluation of v0, v1, v2 and physics-45m (`l4_*.json` except the baselines) | need a GPU and weights that are not in the repository. They were measured on an NVIDIA L4 on 2026-12-25 with earlier code |
 | Refinement reports of these models (`l4_*_neural_lm_ablation.json`) | the present program scores withheld records only and gives other numbers by design |
 | Runtime measurements on the released weights, `wave15_mt_int8_workstation_bench.json` and the runtime part of `wave12_implicate_rt_prover_bench.json` | need the weights; they were written by an earlier runtime that ignored the image input |
+| The four trainings behind the comparison with a closed list (`implicate_cpu_reference.json`) | `reproduce_paper.sh --with-models` repeats only the first configuration and scores it without the tuned decoding rules. The commands are in the ledger under the generator `cpu-reference`; about 11 minutes or more per training on one core, evaluation in addition. The weights are not published, and new weights can change counts by a few records, or by 12 of 80 in the worst case seen |
 | Times of v0.7.0 | the machine was not recorded |
 
 The corpora of the released models can be regenerated. `research-ai/cartesian_ai/evaluate.py` does so, checks them against published records, and scores validation records only. This needs NumPy, PyTorch and the weights.

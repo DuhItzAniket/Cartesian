@@ -195,6 +195,19 @@ class TrainingStructuresTests(unittest.TestCase):
             ids = reranking.training_terms_ic(blind, self.structures, TOK, SelectionRules())
             self.assertEqual(score_prediction(rec, ids, TOK)["recovered"], found, system)
 
+    def test_a_withheld_special_case_of_a_training_structure_is_no_leak(self):
+        """p^2 + b q^4 is withheld, p^2 + a q^3 + b q^4 is not; a fitted |a| below 1e-6 is written as 0 and drops out."""
+        larger, special = (physics_data.generate_physics_sample(s, random.Random(s), TOK, "composite_potential") for s in (16, 23))
+        self.assertEqual((set(larger["coefficients"]), set(special["coefficients"])), ({"q^3", "q^4"}, {"q^4"}))
+        self.assertEqual([place_record(r, SplitConfig(), TOK).tier == TEST_SKELETON for r in (larger, special)], [False, True])
+        structures = reranking.TrainingStructures(TOK)
+        structures.add(larger)
+        (fitted,) = structures.laws(special)
+        self.assertEqual(len(fitted.terms), 2)
+        self.assertLess(min(map(abs, fitted.coefficients)), 1e-6)
+        ids = reranking.training_structures_ic(special, structures, TOK, SelectionRules())
+        self.assertTrue(score_prediction(special, ids, TOK)["recovered"])
+
 
 class CompositeLawTests(unittest.TestCase):
     def test_records_are_identified_and_diverse(self):

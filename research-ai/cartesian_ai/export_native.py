@@ -44,6 +44,7 @@ _RESEARCH_AI_ROOT = _THIS_DIR.parent
 if str(_RESEARCH_AI_ROOT) not in sys.path:
     sys.path.insert(0, str(_RESEARCH_AI_ROOT))
 
+from cartesian_ai.checkpoint_io import load_checkpoint  # noqa: E402
 from cartesian_ai.model_spec import CartesiaNetConfig  # noqa: E402
 from cartesian_ai.tokenizer import CartesianMathTokenizer  # noqa: E402
 
@@ -323,7 +324,7 @@ def export_from_pytorch_checkpoint(ckpt_path: Path, out_path: Path) -> Tuple[Cts
     """Load a `train.py` PyTorch checkpoint and export its `state_dict` to `.ctsn` v1."""
     if torch is None:
         raise RuntimeError("PyTorch is required to export a `.pt` checkpoint; use `--generate-test` in pure Python.")
-    ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=False)
+    ckpt = load_checkpoint(ckpt_path)
     state_dict: Mapping[str, Any] = ckpt["model_state_dict"] if "model_state_dict" in ckpt else ckpt
     raw_cfg = ckpt.get("config", {})
     m = raw_cfg.get("model", {})

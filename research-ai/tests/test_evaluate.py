@@ -16,6 +16,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from cartesian_ai import physics_data  # noqa: E402
+from cartesian_ai.checkpoint_io import load_checkpoint  # noqa: E402
 from cartesian_ai.data_factory import (  # noqa: E402
     generate_dataset,
     generate_explicit_1d_sample,
@@ -226,7 +227,7 @@ class EvaluateDriverTests(unittest.TestCase):
         self.assertTrue(torch.is_grad_enabled(), "evaluation must not switch off gradients for its caller")
         self.assertEqual(set(report["results"]), set(evaluate.TEST_TIERS))
         self.assertTrue(report["selection"]["same_corpus_as_training"])
-        split = torch.load(self.ckpt, weights_only=False)["split"]
+        split = load_checkpoint(self.ckpt)["split"]
         cfg, trained = evaluate.SplitConfig.from_dict(split["config"]), evaluate.unpack_hashes(split["train_target_hashes"])
         records = {r["id"]: r for d in ("math", "phys") for r in iter_dataset_records(self.root / "datasets" / d)}
         self.assertTrue(rows)
@@ -254,7 +255,7 @@ class EvaluateDriverTests(unittest.TestCase):
         self.assertEqual(network.reranked(rec), burgers)
 
     def test_rules_are_tuned_on_validation_records_only_and_reach_the_evaluation(self):
-        split = torch.load(self.ckpt, weights_only=False)["split"]
+        split = load_checkpoint(self.ckpt)["split"]
         cfg, tiers = evaluate.SplitConfig.from_dict(split["config"]), set()
         records = {r["id"]: r for d in ("math", "phys") for r in iter_dataset_records(self.root / "datasets" / d)}
         # Beam 1 and 2 only: an untrained network writes long expressions that are slow to refit.
@@ -281,7 +282,7 @@ class EvaluateDriverTests(unittest.TestCase):
         self.assertEqual({c.args[0]["token_ids"][1] == c.args[1][0].ids[1] for c in chosen.call_args_list}, {True})
 
     def test_leaked_target_is_an_error(self):
-        ckpt = torch.load(self.ckpt, weights_only=False)
+        ckpt = load_checkpoint(self.ckpt)
         cfg = evaluate.SplitConfig.from_dict(ckpt["split"]["config"])
         leaked = next(p.target_hash for r in iter_dataset_records(self.root / "datasets" / "math")
                       for p in [evaluate.place_record(r, cfg, TOK)] if p.tier in evaluate.TEST_TIERS)
@@ -365,7 +366,7 @@ class EvaluateDriverTests(unittest.TestCase):
             with self.assertRaisesRegex(evaluate.HeldOutLeakError, "training targets recorded"):
                 self.run_eval("--dataset-id", other, ckpt=path)
         shard = sorted((self.root / "datasets" / "math").glob("shard_*.jsonl.gz"))[:1]
-        split = torch.load(path, weights_only=False)["split"]
+        split = load_checkpoint(path)["split"]
         with self.assertRaisesRegex(ValueError, "not from the corpus"):
             list(eval_neural_plus_lm.heldout_records(shard, split, 2026))
 

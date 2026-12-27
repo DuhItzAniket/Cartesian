@@ -214,11 +214,12 @@ jobs:
           python3 research-ai/cartesian_ai/feynman_bench.py --out "$RUNNER_TEMP/results/feynman.json"
           python3 scripts/compare_results.py --generated "$RUNNER_TEMP/results" --only sr-bench feynman
 
-      - name: Claims ledger, provenance and figures must agree with the published results
+      - name: Claims ledger, provenance, figures and texts must agree with the published results
         run: |
-          python3 scripts/check_claims.py
+          python3 scripts/check_claims.py --strict-text
           python3 scripts/test_check_claims.py
           python3 scripts/test_check_export.py
+          python3 scripts/test_reproduce_paper.py
           python3 scripts/test_generate_figures.py
 
       - name: Validate notebooks, benchmark JSON files and figures

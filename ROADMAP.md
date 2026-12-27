@@ -47,7 +47,7 @@ The tracker shows 17 of the 18 issues as closed. For issues 3, 4, 5, 6, 7, 8, 9,
 | Same results from both evaluators | delivered | `engines/cartesian-cli/tests/parity.rs`: values and derivatives agree bit for bit on 20,000 random expressions, for builds with the same math library and without fused multiply-add |
 | Vault layout and bootstrap notebook | delivered | [docs/DRIVE_VAULT.md](docs/DRIVE_VAULT.md), `research-ai/notebooks/00_cartesian_colab_bootstrap.ipynb` |
 
-Gate: `scripts/verify_all.sh` exits with 0. **Met** on 27 December, before the documents were rewritten. At present the script stops in its last section: the documents quote regenerated values, while the committed ledger still holds those of v0.7.0. The first step of the next work removes this difference, and the gate has to be repeated on the commit that is released.
+Gate: `scripts/verify_all.sh` exits with 0. **Met** on 27 December, before the documents were rewritten. At present the script stops at its last check: the documents quote regenerated values, while the committed ledger still holds those of v0.7.0. The first step of the next work removes this difference, and the gate has to be repeated on the commit that is released.
 
 ## Phase 1: symbolic core and proof checker (issues 2, 3, 4)
 
@@ -153,7 +153,7 @@ Gate: `scripts/verify_all.sh` exits with 0. **Met** on 27 December, before the d
 | Data for symbolic integration | not delivered | |
 | Duplicate removal and a split without shared targets | delivered | `canonical.py`, `splits.py`, `dataset_gen.rs`; done by a normal form, not by the e-graph |
 | 10M records in Parquet | not delivered | compressed JSON lines with SHA-256 manifests; the largest export of the present Rust program has <!--claim export.sharded.num_samples-->100,000<!--/claim--> records |
-| Trainer with resumable checkpoints and a log | partly delivered | `train.py`; exact resume is tested in `research-ai/tests/test_train_resume.py`. The planned log of all measurements (`metrics.jsonl`) is not written; only the last ones are kept |
+| Trainer with resumable checkpoints and a log | delivered | `train.py`; exact resume and the log of every evaluation (`metrics.jsonl`, read with `metrics_log.py`) are tested in `research-ai/tests/test_train_resume.py`. The released models were trained before the log existed |
 | Grammar mask and constant refinement | delivered | `tokenizer.py`, `scoring.py` |
 | Trained models | delivered, with known defects | The planned 15M configuration `implicate_v0_nano.yaml` has no recorded run. The released models v0, v1 and v2 have <!--claim model.v2_300k.parameters-->35,275,776<!--/claim--> parameters. See [research-ai/MODEL_CARDS.md](research-ai/MODEL_CARDS.md) |
 | `.safetensors` release | not delivered | weights are released as `.ctsn` and `.pt` |
@@ -187,7 +187,7 @@ Gate: `scripts/verify_all.sh` exits with 0. **Met** on 27 December, before the d
 | 85% of mechanical laws and 80% of PDEs at 1% noise, exact, on unseen parameters | not met | The published evaluation of the 46M model has <!--claim physics46m.pde_heat.exact_rate-->0%<!--/claim--> exact matches on each of the six physical systems, and <!--claim baseline45m.in_training-->55 of 66<!--/claim--> scored records belong to its training data |
 | Every accepted law dimensionally consistent | not met | not implemented |
 
-**What is known from small models.** Four models with <!--claim cpu_model.parameters-->672,576<!--/claim--> parameters were trained on a CPU to test the method. None of them predicts all constants of a law exactly, which is what the gates ask for. A record counts as *recovered* if the structure is right and the constants are right after a least-squares fit. On laws with known structure and new constants, a corrected beam search recovers most records. A baseline that fits every structure of the training set, without a network, does equally well (461 against 459 of 480; at 1% noise both recover all 120). A withheld physical law was never the first hypothesis of the network, while sparse regression without a network recovers 54 of 80. Details are in [research-ai/MODEL_CARDS.md](research-ai/MODEL_CARDS.md) and in entries 028 to 030 of [docs/RESEARCH_LOG.md](docs/RESEARCH_LOG.md).
+**What is known from small models.** Four models with <!--claim cpu_model.parameters-->672,576<!--/claim--> parameters were trained on a CPU to test the method. None of them predicts all constants of a law exactly, which is what the gates ask for. A record counts as *recovered* if the structure is right and the constants are right after a least-squares fit. On laws with known structure and new constants, a corrected beam search recovers most records. A baseline that fits every structure of the training set, without a network, does equally well (<!--claim cpu_ref.small.constants.closed_list.physics-->461<!--/claim--> against <!--claim cpu_ref.small.constants.selected.physics-->459 of 480<!--/claim-->; at 1% noise both recover all <!--claim cpu_ref.small.constants.selected.noise_1pct-->120<!--/claim-->). A withheld physical law was never the first hypothesis of the network, while sparse regression without a network recovers <!--claim cpu_ref.small.structures.library.physics-->54 of 80<!--/claim-->. Details are in [research-ai/MODEL_CARDS.md](research-ai/MODEL_CARDS.md) and in entries 028 to 030 of [docs/RESEARCH_LOG.md](docs/RESEARCH_LOG.md).
 
 ## Phase 7: prover and native runtime (issues 15, 16)
 
@@ -270,11 +270,11 @@ The accuracy gates of issue 15 were never tested with a model and are not met: 9
 
 Durations are estimates, not measurements.
 
-1. **Publish the present results.** Merge all branches, then run `scripts/reproduce_paper.sh --skip-verify --with-models --update` on an idle machine, correct the quoted numbers that it lists, and commit. Until then the CI jobs `reproduce-paper` and `python-implicate` fail, because published and quoted values differ. About two hours for the PyTorch part. The steps are in [HANDOFF.md](HANDOFF.md).
+1. **Publish the present results.** Merge all branches, then run `scripts/reproduce_paper.sh --with-models --update` on an idle machine, correct the quoted numbers that it lists, and commit. Until then the CI jobs `reproduce-paper` and `python-implicate` fail, because published and quoted values differ. About two hours for the PyTorch part. The steps are in [HANDOFF.md](HANDOFF.md).
 2. **Finish the prover experiment on the CPU.** Commit the registered protocol first, then train, test once and report the generated claim, whatever it says. One to two hours on four idle cores.
 3. **Run the CI workflow on GitHub** and correct what only shows there.
 4. **Score the released checkpoints** with notebook 09, after the merge into `main`, because the notebooks clone that branch. This gives the first held-out scores of v0, v1, v2 and physics-45m and the parity of the C++ runtime on real weights. It needs the Drive vault, and no training.
-5. **Train on identifiable data** with notebook 10, main arm first. Add a log of all measurements to `train.py` before. About 160 minutes on an L4 per arm. If gate G6 of that notebook fails, results on known structures are not evidence for the network.
+5. **Train on identifiable data** with notebook 10, main arm first. `train.py` now logs every evaluation, and the notebook prints the curve. About 160 minutes on an L4 per arm. If gate G6 of that notebook fails, results on known structures are not evidence for the network.
 6. **Port the structure-level beam** and the selection rule to `train.py` and the C++ runtime, so that native decoding stops adding spurious terms.
 7. **Compare with external methods** on the same records, for example PySR, an implementation of SINDy and a public symbolic-regression benchmark. A journal paper on Implicate needs this; at present all baselines are the project's own.
 8. **Prepare the paper.** Check every reference against its original, build the PDF, and state the limits of each claim.

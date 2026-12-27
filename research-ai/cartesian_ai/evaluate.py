@@ -78,6 +78,7 @@ if str(_RESEARCH_AI_ROOT) not in sys.path:
     sys.path.insert(0, str(_RESEARCH_AI_ROOT))
 
 from cartesian_ai import data_factory, pde_data, physics_data  # noqa: E402
+from cartesian_ai.checkpoint_io import load_checkpoint  # noqa: E402
 from cartesian_ai.data_factory import (  # noqa: E402
     iter_dataset_records,
     parse_prefix_ids,
@@ -509,7 +510,7 @@ def load_model(checkpoint_path: Path, device: Any) -> Tuple[Any, Any, Dict[str, 
     from cartesian_ai.model_spec import CartesiaNetV0
 
     tok = CartesianMathTokenizer()
-    ckpt = torch.load(checkpoint_path, map_location=device, weights_only=False)
+    ckpt = load_checkpoint(checkpoint_path, device)
     if "config" not in ckpt or "model_state_dict" not in ckpt:
         raise ValueError(f"{checkpoint_path} is not a train.py checkpoint")
     model_cfg = build_model_config(ckpt["config"], tok)

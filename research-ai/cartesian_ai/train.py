@@ -9,6 +9,7 @@ Features:
   - Exact resume: the batch order is a function of (seed, step), and the RNG states that drive
     dropout are in the checkpoint, so an interrupted run follows the same weights as an
     uninterrupted one on the same hardware, software and number of CPU threads
+  - Every evaluation is appended to `metrics.jsonl` in the run directory (`metrics_log.read_metrics`)
   - Train/held-out split by canonical target (`splits.py`). Every record passed to the optimizer is
     re-checked against the split, and the split and the hashes of all training targets are stored in
     the checkpoint for `evaluate.py`. `data.split.scheme: legacy_random_v0` reproduces the old
@@ -64,6 +65,7 @@ _RESEARCH_AI_ROOT = _THIS_DIR.parent
 if str(_RESEARCH_AI_ROOT) not in sys.path:
     sys.path.insert(0, str(_RESEARCH_AI_ROOT))
 
+from cartesian_ai.checkpoint_io import load_checkpoint  # noqa: E402
 from cartesian_ai.data_factory import (  # noqa: E402
     DEFAULT_RASTER_SIZE,
     decode_raster_numpy,
@@ -73,6 +75,7 @@ from cartesian_ai.data_factory import (  # noqa: E402
     verify_grammar_sequence,
 )
 from cartesian_ai.drive_vault import CartesianVault  # noqa: E402
+from cartesian_ai.metrics_log import FILE_NAME as METRICS_FILE, append_event  # noqa: E402
 from cartesian_ai.model_spec import CartesiaNetConfig  # noqa: E402
 from cartesian_ai.splits import (  # noqa: E402
     SCHEME_HASH,
@@ -762,10 +765,14 @@ def save_checkpoint_atomic(
 
 
 def capture_rng_state() -> Dict[str, Any]:
-    """States of every generator the training loop can draw from."""
+    """States of every generator the training loop can draw from, as plain numbers and tensors (see checkpoint_io)."""
+    numpy_state = None
+    if np is not None:
+        name, keys, *rest = np.random.get_state()
+        numpy_state = (name, keys.tolist(), *rest)
     return {
         "python": random.getstate(),
-        "numpy": np.random.get_state() if np is not None else None,
+        "numpy": numpy_state,
         "torch": torch.get_rng_state(),
         "cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None,
     }
@@ -774,7 +781,8 @@ def capture_rng_state() -> Dict[str, Any]:
 def restore_rng_state(state: Dict[str, Any]) -> None:
     random.setstate(state["python"])
     if np is not None and state.get("numpy") is not None:
-        np.random.set_state(state["numpy"])
+        name, keys, *rest = state["numpy"]
+        np.random.set_state((name, np.asarray(keys, dtype=np.uint32), *rest))
     # `map_location` may have moved these byte tensors to the GPU
     torch.set_rng_state(state["torch"].cpu())
     if state.get("cuda") is not None and torch.cuda.is_available():
@@ -892,10 +900,11 @@ def run_training(
     latest_ckpt = ckpt_dir / "latest.pt"
     best_ckpt = ckpt_dir / "best.pt"
     state_json = run_dir / "run_state.json"
+    metrics_log = run_dir / METRICS_FILE
 
     ckpt: Optional[Dict[str, Any]] = None
     if resume and latest_ckpt.exists():
-        ckpt = torch.load(latest_ckpt, map_location=device, weights_only=False)
+        ckpt = load_checkpoint(latest_ckpt, device)
 
     split_spec = resolve_split_spec(cfg)
     if ckpt is not None and "split" not in ckpt:
@@ -1005,9 +1014,11 @@ def run_training(
             "data_warnings": data_warnings,
             "saved_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
         }
-        save_checkpoint_atomic(latest_ckpt, payload)
+        # best.pt first: a session that dies in between repeats the step and writes both. In the other order
+        # latest.pt would already hold the new lowest loss, and best.pt would stay behind for good.
         if is_best:
             save_checkpoint_atomic(best_ckpt, payload)
+        save_checkpoint_atomic(latest_ckpt, payload)
         vault.write_json_atomic(
             state_json,
             {
@@ -1029,6 +1040,11 @@ def run_training(
     last_metrics: Dict[str, float] = {}
     end_step = total_steps if stop_after_step is None else min(total_steps, stop_after_step)
     saved_step = start_step
+    if start_step < end_step:
+        append_event(
+            metrics_log, "session", from_step=start_step, total_steps=total_steps, dataset_id=dataset_id,
+            hyperparameters=hyperparameters, batch_size=batch_size, seed=seed, device=str(device), torch=str(torch.__version__),
+        )
 
     with _StopRequest() as stop:
         while step < end_step and not stop.requested:
@@ -1093,6 +1109,8 @@ def run_training(
                     f"syntax_valid={eval_metrics['syntax_validity_rate']*100:.1f}% "
                     f"lr={lr_now:.2e}"
                 )
+                # Before the checkpoint: if the session dies in between, the step is repeated and the line cancelled.
+                append_event(metrics_log, "evaluation", step=step, best_val_loss=best_val_loss, last_metrics=last_metrics)
                 _save_state(step, last_metrics, is_best=is_best)
                 saved_step = step
                 last_ckpt_wall = time.monotonic()

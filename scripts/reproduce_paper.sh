@@ -12,7 +12,8 @@
 #   --update        replace benchmarks/results, PROVENANCE.json, benchmarks/claims.json and paper/figures by
 #                   the new results. Refused if the tree has uncommitted changes or other programs use more
 #                   than 10 % of the processors, because timings are published too; --force overrides this
-#                   and is recorded in PROVENANCE.json.
+#                   and is recorded in PROVENANCE.json. Ledger, figures and texts are checked after the
+#                   replacement. Quoted numbers that no longer agree are listed and do not undo it.
 #
 # Without --update no file of the source tree is changed, and the script fails if any test fails or if any
 # compared value differs from the published one by more than the tolerance documented in
@@ -86,7 +87,8 @@ fi
 
 if [[ "${VERIFY}" -eq 1 ]]; then
     echo "=== [1/4] Build and test all engines ==="
-    scripts/verify_all.sh
+    # During an update the texts may already quote the new values, so ledger and texts are checked in step 4.
+    if [[ "${UPDATE}" -eq 1 ]]; then scripts/verify_all.sh --skip-ledger; else scripts/verify_all.sh; fi
 else
     echo "=== [1/4] Build all engines (tests skipped on request) ==="
     cmake -S . -B "${CARTESIAN_BUILD_DIR}" -DCMAKE_BUILD_TYPE=Release -DCARTESIAN_BUILD_TESTS=ON >/dev/null
@@ -162,6 +164,7 @@ python3 scripts/provenance.py finish --start "${WORK}/start.json" --generated "$
 
 echo "=== [3/4] Compare with the published results ==="
 STATUS=0
+TEXTS_DIFFER=0
 # An update is prepared in a copy, which replaces the published files only if every step succeeds.
 cp -a "${WORK}/published" "${WORK}/next"
 cp benchmarks/claims.json "${WORK}/claims.json"
@@ -182,11 +185,15 @@ if [[ "${UPDATE}" -eq 1 && "${STATUS}" -eq 0 ]]; then
     cp "${WORK}/claims.json" benchmarks/claims.json
     mv "${WORK}/next" "${WORK}/published"
     mv "${WORK}/figures_next" "${WORK}/figures"
-    # The files are copied into the source tree on exit.
+    cp -a "${WORK}/published/." benchmarks/results/
+    cp -a "${WORK}/figures/." paper/figures/
     echo "Updated: benchmarks/results, benchmarks/claims.json, paper/figures. Review the differences with git diff."
+    # What verify_all.sh left out. Texts can only be corrected now, so a difference there does not undo the update.
+    for name in compare_results check_claims generate_figures; do run python3 "scripts/test_${name}.py"; done
+    python3 scripts/check_claims.py --strict-text || TEXTS_DIFFER=1
 else
     cp -a "${WORK}/published/." benchmarks/results/
-    python3 scripts/check_claims.py || STATUS=1
+    python3 scripts/check_claims.py --strict-text || STATUS=1
     run python3 benchmarks/generate_figures.py --out "${WORK}/figures_new"
     if diff -rq "${WORK}/figures" "${WORK}/figures_new"; then
         echo "ok    $(find "${WORK}/figures_new" -name '*.svg' | wc -l) figures are generated from the published JSON files, byte for byte"
@@ -207,8 +214,11 @@ if [[ "${STATUS}" -ne 0 ]]; then
     echo "FAIL: the published results were not reproduced or are inconsistent, see above." >&2
     exit 1
 fi
-if [[ "${UPDATE}" -eq 1 ]]; then
-    echo "PASS: published results replaced."
+if [[ "${TEXTS_DIFFER}" -eq 1 ]]; then
+    echo "DONE: published results replaced. The texts do not agree with them yet: correct the lines marked FAIL above,"
+    echo "      then run scripts/verify_all.sh."
+elif [[ "${UPDATE}" -eq 1 ]]; then
+    echo "PASS: published results replaced; ledger, figures and texts agree with them."
 elif [[ "${VERIFY}" -eq 1 ]]; then
     echo "PASS: all tests passed and every compared result was reproduced."
 else
