@@ -290,7 +290,7 @@ Marked numbers in the new entries come from the ledger `benchmarks/claims.json`.
 - **Question:** Which ideas does the project share with earlier work, and are the references right?
 - **Result:** Five entries of the bibliography named real papers with wrong authors or titles. Search with an e-graph whose result Lean checks is established, as are e-graphs combined with interval analysis, tapes shortened per region, validity by constrained decoding, and editing a program by dragging its output. The paper had contrasted itself with only a part of this work.
 - **Limit:** Publisher and preprint sites were not reachable during this check, so most fields were confirmed from search results and not from the papers.
-- **Decision:** No claim to be the first. The bibliography was extended to 79 entries. Every reference has to be compared with its original before submission.
+- **Decision:** No claim to be the first. The bibliography was extended to 79 entries, and to 80 with the final version of the paper. Every reference has to be compared with its original before submission.
 
 ### Entry 034: State before the final runs, and open questions
 - **Date:** 2026-12-27
