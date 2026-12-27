@@ -1,30 +1,34 @@
 """Hypothesis search and parsimony-aware selection for a CartesiaNet model.
 
-Two causes made the CPU reference model answer heat and wave records with a larger law (a decay,
-advection or damping term whose refitted coefficient is near zero):
+The CPU reference model answered heat and wave records with a larger law: a decay, advection or damping
+term was added whose refitted coefficient is near zero. Two causes, measured on 40 validation records each:
 
-  1. `train.beam_hypotheses` ranks by log-probability per token. Extra terms add confident tokens, so
-     the average rises although the sequence is less likely. It also spends the beam on digits: the
-     hypotheses differ in constants, which least squares refits anyway, not in structure.
+  1. `train.beam_hypotheses` compares unfinished sequences of equal length and counts the digits. In prefix
+     form a one-term law reaches its first number earlier than a two-term law, pays for several uncertain
+     digits at once and drops out of the beam before the longer law has paid. The right structure came
+     first for 0 heat and 10 wave records; with digits left out of the search it was 24 and 34. Ranking by
+     the sum of log-probabilities instead of their average makes no difference with digits (0 and 10) and
+     a small one without (24 and 34 against 16 and 31).
   2. The rerankers compared only the misfit. A law that contains the true one never fits worse.
 
-`structure_beam` branches on structure tokens only and completes every number greedily. It ranks by the
-sum of the log-probabilities of the structure tokens. The digits do not count: the probabilities of all
-digits at a position sum to 1, so leaving them out scores the structure and not one choice of constants,
-and laws with many constants are not penalized for the network's uncertainty about their values. `choose` then minimizes, over the hypotheses,
+`structure_beam` branches on structure tokens only, completes every number greedily and ranks by the sum of
+the log-probabilities of the structure tokens. The probabilities of all digits at a position sum to 1, so
+leaving them out scores the structure and not one choice of constants. `choose` then minimizes, over the
+hypotheses,
 
     J = n ln(max(misfit, floor)) + kappa ln(n) k - 2 lam log p
 
-with n equations or points, k constants in the canonical skeleton, and p the probability of the
-structure tokens under the network. kappa = 1, lam = 0 is the Bayesian information criterion; kappa = lam = 1
-adds the network as a prior. The residuals (8-bit raster, overlapping test functions, smooth noise) are
-correlated, so n overstates the evidence and kappa above 1 is reasonable. (beam, kappa, lam) are
-chosen on the validation tier only, by the `tune` command below.
+with n equations or points, k constants in the canonical skeleton, and p the probability of the structure
+tokens under the network. kappa = 1, lam = 0 is the Bayesian information criterion; kappa = lam = 1 adds the
+network as a prior. The residuals (8-bit raster, overlapping test functions) are correlated, so n overstates
+the evidence and kappa above 1 is reasonable. (beam, kappa, lam) are chosen on the validation tier only, by
+the command below.
 
-`recombine` goes one step further for fields and trajectories: terms are taken from all hypotheses and
-the best subset under the same J is returned. Its answer need not be a structure the network wrote, or
-one that occurs in training. `sparse_regression_ic` applies the same criterion to the fixed library
-without a network, which shows what the network contributes.
+`recombine` goes one step further for fields and trajectories: terms are taken from all hypotheses and the
+best subset under the same criterion is returned. Its answer need not be a structure the network wrote, or
+one that occurs in training. It has at most 3 terms for fields and 2 for potentials, like the baseline, so
+composite potentials with 3 terms are out of its reach. `sparse_regression_ic` applies the criterion to the
+fixed library without a network, which shows what the network contributes.
 
 Everything reads the model input only, never the true law.
 
