@@ -21,7 +21,7 @@ from cartesian_ai.prover.engine import exact_key  # noqa: E402
 from cartesian_ai.prover.prover_data import teach  # noqa: E402
 from cartesian_ai.prover.render import check_script  # noqa: E402
 from cartesian_ai.prover.search import Budget, prove, prove_many, search_many  # noqa: E402
-from cartesian_ai.prover.terms import Theorem  # noqa: E402
+from cartesian_ai.prover.terms import Theorem, subterms  # noqa: E402
 
 
 def sampled(count):
@@ -54,22 +54,25 @@ def frequencies():
     return {"norm": [90, 100], "ind rec": [20, 100], "ind gen rec": [30, 100], "rw ih ltr goal": [80, 100]}
 
 
-def policies():
-    counts = frequencies()
-    params = {
+def linear_params():
+    return {
         "action_features": policy.ACTION_FEATURES,
         "goal_features": policy.GOAL_FEATURES,
-        "counts": counts,
+        "counts": frequencies(),
         "weights": [1.0, *[0.1] * (len(policy.ACTION_FEATURES) - 1)],
         "value": [[0.1 * k, 0, 0.2 * k, 0, 0, 0, 0, 0] for k in range(7)],
     }
+
+
+def policies():
+    counts = frequencies()
     return [
         policy.Uniform(),
         policy.BreadthFirst(),
         policy.Frequency(counts),
         policy.GoalSize(0.2),
         policy.Frequency(counts, 0.1),
-        policy.Linear(params, 0.1),
+        policy.Linear(linear_params(), 0.1),
     ]
 
 
@@ -474,6 +477,49 @@ class PolicyTest(unittest.TestCase):
                 self.assertGreaterEqual(h, 0)
                 if priors:
                     self.assertAlmostEqual(sum(map(math.exp, priors)), 1.0, places=9)
+
+    def test_formulas_of_the_baselines(self):
+        """The table of section 9, computed again. A baseline that is weaker than stated would flatter the network."""
+
+        def tokens(t):
+            return 1 + sum(map(tokens, t[1:]))
+
+        counts = frequencies()
+        uniform, bfs, freq, size, freq_size, linear = policies()
+        blank = policy.Linear({**linear_params(), "weights": [1.0, *[0.0] * (len(policy.ACTION_FEATURES) - 1)]}, 0.5)
+        classes = set()
+        for s in self.states():
+            g, n = s.goal, len(s.actions)
+            goal = sum(tokens(x) for x in (g.lhs, g.rhs, *(side for h in g.hyps for side in (h.lhs, h.rhs))))
+            self.assertEqual(bfs.score([s]), [([0.0] * n, 0.0)])
+            self.assertEqual(uniform.score([s]), [([-math.log(max(n, 1))] * n, 0.0)])
+            self.assertEqual(size.score([s]), [([-math.log(max(n, 1))] * n, 0.2 * goal)])
+            rec = {fd.name: fd.rec_arg for fd in s.theory.funs}
+            below = [t for side in (g.lhs, g.rhs) for t in subterms(side) if t[0] in rec]
+            recursive = {t[1 + rec[t[0]]][0] for t in below}
+            weights = []
+            for a in s.actions:
+                name = a.kind
+                if a.kind in ("ind", "cas"):
+                    name += " gen" * bool(a.gen) + " rec" * (a.src in recursive)
+                elif a.kind == "rw":
+                    source = {"f": "def", "s": "def", "l": "lem", "h": "hyp", "i": "ih"}[a.src[0]]
+                    name = f"rw {source} {'rtl' if a.rev else 'ltr'} {'goal' if a.place == 'g' else 'hyp'}"
+                classes.add(name)
+                good, listed = counts.get(name, (0, 0))
+                weights.append((good + 1) / (listed + 2))
+            expected = [math.log(w / sum(weights)) for w in weights]
+            for gd, h in ((freq, 0.0), (freq_size, 0.1 * goal)):
+                ((priors, estimate),) = gd.score([s])
+                self.assertAlmostEqual(estimate, h)
+                self.assertTrue(all(abs(x - y) < 1e-9 for x, y in zip(priors, expected, strict=True)))
+            # With the weight of the frequency alone, the linear policy is `freq`.
+            ((priors, estimate),) = blank.score([s])
+            self.assertTrue(all(abs(x - y) < 1e-9 for x, y in zip(priors, expected, strict=True)))
+            f = policy.goal_features(s)
+            bins = [math.exp(sum(w * x for w, x in zip(row, f, strict=True))) for row in blank.value]
+            self.assertAlmostEqual(estimate, 0.5 * sum(b * v for b, v in zip(bins, policy.BIN_VALUES)) / sum(bins))
+        self.assertTrue({"norm", "ind rec", "ind gen rec", "rw ih ltr goal"} <= classes, classes)
 
     def test_value_bins(self):
         self.assertEqual([policy.value_bin(n) for n in (1, 2, 3, 4, 5, 8, 9, 16, 17, 400, None)],
