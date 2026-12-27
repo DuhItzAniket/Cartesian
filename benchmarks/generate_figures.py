@@ -442,7 +442,8 @@ def fig3(r: Results, f: Figure) -> Caption:
     orbits = [(o["r_perihelion_M"], o["r_aphelion_M"], o["mean_precession_rad"], o["einstein_1pn_rad"])
               for o in wave["schwarzschild_multi_orbit_precession"].values()]
     strong = physics["schwarzschild_gr_geodesics"]["perihelion_strong_field"]
-    orbits.append((strong["r_perihelion_M"], strong["r_aphelion_M"], strong["measured_precession_rad"], strong["einstein_weak_approx_rad"]))
+    pn = strong["einstein_1pn_rad"] if "einstein_1pn_rad" in strong else strong["einstein_weak_approx_rad"]  # name up to v0.7.0
+    orbits.append((strong["r_perihelion_M"], strong["r_aphelion_M"], strong["measured_precession_rad"], pn))
     orbits.sort(key=lambda o: -o[0])
 
     f.title(6, 14, "a", "Periapsis advance, relative to the exact integral")
