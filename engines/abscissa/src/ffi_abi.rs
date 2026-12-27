@@ -1,4 +1,26 @@
 //! Zero-copy C-ABI definitions shared bit-for-bit with C++23 (`engines/applicate/include/cartesian/abi.hpp`).
+//!
+//! # Semantics that every tape evaluator must share
+//!
+//! * Registers are 16-bit indices, so a tape uses at most [`MAX_TAPE_REGISTERS`] registers.
+//! * `Min` and `Max` propagate NaN: if either operand is NaN, the result is NaN. This is the
+//!   `minimum`/`maximum` rule of IEEE 754-2019, not that of C `fmin`, Rust `f64::min` or
+//!   `std::min`, which return the other operand or depend on the operand order. It makes the value
+//!   of a tape independent of operand order and lets min/max pruning preserve undefined points.
+//! * If the operands of `Min` or `Max` compare equal, the left operand (`src_a`) is selected. This
+//!   fixes the derivative reported by dual-number evaluators at a tie; it also means that
+//!   `Min(-0.0, 0.0)` is `-0.0` and `Min(0.0, -0.0)` is `0.0`.
+//! * In a dual-number evaluator, a NaN operand of `Min` or `Max` makes the value and the
+//!   derivative NaN.
+//! * In a dual-number evaluator, an operand of `Sqrt` or `Pow` with derivative zero contributes
+//!   derivative zero at 0 as well, where the slope of the function may be infinite. For example,
+//!   the derivative of `p * sqrt(x)` with respect to `p` at `x = 0` is 0 and not `0 / 0`.
+//!
+//! In C++ the scalar rule reads
+//! `(std::isnan(a) || std::isnan(b)) ? NaN : (a <= b ? a : b)`, and with `>=` for `Max`.
+
+/// Number of registers addressable by the 16-bit register fields of [`CartesianInstr`].
+pub const MAX_TAPE_REGISTERS: usize = 1 << 16;
 
 /// Exact opcode values shared between Rust `Abscissa` and C++23 `Applicate`/`Spissitude`.
 #[repr(u8)]

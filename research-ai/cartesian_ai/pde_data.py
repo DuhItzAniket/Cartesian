@@ -1,17 +1,23 @@
-"""Physics PDE and Hamiltonian discovery synthetic data factory for Project Cartesian.
+"""Physics corpus v0 (generator 0.2): the data behind the released v0/v1/v2/physics-45m weights.
 
-Generates verified spatio-temporal PDE and symplectic ODE trajectories
-augmented with `FoundPDE`-style finite-difference spatial/temporal derivative features
-and spectral DFT signatures, paired with canonical symbolic prefix tokens for
-`CartesiaNetV0` (`<TASK:PDE_DISCOVER>` and `<TASK:LAGRANGIAN>`).
+KNOWN DEFECT. Heat and wave coefficients cannot be recovered from these records. The simulated time
+window was scaled with the coefficient (t_max = 0.65/max(D, 0.25) for heat, 1.6/max(c, 0.5) for
+wave), the fields depend only on D*t or c*t, and the model input has no time axis. Two records that
+differ only in D (for D >= 0.25) or only in c have byte-identical points and rasters. Heat and wave
+targets also share the skeleton `c*diff_x(diff_x(y))`; whether u_t or u_tt is on the left is kept in
+`governing_lhs` only, which is never tokenized.
 
-Supported physical systems:
-  1. 1D Heat / Diffusion PDE:       u_t = D * u_xx                     (exact Fourier solution)
-  2. 1D Linear Wave PDE:            u_tt = c^2 * u_xx                  (exact d'Alembert standing/traveling modes)
-  3. 1D Viscous Burgers PDE:        u_t = nu * u_xx - u * u_x          (exact Cole-Hopf traveling shock)
-  4. Nonlinear Pendulum:            H = 0.5*p^2 + w^2*(1 - cos(q))     (4th-order Yoshida symplectic)
-  5. Harmonic Oscillator:           H = 0.5*p^2 + 0.5*k*q^2            (4th-order Yoshida symplectic)
-  6. Anharmonic (Duffing) Osc.:     H = 0.5*p^2 + 0.5*k*q^2 + c0*q^4   (4th-order Yoshida symplectic)
+The generators are kept unchanged, byte for byte, so that the exact train/validation split of the
+released checkpoints can be regenerated and re-scored (`evaluate.py --legacy-preset`). For new
+training runs use `physics_data.py`, or `--identifiable` here, which forwards to it.
+
+Systems (`<TASK:PDE_DISCOVER>` and `<TASK:LAGRANGIAN>`):
+  1. 1D heat equation:        u_t = D * u_xx                     (exact Fourier solution)
+  2. 1D linear wave equation: u_tt = c^2 * u_xx                  (exact standing modes)
+  3. 1D viscous Burgers:      u_t = nu * u_xx - u * u_x          (exact travelling tanh front)
+  4. Nonlinear pendulum:      H = 0.5*p^2 + w^2*(1 - cos(q))     (Yoshida-4 trajectory)
+  5. Harmonic oscillator:     H = 0.5*p^2 + 0.5*k*q^2            (Yoshida-4 trajectory)
+  6. Duffing oscillator:      H = 0.5*p^2 + 0.5*k*q^2 + c0*q^4   (Yoshida-4 trajectory)
 """
 
 from __future__ import annotations
@@ -706,7 +712,7 @@ def run_smoke_test() -> None:
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Project Cartesian physics PDE and Hamiltonian synthetic data factory."
+        description="Physics corpus v0 behind the released checkpoints (see the module docstring for its known defect)."
     )
     parser.add_argument("--smoke-test", action="store_true", help="Run 60-sample verified PDE/ODE smoke test.")
     parser.add_argument("--dataset-id", default="physics_pde_v0_nano", help="Dataset identifier in vault.")
@@ -714,11 +720,27 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--shard-size", type=int, default=200, help="Samples per compressed .jsonl.gz shard.")
     parser.add_argument("--seed", type=int, default=2026, help="Deterministic RNG seed.")
     parser.add_argument("--vault-root", default=None, help="Optional vault root override.")
+    parser.add_argument(
+        "--identifiable", action="store_true",
+        help="Generate the corrected corpus of physics_data.py (3-column points, fixed time windows) instead.",
+    )
     args = parser.parse_args(argv)
 
+    if args.identifiable:
+        from cartesian_ai import physics_data  # imported here: the workstation bundle ships without it
+
+        forwarded = ["--dataset-id", args.dataset_id, "--num-samples", str(args.num_samples),
+                     "--shard-size", str(args.shard_size), "--seed", str(args.seed)]
+        forwarded += ["--vault-root", args.vault_root] if args.vault_root else []
+        return physics_data.main(["--smoke-test"] if args.smoke_test else forwarded)
     if args.smoke_test:
         run_smoke_test()
         return 0
+    print(
+        "[Implicate PDE Data Factory] WARNING: heat and wave coefficients are not identifiable from this corpus "
+        "(see the module docstring); use --identifiable for new training runs.",
+        file=sys.stderr,
+    )
 
     vault = CartesianVault(root=args.vault_root)
     manifest = generate_pde_dataset(

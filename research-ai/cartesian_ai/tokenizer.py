@@ -37,6 +37,12 @@ MANTISSA_LO = [f"ML:{i:02d}" for i in range(100)]
 EXPONENTS = [f"E:{e:+d}" for e in range(-6, 7)]
 SMALL_INTS = [f"INT:{i}" for i in range(-16, 17)]
 
+FLOAT_EXP_MIN = -6
+FLOAT_EXP_MAX = 6
+# Largest and smallest nonzero magnitudes the 4-token float code can hold.
+MAX_FLOAT_MAGNITUDE = 9.999e6
+MIN_FLOAT_MAGNITUDE = 1.0e-9
+
 
 @dataclass
 class GrammarState:
@@ -86,15 +92,35 @@ class CartesianMathTokenizer:
         return len(self.vocab)
 
     def encode_float(self, val: float) -> List[str]:
+        """Encode `val` with a 4-digit decimal mantissa, rounding to nearest.
+
+        The relative rounding error is at most 5e-4 for 1e-6 <= |val| <= 9.999e6
+        (approached just above a power of ten). Between 1e-9 and 1e-6 the
+        exponent is pinned at E-6 and leading digits are lost gradually. A carry
+        out of the mantissa (9.9996 -> 10.00) moves into the exponent.
+
+        Raises ValueError for NaN, infinities, magnitudes that round above
+        9.999e6 and nonzero magnitudes that round to zero; none of these can be
+        represented, and silently saturating them would corrupt a label.
+        """
+        val = float(val)
+        if not math.isfinite(val):
+            raise ValueError(f"cannot encode non-finite value {val!r}")
         if val == 0.0:
             return ["INT:0"]
-        if float(val).is_integer() and -16 <= int(val) <= 16:
+        if val.is_integer() and -16 <= int(val) <= 16:
             return [f"INT:{int(val)}"]
         sign = "F:+" if val >= 0 else "F:-"
         aval = abs(val)
-        exp = max(-6, min(6, int(math.floor(math.log10(aval)))))
-        scaled = aval / (10.0 ** exp)  # in [1.0, 10.0) ideally
-        digits = max(0, min(9999, int(round(scaled * 1000.0))))
+        exp = max(FLOAT_EXP_MIN, int(math.floor(math.log10(aval))))
+        digits = int(round(aval / (10.0 ** exp) * 1000.0)) if exp <= FLOAT_EXP_MAX else 10000
+        if digits >= 10000:
+            exp += 1
+            digits = 1000
+        if exp > FLOAT_EXP_MAX:
+            raise ValueError(f"|{val!r}| exceeds the largest encodable magnitude {MAX_FLOAT_MAGNITUDE}")
+        if digits == 0:
+            raise ValueError(f"nonzero {val!r} is below the smallest encodable magnitude {MIN_FLOAT_MAGNITUDE}")
         mh = digits // 100
         ml = digits % 100
         return [sign, f"MH:{mh:02d}", f"ML:{ml:02d}", f"E:{exp:+d}"]
@@ -186,6 +212,8 @@ def _self_test() -> None:
     enc_f = tok.encode_float(-3.142)
     val = tok.decode_float(*enc_f)
     assert abs(val - (-3.142)) < 1e-3, f"got {val}"
+    # A mantissa carry must reach the exponent (9.9996 -> 10.00, not 9.999)
+    assert tok.encode_float(9.9996) == ["F:+", "MH:10", "ML:00", "E:+1"]
 
     # Verify grammar mask over prefix expression: + (* x x) (sin 2.5)
     seq = ["OP:+", "OP:*", "VAR:x", "VAR:x", "OP:sin", "NUM:2.5"]
