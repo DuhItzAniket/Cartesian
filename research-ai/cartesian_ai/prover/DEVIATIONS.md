@@ -131,6 +131,22 @@ Observed: 5 of 37 theorems, all with proofs of two or three steps, have a second
 
 Test: the trace differs for every theorem, and proofs of more than three steps need more calls.
 
+### D11. Seeds of the corpora (sections 8 and 12)
+
+Specified: nothing. The configuration files leave the seed of the corpus at 0.
+
+Observed: the random numbers of a theory depend only on the seed, the side of the split and its index. A tiny corpus with the seed of the experiment therefore contains the first functions of its test tier. The first trial run of the pipeline was such a case: seed 0, 5 theories of `C_defs`, the first 4 problems of `D_tip`, with symbolic policies, Lean automation and a policy with random scores in place of the network. Its table was deleted unread, apart from the total number of proofs, and nothing was tuned with it.
+
+Change: the CPU profile uses seed 2026, the L4 profile 2027, and the ci profile 9000. In the ci profile validation theorems stand in for the external problems. `calibrate` uses the seed of the profile plus 1000. Seeds 5, 6, 77 and 78 were used at step 5. No theorem of the CPU corpus has been searched before its registration.
+
+### D12. The data generation may exceed the limit of the CPU profile (section 12)
+
+Specified: about 62 minutes on 4 idle cores, and at most 75.
+
+Observed: two runs of `calibrate` with 2 workers and other jobs on the machine (load average 4.3 to 6.5). Building the corpus of 80 training theories took 1.9 and 1.2 s of wall time per training theory for exploration, teacher and Lean. The network trained at 1.13 and 0.54 batches per second, where S4 asks for 1 on an idle machine. The second run projected 96 minutes in total with the smallest permitted sizes, 1,000 training theories and 600 steps, of which 30 for the data; with 3,000 theories the data alone would take 68. Neither run says what 4 idle cores need.
+
+Change: none. `calibrate` reduces training theories down to 1,000, then steps down to 600, and says so if that is not enough. It has to run on the idle machine of the experiment.
+
 ## Points the specification leaves open
 
 These fix the interfaces and do not change the method.
@@ -156,6 +172,23 @@ These fix the interfaces and do not change the method.
 - **`freq`** uses the share of listed actions of a class that were good, `(good + 1) / (listed + 2)`, not the frequency among good actions. A class that is listed often would otherwise be preferred for that reason alone.
 - **`linear`** combines each property of the goal with the kind of the action. Taken alone, such a property is equal for all actions and cancels in the softmax.
 - **Lemmas** are given to half of the theories of a tier, not to half of the theorems of each theory.
+
+Benchmark and pipeline:
+
+- **Registration.** Stage `data` writes the tiers and `prereg.json` if there are none. The pipeline then stops until they are committed, because the protocol has to precede the training. If they exist, the corpus is rebuilt from the registered configuration and must reproduce the tiers. `--allow-uncommitted` skips the condition, and the report contains `"prereg_commit": null`.
+- **Gate G2** is decided before the registration, from the symbolic policies alone.
+- **`F_false`** is searched by all policies, all ablations and Lean automation. The counterexamples are stored in `counterexamples.json` and evaluated again before the registration.
+- **Setting `4s`.** Neither searches nor automation are charged for the check of the finished proof. A proof counts if it was complete after at most 4.05 s, since neither side stops exactly at the limit. The network computes on one CPU thread here also where a GPU exists. It uses the first training seed.
+- **Ablations** use the first training seed and the value of lambda that was chosen for `neural`, and 0 for `neural_policy_only`.
+- **Ties in tuning** go to the value that solves more theorems within 64 calls, then to the smaller value.
+- **`linear`** is fitted to at most 20,000 solved states and as many open ones.
+- **Several seeds.** A theorem counts with the share of seeds that solve it. For McNemar's test it counts as solved if at least half of the seeds solve it.
+- **Step audit.** Each step of a search by calls gets a random number that depends on method, seed and theorem. The 500 smallest are checked, so the sample does not depend on the number of workers.
+- **Resuming.** A job is one method on 16 theorems, or all timed methods on one theorem. A run that is continued with the same `frozen.json` is counted once in `test_runs.jsonl`.
+- **Similarity** of a C theorem to training is the Dice coefficient of the pairs of neighbouring tokens of the statement shapes. The report separates shapes that occur in training and the two halves of the others.
+- **`ind_grind` against the network** in the claim compares 4 s with 256 calls on all C theorems. The report also has the comparison at 4 s on the 100 timed theorems.
+- **Expert rounds** search only training theorems that are still open, with 256 calls and lambda 0.1. The round is repeated from the network of the previous one, trained from new random weights each time.
+- **L4 profile.** Its tiers A and B depend on its own training corpus, so it registers its own tiers and does not share those of the CPU profile.
 
 ## Spikes
 

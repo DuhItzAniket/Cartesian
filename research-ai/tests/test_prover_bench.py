@@ -2,6 +2,8 @@
 
 import contextlib
 import copy
+import dataclasses
+import importlib.util
 import io
 import json
 import math
@@ -492,6 +494,39 @@ class RunTest(Directory):
         jobs = call_jobs(self.tiers, "val_defs", "size") + call_jobs(self.tiers, "val_defs", "neural")
         with self.assertRaisesRegex(RuntimeError, "forward was called"):
             run_jobs(jobs, self.setup_with(raises=True), self.tiers, self.dir / "two.jsonl", "x", workers=2)
+
+    @unittest.skipUnless(importlib.util.find_spec("torch"), "needs PyTorch")
+    def test_the_real_network(self):
+        """The policies of the benchmark compute with the weights of the checkpoint, and an error in it ends the run."""
+        import torch
+        from cartesian_ai.prover import net as nets
+
+        cfg = nets.NetConfig(d_model=16, n_layers=1, n_heads=2, d_ff=32)
+        torch.manual_seed(5)
+        path = self.dir / "best.pt"
+        model = nets.InductionNet(cfg).state_dict()
+        torch.save({"identity": {"net": dataclasses.asdict(cfg)}, "model": model, "keys": {"statements": ["x"]}}, path)
+        setup = Setup(tuned={"neural": 0.1}, checkpoints=(str(path),))
+        jobs = [j for m in ("neural", *prover_bench.ABLATIONS) for j in call_jobs(self.tiers, "val_defs", m)]
+        jobs.append(prover_bench.Job("4s", "val_defs", ("neural",), jobs[0].theorems[:1]))
+        rows = rows_of(run_jobs(jobs, setup, self.tiers, self.dir / "real.jsonl", "x"))
+        self.assertTrue(all(r["forward_calls"] > 0 for r in rows))
+        traces = {
+            m: [r["trace"] for r in rows if r["method"] == m and r["setting"] == "calls"]
+            for m in ("neural", *prover_bench.ABLATIONS)
+        }
+        self.assertEqual(len(set(map(tuple, traces.values()))), 4)
+        with (
+            mock.patch.object(nets.InductionNet, "forward", side_effect=RuntimeError("forward was called")),
+            self.assertRaisesRegex(RuntimeError, "forward was called"),
+        ):
+            run_jobs(jobs, setup, self.tiers, self.dir / "broken.jsonl", "x")
+        self.assertEqual(prover_bench.read_results(self.dir / "broken.jsonl"), [])
+        prover_bench.require_unseen(path, self.tiers)
+        key = sorted(prover_bench.held_out(self.tiers).statements)[0]
+        torch.save({**torch.load(path, weights_only=True), "keys": {"statements": [key]}}, path)
+        with self.assertRaises(prover_data.HeldOutLeakError):
+            prover_bench.require_unseen(path, self.tiers)
 
     def test_a_policy_that_does_not_use_the_network_is_noticed(self):
         jobs = call_jobs(self.tiers, "val_defs", "neural")
