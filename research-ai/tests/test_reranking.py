@@ -1,0 +1,214 @@
+"""Parsimony-aware selection, term recombination, composite laws and input ablations."""
+
+import json
+import math
+import random
+import sys
+import tempfile
+import unittest
+from collections import Counter
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from cartesian_ai import physics_data, reranking  # noqa: E402
+from cartesian_ai.canonical import record_canonical_form  # noqa: E402
+from cartesian_ai.data_factory import generate_explicit_1d_sample, parse_prefix_ids  # noqa: E402
+from cartesian_ai.identification import equation_structure  # noqa: E402
+from cartesian_ai.reranking import Hypothesis, SelectionRule, choose, criterion, describe, recombine  # noqa: E402
+from cartesian_ai.scoring import encode_expression, score_prediction  # noqa: E402
+from cartesian_ai.splits import TEST_SKELETON, SplitConfig, place_record  # noqa: E402
+from cartesian_ai.tokenizer import CartesianMathTokenizer  # noqa: E402
+
+try:
+    import numpy  # noqa: F401
+    import torch
+except ImportError:
+    torch = None
+
+TOK = CartesianMathTokenizer()
+
+
+def law(system, **coefs):
+    return encode_expression(physics_data.FIELD_SYSTEMS[system].target(coefs), "<TASK:PDE_DISCOVER>", TOK)
+
+
+class SelectionTests(unittest.TestCase):
+    def test_true_law_beats_a_larger_one_that_fits_as_well(self):
+        rule = SelectionRule()
+        for system, bigger in (("heat", law("heat_decay", D=0.7, g=0.5)), ("heat", law("advection_diffusion", D=0.7, v=0.5)),
+                               ("wave", law("damped_wave", c2=2.0, g=0.5))):
+            for noise in (0.0, 0.03):
+                rec = physics_data.generate_physics_sample(0, random.Random(5), TOK, system, noise)
+                # The network prefers the larger law slightly, as the CPU reference model does.
+                hyps = describe(rec, [(-0.5, bigger), (-0.9, rec["token_ids"])], TOK)
+                self.assertLess(hyps[0].misfit, hyps[1].misfit + 1e-12)
+                self.assertIs(choose(rec, hyps, rule), hyps[1], (system, noise))
+                self.assertIs(choose(rec, hyps, SelectionRule(kappa=0.0, lam=0.0)), hyps[0], (system, noise))
+
+    def test_a_needed_term_is_kept(self):
+        for system, smaller in (("heat_decay", law("heat", D=0.7)), ("damped_wave", law("wave", c2=2.0))):
+            rec = physics_data.generate_physics_sample(0, random.Random(6), TOK, system, 0.01)
+            hyps = describe(rec, [(-0.1, smaller), (-3.0, rec["token_ids"])], TOK)
+            self.assertIs(choose(rec, hyps, SelectionRule()), hyps[1], system)
+
+    def test_unusable_hypotheses_never_win(self):
+        rec = physics_data.generate_physics_sample(0, random.Random(6), TOK, "heat")
+        hyps = describe(rec, [(-0.1, [1, 2, 3]), (-9.0, rec["token_ids"])], TOK)
+        self.assertEqual(hyps[0].misfit, math.inf)
+        self.assertIs(choose(rec, hyps, SelectionRule()), hyps[1])
+        only_bad = hyps[:1]
+        self.assertIs(choose(rec, only_bad, SelectionRule()), only_bad[0])
+
+    def test_criterion_is_bic_for_kappa_one_without_a_prior(self):
+        rule = SelectionRule(kappa=1.0, lam=0.0)
+        self.assertAlmostEqual(criterion(0.01, 3, -7.0, 64, rule), 64 * math.log(0.01) + 3 * math.log(64))
+
+    def test_rule_is_validated_and_round_trips(self):
+        for bad in ({"beam_size": 0}, {"kappa": -1.0}, {"floor": 0.0}):
+            with self.assertRaises(ValueError):
+                SelectionRule(**bad)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "rule.json"
+            path.write_text(json.dumps({"rule": {"beam_size": 3, "kappa": 1.0, "lam": 0.5, "floor": 1e-9}}))
+            self.assertEqual(reranking.load_rule(path), SelectionRule(3, 1.0, 0.5))
+
+    def test_select_rule_breaks_ties_towards_the_cheapest(self):
+        rec = physics_data.generate_physics_sample(0, random.Random(5), TOK, "heat")
+        hyps = [Hypothesis(rec["token_ids"], -0.1, 1e-5, 2)]
+        rule, grid = reranking.select_rule([(rec, hyps, [True])])
+        self.assertEqual((rule.beam_size, rule.kappa, rule.lam), (min(reranking.GRID_BEAM), 1.0, 1.0))
+        self.assertEqual({g["recovered"] for g in grid}, {1})
+
+
+class RecombinationTests(unittest.TestCase):
+    def test_terms_of_two_wrong_hypotheses_give_an_unwritten_law(self):
+        rec = physics_data.generate_physics_sample(0, random.Random(9), TOK, "klein_gordon")
+        wave = law("wave", c2=1.0)
+        y, ytt = physics_data._Y, physics_data._YTT
+        oscillator = encode_expression(physics_data._eq(ytt, physics_data._c(-1.0, y)), rec["task"], TOK)
+        hyps = describe(rec, [(-0.1, wave), (-6.0, oscillator)], TOK)
+        self.assertFalse(any(score_prediction(rec, h.ids, TOK)["skeleton_match"] for h in hyps))
+        s = score_prediction(rec, recombine(rec, hyps, TOK, SelectionRule()), TOK)
+        self.assertTrue(s["skeleton_match"] and s["recovered"], s)
+
+    def test_a_spurious_term_is_removed(self):
+        rec = physics_data.generate_physics_sample(0, random.Random(5), TOK, "heat", 0.01)
+        hyps = describe(rec, [(-0.1, law("heat_decay", D=0.7, g=0.5))], TOK)
+        self.assertTrue(score_prediction(rec, recombine(rec, hyps, TOK, SelectionRule()), TOK)["recovered"])
+
+    def test_other_kinds_fall_back_to_the_choice(self):
+        rec = generate_explicit_1d_sample(0, random.Random(8), TOK)
+        hyps = describe(rec, [(-0.1, rec["token_ids"])], TOK)
+        self.assertEqual(recombine(rec, hyps, TOK, SelectionRule()), rec["token_ids"])
+
+    def test_library_search_uses_the_input_only(self):
+        rec = physics_data.generate_physics_sample(0, random.Random(3), TOK, "burgers")
+        ids = reranking.sparse_regression_ic(rec, TOK, SelectionRule())
+        blind = {**rec, "token_ids": law("heat", D=1.0), "coefficients": {}, "noise_level": 9.0}
+        self.assertEqual(ids, reranking.sparse_regression_ic(blind, TOK, SelectionRule()))
+        self.assertTrue(score_prediction(rec, ids, TOK)["skeleton_match"])
+
+
+class CompositeLawTests(unittest.TestCase):
+    def test_records_are_identified_and_diverse(self):
+        for system, least in (("composite_field", 14), ("composite_potential", 8)):
+            forms = Counter()
+            for i in range(60):
+                rec = physics_data.generate_physics_sample(i, random.Random(f"t{i}"), TOK, system)
+                self.assertLessEqual(rec["clean_least_squares_error"], physics_data.IDENTIFIABILITY_TOLERANCE)
+                self.assertTrue(score_prediction(rec, rec["token_ids"], TOK)["recovered"], rec["expression_infix"])
+                forms[record_canonical_form(rec, TOK).skeleton] += 1
+            self.assertGreaterEqual(len(forms), least, (system, forms))
+
+    def test_solver_agrees_with_the_exact_solution_of_heat_decay(self):
+        n, d, g = 64, 0.6, 0.9
+        xs, ts = [2 * math.pi * i / n for i in range(n)], [i / 63 for i in range(64)]
+        out = physics_data._composite_solution([math.cos(2 * x) for x in xs], None, xs[1], ts, [("u_xx", d), ("u", -g)])
+        worst = max(abs(out[j][i] - math.cos(2 * xs[i]) * math.exp(-(4 * d + g) * ts[j])) for j in range(64) for i in range(n))
+        self.assertLess(worst, 1e-5)
+
+    def test_solver_agrees_with_the_exact_damped_travelling_wave(self):
+        n, c2, g = 64, 2.0, 0.6
+        xs, ts = [2 * math.pi * i / n for i in range(n)], [1.5 * i / 63 for i in range(64)]
+        w = math.sqrt(c2 * 9 - g * g / 4)
+        u0, v0 = [math.cos(3 * x) for x in xs], [-0.5 * g * math.cos(3 * x) for x in xs]
+        out = physics_data._composite_solution(u0, v0, xs[1], ts, [("u_xx", c2), ("u_t", -g)])
+        worst = max(abs(out[j][i] - math.cos(3 * xs[i]) * math.exp(-0.5 * g * ts[j]) * math.cos(w * ts[j]))
+                    for j in range(64) for i in range(n))
+        self.assertLess(worst, 1e-4)
+
+    def test_held_out_structures_stay_held_out(self):
+        """A composite record that equals a held-out law must not become a training record."""
+        cfg, wanted = SplitConfig(), {"C*y+C*y_tt+C*y_xx": 0, "C*cos(C*q)+C*p^2+C*q^2+C": 0}
+        for system in physics_data.COMPOSITE_SYSTEMS:
+            for i in range(250):
+                rng = random.Random(f"h{i}")
+                spec = getattr(physics_data, f"_{system}")(rng, TOK)
+                task = "<TASK:PDE_DISCOVER>" if system == "composite_field" else "<TASK:LAGRANGIAN>"
+                rec = {"id": i, "sample_type": f"phys_{system}", "family": spec.family, "task": task,
+                       "target_is_equation": system == "composite_field",
+                       "token_ids": encode_expression(spec.target({}), task, TOK)}
+                skeleton = record_canonical_form(rec, TOK).skeleton
+                bare = skeleton[:-2] if skeleton.endswith("+C") else skeleton
+                self.assertFalse(bare == "C*cos(C*q)+C*p^2+C*q^2" and bare == skeleton, "constant missing")
+                if skeleton in wanted:
+                    wanted[skeleton] += 1
+                    self.assertEqual(place_record(rec, cfg, TOK).tier, TEST_SKELETON)
+        self.assertTrue(all(wanted.values()), wanted)
+
+
+@unittest.skipIf(torch is None, "needs PyTorch")
+class ModelTests(unittest.TestCase):
+    def setUp(self):
+        from cartesian_ai.model_spec import CartesiaNetConfig, CartesiaNetV0
+
+        torch.manual_seed(0)
+        self.build = lambda **kw: CartesiaNetV0(CartesiaNetConfig(
+            d_model=16, n_heads=2, enc_layers=1, dec_layers=1, d_ff=32, max_seq_len=48, num_numeric_dims=3, dropout=0.0, **kw))
+
+    def test_structure_beam_is_valid_sorted_and_consistent_with_the_model(self):
+        from cartesian_ai.data_factory import verify_grammar_sequence
+        from cartesian_ai.tokenizer import GrammarState
+
+        model = self.build().eval()
+        pts, raster, task = torch.randn(64, 3), torch.rand(1, 64, 64), TOK.tok_to_id["<TASK:PDE_DISCOVER>"]
+        out = reranking.structure_beam(model, TOK, pts, raster, task, 48, 4)
+        self.assertEqual(len(out), 4)
+        self.assertEqual([lp for lp, _ in out], sorted((lp for lp, _ in out), reverse=True))
+        self.assertEqual(len({tuple(s) for _, s in out}), 4)
+        for lp, seq in out:
+            self.assertTrue(verify_grammar_sequence(seq, TOK))
+            with torch.no_grad():
+                logits = model(pts[None], raster[None], torch.tensor([seq[:-1]]))[0]
+            state, total = GrammarState(), 0.0
+            for i, tok_id in enumerate(seq[2:], start=1):
+                mask = torch.tensor(TOK.valid_next_token_mask(state, remaining_budget=45 - (i - 1)))
+                total += float(torch.log_softmax(logits[i].masked_fill(~mask, float("-inf")), -1)[tok_id])
+                state = TOK.step_grammar(state, tok_id)
+            self.assertAlmostEqual(total, lp, places=3)
+
+    def test_ablated_input_has_no_influence(self):
+        from cartesian_ai.export_native import export_from_pytorch_checkpoint
+
+        pts, raster = torch.randn(2, 64, 3), torch.rand(2, 1, 64, 64)
+        tokens = torch.randint(0, 200, (2, 7))
+        for name, other_pts, other_raster in (("raster", pts, torch.rand_like(raster)), ("points", torch.randn_like(pts), raster)):
+            model = self.build(without_input=name).eval()
+            with torch.no_grad():
+                a, b = model(pts, raster, tokens), model(other_pts, other_raster, tokens)
+                self.assertTrue(torch.equal(a, b), name)
+                full = self.build().eval()
+                full.load_state_dict(model.state_dict())
+                self.assertFalse(torch.equal(full(pts, raster, tokens), full(other_pts, other_raster, tokens)))
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "a.pt"
+                torch.save({"model_state_dict": model.state_dict(), "config": {"model": {"without_input": name}}}, path)
+                with self.assertRaises(ValueError):
+                    export_from_pytorch_checkpoint(path, Path(tmp) / "a.ctsn")
+        with self.assertRaises(ValueError):
+            self.build(without_input="both")
+
+
+if __name__ == "__main__":
+    unittest.main()
