@@ -243,7 +243,7 @@
    "reason": "a factor between times measured in different sessions with different kernels"
   },
   {
-   "pattern": "3[,{}]*033",
+   "pattern": "(?<![\\d,}])3(,|\\{,\\})?033(?!\\d)",
    "reason": "ratio to a finite-time exponent that tends to zero (henon_heiles.lyapunov.*)"
   },
   {
@@ -259,11 +259,11 @@
    "reason": "the solver uses finite differences with a Fourier Poisson solve"
   },
   {
-   "pattern": "0/1,000|0/1{,}000",
+   "pattern": "(?<![\\d,}])0\\}?/1(,|\\{,\\})000",
    "reason": "missed curves were not tested against verified zeros (curves.zeros*)"
   },
   {
-   "pattern": "1,927|2,693|2,240|12,669|1\\{,\\}927|2\\{,\\}693|2\\{,\\}240|12\\{,\\}669",
+   "pattern": "(?<![\\d,}])(1|2|12)(,|\\{,\\})(927|693|240|669)(?!\\d)",
    "reason": "ratio of errors before and after refitting; the second is rounding"
   },
   {
