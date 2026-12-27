@@ -78,6 +78,37 @@ class StatisticsTest(unittest.TestCase):
         self.assertEqual(stats.mcnemar([1, 0], [0, 1])["p"], 1.0)
         self.assertEqual(stats.mcnemar([1] * 3000, [0] * 3000)["p"], 0.0)
 
+    def test_coverage_of_rates(self):
+        """Two theorems of a theory agree more often than chance (correlation 0.36, as measured on validation)."""
+        rng = random.Random(4)
+        truth, together, trials = 0.6, 0.36, 2000
+        clusters = [str(i // 2) for i in range(240)]
+        hits = plain = 0
+        for _ in range(trials):
+            values = []
+            for _ in range(120):
+                first = rng.random() < truth
+                values += [first, first if rng.random() < together else rng.random() < truth]
+            r = stats.rate(values, clusters)
+            hits += r["low"] <= truth <= r["high"]
+            low, high = wilson_interval(sum(values), len(values))
+            plain += low <= truth <= high
+        self.assertGreaterEqual(hits / trials, 0.935)
+        self.assertLessEqual(hits / trials, 0.965)
+        self.assertLess(plain / trials, 0.92)
+
+    def test_rate_of_independent_theorems(self):
+        values = [i % 4 == 0 for i in range(240)]
+        r = stats.rate(values, list(map(str, range(240))))
+        self.assertAlmostEqual(r["design_effect"], 240 / 239)
+        self.assertAlmostEqual(r["low"], wilson_interval(60, 240)[0], places=3)
+        # Pairs that are always solved together are worth half their number.
+        r = stats.rate([i % 4 < 2 for i in range(240)], [str(i // 2) for i in range(240)])
+        self.assertAlmostEqual(r["low"], wilson_interval(60, 120)[0], places=2)
+        for value in (0.0, 1.0):
+            r = stats.rate([value] * 240, clusters := [str(i // 2) for i in range(240)])
+            self.assertEqual((r["low"], r["high"]), wilson_interval(240 * value, len(clusters)))
+
     def test_wilson_at_the_ends(self):
         low, high = wilson_interval(0, 240)
         self.assertEqual(low, 0)

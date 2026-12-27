@@ -1,6 +1,6 @@
 """Intervals, gates and the claim of the prover benchmark. Standard library only.
 
-A rate gets a Wilson interval. A difference between two methods is paired by theorem, and its interval comes from a
+A rate gets a Wilson interval, computed with the number of independent theorems that would vary as much. A difference between two methods is paired by theorem, and its interval comes from a
 bootstrap that resamples whole theories, because theorems about the same functions are not independent.
 
 `gates` and `claim` read nothing but the report, so a published report can be judged again without running anything.
@@ -60,10 +60,27 @@ MAX_MISMATCH = 0.01
 # Statistics
 
 
-def rate(solved: float, n: int) -> dict[str, float]:
-    """A share with its 95% interval. `solved` is a mean over seeds for methods that have several."""
-    low, high = wilson_interval(solved, n)
-    return {"solved": solved, "n": n, "rate": solved / n if n else 0.0, "low": low, "high": high}
+def design_effect(values: Sequence[float], clusters: Sequence[str]) -> float:
+    """How much larger the variance of the mean is than for independent values. At least 1.
+
+    Theorems of one theory are often solved together, so 240 of them say less than 240 independent ones.
+    """
+    n, p = len(values), sum(values) / len(values)
+    groups: dict[str, list[float]] = {}
+    for v, c in zip(values, clusters, strict=True):
+        groups.setdefault(c, []).append(v - p)
+    if not 0 < p < 1 or len(groups) < 2:
+        return 1.0
+    variance = len(groups) / (len(groups) - 1) * sum(sum(g) ** 2 for g in groups.values()) / n**2
+    return max(1.0, variance / (p * (1 - p) / n))
+
+
+def rate(values: Sequence[float], clusters: Sequence[str]) -> dict[str, float]:
+    """Mean of the values with its 95% interval. A value is the share of seeds that solve one theorem."""
+    n, solved = len(values), sum(values)
+    effect = design_effect(values, clusters)
+    low, high = wilson_interval(solved / effect, n / effect)
+    return {"solved": solved, "n": n, "rate": solved / n, "low": low, "high": high, "design_effect": effect}
 
 
 def paired_difference(

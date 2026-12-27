@@ -97,7 +97,7 @@ def protocol() -> dict[str, Any]:
             "ablations": "the value of neural; 0 for neural_policy_only",
         },
         "statistics": {
-            "rates": "Wilson 95%",
+            "rates": "Wilson 95%, with the number of theorems divided by the design effect of the theories",
             "differences": "percentile bootstrap over theories, paired by theorem, mean over seeds",
             "resamples": stats.RESAMPLES,
             "level_primary": stats.PRIMARY_LEVEL,
@@ -807,6 +807,10 @@ BUDGETS = (*map(str, CALLS), "4s")
 STRATA = ("with_lemmas", "without_lemmas")
 
 
+def _rate(solved: Mapping[str, float]) -> dict[str, float]:
+    return stats.rate(list(solved.values()), [t.split(".")[0] for t in solved])
+
+
 def _compare(table: Table, tier: str, first: tuple[str, str], second: tuple[str, str]) -> dict[str, Any] | None:
     """`first - second`, each given as (budget, method), on the theorems that both were run on."""
     a, b = table.solved(tier, *first), table.solved(tier, *second)
@@ -837,11 +841,11 @@ def tables(rows: Sequence[Mapping[str, Any]], accepted: Callable[[str], bool], t
             found = {m: table.solved(tier, budget, m) for m in table.methods(tier, budget)}
             if not found:
                 continue
-            rates[tier][budget] = {m: stats.rate(sum(s.values()), len(s)) for m, s in found.items()}
+            rates[tier][budget] = {m: _rate(s) for m, s in found.items()}
             strata[tier][budget] = {}
             for name, wanted in zip(STRATA, (True, False)):
-                part = {m: [v for t, v in s.items() if lemmas[t] == wanted] for m, s in found.items()}
-                strata[tier][budget][name] = {m: stats.rate(sum(v), len(v)) for m, v in part.items() if v}
+                part = {m: {t: v for t, v in s.items() if lemmas[t] == wanted} for m, s in found.items()}
+                strata[tier][budget][name] = {m: _rate(v) for m, v in part.items() if v}
             if budget in ("64", "256", "4s") and "neural" in found:
                 others = {m: _compare(table, tier, (budget, "neural"), (budget, m)) for m in found if m != "neural"}
                 comparisons[tier][budget] = {m: entry for m, entry in others.items() if entry is not None}
