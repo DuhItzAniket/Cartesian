@@ -16,13 +16,13 @@ pub mod tape;
 pub use affine::AffineForm;
 pub use ast::{BinOp, Expr, FormatError, MAX_EXACT_INT, UnaryOp, exact_dyadic, is_identifier};
 pub use complex::{
-    CauchyRiemannReport, Complex64, ComplexDual, check_cauchy_riemann,
-    winding_number_zeros_minus_poles,
+    CauchyRiemannReport, Complex64, ComplexDual, ComplexInterval, RegionClass, RegionReport, check_cauchy_riemann,
+    classify_region, winding_number_zeros_minus_poles,
 };
 pub use dataset_gen::{
     BatchSummary, DatasetGenConfig, DatasetGenerator, ExportOptions, ExportStats, SampleKind,
     Sha256, ShardFormat, ShardInfo, ShardedExportStats, Split, SplitMix64, SyntheticSample,
-    canonical_curve, canonical_form, cartesian_token_id, to_hex,
+    canonical_curve, canonical_form, cartesian_float_tokens, cartesian_token_id, to_hex,
 };
 pub use diff::{MechanicsDerivation, derive_euler_lagrange, differentiate};
 pub use diff_geom::{CompiledMetricTensor, FirstFundamentalForm, MetricSample, ParametricSurface3D, integrate_verified};
@@ -32,9 +32,9 @@ pub use egraph::{
     StopReason, apply_rule_root, fingerprint, fold_constants, matches_rule_root, replace_at_path, simplify_certified,
     simplify_numeric, simplify_with_report,
 };
-pub use ffi_abi::{CartesianInstr, CartesianOpCode, CartesianTapeView, SymplecticSummary};
+pub use ffi_abi::{CartesianInstr, CartesianOpCode, CartesianTapeView, MAX_TAPE_REGISTERS, SymplecticSummary};
 pub use parser::{ParseError, parse_expr, parse_implicit, parse_latex};
-pub use tape::{BranchChoice, Dual, Interval, Tape};
+pub use tape::{BranchChoice, Dual, HybridEval, Interval, LIBM_ULP_BOUND, Tape, TapeError, WgslError, const_enclosure};
 
 #[cfg(test)]
 mod tests {
