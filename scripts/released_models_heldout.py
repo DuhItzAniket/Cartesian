@@ -191,15 +191,18 @@ def collect(preset: str, reports: Path, closed: Path) -> Dict[str, Any]:
 
 
 def check_rule(models: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
-    """The rule of the closed list must be one of the best on the tuning records, pooled over the models."""
+    """The rule of the closed list must be one of the best on the tuning records, summed over the models.
+
+    Moves the grids of the models into one table of the counts of recovered records per model.
+    """
     rules = [m["closed_list"]["rule"] for m in models.values()]
     if any(r != rules[0] for r in rules):
         raise ValueError("the closed lists were scored with different rules")
-    pooled: Dict[Any, int] = {}
-    for m in models.values():
-        for cell in m["closed_list"]["tuning"]["grid"]:
-            key = (cell["type_known"], cell["kappa"], cell["lam"], cell["floor"])
-            pooled[key] = pooled.get(key, 0) + cell["recovered"]
+    counts: Dict[Any, Dict[str, int]] = {}
+    for preset, m in models.items():
+        for cell in m["closed_list"]["tuning"].pop("grid"):
+            counts.setdefault((cell["type_known"], cell["kappa"], cell["lam"], cell["floor"]), {})[preset] = cell["recovered"]
+    pooled = {key: sum(by_preset.values()) for key, by_preset in counts.items()}
     out: Dict[str, Any] = {"rule": rules[0], "records": sum(3 * m["closed_list"]["tuning"]["records_per_type"] for m in models.values())}
     for name, type_known in zip(CLOSED, (True, False)):
         cells = {k[1:]: v for k, v in pooled.items() if k[0] is type_known}
@@ -207,15 +210,15 @@ def check_rule(models: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
         if mine != max(cells.values()):
             raise ValueError(f"{name}: the rule recovers {mine} tuning records, the best of the grid {max(cells.values())}")
         out[name] = {"recovered": mine, "smallest_of_grid": min(cells.values()), "rules_with_the_same_count": sum(v == mine for v in cells.values())}
+    out["grid"] = [{"method": CLOSED[0 if k[0] else 1], "kappa": k[1], "lam": k[2], "floor": k[3], "recovered": v} for k, v in counts.items()]
     return out
 
 
 def dump(node: Any, depth: int = 0) -> str:
-    """JSON with containers of plain values on one line, to keep the file small and its differences readable."""
-    items = node.values() if isinstance(node, dict) else node if isinstance(node, list) else ()
-    plain = all(not isinstance(v, (dict, list)) or (isinstance(v, list) and not any(isinstance(x, (dict, list)) for x in v)) for v in items)
-    if not items or plain:
-        return json.dumps(node)
+    """JSON with short containers on one line, to keep the file small and its differences readable."""
+    line = json.dumps(node)
+    if not node or not isinstance(node, (dict, list)) or len(line) <= 200:
+        return line
     pad = " " * (depth + 1)
     if isinstance(node, dict):
         body = [f"{pad}{json.dumps(k)}: {dump(v, depth + 1)}" for k, v in node.items()]

@@ -98,6 +98,7 @@ SOURCES = [
 NOT_REPRODUCED = [
     ("l4_*.json", None, "training runs and trained models on an NVIDIA L4 GPU (l4_physics_45m_baselines.json excepted)"),
     ("implicate_cpu_reference.json", None, "four trainings of the small CPU model with tuned decoding rules; --with-models repeats one of them, without the rules"),
+    ("released_models_heldout.json", None, "held-out scores of the released weights, which are not in git; its closed list and tables can be rebuilt from the rows (scripts/released_models_heldout.py)"),
     ("prover_cpu_1m.json", None, "registered experiment of the inductive prover; its test is run once (research-ai/cartesian_ai/prover/pipeline.py)"),
     ("wave12_implicate_rt_prover_bench.json", "implicate_rt_v2_35m", "needs trained weights"),
     ("wave15_mt_int8_workstation_bench.json", None, "needs trained weights; describes a published bundle"),
