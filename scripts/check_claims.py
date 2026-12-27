@@ -38,6 +38,7 @@ import json
 import math
 import re
 import sys
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -119,13 +120,20 @@ def wilson(k: float, n: float, z: float = 1.959964) -> List[float]:
     return [round(max(0.0, centre - half), 6), round(min(1.0, centre + half), 6)]
 
 
+@lru_cache(maxsize=None)
+def parsed(path: Path, mtime_ns: int, size: int) -> Any:
+    """A result file, read once per version: hundreds of entries can point to one file."""
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
 def measure(claim: Dict[str, Any], results: Path) -> Dict[str, Any]:
     """The fields value, total and ci95 according to the result files; value None if they do not contain it."""
     out: Dict[str, Any] = {"value": None}
     path = results / claim["file"]
     if not path.is_file():
         return out
-    data = json.loads(path.read_text(encoding="utf-8"))
+    info = path.stat()
+    data = parsed(path, info.st_mtime_ns, info.st_size)
     try:
         value = resolve(data, claim["path"], claim.get("reduce"))
         if "divide_by" in claim:
