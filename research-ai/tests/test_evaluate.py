@@ -205,7 +205,7 @@ class EvaluateDriverTests(unittest.TestCase):
         # One structure per record: an untrained network writes long expressions that are slow to refit.
         cls.fast = cls.root / "fast_rules.json"
         one = reranking.SelectionRule(beam_size=1)
-        cls.fast.write_text(json.dumps({"rules": dataclasses.asdict(reranking.SelectionRules(one, one, one, one))}))
+        cls.fast.write_text(json.dumps({"rules": dataclasses.asdict(reranking.SelectionRules(one, one, one, one, one))}))
 
     @classmethod
     def tearDownClass(cls):
@@ -237,7 +237,8 @@ class EvaluateDriverTests(unittest.TestCase):
         methods = {r["method"] for r in rows}
         self.assertEqual(methods, {
             "model", "model_selected", "model_recombined", "constant_guess", "nearest_neighbour", "sparse_regression",
-            "sparse_regression_ic", "training_structures_ic", "true_structure_fit"})
+            "sparse_regression_ic", "training_structures_ic", "training_terms_ic",
+            "true_structure_fit"})
         family = report["results"][evaluate.TEST_TIERS[2]]
         self.assertEqual(family["constant_guess"]["overall"]["skeleton_match"]["count"], 0)
 

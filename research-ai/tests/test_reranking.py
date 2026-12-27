@@ -84,7 +84,8 @@ class SelectionTests(unittest.TestCase):
                 SelectionRule(**bad)
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "rule.json"
-            rules = SelectionRules(SelectionRule(3, 1.0, 0.5), SelectionRule(3, 2.0), SelectionRule(3, 5.0, 0.0), SelectionRule(3, 8.0, 0.0))
+            rules = SelectionRules(SelectionRule(3, 1.0, 0.5), SelectionRule(3, 2.0), SelectionRule(3, 5.0, 0.0),
+                                   SelectionRule(3, 8.0, 0.0), SelectionRule(3, 12.0, 0.0))
             path.write_text(json.dumps({"rules": dataclasses.asdict(rules)}))
             self.assertEqual(reranking.load_rules(path), rules)
             incomplete = dataclasses.asdict(rules)
@@ -147,9 +148,10 @@ class RecombinationTests(unittest.TestCase):
         structures = reranking.TrainingStructures(TOK)
         structures.add(rec)
         for call, name in ((lambda r: reranking.sparse_regression_ic(rec, TOK, r), "library"),
-                           (lambda r: reranking.training_structures_ic(rec, structures, TOK, r), "known")):
+                           (lambda r: reranking.training_structures_ic(rec, structures, TOK, r), "known"),
+                           (lambda r: reranking.training_terms_ic(rec, structures, TOK, r), "terms")):
             with mock.patch.object(reranking, "_best_law", return_value=None) as best:
-                rules = SelectionRules(*(SelectionRule(kappa=float(k)) for k in range(4)))
+                rules = SelectionRules(*(SelectionRule(kappa=float(k)) for k in range(5)))
                 self.assertIsNone(call(rules))
             self.assertIs(best.call_args.args[2], getattr(rules, name))
 
@@ -184,6 +186,14 @@ class TrainingStructuresTests(unittest.TestCase):
             self.assertEqual(score_prediction(rec, ids, TOK)["recovered"], found, system)
             laws = {(c.lead, frozenset(c.terms)) for c in self.structures.laws(rec)}
             self.assertEqual(len(laws), 3 if rec["task"] == "<TASK:PDE_DISCOVER>" else 2)
+
+    def test_combines_the_training_terms(self):
+        # Klein-Gordon is not in the list, but u_tt, u_xx and u are; cos q occurs in no training structure.
+        for system, found in (("klein_gordon", True), ("wave", True), ("pendulum", False), ("burgers", False)):
+            rec = physics_data.generate_physics_sample(0, random.Random(12), TOK, system)
+            blind = {**rec, "token_ids": law("heat", D=1.0), "coefficients": {}}
+            ids = reranking.training_terms_ic(blind, self.structures, TOK, SelectionRules())
+            self.assertEqual(score_prediction(rec, ids, TOK)["recovered"], found, system)
 
 
 class CompositeLawTests(unittest.TestCase):

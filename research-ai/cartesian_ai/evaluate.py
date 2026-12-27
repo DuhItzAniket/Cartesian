@@ -40,6 +40,7 @@ Baselines, given the same input as the model:
   training_structures_ic  the same criterion over the list of structures that occur in the training records
                       given to the baselines; no network. It shows whether the network does more than
                       choose from a closed list.
+  training_terms_ic   the same criterion over all combinations of the terms in those structures; no network
   true_structure_fit  constants refitted by least squares with the TRUE structure given; an upper
                       reference for constant accuracy, not a competitor
 
@@ -97,6 +98,7 @@ from cartesian_ai.reranking import (  # noqa: E402
     sparse_regression_ic,
     structure_beam,
     training_structures_ic,
+    training_terms_ic,
 )
 from cartesian_ai.scoring import (  # noqa: E402
     CURVE_THRESHOLD,
@@ -631,7 +633,7 @@ def sr_bench_records(bench_path: Path, num_dims: int) -> Tuple[List[Dict[str, An
 
 def applies(name: str, rec: Dict[str, Any]) -> bool:
     kind = record_kind(rec)
-    if name in ("sparse_regression", "sparse_regression_ic", "training_structures_ic"):
+    if name in ("sparse_regression", "sparse_regression_ic", "training_structures_ic", "training_terms_ic"):
         return kind in ("field", "trajectory")
     if name in ("true_structure_fit", "model_reranked", "model_selected", "model_recombined"):
         return kind != "field_without_time"
@@ -751,6 +753,7 @@ def run_evaluation(args: argparse.Namespace) -> Dict[str, Any]:
             for rec in train_records:
                 structures.add(rec)
             predictors["training_structures_ic"] = lambda r, f: training_structures_ic(r, structures, tok, rules, f)
+            predictors["training_terms_ic"] = lambda r, f: training_terms_ic(r, structures, tok, rules, f)
             report["selection"]["baseline_training_records"] = len(train_records)
             report["selection"]["baseline_training_structures"] = structures.counts()
         predictors["sparse_regression"] = lambda r, f: sparse_regression_ids(r, tok, f)

@@ -44,12 +44,16 @@ DEFAULT_GATES: Tuple[Dict[str, Any], ...] = (
     {"id": "G6", "kind": "paired", "group": "test_unseen_constants", "records": "physics", "noise_level": None,
      "method": "model_selected", "versus": "training_structures_ic", "metric": "recovered", "alpha": 0.05,
      "claim": "The network identifies known laws better than fitting every structure that occurs in training."},
+    {"id": "G7", "kind": "paired", "group": "test_unseen_skeleton", "records": "physics", "noise_level": None,
+     "method": "model_recombined", "versus": "training_terms_ic", "metric": "recovered", "alpha": 0.05,
+     "claim": "On unseen structures, terms proposed by the network beat all combinations of the terms seen in training."},
 )
 NEGATIVE_RESULT = (
     "Every gate that is not met is a negative result and is reported with the same prominence as the others. "
     "If G4 is not met, the model is described as a classifier over known structures with constant regression. "
     "If G5 is not met, the network is described as adding nothing to sparse regression on this corpus. "
     "If G6 is not met, results on unseen constants are not cited as evidence for the network. "
+    "If G7 is not met, results of model_recombined on unseen structures are credited to the regression. "
     "No gate, threshold, record selection or metric changes after training starts; further analyses are "
     "labelled exploratory."
 )
