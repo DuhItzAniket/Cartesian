@@ -76,7 +76,7 @@ Gate: `scripts/verify_all.sh` exits with 0. **Met** on 27 December, before the d
 
 | Deliverable | State | Evidence or missing part |
 |---|---|---|
-| Interval subdivision that labels tiles free of zeros | delivered | `certified_plot_2d`. The label holds under IEEE 754 rounding and for library functions within 2 units in the last place, a bound that was sampled and not proved |
+| Interval subdivision that labels tiles free of zeros | delivered | `certified_plot_2d`. The label holds under IEEE 754 rounding and for library functions (with affine refinement also `asin` and `acos`) within 2 units in the last place, a bound that was sampled and not proved |
 | Affine arithmetic as a refinement | partly delivered | `certified_plot_2d_affine` leaves <!--claim affine.curves.cell_reduction-->18.7%<!--/claim--> fewer undecided cells on 1,000 curves but makes more enclosure evaluations in total. On squared polynomials, the target of issue 5, it gains <!--claim affine.family.squares.tile_reduction-->0%<!--/claim--> |
 | Complex rectangles with zeros, poles and branch cuts | delivered | `classify_region` in `engines/abscissa/src/complex.rs`; `engines/ordinate/tests/complex_regions.rs` |
 | Domain colouring | delivered | `engines/ordinate/src/complex_plot.rs`, on the CPU |
@@ -142,7 +142,7 @@ Gate: `scripts/verify_all.sh` exits with 0. **Met** on 27 December, before the d
 | Minkowski interval within 1e-13 up to 0.9999 c | not met in Cartesian doubles, met in light-cone coordinates | largest errors 1.16e-11 and 1.78e-15 (`test_spissitude_geometry`). The error in Cartesian doubles grows with the square of the Lorentz factor, so no algorithm can meet an absolute bound of 1e-13 there |
 | Perihelion precession of a Mercury-like orbit within 1e-7 of the first post-Newtonian formula | restated: met against the exact integral, for strong-field orbits | orbit from 200 M to 300 M, where M is the mass of the central body in units of length: relative error <!--claim precession.r200_300.error-->6.6e-12<!--/claim-->. The first post-Newtonian formula itself is <!--claim precession.r200_300.gap_1pn-->1.92%<!--/claim--> away for this orbit and cannot serve as reference. For the orbit of Mercury the formula is 1.2e-7 away from the exact integral (`test_spissitude_gr`), which already exceeds the gate. That orbit was not integrated |
 | Critical impact parameter within 1e-8 M | met | Schwarzschild metric, step 0.02: <!--claim schwarzschild.critical_b.error-->1.7e-11<!--/claim--> M |
-| Norm, energy and angular momentum within 1e-10 over 10,000 orbits | met for equatorial Schwarzschild orbits only | two orbits, at most 5.3e-12 (`test_spissitude_long_orbits`). An inclined Kerr orbit integrated with RKF45 misses the bound after a much shorter time: at proper time 5,000 M the angular momentum has drifted by 2.0e-9 and the norm by 1.6e-10 (`test_spissitude_gr`) |
+| Norm, energy and angular momentum within 1e-10 over 10,000 orbits | met for the three orbits tested | two equatorial Schwarzschild orbits, at most 5.3e-12, and an inclined Kerr orbit with the Hamiltonian integrator at a step of 1/32 M, at most 6.2e-11 (`test_spissitude_long_orbits 10000`; the suite runs the Kerr orbit for 500 periods). With RKF45 at its default tolerance the Kerr orbit misses the bound after 41 periods: angular momentum 2.0e-9, norm 1.6e-10 (`test_spissitude_gr`) |
 | Lean proofs of relativistic invariance without `sorry` | met | `Physics.lean`, `Relativity.lean`; checked by `scripts/verify_lean.sh` |
 
 ## Phase 5: equation discovery from curves (issues 12, 13)

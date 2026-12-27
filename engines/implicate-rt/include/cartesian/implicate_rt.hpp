@@ -10,7 +10,7 @@
 
 namespace cartesian::implicate {
 
-/// Exact `.ctsn` v1 binary header configuration (matches `research-ai/cartesian_ai/export_native.py`).
+/// Header of a `.ctsn` v1 file (written by `research-ai/cartesian_ai/export_native.py`).
 struct CtsnConfig {
     uint32_t version = 1;
     uint32_t vocab_size = 292;
@@ -51,15 +51,15 @@ struct TensorF32 {
     }
 };
 
-/// Exact O(1) arity-stack + scientific-float micro-token grammar state
-/// (100% aligned with `research-ai/cartesian_ai/tokenizer.py`).
+/// Grammar state of the decoder: open argument slots and position inside a four-token number. Follows
+/// `research-ai/cartesian_ai/tokenizer.py`.
 struct GrammarState {
     int32_t open_slots = 1;
     int32_t float_phase = 0; // 0=AST node, 1=MH, 2=ML, 3=EXP
     bool done = false;
 };
 
-/// Exact 292-token Cartesian Mathematical & Scientific-Float Vocabulary + O(1) Grammar Automaton.
+/// Vocabulary of 292 tokens and the grammar mask, with a state of constant size.
 class GrammarTokenizer {
 public:
     static constexpr uint32_t kPadId = 0;

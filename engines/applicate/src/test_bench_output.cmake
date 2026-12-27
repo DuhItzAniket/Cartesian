@@ -1,0 +1,38 @@
+# Runs the benchmark programs in PROGRAMS in an empty directory: without a path they must save
+# nothing, and a wrong command line or an output that cannot be written gives a non-zero status.
+# usage: cmake -DPROGRAMS=a,b -DDIR=... -P test_bench_output.cmake
+
+function(expect status dir)
+    execute_process(COMMAND ${ARGN} WORKING_DIRECTORY ${dir} RESULT_VARIABLE got OUTPUT_VARIABLE out ERROR_VARIABLE err)
+    if(NOT got STREQUAL status)
+        message(SEND_ERROR "${ARGN}: status ${got}, expected ${status}\n${out}${err}")
+    endif()
+    # Standard output may be the result itself, as for bench_applicate_gates.
+    if(out MATCHES "not saved")
+        message(SEND_ERROR "${ARGN}: notice on standard output")
+    endif()
+endfunction()
+
+string(REPLACE "," ";" PROGRAMS "${PROGRAMS}")
+file(REMOVE_RECURSE ${DIR})
+file(MAKE_DIRECTORY ${DIR}/cwd)
+file(WRITE ${DIR}/file "")
+foreach(program ${PROGRAMS})
+    get_filename_component(name ${program} NAME)
+    expect(0 ${DIR}/cwd ${program})
+    expect(0 ${DIR} ${program} new/${name}.json)
+    file(READ ${DIR}/new/${name}.json json)
+    if(NOT json MATCHES "^{.*}\n$")
+        message(SEND_ERROR "${name}: the saved result is not complete")
+    endif()
+    expect(2 ${DIR}/cwd ${program} --help)
+    expect(2 ${DIR}/cwd ${program} a.json b.json)
+    expect(2 ${DIR}/cwd ${program} ${DIR}/file/out.json)
+    if(EXISTS /dev/full)
+        expect(1 ${DIR}/cwd ${program} /dev/full)
+    endif()
+    file(GLOB_RECURSE left LIST_DIRECTORIES true ${DIR}/cwd/*)
+    if(left)
+        message(SEND_ERROR "${name} left files behind: ${left}")
+    endif()
+endforeach()

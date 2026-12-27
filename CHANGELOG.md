@@ -21,7 +21,7 @@ The files in `benchmarks/results` still hold the values of v0.7.0 until `scripts
 - `certified_plot_2d_affine`, which combines interval and affine enclosures; the test set `bench_implicit1k` with exactly verified zeros.
 - `solve_constrained`: curve fitting with bounds, locked parameters and priors; `bind_parameters` writes fitted values back into the expression.
 - LaTeX output and input for expressions, both with round-trip tests.
-- `cartesian-cli eval`: value, derivative and enclosure of an expression as JSON.
+- `cartesian-cli eval`: value, derivative and enclosure of an expression as JSON. `--help`, `-h` and `help` print the usage of the program and of every subcommand.
 - An interpreter for the emitted WGSL with the error bounds of the language specification, and validation with naga (`scripts/validate_wgsl.sh`).
 
 **Applicate (C++23)**
@@ -40,6 +40,7 @@ The files in `benchmarks/results` still hold the values of v0.7.0 until `scripts
 **Axioma (Lean 4)**
 - Semantics over every field of characteristic zero with uninterpreted functions, a strict certificate parser, and a batch mode of `axioma-check`.
 - Theorems on outward rounding, on enclosure of whole expressions, on boundedness of the discrete oscillator below the Courant limit, and on Killing conservation in three stated cases.
+- Area preservation of every sequence of drifts and kicks for an arbitrary force in one degree of freedom, with the Jacobian as a derivative in the sense of limits, invariance of the Euclidean form under every composition of rotations in the six coordinate planes, and the derivative of polynomials with limits.
 - `scripts/verify_lean.sh`: checks sources, build, a second replay in the kernel, axioms, and the certificate checker. Its self-test injects 13 defects and requires that each is found.
 
 **Implicate (Python and C++)**
@@ -81,7 +82,8 @@ The files in `benchmarks/results` still hold the values of v0.7.0 until `scripts
 - `scripts/reproduce_paper.sh` compares regenerated values with the published ones and fails if they differ. `--update` publishes, and is refused on a busy machine or a modified tree. It checks the texts against the ledger after the replacement.
 - `scripts/verify_all.sh` and CI compare the marked numbers of all maintained texts with the ledger and fail on withdrawn statements.
 - The Studio server binds to the local interface, checks origin and request size, limits computing time, and names the engine behind every result.
-- `cartesian_bench` writes a file only if a path is given.
+- `cartesian_bench` and the C++ benchmark programs write a file only if a path is given. The C++ programs used to overwrite files in `benchmarks/results`. A wrong option or an output that cannot be opened gives status 2 before anything is measured.
+- The parser refuses a decimal literal that rounds to a different short decimal, such as `1.00000000000000000001`. Its enclosure did not contain the written number.
 - README, paper, bibliography, architecture document and decision records are rewritten or annotated to describe what the code does. The paper has a new title. `paper/build_pdf.sh` fails on undefined references and names the bundle `cartesian_arxiv_src.tar.gz`.
 
 ### Fixed

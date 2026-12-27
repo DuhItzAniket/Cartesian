@@ -5,12 +5,13 @@ use std::path::Path;
 
 use abscissa::{DatasetGenConfig, DatasetGenerator, ExportOptions, ExportStats, ShardFormat};
 
-const USAGE: &str = "usage: cartesian-cli export-dataset [--num-samples N] [--seed S] [--threads T]
+pub const USAGE: &str = "usage: cartesian-cli export-dataset [--num-samples N] [--seed S] [--threads T]
     [--out FILE.jsonl[.gz] | --out-dir DIR [--shards K] [--plain]]
     [--raster | --no-raster] [--egraph NODES] [--json-summary]
 
 Shards are gzip-compressed with 64x64 images unless --plain or --no-raster is given.
-A single --out file contains no images unless --raster is given.";
+A single --out file contains no images unless --raster is given.
+Defaults: 1000 samples, written to /tmp/cartesian_rust_dataset.jsonl.";
 
 struct Arguments {
     num_samples: usize,

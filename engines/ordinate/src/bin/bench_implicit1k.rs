@@ -137,6 +137,11 @@ fn members(r: &Row, indent: &str) -> String {
 }
 
 fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.len() > 1 || args.iter().any(|a| a.starts_with('-')) {
+        eprintln!("usage: bench_implicit1k [OUTPUT.json]");
+        std::process::exit(2);
+    }
     let bounds = (-3.0, 3.0);
     let max_depth = 6u32;
     let mut rng = SplitMix64::new(0x5A3B);
@@ -225,8 +230,8 @@ fn main() {
     writeln!(w, "  ]").unwrap();
     writeln!(w, "}}").unwrap();
 
-    if let Some(path) = std::env::args().nth(1) {
-        std::fs::write(&path, &out).expect("write implicit1k json");
+    if let Some(path) = args.first() {
+        std::fs::write(path, &out).expect("write implicit1k json");
     } else {
         print!("{}", out);
     }

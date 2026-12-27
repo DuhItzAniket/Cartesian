@@ -1,4 +1,4 @@
-//! Affine arithmetic (Comba & Stolfi 1993; de Figueiredo & Stolfi 2004) with rigorous rounding.
+//! Affine arithmetic (Comba & Stolfi 1993; de Figueiredo & Stolfi 2004) with bounded rounding errors.
 //!
 //! An affine form tracks first-order dependence on shared noise symbols `eps_i` in `[-1, 1]`.
 //! Everything else, that is the remainder of each nonlinear operation and every floating-point
@@ -12,6 +12,8 @@
 //! sums are obtained exactly from TwoSum, and those of products are bounded by one unit in the
 //! last place. The remainders of nonlinear functions are enclosed with [`Interval`] arithmetic, so
 //! the assumption on library functions stated at [`crate::tape::LIBM_ULP_BOUND`] applies here too.
+//! The forms of `sin` and `cos` need it for `asin` and `acos` as well, which locate the stationary
+//! points of the remainder. All of these functions are sampled by `ordinate/tests/enclosure.rs`.
 
 use std::f64::consts::{PI, TAU};
 
@@ -353,7 +355,8 @@ impl AffineForm {
     /// The remainder `g(u) = sin(u) - alpha u` takes its extreme values at the endpoints or at
     /// stationary points. These are computed as `base + 2 pi k`. For `|u| <= 2^20` the computed
     /// position differs from the exact one by less than `d = (|u| + 4) 2^-48`, provided that
-    /// `asin` and `acos` are accurate to `2^-49`. Since `g' = 0` at the stationary point and
+    /// `asin` and `acos` are accurate to `2^-49`. Their results are below 4 in magnitude, so an
+    /// error of at most [`crate::tape::LIBM_ULP_BOUND`] units in the last place is sufficient. Since `g' = 0` at the stationary point and
     /// `|g''| <= 1`, the value of `g` there differs from the value at the computed position by
     /// less than `d^2`.
     fn trig_on(&self, range: Interval, cosine: bool) -> Self {

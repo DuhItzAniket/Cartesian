@@ -29,6 +29,8 @@
 //!     the last place. Rust does not specify this; glibc documents at most 1 ulp for these four
 //!     functions on x86-64 and AArch64. The bound is checked against independent
 //!     multiple-precision arithmetic, on a finite sample, by `ordinate/tests/enclosure.rs`.
+//!     Joint evaluation with affine arithmetic (`eval_hybrid`, `eval_affine`) also calls `asin` and
+//!     `acos` and needs the same bound for them.
 
 use std::collections::HashMap;
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
@@ -42,7 +44,7 @@ use crate::ffi_abi::{CartesianInstr, CartesianOpCode, CartesianTapeView, MAX_TAP
 // ---------------------------------------------------------------------------------------------
 
 /// Assumed worst-case error, in units in the last place, of the `f64` library functions `sin`,
-/// `cos`, `exp`, `ln` and `atan2`. Every soundness statement in this crate about a tape that uses
+/// `cos`, `exp`, `ln`, `atan2`, `asin` and `acos`. Every soundness statement in this crate about a tape that uses
 /// one of these functions is conditional on this bound.
 pub const LIBM_ULP_BOUND: u32 = 2;
 
@@ -137,9 +139,8 @@ fn pown_up(x: f64, mut n: u64) -> f64 {
 }
 
 /// `true` if the exact decimal expansion of `v` has at most 15 significant digits, or `v` is an
-/// integer of magnitude at most 2^53. Every decimal literal with at most 15 significant digits
-/// that rounds to such a `v` is equal to `v`.
-fn is_short_decimal(v: f64) -> bool {
+/// integer of magnitude at most 2^53.
+pub(crate) fn is_short_decimal(v: f64) -> bool {
     const LIMIT: u128 = 1_000_000_000_000_000;
     if !v.is_finite() {
         return false;
@@ -176,7 +177,9 @@ fn is_short_decimal(v: f64) -> bool {
 ///
 /// The parser rounds a decimal literal such as `0.1` to the nearest `f64`, so the stored value
 /// generally differs from the number the user wrote. If the stored value has a short exact decimal
-/// expansion (integers up to 2^53, `0.5`, `2.25`, `1e16`, ...) it is taken literally. Any other
+/// expansion (integers up to 2^53, `0.5`, `2.25`, `1e16`, ...) it is taken literally. This is the
+/// number that the user wrote, because the parser refuses a literal such as
+/// `1.00000000000000000001` that rounds to a short decimal without being equal to it. Any other
 /// constant is widened by one unit in the last place on each side, which contains every real
 /// number that rounds to it, including the literal and the mathematical constant pi.
 pub fn const_enclosure(v: f64) -> Interval {

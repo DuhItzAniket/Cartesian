@@ -1,7 +1,9 @@
 import Init.Grind
 
 /-!
-  Axioma.Interval — Inclusion theorems for interval arithmetic, in exact arithmetic.
+  Axioma.Interval — Inclusion theorems for interval arithmetic, in exact arithmetic: sum,
+  difference, negation, product, square, absolute value, minimum and maximum of closed bounded
+  intervals, and the exclusion of zero.
 
   Endpoints and enclosed values live in an arbitrary linearly ordered commutative ring `K`,
   such as `Int`, `Rat` or the reals. The default is `K := Int`,

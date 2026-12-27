@@ -38,8 +38,8 @@ struct HeatConvergenceRow {
 };
 
 /// Explicit 5-point stencil 2D Heat / Diffusion solver with homogeneous Dirichlet
-/// boundary conditions (`u = 0` on domain boundary) and exact manufactured-solution
-/// verification for Fourier eigenmodes `exp(-pi^2 D (kx^2 + ky^2) t) sin(pi kx x) sin(pi ky y)`.
+/// boundary conditions (`u = 0` on domain boundary), with the error against the solution
+/// for one Fourier eigenmode `exp(-pi^2 D (kx^2 + ky^2) t) sin(pi kx x) sin(pi ky y)`.
 class Heat2DSolver {
 public:
     explicit Heat2DSolver(Heat2DConfig cfg)
@@ -189,7 +189,7 @@ struct GrayScott2DSummary {
     uint64_t steps_executed = 0;
 };
 
-/// Cache-friendly C++23 2D Gray-Scott Reaction-Diffusion PDE Solver (periodic domain):
+/// 2D Gray-Scott reaction-diffusion equations on a periodic domain, explicit in time:
 ///   u_t = D_u * (u_xx + u_yy) - u * v^2 + F * (1 - u)
 ///   v_t = D_v * (v_xx + v_yy) + u * v^2 - (F + k) * v
 class GrayScott2DSolver {

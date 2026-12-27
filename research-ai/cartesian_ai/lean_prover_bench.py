@@ -1,15 +1,17 @@
-"""MiniF2F-Cartesian: 24-Obligation Live Lean 4 Proof-Search & Certificate-Replay Benchmark.
+"""Replay of 24 hand-written statements, each with a list of hand-written candidate proofs.
 
-Evaluates execution-guided formal proof search (`pass@1` greedy vs `pass@8` best-first
-tactic/rewrite search) across 4 formal verification domains (6 obligations each = 24 total):
-  1. Algebraic E-Graph Identities (`algebraic_egraph`) — verified via `axioma-check`
-  2. Interval Root Exclusion (`interval_exclusion`) — verified via `lake env lean`
-  3. Symbolic Differentiation & Dual-AD (`symbolic_diff_ad`) — verified via `lake env lean`
-  4. Relativistic & Symplectic Invariants (`relativity_symplectic`) — verified via `lake env lean`
+No model and no search is involved, and no problem comes from miniF2F. `pass_at_1` counts the
+statements whose first candidate is accepted, `pass_at_8` those with an accepted candidate among the
+first eight. The authors chose the order of the candidates, so these numbers measure nothing about a
+prover. The program is kept because it shows that the candidates are still accepted.
 
-Every accepted proof certificate is verified live by the Lean 4 kernel (`axioma-check` or
-`lake env lean` importing `Axioma`) with zero `sorry`s, plus 6 adversarial invalid probes
-confirming 100.0% Lean-kernel soundness (0 false positives).
+The statements come in four groups of six:
+  1. rewrite chains (`algebraic_egraph`), checked by the compiled program `axioma-check`
+  2. interval exclusion (`interval_exclusion`), checked by `lake env lean`
+  3. derivatives (`symbolic_diff_ad`), checked by `lake env lean`
+  4. relativity and leapfrog (`relativity_symplectic`), checked by `lake env lean`
+
+Six false inputs must be refused. That they are does not prove the checkers sound.
 """
 
 from __future__ import annotations
@@ -159,7 +161,7 @@ ADVERSARIAL_CERT_PROBES: Tuple[Tuple[str, str], ...] = (
 
 
 # ---------------------------------------------------------------------------
-# Domains 2, 3, 4: Live Lean 4 Theorem Obligations (18 obligations, lake env lean)
+# Groups 2, 3, 4: 18 statements checked by `lake env lean`
 # ---------------------------------------------------------------------------
 
 LEAN_OBLIGATIONS: Tuple[LeanObligation, ...] = (
@@ -471,7 +473,7 @@ def run_prover_benchmark() -> Dict[str, Any]:
             }
         )
 
-    # 2. Domains 2–4: Live Lean 4 theorem verification via `lake env lean`
+    # 2. Groups 2 to 4, checked by `lake env lean`
     for ob in LEAN_OBLIGATIONS:
         p1_ok = False
         p8_ok = False
@@ -501,7 +503,7 @@ def run_prover_benchmark() -> Dict[str, Any]:
             }
         )
 
-    # 3. Adversarial soundness probes (must reject 100% -> 0 false positives)
+    # 3. False inputs, all of which must be refused
     false_positives = 0
     adv_rows: List[Dict[str, Any]] = []
     for pid, cert in ADVERSARIAL_CERT_PROBES:
@@ -541,7 +543,7 @@ def run_prover_benchmark() -> Dict[str, Any]:
     overall["total_wall_sec"] = round(time.perf_counter() - t_start, 2)
 
     return {
-        "benchmark_name": "MiniF2F-Cartesian (24 Obligations, Live Lean 4 Kernel Verification)",
+        "benchmark_name": "Replay of 24 statements with hand-written candidate proofs",
         "evaluated_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
         "overall": overall,
         "by_domain": by_domain,
@@ -604,7 +606,7 @@ def _parse_implicate_rt_logs(int8_log: Path, beam_log: Path, ctsn_path: Path) ->
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(
-        description="MiniF2F-Cartesian 24-obligation live Lean 4 proof-search & certificate-replay benchmark."
+        description="Replay of 24 statements with hand-written candidate proofs in Lean."
     )
     parser.add_argument(
         "--out",
@@ -618,7 +620,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     prover_res = run_prover_benchmark()
     payload: Dict[str, Any] = {
-        "benchmark_suite": "Wave 12 Native C++23 INT8/Beam Implicate-RT & MiniF2F-Cartesian Live Lean 4 Prover",
+        "benchmark_suite": "C++ runtime (INT8, beam search) and replay of hand-written Lean proofs",
         "evaluated_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
         "minif2f_cartesian_lean4": prover_res,
     }
@@ -631,11 +633,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     args.out.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     ov = prover_res["overall"]
     print(
-        f"[MiniF2F-Cartesian Lean 4] DONE -> {args.out} | "
+        f"[Replay of Lean proofs] {args.out} | "
         f"pass@1={ov['pass_at_1_count']}/{ov['num_obligations']} ({ov['pass_at_1_pct']}%), "
         f"pass@8={ov['pass_at_8_count']}/{ov['num_obligations']} ({ov['pass_at_8_pct']}%), "
         f"mean_verify_ms={ov['mean_verify_ms']} ms, "
-        f"soundness={ov['kernel_soundness_pct']}% (0/{ov['adversarial_probes_tested']} false positives)"
+        f"{ov['false_positives']}/{ov['adversarial_probes_tested']} false inputs accepted"
     )
     return 0
 

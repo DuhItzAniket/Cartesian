@@ -148,9 +148,9 @@ Files: `engines/abscissa/src/{tape,affine}.rs`; reference arithmetic `engines/or
 
 **A1.** `+ - * /` and `sqrt` on doubles are correctly rounded to nearest (IEEE 754).
 
-**A2.** The library functions `sin`, `cos`, `exp`, `ln` have errors of at most 2 ulp; `atan2` as well, where complex functions are used. The affine forms of `sin` and `cos` ([section 3.3](#33-affine-forms)) also need `asin` and `acos` accurate to 2⁻⁴⁹.
+**A2.** The library functions `sin`, `cos`, `exp`, `ln` have errors of at most 2 ulp; `atan2` as well, where complex functions are used. The affine forms of `sin` and `cos` ([section 3.3](#33-affine-forms)) also need the bound for `asin` and `acos`. There an absolute error of at most 2⁻⁴⁹ is sufficient, which follows from 2 ulp because the results are below 4.
 
-A2 is not proved. It was compared with multiple-precision arithmetic on a finite sample; the largest error found was 0.504 ulp (`cargo test --release -p ordinate --test enclosure -- --nocapture`). `asin` and `acos` were not part of the sample.
+A2 is not proved. It was compared with multiple-precision arithmetic on a finite sample; the largest error found for the seven functions was 0.510 ulp (`cargo test --release -p ordinate --test enclosure -- --nocapture`).
 
 ### 3.2 Intervals
 
@@ -163,7 +163,7 @@ An interval [a, b] with possibly infinite ends stands for a set of real numbers.
 - For integer powers, repeated multiplication with outward rounding on absolute values.
 - If a divisor may be zero, or a base that may be negative meets a non-constant exponent whose range contains an integer, the result is the whole line.
 
-A constant with a short exact decimal expansion is taken literally. Any other constant is widened by one ulp on each side, which covers the decimal number that the user wrote and, for π, the real number.
+A constant with a short exact decimal expansion is taken literally. The parser refuses a literal that rounds to such a constant without being equal to it, for example `1.00000000000000000001`, since the two could not be told apart afterwards. Any other constant is widened by one ulp on each side, which covers the decimal number that the user wrote and, for π, the real number.
 
 > **Enclosure property** (under A1 and A2). Let f be the real function denoted by a tape and X a box. For every x in X at which f is defined, f(x) lies in the interval computed for X. Points where a part of f is undefined carry no information.
 
@@ -181,7 +181,7 @@ where the symbols ε₁ and ε₂ are shared by all quantities that depend on th
 - **Square.** u² = 2cu - c² + (u - c)² with the centre c; the last term is enclosed by an interval.
 - **Convex or concave functions** (`exp`, `ln`, `sqrt`, reciprocal). f(u) - αu is bounded by its values at the ends and by a tangent. The bounds hold for every slope α, so α need only be close to optimal.
 - **`abs`.** The same with |α| ≤ 1 and the lower bound 0.
-- **`sin`, `cos`.** The same with the secant slope and the enclosed stationary points.
+- **`sin`, `cos`.** The same with the secant slope and the enclosed stationary points, which are located with `asin` and `acos`.
 - **`min`, `max`** through |x - y|.
 
 ### 3.4 Joint evaluation
@@ -214,7 +214,7 @@ The cost is one enclosure per visited tile, at most (4^(D+1) - 1)/3 tiles, each 
 
 - An `ActiveBoundary` tile is *undecided*. It may contain no zero.
 - A proved label is empty if F is defined nowhere on the tile.
-- The statement refers to the compiled expression, not to the text before simplification: folding of constants before compilation may round.
+- The statement refers to the compiled expression, not to the text before simplification: the certified simplifier folds constants only if the result is exact, but `differentiate` folds them with rounding.
 - The criterion does not depend on a change of sign, so curves such as (x² + y² - 9)² = 0 are kept.
 - Topology is not determined. Methods that do so exist (Plantinga and Vegter 2004).
 
@@ -314,7 +314,7 @@ For H(q, p) = T(p) + V(q) with N degrees of freedom, a step composes drifts q �
 | Yoshida-4 | 4 | 3 | w₁, w₀, w₁ with w₁ = 1/(2 - 2^(1/3)), w₀ = 1 - 2w₁ |
 | Yoshida-6 | 6 | 7 | solution A of Yoshida (1990) |
 
-Each map is symplectic in exact arithmetic. For one degree of freedom and a force that is linear in q with a constant coefficient, this is proved in Lean for any number of stages and steps (`composeStages_preserves_omega`, `yoshida_n_steps_preserves_omega`). The energy error of a symplectic method of order r stays of size O(h^r) for long times under known conditions (Hairer, Lubich and Wanner 2006); this theorem is cited, not proved here.
+Each map is symplectic in exact arithmetic. For one degree of freedom this is proved in Lean for every force f(q) and any finite sequence of stages: the Jacobian along the trajectory has determinant 1 (`jacobianAlong_det_one`, `jacobianAlong_preserves_omega`). The energy error of a symplectic method of order r stays of size O(h^r) for long times under known conditions (Hairer, Lubich and Wanner 2006); this theorem is cited, not proved here.
 
 `TrajectoryEnsemble` advances trajectories in structure-of-arrays layout with 8 lanes, on one thread.
 
@@ -501,7 +501,7 @@ Coordinates are Schwarzschild or Boyer-Lindquist. They are singular on the axis 
 | Runge-Kutta-Fehlberg 4(5), adaptive; the fifth-order result is used; relative tolerance 1e-11 by default | any metric |
 | Gauss-Legendre, order 4, on H = ½ g^{μν}p_μp_ν | any metric; symplectic up to the solution of the stage equations; momenta of cyclic coordinates are conserved exactly |
 
-The equatorial Schwarzschild solver integrates (t, r, φ, uᵗ, uʳ, uᵠ) in the affine parameter with hand-written accelerations. It monitors the norm g(u, u), the energy E = (1 - 2M/r)uᵗ and the angular momentum L = r²uᵠ. The Kerr photon solver integrates r″ and reconstructs uᵗ and uᵠ from E and L. The Runge-Kutta methods do not conserve these quantities exactly. Over 10,000 radial periods their drift stays below 5.3e-12 (`test_spissitude_long_orbits`; gate 10⁻¹⁰).
+The equatorial Schwarzschild solver integrates (t, r, φ, uᵗ, uʳ, uᵠ) in the affine parameter with hand-written accelerations. It monitors the norm g(u, u), the energy E = (1 - 2M/r)uᵗ and the angular momentum L = r²uᵠ. The Kerr photon solver integrates r″ and reconstructs uᵗ and uᵠ from E and L. The Runge-Kutta methods do not conserve these quantities exactly. Over 10,000 radial periods their drift stays below 5.3e-12 for two equatorial Schwarzschild orbits (`test_spissitude_long_orbits`; gate 10⁻¹⁰). For orbits outside the equator of a Kerr black hole the Hamiltonian integrator is the better choice over long times: it keeps E and L constant, and on the tested orbit its error in the norm did not grow over 10,000 periods, whereas the drift of the Runge-Kutta methods grew in proportion to the time.
 
 **Photons.** A ray is captured if any Runge-Kutta stage reaches the capture radius, which is never below the horizon and always inside the photon orbit. A ray that turns inside the photon orbit or whose norm drifts too far is reported as failed, never as escaped.
 
@@ -839,7 +839,7 @@ The larger networks of the GPU profile (1.2, 17 and 67 million parameters) have 
 
 ## 18. Lean library
 
-Files: `engines/axioma/Axioma/`. The gate is `scripts/verify_lean.sh`. It reports 208 theorems, of which 23 use no axiom; none uses an axiom beyond `propext`, `Classical.choice` and `Quot.sound`. The library is self-contained and does not use Mathlib.
+Files: `engines/axioma/Axioma/`. The gate is `scripts/verify_lean.sh`. It reports 222 theorems, of which 23 use no axiom; none uses an axiom beyond `propext`, `Classical.choice` and `Quot.sound`. The library is self-contained and does not use Mathlib.
 
 All statements are about exact arithmetic in a commutative ring or an ordered or general field.
 
@@ -847,10 +847,10 @@ All statements are about exact arithmetic in a commutative ring or an ordered or
 |---|---|---|
 | `RewriteRules`, `CertChecker`, `CertFormat` | soundness of rules, chains and certificate text | [section 2.4](#24-statement) |
 | `Interval`, `Rounding`, `IntervalEval` | enclosure for `+ - *`, squares, powers, division, `abs`, `min`, `max` with any outward rounding; an accepted certificate and an enclosure that excludes 0 exclude zeros of the original expression (`certified_prune_sound`) | describes a Lean evaluator, not the Rust code; no overflow; no bounds for `sin`, `cos`, `exp`, `ln` |
-| `Calculus` | dual-number and symbolic derivative agree on ring operations, division, `sin`, `cos`, `exp`, `ln`, `sqrt` and powers with constant exponent; correctness of the derivative for polynomials: e(x + h) = e(x) + h e′(x) + h² r | agreement means equal formal rules; `abs`, `min`, `max` are not covered |
-| `Symplectic`, `Physics` | drift and kick compositions with linear force preserve area for any number of stages and steps; time reversal of leapfrog; physical dimensions in types; reflections preserve quadratic forms | one degree of freedom, force -kq with constant k |
+| `Calculus` | dual-number and symbolic derivative agree on ring operations, division, `sin`, `cos`, `exp`, `ln`, `sqrt` and powers with constant exponent; correctness of the derivative for polynomials: e(x + h) = e(x) + h e′(x) + h² r(h) with a polynomial r (`diff_is_derivative`), and the usual statement with limits in an ordered field (`diff_is_limit`) | agreement means equal formal rules; `abs`, `min`, `max` are not covered |
+| `Symplectic`, `Physics` | any finite sequence of drifts and kicks with an arbitrary force f(q) has a Jacobian of determinant 1, with its own f′(qᵢ) at every kick (`jacobianAlong_det_one`); this product is the derivative of the composed map in the sense of limits if f′ is the derivative of f (`applyStages_hasJacobianAt`), which holds for every polynomial f (`polynomial_hasDerivAt`); time reversal of leapfrog with linear force; physical dimensions in types; reflections preserve quadratic forms | one degree of freedom; derivatives with limits in ordered fields only |
 | `YeeFDTD` | one mode with stiffness k and step h: exact invariant; it is non-negative for k ≥ 0 and h²k ≤ 4; the displacement is bounded for k > 0 and h²k < 4; the invariant takes negative values for h²k > 4. The invariant also exists for any self-adjoint stiffness operator, as a hypothesis | does not prove that the iteration grows above 4; grids, sources and boundaries are not modelled |
-| `Relativity` | rotations in the planes xy, xw and zw and boosts along x preserve the quadratic forms, up to a common scale factor; palindromic compositions are reversible | no theorem about pairs of quaternions or boosts in other directions |
+| `Relativity` | every finite composition of rotations in the six coordinate planes (`rotPlanes_preserve_euclideanNormSq`) and boosts along x preserve the quadratic forms, up to a common scale factor; palindromic compositions are reversible | not proved that these compositions make up all rotations; no theorem about pairs of quaternions or boosts in other directions |
 | `Killing` | flat spacetime: an affine field satisfies the Killing equation if and only if its charge is conserved by every straight step; splitting schemes with central forces conserve angular momentum exactly; E, L and the norm are constant along the equatorial Schwarzschild equations | says nothing about the drift of Runge-Kutta; no general metrics |
 
 ---

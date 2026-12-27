@@ -164,7 +164,12 @@ pub fn run(args: &[String]) -> i32 {
     0
 }
 
+pub const USAGE: &str = "usage: cartesian-cli compare-search [--count N]
+
+Simplifies three generated sets of N expressions (default 300) and the examples of the benchmark with
+the e-graph and with the former breadth-first search, and prints the costs that both reach.";
+
 fn usage() -> i32 {
-    eprintln!("usage: cartesian-cli compare-search [--count N]");
+    eprintln!("{USAGE}");
     2
 }

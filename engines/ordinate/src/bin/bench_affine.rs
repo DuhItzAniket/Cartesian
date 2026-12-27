@@ -27,6 +27,11 @@ struct QuadCase {
 }
 
 fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.len() > 1 || args.iter().any(|a| a.starts_with('-')) {
+        eprintln!("usage: bench_affine [OUTPUT.json]");
+        std::process::exit(2);
+    }
     let box_cases = [
         BoxCase {
             name: "correlated_parabola",
@@ -230,8 +235,8 @@ fn main() {
     ));
     out.push_str("}\n");
 
-    if let Some(path) = std::env::args().nth(1) {
-        std::fs::write(&path, &out).expect("write affine bench json");
+    if let Some(path) = args.first() {
+        std::fs::write(path, &out).expect("write affine bench json");
     } else {
         print!("{}", out);
     }

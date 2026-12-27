@@ -28,11 +28,11 @@ This document lists what Project Cartesian does not show, the assumptions behind
 
 ## Plotting: Ordinate
 
-- A tile marked positive or negative contains no zero **if** the processor rounds `+ - * /` and `sqrt` as IEEE 754 requires and the library functions `sin`, `cos`, `exp`, `ln` and `atan2` err by at most 2 units in the last place. The second condition was sampled (largest error seen 0.504), not proved.
+- A tile marked positive or negative contains no zero **if** the processor rounds `+ - * /` and `sqrt` as IEEE 754 requires and the library functions `sin`, `cos`, `exp`, `ln` and `atan2` err by at most 2 units in the last place. With affine refinement the same is needed for `asin` and `acos`. The second condition was sampled for all seven functions (largest error seen 0.510), not proved.
 - The Rust code itself is tested, not verified. The Lean theorems about intervals do not apply to it.
 - Undecided cells are not claimed to contain a zero. The plot shows where the curve can be, to the depth of the subdivision.
 - The combined plotter (intervals and affine forms) leaves fewer undecided cells on some families of curves but makes about a third more evaluations over all of them. Affine arithmetic gains nothing on squared curves, its intended use.
-- Constants that the simplifier folds before compilation carry their rounding error into the tape. The enclosure refers to the compiled expression.
+- The enclosure refers to the compiled expression. `differentiate` and `simplify_numeric` fold constants with rounding, so the enclosure of a derivative refers to the rounded constants. The certified simplifier folds only if the result is exact.
 - Direct manipulation finds a local minimum of the squared equation at the dragged points. It was measured from starting points close to the solution.
 - Complex plots: refined positions of zeros and poles are numerical. Essential singularities and functions with `abs`, `min` or `max` are reported as unresolved. "Branch cut" means that some part of the expression is discontinuous, not necessarily the whole function.
 - The shader source was validated for syntax and types and interpreted on the processor. It was never executed on a GPU, and at undefined points its value is unspecified.
@@ -51,7 +51,7 @@ This document lists what Project Cartesian does not show, the assumptions behind
 
 - Geodesics are integrated in given metrics. The project does not solve Einstein's equations.
 - The precession, deflection, delay and Hénon–Heiles results use hard-coded equations. Metrics from tapes are used for connection coefficients and tested separately.
-- The reported precession, deflection, delay and critical impact parameters are for equatorial orbits and rays. One inclined Kerr orbit was followed to proper time 5,000 M (`test_spissitude_gr`). Its angular momentum drifts by 2.0 × 10⁻⁹ and its Carter constant, a further conserved quantity of the Kerr metric, by 1.7 × 10⁻¹⁰.
+- The reported precession, deflection, delay and critical impact parameters are for equatorial orbits and rays. Conservation was also tested on one inclined Kerr orbit. The adaptive Runge–Kutta method lets the invariants drift in proportion to the time; at its default tolerance the angular momentum is off by 2.0 × 10⁻⁹ after 41 radial periods. Long runs need the Hamiltonian integrator or a much smaller tolerance. The accuracy of the position over long times was not measured for this orbit.
 - Rays that pass close to the photon orbit need small steps. With very coarse steps the tracers report `integration_failed` instead of a result.
 - The interval of special relativity is preserved to 10⁻¹³ up to 0.9999 of the speed of light only in light-cone coordinates.
 - Norm preservation of long products of rotations rests on normalizing the quaternions after every step.
@@ -62,7 +62,7 @@ This document lists what Project Cartesian does not show, the assumptions behind
 - The theorems concern exact arithmetic. No theorem states anything about the floating-point results of the Rust or C++ programs.
 - The interval theorems assume correctly rounded operations and no overflow, and describe an evaluator written in Lean. Library functions such as `sin` enter only through assumed bounds at the end points.
 - The agreement of automatic and symbolic differentiation does not cover `abs`, `min`, `max` and powers with a variable exponent. That the result is the analytic derivative is shown for polynomials only.
-- The theorems on symplectic integrators concern one degree of freedom and a linear force. The Courant theorem concerns one linear mode. That larger steps make the scheme blow up is not proved.
+- The theorems on symplectic integrators concern one degree of freedom, with a force that depends on the position only; time reversal is proved for a linear force. The Courant theorem concerns one linear mode. That larger steps make the scheme blow up is not proved.
 - The theorems on geodesics concern the differential equations and flat spacetime. The drift of the Runge–Kutta integrator is not bounded.
 - A theorem rests on the Lean kernel and on the axioms `propext`, `Classical.choice` and `Quot.sound`. The certificate checker is compiled code, so its verdict also rests on the Lean compiler.
 
@@ -125,7 +125,7 @@ The main goals from the roadmap and the project issues that are not met, or not 
 | Data set `pde_trajectories_v1` (40 GB) and `cartesian_pde_eval.parquet` | not done |
 | Spacetime interval preserved to 10⁻¹³ in Cartesian coordinates | **missed**; met in light-cone coordinates |
 | Precession within 10⁻⁷ of the 1PN formula | restated: that formula is itself less accurate; the gate is met against the exact integral |
-| Norm, energy and angular momentum within 10⁻¹⁰ over 10,000 orbits | met for two equatorial Schwarzschild orbits; **missed** for the inclined Kerr orbit |
+| Norm, energy and angular momentum within 10⁻¹⁰ over 10,000 orbits | met for two equatorial Schwarzschild orbits, and for an inclined Kerr orbit with the Hamiltonian integrator at a step of 1/32 M; **missed** for the Kerr orbit with RKF45 at its default tolerance |
 | Images of a black-hole shadow | not done |
 | Data set `gr_geodesics_v1` (12 GB) and its generator | not done |
 | 10 million exported records at 25,000 per second | not done; largest export <!--claim export.sharded.num_samples-->100,000<!--/claim--> records, at a lower rate |

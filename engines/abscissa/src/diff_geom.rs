@@ -1,10 +1,10 @@
 //! Symbolic Differential Geometry & Numerically Checked Symbolic Integration (`Abscissa`).
 //!
 //! 1. **Parametric 3D Surface Differential Geometry**:
-//!    Computes exact symbolic partial derivatives `r_u`, `r_v`, First Fundamental Form `(E, F, G)`,
+//!    Computes symbolic partial derivatives `r_u`, `r_v`, First Fundamental Form `(E, F, G)`,
 //!    area determinant `det_I = E*G - F^2`, surface normal `r_u × r_v`, and Second Fundamental Form
-//!    `(L, M, N)` with compiled SSA `Tape` evaluators for exact Gaussian curvature `K`, Mean curvature `H`,
-//!    and numerical surface area quadrature.
+//!    `(L, M, N)` with compiled SSA `Tape` evaluators for Gaussian curvature `K`, mean curvature `H` (in
+//!    floating point), and numerical surface area quadrature.
 //! 2. **Symbolic Integration (`integrate_verified`)**:
 //!    Computes closed-form antiderivatives over linearity, polynomials, affine powers, `1/x`,
 //!    `sin(a*x+b)`, `cos(a*x+b)`, and `exp(a*x+b)`. Every returned antiderivative was
@@ -115,7 +115,7 @@ impl ParametricSurface3D {
         }
     }
 
-    /// Compute the exact symbolic First Fundamental Form `(E, F, G)` and `det_I = E*G - F^2`.
+    /// Compute the symbolic First Fundamental Form `(E, F, G)` and `det_I = E*G - F^2`.
     pub fn first_fundamental_form(&self) -> FirstFundamentalForm {
         let r_u = [
             differentiate(&self.x, &self.u_var),
@@ -146,7 +146,7 @@ impl ParametricSurface3D {
         }
     }
 
-    /// Compile the surface's First and Second Fundamental Forms into fast SSA `Tape`s.
+    /// Compile the surface's First and Second Fundamental Forms into SSA `Tape`s.
     pub fn compile_metric(&self) -> (FirstFundamentalForm, CompiledMetricTensor) {
         let form = self.first_fundamental_form();
         let vars = [self.u_var.as_str(), self.v_var.as_str()];
@@ -198,7 +198,7 @@ impl ParametricSurface3D {
 }
 
 impl CompiledMetricTensor {
-    /// Evaluate exact metric tensor `(E, F, G)`, `det_I`, Second Fundamental Form `(L, M, N)`,
+    /// Evaluate the metric tensor `(E, F, G)`, `det_I`, Second Fundamental Form `(L, M, N)`,
     /// Gaussian curvature `K = (LN - M^2)/(EG - F^2)`, and Mean curvature `H = (EN - 2FM + GL)/(2(EG - F^2))`.
     pub fn eval(&self, u: f64, v: f64) -> MetricSample {
         let inp = [u, v];

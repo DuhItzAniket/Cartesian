@@ -775,6 +775,30 @@ mod tests {
     }
 
     #[test]
+    fn literals_that_round_to_another_short_decimal_are_refused() {
+        for text in ["1.00000000000000000001", "0.49999999999999999999", "9007199254740993", "1e-400", "0.5e-9223372036854775808", "1e400", "1.2.3", "1e"] {
+            assert!(parse_expr(text).is_err(), "{}", text);
+            assert!(parse_latex(text).is_err(), "{}", text);
+        }
+        for (text, value) in [
+            ("1.000", 1.0),
+            ("0.0e-999999999999999999999", 0.0),
+            ("0025000e-4", 2.5),
+            (".5", 0.5),
+            ("9007199254740992", 9007199254740992.0),
+            ("0.1000000000000000055511151231257827", 0.1),
+            ("1.00000000000000012", 1.0000000000000002),
+            ("4.9e-324", 5e-324),
+        ] {
+            assert_eq!(parse_expr(text), Ok(Expr::num(value)), "{}", text);
+        }
+        // The exponent belongs to the literal: the mantissa alone rounds to 1.
+        let tex = r"1.0000000000000001 \times 10^{30}";
+        assert_eq!(parse_latex(tex), Ok(Expr::num(1.0000000000000001e30)));
+        assert!(parse_latex("1.0000000000000001").is_err());
+    }
+
+    #[test]
     fn certificate_constants_are_exact_and_in_lowest_terms() {
         for (v, text) in [
             (0.0, "(int 0)"),

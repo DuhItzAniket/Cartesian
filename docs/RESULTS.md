@@ -164,7 +164,7 @@ The enclosures of the other four expressions, which are not plotted, become <!--
 
 **Reading.** No verified zero was lost. This agrees with the argument for the method: if every operation rounds outward, an enclosure that excludes zero proves that the tile has no zero.
 
-**Caveat.** The argument is conditional. It assumes IEEE 754 rounding for `+ - * /` and `sqrt`, and an error of at most 2 units in the last place for the library functions `sin`, `cos`, `exp`, `ln` and `atan2`. The second assumption was sampled, not proved. The test covers finitely many points. The Lean theorems about intervals describe a Lean evaluator, not this Rust code.
+**Caveat.** The argument is conditional. It assumes IEEE 754 rounding for `+ - * /` and `sqrt`, and an error of at most 2 units in the last place for the library functions `sin`, `cos`, `exp`, `ln` and `atan2`, and with affine forms also `asin` and `acos`. The second assumption was sampled, not proved. The test covers finitely many points. The Lean theorems about intervals describe a Lean evaluator, not this Rust code.
 
 ### Affine arithmetic
 
@@ -430,7 +430,9 @@ On six expressions chosen because they repeat variables, the summed width of the
 
 **Caveat.** The planned gate of 10⁻⁷ refers to the exact integral. Even for Mercury the 1PN formula itself is off by 1.2 × 10⁻⁷ relative (`test_spissitude_gr`).
 
-`test_spissitude_long_orbits` follows two equatorial Schwarzschild orbits for 10,000 radial periods; the four-velocity norm, the energy and the angular momentum drift by at most 5.3 × 10⁻¹² (gate 10⁻¹⁰). An inclined orbit around a Kerr black hole with spin 0.9, integrated with the adaptive method RKF45, does not keep this bound: at proper time 5,000 M its angular momentum has drifted by 2.0 × 10⁻⁹ and its norm by 1.6 × 10⁻¹⁰ (`test_spissitude_gr`).
+`test_spissitude_long_orbits` follows two equatorial Schwarzschild orbits for 10,000 radial periods; the four-velocity norm, the energy and the angular momentum drift by at most 5.3 × 10⁻¹² (gate 10⁻¹⁰). An inclined orbit around a Kerr black hole with spin 0.9 keeps the bound with the Hamiltonian integrator at a step of 1/32 M: over 10,000 radial periods the norm deviates by at most 6.2 × 10⁻¹¹, without growth, and energy and angular momentum are constant (`test_spissitude_long_orbits 10000`, about two minutes; without the argument the test follows 500 periods, with the same maximum). The Carter constant, which the gate does not mention, deviates by 4.4 × 10⁻¹⁰.
+
+With the adaptive method RKF45 the drift grows with time, and the default tolerance of 10⁻¹¹ misses the bound early: at proper time 5,000 M, or 41 radial periods, the angular momentum of the Kerr orbit has drifted by 2.0 × 10⁻⁹ and the norm by 1.6 × 10⁻¹⁰. A tolerance of 10⁻¹³ reduces the first to 2.0 × 10⁻¹¹ at that time (`test_spissitude_gr`).
 
 ### Light deflection and time delay
 
@@ -498,7 +500,7 @@ The Shapiro delay is defined here as the coordinate time along the ray between a
 
 **Command.** `scripts/verify_lean.sh`
 
-**Result.** The library has 208 theorems and depends only on `propext`, `Classical.choice` and `Quot.sound`, the standard axioms of Lean.
+**Result.** The library has 222 theorems and depends only on `propext`, `Classical.choice` and `Quot.sound`, the standard axioms of Lean.
 
 | Subject | What is proved | Scope |
 |---|---|---|
@@ -506,9 +508,9 @@ The Shapiro delay is defined here as the coordinate time along the ray between a
 | Differentiation | forward automatic and symbolic differentiation apply the same formal rules and give the same value; that this value is the derivative is shown for polynomials only | `abs`, `min`, `max` and powers with a variable exponent are not covered |
 | Intervals | enclosures are preserved under outward rounding | correctly rounded operations, no overflow; describes the Lean evaluator |
 | Leapfrog and Yee stepping | a discrete energy is conserved, and is non-negative under the Courant condition h²k ≤ 4 | one linear mode with stiffness k ≥ 0 and step h; conservation also for a self-adjoint operator. Sources and boundaries of the C++ solvers are not modelled |
-| Integrators | drift and kick steps, Yoshida-4 and any other composition of them preserve the symplectic form; leapfrog is time-reversible | one degree of freedom and a linear force, as 2×2 matrices |
+| Integrators | any finite sequence of drift and kick steps, Yoshida-4 included, has a Jacobian of determinant 1 along the trajectory and preserves the symplectic form, for an arbitrary force f(q); leapfrog with a linear force is time-reversible | one degree of freedom, as 2×2 matrices. That this product of matrices is the derivative of the map is proved with limits in every ordered field, if f has a derivative |
 | Central forces | drift and kick steps conserve angular momentum | any step size and number of steps |
-| Relativity | rotations in the coordinate planes xy, zw and xw, boosts along x, and some compositions of these preserve their norms; an affine field on flat spacetime satisfies the Killing equation if and only if its charge is conserved on straight lines; energy and angular momentum have zero derivative along the equatorial Schwarzschild equations | exact equations, not the numerical integrator; no curvature and no general metric |
+| Relativity | every finite composition of rotations in the six coordinate planes of four-space, and boosts along x, preserve their quadratic forms; an affine field on flat spacetime satisfies the Killing equation if and only if its charge is conserved on straight lines; energy and angular momentum have zero derivative along the equatorial Schwarzschild equations | exact equations, not the numerical integrator; no curvature and no general metric |
 
 **Caveat.** No theorem concerns the floating-point behaviour of the Rust or C++ programs.
 

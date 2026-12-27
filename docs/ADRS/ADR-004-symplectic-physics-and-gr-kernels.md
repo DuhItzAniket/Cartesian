@@ -65,7 +65,7 @@ The decision stands. Schemes, step limits and tests are in [METHODS.md, sections
 - **"Exact" Runge-Kutta geodesics.** The equations are exact, the integration is not. Results are compared with quadratures of the first integrals, and the distance to post-Newtonian formulas is reported separately as the error of the formula.
 - **Lyapunov exponents** are finite-time values. For the regular orbit the value falls towards zero, so no ratio between the two energies may be given.
 - **Step limits** for nonlinear equations come from linearised analysis and are not proofs of stability.
-- **Lean theorems** cover linear forces with one degree of freedom, single modes and exact arithmetic. They do not cover the grids, boundaries or rounding of the C++ solvers.
+- **Lean theorems** cover splitting methods with one degree of freedom, single modes and exact arithmetic. They do not cover the grids, boundaries or rounding of the C++ solvers.
 
 **Added since the decision.** Implicit Gauss-Legendre methods for non-separable systems, Yoshida-6, ensembles, Maxwell, heat, Gray-Scott, Navier-Stokes and Burgers solvers, Gross-Pitaevskii in 2D, Kerr spacetime, Christoffel symbols by automatic differentiation for any metric, rotations by quaternion pairs, and slices of polytopes.
 

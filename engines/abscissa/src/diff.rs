@@ -107,7 +107,8 @@ pub struct MechanicsDerivation {
     pub acceleration: Expr,
     /// Hamiltonian H(q, dq) = p * dq - L
     pub hamiltonian_velocity_form: Expr,
-    /// Time derivative ∂L/∂t (0 proves energy conservation via Noether's theorem!)
+    /// Partial derivative ∂L/∂t. If it is 0, the exact equations of motion conserve the energy
+    /// (Noether's theorem); a numerical integrator need not.
     pub d_l_dt: Expr,
     pub energy_conserved_symbolically: bool,
 }

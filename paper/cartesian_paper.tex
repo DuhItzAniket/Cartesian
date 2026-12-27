@@ -197,7 +197,7 @@ The browser application in \file{studio/} has six pages for plotting, curve fitt
 \label{sec:lean}
 % ==============================================================================
 
-\axioma{} is written for Lean~4.37.1~\cite{moura2021lean4} and uses only what ships with Lean; it does not depend on Mathlib. It contains 208 theorems.\footnote{Counted by \file{scripts/verify_lean.sh}, which also reports that 23 of them use no axiom and 177 use classical choice.} The only axioms on which they depend are the three standard ones of Lean, which state propositional extensionality, choice, and soundness of quotients (\lean{propext}, \lean{Classical.choice}, \lean{Quot.sound}). Table~\ref{tab:trace} in the appendix lists the declarations behind each statement of this section.
+\axioma{} is written for Lean~4.37.1~\cite{moura2021lean4} and uses only what ships with Lean; it does not depend on Mathlib. It contains 222 theorems.\footnote{Counted by \file{scripts/verify_lean.sh}, which also reports that 23 of them use no axiom and 191 use classical choice.} The only axioms on which they depend are the three standard ones of Lean, which state propositional extensionality, choice, and soundness of quotients (\lean{propext}, \lean{Classical.choice}, \lean{Quot.sound}). Table~\ref{tab:trace} in the appendix lists the declarations behind each statement of this section.
 
 \subsection{Semantics and certificate checking}
 
@@ -228,9 +228,9 @@ The theorem describes an evaluator written in Lean. The Rust evaluator follows t
 
 \subsection{Differentiation, integrators, spacetime}
 
-\paragraph{Differentiation.} Evaluation with dual numbers and symbolic differentiation give the same derivative for expressions built from ring operations, natural powers, division, $\sin$, $\cos$, $\exp$, $\ln$, square root and powers with constant exponent. This says that both apply the same formal rules. That the result \emph{is} the derivative is proved only for polynomials, in the form $e(x+h)=e(x)+h\,e'(x)+h^2r$. The functions $|\cdot|$, $\min$ and $\max$ are outside both statements.
+\paragraph{Differentiation.} Evaluation with dual numbers and symbolic differentiation give the same derivative for expressions built from ring operations, natural powers, division, $\sin$, $\cos$, $\exp$, $\ln$, square root and powers with constant exponent. This says that both apply the same formal rules. That the result \emph{is} the derivative is proved only for polynomials: $e(x+h)=e(x)+h\,e'(x)+h^2r(h)$ with a polynomial $r$ that does not depend on $h$, and, in an ordered field, $|e(x+h)-e(x)-h\,e'(x)|\le\varepsilon|h|$ for all sufficiently small $h$. The functions $|\cdot|$, $\min$ and $\max$ are outside both statements.
 
-\paragraph{Splitting integrators.} For a linear force in one degree of freedom, every finite sequence of drift steps (position updates) and kick steps (momentum updates) has a Jacobian of determinant one and preserves the symplectic form for any number of steps. The leapfrog step for the same system is also exactly reversible. For central forces, which may be nonlinear, every such sequence conserves angular momentum exactly.
+\paragraph{Splitting integrators.} In one degree of freedom, with a force $f(q)$, every finite sequence of drift steps (position updates) and kick steps (momentum updates) has a Jacobian of determinant one at every point and preserves the symplectic form. The Jacobian is the product of the matrices of the stages along the trajectory, each kick with its own value of $f'$. In every ordered field, if $f'$ is the derivative of $f$ in the sense of limits, this product is the derivative of the composed map in the same sense; every polynomial force satisfies the hypothesis. For a linear force the leapfrog step is also exactly reversible. Several degrees of freedom are not covered. For central forces, which may be nonlinear, every such sequence conserves angular momentum exactly.
 
 \paragraph{Staggered wave equation.} One mode of the leapfrog or Yee scheme is $q'=q+hp$, $p'=p-hkq'$.
 
@@ -241,7 +241,7 @@ The quantity $E=p^2+kq^2+hkqp$ is conserved by every number of steps. If $k\ge0$
 
 The last part shows that the bound 4 is sharp for the positivity of $E$. It does not prove that the iteration grows. The conservation law is also proved for any self-adjoint stiffness operator in place of $k$; that the difference operators of our two-dimensional solvers are self-adjoint is not proved.
 
-\paragraph{Spacetime.} Products of rotations in the $xy$, $xw$ and $zw$ planes of four-dimensional space, and Lorentz boosts along one axis, preserve their quadratic forms. An affine vector field on flat spacetime satisfies the Killing equation if and only if the associated charge is conserved along straight lines. Along the exact equatorial geodesic equations of the Schwarzschild metric, the energy, the angular momentum and the norm of the four-velocity have derivative zero. Nothing is proved about the drift of these quantities in a Runge--Kutta integration, and other metrics are not covered.
+\paragraph{Spacetime.} Every finite product of rotations in the six coordinate planes of four-dimensional space, and Lorentz boosts along one axis, preserve their quadratic forms. An affine vector field on flat spacetime satisfies the Killing equation if and only if the associated charge is conserved along straight lines. Along the exact equatorial geodesic equations of the Schwarzschild metric, the energy, the angular momentum and the norm of the four-velocity have derivative zero. Nothing is proved about the drift of these quantities in a Runge--Kutta integration, and other metrics are not covered.
 
 \subsection{What has to be trusted}
 
@@ -263,17 +263,17 @@ Every merge of two classes is stored with its reason, so that the chain from the
 
 \begin{assumption}
 \label{ass:fp}
-(a) The operations $+$, $-$, $\times$, $/$ and square root on doubles are correctly rounded to nearest. (b) The library functions $\sin$, $\cos$, $\exp$ and $\ln$, and the two-argument arc tangent for complex arguments, have errors of at most 2 units in the last place.
+(a) The operations $+$, $-$, $\times$, $/$ and square root on doubles are correctly rounded to nearest. (b) The library functions $\sin$, $\cos$, $\exp$ and $\ln$, the two-argument arc tangent for complex arguments, and $\arcsin$ and $\arccos$ for affine forms, have errors of at most 2 units in the last place.
 \end{assumption}
 
-Part (b) is not guaranteed by the Rust language. The largest error we observed in a comparison with multiple-precision arithmetic was 0.504 units.\footnote{Largest of five functions on a finite sample: \texttt{cargo test -{}-release -p ordinate -{}-test enclosure -{}- -{}-nocapture}.}
+Part (b) is not guaranteed by the Rust language. The largest error we observed in a comparison with multiple-precision arithmetic was 0.510 units.\footnote{Largest of seven functions on a finite sample: \texttt{cargo test -{}-release -p ordinate -{}-test enclosure -{}- -{}-nocapture}.}
 
 \begin{proposition}[Zero exclusion]
 \label{prop:plot}
 Let $F$ be the real function denoted by a tape, with its stored constants read as real numbers, and let the plotter label a tile $T$ as positive or negative. Under Assumption~\ref{ass:fp}, $F(x,y)\ne0$ at every point of $T$ at which $F$ is defined. Every zero of $F$ in the plotted rectangle therefore lies in an undecided cell.
 \end{proposition}
 
-\noindent\emph{Reason.} Each interval operation moves its rounded end points to the safe side: by one representable number for products, quotients and roots, by four for library functions, and for sums whenever the exactly computed rounding error requires it. By induction over the tape the result contains $F(x,y)$ wherever all subexpressions are defined. A tile is labelled only if this interval excludes zero, and the tiles cover the rectangle. A stored constant without a short exact decimal expansion is widened by one representable number on each side, so that the statement also covers a written literal such as $0.1$ or $\pi$. A literal with more than 15 significant digits that rounds to a short decimal is read as that decimal. This argument is informal: the Rust code is tested, not verified. The converse does not hold, and an undecided cell need not contain a zero.
+\noindent\emph{Reason.} Each interval operation moves its rounded end points to the safe side: by one representable number for products, quotients and roots, by four for library functions, and for sums whenever the exactly computed rounding error requires it. By induction over the tape the result contains $F(x,y)$ wherever all subexpressions are defined. A tile is labelled only if this interval excludes zero, and the tiles cover the rectangle. A stored constant without a short exact decimal expansion is widened by one representable number on each side, so that the statement also covers a written literal such as $0.1$ or $\pi$. The parser refuses a literal that rounds to a short decimal without being equal to it, such as $1.00000000000000000001$. This argument is informal: the Rust code is tested, not verified. The converse does not hold, and an undecided cell need not contain a zero.
 
 The plotter starts with the whole rectangle and splits every undecided tile into four until a maximal depth. While it evaluates a tile it records which operand of each $\min$ or $\max$ is decided on that tile. If the upper bound of one operand is at most the lower bound of the other, the operation is replaced by the selected operand, and instructions that are no longer needed are dropped for all descendants of the tile.
 
@@ -494,7 +494,7 @@ $b=100$ & \claim{shapiro.b100.exact}{11.51590} & \claim{shapiro.b100.error}{$2\t
 
 \paragraph{Schwarzschild and Kerr.} Table~\ref{tab:gr} and Figure~\ref{fig:gr} compare the integration with exact integrals. Its relative error in the periapsis advance is below $10^{-11}$. The deviation of the 1PN formula, up to 25\,\% of the exact value for the orbit between 14 and 28\,$M$, is a property of the formula. A light ray with $b=80\,M$ that starts at $4000\,M$ is deflected by \claim{light_bending.b80.angle}{0.0519285} radians with a relative error of \claim{light_bending.b80.error}{$6\times10^{-11}$}.
 
-The critical impact parameter, below which light is captured, follows from bisection on traced rays. For Schwarzschild it differs from $3\sqrt3\,M$ by \claim{schwarzschild.critical_b.error}{$1.7\times10^{-11}$}\,$M$. For Kerr spins from 0.9 to 0.9999 the relative error against the closed form is at most \claim{kerr.critical_b.a09999.prograde_error}{$1.1\times10^{-12}$}. Over 10{,}000 radial periods the norm, the energy and the angular momentum of two orbits drift by at most $5.3\times10^{-12}$ (\file{test_spissitude_long_orbits}).
+The critical impact parameter, below which light is captured, follows from bisection on traced rays. For Schwarzschild it differs from $3\sqrt3\,M$ by \claim{schwarzschild.critical_b.error}{$1.7\times10^{-11}$}\,$M$. For Kerr spins from 0.9 to 0.9999 the relative error against the closed form is at most \claim{kerr.critical_b.a09999.prograde_error}{$1.1\times10^{-12}$}. Over 10{,}000 radial periods the norm, the energy and the angular momentum of two equatorial Schwarzschild orbits drift by at most $5.3\times10^{-12}$ with RK4. For an inclined orbit around a Kerr black hole of spin 0.9 the Hamiltonian integrator with step $M/32$ keeps energy and angular momentum constant, and the norm deviates by at most $6.2\times10^{-11}$ without growing (\file{test_spissitude_long_orbits}). The adaptive Runge--Kutta method drifts in proportion to the time; at its default tolerance the angular momentum of this orbit is off by $2.0\times10^{-9}$ after 41 periods.
 
 \paragraph{H\'enon--Heiles.} At energy $1/12$ the finite-time exponent of the tested orbit falls from \claim{henon_heiles.lyapunov.regular.t100}{0.027} at $T=100$ to \claim{henon_heiles.lyapunov.regular.t30000}{0.00028} at $T=30{,}000$. Five orbits at energy $1/6$ give \claim{henon_heiles.lyapunov.chaotic_a.mean}{0.119} to \claim{henon_heiles.lyapunov.chaotic_c.mean}{0.134} at $T=30{,}000$, with standard errors of \claim{henon_heiles.lyapunov.chaotic_c.standard_error}{0.002} to \claim{henon_heiles.lyapunov.chaotic_b.standard_error}{0.006}. These errors treat the blocks as independent.
 
@@ -775,11 +775,11 @@ Interval operations & \file{Interval.lean} & \lean{IInterval.add_sound}, \lean{m
 Outward rounding & \file{Rounding.lean} & \lean{OutwardRounding.mul_sound}, \lean{div_sound}, \lean{NearestRounding.pred_rn_le}, \lean{le_succ_rn} \\
 Whole expressions, pruning (Theorem~\ref{thm:prune}) & \file{IntervalEval.lean} & \lean{AExpr.ieval_sound}, \lean{certified_prune_sound} \\
 Dual numbers and symbolic derivative agree & \file{Calculus.lean} & \lean{dualEval_der_eq_diff_evalIn_elem} \\
-Derivative of polynomials & \file{Calculus.lean} & \lean{diff_is_derivative} \\
-Splitting steps preserve area & \file{Symplectic.lean} & \lean{composeStages_det_one}, \lean{yoshida_n_steps_preserves_omega} \\
+Derivative of polynomials & \file{Calculus.lean} & \lean{diff_is_derivative}, \lean{diff_is_limit} \\
+Splitting steps preserve area & \file{Symplectic.lean} & \lean{jacobianAlong_det_one}, \lean{applyStages_hasJacobianAt}, \lean{yoshida_n_steps_preserves_omega} \\
 Leapfrog is reversible & \file{Physics.lean} & \lean{leapfrogStep_exact_time_reversal} \\
 Discrete energy, Courant bound (Theorem~\ref{thm:yee}) & \file{YeeFDTD.lean} & \lean{yeeStep_n_preserves_shadowH}, \lean{yeeShadowH_nonneg_of_courant}, \lean{yeeStep_n_bounded}, \lean{yeeCourant_sharp}, \lean{SymmetricWave.step_n_preserves_energy} \\
-Rotations and boosts & \file{Relativity.lean} & \lean{rot4_three_plane_preserves_euclideanNormSq}, \lean{lorentzBoost4X_preserves_minkowskiDot} \\
+Rotations and boosts & \file{Relativity.lean} & \lean{rotPlanes_preserve_euclideanNormSq}, \lean{lorentzBoost4X_preserves_minkowskiDot} \\
 Killing fields, angular momentum, Schwarzschild invariants & \file{Killing.lean} & \lean{flat_killing_iff}, \lean{splittingStep_n_preserves_angularMomentum}, \lean{schwarzschild_energy_conserved}, \lean{schwarzschild_angularMomentum_conserved}, \lean{schwarzschild_norm_conserved} \\
 \bottomrule
 \end{tabularx}

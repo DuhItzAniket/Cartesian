@@ -1,10 +1,23 @@
 /-!
-  Axioma.Physics — Formally Verified Dimensional Analysis & Conservation Laws.
+  Axioma.Physics — Iterated maps, linear leapfrog, and reflections of quadratic forms.
 
-  Dimensions are tracked in the type of a quantity. The dynamical and geometric theorems hold
-  over an arbitrary commutative ring `K`; the structures default to `K := Int`, so `Vec4` means
-  `Vec4 Int`, and `Vec4 Rat` or a real-valued instance are covered by the same theorems.
-  They are identities of exact arithmetic and say nothing about rounding.
+  1. Units: quantities carry their dimension (mass, length, time) in their type, and three
+     products of dimensions are computed. There is no theorem about physical laws.
+  2. Iteration: a quantity that one step preserves is preserved by `n` steps, and a map that an
+     involution conjugates to its left inverse returns to its start after `n` steps, reversal,
+     `n` steps and reversal. Both are statements about arbitrary functions; that a step has the
+     property is a hypothesis.
+  3. Leapfrog (kick-drift-kick) with ONE degree of freedom and a LINEAR force with constant
+     coefficients: it preserves the area form `ω` and is time-reversible, for `n` steps. For
+     other forces see `Axioma.Symplectic`.
+  4. Quadratic forms: `a x² + b y²`, the Euclidean form of four-space and the Minkowski form are
+     invariant under reflections of the axes, `P`, `T` and `PT`. Rotations and boosts are in
+     `Axioma.Relativity`.
+
+  The dynamical and geometric theorems hold over an arbitrary commutative ring `K`; the structures
+  default to `K := Int`, so `Vec4` means `Vec4 Int`, and `Vec4 Rat` or a real-valued instance are
+  covered by the same theorems. They are identities of exact arithmetic and say nothing about
+  rounding.
 -/
 
 namespace Axioma
@@ -42,7 +55,7 @@ def Qty.add {d : Dim} (a b : Qty d K) : Qty d K := ⟨a.val + b.val⟩
 def Qty.sub {d : Dim} (a b : Qty d K) : Qty d K := ⟨a.val - b.val⟩
 def Qty.mul {d1 d2 : Dim} (a : Qty d1 K) (b : Qty d2 K) : Qty (Dim.mul d1 d2) K := ⟨a.val * b.val⟩
 
-/-- Formal proof that Momentum × Velocity has exact dimensions of Energy (and Kinetic Energy = Action/Time). -/
+/-- Momentum times velocity has the dimension of energy. -/
 theorem momentum_times_velocity_is_energy :
     Dim.mul DimMomentum DimVelocity = DimEnergy := rfl
 
@@ -52,9 +65,7 @@ theorem force_times_length_is_energy :
 theorem energy_times_time_is_action :
     Dim.mul DimEnergy DimTime = DimAction := rfl
 
-/-- Discrete Conservation Theorem:
-    Any discrete dynamical evolution `step : S → S` preserving invariant `H` in one step
-    preserves `H` across arbitrarily many steps `n` (verified induction over trajectory length). -/
+/-- If one application of `step` preserves `H`, so do `n` applications. -/
 theorem invariant_preserved_n_steps {S : Type _} {I : Type _} (step : S → S) (H : S → I)
     (hStep : ∀ s, H (step s) = H s) :
     ∀ (n : Nat) (s0 : S), H (Nat.repeat step n s0) = H s0 := by
@@ -70,11 +81,10 @@ theorem invariant_preserved_n_steps {S : Type _} {I : Type _} (step : S → S) (
       exact ih s0
 
 /-!
-  ### Discrete Symplectic & Time-Reversal Symmetry Theorems
-  Formally verifies the structural invariants underlying `Applicate`'s Leapfrog and Yoshida
-  symplectic integrators: composition of invariant-preserving maps, involution-conjugated
-  time reversal (`R ∘ step^n ∘ R = step_inv^n`), exact forward-reverse return, and
-  exact preservation of the 2D canonical symplectic 2-form `ω(u, v) = q₁p₂ - p₁q₂`.
+  ### Iteration, time reversal and the area form
+  Composition of invariant-preserving maps, time reversal by an involution
+  (`R ∘ step^n ∘ R = step_inv^n`), return to the start, and preservation of
+  `ω(u, v) = q₁p₂ - p₁q₂` by leapfrog with a linear force.
 -/
 
 /-- Helper lemma: unfolding one step from the inner argument of `Nat.repeat`. -/
@@ -187,7 +197,7 @@ def kickMap (k : K) (u : Phase2D K) : Phase2D K :=
 def driftMap (d : K) (u : Phase2D K) : Phase2D K :=
   ⟨u.q + d * u.p, u.p⟩
 
-/-- Symmetric Kick-Drift-Kick Leapfrog (Störmer-Verlet) step on linear phase space. -/
+/-- Kick-drift-kick leapfrog (Störmer-Verlet) step for a linear force. -/
 def leapfrogStep (k d : K) (u : Phase2D K) : Phase2D K :=
   kickMap k (driftMap d (kickMap k u))
 
@@ -210,7 +220,7 @@ theorem leapfrogStep_preserves_symplecticForm (k d : K) (u v : Phase2D K) :
   unfold leapfrogStep
   rw [kickMap_preserves_symplecticForm, driftMap_preserves_symplecticForm, kickMap_preserves_symplecticForm]
 
-/-- Discrete Liouville Theorem: `n` iterations of Leapfrog preserve phase-space area identically. -/
+/-- `n` leapfrog steps with a linear force preserve the area form. -/
 theorem leapfrogStep_n_preserves_symplecticForm (k d : K) :
     ∀ (n : Nat) (u v : Phase2D K),
       symplecticForm (Nat.repeat (leapfrogStep k d) n u) (Nat.repeat (leapfrogStep k d) n v) =
@@ -248,7 +258,7 @@ theorem leapfrogStep_left_inverse (k d : K) (u : Phase2D K) :
       simp only [leapfrogStep, kickMap, driftMap, Phase2D.mk.injEq]
       grind
 
-/-- Concrete instantiation: Kick-Drift-Kick Leapfrog exhibits exact n-step time-reversal return. -/
+/-- Leapfrog with a linear force returns to its start under time reversal, for `n` steps. -/
 theorem leapfrogStep_exact_time_reversal (k d : K) (n : Nat) (u0 : Phase2D K) :
     (Nat.repeat (leapfrogStep k d) n (Nat.repeat (leapfrogStep k d) n u0).timeReverse).timeReverse = u0 :=
   time_reversal_exact_return
@@ -261,10 +271,9 @@ theorem leapfrogStep_exact_time_reversal (k d : K) (n : Nat) (u0 : Phase2D K) :
     n u0
 
 /-!
-  ### 2D/4D Quadratic Form & Minkowski Spacetime Discrete Symmetry Invariants (`P`, `T`, `PT`)
-  Formally proves exact algebraic invariance of diagonal quadratic forms and the 4D
-  Euclidean & Minkowski spacetime intervals used by `Spissitude` (Axis 4) under discrete
-  reflections, spatial parity `P`, time reversal `T`, and combined `PT` symmetry.
+  ### Reflections of quadratic forms (`P`, `T`, `PT`)
+  Invariance of diagonal quadratic forms in two variables and of the Euclidean and Minkowski forms
+  of four-space under reflections of the axes, parity `P`, time reversal `T` and `PT`.
 -/
 
 /-- 2D discrete vector. -/

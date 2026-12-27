@@ -1,6 +1,7 @@
 //! # Abscissa — Axis 1 of Project Cartesian
 //!
-//! Unified Symbolic, Variational, Proof-Carrying E-Graph, and Differentiable SSA IR Kernel.
+//! Expressions, simplification by equality saturation with rewrite certificates, differentiation, tapes
+//! with their evaluators, and data-set generation.
 
 pub mod affine;
 pub mod ast;

@@ -106,7 +106,7 @@ impl Default for DatasetGenConfig {
     }
 }
 
-/// A single verified synthetic mathematical expression sample.
+/// A generated expression with sampled values.
 #[derive(Debug, Clone)]
 pub struct SyntheticSample {
     pub kind: SampleKind,
@@ -382,7 +382,7 @@ impl DatasetGenerator {
         }
     }
 
-    /// Generate a verified explicit 1D sample `y = f(x)`.
+    /// Generate an explicit 1D sample `y = f(x)` with finite values at the sample points.
     pub fn gen_explicit_1d(&mut self) -> SyntheticSample {
         let dom = Interval::new(self.config.domain_min, self.config.domain_max);
         loop {
@@ -428,7 +428,7 @@ impl DatasetGenerator {
         }
     }
 
-    /// Generate a verified implicit 2D curve sample `F(x, y) = 0`.
+    /// Generate an implicit 2D curve sample `F(x, y) = 0`.
     pub fn gen_implicit_2d(&mut self) -> SyntheticSample {
         let dom = Interval::new(self.config.domain_min, self.config.domain_max);
         loop {
@@ -475,7 +475,8 @@ impl DatasetGenerator {
         }
     }
 
-    /// Generate a verified exact symbolic derivative pair `(f(x), f'(x))` cross-checked against dual AD.
+    /// Generate a pair `(f(x), f'(x))` whose symbolic derivative agrees with forward-mode AD at the
+    /// sample points.
     pub fn gen_derivative_pair(&mut self) -> SyntheticSample {
         let dom = Interval::new(self.config.domain_min, self.config.domain_max);
         loop {
@@ -539,7 +540,7 @@ impl DatasetGenerator {
         }
     }
 
-    /// Generate a balanced batch of `count` verified samples cycling across all 3 families.
+    /// Generate a balanced batch of `count` samples cycling across all 3 families.
     pub fn gen_batch(&mut self, count: usize) -> Vec<SyntheticSample> {
         let mut out = Vec::with_capacity(count);
         for i in 0..count {
@@ -553,7 +554,7 @@ impl DatasetGenerator {
         out
     }
 
-    /// Stream-generate `count` verified samples and return aggregate verification statistics
+    /// Stream-generate `count` samples and return aggregate statistics
     /// without retaining all sample payloads in RAM (ideal for high-throughput benchmarking).
     pub fn gen_batch_streaming(&mut self, count: usize) -> BatchSummary {
         let mut summary = BatchSummary {

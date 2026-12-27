@@ -6,6 +6,7 @@
 // Everything except the "throughput" object is deterministic for a given compiler and platform. Run the
 // throughput part on an idle machine before quoting it.
 
+#include "cartesian/bench_output.hpp"
 #include "cartesian/pde_quantum.hpp"
 #include "cartesian/symplectic.hpp"
 #include "cartesian/symplectic_implicit.hpp"
@@ -14,7 +15,6 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <sstream>
@@ -89,6 +89,7 @@ struct DriftCase {
 } // namespace
 
 int main(int argc, char** argv) {
+    cartesian::BenchOutput output(argc, argv);
     const OwnedTape t1([](TapeBuilder& b) { return half_sum_of_squares(b, 1); });
     const OwnedTape t2([](TapeBuilder& b) { return half_sum_of_squares(b, 2); });
     const OwnedTape kepler(kepler_potential);
@@ -96,7 +97,7 @@ int main(int argc, char** argv) {
     const OwnedTape pendulum([](TapeBuilder& b) { return b.constant(1.0) - cos(b.input(0)); });
     const OwnedTape double_pendulum([](TapeBuilder& b) { return double_pendulum_hamiltonian(b, 9.81); });
 
-    std::ostringstream out;
+    std::ostream& out = output.json;
     out << "{\n  \"benchmark_suite\": \"cartesian_applicate_phase3_gates\",\n";
     out << "  \"throughput\": {\n    \"gate_instr_per_sec\": 2.5e8,\n    \"rows\": [\n";
     out << throughput_row("henon_heiles_potential (arithmetic only)", henon, 2) << ",\n";
@@ -148,16 +149,6 @@ int main(int argc, char** argv) {
     }
     out << "\n    ]\n  }\n}\n";
 
-    if (argc < 2) {
-        std::cout << out.str();
-        return 0;
-    }
-    std::ofstream file(argv[1], std::ios::trunc);
-    file << out.str();
-    if (!file.flush()) {
-        std::cerr << "Failed to write " << argv[1] << "\n";
-        return 1;
-    }
-    std::cout << "[Applicate gates] Wrote " << argv[1] << "\n";
-    return 0;
+    if (!output.has_path()) std::cout << output.json.str();
+    return output.save();
 }

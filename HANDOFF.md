@@ -15,7 +15,7 @@ State of 27 December 2026, for whoever continues the work. Details are in [ROADM
 | Part | State | Check |
 |---|---|---|
 | Rust engines | outward rounding, equality saturation with an e-graph, exact certificates, new exporter | `cargo test --workspace --locked` |
-| C++ engines | corrected propagator, photon capture, slices, meshes; runtime with image encoder | `ctest --test-dir build --output-on-failure` (11 suites) |
+| C++ engines | corrected propagator, photon capture, slices, meshes; runtime with image encoder | `ctest --test-dir build --output-on-failure` (12 suites) |
 | Lean library | general fields, rounding, Killing theorems, strict checker | `scripts/verify_lean.sh` |
 | Python | identifiable corpora, leak-free split, held-out evaluation, corrected beam search, baselines | `python3 -m unittest discover -s research-ai/tests -t research-ai` |
 | Studio and archive | page connected to the server, every result labelled with the engine that computed it, reproducible archive | `python3 studio/server.py --self-test --require-rust-eval` |
@@ -77,7 +77,7 @@ Details of the folders are in [docs/DRIVE_VAULT.md](docs/DRIVE_VAULT.md).
 - Keep the machine idle during the whole publication run. The load is checked before the build and before the benchmarks, not during them.
 - Times of different runs must not be divided by each other. The withdrawn speed factors arose in this way.
 - `reproduce_paper.sh --update` without `--skip-verify` runs all tests first. The comparison of texts and ledger comes last, after the replacement.
-- `bench_physics` and the other C++ benchmarks write to `benchmarks/results` if no path is given. Always give a path.
+- The Rust and C++ benchmark programs save their measurements only to a path given on the command line.
 
 **Models**
 - The folder `runs/l4_implicate_v1` contains model **v0**.
