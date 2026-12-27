@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-Review and repair of `v0.7.0-alpha`, 26 and 27 December 2026 (commits after `20a6c0b`). The review tested every published statement against the code. Many did not hold; they are listed under [Withdrawn and corrected statements](#withdrawn-and-corrected-statements) with numbers W1 to W28, and the older entries below refer to these numbers.
+Review and repair of `v0.7.0-alpha`, 26 and 27 December 2026 (commits after `20a6c0b`). The review tested every published statement against the code. Many did not hold; they are listed under [Withdrawn and corrected statements](#withdrawn-and-corrected-statements) with numbers W1 to W30, and the older entries below refer to these numbers.
 
 The files in `benchmarks/results` still hold the values of v0.7.0 until `scripts/reproduce_paper.sh --with-models --update` has run on an idle machine. Numbers with a ledger entry in this section come from a complete regeneration with the present code; times and rates will change in the final run.
 
@@ -110,7 +110,7 @@ The left column describes what earlier versions of the README, the paper, the ro
 | W1 | No curve missed on 1,000 implicit curves; plots are certified | Intervals were not rounded outward and lost zeros. The test did not compare with known zeros. | Of <!--claim curves.zeros-->41,320<!--/claim--> exactly verified zeros on 1,000 curves, <!--claim curves.zeros_missed.interval-->0<!--/claim--> lie in a tile labelled free of zeros. This is a finite test. The label is conditional on IEEE rounding and a sampled bound for library functions. |
 | W2 | Affine arithmetic saves a third of the interval evaluations | The figure came from four hand-picked curves. On 1,000 curves the old plotter did more work. | The combined plotter visits <!--claim affine.curves.tile_reduction-->15.1%<!--/claim--> fewer tiles and leaves <!--claim affine.curves.cell_reduction-->18.7%<!--/claim--> fewer undecided cells, but needs <!--claim affine.curves.extra-->301,226<!--/claim--> additional affine evaluations, so the total rises. |
 | W3 | Simplification uses an e-graph; the Rust search uses all 28 proved rules; certificates cover its output | It was a breadth-first search. Six of the 28 rules did not exist in Rust. The old checker accepted integer polynomials only. | Since this version all three hold. <!--claim egraph.random.lean_accepted-->180 of 180<!--/claim--> certificates of random expressions are accepted. They state equality in exact arithmetic, not for floating-point evaluation. |
-| W4 | The proofs are constructive and use no axioms; CI enforces the absence of `sorry` | Most theorems use `Classical.choice`. CI searched the source text only and never looked at axioms. | The theorems use only the standard axioms `propext`, `Classical.choice` and `Quot.sound` (`scripts/verify_lean.sh`). |
+| W4 | The proofs are constructive and use no axioms; CI enforces the absence of `sorry` | Most theorems use `Classical.choice`. The CI check let `sorry` in some places, `sorryAx` and additional axioms pass. | The theorems use only the standard axioms `propext`, `Classical.choice` and `Quot.sound` (`scripts/verify_lean.sh`). |
 | W5 | The tape reuses registers like a compiler | It has one register per instruction. | The tape shares common subexpressions and has at most 65,536 registers. |
 | W6 | The interval shader is verified | The test ran a copy written in Rust, not the shader. | The emitted source passes an interpreter with the error bounds of the specification. It has not run on a GPU. |
 | W7 | Export of about 20,000 records per second, 10M records in minutes, tokens checked against Python | The exporter repeated targets and wrote no curve points. No program in the repository produced the parity figures. | The present exporter writes unique targets with points and images; <!--claim export.sharded.tokenizer-->100,000 of 100,000<!--/claim--> records have the token ids of the Python tokenizer. The rate gate is not met. |
@@ -133,8 +133,10 @@ The left column describes what earlier versions of the README, the paper, the ro
 | W24 | The Studio runs on the native engines; its plotter is certified; the sketch endpoint reaches R^2 = 1 | The page never called the server. The plotter is JavaScript. The sketch was generated from the template that was fitted. | Lean checks certificates and Rust evaluates expressions on request. Sketches are decoded by a model only if one is given. |
 | W25 | The archive needs nothing else and no Python | The Studio server needs Python 3.10, and `cartesian-cli` needed the source tree. | The second point is repaired; the first remains. |
 | W26 | One command reproduces the paper | The script ran the programs but compared none of their values with the published ones. The published size of the 50,000-record export did not reproduce even with the original code. | The script now compares. Results that need a GPU or the released weights are listed as not reproduced. |
-| W27 | Bibliography complete and correct | Five entries named real papers with wrong authors or titles, and some papers were described wrongly. | The bibliography is being corrected; every entry has to be compared with its original before submission. |
+| W27 | Bibliography complete and correct | Five entries named real papers with wrong authors or titles, and some papers were described wrongly. | The five entries were replaced. Every reference has to be compared with its original before submission. |
 | W28 | Grammar masking raises validity from 0.05% to 100% | The comparison used random logits without any model. | Validity of <!--claim grammar.masked_valid-->100%<!--/claim--> is a property of the mask and says nothing about a model. |
+| W29 | v2 improves on v1 | Only the validation loss is lower, and it was measured on another corpus. On the common refinement test v2 is worse. | Structures right: <!--claim refit.v1_200k.skeleton_match_pct-->96.9%<!--/claim--> for v1 and <!--claim refit.v2_300k.skeleton_match_pct-->92.2%<!--/claim--> for v2; close fits <!--claim refit.v1_200k.close_fit_after-->58 of 64<!--/claim--> and <!--claim refit.v2_300k.close_fit_after-->52 of 64<!--/claim-->. Not held out. |
+| W30 | Yoshida-4 drifts 40 times less than RK4 | True at the largest step tested only. | At a step of 0.04 the largest energy error is <!--claim pendulum.rk4_over_yoshida4.dt004-->40<!--/claim--> times smaller; at 0.005 that of RK4 is smaller by a factor of <!--claim pendulum.yoshida4_over_rk4.dt0005-->1.4<!--/claim--> over the tested time. The error of RK4 grows with time, that of Yoshida-4 stays bounded. |
 
 ---
 
@@ -211,7 +213,7 @@ Fourth alpha milestone completing Wave 12 (`#49`–`#51`) and Paper v5: Lean 4 `
 
 ## [0.3.0-alpha] — 2026-12-25
 
-> Correction of 27 December 2026. This entry is kept as a record. Statements in it are withdrawn or corrected by W4 (proofs), W6 (interval shader), W10 (rotations and slices), W14 and W16 (cache factor, parity), W17 (held-out evaluation), W20 and W21 (constant refinement). See [Withdrawn and corrected statements](#withdrawn-and-corrected-statements). Numbers in this entry describe the programs of that date.
+> Correction of 27 December 2026. This entry is kept as a record. Statements in it are withdrawn or corrected by W4 (proofs), W6 (interval shader), W10 (rotations and slices), W14 and W16 (cache factor, parity), W17 (held-out evaluation), W20 and W21 (constant refinement), W29 (v2 against v1). See [Withdrawn and corrected statements](#withdrawn-and-corrected-statements). Numbers in this entry describe the programs of that date.
 
 Third alpha milestone spanning Waves 7–11 (`#40`–`#48`): completed 3-point controlled 35.28M-parameter NVIDIA L4 scaling (`v0` 20k $\to$ `v1` 200k $\to$ `v2` 300k task-disambiguated), Neural+LM constant refinement ablations, native C++23 KV-cache (stated a factor, W14), Lean 4 `Axioma/Relativity.lean` (0 `sorry`s), 4D Ana–Kata polytope slicing, 2D Heat/Gray–Scott PDEs, branch-free interval WGSL codegen, `<TASK:SYMBOLIC_DIFF>` task disambiguation, and Paper v4 (6 figures, 8 empirical tables).
 
@@ -248,7 +250,7 @@ Second alpha milestone adding 2D TMz Maxwell Yee-FDTD electromagnetism, rotating
 
 ## [0.1.0-alpha] — 2026-12-24
 
-> Correction of 27 December 2026. This entry is kept as a record. Statements in it are withdrawn or corrected by W3 (e-graph), W4 (proofs), W12 (chaos), W16 (parity), W20 (regression problems), W28 (grammar mask). See [Withdrawn and corrected statements](#withdrawn-and-corrected-statements). Numbers in this entry describe the programs of that date.
+> Correction of 27 December 2026. This entry is kept as a record. Statements in it are withdrawn or corrected by W3 (e-graph), W4 (proofs), W12 (chaos), W16 (parity), W20 (regression problems), W28 (grammar mask), W30 (RK4 comparison). See [Withdrawn and corrected statements](#withdrawn-and-corrected-statements). Numbers in this entry describe the programs of that date.
 
 Initial alpha release spanning **Genesis (`716ab06`) + Waves 1–5** across all six engines (`Abscissa`, `Ordinate`, `Applicate`, `Spissitude`, `Axioma`, `Implicate`), with 4/4 passing polyglot CI (`cpp23-physics`, `lean4-axioma`, `rust-polyglot`, `python-implicate`), zero `sorry`s in Lean 4, and reproducible empirical benchmark artifacts.
 

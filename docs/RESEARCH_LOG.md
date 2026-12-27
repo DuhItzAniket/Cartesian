@@ -1,20 +1,24 @@
-# Project Cartesian — Chronological Scientific Research Log
+# Research log
+
+Dated record of the questions, methods, results and decisions of Project Cartesian. Entries 001 to 017 were written during the development up to `v0.7.0-alpha`. The review of 26 and 27 December 2026 (entries 018 to 034) showed that many of their statements do not hold. Such statements are marked in place with "withdrawn" or "corrected" and a number, W1 to W30, that refers to the table [Withdrawn and corrected statements](../CHANGELOG.md#withdrawn-and-corrected-statements) in the changelog. Withdrawn numbers are not repeated.
+
+Marked numbers in the new entries come from the ledger `benchmarks/claims.json`.
 
 > **Repository:** `DuhItzAniket/Cartesian` (Git SHA-256 object format)
 > **Google Drive Vault:** `MyDrive/Cartesian/` (Folder ID: `1ZOnzgUAOw-AEErVlasBLVEhR6a5zNPS-`)
-> **Architecture:** 6-Axis Polyglot Engine Mesh — Rust (`Abscissa`, `Ordinate`), C++23 (`Applicate`, `Spissitude`, `implicate-rt`), Lean 4.37.1 (`Axioma`), PyTorch Colab $\to$ Native `.ctsn` (`Implicate`)
+> **Components:** Rust (`Abscissa`, `Ordinate`), C++23 (`Applicate`, `Spissitude`, `implicate-rt`), Lean 4.37.1 (`Axioma`), PyTorch and native `.ctsn` runtime (`Implicate`)
 
 ---
 
-## 1. Chronological Milestone & Commit Log
+## 1. Entries
 
 ### Entry 001 — Polyglot Genesis & Zero-Copy ABI Foundation (Phase 0 / Phase 1 Core)
 - **Date:** 2026-12-24
 - **Commit:** `716ab06` (`main` genesis)
 - **Summary:**
   - Established the 6-Axis workspace uniting Rust (`engines/abscissa`, `engines/ordinate`, `engines/cartesian-cli`), C++23 (`engines/applicate`, `engines/spissitude`), Lean 4 (`engines/axioma`, toolchain `leanprover/lean4:v4.37.1`), and Python (`research-ai/`).
-  - Locked the zero-copy 16-byte `#[repr(C)]` SSA Register Tape ABI (`CartesianOpCode`, `CartesianInstr`, `CartesianTapeView`) with compile-time layout assertions in Rust (`ffi_abi.rs`) and C++23 (`abi.hpp`).
-  - Delivered core symbolic Pratt parser, differentiation, automatic Euler–Lagrange derivation, interval-tightening E-graph CAS with rewrite certificate emission, interval quadtree plotter (`certified_plot_2d`), bidirectional Levenberg–Marquardt direct manipulation (`solve_direct_manipulation`), C++23 Yoshida-4 symplectic integrator, 4D $SO(4)$/Lorentz primitives, and Lean 4 `axioma-check` certificate replayer.
+  - Fixed the zero-copy 16-byte `#[repr(C)]` SSA tape ABI (`CartesianOpCode`, `CartesianInstr`, `CartesianTapeView`) with compile-time layout assertions in Rust (`ffi_abi.rs`) and C++23 (`abi.hpp`).
+  - Delivered core symbolic Pratt parser, differentiation, automatic Euler–Lagrange derivation, simplifier with rewrite certificates (stated as an e-graph, corrected, W3), interval quadtree plotter (`certified_plot_2d`), bidirectional Levenberg–Marquardt direct manipulation (`solve_direct_manipulation`), C++23 Yoshida-4 symplectic integrator, 4D $SO(4)$/Lorentz primitives, and Lean 4 `axioma-check` certificate replayer.
   - Verified end-to-end 5-axis native loop via `./scripts/verify_all.sh` and `cartesian-cli` (100,000 Yoshida-4 steps driven zero-copy from Rust-compiled SSA tapes + Lean 4 kernel certificate replay).
 
 ### Entry 002 — Master Roadmap, Structured Manifest & 4-Language GitHub Actions CI (PR #19)
@@ -23,7 +27,7 @@
 - **CI Verification:** PR run `51645030490` (4/4 PASS), `main` push run `51647379045` (4/4 PASS)
 - **Summary:**
   - Authored 5-Stage, 9-Phase `ROADMAP.md` and validated `docs/roadmap_manifest.json` (`16` labels, `8` milestones `M0`–`M7`, `18` issues `#1`–`#18`).
-  - Deployed `.github/workflows/ci.yml` enforcing `cpp23-physics`, `lean4-axioma` (including comment-aware zero-`sorry` gate), `rust-polyglot`, and `python-implicate` on every push and PR using native `git init --object-format=sha256` checkout.
+  - Deployed `.github/workflows/ci.yml` enforcing `cpp23-physics`, `lean4-axioma` (including a check for `sorry`; incomplete, W4), `rust-polyglot`, and `python-implicate` on every push and PR using native `git init --object-format=sha256` checkout.
   - Closed Issues `#1`, `#2`, `#4` as Done.
 
 ### Entry 003 — Symplectic 2D Wave/Klein–Gordon PDE, Schwarzschild GR Geodesics & Lean 4 Symmetry Theorems (PR #20)
@@ -36,8 +40,8 @@
     - Standing-mode discrete dispersion error $\le 1.2 \times 10^{-13}$ (continuum relative dispersion error $1.1 \times 10^{-3}$).
     - Nonlinear $\phi^4$ Klein–Gordon bounded symplectic physical energy drift $4.5 \times 10^{-4}$; strict CFL violation rejection verified.
   - `engines/spissitude/include/cartesian/gr_geodesic.hpp` + `test_spissitude.cpp`: Exact RK4 equatorial Schwarzschild geodesic integrator (`spissitude_relativity_suite`).
-    - Circular timelike orbit ($r = 10M$); weak-field perihelion precession ($r_p = 200M, r_a = 300M$, $1.9\%$ vs. Einstein weak-field leading-order approximation) and strong-field precession ($r_p = 14M, r_a = 28M$).
-    - Photon sphere null orbit ($r = 1.5 r_s = 3M$, 4-velocity norm drift $1.3 \times 10^{-15}$); light bending at $b = 80M$ ($0.17\%$ vs. 2PN expansion, norm drift $9.2 \times 10^{-14}$); sharp capture/escape bifurcation at $b_{\text{crit}} = 3\sqrt{3} M$.
+    - Circular timelike orbit ($r = 10M$); weak-field perihelion precession ($r_p = 200M, r_a = 300M$, $1.9\%$ from the leading-order formula, which is the error of the formula, W11) and strong-field precession ($r_p = 14M, r_a = 28M$).
+    - Photon sphere null orbit ($r = 1.5 r_s = 3M$, 4-velocity norm drift $1.3 \times 10^{-15}$); light bending at $b = 80M$ ($0.17\%$ from the 2PN expansion, the error of the expansion, W11, norm drift $9.2 \times 10^{-14}$); sharp capture/escape bifurcation at $b_{\text{crit}} = 3\sqrt{3} M$.
   - `engines/axioma/Axioma/Physics.lean`: Extended with zero-`sorry` Lean 4.37.1 proofs for discrete Liouville symplectic 2-form preservation, $n$-step involution-conjugated time-reversal return, and 2D/4D Euclidean & Minkowski $P, T, PT$ ($\mathbb{Z}_2 \times \mathbb{Z}_2$) invariance.
 
 ### Entry 004 — Synthetic Data Factory, Resumable Trainer, Colab Notebook & Interactive Browser Studio (PR #21)
@@ -48,7 +52,7 @@
   - `research-ai/cartesian_ai/data_factory.py`: Deterministic pure-Python (+ optional NumPy) generator for `explicit_1d`, `implicit_2d`, and `symbolic_diff` writing sharded `.jsonl.gz` + SHA-256 `manifest.json` (`--smoke-test`: 100/100 verified, 100.0% syntax validity).
   - `research-ai/cartesian_ai/train.py`: Tabula rasa (`pretrained_weights: null`) PyTorch trainer with AdamW + cosine warmup + AMP + atomic 15-minute resumable Drive checkpointing (`latest.pt`, `best.pt`, `run_state.json`) and grammar-constrained greedy/beam evaluation (100.0% syntax validity).
   - `research-ai/notebooks/01_train_implicate_nano.ipynb`: Synced to Google Drive `/Cartesian/notebooks/` (**File ID:** `1h7hYNTvfFtbe3TMBi-uHSgrwHOrhwini`).
-  - `studio/{index.html, styles.css, app.js}`: Zero-dependency interactive Studio with certified interval quadtree implicit plotter (`(x^2+y^2-9)^2=0`, `sin(x*y)=0`, `x^2+y^2=0`), live Grab-and-Bend LM curve fitting, and symplectic Störmer–Verlet vs. Explicit Euler nonlinear pendulum simulator.
+  - `studio/{index.html, styles.css, app.js}`: Zero-dependency interactive Studio with an interval plotter in JavaScript (stated as certified, withdrawn, W24;  `(x^2+y^2-9)^2=0`, `sin(x*y)=0`, `x^2+y^2=0`), live Grab-and-Bend LM curve fitting, and symplectic Störmer–Verlet vs. Explicit Euler nonlinear pendulum simulator.
 
 ### Entry 005 — Wave 2B: Empirical Benchmarks, Chaos/Lyapunov, Native C++23 Runtime `.ctsn`, Lean 4 Interval Multiplication, ADRs & Manuscript (PRs #22–#25)
 - **Date:** 2026-12-24
@@ -85,7 +89,7 @@
   - PR #37 (`feat/l4-telemetry-and-studio-lab5`) $\to$ squash SHA `e170e424d1bcc8545a319e1d9a34313952bd5c0ad047fc8c75fb43fe7dedc0f2` (CI run `51662146213`)
   - PR #38 (`feat/complex-bench-and-fig5`) $\to$ squash SHA `641c15198ac00f73c46b02e5119219c330e826fad394e1502099b735ed1ddbd4` (CI run `51662521222`)
   - PR #39 (`docs/paper-v3-l4-and-wave6`) $\to$ squash SHA `7a9057d89f70ef01d922329185d95bde9492c2c2ac2ca51d050506729d8a7ae3` (CI run `51663573007`)
-  - Combined `main` push CI at `7a9057d`: Run **`51663776212` — 4/4 SUCCESS** (32/32 Lean 4 Lake jobs, 0 `sorry`s, 24/24 Rust tests, 3/3 CTest suites, 5/5 SVGs).
+  - Combined `main` push CI at `7a9057d`: Run **`51663776212` — 4/4 SUCCESS** (0 `sorry`s, 24/24 Rust tests, 3/3 CTest suites, 5/5 SVGs).
 
 ### Entry 009 — Wave 7 & Hotfix: Completed 20,000-Step L4 Run, Regularized 200k Scaling Pipeline & External Path Fix (PRs #40–#41)
 - **Date:** 2026-12-24
@@ -93,70 +97,226 @@
   - PR #40 (`feat/l4-20k-results-and-v1-scaling`) $\to$ squash SHA `520d67a552bea6f3f5f67f16696bc76a72f9a6425a5f11cae77acc9f1b4a19d2` (PR CI `51675764779`, `main` push CI `51675980501` — 4/4 SUCCESS); `04_l4_v1_scale_200k.ipynb` uploaded to Drive ID `1LkSIJehNwfpSk_pjwLkr845Ty3zycvFg`.
   - PR #41 (`fix/eval-closed-loop-external-path`) $\to$ squash SHA `510a22b45e26b8cc7642484deaabae809f5c679dba74ec83511a953a2d5f6542` (CI `51705817151` — 4/4 PASS): safe external Drive path handling in `eval_closed_loop.py` and `enable_nested_tensor=False` in `model_spec.py`.
 
-### Entry 010 — Wave 8: 40-Checkpoint L4 Curve, Cell 5 Held-Out Beam Evaluation & Cell 6 Native 35.28M-Param `.ctsn` C++23 Runtime Verification (PR #42)
+### Entry 010 — Wave 8: 40-Checkpoint L4 Curve, Cell 5 Beam Evaluation & Cell 6 Native 35.28M-Param `.ctsn` C++23 Runtime Verification (PR #42)
 - **Date:** 2026-12-25
 - **PR / Commit:** PR #42 (`feat/l4-eval-native-ctsn-and-40pt-curve`) $\to$ squash SHA `25ba0413700fc9e5b6646f54d4705d0c8512e74819a18a4a478b74fd5342d93d` (PR CI `51709287238`, `main` push CI `51709465454` — 4/4 SUCCESS).
-- **Summary:** Upgraded `l4_training_snapshot.json` to all 40 real L4 checkpoints (`35,275,776` params), integrated Cell 5 held-out beam eval (`l4_eval_report.json`: 100.0% valid, 56.39% token overlap) and Cell 6 native C++23 `.ctsn` verification (`l4_native_rt_report.json`: 265 tensors, 135.01 MB, `valid_ast=1`, 12 tokens, `214.73 ms/tok`).
+- **Summary:** Upgraded `l4_training_snapshot.json` to all 40 real L4 checkpoints (`35,275,776` params), integrated Cell 5 beam evaluation (`l4_eval_report.json`: 100.0% valid, 56.39% token overlap; stated as held out, withdrawn, W17) and Cell 6 native C++23 `.ctsn` verification (`l4_native_rt_report.json`: 265 tensors, 135.01 MB, `valid_ast=1`, 12 tokens, `214.73 ms/tok`, without the image encoder, W16).
 
 ### Entry 011 — Wave 9: Controlled 200k Regularized NVIDIA L4 Scaling Experiment (`l4_implicate_v1_200k`) & Native `cartesia_v1_l4.ctsn` Verification (PR #43)
 - **Date:** 2026-12-25
 - **PR / Commit:** PR #43 (`feat/l4-v1-200k-scaling-results`) $\to$ squash SHA `3626e16118d9f70e9f588396f9cb433db077a3420906f08df5d2e299897b6970` (PR CI `51740996230`, `main` push CI `51741184169` — 4/4 SUCCESS).
 
-### Entry 012 — Wave 10 (`v0.3.0-alpha`): Lean 4 `Relativity.lean`, 4D Ana–Kata Slicer, 2D Heat/Gray–Scott RD, Branch-Free Interval WGSL, 10.07× Bit-Exact C++23 KV-Cache, Real Neural+LM Ablation & Paper v4 (PRs #44–#46)
+### Entry 012 — Wave 10 (`v0.3.0-alpha`): Lean 4 `Relativity.lean`, 4D Ana–Kata Slicer, 2D Heat/Gray–Scott RD, Branch-Free Interval WGSL, C++23 KV-Cache, Neural+LM Ablation & Paper v4 (PRs #44–#46)
 - **Date:** 2026-12-25
 - **PRs / Commits (all 4/4 CI PASS before merge):**
-  - PR #44 (`feat/wave10a-relativity-polytope4d-pde-wgsl`) $\to$ squash SHA `71eb174b28ac46bb46e0d59fc1176ef9400eb9016f827010fdbb1a7e99f8e496` (CI `51744491427`): `Axioma/Relativity.lean` (13 theorems, 35/35 Lake jobs, 0 `sorry`s), `polytope4d.hpp` (4D Tesseract/16-Cell Ana–Kata $\chi=2$ slicer), `pde_rd2d.hpp` (2D Heat $O(\Delta x^2)$ order `2.0018`, Gray–Scott RD `148.0 M cell-ups/s`), `tape.rs` (`emit_wgsl_interval`, 26/26 Rust tests), `wave10_physics_geometry_bench.json`.
-  - PR #45 (`feat/wave10b-kvcache-neural-lm-v2-disambig`) $\to$ squash SHA `70deef3d654e3511cbfd7da4bb7390ae2110707bd6290629fcfae79eee0c1985` (PR CI `51744493079`, `main` push CI `51744741856` — 4/4 SUCCESS): C++23 `implicate-rt` Decoder KV-Cache + Encoder Cross-Attention Cache (`10.07×` bit-exact speedup on 35.28M `cartesia_v1_l4.ctsn`, `max_abs_logit_diff=0.0`, `40.39 ms/tok`), `eval_neural_plus_lm.py` + `l4_v1_neural_lm_ablation.json` (`96.88%` skeleton match, `1,927×` median RMSE reduction to `3.0e-6`, `90.62%` high-precision), `<TASK:SYMBOLIC_DIFF>` disambiguation (`vocab_size=292` preserved), `implicate_v2_l4_disambiguated.yaml`, and `05_l4_v2_disambiguated_300k.ipynb` (Drive ID `1tmrpXxj6FKZPDUN43thMw401FxC8G-wN`).
+  - PR #44 (`feat/wave10a-relativity-polytope4d-pde-wgsl`) $\to$ squash SHA `71eb174b28ac46bb46e0d59fc1176ef9400eb9016f827010fdbb1a7e99f8e496` (CI `51744491427`): `Axioma/Relativity.lean` (13 theorems, 0 `sorry`s), `polytope4d.hpp` (4D Tesseract/16-Cell slicer; stated $\chi=2$ for every slice, corrected, W10), `pde_rd2d.hpp` (2D Heat $O(\Delta x^2)$ order `2.0018`, Gray–Scott RD `148.0 M cell-ups/s`), `tape.rs` (`emit_wgsl_interval`, 26/26 Rust tests), `wave10_physics_geometry_bench.json`.
+  - PR #45 (`feat/wave10b-kvcache-neural-lm-v2-disambig`) $\to$ squash SHA `70deef3d654e3511cbfd7da4bb7390ae2110707bd6290629fcfae79eee0c1985` (PR CI `51744493079`, `main` push CI `51744741856` — 4/4 SUCCESS): C++23 `implicate-rt` Decoder KV-Cache + Encoder Cross-Attention Cache (35.28M `cartesia_v1_l4.ctsn`; stated a factor and bit-exactness, corrected, W14 and W16), `eval_neural_plus_lm.py` + `l4_v1_neural_lm_ablation.json` (`96.88%` skeleton match, `90.62%` close fits, mostly on training records, W17; stated a factor of error reduction, withdrawn, W21), `<TASK:SYMBOLIC_DIFF>` disambiguation (`vocab_size=292` preserved), `implicate_v2_l4_disambiguated.yaml`, and `05_l4_v2_disambiguated_300k.ipynb` (Drive ID `1tmrpXxj6FKZPDUN43thMw401FxC8G-wN`).
   - PR #46 (`docs/wave10c-fig6-paper-v4-v030-alpha`) $\to$ squash SHA `a37a56df44aeb864dcda7a268f1621256f391c7247eabff36ad652499ff17e20` (PR CI `51746608774`, `main` push CI `51746824864` — 4/4 SUCCESS): Figure 6, Paper v4 (8 tables, 6 SVGs), `v0.3.0-alpha` release docs.
   - PR #47 (`fix/pde-data-rejection-sampling`) $\to$ squash SHA `ba8e499b9c63ac3f898f974d16a76ad4632c7025254f2fa54170166d97a24850` (CI `51751132413` — 4/4 PASS): 32-attempt rejection-sampling retry loop in `pde_data.py` + Cell 3 log surfacing in `05_l4_v2_disambiguated_300k.ipynb`.
 
-### Entry 013 — Wave 11: Completed 300k Task-Disambiguated L4 `v2` Run (`l4_implicate_v2_300k`), 10.61× KV-Cache & `<EOS>` Boundary Fix (PR #48)
+### Entry 013 — Wave 11: Completed 300k Task-Disambiguated L4 `v2` Run (`l4_implicate_v2_300k`), KV-Cache & `<EOS>` Boundary Fix (PR #48)
 - **Date:** 2026-12-25
 - **PR / Commit:** PR #48 (`feat/l4-v2-300k-disambiguated-and-eos-budget-fix`) $\to$ squash SHA `9a203b37ba0ba943751fe723bf6711df3c24c973adc4c42fa6481529239dfd0b` (PR CI `51780839170`, `main` push CI `51781015301` — 4/4 SUCCESS).
 
-### Entry 014 — Wave 12 (`v0.4.0-alpha`): Lean 4 `Symplectic.lean` & 28 Rules, Rust Affine Arithmetic, 2D Incompressible Navier–Stokes, 23.37× INT8 KV-Cache & Native Beam Search, `MiniF2F-Cartesian` Prover, 6-Lab Studio & Paper v5 (PRs #49–#51)
+### Entry 014 — Wave 12 (`v0.4.0-alpha`): Lean 4 `Symplectic.lean` & 28 Rules, Rust Affine Arithmetic, 2D Incompressible Navier–Stokes, INT8 KV-Cache & Native Beam Search, Certificate Replay, 6-Lab Studio & Paper v5 (PRs #49–#51)
 - **Date:** 2026-12-25
 - **PRs / Commits (all 4/4 CI PASS before merge):**
-  - PR #49 (`feat/wave12a-symplectic-proofs-affine-ns2d`) $\to$ squash SHA `d728d8831b0dbfc46e457c0a525b61d5d5c04cdee3f19105dc25db771f675a8f` (CI `51783797962`): `Axioma/Symplectic.lean` (16 theorems, 38/38 Lake jobs, 0 `sorry`s), `RewriteRules.lean` (22 → 28 verified rules), Rust `abscissa/src/affine.rs` + `ordinate::certified_plot_2d_affine` (`-56.11%` width, `-35.32%` quadtree evals, 29/29 Rust tests), C++23 `pde_ns2d.hpp` (2D Taylor–Green Navier–Stokes `p = 1.9970`, `div ≤ 1.05e-15`), `wave12_affine_ns2d_bench.json`.
-  - PR #50 (`feat/wave12b-int8-beam-studio6-prover`) $\to$ squash SHA `640517125f22aafaea8e27fa7b7355c11b6f3816df0870ba1c12fdeb7b817328` (PR CI `51783808712`, `main` push CI `51784026621` — 4/4 SUCCESS): Per-row symmetric INT8 KV-Cache (`3.92×` RAM, `23.37×` vs uncached, `17.59 ms/tok`, `cos = 0.999985`) & native C++23 `B=3` beam search (`653.36 ms`, `3.38×`), `lean_prover_bench.py` (`MiniF2F-Cartesian` `41.67% → 91.67%` `pass@8`, `100.0%` Lean soundness), 6-Lab + Sketch Pad Studio (105/105 DOM IDs), `wave12_implicate_rt_prover_bench.json`.
+  - PR #49 (`feat/wave12a-symplectic-proofs-affine-ns2d`) $\to$ squash SHA `d728d8831b0dbfc46e457c0a525b61d5d5c04cdee3f19105dc25db771f675a8f` (CI `51783797962`): `Axioma/Symplectic.lean` (16 theorems, 0 `sorry`s), `RewriteRules.lean` (22 → 28 verified rules, six of them missing in Rust, W3), Rust `abscissa/src/affine.rs` + `ordinate::certified_plot_2d_affine` (`-56.11%` width on six expressions, `-35.32%` evaluations on four curves, W2), C++23 `pde_ns2d.hpp` (2D Taylor–Green Navier–Stokes `p = 1.9970`, `div ≤ 1.05e-15`), `wave12_affine_ns2d_bench.json`.
+  - PR #50 (`feat/wave12b-int8-beam-studio6-prover`) $\to$ squash SHA `640517125f22aafaea8e27fa7b7355c11b6f3816df0870ba1c12fdeb7b817328` (PR CI `51783808712`, `main` push CI `51784026621` — 4/4 SUCCESS): Per-row symmetric INT8 KV-Cache (stated speed and memory factors, withdrawn, W14 and W15) & native C++23 `B=3` beam search (`653.36 ms`), `lean_prover_bench.py` (24 statements with hand-written proofs; stated as a prover benchmark with pass rates, withdrawn, W22), 6-Lab + Sketch Pad Studio (105/105 DOM IDs), `wave12_implicate_rt_prover_bench.json`.
   - PR #51 (`docs/wave12c-fig7-paper-v5-v040-alpha`) $\to$ squash SHA `6c3a3dbfb0202194c0b4d88adc68f5552a6ecb43abf1ba543808aebe0325dfd1` (PR CI `51786114851`, `main` push CI `51786314057` — 4/4 SUCCESS): Figure 7, Paper v5, `./scripts/reproduce_paper.sh`, `v0.4.0-alpha`, 10 completed issues closed.
 
-### Entry 015 — Wave 13 (`v0.5.0-alpha`): 46.29M Physics Colab, Implicit-1K, PDEBench-OOD, AI Feynman-30, Rust 19k/s Exporter, Lean Proof Factory, Unified Studio Server & Compiled 20-Page Paper v6 PDF (PRs #52–#55)
+### Entry 015 — Wave 13 (`v0.5.0-alpha`): 46.29M Physics Colab, Implicit-1K, Solver Sweep, AI Feynman-30, Rust Exporter, Lean Proof Factory, Unified Studio Server & Compiled 20-Page Paper v6 PDF (PRs #52–#55)
 - **Date:** 2026-12-25
 - **PRs / Commits (all 4/4 CI PASS before merge; Milestones M0–M4 CLOSED):**
   - PR #52 (`feat/implicate-physics-45m-colab`) $\to$ squash SHA `61c6be19a4207b47b3eafd3bafe0540c4a08ae0d1c8afc7b50c6398e44b51c67` (CI `51824844295`): `implicate_v1_physics_45m.yaml` (**46,286,336** params) and `06_l4_implicate_physics_45m.ipynb` (Drive `1S9urZi9VUvpVNYZ9_ToztlMUBFhbODzs`).
-  - PR #53 (`feat/wave13a-implicit1k-pdebench-rust-exporter`) $\to$ squash SHA `95a847172745d8ee15b859575ce905de9dbad1045ecc03c86f5866d7743b2e46` (CI `51826146078`): `bench_implicit1k.rs` (1,000 curves, 0 missed, 8,467 curves/s IA, -43.00% correlated boundary cells), `cartesian-cli export-dataset` (19,069.61 samples/s, 30/30 Rust tests), `bench_pdebench_ood.cpp` (24 regimes, Heat2D `1,024.28 M/s`, NS2D `Re 5..200`, Maxwell `1.02e-14`), `wave13_community_benchmarks.json`.
-  - PR #54 (`feat/wave13b-feynman-lean-factory-studio-server`) $\to$ squash SHA `5e04e89bd17131583bfe78c3f936efce1a4ea40b474c430084b3bf59ec30baa9` (PR CI `51826155812`, `main` push CI `51826360836` — 4/4 SUCCESS): `feynman_bench.py` (AI Feynman-30: `30/30` clean `R²=1.0` & `30/30` 1%-noisy `R²=0.999991`), `lean_proof_factory.py` (`100/100` live-verified at `112.09 proofs/s`), `studio/server.py` (4/4 REST endpoints HTTP 200 in `2.74–25.47 ms`), `wave13_feynman_prover_workstation.json`.
+  - PR #53 (`feat/wave13a-implicit1k-pdebench-rust-exporter`) $\to$ squash SHA `95a847172745d8ee15b859575ce905de9dbad1045ecc03c86f5866d7743b2e46` (CI `51826146078`): `bench_implicit1k.rs` (1,000 curves; stated that none was missed, withdrawn, W1; -43.00% undecided cells on the correlated family, W2), `cartesian-cli export-dataset` (stated a rate, withdrawn, W7), `bench_pdebench_ood.cpp` (24 solver settings, no PDEBench data, W9, Heat2D `1,024.28 M/s`, NS2D `Re 5..200`, Maxwell `1.02e-14`), `wave13_community_benchmarks.json`.
+  - PR #54 (`feat/wave13b-feynman-lean-factory-studio-server`) $\to$ squash SHA `5e04e89bd17131583bfe78c3f936efce1a4ea40b474c430084b3bf59ec30baa9` (PR CI `51826155812`, `main` push CI `51826360836` — 4/4 SUCCESS): `feynman_bench.py` (`30/30` clean and `30/30` with 1% noise, constants refined from the known structure, W20), `lean_proof_factory.py` (`100/100` rewrite chains; stated a rate, withdrawn, W23), `studio/server.py` (4 REST endpoints, W24), `wave13_feynman_prover_workstation.json`.
   - PR #55 (`docs/wave13c-fig8-paper-v6-pdf-v050-alpha`) $\to$ squash SHA `8103da399a2673965d4b3e1c4919deac5d12e5f43a730184eb8373afac3623e0` (PR CI `51828475937`, `main` push CI `51828941496` — 4/4 SUCCESS): Figure 8, Paper v6, `paper/build_pdf.sh`, 20-page `cartesian_paper.pdf` + `cartesian_arxiv_v050.tar.gz`, `v0.5.0-alpha`.
 
-### Entry 016 — Wave 14 (`v0.6.0-alpha`): Completed Phase 6 46.29M Physics & Multi-Task Discovery L4 Run (`l4_implicate_physics_45m`), 20.28× INT8 C++23 Runtime & Paper v0.6.0 PDF (PR #56)
+### Entry 016 — Wave 14 (`v0.6.0-alpha`): Completed Phase 6 46.29M Physics & Multi-Task Discovery L4 Run (`l4_implicate_physics_45m`), INT8 C++23 Runtime & Paper v0.6.0 PDF (PR #56)
 - **Date:** 2026-12-25
-- **PR / Commit:** PR #56 (`feat/wave14-physics-45m-results-and-paper-v060`) $\to$ squash SHA `b4b38efd48f3fe3881733bff8f964a4fa16e77b4f4377df1329acd206fe101c4` (PR CI `51851253784`, `main` push CI `51851433390` — 4/4 SUCCESS; closed Issue `#14`).
+- **PR / Commit:** PR #56 (`feat/wave14-physics-45m-results-and-paper-v060`) $\to$ squash SHA `b4b38efd48f3fe3881733bff8f964a4fa16e77b4f4377df1329acd206fe101c4` (PR CI `51851253784`, `main` push CI `51851433390` — 4/4 SUCCESS; closed Issue `#14`, although its gates are not met, W17 to W19).
 
-### Entry 017 — Wave 15 (`v0.7.0-alpha`): 13-Theorem `Interval.lean`, Multi-Orbit GR Precession & Shapiro Delay, Rust 10-Shard 19.6k/s Exporter, 4-Thread `106 tok/s` INT8 C++23 Runtime, 64.82M Prover Prep, Standalone 2.30 MB Workstation Bundle & Paper v0.7.0 PDF (PRs #57–#59)
+### Entry 017 — Wave 15 (`v0.7.0-alpha`): 13-Theorem `Interval.lean`, Multi-Orbit GR Precession & Shapiro Delay, Rust 10-Shard Exporter, 4-Thread INT8 C++23 Runtime, 64.82M Prover Prep, 2.30 MB Workstation Bundle & Paper v0.7.0 PDF (PRs #57–#59)
 - **Date:** 2026-12-25
 - **PRs / Commits (all 4/4 CI PASS before merge; Milestones M0–M5 & M7 CLOSED):**
-  - PR #57 (`feat/wave15a-interval-proofs-gr-precession-rust-shards`) $\to$ squash SHA `0f6e3174149b7ba8740cdca643fcb123887276f267218b9baba7fad41c898553` (CI `51853508533`): `Axioma/Interval.lean` (+8 theorems = 13 total: `subbox_excludes_zero`, `sq_sound`, `abs_sound`, `min_sound`, `max_sound`, 38/38 Lake jobs, 0 `sorry`s), `gr_geodesic.hpp` + `bench_wave15_gr.cpp` (multi-orbit precession `1.92%` vs 1PN at `a=250M`, Shapiro time-delay `17.81M/14.49M/11.52M`), `cartesian-cli export-dataset --shards 10` (`100k` at `19,636.63 samples/s`, `1,000/1,000` 292-vocab Python parity, 31/31 Rust tests), `wave15_formal_gr_sharding_bench.json`.
-  - PR #58 (`feat/wave15b-mt-int8-prover65m-workstation-pkg`) $\to$ squash SHA `4d81950343a57a1456f32d034f8a68c95564166617c4a54dfc08ec4474ff33d0` (PR CI `51853507476`, `main` push CI `51853697737` — 4/4 SUCCESS): Portable `std::thread` `RowThreadPool` in `implicate-rt` (4T INT8 `226.35 ms` = `106.03 tok/s` [`43.6×`] on 35.28M & `280.16 ms` = `82.10 tok/s` [`40.1×`] on 46.29M, bit-exact `|Δlogit| = 0.0` vs 1T; `B=3` `497.97 ms` / `555.14 ms`), Phase 7 `implicate_v2_prover_65m.yaml` (`64,815,360` params) + `07_l4_implicate_v2_prover_65m.ipynb` (Drive `1W2ehrBRTSr8Y57bB2BLxT1pUQvvLAesc`), `scripts/package_workstation.sh` (`2.30 MB` standalone tarball, 17/17 SHA-256, 4/4 HTTP 200, Drive `1lwgo1lsOp1ax7tUAzAABIy6fPdi_H2ny`), `wave15_mt_int8_workstation_bench.json`.
+  - PR #57 (`feat/wave15a-interval-proofs-gr-precession-rust-shards`) $\to$ squash SHA `0f6e3174149b7ba8740cdca643fcb123887276f267218b9baba7fad41c898553` (CI `51853508533`): `Axioma/Interval.lean` (+8 theorems = 13 total: `subbox_excludes_zero`, `sq_sound`, `abs_sound`, `min_sound`, `max_sound`, 0 `sorry`s), `gr_geodesic.hpp` + `bench_wave15_gr.cpp` (multi-orbit precession, `1.92%` from the 1PN formula at `a=250M`, the error of the formula, W11, Shapiro time-delay `17.81M/14.49M/11.52M`), `cartesian-cli export-dataset --shards 10` (`100k` records; stated a rate and Python parity, withdrawn, W7), `wave15_formal_gr_sharding_bench.json`.
+  - PR #58 (`feat/wave15b-mt-int8-prover65m-workstation-pkg`) $\to$ squash SHA `4d81950343a57a1456f32d034f8a68c95564166617c4a54dfc08ec4474ff33d0` (PR CI `51853507476`, `main` push CI `51853697737` — 4/4 SUCCESS): Portable `std::thread` `RowThreadPool` in `implicate-rt` (4T INT8 `226.35 ms` on 35.28M & `280.16 ms` on 46.29M, same logits as with 1 thread; `B=3` `497.97 ms` / `555.14 ms`; stated factors and tokens per second, withdrawn, W14), Phase 7 `implicate_v2_prover_65m.yaml` (`64,815,360` params) + `07_l4_implicate_v2_prover_65m.ipynb` (Drive `1W2ehrBRTSr8Y57bB2BLxT1pUQvvLAesc`; never trained, withdrawn, W22), `scripts/package_workstation.sh` (`2.30 MB` archive; stated standalone, withdrawn, W25, Drive `1lwgo1lsOp1ax7tUAzAABIy6fPdi_H2ny`), `wave15_mt_int8_workstation_bench.json`.
   - PR #59 (`docs/wave15c-paper-v070-pdf-and-release`): Refreshed Figures 7 & 8 (`paper/figures/{fig7,fig8}.svg`), updated Paper `v0.7.0` (`paper/cartesian_paper.tex`) & `paper/build_pdf.sh`, built 20-page `cartesian_paper.pdf` (Drive `1WgdFusEoZ1ms_SDtEfHssST03NvjVYMf`, `926.4 KB`) + `cartesian_arxiv_v070.tar.gz` (Drive `18yXD43P42Fx_mRgfqUpQNWBufmsEUxuQ`, `288.8 KB`) under `/Cartesian/releases/paper_v0.7.0/` (`1ky06QN_8K-Flt39T_dJ-xkrIJycztr8x`), updated `scripts/reproduce_paper.sh`, `README.md`, `ROADMAP.md`, `paper/ARTIFACT_CHECKLIST.md`, `CHANGELOG.md` (`v0.7.0-alpha`), and this log.
+
+### Entry 018: Independent review of v0.7.0-alpha
+- **Date:** 2026-12-26
+- **Question:** Do the published statements follow from the code, and were the closed issues delivered?
+- **Method:** Each component was read and re-run against the README, the paper, the roadmap and the 18 issues. Every finding was then checked a second time by reproducing it.
+- **Result:** 87 findings, all reproduced: 10 critical, 51 major, 26 minor. The critical ones:
+  1. Interval arithmetic did not round outward, so a tile containing a zero could be labelled free of zeros (two findings).
+  2. The records for implicit curves from the Rust exporter all carried the same 64 grid points (two findings).
+  3. The e-graph was written and never read; the simplifier was a breadth-first search.
+  4. Training inputs of the heat and wave equations were identical for different coefficients.
+  5. The C++ runtime left out the image encoder, so it did not compute the trained model.
+  6. The physics model had no exact match on any of its six systems, which was not reported, and a constant answer reached nearly the same token overlap (two findings).
+  7. The check for `sorry` in CI let `sorry` in some places, `sorryAx` and additional axioms pass.
+- **Decision:** Correct the code first, in eight separate workstreams, and the text last. Every repair needs a test that fails on the old code. Publish no number before it has been regenerated.
+
+### Entry 019: Enclosures, plots and curve fitting (Rust)
+- **Date:** 2026-12-26
+- **Question:** Can the plotter lose a zero, and does affine arithmetic save work?
+- **Method:** Outward rounding in every operation. Comparison with multiple-precision arithmetic, and a new test set in which zeros are located by exact sign changes. A second check with an independent library found no violation at 97,902 points; with artificially narrowed intervals it found 986 at 2,971 points.
+- **Result:** Neither plotter loses one of <!--claim curves.zeros-->41,320<!--/claim--> verified zeros on 1,000 curves. The affine refinement leaves <!--claim affine.curves.cell_reduction-->18.7%<!--/claim--> fewer undecided cells but needs more evaluations in total; on squared polynomials, for which it was planned, it gains nothing. The complex region test claimed branch cuts for some entire functions in its first version; this was found in the check and repaired.
+- **Decision:** The word "proved" is used only together with its conditions: IEEE 754 rounding, and library functions within 2 units in the last place. That bound was sampled (largest error found: 0.504), not proved. No GPU statement is made.
+
+### Entry 020: Equality saturation and certificates (Rust and Lean)
+- **Date:** 2026-12-26
+- **Question:** Does a real e-graph find better expressions than the breadth-first search, and can Lean check everything that it emits?
+- **Method:** New e-graph with recorded reasons for every merge. New certificate format with exact rational constants. Fuzzing with 10,000 valid and 10,000 altered certificates.
+- **Result:** On the 12 published expressions the results do not change. On random polynomials the e-graph is better in about half of the cases and never worse in the sets tested (`cartesian-cli compare-search`). Lean accepts <!--claim fuzz.valid_accepted-->10,000 of 10,000<!--/claim--> valid and <!--claim fuzz.mutants_accepted-->0 of 10,000<!--/claim--> altered certificates. The Lean theorems now hold over every field of characteristic zero; before, they were stated for integers, and the Courant theorem covered five integer values only.
+- **Not achieved:** rules for trigonometric functions, logarithm and exponential; the certificate corpus.
+- **Decision:** A certificate is described as a statement about exact arithmetic wherever both sides are defined. It says nothing about rounding.
+
+### Entry 021: Numerical physics (C++)
+- **Date:** 2026-12-26
+- **Question:** Do the solvers meet the gates on which issues 8 and 9 were closed?
+- **Method:** Measurement of each gate as written, control runs with a deleted term, and single-line changes of the code to see whether a test notices.
+- **Result:** The quantum propagator missed its norm gate (2.4e-10 against 1e-12). With corrected phase factors it reaches <!--claim ssfm.norm_error_50000-->4.6e-14<!--/claim-->. Every published Navier-Stokes test used a flow whose advection term is zero, so deleting advection passed all tests. A manufactured solution now gives order <!--claim navier_stokes.advection.order.64_128-->2.00<!--/claim-->, and the control without advection does not converge. The double pendulum is not separable; an implicit method of order 6 meets the energy gate and one of order 4 does not (<!--claim energy_gate.double_pendulum_gl4-->2e-9<!--/claim-->).
+- **Decision:** The sweep of 24 settings is no longer named after PDEBench. The 40 GB data set is not generated, because no experiment needs it.
+
+### Entry 022: Relativity and four-dimensional geometry (C++)
+- **Date:** 2026-12-26
+- **Question:** How accurate are the geodesics, as opposed to the formulas they were compared with?
+- **Method:** Exact integrals for precession, deflection and delay, checked with an independent 40-digit calculation.
+- **Result:** The precession agrees with the exact value to <!--claim precession.r200_300.error-->6.6e-12<!--/claim--> relative. The published difference of <!--claim precession.r200_300.gap_1pn-->1.92%<!--/claim--> is the error of the first post-Newtonian formula. At the step size in use, 50 of 1,000 captured photons were reported as escaped, and 421 of 1,000 in the delay tracer; both are 0 now. The slice of a tesseract through one of its cells was not closed. The ratio of Lyapunov exponents has no limit, because the exponent of the regular orbit tends to zero.
+- **Gate restated:** an absolute error of 1e-13 for the Minkowski interval at 0.9999 c cannot be reached with Cartesian doubles, whose rounding alone gives up to 1.16e-11. It is met in light-cone coordinates (`test_spissitude_geometry`).
+
+### Entry 023: The C++ runtime against PyTorch
+- **Date:** 2026-12-26
+- **Question:** Does the runtime compute the trained model?
+- **Method:** Comparison of logits with PyTorch over 1,000 inputs, instead of between two paths of the same program.
+- **Result:** The old runtime ignored the image encoder; differences exceeded 13. After the repair the largest difference is <!--claim runtime.parity.fp32-->1.1e-5<!--/claim--> in FP32 for a model with 321,472 parameters. INT8 differs by up to <!--claim runtime.parity.int8-->0.35<!--/claim--> and misses the gate of 1e-3; an independent implementation of the same quantization shows that this is the approximation and not an error. The old thread pool could run a row twice or not at all. INT8 mode used more memory than FP32, because both copies of the weights stayed in memory.
+- **Open:** The released 35M and 46M weights are on Drive and were not measured.
+- **Decision:** All speed factors are withdrawn. New ones are published only from a single session on an idle machine.
+
+### Entry 024: Leakage and unidentifiable labels in the training data
+- **Date:** 2026-12-26
+- **Question:** What do the published scores of the four released models measure?
+- **Method:** The corpora were regenerated from their recorded seeds and matched with the predictions published at the time. The random split of the trainer was applied to them again.
+- **Result:**
+  - Of the 66 records in the published evaluation of the 46M model, <!--claim baseline45m.in_training-->55<!--/claim--> belong to its training part, and <!--claim baseline45m.target_in_training-->62<!--/claim--> targets occur there. The evaluation cells had sampled whole shards. In the refinement test of the same model it is 54 of 64.
+  - The corpus of 200,000 records has 40 distinct structures. In its validation part, no heat, wave or Burgers record has a target that does not occur in training.
+  - The generator scaled the simulated time with the coefficient and gave the model no time axis. All wave records, and all heat records with a coefficient of 0.25 or more, have the same input for different labels. No method can recover these coefficients.
+  - The result of 24 of 24 on the project's regression problems involves no model. It refines constants from the true structure.
+- **Decision:** The old evaluations are withdrawn as evidence for generalization. New corpora carry a time axis and are accepted only if least squares on the input recovers the coefficients. The split is a hash of the canonical target, with separate tiers for new constants, withheld structures and withheld families. The trainer refuses withheld records.
+
+### Entry 025: First held-out evaluation, with a small model
+- **Date:** 2026-12-26
+- **Question:** With clean data and a clean split, what does the network recover, and what do methods without a network recover?
+- **Method:** A model with <!--claim cpu_model.parameters-->672,576<!--/claim--> parameters, 3,000 steps on a CPU, evaluated beside a constant guess, the nearest training record and sparse regression. "Recovered" means the right structure and, after refitting constants to the input, R^2 of at least 0.999 against the true law.
+- **Result** (the run that the reproduction script repeats):
+
+| Records | Network | Nearest training record | Sparse regression, physics only |
+|---|---|---|---|
+| New constants, known structures | <!--claim cpu_model.unseen_constants.model.recovered-->450/600<!--/claim--> | <!--claim cpu_model.unseen_constants.nearest_neighbour.recovered-->372/600<!--/claim--> | <!--claim cpu_model.unseen_constants.sparse_regression.recovered-->429/480<!--/claim--> |
+| Withheld structures | <!--claim cpu_model.unseen_skeleton.model.recovered-->0/200<!--/claim--> | <!--claim cpu_model.unseen_skeleton.nearest_neighbour.recovered-->0/200<!--/claim--> | <!--claim cpu_model.unseen_skeleton.sparse_regression.recovered-->52/80<!--/claim--> |
+| Withheld families | <!--claim cpu_model.unseen_family.model.recovered-->0/160<!--/claim--> | <!--claim cpu_model.unseen_family.nearest_neighbour.recovered-->0/160<!--/claim--> | <!--claim cpu_model.unseen_family.sparse_regression.recovered-->72/80<!--/claim--> |
+
+- **Reading:** No exact match on new constants (<!--claim cpu_model.unseen_constants.model.exact-->0/600<!--/claim-->). The network did not write a withheld structure. It also failed on two of the simplest laws: <!--claim cpu_model.unseen_constants.model.phys_heat-->0 of 40<!--/claim--> heat and <!--claim cpu_model.unseen_constants.model.phys_wave-->2 of 40<!--/claim--> wave records, although these structures are in the training data. The library of the sparse regression contains every term of the generator, which favours it.
+- **Decision:** Find out why heat and wave fail before training anything larger (entry 028).
+
+### Entry 026: Checks that did not check
+- **Date:** 2026-12-26
+- **Question:** Would the project's own checks have found these faults?
+- **Result:** No. The reproduction script compared no value. Two benchmark programs returned success with nothing recovered. One published size could not be reproduced even with the original code. The Studio page never called its server, whose enclosure for one test expression was too narrow by a factor of 10,000. The archive contained a program that worked only on the machine that built it.
+- **Decision:** Comparison of regenerated with published values in CI; a Lean gate that is itself tested with 13 injected defects; a smoke test of the archive with the source tree hidden. The job that compares published values fails until the results are published again. This is intended.
+
+### Entry 027: Integration of the repairs
+- **Date:** 2026-12-27
+- **Question:** Do the components agree with each other after eight separate repairs?
+- **Result:** The Rust and C++ evaluators give the same bits for values and derivatives on 20,000 random expressions at 6 points each (`engines/cartesian-cli/tests/parity.rs`), if both use the same math library and no fused multiply-add. Christoffel symbols of metrics compiled by Abscissa and evaluated by Spissitude agree with closed forms within 6.1e-13 (`spacetime_tapes.rs`). Lyapunov, precession and deflection fields in the result files now state what they measure.
+- **Decision:** Published numbers move into a ledger with a caveat for each (`benchmarks/claims.json`). A text that quotes a marked number wrongly fails a check. Publication records commit, compiler, processor and load, and is refused on a busy machine.
+
+### Entry 028: The decoding fault behind the heat and wave failures
+- **Date:** 2026-12-27
+- **Question:** Why does the small model add a spurious term to heat and wave laws?
+- **Hypotheses tested:** imbalance of the training data; the ranking of beam hypotheses.
+- **Method:** Counting of training records per system, and decoding of 40 validation records per system with and without digits in the beam search.
+- **Result:** The data are balanced (1,327 to 1,362 records per system). The fault is in the search. Beam search compares unfinished sequences of equal length and counts the digits of constants. In prefix form a law with one term reaches its first number earlier than a law with two terms, pays for several uncertain digits at once, and drops out of the beam. A second cause is that hypotheses were compared by misfit alone: a law that contains the true one never fits worse. With digits in the search the right structure is first for 0 (heat) and 10 (wave) of 40 validation records, without them for 24 and 34.
+- **Repair:** The beam now searches structures only. Constants are fitted afterwards, and a hypothesis is chosen by misfit plus a penalty per term. The size of the penalty is chosen on validation records.
+- **Effect on the test tier with new constants:** recovered records rise from 449 to 560 of 600; heat from 0 to 39 of 40, wave from 4 to 40 of 40. A second model with another seed goes from 474 to 561. Command: `reranking.py`, then `evaluate.py --selection`; values in [research-ai/MODEL_CARDS.md](../research-ai/MODEL_CARDS.md).
+- **Reading:** This repairs a fault. It does not show that the network is better than other methods. The repair exists in Python only; `train.py` and the C++ runtime still use the old search.
+
+### Entry 029: The closed list of known structures
+- **Date:** 2026-12-27
+- **Question:** After the repair the network beats sparse regression on new constants, 459 against 430 of 480 physics records. Is this evidence for the network?
+- **Objection:** The network has seen only 11 physical structures. Sparse regression considers many more. A fair opponent knows the same 11.
+- **Method:** A baseline that fits each of the 11 structures of the training set to the input and chooses with the same criterion, without a network. Its penalty is tuned on validation records.
+- **Result:** The closed list recovers 461 of 480, the network 459. They differ on 4 records (exact McNemar test, p = 0.63). On heat and wave the closed list recovers 40 of 40 each. At 1% noise both recover all 120 physics records.
+- **Conclusion:** On known physical structures the network adds nothing measurable. The first conclusion of this workstream, that the network now beats regression, was withdrawn before publication.
+- **Decision:** No comparison with regression on known structures is quoted without the closed list beside it. Notebook 10 has a gate for it (G6), fixed before training. The baseline was added after the network's test scores were known; this is disclosed.
+
+### Entry 030: Structures that were not in the training set
+- **Date:** 2026-12-27
+- **Question:** Does training on random combinations of terms teach the network to compose new laws?
+- **Method:** 8,000 additional records of composite laws; the same small model; the training was repeated once.
+- **Result:** As first hypothesis the network wrote a withheld structure for 17 of 800 records in four runs, all of them derivatives of functions and none a physical law. If the terms that it proposes are recombined by regression, 48 and 60 of 80 withheld physical records are recovered in the two composite runs, against 54 for regression without a network. The two runs differ by 12 records although only the order of random numbers changed. With rules tuned on their own validation records, both runs reach 64 of 80 (p = 0.002 and 0.006). This comparison is exploratory, and the whole gain comes from one law, the pendulum with a spring.
+- **Decision:** No claim of structural generalization. Single runs are not compared when they differ by amounts of this size. The next test is notebook 10, with a gate against all combinations of the training terms (G7).
+
+### Entry 031: The published evaluation of the 46M model beside baselines
+- **Date:** 2026-12-27
+- **Question:** What is a token overlap of <!--claim physics46m.overlap-->86.9%<!--/claim--> worth?
+- **Method:** The same 66 records, answered without a network.
+- **Result:**
+
+| Answer | Token overlap, 66 records | Exact, 66 records | Overlap, mean of the six physical systems |
+|---|---|---|---|
+| Model with 46M parameters | <!--claim physics46m.overlap-->86.9%<!--/claim--> | 3 | <!--claim physics46m.physical_systems.overlap-->87.9%<!--/claim--> |
+| Nearest of 40,000 training records | <!--claim baseline45m.overall_66.nearest_neighbour.overlap-->78.9%<!--/claim--> | <!--claim baseline45m.overall_66.nearest_neighbour.exact-->13 of 66<!--/claim--> | <!--claim baseline45m.physical_systems.nearest_neighbour.overlap-->86.4%<!--/claim--> |
+| One constant answer per system | <!--claim baseline45m.overall_66.constant_guess_per_system.overlap-->64.5%<!--/claim--> | <!--claim baseline45m.overall_66.constant_guess_per_system.exact-->0 of 66<!--/claim--> | <!--claim baseline45m.physical_systems.constant_guess_per_system.overlap-->85.1%<!--/claim--> |
+
+  The model has no exact match among the 48 physical records. For heat and wave it does not exceed the constant answer. The overlap counts tokens that are given, and most records were used in training.
+- **Decision:** Token overlap is not used as a measure of discovery.
+
+### Entry 032: Prover, withdrawal and new design
+- **Date:** 2026-12-26 and 2026-12-27
+- **Question:** Was there a neural prover, and can a small one show a measurable effect?
+- **Finding:** There was none. The published benchmark replayed fixed lists of hand-written proofs for 24 statements; no model proposed anything, and no statement came from miniF2F. The planned model with 65M parameters was never trained, and its planned corpus consisted of expressions and physical laws, not of proof steps.
+- **New question, fixed in advance:** With the same actions, search and number of steps, does a small network trained from random weights prove more theorems, about functions that it has never seen, than guidance without a network?
+- **Domain:** Equations, some with one Boolean side condition, about structurally recursive first-order functions on natural numbers, Booleans, lists of natural numbers and binary trees. This is not competition mathematics and not general Lean proving.
+- **Design:** The search runs in Python. A theorem counts only after Lean has accepted a complete script, and all counted proofs are replayed in the kernel at the end. Training and test theories share no function, neither as text nor as behaviour. Gates G0 to G6 are listed in [ROADMAP.md](../ROADMAP.md).
+- **Pilot, validation data only:** With the statement size first specified, the best simple heuristic solved 81% of 200 validation theorems, above the limit of 80% that leaves room for a difference. With larger statements it solves 70%. No test theorem was searched. From the pilot, an advantage of the network over the best heuristic at 256 steps is unlikely to be detectable even with good guidance. The gates were not changed for this reason. (`research-ai/cartesian_ai/prover/DEVIATIONS.md`)
+- **Result:** PENDING-PROVER-RESULT
+
+### Entry 033: Related work and bibliography
+- **Date:** 2026-12-27
+- **Question:** Which ideas does the project share with earlier work, and are the references right?
+- **Result:** Five entries of the bibliography named real papers with wrong authors or titles. Search with an e-graph whose result Lean checks is established, as are e-graphs combined with interval analysis, tapes shortened per region, validity by constrained decoding, and editing a program by dragging its output. The paper had contrasted itself with only a part of this work.
+- **Limit:** Publisher and preprint sites were not reachable during this check, so most fields were confirmed from search results and not from the papers.
+- **Decision:** No claim to be the first. Every reference is compared with its original before submission.
+
+### Entry 034: State at the end of 27 December and open questions
+- **Date:** 2026-12-27
+- **Done:** all reproduced findings except the open items in [ROADMAP.md](../ROADMAP.md) are repaired and tested; a complete regeneration with the present code gives a value for every entry of the ledger.
+- **Not done:** the publication of these results from an idle machine; the first run of the new CI workflow on GitHub; held-out scores of the released models; the training on identifiable data; the prover experiment.
+- **Open questions:**
+  1. Does a model with 46M parameters, trained on identifiable data, do better than the closed list (G6) and better than all combinations of the training terms (G7)?
+  2. Does the network help the prover, and does it use the goal?
+  3. How do external methods of symbolic regression perform on the same records? None has been run.
 
 ---
 
-## 2. Complete Inventory of Machine-Checked Lean 4 Theorems (`Axioma`, Zero `sorry`s)
+## 2. Lean theorems in v0.7.0
 
-All theorems compile cleanly under `leanprover/lean4:v4.37.1` (**38/38 Lake jobs**, 0 warnings, 0 `sorry`/`admit` occurrences across all 10 Lean files):
+Record of 25 December 2026. Since then the theorems have been generalized from integers to commutative rings or fields of characteristic zero, `DualInt` was replaced by `Dual`, and the modules `CertFormat`, `IntervalEval`, `Killing`, `RatHom` and `Rounding` were added. `scripts/verify_lean.sh` prints the present counts. The theorems use `propext`, `Classical.choice` and `Quot.sound`; the word "constructive" is withdrawn (W4).
 
 | Module | Theorem / Lemma | Mathematical Property Verified |
 | :--- | :--- | :--- |
 | `Axioma.RewriteRules` | `checkRootRule_sound` | All 28 `RuleId` algebraic rewrites preserve exact denotation `lhs.eval env = rhs.eval env` |
 | `Axioma.CertChecker` | `checkStepAtPath_sound` | Arbitrary subterm-path lifting of forward/backward rule applications preserves denotation |
 | `Axioma.CertChecker` | `verifyChain_sound` | End-to-end translation validation of multi-step `Abscissa` E-Graph rewrite certificates |
-| `Axioma.Interval` | `IInterval.{add,sub,neg,mul,sq,abs,min,max}_sound`, `subbox_mem`, `subbox_excludes_zero`, `zero_excluded_sound` | 13 constructive theorems proving affine/4-corner/squaring/CSG interval inclusion and quadtree subdivision monotonicity (`sub ⊆ parent → zero_excluded`) |
+| `Axioma.Interval` | `IInterval.{add,sub,neg,mul,sq,abs,min,max}_sound`, `subbox_mem`, `subbox_excludes_zero`, `zero_excluded_sound` | 13 theorems on four-corner, squaring and min/max interval inclusion over the integers and quadtree subdivision monotonicity (`sub ⊆ parent → zero_excluded`) |
 | `Axioma.Calculus` | `DualInt.{add_comm, mul_comm, mul_assoc, sq_eq_mul_self}` | Exact commutative ring laws for `ℤ[ε]/(ε²)` dual numbers |
 | `Axioma.Calculus` | `dualEval_val_eq_eval`, `dualEval_der_eq_diff_eval`, `diff_add_eval`, `diff_mul_eval`, `diffN_preserves_isPoly`, `dualEval_der_diffN_eq` | Machine-checked equivalence between forward-mode dual-number AD and symbolic differentiation, algebraic linearity, and iterated `k`-th order `diffN` equivalence across all `AExpr.IsPoly` |
 | `Axioma.YeeFDTD` | `yeeStep_n_preserves_shadowH`, `yeeStep_det_one`, `yeeShadowH_courant_decomposition`, `yeeShadowH_nonneg_of_courant`, `syncYeeStep_n_preserves_shadowH` | Exact staggered Yee & Velocity-Verlet shadow Hamiltonian conservation, symplectic area preservation (`det = 1`), and discrete Courant stability positivity (`h²·k ≤ 4 → H_shadow ≥ 0`) |
-| `Axioma.Relativity` | `rot4{XY,ZW,XW}_preserves_euclideanNormSq`, `rot4XY_ZW_comm`, `rot4_three_plane_preserves_euclideanNormSq`, `lorentzBoost2D_preserves_minkowski`, `lorentzBoost4X_preserves_minkowski{NormSq,Dot}`, `compose_palindromic_reversible` | 13 constructive theorems proving 4D $SO(4)$ planar/3-plane norm preservation, 2D/4D hyperbolic Lorentz boost interval & inner-product invariance, and palindromic symmetric integrator time-reversibility |
-| `Axioma.Symplectic` | `det2_mul`, `unit_det_preserves_omega`, `driftMat_det_one`, `kickMat_det_one`, `composeStages_det_one`, `yoshida4Mat_det_one`, `yoshida_n_steps_preserves_omega` | 16 constructive theorems proving $2\times 2$ Jacobian determinant multiplicativity and exact canonical 2-form preservation for arbitrary drift–kick splitting & $n$-step Yoshida-4 integrators |
+| `Axioma.Relativity` | `rot4{XY,ZW,XW}_preserves_euclideanNormSq`, `rot4XY_ZW_comm`, `rot4_three_plane_preserves_euclideanNormSq`, `lorentzBoost2D_preserves_minkowski`, `lorentzBoost4X_preserves_minkowski{NormSq,Dot}`, `compose_palindromic_reversible` | 13 theorems proving 4D $SO(4)$ planar/3-plane norm preservation, 2D/4D hyperbolic Lorentz boost interval & inner-product invariance, and palindromic symmetric integrator time-reversibility |
+| `Axioma.Symplectic` | `det2_mul`, `unit_det_preserves_omega`, `driftMat_det_one`, `kickMat_det_one`, `composeStages_det_one`, `yoshida4Mat_det_one`, `yoshida_n_steps_preserves_omega` | 16 theorems proving $2\times 2$ Jacobian determinant multiplicativity and exact canonical 2-form preservation for arbitrary drift–kick splitting & $n$-step Yoshida-4 integrators |
 | `Axioma.Physics` | `momentum_times_velocity_is_energy`, `force_times_length_is_energy`, `energy_times_time_is_action` | Compile-time SI base dimension identities (`Dim`, `Qty`) |
 | `Axioma.Physics` | `invariant_preserved_n_steps`, `invariant_preserved_comp`, `invariant_preserved_comp_n_steps` | Inductive conservation over arbitrary trajectory lengths and composed canonical maps |
 | `Axioma.Physics` | `involution_conjugates_repeat`, `involution_conjugates_repeat_sandwich`, `time_reversal_exact_return`, `invariant_preserved_time_reversed` | Time-reversal symmetry (`R ∘ step^n ∘ R = step_inv^n`) and exact forward–reverse return |
@@ -165,29 +325,31 @@ All theorems compile cleanly under `leanprover/lean4:v4.37.1` (**38/38 Lake jobs
 
 ---
 
-## 3. Empirical Benchmark Summary (Waves 2B–15 Measured Results)
+## 3. Results published with v0.7.0
 
-All metrics below are reproduced directly from `benchmarks/results/*.json`:
+Record of 25 December 2026, not the present state. Present values are in the ledger (`python3 scripts/check_claims.py --list`).
 
 ### 3.1 Rust `Abscissa` + `Ordinate` + Lean 4 `Axioma`
-- **Ablation 1 — Proof-Carrying E-Graph Interval Tightening:** 12/12 (100.0%) verified by `axioma-check` (mean replay **10.92 ms**); variable occurrences **57 → 30 (-47.37%)**; 8 implicit 2D curves quadtree evals **11,216 → 8,268 (-26.28%)**, boundary cells **2,834 → 2,080 (-26.61%)** (up to **-50.54%** on cubic).
-- **True Affine Arithmetic & `Implicit-1K` (`wave12_affine_ns2d_bench.json`, `wave13_community_benchmarks.json`):** 6-expr width **-56.11%**; 1,000-curve `Implicit-1K`: **0/1,000 missed**, **0/200 zero-sign-change FN**, `8,467.22 curves/s` (IA), Affine cuts correlated boundary cells **`-43.00%`**.
-- **Fidget Pruning, Direct Manipulation & 10-Shard Exporter (`wave15_formal_gr_sharding_bench.json`):** Fidget leaf raster **7.62×**; LM residuals `10^-23–10^-26` in `10.16–33.91 µs`; Rust 10-shard `export-dataset` **19,636.63 samples/s** (`100k` in `5.09 s`, `1,000/1,000` 292-vocab Python parity, `10M` projected `8.49 min`); **31/31** Rust workspace tests passing.
+- **Ablation 1 — Proof-Carrying E-Graph Interval Tightening:** 12/12 accepted by `axioma-check` (12 chosen expressions; mean replay **10.92 ms**); variable occurrences **57 → 30 (-47.37%)**; 8 implicit 2D curves quadtree evals **11,216 → 8,268 (-26.28%)**, boundary cells **2,834 → 2,080 (-26.61%)** (up to **-50.54%** on cubic).
+- **Affine arithmetic & `Implicit-1K` (`wave12_affine_ns2d_bench.json`, `wave13_community_benchmarks.json`):** width **-56.11%** on six expressions; 1,000 curves, stated that none was missed (withdrawn, W1); undecided cells **`-43.00%`** on the correlated family only, more evaluations overall (W2).
+- **Fidget Pruning, Direct Manipulation & 10-Shard Exporter (`wave15_formal_gr_sharding_bench.json`):** Fidget leaf raster **7.62×**; LM residuals `10^-23–10^-26` in `10.16–33.91 µs`; Rust 10-shard `export-dataset`, stated a rate, a projection to 10M records and Python parity (withdrawn, W7).
 
 ### 3.2 C++23 Physics, Fluids, Electromagnetism, GR, Chaos, 3D/4D Geometry & Multi-Threaded `implicate-rt`
-- **Symplectic & 24-Regime PDEBench-OOD:** Yoshida-4 order **3.99999**; Heat2D peak **`1,024.28 M/s`** (`rel L2 ≤ 6.34e-5`); Klein–Gordon shadow `≤ 2.22e-14`; Maxwell Yee shadow `≤ 1.02e-14`; NS2D Taylor–Green order **`1.9970`**, `Re ∈ [5, 200]`, `max |∇·u| ≤ 1.28e-15`; SSFM norm drift `4.45e-12`; 4D Ana–Kata `χ = 2` (`≤ 8.88e-16`).
-- **Schwarzschild Precession & Shapiro Delay, Kerr GR, Chaos & 3D Meshing (`wave15_formal_gr_sharding_bench.json`):** Multi-orbit precession `a=250M` **`1.92%`** vs 1PN (spread `2.57e-12 rad`, norm drift `8.22e-14`); Shapiro time-delay `17.81M / 14.49M / 11.52M` (`b=25,50,100M`, null norm `1.13e-14–4.99e-13`); Kerr 3PN Lense–Thirring `0.14%`; Hénon–Heiles MLE `3,033×`; Marching Tetrahedra `0.087–0.088%` area error.
-- **Multi-Threaded (`std::thread`) INT8 C++23 `implicate-rt` (`wave15_mt_int8_workstation_bench.json`):**
-  - `cartesia_v2_l4.ctsn` (35.28M, 265t): `3.92×` RAM (`34.47 MB`), 1T→4T greedy `408.16 → 226.35 ms` (**`106.03 tok/s`**, `1.80×` MT, **`43.6×`** vs uncached), `B=3` `668.79 → 497.97 ms` (`48.20 tok/s`).
-  - `cartesia_physics_45m_l4.ctsn` (46.29M, 229t): `3.93×` RAM (`45.08 MB`), 1T→4T greedy `552.21 → 280.16 ms` (**`82.10 tok/s`**, `1.97×` MT, **`40.1×`** vs uncached, `cos = 0.999993`), `B=3` `828.02 → 555.14 ms` (`41.43 tok/s`); both bit-exact `max_abs_logit_diff = 0.0` vs 1T.
+- **Symplectic integrators & sweep of 24 solver settings (stated as a PDEBench test, withdrawn, W9):** Yoshida-4 order **3.99999**; Heat2D peak **`1,024.28 M/s`** (`rel L2 ≤ 6.34e-5`); Klein–Gordon shadow `≤ 2.22e-14`; Maxwell Yee shadow `≤ 1.02e-14`; NS2D Taylor–Green order **`1.9970`**, `Re ∈ [5, 200]`, `max |∇·u| ≤ 1.28e-15`; SSFM norm drift `4.45e-12` over 1,000 steps (W8); 4D slices `χ = 2`, rotation error `≤ 8.88e-16` for one rotation (W10).
+- **Schwarzschild Precession & Shapiro Delay, Kerr GR, Chaos & 3D Meshing (`wave15_formal_gr_sharding_bench.json`):** Multi-orbit precession `a=250M`, **`1.92%`** from the 1PN formula (W11; spread `2.57e-12 rad`, norm drift `8.22e-14`); Shapiro time-delay `17.81M / 14.49M / 11.52M` (`b=25,50,100M`, null norm `1.13e-14–4.99e-13`); Kerr 3PN Lense–Thirring `0.14%`; Hénon–Heiles exponents, stated a ratio (withdrawn, W12); Marching Tetrahedra `0.087–0.088%` area error.
+- **Multi-threaded INT8 C++23 `implicate-rt` (`wave15_mt_int8_workstation_bench.json`), without the image encoder. Stated memory and speed factors and tokens per second (withdrawn, W14 and W15):**
+  - `cartesia_v2_l4.ctsn` (35.28M, 265t): computed INT8 weight size `34.47 MB`, 1T→4T greedy `408.16 → 226.35 ms`, `B=3` `668.79 → 497.97 ms`.
+  - `cartesia_physics_45m_l4.ctsn` (46.29M, 229t): computed INT8 weight size `45.08 MB`, 1T→4T greedy `552.21 → 280.16 ms`, `B=3` `828.02 → 555.14 ms`; the same logits with 1 and 4 threads.
 
-### 3.3 Axis 6 `Implicate`, Phase 6 Physics Discovery, AI Feynman-30, Lean Prover & Standalone Workstation
-- **4-Stage L4 Scaling (`v0 → v1 → v2 → physics-45m`) & AI Feynman-30:** `v2` (35.28M/300k) `val_loss=0.2597`, `tok_acc=91.32%`, `symbolic_diff` EM `68.75%`; `physics-45m` (46.29M/200k 60%-PDE) `val_loss=0.3892` (gap `0.023`), 6-PDE overlap **`86.93%`**, Neural+LM `43.75% → 78.12%` HP (`12,669×` on `explicit_1d`); AI Feynman-30 **`30/30` clean (`R²=1.0`) & `30/30` 1%-noisy (`R²=0.999991`)**; SR-Bench `24/24`.
-- **Lean 4 Prover, Proof Factory & Standalone Workstation Bundle:** `MiniF2F-Cartesian` **`pass@1 41.67% → pass@8 91.67%`** (`100.0%` soundness); `lean_proof_factory.py` `100/100` at `112.09 proofs/s`; Phase 7 `64.82M` Prover Colab ready (`1W2ehrBRTSr8Y57bB2BLxT1pUQvvLAesc`); standalone `2.30 MB` Linux tarball (`17/17` SHA-256, `4/4` HTTP 200: `health 2.81 ms`, `verify-rewrite 39.83 ms`, `eval-expr 2.34 ms`, `infer-sketch 23.95 ms`).
+### 3.3 `Implicate`, AI Feynman-30, certificate replay and archive
+- **4-Stage L4 Scaling (`v0 → v1 → v2 → physics-45m`) & AI Feynman-30:** `v2` (35.28M/300k) `val_loss=0.2597`, `tok_acc=91.32%`, `symbolic_diff` EM `68.75%`; `physics-45m` (46.29M/200k 60%-PDE) `val_loss=0.3892` (gap `0.023`), token overlap **`86.93%`** over 66 records, stated as held-out discovery (withdrawn, W17 and W18), close fits after refinement `43.75% → 78.12%` (mostly training records; stated a factor, withdrawn, W21); AI Feynman-30 `30/30` and SR-Bench `24/24`, constants refined from the known structure, no model (W20).
+- **Certificate replay, rewrite chains & Linux archive:** 24 statements with hand-written candidate proofs, stated as a neural prover benchmark with pass rates (withdrawn, W22); `lean_proof_factory.py` `100/100` chains, stated a rate (withdrawn, W23); a notebook for a prover with 64.82M parameters (never trained, withdrawn, W22); `2.30 MB` Linux archive, stated standalone (withdrawn, W25).
 
 ---
 
-## 4. Google Drive Storage Vault Asset Registry
+## 4. Registry of the Drive vault
+
+Recorded on 25 December 2026 from the uploads of the development. The contents were not checked again during the review. [DRIVE_VAULT.md](DRIVE_VAULT.md) says what the present code expects.
 
 - **Vault Root:** `MyDrive/Cartesian/` (`1ZOnzgUAOw-AEErVlasBLVEhR6a5zNPS-`)
 - **Notebooks (`1bP4v6vEyaiTJV_MpHWazED-rxAP5zcHp`):**
@@ -198,7 +360,7 @@ All metrics below are reproduced directly from `benchmarks/results/*.json`:
   - `04_l4_v1_scale_200k.ipynb` (`1LkSIJehNwfpSk_pjwLkr845Ty3zycvFg`, Regularized 200k-sample NVIDIA L4 `bf16` scaling pipeline)
   - `05_l4_v2_disambiguated_300k.ipynb` (`1tmrpXxj6FKZPDUN43thMw401FxC8G-wN`, Task-disambiguated `<TASK:SYMBOLIC_DIFF>` 300k L4 pipeline + Neural+LM & KV-cache bench)
   - `06_l4_implicate_physics_45m.ipynb` (`1S9urZi9VUvpVNYZ9_ToztlMUBFhbODzs`, 46.29M-parameter Physics & Multi-Task L4 pipeline)
-  - `07_l4_implicate_v2_prover_65m.ipynb` (`1W2ehrBRTSr8Y57bB2BLxT1pUQvvLAesc`, Phase 7 64.82M-parameter Lean 4 Proof-Guided Prover L4 pipeline)
+  - `07_l4_implicate_v2_prover_65m.ipynb` (`1W2ehrBRTSr8Y57bB2BLxT1pUQvvLAesc`, withdrawn, W22; delete or ignore)
 - **Datasets (`1lknF98-117c8FHe-DqqHIeneNXLe9ROA`):**
   - `math_symbolic_v0_5k/` (`1-DsfpZvI4ItecrVz897HpPDK8Y0uyCon` — 5,000 verified samples, 5 shards + `manifest.json`)
   - `l4_multitask_v1/` (`1O_qyASbpnwWlnd4Jn4VBBu8SeBQCG83N` — 20,000 verified math + PDE samples, 20 shards + `manifest.json` `1VwnGlZQq3CcgT3n2-9ZI_fuGYZxOrNnc`)
@@ -220,15 +382,18 @@ All metrics below are reproduced directly from `benchmarks/results/*.json`:
   - `paper_v0.6.0/` (`12k_ufr-W6_T6sl0kBM3jyPBb6p_4_ZMa`) $\to$ `cartesian_paper.pdf` (`1GizGif5baMd-yyyWLzy8GmlGKPfMMqWZ`) & `cartesian_arxiv_v060.tar.gz` (`1MhKreKCn0QvklMtQuFwDHUG38NhBcxC8`)
   - `paper_v0.7.0/` (`1ky06QN_8K-Flt39T_dJ-xkrIJycztr8x`) $\to$ `cartesian_paper.pdf` (`1WgdFusEoZ1ms_SDtEfHssST03NvjVYMf`, 20 pages, 926.4 KB) & `cartesian_arxiv_v070.tar.gz` (`18yXD43P42Fx_mRgfqUpQNWBufmsEUxuQ`, 288.8 KB)
 - **Benchmarks (`1OR3DrbpUbUUqomzv3BNVBkEjXCCoF2kS`):**
-  - `cartesian_sr_bench.json` (`1Mc9LZf1p2yf9ThfvxKamP3tAE3ZYNbZz` — 24 curated held-out problems across 3 tracks).
+  - `cartesian_sr_bench.json` (`1Mc9LZf1p2yf9ThfvxKamP3tAE3ZYNbZz` — 24 curated problems across 3 tracks, not held out).
 
 ---
 
-## 5. Target Publication Venues & Positioning
+## 5. Publication
 
-| Venue | Primary Angle from Project Cartesian |
-| :--- | :--- |
-| **POPL / PLDI** | Proof-carrying interval-tightening E-graph CAS (`Abscissa` $\to$ Lean 4 `Axioma` reflection), Fidget trace-pruned SSA compilation, and zero-copy 16-byte Rust/C++23 ABI |
-| **SIGGRAPH / TOG** | Certified interval quadtree implicit plotting + spatial tape pruning + real-time bidirectional dual-number Grab-and-Bend manipulation |
-| **NeurIPS / ICLR** | Tabula rasa tri-modal `CartesiaNet`, $O(1)$ arity grammar masking guaranteeing 100% syntactic validity, and closed-loop native physics/Lean verification |
-| **Computer Physics Communications (CPC)** | Integrated zero-copy symbolic-to-symplectic C++23 framework (Yoshida-4, 2D Klein–Gordon shadow Hamiltonians, unitary SSFM, Schwarzschild GR geodesics, Hénon–Heiles Benettin MLE) with Lean 4 formal invariants |
+The table of target venues of v0.7.0 is withdrawn, because it rested on statements in the changelog table. A paper can at present be built on these results, each within the scope stated in its entry:
+
+| Subject | What the evidence supports | What is missing |
+|---|---|---|
+| Checked simplification | An e-graph search whose rewrite chains a small Lean checker verifies in exact arithmetic (entry 020) | comparison with existing tools; rules beyond ring identities |
+| Plotting | Subdivision with outward rounding, tested against exactly verified zeros (entry 019) | comparison with existing plotters; a proof for the library functions |
+| Numerical engines | Tape-driven integrators and geodesics with exact references (entries 021, 022) | comparison with established integrators |
+| Neural identification of laws | A negative result with its analysis: leakage, unidentifiable labels, a decoding fault, and a closed-list baseline that equals the network (entries 024 to 030) | external methods on the same records; a larger model on identifiable data |
+| Guided proof search | Preregistered protocol (entry 032) | the result |
