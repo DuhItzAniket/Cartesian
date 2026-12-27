@@ -64,7 +64,11 @@ unsafe extern "C" {
 }
 
 fn main() {
-    let cli_args: Vec<String> = std::env::args().skip(1).collect();
+    let cli_args: Result<Vec<String>, _> = std::env::args_os().skip(1).map(|arg| arg.into_string()).collect();
+    let cli_args = cli_args.unwrap_or_else(|arg| {
+        eprintln!("cartesian-cli: the argument {arg:?} is not valid UTF-8");
+        std::process::exit(2)
+    });
     if let Some((command, rest)) = cli_args.split_first() {
         let code = match command.as_str() {
             "eval" => eval::run(rest),

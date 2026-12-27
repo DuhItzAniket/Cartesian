@@ -122,6 +122,14 @@ pub struct SyntheticSample {
     pub opt_var_occ: usize,
 }
 
+impl SyntheticSample {
+    /// Whether every computed value lies in the interval enclosure over the domain, without any
+    /// tolerance.
+    pub fn samples_enclosed(&self) -> bool {
+        self.scalar_samples.iter().all(|&v| self.interval_range.contains(v))
+    }
+}
+
 /// Aggregate throughput & verification summary over a generated batch.
 #[derive(Debug, Clone, Default)]
 pub struct BatchSummary {
@@ -578,12 +586,7 @@ impl DatasetGenerator {
                     summary.max_derivative_error = err;
                 }
             }
-            let eps = 1e-9;
-            for &v in &s.scalar_samples {
-                if v < s.interval_range.lo - eps || v > s.interval_range.hi + eps {
-                    summary.all_interval_sound = false;
-                }
-            }
+            summary.all_interval_sound &= s.samples_enclosed();
         }
         summary
     }
@@ -1116,35 +1119,60 @@ pub fn cartesian_token_id(token: &str) -> Option<u16> {
     Some(id as u16)
 }
 
-/// Decimal digits and exponent `(d, e)` with `|v| ~ d * 10^(e - 3)` and `d <= 9999`, as the
-/// tokenizer stores a non-small constant.
-fn token_digits(v: f64) -> (i32, i32) {
+/// Decimal digits and exponent `(d, e)` with `|v| ~ d * 10^(e - 3)` and `1 <= d <= 9999`, as the
+/// tokenizer stores a constant that is not a small integer. `None` for values it cannot represent:
+/// NaN, infinities, magnitudes that round above 9.999e6 and nonzero ones that round to zero.
+fn token_digits(v: f64) -> Option<(i32, i32)> {
     let magnitude = v.abs();
-    let mut exp = (magnitude.log10().floor() as i32).clamp(-6, 6);
-    let mut digits = (magnitude / 10f64.powi(exp) * 1000.0).round() as i32;
-    if digits >= 10000 && exp < 6 {
-        digits = (digits + 5) / 10;
-        exp += 1;
+    if !magnitude.is_finite() || magnitude == 0.0 {
+        return None;
     }
-    (digits.clamp(0, 9999), exp)
+    let mut exp = (magnitude.log10().floor() as i32).max(-6);
+    if exp > 6 {
+        return None;
+    }
+    let mut digits = (magnitude / 10f64.powi(exp) * 1000.0).round_ties_even() as i32;
+    if digits >= 10000 {
+        (digits, exp) = (1000, exp + 1);
+    }
+    (exp <= 6 && digits > 0).then_some((digits, exp))
+}
+
+fn is_small_integer(v: f64) -> bool {
+    v.fract() == 0.0 && v.abs() <= 16.0
+}
+
+/// Tokens of the constant `v`, as `CartesianMathTokenizer.encode_float` writes them. `None` where
+/// that function raises `ValueError`.
+pub fn cartesian_float_tokens(v: f64) -> Option<Vec<String>> {
+    if is_small_integer(v) {
+        return Some(vec![format!("INT:{}", v as i64)]);
+    }
+    let (digits, exp) = token_digits(v)?;
+    Some(vec![
+        if v < 0.0 { "F:-" } else { "F:+" }.to_string(),
+        format!("MH:{:02}", digits / 100),
+        format!("ML:{:02}", digits % 100),
+        format!("E:{:+}", exp),
+    ])
 }
 
 /// The constant denoted by the tokens of `v`, read as a decimal.
-fn token_value(v: f64) -> f64 {
-    if v.fract() == 0.0 && v.abs() <= 16.0 {
-        return v;
+fn token_value(v: f64) -> Option<f64> {
+    if is_small_integer(v) {
+        return Some(v);
     }
-    let (digits, exp) = token_digits(v);
-    let magnitude = format!("{}e{}", digits, exp - 3).parse::<f64>().unwrap_or(f64::NAN);
-    if v < 0.0 { -magnitude } else { magnitude }
+    let (digits, exp) = token_digits(v)?;
+    let magnitude = format!("{}e{}", digits, exp - 3).parse::<f64>().ok()?;
+    Some(if v < 0.0 { -magnitude } else { magnitude })
 }
 
 /// Replace constants that differ from a tokenizer value by rounding noise only. `None` if some
-/// constant needs more than four significant digits.
+/// constant needs more than four significant digits or is out of range.
 fn snap_constants(e: &Expr) -> Option<Expr> {
     Some(match e {
         Expr::Num(v) => {
-            let t = token_value(*v);
+            let t = token_value(*v)?;
             if (t - v).abs() > 1e-12 * v.abs() {
                 return None;
             }
@@ -1156,30 +1184,23 @@ fn snap_constants(e: &Expr) -> Option<Expr> {
     })
 }
 
-/// Polish prefix tokens of `expr` in the vocabulary of `CartesianMathTokenizer`.
-fn push_cartesian_tokens(expr: &Expr, out: &mut Vec<String>) {
+/// Append the Polish prefix tokens of `expr` in the vocabulary of `CartesianMathTokenizer`. `None` if
+/// a constant has no tokens.
+fn push_cartesian_tokens(expr: &Expr, out: &mut Vec<String>) -> Option<()> {
     match expr {
-        Expr::Num(v) if v.fract() == 0.0 && v.abs() <= 16.0 => {
-            out.push(format!("INT:{}", *v as i64));
-        }
-        Expr::Num(v) => {
-            let (digits, exp) = token_digits(*v);
-            out.push(if *v < 0.0 { "F:-" } else { "F:+" }.to_string());
-            out.push(format!("MH:{:02}", digits / 100));
-            out.push(format!("ML:{:02}", digits % 100));
-            out.push(format!("E:{:+}", exp));
-        }
+        Expr::Num(v) => out.extend(cartesian_float_tokens(*v)?),
         Expr::Var(name) => out.push(format!("VAR:{}", name)),
         Expr::Unary(op, a) => {
             out.push(format!("OP:{}", op.name()));
-            push_cartesian_tokens(a, out);
+            push_cartesian_tokens(a, out)?;
         }
         Expr::Binary(op, l, r) => {
             out.push(format!("OP:{}", op.symbol()));
-            push_cartesian_tokens(l, out);
-            push_cartesian_tokens(r, out);
+            push_cartesian_tokens(l, out)?;
+            push_cartesian_tokens(r, out)?;
         }
     }
+    Some(())
 }
 
 fn token_ids(prefix: &[String], task: &str) -> Option<Vec<u16>> {
@@ -1721,7 +1742,7 @@ fn draw_candidate(
             }
             check = format!("\"max_derivative_error\":{:e},", worst);
             let mut prefix = vec!["OP:diff_x".to_string()];
-            push_cartesian_tokens(&source, &mut prefix);
+            push_cartesian_tokens(&source, &mut prefix)?;
             let ids = token_ids(&prefix, kind.task())?;
             let _ = write!(body, "\"source_infix\":\"{}\",\"source_prefix_tokens\":", source);
             push_json_list(&mut body, &prefix, "\"");
@@ -1733,7 +1754,7 @@ fn draw_candidate(
     }
 
     let mut prefix = Vec::new();
-    push_cartesian_tokens(&target, &mut prefix);
+    push_cartesian_tokens(&target, &mut prefix)?;
     let ids = token_ids(&prefix, kind.task())?;
     let canonical_sha256 = Sha256::digest(canonical.as_bytes());
     let suffix = if kind == SampleKind::Implicit2D { " = 0" } else { "" };
@@ -2192,17 +2213,8 @@ mod tests {
             assert_eq!(s.kind, SampleKind::Explicit1D);
             assert_eq!(s.scalar_samples.len(), 32);
             assert!(!s.prefix_tokens.is_empty());
-            for &v in &s.scalar_samples {
-                assert!(v.is_finite());
-                assert!(
-                    v >= s.interval_range.lo - 1e-9 && v <= s.interval_range.hi + 1e-9,
-                    "scalar {} outside interval [{}, {}] for {}",
-                    v,
-                    s.interval_range.lo,
-                    s.interval_range.hi,
-                    s.simplified_expr
-                );
-            }
+            assert!(s.scalar_samples.iter().all(|v| v.is_finite()));
+            assert!(s.samples_enclosed(), "{} leaves {:?}", s.simplified_expr, s.interval_range);
         }
     }
 
@@ -2219,10 +2231,8 @@ mod tests {
             assert!(s.interval_range.contains_zero());
             let vars = s.simplified_expr.free_vars();
             assert!(vars.contains(&"x".to_string()) && vars.contains(&"y".to_string()));
-            for &v in &s.scalar_samples {
-                assert!(v.is_finite());
-                assert!(v >= s.interval_range.lo - 1e-9 && v <= s.interval_range.hi + 1e-9);
-            }
+            assert!(s.scalar_samples.iter().all(|v| v.is_finite()));
+            assert!(s.samples_enclosed(), "{} leaves {:?}", s.simplified_expr, s.interval_range);
         }
     }
 
@@ -2259,6 +2269,42 @@ mod tests {
         assert!(summary.all_interval_sound);
         assert!(summary.total_egraph_steps > 0, "expected E-graph to apply at least some rewrites");
         assert!(summary.total_var_occ_saved > 0, "expected E-graph to reduce variable occurrences");
+    }
+
+    /// The computed values lie in the interval enclosures without any tolerance, and the check
+    /// notices a value that is outside by the last bit.
+    #[test]
+    fn enclosures_hold_without_slack() {
+        let mut generator = DatasetGenerator::new(DatasetGenConfig { seed: 505, ..DatasetGenConfig::default() });
+        for mut s in generator.gen_batch(3000) {
+            assert!(s.samples_enclosed(), "{} leaves {:?}", s.simplified_expr, s.interval_range);
+            let last = s.scalar_samples.len() - 1;
+            for outside in [s.interval_range.hi.next_up(), s.interval_range.lo.next_down(), f64::NAN] {
+                s.scalar_samples[last] = outside;
+                assert!(!s.samples_enclosed());
+            }
+        }
+    }
+
+    #[test]
+    fn float_tokens_match_the_table_shared_with_python() {
+        let table = include_str!("../testdata/float_tokens.txt");
+        let mut cases = 0;
+        for line in table.lines().filter(|l| !l.is_empty() && !l.starts_with('#')) {
+            let (literal, expected) = line.split_once(' ').unwrap();
+            let v: f64 = literal.parse().unwrap();
+            let tokens = cartesian_float_tokens(v);
+            let text = tokens.as_ref().map_or("error".to_string(), |t| t.join(" "));
+            assert_eq!(text, expected, "{}", literal);
+            let mut prefix = Vec::new();
+            assert_eq!(push_cartesian_tokens(&Expr::num(v), &mut prefix).is_some(), tokens.is_some());
+            assert_eq!(snap_constants(&Expr::num(v)).is_some(), token_value(v).is_some_and(|t| (t - v).abs() <= 1e-12 * v.abs()));
+            for t in tokens.iter().flatten() {
+                assert!(cartesian_token_id(t).is_some(), "{}", t);
+            }
+            cases += 1;
+        }
+        assert!(cases > 40);
     }
 
     #[test]

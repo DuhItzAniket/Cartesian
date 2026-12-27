@@ -10,14 +10,41 @@
 //! * If the operands of `Min` or `Max` compare equal, the left operand (`src_a`) is selected. This
 //!   fixes the derivative reported by dual-number evaluators at a tie; it also means that
 //!   `Min(-0.0, 0.0)` is `-0.0` and `Min(0.0, -0.0)` is `0.0`.
-//! * In a dual-number evaluator, a NaN operand of `Min` or `Max` makes the value and the
-//!   derivative NaN.
-//! * In a dual-number evaluator, an operand of `Sqrt` or `Pow` with derivative zero contributes
-//!   derivative zero at 0 as well, where the slope of the function may be infinite. For example,
-//!   the derivative of `p * sqrt(x)` with respect to `p` at `x = 0` is 0 and not `0 / 0`.
+//! * `Pow` returns NaN if either operand is NaN, unlike C `pow`, for which `pow(NaN, 0)` and
+//!   `pow(1, NaN)` are 1. Every instruction therefore propagates NaN, and a tape is undefined
+//!   wherever one of its subterms is. Otherwise `Pow` is C `pow`; in particular `Pow(0, 0)` is 1.
 //!
-//! In C++ the scalar rule reads
+//! Emitted WGSL is the exception: the language does not guarantee NaN, so the value of a shader is
+//! unspecified at an undefined point (see `Tape::try_emit_wgsl`).
+//!
+//! In C++ the scalar rule for `Min` reads
 //! `(std::isnan(a) || std::isnan(b)) ? NaN : (a <= b ? a : b)`, and with `>=` for `Max`.
+//!
+//! # Derivatives
+//!
+//! Forward-mode evaluators compute the pairs below, where `da` and `db` are the tangents of the
+//! operands and `v` is the value. Evaluating the formulas as written makes the Rust and C++
+//! results equal bit for bit when both use the same `libm` and no fused operations.
+//!
+//! * `chain(partial, d)` is `partial * d`, and 0 if `d` is exactly 0. A subterm that does not
+//!   depend on the seeded input thus contributes nothing even where the partial derivative is
+//!   infinite: the derivative of `p * sqrt(x)` with respect to `p` at `x = 0` is 0, not `0 / 0`.
+//! * `Mul`: `chain(b, da) + chain(a, db)`. `Div`: `(da - chain(v, db)) / b`, and 0 if both
+//!   tangents are 0. The denominator is not squared, which would overflow or underflow early.
+//! * `Sin`: `chain(cos a, da)`. `Cos`: `chain(-sin a, da)`. `Exp`: `chain(v, da)`. `Square`:
+//!   `chain(2 a, da)`. `Abs`: `da` if `a >= 0`, else `-da`.
+//! * `Ln`: `da / (a + 0.0)`. `Sqrt`: `da / (v + v + 0.0)`. Both are 0 if `da` is 0. Adding
+//!   positive zero turns the operand `-0.0` into `0.0`: both functions are defined only to the
+//!   right of 0, so their slope there is `+inf`.
+//! * `Pow`: `b * pow(a, b - 1) * da`, omitted if `da` or `b` is 0, plus `v * ln(a) * db`, omitted
+//!   if `db` is 0 or if `a` is 0 and `b` is positive. The derivative of `x^0` at 0 is 0.
+//! * `Min` and `Max` return the tangent of the selected operand.
+//! * If the value of the tape is NaN, its derivative is NaN.
+//!
+//! A tangent of 0 at a point where a function is not differentiable is a subgradient, not a
+//! derivative: `sqrt(x^2 + y^2)` reports 0 at the origin.
+//!
+//! `engines/cartesian-cli/tests/parity.rs` compares both evaluators.
 
 /// Number of registers addressable by the 16-bit register fields of [`CartesianInstr`].
 pub const MAX_TAPE_REGISTERS: usize = 1 << 16;

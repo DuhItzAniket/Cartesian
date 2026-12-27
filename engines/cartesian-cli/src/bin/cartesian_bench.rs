@@ -1,7 +1,11 @@
-//! Publication-Grade Reproducible Benchmark Suite for Project Cartesian (Rust + C++23 + Lean 4).
+//! Benchmark suite for Project Cartesian (Rust, C++23 and Lean 4).
 //!
-//! Zero external crates — uses `std::time::Instant` and deterministic hand-formatted JSON.
-//! Writes exact empirical measurements to `benchmarks/results/rust_and_lean_benchmarks.json`:
+//!     cartesian_bench [OUTPUT.json]
+//!
+//! Writes the measurements as JSON to OUTPUT.json, or only prints the tables if no path is given.
+//! `scripts/compare_results.py` compares such a file with the published
+//! `benchmarks/results/rust_and_lean_benchmarks.json`, which this program never changes by itself.
+//!
 //!   - Ablation 1: Proof-Carrying E-Graph Interval Tightening (`Abscissa` + `Ordinate` + Lean 4 `Axioma`)
 //!   - Ablation 2: Fidget Spatial Tape Specialization (`Abscissa` + `Ordinate`)
 //!   - Ablation 3: Bidirectional Differentiable Direct Manipulation (`Ordinate` LM)
@@ -10,6 +14,7 @@
 
 use std::fs;
 use std::hint::black_box;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Instant;
@@ -1639,7 +1644,41 @@ fn render_json(
     j
 }
 
+fn usage(message: &str) -> ! {
+    eprintln!("cartesian_bench: {message}\nusage: cartesian_bench [OUTPUT.json]");
+    std::process::exit(2)
+}
+
+/// Opens the output for writing without truncating it, so that a bad path is reported before the
+/// measurements and an existing file survives a failed run.
+fn open_output(path: &Path) -> std::io::Result<fs::File> {
+    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+        fs::create_dir_all(dir)?;
+    }
+    fs::OpenOptions::new().create(true).write(true).truncate(false).open(path)
+}
+
+/// Replaces the contents of a regular file. A device or pipe such as `/dev/stdout` has no length to reset.
+fn write_output(file: &mut fs::File, json: &str) -> std::io::Result<()> {
+    if file.metadata()?.is_file() {
+        file.set_len(0)?;
+    }
+    file.write_all(json.as_bytes())
+}
+
 fn main() {
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    let out_path = match args.as_slice() {
+        [] => None,
+        [path] if !path.to_string_lossy().starts_with('-') => Some(PathBuf::from(path)),
+        [flag] => usage(&format!("unknown option {}", flag.to_string_lossy())),
+        _ => usage("at most one output path"),
+    };
+    let output = out_path.map(|path| match open_output(&path) {
+        Ok(file) => (path, file),
+        Err(e) => usage(&format!("cannot write {}: {e}", path.display())),
+    });
+
     let root = repo_root();
     let checker = axioma_checker(&root);
 
@@ -1652,10 +1691,14 @@ fn main() {
 
     let json = render_json(&ab1, &sample, &ab2, &ab3, &tape_tp, &ds_tp, &dg_rows, &cx_rows);
 
-    let out_dir = root.join("benchmarks/results");
-    fs::create_dir_all(&out_dir).expect("failed to create benchmarks/results directory");
-    let out_path = out_dir.join("rust_and_lean_benchmarks.json");
-    fs::write(&out_path, &json).expect("failed to write rust_and_lean_benchmarks.json");
-
-    println!("\nWrote reproducible benchmark JSON to: {}", out_path.display());
+    match output {
+        Some((path, mut file)) => {
+            if let Err(e) = write_output(&mut file, &json) {
+                eprintln!("cartesian_bench: cannot write {}: {e}", path.display());
+                std::process::exit(1);
+            }
+            println!("\nWrote the measurements to {}", path.display());
+        }
+        None => println!("\nNo output path given: the measurements were not saved."),
+    }
 }

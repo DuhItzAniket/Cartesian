@@ -29,6 +29,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 use crate::ast::{BinOp, Expr, FormatError, UnaryOp, canonical_f64_bits};
+use crate::tape::{tape_max, tape_min, tape_pow};
 
 // ============================================================================
 // Rules
@@ -2054,9 +2055,10 @@ pub fn simplify_numeric(expr: &Expr) -> Expr {
                     BinOp::Sub => a - b,
                     BinOp::Mul => a * b,
                     BinOp::Div => a / b,
-                    BinOp::Pow => a.powf(*b),
-                    BinOp::Min => a.min(*b),
-                    BinOp::Max => a.max(*b),
+                    // As in the tape: a NaN operand is not folded away.
+                    BinOp::Pow => tape_pow(*a, *b),
+                    BinOp::Min => tape_min(*a, *b),
+                    BinOp::Max => tape_max(*a, *b),
                 };
                 if res.is_finite() {
                     return Expr::num(res);
@@ -2191,6 +2193,20 @@ mod tests {
         for seed in 0..3 {
             assert_eq!(fingerprint(a, seed), fingerprint(b, seed), "{} vs {}", a, b);
         }
+    }
+
+    /// `f64::powf`, `f64::min` and `f64::max` can turn a NaN operand into a number.
+    #[test]
+    fn numeric_folding_keeps_nan_operands() {
+        let (nan, one) = (Expr::num(f64::NAN), Expr::int(1));
+        for op in [BinOp::Pow, BinOp::Min, BinOp::Max] {
+            for (l, r) in [(&one, &nan), (&nan, &one), (&nan, &Expr::int(0))] {
+                let folded = simplify_numeric(&Expr::binary(op, l.clone(), r.clone()));
+                let value = crate::tape::Tape::compile(&folded, &[]).eval_scalar(&[]);
+                assert!(value.is_nan(), "{:?} of {} and {} became {}", op, l, r, folded);
+            }
+        }
+        assert_eq!(simplify_numeric(&p("min(2, 3) + max(2, 3) ^ 2")), Expr::int(11));
     }
 
     #[test]

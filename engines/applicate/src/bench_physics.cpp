@@ -7,6 +7,7 @@
 #include "cartesian/pde_maxwell2d.hpp"
 #include "cartesian/pde_quantum.hpp"
 #include "cartesian/pde_wave2d.hpp"
+#include "cartesian/schwarzschild_exact.hpp"
 #include "cartesian/symplectic.hpp"
 
 #include <algorithm>
@@ -427,17 +428,29 @@ int main(int argc, char** argv) {
     const auto gr_escape = measure_light_deflection(bh, 40.0, 1.05 * b_crit, 0.02, 20000);
 
     // ------------------------------------------------------------------------
-    // 5. Coupled Chaotic Dynamics (Hénon-Heiles Symplectic Tangent-Map MLE)
+    // 5. Hénon-Heiles: finite-time Lyapunov exponents from the full tangent map
     // ------------------------------------------------------------------------
-    const auto ch_reg_t0 = Clock::now();
-    const auto hh_reg = estimate_henon_heiles_lyapunov(make_henon_heiles_state(1.0 / 12.0, 0.1, 0.0), 0.01, 100000, 100);
-    const auto ch_reg_t1 = Clock::now();
-    const double hh_reg_ms = std::chrono::duration<double, std::milli>(ch_reg_t1 - ch_reg_t0).count();
-
-    const auto ch_ch_t0 = Clock::now();
-    const auto hh_ch = estimate_henon_heiles_lyapunov(make_henon_heiles_state(1.0 / 6.0, -0.1, 0.1), 0.01, 100000, 100);
-    const auto ch_ch_t1 = Clock::now();
-    const double hh_ch_ms = std::chrono::duration<double, std::milli>(ch_ch_t1 - ch_ch_t0).count();
+    struct ChaosRow {
+        const char* name;
+        LyapunovSummary section; // energy and Poincaré crossings over T = 1000
+        LyapunovConvergence lyapunov;
+        double elapsed_ms = 0.0; // of lyapunov_convergence
+    };
+    const std::vector<double> hh_times{100.0, 300.0, 1000.0, 3000.0, 10000.0};
+    constexpr double hh_dt = 0.01;
+    constexpr size_t hh_blocks = 30;
+    const auto run_chaos = [&](const char* name, double energy, double y0, double py0) {
+        const HenonHeilesState start = make_henon_heiles_state(energy, y0, py0);
+        ChaosRow row{.name = name, .section = estimate_henon_heiles_lyapunov(start, hh_dt, 100000, 100), .lyapunov = {}};
+        const auto t0 = Clock::now();
+        row.lyapunov = lyapunov_convergence(start, hh_dt, hh_times, hh_blocks);
+        row.elapsed_ms = std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
+        return row;
+    };
+    const std::array<ChaosRow, 2> hh_rows{
+        run_chaos("regular_E_1_12", 1.0 / 12.0, 0.1, 0.0),
+        run_chaos("chaotic_E_1_6", 1.0 / 6.0, -0.1, 0.1),
+    };
 
     // ------------------------------------------------------------------------
     // 6. Axis 6 Native C++23 Implicate-RT Latency & Grammar Validity
@@ -735,17 +748,21 @@ int main(int argc, char** argv) {
     out << "    \"steps_per_sec\": " << json_num(static_cast<double>(qm_steps) / (qm_ms * 1e-3)) << "\n";
     out << "  },\n";
 
-    const double weak_rel_err = std::abs(gr_weak.measured_precession_rad - gr_weak.einstein_approx_rad) / gr_weak.einstein_approx_rad;
-    const double bend_rel_einstein = std::abs(gr_bend.measured_deflection_rad - gr_bend.einstein_approx_rad) / gr_bend.einstein_approx_rad;
-    const double bend_rel_2pn = std::abs(gr_bend.measured_deflection_rad - gr_bend.post_newtonian_rad) / gr_bend.post_newtonian_rad;
+    // rel_error_vs_exact is the error of the integrator; gap_vs_* is the truncation error of the expansion.
+    const auto rel = [](double a, double b) { return std::abs(a - b) / std::abs(b); };
+    const double weak_exact = exact_perihelion_precession(bh, 200.0, 300.0);
+    const double strong_exact = exact_perihelion_precession(bh, 14.0, 28.0);
+    const double bend_exact = exact_light_deflection(bh, 4000.0, 80.0);
 
     out << "  \"schwarzschild_gr_geodesics\": {\n";
     out << "    \"perihelion_weak_field\": {\n";
     out << "      \"r_perihelion_M\": 200.0,\n";
     out << "      \"r_aphelion_M\": 300.0,\n";
     out << "      \"measured_precession_rad\": " << json_num(gr_weak.measured_precession_rad) << ",\n";
-    out << "      \"einstein_approx_rad\": " << json_num(gr_weak.einstein_approx_rad) << ",\n";
-    out << "      \"rel_error_vs_einstein\": " << json_num(weak_rel_err) << ",\n";
+    out << "      \"exact_precession_rad\": " << json_num(weak_exact) << ",\n";
+    out << "      \"rel_error_vs_exact\": " << json_num(rel(gr_weak.measured_precession_rad, weak_exact)) << ",\n";
+    out << "      \"einstein_1pn_rad\": " << json_num(gr_weak.einstein_approx_rad) << ",\n";
+    out << "      \"gap_vs_1pn\": " << json_num(rel(gr_weak.measured_precession_rad, gr_weak.einstein_approx_rad)) << ",\n";
     out << "      \"max_4vel_norm_drift\": " << json_num(gr_weak.max_norm_drift) << ",\n";
     out << "      \"max_energy_drift\": " << json_num(gr_weak.max_energy_drift) << ",\n";
     out << "      \"max_angular_momentum_drift\": " << json_num(gr_weak.max_angular_momentum_drift) << ",\n";
@@ -755,7 +772,10 @@ int main(int argc, char** argv) {
     out << "      \"r_perihelion_M\": 14.0,\n";
     out << "      \"r_aphelion_M\": 28.0,\n";
     out << "      \"measured_precession_rad\": " << json_num(gr_strong.measured_precession_rad) << ",\n";
-    out << "      \"einstein_weak_approx_rad\": " << json_num(gr_strong.einstein_approx_rad) << ",\n";
+    out << "      \"exact_precession_rad\": " << json_num(strong_exact) << ",\n";
+    out << "      \"rel_error_vs_exact\": " << json_num(rel(gr_strong.measured_precession_rad, strong_exact)) << ",\n";
+    out << "      \"einstein_1pn_rad\": " << json_num(gr_strong.einstein_approx_rad) << ",\n";
+    out << "      \"gap_vs_1pn\": " << json_num(rel(gr_strong.measured_precession_rad, gr_strong.einstein_approx_rad)) << ",\n";
     out << "      \"max_4vel_norm_drift\": " << json_num(gr_strong.max_norm_drift) << "\n";
     out << "    },\n";
     out << "    \"photon_sphere_r3M\": {\n";
@@ -767,10 +787,12 @@ int main(int argc, char** argv) {
     out << "    \"light_deflection_b80M\": {\n";
     out << "      \"impact_parameter_M\": 80.0,\n";
     out << "      \"measured_deflection_rad\": " << json_num(gr_bend.measured_deflection_rad) << ",\n";
+    out << "      \"exact_deflection_rad\": " << json_num(bend_exact) << ",\n";
+    out << "      \"rel_error_vs_exact\": " << json_num(rel(gr_bend.measured_deflection_rad, bend_exact)) << ",\n";
     out << "      \"einstein_4M_over_b_rad\": " << json_num(gr_bend.einstein_approx_rad) << ",\n";
     out << "      \"post_newtonian_2pn_rad\": " << json_num(gr_bend.post_newtonian_rad) << ",\n";
-    out << "      \"rel_error_vs_einstein\": " << json_num(bend_rel_einstein) << ",\n";
-    out << "      \"rel_error_vs_2pn\": " << json_num(bend_rel_2pn) << ",\n";
+    out << "      \"gap_vs_1pn\": " << json_num(rel(gr_bend.measured_deflection_rad, gr_bend.einstein_approx_rad)) << ",\n";
+    out << "      \"gap_vs_2pn\": " << json_num(rel(gr_bend.measured_deflection_rad, gr_bend.post_newtonian_rad)) << ",\n";
     out << "      \"closest_approach_M\": " << json_num(gr_bend.closest_approach_r) << ",\n";
     out << "      \"max_null_norm_drift\": " << json_num(gr_bend.max_norm_drift) << ",\n";
     out << "      \"max_energy_drift\": " << json_num(gr_bend.max_energy_drift) << ",\n";
@@ -786,26 +808,31 @@ int main(int argc, char** argv) {
     out << "  },\n";
 
     out << "  \"chaos_henon_heiles\": {\n";
-    out << "    \"regular_E_1_12\": {\n";
-    out << "      \"energy\": " << json_num(hh_reg.initial_energy) << ",\n";
-    out << "      \"total_time\": " << json_num(hh_reg.total_time) << ",\n";
-    out << "      \"steps\": " << hh_reg.steps_executed << ",\n";
-    out << "      \"max_lyapunov_exponent\": " << json_num(hh_reg.max_lyapunov_exponent) << ",\n";
-    out << "      \"max_energy_drift\": " << json_num(hh_reg.max_energy_drift) << ",\n";
-    out << "      \"poincare_crossings\": " << hh_reg.poincare_crossings << ",\n";
-    out << "      \"elapsed_ms\": " << json_num(hh_reg_ms) << ",\n";
-    out << "      \"steps_per_sec\": " << json_num(static_cast<double>(hh_reg.steps_executed) / (hh_reg_ms * 1e-3)) << "\n";
-    out << "    },\n";
-    out << "    \"chaotic_E_1_6\": {\n";
-    out << "      \"energy\": " << json_num(hh_ch.initial_energy) << ",\n";
-    out << "      \"total_time\": " << json_num(hh_ch.total_time) << ",\n";
-    out << "      \"steps\": " << hh_ch.steps_executed << ",\n";
-    out << "      \"max_lyapunov_exponent\": " << json_num(hh_ch.max_lyapunov_exponent) << ",\n";
-    out << "      \"max_energy_drift\": " << json_num(hh_ch.max_energy_drift) << ",\n";
-    out << "      \"poincare_crossings\": " << hh_ch.poincare_crossings << ",\n";
-    out << "      \"elapsed_ms\": " << json_num(hh_ch_ms) << ",\n";
-    out << "      \"steps_per_sec\": " << json_num(static_cast<double>(hh_ch.steps_executed) / (hh_ch_ms * 1e-3)) << "\n";
-    out << "    }\n";
+    out << "    \"definition\": \"lambda_T = ln(Frobenius norm of the tangent map over time T) / T\",\n";
+    out << "    \"dt\": " << json_num(hh_dt) << ",\n";
+    for (size_t i = 0; i < hh_rows.size(); ++i) {
+        const ChaosRow& row = hh_rows[i];
+        const LyapunovConvergence& ly = row.lyapunov;
+        const auto list = [&](auto field) {
+            for (size_t k = 0; k < ly.checkpoints.size(); ++k) out << (k ? ", " : "") << json_num(field(ly.checkpoints[k]));
+        };
+        out << "    \"" << row.name << "\": {\n";
+        out << "      \"energy\": " << json_num(row.section.initial_energy) << ",\n";
+        out << "      \"T\": [";
+        list([](const LyapunovCheckpoint& c) { return c.time; });
+        out << "],\n      \"lambda_T\": [";
+        list([](const LyapunovCheckpoint& c) { return c.lambda; });
+        out << "],\n";
+        out << "      \"block_mean\": " << json_num(ly.block_mean) << ",\n";
+        out << "      \"block_standard_error\": " << json_num(ly.block_standard_error) << ",\n";
+        out << "      \"blocks\": " << ly.blocks_used << ",\n";
+        out << "      \"max_energy_drift\": " << json_num(ly.max_energy_drift) << ",\n";
+        out << "      \"poincare_section_time\": " << json_num(row.section.total_time) << ",\n";
+        out << "      \"poincare_crossings\": " << row.section.poincare_crossings << ",\n";
+        out << "      \"elapsed_ms\": " << json_num(row.elapsed_ms) << ",\n";
+        out << "      \"steps_per_sec\": " << json_num(hh_times.back() / hh_dt / (row.elapsed_ms * 1e-3)) << "\n";
+        out << "    }" << (i + 1 < hh_rows.size() ? "," : "") << "\n";
+    }
     out << "  },\n";
 
     out << "  \"implicate_rt_native_cpp23\": {\n";

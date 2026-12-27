@@ -156,6 +156,26 @@ void test_derivative_edge_points() {
         CHECK_NEAR(dual(quotient, {3.0 * b * 1e-20, b}, 1).der * b * 1e20, -3.0, 1e-14);
     }
 
+    // ln and sqrt are defined only to the right of 0, so their slope at -0.0 is +inf as well.
+    const OwnedTape root_of_minus([](TapeBuilder& b) { return sqrt(-b.input(0)); });
+    const OwnedTape log_of_minus([](TapeBuilder& b) { return b.op(OP_LN, -b.input(0)); });
+    CHECK(dual(root_of_minus, {0.0}, 0).der == -INFINITY);
+    CHECK(dual(log_of_minus, {0.0}, 0).der == -INFINITY);
+
+    // An undefined subterm makes the result undefined, and an undefined value has no derivative.
+    const OwnedTape vanishing_power([](TapeBuilder& b) { return b.op(OP_POW, sqrt(b.input(0)), b.constant(0.0)); });
+    const OwnedTape power_of_one([](TapeBuilder& b) { const Expr one = b.constant(1.0); return b.op(OP_POW, one, sqrt(b.input(0))); });
+    for (const OwnedTape* t : {&vanishing_power, &power_of_one, &logarithm}) {
+        CHECK(std::isnan(scalar(*t, {-1.0})));
+        CHECK(std::isnan(dual(*t, {-1.0}, 0).val) && std::isnan(dual(*t, {-1.0}, 0).der));
+        TapeEvaluator<HyperDual, 2> second(t->view(), 1);
+        const auto& out = second([](uint32_t, size_t lane) { return HyperDual{{lane == 0 ? -1.0 : 1.0, 1.0}, {1.0, 0.0}}; });
+        const HyperDual bad = out.get(0);
+        const HyperDual good = out.get(1);
+        CHECK(std::isnan(bad.val.val) && std::isnan(bad.val.der) && std::isnan(bad.der.val) && std::isnan(bad.der.der));
+        CHECK(std::isfinite(good.val.val) && std::isfinite(good.val.der) && std::isfinite(good.der.val) && std::isfinite(good.der.der));
+    }
+
     const OwnedTape radius([](TapeBuilder& b) { const Expr x = b.input(0); return sqrt(sq(x) + sq(b.input(1))); });
     CHECK(dual(radius, {0.0, 0.0}, 0).der == 0.0); // documented subgradient
 }
