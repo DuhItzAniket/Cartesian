@@ -204,7 +204,7 @@ def claim(gate_results: Mapping[str, Mapping[str, Any]], report: Mapping[str, An
 
     rates = report["rates"][PRIMARY_TIER]
     n = rates["256"]["neural"]["n"]
-    fewer = "needs fewer proof steps than the non-neural policies"
+    fewer = "needs fewer proof steps than the five simple search policies"
     more = "proves more theorems within 256 steps"
     failures = []
     if not ok["G4"]:
@@ -219,14 +219,14 @@ def claim(gate_results: Mapping[str, Mapping[str, Any]], report: Mapping[str, An
             gain = fewer
             failures.insert(0, f"it was not shown that it {more}")
         else:
-            gain = f"{more} than the non-neural policies"
+            gain = f"{more} than the five simple search policies"
             failures.insert(0, "it was not shown that it needs fewer proof steps")
         if not ok["G6"]:
             failures.append("the network helps per step, not per second")
         text = f"On {n} theorems about recursive functions that do not occur in training, InductionNet {gain}"
         out.append(text + (f", but {_join(failures)}." if failures else "."))
     else:
-        out.append("The network did not beat the non-neural policies.")
+        out.append("The network did not beat the five simple search policies.")
         if not ok["G6"]:
             failures.append("no gain at equal time was shown")
         if failures:

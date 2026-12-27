@@ -230,7 +230,7 @@ class GateTest(unittest.TestCase):
     def test_all_gates_can_pass(self):
         self.assertEqual(set(passed(self.good).values()), {True})
         text = claim(self.good)
-        self.assertIn("needs fewer proof steps than the non-neural policies and proves more theorems", text)
+        self.assertIn("needs fewer proof steps than the five simple search policies and proves more theorems", text)
         self.assertNotIn(", but", text)
         self.assertIn("trained once", text)
 
@@ -239,7 +239,7 @@ class GateTest(unittest.TestCase):
         result = passed(copied)
         for gate in ("G3a", "G3b", "G4", "G5"):
             self.assertFalse(result[gate], gate)
-        self.assertTrue(claim(copied).startswith("The network did not beat the non-neural policies."))
+        self.assertTrue(claim(copied).startswith("The network did not beat the five simple search policies."))
 
     def test_every_baseline_counts(self):
         """One baseline as good as the network is enough to fail G3."""
