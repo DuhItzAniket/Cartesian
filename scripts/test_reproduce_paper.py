@@ -67,6 +67,9 @@ class Update(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(STUB.format(python=sys.executable, prepared=str(self.prepared)))
             path.chmod(0o755)
+        # NumPy is needed by the structure search only, which is a stub here.
+        (self.dir / "modules").mkdir()
+        (self.dir / "modules" / "numpy.py").write_text('__version__ = "stub"\n')
         # The figures are not the subject; the stub must create its output directory.
         (self.repo / "benchmarks" / "generate_figures.py").write_text(
             "import pathlib, sys\npathlib.Path(sys.argv[sys.argv.index('--out') + 1]).mkdir(parents=True, exist_ok=True)\n")
@@ -96,7 +99,7 @@ class Update(unittest.TestCase):
     def run_script(self, quoted, *args):
         (self.repo / "README.md").write_text(f"mean <!--claim test.value-->{quoted:.4f}<!--/claim-->\n", encoding="utf-8")
         env = {**os.environ, "PATH": f"{self.bin}:{os.environ['PATH']}", "HOME": str(self.dir), "CARTESIAN_BUILD_DIR": str(self.dir / "build"),
-               "CARGO_TARGET_DIR": str(self.dir / "target"), "TMPDIR": str(self.dir)}
+               "CARGO_TARGET_DIR": str(self.dir / "target"), "TMPDIR": str(self.dir), "PYTHONPATH": str(self.dir / "modules")}
         done = subprocess.run(["bash", str(self.repo / "scripts" / "reproduce_paper.sh"), *args], capture_output=True, text=True, env=env, timeout=300)
         ledger = json.loads((self.repo / "benchmarks" / "claims.json").read_text())
         value = next(c["value"] for c in ledger["claims"] if c["id"] == "test.value")
