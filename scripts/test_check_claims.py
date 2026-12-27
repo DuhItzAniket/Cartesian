@@ -20,7 +20,8 @@ RESULTS = cc.REPO_ROOT / "benchmarks" / "results"
 
 
 class Paths(unittest.TestCase):
-    data = {"a": {"rows": [{"name": "x", "dt": 0.04, "v": 1.5, "ok": True}, {"name": "y", "dt": 0.005, "v": 2.5, "ok": False}], "k_1e-5": 3}}
+    data = {"a": {"rows": [{"name": "x", "dt": 0.04, "v": 1.5, "ok": True}, {"name": "y", "dt": 0.005, "v": 2.5, "ok": False}], "k_1e-5": 3},
+            "by": {"heat": {"v": 0.25}, "wave": {"v": 0.75}, "other": {"v": 9}}}
 
     def test_forms(self):
         for path, reduce, want in (
@@ -30,13 +31,15 @@ class Paths(unittest.TestCase):
             ("a.rows[*].v", "max", 2.5),
             ("a.rows[*].v", "sum", 4.0),
             ("a.rows[*].ok", "count", 1),
+            ("a.rows[*].v", "mean", 2.0),
+            ("by.{heat,wave}.v", "mean", 0.5),
             ("a.k_1e-5", None, 3),
             (["a.gone", "a.k_1e-5"], None, 3),
         ):
             self.assertEqual(cc.resolve(self.data, path, reduce), want, path)
 
     def test_failures(self):
-        for path, error in (("a.gone", KeyError), ("a.rows[5].v", KeyError), ("a.rows[name=z].v", KeyError), ("a.rows", ValueError), ("a.rows[*].v", ValueError)):
+        for path, error in (("a.gone", KeyError), ("a.rows[5].v", KeyError), ("a.rows[name=z].v", KeyError), ("by.{heat,gone}.v", KeyError), ("by.{heat,wave}.v", ValueError), ("a.rows", ValueError), ("a.rows[*].v", ValueError)):
             with self.assertRaises(error, msg=path):
                 cc.resolve(self.data, path, None)
 
@@ -203,6 +206,48 @@ class Ledger(unittest.TestCase):
         self.assertEqual(self.run_check(text=path)[0], 0)
         self.assertEqual(self.run_check("--strict-text", text=path)[0], 1)
 
+    def test_withdrawn_statements_are_found_across_line_breaks(self):
+        path = self.dir / "t.md"
+        path.write_text("one\n\nthree  spaces, then spectral\n    vorticity and\n0/1,000 missed", encoding="utf-8")
+        patterns = json.loads(cc.LEDGER.read_text(encoding="utf-8"))["withdrawn"]
+        found = cc.withdrawn_statements(path.name, path.read_text(encoding="utf-8"), patterns)
+        self.assertEqual([f.split(": ")[0] for f in found], ["t.md:3", "t.md:5"])
+
+    def test_every_withdrawn_pattern_matches_its_statement_and_not_other_numbers(self):
+        patterns = json.loads(cc.LEDGER.read_text(encoding="utf-8"))["withdrawn"]
+        statements = ["43.6x", "$40.1\\times$", "3,033", "3{,}033", "19,636", "8.49 min", "PDEBench-OOD", "OOD regimes", "spectral vorticity", "0/1,000",
+                      "12,669", "1{,}927", "$3.93\\times$", "38/38", "29/29", "30/30 Rust", "31/31", "17/17"]
+        for s in statements:
+            self.assertTrue(cc.withdrawn_statements("t", s, patterns), s)
+        for w in patterns:
+            self.assertTrue(any(cc.withdrawn_statements("t", s, [w]) for s in statements), w)
+        for s in ("143.6 times", "a width of 43.6", "13,033", "3,0331", "10/1,000", "22,693,000", "438/3800"):
+            self.assertEqual(cc.withdrawn_statements("t", s, patterns), [], s)
+
+    def test_complete_requires_a_value_for_every_entry_that_was_run(self):
+        path = self.results / "cpp_physics_benchmarks.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        method = next(m for m in data["symplectic_ablation"]["methods"] if m["name"] == "yoshida4")
+        method["renamed"] = method.pop("empirical_convergence_order")
+        path.write_text(json.dumps(data), encoding="utf-8")
+        self.assertEqual(self.run_check("--sources-only")[0], 0)
+        for mode in ("--sources-only", "--update"):
+            code, out = self.run_check(mode, "--complete", "pytorch")
+            self.assertEqual(code, 1)
+            self.assertIn("pendulum.yoshida4.order: cpp_physics_benchmarks.json has no value", out)
+            self.assertNotIn("cpu_model.parameters", out)
+        self.assertIn("cpp_physics", self.run_check("--sources-only", "--complete")[1])
+
+    def test_an_update_is_not_blocked_by_text_that_quotes_the_old_value(self):
+        self.edit(value=3.5)
+        path = self.dir / "t.md"
+        path.write_text("order <!--claim pendulum.yoshida4.order-->3.5<!--/claim-->.")
+        self.assertEqual(self.run_check(text=path)[0], 1)  # the ledger is wrong
+        code, out = self.run_check("--update", text=path)
+        self.assertEqual(code, 0, out)
+        self.assertIn("text to change: t.md:1: pendulum.yoshida4.order", out)
+        self.assertEqual(self.run_check(text=path)[0], 1)  # now the text is wrong
+
     def publish(self, ident):
         """Pretend that a run wrote the published file of one source."""
         source = next(s for s in compare_results.SOURCES if s.id == ident)
@@ -226,6 +271,19 @@ class Ledger(unittest.TestCase):
         self.assertEqual(self.run_check()[0], 0)
         path.write_text(path.read_text() + "\n")
         self.assertIn("not the file recorded", self.run_check()[1])
+
+    def test_a_file_that_was_not_replaced_is_not_attributed_to_the_run(self):
+        _, _, _ = self.publish("wave10")
+        before = (self.results / "PROVENANCE.json").read_bytes()
+        generated = self.dir / "generated_wave10"
+        path = generated / "wave10.json"
+        data = json.loads(path.read_text())
+        data["polytope4d_ana_kata"]["five_slices_total_us"] = 1.0
+        path.write_text(json.dumps(data))
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(provenance.main(["publish", "--generated", str(generated), "--published", str(self.results)]), 1)
+        self.assertIn("does not hold the values", err.getvalue())
+        self.assertEqual((self.results / "PROVENANCE.json").read_bytes(), before)
 
     def test_an_earlier_run_is_remembered(self):
         first, _, _ = self.publish("wave10")

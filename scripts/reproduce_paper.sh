@@ -161,17 +161,22 @@ echo "=== [3/4] Compare with the published results ==="
 STATUS=0
 # An update is prepared in a copy, which replaces the published files only if every step succeeds.
 cp -a "${WORK}/published" "${WORK}/next"
+cp benchmarks/claims.json "${WORK}/claims.json"
 COMPARE=(python3 scripts/compare_results.py --generated "${GEN}" --published "${WORK}/next")
 [[ "${MODELS}" -eq 0 ]] || COMPARE+=(--with-models)
 [[ "${UPDATE}" -eq 0 ]] || COMPARE+=(--update)
 "${COMPARE[@]}" || STATUS=1
 
 echo "=== [4/4] Claims ledger and figures ==="
+# Every entry of the ledger must have a value now, unless it needs a program that was not run.
+COMPLETE=(--complete)
+[[ "${MODELS}" -eq 1 ]] || COMPLETE+=(pytorch)
 if [[ "${UPDATE}" -eq 1 && "${STATUS}" -eq 0 ]]; then
     python3 scripts/provenance.py publish --generated "${GEN}" --published "${WORK}/next"
     run python3 benchmarks/generate_figures.py --results "${WORK}/next" --out "${WORK}/figures_next"
-    python3 scripts/check_claims.py --results "${WORK}/next" --update
+    python3 scripts/check_claims.py --results "${WORK}/next" --ledger "${WORK}/claims.json" --update "${COMPLETE[@]}"
     rm -rf "${WORK:?}/published" "${WORK:?}/figures"
+    cp "${WORK}/claims.json" benchmarks/claims.json
     mv "${WORK}/next" "${WORK}/published"
     mv "${WORK}/figures_next" "${WORK}/figures"
     # The files are copied into the source tree on exit.
@@ -190,7 +195,7 @@ else
     if [[ "${UPDATE}" -eq 0 ]]; then
         python3 scripts/compare_results.py --generated "${GEN}" --published "${WORK}/next" --update >/dev/null
         run python3 benchmarks/generate_figures.py --results "${WORK}/next" --out "${WORK}/figures_next"
-        run python3 scripts/check_claims.py --results "${WORK}/next" --sources-only
+        run python3 scripts/check_claims.py --results "${WORK}/next" --sources-only "${COMPLETE[@]}"
     fi
 fi
 [[ -z "${OUT}" ]] || echo "Regenerated files and PROVENANCE.json: ${GEN}"

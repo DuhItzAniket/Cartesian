@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check the ledger of published quantities, benchmarks/claims.json.  Standard library only.
 
-    python3 scripts/check_claims.py [--results DIR] [--sources-only | --update] [--strict-text] [--list]
+    python3 scripts/check_claims.py [--results DIR] [--sources-only | --update] [--complete [NEED ...]] [--strict-text] [--list]
 
 Every published quantity has one entry: an id, a statement, the result file and the path of the value in it,
 the value, the generator that writes the file, what that generator needs, and a caveat that has to go with the
@@ -13,11 +13,14 @@ number.  The check fails if
   * a number quoted in the text with a marker does not round to the value in the ledger.
 
 An entry whose value is null describes a result that the present files do not contain.  It must not be quoted.
---update copies the values from the files, after scripts/reproduce_paper.sh --update for instance.
+--complete makes such an entry an error, except if it needs one of the things named: a path that a program
+has renamed would otherwise go unnoticed.
+--update copies the values from the files, after scripts/reproduce_paper.sh --update for instance.  Numbers in
+the text that no longer agree are then listed, but are no error, because the text can only be changed later.
 --sources-only checks another set of result files without comparing the values.
 
-Paths: `a.b[2].c`, `a.rows[name=yoshida4,dt=0.005].x`, and `a.rows[*].x`, which needs a "reduce": min, max, sum
-or count (of true values).  A list of paths means the first one that exists.  "divide_by" is a second path.
+Paths: `a.b[2].c`, `a.rows[name=yoshida4,dt=0.005].x`, and `a.rows[*].x` or `a.{heat,wave}.x`, which need a
+"reduce": min, max, sum, mean or count (of true values).  A list of paths means the first one that exists.  "divide_by" is a second path.
 "of" is the path of a total: the value is then a count and gets a 95 % Wilson interval.
 
 Markers.  Markdown: <!--claim ID-->4.00<!--/claim-->.  LaTeX: \\claim{ID}{4.00}, with \\newcommand{\\claim}[2]{#2}.
@@ -44,7 +47,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 LEDGER = REPO_ROOT / "benchmarks" / "claims.json"
 TEXTS = ("README.md", "ROADMAP.md", "paper/cartesian_paper.tex", "docs/*.md")
 NEEDS = {"gpu", "weights", "pytorch", "idle_machine"}
-REDUCE = {"min": min, "max": max, "sum": sum, "count": lambda v: sum(1 for x in v if x is True)}
+REDUCE = {"min": min, "max": max, "sum": sum, "mean": lambda v: sum(v) / len(v), "count": lambda v: sum(1 for x in v if x is True)}
 FIELDS = {"id", "statement", "file", "path", "reduce", "divide_by", "of", "value", "total", "ci95", "unit", "generator", "needs", "caveat"}
 
 
@@ -59,7 +62,12 @@ def lookup(data: Any, path: str) -> List[Any]:
     # A dot inside brackets, as in [dt=0.005], does not separate.
     for part in re.findall(r"(?:[^.\[\]]|\[[^\]]*\])+", path):
         name, *selectors = re.split(r"\[", part)
-        if name:
+        if name.startswith("{"):
+            keys = name.strip("{}").split(",")
+            if not all(isinstance(n, dict) and k in n for n in nodes for k in keys):
+                raise KeyError(path)
+            nodes = [n[k] for n in nodes for k in keys]
+        elif name:
             nodes = [n[name] for n in nodes if isinstance(n, dict) and name in n]
         for sel in (s.rstrip("]") for s in selectors):
             found: List[Any] = []
@@ -268,8 +276,8 @@ def check_entry(claim: Dict[str, Any], generators: Dict[str, Any]) -> List[str]:
         errors.append(f"generator {claim['generator']!r} does not write {claim.get('file')}")
     if claim.get("path") and compare_results.ignored(last_key(claim["path"]), 0.0) and "idle_machine" not in needs:
         errors.append("a measured time or rate needs idle_machine")
-    if ("[*]" in str(claim.get("path"))) != ("reduce" in claim):
-        errors.append("[*] and reduce belong together")
+    if any(s in str(claim.get("path")) for s in ("[*]", "{")) != ("reduce" in claim):
+        errors.append("[*] or {...} and reduce belong together")
     return errors
 
 
@@ -288,6 +296,16 @@ def check_provenance(results: Path) -> List[str]:
     return errors + [f"{p.name} is not mentioned in PROVENANCE.json" for p in sorted(results.glob("*.json")) if p.name not in known]
 
 
+def withdrawn_statements(name: str, text: str, patterns: List[Dict[str, str]]) -> List[str]:
+    """Withdrawn statements in a text, also where a line break falls inside one."""
+    flat = re.sub(r"[^\S ]", " ", text)
+    flat = re.sub(r" {2,}", lambda m: " " + "\0" * (len(m[0]) - 1), flat)
+    keep = [i for i, c in enumerate(flat) if c != "\0"]  # position in the file of every character left
+    flat = flat.replace("\0", "")
+    found = {(text.count("\n", 0, keep[m.start()]) + 1, w["reason"]) for w in patterns for m in re.finditer(w["pattern"], flat)}
+    return [f"{name}:{line}: {reason}" for line, reason in sorted(found)]
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--results", type=Path, default=REPO_ROOT / "benchmarks" / "results")
@@ -295,6 +313,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--text", type=Path, nargs="+", help=f"files to search for markers (default: {', '.join(TEXTS)})")
     parser.add_argument("--strict-text", action="store_true", help="fail if the text contains a withdrawn statement")
     parser.add_argument("--list", action="store_true", help="print the ledger as a table")
+    parser.add_argument("--complete", nargs="*", metavar="NEED", choices=sorted(NEEDS), help="fail if an entry has no value, except those with one of these needs")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--update", action="store_true", help="replace the values in the ledger by those of the files")
     mode.add_argument("--sources-only", action="store_true", help="check structure and paths, not values, and no text")
@@ -317,6 +336,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             errors.append(f"{ident}: {exc}")
             continue
         unavailable += found["value"] is None
+        if found["value"] is None and args.complete is not None and not set(args.complete) & set(claim.get("needs", [])):
+            errors.append(f"{ident}: {claim['file']} has no value at {claim['path']}")
         if args.sources_only:
             continue
         stored = {k: claim.get(k) for k in ("value", "total", "ci95")}
@@ -344,9 +365,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         for path in files:
             n, bad = check_text(path, claims)
             markers += n
-            errors += bad
-            for i, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-                withdrawn += [f"{path.name}:{i}: {w['reason']}" for w in ledger["withdrawn"] if re.search(w["pattern"], line)]
+            for e in bad if args.update else []:
+                print(f"text to change: {e}")
+            errors += [] if args.update else bad
+            withdrawn += withdrawn_statements(path.name, path.read_text(encoding="utf-8"), ledger["withdrawn"])
         if withdrawn:
             print(f"{'FAIL' if args.strict_text else 'note'}: {len(withdrawn)} withdrawn statements in the text" + ("" if args.strict_text else " (--strict-text lists them and fails)"))
             errors += withdrawn if args.strict_text else []

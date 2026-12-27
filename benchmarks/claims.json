@@ -239,7 +239,7 @@
  },
  "withdrawn": [
   {
-   "pattern": "43\\.6|40\\.1\\s*(\\\\times|×|\\$\\\\times)",
+   "pattern": "(?<![\\d.])(43\\.6|40\\.1)\\s*(x\\b|\\\\times|×|\\$\\\\times)",
    "reason": "a factor between times measured in different sessions with different kernels"
   },
   {
@@ -271,15 +271,15 @@
    "reason": "computed size of the weights, not memory in use"
   },
   {
-   "pattern": "38/38|29/29",
+   "pattern": "(?<!\\d)(38/38|29/29)(?!\\d)",
    "reason": "outdated number of Lean build jobs"
   },
   {
-   "pattern": "30/30 Rust|31/31",
+   "pattern": "(?<!\\d)(30/30 Rust|31/31(?!\\d))",
    "reason": "outdated number of Rust tests"
   },
   {
-   "pattern": "17/17",
+   "pattern": "(?<!\\d)17/17(?!\\d)",
    "reason": "file count of the former archive"
   }
  ],
@@ -5876,6 +5876,20 @@
    "value": 0.86927
   },
   {
+   "file": "l4_physics_45m_eval_report.json",
+   "generator": "l4-eval",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "id": "physics46m.physical_systems.overlap",
+   "statement": "Token overlap of the 46M model, mean over the six physical systems",
+   "path": "physics_and_math_beam_eval.by_system.{harmonic_oscillator,nonlinear_pendulum,anharmonic_oscillator,pde_burgers,pde_wave,pde_heat}.token_overlap_accuracy",
+   "reduce": "mean",
+   "caveat": "Not held out: 55 of the 66 records belong to the training split and 62 targets occur there. Quote it only next to the exact matches (physics46m.*.exact_rate) and the constant answer (baseline45m.*). 18 of the 66 records are not physics. Mean of the rates of the six physical systems; compare it with the same mean of the other methods, not with a value over all 66 records.",
+   "value": 0.8789833333333333
+  },
+  {
    "id": "physics46m.exact_rate",
    "statement": "Exact matches of the 46M model, 66 records, as a rate",
    "file": "l4_physics_45m_eval_report.json",
@@ -6271,6 +6285,32 @@
     "pytorch"
    ],
    "caveat": "No network. Uses 40,000 training records of the regenerated corpus. The records themselves may be in the training set."
+  },
+  {
+   "file": "l4_physics_45m_baselines.json",
+   "generator": "physics-45m-baselines",
+   "needs": [
+    "pytorch"
+   ],
+   "id": "baseline45m.physical_systems.constant_guess_per_system.overlap",
+   "statement": "Token overlap of one constant answer per system, mean over the six physical systems",
+   "path": "by_system.{harmonic_oscillator,nonlinear_pendulum,anharmonic_oscillator,pde_burgers,pde_wave,pde_heat}.constant_guess_per_system.token_overlap_accuracy",
+   "reduce": "mean",
+   "value": null,
+   "caveat": "No network. Uses 40,000 training records of the regenerated corpus. The system is assumed to be known. Mean of the rates of the six physical systems; compare it with the same mean of the other methods, not with a value over all 66 records."
+  },
+  {
+   "file": "l4_physics_45m_baselines.json",
+   "generator": "physics-45m-baselines",
+   "needs": [
+    "pytorch"
+   ],
+   "id": "baseline45m.physical_systems.nearest_neighbour.overlap",
+   "statement": "Token overlap of target of the nearest training record, mean over the six physical systems",
+   "path": "by_system.{harmonic_oscillator,nonlinear_pendulum,anharmonic_oscillator,pde_burgers,pde_wave,pde_heat}.nearest_neighbour.token_overlap_accuracy",
+   "reduce": "mean",
+   "value": null,
+   "caveat": "No network. Uses 40,000 training records of the regenerated corpus. The records themselves may be in the training set. Mean of the rates of the six physical systems; compare it with the same mean of the other methods, not with a value over all 66 records."
   },
   {
    "id": "baseline45m.in_training",
@@ -7209,6 +7249,54 @@
     "pytorch"
    ],
    "caveat": "Model with 321,472 parameters trained for 800 steps, 1,000 inputs. Not measured with the released weights."
+  },
+  {
+   "file": "implicate_rt_parity.json",
+   "generator": "rt-parity",
+   "needs": [
+    "pytorch"
+   ],
+   "id": "runtime.parity.greedy.fp32",
+   "statement": "Sequences on which the C++ runtime and PyTorch agree, greedy search, FP32",
+   "path": "greedy_equal_fp32",
+   "value": null,
+   "caveat": "Model with 321,472 parameters trained for 800 steps. Not measured with the released weights."
+  },
+  {
+   "file": "implicate_rt_parity.json",
+   "generator": "rt-parity",
+   "needs": [
+    "pytorch"
+   ],
+   "id": "runtime.parity.greedy.int8",
+   "statement": "Sequences on which the C++ runtime and PyTorch agree, greedy search, INT8",
+   "path": "greedy_equal_int8",
+   "value": null,
+   "caveat": "Model with 321,472 parameters trained for 800 steps. Not measured with the released weights."
+  },
+  {
+   "file": "implicate_rt_parity.json",
+   "generator": "rt-parity",
+   "needs": [
+    "pytorch"
+   ],
+   "id": "runtime.parity.beam3.fp32",
+   "statement": "Sequences on which the C++ runtime and PyTorch agree, beam width 3, FP32",
+   "path": "beam3_equal_fp32",
+   "value": null,
+   "caveat": "Model with 321,472 parameters trained for 800 steps. Not measured with the released weights."
+  },
+  {
+   "file": "implicate_rt_parity.json",
+   "generator": "rt-parity",
+   "needs": [
+    "pytorch"
+   ],
+   "id": "runtime.parity.beam3.int8",
+   "statement": "Sequences on which the C++ runtime and PyTorch agree, beam width 3, INT8",
+   "path": "beam3_equal_int8",
+   "value": null,
+   "caveat": "Model with 321,472 parameters trained for 800 steps. Not measured with the released weights."
   },
   {
    "id": "runtime.v1.cache_factor",
