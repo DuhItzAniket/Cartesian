@@ -55,11 +55,14 @@ export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-${REPO_ROOT}/target}"
 JOBS="${JOBS:-$(nproc)}"
 export JOBS
 
+if [[ -n "${OUT}" && -d "${OUT}" && -n "$(ls -A "${OUT}")" ]]; then
+    echo "FAIL: ${OUT} is not empty; results of different runs must not be mixed" >&2
+    exit 2
+fi
 WORK="$(mktemp -d -t cartesian_repro_XXXXXX)"
 if [[ -n "${OUT}" ]]; then
     mkdir -p "${OUT}"
     GEN="$(cd "${OUT}" && pwd)"
-    [[ -z "$(ls -A "${GEN}")" ]] || { echo "FAIL: ${GEN} is not empty; results of different runs must not be mixed" >&2; exit 2; }
 else
     GEN="${WORK}/results"
     mkdir "${GEN}"
