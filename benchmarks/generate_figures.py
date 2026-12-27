@@ -659,7 +659,7 @@ def fig5(r: Results, f: Figure) -> Caption:
     exact48 = sum(round(report["by_system"][k]["exact_match_rate"] * report["by_system"][k]["num_samples"]) for k in physics)
     lo, hi = wilson(totals[0], report["num_samples"])
     text = (
-        f"(b) Published beam-search evaluation of the 46M-parameter model on {report['num_samples']} records. Token overlap counts equal tokens at equal positions; "
+        f"(b) Published beam-search evaluation of the 46M-parameter model on {report['num_samples']} records. Token overlap counts equal tokens at equal positions, including the start and task tokens, which are given; "
         f"it is {100 * report['token_overlap_accuracy']:.1f} % overall although only {totals[0]} of {report['num_samples']} expressions are exact "
         f"(95 % interval {100 * lo:.1f} to {100 * hi:.1f} %), and {exact48 or 'none'} of the 48 physical laws. "
     )

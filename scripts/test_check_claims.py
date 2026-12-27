@@ -5,10 +5,12 @@ import hashlib
 import io
 import json
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -39,7 +41,7 @@ class Paths(unittest.TestCase):
             self.assertEqual(cc.resolve(self.data, path, reduce), want, path)
 
     def test_failures(self):
-        for path, error in (("a.gone", KeyError), ("a.rows[5].v", KeyError), ("a.rows[name=z].v", KeyError), ("by.{heat,gone}.v", KeyError), ("by.{heat,wave}.v", ValueError), ("a.rows", ValueError), ("a.rows[*].v", ValueError)):
+        for path, error in (("a.gone", KeyError), ("a.rows[5].v", KeyError), ("a.rows[5]", KeyError), ("a.rows[name=z].v", KeyError), ("by.{heat,gone}.v", KeyError), ("by.{heat,wave}.v", ValueError), ("a.rows", ValueError), ("a.rows[*].v", ValueError)):
             with self.assertRaises(error, msg=path):
                 cc.resolve(self.data, path, None)
 
@@ -127,9 +129,9 @@ class Ledger(unittest.TestCase):
         path.write_text("")
         return path
 
-    def edit(self, **changes):
+    def edit(self, ident="pendulum.yoshida4.order", **changes):
         data = json.loads(self.ledger.read_text(encoding="utf-8"))
-        entry = next(c for c in data["claims"] if c["id"] == "pendulum.yoshida4.order")
+        entry = next(c for c in data["claims"] if c["id"] == ident)
         entry.update(changes)
         self.ledger.write_text(json.dumps(data), encoding="utf-8")
 
@@ -161,6 +163,11 @@ class Ledger(unittest.TestCase):
     def test_a_wrong_entry_fails(self):
         for change, message in (
             ({"value": 4.5}, "ledger"),
+            ({"value": 3.99999451}, "ledger"),  # not rounded in the ledger, only in the text
+            ({"reduce": "max"}, "belong together"),
+            ({"ident": "replay.false_accepted", "total": 7}, "ledger"),
+            ({"ident": "replay.false_accepted", "ci95": [0.0, 0.1]}, "ledger"),
+            ({"ident": "cpu_model.parameters", "needs": []}, "its generator needs ['pytorch']"),
             ({"generator": "nobody"}, "unknown generator"),
             ({"caveat": ""}, "no caveat"),
             ({"file": "wave10_physics_geometry_bench.json"}, "does not write"),
@@ -174,6 +181,9 @@ class Ledger(unittest.TestCase):
             code, out = self.run_check()
             self.assertEqual(code, 1, change)
             self.assertIn(message, out)
+        before = self.ledger.read_bytes()
+        self.assertEqual(self.run_check("--update")[0], 1)
+        self.assertEqual(self.ledger.read_bytes(), before)  # a defective ledger is not written
 
     def test_an_unlisted_result_file_fails(self):
         (self.results / "new.json").write_text("{}")
@@ -271,6 +281,44 @@ class Ledger(unittest.TestCase):
         self.assertEqual(self.run_check()[0], 0)
         path.write_text(path.read_text() + "\n")
         self.assertIn("not the file recorded", self.run_check()[1])
+        (self.results / "new.json").write_text("{}")
+        self.assertIn("new.json is not mentioned in PROVENANCE.json", self.run_check()[1])
+
+    def test_sections_that_a_run_did_not_write_are_named(self):
+        self.assertEqual(self.publish("wave10")[2]["files"]["wave10_physics_geometry_bench.json"]["sections_not_from_this_run"], [])
+        data = json.loads((self.results / "wave12_implicate_rt_prover_bench.json").read_text())
+        generated = self.dir / "generated_prover"
+        generated.mkdir()
+        (generated / "prover.json").write_text(json.dumps({"minif2f_cartesian_lean4": data["minif2f_cartesian_lean4"]}))
+        shutil.copyfile(self.dir / "generated_wave10" / "PROVENANCE.json", generated / "PROVENANCE.json")
+        self.assertEqual(provenance.main(["publish", "--generated", str(generated), "--published", str(self.results)]), 0)
+        entry = json.loads((self.results / "PROVENANCE.json").read_text())["files"]["wave12_implicate_rt_prover_bench.json"]
+        self.assertIn("implicate_rt_v2_35m", entry["sections_not_from_this_run"])
+        self.assertNotIn("minif2f_cartesian_lean4", entry["sections_not_from_this_run"])
+
+    def test_uncommitted_changes_are_recorded_and_unfit_for_publication(self):
+        repo = self.dir / "repo"
+        (repo / "engines" / "axioma").mkdir(parents=True)
+        (repo / "benchmarks" / "results").mkdir(parents=True)
+        (repo / "engines" / "axioma" / "lean-toolchain").write_text("lean")
+        (repo / "benchmarks" / "results" / "a.json").write_text("{}")
+        git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"]
+        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        subprocess.run([*git, "add", "."], check=True)
+        subprocess.run([*git, "commit", "-qm", "x"], check=True)
+        start = self.dir / "start.json"
+
+        def run():
+            with mock.patch.object(provenance, "REPO_ROOT", repo), contextlib.redirect_stderr(io.StringIO()):
+                code = provenance.main(["start", "--out", str(start), "--seconds", "0.05", "--max-busy", "2"])
+            return code, json.loads(start.read_text())["git"]
+
+        (repo / "benchmarks" / "results" / "a.json").write_text("[]")  # an output, not a source
+        self.assertEqual(run()[0], 0)
+        self.assertFalse(run()[1]["dirty"])
+        (repo / "engines" / "new.rs").write_text("")
+        code, state = run()
+        self.assertEqual((code, state["dirty"], state["changed_files"]), (3, True, ["engines/new.rs"]))
 
     def test_a_file_that_was_not_replaced_is_not_attributed_to_the_run(self):
         _, _, _ = self.publish("wave10")
@@ -291,6 +339,10 @@ class Ledger(unittest.TestCase):
         self.assertEqual(list(published["files"]), [second.published])
         self.assertIn("commit", published["files_from_earlier_runs"][first.published]["run"])
         self.assertNotIn(first.published, published["files_without_provenance"])
+        shutil.rmtree(self.dir / f"generated_{first.id}")
+        again = self.publish(first.id)[2]
+        self.assertNotIn(first.published, again["files_from_earlier_runs"])
+        self.assertIn(second.published, again["files_from_earlier_runs"])
         self.assertEqual(self.run_check()[0], 0)
         (self.results / first.published).unlink()
         self.assertIn("not the file recorded", self.run_check()[1])

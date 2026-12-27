@@ -99,6 +99,34 @@ class Figures(unittest.TestCase):
         captions = draw(changed, self.dir / "b")
         self.assertIn("and 4 of the 48 physical laws", captions["fig5_l4_training_and_em_kerr"]["caption"])
 
+    def test_additional_affine_evaluations_are_counted(self):
+        changed = self.dir / "results_affine"
+        shutil.copytree(RESULTS, changed)
+        path = changed / "wave13_community_benchmarks.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        bench = data["implicit_1k_benchmark"]
+        for c in [*bench["families"], bench["totals"]]:
+            c.update(naive_ia_evals=100, affine_evals=90, affine_form_evals=40, naive_ia_boundary_cells=10, affine_boundary_cells=10)
+        path.write_text(json.dumps(data), encoding="utf-8")
+        caption = draw(changed, self.dir / "d")["fig7_affine_ns2d_and_prover"]["caption"]
+        self.assertIn("100 evaluations with intervals and 130 with affine forms", caption)
+        svg = ET.parse(self.dir / "d" / "fig7_affine_ns2d_and_prover.svg").getroot()
+        self.assertEqual(sum("".join(e.itertext()) == "+30" for e in svg.iter(SVG + "text")), 6)
+
+    def test_the_physics_model_and_the_baselines_are_compared_on_the_same_records(self):
+        changed = self.dir / "results_baselines"
+        shutil.copytree(RESULTS, changed)
+        methods = {m: {"num_samples": 8, "exact_match_count": n, "token_overlap_accuracy": v}
+                   for m, n, v in (("constant_guess_per_system", 0, 0.8), ("nearest_neighbour", 2, 0.7))}
+        whole = {m: {**v, "token_overlap_accuracy": v["token_overlap_accuracy"] - 0.3} for m, v in methods.items()}
+        base = {"records": {"num_samples": 66, "in_training_split": 5, "target_occurs_in_training": 6}, "baseline_training_records": 1000,
+                "overall_66": whole, "by_system": {key: methods for key, _ in gf.SYSTEMS}}
+        (changed / "l4_physics_45m_baselines.json").write_text(json.dumps(base), encoding="utf-8")
+        caption = draw(changed, self.dir / "e")["fig5_l4_training_and_em_kerr"]["caption"]
+        self.assertIn("reaches 50.0 % on the same records and the target of the closest of 1,000 training records 40.0 %, with 0 and 2 exact", caption)
+        self.assertIn("80.0 % for the constant answer and 70.0 % for the closest record", caption)
+        self.assertIn("does not exceed the constant answer for: heat", caption)
+
     def test_a_missing_result_file_is_an_error(self):
         empty = self.dir / "empty"
         empty.mkdir()

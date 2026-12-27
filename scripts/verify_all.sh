@@ -56,6 +56,7 @@ python3 studio/server.py --self-test --ctsn "${WORK}/untrained.ctsn"
 section "Tools"
 python3 scripts/test_compare_results.py
 python3 scripts/test_check_claims.py
+python3 scripts/test_check_export.py
 python3 scripts/test_generate_figures.py
 python3 scripts/check_claims.py
 

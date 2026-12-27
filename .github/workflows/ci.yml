@@ -218,6 +218,7 @@ jobs:
         run: |
           python3 scripts/check_claims.py
           python3 scripts/test_check_claims.py
+          python3 scripts/test_check_export.py
           python3 scripts/test_generate_figures.py
 
       - name: Validate notebooks, benchmark JSON files and figures
