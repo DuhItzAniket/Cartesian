@@ -45,3 +45,42 @@ Further remarks:
 
 A 64,815,360-parameter prover configuration (`implicate_v2_prover_65m.yaml`) exists. No weights and no results of it have been released.
 
+## CPU reference runs (not released; reproducible from this repository)
+
+Three runs with 672,576 parameters, 3,000 steps each. They check the pipeline and compare decoding rules. They are not competitive models.
+
+| Run | Configuration | Training data | Validation loss |
+|---|---|---|---|
+| `cpu_small` | `implicate_v3_cpu_small.yaml` | 16 named systems and mathematics, 23,794 records after the split | 0.705 |
+| `cpu_seed2027` | the same with seed 2027 | the same | 0.690 |
+| `cpu_composite` | `implicate_v3_cpu_composite.yaml` | the same plus 8,000 records of composite laws, 30,271 after the split | 0.760 (on another validation set) |
+
+Recovered records on the test tiers, at most 40 per type, data at four noise levels. "Recovered" means the right skeleton and R² >= 0.999 against the true law after the constants were refitted to the input.
+
+| Tier | Method | `cpu_small` | `cpu_seed2027` | `cpu_composite`, same records |
+|---|---|---|---|---|
+| Unseen constants (600) | network, first hypothesis | 449 | 474 | 371 |
+| | network with `model_selected` | 560 | 561 | 555 |
+| | nearest training record | 372 | 372 | 351 |
+| ... physics only (480) | `model_selected` | 459 | 460 | 459 |
+| | sparse regression, same criterion | 429 | 429 | 429 |
+| Unseen skeletons (200) | network, first hypothesis | 0 | 10 | 0 |
+| | network with `model_selected` | 0 | 5 | 0 |
+| ... physics only (80) | `model_recombined` | 27 | 28 | 48 |
+| | sparse regression, same criterion | 54 | 54 | 54 |
+| Unseen families (160) | network, every method | 0 | 0 | 0 |
+| ... physics only (80) | sparse regression, same criterion | 75 | 75 | 75 |
+
+The selection rules were chosen on 600 validation records of `cpu_small` and used unchanged for the other two runs.
+
+Known defects and limits:
+
+- **The network recognizes structures; it hardly composes new ones.** Across the three runs it wrote a structure withheld from training for 10 of 600 records, all of them derivatives and all in one run. More varied training laws did not change this. They only made the terms it proposes more useful to the regression in `model_recombined` (48 against 27 of 80, exact McNemar p = 0.001).
+- **On withheld physical structures no method that uses the network beats sparse regression without one** (54 of 80 against 27, 28 and 48; for `cpu_composite` the difference is not significant, p = 0.31). The term library of the regression contains all terms of the generators, which is an advantage for it.
+- **The default beam search of `train.py` and of the C++ runtime prefers laws with a spurious term.** For `cpu_small` it returns the right skeleton for 0 of 40 heat and 4 of 40 wave records; `model_selected` returns it for 39 and 40. The structure beam exists in Python only.
+- Raw constants have a median error of 14 to 17%.
+- The C++ runtime agrees with PyTorch on the `cpu_small` weights: largest logit difference 1.5e-5 over 1,000 prompts in FP32. INT8 deviates by up to 0.50 and changes 5 of 60 greedy sequences.
+
+## Planned: `implicate_v3_physics_identifiable`
+
+46,295,040 parameters. **Not trained.** Notebook 10 trains it, with gates registered before training. No claim about it can be made until its `verdict.json` exists.
