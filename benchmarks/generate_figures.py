@@ -702,29 +702,29 @@ def fig5(r: Results, f: Figure) -> Caption:
 
 
 def fig6(r: Results, f: Figure) -> Caption:
-    models = [("l4_v1_neural_lm_ablation.json", "200k, 35M"), ("l4_v2_300k_neural_lm_ablation.json", "300k, 35M"),
-              ("l4_physics_45m_neural_lm_ablation.json", "physics, 46M")]
-    f.title(6, 14, "a", "Released models, 64 records each")
-    kinds = [("exact_match_pct", "exact expression", GREY, "diamond", True), ("skeleton_match_pct", "correct structure", GREEN, "up", True),
-             ("high_precision_raw_pct", "close fit, decoded constants", ORANGE, "square", False),
-             ("high_precision_lm_pct", "close fit, refitted constants", BLUE, "circle", True)]
-    for i, (_, label, color, kind, filled) in enumerate(kinds):
-        f.legend(106 if i == 1 else 8, 27 + 9.5 * max(0, i - 1), [{"label": label, "color": color, "kind": kind, "filled": filled}])
-    ax = Axes(f, 60, 56, 150, 138, (0, 1), (0, 1))
+    models = [("v0", "v0"), ("v1", "v1"), ("v2", "v2"), ("physics-45m", "physics")]
+    f.title(6, 14, "a", "Released models on held-out records: law recovered")
+    kinds = [("model", "network", BLUE, "circle", True), ("model_selected", "network, selected", BLUE, "circle", False),
+             ("closed_list", "closed list", INK, "diamond", True), ("nearest_of_all", "nearest record", GREEN, "up", False)]
+    f.legend(8, 27, [{"label": m[1], "color": m[2], "kind": m[3], "filled": m[4]} for m in kinds[:2]], 10)
+    f.legend(8, 36.5, [{"label": m[1], "color": m[2], "kind": m[3], "filled": m[4]} for m in kinds[2:]], 10)
+    ax = Axes(f, 40, 56, 172, 138, (0.7, 1), (0, 1))
     ys = ax.rows([label for _, label in models])
-    ax.xticks(percents(), "share of records / %")
+    ax.xticks([(v / 100, str(v)) for v in range(70, 101, 10)], "share of records / %, axis from 70")
     ax.frame()
-    parts = []
-    for y, (name, label) in zip(ys, models):
-        o = r(name)["overall_all_64"]
-        n = o["num_samples"]
-        for j, (key, _, color, kind, filled) in enumerate(kinds):
-            k = round(o[key] * n / 100)
-            yy = y + (j - 1.5) * 8.5
-            ax.xerr(*wilson(k, n), yy, color)
-            f.marker(ax.px(k / n), yy, kind, color, filled)
-        parts.append(f"{label}: {round(o['exact_match_pct'] * n / 100)} exact, {round(o['skeleton_match_pct'] * n / 100)} with the correct structure, close fit "
-                     f"{o['high_precision_raw_count']} before and {o['high_precision_lm_count']} after refitting")
+    parts, unknown = [], 0
+    for y, (name, _) in zip(ys, models):
+        m = r("released_models_heldout.json")["models"][name]
+        known = m["skeleton_in_training"]["target_not_in_training"]["overall"]
+        unknown += known["n"] - known["count"]
+        scores = [m["results"]["target_not_in_training"][key]["overall"]["recovered"] for key, *_rest in kinds]
+        for j, (q, (_, _, color, kind, filled)) in enumerate(zip(scores, kinds)):
+            yy = y + (j - 1.5) * 7
+            ax.xerr(max(q["ci95"][0], ax.xl[0]), q["ci95"][1], yy, color)
+            f.marker(ax.px(q["count"] / q["n"]), yy, kind, color, filled)
+        p = m["pairs"]["target_not_in_training"]["model_selected"]["closed_list"]["overall"]
+        parts.append(f"{name}: {scores[0]['count']}, {scores[1]['count']}, {scores[2]['count']} and {scores[3]['count']} of {scores[0]['n']} "
+                     f"(selected against list: {p['only_method']} records only by the network, {p['only_other']} only by the list)")
 
     f.title(226, 14, "b", "Small CPU-trained model on held-out records: law recovered")
     rep = r.optional("implicate_cpu_small_eval.json")
@@ -763,13 +763,15 @@ def fig6(r: Results, f: Figure) -> Caption:
             "Bars are 95 % Wilson intervals and describe the synthetic generator only."
         )
     return {
-        "title": "Constant refinement of released models, and a held-out evaluation with baselines",
+        "title": "Held-out evaluation of the released models and of a small model, with baselines",
         "caption": (
-            "(a) Published evaluation of three released models on functions, plane curves and derivatives. Constants were refitted to the data by damped least squares after decoding; a fit is close if its "
-            "root-mean-square error on the observed points is below 10⁻⁴ or R² exceeds 0.999, whether or not the structure is correct. " + "; ".join(parts) + ". The records were taken from "
-            "the training shards (54 of 64 for the physics model belong to its training split), so these are not held-out results. " + text
+            "(a) The four released models on records whose targets do not occur in their training data: functions, plane curves, derivatives, oscillators and pendulum. A law counts as recovered as in (b). First hypothesis of the "
+            "network, the structure that an information criterion selects among five hypotheses, a closed list of all training structures fitted without a network, and the target of the nearest of all training records. "
+            "An equal function with another structure, such as a sine for a shifted cosine, counts as missed. Heat, wave and Burgers records have no such score. "
+            + "; ".join(parts) + ". " + ("The structure of every record occurs in training. " if not unknown else f"The structure of {unknown} records does not occur in training. ")
+            + "Each model has its own corpus and records, so the rows are not a ranking. " + text
         ),
-        "alt": "Dot plots with confidence intervals: four measures for three released models, and recovery rates of a small model and three baselines on three held-out groups.",
+        "alt": "Dot plots with confidence intervals: recovery rates of four released models beside a closed list and the nearest training record, and recovery rates of a small model and three baselines on three held-out groups.",
     }
 
 

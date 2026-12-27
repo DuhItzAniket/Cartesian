@@ -10216,7 +10216,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Trained weights of the first training, 1,000 prompts. Not measured with the released weights.",
+   "caveat": "Trained weights of the first training, 1,000 prompts. The released weights were measured separately (released.PRESET.parity.*).",
    "value": 1.52587890625e-05
   },
   {
@@ -10228,7 +10228,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Trained weights of the first training, 1,000 prompts. Not measured with the released weights. INT8 is an approximation.",
+   "caveat": "Trained weights of the first training, 1,000 prompts. The released weights were measured separately (released.PRESET.parity.*). INT8 is an approximation.",
    "value": 0.499112606048584
   },
   {
@@ -10240,7 +10240,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Trained weights of the first training, 1,000 prompts. Not measured with the released weights.",
+   "caveat": "Trained weights of the first training, 1,000 prompts. The released weights were measured separately (released.PRESET.parity.*).",
    "value": 60,
    "total": 60,
    "ci95": [
@@ -10257,7 +10257,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Trained weights of the first training, 1,000 prompts. Not measured with the released weights. INT8 is an approximation.",
+   "caveat": "Trained weights of the first training, 1,000 prompts. The released weights were measured separately (released.PRESET.parity.*). INT8 is an approximation.",
    "value": 55,
    "total": 60,
    "ci95": [
@@ -10274,7 +10274,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Trained weights of the first training, 1,000 prompts. Not measured with the released weights.",
+   "caveat": "Trained weights of the first training, 1,000 prompts. The released weights were measured separately (released.PRESET.parity.*).",
    "value": 20,
    "total": 20,
    "ci95": [
@@ -10291,7 +10291,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Trained weights of the first training, 1,000 prompts. Not measured with the released weights. INT8 is an approximation.",
+   "caveat": "Trained weights of the first training, 1,000 prompts. The released weights were measured separately (released.PRESET.parity.*). INT8 is an approximation.",
    "value": 18,
    "total": 20,
    "ci95": [
@@ -10308,7 +10308,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Model with 321,472 parameters trained for 800 steps, 1,000 inputs. Not measured with the released weights.",
+   "caveat": "Model with 321,472 parameters trained for 800 steps, 1,000 inputs. The released weights were measured separately (released.PRESET.parity.*).",
    "value": 1.1444091796875e-05
   },
   {
@@ -10320,7 +10320,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Model with 321,472 parameters trained for 800 steps, 1,000 inputs. Not measured with the released weights. INT8 is an approximation.",
+   "caveat": "Model with 321,472 parameters trained for 800 steps, 1,000 inputs. The released weights were measured separately (released.PRESET.parity.*). INT8 is an approximation.",
    "value": 0.3503994941711426
   },
   {
@@ -10332,7 +10332,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Model with 321,472 parameters trained for 800 steps, 1,000 inputs. Not measured with the released weights.",
+   "caveat": "Model with 321,472 parameters trained for 800 steps, 1,000 inputs. The released weights were measured separately (released.PRESET.parity.*).",
    "value": 0.9948631016592182
   },
   {
@@ -10344,7 +10344,7 @@
    "id": "runtime.parity.greedy.fp32",
    "statement": "Sequences on which the C++ runtime and PyTorch agree, greedy search, FP32",
    "path": "greedy_equal_fp32",
-   "caveat": "Model with 321,472 parameters trained for 800 steps. Not measured with the released weights.",
+   "caveat": "Model with 321,472 parameters trained for 800 steps. The released weights were measured separately (released.PRESET.parity.*).",
    "value": 60,
    "total": 60,
    "ci95": [
@@ -10361,7 +10361,7 @@
    "id": "runtime.parity.greedy.int8",
    "statement": "Sequences on which the C++ runtime and PyTorch agree, greedy search, INT8",
    "path": "greedy_equal_int8",
-   "caveat": "Model with 321,472 parameters trained for 800 steps. Not measured with the released weights.",
+   "caveat": "Model with 321,472 parameters trained for 800 steps. The released weights were measured separately (released.PRESET.parity.*).",
    "value": 55,
    "total": 60,
    "ci95": [
@@ -10378,7 +10378,7 @@
    "id": "runtime.parity.beam3.fp32",
    "statement": "Sequences on which the C++ runtime and PyTorch agree, beam width 3, FP32",
    "path": "beam3_equal_fp32",
-   "caveat": "Model with 321,472 parameters trained for 800 steps. Not measured with the released weights.",
+   "caveat": "Model with 321,472 parameters trained for 800 steps. The released weights were measured separately (released.PRESET.parity.*).",
    "value": 20,
    "total": 20,
    "ci95": [
@@ -10395,7 +10395,7 @@
    "id": "runtime.parity.beam3.int8",
    "statement": "Sequences on which the C++ runtime and PyTorch agree, beam width 3, INT8",
    "path": "beam3_equal_int8",
-   "caveat": "Model with 321,472 parameters trained for 800 steps. Not measured with the released weights.",
+   "caveat": "Model with 321,472 parameters trained for 800 steps. The released weights were measured separately (released.PRESET.parity.*).",
    "value": 17,
    "total": 20,
    "ci95": [
@@ -16292,6 +16292,25 @@
    ]
   },
   {
+   "id": "released.v0.unseen.sparse_regression.overall.recovered",
+   "statement": "Laws recovered after refitting, v0, targets that do not occur in training, oscillators and pendulum: sparse regression, no network",
+   "file": "released_models_heldout.json",
+   "path": "models.v0.results.target_not_in_training.sparse_regression.overall.recovered.count",
+   "generator": "released-heldout",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Synthetic records from the generators of the training corpus, at most 100 per type and group, without noise. Only for trajectories; the library contains every term of the generators.",
+   "of": "models.v0.results.target_not_in_training.sparse_regression.overall.recovered.n",
+   "value": 243,
+   "total": 243,
+   "ci95": [
+    0.984438,
+    1.0
+   ]
+  },
+  {
    "id": "released.v0.unseen.model.vs_closed_list.overall.only_network",
    "statement": "Records recovered by the network, first hypothesis, and not by the closed list, v0, targets that do not occur in training, all types with this score",
    "file": "released_models_heldout.json",
@@ -17523,6 +17542,78 @@
    "value": 0.9969751966122202
   },
   {
+   "id": "released.v0.parity.greedy.fp32",
+   "statement": "Sequences on which the C++ runtime (FP32) and PyTorch agree, greedy search, released weights of v0",
+   "file": "released_models_heldout.json",
+   "path": "models.v0.native_parity.greedy_equal_fp32",
+   "generator": "released-heldout",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Prompts of the generators, CPU of the Colab machine.",
+   "value": 60,
+   "total": 60,
+   "ci95": [
+    0.939828,
+    1.0
+   ]
+  },
+  {
+   "id": "released.v0.parity.greedy.int8",
+   "statement": "Sequences on which the C++ runtime (INT8) and PyTorch agree, greedy search, released weights of v0",
+   "file": "released_models_heldout.json",
+   "path": "models.v0.native_parity.greedy_equal_int8",
+   "generator": "released-heldout",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Prompts of the generators, CPU of the Colab machine. INT8 is an approximation.",
+   "value": 60,
+   "total": 60,
+   "ci95": [
+    0.939828,
+    1.0
+   ]
+  },
+  {
+   "id": "released.v0.parity.beam3.fp32",
+   "statement": "Sequences on which the C++ runtime (FP32) and PyTorch agree, beam search of width 3, released weights of v0",
+   "file": "released_models_heldout.json",
+   "path": "models.v0.native_parity.beam3_equal_fp32",
+   "generator": "released-heldout",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Prompts of the generators, CPU of the Colab machine.",
+   "value": 20,
+   "total": 20,
+   "ci95": [
+    0.838875,
+    1.0
+   ]
+  },
+  {
+   "id": "released.v0.parity.beam3.int8",
+   "statement": "Sequences on which the C++ runtime (INT8) and PyTorch agree, beam search of width 3, released weights of v0",
+   "file": "released_models_heldout.json",
+   "path": "models.v0.native_parity.beam3_equal_int8",
+   "generator": "released-heldout",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Prompts of the generators, CPU of the Colab machine. INT8 is an approximation.",
+   "value": 20,
+   "total": 20,
+   "ci95": [
+    0.838875,
+    1.0
+   ]
+  },
+  {
    "id": "released.v0.parity.positions",
    "statement": "Token positions compared in the parity measurement of v0",
    "file": "released_models_heldout.json",
@@ -18607,6 +18698,25 @@
    "total": 600,
    "ci95": [
     0.993638,
+    1.0
+   ]
+  },
+  {
+   "id": "released.v1.unseen.sparse_regression.overall.recovered",
+   "statement": "Laws recovered after refitting, v1, targets that do not occur in training, oscillators and pendulum: sparse regression, no network",
+   "file": "released_models_heldout.json",
+   "path": "models.v1.results.target_not_in_training.sparse_regression.overall.recovered.count",
+   "generator": "released-heldout",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Synthetic records from the generators of the training corpus, at most 100 per type and group, without noise. Only for trajectories; the library contains every term of the generators.",
+   "of": "models.v1.results.target_not_in_training.sparse_regression.overall.recovered.n",
+   "value": 300,
+   "total": 300,
+   "ci95": [
+    0.987357,
     1.0
    ]
   },
@@ -19842,6 +19952,78 @@
    "value": 0.9940053896496728
   },
   {
+   "id": "released.v1.parity.greedy.fp32",
+   "statement": "Sequences on which the C++ runtime (FP32) and PyTorch agree, greedy search, released weights of v1",
+   "file": "released_models_heldout.json",
+   "path": "models.v1.native_parity.greedy_equal_fp32",
+   "generator": "released-heldout",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Prompts of the generators, CPU of the Colab machine.",
+   "value": 60,
+   "total": 60,
+   "ci95": [
+    0.939828,
+    1.0
+   ]
+  },
+  {
+   "id": "released.v1.parity.greedy.int8",
+   "statement": "Sequences on which the C++ runtime (INT8) and PyTorch agree, greedy search, released weights of v1",
+   "file": "released_models_heldout.json",
+   "path": "models.v1.native_parity.greedy_equal_int8",
+   "generator": "released-heldout",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Prompts of the generators, CPU of the Colab machine. INT8 is an approximation.",
+   "value": 57,
+   "total": 60,
+   "ci95": [
+    0.862995,
+    0.98285
+   ]
+  },
+  {
+   "id": "released.v1.parity.beam3.fp32",
+   "statement": "Sequences on which the C++ runtime (FP32) and PyTorch agree, beam search of width 3, released weights of v1",
+   "file": "released_models_heldout.json",
+   "path": "models.v1.native_parity.beam3_equal_fp32",
+   "generator": "released-heldout",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Prompts of the generators, CPU of the Colab machine.",
+   "value": 20,
+   "total": 20,
+   "ci95": [
+    0.838875,
+    1.0
+   ]
+  },
+  {
+   "id": "released.v1.parity.beam3.int8",
+   "statement": "Sequences on which the C++ runtime (INT8) and PyTorch agree, beam search of width 3, released weights of v1",
+   "file": "released_models_heldout.json",
+   "path": "models.v1.native_parity.beam3_equal_int8",
+   "generator": "released-heldout",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Prompts of the generators, CPU of the Colab machine. INT8 is an approximation.",
+   "value": 20,
+   "total": 20,
+   "ci95": [
+    0.838875,
+    1.0
+   ]
+  },
+  {
    "id": "released.v1.parity.positions",
    "statement": "Token positions compared in the parity measurement of v1",
    "file": "released_models_heldout.json",
@@ -20835,6 +21017,25 @@
    ]
   },
   {
+   "id": "released.v2.unseen.sparse_regression.overall.recovered",
+   "statement": "Laws recovered after refitting, v2, targets that do not occur in training, oscillators and pendulum: sparse regression, no network",
+   "file": "released_models_heldout.json",
+   "path": "models.v2.results.target_not_in_training.sparse_regression.overall.recovered.count",
+   "generator": "released-heldout",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Synthetic records from the generators of the training corpus, at most 100 per type and group, without noise. Only for trajectories; the library contains every term of the generators.",
+   "of": "models.v2.results.target_not_in_training.sparse_regression.overall.recovered.n",
+   "value": 300,
+   "total": 300,
+   "ci95": [
+    0.987357,
+    1.0
+   ]
+  },
+  {
    "id": "released.v2.unseen.model.vs_closed_list.overall.only_network",
    "statement": "Records recovered by the network, first hypothesis, and not by the closed list, v2, targets that do not occur in training, all types with this score",
    "file": "released_models_heldout.json",
@@ -21777,6 +21978,78 @@
    ],
    "caveat": "1,000 prompts of the generators.",
    "value": 0.9925754825936314
+  },
+  {
+   "id": "released.v2.parity.greedy.fp32",
+   "statement": "Sequences on which the C++ runtime (FP32) and PyTorch agree, greedy search, released weights of v2",
+   "file": "released_models_heldout.json",
+   "path": "models.v2.native_parity.greedy_equal_fp32",
+   "generator": "released-heldout",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Prompts of the generators, CPU of the Colab machine.",
+   "value": 60,
+   "total": 60,
+   "ci95": [
+    0.939828,
+    1.0
+   ]
+  },
+  {
+   "id": "released.v2.parity.greedy.int8",
+   "statement": "Sequences on which the C++ runtime (INT8) and PyTorch agree, greedy search, released weights of v2",
+   "file": "released_models_heldout.json",
+   "path": "models.v2.native_parity.greedy_equal_int8",
+   "generator": "released-heldout",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Prompts of the generators, CPU of the Colab machine. INT8 is an approximation.",
+   "value": 49,
+   "total": 60,
+   "ci95": [
+    0.700802,
+    0.894422
+   ]
+  },
+  {
+   "id": "released.v2.parity.beam3.fp32",
+   "statement": "Sequences on which the C++ runtime (FP32) and PyTorch agree, beam search of width 3, released weights of v2",
+   "file": "released_models_heldout.json",
+   "path": "models.v2.native_parity.beam3_equal_fp32",
+   "generator": "released-heldout",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Prompts of the generators, CPU of the Colab machine.",
+   "value": 20,
+   "total": 20,
+   "ci95": [
+    0.838875,
+    1.0
+   ]
+  },
+  {
+   "id": "released.v2.parity.beam3.int8",
+   "statement": "Sequences on which the C++ runtime (INT8) and PyTorch agree, beam search of width 3, released weights of v2",
+   "file": "released_models_heldout.json",
+   "path": "models.v2.native_parity.beam3_equal_int8",
+   "generator": "released-heldout",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Prompts of the generators, CPU of the Colab machine. INT8 is an approximation.",
+   "value": 17,
+   "total": 20,
+   "ci95": [
+    0.639581,
+    0.947631
+   ]
   },
   {
    "id": "released.v2.parity.positions",
@@ -22772,6 +23045,25 @@
    ]
   },
   {
+   "id": "released.physics-45m.unseen.sparse_regression.overall.recovered",
+   "statement": "Laws recovered after refitting, physics-45m, targets that do not occur in training, oscillators and pendulum: sparse regression, no network",
+   "file": "released_models_heldout.json",
+   "path": "models.physics-45m.results.target_not_in_training.sparse_regression.overall.recovered.count",
+   "generator": "released-heldout",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Synthetic records from the generators of the training corpus, at most 100 per type and group, without noise. Only for trajectories; the library contains every term of the generators.",
+   "of": "models.physics-45m.results.target_not_in_training.sparse_regression.overall.recovered.n",
+   "value": 287,
+   "total": 288,
+   "ci95": [
+    0.980597,
+    0.999387
+   ]
+  },
+  {
    "id": "released.physics-45m.unseen.model.vs_closed_list.overall.only_network",
    "statement": "Records recovered by the network, first hypothesis, and not by the closed list, physics-45m, targets that do not occur in training, all types with this score",
    "file": "released_models_heldout.json",
@@ -23714,6 +24006,78 @@
    ],
    "caveat": "1,000 prompts of the generators.",
    "value": 0.9941703789253699
+  },
+  {
+   "id": "released.physics-45m.parity.greedy.fp32",
+   "statement": "Sequences on which the C++ runtime (FP32) and PyTorch agree, greedy search, released weights of physics-45m",
+   "file": "released_models_heldout.json",
+   "path": "models.physics-45m.native_parity.greedy_equal_fp32",
+   "generator": "released-heldout",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Prompts of the generators, CPU of the Colab machine.",
+   "value": 60,
+   "total": 60,
+   "ci95": [
+    0.939828,
+    1.0
+   ]
+  },
+  {
+   "id": "released.physics-45m.parity.greedy.int8",
+   "statement": "Sequences on which the C++ runtime (INT8) and PyTorch agree, greedy search, released weights of physics-45m",
+   "file": "released_models_heldout.json",
+   "path": "models.physics-45m.native_parity.greedy_equal_int8",
+   "generator": "released-heldout",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Prompts of the generators, CPU of the Colab machine. INT8 is an approximation.",
+   "value": 53,
+   "total": 60,
+   "ci95": [
+    0.778212,
+    0.942323
+   ]
+  },
+  {
+   "id": "released.physics-45m.parity.beam3.fp32",
+   "statement": "Sequences on which the C++ runtime (FP32) and PyTorch agree, beam search of width 3, released weights of physics-45m",
+   "file": "released_models_heldout.json",
+   "path": "models.physics-45m.native_parity.beam3_equal_fp32",
+   "generator": "released-heldout",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Prompts of the generators, CPU of the Colab machine.",
+   "value": 20,
+   "total": 20,
+   "ci95": [
+    0.838875,
+    1.0
+   ]
+  },
+  {
+   "id": "released.physics-45m.parity.beam3.int8",
+   "statement": "Sequences on which the C++ runtime (INT8) and PyTorch agree, beam search of width 3, released weights of physics-45m",
+   "file": "released_models_heldout.json",
+   "path": "models.physics-45m.native_parity.beam3_equal_int8",
+   "generator": "released-heldout",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Prompts of the generators, CPU of the Colab machine. INT8 is an approximation.",
+   "value": 18,
+   "total": 20,
+   "ci95": [
+    0.698966,
+    0.972134
+   ]
   },
   {
    "id": "released.physics-45m.parity.positions",
