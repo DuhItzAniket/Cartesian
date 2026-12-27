@@ -65,6 +65,21 @@ class Figures(unittest.TestCase):
                     self.assertGreaterEqual(left, -2, (info["file"], text))
                     self.assertLessEqual(left + w, width + 6, (info["file"], text))
 
+    def test_no_two_texts_overlap(self):
+        for info in self.captions.values():
+            boxes = []
+            for e in ET.parse(self.dir / "a" / info["file"]).getroot().iter(SVG + "text"):
+                text, size, x, y = "".join(e.itertext()), float(e.get("font-size")), float(e.get("x")), float(e.get("y"))
+                w = gf.text_width(text, size)
+                a = -{"middle": w / 2, "end": w}.get(e.get("text-anchor"), 0)
+                # Height of the letters without the space above and below, so that close lines do not count.
+                box = (x - 0.7 * size, y - a - w, x, y - a) if e.get("transform") else (x + a, y - 0.7 * size, x + a + w, y)
+                for other, name in boxes:
+                    apart = box[2] <= other[0] + 1 or other[2] <= box[0] + 1 or box[3] <= other[1] or other[3] <= box[1]
+                    self.assertTrue(apart, (info["file"], name, text))
+                boxes.append((box, text))
+            self.assertGreater(len(boxes), 10)
+
     def test_no_withdrawn_claim_and_no_measured_speed(self):
         text = " ".join(info["caption"] + " " + info["title"] + " " + info["alt"] for info in self.captions.values())
         for info in self.captions.values():

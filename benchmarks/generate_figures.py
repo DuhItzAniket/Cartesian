@@ -664,10 +664,23 @@ def fig5(r: Results, f: Figure) -> Caption:
         f"(95 % interval {100 * lo:.1f} to {100 * hi:.1f} %), and {exact48 or 'none'} of the 48 physical laws. "
     )
     if base:
-        rec, phys, whole = base["records"], base["physics_48"], base["overall_66"]
+        rec, whole = base["records"], base["overall_66"]
+
+        def on_all(method: str) -> str:
+            return f"{100 * whole[method]['token_overlap_accuracy']:.1f} %"
+
+        def on_physics(values: Callable[[str], Dict[str, Any]]) -> str:
+            return f"{100 * sum(values(k)['token_overlap_accuracy'] for k in physics) / len(physics):.1f} %"
+
+        beaten = [label for k, label in SYSTEMS if report["by_system"][k]["token_overlap_accuracy"] <= base["by_system"][k]["constant_guess_per_system"]["token_overlap_accuracy"]]
         text += (
-            f"Without any network, one constant answer per system reaches {100 * phys['constant_guess_per_system']['token_overlap_accuracy']:.1f} % overlap on the physical "
-            f"laws, and for heat and wave the model does not exceed it. The target of the closest of {base['baseline_training_records']:,} training records gives {whole['nearest_neighbour']['exact_match_count']} exact matches. "
+            f"Without any network, one constant answer per system reaches {on_all('constant_guess_per_system')} on the same records and the target of the closest of "
+            f"{base['baseline_training_records']:,} training records {on_all('nearest_neighbour')}, with {whole['constant_guess_per_system']['exact_match_count']} and {whole['nearest_neighbour']['exact_match_count']} exact matches. "
+            f"The difference lies mainly in the functions, curves and derivatives: averaged over the six physical systems the overlap is {on_physics(lambda k: report['by_system'][k])} for the model, "
+            f"{on_physics(lambda k: base['by_system'][k]['constant_guess_per_system'])} for the constant answer and {on_physics(lambda k: base['by_system'][k]['nearest_neighbour'])} for the closest record"
+            + (f", and the model does not exceed the constant answer for: {', '.join(beaten)}. " if beaten else ". ")
+        )
+        text += (
             f"The evaluation was not held out: {rec['in_training_split']} of the {rec['num_samples']} records belong to the training split, where the model and the nearest-record baseline may both have met them, "
             f"and the targets of {rec['target_occurs_in_training']} occur there. "
         )
@@ -739,17 +752,19 @@ def fig6(r: Results, f: Figure) -> Caption:
         q = {t: {m[0]: rep["results"][t][m[0]]["overall"] for m in methods} for t, *_rest in tiers}
         a, b, c = (q[t[0]] for t in tiers)
         exact, counts = a["model"]["exact_canonical"], (a["model"]["recovered"], a["nearest_neighbour"]["recovered"], a["sparse_regression"]["recovered"])
+        structural = sum(q["model"]["recovered"]["count"] for q in (b, c))
         text = (
             f"(b) A {rep['checkpoint']['num_parameters']:,}-parameter model trained on a CPU for {rep['checkpoint']['step']:,} steps, scored on records whose targets do not occur in training. A law counts as recovered if its structure "
             f"is correct and it fits after its constants are refitted. With new constants in known structures: network {counts[0]['count']}/{counts[0]['n']}, nearest training record {counts[1]['count']}/{counts[1]['n']}, and sparse regression over a "
             f"library that contains every generating term {counts[2]['count']}/{counts[2]['n']} (fields and trajectories only). Before refitting, {exact['count']} of {exact['n']} predictions are exact. On new structures the network recovers "
-            f"{b['model']['recovered']['count']}/{b['model']['recovered']['n']} and on new families {c['model']['recovered']['count']}/{c['model']['recovered']['n']}: no structural generalization was observed. "
+            f"{b['model']['recovered']['count']}/{b['model']['recovered']['n']} and on new families {c['model']['recovered']['count']}/{c['model']['recovered']['n']}{'' if structural else ': no structural generalization was observed'}. "
             "Bars are 95 % Wilson intervals and describe the synthetic generator only."
         )
     return {
         "title": "Constant refinement of released models, and a held-out evaluation with baselines",
         "caption": (
-            "(a) Published evaluation of three released models on functions, plane curves and derivatives. Constants were refitted to the data by damped least squares after decoding. " + "; ".join(parts) + ". The records were taken from "
+            "(a) Published evaluation of three released models on functions, plane curves and derivatives. Constants were refitted to the data by damped least squares after decoding; a fit is close if its "
+            "root-mean-square error on the observed points is below 10⁻⁴ or R² exceeds 0.999, whether or not the structure is correct. " + "; ".join(parts) + ". The records were taken from "
             "the training shards (54 of 64 for the physics model belong to its training split), so these are not held-out results. " + text
         ),
         "alt": "Dot plots with confidence intervals: four measures for three released models, and recovery rates of a small model and three baselines on three held-out groups.",
@@ -901,7 +916,7 @@ def fig8(r: Results, f: Figure) -> Caption:
     ax.frame()
     for y, values, color, filled in ((ys[0], start, ORANGE, False), (ys[0], after, BLUE, True), (ys[1], clean, BLUE, True), (ys[2], noisy, BLUE, True)):
         for v in values:
-            f.marker(ax.px(min(max(v, 1e-17), 9)), y, "circle", color, filled, 2.0)
+            f.marker(ax.px(max(v, 1e-17)), y, "circle", color, filled, 2.0)
 
     f.title(236, 144, "c", "Feynman formulas found without the structure")
     search = r.optional("feynman_structure_search.json")
