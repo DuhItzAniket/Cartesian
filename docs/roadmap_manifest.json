@@ -105,7 +105,7 @@
     },
     {
       "title": "M4: Phase 4 — Spissitude 4D Hyperspace & General Relativity Geodesics",
-      "description": "Phase 4. Partly delivered: rotors, polytope slices, boosts, geodesics in Schwarzschild, Reissner-Nordstrom, Kerr and FLRW metrics. Missing: data set of 12 GB, theorems for general metrics. The interval gate holds only in light-cone coordinates, the 10,000-orbit gate only for equatorial Schwarzschild orbits.",
+      "description": "Phase 4. Partly delivered: rotors, polytope slices, boosts, geodesics in Schwarzschild, Reissner-Nordstrom, Kerr and FLRW metrics. Missing: data set of 12 GB, theorems for general metrics. The interval gate holds only in light-cone coordinates, the 10,000-orbit gate for two equatorial Schwarzschild orbits and one inclined Kerr orbit with the Hamiltonian integrator.",
       "state": "open"
     },
     {
@@ -157,7 +157,7 @@
     },
     {
       "title": "[Phase 1] Polyglot CI & Master Roadmap Governance: 4-Language GitHub Actions & Zero-sorry Enforcement",
-      "body": "## Objective\nContinuous integration, roadmap and this manifest.\n\n## Deliverables (27 December 2026)\n- delivered: .github/workflows/ci.yml with 9 jobs; the proof gate calls scripts/verify_lean.sh and tests it with injected defects\n- delivered: ROADMAP.md and docs/roadmap_manifest.json\n\n## Gates\n- open: all jobs pass on GitHub: the four jobs of v0.7.0 did, but their proof check had gaps; a manual run of the present workflow on 27 December 2026 (run 52069908066), before the results were published, passed 7 of 10 jobs, and the 3 comparison jobs failed against the values of v0.7.0; met when a run on main passes completely\n\nEvidence and next steps: `ROADMAP.md`.",
+      "body": "## Objective\nContinuous integration, roadmap and this manifest.\n\n## Deliverables (27 December 2026)\n- delivered: .github/workflows/ci.yml with 9 jobs; the proof gate calls scripts/verify_lean.sh and tests it with injected defects\n- delivered: ROADMAP.md and docs/roadmap_manifest.json\n\n## Gates\n- open: all jobs pass on GitHub: the four jobs of v0.7.0 did, but their proof check had gaps; a manual run of the present workflow on 27 December 2026 (run 52069908066), before the results were published, passed 7 of 10 jobs, and the 3 comparison jobs failed against the values of v0.7.0; in run 52094350430, after the publication, the regenerated values of reproduce-paper agreed and only numbers quoted in the texts failed; met when a run on main passes completely\n\nEvidence and next steps: `ROADMAP.md`.",
       "labels": ["stage:1", "ci", "roadmap"],
       "milestone": "M1: Phase 1 — Abscissa E-Graph/SSA & Axioma Lean 4 Kernel",
       "stage": "Stage I",
