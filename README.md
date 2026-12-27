@@ -62,7 +62,7 @@ Earlier releases claimed more than this. [docs/LIMITATIONS.md](docs/LIMITATIONS.
 
 ## Quick start
 
-Requirements: Linux (tested on x86-64), Git 2.29 or later (the repository uses SHA-256 object names), Rust stable, CMake 3.22 or later with a C++23 compiler (tested with GCC 13 and Clang 18), [elan](https://github.com/leanprover/elan) for Lean, and Python 3.10 or later. Node.js is needed for the Studio tests, NumPy and PyTorch only for the neural models.
+Requirements: Linux (tested on x86-64), Git 2.29 or later (the repository uses SHA-256 object names), Rust stable, CMake 3.22 or later with a C++23 compiler (tested with GCC 13 and Clang 18), [elan](https://github.com/leanprover/elan) for Lean, and Python 3.10 or later. Node.js is needed for the Studio tests, NumPy for `scripts/reproduce_paper.sh`, and PyTorch only for the neural models.
 
 ```bash
 git clone https://github.com/DuhItzAniket/Cartesian.git

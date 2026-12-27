@@ -340,6 +340,14 @@ jobs:
           git checkout --force FETCH_HEAD
           git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
 
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install NumPy for the structure search
+        run: python3 -m pip install --disable-pip-version-check numpy
+
       - name: Install Rust stable toolchain
         uses: dtolnay/rust-toolchain@stable
 

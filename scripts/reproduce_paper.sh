@@ -44,6 +44,10 @@ if [[ "${UPDATE}" -eq 1 && "${FORCE}" -eq 0 && -n "$(git status --porcelain)" ]]
     exit 1
 fi
 TORCH_PYTHON="${TORCH_PYTHON:-python3}"
+if ! python3 -c "import numpy"; then
+    echo "FAIL: the structure search needs NumPy in python3" >&2
+    exit 1
+fi
 if [[ "${MODELS}" -eq 1 ]] && ! "${TORCH_PYTHON}" -c "import numpy, torch"; then
     echo "FAIL: --with-models needs NumPy and PyTorch in ${TORCH_PYTHON} (set TORCH_PYTHON)" >&2
     exit 2

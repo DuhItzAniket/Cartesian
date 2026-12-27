@@ -13,7 +13,8 @@ Run all commands from the root of the repository. Durations were observed on a s
 | elan | installs Lean 4.37.1 from `engines/axioma/lean-toolchain` | `Axioma`, certificate checks |
 | Python | 3.10 or later, standard library | tools, tests, baselines without a network |
 | Node.js | 22 was used | Studio tests |
-| NumPy, PyTorch | CPU builds suffice | only for `--with-models` |
+| NumPy | any recent version | for `scripts/reproduce_paper.sh` |
+| PyTorch | CPU build suffices | only for `--with-models` |
 | pdflatex, bibtex, rsvg-convert, pdfinfo | TeX Live 2023 was used | only for the PDF |
 
 Tested on Linux, x86-64. A GPU is needed only for the notebooks in `research-ai/notebooks`.
