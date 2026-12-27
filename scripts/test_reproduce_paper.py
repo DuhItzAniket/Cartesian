@@ -62,7 +62,8 @@ class Update(unittest.TestCase):
         stubs += [target / m for m in re.findall(r'"\$\{RUST\}/([\w-]+)"', script)]
         stubs += [self.repo / "research-ai" / "cartesian_ai" / m for m in re.findall(r'"\$\{AI\}/([\w]+\.py)"', script)]
         stubs += [self.repo / p for p in ("studio/server.py", "benchmarks/generate_figures.py", "scripts/verify_lean.sh", "scripts/check_export.py",
-                                          "scripts/test_check_export.py", "scripts/test_reproduce_paper.py", "scripts/test_compare_results.py", "scripts/test_check_claims.py", "scripts/test_generate_figures.py")]
+                                          "scripts/test_check_export.py", "scripts/test_reproduce_paper.py", "scripts/test_compare_results.py", "scripts/test_check_claims.py", "scripts/test_generate_figures.py",
+                                          "scripts/test_implicate_v3_heldout.py")]
         for path in stubs:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(STUB.format(python=sys.executable, prepared=str(self.prepared)))

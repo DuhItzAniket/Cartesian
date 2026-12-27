@@ -2,6 +2,7 @@
 """Tests of scripts/implicate_v3_heldout.py and of the published file.  Standard library only."""
 
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -184,6 +185,18 @@ class PublishedTests(unittest.TestCase):
         self.assertFalse(set(v3.LISTS) & {m for t in self.data["results"].values() for m in t})
         self.assertFalse(set(v3.LISTS) & {g.get("versus") for g in self.data["registration"]["gates"]})
         self.assertLess(PUBLISHED.stat().st_size, 500_000)
+
+    def test_caveats_of_the_ledger_lead_to_the_lists_on_the_same_records(self):
+        claims = {c["id"]: c for c in json.loads((PUBLISHED.parents[1] / "claims.json").read_text(encoding="utf-8"))["claims"] if c["id"].startswith("v3.")}
+        self.assertGreater(len(claims), 100)
+        for ident, claim in claims.items():
+            for other in re.findall(r"v3\.[a-z0-9_.]+[a-z0-9]", claim["caveat"]):
+                self.assertTrue(other in claims or any(c.startswith(other + ".") for c in claims), f"{ident}: {other}")
+            if re.fullmatch(r"v3\.known\.model(_\w+)?\.\w+\.recovered", ident):
+                self.assertIn("v3.known.list_trajectory_prior.physics.recovered", claim["caveat"])
+            if claim["path"].startswith("post_hoc."):
+                self.assertRegex(claim["caveat"] + claim["statement"], "Exploratory|Validation tier|Baseline rows", ident)
+        self.assertIn("vs_list_prior", claims["v3.gate.g6.count"]["caveat"])
 
 
 if __name__ == "__main__":
