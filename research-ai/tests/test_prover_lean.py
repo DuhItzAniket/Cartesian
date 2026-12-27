@@ -236,10 +236,12 @@ class ProcessTest(unittest.TestCase):
             server.load(Theory("T0", (golden.FUNS[0], product, power), (), (t,)))
             full = server.auto("T0", "T0.Stmt1", "ind_grind", 20000)
             self.assertFalse(full.closed)
-            short = server.auto("T0", "T0.Stmt1", "ind_grind", 400)
+            # A fixed limit would let a fast machine finish all attempts.
+            limit = full.ms // 4
+            short = server.auto("T0", "T0.Stmt1", "ind_grind", limit)
             self.assertFalse(short.closed or short.failed)
             self.assertLess(short.tried, full.tried)
-            self.assertLess(short.ms, 400 + 350)
+            self.assertLess(short.ms, limit + 350)
 
 
 class ProtocolTest(unittest.TestCase):
