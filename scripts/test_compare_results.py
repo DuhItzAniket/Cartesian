@@ -174,6 +174,18 @@ class CompareResults(unittest.TestCase):
         ):
             self.assertEqual(bool(re.search(source.skip, path)), skipped, path)
 
+    def test_every_method_of_the_small_model_is_a_baseline_or_depends_on_training(self):
+        """A method that is added to evaluate.py must be put on one of the two sides."""
+        baselines = {"constant_guess", "nearest_neighbour", "true_structure_fit", "training_structures_ic", "training_terms_ic",
+                     "sparse_regression", "sparse_regression_ic"}
+        source = next(s for s in cr.SOURCES if s.id == "cpu-model")
+        results = json.loads((RESULTS / source.published).read_text())["results"]
+        for tier, methods in results.items():
+            for method in methods:
+                skipped = re.search(source.skip, f"results.{tier}.{method}.overall.recovered.count") is not None
+                self.assertEqual(skipped, method not in baselines, f"{tier}.{method}")
+        self.assertTrue({"model", "model_selected", "model_recombined"} <= set(results["test_unseen_constants"]))
+
     def test_times_are_ignored(self):
         self.data["physics"]["quantum_ssfm_1d"]["elapsed_ms"] = 1e9
         self.assertEqual(self.run_compare("physics")[0], 0)

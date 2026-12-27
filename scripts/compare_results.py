@@ -86,7 +86,7 @@ SOURCES = [
         # Training is bit-identical only on the same processor, PyTorch build and thread count, so the scores of
         # the network are held by the gates in reproduce_paper.sh.  Splits, records and baselines are compared.
         # The digest of the corpus covers the creation time in its manifests; the training targets have their own.
-        skip=r"^results\.\w+\.model(_reranked)?(\.|$)|^split\.corpus_sha256$",
+        skip=r"^results\.\w+\.model(_[a-z]+)?(\.|$)|^split\.corpus_sha256$",
     ),
     Source(
         "rt-parity", "implicate_rt_parity.json", "implicate_rt_parity.json", group="models",
