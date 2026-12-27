@@ -71,7 +71,7 @@ def paired_difference(
     b: Sequence[float],
     clusters: Sequence[str],
     level: float = LEVEL,
-    resamples: int = RESAMPLES,
+    resamples: int | None = None,
     seed: int = 0,
 ) -> dict[str, float]:
     """Mean of `a - b` over the theorems with a percentile interval from resampled clusters (theories)."""
@@ -85,6 +85,7 @@ def paired_difference(
     groups = [(total, n) for total, n in sums.values()]
     totals = [g[0] for g in groups]
     counts = [g[1] for g in groups]
+    resamples = RESAMPLES if resamples is None else resamples
     rng = random.Random(seed)
     indices = range(len(groups))
     means = []

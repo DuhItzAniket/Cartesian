@@ -784,13 +784,14 @@ class Table:
             at = (row["calls"] if row["setting"] == "calls" else row["seconds"]) if ok else math.inf
             per_seed = self._solved.setdefault((tier, row["setting"], row["method"]), {}).setdefault(t, {})
             per_seed[row["seed"]] = at
+        self.order = {tier: [] for tier in sorted(self.order)}
         for tier in self.order:
             seen = {t for (place, _, _), found in self._solved.items() if place == tier for t in found}
             self.order[tier] = sorted(seen, key=lambda t: tuple(int(x) for x in t[1:].split(".s")))
 
     def methods(self, tier: str, budget: str) -> list[str]:
         setting = "4s" if budget == "4s" else "calls"
-        return [m for (place, s, m) in self._solved if place == tier and s == setting]
+        return sorted(m for (place, s, m) in self._solved if place == tier and s == setting)
 
     def places(self, tier: str, setting: str, method: str) -> dict[str, dict[int, float]]:
         return self._solved[tier, setting, method]
@@ -861,7 +862,7 @@ def tables(rows: Sequence[Mapping[str, Any]], accepted: Callable[[str], bool], t
 
 
 def _outcomes(table: Table, tier: str) -> dict[str, Any]:
-    """For each search the calls or seconds after which it had a proof, null if it had none, in theorem order."""
+    """For each search the calls or seconds after which it had a proof, None if it had none, in theorem order."""
     out: dict[str, Any] = {"theorems": table.order[tier], "calls": {}, "4s": {}}
     for setting in ("calls", "4s"):
         for method in table.methods(tier, "256" if setting == "calls" else "4s"):
@@ -870,6 +871,17 @@ def _outcomes(table: Table, tier: str) -> dict[str, Any]:
                 name = method if seed == 0 else f"{method} #{seed}"
                 places = [found.get(t, {}).get(seed, "not run") for t in table.order[tier]]
                 out[setting][name] = [None if p == math.inf else p for p in places]
+    return out
+
+
+def compact(outcomes: Mapping[str, Any]) -> dict[str, Any]:
+    """The same outcomes with each list as one line of text, "-" for no proof. A report stays readable that way."""
+    out: dict[str, Any] = {"theorems": " ".join(outcomes["theorems"])}
+    for setting in ("calls", "4s"):
+        out[setting] = {
+            name: " ".join("-" if p is None else "x" if p == "not run" else str(p) for p in places)
+            for name, places in outcomes[setting].items()
+        }
     return out
 
 
@@ -920,7 +932,7 @@ def format_table(report: Mapping[str, Any]) -> str:
             if budget not in ("64", "256", "4s"):
                 continue
             lines.append(f"{tier}, {budget if budget == '4s' else budget + ' calls'}")
-            for method, r in sorted(methods.items(), key=lambda x: -x[1]["rate"]):
+            for method, r in sorted(methods.items(), key=lambda x: (-x[1]["rate"], x[0])):
                 span = f"[{100 * r['low']:.1f}, {100 * r['high']:.1f}]"
                 lines.append(f"  {method:20s} {100 * r['rate']:5.1f}%  {span:14s} n={r['n']}")
     return "\n".join(lines)

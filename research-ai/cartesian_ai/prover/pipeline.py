@@ -502,7 +502,7 @@ def expert_round(run: Run, corpus: Path, checkpoint: Path, place: Path, number: 
 
     unfinished = place / f"corpus{number}.part"
     shutil.rmtree(unfinished, ignore_errors=True)
-    shutil.copytree(corpus, unfinished, copy_function=os.link)
+    shutil.copytree(corpus, unfinished, copy_function=_link)
     shard = unfinished / "states" / f"train-expert{number}.jsonl"
     shard.write_text("".join(records), encoding="utf-8")
     meta = json.loads((corpus / "meta.json").read_text(encoding="utf-8"))
@@ -514,6 +514,14 @@ def expert_round(run: Run, corpus: Path, checkpoint: Path, place: Path, number: 
     unfinished.rename(out)
     run.log(f"expert round {number}: {solved} of {len(open_theorems)} open training theorems proved")
     return out
+
+
+def _link(source: str, target: str) -> None:
+    """A hard link, or a copy on file systems without them, such as a mounted Google Drive."""
+    try:
+        os.link(source, target)
+    except OSError:
+        shutil.copy2(source, target)
 
 
 def _open_theorems(corpus: Path, theories: Sequence[Theory]) -> list[Theorem]:
@@ -686,6 +694,7 @@ def stage_report(run: Run) -> dict[str, Any]:
         report |= prover_bench.tables(rows, accepted, tiers)
         outcomes = report["outcomes"][stats.PRIMARY_TIER]
         report["by_similarity"] = by_similarity(outcomes, similarity(run.corpus, tiers))
+        report["outcomes"] = {tier: prover_bench.compact(o) for tier, o in report["outcomes"].items()}
         external = report["rates"].get("D_tip", {}).get("256", {})
         report["tip"] = {
             m: {"solved": r["solved"], "ported": r["n"], "source_problems": 86} for m, r in external.items()
@@ -697,6 +706,8 @@ def stage_report(run: Run) -> dict[str, Any]:
         "omega and decide have no procedure for functions that are defined in the theory, so rates near zero are "
         "expected and are not a merit of the other methods.",
         "Theorems that no method proves stay in the denominator. Some of them may be false.",
+        "outcomes: for each search and theorem the calls or seconds after which the proof was complete, - for no proof, "
+        "x for a theorem on which the method was not run.",
         "D_tip is a port of 70 of the 86 problems of the source with its own limits. Results are not comparable with "
         "published ones.",
     ]

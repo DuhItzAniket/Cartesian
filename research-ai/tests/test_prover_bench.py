@@ -276,7 +276,9 @@ class GateTest(unittest.TestCase):
         self.assertEqual({k: v["neural"]["n"] for k, v in lemmas.items()}, dict.fromkeys(prover_bench.STRATA, 120))
         # The published outcomes are enough to compute a rate again.
         outcomes = self.good["outcomes"]["C_defs"]
-        again = sum(c is not None and c <= 64 for c in outcomes["calls"]["neural"])
+        text = prover_bench.compact(outcomes)["calls"]["neural"].split()
+        self.assertEqual(len(text), len(outcomes["theorems"]))
+        again = sum(c != "-" and int(c) <= 64 for c in text)
         self.assertEqual(again, rates["64"]["neural"]["solved"])
 
 
@@ -572,7 +574,9 @@ class PipelineTest(Directory):
         out = self.dir / "run"
         run = self.run_with(out, [])
         cfg = pipeline.corpus_config(run)
-        prover_data.build_corpus(replace(cfg, teacher_calls=2), run.corpus, 1, **QUIET)
+        # A weak teacher leaves theorems open. One theory per tier needs no lemmas, which it might not prove.
+        one = dict.fromkeys(("val_theories", "test_theories", "a_items", "b_items"), 1)
+        prover_data.build_corpus(replace(cfg, teacher_calls=2, **one), run.corpus, 1, **QUIET)
         before = sorted(p.name for p in run.corpus.rglob("*"))
         checkpoint = run.trainer.train(run.corpus, out / "net", 0, 1, "")
         extended = pipeline.expert_round(run, run.corpus, checkpoint, out / "net", 1)
