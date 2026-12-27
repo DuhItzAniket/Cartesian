@@ -5,6 +5,7 @@ import copy
 import fnmatch
 import io
 import json
+import re
 import shutil
 import sys
 import tempfile
@@ -23,9 +24,14 @@ class CompareResults(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.dir = Path(tmp.name)
+        self.published = self.dir / "published"
+        shutil.copytree(RESULTS, self.published)
+        for s in cr.SOURCES:  # files that will first be written by the next reproduce_paper.sh --update
+            if not (self.published / s.published).is_file():
+                (self.published / s.published).write_text(json.dumps({"placeholder_count": 7}))
         self.data = {}
         for s in cr.SOURCES:  # regenerated output identical to the published files
-            pub = cr.descend(json.loads((RESULTS / s.published).read_text()), s.published_path)
+            pub = cr.descend(json.loads((self.published / s.published).read_text()), s.published_path)
             pub = {k: v for k, v in pub.items() if k not in s.not_generated}
             for key in reversed(s.generated_path):
                 pub = {key: pub}
@@ -37,7 +43,7 @@ class CompareResults(unittest.TestCase):
                 (self.dir / s.generated).write_text(json.dumps(self.data[s.id]))
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
-            code = cr.main(["--generated", str(self.dir), *(["--only", *only] if only else [])])
+            code = cr.main(["--generated", str(self.dir), "--published", str(self.published), *(["--only", *only] if only else [])])
         return code, out.getvalue()
 
     def test_identical_results_pass(self):
@@ -45,6 +51,8 @@ class CompareResults(unittest.TestCase):
 
     def test_every_published_section_is_compared_or_listed(self):
         for path in sorted(RESULTS.glob("*.json")):
+            if path.name == "PROVENANCE.json":
+                continue
             listed = [section for pattern, section, _ in cr.NOT_REPRODUCED if fnmatch.fnmatch(path.name, pattern)]
             for key in json.loads(path.read_text()):
                 compared = any(
@@ -99,8 +107,7 @@ class CompareResults(unittest.TestCase):
         self.assertEqual(self.run_compare("physics")[0], 1)
 
     def test_update_replaces_only_the_regenerated_section(self):
-        published = self.dir / "published"
-        shutil.copytree(RESULTS, published)
+        published = self.published
         self.data["feynman"]["clean_0pct"]["recovered_count"] = 29
         self.data["wave15-gr"]["benchmark_suite"] = "changed"
         for s in cr.SOURCES:
@@ -118,6 +125,39 @@ class CompareResults(unittest.TestCase):
         self.assertIn("rust_sharded_dataset_100k", gr)
         self.assertEqual((published / "wave10_physics_geometry_bench.json").read_bytes(),
                          (RESULTS / "wave10_physics_geometry_bench.json").read_bytes())
+
+    def test_a_result_that_is_not_published_yet_fails_until_update(self):
+        (self.published / "certificate_fuzz.json").unlink()
+        code, out = self.run_compare("certificate-fuzz")
+        self.assertEqual(code, 1)
+        self.assertIn("not published", out)
+        base = ["--generated", str(self.dir), "--published", str(self.published), "--only", "certificate-fuzz"]
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(cr.main([*base, "--update"]), 0)
+            self.assertEqual(cr.main(base), 0)
+
+    def test_files_that_need_pytorch_are_optional_unless_requested(self):
+        models = [s for s in cr.SOURCES if s.group == "models"]
+        self.assertTrue(models)
+        for s in models:
+            self.data[s.id] = None
+        code, out = self.run_compare()
+        self.assertEqual(code, 0)
+        self.assertEqual(out.count("needs PyTorch"), len(models))
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(cr.main(["--generated", str(self.dir), "--published", str(self.published), "--with-models"]), 1)
+
+    def test_scores_of_the_trained_network_are_skipped_and_baselines_are_not(self):
+        source = next(s for s in cr.SOURCES if s.id == "cpu-model")
+        for path, skipped in (
+            ("results.test_unseen_constants.model.overall.recovered.count", True),
+            ("results.test_unseen_constants.model_reranked.overall.recovered.count", True),
+            ("results.test_unseen_constants.nearest_neighbour.overall.recovered.count", False),
+            ("split.corpus_sha256", True),
+            ("split.train_targets_sha256", False),
+            ("split.counts.train", False),
+        ):
+            self.assertEqual(bool(re.search(source.skip, path)), skipped, path)
 
     def test_times_are_ignored(self):
         self.data["physics"]["quantum_ssfm_1d"]["elapsed_ms"] = 1e9
