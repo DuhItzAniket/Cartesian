@@ -15,6 +15,7 @@ import tempfile
 import unittest
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -22,9 +23,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import prover_stub  # noqa: E402
 from cartesian_ai.evaluate import wilson_interval  # noqa: E402
-from cartesian_ai.prover import pipeline, prover_bench, prover_check, prover_data, stats  # noqa: E402
+from cartesian_ai.prover import pipeline, policy, prover_bench, prover_check, prover_data, stats  # noqa: E402
 from cartesian_ai.prover import theories as gen  # noqa: E402
+from cartesian_ai.prover.lean_server import AutoResult, CheckResult  # noqa: E402
 from cartesian_ai.prover.prover_bench import LockError, Setup, call_jobs, rows_of, run_jobs  # noqa: E402
+from cartesian_ai.prover.search import SearchResult  # noqa: E402
 from cartesian_ai.prover.terms import Theory  # noqa: E402
 from prover_lean import require_lean  # noqa: E402
 
@@ -507,6 +510,145 @@ class PlanTest(unittest.TestCase):
         self.assertNotIn(("A_theorem", "calls", "neural_untrained", 0), done)
         self.assertIn(("F_false", "4s", "ind_grind", 0), done)
         self.assertEqual([j.theorems[0] for j in jobs if "neural" in j.methods and j.setting == "4s"], timed)
+
+
+class FakeServer:
+    """Answers as told: `checks` are the results of successive calls of `check`, and `ms` the time of `auto`."""
+
+    def __init__(self):
+        self.checks, self.ms, self.limits = [], 10, []
+
+    def load(self, theory):
+        pass
+
+    def check(self, *_):
+        return self.checks.pop(0) if self.checks else CheckResult(True)
+
+    def auto(self, theory, stmt, method, ms):
+        self.limits.append(ms)
+        return AutoResult(True, "script", self.ms, 1)
+
+
+class WorkerTest(unittest.TestCase):
+    """What a row says, with a server and a search that answer as told."""
+
+    def setUp(self):
+        self.tiers = {"C_defs": small_tiers(2)}
+        self.ids = [t.id for theory in self.tiers["C_defs"] for t in theory.theorems]
+        self.server = FakeServer()
+        with mock.patch.object(prover_bench, "LeanServer", lambda: self.server):
+            setup = Setup(tuned={m: 0.1 for m in prover_bench.TUNING}, checkpoints=("a",), network="prover_stub")
+            self.worker = prover_bench._Worker(setup, self.tiers, 0.0)
+        self.searches = []
+
+    def run_job(self, setting, *methods, **result):
+        """The rows of a job on the first theorem, if every search ends with a proof and the changes in `result`."""
+
+        def prove_many(items, policy, budget, seed, width, checker, on_step):
+            self.searches.append((policy.name, budget.calls, budget.seconds, width))
+            out = []
+            for t, theory in items:
+                fields = {"closed": True, "calls": 5, "seconds": 0.1, "forward_calls": 5 * (policy.name == "neural")}
+                fields |= {"trace_sha256": "", "script": "script", **result}
+                if fields["closed"]:
+                    checker.check(theory.id, f"{t.id}_1", "", "script")
+                out.append(SearchResult(t.id, policy.name, **fields))
+            return out
+
+        def load(checkpoint, *_):
+            return SimpleNamespace(name="neural")
+
+        with mock.patch.object(prover_bench, "prove_many", prove_many), mock.patch.object(prover_stub, "load_guidance", load):  # fmt: skip
+            return self.worker.run(prover_bench.Job(setting, "C_defs", methods, (self.ids[0],)))["rows"]
+
+    def test_every_method_gets_the_same_budget(self):
+        methods = ("neural", *prover_bench.SYMBOLIC, *prover_bench.ABLATIONS)
+        with mock.patch.object(prover_bench, "Linear", lambda *_: SimpleNamespace(name="linear")):
+            for method in methods:
+                self.run_job("calls", method)
+            self.assertEqual({s[1:] for s in self.searches}, {(256, None, prover_bench.WIDTH)})
+            self.searches.clear()
+            self.run_job("4s", *prover_bench.TIMED, *prover_bench.AUTO_METHODS)
+        self.assertEqual({s[2:] for s in self.searches}, {(4.0, 1)})
+        self.assertEqual(self.server.limits, [4000] * len(prover_bench.AUTO_METHODS))
+
+    def test_order_of_timed_methods(self):
+        """No method is always the first, which would give the others warm caches."""
+        firsts = set()
+        for i in range(40):
+            job = prover_bench.Job("4s", "C_defs", prover_bench.AUTO_METHODS, (f"T1.s{i}",))
+            order = []
+            with mock.patch.object(
+                self.worker, "_automation", lambda job, method, out, order=order: order.append(method)
+            ):
+                self.worker.run(job)
+            self.assertEqual(sorted(order), sorted(prover_bench.AUTO_METHODS))
+            firsts.add(order[0])
+        self.assertEqual(firsts, set(prover_bench.AUTO_METHODS))
+
+    def test_a_late_proof_does_not_count(self):
+        limit = prover_bench.TIME_LIMIT_S + prover_bench.TIME_SLACK_S
+        for late in (False, True):
+            self.server.ms = 1000 * limit + late
+            (search_row,) = self.run_job("4s", "size", seconds=limit + 0.001 * late)
+            (auto_row,) = self.run_job("4s", "ind_grind")
+            for row in (search_row, auto_row):
+                self.assertEqual((row["closed"], row["solved"], bool(row["script"])), (not late,) * 3, row["method"])
+        (row,) = self.run_job("calls", "size", seconds=100.0)
+        self.assertTrue(row["solved"])
+
+    def test_the_answer_of_the_server_decides(self):
+        yes, no, silent = CheckResult(True), CheckResult(False), CheckResult(False, failed=True)
+        for answers, verdict in (
+            ([yes], "accepted"),
+            ([no], "rejected"),
+            ([silent, yes], "accepted"),
+            ([silent, no], "rejected"),
+            ([silent, silent], "no answer"),
+        ):
+            for setting, method in (("calls", "bfs"), ("4s", "grind")):
+                self.server.checks = list(answers)
+                (row,) = self.run_job(setting, method)
+                self.assertEqual((row["verdict"], row["solved"]), (verdict, verdict == "accepted"))
+        self.assertEqual(self.run_job("calls", "bfs", closed=False, script=None)[0]["verdict"], "unchecked")
+
+    def test_evaluations_of_the_network(self):
+        with self.assertRaisesRegex(RuntimeError, "evaluations of the network"):
+            self.run_job("calls", "size", forward_calls=1)
+        with self.assertRaisesRegex(RuntimeError, "evaluations of the network"):
+            self.run_job("calls", "neural", forward_calls=0)
+        self.run_job("calls", "neural", forward_calls=0, calls=0)
+
+    def test_policies(self):
+        tuned = {"size": 0.1, "freq_size": 0.2, "linear": 0.3, "neural": 0.4}
+        setup = Setup(tuned=tuned, checkpoints=("a", "b"), network="prover_stub")
+        with mock.patch.object(prover_stub, "load_guidance", lambda *args: args):
+            for method, value, variant in (
+                ("neural", 0.4, "full"),
+                ("neural_policy_only", 0.0, "full"),
+                ("neural_goal_blind", 0.4, "goal_blind"),
+                ("neural_untrained", 0.4, "untrained"),
+            ):
+                self.assertEqual(prover_bench.make_policy(setup, method), (Path("a"), value, variant, "cpu"))
+            self.assertEqual(prover_bench.make_policy(setup, "neural", 1, 0.05)[:2], (Path("b"), 0.05))
+        kinds = {"uniform": policy.Uniform, "bfs": policy.BreadthFirst, "freq": policy.Frequency}
+        kinds |= {"size": policy.GoalSize, "freq_size": policy.Frequency}
+        for method, kind in kinds.items():
+            made = prover_bench.make_policy(setup, method)
+            self.assertIs(type(made), kind)
+            self.assertEqual((made.name, getattr(made, "alpha", 0)), (method, tuned.get(method, 0)))
+        with self.assertRaises(ValueError):
+            prover_bench.make_policy(setup, "other")
+
+    def test_soundness(self):
+        def row(tier, verdict, script="x"):
+            return {"tier": tier, "closed": True, "solved": verdict == "accepted", "verdict": verdict, "script": script, "truncated": 1}  # fmt: skip
+
+        rows = [row("C_defs", "accepted"), row("C_defs", "accepted", "y"), row("C_defs", "rejected"), row("C_defs", "no answer")]  # fmt: skip
+        rows += [row("F_false", "accepted"), row("F_false", "rejected")]
+        s = prover_bench.soundness(rows, lambda key: key == "x", {}, 50)
+        names = ("closed", "mismatches", "unanswered", "counted", "accepted", "false_closed", "false_solved")
+        self.assertEqual([s[n] for n in names], [6, 2, 1, 3, 2, 2, 1])
 
 
 class RunTest(Directory):
