@@ -16,9 +16,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import prover_golden as golden  # noqa: E402
 import prover_lean  # noqa: E402
-from cartesian_ai.prover import engine, keys, search  # noqa: E402
+from cartesian_ai.prover import engine, keys, policy, search  # noqa: E402
 from cartesian_ai.prover import prover_data as pd  # noqa: E402
 from cartesian_ai.prover import theories as th  # noqa: E402
+from cartesian_ai.prover.lean_server import LeanServer  # noqa: E402
+from cartesian_ai.prover.prover_check import check_proofs, freeze  # noqa: E402
+from cartesian_ai.prover.render import STEP_NAME, render_step  # noqa: E402
 from cartesian_ai.prover.terms import (  # noqa: E402
     FunDef,
     Theorem,
@@ -489,19 +492,51 @@ class CorpusTest(unittest.TestCase):
 
 
 class LeanTest(unittest.TestCase):
+    """The engine, the renderer and both Lean checks on the theories of a corpus, lemmas included."""
+
     @classmethod
     def setUpClass(cls):
         prover_lean.require_lean(server=True)
+        directory = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(directory.cleanup)
+        cls.directory = Path(directory.name)
+        cls.root = cls.directory / "corpus"
+        cls.meta = pd.build_corpus(replace(TINY, train_theories=16), cls.root, lean=True, log=lambda *_: None)
 
     def test_teacher_proofs_are_checked(self):
-        cfg = replace(TINY, train_theories=16)
-        with tempfile.TemporaryDirectory() as directory:
-            meta = pd.build_corpus(cfg, Path(directory) / "corpus", lean=True, log=lambda *_: None)
-        counts = meta["counts"]
-        self.assertTrue(meta["lean_checked"])
+        counts = self.meta["counts"]
+        self.assertTrue(self.meta["lean_checked"])
         self.assertGreater(counts["proved"], 5)
         self.assertEqual(counts["proved"], counts["closed"], counts)
         self.assertFalse([k for k in counts if "refused" in k or "rejected" in k], counts)
+
+    def test_steps_and_proofs_of_searches(self):
+        theories = pd.load_theories(self.root, "train")
+        self.assertTrue(any(theory.lemmas for theory in theories))
+        steps, proofs = [], []
+        with LeanServer() as server:
+            for theory in theories:
+                server.load(theory)
+                found = {}
+                results = search.prove_many(
+                    [(t, theory) for t in theory.theorems], policy.Uniform(), search.Budget(64), 0,
+                    checker=server, on_step=lambda t, g, a, out: found.setdefault((g, a), out),
+                )  # fmt: skip
+                self.assertFalse([r.theorem for r in results if r.closed and not r.solved])
+                proofs += [(t, r.script) for t, r in zip(theory.theorems, results) if r.solved]
+                chosen = random.Random(theory.id).sample(list(found.items()), min(12, len(found)))
+                for (goal, action), out in chosen:
+                    text = render_step(goal, action, out, theory)
+                    verdict = server.check(theory.id, f"{theory.id}.{STEP_NAME}", "", text)
+                    self.assertTrue(verdict.ok, f"{verdict.why}\n{text}")
+                    steps.append(action.kind)
+            self.assertEqual(server.failures, [])
+        self.assertGreater(len(steps), 100)
+        self.assertGreater(len(proofs), 5)
+        frozen, workdir = self.directory / "frozen", self.directory / "work"
+        freeze({"train": theories}, frozen)
+        verdicts = check_proofs(proofs, workdir, 0, root=frozen)
+        self.assertEqual([v.why for v in verdicts.values() if not v.accepted], [])
 
 
 if __name__ == "__main__":
