@@ -50,7 +50,7 @@ The former prover configuration with 64,815,360 parameters is withdrawn. It was 
 
 Four runs with <!--claim cpu_model.parameters-->672,576<!--/claim--> parameters, 3,000 steps each. They check the pipeline and compare decoding rules. They are not competitive models.
 
-The published file `implicate_cpu_small_eval.json` holds a separate training of `cpu_small`, made by `scripts/reproduce_paper.sh --with-models` and scored with the token beam: <!--claim cpu_model.unseen_constants.model.recovered-->450/600<!--/claim--> recovered on unseen constants, <!--claim cpu_model.unseen_skeleton.model.recovered-->0/200<!--/claim--> on unseen skeletons and <!--claim cpu_model.unseen_family.model.recovered-->0/160<!--/claim--> on unseen families. Its sparse regression chooses the number of terms by a fixed factor instead of the information criterion used below, and recovers <!--claim cpu_model.unseen_constants.sparse_regression.recovered-->429/480<!--/claim-->. The tables below come from the four runs listed here (`benchmarks/results/implicate_cpu_reference.json`), which that script does not repeat; the commands are `reranking.py` and `evaluate.py --selection`, see [README.md](README.md).
+The published file `implicate_cpu_small_eval.json` holds a separate training of `cpu_small`, made by `scripts/reproduce_paper.sh --with-models` and scored with the token beam: <!--claim cpu_model.unseen_constants.model.recovered-->447/600<!--/claim--> recovered on unseen constants, <!--claim cpu_model.unseen_skeleton.model.recovered-->0/200<!--/claim--> on unseen skeletons and <!--claim cpu_model.unseen_family.model.recovered-->0/160<!--/claim--> on unseen families. Its sparse regression chooses the number of terms by a fixed factor instead of the information criterion used below, and recovers <!--claim cpu_model.unseen_constants.sparse_regression.recovered-->429/480<!--/claim-->. The tables below come from the four runs listed here (`benchmarks/results/implicate_cpu_reference.json`), which that script does not repeat; the commands are `reranking.py` and `evaluate.py --selection`, see [README.md](README.md).
 
 | Run | Configuration | Training data | Validation loss |
 |---|---|---|---|
@@ -98,9 +98,34 @@ A network for another task: it ranks proof steps for equations about recursive f
 
 | Configuration | Parameters | Status |
 |---|---|---|
-| `prover_cpu_1m` | 1,145,864 | PENDING-PROVER-RESULT |
-| `prover_l4`, small, medium, large | 1,186,824, 17,048,072, 66,621,448 | not trained |
+| `prover_cpu_1m`, trainings 0, 1 and 2 | 1,146,376 | trained and tested in the registered experiment; weights not released |
+| `prover_l4`, small, medium, large | 1,187,336, 17,049,608, 66,624,008 | not trained |
 
+- **Architecture.** Transformer encoder over definitions, lemmas, hypotheses and goal; 5 layers of width 128 in the CPU configuration. One output scores the listed actions, another estimates the size of the remaining proof. Random initialization.
+- **Training.** 3,000 steps of 64 states per training, 27 December 2026, on 4 CPU cores, about 17 minutes each. The checkpoint with the lowest validation loss is used.
 - **Intended use.** Research on guidance of proof search in this domain. Every counted proof is checked by Lean, so a wrong ranking costs time but cannot produce a false theorem.
 - **Not intended** for general Lean proving or competition mathematics.
 - **Training data.** Generated theories; see [DATASHEETS.md](DATASHEETS.md).
+
+Theorems proved, with the same search and the same number of steps:
+
+| Tier | Method | 64 steps | 256 steps |
+|---|---|---|---|
+| 240 theorems about unseen functions (primary) | network, mean of three trainings | <!--claim prover.c_defs.64.neural-->56.2 %<!--/claim--> | <!--claim prover.c_defs.256.neural-->62.1 %<!--/claim--> |
+| | linear model | <!--claim prover.c_defs.64.linear-->57.9 %<!--/claim--> | <!--claim prover.c_defs.256.linear-->63.3 %<!--/claim--> |
+| | `freq_size`, the best of five simple policies | <!--claim prover.c_defs.64.freq_size-->53.3 %<!--/claim--> | <!--claim prover.c_defs.256.freq_size-->59.2 %<!--/claim--> |
+| | network without sight of the goal | <!--claim prover.c_defs.64.neural_goal_blind-->54.2 %<!--/claim--> | <!--claim prover.c_defs.256.neural_goal_blind-->60.4 %<!--/claim--> |
+| 70 external problems (secondary, no gate) | network, mean of three trainings | <!--claim prover.d_tip.64.neural-->64.3 %<!--/claim--> | <!--claim prover.d_tip.256.neural-->73.3 %<!--/claim--> |
+| | linear model | <!--claim prover.d_tip.64.linear-->48.6 %<!--/claim--> | <!--claim prover.d_tip.256.linear-->65.7 %<!--/claim--> |
+| | `freq_size` | <!--claim prover.d_tip.64.freq_size-->42.9 %<!--/claim--> | <!--claim prover.d_tip.256.freq_size-->54.3 %<!--/claim--> |
+| | network without sight of the goal | <!--claim prover.d_tip.64.neural_goal_blind-->48.6 %<!--/claim--> | <!--claim prover.d_tip.256.neural_goal_blind-->62.9 %<!--/claim--> |
+
+Known limits:
+
+- **The linear model is as good or better on the primary tier** (gate G5 failed). It should be preferred there, because it is simpler.
+- **The lead over the best simple policy is small:** about 3 % of the theorems, with lower bounds of <!--claim prover.c_defs.64.vs_freq_size.low-->0.3 %<!--/claim--> and <!--claim prover.c_defs.256.vs_freq_size.low-->0.6 %<!--/claim-->. At 64 steps the exact McNemar test does not confirm it (p = <!--claim prover.c_defs.64.vs_freq_size.p-->0.11<!--/claim-->).
+- **No gain at equal time** (gate G6 failed): <!--claim prover.c_defs.4s.neural-->60 %<!--/claim--> at 4 s per theorem, `freq_size` <!--claim prover.c_defs.4s.freq_size-->61 %<!--/claim-->, linear model <!--claim prover.c_defs.4s.linear-->63 %<!--/claim-->.
+- **The goal.** It was not shown on the primary tier that seeing the goal helps (gate G4 failed).
+- **The definitions** hardly matter to the network: with those of another theorem its validation losses rise only a little.
+- **The external result is a hint,** one uncorrected comparison among several on 70 problems.
+- The architecture was chosen on validation data (`cartesian_ai/prover/DEVIATIONS.md`, D13 and D19).

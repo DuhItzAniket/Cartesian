@@ -1,6 +1,6 @@
 # Deviations from the prover specification
 
-Each entry gives the section of the specification, the change, and the observation behind it. Lean observations were made with stock Lean 4.37.1 and `-DwarningAsError=true` on hand-written files that contain only text the renderer may emit.
+Each entry gives the section of the specification, the change, and the observation behind it. All of D1 to D22 were made before the protocol was registered on 27 December 2026 (commit `c4fa9f6`), and before any theorem that the generator made for the registered test tiers was searched. Four of the 70 external problems had been used in a trial run without the network, whose table was deleted unread (D11). Figures in the entries come from pilots and validation theorems. The result of the registered run is in `docs/RESULTS.md`. Lean observations were made with stock Lean 4.37.1 and `-DwarningAsError=true` on hand-written files that contain only text the renderer may emit.
 
 ## Changes forced by a measurement
 
@@ -240,6 +240,8 @@ These are validation figures, and the choice was made on them. The standard erro
 
 **What may be said:** the network is given the kind of each function's recursion and reads the goal. Whether it reads the equations is measured after each training (`inputs_used`: validation losses without the goals and with the definitions of another state), written to `train_log.json` and printed in the report as `network_inputs`. No gate covers it. If the losses with exchanged definitions are equal, the sentence that the network learns from the equations what a function does must not be used.
 
+In the registered run the policy loss of the three trainings rises from 0.320, 0.299 and 0.326 to 0.341, 0.359 and 0.352 with exchanged definitions, and to 0.441, 0.437 and 0.459 without the goal. The sentence is not used.
+
 ### D20. Calibration (section 12)
 
 Observed: `calibrate` divided the whole time of a small run by its size, and so counted the start of the workers for every theory and theorem. For 1,000 training theories it projected 38.1 minutes for stage `data`; the stage took 17.4 minutes with the same 2 workers (load 6 to 8 and 4 to 6). It would have reduced the training data for no reason.
@@ -395,4 +397,13 @@ The stages up to `freeze` of the CPU profile with seed 8126, 1,000 training theo
 - **Inputs of the network** (policy and value loss on validation states): 0.363 and 1.108 with all inputs, 0.420 and 1.429 without the goal, 0.383 and 1.118 with the definitions of another state. The network uses the goal, and the equations of the functions very little.
 - **Data.** 895 theories with at least 2 functions, 1,592 skeletons, 1,523 of 2,632 training theorems proved, 30,036 training states, `uniform` 0.50. All counts of the audit are 0 after the 2 states of D16 were removed.
 - **Duration.** Stage `data` took 17.4 minutes at load 4 to 6, training 9 minutes (0.5 s per step at load 2), tuning of the network 1.7 minutes.
-- **Projection.** `calibrate` for the CPU profile with 2 workers at load 1.3 to 1.8: 73.8 minutes with 1,500 training theories and 2,114 steps (data 25.2, training 18.0, tuning 3.5, test by calls 9.1, test by time 11.3, check 6.7). It was not measured with 4 workers.
+- **Projection.** `calibrate` for the CPU profile with 2 workers at load 1.3 to 1.8: 73.8 minutes with 1,500 training theories and 2,114 steps (data 25.2, training 18.0, tuning 3.5, test by calls 9.1, test by time 11.3, check 6.7). With 4 workers see the next section.
+
+## Registered run
+
+Seed 2026, 3,000 training theories, three trainings of 3,000 steps, 4 workers on 4 cores without other load.
+
+- **Data.** 9,145 functions and 4,166 skeletons in training, 4,397 of 7,733 training theorems proved, 87,896 training states, of which 7 exceed the token limits. All 11 counts of the audit are 0. One training theory was left out because Lean gave no answer within the limit for loading it.
+- **Validation at 256 calls,** 100 theorems: `uniform` 0.46, `bfs` 0.58, `freq` 0.67, `size` 0.57, `freq_size` 0.70, `linear` 0.72, network 0.72 (217 of 300 over the three trainings, lambda 0.1).
+- **Duration.** 99.5 minutes: calibration 2, data 26, training 50, tuning 8, test 10, final check 3. `calibrate` had projected 86 minutes.
+- **Lean.** 3,306 closed searches, none refused; 500 sampled steps, none refused.

@@ -1,6 +1,8 @@
 # Prover benchmark, version 1
 
-This directory holds the registered protocol and the evaluation tiers of the inductive prover. `python -m cartesian_ai.prover.pipeline --profile cpu` writes all files except the notice of the external problems in its stage `data`, before the network is trained. They are committed before training starts and do not change afterwards. If they are missing, the test has not been registered and no result exists.
+This directory holds the registered protocol and the evaluation tiers of the inductive prover. `python -m cartesian_ai.prover.pipeline --profile cpu` writes all files except the notice of the external problems in its stage `data`, before the network is trained. They were committed (`c4fa9f6`) and pushed on 27 December 2026 at 08:31 UTC, before the training started, and do not change.
+
+The test was run once, on the same day. The result is in [`benchmarks/results/prover_cpu_1m.json`](../results/prover_cpu_1m.json) and is described in [docs/RESULTS.md](../../docs/RESULTS.md#inductive-prover): gates G0 to G3b passed, G4 to G6 failed.
 
 | File | Content |
 |---|---|
@@ -12,3 +14,5 @@ This directory holds the registered protocol and the evaluation tiers of the ind
 | `TIP_LICENSE` | licence of the problems ported to tier `D_tip` |
 
 The benchmark recomputes these hashes and refuses to run on the test tiers if one differs, if the directory has uncommitted changes, or if `frozen.json` of the run does not match its checkpoint, configuration and tuned values.
+
+**Do not run the test again to improve a result.** The registered error levels hold for one run. A new question needs a new registration with other theorems in another directory. The reasons, and what can be checked without a new test, are in [docs/REPRODUCIBILITY.md, section 11](../../docs/REPRODUCIBILITY.md#11-inductive-prover).

@@ -90,7 +90,7 @@ Records recovered with the default beam search: the structure is right, and the 
 
 | Held out | Network | Nearest of 20,000 training records | Sparse regression, physics only |
 |---|---|---|---|
-| constants | <!--claim cpu_model.unseen_constants.model.recovered-->450/600<!--/claim--> | <!--claim cpu_model.unseen_constants.nearest_neighbour.recovered-->372/600<!--/claim--> | <!--claim cpu_model.unseen_constants.sparse_regression.recovered-->429/480<!--/claim--> |
+| constants | <!--claim cpu_model.unseen_constants.model.recovered-->447/600<!--/claim--> | <!--claim cpu_model.unseen_constants.nearest_neighbour.recovered-->372/600<!--/claim--> | <!--claim cpu_model.unseen_constants.sparse_regression.recovered-->429/480<!--/claim--> |
 | structures | <!--claim cpu_model.unseen_skeleton.model.recovered-->0/200<!--/claim--> | <!--claim cpu_model.unseen_skeleton.nearest_neighbour.recovered-->0/200<!--/claim--> | <!--claim cpu_model.unseen_skeleton.sparse_regression.recovered-->52/80<!--/claim--> |
 | families | <!--claim cpu_model.unseen_family.model.recovered-->0/160<!--/claim--> | <!--claim cpu_model.unseen_family.nearest_neighbour.recovered-->0/160<!--/claim--> | <!--claim cpu_model.unseen_family.sparse_regression.recovered-->72/80<!--/claim--> |
 
@@ -122,16 +122,26 @@ The weights of v0, v1, v2 (35.3 million parameters) and physics-45m (46.3 millio
 
 ## Inductive prover
 
-`cartesian_ai/prover/` searches for proofs of equations about recursive functions on numbers, truth values, lists and trees. A small network, trained from random weights, ranks induction, case analysis, unfolding and rewriting steps; Lean checks every finished proof. The question is whether the network does better than five policies without a network, with the same actions and the same number of steps. The gates and test theorems are registered before the training.
+`cartesian_ai/prover/` searches for proofs of equations about recursive functions on numbers, truth values, lists and trees. A small network, trained from random weights, ranks induction, case analysis, unfolding and rewriting steps; Lean checks every finished proof. The question is whether the network proves more theorems than five simple search policies and than a linear model, with the same actions and the same number of steps. Gates and test theorems were registered before the training.
 
 ```bash
 cd research-ai
-python3 -m cartesian_ai.prover.pipeline --profile cpu --out RUN_DIR
+python3 -m cartesian_ai.prover.pipeline --profile ci --out RUN_DIR    # all stages at a tiny scale, no claim
 ```
 
-Method: [docs/METHODS.md](../docs/METHODS.md#17-inductive-prover-phase-7). Gates and result: [docs/RESULTS.md](../docs/RESULTS.md#inductive-prover).
+The registered experiment has the profile `cpu`. Its test was run once; read [docs/REPRODUCIBILITY.md, section 11](../docs/REPRODUCIBILITY.md#11-inductive-prover) before you start it again.
 
-Result: PENDING-PROVER-RESULT
+Method: [docs/METHODS.md](../docs/METHODS.md#17-inductive-prover-phase-7). Gates and all tables: [docs/RESULTS.md](../docs/RESULTS.md#inductive-prover).
+
+Result on 240 theorems about functions that do not occur in training:
+
+| Method | 64 steps | 256 steps |
+|---|---|---|
+| network, mean of three trainings | <!--claim prover.c_defs.64.neural-->56.2 %<!--/claim--> | <!--claim prover.c_defs.256.neural-->62.1 %<!--/claim--> |
+| linear model | <!--claim prover.c_defs.64.linear-->57.9 %<!--/claim--> | <!--claim prover.c_defs.256.linear-->63.3 %<!--/claim--> |
+| best simple policy (`freq_size`) | <!--claim prover.c_defs.64.freq_size-->53.3 %<!--/claim--> | <!--claim prover.c_defs.256.freq_size-->59.2 %<!--/claim--> |
+
+Lean accepted every counted proof. The network has a small lead over the simple policies per step. It does not beat the linear model, it gains nothing at equal time, and it was not shown that seeing the goal helps. These three gates failed.
 
 ## Tests
 
