@@ -85,3 +85,13 @@ fn deeply_nested_expressions_are_evaluated() {
         assert!(line(&expr, "1", "1", "1").starts_with(r#"{"schema":"cartesian.eval.v1","#));
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn an_argument_that_is_not_utf_8_exits_with_status_2() {
+    use std::os::unix::ffi::OsStrExt;
+    let expr = std::ffi::OsStr::from_bytes(b"x + \xff");
+    let out = Command::new(env!("CARGO_BIN_EXE_cartesian-cli")).args(["eval", "--expr"]).arg(expr).output().unwrap();
+    assert_eq!((out.status.code(), out.stdout.len()), (Some(2), 0));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("not valid UTF-8"));
+}
