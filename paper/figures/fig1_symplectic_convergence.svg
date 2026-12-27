@@ -1,126 +1,104 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="980" height="470" viewBox="0 0 980 470" role="img" aria-label="Symplectic Integrator Convergence Ablation">
-  <title>Symplectic Integrator Convergence Ablation</title>
-  <desc>Log-log energy drift vs timestep dt for Euler, Stormer-Verlet, RK4, and Yoshida-4 over 100,000 nonlinear pendulum steps.</desc>
-  <style>
-    text { font-family: 'DejaVu Sans', 'Helvetica Neue', Arial, sans-serif; fill: #111827; }
-    .fig-title { font-size: 16px; font-weight: 700; }
-    .fig-sub { font-size: 11px; fill: #4B5563; }
-    .panel-title { font-size: 13px; font-weight: 700; }
-    .axis-label { font-size: 11px; font-weight: 600; fill: #1F2937; }
-    .tick-label { font-size: 10px; fill: #4B5563; }
-    .val-label { font-size: 9.5px; font-weight: 600; }
-    .legend-text { font-size: 10.5px; fill: #1F2937; }
-    .badge-text { font-size: 10px; font-weight: 600; }
-  </style>
-  <rect x="0" y="0" width="980" height="470" fill="#FFFFFF"/>
-  <text x="24" y="28" class="fig-title">Figure 1. Symplectic Integrator Convergence &amp; Long-Horizon Energy Conservation</text>
-  <text x="24" y="45" class="fig-sub">Nonlinear pendulum H(q,p) = 0.5p&#178; + 1 &#8722; cos(q), q&#8320; = 1.5, p&#8320; = 0.25, N = 100,000 steps (C++23 Applicate)</text>
-  <rect x="74" y="82" width="470" height="290" fill="#FAFBFC" stroke="#D1D5DB" stroke-width="1"/>
-  <text x="74" y="72" class="panel-title">(a) Max Energy Drift vs. Step Size &#916;t (Log-Log)</text>
-  <line x1="74" y1="372.00" x2="544" y2="372.00" stroke="#E5E7EB" stroke-width="1"/>
-  <text x="66" y="376.00" text-anchor="end" class="tick-label">10<tspan baseline-shift="super" font-size="75%">-12</tspan></text>
-  <line x1="74" y1="332.00" x2="544" y2="332.00" stroke="#E5E7EB" stroke-width="1"/>
-  <text x="66" y="336.00" text-anchor="end" class="tick-label">10<tspan baseline-shift="super" font-size="75%">-10</tspan></text>
-  <line x1="74" y1="292.00" x2="544" y2="292.00" stroke="#E5E7EB" stroke-width="1"/>
-  <text x="66" y="296.00" text-anchor="end" class="tick-label">10<tspan baseline-shift="super" font-size="75%">-8</tspan></text>
-  <line x1="74" y1="252.00" x2="544" y2="252.00" stroke="#E5E7EB" stroke-width="1"/>
-  <text x="66" y="256.00" text-anchor="end" class="tick-label">10<tspan baseline-shift="super" font-size="75%">-6</tspan></text>
-  <line x1="74" y1="212.00" x2="544" y2="212.00" stroke="#E5E7EB" stroke-width="1"/>
-  <text x="66" y="216.00" text-anchor="end" class="tick-label">10<tspan baseline-shift="super" font-size="75%">-4</tspan></text>
-  <line x1="74" y1="172.00" x2="544" y2="172.00" stroke="#E5E7EB" stroke-width="1"/>
-  <text x="66" y="176.00" text-anchor="end" class="tick-label">10<tspan baseline-shift="super" font-size="75%">-2</tspan></text>
-  <line x1="74" y1="132.00" x2="544" y2="132.00" stroke="#E5E7EB" stroke-width="1"/>
-  <text x="66" y="136.00" text-anchor="end" class="tick-label">10<tspan baseline-shift="super" font-size="75%">0</tspan></text>
-  <line x1="74" y1="92.00" x2="544" y2="92.00" stroke="#E5E7EB" stroke-width="1"/>
-  <text x="66" y="96.00" text-anchor="end" class="tick-label">10<tspan baseline-shift="super" font-size="75%">2</tspan></text>
-  <line x1="115.52" y1="82" x2="115.52" y2="372" stroke="#E5E7EB" stroke-width="1"/>
-  <text x="115.52" y="389" text-anchor="middle" class="tick-label">0.005</text>
-  <line x1="244.51" y1="82" x2="244.51" y2="372" stroke="#E5E7EB" stroke-width="1"/>
-  <text x="244.51" y="389" text-anchor="middle" class="tick-label">0.01</text>
-  <line x1="373.49" y1="82" x2="373.49" y2="372" stroke="#E5E7EB" stroke-width="1"/>
-  <text x="373.49" y="389" text-anchor="middle" class="tick-label">0.02</text>
-  <line x1="502.48" y1="82" x2="502.48" y2="372" stroke="#E5E7EB" stroke-width="1"/>
-  <text x="502.48" y="389" text-anchor="middle" class="tick-label">0.04</text>
-  <text x="309.0" y="408" text-anchor="middle" class="axis-label">Timestep &#916;t (log scale)</text>
-  <text x="20" y="227.0" text-anchor="middle" class="axis-label" transform="rotate(-90 20 227.0)">Max Energy Drift max |E(t) &#8722; E&#8320;|</text>
-  <line x1="115.52" y1="227.87" x2="502.48" y2="191.74" stroke="#4B5563" stroke-width="1.2" stroke-dasharray="4,3"/>
-  <text x="498.48" y="185.74" text-anchor="end" class="tick-label" style="fill:#4B5563;">slope 2: O(&#916;t&#178;)</text>
-  <line x1="115.52" y1="358.33" x2="502.48" y2="286.08" stroke="#4B5563" stroke-width="1.2" stroke-dasharray="4,3"/>
-  <text x="498.48" y="299.08" text-anchor="end" class="tick-label" style="fill:#4B5563;">slope 4: O(&#916;t&#8308;)</text>
-  <polyline points="115.52,129.07 244.51,117.86 373.49,105.95 502.48,94.02" fill="none" stroke="#D55E00" stroke-width="2.4"/>
-  <polygon points="115.52,123.70 120.47,133.37 110.58,133.37" fill="#D55E00" stroke="#FFFFFF" stroke-width="1.3"/>
-  <polygon points="244.51,112.48 249.45,122.16 239.56,122.16" fill="#D55E00" stroke="#FFFFFF" stroke-width="1.3"/>
-  <polygon points="373.49,100.58 378.44,110.25 368.55,110.25" fill="#D55E00" stroke="#FFFFFF" stroke-width="1.3"/>
-  <polygon points="502.48,88.64 507.42,98.32 497.53,98.32" fill="#D55E00" stroke="#FFFFFF" stroke-width="1.3"/>
-  <polyline points="115.52,237.97 244.51,225.93 373.49,213.89 502.48,201.85" fill="none" stroke="#E69F00" stroke-width="2.4"/>
-  <rect x="111.22" y="233.67" width="8.60" height="8.60" fill="#E69F00" stroke="#FFFFFF" stroke-width="1.3"/>
-  <rect x="240.21" y="221.63" width="8.60" height="8.60" fill="#E69F00" stroke="#FFFFFF" stroke-width="1.3"/>
-  <rect x="369.19" y="209.59" width="8.60" height="8.60" fill="#E69F00" stroke="#FFFFFF" stroke-width="1.3"/>
-  <rect x="498.18" y="197.55" width="8.60" height="8.60" fill="#E69F00" stroke="#FFFFFF" stroke-width="1.3"/>
-  <polyline points="115.52,349.20 244.51,313.95 373.49,278.09 502.48,242.00" fill="none" stroke="#CC79A7" stroke-width="2.4" stroke-dasharray="6,3"/>
-  <polygon points="115.52,343.83 120.90,349.20 115.52,354.58 110.15,349.20" fill="#CC79A7" stroke="#FFFFFF" stroke-width="1.3"/>
-  <polygon points="244.51,308.58 249.88,313.95 244.51,319.33 239.13,313.95" fill="#CC79A7" stroke="#FFFFFF" stroke-width="1.3"/>
-  <polygon points="373.49,272.71 378.87,278.09 373.49,283.46 368.12,278.09" fill="#CC79A7" stroke="#FFFFFF" stroke-width="1.3"/>
-  <polygon points="502.48,236.63 507.85,242.00 502.48,247.38 497.10,242.00" fill="#CC79A7" stroke="#FFFFFF" stroke-width="1.3"/>
-  <polyline points="115.52,346.28 244.51,322.21 373.49,298.12 502.48,274.04" fill="none" stroke="#0072B2" stroke-width="2.4"/>
-  <circle cx="115.52" cy="346.28" r="4.30" fill="#0072B2" stroke="#FFFFFF" stroke-width="1.3"/>
-  <circle cx="244.51" cy="322.21" r="4.30" fill="#0072B2" stroke="#FFFFFF" stroke-width="1.3"/>
-  <circle cx="373.49" cy="298.12" r="4.30" fill="#0072B2" stroke="#FFFFFF" stroke-width="1.3"/>
-  <circle cx="502.48" cy="274.04" r="4.30" fill="#0072B2" stroke="#FFFFFF" stroke-width="1.3"/>
-  <rect x="74" y="416" width="470" height="40" rx="4" fill="#FFFFFF" stroke="#D1D5DB" stroke-width="1"/>
-  <line x1="86" y1="430" x2="108" y2="430" stroke="#D55E00" stroke-width="2.3"/>
-  <polygon points="97.00,425.75 100.91,433.40 93.09,433.40" fill="#D55E00" stroke="#FFFFFF" stroke-width="1.3"/>
-  <text x="115" y="433.5" class="legend-text">Explicit Euler (1st)</text>
-  <line x1="318" y1="430" x2="340" y2="430" stroke="#E69F00" stroke-width="2.3"/>
-  <rect x="325.60" y="426.60" width="6.80" height="6.80" fill="#E69F00" stroke="#FFFFFF" stroke-width="1.3"/>
-  <text x="347" y="433.5" class="legend-text">St&#246;rmer-Verlet (symp., p=2.00)</text>
-  <line x1="86" y1="447" x2="108" y2="447" stroke="#CC79A7" stroke-width="2.3" stroke-dasharray="6,3"/>
-  <polygon points="97.00,442.75 101.25,447.00 97.00,451.25 92.75,447.00" fill="#CC79A7" stroke="#FFFFFF" stroke-width="1.3"/>
-  <text x="115" y="450.5" class="legend-text">Classic RK4 (4th, secular)</text>
-  <line x1="318" y1="447" x2="340" y2="447" stroke="#0072B2" stroke-width="2.3"/>
-  <circle cx="329.00" cy="447.00" r="3.40" fill="#0072B2" stroke="#FFFFFF" stroke-width="1.3"/>
-  <text x="347" y="450.5" class="legend-text">Yoshida-4 (symp., p=4.00)</text>
-  <rect x="615" y="82" width="340" height="290" fill="#FAFBFC" stroke="#D1D5DB" stroke-width="1"/>
-  <text x="615" y="72" class="panel-title">(b) Drift at &#916;t = 0.005: Max vs. Final (100k Steps)</text>
-  <line x1="615" y1="352.67" x2="955" y2="352.67" stroke="#E5E7EB" stroke-width="1"/>
-  <text x="607" y="356.67" text-anchor="end" class="tick-label">10<tspan baseline-shift="super" font-size="75%">-12</tspan></text>
-  <line x1="615" y1="294.67" x2="955" y2="294.67" stroke="#E5E7EB" stroke-width="1"/>
-  <text x="607" y="298.67" text-anchor="end" class="tick-label">10<tspan baseline-shift="super" font-size="75%">-9</tspan></text>
-  <line x1="615" y1="236.67" x2="955" y2="236.67" stroke="#E5E7EB" stroke-width="1"/>
-  <text x="607" y="240.67" text-anchor="end" class="tick-label">10<tspan baseline-shift="super" font-size="75%">-6</tspan></text>
-  <line x1="615" y1="178.67" x2="955" y2="178.67" stroke="#E5E7EB" stroke-width="1"/>
-  <text x="607" y="182.67" text-anchor="end" class="tick-label">10<tspan baseline-shift="super" font-size="75%">-3</tspan></text>
-  <line x1="615" y1="120.67" x2="955" y2="120.67" stroke="#E5E7EB" stroke-width="1"/>
-  <text x="607" y="124.67" text-anchor="end" class="tick-label">10<tspan baseline-shift="super" font-size="75%">0</tspan></text>
-  <rect x="629.50" y="117.84" width="26.00" height="254.16" fill="#D55E00" rx="2"/>
-  <rect x="659.50" y="117.85" width="26.00" height="254.15" fill="#D55E00" fill-opacity="0.45" stroke="#D55E00" stroke-width="1.2" rx="2"/>
-  <text x="642.50" y="112.84" text-anchor="middle" class="val-label" style="fill:#D55E00;">1.40</text>
-  <text x="672.50" y="112.85" text-anchor="middle" class="val-label" style="fill:#4B5563;">1.40</text>
-  <text x="657.50" y="388" text-anchor="middle" class="axis-label">Euler</text>
-  <text x="657.50" y="402" text-anchor="middle" class="tick-label">59.7M/s</text>
-  <rect x="714.50" y="223.10" width="26.00" height="148.90" fill="#E69F00" rx="2"/>
-  <rect x="744.50" y="274.30" width="26.00" height="97.70" fill="#E69F00" fill-opacity="0.45" stroke="#E69F00" stroke-width="1.2" rx="2"/>
-  <text x="727.50" y="218.10" text-anchor="middle" class="val-label" style="fill:#E69F00;">5.0&#215;10<tspan baseline-shift="super" font-size="75%">-6</tspan></text>
-  <text x="757.50" y="269.30" text-anchor="middle" class="val-label" style="fill:#4B5563;">1.1&#215;10<tspan baseline-shift="super" font-size="75%">-8</tspan></text>
-  <text x="742.50" y="388" text-anchor="middle" class="axis-label">Verlet</text>
-  <text x="742.50" y="402" text-anchor="middle" class="tick-label">31.0M/s</text>
-  <rect x="799.50" y="330.63" width="26.00" height="41.37" fill="#CC79A7" rx="2"/>
-  <rect x="829.50" y="331.89" width="26.00" height="40.11" fill="#CC79A7" fill-opacity="0.45" stroke="#CC79A7" stroke-width="1.2" rx="2"/>
-  <text x="812.50" y="325.63" text-anchor="middle" class="val-label" style="fill:#CC79A7;">1.4&#215;10<tspan baseline-shift="super" font-size="75%">-11</tspan></text>
-  <text x="842.50" y="326.89" text-anchor="middle" class="val-label" style="fill:#4B5563;">1.2&#215;10<tspan baseline-shift="super" font-size="75%">-11</tspan></text>
-  <text x="827.50" y="388" text-anchor="middle" class="axis-label">RK4</text>
-  <text x="827.50" y="402" text-anchor="middle" class="tick-label">16.1M/s</text>
-  <rect x="884.50" y="327.81" width="26.00" height="44.19" fill="#0072B2" rx="2"/>
-  <rect x="914.50" y="350.89" width="26.00" height="21.11" fill="#0072B2" fill-opacity="0.45" stroke="#0072B2" stroke-width="1.2" rx="2"/>
-  <text x="897.50" y="322.81" text-anchor="middle" class="val-label" style="fill:#0072B2;">1.9&#215;10<tspan baseline-shift="super" font-size="75%">-11</tspan></text>
-  <text x="927.50" y="345.89" text-anchor="middle" class="val-label" style="fill:#4B5563;">1.2&#215;10<tspan baseline-shift="super" font-size="75%">-12</tspan></text>
-  <text x="912.50" y="388" text-anchor="middle" class="axis-label">Yoshida-4</text>
-  <text x="912.50" y="402" text-anchor="middle" class="tick-label">12.1M/s</text>
-  <rect x="765" y="92" width="180" height="44" rx="4" fill="#FFFFFF" fill-opacity="0.95" stroke="#D1D5DB" stroke-width="1"/>
-  <rect x="775" y="102" width="12" height="10" fill="#0072B2" rx="1"/>
-  <text x="793" y="111" class="legend-text">Max Drift (bounded)</text>
-  <rect x="775" y="118" width="12" height="10" fill="#0072B2" fill-opacity="0.45" stroke="#0072B2" stroke-width="1" rx="1"/>
-  <text x="793" y="127" class="legend-text">Final Drift (t = 500)</text>
-  <rect x="743" y="144" width="202" height="24" rx="4" fill="#EFF6FF" stroke="#0072B2" stroke-width="1"/>
-  <text x="844" y="160" text-anchor="middle" class="badge-text" style="fill:#0072B2;">Yoshida-4: 9.6&#215; lower final drift than RK4</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="7in" height="3.2778in" viewBox="0 0 504 236" role="img" aria-labelledby="t d" font-family="Helvetica, Arial, 'Liberation Sans', 'DejaVu Sans', sans-serif">
+<title id="t">Energy error of four time integrators on the nonlinear pendulum</title>
+<desc id="d">Log-log plot of energy error against step size for Euler, Verlet, RK4 and Yoshida, and a dot plot of largest and final error.</desc>
+<rect width="504" height="236" fill="#ffffff"/>
+<text x="6.00" y="14.00" font-size="9" fill="#1a1a1a" font-weight="bold">a</text>
+<text x="17.00" y="14.00" font-size="8" fill="#1a1a1a">Largest energy error during the run</text>
+<line x1="50.00" y1="206.00" x2="312.00" y2="206.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<text x="46.00" y="208.40" font-size="7" fill="#555555" text-anchor="end">10<tspan dy="-2.52" font-size="5.04">-12</tspan></text>
+<line x1="50.00" y1="169.60" x2="312.00" y2="169.60" stroke="#e3e3e3" stroke-width="0.5"/>
+<text x="46.00" y="172.00" font-size="7" fill="#555555" text-anchor="end">10<tspan dy="-2.52" font-size="5.04">-9</tspan></text>
+<line x1="50.00" y1="133.20" x2="312.00" y2="133.20" stroke="#e3e3e3" stroke-width="0.5"/>
+<text x="46.00" y="135.60" font-size="7" fill="#555555" text-anchor="end">10<tspan dy="-2.52" font-size="5.04">-6</tspan></text>
+<line x1="50.00" y1="96.80" x2="312.00" y2="96.80" stroke="#e3e3e3" stroke-width="0.5"/>
+<text x="46.00" y="99.20" font-size="7" fill="#555555" text-anchor="end">10<tspan dy="-2.52" font-size="5.04">-3</tspan></text>
+<line x1="50.00" y1="60.40" x2="312.00" y2="60.40" stroke="#e3e3e3" stroke-width="0.5"/>
+<text x="46.00" y="62.80" font-size="7" fill="#555555" text-anchor="end">10<tspan dy="-2.52" font-size="5.04">0</tspan></text>
+<line x1="50.00" y1="24.00" x2="312.00" y2="24.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<text x="46.00" y="26.40" font-size="7" fill="#555555" text-anchor="end">10<tspan dy="-2.52" font-size="5.04">3</tspan></text>
+<text x="18.00" y="115.00" font-size="7.5" fill="#1a1a1a" text-anchor="middle" transform="rotate(-90 18.00 115.00)">max |H(t) − H(0)|</text>
+<line x1="65.85" y1="24.00" x2="65.85" y2="206.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<line x1="65.85" y1="206.00" x2="65.85" y2="208.50" stroke="#8c8c8c" stroke-width="0.7"/>
+<text x="65.85" y="216.00" font-size="7" fill="#555555" text-anchor="middle">0.005</text>
+<line x1="128.85" y1="24.00" x2="128.85" y2="206.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<line x1="128.85" y1="206.00" x2="128.85" y2="208.50" stroke="#8c8c8c" stroke-width="0.7"/>
+<text x="128.85" y="216.00" font-size="7" fill="#555555" text-anchor="middle">0.01</text>
+<line x1="191.86" y1="24.00" x2="191.86" y2="206.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<line x1="191.86" y1="206.00" x2="191.86" y2="208.50" stroke="#8c8c8c" stroke-width="0.7"/>
+<text x="191.86" y="216.00" font-size="7" fill="#555555" text-anchor="middle">0.02</text>
+<line x1="254.86" y1="24.00" x2="254.86" y2="206.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<line x1="254.86" y1="206.00" x2="254.86" y2="208.50" stroke="#8c8c8c" stroke-width="0.7"/>
+<text x="254.86" y="216.00" font-size="7" fill="#555555" text-anchor="middle">0.04</text>
+<text x="181.00" y="227.00" font-size="7.5" fill="#1a1a1a" text-anchor="middle">step size Δt</text>
+<line x1="50.00" y1="206.00" x2="312.00" y2="206.00" stroke="#8c8c8c" stroke-width="0.7"/>
+<line x1="50.00" y1="24.00" x2="50.00" y2="206.00" stroke="#8c8c8c" stroke-width="0.7"/>
+<polyline points="65.85,58.62 128.85,51.82 191.86,44.60 254.86,37.36" fill="none" stroke="#a0337a" stroke-width="1.3" stroke-linejoin="round" stroke-dasharray="1.5 2"/>
+<polygon points="65.85,55.38 68.95,61.05 62.74,61.05" fill="#a0337a" stroke="#a0337a" stroke-width="1.1"/>
+<polygon points="128.85,48.58 131.96,54.25 125.75,54.25" fill="#a0337a" stroke="#a0337a" stroke-width="1.1"/>
+<polygon points="191.86,41.36 194.96,47.03 188.75,47.03" fill="#a0337a" stroke="#a0337a" stroke-width="1.1"/>
+<polygon points="254.86,34.12 257.97,39.79 251.76,39.79" fill="#a0337a" stroke="#a0337a" stroke-width="1.1"/>
+<text x="260.86" y="36.36" font-size="7" fill="#1a1a1a">explicit Euler</text>
+<text x="260.86" y="44.36" font-size="7" fill="#555555">slope 1.94</text>
+<polyline points="65.85,124.69 128.85,117.38 191.86,110.08 254.86,102.77" fill="none" stroke="#e6860a" stroke-width="1.3" stroke-linejoin="round"/>
+<polygon points="63.42,122.26 68.28,122.26 68.28,127.12 63.42,127.12" fill="#e6860a" stroke="#e6860a" stroke-width="1.1"/>
+<polygon points="126.42,114.95 131.28,114.95 131.28,119.81 126.42,119.81" fill="#e6860a" stroke="#e6860a" stroke-width="1.1"/>
+<polygon points="189.43,107.65 194.29,107.65 194.29,112.51 189.43,112.51" fill="#e6860a" stroke="#e6860a" stroke-width="1.1"/>
+<polygon points="252.43,100.34 257.29,100.34 257.29,105.20 252.43,105.20" fill="#e6860a" stroke="#e6860a" stroke-width="1.1"/>
+<text x="260.86" y="101.77" font-size="7" fill="#1a1a1a">Störmer–Verlet</text>
+<text x="260.86" y="109.77" font-size="7" fill="#555555">slope 2.00</text>
+<polyline points="65.85,192.17 128.85,170.79 191.86,149.03 254.86,127.13" fill="none" stroke="#0a8f6a" stroke-width="1.3" stroke-linejoin="round" stroke-dasharray="5 2.5"/>
+<polygon points="65.85,188.66 69.36,192.17 65.85,195.68 62.34,192.17" fill="#0a8f6a" stroke="#0a8f6a" stroke-width="1.1"/>
+<polygon points="128.85,167.28 132.36,170.79 128.85,174.30 125.34,170.79" fill="#0a8f6a" stroke="#0a8f6a" stroke-width="1.1"/>
+<polygon points="191.86,145.52 195.37,149.03 191.86,152.54 188.35,149.03" fill="#0a8f6a" stroke="#0a8f6a" stroke-width="1.1"/>
+<polygon points="254.86,123.62 258.37,127.13 254.86,130.64 251.35,127.13" fill="#0a8f6a" stroke="#0a8f6a" stroke-width="1.1"/>
+<text x="260.86" y="126.13" font-size="7" fill="#1a1a1a">classical RK4</text>
+<text x="260.86" y="134.13" font-size="7" fill="#555555">slope 5.94</text>
+<polyline points="65.85,190.40 128.85,175.79 191.86,161.18 254.86,146.57" fill="none" stroke="#1c5cb8" stroke-width="1.3" stroke-linejoin="round"/>
+<circle cx="65.85" cy="190.40" r="2.7" fill="#1c5cb8" stroke="#1c5cb8" stroke-width="1.1"/>
+<circle cx="128.85" cy="175.79" r="2.7" fill="#1c5cb8" stroke="#1c5cb8" stroke-width="1.1"/>
+<circle cx="191.86" cy="161.18" r="2.7" fill="#1c5cb8" stroke="#1c5cb8" stroke-width="1.1"/>
+<circle cx="254.86" cy="146.57" r="2.7" fill="#1c5cb8" stroke="#1c5cb8" stroke-width="1.1"/>
+<text x="260.86" y="145.57" font-size="7" fill="#1a1a1a">Yoshida, 4th order</text>
+<text x="260.86" y="153.57" font-size="7" fill="#555555">slope 4.00</text>
+<text x="330.00" y="14.00" font-size="9" fill="#1a1a1a" font-weight="bold">b</text>
+<text x="341.00" y="14.00" font-size="8" fill="#1a1a1a">Largest and final error at Δt = 0.005</text>
+<circle cx="391.00" cy="27.40" r="2.7" fill="#1a1a1a" stroke="#1a1a1a" stroke-width="1.1"/>
+<text x="401.00" y="30.00" font-size="7" fill="#1a1a1a">largest</text>
+<circle cx="441.70" cy="27.40" r="2.7" fill="#ffffff" stroke="#1a1a1a" stroke-width="1.1"/>
+<text x="451.70" y="30.00" font-size="7" fill="#1a1a1a">final</text>
+<text x="379.00" y="63.15" font-size="7" fill="#1a1a1a" text-anchor="end">Euler</text>
+<line x1="384.00" y1="60.75" x2="496.00" y2="60.75" stroke="#e3e3e3" stroke-width="0.5"/>
+<text x="379.00" y="104.65" font-size="7" fill="#1a1a1a" text-anchor="end">Störmer–Verlet</text>
+<line x1="384.00" y1="102.25" x2="496.00" y2="102.25" stroke="#e3e3e3" stroke-width="0.5"/>
+<text x="379.00" y="146.15" font-size="7" fill="#1a1a1a" text-anchor="end">RK4</text>
+<line x1="384.00" y1="143.75" x2="496.00" y2="143.75" stroke="#e3e3e3" stroke-width="0.5"/>
+<text x="379.00" y="187.65" font-size="7" fill="#1a1a1a" text-anchor="end">Yoshida 4</text>
+<line x1="384.00" y1="185.25" x2="496.00" y2="185.25" stroke="#e3e3e3" stroke-width="0.5"/>
+<line x1="391.47" y1="40.00" x2="391.47" y2="206.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<line x1="391.47" y1="206.00" x2="391.47" y2="208.50" stroke="#8c8c8c" stroke-width="0.7"/>
+<text x="391.47" y="216.00" font-size="7" fill="#555555" text-anchor="middle">10<tspan dy="-2.52" font-size="5.04">-12</tspan></text>
+<line x1="421.33" y1="40.00" x2="421.33" y2="206.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<line x1="421.33" y1="206.00" x2="421.33" y2="208.50" stroke="#8c8c8c" stroke-width="0.7"/>
+<text x="421.33" y="216.00" font-size="7" fill="#555555" text-anchor="middle">10<tspan dy="-2.52" font-size="5.04">-8</tspan></text>
+<line x1="451.20" y1="40.00" x2="451.20" y2="206.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<line x1="451.20" y1="206.00" x2="451.20" y2="208.50" stroke="#8c8c8c" stroke-width="0.7"/>
+<text x="451.20" y="216.00" font-size="7" fill="#555555" text-anchor="middle">10<tspan dy="-2.52" font-size="5.04">-4</tspan></text>
+<line x1="481.07" y1="40.00" x2="481.07" y2="206.00" stroke="#e3e3e3" stroke-width="0.5"/>
+<line x1="481.07" y1="206.00" x2="481.07" y2="208.50" stroke="#8c8c8c" stroke-width="0.7"/>
+<text x="481.07" y="216.00" font-size="7" fill="#555555" text-anchor="middle">10<tspan dy="-2.52" font-size="5.04">0</tspan></text>
+<text x="440.00" y="227.00" font-size="7.5" fill="#1a1a1a" text-anchor="middle">|H(t) − H(0)|</text>
+<line x1="384.00" y1="206.00" x2="496.00" y2="206.00" stroke="#8c8c8c" stroke-width="0.7"/>
+<line x1="384.00" y1="40.00" x2="384.00" y2="206.00" stroke="#8c8c8c" stroke-width="0.7"/>
+<line x1="482.16" y1="60.75" x2="482.16" y2="60.75" stroke="#a0337a" stroke-width="1"/>
+<polygon points="482.16,57.51 485.26,63.18 479.05,63.18" fill="#ffffff" stroke="#a0337a" stroke-width="1.1"/>
+<polygon points="482.16,57.51 485.26,63.18 479.05,63.18" fill="#a0337a" stroke="#a0337a" stroke-width="1.1"/>
+<line x1="421.73" y1="102.25" x2="441.50" y2="102.25" stroke="#e6860a" stroke-width="1"/>
+<polygon points="419.30,99.82 424.16,99.82 424.16,104.68 419.30,104.68" fill="#ffffff" stroke="#e6860a" stroke-width="1.1"/>
+<polygon points="439.07,99.82 443.93,99.82 443.93,104.68 439.07,104.68" fill="#e6860a" stroke="#e6860a" stroke-width="1.1"/>
+<line x1="399.49" y1="143.75" x2="399.98" y2="143.75" stroke="#0a8f6a" stroke-width="1"/>
+<polygon points="399.49,140.24 403.00,143.75 399.49,147.26 395.98,143.75" fill="#ffffff" stroke="#0a8f6a" stroke-width="1.1"/>
+<polygon points="399.98,140.24 403.49,143.75 399.98,147.26 396.47,143.75" fill="#0a8f6a" stroke="#0a8f6a" stroke-width="1.1"/>
+<line x1="392.15" y1="185.25" x2="401.07" y2="185.25" stroke="#1c5cb8" stroke-width="1"/>
+<circle cx="392.15" cy="185.25" r="2.7" fill="#ffffff" stroke="#1c5cb8" stroke-width="1.1"/>
+<circle cx="401.07" cy="185.25" r="2.7" fill="#1c5cb8" stroke="#1c5cb8" stroke-width="1.1"/>
 </svg>

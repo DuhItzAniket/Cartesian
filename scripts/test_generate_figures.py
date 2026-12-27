@@ -1,0 +1,95 @@
+"""Tests of benchmarks/generate_figures.py.  Run: python3 scripts/test_generate_figures.py"""
+
+import contextlib
+import io
+import json
+import re
+import shutil
+import sys
+import tempfile
+import unittest
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO_ROOT / "benchmarks"))
+
+import generate_figures as gf  # noqa: E402
+
+RESULTS = REPO_ROOT / "benchmarks" / "results"
+SVG = "{http://www.w3.org/2000/svg}"
+
+
+def draw(results: Path, out: Path) -> dict:
+    with contextlib.redirect_stdout(io.StringIO()):
+        gf.main(["--results", str(results), "--out", str(out)])
+    return json.loads((out / "captions.json").read_text(encoding="utf-8"))
+
+
+class Figures(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        cls.dir = Path(tmp.name)
+        cls.captions = draw(RESULTS, cls.dir / "a")
+
+    def test_committed_figures_are_up_to_date(self):
+        committed = REPO_ROOT / "paper" / "figures"
+        names = {p.name for p in (self.dir / "a").iterdir()}
+        self.assertEqual(names, {p.name for p in committed.iterdir()})
+        for name in names:
+            self.assertEqual((committed / name).read_bytes(), (self.dir / "a" / name).read_bytes(), name)
+
+    def test_every_figure_has_a_caption_and_existing_sources(self):
+        self.assertEqual(len(self.captions), 8)
+        for name, info in self.captions.items():
+            for key in ("title", "caption", "alt"):
+                self.assertTrue(info[key].strip(), (name, key))
+            self.assertTrue(info["sources"], name)
+            for source in info["sources"]:
+                self.assertTrue((REPO_ROOT / source).is_file(), source)
+
+    def test_all_marks_and_labels_lie_inside_the_canvas(self):
+        for info in self.captions.values():
+            root = ET.parse(self.dir / "a" / info["file"]).getroot()
+            _, _, width, height = map(float, root.get("viewBox").split())
+            for e in root.iter():
+                for kx, ky in (("x", "y"), ("cx", "cy"), ("x1", "y1"), ("x2", "y2")):
+                    if e.get(kx) is not None:
+                        self.assertTrue(0 <= float(e.get(kx)) <= width and 0 <= float(e.get(ky)) <= height, (info["file"], e.attrib))
+                if e.tag == SVG + "text" and not e.get("transform"):
+                    text, size = "".join(e.itertext()), float(e.get("font-size"))
+                    w, x = gf.text_width(text, size), float(e.get("x"))
+                    left = x - {"middle": w / 2, "end": w}.get(e.get("text-anchor"), 0)
+                    self.assertGreaterEqual(left, -2, (info["file"], text))
+                    self.assertLessEqual(left + w, width + 6, (info["file"], text))
+
+    def test_no_withdrawn_claim_and_no_measured_speed(self):
+        text = " ".join(info["caption"] + " " + info["title"] + " " + info["alt"] for info in self.captions.values())
+        for info in self.captions.values():
+            root = ET.parse(self.dir / "a" / info["file"]).getroot()
+            text += " " + " ".join("".join(e.itertext()) for e in root.iter(SVG + "text"))
+        text = text.replace("no structure is discovered", "")
+        for pattern in (r"43\.6", r"3,?033", r"speed-?up", r"tok(ens)?/s", r"out-of-distribution", r"\bOOD\b", r"[Dd]iscover"):
+            self.assertIsNone(re.search(pattern, text), pattern)
+
+    def test_a_changed_result_changes_the_figure(self):
+        changed = self.dir / "results"
+        shutil.copytree(RESULTS, changed)
+        path = changed / "l4_physics_45m_eval_report.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["physics_and_math_beam_eval"]["by_system"]["pde_heat"]["exact_match_rate"] = 0.5
+        path.write_text(json.dumps(data), encoding="utf-8")
+        captions = draw(changed, self.dir / "b")
+        self.assertIn("and 4 of the 48 physical laws", captions["fig5_l4_training_and_em_kerr"]["caption"])
+
+    def test_a_missing_result_file_is_an_error(self):
+        empty = self.dir / "empty"
+        empty.mkdir()
+        with self.assertRaises(FileNotFoundError):
+            draw(empty, self.dir / "c")
+
+
+if __name__ == "__main__":
+    unittest.main()
