@@ -8,7 +8,7 @@ One card per checkpoint. Methods and terms are explained in [METHODS.md, section
 - **Task.** Maps points and a raster to one expression: a function, an implicit curve, a derivative, a PDE or a Hamiltonian. A task token selects which.
 - **Intended use.** Research on symbolic regression with synthetic data, and as input to constant refinement. **Not intended** for conclusions about measured data, or for any use where a wrong law matters: the model always returns a well-formed expression, whether or not it is right, and it gives no calibrated confidence.
 - **Syntactic validity of 100%** is a property of the grammar mask during decoding. An untrained network has it too.
-- **Precision of constants.** The network itself predicts constants coarsely (median error 17% for the CPU reference model). Accurate constants in any report come from least squares after decoding.
+- **Precision of constants.** The network itself predicts constants coarsely (median error 14 to 17% for the CPU reference models). Accurate constants in any report come from least squares after decoding.
 - **License.** That of the repository (MIT).
 - **Training data.** Synthetic, see `DATASHEETS.md`.
 
@@ -16,7 +16,7 @@ One card per checkpoint. Methods and terms are explained in [METHODS.md, section
 
 These apply to v0, v1, v2 and physics-45m.
 
-1. **Heat and wave coefficients cannot have been learned.** Inputs with different labels were identical (heat with D >= 0.25, every wave record).
+1. **Heat and wave coefficients cannot have been learned.** Inputs with different labels were identical (every wave record, and heat with D >= 0.25, where D was drawn from 0.15 to 1.8).
 2. **The published scores are not held-out scores.** The evaluation cells sampled whole shards, of which 90% was training data. For physics-45m, 55 of 66 and 54 of 64 scored records were training records.
 3. **24/24 on Cartesian-SR-Bench and 30/30 on Feynman are not results of these models.** They are constant refinement from the true structure, without a network.
 4. **The input has no time axis**, so PDE laws cannot be refitted to it, and first-order and second-order laws are told apart only by their training templates.
@@ -38,6 +38,7 @@ These apply to v0, v1, v2 and physics-45m.
 
 Further remarks:
 
+- **Loss curves.** No run kept a complete log. The curves in `benchmarks/results/l4_*_snapshot.json` and `l4_training_snapshot.json` were rebuilt from stored states: complete for v0 and physics-45m, 28 of 50 points for v1, one point for v2.
 - **v0** overfits: the training loss fell to <!--claim training.v0_20k.train_loss-->0.0006<!--/claim--> while the validation loss rose from <!--claim training.v0_20k.best_loss-->0.560<!--/claim--> to <!--claim training.v0_20k.last_loss-->1.809<!--/claim-->. Only `best.pt` (step 1,500) should be used.
 - **v1** sometimes returns the derivative for a function query, because both tasks share a token.
 - **v2** has separate task tokens and the lowest validation loss, but on another corpus than the others. No held-out comparison between the checkpoints exists.
@@ -78,7 +79,7 @@ Recovered records on the test tiers, at most 40 per type, data at four noise lev
 Known defects and limits:
 
 - **On known physical structures the network adds nothing measurable to a closed list.** `cpu_small` saw 11 physical structures in training. Fitting all 11 and choosing by the same criterion, without a network, recovers 461 of 480 records; `model_selected` recovers 459 (1 against 3 discordant records, exact McNemar p = 0.63). Both beat sparse regression over the full library (430) because they do not consider structures that never occur. The gain of `model_selected` over the first hypothesis is a repair of the beam search.
-- With 38 known structures (composite laws in training), `model_selected` recovers 511 and 514 of all 560 physics records and the closed list 507 (p = 0.67 and 0.36). The network does better on the named systems (459 and 458 against 438 of 480) and worse on the composite laws (52 and 56 against 69 of 80).
+- With 38 known structures (composite laws in training), `model_selected` recovers 511 and 514 of all 560 physics records and the closed list 507 (p = 0.67 and 0.36). The network does better on the named systems (459 and 458 against 438 of 480, p < 0.0001) and worse on the composite laws (52 and 56 against 69 of 80, p = 0.0002 and 0.002). With rules tuned on their own validation records both runs recover 521 of 560 (p = 0.03 each); this comparison is exploratory.
 - **The network recognizes structures; it hardly composes new ones.** As first hypothesis it wrote a structure withheld from training for 17 recovered records of 800 (200 records, four runs), all of them derivatives. It wrote no withheld physical structure as first hypothesis.
 - **On withheld physical structures the network helps only through the regression in `model_recombined`, and only in some settings.** With the rules of `cpu_small`, no run beats sparse regression (27, 28, 48 and 60 against 54 of 80; for the last p = 0.26). With rules tuned on their own validation records (beam 8), both composite runs recover 64 of 80 against 54 (p = 0.002 and 0.006). This comparison is exploratory: it was made after the test tiers had been scored. The whole gain comes from one structure, the pendulum with spring (24 against 14 of 40). A regression over the terms that occur in training also gives 54.
 - Two trainings of the same composite configuration gave 48 and 60 of 80, so differences of this size between single runs mean little.

@@ -6,7 +6,7 @@ One section per corpus that a released or reference checkpoint was trained on, a
 
 - **Record.** 64 points, a 64x64 raster (8 bits per pixel), a task token, and the target expression as prefix tokens and as text.
 - **Storage.** Compressed JSON lines in shards, with a `manifest.json` that holds the seed, the generator version and a SHA-256 per shard. Corpora live in the Drive vault, not in git. The seeds below regenerate them; the legacy corpora need NumPy.
-- **Constants** are rounded to the tokenizer's grid (three to four significant digits).
+- **Constants** are rounded to the tokenizer's grid of four significant digits; most generators round to two or three decimals first.
 - **What the corpora are not.** They are not samples of problems that occur in practice. They consist of a small number of templates with random constants, so a score on them describes these templates only.
 
 ## Legacy corpora (used by the released checkpoints; do not use for training)
@@ -87,5 +87,5 @@ No checkpoint has been trained on it. It is the source for a larger mathematics 
 - **Content.** Generated theories of 2 to 5 recursive functions on natural numbers, Booleans, lists and binary trees, with conjectures and proofs found by a search without a network. Every proof used for training was accepted by Lean.
 - **External part.** 70 problems of the TIP collection, ported to lists of natural numbers, under the BSD licence in `benchmarks/prover_v1/TIP_LICENSE`. They are used for testing only, and their functions are withheld from training.
 - **Split.** By definition: the functions of the main test tier occur in training neither as syntax nor by behaviour on fixed inputs.
-- **Sizes.** 3,000 training theories are planned for the CPU profile and 40,000 for the GPU profile. The sizes of a run are in its report.
+- **Sizes.** 3,000 training theories are planned for the CPU profile (at least 1,000 if the machine is too slow) and 40,000 for the GPU profile. The sizes of a run are in its report.
 - **Limits.** One generator with small functions. Unproved conjectures in the test tiers may be false; they stay in the denominator.

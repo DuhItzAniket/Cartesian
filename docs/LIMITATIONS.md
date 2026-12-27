@@ -22,7 +22,7 @@ This document lists what Project Cartesian does not show, the assumptions behind
 - The simplifier returns the cheapest form among the terms that its restricted search visited. This holds even when the search reports that it is saturated.
 - Fewer occurrences of a variable usually narrow an enclosure, but not always.
 - A certificate that only the Rust code has replayed is marked `LocalCheckOnly`. Only a verdict of `axioma-check` counts as verified by Lean. The data generator and the plotting benchmarks use certificates without calling Lean.
-- `differentiate` returns an undefined value wherever the arguments of `min` or `max` are equal, also where the function is differentiable there.
+- `differentiate` returns an undefined value wherever the arguments of `min` or `max` are equal or the argument of `abs` is zero, also where the function is differentiable there.
 - `integrate_verified` checks an antiderivative numerically at fixed points. This is not a proof.
 - Differentiation simplifies the result at every level, so products of several hundred factors take seconds.
 
@@ -31,7 +31,9 @@ This document lists what Project Cartesian does not show, the assumptions behind
 - A tile marked positive or negative contains no zero **if** the processor rounds `+ - * /` and `sqrt` as IEEE 754 requires and the library functions `sin`, `cos`, `exp`, `ln` and `atan2` err by at most 2 units in the last place. The second condition was sampled (largest error seen 0.504), not proved.
 - The Rust code itself is tested, not verified. The Lean theorems about intervals do not apply to it.
 - Undecided cells are not claimed to contain a zero. The plot shows where the curve can be, to the depth of the subdivision.
+- The combined plotter (intervals and affine forms) leaves fewer undecided cells on some families of curves but makes about a third more evaluations over all of them. Affine arithmetic gains nothing on squared curves, its intended use.
 - Constants that the simplifier folds before compilation carry their rounding error into the tape. The enclosure refers to the compiled expression.
+- Direct manipulation finds a local minimum of the squared equation at the dragged points. It was measured from starting points close to the solution.
 - Complex plots: refined positions of zeros and poles are numerical. Essential singularities and functions with `abs`, `min` or `max` are reported as unresolved. "Branch cut" means that some part of the expression is discontinuous, not necessarily the whole function.
 - The shader source was validated for syntax and types and interpreted on the processor. It was never executed on a GPU, and at undefined points its value is unspecified.
 
@@ -39,7 +41,7 @@ This document lists what Project Cartesian does not show, the assumptions behind
 
 - Accuracy was measured on smooth solutions with known answers. Shocks, turbulence, irregular domains and adaptive grids are not treated. All finite-difference solvers are of second order.
 - Step limits are frozen-coefficient (von Neumann) criteria. For nonlinear equations they do not prove stability.
-- Conservation of a norm or of a discrete energy to rounding does not imply an accurate solution.
+- Conservation of a norm or of a discrete energy to rounding does not imply an accurate solution. With a nonlinear term the wave solver does not conserve the energy exactly.
 - Observed orders come from three grids each.
 - Gray–Scott has no reference solution. The Burgers solver has no shock capturing and can diverge at any step if the viscous layer is not resolved.
 - Splitting integrators need H = T(p) + V(q). For the double pendulum the implicit method of order 4 misses the energy gate; order 6 meets it.
@@ -49,33 +51,34 @@ This document lists what Project Cartesian does not show, the assumptions behind
 
 - Geodesics are integrated in given metrics. The project does not solve Einstein's equations.
 - The precession, deflection, delay and Hénon–Heiles results use hard-coded equations. Metrics from tapes are used for connection coefficients and tested separately.
-- The reported precession, deflection, delay and critical impact parameters are for equatorial orbits and rays. One inclined Kerr orbit was followed (`test_spissitude_gr`); its Carter constant drifts by 1.7 × 10⁻¹⁰.
+- The reported precession, deflection, delay and critical impact parameters are for equatorial orbits and rays. One inclined Kerr orbit was followed to proper time 5,000 M (`test_spissitude_gr`). Its angular momentum drifts by 2.0 × 10⁻⁹ and its Carter constant, a further conserved quantity of the Kerr metric, by 1.7 × 10⁻¹⁰.
 - Rays that pass close to the photon orbit need small steps. With very coarse steps the tracers report `integration_failed` instead of a result.
 - The interval of special relativity is preserved to 10⁻¹³ up to 0.9999 of the speed of light only in light-cone coordinates.
 - Norm preservation of long products of rotations rests on normalizing the quaternions after every step.
-- Lyapunov exponents are finite-time estimates.
+- Lyapunov exponents are finite-time estimates. The exponents of the chaotic orbits have standard errors of a few percent, computed as if the time blocks were independent.
 
 ## Proofs: Axioma
 
 - The theorems concern exact arithmetic. No theorem states anything about the floating-point results of the Rust or C++ programs.
 - The interval theorems assume correctly rounded operations and no overflow, and describe an evaluator written in Lean. Library functions such as `sin` enter only through assumed bounds at the end points.
-- The agreement of automatic and symbolic differentiation does not cover `abs`, `min` and `max`. That the derivative is the derivative is shown for polynomials only.
-- The Courant theorem concerns one linear mode. That larger steps make the scheme blow up is not proved.
+- The agreement of automatic and symbolic differentiation does not cover `abs`, `min`, `max` and powers with a variable exponent. That the result is the analytic derivative is shown for polynomials only.
+- The theorems on symplectic integrators concern one degree of freedom and a linear force. The Courant theorem concerns one linear mode. That larger steps make the scheme blow up is not proved.
 - The theorems on geodesics concern the differential equations and flat spacetime. The drift of the Runge–Kutta integrator is not bounded.
-- "Kernel-checked" rests on the Lean kernel and on the axioms `propext`, `Classical.choice` and `Quot.sound`. The certificate checker is compiled code, so its verdict also rests on the Lean compiler.
+- A theorem rests on the Lean kernel and on the axioms `propext`, `Classical.choice` and `Quot.sound`. The certificate checker is compiled code, so its verdict also rests on the Lean compiler.
 
 ## Learning: Implicate
 
 - **Synthetic data only.** No model was tested on measured data.
-- **Known structures.** On laws whose structure occurs in training, the CPU reference model does not do better than a list of all training structures with a least-squares fit and an information criterion.
-- **Unseen structures.** The first hypothesis of the network never was a withheld physical law. Withheld families were never recovered.
+- **Known structures.** On laws whose structure occurs in training, it was not shown that the CPU reference model does better than a list of all training structures with a least-squares fit and an information criterion. Its only advantage in total (521 against 507 of 560 records, for models trained with composite laws) comes from an exploratory comparison.
+- **Unseen structures.** The first hypothesis of the network never was a withheld physical law. No method that uses the network recovered a record of a withheld family.
 - **Constants.** The network predicts constants with a median error of 14 to 17 %. Accurate constants come from the fit that follows.
 - **Interpolation.** "Unseen constants" means that the exact set of constants is new. A training record with almost the same constants can exist.
 - **Baselines.** The library of the sparse regression contains every term of the data generators. This favours it, and also the combination of network and regression.
 - **Order of the analysis.** The closed-list baselines were added, and the composite runs were scored a second time, after test results were known. These comparisons are marked in [RESULTS.md](RESULTS.md#network-against-a-closed-list).
 - **Spread between runs.** Two trainings of the same configuration differ by 12 of 80 records on unseen physical structures.
 - **Noise.** At 3 % noise the first CPU run recovers 100 of 121 physics records with new constants.
-- **Released models (v0, v1, v2, physics-45m).** They were trained by earlier code, on corpora in which the inputs of the heat and wave equations did not determine the coefficient. Most records of their published evaluation belong to the training split. They have no held-out scores.
+- **Released models (v0, v1, v2, physics-45m).** They were trained by earlier code, on corpora in which the inputs of all wave records and of nearly all heat records did not determine the coefficient. Their published evaluations used records from training shards; for physics-45m, <!--claim baseline45m.in_training-->55/66<!--/claim--> belong to the training split. They have no held-out scores.
+- **Domains.** The physical laws have one space dimension and time, or one degree of freedom. Laws with terms outside the generators were not tested.
 - **Decoding.** The structure-level decoder that repairs the heat and wave equations exists in Python only, not in the C++ runtime.
 - **No confidence.** The models always return a well-formed expression and give no calibrated measure of trust.
 
@@ -83,7 +86,7 @@ This document lists what Project Cartesian does not show, the assumptions behind
 
 - The domain is narrow: equations about recursive first-order functions on numbers, truth values, lists and trees. It is not a prover for mathematics in general, and lemmas are not invented.
 - Search runs on a Python copy of the goal. Lean checks only complete proofs and a sample of single steps.
-- The theorems of the main test are generated by the project. The external part consists of 70 problems on natural numbers and lists, translated by hand.
+- The theorems of the main test are generated by the project. Those that no method proves may be false; they count as unsolved. The external part consists of 70 problems on natural numbers and lists, translated by hand.
 - The run on the CPU has one training seed, so its confidence intervals do not cover the spread between trainings.
 - Result: PENDING-PROVER-RESULT
 
@@ -98,47 +101,61 @@ This document lists what Project Cartesian does not show, the assumptions behind
 - The six laboratories of the browser page are JavaScript previews. They do not run the Rust plotter or the C++ solvers. The first laboratory rounds outward, assuming an error of at most 4 units in the last place for `Math.sin`.
 - Decoding of drawn sketches was tested only with untrained weights. The page samples a sketch by arc length, while the training data sample x uniformly; a trained model may lose accuracy for this reason.
 - The bundle exists for Linux x86-64, needs Python 3.10 or later, and has no graphical program of its own.
-- The continuous integration workflow in its present form was checked locally, step by step, and has not yet run on GitHub.
+- The continuous integration workflow in its present form has not yet run on GitHub. Its scripts were checked for syntax, and most of its steps were run locally.
 
 ## Unmet goals
 
-Goals from the roadmap and the project issues that are not met, or not shown. "Not measured" means that no publishable measurement exists.
+The main goals from the roadmap and the project issues that are not met, or not shown. "Open" means that a measurement exists, but only on a loaded machine; "not measured" means that none exists. [ROADMAP.md](../ROADMAP.md) lists all deliverables and gates, met or not, with the evidence.
 
 | Goal | State |
 |---|---|
 | Trigonometric, logarithmic and exponential rewrite rules with Lean proofs | not done |
 | Bounds for library `sin`, `cos`, `exp`, `ln` proved in Lean | not done |
-| Median certificate replay below 5 ms | not measured |
+| Median certificate replay below 5 ms | open |
 | Published corpus of certificates (`rewrite_cert_corpus_v1.parquet`) | not done; the fuzzer regenerates its certificates from a seed |
-| GPU renderer with 60 frames per second at 1920×1080 | not done, no GPU was used |
+| GPU renderer with 60 frames per second at 1920×1080 | not done; the shaders were never run on a GPU |
 | Fewer tiles on squared curves by affine arithmetic | **missed**: reduction <!--claim affine.family.squares.tile_reduction-->0<!--/claim--> % |
-| Below 2 ms per iteration of direct manipulation at 16 parameters | not measured |
-| 2.5 × 10⁸ tape instructions per second and core | open until measured on an idle machine |
+| Below 2 ms per iteration of direct manipulation at 16 parameters | open |
+| Files `sketch_primitives_v0` and `implicit_1k.parquet` | not done; a program generates the 1,000 curves |
+| Studio plots computed by the Rust plotter; display of fitted formulas in the Studio | not done |
+| 2.5 × 10⁸ tape instructions per second and core, 10⁹ in batches | open |
 | Energy error below 10⁻¹⁰ for the double pendulum at order 4 | **missed**: <!--claim energy_gate.double_pendulum_gl4-->2 × 10⁻⁹<!--/claim-->; order 6 meets it |
-| Data set `pde_trajectories_v1` (40 GB) | not done |
+| Three-dimensional equations other than heat; FitzHugh–Nagumo; tracking of the Ehrenfest residual | not done |
+| 120 steps per second of the quantum solver on a 256×256 grid | not measured |
+| Data set `pde_trajectories_v1` (40 GB) and `cartesian_pde_eval.parquet` | not done |
 | Spacetime interval preserved to 10⁻¹³ in Cartesian coordinates | **missed**; met in light-cone coordinates |
+| Precession within 10⁻⁷ of the 1PN formula | restated: that formula is itself less accurate; the gate is met against the exact integral |
+| Norm, energy and angular momentum within 10⁻¹⁰ over 10,000 orbits | met for two equatorial Schwarzschild orbits; **missed** for the inclined Kerr orbit |
+| Images of a black-hole shadow | not done |
 | Data set `gr_geodesics_v1` (12 GB) and its generator | not done |
-| 10 million exported records at 25,000 per second | not done; largest export <!--claim export.sharded.num_samples-->100,000<!--/claim--> |
+| 10 million exported records at 25,000 per second | not done; largest export <!--claim export.sharded.num_samples-->100,000<!--/claim--> records, at a lower rate |
+| Data for symbolic integration; 92 % recovery for derivatives and integrals | not done; not measured |
+| No target shared by training data and test sets | **missed** for the CPU model: one of the 24 targets of the project's own regression set occurs in training |
 | At least 85 % of structures right on held-out functions, and 80 % on held-out curves (v0) | not measured for the released models |
 | At least 85 % exact recovery for trajectories and 80 % for fields at 1 % noise | **not met** by any model measured: the CPU network is exact, constants included, for <!--claim cpu_model.unseen_constants.model.exact-->0/600<!--/claim--> records. With constants refitted, it recovers all 120 physics records at 1 % noise, and so does the closed list without a network |
 | 46-million-parameter model on the corrected corpus | not trained |
-| Coupled oscillators, dimension checks and ranking by simulation in the physics model | not done |
-| Proof rates of 90 % (own statements) and 45 % (named after miniF2F) for the prover | withdrawn as goals; replaced by the gates in [RESULTS.md](RESULTS.md#inductive-prover) |
+| Coupled oscillators, a spectral space-time encoder, dimension checks and ranking by simulation in the physics model | not done |
+| Proof rates of 90 % (own statements) and 45 % (named after miniF2F) for the prover | not met and withdrawn as goals; replaced by the gates in [RESULTS.md](RESULTS.md#inductive-prover) |
+| 2 million recorded proof steps (35 GB) | not done |
 | INT8 logits within 10⁻³ of PyTorch | **missed**: <!--claim runtime.parity.int8-->0.35<!--/claim--> |
 | Memory-mapped `.safetensors`, 16-bit inference, loading in 250 ms, beam search in 40 ms | not done or not measured |
-| Evaluation on SRBench, the full AI Feynman set, PDEBench and miniF2F | not done |
+| Evaluation on SRBench, the full AI Feynman set, PDEBench and miniF2F; frozen public test sets `cartesian_pub_v1` | not done |
+| Published tables reproduced within 0.5 % by one command | open until the results of the present code are published; not possible for the results of the released models |
+| Sketch to simulation in 1.5 s | not built |
 | Bundles for macOS and Windows, model manager, no Python dependency | not done |
 
 ## Withdrawn statements
 
-Releases up to v0.7.0 contained the following statements. They must not be cited. Where a corrected value exists, it is in [RESULTS.md](RESULTS.md).
+Releases up to v0.7.0 contained the following statements. They must not be cited. Where a corrected value exists, it is in [RESULTS.md](RESULTS.md). [CHANGELOG.md](../CHANGELOG.md) has a numbered version of this list.
 
 | Withdrawn statement | Reason |
 |---|---|
 | A prover reaches 41.67 % (first attempt) and 91.67 % (eight attempts) on "MiniF2F-Cartesian" | The program replays hand-written candidate proofs for 24 of the project's own statements. No model is involved, and the set has no connection to miniF2F. No weights and no results of the 65-million-parameter prover configuration exist. |
 | The models solve 24 of 24 symbolic regression problems and 30 of 30 Feynman formulas | The true formula was given, with constants moved by 25 %. Only the least-squares fit was tested. |
 | The physics model discovers physical laws, with 86.93 % "beam overlap" on held-out records | The records were mostly training records, no law was predicted exactly, and a constant answer scores almost as high on the physical systems. |
-| Heat and wave coefficients were learned | Training records with different coefficients had identical inputs. |
+| The published scores of v0, v1 and v2 are held-out scores | Their records were drawn from training shards. |
+| v2 is better than v1 | Only its validation loss is lower, on another corpus. |
+| Heat and wave coefficients were learned | Training records with different coefficients had identical inputs (every wave record; heat with a diffusion constant of 0.25 or more). |
 | Refitting reduces the error of the models by factors between about 1,900 and 12,700 | The second error of each ratio is rounding of the fit. |
 | 100 % valid expressions as a merit of the models | Validity follows from the grammar mask; an untrained network has it too. |
 | C++ and PyTorch logits differ by 0.0 | C++ had been compared with C++. The runtime of that time ignored the image encoder, which changed logits by more than 13. |
@@ -147,19 +164,23 @@ Releases up to v0.7.0 contained the following statements. They must not be cited
 | The regular and chaotic Hénon–Heiles orbits differ by a factor of about 3,000 in their Lyapunov exponent | The exponent of the regular orbit tends to zero, so the ratio only reflects the length of the run. |
 | Precession is accurate to 1.92 % | That is the gap of the 1PN formula. The integrator agrees with the exact integral to better than 10⁻¹¹. |
 | 10,000 rotations keep the norm to 8.88 × 10⁻¹⁶ | The number belongs to one rotation per vertex. |
+| Yoshida-4 has a 40 times smaller energy error than RK4 | True at the largest step tested. At the smallest step RK4 is the more accurate of the two over the tested time. |
 | 0 of 1,000 curves are missed by the plotter | No verified zeros had been used. The present test locates them exactly. |
 | Affine arithmetic saves 35 % of the evaluations | This held for four hand-picked curves with another plotter. Over 1,000 curves the present one makes more evaluations than intervals alone. |
 | Interval bounds are certified | Several operations did not round outward. This is repaired; the present statement and its conditions are given [above](#plotting-ordinate). |
-| The simplifier uses equality saturation | The former search was breadth-first over whole expressions. The present one is an e-graph. |
+| The simplifier uses equality saturation with all 28 proved rules | The former search was breadth-first over whole expressions and lacked six of the rules. The present one is an e-graph with all 28. |
+| The interval shader is verified | The test ran a copy of it written in Rust. The present test interprets the emitted source; it has not run on a GPU. |
 | The tape compiler assigns and reuses registers | A tape has one register per instruction. |
 | The flow solver is spectral and is verified by the Taylor–Green vortex over a range of Reynolds numbers | It uses finite differences; only the Poisson equation is solved by Fourier transform. The advection term of that vortex is zero. |
 | Results of a sweep outside the training distribution of PDEBench | The sweep used the project's own solvers on simple eigenmodes and no PDEBench data. |
 | The Schrödinger solver conserves the norm to 4.45 × 10⁻¹², "to machine precision" | An avoidable rounding error; the present solver is better by two orders of magnitude over 50 times as many steps. |
 | Rotating and slicing polytopes is exact, and every slice is closed | Slices that contain a cell were wrong. This is repaired and tested, in floating-point arithmetic. |
 | The published relativity results are computed from symbolic tapes | They use hard-coded equations. |
+| The proof factory finds proof trees | It writes linear rewrite chains that are valid by construction. |
 | Lean proofs are "constructive" and "without axioms" | Most use `Classical.choice`. They rest on the three standard axioms of Lean. |
 | The exporter writes about 19,600 verified records per second, or 10 million in less than nine minutes | It repeated targets and wrote no curve points. The larger figure was an extrapolation. |
 | The Studio runs on native Rust, C++ and Lean services | The page is JavaScript. Only the certificate service called a native program; expressions and sketches were handled in Python. |
 | The bundle is self-contained | It needs Python 3.10 or later. |
+| One command reproduces the paper | The former script ran the programs but did not compare their values with the published ones. |
 
 Five entries of the former bibliography named real papers with wrong authors and titles. They were replaced; see [`paper/references.bib`](../paper/references.bib).

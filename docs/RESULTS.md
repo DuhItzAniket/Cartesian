@@ -1,6 +1,6 @@
 # Results
 
-This document reports every measured result of Project Cartesian, by component. Each section gives the question, the method, the command, the numbers, how to read them, and what they do not show. Negative results are listed with the others. The methods are explained in [METHODS.md](METHODS.md), the limits are collected in [LIMITATIONS.md](LIMITATIONS.md), and the steps to repeat everything are in [REPRODUCIBILITY.md](REPRODUCIBILITY.md).
+This document reports the measured results of Project Cartesian, by component. It covers every experiment; secondary quantities such as final instead of largest errors are listed by `python3 scripts/check_claims.py --list`. Each section gives the question, the method, the command, the numbers, how to read them, and what they do not show. Negative results are listed with the others. The methods are explained in [METHODS.md](METHODS.md), the limits are collected in [LIMITATIONS.md](LIMITATIONS.md), and the steps to repeat everything are in [REPRODUCIBILITY.md](REPRODUCIBILITY.md).
 
 **Contents.** [How to read this document](#how-to-read-this-document) ·
 Symbolic engine: [certificates](#rewrite-certificates), [simplification](#simplification-and-interval-width), [search](#equality-saturation-against-breadth-first-search), [language parity](#agreement-of-the-rust-and-c-evaluators), [data export](#data-export), [geometry and complex analysis](#differential-geometry-and-complex-analysis) ·
@@ -45,15 +45,15 @@ Learning: [CPU reference model](#cpu-reference-model), [known structures](#netwo
 | Random valid certificates, <!--claim fuzz.steps-->41,108<!--/claim--> steps, longest <!--claim fuzz.longest-->56<!--/claim--> | <!--claim fuzz.valid_accepted-->10,000/10,000<!--/claim--> |
 | The same certificates, altered | <!--claim fuzz.mutants_accepted-->0/10,000<!--/claim--> |
 
-**Reading.** All 28 rewrite rules occur. <!--claim fuzz.false_equations-->1,750<!--/claim--> of the altered certificates claimed an equation that is false; none was accepted. An acceptance is a Lean-checked statement that both expressions are equal in exact arithmetic wherever both are defined.
+**Reading.** All 28 rewrite rules occur. <!--claim fuzz.false_equations-->1,750<!--/claim--> of the altered certificates claimed an equation that is false; none was accepted. By the Lean theorem `verifyChain_sound`, an accepted certificate implies that both expressions are equal in exact arithmetic wherever both are defined.
 
-**Caveat.** The certificates come from the project's own generator. The statement does not concern floating-point evaluation, and a rewrite may enlarge the domain: `1/x - 1/x` becomes `0`. Functions such as `sin` and `exp` are treated as unknown symbols, so no trigonometric or exponential identity is available. The gate of a median replay time below 5 ms was not assessed.
+**Caveat.** The certificates come from the project's own generator. The statement does not concern floating-point evaluation, and a rewrite may enlarge the domain: `1/x - 1/x` becomes `0`. Functions such as `sin` and `exp` are treated as unknown symbols, so no trigonometric or exponential identity is available. The gate of a median replay time below 5 ms is open: it needs a measurement on an idle machine.
 
 ### Simplification and interval width
 
 **Question.** Does removing repeated variables make enclosures narrower and plotting cheaper?
 
-**Method.** An interval bound is wider than necessary when a variable occurs more than once. The e-graph extracts a form with fewer weighted occurrences; the plotter then runs on 8 of the 12 expressions that describe plane curves.
+**Method.** An interval bound can be wider than necessary when a variable occurs more than once. The e-graph extracts a form with fewer weighted occurrences. The width of the enclosure is compared on one box per expression, and the plotter runs on the 8 of the 12 expressions that describe plane curves.
 
 **Command.** `target/release/cartesian_bench OUT.json`
 
@@ -63,20 +63,22 @@ Learning: [CPU reference model](#cpu-reference-model), [known structures](#netwo
 | Interval evaluations of the plotter, 8 curves | <!--claim egraph.quadtree_evals.before-->11,216<!--/claim--> | <!--claim egraph.quadtree_evals.after-->8,268<!--/claim--> | −<!--claim egraph.quadtree_evals.reduction-->26.3<!--/claim--> % |
 | Undecided cells, 8 curves | <!--claim egraph.quadtree_cells.before-->2,834<!--/claim--> | <!--claim egraph.quadtree_cells.after-->2,080<!--/claim--> | −<!--claim egraph.quadtree_cells.reduction-->26.6<!--/claim--> % |
 
-Interval evaluations per curve:
+Per curve, interval evaluations of the plotter and the width of the enclosure on one box:
 
-| Curve | Before | After | Change |
-|---|---|---|---|
-| identity line | <!--claim egraph.case.implicit_2d_identity_line.evals_before-->933<!--/claim--> | <!--claim egraph.case.implicit_2d_identity_line.evals_after-->933<!--/claim--> | <!--claim egraph.case.implicit_2d_identity_line.evals_reduction-->0<!--/claim--> % |
-| parabola, squared | <!--claim egraph.case.implicit_2d_parabola_sq.evals_before-->817<!--/claim--> | <!--claim egraph.case.implicit_2d_parabola_sq.evals_after-->817<!--/claim--> | <!--claim egraph.case.implicit_2d_parabola_sq.evals_reduction-->0<!--/claim--> % |
-| circle, squared | <!--claim egraph.case.implicit_2d_circle_sq.evals_before-->1,013<!--/claim--> | <!--claim egraph.case.implicit_2d_circle_sq.evals_after-->1,013<!--/claim--> | <!--claim egraph.case.implicit_2d_circle_sq.evals_reduction-->0<!--/claim--> % |
-| tangent quartic | <!--claim egraph.case.implicit_2d_tangent_quartic.evals_before-->1,013<!--/claim--> | <!--claim egraph.case.implicit_2d_tangent_quartic.evals_after-->1,013<!--/claim--> | <!--claim egraph.case.implicit_2d_tangent_quartic.evals_reduction-->0<!--/claim--> % |
-| bilinear saddle | <!--claim egraph.case.implicit_2d_bilinear_saddle.evals_before-->1,925<!--/claim--> | <!--claim egraph.case.implicit_2d_bilinear_saddle.evals_after-->1,409<!--/claim--> | −<!--claim egraph.case.implicit_2d_bilinear_saddle.evals_reduction-->26.8<!--/claim--> % |
-| circle with cancelling terms, squared | <!--claim egraph.case.implicit_2d_circle_cancel_sq.evals_before-->1,281<!--/claim--> | <!--claim egraph.case.implicit_2d_circle_cancel_sq.evals_after-->901<!--/claim--> | −<!--claim egraph.case.implicit_2d_circle_cancel_sq.evals_reduction-->29.7<!--/claim--> % |
-| factored hyperbola | <!--claim egraph.case.implicit_2d_hyperbola_factor.evals_before-->1,733<!--/claim--> | <!--claim egraph.case.implicit_2d_hyperbola_factor.evals_after-->945<!--/claim--> | −<!--claim egraph.case.implicit_2d_hyperbola_factor.evals_reduction-->45.5<!--/claim--> % |
-| factored cubic | <!--claim egraph.case.implicit_2d_factored_cubic.evals_before-->2,501<!--/claim--> | <!--claim egraph.case.implicit_2d_factored_cubic.evals_after-->1,237<!--/claim--> | −<!--claim egraph.case.implicit_2d_factored_cubic.evals_reduction-->50.5<!--/claim--> % |
+| Curve | Evaluations before | After | Change | Change of the width |
+|---|---|---|---|---|
+| identity line | <!--claim egraph.case.implicit_2d_identity_line.evals_before-->933<!--/claim--> | <!--claim egraph.case.implicit_2d_identity_line.evals_after-->933<!--/claim--> | <!--claim egraph.case.implicit_2d_identity_line.evals_reduction-->0<!--/claim--> % | <!--claim egraph.case.implicit_2d_identity_line.width_reduction-->0<!--/claim--> % |
+| parabola, squared | <!--claim egraph.case.implicit_2d_parabola_sq.evals_before-->817<!--/claim--> | <!--claim egraph.case.implicit_2d_parabola_sq.evals_after-->817<!--/claim--> | <!--claim egraph.case.implicit_2d_parabola_sq.evals_reduction-->0<!--/claim--> % | −<!--claim egraph.case.implicit_2d_parabola_sq.width_reduction-->26.8<!--/claim--> % |
+| circle, squared | <!--claim egraph.case.implicit_2d_circle_sq.evals_before-->1,013<!--/claim--> | <!--claim egraph.case.implicit_2d_circle_sq.evals_after-->1,013<!--/claim--> | <!--claim egraph.case.implicit_2d_circle_sq.evals_reduction-->0<!--/claim--> % | −<!--claim egraph.case.implicit_2d_circle_sq.width_reduction-->30.7<!--/claim--> % |
+| tangent quartic | <!--claim egraph.case.implicit_2d_tangent_quartic.evals_before-->1,013<!--/claim--> | <!--claim egraph.case.implicit_2d_tangent_quartic.evals_after-->1,013<!--/claim--> | <!--claim egraph.case.implicit_2d_tangent_quartic.evals_reduction-->0<!--/claim--> % | −<!--claim egraph.case.implicit_2d_tangent_quartic.width_reduction-->48.9<!--/claim--> % |
+| bilinear saddle | <!--claim egraph.case.implicit_2d_bilinear_saddle.evals_before-->1,925<!--/claim--> | <!--claim egraph.case.implicit_2d_bilinear_saddle.evals_after-->1,409<!--/claim--> | −<!--claim egraph.case.implicit_2d_bilinear_saddle.evals_reduction-->26.8<!--/claim--> % | <!--claim egraph.case.implicit_2d_bilinear_saddle.width_reduction-->0<!--/claim--> % |
+| circle with cancelling terms, squared | <!--claim egraph.case.implicit_2d_circle_cancel_sq.evals_before-->1,281<!--/claim--> | <!--claim egraph.case.implicit_2d_circle_cancel_sq.evals_after-->901<!--/claim--> | −<!--claim egraph.case.implicit_2d_circle_cancel_sq.evals_reduction-->29.7<!--/claim--> % | −<!--claim egraph.case.implicit_2d_circle_cancel_sq.width_reduction-->49.2<!--/claim--> % |
+| factored hyperbola | <!--claim egraph.case.implicit_2d_hyperbola_factor.evals_before-->1,733<!--/claim--> | <!--claim egraph.case.implicit_2d_hyperbola_factor.evals_after-->945<!--/claim--> | −<!--claim egraph.case.implicit_2d_hyperbola_factor.evals_reduction-->45.5<!--/claim--> % | <!--claim egraph.case.implicit_2d_hyperbola_factor.width_reduction-->0<!--/claim--> % |
+| factored cubic | <!--claim egraph.case.implicit_2d_factored_cubic.evals_before-->2,501<!--/claim--> | <!--claim egraph.case.implicit_2d_factored_cubic.evals_after-->1,237<!--/claim--> | −<!--claim egraph.case.implicit_2d_factored_cubic.evals_reduction-->50.5<!--/claim--> % | −<!--claim egraph.case.implicit_2d_factored_cubic.width_reduction-->37.5<!--/claim--> % |
 
-**Reading.** The plotter does less work on four of the eight curves and the same work on the other four.
+The enclosures of the other four expressions, which are not plotted, become <!--claim egraph.case.nested_factor_3var.width_reduction-->22.8<!--/claim--> % to <!--claim egraph.case.cancel_and_factor_4var.width_reduction-->49.2<!--/claim--> % narrower.
+
+**Reading.** The plotter does less work on four of the eight curves and the same work on the other four. Width and work do not go together: three curves with a narrower enclosure cost the same number of evaluations, and two with an equal width on the test box cost fewer.
 
 **Caveat.** The expressions were chosen by hand and contain repeated variables. Fewer occurrences do not always give a narrower enclosure. On the six expressions of the affine test below, the simplifier alone does not reduce the total width.
 
@@ -88,14 +90,14 @@ Interval evaluations per curve:
 
 **Command.** `target/release/cartesian-cli compare-search` (deterministic counts; text output, not in the ledger)
 
-| Set | Expressions | E-graph cheaper | Equal | E-graph dearer |
+| Set | Expressions | E-graph result cheaper | Equal | E-graph result dearer |
 |---|---|---|---|---|
 | the 12 expressions above | 12 | 3 | 9 | 0 |
 | generator | 300 | 29 | 271 | 0 |
 | correlated polynomials | 300 | 162 | 138 | 0 |
 | random polynomials | 300 | 164 | 136 | 0 |
 
-**Reading.** The e-graph is never worse on these sets and often better on polynomials with repeated terms. On typical generator expressions the two mostly agree.
+**Reading.** The e-graph is never worse on these sets, also at budgets of 64 and 1,024, and often better on polynomials with repeated terms. On typical generator expressions the two mostly agree.
 
 **Caveat.** The two budgets count different things. "Never worse" is an observation on these sets. The result is the cheapest form among the terms that the restricted search visited, not the cheapest equal form.
 
@@ -127,7 +129,7 @@ Interval evaluations per curve:
 | Records with the same token ids in Python | <!--claim export.sharded.tokenizer-->100,000/100,000<!--/claim--> |
 | Size | <!--claim export.sharded.total_bytes-->196,948,750<!--/claim--> bytes |
 
-**Caveat.** The largest export made was 100,000 records; the planned 10 million were not generated and the planned 25,000 records per second were not shown. The normal form knows the ring axioms, the parity of `sin`, `cos` and `abs`, and the symmetry of `min` and `max`. Other identities can still place equal functions on both sides of the split.
+**Caveat.** The largest export made was 100,000 records; the planned 10 million were not generated, and the planned 25,000 records per second were not reached (see [Timings](#timings)). The normal form knows the ring axioms, the parity of `sin`, `cos` and `abs`, and the symmetry of `min` and `max`. Other identities can still place equal functions on both sides of the split.
 
 ### Differential geometry and complex analysis
 
@@ -142,7 +144,7 @@ Interval evaluations per curve:
 | Numerical winding number, three functions | <!--claim complex.winding-->1.8 × 10⁻¹⁵<!--/claim--> |
 | Position of a zero or pole, three functions | <!--claim complex.position-->1.1 × 10⁻¹⁶<!--/claim--> |
 
-**Caveat.** These are rounding-level checks on a few simple cases. The winding number in this table is a numerical approximation. A separate function, `classify_region`, encloses the count of zeros minus poles in a rectangle with interval arithmetic; `cargo test -p abscissa` checks it on 1,500 rational functions with prescribed zeros and poles.
+**Caveat.** These are rounding-level checks on a few simple cases. The winding number in this table is a numerical approximation. A separate function, `classify_region`, encloses the count of zeros minus poles in a rectangle with interval arithmetic. `cargo test --release -p ordinate --test complex_regions` checks it on 1,500 functions with prescribed zeros and poles: every reported count is right, and 79 rectangles are left undecided.
 
 ## Plotting: Ordinate
 
@@ -181,7 +183,7 @@ Interval evaluations per curve:
 | `min`/`max` shapes | <!--claim affine.family.min_max.interval_tiles-->97,996<!--/claim--> | <!--claim affine.family.min_max.tiles-->97,732<!--/claim--> | −<!--claim affine.family.min_max.tile_reduction-->0.3<!--/claim--> % | −<!--claim affine.family.min_max.cell_reduction-->0.1<!--/claim--> % | <!--claim affine.family.min_max.extra-->49,918<!--/claim--> |
 | **all 1,000** | <!--claim affine.curves.interval_tiles-->620,924<!--/claim--> | <!--claim affine.curves.tiles-->527,276<!--/claim--> | −<!--claim affine.curves.tile_reduction-->15.1<!--/claim--> % | −<!--claim affine.curves.cell_reduction-->18.7<!--/claim--> % | <!--claim affine.curves.extra-->301,226<!--/claim--> |
 
-**Reading (negative).** The combined plotter leaves fewer undecided cells, so its picture is sharper at equal depth. It does not save work: tiles and additional affine evaluations together exceed the interval count in every family, by about a third over all curves. On squared curves, the case for which affine arithmetic was planned, it changes nothing.
+**Reading (negative).** The combined plotter leaves fewer undecided cells in three of the five families, so its picture is sharper there at equal depth. It does not save work: tiles and additional affine evaluations together exceed the interval count in every family, by about a third over all curves. On squared curves, the case for which affine arithmetic was planned, it gains nothing and costs the additional evaluations.
 
 On six expressions chosen because they repeat variables, the summed width of the enclosure falls from <!--claim affine.box.interval_width-->43.59<!--/claim--> (intervals) to <!--claim affine.box.affine_width-->19.13<!--/claim--> (affine) and <!--claim affine.box.combined_width-->18.82<!--/claim--> (intersection of both). Affine forms are wider than intervals for one of the six. On four hand-picked curves the combined plotter visits <!--claim affine.four_curves.tiles-->4,360<!--/claim--> instead of <!--claim affine.four_curves.interval_tiles-->7,328<!--/claim--> tiles, with <!--claim affine.four_curves.extra-->2,953<!--/claim--> additional affine evaluations.
 
@@ -208,7 +210,7 @@ On six expressions chosen because they repeat variables, the summed width of the
 
 **Question.** Can the parameters of a curve be recovered when a point on it is dragged?
 
-**Method.** A damped Levenberg–Marquardt solver minimizes the distance of the handles from the curve, with exact derivatives from the tape, bounds, and locked parameters.
+**Method.** The curve is F(x, y, p) = 0 with parameters p, and the dragged points are called handles. A damped Levenberg–Marquardt solver minimizes the sum of F² over the handles, with derivatives from automatic differentiation of the tape, bounds, and locked parameters. It finds a local minimum.
 
 **Command.** `target/release/cartesian_bench OUT.json`; `target/release/bench_direct_manipulation`
 
@@ -219,9 +221,9 @@ On six expressions chosen because they repeat variables, the summed width of the
 | implicit circle | <!--claim manipulation.implicit_circle.iterations-->6<!--/claim--> | <!--claim manipulation.implicit_circle.residual-->< 1e-28<!--/claim--> |
 | wave with one locked parameter | <!--claim manipulation.locked_parameter_wave.iterations-->13<!--/claim--> | <!--claim manipulation.locked_parameter_wave.residual-->< 1e-29<!--/claim--> |
 
-`bench_direct_manipulation` fits 16 parameters: a cubic spline in 22 iterations and a sum of five sinusoids in 62, with squared residuals below 10⁻²³.
+`bench_direct_manipulation` fits 16 parameters: a cubic spline, starting from zero, in 22 iterations and a sum of five sinusoids in 62, with squared residuals below 10⁻²³.
 
-**Caveat.** The starting points are close to the solution. The gate of 2 ms per iteration needs a measurement on an idle machine. The Studio page has its own solver in JavaScript and does not call this one.
+**Caveat.** The starting points in the table and of the sinusoids are close to the solution. A residual measures F, not the distance to the curve. The gate of 2 ms per iteration is open: it needs a measurement on an idle machine. The Studio page has its own solver in JavaScript and does not call this one.
 
 ### Shader source
 
@@ -324,7 +326,7 @@ On six expressions chosen because they repeat variables, the summed width of the
 | Burgers, 2D viscous | Cole–Hopf solution, N = 48, 96, 192 | 2.02, 2.00* | no shock capturing |
 | Gray–Scott, 2D | none | not measured | pattern after 2,000 steps, u between <!--claim gray_scott.u_min-->0.27<!--/claim--> and <!--claim gray_scott.u_max-->0.90<!--/claim--> |
 
-**Reading.** All solvers with a reference solution converge at second order. The wave and Maxwell solvers also conserve a discrete energy to <!--claim klein_gordon.shadow_drift-->1.6 × 10⁻¹⁴<!--/claim--> and <!--claim maxwell.tm11.shadow_drift-->6.8 × 10⁻¹⁵<!--/claim-->; this measures rounding, not accuracy.
+**Reading.** All solvers with a reference solution converge at second order. The wave and Maxwell solvers also conserve a discrete energy to <!--claim klein_gordon.shadow_drift-->1.6 × 10⁻¹⁴<!--/claim--> and <!--claim maxwell.tm11.shadow_drift-->6.8 × 10⁻¹⁵<!--/claim-->; this measures rounding, not accuracy. With a cubic term the scheme does not conserve the energy exactly: it changes by <!--claim klein_gordon.phi4_energy_drift-->4.4 × 10⁻⁴<!--/claim--> (relative) over 500 steps on a 48² grid, too short a run to exclude a slow drift.
 
 **Caveat.** Gray–Scott has no reference solution, so its result shows a pattern and not accuracy. The Burgers solver can diverge at any time step if the viscous layer is not resolved.
 
@@ -376,7 +378,7 @@ On six expressions chosen because they repeat variables, the summed width of the
 | Largest entry of RᵀR − 1 after 10,000 compositions | <!--claim rotor4.composition.orthogonality_error-->8.8 × 10⁻¹⁶<!--/claim--> |
 | Change of a squared unit norm when the 10,000 rotations act one after another on a vector, without normalization | <!--claim rotor4.successive.norm_error-->3.3 × 10⁻¹⁴<!--/claim--> |
 
-**Reading.** The gate of 10⁻¹⁴ is met because of the normalization, and only for composed rotors.
+**Reading.** The gate of 10⁻¹⁴ is met because of the normalization, and only for composed rotors. Without it the change after 10,000 compositions is 2.6 × 10⁻¹² (`test_spissitude_geometry`).
 
 `test_spissitude_geometry` slices the tesseract, the 16-cell, the 24-cell and the 600-cell. Every solid slice tested is closed with Euler characteristic 2, including slices that contain a whole cell and slices of polytopes tilted by only 10⁻¹⁴ to 10⁻¹⁰ rad. Volumes integrated over slices match the four-dimensional volumes 16, 2/3, 2 and 3.86271.
 
@@ -415,7 +417,7 @@ On six expressions chosen because they repeat variables, the summed width of the
 
 **Question.** How accurately is the advance of the periapsis in the Schwarzschild metric computed?
 
-**Method.** Four orbits are integrated with RK4 and the mean advance per orbit is compared with the exact integral, evaluated by quadrature.
+**Method.** The advance of the periapsis is the angle by which an orbit turns between two closest approaches, beyond 2π. Four successive revolutions are integrated with RK4, and the mean advance per orbit is compared with the exact integral, evaluated by quadrature.
 
 **Command.** `build/engines/spissitude/bench_wave15_gr OUT.json`
 
@@ -428,7 +430,7 @@ On six expressions chosen because they repeat variables, the summed width of the
 
 **Caveat.** The planned gate of 10⁻⁷ refers to the exact integral. Even for Mercury the 1PN formula itself is off by 1.2 × 10⁻⁷ relative (`test_spissitude_gr`).
 
-`test_spissitude_long_orbits` follows two orbits for 10,000 radial periods; the four-velocity norm, the energy and the angular momentum drift by at most 5.3 × 10⁻¹² (gate 10⁻¹⁰).
+`test_spissitude_long_orbits` follows two equatorial Schwarzschild orbits for 10,000 radial periods; the four-velocity norm, the energy and the angular momentum drift by at most 5.3 × 10⁻¹² (gate 10⁻¹⁰). An inclined orbit around a Kerr black hole with spin 0.9, integrated with the adaptive method RKF45, does not keep this bound: at proper time 5,000 M its angular momentum has drifted by 2.0 × 10⁻⁹ and its norm by 1.6 × 10⁻¹⁰ (`test_spissitude_gr`).
 
 ### Light deflection and time delay
 
@@ -501,12 +503,12 @@ The Shapiro delay is defined here as the coordinate time along the ray between a
 | Subject | What is proved | Scope |
 |---|---|---|
 | Rewrite rules and certificates | an accepted certificate implies that both expressions are equal | exact arithmetic over any field of characteristic zero, wherever both sides are defined |
-| Differentiation | forward automatic and symbolic differentiation give the same value; the derivative is shown to be correct for polynomials only | `abs`, `min` and `max` are not covered |
+| Differentiation | forward automatic and symbolic differentiation apply the same formal rules and give the same value; that this value is the derivative is shown for polynomials only | `abs`, `min`, `max` and powers with a variable exponent are not covered |
 | Intervals | enclosures are preserved under outward rounding | correctly rounded operations, no overflow; describes the Lean evaluator |
-| Leapfrog and Yee stepping | a discrete energy is conserved, and is non-negative under the Courant condition h²k ≤ 4 | one linear mode; conservation also for a self-adjoint operator. Sources and boundaries of the C++ solvers are not modelled |
+| Leapfrog and Yee stepping | a discrete energy is conserved, and is non-negative under the Courant condition h²k ≤ 4 | one linear mode with stiffness k ≥ 0 and step h; conservation also for a self-adjoint operator. Sources and boundaries of the C++ solvers are not modelled |
 | Integrators | drift and kick steps, Yoshida-4 and any other composition of them preserve the symplectic form; leapfrog is time-reversible | one degree of freedom and a linear force, as 2×2 matrices |
 | Central forces | drift and kick steps conserve angular momentum | any step size and number of steps |
-| Relativity | rotations and boosts preserve their norms; an affine field on flat spacetime satisfies the Killing equation if and only if its charge is conserved on straight lines; energy and angular momentum have zero derivative along the equatorial Schwarzschild equations | exact equations, not the numerical integrator |
+| Relativity | rotations in the coordinate planes xy, zw and xw, boosts along x, and some compositions of these preserve their norms; an affine field on flat spacetime satisfies the Killing equation if and only if its charge is conserved on straight lines; energy and angular momentum have zero derivative along the equatorial Schwarzschild equations | exact equations, not the numerical integrator; no curvature and no general metric |
 
 **Caveat.** No theorem concerns the floating-point behaviour of the Rust or C++ programs.
 
@@ -541,7 +543,7 @@ Implicate maps 64 points and a 64×64 image to an expression. Four terms are use
 
 **Question.** What does a small model learn on data whose coefficients can be identified from the input?
 
-**Method.** A model with <!--claim cpu_model.parameters-->672,576<!--/claim--> parameters was trained for 3,000 steps on 23,794 records of the corrected corpus (16 physical systems with 0 to 3 % noise, functions, curves and derivatives). It is scored with beam search of width 3 on at most 40 held-out records per type.
+**Method.** A model with <!--claim cpu_model.parameters-->672,576<!--/claim--> parameters was trained for 3,000 steps on 23,794 records of the corrected corpus: physical systems with 0 to 3 % noise, functions, curves and derivatives. Of the 16 physical systems, 12 occur in training, and 4 are withheld as new structures or families. The model is scored with beam search of width 3 on at most 40 held-out records per type. The nearest record is searched among 20,000 training records. Sparse regression, a classical method without a network, fits a library of candidate terms and keeps few of them.
 
 **Command.** `scripts/reproduce_paper.sh --with-models` (file `implicate_cpu_small_eval.json`)
 
@@ -558,7 +560,7 @@ Implicate maps 64 points and a 64×64 image to an expression. Four terms are use
 
 **Reading.** With new constants in known structures the network recovers <!--claim cpu_model.unseen_constants.model.recovered-->75 %<!--/claim--> of the records (95 % interval <!--claim cpu_model.unseen_constants.model.recovered:low-->71 %<!--/claim--> to <!--claim cpu_model.unseen_constants.model.recovered:high-->78 %<!--/claim-->), more than copying the nearest record. It never predicts all constants correctly; accurate constants come from the fit afterwards. With new structures or families it recovers nothing.
 
-Sparse regression, a classical method without a network, fits a library of candidate terms and keeps few of them. Over the physics records of the first tier the network recovers 373 of 480 (first run in `benchmarks/results/implicate_cpu_reference.json`) and sparse regression 429 of 480.
+Over the physics records of the first tier the network recovers 373 of 480 (first run in `benchmarks/results/implicate_cpu_reference.json`) and sparse regression 429 of 480.
 
 **Caveat.** New constants test interpolation: a training record with almost the same constant may exist. The term library contains every term of the generators, which favours sparse regression. The model checks the pipeline and is not a competitive one.
 
@@ -566,7 +568,7 @@ Sparse regression, a classical method without a network, fits a library of candi
 
 **Question.** With better decoding, does the network identify known laws better than a method that simply tries every known law?
 
-**Method.** The default beam search returned the heat equation for <!--claim cpu_model.unseen_constants.model.phys_heat-->0/40<!--/claim--> heat records and the wave equation for <!--claim cpu_model.unseen_constants.model.phys_wave-->2/40<!--/claim--> wave records: it added a term whose fitted coefficient is almost zero. A second decoder, `model_selected`, searches over structures without counting digits and chooses with an information criterion that penalizes constants. Its rules were fixed on 600 validation records. The *closed list* fits each of the 11 physical structures that occur in the training records and applies the same criterion, without a network.
+**Method.** The default beam search returned the heat equation for <!--claim cpu_model.unseen_constants.model.phys_heat-->0/40<!--/claim--> heat records and the wave equation for <!--claim cpu_model.unseen_constants.model.phys_wave-->2/40<!--/claim--> wave records: it added a term whose fitted coefficient is almost zero. A second decoder, `model_selected`, searches over structures without counting digits and chooses with an information criterion that penalizes constants. Its rules were fixed on 600 validation records. The *closed list* fits each of the 11 physical structures that occur in the training records and applies the same criterion, without a network. *Sparse regression* here also uses this criterion; in the table above it chooses the number of terms by a fixed rule, which explains 429 there and 430 here.
 
 **Command.** `reranking.py`, then `evaluate.py` with its output (see [research-ai/README.md](../research-ai/README.md#workflow)). The numbers of this section and the next are in `benchmarks/results/implicate_cpu_reference.json`, not in the ledger. Its first run and the ledger run above are two trainings of one configuration, so counts differ slightly.
 
@@ -581,7 +583,15 @@ Recovered records with new constants, two training seeds:
 
 **Reading (negative).** The new decoder repairs the fault: heat rises from 0 to 39 of 40 records and wave from 4 to 40 of 40 in the first run. It does not show that the network is useful for known laws. The closed list recovers as many (461 against 459; 3 records only by the list, 1 only by the network; exact McNemar test p = 0.63). Both beat the full library because they never consider structures that do not occur.
 
-With 8,000 composite laws added to training, the training records contain 38 physical structures. Over 560 physics records two trainings recover 511 and 514 and the closed list 507 (p = 0.67 and 0.36).
+**Longer list.** *Composite laws* are equations with one to three randomly chosen terms. With 8,000 records of them added, the training data contain 38 physical structures. Recovered physics records of two trainings:
+
+| Records | Network, `model_selected` | Closed list | Sparse regression |
+|---|---|---|---|
+| named systems (480) | 459 and 458 | 438 | 430 |
+| composite laws (80) | 52 and 56 | 69 | 56 |
+| together (560) | 511 and 514 | 507 | 486 |
+
+The totals of network and closed list do not differ significantly (p = 0.67 and 0.36). The network is better on the named systems (p < 0.0001 in both trainings) and worse on the composite laws (p = 0.0002 and 0.002). With decoding rules tuned on the validation records of these two runs, the network recovers 521 of 560 in both (p = 0.03 each). That comparison is exploratory, because the test records had been scored before with other rules.
 
 At 1 % noise `model_selected` recovers 120 of 120 physics records in the first run. The closed list also recovers 120, so this is not credited to the network.
 
@@ -591,7 +601,7 @@ At 1 % noise `model_selected` recovers 120 of 120 physics records in the first r
 
 **Question.** Can the network write a law whose structure never occurred in training?
 
-**Method.** Klein–Gordon, the pendulum with a spring and 8 % of all other structures were withheld. `model_recombined` takes the terms that the network proposes and returns the best subset under the same criterion.
+**Method.** The Klein–Gordon equation, the pendulum with a spring and 8 % of all other structures were withheld. `model_recombined` takes the terms that the network proposes and returns the best subset under the same criterion.
 
 | Run | First hypothesis, all (200) | First hypothesis, physics (80) | `model_recombined`, physics (80) |
 |---|---|---|---|
@@ -615,12 +625,14 @@ At 1 % noise `model_selected` recovers 120 of 120 physics records in the first r
 
 **Method.** The models were trained on an NVIDIA L4 on 2026-12-25 by earlier versions of the code and corpora. The scores below are the published ones; the weights were not available for a new evaluation. The baselines were computed afterwards on the same records (`python3 scripts/physics45m_baselines.py --vault-root VAULT --out FILE`).
 
-| Model | Parameters | Training corpus | Lowest validation loss | Next-token accuracy |
+| Model | Parameters | Training records | Lowest validation loss | Next-token accuracy at the last step |
 |---|---|---|---|---|
 | v0 | <!--claim model.v0_20k.parameters-->35,275,776<!--/claim--> | 20,000 | <!--claim training.v0_20k.best_loss-->0.560<!--/claim--> | <!--claim training.v0_20k.token_accuracy-->83.5 %<!--/claim--> |
 | v1 | <!--claim model.v1_200k.parameters-->35,275,776<!--/claim--> | 200,000 | <!--claim training.v1_200k.best_loss-->0.296<!--/claim--> | <!--claim training.v1_200k.token_accuracy-->90.4 %<!--/claim--> |
 | v2 | <!--claim model.v2_300k.parameters-->35,275,776<!--/claim--> | 300,000 | <!--claim training.v2_300k.best_loss-->0.260<!--/claim--> | <!--claim training.v2_300k.token_accuracy-->91.3 %<!--/claim--> |
 | physics-45m | <!--claim model.physics_46m.parameters-->46,286,336<!--/claim--> | 200,000, of which 120,000 physics | <!--claim training.physics_46m.best_loss-->0.389<!--/claim--> | <!--claim training.physics_46m.token_accuracy-->88.2 %<!--/claim--> |
+
+The validation part is a random tenth of each corpus and shares many targets with the training part. The corpora differ. The losses therefore neither measure generalization nor rank the models. The loss curves were rebuilt from stored states of the runs: complete for v0 and physics-45m, 28 of 50 points for v1, and only the last point for v2.
 
 Published beam-search evaluation of physics-45m on 66 records:
 
@@ -630,15 +642,17 @@ Published beam-search evaluation of physics-45m on 66 records:
 | one constant answer per system | <!--claim baseline45m.overall_66.constant_guess_per_system.overlap-->64.5 %<!--/claim--> | <!--claim baseline45m.overall_66.constant_guess_per_system.exact-->0/66<!--/claim--> | <!--claim baseline45m.physical_systems.constant_guess_per_system.overlap-->85.1 %<!--/claim--> |
 | nearest of 40,000 training records | <!--claim baseline45m.overall_66.nearest_neighbour.overlap-->78.9 %<!--/claim--> | <!--claim baseline45m.overall_66.nearest_neighbour.exact-->13/66<!--/claim--> | <!--claim baseline45m.physical_systems.nearest_neighbour.overlap-->86.4 %<!--/claim--> |
 
-**Reading (negative).** The evaluation is not held out: <!--claim baseline45m.in_training-->55/66<!--/claim--> records belong to the training split and <!--claim baseline45m.target_in_training-->62/66<!--/claim--> targets occur there. Not one of the 48 physical laws was predicted exactly. Token overlap counts equal tokens at equal positions, including the start and task tokens that are given, so a constant answer already scores high. For the wave and heat equations the model does not exceed it (<!--claim physics46m.pde_wave.overlap-->81.8 %<!--/claim--> and <!--claim physics46m.pde_heat.overlap-->76.1 %<!--/claim--> overlap). For these two equations the training inputs did not determine the coefficient, so it cannot have been learned.
+**Reading (negative).** The evaluation is not held out: <!--claim baseline45m.in_training-->55/66<!--/claim--> records belong to the training split and <!--claim baseline45m.target_in_training-->62/66<!--/claim--> targets occur there. Not one of the 48 physical laws was predicted exactly; the nearest training record is exact for <!--claim baseline45m.physics_48.nearest_neighbour.exact-->10/48<!--/claim-->. Token overlap counts equal tokens at equal positions, including the start and task tokens that are given, so a constant answer already scores high; it is told which system a record belongs to. For the wave and heat equations the model does not exceed it (<!--claim physics46m.pde_wave.overlap-->81.8 %<!--/claim--> and <!--claim physics46m.pde_heat.overlap-->76.1 %<!--/claim--> overlap). For the wave equation, and for the heat equation with a diffusion constant of 0.25 or more, the training inputs did not determine the coefficient, so it cannot have been learned. The published evaluations of v0 and v1 also used records from training shards; their exact matches were <!--claim beam.v0_20k.exact_rate-->3.1 %<!--/claim--> of 32 and <!--claim beam.v1_200k.exact_rate-->34.4 %<!--/claim--> of 64.
 
-**Refitting constants.** On 64 records of functions, plane curves and derivatives, mostly from training shards and without any physical law, a least-squares fit after decoding changes the number of *close fits* (error below 10⁻⁴ or R² above 0.999 on the observed points, whatever the structure):
+**Refitting constants.** On 64 records per model of functions, plane curves and derivatives, drawn from the training shards (for physics-45m, 54 of the 64 are training records) and without any physical law, a least-squares fit after decoding changes the number of *close fits* (error below 10⁻⁴ or R² above 0.999 on the observed points, whatever the structure):
 
 | Model | Exact | Structure | Close fits before | Close fits after |
 |---|---|---|---|---|
 | v1 | <!--claim refit.v1_200k.exact_match_pct-->43.8<!--/claim--> % | <!--claim refit.v1_200k.skeleton_match_pct-->96.9<!--/claim--> % | <!--claim refit.v1_200k.close_fit_before-->47/64<!--/claim--> | <!--claim refit.v1_200k.close_fit_after-->58/64<!--/claim--> |
 | v2 | <!--claim refit.v2_300k.exact_match_pct-->39.1<!--/claim--> % | <!--claim refit.v2_300k.skeleton_match_pct-->92.2<!--/claim--> % | <!--claim refit.v2_300k.close_fit_before-->44/64<!--/claim--> | <!--claim refit.v2_300k.close_fit_after-->52/64<!--/claim--> |
 | physics-45m | <!--claim refit.physics_46m.exact_match_pct-->12.5<!--/claim--> % | <!--claim refit.physics_46m.skeleton_match_pct-->90.6<!--/claim--> % | <!--claim refit.physics_46m.close_fit_before-->28/64<!--/claim--> | <!--claim refit.physics_46m.close_fit_after-->50/64<!--/claim--> |
+
+The model v2 has a lower validation loss than v1 and fewer correct structures and close fits here. The records come from different corpora, so this does not rank the two models either.
 
 **Caveat.** The present evaluation script scores only held-out records and cannot repeat these tables. `research-ai/notebooks/09_rescore_released_checkpoints.ipynb` will give held-out scores once it is run with the weights. The corrected 46-million-parameter configuration has not been trained.
 
@@ -677,7 +691,7 @@ Published beam-search evaluation of physics-45m on 66 records:
 
 **Reading.** Validity is a property of the mask. An untrained network has it too, so it says nothing about a trained one. The masked samples are mostly trivial (mean depth <!--claim grammar.depth_mean-->1.4<!--/claim-->).
 
-**Caveat.** The comparison is with one token per character, not with a trained subword tokenizer. Constants keep three significant digits.
+**Caveat.** The comparison is with one token per character, not with a trained subword tokenizer. Constants keep four significant digits.
 
 ### C++ runtime parity
 
@@ -713,12 +727,12 @@ Published beam-search evaluation of physics-45m on 66 records:
 | G0 | every counted proof passes the final check in Lean; none of 50 false statements is solved; no refused step in the audit; at most 1 % of closed searches are refused by Lean |
 | G1 | all counts of the leakage audit are 0 |
 | G2 | on validation theorems, random guidance solves 5 to 60 % and `freq_size` at most 80 % |
-| G3a, G3b | on unseen functions the network beats each of five symbolic policies at 64 (a) and 256 (b) steps, by the lower bound of the confidence interval |
+| G3a, G3b | on unseen functions the network beats each of five policies without a network at 64 (a) and 256 (b) steps: the lower bound of the 97.5 % interval of the difference is above 0 |
 | G4 | the network beats a copy that cannot see the goal, at 256 steps |
 | G5 | the network beats a linear model, at 256 steps |
-| G6 | the network beats `freq_size` at equal time (4 s per theorem, one thread) |
+| G6 | the network beats `freq_size` at equal time (4 s per theorem, one thread) on 100 of the 240 theorems |
 
-`freq_size` is the policy that combines how often a kind of action helped in training with the size of the goal. The result is negative if G3 fails at both budgets. The report also contains Lean's own automation, in particular `grind` after induction, whether or not it solves more than the network.
+`freq_size` is the policy that combines how often a kind of action helped in training with the size of the goal. The five policies of G3 are random order (`uniform`), breadth-first (`bfs`), these two parts alone (`freq`, `size`) and `freq_size`. In G4 to G6 the lower bound of the 95 % interval counts. If G0, G1 or G2 fails, the result is void. It is negative if G3 fails at both budgets. Theorems that no method proves stay in the denominator, although some may be false. The report also contains Lean's own automation, in particular `grind` after induction, whether or not it solves more than the network.
 
 **Command.** `python3 -m cartesian_ai.prover.pipeline --profile cpu --out RUN_DIR`, run in `research-ai/`. The code is in `research-ai/cartesian_ai/prover/`, with every departure from the plan listed in its `DEVIATIONS.md`; the registered gates and test theorems are in `benchmarks/prover_v1/`.
 
@@ -732,7 +746,7 @@ Published beam-search evaluation of physics-45m on 66 records:
 
 **Command.** `python3 studio/server.py --self-test --require-rust-eval`; `scripts/package_workstation.sh`, then `scripts/smoke_test_bundle.sh ARCHIVE`
 
-**Result.** All <!--claim studio.endpoints-->4<!--/claim--> endpoints pass the self-test. `/api/verify-rewrite` runs the Lean checker and `/api/eval-expr` runs the Rust engine. `/api/infer-sketch` runs the C++ runtime if a model is given with `--ctsn`; without one it fits three templates by least squares in Python and refuses fits with R² below 0.98.
+**Result.** All <!--claim studio.endpoints-->4<!--/claim--> endpoints pass the self-test, which sends fixed inputs. `/api/health` reports the programs that were found, `/api/verify-rewrite` runs the Lean checker and `/api/eval-expr` runs the Rust engine. `/api/infer-sketch` runs the C++ runtime if a model is given with `--ctsn`; without one it fits three templates by least squares in Python and refuses fits with R² below 0.98.
 
 **Caveat.** The six laboratories of the page are computed in JavaScript. Decoding of sketches was tested only with untrained weights. The archive needs Python 3.10 or later and a C library at least as new as that of the build machine. It has no graphical program of its own and exists for Linux only.
 

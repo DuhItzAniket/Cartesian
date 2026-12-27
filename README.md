@@ -40,18 +40,18 @@ Each row links to a section with the method, the command and the caveats.
 | Does affine arithmetic reduce plotting work? [→](docs/RESULTS.md#affine-arithmetic) | **No.** <!--claim affine.curves.cell_reduction-->19<!--/claim--> % fewer undecided cells, but about a third more evaluations in total | the benefit is confined to some curve families |
 | Do long simulations keep their energy? [→](docs/RESULTS.md#energy-error-in-long-runs) | relative error at most <!--claim energy_gate.kepler_e06-->4.2 × 10⁻¹¹<!--/claim--> over a million steps for pendulum, Kepler and Hénon–Heiles systems | the double pendulum needs a method of order 6 |
 | Does the flow solver converge with active advection? [→](docs/RESULTS.md#navier-stokes) | order <!--claim navier_stokes.advection.order.64_128-->2.00<!--/claim--> | smooth manufactured solution, second-order scheme |
-| How accurate are orbits around a black hole? [→](docs/RESULTS.md#periapsis-precession) | precession within <!--claim precession.r200_300.error-->7 × 10⁻¹²<!--/claim--> (relative) of the exact integral | Schwarzschild metric, equatorial orbits |
+| How accurate are orbits around a black hole? [→](docs/RESULTS.md#periapsis-precession) | precession within <!--claim precession.r200_300.error-->7 × 10⁻¹²<!--/claim--> (relative) of the exact integral | Schwarzschild metric, one equatorial orbit between 200 and 300 black-hole masses; two others agree equally well |
 | What does the neural model learn? [→](docs/RESULTS.md#network-against-a-closed-list) | it recovers 459 of 480 physical laws of known structure with new constants; fitting every known structure without a network recovers 461 | small CPU model, synthetic data |
-| Does it find laws of a new kind? [→](docs/RESULTS.md#unseen-structures) | **No.** 0 of 80 physical laws in each of four runs, as first answer | sparse regression without a network finds 54 of 80 |
+| Does it find laws of a new kind? [→](docs/RESULTS.md#unseen-structures) | **No.** 0 of 80 physical laws in each of four training runs, as first answer | the best combination of the terms that the network proposes gives 27 to 60 of 80; sparse regression without a network gives 54 |
 | Does the C++ runtime match PyTorch? [→](docs/RESULTS.md#c-runtime-parity) | 32-bit: largest logit difference <!--claim runtime.parity.fp32-->1 × 10⁻⁵<!--/claim-->. 8-bit: <!--claim runtime.parity.int8-->0.35<!--/claim-->, gate missed | small model; released weights not measured |
 | Does a network help to find induction proofs? [→](docs/RESULTS.md#inductive-prover) | PENDING-PROVER-RESULT | one narrow domain; gates fixed before training |
 
 ## What does not work or was not achieved
 
 - **The neural models do not discover new laws.** They recognize structures from their training data. For known structures a simple exhaustive fit is as good. All data are synthetic.
-- **The four large released models (35 and 46 million parameters) have no valid held-out score.** Most records of their published evaluation were training records, and for the heat and wave equations their training data did not determine the coefficients. The physics model predicted none of 48 physical laws exactly. The corrected 46-million-parameter model has not been trained.
+- **The four large released models (35 and 46 million parameters) have no valid held-out score.** Most records of the published evaluations were training records. For the wave equation, and for nearly all records of the heat equation, the training input did not determine the coefficient. The physics model predicted none of 48 physical laws exactly. The corrected 46-million-parameter model has not been trained.
 - **Affine arithmetic does not make plotting cheaper**, and it does nothing for squared curves, its intended use.
-- **No GPU code was run.** Shader source is generated and validated, but there is no GPU renderer.
+- **No plot was drawn on a GPU.** Shader source is generated and validated, but it was never executed, and there is no GPU renderer.
 - **The Lean proofs do not cover the Rust and C++ programs.** They concern exact arithmetic.
 - **8-bit inference** misses its accuracy gate and changes some results.
 - **The Studio page** computes its laboratories in JavaScript. It reaches the Rust and Lean programs only for single expressions and certificates.
@@ -95,13 +95,13 @@ Training and evaluating a model is described in [research-ai/README.md](research
 ## Verify and reproduce
 
 ```bash
-scripts/verify_all.sh                          # build everything, run every test suite
+scripts/verify_all.sh                          # build everything, run the test suites
 scripts/verify_lean.sh                         # Lean: sources, build, kernel replay, axioms, checker
 scripts/reproduce_paper.sh --out /tmp/results  # run the benchmarks, compare with benchmarks/results
 python3 scripts/check_claims.py                # compare the numbers in the text with the ledger
 ```
 
-`scripts/reproduce_paper.sh --with-models` also trains and scores the small CPU model and needs PyTorch. Numbers in this file carry invisible markers with the names of entries in [benchmarks/claims.json](benchmarks/claims.json), where each has its statement, source file, command and caveat. Results of the large models need a GPU and weights that are not in this repository, and are not regenerated. [docs/REPRODUCIBILITY.md](docs/REPRODUCIBILITY.md) gives details, durations and tolerances.
+`scripts/reproduce_paper.sh --with-models` also trains and scores the small CPU model and needs PyTorch. Most measured numbers in this file carry an invisible marker with the name of an entry in [benchmarks/claims.json](benchmarks/claims.json), which has the statement, source file, command and caveat. The counts that compare the network with methods without a network have no entry yet; their source is given in [docs/RESULTS.md](docs/RESULTS.md#network-against-a-closed-list). Results of the large models need a GPU and weights that are not in this repository, and are not regenerated. [docs/REPRODUCIBILITY.md](docs/REPRODUCIBILITY.md) gives details, durations and tolerances.
 
 ## Documentation
 
@@ -113,7 +113,7 @@ python3 scripts/check_claims.py                # compare the numbers in the text
 | [docs/LIMITATIONS.md](docs/LIMITATIONS.md) | limits, unmet goals, withdrawn statements |
 | [docs/REPRODUCIBILITY.md](docs/REPRODUCIBILITY.md) | how to rebuild, test and repeat everything |
 | [docs/RESEARCH_LOG.md](docs/RESEARCH_LOG.md) | chronological record |
-| [docs/ADRS/](docs/ADRS) | five architecture decision records |
+| [docs/ADRS/](docs/ADRS) | eight architecture decision records |
 | [research-ai/README.md](research-ai/README.md) | data, training and evaluation of Implicate |
 | [research-ai/MODEL_CARDS.md](research-ai/MODEL_CARDS.md), [research-ai/DATASHEETS.md](research-ai/DATASHEETS.md) | models and training data |
 | [paper/](paper) | manuscript, bibliography, figures |
@@ -121,17 +121,19 @@ python3 scripts/check_claims.py                # compare the numbers in the text
 
 ## Status by phase
 
-| Phase | Subject | State | Open |
+[ROADMAP.md](ROADMAP.md) gives the state of every deliverable and gate with its evidence.
+
+| Phase | Subject | State | Main items that are missing |
 |---|---|---|---|
-| 0 | build system, shared tape format | done | |
-| 1 | Abscissa and Axioma | working | rules for trigonometric and exponential functions; proved bounds for library functions |
-| 2 | Ordinate and Studio | working on the processor | GPU renderer; Studio plots with the Rust engine |
-| 3 | Applicate | working | trajectory data set; three-dimensional equations other than heat |
-| 4 | Spissitude | working | geodesic data set |
-| 5 | Implicate for functions and curves | models trained | held-out scores of the released models; recovery goals |
-| 6 | Implicate for physical laws | small CPU models trained and scored | training at 46 million parameters on the corrected data; recovery goals not met |
-| 7 | inductive prover | implemented | result: PENDING-PROVER-RESULT |
-| 8 | benchmarks, paper, Linux bundle | in progress | public benchmarks; other operating systems |
+| 0 | build system, shared tape format | delivered | none |
+| 1 | Abscissa and Axioma | partly delivered | rules for trigonometric, logarithmic and exponential functions; proved bounds for library functions; certificate corpus |
+| 2 | Ordinate and Studio | partly delivered | GPU renderer; Studio plots computed by the Rust engine |
+| 3 | Applicate | partly delivered | trajectory data set; three-dimensional equations other than heat |
+| 4 | Spissitude | partly delivered | geodesic data set; proofs for general metrics |
+| 5 | Implicate for functions and curves | partly delivered | held-out scores of the released models; recovery goals |
+| 6 | Implicate for physical laws | partly delivered, no goal met | training at 46 million parameters on the corrected data; all recovery goals |
+| 7 | inductive prover, C++ runtime | partly delivered | prover result: PENDING-PROVER-RESULT; runtime checks on the released weights |
+| 8 | benchmarks, paper, Linux bundle | partly delivered | public benchmarks; other operating systems |
 
 ## Citation
 
