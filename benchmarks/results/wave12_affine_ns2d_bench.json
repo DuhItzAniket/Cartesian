@@ -21,8 +21,8 @@
         "enstrophy_exact": 0.409365376539,
         "enstrophy_rel_err": 0.00256030584599,
         "max_divergence": 2.22044604925e-16,
-        "elapsed_ms": 1.901447,
-        "million_cell_updates_per_sec": 13.4634307451
+        "elapsed_ms": 2.156022,
+        "million_cell_updates_per_sec": 11.8737192849
       },
       {
         "N": 32,
@@ -33,8 +33,8 @@
         "enstrophy_exact": 0.409365376539,
         "enstrophy_rel_err": 0.000641933141957,
         "max_divergence": 4.4408920985e-16,
-        "elapsed_ms": 8.224569,
-        "million_cell_updates_per_sec": 12.4505004457
+        "elapsed_ms": 8.248877,
+        "million_cell_updates_per_sec": 12.4138109951
       },
       {
         "N": 64,
@@ -45,8 +45,8 @@
         "enstrophy_exact": 0.409365376539,
         "enstrophy_rel_err": 0.000160599386863,
         "max_divergence": 1.27675647832e-15,
-        "elapsed_ms": 42.926091,
-        "million_cell_updates_per_sec": 9.54198228765
+        "elapsed_ms": 45.986515,
+        "million_cell_updates_per_sec": 8.90695892046
       }
     ]
   },
@@ -135,8 +135,8 @@
       "naive_ia_boundary_cells": 200,
       "affine_boundary_cells": 100,
       "boundary_cell_reduction_pct": 50.000000,
-      "naive_ia_ms": 0.165712,
-      "affine_ms": 0.318833
+      "naive_ia_ms": 0.161777,
+      "affine_ms": 0.373142
     },
     {
       "name": "double_root_annulus_curve",
@@ -150,8 +150,8 @@
       "naive_ia_boundary_cells": 504,
       "affine_boundary_cells": 504,
       "boundary_cell_reduction_pct": 0.000000,
-      "naive_ia_ms": 0.372838,
-      "affine_ms": 1.316276
+      "naive_ia_ms": 0.419946,
+      "affine_ms": 1.389059
     },
     {
       "name": "correlated_saddle_quadratic",
@@ -165,8 +165,8 @@
       "naive_ia_boundary_cells": 404,
       "affine_boundary_cells": 148,
       "boundary_cell_reduction_pct": 63.366337,
-      "naive_ia_ms": 0.282385,
-      "affine_ms": 0.579094
+      "naive_ia_ms": 0.296450,
+      "affine_ms": 0.552574
     },
     {
       "name": "correlated_trig_drift",
@@ -180,8 +180,8 @@
       "naive_ia_boundary_cells": 758,
       "affine_boundary_cells": 308,
       "boundary_cell_reduction_pct": 59.366755,
-      "naive_ia_ms": 0.658952,
-      "affine_ms": 1.476691
+      "naive_ia_ms": 0.643714,
+      "affine_ms": 1.531999
     }
   ],
   "quadtree_2d_totals": {

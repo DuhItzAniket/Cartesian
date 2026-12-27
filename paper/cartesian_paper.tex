@@ -380,7 +380,7 @@ Total & & $\claim{egraph.occurrences.before}{57}\to\claim{egraph.occurrences.aft
 \label{fig:egraph}
 \end{figure}
 
-\paragraph{Shorter tapes.} For unions of circles, the mean tape length in a leaf at depth 6 falls from \claim{tape.circles4.full}{24} to \claim{tape.circles4.leaf}{10.9} instructions for 4 circles and from \claim{tape.circles32.full}{132} to \claim{tape.circles32.leaf}{15.8} for 32 (Figure~\ref{fig:egraph}c). On the machine of the published run the plot of 32 circles was \claim{tape.circles32.total_factor}{5.2} times faster than with the full tape. Scenes without $\min$ and $\max$ do not benefit.
+\paragraph{Shorter tapes.} For unions of circles, the mean tape length in a leaf at depth 6 falls from \claim{tape.circles4.full}{24} to \claim{tape.circles4.leaf}{10.9} instructions for 4 circles and from \claim{tape.circles32.full}{132} to \claim{tape.circles32.leaf}{15.8} for 32 (Figure~\ref{fig:egraph}c). On the machine of the published run the plot of 32 circles was \claim{tape.circles32.total_factor}{5.3} times faster than with the full tape. Scenes without $\min$ and $\max$ do not benefit.
 
 \paragraph{Agreement of the evaluators.} On 20{,}000 random expressions at six points each, the Rust and C++ interpreters returned the same bits for values and derivatives, NaN included.\footnote{\texttt{cargo test -{}-release -p cartesian-cli -{}-test parity}, with g++ and with clang++. This assumes the same mathematical library and no fused multiply-add. NaN payloads are ignored.}
 
@@ -772,7 +772,7 @@ The development plan of the project set numerical targets. Table~\ref{tab:target
 Target & State & Remark \\
 \midrule
 10{,}000 certificates: all valid accepted, no altered one & Met & Section~\ref{sec:exp-symbolic} \\
-Certificate check below 5\,ms (median) & Met & \claim{egraph.lean_replay.median}{3.3}\,ms, for the 12 certificates of Table~\ref{tab:egraph} \\
+Certificate check below 5\,ms (median) & Met & \claim{egraph.lean_replay.median}{3.2}\,ms, for the 12 certificates of Table~\ref{tab:egraph} \\
 Proved rules for trigonometric functions, logarithm, exponential & Not met & These functions are uninterpreted \\
 Tape at least 45\,\% shorter at depth 6 or more & Met & For unions of 4 to 32 circles \\
 Plots at 60 frames per second in $1920\times1080$ & Not met & No GPU renderer exists \\
@@ -786,7 +786,7 @@ Lorentz interval within $10^{-13}$ up to $\beta=0.9999$ & Partly & In light-cone
 Periapsis advance within $10^{-7}$; critical impact parameter within $10^{-8}$ & Met & Against exact values, not 1PN \\
 Drift below $10^{-10}$ over $10^4$ orbits & Met & Three orbits, one of them inclined around a Kerr black hole \\
 Data sets of field solutions (40\,GB), geodesics (12\,GB), certificates & Not met & Not generated \\
-Export of 10 million records at 25{,}000 per second & Not met & Largest export \claim{export.sharded.num_samples}{100{,}000} records, in \claim{export.sharded.time}{10\,s} \\
+Export of 10 million records at 25{,}000 per second & Not met & Largest export \claim{export.sharded.num_samples}{100{,}000} records, in \claim{export.sharded.time}{11\,s} \\
 First model: 85\,\% of structures of functions and 80\,\% of plane curves on held-out data & Not met & No held-out scores of the released models exist \\
 Recovery with 1\,\% noise: 85\,\% of ordinary and 80\,\% of partial differential equations & Not met & No model wrote a physical law exactly before refitting. After refitting, the small model with selection recovers all \claim{cpu_ref.small.constants.selected.noise_1pct}{120} physical records at 1\,\% noise, and so does the closed list without a network \\
 No target shared by training and external test sets & Not met & One of our 24 test problems occurs in the training data \\

@@ -5,18 +5,18 @@
     "benchmark_name": "axioma_certificate_replay",
     "note": "Hand-written candidate proofs are replayed in a fixed order. No model is involved. pass_at_1 says that the first candidate of the list is accepted, pass_at_8 that one of at most eight is. The obligations are not MiniF2F problems.",
     "superseded": "Not a measurement of a prover. Superseded by cartesian_ai.prover.prover_bench.",
-    "evaluated_at_utc": "2026-12-27T09:57:54.870470+00:00",
+    "evaluated_at_utc": "2026-12-27T11:09:32.176395+00:00",
     "overall": {
       "num_obligations": 24,
       "pass_at_1_count": 10,
       "pass_at_1_pct": 41.67,
       "pass_at_8_count": 22,
       "pass_at_8_pct": 91.67,
-      "mean_verify_ms": 125.29,
+      "mean_verify_ms": 156.3,
       "adversarial_probes_tested": 6,
       "false_positives": 0,
       "kernel_soundness_pct": 100.0,
-      "total_wall_sec": 4.83
+      "total_wall_sec": 5.65
     },
     "by_domain": {
       "algebraic_egraph": {
@@ -25,7 +25,7 @@
         "pass_at_1_pct": 16.67,
         "pass_at_8_count": 6,
         "pass_at_8_pct": 100.0,
-        "mean_verify_ms": 3.31
+        "mean_verify_ms": 3.21
       },
       "interval_exclusion": {
         "num_obligations": 6,
@@ -33,7 +33,7 @@
         "pass_at_1_pct": 50.0,
         "pass_at_8_count": 4,
         "pass_at_8_pct": 66.67,
-        "mean_verify_ms": 172.72
+        "mean_verify_ms": 272.99
       },
       "symbolic_diff_ad": {
         "num_obligations": 6,
@@ -41,7 +41,7 @@
         "pass_at_1_pct": 33.33,
         "pass_at_8_count": 6,
         "pass_at_8_pct": 100.0,
-        "mean_verify_ms": 164.59
+        "mean_verify_ms": 166.89
       },
       "relativity_symplectic": {
         "num_obligations": 6,
@@ -49,7 +49,7 @@
         "pass_at_1_pct": 66.67,
         "pass_at_8_count": 6,
         "pass_at_8_pct": 100.0,
-        "mean_verify_ms": 160.56
+        "mean_verify_ms": 182.09
       }
     },
     "adversarial_soundness": [
@@ -57,37 +57,37 @@
         "id": "adv_cert_01_forged_target",
         "verifier": "axioma-check",
         "rejected": true,
-        "ms": 3.37
+        "ms": 4.02
       },
       {
         "id": "adv_cert_02_wrong_rule",
         "verifier": "axioma-check",
         "rejected": true,
-        "ms": 2.92
+        "ms": 3.46
       },
       {
         "id": "adv_cert_03_skipped_step",
         "verifier": "axioma-check",
         "rejected": true,
-        "ms": 2.91
+        "ms": 3.59
       },
       {
         "id": "adv_cert_04_bad_sub_self",
         "verifier": "axioma-check",
         "rejected": true,
-        "ms": 2.74
+        "ms": 3.54
       },
       {
         "id": "adv_lean_01_false_arith",
         "verifier": "lake env lean",
         "rejected": true,
-        "ms": 157.85
+        "ms": 170.66
       },
       {
         "id": "adv_lean_02_bad_lorentz",
         "verifier": "lake env lean",
         "rejected": true,
-        "ms": 166.01
+        "ms": 166.67
       }
     ],
     "obligations": [
@@ -99,8 +99,8 @@
         "pass_at_1": true,
         "pass_at_8": true,
         "solved_at_attempt": 1,
-        "verify_ms": 3.67,
-        "total_search_ms": 3.67
+        "verify_ms": 3.64,
+        "total_search_ms": 3.64
       },
       {
         "id": "alg_02_mul_one_add_zero",
@@ -110,8 +110,8 @@
         "pass_at_1": false,
         "pass_at_8": true,
         "solved_at_attempt": 2,
-        "verify_ms": 3.28,
-        "total_search_ms": 6.62
+        "verify_ms": 3.09,
+        "total_search_ms": 6.39
       },
       {
         "id": "alg_03_mul_zero_cancel",
@@ -121,8 +121,8 @@
         "pass_at_1": false,
         "pass_at_8": true,
         "solved_at_attempt": 2,
-        "verify_ms": 3.59,
-        "total_search_ms": 7.28
+        "verify_ms": 3.3,
+        "total_search_ms": 6.66
       },
       {
         "id": "alg_04_double_neg_sub_zero",
@@ -132,8 +132,8 @@
         "pass_at_1": false,
         "pass_at_8": true,
         "solved_at_attempt": 2,
-        "verify_ms": 3.19,
-        "total_search_ms": 6.54
+        "verify_ms": 3.06,
+        "total_search_ms": 6.35
       },
       {
         "id": "alg_05_pow_one_comm",
@@ -143,8 +143,8 @@
         "pass_at_1": false,
         "pass_at_8": true,
         "solved_at_attempt": 3,
-        "verify_ms": 3.08,
-        "total_search_ms": 9.32
+        "verify_ms": 3.14,
+        "total_search_ms": 9.44
       },
       {
         "id": "alg_06_sub_self_mul",
@@ -154,8 +154,8 @@
         "pass_at_1": false,
         "pass_at_8": true,
         "solved_at_attempt": 2,
-        "verify_ms": 3.08,
-        "total_search_ms": 6.14
+        "verify_ms": 3.06,
+        "total_search_ms": 6.16
       },
       {
         "id": "int_01_pos_linear",
@@ -165,8 +165,8 @@
         "pass_at_1": true,
         "pass_at_8": true,
         "solved_at_attempt": 1,
-        "verify_ms": 185.35,
-        "total_search_ms": 185.35
+        "verify_ms": 758.69,
+        "total_search_ms": 758.69
       },
       {
         "id": "int_02_add_interval_excl",
@@ -176,8 +176,8 @@
         "pass_at_1": true,
         "pass_at_8": true,
         "solved_at_attempt": 1,
-        "verify_ms": 174.46,
-        "total_search_ms": 174.46
+        "verify_ms": 178.71,
+        "total_search_ms": 178.71
       },
       {
         "id": "int_03_neg_interval_excl",
@@ -187,8 +187,8 @@
         "pass_at_1": true,
         "pass_at_8": true,
         "solved_at_attempt": 1,
-        "verify_ms": 170.21,
-        "total_search_ms": 170.21
+        "verify_ms": 176.22,
+        "total_search_ms": 176.22
       },
       {
         "id": "int_04_sq_plus_one",
@@ -198,8 +198,8 @@
         "pass_at_1": false,
         "pass_at_8": false,
         "solved_at_attempt": null,
-        "verify_ms": 171.14,
-        "total_search_ms": 338.12
+        "verify_ms": 173.05,
+        "total_search_ms": 334.58
       },
       {
         "id": "int_05_sum_squares_plus_one",
@@ -209,8 +209,8 @@
         "pass_at_1": false,
         "pass_at_8": false,
         "solved_at_attempt": null,
-        "verify_ms": 168.21,
-        "total_search_ms": 330.58
+        "verify_ms": 168.99,
+        "total_search_ms": 335.82
       },
       {
         "id": "int_06_mul_interval_excl",
@@ -220,8 +220,8 @@
         "pass_at_1": false,
         "pass_at_8": true,
         "solved_at_attempt": 2,
-        "verify_ms": 166.93,
-        "total_search_ms": 332.03
+        "verify_ms": 182.27,
+        "total_search_ms": 352.65
       },
       {
         "id": "diff_01_const_zero",
@@ -231,8 +231,8 @@
         "pass_at_1": true,
         "pass_at_8": true,
         "solved_at_attempt": 1,
-        "verify_ms": 156.14,
-        "total_search_ms": 156.14
+        "verify_ms": 167.16,
+        "total_search_ms": 167.16
       },
       {
         "id": "diff_02_var_self",
@@ -242,8 +242,8 @@
         "pass_at_1": true,
         "pass_at_8": true,
         "solved_at_attempt": 1,
-        "verify_ms": 155.73,
-        "total_search_ms": 155.73
+        "verify_ms": 163.91,
+        "total_search_ms": 163.91
       },
       {
         "id": "diff_03_dual_eq_sq",
@@ -253,8 +253,8 @@
         "pass_at_1": false,
         "pass_at_8": true,
         "solved_at_attempt": 2,
-        "verify_ms": 160.2,
-        "total_search_ms": 316.03
+        "verify_ms": 165.63,
+        "total_search_ms": 330.35
       },
       {
         "id": "diff_04_poly_add_dual",
@@ -264,8 +264,8 @@
         "pass_at_1": false,
         "pass_at_8": true,
         "solved_at_attempt": 2,
-        "verify_ms": 160.61,
-        "total_search_ms": 327.04
+        "verify_ms": 165.21,
+        "total_search_ms": 343.39
       },
       {
         "id": "diff_05_linear_comb",
@@ -275,8 +275,8 @@
         "pass_at_1": false,
         "pass_at_8": true,
         "solved_at_attempt": 2,
-        "verify_ms": 163.8,
-        "total_search_ms": 321.56
+        "verify_ms": 171.12,
+        "total_search_ms": 340.51
       },
       {
         "id": "diff_06_higher_order_diffN",
@@ -286,8 +286,8 @@
         "pass_at_1": false,
         "pass_at_8": true,
         "solved_at_attempt": 2,
-        "verify_ms": 191.03,
-        "total_search_ms": 359.85
+        "verify_ms": 168.32,
+        "total_search_ms": 345.0
       },
       {
         "id": "phys_01_yee_n_shadow",
@@ -297,8 +297,8 @@
         "pass_at_1": true,
         "pass_at_8": true,
         "solved_at_attempt": 1,
-        "verify_ms": 162.13,
-        "total_search_ms": 162.13
+        "verify_ms": 209.43,
+        "total_search_ms": 209.43
       },
       {
         "id": "phys_02_yee_courant_nonneg",
@@ -308,8 +308,8 @@
         "pass_at_1": false,
         "pass_at_8": true,
         "solved_at_attempt": 2,
-        "verify_ms": 163.11,
-        "total_search_ms": 326.6
+        "verify_ms": 171.93,
+        "total_search_ms": 338.1
       },
       {
         "id": "phys_03_sync_yee_n_shadow",
@@ -319,8 +319,8 @@
         "pass_at_1": true,
         "pass_at_8": true,
         "solved_at_attempt": 1,
-        "verify_ms": 156.76,
-        "total_search_ms": 156.76
+        "verify_ms": 174.29,
+        "total_search_ms": 174.29
       },
       {
         "id": "phys_04_so4_xy_norm",
@@ -330,8 +330,8 @@
         "pass_at_1": true,
         "pass_at_8": true,
         "solved_at_attempt": 1,
-        "verify_ms": 154.46,
-        "total_search_ms": 154.46
+        "verify_ms": 172.87,
+        "total_search_ms": 172.87
       },
       {
         "id": "phys_05_so4_xy_zw_comp",
@@ -341,8 +341,8 @@
         "pass_at_1": false,
         "pass_at_8": true,
         "solved_at_attempt": 2,
-        "verify_ms": 168.49,
-        "total_search_ms": 327.67
+        "verify_ms": 196.8,
+        "total_search_ms": 365.4
       },
       {
         "id": "phys_06_lorentz_4x_minkowski",
@@ -352,8 +352,8 @@
         "pass_at_1": true,
         "pass_at_8": true,
         "solved_at_attempt": 1,
-        "verify_ms": 158.39,
-        "total_search_ms": 158.39
+        "verify_ms": 167.25,
+        "total_search_ms": 167.25
       }
     ]
   },

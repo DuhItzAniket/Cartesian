@@ -47,7 +47,7 @@ Learning: [CPU reference model](#cpu-reference-model), [known structures](#netwo
 
 **Reading.** All 28 rewrite rules occur. <!--claim fuzz.false_equations-->1,750<!--/claim--> of the altered certificates claimed an equation that is false; none was accepted. By the Lean theorem `verifyChain_sound`, an accepted certificate implies that both expressions are equal in exact arithmetic wherever both are defined.
 
-**Caveat.** The certificates come from the project's own generator. The statement does not concern floating-point evaluation, and a rewrite may enlarge the domain: `1/x - 1/x` becomes `0`. Functions such as `sin` and `exp` are treated as unknown symbols, so no trigonometric or exponential identity is available. The gate of a median replay time below 5 ms is met for the 12 hand-picked certificates: the median is <!--claim egraph.lean_replay.median-->3.3 ms<!--/claim--> and the mean <!--claim egraph.lean_replay.mean-->3.4 ms<!--/claim-->, start of the program included.
+**Caveat.** The certificates come from the project's own generator. The statement does not concern floating-point evaluation, and a rewrite may enlarge the domain: `1/x - 1/x` becomes `0`. Functions such as `sin` and `exp` are treated as unknown symbols, so no trigonometric or exponential identity is available. The gate of a median replay time below 5 ms is met for the 12 hand-picked certificates: the median is <!--claim egraph.lean_replay.median-->3.2 ms<!--/claim--> and the mean <!--claim egraph.lean_replay.mean-->3.2 ms<!--/claim-->, start of the program included.
 
 ### Simplification and interval width
 
@@ -896,10 +896,10 @@ Timings depend on the processor, the compiler and the load, which are recorded i
 |---|---|---|
 | Tape evaluation, 17 instructions, Rust | <!--claim tape_vm.algebraic_polynomial.rust_rate-->11<!--/claim--> million per second | `cartesian_bench` |
 | Tape evaluation, 17 instructions, C++ | <!--claim tape_vm.algebraic_polynomial.cpp_rate-->9<!--/claim--> million per second | `cartesian_bench` |
-| Yoshida-4 steps on the pendulum, hard-coded | <!--claim pendulum.yoshida4.dt0005.rate-->1.8 × 10⁷<!--/claim--> per second | `bench_physics` |
-| Yoshida-4 steps on the pendulum, from tapes | <!--claim pendulum.tape_yoshida4.rate-->6.5 × 10⁶<!--/claim--> per second | `bench_physics` |
+| Yoshida-4 steps on the pendulum, hard-coded | <!--claim pendulum.yoshida4.dt0005.rate-->1.6 × 10⁷<!--/claim--> per second | `bench_physics` |
+| Yoshida-4 steps on the pendulum, from tapes | <!--claim pendulum.tape_yoshida4.rate-->6.1 × 10⁶<!--/claim--> per second | `bench_physics` |
 | Heat equation, cell updates | <!--claim heat.rate-->1494<!--/claim--> million per second | `bench_wave10` |
-| Export of 100,000 training records | <!--claim export.sharded.time-->10<!--/claim--> s | `cartesian-cli export-dataset` |
+| Export of 100,000 training records | <!--claim export.sharded.time-->11<!--/claim--> s | `cartesian-cli export-dataset` |
 
 The two pendulum rows show the cost of interpreting a tape instead of running compiled equations.
 
@@ -907,14 +907,14 @@ The two pendulum rows show the cost of interpreting a tape instead of running co
 
 | Tape | Instructions | Single evaluation, instructions per second | Batches of 8, instructions per second |
 |---|---|---|---|
-| Hénon–Heiles potential, arithmetic only | 15 | <!--claim tape_vm.gate.henon_heiles.scalar-->5.5 × 10⁸<!--/claim--> | <!--claim tape_vm.gate.henon_heiles.batch8-->3.2 × 10⁹<!--/claim--> |
+| Hénon–Heiles potential, arithmetic only | 15 | <!--claim tape_vm.gate.henon_heiles.scalar-->5.5 × 10⁸<!--/claim--> | <!--claim tape_vm.gate.henon_heiles.batch8-->3.3 × 10⁹<!--/claim--> |
 | Kepler potential, with square root and division | 9 | <!--claim tape_vm.gate.kepler.scalar-->4.3 × 10⁸<!--/claim--> | <!--claim tape_vm.gate.kepler.batch8-->1.3 × 10⁹<!--/claim--> |
 | double pendulum, with four trigonometric functions | 31 | <!--claim tape_vm.gate.double_pendulum.scalar-->4.7 × 10⁸<!--/claim--> | <!--claim tape_vm.gate.double_pendulum.batch8-->1.1 × 10⁹<!--/claim--> |
 
 Each value is the best of seven repetitions inside the C++ library. For these three tapes the gates of 2.5 × 10⁸ for single evaluations and 10⁹ in batches are met on this machine.
 
-They are not met for single evaluations in `cartesian_bench`, which times two other tapes. Its polynomial with 17 instructions reaches <!--claim tape_vm.algebraic_polynomial.rust_rate-->11<!--/claim--> million evaluations per second in Rust and <!--claim tape_vm.algebraic_polynomial.cpp_rate-->9<!--/claim--> million in C++, or 1.9 × 10⁸ and 1.5 × 10⁸ instructions per second. Its transcendental expression with 15 instructions reaches <!--claim tape_vm.transcendental_field.rust_rate-->8.6<!--/claim--> and <!--claim tape_vm.transcendental_field.cpp_rate-->7.9<!--/claim--> million, or 1.3 × 10⁸ and 1.2 × 10⁸ instructions per second. The C++ values are for calls through the C interface, which validates the tape at every call.
+They are not met for single evaluations in `cartesian_bench`, which times two other tapes. Its polynomial with 17 instructions reaches <!--claim tape_vm.algebraic_polynomial.rust_rate-->11<!--/claim--> million evaluations per second in Rust and <!--claim tape_vm.algebraic_polynomial.cpp_rate-->9<!--/claim--> million in C++, or 1.9 × 10⁸ and 1.5 × 10⁸ instructions per second. Its transcendental expression with 15 instructions reaches <!--claim tape_vm.transcendental_field.rust_rate-->9.4<!--/claim--> and <!--claim tape_vm.transcendental_field.cpp_rate-->7.8<!--/claim--> million, or 1.4 × 10⁸ and 1.2 × 10⁸ instructions per second. The C++ values are for calls through the C interface, which validates the tape at every call.
 
-**Export rate.** 100,000 records in 10 s are about 10,000 records per second, and the export of 50,000 records to one file reached about 18,000 (`wave13_community_benchmarks.json`). The gate of 25,000 records per second is missed.
+**Export rate.** 100,000 records in 11 s are about 9,000 records per second, and the export of 50,000 records to one file reached about 17,000 (`wave13_community_benchmarks.json`). The gate of 25,000 records per second is missed.
 
 The times of the released models in the files `l4_*` and `wave15_mt_int8_workstation_bench.json` were taken with an earlier runtime that ignored the image encoder. They do not describe the present program.

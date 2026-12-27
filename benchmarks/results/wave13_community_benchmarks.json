@@ -6,17 +6,17 @@
     "total_settings": 24,
     "summary": {
       "heat2d_max_rel_l2_error": 6.34353815284e-05,
-      "heat2d_peak_m_cell_updates_per_sec": 1517.36735659,
+      "heat2d_peak_m_cell_updates_per_sec": 1516.84969086,
       "klein_gordon_max_rel_shadow_drift": 2.22164909902e-14,
       "klein_gordon_max_rel_disp_error": 0.00120158284511,
-      "klein_gordon_peak_m_cell_updates_per_sec": 591.962476285,
+      "klein_gordon_peak_m_cell_updates_per_sec": 641.024888621,
       "maxwell_yee_max_rel_shadow_drift": 1.02202034607e-14,
       "maxwell_yee_max_rel_freq_error": 0.00069778919541,
-      "maxwell_yee_peak_m_cell_updates_per_sec": 454.941013721,
+      "maxwell_yee_peak_m_cell_updates_per_sec": 478.946271431,
       "ns2d_taylor_green_max_rel_l2_error": 0.000160599386882,
       "ns2d_taylor_green_max_enstrophy_rel_error": 0.000321224565921,
       "ns2d_max_divergence": 1.2490009027e-15,
-      "ns2d_peak_m_cell_updates_per_sec": 9.53126291468
+      "ns2d_peak_m_cell_updates_per_sec": 9.80371249072
     },
     "heat2d_settings": [
       {
@@ -24,48 +24,48 @@
         "steps": 82,
         "rel_l2_error": 1.58801033439e-06,
         "linf_error": 1.55697161441e-06,
-        "elapsed_ms": 0.23183,
-        "m_cell_updates_per_sec": 1403.86490101
+        "elapsed_ms": 0.216309,
+        "m_cell_updates_per_sec": 1504.59758956
       },
       {
         "D": 0.01,
         "steps": 164,
         "rel_l2_error": 3.17602319053e-06,
         "linf_error": 3.05308155846e-06,
-        "elapsed_ms": 0.451775,
-        "m_cell_updates_per_sec": 1440.79685684
+        "elapsed_ms": 0.440058,
+        "m_cell_updates_per_sec": 1479.15956533
       },
       {
         "D": 0.025,
         "steps": 410,
         "rel_l2_error": 7.94007685519e-06,
         "linf_error": 7.19385299552e-06,
-        "elapsed_ms": 1.072443,
-        "m_cell_updates_per_sec": 1517.36735659
+        "elapsed_ms": 1.072809,
+        "m_cell_updates_per_sec": 1516.84969086
       },
       {
         "D": 0.05,
         "steps": 819,
         "rel_l2_error": 1.58512097204e-05,
         "linf_error": 1.30117621927e-05,
-        "elapsed_ms": 2.2541,
-        "m_cell_updates_per_sec": 1442.08819484
+        "elapsed_ms": 2.172211,
+        "m_cell_updates_per_sec": 1496.45269267
       },
       {
         "D": 0.1,
         "steps": 1638,
         "rel_l2_error": 3.17026707013e-05,
         "linf_error": 2.13620663909e-05,
-        "elapsed_ms": 4.540243,
-        "m_cell_updates_per_sec": 1431.91058276
+        "elapsed_ms": 4.345335,
+        "m_cell_updates_per_sec": 1496.13827242
       },
       {
         "D": 0.2,
         "steps": 3277,
         "rel_l2_error": 6.34353815284e-05,
         "linf_error": 2.88022474905e-05,
-        "elapsed_ms": 9.099483,
-        "m_cell_updates_per_sec": 1429.35736019
+        "elapsed_ms": 9.137327,
+        "m_cell_updates_per_sec": 1423.43740133
       }
     ],
     "klein_gordon_settings": [
@@ -74,48 +74,48 @@
         "rel_shadow_drift": 1.67306565055e-14,
         "rel_disp_error": 0.00120158284511,
         "max_mode_error": 6.10622663544e-14,
-        "elapsed_ms": 2.767743,
-        "m_cell_updates_per_sec": 591.962476285
+        "elapsed_ms": 2.780169,
+        "m_cell_updates_per_sec": 589.316692618
       },
       {
         "mass": 0.25,
         "rel_shadow_drift": 1.55577311039e-14,
         "rel_disp_error": 0.00118577146565,
         "max_mode_error": 3.48610029732e-14,
-        "elapsed_ms": 2.822358,
-        "m_cell_updates_per_sec": 580.507504718
+        "elapsed_ms": 2.811691,
+        "m_cell_updates_per_sec": 582.709835469
       },
       {
         "mass": 0.75,
         "rel_shadow_drift": 1.3118142233e-14,
         "rel_disp_error": 0.00104857470019,
         "max_mode_error": 6.59472476627e-14,
-        "elapsed_ms": 2.850195,
-        "m_cell_updates_per_sec": 574.837861971
+        "elapsed_ms": 2.891357,
+        "m_cell_updates_per_sec": 566.65434258
       },
       {
         "mass": 1.5,
         "rel_shadow_drift": 2.05230523536e-14,
         "rel_disp_error": 0.000709172765142,
         "max_mode_error": 2.98107784118e-13,
-        "elapsed_ms": 2.834357,
-        "m_cell_updates_per_sec": 578.049977473
+        "elapsed_ms": 2.856117,
+        "m_cell_updates_per_sec": 573.645967585
       },
       {
         "mass": 2.5,
         "rel_shadow_drift": 2.22164909902e-14,
         "rel_disp_error": 0.000247864627452,
         "max_mode_error": 9.70334923522e-14,
-        "elapsed_ms": 2.835227,
-        "m_cell_updates_per_sec": 577.872600677
+        "elapsed_ms": 2.555907,
+        "m_cell_updates_per_sec": 641.024888621
       },
       {
         "mass": 4,
         "rel_shadow_drift": 1.46031405189e-14,
         "rel_disp_error": 0.000337705060012,
         "max_mode_error": 1.29896093881e-14,
-        "elapsed_ms": 2.83516,
-        "m_cell_updates_per_sec": 577.88625686
+        "elapsed_ms": 2.57409,
+        "m_cell_updates_per_sec": 636.496781387
       }
     ],
     "maxwell_yee_settings": [
@@ -127,8 +127,8 @@
         "rel_shadow_drift": 6.77338030437e-15,
         "rel_freq_error": 7.53019405789e-05,
         "max_mode_error": 2.33146835171e-14,
-        "elapsed_ms": 3.789615,
-        "m_cell_updates_per_sec": 432.339432898
+        "elapsed_ms": 3.446516,
+        "m_cell_updates_per_sec": 475.37861423
       },
       {
         "mode": [
@@ -138,8 +138,8 @@
         "rel_shadow_drift": 9.10725530264e-15,
         "rel_freq_error": 0.000278613737712,
         "max_mode_error": 1.84297022088e-14,
-        "elapsed_ms": 3.702564,
-        "m_cell_updates_per_sec": 442.504167382
+        "elapsed_ms": 3.428051,
+        "m_cell_updates_per_sec": 477.939213857
       },
       {
         "mode": [
@@ -149,8 +149,8 @@
         "rel_shadow_drift": 9.32938348075e-15,
         "rel_freq_error": 0.000278613737712,
         "max_mode_error": 1.84297022088e-14,
-        "elapsed_ms": 3.771064,
-        "m_cell_updates_per_sec": 434.466240828
+        "elapsed_ms": 3.426342,
+        "m_cell_updates_per_sec": 478.177601652
       },
       {
         "mode": [
@@ -160,8 +160,8 @@
         "rel_shadow_drift": 1.02202034607e-14,
         "rel_freq_error": 0.000301241767524,
         "max_mode_error": 8.18234369149e-14,
-        "elapsed_ms": 3.78537,
-        "m_cell_updates_per_sec": 432.824268169
+        "elapsed_ms": 3.429984,
+        "m_cell_updates_per_sec": 477.669866682
       },
       {
         "mode": [
@@ -171,8 +171,8 @@
         "rel_shadow_drift": 7.44409037567e-15,
         "rel_freq_error": 0.00069778919541,
         "max_mode_error": 7.9936057773e-15,
-        "elapsed_ms": 3.685976,
-        "m_cell_updates_per_sec": 444.495569152
+        "elapsed_ms": 3.438711,
+        "m_cell_updates_per_sec": 476.457602863
       },
       {
         "mode": [
@@ -182,8 +182,8 @@
         "rel_shadow_drift": 4.88976067148e-15,
         "rel_freq_error": 0.000586064863839,
         "max_mode_error": 1.84297022088e-14,
-        "elapsed_ms": 3.601346,
-        "m_cell_updates_per_sec": 454.941013721
+        "elapsed_ms": 3.420843,
+        "m_cell_updates_per_sec": 478.946271431
       }
     ],
     "navier_stokes_2d_settings": [
@@ -193,8 +193,8 @@
         "rel_l2_error": 4.01467036259e-06,
         "enstrophy_rel_error": 8.02935683976e-06,
         "max_divergence": 1.22124532709e-15,
-        "elapsed_ms": 44.190447,
-        "m_cell_updates_per_sec": 9.26897163996
+        "elapsed_ms": 41.780091,
+        "m_cell_updates_per_sec": 9.80371249072
       },
       {
         "nu": 0.01,
@@ -202,8 +202,8 @@
         "rel_l2_error": 8.02935684287e-06,
         "enstrophy_rel_error": 1.60587781671e-05,
         "max_divergence": 1.16573417586e-15,
-        "elapsed_ms": 48.006328,
-        "m_cell_updates_per_sec": 8.53220850385
+        "elapsed_ms": 42.953413,
+        "m_cell_updates_per_sec": 9.53591278067
       },
       {
         "nu": 0.02,
@@ -211,8 +211,8 @@
         "rel_l2_error": 1.60587781562e-05,
         "enstrophy_rel_error": 3.21178141886e-05,
         "max_divergence": 1.16573417586e-15,
-        "elapsed_ms": 46.15174,
-        "m_cell_updates_per_sec": 8.87507166577
+        "elapsed_ms": 41.982751,
+        "m_cell_updates_per_sec": 9.75638780794
       },
       {
         "nu": 0.05,
@@ -220,8 +220,8 @@
         "rel_l2_error": 4.0147428925e-05,
         "enstrophy_rel_error": 8.0296469664e-05,
         "max_divergence": 1.2490009027e-15,
-        "elapsed_ms": 42.974368,
-        "m_cell_updates_per_sec": 9.53126291468
+        "elapsed_ms": 43.205509,
+        "m_cell_updates_per_sec": 9.48027252728
       },
       {
         "nu": 0.1,
@@ -229,8 +229,8 @@
         "rel_l2_error": 8.02964696667e-05,
         "enstrophy_rel_error": 0.000160599386863,
         "max_divergence": 1.22124532709e-15,
-        "elapsed_ms": 44.905721,
-        "m_cell_updates_per_sec": 9.12133222402
+        "elapsed_ms": 42.918274,
+        "m_cell_updates_per_sec": 9.54372023442
       },
       {
         "nu": 0.2,
@@ -238,8 +238,8 @@
         "rel_l2_error": 0.000160599386882,
         "enstrophy_rel_error": 0.000321224565921,
         "max_divergence": 1.05471187339e-15,
-        "elapsed_ms": 45.461375,
-        "m_cell_updates_per_sec": 9.0098462706
+        "elapsed_ms": 47.570996,
+        "m_cell_updates_per_sec": 8.61028850437
       }
     ]
   },
@@ -273,12 +273,12 @@
       "verified_zeros_missed_affine": 0,
       "naive_ia_cells_with_verified_zero": 37316,
       "affine_cells_with_verified_zero": 37316,
-      "naive_ia_curves_per_sec": 7253.63,
-      "affine_curves_per_sec": 2464.76,
+      "naive_ia_curves_per_sec": 7107.66,
+      "affine_curves_per_sec": 2404.19,
       "overall_eval_reduction_pct": 15.082,
       "overall_boundary_cell_reduction_pct": 18.6733,
-      "naive_ia_elapsed_ms": 137.862,
-      "affine_elapsed_ms": 405.719
+      "naive_ia_elapsed_ms": 140.693,
+      "affine_elapsed_ms": 415.941
     },
     "families": [
       {
@@ -298,8 +298,8 @@
         "verified_zeros_missed_affine": 0,
         "naive_ia_cells_with_verified_zero": 5628,
         "affine_cells_with_verified_zero": 5628,
-        "naive_ia_curves_per_sec": 12064.9,
-        "affine_curves_per_sec": 3922.62,
+        "naive_ia_curves_per_sec": 10976.09,
+        "affine_curves_per_sec": 3764.59,
         "egraph_ia_evals": null,
         "eval_reduction_pct": 0.0,
         "boundary_cell_reduction_pct": 0.0
@@ -321,8 +321,8 @@
         "verified_zeros_missed_affine": 0,
         "naive_ia_cells_with_verified_zero": 9143,
         "affine_cells_with_verified_zero": 9143,
-        "naive_ia_curves_per_sec": 8065.3,
-        "affine_curves_per_sec": 2725.55,
+        "naive_ia_curves_per_sec": 8308.19,
+        "affine_curves_per_sec": 2552.4,
         "egraph_ia_evals": null,
         "eval_reduction_pct": 10.8248,
         "boundary_cell_reduction_pct": 15.1262
@@ -344,8 +344,8 @@
         "verified_zeros_missed_affine": 0,
         "naive_ia_cells_with_verified_zero": 5842,
         "affine_cells_with_verified_zero": 5842,
-        "naive_ia_curves_per_sec": 7274.47,
-        "affine_curves_per_sec": 3350.86,
+        "naive_ia_curves_per_sec": 7326.55,
+        "affine_curves_per_sec": 3350.57,
         "egraph_ia_evals": 112000,
         "eval_reduction_pct": 37.8808,
         "boundary_cell_reduction_pct": 43.2886
@@ -367,8 +367,8 @@
         "verified_zeros_missed_affine": 0,
         "naive_ia_cells_with_verified_zero": 10678,
         "affine_cells_with_verified_zero": 10678,
-        "naive_ia_curves_per_sec": 4464.73,
-        "affine_curves_per_sec": 1337.99,
+        "naive_ia_curves_per_sec": 4445.44,
+        "affine_curves_per_sec": 1303.06,
         "egraph_ia_evals": null,
         "eval_reduction_pct": 15.7739,
         "boundary_cell_reduction_pct": 20.3623
@@ -390,8 +390,8 @@
         "verified_zeros_missed_affine": 0,
         "naive_ia_cells_with_verified_zero": 6025,
         "affine_cells_with_verified_zero": 6025,
-        "naive_ia_curves_per_sec": 8264.98,
-        "affine_curves_per_sec": 2770.51,
+        "naive_ia_curves_per_sec": 7659.5,
+        "affine_curves_per_sec": 2805.81,
         "egraph_ia_evals": null,
         "eval_reduction_pct": 0.2694,
         "boundary_cell_reduction_pct": 0.1138
@@ -621,7 +621,7 @@
     "val": 4909,
     "test": 5190,
     "total_bytes": 106501213,
-    "elapsed_secs": 2.778827,
-    "samples_per_sec": 17993.2
+    "elapsed_secs": 2.916119,
+    "samples_per_sec": 17146.08
   }
 }

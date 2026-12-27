@@ -71,6 +71,6 @@ The decision stands: untrusted search in Rust, checking in Lean. Method and theo
 
 **Not done.** Rules for trigonometric, exponential and logarithmic functions; a published corpus of certificates.
 
-**Gate of 5 ms median checking time.** Met on 27 December 2026 for 12 hand-picked certificates: 3.3 ms, with the start of the checker (`benchmarks/results/rust_and_lean_benchmarks.json`).
+**Gate of 5 ms median checking time.** Met on 27 December 2026 for 12 hand-picked certificates: 3.2 ms, with the start of the checker (`benchmarks/results/rust_and_lean_benchmarks.json`).
 
 **Prior work.** The scheme of an untrusted search with a checked result is translation validation (Pnueli, Siegel and Singerman 1998). Checking results of an e-graph search in Lean is described by Rossel et al. (2026, doi:10.1145/3776667).

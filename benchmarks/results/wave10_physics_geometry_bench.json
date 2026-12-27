@@ -14,7 +14,7 @@
       "max_orthogonality_error": 8.82974249272e-16,
       "max_norm_sq_error_successive_6plane_rotations": 3.29736238314e-14
     },
-    "five_slices_total_us": 83.273,
+    "five_slices_total_us": 73.534,
     "slices": {
       "tesseract_w0_cube": {
         "vertices": 8,
@@ -80,8 +80,8 @@
         "steps": 64,
         "l2_error": 0.000124215099971,
         "linf_error": 0.000248430199942,
-        "elapsed_ms": 0.011278,
-        "million_cell_updates_per_sec": 1276.82213158
+        "elapsed_ms": 0.011402,
+        "million_cell_updates_per_sec": 1262.93632696
       },
       {
         "N": 32,
@@ -90,8 +90,8 @@
         "steps": 256,
         "l2_error": 3.09903603328e-05,
         "linf_error": 6.19807206683e-05,
-        "elapsed_ms": 0.145519,
-        "million_cell_updates_per_sec": 1690.61084807
+        "elapsed_ms": 0.146829,
+        "million_cell_updates_per_sec": 1675.52731409
       },
       {
         "N": 64,
@@ -100,8 +100,8 @@
         "steps": 1024,
         "l2_error": 7.74362828309e-06,
         "linf_error": 1.54872565761e-05,
-        "elapsed_ms": 2.720582,
-        "million_cell_updates_per_sec": 1493.89211573
+        "elapsed_ms": 2.720898,
+        "million_cell_updates_per_sec": 1493.7186179
       }
     ]
   },
@@ -118,7 +118,7 @@
     "v_max": 0.354313370124,
     "v_mean": 0.160514811591,
     "v_std": 0.108069975425,
-    "elapsed_ms": 31.342079,
-    "million_cell_updates_per_sec": 261.373854619
+    "elapsed_ms": 31.454669,
+    "million_cell_updates_per_sec": 260.438283423
   }
 }

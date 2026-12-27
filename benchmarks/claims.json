@@ -359,7 +359,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 58506013.8332
+   "value": 67852916.5898
   },
   {
    "id": "pendulum.euler.dt0005.max",
@@ -392,7 +392,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 68501783.7864
+   "value": 84467663.6667
   },
   {
    "id": "pendulum.verlet.order",
@@ -435,7 +435,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 40157965.3726
+   "value": 45653553.4443
   },
   {
    "id": "pendulum.verlet.dt002.max",
@@ -468,7 +468,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 45628160.6056
+   "value": 45247497.0216
   },
   {
    "id": "pendulum.verlet.dt001.max",
@@ -501,7 +501,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 41881027.7269
+   "value": 43212728.0498
   },
   {
    "id": "pendulum.verlet.dt0005.max",
@@ -534,7 +534,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 39859630.3258
+   "value": 46041215.175
   },
   {
    "id": "pendulum.rk4.order",
@@ -577,7 +577,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 22820197.6092
+   "value": 23327189.7291
   },
   {
    "id": "pendulum.rk4.dt002.max",
@@ -610,7 +610,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 23397691.0223
+   "value": 23248606.8854
   },
   {
    "id": "pendulum.rk4.dt001.max",
@@ -643,7 +643,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 20357116.7564
+   "value": 23214007.1462
   },
   {
    "id": "pendulum.rk4.dt0005.max",
@@ -676,7 +676,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 20769471.5353
+   "value": 22703970.1979
   },
   {
    "id": "pendulum.yoshida4.order",
@@ -719,7 +719,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 18184664.9085
+   "value": 18040661.4861
   },
   {
    "id": "pendulum.yoshida4.dt002.max",
@@ -752,7 +752,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 17649231.7554
+   "value": 18366326.2958
   },
   {
    "id": "pendulum.yoshida4.dt001.max",
@@ -785,7 +785,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 15680582.7657
+   "value": 18321504.6646
   },
   {
    "id": "pendulum.yoshida4.dt0005.max",
@@ -818,7 +818,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 18287369.5539
+   "value": 16225408.568
   },
   {
    "id": "pendulum.rk4_over_yoshida4.dt004",
@@ -863,7 +863,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 6488204.70338
+   "value": 6083963.68774
   },
   {
    "id": "klein_gordon.shadow_drift",
@@ -906,7 +906,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 611526741.605
+   "value": 672247806.035
   },
   {
    "id": "klein_gordon.phi4_energy_drift",
@@ -939,7 +939,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 57806.8798164
+   "value": 57809.0786961
   },
   {
    "id": "precession.r200_300.one_orbit",
@@ -1140,7 +1140,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. Says nothing about the trained models.",
-   "value": 1.4427661
+   "value": 1.412933
   },
   {
    "id": "maxwell.tm11.shadow_drift",
@@ -1183,7 +1183,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 426401609.208
+   "value": 452331346.515
   },
   {
    "id": "maxwell.pulse.shadow_drift",
@@ -1280,7 +1280,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 3.105392
+   "value": 3.042679
   },
   {
    "id": "mesh.sphere.triangles",
@@ -1323,7 +1323,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 5.185438
+   "value": 5.119698
   },
   {
    "id": "mesh.torus.triangles",
@@ -1471,7 +1471,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 3.4314
+   "value": 3.2357
   },
   {
    "id": "egraph.lean_replay.median",
@@ -1484,7 +1484,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 3.3355
+   "value": 3.1627
   },
   {
    "id": "egraph.case.distributive_factor_3var.width_reduction",
@@ -2677,7 +2677,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. Unions of circles only, quadtree depth 6. Dropping inactive min/max branches is the method of Fidget and earlier work.",
-   "value": 1.9784
+   "value": 1.9388
   },
   {
    "id": "tape.circles4.total_factor",
@@ -2689,7 +2689,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. Unions of circles only, quadtree depth 6. Dropping inactive min/max branches is the method of Fidget and earlier work.",
-   "value": 1.9532
+   "value": 1.9265
   },
   {
    "id": "tape.circles8.full",
@@ -2742,7 +2742,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. Unions of circles only, quadtree depth 6. Dropping inactive min/max branches is the method of Fidget and earlier work.",
-   "value": 2.6424
+   "value": 2.356
   },
   {
    "id": "tape.circles8.total_factor",
@@ -2754,7 +2754,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. Unions of circles only, quadtree depth 6. Dropping inactive min/max branches is the method of Fidget and earlier work.",
-   "value": 2.6166
+   "value": 2.3432
   },
   {
    "id": "tape.circles16.full",
@@ -2807,7 +2807,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. Unions of circles only, quadtree depth 6. Dropping inactive min/max branches is the method of Fidget and earlier work.",
-   "value": 3.8126
+   "value": 3.8921
   },
   {
    "id": "tape.circles16.total_factor",
@@ -2819,7 +2819,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. Unions of circles only, quadtree depth 6. Dropping inactive min/max branches is the method of Fidget and earlier work.",
-   "value": 3.6522
+   "value": 3.7425
   },
   {
    "id": "tape.circles32.full",
@@ -2872,7 +2872,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. Unions of circles only, quadtree depth 6. Dropping inactive min/max branches is the method of Fidget and earlier work.",
-   "value": 5.5436
+   "value": 5.8214
   },
   {
    "id": "tape.circles32.total_factor",
@@ -2884,7 +2884,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. Unions of circles only, quadtree depth 6. Dropping inactive min/max branches is the method of Fidget and earlier work.",
-   "value": 5.1968
+   "value": 5.3424
   },
   {
    "id": "manipulation.quadratic.iterations",
@@ -2917,7 +2917,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 10.8913
+   "value": 9.8048
   },
   {
    "id": "manipulation.sinusoidal.iterations",
@@ -2950,7 +2950,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 29.957
+   "value": 27.5334
   },
   {
    "id": "manipulation.implicit_circle.iterations",
@@ -2983,7 +2983,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 26.0872
+   "value": 22.5954
   },
   {
    "id": "manipulation.locked_parameter_wave.iterations",
@@ -3016,7 +3016,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 31.612
+   "value": 30.9572
   },
   {
    "id": "tape_vm.algebraic_polynomial.instructions",
@@ -3039,7 +3039,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. In instructions per second this tape stays below the target of 2.5e8; quote it beside tape_vm.gate.*.",
-   "value": 11.1303
+   "value": 11.4136
   },
   {
    "id": "tape_vm.algebraic_polynomial.cpp_rate",
@@ -3052,7 +3052,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. In instructions per second this tape stays below the target of 2.5e8; quote it beside tape_vm.gate.*.",
-   "value": 8.9192
+   "value": 8.9604
   },
   {
    "id": "tape_vm.algebraic_polynomial.parity",
@@ -3085,7 +3085,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. In instructions per second this tape stays below the target of 2.5e8; quote it beside tape_vm.gate.*.",
-   "value": 8.5587
+   "value": 9.3585
   },
   {
    "id": "tape_vm.transcendental_field.cpp_rate",
@@ -3098,7 +3098,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. In instructions per second this tape stays below the target of 2.5e8; quote it beside tape_vm.gate.*.",
-   "value": 7.8731
+   "value": 7.8499
   },
   {
    "id": "tape_vm.transcendental_field.parity",
@@ -3121,7 +3121,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 92733.21
+   "value": 89899.92
   },
   {
    "id": "generator.certified.rate",
@@ -3134,7 +3134,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 3272.91
+   "value": 3255.47
   },
   {
    "id": "generator.certified.steps",
@@ -3243,7 +3243,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 2.656
+   "value": 2.78
   },
   {
    "id": "tokenizer.mean_length",
@@ -3316,7 +3316,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. The value depends strongly on whether NumPy is installed.",
-   "value": 2305.88
+   "value": 2298.78
   },
   {
    "id": "python_factory.implicit_2d.rate",
@@ -3329,7 +3329,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. The value depends strongly on whether NumPy is installed.",
-   "value": 458.62
+   "value": 491.04
   },
   {
    "id": "python_factory.symbolic_diff.rate",
@@ -3342,7 +3342,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. The value depends strongly on whether NumPy is installed.",
-   "value": 1977.64
+   "value": 2086.27
   },
   {
    "id": "python_factory.pde.rate",
@@ -3355,7 +3355,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 564.37
+   "value": 569.09
   },
   {
    "id": "refinement.sr_set.recovered",
@@ -3434,7 +3434,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 3004.59
+   "value": 2878.86
   },
   {
    "id": "refinement.feynman.clean.recovered",
@@ -3493,7 +3493,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 248.06
+   "value": 261.11
   },
   {
    "id": "search.feynman.clean.found",
@@ -3568,7 +3568,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 747.44
+   "value": 745.22
   },
   {
    "id": "search.feynman.noisy.found",
@@ -3653,7 +3653,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 83.273
+   "value": 73.534
   },
   {
    "id": "heat.order",
@@ -3706,7 +3706,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 1493.89211573
+   "value": 1493.7186179
   },
   {
    "id": "gray_scott.u_min",
@@ -3769,7 +3769,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 261.373854619
+   "value": 260.438283423
   },
   {
    "id": "navier_stokes.taylor_green.order",
@@ -3854,7 +3854,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 13.4634307451
+   "value": 12.4138109951
   },
   {
    "id": "navier_stokes.advection.l2.n32",
@@ -4434,7 +4434,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 7253.63
+   "value": 7107.66
   },
   {
    "id": "sweep.heat.l2",
@@ -4541,7 +4541,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 1517.36735659
+   "value": 1516.84969086
   },
   {
    "id": "sweep.klein_gordon.rate",
@@ -4557,7 +4557,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 591.962476285
+   "value": 641.024888621
   },
   {
    "id": "sweep.maxwell.rate",
@@ -4573,7 +4573,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 454.941013721
+   "value": 478.946271431
   },
   {
    "id": "sweep.navier_stokes.rate",
@@ -4589,7 +4589,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 9.53126291468
+   "value": 9.80371249072
   },
   {
    "id": "export.single.bytes",
@@ -4699,7 +4699,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. The files of v0.7.0 describe the former exporter, which repeated targets and wrote no points or images; its size of 80,731,652 bytes does not reproduce. Rates of the two exporters must not be compared.",
-   "value": 9.989968
+   "value": 10.614132
   },
   {
    "id": "precession.r80_120.mean",
@@ -5367,7 +5367,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. The gate is 2.5e8.",
-   "value": 554913294.798
+   "value": 554711790.93
   },
   {
    "id": "tape_vm.gate.henon_heiles.batch8",
@@ -5380,7 +5380,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. The gate is 2.5e8.",
-   "value": 3183020574.62
+   "value": 3264705788.58
   },
   {
    "id": "tape_vm.gate.kepler.scalar",
@@ -5393,7 +5393,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. The gate is 2.5e8.",
-   "value": 432168207.97
+   "value": 433101431.077
   },
   {
    "id": "tape_vm.gate.kepler.batch8",
@@ -5406,7 +5406,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. The gate is 2.5e8.",
-   "value": 1326458280.11
+   "value": 1324995561.06
   },
   {
    "id": "tape_vm.gate.double_pendulum.scalar",
@@ -5419,7 +5419,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. The gate is 2.5e8.",
-   "value": 470753001.636
+   "value": 470117393.1
   },
   {
    "id": "tape_vm.gate.double_pendulum.batch8",
@@ -5432,7 +5432,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. The gate is 2.5e8.",
-   "value": 1148242838.31
+   "value": 1138752860.42
   },
   {
    "id": "fuzz.valid_accepted",
@@ -5555,7 +5555,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
-   "value": 125.29
+   "value": 156.3
   },
   {
    "id": "replay.algebraic_egraph.first",
@@ -5748,7 +5748,7 @@
     "idle_machine"
    ],
    "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. The present checker runs as one process; v0.7.0 started one for each chain.",
-   "value": 418.69
+   "value": 373.77
   },
   {
    "id": "studio.endpoints",

@@ -17,7 +17,7 @@
       "max_energy_drift": 3.56381590905e-14,
       "max_angular_momentum_drift": 3.21520587931e-13,
       "steps_executed": 102127,
-      "elapsed_ms": 6.373132
+      "elapsed_ms": 5.793375
     },
     "weak_field_a250M_e02": {
       "a_M": 250,
@@ -35,7 +35,7 @@
       "max_energy_drift": 4.08562073062e-14,
       "max_angular_momentum_drift": 7.46069872548e-13,
       "steps_executed": 199911,
-      "elapsed_ms": 12.346873
+      "elapsed_ms": 11.582558
     }
   },
   "critical_impact_parameter": {
@@ -259,7 +259,7 @@
         "gap_vs_1pn": 0.0624169644091,
         "max_null_norm_drift": 4.99489338779e-13,
         "steps_executed": 20045,
-        "elapsed_ms": 1.949799
+        "elapsed_ms": 1.902963
       },
       {
         "impact_parameter_M": 50,
@@ -272,7 +272,7 @@
         "gap_vs_1pn": 0.0344827485422,
         "max_null_norm_drift": 5.08482145278e-14,
         "steps_executed": 20043,
-        "elapsed_ms": 1.952667
+        "elapsed_ms": 1.909619
       },
       {
         "impact_parameter_M": 100,
@@ -285,7 +285,7 @@
         "gap_vs_1pn": 0.020066271214,
         "max_null_norm_drift": 1.12687636999e-14,
         "steps_executed": 20042,
-        "elapsed_ms": 1.957622
+        "elapsed_ms": 1.899472
       }
     ]
   },
@@ -302,8 +302,8 @@
     "val": 9848,
     "test": 10247,
     "total_bytes": 196948750,
-    "elapsed_secs": 9.989968,
-    "samples_per_sec": 10010.04,
+    "elapsed_secs": 10.614132,
+    "samples_per_sec": 9421.4,
     "python_shards_parsed": 10,
     "python_records_parsed": 100000,
     "tokenizer_parity_checked": 100000,

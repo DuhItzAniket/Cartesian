@@ -1,20 +1,20 @@
 {
   "benchmark_suite": "Project Cartesian Axis 6 (Implicate) Ablations",
-  "timestamp_utc": "2026-12-27T09:55:36.636932+00:00",
+  "timestamp_utc": "2026-12-27T11:07:01.610888+00:00",
   "environment": {
     "python_version": "3.13.18",
     "platform": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39",
     "numpy_available": true
   },
   "seed": 2026,
-  "total_benchmark_sec": 9.063,
+  "total_benchmark_sec": 9.44,
   "grammar_masking_ablation": {
     "max_seq_len": 48,
     "total_sequences_per_mode": 2000,
     "overall_unmasked_syntax_validity_pct": 0.05,
     "overall_masked_syntax_validity_pct": 100.0,
-    "mask_step_latency_us": 2.656,
-    "mask_steps_per_sec": 376565.8,
+    "mask_step_latency_us": 2.78,
+    "mask_steps_per_sec": 359664.0,
     "by_temperature": [
       {
         "temperature": 0.5,
@@ -123,27 +123,27 @@
     "backend": "NumPy 2.5.3",
     "data_factory_explicit_1d": {
       "num_samples": 60,
-      "total_sec": 0.026,
-      "samples_per_sec": 2305.88,
-      "ms_per_sample": 0.434
+      "total_sec": 0.0261,
+      "samples_per_sec": 2298.78,
+      "ms_per_sample": 0.435
     },
     "data_factory_implicit_2d": {
       "num_samples": 60,
-      "total_sec": 0.1308,
-      "samples_per_sec": 458.62,
-      "ms_per_sample": 2.18
+      "total_sec": 0.1222,
+      "samples_per_sec": 491.04,
+      "ms_per_sample": 2.036
     },
     "data_factory_symbolic_diff": {
       "num_samples": 60,
-      "total_sec": 0.0303,
-      "samples_per_sec": 1977.64,
-      "ms_per_sample": 0.506
+      "total_sec": 0.0288,
+      "samples_per_sec": 2086.27,
+      "ms_per_sample": 0.479
     },
     "pde_hamiltonian_factory": {
       "num_samples": 60,
-      "total_sec": 0.1063,
-      "samples_per_sec": 564.37,
-      "ms_per_sample": 1.772,
+      "total_sec": 0.1054,
+      "samples_per_sec": 569.09,
+      "ms_per_sample": 1.757,
       "mean_fd_relative_residual": 0.002312,
       "max_fd_relative_residual": 0.012356,
       "max_symplectic_energy_drift": 0.000472596
@@ -154,10 +154,10 @@
       "total_params": 527304,
       "file_bytes": 2117152,
       "roundtrip_bit_exact": true,
-      "write_ms": 3.178,
-      "read_ms": 1.612,
-      "write_mb_per_sec": 635.36,
-      "read_mb_per_sec": 1252.25
+      "write_ms": 3.494,
+      "read_ms": 1.93,
+      "write_mb_per_sec": 577.91,
+      "read_mb_per_sec": 1046.32
     }
   }
 }

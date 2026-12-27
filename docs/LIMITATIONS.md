@@ -117,7 +117,7 @@ The main goals from the roadmap and the project issues that are not met, or not 
 |---|---|
 | Trigonometric, logarithmic and exponential rewrite rules with Lean proofs | not done |
 | Bounds for library `sin`, `cos`, `exp`, `ln` proved in Lean | not done |
-| Median certificate replay below 5 ms | met for 12 hand-picked certificates (median 3.3 ms); not measured on others |
+| Median certificate replay below 5 ms | met for 12 hand-picked certificates (median 3.2 ms); not measured on others |
 | Published corpus of certificates (`rewrite_cert_corpus_v1.parquet`) | not done; the fuzzer regenerates its certificates from a seed |
 | GPU renderer with 60 frames per second at 1920×1080 | not done; the shaders were never run on a GPU |
 | Fewer tiles on squared curves by affine arithmetic | **missed**: reduction <!--claim affine.family.squares.tile_reduction-->0<!--/claim--> % |
@@ -134,7 +134,7 @@ The main goals from the roadmap and the project issues that are not met, or not 
 | Norm, energy and angular momentum within 10⁻¹⁰ over 10,000 orbits | met for two equatorial Schwarzschild orbits, and for an inclined Kerr orbit with the Hamiltonian integrator at a step of 1/32 M; **missed** for the Kerr orbit with RKF45 at its default tolerance |
 | Images of a black-hole shadow | not done |
 | Data set `gr_geodesics_v1` (12 GB) and its generator | not done |
-| 10 million exported records at 25,000 per second | not done; largest export <!--claim export.sharded.num_samples-->100,000<!--/claim--> records, at about 10,000 per second |
+| 10 million exported records at 25,000 per second | not done; largest export <!--claim export.sharded.num_samples-->100,000<!--/claim--> records, at about 9,000 per second |
 | Data for symbolic integration; 92 % recovery for derivatives and integrals | not done; not measured |
 | No target shared by training data and test sets | **missed** for the CPU model: one of the 24 targets of the project's own regression set occurs in training |
 | At least 85 % of structures right on held-out functions, and 80 % on held-out curves (v0) | not measured for the released models |

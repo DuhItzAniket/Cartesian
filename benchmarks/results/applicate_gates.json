@@ -3,9 +3,9 @@
   "throughput": {
     "gate_instr_per_sec": 2.5e8,
     "rows": [
-      {"tape": "henon_heiles_potential (arithmetic only)", "instructions": 15, "scalar_instr_per_sec": 554913294.798, "batch8_instr_per_sec": 3183020574.62, "checksum_finite": true},
-      {"tape": "kepler_potential (sqrt, div)", "instructions": 9, "scalar_instr_per_sec": 432168207.97, "batch8_instr_per_sec": 1326458280.11, "checksum_finite": true},
-      {"tape": "double_pendulum_hamiltonian (4 trigonometric)", "instructions": 31, "scalar_instr_per_sec": 470753001.636, "batch8_instr_per_sec": 1148242838.31, "checksum_finite": true}
+      {"tape": "henon_heiles_potential (arithmetic only)", "instructions": 15, "scalar_instr_per_sec": 554711790.93, "batch8_instr_per_sec": 3264705788.58, "checksum_finite": true},
+      {"tape": "kepler_potential (sqrt, div)", "instructions": 9, "scalar_instr_per_sec": 433101431.077, "batch8_instr_per_sec": 1324995561.06, "checksum_finite": true},
+      {"tape": "double_pendulum_hamiltonian (4 trigonometric)", "instructions": 31, "scalar_instr_per_sec": 470117393.1, "batch8_instr_per_sec": 1138752860.42, "checksum_finite": true}
     ]
   },
   "energy_drift_1e6_steps_dt_1e-3": {

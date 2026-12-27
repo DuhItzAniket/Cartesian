@@ -29,7 +29,7 @@
         "name": "Kinetic energy",
         "truth": "0.5 * m * x^2",
         "found": true,
-        "expression": "(m * (0.5 * (x)^2))",
+        "expression": "((x)^2 * (0.5 * m))",
         "grammar_valid": true,
         "num_constants": 1,
         "checked_points": 256
@@ -39,7 +39,7 @@
         "name": "Gravitational potential energy",
         "truth": "c0 * m * x",
         "found": true,
-        "expression": "(m * (9.81 * x))",
+        "expression": "(9.81 * (m * x))",
         "grammar_valid": true,
         "num_constants": 1,
         "checked_points": 256
@@ -49,7 +49,7 @@
         "name": "Hooke elastic potential",
         "truth": "0.5 * k * x^2",
         "found": true,
-        "expression": "(k * (0.5 * (x)^2))",
+        "expression": "((x)^2 * (0.5 * k))",
         "grammar_valid": true,
         "num_constants": 1,
         "checked_points": 256
@@ -59,7 +59,7 @@
         "name": "Mechanical torque",
         "truth": "c0 * x * y * sin(z)",
         "found": true,
-        "expression": "(x * (1 * (sin(z) * y)))",
+        "expression": "((x * y) * (1 * sin(z)))",
         "grammar_valid": true,
         "num_constants": 1,
         "checked_points": 256
@@ -69,7 +69,7 @@
         "name": "Monatomic ideal gas internal energy",
         "truth": "1.5 * x * y",
         "found": true,
-        "expression": "(x * (1.5 * y))",
+        "expression": "(1.5 * (x * y))",
         "grammar_valid": true,
         "num_constants": 1,
         "checked_points": 256
@@ -79,7 +79,7 @@
         "name": "Coulomb electrostatic force",
         "truth": "c0 * q * x / y^2",
         "found": true,
-        "expression": "(q * (2.25 * (x / (y)^2)))",
+        "expression": "((q / (y)^2) * (2.25 * x))",
         "grammar_valid": true,
         "num_constants": 1,
         "checked_points": 256
@@ -99,7 +99,7 @@
         "name": "Electric force on charge",
         "truth": "c0 * q * x",
         "found": true,
-        "expression": "(q * (1.25 * x))",
+        "expression": "(1.25 * (q * x))",
         "grammar_valid": true,
         "num_constants": 1,
         "checked_points": 256
@@ -139,7 +139,7 @@
         "name": "Newtonian gravitation",
         "truth": "c0 * m * x / y^2",
         "found": true,
-        "expression": "(m * (6.674 * (x / (y)^2)))",
+        "expression": "((m / (y)^2) * (6.674 * x))",
         "grammar_valid": true,
         "num_constants": 1,
         "checked_points": 256
@@ -159,7 +159,7 @@
         "name": "Relativistic momentum",
         "truth": "m * x / sqrt(1 - x^2 / c0^2)",
         "found": true,
-        "expression": "(m * (1 / sqrt((-0.1111 + (1 * ((1 / x))^2)))))",
+        "expression": "((m * x) * (1 / sqrt((1 + (-0.1111 * (x)^2)))))",
         "grammar_valid": true,
         "num_constants": 2,
         "checked_points": 256
@@ -229,7 +229,7 @@
         "name": "Ion drift velocity",
         "truth": "c0 * x * y / z",
         "found": true,
-        "expression": "(x * (0.85 * (y / z)))",
+        "expression": "((x / z) * (0.85 * y))",
         "grammar_valid": true,
         "num_constants": 1,
         "checked_points": 256
@@ -239,7 +239,7 @@
         "name": "Ideal gas thermal conductivity",
         "truth": "c0 * x / (y - 1)",
         "found": true,
-        "expression": "(1.38 * (x / (y - 1)))",
+        "expression": "(-1.38 * (x / (1 - y)))",
         "grammar_valid": true,
         "num_constants": 1,
         "checked_points": 256
@@ -309,7 +309,7 @@
         "name": "Relativistic Doppler shift",
         "truth": "x * (1 + y / c0) / sqrt(1 - y^2 / c0^2)",
         "found": false,
-        "expression": "(x * (1 / sqrt((-1.74 + (3.88 * sqrt((1 / (y + 2))))))))",
+        "expression": "(x * (1 / sqrt((-1.74 + (1.94 * (2 / sqrt((y + 2))))))))",
         "grammar_valid": true,
         "num_constants": 2,
         "checked_points": 256
@@ -347,7 +347,7 @@
         "name": "Gravitational potential energy",
         "truth": "c0 * m * x",
         "found": true,
-        "expression": "(m * (9.825 * x))",
+        "expression": "(9.825 * (m * x))",
         "grammar_valid": true,
         "num_constants": 1,
         "checked_points": 256
@@ -357,7 +357,7 @@
         "name": "Hooke elastic potential",
         "truth": "0.5 * k * x^2",
         "found": true,
-        "expression": "(k * (0.5 * (x)^2))",
+        "expression": "((x)^2 * (0.5 * k))",
         "grammar_valid": true,
         "num_constants": 1,
         "checked_points": 256
@@ -367,7 +367,7 @@
         "name": "Mechanical torque",
         "truth": "c0 * x * y * sin(z)",
         "found": true,
-        "expression": "(x * (1 * (sin(z) * y)))",
+        "expression": "((x * y) * (1 * sin(z)))",
         "grammar_valid": true,
         "num_constants": 1,
         "checked_points": 256
@@ -377,7 +377,7 @@
         "name": "Monatomic ideal gas internal energy",
         "truth": "1.5 * x * y",
         "found": true,
-        "expression": "(x * (1.501 * y))",
+        "expression": "(1.501 * (x * y))",
         "grammar_valid": true,
         "num_constants": 1,
         "checked_points": 256
@@ -387,7 +387,7 @@
         "name": "Coulomb electrostatic force",
         "truth": "c0 * q * x / y^2",
         "found": true,
-        "expression": "(2.251 * (q / ((y)^2 / x)))",
+        "expression": "((q / (y)^2) * (2.251 * x))",
         "grammar_valid": true,
         "num_constants": 1,
         "checked_points": 256
@@ -407,7 +407,7 @@
         "name": "Electric force on charge",
         "truth": "c0 * q * x",
         "found": true,
-        "expression": "(x * (1.251 * q))",
+        "expression": "(1.251 * (q * x))",
         "grammar_valid": true,
         "num_constants": 1,
         "checked_points": 256
@@ -447,7 +447,7 @@
         "name": "Newtonian gravitation",
         "truth": "c0 * m * x / y^2",
         "found": true,
-        "expression": "((x / (y)^2) * (6.671 * m))",
+        "expression": "((m / (y)^2) * (6.671 * x))",
         "grammar_valid": true,
         "num_constants": 1,
         "checked_points": 256
@@ -487,7 +487,7 @@
         "name": "Relativistic total energy",
         "truth": "m * c0^2 / sqrt(1 - x^2 / c0^2)",
         "found": false,
-        "expression": "(m * (8.339 + (-0.6882 * (x - exp(x)))))",
+        "expression": "(m * (8.339 + (0.6882 * (exp(x) - x))))",
         "grammar_valid": true,
         "num_constants": 2,
         "checked_points": 256
@@ -517,7 +517,7 @@
         "name": "Scaled Gaussian density",
         "truth": "c0 * exp(-c1 * (x / k)^2) / k",
         "found": true,
-        "expression": "((2 / k) * exp((-1.613 + (-0.4976 * ((x / k))^2))))",
+        "expression": "((1 / k) * exp((-0.9199 + (-0.4976 * ((x / k))^2))))",
         "grammar_valid": true,
         "num_constants": 2,
         "checked_points": 256
@@ -537,7 +537,7 @@
         "name": "Ion drift velocity",
         "truth": "c0 * x * y / z",
         "found": true,
-        "expression": "((y / z) * (0.8491 * x))",
+        "expression": "((x / z) * (0.8491 * y))",
         "grammar_valid": true,
         "num_constants": 1,
         "checked_points": 256
@@ -547,7 +547,7 @@
         "name": "Ideal gas thermal conductivity",
         "truth": "c0 * x / (y - 1)",
         "found": true,
-        "expression": "(1.381 * (x / (y - 1)))",
+        "expression": "(-1.381 * (x / (1 - y)))",
         "grammar_valid": true,
         "num_constants": 1,
         "checked_points": 256
@@ -557,7 +557,7 @@
         "name": "Acoustic sound speed",
         "truth": "sqrt(c0 * x / y)",
         "found": true,
-        "expression": "sqrt((1.399 * (x / y)))",
+        "expression": "(1.183 * sqrt((x / y)))",
         "grammar_valid": true,
         "num_constants": 1,
         "checked_points": 256

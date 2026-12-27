@@ -4,7 +4,7 @@
   "structure_given": true,
   "neural_model": null,
   "benchmark_file": "benchmarks/cartesian_sr_bench.json",
-  "timestamp_utc": "2026-12-27T09:55:36.844568+00:00",
+  "timestamp_utc": "2026-12-27T11:07:01.802952+00:00",
   "environment": {
     "python_version": "3.13.18",
     "platform": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39"
@@ -22,7 +22,7 @@
     "mean_r2_before": -2.383478,
     "mean_r2_after": 1.0,
     "mean_lm_iters": 5.38,
-    "mean_lm_time_us": 3004.59
+    "mean_lm_time_us": 2878.86
   },
   "by_track": {
     "classical_physics": {
@@ -36,7 +36,7 @@
       "mean_r2_before": -5.102004,
       "mean_r2_after": 1.0,
       "mean_lm_iters": 5.25,
-      "mean_lm_time_us": 3798.38
+      "mean_lm_time_us": 3780.2
     },
     "implicit_2d": {
       "num_problems": 8,
@@ -49,7 +49,7 @@
       "mean_r2_before": null,
       "mean_r2_after": null,
       "mean_lm_iters": 6.75,
-      "mean_lm_time_us": 3736.27
+      "mean_lm_time_us": 3461.74
     },
     "differential_physics": {
       "num_problems": 8,
@@ -62,7 +62,7 @@
       "mean_r2_before": 0.335047,
       "mean_r2_after": 1.0,
       "mean_lm_iters": 4.12,
-      "mean_lm_time_us": 1479.13
+      "mean_lm_time_us": 1394.64
     }
   },
   "problems": [
@@ -90,7 +90,7 @@
       "max_param_err_before": 0.3125,
       "max_param_err_after": 2.22e-16,
       "lm_iters": 4,
-      "lm_time_us": 1052.38,
+      "lm_time_us": 1025.27,
       "exact_recovery": true
     },
     {
@@ -120,7 +120,7 @@
       "max_param_err_before": 0.4375,
       "max_param_err_after": 1.11e-16,
       "lm_iters": 5,
-      "lm_time_us": 3481.04,
+      "lm_time_us": 3570.86,
       "exact_recovery": true
     },
     {
@@ -150,7 +150,7 @@
       "max_param_err_before": 0.8,
       "max_param_err_after": 4.992e-13,
       "lm_iters": 5,
-      "lm_time_us": 2776.14,
+      "lm_time_us": 2747.34,
       "exact_recovery": true
     },
     {
@@ -183,7 +183,7 @@
       "max_param_err_before": 0.6,
       "max_param_err_after": 2.855e-12,
       "lm_iters": 7,
-      "lm_time_us": 8377.76,
+      "lm_time_us": 7783.52,
       "exact_recovery": true
     },
     {
@@ -210,7 +210,7 @@
       "max_param_err_before": 0.18,
       "max_param_err_after": 7.994e-15,
       "lm_iters": 5,
-      "lm_time_us": 2047.85,
+      "lm_time_us": 1916.29,
       "exact_recovery": true
     },
     {
@@ -243,7 +243,7 @@
       "max_param_err_before": 0.55,
       "max_param_err_after": 1.003e-12,
       "lm_iters": 5,
-      "lm_time_us": 4551.18,
+      "lm_time_us": 4669.28,
       "exact_recovery": true
     },
     {
@@ -273,7 +273,7 @@
       "max_param_err_before": 0.625,
       "max_param_err_after": 7.017e-13,
       "lm_iters": 6,
-      "lm_time_us": 4706.26,
+      "lm_time_us": 5030.98,
       "exact_recovery": true
     },
     {
@@ -303,7 +303,7 @@
       "max_param_err_before": 0.65,
       "max_param_err_after": 4.441e-16,
       "lm_iters": 5,
-      "lm_time_us": 3394.44,
+      "lm_time_us": 3498.03,
       "exact_recovery": true
     },
     {
@@ -330,7 +330,7 @@
       "max_param_err_before": 2.25,
       "max_param_err_after": 1.299e-06,
       "lm_iters": 23,
-      "lm_time_us": 8175.33,
+      "lm_time_us": 7337.94,
       "exact_recovery": true
     },
     {
@@ -357,7 +357,7 @@
       "max_param_err_before": 2.0,
       "max_param_err_after": 1.776e-15,
       "lm_iters": 4,
-      "lm_time_us": 2008.02,
+      "lm_time_us": 2029.84,
       "exact_recovery": true
     },
     {
@@ -387,7 +387,7 @@
       "max_param_err_before": 0.16,
       "max_param_err_after": 8.882e-16,
       "lm_iters": 4,
-      "lm_time_us": 2925.14,
+      "lm_time_us": 2821.45,
       "exact_recovery": true
     },
     {
@@ -417,7 +417,7 @@
       "max_param_err_before": 0.2,
       "max_param_err_after": 8.882e-16,
       "lm_iters": 5,
-      "lm_time_us": 3805.55,
+      "lm_time_us": 3295.92,
       "exact_recovery": true
     },
     {
@@ -444,7 +444,7 @@
       "max_param_err_before": 0.75,
       "max_param_err_after": 8.882e-16,
       "lm_iters": 4,
-      "lm_time_us": 1967.46,
+      "lm_time_us": 1974.26,
       "exact_recovery": true
     },
     {
@@ -474,7 +474,7 @@
       "max_param_err_before": 0.5,
       "max_param_err_after": 1.11e-15,
       "lm_iters": 4,
-      "lm_time_us": 2961.87,
+      "lm_time_us": 2806.77,
       "exact_recovery": true
     },
     {
@@ -507,7 +507,7 @@
       "max_param_err_before": 0.375,
       "max_param_err_after": 3.331e-15,
       "lm_iters": 5,
-      "lm_time_us": 5288.12,
+      "lm_time_us": 4680.52,
       "exact_recovery": true
     },
     {
@@ -537,7 +537,7 @@
       "max_param_err_before": 0.2,
       "max_param_err_after": 6.661e-16,
       "lm_iters": 5,
-      "lm_time_us": 2758.65,
+      "lm_time_us": 2747.19,
       "exact_recovery": true
     },
     {
@@ -564,7 +564,7 @@
       "max_param_err_before": 0.1625,
       "max_param_err_after": 1.11e-16,
       "lm_iters": 4,
-      "lm_time_us": 114.73,
+      "lm_time_us": 102.4,
       "exact_recovery": true
     },
     {
@@ -591,7 +591,7 @@
       "max_param_err_before": 0.5625,
       "max_param_err_after": 4.441e-16,
       "lm_iters": 4,
-      "lm_time_us": 111.98,
+      "lm_time_us": 105.65,
       "exact_recovery": true
     },
     {
@@ -621,7 +621,7 @@
       "max_param_err_before": 0.25,
       "max_param_err_after": 4.441e-16,
       "lm_iters": 4,
-      "lm_time_us": 214.96,
+      "lm_time_us": 191.31,
       "exact_recovery": true
     },
     {
@@ -651,7 +651,7 @@
       "max_param_err_before": 0.45,
       "max_param_err_after": 5.191e-13,
       "lm_iters": 4,
-      "lm_time_us": 224.19,
+      "lm_time_us": 197.24,
       "exact_recovery": true
     },
     {
@@ -678,7 +678,7 @@
       "max_param_err_before": 2.4525,
       "max_param_err_after": 1.776e-15,
       "lm_iters": 4,
-      "lm_time_us": 2023.74,
+      "lm_time_us": 1843.85,
       "exact_recovery": true
     },
     {
@@ -705,7 +705,7 @@
       "max_param_err_before": 0.625,
       "max_param_err_after": 4.441e-16,
       "lm_iters": 4,
-      "lm_time_us": 1757.99,
+      "lm_time_us": 1604.15,
       "exact_recovery": true
     },
     {
@@ -735,7 +735,7 @@
       "max_param_err_before": 0.375,
       "max_param_err_after": 2.442e-15,
       "lm_iters": 5,
-      "lm_time_us": 4894.84,
+      "lm_time_us": 4639.77,
       "exact_recovery": true
     },
     {
@@ -765,7 +765,7 @@
       "max_param_err_before": 1.0,
       "max_param_err_after": 1.594e-12,
       "lm_iters": 4,
-      "lm_time_us": 2490.62,
+      "lm_time_us": 2472.79,
       "exact_recovery": true
     }
   ]
