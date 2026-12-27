@@ -17,12 +17,16 @@ report of the notebook, if the two sets of records differ, or if a report belong
       law_agrees  the refitted law agrees with the true one (R^2 >= 0.999), whatever its skeleton; not for curves
   pairs.GROUP.METHOD.OTHER.{overall,by_type.TYPE}      paired by record: both, only_method, only_other, neither
       recovered, and the exact two-sided McNemar p value of the discordant pairs, not adjusted for their number
+  pairs_same_law.GROUP.METHOD.closed_list...           the same if a function, derivative or Hamiltonian also counts when
+      only law_agrees holds; curves count as in recovered
   by_task_token.GROUP.TOKEN.TYPE.METHOD                recovered, by the task token of the record
   skeleton_in_training.GROUP                           scored records whose canonical skeleton occurs in training
 
 The method closed_list is the list of training structures without a network: closed_list.py for explicit_1d, implicit_2d
 and symbolic_diff, training_structures_ic of evaluate.py for the oscillators and pendulums.  closed_list_token_only
-is the same without knowledge of the type of the record.  Heat, wave and Burgers records have no "recovered".
+is the same without knowledge of the type of the record.  closed_list_network_rule uses the selection rule of the
+network, closed_list_constants a prior on constants with two decimals; the latter was added after the scores were
+seen and is exploratory.  nearest_of_all searches all training records, nearest_neighbour 20,000 of them.  Heat, wave and Burgers records have no "recovered".
 closed_list_rule holds the grid from which the rule of the closed list was chosen, on records that are not scored.
 """
 
@@ -42,7 +46,9 @@ from check_claims import wilson  # noqa: E402
 PRESETS = ("v0", "v1", "v2", "physics-45m")
 GROUPS = {"val_target_not_seen_in_training": "target_not_in_training", "val_target_seen_in_training": "target_in_training"}
 CLOSED = ("closed_list", "closed_list_token_only")
-PAIRED = {"model": (*CLOSED, "nearest_neighbour"), "model_selected": (*CLOSED, "nearest_neighbour")}
+VARIANTS = ("closed_list_network_rule", "closed_list_constants")
+NEAREST = ("nearest_neighbour", "nearest_of_all")
+PAIRED = {m: (*CLOSED, *VARIANTS, *NEAREST) for m in ("model", "model_selected")}
 METRICS = {"exact": "exact_canonical", "skeleton": "skeleton_match", "recovered": "recovered"}
 R2 = 0.999
 Row = Dict[str, Any]
@@ -88,8 +94,16 @@ def mcnemar(b: int, c: int) -> float:
     return min(1.0, 2.0 * sum(math.comb(n, i) for i in range(min(b, c) + 1)) / 2.0 ** n)
 
 
-def pair(a: Dict[str, Row], b: Dict[str, Row], ids: Iterable[str]) -> Dict[str, Any]:
-    marks = [(bool(a[i]["recovered"]), bool(b[i]["recovered"])) for i in ids]
+def recovered(r: Row) -> bool:
+    return bool(r["recovered"])
+
+
+def same_law(r: Row) -> bool:
+    return bool(r["recovered"]) or (r["r2_refined"] is not None and number(r["r2_refined"]) >= R2)
+
+
+def pair(a: Dict[str, Row], b: Dict[str, Row], ids: Iterable[str], mark: Callable[[Row], bool] = recovered) -> Dict[str, Any]:
+    marks = [(mark(a[i]), mark(b[i])) for i in ids]
     only_a, only_b = marks.count((True, False)), marks.count((False, True))
     return {"n": len(marks), "both": marks.count((True, True)), "only_method": only_a, "only_other": only_b,
             "neither": marks.count((False, False)), "mcnemar_p": float(f"{mcnemar(only_a, only_b):.3g}")}
@@ -127,16 +141,19 @@ def collect(preset: str, reports: Path, closed: Path) -> Dict[str, Any]:
     check_report(report, rows, preset)
 
     extra = read_rows(paths["closed_list_rows"])
-    tokens = {r["id"]: r["task"] for r in extra}
+    tokens = {r["id"]: r["task"] for r in extra if r["method"] == CLOSED[0]}
     known_skeleton = {r["id"]: r["skeleton_in_training"] for r in extra}
     for group, methods in rows.items():
-        for name in CLOSED:
+        methods[NEAREST[1]] = [r for r in extra if r["group"] == group and r["method"] == NEAREST[1]]
+        if {r["id"] for r in methods[NEAREST[1]]} != {r["id"] for r in methods["model"]}:
+            raise ValueError(f"{preset} {group}: {NEAREST[1]} was not run on the records of the network")
+        for name in (*CLOSED, *VARIANTS):
             methods[name] = [r for r in extra if r["group"] == group and r["method"] == name] + methods["training_structures_ic"]
             ids = {r["id"] for r in methods["model"] if r["recovered"] is not None}
             if {r["id"] for r in methods[name]} != ids or len(methods[name]) != len(ids):
                 raise ValueError(f"{preset} {group}: {name} was not run on the records of the network")
 
-    out: Dict[str, Any] = {"results": {}, "pairs": {}, "by_task_token": {}, "skeleton_in_training": {}, "structure_not_in_training": {}}
+    out: Dict[str, Any] = {"results": {}, "pairs": {}, "pairs_same_law": {}, "by_task_token": {}, "skeleton_in_training": {}, "structure_not_in_training": {}}
     for group, methods in rows.items():
         g = GROUPS[group]
         out["results"][g] = {m: split_types(r, metrics) for m, r in sorted(methods.items())}
@@ -144,6 +161,10 @@ def collect(preset: str, reports: Path, closed: Path) -> Dict[str, Any]:
         out["pairs"][g] = {
             a: {b: split_types(methods[CLOSED[0]], lambda rs, a=a, b=b: pair(by_id[a], by_id[b], [r["id"] for r in rs])) for b in others}
             for a, others in PAIRED.items()
+        }
+        out["pairs_same_law"][g] = {
+            a: {CLOSED[0]: split_types(methods[CLOSED[0]], lambda rs, a=a: pair(by_id[a], by_id[CLOSED[0]], [r["id"] for r in rs], same_law))}
+            for a in PAIRED
         }
         share = listed["skeleton_in_training"][group]
         out["skeleton_in_training"][g] = {
@@ -160,9 +181,9 @@ def collect(preset: str, reports: Path, closed: Path) -> Dict[str, Any]:
                 for st, ids in sorted(types.items())} for t, types in sorted(by_token.items())}
 
     evaluation, bench = report["evaluation"], report["evaluation"]["sr_bench"]
-    recovered = {"model": [p["id"] for p in bench["problems"] if p["recovered"]],
-                 **{m: s["recovered_ids"] for m, s in bench["other_methods"].items()},
-                 **{m: listed["sr_bench"][m]["recovered_ids"] for m in CLOSED}}
+    solved = {"model": [p["id"] for p in bench["problems"] if p["recovered"]],
+              **{m: s["recovered_ids"] for m, s in bench["other_methods"].items()},
+              **{m: listed["sr_bench"][m]["recovered_ids"] for m in (*CLOSED, *VARIANTS)}}
     run = len(bench["problems"])
     if run != listed["sr_bench"]["num_problems"]:
         raise ValueError(f"{preset}: closed_list.py answered {listed['sr_bench']['num_problems']} benchmark problems, the network {run}")
@@ -171,7 +192,7 @@ def collect(preset: str, reports: Path, closed: Path) -> Dict[str, Any]:
         "not_run_reason": sorted({p["reason"] for p in bench["not_run"]}),
         "structure_in_training": len(listed["sr_bench"]["skeleton_in_training"]),
         "recovered": {m: {"count": len(ids), "n": run, "ci95": [round(v, 4) for v in wilson(len(ids), run)], "ids": sorted(ids)}
-                      for m, ids in recovered.items()},
+                      for m, ids in solved.items()},
     }
     out["native_parity"] = report["native_parity"]
     out["checkpoint"] = evaluation["checkpoint"]

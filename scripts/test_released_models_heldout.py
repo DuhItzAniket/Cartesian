@@ -53,12 +53,13 @@ def write_inputs(root, change=lambda report, listed: None):
                   "tuning": {"records_per_type": 1, "grid": [{"type_known": t, "kappa": k, "lam": 1.0, "floor": 1e-9, "recovered": n}
                                                              for t in (True, False) for k, n in ((1.0, 2), (2.0, 3))]}, "finished_at_utc": "d",
                   "skeleton_in_training": {GROUP: {"explicit_1d": {"count": 1, "n": 2}, "pde_heat": {"count": 1, "n": 1}}},
-                  "sr_bench": {"num_problems": 2, "skeleton_in_training": ["a"], **{m: {"recovered_ids": ["a", "b"]} for m in rmh.CLOSED}}}
+                  "sr_bench": {"num_problems": 2, "skeleton_in_training": ["a"], **{m: {"recovered_ids": ["a", "b"]} for m in (*rmh.CLOSED, *rmh.VARIANTS)}}}
         change(report, listed)
         (root / f"implicate_{preset}.json").write_text(json.dumps(report))
         for name in (f"{preset}.json", f"{preset}_tuning.json"):
             (root / name).write_text(json.dumps(listed))
-        extra = [row(m, i, i == 0, task="<TASK:DATA_REG>", skeleton_in_training=i == 0) for m in rmh.CLOSED for i in range(2)]
+        extra = [row(m, i, i == 0, task="<TASK:DATA_REG>", skeleton_in_training=i == 0) for m in (*rmh.CLOSED, *rmh.VARIANTS) for i in range(2)]
+        extra += [{**r, "method": "nearest_of_all", "task": "T", "skeleton_in_training": r["id"] != "explicit_1d_1"} for r in methods["nearest_neighbour"]]
         (root / f"{preset}_rows.jsonl").write_text("".join(json.dumps(r) + "\n" for r in extra))
 
 
@@ -93,6 +94,12 @@ class CollectTests(unittest.TestCase):
         self.assertEqual(m["structure_not_in_training"][g], {"ids": ["explicit_1d_1"], "recovered": {
             "model": 1, "model_selected": 0, "closed_list": 0, "closed_list_token_only": 0, "nearest_neighbour": 1}})
         self.assertEqual(m["sr_bench"]["recovered"]["closed_list"]["count"], 2)
+
+    def test_the_same_law_under_another_skeleton_counts_in_its_own_table(self):
+        a = {"x": row("model", 0, False, r2_refined=0.9995), "y": row("model", 1, False, "implicit_2d", r2_refined=None), "z": row("model", 2, True)}
+        b = {"x": row("closed_list", 0, True), "y": row("closed_list", 1, True), "z": row("closed_list", 2, False, r2_refined=0.99)}
+        self.assertEqual([rmh.pair(a, b, a)[k] for k in ("both", "only_method", "only_other", "neither")], [0, 1, 2, 0])
+        self.assertEqual([rmh.pair(a, b, a, rmh.same_law)[k] for k in ("both", "only_method", "only_other", "neither")], [1, 1, 1, 0])
 
     def test_disagreement_with_the_report_is_an_error(self):
         def wrong(report, listed):
@@ -129,7 +136,7 @@ class PublishedTests(unittest.TestCase):
                             rates = [m["results"][g][x]["overall"] if st is None else m["results"][g][x]["by_type"][st] for x in (a, b)]
                             self.assertEqual([r["recovered"]["count"] for r in rates], [p["both"] + p["only_method"], p["both"] + p["only_other"]])
                             self.assertEqual(p["mcnemar_p"], float(f"{rmh.mcnemar(p['only_method'], p['only_other']):.3g}"))
-        self.assertLess(PUBLISHED.stat().st_size, 400_000)
+        self.assertLess(PUBLISHED.stat().st_size, 500_000)
 
     def test_scores_of_the_network_name_the_closed_list(self):
         """The caveat of every recovery count of the network leads to an entry of the list on the same records."""

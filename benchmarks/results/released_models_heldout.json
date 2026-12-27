@@ -204,6 +204,88 @@
        }
       }
      },
+     "closed_list_constants": {
+      "overall": {
+       "exact": {"count": 447, "n": 543, "ci95": [0.7889, 0.853]},
+       "skeleton": {"count": 537, "n": 543, "ci95": [0.9761, 0.9949]},
+       "recovered": {"count": 537, "n": 543, "ci95": [0.9761, 0.9949]},
+       "law_agrees": {"count": 443, "n": 443, "ci95": [0.9914, 1.0]}
+      },
+      "by_type": {
+       "anharmonic_oscillator": {
+        "exact": {"count": 85, "n": 92, "ci95": [0.8512, 0.9627]},
+        "skeleton": {"count": 92, "n": 92, "ci95": [0.9599, 1.0]},
+        "recovered": {"count": 92, "n": 92, "ci95": [0.9599, 1.0]},
+        "law_agrees": {"count": 92, "n": 92, "ci95": [0.9599, 1.0]}
+       },
+       "explicit_1d": {
+        "exact": {"count": 83, "n": 100, "ci95": [0.7445, 0.8911]},
+        "skeleton": {"count": 98, "n": 100, "ci95": [0.93, 0.9945]},
+        "recovered": {"count": 98, "n": 100, "ci95": [0.93, 0.9945]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       },
+       "harmonic_oscillator": {
+        "exact": {"count": 81, "n": 81, "ci95": [0.9547, 1.0]},
+        "skeleton": {"count": 81, "n": 81, "ci95": [0.9547, 1.0]},
+        "recovered": {"count": 81, "n": 81, "ci95": [0.9547, 1.0]},
+        "law_agrees": {"count": 81, "n": 81, "ci95": [0.9547, 1.0]}
+       },
+       "implicit_2d": {"exact": {"count": 75, "n": 100, "ci95": [0.657, 0.8245]}, "skeleton": {"count": 99, "n": 100, "ci95": [0.9455, 0.9982]}, "recovered": {"count": 99, "n": 100, "ci95": [0.9455, 0.9982]}},
+       "nonlinear_pendulum": {
+        "exact": {"count": 70, "n": 70, "ci95": [0.948, 1.0]},
+        "skeleton": {"count": 70, "n": 70, "ci95": [0.948, 1.0]},
+        "recovered": {"count": 70, "n": 70, "ci95": [0.948, 1.0]},
+        "law_agrees": {"count": 70, "n": 70, "ci95": [0.948, 1.0]}
+       },
+       "symbolic_diff": {
+        "exact": {"count": 53, "n": 100, "ci95": [0.4329, 0.6249]},
+        "skeleton": {"count": 97, "n": 100, "ci95": [0.9155, 0.9897]},
+        "recovered": {"count": 97, "n": 100, "ci95": [0.9155, 0.9897]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       }
+      }
+     },
+     "closed_list_network_rule": {
+      "overall": {
+       "exact": {"count": 444, "n": 543, "ci95": [0.783, 0.8479]},
+       "skeleton": {"count": 529, "n": 543, "ci95": [0.9572, 0.9846]},
+       "recovered": {"count": 529, "n": 543, "ci95": [0.9572, 0.9846]},
+       "law_agrees": {"count": 443, "n": 443, "ci95": [0.9914, 1.0]}
+      },
+      "by_type": {
+       "anharmonic_oscillator": {
+        "exact": {"count": 85, "n": 92, "ci95": [0.8512, 0.9627]},
+        "skeleton": {"count": 92, "n": 92, "ci95": [0.9599, 1.0]},
+        "recovered": {"count": 92, "n": 92, "ci95": [0.9599, 1.0]},
+        "law_agrees": {"count": 92, "n": 92, "ci95": [0.9599, 1.0]}
+       },
+       "explicit_1d": {
+        "exact": {"count": 85, "n": 100, "ci95": [0.7672, 0.9069]},
+        "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       },
+       "harmonic_oscillator": {
+        "exact": {"count": 81, "n": 81, "ci95": [0.9547, 1.0]},
+        "skeleton": {"count": 81, "n": 81, "ci95": [0.9547, 1.0]},
+        "recovered": {"count": 81, "n": 81, "ci95": [0.9547, 1.0]},
+        "law_agrees": {"count": 81, "n": 81, "ci95": [0.9547, 1.0]}
+       },
+       "implicit_2d": {"exact": {"count": 75, "n": 100, "ci95": [0.657, 0.8245]}, "skeleton": {"count": 99, "n": 100, "ci95": [0.9455, 0.9982]}, "recovered": {"count": 99, "n": 100, "ci95": [0.9455, 0.9982]}},
+       "nonlinear_pendulum": {
+        "exact": {"count": 70, "n": 70, "ci95": [0.948, 1.0]},
+        "skeleton": {"count": 70, "n": 70, "ci95": [0.948, 1.0]},
+        "recovered": {"count": 70, "n": 70, "ci95": [0.948, 1.0]},
+        "law_agrees": {"count": 70, "n": 70, "ci95": [0.948, 1.0]}
+       },
+       "symbolic_diff": {
+        "exact": {"count": 48, "n": 100, "ci95": [0.3846, 0.5768]},
+        "skeleton": {"count": 87, "n": 100, "ci95": [0.7902, 0.9224]},
+        "recovered": {"count": 87, "n": 100, "ci95": [0.7902, 0.9224]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       }
+      }
+     },
      "closed_list_token_only": {
       "overall": {
        "exact": {"count": 435, "n": 543, "ci95": [0.7655, 0.8325]},
@@ -500,6 +582,50 @@
        }
       }
      },
+     "nearest_of_all": {
+      "overall": {
+       "exact": {"count": 0, "n": 662, "ci95": [0.0, 0.0058]},
+       "skeleton": {"count": 563, "n": 662, "ci95": [0.8213, 0.8756]},
+       "recovered": {"count": 427, "n": 543, "ci95": [0.7499, 0.8188]},
+       "law_agrees": {"count": 366, "n": 443, "ci95": [0.7881, 0.8586]}
+      },
+      "by_type": {
+       "anharmonic_oscillator": {
+        "exact": {"count": 0, "n": 92, "ci95": [0.0, 0.0401]},
+        "skeleton": {"count": 79, "n": 92, "ci95": [0.7731, 0.9155]},
+        "recovered": {"count": 79, "n": 92, "ci95": [0.7731, 0.9155]},
+        "law_agrees": {"count": 79, "n": 92, "ci95": [0.7731, 0.9155]}
+       },
+       "explicit_1d": {
+        "exact": {"count": 0, "n": 100, "ci95": [0.0, 0.037]},
+        "skeleton": {"count": 71, "n": 100, "ci95": [0.6146, 0.7899]},
+        "recovered": {"count": 63, "n": 100, "ci95": [0.5322, 0.7182]},
+        "law_agrees": {"count": 67, "n": 100, "ci95": [0.5731, 0.7544]}
+       },
+       "harmonic_oscillator": {
+        "exact": {"count": 0, "n": 81, "ci95": [0.0, 0.0453]},
+        "skeleton": {"count": 66, "n": 81, "ci95": [0.7167, 0.8844]},
+        "recovered": {"count": 66, "n": 81, "ci95": [0.7167, 0.8844]},
+        "law_agrees": {"count": 72, "n": 81, "ci95": [0.8021, 0.9404]}
+       },
+       "implicit_2d": {"exact": {"count": 0, "n": 100, "ci95": [0.0, 0.037]}, "skeleton": {"count": 89, "n": 100, "ci95": [0.8137, 0.9375]}, "recovered": {"count": 82, "n": 100, "ci95": [0.7333, 0.883]}},
+       "nonlinear_pendulum": {
+        "exact": {"count": 0, "n": 70, "ci95": [0.0, 0.052]},
+        "skeleton": {"count": 55, "n": 70, "ci95": [0.6761, 0.8656]},
+        "recovered": {"count": 55, "n": 70, "ci95": [0.6761, 0.8656]},
+        "law_agrees": {"count": 58, "n": 70, "ci95": [0.7238, 0.8991]}
+       },
+       "pde_burgers": {"exact": {"count": 0, "n": 29, "ci95": [0.0, 0.117]}, "skeleton": {"count": 29, "n": 29, "ci95": [0.883, 1.0]}},
+       "pde_heat": {"exact": {"count": 0, "n": 42, "ci95": [0.0, 0.0838]}, "skeleton": {"count": 42, "n": 42, "ci95": [0.9162, 1.0]}},
+       "pde_wave": {"exact": {"count": 0, "n": 48, "ci95": [0.0, 0.0741]}, "skeleton": {"count": 48, "n": 48, "ci95": [0.9259, 1.0]}},
+       "symbolic_diff": {
+        "exact": {"count": 0, "n": 100, "ci95": [0.0, 0.037]},
+        "skeleton": {"count": 84, "n": 100, "ci95": [0.7558, 0.899]},
+        "recovered": {"count": 82, "n": 100, "ci95": [0.7333, 0.883]},
+        "law_agrees": {"count": 90, "n": 100, "ci95": [0.8256, 0.9448]}
+       }
+      }
+     },
      "sparse_regression": {
       "overall": {
        "exact": {"count": 236, "n": 243, "ci95": [0.9417, 0.986]},
@@ -656,6 +782,76 @@
     },
     "target_in_training": {
      "closed_list": {
+      "overall": {
+       "exact": {"count": 173, "n": 215, "ci95": [0.7465, 0.8521]},
+       "skeleton": {"count": 215, "n": 215, "ci95": [0.9824, 1.0]},
+       "recovered": {"count": 215, "n": 215, "ci95": [0.9824, 1.0]},
+       "law_agrees": {"count": 115, "n": 115, "ci95": [0.9677, 1.0]}
+      },
+      "by_type": {
+       "explicit_1d": {
+        "exact": {"count": 6, "n": 9, "ci95": [0.3542, 0.8794]},
+        "skeleton": {"count": 9, "n": 9, "ci95": [0.7009, 1.0]},
+        "recovered": {"count": 9, "n": 9, "ci95": [0.7009, 1.0]},
+        "law_agrees": {"count": 9, "n": 9, "ci95": [0.7009, 1.0]}
+       },
+       "harmonic_oscillator": {
+        "exact": {"count": 15, "n": 15, "ci95": [0.7961, 1.0]},
+        "skeleton": {"count": 15, "n": 15, "ci95": [0.7961, 1.0]},
+        "recovered": {"count": 15, "n": 15, "ci95": [0.7961, 1.0]},
+        "law_agrees": {"count": 15, "n": 15, "ci95": [0.7961, 1.0]}
+       },
+       "implicit_2d": {"exact": {"count": 98, "n": 100, "ci95": [0.93, 0.9945]}, "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}, "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}},
+       "nonlinear_pendulum": {
+        "exact": {"count": 9, "n": 9, "ci95": [0.7009, 1.0]},
+        "skeleton": {"count": 9, "n": 9, "ci95": [0.7009, 1.0]},
+        "recovered": {"count": 9, "n": 9, "ci95": [0.7009, 1.0]},
+        "law_agrees": {"count": 9, "n": 9, "ci95": [0.7009, 1.0]}
+       },
+       "symbolic_diff": {
+        "exact": {"count": 45, "n": 82, "ci95": [0.4413, 0.6519]},
+        "skeleton": {"count": 82, "n": 82, "ci95": [0.9552, 1.0]},
+        "recovered": {"count": 82, "n": 82, "ci95": [0.9552, 1.0]},
+        "law_agrees": {"count": 82, "n": 82, "ci95": [0.9552, 1.0]}
+       }
+      }
+     },
+     "closed_list_constants": {
+      "overall": {
+       "exact": {"count": 173, "n": 215, "ci95": [0.7465, 0.8521]},
+       "skeleton": {"count": 215, "n": 215, "ci95": [0.9824, 1.0]},
+       "recovered": {"count": 215, "n": 215, "ci95": [0.9824, 1.0]},
+       "law_agrees": {"count": 115, "n": 115, "ci95": [0.9677, 1.0]}
+      },
+      "by_type": {
+       "explicit_1d": {
+        "exact": {"count": 6, "n": 9, "ci95": [0.3542, 0.8794]},
+        "skeleton": {"count": 9, "n": 9, "ci95": [0.7009, 1.0]},
+        "recovered": {"count": 9, "n": 9, "ci95": [0.7009, 1.0]},
+        "law_agrees": {"count": 9, "n": 9, "ci95": [0.7009, 1.0]}
+       },
+       "harmonic_oscillator": {
+        "exact": {"count": 15, "n": 15, "ci95": [0.7961, 1.0]},
+        "skeleton": {"count": 15, "n": 15, "ci95": [0.7961, 1.0]},
+        "recovered": {"count": 15, "n": 15, "ci95": [0.7961, 1.0]},
+        "law_agrees": {"count": 15, "n": 15, "ci95": [0.7961, 1.0]}
+       },
+       "implicit_2d": {"exact": {"count": 98, "n": 100, "ci95": [0.93, 0.9945]}, "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}, "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}},
+       "nonlinear_pendulum": {
+        "exact": {"count": 9, "n": 9, "ci95": [0.7009, 1.0]},
+        "skeleton": {"count": 9, "n": 9, "ci95": [0.7009, 1.0]},
+        "recovered": {"count": 9, "n": 9, "ci95": [0.7009, 1.0]},
+        "law_agrees": {"count": 9, "n": 9, "ci95": [0.7009, 1.0]}
+       },
+       "symbolic_diff": {
+        "exact": {"count": 45, "n": 82, "ci95": [0.4413, 0.6519]},
+        "skeleton": {"count": 82, "n": 82, "ci95": [0.9552, 1.0]},
+        "recovered": {"count": 82, "n": 82, "ci95": [0.9552, 1.0]},
+        "law_agrees": {"count": 82, "n": 82, "ci95": [0.9552, 1.0]}
+       }
+      }
+     },
+     "closed_list_network_rule": {
       "overall": {
        "exact": {"count": 173, "n": 215, "ci95": [0.7465, 0.8521]},
        "skeleton": {"count": 215, "n": 215, "ci95": [0.9824, 1.0]},
@@ -944,6 +1140,44 @@
        }
       }
      },
+     "nearest_of_all": {
+      "overall": {
+       "exact": {"count": 94, "n": 317, "ci95": [0.2489, 0.349]},
+       "skeleton": {"count": 308, "n": 317, "ci95": [0.9469, 0.985]},
+       "recovered": {"count": 202, "n": 215, "ci95": [0.8993, 0.9643]},
+       "law_agrees": {"count": 112, "n": 115, "ci95": [0.9261, 0.9911]}
+      },
+      "by_type": {
+       "explicit_1d": {
+        "exact": {"count": 3, "n": 9, "ci95": [0.1206, 0.6458]},
+        "skeleton": {"count": 8, "n": 9, "ci95": [0.565, 0.9801]},
+        "recovered": {"count": 8, "n": 9, "ci95": [0.565, 0.9801]},
+        "law_agrees": {"count": 8, "n": 9, "ci95": [0.565, 0.9801]}
+       },
+       "harmonic_oscillator": {
+        "exact": {"count": 0, "n": 15, "ci95": [0.0, 0.2039]},
+        "skeleton": {"count": 10, "n": 15, "ci95": [0.4171, 0.8482]},
+        "recovered": {"count": 10, "n": 15, "ci95": [0.4171, 0.8482]},
+        "law_agrees": {"count": 14, "n": 15, "ci95": [0.7018, 0.9881]}
+       },
+       "implicit_2d": {"exact": {"count": 12, "n": 100, "ci95": [0.07, 0.1981]}, "skeleton": {"count": 98, "n": 100, "ci95": [0.93, 0.9945]}, "recovered": {"count": 94, "n": 100, "ci95": [0.8752, 0.9722]}},
+       "nonlinear_pendulum": {
+        "exact": {"count": 0, "n": 9, "ci95": [0.0, 0.2991]},
+        "skeleton": {"count": 8, "n": 9, "ci95": [0.565, 0.9801]},
+        "recovered": {"count": 8, "n": 9, "ci95": [0.565, 0.9801]},
+        "law_agrees": {"count": 8, "n": 9, "ci95": [0.565, 0.9801]}
+       },
+       "pde_burgers": {"exact": {"count": 0, "n": 36, "ci95": [0.0, 0.0964]}, "skeleton": {"count": 36, "n": 36, "ci95": [0.9036, 1.0]}},
+       "pde_heat": {"exact": {"count": 0, "n": 35, "ci95": [0.0, 0.0989]}, "skeleton": {"count": 35, "n": 35, "ci95": [0.9011, 1.0]}},
+       "pde_wave": {"exact": {"count": 0, "n": 31, "ci95": [0.0, 0.1103]}, "skeleton": {"count": 31, "n": 31, "ci95": [0.8897, 1.0]}},
+       "symbolic_diff": {
+        "exact": {"count": 79, "n": 82, "ci95": [0.8979, 0.9875]},
+        "skeleton": {"count": 82, "n": 82, "ci95": [0.9552, 1.0]},
+        "recovered": {"count": 82, "n": 82, "ci95": [0.9552, 1.0]},
+        "law_agrees": {"count": 82, "n": 82, "ci95": [0.9552, 1.0]}
+       }
+      }
+     },
      "sparse_regression": {
       "overall": {
        "exact": {"count": 24, "n": 24, "ci95": [0.862, 1.0]},
@@ -1094,7 +1328,40 @@
         "symbolic_diff": {"n": 100, "both": 69, "only_method": 5, "only_other": 19, "neither": 7, "mcnemar_p": 0.00661}
        }
       },
+      "closed_list_network_rule": {
+       "overall": {"n": 543, "both": 458, "only_method": 7, "only_other": 71, "neither": 7, "mcnemar_p": 1.93e-14},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 92, "both": 92, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "explicit_1d": {"n": 100, "both": 64, "only_method": 0, "only_other": 36, "neither": 0, "mcnemar_p": 2.91e-11},
+        "harmonic_oscillator": {"n": 81, "both": 79, "only_method": 0, "only_other": 2, "neither": 0, "mcnemar_p": 0.5},
+        "implicit_2d": {"n": 100, "both": 88, "only_method": 0, "only_other": 11, "neither": 1, "mcnemar_p": 0.000977},
+        "nonlinear_pendulum": {"n": 70, "both": 68, "only_method": 0, "only_other": 2, "neither": 0, "mcnemar_p": 0.5},
+        "symbolic_diff": {"n": 100, "both": 67, "only_method": 7, "only_other": 20, "neither": 6, "mcnemar_p": 0.0192}
+       }
+      },
+      "closed_list_constants": {
+       "overall": {"n": 543, "both": 462, "only_method": 3, "only_other": 75, "neither": 3, "mcnemar_p": 5.24e-19},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 92, "both": 92, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "explicit_1d": {"n": 100, "both": 63, "only_method": 1, "only_other": 35, "neither": 1, "mcnemar_p": 1.08e-09},
+        "harmonic_oscillator": {"n": 81, "both": 79, "only_method": 0, "only_other": 2, "neither": 0, "mcnemar_p": 0.5},
+        "implicit_2d": {"n": 100, "both": 88, "only_method": 0, "only_other": 11, "neither": 1, "mcnemar_p": 0.000977},
+        "nonlinear_pendulum": {"n": 70, "both": 68, "only_method": 0, "only_other": 2, "neither": 0, "mcnemar_p": 0.5},
+        "symbolic_diff": {"n": 100, "both": 72, "only_method": 2, "only_other": 25, "neither": 1, "mcnemar_p": 5.65e-06}
+       }
+      },
       "nearest_neighbour": {
+       "overall": {"n": 543, "both": 391, "only_method": 74, "only_other": 36, "neither": 42, "mcnemar_p": 0.000371},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 92, "both": 79, "only_method": 13, "only_other": 0, "neither": 0, "mcnemar_p": 0.000244},
+        "explicit_1d": {"n": 100, "both": 50, "only_method": 14, "only_other": 13, "neither": 23, "mcnemar_p": 1.0},
+        "harmonic_oscillator": {"n": 81, "both": 66, "only_method": 13, "only_other": 0, "neither": 2, "mcnemar_p": 0.000244},
+        "implicit_2d": {"n": 100, "both": 78, "only_method": 10, "only_other": 4, "neither": 8, "mcnemar_p": 0.18},
+        "nonlinear_pendulum": {"n": 70, "both": 53, "only_method": 15, "only_other": 2, "neither": 0, "mcnemar_p": 0.00235},
+        "symbolic_diff": {"n": 100, "both": 65, "only_method": 9, "only_other": 17, "neither": 9, "mcnemar_p": 0.169}
+       }
+      },
+      "nearest_of_all": {
        "overall": {"n": 543, "both": 391, "only_method": 74, "only_other": 36, "neither": 42, "mcnemar_p": 0.000371},
        "by_type": {
         "anharmonic_oscillator": {"n": 92, "both": 79, "only_method": 13, "only_other": 0, "neither": 0, "mcnemar_p": 0.000244},
@@ -1129,7 +1396,40 @@
         "symbolic_diff": {"n": 100, "both": 80, "only_method": 4, "only_other": 8, "neither": 8, "mcnemar_p": 0.388}
        }
       },
+      "closed_list_network_rule": {
+       "overall": {"n": 543, "both": 509, "only_method": 5, "only_other": 20, "neither": 9, "mcnemar_p": 0.00408},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 92, "both": 92, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "explicit_1d": {"n": 100, "both": 89, "only_method": 0, "only_other": 11, "neither": 0, "mcnemar_p": 0.000977},
+        "harmonic_oscillator": {"n": 81, "both": 81, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 98, "only_method": 0, "only_other": 1, "neither": 1, "mcnemar_p": 1.0},
+        "nonlinear_pendulum": {"n": 70, "both": 70, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 100, "both": 79, "only_method": 5, "only_other": 8, "neither": 8, "mcnemar_p": 0.581}
+       }
+      },
+      "closed_list_constants": {
+       "overall": {"n": 543, "both": 509, "only_method": 5, "only_other": 28, "neither": 1, "mcnemar_p": 6.62e-05},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 92, "both": 92, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "explicit_1d": {"n": 100, "both": 87, "only_method": 2, "only_other": 11, "neither": 0, "mcnemar_p": 0.0225},
+        "harmonic_oscillator": {"n": 81, "both": 81, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 98, "only_method": 0, "only_other": 1, "neither": 1, "mcnemar_p": 1.0},
+        "nonlinear_pendulum": {"n": 70, "both": 70, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 100, "both": 81, "only_method": 3, "only_other": 16, "neither": 0, "mcnemar_p": 0.00443}
+       }
+      },
       "nearest_neighbour": {
+       "overall": {"n": 543, "both": 417, "only_method": 97, "only_other": 10, "neither": 19, "mcnemar_p": 4.82e-19},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 92, "both": 79, "only_method": 13, "only_other": 0, "neither": 0, "mcnemar_p": 0.000244},
+        "explicit_1d": {"n": 100, "both": 61, "only_method": 28, "only_other": 2, "neither": 9, "mcnemar_p": 8.68e-07},
+        "harmonic_oscillator": {"n": 81, "both": 66, "only_method": 15, "only_other": 0, "neither": 0, "mcnemar_p": 6.1e-05},
+        "implicit_2d": {"n": 100, "both": 82, "only_method": 16, "only_other": 0, "neither": 2, "mcnemar_p": 3.05e-05},
+        "nonlinear_pendulum": {"n": 70, "both": 55, "only_method": 15, "only_other": 0, "neither": 0, "mcnemar_p": 6.1e-05},
+        "symbolic_diff": {"n": 100, "both": 74, "only_method": 10, "only_other": 8, "neither": 8, "mcnemar_p": 0.815}
+       }
+      },
+      "nearest_of_all": {
        "overall": {"n": 543, "both": 417, "only_method": 97, "only_other": 10, "neither": 19, "mcnemar_p": 4.82e-19},
        "by_type": {
         "anharmonic_oscillator": {"n": 92, "both": 79, "only_method": 13, "only_other": 0, "neither": 0, "mcnemar_p": 0.000244},
@@ -1164,7 +1464,37 @@
         "symbolic_diff": {"n": 82, "both": 77, "only_method": 0, "only_other": 4, "neither": 1, "mcnemar_p": 0.125}
        }
       },
+      "closed_list_network_rule": {
+       "overall": {"n": 215, "both": 208, "only_method": 0, "only_other": 7, "neither": 0, "mcnemar_p": 0.0156},
+       "by_type": {
+        "explicit_1d": {"n": 9, "both": 8, "only_method": 0, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
+        "harmonic_oscillator": {"n": 15, "both": 14, "only_method": 0, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "nonlinear_pendulum": {"n": 9, "both": 9, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 82, "both": 77, "only_method": 0, "only_other": 5, "neither": 0, "mcnemar_p": 0.0625}
+       }
+      },
+      "closed_list_constants": {
+       "overall": {"n": 215, "both": 208, "only_method": 0, "only_other": 7, "neither": 0, "mcnemar_p": 0.0156},
+       "by_type": {
+        "explicit_1d": {"n": 9, "both": 8, "only_method": 0, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
+        "harmonic_oscillator": {"n": 15, "both": 14, "only_method": 0, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "nonlinear_pendulum": {"n": 9, "both": 9, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 82, "both": 77, "only_method": 0, "only_other": 5, "neither": 0, "mcnemar_p": 0.0625}
+       }
+      },
       "nearest_neighbour": {
+       "overall": {"n": 215, "both": 196, "only_method": 12, "only_other": 6, "neither": 1, "mcnemar_p": 0.238},
+       "by_type": {
+        "explicit_1d": {"n": 9, "both": 7, "only_method": 1, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
+        "harmonic_oscillator": {"n": 15, "both": 10, "only_method": 4, "only_other": 0, "neither": 1, "mcnemar_p": 0.125},
+        "implicit_2d": {"n": 100, "both": 94, "only_method": 6, "only_other": 0, "neither": 0, "mcnemar_p": 0.0312},
+        "nonlinear_pendulum": {"n": 9, "both": 8, "only_method": 1, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 82, "both": 77, "only_method": 0, "only_other": 5, "neither": 0, "mcnemar_p": 0.0625}
+       }
+      },
+      "nearest_of_all": {
        "overall": {"n": 215, "both": 196, "only_method": 12, "only_other": 6, "neither": 1, "mcnemar_p": 0.238},
        "by_type": {
         "explicit_1d": {"n": 9, "both": 7, "only_method": 1, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
@@ -1196,6 +1526,26 @@
         "symbolic_diff": {"n": 82, "both": 81, "only_method": 1, "only_other": 0, "neither": 0, "mcnemar_p": 1.0}
        }
       },
+      "closed_list_network_rule": {
+       "overall": {"n": 215, "both": 215, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+       "by_type": {
+        "explicit_1d": {"n": 9, "both": 9, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "harmonic_oscillator": {"n": 15, "both": 15, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "nonlinear_pendulum": {"n": 9, "both": 9, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 82, "both": 82, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0}
+       }
+      },
+      "closed_list_constants": {
+       "overall": {"n": 215, "both": 215, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+       "by_type": {
+        "explicit_1d": {"n": 9, "both": 9, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "harmonic_oscillator": {"n": 15, "both": 15, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "nonlinear_pendulum": {"n": 9, "both": 9, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 82, "both": 82, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0}
+       }
+      },
       "nearest_neighbour": {
        "overall": {"n": 215, "both": 202, "only_method": 13, "only_other": 0, "neither": 0, "mcnemar_p": 0.000244},
        "by_type": {
@@ -1203,6 +1553,72 @@
         "harmonic_oscillator": {"n": 15, "both": 10, "only_method": 5, "only_other": 0, "neither": 0, "mcnemar_p": 0.0625},
         "implicit_2d": {"n": 100, "both": 94, "only_method": 6, "only_other": 0, "neither": 0, "mcnemar_p": 0.0312},
         "nonlinear_pendulum": {"n": 9, "both": 8, "only_method": 1, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 82, "both": 82, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0}
+       }
+      },
+      "nearest_of_all": {
+       "overall": {"n": 215, "both": 202, "only_method": 13, "only_other": 0, "neither": 0, "mcnemar_p": 0.000244},
+       "by_type": {
+        "explicit_1d": {"n": 9, "both": 8, "only_method": 1, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "harmonic_oscillator": {"n": 15, "both": 10, "only_method": 5, "only_other": 0, "neither": 0, "mcnemar_p": 0.0625},
+        "implicit_2d": {"n": 100, "both": 94, "only_method": 6, "only_other": 0, "neither": 0, "mcnemar_p": 0.0312},
+        "nonlinear_pendulum": {"n": 9, "both": 8, "only_method": 1, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 82, "both": 82, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0}
+       }
+      }
+     }
+    }
+   },
+   "pairs_same_law": {
+    "target_not_in_training": {
+     "model": {
+      "closed_list": {
+       "overall": {"n": 543, "both": 484, "only_method": 0, "only_other": 58, "neither": 1, "mcnemar_p": 6.94e-18},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 92, "both": 92, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "explicit_1d": {"n": 100, "both": 65, "only_method": 0, "only_other": 35, "neither": 0, "mcnemar_p": 5.82e-11},
+        "harmonic_oscillator": {"n": 81, "both": 81, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 88, "only_method": 0, "only_other": 11, "neither": 1, "mcnemar_p": 0.000977},
+        "nonlinear_pendulum": {"n": 70, "both": 70, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 100, "both": 88, "only_method": 0, "only_other": 12, "neither": 0, "mcnemar_p": 0.000488}
+       }
+      }
+     },
+     "model_selected": {
+      "closed_list": {
+       "overall": {"n": 543, "both": 532, "only_method": 0, "only_other": 10, "neither": 1, "mcnemar_p": 0.00195},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 92, "both": 92, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "explicit_1d": {"n": 100, "both": 91, "only_method": 0, "only_other": 9, "neither": 0, "mcnemar_p": 0.00391},
+        "harmonic_oscillator": {"n": 81, "both": 81, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 98, "only_method": 0, "only_other": 1, "neither": 1, "mcnemar_p": 1.0},
+        "nonlinear_pendulum": {"n": 70, "both": 70, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0}
+       }
+      }
+     }
+    },
+    "target_in_training": {
+     "model": {
+      "closed_list": {
+       "overall": {"n": 215, "both": 211, "only_method": 0, "only_other": 4, "neither": 0, "mcnemar_p": 0.125},
+       "by_type": {
+        "explicit_1d": {"n": 9, "both": 9, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "harmonic_oscillator": {"n": 15, "both": 15, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "nonlinear_pendulum": {"n": 9, "both": 9, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 82, "both": 78, "only_method": 0, "only_other": 4, "neither": 0, "mcnemar_p": 0.125}
+       }
+      }
+     },
+     "model_selected": {
+      "closed_list": {
+       "overall": {"n": 215, "both": 215, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+       "by_type": {
+        "explicit_1d": {"n": 9, "both": 9, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "harmonic_oscillator": {"n": 15, "both": 15, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "nonlinear_pendulum": {"n": 9, "both": 9, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
         "symbolic_diff": {"n": 82, "both": 82, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0}
        }
       }
@@ -1333,6 +1749,18 @@
       "ids": ["imp_02_bernoulli_lemniscate", "imp_03_ellipse", "imp_04_hyperbola", "imp_07_trig_contour", "imp_08_hyperbolic_sine_web", "phys_08_hooke_anharmonic"]
      },
      "closed_list_token_only": {
+      "count": 6,
+      "n": 16,
+      "ci95": [0.1848, 0.6136],
+      "ids": ["imp_02_bernoulli_lemniscate", "imp_03_ellipse", "imp_04_hyperbola", "imp_07_trig_contour", "imp_08_hyperbolic_sine_web", "phys_08_hooke_anharmonic"]
+     },
+     "closed_list_network_rule": {
+      "count": 6,
+      "n": 16,
+      "ci95": [0.1848, 0.6136],
+      "ids": ["imp_02_bernoulli_lemniscate", "imp_03_ellipse", "imp_04_hyperbola", "imp_07_trig_contour", "imp_08_hyperbolic_sine_web", "phys_08_hooke_anharmonic"]
+     },
+     "closed_list_constants": {
       "count": 6,
       "n": 16,
       "ci95": [0.1848, 0.6136],
@@ -1469,16 +1897,16 @@
      {"task": "<TASK:SKETCH_2D>", "sample_type": "explicit_1d", "skeleton": "C*x+C*x^3+C", "training_records": 257},
      {"task": "<TASK:SKETCH_2D>", "sample_type": "explicit_1d", "skeleton": "C*x^2+C", "training_records": 31}
     ],
-    "seconds_per_record": {"mean": 0.666, "max": 1.647},
+    "seconds_per_record": {"mean": 0.798, "max": 2.886},
     "same_records_as_the_network": {"records": 979, "ids_equal": true, "truths_equal": true, "baseline_rows_compared": 1958, "baseline_rows_different": 0},
-    "finished_at_utc": "2026-12-27T17:55:15.976497+00:00",
+    "finished_at_utc": "2026-12-27T18:49:25.493716+00:00",
     "tuning": {"generator_seed": 20261227, "records_per_type": 100}
    },
    "sha256": {
     "report": "96db7a57deb2c5ada5e80c04c49bae81e7df8a8232eee16637d50b1255a6c928",
     "rows": "ad5d15508e5b991219f25614b4ac1e54f3f98c382555f257f9768bd939fbf8c3",
-    "closed_list": "d2d86430587b884d580ace0f828168ec68f263715e077d0093d1d84a7e537dd0",
-    "closed_list_rows": "2d82af6e2929d458e3540f276fb4379e4beac7b5bee2eaaebdab7c3ac317d2e0",
+    "closed_list": "ed139f4bf7238215b00fb2c24d4313131b530e2105758cf5d8f51a8ee8a9969e",
+    "closed_list_rows": "ed9130f7dc5283eee7ae5b8f2ea4e862b4b89a841c9de57dd6456c1c7c3c2439",
     "closed_list_tuning": "ffb7382c670beee22229a7dc7a628fc8b05c0260ba21a20699036159cfc98dcf"
    }
   },
@@ -1522,6 +1950,88 @@
         "exact": {"count": 44, "n": 100, "ci95": [0.3467, 0.5377]},
         "skeleton": {"count": 78, "n": 100, "ci95": [0.6893, 0.85]},
         "recovered": {"count": 78, "n": 100, "ci95": [0.6893, 0.85]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       }
+      }
+     },
+     "closed_list_constants": {
+      "overall": {
+       "exact": {"count": 495, "n": 600, "ci95": [0.7926, 0.8533]},
+       "skeleton": {"count": 594, "n": 600, "ci95": [0.9784, 0.9954]},
+       "recovered": {"count": 594, "n": 600, "ci95": [0.9784, 0.9954]},
+       "law_agrees": {"count": 500, "n": 500, "ci95": [0.9924, 1.0]}
+      },
+      "by_type": {
+       "anharmonic_oscillator": {
+        "exact": {"count": 95, "n": 100, "ci95": [0.8882, 0.9785]},
+        "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       },
+       "explicit_1d": {
+        "exact": {"count": 75, "n": 100, "ci95": [0.657, 0.8245]},
+        "skeleton": {"count": 99, "n": 100, "ci95": [0.9455, 0.9982]},
+        "recovered": {"count": 99, "n": 100, "ci95": [0.9455, 0.9982]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       },
+       "harmonic_oscillator": {
+        "exact": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       },
+       "implicit_2d": {"exact": {"count": 70, "n": 100, "ci95": [0.6042, 0.7811]}, "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}, "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}},
+       "nonlinear_pendulum": {
+        "exact": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       },
+       "symbolic_diff": {
+        "exact": {"count": 55, "n": 100, "ci95": [0.4524, 0.6439]},
+        "skeleton": {"count": 95, "n": 100, "ci95": [0.8882, 0.9785]},
+        "recovered": {"count": 95, "n": 100, "ci95": [0.8882, 0.9785]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       }
+      }
+     },
+     "closed_list_network_rule": {
+      "overall": {
+       "exact": {"count": 485, "n": 600, "ci95": [0.7749, 0.8378]},
+       "skeleton": {"count": 574, "n": 600, "ci95": [0.9373, 0.9703]},
+       "recovered": {"count": 574, "n": 600, "ci95": [0.9373, 0.9703]},
+       "law_agrees": {"count": 500, "n": 500, "ci95": [0.9924, 1.0]}
+      },
+      "by_type": {
+       "anharmonic_oscillator": {
+        "exact": {"count": 95, "n": 100, "ci95": [0.8882, 0.9785]},
+        "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       },
+       "explicit_1d": {
+        "exact": {"count": 76, "n": 100, "ci95": [0.6677, 0.8331]},
+        "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       },
+       "harmonic_oscillator": {
+        "exact": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       },
+       "implicit_2d": {"exact": {"count": 70, "n": 100, "ci95": [0.6042, 0.7811]}, "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}, "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}},
+       "nonlinear_pendulum": {
+        "exact": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       },
+       "symbolic_diff": {
+        "exact": {"count": 44, "n": 100, "ci95": [0.3467, 0.5377]},
+        "skeleton": {"count": 74, "n": 100, "ci95": [0.6463, 0.816]},
+        "recovered": {"count": 74, "n": 100, "ci95": [0.6463, 0.816]},
         "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
        }
       }
@@ -1819,6 +2329,49 @@
        }
       }
      },
+     "nearest_of_all": {
+      "overall": {
+       "exact": {"count": 0, "n": 625, "ci95": [0.0, 0.0061]},
+       "skeleton": {"count": 562, "n": 625, "ci95": [0.8731, 0.9204]},
+       "recovered": {"count": 522, "n": 600, "ci95": [0.8407, 0.8946]},
+       "law_agrees": {"count": 468, "n": 500, "ci95": [0.911, 0.9543]}
+      },
+      "by_type": {
+       "anharmonic_oscillator": {
+        "exact": {"count": 0, "n": 100, "ci95": [0.0, 0.037]},
+        "skeleton": {"count": 98, "n": 100, "ci95": [0.93, 0.9945]},
+        "recovered": {"count": 98, "n": 100, "ci95": [0.93, 0.9945]},
+        "law_agrees": {"count": 98, "n": 100, "ci95": [0.93, 0.9945]}
+       },
+       "explicit_1d": {
+        "exact": {"count": 0, "n": 100, "ci95": [0.0, 0.037]},
+        "skeleton": {"count": 86, "n": 100, "ci95": [0.7786, 0.9147]},
+        "recovered": {"count": 79, "n": 100, "ci95": [0.7002, 0.8583]},
+        "law_agrees": {"count": 83, "n": 100, "ci95": [0.7445, 0.8911]}
+       },
+       "harmonic_oscillator": {
+        "exact": {"count": 0, "n": 100, "ci95": [0.0, 0.037]},
+        "skeleton": {"count": 91, "n": 100, "ci95": [0.8377, 0.9519]},
+        "recovered": {"count": 91, "n": 100, "ci95": [0.8377, 0.9519]},
+        "law_agrees": {"count": 96, "n": 100, "ci95": [0.9016, 0.9843]}
+       },
+       "implicit_2d": {"exact": {"count": 0, "n": 100, "ci95": [0.0, 0.037]}, "skeleton": {"count": 92, "n": 100, "ci95": [0.85, 0.9589]}, "recovered": {"count": 84, "n": 100, "ci95": [0.7558, 0.899]}},
+       "nonlinear_pendulum": {
+        "exact": {"count": 0, "n": 100, "ci95": [0.0, 0.037]},
+        "skeleton": {"count": 88, "n": 100, "ci95": [0.8019, 0.93]},
+        "recovered": {"count": 88, "n": 100, "ci95": [0.8019, 0.93]},
+        "law_agrees": {"count": 93, "n": 100, "ci95": [0.8625, 0.9657]}
+       },
+       "pde_heat": {"exact": {"count": 0, "n": 8, "ci95": [0.0, 0.3244]}, "skeleton": {"count": 8, "n": 8, "ci95": [0.6756, 1.0]}},
+       "pde_wave": {"exact": {"count": 0, "n": 17, "ci95": [0.0, 0.1843]}, "skeleton": {"count": 17, "n": 17, "ci95": [0.8157, 1.0]}},
+       "symbolic_diff": {
+        "exact": {"count": 0, "n": 100, "ci95": [0.0, 0.037]},
+        "skeleton": {"count": 82, "n": 100, "ci95": [0.7333, 0.883]},
+        "recovered": {"count": 82, "n": 100, "ci95": [0.7333, 0.883]},
+        "law_agrees": {"count": 98, "n": 100, "ci95": [0.93, 0.9945]}
+       }
+      }
+     },
      "sparse_regression": {
       "overall": {
        "exact": {"count": 295, "n": 300, "ci95": [0.9616, 0.9929]},
@@ -2005,6 +2558,76 @@
         "exact": {"count": 60, "n": 100, "ci95": [0.502, 0.6906]},
         "skeleton": {"count": 98, "n": 100, "ci95": [0.93, 0.9945]},
         "recovered": {"count": 98, "n": 100, "ci95": [0.93, 0.9945]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       }
+      }
+     },
+     "closed_list_constants": {
+      "overall": {
+       "exact": {"count": 440, "n": 500, "ci95": [0.8486, 0.9056]},
+       "skeleton": {"count": 495, "n": 500, "ci95": [0.9768, 0.9957]},
+       "recovered": {"count": 495, "n": 500, "ci95": [0.9768, 0.9957]},
+       "law_agrees": {"count": 400, "n": 400, "ci95": [0.9905, 1.0]}
+      },
+      "by_type": {
+       "explicit_1d": {
+        "exact": {"count": 80, "n": 100, "ci95": [0.7112, 0.8666]},
+        "skeleton": {"count": 98, "n": 100, "ci95": [0.93, 0.9945]},
+        "recovered": {"count": 98, "n": 100, "ci95": [0.93, 0.9945]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       },
+       "harmonic_oscillator": {
+        "exact": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       },
+       "implicit_2d": {"exact": {"count": 99, "n": 100, "ci95": [0.9455, 0.9982]}, "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}, "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}},
+       "nonlinear_pendulum": {
+        "exact": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       },
+       "symbolic_diff": {
+        "exact": {"count": 61, "n": 100, "ci95": [0.512, 0.6998]},
+        "skeleton": {"count": 97, "n": 100, "ci95": [0.9155, 0.9897]},
+        "recovered": {"count": 97, "n": 100, "ci95": [0.9155, 0.9897]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       }
+      }
+     },
+     "closed_list_network_rule": {
+      "overall": {
+       "exact": {"count": 439, "n": 500, "ci95": [0.8464, 0.9038]},
+       "skeleton": {"count": 492, "n": 500, "ci95": [0.9687, 0.9919]},
+       "recovered": {"count": 492, "n": 500, "ci95": [0.9687, 0.9919]},
+       "law_agrees": {"count": 400, "n": 400, "ci95": [0.9905, 1.0]}
+      },
+      "by_type": {
+       "explicit_1d": {
+        "exact": {"count": 80, "n": 100, "ci95": [0.7112, 0.8666]},
+        "skeleton": {"count": 98, "n": 100, "ci95": [0.93, 0.9945]},
+        "recovered": {"count": 98, "n": 100, "ci95": [0.93, 0.9945]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       },
+       "harmonic_oscillator": {
+        "exact": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       },
+       "implicit_2d": {"exact": {"count": 99, "n": 100, "ci95": [0.9455, 0.9982]}, "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}, "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}},
+       "nonlinear_pendulum": {
+        "exact": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       },
+       "symbolic_diff": {
+        "exact": {"count": 60, "n": 100, "ci95": [0.502, 0.6906]},
+        "skeleton": {"count": 94, "n": 100, "ci95": [0.8752, 0.9722]},
+        "recovered": {"count": 94, "n": 100, "ci95": [0.8752, 0.9722]},
         "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
        }
       }
@@ -2263,6 +2886,44 @@
        }
       }
      },
+     "nearest_of_all": {
+      "overall": {
+       "exact": {"count": 164, "n": 800, "ci95": [0.1785, 0.2344]},
+       "skeleton": {"count": 750, "n": 800, "ci95": [0.9185, 0.9523]},
+       "recovered": {"count": 440, "n": 500, "ci95": [0.8486, 0.9056]},
+       "law_agrees": {"count": 371, "n": 400, "ci95": [0.8978, 0.949]}
+      },
+      "by_type": {
+       "explicit_1d": {
+        "exact": {"count": 60, "n": 100, "ci95": [0.502, 0.6906]},
+        "skeleton": {"count": 94, "n": 100, "ci95": [0.8752, 0.9722]},
+        "recovered": {"count": 94, "n": 100, "ci95": [0.8752, 0.9722]},
+        "law_agrees": {"count": 95, "n": 100, "ci95": [0.8882, 0.9785]}
+       },
+       "harmonic_oscillator": {
+        "exact": {"count": 2, "n": 100, "ci95": [0.0055, 0.07]},
+        "skeleton": {"count": 79, "n": 100, "ci95": [0.7002, 0.8583]},
+        "recovered": {"count": 79, "n": 100, "ci95": [0.7002, 0.8583]},
+        "law_agrees": {"count": 88, "n": 100, "ci95": [0.8019, 0.93]}
+       },
+       "implicit_2d": {"exact": {"count": 9, "n": 100, "ci95": [0.0481, 0.1623]}, "skeleton": {"count": 95, "n": 100, "ci95": [0.8882, 0.9785]}, "recovered": {"count": 85, "n": 100, "ci95": [0.7672, 0.9069]}},
+       "nonlinear_pendulum": {
+        "exact": {"count": 0, "n": 100, "ci95": [0.0, 0.037]},
+        "skeleton": {"count": 89, "n": 100, "ci95": [0.8137, 0.9375]},
+        "recovered": {"count": 89, "n": 100, "ci95": [0.8137, 0.9375]},
+        "law_agrees": {"count": 95, "n": 100, "ci95": [0.8882, 0.9785]}
+       },
+       "pde_burgers": {"exact": {"count": 1, "n": 100, "ci95": [0.0018, 0.0545]}, "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}},
+       "pde_heat": {"exact": {"count": 1, "n": 100, "ci95": [0.0018, 0.0545]}, "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}},
+       "pde_wave": {"exact": {"count": 0, "n": 100, "ci95": [0.0, 0.037]}, "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}},
+       "symbolic_diff": {
+        "exact": {"count": 91, "n": 100, "ci95": [0.8377, 0.9519]},
+        "skeleton": {"count": 93, "n": 100, "ci95": [0.8625, 0.9657]},
+        "recovered": {"count": 93, "n": 100, "ci95": [0.8625, 0.9657]},
+        "law_agrees": {"count": 93, "n": 100, "ci95": [0.8625, 0.9657]}
+       }
+      }
+     },
      "sparse_regression": {
       "overall": {
        "exact": {"count": 200, "n": 200, "ci95": [0.9812, 1.0]},
@@ -2413,6 +3074,28 @@
         "symbolic_diff": {"n": 100, "both": 71, "only_method": 14, "only_other": 7, "neither": 8, "mcnemar_p": 0.189}
        }
       },
+      "closed_list_network_rule": {
+       "overall": {"n": 600, "both": 562, "only_method": 18, "only_other": 12, "neither": 8, "mcnemar_p": 0.362},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "explicit_1d": {"n": 100, "both": 96, "only_method": 0, "only_other": 4, "neither": 0, "mcnemar_p": 0.125},
+        "harmonic_oscillator": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 99, "only_method": 0, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
+        "nonlinear_pendulum": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 100, "both": 67, "only_method": 18, "only_other": 7, "neither": 8, "mcnemar_p": 0.0433}
+       }
+      },
+      "closed_list_constants": {
+       "overall": {"n": 600, "both": 574, "only_method": 6, "only_other": 20, "neither": 0, "mcnemar_p": 0.00936},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "explicit_1d": {"n": 100, "both": 95, "only_method": 1, "only_other": 4, "neither": 0, "mcnemar_p": 0.375},
+        "harmonic_oscillator": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 99, "only_method": 0, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
+        "nonlinear_pendulum": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 100, "both": 80, "only_method": 5, "only_other": 15, "neither": 0, "mcnemar_p": 0.0414}
+       }
+      },
       "nearest_neighbour": {
        "overall": {"n": 600, "both": 462, "only_method": 118, "only_other": 3, "neither": 17, "mcnemar_p": 2.22e-31},
        "by_type": {
@@ -2422,6 +3105,17 @@
         "implicit_2d": {"n": 100, "both": 77, "only_method": 22, "only_other": 0, "neither": 1, "mcnemar_p": 4.77e-07},
         "nonlinear_pendulum": {"n": 100, "both": 75, "only_method": 25, "only_other": 0, "neither": 0, "mcnemar_p": 5.96e-08},
         "symbolic_diff": {"n": 100, "both": 74, "only_method": 11, "only_other": 2, "neither": 13, "mcnemar_p": 0.0225}
+       }
+      },
+      "nearest_of_all": {
+       "overall": {"n": 600, "both": 516, "only_method": 64, "only_other": 6, "neither": 14, "mcnemar_p": 2.44e-13},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 100, "both": 98, "only_method": 2, "only_other": 0, "neither": 0, "mcnemar_p": 0.5},
+        "explicit_1d": {"n": 100, "both": 79, "only_method": 17, "only_other": 0, "neither": 4, "mcnemar_p": 1.53e-05},
+        "harmonic_oscillator": {"n": 100, "both": 91, "only_method": 9, "only_other": 0, "neither": 0, "mcnemar_p": 0.00391},
+        "implicit_2d": {"n": 100, "both": 84, "only_method": 15, "only_other": 0, "neither": 1, "mcnemar_p": 6.1e-05},
+        "nonlinear_pendulum": {"n": 100, "both": 88, "only_method": 12, "only_other": 0, "neither": 0, "mcnemar_p": 0.000488},
+        "symbolic_diff": {"n": 100, "both": 76, "only_method": 9, "only_other": 6, "neither": 9, "mcnemar_p": 0.607}
        }
       }
      },
@@ -2448,6 +3142,28 @@
         "symbolic_diff": {"n": 100, "both": 72, "only_method": 14, "only_other": 6, "neither": 8, "mcnemar_p": 0.115}
        }
       },
+      "closed_list_network_rule": {
+       "overall": {"n": 600, "both": 567, "only_method": 18, "only_other": 7, "neither": 8, "mcnemar_p": 0.0433},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "explicit_1d": {"n": 100, "both": 99, "only_method": 0, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
+        "harmonic_oscillator": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "nonlinear_pendulum": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 100, "both": 68, "only_method": 18, "only_other": 6, "neither": 8, "mcnemar_p": 0.0227}
+       }
+      },
+      "closed_list_constants": {
+       "overall": {"n": 600, "both": 579, "only_method": 6, "only_other": 15, "neither": 0, "mcnemar_p": 0.0784},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "explicit_1d": {"n": 100, "both": 98, "only_method": 1, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
+        "harmonic_oscillator": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "nonlinear_pendulum": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 100, "both": 81, "only_method": 5, "only_other": 14, "neither": 0, "mcnemar_p": 0.0636}
+       }
+      },
       "nearest_neighbour": {
        "overall": {"n": 600, "both": 462, "only_method": 123, "only_other": 3, "neither": 12, "mcnemar_p": 7.84e-33},
        "by_type": {
@@ -2457,6 +3173,17 @@
         "implicit_2d": {"n": 100, "both": 77, "only_method": 23, "only_other": 0, "neither": 0, "mcnemar_p": 2.38e-07},
         "nonlinear_pendulum": {"n": 100, "both": 75, "only_method": 25, "only_other": 0, "neither": 0, "mcnemar_p": 5.96e-08},
         "symbolic_diff": {"n": 100, "both": 73, "only_method": 13, "only_other": 3, "neither": 11, "mcnemar_p": 0.0213}
+       }
+      },
+      "nearest_of_all": {
+       "overall": {"n": 600, "both": 516, "only_method": 69, "only_other": 6, "neither": 9, "mcnemar_p": 1.16e-14},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 100, "both": 98, "only_method": 2, "only_other": 0, "neither": 0, "mcnemar_p": 0.5},
+        "explicit_1d": {"n": 100, "both": 79, "only_method": 20, "only_other": 0, "neither": 1, "mcnemar_p": 1.91e-06},
+        "harmonic_oscillator": {"n": 100, "both": 91, "only_method": 9, "only_other": 0, "neither": 0, "mcnemar_p": 0.00391},
+        "implicit_2d": {"n": 100, "both": 84, "only_method": 16, "only_other": 0, "neither": 0, "mcnemar_p": 3.05e-05},
+        "nonlinear_pendulum": {"n": 100, "both": 88, "only_method": 12, "only_other": 0, "neither": 0, "mcnemar_p": 0.000488},
+        "symbolic_diff": {"n": 100, "both": 76, "only_method": 10, "only_other": 6, "neither": 8, "mcnemar_p": 0.454}
        }
       }
      }
@@ -2483,6 +3210,26 @@
         "symbolic_diff": {"n": 100, "both": 94, "only_method": 2, "only_other": 4, "neither": 0, "mcnemar_p": 0.688}
        }
       },
+      "closed_list_network_rule": {
+       "overall": {"n": 500, "both": 480, "only_method": 8, "only_other": 12, "neither": 0, "mcnemar_p": 0.503},
+       "by_type": {
+        "explicit_1d": {"n": 100, "both": 92, "only_method": 2, "only_other": 6, "neither": 0, "mcnemar_p": 0.289},
+        "harmonic_oscillator": {"n": 100, "both": 99, "only_method": 0, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "nonlinear_pendulum": {"n": 100, "both": 99, "only_method": 0, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 100, "both": 90, "only_method": 6, "only_other": 4, "neither": 0, "mcnemar_p": 0.754}
+       }
+      },
+      "closed_list_constants": {
+       "overall": {"n": 500, "both": 484, "only_method": 4, "only_other": 11, "neither": 1, "mcnemar_p": 0.118},
+       "by_type": {
+        "explicit_1d": {"n": 100, "both": 93, "only_method": 1, "only_other": 5, "neither": 1, "mcnemar_p": 0.219},
+        "harmonic_oscillator": {"n": 100, "both": 99, "only_method": 0, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "nonlinear_pendulum": {"n": 100, "both": 99, "only_method": 0, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 100, "both": 93, "only_method": 3, "only_other": 4, "neither": 0, "mcnemar_p": 1.0}
+       }
+      },
       "nearest_neighbour": {
        "overall": {"n": 500, "both": 408, "only_method": 80, "only_other": 0, "neither": 12, "mcnemar_p": 1.65e-24},
        "by_type": {
@@ -2491,6 +3238,16 @@
         "implicit_2d": {"n": 100, "both": 84, "only_method": 16, "only_other": 0, "neither": 0, "mcnemar_p": 3.05e-05},
         "nonlinear_pendulum": {"n": 100, "both": 83, "only_method": 16, "only_other": 0, "neither": 1, "mcnemar_p": 3.05e-05},
         "symbolic_diff": {"n": 100, "both": 88, "only_method": 8, "only_other": 0, "neither": 4, "mcnemar_p": 0.00781}
+       }
+      },
+      "nearest_of_all": {
+       "overall": {"n": 500, "both": 437, "only_method": 51, "only_other": 3, "neither": 9, "mcnemar_p": 2.92e-12},
+       "by_type": {
+        "explicit_1d": {"n": 100, "both": 92, "only_method": 2, "only_other": 2, "neither": 4, "mcnemar_p": 1.0},
+        "harmonic_oscillator": {"n": 100, "both": 79, "only_method": 20, "only_other": 0, "neither": 1, "mcnemar_p": 1.91e-06},
+        "implicit_2d": {"n": 100, "both": 85, "only_method": 15, "only_other": 0, "neither": 0, "mcnemar_p": 6.1e-05},
+        "nonlinear_pendulum": {"n": 100, "both": 89, "only_method": 10, "only_other": 0, "neither": 1, "mcnemar_p": 0.00195},
+        "symbolic_diff": {"n": 100, "both": 92, "only_method": 4, "only_other": 1, "neither": 3, "mcnemar_p": 0.375}
        }
       }
      },
@@ -2515,6 +3272,26 @@
         "symbolic_diff": {"n": 100, "both": 98, "only_method": 2, "only_other": 0, "neither": 0, "mcnemar_p": 0.5}
        }
       },
+      "closed_list_network_rule": {
+       "overall": {"n": 500, "both": 492, "only_method": 6, "only_other": 0, "neither": 2, "mcnemar_p": 0.0312},
+       "by_type": {
+        "explicit_1d": {"n": 100, "both": 98, "only_method": 0, "only_other": 0, "neither": 2, "mcnemar_p": 1.0},
+        "harmonic_oscillator": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "nonlinear_pendulum": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 100, "both": 94, "only_method": 6, "only_other": 0, "neither": 0, "mcnemar_p": 0.0312}
+       }
+      },
+      "closed_list_constants": {
+       "overall": {"n": 500, "both": 493, "only_method": 5, "only_other": 2, "neither": 0, "mcnemar_p": 0.453},
+       "by_type": {
+        "explicit_1d": {"n": 100, "both": 96, "only_method": 2, "only_other": 2, "neither": 0, "mcnemar_p": 1.0},
+        "harmonic_oscillator": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "nonlinear_pendulum": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 100, "both": 97, "only_method": 3, "only_other": 0, "neither": 0, "mcnemar_p": 0.25}
+       }
+      },
       "nearest_neighbour": {
        "overall": {"n": 500, "both": 407, "only_method": 91, "only_other": 1, "neither": 1, "mcnemar_p": 3.76e-26},
        "by_type": {
@@ -2523,6 +3300,72 @@
         "implicit_2d": {"n": 100, "both": 84, "only_method": 16, "only_other": 0, "neither": 0, "mcnemar_p": 3.05e-05},
         "nonlinear_pendulum": {"n": 100, "both": 83, "only_method": 17, "only_other": 0, "neither": 0, "mcnemar_p": 1.53e-05},
         "symbolic_diff": {"n": 100, "both": 88, "only_method": 12, "only_other": 0, "neither": 0, "mcnemar_p": 0.000488}
+       }
+      },
+      "nearest_of_all": {
+       "overall": {"n": 500, "both": 439, "only_method": 59, "only_other": 1, "neither": 1, "mcnemar_p": 1.06e-16},
+       "by_type": {
+        "explicit_1d": {"n": 100, "both": 93, "only_method": 5, "only_other": 1, "neither": 1, "mcnemar_p": 0.219},
+        "harmonic_oscillator": {"n": 100, "both": 79, "only_method": 21, "only_other": 0, "neither": 0, "mcnemar_p": 9.54e-07},
+        "implicit_2d": {"n": 100, "both": 85, "only_method": 15, "only_other": 0, "neither": 0, "mcnemar_p": 6.1e-05},
+        "nonlinear_pendulum": {"n": 100, "both": 89, "only_method": 11, "only_other": 0, "neither": 0, "mcnemar_p": 0.000977},
+        "symbolic_diff": {"n": 100, "both": 93, "only_method": 7, "only_other": 0, "neither": 0, "mcnemar_p": 0.0156}
+       }
+      }
+     }
+    }
+   },
+   "pairs_same_law": {
+    "target_not_in_training": {
+     "model": {
+      "closed_list": {
+       "overall": {"n": 600, "both": 596, "only_method": 0, "only_other": 4, "neither": 0, "mcnemar_p": 0.125},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "explicit_1d": {"n": 100, "both": 98, "only_method": 0, "only_other": 2, "neither": 0, "mcnemar_p": 0.5},
+        "harmonic_oscillator": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 99, "only_method": 0, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
+        "nonlinear_pendulum": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 100, "both": 99, "only_method": 0, "only_other": 1, "neither": 0, "mcnemar_p": 1.0}
+       }
+      }
+     },
+     "model_selected": {
+      "closed_list": {
+       "overall": {"n": 600, "both": 600, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "explicit_1d": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "harmonic_oscillator": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "nonlinear_pendulum": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0}
+       }
+      }
+     }
+    },
+    "target_in_training": {
+     "model": {
+      "closed_list": {
+       "overall": {"n": 500, "both": 489, "only_method": 0, "only_other": 11, "neither": 0, "mcnemar_p": 0.000977},
+       "by_type": {
+        "explicit_1d": {"n": 100, "both": 94, "only_method": 0, "only_other": 6, "neither": 0, "mcnemar_p": 0.0312},
+        "harmonic_oscillator": {"n": 100, "both": 99, "only_method": 0, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "nonlinear_pendulum": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 100, "both": 96, "only_method": 0, "only_other": 4, "neither": 0, "mcnemar_p": 0.125}
+       }
+      }
+     },
+     "model_selected": {
+      "closed_list": {
+       "overall": {"n": 500, "both": 500, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+       "by_type": {
+        "explicit_1d": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "harmonic_oscillator": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "nonlinear_pendulum": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0}
        }
       }
      }
@@ -2665,6 +3508,18 @@
       "n": 16,
       "ci95": [0.231, 0.6682],
       "ids": ["imp_02_bernoulli_lemniscate", "imp_03_ellipse", "imp_04_hyperbola", "imp_07_trig_contour", "imp_08_hyperbolic_sine_web", "phys_01_kinetic_energy", "phys_08_hooke_anharmonic"]
+     },
+     "closed_list_network_rule": {
+      "count": 7,
+      "n": 16,
+      "ci95": [0.231, 0.6682],
+      "ids": ["imp_02_bernoulli_lemniscate", "imp_03_ellipse", "imp_04_hyperbola", "imp_07_trig_contour", "imp_08_hyperbolic_sine_web", "phys_01_kinetic_energy", "phys_08_hooke_anharmonic"]
+     },
+     "closed_list_constants": {
+      "count": 7,
+      "n": 16,
+      "ci95": [0.231, 0.6682],
+      "ids": ["imp_02_bernoulli_lemniscate", "imp_03_ellipse", "imp_04_hyperbola", "imp_07_trig_contour", "imp_08_hyperbolic_sine_web", "phys_01_kinetic_energy", "phys_08_hooke_anharmonic"]
      }
     }
    },
@@ -2799,16 +3654,16 @@
      {"task": "<TASK:SKETCH_2D>", "sample_type": "explicit_1d", "skeleton": "C*x^2", "training_records": 19},
      {"task": "<TASK:SKETCH_2D>", "sample_type": "explicit_1d", "skeleton": "C*x^2+C", "training_records": 207}
     ],
-    "seconds_per_record": {"mean": 0.846, "max": 2.038},
+    "seconds_per_record": {"mean": 0.965, "max": 3.274},
     "same_records_as_the_network": {"records": 1425, "ids_equal": true, "truths_equal": true, "baseline_rows_compared": 2850, "baseline_rows_different": 0},
-    "finished_at_utc": "2026-12-27T17:59:42.481664+00:00",
+    "finished_at_utc": "2026-12-27T18:55:00.529130+00:00",
     "tuning": {"generator_seed": 20261227, "records_per_type": 100}
    },
    "sha256": {
     "report": "a61508deab36c1348196a2db189d92e826a9696e92e066fa660b7d4afc34b1bd",
     "rows": "4eab37fbc75d853e26c899e6db069c68141bcf324f2c232cae819ce70d96ed00",
-    "closed_list": "1d69b128d2f5a65d4f55a5221e57969e8a4eee2f2220c2d3f167c427856059a0",
-    "closed_list_rows": "d34acaf9c0ec49603a5f0f0cfba20dcf27048721899c3e296a24039498206f55",
+    "closed_list": "1b0a833c17102a9a51b17929f4ff1c75f127f24205f0c2055bfac27283fe45ac",
+    "closed_list_rows": "4a8fac0c688dfc1a109647cf61ab0ea37f8ad85bc58677c496d6d9717666bedb",
     "closed_list_tuning": "a45a25825c8811a1e9a9c1b907ca5a8efb89f18023fe67b14395fbd97dba5641"
    }
   },
@@ -2852,6 +3707,88 @@
         "exact": {"count": 55, "n": 100, "ci95": [0.4524, 0.6439]},
         "skeleton": {"count": 87, "n": 100, "ci95": [0.7902, 0.9224]},
         "recovered": {"count": 87, "n": 100, "ci95": [0.7902, 0.9224]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       }
+      }
+     },
+     "closed_list_constants": {
+      "overall": {
+       "exact": {"count": 503, "n": 600, "ci95": [0.8067, 0.8656]},
+       "skeleton": {"count": 595, "n": 600, "ci95": [0.9806, 0.9964]},
+       "recovered": {"count": 595, "n": 600, "ci95": [0.9806, 0.9964]},
+       "law_agrees": {"count": 500, "n": 500, "ci95": [0.9924, 1.0]}
+      },
+      "by_type": {
+       "anharmonic_oscillator": {
+        "exact": {"count": 96, "n": 100, "ci95": [0.9016, 0.9843]},
+        "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       },
+       "explicit_1d": {
+        "exact": {"count": 79, "n": 100, "ci95": [0.7002, 0.8583]},
+        "skeleton": {"count": 98, "n": 100, "ci95": [0.93, 0.9945]},
+        "recovered": {"count": 98, "n": 100, "ci95": [0.93, 0.9945]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       },
+       "harmonic_oscillator": {
+        "exact": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       },
+       "implicit_2d": {"exact": {"count": 63, "n": 100, "ci95": [0.5322, 0.7182]}, "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}, "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}},
+       "nonlinear_pendulum": {
+        "exact": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       },
+       "symbolic_diff": {
+        "exact": {"count": 65, "n": 100, "ci95": [0.5525, 0.7364]},
+        "skeleton": {"count": 97, "n": 100, "ci95": [0.9155, 0.9897]},
+        "recovered": {"count": 97, "n": 100, "ci95": [0.9155, 0.9897]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       }
+      }
+     },
+     "closed_list_network_rule": {
+      "overall": {
+       "exact": {"count": 494, "n": 600, "ci95": [0.7908, 0.8518]},
+       "skeleton": {"count": 582, "n": 600, "ci95": [0.9531, 0.9809]},
+       "recovered": {"count": 582, "n": 600, "ci95": [0.9531, 0.9809]},
+       "law_agrees": {"count": 500, "n": 500, "ci95": [0.9924, 1.0]}
+      },
+      "by_type": {
+       "anharmonic_oscillator": {
+        "exact": {"count": 96, "n": 100, "ci95": [0.9016, 0.9843]},
+        "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       },
+       "explicit_1d": {
+        "exact": {"count": 80, "n": 100, "ci95": [0.7112, 0.8666]},
+        "skeleton": {"count": 99, "n": 100, "ci95": [0.9455, 0.9982]},
+        "recovered": {"count": 99, "n": 100, "ci95": [0.9455, 0.9982]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       },
+       "harmonic_oscillator": {
+        "exact": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       },
+       "implicit_2d": {"exact": {"count": 63, "n": 100, "ci95": [0.5322, 0.7182]}, "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}, "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}},
+       "nonlinear_pendulum": {
+        "exact": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       },
+       "symbolic_diff": {
+        "exact": {"count": 55, "n": 100, "ci95": [0.4524, 0.6439]},
+        "skeleton": {"count": 83, "n": 100, "ci95": [0.7445, 0.8911]},
+        "recovered": {"count": 83, "n": 100, "ci95": [0.7445, 0.8911]},
         "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
        }
       }
@@ -3146,6 +4083,48 @@
        }
       }
      },
+     "nearest_of_all": {
+      "overall": {
+       "exact": {"count": 0, "n": 602, "ci95": [0.0, 0.0063]},
+       "skeleton": {"count": 548, "n": 602, "ci95": [0.8848, 0.9306]},
+       "recovered": {"count": 536, "n": 600, "ci95": [0.8661, 0.9156]},
+       "law_agrees": {"count": 469, "n": 500, "ci95": [0.9133, 0.956]}
+      },
+      "by_type": {
+       "anharmonic_oscillator": {
+        "exact": {"count": 0, "n": 100, "ci95": [0.0, 0.037]},
+        "skeleton": {"count": 96, "n": 100, "ci95": [0.9016, 0.9843]},
+        "recovered": {"count": 96, "n": 100, "ci95": [0.9016, 0.9843]},
+        "law_agrees": {"count": 96, "n": 100, "ci95": [0.9016, 0.9843]}
+       },
+       "explicit_1d": {
+        "exact": {"count": 0, "n": 100, "ci95": [0.0, 0.037]},
+        "skeleton": {"count": 95, "n": 100, "ci95": [0.8882, 0.9785]},
+        "recovered": {"count": 89, "n": 100, "ci95": [0.8137, 0.9375]},
+        "law_agrees": {"count": 92, "n": 100, "ci95": [0.85, 0.9589]}
+       },
+       "harmonic_oscillator": {
+        "exact": {"count": 0, "n": 100, "ci95": [0.0, 0.037]},
+        "skeleton": {"count": 87, "n": 100, "ci95": [0.7902, 0.9224]},
+        "recovered": {"count": 87, "n": 100, "ci95": [0.7902, 0.9224]},
+        "law_agrees": {"count": 89, "n": 100, "ci95": [0.8137, 0.9375]}
+       },
+       "implicit_2d": {"exact": {"count": 0, "n": 100, "ci95": [0.0, 0.037]}, "skeleton": {"count": 96, "n": 100, "ci95": [0.9016, 0.9843]}, "recovered": {"count": 92, "n": 100, "ci95": [0.85, 0.9589]}},
+       "nonlinear_pendulum": {
+        "exact": {"count": 0, "n": 100, "ci95": [0.0, 0.037]},
+        "skeleton": {"count": 86, "n": 100, "ci95": [0.7786, 0.9147]},
+        "recovered": {"count": 86, "n": 100, "ci95": [0.7786, 0.9147]},
+        "law_agrees": {"count": 92, "n": 100, "ci95": [0.85, 0.9589]}
+       },
+       "pde_wave": {"exact": {"count": 0, "n": 2, "ci95": [0.0, 0.6576]}, "skeleton": {"count": 2, "n": 2, "ci95": [0.3424, 1.0]}},
+       "symbolic_diff": {
+        "exact": {"count": 0, "n": 100, "ci95": [0.0, 0.037]},
+        "skeleton": {"count": 86, "n": 100, "ci95": [0.7786, 0.9147]},
+        "recovered": {"count": 86, "n": 100, "ci95": [0.7786, 0.9147]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       }
+      }
+     },
      "sparse_regression": {
       "overall": {
        "exact": {"count": 296, "n": 300, "ci95": [0.9662, 0.9948]},
@@ -3338,6 +4317,88 @@
         "exact": {"count": 46, "n": 100, "ci95": [0.3656, 0.5574]},
         "skeleton": {"count": 93, "n": 100, "ci95": [0.8625, 0.9657]},
         "recovered": {"count": 93, "n": 100, "ci95": [0.8625, 0.9657]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       }
+      }
+     },
+     "closed_list_constants": {
+      "overall": {
+       "exact": {"count": 423, "n": 503, "ci95": [0.8064, 0.8703]},
+       "skeleton": {"count": 498, "n": 503, "ci95": [0.9769, 0.9957]},
+       "recovered": {"count": 498, "n": 503, "ci95": [0.9769, 0.9957]},
+       "law_agrees": {"count": 403, "n": 403, "ci95": [0.9906, 1.0]}
+      },
+      "by_type": {
+       "anharmonic_oscillator": {
+        "exact": {"count": 3, "n": 3, "ci95": [0.4385, 1.0]},
+        "skeleton": {"count": 3, "n": 3, "ci95": [0.4385, 1.0]},
+        "recovered": {"count": 3, "n": 3, "ci95": [0.4385, 1.0]},
+        "law_agrees": {"count": 3, "n": 3, "ci95": [0.4385, 1.0]}
+       },
+       "explicit_1d": {
+        "exact": {"count": 74, "n": 100, "ci95": [0.6463, 0.816]},
+        "skeleton": {"count": 99, "n": 100, "ci95": [0.9455, 0.9982]},
+        "recovered": {"count": 99, "n": 100, "ci95": [0.9455, 0.9982]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       },
+       "harmonic_oscillator": {
+        "exact": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       },
+       "implicit_2d": {"exact": {"count": 99, "n": 100, "ci95": [0.9455, 0.9982]}, "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}, "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}},
+       "nonlinear_pendulum": {
+        "exact": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       },
+       "symbolic_diff": {
+        "exact": {"count": 47, "n": 100, "ci95": [0.3751, 0.5671]},
+        "skeleton": {"count": 96, "n": 100, "ci95": [0.9016, 0.9843]},
+        "recovered": {"count": 96, "n": 100, "ci95": [0.9016, 0.9843]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       }
+      }
+     },
+     "closed_list_network_rule": {
+      "overall": {
+       "exact": {"count": 423, "n": 503, "ci95": [0.8064, 0.8703]},
+       "skeleton": {"count": 491, "n": 503, "ci95": [0.9588, 0.9863]},
+       "recovered": {"count": 491, "n": 503, "ci95": [0.9588, 0.9863]},
+       "law_agrees": {"count": 403, "n": 403, "ci95": [0.9906, 1.0]}
+      },
+      "by_type": {
+       "anharmonic_oscillator": {
+        "exact": {"count": 3, "n": 3, "ci95": [0.4385, 1.0]},
+        "skeleton": {"count": 3, "n": 3, "ci95": [0.4385, 1.0]},
+        "recovered": {"count": 3, "n": 3, "ci95": [0.4385, 1.0]},
+        "law_agrees": {"count": 3, "n": 3, "ci95": [0.4385, 1.0]}
+       },
+       "explicit_1d": {
+        "exact": {"count": 75, "n": 100, "ci95": [0.657, 0.8245]},
+        "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       },
+       "harmonic_oscillator": {
+        "exact": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       },
+       "implicit_2d": {"exact": {"count": 99, "n": 100, "ci95": [0.9455, 0.9982]}, "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}, "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}},
+       "nonlinear_pendulum": {
+        "exact": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       },
+       "symbolic_diff": {
+        "exact": {"count": 46, "n": 100, "ci95": [0.3656, 0.5574]},
+        "skeleton": {"count": 88, "n": 100, "ci95": [0.8019, 0.93]},
+        "recovered": {"count": 88, "n": 100, "ci95": [0.8019, 0.93]},
         "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
        }
       }
@@ -3638,6 +4699,50 @@
        }
       }
      },
+     "nearest_of_all": {
+      "overall": {
+       "exact": {"count": 213, "n": 803, "ci95": [0.2359, 0.2969]},
+       "skeleton": {"count": 777, "n": 803, "ci95": [0.953, 0.9778]},
+       "recovered": {"count": 467, "n": 503, "ci95": [0.9025, 0.9479]},
+       "law_agrees": {"count": 393, "n": 403, "ci95": [0.9549, 0.9865]}
+      },
+      "by_type": {
+       "anharmonic_oscillator": {
+        "exact": {"count": 0, "n": 3, "ci95": [0.0, 0.5615]},
+        "skeleton": {"count": 3, "n": 3, "ci95": [0.4385, 1.0]},
+        "recovered": {"count": 3, "n": 3, "ci95": [0.4385, 1.0]},
+        "law_agrees": {"count": 3, "n": 3, "ci95": [0.4385, 1.0]}
+       },
+       "explicit_1d": {
+        "exact": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       },
+       "harmonic_oscillator": {
+        "exact": {"count": 3, "n": 100, "ci95": [0.0103, 0.0845]},
+        "skeleton": {"count": 88, "n": 100, "ci95": [0.8019, 0.93]},
+        "recovered": {"count": 88, "n": 100, "ci95": [0.8019, 0.93]},
+        "law_agrees": {"count": 93, "n": 100, "ci95": [0.8625, 0.9657]}
+       },
+       "implicit_2d": {"exact": {"count": 10, "n": 100, "ci95": [0.0552, 0.1744]}, "skeleton": {"count": 95, "n": 100, "ci95": [0.8882, 0.9785]}, "recovered": {"count": 85, "n": 100, "ci95": [0.7672, 0.9069]}},
+       "nonlinear_pendulum": {
+        "exact": {"count": 1, "n": 100, "ci95": [0.0018, 0.0545]},
+        "skeleton": {"count": 91, "n": 100, "ci95": [0.8377, 0.9519]},
+        "recovered": {"count": 91, "n": 100, "ci95": [0.8377, 0.9519]},
+        "law_agrees": {"count": 97, "n": 100, "ci95": [0.9155, 0.9897]}
+       },
+       "pde_burgers": {"exact": {"count": 1, "n": 100, "ci95": [0.0018, 0.0545]}, "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}},
+       "pde_heat": {"exact": {"count": 0, "n": 100, "ci95": [0.0, 0.037]}, "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}},
+       "pde_wave": {"exact": {"count": 1, "n": 100, "ci95": [0.0018, 0.0545]}, "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}},
+       "symbolic_diff": {
+        "exact": {"count": 97, "n": 100, "ci95": [0.9155, 0.9897]},
+        "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       }
+      }
+     },
      "sparse_regression": {
       "overall": {
        "exact": {"count": 203, "n": 203, "ci95": [0.9814, 1.0]},
@@ -3818,6 +4923,28 @@
         "symbolic_diff": {"n": 100, "both": 77, "only_method": 10, "only_other": 10, "neither": 3, "mcnemar_p": 1.0}
        }
       },
+      "closed_list_network_rule": {
+       "overall": {"n": 600, "both": 565, "only_method": 15, "only_other": 17, "neither": 3, "mcnemar_p": 0.86},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 100, "both": 99, "only_method": 0, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
+        "explicit_1d": {"n": 100, "both": 98, "only_method": 1, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
+        "harmonic_oscillator": {"n": 100, "both": 99, "only_method": 0, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 97, "only_method": 0, "only_other": 3, "neither": 0, "mcnemar_p": 0.25},
+        "nonlinear_pendulum": {"n": 100, "both": 99, "only_method": 0, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 100, "both": 73, "only_method": 14, "only_other": 10, "neither": 3, "mcnemar_p": 0.541}
+       }
+      },
+      "closed_list_constants": {
+       "overall": {"n": 600, "both": 575, "only_method": 5, "only_other": 20, "neither": 0, "mcnemar_p": 0.00408},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 100, "both": 99, "only_method": 0, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
+        "explicit_1d": {"n": 100, "both": 97, "only_method": 2, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
+        "harmonic_oscillator": {"n": 100, "both": 99, "only_method": 0, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 97, "only_method": 0, "only_other": 3, "neither": 0, "mcnemar_p": 0.25},
+        "nonlinear_pendulum": {"n": 100, "both": 99, "only_method": 0, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 100, "both": 84, "only_method": 3, "only_other": 13, "neither": 0, "mcnemar_p": 0.0213}
+       }
+      },
       "nearest_neighbour": {
        "overall": {"n": 600, "both": 476, "only_method": 104, "only_other": 7, "neither": 13, "mcnemar_p": 2.8e-23},
        "by_type": {
@@ -3827,6 +4954,17 @@
         "implicit_2d": {"n": 100, "both": 85, "only_method": 12, "only_other": 1, "neither": 2, "mcnemar_p": 0.00342},
         "nonlinear_pendulum": {"n": 100, "both": 77, "only_method": 22, "only_other": 1, "neither": 0, "mcnemar_p": 5.72e-06},
         "symbolic_diff": {"n": 100, "both": 75, "only_method": 12, "only_other": 3, "neither": 10, "mcnemar_p": 0.0352}
+       }
+      },
+      "nearest_of_all": {
+       "overall": {"n": 600, "both": 531, "only_method": 49, "only_other": 5, "neither": 15, "mcnemar_p": 3.89e-10},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 100, "both": 95, "only_method": 4, "only_other": 1, "neither": 0, "mcnemar_p": 0.375},
+        "explicit_1d": {"n": 100, "both": 89, "only_method": 10, "only_other": 0, "neither": 1, "mcnemar_p": 0.00195},
+        "harmonic_oscillator": {"n": 100, "both": 87, "only_method": 12, "only_other": 0, "neither": 1, "mcnemar_p": 0.000488},
+        "implicit_2d": {"n": 100, "both": 91, "only_method": 6, "only_other": 1, "neither": 2, "mcnemar_p": 0.125},
+        "nonlinear_pendulum": {"n": 100, "both": 85, "only_method": 14, "only_other": 1, "neither": 0, "mcnemar_p": 0.000977},
+        "symbolic_diff": {"n": 100, "both": 84, "only_method": 3, "only_other": 2, "neither": 11, "mcnemar_p": 1.0}
        }
       }
      },
@@ -3853,6 +4991,28 @@
         "symbolic_diff": {"n": 100, "both": 77, "only_method": 10, "only_other": 10, "neither": 3, "mcnemar_p": 1.0}
        }
       },
+      "closed_list_network_rule": {
+       "overall": {"n": 600, "both": 571, "only_method": 14, "only_other": 11, "neither": 4, "mcnemar_p": 0.69},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "explicit_1d": {"n": 100, "both": 99, "only_method": 0, "only_other": 0, "neither": 1, "mcnemar_p": 1.0},
+        "harmonic_oscillator": {"n": 100, "both": 99, "only_method": 0, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "nonlinear_pendulum": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 100, "both": 73, "only_method": 14, "only_other": 10, "neither": 3, "mcnemar_p": 0.541}
+       }
+      },
+      "closed_list_constants": {
+       "overall": {"n": 600, "both": 580, "only_method": 5, "only_other": 15, "neither": 0, "mcnemar_p": 0.0414},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "explicit_1d": {"n": 100, "both": 97, "only_method": 2, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
+        "harmonic_oscillator": {"n": 100, "both": 99, "only_method": 0, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "nonlinear_pendulum": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 100, "both": 84, "only_method": 3, "only_other": 13, "neither": 0, "mcnemar_p": 0.0213}
+       }
+      },
       "nearest_neighbour": {
        "overall": {"n": 600, "both": 479, "only_method": 106, "only_other": 4, "neither": 11, "mcnemar_p": 9.24e-27},
        "by_type": {
@@ -3862,6 +5022,17 @@
         "implicit_2d": {"n": 100, "both": 86, "only_method": 14, "only_other": 0, "neither": 0, "mcnemar_p": 0.000122},
         "nonlinear_pendulum": {"n": 100, "both": 78, "only_method": 22, "only_other": 0, "neither": 0, "mcnemar_p": 4.77e-07},
         "symbolic_diff": {"n": 100, "both": 75, "only_method": 12, "only_other": 3, "neither": 10, "mcnemar_p": 0.0352}
+       }
+      },
+      "nearest_of_all": {
+       "overall": {"n": 600, "both": 533, "only_method": 52, "only_other": 3, "neither": 12, "mcnemar_p": 1.54e-12},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 100, "both": 96, "only_method": 4, "only_other": 0, "neither": 0, "mcnemar_p": 0.125},
+        "explicit_1d": {"n": 100, "both": 88, "only_method": 11, "only_other": 1, "neither": 0, "mcnemar_p": 0.00635},
+        "harmonic_oscillator": {"n": 100, "both": 87, "only_method": 12, "only_other": 0, "neither": 1, "mcnemar_p": 0.000488},
+        "implicit_2d": {"n": 100, "both": 92, "only_method": 8, "only_other": 0, "neither": 0, "mcnemar_p": 0.00781},
+        "nonlinear_pendulum": {"n": 100, "both": 86, "only_method": 14, "only_other": 0, "neither": 0, "mcnemar_p": 0.000122},
+        "symbolic_diff": {"n": 100, "both": 84, "only_method": 3, "only_other": 2, "neither": 11, "mcnemar_p": 1.0}
        }
       }
      }
@@ -3890,6 +5061,28 @@
         "symbolic_diff": {"n": 100, "both": 93, "only_method": 7, "only_other": 0, "neither": 0, "mcnemar_p": 0.0156}
        }
       },
+      "closed_list_network_rule": {
+       "overall": {"n": 503, "both": 489, "only_method": 12, "only_other": 2, "neither": 0, "mcnemar_p": 0.0129},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 3, "both": 3, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "explicit_1d": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "harmonic_oscillator": {"n": 100, "both": 99, "only_method": 0, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "nonlinear_pendulum": {"n": 100, "both": 99, "only_method": 0, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 100, "both": 88, "only_method": 12, "only_other": 0, "neither": 0, "mcnemar_p": 0.000488}
+       }
+      },
+      "closed_list_constants": {
+       "overall": {"n": 503, "both": 496, "only_method": 5, "only_other": 2, "neither": 0, "mcnemar_p": 0.453},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 3, "both": 3, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "explicit_1d": {"n": 100, "both": 99, "only_method": 1, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "harmonic_oscillator": {"n": 100, "both": 99, "only_method": 0, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "nonlinear_pendulum": {"n": 100, "both": 99, "only_method": 0, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 100, "both": 96, "only_method": 4, "only_other": 0, "neither": 0, "mcnemar_p": 0.125}
+       }
+      },
       "nearest_neighbour": {
        "overall": {"n": 503, "both": 429, "only_method": 72, "only_other": 1, "neither": 1, "mcnemar_p": 1.57e-20},
        "by_type": {
@@ -3899,6 +5092,17 @@
         "implicit_2d": {"n": 100, "both": 85, "only_method": 15, "only_other": 0, "neither": 0, "mcnemar_p": 6.1e-05},
         "nonlinear_pendulum": {"n": 100, "both": 77, "only_method": 22, "only_other": 0, "neither": 1, "mcnemar_p": 4.77e-07},
         "symbolic_diff": {"n": 100, "both": 96, "only_method": 4, "only_other": 0, "neither": 0, "mcnemar_p": 0.125}
+       }
+      },
+      "nearest_of_all": {
+       "overall": {"n": 503, "both": 466, "only_method": 35, "only_other": 1, "neither": 1, "mcnemar_p": 1.08e-09},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 3, "both": 3, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "explicit_1d": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "harmonic_oscillator": {"n": 100, "both": 87, "only_method": 12, "only_other": 1, "neither": 0, "mcnemar_p": 0.00342},
+        "implicit_2d": {"n": 100, "both": 85, "only_method": 15, "only_other": 0, "neither": 0, "mcnemar_p": 6.1e-05},
+        "nonlinear_pendulum": {"n": 100, "both": 91, "only_method": 8, "only_other": 0, "neither": 1, "mcnemar_p": 0.00781},
+        "symbolic_diff": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0}
        }
       }
      },
@@ -3925,6 +5129,28 @@
         "symbolic_diff": {"n": 100, "both": 93, "only_method": 7, "only_other": 0, "neither": 0, "mcnemar_p": 0.0156}
        }
       },
+      "closed_list_network_rule": {
+       "overall": {"n": 503, "both": 491, "only_method": 12, "only_other": 0, "neither": 0, "mcnemar_p": 0.000488},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 3, "both": 3, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "explicit_1d": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "harmonic_oscillator": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "nonlinear_pendulum": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 100, "both": 88, "only_method": 12, "only_other": 0, "neither": 0, "mcnemar_p": 0.000488}
+       }
+      },
+      "closed_list_constants": {
+       "overall": {"n": 503, "both": 498, "only_method": 5, "only_other": 0, "neither": 0, "mcnemar_p": 0.0625},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 3, "both": 3, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "explicit_1d": {"n": 100, "both": 99, "only_method": 1, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "harmonic_oscillator": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "nonlinear_pendulum": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 100, "both": 96, "only_method": 4, "only_other": 0, "neither": 0, "mcnemar_p": 0.125}
+       }
+      },
       "nearest_neighbour": {
        "overall": {"n": 503, "both": 430, "only_method": 73, "only_other": 0, "neither": 0, "mcnemar_p": 2.12e-22},
        "by_type": {
@@ -3934,6 +5160,75 @@
         "implicit_2d": {"n": 100, "both": 85, "only_method": 15, "only_other": 0, "neither": 0, "mcnemar_p": 6.1e-05},
         "nonlinear_pendulum": {"n": 100, "both": 77, "only_method": 23, "only_other": 0, "neither": 0, "mcnemar_p": 2.38e-07},
         "symbolic_diff": {"n": 100, "both": 96, "only_method": 4, "only_other": 0, "neither": 0, "mcnemar_p": 0.125}
+       }
+      },
+      "nearest_of_all": {
+       "overall": {"n": 503, "both": 467, "only_method": 36, "only_other": 0, "neither": 0, "mcnemar_p": 2.91e-11},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 3, "both": 3, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "explicit_1d": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "harmonic_oscillator": {"n": 100, "both": 88, "only_method": 12, "only_other": 0, "neither": 0, "mcnemar_p": 0.000488},
+        "implicit_2d": {"n": 100, "both": 85, "only_method": 15, "only_other": 0, "neither": 0, "mcnemar_p": 6.1e-05},
+        "nonlinear_pendulum": {"n": 100, "both": 91, "only_method": 9, "only_other": 0, "neither": 0, "mcnemar_p": 0.00391},
+        "symbolic_diff": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0}
+       }
+      }
+     }
+    }
+   },
+   "pairs_same_law": {
+    "target_not_in_training": {
+     "model": {
+      "closed_list": {
+       "overall": {"n": 600, "both": 595, "only_method": 1, "only_other": 4, "neither": 0, "mcnemar_p": 0.375},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "explicit_1d": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "harmonic_oscillator": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 96, "only_method": 1, "only_other": 3, "neither": 0, "mcnemar_p": 0.625},
+        "nonlinear_pendulum": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 100, "both": 99, "only_method": 0, "only_other": 1, "neither": 0, "mcnemar_p": 1.0}
+       }
+      }
+     },
+     "model_selected": {
+      "closed_list": {
+       "overall": {"n": 600, "both": 599, "only_method": 1, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "explicit_1d": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "harmonic_oscillator": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 99, "only_method": 1, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "nonlinear_pendulum": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0}
+       }
+      }
+     }
+    },
+    "target_in_training": {
+     "model": {
+      "closed_list": {
+       "overall": {"n": 503, "both": 502, "only_method": 0, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 3, "both": 3, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "explicit_1d": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "harmonic_oscillator": {"n": 100, "both": 99, "only_method": 0, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "nonlinear_pendulum": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0}
+       }
+      }
+     },
+     "model_selected": {
+      "closed_list": {
+       "overall": {"n": 503, "both": 503, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 3, "both": 3, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "explicit_1d": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "harmonic_oscillator": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "nonlinear_pendulum": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0}
        }
       }
      }
@@ -4062,6 +5357,18 @@
       "n": 16,
       "ci95": [0.231, 0.6682],
       "ids": ["imp_02_bernoulli_lemniscate", "imp_03_ellipse", "imp_04_hyperbola", "imp_07_trig_contour", "imp_08_hyperbolic_sine_web", "phys_01_kinetic_energy", "phys_08_hooke_anharmonic"]
+     },
+     "closed_list_network_rule": {
+      "count": 7,
+      "n": 16,
+      "ci95": [0.231, 0.6682],
+      "ids": ["imp_02_bernoulli_lemniscate", "imp_03_ellipse", "imp_04_hyperbola", "imp_07_trig_contour", "imp_08_hyperbolic_sine_web", "phys_01_kinetic_energy", "phys_08_hooke_anharmonic"]
+     },
+     "closed_list_constants": {
+      "count": 7,
+      "n": 16,
+      "ci95": [0.231, 0.6682],
+      "ids": ["imp_02_bernoulli_lemniscate", "imp_03_ellipse", "imp_04_hyperbola", "imp_07_trig_contour", "imp_08_hyperbolic_sine_web", "phys_01_kinetic_energy", "phys_08_hooke_anharmonic"]
      }
     }
    },
@@ -4172,16 +5479,16 @@
      {"task": "<TASK:SYMBOLIC_DIFF>", "sample_type": "symbolic_diff", "skeleton": "C*sqrt(C*x^2+C)^-1*x", "training_records": 12409},
      {"task": "<TASK:SYMBOLIC_DIFF>", "sample_type": "symbolic_diff", "skeleton": "C*x+C", "training_records": 5799}
     ],
-    "seconds_per_record": {"mean": 0.48, "max": 1.133},
+    "seconds_per_record": {"mean": 0.567, "max": 1.531},
     "same_records_as_the_network": {"records": 1405, "ids_equal": true, "truths_equal": true, "baseline_rows_compared": 2810, "baseline_rows_different": 0},
-    "finished_at_utc": "2026-12-27T17:56:49.412249+00:00",
+    "finished_at_utc": "2026-12-27T18:52:29.820170+00:00",
     "tuning": {"generator_seed": 20261227, "records_per_type": 100}
    },
    "sha256": {
     "report": "bcb211c9b5332cdd31e85e68a687f1be8b75e5dbdf7d80a31fee5a29e05cfa95",
     "rows": "b8000893c3179ec8531f8f0a4f4e758a32189dba18d98d1a5d1657b4dd668ae3",
-    "closed_list": "928f13442c9ea3f8dda697fb306217c6b97a6248c7420501f141156c9314d6e6",
-    "closed_list_rows": "a393e8aaf46e70acdc8d4eaa83838f4cf235de6621c92308ecc915470ec4fd47",
+    "closed_list": "b4d3da54ba1006bec7c706465244152661c16dde183e11f77275dbaa1272cc47",
+    "closed_list_rows": "c6900f09013d24581bb6259fbd283406d591972ea2824238bdbc9404c7d71566",
     "closed_list_tuning": "9d96cd4fbaa9a8cd287c104f84f79eacad0236ebf96a0d5496e28841b2b28358"
    }
   },
@@ -4225,6 +5532,88 @@
         "exact": {"count": 43, "n": 100, "ci95": [0.3373, 0.5278]},
         "skeleton": {"count": 84, "n": 100, "ci95": [0.7558, 0.899]},
         "recovered": {"count": 84, "n": 100, "ci95": [0.7558, 0.899]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       }
+      }
+     },
+     "closed_list_constants": {
+      "overall": {
+       "exact": {"count": 487, "n": 588, "ci95": [0.7956, 0.8566]},
+       "skeleton": {"count": 584, "n": 588, "ci95": [0.9826, 0.9974]},
+       "recovered": {"count": 584, "n": 588, "ci95": [0.9826, 0.9974]},
+       "law_agrees": {"count": 488, "n": 488, "ci95": [0.9922, 1.0]}
+      },
+      "by_type": {
+       "anharmonic_oscillator": {
+        "exact": {"count": 93, "n": 100, "ci95": [0.8625, 0.9657]},
+        "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       },
+       "explicit_1d": {
+        "exact": {"count": 82, "n": 100, "ci95": [0.7333, 0.883]},
+        "skeleton": {"count": 97, "n": 100, "ci95": [0.9155, 0.9897]},
+        "recovered": {"count": 97, "n": 100, "ci95": [0.9155, 0.9897]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       },
+       "harmonic_oscillator": {
+        "exact": {"count": 88, "n": 88, "ci95": [0.9582, 1.0]},
+        "skeleton": {"count": 88, "n": 88, "ci95": [0.9582, 1.0]},
+        "recovered": {"count": 88, "n": 88, "ci95": [0.9582, 1.0]},
+        "law_agrees": {"count": 88, "n": 88, "ci95": [0.9582, 1.0]}
+       },
+       "implicit_2d": {"exact": {"count": 70, "n": 100, "ci95": [0.6042, 0.7811]}, "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}, "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}},
+       "nonlinear_pendulum": {
+        "exact": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       },
+       "symbolic_diff": {
+        "exact": {"count": 54, "n": 100, "ci95": [0.4426, 0.6344]},
+        "skeleton": {"count": 99, "n": 100, "ci95": [0.9455, 0.9982]},
+        "recovered": {"count": 99, "n": 100, "ci95": [0.9455, 0.9982]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       }
+      }
+     },
+     "closed_list_network_rule": {
+      "overall": {
+       "exact": {"count": 479, "n": 588, "ci95": [0.7812, 0.844]},
+       "skeleton": {"count": 570, "n": 588, "ci95": [0.9521, 0.9806]},
+       "recovered": {"count": 570, "n": 588, "ci95": [0.9521, 0.9806]},
+       "law_agrees": {"count": 488, "n": 488, "ci95": [0.9922, 1.0]}
+      },
+      "by_type": {
+       "anharmonic_oscillator": {
+        "exact": {"count": 93, "n": 100, "ci95": [0.8625, 0.9657]},
+        "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       },
+       "explicit_1d": {
+        "exact": {"count": 85, "n": 100, "ci95": [0.7672, 0.9069]},
+        "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       },
+       "harmonic_oscillator": {
+        "exact": {"count": 88, "n": 88, "ci95": [0.9582, 1.0]},
+        "skeleton": {"count": 88, "n": 88, "ci95": [0.9582, 1.0]},
+        "recovered": {"count": 88, "n": 88, "ci95": [0.9582, 1.0]},
+        "law_agrees": {"count": 88, "n": 88, "ci95": [0.9582, 1.0]}
+       },
+       "implicit_2d": {"exact": {"count": 70, "n": 100, "ci95": [0.6042, 0.7811]}, "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}, "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}},
+       "nonlinear_pendulum": {
+        "exact": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       },
+       "symbolic_diff": {
+        "exact": {"count": 43, "n": 100, "ci95": [0.3373, 0.5278]},
+        "skeleton": {"count": 82, "n": 100, "ci95": [0.7333, 0.883]},
+        "recovered": {"count": 82, "n": 100, "ci95": [0.7333, 0.883]},
         "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
        }
       }
@@ -4516,6 +5905,47 @@
        }
       }
      },
+     "nearest_of_all": {
+      "overall": {
+       "exact": {"count": 0, "n": 588, "ci95": [0.0, 0.0065]},
+       "skeleton": {"count": 529, "n": 588, "ci95": [0.8727, 0.9214]},
+       "recovered": {"count": 506, "n": 588, "ci95": [0.8302, 0.8862]},
+       "law_agrees": {"count": 451, "n": 488, "ci95": [0.8972, 0.9445]}
+      },
+      "by_type": {
+       "anharmonic_oscillator": {
+        "exact": {"count": 0, "n": 100, "ci95": [0.0, 0.037]},
+        "skeleton": {"count": 95, "n": 100, "ci95": [0.8882, 0.9785]},
+        "recovered": {"count": 95, "n": 100, "ci95": [0.8882, 0.9785]},
+        "law_agrees": {"count": 96, "n": 100, "ci95": [0.9016, 0.9843]}
+       },
+       "explicit_1d": {
+        "exact": {"count": 0, "n": 100, "ci95": [0.0, 0.037]},
+        "skeleton": {"count": 90, "n": 100, "ci95": [0.8256, 0.9448]},
+        "recovered": {"count": 80, "n": 100, "ci95": [0.7112, 0.8666]},
+        "law_agrees": {"count": 83, "n": 100, "ci95": [0.7445, 0.8911]}
+       },
+       "harmonic_oscillator": {
+        "exact": {"count": 0, "n": 88, "ci95": [0.0, 0.0418]},
+        "skeleton": {"count": 78, "n": 88, "ci95": [0.8033, 0.9371]},
+        "recovered": {"count": 78, "n": 88, "ci95": [0.8033, 0.9371]},
+        "law_agrees": {"count": 82, "n": 88, "ci95": [0.8591, 0.9684]}
+       },
+       "implicit_2d": {"exact": {"count": 0, "n": 100, "ci95": [0.0, 0.037]}, "skeleton": {"count": 90, "n": 100, "ci95": [0.8256, 0.9448]}, "recovered": {"count": 78, "n": 100, "ci95": [0.6893, 0.85]}},
+       "nonlinear_pendulum": {
+        "exact": {"count": 0, "n": 100, "ci95": [0.0, 0.037]},
+        "skeleton": {"count": 90, "n": 100, "ci95": [0.8256, 0.9448]},
+        "recovered": {"count": 90, "n": 100, "ci95": [0.8256, 0.9448]},
+        "law_agrees": {"count": 95, "n": 100, "ci95": [0.8882, 0.9785]}
+       },
+       "symbolic_diff": {
+        "exact": {"count": 0, "n": 100, "ci95": [0.0, 0.037]},
+        "skeleton": {"count": 86, "n": 100, "ci95": [0.7786, 0.9147]},
+        "recovered": {"count": 85, "n": 100, "ci95": [0.7672, 0.9069]},
+        "law_agrees": {"count": 95, "n": 100, "ci95": [0.8882, 0.9785]}
+       }
+      }
+     },
      "sparse_regression": {
       "overall": {
        "exact": {"count": 280, "n": 288, "ci95": [0.9462, 0.9859]},
@@ -4708,6 +6138,88 @@
         "exact": {"count": 58, "n": 100, "ci95": [0.4821, 0.672]},
         "skeleton": {"count": 97, "n": 100, "ci95": [0.9155, 0.9897]},
         "recovered": {"count": 97, "n": 100, "ci95": [0.9155, 0.9897]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       }
+      }
+     },
+     "closed_list_constants": {
+      "overall": {
+       "exact": {"count": 434, "n": 496, "ci95": [0.843, 0.9013]},
+       "skeleton": {"count": 492, "n": 496, "ci95": [0.9795, 0.9969]},
+       "recovered": {"count": 492, "n": 496, "ci95": [0.9795, 0.9969]},
+       "law_agrees": {"count": 396, "n": 396, "ci95": [0.9904, 1.0]}
+      },
+      "by_type": {
+       "anharmonic_oscillator": {
+        "exact": {"count": 3, "n": 4, "ci95": [0.3006, 0.9544]},
+        "skeleton": {"count": 4, "n": 4, "ci95": [0.5101, 1.0]},
+        "recovered": {"count": 4, "n": 4, "ci95": [0.5101, 1.0]},
+        "law_agrees": {"count": 4, "n": 4, "ci95": [0.5101, 1.0]}
+       },
+       "explicit_1d": {
+        "exact": {"count": 74, "n": 92, "ci95": [0.7118, 0.8725]},
+        "skeleton": {"count": 89, "n": 92, "ci95": [0.9085, 0.9888]},
+        "recovered": {"count": 89, "n": 92, "ci95": [0.9085, 0.9888]},
+        "law_agrees": {"count": 92, "n": 92, "ci95": [0.9599, 1.0]}
+       },
+       "harmonic_oscillator": {
+        "exact": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       },
+       "implicit_2d": {"exact": {"count": 99, "n": 100, "ci95": [0.9455, 0.9982]}, "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}, "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}},
+       "nonlinear_pendulum": {
+        "exact": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       },
+       "symbolic_diff": {
+        "exact": {"count": 58, "n": 100, "ci95": [0.4821, 0.672]},
+        "skeleton": {"count": 99, "n": 100, "ci95": [0.9455, 0.9982]},
+        "recovered": {"count": 99, "n": 100, "ci95": [0.9455, 0.9982]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       }
+      }
+     },
+     "closed_list_network_rule": {
+      "overall": {
+       "exact": {"count": 435, "n": 496, "ci95": [0.8452, 0.9031]},
+       "skeleton": {"count": 489, "n": 496, "ci95": [0.9712, 0.9931]},
+       "recovered": {"count": 489, "n": 496, "ci95": [0.9712, 0.9931]},
+       "law_agrees": {"count": 396, "n": 396, "ci95": [0.9904, 1.0]}
+      },
+      "by_type": {
+       "anharmonic_oscillator": {
+        "exact": {"count": 3, "n": 4, "ci95": [0.3006, 0.9544]},
+        "skeleton": {"count": 4, "n": 4, "ci95": [0.5101, 1.0]},
+        "recovered": {"count": 4, "n": 4, "ci95": [0.5101, 1.0]},
+        "law_agrees": {"count": 4, "n": 4, "ci95": [0.5101, 1.0]}
+       },
+       "explicit_1d": {
+        "exact": {"count": 75, "n": 92, "ci95": [0.7239, 0.8813]},
+        "skeleton": {"count": 90, "n": 92, "ci95": [0.9242, 0.994]},
+        "recovered": {"count": 90, "n": 92, "ci95": [0.9242, 0.994]},
+        "law_agrees": {"count": 92, "n": 92, "ci95": [0.9599, 1.0]}
+       },
+       "harmonic_oscillator": {
+        "exact": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       },
+       "implicit_2d": {"exact": {"count": 99, "n": 100, "ci95": [0.9455, 0.9982]}, "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}, "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}},
+       "nonlinear_pendulum": {
+        "exact": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       },
+       "symbolic_diff": {
+        "exact": {"count": 58, "n": 100, "ci95": [0.4821, 0.672]},
+        "skeleton": {"count": 95, "n": 100, "ci95": [0.8882, 0.9785]},
+        "recovered": {"count": 95, "n": 100, "ci95": [0.8882, 0.9785]},
         "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
        }
       }
@@ -5008,6 +6520,50 @@
        }
       }
      },
+     "nearest_of_all": {
+      "overall": {
+       "exact": {"count": 204, "n": 796, "ci95": [0.2272, 0.2877]},
+       "skeleton": {"count": 772, "n": 796, "ci95": [0.9555, 0.9797]},
+       "recovered": {"count": 464, "n": 496, "ci95": [0.9103, 0.9539]},
+       "law_agrees": {"count": 383, "n": 396, "ci95": [0.9446, 0.9807]}
+      },
+      "by_type": {
+       "anharmonic_oscillator": {
+        "exact": {"count": 0, "n": 4, "ci95": [0.0, 0.4899]},
+        "skeleton": {"count": 4, "n": 4, "ci95": [0.5101, 1.0]},
+        "recovered": {"count": 4, "n": 4, "ci95": [0.5101, 1.0]},
+        "law_agrees": {"count": 4, "n": 4, "ci95": [0.5101, 1.0]}
+       },
+       "explicit_1d": {
+        "exact": {"count": 92, "n": 92, "ci95": [0.9599, 1.0]},
+        "skeleton": {"count": 92, "n": 92, "ci95": [0.9599, 1.0]},
+        "recovered": {"count": 92, "n": 92, "ci95": [0.9599, 1.0]},
+        "law_agrees": {"count": 92, "n": 92, "ci95": [0.9599, 1.0]}
+       },
+       "harmonic_oscillator": {
+        "exact": {"count": 4, "n": 100, "ci95": [0.0157, 0.0984]},
+        "skeleton": {"count": 88, "n": 100, "ci95": [0.8019, 0.93]},
+        "recovered": {"count": 88, "n": 100, "ci95": [0.8019, 0.93]},
+        "law_agrees": {"count": 91, "n": 100, "ci95": [0.8377, 0.9519]}
+       },
+       "implicit_2d": {"exact": {"count": 10, "n": 100, "ci95": [0.0552, 0.1744]}, "skeleton": {"count": 97, "n": 100, "ci95": [0.9155, 0.9897]}, "recovered": {"count": 89, "n": 100, "ci95": [0.8137, 0.9375]}},
+       "nonlinear_pendulum": {
+        "exact": {"count": 2, "n": 100, "ci95": [0.0055, 0.07]},
+        "skeleton": {"count": 91, "n": 100, "ci95": [0.8377, 0.9519]},
+        "recovered": {"count": 91, "n": 100, "ci95": [0.8377, 0.9519]},
+        "law_agrees": {"count": 96, "n": 100, "ci95": [0.9016, 0.9843]}
+       },
+       "pde_burgers": {"exact": {"count": 0, "n": 100, "ci95": [0.0, 0.037]}, "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}},
+       "pde_heat": {"exact": {"count": 0, "n": 100, "ci95": [0.0, 0.037]}, "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}},
+       "pde_wave": {"exact": {"count": 0, "n": 100, "ci95": [0.0, 0.037]}, "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}},
+       "symbolic_diff": {
+        "exact": {"count": 96, "n": 100, "ci95": [0.9016, 0.9843]},
+        "skeleton": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]},
+        "law_agrees": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}
+       }
+      }
+     },
      "sparse_regression": {
       "overall": {
        "exact": {"count": 203, "n": 204, "ci95": [0.9728, 0.9991]},
@@ -5188,6 +6744,28 @@
         "symbolic_diff": {"n": 100, "both": 81, "only_method": 10, "only_other": 3, "neither": 6, "mcnemar_p": 0.0923}
        }
       },
+      "closed_list_network_rule": {
+       "overall": {"n": 588, "both": 555, "only_method": 12, "only_other": 15, "neither": 6, "mcnemar_p": 0.701},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "explicit_1d": {"n": 100, "both": 93, "only_method": 0, "only_other": 7, "neither": 0, "mcnemar_p": 0.0156},
+        "harmonic_oscillator": {"n": 88, "both": 88, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 95, "only_method": 0, "only_other": 5, "neither": 0, "mcnemar_p": 0.0625},
+        "nonlinear_pendulum": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 100, "both": 79, "only_method": 12, "only_other": 3, "neither": 6, "mcnemar_p": 0.0352}
+       }
+      },
+      "closed_list_constants": {
+       "overall": {"n": 588, "both": 563, "only_method": 4, "only_other": 21, "neither": 0, "mcnemar_p": 0.000911},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "explicit_1d": {"n": 100, "both": 90, "only_method": 3, "only_other": 7, "neither": 0, "mcnemar_p": 0.344},
+        "harmonic_oscillator": {"n": 88, "both": 88, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 95, "only_method": 0, "only_other": 5, "neither": 0, "mcnemar_p": 0.0625},
+        "nonlinear_pendulum": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 100, "both": 90, "only_method": 1, "only_other": 9, "neither": 0, "mcnemar_p": 0.0215}
+       }
+      },
       "nearest_neighbour": {
        "overall": {"n": 588, "both": 459, "only_method": 108, "only_other": 10, "neither": 11, "mcnemar_p": 6.45e-22},
        "by_type": {
@@ -5197,6 +6775,17 @@
         "implicit_2d": {"n": 100, "both": 77, "only_method": 18, "only_other": 3, "neither": 2, "mcnemar_p": 0.00149},
         "nonlinear_pendulum": {"n": 100, "both": 77, "only_method": 23, "only_other": 0, "neither": 0, "mcnemar_p": 2.38e-07},
         "symbolic_diff": {"n": 100, "both": 79, "only_method": 12, "only_other": 5, "neither": 4, "mcnemar_p": 0.143}
+       }
+      },
+      "nearest_of_all": {
+       "overall": {"n": 588, "both": 499, "only_method": 68, "only_other": 7, "neither": 14, "mcnemar_p": 1.17e-13},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 100, "both": 95, "only_method": 5, "only_other": 0, "neither": 0, "mcnemar_p": 0.0625},
+        "explicit_1d": {"n": 100, "both": 79, "only_method": 14, "only_other": 1, "neither": 6, "mcnemar_p": 0.000977},
+        "harmonic_oscillator": {"n": 88, "both": 78, "only_method": 10, "only_other": 0, "neither": 0, "mcnemar_p": 0.00195},
+        "implicit_2d": {"n": 100, "both": 75, "only_method": 20, "only_other": 3, "neither": 2, "mcnemar_p": 0.000488},
+        "nonlinear_pendulum": {"n": 100, "both": 90, "only_method": 10, "only_other": 0, "neither": 0, "mcnemar_p": 0.00195},
+        "symbolic_diff": {"n": 100, "both": 82, "only_method": 9, "only_other": 3, "neither": 6, "mcnemar_p": 0.146}
        }
       }
      },
@@ -5223,6 +6812,28 @@
         "symbolic_diff": {"n": 100, "both": 83, "only_method": 11, "only_other": 1, "neither": 5, "mcnemar_p": 0.00635}
        }
       },
+      "closed_list_network_rule": {
+       "overall": {"n": 588, "both": 567, "only_method": 13, "only_other": 3, "neither": 5, "mcnemar_p": 0.0213},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "explicit_1d": {"n": 100, "both": 98, "only_method": 0, "only_other": 2, "neither": 0, "mcnemar_p": 0.5},
+        "harmonic_oscillator": {"n": 88, "both": 88, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "nonlinear_pendulum": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 100, "both": 81, "only_method": 13, "only_other": 1, "neither": 5, "mcnemar_p": 0.00183}
+       }
+      },
+      "closed_list_constants": {
+       "overall": {"n": 588, "both": 576, "only_method": 4, "only_other": 8, "neither": 0, "mcnemar_p": 0.388},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "explicit_1d": {"n": 100, "both": 95, "only_method": 3, "only_other": 2, "neither": 0, "mcnemar_p": 1.0},
+        "harmonic_oscillator": {"n": 88, "both": 88, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "nonlinear_pendulum": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 100, "both": 93, "only_method": 1, "only_other": 6, "neither": 0, "mcnemar_p": 0.125}
+       }
+      },
       "nearest_neighbour": {
        "overall": {"n": 588, "both": 466, "only_method": 114, "only_other": 3, "neither": 5, "mcnemar_p": 3.21e-30},
        "by_type": {
@@ -5232,6 +6843,17 @@
         "implicit_2d": {"n": 100, "both": 80, "only_method": 20, "only_other": 0, "neither": 0, "mcnemar_p": 1.91e-06},
         "nonlinear_pendulum": {"n": 100, "both": 77, "only_method": 23, "only_other": 0, "neither": 0, "mcnemar_p": 2.38e-07},
         "symbolic_diff": {"n": 100, "both": 81, "only_method": 13, "only_other": 3, "neither": 3, "mcnemar_p": 0.0213}
+       }
+      },
+      "nearest_of_all": {
+       "overall": {"n": 588, "both": 503, "only_method": 77, "only_other": 3, "neither": 5, "mcnemar_p": 1.41e-19},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 100, "both": 95, "only_method": 5, "only_other": 0, "neither": 0, "mcnemar_p": 0.0625},
+        "explicit_1d": {"n": 100, "both": 80, "only_method": 18, "only_other": 0, "neither": 2, "mcnemar_p": 7.63e-06},
+        "harmonic_oscillator": {"n": 88, "both": 78, "only_method": 10, "only_other": 0, "neither": 0, "mcnemar_p": 0.00195},
+        "implicit_2d": {"n": 100, "both": 78, "only_method": 22, "only_other": 0, "neither": 0, "mcnemar_p": 4.77e-07},
+        "nonlinear_pendulum": {"n": 100, "both": 90, "only_method": 10, "only_other": 0, "neither": 0, "mcnemar_p": 0.00195},
+        "symbolic_diff": {"n": 100, "both": 82, "only_method": 12, "only_other": 3, "neither": 3, "mcnemar_p": 0.0352}
        }
       }
      }
@@ -5260,6 +6882,28 @@
         "symbolic_diff": {"n": 100, "both": 97, "only_method": 3, "only_other": 0, "neither": 0, "mcnemar_p": 0.25}
        }
       },
+      "closed_list_network_rule": {
+       "overall": {"n": 496, "both": 487, "only_method": 7, "only_other": 2, "neither": 0, "mcnemar_p": 0.18},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 4, "both": 4, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "explicit_1d": {"n": 92, "both": 90, "only_method": 2, "only_other": 0, "neither": 0, "mcnemar_p": 0.5},
+        "harmonic_oscillator": {"n": 100, "both": 99, "only_method": 0, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 99, "only_method": 0, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
+        "nonlinear_pendulum": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 100, "both": 95, "only_method": 5, "only_other": 0, "neither": 0, "mcnemar_p": 0.0625}
+       }
+      },
+      "closed_list_constants": {
+       "overall": {"n": 496, "both": 490, "only_method": 4, "only_other": 2, "neither": 0, "mcnemar_p": 0.688},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 4, "both": 4, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "explicit_1d": {"n": 92, "both": 89, "only_method": 3, "only_other": 0, "neither": 0, "mcnemar_p": 0.25},
+        "harmonic_oscillator": {"n": 100, "both": 99, "only_method": 0, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 99, "only_method": 0, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
+        "nonlinear_pendulum": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 100, "both": 99, "only_method": 1, "only_other": 0, "neither": 0, "mcnemar_p": 1.0}
+       }
+      },
       "nearest_neighbour": {
        "overall": {"n": 496, "both": 433, "only_method": 61, "only_other": 0, "neither": 2, "mcnemar_p": 8.67e-19},
        "by_type": {
@@ -5268,6 +6912,17 @@
         "harmonic_oscillator": {"n": 100, "both": 80, "only_method": 19, "only_other": 0, "neither": 1, "mcnemar_p": 3.81e-06},
         "implicit_2d": {"n": 100, "both": 90, "only_method": 9, "only_other": 0, "neither": 1, "mcnemar_p": 0.00391},
         "nonlinear_pendulum": {"n": 100, "both": 81, "only_method": 19, "only_other": 0, "neither": 0, "mcnemar_p": 3.81e-06},
+        "symbolic_diff": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0}
+       }
+      },
+      "nearest_of_all": {
+       "overall": {"n": 496, "both": 462, "only_method": 32, "only_other": 2, "neither": 0, "mcnemar_p": 6.94e-08},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 4, "both": 4, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "explicit_1d": {"n": 92, "both": 92, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "harmonic_oscillator": {"n": 100, "both": 87, "only_method": 12, "only_other": 1, "neither": 0, "mcnemar_p": 0.00342},
+        "implicit_2d": {"n": 100, "both": 88, "only_method": 11, "only_other": 1, "neither": 0, "mcnemar_p": 0.00635},
+        "nonlinear_pendulum": {"n": 100, "both": 91, "only_method": 9, "only_other": 0, "neither": 0, "mcnemar_p": 0.00391},
         "symbolic_diff": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0}
        }
       }
@@ -5295,6 +6950,28 @@
         "symbolic_diff": {"n": 100, "both": 97, "only_method": 3, "only_other": 0, "neither": 0, "mcnemar_p": 0.25}
        }
       },
+      "closed_list_network_rule": {
+       "overall": {"n": 496, "both": 489, "only_method": 6, "only_other": 0, "neither": 1, "mcnemar_p": 0.0312},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 4, "both": 4, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "explicit_1d": {"n": 92, "both": 90, "only_method": 1, "only_other": 0, "neither": 1, "mcnemar_p": 1.0},
+        "harmonic_oscillator": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "nonlinear_pendulum": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 100, "both": 95, "only_method": 5, "only_other": 0, "neither": 0, "mcnemar_p": 0.0625}
+       }
+      },
+      "closed_list_constants": {
+       "overall": {"n": 496, "both": 491, "only_method": 4, "only_other": 1, "neither": 0, "mcnemar_p": 0.375},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 4, "both": 4, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "explicit_1d": {"n": 92, "both": 88, "only_method": 3, "only_other": 1, "neither": 0, "mcnemar_p": 0.625},
+        "harmonic_oscillator": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "nonlinear_pendulum": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 100, "both": 99, "only_method": 1, "only_other": 0, "neither": 0, "mcnemar_p": 1.0}
+       }
+      },
       "nearest_neighbour": {
        "overall": {"n": 496, "both": 433, "only_method": 62, "only_other": 0, "neither": 1, "mcnemar_p": 4.34e-19},
        "by_type": {
@@ -5303,6 +6980,75 @@
         "harmonic_oscillator": {"n": 100, "both": 80, "only_method": 20, "only_other": 0, "neither": 0, "mcnemar_p": 1.91e-06},
         "implicit_2d": {"n": 100, "both": 90, "only_method": 10, "only_other": 0, "neither": 0, "mcnemar_p": 0.00195},
         "nonlinear_pendulum": {"n": 100, "both": 81, "only_method": 19, "only_other": 0, "neither": 0, "mcnemar_p": 3.81e-06},
+        "symbolic_diff": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0}
+       }
+      },
+      "nearest_of_all": {
+       "overall": {"n": 496, "both": 463, "only_method": 32, "only_other": 1, "neither": 0, "mcnemar_p": 7.92e-09},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 4, "both": 4, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "explicit_1d": {"n": 92, "both": 91, "only_method": 0, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
+        "harmonic_oscillator": {"n": 100, "both": 88, "only_method": 12, "only_other": 0, "neither": 0, "mcnemar_p": 0.000488},
+        "implicit_2d": {"n": 100, "both": 89, "only_method": 11, "only_other": 0, "neither": 0, "mcnemar_p": 0.000977},
+        "nonlinear_pendulum": {"n": 100, "both": 91, "only_method": 9, "only_other": 0, "neither": 0, "mcnemar_p": 0.00391},
+        "symbolic_diff": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0}
+       }
+      }
+     }
+    }
+   },
+   "pairs_same_law": {
+    "target_not_in_training": {
+     "model": {
+      "closed_list": {
+       "overall": {"n": 588, "both": 579, "only_method": 0, "only_other": 9, "neither": 0, "mcnemar_p": 0.00391},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "explicit_1d": {"n": 100, "both": 96, "only_method": 0, "only_other": 4, "neither": 0, "mcnemar_p": 0.125},
+        "harmonic_oscillator": {"n": 88, "both": 88, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 95, "only_method": 0, "only_other": 5, "neither": 0, "mcnemar_p": 0.0625},
+        "nonlinear_pendulum": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0}
+       }
+      }
+     },
+     "model_selected": {
+      "closed_list": {
+       "overall": {"n": 588, "both": 587, "only_method": 0, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "explicit_1d": {"n": 100, "both": 99, "only_method": 0, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
+        "harmonic_oscillator": {"n": 88, "both": 88, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "nonlinear_pendulum": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0}
+       }
+      }
+     }
+    },
+    "target_in_training": {
+     "model": {
+      "closed_list": {
+       "overall": {"n": 496, "both": 495, "only_method": 0, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 4, "both": 4, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "explicit_1d": {"n": 92, "both": 92, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "harmonic_oscillator": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 99, "only_method": 0, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
+        "nonlinear_pendulum": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "symbolic_diff": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0}
+       }
+      }
+     },
+     "model_selected": {
+      "closed_list": {
+       "overall": {"n": 496, "both": 496, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+       "by_type": {
+        "anharmonic_oscillator": {"n": 4, "both": 4, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "explicit_1d": {"n": 92, "both": 92, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "harmonic_oscillator": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "implicit_2d": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
+        "nonlinear_pendulum": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0},
         "symbolic_diff": {"n": 100, "both": 100, "only_method": 0, "only_other": 0, "neither": 0, "mcnemar_p": 1.0}
        }
       }
@@ -5417,6 +7163,18 @@
       "ids": ["imp_02_bernoulli_lemniscate", "imp_03_ellipse", "imp_04_hyperbola", "imp_07_trig_contour", "imp_08_hyperbolic_sine_web", "phys_01_kinetic_energy", "phys_08_hooke_anharmonic"]
      },
      "closed_list_token_only": {
+      "count": 7,
+      "n": 16,
+      "ci95": [0.231, 0.6682],
+      "ids": ["imp_02_bernoulli_lemniscate", "imp_03_ellipse", "imp_04_hyperbola", "imp_07_trig_contour", "imp_08_hyperbolic_sine_web", "phys_01_kinetic_energy", "phys_08_hooke_anharmonic"]
+     },
+     "closed_list_network_rule": {
+      "count": 7,
+      "n": 16,
+      "ci95": [0.231, 0.6682],
+      "ids": ["imp_02_bernoulli_lemniscate", "imp_03_ellipse", "imp_04_hyperbola", "imp_07_trig_contour", "imp_08_hyperbolic_sine_web", "phys_01_kinetic_energy", "phys_08_hooke_anharmonic"]
+     },
+     "closed_list_constants": {
       "count": 7,
       "n": 16,
       "ci95": [0.231, 0.6682],
@@ -5538,16 +7296,16 @@
      {"task": "<TASK:SYMBOLIC_DIFF>", "sample_type": "symbolic_diff", "skeleton": "C*sqrt(C*x^2+C)^-1*x", "training_records": 4309},
      {"task": "<TASK:SYMBOLIC_DIFF>", "sample_type": "symbolic_diff", "skeleton": "C*x+C", "training_records": 2028}
     ],
-    "seconds_per_record": {"mean": 0.459, "max": 1.089},
+    "seconds_per_record": {"mean": 0.56, "max": 1.858},
     "same_records_as_the_network": {"records": 1384, "ids_equal": true, "truths_equal": true, "baseline_rows_compared": 2768, "baseline_rows_different": 0},
-    "finished_at_utc": "2026-12-27T17:55:37.892758+00:00",
+    "finished_at_utc": "2026-12-27T18:50:47.655634+00:00",
     "tuning": {"generator_seed": 20261227, "records_per_type": 100}
    },
    "sha256": {
     "report": "1b61781374888d92d24f0a61c458f6680ade045f4494904570fa72dfebb185a1",
     "rows": "5394a70d0df1e84ea6c8460f2d1f99e0b5197fcab33cc628d76f09c0b33a3926",
-    "closed_list": "a9ca45eb53b2ee82a4645adc2b0124aa006111f255a1eb499c6787ec986cd692",
-    "closed_list_rows": "ee0a9dc337264298ff773bf7aef4b5ef2d4cc1100abc1c8dd3685e73e1ea4312",
+    "closed_list": "24d0d1df056fd1ff9fe2b36c98c5be73b0901b6f3fa8de2d920a9fb34da37705",
+    "closed_list_rows": "ff854c16470b32a1474134cfe4c0f3f87d9ee3980bc15cd1bdae118b18fd819d",
     "closed_list_tuning": "e2971981bfdb1433fd4048ca0a4a3c77fde5d6624eefead8b12b610e071592a3"
    }
   }
