@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compare regenerated benchmark output with the published JSON files.
 
-    python3 scripts/compare_results.py --generated DIR [--only ID ...] [--update]
+    python3 scripts/compare_results.py --generated DIR [--only ID ...] [--with-models] [--update]
 
 DIR holds the files named in SOURCES below, as written by scripts/reproduce_paper.sh.  The exit status is
 0 only if every compared file was regenerated and every compared field agrees:
@@ -15,9 +15,11 @@ DIR holds the files named in SOURCES below, as written by scripts/reproduce_pape
 
 A field that is missing on either side is an error, so that a published number cannot outlive the code
 that produced it.  NOT_REPRODUCED lists the published values that are not regenerated, with the reason.
+Files that need PyTorch (group "models") are compared if they were generated, and required with --with-models.
 
---update replaces the published values by the regenerated ones after listing the differences.  Use it when
-a change of the code is meant to change a result, and update the text that quotes the numbers as well.
+--update replaces the published values by the regenerated ones after listing the differences.  This includes
+times and other fields that are not compared, so that a published file never mixes two runs.  Use it when a
+change of the code is meant to change a result, and update the text that quotes the numbers as well.
 """
 
 from __future__ import annotations
@@ -45,6 +47,10 @@ class Source:
     not_generated: Tuple[str, ...] = ()
     #: Keys on both sides whose values depend on measured times, such as hashes of records that contain them.
     not_compared: Tuple[str, ...] = ()
+    #: Regular expression for the paths of fields that differ between machines, with the reason in a comment.
+    skip: str = ""
+    #: "models" needs NumPy and PyTorch: scripts/reproduce_paper.sh --with-models.
+    group: str = ""
 
 
 SOURCES = [
@@ -54,6 +60,8 @@ SOURCES = [
     Source("sr-bench", "closed_loop_eval.json", "closed_loop_eval.json"),
     Source("wave10", "wave10.json", "wave10_physics_geometry_bench.json"),
     Source("wave12", "wave12.json", "wave12_affine_ns2d_bench.json"),
+    Source("applicate-gates", "applicate_gates.json", "applicate_gates.json"),
+    Source("certificate-fuzz", "certificate_fuzz.json", "certificate_fuzz.json", not_compared=("checker",)),
     Source(
         "prover", "prover.json", "wave12_implicate_rt_prover_bench.json",
         ("minif2f_cartesian_lean4",), ("minif2f_cartesian_lean4",),
@@ -61,29 +69,35 @@ SOURCES = [
     Source("wave13", "wave13_pde.json", "wave13_community_benchmarks.json", not_generated=("rust_fast_dataset_exporter_50k",)),
     Source("exporter", "exporter.json", "wave13_community_benchmarks.json", ("rust_fast_dataset_exporter_50k",)),
     Source("feynman", "feynman.json", "wave13_feynman_prover_workstation.json", ("ai_feynman_30",)),
+    Source("feynman-search", "feynman_structure_search.json", "feynman_structure_search.json"),
+    Source(
+        "studio", "studio_self_test.json", "wave13_feynman_prover_workstation.json", ("workstation_server_self_test",),
+        skip=r"\.binaries\.|^static_ui_bytes$",  # sizes of compiled programs and of the page
+    ),
     Source(
         "proof-factory", "proof_factory.json", "wave13_feynman_prover_workstation.json", ("lean4_proof_tree_factory_100",),
         not_compared=("shards",),
     ),
     Source("wave15-gr", "wave15_gr.json", "wave15_formal_gr_sharding_bench.json", not_generated=("rust_sharded_dataset_100k",)),
+    Source("sharded-exporter", "sharded_exporter.json", "wave15_formal_gr_sharding_bench.json", ("rust_sharded_dataset_100k",)),
+    Source("physics-45m-baselines", "l4_physics_45m_baselines.json", "l4_physics_45m_baselines.json", group="models"),
     Source(
-        "sharded-exporter", "sharded_exporter.json", "wave15_formal_gr_sharding_bench.json", ("rust_sharded_dataset_100k",),
-        not_generated=(
-            "python_shards_parsed", "python_records_parsed",
-            "tokenizer_parity_checked", "tokenizer_parity_valid", "tokenizer_parity_rate",
-        ),
+        "cpu-model", "implicate_cpu_small_eval.json", "implicate_cpu_small_eval.json", not_compared=("checkpoint", "sr_bench", "gates"), group="models",
+        # Training is bit-identical only on the same processor, PyTorch build and thread count, so the scores of
+        # the network are held by the gates in reproduce_paper.sh.  Splits, records and baselines are compared.
+        # The digest of the corpus covers the creation time in its manifests; the training targets have their own.
+        skip=r"^results\.\w+\.model(_reranked)?(\.|$)|^split\.corpus_sha256$",
+    ),
+    Source(
+        "rt-parity", "implicate_rt_parity.json", "implicate_rt_parity.json", group="models",
+        skip=r"max_abs_dlogit|dlogit|agreement|_equal_|effect_of",  # depends on the trained weights, see above
     ),
 ]
 
 #: ``(file pattern, section or None for the whole file, reason)``.
 NOT_REPRODUCED = [
-    ("l4_*.json", None, "training runs and trained models on an NVIDIA L4 GPU"),
+    ("l4_*.json", None, "training runs and trained models on an NVIDIA L4 GPU (l4_physics_45m_baselines.json excepted)"),
     ("wave12_implicate_rt_prover_bench.json", "implicate_rt_v2_35m", "needs trained weights"),
-    ("wave13_feynman_prover_workstation.json", "workstation_server_self_test", "timings; tested by studio/server.py --self-test"),
-    (
-        "wave15_formal_gr_sharding_bench.json", "rust_sharded_dataset_100k",
-        "python_* and tokenizer_parity_* fields: no program in the repository writes them",
-    ),
     ("wave15_mt_int8_workstation_bench.json", None, "needs trained weights; describes a published bundle"),
 ]
 
@@ -156,12 +170,16 @@ def compare(source: Source, generated_dir: Path, published_dir: Path, rtol: floa
     gen_file = generated_dir / source.generated
     if not gen_file.is_file():
         return 0, [f"{gen_file} was not generated"]
+    if not (published_dir / source.published).is_file():
+        return 0, ["regenerated, but the file is not published"]
     published = descend(json.loads((published_dir / source.published).read_text(encoding="utf-8")), source.published_path)
     generated = descend(json.loads(gen_file.read_text(encoding="utf-8")), source.generated_path)
     published = {k: v for k, v in published.items() if k not in source.not_generated + source.not_compared}
     generated = {k: v for k, v in generated.items() if k not in source.not_compared}
     agreed, failures = 0, []
     for path, message in differences(published, generated, rtol):
+        if source.skip and re.search(source.skip, path):
+            continue
         if message:
             failures.append(f"{path}: {message}")
         else:
@@ -171,14 +189,30 @@ def compare(source: Source, generated_dir: Path, published_dir: Path, rtol: floa
     return agreed, failures
 
 
-def update(source: Source, generated_dir: Path, published_dir: Path) -> None:
-    """Write the regenerated section into the published file, keeping sections this program does not write."""
+def is_published(source: Source, generated_dir: Path, published_dir: Path) -> bool:
+    """Whether the published section holds exactly the regenerated values, including those not compared."""
+    if not (published_dir / source.published).is_file():
+        return False
+    published = descend(json.loads((published_dir / source.published).read_text(encoding="utf-8")), source.published_path)
+    generated = descend(json.loads((generated_dir / source.generated).read_text(encoding="utf-8")), source.generated_path)
+    # As text, because a value of nan is not equal to itself.
+    return json.dumps({k: v for k, v in published.items() if k not in source.not_generated}, sort_keys=True) == json.dumps(generated, sort_keys=True)
+
+
+def update(source: Source, generated_dir: Path, published_dir: Path) -> bool:
+    """Write the regenerated section into the published file, keeping sections this program does not write.
+
+    Returns whether the file was changed.
+    """
+    if is_published(source, generated_dir, published_dir):
+        return False
     target = published_dir / source.published
     raw = (generated_dir / source.generated).read_text(encoding="utf-8")
     generated = descend(json.loads(raw), source.generated_path)
     if not source.published_path and not source.generated_path and not source.not_generated:
-        target.write_text(raw, encoding="utf-8")
-        return
+        # Files written on one line are laid out so that a later difference can be read.
+        target.write_text(raw if raw.count("\n") > 5 else json.dumps(generated, indent=1) + "\n", encoding="utf-8")
+        return True
     whole = json.loads(target.read_text(encoding="utf-8"))
     section = descend(whole, source.published_path)
     kept = {k: section[k] for k in source.not_generated if k in section}
@@ -186,6 +220,7 @@ def update(source: Source, generated_dir: Path, published_dir: Path) -> None:
     section.update(generated)
     section.update(kept)
     target.write_text(json.dumps(whole, indent=2) + "\n", encoding="utf-8")
+    return True
 
 
 def main(argv: Any = None) -> int:
@@ -195,6 +230,7 @@ def main(argv: Any = None) -> int:
     parser.add_argument("--rtol", type=float, default=0.005)
     parser.add_argument("--only", nargs="+", choices=[s.id for s in SOURCES], help="compare only these files")
     parser.add_argument("--max-lines", type=int, default=25, help="differences printed per file")
+    parser.add_argument("--with-models", action="store_true", help="require the files that need PyTorch")
     parser.add_argument("--update", action="store_true", help="replace the published values by the regenerated ones")
     args = parser.parse_args(argv)
 
@@ -202,18 +238,21 @@ def main(argv: Any = None) -> int:
     for source in SOURCES:
         if args.only and source.id not in args.only:
             continue
+        if source.group == "models" and not (args.with_models or args.only or (args.generated / source.generated).is_file()):
+            print(f"skip  {source.id:22} {source.published}: needs PyTorch (--with-models)")
+            continue
         agreed, failures = compare(source, args.generated, args.published, args.rtol)
-        print(f"{'FAIL' if failures else 'ok':4}  {source.id:16} {source.published}: {agreed} fields agree, {len(failures)} differ")
+        print(f"{'FAIL' if failures else 'ok':4}  {source.id:22} {source.published}: {agreed} fields agree, {len(failures)} differ")
         for line in failures[: args.max_lines]:
             print(f"        {line}")
         if len(failures) > args.max_lines:
             print(f"        ... and {len(failures) - args.max_lines} more")
         if failures:
             failed.append(source.id)
-            if args.update and (args.generated / source.generated).is_file():
-                update(source, args.generated, args.published)
+        if args.update and (args.generated / source.generated).is_file():
+            if update(source, args.generated, args.published):
                 print(f"        updated {args.published / source.published}")
-                failed.pop()
+            failed = [f for f in failed if f != source.id]
     if not args.only:
         print("Not reproduced here:")
         for name, section, why in NOT_REPRODUCED:

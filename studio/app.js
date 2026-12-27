@@ -105,7 +105,7 @@
     ctx.stroke();
 
     // Tick labels
-    ctx.fillStyle = "rgba(148, 163, 184, 0.55)";
+    ctx.fillStyle = "rgba(148, 163, 184, 0.85)";
     ctx.font = '10.5px ui-monospace, Menlo, Consolas, monospace';
     const axisY = clamp(toSy(0) + 13, 14, h - 6);
     for (let x = xStart; x <= xMax + 1e-9; x += step) {
@@ -504,6 +504,21 @@
       },
       { passive: false }
     );
+
+    // The same with the keyboard when the plot has the focus.
+    canvas.addEventListener("keydown", (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const step = 0.2 * state.halfSpanY;
+      if (e.key === "ArrowLeft") state.cx -= step;
+      else if (e.key === "ArrowRight") state.cx += step;
+      else if (e.key === "ArrowUp") state.cy += step;
+      else if (e.key === "ArrowDown") state.cy -= step;
+      else if (e.key === "+" || e.key === "=") state.halfSpanY = clamp(state.halfSpanY * 0.87, 0.2, 30);
+      else if (e.key === "-") state.halfSpanY = clamp(state.halfSpanY * 1.15, 0.2, 30);
+      else return;
+      e.preventDefault();
+      render();
+    });
 
     return { render };
   }
@@ -1020,7 +1035,7 @@
     };
 
     const state = {
-      running: true,
+      running: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
       theta0: Number(theta0El.value),
       p0: Number(p0El.value),
       dt: Number(dtEl.value),
@@ -1333,6 +1348,7 @@
     }
 
     // Controls
+    playBtn.textContent = state.running ? "Pause" : "Resume";
     playBtn.addEventListener("click", () => {
       state.running = !state.running;
       playBtn.textContent = state.running ? "Pause" : "Resume";
@@ -1904,11 +1920,11 @@
       }
 
       hhEnergyEl.textContent = E.toFixed(4);
-      hhMleEl.textContent = data.mleEstimate.toFixed(4);
+      hhMleEl.textContent = data.mleEstimate.toExponential(1);
       hhMleEl.className = `m-val ${data.mleEstimate > 0.02 ? "coral" : "emerald"}`;
       hhDriftEl.textContent = data.maxDrift.toExponential(2);
       hhCrossEl.textContent = data.totalCrossings.toLocaleString();
-      chaosHudEl.innerHTML = `Regime: <strong>${HH_REGIMES[state.hhKey].label}</strong> &middot; MLE &lambda; = <strong>${data.mleEstimate.toFixed(4)}</strong> &middot; Yoshida-4 |&Delta;E| = ${data.maxDrift.toExponential(1)}`;
+      chaosHudEl.innerHTML = `Regime: <strong>${HH_REGIMES[state.hhKey].label}</strong> &middot; &lambda;(T) = <strong>${data.mleEstimate.toExponential(1)}</strong> &middot; Yoshida-4 |&Delta;E| = ${data.maxDrift.toExponential(1)}`;
     }
 
     function render() {
@@ -2040,6 +2056,43 @@
     return x;
   }
 
+  /** Zeros and poles of f in a box from the winding of its phase around the cells of an n x n grid.
+   *
+   *  Each edge gets one increment, which the two cells beside it use with opposite signs.  A zero on an edge,
+   *  where the phase jumps by exactly pi, is therefore counted once.  The grid is moved by a fraction of a cell
+   *  so that its lines avoid the axes, on which the zeros of simple functions lie.
+   */
+  function locateZerosAndPoles(evalC, b, n) {
+    const hx = (b.xMax - b.xMin) / n;
+    const hy = (b.yMax - b.yMin) / n;
+    const x0 = b.xMin + 0.137 * hx;
+    const y0 = b.yMin + 0.137 * hy;
+    const phase = [];
+    for (let j = 0; j < n; j++) {
+      const row = new Float64Array(n);
+      for (let i = 0; i < n; i++) {
+        const [u, v] = evalC(x0 + i * hx, y0 + j * hy);
+        row[i] = Math.atan2(v, u);
+      }
+      phase.push(row);
+    }
+    const right = (j, i) => wrapAngleDiff(phase[j][i + 1] - phase[j][i]);
+    const up = (j, i) => wrapAngleDiff(phase[j + 1][i] - phase[j][i]);
+    const zeros = [];
+    const poles = [];
+    let totalWinding = 0;
+    for (let j = 0; j + 1 < n; j++) {
+      for (let i = 0; i + 1 < n; i++) {
+        const sum = right(j, i) + up(j, i + 1) - right(j + 1, i) - up(j, i);
+        const wind = Math.round(sum / (2 * Math.PI));
+        if (wind === 0) continue;
+        totalWinding += wind;
+        (wind > 0 ? zeros : poles).push({ re: x0 + (i + 0.5) * hx, im: y0 + (j + 0.5) * hy });
+      }
+    }
+    return { zeros, poles, totalWinding };
+  }
+
   function initComplexLab() {
     const canvas = document.getElementById("complex-canvas");
     const hudEl = document.getElementById("complex-hud");
@@ -2133,55 +2186,7 @@
       // Subtle coordinate grid overlay
       drawCartesianGrid(ctx, w, h, b.xMin, b.xMax, b.yMin, b.yMax);
 
-      // Coarse 96x96 phase-winding grid for automatic zero/pole detection + boundary N - P
-      const gN = 96;
-      const phases = new Float64Array((gN + 1) * (gN + 1));
-      const mags = new Float64Array((gN + 1) * (gN + 1));
-      for (let j = 0; j <= gN; j++) {
-        const im = b.yMax - (j / gN) * (b.yMax - b.yMin);
-        for (let i = 0; i <= gN; i++) {
-          const re = b.xMin + (i / gN) * (b.xMax - b.xMin);
-          const [u, v] = preset.evalC(re, im);
-          const idx = j * (gN + 1) + i;
-          phases[idx] = Math.atan2(v, u);
-          mags[idx] = Math.hypot(u, v);
-        }
-      }
-
-      const zeros = [];
-      const poles = [];
-      let totalWinding = 0;
-      for (let j = 0; j < gN; j++) {
-        for (let i = 0; i < gN; i++) {
-          const p00 = phases[j * (gN + 1) + i];
-          const p10 = phases[j * (gN + 1) + (i + 1)];
-          const p11 = phases[(j + 1) * (gN + 1) + (i + 1)];
-          const p01 = phases[(j + 1) * (gN + 1) + i];
-          // Counter-clockwise loop in complex plane: bottom-left -> bottom-right -> top-right -> top-left
-          const dSum =
-            wrapAngleDiff(p11 - p01) +
-            wrapAngleDiff(p10 - p11) +
-            wrapAngleDiff(p00 - p10) +
-            wrapAngleDiff(p01 - p00);
-          const wind = Math.round(dSum / (2 * Math.PI));
-          if (wind !== 0) {
-            totalWinding += wind;
-            const cx = b.xMin + ((i + 0.5) / gN) * (b.xMax - b.xMin);
-            const cy = b.yMax - ((j + 0.5) / gN) * (b.yMax - b.yMin);
-            const avgMag =
-              0.25 *
-              (mags[j * (gN + 1) + i] +
-                mags[j * (gN + 1) + (i + 1)] +
-                mags[(j + 1) * (gN + 1) + (i + 1)] +
-                mags[(j + 1) * (gN + 1) + i]);
-            if (wind > 0 && avgMag < 5.0) {
-              zeros.push({ re: cx, im: cy });
-            } else if (wind < 0 && avgMag > 0.2) {
-              poles.push({ re: cx, im: cy });
-            }
-          }
-        }
-      }
+      const { zeros, poles, totalWinding } = locateZerosAndPoles(preset.evalC, b, 96);
 
       const toSx = (x) => ((x - b.xMin) / (b.xMax - b.xMin)) * w;
       const toSy = (y) => ((b.yMax - y) / (b.yMax - b.yMin)) * h;
@@ -3032,6 +3037,7 @@
         const isTarget = btn.dataset.tab === tabName;
         btn.classList.toggle("active", isTarget);
         btn.setAttribute("aria-selected", String(isTarget));
+        btn.tabIndex = isTarget ? 0 : -1;
       });
       document.querySelectorAll(".lab-panel").forEach((panel) => {
         panel.classList.toggle("active", panel.id === `panel-${tabName}`);
@@ -3048,16 +3054,22 @@
       btn.addEventListener("click", () => switchTab(btn.dataset.tab));
     });
 
-    // Keyboard shortcuts: 1-6 to switch labs, 7 for the engine panel
-    window.addEventListener("keydown", (e) => {
-      if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
-      if (e.key === "1") switchTab("interval");
-      if (e.key === "2") switchTab("grab");
-      if (e.key === "3") switchTab("pendulum");
-      if (e.key === "4") switchTab("grchaos");
-      if (e.key === "5") switchTab("complex");
-      if (e.key === "6") switchTab("polytope4d");
-      if (e.key === "7") switchTab("engines");
+    // In the tab list the arrow keys, Home, End and the digits 1 to 7 select a tab.  Digits do nothing
+    // elsewhere, so that speech input and browser shortcuts such as Ctrl+1 do not switch the lab.
+    const tabs = Array.from(document.querySelectorAll(".tab-btn"));
+    document.querySelector(".tab-nav").addEventListener("keydown", (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const at = tabs.findIndex((t) => t.dataset.tab === activeTab);
+      let to = -1;
+      if (e.key === "ArrowRight") to = (at + 1) % tabs.length;
+      else if (e.key === "ArrowLeft") to = (at + tabs.length - 1) % tabs.length;
+      else if (e.key === "Home") to = 0;
+      else if (e.key === "End") to = tabs.length - 1;
+      else if (/^[1-7]$/.test(e.key)) to = Number(e.key) - 1;
+      if (to < 0) return;
+      e.preventDefault();
+      switchTab(tabs[to].dataset.tab);
+      tabs[to].focus();
     });
 
     window.addEventListener("resize", () => {
@@ -3088,7 +3100,7 @@
     // Loaded by studio/tests/test_app.cjs under Node.
     module.exports = {
       IA, INTERVAL_PRESETS, GRAB_FAMILIES, buildPolytope4D, rotateSO4, slicePolytope4D, toImplicateNumTokens, traceKerrNullRay,
-      rasterizePolyline64,
+      rasterizePolyline64, COMPLEX_PRESETS, locateZerosAndPoles,
     };
   } else if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", bootStudio);

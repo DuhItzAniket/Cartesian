@@ -99,12 +99,121 @@ async function checkLabs(page) {
   }
 }
 
+// Every control of every lab: move sliders to both ends, press buttons, change options.  Nothing may raise
+// an error or leave NaN or undefined on screen.
+async function exerciseControls(page) {
+  for (const name of ["interval", "grab", "pendulum", "grchaos", "complex", "polytope4d"]) {
+    await tab(page, name);
+    const panel = page.locator(`#panel-${name}`);
+    const check = async (what) => {
+      const bad = /.{0,30}(NaN|undefined|\[object).{0,20}/.exec(await panel.innerText());
+      assert.equal(bad, null, `${name}, after ${what}: ${bad && bad[0]}`);
+    };
+    for (const slider of await panel.locator('input[type="range"]').all()) {
+      const id = await slider.getAttribute("id");
+      const before = await slider.inputValue();
+      for (const end of ["min", "max"]) {
+        await slider.fill(String(Number(await slider.getAttribute(end)))); // "6.0" is refused
+        await check(`${id} = ${end}`);
+      }
+      await slider.fill(before);
+    }
+    for (const button of await panel.locator("button:not([disabled])").all()) {
+      const id = (await button.getAttribute("id")) || (await button.innerText()).split("\n")[0];
+      if (/export|infer|clear/.test(id)) continue; // tested below
+      await button.click();
+      await check(id);
+    }
+    for (const box of await panel.locator('input[type="checkbox"]').all()) {
+      await box.uncheck();
+      await check("unchecking an option");
+      await box.check();
+    }
+  }
+}
+
+// Names, contrast (WCAG 2.1 AA) and keyboard use.
+async function checkAccessibility(page) {
+  for (const name of ["interval", "grab", "pendulum", "grchaos", "complex", "polytope4d", "engines"]) {
+    await tab(page, name);
+    const found = await page.evaluate(() => {
+      const visible = (e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
+      const rgba = (s) => [...s.match(/[\d.]+/g).map(Number), 1].slice(0, 4);
+      const over = (top, below) => below.map((v, i) => top[i] * top[3] + v * (1 - top[3]));
+      const luminance = (c) =>
+        c.map((v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+      const background = (e) => {
+        const layers = [];
+        for (let n = e; n; n = n.parentElement) layers.push(rgba(getComputedStyle(n).backgroundColor));
+        return layers.reverse().reduce((c, l) => over(l, c), [16, 27, 51]); // brightest colour of the page gradient
+      };
+      const problems = [];
+      const named = (e) => e.getAttribute("aria-label") || (e.labels && [...e.labels].some((l) => l.innerText.trim())) || (e.tagName === "BUTTON" && e.innerText.trim());
+      for (const e of document.querySelectorAll("button, input, select, textarea, canvas")) {
+        if (visible(e) && !named(e)) problems.push(`no name: ${e.id || e.outerHTML.slice(0, 80)}`);
+      }
+      for (const id of [...document.querySelectorAll("[id]")].map((e) => e.id)) {
+        if (document.querySelectorAll(`[id="${id}"]`).length > 1) problems.push(`repeated id: ${id}`);
+      }
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const e = walker.currentNode.parentElement;
+        if (!walker.currentNode.data.trim() || !visible(e) || e.disabled || e.closest("script, style")) continue;
+        const back = background(e);
+        const [a, b] = [over(rgba(getComputedStyle(e).color), back), back].map(luminance).sort((x, y) => y - x);
+        if ((a + 0.05) / (b + 0.05) < 4.5) problems.push(`contrast ${((a + 0.05) / (b + 0.05)).toFixed(2)}: ${walker.currentNode.data.trim().slice(0, 40)}`);
+      }
+      return problems;
+    });
+    assert.deepEqual(found, [], name);
+  }
+
+  const active = () => page.evaluate(() => [document.activeElement.dataset.tab, document.querySelector(".lab-panel.active").id]);
+  await tab(page, "engines");
+  await page.keyboard.press("ArrowRight");
+  assert.deepEqual(await active(), ["interval", "panel-interval"]);
+  await page.keyboard.press("End");
+  assert.deepEqual(await active(), ["engines", "panel-engines"]);
+  await page.keyboard.press("3");
+  assert.deepEqual(await active(), ["pendulum", "panel-pendulum"]);
+  await page.keyboard.press("Control+2");
+  assert.deepEqual(await active(), ["pendulum", "panel-pendulum"]);
+  await page.keyboard.press("Home");
+  assert.equal(await page.locator('.tab-btn[tabindex="0"]').count(), 1);
+  await page.locator("#interval-canvas").focus();
+  await page.keyboard.press("2"); // digits belong to the tab list only
+  assert.equal((await active())[1], "panel-interval");
+  const tiles = await text(page, "#metric-tiles-eval");
+  for (let i = 0; i < 4; i++) await page.keyboard.press("+");
+  assert.notEqual(await text(page, "#metric-tiles-eval"), tiles);
+  await page.click("#interval-reset-view");
+}
+
+async function checkReducedMotion(browser, url) {
+  const context = await browser.newContext({ reducedMotion: "reduce" });
+  const page = await context.newPage();
+  await page.goto(url);
+  await tab(page, "pendulum");
+  const before = await text(page, "#metric-pend-time");
+  await page.waitForTimeout(400);
+  assert.equal(await text(page, "#metric-pend-time"), before);
+  assert.equal(await text(page, "#pend-play-pause"), "Resume");
+  await page.click("#pend-play-pause");
+  await page.waitForFunction((t) => document.querySelector("#metric-pend-time").innerText !== t, before);
+  await context.close();
+}
+
 async function withServer(browser) {
   const { url, child } = await startServer([]);
   try {
     const { page, problems } = await openPage(browser, url);
     await waitText(page, "#engine-badge", /Server connected/);
     await checkLabs(page);
+    await checkAccessibility(page);
+    await exerciseControls(page);
+    await checkReducedMotion(browser, url);
+    await page.reload();
+    await waitText(page, "#engine-badge", /Server connected/);
 
     // Lab 1: the inspector must not claim a certificate.
     await tab(page, "interval");
@@ -125,6 +234,14 @@ async function withServer(browser) {
     const gap = /at x = 1\s+(\S+)/.exec(await text(page, "#grab-server-result"));
     assert.ok(gap && Number(gap[1]) < 1e-14, `JavaScript and server disagree: ${gap && gap[1]}`);
 
+    // Lab 5: known numbers of zeros and poles.
+    await tab(page, "complex");
+    for (const [key, zeros, poles] of [["z3-minus-1", 3, 0], ["mobius", 1, 1], ["sin-z", 3, 0], ["z4-plus-1", 4, 0]]) {
+      await page.click(`[data-complex="${key}"]`);
+      const shown = [await text(page, "#metric-cx-zeros"), await text(page, "#metric-cx-poles")].map(Number);
+      assert.deepEqual(shown, [zeros, poles], key);
+    }
+
     // Lab 6: V - E + F is recomputed from the counts.
     await tab(page, "polytope4d");
     for (const w0 of ["0", "0.6", "-1.2"]) {
@@ -144,6 +261,15 @@ async function withServer(browser) {
     await page.click("#sketch-infer");
     await waitText(page, "#sketch-result", /no fit/);
     await shot(page, "server-sketch-nofit");
+
+    // The exported file holds the drawing; clearing removes it.
+    const [download] = await Promise.all([page.waitForEvent("download"), page.click("#sketch-export-json")]);
+    const exported = JSON.parse(fs.readFileSync(await download.path(), "utf8"));
+    assert.equal(exported.points.length, 64);
+    for (const [x, y] of exported.points) assert.ok(Math.abs(Math.hypot(x, y) - 2) < 0.1, `(${x}, ${y})`);
+    assert.equal(Buffer.from(exported.raster_u8_b64, "base64").length, 64 * 64);
+    await page.click("#sketch-clear");
+    assert.match(await text(page, "#metric-sketch-pts"), /^0 pts/);
 
     // Engine panel.
     await tab(page, "engines");

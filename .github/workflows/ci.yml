@@ -161,6 +161,12 @@ jobs:
       - name: Run the end-to-end polyglot driver
         run: cargo run --locked -p cartesian-cli
 
+      # naga is a tool of this job; the workspace has no external crate.
+      - name: Validate emitted WGSL with naga
+        run: |
+          cargo install naga-cli --version 31.0.1 --locked --root "$RUNNER_TEMP/naga"
+          NAGA="$RUNNER_TEMP/naga/bin/naga" ./scripts/validate_wgsl.sh
+
       - name: Verify generated Lean certificates from Python
         run: python3 research-ai/cartesian_ai/lean_proof_factory.py --smoke-test
 
@@ -192,6 +198,7 @@ jobs:
           python3 research-ai/cartesian_ai/tokenizer.py
           python3 research-ai/cartesian_ai/data_factory.py --smoke-test
           python3 research-ai/cartesian_ai/pde_data.py --smoke-test
+          python3 research-ai/cartesian_ai/physics_data.py --smoke-test
           python3 research-ai/cartesian_ai/export_native.py --self-test
           python3 research-ai/cartesian_ai/native_bridge.py --self-test
           python3 research-ai/cartesian_ai/train.py --dry-run
@@ -207,6 +214,13 @@ jobs:
           python3 research-ai/cartesian_ai/feynman_bench.py --out "$RUNNER_TEMP/results/feynman.json"
           python3 scripts/compare_results.py --generated "$RUNNER_TEMP/results" --only sr-bench feynman
 
+      - name: Claims ledger, provenance and figures must agree with the published results
+        run: |
+          python3 scripts/check_claims.py
+          python3 scripts/test_check_claims.py
+          python3 scripts/test_check_export.py
+          python3 scripts/test_generate_figures.py
+
       - name: Validate notebooks, benchmark JSON files and figures
         run: |
           python3 - <<'PY'
@@ -217,6 +231,7 @@ jobs:
           for pattern, parse in (
               ("research-ai/notebooks/*.ipynb", lambda p: json.loads(p.read_text(encoding="utf-8"))),
               ("benchmarks/**/*.json", lambda p: json.loads(p.read_text(encoding="utf-8"))),
+              ("paper/figures/*.json", lambda p: json.loads(p.read_text(encoding="utf-8"))),
               ("paper/figures/*.svg", ET.parse),
           ):
               files = sorted(pathlib.Path(".").glob(pattern))
@@ -300,6 +315,7 @@ jobs:
         run: |
           python3 -m unittest discover -s studio/tests -v
           node --test studio/tests/test_app.cjs
+          python3 studio/server.py --self-test --require-rust-eval
 
       - name: Studio browser test
         run: |
@@ -311,7 +327,7 @@ jobs:
   reproduce-paper:
     name: Reproduce Published Results
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - name: Checkout repository (SHA-256 git)
         env:
@@ -334,3 +350,43 @@ jobs:
 
       - name: Rerun the benchmarks and compare them with benchmarks/results
         run: ./scripts/reproduce_paper.sh --skip-verify
+
+  # About two hours on the CPU, so only on request: training and evaluation of the small model, baselines on
+  # the physics-45m records, and logit parity of the C++ runtime with PyTorch.
+  reproduce-models:
+    name: Reproduce Results That Need PyTorch
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - name: Checkout repository (SHA-256 git)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags --depth=1 origin "${GITHUB_REF}"
+          git checkout --force FETCH_HEAD
+          git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install CPU PyTorch and NumPy
+        run: |
+          python3 -m pip install --disable-pip-version-check numpy pyyaml
+          python3 -m pip install --disable-pip-version-check torch --index-url https://download.pytorch.org/whl/cpu
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install elan and the pinned Lean 4 toolchain
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Rerun all benchmarks, including those that need PyTorch
+        run: ./scripts/reproduce_paper.sh --skip-verify --with-models
