@@ -184,6 +184,19 @@ void test_general_geodesics() {
                   << ", L " << d[1] << ", Carter Q " << d[2] << " (Q=" << q0 << "), norm " << res.max_norm_drift << "\n";
         require(q0 > 1.0 && *std::max_element(d.begin(), d.end()) < 1e-7, "Kerr constants of motion drifted");
 
+        // The drift follows the tolerance: 1e-13 keeps it below 1e-10 up to this time, but it grows with the time.
+        // test_spissitude_long_orbits follows the orbit for longer with the Hamiltonian integrator.
+        AdaptiveOptions fine;
+        fine.rel_tol = 1e-13;
+        fine.abs_tol = 1e-15;
+        const auto fine_res = integrate_geodesic_rkf45(kerr, s, 5000.0, fine);
+        const auto f = drift(fine_res.state);
+        std::cout << "[Geodesic4D] the same with relative tolerance 1e-13 (" << fine_res.accepted_steps << " steps): drift E " << f[0]
+                  << ", L " << f[1] << ", Carter Q " << f[2] << ", norm " << fine_res.max_norm_drift << "\n";
+        require(fine_res.status == GeodesicStatus::ReachedEnd && fine_res.max_norm_drift < 1e-10 &&
+                    *std::max_element(f.begin(), f.end()) < 1e-10,
+                "Kerr constants of motion drifted by more than 1e-10 at the tolerance 1e-13");
+
         // Convergence order of the fixed-step integrators against the tight adaptive solution.
         AdaptiveOptions tight;
         tight.rel_tol = 1e-14;

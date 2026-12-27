@@ -51,7 +51,7 @@ This document lists what Project Cartesian does not show, the assumptions behind
 
 - Geodesics are integrated in given metrics. The project does not solve Einstein's equations.
 - The precession, deflection, delay and Hénon–Heiles results use hard-coded equations. Metrics from tapes are used for connection coefficients and tested separately.
-- The reported precession, deflection, delay and critical impact parameters are for equatorial orbits and rays. One inclined Kerr orbit was followed to proper time 5,000 M (`test_spissitude_gr`). Its angular momentum drifts by 2.0 × 10⁻⁹ and its Carter constant, a further conserved quantity of the Kerr metric, by 1.7 × 10⁻¹⁰.
+- The reported precession, deflection, delay and critical impact parameters are for equatorial orbits and rays. Conservation was also tested on one inclined Kerr orbit. The adaptive Runge–Kutta method lets the invariants drift in proportion to the time; at its default tolerance the angular momentum is off by 2.0 × 10⁻⁹ after 41 radial periods. Long runs need the Hamiltonian integrator or a much smaller tolerance. The accuracy of the position over long times was not measured for this orbit.
 - Rays that pass close to the photon orbit need small steps. With very coarse steps the tracers report `integration_failed` instead of a result.
 - The interval of special relativity is preserved to 10⁻¹³ up to 0.9999 of the speed of light only in light-cone coordinates.
 - Norm preservation of long products of rotations rests on normalizing the quaternions after every step.
@@ -125,7 +125,7 @@ The main goals from the roadmap and the project issues that are not met, or not 
 | Data set `pde_trajectories_v1` (40 GB) and `cartesian_pde_eval.parquet` | not done |
 | Spacetime interval preserved to 10⁻¹³ in Cartesian coordinates | **missed**; met in light-cone coordinates |
 | Precession within 10⁻⁷ of the 1PN formula | restated: that formula is itself less accurate; the gate is met against the exact integral |
-| Norm, energy and angular momentum within 10⁻¹⁰ over 10,000 orbits | met for two equatorial Schwarzschild orbits; **missed** for the inclined Kerr orbit |
+| Norm, energy and angular momentum within 10⁻¹⁰ over 10,000 orbits | met for two equatorial Schwarzschild orbits, and for an inclined Kerr orbit with the Hamiltonian integrator at a step of 1/32 M; **missed** for the Kerr orbit with RKF45 at its default tolerance |
 | Images of a black-hole shadow | not done |
 | Data set `gr_geodesics_v1` (12 GB) and its generator | not done |
 | 10 million exported records at 25,000 per second | not done; largest export <!--claim export.sharded.num_samples-->100,000<!--/claim--> records, at a lower rate |

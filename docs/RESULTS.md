@@ -430,7 +430,9 @@ On six expressions chosen because they repeat variables, the summed width of the
 
 **Caveat.** The planned gate of 10⁻⁷ refers to the exact integral. Even for Mercury the 1PN formula itself is off by 1.2 × 10⁻⁷ relative (`test_spissitude_gr`).
 
-`test_spissitude_long_orbits` follows two equatorial Schwarzschild orbits for 10,000 radial periods; the four-velocity norm, the energy and the angular momentum drift by at most 5.3 × 10⁻¹² (gate 10⁻¹⁰). An inclined orbit around a Kerr black hole with spin 0.9, integrated with the adaptive method RKF45, does not keep this bound: at proper time 5,000 M its angular momentum has drifted by 2.0 × 10⁻⁹ and its norm by 1.6 × 10⁻¹⁰ (`test_spissitude_gr`).
+`test_spissitude_long_orbits` follows two equatorial Schwarzschild orbits for 10,000 radial periods; the four-velocity norm, the energy and the angular momentum drift by at most 5.3 × 10⁻¹² (gate 10⁻¹⁰). An inclined orbit around a Kerr black hole with spin 0.9 keeps the bound with the Hamiltonian integrator at a step of 1/32 M: over 10,000 radial periods the norm deviates by at most 6.2 × 10⁻¹¹, without growth, and energy and angular momentum are constant (`test_spissitude_long_orbits 10000`, about two minutes; without the argument the test follows 500 periods, with the same maximum). The Carter constant, which the gate does not mention, deviates by 4.4 × 10⁻¹⁰.
+
+With the adaptive method RKF45 the drift grows with time, and the default tolerance of 10⁻¹¹ misses the bound early: at proper time 5,000 M, or 41 radial periods, the angular momentum of the Kerr orbit has drifted by 2.0 × 10⁻⁹ and the norm by 1.6 × 10⁻¹⁰. A tolerance of 10⁻¹³ reduces the first to 2.0 × 10⁻¹¹ at that time (`test_spissitude_gr`).
 
 ### Light deflection and time delay
 

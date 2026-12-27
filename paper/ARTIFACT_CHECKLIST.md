@@ -105,7 +105,7 @@ cmake --build build -j
 | Table 4 (Schrödinger, Burgers, heat in 3D) | `ctest --test-dir build --output-on-failure` | 11 of 11 suites pass | under a minute |
 | Figure 4a (24 solver settings) | `build/engines/applicate/bench_solver_sweep OUT.json` | largest error for heat <!--claim sweep.heat.l2-->6.3e-5<!--/claim--> | seconds |
 | Table 5, Figure 5 (relativity, chaos) | `build/engines/spissitude/bench_wave15_gr OUT.json` | critical impact parameter off by <!--claim schwarzschild.critical_b.error-->1.7e-11<!--/claim--> M | seconds |
-| Drift over 10,000 orbits | `build/engines/spissitude/test_spissitude_long_orbits` | largest drift 5.3e-12 | under a minute |
+| Drift over 10,000 orbits | `build/engines/spissitude/test_spissitude_long_orbits 10000` | largest drift 5.3e-12 for the Schwarzschild orbits, 6.2e-11 for the Kerr orbit | about two minutes |
 | Figure 4b (constants, structure given) | `python3 research-ai/cartesian_ai/eval_closed_loop.py --out OUT.json` and `python3 research-ai/cartesian_ai/feynman_bench.py --out OUT.json` | <!--claim refinement.sr_set.recovered-->24/24<!--/claim-->; <!--claim refinement.feynman.clean.recovered-->30/30<!--/claim--> and <!--claim refinement.feynman.noisy.recovered-->30/30<!--/claim--> | seconds |
 | Figure 4c (search without a network) | `python3 research-ai/cartesian_ai/feynman_bench.py --mode search --out OUT.json` | <!--claim search.feynman.clean.found-->28/30<!--/claim--> without noise, <!--claim search.feynman.noisy.found-->25/30<!--/claim--> with 1 % noise | minutes |
 | Figure 6 (mask, tokens) | `python3 research-ai/cartesian_ai/bench_ai.py --out OUT.json` | <!--claim grammar.masked_valid-->100 %<!--/claim--> and <!--claim grammar.unmasked_valid-->0.05 %<!--/claim--> well formed | 10 s |
