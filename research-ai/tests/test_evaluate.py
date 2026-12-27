@@ -258,11 +258,13 @@ class EvaluateDriverTests(unittest.TestCase):
         records = {r["id"]: r for d in ("math", "phys") for r in iter_dataset_records(self.root / "datasets" / d)}
         # Beam 1 and 2 only: an untrained network writes long expressions that are slow to refit.
         with mock.patch.object(scoring, "score_prediction", wraps=scoring.score_prediction) as spy, \
+                mock.patch.object(reranking.TrainingStructures, "add", autospec=True) as listed, \
                 mock.patch.object(reranking, "GRID_BEAM", (1, 2)):
             report = reranking.tune(self.ckpt, str(self.root), 1, device_name="cpu")
         for call in spy.call_args_list:
             tiers.add(evaluate.place_record(records[call.args[0]["id"]], cfg, TOK).tier)
         self.assertEqual(tiers, {"val"})
+        self.assertEqual({evaluate.place_record(c.args[1], cfg, TOK).tier for c in listed.call_args_list}, {"train"})
         self.assertEqual(max(g["recovered"] for g in report["grid"]),
                          report["results"]["model_selected"]["overall"]["recovered"]["count"])
         path = self.root / "selection.json"

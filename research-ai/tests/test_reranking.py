@@ -197,6 +197,14 @@ class CompositeLawTests(unittest.TestCase):
                 forms[record_canonical_form(rec, TOK).skeleton] += 1
             self.assertGreaterEqual(len(forms), least, (system, forms))
 
+    def test_forces_are_minus_the_slope_of_the_potential_terms(self):
+        from cartesian_ai.identification import evaluate_scalar
+
+        for name, (expr, force, _, _) in physics_data._POTENTIAL_TERMS.items():
+            for q in (-1.7, 0.4, 2.1):
+                slope = (evaluate_scalar(expr, {"q": q + 1e-5}) - evaluate_scalar(expr, {"q": q - 1e-5})) / 2e-5
+                self.assertAlmostEqual(force(q), -slope, places=5, msg=name)
+
     def test_solver_agrees_with_the_exact_solution_of_heat_decay(self):
         n, d, g = 64, 0.6, 0.9
         xs, ts = [2 * math.pi * i / n for i in range(n)], [i / 63 for i in range(64)]
@@ -267,6 +275,37 @@ class ModelTests(unittest.TestCase):
                     total += float(logp[tok_id])
                 state = TOK.step_grammar(state, tok_id)
             self.assertAlmostEqual(total, lp, places=3)
+
+    def test_uncertain_digits_do_not_push_a_law_out_of_the_beam(self):
+        """The cause of the spurious terms: a likely one-term law whose digits the network is unsure about."""
+        t = TOK.tok_to_id
+        task, pde = t["<TASK:PDE_DISCOVER>"], law("heat", D=0.7)
+        longer = law("heat_decay", D=0.7, g=0.5)
+        fork = next(i for i, (a, b) in enumerate(zip(pde, longer)) if a != b)
+        digits = {t[x] for x in t if x.startswith(("MH:", "ML:"))}
+
+        class TwoLaws(torch.nn.Module):
+            """Prefers `pde` to `longer` at the fork; every digit is a near tie of many values."""
+
+            def encode(self, points, raster):
+                return torch.zeros(1, 1, 1)
+
+            def decode(self, memory, tokens):
+                logits = torch.full((*tokens.shape, TOK.vocab_size), -9.0)
+                for row, seq in zip(logits, tokens.tolist()):
+                    for i in range(len(seq)):
+                        for target, bonus in ((pde, 1.0), (longer, 0.0)):
+                            same = len(target) > i + 1 and [x in digits or x == y for x, y in zip(target, seq[: i + 1])]
+                            if same and all(same):
+                                row[i, list(digits)] = 9.0 if target[i + 1] in digits else -9.0
+                                row[i, target[i + 1]] = 9.5 + bonus
+                return logits
+
+        out = reranking.structure_beam(TwoLaws(), TOK, torch.zeros(64, 3), torch.zeros(1, 64, 64), task, 64, 2)
+        self.assertGreater(fork, 1)
+        self.assertEqual(out[0][1], pde)
+        self.assertGreater(out[0][0], -1.0)  # the digits alone would cost about log 100 each
+        self.assertEqual(out[1][1], longer)
 
     def test_dropout_draws_in_the_recorded_order(self):
         """Encoding the raster first would change every training run that starts from a recorded seed."""
