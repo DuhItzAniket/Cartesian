@@ -77,7 +77,14 @@ This document lists what Project Cartesian does not show, the assumptions behind
 - **Order of the analysis.** The closed-list baselines were added, and the composite runs were scored a second time, after test results were known. These comparisons are marked in [RESULTS.md](RESULTS.md#network-against-a-closed-list).
 - **Spread between runs.** Two trainings of the same configuration recover <!--claim cpu_ref.composite.structures.recombined.physics-->48<!--/claim--> and <!--claim cpu_ref.composite_repeat.structures.recombined.physics-->60 of 80<!--/claim--> records with unseen physical structures.
 - **Noise.** At 3 % noise the first CPU run recovers 100 of 121 physics records with new constants.
-- **Released models (v0, v1, v2, physics-45m).** They were trained by earlier code, on corpora in which the inputs of all wave records and of nearly all heat records did not determine the coefficient. Their published evaluations used records from training shards; for physics-45m, <!--claim baseline45m.in_training-->55/66<!--/claim--> belong to the training split. They have no held-out scores.
+- **Released models (v0, v1, v2, physics-45m).** They were trained by earlier code, on corpora in which the inputs of all wave records and of nearly all heat records did not determine the coefficient. Their published evaluations used records from training shards; for physics-45m, <!--claim baseline45m.in_training-->55/66<!--/claim--> belong to the training split. These scores stay withdrawn.
+- **Held-out scores of the released models.** They exist since 27 December 2026 and are narrow:
+  - The split was random over records. The targets are new, but the structure of every scored record occurs in training. The scores test new constants and say nothing about new structures.
+  - They do not show a benefit of the network. A closed list of the training structures recovers <!--claim released.v0.unseen.closed_list.overall.recovered-->532/543<!--/claim-->, <!--claim released.v1.unseen.closed_list.overall.recovered-->577/600<!--/claim-->, <!--claim released.v2.unseen.closed_list.overall.recovered-->584/600<!--/claim--> and <!--claim released.physics-45m.unseen.closed_list.overall.recovered-->572/588<!--/claim--> records and the network with selection <!--claim released.v0.unseen.model_selected.overall.recovered-->514<!--/claim-->, <!--claim released.v1.unseen.model_selected.overall.recovered-->585<!--/claim-->, <!--claim released.v2.unseen.model_selected.overall.recovered-->585<!--/claim--> and <!--claim released.physics-45m.unseen.model_selected.overall.recovered-->580<!--/claim--> (v0, v1, v2, physics-45m).
+  - Heat, wave and Burgers records have no score, for the reasons above and because the input has no time axis.
+  - The four models were scored on four corpora, so their numbers are not a ranking.
+  - At most 100 records per type, no noise, and p values without correction for their number. The closed list for functions, curves and derivatives was added after the scores of the network were known; its variant with rounded constants also after its own first scores.
+  - The structure must equal that of the target. A sine and a shifted cosine are one function but two structures, which moves the scores for derivatives by more than 10 records.
 - **Domains.** The physical laws have one space dimension and time, or one degree of freedom. Laws with terms outside the generators were not tested.
 - **Decoding.** The structure-level decoder that repairs the heat and wave equations exists in Python only, not in the C++ runtime.
 - **No confidence.** The models always return a well-formed expression and give no calibrated measure of trust.
@@ -99,8 +106,8 @@ This document lists what Project Cartesian does not show, the assumptions behind
 
 ## C++ runtime
 
-- Agreement with PyTorch in FP32 was measured on models with up to 672,576 parameters, and on 6 inputs for a random model of the released size. It was not measured on any released model.
-- INT8 misses the gate of 10⁻³ by a factor of several hundred and changes some decoded sequences. Its results are not identical between compilers.
+- Agreement with PyTorch in FP32 was measured on small models and on the four released ones, with 1,000 inputs from the generators each. The largest difference on released weights is <!--claim released.v1.parity.fp32-->3.4 × 10⁻⁴<!--/claim-->.
+- INT8 misses the gate of 10⁻³ by a factor of several hundred on the small model and of up to a few thousand on the released ones (<!--claim released.v0.parity.int8-->0.76<!--/claim-->, <!--claim released.v1.parity.int8-->1.17<!--/claim-->, <!--claim released.v2.parity.int8-->2.41<!--/claim--> and <!--claim released.physics-45m.parity.int8-->1.11<!--/claim-->), and it changes some decoded sequences. Its results are not identical between compilers.
 - There is no `.safetensors` reader, no 16-bit mode, and no direct coupling to the other engines in one process.
 
 ## Studio and bundle
@@ -135,16 +142,16 @@ The main goals from the roadmap and the project issues that are not met, or not 
 | Images of a black-hole shadow | not done |
 | Data set `gr_geodesics_v1` (12 GB) and its generator | not done |
 | 10 million exported records at 25,000 per second | not done; largest export <!--claim export.sharded.num_samples-->100,000<!--/claim--> records, at about 9,000 per second |
-| Data for symbolic integration; 92 % recovery for derivatives and integrals | not done; not measured |
+| Data for symbolic integration; 92 % recovery for derivatives and integrals | integration not done. For derivatives the first answer equals the true function in <!--claim released.v0.unseen.model.symbolic_diff.law_agrees-->88<!--/claim-->, <!--claim released.v1.unseen.model.symbolic_diff.law_agrees-->99<!--/claim-->, <!--claim released.v2.unseen.model.symbolic_diff.law_agrees-->99<!--/claim--> and <!--claim released.physics-45m.unseen.model.symbolic_diff.law_agrees-->100<!--/claim--> of 100 records and the closed list in all; checked numerically, not by a proof |
 | No target shared by training data and test sets | **missed** for the CPU model: one of the 24 targets of the project's own regression set occurs in training |
-| At least 85 % of structures right on held-out functions, and 80 % on held-out curves (v0) | not measured for the released models |
-| At least 85 % exact recovery for trajectories and 80 % for fields at 1 % noise | **not met** by any model measured: the CPU network is exact, constants included, for <!--claim cpu_model.unseen_constants.model.exact-->0/600<!--/claim--> records. With constants refitted, it recovers all <!--claim cpu_ref.small.constants.selected.noise_1pct-->120<!--/claim--> physics records at 1 % noise, and so does the closed list without a network |
-| 46-million-parameter model on the corrected corpus | not trained |
+| At least 85 % of structures right on held-out functions with a median R² of 0.999, and 80 % on 1,000 held-out curves and sketches (v0) | partly met: right structure for <!--claim released.v0.unseen.model.explicit_1d.skeleton-->82<!--/claim-->, <!--claim released.v1.unseen.model.explicit_1d.skeleton-->96<!--/claim-->, <!--claim released.v2.unseen.model.explicit_1d.skeleton-->99<!--/claim--> and <!--claim released.physics-45m.unseen.model.explicit_1d.skeleton-->95<!--/claim--> of 100 functions, new constants in known structures, no noise. **Missed** by v0. The closed list without a network has <!--claim released.v2.unseen.closed_list.explicit_1d.recovered-->98<!--/claim--> to <!--claim released.v0.unseen.closed_list.explicit_1d.recovered-->100<!--/claim-->. The 1,000 curves and sketches were not scored |
+| At least 85 % exact recovery for trajectories and 80 % for fields at 1 % noise | **not met** by any model measured: the CPU network is exact, constants included, for <!--claim cpu_model.unseen_constants.model.exact-->0/600<!--/claim--> records. For physics-45m it is <!--claim released.physics-45m.unseen.model.exact-->22/588<!--/claim--> over all types, and its field equations cannot be scored. With constants refitted, the CPU network recovers all <!--claim cpu_ref.small.constants.selected.noise_1pct-->120<!--/claim--> physics records at 1 % noise, and so does the closed list without a network |
+| 46-million-parameter model on the corrected corpus | no result yet; the owner started the training on 27 December 2026 |
 | Coupled oscillators, a spectral space-time encoder, dimension checks and ranking by simulation in the physics model | not done |
 | Proof rates of 90 % (own statements) and 45 % (named after miniF2F) for the prover | not met and withdrawn as goals; replaced by the gates in [RESULTS.md](RESULTS.md#inductive-prover) |
 | Prover gates G4 (benefit of the goal), G5 (better than a linear model) and G6 (better at equal time) | **missed** in the registered experiment ([RESULTS.md](RESULTS.md#inductive-prover)) |
 | 2 million recorded proof steps (35 GB) | not done |
-| INT8 logits within 10⁻³ of PyTorch | **missed**: <!--claim runtime.parity.int8-->0.35<!--/claim--> |
+| INT8 logits within 10⁻³ of PyTorch | **missed**: <!--claim runtime.parity.int8-->0.35<!--/claim--> on a small model, up to <!--claim released.v2.parity.int8-->2.4<!--/claim--> on the released ones |
 | Memory-mapped `.safetensors`, 16-bit inference, loading in 250 ms, beam search in 40 ms | not done or not measured |
 | Evaluation on SRBench, the full AI Feynman set, PDEBench and miniF2F; frozen public test sets `cartesian_pub_v1` | not done |
 | Published tables reproduced within 0.5 % by one command | partly met; not for the results of the released models, the four reference trainings and the registered prover experiment ([REPRODUCIBILITY.md](REPRODUCIBILITY.md#9-what-cannot-be-reproduced-here)) |
@@ -160,8 +167,8 @@ Releases up to v0.7.0 contained the following statements. They must not be cited
 | A prover reaches 41.67 % (first attempt) and 91.67 % (eight attempts) on "MiniF2F-Cartesian" | The program replays hand-written candidate proofs for 24 of the project's own statements. No model is involved, and the set has no connection to miniF2F. No weights and no results of the 65-million-parameter prover configuration exist. |
 | The models solve 24 of 24 symbolic regression problems and 30 of 30 Feynman formulas | The true formula was given, with constants moved by 25 %. Only the least-squares fit was tested. |
 | The physics model discovers physical laws, with 86.93 % "beam overlap" on held-out records | The records were mostly training records, no law was predicted exactly, and a constant answer scores almost as high on the physical systems. |
-| The published scores of v0, v1 and v2 are held-out scores | Their records were drawn from training shards. |
-| v2 is better than v1 | Only its validation loss is lower, on another corpus. |
+| The published scores of v0, v1 and v2 are held-out scores | Their records were drawn from training shards. New scores on held-out records are in [RESULTS.md](RESULTS.md#released-models). |
+| v2 is better than v1 | Only its validation loss is lower, on another corpus. The held-out scores come from different records too and do not rank the models. |
 | Heat and wave coefficients were learned | Training records with different coefficients had identical inputs (every wave record; heat with a diffusion constant of 0.25 or more). |
 | Refitting reduces the error of the models by factors between about 1,900 and 12,700 | The second error of each ratio is rounding of the fit. |
 | 100 % valid expressions as a merit of the models | Validity follows from the grammar mask; an untrained network has it too. |

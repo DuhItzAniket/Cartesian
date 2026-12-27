@@ -1,6 +1,6 @@
 # Model cards
 
-One card per checkpoint. Methods and terms are explained in [METHODS.md, section 14](../docs/METHODS.md#14-neural-symbolic-regression). "Released" means that the weights are in the Drive vault. They are not in git, and they were not available when these cards were written. Numbers on released checkpoints therefore come from the published reports in `benchmarks/results/`, not from new measurements. `notebooks/09_rescore_released_checkpoints.ipynb` produces held-out scores for them.
+One card per checkpoint. Methods and terms are explained in [METHODS.md, section 14](../docs/METHODS.md#14-neural-symbolic-regression). "Released" means that the weights are in the Drive vault. They are not in git. Numbers on released checkpoints come from two sources: the reports published with them, which are not held-out scores, and the evaluation of 27 December 2026 with `notebooks/09_rescore_released_checkpoints.ipynb` (`benchmarks/results/released_models_heldout.json`).
 
 ## Common to all checkpoints
 
@@ -17,10 +17,10 @@ One card per checkpoint. Methods and terms are explained in [METHODS.md, section
 These apply to v0, v1, v2 and physics-45m.
 
 1. **Heat and wave coefficients cannot have been learned.** Inputs with different labels were identical (every wave record, and heat with D >= 0.25, where D was drawn from 0.15 to 1.8).
-2. **The published scores are not held-out scores.** The evaluation cells sampled whole shards, of which 90% was training data. For physics-45m, 55 of 66 and 54 of 64 scored records were training records.
+2. **The published scores are not held-out scores.** The evaluation cells sampled whole shards, of which 90% was training data. For physics-45m, 55 of 66 and 54 of 64 scored records were training records. They stay withdrawn; the held-out scores are in the next section.
 3. **24/24 on Cartesian-SR-Bench and 30/30 on Feynman are not results of these models.** They are constant refinement from the true structure, without a network.
 4. **The input has no time axis**, so PDE laws cannot be refitted to it, and first-order and second-order laws are told apart only by their training templates.
-5. Baselines were not reported. On the validation part of the physics-45m corpus, copying the nearest training record gives the right skeleton for 495 of 588 records whose target does not occur in training, without any network.
+5. Baselines were not reported at the time. On the validation part of the physics-45m corpus, copying the nearest training record gives the right skeleton for 495 of 588 records whose target does not occur in training, without any network.
 
 | | v0 | v1 | v2 | physics-45m |
 |---|---|---|---|---|
@@ -33,16 +33,41 @@ These apply to v0, v1, v2 and physics-45m.
 | Best validation loss (random split) | <!--claim training.v0_20k.best_loss-->0.560<!--/claim--> | <!--claim training.v1_200k.best_loss-->0.296<!--/claim--> | <!--claim training.v2_300k.best_loss-->0.260<!--/claim--> | <!--claim training.physics_46m.best_loss-->0.389<!--/claim--> |
 | Published exact match, mostly on training records | 1/32 | 22/64 | 25/64 (another selection of records, from the refinement report) | 3/66; 0/48 on the six physics systems |
 | Task token separates f from f' | no | no | yes | yes |
-| Held-out scores | not measured | not measured | not measured | not measured |
-| Parity of the C++ runtime on these weights | not measured | not measured | not measured | not measured |
+| Recovered, targets not in training, first hypothesis | <!--claim released.v0.unseen.model.overall.recovered-->465/543<!--/claim--> | <!--claim released.v1.unseen.model.overall.recovered-->580/600<!--/claim--> | <!--claim released.v2.unseen.model.overall.recovered-->580/600<!--/claim--> | <!--claim released.physics-45m.unseen.model.overall.recovered-->567/588<!--/claim--> |
+| The same with `model_selected` | <!--claim released.v0.unseen.model_selected.overall.recovered-->514/543<!--/claim--> | <!--claim released.v1.unseen.model_selected.overall.recovered-->585/600<!--/claim--> | <!--claim released.v2.unseen.model_selected.overall.recovered-->585/600<!--/claim--> | <!--claim released.physics-45m.unseen.model_selected.overall.recovered-->580/588<!--/claim--> |
+| Closed list of training structures, no network, same records | <!--claim released.v0.unseen.closed_list.overall.recovered-->532/543<!--/claim--> | <!--claim released.v1.unseen.closed_list.overall.recovered-->577/600<!--/claim--> | <!--claim released.v2.unseen.closed_list.overall.recovered-->584/600<!--/claim--> | <!--claim released.physics-45m.unseen.closed_list.overall.recovered-->572/588<!--/claim--> |
+| Largest logit difference between C++ runtime and PyTorch, FP32 (gate 1e-3) | <!--claim released.v0.parity.fp32-->5.0 × 10⁻⁵<!--/claim--> | <!--claim released.v1.parity.fp32-->3.4 × 10⁻⁴<!--/claim--> | <!--claim released.v2.parity.fp32-->3.3 × 10⁻⁴<!--/claim--> | <!--claim released.physics-45m.parity.fp32-->1.1 × 10⁻⁴<!--/claim--> |
+| The same in INT8 | <!--claim released.v0.parity.int8-->0.76<!--/claim--> | <!--claim released.v1.parity.int8-->1.17<!--/claim--> | <!--claim released.v2.parity.int8-->2.41<!--/claim--> | <!--claim released.physics-45m.parity.int8-->1.11<!--/claim--> |
+
 
 Further remarks:
 
 - **Loss curves.** No run kept a complete log. The curves in `benchmarks/results/l4_*_snapshot.json` and `l4_training_snapshot.json` were rebuilt from stored states: complete for v0 and physics-45m, 28 of 50 points for v1, one point for v2.
 - **v0** overfits: the training loss fell to <!--claim training.v0_20k.train_loss-->0.0006<!--/claim--> while the validation loss rose from <!--claim training.v0_20k.best_loss-->0.560<!--/claim--> to <!--claim training.v0_20k.last_loss-->1.809<!--/claim-->. Only `best.pt` (step 1,500) should be used.
 - **v1** sometimes returns the derivative for a function query, because both tasks share a token.
-- **v2** has separate task tokens and the lowest validation loss, but on another corpus than the others. No held-out comparison between the checkpoints exists.
+- **v2** has separate task tokens and the lowest validation loss, but on another corpus than the others. The held-out scores do not compare the checkpoints either, because each was scored on records of its own corpus.
 - **physics-45m** has the largest share of defective records: 120,000 of its 200,000 records are physics records of corpus v0, and one third of these are heat or wave. Do not cite it as evidence of PDE or Hamiltonian discovery.
+
+### Held-out scores of the released checkpoints
+
+Validation records of the original random split whose target does not occur in the training part, at most 100 per type. *Recovered* means the right skeleton and, after refitting, R² >= 0.999 against the true law (for curves, a distance of at most 1e-3). Method, tests and caveats are in [docs/RESULTS.md](../docs/RESULTS.md#released-models).
+
+| Type | Method | v0 | v1 | v2 | physics-45m |
+|---|---|---|---|---|---|
+| functions | `model_selected` | <!--claim released.v0.unseen.model_selected.explicit_1d.recovered-->89/100<!--/claim--> | <!--claim released.v1.unseen.model_selected.explicit_1d.recovered-->99/100<!--/claim--> | <!--claim released.v2.unseen.model_selected.explicit_1d.recovered-->99/100<!--/claim--> | <!--claim released.physics-45m.unseen.model_selected.explicit_1d.recovered-->98/100<!--/claim--> |
+| | closed list | <!--claim released.v0.unseen.closed_list.explicit_1d.recovered-->100/100<!--/claim--> | <!--claim released.v1.unseen.closed_list.explicit_1d.recovered-->99/100<!--/claim--> | <!--claim released.v2.unseen.closed_list.explicit_1d.recovered-->98/100<!--/claim--> | <!--claim released.physics-45m.unseen.closed_list.explicit_1d.recovered-->100/100<!--/claim--> |
+| curves | `model_selected` | <!--claim released.v0.unseen.model_selected.implicit_2d.recovered-->98/100<!--/claim--> | <!--claim released.v1.unseen.model_selected.implicit_2d.recovered-->100/100<!--/claim--> | <!--claim released.v2.unseen.model_selected.implicit_2d.recovered-->100/100<!--/claim--> | <!--claim released.physics-45m.unseen.model_selected.implicit_2d.recovered-->100/100<!--/claim--> |
+| | closed list | <!--claim released.v0.unseen.closed_list.implicit_2d.recovered-->99/100<!--/claim--> | <!--claim released.v1.unseen.closed_list.implicit_2d.recovered-->100/100<!--/claim--> | <!--claim released.v2.unseen.closed_list.implicit_2d.recovered-->99/100<!--/claim--> | <!--claim released.physics-45m.unseen.closed_list.implicit_2d.recovered-->100/100<!--/claim--> |
+| derivatives | `model_selected` | <!--claim released.v0.unseen.model_selected.symbolic_diff.recovered-->84/100<!--/claim--> | <!--claim released.v1.unseen.model_selected.symbolic_diff.recovered-->86/100<!--/claim--> | <!--claim released.v2.unseen.model_selected.symbolic_diff.recovered-->87/100<!--/claim--> | <!--claim released.physics-45m.unseen.model_selected.symbolic_diff.recovered-->94/100<!--/claim--> |
+| | closed list | <!--claim released.v0.unseen.closed_list.symbolic_diff.recovered-->90/100<!--/claim--> | <!--claim released.v1.unseen.closed_list.symbolic_diff.recovered-->78/100<!--/claim--> | <!--claim released.v2.unseen.closed_list.symbolic_diff.recovered-->87/100<!--/claim--> | <!--claim released.physics-45m.unseen.closed_list.symbolic_diff.recovered-->84/100<!--/claim--> |
+| | closed list with rounded constants (exploratory) | <!--claim released.v0.unseen.closed_list_constants.symbolic_diff.recovered-->97/100<!--/claim--> | <!--claim released.v1.unseen.closed_list_constants.symbolic_diff.recovered-->95/100<!--/claim--> | <!--claim released.v2.unseen.closed_list_constants.symbolic_diff.recovered-->97/100<!--/claim--> | <!--claim released.physics-45m.unseen.closed_list_constants.symbolic_diff.recovered-->99/100<!--/claim--> |
+| all with a score, oscillators and pendulum included | nearest of all training records | <!--claim released.v0.unseen.nearest_of_all.overall.recovered-->427/543<!--/claim--> | <!--claim released.v1.unseen.nearest_of_all.overall.recovered-->522/600<!--/claim--> | <!--claim released.v2.unseen.nearest_of_all.overall.recovered-->536/600<!--/claim--> | <!--claim released.physics-45m.unseen.nearest_of_all.overall.recovered-->506/588<!--/claim--> |
+
+- **No benefit over the closed list was shown.** v0 is worse (p = <!--claim released.v0.unseen.model_selected.vs_closed_list.overall.p-->1 × 10⁻⁴<!--/claim--> with `model_selected`), the others do not differ significantly in total. The lead of physics-45m on derivatives is a choice between two spellings of one function: the list finds the same function in <!--claim released.physics-45m.unseen.closed_list.symbolic_diff.law_agrees-->100 of 100<!--/claim--> cases.
+- **All structures of these records occur in training.** The scores concern new constants only.
+- **Exact before refitting:** <!--claim released.v0.unseen.model.exact-->4/662<!--/claim-->, <!--claim released.v1.unseen.model.exact-->48/625<!--/claim-->, <!--claim released.v2.unseen.model.exact-->59/602<!--/claim--> and <!--claim released.physics-45m.unseen.model.exact-->22/588<!--/claim-->.
+- **Heat, wave and Burgers** records have no such score, because the input has no time axis and, for wave and most heat records, does not determine the coefficient.
+- **The columns are not a ranking.** The four corpora and record sets differ.
 
 The former prover configuration with 64,815,360 parameters is withdrawn. It was never trained, and the prover figures published with v0.7.0 came from a program that replays hand-written proofs without a model. The present prover is another network; see the last section.
 
@@ -90,7 +115,7 @@ Known defects and limits:
 
 ## Planned: `implicate_v3_physics_identifiable`
 
-46,295,040 parameters. **Not trained.** Notebook 10 trains it, with gates registered before training. No claim about it can be made until its `verdict.json` exists.
+46,295,040 parameters. **No result yet.** Notebook 10 trains it, with gates registered before training; the owner started it on 27 December 2026. No claim about it can be made until its `verdict.json` exists.
 
 ## Inductive prover: `InductionNet`
 

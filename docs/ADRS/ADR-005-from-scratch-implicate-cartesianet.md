@@ -72,9 +72,9 @@ Tokens, grammar mask, network and weight format are as decided. The scientific e
 - **Validity of 100 %** is a property of the mask. It holds for random weights and says nothing about the model.
 - **Sizes.** The configurations have 11.3 (nano), 35.3 (v0, v1, v2) and 46.3 (physics) million parameters. The numbers in section 2 were estimates.
 - **Weights** of the 35.3-million-parameter model take 141.6 MB as a `.ctsn` file in single precision, computed from the shapes, not less than 60 MB. The file holds the shared embedding matrix twice.
-- **Result.** On a held-out test, the small reference model identifies laws whose structure it has seen. A list of the known structures without a network does equally well. It wrote no withheld physical structure as its first answer.
+- **Result.** On a held-out test, the small reference model identifies laws whose structure it has seen. A list of the known structures without a network does equally well. It wrote no withheld physical structure as its first answer. The released models were scored on targets that do not occur in training, all of known structure: v0 is worse than such a list, and the others do not differ from it significantly ([RESULTS.md](../RESULTS.md#released-models)).
 
-**Runtime.** The C++ runtime first ignored the image encoder; it now implements the whole network, with a cache, INT8 weights and threads. In single precision it agrees with PyTorch within 10⁻³ in the logits on small trained models. INT8 does not meet this gate. The released weights were not measured. A comparison of logits with PyTorch runs in CTest against stored values.
+**Runtime.** The C++ runtime first ignored the image encoder; it now implements the whole network, with a cache, INT8 weights and threads. In single precision it agrees with PyTorch within 10⁻³ in the logits on small trained models. INT8 does not meet this gate. The same holds for the released weights, measured on 27 December 2026 (at most <!--claim released.v1.parity.fp32-->3.4 × 10⁻⁴<!--/claim--> in single precision). A comparison of logits with PyTorch runs in CTest against stored values.
 
 **Not done.** Training of a model on the corrected data at full size; half precision and safetensors in the runtime; direct coupling of the runtime to the other engines.
 

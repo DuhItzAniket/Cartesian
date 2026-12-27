@@ -35,7 +35,7 @@ Known defects:
 | Corpus | Records, seed | Used by |
 |---|---|---|
 | `physics_v1_cpu` | 24,000, 41 | CPU reference runs |
-| `physics_v1_200k` | 200,000, 202641 | notebook 10 (not generated yet) |
+| `physics_v1_200k` | 200,000, 202641 | notebook 10, which generates it |
 
 - **Systems (16, equal shares):** heat, heat with decay, advection-diffusion, wave, Klein-Gordon, damped wave, Burgers, KdV, Fisher-KPP, Allen-Cahn; harmonic, Duffing, double well, pendulum, pendulum with spring, radial Kepler.
 - **Input:** (x, t, u) or (t, q, p) in a fixed space-time window per system. Targets are full equations or Hamiltonians.
@@ -49,7 +49,7 @@ Known defects:
 | Corpus | Records, seed | Used by |
 |---|---|---|
 | `physics_v1_composite_cpu` | 8,000, 43 (three fields to one potential) | CPU runs with diverse structures |
-| `physics_v1_composite_80k` | 80,000, 202643 | notebook 10 (not generated yet) |
+| `physics_v1_composite_80k` | 80,000, 202643 | notebook 10, which generates it |
 
 - **Purpose:** to widen the set of structures, because models trained on the 16 named systems did not write a withheld physical structure as their first hypothesis. The CPU runs show that it does not change this; it improves the terms that the network proposes.
 - **Fields:** `u_t = D u_xx` plus 0 to 2 of `u, u^2, u^3, u_x, u u_x`, or `u_tt = c2 u_xx` plus 0 to 2 of `u, u^3, u_x, u_t`, with random coefficients of magnitude 0.25 or more. Sixth-order differences in space, fourth-order Runge-Kutta in time.
@@ -62,7 +62,7 @@ Known defects:
 | Corpus | Records, seed | Used by |
 |---|---|---|
 | `math_v1_cpu` | 12,000, 42 | CPU reference runs |
-| `math_v1_200k` | 200,000, 202642 | notebook 10 (not generated yet) |
+| `math_v1_200k` | 200,000, 202642 | notebook 10, which generates it |
 
 Equal parts of explicit functions, implicit curves and derivatives. The input has no observation noise. In `math_v1_cpu` the training part has 16 function skeletons, 7 curve skeletons and 9 derivative skeletons, and rare skeletons occur a handful of times.
 

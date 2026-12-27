@@ -568,7 +568,7 @@ Files: `research-ai/cartesian_ai/`. Data: [`DATASHEETS.md`](../research-ai/DATAS
 
 Two groups of models must be kept apart:
 
-- *Released models* v0, v1, v2 and physics-45m (35.3 and 46.3 million parameters), trained on a GPU on 2026-12-25 with earlier code and earlier data. Their weights are not in the repository. Their published evaluation is not held out ([section 14.8](#148-what-was-measured)).
+- *Released models* v0, v1, v2 and physics-45m (35.3 and 46.3 million parameters), trained on a GPU on 2026-12-25 with earlier code and earlier data. Their weights are not in the repository. Their published evaluation is not held out; a later one is ([section 14.8](#148-what-was-measured)).
 - *CPU reference model*, <!--claim cpu_model.parameters-->672,576<!--/claim--> parameters, trained by `scripts/reproduce_paper.sh --with-models` on the present data with a held-out test. It checks the method and is not competitive.
 
 ### 14.1 Tokens
@@ -631,7 +631,7 @@ The tier of a record is a function of its target only (salted SHA-256), in this 
 | `train` | nothing | the rest |
 
 - Data sets with different seeds cannot leak into each other.
-- These rules hold for the split scheme `canonical_target_hash_v1`, the default for new runs. The released models used a random split of the records.
+- These rules hold for the split scheme `canonical_target_hash_v1`, the default for new runs. The released models used a random split of the records. Their held-out scores therefore refer to validation records whose target does not occur in the training part. The structures of all of them do.
 - `train.py` recomputes the tier of every record, refuses withheld ones, and stores the hashes of all training targets in the checkpoint. `evaluate.py` refuses to score a target among them.
 - The validation tier selects checkpoints and rules and is not reported as a result.
 - "Unseen constants" measures interpolation: a withheld constant can have a close neighbour in training.
@@ -668,8 +668,25 @@ Selection uses the model input only, never the true law.
 | `sparse_regression_ic` | the same library, chosen by J |
 | `training_structures_ic` | every structure that occurs in the training records, fitted and chosen by J. A closed list without a network |
 | `training_terms_ic` | every combination of the terms that occur in training, chosen by J |
+| `closed_list` | the same idea as `training_structures_ic` for the functions, curves and derivatives of the released models, see below |
 
-The last two show whether the network does more than recognise a known list. The three methods that use J have their own κ each, tuned on validation records.
+`training_structures_ic`, `training_terms_ic` and `closed_list` show whether the network does more than recognise a known list. The three methods of the CPU model that use J have their own κ each, tuned on validation records.
+
+**The closed list for functions, curves and derivatives** (`closed_list.py`). The constants of these laws also stand inside sines, exponentials and quotients, so the fit is not linear.
+
+1. The list consists of every skeleton in the training part of the corpus: <!--claim released.v0.closed_list.structures.explicit_1d-->16<!--/claim--> or <!--claim released.v1.closed_list.structures.explicit_1d-->17<!--/claim--> for functions, <!--claim released.v1.closed_list.structures.implicit_2d-->9<!--/claim--> for curves, <!--claim released.v1.closed_list.structures.symbolic_diff-->11<!--/claim--> for derivatives.
+2. Each structure is fitted to the 64 points by the Levenberg-Marquardt method from 16 starts. The starts are constants of training records with this structure: the 8 best of up to 1,024 compared with the points, and 8 at random.
+3. The residual of a function is y - f(x). For a derivative the points show f and the answer is f', so the integral of the candidate plus a free offset is compared with the points. For a curve F = 0 it is F/|∇F|, with the first coefficient fixed at 1.
+4. The structure with the smallest J is returned. Here p is the share of the structure among the training records, κ = 3, λ = 1, and the misfit is bounded below by 10⁻¹² instead of 10⁻⁹. These constants were chosen on 300 new laws from the old generators, which are not scored: the best rule of the grid recovers <!--claim released.tuning.closed_list.recovered-->1,166 of 1,200<!--/claim--> cases (300 laws, four corpora) and the worst <!--claim released.tuning.closed_list.worst_rule-->1,106<!--/claim-->.
+
+The method sees the points and the type of the record, as `model_selected` does. It does not see the image or the true law, and needs no checkpoint. Variants:
+
+| Variant | Difference | Purpose |
+|---|---|---|
+| `closed_list_token_only` | receives the task token instead of the type | same information as the first hypothesis of the network; it differs only for v0 and v1, where functions and derivatives share a token |
+| `closed_list_network_rule` | bound 10⁻⁹, the rule of `model_selected` | shows how much the tuning of the list matters |
+| `closed_list_constants` | adds a prior on the constants: most of the training constants have two decimals | separates a sine from a shifted cosine. Exploratory, added after the scores had been seen |
+| `nearest_of_all` | nearest neighbour over all training records instead of 20,000 | stronger form of the nearest neighbour |
 
 **Two benchmarks without a network.** `eval_closed_loop.py` (24 problems) and `feynman_bench.py` (30 formulas) start from the *true* structure with constants moved by 25 % and refit them. They test the least-squares step. They recover <!--claim refinement.sr_set.recovered-->24/24<!--/claim--> and <!--claim refinement.feynman.clean.recovered-->30/30<!--/claim-->; no structure is searched. `feynman_bench.py --mode search` searches structures by enumeration with a description length criterion and finds <!--claim search.feynman.clean.found-->28/30<!--/claim--> formulas from clean data and <!--claim search.feynman.noisy.found-->25/30<!--/claim--> with 1 % noise. Its family of candidates was designed with these formulas in view. None of these results is comparable with published AI Feynman or SRBench rates.
 
@@ -701,9 +718,25 @@ The last two show whether the network does more than recognise a known list. The
 | nearest neighbour | <!--claim baseline45m.overall_66.nearest_neighbour.overlap-->78.9%<!--/claim--> | <!--claim baseline45m.overall_66.nearest_neighbour.exact-->13/66<!--/claim--> |
 | one constant answer per system | <!--claim baseline45m.overall_66.constant_guess_per_system.overlap-->64.5%<!--/claim--> | <!--claim baseline45m.overall_66.constant_guess_per_system.exact-->0/66<!--/claim--> |
 
-Token overlap counts the given start tokens and rewards the common skeleton. Averaged over the six physical systems it is <!--claim physics46m.physical_systems.overlap-->87.9%<!--/claim--> for the model, <!--claim baseline45m.physical_systems.constant_guess_per_system.overlap-->85.1%<!--/claim--> for the constant answer and <!--claim baseline45m.physical_systems.nearest_neighbour.overlap-->86.4%<!--/claim--> for the nearest neighbour, and no law of the 48 physics records is exact. Held-out scores of the released models do not exist; `research-ai/notebooks/09_rescore_released_checkpoints.ipynb` computes them where the weights are available.
+Token overlap counts the given start tokens and rewards the common skeleton. Averaged over the six physical systems it is <!--claim physics46m.physical_systems.overlap-->87.9%<!--/claim--> for the model, <!--claim baseline45m.physical_systems.constant_guess_per_system.overlap-->85.1%<!--/claim--> for the constant answer and <!--claim baseline45m.physical_systems.nearest_neighbour.overlap-->86.4%<!--/claim--> for the nearest neighbour, and no law of the 48 physics records is exact.
 
-**Gates not met.** At least 85 % of the ordinary and 80 % of the partial differential equations with exact recovery at 1 % noise (issue 14): not met by any measured checkpoint. After refitting the constants, the CPU reference model recovers all <!--claim cpu_ref.small.constants.selected.noise_1pct-->120<!--/claim--> physics records at 1 % noise with known structures, and so does the closed list without a network; this is not credited to the network. The configuration `implicate_v3_physics_identifiable` has not been trained. `prereg.py` holds seven gates (G1 to G7) that must be registered before its training.
+These records do not support a statement about generalisation. The **held-out scores** were computed on 27 December 2026 with `research-ai/notebooks/09_rescore_released_checkpoints.ipynb`. The corpora were regenerated or read from the vault and compared with published records, the random split was repeated, and at most 100 validation records per type were scored whose target does not occur in training. Laws recovered:
+
+| Method | v0 | v1 | v2 | physics-45m |
+|---|---|---|---|---|
+| network, first hypothesis | <!--claim released.v0.unseen.model.overall.recovered-->465/543<!--/claim--> | <!--claim released.v1.unseen.model.overall.recovered-->580/600<!--/claim--> | <!--claim released.v2.unseen.model.overall.recovered-->580/600<!--/claim--> | <!--claim released.physics-45m.unseen.model.overall.recovered-->567/588<!--/claim--> |
+| network, `model_selected` | <!--claim released.v0.unseen.model_selected.overall.recovered-->514/543<!--/claim--> | <!--claim released.v1.unseen.model_selected.overall.recovered-->585/600<!--/claim--> | <!--claim released.v2.unseen.model_selected.overall.recovered-->585/600<!--/claim--> | <!--claim released.physics-45m.unseen.model_selected.overall.recovered-->580/588<!--/claim--> |
+| `closed_list` | <!--claim released.v0.unseen.closed_list.overall.recovered-->532/543<!--/claim--> | <!--claim released.v1.unseen.closed_list.overall.recovered-->577/600<!--/claim--> | <!--claim released.v2.unseen.closed_list.overall.recovered-->584/600<!--/claim--> | <!--claim released.physics-45m.unseen.closed_list.overall.recovered-->572/588<!--/claim--> |
+| `nearest_of_all` | <!--claim released.v0.unseen.nearest_of_all.overall.recovered-->427/543<!--/claim--> | <!--claim released.v1.unseen.nearest_of_all.overall.recovered-->522/600<!--/claim--> | <!--claim released.v2.unseen.nearest_of_all.overall.recovered-->536/600<!--/claim--> | <!--claim released.physics-45m.unseen.nearest_of_all.overall.recovered-->506/588<!--/claim--> |
+
+- The columns belong to different corpora and are not a ranking.
+- v0 is worse than the closed list. The totals of the other models do not differ significantly from it. All structures of these records occur in training.
+- An additional measure, *same law*, counts a refitted function or derivative as right if it reaches R² ≥ 0.999 against the true one, whatever its skeleton. It is needed because a sine and a shifted cosine are one function with two skeletons. By this measure `model_selected` is never ahead of the closed list by more than one record.
+- Heat, wave and Burgers records have only the exact and the skeleton score. A refit is impossible without the time axis, and for wave and most heat records the input does not determine the coefficient.
+
+Tables by type and the paired tests are in [RESULTS.md](RESULTS.md#released-models).
+
+**Gates not met.** At least 85 % of the ordinary and 80 % of the partial differential equations with exact recovery at 1 % noise (issue 14): not met by any measured checkpoint. After refitting the constants, the CPU reference model recovers all <!--claim cpu_ref.small.constants.selected.noise_1pct-->120<!--/claim--> physics records at 1 % noise with known structures, and so does the closed list without a network; this is not credited to the network. The configuration `implicate_v3_physics_identifiable` has no result yet. `prereg.py` holds seven gates (G1 to G7) that must be registered before its training.
 
 ---
 
@@ -729,7 +762,8 @@ The runtime implements both encoders, the decoder, the grammar mask, greedy deco
 
 - The gate of 10⁻³ is met in single precision and not in INT8. The INT8 deviation is caused by the quantisation itself.
 - INT8 output is not reproducible to rounding error between compilers, because rounding to integers is discontinuous.
-- Parity was not measured on the released weights. Reports of the runtime published with v0.7.0 were made without the image encoder.
+- On the four released models, with 1,000 inputs each, the largest difference is <!--claim released.v0.parity.fp32-->5.0 × 10⁻⁵<!--/claim-->, <!--claim released.v1.parity.fp32-->3.4 × 10⁻⁴<!--/claim-->, <!--claim released.v2.parity.fp32-->3.3 × 10⁻⁴<!--/claim--> and <!--claim released.physics-45m.parity.fp32-->1.1 × 10⁻⁴<!--/claim--> in single precision (v0, v1, v2, physics-45m), so the gate is met. In INT8 it is <!--claim released.v0.parity.int8-->0.76<!--/claim-->, <!--claim released.v1.parity.int8-->1.17<!--/claim-->, <!--claim released.v2.parity.int8-->2.41<!--/claim--> and <!--claim released.physics-45m.parity.int8-->1.11<!--/claim-->. Notebook 09 measured this on the processor of the Colab machine.
+- Reports of the runtime published with v0.7.0 were made without the image encoder.
 - CTest compares a small reference model with stored PyTorch values. The large comparison needs PyTorch.
 
 ---
@@ -882,7 +916,7 @@ These statements about methods appeared in earlier versions and must not be used
 | Statement | Reason |
 |---|---|
 | Heat and wave coefficients were learned by v0, v1, v2 or physics-45m | the input did not determine them |
-| The evaluation of the released models is held out | most scored records were training records |
+| The evaluation published with the released models is held out | most scored records were training records; the evaluation of 27 December 2026 is another one ([section 14.8](#148-what-was-measured)) |
 | 24 of 24 and 30 of 30 problems were discovered by a trained model | constants were refitted from the true structure without a model |
 | A neural prover with 41.67 % and 91.67 % on "MiniF2F-Cartesian" | 24 hand-written candidate lists were replayed; no model, no miniF2F problem |
 | A factor between the Lyapunov exponents of a chaotic and a regular orbit | the denominator tends to zero |
