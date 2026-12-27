@@ -96,9 +96,9 @@ The files in `benchmarks/results` still hold the values of v0.7.0 until `scripts
 - **Polytope slices** that contain a cell of the tesseract were not closed.
 - **Meshes** had inconsistent orientation and could contain duplicate or degenerate triangles at grid nodes.
 - **C++ runtime.** It ignored the image encoder. Its thread pool could execute a row twice or not at all. INT8 mode turned NaN in the weights into finite values. Files were not validated.
-- **Training.** All attention layers started from the same random draw; resumed runs were not exact; records of the test part were not kept out of training.
+- **Training.** All attention layers started from the same random draw; resumed runs were not exact; a session that ended between the two files of a checkpoint left an old `best.pt`; records of the test part were not kept out of training.
 - **Evaluation.** The published refinement of implicit curves kept one constant fixed, so its precision is understated. `evaluate.py` does not have this limit; `eval_neural_plus_lm.py` still does, and says so.
-- **Checkpoints.** Reading a `.pt` file could execute code stored in it. All programs outside the prover now read them as data (`checkpoint_io.py`); the released checkpoints have the format that is still accepted.
+- **Checkpoints.** Reading a `.pt` file could execute code stored in it. All programs outside the prover now read them as data (`checkpoint_io.py`); the released checkpoints have the format that is still accepted. PyTorch before 2.6 is refused.
 - **Studio.** The page never called its server; an enclosure of `sin(16*(4*x))` was too narrow by a factor of 10,000; the server returned 0 for the derivative of `x^3`.
 - **Archive.** `cartesian-cli` in the archive looked for the Lean checker in the source tree; it is now found beside the program.
 - **Checks that missed their target.** The search for `sorry` in the build log matched a quoting style that Lean no longer prints, and nothing looked at axioms. The reproduction script compared no value. Two benchmark programs returned success when nothing was recovered.

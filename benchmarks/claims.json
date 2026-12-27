@@ -8203,7 +8203,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "672,576-parameter model, 3,000 steps on a CPU, synthetic records, at most 40 per type. New constants test interpolation. On physics records a closed list of the training structures without a network does as well (461 of 480 against 459 for the first training); quote it beside any score of the network. One of four trainings that reproduce_paper.sh does not repeat; single trainings differ (450 instead of 449 of 600 in cpu_model, 48 and 60 of 80 for one configuration). Beam search with the digits counted, whose fault for heat and wave is known.",
+   "caveat": "672,576-parameter model, 3,000 steps on a CPU, synthetic records, at most 40 per type. New constants test interpolation. With composite laws in training, a closed list of the training structures without a network recovers 438 of the 480 named records, 69 of the 80 composite ones and 507 of all 560; quote it beside any score of the network. One of four trainings that reproduce_paper.sh does not repeat; single trainings differ (450 instead of 449 of 600 in cpu_model, 48 and 60 of 80 for one configuration). Beam search with the digits counted, whose fault for heat and wave is known.",
    "value": 371,
    "total": 600,
    "ci95": [
@@ -8221,7 +8221,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "672,576-parameter model, 3,000 steps on a CPU, synthetic records, at most 40 per type. New constants test interpolation. On physics records a closed list of the training structures without a network does as well (461 of 480 against 459 for the first training); quote it beside any score of the network. One of four trainings that reproduce_paper.sh does not repeat; single trainings differ (450 instead of 449 of 600 in cpu_model, 48 and 60 of 80 for one configuration). Beam search with the digits counted, whose fault for heat and wave is known.",
+   "caveat": "672,576-parameter model, 3,000 steps on a CPU, synthetic records, at most 40 per type. New constants test interpolation. With composite laws in training, a closed list of the training structures without a network recovers 438 of the 480 named records, 69 of the 80 composite ones and 507 of all 560; quote it beside any score of the network. One of four trainings that reproduce_paper.sh does not repeat; single trainings differ (450 instead of 449 of 600 in cpu_model, 48 and 60 of 80 for one configuration). Beam search with the digits counted, whose fault for heat and wave is known.",
    "value": 299,
    "total": 480,
    "ci95": [
@@ -8239,7 +8239,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "672,576-parameter model, 3,000 steps on a CPU, synthetic records, at most 40 per type. New constants test interpolation. On physics records a closed list of the training structures without a network does as well (461 of 480 against 459 for the first training); quote it beside any score of the network. One of four trainings that reproduce_paper.sh does not repeat; single trainings differ (450 instead of 449 of 600 in cpu_model, 48 and 60 of 80 for one configuration).",
+   "caveat": "672,576-parameter model, 3,000 steps on a CPU, synthetic records, at most 40 per type. New constants test interpolation. With composite laws in training, a closed list of the training structures without a network recovers 438 of the 480 named records, 69 of the 80 composite ones and 507 of all 560; quote it beside any score of the network. One of four trainings that reproduce_paper.sh does not repeat; single trainings differ (450 instead of 449 of 600 in cpu_model, 48 and 60 of 80 for one configuration).",
    "value": 555,
    "total": 600,
    "ci95": [
@@ -8257,7 +8257,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "672,576-parameter model, 3,000 steps on a CPU, synthetic records, at most 40 per type. New constants test interpolation. On physics records a closed list of the training structures without a network does as well (461 of 480 against 459 for the first training); quote it beside any score of the network. One of four trainings that reproduce_paper.sh does not repeat; single trainings differ (450 instead of 449 of 600 in cpu_model, 48 and 60 of 80 for one configuration).",
+   "caveat": "672,576-parameter model, 3,000 steps on a CPU, synthetic records, at most 40 per type. New constants test interpolation. With composite laws in training, a closed list of the training structures without a network recovers 438 of the 480 named records, 69 of the 80 composite ones and 507 of all 560; quote it beside any score of the network. One of four trainings that reproduce_paper.sh does not repeat; single trainings differ (450 instead of 449 of 600 in cpu_model, 48 and 60 of 80 for one configuration).",
    "value": 459,
    "total": 480,
    "ci95": [
@@ -8275,7 +8275,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "672,576-parameter model, 3,000 steps on a CPU, synthetic records, at most 40 per type. New constants test interpolation. On physics records a closed list of the training structures without a network does as well (461 of 480 against 459 for the first training); quote it beside any score of the network. One of four trainings that reproduce_paper.sh does not repeat; single trainings differ (450 instead of 449 of 600 in cpu_model, 48 and 60 of 80 for one configuration).",
+   "caveat": "672,576-parameter model, 3,000 steps on a CPU, synthetic records, at most 40 per type. New constants test interpolation. With composite laws in training, a closed list of the training structures without a network recovers 438 of the 480 named records, 69 of the 80 composite ones and 507 of all 560; quote it beside any score of the network. One of four trainings that reproduce_paper.sh does not repeat; single trainings differ (450 instead of 449 of 600 in cpu_model, 48 and 60 of 80 for one configuration).",
    "value": 458,
    "total": 480,
    "ci95": [
@@ -8625,7 +8625,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "672,576-parameter model, 3,000 steps on a CPU, synthetic records, at most 40 per type. New constants test interpolation. On physics records a closed list of the training structures without a network does as well (461 of 480 against 459 for the first training); quote it beside any score of the network. One of four trainings that reproduce_paper.sh does not repeat; single trainings differ (450 instead of 449 of 600 in cpu_model, 48 and 60 of 80 for one configuration). Beam search with the digits counted, whose fault for heat and wave is known.",
+   "caveat": "672,576-parameter model, 3,000 steps on a CPU, synthetic records, at most 40 per type. New constants test interpolation. With composite laws in training, a closed list of the training structures without a network recovers 438 of the 480 named records, 69 of the 80 composite ones and 507 of all 560; quote it beside any score of the network. One of four trainings that reproduce_paper.sh does not repeat; single trainings differ (450 instead of 449 of 600 in cpu_model, 48 and 60 of 80 for one configuration). Beam search with the digits counted, whose fault for heat and wave is known.",
    "value": 359,
    "total": 600,
    "ci95": [
@@ -8643,7 +8643,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "672,576-parameter model, 3,000 steps on a CPU, synthetic records, at most 40 per type. New constants test interpolation. On physics records a closed list of the training structures without a network does as well (461 of 480 against 459 for the first training); quote it beside any score of the network. One of four trainings that reproduce_paper.sh does not repeat; single trainings differ (450 instead of 449 of 600 in cpu_model, 48 and 60 of 80 for one configuration). Beam search with the digits counted, whose fault for heat and wave is known.",
+   "caveat": "672,576-parameter model, 3,000 steps on a CPU, synthetic records, at most 40 per type. New constants test interpolation. With composite laws in training, a closed list of the training structures without a network recovers 438 of the 480 named records, 69 of the 80 composite ones and 507 of all 560; quote it beside any score of the network. One of four trainings that reproduce_paper.sh does not repeat; single trainings differ (450 instead of 449 of 600 in cpu_model, 48 and 60 of 80 for one configuration). Beam search with the digits counted, whose fault for heat and wave is known.",
    "value": 295,
    "total": 480,
    "ci95": [
@@ -8661,7 +8661,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "672,576-parameter model, 3,000 steps on a CPU, synthetic records, at most 40 per type. New constants test interpolation. On physics records a closed list of the training structures without a network does as well (461 of 480 against 459 for the first training); quote it beside any score of the network. One of four trainings that reproduce_paper.sh does not repeat; single trainings differ (450 instead of 449 of 600 in cpu_model, 48 and 60 of 80 for one configuration).",
+   "caveat": "672,576-parameter model, 3,000 steps on a CPU, synthetic records, at most 40 per type. New constants test interpolation. With composite laws in training, a closed list of the training structures without a network recovers 438 of the 480 named records, 69 of the 80 composite ones and 507 of all 560; quote it beside any score of the network. One of four trainings that reproduce_paper.sh does not repeat; single trainings differ (450 instead of 449 of 600 in cpu_model, 48 and 60 of 80 for one configuration).",
    "value": 558,
    "total": 600,
    "ci95": [
@@ -8679,7 +8679,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "672,576-parameter model, 3,000 steps on a CPU, synthetic records, at most 40 per type. New constants test interpolation. On physics records a closed list of the training structures without a network does as well (461 of 480 against 459 for the first training); quote it beside any score of the network. One of four trainings that reproduce_paper.sh does not repeat; single trainings differ (450 instead of 449 of 600 in cpu_model, 48 and 60 of 80 for one configuration).",
+   "caveat": "672,576-parameter model, 3,000 steps on a CPU, synthetic records, at most 40 per type. New constants test interpolation. With composite laws in training, a closed list of the training structures without a network recovers 438 of the 480 named records, 69 of the 80 composite ones and 507 of all 560; quote it beside any score of the network. One of four trainings that reproduce_paper.sh does not repeat; single trainings differ (450 instead of 449 of 600 in cpu_model, 48 and 60 of 80 for one configuration).",
    "value": 458,
    "total": 480,
    "ci95": [
@@ -8697,7 +8697,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "672,576-parameter model, 3,000 steps on a CPU, synthetic records, at most 40 per type. New constants test interpolation. On physics records a closed list of the training structures without a network does as well (461 of 480 against 459 for the first training); quote it beside any score of the network. One of four trainings that reproduce_paper.sh does not repeat; single trainings differ (450 instead of 449 of 600 in cpu_model, 48 and 60 of 80 for one configuration).",
+   "caveat": "672,576-parameter model, 3,000 steps on a CPU, synthetic records, at most 40 per type. New constants test interpolation. With composite laws in training, a closed list of the training structures without a network recovers 438 of the 480 named records, 69 of the 80 composite ones and 507 of all 560; quote it beside any score of the network. One of four trainings that reproduce_paper.sh does not repeat; single trainings differ (450 instead of 449 of 600 in cpu_model, 48 and 60 of 80 for one configuration).",
    "value": 456,
    "total": 480,
    "ci95": [
@@ -9158,7 +9158,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Exact two-sided McNemar test on paired records. It treats records as independent, although many belong to the same system, and it says nothing about the spread between trainings.",
+   "caveat": "Recovered by the first method only: 1 records; by the second only: 3. Exact two-sided McNemar test on paired records. It treats records as independent, although many belong to the same system, and it says nothing about the spread between trainings.",
    "value": 0.625
   },
   {
@@ -9195,7 +9195,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "672,576-parameter model, 3,000 steps on a CPU, synthetic records, at most 40 per type. New constants test interpolation. On physics records a closed list of the training structures without a network does as well (461 of 480 against 459 for the first training); quote it beside any score of the network. One of four trainings that reproduce_paper.sh does not repeat; single trainings differ (450 instead of 449 of 600 in cpu_model, 48 and 60 of 80 for one configuration).",
+   "caveat": "672,576-parameter model, 3,000 steps on a CPU, synthetic records, at most 40 per type. New constants test interpolation. With composite laws in training, a closed list of the training structures without a network recovers 438 of the 480 named records, 69 of the 80 composite ones and 507 of all 560; quote it beside any score of the network. One of four trainings that reproduce_paper.sh does not repeat; single trainings differ (450 instead of 449 of 600 in cpu_model, 48 and 60 of 80 for one configuration).",
    "value": 52,
    "total": 80,
    "ci95": [
@@ -9213,7 +9213,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "672,576-parameter model, 3,000 steps on a CPU, synthetic records, at most 40 per type. New constants test interpolation. On physics records a closed list of the training structures without a network does as well (461 of 480 against 459 for the first training); quote it beside any score of the network. One of four trainings that reproduce_paper.sh does not repeat; single trainings differ (450 instead of 449 of 600 in cpu_model, 48 and 60 of 80 for one configuration).",
+   "caveat": "672,576-parameter model, 3,000 steps on a CPU, synthetic records, at most 40 per type. New constants test interpolation. With composite laws in training, a closed list of the training structures without a network recovers 438 of the 480 named records, 69 of the 80 composite ones and 507 of all 560; quote it beside any score of the network. One of four trainings that reproduce_paper.sh does not repeat; single trainings differ (450 instead of 449 of 600 in cpu_model, 48 and 60 of 80 for one configuration).",
    "value": 511,
    "total": 560,
    "ci95": [
@@ -9302,7 +9302,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Exact two-sided McNemar test on paired records. It treats records as independent, although many belong to the same system, and it says nothing about the spread between trainings.",
+   "caveat": "Recovered by the first method only: 24 records; by the second only: 3. Exact two-sided McNemar test on paired records. It treats records as independent, although many belong to the same system, and it says nothing about the spread between trainings.",
    "value": 4.92e-05
   },
   {
@@ -9314,7 +9314,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Exact two-sided McNemar test on paired records. It treats records as independent, although many belong to the same system, and it says nothing about the spread between trainings.",
+   "caveat": "Recovered by the first method only: 2 records; by the second only: 19. Exact two-sided McNemar test on paired records. It treats records as independent, although many belong to the same system, and it says nothing about the spread between trainings.",
    "value": 0.000221
   },
   {
@@ -9326,7 +9326,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Exact two-sided McNemar test on paired records. It treats records as independent, although many belong to the same system, and it says nothing about the spread between trainings.",
+   "caveat": "Recovered by the first method only: 26 records; by the second only: 22. Exact two-sided McNemar test on paired records. It treats records as independent, although many belong to the same system, and it says nothing about the spread between trainings.",
    "value": 0.665
   },
   {
@@ -9339,7 +9339,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "672,576-parameter model, 3,000 steps on a CPU, synthetic records, at most 40 per type. The baseline was added after the test scores of the network were known; its constant was chosen on validation records. The one record is a special case of a training structure, not a leak: the law 0.5 p^2 + a q^4 without noise is fitted by a q^3 + b q^4, and the first coefficient, about 1e-6, is written as 0.",
+   "caveat": "672,576-parameter model, 3,000 steps on a CPU, synthetic records, at most 40 per type. The baseline was added after the test scores of the network were known; its constant was chosen on validation records. The one record is a special case of a training structure, not a leak: the law 0.5 p^2 + 0.4341 q^4 without noise is fitted by c p^2 + a q^3 + b q^4 with a of about -8e-7, which is written as 0.",
    "value": 1,
    "total": 80,
    "ci95": [
@@ -9357,7 +9357,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "672,576-parameter model, 3,000 steps on a CPU, synthetic records, at most 40 per type. New constants test interpolation. On physics records a closed list of the training structures without a network does as well (461 of 480 against 459 for the first training); quote it beside any score of the network. One of four trainings that reproduce_paper.sh does not repeat; single trainings differ (450 instead of 449 of 600 in cpu_model, 48 and 60 of 80 for one configuration). Exploratory: rules tuned on the validation records of this run, after the test records had been scored with other rules.",
+   "caveat": "672,576-parameter model, 3,000 steps on a CPU, synthetic records, at most 40 per type. New constants test interpolation. With composite laws in training, a closed list of the training structures without a network recovers 438 of the 480 named records, 69 of the 80 composite ones and 507 of all 560; the difference to the network with its own rules (521) has p = 0.03. Quote it beside any score of the network. One of four trainings that reproduce_paper.sh does not repeat; single trainings differ (450 instead of 449 of 600 in cpu_model, 48 and 60 of 80 for one configuration). Exploratory: rules tuned on the validation records of this run, after the test records had been scored with other rules.",
    "value": 521,
    "total": 560,
    "ci95": [
@@ -9374,7 +9374,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Exact two-sided McNemar test on paired records. It treats records as independent, although many belong to the same system, and it says nothing about the spread between trainings. Exploratory: rules tuned on the validation records of this run, after the test records had been scored with other rules.",
+   "caveat": "Recovered by the first method only: 25 records; by the second only: 11. Exact two-sided McNemar test on paired records. It treats records as independent, although many belong to the same system, and it says nothing about the spread between trainings. Exploratory: rules tuned on the validation records of this run, after the test records had been scored with other rules.",
    "value": 0.0288
   },
   {
@@ -9440,7 +9440,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Exact two-sided McNemar test on paired records. It treats records as independent, although many belong to the same system, and it says nothing about the spread between trainings. Exploratory: rules tuned on the validation records of this run, after the test records had been scored with other rules.",
+   "caveat": "Recovered by the first method only: 10 records; by the second only: 0. Exact two-sided McNemar test on paired records. It treats records as independent, although many belong to the same system, and it says nothing about the spread between trainings. Exploratory: rules tuned on the validation records of this run, after the test records had been scored with other rules.",
    "value": 0.00195
   },
   {
@@ -9487,7 +9487,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "672,576-parameter model, 3,000 steps on a CPU, synthetic records, at most 40 per type. New constants test interpolation. On physics records a closed list of the training structures without a network does as well (461 of 480 against 459 for the first training); quote it beside any score of the network. One of four trainings that reproduce_paper.sh does not repeat; single trainings differ (450 instead of 449 of 600 in cpu_model, 48 and 60 of 80 for one configuration).",
+   "caveat": "672,576-parameter model, 3,000 steps on a CPU, synthetic records, at most 40 per type. New constants test interpolation. With composite laws in training, a closed list of the training structures without a network recovers 438 of the 480 named records, 69 of the 80 composite ones and 507 of all 560; quote it beside any score of the network. One of four trainings that reproduce_paper.sh does not repeat; single trainings differ (450 instead of 449 of 600 in cpu_model, 48 and 60 of 80 for one configuration).",
    "value": 56,
    "total": 80,
    "ci95": [
@@ -9505,7 +9505,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "672,576-parameter model, 3,000 steps on a CPU, synthetic records, at most 40 per type. New constants test interpolation. On physics records a closed list of the training structures without a network does as well (461 of 480 against 459 for the first training); quote it beside any score of the network. One of four trainings that reproduce_paper.sh does not repeat; single trainings differ (450 instead of 449 of 600 in cpu_model, 48 and 60 of 80 for one configuration).",
+   "caveat": "672,576-parameter model, 3,000 steps on a CPU, synthetic records, at most 40 per type. New constants test interpolation. With composite laws in training, a closed list of the training structures without a network recovers 438 of the 480 named records, 69 of the 80 composite ones and 507 of all 560; quote it beside any score of the network. One of four trainings that reproduce_paper.sh does not repeat; single trainings differ (450 instead of 449 of 600 in cpu_model, 48 and 60 of 80 for one configuration).",
    "value": 514,
    "total": 560,
    "ci95": [
@@ -9594,7 +9594,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Exact two-sided McNemar test on paired records. It treats records as independent, although many belong to the same system, and it says nothing about the spread between trainings.",
+   "caveat": "Recovered by the first method only: 23 records; by the second only: 3. Exact two-sided McNemar test on paired records. It treats records as independent, although many belong to the same system, and it says nothing about the spread between trainings.",
    "value": 8.8e-05
   },
   {
@@ -9606,7 +9606,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Exact two-sided McNemar test on paired records. It treats records as independent, although many belong to the same system, and it says nothing about the spread between trainings.",
+   "caveat": "Recovered by the first method only: 2 records; by the second only: 15. Exact two-sided McNemar test on paired records. It treats records as independent, although many belong to the same system, and it says nothing about the spread between trainings.",
    "value": 0.00235
   },
   {
@@ -9618,7 +9618,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Exact two-sided McNemar test on paired records. It treats records as independent, although many belong to the same system, and it says nothing about the spread between trainings.",
+   "caveat": "Recovered by the first method only: 25 records; by the second only: 18. Exact two-sided McNemar test on paired records. It treats records as independent, although many belong to the same system, and it says nothing about the spread between trainings.",
    "value": 0.36
   },
   {
@@ -9631,7 +9631,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "672,576-parameter model, 3,000 steps on a CPU, synthetic records, at most 40 per type. The baseline was added after the test scores of the network were known; its constant was chosen on validation records. The one record is a special case of a training structure, not a leak: the law 0.5 p^2 + a q^4 without noise is fitted by a q^3 + b q^4, and the first coefficient, about 1e-6, is written as 0.",
+   "caveat": "672,576-parameter model, 3,000 steps on a CPU, synthetic records, at most 40 per type. The baseline was added after the test scores of the network were known; its constant was chosen on validation records. The one record is a special case of a training structure, not a leak: the law 0.5 p^2 + 0.4341 q^4 without noise is fitted by c p^2 + a q^3 + b q^4 with a of about -8e-7, which is written as 0.",
    "value": 1,
    "total": 80,
    "ci95": [
@@ -9649,7 +9649,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "672,576-parameter model, 3,000 steps on a CPU, synthetic records, at most 40 per type. New constants test interpolation. On physics records a closed list of the training structures without a network does as well (461 of 480 against 459 for the first training); quote it beside any score of the network. One of four trainings that reproduce_paper.sh does not repeat; single trainings differ (450 instead of 449 of 600 in cpu_model, 48 and 60 of 80 for one configuration). Exploratory: rules tuned on the validation records of this run, after the test records had been scored with other rules.",
+   "caveat": "672,576-parameter model, 3,000 steps on a CPU, synthetic records, at most 40 per type. New constants test interpolation. With composite laws in training, a closed list of the training structures without a network recovers 438 of the 480 named records, 69 of the 80 composite ones and 507 of all 560; the difference to the network with its own rules (521) has p = 0.03. Quote it beside any score of the network. One of four trainings that reproduce_paper.sh does not repeat; single trainings differ (450 instead of 449 of 600 in cpu_model, 48 and 60 of 80 for one configuration). Exploratory: rules tuned on the validation records of this run, after the test records had been scored with other rules.",
    "value": 521,
    "total": 560,
    "ci95": [
@@ -9666,7 +9666,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Exact two-sided McNemar test on paired records. It treats records as independent, although many belong to the same system, and it says nothing about the spread between trainings. Exploratory: rules tuned on the validation records of this run, after the test records had been scored with other rules.",
+   "caveat": "Recovered by the first method only: 25 records; by the second only: 11. Exact two-sided McNemar test on paired records. It treats records as independent, although many belong to the same system, and it says nothing about the spread between trainings. Exploratory: rules tuned on the validation records of this run, after the test records had been scored with other rules.",
    "value": 0.0288
   },
   {
@@ -9732,7 +9732,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Exact two-sided McNemar test on paired records. It treats records as independent, although many belong to the same system, and it says nothing about the spread between trainings. Exploratory: rules tuned on the validation records of this run, after the test records had been scored with other rules.",
+   "caveat": "Recovered by the first method only: 11 records; by the second only: 1. Exact two-sided McNemar test on paired records. It treats records as independent, although many belong to the same system, and it says nothing about the spread between trainings. Exploratory: rules tuned on the validation records of this run, after the test records had been scored with other rules.",
    "value": 0.00635
   },
   {
@@ -9778,7 +9778,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Exact two-sided McNemar test on paired records. It treats records as independent, although many belong to the same system, and it says nothing about the spread between trainings.",
+   "caveat": "Recovered by the first method only: 13 records; by the second only: 7. Exact two-sided McNemar test on paired records. It treats records as independent, although many belong to the same system, and it says nothing about the spread between trainings.",
    "value": 0.263
   },
   {

@@ -11,7 +11,7 @@ How to rebuild, test and measure everything in this repository, how a published 
 | elan | Lean | installs the version pinned in `engines/axioma/lean-toolchain` (4.37.1) |
 | Python | tests, tools, Studio server | 3.10 or later, standard library only |
 | Node.js | Studio tests | 22 was used |
-| NumPy, PyTorch | training, evaluation, parity | optional; CPU versions are enough for everything except the GPU notebooks |
+| NumPy, PyTorch 2.6 or later | training, evaluation, parity | optional; CPU versions are enough for everything except the GPU notebooks |
 | Playwright with Chromium | browser test of the Studio | optional |
 | naga 31.0.1 | check of shader source | optional: `cargo install naga-cli --version 31.0.1 --locked` |
 | pdflatex, bibtex, rsvg-convert | the PDF | optional |

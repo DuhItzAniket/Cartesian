@@ -5,11 +5,15 @@ in this repository that reads a `.pt` file goes through `load_checkpoint`, which
 strings, bytes and plain containers only. That covers the checkpoints of the released models and those that
 `train.py` writes now. The CPU reference runs also hold the state of NumPy's random generator as an array, so the
 types needed for such an array are allowed as well.
+
+PyTorch before 2.6 is refused: there a prepared file could run code in spite of `weights_only=True`
+(CVE-2025-32434).
 """
 
 from __future__ import annotations
 
 import pickle
+import re
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -37,6 +41,8 @@ def load_checkpoint(path: Path, device: Any = "cpu") -> Dict[str, Any]:
     """The dictionary stored in a checkpoint. Raises ValueError if the file holds anything else than plain data."""
     if torch is None:
         raise RuntimeError("PyTorch is required to read a checkpoint")
+    if tuple(map(int, re.findall(r"\d+", str(torch.__version__))[:2])) < (2, 6):
+        raise RuntimeError(f"PyTorch {torch.__version__} can execute code from a checkpoint; 2.6 or later is required")
     try:
         with torch.serialization.safe_globals(_array_types()):
             checkpoint = torch.load(path, map_location=device, weights_only=True)

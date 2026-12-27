@@ -47,7 +47,7 @@ import compare_results  # noqa: E402
 REPO_ROOT = Path(__file__).resolve().parents[1]
 LEDGER = REPO_ROOT / "benchmarks" / "claims.json"
 # All maintained texts. The issue templates in .github hold no results.
-TEXTS = ("*.md", "docs/**/*.md", "research-ai/*.md", "paper/*.md", "paper/*.tex")
+TEXTS = ("*.md", "docs/**/*.md", "research-ai/**/*.md", "paper/*.md", "paper/*.tex")
 NEEDS = {"gpu", "weights", "pytorch", "idle_machine"}
 REDUCE = {"min": min, "max": max, "sum": sum, "mean": lambda v: sum(v) / len(v), "count": lambda v: sum(1 for x in v if x is True)}
 FIELDS = {"id", "statement", "file", "path", "reduce", "divide_by", "of", "value", "total", "ci95", "unit", "generator", "needs", "caveat"}
@@ -234,6 +234,12 @@ def latex_markers(text: str) -> List[Tuple[int, str, str]]:
     return found
 
 
+def shown(path: Path) -> str:
+    """The path in the repository. Two maintained texts are called README.md, so the name alone is not enough."""
+    path = path.resolve()
+    return path.relative_to(REPO_ROOT).as_posix() if path.is_relative_to(REPO_ROOT) else path.name
+
+
 def check_text(path: Path, claims: Dict[str, Dict[str, Any]]) -> Tuple[int, List[str]]:
     text = path.read_text(encoding="utf-8")
     if path.suffix == ".tex":
@@ -245,7 +251,7 @@ def check_text(path: Path, claims: Dict[str, Dict[str, Any]]) -> Tuple[int, List
             markers.append((m.start(), "", ""))
     errors = []
     for pos, ident, quoted in markers:
-        where = f"{path.name}:{text.count(chr(10), 0, pos) + 1}"
+        where = f"{shown(path)}:{text.count(chr(10), 0, pos) + 1}"
         name, _, end = ident.partition(":")
         if not ident:
             errors.append(f"{where}: malformed claim marker")
@@ -375,7 +381,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             for e in bad if args.update else []:
                 print(f"text to change: {e}")
             errors += [] if args.update else bad
-            withdrawn += withdrawn_statements(path.name, path.read_text(encoding="utf-8"), ledger["withdrawn"])
+            withdrawn += withdrawn_statements(shown(path), path.read_text(encoding="utf-8"), ledger["withdrawn"])
         if withdrawn:
             print(f"{'FAIL' if args.strict_text else 'note'}: {len(withdrawn)} withdrawn statements in the text" + ("" if args.strict_text else " (--strict-text lists them and fails)"))
             errors += withdrawn if args.strict_text else []

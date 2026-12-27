@@ -1014,9 +1014,11 @@ def run_training(
             "data_warnings": data_warnings,
             "saved_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
         }
-        save_checkpoint_atomic(latest_ckpt, payload)
+        # best.pt first: a session that dies in between repeats the step and writes both. In the other order
+        # latest.pt would already hold the new lowest loss, and best.pt would stay behind for good.
         if is_best:
             save_checkpoint_atomic(best_ckpt, payload)
+        save_checkpoint_atomic(latest_ckpt, payload)
         vault.write_json_atomic(
             state_json,
             {

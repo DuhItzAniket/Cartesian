@@ -12,7 +12,7 @@ Datasets, checkpoints and reports are kept in a *vault*, a folder outside git: `
 
 ## Requirements
 
-Python 3.10 or later. The tokenizer, the data generators, the exporter and the refinement benchmarks run with the standard library. Training and evaluation need NumPy and PyTorch. The Lean programs need the build of [`engines/axioma`](../engines/axioma), the C++ bridge a C++23 compiler.
+Python 3.10 or later. The tokenizer, the data generators, the exporter and the refinement benchmarks run with the standard library. Training and evaluation need NumPy and PyTorch 2.6 or later; older versions can execute code from a checkpoint and are refused. The Lean programs need the build of [`engines/axioma`](../engines/axioma), the C++ bridge a C++23 compiler.
 
 ## Files in `cartesian_ai/`
 

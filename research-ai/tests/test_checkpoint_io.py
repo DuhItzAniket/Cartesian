@@ -8,10 +8,11 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from cartesian_ai import checkpoint_io, eval_neural_plus_lm, evaluate, export_native, train  # noqa: E402
+from cartesian_ai import checkpoint_io, eval_neural_plus_lm, evaluate, export_native, reranking, train  # noqa: E402
 from cartesian_ai.data_factory import generate_dataset  # noqa: E402
 from cartesian_ai.drive_vault import CartesianVault  # noqa: E402
 
@@ -114,6 +115,17 @@ class LoadTests(unittest.TestCase):
                     self.assertFalse(marker.exists())
         torch.load(path, weights_only=False)["extra"].close()  # the payload works, so the test above means something
         self.assertTrue(marker.exists())
+
+        with self.assertRaisesRegex(ValueError, "could execute code"):
+            reranking.tune(path, str(self.vault.root), 1)  # needs a hash split, so it is not among the readers above
+
+    def test_pytorch_with_the_known_hole_is_refused(self):
+        with mock.patch.object(torch, "__version__", "2.5.1+cu124"):
+            with self.assertRaisesRegex(RuntimeError, "2.6 or later"):
+                checkpoint_io.load_checkpoint(self.path)
+        for version in ("2.6.0", "2.10.0a0+git1", "3.0"):
+            with mock.patch.object(torch, "__version__", version):
+                self.assertEqual(checkpoint_io.load_checkpoint(self.path)["step"], 2)
 
     def test_other_contents_are_refused(self):
         with self.assertRaisesRegex(ValueError, "dictionary"):

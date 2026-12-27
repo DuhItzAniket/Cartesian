@@ -159,6 +159,19 @@ class Ledger(unittest.TestCase):
                 if c["statement"].startswith(words):
                     self.assertTrue(field in c["path"] and not any(f in c["path"] for f in metric.values() if f != field), c["id"])
 
+    def test_counts_in_the_caveats_of_the_reference_runs_are_those_of_the_file(self):
+        """A p value does not say which method is ahead, so its caveat holds the two counts of discordant records."""
+        data = json.loads((RESULTS / "implicate_cpu_reference.json").read_text(encoding="utf-8"))
+        claims = {c["id"]: c for c in json.loads(cc.LEDGER.read_text(encoding="utf-8"))["claims"] if c["id"].startswith("cpu_ref.")}
+        for c in claims.values():
+            if c["id"].endswith(".p"):
+                first, second = (cc.resolve(data, c["path"][: -len("p")] + k, None) for k in ("only_first", "only_second"))
+                self.assertIn(f"Recovered by the first method only: {first} records; by the second only: {second}.", c["caveat"], c["id"])
+            elif "closed list" in c["caveat"] and ".constants." in c["id"] and ".noise_" not in c["id"]:
+                run = c["id"].split(".")[1]
+                for scope in ("physics", "composite_laws", "all_physics") if run.startswith("composite") else ("physics",):
+                    self.assertRegex(c["caveat"], rf"\b{claims[f'cpu_ref.{run}.constants.closed_list.{scope}']['value']} of", c["id"])
+
     def test_a_changed_result_is_noticed_and_update_repairs_it(self):
         path = self.results / "cpp_physics_benchmarks.json"
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -204,8 +217,19 @@ class Ledger(unittest.TestCase):
         checked = {p for pattern in cc.TEXTS for p in cc.REPO_ROOT.glob(pattern)}
         tracked = subprocess.run(["git", "ls-files", "-z", "*.md", "*.tex"], capture_output=True, text=True, cwd=cc.REPO_ROOT, check=True).stdout
         for name in tracked.split("\0"):
-            if name and not name.startswith((".github/", "benchmarks/")) and "/cartesian_ai/" not in name:
+            if name and not name.startswith((".github/", "benchmarks/")):
                 self.assertIn(cc.REPO_ROOT / name, checked)
+
+    def test_a_message_says_which_of_two_files_of_the_same_name(self):
+        out = io.StringIO()
+        with mock.patch.object(cc, "REPO_ROOT", self.results.parent.resolve()), contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            for folder in (self.results.parent, self.results.parent / "research-ai"):
+                folder.mkdir(exist_ok=True)
+                (folder / "README.md").write_text("The tape uses\nregister allocation. <!--claim no.such-->1<!--/claim-->\n")
+            self.assertEqual(cc.main(["--results", str(self.results), "--ledger", str(self.ledger), "--strict-text"]), 1)
+        for name in ("README.md", "research-ai/README.md"):
+            self.assertIn(f"FAIL: {name}:2: unknown claim 'no.such'", out.getvalue())
+            self.assertIn(f"FAIL: {name}:2: the tape does not allocate registers", out.getvalue())
 
     def test_an_unlisted_result_file_fails(self):
         (self.results / "new.json").write_text("{}")

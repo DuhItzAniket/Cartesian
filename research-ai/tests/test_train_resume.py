@@ -255,6 +255,25 @@ class ResumeTests(unittest.TestCase):
         self._run("log_pieces", eval_every=2, resume=False)
         self.assertEqual(self._curve("log_pieces"), whole)
 
+    def test_a_crash_between_the_two_checkpoints_does_not_leave_an_old_best(self):
+        self._run("two_files", eval_every=2, stop_after_step=2)
+        path = self.vault.run_dir("two_files") / "checkpoints" / "best.pt"
+        save, calls = train.save_checkpoint_atomic, []
+
+        def dies_after_one(*args):
+            if calls:
+                raise OSError("session ended")
+            calls.append(save(*args))
+
+        with mock.patch.object(train, "save_checkpoint_atomic", side_effect=dies_after_one):
+            with self.assertRaises(OSError):
+                self._run("two_files", eval_every=2, stop_after_step=4)
+        self.assertEqual(len(calls), 1)
+        self._run("two_files", eval_every=2, stop_after_step=4)
+        best = min(self._curve("two_files"), key=lambda r: r[2]["val_loss"])
+        self.assertEqual(best[0], 4, "the test needs an improvement at step 4")
+        self.assertEqual(load_checkpoint(path)["step"], 4)
+
     def test_stop_signal_saves_a_whole_step_and_resumes_exactly(self):
         self._run("whole_sig")
         original, calls = train.F.cross_entropy, [0]
