@@ -145,6 +145,8 @@ Specified: about 62 minutes on 4 idle cores, and at most 75.
 
 Observed: two runs of `calibrate` with 2 workers and other jobs on the machine (load average 4.3 to 6.5). Building the corpus of 80 training theories took 1.9 and 1.2 s of wall time per training theory for exploration, teacher and Lean. The network trained at 1.13 and 0.54 batches per second, where S4 asks for 1 on an idle machine. The second run projected 96 minutes in total with the smallest permitted sizes, 1,000 training theories and 600 steps, of which 30 for the data; with 3,000 theories the data alone would take 68. Neither run says what 4 idle cores need.
 
+The rates of these two runs included the start of the workers; D20 corrects this.
+
 Change: none. `calibrate` reduces training theories down to 1,000, then steps down to 600, and says so if that is not enough. It has to run on the idle machine of the experiment.
 
 ### D13. The network did not learn to use the goal (section 7)
@@ -214,7 +216,7 @@ Observed: both theorems of a theory are often solved or missed together. On the 
 
 Change: the number of theorems in the formula is divided by the design effect, which is the variance of the rate estimated from the theories over the variance for independent theorems, and at least 1. The same simulation then gives 93.5% to 96.5%. The report shows the design effect of each rate. At 0/n and n/n nothing can be estimated and the plain interval is used, so it is too narrow there. The intervals of differences were not affected: they already resample theories. For these, the simulated error on one side of the 97.5% interval was 0.2% to 1.7% where 1.25% is nominal (1,500 trials each, true difference 0, 1% to 30% of the theorems solved by only one method, 1,000 resamples).
 
-### D17. The recursive argument and all places of a variable are inputs of the network (section 7)
+### D19. The recursive argument and all places of a variable are inputs of the network (section 7)
 
 Specified: each token carries its position, depth, argument index and type; `p1` of an induction or case split is the first occurrence of the variable; the network can learn what a function does only from its equations.
 
@@ -238,7 +240,7 @@ These are validation figures, and the choice was made on them. The standard erro
 
 **What may be said:** the network is given the kind of each function's recursion and reads the goal. Whether it reads the equations is measured after each training (`inputs_used`: validation losses without the goals and with the definitions of another state), written to `train_log.json` and printed in the report as `network_inputs`. No gate covers it. If the losses with exchanged definitions are equal, the sentence that the network learns from the equations what a function does must not be used.
 
-### D18. Calibration (section 12)
+### D20. Calibration (section 12)
 
 Observed: `calibrate` divided the whole time of a small run by its size, and so counted the start of the workers for every theory and theorem. For 1,000 training theories it projected 38.1 minutes for stage `data`; the stage took 17.4 minutes with the same 2 workers (load 6 to 8 and 4 to 6). It would have reduced the training data for no reason.
 
@@ -335,7 +337,7 @@ Two pilot corpora of 400 training theories, 100 validation theories and small ev
 
 ## Pilot training
 
-The figures of this section are from before D14 to D17: other labels, and a network without the recursive argument. They cannot be compared with later ones.
+The figures of this section are from before D14 to D19: other labels, and a network without the recursive argument. They cannot be compared with later ones.
 
 `train_prover.py` on the second pilot corpus (seed 6, 400 training theories, 11,002 training states), 1,145,864 parameters, 480 steps, one thread, 377 s for the steps and less than 8 minutes with validation, load 1.4 to 3.5. This is a check of the code and not a result: the CPU profile has 7.5 times as many theories and at least 600 steps. No test tier was used.
 
