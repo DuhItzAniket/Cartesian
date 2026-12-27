@@ -78,7 +78,7 @@ Details of the folders are in [docs/DRIVE_VAULT.md](docs/DRIVE_VAULT.md).
 
 **Prover**
 - Notebook 08 writes the commit of its first session to `runs/prover_l4/commit.txt` and uses it from then on. For a new experiment choose a new run folder.
-- The test in `benchmarks/prover_v1` has been run. Do not run `--profile cpu` to the end again: it adds a line to `test_runs.jsonl` and overwrites `prover_cpu_1m.json`. For a check of the corpus use `--until data`.
+- The test in `benchmarks/prover_v1` has been run. A second run is refused without `--repeat-test`, because it adds a line to `test_runs.jsonl` and overwrites `prover_cpu_1m.json`. For a check of the corpus use `--until data`.
 - `benchmarks/prover_v1/prereg.json`, `frozen/`, `MANIFEST.sha256` and `counterexamples.json` must not change, not even in white space. The commit of the registration is found from the history of `prereg.json`.
 - Name the three failed gates wherever the result is mentioned, and the linear model beside every rate of the network. The linear model is not a neural network, so the sentence that the network is better than the methods without a neural network is false.
 - Do not compare rates at 256 steps with rates at 4 seconds, and do not write that the network understands definitions.

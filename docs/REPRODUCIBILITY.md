@@ -256,4 +256,4 @@ runs the stages build, calibrate, data, train, tune, freeze, test, check and rep
 - `scripts/check_claims.py` compares the quoted numbers with the result file. That file contains, for every method and theorem, the number of steps after which the proof was complete.
 - `--profile ci` runs all stages in a few minutes at a tiny scale, with theorems of its own, and makes no claim.
 
-**A repetition** in a copy of the repository is a new run: other processors and versions of PyTorch give other weights. It appends to `test_runs.jsonl` and replaces `benchmarks/results/prover_cpu_1m.json` in that copy. A new question needs a new registration with other test theorems, in another folder (`--root`).
+**A repetition** needs the option `--repeat-test` and should be made in a copy of the repository. It is a new run: other processors and versions of PyTorch give other weights. It appends to `test_runs.jsonl` and replaces `benchmarks/results/prover_cpu_1m.json` in that copy. A new question needs a new registration with other test theorems, in another folder (`--root`).

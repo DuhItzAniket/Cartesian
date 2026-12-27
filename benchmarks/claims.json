@@ -1474,6 +1474,19 @@
    "value": 3.4314
   },
   {
+   "id": "egraph.lean_replay.median",
+   "statement": "Median time of one certificate check, including the start of the checker",
+   "file": "rust_and_lean_benchmarks.json",
+   "path": "ablation_1_egraph_interval_tightening.summary.median_lean_replay_ms",
+   "unit": "ms",
+   "generator": "rust",
+   "needs": [
+    "idle_machine"
+   ],
+   "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
+   "value": 3.3355
+  },
+  {
    "id": "egraph.case.distributive_factor_3var.width_reduction",
    "statement": "Reduction of the interval width on a box, distributive_factor_3var",
    "file": "rust_and_lean_benchmarks.json",
@@ -3025,7 +3038,7 @@
    "needs": [
     "idle_machine"
    ],
-   "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
+   "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. In instructions per second this tape stays below the target of 2.5e8; quote it beside tape_vm.gate.*.",
    "value": 11.1303
   },
   {
@@ -3038,7 +3051,7 @@
    "needs": [
     "idle_machine"
    ],
-   "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
+   "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. In instructions per second this tape stays below the target of 2.5e8; quote it beside tape_vm.gate.*.",
    "value": 8.9192
   },
   {
@@ -3071,7 +3084,7 @@
    "needs": [
     "idle_machine"
    ],
-   "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
+   "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. In instructions per second this tape stays below the target of 2.5e8; quote it beside tape_vm.gate.*.",
    "value": 8.5587
   },
   {
@@ -3084,7 +3097,7 @@
    "needs": [
     "idle_machine"
    ],
-   "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. ",
+   "caveat": "A measured time or rate: valid only for the processor, compiler and load recorded in PROVENANCE.json; the values of v0.7.0 were measured on an unrecorded machine. In instructions per second this tape stays below the target of 2.5e8; quote it beside tape_vm.gate.*.",
    "value": 7.8731
   },
   {
@@ -10666,7 +10679,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Primary tier, 240 theorems in 120 theories. Synthetic theories of one generator. The policy and the linear model were fitted on the same training states as the network.",
+   "caveat": "Primary tier, 240 theorems in 120 theories. Synthetic theories of one generator. The policy and the linear model were fitted on states of the same training theories as the network, the linear model on at most 20,000 solved and 20,000 open ones.",
    "value": 0.35
   },
   {
@@ -10678,7 +10691,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Primary tier, 240 theorems in 120 theories. Synthetic theories of one generator. The policy and the linear model were fitted on the same training states as the network.",
+   "caveat": "Primary tier, 240 theorems in 120 theories. Synthetic theories of one generator. The policy and the linear model were fitted on states of the same training theories as the network, the linear model on at most 20,000 solved and 20,000 open ones.",
    "value": 0.42083333333333334
   },
   {
@@ -10690,7 +10703,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Primary tier, 240 theorems in 120 theories. Synthetic theories of one generator. The policy and the linear model were fitted on the same training states as the network.",
+   "caveat": "Primary tier, 240 theorems in 120 theories. Synthetic theories of one generator. The policy and the linear model were fitted on states of the same training theories as the network, the linear model on at most 20,000 solved and 20,000 open ones.",
    "value": 0.49166666666666664
   },
   {
@@ -10786,7 +10799,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Primary tier, 240 theorems in 120 theories. Synthetic theories of one generator. The policy and the linear model were fitted on the same training states as the network.",
+   "caveat": "Primary tier, 240 theorems in 120 theories. Synthetic theories of one generator. The policy and the linear model were fitted on states of the same training theories as the network, the linear model on at most 20,000 solved and 20,000 open ones.",
    "value": 0.4708333333333333
   },
   {
@@ -10798,7 +10811,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Primary tier, 240 theorems in 120 theories. Synthetic theories of one generator. The policy and the linear model were fitted on the same training states as the network.",
+   "caveat": "Primary tier, 240 theorems in 120 theories. Synthetic theories of one generator. The policy and the linear model were fitted on states of the same training theories as the network, the linear model on at most 20,000 solved and 20,000 open ones.",
    "value": 0.5333333333333333
   },
   {
@@ -10810,7 +10823,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Primary tier, 240 theorems in 120 theories. Synthetic theories of one generator. The policy and the linear model were fitted on the same training states as the network.",
+   "caveat": "Primary tier, 240 theorems in 120 theories. Synthetic theories of one generator. The policy and the linear model were fitted on states of the same training theories as the network, the linear model on at most 20,000 solved and 20,000 open ones.",
    "value": 0.5791666666666667
   },
   {
@@ -10906,7 +10919,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Primary tier, 240 theorems in 120 theories. Synthetic theories of one generator. The policy and the linear model were fitted on the same training states as the network.",
+   "caveat": "Primary tier, 240 theorems in 120 theories. Synthetic theories of one generator. The policy and the linear model were fitted on states of the same training theories as the network, the linear model on at most 20,000 solved and 20,000 open ones.",
    "value": 0.5541666666666667
   },
   {
@@ -10918,7 +10931,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Primary tier, 240 theorems in 120 theories. Synthetic theories of one generator. The policy and the linear model were fitted on the same training states as the network.",
+   "caveat": "Primary tier, 240 theorems in 120 theories. Synthetic theories of one generator. The policy and the linear model were fitted on states of the same training theories as the network, the linear model on at most 20,000 solved and 20,000 open ones.",
    "value": 0.5916666666666667
   },
   {
@@ -10930,7 +10943,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Primary tier, 240 theorems in 120 theories. Synthetic theories of one generator. The policy and the linear model were fitted on the same training states as the network.",
+   "caveat": "Primary tier, 240 theorems in 120 theories. Synthetic theories of one generator. The policy and the linear model were fitted on states of the same training theories as the network, the linear model on at most 20,000 solved and 20,000 open ones.",
    "value": 0.6333333333333333
   },
   {
@@ -11014,7 +11027,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Primary tier, 240 theorems in 120 theories. Synthetic theories of one generator. The policy and the linear model were fitted on the same training states as the network.",
+   "caveat": "Primary tier, 240 theorems in 120 theories. Synthetic theories of one generator. The policy and the linear model were fitted on states of the same training theories as the network, the linear model on at most 20,000 solved and 20,000 open ones.",
    "value": 0.61
   },
   {
@@ -11050,7 +11063,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Primary tier, 240 theorems in 120 theories. Synthetic theories of one generator. The policy and the linear model were fitted on the same training states as the network.",
+   "caveat": "Primary tier, 240 theorems in 120 theories. Synthetic theories of one generator. The policy and the linear model were fitted on states of the same training theories as the network, the linear model on at most 20,000 solved and 20,000 open ones.",
    "value": 0.63
   },
   {
@@ -12310,7 +12323,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Secondary tier of 60 theorems without a gate. The policy and the linear model were fitted on the same training states as the network.",
+   "caveat": "Secondary tier of 60 theorems without a gate. The policy and the linear model were fitted on states of the same training theories as the network, the linear model on at most 20,000 solved and 20,000 open ones.",
    "value": 0.36666666666666664
   },
   {
@@ -12322,7 +12335,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Secondary tier of 60 theorems without a gate. The policy and the linear model were fitted on the same training states as the network.",
+   "caveat": "Secondary tier of 60 theorems without a gate. The policy and the linear model were fitted on states of the same training theories as the network, the linear model on at most 20,000 solved and 20,000 open ones.",
    "value": 0.4666666666666667
   },
   {
@@ -12334,7 +12347,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Secondary tier of 60 theorems without a gate. The policy and the linear model were fitted on the same training states as the network.",
+   "caveat": "Secondary tier of 60 theorems without a gate. The policy and the linear model were fitted on states of the same training theories as the network, the linear model on at most 20,000 solved and 20,000 open ones.",
    "value": 0.5333333333333333
   },
   {
@@ -12394,7 +12407,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Secondary tier of 60 theorems without a gate. The policy and the linear model were fitted on the same training states as the network.",
+   "caveat": "Secondary tier of 60 theorems without a gate. The policy and the linear model were fitted on states of the same training theories as the network, the linear model on at most 20,000 solved and 20,000 open ones.",
    "value": 0.55
   },
   {
@@ -12406,7 +12419,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Secondary tier of 60 theorems without a gate. The policy and the linear model were fitted on the same training states as the network.",
+   "caveat": "Secondary tier of 60 theorems without a gate. The policy and the linear model were fitted on states of the same training theories as the network, the linear model on at most 20,000 solved and 20,000 open ones.",
    "value": 0.6
   },
   {
@@ -12418,7 +12431,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Secondary tier of 60 theorems without a gate. The policy and the linear model were fitted on the same training states as the network.",
+   "caveat": "Secondary tier of 60 theorems without a gate. The policy and the linear model were fitted on states of the same training theories as the network, the linear model on at most 20,000 solved and 20,000 open ones.",
    "value": 0.6
   },
   {
@@ -12478,7 +12491,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Secondary tier of 60 theorems without a gate. The policy and the linear model were fitted on the same training states as the network.",
+   "caveat": "Secondary tier of 60 theorems without a gate. The policy and the linear model were fitted on states of the same training theories as the network, the linear model on at most 20,000 solved and 20,000 open ones.",
    "value": 0.6333333333333333
   },
   {
@@ -12490,7 +12503,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Secondary tier of 60 theorems without a gate. The policy and the linear model were fitted on the same training states as the network.",
+   "caveat": "Secondary tier of 60 theorems without a gate. The policy and the linear model were fitted on states of the same training theories as the network, the linear model on at most 20,000 solved and 20,000 open ones.",
    "value": 0.6166666666666667
   },
   {
@@ -12502,7 +12515,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Secondary tier of 60 theorems without a gate. The policy and the linear model were fitted on the same training states as the network.",
+   "caveat": "Secondary tier of 60 theorems without a gate. The policy and the linear model were fitted on states of the same training theories as the network, the linear model on at most 20,000 solved and 20,000 open ones.",
    "value": 0.75
   },
   {
@@ -13138,7 +13151,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Secondary tier of 60 theorems without a gate. The policy and the linear model were fitted on the same training states as the network.",
+   "caveat": "Secondary tier of 60 theorems without a gate. The policy and the linear model were fitted on states of the same training theories as the network, the linear model on at most 20,000 solved and 20,000 open ones.",
    "value": 0.38333333333333336
   },
   {
@@ -13150,7 +13163,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Secondary tier of 60 theorems without a gate. The policy and the linear model were fitted on the same training states as the network.",
+   "caveat": "Secondary tier of 60 theorems without a gate. The policy and the linear model were fitted on states of the same training theories as the network, the linear model on at most 20,000 solved and 20,000 open ones.",
    "value": 0.48333333333333334
   },
   {
@@ -13162,7 +13175,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Secondary tier of 60 theorems without a gate. The policy and the linear model were fitted on the same training states as the network.",
+   "caveat": "Secondary tier of 60 theorems without a gate. The policy and the linear model were fitted on states of the same training theories as the network, the linear model on at most 20,000 solved and 20,000 open ones.",
    "value": 0.5
   },
   {
@@ -13222,7 +13235,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Secondary tier of 60 theorems without a gate. The policy and the linear model were fitted on the same training states as the network.",
+   "caveat": "Secondary tier of 60 theorems without a gate. The policy and the linear model were fitted on states of the same training theories as the network, the linear model on at most 20,000 solved and 20,000 open ones.",
    "value": 0.48333333333333334
   },
   {
@@ -13234,7 +13247,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Secondary tier of 60 theorems without a gate. The policy and the linear model were fitted on the same training states as the network.",
+   "caveat": "Secondary tier of 60 theorems without a gate. The policy and the linear model were fitted on states of the same training theories as the network, the linear model on at most 20,000 solved and 20,000 open ones.",
    "value": 0.5333333333333333
   },
   {
@@ -13246,7 +13259,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Secondary tier of 60 theorems without a gate. The policy and the linear model were fitted on the same training states as the network.",
+   "caveat": "Secondary tier of 60 theorems without a gate. The policy and the linear model were fitted on states of the same training theories as the network, the linear model on at most 20,000 solved and 20,000 open ones.",
    "value": 0.55
   },
   {
@@ -13306,7 +13319,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Secondary tier of 60 theorems without a gate. The policy and the linear model were fitted on the same training states as the network.",
+   "caveat": "Secondary tier of 60 theorems without a gate. The policy and the linear model were fitted on states of the same training theories as the network, the linear model on at most 20,000 solved and 20,000 open ones.",
    "value": 0.5333333333333333
   },
   {
@@ -13318,7 +13331,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Secondary tier of 60 theorems without a gate. The policy and the linear model were fitted on the same training states as the network.",
+   "caveat": "Secondary tier of 60 theorems without a gate. The policy and the linear model were fitted on states of the same training theories as the network, the linear model on at most 20,000 solved and 20,000 open ones.",
    "value": 0.5833333333333334
   },
   {
@@ -13330,7 +13343,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Secondary tier of 60 theorems without a gate. The policy and the linear model were fitted on the same training states as the network.",
+   "caveat": "Secondary tier of 60 theorems without a gate. The policy and the linear model were fitted on states of the same training theories as the network, the linear model on at most 20,000 solved and 20,000 open ones.",
    "value": 0.6
   },
   {
@@ -13966,7 +13979,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Secondary tier without a gate, 70 of 86 problems, own limits; not comparable with published results. The policy and the linear model were fitted on the same training states as the network.",
+   "caveat": "Secondary tier without a gate, 70 of 86 problems, own limits; not comparable with published results. The policy and the linear model were fitted on states of the same training theories as the network, the linear model on at most 20,000 solved and 20,000 open ones.",
    "value": 0.18571428571428572
   },
   {
@@ -13978,7 +13991,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Secondary tier without a gate, 70 of 86 problems, own limits; not comparable with published results. The policy and the linear model were fitted on the same training states as the network.",
+   "caveat": "Secondary tier without a gate, 70 of 86 problems, own limits; not comparable with published results. The policy and the linear model were fitted on states of the same training theories as the network, the linear model on at most 20,000 solved and 20,000 open ones.",
    "value": 0.22857142857142856
   },
   {
@@ -13990,7 +14003,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Secondary tier without a gate, 70 of 86 problems, own limits; not comparable with published results. The policy and the linear model were fitted on the same training states as the network.",
+   "caveat": "Secondary tier without a gate, 70 of 86 problems, own limits; not comparable with published results. The policy and the linear model were fitted on states of the same training theories as the network, the linear model on at most 20,000 solved and 20,000 open ones.",
    "value": 0.3
   },
   {
@@ -14086,7 +14099,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Secondary tier without a gate, 70 of 86 problems, own limits; not comparable with published results. The policy and the linear model were fitted on the same training states as the network.",
+   "caveat": "Secondary tier without a gate, 70 of 86 problems, own limits; not comparable with published results. The policy and the linear model were fitted on states of the same training theories as the network, the linear model on at most 20,000 solved and 20,000 open ones.",
    "value": 0.35714285714285715
   },
   {
@@ -14098,7 +14111,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Secondary tier without a gate, 70 of 86 problems, own limits; not comparable with published results. The policy and the linear model were fitted on the same training states as the network.",
+   "caveat": "Secondary tier without a gate, 70 of 86 problems, own limits; not comparable with published results. The policy and the linear model were fitted on states of the same training theories as the network, the linear model on at most 20,000 solved and 20,000 open ones.",
    "value": 0.42857142857142855
   },
   {
@@ -14110,7 +14123,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Secondary tier without a gate, 70 of 86 problems, own limits; not comparable with published results. The policy and the linear model were fitted on the same training states as the network.",
+   "caveat": "Secondary tier without a gate, 70 of 86 problems, own limits; not comparable with published results. The policy and the linear model were fitted on states of the same training theories as the network, the linear model on at most 20,000 solved and 20,000 open ones.",
    "value": 0.4857142857142857
   },
   {
@@ -14206,7 +14219,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Secondary tier without a gate, 70 of 86 problems, own limits; not comparable with published results. The policy and the linear model were fitted on the same training states as the network.",
+   "caveat": "Secondary tier without a gate, 70 of 86 problems, own limits; not comparable with published results. The policy and the linear model were fitted on states of the same training theories as the network, the linear model on at most 20,000 solved and 20,000 open ones.",
    "value": 0.5
   },
   {
@@ -14218,7 +14231,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Secondary tier without a gate, 70 of 86 problems, own limits; not comparable with published results. The policy and the linear model were fitted on the same training states as the network.",
+   "caveat": "Secondary tier without a gate, 70 of 86 problems, own limits; not comparable with published results. The policy and the linear model were fitted on states of the same training theories as the network, the linear model on at most 20,000 solved and 20,000 open ones.",
    "value": 0.5428571428571428
   },
   {
@@ -14230,7 +14243,7 @@
    "needs": [
     "pytorch"
    ],
-   "caveat": "Secondary tier without a gate, 70 of 86 problems, own limits; not comparable with published results. The policy and the linear model were fitted on the same training states as the network.",
+   "caveat": "Secondary tier without a gate, 70 of 86 problems, own limits; not comparable with published results. The policy and the linear model were fitted on states of the same training theories as the network, the linear model on at most 20,000 solved and 20,000 open ones.",
    "value": 0.6571428571428571
   },
   {

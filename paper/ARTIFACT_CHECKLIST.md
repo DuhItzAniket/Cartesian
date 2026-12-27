@@ -184,7 +184,7 @@ python3 -m unittest discover -s research-ai/tests -t research-ai -p 'test_prover
 
 Expected: `OK`, after about two minutes. It needs the proof server, built by `lake build Prover axioma-prover` in `engines/axioma`; without it the tests are skipped.
 
-**Repeat the whole experiment.** The command for the corpus without `--until data` continues with calibration, training, tuning, test, check and report. Run it in a copy of the repository, because a complete run adds a line to `benchmarks/prover_v1/test_runs.jsonl` and replaces `benchmarks/results/prover_cpu_1m.json`. Such a run is a check of the published one and not a new test. Trained weights depend on hardware, software and number of threads, and the weights of the published run are not available, so counts of the network can differ. Counts within a number of steps should agree for the methods without a network.
+**Repeat the whole experiment.** The command for the corpus with `--repeat-test` instead of `--until data` continues with training, tuning, test, check and report; without the option the test is refused, because it has been run. Use a copy of the repository: a complete run adds a line to `benchmarks/prover_v1/test_runs.jsonl` and replaces `benchmarks/results/prover_cpu_1m.json`. Such a run is a check of the published one and not a new test. Trained weights depend on hardware, software and number of threads, and the weights of the published run are not available, so counts of the network can differ. Counts within a number of steps should agree for the methods without a network.
 
 Published result, on 240 theorems about functions that do not occur in training:
 

@@ -495,6 +495,20 @@ class LockTest(Directory):
         (self.root / "counterexamples.json").touch()
         self.assertIsNone(prover_bench.commit_of(self.root))
 
+    def test_second_run_needs_an_option(self):
+        with mock.patch.object(prover_bench, "run_jobs") as search:
+            prover_bench.run_test(self.run_dir, self.root, 1, False)
+            with self.assertRaisesRegex(LockError, "--repeat-test"):
+                prover_bench.run_test(self.run_dir, self.root, 1, False)
+            self.assertEqual(search.call_count, 1)
+            prover_bench.run_test(self.run_dir, self.root, 1, False, repeat=True)
+            # An interrupted run has its file of results. It is continued without the option and not counted again.
+            (self.run_dir / "test").mkdir(exist_ok=True)
+            (self.run_dir / "test" / "jobs.jsonl").touch()
+            prover_bench.run_test(self.run_dir, self.root, 1, False)
+        self.assertEqual(search.call_count, 3)
+        self.assertEqual(len((self.root / "test_runs.jsonl").read_text().splitlines()), 2)
+
     def test_command_line_refuses(self):
         (self.run_dir / "frozen.json").unlink()
         arguments = ["--run", str(self.run_dir), "--root", str(self.root), "--tier", "test"]

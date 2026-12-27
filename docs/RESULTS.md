@@ -47,7 +47,7 @@ Learning: [CPU reference model](#cpu-reference-model), [known structures](#netwo
 
 **Reading.** All 28 rewrite rules occur. <!--claim fuzz.false_equations-->1,750<!--/claim--> of the altered certificates claimed an equation that is false; none was accepted. By the Lean theorem `verifyChain_sound`, an accepted certificate implies that both expressions are equal in exact arithmetic wherever both are defined.
 
-**Caveat.** The certificates come from the project's own generator. The statement does not concern floating-point evaluation, and a rewrite may enlarge the domain: `1/x - 1/x` becomes `0`. Functions such as `sin` and `exp` are treated as unknown symbols, so no trigonometric or exponential identity is available. The gate of a median replay time below 5 ms is met for the 12 hand-picked certificates: the median is 3.3 ms (`median_lean_replay_ms` in `rust_and_lean_benchmarks.json`) and the mean <!--claim egraph.lean_replay.mean-->3.4 ms<!--/claim-->, start of the program included.
+**Caveat.** The certificates come from the project's own generator. The statement does not concern floating-point evaluation, and a rewrite may enlarge the domain: `1/x - 1/x` becomes `0`. Functions such as `sin` and `exp` are treated as unknown symbols, so no trigonometric or exponential identity is available. The gate of a median replay time below 5 ms is met for the 12 hand-picked certificates: the median is <!--claim egraph.lean_replay.median-->3.3 ms<!--/claim--> and the mean <!--claim egraph.lean_replay.mean-->3.4 ms<!--/claim-->, start of the program included.
 
 ### Simplification and interval width
 

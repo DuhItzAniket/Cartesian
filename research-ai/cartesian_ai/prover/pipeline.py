@@ -148,6 +148,7 @@ class Run:
     seeds: int = 1
     allow_uncommitted: bool = False
     log: Callable[[str], Any] = print
+    repeat_test: bool = False
 
     @property
     def root(self) -> Path:
@@ -606,7 +607,7 @@ def stage_freeze(run: Run) -> dict[str, Any]:
 
 
 def stage_test(run: Run) -> dict[str, Any]:
-    prover_bench.run_test(run.out, run.root, run.workers, run.require_commit, run.log)
+    prover_bench.run_test(run.out, run.root, run.workers, run.require_commit, run.log, run.repeat_test)
     return {}
 
 
@@ -823,6 +824,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--allow-uncommitted", action="store_true", help="train without a committed protocol; the report says so"
     )
     parser.add_argument(
+        "--repeat-test",
+        action="store_true",
+        help="search the test tiers although a run on them is recorded; this replaces the published result file",
+    )
+    parser.add_argument(
         "--report-only", action="store_true", help="write a report of an unfinished run; it makes no claim"
     )
     args = parser.parse_args(argv)
@@ -831,7 +837,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         profile = replace(profile, root=args.root)
     trainer = Trainer(CONFIGS / profile.config)
     log = partial(print, flush=True)
-    run = Run(profile, args.out, trainer, args.workers, args.seeds, args.allow_uncommitted, log)
+    run = Run(profile, args.out, trainer, args.workers, args.seeds, args.allow_uncommitted, log, args.repeat_test)
     try:
         if args.report_only:
             stage_report(run)

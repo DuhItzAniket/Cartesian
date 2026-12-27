@@ -6,8 +6,8 @@
 #   --out DIR       keep the regenerated files and PROVENANCE.json (commit, compilers, processor, load, SHA-256)
 #   --skip-verify   build, but do not run the test suites
 #   --with-models   also run the programs that need NumPy and PyTorch: baselines on the physics-45m records,
-#                   training and evaluation of the small CPU model, parity of the C++ runtime. About two hours
-#                   on two cores. TORCH_PYTHON names the interpreter (default python3); VAULT_ROOT keeps the
+#                   training and evaluation of the small CPU model, parity of the C++ runtime. About half an
+#                   hour on four cores. TORCH_PYTHON names the interpreter (default python3); VAULT_ROOT keeps the
 #                   generated data sets between runs.
 #   --update        replace benchmarks/results, PROVENANCE.json, benchmarks/claims.json and paper/figures by
 #                   the new results. Refused if the tree has uncommitted changes or other programs use more

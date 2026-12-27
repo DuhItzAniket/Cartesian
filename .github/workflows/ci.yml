@@ -391,7 +391,7 @@ jobs:
       - name: Rerun the benchmarks and compare them with benchmarks/results
         run: ./scripts/reproduce_paper.sh --skip-verify
 
-  # About two hours on the CPU, so only on request: training and evaluation of the small model, baselines on
+  # About half an hour, so only on request: training and evaluation of the small model, baselines on
   # the physics-45m records, and logit parity of the C++ runtime with PyTorch.
   reproduce-models:
     name: Reproduce Results That Need PyTorch

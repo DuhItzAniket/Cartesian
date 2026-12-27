@@ -673,14 +673,21 @@ def run_test(
     workers: int = 1,
     require_commit: bool = True,
     log: Callable[[str], Any] = print,
+    repeat: bool = False,
 ) -> Path:
-    """One run on the test tiers. An interrupted run with the same inputs is continued and counted once."""
+    """One run on the test tiers. An interrupted run with the same inputs is continued and counted once.
+
+    A second run on the same tiers is refused without `repeat`: it can check a result, but it is not a new test.
+    """
     setup, prereg, _, tiers = unlock(run, root, require_commit)
     fingerprint = sha256(Path(run) / "frozen.json")
     path = Path(run) / "test" / "jobs.jsonl"
     if not path.exists():
+        runs = Path(root) / "test_runs.jsonl"
+        if not repeat and runs.exists() and runs.read_text(encoding="utf-8").strip():
+            raise LockError(f"{runs} records an earlier run on these tiers; a repetition needs --repeat-test")
         entry = {"started": now_utc(), "frozen_sha256": fingerprint, "commit": _git("rev-parse", "HEAD")}
-        with (Path(root) / "test_runs.jsonl").open("a", encoding="utf-8") as f:
+        with runs.open("a", encoding="utf-8") as f:
             f.write(json.dumps(entry) + "\n")
     run_jobs(test_jobs(tiers, setup, prereg["timed_subset"]), setup, tiers, path, fingerprint, workers, True, log)
     return path
