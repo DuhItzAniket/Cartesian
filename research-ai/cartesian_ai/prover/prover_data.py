@@ -77,6 +77,7 @@ class CorpusConfig:
     teacher_calls: int = 512
     teacher_alpha: float = 0.2
     states_per_theorem: int = 40
+    easy_states: int = 4  # of these, goals that one `norm` proves
     unsolved_after: int = 32
     shard_theories: int = 250
     gen: GenConfig = field(default_factory=GenConfig)
@@ -306,11 +307,18 @@ def state_records(taught: Taught, t: Theorem, rng: random.Random, cfg: CorpusCon
 
     `good` holds the indices of the actions that start a shortest known proof of the goal, and `size` the number of
     calls of that proof. A goal that stayed open after `unsolved_after` calls has no good action and no size.
+
+    Most solved goals of a search are closed by a single `norm`. They teach little and would crowd out the others, so
+    only `easy_states` of them are kept.
     """
     search = taught.search
     sizes = search.proof_sizes()
     solved = [n for n in search.nodes if n.proved and n.actions is not None]
     failed = [n for n in search.nodes if not n.proved and n.actions and n.calls >= cfg.unsolved_after]
+    easy = [n for n in solved[1:] if sizes[n.index] == 1 and n.actions[n.choice].kind == "norm"]
+    if len(easy) > cfg.easy_states:
+        dropped = {n.index for n in easy}.difference(n.index for n in rng.sample(easy, cfg.easy_states))
+        solved = [n for n in solved if n.index not in dropped]
     records = []
     for nodes in (solved, failed):
         if len(nodes) > cfg.states_per_theorem:

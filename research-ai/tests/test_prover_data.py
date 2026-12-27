@@ -291,6 +291,22 @@ class CorpusTest(unittest.TestCase):
         self.assertGreater(solved, 50)
         self.assertGreater(failed, 5)
 
+    def test_goals_of_one_norm_are_limited(self):
+        theory = pd.load_theories(self.root, "train")[0]
+        most = 0
+        for t in theory.theorems:
+            taught = pd.teach(t, theory, 256)
+            kept = {}
+            for limit in (0, 4, 10**6):
+                cfg = replace(TINY, easy_states=limit, states_per_theorem=10**6)
+                records = pd.state_records(taught, t, random.Random(0), cfg)
+                easy = [n for n, r in enumerate(records) if n and r["size"] == 1 and r["good"] == [0]]
+                kept[limit] = len(records) - len(easy), len(easy)
+            self.assertEqual(len({rest for rest, _ in kept.values()}), 1)
+            self.assertEqual([kept[0][1], kept[4][1]], [0, min(4, kept[10**6][1])])
+            most = max(most, kept[10**6][1])
+        self.assertGreater(most, 4)
+
     def test_labels_start_shortest_known_proofs(self):
         theory = pd.load_theories(self.root, "train")[0]
         t = theory.theorems[0]
