@@ -86,7 +86,7 @@ PROFILES = {
     # Nothing of the real test is used here: the seed is another one, and tier D holds validation theorems.
     "ci": Profile("ci", "prover_ci.yaml", None, {"seed": 9000}, calibrate=False, external=False),
     "cpu": Profile(
-        "cpu", "prover_cpu_1m.yaml", prover_check.DEFAULT_ROOT, {"seed": 2026}, minutes=75, result="prover_cpu_1m.json"
+        "cpu", "prover_cpu_1m.yaml", prover_check.DEFAULT_ROOT, {"seed": 2026}, minutes=300, result="prover_cpu_1m.json"
     ),
     "l4": Profile(
         "l4",
@@ -816,7 +816,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--profile", choices=sorted(PROFILES), required=True)
     parser.add_argument("--out", type=Path, required=True, help="run directory; an interrupted run is continued")
     parser.add_argument("--workers", type=int, default=min(4, os.cpu_count() or 1))
-    parser.add_argument("--seeds", type=int, default=1, help="independent trainings of the network")
+    parser.add_argument("--seeds", type=int, default=3, help="independent trainings of the network")
     parser.add_argument("--until", choices=STAGES, default="report", help="last stage to run")
     parser.add_argument("--root", type=Path, help="directory of prereg.json and the tiers, instead of the profile's")
     parser.add_argument(

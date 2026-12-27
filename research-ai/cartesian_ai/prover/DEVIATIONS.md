@@ -246,6 +246,14 @@ Observed: `calibrate` divided the whole time of a small run by its size, and so 
 
 Change: `build_corpus` reports the start of its workers separately, and `calibrate` measures it for each kind of job on one theorem per worker and subtracts it. `calibrate` searches only validation theorems, no longer 12 theorems of another test side: simple functions recur under every seed.
 
+### D21. Time limit, training time and seeds of the CPU profile (sections 7 and 12)
+
+Specified: about 62 minutes and at most 75, 18 minutes of training, one training seed.
+
+Observed: to stay below 75 minutes `calibrate` halved the training theories from 3,000 to 1,500 (2 workers). In the pilots more theories helped the network, and solved theorems were compared with one training each, so the spread between trainings is unknown.
+
+Change, made before anything was registered: the limit is 300 minutes, one training may take 30 minutes, and the network is trained with three seeds. The rates in the gates are means over these trainings. Generator, tiers, baselines and gates are the same. The pilots suggest that G3b and G5 will fail; the generator was not changed to avoid that.
+
 ## Points the specification leaves open
 
 These fix the interfaces and do not change the method.

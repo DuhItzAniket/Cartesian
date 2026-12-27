@@ -34,6 +34,6 @@ training:
   checkpoint_steps: 200
   # null: as many steps as fit into `seconds`, measured before training, within the limits.
   steps: null
-  seconds: 1080
+  seconds: 1800
   min_steps: 600
   max_steps: 3000

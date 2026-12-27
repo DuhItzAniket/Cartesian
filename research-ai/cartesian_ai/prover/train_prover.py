@@ -32,6 +32,7 @@ import torch
 import torch.nn.functional as F
 from torch import Tensor
 
+from ..checkpoint_io import load_checkpoint
 from ..train import (
     _StopRequest,
     build_optimizer,
@@ -491,8 +492,7 @@ def train(
     done = 0
     latest = out / "latest.pt"
     if latest.exists():
-        # The file is written by this module; it holds the states of the random generators as Python objects.
-        saved = torch.load(latest, map_location=device, weights_only=False)
+        saved = load_checkpoint(latest, device)
         differs = [k for k in identity if saved["identity"].get(k) != identity[k]]
         if differs:
             raise ValueError(f"{latest} belongs to another run: {', '.join(differs)} changed")
@@ -580,7 +580,7 @@ def train(
 
 def load_net(checkpoint: Path, device: str = "cpu") -> tuple[InductionNet, dict[str, Any]]:
     """The network of `best.pt`, and the file's other entries, among them `keys` for `require_unseen`."""
-    saved = torch.load(checkpoint, map_location=device, weights_only=True)
+    saved = load_checkpoint(checkpoint, device)
     net = InductionNet(NetConfig(**saved["identity"]["net"])).to(device)
     net.load_state_dict(saved.pop("model"))
     return net.eval(), saved
