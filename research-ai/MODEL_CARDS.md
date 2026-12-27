@@ -47,36 +47,39 @@ A 64,815,360-parameter prover configuration (`implicate_v2_prover_65m.yaml`) exi
 
 ## CPU reference runs (not released; reproducible from this repository)
 
-Three runs with 672,576 parameters, 3,000 steps each. They check the pipeline and compare decoding rules. They are not competitive models.
+Four runs with 672,576 parameters, 3,000 steps each. They check the pipeline and compare decoding rules. They are not competitive models.
 
 | Run | Configuration | Training data | Validation loss |
 |---|---|---|---|
 | `cpu_small` | `implicate_v3_cpu_small.yaml` | 16 named systems and mathematics, 23,794 records after the split | 0.705 |
 | `cpu_seed2027` | the same with seed 2027 | the same | 0.690 |
 | `cpu_composite` | `implicate_v3_cpu_composite.yaml` | the same plus 8,000 records of composite laws, 30,271 after the split | 0.760 (on another validation set) |
+| `cpu_composite_repeat` | the same, trained again with another order of dropout draws | the same | 0.759 |
 
-Recovered records on the test tiers, at most 40 per type, data at four noise levels. "Recovered" means the right skeleton and R² >= 0.999 against the true law after the constants were refitted to the input.
+Recovered records on the test tiers, at most 40 per type, data at four noise levels. "Recovered" means the right skeleton and R² >= 0.999 against the true law after the constants were refitted to the input. All columns use the selection rules chosen on 600 validation records of `cpu_small`.
 
-| Tier | Method | `cpu_small` | `cpu_seed2027` | `cpu_composite`, same records |
-|---|---|---|---|---|
-| Unseen constants (600) | network, first hypothesis | 449 | 474 | 371 |
-| | network with `model_selected` | 560 | 561 | 555 |
-| | nearest training record | 372 | 372 | 351 |
-| ... physics only (480) | `model_selected` | 459 | 460 | 459 |
-| | sparse regression, same criterion | 429 | 429 | 429 |
-| Unseen skeletons (200) | network, first hypothesis | 0 | 10 | 0 |
-| | network with `model_selected` | 0 | 5 | 0 |
-| ... physics only (80) | `model_recombined` | 27 | 28 | 48 |
-| | sparse regression, same criterion | 54 | 54 | 54 |
-| Unseen families (160) | network, every method | 0 | 0 | 0 |
-| ... physics only (80) | sparse regression, same criterion | 75 | 75 | 75 |
-
-The selection rules were chosen on 600 validation records of `cpu_small` and used unchanged for the other two runs.
+| Tier | Method | `cpu_small` | `cpu_seed2027` | `cpu_composite`, same records | `cpu_composite_repeat`, same records |
+|---|---|---|---|---|---|
+| Unseen constants (600) | network, first hypothesis | 449 | 474 | 371 | 359 |
+| | network with `model_selected` | 560 | 561 | 555 | 558 |
+| | nearest training record | 372 | 372 | 351 | 351 |
+| ... physics only (480) | `model_selected` | 459 | 460 | 459 | 458 |
+| | no network: every structure of the training records, same criterion (`training_structures_ic`) | 461 | 461 | 438 | 438 |
+| | no network: sparse regression over the full library, same criterion | 430 | 430 | 430 | 430 |
+| Unseen skeletons (200) | network, first hypothesis | 0 | 10 | 0 | 7 |
+| | network with `model_selected` | 0 | 5 | 0 | 8 |
+| ... physics only (80) | `model_recombined` | 27 | 28 | 48 | 60 |
+| | no network: sparse regression, same criterion | 54 | 54 | 54 | 54 |
+| Unseen families (160) | network, every method | 0 | 0 | 0 | 0 |
+| ... physics only (80) | sparse regression, same criterion | 75 | 75 | 75 | 75 |
 
 Known defects and limits:
 
-- **The network recognizes structures; it hardly composes new ones.** Across the three runs it wrote a structure withheld from training for 10 of 600 records, all of them derivatives and all in one run. More varied training laws did not change this. They only made the terms it proposes more useful to the regression in `model_recombined` (48 against 27 of 80, exact McNemar p = 0.001).
-- **On withheld physical structures no method that uses the network beats sparse regression without one** (54 of 80 against 27, 28 and 48; for `cpu_composite` the difference is not significant, p = 0.31). The term library of the regression contains all terms of the generators, which is an advantage for it.
+- **On known physical structures the network adds nothing measurable to a closed list.** `cpu_small` saw 11 physical structures in training. Fitting all 11 and choosing by the same criterion, without a network, recovers 461 of 480 records; `model_selected` recovers 459 (1 against 3 discordant records, exact McNemar p = 0.63). Both beat sparse regression over the full library (430) because they do not consider structures that never occur. The gain of `model_selected` over the first hypothesis is a repair of the beam search.
+- With 38 known structures (composite laws in training), `model_selected` recovers 511 and 514 of all 560 physics records and the closed list 507 (p = 0.67 and 0.36). The network does better on the named systems (459 and 458 against 438 of 480) and worse on the composite laws (52 and 56 against 69 of 80).
+- **The network recognizes structures; it hardly composes new ones.** As first hypothesis it wrote a structure withheld from training for 17 recovered records of 800 (200 records, four runs), all of them derivatives. It wrote no withheld physical structure as first hypothesis.
+- **On withheld physical structures the network helps only through the regression in `model_recombined`, and only in some settings.** With the rules of `cpu_small`, no run beats sparse regression (27, 28, 48 and 60 against 54 of 80; for the last p = 0.26). With rules tuned on their own validation records (beam 8), both composite runs recover 64 of 80 against 54 (p = 0.002 and 0.006). This comparison is exploratory: it was made after the test tiers had been scored. The whole gain comes from one structure, the pendulum with spring (24 against 14 of 40). A regression over the terms that occur in training also gives 54.
+- Two trainings of the same composite configuration gave 48 and 60 of 80, so differences of this size between single runs mean little.
 - **The default beam search of `train.py` and of the C++ runtime prefers laws with a spurious term.** For `cpu_small` it returns the right skeleton for 0 of 40 heat and 4 of 40 wave records; `model_selected` returns it for 39 and 40. The structure beam exists in Python only.
 - Raw constants have a median error of 14 to 17%.
 - The C++ runtime agrees with PyTorch on the `cpu_small` weights: largest logit difference 1.5e-5 over 1,000 prompts in FP32. INT8 deviates by up to 0.50 and changes 5 of 60 greedy sequences.

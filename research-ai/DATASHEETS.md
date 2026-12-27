@@ -48,14 +48,14 @@ Known defects:
 
 | Corpus | Records, seed | Used by |
 |---|---|---|
-| `physics_v1_composite_cpu` | 8,000, 43 (three fields to one potential) | CPU run with diverse structures |
+| `physics_v1_composite_cpu` | 8,000, 43 (three fields to one potential) | CPU runs with diverse structures |
 | `physics_v1_composite_80k` | 80,000, 202643 | notebook 10 (not generated yet) |
 
-- **Purpose:** to widen the set of structures, because models trained on the 16 named systems never wrote a structure that was withheld.
+- **Purpose:** to widen the set of structures, because models trained on the 16 named systems did not write a withheld physical structure as their first hypothesis. The CPU runs show that it does not change this; it improves the terms that the network proposes.
 - **Fields:** `u_t = D u_xx` plus 0 to 2 of `u, u^2, u^3, u_x, u u_x`, or `u_tt = c2 u_xx` plus 0 to 2 of `u, u^3, u_x, u_t`, with random coefficients of magnitude 0.25 or more. Sixth-order differences in space, fourth-order Runge-Kutta in time.
 - **Potentials:** 1 to 3 of `q, q^2, q^3, q^4, 1 - cos q` with a confining term.
 - The acceptance check, the noise levels and the split are the same. A composite record that equals a held-out law goes to the test tier, not to training (`test_held_out_structures_stay_held_out`).
-- **Limits:** the vocabulary of terms is the one of the sparse-regression library, so this corpus favours neither the network nor that baseline on unknown terms. Laws with other terms are out of scope.
+- **Limits:** the vocabulary of terms is the one of the sparse-regression library, so this corpus says nothing about laws with unknown terms. Laws with other terms are out of scope.
 
 ## Mathematics corpus for new runs (`data_factory.py --disambiguate-tasks`)
 
