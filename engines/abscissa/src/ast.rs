@@ -26,7 +26,7 @@ pub fn canonical_f64_bits(v: f64) -> u64 {
 pub enum FormatError {
     /// NaN and the infinities are not real numbers and have no certificate or LaTeX syntax.
     NonFinite(f64),
-    /// Variable names must match `[A-Za-z_][A-Za-z0-9_]*` so they cannot alter the syntax.
+    /// The variable name would be read back as something else. See [`is_identifier`].
     InvalidIdentifier(String),
 }
 
@@ -41,11 +41,11 @@ impl fmt::Display for FormatError {
 
 impl std::error::Error for FormatError {}
 
-/// True for names that the infix parser reads as one name token. `pi` and `PI` are such names, but
-/// the parser turns them into the constant, so it never produces variables with these names.
+/// True for names that the infix and LaTeX parsers read as a variable: `[A-Za-z_][A-Za-z0-9_]*`
+/// except `pi` and `PI`, which denote the constant.
 pub fn is_identifier(name: &str) -> bool {
     let mut chars = name.chars();
-    matches!(chars.next(), Some(c) if c.is_ascii_alphabetic() || c == '_')
+    !matches!(name, "pi" | "PI") && matches!(chars.next(), Some(c) if c.is_ascii_alphabetic() || c == '_')
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
@@ -591,10 +591,10 @@ fn latex_scientific(v: f64) -> Option<(String, String)> {
     Some((m.to_string(), e.to_string()))
 }
 
-/// Infix form accepted by `parse_expr`, which reads back the identical tree for every
-/// expression with finite constants and identifier variable names other than `pi` and `PI`, which
-/// the parser reads as the constant. Negative constants are always
-/// parenthesised: `-3 ^ 2` would otherwise be read as `-(3 ^ 2)`.
+/// Infix form accepted by `parse_expr`, which reads back the identical tree for every expression
+/// that passes [`Expr::check_representable`]. Negative constants are always parenthesised: `-3 ^ 2`
+/// would otherwise be read as `-(3 ^ 2)`. Non-finite constants have no literal and are written as
+/// quotients with the same value, since the parser would read `inf` and `NaN` as variables.
 impl fmt::Display for Expr {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -602,6 +602,9 @@ impl fmt::Display for Expr {
                 if *v == 0.0 {
                     // `Expr::Num(-0.0)` equals `Expr::Num(0.0)`; its sign would be read as `neg`.
                     write!(f, "0")
+                } else if !v.is_finite() {
+                    let sign = if v.is_nan() { "0" } else if *v > 0.0 { "1" } else { "-1" };
+                    write!(f, "({} / 0)", sign)
                 } else if *v < 0.0 {
                     write!(f, "({})", v)
                 } else {
@@ -628,27 +631,28 @@ mod tests {
     use crate::dataset_gen::SplitMix64;
     use crate::parser::{parse_expr, parse_latex};
 
+    const UNARY: [UnaryOp; 8] = [
+        UnaryOp::Neg,
+        UnaryOp::Sin,
+        UnaryOp::Cos,
+        UnaryOp::Exp,
+        UnaryOp::Ln,
+        UnaryOp::Sqrt,
+        UnaryOp::Abs,
+        UnaryOp::Square,
+    ];
+    const BINARY: [BinOp; 7] = [
+        BinOp::Add,
+        BinOp::Sub,
+        BinOp::Mul,
+        BinOp::Div,
+        BinOp::Pow,
+        BinOp::Min,
+        BinOp::Max,
+    ];
+
     fn random_tree(rng: &mut SplitMix64, depth: usize) -> Expr {
         const NAMES: [&str; 6] = ["x", "y", "dq", "c_1", "theta", "_"];
-        const UNARY: [UnaryOp; 8] = [
-            UnaryOp::Neg,
-            UnaryOp::Sin,
-            UnaryOp::Cos,
-            UnaryOp::Exp,
-            UnaryOp::Ln,
-            UnaryOp::Sqrt,
-            UnaryOp::Abs,
-            UnaryOp::Square,
-        ];
-        const BINARY: [BinOp; 7] = [
-            BinOp::Add,
-            BinOp::Sub,
-            BinOp::Mul,
-            BinOp::Div,
-            BinOp::Pow,
-            BinOp::Min,
-            BinOp::Max,
-        ];
         if depth == 0 {
             return match rng.gen_range_usize(4) {
                 0 => Expr::int(rng.gen_range_i64(-5, 5)),
@@ -665,6 +669,31 @@ mod tests {
         }
     }
 
+    /// Children in every position where parentheses or a sign could be lost.
+    fn delicate_operands() -> Vec<Expr> {
+        let x = || Expr::var("x");
+        vec![
+            x(),
+            Expr::int(3),
+            Expr::int(-3),
+            Expr::num(-0.5),
+            Expr::num(5e-324),
+            Expr::num(-f64::MAX),
+            Expr::Num(-0.0),
+            Expr::neg(x()),
+            Expr::neg(Expr::int(3)),
+            Expr::neg(Expr::int(-3)),
+            Expr::neg(Expr::neg(Expr::int(0))),
+            Expr::add(x(), Expr::int(-1)),
+            Expr::sub(Expr::int(-1), x()),
+            Expr::mul(Expr::int(-2), x()),
+            Expr::div(x(), Expr::int(-2)),
+            Expr::pow(Expr::int(-3), Expr::int(2)),
+            Expr::neg(Expr::pow(Expr::int(3), Expr::int(2))),
+            Expr::sq(Expr::int(-3)),
+        ]
+    }
+
     #[test]
     fn infix_round_trip_is_the_identity() {
         let neg_base = Expr::pow(Expr::num(-3.0), Expr::var("x"));
@@ -672,12 +701,47 @@ mod tests {
         assert_eq!(parse_expr("-3 ^ 2").unwrap(), Expr::neg(Expr::pow(Expr::int(3), Expr::int(2))));
         // A negative zero that bypassed `Expr::num` equals zero and prints like it.
         let zero_base = Expr::pow(Expr::Num(-0.0), Expr::var("x"));
-        assert_eq!(parse_expr(&zero_base.to_string()).as_ref(), Ok(&zero_base));
         assert_eq!(parse_latex(&zero_base.to_latex().unwrap()).as_ref(), Ok(&zero_base));
+        let check = |e: &Expr| {
+            assert_eq!(e.check_representable(), Ok(()));
+            assert_eq!(parse_expr(&e.to_string()).as_ref(), Ok(e), "{}", e);
+        };
+        let operands = delicate_operands();
+        for l in &operands {
+            for op in UNARY {
+                check(&Expr::unary(op, l.clone()));
+            }
+            for r in &operands {
+                for op in BINARY {
+                    check(&Expr::binary(op, l.clone(), r.clone()));
+                }
+            }
+        }
         let mut rng = SplitMix64::new(11);
         for i in 0..20_000 {
-            let e = random_tree(&mut rng, i % 5);
-            assert_eq!(parse_expr(&e.to_string()).as_ref(), Ok(&e), "{}", e);
+            check(&random_tree(&mut rng, i % 5));
+        }
+    }
+
+    /// Expressions without a faithful text are refused by the checked formats, and `Display` does
+    /// not turn a non-finite constant into a variable.
+    #[test]
+    fn reserved_names_and_non_finite_constants() {
+        for name in ["pi", "PI", "", "2x", "a b", "x)"] {
+            let e = Expr::add(Expr::var(name), Expr::int(1));
+            assert_eq!(e.check_representable(), Err(FormatError::InvalidIdentifier(name.into())));
+            assert!(e.to_latex().is_err() && e.to_sexpr().is_err());
+        }
+        assert_eq!(parse_expr("pi"), Ok(Expr::num(std::f64::consts::PI)));
+        assert_eq!(parse_latex(r"\pi"), Ok(Expr::num(std::f64::consts::PI)));
+        assert!(parse_latex(r"\mathrm{pi}").is_err());
+        for v in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
+            let e = Expr::pow(Expr::num(v), Expr::int(1));
+            assert!(e.check_representable().is_err());
+            let again = parse_expr(&e.to_string()).unwrap();
+            assert!(again.free_vars().is_empty(), "{}", e);
+            let value = crate::tape::Tape::compile(&again, &[]).eval_scalar(&[]);
+            assert!(value == v || (value.is_nan() && v.is_nan()), "{}", e);
         }
     }
 
