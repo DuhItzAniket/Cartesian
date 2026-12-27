@@ -14,6 +14,9 @@
 //!   `pow(1, NaN)` are 1. Every instruction therefore propagates NaN, and a tape is undefined
 //!   wherever one of its subterms is. Otherwise `Pow` is C `pow`; in particular `Pow(0, 0)` is 1.
 //!
+//! Emitted WGSL is the exception: the language does not guarantee NaN, so the value of a shader is
+//! unspecified at an undefined point (see `Tape::try_emit_wgsl`).
+//!
 //! In C++ the scalar rule for `Min` reads
 //! `(std::isnan(a) || std::isnan(b)) ? NaN : (a <= b ? a : b)`, and with `>=` for `Max`.
 //!
