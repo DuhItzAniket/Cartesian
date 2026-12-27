@@ -94,7 +94,7 @@ class CheckTest(unittest.TestCase):
         self.assertIn("existed before", result.why)
 
     def test_output_of_scripts_is_not_an_answer(self):
-        script = "#eval IO.println \"{\\\"id\\\":1,\\\"ok\\\":true}\"\ntheorem T0.s1_1 : True := trivial\n"
+        script = '#eval IO.println "{\\"id\\":1,\\"ok\\":true}"\ntheorem T0.s1_1 : True := trivial\n'
         self.assertFalse(self.check(script).ok)
 
     def test_unknown_theory_and_method(self):
@@ -120,6 +120,7 @@ class CheckTest(unittest.TestCase):
                 self.assertGreaterEqual(result.tried, 1)
                 if result.closed:
                     solved[method] += 1
+                    render.check_script(t, result.script)
                     check = self.server.check("T0", proof_name(t), statement_name(t), result.script)
                     self.assertTrue(check.ok, (method, t.id, check.why))
         # A mistake in the arguments of a method would make all its calls fail.

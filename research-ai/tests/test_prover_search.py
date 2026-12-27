@@ -19,6 +19,7 @@ from cartesian_ai.prover import engine, policy, search  # noqa: E402
 from cartesian_ai.prover import theories as th  # noqa: E402
 from cartesian_ai.prover.engine import exact_key  # noqa: E402
 from cartesian_ai.prover.prover_data import teach  # noqa: E402
+from cartesian_ai.prover.render import check_script  # noqa: E402
 from cartesian_ai.prover.search import Budget, prove, prove_many, search_many  # noqa: E402
 from cartesian_ai.prover.terms import Theorem  # noqa: E402
 
@@ -466,6 +467,8 @@ class LeanTest(unittest.TestCase):
                     results = prove_many([(t, theory) for t in theory.theorems], gd, Budget(80), 0, checker=server)
                     for r in results:
                         self.assertEqual(r.solved, r.closed, (r.theorem, gd.name, r.script))
+                        if r.closed:
+                            check_script(next(t for t in theory.theorems if t.id == r.theorem), r.script)
                         closed += r.closed
         self.assertGreater(closed, 100)
 

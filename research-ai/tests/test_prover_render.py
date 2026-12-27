@@ -20,6 +20,7 @@ from cartesian_ai.prover.engine import Action, Goal  # noqa: E402
 from cartesian_ai.prover.render import (  # noqa: E402
     ProofTree,
     RenderError,
+    check_script,
     ident,
     render_proof,
     render_step,
@@ -251,6 +252,50 @@ class RefusedInputTest(unittest.TestCase):
             with self.subTest(changes=changes), self.assertRaises((RenderError, TermError)):
                 theory_source(theory_with(**changes))
         self.assertIn("theorem lem1", theory_source(theory_with()))
+
+    def test_scripts(self):
+        """Every form that `attempts` in Prover/Server.lean gives a script passes, and so do the golden proofs."""
+        theory, trees = golden.golden_theory()
+        for t, tree in zip(theory.theorems, trees):
+            check_script(t, render_proof(t, tree, theory))
+        t = theory.theorems[0]
+        close = "first | rfl | (simp_all [f0_1, lem1, sel_1]; done) | grind [= f0_1, lem1]"
+        for tactic in (
+            "simp [f0_1, sel_2]", "simp_all []", "grind [= f0_1, = f0_2, lem1]", "omega", "decide +revert",
+            f"induction v0 <;> {close}", f"induction v0 generalizing v1 v2 <;> {close}",
+            f"fun_induction f0 v0 v1 <;> {close}", f"cases v0 <;> {close}",
+            f"induction v0 <;> induction v1 <;> {close}",
+        ):  # fmt: skip
+            check_script(
+                t, "set_option linter.all false in\ntheorem T0.s1_1 : T0.Stmt1 := by\n  intro v0 h0\n  " + tactic
+            )
+        for script in (
+            "theorem T0.s1_1 : T0.Stmt1 := by\n",
+            "theorem T0.s1_1 : T0.Stmt1 := by  exact rfl",
+            "theorem T0.s1_1 : T0.Stmt1 := by\n  exact rfl\nexact rfl",
+            "set_option linter.all true in\ntheorem T0.s1_1 : T0.Stmt1 := by\n  exact rfl",
+            "\ntheorem T0.s1_1 : T0.Stmt1 := by\n  exact rfl",
+        ):
+            with self.subTest(script=script), self.assertRaises(RenderError):
+                check_script(t, script)
+
+    def test_text_of_statements(self):
+        """The statements of the challenge, written out by hand."""
+        term = golden.term
+        items = (
+            Theorem("T0.s1", "T0", (("v0", "N"), ("v1", "N")), (term("f5 v0 v1"), ("FALSE",)), term("f0 v0 v1"), term("S v1"), ()),
+            Theorem("T0.s2", "T0", (("v0", "L"), ("v1", "B")), None, term("f3 v0 NIL"), term("f3 NIL v0"), ("lem1",)),
+            Theorem("T0.s3", "T0", (), None, term("f4 NODE LEAF Z LEAF"), ("LEAF",), ()),
+        )  # fmt: skip
+        source = theory_source(theory_with(theorems=items))
+        self.assertEqual(
+            [line for line in source.split("\n") if line.startswith("def Stmt")],
+            [
+                "def Stmt1 : Prop := ∀ (v0 : Nat) (v1 : Nat), (f5 v0 v1) = false → (f0 v0 v1) = (v1 + 1)",
+                "def Stmt2 : Prop := ∀ (v0 : List Nat) (_ : Bool), (f3 v0 ([] : List Nat)) = (f3 ([] : List Nat) v0)",
+                "def Stmt3 : Prop := (f4 (Tree.node Tree.leaf (0 : Nat) Tree.leaf)) = Tree.leaf",
+            ],
+        )
 
     def test_proof_of_another_statement(self):
         theory, trees = golden.golden_theory()

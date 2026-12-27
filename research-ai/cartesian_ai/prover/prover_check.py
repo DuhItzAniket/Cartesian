@@ -3,13 +3,16 @@
 The statements come from the frozen theories alone. `check_proofs` writes them to `Challenge_<b>.lean`, compares these
 files with the committed manifest, puts the proof scripts into `Solution_<n>.lean`, and requires that
 
+0. every script is one theorem in the words of the renderer and of the automation (`render.check_script`);
 1. stock `lean` compiles all modules without an error or a warning;
 2. `leanchecker` replays every declaration of them in the kernel;
 3. `engines/axioma/ProofAudit.lean` finds every claimed theorem with exactly the claimed statement, the three standard
    axioms at most, and nothing in the modules that was not claimed;
 4. for a sample, the checkers of `lake check --paranoid` accept the exported theorems.
 
-A script is untrusted text. If a solution module fails, it is split until the scripts at fault stand alone, so that one
+A script is untrusted text. Lean runs code while it compiles a file, and code that runs in the working directory can
+forge what the later stages read: a module below `Init`, which they trust, or a compiled solution. Stage 0 therefore
+comes before Lean sees a script. The files are compared again at the end as a second line of defence. If a solution module fails, it is split until the scripts at fault stand alone, so that one
 bad script does not reject the others.
 """
 
@@ -26,7 +29,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from .lean_server import AXIOMA_DIR, lean_environment, toolchain
-from .render import PRELUDE, proof_name, statement_name, theory_source
+from .render import PRELUDE, RenderError, check_script, proof_name, statement_name, theory_source
 from .terms import Theorem, Theory
 from .theories import theory_from_json, theory_to_json
 
@@ -44,7 +47,7 @@ class CheckError(RuntimeError):
 
 @dataclass(frozen=True)
 class Verdict:
-    """`stage` names the stage that rejected the proof: compile, kernel, audit or external.
+    """`stage` names the stage that rejected the proof: text, compile, kernel, audit or external.
 
     `external` maps each checker of `lake check --paranoid` to "accepted", "rejected" or "not run". It is empty for
     proofs outside the sample.
@@ -302,13 +305,20 @@ def check_proofs(
         for i, theory in enumerate(theories)
         for theorem in theory.theorems
     }
+    verdicts: dict[str, Verdict] = {}
     groups: dict[str, list[_Claim]] = {}
+    scripts = {proof_key(theorem, script): script for theorem, script in items}
     for claim in _claims(items):
         known, challenge = challenge_of.get(claim.theorem.id, (None, ""))
         # The lemmas offered to the search are not part of the statement.
         if known is None or replace(known, lemmas=()) != replace(claim.theorem, lemmas=()):
             raise CheckError(f"{claim.theorem.id} is not a frozen theorem")
-        groups.setdefault(challenge, []).append(claim)
+        group = groups.setdefault(challenge, [])
+        why = _text_fault(claim.theorem, scripts[claim.key])
+        if why:
+            verdicts[claim.key] = Verdict(False, "text", why)
+        else:
+            group.append(claim)
 
     trusted = ["Prelude", *groups]
     for module in trusted:
@@ -322,7 +332,6 @@ def check_proofs(
         _require("the challenge", _replay(trusted, workdir))
         compiled = {module: _sha256((workdir / f"{module}.olean").read_bytes()) for module in trusted}
 
-        verdicts: dict[str, Verdict] = {}
         homes: dict[str, str] = {}
         names: dict[str, str] = {}
         pending = [
@@ -335,7 +344,7 @@ def check_proofs(
             batches = {f"Solution_{number + i}": batch for i, batch in enumerate(pending)}
             number += len(pending)
             pending = []
-            for module, (stage, why, axioms) in _judge(batches, workdir, pool).items():
+            for module, (stage, why, axioms) in _judge(batches, workdir, pool, compiled).items():
                 batch = batches[module]
                 if stage and len(batch.claims) > 1:
                     pending += _split(batch)
@@ -345,11 +354,14 @@ def check_proofs(
                     verdicts[claim.key] = Verdict(not stage, stage, why, used)
                     homes[claim.key], names[claim.key] = module, claim.name
 
-    # A script runs code while it is compiled, so the trusted files are compared again.
     _compare_with_manifest(trusted, workdir, root)
     for module, digest in compiled.items():
         if _sha256((workdir / f"{module}.olean").read_bytes()) != digest:
-            raise CheckError(f"{module}.olean changed while the solutions were compiled")
+            raise CheckError(f"{module}.olean changed after it was compiled")
+    expected = {f"{module}.olean" for module in compiled} | {f"{module}.lean" for module in trusted}
+    expected |= {f"Solution_{i}.lean" for i in range(number)} | {"request.json"}
+    if unexpected := {path.name for path in workdir.iterdir()} - expected:
+        raise CheckError(f"files that this program did not write: {', '.join(sorted(unexpected))}")
 
     sample = sorted(key for key, verdict in verdicts.items() if verdict.accepted)[:paranoid_sample]
     for module in dict.fromkeys(homes[key] for key in sample):
@@ -377,16 +389,30 @@ def _compare_with_manifest(modules: Sequence[str], workdir: Path, root: Path) ->
             raise CheckError(f"{name} differs from the manifest")
 
 
+def _text_fault(theorem: Theorem, script: str) -> str:
+    """Why Lean must not see this script, or ""."""
+    try:
+        check_script(theorem, script)
+    except RenderError as e:
+        return str(e)
+    return ""
+
+
 def _judge(
-    batches: Mapping[str, _Batch], workdir: Path, pool: ThreadPoolExecutor
+    batches: Mapping[str, _Batch], workdir: Path, pool: ThreadPoolExecutor, digests: dict[str, str]
 ) -> dict[str, tuple[str, str, dict[str, list[str]]]]:
-    """For each solution module the stage that rejects it, or "", the reason, and the axioms of its theorems."""
+    """For each solution module the stage that rejects it, or "", the reason, and the axioms of its theorems.
+
+    `digests` receives the hash of each compiled module.
+    """
     results: dict[str, tuple[str, str, dict[str, list[str]]]] = {}
     for module, batch in batches.items():
         _write_solution(module, batch, workdir)
     for module, why in zip(batches, pool.map(lambda m: _compile(m, workdir), batches)):
         if why is not None:
             results[module] = ("compile", why, {})
+        else:
+            digests[module] = _sha256((workdir / f"{module}.olean").read_bytes())
     compiled = [module for module in batches if module not in results]
     if compiled and _replay(compiled, workdir) is not None:
         for module in compiled:

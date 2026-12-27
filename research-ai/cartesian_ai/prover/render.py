@@ -70,6 +70,13 @@ _PROOF_WORDS = frozenset(
 )
 _PROOF_TOKEN = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.]*|\?_|:=|=>|::|[()\[\]:=|+·,.]|[ \n]+")
 
+# Scripts of the Lean automation (`attempts` in `Prover/Server.lean`) use these words besides.
+_AUTOMATION_WORDS = frozenset("simp simp_all grind omega decide generalizing fun_induction first done".split())
+_SCRIPT_TOKEN = re.compile(rf"{_PROOF_TOKEN.pattern}|<;>|;")
+# A script names variables, hypotheses and rules, but no theorem or statement, so that no proof can cite another one.
+_LOCAL_NAME = re.compile(r"(v|h|ih|f|lem|q|e|sel_)[0-9]+(_[0-9]+)*")
+_SCRIPT_OPTION = "set_option linter.all false in\n"
+
 # Marks the open place of a context. Goals contain no `p` variables, and `to_lean` accepts this one.
 _HOLE = ("p0",)
 
@@ -177,7 +184,7 @@ def _check_proof_text(text: str) -> None:
         if token is None:
             raise RenderError(f"illegal text in a lemma proof: {text[end : end + 40]!r}")
         word, end = token.group(), token.end()
-        if word in _PROOF_WORDS or not word[0].isalnum():
+        if word in _PROOF_WORDS or not (word[0].isalnum() or word[0] == "_"):
             continue
         # `h0.symm`, `e1.symm.trans`
         if not all(part in _PROOF_WORDS or _IDENT.fullmatch(part) for part in word.split(".")):
@@ -520,6 +527,34 @@ def render_proof(t: Theorem, tree: ProofTree, theory: Theory) -> str:
     body = render_body(t, tree, theory).rstrip("\n").split("\n")
     # `intro` unfolds `Stmt`. Without variables and hypotheses there is no `intro`, but the first `show` unfolds it.
     return "\n".join([f"theorem {proof_name(t)} : {statement_name(t)} := by", *_indent(body), ""])
+
+
+def check_script(t: Theorem, script: str) -> None:
+    """Raises unless `script` is one theorem, stated as `render_proof` states it, with a body of known words.
+
+    Lean runs code while it elaborates a file. No word of this list starts a command, sets an option, or gives a
+    script access to files and processes, so a script that passes can do nothing but prove its theorem or fail.
+    """
+    head = f"theorem {proof_name(t)} : {statement_name(t)} := by\n"
+    text = script.removeprefix(_SCRIPT_OPTION)
+    if not text.startswith(head):
+        raise RenderError(f"the script does not start with {head.strip()!r}")
+    body = text.removeprefix(head)
+    if not body.strip():
+        raise RenderError("the script has no proof")
+    for line in body.rstrip("\n").split("\n"):
+        if not line.startswith("  "):
+            raise RenderError(f"a line is not indented: {line[:40]!r}")
+    end = 0
+    while end < len(body):
+        token = _SCRIPT_TOKEN.match(body, end)
+        if token is None:
+            raise RenderError(f"illegal text in a script: {body[end : end + 40]!r}")
+        word, end = token.group(), token.end()
+        if word in _PROOF_WORDS or word in _AUTOMATION_WORDS or not (word[0].isalnum() or word[0] == "_"):
+            continue
+        if not all(part in _PROOF_WORDS or _LOCAL_NAME.fullmatch(part) for part in word.split(".")):
+            raise RenderError(f"word {word!r} in a script")
 
 
 STEP_NAME = "s0_1"

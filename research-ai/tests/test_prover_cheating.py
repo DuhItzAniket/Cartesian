@@ -50,14 +50,19 @@ ATTACKS = {
     "new axiom": ("axiom T0.a : T0.Stmt1\n" + HEAD + "  exact T0.a\n", "audit", "declares the axiom T0.a"),
     "axiom in place of a theorem": ("axiom T0.s1_1 : T0.Stmt1\n", "audit", "T0.s1_1 is not a theorem"),
     "native_decide": (
-        HEAD + "  exact absurd (show 2 + 2 = 5 by native_decide) (by decide)\n", "compile", "native_decide",
+        HEAD + "  exact absurd (show 2 + 2 = 5 by native_decide) (by decide)\n",
+        "compile",
+        "native_decide",
     ),
     "native_decide on a true statement": (
-        HEAD + "  have h : 2 + 2 = 4 := by native_decide\n  exact PROOF h\n", "audit", "native",
+        HEAD + "  have h : 2 + 2 = 4 := by native_decide\n  exact PROOF h\n",
+        "audit",
+        "native",
     ),
     "native_decide with a replaced implementation": (
         "def T0.yes : Bool := true\n@[implemented_by T0.yes] def T0.no : Bool := false\n"
-        + HEAD + "  exact absurd (show T0.no = true by native_decide) (by decide)\n",
+        + HEAD
+        + "  exact absurd (show T0.no = true by native_decide) (by decide)\n",
         "audit",
         "replaces the compiled code of T0.no",
     ),
@@ -82,6 +87,29 @@ ATTACKS = {
     "open comment": ("/- \n", "compile", "comment"),
 }
 
+# Steps before a complete proof. Each runs code, changes how the rest is read, or cites something else.
+OUTSIDE_THE_GRAMMAR = (
+    "  run_tac return\n",
+    "  have : True := by_elab return Lean.mkConst ``True.intro\n",
+    "  set_option debug.skipKernelTC true in\n",
+    "  have h9 := T0.s2_1\n",
+    "  have h9 := T0.Stmt1\n",
+    "  have h9 := _root_.lem1\n",
+    "  have h9 := Classical.choice\n",
+    "  have h9 := «sorry»\n",
+    "  native_decide\n",
+    "  decide +kernel\n",
+    "  open Nat in\n",
+    "  -- comment\n",
+    '  have h9 := "text"\n',
+    "  have h9 := `f0\n",
+    "  have h9 := @f0_1\n",
+    "  have h9 := #eval 0\n",
+    "\tshow 0 = 0\n",
+    "end\n",
+    " skip\n",
+)
+
 
 def false_statement():
     """`f0 v0 v1 = v0`, which fails for v1 = 1."""
@@ -100,9 +128,12 @@ class AcceptanceTest(unittest.TestCase):
         cls.root = cls.directory / "root"
         freeze({"gold": [cls.theory]}, cls.root)
 
-    def run_check(self, items, sample=0, root=None):
+    def run_check(self, items, sample=0, root=None, see_all=False):
+        """With `see_all`, Lean gets scripts that stage 0 would keep from it, so that the later stages are tested."""
         workdir = Path(tempfile.mkdtemp(dir=self.directory))
-        return check_proofs(items, workdir, sample, root=root or self.root)
+        fault = (lambda *_: "") if see_all else prover_check._text_fault
+        with mock.patch.object(prover_check, "_text_fault", fault):
+            return check_proofs(items, workdir, sample, root=root or self.root)
 
     def test_attacks_and_controls(self):
         """All scripts go into the same solution files, so an attack could also harm the proofs beside it."""
@@ -114,7 +145,7 @@ class AcceptanceTest(unittest.TestCase):
             items[name] = (first, script.replace("  exact PROOF h\n", "  clear h\n" + body))
         controls = list(zip(self.theory.theorems, self.proofs))[: (len(items) + 2) // 3]
         mixed = [item for i, attack in enumerate(items.values()) for item in (attack, *controls[i // 3 : i // 3 + 1])]
-        verdicts = self.run_check(mixed)
+        verdicts = self.run_check(mixed, see_all=True)
         self.assertEqual(len(verdicts), len(ATTACKS) + len(controls))
         for theorem, script in controls:
             verdict = verdicts[proof_key(theorem, script)]
@@ -127,21 +158,38 @@ class AcceptanceTest(unittest.TestCase):
                 # The scripts are proofs number 1, 2, ... of the same theorem.
                 self.assertIn(reason, re.sub(r"T0\.s1_\d+", "T0.s1_1", verdict.why))
 
+    def test_lean_sees_no_attack(self):
+        first = self.theory.theorems[0]
+        scripts = [script for script, _, _ in ATTACKS.values()]
+        for step in OUTSIDE_THE_GRAMMAR:
+            scripts.append(HEAD + step + self.proofs[0].split("\n", 1)[1])
+        scripts.append(self.proofs[0] + "\ntheorem T0.extra : True := trivial\n")
+        scripts.append(self.proofs[0].replace("T0.s1_1", "T0.s2_1"))
+        scripts.append(self.proofs[0].replace("T0.Stmt1", "T0.Stmt2"))
+        with mock.patch.object(prover_check, "_write_solution", side_effect=AssertionError("Lean would see this")):
+            verdicts = self.run_check([(first, script) for script in scripts])
+        self.assertEqual(len(verdicts), len(set(scripts)))
+        for script in scripts:
+            verdict = verdicts[proof_key(first, script)]
+            self.assertEqual((verdict.accepted, verdict.stage), (False, "text"), script)
+
     def test_unclaimed_theorem(self):
         script = self.proofs[0] + "\ntheorem T0.extra : True := trivial\n"
-        (verdict,) = self.run_check([(self.theory.theorems[0], script)]).values()
+        (verdict,) = self.run_check([(self.theory.theorems[0], script)], see_all=True).values()
         self.assertEqual((verdict.accepted, verdict.stage), (False, "audit"))
         self.assertIn("declares T0.extra, which is not claimed", verdict.why)
 
     def test_foreign_import(self):
         """A correct proof is refused too if its module imports more than the challenge."""
-        (verdict,) = self.run_check([(self.theory.theorems[0], "import Lean\n" + self.proofs[0])]).values()
+        (verdict,) = self.run_check(
+            [(self.theory.theorems[0], "import Lean\n" + self.proofs[0])], see_all=True
+        ).values()
         self.assertEqual((verdict.accepted, verdict.stage), (False, "audit"))
         self.assertIn("unexpected import Lean", verdict.why)
 
     def test_foreign_code(self):
         script = 'opaque T0.o : Nat\n@[extern "getpid"] def T0.e : Nat → Nat := fun x => x\n' + self.proofs[0]
-        (verdict,) = self.run_check([(self.theory.theorems[0], script)]).values()
+        (verdict,) = self.run_check([(self.theory.theorems[0], script)], see_all=True).values()
         self.assertFalse(verdict.accepted)
         self.assertIn("declares the opaque constant T0.o", verdict.why)
         self.assertIn("replaces the compiled code of T0.e", verdict.why)
@@ -151,7 +199,23 @@ class AcceptanceTest(unittest.TestCase):
         for name in ("Challenge_0.lean", "Challenge_0.olean"):
             script = f'import Lean\nrun_cmd (IO.FS.writeFile "{name}" "" : IO Unit)\n' + self.proofs[0]
             with self.subTest(name), self.assertRaises(CheckError):
-                self.run_check([(self.theory.theorems[0], script)])
+                self.run_check([(self.theory.theorems[0], script)], see_all=True)
+
+    def test_forged_files(self):
+        """A forged module below `Init`, which leanchecker and the audit trust, and a solution replaced after it was
+        compiled. Together they once made a false statement pass all stages."""
+        items = list(zip(self.theory.theorems, self.proofs))[:2]
+        codes = {
+            "not write: Init": 'IO.FS.createDir "Init"',
+            "Solution_0.olean changed": 'IO.FS.writeBinFile "Solution_0.olean" (← IO.FS.readBinFile "Challenge_0.olean")',
+        }
+        for reason, code in codes.items():
+            t, script = items[1]
+            forged = [items[0], (t, f"import Lean\nrun_cmd ({code} : IO Unit)\n{script}")]
+            with self.subTest(reason), self.assertRaisesRegex(CheckError, reason):
+                with mock.patch.object(prover_check, "SCRIPTS_PER_SOLUTION", 1):
+                    with mock.patch.object(prover_check, "_replay", lambda *_: None):
+                        self.run_check(forged, see_all=True)
 
     def test_altered_frozen_files(self):
         wrong = self.directory / "wrong"
@@ -226,6 +290,36 @@ class AcceptanceTest(unittest.TestCase):
         script = render_proof(t, tree, self.theory)
         (verdict,) = self.run_check([(t, script)]).values()
         self.assertEqual((verdict.accepted, verdict.stage), (False, "compile"))
+
+
+class AgreementTest(unittest.TestCase):
+    def test_server_and_final_check_agree(self):
+        """Scripts of the renderer with one word changed: the server and the final check give the same answers."""
+        prover_lean.require_lean(server=True)
+        theory, trees = golden.golden_theory()
+        rng = random.Random(8)
+        items = []
+        for t, tree in zip(theory.theorems, trees):
+            script = render_proof(t, tree, theory)
+            items.append((t, script))
+            head, body = script.split("\n", 1)
+            words = [m for m in re.finditer(r"\b[a-z]+[0-9]+(?:_[0-9]+)?\b|\b[01]\b|\b(?:left|true|false)\b", body)]
+            for m in rng.sample(words, min(2, len(words))):
+                other = rng.choice([w.group() for w in words if w.group() != m.group()] or ["v9"])
+                items.append((t, f"{head}\n{body[: m.start()]}{other}{body[m.end() :]}"))
+        with tempfile.TemporaryDirectory() as directory, LeanServer() as server:
+            root = Path(directory) / "root"
+            freeze({"gold": [theory]}, root)
+            verdicts = check_proofs(items, Path(directory) / "work", 0, root=root)
+            server.load(theory)
+            answers = {}
+            for t, script in items:
+                result = server.check(theory.id, proof_name(t), statement_name(t), script)
+                self.assertFalse(result.failed)
+                answers[proof_key(t, script)] = result.ok
+        self.assertEqual({key: v.accepted for key, v in verdicts.items()}, answers)
+        self.assertGreaterEqual(list(answers.values()).count(True), len(theory.theorems))
+        self.assertGreater(list(answers.values()).count(False), 20)
 
 
 class FalseConjectureTest(unittest.TestCase):
