@@ -24,6 +24,7 @@ from cartesian_ai.prover.prover_check import check_proofs, freeze  # noqa: E402
 from cartesian_ai.prover.render import STEP_NAME, render_step  # noqa: E402
 from cartesian_ai.prover.terms import (  # noqa: E402
     FunDef,
+    Rule,
     Theorem,
     Theory,
     evaluate,
