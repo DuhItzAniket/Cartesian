@@ -1,17 +1,20 @@
-"""Replay of 24 hand-written statements, each with a list of hand-written candidate proofs.
+"""Replay of 24 hand-written proof obligations through the Axioma certificate checker and Lean 4.
 
-No model and no search is involved, and no problem comes from miniF2F. `pass_at_1` counts the
-statements whose first candidate is accepted, `pass_at_8` those with an accepted candidate among the
-first eight. The authors chose the order of the candidates, so these numbers measure nothing about a
-prover. The program is kept because it shows that the candidates are still accepted.
+Every obligation comes with a list of at most eight candidate proofs that were written by hand together with it. The
+program passes them in order to the checker and records which one is accepted first. No model is involved: nothing is
+generated, ranked or searched, and some first candidates are wrong on purpose. The counts therefore describe the lists,
+not the ability of a prover. The benchmark of the neural prover is `cartesian_ai.prover.prover_bench`.
 
-The statements come in four groups of six:
-  1. rewrite chains (`algebraic_egraph`), checked by the compiled program `axioma-check`
-  2. interval exclusion (`interval_exclusion`), checked by `lake env lean`
-  3. derivatives (`symbolic_diff_ad`), checked by `lake env lean`
-  4. relativity and leapfrog (`relativity_symplectic`), checked by `lake env lean`
+What the program does test is the checking path:
 
-Six false inputs must be refused. That they are does not prove the checkers sound.
+  algebraic_egraph       6 rewrite certificates, checked by `axioma-check`
+  interval_exclusion     6 theorems, checked by `lake env lean` with `Axioma` imported
+  symbolic_diff_ad       6 theorems, likewise
+  relativity_symplectic  6 theorems, likewise
+  6 invalid inputs       must all be rejected
+
+The JSON keys `minif2f_cartesian_lean4`, `pass_at_1` and `pass_at_8` are older than this description and are kept for
+the programs that read the file. The obligations have no relation to MiniF2F.
 """
 
 from __future__ import annotations
@@ -36,6 +39,14 @@ _REPO_ROOT = _THIS_DIR.parent.parent
 _AXIOMA_DIR = _REPO_ROOT / "engines" / "axioma"
 _AXIOMA_CHECK_BIN = _AXIOMA_DIR / ".lake" / "build" / "bin" / "axioma-check"
 
+BENCHMARK_NAME = "axioma_certificate_replay"
+NOTE = (
+    "Hand-written candidate proofs are replayed in a fixed order. No model is involved. pass_at_1 says that the first "
+    "candidate of the list is accepted, pass_at_8 that one of at most eight is. The obligations are not MiniF2F problems."
+)
+SUITE = "Certificate replay (no model) and, if logs are given, timings of the native Implicate-RT runtime"
+SUPERSEDED = "Not a measurement of a prover. Superseded by cartesian_ai.prover.prover_bench."
+
 
 def _lean_env() -> Dict[str, str]:
     env = dict(os.environ)
@@ -50,7 +61,7 @@ class CertObligation:
     id: str
     domain: str
     statement: str
-    # Ranked candidate certificates (index 0 = greedy pass@1 candidate; 0..7 = pass@8 beam)
+    # Hand-written certificates in the order in which they are tried, at most 8
     candidates: Tuple[str, ...]
 
 
@@ -60,7 +71,7 @@ class LeanObligation:
     domain: str
     statement: str
     lean_decl: str
-    # Ranked tactic proofs (index 0 = greedy pass@1 candidate; 0..7 = pass@8 beam)
+    # Hand-written proofs in the order in which they are tried, at most 8
     tactic_candidates: Tuple[str, ...]
 
 
@@ -82,7 +93,7 @@ ALGEBRAIC_OBLIGATIONS: Tuple[CertObligation, ...] = (
         domain="algebraic_egraph",
         statement="(add (mul (var x) (int 1)) (int 0)) = (var x)",
         candidates=(
-            # Greedy pass@1 tries a single-step rule (fails multi-step chain)
+            # Wrong on purpose: a single-step rule (fails multi-step chain)
             "ORIG (add (mul (var x) (int 1)) (int 0))\nOPT (var x)\nSTEPS 1\nSTEP add_zero_r fwd - | (add (mul (var x) (int 1)) (int 0)) | (var x)\n",
             # Candidate 2: valid 2-step rewrite chain
             (
@@ -161,7 +172,7 @@ ADVERSARIAL_CERT_PROBES: Tuple[Tuple[str, str], ...] = (
 
 
 # ---------------------------------------------------------------------------
-# Groups 2, 3, 4: 18 statements checked by `lake env lean`
+# Domains 2, 3, 4: Live Lean 4 Theorem Obligations (18 obligations, lake env lean)
 # ---------------------------------------------------------------------------
 
 LEAN_OBLIGATIONS: Tuple[LeanObligation, ...] = (
@@ -436,7 +447,8 @@ def _check_lean_snippet(code_body: str, env: Dict[str, str]) -> Tuple[bool, floa
         tf_path.unlink(missing_ok=True)
 
 
-def run_prover_benchmark() -> Dict[str, Any]:
+def run_replay() -> Dict[str, Any]:
+    """Tries the candidates of every obligation in order and requires that all invalid inputs are rejected."""
     if not _AXIOMA_CHECK_BIN.exists():
         raise FileNotFoundError(f"Missing prebuilt axioma-check binary at {_AXIOMA_CHECK_BIN}")
 
@@ -473,7 +485,7 @@ def run_prover_benchmark() -> Dict[str, Any]:
             }
         )
 
-    # 2. Groups 2 to 4, checked by `lake env lean`
+    # 2. Domains 2 to 4: theorems checked by `lake env lean`
     for ob in LEAN_OBLIGATIONS:
         p1_ok = False
         p8_ok = False
@@ -503,7 +515,7 @@ def run_prover_benchmark() -> Dict[str, Any]:
             }
         )
 
-    # 3. False inputs, all of which must be refused
+    # 3. Invalid inputs, which must all be rejected
     false_positives = 0
     adv_rows: List[Dict[str, Any]] = []
     for pid, cert in ADVERSARIAL_CERT_PROBES:
@@ -517,7 +529,8 @@ def run_prover_benchmark() -> Dict[str, Any]:
             false_positives += 1
         adv_rows.append({"id": pid, "verifier": "lake env lean", "rejected": not ok, "ms": round(ms, 2)})
 
-    assert false_positives == 0, f"Soundness violation: {false_positives} invalid proofs accepted!"
+    if false_positives:
+        raise RuntimeError(f"{false_positives} invalid proofs were accepted")
 
     def _summarize(rows: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
         n = max(1, len(rows))
@@ -543,7 +556,9 @@ def run_prover_benchmark() -> Dict[str, Any]:
     overall["total_wall_sec"] = round(time.perf_counter() - t_start, 2)
 
     return {
-        "benchmark_name": "Replay of 24 statements with hand-written candidate proofs",
+        "benchmark_name": BENCHMARK_NAME,
+        "note": NOTE,
+        "superseded": SUPERSEDED,
         "evaluated_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
         "overall": overall,
         "by_domain": by_domain,
@@ -606,7 +621,7 @@ def _parse_implicate_rt_logs(int8_log: Path, beam_log: Path, ctsn_path: Path) ->
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Replay of 24 statements with hand-written candidate proofs in Lean."
+        description="Replay of 24 hand-written proof obligations through axioma-check and Lean 4. No model is involved."
     )
     parser.add_argument(
         "--out",
@@ -618,11 +633,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--ctsn-path", type=Path, default=None)
     args = parser.parse_args(argv)
 
-    prover_res = run_prover_benchmark()
+    replay = run_replay()
     payload: Dict[str, Any] = {
-        "benchmark_suite": "C++ runtime (INT8, beam search) and replay of hand-written Lean proofs",
+        "benchmark_suite": SUITE,
         "evaluated_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
-        "minif2f_cartesian_lean4": prover_res,
+        "minif2f_cartesian_lean4": replay,
     }
     if args.int8_log and args.beam_log and args.ctsn_path:
         payload["implicate_rt_v2_35m"] = _parse_implicate_rt_logs(
@@ -631,13 +646,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    ov = prover_res["overall"]
+    ov = replay["overall"]
     print(
-        f"[Replay of Lean proofs] {args.out} | "
-        f"pass@1={ov['pass_at_1_count']}/{ov['num_obligations']} ({ov['pass_at_1_pct']}%), "
-        f"pass@8={ov['pass_at_8_count']}/{ov['num_obligations']} ({ov['pass_at_8_pct']}%), "
-        f"mean_verify_ms={ov['mean_verify_ms']} ms, "
-        f"{ov['false_positives']}/{ov['adversarial_probes_tested']} false inputs accepted"
+        f"[{BENCHMARK_NAME}] {args.out}: hand-written candidates, no model; "
+        f"first accepted for {ov['pass_at_1_count']}/{ov['num_obligations']}, "
+        f"any accepted for {ov['pass_at_8_count']}/{ov['num_obligations']}, "
+        f"invalid inputs rejected {ov['adversarial_probes_tested'] - ov['false_positives']}/{ov['adversarial_probes_tested']}"
     )
     return 0
 

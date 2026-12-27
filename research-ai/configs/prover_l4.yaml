@@ -1,0 +1,47 @@
+# InductionNet on an L4 GPU. `--size` selects one of three networks with 1.2M, 17M and 67M parameters.
+# None of them has been trained yet.
+experiment_name: prover_l4
+seed: 0
+
+model:
+  pretrained_weights: null # random initialization
+  dropout: 0.05
+  max_def: 384
+  max_goal: 256
+
+sizes:
+  small:
+    d_model: 128
+    n_layers: 5
+    n_heads: 4
+    d_ff: 512
+  medium:
+    d_model: 384
+    n_layers: 9
+    n_heads: 6
+    d_ff: 1536
+  large:
+    d_model: 640
+    n_layers: 13
+    n_heads: 10
+    d_ff: 2560
+
+# Fields of prover_data.CorpusConfig.
+data:
+  train_theories: 40000
+  val_theories: 50
+  test_theories: 120
+
+training:
+  batch_size: 256
+  precision: bf16
+  lr: 3.0e-4
+  weight_decay: 0.01
+  warmup_share: 0.05
+  min_lr_ratio: 0.1
+  grad_clip: 1.0
+  value_weight: 0.5
+  goal_mask_share: 0.1
+  checkpoint_steps: 200
+  # About two epochs for one million solved states. Not tuned.
+  steps: 20000
