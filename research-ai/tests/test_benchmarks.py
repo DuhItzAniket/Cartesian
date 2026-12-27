@@ -95,6 +95,21 @@ class StructureSearchTests(unittest.TestCase):
     def equations(self, *ids):
         return [e for e in feynman_bench._make_feynman_30() if e.feynman_id in ids]
 
+    def test_equal_candidates_do_not_depend_on_rounding(self):
+        """(2/k) exp(b) and (1/k) exp(b + ln 2) are one function. Processors differ in the last digit of their scores."""
+        from cartesian_ai import structure_search
+
+        eq = self.equations("I.6.2")[0]
+        rng = random.Random(3)
+        xs = [[rng.uniform(lo, hi) for lo, hi in eq.var_ranges] for _ in range(64)]
+        ys = [eq.eval_fn(p, eq.true_params) * (1.0 + rng.gauss(0.0, 0.01)) for p in xs]
+        found = set()
+        for _ in range(8):
+            shaken = [y * (1.0 + rng.uniform(-1e-13, 1e-13)) for y in ys]
+            template = structure_search.search_structure(eq.variables, xs, shaken, max_size=4, max_prefactor_size=3).template
+            found.add((template[2].to_infix(), template[3].to_infix()))
+        self.assertEqual(found, {("(1 / k)", "((x / k))^2")})
+
     def test_finds_structures_from_data_alone(self):
         from cartesian_ai import structure_search
 

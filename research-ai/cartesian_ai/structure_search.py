@@ -12,7 +12,8 @@ merged. Candidates have the form
 whose constants a and b follow from weighted linear least squares after undoing the link L; the
 weights are the slope of L, so the fit minimizes the error in y to first order. The best candidates
 are polished by Gauss-Newton in y and ranked by a description length: n/2 log(residual variance)
-+ 1/2 log(n) per constant + log(12) per node.
++ 1/2 log(n) per constant + log(12) per node. Of candidates with equal scores, the one that comes first in
+the alphabetical order of its parts is returned.
 
 Limits: at most two constants, none inside sin/cos unless it comes from this form, and the size
 bounds below. The link family was chosen by the author of the benchmark with the 30 Feynman
@@ -58,6 +59,9 @@ NODE_COST = math.log(12.0)
 MAX_SIZE = 6
 MAX_PREFACTOR_SIZE = 5
 SHORTLIST = 60
+# Scores that differ by less are equal: the same function is often reached in two ways, such as (2/k) exp(b) and
+# (1/k) exp(b + ln 2), and the last digits of its two scores depend on the processor.
+TIE = 1e-6
 # Residual variance below this fraction of the data variance counts as an exact fit.
 EXACT_FLOOR = 1e-20
 
@@ -195,10 +199,10 @@ def _shortlist(targets: Any, weights: Any, base_cost: Any, lib: Library, varianc
             base_cost[start : start + 128, None] + lib.sizes[None, :]
         )
         score = np.where(np.isfinite(score), score, np.inf)
-        k = min(keep, score.size)
-        for idx in np.argpartition(score, k - 1, axis=None)[:k]:
-            i, j = divmod(int(idx), score.shape[1])
-            out.append((float(score[i, j]), start + i, j))
+        limit = np.partition(score, min(keep, score.size) - 1, axis=None)[min(keep, score.size) - 1]
+        # All that tie with the last one, in a fixed order; the cut below then does not depend on rounding.
+        for i, j in np.argwhere(np.isfinite(score) & (score <= limit + TIE)):
+            out.append((round(float(score[i, j]) / TIE) * TIE, start + int(i), int(j)))
     out.sort()
     return out[:keep]
 
@@ -237,6 +241,11 @@ def _polish(link: Link, form: str, g: Any, f: Any, y: Any, with_b: bool) -> Opti
     return tuple(float(v) for v in p), rss
 
 
+def _text(candidate: Candidate) -> Tuple[str, str, str, str]:
+    form, link, g, f, _ = candidate.template
+    return form, link, g.to_infix(), f.to_infix()
+
+
 def search_structure(names: Sequence[str], xs: Sequence[Sequence[float]], ys: Sequence[float],
                      max_size: int = MAX_SIZE, max_prefactor_size: int = MAX_PREFACTOR_SIZE) -> Optional[Candidate]:
     """Best expression for y(X) found within the size bounds, or None."""
@@ -252,7 +261,7 @@ def search_structure(names: Sequence[str], xs: Sequence[Sequence[float]], ys: Se
     lib = enumerate_expressions(columns, max_size)
     pre = enumerate_expressions(columns, max_prefactor_size, unary=POLYNOMIAL_UNARY, max_transcendental=0)
     is_one = np.array([e == Const(1.0) for e in pre.exprs])
-    best: Optional[Candidate] = None
+    found: List[Candidate] = []
     with np.errstate(all="ignore"):
         for name, link in _LINKS.items():
             for form in ("product", "sum"):
@@ -279,9 +288,11 @@ def search_structure(names: Sequence[str], xs: Sequence[Sequence[float]], ys: Se
                             0.5 * n * math.log(max(fit[1] / (n * variance), EXACT_FLOOR))
                             + 0.5 * len(fit[0]) * math.log(n) + NODE_COST * size
                         )
-                        if best is None or score < best.score:
-                            best = Candidate(score, template, fit[0])
-    return best
+                        found.append(Candidate(score, template, fit[0]))
+    if not found:
+        return None
+    limit = min(c.score for c in found) + TIE
+    return min((c for c in found if c.score <= limit), key=_text)
 
 
 # ---------------------------------------------------------------------------

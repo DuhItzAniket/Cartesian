@@ -94,6 +94,7 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 - **False equations.** Constants were folded with rounding, for example for 2^53 + 1; folding now happens only if the result is exact.
 - **Wrong derivatives.** The symbolic derivative of `min` and `max` was 0. Symbolic integration accepted `x^2/2` as antiderivative of `(x^2)^0.5`, which is wrong for negative x. Dual numbers gave NaN for `x^0` and `sqrt(0)` at constant arguments.
 - **Wrong constants in tokens.** Numbers that round up to the next power of ten lost their carry in the Python encoder.
+- **Structure search.** Of two equal formulas with equal scores, the last digit of the score chose the one that was returned, so the printed formula depended on the processor. Ties now follow a fixed order.
 - **Checker.** `axioma-check` accepted some malformed certificates, for example with a second header that replaced the first or with a wrong number of steps.
 - **Quantum propagation** lost norm slowly, about 2e-10 over 50,000 steps, because of rounded phase factors.
 - **Photon capture.** At a step of 0.02, 50 of 1,000 captured rays were reported as escaped in the deflection tracer and 421 of 1,000 in the delay tracer. Both counts are now 0.
