@@ -179,7 +179,10 @@ class Read:
             return ("constant",)
         if t[0] not in self.arity:
             return (t[0], *[self.canonical(a, holes) for a in t[1:]])
-        head, order = (self.types[t[0]], range(len(t) - 1)) if holes else self.definitions[t[0]]
+        head, order = self.definitions[t[0]]
+        if holes:
+            args, ret = self.types[t[0]]
+            head = "".join(args[i] for i in order), ret
         return (head, *[self.canonical(t[1 + i], holes) for i in order])
 
     def key(self, statement, holes=False):

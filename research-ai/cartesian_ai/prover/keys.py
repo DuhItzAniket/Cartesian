@@ -2,7 +2,7 @@
 
 - `skeletons`: a definition without names, successors and constants, up to the order of its arguments
 - `behaviour`: the outputs of a function on fixed inputs, up to the order of its arguments
-- `shape`: a statement without the identity of its functions
+- `shape`: a statement without the identity of its functions, with their arguments in the order of the skeleton
 - `statement_keys`: a statement up to renaming, orientation, and the names and argument orders of its functions
 - `goal_keys`: the same for a goal of a search
 
@@ -16,6 +16,7 @@ import hashlib
 import itertools
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from functools import lru_cache
 
 from .engine import Goal, alpha_key, initial_goal, mirrored
 from .terms import CONSTRUCTORS, FunDef, Rule, Term, Theorem, is_variable, subterms, value_size
@@ -155,15 +156,31 @@ def statement_key(t: Theorem, canon: Mapping[str, FunKey]) -> str:
     return goal_keys(initial_goal(t)[0], canon)[0]
 
 
+@lru_cache(maxsize=256)
+def _holes(funs: tuple[FunDef, ...]) -> dict[str, tuple[str, tuple[int, ...]]]:
+    """The type of each function and the order of its arguments, both as in its skeleton.
+
+    With the order of the definition, one statement would have several shapes: it can be written with a function whose
+    arguments are exchanged, and `statement_key` treats the two as equal. Equal statements must have equal shapes.
+    """
+    canon = skeletons(funs)
+    return {
+        fd.name: (f"?{''.join(fd.args[i] for i in canon[fd.name].order)}>{fd.ret}", canon[fd.name].order) for fd in funs
+    }
+
+
 def _goal_shape(g: Goal, funs: Sequence[FunDef]) -> Goal:
-    holes = {fd.name: f"?{''.join(fd.args)}>{fd.ret}" for fd in funs}
+    holes = _holes(tuple(funs))
 
     def erase(s: Term) -> Term:
         while s[0] == "S":
             s = s[1]
         if s[0] in _CONSTANTS:
             return ("K",)
-        return (holes.get(s[0], s[0]), *[erase(a) for a in s[1:]])
+        if s[0] not in holes:
+            return (s[0], *[erase(a) for a in s[1:]])
+        hole, order = holes[s[0]]
+        return (hole, *[erase(s[1 + i]) for i in order])
 
     hyps = tuple(Rule(h.name, h.kind, (), erase(h.lhs), erase(h.rhs)) for h in g.hyps)
     return Goal(g.vars, hyps, (), erase(g.lhs), erase(g.rhs))

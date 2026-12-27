@@ -254,6 +254,14 @@ Observed: to stay below 75 minutes `calibrate` halved the training theories from
 
 Change, made before anything was registered: the limit is 300 minutes, one training may take 30 minutes, and the network is trained with three seeds. The rates in the gates are means over these trainings. Generator, tiers, baselines and gates are the same. The pilots suggest that G3b and G5 will fail; the generator was not changed to avoid that.
 
+### D22. Shapes do not depend on the order of arguments (section 3)
+
+Specified: tier B holds statements whose shape does not occur in training; a shape is a statement without the identity of its functions.
+
+Observed: the first build of the registered corpus (seed 2026, 3,000 training theories) was stopped by the leakage audit, before registration and before any training or evaluation. Two of the 7,725 training theorems were also items of tier B. In both cases the training theory defines the function of the item with its arguments in another order. `statement_key` treats two such statements as equal, but `shape` used the order of the definition, so the item was taken for a new shape. The pilots were too small to show this. With the corrected key, 13 training statements of that corpus have the shape of a tier B item, so the audit had missed 11 of them.
+
+Change: `shape` puts the arguments of each function in the order of its skeleton, as `statement_key` does. Equal statements now have equal shapes. The second implementation in `tests/test_prover_audit.py` was changed in the same way, and `test_statement_keys` covers the case. A function whose skeleton is different can still give the same shape with another argument order; such shapes count as different.
+
 ## Points the specification leaves open
 
 These fix the interfaces and do not change the method.

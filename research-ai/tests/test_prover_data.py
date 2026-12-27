@@ -252,6 +252,8 @@ class KeyTest(unittest.TestCase):
         self.assertEqual(keys.shape(t, [COUNT]), keys.shape(changed, [COUNT]))
         self.assertEqual(keys.shape(t, [COUNT]), keys.shape(turned, [COUNT]))
         self.assertNotEqual(keys.shape(t, [COUNT]), keys.shape(replace(t, hyp=(("v0",), ("Z",))), [COUNT]))
+        # The same statement, written with a function whose arguments are exchanged, has the same shape.
+        self.assertEqual(keys.shape(t, [COUNT]), keys.shape(other, [COUNT_FLIPPED]))
 
     def test_split_shares(self):
         sides = Counter(keys.side_of(keys.digest(str(i)), "salt") for i in range(20000))
