@@ -102,7 +102,7 @@ cmake --build build -j
 | Runs of a million steps, norm of the wave function | `build/engines/applicate/bench_applicate_gates OUT.json` | energy errors below 1e-10 except for the double pendulum at order 4 (<!--claim energy_gate.double_pendulum_gl4-->2e-9<!--/claim-->) | under a minute |
 | Table 4 (heat), rotations | `build/engines/applicate/bench_wave10 OUT.json` | order <!--claim heat.order.32_64-->2.001<!--/claim-->; norm error <!--claim rotor4.composition.norm_error-->1.1e-15<!--/claim--> after 10,000 compositions | seconds |
 | Table 4, Figure 2c (Navier-Stokes) | `build/engines/applicate/bench_wave12 OUT.json` | orders <!--claim navier_stokes.advection.order.32_64-->1.987<!--/claim--> and <!--claim navier_stokes.advection.order.64_128-->1.997<!--/claim--> with active advection | seconds |
-| Table 4 (Schrödinger, Burgers, heat in 3D) | `ctest --test-dir build --output-on-failure` | 11 of 11 suites pass | under a minute |
+| Table 4 (Schrödinger, Burgers, heat in 3D) | `ctest --test-dir build --output-on-failure` | 12 of 12 suites pass | about a minute |
 | Figure 4a (24 solver settings) | `build/engines/applicate/bench_solver_sweep OUT.json` | largest error for heat <!--claim sweep.heat.l2-->6.3e-5<!--/claim--> | seconds |
 | Table 5, Figure 5 (relativity, chaos) | `build/engines/spissitude/bench_wave15_gr OUT.json` | critical impact parameter off by <!--claim schwarzschild.critical_b.error-->1.7e-11<!--/claim--> M | seconds |
 | Drift over 10,000 orbits | `build/engines/spissitude/test_spissitude_long_orbits 10000` | largest drift 5.3e-12 for the Schwarzschild orbits, 6.2e-11 for the Kerr orbit | about two minutes |
