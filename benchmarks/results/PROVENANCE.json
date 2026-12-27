@@ -278,6 +278,7 @@
     "l4_v2_300k_neural_lm_ablation.json",
     "l4_v2_300k_snapshot.json",
     "prover_cpu_1m.json",
+    "released_models_heldout.json",
     "wave15_mt_int8_workstation_bench.json"
   ]
 }
