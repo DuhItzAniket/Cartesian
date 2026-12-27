@@ -214,7 +214,7 @@ The cost is one enclosure per visited tile, at most (4^(D+1) - 1)/3 tiles, each 
 
 - An `ActiveBoundary` tile is *undecided*. It may contain no zero.
 - A proved label is empty if F is defined nowhere on the tile.
-- The statement refers to the compiled expression, not to the text before simplification: folding of constants before compilation may round.
+- The statement refers to the compiled expression, not to the text before simplification: the certified simplifier folds constants only if the result is exact, but `differentiate` folds them with rounding.
 - The criterion does not depend on a change of sign, so curves such as (x² + y² - 9)² = 0 are kept.
 - Topology is not determined. Methods that do so exist (Plantinga and Vegter 2004).
 
@@ -501,7 +501,7 @@ Coordinates are Schwarzschild or Boyer-Lindquist. They are singular on the axis 
 | Runge-Kutta-Fehlberg 4(5), adaptive; the fifth-order result is used; relative tolerance 1e-11 by default | any metric |
 | Gauss-Legendre, order 4, on H = ½ g^{μν}p_μp_ν | any metric; symplectic up to the solution of the stage equations; momenta of cyclic coordinates are conserved exactly |
 
-The equatorial Schwarzschild solver integrates (t, r, φ, uᵗ, uʳ, uᵠ) in the affine parameter with hand-written accelerations. It monitors the norm g(u, u), the energy E = (1 - 2M/r)uᵗ and the angular momentum L = r²uᵠ. The Kerr photon solver integrates r″ and reconstructs uᵗ and uᵠ from E and L. The Runge-Kutta methods do not conserve these quantities exactly. Over 10,000 radial periods their drift stays below 5.3e-12 for two equatorial Schwarzschild orbits (`test_spissitude_long_orbits`; gate 10⁻¹⁰). For orbits outside the equator of a Kerr black hole the Hamiltonian integrator is the better choice over long times: it keeps E and L constant and its error in the norm does not grow, whereas the drift of the Runge-Kutta methods is proportional to the time.
+The equatorial Schwarzschild solver integrates (t, r, φ, uᵗ, uʳ, uᵠ) in the affine parameter with hand-written accelerations. It monitors the norm g(u, u), the energy E = (1 - 2M/r)uᵗ and the angular momentum L = r²uᵠ. The Kerr photon solver integrates r″ and reconstructs uᵗ and uᵠ from E and L. The Runge-Kutta methods do not conserve these quantities exactly. Over 10,000 radial periods their drift stays below 5.3e-12 for two equatorial Schwarzschild orbits (`test_spissitude_long_orbits`; gate 10⁻¹⁰). For orbits outside the equator of a Kerr black hole the Hamiltonian integrator is the better choice over long times: it keeps E and L constant, and on the tested orbit its error in the norm did not grow over 10,000 periods, whereas the drift of the Runge-Kutta methods grew in proportion to the time.
 
 **Photons.** A ray is captured if any Runge-Kutta stage reaches the capture radius, which is never below the horizon and always inside the photon orbit. A ray that turns inside the photon orbit or whose norm drifts too far is reported as failed, never as escaped.
 
@@ -838,7 +838,7 @@ The larger networks of the GPU profile (1.2, 17 and 67 million parameters) have 
 
 ## 18. Lean library
 
-Files: `engines/axioma/Axioma/`. The gate is `scripts/verify_lean.sh`. It reports 218 theorems, of which 23 use no axiom; none uses an axiom beyond `propext`, `Classical.choice` and `Quot.sound`. The library is self-contained and does not use Mathlib.
+Files: `engines/axioma/Axioma/`. The gate is `scripts/verify_lean.sh`. It reports 222 theorems, of which 23 use no axiom; none uses an axiom beyond `propext`, `Classical.choice` and `Quot.sound`. The library is self-contained and does not use Mathlib.
 
 All statements are about exact arithmetic in a commutative ring or an ordered or general field.
 
@@ -847,7 +847,7 @@ All statements are about exact arithmetic in a commutative ring or an ordered or
 | `RewriteRules`, `CertChecker`, `CertFormat` | soundness of rules, chains and certificate text | [section 2.4](#24-statement) |
 | `Interval`, `Rounding`, `IntervalEval` | enclosure for `+ - *`, squares, powers, division, `abs`, `min`, `max` with any outward rounding; an accepted certificate and an enclosure that excludes 0 exclude zeros of the original expression (`certified_prune_sound`) | describes a Lean evaluator, not the Rust code; no overflow; no bounds for `sin`, `cos`, `exp`, `ln` |
 | `Calculus` | dual-number and symbolic derivative agree on ring operations, division, `sin`, `cos`, `exp`, `ln`, `sqrt` and powers with constant exponent; correctness of the derivative for polynomials: e(x + h) = e(x) + h e′(x) + h² r(h) with a polynomial r (`diff_is_derivative`), and the usual statement with limits in an ordered field (`diff_is_limit`) | agreement means equal formal rules; `abs`, `min`, `max` are not covered |
-| `Symplectic`, `Physics` | any finite sequence of drifts and kicks with an arbitrary force f(q) has a Jacobian of determinant 1, with its own f′(qᵢ) at every kick (`jacobianAlong_det_one`); this product is the first-order part of the map (`applyStages_first_order`); time reversal of leapfrog with linear force; physical dimensions in types; reflections preserve quadratic forms | one degree of freedom; derivatives are first-order coefficients, not limits |
+| `Symplectic`, `Physics` | any finite sequence of drifts and kicks with an arbitrary force f(q) has a Jacobian of determinant 1, with its own f′(qᵢ) at every kick (`jacobianAlong_det_one`); this product is the derivative of the composed map in the sense of limits if f′ is the derivative of f (`applyStages_hasJacobianAt`), which holds for every polynomial f (`polynomial_hasDerivAt`); time reversal of leapfrog with linear force; physical dimensions in types; reflections preserve quadratic forms | one degree of freedom; derivatives with limits in ordered fields only |
 | `YeeFDTD` | one mode with stiffness k and step h: exact invariant; it is non-negative for k ≥ 0 and h²k ≤ 4; the displacement is bounded for k > 0 and h²k < 4; the invariant takes negative values for h²k > 4. The invariant also exists for any self-adjoint stiffness operator, as a hypothesis | does not prove that the iteration grows above 4; grids, sources and boundaries are not modelled |
 | `Relativity` | every finite composition of rotations in the six coordinate planes (`rotPlanes_preserve_euclideanNormSq`) and boosts along x preserve the quadratic forms, up to a common scale factor; palindromic compositions are reversible | not proved that these compositions make up all rotations; no theorem about pairs of quaternions or boosts in other directions |
 | `Killing` | flat spacetime: an affine field satisfies the Killing equation if and only if its charge is conserved by every straight step; splitting schemes with central forces conserve angular momentum exactly; E, L and the norm are constant along the equatorial Schwarzschild equations | says nothing about the drift of Runge-Kutta; no general metrics |

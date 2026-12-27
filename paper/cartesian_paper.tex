@@ -197,7 +197,7 @@ The browser application in \file{studio/} has six pages for plotting, curve fitt
 \label{sec:lean}
 % ==============================================================================
 
-\axioma{} is written for Lean~4.37.1~\cite{moura2021lean4} and uses only what ships with Lean; it does not depend on Mathlib. It contains 218 theorems.\footnote{Counted by \file{scripts/verify_lean.sh}, which also reports that 23 of them use no axiom and 187 use classical choice.} The only axioms on which they depend are the three standard ones of Lean, which state propositional extensionality, choice, and soundness of quotients (\lean{propext}, \lean{Classical.choice}, \lean{Quot.sound}). Table~\ref{tab:trace} in the appendix lists the declarations behind each statement of this section.
+\axioma{} is written for Lean~4.37.1~\cite{moura2021lean4} and uses only what ships with Lean; it does not depend on Mathlib. It contains 222 theorems.\footnote{Counted by \file{scripts/verify_lean.sh}, which also reports that 23 of them use no axiom and 191 use classical choice.} The only axioms on which they depend are the three standard ones of Lean, which state propositional extensionality, choice, and soundness of quotients (\lean{propext}, \lean{Classical.choice}, \lean{Quot.sound}). Table~\ref{tab:trace} in the appendix lists the declarations behind each statement of this section.
 
 \subsection{Semantics and certificate checking}
 
@@ -230,7 +230,7 @@ The theorem describes an evaluator written in Lean. The Rust evaluator follows t
 
 \paragraph{Differentiation.} Evaluation with dual numbers and symbolic differentiation give the same derivative for expressions built from ring operations, natural powers, division, $\sin$, $\cos$, $\exp$, $\ln$, square root and powers with constant exponent. This says that both apply the same formal rules. That the result \emph{is} the derivative is proved only for polynomials: $e(x+h)=e(x)+h\,e'(x)+h^2r(h)$ with a polynomial $r$ that does not depend on $h$, and, in an ordered field, $|e(x+h)-e(x)-h\,e'(x)|\le\varepsilon|h|$ for all sufficiently small $h$. The functions $|\cdot|$, $\min$ and $\max$ are outside both statements.
 
-\paragraph{Splitting integrators.} In one degree of freedom, with a force $f(q)$, every finite sequence of drift steps (position updates) and kick steps (momentum updates) has a Jacobian of determinant one at every point and preserves the symplectic form. The Jacobian is the product of the matrices of the stages along the trajectory, each kick with its own value of $f'$. That this product is the first-order part of the composed map is proved algebraically, by a chain rule for increments along a fixed element, and not with limits. For a linear force the leapfrog step is also exactly reversible. Several degrees of freedom are not covered. For central forces, which may be nonlinear, every such sequence conserves angular momentum exactly.
+\paragraph{Splitting integrators.} In one degree of freedom, with a force $f(q)$, every finite sequence of drift steps (position updates) and kick steps (momentum updates) has a Jacobian of determinant one at every point and preserves the symplectic form. The Jacobian is the product of the matrices of the stages along the trajectory, each kick with its own value of $f'$. In every ordered field, if $f'$ is the derivative of $f$ in the sense of limits, this product is the derivative of the composed map in the same sense; every polynomial force satisfies the hypothesis. For a linear force the leapfrog step is also exactly reversible. Several degrees of freedom are not covered. For central forces, which may be nonlinear, every such sequence conserves angular momentum exactly.
 
 \paragraph{Staggered wave equation.} One mode of the leapfrog or Yee scheme is $q'=q+hp$, $p'=p-hkq'$.
 
@@ -776,7 +776,7 @@ Outward rounding & \file{Rounding.lean} & \lean{OutwardRounding.mul_sound}, \lea
 Whole expressions, pruning (Theorem~\ref{thm:prune}) & \file{IntervalEval.lean} & \lean{AExpr.ieval_sound}, \lean{certified_prune_sound} \\
 Dual numbers and symbolic derivative agree & \file{Calculus.lean} & \lean{dualEval_der_eq_diff_evalIn_elem} \\
 Derivative of polynomials & \file{Calculus.lean} & \lean{diff_is_derivative}, \lean{diff_is_limit} \\
-Splitting steps preserve area & \file{Symplectic.lean} & \lean{jacobianAlong_det_one}, \lean{applyStages_first_order}, \lean{yoshida_n_steps_preserves_omega} \\
+Splitting steps preserve area & \file{Symplectic.lean} & \lean{jacobianAlong_det_one}, \lean{applyStages_hasJacobianAt}, \lean{yoshida_n_steps_preserves_omega} \\
 Leapfrog is reversible & \file{Physics.lean} & \lean{leapfrogStep_exact_time_reversal} \\
 Discrete energy, Courant bound (Theorem~\ref{thm:yee}) & \file{YeeFDTD.lean} & \lean{yeeStep_n_preserves_shadowH}, \lean{yeeShadowH_nonneg_of_courant}, \lean{yeeStep_n_bounded}, \lean{yeeCourant_sharp}, \lean{SymmetricWave.step_n_preserves_energy} \\
 Rotations and boosts & \file{Relativity.lean} & \lean{rotPlanes_preserve_euclideanNormSq}, \lean{lorentzBoost4X_preserves_minkowskiDot} \\

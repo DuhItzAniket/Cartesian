@@ -32,7 +32,7 @@ This document lists what Project Cartesian does not show, the assumptions behind
 - The Rust code itself is tested, not verified. The Lean theorems about intervals do not apply to it.
 - Undecided cells are not claimed to contain a zero. The plot shows where the curve can be, to the depth of the subdivision.
 - The combined plotter (intervals and affine forms) leaves fewer undecided cells on some families of curves but makes about a third more evaluations over all of them. Affine arithmetic gains nothing on squared curves, its intended use.
-- Constants that the simplifier folds before compilation carry their rounding error into the tape. The enclosure refers to the compiled expression.
+- The enclosure refers to the compiled expression. `differentiate` and `simplify_numeric` fold constants with rounding, so the enclosure of a derivative refers to the rounded constants. The certified simplifier folds only if the result is exact.
 - Direct manipulation finds a local minimum of the squared equation at the dragged points. It was measured from starting points close to the solution.
 - Complex plots: refined positions of zeros and poles are numerical. Essential singularities and functions with `abs`, `min` or `max` are reported as unresolved. "Branch cut" means that some part of the expression is discontinuous, not necessarily the whole function.
 - The shader source was validated for syntax and types and interpreted on the processor. It was never executed on a GPU, and at undefined points its value is unspecified.

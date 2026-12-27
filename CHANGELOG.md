@@ -40,7 +40,7 @@ The files in `benchmarks/results` still hold the values of v0.7.0 until `scripts
 **Axioma (Lean 4)**
 - Semantics over every field of characteristic zero with uninterpreted functions, a strict certificate parser, and a batch mode of `axioma-check`.
 - Theorems on outward rounding, on enclosure of whole expressions, on boundedness of the discrete oscillator below the Courant limit, and on Killing conservation in three stated cases.
-- Area preservation of every sequence of drifts and kicks for an arbitrary force in one degree of freedom, invariance of the Euclidean form under every composition of rotations in the six coordinate planes, and the derivative of polynomials with limits.
+- Area preservation of every sequence of drifts and kicks for an arbitrary force in one degree of freedom, with the Jacobian as a derivative in the sense of limits, invariance of the Euclidean form under every composition of rotations in the six coordinate planes, and the derivative of polynomials with limits.
 - `scripts/verify_lean.sh`: checks sources, build, a second replay in the kernel, axioms, and the certificate checker. Its self-test injects 13 defects and requires that each is found.
 
 **Implicate (Python and C++)**

@@ -24,6 +24,7 @@ private def required : List Name :=
    ``Axioma.diff_is_derivative, ``Axioma.diff_is_limit, ``Axioma.yeeShadowH_nonneg_of_courant,
    ``Axioma.SymmetricWave.step_n_preserves_energy, ``Axioma.yoshida_n_steps_preserves_omega,
    ``Axioma.jacobianAlong_det_one, ``Axioma.applyStages_first_order,
+   ``Axioma.applyStages_hasJacobianAt, ``Axioma.polynomial_hasDerivAt,
    ``Axioma.PlaneRotation.preserves_euclideanNormSq, ``Axioma.rotPlanes_preserve_euclideanNormSq,
    ``Axioma.lorentzBoost4X_preserves_minkowskiDot, ``Axioma.flat_killing_iff,
    ``Axioma.splittingStep_n_preserves_angularMomentum, ``Axioma.schwarzschild_norm_conserved]

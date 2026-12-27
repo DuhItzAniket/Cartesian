@@ -59,7 +59,7 @@ Expected output, a few minutes including the first build:
   ok    sources  17 Lean files contain no forbidden token
   ok    build    Build completed successfully (53 jobs).
   ok    kernel   16 modules replayed
-  ok    axioms   AXIOM_AUDIT_OK: 218 theorems in the sources ...; 23 use no axiom, 187 use Classical.choice; ...
+  ok    axioms   AXIOM_AUDIT_OK: 222 theorems in the sources ...; 23 use no axiom, 191 use Classical.choice; ...
   ok    checker  OK
 Lean verification passed.
 ```

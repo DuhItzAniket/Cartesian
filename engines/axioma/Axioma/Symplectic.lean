@@ -1,4 +1,5 @@
 import Axioma.Physics
+import Axioma.Calculus
 
 /-!
   Axioma.Symplectic — Area preservation of splitting methods with ONE degree of freedom.
@@ -14,11 +15,14 @@ import Axioma.Physics
   3. Arbitrary force: for every pair of functions `f`, `f'` and every finite sequence of stages,
      the product of the stage Jacobians along the trajectory has determinant 1 and preserves `ω`
      (`jacobianAlong_det_one`). Every kick has its own entry `f'(q_i)`. Several steps, also of
-     different size, are one longer sequence. If `f'` is the first-order coefficient of `f`, the
-     product is the first-order part of the composed map (`applyStages_first_order`).
+     different size, are one longer sequence.
+  4. In an ordered field, if `f'` is the derivative of `f` in the sense of limits, that product is the
+     derivative of the composed map in the sense of limits (`applyStages_hasJacobianAt`). Every
+     polynomial force satisfies the hypothesis (`polynomial_hasDerivAt`).
+     `applyStages_first_order` is the algebraic counterpart for rings with an element `e² = 0`.
 
-  Not covered: several degrees of freedom, forces that depend on time or momentum, limits and
-  derivatives in the sense of analysis, conservation of energy, and rounding.
+  Not covered: several degrees of freedom, forces that depend on time or momentum, conservation of
+  energy, and rounding.
 -/
 
 namespace Axioma
@@ -226,13 +230,15 @@ theorem kickDriftKick_det_one (f f' : K → K) (d₁ c d₂ dt : K) (u : Phase2D
     det2 (jacobianAlong f f' dt [.kick d₂, .drift c, .kick d₁] u) = 1 :=
   jacobianAlong_det_one f f' dt u _
 
-/-- The hypothesis of the next theorem holds for nonlinear forces, for example `f(q) = q³`. -/
+/-- The hypothesis of the next theorem holds for nonlinear forces if `e² = 0`, for example for
+    `f(q) = q³`. -/
 example (e : K) (he : e * e = 0) (q a : K) :
     (q + e * a) * (q + e * a) * (q + e * a) = q * q * q + e * (3 * (q * q) * a) := by grind
 
 /-- Chain rule. If `f(q + e a) = f(q) + e f'(q) a` for a fixed `e` and all `q`, `a`, then the
-    composed map expands in the same way with the matrix `jacobianAlong`. With `e` the unit of the
-    dual numbers, `e² = 0`, the hypothesis says that `f'` is the derivative of `f`. -/
+    composed map expands in the same way with the matrix `jacobianAlong`. This is meant for the unit
+    `e` of the dual numbers, `e² = 0`. In a field the hypothesis holds only for `e = 0` or an affine
+    `f`; there `applyStages_hasJacobianAt` is the statement to use. -/
 theorem applyStages_first_order (f f' : K → K) (dt e : K)
     (hf : ∀ q a, f (q + e * a) = f q + e * (f' q * a)) (u v : Phase2D K) :
     ∀ ops : List (StageOp K),
@@ -248,5 +254,227 @@ theorem applyStages_first_order (f f' : K → K) (dt e : K)
       cases op <;>
         simp only [stageMap, stageJacobian, applyMat2, driftMat, kickMat, hf, Phase2D.mk.injEq] <;>
         grind
+
+/-! ### The Jacobian as a derivative
+
+  `jacobianAlong` is defined by a product of matrices. Here it is shown to be the derivative of the
+  composed map in the sense of limits, over every ordered field, if `f'` is the derivative of `f`. -/
+
+section Derivative
+
+variable {K : Type} [Field K] [LE K] [LT K] [Std.LawfulOrderLT K] [Std.IsLinearOrder K]
+  [OrderedRing K] [DecidableLE K]
+
+/-- `m` is the derivative of `f` at `q`, in the sense of limits. -/
+def HasDerivAt (f : K → K) (m q : K) : Prop :=
+  ∀ ε, 0 < ε → ∃ δ, 0 < δ ∧ ∀ h, absVal h ≤ δ → absVal (f (q + h) - f q - h * m) ≤ ε * absVal h
+
+/-- The norm `|q| + |p|`. -/
+def Phase2D.size (v : Phase2D K) : K := absVal v.q + absVal v.p
+
+/-- `M` is the derivative (Jacobian) of `F` at `u`, in the sense of limits. -/
+def HasJacobianAt (F : Phase2D K → Phase2D K) (M : Mat2 K) (u : Phase2D K) : Prop :=
+  ∀ ε, 0 < ε → ∃ δ, 0 < δ ∧ ∀ v : Phase2D K, v.size ≤ δ →
+    Phase2D.size ⟨(F ⟨u.q + v.q, u.p + v.p⟩).q - (F u).q - (applyMat2 M v).q,
+      (F ⟨u.q + v.q, u.p + v.p⟩).p - (F u).p - (applyMat2 M v).p⟩ ≤ ε * v.size
+
+private theorem absVal_add_le (x y : K) : absVal (x + y) ≤ absVal x + absVal y := by
+  simp only [absVal]; grind
+
+private theorem absVal_mul (x y : K) : absVal (x * y) = absVal x * absVal y := by
+  rcases Std.le_total (a := (0 : K)) (b := x) with hx | hx <;>
+  rcases Std.le_total (a := (0 : K)) (b := y) with hy | hy
+  · have := OrderedRing.mul_nonneg hx hy; simp only [absVal]; grind
+  · have := OrderedRing.mul_nonneg hx (b := -y) (by grind); simp only [absVal]; grind
+  · have := OrderedRing.mul_nonneg (a := -x) (by grind) hy; simp only [absVal]; grind
+  · have := OrderedRing.mul_nonneg (a := -x) (b := -y) (by grind) (by grind)
+    simp only [absVal]; grind
+
+omit [DecidableLE K] in
+private theorem exists_mul_le {ε m : K} (hε : 0 < ε) (hm : 0 < m) : ∃ δ, 0 < δ ∧ δ * m ≤ ε := by
+  refine ⟨ε * m⁻¹, OrderedRing.mul_pos hε ((Field.IsOrdered.inv_pos_iff (R := K)).2 hm), ?_⟩
+  rw [Semiring.mul_assoc, CommSemiring.mul_comm m⁻¹, Field.mul_inv_cancel (by grind),
+    Semiring.mul_one]
+  exact Std.le_refl _
+
+omit [Std.LawfulOrderLT K] [OrderedRing K] [DecidableLE K] in
+private theorem exists_le_both {a b : K} (ha : 0 < a) (hb : 0 < b) :
+    ∃ c, 0 < c ∧ c ≤ a ∧ c ≤ b := by
+  rcases Std.le_total (a := a) (b := b) with h | h
+  · exact ⟨a, ha, Std.le_refl _, h⟩
+  · exact ⟨b, hb, h, Std.le_refl _⟩
+
+private theorem size_nonneg (v : Phase2D K) : 0 ≤ v.size := by
+  have := absVal_nonneg v.q; have := absVal_nonneg v.p; simp only [Phase2D.size]; grind
+
+private theorem size_add_le (u v : Phase2D K) :
+    Phase2D.size ⟨u.q + v.q, u.p + v.p⟩ ≤ u.size + v.size := by
+  have := absVal_add_le u.q v.q; have := absVal_add_le u.p v.p; simp only [Phase2D.size]; grind
+
+/-- A matrix is a bounded map. -/
+private theorem applyMat2_bounded (M : Mat2 K) :
+    ∃ m, 0 < m ∧ ∀ v : Phase2D K, (applyMat2 M v).size ≤ m * v.size := by
+  refine ⟨absVal M.a + absVal M.b + absVal M.c + absVal M.d + 1, ?_, fun v => ?_⟩
+  · have h01 : (0 : K) < 1 := OrderedRing.zero_lt_one
+    have := absVal_nonneg M.a; have := absVal_nonneg M.b
+    have := absVal_nonneg M.c; have := absVal_nonneg M.d
+    grind
+  · have h1 := absVal_add_le (M.a * v.q) (M.b * v.p)
+    have h2 := absVal_add_le (M.c * v.q) (M.d * v.p)
+    simp only [absVal_mul] at h1 h2
+    simp only [Phase2D.size, applyMat2]
+    have hq := absVal_nonneg v.q
+    have hp := absVal_nonneg v.p
+    have := OrderedRing.mul_nonneg (absVal_nonneg M.a) hp
+    have := OrderedRing.mul_nonneg (absVal_nonneg M.b) hq
+    have := OrderedRing.mul_nonneg (absVal_nonneg M.c) hp
+    have := OrderedRing.mul_nonneg (absVal_nonneg M.d) hq
+    generalize absVal v.q = q at *
+    generalize absVal v.p = p at *
+    generalize absVal M.a = a at *
+    generalize absVal M.b = b at *
+    generalize absVal M.c = c at *
+    generalize absVal M.d = d at *
+    grind
+
+/-- Chain rule for maps of the phase plane. -/
+theorem HasJacobianAt.comp {F G : Phase2D K → Phase2D K} {M N : Mat2 K} {u : Phase2D K}
+    (hG : HasJacobianAt G N (F u)) (hF : HasJacobianAt F M u) :
+    HasJacobianAt (fun v => G (F v)) (mul2 N M) u := by
+  intro ε hε
+  have h01 : (0 : K) < 1 := OrderedRing.zero_lt_one
+  obtain ⟨m, hm, hM⟩ := applyMat2_bounded M
+  obtain ⟨n, hn, hN⟩ := applyMat2_bounded N
+  -- One half of `ε` is for the error of `G`, the other for the error of `F`.
+  obtain ⟨η, hη, hη2⟩ := exists_mul_le hε (m := 1 + 1) (by grind)
+  obtain ⟨ε₂, hε₂, hε₂m⟩ := exists_mul_le hη (m := m + 1) (by grind)
+  obtain ⟨t, ht, htn⟩ := exists_mul_le hη hn
+  obtain ⟨ε₁, hε₁, hε₁t, hε₁1⟩ := exists_le_both ht h01
+  obtain ⟨δ₂, hδ₂, hG⟩ := hG ε₂ hε₂
+  obtain ⟨δ₁, hδ₁, hF⟩ := hF ε₁ hε₁
+  obtain ⟨s, hs, hsm⟩ := exists_mul_le hδ₂ (m := m + 1) (by grind)
+  obtain ⟨δ, hδ, hδ₁, hδs⟩ := exists_le_both hδ₁ hs
+  refine ⟨δ, hδ, fun v hv => ?_⟩
+  have hFv := hF v (Std.le_trans hv hδ₁)
+  have hMv := hM v
+  have hv0 := size_nonneg v
+  generalize hu' : F ⟨u.q + v.q, u.p + v.p⟩ = u' at *
+  -- The increment of `F` and its remainder.
+  let w : Phase2D K := ⟨u'.q - (F u).q, u'.p - (F u).p⟩
+  let r : Phase2D K := ⟨u'.q - (F u).q - (applyMat2 M v).q, u'.p - (F u).p - (applyMat2 M v).p⟩
+  have hw : w.size ≤ (m + 1) * v.size := by
+    have h := size_add_le (applyMat2 M v) r
+    have e : (⟨(applyMat2 M v).q + r.q, (applyMat2 M v).p + r.p⟩ : Phase2D K) = w := by
+      simp only [w, r, Phase2D.mk.injEq]; grind
+    rw [e] at h
+    have h1 := OrderedRing.mul_le_mul_of_nonneg_right hε₁1 hv0
+    have h2 : r.size ≤ ε₁ * v.size := hFv
+    grind
+  have hwδ : w.size ≤ δ₂ := by
+    have h1 := OrderedRing.mul_le_mul_of_nonneg_right (Std.le_trans hv hδs) (c := m + 1)
+      (by grind)
+    grind
+  have hGw := hG w hwδ
+  have e : (⟨(F u).q + w.q, (F u).p + w.p⟩ : Phase2D K) = u' := by
+    simp only [w]; cases u'; simp only [Phase2D.mk.injEq]; grind
+  rw [e] at hGw
+  have hNr := hN r
+  have hsum := size_add_le ⟨(G u').q - (G (F u)).q - (applyMat2 N w).q,
+    (G u').p - (G (F u)).p - (applyMat2 N w).p⟩ (applyMat2 N r)
+  have e2 : (⟨(G u').q - (G (F u)).q - (applyMat2 N w).q + (applyMat2 N r).q,
+      (G u').p - (G (F u)).p - (applyMat2 N w).p + (applyMat2 N r).p⟩ : Phase2D K) =
+      ⟨(G u').q - (G (F u)).q - (applyMat2 (mul2 N M) v).q,
+       (G u').p - (G (F u)).p - (applyMat2 (mul2 N M) v).p⟩ := by
+    rw [applyMat2_mul]
+    simp only [applyMat2, w, r, Phase2D.mk.injEq]; grind
+  simp only at hsum
+  rw [e2] at hsum
+  simp only [hu']
+  have h1 := OrderedRing.mul_le_mul_of_nonneg_left hw (Std.le_of_lt hε₂)
+  have h2 := OrderedRing.mul_le_mul_of_nonneg_right hε₂m hv0
+  have h3 : n * r.size ≤ n * (ε₁ * v.size) :=
+    OrderedRing.mul_le_mul_of_nonneg_left hFv (Std.le_of_lt hn)
+  have h4 := OrderedRing.mul_le_mul_of_nonneg_right
+    (OrderedRing.mul_le_mul_of_nonneg_right hε₁t (Std.le_of_lt hn)) hv0
+  have h5 := OrderedRing.mul_le_mul_of_nonneg_right htn hv0
+  have h6 := OrderedRing.mul_le_mul_of_nonneg_right hη2 hv0
+  generalize v.size = V at *
+  generalize w.size = W at *
+  generalize r.size = Q at *
+  grind
+
+/-- A drift and a kick have the Jacobians `stageJacobian`. -/
+theorem stageMap_hasJacobianAt {f f' : K → K} (hf : ∀ q, HasDerivAt f (f' q) q) (dt : K)
+    (op : StageOp K) (u : Phase2D K) :
+    HasJacobianAt (stageMap f dt op) (stageJacobian f' dt op u) u := by
+  intro ε hε
+  cases op with
+  | drift c =>
+      refine ⟨1, OrderedRing.zero_lt_one, fun v _ => ?_⟩
+      have hz : absVal (0 : K) = 0 := by simp only [absVal]; grind
+      have h := OrderedRing.mul_nonneg (Std.le_of_lt hε) (size_nonneg v)
+      have e1 : u.q + v.q + c * dt * (u.p + v.p) - (u.q + c * dt * u.p) -
+          (1 * v.q + c * dt * v.p) = 0 := by grind
+      have e2 : u.p + v.p - u.p - (0 * v.q + 1 * v.p) = 0 := by grind
+      simp only [stageMap, stageJacobian, applyMat2, driftMat, e1, e2]
+      simp only [Phase2D.size, hz] at *
+      grind
+  | kick d =>
+      have h01 : (0 : K) < 1 := OrderedRing.zero_lt_one
+      have ha := absVal_nonneg (d * dt)
+      obtain ⟨η, hη, hηε⟩ := exists_mul_le hε (m := absVal (d * dt) + 1) (by grind)
+      obtain ⟨δ, hδ, hf⟩ := hf u.q η hη
+      refine ⟨δ, hδ, fun v hv => ?_⟩
+      have hq := absVal_nonneg v.q
+      have hp := absVal_nonneg v.p
+      have h1 := hf v.q (by simp only [Phase2D.size] at hv; grind)
+      have hz : absVal (0 : K) = 0 := by simp only [absVal]; grind
+      have e1 : u.q + v.q - u.q - (1 * v.q + 0 * v.p) = 0 := by grind
+      have e2 : u.p + v.p + d * dt * f (u.q + v.q) - (u.p + d * dt * f u.q) -
+          (-(d * dt * -f' u.q) * v.q + 1 * v.p) =
+          (d * dt) * (f (u.q + v.q) - f u.q - v.q * f' u.q) := by grind
+      simp only [stageMap, stageJacobian, applyMat2, kickMat, e1, e2]
+      simp only [Phase2D.size, hz, absVal_mul]
+      have h2 := OrderedRing.mul_le_mul_of_nonneg_left h1 ha
+      have h3 := OrderedRing.mul_le_mul_of_nonneg_right hηε hq
+      have h4 := OrderedRing.mul_nonneg (Std.le_of_lt hη) hq
+      have h5 := OrderedRing.mul_nonneg (Std.le_of_lt hε) hp
+      rw [absVal_mul] at *
+      generalize absVal v.q = Q at *
+      generalize absVal v.p = P at *
+      grind
+
+/-- **`jacobianAlong` is the Jacobian.** If `f'` is the derivative of `f`, the composed map is
+    differentiable at every point and its derivative is the product of the stage Jacobians. -/
+theorem applyStages_hasJacobianAt {f f' : K → K} (hf : ∀ q, HasDerivAt f (f' q) q) (dt : K)
+    (u : Phase2D K) : ∀ ops : List (StageOp K),
+      HasJacobianAt (applyStages f dt ops) (jacobianAlong f f' dt ops u) u
+  | [] => fun ε hε => by
+      refine ⟨1, OrderedRing.zero_lt_one, fun v _ => ?_⟩
+      have hz : absVal (0 : K) = 0 := by simp only [absVal]; grind
+      have h := OrderedRing.mul_nonneg (Std.le_of_lt hε) (size_nonneg v)
+      have e1 : u.q + v.q - u.q - (1 * v.q + 0 * v.p) = 0 := by grind
+      have e2 : u.p + v.p - u.p - (0 * v.q + 1 * v.p) = 0 := by grind
+      simp only [applyStages, jacobianAlong, applyMat2, idMat2, e1, e2]
+      simp only [Phase2D.size, hz] at *
+      grind
+  | op :: rest =>
+      (stageMap_hasJacobianAt hf dt op (applyStages f dt rest u)).comp
+        (applyStages_hasJacobianAt hf dt u rest)
+
+/-- The hypothesis of `applyStages_hasJacobianAt` holds for every polynomial force, with the symbolic
+    derivative as `f'`. -/
+theorem polynomial_hasDerivAt (v : Valuation K) (x : String) {e : AExpr} (he : e.IsPoly) (q : K) :
+    HasDerivAt (fun q => e.evalIn (v.shift x q)) ((e.diff x).evalIn (v.shift x q)) q := by
+  intro ε hε
+  obtain ⟨δ, h0, h⟩ := diff_is_limit (v.shift x q) x he hε
+  refine ⟨δ, h0, fun t ht => ?_⟩
+  have e1 : (v.shift x q).shift x t = v.shift x (q + t) := by
+    simp only [Valuation.shift, Valuation.mk.injEq, and_true]
+    funext s; split <;> grind
+  have := h t ht
+  rw [e1] at this
+  exact this
+end Derivative
 
 end Axioma
