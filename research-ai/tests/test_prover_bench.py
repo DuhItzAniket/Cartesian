@@ -73,6 +73,18 @@ class StatisticsTest(unittest.TestCase):
         self.assertGreaterEqual(wide["high"], narrow["high"])
         self.assertLess(wide["low"], narrow["difference"])
 
+    def test_width_of_the_interval(self):
+        """Close to the normal interval where that one is right: many theories, a difference that is not rare."""
+        rng = random.Random(5)
+        a, b = [[float(rng.random() < p) for _ in range(800)] for p in (0.6, 0.5)]
+        d = [x - y for x, y in zip(a, b)]
+        mean = sum(d) / len(d)
+        error = math.sqrt(sum((x - mean) ** 2 for x in d)) / len(d)
+        for level, z in ((0.95, 1.960), (0.975, 2.241)):
+            r = stats.paired_difference(a, b, [str(i) for i in range(800)], level)
+            self.assertAlmostEqual((mean - r["low"]) / error, z, delta=0.08)
+            self.assertAlmostEqual((r["high"] - mean) / error, z, delta=0.08)
+
     def test_mcnemar(self):
         self.assertEqual(stats.mcnemar([1, 0], [1, 0])["p"], 1.0)
         # 5 against 0: 2 / 2^5. 7 against 1: 2 (1 + 8) / 2^8.
@@ -260,6 +272,24 @@ class GateTest(unittest.TestCase):
             result = passed(r)
             self.assertEqual([g for g, ok in result.items() if not ok], [gate])
             self.assertTrue(claim(r).startswith("The result is void: gate " + gate))
+
+    def test_limits_of_the_gates(self):
+        """The registered limits themselves pass, and the next possible value fails."""
+        for section, passing, failing in (
+            ("soundness", {"closed": 300, "mismatches": 3}, {"closed": 300, "mismatches": 4}),
+            ("soundness", {"closed": 99, "mismatches": 0}, {"closed": 99, "mismatches": 1}),
+            ("soundness", {"steps_executed": 90, "steps_accepted": 90}, {"steps_executed": 90, "steps_accepted": 89}),
+            ("headroom", {"uniform": 0.60, "freq_size": 0.80}, {"uniform": 0.605, "freq_size": 0.80}),
+            ("headroom", {"uniform": 0.05, "freq_size": 0.80}, {"uniform": 0.05, "freq_size": 0.805}),
+        ):
+            for values, ok in ((passing, True), (failing, False)):
+                r = {**self.good, section: {**self.good[section], **values}}
+                self.assertEqual(all(passed(r).values()), ok, values)
+
+    def test_an_interval_of_another_level_fails_its_gate(self):
+        r = copy.deepcopy(self.good)
+        r["comparisons"]["C_defs"]["64"]["bfs"]["level"] = 0.95
+        self.assertEqual([g for g, ok in passed(r).items() if not ok], ["G3a"])
 
     def test_a_missing_method_fails_its_gate(self):
         for method, gates in (
