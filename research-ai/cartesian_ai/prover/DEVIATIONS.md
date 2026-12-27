@@ -214,6 +214,36 @@ Observed: both theorems of a theory are often solved or missed together. On the 
 
 Change: the number of theorems in the formula is divided by the design effect, which is the variance of the rate estimated from the theories over the variance for independent theorems, and at least 1. The same simulation then gives 93.5% to 96.5%. The report shows the design effect of each rate. At 0/n and n/n nothing can be estimated and the plain interval is used, so it is too narrow there. The intervals of differences were not affected: they already resample theories. For these, the simulated error on one side of the 97.5% interval was 0.2% to 1.7% where 1.25% is nominal (1,500 trials each, true difference 0, 1% to 30% of the theorems solved by only one method, 1,000 resamples).
 
+### D17. The recursive argument and all places of a variable are inputs of the network (section 7)
+
+Specified: each token carries its position, depth, argument index and type; `p1` of an induction or case split is the first occurrence of the variable; the network can learn what a function does only from its equations.
+
+Observed: the network did not use the definitions. The checkpoint of the first pilot had the same validation losses when its definitions were hidden (policy 0.433 against 0.431, value 1.159 against 1.150). On a corpus with 1,000 training theories and seed 8126 (30,038 training states, 600 steps), giving every state the definitions of another one changed the policy loss from 0.378 to 0.380, and giving all variables of a goal the same number changed it to 0.379. The goal was used: without it the loss was 0.448. The network was behind the symbolic policies where the choice is not obvious, on the 309 validation states with proofs of more than one call: first choice right in 0.72 against 0.75 for `freq` and 0.73 for `linear`. All policies with frequencies are told whether a variable stands at a recursive argument (`FunDef.rec_arg`), and the network was not.
+
+Changes:
+
+- The argument index has a second value for the recursive argument of a function. This is the information that `freq`, `freq_size` and `linear` have.
+- For `ind` and `cas`, `h_p1` is the mean over all occurrences of the variable in the goal block instead of the first one. In a goal-blind state it is still the token at the pointer, so that gate G4 does not become easier.
+
+| 600 steps, same corpus | Loss, seed 0 and 1 | Policy loss | Value loss | Proofs of more than one call: policy loss | first choice right |
+|---|---|---|---|---|---|
+| as specified, with D13 | 0.960, 0.984 | 0.378, 0.408 | 1.165, 1.153 | 0.817, 0.875 | 0.722, 0.718 |
+| **with both changes** | 0.932, 0.950 | 0.361, 0.381 | 1.142, 1.138 | 0.757, 0.831 | 0.764, 0.744 |
+| `freq` | | 0.555 | | 0.849 | 0.754 |
+| `linear` | | 0.363 | 1.280 | 0.824 | 0.731 |
+
+Tried and rejected, one seed each: adding to every function token of the goal the mean encoding of that function in the definitions. The network then did depend on the definitions (0.396 with the right ones, 0.470 with wrong ones), but its losses were higher (1.083, and 1.085 together with the changes above), because the value was not learned within the 600 steps. Also a mean over the goal block as the input of the value, and larger embeddings, neither of which gave a visible gain on the second pilot corpus.
+
+These are validation figures, and the choice was made on them. The standard error of a share of 309 states is 0.025.
+
+**What may be said:** the network is given the kind of each function's recursion and reads the goal. Whether it reads the equations is measured after each training (`inputs_used`: validation losses without the goals and with the definitions of another state), written to `train_log.json` and printed in the report as `network_inputs`. No gate covers it. If the losses with exchanged definitions are equal, the sentence that the network learns from the equations what a function does must not be used.
+
+### D18. Calibration (section 12)
+
+Observed: `calibrate` divided the whole time of a small run by its size, and so counted the start of the workers for every theory and theorem. For 1,000 training theories it projected 38.1 minutes for stage `data`; the stage took 17.4 minutes with the same 2 workers (load 6 to 8 and 4 to 6). It would have reduced the training data for no reason.
+
+Change: `build_corpus` reports the start of its workers separately, and `calibrate` measures it for each kind of job on one theorem per worker and subtracts it. `calibrate` searches only validation theorems, no longer 12 theorems of another test side: simple functions recur under every seed.
+
 ## Points the specification leaves open
 
 These fix the interfaces and do not change the method.
@@ -261,6 +291,7 @@ Benchmark and pipeline:
 - **`encode_state`** takes a `State`, because the encoding needs the actions, the lemmas and the theorem besides the goal. Its random numbers are drawn in two steps: functions, variables and rules are numbered by first occurrence, and a random table then replaces the numbers. Renaming therefore leaves the encoding itself unchanged, not only the distribution.
 - **Reachable functions.** A definition can be folded from right to left although its function is not reachable from the statement. Such a rewrite points to `CLS`. This concerns 438 of 21,525 listed rewrites in the training states of the second pilot, and none of the good ones. No state of that corpus and no statement of the TIP port exceeds the limits of 192 and 128 tokens (at most 184 and 121).
 - **Goal-blind** states keep the positions to which the actions point, and the actions themselves. The number of listed actions and their kinds still say something about the goal.
+- **Loss.** The policy term is averaged over the solved states of a batch and the value term over all of them. With 1:1 sampling the policy therefore weighs twice as much as with an average of the sum per state.
 - **`forward_calls`** counts states evaluated by the network, not batches.
 - **`train_prover.py`** writes the keys of its training data to the checkpoint; `require_unseen` compares them with any evaluation tiers. The encoded corpus is kept beside the checkpoint and belongs to the hashes of the corpus files.
 
@@ -287,7 +318,7 @@ Two pilot corpora of 400 training theories, 100 validation theories and small ev
 | training theorems proved (S3, at least 30%) | 631 of 1,046 (60%) | 594 of 1,003 (59%) |
 | training skeletons (S3, at least 500) | 734 | 677 |
 | proofs refused by Lean, or refused theories | 0 | 0 |
-| leakage audit, all seven counts | 0 | 0 |
+| leakage audit, all seven counts of that time | 0 | 0 |
 | training states, of which solved | 11,577, 7,469 | 11,002, 6,946 |
 | validation, 256 calls: `uniform`, three seeds | 0.54, 0.55, 0.54 | 0.52, 0.52, 0.51 |
 | `bfs`, `size` (alpha 0.2), `freq` | 0.685, 0.675, 0.795 | 0.59, 0.61, 0.675 |
@@ -303,6 +334,8 @@ Two pilot corpora of 400 training theories, 100 validation theories and small ev
 - **Duration.** Functions and conjectures took 170 s and the teacher with Lean 234 s for 400 theories with 2 workers under load. Scaled linearly this is about 25 minutes for 3,000 theories with 4 workers, against 13 in the specification. It is an estimate for a loaded machine and has to be measured by `calibrate`.
 
 ## Pilot training
+
+The figures of this section are from before D14 to D17: other labels, and a network without the recursive argument. They cannot be compared with later ones.
 
 `train_prover.py` on the second pilot corpus (seed 6, 400 training theories, 11,002 training states), 1,145,864 parameters, 480 steps, one thread, 377 s for the steps and less than 8 minutes with validation, load 1.4 to 3.5. This is a check of the code and not a result: the CPU profile has 7.5 times as many theories and at least 600 steps. No test tier was used.
 
