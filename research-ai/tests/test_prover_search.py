@@ -1,5 +1,6 @@
 """Search and symbolic policies of the prover. Lean is replaced by a stub except in `LeanTest`."""
 
+import contextlib
 import json
 import math
 import random
@@ -165,7 +166,7 @@ class ToyEngine:
         return str(g)
 
     def legal_actions(self, g, rules, cap):
-        return list(self.graph[g])
+        return list(self.graph[g])[:cap]
 
     def apply(self, g, a, rules):
         return engine.Outcome(a.kids, tuple("rfl" if k in self.closed else None for k in a.kids))
@@ -289,6 +290,85 @@ class CycleTest(unittest.TestCase):
             found = search.Search(NOTHING, th.Theory("T1", (), (), ()), Budget(50), 0)
             CostTest().drive(found, RandomPolicy(), CostTest().check)
         self.assertEqual((found.root.proved, found.calls, len(found.nodes)), (False, 3, 2))
+
+
+class SelectionTest(unittest.TestCase):
+    """The order in which goals are scored and actions executed, against the rule of section 9 written out again."""
+
+    @staticmethod
+    def chosen(found):
+        """The goal and action at which the path of cheapest actions from the root ends; no action if it has no score."""
+        node = found.root
+        while node.actions is not None:
+
+            def cost(i, node=node):
+                if i not in node.executed:
+                    return node.base[i] + node.h
+                kids = node.executed[i]
+                return search.INFINITE if kids is None else node.base[i] + sum(k.cost for k in kids)
+
+            i = min(range(len(node.actions)), key=lambda i: (cost(i), i))
+            if i not in node.executed:
+                return node.goal, node.actions[i]
+            kids = [k for k in node.executed[i] if not k.proved]
+            fresh = [k for k in kids if k.actions is None]
+            node = fresh[0] if fresh else sorted(kids, key=lambda k: -k.cost)[0]
+        return node.goal, None
+
+    def test_order_of_steps(self):
+        rng = random.Random(6)
+        steps = by_cost = 0
+        for _ in range(400):
+            toy = toy_graph(rng, rng.randrange(4, 14))
+            just_scored = []
+
+            def on_step(g, a, out):
+                nonlocal steps, by_cost
+                steps += 1
+                if just_scored:
+                    self.assertEqual(g, just_scored.pop())
+                else:
+                    by_cost += 1
+                    self.assertEqual((g, a), self.chosen(found))
+
+            with mock.patch.object(search, "engine", toy):
+                found = search.Search(NOTHING, th.Theory("T1", (), (), ()), Budget(60), 0, on_step=on_step)
+                run = found.run()
+                with contextlib.suppress(StopIteration):
+                    state = next(run)
+                    while True:
+                        goal, action = self.chosen(found)
+                        self.assertEqual((goal, action), (state.goal, None))
+                        just_scored[:] = [goal] if state.actions else []
+                        state = run.send(RandomPolicy().score([state])[0])
+        self.assertGreater(by_cost, 300)
+        self.assertGreater(steps, by_cost)
+
+    def test_goals_below_different_numbers_of_inductions_are_not_shared(self):
+        """Otherwise the limit on nested inductions would depend on the order of discovery."""
+        toy = ToyEngine({0: (Edge("ind", (1,)), Edge("rw", (1,))), 1: (Edge("rw", (2,)),), 2: ()}, set())
+        with mock.patch.object(search, "engine", toy):
+            found = search.Search(NOTHING, th.Theory("T1", (), (), ()), Budget(50), 0)
+            CostTest().drive(found, RandomPolicy(), CostTest().check)
+        self.assertEqual({n.inductions for n in found.nodes if n.key == "1"}, {0, 1})
+
+    def test_cut_lists_are_counted(self):
+        for listed, cut in ((engine.MAX_ACTIONS, 0), (engine.MAX_ACTIONS + 1, 1)):
+            toy = ToyEngine({0: tuple(Edge("rw", (1,), src=str(i)) for i in range(listed)), 1: ()}, set())
+            with mock.patch.object(search, "engine", toy):
+                r = prove(NOTHING, th.Theory("T1", (), (), ()), policy.BreadthFirst(), Budget(200), 0)
+            self.assertEqual((r.truncated_states, r.calls), (cut, engine.MAX_ACTIONS))
+
+    def test_costs_are_rounded_to_thousandths(self):
+        class Fixed(RandomPolicy):
+            def score(self, states):
+                return [([-0.1234, -0.5], 0.0456) for _ in states]
+
+        toy = ToyEngine({0: (Edge("rw", (1,)), Edge("rw", (1,), src="1")), 1: ()}, set())
+        with mock.patch.object(search, "engine", toy):
+            found = search.Search(NOTHING, th.Theory("T1", (), (), ()), Budget(0), 0)
+            found._set_score(found.root, found._state(found.root), *Fixed().score([0])[0])
+        self.assertEqual((found.root.base, found.root.h), ([623, 1000], 46))
 
 
 class SizeTest(unittest.TestCase):
