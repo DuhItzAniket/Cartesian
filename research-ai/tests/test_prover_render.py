@@ -272,6 +272,7 @@ class RefusedInputTest(unittest.TestCase):
             )
         for script in (
             "theorem T0.s1_1 : T0.Stmt1 := by\n",
+            "  exact rfl\n",
             "theorem T0.s1_1 : T0.Stmt1 := by  exact rfl",
             "theorem T0.s1_1 : T0.Stmt1 := by\n  exact rfl\nexact rfl",
             "set_option linter.all true in\ntheorem T0.s1_1 : T0.Stmt1 := by\n  exact rfl",
