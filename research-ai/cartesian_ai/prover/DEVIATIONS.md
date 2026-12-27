@@ -170,22 +170,6 @@ Dropout acts on the embeddings and on the outputs of attention and feed-forward 
 
 These choices were made on validation data. They are not tuned beyond the values shown, and one seed does not separate differences of a few hundredths.
 
-### D14. Scripts are read before Lean sees them (section 6)
-
-Specified: scripts go into the solution files, and the compiler, leanchecker, `ProofAudit.lean` and a sample of external checkers decide.
-
-Observed: Lean runs code while it compiles a file, and that code can write into the directory where the later stages read. A script for the false statement `f0 v0 v1 = v0` (addition) was accepted by all stages except the sampled external checkers, with an empty list of axioms. It placed a module `Init.Evil` with an unchecked theorem of type `False` beside links to the real `Init`, and replaced the compiled solution after the compiler had written it. leanchecker trusts imports, and the audit accepts every module below `Init`.
-
-Change: a stage `text` comes first. `render.check_script` accepts one theorem with exactly the expected name and statement, all other lines indented, and a body made of the words that the renderer and the scripts of the automation use, of local names and of rule names. The words include no command, no option, no tactic that runs code, and no name of another theorem. As a second line of defence, the hashes of all compiled files are compared again at the end, and a file that `check_proofs` did not write voids the run. The tests send each attack through stage `text`, and once more past it to the later stages.
-
-### D15. Intervals of rates (section 10)
-
-Specified: Wilson 95% intervals for rates.
-
-Observed: both theorems of a theory are often solved or missed together. On the 200 validation theorems of the second pilot, two theorems of a theory have a correlation of 0.33 for `size` and 0.42 for `bfs` at 256 calls. In a simulation with 120 theories of two theorems and a correlation of 0.36, the plain interval contains the true rate in fewer than 92% of 2,000 trials.
-
-Change: the number of theorems in the formula is divided by the design effect, which is the variance of the rate estimated from the theories over the variance for independent theorems, and at least 1. The same simulation then gives 93.5% to 96.5%. The report shows the design effect of each rate. At 0/n and n/n nothing can be estimated and the plain interval is used, so it is too narrow there. The intervals of differences were not affected: they already resample theories. For these, the simulated error on one side of the 97.5% interval was 0.2% to 1.7% where 1.25% is nominal (1,500 trials each, true difference 0, 1% to 30% of the theorems solved by only one method, 1,000 resamples).
-
 ### D14. Labels of short proofs are complete (sections 7 and 8)
 
 Specified: `A*` is the set of actions that start a shortest known proof, and labels come from the solved goals of the teacher's search.
@@ -213,6 +197,22 @@ The same holds for a training goal of which a tier A item is an instance: 2 of 3
 Not counted, and known: a training state can itself be an instance of a tier A item, usually its base case. This was so for 7 of the same 30,038 states. Section 8 asks for instances among theorems only.
 
 The keys were computed again by a second program that shares no code with `keys.py` (`tests/test_prover_audit.py` holds a version of it). On two corpora with 3,220 functions and 3,362 statements it gave the same partition into equal and different keys for definitions, behaviours, statements and shapes.
+
+### D17. Scripts are read before Lean sees them (section 6)
+
+Specified: scripts go into the solution files, and the compiler, leanchecker, `ProofAudit.lean` and a sample of external checkers decide.
+
+Observed: Lean runs code while it compiles a file, and that code can write into the directory where the later stages read. A script for the false statement `f0 v0 v1 = v0` (addition) was accepted by all stages except the sampled external checkers, with an empty list of axioms. It placed a module `Init.Evil` with an unchecked theorem of type `False` beside links to the real `Init`, and replaced the compiled solution after the compiler had written it. leanchecker trusts imports, and the audit accepts every module below `Init`.
+
+Change: a stage `text` comes first. `render.check_script` accepts one theorem with exactly the expected name and statement, all other lines indented, and a body made of the words that the renderer and the scripts of the automation use, of local names and of rule names. The words include no command, no option, no tactic that runs code, and no name of another theorem. As a second line of defence, the hashes of all compiled files are compared again at the end, and a file that `check_proofs` did not write voids the run. The tests send each attack through stage `text`, and once more past it to the later stages.
+
+### D18. Intervals of rates (section 10)
+
+Specified: Wilson 95% intervals for rates.
+
+Observed: both theorems of a theory are often solved or missed together. On the 200 validation theorems of the second pilot, two theorems of a theory have a correlation of 0.33 for `size` and 0.42 for `bfs` at 256 calls. In a simulation with 120 theories of two theorems and a correlation of 0.36, the plain interval contains the true rate in fewer than 92% of 2,000 trials.
+
+Change: the number of theorems in the formula is divided by the design effect, which is the variance of the rate estimated from the theories over the variance for independent theorems, and at least 1. The same simulation then gives 93.5% to 96.5%. The report shows the design effect of each rate. At 0/n and n/n nothing can be estimated and the plain interval is used, so it is too narrow there. The intervals of differences were not affected: they already resample theories. For these, the simulated error on one side of the 97.5% interval was 0.2% to 1.7% where 1.25% is nominal (1,500 trials each, true difference 0, 1% to 30% of the theorems solved by only one method, 1,000 resamples).
 
 ## Points the specification leaves open
 
