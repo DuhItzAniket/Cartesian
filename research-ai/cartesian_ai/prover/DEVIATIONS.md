@@ -58,6 +58,18 @@ Observed: the template `congrArg (fun z : TY => C) PF` needs the type of the rew
 
 Change: both functions take the `Theory` as the last argument. `render_body(t, tree, theory)` returns the tactic text alone, which is the form of `Lemma.proof`.
 
+### D5. Arguments of the automation methods (section 5)
+
+Specified: `simp [..]`, `simp_all [..]`, `grind [..]`, `omega`, `decide`, each given all equations and lemmas, after `intros`.
+
+Observed:
+
+- One unusable argument makes the whole call fail. `grind [= sel_1]` ends with "invalid pattern, (non-forbidden) application expected", because `grind` treats `cond` itself, and a lemma without a usable pattern is refused in the same way.
+- `decide` after `intro` ends with "Expected type must not contain free variables".
+- `simp` with all equations raises the linter for unused arguments, which the server counts as a warning.
+
+Change: the server tries each argument once per theory, on the goal `True`, and passes on those that the tactic accepts; `sel_1` and `sel_2` go to `simp` and `simp_all` only; equations go to `grind` as `= f0_1`. The call is `decide +revert`. The scripts start with `set_option linter.all false in`. The preparation of a theory does not count against the time limit of a method.
+
 ## Points the specification leaves open
 
 These fix the interfaces and do not change the method.
@@ -69,3 +81,15 @@ These fix the interfaces and do not change the method.
 - **`State`** holds the goal, its listed actions, the rules, the theorem and the theory.
 - **`SearchResult`** separates `closed` (the Python search closed the root) from `solved` (Lean accepted the script). `prove` and `prove_many` take the checker as an optional keyword argument; without one, nothing counts as solved.
 - **`evaluate`** returns Python values and raises `OutOfFuel` after `fuel` function calls. `value_size` has a limit, because trees with shared subtrees can be exponentially larger than the work that built them.
+- **Server.** `hello` carries the text of the prelude, so that `render.PRELUDE` is its only copy. `load` and `check` have no limit in the protocol; the client allows them 30 s plus the 1.5 s. A result with `failed` was neither accepted nor refused.
+- **`check_proofs`** returns its verdicts by `proof_key(theorem, script)`, since a theorem can have several proofs. The keyword arguments `root` (frozen tiers) and `jobs` have defaults. At most 100 scripts share a solution file; a file that fails is halved until the scripts at fault stand alone. Trusted files are compared again after all scripts were compiled, because a script can run code.
+- **External checkers.** `lake check` accepts an export file without declarations, so the names in the file are compared with the request first. If they are not all there, the result is "not run".
+- **`ProofAudit.lean`** exempts `T.ctorIdx` and `T.ctorIdx._impl` from the ban on replaced code: Lean generates this pair for every inductive type, here for `Tree`.
+- **TIP port.** Overlapping equations of the source are split, so that each holds without a side condition. The text comes from commit bace5b2f of `tip-org/benchmarks`, fetched over the web. A comparison outside the repository interpreted the original SMT-LIB files and found the same values as the port for all 26 functions on 7,331 inputs, and all 70 statements true on both sides for 20,668 assignments of small values.
+
+## Spikes
+
+| Spike | Condition | Observed |
+|---|---|---|
+| S2 rendering | 30 golden proofs pass stock Lean | 32 of 32, with the templates of D1 to D3 |
+| S5 automation | `grind` stops within 1 s of its limit | 14 statements at limits of 0.5, 2 and 4 s: the methods with `grind` overran by at most 33 ms (load average 3) and the watchdog was not needed. `ind_grind` reached its limit in 6 of 42 calls, `grind` alone in none |

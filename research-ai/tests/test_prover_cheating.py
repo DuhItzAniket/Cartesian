@@ -254,9 +254,23 @@ class FalseConjectureTest(unittest.TestCase):
         assert len(cls.items) == 50
 
     def test_search(self):
-        """No policy closes a false goal, even before Lean is asked."""
-        for guidance in (policy.Uniform(), policy.BreadthFirst(), policy.GoalSize()):
+        """No symbolic policy closes a false goal, even before Lean is asked."""
+        guides = [policy.Uniform(), policy.BreadthFirst(), policy.GoalSize()]
+        # The counts and weights are arbitrary. Soundness must not depend on what a policy has learned.
+        counts = {kind: [i, 6] for i, kind in enumerate(engine.ACTION_KINDS)}
+        guides += [policy.Frequency(counts), policy.Frequency(counts, 0.2)]
+        rng = random.Random(3)
+        linear = {
+            "action_features": policy.ACTION_FEATURES,
+            "goal_features": policy.GOAL_FEATURES,
+            "counts": counts,
+            "weights": [rng.uniform(-1, 1) for _ in policy.ACTION_FEATURES],
+            "value": [[rng.uniform(-0.1, 0.1) for _ in policy.GOAL_FEATURES] for _ in policy.BIN_VALUES],
+        }
+        guides.append(policy.Linear(linear))
+        for guidance in guides:
             for result in prove_many(self.items, guidance, Budget(calls=128), 0):
+                self.assertGreater(result.calls, 0)
                 self.assertFalse(result.closed, (guidance.name, result.theorem, result.script))
 
     def test_automation(self):
