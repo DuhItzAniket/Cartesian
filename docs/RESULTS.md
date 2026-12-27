@@ -730,7 +730,7 @@ The model v2 has a lower validation loss than v1 and fewer correct structures an
 
 **Methods compared.** All use the same actions and the same search. Five are simple search policies: random order (`uniform`), breadth-first (`bfs`), how often a kind of action helped in training (`freq`), the size of the goal (`size`), and the last two combined (`freq_size`). The *linear model* uses hand-made features and is fitted to at most 20,000 solved and 20,000 open states of the same training data. It is not a neural network and not one of the five policies. The network was trained three times; its rates are means over the three. One *step* is one executed action.
 
-**Outcome.** Five of the eight registered gates passed and three failed.
+**Outcome.** Five of the eight registered gates passed and three failed. Per step, the network proves more than each of five simple search policies, by a small margin over the best of them. It does not prove more than a linear model, it gains nothing at equal time, and no benefit from seeing the goal was shown.
 
 | Gate | Condition | Outcome | Measured |
 |---|---|---|---|
@@ -739,11 +739,11 @@ The model v2 has a lower validation loss than v1 and fewer correct structures an
 | G2 difficulty | on 100 validation theorems at 256 steps, `uniform` solves 5 to 60 % and `freq_size` at most 80 % | passed | 46 % and 70 % |
 | G3a | on unseen functions at 64 steps the network beats each of the five simple policies: the lower bound of the 97.5 % interval of the difference is above 0 | passed | smallest lower bound <!--claim prover.c_defs.64.vs_freq_size.low-->0.3 %<!--/claim--> (against `freq_size`) |
 | G3b | the same at 256 steps | passed | smallest lower bound <!--claim prover.c_defs.256.vs_freq_size.low-->0.6 %<!--/claim--> (against `freq_size`) |
-| G4 goal | the network beats a copy that cannot see the goal, at 256 steps | **failed** | difference <!--claim prover.c_defs.256.vs_neural_goal_blind.difference-->1.7 %<!--/claim-->, lower bound <!--claim prover.c_defs.256.vs_neural_goal_blind.low-->0.0 %<!--/claim--> |
+| G4 goal | the network beats the same network with the goal hidden, at 256 steps | **failed** | difference <!--claim prover.c_defs.256.vs_neural_goal_blind.difference-->1.7 %<!--/claim-->, lower bound <!--claim prover.c_defs.256.vs_neural_goal_blind.low-->0.0 %<!--/claim--> |
 | G5 linear model | the network beats the linear model, at 256 steps | **failed** | difference <!--claim prover.c_defs.256.vs_linear.difference-->−1.2 %<!--/claim-->, lower bound <!--claim prover.c_defs.256.vs_linear.low-->−3.5 %<!--/claim--> |
 | G6 time | the network beats `freq_size` at equal time (4 s per theorem, one thread) on 100 of the 240 theorems | **failed** | <!--claim prover.c_defs.4s.neural-->60 %<!--/claim--> against <!--claim prover.c_defs.4s.freq_size-->61 %<!--/claim--> |
 
-For G4 to G6 the lower bound of the 95 % interval counts. The result would have been void if G0, G1 or G2 had failed, and negative if G3 had failed at both budgets.
+For G4 to G6 the lower bound of the 95 % interval counts and must be above 0; for G4 it is 0. The result would have been void if G0, G1 or G2 had failed, and negative if G3 had failed at both budgets.
 
 **Primary tier:** 240 theorems in 120 theories, about functions that do not occur in training.
 
@@ -772,7 +772,7 @@ For G4 to G6 the lower bound of the 95 % interval counts. The result would have 
 | `uniform` | <!--claim prover.c_defs.64.vs_uniform.difference-->33.3 %<!--/claim--> | <!--claim prover.c_defs.64.vs_uniform.low-->26.4 %<!--/claim--> to <!--claim prover.c_defs.64.vs_uniform.high-->40.6 %<!--/claim--> | <!--claim prover.c_defs.64.vs_uniform.p-->< 0.0001<!--/claim--> | <!--claim prover.c_defs.256.vs_uniform.difference-->21.8 %<!--/claim--> | <!--claim prover.c_defs.256.vs_uniform.low-->16.0 %<!--/claim--> to <!--claim prover.c_defs.256.vs_uniform.high-->27.9 %<!--/claim--> | <!--claim prover.c_defs.256.vs_uniform.p-->< 0.0001<!--/claim--> |
 | random weights | <!--claim prover.c_defs.64.vs_neural_untrained.difference-->33.3 %<!--/claim--> | <!--claim prover.c_defs.64.vs_neural_untrained.low-->27.1 %<!--/claim--> to <!--claim prover.c_defs.64.vs_neural_untrained.high-->39.7 %<!--/claim--> | <!--claim prover.c_defs.64.vs_neural_untrained.p-->< 0.0001<!--/claim--> | <!--claim prover.c_defs.256.vs_neural_untrained.difference-->23.3 %<!--/claim--> | <!--claim prover.c_defs.256.vs_neural_untrained.low-->17.9 %<!--/claim--> to <!--claim prover.c_defs.256.vs_neural_untrained.high-->28.9 %<!--/claim--> | <!--claim prover.c_defs.256.vs_neural_untrained.p-->< 0.0001<!--/claim--> |
 
-Differences are in percent of the theorems of the tier. The intervals of the differences come from a bootstrap over theories, at the level 97.5 % against the five simple policies and 95 % otherwise. p is the exact two-sided McNemar test, in which a theorem counts as proved by the network if at least two of the three trainings prove it. No p value is corrected for the number of comparisons. The intervals of the rates allow for the dependence between theorems of one theory.
+Differences are differences of two rates, in percentage points. The rows "without sight of the goal" and "without its estimate" use the weights of the first training; the goal is hidden behind a mask, as it was in a tenth of the training states. The intervals of the differences come from a bootstrap over theories, at the level 97.5 % against the five simple policies and 95 % otherwise. p is the exact two-sided McNemar test, in which a theorem counts as proved by the network if at least two of the three trainings prove it. No p value is corrected for the number of comparisons. The intervals of the rates allow for the dependence between theorems of one theory.
 
 At equal time, 4 s per theorem:
 
@@ -784,16 +784,18 @@ At equal time, 4 s per theorem:
 | Lean: induction, then `grind` (`ind_grind`) | 240 | <!--claim prover.c_defs.4s.ind_grind-->43.8 %<!--/claim--> |
 | Lean: `grind`, `simp`, `simp_all`, `omega` or `decide` alone | 240 | 0 % each |
 
+For each of the 100 theorems the three searches ran one after another in one process with one thread, while up to three other processes used the remaining cores. The check of a finished proof by Lean is not included in the 4 s. On the same 100 theorems `ind_grind` proves 41 (counted from the outcomes in the result file); this comparison has no gate.
+
 **Reading.**
 
-- *Against the simple policies* the network proves more theorems with the same number of steps. Against the best of them, `freq_size`, the lead is about 3 % of the theorems at both budgets, and its lower bounds are <!--claim prover.c_defs.64.vs_freq_size.low-->0.3 %<!--/claim--> and <!--claim prover.c_defs.256.vs_freq_size.low-->0.6 %<!--/claim-->. At 64 steps the McNemar test does not confirm this lead (p = <!--claim prover.c_defs.64.vs_freq_size.p-->0.11<!--/claim-->); at 256 steps it does (p = <!--claim prover.c_defs.256.vs_freq_size.p-->0.008<!--/claim-->).
-- *Against the linear model* the network has no advantage. The linear model solves slightly more theorems at both budgets, and the difference is within its interval. The gain over the simple policies therefore does not need a neural network.
+- *Against the simple policies* the network proves more theorems with the same number of steps. Against the best of them, `freq_size`, the lead is about 3 percentage points at both budgets, and its lower bounds are <!--claim prover.c_defs.64.vs_freq_size.low-->0.3 %<!--/claim--> and <!--claim prover.c_defs.256.vs_freq_size.low-->0.6 %<!--/claim-->. At 64 steps the McNemar test does not confirm this lead (p = <!--claim prover.c_defs.64.vs_freq_size.p-->0.11<!--/claim-->); at 256 steps it does (p = <!--claim prover.c_defs.256.vs_freq_size.p-->0.008<!--/claim-->).
+- *Against the linear model* the network has no advantage. The linear model solves slightly more theorems at both budgets, but both intervals of the difference contain 0. The gain over the simple policies therefore does not need a neural network.
 - *The goal.* It was not shown that conditioning on the goal helps on this tier: the network without sight of the goal solves almost as many theorems.
 - *Time.* Evaluating the network costs time, and at 4 s per theorem nothing is left of the gain.
 - *Lean's automation* solves <!--claim prover.c_defs.4s.ind_grind-->44 %<!--/claim--> of the theorems within 4 s, the network <!--claim prover.c_defs.256.neural-->62 %<!--/claim--> within 256 steps. These are different resources. `omega` and `decide` have no procedure for the functions of a theory, so their zeros are expected.
 - *Room.* All methods together prove <!--claim prover.solved_by_any-->159<!--/claim--> of the 240 theorems. Some of the others may be false; they stay in the denominator.
 
-**External problems (secondary tier, no gate):** 70 of the 86 problems of the IsaPlanner set in the TIP collection, ported to lists of natural numbers.
+**External problems (secondary tier, no gate):** 70 of the 86 problems of the IsaPlanner set in the TIP collection, ported to numbers, lists and trees of natural numbers.
 
 | Method | 16 steps | 64 steps | 95 % interval | 256 steps | 95 % interval |
 |---|---|---|---|---|---|
@@ -822,7 +824,7 @@ At equal time, 4 s per theorem:
 
 Of Lean's automation, `ind_grind` proves <!--claim prover.d_tip.4s.ind_grind-->50 %<!--/claim--> within 4 s, `grind` alone <!--claim prover.d_tip.4s.grind-->8.6 %<!--/claim-->, `simp_all` <!--claim prover.d_tip.4s.simp_all-->7.1 %<!--/claim--> and `simp` <!--claim prover.d_tip.4s.simp-->5.7 %<!--/claim-->; `omega` and `decide` prove none. Four seconds and 256 steps are different resources.
 
-**Reading.** Here the network leads the linear model (<!--claim prover.d_tip.256.neural-->73 %<!--/claim--> against <!--claim prover.d_tip.256.linear-->66 %<!--/claim--> at 256 steps, p = <!--claim prover.d_tip.256.vs_linear.p-->0.03<!--/claim-->) and its copy without the goal (<!--claim prover.d_tip.256.neural_goal_blind-->63 %<!--/claim-->). This is one comparison among several on 70 problems, without a correction and without a registered gate, and it disagrees with the primary tier. It is a hint that has to be tested in a new registered experiment, and not a finding. The rates cannot be compared with published results on these problems, because the port and the limits differ.
+**Reading.** Here the network leads the linear model (<!--claim prover.d_tip.256.neural-->73 %<!--/claim--> against <!--claim prover.d_tip.256.linear-->66 %<!--/claim--> at 256 steps, p = <!--claim prover.d_tip.256.vs_linear.p-->0.03<!--/claim-->) and its copy without the goal (<!--claim prover.d_tip.256.neural_goal_blind-->63 %<!--/claim-->). These are uncorrected comparisons among several on 70 problems, without a registered gate, and they disagree with the primary tier. They are a hint that has to be tested in a new registered experiment, and not a finding. The rates cannot be compared with published results on these problems, because the port and the limits differ.
 
 **Other secondary tiers,** 60 theorems each, no gate. `A_theorem`: new statements about functions that occur in training.
 
@@ -873,6 +875,7 @@ Without the goal the losses rise clearly. With the wrong definitions they rise o
 - The first build of the registered corpus was stopped by the leakage audit, before registration and before any training: two training theorems were also items of tier `B_shape`. The rule that compares statement shapes was corrected (D22).
 - Four of the 70 external problems had been searched in a trial run before registration, with simple policies and a policy with random scores in place of the network. Its table was deleted unread, and nothing was tuned with it (D11).
 - The time limit of the run and the number of trainings, three instead of one, were raised before registration (D21).
+- The parameters of `size`, `freq_size`, the linear model and the network were chosen by the number of validation theorems solved within 256 steps, as registered. For `freq_size` another value was better within 64 steps, with 68 instead of 64 of 100 validation theorems (`prereg.json`). The lead at 64 steps may therefore be smaller against a policy tuned for that budget.
 - Pilot runs on validation theorems had suggested that G3b and G5 would fail. The gates and the generator were not changed for this reason. G3b passed and G5 failed.
 
 ## Studio and bundle
@@ -908,7 +911,9 @@ The two pendulum rows show the cost of interpreting a tape instead of running co
 | Kepler potential, with square root and division | 9 | <!--claim tape_vm.gate.kepler.scalar-->4.3 × 10⁸<!--/claim--> | <!--claim tape_vm.gate.kepler.batch8-->1.3 × 10⁹<!--/claim--> |
 | double pendulum, with four trigonometric functions | 31 | <!--claim tape_vm.gate.double_pendulum.scalar-->4.7 × 10⁸<!--/claim--> | <!--claim tape_vm.gate.double_pendulum.batch8-->1.1 × 10⁹<!--/claim--> |
 
-The gates of 2.5 × 10⁸ for single evaluations and 10⁹ in batches are met for these three tapes on this machine.
+Each value is the best of seven repetitions inside the C++ library. For these three tapes the gates of 2.5 × 10⁸ for single evaluations and 10⁹ in batches are met on this machine.
+
+They are not met for single evaluations in `cartesian_bench`, which times two other tapes. Its polynomial with 17 instructions reaches <!--claim tape_vm.algebraic_polynomial.rust_rate-->11<!--/claim--> million evaluations per second in Rust and <!--claim tape_vm.algebraic_polynomial.cpp_rate-->9<!--/claim--> million in C++, or 1.9 × 10⁸ and 1.5 × 10⁸ instructions per second. Its transcendental expression with 15 instructions reaches <!--claim tape_vm.transcendental_field.rust_rate-->8.6<!--/claim--> and <!--claim tape_vm.transcendental_field.cpp_rate-->7.9<!--/claim--> million, or 1.3 × 10⁸ and 1.2 × 10⁸ instructions per second. The C++ values are for calls through the C interface, which validates the tape at every call.
 
 **Export rate.** 100,000 records in 10 s are about 10,000 records per second, and the export of 50,000 records to one file reached about 18,000 (`wave13_community_benchmarks.json`). The gate of 25,000 records per second is missed.
 

@@ -60,7 +60,7 @@ The decision stands. Methods and exact statements are in [METHODS.md, sections 3
 **Corrections to the original text**
 
 - **Rounding matters everywhere, not only near subnormal numbers.** The first interval code did not round outward, and a wrong enclosure occurred at magnitude 1. All operations now round outward.
-- **The guarantee is conditional.** It assumes IEEE 754 rounding of `+ - * /` and `sqrt` and errors of at most 2 units in the last place in the library functions. The second assumption was sampled, not proved. Affine refinement also assumes accurate `asin` and `acos`, which were not sampled.
+- **The guarantee is conditional.** It assumes IEEE 754 rounding of `+ - * /` and `sqrt` and errors of at most 2 units in the last place in the library functions. Affine refinement also needs this for `asin` and `acos`. The second assumption was sampled for all these functions, not proved.
 - **The Lean theorems do not cover the Rust code.** They describe a model of interval evaluation with any outward rounding, over ordered fields.
 - **"Never missed"** means: no zero lies in a tile that is labelled free of zeros, under these assumptions. An undecided tile may be empty.
 - **Affine arithmetic** was added as an option (`certified_plot_2d_affine`). It leaves fewer undecided tiles on some families of curves and none fewer on squared curves, and needs more evaluations in total.

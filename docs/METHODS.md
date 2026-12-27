@@ -348,7 +348,7 @@ Largest relative energy error over 10⁶ steps of h = 10⁻³, sampled every 64 
 
 **Comparison with Runge-Kutta.** On the pendulum with 100,000 steps, the largest energy error of the classical Runge-Kutta method is <!--claim pendulum.rk4_over_yoshida4.dt004-->40<!--/claim--> times that of Yoshida-4 at h = 0.04. At h = 0.005 it is the smaller of the two, by a factor of <!--claim pendulum.yoshida4_over_rk4.dt0005-->1.4<!--/claim-->. The error of Runge-Kutta grows with time and that of Yoshida-4 stays bounded, so the comparison depends on step and duration. The number of steps is fixed in this experiment, so the simulated time is proportional to h, and the fitted slope of <!--claim pendulum.rk4.order-->5.9<!--/claim--> for Runge-Kutta is not its order.
 
-**Throughput.** The roadmap gate for the tape interpreter is 2.5e8 instructions per second. The entries `tape_vm.gate.*` hold the measured rates. They are valid only for the machine in the provenance file.
+**Throughput.** The roadmap gate for the tape interpreter is 2.5e8 instructions per second. It is met for three tapes evaluated inside the C++ library (entries `tape_vm.gate.*`) and not for the two tapes of `cartesian_bench`, which are evaluated in Rust and through the C interface ([RESULTS.md](RESULTS.md#timings)). The rates are valid only for the machine in the provenance file.
 
 **Poincaré sections.** A crossing is detected by a change of sign over a step and located by solving for a partial step of the same integrator, so it has the order of the method. Two crossings within one step are missed.
 
@@ -798,7 +798,7 @@ Functions are assigned to training, validation or test by a hash of their defini
 | `A_theorem` | the statement | 60 |
 | `B_shape` | the shape of the statement | 60 |
 | `C_defs` (primary) | all functions, in syntax and behaviour | 240 theorems in 120 theories |
-| `D_tip` | 70 of the 86 IsaPlanner problems in the TIP collection, ported to lists of Nat | 70 |
+| `D_tip` | 70 of the 86 IsaPlanner problems in the TIP collection, ported to lists and trees of Nat | 70 |
 | `F_false` | conjectures with a stored counterexample; none may be proved | 50 |
 
 The 70 external problems follow Johansson, Dixon and Bundy (2010) and the TIP collection (Claessen et al. 2015). Results on this port are not comparable with published ones, because the port and the limits differ.
@@ -813,10 +813,10 @@ Whether the network uses an input is measured after each training by disturbing 
 |---|---|
 | Simple search policies | `uniform` (random order), `bfs` (breadth first), `freq` (how often a kind of action helped in training), `size` (goal size), `freq_size` (both) |
 | Learned models | `linear` (linear model on hand-made features, fitted to at most 20,000 solved and 20,000 open states of the same training data), `neural` (the network, mean of three trainings) |
-| Ablations of the network | without the size estimate, without sight of the goal, untrained |
+| Ablations of the network | without the size estimate, without sight of the goal (both with the weights of the first training), and with random weights |
 | Lean automation | `simp`, `simp_all`, `grind`, `omega`, `decide`, and `ind_grind`, a script that combines induction and `grind` |
 
-The first three groups use the same engine and the same search. The linear model is not a neural network, and it is not one of the five simple policies. Methods with a parameter are tuned on validation with the same effort (five values each).
+The first three groups use the same engine and the same search. The linear model is not a neural network, and it is not one of the five simple policies. Methods with a parameter are tuned on validation with the same effort: five values each, chosen by the theorems solved within 256 steps.
 
 ### 17.6 Registration and gates
 
@@ -846,10 +846,10 @@ The result is negative if G3 fails at both budgets. It would have been reported 
 | linear model | <!--claim prover.c_defs.64.linear-->57.9 %<!--/claim--> | <!--claim prover.c_defs.256.linear-->63.3 %<!--/claim--> | <!--claim prover.c_defs.4s.linear-->63 %<!--/claim--> |
 | `freq_size`, the best simple policy | <!--claim prover.c_defs.64.freq_size-->53.3 %<!--/claim--> | <!--claim prover.c_defs.256.freq_size-->59.2 %<!--/claim--> | <!--claim prover.c_defs.4s.freq_size-->61 %<!--/claim--> |
 
-- **Passed:** G0, G1, G2, G3a and G3b. The lead over `freq_size` is about 3 % of the theorems, with lower bounds of <!--claim prover.c_defs.64.vs_freq_size.low-->0.3 %<!--/claim--> and <!--claim prover.c_defs.256.vs_freq_size.low-->0.6 %<!--/claim-->. At 64 steps the exact McNemar test does not confirm it (p = <!--claim prover.c_defs.64.vs_freq_size.p-->0.11<!--/claim-->).
+- **Passed:** G0, G1, G2, G3a and G3b. The lead over `freq_size` is about 3 percentage points, with lower bounds of <!--claim prover.c_defs.64.vs_freq_size.low-->0.3 %<!--/claim--> and <!--claim prover.c_defs.256.vs_freq_size.low-->0.6 %<!--/claim-->. At 64 steps the exact McNemar test does not confirm it (p = <!--claim prover.c_defs.64.vs_freq_size.p-->0.11<!--/claim-->).
 - **Failed:** G4, G5 and G6. It was not shown that conditioning on the goal helps on this tier. The linear model is as good or better. At equal time nothing is gained.
 
-On the external problems the network leads the linear model. This is an uncorrected comparison without a gate and only a hint. All tables, intervals and caveats are in [RESULTS.md](RESULTS.md#inductive-prover).
+On the external problems the network leads the linear model. This is an uncorrected comparison on a secondary tier without a gate, and only a hint. All tables, intervals and caveats are in [RESULTS.md](RESULTS.md#inductive-prover).
 
 The networks of the GPU profile (1.2, 17 and 67 million parameters) have not been trained.
 

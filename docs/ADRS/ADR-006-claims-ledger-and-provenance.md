@@ -1,6 +1,6 @@
 # ADR-006: Claims ledger and provenance of published results
 
-- **Status:** Accepted and implemented. The published result files are replaced by the first recorded run before the release.
+- **Status:** Accepted and implemented. The published result files were replaced by the first recorded run on 2026-12-27.
 - **Date:** 2026-12-27
 - **Axes:** all
 - **Key files:** `benchmarks/claims.json`, `scripts/check_claims.py`, `scripts/compare_results.py`, `scripts/provenance.py`, `scripts/reproduce_paper.sh`

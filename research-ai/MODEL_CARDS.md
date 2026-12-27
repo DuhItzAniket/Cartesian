@@ -114,18 +114,18 @@ Theorems proved, with the same search and the same number of steps:
 | 240 theorems about unseen functions (primary) | network, mean of three trainings | <!--claim prover.c_defs.64.neural-->56.2 %<!--/claim--> | <!--claim prover.c_defs.256.neural-->62.1 %<!--/claim--> |
 | | linear model | <!--claim prover.c_defs.64.linear-->57.9 %<!--/claim--> | <!--claim prover.c_defs.256.linear-->63.3 %<!--/claim--> |
 | | `freq_size`, the best of five simple policies | <!--claim prover.c_defs.64.freq_size-->53.3 %<!--/claim--> | <!--claim prover.c_defs.256.freq_size-->59.2 %<!--/claim--> |
-| | network without sight of the goal | <!--claim prover.c_defs.64.neural_goal_blind-->54.2 %<!--/claim--> | <!--claim prover.c_defs.256.neural_goal_blind-->60.4 %<!--/claim--> |
+| | network without sight of the goal (first training) | <!--claim prover.c_defs.64.neural_goal_blind-->54.2 %<!--/claim--> | <!--claim prover.c_defs.256.neural_goal_blind-->60.4 %<!--/claim--> |
 | 70 external problems (secondary, no gate) | network, mean of three trainings | <!--claim prover.d_tip.64.neural-->64.3 %<!--/claim--> | <!--claim prover.d_tip.256.neural-->73.3 %<!--/claim--> |
 | | linear model | <!--claim prover.d_tip.64.linear-->48.6 %<!--/claim--> | <!--claim prover.d_tip.256.linear-->65.7 %<!--/claim--> |
 | | `freq_size` | <!--claim prover.d_tip.64.freq_size-->42.9 %<!--/claim--> | <!--claim prover.d_tip.256.freq_size-->54.3 %<!--/claim--> |
-| | network without sight of the goal | <!--claim prover.d_tip.64.neural_goal_blind-->48.6 %<!--/claim--> | <!--claim prover.d_tip.256.neural_goal_blind-->62.9 %<!--/claim--> |
+| | network without sight of the goal (first training) | <!--claim prover.d_tip.64.neural_goal_blind-->48.6 %<!--/claim--> | <!--claim prover.d_tip.256.neural_goal_blind-->62.9 %<!--/claim--> |
 
 Known limits:
 
 - **The linear model is as good or better on the primary tier** (gate G5 failed). It should be preferred there, because it is simpler.
-- **The lead over the best simple policy is small:** about 3 % of the theorems, with lower bounds of <!--claim prover.c_defs.64.vs_freq_size.low-->0.3 %<!--/claim--> and <!--claim prover.c_defs.256.vs_freq_size.low-->0.6 %<!--/claim-->. At 64 steps the exact McNemar test does not confirm it (p = <!--claim prover.c_defs.64.vs_freq_size.p-->0.11<!--/claim-->).
+- **The lead over the best simple policy is small:** about 3 percentage points, with lower bounds of <!--claim prover.c_defs.64.vs_freq_size.low-->0.3 %<!--/claim--> and <!--claim prover.c_defs.256.vs_freq_size.low-->0.6 %<!--/claim-->. At 64 steps the exact McNemar test does not confirm it (p = <!--claim prover.c_defs.64.vs_freq_size.p-->0.11<!--/claim-->).
 - **No gain at equal time** (gate G6 failed): <!--claim prover.c_defs.4s.neural-->60 %<!--/claim--> at 4 s per theorem, `freq_size` <!--claim prover.c_defs.4s.freq_size-->61 %<!--/claim-->, linear model <!--claim prover.c_defs.4s.linear-->63 %<!--/claim-->.
 - **The goal.** It was not shown on the primary tier that seeing the goal helps (gate G4 failed).
 - **The definitions** hardly matter to the network: with those of another theorem its validation losses rise only a little.
-- **The external result is a hint,** one uncorrected comparison among several on 70 problems.
+- **The external result is a hint:** uncorrected comparisons among several on 70 problems, a secondary tier without a gate.
 - The architecture was chosen on validation data (`cartesian_ai/prover/DEVIATIONS.md`, D13 and D19).

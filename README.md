@@ -53,7 +53,7 @@ Each row links to a section with the method, the command and the caveats.
 - **Affine arithmetic does not make plotting cheaper**, and it does nothing for squared curves, its intended use.
 - **No plot was drawn on a GPU.** Shader source is generated and validated, but it was never executed, and there is no GPU renderer.
 - **The Lean proofs do not cover the Rust and C++ programs.** They concern exact arithmetic.
-- **The network in the prover is no better than a linear model.** It proves about 3 % more of the test theorems than the best simple search policy with the same number of steps. This small lead is not confirmed by a second test at 64 steps, and it disappears at equal time. It was not shown that conditioning on the goal helps.
+- **The network in the prover is no better than a linear model.** With the same number of steps its proof rate is about 3 percentage points above that of the best simple search policy. A second statistical test does not confirm this small lead at 64 steps, and the lead disappears at equal time. It was not shown that conditioning on the goal helps.
 - **8-bit inference** misses its accuracy gate and changes some results.
 - **The Studio page** computes its laboratories in JavaScript. It reaches the Rust and Lean programs only for single expressions and certificates.
 - **No comparison on public benchmarks** such as SRBench, PDEBench or miniF2F was made.
