@@ -50,10 +50,13 @@ python3 "${AI}/export_native.py" --generate-test --out "${WORK}/untrained.ctsn"
 section "Studio"
 CARTESIAN_REQUIRE_NATIVE=1 python3 -m unittest discover -s studio/tests
 node --test studio/tests/test_app.cjs
-python3 studio/server.py --self-test
+python3 studio/server.py --self-test --require-rust-eval
 python3 studio/server.py --self-test --ctsn "${WORK}/untrained.ctsn"
 
 section "Tools"
 python3 scripts/test_compare_results.py
+python3 scripts/test_check_claims.py
+python3 scripts/test_generate_figures.py
+python3 scripts/check_claims.py
 
 printf '\nPASS: all engines built and all test suites passed.\n'

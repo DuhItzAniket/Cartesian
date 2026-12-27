@@ -1,14 +1,23 @@
 #!/usr/bin/env bash
 # Rebuild everything, rerun the published benchmarks and compare the results with benchmarks/results.
 #
-#   scripts/reproduce_paper.sh [--out DIR] [--skip-verify]
+#   scripts/reproduce_paper.sh [--out DIR] [--skip-verify] [--with-models] [--update [--force]]
 #
-# The script fails if any test fails or if any compared value differs from the published one by more than
-# the tolerance documented in scripts/compare_results.py. Times and rates are not compared. Results that
-# need a GPU or trained weights are listed at the end as not reproduced.
+#   --out DIR       keep the regenerated files and PROVENANCE.json (commit, compilers, processor, load, SHA-256)
+#   --skip-verify   build, but do not run the test suites
+#   --with-models   also run the programs that need NumPy and PyTorch: baselines on the physics-45m records,
+#                   training and evaluation of the small CPU model, parity of the C++ runtime. About two hours
+#                   on two cores. TORCH_PYTHON names the interpreter (default python3); VAULT_ROOT keeps the
+#                   generated data sets between runs.
+#   --update        replace benchmarks/results, PROVENANCE.json, benchmarks/claims.json and paper/figures by
+#                   the new results. Refused if the tree has uncommitted changes or other programs use more
+#                   than 10 % of the processors, because timings are published too; --force overrides this
+#                   and is recorded in PROVENANCE.json.
 #
-# With --out the regenerated files are kept, together with PROVENANCE.json (commit, toolchains and the
-# SHA-256 of every file). Published files in the source tree are never changed.
+# Without --update no file of the source tree is changed, and the script fails if any test fails or if any
+# compared value differs from the published one by more than the tolerance documented in
+# scripts/compare_results.py. Times and rates are not compared. Results that need a GPU or weights that are
+# not in the repository are listed at the end as not reproduced.
 
 set -euo pipefail
 
@@ -16,13 +25,24 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${REPO_ROOT}"
 OUT=""
 VERIFY=1
+MODELS=0
+UPDATE=0
+FORCE=0
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --out) OUT="$2"; shift 2 ;;
+        --out) OUT="${2:?--out needs a directory}"; shift 2 ;;
         --skip-verify) VERIFY=0; shift ;;
-        *) echo "usage: $0 [--out DIR] [--skip-verify]" >&2; exit 2 ;;
+        --with-models) MODELS=1; shift ;;
+        --update) UPDATE=1; shift ;;
+        --force) FORCE=1; shift ;;
+        *) echo "usage: $0 [--out DIR] [--skip-verify] [--with-models] [--update [--force]]" >&2; exit 2 ;;
     esac
 done
+TORCH_PYTHON="${TORCH_PYTHON:-python3}"
+if [[ "${MODELS}" -eq 1 ]] && ! "${TORCH_PYTHON}" -c "import numpy, torch"; then
+    echo "FAIL: --with-models needs NumPy and PyTorch in ${TORCH_PYTHON} (set TORCH_PYTHON)" >&2
+    exit 2
+fi
 
 export PATH="${HOME}/.elan/bin:${HOME}/.cargo/bin:${PATH}"
 export PYTHONDONTWRITEBYTECODE=1
@@ -35,6 +55,7 @@ WORK="$(mktemp -d -t cartesian_repro_XXXXXX)"
 if [[ -n "${OUT}" ]]; then
     mkdir -p "${OUT}"
     GEN="$(cd "${OUT}" && pwd)"
+    [[ -z "$(ls -A "${GEN}")" ]] || { echo "FAIL: ${GEN} is not empty; results of different runs must not be mixed" >&2; exit 2; }
 else
     GEN="${WORK}/results"
     mkdir "${GEN}"
@@ -62,6 +83,13 @@ else
 fi
 
 echo "=== [2/4] Rerun the benchmarks ==="
+if [[ "${UPDATE}" -eq 1 ]]; then
+    python3 scripts/provenance.py start --out "${WORK}/start.json" --torch-python "${TORCH_PYTHON}" --max-busy 0.1 || {
+        [[ "${FORCE}" -eq 1 ]] || { echo "FAIL: --update refused (--force overrides)" >&2; exit 1; }
+    }
+else
+    python3 scripts/provenance.py start --out "${WORK}/start.json" --torch-python "${TORCH_PYTHON}"
+fi
 CPP="${CARTESIAN_BUILD_DIR}/engines"
 RUST="${CARGO_TARGET_DIR}/release"
 AI=research-ai/cartesian_ai
@@ -75,8 +103,9 @@ run "${RUST}/bench_affine" "${GEN}/affine.json"
 run "${RUST}/bench_implicit1k" "${GEN}/implicit1k.json"
 run "${CPP}/applicate/bench_wave10" "${GEN}/wave10.json"
 run "${CPP}/applicate/bench_wave12" "${GEN}/wave12.json" --affine-json "${GEN}/affine.json"
-run "${CPP}/applicate/bench_pdebench_ood" "${GEN}/wave13_pde.json" --implicit1k-json "${GEN}/implicit1k.json"
+run "${CPP}/applicate/bench_solver_sweep" "${GEN}/wave13_pde.json" --implicit1k-json "${GEN}/implicit1k.json"
 run "${CPP}/spissitude/bench_wave15_gr" "${GEN}/wave15_gr.json"
+run "${CPP}/applicate/bench_applicate_gates" "${GEN}/applicate_gates.json"
 # cartesian_bench has no output option: it always writes to benchmarks/results.
 rm benchmarks/results/rust_and_lean_benchmarks.json
 run "${RUST}/cartesian_bench"
@@ -84,6 +113,7 @@ mv benchmarks/results/rust_and_lean_benchmarks.json "${GEN}/rust_and_lean.json"
 run python3 "${AI}/bench_ai.py" --out "${GEN}/implicate_ablation.json"
 run python3 "${AI}/eval_closed_loop.py" --out "${GEN}/closed_loop_eval.json"
 run python3 "${AI}/feynman_bench.py" --out "${GEN}/feynman.json"
+run python3 "${AI}/feynman_bench.py" --mode search --out "${GEN}/feynman_structure_search.json"
 run python3 "${AI}/lean_prover_bench.py" --out "${GEN}/prover.json"
 run python3 "${AI}/lean_proof_factory.py" --dataset-id lean_proofs_smoke_100 --vault-root "${WORK}/vault"
 cp "${WORK}/vault/datasets/lean_proofs_smoke_100/manifest.json" "${GEN}/proof_factory.json"
@@ -91,59 +121,74 @@ run "${RUST}/cartesian-cli" export-dataset --num-samples 50000 --out "${WORK}/da
 cp "${WORK}/log.txt" "${GEN}/exporter.json"
 run "${RUST}/cartesian-cli" export-dataset --num-samples 100000 --shards 10 --out-dir "${WORK}/shards" --json-summary
 cp "${WORK}/log.txt" "${GEN}/sharded_exporter.json"
+run python3 scripts/check_export.py --shards "${WORK}/shards" --summary "${GEN}/sharded_exporter.json"
 rm -rf "${WORK}/dataset.jsonl" "${WORK}/shards"
+# The path of the checker is recorded in the output; a relative one does not depend on the machine.
+run env CARTESIAN_AXIOMA_CHECK=engines/axioma/.lake/build/bin/axioma-check \
+    "${RUST}/cartesian-cli" fuzz-certificates --json "${GEN}/certificate_fuzz.json"
+run python3 studio/server.py --self-test --require-rust-eval --self-test-json "${GEN}/studio_self_test.json"
+
+if [[ "${MODELS}" -eq 1 ]]; then
+    VAULT="${VAULT_ROOT:-${WORK}/vault}"
+    run "${TORCH_PYTHON}" scripts/physics45m_baselines.py --vault-root "${VAULT}" --out "${GEN}/l4_physics_45m_baselines.json"
+    # The FP32 runtime must agree with PyTorch; INT8 is an approximation and is only reported.
+    run "${TORCH_PYTHON}" research-ai/tests/test_native_parity.py --measure --train-steps 800 --prompts 1000 --decode 60
+    cp "${WORK}/log.txt" "${GEN}/implicate_rt_parity.json"
+    run python3 -c 'import json, sys; assert json.load(open(sys.argv[1]))["fp32"]["max_abs_dlogit"] < 1e-3' "${GEN}/implicate_rt_parity.json"
+    # A run that was interrupted is continued if VAULT_ROOT is kept.
+    [[ -f "${VAULT}/datasets/physics_v1_cpu/manifest.json" ]] || run "${TORCH_PYTHON}" "${AI}/physics_data.py" --dataset-id physics_v1_cpu \
+        --num-samples 24000 --shard-size 2000 --seed 41 --vault-root "${VAULT}" --workers 2
+    [[ -f "${VAULT}/datasets/math_v1_cpu/manifest.json" ]] || run "${TORCH_PYTHON}" "${AI}/data_factory.py" --dataset-id math_v1_cpu \
+        --num-samples 12000 --shard-size 2000 --seed 42 --disambiguate-tasks --vault-root "${VAULT}"
+    run "${TORCH_PYTHON}" "${AI}/train.py" --config research-ai/configs/implicate_v3_cpu_small.yaml --run-name cpu_small \
+        --vault-root "${VAULT}" --eval-every 500
+    run "${TORCH_PYTHON}" "${AI}/evaluate.py" --checkpoint "${VAULT}/runs/cpu_small/checkpoints/best.pt" --vault-root "${VAULT}" \
+        --sr-bench benchmarks/cartesian_sr_bench.json --out "${WORK}/eval.json" \
+        --require "test_unseen_constants/model/overall/recovered>=0.65"
+    python3 -c 'import json, sys; json.dump(json.load(open(sys.argv[1])), open(sys.argv[2], "w"), indent=1)' \
+        "${WORK}/eval.json" "${GEN}/implicate_cpu_small_eval.json"
+fi
+python3 scripts/provenance.py finish --start "${WORK}/start.json" --generated "${GEN}" --out "${GEN}/PROVENANCE.json"
 
 echo "=== [3/4] Compare with the published results ==="
 STATUS=0
-python3 scripts/compare_results.py --generated "${GEN}" --published "${WORK}/published" || STATUS=1
+COMPARE=(python3 scripts/compare_results.py --generated "${GEN}" --published "${WORK}/published")
+[[ "${MODELS}" -eq 0 ]] || COMPARE+=(--with-models)
+[[ "${UPDATE}" -eq 0 ]] || COMPARE+=(--update)
+"${COMPARE[@]}" || STATUS=1
 
-echo "=== [4/4] Figures ==="
-cp -a "${WORK}/published/." benchmarks/results/
-run python3 benchmarks/generate_figures.py
-if diff -rq "${WORK}/figures" paper/figures; then
-    echo "ok    $(find paper/figures -name '*.svg' | wc -l) figures are generated from the published JSON files, byte for byte"
+echo "=== [4/4] Claims ledger and figures ==="
+if [[ "${UPDATE}" -eq 1 && "${STATUS}" -eq 0 ]]; then
+    python3 scripts/provenance.py publish --generated "${GEN}" --published "${WORK}/published"
+    python3 scripts/check_claims.py --results "${WORK}/published" --update
+    run python3 benchmarks/generate_figures.py --results "${WORK}/published" --out "${WORK}/figures"
+    # The files are copied into the source tree on exit.
+    echo "Updated: benchmarks/results, benchmarks/claims.json, paper/figures. Review the differences with git diff."
 else
-    echo "FAIL: committed figures differ from the output of benchmarks/generate_figures.py" >&2
-    STATUS=1
+    cp -a "${WORK}/published/." benchmarks/results/
+    python3 scripts/check_claims.py || STATUS=1
+    run python3 benchmarks/generate_figures.py --out "${WORK}/figures_new"
+    if diff -rq "${WORK}/figures" "${WORK}/figures_new"; then
+        echo "ok    $(find "${WORK}/figures_new" -name '*.svg' | wc -l) figures are generated from the published JSON files, byte for byte"
+    else
+        echo "FAIL: committed figures differ from the output of benchmarks/generate_figures.py" >&2
+        STATUS=1
+    fi
+    # The programs that draw and check must also accept the files just generated, whether or not they agree.
+    cp -a "${WORK}/published" "${WORK}/fresh"
+    python3 scripts/compare_results.py --generated "${GEN}" --published "${WORK}/fresh" --update >/dev/null
+    run python3 benchmarks/generate_figures.py --results "${WORK}/fresh" --out "${WORK}/figures_fresh"
+    run python3 scripts/check_claims.py --results "${WORK}/fresh" --sources-only
 fi
-
-python3 - "${GEN}" <<'PY'
-import hashlib
-import json
-import platform
-import subprocess
-import sys
-from pathlib import Path
-
-out = Path(sys.argv[1])
-
-
-def first_line(*cmd):
-    return subprocess.run(cmd, capture_output=True, text=True, check=True).stdout.splitlines()[0]
-
-
-record = {
-    "git_commit": first_line("git", "rev-parse", "HEAD"),
-    "uncommitted_changes": bool(subprocess.run(["git", "status", "--porcelain", "--", "engines", "research-ai", "scripts"],
-                                               capture_output=True, text=True, check=True).stdout),
-    "toolchains": {
-        "rustc": first_line("rustc", "--version"),
-        "c++": first_line("c++", "--version"),
-        "lean": Path("engines/axioma/lean-toolchain").read_text().strip(),
-        "python": platform.python_version(),
-        "libc": " ".join(platform.libc_ver()),
-    },
-    "sha256": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(out.glob("*.json")) if p.name != "PROVENANCE.json"},
-}
-(out / "PROVENANCE.json").write_text(json.dumps(record, indent=2) + "\n")
-PY
 [[ -z "${OUT}" ]] || echo "Regenerated files and PROVENANCE.json: ${GEN}"
 
 if [[ "${STATUS}" -ne 0 ]]; then
-    echo "FAIL: the published results were not reproduced." >&2
+    echo "FAIL: the published results were not reproduced or are inconsistent, see above." >&2
     exit 1
 fi
-if [[ "${VERIFY}" -eq 1 ]]; then
+if [[ "${UPDATE}" -eq 1 ]]; then
+    echo "PASS: published results replaced."
+elif [[ "${VERIFY}" -eq 1 ]]; then
     echo "PASS: all tests passed and every compared result was reproduced."
 else
     echo "PASS: every compared result was reproduced (test suites were skipped)."
