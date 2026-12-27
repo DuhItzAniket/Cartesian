@@ -14,11 +14,11 @@ State of 27 December 2026, for whoever continues the work. Details are in [ROADM
 
 | Part | State | Check |
 |---|---|---|
-| Rust engines | outward rounding, real e-graph, exact certificates, new exporter | `cargo test --workspace --locked` |
+| Rust engines | outward rounding, equality saturation with an e-graph, exact certificates, new exporter | `cargo test --workspace --locked` |
 | C++ engines | corrected propagator, photon capture, slices, meshes; runtime with image encoder | `ctest --test-dir build --output-on-failure` (11 suites) |
 | Lean library | general fields, rounding, Killing theorems, strict checker | `scripts/verify_lean.sh` |
 | Python | identifiable corpora, leak-free split, held-out evaluation, corrected beam search, baselines | `python3 -m unittest discover -s research-ai/tests -t research-ai` |
-| Studio and archive | page connected to the server, honest labels, reproducible archive | `python3 studio/server.py --self-test --require-rust-eval` |
+| Studio and archive | page connected to the server, every result labelled with the engine that computed it, reproducible archive | `python3 studio/server.py --self-test --require-rust-eval` |
 | Publication | ledger, provenance, comparison of regenerated values | `python3 scripts/check_claims.py` |
 
 ## 3. What is open, in this order

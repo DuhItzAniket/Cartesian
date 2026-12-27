@@ -169,7 +169,7 @@ Marked numbers in the new entries come from the ledger `benchmarks/claims.json`.
 - **Date:** 2026-12-26
 - **Question:** Does a real e-graph find better expressions than the breadth-first search, and can Lean check everything that it emits?
 - **Method:** New e-graph with recorded reasons for every merge. New certificate format with exact rational constants. Fuzzing with 10,000 valid and 10,000 altered certificates.
-- **Result:** On the 12 published expressions the results do not change. On random polynomials the e-graph is better in about half of the cases and never worse in the sets tested (`cartesian-cli compare-search`). Lean accepts <!--claim fuzz.valid_accepted-->10,000 of 10,000<!--/claim--> valid and <!--claim fuzz.mutants_accepted-->0 of 10,000<!--/claim--> altered certificates. The Lean theorems now hold over every field of characteristic zero; before, they were stated for integers, and the Courant theorem covered five integer values only.
+- **Result:** On the 12 published expressions the results do not change. On two sets of 300 random polynomials the e-graph finds a cheaper form in 47 to 55% of the cases, and on 300 expressions of the data generator in 5 to 12%, depending on the search budget. It is never worse in the sets tested (`cartesian-cli compare-search`). Lean accepts <!--claim fuzz.valid_accepted-->10,000 of 10,000<!--/claim--> valid and <!--claim fuzz.mutants_accepted-->0 of 10,000<!--/claim--> altered certificates. The Lean theorems now hold over every field of characteristic zero; before, they were stated for integers, and the Courant theorem covered five integer values only.
 - **Not achieved:** rules for trigonometric functions, logarithm and exponential; the certificate corpus.
 - **Decision:** A certificate is described as a statement about exact arithmetic wherever both sides are defined. It says nothing about rounding.
 
@@ -185,14 +185,15 @@ Marked numbers in the new entries come from the ledger `benchmarks/claims.json`.
 - **Question:** How accurate are the geodesics, as opposed to the formulas they were compared with?
 - **Method:** Exact integrals for precession, deflection and delay, checked with an independent 40-digit calculation.
 - **Result:** The precession agrees with the exact value to <!--claim precession.r200_300.error-->6.6e-12<!--/claim--> relative. The published difference of <!--claim precession.r200_300.gap_1pn-->1.92%<!--/claim--> is the error of the first post-Newtonian formula. At the step size in use, 50 of 1,000 captured photons were reported as escaped, and 421 of 1,000 in the delay tracer; both are 0 now. The slice of a tesseract through one of its cells was not closed. The ratio of Lyapunov exponents has no limit, because the exponent of the regular orbit tends to zero.
+- **Limits:** The norm of a rotated vector changes by at most <!--claim rotor4.composition.norm_error-->1.1e-15<!--/claim--> after 10,000 composed rotations only because the rotation is renormalized after each composition; without that the error is 2.6e-12 and misses the gate of 1e-14. The bounds on norm, energy and angular momentum over 10,000 orbits hold for equatorial Schwarzschild orbits. On an inclined Kerr orbit the angular momentum drifts by 2.0e-9 up to proper time 5,000 M, above the bound of 1e-10 (`test_spissitude_gr`).
 - **Gate restated:** an absolute error of 1e-13 for the Minkowski interval at 0.9999 c cannot be reached with Cartesian doubles, whose rounding alone gives up to 1.16e-11. It is met in light-cone coordinates (`test_spissitude_geometry`).
 
 ### Entry 023: The C++ runtime against PyTorch
 - **Date:** 2026-12-26
 - **Question:** Does the runtime compute the trained model?
 - **Method:** Comparison of logits with PyTorch over 1,000 inputs, instead of between two paths of the same program.
-- **Result:** The old runtime ignored the image encoder; differences exceeded 13. After the repair the largest difference is <!--claim runtime.parity.fp32-->1.1e-5<!--/claim--> in FP32 for a model with 321,472 parameters. INT8 differs by up to <!--claim runtime.parity.int8-->0.35<!--/claim--> and misses the gate of 1e-3; an independent implementation of the same quantization shows that this is the approximation and not an error. The old thread pool could run a row twice or not at all. INT8 mode used more memory than FP32, because both copies of the weights stayed in memory.
-- **Open:** The released 35M and 46M weights are on Drive and were not measured.
+- **Result:** The old runtime ignored the image encoder; differences exceeded 13 for small trained models. After the repair the largest difference is <!--claim runtime.parity.fp32-->1.1e-5<!--/claim--> in FP32 for a model with 321,472 parameters. INT8 differs by up to <!--claim runtime.parity.int8-->0.35<!--/claim--> and misses the gate of 1e-3; an independent implementation of the same quantization shows that this is the approximation and not an error. The old thread pool could run a row twice or not at all. INT8 mode used more memory than FP32, because both copies of the weights stayed in memory.
+- **Open:** The released 35M and 46M weights are on Drive and were not measured. The structure-level search of entry 028 does not exist in the runtime.
 - **Decision:** All speed factors are withdrawn. New ones are published only from a single session on an idle machine.
 
 ### Entry 024: Leakage and unidentifiable labels in the training data
@@ -209,7 +210,7 @@ Marked numbers in the new entries come from the ledger `benchmarks/claims.json`.
 ### Entry 025: First held-out evaluation, with a small model
 - **Date:** 2026-12-26
 - **Question:** With clean data and a clean split, what does the network recover, and what do methods without a network recover?
-- **Method:** A model with <!--claim cpu_model.parameters-->672,576<!--/claim--> parameters, 3,000 steps on a CPU, evaluated beside a constant guess, the nearest training record and sparse regression. "Recovered" means the right structure and, after refitting constants to the input, R^2 of at least 0.999 against the true law.
+- **Method:** A model with <!--claim cpu_model.parameters-->672,576<!--/claim--> parameters, 3,000 steps on a CPU, evaluated beside a constant guess, the nearest training record and sparse regression. "Recovered" means the right structure and, after refitting constants to the input, R^2 of at least 0.999 against the true law (for curves, a distance of at most 1e-3). Sparse regression, a method without a network, fits a library of candidate terms and keeps few of them.
 - **Result** (the run that the reproduction script repeats):
 
 | Records | Network | Nearest training record | Sparse regression, physics only |
@@ -218,19 +219,19 @@ Marked numbers in the new entries come from the ledger `benchmarks/claims.json`.
 | Withheld structures | <!--claim cpu_model.unseen_skeleton.model.recovered-->0/200<!--/claim--> | <!--claim cpu_model.unseen_skeleton.nearest_neighbour.recovered-->0/200<!--/claim--> | <!--claim cpu_model.unseen_skeleton.sparse_regression.recovered-->52/80<!--/claim--> |
 | Withheld families | <!--claim cpu_model.unseen_family.model.recovered-->0/160<!--/claim--> | <!--claim cpu_model.unseen_family.nearest_neighbour.recovered-->0/160<!--/claim--> | <!--claim cpu_model.unseen_family.sparse_regression.recovered-->72/80<!--/claim--> |
 
-- **Reading:** No exact match on new constants (<!--claim cpu_model.unseen_constants.model.exact-->0/600<!--/claim-->). The network did not write a withheld structure. It also failed on two of the simplest laws: <!--claim cpu_model.unseen_constants.model.phys_heat-->0 of 40<!--/claim--> heat and <!--claim cpu_model.unseen_constants.model.phys_wave-->2 of 40<!--/claim--> wave records, although these structures are in the training data. The library of the sparse regression contains every term of the generator, which favours it.
+- **Reading:** The network has no exact match on new constants (<!--claim cpu_model.unseen_constants.model.exact-->0/600<!--/claim-->); sparse regression has <!--claim cpu_model.unseen_constants.sparse_regression.exact-->55/480<!--/claim-->. The network did not write a withheld structure. It also failed on two of the simplest laws: <!--claim cpu_model.unseen_constants.model.phys_heat-->0 of 40<!--/claim--> heat and <!--claim cpu_model.unseen_constants.model.phys_wave-->2 of 40<!--/claim--> wave records, although these structures are in the training data. The library of the sparse regression contains every term of the generator, which favours it.
 - **Decision:** Find out why heat and wave fail before training anything larger (entry 028).
 
 ### Entry 026: Checks that did not check
 - **Date:** 2026-12-26
 - **Question:** Would the project's own checks have found these faults?
-- **Result:** No. The reproduction script compared no value. Two benchmark programs returned success with nothing recovered. One published size could not be reproduced even with the original code. The Studio page never called its server, whose enclosure for one test expression was too narrow by a factor of 10,000. The archive contained a program that worked only on the machine that built it.
+- **Result:** No. The reproduction script compared no value. Two benchmark programs returned success with nothing recovered. The published size of one export could not be reproduced even with the original code. The Studio page never called its server, whose enclosure for one test expression was too narrow by a factor of 10,000. The archive contained a program that worked only on the machine that built it.
 - **Decision:** Comparison of regenerated with published values in CI; a Lean gate that is itself tested with 13 injected defects; a smoke test of the archive with the source tree hidden. The job that compares published values fails until the results are published again. This is intended.
 
 ### Entry 027: Integration of the repairs
 - **Date:** 2026-12-27
 - **Question:** Do the components agree with each other after eight separate repairs?
-- **Result:** The Rust and C++ evaluators give the same bits for values and derivatives on 20,000 random expressions at 6 points each (`engines/cartesian-cli/tests/parity.rs`), if both use the same math library and no fused multiply-add. Christoffel symbols of metrics compiled by Abscissa and evaluated by Spissitude agree with closed forms within 6.1e-13 (`spacetime_tapes.rs`). Lyapunov, precession and deflection fields in the result files now state what they measure.
+- **Result:** The Rust and C++ evaluators give the same bits for values and derivatives on 20,000 random expressions at 6 points each (`engines/cartesian-cli/tests/parity.rs`), if both use the same math library and no fused multiply-add. Christoffel symbols of metrics compiled by Abscissa and evaluated by Spissitude agree with closed forms within 6.0e-13, relative to a floor of 1e-3 of the largest symbol (`spacetime_tapes.rs`). Lyapunov, precession and deflection fields in the result files now state what they measure.
 - **Decision:** Published numbers move into a ledger with a caveat for each (`benchmarks/claims.json`). A text that quotes a marked number wrongly fails a check. Publication records commit, compiler, processor and load, and is refused on a busy machine.
 
 ### Entry 028: The decoding fault behind the heat and wave failures
@@ -248,7 +249,7 @@ Marked numbers in the new entries come from the ledger `benchmarks/claims.json`.
 - **Question:** After the repair the network beats sparse regression on new constants, 459 against 430 of 480 physics records. Is this evidence for the network?
 - **Objection:** The network has seen only 11 physical structures. Sparse regression considers many more. A fair opponent knows the same 11.
 - **Method:** A baseline that fits each of the 11 structures of the training set to the input and chooses with the same criterion, without a network. Its penalty is tuned on validation records.
-- **Result:** The closed list recovers 461 of 480, the network 459. They differ on 4 records (exact McNemar test, p = 0.63). On heat and wave the closed list recovers 40 of 40 each. At 1% noise both recover all 120 physics records.
+- **Result:** The closed list recovers 461 of 480, the network 459. They differ on 4 records (exact McNemar test, p = 0.63). On heat and wave the closed list recovers 40 of 40 each. At 1% noise both recover all 120 physics records. In the two runs of entry 030, whose training set has 38 structures, the network recovers 511 and 514 of 560 and the closed list 507 (p = 0.67 and 0.36). The network is better there on the named systems (459 and 458 against 438 of 480) and worse on the composite laws (52 and 56 against 69 of 80).
 - **Conclusion:** On known physical structures the network adds nothing measurable. The first conclusion of this workstream, that the network now beats regression, was withdrawn before publication.
 - **Decision:** No comparison with regression on known structures is quoted without the closed list beside it. Notebook 10 has a gate for it (G6), fixed before training. The baseline was added after the network's test scores were known; this is disclosed.
 
@@ -256,7 +257,7 @@ Marked numbers in the new entries come from the ledger `benchmarks/claims.json`.
 - **Date:** 2026-12-27
 - **Question:** Does training on random combinations of terms teach the network to compose new laws?
 - **Method:** 8,000 additional records of composite laws; the same small model; the training was repeated once.
-- **Result:** As first hypothesis the network wrote a withheld structure for 17 of 800 records in four runs, all of them derivatives of functions and none a physical law. If the terms that it proposes are recombined by regression, 48 and 60 of 80 withheld physical records are recovered in the two composite runs, against 54 for regression without a network. The two runs differ by 12 records although only the order of random numbers changed. With rules tuned on their own validation records, both runs reach 64 of 80 (p = 0.002 and 0.006). This comparison is exploratory, and the whole gain comes from one law, the pendulum with a spring.
+- **Result:** In four runs (two seeds of the small model and two trainings with composite laws) the first hypothesis of the network recovered 17 of 800 records with a withheld structure, all of them derivatives of functions and none a physical law. If the terms that it proposes are recombined by regression, 27 and 28 of 80 withheld physical records are recovered in the two seeds of the small model and 48 and 60 in the two composite runs, against 54 for regression without a network. No run is better than regression beyond chance (p = 0.26 for 60 against 54). The two runs differ by 12 records although only the order of random numbers changed. With rules tuned on their own validation records, both runs reach 64 of 80 (p = 0.002 and 0.006). This comparison is exploratory, because the test records had been scored before with other rules, and the whole gain comes from one law, the pendulum with a spring (24 against 14 of 40). For withheld families every method that uses the network recovers 0 of 160 records; regression recovers 75 of the 80 physical ones.
 - **Decision:** No claim of structural generalization. Single runs are not compared when they differ by amounts of this size. The next test is notebook 10, with a gate against all combinations of the training terms (G7).
 
 ### Entry 031: The published evaluation of the 46M model beside baselines
@@ -281,7 +282,7 @@ Marked numbers in the new entries come from the ledger `benchmarks/claims.json`.
 - **New question, fixed in advance:** With the same actions, search and number of steps, does a small network trained from random weights prove more theorems, about functions that it has never seen, than guidance without a network?
 - **Domain:** Equations, some with one Boolean side condition, about structurally recursive first-order functions on natural numbers, Booleans, lists of natural numbers and binary trees. This is not competition mathematics and not general Lean proving.
 - **Design:** The search runs in Python. A theorem counts only after Lean has accepted a complete script, and all counted proofs are replayed in the kernel at the end. Training and test theories share no function, neither as text nor as behaviour. Gates G0 to G6 are listed in [ROADMAP.md](../ROADMAP.md).
-- **Pilot, validation data only:** With the statement size first specified, the best simple heuristic solved 81% of 200 validation theorems, above the limit of 80% that leaves room for a difference. With larger statements it solves 70%. No test theorem was searched. From the pilot, an advantage of the network over the best heuristic at 256 steps is unlikely to be detectable even with good guidance. The gates were not changed for this reason. (`research-ai/cartesian_ai/prover/DEVIATIONS.md`)
+- **Pilot, validation data only:** With the statement size first specified, the best simple heuristic solved 81% of 200 validation theorems, above the limit of 80% that leaves room for a difference. With larger statements it solves 70%. No test theorem was searched. From the pilot, an advantage of the network over the best heuristic at 256 steps is unlikely to be detectable even with good guidance. The gates were not changed for this reason. Lean's own automation, induction followed by `grind` with a limit of 4 seconds, solves 59 of 100 pilot theorems. (`research-ai/cartesian_ai/prover/DEVIATIONS.md`)
 - **Result:** PENDING-PROVER-RESULT
 
 ### Entry 033: Related work and bibliography
@@ -289,11 +290,11 @@ Marked numbers in the new entries come from the ledger `benchmarks/claims.json`.
 - **Question:** Which ideas does the project share with earlier work, and are the references right?
 - **Result:** Five entries of the bibliography named real papers with wrong authors or titles. Search with an e-graph whose result Lean checks is established, as are e-graphs combined with interval analysis, tapes shortened per region, validity by constrained decoding, and editing a program by dragging its output. The paper had contrasted itself with only a part of this work.
 - **Limit:** Publisher and preprint sites were not reachable during this check, so most fields were confirmed from search results and not from the papers.
-- **Decision:** No claim to be the first. Every reference is compared with its original before submission.
+- **Decision:** No claim to be the first. The bibliography was extended to 79 entries. Every reference has to be compared with its original before submission.
 
 ### Entry 034: State at the end of 27 December and open questions
 - **Date:** 2026-12-27
-- **Done:** all reproduced findings except the open items in [ROADMAP.md](../ROADMAP.md) are repaired and tested; a complete regeneration with the present code gives a value for every entry of the ledger.
+- **Done:** all reproduced findings except the open items in [ROADMAP.md](../ROADMAP.md) are repaired and tested; a complete regeneration with the present code gives a value for every entry of the ledger. The four checkpoints and the released weights were found in the Drive vault, by name and size.
 - **Not done:** the publication of these results from an idle machine; the first run of the new CI workflow on GitHub; held-out scores of the released models; the training on identifiable data; the prover experiment.
 - **Open questions:**
   1. Does a model with 46M parameters, trained on identifiable data, do better than the closed list (G6) and better than all combinations of the training terms (G7)?
@@ -349,7 +350,7 @@ Record of 25 December 2026, not the present state. Present values are in the led
 
 ## 4. Registry of the Drive vault
 
-Recorded on 25 December 2026 from the uploads of the development. The contents were not checked again during the review. [DRIVE_VAULT.md](DRIVE_VAULT.md) says what the present code expects.
+Recorded on 25 December 2026 from the uploads of the development. On 27 December the folders, checkpoints and `.ctsn` files were found under these identifiers; checksums were not compared, and the content of the corpora was not listed. Sizes given as MB in this section are MiB. Words such as "verified samples" are those of the original record. [DRIVE_VAULT.md](DRIVE_VAULT.md) says what the present code expects.
 
 - **Vault Root:** `MyDrive/Cartesian/` (`1ZOnzgUAOw-AEErVlasBLVEhR6a5zNPS-`)
 - **Notebooks (`1bP4v6vEyaiTJV_MpHWazED-rxAP5zcHp`):**
