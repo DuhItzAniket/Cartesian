@@ -297,6 +297,24 @@ class RefusedInputTest(unittest.TestCase):
             ],
         )
 
+    def test_a_step_assumes_open_subgoals_only(self):
+        """A subgoal that the engine reports as closed is proved in the audited step, not assumed."""
+        term = golden.term
+        g = Goal((("v0", "N"),), (), (), term("f0 v0 Z"), term("v0"))
+        after = Goal(g.vars, (), (), term("v0"), term("v0"))
+        rw = Action("rw", src="lem1", args=(term("v0"),))
+        first = {}
+        for closer in ("rfl", None):
+            lines = render_step(g, rw, engine.Outcome((after,), (closer,)), theory_with()).splitlines()
+            first[closer] = lines[0]
+            self.assertEqual(lines[-1].strip(), "exact rfl" if closer else "exact s1 v0")
+        self.assertEqual(first["rfl"], "theorem T0.s0_1 : ∀ (v0 : Nat), (f0 v0 (0 : Nat)) = v0 := by")
+        self.assertEqual(
+            first[None], "theorem T0.s0_1 : ∀ (v0 : Nat), (∀ (v0 : Nat), v0 = v0) → (f0 v0 (0 : Nat)) = v0 := by"
+        )
+        with self.assertRaises(RenderError):
+            render_step(g, rw, engine.Outcome((g,), ("rfl",)), theory_with())
+
     def test_proof_of_another_statement(self):
         theory, trees = golden.golden_theory()
         with self.assertRaises(RenderError):
