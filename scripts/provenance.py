@@ -14,7 +14,8 @@ the tree has uncommitted changes: such a run may be used for testing, but not fo
 
 `publish` is called after compare_results.py --update.  It writes PROVENANCE.json next to the published files:
 the same record, with the SHA-256 of every published file that the run replaced, the sections of these files
-that it did not write, and the list of files that come from elsewhere.  Files written by an earlier recorded
+that it did not write, and the list of files that come from elsewhere.  It fails if a published section is
+not exactly what the run wrote, because the record would then be false.  Files written by an earlier recorded
 run, for instance one with --with-models, keep a short record of that run under "files_from_earlier_runs".
 """
 
@@ -171,6 +172,9 @@ def publish(args: argparse.Namespace) -> int:
     for source in compare_results.SOURCES:
         if (args.generated / source.generated).is_file():
             path = args.published / source.published
+            if not compare_results.is_published(source, args.generated, args.published):
+                print(f"FAIL: {source.published} does not hold the values of {source.generated}; nothing recorded", file=sys.stderr)
+                return 1
             entry = files.setdefault(source.published, {"sha256": hashlib.sha256(path.read_bytes()).hexdigest(), "written_by": []})
             entry["written_by"].append(source.id)
             entry.setdefault("sections_not_from_this_run", [])

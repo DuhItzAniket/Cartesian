@@ -126,6 +126,21 @@ class CompareResults(unittest.TestCase):
         self.assertEqual((published / "wave10_physics_geometry_bench.json").read_bytes(),
                          (RESULTS / "wave10_physics_geometry_bench.json").read_bytes())
 
+    def test_update_also_replaces_times_and_fields_that_are_not_compared(self):
+        """Otherwise PROVENANCE.json would attribute old values to the new run."""
+        self.data["wave10"]["polytope4d_ana_kata"]["five_slices_total_us"] = 123.0
+        score = {"count": 5}
+        self.data["cpu-model"] = {"results": {"t": {"model": score}}, "n": 1}
+        (self.published / "implicate_cpu_small_eval.json").write_text(json.dumps({"results": {"t": {"model": {"count": 4}}}, "n": 1}))
+        code, out = self.run_compare("wave10", "cpu-model")
+        self.assertEqual(code, 0, out)  # nothing that is compared differs
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(cr.main(["--generated", str(self.dir), "--published", str(self.published), "--only", "wave10", "cpu-model", "--update"]), 0)
+        for name in ("wave10", "cpu-model"):
+            source = next(s for s in cr.SOURCES if s.id == name)
+            self.assertEqual(json.loads((self.published / source.published).read_text()), self.data[name])
+            self.assertTrue(cr.is_published(source, self.dir, self.published))
+
     def test_a_result_that_is_not_published_yet_fails_until_update(self):
         (self.published / "certificate_fuzz.json").unlink()
         code, out = self.run_compare("certificate-fuzz")

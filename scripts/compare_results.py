@@ -17,8 +17,9 @@ A field that is missing on either side is an error, so that a published number c
 that produced it.  NOT_REPRODUCED lists the published values that are not regenerated, with the reason.
 Files that need PyTorch (group "models") are compared if they were generated, and required with --with-models.
 
---update replaces the published values by the regenerated ones after listing the differences.  Use it when
-a change of the code is meant to change a result, and update the text that quotes the numbers as well.
+--update replaces the published values by the regenerated ones after listing the differences.  This includes
+times and other fields that are not compared, so that a published file never mixes two runs.  Use it when a
+change of the code is meant to change a result, and update the text that quotes the numbers as well.
 """
 
 from __future__ import annotations
@@ -188,15 +189,30 @@ def compare(source: Source, generated_dir: Path, published_dir: Path, rtol: floa
     return agreed, failures
 
 
-def update(source: Source, generated_dir: Path, published_dir: Path) -> None:
-    """Write the regenerated section into the published file, keeping sections this program does not write."""
+def is_published(source: Source, generated_dir: Path, published_dir: Path) -> bool:
+    """Whether the published section holds exactly the regenerated values, including those not compared."""
+    if not (published_dir / source.published).is_file():
+        return False
+    published = descend(json.loads((published_dir / source.published).read_text(encoding="utf-8")), source.published_path)
+    generated = descend(json.loads((generated_dir / source.generated).read_text(encoding="utf-8")), source.generated_path)
+    # As text, because a value of nan is not equal to itself.
+    return json.dumps({k: v for k, v in published.items() if k not in source.not_generated}, sort_keys=True) == json.dumps(generated, sort_keys=True)
+
+
+def update(source: Source, generated_dir: Path, published_dir: Path) -> bool:
+    """Write the regenerated section into the published file, keeping sections this program does not write.
+
+    Returns whether the file was changed.
+    """
+    if is_published(source, generated_dir, published_dir):
+        return False
     target = published_dir / source.published
     raw = (generated_dir / source.generated).read_text(encoding="utf-8")
     generated = descend(json.loads(raw), source.generated_path)
     if not source.published_path and not source.generated_path and not source.not_generated:
         # Files written on one line are laid out so that a later difference can be read.
         target.write_text(raw if raw.count("\n") > 5 else json.dumps(generated, indent=1) + "\n", encoding="utf-8")
-        return
+        return True
     whole = json.loads(target.read_text(encoding="utf-8"))
     section = descend(whole, source.published_path)
     kept = {k: section[k] for k in source.not_generated if k in section}
@@ -204,6 +220,7 @@ def update(source: Source, generated_dir: Path, published_dir: Path) -> None:
     section.update(generated)
     section.update(kept)
     target.write_text(json.dumps(whole, indent=2) + "\n", encoding="utf-8")
+    return True
 
 
 def main(argv: Any = None) -> int:
@@ -232,10 +249,10 @@ def main(argv: Any = None) -> int:
             print(f"        ... and {len(failures) - args.max_lines} more")
         if failures:
             failed.append(source.id)
-            if args.update and (args.generated / source.generated).is_file():
-                update(source, args.generated, args.published)
+        if args.update and (args.generated / source.generated).is_file():
+            if update(source, args.generated, args.published):
                 print(f"        updated {args.published / source.published}")
-                failed.pop()
+            failed = [f for f in failed if f != source.id]
     if not args.only:
         print("Not reproduced here:")
         for name, section, why in NOT_REPRODUCED:
