@@ -237,6 +237,14 @@ class GateTest(unittest.TestCase):
             without = report([r for r in rows() if r["method"] != method])
             self.assertEqual({g for g, ok in passed(without).items() if not ok}, gates)
 
+    def test_a_method_that_was_run_on_part_of_the_tier_fails_its_gate(self):
+        """A difference on the easy half would otherwise pass for the whole tier."""
+        half = {t.id for theory in tiers()["C_defs"][: THEORIES // 2] for t in theory.theorems}
+        for method, gates in (("bfs", {"G3a", "G3b"}), ("linear", {"G5"})):
+            part = report([r for r in rows() if r["method"] != method or r["setting"] == "4s" or r["theorem"] in half])
+            self.assertGreater(part["comparisons"]["C_defs"]["256"][method]["low"], 0)
+            self.assertEqual({g for g, ok in passed(part).items() if not ok}, gates)
+
     def test_partial_results_name_the_failure_first(self):
         early = {m: (0.3, SOLVED_AT["neural"][1]) for m in stats.G3_BASELINES}
         text = claim(report(rows({**early, "linear": SOLVED_AT["neural"]}, {"freq_size": 0.9})))

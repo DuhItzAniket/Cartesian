@@ -118,10 +118,17 @@ def mcnemar(a: Sequence[bool], b: Sequence[bool]) -> dict[str, float]:
 # Gates
 
 
-def _lower_bounds(report: Mapping[str, Any], budget: str, baselines: Sequence[str]) -> dict[str, float | None]:
-    """Lower bound of `neural - b` on the primary tier for each baseline, None where it was not measured."""
+def _lower_bounds(
+    report: Mapping[str, Any], budget: str, baselines: Sequence[str], level: float
+) -> dict[str, float | None]:
+    """Lower bound of `neural - b` on the primary tier for each baseline.
+
+    None where it was not measured, or not for the same theorems as the rate of the network, or with another level.
+    """
     table = report.get("comparisons", {}).get(PRIMARY_TIER, {}).get(budget, {})
-    return {b: table[b]["low"] if b in table else None for b in baselines}
+    n = report.get("rates", {}).get(PRIMARY_TIER, {}).get(budget, {}).get("neural", {}).get("n")
+    whole = {b: e for b, e in table.items() if e["theorems"] == n and e["level"] == level}
+    return {b: whole[b]["low"] if b in whole else None for b in baselines}
 
 
 def gates(report: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
@@ -141,14 +148,14 @@ def gates(report: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
     )
     passed["G1"] = bool(leaks) and not any(leaks.values())
     passed["G2"] = bool(head) and 0.05 <= head["uniform"] <= 0.60 and head["freq_size"] <= 0.80
-    for gate, budget, baselines in (
-        ("G3a", "64", G3_BASELINES),
-        ("G3b", "256", G3_BASELINES),
-        ("G4", "256", ("neural_goal_blind",)),
-        ("G5", "256", ("linear",)),
-        ("G6", "4s", ("freq_size",)),
+    for gate, budget, baselines, level in (
+        ("G3a", "64", G3_BASELINES, PRIMARY_LEVEL),
+        ("G3b", "256", G3_BASELINES, PRIMARY_LEVEL),
+        ("G4", "256", ("neural_goal_blind",), LEVEL),
+        ("G5", "256", ("linear",), LEVEL),
+        ("G6", "4s", ("freq_size",), LEVEL),
     ):
-        bounds = _lower_bounds(report, budget, baselines)
+        bounds = _lower_bounds(report, budget, baselines, level)
         measured[gate] = {"lower_bounds": bounds}
         passed[gate] = all(low is not None and low > 0 for low in bounds.values())
     return {
