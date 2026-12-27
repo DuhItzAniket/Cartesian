@@ -43,7 +43,11 @@ MAX_VALUE = 200  # tokens of a value
 
 @dataclass(frozen=True)
 class GenConfig:
-    """Sizes and probabilities of the generator. The defaults are those of the specification."""
+    """Sizes and probabilities of the generator.
+
+    The defaults are those of the specification except `term_size` and `max_terms`, which it sets to 7 and 3,000. With
+    those the validation theorems were too easy for gate G2 (DEVIATIONS.md, D9).
+    """
 
     min_funs: int = 2
     max_funs: int = 5
@@ -53,8 +57,8 @@ class GenConfig:
     arity_weights: tuple = ((1, 30), (2, 50), (3, 20))
     scheme_weights: tuple = (("single", 50), ("accumulator", 25), ("simultaneous", 25))
     body_nodes: int = 6
-    term_size: int = 7
-    max_terms: int = 3000
+    term_size: int = 9
+    max_terms: int = 6000
     max_vars: int = 3
     enum_envs: int = 24
     test_envs: int = 200
@@ -614,6 +618,12 @@ def is_instance(t: Theorem, general: Theorem) -> bool:
     return False
 
 
+def _side_heads(t: Theorem) -> tuple[str, str]:
+    """Heads of both sides in sorted order, "" for a variable."""
+    a, b = ("" if is_variable(side) else side[0] for side in (t.lhs, t.rhs))
+    return (a, b) if a <= b else (b, a)
+
+
 def is_trivial(t: Theorem, rules: Sequence[Rule]) -> bool:
     """Whether the closers prove the theorem at once or after `norm`. Instances of lemmas are tested separately."""
     goal, closer = initial_goal(t)
@@ -644,16 +654,23 @@ def explore(theory: Theory, rng: random.Random, cfg: GenConfig) -> tuple[list[Th
 
     funs = compile_funs(theory.funs)
     kept: list[Theorem] = []
+    # Matching keeps the head of a side unless the side is a variable, so few earlier conjectures can be more general.
+    by_heads: dict[tuple[str, str], list[Theorem]] = {}
     refuted: list[Refuted] = []
     for hyp, a, b in (*plain, *conditional):
         t = make_theorem(theory.id, len(kept) + 1, hyp, a, b, types)
-        if not t.vars or is_trivial(t, enum.rules) or any(is_instance(t, old) for old in kept):
+        if not t.vars or is_trivial(t, enum.rules):
+            continue
+        heads = _side_heads(t)
+        general = (old for key in {heads, ("", heads[0]), ("", heads[1])} for old in by_heads.get(key, ()))
+        if any(is_instance(t, old) for old in general):
             continue
         env, tested = refute(t, funs, cfg.test_envs)
         if env is not None:
             refuted.append(Refuted(t, env))
         elif tested >= (cfg.test_envs // 2 if hyp is None else cfg.test_envs // 8):
             kept.append(t)
+            by_heads.setdefault(heads, []).append(t)
     return kept, refuted
 
 

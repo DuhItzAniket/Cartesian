@@ -70,7 +70,7 @@ Observed:
 
 Change: the server tries each argument once per theory, on the goal `True`, and passes on those that the tactic accepts; `sel_1` and `sel_2` go to `simp` and `simp_all` only; equations go to `grind` as `= f0_1`. The call is `decide +revert`. The scripts start with `set_option linter.all false in`. The preparation of a theory does not count against the time limit of a method.
 
-### D5. A search that runs out of actions reopens those blocked by a cycle (section 9)
+### D6. A search that runs out of actions reopens those blocked by a cycle (section 9)
 
 Specified: a kid whose key is an ancestor makes the action dead, and a kid with a known key is shared.
 
@@ -78,7 +78,7 @@ Observed: together these lose proofs. If the root needs K and X, and X was first
 
 Change: when the root has no action left, blocked actions are linked again with a separate copy of the goal, unless every path from the root to the action contains that goal. This costs no call and does not touch searches that never run out. In 4,000 toy graphs no provable root is missed.
 
-### D6. Few training states that one `norm` proves (section 8)
+### D7. Few training states that one `norm` proves (section 8)
 
 Specified: labels from every solved goal, at most 40 per theorem.
 
@@ -86,7 +86,7 @@ Observed: the search closes many small side goals. In a corpus of 108 training t
 
 Change: at most 4 of these states per theorem (`CorpusConfig.easy_states`); the goal of the theorem itself is always kept. On 100 validation theorems the share solved within 64 calls moved from 0.63 to 0.62 for `freq` and from 0.67 to 0.68 for `linear`; at 256 calls both stayed at 0.74. The baselines are therefore not weakened by more than the noise of the sample.
 
-### D7. Rate of side conditions (section 2)
+### D8. Rate of side conditions (section 2)
 
 Specified: 15% of conjectures have a side condition.
 
@@ -94,15 +94,35 @@ Observed: 3.9% of the chosen conjectures had one, and none of 100 validation the
 
 Change: (a) the body of a Bool function may use `cond` on its own recursive call, without which `even` and similar functions could not occur; Bool functions rose from 11% to 16% of all functions. The specified 20% is not reached, because candidates of this type are rejected more often. (b) A theory that has conditional conjectures offers them at the rate that makes 15% of all items conditional. Result: 58 of 414 training theorems (14%) and 13 of 100 validation theorems.
 
-### D8. The remedy for missing headroom is not the term size (section 10, gate G2)
+(c) The rate is computed for each side of the split from its own theories. With the rate of the training side, only 8 of 200 validation theorems of the first pilot corpus of step 5 had a side condition, because Bool functions are not equally frequent on all sides. With its own rate, validation had 25 of 200 in the second pilot, and training 158 of 1,003.
 
-Specified: if `uniform` or `freq_size` solves too much of the validation set, adjust the term sizes.
+### D9. Statements of up to 9 nodes a side (sections 2 and 10, gate G2)
 
-Observed: `uniform` solves 0.56 and `freq_size` 0.78 to 0.80 at 256 calls, for limits of 0.60 and 0.80. The gate holds with almost no margin. The share solved does not depend on the size of the statement: `linear` solves 27 of 34 theorems below 10 tokens and 54 of 66 of the others. One induction or case split followed by `norm` proves 69 of 194 validation theorems. On the remaining 125, `uniform` solves 0.25, `freq_size` 0.64 and `linear` 0.65.
+Specified: terms of size up to 7 and at most 3,000 terms per theory; `uniform` may solve at most 0.60 and `freq_size` at most 0.80 of the validation theorems at 256 calls, otherwise the term sizes are adjusted.
 
-Change: none by default. `CorpusConfig.skip_one_step` leaves such theorems out of the evaluation tiers. The test applies to no particular policy. Training theorems and lemmas are not affected. It has to be decided before the tiers are frozen, and a report must say which setting was used.
+Observed: with these sizes the gate fails. In the first pilot corpus (400 training theories, 200 validation theorems) `uniform` solved 0.54 to 0.55 and `freq_size` 0.79 to 0.81 depending on alpha, with 0.81 for the best alpha, which is the one that tuning selects.
 
-### D9. The reversed oracle on short proofs (section 11)
+Settings were compared on separately drawn theories of the validation side, without lemmas and without Lean, and with the frequencies of the first pilot corpus. One seed each, the same for all rows of a block; the standard error of a rate is 0.02 to 0.04.
+
+| Theorems | Setting | `uniform` | `freq_size`, alpha 0.4 | one induction and `norm` suffice |
+|---|---|---|---|---|
+| 300 | size 7, 3,000 terms (specified) | 0.560 | 0.793 | 0.35 |
+| 300 | size 8, 3,000 terms | 0.563 | 0.803 | 0.34 |
+| 300 | size 8, 6,000 terms | 0.567 | 0.793 | 0.34 |
+| 300 | size 9, 3,000 terms | 0.550 | 0.797 | 0.32 |
+| 300 | **size 9, 6,000 terms** | 0.487 | 0.733 | 0.31 |
+| 160 | size 7, 3,000 terms (specified) | 0.581 | 0.775 | 0.34 |
+| 160 | size 9, 12,000 terms | 0.469 | 0.719 | 0.26 |
+| 160 | bodies of 8 nodes | 0.556 | 0.806 | 0.38 |
+| 160 | bodies of 10 nodes | 0.594 | 0.787 | 0.40 |
+
+Larger bodies do not help. A larger statement size helps only together with a higher limit on the number of terms, which otherwise ends the enumeration before the larger sizes. 12,000 terms cost 1.2 s of CPU per training theory, 6,000 cost 0.5 s, and 0.34 s after `explore` compares a conjecture only with those that have the same heads.
+
+Change: `term_size` is 9 and `max_terms` 6,000, for training and evaluation alike. In the second pilot corpus, with another seed, `uniform` solves 0.51 to 0.52 and `freq_size` 0.68 to 0.70 of 200 validation theorems. The gate holds. No test tier was evaluated.
+
+`CorpusConfig.skip_one_step`, which leaves theorems that one induction or case split and `norm` prove out of the evaluation tiers, stays off. It removes what `ind_grind` can do: in the second pilot `ind_grind` solves 38 of 39 theorems of this kind and 21 of 61 of the others. Switching it on would favour every search method over Lean automation.
+
+### D10. The reversed oracle on short proofs (section 11)
 
 Specified: with the ranking of the oracle reversed, every theorem needs more calls.
 
@@ -126,13 +146,6 @@ These fix the interfaces and do not change the method.
 - **External checkers.** `lake check` accepts an export file without declarations, so the names in the file are compared with the request first. If they are not all there, the result is "not run".
 - **`ProofAudit.lean`** exempts `T.ctorIdx` and `T.ctorIdx._impl` from the ban on replaced code: Lean generates this pair for every inductive type, here for `Tree`.
 - **TIP port.** Overlapping equations of the source are split, so that each holds without a side condition. The text comes from commit bace5b2f of `tip-org/benchmarks`, fetched over the web. A comparison outside the repository interpreted the original SMT-LIB files and found the same values as the port for all 26 functions on 7,331 inputs, and all 70 statements true on both sides for 20,668 assignments of small values.
-
-## Spikes
-
-| Spike | Condition | Observed |
-|---|---|---|
-| S2 rendering | 30 golden proofs pass stock Lean | 32 of 32, with the templates of D1 to D3 |
-| S5 automation | `grind` stops within 1 s of its limit | 14 statements at limits of 0.5, 2 and 4 s: the methods with `grind` overran by at most 33 ms (load average 3) and the watchdog was not needed. `ind_grind` reached its limit in 6 of 42 calls, `grind` alone in none |
 - **Goals without a score** count with cost 0 in the choice of a path and are entered before their scored siblings. A path that reaches one scores it and executes its first action at once, as the specification says. Comparing costs again after each score was tried and solved less: with `size` 0.36 instead of 0.51 of 100 validation theorems at 64 calls, with `freq` 0.66 in both cases.
 - **Costs** are integers in units of 1/1000, so that sums are exact.
 - **Generalisation** covers the other variables of the target. A variable that occurs only in a hypothesis would be bound by a premise alone, and matching could not find it.
@@ -150,6 +163,32 @@ Shared machine with 4 cores and other jobs running; the load average stands besi
 | Spike | Limit | Measured |
 |---|---|---|
 | S1 engine | 0.6 ms per call | 0.18 to 0.25 ms wall for the symbolic policies, 0.47 ms for `linear`, load 8 to 9; 234 theorems, 256 calls, listing and scoring included |
+| S2 rendering | 30 golden proofs pass stock Lean | 32 of 32, with the templates of D1 to D3 |
 | S3 yield | 30% proved, 500 skeletons | 270 of 414 proved (65%), all accepted by Lean; 315 skeletons from 148 theories, so the 3,000 theories of the CPU profile are expected to exceed 500 |
+| S5 automation | `grind` stops within 1 s of its limit | 14 statements at limits of 0.5, 2 and 4 s: the methods with `grind` overran by at most 33 ms (load average 3) and the watchdog was not needed. `ind_grind` reached its limit in 6 of 42 calls, `grind` alone in none |
 
-CPU time per training theory: 0.15 s for functions and conjectures, 0.22 s for the teacher, 0.27 s for Lean. For 3,000 theories this projects to about 8 minutes on 4 idle cores. This is an estimate; no corpus of that size was built.
+CPU time per training theory: 0.15 s for functions and conjectures, 0.22 s for the teacher, 0.27 s for Lean. These values are for the generator before D9; see the next section for the present one.
+
+## Validation at step 5
+
+Two pilot corpora of 400 training theories, 100 validation theories and small evaluation tiers, built with 2 workers and with every proof checked by Lean. Seed 5 has the sizes of the specification, seed 6 those of D9.
+
+| | Seed 5 | Seed 6 |
+|---|---|---|
+| training theorems proved (S3, at least 30%) | 631 of 1,046 (60%) | 594 of 1,003 (59%) |
+| training skeletons (S3, at least 500) | 734 | 677 |
+| proofs refused by Lean, or refused theories | 0 | 0 |
+| leakage audit, all seven counts | 0 | 0 |
+| training states, of which solved | 11,577, 7,469 | 11,002, 6,946 |
+| validation, 256 calls: `uniform`, three seeds | 0.54, 0.55, 0.54 | 0.52, 0.52, 0.51 |
+| `bfs`, `size` (alpha 0.2), `freq` | 0.685, 0.675, 0.795 | 0.59, 0.61, 0.675 |
+| `freq_size`, best alpha (G2, at most 0.80) | 0.81 | 0.70 |
+| `linear`, best of three lambda | 0.82 | 0.72 |
+| `ind_grind`, 4 s | 32 of 68 | 59 of 100 |
+| build time, load average | 11 min 46 s, 7 to 9 | 10 min 39 s, 4 to 7 |
+
+- **`ind_grind`** stays far below the 90% at which the generator would have to change. In both samples it solved no theorem that all symbolic searches left open; together the searches solved 21 and 25 that it did not. It ran out of attempts before it ran out of time, except for 2 theorems. `grind` alone, without induction, solved 0 of 100.
+- **Ceiling.** In the second pilot 53 of 200 validation theorems stay open for all symbolic methods at 256 calls. `linear` solves 3 of them with 3,000 calls, and 1 is false on a larger environment. What the actions can reach is therefore not far above 0.75 for these methods, 0.05 above `freq_size` at 256 calls and 0.11 above it at 64 calls (0.64). Since section 10 expects to miss differences below about 9 points, G3b is unlikely to hold against `freq_size` even for good guidance, and G3a has little room. The gates are not changed for this reason.
+- **Rendering.** 7,474 steps from searches and random walks on training theories, with lemmas, hypotheses and induction hypotheses, were sent through `render_step` to the proof server: 0 refused. 3,476 come from an earlier corpus with the specified sizes (at least 202 of each kind), 3,998 from seed 6 (at least 255 of each kind).
+- **Final acceptance.** 73 distinct proofs of validation theorems of the earlier corpus and 39 of seed 6, from `size`, `bfs` and `ind_grind`, passed `check_proofs` with leanchecker and `ProofAudit.lean`; the external checkers accepted all 40 and 39 of the sample.
+- **Duration.** Functions and conjectures took 170 s and the teacher with Lean 234 s for 400 theories with 2 workers under load. Scaled linearly this is about 25 minutes for 3,000 theories with 4 workers, against 13 in the specification. It is an estimate for a loaded machine and has to be measured by `calibrate`.
