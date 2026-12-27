@@ -1,11 +1,11 @@
-//! End-to-End Polyglot Verification Driver for Project Cartesian:
-//!   Axis 1 (`Abscissa`, Rust)     -> Parse, E-Graph Simplify + Certificate, Euler-Lagrange, SSA Tape, WGSL
-//!   Axis 2 (`Ordinate`, Rust)     -> Certified 2D Interval Quadtree + Direct-Manipulation Jacobian Inversion
-//!   Axis 3 (`Applicate`, C++23)   -> Zero-copy C-ABI Yoshida-4 Symplectic Integration (100,000 steps)
-//!   Axis 4 (`Spissitude`, C++23)  -> 4D SO(4) Rotation & Minkowski Lorentz Boost Invariance
-//!   Axis 5 (`Axioma`, Lean 4)     -> Validation of Abscissa's rewrite certificate by the proved checker
+//! Command-line program of Project Cartesian; `USAGE` lists the subcommands.
 //!
-//! Subcommands: `eval`, `export-dataset`, `fuzz-certificates`, `compare-search`.
+//! Without arguments it runs one example through every engine and checks the results:
+//!   Abscissa (Rust)     parsing, simplification with a certificate, Euler-Lagrange equations, tapes
+//!   Ordinate (Rust)     interval plot of a curve without a sign change, curve fitting
+//!   Applicate (C++23)   100,000 Yoshida-4 steps on tapes compiled in Rust, read without a copy
+//!   Spissitude (C++23)  one rotation of four-space and one Lorentz boost
+//!   Axioma (Lean 4)     the certificate, checked by `axioma-check`
 
 mod bfs_baseline;
 mod compare;
@@ -22,6 +22,44 @@ use abscissa::{
 use ordinate::{
     SingularityKind, certified_plot_2d, complex_domain_plot, solve_direct_manipulation,
 };
+
+const USAGE: &str = "usage: cartesian-cli [COMMAND [ARGUMENTS]]
+
+Commands:
+  eval               value, derivative and enclosure of an expression in x, as JSON
+  export-dataset     generate training records
+  fuzz-certificates  check generated and altered certificates with the Lean checker
+  compare-search     compare the e-graph with a breadth-first search over whole expressions
+  help               this text; 'cartesian-cli COMMAND --help' describes a command
+
+Without a command, one example runs through all engines and the results are checked. This needs the
+Lean checker: run 'lake build' in engines/axioma first.";
+
+type Command = (&'static str, &'static str, fn(&[String]) -> i32);
+
+const COMMANDS: [Command; 4] = [
+    ("eval", eval::USAGE, eval::run),
+    ("export-dataset", export::USAGE, export::run),
+    ("fuzz-certificates", fuzz::USAGE, fuzz::run),
+    ("compare-search", compare::USAGE, compare::run),
+];
+
+/// Runs a subcommand and returns the exit status.
+fn dispatch(command: &str, args: &[String]) -> i32 {
+    if matches!(command, "help" | "--help" | "-h") {
+        println!("{USAGE}");
+        return 0;
+    }
+    let Some((_, usage, run)) = COMMANDS.iter().find(|(name, _, _)| *name == command) else {
+        eprintln!("cartesian-cli: unknown command '{command}'\n{USAGE}");
+        return 2;
+    };
+    if args.first().is_some_and(|a| a == "help") || args.iter().any(|a| a == "--help" || a == "-h") {
+        println!("{usage}");
+        return 0;
+    }
+    run(args)
+}
 
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
@@ -70,20 +108,7 @@ fn main() {
         std::process::exit(2)
     });
     if let Some((command, rest)) = cli_args.split_first() {
-        let code = match command.as_str() {
-            "eval" => eval::run(rest),
-            "export-dataset" => export::run(rest),
-            "fuzz-certificates" => fuzz::run(rest),
-            "compare-search" => compare::run(rest),
-            other => {
-                eprintln!(
-                    "unknown command '{}'; available: eval, export-dataset, fuzz-certificates, compare-search, or no argument for the verification run",
-                    other
-                );
-                2
-            }
-        };
-        std::process::exit(code);
+        std::process::exit(dispatch(command, rest));
     }
 
     println!("Cartesian polyglot verification driver (Rust / C++23 / Lean 4)");

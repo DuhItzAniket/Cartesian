@@ -539,7 +539,7 @@ pub fn fuzz(config: &FuzzConfig, checker: &AxiomaChecker) -> Result<FuzzReport, 
     }
 }
 
-const USAGE: &str = "usage: cartesian-cli fuzz-certificates [--count N] [--seed S] [--jobs J] [--json FILE]
+pub const USAGE: &str = "usage: cartesian-cli fuzz-certificates [--count N] [--seed S] [--jobs J] [--json FILE]
     [--one-process-each] [--integer-polynomials-only] [--no-structural-mutations]
 
 Defaults: 10000 certificates and as many mutants, all heads and constants, all mutations.
