@@ -1,5 +1,6 @@
 """Parsimony-aware selection, term recombination, composite laws and input ablations."""
 
+import dataclasses
 import json
 import math
 import random
@@ -15,7 +16,7 @@ from cartesian_ai import physics_data, reranking  # noqa: E402
 from cartesian_ai.canonical import record_canonical_form  # noqa: E402
 from cartesian_ai.data_factory import generate_explicit_1d_sample, parse_prefix_ids  # noqa: E402
 from cartesian_ai.identification import equation_structure  # noqa: E402
-from cartesian_ai.reranking import Hypothesis, SelectionRule, choose, criterion, describe, recombine  # noqa: E402
+from cartesian_ai.reranking import SelectionRule, SelectionRules, choose, criterion, describe, recombine  # noqa: E402
 from cartesian_ai.scoring import encode_expression, score_prediction  # noqa: E402
 from cartesian_ai.splits import TEST_SKELETON, SplitConfig, place_record  # noqa: E402
 from cartesian_ai.tokenizer import CartesianMathTokenizer  # noqa: E402
@@ -70,15 +71,16 @@ class SelectionTests(unittest.TestCase):
                 SelectionRule(**bad)
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "rule.json"
-            path.write_text(json.dumps({"rule": {"beam_size": 3, "kappa": 1.0, "lam": 0.5, "floor": 1e-9}}))
-            self.assertEqual(reranking.load_rule(path), SelectionRule(3, 1.0, 0.5))
+            rules = SelectionRules(SelectionRule(3, 1.0, 0.5), SelectionRule(3, 2.0), SelectionRule(3, 5.0, 0.0))
+            path.write_text(json.dumps({"rules": dataclasses.asdict(rules)}))
+            self.assertEqual(reranking.load_rules(path), rules)
 
     def test_select_rule_breaks_ties_towards_the_cheapest(self):
-        rec = physics_data.generate_physics_sample(0, random.Random(5), TOK, "heat")
-        hyps = [Hypothesis(rec["token_ids"], -0.1, 1e-5, 2)]
-        rule, grid = reranking.select_rule([(rec, hyps, [True])])
+        rule, grid = reranking.select_rule(lambda r: 1)
         self.assertEqual((rule.beam_size, rule.kappa, rule.lam), (min(reranking.GRID_BEAM), 1.0, 1.0))
-        self.assertEqual({g["recovered"] for g in grid}, {1})
+        self.assertEqual(len(grid), len(reranking.GRID_BEAM) * len(reranking.GRID_KAPPA) * len(reranking.GRID_LAMBDA))
+        rule, _ = reranking.select_rule(lambda r: 2 if (r.beam_size, r.kappa, r.lam) == (8, 5.0, 0.0) else 1)
+        self.assertEqual((rule.beam_size, rule.kappa, rule.lam), (8, 5.0, 0.0))
 
 
 class RecombinationTests(unittest.TestCase):
@@ -89,24 +91,24 @@ class RecombinationTests(unittest.TestCase):
         oscillator = encode_expression(physics_data._eq(ytt, physics_data._c(-1.0, y)), rec["task"], TOK)
         hyps = describe(rec, [(-0.1, wave), (-6.0, oscillator)], TOK)
         self.assertFalse(any(score_prediction(rec, h.ids, TOK)["skeleton_match"] for h in hyps))
-        s = score_prediction(rec, recombine(rec, hyps, TOK, SelectionRule()), TOK)
+        s = score_prediction(rec, recombine(rec, hyps, TOK, SelectionRules()), TOK)
         self.assertTrue(s["skeleton_match"] and s["recovered"], s)
 
     def test_a_spurious_term_is_removed(self):
         rec = physics_data.generate_physics_sample(0, random.Random(5), TOK, "heat", 0.01)
         hyps = describe(rec, [(-0.1, law("heat_decay", D=0.7, g=0.5))], TOK)
-        self.assertTrue(score_prediction(rec, recombine(rec, hyps, TOK, SelectionRule()), TOK)["recovered"])
+        self.assertTrue(score_prediction(rec, recombine(rec, hyps, TOK, SelectionRules()), TOK)["recovered"])
 
     def test_other_kinds_fall_back_to_the_choice(self):
         rec = generate_explicit_1d_sample(0, random.Random(8), TOK)
         hyps = describe(rec, [(-0.1, rec["token_ids"])], TOK)
-        self.assertEqual(recombine(rec, hyps, TOK, SelectionRule()), rec["token_ids"])
+        self.assertEqual(recombine(rec, hyps, TOK, SelectionRules()), rec["token_ids"])
 
     def test_library_search_uses_the_input_only(self):
         rec = physics_data.generate_physics_sample(0, random.Random(3), TOK, "burgers")
-        ids = reranking.sparse_regression_ic(rec, TOK, SelectionRule())
+        ids = reranking.sparse_regression_ic(rec, TOK, SelectionRules())
         blind = {**rec, "token_ids": law("heat", D=1.0), "coefficients": {}, "noise_level": 9.0}
-        self.assertEqual(ids, reranking.sparse_regression_ic(blind, TOK, SelectionRule()))
+        self.assertEqual(ids, reranking.sparse_regression_ic(blind, TOK, SelectionRules()))
         self.assertTrue(score_prediction(rec, ids, TOK)["skeleton_match"])
 
 
@@ -184,7 +186,11 @@ class ModelTests(unittest.TestCase):
             state, total = GrammarState(), 0.0
             for i, tok_id in enumerate(seq[2:], start=1):
                 mask = torch.tensor(TOK.valid_next_token_mask(state, remaining_budget=45 - (i - 1)))
-                total += float(torch.log_softmax(logits[i].masked_fill(~mask, float("-inf")), -1)[tok_id])
+                logp = torch.log_softmax(logits[i].masked_fill(~mask, float("-inf")), -1)
+                if state.float_phase:
+                    self.assertEqual(int(logp.argmax()), tok_id)  # digits are greedy and do not count
+                else:
+                    total += float(logp[tok_id])
                 state = TOK.step_grammar(state, tok_id)
             self.assertAlmostEqual(total, lp, places=3)
 

@@ -8,13 +8,15 @@ advection or damping term whose refitted coefficient is near zero):
      hypotheses differ in constants, which least squares refits anyway, not in structure.
   2. The rerankers compared only the misfit. A law that contains the true one never fits worse.
 
-`structure_beam` branches on structure tokens only, completes every number greedily and ranks by the
-sum of log-probabilities. `choose` then minimizes, over the hypotheses,
+`structure_beam` branches on structure tokens only and completes every number greedily. It ranks by the
+sum of the log-probabilities of the structure tokens. The digits do not count: the probabilities of all
+digits at a position sum to 1, so leaving them out scores the structure and not one choice of constants,
+and laws with many constants are not penalized for the network's uncertainty about their values. `choose` then minimizes, over the hypotheses,
 
     J = n ln(max(misfit, floor)) + kappa ln(n) k - 2 lam log p
 
 with n equations or points, k constants in the canonical skeleton, and p the probability of the
-sequence under the network. kappa = 1, lam = 0 is the Bayesian information criterion; kappa = lam = 1
+structure tokens under the network. kappa = 1, lam = 0 is the Bayesian information criterion; kappa = lam = 1
 adds the network as a prior. The residuals (8-bit raster, overlapping test functions, smooth noise) are
 correlated, so n overstates the evidence and kappa above 1 is reasonable. (beam, kappa, lam) are
 chosen on the validation tier only, by the `tune` command below.
@@ -28,7 +30,7 @@ Everything reads the model input only, never the true law.
 
     reranking.py --checkpoint best.pt --vault-root VAULT --out selection.json
 
-writes the chosen rule, the whole grid and the validation scores before and after. `evaluate.py
+writes the chosen rules, the whole grid and the validation scores before and after. `evaluate.py
 --selection selection.json` applies it to the test tiers.
 """
 
@@ -41,7 +43,7 @@ import sys
 from dataclasses import asdict, dataclass
 from itertools import combinations
 from pathlib import Path
-from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
 try:
     import torch
@@ -95,8 +97,17 @@ class SelectionRule:
             raise ValueError(f"invalid selection rule {self}")
 
 
+@dataclass(frozen=True)
+class SelectionRules:
+    """One rule per method. The baseline gets its own, so that it is not judged with constants tuned for the network."""
+
+    select: SelectionRule = SelectionRule()
+    recombine: SelectionRule = SelectionRule()
+    library: SelectionRule = SelectionRule(lam=0.0)
+
+
 # Chosen on the validation tier of configs/implicate_v3_cpu_small.yaml (600 records) by `tune`.
-DEFAULT_RULE = SelectionRule()
+DEFAULT_RULES = SelectionRules()
 
 GRID_BEAM = (3, 5, 8)
 GRID_KAPPA = (0.0, 0.5, 1.0, 2.0, 3.0, 5.0)
@@ -122,7 +133,7 @@ def criterion(misfit: float, num_constants: int, log_prob: float, n: int, rule: 
 
 def structure_beam(model: Any, tok: CartesianMathTokenizer, points: Any, raster: Any, task_id: int,
                    max_seq_len: int, beam_size: int) -> List[Tuple[float, List[int]]]:
-    """Up to `beam_size` (log-probability, sequence) pairs, best first; numbers are completed greedily."""
+    """Up to `beam_size` (log-probability of the structure, sequence) pairs, best first."""
     if torch is None:
         raise RuntimeError("structure_beam needs PyTorch")
     model.eval()
@@ -140,8 +151,11 @@ def structure_beam(model: Any, tok: CartesianMathTokenizer, points: Any, raster:
             for row, (score, seq, state) in zip(logits, active):
                 mask = torch.tensor(tok.valid_next_token_mask(state, remaining_budget=budget - step), device=row.device)
                 logp = torch.log_softmax(row.masked_fill(~mask, float("-inf")), dim=-1)
-                width = 1 if state.float_phase else min(beam_size, int(mask.sum()))
-                values, ids = torch.topk(logp, width)
+                if state.float_phase:
+                    digit = int(logp.argmax())
+                    candidates.append((score, seq + [digit], tok.step_grammar(state, digit)))
+                    continue
+                values, ids = torch.topk(logp, min(beam_size, int(mask.sum())))
                 candidates += [(score + v, seq + [t], tok.step_grammar(state, t))
                                for v, t in zip(values.tolist(), ids.tolist())]
             candidates.sort(key=lambda c: -c[0])
@@ -180,13 +194,26 @@ def choose(rec: Dict[str, Any], hyps: Sequence[Hypothesis], rule: SelectionRule)
 # ---------------------------------------------------------------------------
 
 
-def _best_law(rec: Dict[str, Any], leads: Dict[Any, float], terms: Dict[Any, float], known: Dict[Any, float],
-              rule: SelectionRule, field: Optional[ObservedField]) -> Optional[Expr]:
-    """Minimize J over subsets of `terms`. `leads` and `terms` map to log-probabilities.
+class CandidateLaw(NamedTuple):
+    lead: Any  # leading time derivative; None for a Hamiltonian
+    terms: Tuple[Any, ...]
+    coefficients: List[float]
+    misfit: float
+    log_prob: float
+
+    def expression(self) -> Expr:
+        if self.lead is None:
+            return build_hamiltonian(self.coefficients, self.terms)
+        return build_equation(self.lead, self.terms, self.coefficients)
+
+
+def _candidate_laws(rec: Dict[str, Any], leads: Dict[Any, float], terms: Dict[Any, float], known: Dict[Any, float],
+                    field: Optional[ObservedField]) -> List[CandidateLaw]:
+    """Fit every subset of `terms`. `leads` and `terms` map to log-probabilities.
 
     The log-probability of a combination the network did not write is that of its least likely part.
     """
-    kind, n = record_kind(rec), num_observations(rec)
+    kind = record_kind(rec)
     if kind == "field":
         obs = field if field is not None else reconstruct_field(rec)
         columns = {t: weak_column(obs, t) for t in {**terms, **leads}}
@@ -195,7 +222,7 @@ def _best_law(rec: Dict[str, Any], leads: Dict[Any, float], terms: Dict[Any, flo
         columns = {t: [-evaluate_scalar(t, {"q": p[1]}) for p in pts] for t in terms}
         columns = {t: c if all(math.isfinite(v) for v in c) else None for t, c in columns.items()}
         energy, ones = [0.5 * p[2] * p[2] for p in pts], [1.0] * len(pts)
-    best: Tuple[float, Optional[Expr]] = (math.inf, None)
+    out = []
     for lead, lead_lp in leads.items():
         free = [t for t in terms if t != lead and columns[t] is not None]
         for size in range(1, min(MAX_TERMS[kind], len(free)) + 1):
@@ -207,26 +234,25 @@ def _best_law(rec: Dict[str, Any], leads: Dict[Any, float], terms: Dict[Any, flo
                 if fit is None:
                     continue
                 lp = known.get((lead, frozenset(subset)), min([lead_lp] + [terms[t] for t in subset]))
-                j = criterion(1.0 - fit.r2, size + 1, lp, n, rule)
-                if j < best[0]:
-                    law = (build_equation(lead, subset, fit.coefficients) if kind == "field"
-                           else build_hamiltonian(fit.coefficients[1:], subset))
-                    best = (j, law)
-    return best[1]
+                coefficients = fit.coefficients if kind == "field" else fit.coefficients[1:]
+                out.append(CandidateLaw(lead, subset, coefficients, 1.0 - fit.r2, lp))
+    return out
 
 
-def recombine(rec: Dict[str, Any], hyps: Sequence[Hypothesis], tok: CartesianMathTokenizer, rule: SelectionRule,
-              field: Optional[ObservedField] = None) -> List[int]:
-    """Best subset of the terms the hypotheses contain; other record kinds fall back to `choose`."""
-    fallback = choose(rec, hyps, rule).ids
+def _best_law(rec: Dict[str, Any], laws: Sequence[CandidateLaw], rule: SelectionRule) -> Optional[CandidateLaw]:
+    n = num_observations(rec)
+    return min(laws, key=lambda c: criterion(c.misfit, len(c.terms) + 1, c.log_prob, n, rule), default=None)
+
+
+def proposed_laws(rec: Dict[str, Any], hyps: Sequence[Hypothesis], tok: CartesianMathTokenizer,
+                  field: Optional[ObservedField] = None) -> List[CandidateLaw]:
+    """All combinations of the leading derivatives and terms that occur in the hypotheses."""
     kind = record_kind(rec)
-    if kind not in MAX_TERMS:
-        return fallback
     leads: Dict[Any, float] = {}
     terms: Dict[Any, float] = {}
     known: Dict[Any, float] = {}
-    for h in hyps[: rule.beam_size]:
-        if not verify_grammar_sequence(h.ids, tok):
+    for h in hyps:
+        if kind not in MAX_TERMS or not verify_grammar_sequence(h.ids, tok):
             continue
         expr = parse_prefix_ids(h.ids, tok)
         if kind == "field":
@@ -244,24 +270,36 @@ def recombine(rec: Dict[str, Any], hyps: Sequence[Hypothesis], tok: CartesianMat
             terms[m] = max(terms.get(m, -math.inf), h.log_prob)
         key = (lead, frozenset(monos))
         known[key] = max(known.get(key, -math.inf), h.log_prob)
-    return _encode(_best_law(rec, leads, terms, known, rule, field), rec, tok) or fallback
+    return _candidate_laws(rec, leads, terms, known, field) if leads else []
 
 
-def _encode(law: Optional[Expr], rec: Dict[str, Any], tok: CartesianMathTokenizer) -> Optional[List[int]]:
-    try:
-        return encode_expression(law, rec["task"], tok) if law is not None else None
-    except ValueError:  # a coefficient outside the tokenizer's range
-        return None
-
-
-def sparse_regression_ic(rec: Dict[str, Any], tok: CartesianMathTokenizer, rule: SelectionRule,
-                         field: Optional[ObservedField] = None) -> Optional[List[int]]:
-    """The criterion J on the full term library, without a network."""
+def library_laws(rec: Dict[str, Any], field: Optional[ObservedField] = None) -> List[CandidateLaw]:
+    """All combinations of the fixed library of `identification.py`, without a network."""
     if record_kind(rec) == "field":
         leads, library = LEADING_TERMS, FIELD_LIBRARY + (FIRST_ORDER,)
     else:
         leads, library = (None,), POTENTIAL_LIBRARY
-    return _encode(_best_law(rec, {k: 0.0 for k in leads}, {t: 0.0 for t in library}, {}, rule, field), rec, tok)
+    return _candidate_laws(rec, {k: 0.0 for k in leads}, {t: 0.0 for t in library}, {}, field)
+
+
+def _encode(law: Optional[CandidateLaw], rec: Dict[str, Any], tok: CartesianMathTokenizer) -> Optional[List[int]]:
+    try:
+        return encode_expression(law.expression(), rec["task"], tok) if law is not None else None
+    except ValueError:  # a coefficient outside the tokenizer's range
+        return None
+
+
+def recombine(rec: Dict[str, Any], hyps: Sequence[Hypothesis], tok: CartesianMathTokenizer, rules: "SelectionRules",
+              field: Optional[ObservedField] = None) -> List[int]:
+    """Best subset of the terms the hypotheses contain; other record kinds fall back to `choose`."""
+    laws = proposed_laws(rec, hyps[: rules.recombine.beam_size], tok, field)
+    return _encode(_best_law(rec, laws, rules.recombine), rec, tok) or choose(rec, hyps, rules.select).ids
+
+
+def sparse_regression_ic(rec: Dict[str, Any], tok: CartesianMathTokenizer, rules: "SelectionRules",
+                         field: Optional[ObservedField] = None) -> Optional[List[int]]:
+    """The criterion J on the full term library, without a network."""
+    return _encode(_best_law(rec, library_laws(rec, field), rules.library), rec, tok)
 
 
 # ---------------------------------------------------------------------------
@@ -269,24 +307,18 @@ def sparse_regression_ic(rec: Dict[str, Any], tok: CartesianMathTokenizer, rule:
 # ---------------------------------------------------------------------------
 
 
-def select_rule(cases: Sequence[Tuple[Dict[str, Any], List[Hypothesis], List[bool]]]
-                ) -> Tuple[SelectionRule, List[Dict[str, Any]]]:
-    """Most recoveries; ties go to the smaller beam, then lam and kappa nearest to 1."""
-    grid = []
-    for beam in GRID_BEAM:
-        for kappa in GRID_KAPPA:
-            for lam in GRID_LAMBDA:
-                rule = SelectionRule(beam, kappa, lam)
-                wins = 0
-                for rec, hyps, recovered in cases:
-                    wins += recovered[next(i for i, h in enumerate(hyps) if h is choose(rec, hyps, rule))]
-                grid.append({"beam_size": beam, "kappa": kappa, "lam": lam, "recovered": wins})
+def select_rule(wins: Callable[[SelectionRule], int], beams: Sequence[int] = GRID_BEAM,
+                lams: Sequence[float] = GRID_LAMBDA) -> Tuple[SelectionRule, List[Dict[str, Any]]]:
+    """Most recoveries over the grid; ties go to the smaller beam, then lam and kappa nearest to 1."""
+    grid = [{"beam_size": b, "kappa": k, "lam": lam, "recovered": wins(SelectionRule(b, k, lam))}
+            for b in beams for k in GRID_KAPPA for lam in lams]
     best = min(grid, key=lambda g: (-g["recovered"], g["beam_size"], abs(g["lam"] - 1.0), abs(g["kappa"] - 1.0)))
     return SelectionRule(best["beam_size"], best["kappa"], best["lam"]), grid
 
 
-def load_rule(path: Path) -> SelectionRule:
-    return SelectionRule(**json.loads(path.read_text(encoding="utf-8"))["rule"])
+def load_rules(path: Path) -> SelectionRules:
+    stored = json.loads(path.read_text(encoding="utf-8"))["rules"]
+    return SelectionRules(**{name: SelectionRule(**stored[name]) for name in ("select", "recombine", "library")})
 
 
 def tune(checkpoint: Path, vault_root: Optional[str], per_type: int, dataset_id: Optional[str] = None,
@@ -318,41 +350,75 @@ def tune(checkpoint: Path, vault_root: Optional[str], per_type: int, dataset_id:
         raise RuntimeError("the validation tier is empty")
 
     network = ModelPredictor(model, cfg, tok, device, beam_size=3)
-    cases, rows = [], {}
+    rows: Dict[str, List[Dict[str, Any]]] = {}
+    hypotheses: Dict[int, List[List[Hypothesis]]] = {b: [] for b in GRID_BEAM}
+    proposed: List[List[CandidateLaw]] = []
+    library: List[List[CandidateLaw]] = []
+    fields: List[Optional[ObservedField]] = []
+    known_scores: Dict[Tuple[int, Tuple[int, ...]], Dict[str, Any]] = {}
 
-    def add(method: str, rec: Dict[str, Any], row: Dict[str, Any]) -> None:
+    def score(i: int, ids: Optional[Sequence[int]]) -> Dict[str, Any]:
+        key = (i, tuple(ids or ()))
+        if key not in known_scores:
+            known_scores[key] = score_prediction(records[i], list(key[1]), tok, fields[i])
+        return known_scores[key]
+
+    def add(method: str, i: int, ids: Optional[Sequence[int]]) -> None:
+        rec = records[i]
         rows.setdefault(method, []).append(
-            {**row, "id": rec["id"], "sample_type": rec["sample_type"], "noise_level": rec.get("noise_level")})
+            {**score(i, ids), "id": rec["id"], "sample_type": rec["sample_type"], "noise_level": rec.get("noise_level")})
 
-    fields = []
     for i, rec in enumerate(records):
         field = reconstruct_field(rec) if record_kind(rec) == "field" else None
         fields.append(field)
-        pairs = network.structure_hypotheses(rec, max(GRID_BEAM))
-        hyps = describe(rec, pairs, tok, field)
-        scored = [score_prediction(rec, h.ids, tok, field) for h in hyps]
-        cases.append((rec, hyps, scored))
-        add("model", rec, score_prediction(rec, network.first(rec), tok, field))
-        add("model_reranked", rec, score_prediction(rec, network.reranked(rec, field), tok, field))
+        done: Dict[Tuple[int, ...], Hypothesis] = {}
+        for beam in GRID_BEAM:
+            pairs = network.structure_hypotheses(rec, beam)
+            fresh = [p for p in pairs if tuple(p[1]) not in done]
+            done.update((tuple(h.ids), h) for h in describe(rec, fresh, tok, field))
+            hypotheses[beam].append([done[tuple(ids)]._replace(log_prob=lp) for lp, ids in pairs])
+        proposed.append([])
+        library.append(library_laws(rec, field) if record_kind(rec) in MAX_TERMS else [])
+        add("model", i, network.first(rec))
+        add("model_reranked", i, network.reranked(rec, field))
         points, raster = network.tensors(rec)
-        greedy = grammar_constrained_greedy_decode(
-            model, tok, points.unsqueeze(0), raster.unsqueeze(0), [rec["token_ids"][1]], cfg.max_seq_len)[0]
-        add("model_greedy", rec, score_prediction(rec, greedy, tok, field))
+        add("model_greedy", i, grammar_constrained_greedy_decode(
+            model, tok, points.unsqueeze(0), raster.unsqueeze(0), [rec["token_ids"][1]], cfg.max_seq_len)[0])
         if (i + 1) % 100 == 0:
             print(f"[Rerank] validation {i + 1}/{len(records)}", flush=True)
-    rule, grid = select_rule([(r, h, [bool(s["recovered"]) for s in sc]) for r, h, sc in cases])
-    for (rec, hyps, scored), field in zip(cases, fields):
-        add("model_selected", rec, scored[next(i for i, h in enumerate(hyps) if h is choose(rec, hyps, rule))])
-        add("model_recombined", rec, score_prediction(rec, recombine(rec, hyps, tok, rule, field), tok, field))
-        if record_kind(rec) in MAX_TERMS:
-            add("sparse_regression_ic", rec, score_prediction(rec, sparse_regression_ic(rec, tok, rule, field) or [], tok, field))
+
+    every = range(len(records))
+    physics = [i for i in every if record_kind(records[i]) in MAX_TERMS]
+
+    def wins_selected(rule: SelectionRule) -> int:
+        return sum(bool(score(i, choose(records[i], hypotheses[rule.beam_size][i], rule).ids)["recovered"]) for i in every)
+
+    def wins_law(laws: Sequence[Sequence[CandidateLaw]]) -> Callable[[SelectionRule], int]:
+        return lambda rule: sum(
+            bool(score(i, _encode(_best_law(records[i], laws[i], rule), records[i], tok))["recovered"]) for i in physics)
+
+    select, grid = select_rule(wins_selected)
+    for i in physics:
+        proposed[i] = proposed_laws(records[i], hypotheses[select.beam_size][i], tok, fields[i])
+    rules = SelectionRules(
+        select=select,
+        recombine=select_rule(wins_law(proposed), beams=(select.beam_size,))[0],
+        library=select_rule(wins_law(library), beams=(select.beam_size,), lams=(0.0,))[0],
+    )
+    for i in every:
+        hyps = hypotheses[select.beam_size][i]
+        add("model_selected", i, choose(records[i], hyps, select).ids)
+        add("model_recombined", i, recombine(records[i], hyps, tok, rules, fields[i]))
+        if record_kind(records[i]) in MAX_TERMS:
+            add("sparse_regression_ic", i, _encode(_best_law(records[i], library[i], rules.library), records[i], tok))
     return {
-        "report": "selection rule chosen on the validation tier",
+        "report": "selection rules chosen on the validation tier",
         "checkpoint_sha256": sha256_file(checkpoint),
         "dataset_ids": ids,
-        "rule": asdict(rule),
+        "rules": asdict(rules),
         "num_validation_records": len(records),
-        "oracle_recovered": {str(b): sum(any(s["recovered"] for s in sc[:b]) for _, _, sc in cases) for b in GRID_BEAM},
+        "recovered_by_any_hypothesis": {
+            str(b): sum(any(score(i, h.ids)["recovered"] for h in hypotheses[b][i]) for i in every) for b in GRID_BEAM},
         "grid": grid,
         "results": {name: summarize_groups(r, 1000) for name, r in rows.items()},
     }
@@ -372,7 +438,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     report = tune(args.checkpoint, args.vault_root, args.per_type, args.dataset_id, args.device)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    print(f"[Rerank] rule {report['rule']}")
+    print(f"[Rerank] rules {report['rules']}")
     for name, r in report["results"].items():
         o = r["overall"]
         print(f"  {name:22} skeleton {o['skeleton_match']['count']}/{o['skeleton_match']['n']}  "

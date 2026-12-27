@@ -26,7 +26,7 @@ Methods:
                       extra terms, so a law that contains the true one is preferred to it.
   model_selected      structure-level beam search, then the hypothesis with the smallest information
                       criterion (misfit, number of constants, network prior); see `reranking.py`. The
-                      rule is fixed beforehand on validation records: `--selection`
+                      rules are fixed beforehand on validation records: `--selection`
   model_recombined    the best subset, under the same criterion, of the terms in those hypotheses
                       (fields and trajectories; elsewhere equal to model_selected)
 
@@ -36,7 +36,7 @@ Baselines, given the same input as the model:
   nearest_neighbour   the target of the training record with the closest points and raster
   sparse_regression   best-subset least squares over a fixed library of candidate terms (fields and
                       trajectories only). The library contains every term the generators use.
-  sparse_regression_ic  the same library with the criterion of model_recombined, without a network
+  sparse_regression_ic  the same library with an information criterion tuned on validation records
   true_structure_fit  constants refitted by least squares with the TRUE structure given; an upper
                       reference for constant accuracy, not a competitor
 
@@ -83,12 +83,12 @@ from cartesian_ai.data_factory import (  # noqa: E402
 from cartesian_ai.drive_vault import CartesianVault  # noqa: E402
 from cartesian_ai.identification import reconstruct_field, sparse_regression  # noqa: E402
 from cartesian_ai.reranking import (  # noqa: E402
-    DEFAULT_RULE,
+    DEFAULT_RULES,
     Hypothesis,
-    SelectionRule,
+    SelectionRules,
     choose,
     describe,
-    load_rule,
+    load_rules,
     recombine,
     sparse_regression_ic,
     structure_beam,
@@ -530,16 +530,16 @@ class ModelPredictor:
         points, raster = self.tensors(rec)
         return structure_beam(self.model, self.tok, points, raster, rec["token_ids"][1], self.cfg.max_seq_len, beam_size)
 
-    def _described(self, rec: Dict[str, Any], field: Any, rule: SelectionRule) -> List[Hypothesis]:
+    def _described(self, rec: Dict[str, Any], field: Any, beam_size: int) -> List[Hypothesis]:
         if self._structures[0] != rec["id"]:
-            self._structures = (rec["id"], describe(rec, self.structure_hypotheses(rec, rule.beam_size), self.tok, field))
+            self._structures = (rec["id"], describe(rec, self.structure_hypotheses(rec, beam_size), self.tok, field))
         return self._structures[1]
 
-    def selected(self, rec: Dict[str, Any], field: Any, rule: SelectionRule) -> List[int]:
-        return choose(rec, self._described(rec, field, rule), rule).ids
+    def selected(self, rec: Dict[str, Any], field: Any, rules: SelectionRules) -> List[int]:
+        return choose(rec, self._described(rec, field, rules.select.beam_size), rules.select).ids
 
-    def recombined(self, rec: Dict[str, Any], field: Any, rule: SelectionRule) -> List[int]:
-        return recombine(rec, self._described(rec, field, rule), self.tok, rule, field)
+    def recombined(self, rec: Dict[str, Any], field: Any, rules: SelectionRules) -> List[int]:
+        return recombine(rec, self._described(rec, field, rules.select.beam_size), self.tok, rules, field)
 
     def hypotheses(self, rec: Dict[str, Any]) -> List[List[int]]:
         from cartesian_ai.train import beam_hypotheses
@@ -733,10 +733,10 @@ def run_evaluation(args: argparse.Namespace) -> Dict[str, Any]:
     predictors: Dict[str, Callable[[Dict[str, Any], Any], Optional[List[int]]]] = {"model": network.first}
     if args.beam_size > 1:
         predictors["model_reranked"] = network.reranked
-    rule = load_rule(args.selection) if args.selection else DEFAULT_RULE
-    report["selection_rule"] = {**asdict(rule), "source": args.selection.name if args.selection else "reranking.DEFAULT_RULE"}
-    predictors["model_selected"] = lambda r, f: network.selected(r, f, rule)
-    predictors["model_recombined"] = lambda r, f: network.recombined(r, f, rule)
+    rules = load_rules(args.selection) if args.selection else DEFAULT_RULES
+    report["selection_rules"] = {**asdict(rules), "source": args.selection.name if args.selection else "reranking.DEFAULT_RULES"}
+    predictors["model_selected"] = lambda r, f: network.selected(r, f, rules)
+    predictors["model_recombined"] = lambda r, f: network.recombined(r, f, rules)
     if use_baselines:
         if train_records:
             constant, nearest = ConstantGuess(train_records, tok), NearestNeighbour(train_records)
@@ -744,7 +744,7 @@ def run_evaluation(args: argparse.Namespace) -> Dict[str, Any]:
             predictors["nearest_neighbour"] = lambda r, f: nearest(r)
             report["selection"]["baseline_training_records"] = len(train_records)
         predictors["sparse_regression"] = lambda r, f: sparse_regression_ids(r, tok, f)
-        predictors["sparse_regression_ic"] = lambda r, f: sparse_regression_ic(r, tok, rule, f)
+        predictors["sparse_regression_ic"] = lambda r, f: sparse_regression_ic(r, tok, rules, f)
         predictors["true_structure_fit"] = lambda r, f: true_structure_ids(r, tok, f)
 
     report["results"] = {}
@@ -831,7 +831,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p.add_argument("--per-type", type=int, default=40, help="Largest number of records per tier and sample type.")
     p.add_argument("--beam-size", type=int, default=3)
     p.add_argument("--selection", type=Path, default=None,
-                   help="Rule written by reranking.py from the validation tier; default: reranking.DEFAULT_RULE.")
+                   help="Rules written by reranking.py from the validation tier; default: reranking.DEFAULT_RULES.")
     p.add_argument("--bootstrap", type=int, default=2000, help="Bootstrap resamples.")
     p.add_argument("--baseline-train-limit", type=int, default=20000, help="Training records given to the baselines.")
     p.add_argument("--no-baselines", action="store_true")

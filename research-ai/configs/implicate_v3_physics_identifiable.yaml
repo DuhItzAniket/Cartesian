@@ -22,7 +22,7 @@ model:
   max_seq_len: 128
 
 data:
-  dataset_id: physics_v1_200k,math_v1_200k
+  dataset_id: physics_v1_200k,physics_v1_composite_80k,math_v1_200k
   disambiguate_tasks: true
   tasks:
     - DATA_REG
