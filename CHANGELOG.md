@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 Review and repair of `v0.7.0-alpha`, 26 and 27 December 2026 (commits after `20a6c0b`). The review tested every published statement against the code. Many did not hold; they are listed under [Withdrawn and corrected statements](#withdrawn-and-corrected-statements) with numbers W1 to W30, and the older entries below refer to these numbers.
 
-The files in `benchmarks/results` still hold the values of v0.7.0 until `scripts/reproduce_paper.sh --with-models --update` has run on an idle machine. Numbers with a ledger entry in this section come from a complete regeneration with the present code; times and rates will change in the final run. A *certificate* below is the list of rewrite steps of a simplification, and a *tile* is a rectangle of the plotting area.
+The results that `scripts/reproduce_paper.sh --with-models` makes were regenerated on an idle machine on 27 December 2026 and replace the values of v0.7.0 (`benchmarks/results/PROVENANCE.json`). A *certificate* below is the list of rewrite steps of a simplification, and a *tile* is a rectangle of the plotting area.
 
 ### Added
 
@@ -41,7 +41,7 @@ The files in `benchmarks/results` still hold the values of v0.7.0 until `scripts
 - Semantics over every field of characteristic zero with uninterpreted functions, a strict certificate parser, and a batch mode of `axioma-check`.
 - Theorems on outward rounding, on enclosure of whole expressions, on boundedness of the discrete oscillator below the Courant limit, and on Killing conservation in three stated cases.
 - Area preservation of every sequence of drifts and kicks for an arbitrary force in one degree of freedom, with the Jacobian as a derivative in the sense of limits, invariance of the Euclidean form under every composition of rotations in the six coordinate planes, and the derivative of polynomials with limits.
-- `scripts/verify_lean.sh`: checks sources, build, a second replay in the kernel, axioms, and the certificate checker. Its self-test injects 13 defects and requires that each is found.
+- `scripts/verify_lean.sh`: checks sources, build, a second replay in the kernel, axioms, and the certificate checker. Its self-test injects 16 defects and requires that each is found.
 
 **Implicate (Python and C++)**
 - `physics_data.py`: 16 physical systems and random combinations of terms, with a time axis, noise and a check that the input determines the coefficients.
@@ -54,13 +54,15 @@ The files in `benchmarks/results` still hold the values of v0.7.0 until `scripts
 - `prereg.py` and notebooks 09 (scores of the released checkpoints) and 10 (training on identifiable data, seven gates fixed before training). Notebook 10 has not been run.
 - Image encoder in the C++ runtime; logits compared with PyTorch over 1,000 inputs.
 - Model cards and data sheets: `research-ai/MODEL_CARDS.md`, `research-ai/DATASHEETS.md`.
-- InductionNet, a prover for inductive theorems about recursive functions in Lean 4: search, proof server, corpus with leakage audit, network, non-neural baselines, preregistered gates and notebook 08. PENDING-PROVER-RESULT
+- InductionNet, a prover for inductive theorems about recursive functions in Lean 4: search, proof server, corpus with leakage audit, network, five simple search policies and a linear model for comparison, gates registered before training, and notebook 08 for larger networks (not run). Result of the registered experiment on 240 theorems about unseen functions, within 256 steps: network <!--claim prover.c_defs.256.neural-->62.1%<!--/claim-->, linear model <!--claim prover.c_defs.256.linear-->63.3%<!--/claim-->, best simple policy <!--claim prover.c_defs.256.freq_size-->59.2%<!--/claim-->. Five gates passed. Three failed: no lead over the linear model, no gain at equal time, and no benefit shown from seeing the goal.
 
 **Checks and publication**
 - `benchmarks/claims.json` with one entry per published quantity, `scripts/check_claims.py`, `scripts/provenance.py`, `scripts/check_export.py`, `scripts/physics45m_baselines.py`.
+- `benchmarks/results/PROVENANCE.json`: commit, versions, machine, load and hashes of the published results.
+- `benchmarks/prover_v1/`: registered protocol and test theorems of the prover experiment; `benchmarks/results/prover_cpu_1m.json`: its result.
 - `benchmarks/results/implicate_cpu_reference.json`: the four trainings that compare the small network with methods without a network, with ledger entries for every quoted count. The reproduction script does not repeat them.
 - `engines/cartesian-cli/tests/parity.rs` (Rust and C++ evaluators agree bit for bit on 20,000 random expressions) and `spacetime_tapes.rs`.
-- Sanitizer builds, a PyTorch job, a browser test of the Studio and a smoke test of the archive in CI. The new workflow has not run on GitHub yet.
+- Sanitizer builds, a PyTorch job, a browser test of the Studio and a smoke test of the archive in CI; prover tests with Lean, and the prover pipeline at a tiny scale.
 
 **Documentation**
 - `docs/METHODS.md`, `docs/RESULTS.md`, `docs/LIMITATIONS.md` and `docs/REPRODUCIBILITY.md`; decision records 006 (ledger), 007 (held-out splits) and 008 (prover).
@@ -109,7 +111,7 @@ The files in `benchmarks/results` still hold the values of v0.7.0 until `scripts
 
 - The CMake options `CARTESIAN_ENABLE_CUDA` and `CARTESIAN_ENABLE_OPENMP`, which had no effect.
 - A test that checked a Rust copy of the interval shader instead of the emitted source.
-- With the merge of the new prover: the configuration `implicate_v2_prover_65m.yaml` and notebook 07. No model was ever trained with them.
+- The configuration `implicate_v2_prover_65m.yaml` and notebook 07. No model was ever trained with them.
 - Hard-coded counts of theorems and build jobs in result files.
 
 ### Withdrawn and corrected statements
