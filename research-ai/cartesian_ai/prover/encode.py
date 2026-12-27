@@ -5,7 +5,8 @@
 
 The definition block depends only on the theorem, so its encoding can be computed once for a whole search. The goal
 block ends with the target. Each token carries, beside its number, its depth in the term, its place among the arguments
-of its parent, and the type of the subterm that starts there.
+of its parent, whether the parent is a function that recurses on this argument, and the type of the subterm that starts
+there.
 
 Names mean nothing to the network. Functions, variables and rules are numbered by their first occurrence, and a random
 table then replaces these numbers, so that the only way to learn what a function does is to read its equations. Two
@@ -49,6 +50,8 @@ _RANDOM = ((_FUN, MAX_FUNS), (_VAR, MAX_VARS), (_SRC, MAX_SOURCES))
 MAX_TERM_DEPTH = 15
 TYPES = {"N": 0, "B": 1, "L": 2, "T": 3, None: 4}
 NO_TYPE = TYPES[None]
+RECURSIVE = 4  # added to the argument index at the recursive argument of a function
+ARGUMENTS = 2 * RECURSIVE
 KINDS = {kind: i for i, kind in enumerate(ACTION_KINDS)}
 
 Row = tuple[int, int, int, int, int]  # token, depth, argument index, type, token of the parent
@@ -63,6 +66,7 @@ class DefBlock:
     rows: tuple[Row, ...]
     functions: Mapping[str, int]  # token of each function of the theory
     returns: Mapping[str, tuple[str, tuple[str, ...]]]  # result and argument types
+    recursive: Mapping[str, int]  # index of the recursive argument of each function
     sources: Mapping[str, tuple[int, int]]  # rule name -> its SRC token, position of that token
     dropped: int  # rules that did not fit
 
@@ -97,10 +101,16 @@ def relabel(rows: Iterable[Row], table: Sequence[int]) -> tuple[Row, ...]:
 class _Writer:
     """Appends terms and equations to a block."""
 
-    def __init__(self, tokens: Mapping[str, int], returns: Mapping[str, tuple[str, tuple[str, ...]]]) -> None:
+    def __init__(
+        self,
+        tokens: Mapping[str, int],
+        returns: Mapping[str, tuple[str, tuple[str, ...]]],
+        recursive: Mapping[str, int],
+    ) -> None:
         self.rows: list[Row] = []
         self.tokens = tokens
         self.returns = returns
+        self.recursive = recursive
 
     def mark(self, token: int) -> None:
         self.rows.append((token, 0, 0, NO_TYPE, PAD))
@@ -111,8 +121,9 @@ class _Writer:
         self.rows.append((token, min(depth, MAX_TERM_DEPTH), arg, TYPES[ty], parent))
         if len(t) > 1:
             below = ("B", ty, ty) if head == "SEL" else self.returns[head][1]
+            recursive = self.recursive.get(head)
             for i, a in enumerate(t[1:]):
-                self.term(a, types, below[i], depth + 1, i + 1, token)
+                self.term(a, types, below[i], depth + 1, i + 1 + RECURSIVE * (i == recursive), token)
 
     def _type(self, t: Term, types: Mapping[str, str]) -> str | None:
         while t[0] == "SEL":
@@ -198,6 +209,8 @@ def encode_definitions(
     functions = {name: _FUN + i for i, name in enumerate(names)}
     returns = {**CONSTRUCTORS, **{fd.name: (fd.ret, fd.args) for fd in theory.funs}}
 
+    recursive = {fd.name: fd.rec_arg for fd in theory.funs}
+
     def length(r: Rule) -> int:
         equations = 1 + sum(b[0] == "prem" for b in r.binders)
         return 1 + 2 * equations + sum(size(t) for t in _rule_terms(r))
@@ -211,14 +224,14 @@ def encode_definitions(
             chosen.pop()  # the definition farthest from the statement
         dropped += 1
 
-    w = _Writer({**_FIXED, **_BOUND_TOKENS, **functions}, returns)
+    w = _Writer({**_FIXED, **_BOUND_TOKENS, **functions}, returns, recursive)
     sources = {}
     for i, r in enumerate((*chosen, *lemmas)):
         place, _ = w.rule(r, i, {})
         sources[r.name] = (_SRC + i, place)
     if not w.rows:
         w.mark(VOCABULARY["DEF"])  # attention needs at least one token
-    return DefBlock(tuple(w.rows), functions, returns, sources, dropped)
+    return DefBlock(tuple(w.rows), functions, returns, recursive, sources, dropped)
 
 
 def _numbered_variables(g: Goal) -> dict[str, int]:
@@ -249,7 +262,7 @@ def encode_goal(
         cut += 1
     kept = hyps[cut:]
 
-    w = _Writer({**_FIXED, **_BOUND_TOKENS, **defs.functions, **variables}, defs.returns)
+    w = _Writer({**_FIXED, **_BOUND_TOKENS, **defs.functions, **variables}, defs.returns, defs.recursive)
     w.mark(CLS)
     sources = {}
     starts = {}

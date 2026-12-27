@@ -10,6 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from cartesian_ai.prover import encode as en  # noqa: E402
+from cartesian_ai.prover import policy  # noqa: E402
 from cartesian_ai.prover import theories as th  # noqa: E402
 from cartesian_ai.prover.engine import Action, Goal, apply, initial_goal  # noqa: E402
 from cartesian_ai.prover.search import State, listed_actions  # noqa: E402
@@ -140,7 +141,10 @@ class BlockTest(unittest.TestCase):
             self.text(goal), "CLS HYP SRC_3 EQ FUN_0 VAR_0 VAR_0 Z GOAL EQ FUN_0 VAR_0 VAR_1 FUN_0 VAR_1 VAR_0"
         )
         number = en.TYPES["N"]
-        self.assertEqual([row[1:4] for row in goal[-3:]], [(1, 2, number), (2, 1, number), (2, 2, number)])
+        # The function recurses on its first argument.
+        self.assertEqual(
+            [row[1:4] for row in goal[-3:]], [(1, 2, number), (2, 1 + en.RECURSIVE, number), (2, 2, number)]
+        )
         self.assertEqual([en.TOKENS[row[4]] for row in goal[-3:]], ["EQ", "FUN_0", "FUN_0"])
 
     def test_premise_of_an_induction_hypothesis(self):
@@ -207,6 +211,25 @@ class PointerTest(unittest.TestCase):
                 else:
                     self.assertEqual((p1, en.TOKENS[goal[p1][0]]), (p2, "GOAL"))
         self.assertEqual(kinds, set(en.KINDS))
+
+
+class ArgumentTest(unittest.TestCase):
+    def test_recursive_arguments_are_marked(self):
+        """The mark tells what `recursive_places` tells the symbolic policies: a variable stands at such an argument."""
+        marked = 0
+        for s in STATES:
+            defs = en.encode_definitions(s.theorem, s.theory, 192, s.goal, s.rules)
+            goal, _, _ = en.encode_goal(s, defs, 256)
+            names = {token: name for name, token in en._numbered_variables(s.goal).items()}
+            start = [en.TOKENS[row[0]] for row in goal].index("GOAL")
+            found = {names[token] for token, _, arg, *_ in goal[start:] if arg > en.RECURSIVE and token in names}
+            places = policy.rec_args(s.theory)
+            self.assertEqual(
+                found, policy.recursive_places(s.goal.lhs, places) | policy.recursive_places(s.goal.rhs, places)
+            )
+            self.assertLess(max(row[2] for row in (*goal, *defs.rows)), en.ARGUMENTS)
+            marked += len(found)
+        self.assertGreater(marked, 100)
 
 
 class LimitTest(unittest.TestCase):

@@ -167,20 +167,35 @@ def _initialise(shared: dict[str, Any]) -> None:
     _shared.update(shared)
 
 
+def _ready(server: bool) -> None:
+    """Runs once per worker before the first task. The pause leaves the other such calls to the other workers."""
+    if server:
+        _server()
+    time.sleep(0.2)
+
+
 def _call(task: Callable[[Any], Any], arg: Any) -> Any:
     return task(arg)
 
 
 class _Workers:
-    """Maps tasks over processes; results come in order. With one worker everything runs in this process."""
+    """Maps tasks over processes; results come in order. With one worker everything runs in this process.
 
-    def __init__(self, count: int, shared: dict[str, Any]) -> None:
-        self.shared = shared
+    `start_seconds` is the time until the workers were ready. It does not grow with the corpus, and `calibrate` in
+    `pipeline.py` must not scale it.
+    """
+
+    def __init__(self, count: int, shared: dict[str, Any], server: bool = False) -> None:
+        start = time.perf_counter()
         self.pool = None
         if count > 1:
             self.pool = multiprocessing.get_context("spawn").Pool(count, _initialise, (shared,))
+            self.pool.map(_ready, [server] * count, 1)
         else:
             _initialise(shared)
+            if server:
+                _server()
+        self.start_seconds = time.perf_counter() - start
 
     def map(self, task: Callable[[Any], Any], args: Iterable[Any], chunk: int = 4) -> Iterator[Any]:
         if self.pool is None:
@@ -692,11 +707,16 @@ def build_corpus(cfg: CorpusConfig, out: Path, workers: int = 1, lean: bool = Tr
         raise FileExistsError(f"{out} is not empty")
     start = time.perf_counter()
     counts: Counter = Counter()
-    seconds: dict[str, float] = {}
+    seconds = {"start of the workers": 0.0}
 
     def stage(name: str) -> None:
         seconds[name] = round(time.perf_counter() - start - sum(seconds.values()), 1)
         log(f"{name}: {seconds[name]} s")
+
+    def workers_for(server: bool = False) -> _Workers:
+        pool = _Workers(workers, shared, server)
+        seconds["start of the workers"] += pool.start_seconds
+        return pool
 
     external = tip_withheld()
     shared: dict[str, Any] = {"cfg": cfg, "lean": lean}
@@ -704,7 +724,7 @@ def build_corpus(cfg: CorpusConfig, out: Path, workers: int = 1, lean: bool = Tr
     rng = random.Random(f"{cfg.seed} choice")
 
     # Training theories and the conjectures of all statement tiers.
-    with _Workers(workers, shared) as pool:
+    with workers_for() as pool:
         explored = [e for e in pool.map(_explore, (("train", i) for i in range(cfg.train_theories))) if e is not None]
     stage("training theories")
     train_skeletons = {k for e in explored for k in e.skeletons}
@@ -743,7 +763,7 @@ def build_corpus(cfg: CorpusConfig, out: Path, workers: int = 1, lean: bool = Tr
     eval_plans: dict[str, list[Plan]] = {"A_theorem": a_plans, "B_shape": b_plans}
     false_rows = []
     for side, tier, count in (("val", "val_defs", cfg.val_theories), ("test", "C_defs", cfg.test_theories)):
-        with _Workers(workers, shared) as pool:
+        with workers_for() as pool:
             sampled, tries = _sample_side(pool, side, count, cfg)
         counts[f"{tier} theories sampled"] = tries
         if side == "val":
@@ -777,7 +797,7 @@ def build_corpus(cfg: CorpusConfig, out: Path, workers: int = 1, lean: bool = Tr
     shapes = frozenset(keys.shape(t, p.theory.funs) for p in b_plans for t in p.theory.theorems)
     withheld_theorems = _by_functions(t for p in a_plans for t in _canonical(p))
     shared["held"] = HeldOut(frozenset(statements_held), shapes, frozenset(), frozenset(), withheld_theorems)
-    with _Workers(workers, shared) as pool:
+    with workers_for(lean) as pool:
         for tier, count in zip(EVAL_TIERS, (cfg.val_theories, cfg.a_items, cfg.b_items, cfg.test_theories)):
             done = list(pool.map(_prove_plan, eval_plans[tier], 1))
             chosen, enough = _take_balanced(done, count)
@@ -814,7 +834,7 @@ def build_corpus(cfg: CorpusConfig, out: Path, workers: int = 1, lean: bool = Tr
         "config": dataclasses.asdict(cfg),
         "lean_checked": lean,
         "counts": dict(sorted(counts.items())),
-        "seconds": seconds,
+        "seconds": {name: round(value, 1) for name, value in seconds.items()},
         "sha256": {str(p.relative_to(out)): _sha256(p) for p in sorted(out.rglob("*.jsonl"))},
     }
     (out / "meta.json").write_text(json.dumps(meta, indent=1) + "\n", encoding="utf-8")

@@ -518,12 +518,15 @@ class PlanTest(unittest.TestCase):
 
     def test_projection_of_the_corpus(self):
         names = ("training theories", "statement tiers", "teacher", "validation and test theories")
-        took = {**dict.fromkeys(names, 1.0), "lemmas of the evaluation tiers": 2.0}
+        took = {**dict.fromkeys(names, 1.0), "lemmas of the evaluation tiers": 2.0, "start of the workers": 0.0}
         small = prover_data.CorpusConfig(train_theories=10, val_theories=4, test_theories=4, a_items=0, b_items=0)
         self.assertAlmostEqual(pipeline.data_seconds(took, small, small), 6.0)
         self.assertAlmostEqual(pipeline.data_seconds(took, small, replace(small, train_theories=30)), 12.0)
         # 16 theories are sampled; 2 * 8 more are searched for lemmas, which doubles the last part.
         self.assertAlmostEqual(pipeline.data_seconds(took, small, replace(small, a_items=8)), 8.0)
+        # The start of the workers is not scaled.
+        took["start of the workers"] = 5.0
+        self.assertAlmostEqual(pipeline.data_seconds(took, small, replace(small, train_theories=30)), 17.0)
 
     def test_steps_from_the_rate(self):
         self.assertEqual([pipeline.clamp_steps(r) for r in (0.1, 1.0, 50.0)], [600, 1080, 3000])

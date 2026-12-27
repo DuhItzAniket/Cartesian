@@ -48,7 +48,7 @@ from .policy import Frequency, fit_frequency, value_bin
 from .prover_data import HeldOutLeakError
 from .search import State
 
-FORMAT = 1  # of `examples.pt`
+FORMAT = 2  # of `examples.pt`
 
 
 @dataclass(frozen=True)

@@ -14,7 +14,7 @@ import torch
 import torch.nn.functional as F
 from torch import Tensor, nn
 
-from .encode import EMPTY, HIDDEN, MAX_TERM_DEPTH, TOKENS, TYPES, EncodedState, Row
+from .encode import ARGUMENTS, EMPTY, HIDDEN, KINDS, MASK, MAX_TERM_DEPTH, TOKENS, TYPES, EncodedState, Row
 from .engine import ACTION_KINDS
 from .policy import BIN_VALUES
 
@@ -156,7 +156,7 @@ class InductionNet(nn.Module):
         self.cfg = cfg
         self.token_emb = nn.Embedding(len(TOKENS), d)
         self.depth_emb = nn.Embedding(MAX_TERM_DEPTH + 1, d)
-        self.argument_emb = nn.Embedding(4, d)
+        self.argument_emb = nn.Embedding(ARGUMENTS, d)
         self.type_emb = nn.Embedding(len(TYPES), d)
         self.parent_emb = nn.Embedding(len(TOKENS), d)
         self.def_pos_emb = nn.Embedding(cfg.max_def, d)
@@ -214,9 +214,26 @@ class InductionNet(nn.Module):
         kind, rev, gen, place, p1, p2 = batch.actions[:, :GOOD].unbind(1)
         shift = cache.out.shape[1]
         first, second = (both[batch.owner, torch.where(p < 0, -1 - p, shift + p)] for p in (p1, p2))
+        chosen = ((kind == KINDS["ind"]) | (kind == KINDS["cas"])).nonzero().squeeze(1)
+        first = first.index_copy(0, chosen, self._of_variable(x, batch, chosen, p1[chosen], first[chosen]))
         what = self.kind_emb(kind) + self.reversed_emb(rev) + self.generalises_emb(gen) + self.place_emb(place)
         scores = self.policy(torch.cat([state[batch.owner], first, second, what], -1)).squeeze(-1)
         return scores, self.value(state)
+
+    @staticmethod
+    def _of_variable(x: Tensor, batch: Batch, chosen: Tensor, places: Tensor, first: Tensor) -> Tensor:
+        """For actions on a variable, the mean vector of all its occurrences in the goal block, instead of `first`, the
+        vector of the occurrence that the action points to.
+
+        Which induction is right depends on where else the variable stands. A hidden goal keeps the pointer, so that the
+        goal-blind ablation sees as much as before.
+        """
+        owner = batch.owner[chosen]
+        tokens = batch.goal[owner, :, 0]
+        own = tokens.gather(1, places[:, None])
+        same = ((tokens == own) & batch.goal_mask[owner]).to(x.dtype)
+        mean = torch.bmm(same[:, None], x[owner]).squeeze(1) / same.sum(1, keepdim=True)
+        return torch.where(own == MASK, first, mean)
 
 
 def by_state(scores: Tensor, batch: Batch) -> Tensor:

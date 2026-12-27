@@ -66,10 +66,10 @@ class NetTest(unittest.TestCase):
     def test_parameters(self):
         """The sizes that the documentation may quote."""
         for name, size, count in (
-            ("prover_cpu_1m", None, 1_145_864),
-            ("prover_l4", "small", 1_186_824),
-            ("prover_l4", "medium", 17_048_072),
-            ("prover_l4", "large", 66_621_448),
+            ("prover_cpu_1m", None, 1_146_376),
+            ("prover_l4", "small", 1_187_336),
+            ("prover_l4", "medium", 17_049_608),
+            ("prover_l4", "large", 66_624_008),
         ):
             cfg = tp.model_config(load_config(CONFIGS / f"{name}.yaml"), size)
             with torch.device("meta"):
@@ -162,6 +162,28 @@ class NetTest(unittest.TestCase):
             self.assertTrue(torch.isfinite(small_net(0)(shown)[0]).all())
         tp.hide_goals(shown)
         self.assertTrue(torch.equal(shown.goal, blind.goal))
+
+    def test_variable_of_an_action(self):
+        """An induction or case split is scored with all occurrences of its variable, but a hidden goal has only the
+        place to which the action points."""
+        states = [en.encode_state(s, 0, 192, 128) for s in STATES[:40]]
+        batch = nets.collate_states(states)
+        x = torch.randn(*batch.goal.shape[:2], 8)
+        kinds = [en.KINDS["ind"], en.KINDS["cas"]]
+        chosen = torch.tensor([i for i, a in enumerate(batch.actions.tolist()) if a[0] in kinds])
+        places = batch.actions[chosen, 4]
+        first = x[batch.owner[chosen], places]
+        found = nets.InductionNet._of_variable(x, batch, chosen, places, first)
+        several = 0
+        for i, place, vector in zip(batch.owner[chosen].tolist(), places.tolist(), found, strict=True):
+            goal = states[i].goal
+            same = [n for n, row in enumerate(goal) if row[0] == goal[place][0]]
+            self.assertTrue(en.TOKENS[goal[place][0]].startswith("VAR"))
+            torch.testing.assert_close(vector, x[i, same].mean(0))
+            several += len(same) > 1
+        self.assertGreater(several, 20)
+        tp.hide_goals(batch)
+        self.assertTrue(torch.equal(nets.InductionNet._of_variable(x, batch, chosen, places, first), first))
 
     def test_loss(self):
         actions = [[(0, 0, 0, 0, 1, 1)] * 3, [(0, 0, 0, 0, 1, 1)] * 2]
@@ -348,6 +370,13 @@ class TrainingTest(unittest.TestCase):
         self.assertAlmostEqual(inputs["all inputs"]["loss"], result["best"]["loss"], places=5)
         for change in ("goals hidden", "definitions exchanged"):
             self.assertNotEqual(inputs[change]["loss"], inputs["all inputs"]["loss"])
+
+    def test_bf16(self):
+        """The precision of the L4 profile. It is not the same training, but it has to run and to learn finite weights."""
+        cfg = {**self.cfg, "training": {**self.cfg["training"], "precision": "bf16", "steps": 2}}
+        self.train("bf16", cfg)
+        net, _ = tp.load_net(self.base / "bf16" / "best.pt")
+        self.assertTrue(all(torch.isfinite(p).all() and p.dtype == torch.float32 for p in net.parameters()))
 
     def test_another_run_is_not_continued(self):
         self.train("other", stop_after=1)

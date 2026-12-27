@@ -202,8 +202,8 @@ def clamp_steps(rate: float) -> int:
 def data_seconds(took: Mapping[str, float], small: CorpusConfig, cfg: CorpusConfig) -> float:
     """Time to build `cfg`, from the times that `prover_data.build_corpus` reports for `small`.
 
-    The number of theories that are sampled or searched for lemmas includes the reserves of that function. Starting the
-    workers weighs more in a small corpus, so the result is rather too high.
+    The number of theories that are sampled or searched for lemmas includes the reserves of that function. The start of
+    the workers takes the same time for every size.
     """
 
     def sampled(c: CorpusConfig) -> int:
@@ -214,7 +214,8 @@ def data_seconds(took: Mapping[str, float], small: CorpusConfig, cfg: CorpusConf
 
     training = took["training theories"] + took["statement tiers"] + took["teacher"]
     return (
-        training * cfg.train_theories / small.train_theories
+        took["start of the workers"]
+        + training * cfg.train_theories / small.train_theories
         + took["validation and test theories"] * sampled(cfg) / sampled(small)
         + took["lemmas of the evaluation tiers"] * searched(cfg) / searched(small)
     )
@@ -258,16 +259,25 @@ def stage_calibrate(run: Run) -> dict[str, Any]:
     setup = Setup(symbolic["counts"], symbolic["linear"], dict.fromkeys(prover_bench.TUNING, 0.1), (str(checkpoint),), run.trainer.network)  # fmt: skip
     per_call: dict[str, float] = {}
     results = []
+    ids = [t.id for theory in tiers["val_defs"] for t in theory.theorems]
+
+    def per_theorem(setting: str, methods: tuple[str, ...], chosen: Sequence[str]) -> float:
+        """Seconds for one more theorem: the start of the workers is measured on one theorem each and subtracted."""
+        n = run.workers
+        jobs = [prover_bench.Job(setting, "val_defs", methods, tuple(chosen[i::n])) for i in range(n)]
+        if setting == "4s":  # one theorem at a time
+            jobs = [prover_bench.Job(setting, "val_defs", methods, (t,)) for t in chosen]
+        few = [prover_bench.Job(setting, "val_defs", methods, (t,)) for t in chosen[:n]]
+        name = f"{setting}-{methods[0]}"
+        _, start = _timed(run, few, setup, tiers, place / f"{name}-start.jsonl")
+        done, seconds = _timed(run, jobs, setup, tiers, place / f"{name}.jsonl")
+        results.extend(done)
+        # On a busy machine the first run can take longer than the second.
+        return max(seconds - start, 0.1 * seconds) / (len(chosen) - n)
+
     for method in ("size", "linear", "neural"):
-        jobs = call_jobs(tiers, "val_defs", method)
-        done, seconds = _timed(run, jobs, setup, tiers, place / f"{method}.jsonl")
-        results += done
-        per_call[method] = seconds / sum(len(job.theorems) for job in jobs)
-    chosen = [t.id for theory in tiers["val_defs"] for t in theory.theorems][: 2 * run.workers]
-    jobs = [prover_bench.Job("4s", "val_defs", prover_bench.AUTO_METHODS, (t,)) for t in chosen]
-    done, seconds = _timed(run, jobs, setup, tiers, place / "auto.jsonl")
-    per_auto = seconds / len(jobs)
-    results += done
+        per_call[method] = per_theorem("calls", (method,), ids)
+    per_auto = per_theorem("4s", prover_bench.AUTO_METHODS, ids[: 4 * run.workers])
 
     prover_check.freeze(tiers, place / "root")
     theorems = {t.id: t for part in tiers.values() for theory in part for t in theory.theorems}
