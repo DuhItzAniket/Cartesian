@@ -4,17 +4,28 @@ import collections
 import itertools
 import random
 import re
+import sys
 import tempfile
 import unittest
+from pathlib import Path
 
-import prover_golden as golden
-import prover_lean
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from cartesian_ai.prover import engine, render, tip  # noqa: E402  (`prover_golden` extends the path)
-from cartesian_ai.prover import theories as gen
-from cartesian_ai.prover.engine import Action, Goal
-from cartesian_ai.prover.render import ProofTree, RenderError, ident, render_proof, render_step, theory_source
-from cartesian_ai.prover.terms import Lemma, Rule, TermError, Theorem, Theory, evaluate
+import prover_golden as golden  # noqa: E402
+import prover_lean  # noqa: E402
+
+from cartesian_ai.prover import engine, render, tip  # noqa: E402
+from cartesian_ai.prover import theories as gen  # noqa: E402
+from cartesian_ai.prover.engine import Action, Goal  # noqa: E402
+from cartesian_ai.prover.render import (  # noqa: E402
+    ProofTree,
+    RenderError,
+    ident,
+    render_proof,
+    render_step,
+    theory_source,
+)
+from cartesian_ai.prover.terms import Lemma, Rule, TermError, Theorem, Theory, evaluate  # noqa: E402
 
 
 def nodes(tree):

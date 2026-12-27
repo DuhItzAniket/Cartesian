@@ -3,22 +3,25 @@
 import random
 import re
 import shutil
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
-import prover_golden as golden
-import prover_lean
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from cartesian_ai.prover import engine, policy, prover_check
-from cartesian_ai.prover import theories as gen
-from cartesian_ai.prover.engine import Action, Goal, Outcome
-from cartesian_ai.prover.lean_server import AUTO_METHODS, DEFAULT_BINARY, LeanServer
-from cartesian_ai.prover.prover_check import CheckError, check_proofs, freeze, load_frozen, proof_key
-from cartesian_ai.prover.render import ProofTree, proof_name, render_proof, statement_name
-from cartesian_ai.prover.search import Budget, prove_many
-from cartesian_ai.prover.terms import Theorem, Theory, evaluate
+import prover_golden as golden  # noqa: E402
+import prover_lean  # noqa: E402
+
+from cartesian_ai.prover import engine, policy, prover_check  # noqa: E402
+from cartesian_ai.prover import theories as gen  # noqa: E402
+from cartesian_ai.prover.engine import Action, Goal, Outcome  # noqa: E402
+from cartesian_ai.prover.lean_server import AUTO_METHODS, DEFAULT_BINARY, LeanServer  # noqa: E402
+from cartesian_ai.prover.prover_check import CheckError, check_proofs, freeze, load_frozen, proof_key  # noqa: E402
+from cartesian_ai.prover.render import ProofTree, proof_name, render_proof, statement_name  # noqa: E402
+from cartesian_ai.prover.search import Budget, prove_many  # noqa: E402
+from cartesian_ai.prover.terms import Theorem, Theory, evaluate  # noqa: E402
 
 HEAD = "theorem T0.s1_1 : T0.Stmt1 := by\n"
 

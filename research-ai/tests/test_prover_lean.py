@@ -4,21 +4,24 @@ import json
 import random
 import stat
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
 from pathlib import Path
 from unittest import mock
 
-import prover_golden as golden
-import prover_lean
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from cartesian_ai.prover import lean_server, policy, render
-from cartesian_ai.prover import theories as gen
-from cartesian_ai.prover.lean_server import AUTO_METHODS, LeanError, LeanServer
-from cartesian_ai.prover.render import proof_name, render_proof, statement_name
-from cartesian_ai.prover.search import Budget, prove_many
-from cartesian_ai.prover.terms import Theory
+import prover_golden as golden  # noqa: E402
+import prover_lean  # noqa: E402
+
+from cartesian_ai.prover import lean_server, policy, render  # noqa: E402
+from cartesian_ai.prover import theories as gen  # noqa: E402
+from cartesian_ai.prover.lean_server import AUTO_METHODS, LeanError, LeanServer  # noqa: E402
+from cartesian_ai.prover.render import proof_name, render_proof, statement_name  # noqa: E402
+from cartesian_ai.prover.search import Budget, prove_many  # noqa: E402
+from cartesian_ai.prover.terms import Theory  # noqa: E402
 
 
 def setUpModule():
