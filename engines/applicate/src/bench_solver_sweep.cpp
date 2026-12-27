@@ -11,6 +11,7 @@
 // Built as `bench_solver_sweep` and also under its former name `bench_pdebench_ood`, which
 // scripts/reproduce_paper.sh calls.
 
+#include "cartesian/bench_output.hpp"
 #include "cartesian/numerics.hpp"
 #include "cartesian/pde_maxwell2d.hpp"
 #include "cartesian/pde_ns2d.hpp"
@@ -22,8 +23,6 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
-#include <filesystem>
-#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <numbers>
@@ -45,36 +44,10 @@ std::string json_num(double v) {
     return oss.str();
 }
 
-std::string read_file_str(const std::filesystem::path& path) {
-    std::ifstream fin(path);
-    if (!fin) {
-        throw std::runtime_error("Failed to open input JSON: " + path.string());
-    }
-    std::ostringstream ss;
-    ss << fin.rdbuf();
-    return ss.str();
-}
-
 } // namespace
 
 int main(int argc, char** argv) {
-    std::filesystem::path out_path = "benchmarks/results/wave13_community_benchmarks.json";
-    std::filesystem::path implicit1k_path;
-    std::filesystem::path exporter_path;
-
-    for (int i = 1; i < argc; ++i) {
-        const std::string arg = argv[i];
-        if (arg == "--implicit1k-json" && i + 1 < argc) {
-            implicit1k_path = argv[++i];
-        } else if (arg == "--exporter-json" && i + 1 < argc) {
-            exporter_path = argv[++i];
-        } else {
-            out_path = arg;
-        }
-    }
-    if (out_path.has_parent_path()) {
-        std::filesystem::create_directories(out_path.parent_path());
-    }
+    cartesian::BenchOutput output(argc, argv, {"--implicit1k-json", "--exporter-json"});
 
     using namespace cartesian::applicate;
 
@@ -284,11 +257,7 @@ int main(int argc, char** argv) {
     // ------------------------------------------------------------------------
     // Assemble unified wave13_community_benchmarks.json
     // ------------------------------------------------------------------------
-    std::ofstream out(out_path, std::ios::trunc);
-    if (!out) {
-        std::cerr << "Failed to open output JSON path: " << out_path << "\n";
-        return 1;
-    }
+    std::ostream& out = output.json;
 
     out << "{\n";
     out << "  \"benchmark_suite\": \"cartesian_wave13_community_benchmarks\",\n";
@@ -365,20 +334,19 @@ int main(int argc, char** argv) {
     out << "    ]\n";
     out << "  }";
 
-    if (!implicit1k_path.empty()) {
-        out << ",\n  \"implicit_1k_benchmark\": " << read_file_str(implicit1k_path);
+    if (!output.input("--implicit1k-json").empty()) {
+        out << ",\n  \"implicit_1k_benchmark\": " << output.input("--implicit1k-json");
     }
-    if (!exporter_path.empty()) {
-        out << ",\n  \"rust_fast_dataset_exporter_50k\": " << read_file_str(exporter_path);
+    if (!output.input("--exporter-json").empty()) {
+        out << ",\n  \"rust_fast_dataset_exporter_50k\": " << output.input("--exporter-json");
     }
     out << "\n}\n";
-    out.close();
 
-    std::cout << "[Solver sweep, 24 analytic settings] Wrote " << out_path
+    std::cout << "[Solver sweep, 24 analytic settings]"
               << " | Heat max_rel_L2=" << heat_max_rel_l2
               << " (" << heat_peak_mcups << " M/s)"
               << " | KG max_shadow=" << kg_max_shadow << " (" << kg_peak_mcups << " M/s)"
               << " | Maxwell max_shadow=" << mx_max_shadow << " (" << mx_peak_mcups << " M/s)"
               << " | NS2D max_rel_L2=" << ns_max_rel_l2 << " (" << ns_peak_mcups << " M/s)\n";
-    return 0;
+    return output.save();
 }

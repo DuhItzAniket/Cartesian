@@ -1,3 +1,4 @@
+#include "cartesian/bench_output.hpp"
 #include "cartesian/numerics.hpp"
 #include "cartesian/pde_rd2d.hpp"
 #include "cartesian/polytope4d.hpp"
@@ -7,8 +8,6 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
-#include <filesystem>
-#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <numbers>
@@ -84,13 +83,7 @@ CompositionErrors compose_random_rotors(int count, int sequences) {
 } // namespace
 
 int main(int argc, char** argv) {
-    std::filesystem::path out_path = "benchmarks/results/wave10_physics_geometry_bench.json";
-    if (argc >= 2) {
-        out_path = argv[1];
-    }
-    if (out_path.has_parent_path()) {
-        std::filesystem::create_directories(out_path.parent_path());
-    }
+    cartesian::BenchOutput output(argc, argv);
 
     // ------------------------------------------------------------------------
     // 1. 4D Ana-Kata Polytope Slicer & SO(4) Rotation Benchmarks
@@ -187,11 +180,7 @@ int main(int argc, char** argv) {
     // ------------------------------------------------------------------------
     // Serialize clean JSON
     // ------------------------------------------------------------------------
-    std::ofstream out(out_path, std::ios::trunc);
-    if (!out) {
-        std::cerr << "Failed to open output JSON path: " << out_path << "\n";
-        return 1;
-    }
+    std::ostream& out = output.json;
 
     auto emit_slice = [&](const char* name, const PolyhedronSlice3D& s, bool trailing_comma) {
         out << "      \"" << name << "\": {\n";
@@ -276,12 +265,11 @@ int main(int argc, char** argv) {
     out << "    \"million_cell_updates_per_sec\": " << json_num(gs_cell_ups / 1e6) << "\n";
     out << "  }\n";
     out << "}\n";
-    out.close();
 
-    std::cout << "[Wave 10A Bench] Wrote " << out_path
+    std::cout << "[Wave 10A Bench]"
               << " | SO4 norm error after " << kCompositions << " compositions=" << composed.norm_sq
               << " | Heat2D_order=" << p_mean_l2
               << " (" << heat_rows.back().cell_updates_per_sec / 1e6 << " M cell-ups/s @ 64^2)"
               << " | GrayScott=" << gs_cell_ups / 1e6 << " M cell-ups/s (v_std=" << gs_res.v_std << ")\n";
-    return 0;
+    return output.save();
 }

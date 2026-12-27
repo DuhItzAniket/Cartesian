@@ -1,3 +1,4 @@
+#include "cartesian/bench_output.hpp"
 #include "cartesian/pde_ns2d.hpp"
 #include "ns_manufactured.hpp"
 
@@ -5,8 +6,6 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
-#include <filesystem>
-#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <sstream>
@@ -29,19 +28,7 @@ std::string json_num(double v) {
 } // namespace
 
 int main(int argc, char** argv) {
-    std::filesystem::path out_path = "benchmarks/results/wave12_affine_ns2d_bench.json";
-    std::filesystem::path affine_json_path;
-    for (int i = 1; i < argc; ++i) {
-        const std::string arg = argv[i];
-        if (arg == "--affine-json" && i + 1 < argc) {
-            affine_json_path = argv[++i];
-        } else {
-            out_path = arg;
-        }
-    }
-    if (out_path.has_parent_path()) {
-        std::filesystem::create_directories(out_path.parent_path());
-    }
+    cartesian::BenchOutput output(argc, argv, {"--affine-json"});
 
     // ------------------------------------------------------------------------
     // 1. 2D Incompressible Navier-Stokes Taylor-Green Vortex O(dx^2) Study
@@ -107,23 +94,9 @@ int main(int argc, char** argv) {
     const auto mms_control = cartesian::applicate::testing::manufactured_errors(AdvectionScheme::None);
 
     // Optional embedding of Rust Affine Arithmetic JSON measured by `bench_affine`
-    std::string affine_raw;
-    if (!affine_json_path.empty()) {
-        std::ifstream fin(affine_json_path);
-        if (!fin) {
-            std::cerr << "Failed to read affine JSON: " << affine_json_path << "\n";
-            return 1;
-        }
-        std::ostringstream ss;
-        ss << fin.rdbuf();
-        affine_raw = ss.str();
-    }
+    const std::string& affine_raw = output.input("--affine-json");
 
-    std::ofstream out(out_path, std::ios::trunc);
-    if (!out) {
-        std::cerr << "Failed to open output JSON path: " << out_path << "\n";
-        return 1;
-    }
+    std::ostream& out = output.json;
 
     out << "{\n";
     out << "  \"benchmark_suite\": \"cartesian_wave12_affine_ns2d\",\n";
@@ -174,11 +147,10 @@ int main(int argc, char** argv) {
         out << "\n";
     }
     out << "}\n";
-    out.close();
 
-    std::cout << "[Wave 12A Bench] Wrote " << out_path
+    std::cout << "[Wave 12A Bench]"
               << " | NS2D Taylor-Green order=" << p_mean_l2
               << " | Z_rel(64)=" << rows.back().enstrophy_rel_err
               << " | peak_throughput=" << rows.back().million_cell_updates_per_sec << " M cell-ups/s\n";
-    return 0;
+    return output.save();
 }

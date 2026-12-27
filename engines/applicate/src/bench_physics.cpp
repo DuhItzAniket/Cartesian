@@ -1,3 +1,4 @@
+#include "cartesian/bench_output.hpp"
 #include "cartesian/chaos.hpp"
 #include "cartesian/gr_geodesic.hpp"
 #include "cartesian/implicate_rt.hpp"
@@ -15,8 +16,6 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
-#include <filesystem>
-#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <numbers>
@@ -235,13 +234,7 @@ double compute_mean_order(const std::vector<IntegratorRun>& runs) {
 } // namespace
 
 int main(int argc, char** argv) {
-    std::filesystem::path out_path = "benchmarks/results/cpp_physics_benchmarks.json";
-    if (argc >= 2) {
-        out_path = argv[1];
-    }
-    if (out_path.has_parent_path()) {
-        std::filesystem::create_directories(out_path.parent_path());
-    }
+    cartesian::BenchOutput output(argc, argv);
 
     // ------------------------------------------------------------------------
     // 1. Symplectic Integrator Convergence Ablation (Nonlinear Pendulum)
@@ -663,11 +656,7 @@ int main(int argc, char** argv) {
     // ------------------------------------------------------------------------
     // Serialize JSON
     // ------------------------------------------------------------------------
-    std::ofstream out(out_path, std::ios::trunc);
-    if (!out) {
-        std::cerr << "Failed to open output JSON path: " << out_path << "\n";
-        return 1;
-    }
+    std::ostream& out = output.json;
 
     out << "{\n";
     out << "  \"benchmark_suite\": \"cartesian_cpp23_physics_and_implicate_rt\",\n";
@@ -940,14 +929,13 @@ int main(int argc, char** argv) {
     out << "    }\n";
     out << "  }\n";
     out << "}\n";
-    out.close();
 
-    std::cout << "[Cartesian C++23 Bench] Wrote benchmark results to " << out_path << "\n";
+    std::cout << "[Cartesian C++23 Bench]\n";
     for (const auto& m : methods) {
         std::cout << "  - " << m.name << " (order=" << m.empirical_order
                   << ", symplectic=" << m.symplectic << "): dt=0.005 max_drift="
                   << m.runs.back().max_energy_drift
                   << " (" << m.runs.back().steps_per_sec / 1e6 << " M steps/s)\n";
     }
-    return 0;
+    return output.save();
 }

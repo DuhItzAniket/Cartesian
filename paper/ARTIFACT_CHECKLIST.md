@@ -87,7 +87,7 @@ cmake --build build -j
 
 ## 5. Tables and figures
 
-`OUT.json` stands for any file name. The programs named `cartesian_bench` and `cartesian-cli fuzz-certificates` save a result only if they are given a path. Always pass a path to the C++ benchmarks, too: without one, some of them write into `benchmarks/results`.
+`OUT.json` stands for any file name. The Rust and C++ programs save a result only if they are given a path.
 
 | Paper | Command | Expected | Duration |
 |---|---|---|---|

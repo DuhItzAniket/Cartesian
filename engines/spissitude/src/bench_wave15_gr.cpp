@@ -1,3 +1,4 @@
+#include "cartesian/bench_output.hpp"
 #include "cartesian/chaos.hpp"
 #include "cartesian/gr_geodesic.hpp"
 #include "cartesian/kerr_geodesic.hpp"
@@ -7,8 +8,6 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
-#include <filesystem>
-#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <sstream>
@@ -28,33 +27,10 @@ std::string json_num(double v) {
     return oss.str();
 }
 
-std::string read_file_str(const std::filesystem::path& path) {
-    std::ifstream fin(path);
-    if (!fin) {
-        throw std::runtime_error("Failed to open input JSON: " + path.string());
-    }
-    std::ostringstream ss;
-    ss << fin.rdbuf();
-    return ss.str();
-}
-
 } // namespace
 
 int main(int argc, char** argv) {
-    std::filesystem::path out_path = "benchmarks/results/wave15_formal_gr_sharding_bench.json";
-    std::filesystem::path shards_json_path;
-
-    for (int i = 1; i < argc; ++i) {
-        const std::string arg = argv[i];
-        if (arg == "--shards-json" && i + 1 < argc) {
-            shards_json_path = argv[++i];
-        } else {
-            out_path = arg;
-        }
-    }
-    if (out_path.has_parent_path()) {
-        std::filesystem::create_directories(out_path.parent_path());
-    }
+    cartesian::BenchOutput output(argc, argv, {"--shards-json"});
 
     using namespace cartesian::spissitude;
     const SchwarzschildMetric bh{.mass = 1.0};
@@ -88,11 +64,7 @@ int main(int argc, char** argv) {
         shapiro_rows.push_back(ShapiroBenchRow{sh, ms});
     }
 
-    std::ofstream out(out_path, std::ios::trunc);
-    if (!out) {
-        std::cerr << "Failed to open output JSON path: " << out_path << "\n";
-        return 1;
-    }
+    std::ostream& out = output.json;
 
     out << "{\n";
     out << "  \"benchmark_suite\": \"cartesian_wave15_gr_and_sharding\",\n";
@@ -201,15 +173,14 @@ int main(int argc, char** argv) {
     out << "    ]\n";
     out << "  }";
 
-    if (!shards_json_path.empty()) {
-        out << ",\n  \"rust_sharded_dataset_100k\": " << read_file_str(shards_json_path);
+    if (!output.input("--shards-json").empty()) {
+        out << ",\n  \"rust_sharded_dataset_100k\": " << output.input("--shards-json");
     }
     out << "\n}\n";
-    out.close();
 
-    std::cout << "[Wave 15A GR Bench] Wrote " << out_path
+    std::cout << "[Wave 15A GR Bench]"
               << " | gap of 1PN formula: a=100M " << prec_a100.gap_vs_1pn
               << ", a=250M " << prec_a250.gap_vs_1pn
               << " | b_crit error " << std::abs(b_num - bh.critical_impact_parameter()) << " M\n";
-    return 0;
+    return output.save();
 }

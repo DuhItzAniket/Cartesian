@@ -82,7 +82,7 @@ Details of the folders are in [docs/DRIVE_VAULT.md](docs/DRIVE_VAULT.md).
 - Keep the machine idle during the whole publication run. The load is checked before the build and before the benchmarks, not during them.
 - Times of different runs must not be divided by each other. The withdrawn speed factors arose in this way.
 - `reproduce_paper.sh --update` without `--skip-verify` runs all tests first.
-- `bench_physics` and the other C++ benchmarks write to `benchmarks/results` if no path is given. Always give a path.
+- The Rust and C++ benchmark programs save their measurements only to a path given on the command line.
 
 **Models**
 - The folder `runs/l4_implicate_v1` contains model **v0**.
