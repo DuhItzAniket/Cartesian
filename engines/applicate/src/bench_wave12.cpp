@@ -126,22 +126,7 @@ int main(int argc, char** argv) {
     }
 
     out << "{\n";
-    out << "  \"benchmark_suite\": \"cartesian_wave12_affine_ns2d_and_lean_symplectic\",\n";
-    out << "  \"axioma_lean4_wave12\": {\n";
-    out << "    \"verified_rewrite_rules\": 28,\n";
-    out << "    \"new_rewrite_rules_added\": [\"neg_add_dist\", \"neg_sub_flip\", \"sq_neg\", \"mul_neg_l\", \"mul_neg_r\", \"diff_squares\"],\n";
-    out << "    \"symplectic_module\": \"Axioma/Symplectic.lean\",\n";
-    out << "    \"symplectic_theorems\": [\n";
-    out << "      \"det2_id\", \"det2_mul\", \"det2_mul_one\", \"applyMat2_mul\",\n";
-    out << "      \"applyMat2_symplecticForm\", \"unit_det_preserves_omega\",\n";
-    out << "      \"driftMat_det_one\", \"kickMat_det_one\", \"driftMat_preserves_omega\", \"kickMat_preserves_omega\",\n";
-    out << "      \"stageMat_det_one\", \"composeStages_det_one\", \"composeStages_preserves_omega\",\n";
-    out << "      \"yoshida4Mat_det_one\", \"yoshida4Mat_preserves_omega\", \"yoshida_n_steps_preserves_omega\"\n";
-    out << "    ],\n";
-    out << "    \"lake_jobs\": 38,\n";
-    out << "    \"sorry_count\": 0\n";
-    out << "  },\n";
-
+    out << "  \"benchmark_suite\": \"cartesian_wave12_affine_ns2d\",\n";
     out << "  \"navier_stokes_2d_taylor_green\": {\n";
     out << "    \"domain\": \"[0, 2*pi)^2\",\n";
     out << "    \"viscosity\": " << json_num(nu) << ",\n";
