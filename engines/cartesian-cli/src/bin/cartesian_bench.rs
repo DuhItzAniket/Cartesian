@@ -1658,6 +1658,14 @@ fn open_output(path: &Path) -> std::io::Result<fs::File> {
     fs::OpenOptions::new().create(true).write(true).truncate(false).open(path)
 }
 
+/// Replaces the contents of a regular file. A device or pipe such as `/dev/stdout` has no length to reset.
+fn write_output(file: &mut fs::File, json: &str) -> std::io::Result<()> {
+    if file.metadata()?.is_file() {
+        file.set_len(0)?;
+    }
+    file.write_all(json.as_bytes())
+}
+
 fn main() {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     let out_path = match args.as_slice() {
@@ -1685,7 +1693,10 @@ fn main() {
 
     match output {
         Some((path, mut file)) => {
-            file.set_len(0).and_then(|()| file.write_all(json.as_bytes())).expect("failed to write the output file");
+            if let Err(e) = write_output(&mut file, &json) {
+                eprintln!("cartesian_bench: cannot write {}: {e}", path.display());
+                std::process::exit(1);
+            }
             println!("\nWrote the measurements to {}", path.display());
         }
         None => println!("\nNo output path given: the measurements were not saved."),
