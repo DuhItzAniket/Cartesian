@@ -1,8 +1,10 @@
 # Roadmap
 
-State of 27 December 2026, after the review of `v0.7.0-alpha`. This file says for every deliverable and every acceptance gate of the original plan whether it was reached, and with which evidence. The original plan is preserved in the git history of this file and in the tracker issues #1 to #18.
+State of 27 December 2026, after the review of `v0.7.0-alpha`. This file says for every deliverable and every acceptance gate of the original plan whether it was reached, and with which evidence. A gate is a threshold that was written into the plan. The original wording is in the git history of this file (`git show 20a6c0b:ROADMAP.md`) and in the tracker issues #1 to #18. Where a gate was restated, dropped or replaced, the row says so.
 
 Project Cartesian has six components: Abscissa (symbolic algebra, Rust), Ordinate (plotting, Rust), Applicate (numerical physics, C++23), Spissitude (relativity and four-dimensional geometry, C++23), Axioma (proofs, Lean 4) and Implicate (neural symbolic regression, Python with a C++ runtime). The components are described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+Four terms are used throughout. A *tape* is the list of instructions into which an expression is compiled. A *certificate* is the list of rewrite steps of a simplification, which the Lean program `axioma-check` replays. A *tile* is a rectangle of the plotting area. The *vault* is the folder for data and weights outside git ([docs/DRIVE_VAULT.md](docs/DRIVE_VAULT.md)).
 
 ## How to read the tables
 
@@ -12,6 +14,7 @@ Project Cartesian has six components: Abscissa (symbolic algebra, Rust), Ordinat
 | partly delivered | A stated part is missing. |
 | not delivered | No usable code or data exists. |
 | met | The threshold is met, under the conditions stated in the row. |
+| partly met | The threshold is met for a stated part of the cases only. |
 | not met | The threshold was missed, or the quantity was never measured. The row says which. |
 | open | A measurement exists but does not decide the gate, for example a time taken on a loaded machine. |
 
@@ -27,11 +30,11 @@ Numbers in this file come from the ledger [benchmarks/claims.json](benchmarks/cl
 | 3 | Mechanics, PDEs, quantum propagation | partly delivered | 3D equations other than heat; the 40 GB data set |
 | 4 | Four-dimensional geometry and relativity | partly delivered | the 12 GB data set; proofs for general metrics |
 | 5 | Equation discovery from curves | partly delivered | 10M-record corpus; held-out scores of the released models; accuracy gates |
-| 6 | Discovery of physical laws | not met | a model trained on identifiable data; all accuracy gates |
+| 6 | Discovery of physical laws | partly delivered, no gate met | a model trained on data that determine the coefficients; all accuracy gates |
 | 7 | Prover and native runtime | partly delivered | result of the new prover; runtime checks on released weights |
 | 8 | Benchmarks and packaging | partly delivered | external baselines; a build without Python; macOS and Windows |
 
-The tracker shows 17 of the 18 issues as closed. For issues 3, 5, 6, 7, 8, 9, 11, 12, 13, 14, 16, 17 and 18 at least one deliverable or gate below is not reached. They were closed too early. Issue 10 was closed with one gate that holds only in a restated form. Issue 15 is open.
+The tracker shows 17 of the 18 issues as closed. For issues 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 16, 17 and 18 at least one deliverable or gate below is not reached or still open. They were closed too early. Issue 10 was closed with one gate that is missed as written. Issue 15 is open. Seven of the eight milestones are closed too, although only phase 0 is complete.
 
 ---
 
@@ -65,7 +68,9 @@ Gate: `scripts/verify_all.sh` exits with 0. **Met** in the review of 27 December
 |---|---|---|
 | No `sorry` and no additional axiom in the library | met | `scripts/verify_lean.sh`: every theorem uses at most `propext`, `Classical.choice` and `Quot.sound`; the script also replays the modules with `leanchecker` |
 | All valid certificates accepted, no altered one accepted, 10,000 each | met | <!--claim fuzz.valid_accepted-->10,000/10,000<!--/claim--> and <!--claim fuzz.mutants_accepted-->0/10,000<!--/claim-->, seed 2026, the project's own generator |
-| Median replay below 5 ms | open | the benchmark program records a median, but so far only on a loaded machine; the ledger holds the mean |
+| Median replay below 5 ms | open | `cartesian_bench` records the median over 12 certificates. On a loaded machine it was below the gate; the ledger holds only the mean |
+| Simplification narrows enclosures (reported in the plan as passed, without a threshold) | met on hand-picked expressions | variable occurrences in 12 expressions fall by <!--claim egraph.occurrences.reduction-->47.4%<!--/claim-->, interval evaluations on 8 curves by <!--claim egraph.quadtree_evals.reduction-->26.3%<!--/claim-->. For 4 of the 8 curves the number of evaluations does not change |
+| All CI jobs pass on GitHub (issue 4) | open | the four jobs of v0.7.0 passed, but their proof check had gaps. The present workflow has not run on GitHub |
 
 ## Phase 2: plotting, direct manipulation, Studio (issues 5, 6, 7)
 
@@ -79,13 +84,13 @@ Gate: `scripts/verify_all.sh` exits with 0. **Met** in the review of 27 December
 | Direct manipulation with bounds, locks and priors | delivered | `engines/ordinate/src/direct_manipulation.rs` |
 | Live expression and LaTeX display of the fit | partly delivered | `bind_parameters` and `Expr::to_latex` exist; the Studio does not use them |
 | Studio with sketch pad | partly delivered | six labs computed in JavaScript. The server runs Lean and the Rust evaluator; no endpoint runs Ordinate. Sketch decoding was tested with untrained weights only |
-| `sketch_primitives_v0`, `implicit_1k.parquet` | not delivered | the 1,000 test curves are generated by `engines/ordinate/src/implicit_suite.rs` |
+| Data sets `sketch_primitives_v0` and `implicit_1k.parquet` | not delivered | the 1,000 test curves are generated by `engines/ordinate/src/implicit_suite.rs` |
 
 | Gate | State | Evidence |
 |---|---|---|
 | No zero lost on 200 difficult curves | met, as a finite test | <!--claim curves.zeros_missed.interval-->0 of 41,320<!--/claim--> verified zeros on 1,000 curves, and <!--claim curves.hard_cases.missed-->0<!--/claim--> of <!--claim curves.hard_cases.zeros-->1,118<!--/claim--> on 16 hard cases (`bench_implicit1k`) |
 | Tapes at least 45% shorter at depth 6 | met for unions of circles | <!--claim tape.circles4.leaf_reduction-->54.8%<!--/claim--> for 4 circles, <!--claim tape.circles32.leaf_reduction-->88.0%<!--/claim--> for 32. No other scene was measured |
-| 60 frames per second at 1920x1080 | not met | no renderer and no GPU measurement |
+| 60 frames per second at 1920x1080, down to subdivision depth 9 | not met | no renderer and no GPU measurement |
 | Below 2 ms per iteration with 16 parameters | open | `bench_direct_manipulation` stayed below the gate on a loaded machine; no measurement is recorded in the results |
 | Squared residual below 1e-8 on conic, spline and trigonometric curves | met | spline 7.5e-25 and sum of sinusoids 1.3e-26 with 16 parameters (`bench_direct_manipulation`) |
 | Sketch export matches the model input | met | `studio/tests/test_ui.cjs` |
@@ -94,24 +99,24 @@ Gate: `scripts/verify_all.sh` exits with 0. **Met** in the review of 27 December
 
 | Deliverable | State | Evidence or missing part |
 |---|---|---|
-| Störmer-Verlet, Yoshida-4 and Yoshida-6 for any number of degrees of freedom, driven by tapes | delivered | `symplectic.hpp`, suite `applicate_symplectic` |
+| Störmer-Verlet, Yoshida-4 and Yoshida-6 for any number of degrees of freedom, driven by tapes | delivered | `symplectic.hpp`, suite `applicate_symplectic`. The Ruth-Forest method of the plan is the same scheme as Yoshida-4 |
 | Non-separable systems | delivered | implicit Gauss-Legendre methods in `symplectic_implicit.hpp` for the double pendulum |
-| Batch evaluation, Poincaré sections, Lyapunov spectra | delivered | `trajectory_analysis.hpp`; one thread, vectorized by the compiler |
-| 2D wave, Klein-Gordon, Maxwell, heat, Gray-Scott, Burgers, Navier-Stokes | delivered | suite `applicate_pde`. Navier-Stokes is a finite-difference scheme with a Fourier Poisson solver |
+| Batch evaluation, Poincaré sections, Lyapunov spectra | delivered | `trajectory_analysis.hpp`; one thread. The planned AVX2 and NEON code was not written; vectorization is left to the compiler |
+| 2D wave, Klein-Gordon, Maxwell, heat, Gray-Scott, Burgers, Navier-Stokes | delivered | suite `applicate_pde`. Navier-Stokes is a finite-difference scheme with a Fourier Poisson solver. All time steps are explicit; the planned semi-implicit kernels do not exist |
 | FitzHugh-Nagumo | not delivered | |
 | 3D equations | partly delivered | heat only (`pde_heat3d.hpp`) |
 | Step-size limits through the C interface | delivered | seven validators in `cfl.hpp`; for nonlinear equations they are frozen-coefficient criteria, not stability proofs |
-| Split-step propagation in 1D and 2D, Gross-Pitaevskii, observables | delivered | suite `applicate_quantum` |
+| Split-step propagation in 1D and 2D, Gross-Pitaevskii, observables | partly delivered | suite `applicate_quantum`. Potentials come from tapes. The plan asked for potentials that depend on time; these are not supported |
 | Tracking of the Ehrenfest residual | not delivered | |
 | `pde_trajectories_v1` (40 GB) and `cartesian_pde_eval.parquet` | not delivered | no generator was written |
 
 | Gate | State | Evidence |
 |---|---|---|
-| Relative energy error below 1e-10 over 1e6 Yoshida-4 steps of 1e-3 | met for separable systems | largest value <!--claim energy_gate.kepler_e06-->4.2e-11<!--/claim--> (Kepler orbit, eccentricity 0.6); pendulum, two further Kepler orbits and Hénon-Heiles lie below it |
+| Relative energy error below 1e-10 over 1e6 Yoshida-4 steps of 1e-3 | met for separable systems | largest value <!--claim energy_gate.kepler_e06-->4.2e-11<!--/claim--> (Kepler orbit, eccentricity 0.6); pendulum, two further Kepler orbits and Hénon-Heiles lie below it. The energy is sampled every 64 steps |
 | The same for the double pendulum | met at order 6, not met at order 4 | <!--claim energy_gate.double_pendulum_gl6-->2e-13<!--/claim--> and <!--claim energy_gate.double_pendulum_gl4-->2e-9<!--/claim-->; the splitting methods do not apply |
 | Quantum norm within 1e-12 over 50,000 steps | met | <!--claim ssfm.norm_error_50000-->4.6e-14<!--/claim-->, a measure of rounding, not of accuracy |
 | Coherent state within 1e-7 | met by the 4th-order composition at a step of 0.01 or less | L2 error 1.26e-8 at t = 10; Strang splitting misses it at the steps tested (`test_quantum`) |
-| Second-order convergence in space | met | heat <!--claim heat.order-->2.00<!--/claim-->; Navier-Stokes with active advection <!--claim navier_stokes.advection.order.64_128-->2.00<!--/claim-->; the other equations in `test_pde` |
+| Second-order convergence in space | met | heat <!--claim heat.order-->2.00<!--/claim-->; Navier-Stokes with active advection <!--claim navier_stokes.advection.order.64_128-->2.00<!--/claim-->; the other equations in `test_pde`. Gray-Scott has no reference solution |
 | 2.5e8 tape instructions per second and core | open | the three tapes of `bench_applicate_gates` were above the gate on a loaded machine, the slowest at <!--claim tape_vm.gate.kepler.scalar-->4.3e8<!--/claim-->; the run on an idle machine decides |
 | 1e9 instructions per second in batches | open | same program, same condition |
 | 120 steps per second for a 256x256 quantum grid | not met | not measured |
@@ -124,19 +129,21 @@ Gate: `scripts/verify_all.sh` exits with 0. **Met** in the review of 27 December
 | Slices of tesseract, 16-cell, 24-cell and 600-cell | delivered | `polytope4d.hpp`, suite `spissitude_geometry_suite` |
 | Slices of implicit hypersurfaces given by tapes | delivered | `tape_geometry.hpp` |
 | Projection from 4D to 3D to 2D with depth colour | delivered as a C++ header | `projection4d.hpp`; not connected to the Studio |
-| General boosts, Thomas-Wigner rotation, Doppler shift, aberration | delivered | `lorentz.hpp`. Shaders and light-cone diagrams were not built |
+| General boosts, Thomas-Wigner rotation, Doppler shift, aberration | partly delivered | `lorentz.hpp`. Shaders and light-cone diagrams were not built |
 | Christoffel symbols from formulas, by automatic differentiation and from Abscissa tapes | delivered | `spacetime_metric.hpp`; `engines/cartesian-cli/tests/spacetime_tapes.rs`. The published orbit results use right-hand sides written in C++, not tapes |
 | RK4, RKF45 and Hamiltonian geodesics; Kerr orbits outside the equator | delivered | `geodesic4d.hpp`, suite `spissitude_spacetime_suite` |
 | Lean theorems on Killing conservation | partly delivered | `engines/axioma/Axioma/Killing.lean` covers affine Killing fields of flat spacetime, angular momentum of splitting schemes and the equatorial Schwarzschild equations. General metrics and the drift of Runge-Kutta schemes are not covered |
+| Ray-traced images of a black-hole shadow | not delivered | capture is computed per ray, as an impact parameter; no image is produced |
 | `gr_geodesics_v1` (12 GB) | not delivered | no generator was written |
 
 | Gate | State | Evidence |
 |---|---|---|
-| Norm within 1e-14 after 10,000 composed rotations | met with renormalization | <!--claim rotor4.composition.norm_error-->1.1e-15<!--/claim-->; both quaternions are renormalized after every composition. Without that, 10,000 successive rotations give <!--claim rotor4.successive.norm_error-->3.3e-14<!--/claim--> |
+| Norm within 1e-14 after 10,000 composed rotations | met with renormalization | <!--claim rotor4.composition.norm_error-->1.1e-15<!--/claim-->; the two quaternions of a rotation are renormalized after every composition. Without renormalization the error is 2.6e-12 (`test_spissitude_geometry`). Rotating one vector 10,000 times in succession gives <!--claim rotor4.successive.norm_error-->3.3e-14<!--/claim-->. Both miss the gate |
 | Minkowski interval within 1e-13 up to 0.9999 c | not met in Cartesian doubles, met in light-cone coordinates | largest errors 1.16e-11 and 1.78e-15 (`test_spissitude_geometry`). The error in Cartesian doubles grows with the square of the Lorentz factor, so no algorithm can meet an absolute bound of 1e-13 there |
-| Perihelion precession within 1e-7 | met against the exact integral | relative error <!--claim precession.r200_300.error-->6.6e-12<!--/claim-->. The first post-Newtonian formula itself is <!--claim precession.r200_300.gap_1pn-->1.92%<!--/claim--> away for this orbit and cannot serve as reference |
-| Critical impact parameter within 1e-8 M | met | <!--claim schwarzschild.critical_b.error-->1.7e-11<!--/claim--> M |
-| Norm, energy and angular momentum within 1e-10 over 10,000 orbits | met | at most 5.3e-12 (`test_spissitude_long_orbits`) |
+| Perihelion precession of a Mercury-like orbit within 1e-7 of the first post-Newtonian formula | restated: met against the exact integral, for strong-field orbits | orbit from 200 M to 300 M, where M is the mass of the central body in units of length: relative error <!--claim precession.r200_300.error-->6.6e-12<!--/claim-->. The first post-Newtonian formula itself is <!--claim precession.r200_300.gap_1pn-->1.92%<!--/claim--> away for this orbit and cannot serve as reference. For the orbit of Mercury the formula is 1.2e-7 away from the exact integral (`test_spissitude_gr`), which already exceeds the gate. That orbit was not integrated |
+| Critical impact parameter within 1e-8 M | met | Schwarzschild metric, step 0.02: <!--claim schwarzschild.critical_b.error-->1.7e-11<!--/claim--> M |
+| Norm, energy and angular momentum within 1e-10 over 10,000 orbits | met for equatorial Schwarzschild orbits only | two orbits, at most 5.3e-12 (`test_spissitude_long_orbits`). An inclined Kerr orbit integrated with RKF45 misses the bound after a much shorter time: at proper time 5,000 M the angular momentum has drifted by 2.0e-9 and the norm by 1.6e-10 (`test_spissitude_gr`) |
+| Lean proofs of relativistic invariance without `sorry` | met | `Physics.lean`, `Relativity.lean`; checked by `scripts/verify_lean.sh` |
 
 ## Phase 5: equation discovery from curves (issues 12, 13)
 
@@ -153,12 +160,14 @@ Gate: `scripts/verify_all.sh` exits with 0. **Met** in the review of 27 December
 
 | Gate | State | Evidence |
 |---|---|---|
-| Random initialization only | met | `pretrained_weights: null` in every configuration; the trainer has no loader for other weights |
+| Random initialization with a fixed seed | met | `pretrained_weights: null` and seed 2026 in the configurations of the released models; the trainer refuses any other value of `pretrained_weights` |
+| Log of every measurement from step 0 for each released model | not met | the four `metrics.jsonl` files in the vault were written by the notebooks at the end of a run and are about 1 kB or smaller. The published loss curves were rebuilt from the revisions of `run_state.json` that Drive had kept: complete for v0 and physics-45m, 28 of 50 points for v1, one point for v2 |
+| No infinite, undefined or degenerate record | met by construction | the generators reject such records and draw again; the Rust exporter also checks each record by interval evaluation. Not measured on the four released corpora |
 | No target shared by training and the external test sets | not met | one of the 24 targets of the project's own SR set occurs in the training set of the CPU model. The sets of 1,000 curves and 30 Feynman formulas were not compared with the corpora |
 | 25,000 records per second | not met | <!--claim export.sharded.num_samples-->100,000<!--/claim--> records took <!--claim export.sharded.time-->25 s<!--/claim--> on a loaded machine |
 | Every decoded expression well formed | met | <!--claim grammar.masked_valid-->100%<!--/claim-->, a property of the mask; it holds for random logits too |
-| 85% structures recovered on held-out functions | not met | no released model has a held-out score |
-| 80% of the implicit curves in the first five hypotheses | not met | not measured |
+| 85% structures recovered on held-out functions, and a median R^2 of at least 0.999 after constant refinement | not met | no released model has a held-out score |
+| 80% of the 1,000 implicit curves and of sketches in the first five hypotheses | not met | not measured |
 | 92% for derivatives and integrals | not met | not measured; integration was not built |
 | Beam search with 8 hypotheses in 40 ms | not met | not measured. With 3 hypotheses the runtime of v0.7.0 needed <!--claim runtime.v2.int8.beam3_tn-->498 ms<!--/claim--> on four threads |
 
@@ -166,7 +175,7 @@ Gate: `scripts/verify_all.sh` exits with 0. **Met** in the review of 27 December
 
 | Deliverable | State | Evidence or missing part |
 |---|---|---|
-| Physics corpus with noise | partly delivered | `physics_data.py`: 16 systems and random combinations of terms, coefficients checked for identifiability. Generated in Python, not by Applicate and Spissitude. No coupled oscillators, double pendulum or Schrödinger equation. The planned 5M records do not exist |
+| Physics corpus with four noise levels up to 3% | partly delivered | `physics_data.py`: 16 systems and random combinations of terms, coefficients checked for identifiability. Generated in Python, not by Applicate and Spissitude. No coupled oscillators, double pendulum or Schrödinger equation. The planned 5M records and partly observed fields do not exist |
 | Model with 46M parameters | trained on defective data | the released model has <!--claim model.physics_46m.parameters-->46,286,336<!--/claim--> parameters. In its corpus the inputs of heat and wave records do not determine the coefficients |
 | 3D space-time encoder with a spectral branch | not delivered | the model reads 64 points and one 64x64 raster, as v0 does |
 | Pruning by physical dimensions | not delivered | |
@@ -178,7 +187,7 @@ Gate: `scripts/verify_all.sh` exits with 0. **Met** in the review of 27 December
 | 85% of mechanical laws and 80% of PDEs at 1% noise, exact, on unseen parameters | not met | The published evaluation of the 46M model has <!--claim physics46m.pde_heat.exact_rate-->0%<!--/claim--> exact matches on each of the six physical systems, and <!--claim baseline45m.in_training-->55 of 66<!--/claim--> scored records belong to its training data |
 | Every accepted law dimensionally consistent | not met | not implemented |
 
-What is known from a small model. Four models with <!--claim cpu_model.parameters-->672,576<!--/claim--> parameters were trained on a CPU to test the method. On laws with known structure and new constants, a corrected beam search recovers most records. A baseline that fits every structure of the training set, without a network, does equally well (461 against 459 of 480). For withheld structures no physical law was ever the first hypothesis of the network. Details are in [research-ai/MODEL_CARDS.md](research-ai/MODEL_CARDS.md) and in entries 028 to 030 of [docs/RESEARCH_LOG.md](docs/RESEARCH_LOG.md).
+**What is known from small models.** Four models with <!--claim cpu_model.parameters-->672,576<!--/claim--> parameters were trained on a CPU to test the method. None of them predicts all constants of a law exactly, which is what the gates ask for. A record counts as *recovered* if the structure is right and the constants are right after a least-squares fit. On laws with known structure and new constants, a corrected beam search recovers most records. A baseline that fits every structure of the training set, without a network, does equally well (461 against 459 of 480; at 1% noise both recover all 120). A withheld physical law was never the first hypothesis of the network, while sparse regression without a network recovers 54 of 80. Details are in [research-ai/MODEL_CARDS.md](research-ai/MODEL_CARDS.md) and in entries 028 to 030 of [docs/RESEARCH_LOG.md](docs/RESEARCH_LOG.md).
 
 ## Phase 7: prover and native runtime (issues 15, 16)
 
@@ -196,7 +205,7 @@ The replacement is InductionNet (`research-ai/cartesian_ai/prover/`). Its domain
 | Network (about 1.2M parameters), non-neural policies, statistics, test lock | built and tested |
 | Registered CPU experiment | being run |
 | Larger networks (17M and 67M) and three rounds of expert iteration on a GPU | notebook `08_l4_inductive_prover.ipynb` prepared, not run |
-| Goal states exchanged with Lean at every step (Pantograph, NanoProof) | replaced: the search runs in Python on a copy of the goal, and Lean checks the finished proof and a random sample of steps |
+| Goal states exchanged with Lean at every step (Pantograph, NanoProof), tree search with a value estimate | replaced: the search runs in Python on a copy of the goal, and Lean checks the finished proof and a random sample of steps |
 | 2M recorded proof steps (35 GB) | not delivered |
 
 Gates, fixed before the network is trained:
@@ -211,9 +220,11 @@ Gates, fixed before the network is trained:
 | G5 network | the network solves more than a linear model |
 | G6 time | the network solves more than the best simple heuristic in 4 seconds |
 
+"More" means that the lower limit of the confidence interval of the difference is above 0. The pilot on validation data suggests that G3b will not be reached even with good guidance, because little can be solved beyond the best simple heuristic. The gates were not changed for this reason (`research-ai/cartesian_ai/prover/DEVIATIONS.md`). Lean's own automation, induction followed by `grind` with a limit of 4 seconds, solved 59 of 100 pilot theorems; the best simple heuristic solved 70% of 200 with 256 steps. The comparison with this automation is reported but is not a gate.
+
 Result: PENDING-PROVER-RESULT
 
-The gates of issue 15 (90% within 16 attempts, 45% within 32 attempts on the withdrawn set) are not met and are withdrawn together with the set.
+The accuracy gates of issue 15 were never tested with a model and are not met: 90% within 16 attempts on proof goals from `engines/axioma`, and 45% within 32 attempts on MiniF2F-Cartesian. The second is withdrawn together with the set. The first is replaced by the gates above, which measure another domain; it is not claimed. The third gate of issue 15, that every accepted proof compiles in Lean without `sorry`, is kept as G0.
 
 ### Native runtime
 
@@ -224,7 +235,7 @@ The gates of issue 15 (90% within 16 attempts, 45% within 32 attempts on the wit
 | Memory-mapped `.safetensors` loader | partly delivered | `.ctsn` files are memory-mapped; there is no `.safetensors` reader |
 | fp16 | not delivered | |
 | Direct hand-over to Abscissa, Ordinate and Axioma | not delivered | |
-| Beam search over structures in the runtime | not delivered | the correction that repairs heat and wave laws exists in Python only |
+| Beam search over structures in the runtime (not part of the original plan) | not delivered | the correction that repairs heat and wave laws exists in Python only |
 
 | Gate | State | Evidence |
 |---|---|---|
@@ -238,20 +249,20 @@ The gates of issue 15 (90% within 16 attempts, 45% within 32 attempts on the wit
 |---|---|---|
 | One command that regenerates and compares the published results | delivered | `scripts/reproduce_paper.sh`; results that need a GPU or the released weights are listed as not reproduced |
 | Ledger of published numbers and provenance record | delivered | `benchmarks/claims.json`, `scripts/check_claims.py`, `scripts/provenance.py` |
-| Generated figures | delivered | `benchmarks/generate_figures.py` |
-| Evaluation on SRBench, PDEBench and miniF2F | not delivered | the sets in use are the project's own: 24 regression problems, 30 Feynman formulas, 1,000 generated curves, 24 solver settings. No external method was run on them |
+| Generated figures and tables | partly delivered | `benchmarks/generate_figures.py` draws the figures. Tables are written by hand and checked against the ledger; there is no Pareto figure |
+| Evaluation on SRBench, the 100 AI Feynman equations, PDEBench and miniF2F | not delivered | the sets in use are the project's own: 24 regression problems, 30 selected Feynman formulas, 1,000 generated curves, 24 solver settings. No external method was run on them |
 | Frozen evaluation sets `cartesian_pub_v1` | not delivered | |
 | Linux archive | delivered | `scripts/package_workstation.sh`, `scripts/smoke_test_bundle.sh` |
 | One desktop program with a GPU interface and a model manager | not delivered | the Studio is a page served by a Python program |
-| macOS and Windows builds, release workflow, attestations | not delivered | |
+| macOS and Windows builds, release workflow, attestations, download of weights, tutorial notebooks | not delivered | |
 
 | Gate | State | Evidence |
 |---|---|---|
 | Published tables reproduced within 0.5% by one command | not met at present | the published files still hold v0.7.0 values, which the corrected programs do not reproduce. The next step below closes this for everything except GPU results |
 | Every score linked to a commit and a training run | partly met | `PROVENANCE.json` is written with the next publication; the files from the GPU runs have none |
 | Archive below 120 MB | met | <!--claim bundle.v070.bytes-->2,416,565<!--/claim--> bytes for v0.7.0, without model weights |
-| No Python dependency | not met | the Studio server needs Python 3.10 or later |
-| Sketch to simulation in 1.5 s | not met | the chain was not built and not measured |
+| No Python dependency at run time | not met | the Studio server needs Python 3.10 or later |
+| Sketch, equation, proof check, plot and simulation in 1.5 s on a laptop | not met | the chain was not built and not measured |
 
 ---
 
@@ -262,8 +273,8 @@ Durations are estimates, not measurements.
 1. **Publish the present results.** Merge all branches, then run `scripts/reproduce_paper.sh --with-models --update` on an idle machine and commit. Until then the CI job `reproduce-paper` fails on purpose. About two hours for the PyTorch part.
 2. **Finish the prover experiment on the CPU.** Commit the registered protocol first, then train, test once and report the generated claim, whatever it says. One to two hours on four idle cores.
 3. **Run the CI workflow on GitHub** and correct what only shows there.
-4. **Score the released checkpoints** with notebook 09. This gives the first held-out scores of v0, v1, v2 and physics-45m and the parity of the C++ runtime on real weights. It needs the Drive vault, and no training.
-5. **Train on identifiable data** with notebook 10, main arm first. About 160 minutes on an L4 per arm. If gate G6 of that notebook fails, results on known structures are not evidence for the network.
+4. **Score the released checkpoints** with notebook 09, after the merge into `main`, because the notebooks clone that branch. This gives the first held-out scores of v0, v1, v2 and physics-45m and the parity of the C++ runtime on real weights. It needs the Drive vault, and no training.
+5. **Train on identifiable data** with notebook 10, main arm first. Add a log of all measurements to `train.py` before. About 160 minutes on an L4 per arm. If gate G6 of that notebook fails, results on known structures are not evidence for the network.
 6. **Port the structure-level beam** and the selection rule to `train.py` and the C++ runtime, so that native decoding stops adding spurious terms.
 7. **Compare with external methods** on the same records, for example PySR, an implementation of SINDy and a public symbolic-regression benchmark. A journal paper on Implicate needs this; at present all baselines are the project's own.
 8. **Prepare the paper.** Check every reference against its original, build the PDF, and state the limits of each claim.
@@ -279,4 +290,5 @@ The data sets of 12 to 85 GB in the original plan are dropped until an experimen
 3. A number in a document is taken from the ledger or names the test that shows it.
 4. A model is scored on records whose targets do not occur in its training data, beside a baseline that uses no network.
 5. Thresholds of an experiment are written down before training and are not changed afterwards. A gate that fails is reported.
-6. Data sets, checkpoints and binaries stay out of git.
+6. A released model starts from random weights and is published with its configuration, the manifest of its data and a log of its training from step 0. The four models released so far lack this log.
+7. Data sets, checkpoints and binaries stay out of git.
