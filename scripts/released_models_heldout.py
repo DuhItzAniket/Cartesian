@@ -17,11 +17,13 @@ report of the notebook, if the two sets of records differ, or if a report belong
       law_agrees  the refitted law agrees with the true one (R^2 >= 0.999), whatever its skeleton; not for curves
   pairs.GROUP.METHOD.OTHER.{overall,by_type.TYPE}      paired by record: both, only_method, only_other, neither
       recovered, and the exact two-sided McNemar p value of the discordant pairs, not adjusted for their number
-  by_task_token.GROUP.TOKEN.TYPE.METHOD                recovered, where a type has several tokens
+  by_task_token.GROUP.TOKEN.TYPE.METHOD                recovered, by the task token of the record
+  skeleton_in_training.GROUP                           scored records whose canonical skeleton occurs in training
 
 The method closed_list is the list of training structures without a network: closed_list.py for explicit_1d, implicit_2d
 and symbolic_diff, training_structures_ic of evaluate.py for the oscillators and pendulums.  closed_list_token_only
 is the same without knowledge of the type of the record.  Heat, wave and Burgers records have no "recovered".
+closed_list_rule holds the grid from which the rule of the closed list was chosen, on records that are not scored.
 """
 
 from __future__ import annotations

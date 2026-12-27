@@ -131,6 +131,17 @@ class PublishedTests(unittest.TestCase):
                             self.assertEqual(p["mcnemar_p"], float(f"{rmh.mcnemar(p['only_method'], p['only_other']):.3g}"))
         self.assertLess(PUBLISHED.stat().st_size, 400_000)
 
+    def test_scores_of_the_network_name_the_closed_list(self):
+        """The caveat of every recovery count of the network leads to an entry of the list on the same records."""
+        ledger = json.loads((PUBLISHED.parents[1] / "claims.json").read_text(encoding="utf-8"))["claims"]
+        claims = {c["id"]: c for c in ledger if c["file"] == PUBLISHED.name}
+        scores = [c for i, c in claims.items() if i.endswith(".recovered") and (".model." in i or ".model_selected." in i)]
+        self.assertGreater(len(scores), 50)
+        for c in scores:
+            named = [w.rstrip(".") for w in c["caveat"].replace(",", " ").split() if ".closed_list." in w]
+            self.assertEqual(len(named), 1, c["id"])
+            self.assertEqual(claims[named[0]]["total"], c["total"], c["id"])
+
 
 if __name__ == "__main__":
     unittest.main()

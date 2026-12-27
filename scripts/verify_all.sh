@@ -69,6 +69,7 @@ python3 scripts/test_reproduce_paper.py
 if [[ "${LEDGER}" -eq 1 ]]; then
     python3 scripts/test_compare_results.py
     python3 scripts/test_check_claims.py
+    python3 scripts/test_released_models_heldout.py
     python3 scripts/test_generate_figures.py
     python3 scripts/check_claims.py --strict-text
 else
