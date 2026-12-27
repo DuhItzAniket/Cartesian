@@ -120,13 +120,38 @@ class ClosedListTests(unittest.TestCase):
         ids = self.answer(self.closed, rec)
         self.assertEqual(canonical_form(parse_prefix_ids(ids, TOK)).skeleton, "C*x+C*x^2")
 
+    def test_of_equal_fits_the_one_with_ordinary_constants_is_returned(self):
+        """sin(b x) and sin((b - 2 pi / dx) x) agree on the 64 points."""
+        x = np.linspace(-4, 4, 65)[:-1] + 0.0625
+        y = 1.3 * np.sin(1.7 * x)
+
+        def fn(c):
+            return c[:, :1] * np.sin(c[:, 1:2] * x) - y
+
+        alias = 1.7 - 2 * math.pi / 0.125
+        for starts in ([[1.3, alias], [1.2, 1.6]], [[1.2, 1.6], [1.3, alias]]):
+            constants, cost = closed_list.least_squares(fn, starts, np.array([3.0, 2.5]), 1e-13)
+            self.assertAlmostEqual(constants[1], 1.7, places=6)
+            self.assertLess(cost, 1e-12)
+
     def test_the_list_holds_the_structures_of_the_task_token(self):
         self.assertEqual(set(self.closed.counts()["<TASK:DATA_REG>"]), {"explicit_1d"})
         self.assertEqual(set(self.shared.counts()["<TASK:DATA_REG>"]), {"explicit_1d", "symbolic_diff"})
         self.assertEqual(set(self.shared.counts()["<TASK:SKETCH_2D>"]), {"explicit_1d"})
 
+    def test_the_type_is_read_from_the_input_where_it_can_be(self):
+        """A shared token: of all functions only a quadratic, a sinusoid or a Gaussian can be the input of either type."""
+        records = [r for r in corpus(17, 24, disambiguate=False) if r["task"] == "<TASK:DATA_REG>"]
+        self.assertEqual({r["sample_type"] for r in records}, {"explicit_1d", "symbolic_diff"})
+        for rec in records:
+            if rec["family"] in ("quadratic", "sinusoid", "gaussian", "poly_diff", "trig_diff", "gauss_diff"):
+                continue
+            fits = self.shared.candidates(rec)
+            self.assertEqual(self.shared.choose(rec, fits, closed_list.RULE, False),
+                             self.shared.choose(rec, fits, closed_list.RULE, True), rec["id"])
+
     def test_an_ambiguous_token_makes_a_quadratic_a_derivative(self):
-        """With the shared token the input of f and f' is the same; f' = 2 a x + b is the smaller and more frequent answer."""
+        """With the shared token the input of f and f' is the same; the derivative is the more frequent answer."""
         rec = next(r for r in corpus(14, 40, disambiguate=False)
                    if r["sample_type"] == "explicit_1d" and r["family"] == "quadratic" and r["task"] == "<TASK:DATA_REG>"
                    and canonical_form(parse_prefix_ids(r["token_ids"], TOK)).skeleton == "C*x+C*x^2+C")
@@ -136,15 +161,15 @@ class ClosedListTests(unittest.TestCase):
 
     def test_the_zero_function_is_not_an_answer_for_a_curve(self):
         rec = next(r for r in corpus(15, 5) if r["sample_type"] == "implicit_2d")
-        for entry, fit in self.closed.candidates(rec):
+        for entry, fit in self.closed.candidates(rec).answers:
             value, _ = entry.structure.evaluate(np.array([fit.constants]), {"x": np.array([1.7]), "y": np.array([-0.9])})
             self.assertGreater(abs(float(np.broadcast_to(value, (1, 1))[0, 0])), 1e-9, entry.structure.skeleton)
 
     def test_unknown_task_and_impossible_fit_give_no_answer(self):
         rec = corpus(16, 1)[0]
         self.assertIsNone(self.answer(self.closed, {**rec, "task": "<TASK:LAGRANGIAN>"}))
-        fits = [(e, closed_list.Fit(f.constants, math.inf)) for e, f in self.closed.candidates(rec)]
-        self.assertIsNone(self.closed.choose(rec, fits, SelectionRule(), True))
+        fits = [(e, closed_list.Fit(f.constants, math.inf)) for e, f in self.closed.candidates(rec).answers]
+        self.assertIsNone(self.closed.choose(rec, closed_list.Candidates(fits, []), SelectionRule(), True))
 
 
 @unittest.skipIf(np is None, "NumPy is not installed")

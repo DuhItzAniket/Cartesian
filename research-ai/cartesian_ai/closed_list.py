@@ -28,19 +28,27 @@ the input does not say whether f or f' is wanted. In v2 and physics-45m each typ
 
   closed_list             knows the type of the record, as the refinement constants and `model_selected`
                           do (their misfit is that of the record's type)
-  closed_list_token_only  receives exactly the input of the network: the list holds the structures of all types that
-                          share the token, each fitted in the reading of its type
+  closed_list_token_only  receives exactly the input of the network. If several types share the token, it first
+                          decides which type the record has: the structures of the inputs f of these types in training
+                          are fitted to the points, and J is minimized with p the share of (type, structure). The
+                          structure of the input of a symbolic_diff record is known from the expression f that the
+                          corpus stores with it; the network saw only its points. Then it goes on as closed_list.
 
-They differ only for <TASK:DATA_REG> in v0 and v1. The answer is scored by `scoring.score_prediction` like every other.
+They differ only for <TASK:DATA_REG> in v0 and v1. A quadratic with this token remains undecidable: f and f' are
+both plausible answers, for the list and for the network. So is the choice between a cos(b x + c) and
+a sin(b x + c + pi/2) for symbolic_diff, which are one function with two skeletons; `recovered` counts one of them.
 
-kappa and lam are constants below. They were chosen by --tune on new records drawn from the old generators with a
-seed of their own (TUNING_SEED); none of the scored records was used. Needs NumPy, no PyTorch and no checkpoint.
+The answer is scored by `scoring.score_prediction` like every other. kappa, lam and floor were chosen by --tune on new
+records drawn from the old generators with a seed of their own (TUNING_SEED), the same 300 laws for every preset; no
+scored record was used. RULE is the best cell of the grid summed over the four presets, for both methods.
+Needs NumPy, no PyTorch and no checkpoint.
 """
 
 from __future__ import annotations
 
 import argparse
 import datetime as dt
+import itertools
 import json
 import math
 import multiprocessing
@@ -70,8 +78,9 @@ from cartesian_ai.tokenizer import CartesianMathTokenizer  # noqa: E402
 
 TYPES = ("explicit_1d", "implicit_2d", "symbolic_diff")
 METHODS = ("closed_list", "closed_list_token_only")
-RULE = SelectionRule(kappa=5.0, lam=1.0)
+RULE = SelectionRule(kappa=3.0, lam=1.0, floor=1e-12)
 GRID_LAMBDA = (0.0, 1.0)
+GRID_FLOOR = (1e-9, 1e-10, 1e-11, 1e-12)  # the rounding of the points leaves a misfit of about 1e-12 to 1e-10
 TUNING_SEED = 20261227
 SCREENED = 1024
 NUM_BEST = 8
@@ -236,8 +245,12 @@ def _cost(r: Any) -> Any:
     return np.where(np.isfinite(c), c, np.inf)
 
 
-def least_squares(fn: Callable[[Any], Any], starts: Any, floor: float) -> Tuple[Any, float]:
-    """Levenberg-Marquardt from all starts at once, with a central-difference Jacobian. Returns the best end point."""
+def least_squares(fn: Callable[[Any], Any], starts: Any, scale: Any, enough: float) -> Tuple[Any, float]:
+    """Levenberg-Marquardt from all starts at once, with a central-difference Jacobian. Returns the best end point.
+
+    On equidistant points sin(b x) equals sin((b - 2 pi / dx) x), so several end points can fit equally well. Among
+    those below `enough` or within 0.1% of the best the one with the smallest constants in units of `scale` is returned.
+    """
     p = np.array(starts, dtype=np.float64)
     k = p.shape[1]
     r = fn(p)
@@ -250,8 +263,9 @@ def least_squares(fn: Callable[[Any], Any], starts: Any, floor: float) -> Tuple[
         return p[0], float(cost[0])
     stalled = np.zeros(len(p), dtype=int)
     for _ in range(MAX_ITERATIONS):
+        active &= cost > enough
         i = np.flatnonzero(active)
-        if not len(i) or cost.min() <= 1e-3 * floor:
+        if not len(i):
             break
         h = 1e-6 * np.maximum(1.0, np.abs(p[i]))
         steps = np.eye(k)[None] * h[:, None, :]
@@ -275,7 +289,8 @@ def least_squares(fn: Callable[[Any], Any], starts: Any, floor: float) -> Tuple[
         p[j], r[j], cost[j] = candidate[better], r_new[better], new[better]
         lam[i] = np.where(better, np.maximum(lam[i] * 0.2, 1e-12), lam[i] * 6.0)
         active[i] = usable & (stalled[i] < 12) & (lam[i] < 1e12)
-    best = int(cost.argmin())
+    size = np.where(cost <= max(enough, 1.001 * float(cost.min())), (np.abs(p) / scale).sum(1), np.inf)
+    best = int(size.argmin())
     return p[best], float(cost[best])
 
 
@@ -288,8 +303,50 @@ def least_squares(fn: Callable[[Any], Any], starts: Any, floor: float) -> Tuple[
 class Entry:
     structure: Structure
     sample_type: str
+    residual: str  # the sample type whose residual is fitted; explicit_1d for the input f of a derivative
     count: int  # training records with this structure
     constants: Any  # (at most SCREENED, k): constants of a fixed random draw of these records
+
+
+class Candidates(NamedTuple):
+    answers: List[Tuple[Entry, Fit]]
+    inputs: List[Tuple[Entry, Fit]]
+
+
+class _Table:
+    """Constants of the training records by (task token, type, skeleton)."""
+
+    def __init__(self) -> None:
+        self.constants: Dict[Tuple[str, str, str], List[Tuple[float, ...]]] = {}
+        self.first: Dict[Tuple[str, str, str], Structure] = {}
+
+    def add(self, rec: Dict[str, Any], expr: Expr, equation: bool) -> None:
+        form = canonical_form(expr, equation)
+        key = (rec["task"], rec["sample_type"], form.skeleton)
+        self.constants.setdefault(key, []).append(form.constants)
+        if key not in self.first:
+            self.first[key] = Structure(expr, equation)
+
+    def entries(self, residual: Callable[[str], str]) -> Dict[str, List[Entry]]:
+        out: Dict[str, List[Entry]] = {}
+        for key in sorted(self.constants):
+            members = self.constants[key]
+            drawn = random.Random("closed-list:" + "|".join(key)).sample(members, min(SCREENED, len(members)))
+            table = np.array(drawn, dtype=np.float64).reshape(len(drawn), -1)
+            out.setdefault(key[0], []).append(Entry(self.first[key], key[1], residual(key[1]), len(members), table))
+        return out
+
+
+def _ranked(pool: Sequence[Tuple[Entry, Fit]], n: int, rule: SelectionRule) -> List[Tuple[Entry, Fit]]:
+    """By J; ties go to the more frequent structure, then to the first by name."""
+    total = sum(e.count for e, _ in pool)
+
+    def order(ef: Tuple[Entry, Fit]) -> Tuple[Any, ...]:
+        e, f = ef
+        j = criterion(f.misfit, e.structure.skeleton.count("C"), math.log(e.count / total), n, rule)
+        return (j, -e.count, e.sample_type, e.structure.skeleton)
+
+    return sorted(pool, key=order)
 
 
 class ClosedList:
@@ -297,49 +354,44 @@ class ClosedList:
 
     def __init__(self, records: Iterable[Dict[str, Any]], tok: CartesianMathTokenizer) -> None:
         self.tok = tok
-        groups: Dict[Tuple[str, str, str], List[Tuple[float, ...]]] = {}
-        first: Dict[Tuple[str, str, str], Structure] = {}
+        answers = _Table()
+        inputs = _Table()
         for rec in records:
             if rec["sample_type"] not in TYPES:
                 continue
             expr, equation = parse_prefix_ids(rec["token_ids"], tok), is_equation_record(rec)
-            form = canonical_form(expr, equation)
-            key = (rec["task"], rec["sample_type"], form.skeleton)
-            groups.setdefault(key, []).append(form.constants)
-            if key not in first:
-                first[key] = Structure(expr, equation)
-        self.entries: Dict[str, List[Entry]] = {}
-        for key in sorted(groups):
-            members = groups[key]
-            drawn = random.Random("closed-list:" + "|".join(key)).sample(members, min(SCREENED, len(members)))
-            entry = Entry(first[key], key[1], len(members), np.array(drawn, dtype=np.float64).reshape(len(drawn), -1))
-            self.entries.setdefault(key[0], []).append(entry)
+            answers.add(rec, expr, equation)
+            if rec["sample_type"] == "symbolic_diff":
+                source = parse_prefix_ids(rec["source_token_ids"], tok)
+                assert isinstance(source, Unary) and source.op == "diff_x"
+                inputs.add(rec, source.arg, False)
+            elif rec["sample_type"] == "explicit_1d":
+                inputs.add(rec, expr, False)
+        self.entries = answers.entries(lambda st: st)
+        self.inputs = {task: es for task, es in inputs.entries(lambda st: "explicit_1d").items()
+                       if len({e.sample_type for e in es}) > 1}
 
-    def fit(self, entry: Entry, rec: Dict[str, Any], floor: float = RULE.floor) -> Fit:
-        fn, total = _residuals(entry.structure, entry.sample_type, rec["points"])
+    def fit(self, entry: Entry, rec: Dict[str, Any]) -> Fit:
+        fn, total = _residuals(entry.structure, entry.residual, rec["points"])
         cost = _cost(fn(entry.constants))
         chosen = list(dict.fromkeys([int(i) for i in np.argsort(cost, kind="stable")[:NUM_BEST]]
                                     + list(range(min(NUM_SPREAD, len(cost))))))
-        constants, best = least_squares(fn, entry.constants[chosen], floor * total)
+        scale = np.maximum(np.abs(entry.constants).max(0, initial=0.0), 1e-9)
+        constants, best = least_squares(fn, entry.constants[chosen], scale, 1e-13 * total)
         return Fit([float(v) for v in constants], best / total)
 
-    def candidates(self, rec: Dict[str, Any]) -> List[Tuple[Entry, Fit]]:
-        """Every structure of the record's task token, fitted."""
-        return [(e, self.fit(e, rec)) for e in self.entries.get(rec["task"], [])]
+    def candidates(self, rec: Dict[str, Any]) -> "Candidates":
+        """Every structure of the record's task token, fitted; the inputs only if the token leaves the type open."""
+        return Candidates([(e, self.fit(e, rec)) for e in self.entries.get(rec["task"], [])],
+                          [(e, self.fit(e, rec)) for e in self.inputs.get(rec["task"], [])])
 
-    def choose(self, rec: Dict[str, Any], fits: Sequence[Tuple[Entry, Fit]], rule: SelectionRule,
-               type_known: bool) -> Optional[List[int]]:
-        """Token ids of the structure with the smallest J; ties go to the more frequent, then to the first by name."""
-        pool = [(e, f) for e, f in fits if not type_known or e.sample_type == rec["sample_type"]]
-        total = sum(e.count for e, _ in pool)
-        n = len(rec["points"])
-
-        def order(ef: Tuple[Entry, Fit]) -> Tuple[Any, ...]:
-            e, f = ef
-            j = criterion(f.misfit, e.structure.skeleton.count("C"), math.log(e.count / total), n, rule)
-            return (j, -e.count, e.sample_type, e.structure.skeleton)
-
-        for entry, fit in sorted(pool, key=order):
+    def choose(self, rec: Dict[str, Any], fits: "Candidates", rule: SelectionRule, type_known: bool) -> Optional[List[int]]:
+        """Token ids of the structure with the smallest J among those of the type; None if none can be fitted."""
+        n, sample_type = len(rec["points"]), rec["sample_type"] if type_known else None
+        if sample_type is None and fits.inputs:
+            sample_type = _ranked(fits.inputs, n, rule)[0][0].sample_type
+        pool = [(e, f) for e, f in fits.answers if sample_type in (None, e.sample_type)]
+        for entry, fit in _ranked(pool, n, rule):
             if not math.isfinite(fit.misfit):
                 break
             try:
@@ -390,20 +442,19 @@ def _score(index: int) -> Tuple[List[Dict[str, Any]], float]:
     return out, seconds
 
 
-def _tune(index: int) -> List[Tuple[bool, float, float, str, bool]]:
-    """(type known, kappa, lam, sample type, recovered) over the grid, for one record."""
+def _tune(index: int) -> List[Tuple[Tuple[bool, float, float, float], str, bool]]:
+    """((type known, kappa, lam, floor), sample type, recovered) over the grid, for one record."""
     records, closed = _STATE
     rec = records[index]
     fits = closed.candidates(rec)
     known: Dict[Tuple[int, ...], bool] = {}
     out = []
     for type_known in (True, False):
-        for kappa in GRID_KAPPA_BASELINE:
-            for lam in GRID_LAMBDA:
-                ids = tuple(closed.choose(rec, fits, SelectionRule(kappa=kappa, lam=lam), type_known) or ())
-                if ids not in known:
-                    known[ids] = bool(score_prediction(rec, ids, closed.tok)["recovered"])
-                out.append((type_known, kappa, lam, rec["sample_type"], known[ids]))
+        for kappa, lam, floor in itertools.product(GRID_KAPPA_BASELINE, GRID_LAMBDA, GRID_FLOOR):
+            ids = tuple(closed.choose(rec, fits, SelectionRule(kappa=kappa, lam=lam, floor=floor), type_known) or ())
+            if ids not in known:
+                known[ids] = bool(score_prediction(rec, ids, closed.tok)["recovered"])
+            out.append(((type_known, kappa, lam, floor), rec["sample_type"], known[ids]))
     return out
 
 
@@ -456,6 +507,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p.add_argument("--rows", type=Path, default=None, help="Rows file of evaluate.py; stop unless the records are the same.")
     p.add_argument("--tune", action="store_true", help="Score the grid of rules on new records instead of the held-out ones.")
     p.add_argument("--tuning-seed", type=int, default=TUNING_SEED)
+    p.add_argument("--sr-bench", type=Path, default=None, help="Also answer the problems of this cartesian_sr_bench.json.")
     p.add_argument("--workers", type=int, default=1)
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--rows-out", type=Path, default=None)
@@ -488,14 +540,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     }
     if args.tune:
         fresh = [r for r in ev.fresh_legacy_records(args.legacy_preset, args.tuning_seed, args.per_type) if r["sample_type"] in TYPES]
-        cells: Dict[Tuple[bool, float, float], Dict[str, int]] = {}
+        cells: Dict[Tuple[bool, float, float, float], Dict[str, int]] = {}
         for result in _run(_tune, fresh, closed, args.workers):
-            for type_known, kappa, lam, st, recovered in result:
-                cell = cells.setdefault((type_known, kappa, lam), dict.fromkeys(TYPES, 0))
-                cell[st] += recovered
+            for cell, st, recovered in result:
+                cells.setdefault(cell, dict.fromkeys(TYPES, 0))[st] += recovered
         report["tuning"] = {
             "generator_seed": args.tuning_seed, "records_per_type": args.per_type,
-            "grid": [{"type_known": t, "kappa": k, "lam": lam, "recovered": sum(c.values()), **c} for (t, k, lam), c in cells.items()],
+            "grid": [{"type_known": t, "kappa": k, "lam": lam, "floor": floor, "recovered": sum(c.values()), **c}
+                     for (t, k, lam, floor), c in cells.items()],
         }
     else:
         groups, train_sample, info = ev.select_legacy_split(
@@ -525,6 +577,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     by_method[row["method"]].append(row)
                     rows.append({"group": group, "skeleton_in_training": seen[group][row["id"]], **row})
             report["results"][group] = {m: ev.summarize_groups(r, 200) for m, r in by_method.items()}
+        if args.sr_bench:
+            problems, _ = ev.sr_bench_records(args.sr_bench, num_dims=2)  # the released models have two input columns
+            answers = [row for result, _ in _run(_score, problems, closed, args.workers) for row in result]
+            report["sr_bench"] = {
+                "num_problems": len(problems),
+                "skeleton_in_training": [r["id"] for r in problems if _skeleton(r, tok) in skeletons[r["sample_type"]]],
+                **{m: {"recovered_ids": [r["id"] for r in answers if r["method"] == m and r["recovered"]]} for m in METHODS},
+            }
         report["seconds_per_record"] = {"mean": round(sum(seconds) / len(seconds), 3), "max": round(max(seconds), 3)}
         if args.rows_out:
             args.rows_out.parent.mkdir(parents=True, exist_ok=True)
