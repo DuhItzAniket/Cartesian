@@ -47,7 +47,7 @@ Learning: [CPU reference model](#cpu-reference-model), [known structures](#netwo
 
 **Reading.** All 28 rewrite rules occur. <!--claim fuzz.false_equations-->1,750<!--/claim--> of the altered certificates claimed an equation that is false; none was accepted. By the Lean theorem `verifyChain_sound`, an accepted certificate implies that both expressions are equal in exact arithmetic wherever both are defined.
 
-**Caveat.** The certificates come from the project's own generator. The statement does not concern floating-point evaluation, and a rewrite may enlarge the domain: `1/x - 1/x` becomes `0`. Functions such as `sin` and `exp` are treated as unknown symbols, so no trigonometric or exponential identity is available. The gate of a median replay time below 5 ms is open: it needs a measurement on an idle machine.
+**Caveat.** The certificates come from the project's own generator. The statement does not concern floating-point evaluation, and a rewrite may enlarge the domain: `1/x - 1/x` becomes `0`. Functions such as `sin` and `exp` are treated as unknown symbols, so no trigonometric or exponential identity is available. The gate of a median replay time below 5 ms is met for the 12 hand-picked certificates: the median is 3.3 ms (`median_lean_replay_ms` in `rust_and_lean_benchmarks.json`) and the mean <!--claim egraph.lean_replay.mean-->3.4 ms<!--/claim-->, start of the program included.
 
 ### Simplification and interval width
 
@@ -223,7 +223,7 @@ On six expressions chosen because they repeat variables, the summed width of the
 
 `bench_direct_manipulation` fits 16 parameters: a cubic spline, starting from zero, in 22 iterations and a sum of five sinusoids in 62, with squared residuals below 10⁻²³.
 
-**Caveat.** The starting points in the table and of the sinusoids are close to the solution. A residual measures F, not the distance to the curve. The gate of 2 ms per iteration is open: it needs a measurement on an idle machine. The Studio page has its own solver in JavaScript and does not call this one.
+**Caveat.** The starting points in the table and of the sinusoids are close to the solution. A residual measures F, not the distance to the curve. The gate of 2 ms per iteration at 16 parameters is open: `bench_direct_manipulation` stays below it, but this program is not part of the published run. The published run times the four families of the table, which have at most four parameters, at 2 to 4 µs per iteration. The Studio page has its own solver in JavaScript and does not call this one.
 
 ### Shader source
 
@@ -496,7 +496,7 @@ The Shapiro delay is defined here as the coordinate time along the ray between a
 
 **Question.** What is proved, and on which axioms does it rest?
 
-**Method.** `scripts/verify_lean.sh` scans the sources, builds without warnings, replays every declaration with the kernel program `leanchecker`, lists the axioms used, and tests the checker. `scripts/verify_lean.sh --self-test` injects 13 defects and requires that each is found.
+**Method.** `scripts/verify_lean.sh` scans the sources, builds without warnings, replays every declaration with the kernel program `leanchecker`, lists the axioms used, and tests the checker. `scripts/verify_lean.sh --self-test` injects 16 defects and requires that each is found.
 
 **Command.** `scripts/verify_lean.sh`
 
@@ -551,7 +551,7 @@ Implicate maps 64 points and a 64×64 image to an expression. Four terms are use
 
 | Held out | Method | Exact | Structure | Recovered |
 |---|---|---|---|---|
-| Constants | network | <!--claim cpu_model.unseen_constants.model.exact-->0/600<!--/claim--> | <!--claim cpu_model.unseen_constants.model.skeleton-->489/600<!--/claim--> | <!--claim cpu_model.unseen_constants.model.recovered-->450/600<!--/claim--> |
+| Constants | network | <!--claim cpu_model.unseen_constants.model.exact-->0/600<!--/claim--> | <!--claim cpu_model.unseen_constants.model.skeleton-->487/600<!--/claim--> | <!--claim cpu_model.unseen_constants.model.recovered-->447/600<!--/claim--> |
 | | nearest training record | <!--claim cpu_model.unseen_constants.nearest_neighbour.exact-->0/600<!--/claim--> | <!--claim cpu_model.unseen_constants.nearest_neighbour.skeleton-->399/600<!--/claim--> | <!--claim cpu_model.unseen_constants.nearest_neighbour.recovered-->372/600<!--/claim--> |
 | | most frequent answer | <!--claim cpu_model.unseen_constants.constant_guess.exact-->0/600<!--/claim--> | <!--claim cpu_model.unseen_constants.constant_guess.skeleton-->147/600<!--/claim--> | <!--claim cpu_model.unseen_constants.constant_guess.recovered-->121/600<!--/claim--> |
 | | sparse regression, physics only | <!--claim cpu_model.unseen_constants.sparse_regression.exact-->55/480<!--/claim--> | <!--claim cpu_model.unseen_constants.sparse_regression.skeleton-->431/480<!--/claim--> | <!--claim cpu_model.unseen_constants.sparse_regression.recovered-->429/480<!--/claim--> |
@@ -560,7 +560,7 @@ Implicate maps 64 points and a 64×64 image to an expression. Four terms are use
 | Families | network | <!--claim cpu_model.unseen_family.model.exact-->0/160<!--/claim--> | <!--claim cpu_model.unseen_family.model.skeleton-->0/160<!--/claim--> | <!--claim cpu_model.unseen_family.model.recovered-->0/160<!--/claim--> |
 | | sparse regression, physics only | <!--claim cpu_model.unseen_family.sparse_regression.exact-->8/80<!--/claim--> | <!--claim cpu_model.unseen_family.sparse_regression.skeleton-->73/80<!--/claim--> | <!--claim cpu_model.unseen_family.sparse_regression.recovered-->72/80<!--/claim--> |
 
-**Reading.** With new constants in known structures the network recovers <!--claim cpu_model.unseen_constants.model.recovered-->75 %<!--/claim--> of the records (95 % interval <!--claim cpu_model.unseen_constants.model.recovered:low-->71 %<!--/claim--> to <!--claim cpu_model.unseen_constants.model.recovered:high-->78 %<!--/claim-->), more than copying the nearest record. It never predicts all constants correctly; accurate constants come from the fit afterwards. With new structures or families it recovers nothing.
+**Reading.** With new constants in known structures the network recovers <!--claim cpu_model.unseen_constants.model.recovered-->74.5 %<!--/claim--> of the records (95 % interval <!--claim cpu_model.unseen_constants.model.recovered:low-->71 %<!--/claim--> to <!--claim cpu_model.unseen_constants.model.recovered:high-->78 %<!--/claim-->), more than copying the nearest record. It never predicts all constants correctly; accurate constants come from the fit afterwards. With new structures or families it recovers nothing.
 
 Over the physics records of the first tier the network recovers <!--claim cpu_model.unseen_constants.model.recovered_physics-->374 of 480<!--/claim--> and sparse regression <!--claim cpu_model.unseen_constants.sparse_regression.recovered-->429 of 480<!--/claim-->.
 
@@ -570,7 +570,7 @@ Over the physics records of the first tier the network recovers <!--claim cpu_mo
 
 **Question.** With better decoding, does the network identify known laws better than a method that simply tries every known law?
 
-**Method.** The default beam search recovered <!--claim cpu_model.unseen_constants.model.phys_heat-->0/40<!--/claim--> heat records and <!--claim cpu_model.unseen_constants.model.phys_wave-->2/40<!--/claim--> wave records: it added a term whose fitted coefficient is almost zero. A second decoder, `model_selected`, searches over structures without counting digits and chooses with an information criterion that penalizes constants. Its rules were fixed on 600 validation records. The *closed list* fits each of the <!--claim cpu_ref.training_structures.physics-->11<!--/claim--> physical structures that occur in the training records and applies the same criterion, without a network. *Sparse regression* here also uses this criterion; in the table above it chooses the number of terms by a fixed rule, which explains <!--claim cpu_model.unseen_constants.sparse_regression.recovered-->429<!--/claim--> there and <!--claim cpu_ref.small.constants.library.physics-->430<!--/claim--> here.
+**Method.** The default beam search recovered <!--claim cpu_model.unseen_constants.model.phys_heat-->1/40<!--/claim--> heat records and <!--claim cpu_model.unseen_constants.model.phys_wave-->2/40<!--/claim--> wave records: it added a term whose fitted coefficient is almost zero. A second decoder, `model_selected`, searches over structures without counting digits and chooses with an information criterion that penalizes constants. Its rules were fixed on 600 validation records. The *closed list* fits each of the <!--claim cpu_ref.training_structures.physics-->11<!--/claim--> physical structures that occur in the training records and applies the same criterion, without a network. *Sparse regression* here also uses this criterion; in the table above it chooses the number of terms by a fixed rule, which explains <!--claim cpu_model.unseen_constants.sparse_regression.recovered-->429<!--/claim--> there and <!--claim cpu_ref.small.constants.library.physics-->430<!--/claim--> here.
 
 **Command.** `reranking.py`, then `evaluate.py` with its output (see [research-ai/README.md](../research-ai/README.md#workflow)). The numbers of this section and the next are in `benchmarks/results/implicate_cpu_reference.json`. The file holds four trainings of 26 and 27 December 2026 that `scripts/reproduce_paper.sh` does not repeat; the ledger entry of its generator, `cpu-reference`, has the commands. Its first run and the run of the section above are two trainings of one configuration, so counts differ slightly.
 
@@ -722,27 +722,158 @@ The model v2 has a lower validation loss than v1 and fewer correct structures an
 
 **Domain.** Equations, some with one Boolean side condition, about structurally recursive first-order functions on Nat, Bool, lists of Nat and binary trees of Nat. Proofs use induction, case analysis, unfolding, and rewriting with definitions, hypotheses and given lemmas. This is not competition mathematics, not MiniF2F and not general Lean proving.
 
-**Method.** A best-first search runs in Python on a first-order copy of the goal. A network with about 1.15 million parameters ranks the actions. When the search closes a theorem, it writes a complete Lean script; the theorem counts as solved only if Lean accepts it, so an error in the Python engine can lose a proof but cannot create one. The primary test tier has 240 theorems about functions that do not occur in training, neither as text nor by behaviour.
+**Method.** A best-first search runs in Python on a first-order copy of the goal. A network with 1,146,376 parameters ranks the actions. When the search closes a theorem, it writes a complete Lean script; the theorem counts as solved only if Lean accepts it, so an error in the Python engine can lose a proof but cannot create one. The primary test tier has 240 theorems about functions that do not occur in training, neither as text nor by behaviour.
 
-**Gates, fixed before the training of the tested network:**
+**Registration.** The protocol, the gates and the hashes of all test theorems were committed (`c4fa9f6`) and pushed on 27 December 2026 at 08:31 UTC, before the network was trained. The test was run once (`benchmarks/prover_v1/test_runs.jsonl`).
 
-| Gate | Condition |
-|---|---|
-| G0 | every counted proof passes the final check in Lean; none of 50 false statements is solved; no refused step in the audit; at most 1 % of closed searches are refused by Lean |
-| G1 | all counts of the leakage audit are 0 |
-| G2 | on validation theorems, random guidance solves 5 to 60 % and `freq_size` at most 80 % |
-| G3a, G3b | on unseen functions the network beats each of five policies without a network at 64 (a) and 256 (b) steps: the lower bound of the 97.5 % interval of the difference is above 0 |
-| G4 | the network beats a copy that cannot see the goal, at 256 steps |
-| G5 | the network beats a linear model, at 256 steps |
-| G6 | the network beats `freq_size` at equal time (4 s per theorem, one thread) on 100 of the 240 theorems |
+**Command.** `python3 -m cartesian_ai.prover.pipeline --profile cpu --out RUN_DIR`, run in `research-ai/`. The result file is `benchmarks/results/prover_cpu_1m.json`. The code is in `research-ai/cartesian_ai/prover/`, with every departure from the plan listed in its `DEVIATIONS.md` (D1 to D22); the registered gates and test theorems are in `benchmarks/prover_v1/`.
 
-`freq_size` is the policy that combines how often a kind of action helped in training with the size of the goal. The five policies of G3 are random order (`uniform`), breadth-first (`bfs`), these two parts alone (`freq`, `size`) and `freq_size`. In G4 to G6 the lower bound of the 95 % interval counts. If G0, G1 or G2 fails, the result is void. It is negative if G3 fails at both budgets. Theorems that no method proves stay in the denominator, although some may be false. The report also contains Lean's own automation, in particular `grind` after induction, whether or not it solves more than the network.
+**Methods compared.** All use the same actions and the same search. Five are simple search policies: random order (`uniform`), breadth-first (`bfs`), how often a kind of action helped in training (`freq`), the size of the goal (`size`), and the last two combined (`freq_size`). The *linear model* uses hand-made features and is fitted to at most 20,000 solved and 20,000 open states of the same training data. It is not a neural network and not one of the five policies. The network was trained three times; its rates are means over the three. One *step* is one executed action.
 
-**Command.** `python3 -m cartesian_ai.prover.pipeline --profile cpu --out RUN_DIR`, run in `research-ai/`. The code is in `research-ai/cartesian_ai/prover/`, with every departure from the plan listed in its `DEVIATIONS.md`; the registered gates and test theorems are in `benchmarks/prover_v1/`.
+**Outcome.** Five of the eight registered gates passed and three failed.
 
-**Result.** PENDING-PROVER-RESULT
+| Gate | Condition | Outcome | Measured |
+|---|---|---|---|
+| G0 soundness | every counted proof passes the final check in Lean; none of 50 false statements is solved; no refused step in the audit; at most 1 % of closed searches are refused by Lean | passed | <!--claim prover.proofs.accepted-->3,306<!--/claim--> of <!--claim prover.proofs.counted-->3,306<!--/claim--> closed searches accepted (<!--claim prover.proofs.distinct-->1,353<!--/claim--> distinct proofs); <!--claim prover.false.solved-->0<!--/claim--> of <!--claim prover.false.items-->50<!--/claim--> false statements proved; <!--claim prover.steps.rejected-->0<!--/claim--> of <!--claim prover.steps.audited-->500<!--/claim--> sampled steps refused |
+| G1 leakage | all counts of the leakage audit are 0 | passed | 11 counts, all 0 |
+| G2 difficulty | on 100 validation theorems at 256 steps, `uniform` solves 5 to 60 % and `freq_size` at most 80 % | passed | 46 % and 70 % |
+| G3a | on unseen functions at 64 steps the network beats each of the five simple policies: the lower bound of the 97.5 % interval of the difference is above 0 | passed | smallest lower bound <!--claim prover.c_defs.64.vs_freq_size.low-->0.3 %<!--/claim--> (against `freq_size`) |
+| G3b | the same at 256 steps | passed | smallest lower bound <!--claim prover.c_defs.256.vs_freq_size.low-->0.6 %<!--/claim--> (against `freq_size`) |
+| G4 goal | the network beats a copy that cannot see the goal, at 256 steps | **failed** | difference <!--claim prover.c_defs.256.vs_neural_goal_blind.difference-->1.7 %<!--/claim-->, lower bound <!--claim prover.c_defs.256.vs_neural_goal_blind.low-->0.0 %<!--/claim--> |
+| G5 linear model | the network beats the linear model, at 256 steps | **failed** | difference <!--claim prover.c_defs.256.vs_linear.difference-->−1.2 %<!--/claim-->, lower bound <!--claim prover.c_defs.256.vs_linear.low-->−3.5 %<!--/claim--> |
+| G6 time | the network beats `freq_size` at equal time (4 s per theorem, one thread) on 100 of the 240 theorems | **failed** | <!--claim prover.c_defs.4s.neural-->60 %<!--/claim--> against <!--claim prover.c_defs.4s.freq_size-->61 %<!--/claim--> |
 
-**Known before the test** (`DEVIATIONS.md`). On 200 validation theorems of a pilot corpus the best policies without a network solve about 70 % within 256 steps, and searches with 3,000 steps found few more. The room for an improvement at 256 steps is therefore small.
+For G4 to G6 the lower bound of the 95 % interval counts. The result would have been void if G0, G1 or G2 had failed, and negative if G3 had failed at both budgets.
+
+**Primary tier:** 240 theorems in 120 theories, about functions that do not occur in training.
+
+| Method | 16 steps | 64 steps | 95 % interval | 256 steps | 95 % interval |
+|---|---|---|---|---|---|
+| **network** (mean of three trainings) | <!--claim prover.c_defs.16.neural-->46.9 %<!--/claim--> | <!--claim prover.c_defs.64.neural-->56.2 %<!--/claim--> | 49.4 to 62.8 | <!--claim prover.c_defs.256.neural-->62.1 %<!--/claim--> | 55.2 to 68.5 |
+| linear model | <!--claim prover.c_defs.16.linear-->49.2 %<!--/claim--> | <!--claim prover.c_defs.64.linear-->57.9 %<!--/claim--> | 50.8 to 64.7 | <!--claim prover.c_defs.256.linear-->63.3 %<!--/claim--> | 56.5 to 69.7 |
+| network without sight of the goal (one training) | <!--claim prover.c_defs.16.neural_goal_blind-->42.9 %<!--/claim--> | <!--claim prover.c_defs.64.neural_goal_blind-->54.2 %<!--/claim--> | 47.2 to 60.9 | <!--claim prover.c_defs.256.neural_goal_blind-->60.4 %<!--/claim--> | 53.5 to 66.9 |
+| network without its estimate of the remaining proof (one training) | <!--claim prover.c_defs.16.neural_policy_only-->43.8 %<!--/claim--> | <!--claim prover.c_defs.64.neural_policy_only-->53.8 %<!--/claim--> | 46.8 to 60.6 | <!--claim prover.c_defs.256.neural_policy_only-->60.4 %<!--/claim--> | 53.5 to 66.9 |
+| `freq_size` | <!--claim prover.c_defs.16.freq_size-->42.1 %<!--/claim--> | <!--claim prover.c_defs.64.freq_size-->53.3 %<!--/claim--> | 46.3 to 60.2 | <!--claim prover.c_defs.256.freq_size-->59.2 %<!--/claim--> | 52.1 to 65.9 |
+| `freq` | <!--claim prover.c_defs.16.freq-->35.0 %<!--/claim--> | <!--claim prover.c_defs.64.freq-->47.1 %<!--/claim--> | 40.4 to 53.9 | <!--claim prover.c_defs.256.freq-->55.4 %<!--/claim--> | 48.3 to 62.3 |
+| `size` | <!--claim prover.c_defs.16.size-->37.1 %<!--/claim--> | <!--claim prover.c_defs.64.size-->46.2 %<!--/claim--> | 39.4 to 53.2 | <!--claim prover.c_defs.256.size-->50.8 %<!--/claim--> | 43.8 to 57.8 |
+| `bfs` | <!--claim prover.c_defs.16.bfs-->29.6 %<!--/claim--> | <!--claim prover.c_defs.64.bfs-->39.6 %<!--/claim--> | 33.0 to 46.6 | <!--claim prover.c_defs.256.bfs-->46.2 %<!--/claim--> | 39.6 to 53.0 |
+| `uniform` | <!--claim prover.c_defs.16.uniform-->9.2 %<!--/claim--> | <!--claim prover.c_defs.64.uniform-->22.9 %<!--/claim--> | 18.0 to 28.7 | <!--claim prover.c_defs.256.uniform-->40.3 %<!--/claim--> | 34.2 to 46.7 |
+| network with random weights | <!--claim prover.c_defs.16.neural_untrained-->7.9 %<!--/claim--> | <!--claim prover.c_defs.64.neural_untrained-->22.9 %<!--/claim--> | 17.7 to 29.2 | <!--claim prover.c_defs.256.neural_untrained-->38.8 %<!--/claim--> | 32.5 to 45.4 |
+
+| Network against | 64 steps: difference | interval | p | 256 steps: difference | interval | p |
+|---|---|---|---|---|---|---|
+| linear model | <!--claim prover.c_defs.64.vs_linear.difference-->−1.7 %<!--/claim--> | <!--claim prover.c_defs.64.vs_linear.low-->−4.4 %<!--/claim--> to <!--claim prover.c_defs.64.vs_linear.high-->0.8 %<!--/claim--> | <!--claim prover.c_defs.64.vs_linear.p-->0.23<!--/claim--> | <!--claim prover.c_defs.256.vs_linear.difference-->−1.2 %<!--/claim--> | <!--claim prover.c_defs.256.vs_linear.low-->−3.5 %<!--/claim--> to <!--claim prover.c_defs.256.vs_linear.high-->0.8 %<!--/claim--> | <!--claim prover.c_defs.256.vs_linear.p-->0.69<!--/claim--> |
+| itself without the goal | <!--claim prover.c_defs.64.vs_neural_goal_blind.difference-->2.1 %<!--/claim--> | <!--claim prover.c_defs.64.vs_neural_goal_blind.low-->0.3 %<!--/claim--> to <!--claim prover.c_defs.64.vs_neural_goal_blind.high-->4.2 %<!--/claim--> | <!--claim prover.c_defs.64.vs_neural_goal_blind.p-->0.22<!--/claim--> | <!--claim prover.c_defs.256.vs_neural_goal_blind.difference-->1.7 %<!--/claim--> | <!--claim prover.c_defs.256.vs_neural_goal_blind.low-->0.0 %<!--/claim--> to <!--claim prover.c_defs.256.vs_neural_goal_blind.high-->3.8 %<!--/claim--> | <!--claim prover.c_defs.256.vs_neural_goal_blind.p-->0.06<!--/claim--> |
+| itself without the estimate | <!--claim prover.c_defs.64.vs_neural_policy_only.difference-->2.5 %<!--/claim--> | <!--claim prover.c_defs.64.vs_neural_policy_only.low-->1.1 %<!--/claim--> to <!--claim prover.c_defs.64.vs_neural_policy_only.high-->4.0 %<!--/claim--> | <!--claim prover.c_defs.64.vs_neural_policy_only.p-->0.06<!--/claim--> | <!--claim prover.c_defs.256.vs_neural_policy_only.difference-->1.7 %<!--/claim--> | <!--claim prover.c_defs.256.vs_neural_policy_only.low-->0.3 %<!--/claim--> to <!--claim prover.c_defs.256.vs_neural_policy_only.high-->3.5 %<!--/claim--> | <!--claim prover.c_defs.256.vs_neural_policy_only.p-->0.06<!--/claim--> |
+| `freq_size` | <!--claim prover.c_defs.64.vs_freq_size.difference-->2.9 %<!--/claim--> | <!--claim prover.c_defs.64.vs_freq_size.low-->0.3 %<!--/claim--> to <!--claim prover.c_defs.64.vs_freq_size.high-->5.7 %<!--/claim--> | <!--claim prover.c_defs.64.vs_freq_size.p-->0.11<!--/claim--> | <!--claim prover.c_defs.256.vs_freq_size.difference-->2.9 %<!--/claim--> | <!--claim prover.c_defs.256.vs_freq_size.low-->0.6 %<!--/claim--> to <!--claim prover.c_defs.256.vs_freq_size.high-->5.8 %<!--/claim--> | <!--claim prover.c_defs.256.vs_freq_size.p-->0.008<!--/claim--> |
+| `freq` | <!--claim prover.c_defs.64.vs_freq.difference-->9.2 %<!--/claim--> | <!--claim prover.c_defs.64.vs_freq.low-->5.6 %<!--/claim--> to <!--claim prover.c_defs.64.vs_freq.high-->13.2 %<!--/claim--> | <!--claim prover.c_defs.64.vs_freq.p-->< 0.0001<!--/claim--> | <!--claim prover.c_defs.256.vs_freq.difference-->6.7 %<!--/claim--> | <!--claim prover.c_defs.256.vs_freq.low-->3.3 %<!--/claim--> to <!--claim prover.c_defs.256.vs_freq.high-->10.3 %<!--/claim--> | <!--claim prover.c_defs.256.vs_freq.p-->< 0.0001<!--/claim--> |
+| `size` | <!--claim prover.c_defs.64.vs_size.difference-->10.0 %<!--/claim--> | <!--claim prover.c_defs.64.vs_size.low-->5.1 %<!--/claim--> to <!--claim prover.c_defs.64.vs_size.high-->15.7 %<!--/claim--> | <!--claim prover.c_defs.64.vs_size.p-->< 0.0001<!--/claim--> | <!--claim prover.c_defs.256.vs_size.difference-->11.2 %<!--/claim--> | <!--claim prover.c_defs.256.vs_size.low-->6.5 %<!--/claim--> to <!--claim prover.c_defs.256.vs_size.high-->16.8 %<!--/claim--> | <!--claim prover.c_defs.256.vs_size.p-->< 0.0001<!--/claim--> |
+| `bfs` | <!--claim prover.c_defs.64.vs_bfs.difference-->16.7 %<!--/claim--> | <!--claim prover.c_defs.64.vs_bfs.low-->11.1 %<!--/claim--> to <!--claim prover.c_defs.64.vs_bfs.high-->23.1 %<!--/claim--> | <!--claim prover.c_defs.64.vs_bfs.p-->< 0.0001<!--/claim--> | <!--claim prover.c_defs.256.vs_bfs.difference-->15.8 %<!--/claim--> | <!--claim prover.c_defs.256.vs_bfs.low-->10.4 %<!--/claim--> to <!--claim prover.c_defs.256.vs_bfs.high-->21.7 %<!--/claim--> | <!--claim prover.c_defs.256.vs_bfs.p-->< 0.0001<!--/claim--> |
+| `uniform` | <!--claim prover.c_defs.64.vs_uniform.difference-->33.3 %<!--/claim--> | <!--claim prover.c_defs.64.vs_uniform.low-->26.4 %<!--/claim--> to <!--claim prover.c_defs.64.vs_uniform.high-->40.6 %<!--/claim--> | <!--claim prover.c_defs.64.vs_uniform.p-->< 0.0001<!--/claim--> | <!--claim prover.c_defs.256.vs_uniform.difference-->21.8 %<!--/claim--> | <!--claim prover.c_defs.256.vs_uniform.low-->16.0 %<!--/claim--> to <!--claim prover.c_defs.256.vs_uniform.high-->27.9 %<!--/claim--> | <!--claim prover.c_defs.256.vs_uniform.p-->< 0.0001<!--/claim--> |
+| random weights | <!--claim prover.c_defs.64.vs_neural_untrained.difference-->33.3 %<!--/claim--> | <!--claim prover.c_defs.64.vs_neural_untrained.low-->27.1 %<!--/claim--> to <!--claim prover.c_defs.64.vs_neural_untrained.high-->39.7 %<!--/claim--> | <!--claim prover.c_defs.64.vs_neural_untrained.p-->< 0.0001<!--/claim--> | <!--claim prover.c_defs.256.vs_neural_untrained.difference-->23.3 %<!--/claim--> | <!--claim prover.c_defs.256.vs_neural_untrained.low-->17.9 %<!--/claim--> to <!--claim prover.c_defs.256.vs_neural_untrained.high-->28.9 %<!--/claim--> | <!--claim prover.c_defs.256.vs_neural_untrained.p-->< 0.0001<!--/claim--> |
+
+Differences are in percent of the theorems of the tier. The intervals of the differences come from a bootstrap over theories, at the level 97.5 % against the five simple policies and 95 % otherwise. p is the exact two-sided McNemar test, in which a theorem counts as proved by the network if at least two of the three trainings prove it. No p value is corrected for the number of comparisons. The intervals of the rates allow for the dependence between theorems of one theory.
+
+At equal time, 4 s per theorem:
+
+| Method | Theorems | Proved |
+|---|---|---|
+| linear model | 100 | <!--claim prover.c_defs.4s.linear-->63 %<!--/claim--> |
+| `freq_size` | 100 | <!--claim prover.c_defs.4s.freq_size-->61 %<!--/claim--> |
+| network (first training) | 100 | <!--claim prover.c_defs.4s.neural-->60 %<!--/claim--> |
+| Lean: induction, then `grind` (`ind_grind`) | 240 | <!--claim prover.c_defs.4s.ind_grind-->43.8 %<!--/claim--> |
+| Lean: `grind`, `simp`, `simp_all`, `omega` or `decide` alone | 240 | 0 % each |
+
+**Reading.**
+
+- *Against the simple policies* the network proves more theorems with the same number of steps. Against the best of them, `freq_size`, the lead is about 3 % of the theorems at both budgets, and its lower bounds are <!--claim prover.c_defs.64.vs_freq_size.low-->0.3 %<!--/claim--> and <!--claim prover.c_defs.256.vs_freq_size.low-->0.6 %<!--/claim-->. At 64 steps the McNemar test does not confirm this lead (p = <!--claim prover.c_defs.64.vs_freq_size.p-->0.11<!--/claim-->); at 256 steps it does (p = <!--claim prover.c_defs.256.vs_freq_size.p-->0.008<!--/claim-->).
+- *Against the linear model* the network has no advantage. The linear model solves slightly more theorems at both budgets, and the difference is within its interval. The gain over the simple policies therefore does not need a neural network.
+- *The goal.* It was not shown that conditioning on the goal helps on this tier: the network without sight of the goal solves almost as many theorems.
+- *Time.* Evaluating the network costs time, and at 4 s per theorem nothing is left of the gain.
+- *Lean's automation* solves <!--claim prover.c_defs.4s.ind_grind-->44 %<!--/claim--> of the theorems within 4 s, the network <!--claim prover.c_defs.256.neural-->62 %<!--/claim--> within 256 steps. These are different resources. `omega` and `decide` have no procedure for the functions of a theory, so their zeros are expected.
+- *Room.* All methods together prove <!--claim prover.solved_by_any-->159<!--/claim--> of the 240 theorems. Some of the others may be false; they stay in the denominator.
+
+**External problems (secondary tier, no gate):** 70 of the 86 problems of the IsaPlanner set in the TIP collection, ported to lists of natural numbers.
+
+| Method | 16 steps | 64 steps | 95 % interval | 256 steps | 95 % interval |
+|---|---|---|---|---|---|
+| **network** (mean of three trainings) | <!--claim prover.d_tip.16.neural-->31.0 %<!--/claim--> | <!--claim prover.d_tip.64.neural-->64.3 %<!--/claim--> | 52.6 to 74.5 | <!--claim prover.d_tip.256.neural-->73.3 %<!--/claim--> | 62.0 to 82.3 |
+| linear model | <!--claim prover.d_tip.16.linear-->30.0 %<!--/claim--> | <!--claim prover.d_tip.64.linear-->48.6 %<!--/claim--> | 37.2 to 60.1 | <!--claim prover.d_tip.256.linear-->65.7 %<!--/claim--> | 54.0 to 75.8 |
+| network without sight of the goal (one training) | <!--claim prover.d_tip.16.neural_goal_blind-->18.6 %<!--/claim--> | <!--claim prover.d_tip.64.neural_goal_blind-->48.6 %<!--/claim--> | 37.2 to 60.1 | <!--claim prover.d_tip.256.neural_goal_blind-->62.9 %<!--/claim--> | 51.1 to 73.3 |
+| network without its estimate of the remaining proof (one training) | <!--claim prover.d_tip.16.neural_policy_only-->27.1 %<!--/claim--> | <!--claim prover.d_tip.64.neural_policy_only-->57.1 %<!--/claim--> | 45.4 to 68.1 | <!--claim prover.d_tip.256.neural_policy_only-->68.6 %<!--/claim--> | 56.9 to 78.3 |
+| `freq_size` | <!--claim prover.d_tip.16.freq_size-->22.9 %<!--/claim--> | <!--claim prover.d_tip.64.freq_size-->42.9 %<!--/claim--> | 31.9 to 54.6 | <!--claim prover.d_tip.256.freq_size-->54.3 %<!--/claim--> | 42.6 to 65.5 |
+| `freq` | <!--claim prover.d_tip.16.freq-->18.6 %<!--/claim--> | <!--claim prover.d_tip.64.freq-->35.7 %<!--/claim--> | 25.4 to 47.5 | <!--claim prover.d_tip.256.freq-->50.0 %<!--/claim--> | 38.5 to 61.5 |
+| `size` | <!--claim prover.d_tip.16.size-->18.6 %<!--/claim--> | <!--claim prover.d_tip.64.size-->18.6 %<!--/claim--> | 11.1 to 29.3 | <!--claim prover.d_tip.256.size-->18.6 %<!--/claim--> | 11.1 to 29.3 |
+| `bfs` | <!--claim prover.d_tip.16.bfs-->17.1 %<!--/claim--> | <!--claim prover.d_tip.64.bfs-->20.0 %<!--/claim--> | 12.3 to 30.9 | <!--claim prover.d_tip.256.bfs-->20.0 %<!--/claim--> | 12.3 to 30.9 |
+| `uniform` | <!--claim prover.d_tip.16.uniform-->7.1 %<!--/claim--> | <!--claim prover.d_tip.64.uniform-->12.9 %<!--/claim--> | 6.9 to 22.7 | <!--claim prover.d_tip.256.uniform-->19.0 %<!--/claim--> | 11.6 to 29.8 |
+| network with random weights | <!--claim prover.d_tip.16.neural_untrained-->8.6 %<!--/claim--> | <!--claim prover.d_tip.64.neural_untrained-->10.0 %<!--/claim--> | 4.9 to 19.3 | <!--claim prover.d_tip.256.neural_untrained-->15.7 %<!--/claim--> | 9.0 to 26.1 |
+
+| Network against | 64 steps: difference | interval | p | 256 steps: difference | interval | p |
+|---|---|---|---|---|---|---|
+| linear model | <!--claim prover.d_tip.64.vs_linear.difference-->15.7 %<!--/claim--> | <!--claim prover.d_tip.64.vs_linear.low-->8.1 %<!--/claim--> to <!--claim prover.d_tip.64.vs_linear.high-->24.3 %<!--/claim--> | <!--claim prover.d_tip.64.vs_linear.p-->0.0005<!--/claim--> | <!--claim prover.d_tip.256.vs_linear.difference-->7.6 %<!--/claim--> | <!--claim prover.d_tip.256.vs_linear.low-->1.9 %<!--/claim--> to <!--claim prover.d_tip.256.vs_linear.high-->14.3 %<!--/claim--> | <!--claim prover.d_tip.256.vs_linear.p-->0.03<!--/claim--> |
+| itself without the goal | <!--claim prover.d_tip.64.vs_neural_goal_blind.difference-->15.7 %<!--/claim--> | <!--claim prover.d_tip.64.vs_neural_goal_blind.low-->7.6 %<!--/claim--> to <!--claim prover.d_tip.64.vs_neural_goal_blind.high-->24.8 %<!--/claim--> | <!--claim prover.d_tip.64.vs_neural_goal_blind.p-->0.0005<!--/claim--> | <!--claim prover.d_tip.256.vs_neural_goal_blind.difference-->10.5 %<!--/claim--> | <!--claim prover.d_tip.256.vs_neural_goal_blind.low-->3.8 %<!--/claim--> to <!--claim prover.d_tip.256.vs_neural_goal_blind.high-->18.1 %<!--/claim--> | <!--claim prover.d_tip.256.vs_neural_goal_blind.p-->0.008<!--/claim--> |
+| itself without the estimate | <!--claim prover.d_tip.64.vs_neural_policy_only.difference-->7.1 %<!--/claim--> | <!--claim prover.d_tip.64.vs_neural_policy_only.low-->2.4 %<!--/claim--> to <!--claim prover.d_tip.64.vs_neural_policy_only.high-->12.9 %<!--/claim--> | <!--claim prover.d_tip.64.vs_neural_policy_only.p-->0.03<!--/claim--> | <!--claim prover.d_tip.256.vs_neural_policy_only.difference-->4.8 %<!--/claim--> | <!--claim prover.d_tip.256.vs_neural_policy_only.low-->0.0 %<!--/claim--> to <!--claim prover.d_tip.256.vs_neural_policy_only.high-->10.5 %<!--/claim--> | <!--claim prover.d_tip.256.vs_neural_policy_only.p-->0.12<!--/claim--> |
+| `freq_size` | <!--claim prover.d_tip.64.vs_freq_size.difference-->21.4 %<!--/claim--> | <!--claim prover.d_tip.64.vs_freq_size.low-->12.9 %<!--/claim--> to <!--claim prover.d_tip.64.vs_freq_size.high-->30.5 %<!--/claim--> | <!--claim prover.d_tip.64.vs_freq_size.p-->< 0.0001<!--/claim--> | <!--claim prover.d_tip.256.vs_freq_size.difference-->19.0 %<!--/claim--> | <!--claim prover.d_tip.256.vs_freq_size.low-->10.0 %<!--/claim--> to <!--claim prover.d_tip.256.vs_freq_size.high-->28.6 %<!--/claim--> | <!--claim prover.d_tip.256.vs_freq_size.p-->0.0001<!--/claim--> |
+| `freq` | <!--claim prover.d_tip.64.vs_freq.difference-->28.6 %<!--/claim--> | <!--claim prover.d_tip.64.vs_freq.low-->19.0 %<!--/claim--> to <!--claim prover.d_tip.64.vs_freq.high-->38.6 %<!--/claim--> | <!--claim prover.d_tip.64.vs_freq.p-->< 0.0001<!--/claim--> | <!--claim prover.d_tip.256.vs_freq.difference-->23.3 %<!--/claim--> | <!--claim prover.d_tip.256.vs_freq.low-->14.3 %<!--/claim--> to <!--claim prover.d_tip.256.vs_freq.high-->33.3 %<!--/claim--> | <!--claim prover.d_tip.256.vs_freq.p-->< 0.0001<!--/claim--> |
+| `size` | <!--claim prover.d_tip.64.vs_size.difference-->45.7 %<!--/claim--> | <!--claim prover.d_tip.64.vs_size.low-->34.8 %<!--/claim--> to <!--claim prover.d_tip.64.vs_size.high-->56.7 %<!--/claim--> | <!--claim prover.d_tip.64.vs_size.p-->< 0.0001<!--/claim--> | <!--claim prover.d_tip.256.vs_size.difference-->54.8 %<!--/claim--> | <!--claim prover.d_tip.256.vs_size.low-->43.3 %<!--/claim--> to <!--claim prover.d_tip.256.vs_size.high-->66.2 %<!--/claim--> | <!--claim prover.d_tip.256.vs_size.p-->< 0.0001<!--/claim--> |
+| `bfs` | <!--claim prover.d_tip.64.vs_bfs.difference-->44.3 %<!--/claim--> | <!--claim prover.d_tip.64.vs_bfs.low-->33.8 %<!--/claim--> to <!--claim prover.d_tip.64.vs_bfs.high-->55.2 %<!--/claim--> | <!--claim prover.d_tip.64.vs_bfs.p-->< 0.0001<!--/claim--> | <!--claim prover.d_tip.256.vs_bfs.difference-->53.3 %<!--/claim--> | <!--claim prover.d_tip.256.vs_bfs.low-->41.9 %<!--/claim--> to <!--claim prover.d_tip.256.vs_bfs.high-->64.8 %<!--/claim--> | <!--claim prover.d_tip.256.vs_bfs.p-->< 0.0001<!--/claim--> |
+| `uniform` | <!--claim prover.d_tip.64.vs_uniform.difference-->51.4 %<!--/claim--> | <!--claim prover.d_tip.64.vs_uniform.low-->41.0 %<!--/claim--> to <!--claim prover.d_tip.64.vs_uniform.high-->62.4 %<!--/claim--> | <!--claim prover.d_tip.64.vs_uniform.p-->< 0.0001<!--/claim--> | <!--claim prover.d_tip.256.vs_uniform.difference-->54.3 %<!--/claim--> | <!--claim prover.d_tip.256.vs_uniform.low-->42.9 %<!--/claim--> to <!--claim prover.d_tip.256.vs_uniform.high-->65.7 %<!--/claim--> | <!--claim prover.d_tip.256.vs_uniform.p-->< 0.0001<!--/claim--> |
+| random weights | <!--claim prover.d_tip.64.vs_neural_untrained.difference-->54.3 %<!--/claim--> | <!--claim prover.d_tip.64.vs_neural_untrained.low-->43.3 %<!--/claim--> to <!--claim prover.d_tip.64.vs_neural_untrained.high-->65.2 %<!--/claim--> | <!--claim prover.d_tip.64.vs_neural_untrained.p-->< 0.0001<!--/claim--> | <!--claim prover.d_tip.256.vs_neural_untrained.difference-->57.6 %<!--/claim--> | <!--claim prover.d_tip.256.vs_neural_untrained.low-->46.2 %<!--/claim--> to <!--claim prover.d_tip.256.vs_neural_untrained.high-->69.0 %<!--/claim--> | <!--claim prover.d_tip.256.vs_neural_untrained.p-->< 0.0001<!--/claim--> |
+
+Of Lean's automation, `ind_grind` proves <!--claim prover.d_tip.4s.ind_grind-->50 %<!--/claim--> within 4 s, `grind` alone <!--claim prover.d_tip.4s.grind-->8.6 %<!--/claim-->, `simp_all` <!--claim prover.d_tip.4s.simp_all-->7.1 %<!--/claim--> and `simp` <!--claim prover.d_tip.4s.simp-->5.7 %<!--/claim-->; `omega` and `decide` prove none. Four seconds and 256 steps are different resources.
+
+**Reading.** Here the network leads the linear model (<!--claim prover.d_tip.256.neural-->73 %<!--/claim--> against <!--claim prover.d_tip.256.linear-->66 %<!--/claim--> at 256 steps, p = <!--claim prover.d_tip.256.vs_linear.p-->0.03<!--/claim-->) and its copy without the goal (<!--claim prover.d_tip.256.neural_goal_blind-->63 %<!--/claim-->). This is one comparison among several on 70 problems, without a correction and without a registered gate, and it disagrees with the primary tier. It is a hint that has to be tested in a new registered experiment, and not a finding. The rates cannot be compared with published results on these problems, because the port and the limits differ.
+
+**Other secondary tiers,** 60 theorems each, no gate. `A_theorem`: new statements about functions that occur in training.
+
+| Method | 16 steps | 64 steps | 95 % interval | 256 steps | 95 % interval |
+|---|---|---|---|---|---|
+| **network** (mean of three trainings) | <!--claim prover.a_theorem.16.neural-->59.4 %<!--/claim--> | <!--claim prover.a_theorem.64.neural-->65.0 %<!--/claim--> | 52.4 to 75.8 | <!--claim prover.a_theorem.256.neural-->70.0 %<!--/claim--> | 57.5 to 80.1 |
+| linear model | <!--claim prover.a_theorem.16.linear-->53.3 %<!--/claim--> | <!--claim prover.a_theorem.64.linear-->60.0 %<!--/claim--> | 47.3 to 71.5 | <!--claim prover.a_theorem.256.linear-->75.0 %<!--/claim--> | 62.7 to 84.3 |
+| `freq_size` | <!--claim prover.a_theorem.16.freq_size-->46.7 %<!--/claim--> | <!--claim prover.a_theorem.64.freq_size-->60.0 %<!--/claim--> | 47.3 to 71.5 | <!--claim prover.a_theorem.256.freq_size-->61.7 %<!--/claim--> | 48.9 to 73.0 |
+| `freq` | <!--claim prover.a_theorem.16.freq-->36.7 %<!--/claim--> | <!--claim prover.a_theorem.64.freq-->55.0 %<!--/claim--> | 42.4 to 67.0 | <!--claim prover.a_theorem.256.freq-->63.3 %<!--/claim--> | 50.6 to 74.5 |
+| `size` | <!--claim prover.a_theorem.16.size-->43.3 %<!--/claim--> | <!--claim prover.a_theorem.64.size-->56.7 %<!--/claim--> | 44.0 to 68.5 | <!--claim prover.a_theorem.256.size-->63.3 %<!--/claim--> | 50.6 to 74.5 |
+| `bfs` | <!--claim prover.a_theorem.16.bfs-->31.7 %<!--/claim--> | <!--claim prover.a_theorem.64.bfs-->45.0 %<!--/claim--> | 33.0 to 57.6 | <!--claim prover.a_theorem.256.bfs-->53.3 %<!--/claim--> | 40.8 to 65.5 |
+| `uniform` | <!--claim prover.a_theorem.16.uniform-->8.9 %<!--/claim--> | <!--claim prover.a_theorem.64.uniform-->24.4 %<!--/claim--> | 15.3 to 36.6 | <!--claim prover.a_theorem.256.uniform-->42.8 %<!--/claim--> | 31.1 to 55.4 |
+
+`B_shape`: statements about training functions whose shape does not occur in training.
+
+| Method | 16 steps | 64 steps | 95 % interval | 256 steps | 95 % interval |
+|---|---|---|---|---|---|
+| **network** (mean of three trainings) | <!--claim prover.b_shape.16.neural-->52.2 %<!--/claim--> | <!--claim prover.b_shape.64.neural-->58.9 %<!--/claim--> | 46.3 to 70.4 | <!--claim prover.b_shape.256.neural-->63.3 %<!--/claim--> | 50.7 to 74.4 |
+| linear model | <!--claim prover.b_shape.16.linear-->50.0 %<!--/claim--> | <!--claim prover.b_shape.64.linear-->55.0 %<!--/claim--> | 42.4 to 67.0 | <!--claim prover.b_shape.256.linear-->60.0 %<!--/claim--> | 47.3 to 71.5 |
+| `freq_size` | <!--claim prover.b_shape.16.freq_size-->48.3 %<!--/claim--> | <!--claim prover.b_shape.64.freq_size-->53.3 %<!--/claim--> | 40.8 to 65.5 | <!--claim prover.b_shape.256.freq_size-->58.3 %<!--/claim--> | 45.6 to 70.0 |
+| `freq` | <!--claim prover.b_shape.16.freq-->38.3 %<!--/claim--> | <!--claim prover.b_shape.64.freq-->48.3 %<!--/claim--> | 36.1 to 60.8 | <!--claim prover.b_shape.256.freq-->53.3 %<!--/claim--> | 40.8 to 65.5 |
+| `size` | <!--claim prover.b_shape.16.size-->41.7 %<!--/claim--> | <!--claim prover.b_shape.64.size-->48.3 %<!--/claim--> | 36.1 to 60.8 | <!--claim prover.b_shape.256.size-->51.7 %<!--/claim--> | 39.2 to 63.9 |
+| `bfs` | <!--claim prover.b_shape.16.bfs-->36.7 %<!--/claim--> | <!--claim prover.b_shape.64.bfs-->50.0 %<!--/claim--> | 37.6 to 62.4 | <!--claim prover.b_shape.256.bfs-->50.0 %<!--/claim--> | 37.6 to 62.4 |
+| `uniform` | <!--claim prover.b_shape.16.uniform-->13.3 %<!--/claim--> | <!--claim prover.b_shape.64.uniform-->28.9 %<!--/claim--> | 19.0 to 41.3 | <!--claim prover.b_shape.256.uniform-->40.6 %<!--/claim--> | 29.1 to 53.2 |
+
+With 60 theorems most differences in these two tables are within the intervals. On `A_theorem` the network is behind the linear model at 256 steps (difference <!--claim prover.a_theorem.256.vs_linear.difference-->−5.0 %<!--/claim-->, interval <!--claim prover.a_theorem.256.vs_linear.low-->−10.6 %<!--/claim--> to <!--claim prover.a_theorem.256.vs_linear.high-->−1.1 %<!--/claim-->, p = <!--claim prover.a_theorem.256.vs_linear.p-->0.50<!--/claim-->).
+
+**What the network uses.** For each of the three trainings the losses on validation states were measured again with one input disturbed:
+
+| Input | Policy loss | Loss of the size estimate |
+|---|---|---|
+| all inputs | 0.320, 0.299, 0.326 | 0.955, 0.924, 0.926 |
+| goals hidden | 0.441, 0.437, 0.459 | 1.366, 1.371, 1.381 |
+| definitions exchanged with those of another theorem | 0.341, 0.359, 0.352 | 0.986, 0.955, 0.968 |
+
+Without the goal the losses rise clearly. With the wrong definitions they rise only a little, so it cannot be said that the network understands the definitions of the functions.
+
+**Further observations** (from the result file).
+
+- *Three trainings* solve 133, 135 and 137 of the 240 theorems within 64 steps and 148, 150 and 149 within 256 steps.
+- *Similarity to training.* For 44 of the 240 theorems the shape of the statement, without the identity of its functions, occurs in training. On these the first training solves 39 within 256 steps and the linear model 41. On the other 196 theorems the figures are 109 and 111.
+- *Other checkers.* All programs that `lake check --paranoid` runs on exported proofs, among them `lean4lean` and `nanoda`, accepted the 40 proofs of a sample.
+
+**Caveats.**
+
+- The theorems are synthetic and come from one generator. The intervals describe this generator. They do not include the spread between trainings.
+- The generator was changed before registration. In the first pilot corpus gate G2 failed, because `freq_size` solved 81 % of the validation theorems. Statements were then made longer, for training and evaluation alike (D9).
+- The first build of the registered corpus was stopped by the leakage audit, before registration and before any training: two training theorems were also items of tier `B_shape`. The rule that compares statement shapes was corrected (D22).
+- Four of the 70 external problems had been searched in a trial run before registration, with simple policies and a policy with random scores in place of the network. Its table was deleted unread, and nothing was tuned with it (D11).
+- The time limit of the run and the number of trainings, three instead of one, were raised before registration (D21).
+- Pilot runs on validation theorems had suggested that G3b and G5 would fail. The gates and the generator were not changed for this reason. G3b passed and G5 failed.
 
 ## Studio and bundle
 
@@ -756,19 +887,29 @@ The model v2 has a lower validation loss than v1 and fewer correct structures an
 
 ## Timings
 
-Timings depend on the processor, the compiler and the load, which are recorded in `PROVENANCE.json` when results are published. They are given for orientation; no statement in this repository rests on them.
+Timings depend on the processor, the compiler and the load, which are recorded in `benchmarks/results/PROVENANCE.json`: a virtual machine with 4 cores of an Intel Xeon at 2.1 GHz, without other load. They are given for orientation. Only the gates for speed rest on them.
 
 | Quantity | Value | Command |
 |---|---|---|
-| Tape evaluation, 17 instructions, Rust | <!--claim tape_vm.algebraic_polynomial.rust_rate-->12<!--/claim--> million per second | `cartesian_bench` |
+| Tape evaluation, 17 instructions, Rust | <!--claim tape_vm.algebraic_polynomial.rust_rate-->11<!--/claim--> million per second | `cartesian_bench` |
 | Tape evaluation, 17 instructions, C++ | <!--claim tape_vm.algebraic_polynomial.cpp_rate-->9<!--/claim--> million per second | `cartesian_bench` |
-| Yoshida-4 steps on the pendulum, hard-coded | <!--claim pendulum.yoshida4.dt0005.rate-->1.7 × 10⁷<!--/claim--> per second | `bench_physics` |
-| Yoshida-4 steps on the pendulum, from tapes | <!--claim pendulum.tape_yoshida4.rate-->5.9 × 10⁶<!--/claim--> per second | `bench_physics` |
-| Heat equation, cell updates | <!--claim heat.rate-->1442<!--/claim--> million per second | `bench_wave10` |
-| Export of 100,000 training records | <!--claim export.sharded.time-->25<!--/claim--> s | `cartesian-cli export-dataset` |
+| Yoshida-4 steps on the pendulum, hard-coded | <!--claim pendulum.yoshida4.dt0005.rate-->1.8 × 10⁷<!--/claim--> per second | `bench_physics` |
+| Yoshida-4 steps on the pendulum, from tapes | <!--claim pendulum.tape_yoshida4.rate-->6.5 × 10⁶<!--/claim--> per second | `bench_physics` |
+| Heat equation, cell updates | <!--claim heat.rate-->1494<!--/claim--> million per second | `bench_wave10` |
+| Export of 100,000 training records | <!--claim export.sharded.time-->10<!--/claim--> s | `cartesian-cli export-dataset` |
 
 The two pendulum rows show the cost of interpreting a tape instead of running compiled equations.
 
-The gate of 2.5 × 10⁸ tape instructions per second and core is evaluated by `bench_applicate_gates` (file `applicate_gates.json`). It counts as open until a run on an idle machine is published.
+**Gates for the tape interpreter** (`bench_applicate_gates`, file `applicate_gates.json`), one core:
+
+| Tape | Instructions | Single evaluation, instructions per second | Batches of 8, instructions per second |
+|---|---|---|---|
+| Hénon–Heiles potential, arithmetic only | 15 | <!--claim tape_vm.gate.henon_heiles.scalar-->5.5 × 10⁸<!--/claim--> | <!--claim tape_vm.gate.henon_heiles.batch8-->3.2 × 10⁹<!--/claim--> |
+| Kepler potential, with square root and division | 9 | <!--claim tape_vm.gate.kepler.scalar-->4.3 × 10⁸<!--/claim--> | <!--claim tape_vm.gate.kepler.batch8-->1.3 × 10⁹<!--/claim--> |
+| double pendulum, with four trigonometric functions | 31 | <!--claim tape_vm.gate.double_pendulum.scalar-->4.7 × 10⁸<!--/claim--> | <!--claim tape_vm.gate.double_pendulum.batch8-->1.1 × 10⁹<!--/claim--> |
+
+The gates of 2.5 × 10⁸ for single evaluations and 10⁹ in batches are met for these three tapes on this machine.
+
+**Export rate.** 100,000 records in 10 s are about 10,000 records per second, and the export of 50,000 records to one file reached about 18,000 (`wave13_community_benchmarks.json`). The gate of 25,000 records per second is missed.
 
 The times of the released models in the files `l4_*` and `wave15_mt_int8_workstation_bench.json` were taken with an earlier runtime that ignored the image encoder. They do not describe the present program.

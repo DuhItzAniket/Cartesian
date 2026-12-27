@@ -119,7 +119,7 @@ What the theorems do not say:
 - They do not say that the expressions are defined at the same points. 1/x - 1/x may be rewritten to 0. `erases_partial_terms` reports such certificates.
 - They do not cover the later compilation to a tape or its evaluation.
 
-The compiled program also relies on the Lean compiler and its input code; see [ARCHITECTURE.md, section 10](ARCHITECTURE.md#10-what-has-to-be-trusted).
+The compiled program also relies on the Lean compiler and its input code; see [ARCHITECTURE.md, section 11](ARCHITECTURE.md#11-what-has-to-be-trusted).
 
 Checking one step costs time linear in the size of the two expressions, since whole expressions are compared.
 
@@ -296,7 +296,7 @@ with optional priors (weight wⱼ, mean mⱼ), bounds, and locked parameters. Th
 - The damped linear problem is solved by Householder QR with column scaling; the step is projected onto the bounds.
 - The damping λ starts at 1e-3 and follows the ratio of actual to predicted decrease (Nielsen's rule).
 
-It finds a local minimiser. The residual F is algebraic, not the distance to the curve. The four benchmark cases of `cartesian_bench` have at most four parameters, and their points lie on a known curve, without noise. They end with squared residuals of at most <!--claim manipulation.sinusoidal.residual-->3.1e-25<!--/claim-->. Cases with 16 parameters are in `bench_direct_manipulation`. The roadmap gate of 2 ms per iteration has not been confirmed on an idle machine. Editing output to change parameters is an established idea (Chugh, Hempel, Spradlin and Albers 2016).
+It finds a local minimiser. The residual F is algebraic, not the distance to the curve. The four benchmark cases of `cartesian_bench` have at most four parameters, and their points lie on a known curve, without noise. They end with squared residuals of at most <!--claim manipulation.sinusoidal.residual-->3.1e-25<!--/claim-->. Cases with 16 parameters are in `bench_direct_manipulation`. The roadmap gate of 2 ms per iteration is open, because that program is not part of the published run. Editing output to change parameters is an established idea (Chugh, Hempel, Spradlin and Albers 2016).
 
 ---
 
@@ -679,7 +679,7 @@ The last two show whether the network does more than recognise a known list. The
 
 | Tier | Method | Exact | Recovered |
 |---|---|---|---|
-| Unseen constants | network | <!--claim cpu_model.unseen_constants.model.exact-->0/600<!--/claim--> | <!--claim cpu_model.unseen_constants.model.recovered-->450/600<!--/claim--> |
+| Unseen constants | network | <!--claim cpu_model.unseen_constants.model.exact-->0/600<!--/claim--> | <!--claim cpu_model.unseen_constants.model.recovered-->447/600<!--/claim--> |
 | | nearest neighbour | <!--claim cpu_model.unseen_constants.nearest_neighbour.exact-->0/600<!--/claim--> | <!--claim cpu_model.unseen_constants.nearest_neighbour.recovered-->372/600<!--/claim--> |
 | | constant guess | <!--claim cpu_model.unseen_constants.constant_guess.exact-->0/600<!--/claim--> | <!--claim cpu_model.unseen_constants.constant_guess.recovered-->121/600<!--/claim--> |
 | | sparse regression | <!--claim cpu_model.unseen_constants.sparse_regression.exact-->55/480<!--/claim--> | <!--claim cpu_model.unseen_constants.sparse_regression.recovered-->429/480<!--/claim--> |
@@ -741,7 +741,8 @@ The runtime implements both encoders, the decoder, the grammar mask, greedy deco
 | Rate from k of n records | Wilson interval, 95 % | `research-ai/cartesian_ai/evaluate.py`, `scripts/check_claims.py` |
 | Two methods on the same records | exact two-sided McNemar test on discordant pairs | `research-ai/cartesian_ai/prereg.py` |
 | Median of errors | percentile bootstrap over records | `research-ai/cartesian_ai/evaluate.py` |
-| Prover, difference of two methods | bootstrap over *theories*, 10,000 resamples; 97.5 % intervals for the two primary budgets | `research-ai/cartesian_ai/prover/stats.py` |
+| Prover, rate of a method | Wilson interval, 95 %, with the number of theorems divided by the design effect of the theories | `research-ai/cartesian_ai/prover/stats.py` |
+| Prover, difference of two methods | bootstrap over *theories*, 10,000 resamples, mean over the trainings; 97.5 % intervals against the five simple policies at the two primary budgets, otherwise 95 %. The exact McNemar test is reported beside it and decides no gate | `research-ai/cartesian_ai/prover/stats.py` |
 | Observed order of convergence | log₂ of the ratio of errors on grids refined by 2 | C++ tests |
 
 - Records come from one generator, so intervals describe this generator and no other data.
@@ -752,7 +753,7 @@ The runtime implements both encoders, the decoder, the grammar mask, greedy deco
 
 ## 17. Inductive prover (Phase 7)
 
-Files: `research-ai/cartesian_ai/prover/`, `engines/axioma/Prover/`, `engines/axioma/ProofAudit.lean`, `benchmarks/prover_v1/`. Differences from the specification are recorded in `research-ai/cartesian_ai/prover/DEVIATIONS.md`.
+Files: `research-ai/cartesian_ai/prover/`, `engines/axioma/Prover/`, `engines/axioma/ProofAudit.lean`, `benchmarks/prover_v1/`. The 22 differences from the specification, D1 to D22, are recorded with their reasons in `research-ai/cartesian_ai/prover/DEVIATIONS.md`.
 
 **Domain.** Equations, some with one Boolean side condition, about structurally recursive first-order functions on Nat, Bool, lists of Nat and binary trees of Nat. Proofs use induction, case analysis, unfolding, and rewriting with definitions, hypotheses and given lemmas. This is not competition mathematics, not miniF2F and not general Lean proving.
 
@@ -778,15 +779,20 @@ Best-first search in an AND/OR graph. The guidance gives a probability π(a) to 
 
 ### 17.3 Role of Lean
 
-The search runs in Python on a copy of the goal and is not trusted. When it closes a theorem, it writes a complete Lean script in which every intermediate goal is stated. The theorem counts as solved only if Lean accepts the script. The final check compiles the scripts against separately generated statements with stock Lean, replays all modules with `leanchecker`, and audits that each theorem has exactly the registered statement and only the three standard axioms. An error in the Python code can lose a proof but cannot add one.
+The search runs in Python on a copy of the goal and is not trusted. When it closes a theorem, it writes a complete Lean script in which every intermediate goal is stated. The theorem counts as solved only if Lean accepts the script. There are two checks.
+
+- *During the run* the proof server `axioma-prover` (`engines/axioma/Prover/Server.lean`) elaborates the script in memory. The server is fast but not trusted.
+- *At the end* `prover_check.py` decides without the server. It refuses scripts that contain anything but the words of the renderer, compiles the others with stock Lean against statements generated from the registered theorems, replays all modules in the kernel with `leanchecker`, and runs `ProofAudit.lean`, which requires that each theorem has exactly the registered statement and uses only the three standard axioms. The programs that `lake check --paranoid` runs check a sample again.
+
+An error in the Python code can lose a proof but cannot add one.
 
 ### 17.4 Corpus, split and tiers
 
 Functions are drawn at random (single recursion, accumulators, simultaneous recursion) and rejected if they are constant, trivial or duplicates on fixed inputs. Conjectures come from terms with equal values on test inputs and are tested again on larger ones. A teacher search labels the training goals; every teacher proof is checked by Lean.
 
-Functions are assigned to training, validation or test by a hash of their definition without names, before any proof search. A withheld function whose *behaviour* on fixed inputs occurs in training is dropped.
+Functions are assigned to training, validation or test by a hash of their definition without names, before any proof search. A withheld function whose *behaviour* on fixed inputs occurs in training is dropped. An audit of the finished corpus counts violations of these rules, for theorems and for single training states, and the pipeline stops if a count is not 0. It stopped the first build of the registered corpus, before registration and before any training, because two training theorems were also items of tier `B_shape`. The rule that compares shapes of statements was then corrected (D22).
 
-| Tier | Withheld from training | Planned size |
+| Tier | Withheld from training | Size |
 |---|---|---|
 | `val_defs` (tuning only) | all functions | 100 theorems in 50 theories |
 | `A_theorem` | the statement | 60 |
@@ -795,25 +801,30 @@ Functions are assigned to training, validation or test by a hash of their defini
 | `D_tip` | 70 of the 86 IsaPlanner problems in the TIP collection, ported to lists of Nat | 70 |
 | `F_false` | conjectures with a stored counterexample; none may be proved | 50 |
 
-The 70 external problems follow Johansson, Dixon and Bundy (2010) and the TIP collection (Claessen et al. 2015). Results on this port are not comparable with published ones, because the limits differ.
+The 70 external problems follow Johansson, Dixon and Bundy (2010) and the TIP collection (Claessen et al. 2015). Results on this port are not comparable with published ones, because the port and the limits differ.
 
 ### 17.5 Network and competitors
 
-`InductionNet` is a transformer that reads definitions, lemmas, hypotheses and the goal in 99 tokens and scores the listed actions. Names of functions and variables are drawn at random for each example, so the meaning of a function can be learned only from its equations. A second output estimates the size of the remaining proof. The CPU configuration has 1,145,864 parameters. Training starts from random weights.
+`InductionNet` is a transformer that reads definitions, lemmas, hypotheses and the goal in 99 tokens and scores the listed actions. Names of functions and variables are drawn at random for each example. The network is told which argument of a function its recursion follows, as `freq`, `freq_size` and `linear` are (D19); everything else about a function stands only in its equations. A second output estimates the size of the remaining proof. The CPU configuration has 1,146,376 parameters. Training starts from random weights and takes 3,000 steps of 64 states.
+
+Whether the network uses an input is measured after each training by disturbing it on validation states ([result](RESULTS.md#inductive-prover)). The losses rise clearly without the goal, but only a little if the definitions are exchanged with those of another theorem. It must therefore not be said that the network understands the definitions.
 
 | Group | Methods |
 |---|---|
-| Same engine and search | `uniform`, `bfs`, `freq` (action frequencies), `size` (goal size), `freq_size`, `linear` (linear model on hand-made features), `neural` |
-| Ablations | policy without size estimate, network without sight of the goal, untrained network |
+| Simple search policies | `uniform` (random order), `bfs` (breadth first), `freq` (how often a kind of action helped in training), `size` (goal size), `freq_size` (both) |
+| Learned models | `linear` (linear model on hand-made features, fitted to at most 20,000 solved and 20,000 open states of the same training data), `neural` (the network, mean of three trainings) |
+| Ablations of the network | without the size estimate, without sight of the goal, untrained |
 | Lean automation | `simp`, `simp_all`, `grind`, `omega`, `decide`, and `ind_grind`, a script that combines induction and `grind` |
 
-Methods with a parameter are tuned on validation with the same effort (five values each).
+The first three groups use the same engine and the same search. The linear model is not a neural network, and it is not one of the five simple policies. Methods with a parameter are tuned on validation with the same effort (five values each).
 
 ### 17.6 Registration and gates
 
 In a first pilot corpus gate G2 failed: `freq_size` solved up to 81 % of the validation theorems. The generator was therefore changed before registration, from statements of at most 7 nodes per side to at most 9, for training and evaluation alike (entry D9 of `DEVIATIONS.md`).
 
-Tiers, gates, budgets and seeds are written to `benchmarks/prover_v1/prereg.json` and committed before the network is trained. The test refuses to run if a hash differs, and each run on the test tiers is recorded.
+Tiers, gates, budgets and seeds were written to `benchmarks/prover_v1/prereg.json`, committed (`c4fa9f6`) and pushed on 27 December 2026 at 08:31 UTC, before the network was trained. The test refuses to run if a hash differs, and each run on the test tiers is recorded in `test_runs.jsonl`. There was one.
+
+Before the registration, and so without knowledge of any test result, the limit of the run was raised and the number of trainings set to three (D21).
 
 | Gate | Condition | If it fails |
 |---|---|---|
@@ -825,13 +836,22 @@ Tiers, gates, budgets and seeds are written to `benchmarks/prover_v1/prereg.json
 | G5 | better than `linear`, at 256 steps | a linear model is as good |
 | G6 | better than `freq_size` at 4 s per theorem, on 100 theorems of `C_defs` | helps per step, not per second |
 
-The result is negative if G3 fails at both budgets. It is reported in the same place and form as a positive one. Validation runs before registration showed that little room is left above the best baseline at 256 steps; the gates were not changed for this reason.
+The result is negative if G3 fails at both budgets. It would have been reported in the same place and form as a positive one. Pilot runs on validation theorems had suggested that G3b and G5 would fail, because little can be solved beyond the best simple policy at 256 steps. The gates and the generator were not changed for this reason. G3b passed and G5 failed.
 
 ### 17.7 Result
 
-PENDING-PROVER-RESULT
+| 240 theorems about unseen functions | 64 steps | 256 steps | 4 s (100 theorems) |
+|---|---|---|---|
+| network, mean of three trainings | <!--claim prover.c_defs.64.neural-->56.2 %<!--/claim--> | <!--claim prover.c_defs.256.neural-->62.1 %<!--/claim--> | <!--claim prover.c_defs.4s.neural-->60 %<!--/claim--> |
+| linear model | <!--claim prover.c_defs.64.linear-->57.9 %<!--/claim--> | <!--claim prover.c_defs.256.linear-->63.3 %<!--/claim--> | <!--claim prover.c_defs.4s.linear-->63 %<!--/claim--> |
+| `freq_size`, the best simple policy | <!--claim prover.c_defs.64.freq_size-->53.3 %<!--/claim--> | <!--claim prover.c_defs.256.freq_size-->59.2 %<!--/claim--> | <!--claim prover.c_defs.4s.freq_size-->61 %<!--/claim--> |
 
-The larger networks of the GPU profile (1.2, 17 and 67 million parameters) have not been trained.
+- **Passed:** G0, G1, G2, G3a and G3b. The lead over `freq_size` is about 3 % of the theorems, with lower bounds of <!--claim prover.c_defs.64.vs_freq_size.low-->0.3 %<!--/claim--> and <!--claim prover.c_defs.256.vs_freq_size.low-->0.6 %<!--/claim-->. At 64 steps the exact McNemar test does not confirm it (p = <!--claim prover.c_defs.64.vs_freq_size.p-->0.11<!--/claim-->).
+- **Failed:** G4, G5 and G6. It was not shown that conditioning on the goal helps on this tier. The linear model is as good or better. At equal time nothing is gained.
+
+On the external problems the network leads the linear model. This is an uncorrected comparison without a gate and only a hint. All tables, intervals and caveats are in [RESULTS.md](RESULTS.md#inductive-prover).
+
+The networks of the GPU profile (1.2, 17 and 67 million parameters) have not been trained.
 
 **Certificate replay.** `research-ai/cartesian_ai/lean_prover_bench.py` is a different program. It sends 24 obligations with hand-written candidate proofs to Lean and counts the accepted ones. No model proposes anything.
 
