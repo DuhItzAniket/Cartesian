@@ -81,7 +81,7 @@ SOURCES = [
     Source("sharded-exporter", "sharded_exporter.json", "wave15_formal_gr_sharding_bench.json", ("rust_sharded_dataset_100k",)),
     Source("physics-45m-baselines", "l4_physics_45m_baselines.json", "l4_physics_45m_baselines.json", group="models"),
     Source(
-        "cpu-model", "implicate_cpu_small_eval.json", "implicate_cpu_small_eval.json", not_compared=("checkpoint", "sr_bench"), group="models",
+        "cpu-model", "implicate_cpu_small_eval.json", "implicate_cpu_small_eval.json", not_compared=("checkpoint", "sr_bench", "gates"), group="models",
         # Training is bit-identical only on the same processor, PyTorch build and thread count, so the scores of
         # the network are held by the gates in reproduce_paper.sh.  Splits, records and baselines are compared.
         # The digest of the corpus covers the creation time in its manifests; the training targets have their own.
