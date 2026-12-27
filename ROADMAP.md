@@ -153,7 +153,7 @@ Gate: `scripts/verify_all.sh` exits with 0. **Met** on 27 December, before the d
 | Data for symbolic integration | not delivered | |
 | Duplicate removal and a split without shared targets | delivered | `canonical.py`, `splits.py`, `dataset_gen.rs`; done by a normal form, not by the e-graph |
 | 10M records in Parquet | not delivered | compressed JSON lines with SHA-256 manifests; the largest export of the present Rust program has <!--claim export.sharded.num_samples-->100,000<!--/claim--> records |
-| Trainer with resumable checkpoints and a log | partly delivered | `train.py`; exact resume is tested in `research-ai/tests/test_train_resume.py`. The planned log of all measurements (`metrics.jsonl`) is not written; only the last ones are kept |
+| Trainer with resumable checkpoints and a log | delivered | `train.py`; exact resume and the log of every evaluation (`metrics.jsonl`, read with `metrics_log.py`) are tested in `research-ai/tests/test_train_resume.py`. The released models were trained before the log existed |
 | Grammar mask and constant refinement | delivered | `tokenizer.py`, `scoring.py` |
 | Trained models | delivered, with known defects | The planned 15M configuration `implicate_v0_nano.yaml` has no recorded run. The released models v0, v1 and v2 have <!--claim model.v2_300k.parameters-->35,275,776<!--/claim--> parameters. See [research-ai/MODEL_CARDS.md](research-ai/MODEL_CARDS.md) |
 | `.safetensors` release | not delivered | weights are released as `.ctsn` and `.pt` |
@@ -274,7 +274,7 @@ Durations are estimates, not measurements.
 2. **Finish the prover experiment on the CPU.** Commit the registered protocol first, then train, test once and report the generated claim, whatever it says. One to two hours on four idle cores.
 3. **Run the CI workflow on GitHub** and correct what only shows there.
 4. **Score the released checkpoints** with notebook 09, after the merge into `main`, because the notebooks clone that branch. This gives the first held-out scores of v0, v1, v2 and physics-45m and the parity of the C++ runtime on real weights. It needs the Drive vault, and no training.
-5. **Train on identifiable data** with notebook 10, main arm first. Add a log of all measurements to `train.py` before. About 160 minutes on an L4 per arm. If gate G6 of that notebook fails, results on known structures are not evidence for the network.
+5. **Train on identifiable data** with notebook 10, main arm first. `train.py` now logs every evaluation, and the notebook prints the curve. About 160 minutes on an L4 per arm. If gate G6 of that notebook fails, results on known structures are not evidence for the network.
 6. **Port the structure-level beam** and the selection rule to `train.py` and the C++ runtime, so that native decoding stops adding spurious terms.
 7. **Compare with external methods** on the same records, for example PySR, an implementation of SINDy and a public symbolic-regression benchmark. A journal paper on Implicate needs this; at present all baselines are the project's own.
 8. **Prepare the paper.** Check every reference against its original, build the PDF, and state the limits of each claim.

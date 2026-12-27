@@ -9,6 +9,7 @@ Features:
   - Exact resume: the batch order is a function of (seed, step), and the RNG states that drive
     dropout are in the checkpoint, so an interrupted run follows the same weights as an
     uninterrupted one on the same hardware, software and number of CPU threads
+  - Every evaluation is appended to `metrics.jsonl` in the run directory (`metrics_log.read_metrics`)
   - Train/held-out split by canonical target (`splits.py`). Every record passed to the optimizer is
     re-checked against the split, and the split and the hashes of all training targets are stored in
     the checkpoint for `evaluate.py`. `data.split.scheme: legacy_random_v0` reproduces the old
@@ -73,6 +74,7 @@ from cartesian_ai.data_factory import (  # noqa: E402
     verify_grammar_sequence,
 )
 from cartesian_ai.drive_vault import CartesianVault  # noqa: E402
+from cartesian_ai.metrics_log import FILE_NAME as METRICS_FILE, append_event  # noqa: E402
 from cartesian_ai.model_spec import CartesiaNetConfig  # noqa: E402
 from cartesian_ai.splits import (  # noqa: E402
     SCHEME_HASH,
@@ -892,6 +894,7 @@ def run_training(
     latest_ckpt = ckpt_dir / "latest.pt"
     best_ckpt = ckpt_dir / "best.pt"
     state_json = run_dir / "run_state.json"
+    metrics_log = run_dir / METRICS_FILE
 
     ckpt: Optional[Dict[str, Any]] = None
     if resume and latest_ckpt.exists():
@@ -1029,6 +1032,11 @@ def run_training(
     last_metrics: Dict[str, float] = {}
     end_step = total_steps if stop_after_step is None else min(total_steps, stop_after_step)
     saved_step = start_step
+    if start_step < end_step:
+        append_event(
+            metrics_log, "session", from_step=start_step, total_steps=total_steps, dataset_id=dataset_id,
+            hyperparameters=hyperparameters, batch_size=batch_size, seed=seed, device=str(device), torch=str(torch.__version__),
+        )
 
     with _StopRequest() as stop:
         while step < end_step and not stop.requested:
@@ -1093,6 +1101,8 @@ def run_training(
                     f"syntax_valid={eval_metrics['syntax_validity_rate']*100:.1f}% "
                     f"lr={lr_now:.2e}"
                 )
+                # Before the checkpoint: if the session dies in between, the step is repeated and the line cancelled.
+                append_event(metrics_log, "evaluation", step=step, best_val_loss=best_val_loss, last_metrics=last_metrics)
                 _save_state(step, last_metrics, is_best=is_best)
                 saved_step = step
                 last_ckpt_wall = time.monotonic()

@@ -86,7 +86,7 @@ Details of the folders are in [docs/DRIVE_VAULT.md](docs/DRIVE_VAULT.md).
 - Two trainings of the same small configuration recovered <!--claim cpu_ref.composite.structures.recombined.physics-->48<!--/claim--> and <!--claim cpu_ref.composite_repeat.structures.recombined.physics-->60 of 80<!--/claim--> records. A single run does not support a small difference.
 - Selection files written before 27 December are refused; run `reranking.py` again.
 - Bit-identical resume holds for the same hardware, software and thread count only. On a loaded machine one thread was faster than two.
-- `train.py` keeps only the last measurements in `run_state.json`. Add a log before notebook 10 is started, or save the cell output. Drive keeps older revisions of the file only for a limited time.
+- `train.py` appends every evaluation to `metrics.jsonl` in the run folder. Read it with `read_metrics` in `metrics_log.py`, not line by line: after a return to an older checkpoint the file still holds the abandoned steps. `run_state.json` keeps only the last measurements.
 - `eval_closed_loop.py` without `--out` overwrites `benchmarks/results/closed_loop_eval.json`.
 
 **Prover**

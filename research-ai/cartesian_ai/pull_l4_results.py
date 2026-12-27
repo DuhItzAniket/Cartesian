@@ -23,6 +23,10 @@ from typing import Any, Dict, List, Optional
 
 _THIS_DIR = Path(__file__).resolve().parent
 _REPO_ROOT = _THIS_DIR.parent.parent
+if str(_THIS_DIR.parent) not in sys.path:
+    sys.path.insert(0, str(_THIS_DIR.parent))
+
+from cartesian_ai.metrics_log import read_metrics  # noqa: E402
 
 DEFAULT_GDRIVE_BIN = "/opt/antigravity/bin/gdrive"
 DEFAULT_RUN_FOLDER_ID = "1ZCQdqn2bGqU5CZr9WVslrOiVmJGJzbfx"
@@ -187,11 +191,7 @@ def pull_l4_snapshot(
 
         if "metrics.jsonl" in by_name:
             mj_path = _download_file(gdrive_bin, by_name["metrics.jsonl"]["id"], tmp / "metrics.jsonl")
-            for line in mj_path.read_text(encoding="utf-8").splitlines():
-                line = line.strip()
-                if not line:
-                    continue
-                rec = json.loads(line)
+            for rec in read_metrics(mj_path):
                 pt = _extract_history_point(rec)
                 history_by_step[pt["step"]] = pt
 
