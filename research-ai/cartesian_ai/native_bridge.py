@@ -14,6 +14,7 @@ import argparse
 import ctypes
 import hashlib
 import math
+import os
 import shutil
 import subprocess
 import sys
@@ -221,8 +222,13 @@ def _default_cached_lib_path(repo_root: Path) -> Path:
     h = hashlib.sha256()
     for p in _source_files(repo_root):
         h.update(p.read_bytes())
-    for inc in _include_dirs(repo_root):
-        for hdr in sorted(inc.rglob("*.hpp")):
+    # Public headers, and everything the sources include from their own directory (private headers
+    # such as implicate-rt/src/row_thread_pool.hpp).
+    dirs = [*_include_dirs(repo_root), *sorted({p.parent for p in _source_files(repo_root)})]
+    for d in dirs:
+        for hdr in sorted(p for p in d.rglob("*") if p.suffix in (".h", ".hpp", ".inc") and p.is_file()):
+            name = hdr.relative_to(repo_root).as_posix()
+            h.update(f"{name}\0{hdr.stat().st_size}\0".encode())
             h.update(hdr.read_bytes())
     return Path(tempfile.gettempdir()) / f"libcartesian_native_{h.hexdigest()[:12]}.so"
 
@@ -234,7 +240,13 @@ class CartesianNativeBridge:
         if lib_path is None:
             lib_path = _default_cached_lib_path(repo_root)
         if not lib_path.exists():
-            build_shared_library(lib_path, repo_root=repo_root)
+            # Another process must never load a half-written library.
+            partial = lib_path.with_name(f"{lib_path.stem}.{os.getpid()}.tmp.so")
+            try:
+                build_shared_library(partial, repo_root=repo_root)
+                os.replace(partial, lib_path)
+            finally:
+                partial.unlink(missing_ok=True)
         self.lib_path = lib_path
         self._lib = ctypes.CDLL(str(lib_path))
 
