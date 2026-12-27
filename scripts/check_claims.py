@@ -279,11 +279,12 @@ def check_provenance(results: Path) -> List[str]:
         return []
     record = json.loads(path.read_text(encoding="utf-8"))
     errors = []
-    for name, entry in record["files"].items():
+    recorded = {**record["files_from_earlier_runs"], **record["files"]}
+    for name, entry in recorded.items():
         file = results / name
         if not file.is_file() or hashlib.sha256(file.read_bytes()).hexdigest() != entry["sha256"]:
             errors.append(f"{name} is not the file recorded in PROVENANCE.json")
-    known = set(record["files"]) | set(record["files_not_from_this_run"]) | {path.name}
+    known = {*recorded, *record["files_without_provenance"], path.name}
     return errors + [f"{p.name} is not mentioned in PROVENANCE.json" for p in sorted(results.glob("*.json")) if p.name not in known]
 
 

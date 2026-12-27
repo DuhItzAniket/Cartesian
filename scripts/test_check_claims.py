@@ -108,6 +108,7 @@ class Ledger(unittest.TestCase):
         self.dir = Path(tmp.name)
         self.results = self.dir / "results"
         shutil.copytree(RESULTS, self.results)
+        (self.results / "PROVENANCE.json").unlink(missing_ok=True)  # the tests change files that it describes
         self.ledger = self.dir / "claims.json"
         shutil.copyfile(cc.LEDGER, self.ledger)
 
@@ -202,25 +203,38 @@ class Ledger(unittest.TestCase):
         self.assertEqual(self.run_check(text=path)[0], 0)
         self.assertEqual(self.run_check("--strict-text", text=path)[0], 1)
 
-    def test_provenance_is_checked(self):
-        generated = self.dir / "generated"
+    def publish(self, ident):
+        """Pretend that a run wrote the published file of one source."""
+        source = next(s for s in compare_results.SOURCES if s.id == ident)
+        generated = self.dir / f"generated_{ident}"
         generated.mkdir()
-        source = next(s for s in compare_results.SOURCES if s.id == "wave10")
         shutil.copyfile(self.results / source.published, generated / source.generated)
-        start = self.dir / "start.json"
+        start, record = self.dir / "start.json", generated / "PROVENANCE.json"
         self.assertEqual(provenance.main(["start", "--out", str(start), "--seconds", "0.05"]), 0)
-        self.assertEqual(provenance.main(["finish", "--start", str(start), "--generated", str(generated), "--out", str(generated / "PROVENANCE.json")]), 0)
-        record = json.loads((generated / "PROVENANCE.json").read_text())
+        self.assertEqual(provenance.main(["finish", "--start", str(start), "--generated", str(generated), "--out", str(record)]), 0)
+        self.assertEqual(provenance.main(["publish", "--generated", str(generated), "--published", str(self.results)]), 0)
+        return source, json.loads(record.read_text()), json.loads((self.results / "PROVENANCE.json").read_text())
+
+    def test_provenance_is_checked(self):
+        source, record, published = self.publish("wave10")
         for section, key in (("git", "commit"), ("git", "dirty"), ("toolchains", "c++"), ("machine", "cpu_model"), ("load", "average_1_5_15_min_at_end")):
             self.assertIn(key, record[section])
-        self.assertEqual(record["sha256"][source.generated], hashlib.sha256((generated / source.generated).read_bytes()).hexdigest())
-        self.assertEqual(provenance.main(["publish", "--generated", str(generated), "--published", str(self.results)]), 0)
-        self.assertEqual(self.run_check()[0], 0)
-        record = json.loads((self.results / "PROVENANCE.json").read_text())
-        self.assertEqual(list(record["files"]), [source.published])
-        self.assertIn("l4_eval_report.json", record["files_not_from_this_run"])
         path = self.results / source.published
+        self.assertEqual(record["sha256"][source.generated], hashlib.sha256(path.read_bytes()).hexdigest())
+        self.assertEqual(list(published["files"]), [source.published])
+        self.assertIn("l4_eval_report.json", published["files_without_provenance"])
+        self.assertEqual(self.run_check()[0], 0)
         path.write_text(path.read_text() + "\n")
+        self.assertIn("not the file recorded", self.run_check()[1])
+
+    def test_an_earlier_run_is_remembered(self):
+        first, _, _ = self.publish("wave10")
+        second, _, published = self.publish("ablation")
+        self.assertEqual(list(published["files"]), [second.published])
+        self.assertIn("commit", published["files_from_earlier_runs"][first.published]["run"])
+        self.assertNotIn(first.published, published["files_without_provenance"])
+        self.assertEqual(self.run_check()[0], 0)
+        (self.results / first.published).unlink()
         self.assertIn("not the file recorded", self.run_check()[1])
 
     def test_a_busy_machine_is_not_fit_for_publication(self):

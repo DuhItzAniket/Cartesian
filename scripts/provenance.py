@@ -14,7 +14,8 @@ the tree has uncommitted changes: such a run may be used for testing, but not fo
 
 `publish` is called after compare_results.py --update.  It writes PROVENANCE.json next to the published files:
 the same record, with the SHA-256 of every published file that the run replaced, the sections of these files
-that it did not write, and the list of files that come from elsewhere.
+that it did not write, and the list of files that come from elsewhere.  Files written by an earlier recorded
+run, for instance one with --with-models, keep a short record of that run under "files_from_earlier_runs".
 """
 
 from __future__ import annotations
@@ -183,8 +184,22 @@ def publish(args: argparse.Namespace) -> int:
                 entry["sections_not_from_this_run"].append(key)
             for s in part:
                 entry["sections_not_from_this_run"] += [f"{key}.{k}" for k in s.not_generated if k in data[key]]
+    earlier: Dict[str, Any] = {}
+    if (args.published / NAME).is_file():
+        old = json.loads((args.published / NAME).read_text(encoding="utf-8"))
+        run = {
+            "commit": old["git"]["commit"],
+            "dirty": old["git"]["dirty"],
+            "finished_utc": old["finished_utc"],
+            "cpu_model": old["machine"]["cpu_model"],
+            "toolchains": old["toolchains"],
+            "fit_for_publication": old["fit_for_publication"],
+        }
+        earlier = {**old.get("files_from_earlier_runs", {}), **{k: {"sha256": v["sha256"], "written_by": v["written_by"], "run": run} for k, v in old["files"].items()}}
     record["files"] = files
-    record["files_not_from_this_run"] = sorted(p.name for p in args.published.glob("*.json") if p.name not in files and p.name != NAME)
+    record["files_from_earlier_runs"] = {k: v for k, v in earlier.items() if k not in files}
+    known = {*files, *record["files_from_earlier_runs"], NAME}
+    record["files_without_provenance"] = sorted(p.name for p in args.published.glob("*.json") if p.name not in known)
     (args.published / NAME).write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     return 0
 
