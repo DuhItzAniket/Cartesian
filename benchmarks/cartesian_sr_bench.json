@@ -1,7 +1,7 @@
 {
   "benchmark_name": "Cartesian-SR-Bench",
   "version": "1.0.0",
-  "description": "Held-out 24-problem neuro-symbolic verification benchmark spanning Classical Physics/Feynman formulas, Implicit 2D curves (including zero-sign-change), and Differential PDE/Hamiltonian physics laws.",
+  "description": "24 problems with known structure and constants: one-variable physics formulas, implicit 2D curves (including one without sign change), and PDE/Hamiltonian laws.",
   "vocab_size": 292,
   "num_problems": 24,
   "track_counts": {
