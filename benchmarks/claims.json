@@ -268,7 +268,7 @@
     "gpu",
     "weights"
    ],
-   "note": "The network was scored on 2026-12-27 on an NVIDIA T4 with commit df25abb. The weights and the rows per record are in the Drive vault, not in git; the file holds their SHA-256. The closed list needs neither weights nor a GPU: it regenerates the corpora from their seeds and stops unless ids, true laws and two baselines agree with the rows of the notebook. Its rule was chosen on new records, not on the scored ones. It was run on 2026-12-27 on a CPU with the code of commit c587a75."
+   "note": "The network was scored on 2026-12-27 on an NVIDIA T4 with commit df25abb. The weights and the rows of the notebook are in the Drive vault, not in git; the file holds their SHA-256. The closed list needs neither weights nor a GPU: it regenerates the corpora from their seeds and stops unless ids, true laws and two baselines agree with the rows of the notebook. Its rule was chosen on new records, not on the scored ones. It was run on 2026-12-27 on a CPU with the code of commit c587a75."
   }
  },
  "withdrawn": [
