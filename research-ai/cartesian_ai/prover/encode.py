@@ -9,8 +9,8 @@ of its parent, whether the parent is a function that recurses on this argument, 
 there.
 
 Names mean nothing to the network. Functions, variables and rules are numbered by their first occurrence, and a random
-table then replaces these numbers, so that the only way to learn what a function does is to read its equations. Two
-theories that differ only in names have equal encodings under the same table.
+table then replaces these numbers. All that is said about a function are its type, the argument on which it recurses,
+and its equations. Two theories that differ only in names have equal encodings under the same table.
 
 This file needs only the standard library. `net.py` turns the rows into tensors.
 """
