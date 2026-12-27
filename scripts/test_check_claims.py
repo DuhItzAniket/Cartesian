@@ -1,0 +1,236 @@
+"""Tests of check_claims.py and provenance.py.  Run: python3 scripts/test_check_claims.py"""
+
+import contextlib
+import hashlib
+import io
+import json
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import check_claims as cc  # noqa: E402
+import compare_results  # noqa: E402
+import provenance  # noqa: E402
+
+RESULTS = cc.REPO_ROOT / "benchmarks" / "results"
+
+
+class Paths(unittest.TestCase):
+    data = {"a": {"rows": [{"name": "x", "dt": 0.04, "v": 1.5, "ok": True}, {"name": "y", "dt": 0.005, "v": 2.5, "ok": False}], "k_1e-5": 3}}
+
+    def test_forms(self):
+        for path, reduce, want in (
+            ("a.rows[1].v", None, 2.5),
+            ("a.rows[name=x].v", None, 1.5),
+            ("a.rows[name=y,dt=0.005].v", None, 2.5),
+            ("a.rows[*].v", "max", 2.5),
+            ("a.rows[*].v", "sum", 4.0),
+            ("a.rows[*].ok", "count", 1),
+            ("a.k_1e-5", None, 3),
+            (["a.gone", "a.k_1e-5"], None, 3),
+        ):
+            self.assertEqual(cc.resolve(self.data, path, reduce), want, path)
+
+    def test_failures(self):
+        for path, error in (("a.gone", KeyError), ("a.rows[5].v", KeyError), ("a.rows[name=z].v", KeyError), ("a.rows", ValueError), ("a.rows[*].v", ValueError)):
+            with self.assertRaises(error, msg=path):
+                cc.resolve(self.data, path, None)
+
+    def test_wilson(self):
+        lo, hi = cc.wilson(449, 600)
+        self.assertAlmostEqual(lo, 0.7121, places=4)
+        self.assertAlmostEqual(hi, 0.7814, places=4)
+        self.assertEqual(cc.wilson(0, 10)[0], 0.0)
+
+
+class Quotes(unittest.TestCase):
+    def ok(self, text, claim, end=""):
+        self.assertIsNone(cc.check_quote(text, claim, end), (text, claim))
+
+    def bad(self, text, claim, end=""):
+        self.assertIsNotNone(cc.check_quote(text, claim, end), (text, claim))
+
+    def test_rounding(self):
+        c = {"value": 3.99999451724}
+        for t in ("4", "4.00", "3.99999", "$4.000$"):
+            self.ok(t, c)
+        for t in ("3.99", "4.1", "3.99998", "3"):
+            self.bad(t, c)
+
+    def test_powers_of_ten(self):
+        c = {"value": 1.93094429335e-11}
+        for t in ("1.93e-11", "1.9 × 10⁻¹¹", "$1.93\\times 10^{-11}$", "$\\mathbf{1.93\\times 10^{-11}}$", "2 × 10^-11"):
+            self.ok(t, c)
+        for t in ("1.94e-11", "1.93e-12", "1.93", "1.94 × 10⁻¹¹"):
+            self.bad(t, c)
+
+    def test_thousands_signs_and_percent(self):
+        self.ok("620,924", {"value": 620924})
+        self.ok("$11{,}216$", {"value": 11216})
+        self.bad("620,923", {"value": 620924})
+        self.ok("−7.63 %", {"value": -7.6306, "unit": "%"})
+        self.bad("7.63 %", {"value": -7.6306, "unit": "%"})
+        self.ok("86.9 %", {"value": 0.8693, "unit": ""})
+        self.ok("86.93\\%", {"value": 0.8693})
+        self.bad("87.9 %", {"value": 0.8693})
+
+    def test_counts(self):
+        c = {"value": 449, "total": 600, "ci95": cc.wilson(449, 600)}
+        for t in ("449/600", "449 of 600", "449 out of 600", "449", "74.8 %"):
+            self.ok(t, c)
+        for t in ("450/600", "449/601", "75.8 %"):
+            self.bad(t, c)
+        self.ok("0.71", c, "low")
+        self.ok("78.1 %", c, "high")
+        self.bad("0.78", c, "low")
+
+    def test_bounds(self):
+        c = {"value": 7.4e-12}
+        for t in ("< 1e-11", "$\\le 10^{-11}$", "at most 8 × 10⁻¹²", "≤ 7.4e-12"):
+            self.ok(t, c)
+        for t in ("< 1e-12", "> 1e-11", "at most 7e-12"):
+            self.bad(t, c)
+
+    def test_unavailable_or_unclear(self):
+        self.bad("12", {"value": None})
+        self.bad("several", {"value": 12})
+        self.bad("7328 to 4740", {"value": 7328})
+
+
+class Ledger(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+        self.results = self.dir / "results"
+        shutil.copytree(RESULTS, self.results)
+        self.ledger = self.dir / "claims.json"
+        shutil.copyfile(cc.LEDGER, self.ledger)
+
+    def run_check(self, *extra, text=None):
+        files = ["--text", str(text or self.empty())]
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = cc.main(["--results", str(self.results), "--ledger", str(self.ledger), *files, *extra])
+        return code, out.getvalue()
+
+    def empty(self):
+        path = self.dir / "empty.md"
+        path.write_text("")
+        return path
+
+    def edit(self, **changes):
+        data = json.loads(self.ledger.read_text(encoding="utf-8"))
+        entry = next(c for c in data["claims"] if c["id"] == "pendulum.yoshida4.order")
+        entry.update(changes)
+        self.ledger.write_text(json.dumps(data), encoding="utf-8")
+
+    def test_committed_ledger_agrees_with_results_and_text(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            self.assertEqual(cc.main([]), 0, out.getvalue())
+
+    def test_generators_are_those_of_the_reproduction_script(self):
+        data = json.loads(cc.LEDGER.read_text(encoding="utf-8"))
+        for s in compare_results.SOURCES:
+            self.assertEqual(data["generators"][s.id]["files"], [s.published], s.id)
+            self.assertEqual("pytorch" in data["generators"][s.id]["needs"], s.group == "models", s.id)
+        script = (cc.REPO_ROOT / "scripts" / "reproduce_paper.sh").read_text(encoding="utf-8")
+        for s in compare_results.SOURCES:
+            self.assertIn(f'"${{GEN}}/{s.generated}"', script, s.id)
+
+    def test_a_changed_result_is_noticed_and_update_repairs_it(self):
+        path = self.results / "cpp_physics_benchmarks.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        next(m for m in data["symplectic_ablation"]["methods"] if m["name"] == "yoshida4")["empirical_convergence_order"] = 3.5
+        path.write_text(json.dumps(data), encoding="utf-8")
+        code, out = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("pendulum.yoshida4.order", out)
+        self.assertEqual(self.run_check("--update")[0], 0)
+        self.assertEqual(self.run_check()[0], 0)
+
+    def test_a_wrong_entry_fails(self):
+        for change, message in (
+            ({"value": 4.5}, "ledger"),
+            ({"generator": "nobody"}, "unknown generator"),
+            ({"caveat": ""}, "no caveat"),
+            ({"file": "wave10_physics_geometry_bench.json"}, "does not write"),
+            ({"path": "symplectic_ablation.methods[name=yoshida4].runs[dt=0.04].steps_per_sec"}, "idle_machine"),
+            ({"needs": ["luck"]}, "unknown needs"),
+            ({"id": "pendulum.rk4.order"}, "repeated id"),
+            ({"comment": "x"}, "unknown field"),
+        ):
+            shutil.copyfile(cc.LEDGER, self.ledger)
+            self.edit(**change)
+            code, out = self.run_check()
+            self.assertEqual(code, 1, change)
+            self.assertIn(message, out)
+
+    def test_an_unlisted_result_file_fails(self):
+        (self.results / "new.json").write_text("{}")
+        self.assertIn("no claim refers to it", self.run_check()[1])
+
+    def test_a_missing_result_file_fails(self):
+        (self.results / "wave10_physics_geometry_bench.json").unlink()
+        self.assertEqual(self.run_check()[0], 1)
+
+    def test_markers(self):
+        md, tex = self.dir / "t.md", self.dir / "t.tex"
+        for path, text, code in (
+            (md, "order <!--claim pendulum.yoshida4.order-->4.000<!--/claim-->.", 0),
+            (md, "order <!--claim pendulum.yoshida4.order-->3.9<!--/claim-->.", 1),
+            (md, "order <!--claim no.such-->4.000<!--/claim-->.", 1),
+            (md, "order <!--claim pendulum.yoshida4.order-->4.000.", 1),
+            (tex, "order \\claim{pendulum.yoshida4.order}{$\\mathbf{4.000}$}.", 0),
+            (tex, "error \\claim{pendulum.yoshida4.dt0005.max}{$1.93\\times 10^{-11}$}", 0),
+            (tex, "order \\claim{pendulum.yoshida4.order}{$3.9$}.", 1),
+            (tex, "order \\claim{pendulum.yoshida4.order}.", 1),
+            (tex, "% \\claim{no.such}{1}\n\\newcommand{\\claim}[2]{#2}", 0),
+        ):
+            path.write_text(text, encoding="utf-8")
+            got, out = self.run_check(text=path)
+            self.assertEqual(got, code, (text, out))
+
+    def test_withdrawn_statements_fail_only_when_asked(self):
+        path = self.dir / "t.md"
+        path.write_text("a 43.6x speedup")
+        self.assertEqual(self.run_check(text=path)[0], 0)
+        self.assertEqual(self.run_check("--strict-text", text=path)[0], 1)
+
+    def test_provenance_is_checked(self):
+        generated = self.dir / "generated"
+        generated.mkdir()
+        source = next(s for s in compare_results.SOURCES if s.id == "wave10")
+        shutil.copyfile(self.results / source.published, generated / source.generated)
+        start = self.dir / "start.json"
+        self.assertEqual(provenance.main(["start", "--out", str(start), "--seconds", "0.05"]), 0)
+        self.assertEqual(provenance.main(["finish", "--start", str(start), "--generated", str(generated), "--out", str(generated / "PROVENANCE.json")]), 0)
+        record = json.loads((generated / "PROVENANCE.json").read_text())
+        for section, key in (("git", "commit"), ("git", "dirty"), ("toolchains", "c++"), ("machine", "cpu_model"), ("load", "average_1_5_15_min_at_end")):
+            self.assertIn(key, record[section])
+        self.assertEqual(record["sha256"][source.generated], hashlib.sha256((generated / source.generated).read_bytes()).hexdigest())
+        self.assertEqual(provenance.main(["publish", "--generated", str(generated), "--published", str(self.results)]), 0)
+        self.assertEqual(self.run_check()[0], 0)
+        record = json.loads((self.results / "PROVENANCE.json").read_text())
+        self.assertEqual(list(record["files"]), [source.published])
+        self.assertIn("l4_eval_report.json", record["files_not_from_this_run"])
+        path = self.results / source.published
+        path.write_text(path.read_text() + "\n")
+        self.assertIn("not the file recorded", self.run_check()[1])
+
+    def test_a_busy_machine_is_not_fit_for_publication(self):
+        start = self.dir / "start.json"
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            code = provenance.main(["start", "--out", str(start), "--seconds", "0.05", "--max-busy", "-1"])
+        self.assertEqual(code, 3)
+        self.assertIn("busy", err.getvalue())
+        self.assertFalse(json.loads(start.read_text())["fit_for_publication"])
+
+
+if __name__ == "__main__":
+    unittest.main()
