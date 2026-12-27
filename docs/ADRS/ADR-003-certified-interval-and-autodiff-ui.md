@@ -5,6 +5,8 @@
 - **Axes:** `Abscissa` (Axis 1), `Ordinate` (Axis 2)
 - **Key Files:** `engines/abscissa/src/tape.rs`, `engines/ordinate/src/lib.rs`, `engines/axioma/Axioma/Interval.lean`, `studio/{index.html, app.js, styles.css}`
 
+> Sections 1 to 4 record the decision as it was made on 2026-12-24. Section 5 states what was built. Where they differ, section 5 is correct.
+
 ---
 
 ## 1. Context
@@ -48,3 +50,24 @@ Axis 2 (`Ordinate`) combines three tightly coupled techniques over `Abscissa`'s 
 - **Positive:** Provable zero-miss implicit plotting; measurable leaf-tape shrinkage on CSG scenes; sub-millisecond bidirectional curve manipulation; interactive demonstration immediately usable in `studio/index.html` with zero build step.
 - **Negative / Risks:** Floating-point interval arithmetic in Rust requires directed rounding awareness near subnormal boundaries (tracked in Phase 2/Stage V; Lean `IInterval` currently proves exact integer-model soundness); high-multiplicity roots produce slightly thicker boundary bands requiring higher max quadtree depth.
 - **Mitigation:** E-Graph interval-tightening pre-pass reduces variable occurrences prior to quadtree descent, shrinking active boundary cells and interval evaluations simultaneously.
+
+---
+
+## 5. Status and consequences as built (2026-12-27)
+
+The decision stands. Methods and exact statements are in [METHODS.md, sections 3 to 7](../METHODS.md#3-interval-and-affine-arithmetic).
+
+**Corrections to the original text**
+
+- **Rounding matters everywhere, not only near subnormal numbers.** The first interval code did not round outward, and a wrong enclosure occurred at magnitude 1. All operations now round outward.
+- **The guarantee is conditional.** It assumes IEEE 754 rounding of `+ - * /` and `sqrt` and errors of at most 2 units in the last place in the library functions. The second assumption was sampled, not proved.
+- **The Lean theorems do not cover the Rust code.** They describe a model of interval evaluation with any outward rounding, over ordered fields.
+- **"Never missed"** means: no zero lies in a tile that is labelled free of zeros, under these assumptions. An undecided tile may be empty.
+- **Affine arithmetic** was added as an option (`certified_plot_2d_affine`). It leaves fewer undecided tiles on some families of curves and none fewer on squared curves, and needs more evaluations in total.
+- **The e-graph pass** reduces the work of the plotter on some curves and not on others.
+- **Fitting** uses a bounded Levenberg-Marquardt method with a QR solver, locks and priors instead of the normal equations in section 2. It finds a local minimum. Times depend on the machine.
+- **Pruning** follows Keeter (2020) and Fidget. Interval subdivision for plotting goes back to Duff (1992) and Tupper (2001).
+
+**Studio.** The six laboratories compute in JavaScript and are labelled as previews. No endpoint runs the Rust plotter.
+
+**Not done.** A GPU renderer and the gate of 60 frames per second; a confirmation of the gate of 2 ms per solver iteration on an idle machine.

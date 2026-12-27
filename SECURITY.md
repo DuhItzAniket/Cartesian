@@ -1,40 +1,43 @@
-# Security and Formal Soundness Policy
+# Security and soundness policy
 
-## Supported Versions
+## Supported versions
 
-Project Cartesian is in active pre-1.0 research development. Security and formal soundness fixes are applied directly to `main` and the latest alpha release:
+Project Cartesian is a research project before version 1.0. Corrections are made on `main` and appear in the next alpha release. Earlier releases are not maintained; the archive of version 0.7.0 contains faults that have been corrected since.
 
-| Version | Supported |
-| :--- | :---: |
-| `main` / `0.1.x-alpha` | Yes |
+## Scope
 
----
+Two kinds of faults are treated as serious.
 
-## Scope: Security and Mathematical Soundness
+**Soundness**
 
-In addition to memory-safety vulnerabilities, Project Cartesian treats mathematical and formal soundness failures in its Trusted Computing Base (TCB) as high-severity issues:
+- `axioma-check` accepts a certificate whose two expressions are not equal in the sense of [docs/METHODS.md, section 2.4](docs/METHODS.md#24-statement).
+- The plotter labels a tile as free of zeros that contains one, or an interval does not contain a value it must contain, although the stated assumptions hold.
+- A `sorry`, an additional axiom, or a replaced implementation passes `scripts/verify_lean.sh`.
+- The final check of the inductive prover accepts a proof of a wrong or changed statement.
+- The evaluation scores records that were used in training, or a check of published numbers passes although a number is wrong.
 
-1. **Systems and Memory Safety (`Abscissa`, `Ordinate`, `Applicate`, `Spissitude`, `implicate-rt`):**
-   - Out-of-bounds memory access or undefined behavior across the Rust $\leftrightarrow$ C++23 `extern "C"` SSA Tape FFI boundary (`CartesianTapeView`).
-   - Malformed `.ctsn` binary weight files triggering buffer overflows, integer overflows, or out-of-bounds reads in `engines/implicate-rt/`.
-   - Unbounded recursion or denial-of-service in `Abscissa`'s expression parser or `Ordinate`'s interval quadtree.
-2. **Formal Proof and Certification Soundness (`Axioma`, Lean 4.37.1):**
-   - Any bypass allowing `axioma-check` to accept an invalid or denotationally unsound rewrite certificate.
-   - Any hidden `sorry`, `admit`, `implemented_by`, or unsound custom axiom introduced into `engines/axioma/Axioma/`.
-   - Any false-negative tile prune in `Ordinate`'s certified interval plotter (`ProvedPositive`/`ProvedNegative` discarding a real root).
-3. **Training Provenance and Credential Hygiene (`Implicate`):**
-   - Accidental inclusion of external weights, unverified corpora, or secret/token leakage in notebooks or Drive sync helpers.
+**Memory and access**
 
----
+- A tape, a `.ctsn` file, a certificate or an expression leads to memory access out of bounds, undefined behaviour, or unbounded use of time or memory.
+- The Studio server accepts requests from another host or another web page, or serves files other than its own four.
+- Credentials in the repository, in notebooks or in published files.
 
-## Reporting a Vulnerability or Soundness Issue
+What has to be trusted for each guarantee is listed in [docs/ARCHITECTURE.md, section 10](docs/ARCHITECTURE.md#10-what-has-to-be-trusted).
 
-Do not disclose exploitable memory-safety vulnerabilities publicly in an unpatched issue. Instead:
+## Known limits
 
-1. Use **GitHub Private Vulnerability Reporting** under the **Security** tab of `DuhItzAniket/Cartesian`, or open a minimal tracking issue requesting a private channel if private advisories are unavailable.
-2. Include:
-   - Affected axis and file path (`engines/...`, `research-ai/...`, `studio/...`).
-   - Minimal reproducible input (expression string, `.ctsn` fixture, rewrite certificate, or C++/Rust/Lean snippet).
-   - Expected vs. observed behavior (or Lean 4 kernel counterexample).
+- **Tape views** passed from Rust or C to C++ contain raw pointers. The contents are validated, but the pointers and lengths must be true.
+- **`.ctsn` files** are checked completely when loaded. A mapped file must not be changed or truncated while in use. The checks were tested with altered files under the address and undefined-behaviour sanitizers. Load files only from sources you trust all the same.
+- **PyTorch checkpoints** (`.pt`) can execute code when loaded. Use only your own.
+- **Studio server.** It has no authentication and is made for one user on the local machine. It binds to a loopback address, checks `Host`, `Origin` and `Sec-Fetch-Site`, and limits request size, number of jobs and computing time. The number of open connections is not limited. Do not make it reachable from a network.
+- **Lean code.** Compiling a Lean file can execute code. The final check of the prover compares its trusted files again after compiling untrusted scripts, but it is not a sandbox.
 
-Reports are acknowledged within 72 hours, reproduced within 7 days, and resolved with a permanent regression test in CI.
+## Reporting
+
+Please do not describe an exploitable memory or access fault in a public issue.
+
+1. Use private vulnerability reporting in the **Security** tab of the repository. If it is not available, open an issue that only asks for a private contact.
+2. Soundness faults without a security risk can be reported in a public issue.
+3. Include the affected file, a minimal input, and the expected and observed behaviour.
+
+Reports are acknowledged within 72 hours and reproduced within 7 days. A confirmed fault is corrected together with a test that fails without the correction.
