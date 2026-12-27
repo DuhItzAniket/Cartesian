@@ -226,7 +226,8 @@ class Ledger(unittest.TestCase):
     def test_every_withdrawn_pattern_matches_its_statement_and_not_other_numbers(self):
         patterns = json.loads(cc.LEDGER.read_text(encoding="utf-8"))["withdrawn"]
         statements = ["43.6x", "$40.1\\times$", "3,033", "3{,}033", "19,636", "8.49 min", "PDEBench-OOD", "OOD regimes", "spectral vorticity", "0/1,000",
-                      "12,669", "1{,}927", "$3.93\\times$", "38/38", "29/29", "30/30 Rust", "31/31", "17/17"]
+                      "12,669", "1{,}927", "$3.93\\times$", "38/38", "29/29", "30/30 Rust", "31/31", "17/17", "24-problem held-out",
+                      "register-allocated", "native REST"]
         for s in statements:
             self.assertTrue(cc.withdrawn_statements("t", s, patterns), s)
         for w in patterns:

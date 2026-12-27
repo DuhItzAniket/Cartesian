@@ -251,7 +251,7 @@
    "reason": "rate of the former exporter, which repeated targets"
   },
   {
-   "pattern": "PDEBench-OOD|OOD regimes",
+   "pattern": "PDEBench-(style )?OOD|\\bOOD (regimes|sweep)",
    "reason": "in-house solver sweep on eigenmodes; no PDEBench data (sweep.*)"
   },
   {
@@ -281,6 +281,18 @@
   {
    "pattern": "(?<!\\d)17/17(?!\\d)",
    "reason": "file count of the former archive"
+  },
+  {
+   "pattern": "[Hh]eld-out (multi-system beam|\\\\textsc\\{Cartesian-SR-Bench\\})|24-problem held-out",
+   "reason": "the 66 beam records come mostly from the training split, and the SR set has known structures (physics46m.*, refinement.sr_set.*)"
+  },
+  {
+   "pattern": "[Rr]egister[- ]allocat(ed|ion)",
+   "reason": "the tape does not allocate registers"
+  },
+  {
+   "pattern": "native REST",
+   "reason": "one endpoint runs Lean and one Rust; the sketch endpoint is a Python least-squares fit unless a model is given (studio.*)"
   }
  ],
  "claims": [
