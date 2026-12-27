@@ -77,10 +77,7 @@ run "${CPP}/applicate/bench_wave10" "${GEN}/wave10.json"
 run "${CPP}/applicate/bench_wave12" "${GEN}/wave12.json" --affine-json "${GEN}/affine.json"
 run "${CPP}/applicate/bench_pdebench_ood" "${GEN}/wave13_pde.json" --implicit1k-json "${GEN}/implicit1k.json"
 run "${CPP}/spissitude/bench_wave15_gr" "${GEN}/wave15_gr.json"
-# cartesian_bench has no output option: it always writes to benchmarks/results.
-rm benchmarks/results/rust_and_lean_benchmarks.json
-run "${RUST}/cartesian_bench"
-mv benchmarks/results/rust_and_lean_benchmarks.json "${GEN}/rust_and_lean.json"
+run "${RUST}/cartesian_bench" "${GEN}/rust_and_lean.json"
 run python3 "${AI}/bench_ai.py" --out "${GEN}/implicate_ablation.json"
 run python3 "${AI}/eval_closed_loop.py" --out "${GEN}/closed_loop_eval.json"
 run python3 "${AI}/feynman_bench.py" --out "${GEN}/feynman.json"

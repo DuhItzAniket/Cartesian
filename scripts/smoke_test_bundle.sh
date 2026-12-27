@@ -35,9 +35,9 @@ if [[ "${1:-}" == "--inside" ]]; then
     echo "--- bin/test_implicate_rt"
     clean "${BUNDLE}/bin/test_implicate_rt"
     echo "--- bin/cartesian-studio --self-test"
-    clean "${BUNDLE}/bin/cartesian-studio" --self-test
+    clean "${BUNDLE}/bin/cartesian-studio" --self-test --require-rust-eval
     echo "--- bin/cartesian-studio --self-test --ctsn (untrained weights, native decoder)"
-    clean "${BUNDLE}/bin/cartesian-studio" --self-test --ctsn "${WORK}/untrained.ctsn"
+    clean "${BUNDLE}/bin/cartesian-studio" --self-test --require-rust-eval --ctsn "${WORK}/untrained.ctsn"
     exit 0
 fi
 
