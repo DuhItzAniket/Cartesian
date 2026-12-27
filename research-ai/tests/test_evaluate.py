@@ -2,6 +2,7 @@
 
 import contextlib
 import copy
+import dataclasses
 import io
 import json
 import math
@@ -201,6 +202,10 @@ class EvaluateDriverTests(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             train.run_training(copy.deepcopy(TINY), cls.vault, "math,phys", "tiny", eval_every=100)
         cls.ckpt = cls.root / "runs" / "tiny" / "checkpoints" / "latest.pt"
+        # One structure per record: an untrained network writes long expressions that are slow to refit.
+        cls.fast = cls.root / "fast_rules.json"
+        one = reranking.SelectionRule(beam_size=1)
+        cls.fast.write_text(json.dumps({"rules": dataclasses.asdict(reranking.SelectionRules(one, one, one))}))
 
     @classmethod
     def tearDownClass(cls):
@@ -212,7 +217,7 @@ class EvaluateDriverTests(unittest.TestCase):
         with contextlib.redirect_stdout(text), contextlib.redirect_stderr(text):
             rc = evaluate.main(["--checkpoint", str(ckpt or self.ckpt), "--vault-root", str(self.root), "--beam-size", "1",
                                 "--per-type", "2", "--bootstrap", "100", "--device", "cpu", "--out", str(out),
-                                "--rows-out", str(rows), *argv])
+                                "--rows-out", str(rows), "--selection", str(self.fast), *argv])
         return rc, json.loads(out.read_text()), [json.loads(line) for line in rows.read_text().splitlines()]
 
     def test_scores_only_records_outside_the_training_tier(self):
@@ -248,19 +253,21 @@ class EvaluateDriverTests(unittest.TestCase):
         self.assertEqual(network.reranked(rec), burgers)
 
     def test_rules_are_tuned_on_validation_records_only_and_reach_the_evaluation(self):
-        report = reranking.tune(self.ckpt, str(self.root), 2, device_name="cpu")
         split = torch.load(self.ckpt, weights_only=False)["split"]
         cfg, tiers = evaluate.SplitConfig.from_dict(split["config"]), set()
         records = {r["id"]: r for d in ("math", "phys") for r in iter_dataset_records(self.root / "datasets" / d)}
-        with mock.patch.object(scoring, "score_prediction", wraps=scoring.score_prediction) as spy:
-            reranking.tune(self.ckpt, str(self.root), 1, device_name="cpu")
+        # Beam 1 and 2 only: an untrained network writes long expressions that are slow to refit.
+        with mock.patch.object(scoring, "score_prediction", wraps=scoring.score_prediction) as spy, \
+                mock.patch.object(reranking, "GRID_BEAM", (1, 2)), \
+                mock.patch.object(reranking.select_rule, "__defaults__", ((1, 2), reranking.GRID_LAMBDA)):
+            report = reranking.tune(self.ckpt, str(self.root), 1, device_name="cpu")
         for call in spy.call_args_list:
             tiers.add(evaluate.place_record(records[call.args[0]["id"]], cfg, TOK).tier)
         self.assertEqual(tiers, {"val"})
         self.assertEqual(max(g["recovered"] for g in report["grid"]),
                          report["results"]["model_selected"]["overall"]["recovered"]["count"])
         path = self.root / "selection.json"
-        report["rules"]["select"].update(beam_size=3, kappa=5.0)
+        report["rules"]["select"].update(beam_size=1, kappa=5.0)
         path.write_text(json.dumps(report))
         _, scored, _ = self.run_eval("--no-baselines", "--selection", str(path))
         self.assertEqual({k: v for k, v in scored["selection_rules"].items() if k != "source"}, report["rules"])
