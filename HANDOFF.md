@@ -23,14 +23,14 @@ State of 27 December 2026, for whoever continues the work. Details are in [ROADM
 
 ## 3. What is open, in this order
 
-1. **Merge the prover** and run `scripts/verify_all.sh` on the merged commit. Before step 2 it must pass every section up to and including *Studio* and then stop in *Tools*, at `test_check_claims.py`, because quoted and published values differ. Any earlier failure is a fault.
+1. **Merge the prover** and run `scripts/verify_all.sh --skip-ledger` on the merged commit. It must pass. Without the option the script stops in its last section before step 2, at `check_claims.py`, because the texts already quote values that are not published yet.
 2. **Publish the results.** On a machine without other load and with a clean tree:
 
    ```bash
-   TORCH_PYTHON=<python with NumPy and PyTorch> scripts/reproduce_paper.sh --skip-verify --with-models --update
+   TORCH_PYTHON=<python with NumPy and PyTorch> scripts/reproduce_paper.sh --with-models --update
    ```
 
-   Without `--skip-verify` the script starts with `verify_all.sh`, which stops for the reason given in step 1, and nothing is published. Afterwards change the quoted numbers that the output lists, review `git diff`, commit, and run `scripts/verify_all.sh` again; now it must pass completely. Estimated time: two hours for the PyTorch part plus the builds.
+   The script runs all test suites first and checks ledger, figures and texts after it has replaced the results. Afterwards change the quoted numbers that the output lists, review `git diff`, commit, and run `scripts/verify_all.sh`; now it must pass completely. Estimated time: two hours for the PyTorch part plus builds and tests.
 3. **Run the registered prover experiment** on four idle cores, from the folder `research-ai`:
 
    ```bash
@@ -38,12 +38,7 @@ State of 27 December 2026, for whoever continues the work. Details are in [ROADM
    ```
 
    The pipeline stops after stage `data` until `benchmarks/prover_v1` is committed. Then run it again. Fill the lines marked PENDING-PROVER-RESULT with the generated claim, word for word, also if it is negative.
-4. **Check the texts strictly.** CI looks for wrong quotes only, and only in four of these places. Add this check to it:
-
-   ```bash
-   python3 scripts/check_claims.py --strict-text --text *.md docs/*.md docs/ADRS/*.md \
-     research-ai/*.md paper/ARTIFACT_CHECKLIST.md paper/cartesian_paper.tex
-   ```
+4. **Check the texts again after filling in the prover result.** `python3 scripts/check_claims.py --strict-text` compares every marked number in all maintained texts and looks for withdrawn statements. `verify_all.sh` and CI run it too.
 5. **Push, and watch the first run of the new workflow on GitHub.** It has 9 job definitions. Its commands were run locally, but the workflow itself was only checked for syntax. The jobs `reproduce-paper` and `python-implicate` fail if step 2 is not done.
 6. **Build the PDF** with `paper/build_pdf.sh`. It needs `pdflatex`, `bibtex`, `rsvg-convert` and `pdfinfo`. A draft with regenerated figures was built on 27 December without errors. For the release, build again after step 2, which replaces the figures, and compare every reference with its original first.
 7. **Colab runs by the owner**, section 4.
@@ -81,7 +76,7 @@ Details of the folders are in [docs/DRIVE_VAULT.md](docs/DRIVE_VAULT.md).
 **Results**
 - Keep the machine idle during the whole publication run. The load is checked before the build and before the benchmarks, not during them.
 - Times of different runs must not be divided by each other. The withdrawn speed factors arose in this way.
-- `reproduce_paper.sh --update` without `--skip-verify` runs all tests first.
+- `reproduce_paper.sh --update` without `--skip-verify` runs all tests first. The comparison of texts and ledger comes last, after the replacement.
 - `bench_physics` and the other C++ benchmarks write to `benchmarks/results` if no path is given. Always give a path.
 
 **Models**

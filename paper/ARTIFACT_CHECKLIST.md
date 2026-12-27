@@ -149,10 +149,10 @@ PENDING-PROVER-RESULT
 TORCH_PYTHON=python3 VAULT_ROOT=VAULT scripts/reproduce_paper.sh --with-models --update
 ```
 
-This replaces `benchmarks/results`, `benchmarks/claims.json` and `paper/figures` by the results of one run and records commit, compilers, processor, load and checksums in `benchmarks/results/PROVENANCE.json`. Because timings are published as well, the script refuses to run with uncommitted changes or if other programs use more than a tenth of the processors. Afterwards check the numbers quoted in the texts:
+This replaces `benchmarks/results`, `benchmarks/claims.json` and `paper/figures` by the results of one run and records commit, compilers, processor, load and checksums in `benchmarks/results/PROVENANCE.json`. Because timings are published as well, the script refuses to run with uncommitted changes or if other programs use more than a tenth of the processors. The script ends with a comparison of all texts with the new ledger and lists the quoted numbers that have to be changed. To repeat this check:
 
 ```bash
-python3 scripts/check_claims.py --strict-text --text README.md ROADMAP.md paper/cartesian_paper.tex paper/ARTIFACT_CHECKLIST.md
+python3 scripts/check_claims.py --strict-text
 ```
 
 ## 9. The PDF

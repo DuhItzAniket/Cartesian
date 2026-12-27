@@ -136,10 +136,12 @@ A file is listed as written by a run only if it holds exactly the values of that
 ```bash
 python3 scripts/check_claims.py            # check ledger against results and marked numbers
 python3 scripts/check_claims.py --list     # all entries with values
-python3 scripts/check_claims.py --strict-text --text README.md   # also search for withdrawn statements
+python3 scripts/check_claims.py --strict-text   # also fail on withdrawn statements
 ```
 
 **Quoting a number.** Take the value from the ledger, round it, and mark it. The marker is invisible in the rendered text.
+
+The command checks all maintained texts: the Markdown files in the main folder, `docs/`, `research-ai/` and `paper/`, and the paper. `--text FILE` restricts it.
 
 | Format | Marker |
 |---|---|
@@ -163,7 +165,8 @@ git diff --stat
 
 - The script refuses if other programs use more than 10 % of the processors or if the tree has uncommitted changes, because times are published too. `--force` overrides this and is recorded.
 - The load is checked before the build and before the benchmarks, not during them. Keep the machine idle for the whole run.
-- Results, ledger and figures are replaced together, and only if every step succeeds. Numbers in the text that no longer agree are listed and have to be changed by hand.
+- The test suites run first. They leave out the comparison of the texts with the ledger, because the texts may quote old or new values at this point.
+- Results, ledger and figures are replaced together, and only if every step succeeds. Then the script checks ledger, figures and texts. Numbers in the text that no longer agree are listed and have to be changed by hand; afterwards `scripts/verify_all.sh` must pass.
 - A result file that a program starts to write needs an entry in `scripts/compare_results.py` and at least one claim.
 
 ## 8. Differences between machines

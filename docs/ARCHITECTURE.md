@@ -199,7 +199,7 @@ There is no safetensors reader and no half-precision mode.
 | Lean: sources, build, kernel replay, axioms, checker | `engines/axioma`, `engines/axioma/tests` | `scripts/verify_lean.sh` |
 | Python | `research-ai/tests` | `python3 -m unittest discover -s research-ai/tests -t research-ai` |
 | Studio | `studio/tests` | `python3 -m unittest discover -s studio/tests`; `node --test studio/tests/test_app.cjs`; `node studio/tests/test_ui.cjs` (needs Playwright) |
-| Programs that compare result files, check the ledger and the export, and draw the figures | `scripts/test_*.py` | `python3 scripts/test_check_claims.py`, likewise for `test_compare_results.py`, `test_check_export.py` and `test_generate_figures.py` |
+| Programs that compare result files, check the ledger and the export, and draw the figures | `scripts/test_*.py` | `python3 scripts/test_check_claims.py`, likewise for `test_compare_results.py`, `test_check_export.py`, `test_reproduce_paper.py` and `test_generate_figures.py` |
 
 [`ci.yml`](../.github/workflows/ci.yml) defines nine jobs. It runs on pushes and pull requests to `main` and on request.
 
@@ -209,7 +209,7 @@ There is no safetensors reader and no half-precision mode.
 | `cpp23-sanitizers` | All C++ suites with the address and undefined-behaviour sanitizers; the runtime suite with the thread sanitizer |
 | `lean4-axioma` | `scripts/verify_lean.sh` and its self-test, which injects defects and requires that they are found |
 | `rust-polyglot` | Rust tests with C++ and Lean, the driver, validation of shader source with naga |
-| `python-implicate` | Python tests with the standard library only; constant refinement compared with the published files; ledger and figures |
+| `python-implicate` | Python tests with the standard library only; constant refinement compared with the published files; ledger, figures, and quoted numbers and withdrawn statements in all texts |
 | `python-torch` | Python tests with PyTorch on the CPU |
 | `studio-and-bundle` | Archive built and run with the source tree hidden; Studio tests including a browser |
 | `reproduce-paper` | Benchmarks run again and compared with the published result files |
