@@ -1,6 +1,7 @@
 """Attacks on the acceptance of proofs. Each must be refused, and correct control proofs beside them accepted."""
 
 import importlib.util
+import json
 import random
 import re
 import shutil
@@ -281,6 +282,38 @@ class AcceptanceTest(unittest.TestCase):
         self.assertGreaterEqual(list(result.values()).count("rejected"), 5, result)
         self.assertEqual(prover_check._external("Challenge_0", ["T0.s1_1"], workdir), {"lake check": "not run"})
 
+    def test_refusal_by_an_external_checker(self):
+        items = list(zip(self.theory.theorems, self.proofs))[:2]
+        with mock.patch.object(prover_check, "_external", lambda *_: {"nanoda": "rejected", "axioms": "accepted"}):
+            verdicts = self.run_check(items, sample=1)
+        refused, accepted = (verdicts[key] for key in sorted(verdicts))
+        self.assertEqual((refused.accepted, refused.stage, refused.why), (False, "external", "rejected by nanoda"))
+        self.assertTrue(accepted.accepted)
+
+    def test_directory_with_old_files(self):
+        """A compiled file of an earlier run could be read in place of a new one."""
+        workdir = Path(tempfile.mkdtemp(dir=self.directory))
+        (workdir / "Challenge_0.olean").write_bytes(b"")
+        with self.assertRaisesRegex(CheckError, "is not empty"):
+            check_proofs([(self.theory.theorems[0], self.proofs[0])], workdir, 0, root=self.root)
+
+    def test_theories_with_the_same_name(self):
+        with self.assertRaisesRegex(CheckError, "same name"):
+            prover_check.challenge_files([self.theory, self.theory])
+
+    def test_search_path_of_the_caller(self):
+        """Modules that the caller has on `LEAN_PATH` are not visible to the check."""
+        with mock.patch.dict("os.environ", {"LEAN_PATH": "/elsewhere", "LEAN_SRC_PATH": "/elsewhere"}):
+            status, output = prover_check._run(["lean", "--run", self.path_printer()], self.directory)
+        self.assertEqual((status, "elsewhere" in output, str(self.directory) in output), (0, False, True), output)
+
+    def path_printer(self):
+        path = self.directory / "Path.lean"
+        path.write_text(
+            'def main : IO Unit := do IO.println s!"{← IO.getEnv "LEAN_PATH"} {← IO.getEnv "LEAN_SRC_PATH"}"\n'
+        )
+        return path
+
     def test_engine_that_closes_a_false_goal(self):
         """A tree whose rewrite claims a result that the rule does not give."""
         t = false_statement()
@@ -416,6 +449,77 @@ class FalseConjectureTest(unittest.TestCase):
                 self.assertEqual(result.verdict, "rejected" if result.closed else "unchecked")
                 closed += result.closed
         self.assertGreater(closed, 25)
+
+
+class ToolTest(unittest.TestCase):
+    """Programs that fail in a way they are not expected to. Silence of a tool is not consent."""
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.dir = Path(directory.name)
+
+    def answers(self, *answer):
+        return mock.patch.object(prover_check, "_run", lambda *_, **__: answer)
+
+    def test_compiler(self):
+        with self.answers(0, ""):
+            self.assertIsNotNone(prover_check._compile("M", self.dir))
+        (self.dir / "M.olean").write_bytes(b"")
+        with self.answers(0, ""):
+            self.assertIsNone(prover_check._compile("M", self.dir))
+        with self.answers(1, ""):
+            self.assertIsNotNone(prover_check._compile("M", self.dir))
+
+    def test_leanchecker(self):
+        for status, output, ok in (
+            (0, "replaying A\nreplaying B\n", True),
+            (1, "replaying A\nreplaying B\n", False),
+            (0, "replaying A\n", False),
+            (0, "", False),
+            (-1, "leanchecker exceeded 900 s", False),
+        ):
+            with self.answers(status, output):
+                self.assertEqual(prover_check._replay(["A", "B"], self.dir) is None, ok, output)
+
+    def test_audit(self):
+        batches = {"Solution_0": prover_check._Batch("Challenge_0", ())}
+        good = '[{"solution": "Solution_0", "faults": [], "axioms": {}}]'
+        for status, output, ok in (
+            (0, good, True),
+            (1, good, False),
+            (0, "[]", False),
+            (0, "", False),
+            (0, "{}", False),
+        ):
+            with self.answers(status, output):
+                self.assertEqual(prover_check._audit(batches, self.dir)["Solution_0"][0] == [], ok, output)
+
+    def test_external_report(self):
+        """A word that is not known counts as a rejection, and a missing report as no answer."""
+
+        def report(word, overall="accepted"):
+            part = {"kernel_reports": {"nanoda": {"judgement": word}}, "check_axioms": {"judgement": "success"}}
+            return json.dumps({"report": part, "judgement": overall})
+
+        with (
+            mock.patch.object(prover_check, "toolchain", lambda: Path("/")),
+            mock.patch.object(prover_check, "lean_environment", lambda **_: {}),
+            mock.patch.object(prover_check.subprocess, "run", lambda *_, **__: mock.Mock(returncode=0)),
+            mock.patch.object(prover_check, "_exported_theorems", lambda _: {"T0.s1_1"}),
+        ):
+            for output, nanoda, overall in (
+                (report("success"), "accepted", "accepted"),
+                (report("skipped"), "not run", "accepted"),
+                (report("failure", "rejected"), "rejected", "rejected"),
+                (report("something new"), "rejected", "accepted"),
+                (report("success", "something new"), "accepted", "rejected"),
+            ):
+                with self.answers(0, output):
+                    found = prover_check._external("M", ["T0.s1_1"], self.dir)
+                self.assertEqual((found["nanoda"], found["lake check"]), (nanoda, overall))
+            with self.answers(0, "no report"):
+                self.assertEqual(prover_check._external("M", ["T0.s1_1"], self.dir), {"lake check": "not run"})
 
 
 class NamesTest(unittest.TestCase):
