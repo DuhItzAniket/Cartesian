@@ -327,6 +327,13 @@ class GateTest(unittest.TestCase):
         self.assertEqual(claim({**self.good, "profile": "ci"}), "none (ci profile)")
         self.assertTrue(claim({**self.good, "missing": ["stage check"]}).startswith("none (incomplete run"))
 
+    def test_a_budget_includes_its_last_call(self):
+        synthetic = [r for r in rows() if (r["method"], r["setting"]) == ("bfs", "calls")]
+        for i, r in enumerate(synthetic):
+            r |= {"calls": (0, 64, 65, 256)[i % 4], "solved": True, "closed": True, "script": "x"}
+        rates = prover_bench.tables(synthetic, bool, tiers())["rates"]["C_defs"]
+        self.assertEqual([rates[b]["bfs"]["rate"] for b in ("16", "64", "128", "256")], [0.25, 0.5, 0.75, 1.0])
+
     def test_rejected_proofs_do_not_count(self):
         """A proof that the final check refuses is removed from the rates and voids the result."""
         synthetic = rows()
@@ -346,6 +353,11 @@ class GateTest(unittest.TestCase):
         self.assertAlmostEqual(rates["256"]["uniform"]["solved"], sum(per_seed) / 3)
         levels = self.good["comparisons"]["C_defs"]["256"]
         self.assertEqual((levels["bfs"]["level"], levels["linear"]["level"]), (0.975, 0.95))
+        # Whole theories are resampled, for the intervals of differences and of rates.
+        self.assertEqual({(d["theorems"], d["theories"]) for d in levels.values()}, {(240, THEORIES)})
+        pairs = [{**r, "solved": r["theorem"][-4] in "02468"} for r in rows() if r["method"] == "bfs"]
+        paired = prover_bench.tables(pairs, lambda _: True, tiers())["rates"]["C_defs"]["256"]["bfs"]
+        self.assertAlmostEqual(paired["design_effect"], 2, delta=0.05)
         self.assertEqual(self.good["comparisons"]["C_defs"]["4s"]["freq_size"]["theorems"], 100)
         lemmas = self.good["by_lemmas"]["C_defs"]["256"]
         self.assertEqual({k: v["neural"]["n"] for k, v in lemmas.items()}, dict.fromkeys(prover_bench.STRATA, 120))

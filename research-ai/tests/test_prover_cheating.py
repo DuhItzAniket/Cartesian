@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -16,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import prover_golden as golden  # noqa: E402
 import prover_lean  # noqa: E402
 
-from cartesian_ai.prover import engine, policy, prover_check  # noqa: E402
+from cartesian_ai.prover import engine, policy, prover_check, render  # noqa: E402
 from cartesian_ai.prover import theories as gen  # noqa: E402
 from cartesian_ai.prover.engine import Action, Goal, Outcome  # noqa: E402
 from cartesian_ai.prover.lean_server import AUTO_METHODS, DEFAULT_BINARY, LeanServer  # noqa: E402
@@ -297,6 +298,31 @@ class AcceptanceTest(unittest.TestCase):
         with self.assertRaisesRegex(CheckError, "is not empty"):
             check_proofs([(self.theory.theorems[0], self.proofs[0])], workdir, 0, root=self.root)
 
+    def test_the_challenge_is_replayed(self):
+        """leanchecker trusts what a module imports, so the statements and lemmas need a replay of their own."""
+        asked = []
+        replay = prover_check._replay
+
+        def refuse(modules, workdir):
+            asked.append(list(modules))
+            return "refused" if "Challenge_0" in modules else replay(modules, workdir)
+
+        with (
+            mock.patch.object(prover_check, "_replay", refuse),
+            self.assertRaisesRegex(CheckError, "the challenge does not pass Lean"),
+        ):
+            self.run_check([(self.theory.theorems[0], self.proofs[0])])
+        self.assertEqual(asked, [["Prelude", "Challenge_0"]])
+
+    def test_change_that_does_not_show_in_the_challenge(self):
+        """The lemmas that a search may use are in the frozen tier only."""
+        wrong = self.directory / "other lemmas"
+        shutil.copytree(self.root, wrong)
+        path = wrong / "frozen" / "gold.jsonl"
+        path.write_text(path.read_text() + " \n")
+        with self.assertRaisesRegex(CheckError, "gold.jsonl differs from the manifest"):
+            load_frozen(wrong)
+
     def test_theories_with_the_same_name(self):
         with self.assertRaisesRegex(CheckError, "same name"):
             prover_check.challenge_files([self.theory, self.theory])
@@ -449,6 +475,59 @@ class FalseConjectureTest(unittest.TestCase):
                 self.assertEqual(result.verdict, "rejected" if result.closed else "unchecked")
                 closed += result.closed
         self.assertGreater(closed, 25)
+
+
+class AuditTest(unittest.TestCase):
+    """`ProofAudit.lean` on modules written by hand, which no script that passes the earlier stages could produce."""
+
+    CHALLENGE = "import Prelude\ndef T0.Stmt1 : Prop := True\ntheorem T0.s9_1 : T0.Stmt1 := trivial\n"
+    # Solution, claimed theorem, claimed statement, fault. The first one is in order.
+    CASES = (
+        ("theorem T0.s1_1 : T0.Stmt1 := trivial", "T0.s1_1", "T0.Stmt1", None),
+        ("", "T0.s9_1", "T0.Stmt1", "T0.s9_1 is not declared in Solution_1"),
+        (
+            "def T0.s1_1.Stmt : Prop := True\ntheorem T0.s1_1 : T0.s1_1.Stmt := trivial",
+            "T0.s1_1",
+            "T0.s1_1.Stmt",
+            "T0.s1_1.Stmt is not a definition of Challenge_0",
+        ),
+        (
+            "axiom T0.s1_1.a : False\ntheorem T0.s1_1.b : T0.Stmt1 := T0.s1_1.a.elim\n"
+            "def T0.s1_1.d : { _n : Nat // T0.Stmt1 } := ⟨0, T0.s1_1.b⟩\ntheorem T0.s1_1 : T0.Stmt1 := T0.s1_1.d.2",
+            "T0.s1_1",
+            "T0.Stmt1",
+            "T0.s1_1 depends on the axiom T0.s1_1.a",
+        ),
+        (
+            "unsafe def T0.s1_1.u : Nat := 0\ntheorem T0.s1_1 : T0.Stmt1 := trivial",
+            "T0.s1_1",
+            "T0.Stmt1",
+            "Solution_4 declares the unsafe constant T0.s1_1.u",
+        ),
+    )
+
+    def test_faults(self):
+        prover_lean.require_lean()
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory).resolve()
+            modules = [("Prelude", render.PRELUDE), ("Challenge_0", self.CHALLENGE)]
+            batches = {}
+            for i, (text, name, stmt, _) in enumerate(self.CASES):
+                modules.append((f"Solution_{i}", f"import Challenge_0\n{text}\n"))
+                batches[f"Solution_{i}"] = SimpleNamespace(
+                    challenge="Challenge_0", claims=[SimpleNamespace(name=name, theorem=stmt)]
+                )
+            for module, text in modules:
+                (work / f"{module}.lean").write_text(text, encoding="utf-8")
+                self.assertIsNone(prover_check._compile(module, work), module)
+            with mock.patch.object(prover_check, "statement_name", lambda stmt: stmt):
+                found = prover_check._audit(batches, work)
+        for i, (*_, fault) in enumerate(self.CASES):
+            faults, _ = found[f"Solution_{i}"]
+            if fault is None:
+                self.assertEqual(faults, [])
+            else:
+                self.assertIn(fault, faults)
 
 
 class ToolTest(unittest.TestCase):
