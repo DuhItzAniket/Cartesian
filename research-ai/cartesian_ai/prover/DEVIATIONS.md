@@ -208,7 +208,9 @@ Change: a function, identified by its behaviour, occurs in at most 5% of the the
 
 The audit also counts training states with the shape of a tier B item, validation functions in `C_defs` or in the external problems, and repeated items. A training goal with a shape of tier B is dropped like one that is an evaluation statement; none occurred in 20,278 states of two corpora.
 
-Not counted, and known: a training state can be an instance of a tier A theorem, usually its base case. This was so for 8 of 9,276 states with 60 items. Section 8 asks for instances among theorems only.
+The same holds for a training goal of which a tier A item is an instance: 2 of 30,038 states of a corpus with 1,000 training theories, found by the second program described below.
+
+Not counted, and known: a training state can itself be an instance of a tier A item, usually its base case. This was so for 7 of the same 30,038 states. Section 8 asks for instances among theorems only.
 
 The keys were computed again by a second program that shares no code with `keys.py` (`tests/test_prover_audit.py` holds a version of it). On two corpora with 3,220 functions and 3,362 statements it gave the same partition into equal and different keys for definitions, behaviours, statements and shapes.
 

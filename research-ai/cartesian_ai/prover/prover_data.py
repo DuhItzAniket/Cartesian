@@ -41,7 +41,7 @@ from .engine import Action, Goal, apply, exact_key, is_usable
 from .policy import BreadthFirst, GoalSize
 from .render import RenderError, proof_name, render_body, render_proof, statement_name
 from .search import Budget, Search, State, listed_actions, search_many
-from .terms import FunDef, Lemma, Rule, Theorem, Theory, to_wire
+from .terms import FunDef, Lemma, Rule, Theorem, Theory, to_wire, variables
 from .theories import GenConfig, Refuted, theory_rules
 
 EVAL_TIERS = ("val_defs", "A_theorem", "B_shape", "C_defs")
@@ -121,6 +121,8 @@ class HeldOut:
     shapes: frozenset[str]
     skeletons: frozenset[str]
     behaviours: frozenset[str]
+    # Items of tier A with canonical functions, by each function they contain.
+    withheld_theorems: Mapping[str, Sequence[Theorem]] = field(default_factory=dict)
 
 
 def tip_withheld() -> Withheld:
@@ -471,8 +473,24 @@ def _server() -> Any:
 
 
 def gives_away(g: Goal, funs: Sequence[FunDef], canon: Mapping[str, keys.FunKey], held: HeldOut) -> bool:
-    """Whether a training goal is an evaluation statement or has the shape of an item of tier B."""
-    return bool(held.statements.intersection(keys.goal_keys(g, canon))) or keys.goal_shape(g, funs) in held.shapes
+    """Whether a training goal is an evaluation statement, is more general than an item of tier A, or has the shape of
+    an item of tier B."""
+    return (
+        bool(held.statements.intersection(keys.goal_keys(g, canon)))
+        or keys.goal_shape(g, funs) in held.shapes
+        or _generalises(g, canon, held.withheld_theorems)
+    )
+
+
+def _generalises(g: Goal, canon: Mapping[str, keys.FunKey], items: Mapping[str, Sequence[Theorem]]) -> bool:
+    """Whether an item is an instance of a goal, which may have one hypothesis. Induction hypotheses are ignored."""
+    if len(g.hyps) > 1:
+        return False
+    hyp = (g.hyps[0].lhs, g.hyps[0].rhs) if g.hyps else None
+    present = {name for side in (g.lhs, g.rhs, *(hyp or ())) for name in variables(side)}
+    known = tuple(v for v in g.vars if v[0] in present)
+    t = keys.canonical_theorem(Theorem("", "", known, hyp, g.lhs, g.rhs, ()), canon)
+    return any(theories.is_instance(x, t) for head in keys.function_tokens(t) for x in items.get(head, ()))
 
 
 def _prove_plan(plan: Plan) -> Proved:
@@ -757,7 +775,8 @@ def build_corpus(cfg: CorpusConfig, out: Path, workers: int = 1, lean: bool = Tr
             canon = keys.skeletons(p.theory.funs)
             statements_held |= {keys.statement_key(t, canon) for t in p.theory.theorems}
     shapes = frozenset(keys.shape(t, p.theory.funs) for p in b_plans for t in p.theory.theorems)
-    shared["held"] = HeldOut(frozenset(statements_held), shapes, frozenset(), frozenset())
+    withheld_theorems = _by_functions(t for p in a_plans for t in _canonical(p))
+    shared["held"] = HeldOut(frozenset(statements_held), shapes, frozenset(), frozenset(), withheld_theorems)
     with _Workers(workers, shared) as pool:
         for tier, count in zip(EVAL_TIERS, (cfg.val_theories, cfg.a_items, cfg.b_items, cfg.test_theories)):
             done = list(pool.map(_prove_plan, eval_plans[tier], 1))
@@ -865,16 +884,21 @@ def held_out(root: Path) -> HeldOut:
     shapes: set[str] = set()
     skeletons = set(external.skeletons)
     outputs = set(external.behaviours)
+    withheld: list[Theorem] = []
     for tier in EVAL_TIERS:
         for theory in load_theories(root, tier):
             canon = keys.skeletons(theory.funs)
+            if tier == "A_theorem":
+                withheld += [keys.canonical_theorem(t, canon) for t in theory.theorems]
             statements |= {keys.statement_key(t, canon) for t in theory.theorems}
             if tier == "B_shape":
                 shapes |= {keys.shape(t, theory.funs) for t in theory.theorems}
             if tier in ("C_defs", "val_defs"):
                 skeletons |= {k.skeleton for k in canon.values()}
                 outputs |= set(keys.behaviours(theory.funs).values())
-    return HeldOut(frozenset(statements), frozenset(shapes), frozenset(skeletons), frozenset(outputs))
+    return HeldOut(
+        frozenset(statements), frozenset(shapes), frozenset(skeletons), frozenset(outputs), _by_functions(withheld)
+    )
 
 
 def audit_leakage(root: Path) -> dict[str, int]:
@@ -884,7 +908,13 @@ def audit_leakage(root: Path) -> dict[str, int]:
     found = dict.fromkeys(
         (
             *("theorems", "states", "tier A instances", "skeletons", "behaviours", "tier B shapes"),
-            *("tier B shapes of states", "unknown theories", "validation functions in a test tier", "repeated items"),
+            *(
+                "states above tier A",
+                "tier B shapes of states",
+                "unknown theories",
+                "validation functions in a test tier",
+                "repeated items",
+            ),
         ),
         0,
     )
@@ -913,6 +943,7 @@ def audit_leakage(root: Path) -> dict[str, int]:
                 continue
             goal = theories.goal_from_json(r["goal"], arity[r["theory"]])
             found["states"] += bool(held.statements.intersection(keys.goal_keys(goal, canon[r["theory"]])))
+            found["states above tier A"] += _generalises(goal, canon[r["theory"]], held.withheld_theorems)
             found["tier B shapes of states"] += keys.goal_shape(goal, functions[r["theory"]]) in held.shapes
     # The parameters are tuned on validation. Its functions must not be those of the primary tier or the external one.
     external = tip_withheld()

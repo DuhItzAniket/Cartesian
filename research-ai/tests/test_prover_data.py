@@ -552,6 +552,34 @@ class CorpusTest(unittest.TestCase):
             f.write(json.dumps(record) + "\n")
         self.assertEqual(pd.audit_leakage(root)["tier B shapes of states"], 1)
 
+    def test_generalisation_of_a_tier_a_item_as_a_training_subgoal(self):
+        """The item is an instance of the goal, so proving the goal proves the item."""
+        theory = Theory("T1", (ADD,), (), ())
+        canon = keys.skeletons(theory.funs)
+        types = tuple((f"v{i}", "N") for i in range(3))
+        x, y = ("v0",), ("v1",)
+        item = Theorem("T300000.s1", "T300000", types[:2], None, ("f0", ("S", x), y), ("f0", y, ("S", x)), ())
+        held = pd.HeldOut(*[frozenset()] * 4, pd._by_functions([keys.canonical_theorem(item, canon)]))
+        # The third variable of the goal does not occur in it.
+        general = engine.Goal(types, (), (), ("f0", x, y), ("f0", y, x))
+        self.assertTrue(pd.gives_away(general, theory.funs, canon, held))
+        self.assertTrue(pd.gives_away(engine.mirrored(general), theory.funs, canon, held))
+        self.assertFalse(pd.gives_away(replace(general, rhs=x), theory.funs, canon, held))
+        instance = replace(general, lhs=("f0", ("S", ("Z",)), y), rhs=("f0", y, ("S", ("Z",))))
+        self.assertFalse(pd.gives_away(instance, theory.funs, canon, held))
+        # A goal that holds only under a hypothesis is not more general than a statement without one.
+        hyp = Rule("h0", "hyp", (), ("f0", x, y), ("Z",))
+        self.assertFalse(pd.gives_away(replace(general, hyps=(hyp,)), theory.funs, canon, held))
+
+        root = self.planted()
+        with (root / "theories" / "A_theorem.jsonl").open("a", encoding="utf-8") as f:
+            f.write(json.dumps(th.theory_to_json(Theory("T300000", (ADD,), (), (item,)))) + "\n")
+        self.change_training(root, lambda rows: rows.append(th.theory_to_json(replace(theory, id="T77"))))
+        with (root / "states" / "train-00000.jsonl").open("a", encoding="utf-8") as f:
+            f.write(json.dumps({"theory": "T77", "goal": th.goal_to_json(general)}) + "\n")
+        found = pd.audit_leakage(root)
+        self.assertEqual((found["states above tier A"], found["states"]), (1, 0))
+
     def test_overlaps_among_the_evaluation_tiers(self):
         root = self.planted()
         tested = pd.load_theories(root, "C_defs")[0]
