@@ -34,9 +34,23 @@ the input does not say whether f or f' is wanted. In v2 and physics-45m each typ
                           structure of the input of a symbolic_diff record is known from the expression f that the
                           corpus stores with it; the network saw only its points. Then it goes on as closed_list.
 
-They differ only for <TASK:DATA_REG> in v0 and v1. A quadratic with this token remains undecidable: f and f' are
-both plausible answers, for the list and for the network. So is the choice between a cos(b x + c) and
-a sin(b x + c + pi/2) for symbolic_diff, which are one function with two skeletons; `recovered` counts one of them.
+They differ only for <TASK:DATA_REG> in v0 and v1. Two further methods know the type like closed_list and use the
+same fits; they show how far the comparison depends on the rule:
+
+  closed_list_network_rule  the rule of `model_selected` (reranking.DEFAULT_RULES.select). RULE was tuned on the
+                            generators of the scored records, the rule of the network was not
+  closed_list_constants     RULE, and a prior on the constants: J - 2 sum_i log p_i. The generators round
+                            most constants to 0.01, which closed_list ignores. p_i = q_i 0.01 / (2 ROUND) if the
+                            fitted constant is within ROUND of a multiple of 0.01, else 1 - q_i, with q_i the share of
+                            such multiples among the training constants at this place. Of equal fits of one
+                            structure the largest sum counts. Exploratory: it was added
+                            after the scores of the network and of closed_list had been seen. ROUND was set once.
+
+nearest_of_all is `NearestNeighbour` of evaluate.py over the whole training part instead of a sample of it.
+
+A quadratic with a shared token remains undecidable: f and f' are both plausible answers, for the list and for the
+network. For symbolic_diff a cos(b x + c) and a sin(b x + c + pi/2) are one function with two skeletons; `recovered`
+counts one of them. The points do not tell them apart, but the constants can: only one phase has two decimals.
 
 The answer is scored by `scoring.score_prediction` like every other. kappa, lam and floor were chosen by --tune on new
 records drawn from the old generators with a seed of their own (TUNING_SEED), the same 300 laws for every preset; no
@@ -72,13 +86,28 @@ from cartesian_ai import canonical  # noqa: E402
 from cartesian_ai.canonical import canonical_form, is_equation_record  # noqa: E402
 from cartesian_ai.data_factory import Binary, Const, Expr, Unary, Var, iter_dataset_records, parse_prefix_ids  # noqa: E402
 from cartesian_ai.drive_vault import CartesianVault  # noqa: E402
-from cartesian_ai.reranking import GRID_KAPPA_BASELINE, SelectionRule, criterion  # noqa: E402
+from cartesian_ai.reranking import DEFAULT_RULES, GRID_KAPPA_BASELINE, SelectionRule, criterion  # noqa: E402
 from cartesian_ai.scoring import encode_expression, record_kind, score_prediction  # noqa: E402
 from cartesian_ai.tokenizer import CartesianMathTokenizer  # noqa: E402
 
 TYPES = ("explicit_1d", "implicit_2d", "symbolic_diff")
-METHODS = ("closed_list", "closed_list_token_only")
 RULE = SelectionRule(kappa=3.0, lam=1.0, floor=1e-12)
+ROUND = 2e-4  # the points fix a constant to about 1e-5 to 1e-4
+
+
+class Method(NamedTuple):
+    type_known: bool = True
+    rule: SelectionRule = RULE
+    constants: bool = False  # with the prior on the constants
+
+
+METHODS = {
+    "closed_list": Method(),
+    "closed_list_token_only": Method(type_known=False),
+    "closed_list_network_rule": Method(rule=DEFAULT_RULES.select),
+    "closed_list_constants": Method(constants=True),
+}
+NEAREST = "nearest_of_all"
 GRID_LAMBDA = (0.0, 1.0)
 GRID_FLOOR = (1e-9, 1e-10, 1e-11, 1e-12)  # the rounding of the points leaves a misfit of about 1e-12 to 1e-10
 TUNING_SEED = 20261227
@@ -205,6 +234,7 @@ _FUNCTIONS: Dict[str, Callable[[Any], Tuple[Any, Any]]] = {
 class Fit(NamedTuple):
     constants: List[float]
     misfit: float
+    ties: Tuple[Any, ...] = ()  # all end points that fit equally well, `constants` among them
 
 
 def _residuals(structure: Structure, sample_type: str, points: Sequence[Sequence[float]]) -> Tuple[Callable[[Any], Any], float]:
@@ -246,10 +276,10 @@ def _cost(r: Any) -> Any:
 
 
 def least_squares(fn: Callable[[Any], Any], starts: Any, scale: Any, enough: float) -> Tuple[Any, float]:
-    """Levenberg-Marquardt from all starts at once, with a central-difference Jacobian. Returns the best end point.
+    """Levenberg-Marquardt from all starts at once, with a central-difference Jacobian. Returns the best end points.
 
     On equidistant points sin(b x) equals sin((b - 2 pi / dx) x), so several end points can fit equally well. Among
-    those below `enough` or within 0.1% of the best the one with the smallest constants in units of `scale` is returned.
+    those below `enough` or within 0.1% of the best the one with the smallest constants in units of `scale` comes first.
     """
     p = np.array(starts, dtype=np.float64)
     k = p.shape[1]
@@ -258,9 +288,9 @@ def least_squares(fn: Callable[[Any], Any], starts: Any, scale: Any, enough: flo
     lam = np.full(len(p), 1e-3)
     active = np.isfinite(cost)
     if not active.any():
-        return p[0], math.inf
+        return p[:1], math.inf
     if k == 0:
-        return p[0], float(cost[0])
+        return p[:1], float(cost[0])
     stalled = np.zeros(len(p), dtype=int)
     for _ in range(MAX_ITERATIONS):
         active &= cost > enough
@@ -290,8 +320,8 @@ def least_squares(fn: Callable[[Any], Any], starts: Any, scale: Any, enough: flo
         lam[i] = np.where(better, np.maximum(lam[i] * 0.2, 1e-12), lam[i] * 6.0)
         active[i] = usable & (stalled[i] < 12) & (lam[i] < 1e12)
     size = np.where(cost <= max(enough, 1.001 * float(cost.min())), (np.abs(p) / scale).sum(1), np.inf)
-    best = int(size.argmin())
-    return p[best], float(cost[best])
+    order = np.argsort(size, kind="stable")[: int(np.isfinite(size).sum())]
+    return p[order], float(cost[order[0]])
 
 
 # ---------------------------------------------------------------------------
@@ -306,6 +336,22 @@ class Entry:
     residual: str  # the sample type whose residual is fitted; explicit_1d for the input f of a derivative
     count: int  # training records with this structure
     constants: Any  # (at most SCREENED, k): constants of a fixed random draw of these records
+
+    def round_shares(self) -> Any:
+        """Per constant, the share of multiples of 0.01 in the draw; never 0 or 1."""
+        return (_is_round(self.constants, 1e-8).sum(0) + 0.5) / (len(self.constants) + 1.0)
+
+
+def _is_round(values: Any, tolerance: float) -> Any:
+    return np.abs(values - np.round(values, 2)) < tolerance
+
+
+def log_prior_of_constants(entry: Entry, constants: Sequence[float]) -> float:
+    if not len(constants):
+        return 0.0
+    q = entry.round_shares()
+    p = np.where(_is_round(np.array(constants), ROUND), q * 0.01 / (2.0 * ROUND), 1.0 - q)
+    return float(np.log(p).sum())
 
 
 class Candidates(NamedTuple):
@@ -337,13 +383,16 @@ class _Table:
         return out
 
 
-def _ranked(pool: Sequence[Tuple[Entry, Fit]], n: int, rule: SelectionRule) -> List[Tuple[Entry, Fit]]:
+def _ranked(pool: Sequence[Tuple[Entry, Fit]], n: int, rule: SelectionRule, constants: bool = False) -> List[Tuple[Entry, Fit]]:
     """By J; ties go to the more frequent structure, then to the first by name."""
     total = sum(e.count for e, _ in pool)
 
     def order(ef: Tuple[Entry, Fit]) -> Tuple[Any, ...]:
         e, f = ef
         j = criterion(f.misfit, e.structure.skeleton.count("C"), math.log(e.count / total), n, rule)
+        if constants:
+            # a sin(b x + c) is -a sin(b x + c + pi): of equal fits the one with the best constants counts.
+            j -= 2.0 * max(log_prior_of_constants(e, c) for c in f.ties or (f.constants,))
         return (j, -e.count, e.sample_type, e.structure.skeleton)
 
     return sorted(pool, key=order)
@@ -377,21 +426,22 @@ class ClosedList:
         chosen = list(dict.fromkeys([int(i) for i in np.argsort(cost, kind="stable")[:NUM_BEST]]
                                     + list(range(min(NUM_SPREAD, len(cost))))))
         scale = np.maximum(np.abs(entry.constants).max(0, initial=0.0), 1e-9)
-        constants, best = least_squares(fn, entry.constants[chosen], scale, 1e-13 * total)
-        return Fit([float(v) for v in constants], best / total)
+        ends, best = least_squares(fn, entry.constants[chosen], scale, 1e-13 * total)
+        return Fit([float(v) for v in ends[0]], best / total, tuple(ends))
 
     def candidates(self, rec: Dict[str, Any]) -> "Candidates":
         """Every structure of the record's task token, fitted; the inputs only if the token leaves the type open."""
         return Candidates([(e, self.fit(e, rec)) for e in self.entries.get(rec["task"], [])],
                           [(e, self.fit(e, rec)) for e in self.inputs.get(rec["task"], [])])
 
-    def choose(self, rec: Dict[str, Any], fits: "Candidates", rule: SelectionRule, type_known: bool) -> Optional[List[int]]:
+    def choose(self, rec: Dict[str, Any], fits: "Candidates", rule: SelectionRule, type_known: bool,
+               constants: bool = False) -> Optional[List[int]]:
         """Token ids of the structure with the smallest J among those of the type; None if none can be fitted."""
         n, sample_type = len(rec["points"]), rec["sample_type"] if type_known else None
         if sample_type is None and fits.inputs:
             sample_type = _ranked(fits.inputs, n, rule)[0][0].sample_type
         pool = [(e, f) for e, f in fits.answers if sample_type in (None, e.sample_type)]
-        for entry, fit in _ranked(pool, n, rule):
+        for entry, fit in _ranked(pool, n, rule, constants):
             if not math.isfinite(fit.misfit):
                 break
             try:
@@ -425,6 +475,24 @@ def training_records(dirs: Sequence[Path], val_ratio: float = 0.1, seed: int = 2
             yield rec
 
 
+def nearest_of_all(records: Iterable[Dict[str, Any]]) -> Callable[[Dict[str, Any]], Optional[List[int]]]:
+    """`evaluate.NearestNeighbour` over a stream: only the features and the answers stay in memory."""
+    from cartesian_ai.evaluate import NearestNeighbour
+
+    features: Dict[int, List[Any]] = {}
+    answers: Dict[int, List[Dict[str, Any]]] = {}
+    for rec in records:
+        task = rec["token_ids"][1]
+        features.setdefault(task, []).append(NearestNeighbour._features(rec))
+        answers.setdefault(task, []).append({"token_ids": rec["token_ids"]})
+    out = NearestNeighbour([])
+    for task in list(features):
+        x = np.stack(features.pop(task))
+        mean, std = x.mean(0, dtype=np.float64).astype(np.float32), x.std(0, dtype=np.float64).astype(np.float32) + 1e-6
+        out.tables[task] = ((x - mean) / std, mean, std, answers[task])
+    return out
+
+
 _STATE: Tuple[Any, ...] = ()
 
 
@@ -434,12 +502,15 @@ def _score(index: int) -> Tuple[List[Dict[str, Any]], float]:
     start = time.perf_counter()
     fits = closed.candidates(rec)
     seconds = time.perf_counter() - start
-    for method in METHODS:
-        ids = closed.choose(rec, fits, RULE, type_known=method == "closed_list")
-        row = score_prediction(rec, ids or [], closed.tok)
-        row.update(id=rec["id"], sample_type=rec["sample_type"], noise_level=None, truth=rec["expression_infix"], task=rec["task"])
-        out.append({"method": method, **row})
+    for name, m in METHODS.items():
+        out.append(_row(name, rec, closed.choose(rec, fits, m.rule, m.type_known, m.constants), closed.tok))
     return out, seconds
+
+
+def _row(method: str, rec: Dict[str, Any], ids: Optional[Sequence[int]], tok: CartesianMathTokenizer) -> Dict[str, Any]:
+    row = score_prediction(rec, ids or [], tok)
+    row.update(id=rec["id"], sample_type=rec["sample_type"], noise_level=None, truth=rec["expression_infix"], task=rec["task"])
+    return {"method": method, **row}
 
 
 def _tune(index: int) -> List[Tuple[Tuple[bool, float, float, float], str, bool]]:
@@ -532,6 +603,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "report": "Closed list of training structures, fitted without a network",
         "preset": args.legacy_preset,
         "rule": {k: v for k, v in asdict(RULE).items() if k != "beam_size"},
+        "round": ROUND,
         "starts": {"best_of_screened_training_constants": NUM_BEST, "random_training_constants": NUM_SPREAD, "screened": SCREENED},
         "structures": [
             {"task": task, "sample_type": e.sample_type, "skeleton": e.structure.skeleton, "training_records": e.count}
@@ -560,6 +632,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             print(f"[ClosedList] comparison with {args.rows.name}: {check}", flush=True)
             if not (check["ids_equal"] and check["truths_equal"]) or check["baseline_rows_different"]:
                 raise RuntimeError(f"the records differ from those of {args.rows}")
+            nearest_all = nearest_of_all(training_records(dirs))
         seen = {g: {r["id"]: _skeleton(r, tok) in skeletons[r["sample_type"]] for r in records} for g, records in groups.items()}
         report["skeleton_in_training"] = {
             g: {st: {"count": sum(seen[g][r["id"]] for r in records if r["sample_type"] == st),
@@ -576,6 +649,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 for row in result:
                     by_method[row["method"]].append(row)
                     rows.append({"group": group, "skeleton_in_training": seen[group][row["id"]], **row})
+            if args.rows:
+                by_method[NEAREST] = [_row(NEAREST, rec, nearest_all(rec), tok) for rec in records]
+                rows += [{"group": group, "skeleton_in_training": seen[group][row["id"]], **row} for row in by_method[NEAREST]]
             report["results"][group] = {m: ev.summarize_groups(r, 200) for m, r in by_method.items()}
         if args.sr_bench:
             problems, _ = ev.sr_bench_records(args.sr_bench, num_dims=2)  # the released models have two input columns
@@ -594,7 +670,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         for group, methods in report["results"].items():
             for name, r in methods.items():
                 print(f"  {group} {name:24} " + "  ".join(
-                    f"{st} {s['recovered']['count']}/{s['recovered']['n']}" for st, s in r["by_sample_type"].items()))
+                    f"{st} {s['recovered']['count']}/{s['recovered']['n']}" for st, s in r["by_sample_type"].items() if "recovered" in s))
     report["finished_at_utc"] = dt.datetime.now(dt.timezone.utc).isoformat()
     report["minutes"] = round((time.time() - started) / 60, 1)
     args.out.parent.mkdir(parents=True, exist_ok=True)

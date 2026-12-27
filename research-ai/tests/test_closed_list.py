@@ -130,8 +130,9 @@ class ClosedListTests(unittest.TestCase):
 
         alias = 1.7 - 2 * math.pi / 0.125
         for starts in ([[1.3, alias], [1.2, 1.6]], [[1.2, 1.6], [1.3, alias]]):
-            constants, cost = closed_list.least_squares(fn, starts, np.array([3.0, 2.5]), 1e-13)
-            self.assertAlmostEqual(constants[1], 1.7, places=6)
+            ends, cost = closed_list.least_squares(fn, starts, np.array([3.0, 2.5]), 1e-13)
+            self.assertEqual(len(ends), 2)
+            self.assertAlmostEqual(ends[0][1], 1.7, places=6)
             self.assertLess(cost, 1e-12)
 
     def test_the_list_holds_the_structures_of_the_task_token(self):
@@ -165,6 +166,38 @@ class ClosedListTests(unittest.TestCase):
             value, _ = entry.structure.evaluate(np.array([fit.constants]), {"x": np.array([1.7]), "y": np.array([-0.9])})
             self.assertGreater(abs(float(np.broadcast_to(value, (1, 1))[0, 0])), 1e-9, entry.structure.skeleton)
 
+    def test_two_decimals_tell_a_sine_from_a_shifted_cosine(self):
+        """One function, two skeletons: closed_list follows their frequency, the prior on the constants the phase."""
+        right = {name: 0 for name in ("closed_list", "closed_list_constants")}
+        listed = {e.structure.skeleton for e in self.closed.entries["<TASK:SYMBOLIC_DIFF>"]}
+        records = [r for r in corpus(18, 90) if r["family"] == "trig_diff"
+                   and canonical_form(parse_prefix_ids(r["token_ids"], TOK)).skeleton in listed]
+        self.assertGreater(len(records), 10)
+        for rec in records:
+            fits = self.closed.candidates(rec)
+            for name in right:
+                m = closed_list.METHODS[name]
+                right[name] += score_prediction(rec, self.closed.choose(rec, fits, m.rule, m.type_known, m.constants), TOK)["recovered"]
+        self.assertGreaterEqual(right["closed_list_constants"], len(records) - 2)  # cos(b x) has few starts in this small list
+        self.assertLess(right["closed_list"], right["closed_list_constants"])
+
+    def test_the_prior_of_a_constant(self):
+        entry = closed_list.Entry(None, "explicit_1d", "explicit_1d", 3, np.array([[0.5, 1.2345], [1.25, 0.1], [2.0, 3.3333]]))
+        q = entry.round_shares()
+        self.assertEqual(q.tolist(), [3.5 / 4, 1.5 / 4])
+        spike = 0.01 / (2 * closed_list.ROUND)
+        self.assertAlmostEqual(closed_list.log_prior_of_constants(entry, [0.70001, 0.1234]), math.log(q[0] * spike * (1 - q[1])))
+        self.assertEqual(closed_list.log_prior_of_constants(entry, []), 0.0)
+
+    def test_the_network_rule_is_that_of_model_selected(self):
+        self.assertEqual(closed_list.METHODS["closed_list_network_rule"].rule, evaluate.SelectionRules().select)
+
+    def test_nearest_of_all_is_the_baseline_of_evaluate_without_a_sample(self):
+        train = corpus(19, 40)
+        a, b = evaluate.NearestNeighbour(train), closed_list.nearest_of_all(iter(train))
+        for rec in corpus(20, 10):
+            self.assertEqual(a(rec), b(rec))
+
     def test_unknown_task_and_impossible_fit_give_no_answer(self):
         rec = corpus(16, 1)[0]
         self.assertIsNone(self.answer(self.closed, {**rec, "task": "<TASK:LAGRANGIAN>"}))
@@ -192,7 +225,12 @@ class CommandTests(unittest.TestCase):
                 self.assertEqual(closed_list.main(command), 0)
             report = json.loads((root / "out.json").read_text(encoding="utf-8"))
             self.assertEqual(report["comparison_with_rows"]["baseline_rows_different"], 0)
-            scored = {json.loads(line)["id"] for line in (root / "closed.jsonl").read_text(encoding="utf-8").splitlines()}
+            answers = [json.loads(line) for line in (root / "closed.jsonl").read_text(encoding="utf-8").splitlines()]
+            self.assertEqual({a["method"] for a in answers}, {*closed_list.METHODS, closed_list.NEAREST})
+            # Here the sample of nearest_neighbour is the whole training part.
+            self.assertEqual({a["id"]: a.get("predicted") for a in answers if a["method"] == closed_list.NEAREST},
+                             {r["id"]: r.get("predicted") for r in rows if r["method"] == "nearest_neighbour"})
+            scored = {a["id"] for a in answers if a["method"] != closed_list.NEAREST}
             self.assertEqual(scored, {r["id"] for rs in groups.values() for r in rs if r["sample_type"] in closed_list.TYPES})
             # The training part is the one the split leaves over.
             held = {r["id"] for r in evaluate.iter_dataset_records(dirs[0])} - {r["id"] for r in closed_list.training_records(dirs)}
