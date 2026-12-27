@@ -152,6 +152,13 @@ class Ledger(unittest.TestCase):
         for s in compare_results.SOURCES:
             self.assertIn(f'"${{GEN}}/{s.generated}"', script, s.id)
 
+    def test_scores_of_expressions_name_the_metric_they_quote(self):
+        metric = {"Laws recovered": "recovered", "Exact expressions": "exact_canonical", "Correct structures": "skeleton_match"}
+        for c in json.loads(cc.LEDGER.read_text(encoding="utf-8"))["claims"]:
+            for words, field in metric.items():
+                if c["statement"].startswith(words):
+                    self.assertTrue(field in c["path"] and not any(f in c["path"] for f in metric.values() if f != field), c["id"])
+
     def test_a_changed_result_is_noticed_and_update_repairs_it(self):
         path = self.results / "cpp_physics_benchmarks.json"
         data = json.loads(path.read_text(encoding="utf-8"))

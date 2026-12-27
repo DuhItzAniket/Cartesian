@@ -169,7 +169,7 @@
    ]
   },
   "l4-training": {
-   "command": "research-ai/notebooks/02, 03, 04 and 06",
+   "command": "research-ai/notebooks/03 (l4_training_snapshot.json), 04 (l4_v1_200k_snapshot.json), 05 (l4_v2_300k_snapshot.json) and 06 (l4_physics_45m_snapshot.json)",
    "run_by": null,
    "files": [
     "l4_training_snapshot.json",
@@ -183,7 +183,7 @@
    "note": "Measured on an NVIDIA L4 on 2026-12-25. Not regenerated here: needs a GPU and the training corpus."
   },
   "l4-eval": {
-   "command": "research-ai/notebooks/02, 03, 04 and 06 (inline evaluation cells)",
+   "command": "research-ai/notebooks/03 (l4_eval_report.json), 04 (l4_v1_200k_eval_report.json) and 06 (l4_physics_45m_eval_report.json), inline evaluation cells",
    "run_by": null,
    "files": [
     "l4_eval_report.json",
@@ -194,7 +194,7 @@
     "gpu",
     "weights"
    ],
-   "note": "Measured on an NVIDIA L4 on 2026-12-25. Not regenerated here: needs a GPU and the training corpus."
+   "note": "Measured on an NVIDIA L4 on 2026-12-25. Not regenerated here: needs a GPU and the training corpus. l4_eval_report.json was computed on a CPU, as its field eval_device says."
   },
   "l4-refinement": {
    "command": "python3 research-ai/cartesian_ai/eval_neural_plus_lm.py",
@@ -1064,22 +1064,22 @@
   },
   {
    "id": "henon_heiles.regular.energy_drift",
-   "statement": "Largest energy error of the regular orbit, E = 1/12, T = 1,000",
+   "statement": "Largest energy error of the regular orbit, E = 1/12, T = 10,000",
    "file": "cpp_physics_benchmarks.json",
    "path": "chaos_henon_heiles.regular_E_1_12.max_energy_drift",
    "generator": "physics",
    "needs": [],
-   "caveat": "One orbit.",
+   "caveat": "One orbit. The file of v0.7.0 covers T = 1,000.",
    "value": 1.48522236176e-10
   },
   {
    "id": "henon_heiles.chaotic.energy_drift",
-   "statement": "Largest energy error of the chaotic orbit, E = 1/6, T = 1,000",
+   "statement": "Largest energy error of the chaotic orbit, E = 1/6, T = 10,000",
    "file": "cpp_physics_benchmarks.json",
    "path": "chaos_henon_heiles.chaotic_E_1_6.max_energy_drift",
    "generator": "physics",
    "needs": [],
-   "caveat": "One orbit.",
+   "caveat": "One orbit. The file of v0.7.0 covers T = 1,000.",
    "value": 5.3717610915e-10
   },
   {
@@ -1219,7 +1219,7 @@
   },
   {
    "id": "kerr.lense_thirring.shift",
-   "statement": "Difference of deflection between b = +200 M and -200 M, a = 0.9",
+   "statement": "Shift of the deflection by the rotation: half the difference between b = -200 M and +200 M, a = 0.9",
    "file": "cpp_physics_benchmarks.json",
    "path": "kerr_geodesics.lense_thirring_a09M_b200M.measured_lt_shift_rad",
    "unit": "rad",
@@ -3223,7 +3223,7 @@
    "path": "tokenizer_ablation.cartesian_body_tokens.mean",
    "generator": "ablation",
    "needs": [],
-   "caveat": "Constants are cut to three significant digits; a character sequence keeps the digits it is given.",
+   "caveat": "Constants are rounded to four significant digits; a character sequence keeps the digits it is given.",
    "value": 16.504
   },
   {
@@ -3549,7 +3549,7 @@
   },
   {
    "id": "polytope.rotation_drift.tesseract",
-   "statement": "Change of a vertex norm by one six-plane rotation, tesseract",
+   "statement": "Largest change of a squared vertex norm by one six-plane rotation, tesseract",
    "file": "wave10_physics_geometry_bench.json",
    "path": [
     "polytope4d_ana_kata.single_6plane_rotation_max_norm_sq_error_tesseract",
@@ -3562,7 +3562,7 @@
   },
   {
    "id": "polytope.rotation_drift.cell16",
-   "statement": "Change of a vertex norm by one six-plane rotation, 16-cell",
+   "statement": "Largest change of a squared vertex norm by one six-plane rotation, 16-cell",
    "file": "wave10_physics_geometry_bench.json",
    "path": [
     "polytope4d_ana_kata.single_6plane_rotation_max_norm_sq_error_16cell",
@@ -7301,10 +7301,10 @@
   },
   {
    "id": "cpu_model.unseen_constants.model.phys_heat",
-   "statement": "Correct structures of the network, phys_heat",
+   "statement": "Laws recovered after refitting, new constants in known structures, heat equation, network",
    "file": "implicate_cpu_small_eval.json",
-   "path": "results.test_unseen_constants.model.by_sample_type.phys_heat.skeleton_match.count",
-   "of": "results.test_unseen_constants.model.by_sample_type.phys_heat.skeleton_match.n",
+   "path": "results.test_unseen_constants.model.by_sample_type.phys_heat.recovered.count",
+   "of": "results.test_unseen_constants.model.by_sample_type.phys_heat.recovered.n",
    "value": null,
    "generator": "cpu-model",
    "needs": [
@@ -7314,10 +7314,10 @@
   },
   {
    "id": "cpu_model.unseen_constants.model.phys_wave",
-   "statement": "Correct structures of the network, phys_wave",
+   "statement": "Laws recovered after refitting, new constants in known structures, wave equation, network",
    "file": "implicate_cpu_small_eval.json",
-   "path": "results.test_unseen_constants.model.by_sample_type.phys_wave.skeleton_match.count",
-   "of": "results.test_unseen_constants.model.by_sample_type.phys_wave.skeleton_match.n",
+   "path": "results.test_unseen_constants.model.by_sample_type.phys_wave.recovered.count",
+   "of": "results.test_unseen_constants.model.by_sample_type.phys_wave.recovered.n",
    "value": null,
    "generator": "cpu-model",
    "needs": [
