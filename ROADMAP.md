@@ -47,7 +47,7 @@ The tracker shows 17 of the 18 issues as closed. For issues 3, 4, 5, 6, 7, 8, 9,
 | Same results from both evaluators | delivered | `engines/cartesian-cli/tests/parity.rs`: values and derivatives agree bit for bit on 20,000 random expressions, for builds with the same math library and without fused multiply-add |
 | Vault layout and bootstrap notebook | delivered | [docs/DRIVE_VAULT.md](docs/DRIVE_VAULT.md), `research-ai/notebooks/00_cartesian_colab_bootstrap.ipynb` |
 
-Gate: `scripts/verify_all.sh` exits with 0. **Met** in the review of 27 December. It has to be repeated on the commit that is released.
+Gate: `scripts/verify_all.sh` exits with 0. **Met** on 27 December, before the documents were rewritten. At present the script stops in its last section: the documents quote regenerated values, while the committed ledger still holds those of v0.7.0. The first step of the next work removes this difference, and the gate has to be repeated on the commit that is released.
 
 ## Phase 1: symbolic core and proof checker (issues 2, 3, 4)
 
@@ -270,7 +270,7 @@ The accuracy gates of issue 15 were never tested with a model and are not met: 9
 
 Durations are estimates, not measurements.
 
-1. **Publish the present results.** Merge all branches, then run `scripts/reproduce_paper.sh --with-models --update` on an idle machine and commit. Until then the CI job `reproduce-paper` fails on purpose. About two hours for the PyTorch part.
+1. **Publish the present results.** Merge all branches, then run `scripts/reproduce_paper.sh --skip-verify --with-models --update` on an idle machine, correct the quoted numbers that it lists, and commit. Until then the CI jobs `reproduce-paper` and `python-implicate` fail, because published and quoted values differ. About two hours for the PyTorch part. The steps are in [HANDOFF.md](HANDOFF.md).
 2. **Finish the prover experiment on the CPU.** Commit the registered protocol first, then train, test once and report the generated claim, whatever it says. One to two hours on four idle cores.
 3. **Run the CI workflow on GitHub** and correct what only shows there.
 4. **Score the released checkpoints** with notebook 09, after the merge into `main`, because the notebooks clone that branch. This gives the first held-out scores of v0, v1, v2 and physics-45m and the parity of the C++ runtime on real weights. It needs the Drive vault, and no training.

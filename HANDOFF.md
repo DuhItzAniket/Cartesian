@@ -5,10 +5,10 @@ State of 27 December 2026, for whoever continues the work. Details are in [ROADM
 ## 1. Situation in short
 
 - `main` on GitHub is still `v0.7.0-alpha` (`20a6c0b`). Its README, paper and PDF contain statements that do not hold. Do not cite, submit or announce that version.
-- A review found 87 faults, all reproduced. They are repaired with tests, apart from the open items below. The repairs and this documentation are merged locally and have not been pushed.
-- `benchmarks/results` still holds the values of v0.7.0. A complete regeneration with the present code exists as a draft, made on a loaded machine. Its times must not be published.
+- A review found 87 faults, all reproduced. They are repaired with tests, apart from the open items below. The repairs and this documentation exist only locally: nothing after `20a6c0b` has been pushed. The GitHub repository is public.
+- `benchmarks/results` and the ledger `benchmarks/claims.json` still hold the values of v0.7.0. The documents already quote the values of a complete regeneration with the present code. That draft was made on a loaded machine, so its times must not be published.
 - The neural prover of phase 7 was redesigned and is being finished. Result: PENDING-PROVER-RESULT
-- No released model has a held-out score. No model has been trained at full size on correct data.
+- No released model has a held-out score. No model has been trained at full size on correct data. On laws of known structure the small models trained so far do no better than a closed list of these structures without a network.
 
 ## 2. What is done
 
@@ -23,14 +23,14 @@ State of 27 December 2026, for whoever continues the work. Details are in [ROADM
 
 ## 3. What is open, in this order
 
-1. **Merge the prover** and repeat `scripts/verify_all.sh` on the merged commit.
+1. **Merge the prover** and run `scripts/verify_all.sh` on the merged commit. Before step 2 it must pass every section up to and including *Studio* and then stop in *Tools*, at `test_check_claims.py`, because quoted and published values differ. Any earlier failure is a fault.
 2. **Publish the results.** On a machine without other load and with a clean tree:
 
    ```bash
-   TORCH_PYTHON=<python with NumPy and PyTorch> scripts/reproduce_paper.sh --with-models --update
+   TORCH_PYTHON=<python with NumPy and PyTorch> scripts/reproduce_paper.sh --skip-verify --with-models --update
    ```
 
-   Review `git diff`, then commit. The output lists quoted numbers in the texts that have to follow. Estimated time: two hours for the PyTorch part plus the builds.
+   Without `--skip-verify` the script starts with `verify_all.sh`, which stops for the reason given in step 1, and nothing is published. Afterwards change the quoted numbers that the output lists, review `git diff`, commit, and run `scripts/verify_all.sh` again; now it must pass completely. Estimated time: two hours for the PyTorch part plus the builds.
 3. **Run the registered prover experiment** on four idle cores, from the folder `research-ai`:
 
    ```bash
@@ -38,20 +38,21 @@ State of 27 December 2026, for whoever continues the work. Details are in [ROADM
    ```
 
    The pipeline stops after stage `data` until `benchmarks/prover_v1` is committed. Then run it again. Fill the lines marked PENDING-PROVER-RESULT with the generated claim, word for word, also if it is negative.
-4. **Check the texts strictly** and add the check to CI:
+4. **Check the texts strictly.** CI looks for wrong quotes only, and only in four of these places. Add this check to it:
 
    ```bash
-   python3 scripts/check_claims.py --strict-text --text README.md ROADMAP.md CHANGELOG.md HANDOFF.md docs/*.md paper/cartesian_paper.tex
+   python3 scripts/check_claims.py --strict-text --text *.md docs/*.md docs/ADRS/*.md \
+     research-ai/*.md paper/ARTIFACT_CHECKLIST.md paper/cartesian_paper.tex
    ```
-5. **Push, and watch the first run of the new workflow on GitHub.** It has 9 job definitions and was only checked for syntax. The job `reproduce-paper` fails until step 2 is done.
-6. **Build the PDF** with `paper/build_pdf.sh`. It needs `pdflatex`, `bibtex` and `rsvg-convert` and was not run after the changes. Compare every reference with its original first.
+5. **Push, and watch the first run of the new workflow on GitHub.** It has 9 job definitions. Its commands were run locally, but the workflow itself was only checked for syntax. The jobs `reproduce-paper` and `python-implicate` fail if step 2 is not done.
+6. **Build the PDF** with `paper/build_pdf.sh`. It needs `pdflatex`, `bibtex`, `rsvg-convert` and `pdfinfo`. A draft with regenerated figures was built on 27 December without errors. For the release, build again after step 2, which replaces the figures, and compare every reference with its original first.
 7. **Colab runs by the owner**, section 4.
-8. **Correct the tracker.** 17 issues are closed although most have unmet gates. `docs/roadmap_manifest.json` holds a corrected text for each.
+8. **Correct the tracker.** 17 of 18 issues and 7 of 8 milestones are closed, although most have unmet gates. `docs/roadmap_manifest.json` holds a corrected text for each.
 9. **Port the corrected beam search** (`structure_beam` and the selection rule in `reranking.py`) to `train.py` and `engines/implicate-rt`.
 
 ## 4. Colab runs by the owner
 
-All notebooks clone the default branch from GitHub. They work only after step 5, and only if the repository can be cloned without a password. Open them from the repository, not from the older copies on Drive.
+All notebooks clone the branch `main` from GitHub, which needs no password. They work only after the present work has been merged into `main`. Open them from the repository, not from the older copies on Drive.
 
 | Step | Notebook in `research-ai/notebooks` | Runtime | Must be on Drive | Result |
 |---|---|---|---|---|
@@ -65,6 +66,7 @@ Steps for each notebook: open it, choose the runtime under *Runtime, Change runt
 - **b** first. It needs no training and gives the first held-out scores of the released models. The second code cell prints an estimate of the time, and the next one lists which checkpoints were found.
 - **c** trains 50,000 steps. Estimate: 160 minutes on an L4 per arm. Start with the arm `main` alone (the default). The variable `CARTESIAN_ARMS` adds ablations.
 - **d** only after the CPU experiment has been reported. Proof search uses CPU cores, so the preparation of data may take longer than the training.
+- For **b**, the four checkpoints were on Drive on 27 December, at the paths in the table.
 - Send back the JSON files named in the last column. They go into `benchmarks/results` with an entry in the ledger. Do not edit them.
 
 Details of the folders are in [docs/DRIVE_VAULT.md](docs/DRIVE_VAULT.md).
@@ -89,7 +91,7 @@ Details of the folders are in [docs/DRIVE_VAULT.md](docs/DRIVE_VAULT.md).
 - Two trainings of the same small configuration differed by 12 of 80 records. A single run does not support a small difference.
 - Selection files written before 27 December are refused; run `reranking.py` again.
 - Bit-identical resume holds for the same hardware, software and thread count only. On a loaded machine one thread was faster than two.
-- `train.py` keeps only the last measurements in `run_state.json`. Save the cell output of a long run, or add a log before notebook 10 is started.
+- `train.py` keeps only the last measurements in `run_state.json`. Add a log before notebook 10 is started, or save the cell output. Drive keeps older revisions of the file only for a limited time.
 - `eval_closed_loop.py` without `--out` overwrites `benchmarks/results/closed_loop_eval.json`.
 
 **Prover**
