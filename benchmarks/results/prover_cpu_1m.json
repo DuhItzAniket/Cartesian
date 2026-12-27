@@ -1,7 +1,7 @@
 {
  "benchmark": "cartesian_prover_v1",
  "profile": "cpu",
- "claim": "On 240 theorems about recursive functions that do not occur in training, InductionNet needs fewer proof steps than the non-neural policies and proves more theorems within 256 steps, but conditioning on the goal was not shown to help, a linear model is as good and the network helps per step, not per second. Solved of these 240 theorems within 64 and 256 steps: neural 56.2% and 62.1%, linear 57.9% and 63.3%, freq_size 53.3% and 59.2%, uniform 22.9% and 40.3%. The network was trained 3 times and its rates are means over these runs.",
+ "claim": "On 240 theorems about recursive functions that do not occur in training, InductionNet needs fewer proof steps than the five simple search policies and proves more theorems within 256 steps, but conditioning on the goal was not shown to help, a linear model is as good and the network helps per step, not per second. Solved of these 240 theorems within 64 and 256 steps: neural 56.2% and 62.1%, linear 57.9% and 63.3%, freq_size 53.3% and 59.2%, uniform 22.9% and 40.3%. The network was trained 3 times and its rates are means over these runs.",
  "missing": [],
  "test_runs": 1,
  "training_seeds": 3,
@@ -7251,11 +7251,36 @@
      3.65
     ]
    }
+  },
+  "report": {
+   "done": true,
+   "seconds": 23.7,
+   "load_average": [
+    1.53,
+    1.38
+   ],
+   "claim": "On 240 theorems about recursive functions that do not occur in training, InductionNet needs fewer proof steps than the non-neural policies and proves more theorems within 256 steps, but conditioning on the goal was not shown to help, a linear model is as good and the network helps per step, not per second. Solved of these 240 theorems within 64 and 256 steps: neural 56.2% and 62.1%, linear 57.9% and 63.3%, freq_size 53.3% and 59.2%, uniform 22.9% and 40.3%. The network was trained 3 times and its rates are means over these runs.",
+   "provenance": {
+    "time": "2026-12-27T09:42:21Z",
+    "commit": "c4fa9f61126abf766d6553fdc87f5a7f364703c45aca01b1e92912bb31ebcb27",
+    "uncommitted_changes": false,
+    "python": "3.13.18",
+    "torch": "2.16.0+cu132",
+    "lean": "Lean (version 4.37.1, x86_64-unknown-linux-gnu, commit 6be762c4573d467cf3159beda61a8e74cc269a36, Release)",
+    "platform": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39",
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "cores": 4,
+    "load_average": [
+     1.38,
+     3.03,
+     3.59
+    ]
+   }
   }
  },
  "provenance": {
-  "time": "2026-12-27T09:42:21Z",
-  "commit": "c4fa9f61126abf766d6553fdc87f5a7f364703c45aca01b1e92912bb31ebcb27",
+  "time": "2026-12-27T10:22:04Z",
+  "commit": "680b08b06d79bbc2bdc4765bb0ba94622bfb60012d3ece3216497da4a3129d59",
   "uncommitted_changes": false,
   "python": "3.13.18",
   "torch": "2.16.0+cu132",
@@ -7264,9 +7289,9 @@
   "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
   "cores": 4,
   "load_average": [
-   1.38,
-   3.03,
-   3.59
+   0.84,
+   1.57,
+   1.9
   ]
  }
 }
