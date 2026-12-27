@@ -240,6 +240,7 @@ class RefusedInputTest(unittest.TestCase):
             {"funs": (type(fd)("f0 := 1", fd.args, fd.ret, 0, fd.eqs),)},
             {"lemmas": (Lemma(renamed, lemma.proof),)},
             {"theorems": (Theorem("T1.s1", "T1", statement.vars, None, statement.lhs, statement.rhs, ()),)},
+            {"theorems": (Theorem("T1.s1", "T0", statement.vars, None, statement.lhs, statement.rhs, ()),)},
             {"theorems": (Theorem("T0.s1", "T0", (("v0", "L"),), None, statement.lhs, statement.rhs, ()),)},
         ]
         for proof in (
