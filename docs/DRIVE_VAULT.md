@@ -58,7 +58,7 @@ The registered configuration is called `implicate_v3_physics_identifiable`. The 
 | `releases/implicate_v3_main/model.ctsn` | 177.2 MiB | weights for the C++ runtime, SHA-256 `e28982d749c2ee72d8e10d4c6bdb302c25c904274de182b05d0a09400fdf4cda` |
 | `releases/implicate_v3_main/native_parity.json`, `metrics.jsonl`, `manifest.json` | below 40 kB | comparison with PyTorch, copy of the log, checksums and verdict |
 
-The post hoc analysis made four more files that are not in the vault yet and should be stored in `benchmarks/implicate_v3_lists/`: `tuning.json`, `lists.json`, `lists_rows.jsonl` and `audit.json`. `scripts/implicate_v3_heldout.py` needs them and the files above to build `benchmarks/results/implicate_v3_physics.json`, which holds the SHA-256 of all of them. They can be regenerated without weights ([REPRODUCIBILITY.md](REPRODUCIBILITY.md#9-what-cannot-be-reproduced-here)).
+The post hoc analysis made four more files, stored in `benchmarks/implicate_v3_lists/` since 28 December 2026: `tuning.json`, `lists.json`, `lists_rows.jsonl` and `audit.json`. `scripts/implicate_v3_heldout.py` needs them and the files above to build `benchmarks/results/implicate_v3_physics.json`, which holds the SHA-256 of all of them. They can be regenerated without weights ([REPRODUCIBILITY.md](REPRODUCIBILITY.md#9-what-cannot-be-reproduced-here)).
 
 The rows files hold one line per record and method. `scripts/released_models_heldout.py` needs them to build the published result file, so they must not be deleted. The matching files of `closed_list.py` are in `benchmarks/rescored_closed_list/closed_list_runs.tar.xz`. They can also be regenerated without weights; their counts stay the same, but the checksums of the report files change with the time stamps in them.
 
