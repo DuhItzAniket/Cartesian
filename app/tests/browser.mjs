@@ -70,6 +70,119 @@ async function open(size, scheme = "light", { store = {}, scale = 1, from = addr
   return { page, context, faults, name, scheme, press, touch };
 }
 
+const ANDROID = "Mozilla/5.0 (Linux; Android 15; moto g35 5G; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/159.0.0.0 Mobile Safari/537.36";
+
+let application = null;
+/** The page of the application, built once. */
+async function applicationServer() {
+  const folder = mkdtempSync(join(tmpdir(), "cartesian-app-"));
+  await build({ root, mode: "app", logLevel: "error", build: { outDir: folder, emptyOutDir: true } });
+  const own = await preview({ root, mode: "app", logLevel: "error", build: { outDir: folder }, preview: { port: 0, strictPort: false } });
+  return { address: own.resolvedUrls.local[0], close: async () => (await own.close(), rmSync(folder, { recursive: true, force: true })) };
+}
+
+/**
+ * Opens the page of the application with stand-ins for its commands: the engine as WebAssembly, and files, looks and
+ * the Back button as in src-tauri/src and in the plugin of Tauri for Android. The Rust part has its own tests.
+ */
+async function openApplication(size = "computer", { scheme = "light", ...options } = {}) {
+  application ??= await applicationServer();
+  const module = new WasmModule(new WebAssembly.Module(readFileSync(join(root, "src/generated/engine.wasm"))));
+  const disk = new Map();
+  /** What the user does in the dialogs of the system: the name for a file (null closes the dialog), and so on. */
+  const user = { opens: null, names: "", replaces: true, asked: 0 };
+  const looks = [];
+  const listeners = new Map();
+  const paths = new Map();
+  let offered = null;
+  const text = (data) => Buffer.from(data, "base64").toString("utf8");
+  const place = (name) => {
+    user.asked++;
+    return user.names === "" ? name : user.names;
+  };
+  const commands = {
+    compute({ request }) {
+      const { answer, milliseconds } = module.run(Uint8Array.from(request));
+      const version = new TextEncoder().encode(module.version);
+      const head = Buffer.alloc(12);
+      head.writeDoubleLE(milliseconds);
+      head.writeUInt32LE(version.length, 8);
+      return [...head, ...version, ...answer];
+    },
+    cancel() {},
+    set_logo() {},
+    set_look: (look) => void looks.push(look),
+    open_file() {
+      offered = user.opens;
+      return { name: offered, text: disk.get(offered) };
+    },
+    accept_file({ document }) {
+      if (offered) paths.set(document, offered);
+      offered = null;
+    },
+    forget_files() {
+      paths.clear();
+    },
+    save_project({ document, name, data, again }) {
+      const chosen = (again && paths.get(document)) || place(`${name}.cartesian`);
+      if (chosen === null) return null;
+      paths.set(document, chosen);
+      disk.set(chosen, text(data));
+      return chosen;
+    },
+    save_files({ name, files: [first, ...others] }) {
+      const chosen = place(`${name}.${first.ending}`);
+      if (chosen === null) return null;
+      const stem = chosen.replace(/\.[^.]*$/, "");
+      const saved = { written: [chosen], left: [] };
+      disk.set(chosen, text(first.data));
+      for (const { ending, data } of others) {
+        const there = disk.has(`${stem}.${ending}`);
+        saved[there && !user.replaces ? "left" : "written"].push(`${stem}.${ending}`);
+        if (!there || user.replaces) disk.set(`${stem}.${ending}`, text(data));
+      }
+      return saved;
+    },
+    "plugin:app|register_listener"({ event, handler }) {
+      assert.equal(event, "back-button");
+      listeners.set(Number(handler.replace("__CHANNEL__:", "")), 0);
+    },
+    "plugin:app|remove_listener": ({ channelId }) => void listeners.delete(channelId),
+  };
+  const t = await open(size, scheme, {
+    from: application.address,
+    async prepare(context) {
+      await context.exposeFunction("command", (name, args) => {
+        if (!commands[name]) throw new Error(`no command ${name}`);
+        return commands[name](args);
+      });
+      await context.addInitScript(() => {
+        const callbacks = (window.callbacks = new Map());
+        window.__TAURI_INTERNALS__ = {
+          invoke: (name, args) => window.command(name, JSON.parse(JSON.stringify(args ?? {}, (_, v) => (v instanceof Uint8Array ? [...v] : v)))),
+          transformCallback(callback) {
+            callbacks.set(callbacks.size + 1, callback);
+            return callbacks.size;
+          },
+          unregisterCallback: (id) => callbacks.delete(id),
+        };
+      });
+    },
+    ...options,
+  });
+  /** The Back button. Without a listener the system leaves the application. */
+  const back = async () => {
+    await t.page.waitForTimeout(60);
+    if (listeners.size === 0) return { left: true };
+    for (const [id, index] of listeners) {
+      listeners.set(id, index + 1);
+      await t.page.evaluate(([id, index]) => window.callbacks.get(id)({ index, message: { canGoBack: false } }), [id, index]);
+    }
+    return { left: false };
+  };
+  return { ...t, disk, user, looks, listeners, back };
+}
+
 async function until(what, test, limit = 15_000) {
   const start = Date.now();
   for (;;) {
@@ -770,88 +883,328 @@ const single = {
   },
 
   async "application: a file that was refused is never overwritten by the next saving"() {
-    // The page of the application with a stand-in for its commands: the engine as WebAssembly, and files that
-    // behave as in src-tauri/src/files.rs, whose own tests are in Rust.
-    const folder = mkdtempSync(join(tmpdir(), "cartesian-app-"));
-    const module = new WasmModule(new WebAssembly.Module(readFileSync(join(root, "src/generated/engine.wasm"))));
     const project = (title, first = "cartesian-project 1") => `${first}\ntitle = ${title}\n[equation 1]\nformula = x^2 + y^2 = 9\n`;
-    const files = new Map([
-      ["mine.cartesian", project("Mine")],
-      ["newer.cartesian", project("Newer", "cartesian-project 2")],
-      ["other.cartesian", project("Other")],
-    ]);
-    const newer = files.get("newer.cartesian");
-    let [current, offered, chosen] = [null, null, null];
-    const commands = {
-      compute({ request }) {
-        const { answer, milliseconds } = module.run(Uint8Array.from(request));
-        const version = new TextEncoder().encode(module.version);
-        const head = Buffer.alloc(12);
-        head.writeDoubleLE(milliseconds);
-        head.writeUInt32LE(version.length, 8);
-        return [...head, ...version, ...answer];
-      },
-      cancel() {},
-      set_logo() {},
-      open_file() {
-        offered = chosen;
-        return { name: chosen, text: files.get(chosen) };
-      },
-      accept_file() {
-        [current, offered] = [offered ?? current, null];
-      },
-      new_file() {
-        [current, offered] = [null, null];
-      },
-      save_file({ name, data, again }) {
-        if (!(again && current)) current = `${name}.cartesian`;
-        files.set(current, Buffer.from(data, "base64").toString("utf8"));
-        return current;
-      },
+    const t = await openApplication();
+    const { page, disk } = t;
+    disk.set("mine.cartesian", project("Mine"));
+    disk.set("newer.cartesian", project("Newer", "cartesian-project 2"));
+    disk.set("other.cartesian", project("Other"));
+    const newer = disk.get("newer.cartesian");
+    const notice = page.getByTestId("notice");
+    const openFile = async (name) => {
+      t.user.opens = name;
+      await page.keyboard.press("Control+o");
     };
-    await build({ root, mode: "app", logLevel: "error", build: { outDir: folder, emptyOutDir: true } });
-    const own = await preview({ root, mode: "app", logLevel: "error", build: { outDir: folder }, preview: { port: 0, strictPort: false } });
-    try {
-      const t = await open("computer", "light", {
-        from: own.resolvedUrls.local[0],
-        async prepare(context) {
-          await context.exposeFunction("command", (name, args) => commands[name](args));
-          await context.addInitScript(() => {
-            window.__TAURI_INTERNALS__ = { invoke: (name, args) => window.command(name, args ?? {}) };
-          });
-        },
-      });
-      const { page } = t;
-      const notice = page.getByTestId("notice");
-      const openFile = async (name) => {
-        chosen = name;
-        await page.keyboard.press("Control+o");
+    await openFile("mine.cartesian");
+    await page.getByRole("button", { name: "Project Mine", exact: true }).waitFor();
+    await openFile("newer.cartesian");
+    await notice.getByText("newer.cartesian was not opened. The file has version 2").waitFor();
+    await add(t, "y = x");
+    await page.getByTestId("unsaved").waitFor();
+    await page.keyboard.press("Control+s");
+    await notice.getByText("Saved as mine.cartesian.").waitFor();
+    assert.equal(disk.get("newer.cartesian"), newer);
+    assert.match(disk.get("mine.cartesian"), /formula = y = x\n/);
+    await page.getByTestId("unsaved").waitFor({ state: "detached" });
+    // An accepted file is the current one, and a new project belongs to none.
+    await openFile("other.cartesian");
+    await page.getByRole("button", { name: "Project Other", exact: true }).waitFor();
+    await page.keyboard.press("Control+s");
+    await notice.getByText("Saved as other.cartesian.").waitFor();
+    await command(t, "New project");
+    await page.keyboard.type("y = 3");
+    await page.keyboard.press("Control+s");
+    await notice.getByText("Saved as Untitled.cartesian.").waitFor();
+    assert.match(disk.get("other.cartesian"), /title = Other/);
+
+    // Undo leads back to the former project and to its file.
+    await page.keyboard.press("Escape");
+    while (!(await page.getByRole("button", { name: "Project Other", exact: true }).isVisible())) await page.getByRole("button", { name: "Undo", exact: true }).first().click();
+    await add(t, "y = 5");
+    await page.keyboard.press("Control+s");
+    await notice.getByText("Saved as other.cartesian.").waitFor();
+    assert.match(disk.get("other.cartesian"), /title = Other[^]*formula = y = 5\n/);
+    assert.match(disk.get("Untitled.cartesian"), /formula = y = 3\n/);
+    assert.equal(t.user.asked, 1, "only the new project needed a dialog");
+    await finish(t);
+  },
+
+  async "application: a figure and its files get the name that the user chooses, with one dialog"() {
+    const t = await openApplication();
+    const { page, disk, user } = t;
+    await example(t, /Two curves/);
+    const dialog = page.getByRole("dialog", { name: "Export figure" });
+    const exported = async () => {
+      await command(t, "Export figure");
+      await dialog.getByLabel("Undecided cells as CSV").check();
+      await dialog.getByLabel("Equations as LaTeX").check();
+      await dialog.getByRole("button", { name: "Save SVG" }).click();
+    };
+    user.names = "Figure 3.svg";
+    await exported();
+    const notice = page.getByTestId("notice");
+    await notice.getByText("Saved: Figure 3.svg, Figure 3.txt, Figure 3.cartesian, Figure 3.csv, Figure 3.tex.").waitFor();
+    assert.equal(user.asked, 1);
+    assert.match(disk.get("Figure 3.txt"), /^Curves y²/);
+    assert.match(disk.get("Figure 3.cartesian"), /^cartesian-project 1\n/);
+    // The copy is not the file of the project: saving asks for a place.
+    user.names = "";
+    await page.keyboard.press("Control+s");
+    await notice.getByText("Saved as Elliptic curve and circle.cartesian.").waitFor();
+    assert.equal(user.asked, 2);
+
+    disk.delete("Figure 3.csv");
+    disk.set("Figure 3.txt", "mine");
+    [user.names, user.replaces] = ["Figure 3.svg", false];
+    await exported();
+    await notice.getByText("Saved: Figure 3.svg, Figure 3.csv.").waitFor();
+    await notice.getByText("Not written: Figure 3.txt, Figure 3.cartesian, Figure 3.tex.").waitFor();
+    assert.equal(disk.get("Figure 3.txt"), "mine");
+
+    // Closing the dialog of the system writes nothing, and the window stays open.
+    user.names = null;
+    const before = disk.size;
+    await exported();
+    await page.waitForTimeout(100);
+    assert.ok(await dialog.isVisible());
+    assert.equal(disk.size, before);
+    await finish(t);
+  },
+
+  async "application on Android: Back closes what was opened last, and leaves only when nothing is open"() {
+    const t = await openApplication("phone", { userAgent: ANDROID });
+    const { page, press } = t;
+    const left = { left: true };
+    const closed = { left: false };
+    await page.getByText("Type to replace it").waitFor();
+    assert.deepEqual(await t.back(), left, "the first page of the first start");
+    // The keys for formulas on the first page.
+    await page.getByRole("textbox", { name: "Equation" }).tap();
+    const keys = page.getByRole("group", { name: "Formula keys" });
+    await keys.waitFor();
+    assert.deepEqual(await t.back(), closed);
+    await keys.waitFor({ state: "detached" });
+    assert.deepEqual(await t.back(), left);
+
+    await example(t, /Two curves/);
+    assert.deepEqual(await t.back(), left);
+    const menu = page.getByRole("menu");
+    const dialog = page.getByRole("dialog");
+    for (const button of [/^Project /, /^More$/, /^More for equation 1/]) {
+      await press(page.getByRole("button", { name: button }));
+      await menu.waitFor();
+      assert.deepEqual(await t.back(), closed, String(button));
+      await menu.waitFor({ state: "detached" });
+    }
+    for (const name of ["Settings", "Help", "Export figure"]) {
+      await command(t, name);
+      await dialog.waitFor();
+      assert.deepEqual(await t.back(), closed, name);
+      await dialog.waitFor({ state: "detached" });
+    }
+    await plot(page).tap({ position: { x: 14, y: 300 } });
+    await page.getByTestId("callout").waitFor();
+    assert.deepEqual(await t.back(), closed);
+    await page.getByTestId("callout").waitFor({ state: "detached" });
+    // One over the other: a tool, then the open line. The last one that was opened goes first.
+    await press(page.getByRole("button", { name: "More", exact: true }));
+    await press(page.getByRole("menuitemcheckbox", { name: "Trace a curve" }));
+    const tracing = page.getByTestId("told").getByText("Drag along the selected curve.");
+    await tracing.waitFor();
+    await press(page.getByRole("button", { name: "Type an equation" }));
+    await keys.waitFor();
+    assert.deepEqual(await t.back(), closed);
+    await keys.waitFor({ state: "detached" });
+    await tracing.waitFor();
+    assert.deepEqual(await t.back(), closed);
+    await tracing.waitFor({ state: "detached" });
+    // The first page over a project leads back to it.
+    await command(t, "Examples");
+    await page.getByRole("button", { name: "Open file" }).waitFor();
+    assert.deepEqual(await t.back(), closed);
+    await settled(page);
+    assert.deepEqual(await t.back(), left);
+    assert.ok(await page.getByRole("button", { name: "Undo", exact: true }).isEnabled());
+    // In between nobody listens, so that the system can show its gesture.
+    assert.equal(t.listeners.size, 0);
+    await finish(t);
+  },
+
+  async "application: title bar, clock and symbols follow the page and not the system"() {
+    for (const [size, scheme] of [["phone", "dark"], ["computer", "light"]]) {
+      const t = await openApplication(size, { scheme, userAgent: size === "phone" ? ANDROID : undefined });
+      const { page, press } = t;
+      const last = () => t.looks.at(-1);
+      const shown = () => page.evaluate(() => ({ panel: document.documentElement.style.getPropertyValue("--panel"), mode: document.documentElement.dataset.mode }));
+      const agrees = async (mode, dark) => {
+        const { panel, mode: page } = await shown();
+        assert.deepEqual([page, last()], [dark ? "dark" : "light", { mode, dark, ground: panel }]);
       };
-      await openFile("mine.cartesian");
-      await page.getByRole("button", { name: "Project Mine", exact: true }).waitFor();
-      await openFile("newer.cartesian");
-      await notice.getByText("newer.cartesian was not opened. The file has version 2").waitFor();
-      await add(t, "y = x");
-      await page.getByTestId("unsaved").waitFor();
-      await page.keyboard.press("Control+s");
-      await notice.getByText("Saved as mine.cartesian.").waitFor();
-      assert.equal(files.get("newer.cartesian"), newer);
-      assert.match(files.get("mine.cartesian"), /formula = y = x\n/);
-      await page.getByTestId("unsaved").waitFor({ state: "detached" });
-      // An accepted file is the current one, and a new project belongs to none.
-      await openFile("other.cartesian");
-      await page.getByRole("button", { name: "Project Other", exact: true }).waitFor();
-      await page.keyboard.press("Control+s");
-      await notice.getByText("Saved as other.cartesian.").waitFor();
-      await command(t, "New project");
-      await page.keyboard.type("y = 3");
-      await page.keyboard.press("Control+s");
-      await notice.getByText("Saved as Untitled.cartesian.").waitFor();
-      assert.match(files.get("other.cartesian"), /title = Other/);
+      await page.getByRole("banner").waitFor();
+      await agrees("system", scheme === "dark");
+      await command(t, "Settings");
+      const dialog = page.getByRole("dialog", { name: "Settings" });
+      for (const [name, mode] of [["Light", "light"], ["Dark", "dark"], ["Light", "light"]]) {
+        await press(dialog.getByRole("radio", { name, exact: true }).first());
+        await agrees(mode, mode === "dark");
+        // Another mode of the system changes nothing now.
+        await page.emulateMedia({ colorScheme: scheme === "dark" ? "light" : "dark" });
+        await agrees(mode, mode === "dark");
+        await page.emulateMedia({ colorScheme: scheme });
+      }
+      // After a new start the choice is told again.
+      const before = t.looks.length;
+      await page.reload();
+      await until("the look after the start", () => t.looks.length > before);
+      await agrees("light", false);
+      await command(t, "Settings");
+      await press(dialog.getByRole("radio", { name: "As the system" }));
+      await agrees("system", scheme === "dark");
+      await page.emulateMedia({ colorScheme: scheme === "dark" ? "light" : "dark" });
+      await until("the new mode of the system", () => last().dark !== (scheme === "dark"));
+      await agrees("system", scheme !== "dark");
       await finish(t);
-    } finally {
-      await own.close();
-      rmSync(folder, { recursive: true, force: true });
+    }
+  },
+
+  async "another project over work that is not saved: a message, and Undo restores everything"() {
+    for (const size of ["computer", "phone"]) {
+      const t = await open(size);
+      const { page, press } = t;
+      const title = () => page.getByRole("heading", { level: 1 }).innerText();
+      const notice = page.getByTestId("notice");
+      const text = await (async () => {
+        await example(t, /A circle/);
+        const file = await download(t, () => command(t, "Save project"));
+        return file.bytes.toString("utf8").replace("title = Circle", "title = From a file");
+      })();
+      // Nothing is said while nothing is lost.
+      await command(t, "New project");
+      await page.keyboard.press("Escape");
+      assert.equal(await notice.count(), 0);
+      await command(t, "Examples");
+      await example(t, /Rings/);
+      assert.equal(await notice.count(), 0);
+
+      const ways = {
+        "New project": () => command(t, "New project"),
+        "an example": async () => {
+          await command(t, "Examples");
+          await press(page.getByRole("button", { name: /Folium|crosses itself/ }));
+        },
+        "typing on the first page": async () => {
+          await command(t, "Examples");
+          await page.getByRole("textbox", { name: "Equation" }).fill("y = x");
+        },
+        "a file": async () => {
+          const [chooser] = await Promise.all([page.waitForEvent("filechooser"), command(t, "Open file")]);
+          await chooser.setFiles({ name: "other.cartesian", mimeType: "text/plain", buffer: Buffer.from(text) });
+        },
+        "a recent file": async () => {
+          await press(page.getByRole("button", { name: /^Project / }));
+          await press(page.getByRole("menuitem", { name: /^Circle/ }));
+        },
+      };
+      for (const [way, go] of Object.entries(ways)) {
+        await add(t, "y = a x");
+        await page.getByRole("textbox", { name: "Value of a" }).fill("3");
+        await page.getByRole("textbox", { name: "Value of a" }).press("Enter");
+        await plot(page).press("+");
+        const before = [await title(), await settled(page)];
+        await go();
+        await notice.getByText("The project \u201cRings\u201d was closed. It has changes that are not saved.").waitFor();
+        if (way === "New project") {
+          await picture(t, "20-closed");
+          await accessible(t, "message about a closed project");
+          // A later change does not alter where the button leads.
+          const line = field(page, 1);
+          await line.fill("y = 4");
+          if (size === "phone") {
+            const [message, keys] = [await notice.boundingBox(), await page.getByRole("group", { name: "Formula keys" }).boundingBox()];
+            assert.ok(message.y + message.height <= keys.y, "the message leaves the keys free");
+          }
+        }
+        await press(notice.getByRole("button", { name: "Undo" }));
+        assert.deepEqual([await title(), await settled(page)], before, way);
+        assert.equal(await page.getByRole("textbox", { name: "Value of a" }).inputValue(), "3.00");
+        await press(page.locator("ul[aria-label=Equations]").getByRole("button", { name: "More for equation 2" }));
+        await press(page.getByRole("menuitem", { name: /^Delete/ }));
+        await press(notice.getByRole("button", { name: "Close the message" }));
+      }
+      await finish(t);
+    }
+  },
+
+  async "Undo is still there when the application was ended in the background"() {
+    const t = await open("phone");
+    const { page, press } = t;
+    await example(t, /A circle/);
+    await add(t, "y = x");
+    await settled(page);
+    await page.getByRole("button", { name: "Hide curve 1" }).tap();
+    await page.reload();
+    await settled(page);
+    const undo = page.getByRole("button", { name: "Undo", exact: true });
+    await undo.tap();
+    await page.getByRole("button", { name: "Hide curve 1" }).waitFor();
+    while (await undo.isEnabled()) await undo.tap();
+    assert.equal(await page.locator("ul[aria-label=Equations] > li").count(), 0);
+    await press(page.getByRole("button", { name: "More", exact: true }));
+    await press(page.getByRole("menuitem", { name: "Redo" }));
+    assert.match(await settled(page), /Equation 1: \(x² \+ y² − 9\)² = 0/);
+    // Damaged steps are no obstacle.
+    await page.evaluate(() => {
+      const kept = JSON.parse(localStorage.getItem("cartesian.history"));
+      kept.past = [{ title: 1 }];
+      // The last event of a page that goes.
+      document.addEventListener("visibilitychange", () => localStorage.setItem("cartesian.history", JSON.stringify(kept)));
+    });
+    await page.reload();
+    await settled(page);
+    assert.ok(await undo.isDisabled());
+    await finish(t);
+  },
+
+  async "a button has no tooltip while what it opens is open"() {
+    for (const size of ["computer", "tablet", "phone"]) {
+      const t = await open(size);
+      const { page, press } = t;
+      await example(t, /Two curves/);
+      const buttons = page.locator("button[aria-expanded]");
+      const count = await buttons.count();
+      assert.ok(count >= 4, `${count} buttons`);
+      for (let i = 0; i < count; i++) {
+        const button = buttons.nth(i);
+        const name = await button.evaluate((e) => e.ariaLabel ?? e.textContent);
+        await press(button);
+        assert.equal(await button.getAttribute("aria-expanded"), "true", name);
+        assert.equal(await button.evaluate((e) => e.closest("[title]")?.title ?? null), null, name);
+        await (t.touch ? page.keyboard.press("Escape") : press(button));
+        if ((await button.getAttribute("aria-expanded")) === "true") await press(button);
+        assert.equal(await button.getAttribute("aria-expanded"), "false", name);
+      }
+      await finish(t);
+    }
+  },
+
+  async "the export window scrolls at one place"() {
+    for (const [width, height] of [[1280, 760], [1097, 617], [1024, 768], [1920, 1080], [820, 1180], [900, 500], [390, 844], [360, 640], [844, 390]]) {
+      const t = await open({ width, height });
+      const { page } = t;
+      await example(t, /Two curves/);
+      await page.keyboard.press("Control+e");
+      const dialog = page.getByRole("dialog", { name: "Export figure" });
+      await dialog.getByRole("textbox", { name: "Caption" }).fill("A caption of many words. ".repeat(12));
+      await page.waitForTimeout(80);
+      const scrolling = await dialog.evaluate((d) =>
+        [...d.querySelectorAll("*")].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight).map((e) => e.className || e.tagName),
+      );
+      assert.ok(scrolling.length <= 1, `${width} x ${height}: ${scrolling}`);
+      // The whole caption is seen without a scrollbar of its own, and the last option can be reached.
+      assert.ok(await dialog.getByRole("textbox", { name: "Caption" }).evaluate((e) => e.scrollHeight <= e.clientHeight));
+      await dialog.getByLabel("Equations as LaTeX").check();
+      if (width === 1280 && pictures) await page.screenshot({ path: join(pictures, "21-export-end.png") });
+      await finish(t);
     }
   },
 
@@ -934,6 +1287,63 @@ const single = {
       }
       await finish(t);
     }
+  },
+
+  async "nothing is cut off beside and below the plot at any width of a window, with the longest texts"() {
+    const t = await open({ width: 1280, height: 760 }, "light");
+    const { page, context } = t;
+    // Lines side by side, so that the plot has no room for the explanation of the tiles, and long numbers.
+    await page.keyboard.type("sin(40 x) = 0");
+    await page.keyboard.press("Escape");
+    const project = await page.evaluate(() => new Promise((resolve) => setTimeout(() => resolve(localStorage.getItem("cartesian.project")), 600)));
+    const far = project.replace(/^x = .*$/m, "x = -98765.4321 to -98764.1234").replace(/^y = .*$/m, "y = -87654.3219 to -87653.4321");
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.keyboard.press("Control+o")]);
+    await chooser.setFiles({ name: "far.cartesian", mimeType: "text/plain", buffer: Buffer.from(far) });
+    await until("the far view", async () => range(await settled(page))[0] < -90_000);
+    await page.getByRole("button", { name: "Close the message" }).click();
+    const devtools = await context.newCDPSession(page);
+    /** Parts of the lines around the plot that do not lie completely inside, and what the status line shows. */
+    const look = () =>
+      page.evaluate(() => {
+        const out = [];
+        for (const line of document.querySelectorAll(".status, .strip, .tools")) {
+          if (line.scrollWidth > line.clientWidth || line.scrollHeight > line.clientHeight) out.push(`${line.className} is too full`);
+          const { left, right } = line.getBoundingClientRect();
+          for (const e of line.querySelectorAll("*")) {
+            const box = e.getBoundingClientRect();
+            if (e.checkVisibility() && !e.closest(".hidden-text") && box.width > 0 && (box.left < left - 0.5 || box.right > right + 0.5)) out.push(`${line.className}: ${e.textContent.trim() || e.tagName}`);
+          }
+        }
+        const shown = (part) => document.querySelector(`.status [data-part="${part}"]`)?.checkVisibility() ?? false;
+        const device = [...document.querySelectorAll(".status, .strip")].some((e) => e.innerText.includes("This device") || e.querySelector('[aria-label="This device"]'));
+        return { out, device, status: document.querySelector(".status") && ["numbers", "equation", "words", "key", "view"].map(shown) };
+      });
+    const seen = new Set();
+    for (const scale of [1, 1.25, 1.5, 1.75]) {
+      for (let width = 900; width <= 2000; width += scale === 1 ? 20 : 100) {
+        await devtools.send("Emulation.setDeviceMetricsOverride", { width, height: 760, deviceScaleFactor: scale, mobile: false });
+        await until(`the width ${width}`, () => page.evaluate((w) => innerWidth === w, width));
+        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        for (const moment of ["while plotting", "at rest"]) {
+          if (moment === "at rest") await settled(page);
+          const { out, device, status } = await look();
+          assert.deepEqual(out, [], `${width} at ${scale}, ${moment}`);
+          // On tablets the button Stop takes its place for a moment.
+          if (status || moment === "at rest") assert.ok(device, `the device has no name at ${width}, ${moment}`);
+          if (!status || moment !== "at rest") continue;
+          // What is less important never stays while something more important has gone.
+          seen.add(status.map(Number).join(""));
+          assert.match(status.map(Number).join(""), /^0*1*$/, `${width} at ${scale}`);
+        }
+      }
+    }
+    assert.ok(seen.has("11111") && seen.size >= 3, `the line was full and shorter ones were seen: ${[...seen]}`);
+    if (pictures) {
+      await devtools.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 760, deviceScaleFactor: 1.5, mobile: false });
+      await settled(page);
+      await page.screenshot({ path: join(pictures, "19-status-line.png") });
+    }
+    await finish(t);
   },
 
   async "dragging on a slow phone: how many pictures are late"() {
@@ -1265,4 +1675,5 @@ for (const size of Object.keys(sizes)) {
 console.log(`${done} passed, ${failed} failed`);
 await browser.close();
 await server.close();
+await application?.close();
 process.exit(failed > 0 ? 1 : 0);

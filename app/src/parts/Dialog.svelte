@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { closedByBack } from "../back.svelte.ts";
   import IconButton from "./IconButton.svelte";
 
   interface Props {
@@ -13,6 +14,7 @@
   let { title, kind = "small", onclose, children, footer }: Props = $props();
   let dialog: HTMLDialogElement;
   let onBackdrop = false;
+  closedByBack(() => true, () => onclose());
 
   $effect(() => {
     dialog.showModal();

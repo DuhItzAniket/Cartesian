@@ -1,4 +1,4 @@
-import type { Ending, Files } from "./types.ts";
+import type { Ending, Files, Part } from "./types.ts";
 
 const types: Record<Ending, string> = {
   cartesian: "text/plain;charset=utf-8",
@@ -19,19 +19,25 @@ export function plainName(name: string, ending: Ending): string {
 
 const LARGEST = 4 * 2 ** 20;
 
+function download(name: string, { ending, content }: Part): string {
+  const file = plainName(name, ending);
+  const address = URL.createObjectURL(new Blob([content], { type: types[ending] }));
+  const link = document.createElement("a");
+  link.href = address;
+  link.download = file;
+  link.click();
+  // The browser reads the content after the click.
+  setTimeout(() => URL.revokeObjectURL(address), 60_000);
+  return file;
+}
+
 export const files: Files = {
   keepsFile: false,
-  async save(name, ending, content) {
-    const file = plainName(name, ending);
-    const address = URL.createObjectURL(new Blob([content], { type: types[ending] }));
-    const link = document.createElement("a");
-    link.href = address;
-    link.download = file;
-    link.click();
-    // The browser reads the content after the click.
-    setTimeout(() => URL.revokeObjectURL(address), 60_000);
-    return file;
+  asksOnce: true,
+  async save(name, files) {
+    return { written: files.map((f) => download(name, f)), left: [] };
   },
+  saveProject: async (_, name, content) => download(name, { ending: "cartesian", content }),
   open(ending) {
     const input = document.createElement("input");
     input.type = "file";
@@ -50,5 +56,4 @@ export const files: Files = {
   },
   accept: async () => {},
   forget() {},
-  setLogo() {},
 };

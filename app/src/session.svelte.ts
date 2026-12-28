@@ -10,6 +10,7 @@ import { LatestPlot, type Outcome } from "./plot/latest.ts";
 import { cameraOn, endsOf, firstCamera, sameView, viewOf, type Camera, type Size } from "./plot/view.ts";
 import { readProject, writeProject } from "./project/format.ts";
 import { History } from "./project/history.ts";
+import { keepHistory, readHistory } from "./project/kept.ts";
 import {
   addEquation, changeEquation, changeParameter, MOST_DEPTH, MOST_EQUATIONS, moveEquation, newEquation, newProject, parameterOf,
   removeEquation, tilesFor, type Equation, type Parameter, type Project,
@@ -45,7 +46,8 @@ export type Tool = "select" | "pan" | "zoom" | "trace";
 export interface Notice {
   readonly text: string;
   readonly lines?: readonly string[];
-  readonly undo?: boolean;
+  /** The message offers to go back to this state. */
+  readonly undoTo?: Project;
   readonly wrong?: boolean;
 }
 
@@ -84,11 +86,12 @@ export class Session {
   /** False if the explanation of the tiles has no free corner; the status line shows it then. */
   legendInPlot = $state(false);
   recent = $state.raw<Recent[]>(recentFiles());
-  fileName = $state<string | null>(null);
   engineVersion = $state("unknown");
-  #saved = $state.raw<Project | null>(null);
-  /** The project that `fileName` belongs to. */
-  #fileOf = 0;
+  /**
+   * What is known about the files of the projects that were open since the start, by `document`: the name, or null for
+   * an example, and the state that needs no saving. Undo can lead back to any of them.
+   */
+  #files = $state.raw<ReadonlyMap<number, { readonly name: string | null; readonly saved: Project }>>(new Map());
 
   #readings = $state.raw<ReadonlyMap<string, Reading>>(new Map());
   #answers = $state.raw<ReadonlyMap<number, Answer>>(new Map());
@@ -114,8 +117,10 @@ export class Session {
   constructor(engine: Engine) {
     this.engine = engine;
     const last = load("project");
-    let project = newProject();
-    if (last) {
+    const kept = last === null ? null : readHistory(load("history"), last);
+    let project = kept?.present ?? newProject();
+    if (kept) this.start = false;
+    else if (last) {
       try {
         ({ project } = readProject(last));
         this.start = false;
@@ -123,10 +128,11 @@ export class Session {
         // The copy is of no use; the first page is shown.
       }
     }
-    this.#history = new History(project);
+    this.#history = new History(project, undefined, kept?.past, kept?.future);
     this.#take();
     this.selected = project.equations[0]?.id ?? null;
-    this.#saved = null;
+    files.forget();
+    if (kept?.saved) this.#file(null);
   }
 
   // Changes ------------------------------------------------------------------------------------------
@@ -143,6 +149,12 @@ export class Session {
     this.#afterJump();
   }
 
+  /** Undoes every change since a state, for the button of a message that may be older than the last change. */
+  undoTo(state: Project): void {
+    this.#history.undoTo(state);
+    this.#afterJump();
+  }
+
   redo(): void {
     this.#history.redo();
     this.#afterJump();
@@ -151,8 +163,6 @@ export class Session {
   #afterJump(): void {
     this.#take();
     this.notice = null;
-    // Undo can lead back to the project before. It must not be saved into the file of the other one.
-    if (this.fileName !== null && this.project.document !== this.#fileOf) this.#unfile();
     if (!this.project.equations.some((e) => e.id === this.selected)) this.selected = this.project.equations[0]?.id ?? null;
     if (this.editing !== this.draft?.id && !this.project.equations.some((e) => e.id === this.editing)) this.editing = null;
   }
@@ -241,12 +251,12 @@ export class Session {
   }
 
   remove(id: number, tell = true): void {
-    const number = this.numberOf(id);
+    const [number, before] = [this.numberOf(id), this.project];
     const at = this.project.equations.findIndex((e) => e.id === id);
     this.change(removeEquation(this.project, id));
     if (this.editing === id) this.editing = null;
     if (this.selected === id) this.selected = (this.project.equations[at] ?? this.project.equations.at(-1))?.id ?? null;
-    if (tell) this.say({ text: `Equation ${number} was deleted.`, undo: true });
+    if (tell) this.say({ text: `Equation ${number} was deleted.`, undoTo: before });
   }
 
   move(id: number, by: number): void {
@@ -661,9 +671,11 @@ export class Session {
 
   readonly #versions = () => ({ application: __APP_VERSION__, engine: this.engineVersion });
   text = () => writeProject(this.project, this.view, this.#versions());
+  /** Name of the file into which the next saving goes. */
+  readonly fileName = $derived(this.#files.get(this.project.document)?.name ?? null);
   /** The view does not count: looking around is no work that could be lost. */
   readonly unsaved = $derived.by(() => {
-    const [now, saved] = [this.project, this.#saved];
+    const [now, saved] = [this.project, this.#files.get(this.project.document)?.saved];
     if (now.equations.length === 0 || now === saved) return false;
     return !saved || (["title", "equations", "parameters", "grid", "tilesOf"] as const).some((k) => now[k] !== saved[k]);
   });
@@ -674,17 +686,25 @@ export class Session {
     keep("project", this.project.equations.length > 0 ? this.text() : null);
   }
 
+  /** The application goes into the background, where the system may end it. Keeps the steps for Undo as well. */
+  rest(): void {
+    if (this.start) return;
+    this.autosave();
+    const text = load("project");
+    // Steps that no longer fit make room for the project.
+    if (text === null || !keep("history", keepHistory(this.#history, text, !this.unsaved))) keep("history", null);
+  }
+
   async save(again = true): Promise<void> {
     try {
       // What is written is the project of this moment, also if it is changed while the dialog is open.
       const { project } = this;
       const text = this.text();
-      const name = await files.save(project.title, "cartesian", text, again && this.fileName !== null);
+      const former = this.fileName;
+      const name = await files.saveProject(project.document, project.title, text, again && former !== null);
       if (name === null) return;
-      const shown = name || this.fileName || project.title;
-      // Another project may have taken its place meanwhile. It must not be saved into this file.
-      if (this.project.document === project.document) this.#file(shown, project);
-      else files.forget();
+      const shown = name || former || project.title;
+      this.#file(shown, project);
       addRecent(shown, text);
       this.recent = recentFiles();
       this.say({ text: files.keepsFile ? `Saved as ${shown}.` : `${shown} was handed to the browser as a download.` });
@@ -697,31 +717,25 @@ export class Session {
     try {
       const file = await files.open("cartesian");
       // A file that was refused must not become the one into which the next saving goes.
-      if (file && this.load(file.name, file.text)) await files.accept();
+      if (file && this.load(file.name, file.text)) await files.accept(this.project.document);
     } catch (error) {
       this.say({ text: messageOf(error), wrong: true });
     }
   }
 
-  #file(name: string, project = this.project): void {
-    this.fileName = name;
-    this.#fileOf = project.document;
-    this.#saved = project;
-  }
-
-  #unfile(): void {
-    files.forget();
-    this.fileName = null;
-    this.#saved = null;
+  #file(name: string | null, project = this.project): void {
+    this.#files = new Map([...this.#files, [project.document, { name, saved: project }]]);
   }
 
   openRecent(file: Recent): void {
-    // The copy on the device is not the file.
-    if (this.load(file.name, file.text)) this.#unfile();
+    this.load(file.name, file.text, false);
   }
 
-  /** Shows a project from a file. Returns `false` if it was refused; then nothing changes, and the reason is said. */
-  load(name: string, text: string): boolean {
+  /**
+   * Shows a project from a file, or from the copy of one on the device, which is not the file. Returns `false`
+   * if it was refused; then nothing changes, and the reason is said.
+   */
+  load(name: string, text: string, isFile = true): boolean {
     let read: ReturnType<typeof readProject>;
     try {
       read = readProject(text);
@@ -730,26 +744,33 @@ export class Session {
       return false;
     }
     const { project, notes, versions } = read;
-    this.#show(project);
-    this.#file(name || project.title);
+    const left = this.#show(project);
+    if (isFile) this.#file(name || project.title);
     addRecent(name || project.title, text);
     this.recent = recentFiles();
     const other = versions.engine && this.engineVersion !== "unknown" && versions.engine !== this.engineVersion;
-    if (notes.length > 0) this.say({ text: "The file was opened, but parts of it were skipped.", lines: notes, wrong: true });
-    else if (other) this.say({ text: `The file was made with engine ${versions.engine}. The plots shown now are computed with engine ${this.engineVersion}.` });
+    const more = left ? [left.text] : [];
+    if (notes.length > 0) this.say({ ...left, text: "The file was opened, but parts of it were skipped.", lines: [...notes, ...more], wrong: true });
+    else if (other) this.say({ ...left, text: `The file was made with engine ${versions.engine}. The plots shown now are computed with engine ${this.engineVersion}.`, lines: more });
+    else if (left) this.say(left);
     return true;
   }
 
   /** Shows a new project that belongs to no file, such as an example. */
   begin(project: Project): void {
-    this.#show(project);
-    this.#unfile();
+    const left = this.#show(project);
     // Nothing is lost if it is left again without a change.
-    this.#saved = this.project;
+    this.#file(null);
+    if (left) this.say(left);
   }
 
-  /** Replaces the project. Undo leads back to the former one. */
-  #show(project: Project): void {
+  /**
+   * Replaces the project. Undo leads back to the former one with its file and everything in it, so there is no
+   * question before; if it had changes that are in no file, the message for the user is returned.
+   */
+  #show(project: Project): Notice | null {
+    const [before, unsaved] = [this.project, this.unsaved];
+    this.notice = null;
     this.#fitting?.abort();
     const size = this.size;
     const camera = size && (project.range ? cameraOn(project.range, size) : firstCamera(size));
@@ -760,6 +781,7 @@ export class Session {
     this.start = false;
     this.change(size ? { ...project, camera, range: null } : project);
     this.selected = project.equations[0]?.id ?? null;
+    return unsaved ? { text: `The project \u201c${before.title}\u201d was closed. It has changes that are not saved.`, undoTo: before } : null;
   }
 
   newFile(): void {

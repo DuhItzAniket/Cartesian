@@ -263,6 +263,7 @@ name = "cartesian-app"
 version = "0.8.0-trial.1"
 dependencies = [
  "cartesian-bridge",
+ "objc2",
  "serde",
  "tauri",
  "tauri-build",

@@ -15,7 +15,7 @@
 </script>
 
 <li class="param">
-  <button type="button" class="name" aria-label="Range of {name}" title="Range of {name}" aria-expanded={ranged} onclick={() => (ranged = !ranged)}>
+  <button type="button" class="name" aria-label="Range of {name}" title={ranged ? undefined : `Range of ${name}`} aria-expanded={ranged} onclick={() => (ranged = !ranged)}>
     <span>{#if hasMath()}<Formula {tree} />{:else}{name}{/if}</span><Icon name="down" size={14} />
   </button>
   <input

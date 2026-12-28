@@ -14,6 +14,7 @@
 
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { closedByBack } from "../back.svelte.ts";
   import Icon from "./Icon.svelte";
 
   interface Props {
@@ -27,6 +28,7 @@
   let open = $state(false);
   let button: HTMLButtonElement;
   let list = $state<HTMLUListElement>();
+  closedByBack(() => open, () => close());
 
   function place(node: HTMLUListElement) {
     const at = button.getBoundingClientRect();
@@ -69,7 +71,7 @@
   bind:this={button}
   class={["btn quiet", { icon: !children }]}
   aria-label={children ? undefined : label}
-  title={label}
+  title={open ? undefined : label}
   aria-haspopup="menu"
   aria-expanded={open}
   onclick={() => (open = !open)}

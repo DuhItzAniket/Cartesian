@@ -47,8 +47,8 @@
   async function save() {
     try {
       const { own } = settings.choices;
-      const name = await files.save(own.name, "palette", writePalette(own));
-      if (name) said = { text: `Saved as ${name}.`, lines: [], wrong: false };
+      const saved = await files.save(own.name, [{ ending: "palette", content: writePalette(own) }]);
+      if (saved) said = { text: `Saved as ${saved.written[0]}.`, lines: [], wrong: false };
     } catch (error) {
       said = { text: messageOf(error), lines: [], wrong: true };
     }

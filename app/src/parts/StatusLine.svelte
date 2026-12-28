@@ -1,27 +1,60 @@
 <script lang="ts">
+  import { settings } from "../appearance/settings.svelte.ts";
   import { count, milliseconds } from "../plot/words.ts";
   import type { Session } from "../session.svelte.ts";
   import Icon from "./Icon.svelte";
 
   let { session }: { session: Session } = $props();
   const equation = $derived(session.project.equations.find((e) => e.id === session.selected) ?? null);
-  const state = $derived(equation && session.states.get(equation.id));
+  const known = $derived(equation && session.states.get(equation.id));
+  const view = $derived(session.ends && `View ${session.ends.x.join(" to ")}, ${session.ends.y.join(" to ")}`);
+  const result = $derived(equation && known?.kind === "enclosed" && !session.restless ? known.result : null);
+
+  /** What gives way if the line is too short, the least important part first. The rest always has room. */
+  const giving = ["numbers", "equation", "words", "key", "view"] as const;
+  let gone = $state(0);
+  const shown = (part: (typeof giving)[number]) => gone <= giving.indexOf(part);
+
+  /** Takes parts away until the line fits. It is measured again when a part comes, goes or gets longer. */
+  function fit(line: HTMLElement) {
+    const parts = giving.map((part) => line.querySelectorAll<HTMLElement>(`[data-part="${part}"]`));
+    const show = (part: number, yes: boolean) => parts[part].forEach((e) => (e.hidden = !yes));
+    giving.forEach((_, i) => show(i, true));
+    let count = 0;
+    while (line.scrollWidth > line.clientWidth && count < giving.length) show(count++, false);
+    gone = count;
+  }
+  let line: HTMLElement;
+  // All digits have the same width, so that a moving view does not lead to a new measurement with every picture.
+  const shape = $derived(
+    [view, session.busy, session.searching, session.legendInPlot, session.tiles?.number, result?.settings.depth, result && count(result.excludedTiles), result && milliseconds(result.engineMilliseconds)]
+      .join()
+      .replace(/\d/g, "0"),
+  );
+  $effect(() => {
+    void [shape, settings.choices.textSize];
+    fit(line);
+  });
+  $effect(() => {
+    const observer = new ResizeObserver(() => fit(line));
+    observer.observe(line);
+    void document.fonts.ready.then(() => fit(line));
+    return () => observer.disconnect();
+  });
 </script>
 
-<div class="status">
-  {#if session.ends}
-    <span data-test="view">View {session.ends.x.join(" to ")}, {session.ends.y.join(" to ")}</span>
-  {/if}
+<div class="status" bind:this={line}>
+  {#if view}<span data-part="view" data-test="view">{view}</span>{/if}
   <span class="grow"></span>
   {#if session.tiles && !session.legendInPlot}
-    <span class="key">Tiles of equation {session.tiles.number}: <i class="pos">+</i> F &gt; 0, <i class="neg">&minus;</i> F &lt; 0</span>
+    <span class="key" data-part="key">Tiles of equation {session.tiles.number}: <i class="pos">+</i> F &gt; 0, <i class="neg">&minus;</i> F &lt; 0</span>
   {/if}
   {#if session.busy}
     <span class="row">{session.searching ? "Searching for the whole curve" : "Plotting"} <button type="button" class="stop" onclick={() => session.stop()}><Icon name="stop" size={16} />Stop</button></span>
-  {:else if equation && state?.kind === "enclosed" && !session.restless}
-    <span>Equation {session.numberOf(equation.id)}: depth {state.result.settings.depth}, {count(state.result.excludedTiles, "tile")}, {milliseconds(state.result.engineMilliseconds)}</span>
+  {:else if equation && result}
+    <span data-part="equation">Equation {session.numberOf(equation.id)}: depth {result.settings.depth}<span data-part="numbers">, {count(result.excludedTiles, "tile")}, {milliseconds(result.engineMilliseconds)}</span></span>
   {/if}
-  <span class="row" title={session.engine.place}><Icon name="device" size={18} />This device</span>
+  <span class="row" title={session.engine.place} role={shown("words") ? undefined : "img"} aria-label={shown("words") ? undefined : "This device"}><Icon name="device" size={18} /><span data-part="words">This device</span></span>
 </div>
 
 <style>
@@ -37,6 +70,9 @@
     color: var(--ink2);
     white-space: nowrap;
     overflow: hidden;
+  }
+  .status > :not(.grow) {
+    flex: none;
   }
   .key i {
     display: inline-block;

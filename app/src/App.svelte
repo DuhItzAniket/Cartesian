@@ -1,7 +1,9 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { createEngine } from "#engine";
+  import { system } from "#system";
   import { settings } from "./appearance/settings.svelte.ts";
+  import { closedByBack, layers } from "./back.svelte.ts";
   import { runByKey } from "./commands.ts";
   import CommandDialog from "./parts/CommandDialog.svelte";
   import Dialog from "./parts/Dialog.svelte";
@@ -68,6 +70,21 @@
     if (!typing) letters = false;
   });
 
+  // Back on Android closes what was opened last: a menu or a dialog (they say so themselves), the keys and the open
+  // line, a tool, a box in the plot, the first page over a project. Then it leaves the application.
+  closedByBack(() => session.start && session.project.equations.length > 0, () => (session.start = false));
+  closedByBack(() => !session.start && session.tool !== "select", () => session.useTool("select"));
+  closedByBack(() => session.shownTile !== null, () => (session.tile = null));
+  closedByBack(
+    () => typing,
+    () => {
+      (document.activeElement as HTMLElement | null)?.blur();
+      if (session.editing !== null) session.leave(session.editing);
+    },
+  );
+  const listens = $derived(layers.any);
+  $effect(() => system.takeBack(listens ? layers.back : null));
+
   /** Opens the keyboard of the system in place of the formula keys. */
   function useLetters() {
     const input = document.activeElement as HTMLInputElement | null;
@@ -95,8 +112,9 @@
   onkeydown={(e) => {
     if (!e.defaultPrevented && runByKey(session, e)) e.preventDefault();
   }}
-  onpagehide={() => session.autosave()}
+  onpagehide={() => session.rest()}
 />
+<svelte:document onvisibilitychange={() => document.visibilityState === "hidden" && session.rest()} />
 
 <div class={["app", layout, { keyed: keys }]}>
   <TopBar {session} {layout} />
@@ -121,7 +139,7 @@
             {#if session.busy}
               <button type="button" class="btn" onclick={() => session.stop()}><Icon name="stop" />Stop</button>
             {:else}
-              <span class="row m"><Icon name="device" />This device</span>
+              <span class="row m" title={session.engine.place}><Icon name="device" /><span class={{ "hidden-text": width / settings.choices.textSize < 1040 }}>This device</span></span>
             {/if}
             <button type="button" class="btn" onclick={() => (session.dialog = "details")}><Icon name="info" />Details</button>
           </div>
@@ -168,7 +186,7 @@
         <p>{session.notice.text}</p>
         {#each session.notice.lines ?? [] as line (line)}<p class="s">{line}</p>{/each}
       </div>
-      {#if session.notice.undo}<button type="button" class="btn" onclick={() => session.undo()}>Undo</button>{/if}
+      {#if session.notice.undoTo}<button type="button" class="btn" onclick={() => session.undoTo(session.notice!.undoTo!)}>Undo</button>{/if}
       <IconButton icon="close" label="Close the message" onclick={() => (session.notice = null)} />
     </div>
   {/if}
@@ -267,6 +285,11 @@
     border: 1px solid var(--ink);
     border-radius: var(--r);
     overflow-wrap: anywhere;
+  }
+  /* The keys for formulas lie at the lower border. */
+  .keyed > .notice {
+    top: calc(max(48px, 2.25rem) + 8px + env(safe-area-inset-top));
+    bottom: auto;
   }
   .notice.wrong {
     border-color: var(--bad);

@@ -24,3 +24,7 @@ tauri = { version = "=2.13.1", features = [] }
 serde = { version = "=1.0.230", features = ["derive"] }
 tauri-plugin-dialog = "=2.9.0"
 tauri-plugin-fs = "=2.8.0"
+
+# Tauri uses it already; `look.rs` sends one message to the window with it.
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2 = "=0.6.5"

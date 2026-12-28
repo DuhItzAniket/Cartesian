@@ -47,6 +47,8 @@ export interface Project {
 
 let nextId = 1;
 export const newId = () => nextId++;
+/** Numbers up to this one are in use, by a project that was kept from the last start. */
+export const reserveIds = (last: number) => void (nextId = Math.max(nextId, last + 1));
 
 export function newEquation(text: string, others: readonly Equation[] = []): Equation {
   const colour = [1, 2, 3, 4, 5, 6].find((c) => !others.some((e) => e.colour === c)) ?? 1;

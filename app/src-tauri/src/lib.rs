@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 mod engine;
 mod files;
+mod look;
 
 /// The picture of the window and in the task bar while the application runs. The icon in the menus of the
 /// system belongs to the installed files and does not change.
@@ -43,13 +44,16 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(Arc::new(engine::Jobs::default()))
         .manage(files::Current::default())
+        .manage(look::Shown::default())
         .invoke_handler(tauri::generate_handler![
             engine::compute,
             engine::cancel,
-            files::save_file,
+            files::save_files,
+            files::save_project,
             files::open_file,
             files::accept_file,
-            files::new_file,
+            files::forget_files,
+            look::set_look,
             set_logo
         ])
         .run(tauri::generate_context!())

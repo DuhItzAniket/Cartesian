@@ -8,6 +8,7 @@ import { colourNames, curveNames, palettes, textOn, weaknesses } from "../src/ap
 import { FileError } from "../src/files/lines.ts";
 import { PROJECT_VERSION, readProject, writeProject } from "../src/project/format.ts";
 import { History } from "../src/project/history.ts";
+import { keepHistory, readHistory } from "../src/project/kept.ts";
 import {
   addEquation, changeEquation, changeParameter, decimalsOf, MOST_EQUATIONS, moveEquation, newProject, onStep,
   parameterOf, removeEquation, stepOf, tilesFor, type Project,
@@ -121,6 +122,52 @@ test("equations: six at most, colours are not repeated, moving changes the numbe
   p = removeEquation(p, third);
   assert.equal(p.tilesOf, "selected", "the choice ends with the equation");
   assert.equal(addEquation(p, "x = 9").project.equations.at(-1)!.colour, 1);
+});
+
+test("the steps for Undo survive the end of the application, and only with their project", () => {
+  const history = new History<Project>(newProject());
+  for (let i = 1; i <= 70; i++) history.change(addEquation(removeAll(history.present), `x = ${i}`).project);
+  for (let i = 0; i < 5; i++) history.undo();
+  const text = keepHistory(history, "the project", false);
+  assert.ok(text.length < 60_000, `${text.length} characters for 50 steps`);
+  const kept = readHistory(text, "the project")!;
+  assert.deepEqual([kept.present, kept.saved, kept.past.length, kept.future.length], [history.present, false, 50, 5]);
+  const again = new History<Project>(kept.present, undefined, kept.past, kept.future);
+  assert.ok(again.canUndo && again.canRedo);
+  again.undo();
+  history.undo();
+  assert.deepEqual(again.present, history.present);
+  // New equations get numbers that no kept state uses.
+  const used = [kept.present, ...kept.past, ...kept.future].flatMap((p) => [p.document, ...p.equations.map((e) => e.id)]);
+  assert.ok(newProject(["y = x"]).equations[0].id > Math.max(...used));
+
+  assert.equal(readHistory(text, "another project"), null);
+  assert.equal(readHistory(null, "the project"), null);
+  const damage: ((k: any) => void)[] = [
+    (k) => (k.version = 2), (k) => (k.past = {}), (k) => (k.past[3] = null), (k) => (k.past[3].equations[0].text = 7),
+    (k) => (k.past[3].equations[0].colour = 9), (k) => (k.past[3].equations[0].id = -1), (k) => (k.present.camera = { x: null }),
+    (k) => (k.future[0].parameters = [{ name: "a", value: 5, min: 0, max: 1 }]), (k) => (k.present.tilesOf = "x"), (k) => delete k.present.grid,
+    (k) => (k.past = Array(51).fill(k.present)),
+  ];
+  for (const change of damage) {
+    const broken = JSON.parse(text);
+    change(broken);
+    assert.equal(readHistory(JSON.stringify(broken), "the project"), null, String(change));
+  }
+  for (let i = 0; i < text.length; i += 997) assert.equal(readHistory(text.slice(0, i), "the project"), null);
+});
+
+const removeAll = (p: Project): Project => ({ ...p, equations: [] });
+
+test("the button of a message leads back to its state, whatever was changed since", () => {
+  const history = new History(0);
+  for (const n of [1, 2, 3, 4]) history.change(n);
+  history.undoTo(2);
+  assert.equal(history.present, 2);
+  history.redo();
+  assert.equal(history.present, 3);
+  history.undoTo(7);
+  assert.equal(history.present, 3, "a state that is not there");
 });
 
 test("tiles belong to the chosen equation, else to the selected one, and never to a hidden one", () => {

@@ -1,4 +1,4 @@
-import { files } from "#files";
+import { system } from "#system";
 import { keep, load } from "../files/store.ts";
 import { complete, emptyOwn, readPalette, writePalette, type OwnPalette } from "./palette-file.ts";
 import { applyColours, paletteKeys, palettes, type Colours, type Mode, type Palette, type PaletteKey } from "./palettes.ts";
@@ -100,7 +100,8 @@ class Settings {
     root.style.setProperty("--text-scale", String(textSize));
     root.dataset.density = density;
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", this.colours.panel);
-    files.setLogo(logo);
+    system.setLogo(logo);
+    system.setLook({ mode: this.choices.mode, dark: this.mode === "dark", ground: this.colours.panel });
   }
 }
 

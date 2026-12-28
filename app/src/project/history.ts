@@ -13,9 +13,16 @@ export class History<T> {
   #last = 0;
   readonly #now: () => number;
 
-  constructor(present: T, now = () => performance.now()) {
+  constructor(present: T, now = () => performance.now(), past: readonly T[] = [], future: readonly T[] = []) {
     this.#present = present;
     this.#now = now;
+    this.#past = [...past];
+    this.#future = [...future];
+  }
+
+  /** The states nearest to the present one, at most `most` in each direction; the last one is the next step. */
+  around(most: number): { past: readonly T[]; future: readonly T[] } {
+    return { past: this.#past.slice(-most), future: this.#future.slice(-most) };
   }
 
   get present(): T {
@@ -55,6 +62,12 @@ export class History<T> {
 
   undo(): void {
     this.#move(this.#past, this.#future);
+  }
+
+  /** Undoes every change since `state`, or nothing if it is not among the former states. */
+  undoTo(state: T): void {
+    if (!this.#past.includes(state)) return;
+    while (this.#present !== state) this.undo();
   }
 
   redo(): void {

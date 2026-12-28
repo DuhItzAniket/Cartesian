@@ -1,5 +1,6 @@
 <script lang="ts">
   import { settings } from "../appearance/settings.svelte.ts";
+  import { closedByBack } from "../back.svelte.ts";
   import { commands, keyText } from "../commands.ts";
   import type { Session } from "../session.svelte.ts";
   import Icon from "./Icon.svelte";
@@ -10,6 +11,7 @@
   let { session, layout }: { session: Session; layout: string } = $props();
   const small = $derived(layout === "phone" || layout === "flat");
   let renaming = $state(false);
+  closedByBack(() => renaming, () => (document.activeElement as HTMLElement | null)?.blur());
 
   const all = $derived(commands(session));
   const item = (label: string, more: Partial<MenuItem> = {}): MenuItem => {
