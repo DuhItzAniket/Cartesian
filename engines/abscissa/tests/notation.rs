@@ -305,7 +305,7 @@ fn formulas_are_typeset_with_the_brackets_they_need() {
         ("x < 2*3", "x < 2·3"),
         ("alpha_1 (x+1) = e^-x", "α_1 (x + 1) = e^( − x)"),
         ("y = cbrt(x) + |x|", "y = root_3(x) + abs(x)"),
-        ("sin^2 x = tanh(y)/10^20", "sin^(2)(x) = ((tanh(y))/(1·10^(20)))"),
+        ("sin^2 x = tanh(y)/10^20", "sin^(2)(x) = ((tanh(y))/(10^(20)))"),
     ] {
         assert_eq!(text(input), printed, "{input}");
     }
