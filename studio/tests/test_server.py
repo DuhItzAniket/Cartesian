@@ -372,14 +372,14 @@ class NativeInference(ServerCase):
         status, out = self.post("/api/infer-sketch", {"points": curve(math.sin), "raster_u8_b64": base64.b64encode(bytes(4096)).decode()})
         self.assertEqual((status, out["search"], len(out["hypotheses"])), (200, "token", 1), out)
 
-    def answer(self, *decoded):
-        """The reply to a sketch of sin x if the decoder returns these (tokens, valid) pairs."""
+    def answer(self, *decoded, points=None):
+        """The reply to a sketch, by default of sin x, if the decoder returns these (tokens, valid) pairs."""
         hyps = [{"valid_ast": valid, "log_prob": -1.0 - i, "token_ids": [], "tokens": ["<BOS>", "<TASK:SKETCH_2D>", *tokens, "<EOS>"]}
                 for i, (tokens, valid) in enumerate(decoded)]
         out = {"schema": studio.INFER_SCHEMA, "search": "structure", "hypotheses": hyps, "beam_size": 3, "raster_used": True, "d_model": 8}
         done = subprocess.CompletedProcess([], 0, json.dumps(out), "")
         with mock.patch.object(studio.subprocess, "run", return_value=done):
-            status, reply = self.post("/api/infer-sketch", {"points": curve(math.sin)})
+            status, reply = self.post("/api/infer-sketch", {"points": points or curve(math.sin)})
         self.assertEqual(status, 200, reply)
         return reply
 
@@ -401,6 +401,10 @@ class NativeInference(ServerCase):
         big = ["OP:exp", "OP:+", "OP:*", "INT:16", "INT:16", "OP:*", "INT:16", "INT:16"]
         self.assertEqual(self.answer((big, True))["r2"], None)
         self.assertEqual(self.answer((big, True), (["OP:sin", "VAR:x"], True))["hypothesis"], 1)
+        # The squares of exp(352) have a finite sum, but its ratio to the variance of a nearly flat sketch is not finite.
+        large = ["OP:exp", "OP:*", "OP:*", "INT:16", "INT:11", "INT:2"]
+        out = self.answer((large, True), (["INT:0"], True), points=[[0, 0], [1, 1e-4], [2, 0], [3, 1e-4]])
+        self.assertEqual((out["hypothesis"], out["hypotheses"][0]["r2"]), (1, None))
 
     def test_decoder_failure_is_reported(self):
         broken = self.model.ctsn.with_name("broken.ctsn")

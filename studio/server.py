@@ -412,7 +412,8 @@ def _fit_quality(node: expr_engine.Node, xs: Sequence[float], ys: Sequence[float
     rmse = math.sqrt(sse / len(ys))
     if sst <= 1e-9 * len(ys) * max(1.0, mean * mean):  # constant sketch: R^2 is meaningless
         return rmse, 1.0 if rmse <= 1e-3 * max(1.0, abs(mean)) else 0.0
-    return rmse, 1.0 - sse / sst
+    r2 = 1.0 - sse / sst
+    return (rmse, r2) if math.isfinite(r2) else (None, None)
 
 
 def _num(v: float) -> expr_engine.Node:
