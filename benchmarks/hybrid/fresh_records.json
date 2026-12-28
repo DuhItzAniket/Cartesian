@@ -1,0 +1,84 @@
+{
+ "status": "generated, not scored; no method has answered these inputs",
+ "created_at_utc": "2026-12-28T14:01:09.633393+00:00",
+ "seed": 20270111,
+ "generators": {
+  "physics_data.py": "1.2.0",
+  "data_factory.py": "0.2.0"
+ },
+ "records": 3140,
+ "groups": {
+  "known": {
+   "phys_harmonic": 120,
+   "phys_duffing": 120,
+   "phys_double_well": 120,
+   "phys_pendulum": 120,
+   "phys_composite_potential": 120,
+   "phys_heat": 120,
+   "phys_heat_decay": 120,
+   "phys_advection_diffusion": 120,
+   "phys_wave": 120,
+   "phys_damped_wave": 120,
+   "phys_burgers": 120,
+   "phys_fisher_kpp": 120,
+   "phys_allen_cahn": 120,
+   "phys_composite_field": 120,
+   "explicit_1d": 120,
+   "symbolic_diff": 120,
+   "implicit_2d": 120
+  },
+  "withheld_structure": {
+   "phys_klein_gordon": 100,
+   "phys_pendulum_spring": 100,
+   "phys_composite_field": 100,
+   "phys_composite_potential": 100,
+   "explicit_1d": 100,
+   "implicit_2d": 100
+  },
+  "withheld_family": {
+   "phys_kdv": 100,
+   "phys_kepler_radial": 100,
+   "symbolic_diff": 100
+  },
+  "further_system": {
+   "phys_fourth_order_diffusion": 100,
+   "phys_tilted_pendulum": 100
+  }
+ },
+ "files": {
+  "inputs.jsonl": {
+   "bytes": 22181500,
+   "sha256": "d25040ea1f3a778b7458948f0739961717224240b49a7723d3d083610f835025"
+  },
+  "answers.jsonl": {
+   "bytes": 1078559,
+   "sha256": "a4fea5176c3f28d161790c0cb1d16416920f3c521d6d0cf293ad15db2ae0f07d"
+  },
+  "metadata.jsonl": {
+   "bytes": 470317,
+   "sha256": "e0e702bfb85b2a2e7ae0d9278516b1f7d19a4600c5d920b26f0173eb75f572da"
+  }
+ },
+ "disjoint_from": {
+  "distinct_targets": 782128,
+  "sha256_of_the_hashes": "5baa20f9a01e273b1be5e949f1e8cd5c1c3e99be103a1474dc4cb5be3297ed7a",
+  "records": {
+   "math_v1_200k": 200000,
+   "physics_v1_200k": 200000,
+   "physics_v1_composite_80k": 80000,
+   "l4_multitask_v1_200k__math": 150000,
+   "l4_multitask_v1_200k__physics": 50000,
+   "l4_multitask_v1__math": 15000,
+   "l4_multitask_v1__physics": 5000,
+   "l4_multitask_v2_disambiguated_300k__math": 225000,
+   "l4_multitask_v2_disambiguated_300k__physics": 75000,
+   "l4_physics_v1_200k__math": 80000,
+   "l4_physics_v1_200k__physics": 120000,
+   "math_v1_cpu": 12000,
+   "physics_v1_cpu": 24000,
+   "physics_v1_composite_cpu": 8000,
+   "dev.jsonl": 1020,
+   "legacy_tuning.jsonl": 3600
+  }
+ }
+}

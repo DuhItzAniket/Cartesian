@@ -1,0 +1,289 @@
+{
+ "status": "draft",
+ "note": "This is a draft and registers nothing. hybrid_protocol.py judge refuses it. It becomes binding when the points under `open_before_registration` are settled, the status is `registered`, the checksums are filled in and the file is committed, all before a method has answered a new input.",
+ "question": "Does the hybrid method recover more laws with the proposals of the network than without them?",
+ "records": {
+  "manifest": "benchmarks/hybrid/fresh_records.json",
+  "number": 3140,
+  "files": {
+   "inputs.jsonl": "d25040ea1f3a778b7458948f0739961717224240b49a7723d3d083610f835025",
+   "answers.jsonl": "a4fea5176c3f28d161790c0cb1d16416920f3c521d6d0cf293ad15db2ae0f07d",
+   "metadata.jsonl": "e0e702bfb85b2a2e7ae0d9278516b1f7d19a4600c5d920b26f0173eb75f572da"
+  },
+  "excluded_before": "targets of all earlier corpora, of the development records and of the tuning of closed_list.py"
+ },
+ "methods": {
+  "hybrid": "hybrid_protocol.py answer with the state file and the hypotheses of the network for these inputs, weight W",
+  "classical": "the same command and state without hypotheses: the ablation without the network. It is reported whatever the result",
+  "network": "hybrid_protocol.py answer with the hypotheses alone: the choice of reranking.choose under the rule of the registered run"
+ },
+ "marks": {
+  "recovered_own": "the structure of the true law, and the constants of the method agree with it: R^2 >= 0.999, for curves an RMS distance of at most 1e-3",
+  "recovered": "the same after the common refit of scoring.py, as in all earlier results. For trajectories this refit is a biased regression",
+  "both": "every table gives both marks for every method. The primary comparison uses recovered_own"
+ },
+ "unanswered": "a missing or unreadable answer is a failure of the method in both marks",
+ "alpha": 0.05,
+ "test": "exact two-sided McNemar test on the discordant pairs of common records",
+ "primary": {
+  "id": "P",
+  "method": "hybrid",
+  "against": "classical",
+  "mark": "recovered_own",
+  "at_least_points": 2.0,
+  "met_if": "p < 0.05 and the hybrid method recovers at least 2 percentage points more of all records",
+  "in_laws": "at least 63 laws more, of 3140"
+ },
+ "correction": "Holm over all secondary comparisons; they are read as significant only by the adjusted p value",
+ "secondary": [
+  {
+   "id": "S1",
+   "method": "hybrid",
+   "against": "classical",
+   "mark": "recovered",
+   "why": "the primary comparison under the common refit"
+  },
+  {
+   "id": "S2",
+   "method": "hybrid",
+   "against": "classical",
+   "mark": "recovered_own",
+   "groups": [
+    "known"
+   ],
+   "kinds": [
+    "function",
+    "derivative",
+    "curve"
+   ],
+   "why": "functions, derivatives and curves of known structure, where the network had found laws that Operon missed"
+  },
+  {
+   "id": "S3",
+   "method": "hybrid",
+   "against": "classical",
+   "mark": "recovered_own",
+   "groups": [
+    "known"
+   ],
+   "kinds": [
+    "trajectory"
+   ],
+   "why": "trajectories of known structure"
+  },
+  {
+   "id": "S4",
+   "method": "hybrid",
+   "against": "classical",
+   "mark": "recovered_own",
+   "groups": [
+    "withheld_structure",
+    "withheld_family",
+    "further_system"
+   ],
+   "why": "laws whose structure neither part has seen"
+  },
+  {
+   "id": "S5",
+   "method": "classical",
+   "against": "network",
+   "mark": "recovered_own",
+   "why": "the two parts alone, all records"
+  },
+  {
+   "id": "S6",
+   "method": "classical",
+   "against": "network",
+   "mark": "recovered_own",
+   "groups": [
+    "known"
+   ],
+   "why": "the two parts alone, known structures"
+  }
+ ],
+ "criteria_note": "Shares that the method without the network has to reach. They were set from development records, on which the rules had been chosen, and by estimate for the groups that were never tried; each can fail",
+ "criteria": [
+  {
+   "id": "C1",
+   "method": "classical",
+   "mark": "recovered_own",
+   "groups": [
+    "known"
+   ],
+   "kinds": [
+    "field"
+   ],
+   "at_least": 0.97
+  },
+  {
+   "id": "C2",
+   "method": "classical",
+   "mark": "recovered_own",
+   "groups": [
+    "known"
+   ],
+   "kinds": [
+    "trajectory"
+   ],
+   "at_least": 0.9
+  },
+  {
+   "id": "C3",
+   "method": "classical",
+   "mark": "recovered_own",
+   "groups": [
+    "known"
+   ],
+   "kinds": [
+    "function"
+   ],
+   "at_least": 0.95
+  },
+  {
+   "id": "C4",
+   "method": "classical",
+   "mark": "recovered_own",
+   "groups": [
+    "known"
+   ],
+   "kinds": [
+    "derivative"
+   ],
+   "at_least": 0.9
+  },
+  {
+   "id": "C5",
+   "method": "classical",
+   "mark": "recovered_own",
+   "groups": [
+    "known"
+   ],
+   "kinds": [
+    "curve"
+   ],
+   "at_least": 0.95
+  },
+  {
+   "id": "C6",
+   "method": "classical",
+   "mark": "recovered_own",
+   "groups": [
+    "withheld_structure"
+   ],
+   "kinds": [
+    "field"
+   ],
+   "at_least": 0.95
+  },
+  {
+   "id": "C7",
+   "method": "classical",
+   "mark": "recovered_own",
+   "groups": [
+    "withheld_structure"
+   ],
+   "kinds": [
+    "trajectory"
+   ],
+   "at_least": 0.6
+  },
+  {
+   "id": "C8",
+   "method": "classical",
+   "mark": "recovered_own",
+   "groups": [
+    "withheld_structure"
+   ],
+   "kinds": [
+    "function",
+    "curve"
+   ],
+   "at_least": 0.9
+  },
+  {
+   "id": "C9",
+   "method": "classical",
+   "mark": "recovered_own",
+   "groups": [
+    "withheld_family"
+   ],
+   "sample_types": [
+    "phys_kdv"
+   ],
+   "at_least": 0.9
+  },
+  {
+   "id": "C10",
+   "method": "classical",
+   "mark": "recovered_own",
+   "groups": [
+    "withheld_family"
+   ],
+   "sample_types": [
+    "phys_kepler_radial"
+   ],
+   "at_least": 0.85
+  },
+  {
+   "id": "C11",
+   "method": "classical",
+   "mark": "recovered_own",
+   "groups": [
+    "withheld_family"
+   ],
+   "sample_types": [
+    "symbolic_diff"
+   ],
+   "at_least": 0.9
+  },
+  {
+   "id": "C12",
+   "method": "classical",
+   "mark": "recovered_own",
+   "groups": [
+    "further_system"
+   ],
+   "sample_types": [
+    "phys_fourth_order_diffusion"
+   ],
+   "at_least": 0.9
+  },
+  {
+   "id": "C13",
+   "method": "classical",
+   "mark": "recovered_own",
+   "groups": [
+    "further_system"
+   ],
+   "sample_types": [
+    "phys_tilted_pendulum"
+   ],
+   "at_least": 0.6
+  }
+ ],
+ "reading": {
+  "primary met": "the network stays in the method for this one training. The plan asks for the same result with a second, independent training before a general statement",
+  "primary not met": "the method is used without the network, and the negative result is published with its counts",
+  "criterion not met": "the group is named among the limits of the method; no rule is changed and tried again on these records"
+ },
+ "limits_known_now": [
+  "The wider library contains the terms of the withheld structures, of the withheld families and of both further systems. These groups test the search, not the discovery of an unknown term",
+  "Synthetic records of the project's own generators; nothing follows for measured data",
+  "The withheld derivative x cos x + c sin x and the lemniscates are missing, because the earlier corpora hold all their laws",
+  "One training of the network exists"
+ ],
+ "order": [
+  "choose W on the validation records by selection_rule.json",
+  "fill in the checksums and register",
+  "decode the new inputs on the machine with the graphics card",
+  "answer with all three methods",
+  "judge once"
+ ],
+ "open_before_registration": [
+  "W: no hypotheses for the validation records exist yet",
+  "whether PySINDy and Operon take part as external methods with the settings of benchmarks/external_tools/protocol.json; their adapter does not read the new inputs yet",
+  "whether equal computing time is to be fixed, as the plan suggests, and on which machine",
+  "a review of this draft by the owner"
+ ],
+ "code_sha256": {}
+}
