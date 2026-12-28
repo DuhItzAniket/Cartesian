@@ -1,0 +1,480 @@
+#pragma once
+
+#include "cartesian/mesh_export.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <stdexcept>
+#include <utility>
+#include <vector>
+
+/// Beside the surfaces F(x, y, z) = 0 of mesh_export.hpp: surfaces z = f(x, y), the measured distance between a mesh and
+/// its formula, and sections with a plane.
+namespace cartesian::applicate {
+
+struct HeightMeshConfig {
+    double x_min = -2.0;
+    double x_max = 2.0;
+    double y_min = -2.0;
+    double y_max = 2.0;
+    /// The surface is cut off below and above.
+    double z_min = -2.0;
+    double z_max = 2.0;
+    size_t nx = 64;
+    size_t ny = 64;
+    int edge_refine_iters = 4; // where the surface leaves the box
+};
+
+/// The surface z = f(x, y) in a box: the values of f at the nodes of a grid, joined by two triangles per cell, wound
+/// counter-clockwise seen from above. The triangles are cut at z_min and z_max.
+///
+/// Triangles with a corner without a value are left out and counted (`skipped_nonfinite_tets`), and so are those along an
+/// edge on which f jumps (`jump_triangles`). An edge that climbs more than a hundredth of the height of the box is halved
+/// up to 50 times on the side of the larger difference; if a quarter of the difference is still there, it is called a jump.
+///
+/// Only the values at the nodes are seen: whatever happens between them, for example a narrow peak, can be missed.
+///
+/// `advance` does one row of the grid. The arrays of the tape, whose inputs are x and y, must outlive the object.
+class HeightMesh {
+public:
+    HeightMesh(const CartesianTapeView& tape, const HeightMeshConfig& cfg)
+        : cfg_(checked(cfg)), scalar_(tape, 2), row_(tape, 2), gradient_(tape, 2), gx_(cfg.nx + 1), gy_(cfg.ny + 1),
+          dx_((cfg.x_max - cfg.x_min) / static_cast<double>(cfg.nx)), dy_((cfg.y_max - cfg.y_min) / static_cast<double>(cfg.ny)) {}
+
+    /// Bytes for the samples and the numbers of the vertices, without the mesh. Infinite if the grid is refused.
+    [[nodiscard]] static double grid_bytes(const HeightMeshConfig& cfg) noexcept {
+        const double row = static_cast<double>(cfg.nx) + 1.0;
+        const double nodes = row * (static_cast<double>(cfg.ny) + 1.0);
+        return nodes < kMaxNodes ? nodes * sizeof(double) + row * 2.0 * sizeof(Numbers) : std::numeric_limits<double>::infinity();
+    }
+    [[nodiscard]] bool sampled() const noexcept { return step_ >= gy_; }
+    [[nodiscard]] bool finished() const noexcept { return step_ == gy_ + cfg_.ny; }
+    [[nodiscard]] double progress() const noexcept { return static_cast<double>(step_) / static_cast<double>(gy_ + cfg_.ny); }
+    /// Nodes at which f has no finite value.
+    [[nodiscard]] size_t undefined_samples() const noexcept { return undefined_; }
+    /// After the sampling: upper bounds, exact if f does not jump and has a value everywhere.
+    [[nodiscard]] size_t vertices() const noexcept { return vertices_; }
+    [[nodiscard]] size_t triangles() const noexcept { return triangles_; }
+
+    /// Samples one row, or makes the triangles of one row. Does nothing at the end.
+    void advance() {
+        if (finished()) {
+            return;
+        }
+        if (step_ == 0) {
+            field_.resize(gx_ * gy_);
+        }
+        if (!sampled()) {
+            sample(step_);
+            if (step_ > 0) {
+                count(step_ - 1);
+            }
+        } else {
+            if (step_ == gy_) {
+                mesh_.vertices.reserve(vertices_);
+                mesh_.normals.reserve(vertices_);
+                mesh_.triangles.reserve(triangles_);
+                numbers_.assign(2 * gx_, Numbers{});
+            }
+            triangulate(step_ - gy_);
+        }
+        ++step_;
+        if (finished()) {
+            field_ = {};
+            numbers_ = {};
+            detail::fill_missing_normals(mesh_);
+        }
+    }
+
+    [[nodiscard]] ImplicitMesh3D take() noexcept { return std::move(mesh_); }
+
+private:
+    static constexpr uint32_t kNone = std::numeric_limits<uint32_t>::max();
+    static constexpr double kMaxNodes = 4294967295.0 / 8.0; // at most seven vertices per node
+    static constexpr size_t kLanes = 8;
+
+    enum class Edge : uint8_t { Unknown, Continuous, Jump };
+    /// Of a node and of the three edges that start there: to the right, up, and across the cell.
+    struct Numbers {
+        uint32_t node = kNone;
+        uint32_t low[3] = {kNone, kNone, kNone};  // where the edge leaves the box through z_min
+        uint32_t high[3] = {kNone, kNone, kNone}; // and through z_max
+        Edge edge[3] = {Edge::Unknown, Edge::Unknown, Edge::Unknown};
+    };
+    struct Node {
+        size_t i;
+        size_t j;
+    };
+
+    static const HeightMeshConfig& checked(const HeightMeshConfig& cfg) {
+        const auto bad_axis = [](double lo, double hi) { return !(hi > lo) || !std::isfinite(lo) || !std::isfinite(hi) || !std::isfinite(hi - lo); };
+        if (cfg.nx < 1 || cfg.ny < 1 || bad_axis(cfg.x_min, cfg.x_max) || bad_axis(cfg.y_min, cfg.y_max) || bad_axis(cfg.z_min, cfg.z_max)) {
+            throw std::invalid_argument("a height surface needs at least one cell per axis and a finite box that is not empty");
+        }
+        if (!(grid_bytes(cfg) < 0.5 * static_cast<double>(std::numeric_limits<size_t>::max()))) {
+            throw std::invalid_argument("the grid has more nodes than can be numbered");
+        }
+        return cfg;
+    }
+
+    [[nodiscard]] double value(double x, double y) noexcept {
+        return scalar_([&](uint32_t k, size_t) noexcept { return k == 0 ? x : y; }).c[0][0];
+    }
+    [[nodiscard]] double x_at(size_t i) const noexcept { return cfg_.x_min + static_cast<double>(i) * dx_; }
+    [[nodiscard]] double y_at(size_t j) const noexcept { return cfg_.y_min + static_cast<double>(j) * dy_; }
+    [[nodiscard]] double height(Node n) const noexcept { return field_[n.j * gx_ + n.i]; }
+
+    void sample(size_t j) noexcept {
+        double* out = &field_[j * gx_];
+        const double y = y_at(j);
+        size_t i = 0;
+        for (; i + kLanes <= gx_; i += kLanes) {
+            const auto& r = row_([&](uint32_t axis, size_t lane) noexcept { return axis == 0 ? x_at(i + lane) : y; });
+            std::copy_n(r.c[0], kLanes, out + i);
+        }
+        for (; i < gx_; ++i) {
+            out[i] = value(x_at(i), y);
+        }
+        undefined_ += static_cast<size_t>(std::count_if(out, out + gx_, [](double z) { return !std::isfinite(z); }));
+    }
+
+    [[nodiscard]] bool inside(double z) const noexcept { return z >= cfg_.z_min && z <= cfg_.z_max; }
+    /// Calls `f` with the corners of the two triangles of a cell.
+    template <class F>
+    static void each_triangle(size_t i, size_t j, const F& f) {
+        const Node a{i, j};
+        const Node b{i + 1, j};
+        const Node c{i + 1, j + 1};
+        const Node d{i, j + 1};
+        f(std::array<Node, 3>{a, b, c});
+        f(std::array<Node, 3>{a, c, d});
+    }
+    /// The planes z_min and z_max that lie between two heights.
+    [[nodiscard]] int planes_between(double p, double q) const noexcept {
+        return ((p < cfg_.z_min) != (q < cfg_.z_min) ? 1 : 0) + ((p > cfg_.z_max) != (q > cfg_.z_max) ? 1 : 0);
+    }
+    [[nodiscard]] static bool finite(const std::array<double, 3>& z) noexcept {
+        return std::isfinite(z[0]) && std::isfinite(z[1]) && std::isfinite(z[2]);
+    }
+
+    void count(size_t j) noexcept {
+        for (size_t i = 0; i < cfg_.nx; ++i) {
+            each_triangle(i, j, [&](const std::array<Node, 3>& n) {
+                const std::array<double, 3> z = {height(n[0]), height(n[1]), height(n[2])};
+                if (finite(z)) {
+                    int corners = 0;
+                    for (size_t e = 0; e < 3; ++e) {
+                        corners += (inside(z[e]) ? 1 : 0) + planes_between(z[e], z[(e + 1) % 3]);
+                    }
+                    triangles_ += (corners > 2) ? static_cast<size_t>(corners - 2) : 0;
+                }
+            });
+        }
+        for (size_t row = j; row <= j + (j + 1 == cfg_.ny ? 1U : 0U); ++row) {
+            for (size_t i = 0; i < gx_; ++i) {
+                const double z = height({i, row});
+                if (!std::isfinite(z)) {
+                    continue;
+                }
+                vertices_ += inside(z) ? 1U : 0U;
+                const auto edge = [&](Node to) {
+                    if (to.i < gx_ && to.j < gy_ && std::isfinite(height(to))) {
+                        vertices_ += static_cast<size_t>(planes_between(z, height(to)));
+                    }
+                };
+                edge({i + 1, row});
+                edge({i, row + 1});
+                edge({i + 1, row + 1});
+            }
+        }
+    }
+
+    [[nodiscard]] Numbers& numbers(Node n) noexcept { return numbers_[(n.j & 1) * gx_ + n.i]; }
+
+    /// f on the straight line between two nodes. The lower node comes first, so that both triangles get the same values.
+    struct Line {
+        double x, y, dx, dy;
+    };
+    [[nodiscard]] Line line(Node from, Node to) const noexcept {
+        return {x_at(from.i), y_at(from.j), x_at(to.i) - x_at(from.i), y_at(to.j) - y_at(from.j)};
+    }
+
+    [[nodiscard]] bool jumps(const Line& l, double za, double zb) noexcept {
+        const double first = std::abs(zb - za);
+        if (first <= 0.01 * (cfg_.z_max - cfg_.z_min)) {
+            return false;
+        }
+        double lo = 0.0;
+        double hi = 1.0;
+        for (int iter = 0; iter < 50; ++iter) {
+            const double t = 0.5 * (lo + hi);
+            const double zm = value(l.x + t * l.dx, l.y + t * l.dy);
+            if (!std::isfinite(zm)) {
+                return true;
+            }
+            const bool left = std::abs(zm - za) > std::abs(zb - zm);
+            (left ? hi : lo) = t;
+            (left ? zb : za) = zm;
+            if (std::abs(zb - za) < 0.25 * first) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    uint32_t add(const Vec3& v) {
+        const std::array<double, 2> at = {v.x, v.y};
+        const auto& r = gradient_([&](uint32_t k, size_t lane) noexcept { return Dual{at[k], (k == lane) ? 1.0 : 0.0}; });
+        mesh_.vertices.push_back(v);
+        mesh_.normals.push_back(detail::unit_or_zero({-r.c[1][0], -r.c[1][1], 1.0}));
+        return static_cast<uint32_t>(mesh_.vertices.size() - 1);
+    }
+    [[nodiscard]] uint32_t node_vertex(Node n) {
+        uint32_t& number = numbers(n).node;
+        if (number == kNone) {
+            number = add({x_at(n.i), y_at(n.j), height(n)});
+        }
+        return number;
+    }
+    [[nodiscard]] uint32_t border_vertex(Node from, Node to, size_t direction, bool top) {
+        uint32_t& number = top ? numbers(from).high[direction] : numbers(from).low[direction];
+        if (number == kNone) {
+            const double plane = top ? cfg_.z_max : cfg_.z_min;
+            const Line l = line(from, to);
+            const auto crossing = detail::find_crossing(
+                [&](double t) noexcept { return value(l.x + t * l.dx, l.y + t * l.dy) - plane; }, height(from) - plane, height(to) - plane,
+                cfg_.edge_refine_iters, false);
+            const double t = std::clamp(crossing.t, 1e-4, 1.0 - 1e-4); // no triangle without area
+            number = add({l.x + t * l.dx, l.y + t * l.dy, plane});
+        }
+        return number;
+    }
+
+    void triangulate(size_t j) {
+        std::fill_n(numbers_.begin() + static_cast<std::ptrdiff_t>(((j + 1) & 1) * gx_), gx_, Numbers{});
+        for (size_t i = 0; i < cfg_.nx; ++i) {
+            each_triangle(i, j, [&](const std::array<Node, 3>& n) { triangle(n); });
+        }
+    }
+
+    void triangle(const std::array<Node, 3>& n) {
+        const std::array<double, 3> z = {height(n[0]), height(n[1]), height(n[2])};
+        if (!finite(z)) {
+            ++mesh_.skipped_nonfinite_tets;
+            return;
+        }
+        if (std::max({z[0], z[1], z[2]}) < cfg_.z_min || std::min({z[0], z[1], z[2]}) > cfg_.z_max) {
+            return;
+        }
+        // Edge e leads from corner e to corner e + 1; `forward` tells whether its lower node comes first.
+        std::array<bool, 3> forward{};
+        std::array<size_t, 3> direction{};
+        for (size_t e = 0; e < 3; ++e) {
+            const Node& p = n[e];
+            const Node& q = n[(e + 1) % 3];
+            forward[e] = p.i + p.j < q.i + q.j;
+            direction[e] = (p.j == q.j) ? 0 : (p.i == q.i) ? 1 : 2;
+            const Node& from = forward[e] ? p : q;
+            const Node& to = forward[e] ? q : p;
+            Edge& state = numbers(from).edge[direction[e]];
+            if (state == Edge::Unknown) {
+                state = jumps(line(from, to), height(from), height(to)) ? Edge::Jump : Edge::Continuous;
+            }
+            if (state == Edge::Jump) {
+                ++mesh_.jump_triangles;
+                return;
+            }
+        }
+        // Walk around the triangle and collect the corners of the part between the two planes, at most seven.
+        std::array<uint32_t, 9> corner{};
+        size_t corners = 0;
+        for (size_t e = 0; e < 3; ++e) {
+            const size_t next = (e + 1) % 3;
+            if (inside(z[e])) {
+                corner[corners++] = node_vertex(n[e]);
+            }
+            const bool low = (z[e] < cfg_.z_min) != (z[next] < cfg_.z_min);
+            const bool high = (z[e] > cfg_.z_max) != (z[next] > cfg_.z_max);
+            const bool rising = z[next] > z[e];
+            for (const bool top : {!rising, rising}) {
+                if (top ? high : low) {
+                    corner[corners++] = border_vertex(forward[e] ? n[e] : n[next], forward[e] ? n[next] : n[e], direction[e], top);
+                }
+            }
+        }
+        for (size_t c = 2; c < corners; ++c) {
+            mesh_.triangles.push_back({corner[0], corner[c - 1], corner[c]});
+        }
+    }
+
+    HeightMeshConfig cfg_;
+    TapeEvaluator<double, 1> scalar_;
+    TapeEvaluator<double, kLanes> row_;
+    TapeEvaluator<Dual, 2> gradient_;
+    size_t gx_, gy_; // nodes per axis
+    double dx_, dy_;
+    size_t step_ = 0;
+    size_t vertices_ = 0;
+    size_t triangles_ = 0;
+    size_t undefined_ = 0;
+    std::vector<double> field_;
+    std::vector<Numbers> numbers_; // for two rows of nodes
+    ImplicitMesh3D mesh_;
+};
+
+/// How far a mesh lies from its formula, measured at seven points of every triangle: the centre, the middles of the
+/// edges and three points between. It says nothing about parts of the surface that have no triangle.
+class MeshDeviation {
+public:
+    static constexpr size_t kPointsPerTriangle = 7;
+    enum class Form : int32_t {
+        /// Distance from a point p to a zero of F. The zero is searched on the line through p along the gradient, so the
+        /// true distance to the surface is at most this, if F is continuous there. Below a billionth of `reach` it is the
+        /// estimate |F| / |grad F|.
+        Implicit,
+        /// |z - f(x, y)|, a height and not a distance.
+        Height,
+    };
+
+    /// Zeros farther from a point than `reach` are not counted as belonging to it. The inputs of the tape are x, y and z,
+    /// or x and y for a height.
+    MeshDeviation(const CartesianTapeView& tape, Form form, double isovalue, double reach)
+        : form_(form), isovalue_(isovalue), reach_(reach), scalar_(tape, form == Form::Height ? 2 : 3), gradient_(tape, form == Form::Height ? 2 : 3) {}
+
+    /// Tests the triangles `first` to `last - 1`.
+    void test(const ImplicitMesh3D& mesh, size_t first, size_t last) noexcept {
+        constexpr double weight[kPointsPerTriangle][3] = {{1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0}, {0.5, 0.5, 0.0}, {0.5, 0.0, 0.5}, {0.0, 0.5, 0.5},
+                                                          {0.6, 0.2, 0.2}, {0.2, 0.6, 0.2}, {0.2, 0.2, 0.6}};
+        for (size_t t = first; t < last; ++t) {
+            const Vec3& a = mesh.vertices[mesh.triangles[t].i0];
+            const Vec3& b = mesh.vertices[mesh.triangles[t].i1];
+            const Vec3& c = mesh.vertices[mesh.triangles[t].i2];
+            for (const auto& w : weight) {
+                const Vec3 p = {w[0] * a.x + w[1] * b.x + w[2] * c.x, w[0] * a.y + w[1] * b.y + w[2] * c.y, w[0] * a.z + w[1] * b.z + w[2] * c.z};
+                const double d = (form_ == Form::Height) ? std::abs(p.z - value(p)) : distance(p);
+                ++points_;
+                if (d <= reach_) {
+                    largest_ = std::max(largest_, d);
+                } else {
+                    ++unresolved_;
+                }
+            }
+        }
+    }
+    [[nodiscard]] uint64_t points() const noexcept { return points_; }
+    /// Points for which no zero within reach was found, or whose height differs by more or has no value.
+    [[nodiscard]] uint64_t unresolved() const noexcept { return unresolved_; }
+    /// Over all other points.
+    [[nodiscard]] double largest() const noexcept { return largest_; }
+
+private:
+    [[nodiscard]] double value(const Vec3& p) noexcept {
+        const std::array<double, 3> at = {p.x, p.y, p.z};
+        return scalar_([&](uint32_t k, size_t) noexcept { return at[k]; }).c[0][0] - isovalue_;
+    }
+    [[nodiscard]] double distance(const Vec3& p) noexcept {
+        constexpr double none = std::numeric_limits<double>::infinity();
+        const double here = value(p);
+        if (here == 0.0) {
+            return 0.0;
+        }
+        const Vec3 g = detail::gradient_at(gradient_, p);
+        const double slope = std::sqrt(g.x * g.x + g.y * g.y + g.z * g.z);
+        const double newton = std::abs(here) / slope;
+        if (!(newton > 0.0) || !std::isfinite(newton)) {
+            return none;
+        }
+        if (newton < 1e-9 * reach_) {
+            return newton; // so close that rounding hides the change of the sign
+        }
+        const double sign = (here > 0.0 ? -1.0 : 1.0) / slope;
+        for (const double length : {1.25 * newton, 4.0 * newton}) {
+            const auto along = [&](double t) noexcept {
+                const double s = sign * t * length;
+                return value({p.x + s * g.x, p.y + s * g.y, p.z + s * g.z});
+            };
+            const double there = along(1.0);
+            if (there == 0.0) {
+                return length;
+            }
+            if (std::isfinite(there) && (there < 0.0) != (here < 0.0)) {
+                const auto crossing = detail::find_crossing(along, here, there, 3, true);
+                return crossing.jump ? none : crossing.t * length;
+            }
+        }
+        return none;
+    }
+
+    Form form_;
+    double isovalue_;
+    double reach_;
+    TapeEvaluator<double, 1> scalar_;
+    TapeEvaluator<Dual, 3> gradient_;
+    uint64_t points_ = 0;
+    uint64_t unresolved_ = 0;
+    double largest_ = 0.0;
+};
+
+/// Section of a mesh with the plane x . normal = offset.
+struct MeshCut {
+    /// Start and end of every segment. Seen from the tip of the normal, the side where F is smaller lies on the left.
+    std::vector<std::array<Vec3, 2>> segments;
+    double length = 0.0;
+    /// Area inside, if the mesh is closed: positive where F < isovalue inside. Without meaning for an open mesh.
+    double area = 0.0;
+    /// Triangles that lie in the plane. They give no segment.
+    size_t coplanar = 0;
+};
+
+/// Cuts every triangle with the plane. Corners on the plane count as lying above it, so that a triangle gives one segment or
+/// none and the section of a closed mesh is closed. The normal need not have length 1; `offset` refers to it as given.
+[[nodiscard]] inline MeshCut cut_mesh(const ImplicitMesh3D& mesh, const Vec3& normal, double offset) {
+    const double size = std::sqrt(normal.x * normal.x + normal.y * normal.y + normal.z * normal.z);
+    if (!(size > 0.0) || !std::isfinite(size) || !std::isfinite(offset)) {
+        throw std::invalid_argument("a section needs a finite normal other than zero and a finite offset");
+    }
+    const Vec3 n = {normal.x / size, normal.y / size, normal.z / size};
+    const double at = offset / size;
+    const auto above = [&](const Vec3& p) { return n.x * p.x + n.y * p.y + n.z * p.z - at; };
+    MeshCut cut;
+    for (const Triangle& t : mesh.triangles) {
+        const std::array<uint32_t, 3> v = {t.i0, t.i1, t.i2};
+        const std::array<double, 3> d = {above(mesh.vertices[v[0]]), above(mesh.vertices[v[1]]), above(mesh.vertices[v[2]])};
+        cut.coplanar += (d[0] == 0.0 && d[1] == 0.0 && d[2] == 0.0) ? 1U : 0U;
+        const int below = (d[0] < 0.0 ? 1 : 0) + (d[1] < 0.0 ? 1 : 0) + (d[2] < 0.0 ? 1 : 0);
+        if (below == 0 || below == 3) {
+            continue;
+        }
+        // The corner that is alone on its side, and the two edges that meet there.
+        const size_t alone = ((d[0] < 0.0) != (d[1] < 0.0) && (d[0] < 0.0) != (d[2] < 0.0)) ? 0 : ((d[1] < 0.0) != (d[2] < 0.0) && (d[1] < 0.0) != (d[0] < 0.0)) ? 1 : 2;
+        const auto point = [&](size_t a, size_t b) {
+            if (v[a] > v[b]) {
+                std::swap(a, b); // both triangles of an edge compute the same point
+            }
+            const Vec3& p = mesh.vertices[v[a]];
+            const Vec3& q = mesh.vertices[v[b]];
+            const double s = d[a] / (d[a] - d[b]);
+            return Vec3{p.x + s * (q.x - p.x), p.y + s * (q.y - p.y), p.z + s * (q.z - p.z)};
+        };
+        Vec3 from = point(alone, (alone + 1) % 3);
+        Vec3 to = point(alone, (alone + 2) % 3);
+        if (below == 1) {
+            std::swap(from, to);
+        }
+        const Vec3 step = {to.x - from.x, to.y - from.y, to.z - from.z};
+        const double length = std::sqrt(step.x * step.x + step.y * step.y + step.z * step.z);
+        if (!(length > 0.0)) {
+            continue; // only a corner touches the plane
+        }
+        cut.segments.push_back({from, to});
+        cut.length += length;
+        cut.area += 0.5 * (n.x * (from.y * to.z - from.z * to.y) + n.y * (from.z * to.x - from.x * to.z) + n.z * (from.x * to.y - from.y * to.x));
+    }
+    return cut;
+}
+
+} // namespace cartesian::applicate
