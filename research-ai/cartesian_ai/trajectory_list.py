@@ -1,7 +1,7 @@
 """Closed lists for Hamiltonian records with priors and a fit of the trajectory: stronger baselines without a network.
 
     trajectory_list.py --vault-root VAULT --split heldout_eval.json --selection selection.json --tune --out tuning.json
-    trajectory_list.py --vault-root VAULT --split heldout_eval.json --rows heldout_rows.jsonl --tuning tuning.json \\
+    trajectory_list.py --vault-root VAULT --split heldout_eval.json --selection selection.json --rows heldout_rows.jsonl \\
         --out lists.json --rows-out lists_rows.jsonl
 
 `reranking.training_structures_ic` answers a trajectory (t, q, p) with the best structure of the training part under
@@ -16,7 +16,7 @@ constants it has there, both of which a trained network has seen. The lists of t
   training_structures_ic          energy regression         none                          (the registered list, unchanged)
   list_prior                      energy regression         yes
   list_trajectory                 trajectory                none
-  list_trajectory_prior           trajectory                yes                           PRIMARY, named before the test
+  list_trajectory_prior           trajectory                yes                           PRIMARY, named before it was tuned
   terms_trajectory_prior          trajectory                constants only                all combinations of training terms
 
 The criterion, with n scalar observations and k constants of the potential:
