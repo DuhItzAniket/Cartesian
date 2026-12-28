@@ -49,6 +49,9 @@ def write_inputs(root, change=lambda files: None):
     files = {
         "run/heldout_rows.jsonl": rows, "lists/lists_rows.jsonl": listed_rows,
         "run/selection.json": {"checkpoint_sha256": "c", "rules": rules, "num_validation_records": 4, "recovered_by_any_hypothesis": {"5": 4}},
+        "run/metrics.jsonl": [{"event": "session", "utc": "2026-01-01T00:00:00+00:00", "from_step": 0},
+                              *({"event": "evaluation", "utc": f"2026-01-01T00:{10 * k}:00+00:00", "step": k,
+                                 "last_metrics": {"val_loss": 2.0 - k / 2, "train_loss": 1.0, "token_accuracy": 0.5}} for k in (1, 2))],
         "run/native_parity.json": {"checkpoint": {"sha256": "c"}},
         "run/heldout_eval.json": {"results": results, "checkpoint": {"sha256": "c", "num_parameters": 1, "step": 2}, "selection_rules": {**rules, "source": "s"},
                                   "evaluated_at_utc": "d", "decoding": {}, "split": {}, "selection": {},
@@ -102,6 +105,15 @@ class CollectTests(unittest.TestCase):
         self.assertEqual(p["law_agrees"]["physics"]["both"], 4)
         self.assertEqual(d["sr_bench"]["recovered"]["model_selected"]["count"], 2)
 
+    def test_fields_noise_and_training_log(self):
+        d = self.collect()
+        known = d["results"][v3.KNOWN]
+        self.assertEqual({k: known["training_structures_ic"][k]["recovered"]["count"] for k in ("physics", "trajectories", "fields")}, {"physics": 2, "trajectories": 1, "fields": 1})
+        self.assertEqual({k: v["recovered"]["count"] for k, v in known["training_structures_ic"]["trajectories_by_noise"].items()}, {"0": 1, "0.01": 0})
+        self.assertEqual(d["pairs"][v3.KNOWN]["model_selected"]["training_structures_ic"]["recovered"]["fields"]["only_method"], 1)
+        log = d["training"]["log"]
+        self.assertEqual((log["sessions"], log["evaluations"], log["best_step"], log["best_validation_loss"], log["minutes"]), (1, 2, 2, 1.0, 20.0))
+
     def test_lists_keep_the_registered_answers_on_fields(self):
         d = self.collect()["post_hoc"]
         r = d["results"][v3.KNOWN][v3.PRIMARY]
@@ -146,7 +158,10 @@ class CollectTests(unittest.TestCase):
         def audit(files):
             files["audit.json"]["rows_sha256"] = "0"
 
-        for change, message in ((audit, "audit of the split"), (report, "report"), (rules, "other rules"), (other_rows, "other rows"), (missing, "not run on the records"),
+        def log(files):
+            files["run/metrics.jsonl"][1]["last_metrics"]["val_loss"] = 0.1
+
+        for change, message in ((log, "lowest validation loss"), (audit, "audit of the split"), (report, "report"), (rules, "other rules"), (other_rows, "other rows"), (missing, "not run on the records"),
                                 (checkpoint, "different checkpoints"), (baseline, "differ")):
             with self.subTest(change.__name__), self.assertRaisesRegex(ValueError, message):
                 self.collect(change)

@@ -37276,6 +37276,3475 @@
    ],
    "caveat": "Exploratory: ranges chosen after the test scores had been seen, few records at large distance, p values not adjusted. The distance is confounded with the structure: rare structures with three terms lie farthest from training.",
    "value": 0.0156
+  },
+  {
+   "id": "v3.training.best_validation_loss",
+   "statement": "Lowest validation loss of implicate_v3_physics_identifiable",
+   "file": "implicate_v3_physics.json",
+   "path": "training.log.best_validation_loss",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run; losses and token accuracy belong to the validation tier of this corpus and cannot be compared with those of other corpora.",
+   "value": 0.4419214087634767
+  },
+  {
+   "id": "v3.training.best_step",
+   "statement": "Step with the lowest validation loss, the scored checkpoint",
+   "file": "implicate_v3_physics.json",
+   "path": "training.log.best_step",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run; losses and token accuracy belong to the validation tier of this corpus and cannot be compared with those of other corpora. It is the last step, so the loss may not have reached its minimum.",
+   "value": 50000
+  },
+  {
+   "id": "v3.training.last_training_loss",
+   "statement": "Training loss at the last evaluation",
+   "file": "implicate_v3_physics.json",
+   "path": "training.log.last_training_loss",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run; losses and token accuracy belong to the validation tier of this corpus and cannot be compared with those of other corpora.",
+   "value": 0.41280612349510193
+  },
+  {
+   "id": "v3.training.token_accuracy",
+   "statement": "Next-token accuracy on validation records at the last evaluation",
+   "file": "implicate_v3_physics.json",
+   "path": "training.log.last_validation_token_accuracy",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run; losses and token accuracy belong to the validation tier of this corpus and cannot be compared with those of other corpora. Not a measure of recovered laws.",
+   "value": 0.8794679221921736
+  },
+  {
+   "id": "v3.training.evaluations",
+   "statement": "Evaluations in the log of the training",
+   "file": "implicate_v3_physics.json",
+   "path": "training.log.evaluations",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run; losses and token accuracy belong to the validation tier of this corpus and cannot be compared with those of other corpora.",
+   "value": 100
+  },
+  {
+   "id": "v3.training.sessions",
+   "statement": "Sessions of the training",
+   "file": "implicate_v3_physics.json",
+   "path": "training.log.sessions",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run; losses and token accuracy belong to the validation tier of this corpus and cannot be compared with those of other corpora.",
+   "value": 1
+  },
+  {
+   "id": "v3.training.minutes",
+   "statement": "Minutes from the start of the training to its last evaluation",
+   "file": "implicate_v3_physics.json",
+   "path": "training.log.minutes",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One run on a rented NVIDIA L4, evaluations included; data generation, selection and scoring not included.",
+   "value": 141.0
+  },
+  {
+   "id": "v3.split.records.train",
+   "statement": "Records in the training part",
+   "file": "implicate_v3_physics.json",
+   "path": "scoring.split.counts.train",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Counted by the trainer after removal of repeated targets; the split is a function of the target.",
+   "value": 335504
+  },
+  {
+   "id": "v3.split.records.validation",
+   "statement": "Records in the validation tier",
+   "file": "implicate_v3_physics.json",
+   "path": "scoring.split.counts.val",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Counted by the trainer after removal of repeated targets; the split is a function of the target.",
+   "value": 5976
+  },
+  {
+   "id": "v3.split.records.known",
+   "statement": "Records in the tier with unseen constants",
+   "file": "implicate_v3_physics.json",
+   "path": "scoring.split.counts.test_unseen_constants",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Counted by the trainer after removal of repeated targets; the split is a function of the target.",
+   "value": 5810
+  },
+  {
+   "id": "v3.split.records.new_structure",
+   "statement": "Records in the tier with unseen structures",
+   "file": "implicate_v3_physics.json",
+   "path": "scoring.split.counts.test_unseen_skeleton",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Counted by the trainer after removal of repeated targets; the split is a function of the target.",
+   "value": 60847
+  },
+  {
+   "id": "v3.split.records.new_family",
+   "statement": "Records in the tier with unseen families",
+   "file": "implicate_v3_physics.json",
+   "path": "scoring.split.counts.test_unseen_family",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Counted by the trainer after removal of repeated targets; the split is a function of the target.",
+   "value": 33912
+  },
+  {
+   "id": "v3.split.train_targets",
+   "statement": "Distinct targets in the training part",
+   "file": "implicate_v3_physics.json",
+   "path": "scoring.split.num_train_targets",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Counted by the trainer after removal of repeated targets; the split is a function of the target.",
+   "value": 283104
+  },
+  {
+   "id": "v3.training_structures.field",
+   "statement": "Field structures among the training records that the registered list uses",
+   "file": "implicate_v3_physics.json",
+   "path": "scoring.selection.baseline_training_structures.field",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Structures among 20,000 training records, which the registered list and combinations use.",
+   "value": 25
+  },
+  {
+   "id": "v3.training_structures.trajectory",
+   "statement": "Trajectory structures among the training records that the registered list uses",
+   "file": "implicate_v3_physics.json",
+   "path": "scoring.selection.baseline_training_structures.trajectory",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Structures among 20,000 training records, which the registered list and combinations use.",
+   "value": 13
+  },
+  {
+   "id": "v3.validation_records",
+   "statement": "Validation records on which the decoding rules were chosen",
+   "file": "implicate_v3_physics.json",
+   "path": "scoring.validation_records",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Used to choose rules; not a test score.",
+   "value": 1020
+  },
+  {
+   "id": "v3.parity.int8.max_abs_dlogit",
+   "statement": "Largest difference of a logit between the C++ runtime (INT8) and PyTorch on the trained weights",
+   "file": "implicate_v3_physics.json",
+   "path": "native_parity.int8.max_abs_dlogit",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "1000 prompts, one machine. The gate of 1e-3 is met in FP32 and missed in INT8.",
+   "value": 2.7022147178649902
+  },
+  {
+   "id": "v3.known.model.fields.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations: network, first hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.model.fields.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Not a discovery of structures: they occur in training. Quote it beside a closed list that also knows how often they occur there, v3.known.list_trajectory_prior.physics.recovered.",
+   "of": "results.test_unseen_constants.model.fields.recovered.n",
+   "value": 1591,
+   "total": 1629,
+   "ci95": [
+    0.968145,
+    0.982958
+   ]
+  },
+  {
+   "id": "v3.known.model.fields.law_agrees",
+   "statement": "Refitted law agrees with the true one (R^2 at least 0.999), whatever its structure, structures of the training part, unseen constants, field equations: network, first hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.model.fields.law_agrees.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Not a discovery of structures: they occur in training. Quote it beside a closed list that also knows how often they occur there, v3.known.list_trajectory_prior.physics.recovered.",
+   "of": "results.test_unseen_constants.model.fields.law_agrees.n",
+   "value": 1612,
+   "total": 1629,
+   "ci95": [
+    0.983351,
+    0.993474
+   ]
+  },
+  {
+   "id": "v3.known.model_recombined.fields.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations: best subset of the terms proposed by the network",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.model_recombined.fields.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Not a discovery of structures: they occur in training. Quote it beside a closed list that also knows how often they occur there, v3.known.list_trajectory_prior.physics.recovered.",
+   "of": "results.test_unseen_constants.model_recombined.fields.recovered.n",
+   "value": 1624,
+   "total": 1629,
+   "ci95": [
+    0.992835,
+    0.998688
+   ]
+  },
+  {
+   "id": "v3.known.model_recombined.fields.law_agrees",
+   "statement": "Refitted law agrees with the true one (R^2 at least 0.999), whatever its structure, structures of the training part, unseen constants, field equations: best subset of the terms proposed by the network",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.model_recombined.fields.law_agrees.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Not a discovery of structures: they occur in training. Quote it beside a closed list that also knows how often they occur there, v3.known.list_trajectory_prior.physics.recovered.",
+   "of": "results.test_unseen_constants.model_recombined.fields.law_agrees.n",
+   "value": 1625,
+   "total": 1629,
+   "ci95": [
+    0.993703,
+    0.999045
+   ]
+  },
+  {
+   "id": "v3.known.sparse_regression_ic.fields.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations: sparse regression over the fixed library",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.sparse_regression_ic.fields.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. No network.",
+   "of": "results.test_unseen_constants.sparse_regression_ic.fields.recovered.n",
+   "value": 1624,
+   "total": 1629,
+   "ci95": [
+    0.992835,
+    0.998688
+   ]
+  },
+  {
+   "id": "v3.known.sparse_regression_ic.fields.law_agrees",
+   "statement": "Refitted law agrees with the true one (R^2 at least 0.999), whatever its structure, structures of the training part, unseen constants, field equations: sparse regression over the fixed library",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.sparse_regression_ic.fields.law_agrees.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. No network.",
+   "of": "results.test_unseen_constants.sparse_regression_ic.fields.law_agrees.n",
+   "value": 1625,
+   "total": 1629,
+   "ci95": [
+    0.993703,
+    0.999045
+   ]
+  },
+  {
+   "id": "v3.known.training_terms_ic.fields.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations: registered combinations of training terms",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.training_terms_ic.fields.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. No network.",
+   "of": "results.test_unseen_constants.training_terms_ic.fields.recovered.n",
+   "value": 1624,
+   "total": 1629,
+   "ci95": [
+    0.992835,
+    0.998688
+   ]
+  },
+  {
+   "id": "v3.known.training_terms_ic.fields.law_agrees",
+   "statement": "Refitted law agrees with the true one (R^2 at least 0.999), whatever its structure, structures of the training part, unseen constants, field equations: registered combinations of training terms",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.training_terms_ic.fields.law_agrees.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. No network.",
+   "of": "results.test_unseen_constants.training_terms_ic.fields.law_agrees.n",
+   "value": 1625,
+   "total": 1629,
+   "ci95": [
+    0.993703,
+    0.999045
+   ]
+  },
+  {
+   "id": "v3.known.nearest_neighbour.fields.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations: nearest of 20,000 training records",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.nearest_neighbour.fields.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. No network.",
+   "of": "results.test_unseen_constants.nearest_neighbour.fields.recovered.n",
+   "value": 709,
+   "total": 1629,
+   "ci95": [
+    0.411341,
+    0.459437
+   ]
+  },
+  {
+   "id": "v3.known.nearest_neighbour.fields.law_agrees",
+   "statement": "Refitted law agrees with the true one (R^2 at least 0.999), whatever its structure, structures of the training part, unseen constants, field equations: nearest of 20,000 training records",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.nearest_neighbour.fields.law_agrees.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. No network.",
+   "of": "results.test_unseen_constants.nearest_neighbour.fields.law_agrees.n",
+   "value": 827,
+   "total": 1629,
+   "ci95": [
+    0.483406,
+    0.531904
+   ]
+  },
+  {
+   "id": "v3.known.terms_trajectory_prior.fields.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations: combinations of up to 3 training terms, trajectory fit and prior of the constants",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.results.test_unseen_constants.terms_trajectory_prior.fields.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7. The fit knows that the noise is independent and Gaussian, not its size.",
+   "of": "post_hoc.results.test_unseen_constants.terms_trajectory_prior.fields.recovered.n",
+   "value": 1624,
+   "total": 1629,
+   "ci95": [
+    0.992835,
+    0.998688
+   ]
+  },
+  {
+   "id": "v3.known.terms_trajectory_prior.fields.law_agrees",
+   "statement": "Refitted law agrees with the true one (R^2 at least 0.999), whatever its structure, structures of the training part, unseen constants, field equations: combinations of up to 3 training terms, trajectory fit and prior of the constants",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.results.test_unseen_constants.terms_trajectory_prior.fields.law_agrees.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7. The fit knows that the noise is independent and Gaussian, not its size.",
+   "of": "post_hoc.results.test_unseen_constants.terms_trajectory_prior.fields.law_agrees.n",
+   "value": 1625,
+   "total": 1629,
+   "ci95": [
+    0.993703,
+    0.999045
+   ]
+  },
+  {
+   "id": "v3.known.model_selected.fields.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations: network, selected hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.model_selected.fields.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Not a discovery of structures: they occur in training. Quote it beside a closed list that also knows how often they occur there, v3.known.list_trajectory_prior.physics.recovered.",
+   "of": "results.test_unseen_constants.model_selected.fields.recovered.n",
+   "value": 1620,
+   "total": 1629,
+   "ci95": [
+    0.989533,
+    0.997091
+   ]
+  },
+  {
+   "id": "v3.known.model_selected.fields.law_agrees",
+   "statement": "Refitted law agrees with the true one (R^2 at least 0.999), whatever its structure, structures of the training part, unseen constants, field equations: network, selected hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.model_selected.fields.law_agrees.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Not a discovery of structures: they occur in training. Quote it beside a closed list that also knows how often they occur there, v3.known.list_trajectory_prior.physics.recovered.",
+   "of": "results.test_unseen_constants.model_selected.fields.law_agrees.n",
+   "value": 1625,
+   "total": 1629,
+   "ci95": [
+    0.993703,
+    0.999045
+   ]
+  },
+  {
+   "id": "v3.known.training_structures_ic.fields.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations: registered closed list of training structures",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.training_structures_ic.fields.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. The list knows the structures but not how often they occur in training, which the network has seen; with that knowledge: v3.known.list_prior.physics.recovered.",
+   "of": "results.test_unseen_constants.training_structures_ic.fields.recovered.n",
+   "value": 1624,
+   "total": 1629,
+   "ci95": [
+    0.992835,
+    0.998688
+   ]
+  },
+  {
+   "id": "v3.known.training_structures_ic.fields.law_agrees",
+   "statement": "Refitted law agrees with the true one (R^2 at least 0.999), whatever its structure, structures of the training part, unseen constants, field equations: registered closed list of training structures",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.training_structures_ic.fields.law_agrees.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. The list knows the structures but not how often they occur in training, which the network has seen; with that knowledge: v3.known.list_prior.physics.recovered.",
+   "of": "results.test_unseen_constants.training_structures_ic.fields.law_agrees.n",
+   "value": 1625,
+   "total": 1629,
+   "ci95": [
+    0.993703,
+    0.999045
+   ]
+  },
+  {
+   "id": "v3.known.list_prior.fields.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations: closed list, energy regression, with the training distribution of structures and constants",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.results.test_unseen_constants.list_prior.fields.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7.",
+   "of": "post_hoc.results.test_unseen_constants.list_prior.fields.recovered.n",
+   "value": 1624,
+   "total": 1629,
+   "ci95": [
+    0.992835,
+    0.998688
+   ]
+  },
+  {
+   "id": "v3.known.list_prior.fields.law_agrees",
+   "statement": "Refitted law agrees with the true one (R^2 at least 0.999), whatever its structure, structures of the training part, unseen constants, field equations: closed list, energy regression, with the training distribution of structures and constants",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.results.test_unseen_constants.list_prior.fields.law_agrees.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7.",
+   "of": "post_hoc.results.test_unseen_constants.list_prior.fields.law_agrees.n",
+   "value": 1625,
+   "total": 1629,
+   "ci95": [
+    0.993703,
+    0.999045
+   ]
+  },
+  {
+   "id": "v3.known.list_trajectory.fields.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations: closed list, trajectory fit, without prior",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.results.test_unseen_constants.list_trajectory.fields.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7. The fit knows that the noise is independent and Gaussian, not its size.",
+   "of": "post_hoc.results.test_unseen_constants.list_trajectory.fields.recovered.n",
+   "value": 1624,
+   "total": 1629,
+   "ci95": [
+    0.992835,
+    0.998688
+   ]
+  },
+  {
+   "id": "v3.known.list_trajectory.fields.law_agrees",
+   "statement": "Refitted law agrees with the true one (R^2 at least 0.999), whatever its structure, structures of the training part, unseen constants, field equations: closed list, trajectory fit, without prior",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.results.test_unseen_constants.list_trajectory.fields.law_agrees.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7. The fit knows that the noise is independent and Gaussian, not its size.",
+   "of": "post_hoc.results.test_unseen_constants.list_trajectory.fields.law_agrees.n",
+   "value": 1625,
+   "total": 1629,
+   "ci95": [
+    0.993703,
+    0.999045
+   ]
+  },
+  {
+   "id": "v3.known.list_trajectory_prior.fields.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations: closed list, trajectory fit and prior (primary post hoc list)",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.results.test_unseen_constants.list_trajectory_prior.fields.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7. The fit knows that the noise is independent and Gaussian, not its size.",
+   "of": "post_hoc.results.test_unseen_constants.list_trajectory_prior.fields.recovered.n",
+   "value": 1624,
+   "total": 1629,
+   "ci95": [
+    0.992835,
+    0.998688
+   ]
+  },
+  {
+   "id": "v3.known.list_trajectory_prior.fields.law_agrees",
+   "statement": "Refitted law agrees with the true one (R^2 at least 0.999), whatever its structure, structures of the training part, unseen constants, field equations: closed list, trajectory fit and prior (primary post hoc list)",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.results.test_unseen_constants.list_trajectory_prior.fields.law_agrees.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7. The fit knows that the noise is independent and Gaussian, not its size.",
+   "of": "post_hoc.results.test_unseen_constants.list_trajectory_prior.fields.law_agrees.n",
+   "value": 1625,
+   "total": 1629,
+   "ci95": [
+    0.993703,
+    0.999045
+   ]
+  },
+  {
+   "id": "v3.known.true_structure_fit.fields.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations: true structure given, constants fitted",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.true_structure_fit.fields.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Upper reference that is given the true structure, not a competitor.",
+   "of": "results.test_unseen_constants.true_structure_fit.fields.recovered.n",
+   "value": 1626,
+   "total": 1629,
+   "ci95": [
+    0.994599,
+    0.999373
+   ]
+  },
+  {
+   "id": "v3.known.true_structure_fit.fields.law_agrees",
+   "statement": "Refitted law agrees with the true one (R^2 at least 0.999), whatever its structure, structures of the training part, unseen constants, field equations: true structure given, constants fitted",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.true_structure_fit.fields.law_agrees.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Upper reference that is given the true structure, not a competitor.",
+   "of": "results.test_unseen_constants.true_structure_fit.fields.law_agrees.n",
+   "value": 1626,
+   "total": 1629,
+   "ci95": [
+    0.994599,
+    0.999373
+   ]
+  },
+  {
+   "id": "v3.known.model_selected.trajectories_noise_0.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, trajectories at noise level 0: network, selected hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.model_selected.trajectories_by_noise.\"0\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Not a discovery of structures: they occur in training. Quote it beside a closed list that also knows how often they occur there, v3.known.list_trajectory_prior.physics.recovered.",
+   "of": "results.test_unseen_constants.model_selected.trajectories_by_noise.\"0\".recovered.n",
+   "value": 196,
+   "total": 198,
+   "ci95": [
+    0.963925,
+    0.997226
+   ]
+  },
+  {
+   "id": "v3.known.model_selected.trajectories_noise_0_005.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, trajectories at noise level 0.005: network, selected hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.model_selected.trajectories_by_noise.\"0.005\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Not a discovery of structures: they occur in training. Quote it beside a closed list that also knows how often they occur there, v3.known.list_trajectory_prior.physics.recovered.",
+   "of": "results.test_unseen_constants.model_selected.trajectories_by_noise.\"0.005\".recovered.n",
+   "value": 183,
+   "total": 191,
+   "ci95": [
+    0.91954,
+    0.978626
+   ]
+  },
+  {
+   "id": "v3.known.model_selected.trajectories_noise_0_01.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, trajectories at noise level 0.01: network, selected hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.model_selected.trajectories_by_noise.\"0.01\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Not a discovery of structures: they occur in training. Quote it beside a closed list that also knows how often they occur there, v3.known.list_trajectory_prior.physics.recovered.",
+   "of": "results.test_unseen_constants.model_selected.trajectories_by_noise.\"0.01\".recovered.n",
+   "value": 194,
+   "total": 212,
+   "ci95": [
+    0.869794,
+    0.94562
+   ]
+  },
+  {
+   "id": "v3.known.model_selected.trajectories_noise_0_03.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, trajectories at noise level 0.03: network, selected hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.model_selected.trajectories_by_noise.\"0.03\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Not a discovery of structures: they occur in training. Quote it beside a closed list that also knows how often they occur there, v3.known.list_trajectory_prior.physics.recovered.",
+   "of": "results.test_unseen_constants.model_selected.trajectories_by_noise.\"0.03\".recovered.n",
+   "value": 104,
+   "total": 210,
+   "ci95": [
+    0.428312,
+    0.562336
+   ]
+  },
+  {
+   "id": "v3.known.model_selected.fields_noise_0.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations at noise level 0: network, selected hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.model_selected.fields_by_noise.\"0\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Not a discovery of structures: they occur in training. Quote it beside a closed list that also knows how often they occur there, v3.known.list_trajectory_prior.physics.recovered.",
+   "of": "results.test_unseen_constants.model_selected.fields_by_noise.\"0\".recovered.n",
+   "value": 401,
+   "total": 403,
+   "ci95": [
+    0.982088,
+    0.998638
+   ]
+  },
+  {
+   "id": "v3.known.model_selected.fields_noise_0_005.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations at noise level 0.005: network, selected hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.model_selected.fields_by_noise.\"0.005\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Not a discovery of structures: they occur in training. Quote it beside a closed list that also knows how often they occur there, v3.known.list_trajectory_prior.physics.recovered.",
+   "of": "results.test_unseen_constants.model_selected.fields_by_noise.\"0.005\".recovered.n",
+   "value": 413,
+   "total": 414,
+   "ci95": [
+    0.986446,
+    0.999573
+   ]
+  },
+  {
+   "id": "v3.known.model_selected.fields_noise_0_01.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations at noise level 0.01: network, selected hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.model_selected.fields_by_noise.\"0.01\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Not a discovery of structures: they occur in training. Quote it beside a closed list that also knows how often they occur there, v3.known.list_trajectory_prior.physics.recovered.",
+   "of": "results.test_unseen_constants.model_selected.fields_by_noise.\"0.01\".recovered.n",
+   "value": 386,
+   "total": 388,
+   "ci95": [
+    0.981403,
+    0.998585
+   ]
+  },
+  {
+   "id": "v3.known.model_selected.fields_noise_0_03.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations at noise level 0.03: network, selected hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.model_selected.fields_by_noise.\"0.03\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Not a discovery of structures: they occur in training. Quote it beside a closed list that also knows how often they occur there, v3.known.list_trajectory_prior.physics.recovered.",
+   "of": "results.test_unseen_constants.model_selected.fields_by_noise.\"0.03\".recovered.n",
+   "value": 420,
+   "total": 424,
+   "ci95": [
+    0.975997,
+    0.996325
+   ]
+  },
+  {
+   "id": "v3.known.model_selected.composite_field.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, composite field equations: network, selected hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.model_selected.by_type.phys_composite_field.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Not a discovery of structures: they occur in training. Quote it beside a closed list that also knows how often they occur there, v3.known.list_trajectory_prior.physics.recovered.",
+   "of": "results.test_unseen_constants.model_selected.by_type.phys_composite_field.recovered.n",
+   "value": 193,
+   "total": 200,
+   "ci95": [
+    0.929529,
+    0.982944
+   ]
+  },
+  {
+   "id": "v3.known.training_structures_ic.trajectories_noise_0.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, trajectories at noise level 0: registered closed list of training structures",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.training_structures_ic.trajectories_by_noise.\"0\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. The list knows the structures but not how often they occur in training, which the network has seen; with that knowledge: v3.known.list_prior.physics.recovered.",
+   "of": "results.test_unseen_constants.training_structures_ic.trajectories_by_noise.\"0\".recovered.n",
+   "value": 198,
+   "total": 198,
+   "ci95": [
+    0.980968,
+    1.0
+   ]
+  },
+  {
+   "id": "v3.known.training_structures_ic.trajectories_noise_0_005.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, trajectories at noise level 0.005: registered closed list of training structures",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.training_structures_ic.trajectories_by_noise.\"0.005\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. The list knows the structures but not how often they occur in training, which the network has seen; with that knowledge: v3.known.list_prior.physics.recovered.",
+   "of": "results.test_unseen_constants.training_structures_ic.trajectories_by_noise.\"0.005\".recovered.n",
+   "value": 129,
+   "total": 191,
+   "ci95": [
+    0.606098,
+    0.737771
+   ]
+  },
+  {
+   "id": "v3.known.training_structures_ic.trajectories_noise_0_01.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, trajectories at noise level 0.01: registered closed list of training structures",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.training_structures_ic.trajectories_by_noise.\"0.01\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. The list knows the structures but not how often they occur in training, which the network has seen; with that knowledge: v3.known.list_prior.physics.recovered.",
+   "of": "results.test_unseen_constants.training_structures_ic.trajectories_by_noise.\"0.01\".recovered.n",
+   "value": 138,
+   "total": 212,
+   "ci95": [
+    0.584609,
+    0.711905
+   ]
+  },
+  {
+   "id": "v3.known.training_structures_ic.trajectories_noise_0_03.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, trajectories at noise level 0.03: registered closed list of training structures",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.training_structures_ic.trajectories_by_noise.\"0.03\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. The list knows the structures but not how often they occur in training, which the network has seen; with that knowledge: v3.known.list_prior.physics.recovered.",
+   "of": "results.test_unseen_constants.training_structures_ic.trajectories_by_noise.\"0.03\".recovered.n",
+   "value": 77,
+   "total": 210,
+   "ci95": [
+    0.304429,
+    0.433695
+   ]
+  },
+  {
+   "id": "v3.known.training_structures_ic.fields_noise_0.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations at noise level 0: registered closed list of training structures",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.training_structures_ic.fields_by_noise.\"0\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. The list knows the structures but not how often they occur in training, which the network has seen; with that knowledge: v3.known.list_prior.physics.recovered.",
+   "of": "results.test_unseen_constants.training_structures_ic.fields_by_noise.\"0\".recovered.n",
+   "value": 402,
+   "total": 403,
+   "ci95": [
+    0.98608,
+    0.999562
+   ]
+  },
+  {
+   "id": "v3.known.training_structures_ic.fields_noise_0_005.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations at noise level 0.005: registered closed list of training structures",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.training_structures_ic.fields_by_noise.\"0.005\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. The list knows the structures but not how often they occur in training, which the network has seen; with that knowledge: v3.known.list_prior.physics.recovered.",
+   "of": "results.test_unseen_constants.training_structures_ic.fields_by_noise.\"0.005\".recovered.n",
+   "value": 414,
+   "total": 414,
+   "ci95": [
+    0.990806,
+    1.0
+   ]
+  },
+  {
+   "id": "v3.known.training_structures_ic.fields_noise_0_01.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations at noise level 0.01: registered closed list of training structures",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.training_structures_ic.fields_by_noise.\"0.01\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. The list knows the structures but not how often they occur in training, which the network has seen; with that knowledge: v3.known.list_prior.physics.recovered.",
+   "of": "results.test_unseen_constants.training_structures_ic.fields_by_noise.\"0.01\".recovered.n",
+   "value": 388,
+   "total": 388,
+   "ci95": [
+    0.990196,
+    1.0
+   ]
+  },
+  {
+   "id": "v3.known.training_structures_ic.fields_noise_0_03.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations at noise level 0.03: registered closed list of training structures",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.training_structures_ic.fields_by_noise.\"0.03\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. The list knows the structures but not how often they occur in training, which the network has seen; with that knowledge: v3.known.list_prior.physics.recovered.",
+   "of": "results.test_unseen_constants.training_structures_ic.fields_by_noise.\"0.03\".recovered.n",
+   "value": 420,
+   "total": 424,
+   "ci95": [
+    0.975997,
+    0.996325
+   ]
+  },
+  {
+   "id": "v3.known.training_structures_ic.composite_field.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, composite field equations: registered closed list of training structures",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.training_structures_ic.by_type.phys_composite_field.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. The list knows the structures but not how often they occur in training, which the network has seen; with that knowledge: v3.known.list_prior.physics.recovered.",
+   "of": "results.test_unseen_constants.training_structures_ic.by_type.phys_composite_field.recovered.n",
+   "value": 199,
+   "total": 200,
+   "ci95": [
+    0.972226,
+    0.999117
+   ]
+  },
+  {
+   "id": "v3.known.list_prior.trajectories_noise_0.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, trajectories at noise level 0: closed list, energy regression, with the training distribution of structures and constants",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.results.test_unseen_constants.list_prior.trajectories_by_noise.\"0\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7.",
+   "of": "post_hoc.results.test_unseen_constants.list_prior.trajectories_by_noise.\"0\".recovered.n",
+   "value": 198,
+   "total": 198,
+   "ci95": [
+    0.980968,
+    1.0
+   ]
+  },
+  {
+   "id": "v3.known.list_prior.trajectories_noise_0_005.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, trajectories at noise level 0.005: closed list, energy regression, with the training distribution of structures and constants",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.results.test_unseen_constants.list_prior.trajectories_by_noise.\"0.005\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7.",
+   "of": "post_hoc.results.test_unseen_constants.list_prior.trajectories_by_noise.\"0.005\".recovered.n",
+   "value": 182,
+   "total": 191,
+   "ci95": [
+    0.912887,
+    0.975015
+   ]
+  },
+  {
+   "id": "v3.known.list_prior.trajectories_noise_0_01.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, trajectories at noise level 0.01: closed list, energy regression, with the training distribution of structures and constants",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.results.test_unseen_constants.list_prior.trajectories_by_noise.\"0.01\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7.",
+   "of": "post_hoc.results.test_unseen_constants.list_prior.trajectories_by_noise.\"0.01\".recovered.n",
+   "value": 194,
+   "total": 212,
+   "ci95": [
+    0.869794,
+    0.94562
+   ]
+  },
+  {
+   "id": "v3.known.list_prior.trajectories_noise_0_03.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, trajectories at noise level 0.03: closed list, energy regression, with the training distribution of structures and constants",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.results.test_unseen_constants.list_prior.trajectories_by_noise.\"0.03\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7.",
+   "of": "post_hoc.results.test_unseen_constants.list_prior.trajectories_by_noise.\"0.03\".recovered.n",
+   "value": 102,
+   "total": 210,
+   "ci95": [
+    0.418983,
+    0.552959
+   ]
+  },
+  {
+   "id": "v3.known.list_prior.fields_noise_0.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations at noise level 0: closed list, energy regression, with the training distribution of structures and constants",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.results.test_unseen_constants.list_prior.fields_by_noise.\"0\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7.",
+   "of": "post_hoc.results.test_unseen_constants.list_prior.fields_by_noise.\"0\".recovered.n",
+   "value": 402,
+   "total": 403,
+   "ci95": [
+    0.98608,
+    0.999562
+   ]
+  },
+  {
+   "id": "v3.known.list_prior.fields_noise_0_005.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations at noise level 0.005: closed list, energy regression, with the training distribution of structures and constants",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.results.test_unseen_constants.list_prior.fields_by_noise.\"0.005\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7.",
+   "of": "post_hoc.results.test_unseen_constants.list_prior.fields_by_noise.\"0.005\".recovered.n",
+   "value": 414,
+   "total": 414,
+   "ci95": [
+    0.990806,
+    1.0
+   ]
+  },
+  {
+   "id": "v3.known.list_prior.fields_noise_0_01.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations at noise level 0.01: closed list, energy regression, with the training distribution of structures and constants",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.results.test_unseen_constants.list_prior.fields_by_noise.\"0.01\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7.",
+   "of": "post_hoc.results.test_unseen_constants.list_prior.fields_by_noise.\"0.01\".recovered.n",
+   "value": 388,
+   "total": 388,
+   "ci95": [
+    0.990196,
+    1.0
+   ]
+  },
+  {
+   "id": "v3.known.list_prior.fields_noise_0_03.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations at noise level 0.03: closed list, energy regression, with the training distribution of structures and constants",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.results.test_unseen_constants.list_prior.fields_by_noise.\"0.03\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7.",
+   "of": "post_hoc.results.test_unseen_constants.list_prior.fields_by_noise.\"0.03\".recovered.n",
+   "value": 420,
+   "total": 424,
+   "ci95": [
+    0.975997,
+    0.996325
+   ]
+  },
+  {
+   "id": "v3.known.list_prior.composite_field.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, composite field equations: closed list, energy regression, with the training distribution of structures and constants",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.results.test_unseen_constants.list_prior.by_type.phys_composite_field.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7.",
+   "of": "post_hoc.results.test_unseen_constants.list_prior.by_type.phys_composite_field.recovered.n",
+   "value": 199,
+   "total": 200,
+   "ci95": [
+    0.972226,
+    0.999117
+   ]
+  },
+  {
+   "id": "v3.known.list_trajectory.trajectories_noise_0.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, trajectories at noise level 0: closed list, trajectory fit, without prior",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.results.test_unseen_constants.list_trajectory.trajectories_by_noise.\"0\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7. The fit knows that the noise is independent and Gaussian, not its size.",
+   "of": "post_hoc.results.test_unseen_constants.list_trajectory.trajectories_by_noise.\"0\".recovered.n",
+   "value": 198,
+   "total": 198,
+   "ci95": [
+    0.980968,
+    1.0
+   ]
+  },
+  {
+   "id": "v3.known.list_trajectory.trajectories_noise_0_005.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, trajectories at noise level 0.005: closed list, trajectory fit, without prior",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.results.test_unseen_constants.list_trajectory.trajectories_by_noise.\"0.005\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7. The fit knows that the noise is independent and Gaussian, not its size.",
+   "of": "post_hoc.results.test_unseen_constants.list_trajectory.trajectories_by_noise.\"0.005\".recovered.n",
+   "value": 145,
+   "total": 191,
+   "ci95": [
+    0.693796,
+    0.814309
+   ]
+  },
+  {
+   "id": "v3.known.list_trajectory.trajectories_noise_0_01.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, trajectories at noise level 0.01: closed list, trajectory fit, without prior",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.results.test_unseen_constants.list_trajectory.trajectories_by_noise.\"0.01\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7. The fit knows that the noise is independent and Gaussian, not its size.",
+   "of": "post_hoc.results.test_unseen_constants.list_trajectory.trajectories_by_noise.\"0.01\".recovered.n",
+   "value": 144,
+   "total": 212,
+   "ci95": [
+    0.613703,
+    0.738407
+   ]
+  },
+  {
+   "id": "v3.known.list_trajectory.trajectories_noise_0_03.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, trajectories at noise level 0.03: closed list, trajectory fit, without prior",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.results.test_unseen_constants.list_trajectory.trajectories_by_noise.\"0.03\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7. The fit knows that the noise is independent and Gaussian, not its size.",
+   "of": "post_hoc.results.test_unseen_constants.list_trajectory.trajectories_by_noise.\"0.03\".recovered.n",
+   "value": 85,
+   "total": 210,
+   "ci95": [
+    0.340662,
+    0.472283
+   ]
+  },
+  {
+   "id": "v3.known.list_trajectory.fields_noise_0.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations at noise level 0: closed list, trajectory fit, without prior",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.results.test_unseen_constants.list_trajectory.fields_by_noise.\"0\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7. The fit knows that the noise is independent and Gaussian, not its size.",
+   "of": "post_hoc.results.test_unseen_constants.list_trajectory.fields_by_noise.\"0\".recovered.n",
+   "value": 402,
+   "total": 403,
+   "ci95": [
+    0.98608,
+    0.999562
+   ]
+  },
+  {
+   "id": "v3.known.list_trajectory.fields_noise_0_005.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations at noise level 0.005: closed list, trajectory fit, without prior",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.results.test_unseen_constants.list_trajectory.fields_by_noise.\"0.005\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7. The fit knows that the noise is independent and Gaussian, not its size.",
+   "of": "post_hoc.results.test_unseen_constants.list_trajectory.fields_by_noise.\"0.005\".recovered.n",
+   "value": 414,
+   "total": 414,
+   "ci95": [
+    0.990806,
+    1.0
+   ]
+  },
+  {
+   "id": "v3.known.list_trajectory.fields_noise_0_01.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations at noise level 0.01: closed list, trajectory fit, without prior",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.results.test_unseen_constants.list_trajectory.fields_by_noise.\"0.01\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7. The fit knows that the noise is independent and Gaussian, not its size.",
+   "of": "post_hoc.results.test_unseen_constants.list_trajectory.fields_by_noise.\"0.01\".recovered.n",
+   "value": 388,
+   "total": 388,
+   "ci95": [
+    0.990196,
+    1.0
+   ]
+  },
+  {
+   "id": "v3.known.list_trajectory.fields_noise_0_03.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations at noise level 0.03: closed list, trajectory fit, without prior",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.results.test_unseen_constants.list_trajectory.fields_by_noise.\"0.03\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7. The fit knows that the noise is independent and Gaussian, not its size.",
+   "of": "post_hoc.results.test_unseen_constants.list_trajectory.fields_by_noise.\"0.03\".recovered.n",
+   "value": 420,
+   "total": 424,
+   "ci95": [
+    0.975997,
+    0.996325
+   ]
+  },
+  {
+   "id": "v3.known.list_trajectory.composite_field.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, composite field equations: closed list, trajectory fit, without prior",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.results.test_unseen_constants.list_trajectory.by_type.phys_composite_field.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7. The fit knows that the noise is independent and Gaussian, not its size.",
+   "of": "post_hoc.results.test_unseen_constants.list_trajectory.by_type.phys_composite_field.recovered.n",
+   "value": 199,
+   "total": 200,
+   "ci95": [
+    0.972226,
+    0.999117
+   ]
+  },
+  {
+   "id": "v3.known.list_trajectory_prior.trajectories_noise_0.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, trajectories at noise level 0: closed list, trajectory fit and prior (primary post hoc list)",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.results.test_unseen_constants.list_trajectory_prior.trajectories_by_noise.\"0\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7. The fit knows that the noise is independent and Gaussian, not its size.",
+   "of": "post_hoc.results.test_unseen_constants.list_trajectory_prior.trajectories_by_noise.\"0\".recovered.n",
+   "value": 198,
+   "total": 198,
+   "ci95": [
+    0.980968,
+    1.0
+   ]
+  },
+  {
+   "id": "v3.known.list_trajectory_prior.trajectories_noise_0_005.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, trajectories at noise level 0.005: closed list, trajectory fit and prior (primary post hoc list)",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.results.test_unseen_constants.list_trajectory_prior.trajectories_by_noise.\"0.005\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7. The fit knows that the noise is independent and Gaussian, not its size.",
+   "of": "post_hoc.results.test_unseen_constants.list_trajectory_prior.trajectories_by_noise.\"0.005\".recovered.n",
+   "value": 187,
+   "total": 191,
+   "ci95": [
+    0.947399,
+    0.991826
+   ]
+  },
+  {
+   "id": "v3.known.list_trajectory_prior.trajectories_noise_0_01.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, trajectories at noise level 0.01: closed list, trajectory fit and prior (primary post hoc list)",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.results.test_unseen_constants.list_trajectory_prior.trajectories_by_noise.\"0.01\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7. The fit knows that the noise is independent and Gaussian, not its size.",
+   "of": "post_hoc.results.test_unseen_constants.list_trajectory_prior.trajectories_by_noise.\"0.01\".recovered.n",
+   "value": 195,
+   "total": 212,
+   "ci95": [
+    0.875346,
+    0.949334
+   ]
+  },
+  {
+   "id": "v3.known.list_trajectory_prior.trajectories_noise_0_03.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, trajectories at noise level 0.03: closed list, trajectory fit and prior (primary post hoc list)",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.results.test_unseen_constants.list_trajectory_prior.trajectories_by_noise.\"0.03\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7. The fit knows that the noise is independent and Gaussian, not its size.",
+   "of": "post_hoc.results.test_unseen_constants.list_trajectory_prior.trajectories_by_noise.\"0.03\".recovered.n",
+   "value": 107,
+   "total": 210,
+   "ci95": [
+    0.44235,
+    0.576356
+   ]
+  },
+  {
+   "id": "v3.known.list_trajectory_prior.fields_noise_0.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations at noise level 0: closed list, trajectory fit and prior (primary post hoc list)",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.results.test_unseen_constants.list_trajectory_prior.fields_by_noise.\"0\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7. The fit knows that the noise is independent and Gaussian, not its size.",
+   "of": "post_hoc.results.test_unseen_constants.list_trajectory_prior.fields_by_noise.\"0\".recovered.n",
+   "value": 402,
+   "total": 403,
+   "ci95": [
+    0.98608,
+    0.999562
+   ]
+  },
+  {
+   "id": "v3.known.list_trajectory_prior.fields_noise_0_005.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations at noise level 0.005: closed list, trajectory fit and prior (primary post hoc list)",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.results.test_unseen_constants.list_trajectory_prior.fields_by_noise.\"0.005\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7. The fit knows that the noise is independent and Gaussian, not its size.",
+   "of": "post_hoc.results.test_unseen_constants.list_trajectory_prior.fields_by_noise.\"0.005\".recovered.n",
+   "value": 414,
+   "total": 414,
+   "ci95": [
+    0.990806,
+    1.0
+   ]
+  },
+  {
+   "id": "v3.known.list_trajectory_prior.fields_noise_0_01.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations at noise level 0.01: closed list, trajectory fit and prior (primary post hoc list)",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.results.test_unseen_constants.list_trajectory_prior.fields_by_noise.\"0.01\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7. The fit knows that the noise is independent and Gaussian, not its size.",
+   "of": "post_hoc.results.test_unseen_constants.list_trajectory_prior.fields_by_noise.\"0.01\".recovered.n",
+   "value": 388,
+   "total": 388,
+   "ci95": [
+    0.990196,
+    1.0
+   ]
+  },
+  {
+   "id": "v3.known.list_trajectory_prior.fields_noise_0_03.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations at noise level 0.03: closed list, trajectory fit and prior (primary post hoc list)",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.results.test_unseen_constants.list_trajectory_prior.fields_by_noise.\"0.03\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7. The fit knows that the noise is independent and Gaussian, not its size.",
+   "of": "post_hoc.results.test_unseen_constants.list_trajectory_prior.fields_by_noise.\"0.03\".recovered.n",
+   "value": 420,
+   "total": 424,
+   "ci95": [
+    0.975997,
+    0.996325
+   ]
+  },
+  {
+   "id": "v3.known.list_trajectory_prior.composite_field.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, composite field equations: closed list, trajectory fit and prior (primary post hoc list)",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.results.test_unseen_constants.list_trajectory_prior.by_type.phys_composite_field.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7. The fit knows that the noise is independent and Gaussian, not its size.",
+   "of": "post_hoc.results.test_unseen_constants.list_trajectory_prior.by_type.phys_composite_field.recovered.n",
+   "value": 199,
+   "total": 200,
+   "ci95": [
+    0.972226,
+    0.999117
+   ]
+  },
+  {
+   "id": "v3.known.true_structure_fit.trajectories_noise_0.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, trajectories at noise level 0: true structure given, constants fitted",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.true_structure_fit.trajectories_by_noise.\"0\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Upper reference that is given the true structure, not a competitor.",
+   "of": "results.test_unseen_constants.true_structure_fit.trajectories_by_noise.\"0\".recovered.n",
+   "value": 198,
+   "total": 198,
+   "ci95": [
+    0.980968,
+    1.0
+   ]
+  },
+  {
+   "id": "v3.known.true_structure_fit.trajectories_noise_0_005.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, trajectories at noise level 0.005: true structure given, constants fitted",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.true_structure_fit.trajectories_by_noise.\"0.005\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Upper reference that is given the true structure, not a competitor.",
+   "of": "results.test_unseen_constants.true_structure_fit.trajectories_by_noise.\"0.005\".recovered.n",
+   "value": 191,
+   "total": 191,
+   "ci95": [
+    0.980284,
+    1.0
+   ]
+  },
+  {
+   "id": "v3.known.true_structure_fit.trajectories_noise_0_01.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, trajectories at noise level 0.01: true structure given, constants fitted",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.true_structure_fit.trajectories_by_noise.\"0.01\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Upper reference that is given the true structure, not a competitor.",
+   "of": "results.test_unseen_constants.true_structure_fit.trajectories_by_noise.\"0.01\".recovered.n",
+   "value": 209,
+   "total": 212,
+   "ci95": [
+    0.959228,
+    0.995176
+   ]
+  },
+  {
+   "id": "v3.known.true_structure_fit.trajectories_noise_0_03.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, trajectories at noise level 0.03: true structure given, constants fitted",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.true_structure_fit.trajectories_by_noise.\"0.03\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Upper reference that is given the true structure, not a competitor.",
+   "of": "results.test_unseen_constants.true_structure_fit.trajectories_by_noise.\"0.03\".recovered.n",
+   "value": 111,
+   "total": 210,
+   "ci95": [
+    0.461151,
+    0.594966
+   ]
+  },
+  {
+   "id": "v3.known.true_structure_fit.fields_noise_0.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations at noise level 0: true structure given, constants fitted",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.true_structure_fit.fields_by_noise.\"0\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Upper reference that is given the true structure, not a competitor.",
+   "of": "results.test_unseen_constants.true_structure_fit.fields_by_noise.\"0\".recovered.n",
+   "value": 403,
+   "total": 403,
+   "ci95": [
+    0.990558,
+    1.0
+   ]
+  },
+  {
+   "id": "v3.known.true_structure_fit.fields_noise_0_005.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations at noise level 0.005: true structure given, constants fitted",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.true_structure_fit.fields_by_noise.\"0.005\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Upper reference that is given the true structure, not a competitor.",
+   "of": "results.test_unseen_constants.true_structure_fit.fields_by_noise.\"0.005\".recovered.n",
+   "value": 414,
+   "total": 414,
+   "ci95": [
+    0.990806,
+    1.0
+   ]
+  },
+  {
+   "id": "v3.known.true_structure_fit.fields_noise_0_01.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations at noise level 0.01: true structure given, constants fitted",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.true_structure_fit.fields_by_noise.\"0.01\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Upper reference that is given the true structure, not a competitor.",
+   "of": "results.test_unseen_constants.true_structure_fit.fields_by_noise.\"0.01\".recovered.n",
+   "value": 388,
+   "total": 388,
+   "ci95": [
+    0.990196,
+    1.0
+   ]
+  },
+  {
+   "id": "v3.known.true_structure_fit.fields_noise_0_03.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations at noise level 0.03: true structure given, constants fitted",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.true_structure_fit.fields_by_noise.\"0.03\".recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Upper reference that is given the true structure, not a competitor.",
+   "of": "results.test_unseen_constants.true_structure_fit.fields_by_noise.\"0.03\".recovered.n",
+   "value": 421,
+   "total": 424,
+   "ci95": [
+    0.979407,
+    0.997591
+   ]
+  },
+  {
+   "id": "v3.known.true_structure_fit.composite_field.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, composite field equations: true structure given, constants fitted",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.true_structure_fit.by_type.phys_composite_field.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Upper reference that is given the true structure, not a competitor.",
+   "of": "results.test_unseen_constants.true_structure_fit.by_type.phys_composite_field.recovered.n",
+   "value": 199,
+   "total": 200,
+   "ci95": [
+    0.972226,
+    0.999117
+   ]
+  },
+  {
+   "id": "v3.known.model.physics.exact",
+   "statement": "Exact answers, constants included, before refitting, structures of the training part, unseen constants, physics records: network, first hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.model.physics.exact.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Not a discovery of structures: they occur in training. Quote it beside a closed list that also knows how often they occur there, v3.known.list_trajectory_prior.physics.recovered. Constants carry noise: even with the true structure given few answers are exact at 1 % noise, v3.known.true_structure_fit.noise_0_01.exact.",
+   "of": "results.test_unseen_constants.model.physics.exact.n",
+   "value": 2,
+   "total": 2440,
+   "ci95": [
+    0.000225,
+    0.002984
+   ]
+  },
+  {
+   "id": "v3.known.model.noise_0_01.exact",
+   "statement": "Exact answers, constants included, before refitting, structures of the training part, unseen constants, physics records at noise level 0.01: network, first hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.model.by_noise.\"0.01\".exact.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Not a discovery of structures: they occur in training. Quote it beside a closed list that also knows how often they occur there, v3.known.list_trajectory_prior.physics.recovered. Constants carry noise: even with the true structure given few answers are exact at 1 % noise, v3.known.true_structure_fit.noise_0_01.exact.",
+   "of": "results.test_unseen_constants.model.by_noise.\"0.01\".exact.n",
+   "value": 0,
+   "total": 600,
+   "ci95": [
+    0.0,
+    0.006362
+   ]
+  },
+  {
+   "id": "v3.known.model.trajectories_noise_0_01.exact",
+   "statement": "Exact answers, constants included, before refitting, structures of the training part, unseen constants, trajectories at noise level 0.01: network, first hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.model.trajectories_by_noise.\"0.01\".exact.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Not a discovery of structures: they occur in training. Quote it beside a closed list that also knows how often they occur there, v3.known.list_trajectory_prior.physics.recovered. Constants carry noise: even with the true structure given few answers are exact at 1 % noise, v3.known.true_structure_fit.noise_0_01.exact.",
+   "of": "results.test_unseen_constants.model.trajectories_by_noise.\"0.01\".exact.n",
+   "value": 0,
+   "total": 212,
+   "ci95": [
+    0.0,
+    0.017798
+   ]
+  },
+  {
+   "id": "v3.known.model.fields_noise_0_01.exact",
+   "statement": "Exact answers, constants included, before refitting, structures of the training part, unseen constants, field equations at noise level 0.01: network, first hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.model.fields_by_noise.\"0.01\".exact.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Not a discovery of structures: they occur in training. Quote it beside a closed list that also knows how often they occur there, v3.known.list_trajectory_prior.physics.recovered. Constants carry noise: even with the true structure given few answers are exact at 1 % noise, v3.known.true_structure_fit.noise_0_01.exact.",
+   "of": "results.test_unseen_constants.model.fields_by_noise.\"0.01\".exact.n",
+   "value": 0,
+   "total": 388,
+   "ci95": [
+    0.0,
+    0.009804
+   ]
+  },
+  {
+   "id": "v3.known.model_selected.physics.exact",
+   "statement": "Exact answers, constants included, before refitting, structures of the training part, unseen constants, physics records: network, selected hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.model_selected.physics.exact.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Not a discovery of structures: they occur in training. Quote it beside a closed list that also knows how often they occur there, v3.known.list_trajectory_prior.physics.recovered. Constants carry noise: even with the true structure given few answers are exact at 1 % noise, v3.known.true_structure_fit.noise_0_01.exact.",
+   "of": "results.test_unseen_constants.model_selected.physics.exact.n",
+   "value": 2,
+   "total": 2440,
+   "ci95": [
+    0.000225,
+    0.002984
+   ]
+  },
+  {
+   "id": "v3.known.model_selected.noise_0_01.exact",
+   "statement": "Exact answers, constants included, before refitting, structures of the training part, unseen constants, physics records at noise level 0.01: network, selected hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.model_selected.by_noise.\"0.01\".exact.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Not a discovery of structures: they occur in training. Quote it beside a closed list that also knows how often they occur there, v3.known.list_trajectory_prior.physics.recovered. Constants carry noise: even with the true structure given few answers are exact at 1 % noise, v3.known.true_structure_fit.noise_0_01.exact.",
+   "of": "results.test_unseen_constants.model_selected.by_noise.\"0.01\".exact.n",
+   "value": 0,
+   "total": 600,
+   "ci95": [
+    0.0,
+    0.006362
+   ]
+  },
+  {
+   "id": "v3.known.model_selected.trajectories_noise_0_01.exact",
+   "statement": "Exact answers, constants included, before refitting, structures of the training part, unseen constants, trajectories at noise level 0.01: network, selected hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.model_selected.trajectories_by_noise.\"0.01\".exact.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Not a discovery of structures: they occur in training. Quote it beside a closed list that also knows how often they occur there, v3.known.list_trajectory_prior.physics.recovered. Constants carry noise: even with the true structure given few answers are exact at 1 % noise, v3.known.true_structure_fit.noise_0_01.exact.",
+   "of": "results.test_unseen_constants.model_selected.trajectories_by_noise.\"0.01\".exact.n",
+   "value": 0,
+   "total": 212,
+   "ci95": [
+    0.0,
+    0.017798
+   ]
+  },
+  {
+   "id": "v3.known.model_selected.fields_noise_0_01.exact",
+   "statement": "Exact answers, constants included, before refitting, structures of the training part, unseen constants, field equations at noise level 0.01: network, selected hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.model_selected.fields_by_noise.\"0.01\".exact.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Not a discovery of structures: they occur in training. Quote it beside a closed list that also knows how often they occur there, v3.known.list_trajectory_prior.physics.recovered. Constants carry noise: even with the true structure given few answers are exact at 1 % noise, v3.known.true_structure_fit.noise_0_01.exact.",
+   "of": "results.test_unseen_constants.model_selected.fields_by_noise.\"0.01\".exact.n",
+   "value": 0,
+   "total": 388,
+   "ci95": [
+    0.0,
+    0.009804
+   ]
+  },
+  {
+   "id": "v3.known.training_structures_ic.physics.exact",
+   "statement": "Exact answers, constants included, before refitting, structures of the training part, unseen constants, physics records: registered closed list of training structures",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.training_structures_ic.physics.exact.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. The list knows the structures but not how often they occur in training, which the network has seen; with that knowledge: v3.known.list_prior.physics.recovered. Constants carry noise: even with the true structure given few answers are exact at 1 % noise, v3.known.true_structure_fit.noise_0_01.exact.",
+   "of": "results.test_unseen_constants.training_structures_ic.physics.exact.n",
+   "value": 253,
+   "total": 2440,
+   "ci95": [
+    0.092209,
+    0.116414
+   ]
+  },
+  {
+   "id": "v3.known.training_structures_ic.noise_0_01.exact",
+   "statement": "Exact answers, constants included, before refitting, structures of the training part, unseen constants, physics records at noise level 0.01: registered closed list of training structures",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.training_structures_ic.by_noise.\"0.01\".exact.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. The list knows the structures but not how often they occur in training, which the network has seen; with that knowledge: v3.known.list_prior.physics.recovered. Constants carry noise: even with the true structure given few answers are exact at 1 % noise, v3.known.true_structure_fit.noise_0_01.exact.",
+   "of": "results.test_unseen_constants.training_structures_ic.by_noise.\"0.01\".exact.n",
+   "value": 14,
+   "total": 600,
+   "ci95": [
+    0.013949,
+    0.038782
+   ]
+  },
+  {
+   "id": "v3.known.training_structures_ic.trajectories_noise_0_01.exact",
+   "statement": "Exact answers, constants included, before refitting, structures of the training part, unseen constants, trajectories at noise level 0.01: registered closed list of training structures",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.training_structures_ic.trajectories_by_noise.\"0.01\".exact.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. The list knows the structures but not how often they occur in training, which the network has seen; with that knowledge: v3.known.list_prior.physics.recovered. Constants carry noise: even with the true structure given few answers are exact at 1 % noise, v3.known.true_structure_fit.noise_0_01.exact.",
+   "of": "results.test_unseen_constants.training_structures_ic.trajectories_by_noise.\"0.01\".exact.n",
+   "value": 3,
+   "total": 212,
+   "ci95": [
+    0.004824,
+    0.040772
+   ]
+  },
+  {
+   "id": "v3.known.training_structures_ic.fields_noise_0_01.exact",
+   "statement": "Exact answers, constants included, before refitting, structures of the training part, unseen constants, field equations at noise level 0.01: registered closed list of training structures",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.training_structures_ic.fields_by_noise.\"0.01\".exact.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. The list knows the structures but not how often they occur in training, which the network has seen; with that knowledge: v3.known.list_prior.physics.recovered. Constants carry noise: even with the true structure given few answers are exact at 1 % noise, v3.known.true_structure_fit.noise_0_01.exact.",
+   "of": "results.test_unseen_constants.training_structures_ic.fields_by_noise.\"0.01\".exact.n",
+   "value": 11,
+   "total": 388,
+   "ci95": [
+    0.015903,
+    0.050046
+   ]
+  },
+  {
+   "id": "v3.known.true_structure_fit.physics.exact",
+   "statement": "Exact answers, constants included, before refitting, structures of the training part, unseen constants, physics records: true structure given, constants fitted",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.true_structure_fit.physics.exact.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Upper reference that is given the true structure, not a competitor. Constants carry noise: even with the true structure given few answers are exact at 1 % noise, v3.known.true_structure_fit.noise_0_01.exact.",
+   "of": "results.test_unseen_constants.true_structure_fit.physics.exact.n",
+   "value": 253,
+   "total": 2440,
+   "ci95": [
+    0.092209,
+    0.116414
+   ]
+  },
+  {
+   "id": "v3.known.true_structure_fit.noise_0_01.exact",
+   "statement": "Exact answers, constants included, before refitting, structures of the training part, unseen constants, physics records at noise level 0.01: true structure given, constants fitted",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.true_structure_fit.by_noise.\"0.01\".exact.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Upper reference that is given the true structure, not a competitor. Constants carry noise: even with the true structure given few answers are exact at 1 % noise, v3.known.true_structure_fit.noise_0_01.exact.",
+   "of": "results.test_unseen_constants.true_structure_fit.by_noise.\"0.01\".exact.n",
+   "value": 14,
+   "total": 600,
+   "ci95": [
+    0.013949,
+    0.038782
+   ]
+  },
+  {
+   "id": "v3.known.true_structure_fit.trajectories_noise_0_01.exact",
+   "statement": "Exact answers, constants included, before refitting, structures of the training part, unseen constants, trajectories at noise level 0.01: true structure given, constants fitted",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.true_structure_fit.trajectories_by_noise.\"0.01\".exact.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Upper reference that is given the true structure, not a competitor. Constants carry noise: even with the true structure given few answers are exact at 1 % noise, v3.known.true_structure_fit.noise_0_01.exact.",
+   "of": "results.test_unseen_constants.true_structure_fit.trajectories_by_noise.\"0.01\".exact.n",
+   "value": 3,
+   "total": 212,
+   "ci95": [
+    0.004824,
+    0.040772
+   ]
+  },
+  {
+   "id": "v3.known.true_structure_fit.fields_noise_0_01.exact",
+   "statement": "Exact answers, constants included, before refitting, structures of the training part, unseen constants, field equations at noise level 0.01: true structure given, constants fitted",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.true_structure_fit.fields_by_noise.\"0.01\".exact.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Upper reference that is given the true structure, not a competitor. Constants carry noise: even with the true structure given few answers are exact at 1 % noise, v3.known.true_structure_fit.noise_0_01.exact.",
+   "of": "results.test_unseen_constants.true_structure_fit.fields_by_noise.\"0.01\".exact.n",
+   "value": 11,
+   "total": 388,
+   "ci95": [
+    0.015903,
+    0.050046
+   ]
+  },
+  {
+   "id": "v3.known.model.explicit_1d.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, functions: network, first hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.model.by_type.explicit_1d.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Not a discovery of structures: they occur in training. Quote it beside a closed list that also knows how often they occur there, v3.known.list_trajectory_prior.physics.recovered.",
+   "of": "results.test_unseen_constants.model.by_type.explicit_1d.recovered.n",
+   "value": 196,
+   "total": 200,
+   "ci95": [
+    0.949713,
+    0.992196
+   ]
+  },
+  {
+   "id": "v3.known.model.implicit_2d.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, curves: network, first hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.model.by_type.implicit_2d.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Not a discovery of structures: they occur in training. Quote it beside a closed list that also knows how often they occur there, v3.known.list_trajectory_prior.physics.recovered.",
+   "of": "results.test_unseen_constants.model.by_type.implicit_2d.recovered.n",
+   "value": 195,
+   "total": 200,
+   "ci95": [
+    0.942822,
+    0.989275
+   ]
+  },
+  {
+   "id": "v3.known.model.symbolic_diff.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, derivatives: network, first hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.model.by_type.symbolic_diff.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Not a discovery of structures: they occur in training. Quote it beside a closed list that also knows how often they occur there, v3.known.list_trajectory_prior.physics.recovered.",
+   "of": "results.test_unseen_constants.model.by_type.symbolic_diff.recovered.n",
+   "value": 169,
+   "total": 200,
+   "ci95": [
+    0.788393,
+    0.888604
+   ]
+  },
+  {
+   "id": "v3.known.model_selected.explicit_1d.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, functions: network, selected hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.model_selected.by_type.explicit_1d.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Not a discovery of structures: they occur in training. Quote it beside a closed list that also knows how often they occur there, v3.known.list_trajectory_prior.physics.recovered.",
+   "of": "results.test_unseen_constants.model_selected.by_type.explicit_1d.recovered.n",
+   "value": 199,
+   "total": 200,
+   "ci95": [
+    0.972226,
+    0.999117
+   ]
+  },
+  {
+   "id": "v3.known.model_selected.implicit_2d.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, curves: network, selected hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.model_selected.by_type.implicit_2d.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Not a discovery of structures: they occur in training. Quote it beside a closed list that also knows how often they occur there, v3.known.list_trajectory_prior.physics.recovered.",
+   "of": "results.test_unseen_constants.model_selected.by_type.implicit_2d.recovered.n",
+   "value": 198,
+   "total": 200,
+   "ci95": [
+    0.964278,
+    0.997253
+   ]
+  },
+  {
+   "id": "v3.known.model_selected.symbolic_diff.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, derivatives: network, selected hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.model_selected.by_type.symbolic_diff.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Not a discovery of structures: they occur in training. Quote it beside a closed list that also knows how often they occur there, v3.known.list_trajectory_prior.physics.recovered.",
+   "of": "results.test_unseen_constants.model_selected.by_type.symbolic_diff.recovered.n",
+   "value": 173,
+   "total": 200,
+   "ci95": [
+    0.810709,
+    0.905534
+   ]
+  },
+  {
+   "id": "v3.known.nearest_neighbour.explicit_1d.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, functions: nearest of 20,000 training records",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.nearest_neighbour.by_type.explicit_1d.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. No network.",
+   "of": "results.test_unseen_constants.nearest_neighbour.by_type.explicit_1d.recovered.n",
+   "value": 141,
+   "total": 200,
+   "ci95": [
+    0.638413,
+    0.763861
+   ]
+  },
+  {
+   "id": "v3.known.nearest_neighbour.implicit_2d.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, curves: nearest of 20,000 training records",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.nearest_neighbour.by_type.implicit_2d.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. No network.",
+   "of": "results.test_unseen_constants.nearest_neighbour.by_type.implicit_2d.recovered.n",
+   "value": 147,
+   "total": 200,
+   "ci95": [
+    0.669824,
+    0.791318
+   ]
+  },
+  {
+   "id": "v3.known.nearest_neighbour.symbolic_diff.recovered",
+   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, derivatives: nearest of 20,000 training records",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_constants.nearest_neighbour.by_type.symbolic_diff.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. No network.",
+   "of": "results.test_unseen_constants.nearest_neighbour.by_type.symbolic_diff.recovered.n",
+   "value": 163,
+   "total": 200,
+   "ci95": [
+    0.755429,
+    0.862698
+   ]
+  },
+  {
+   "id": "v3.new_structure.model_selected.all.skeleton",
+   "statement": "Right structure, whatever its constants, structures that do not occur in training, all records: network, selected hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_skeleton.model_selected.all.skeleton.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Quote it beside combinations of training terms without a network, v3.new_structure.training_terms_ic.physics.recovered.",
+   "of": "results.test_unseen_skeleton.model_selected.all.skeleton.n",
+   "value": 48,
+   "total": 1400,
+   "ci95": [
+    0.025957,
+    0.045164
+   ]
+  },
+  {
+   "id": "v3.new_structure.model_selected.physics.skeleton",
+   "statement": "Right structure, whatever its constants, structures that do not occur in training, physics records: network, selected hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_skeleton.model_selected.physics.skeleton.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Quote it beside combinations of training terms without a network, v3.new_structure.training_terms_ic.physics.recovered.",
+   "of": "results.test_unseen_skeleton.model_selected.physics.skeleton.n",
+   "value": 3,
+   "total": 800,
+   "ci95": [
+    0.001276,
+    0.010967
+   ]
+  },
+  {
+   "id": "v3.new_structure.model_selected.explicit_1d.skeleton",
+   "statement": "Right structure, whatever its constants, structures that do not occur in training, functions: network, selected hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_skeleton.model_selected.by_type.explicit_1d.skeleton.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Quote it beside combinations of training terms without a network, v3.new_structure.training_terms_ic.physics.recovered.",
+   "of": "results.test_unseen_skeleton.model_selected.by_type.explicit_1d.skeleton.n",
+   "value": 0,
+   "total": 200,
+   "ci95": [
+    0.0,
+    0.018845
+   ]
+  },
+  {
+   "id": "v3.new_structure.model_selected.implicit_2d.skeleton",
+   "statement": "Right structure, whatever its constants, structures that do not occur in training, curves: network, selected hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_skeleton.model_selected.by_type.implicit_2d.skeleton.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Quote it beside combinations of training terms without a network, v3.new_structure.training_terms_ic.physics.recovered.",
+   "of": "results.test_unseen_skeleton.model_selected.by_type.implicit_2d.skeleton.n",
+   "value": 45,
+   "total": 200,
+   "ci95": [
+    0.172624,
+    0.287741
+   ]
+  },
+  {
+   "id": "v3.new_structure.model_selected.symbolic_diff.skeleton",
+   "statement": "Right structure, whatever its constants, structures that do not occur in training, derivatives: network, selected hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_skeleton.model_selected.by_type.symbolic_diff.skeleton.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Quote it beside combinations of training terms without a network, v3.new_structure.training_terms_ic.physics.recovered.",
+   "of": "results.test_unseen_skeleton.model_selected.by_type.symbolic_diff.skeleton.n",
+   "value": 0,
+   "total": 200,
+   "ci95": [
+    0.0,
+    0.018845
+   ]
+  },
+  {
+   "id": "v3.new_structure.model.explicit_1d.skeleton",
+   "statement": "Right structure, whatever its constants, structures that do not occur in training, functions: network, first hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_skeleton.model.by_type.explicit_1d.skeleton.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Quote it beside combinations of training terms without a network, v3.new_structure.training_terms_ic.physics.recovered.",
+   "of": "results.test_unseen_skeleton.model.by_type.explicit_1d.skeleton.n",
+   "value": 0,
+   "total": 200,
+   "ci95": [
+    0.0,
+    0.018845
+   ]
+  },
+  {
+   "id": "v3.new_structure.model.implicit_2d.skeleton",
+   "statement": "Right structure, whatever its constants, structures that do not occur in training, curves: network, first hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_skeleton.model.by_type.implicit_2d.skeleton.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Quote it beside combinations of training terms without a network, v3.new_structure.training_terms_ic.physics.recovered.",
+   "of": "results.test_unseen_skeleton.model.by_type.implicit_2d.skeleton.n",
+   "value": 0,
+   "total": 200,
+   "ci95": [
+    0.0,
+    0.018845
+   ]
+  },
+  {
+   "id": "v3.new_structure.model.symbolic_diff.skeleton",
+   "statement": "Right structure, whatever its constants, structures that do not occur in training, derivatives: network, first hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_skeleton.model.by_type.symbolic_diff.skeleton.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Quote it beside combinations of training terms without a network, v3.new_structure.training_terms_ic.physics.recovered.",
+   "of": "results.test_unseen_skeleton.model.by_type.symbolic_diff.skeleton.n",
+   "value": 0,
+   "total": 200,
+   "ci95": [
+    0.0,
+    0.018845
+   ]
+  },
+  {
+   "id": "v3.new_structure.model_selected.implicit_2d.recovered",
+   "statement": "Laws recovered after refitting, structures that do not occur in training, curves: network, selected hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_skeleton.model_selected.by_type.implicit_2d.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Quote it beside combinations of training terms without a network, v3.new_structure.training_terms_ic.physics.recovered.",
+   "of": "results.test_unseen_skeleton.model_selected.by_type.implicit_2d.recovered.n",
+   "value": 3,
+   "total": 200,
+   "ci95": [
+    0.005114,
+    0.043166
+   ]
+  },
+  {
+   "id": "v3.new_structure.model_selected.fields.recovered",
+   "statement": "Laws recovered after refitting, structures that do not occur in training, field equations: network, selected hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_skeleton.model_selected.fields.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Quote it beside combinations of training terms without a network, v3.new_structure.training_terms_ic.physics.recovered.",
+   "of": "results.test_unseen_skeleton.model_selected.fields.recovered.n",
+   "value": 3,
+   "total": 400,
+   "ci95": [
+    0.002554,
+    0.021816
+   ]
+  },
+  {
+   "id": "v3.new_structure.model_selected.composite_field.recovered",
+   "statement": "Laws recovered after refitting, structures that do not occur in training, composite field records: network, selected hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_skeleton.model_selected.by_type.phys_composite_field.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Quote it beside combinations of training terms without a network, v3.new_structure.training_terms_ic.physics.recovered.",
+   "of": "results.test_unseen_skeleton.model_selected.by_type.phys_composite_field.recovered.n",
+   "value": 2,
+   "total": 200,
+   "ci95": [
+    0.002747,
+    0.035722
+   ]
+  },
+  {
+   "id": "v3.new_structure.model_selected.klein_gordon.recovered",
+   "statement": "Laws recovered after refitting, structures that do not occur in training, klein gordon records: network, selected hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_skeleton.model_selected.by_type.phys_klein_gordon.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Quote it beside combinations of training terms without a network, v3.new_structure.training_terms_ic.physics.recovered.",
+   "of": "results.test_unseen_skeleton.model_selected.by_type.phys_klein_gordon.recovered.n",
+   "value": 1,
+   "total": 200,
+   "ci95": [
+    0.000883,
+    0.027774
+   ]
+  },
+  {
+   "id": "v3.new_structure.model_selected.composite_potential.recovered",
+   "statement": "Laws recovered after refitting, structures that do not occur in training, composite potential records: network, selected hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_skeleton.model_selected.by_type.phys_composite_potential.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Quote it beside combinations of training terms without a network, v3.new_structure.training_terms_ic.physics.recovered.",
+   "of": "results.test_unseen_skeleton.model_selected.by_type.phys_composite_potential.recovered.n",
+   "value": 0,
+   "total": 200,
+   "ci95": [
+    0.0,
+    0.018845
+   ]
+  },
+  {
+   "id": "v3.new_structure.model_selected.pendulum_spring.recovered",
+   "statement": "Laws recovered after refitting, structures that do not occur in training, pendulum spring records: network, selected hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_skeleton.model_selected.by_type.phys_pendulum_spring.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Quote it beside combinations of training terms without a network, v3.new_structure.training_terms_ic.physics.recovered.",
+   "of": "results.test_unseen_skeleton.model_selected.by_type.phys_pendulum_spring.recovered.n",
+   "value": 0,
+   "total": 200,
+   "ci95": [
+    0.0,
+    0.018845
+   ]
+  },
+  {
+   "id": "v3.new_structure.model_recombined.fields.recovered",
+   "statement": "Laws recovered after refitting, structures that do not occur in training, field equations: best subset of the terms proposed by the network",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_skeleton.model_recombined.fields.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Quote it beside combinations of training terms without a network, v3.new_structure.training_terms_ic.physics.recovered.",
+   "of": "results.test_unseen_skeleton.model_recombined.fields.recovered.n",
+   "value": 214,
+   "total": 400,
+   "ci95": [
+    0.48602,
+    0.583314
+   ]
+  },
+  {
+   "id": "v3.new_structure.model_recombined.composite_field.recovered",
+   "statement": "Laws recovered after refitting, structures that do not occur in training, composite field records: best subset of the terms proposed by the network",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_skeleton.model_recombined.by_type.phys_composite_field.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Quote it beside combinations of training terms without a network, v3.new_structure.training_terms_ic.physics.recovered.",
+   "of": "results.test_unseen_skeleton.model_recombined.by_type.phys_composite_field.recovered.n",
+   "value": 174,
+   "total": 200,
+   "ci95": [
+    0.816336,
+    0.909718
+   ]
+  },
+  {
+   "id": "v3.new_structure.model_recombined.klein_gordon.recovered",
+   "statement": "Laws recovered after refitting, structures that do not occur in training, klein gordon records: best subset of the terms proposed by the network",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_skeleton.model_recombined.by_type.phys_klein_gordon.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Quote it beside combinations of training terms without a network, v3.new_structure.training_terms_ic.physics.recovered.",
+   "of": "results.test_unseen_skeleton.model_recombined.by_type.phys_klein_gordon.recovered.n",
+   "value": 40,
+   "total": 200,
+   "ci95": [
+    0.150452,
+    0.260855
+   ]
+  },
+  {
+   "id": "v3.new_structure.training_terms_ic.fields.recovered",
+   "statement": "Laws recovered after refitting, structures that do not occur in training, field equations: registered combinations of training terms",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_skeleton.training_terms_ic.fields.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. No network.",
+   "of": "results.test_unseen_skeleton.training_terms_ic.fields.recovered.n",
+   "value": 399,
+   "total": 400,
+   "ci95": [
+    0.985977,
+    0.999559
+   ]
+  },
+  {
+   "id": "v3.new_structure.training_terms_ic.composite_field.recovered",
+   "statement": "Laws recovered after refitting, structures that do not occur in training, composite field records: registered combinations of training terms",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_skeleton.training_terms_ic.by_type.phys_composite_field.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. No network.",
+   "of": "results.test_unseen_skeleton.training_terms_ic.by_type.phys_composite_field.recovered.n",
+   "value": 199,
+   "total": 200,
+   "ci95": [
+    0.972226,
+    0.999117
+   ]
+  },
+  {
+   "id": "v3.new_structure.training_terms_ic.klein_gordon.recovered",
+   "statement": "Laws recovered after refitting, structures that do not occur in training, klein gordon records: registered combinations of training terms",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_skeleton.training_terms_ic.by_type.phys_klein_gordon.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. No network.",
+   "of": "results.test_unseen_skeleton.training_terms_ic.by_type.phys_klein_gordon.recovered.n",
+   "value": 200,
+   "total": 200,
+   "ci95": [
+    0.981155,
+    1.0
+   ]
+  },
+  {
+   "id": "v3.new_structure.terms_trajectory_prior.fields.recovered",
+   "statement": "Laws recovered after refitting, structures that do not occur in training, field equations: combinations of up to 3 training terms, trajectory fit and prior of the constants",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.results.test_unseen_skeleton.terms_trajectory_prior.fields.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7. The fit knows that the noise is independent and Gaussian, not its size.",
+   "of": "post_hoc.results.test_unseen_skeleton.terms_trajectory_prior.fields.recovered.n",
+   "value": 399,
+   "total": 400,
+   "ci95": [
+    0.985977,
+    0.999559
+   ]
+  },
+  {
+   "id": "v3.new_structure.terms_trajectory_prior.composite_field.recovered",
+   "statement": "Laws recovered after refitting, structures that do not occur in training, composite field records: combinations of up to 3 training terms, trajectory fit and prior of the constants",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.results.test_unseen_skeleton.terms_trajectory_prior.by_type.phys_composite_field.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7. The fit knows that the noise is independent and Gaussian, not its size.",
+   "of": "post_hoc.results.test_unseen_skeleton.terms_trajectory_prior.by_type.phys_composite_field.recovered.n",
+   "value": 199,
+   "total": 200,
+   "ci95": [
+    0.972226,
+    0.999117
+   ]
+  },
+  {
+   "id": "v3.new_structure.terms_trajectory_prior.klein_gordon.recovered",
+   "statement": "Laws recovered after refitting, structures that do not occur in training, klein gordon records: combinations of up to 3 training terms, trajectory fit and prior of the constants",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.results.test_unseen_skeleton.terms_trajectory_prior.by_type.phys_klein_gordon.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7. The fit knows that the noise is independent and Gaussian, not its size.",
+   "of": "post_hoc.results.test_unseen_skeleton.terms_trajectory_prior.by_type.phys_klein_gordon.recovered.n",
+   "value": 200,
+   "total": 200,
+   "ci95": [
+    0.981155,
+    1.0
+   ]
+  },
+  {
+   "id": "v3.new_structure.true_structure_fit.fields.recovered",
+   "statement": "Laws recovered after refitting, structures that do not occur in training, field equations: true structure given, constants fitted",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_skeleton.true_structure_fit.fields.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Upper reference that is given the true structure, not a competitor.",
+   "of": "results.test_unseen_skeleton.true_structure_fit.fields.recovered.n",
+   "value": 400,
+   "total": 400,
+   "ci95": [
+    0.990488,
+    1.0
+   ]
+  },
+  {
+   "id": "v3.new_structure.true_structure_fit.composite_field.recovered",
+   "statement": "Laws recovered after refitting, structures that do not occur in training, composite field records: true structure given, constants fitted",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_skeleton.true_structure_fit.by_type.phys_composite_field.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Upper reference that is given the true structure, not a competitor.",
+   "of": "results.test_unseen_skeleton.true_structure_fit.by_type.phys_composite_field.recovered.n",
+   "value": 200,
+   "total": 200,
+   "ci95": [
+    0.981155,
+    1.0
+   ]
+  },
+  {
+   "id": "v3.new_structure.true_structure_fit.klein_gordon.recovered",
+   "statement": "Laws recovered after refitting, structures that do not occur in training, klein gordon records: true structure given, constants fitted",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_skeleton.true_structure_fit.by_type.phys_klein_gordon.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Upper reference that is given the true structure, not a competitor.",
+   "of": "results.test_unseen_skeleton.true_structure_fit.by_type.phys_klein_gordon.recovered.n",
+   "value": 200,
+   "total": 200,
+   "ci95": [
+    0.981155,
+    1.0
+   ]
+  },
+  {
+   "id": "v3.new_family.sparse_regression_ic.kdv.recovered",
+   "statement": "Laws recovered after refitting, families that do not occur in training, kdv records: sparse regression over the fixed library",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_family.sparse_regression_ic.by_type.phys_kdv.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. No network.",
+   "of": "results.test_unseen_family.sparse_regression_ic.by_type.phys_kdv.recovered.n",
+   "value": 200,
+   "total": 200,
+   "ci95": [
+    0.981155,
+    1.0
+   ]
+  },
+  {
+   "id": "v3.new_family.sparse_regression_ic.kepler_radial.recovered",
+   "statement": "Laws recovered after refitting, families that do not occur in training, kepler radial records: sparse regression over the fixed library",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_family.sparse_regression_ic.by_type.phys_kepler_radial.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. No network.",
+   "of": "results.test_unseen_family.sparse_regression_ic.by_type.phys_kepler_radial.recovered.n",
+   "value": 178,
+   "total": 200,
+   "ci95": [
+    0.839073,
+    0.926228
+   ]
+  },
+  {
+   "id": "v3.new_family.true_structure_fit.kdv.recovered",
+   "statement": "Laws recovered after refitting, families that do not occur in training, kdv records: true structure given, constants fitted",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_family.true_structure_fit.by_type.phys_kdv.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Upper reference that is given the true structure, not a competitor.",
+   "of": "results.test_unseen_family.true_structure_fit.by_type.phys_kdv.recovered.n",
+   "value": 200,
+   "total": 200,
+   "ci95": [
+    0.981155,
+    1.0
+   ]
+  },
+  {
+   "id": "v3.new_family.true_structure_fit.kepler_radial.recovered",
+   "statement": "Laws recovered after refitting, families that do not occur in training, kepler radial records: true structure given, constants fitted",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_family.true_structure_fit.by_type.phys_kepler_radial.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Upper reference that is given the true structure, not a competitor.",
+   "of": "results.test_unseen_family.true_structure_fit.by_type.phys_kepler_radial.recovered.n",
+   "value": 179,
+   "total": 200,
+   "ci95": [
+    0.84482,
+    0.930293
+   ]
+  },
+  {
+   "id": "v3.new_family.model_selected.symbolic_diff.recovered",
+   "statement": "Laws recovered after refitting, families that do not occur in training, derivatives: network, selected hypothesis",
+   "file": "implicate_v3_physics.json",
+   "path": "results.test_unseen_family.model_selected.by_type.symbolic_diff.recovered.count",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Compare with sparse regression over a library that contains the terms, v3.new_family.sparse_regression_ic.physics.recovered.",
+   "of": "results.test_unseen_family.model_selected.by_type.symbolic_diff.recovered.n",
+   "value": 1,
+   "total": 200,
+   "ci95": [
+    0.000883,
+    0.027774
+   ]
+  },
+  {
+   "id": "v3.known.model_selected.vs_training_structures_ic.fields.recovered.only_method",
+   "statement": "network, selected hypothesis against registered closed list of training structures, structures of the training part, unseen constants, field equations, recovered: records right only for the first",
+   "file": "implicate_v3_physics.json",
+   "path": "pairs.test_unseen_constants.model_selected.training_structures_ic.recovered.fields.only_method",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. A part of the records of the registered comparison, chosen after the scores had been seen: exploratory.",
+   "value": 2
+  },
+  {
+   "id": "v3.known.model_selected.vs_training_structures_ic.fields.recovered.only_other",
+   "statement": "network, selected hypothesis against registered closed list of training structures, structures of the training part, unseen constants, field equations, recovered: records right only for the second",
+   "file": "implicate_v3_physics.json",
+   "path": "pairs.test_unseen_constants.model_selected.training_structures_ic.recovered.fields.only_other",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. A part of the records of the registered comparison, chosen after the scores had been seen: exploratory.",
+   "value": 6
+  },
+  {
+   "id": "v3.known.model_selected.vs_training_structures_ic.fields.recovered.p",
+   "statement": "network, selected hypothesis against registered closed list of training structures, structures of the training part, unseen constants, field equations, recovered: exact two-sided McNemar p value",
+   "file": "implicate_v3_physics.json",
+   "path": "pairs.test_unseen_constants.model_selected.training_structures_ic.recovered.fields.mcnemar_p",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. A part of the records of the registered comparison, chosen after the scores had been seen: exploratory.",
+   "value": 0.289
+  },
+  {
+   "id": "v3.known.model_selected.vs_training_structures_ic.trajectories_noise_0.recovered.only_method",
+   "statement": "network, selected hypothesis against registered closed list of training structures, structures of the training part, unseen constants, trajectories at noise level 0, recovered: records right only for the first",
+   "file": "implicate_v3_physics.json",
+   "path": "pairs.test_unseen_constants.model_selected.training_structures_ic.recovered.trajectories_by_noise.\"0\".only_method",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. A part of the records of the registered comparison, chosen after the scores had been seen: exploratory.",
+   "value": 0
+  },
+  {
+   "id": "v3.known.model_selected.vs_training_structures_ic.trajectories_noise_0.recovered.only_other",
+   "statement": "network, selected hypothesis against registered closed list of training structures, structures of the training part, unseen constants, trajectories at noise level 0, recovered: records right only for the second",
+   "file": "implicate_v3_physics.json",
+   "path": "pairs.test_unseen_constants.model_selected.training_structures_ic.recovered.trajectories_by_noise.\"0\".only_other",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. A part of the records of the registered comparison, chosen after the scores had been seen: exploratory.",
+   "value": 2
+  },
+  {
+   "id": "v3.known.model_selected.vs_training_structures_ic.trajectories_noise_0.recovered.p",
+   "statement": "network, selected hypothesis against registered closed list of training structures, structures of the training part, unseen constants, trajectories at noise level 0, recovered: exact two-sided McNemar p value",
+   "file": "implicate_v3_physics.json",
+   "path": "pairs.test_unseen_constants.model_selected.training_structures_ic.recovered.trajectories_by_noise.\"0\".mcnemar_p",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. A part of the records of the registered comparison, chosen after the scores had been seen: exploratory.",
+   "value": 0.5
+  },
+  {
+   "id": "v3.known.model_selected.vs_training_structures_ic.trajectories_noise_0_005.recovered.only_method",
+   "statement": "network, selected hypothesis against registered closed list of training structures, structures of the training part, unseen constants, trajectories at noise level 0.005, recovered: records right only for the first",
+   "file": "implicate_v3_physics.json",
+   "path": "pairs.test_unseen_constants.model_selected.training_structures_ic.recovered.trajectories_by_noise.\"0.005\".only_method",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. A part of the records of the registered comparison, chosen after the scores had been seen: exploratory.",
+   "value": 55
+  },
+  {
+   "id": "v3.known.model_selected.vs_training_structures_ic.trajectories_noise_0_005.recovered.only_other",
+   "statement": "network, selected hypothesis against registered closed list of training structures, structures of the training part, unseen constants, trajectories at noise level 0.005, recovered: records right only for the second",
+   "file": "implicate_v3_physics.json",
+   "path": "pairs.test_unseen_constants.model_selected.training_structures_ic.recovered.trajectories_by_noise.\"0.005\".only_other",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. A part of the records of the registered comparison, chosen after the scores had been seen: exploratory.",
+   "value": 1
+  },
+  {
+   "id": "v3.known.model_selected.vs_training_structures_ic.trajectories_noise_0_005.recovered.p",
+   "statement": "network, selected hypothesis against registered closed list of training structures, structures of the training part, unseen constants, trajectories at noise level 0.005, recovered: exact two-sided McNemar p value",
+   "file": "implicate_v3_physics.json",
+   "path": "pairs.test_unseen_constants.model_selected.training_structures_ic.recovered.trajectories_by_noise.\"0.005\".mcnemar_p",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. A part of the records of the registered comparison, chosen after the scores had been seen: exploratory.",
+   "value": 1.58e-15
+  },
+  {
+   "id": "v3.known.model_selected.vs_training_structures_ic.trajectories_noise_0_01.recovered.only_method",
+   "statement": "network, selected hypothesis against registered closed list of training structures, structures of the training part, unseen constants, trajectories at noise level 0.01, recovered: records right only for the first",
+   "file": "implicate_v3_physics.json",
+   "path": "pairs.test_unseen_constants.model_selected.training_structures_ic.recovered.trajectories_by_noise.\"0.01\".only_method",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. A part of the records of the registered comparison, chosen after the scores had been seen: exploratory.",
+   "value": 60
+  },
+  {
+   "id": "v3.known.model_selected.vs_training_structures_ic.trajectories_noise_0_01.recovered.only_other",
+   "statement": "network, selected hypothesis against registered closed list of training structures, structures of the training part, unseen constants, trajectories at noise level 0.01, recovered: records right only for the second",
+   "file": "implicate_v3_physics.json",
+   "path": "pairs.test_unseen_constants.model_selected.training_structures_ic.recovered.trajectories_by_noise.\"0.01\".only_other",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. A part of the records of the registered comparison, chosen after the scores had been seen: exploratory.",
+   "value": 4
+  },
+  {
+   "id": "v3.known.model_selected.vs_training_structures_ic.trajectories_noise_0_01.recovered.p",
+   "statement": "network, selected hypothesis against registered closed list of training structures, structures of the training part, unseen constants, trajectories at noise level 0.01, recovered: exact two-sided McNemar p value",
+   "file": "implicate_v3_physics.json",
+   "path": "pairs.test_unseen_constants.model_selected.training_structures_ic.recovered.trajectories_by_noise.\"0.01\".mcnemar_p",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. A part of the records of the registered comparison, chosen after the scores had been seen: exploratory.",
+   "value": 7.36e-14
+  },
+  {
+   "id": "v3.known.model_selected.vs_training_structures_ic.trajectories_noise_0_03.recovered.only_method",
+   "statement": "network, selected hypothesis against registered closed list of training structures, structures of the training part, unseen constants, trajectories at noise level 0.03, recovered: records right only for the first",
+   "file": "implicate_v3_physics.json",
+   "path": "pairs.test_unseen_constants.model_selected.training_structures_ic.recovered.trajectories_by_noise.\"0.03\".only_method",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. A part of the records of the registered comparison, chosen after the scores had been seen: exploratory.",
+   "value": 31
+  },
+  {
+   "id": "v3.known.model_selected.vs_training_structures_ic.trajectories_noise_0_03.recovered.only_other",
+   "statement": "network, selected hypothesis against registered closed list of training structures, structures of the training part, unseen constants, trajectories at noise level 0.03, recovered: records right only for the second",
+   "file": "implicate_v3_physics.json",
+   "path": "pairs.test_unseen_constants.model_selected.training_structures_ic.recovered.trajectories_by_noise.\"0.03\".only_other",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. A part of the records of the registered comparison, chosen after the scores had been seen: exploratory.",
+   "value": 4
+  },
+  {
+   "id": "v3.known.model_selected.vs_training_structures_ic.trajectories_noise_0_03.recovered.p",
+   "statement": "network, selected hypothesis against registered closed list of training structures, structures of the training part, unseen constants, trajectories at noise level 0.03, recovered: exact two-sided McNemar p value",
+   "file": "implicate_v3_physics.json",
+   "path": "pairs.test_unseen_constants.model_selected.training_structures_ic.recovered.trajectories_by_noise.\"0.03\".mcnemar_p",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. A part of the records of the registered comparison, chosen after the scores had been seen: exploratory.",
+   "value": 3.47e-06
+  },
+  {
+   "id": "v3.known.model_selected.vs_list_prior.fields.recovered.only_method",
+   "statement": "network, selected hypothesis against closed list, energy regression, with the training distribution of structures and constants, structures of the training part, unseen constants, field equations, recovered: records right only for the first",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.pairs.test_unseen_constants.model_selected.list_prior.recovered.fields.only_method",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "value": 2
+  },
+  {
+   "id": "v3.known.model_selected.vs_list_prior.fields.recovered.only_other",
+   "statement": "network, selected hypothesis against closed list, energy regression, with the training distribution of structures and constants, structures of the training part, unseen constants, field equations, recovered: records right only for the second",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.pairs.test_unseen_constants.model_selected.list_prior.recovered.fields.only_other",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "value": 6
+  },
+  {
+   "id": "v3.known.model_selected.vs_list_prior.fields.recovered.p",
+   "statement": "network, selected hypothesis against closed list, energy regression, with the training distribution of structures and constants, structures of the training part, unseen constants, field equations, recovered: exact two-sided McNemar p value",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.pairs.test_unseen_constants.model_selected.list_prior.recovered.fields.mcnemar_p",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "value": 0.289
+  },
+  {
+   "id": "v3.known.model_selected.vs_list_prior.trajectories_noise_0.recovered.only_method",
+   "statement": "network, selected hypothesis against closed list, energy regression, with the training distribution of structures and constants, structures of the training part, unseen constants, trajectories at noise level 0, recovered: records right only for the first",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.pairs.test_unseen_constants.model_selected.list_prior.recovered.trajectories_by_noise.\"0\".only_method",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "value": 0
+  },
+  {
+   "id": "v3.known.model_selected.vs_list_prior.trajectories_noise_0.recovered.only_other",
+   "statement": "network, selected hypothesis against closed list, energy regression, with the training distribution of structures and constants, structures of the training part, unseen constants, trajectories at noise level 0, recovered: records right only for the second",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.pairs.test_unseen_constants.model_selected.list_prior.recovered.trajectories_by_noise.\"0\".only_other",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "value": 2
+  },
+  {
+   "id": "v3.known.model_selected.vs_list_prior.trajectories_noise_0.recovered.p",
+   "statement": "network, selected hypothesis against closed list, energy regression, with the training distribution of structures and constants, structures of the training part, unseen constants, trajectories at noise level 0, recovered: exact two-sided McNemar p value",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.pairs.test_unseen_constants.model_selected.list_prior.recovered.trajectories_by_noise.\"0\".mcnemar_p",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "value": 0.5
+  },
+  {
+   "id": "v3.known.model_selected.vs_list_prior.trajectories_noise_0_005.recovered.only_method",
+   "statement": "network, selected hypothesis against closed list, energy regression, with the training distribution of structures and constants, structures of the training part, unseen constants, trajectories at noise level 0.005, recovered: records right only for the first",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.pairs.test_unseen_constants.model_selected.list_prior.recovered.trajectories_by_noise.\"0.005\".only_method",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "value": 3
+  },
+  {
+   "id": "v3.known.model_selected.vs_list_prior.trajectories_noise_0_005.recovered.only_other",
+   "statement": "network, selected hypothesis against closed list, energy regression, with the training distribution of structures and constants, structures of the training part, unseen constants, trajectories at noise level 0.005, recovered: records right only for the second",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.pairs.test_unseen_constants.model_selected.list_prior.recovered.trajectories_by_noise.\"0.005\".only_other",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "value": 2
+  },
+  {
+   "id": "v3.known.model_selected.vs_list_prior.trajectories_noise_0_005.recovered.p",
+   "statement": "network, selected hypothesis against closed list, energy regression, with the training distribution of structures and constants, structures of the training part, unseen constants, trajectories at noise level 0.005, recovered: exact two-sided McNemar p value",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.pairs.test_unseen_constants.model_selected.list_prior.recovered.trajectories_by_noise.\"0.005\".mcnemar_p",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "value": 1.0
+  },
+  {
+   "id": "v3.known.model_selected.vs_list_prior.trajectories_noise_0_01.recovered.only_method",
+   "statement": "network, selected hypothesis against closed list, energy regression, with the training distribution of structures and constants, structures of the training part, unseen constants, trajectories at noise level 0.01, recovered: records right only for the first",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.pairs.test_unseen_constants.model_selected.list_prior.recovered.trajectories_by_noise.\"0.01\".only_method",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "value": 4
+  },
+  {
+   "id": "v3.known.model_selected.vs_list_prior.trajectories_noise_0_01.recovered.only_other",
+   "statement": "network, selected hypothesis against closed list, energy regression, with the training distribution of structures and constants, structures of the training part, unseen constants, trajectories at noise level 0.01, recovered: records right only for the second",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.pairs.test_unseen_constants.model_selected.list_prior.recovered.trajectories_by_noise.\"0.01\".only_other",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "value": 4
+  },
+  {
+   "id": "v3.known.model_selected.vs_list_prior.trajectories_noise_0_01.recovered.p",
+   "statement": "network, selected hypothesis against closed list, energy regression, with the training distribution of structures and constants, structures of the training part, unseen constants, trajectories at noise level 0.01, recovered: exact two-sided McNemar p value",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.pairs.test_unseen_constants.model_selected.list_prior.recovered.trajectories_by_noise.\"0.01\".mcnemar_p",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "value": 1.0
+  },
+  {
+   "id": "v3.known.model_selected.vs_list_prior.trajectories_noise_0_03.recovered.only_method",
+   "statement": "network, selected hypothesis against closed list, energy regression, with the training distribution of structures and constants, structures of the training part, unseen constants, trajectories at noise level 0.03, recovered: records right only for the first",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.pairs.test_unseen_constants.model_selected.list_prior.recovered.trajectories_by_noise.\"0.03\".only_method",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "value": 4
+  },
+  {
+   "id": "v3.known.model_selected.vs_list_prior.trajectories_noise_0_03.recovered.only_other",
+   "statement": "network, selected hypothesis against closed list, energy regression, with the training distribution of structures and constants, structures of the training part, unseen constants, trajectories at noise level 0.03, recovered: records right only for the second",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.pairs.test_unseen_constants.model_selected.list_prior.recovered.trajectories_by_noise.\"0.03\".only_other",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "value": 2
+  },
+  {
+   "id": "v3.known.model_selected.vs_list_prior.trajectories_noise_0_03.recovered.p",
+   "statement": "network, selected hypothesis against closed list, energy regression, with the training distribution of structures and constants, structures of the training part, unseen constants, trajectories at noise level 0.03, recovered: exact two-sided McNemar p value",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.pairs.test_unseen_constants.model_selected.list_prior.recovered.trajectories_by_noise.\"0.03\".mcnemar_p",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "value": 0.688
+  },
+  {
+   "id": "v3.known.model_selected.vs_list_trajectory_prior.fields.recovered.only_method",
+   "statement": "network, selected hypothesis against closed list, trajectory fit and prior (primary post hoc list), structures of the training part, unseen constants, field equations, recovered: records right only for the first",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.pairs.test_unseen_constants.model_selected.list_trajectory_prior.recovered.fields.only_method",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "value": 2
+  },
+  {
+   "id": "v3.known.model_selected.vs_list_trajectory_prior.fields.recovered.only_other",
+   "statement": "network, selected hypothesis against closed list, trajectory fit and prior (primary post hoc list), structures of the training part, unseen constants, field equations, recovered: records right only for the second",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.pairs.test_unseen_constants.model_selected.list_trajectory_prior.recovered.fields.only_other",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "value": 6
+  },
+  {
+   "id": "v3.known.model_selected.vs_list_trajectory_prior.fields.recovered.p",
+   "statement": "network, selected hypothesis against closed list, trajectory fit and prior (primary post hoc list), structures of the training part, unseen constants, field equations, recovered: exact two-sided McNemar p value",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.pairs.test_unseen_constants.model_selected.list_trajectory_prior.recovered.fields.mcnemar_p",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "value": 0.289
+  },
+  {
+   "id": "v3.known.model_selected.vs_list_trajectory_prior.trajectories_noise_0.recovered.only_method",
+   "statement": "network, selected hypothesis against closed list, trajectory fit and prior (primary post hoc list), structures of the training part, unseen constants, trajectories at noise level 0, recovered: records right only for the first",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.pairs.test_unseen_constants.model_selected.list_trajectory_prior.recovered.trajectories_by_noise.\"0\".only_method",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "value": 0
+  },
+  {
+   "id": "v3.known.model_selected.vs_list_trajectory_prior.trajectories_noise_0.recovered.only_other",
+   "statement": "network, selected hypothesis against closed list, trajectory fit and prior (primary post hoc list), structures of the training part, unseen constants, trajectories at noise level 0, recovered: records right only for the second",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.pairs.test_unseen_constants.model_selected.list_trajectory_prior.recovered.trajectories_by_noise.\"0\".only_other",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "value": 2
+  },
+  {
+   "id": "v3.known.model_selected.vs_list_trajectory_prior.trajectories_noise_0.recovered.p",
+   "statement": "network, selected hypothesis against closed list, trajectory fit and prior (primary post hoc list), structures of the training part, unseen constants, trajectories at noise level 0, recovered: exact two-sided McNemar p value",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.pairs.test_unseen_constants.model_selected.list_trajectory_prior.recovered.trajectories_by_noise.\"0\".mcnemar_p",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "value": 0.5
+  },
+  {
+   "id": "v3.known.model_selected.vs_list_trajectory_prior.trajectories_noise_0_005.recovered.only_method",
+   "statement": "network, selected hypothesis against closed list, trajectory fit and prior (primary post hoc list), structures of the training part, unseen constants, trajectories at noise level 0.005, recovered: records right only for the first",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.pairs.test_unseen_constants.model_selected.list_trajectory_prior.recovered.trajectories_by_noise.\"0.005\".only_method",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "value": 1
+  },
+  {
+   "id": "v3.known.model_selected.vs_list_trajectory_prior.trajectories_noise_0_005.recovered.only_other",
+   "statement": "network, selected hypothesis against closed list, trajectory fit and prior (primary post hoc list), structures of the training part, unseen constants, trajectories at noise level 0.005, recovered: records right only for the second",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.pairs.test_unseen_constants.model_selected.list_trajectory_prior.recovered.trajectories_by_noise.\"0.005\".only_other",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "value": 5
+  },
+  {
+   "id": "v3.known.model_selected.vs_list_trajectory_prior.trajectories_noise_0_005.recovered.p",
+   "statement": "network, selected hypothesis against closed list, trajectory fit and prior (primary post hoc list), structures of the training part, unseen constants, trajectories at noise level 0.005, recovered: exact two-sided McNemar p value",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.pairs.test_unseen_constants.model_selected.list_trajectory_prior.recovered.trajectories_by_noise.\"0.005\".mcnemar_p",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "value": 0.219
+  },
+  {
+   "id": "v3.known.model_selected.vs_list_trajectory_prior.trajectories_noise_0_01.recovered.only_method",
+   "statement": "network, selected hypothesis against closed list, trajectory fit and prior (primary post hoc list), structures of the training part, unseen constants, trajectories at noise level 0.01, recovered: records right only for the first",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.pairs.test_unseen_constants.model_selected.list_trajectory_prior.recovered.trajectories_by_noise.\"0.01\".only_method",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "value": 3
+  },
+  {
+   "id": "v3.known.model_selected.vs_list_trajectory_prior.trajectories_noise_0_01.recovered.only_other",
+   "statement": "network, selected hypothesis against closed list, trajectory fit and prior (primary post hoc list), structures of the training part, unseen constants, trajectories at noise level 0.01, recovered: records right only for the second",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.pairs.test_unseen_constants.model_selected.list_trajectory_prior.recovered.trajectories_by_noise.\"0.01\".only_other",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "value": 4
+  },
+  {
+   "id": "v3.known.model_selected.vs_list_trajectory_prior.trajectories_noise_0_01.recovered.p",
+   "statement": "network, selected hypothesis against closed list, trajectory fit and prior (primary post hoc list), structures of the training part, unseen constants, trajectories at noise level 0.01, recovered: exact two-sided McNemar p value",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.pairs.test_unseen_constants.model_selected.list_trajectory_prior.recovered.trajectories_by_noise.\"0.01\".mcnemar_p",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "value": 1.0
+  },
+  {
+   "id": "v3.known.model_selected.vs_list_trajectory_prior.trajectories_noise_0_03.recovered.only_method",
+   "statement": "network, selected hypothesis against closed list, trajectory fit and prior (primary post hoc list), structures of the training part, unseen constants, trajectories at noise level 0.03, recovered: records right only for the first",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.pairs.test_unseen_constants.model_selected.list_trajectory_prior.recovered.trajectories_by_noise.\"0.03\".only_method",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "value": 0
+  },
+  {
+   "id": "v3.known.model_selected.vs_list_trajectory_prior.trajectories_noise_0_03.recovered.only_other",
+   "statement": "network, selected hypothesis against closed list, trajectory fit and prior (primary post hoc list), structures of the training part, unseen constants, trajectories at noise level 0.03, recovered: records right only for the second",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.pairs.test_unseen_constants.model_selected.list_trajectory_prior.recovered.trajectories_by_noise.\"0.03\".only_other",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "value": 3
+  },
+  {
+   "id": "v3.known.model_selected.vs_list_trajectory_prior.trajectories_noise_0_03.recovered.p",
+   "statement": "network, selected hypothesis against closed list, trajectory fit and prior (primary post hoc list), structures of the training part, unseen constants, trajectories at noise level 0.03, recovered: exact two-sided McNemar p value",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.pairs.test_unseen_constants.model_selected.list_trajectory_prior.recovered.trajectories_by_noise.\"0.03\".mcnemar_p",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. Exploratory: the list was written after the test scores had been seen.",
+   "value": 0.25
+  },
+  {
+   "id": "v3.known.model_selected.vs_training_structures_ic.trajectories.recovered.only_method",
+   "statement": "network, selected hypothesis against registered closed list of training structures, structures of the training part, unseen constants, trajectories, recovered: records right only for the first",
+   "file": "implicate_v3_physics.json",
+   "path": "pairs.test_unseen_constants.model_selected.training_structures_ic.recovered.trajectories.only_method",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. A part of the records of the registered comparison, chosen after the scores had been seen: exploratory.",
+   "value": 146
+  },
+  {
+   "id": "v3.known.model_selected.vs_training_structures_ic.trajectories.recovered.only_other",
+   "statement": "network, selected hypothesis against registered closed list of training structures, structures of the training part, unseen constants, trajectories, recovered: records right only for the second",
+   "file": "implicate_v3_physics.json",
+   "path": "pairs.test_unseen_constants.model_selected.training_structures_ic.recovered.trajectories.only_other",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. A part of the records of the registered comparison, chosen after the scores had been seen: exploratory.",
+   "value": 11
+  },
+  {
+   "id": "v3.known.model_selected.vs_training_structures_ic.trajectories.recovered.p",
+   "statement": "network, selected hypothesis against registered closed list of training structures, structures of the training part, unseen constants, trajectories, recovered: exact two-sided McNemar p value",
+   "file": "implicate_v3_physics.json",
+   "path": "pairs.test_unseen_constants.model_selected.training_structures_ic.recovered.trajectories.mcnemar_p",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. A part of the records of the registered comparison, chosen after the scores had been seen: exploratory.",
+   "value": 2.96e-31
+  },
+  {
+   "id": "v3.known.model_recombined.vs_sparse_regression_ic.trajectories.recovered.only_method",
+   "statement": "best subset of the terms proposed by the network against sparse regression over the fixed library, structures of the training part, unseen constants, trajectories, recovered: records right only for the first",
+   "file": "implicate_v3_physics.json",
+   "path": "pairs.test_unseen_constants.model_recombined.sparse_regression_ic.recovered.trajectories.only_method",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. A part of the records of the registered comparison, chosen after the scores had been seen: exploratory.",
+   "value": 220
+  },
+  {
+   "id": "v3.known.model_recombined.vs_sparse_regression_ic.trajectories.recovered.only_other",
+   "statement": "best subset of the terms proposed by the network against sparse regression over the fixed library, structures of the training part, unseen constants, trajectories, recovered: records right only for the second",
+   "file": "implicate_v3_physics.json",
+   "path": "pairs.test_unseen_constants.model_recombined.sparse_regression_ic.recovered.trajectories.only_other",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. A part of the records of the registered comparison, chosen after the scores had been seen: exploratory.",
+   "value": 6
+  },
+  {
+   "id": "v3.known.model_recombined.vs_sparse_regression_ic.trajectories.recovered.p",
+   "statement": "best subset of the terms proposed by the network against sparse regression over the fixed library, structures of the training part, unseen constants, trajectories, recovered: exact two-sided McNemar p value",
+   "file": "implicate_v3_physics.json",
+   "path": "pairs.test_unseen_constants.model_recombined.sparse_regression_ic.recovered.trajectories.mcnemar_p",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. A part of the records of the registered comparison, chosen after the scores had been seen: exploratory.",
+   "value": 3.3e-57
+  },
+  {
+   "id": "v3.known.model_recombined.vs_sparse_regression_ic.fields.recovered.only_method",
+   "statement": "best subset of the terms proposed by the network against sparse regression over the fixed library, structures of the training part, unseen constants, field equations, recovered: records right only for the first",
+   "file": "implicate_v3_physics.json",
+   "path": "pairs.test_unseen_constants.model_recombined.sparse_regression_ic.recovered.fields.only_method",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. A part of the records of the registered comparison, chosen after the scores had been seen: exploratory.",
+   "value": 2
+  },
+  {
+   "id": "v3.known.model_recombined.vs_sparse_regression_ic.fields.recovered.only_other",
+   "statement": "best subset of the terms proposed by the network against sparse regression over the fixed library, structures of the training part, unseen constants, field equations, recovered: records right only for the second",
+   "file": "implicate_v3_physics.json",
+   "path": "pairs.test_unseen_constants.model_recombined.sparse_regression_ic.recovered.fields.only_other",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. A part of the records of the registered comparison, chosen after the scores had been seen: exploratory.",
+   "value": 2
+  },
+  {
+   "id": "v3.known.model_recombined.vs_sparse_regression_ic.fields.recovered.p",
+   "statement": "best subset of the terms proposed by the network against sparse regression over the fixed library, structures of the training part, unseen constants, field equations, recovered: exact two-sided McNemar p value",
+   "file": "implicate_v3_physics.json",
+   "path": "pairs.test_unseen_constants.model_recombined.sparse_regression_ic.recovered.fields.mcnemar_p",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. A part of the records of the registered comparison, chosen after the scores had been seen: exploratory.",
+   "value": 1.0
   }
  ]
 }

@@ -3,8 +3,8 @@
 
     python3 scripts/implicate_v3_heldout.py --run DIR --lists DIR --audit FILE --commit COMMIT --out benchmarks/results/implicate_v3_physics.json
 
---run holds what notebook 10 wrote: preregistration.json, selection.json, heldout_eval.json, heldout_rows.jsonl,
-verdict.json and native_parity.json.  --lists holds what research-ai/cartesian_ai/trajectory_list.py wrote for the
+--run holds what notebook 10 wrote: preregistration.json, metrics.jsonl, selection.json, heldout_eval.json,
+heldout_rows.jsonl, verdict.json and native_parity.json.  --lists holds what research-ai/cartesian_ai/trajectory_list.py wrote for the
 same records: tuning.json, lists.json and lists_rows.jsonl.  --audit is what research-ai/cartesian_ai/split_audit.py wrote.
 
 Every count is taken from the rows, one per record and method.  The program stops if a count differs from the report of
@@ -12,12 +12,13 @@ the notebook, if the verdict does not follow from the registered gates and the r
 if the lists were run on other records or with other rules than those chosen on the validation tier.
 
   registration, verdict      as registered and judged; nothing below post_hoc changes them
-  results.TIER.METHOD.{all,physics,trajectories,by_type.TYPE,by_noise.LEVEL}.METRIC    count, n and 95 % Wilson interval
+  training.log               from metrics.jsonl: the log of the trainer, one line per evaluation.  Losses are those of the validation tier
+  results.TIER.METHOD.{all,physics,trajectories,fields,by_type.TYPE,by_noise.LEVEL}.METRIC    count, n and 95 % Wilson interval
       exact, skeleton, recovered, law_agrees   as in scripts/released_models_heldout.py
       recovered_own_constants                  equal skeleton, and the law as the method wrote it, before the common refitting,
                                                agrees with the true one (R^2 >= 0.999); not for curves
-      by_noise counts physics records
-  pairs.TIER.METHOD.OTHER.{physics,trajectories,by_type.TYPE,by_noise.LEVEL}           paired by record; exact two-sided McNemar p
+      by_noise counts physics records; trajectories_by_noise and fields_by_noise count their two parts
+  pairs.TIER.METHOD.OTHER.{physics,trajectories,fields,by_type.TYPE,by_noise.LEVEL}    paired by record; exact two-sided McNemar p
       value of the discordant pairs, not adjusted for their number.  Marks: recovered, law_agrees
   post_hoc                   everything added after the test scores had been seen: exploratory
       lists                  the closed lists of trajectory_list.py, with results and pairs as above.  They answer trajectories;
@@ -38,6 +39,7 @@ import argparse
 import json
 import statistics
 import sys
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
@@ -46,6 +48,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "research-ai"))
 from released_models_heldout import METRICS, R2, dump, metrics, number, pair, rate, read_rows, recovered, same_law, sha256  # noqa: E402
 
 from cartesian_ai import prereg  # noqa: E402
+from cartesian_ai.metrics_log import read_metrics  # noqa: E402
 
 KNOWN, NEW_STRUCTURE, NEW_FAMILY = "test_unseen_constants", "test_unseen_skeleton", "test_unseen_family"
 NETWORK = ("model", "model_reranked", "model_selected", "model_recombined")
@@ -84,13 +87,20 @@ def all_metrics(rows: Sequence[Row]) -> Dict[str, Any]:
     return out
 
 
+def by_noise(rows: Sequence[Row], fn: Callable[[Sequence[Row]], Any]) -> Dict[str, Any]:
+    return {f"{v:g}": fn([r for r in rows if r["noise_level"] == v]) for v in sorted({r["noise_level"] for r in rows})}
+
+
 def parts(rows: Sequence[Row], fn: Callable[[Sequence[Row]], Any], whole: bool = False) -> Dict[str, Any]:
     physics = [r for r in rows if is_physics(r)]
     out = {"all": fn(rows)} if whole else {}
-    out["physics"], out["trajectories"] = fn(physics), fn([r for r in physics if is_trajectory(r)])
+    halves = {"trajectories": [r for r in physics if is_trajectory(r)], "fields": [r for r in physics if not is_trajectory(r)]}
+    out["physics"] = fn(physics)
+    out.update({name: fn(half) for name, half in halves.items()})
     typed = rows if whole else physics
     out["by_type"] = {t: fn([r for r in typed if r["sample_type"] == t]) for t in sorted({r["sample_type"] for r in typed})}
-    out["by_noise"] = {f"{v:g}": fn([r for r in physics if r["noise_level"] == v]) for v in sorted({r["noise_level"] for r in physics})}
+    out["by_noise"] = by_noise(physics, fn)
+    out.update({f"{name}_by_noise": by_noise(half, fn) for name, half in halves.items()})
     return out
 
 
@@ -278,6 +288,20 @@ def distance_from_training(rows: Rows, path: Path, rows_sha256: str) -> Dict[str
     }
 
 
+def training_log(path: Path, step: int) -> Dict[str, Any]:
+    """Summary of the log of the trainer; ValueError unless the scored checkpoint is the evaluation with the lowest loss."""
+    sessions = [e for e in map(json.loads, path.read_text(encoding="utf-8").splitlines()) if e.get("event") == "session"]
+    evaluations = read_metrics(path)
+    best, last = min(evaluations, key=lambda e: e["last_metrics"]["val_loss"]), evaluations[-1]
+    if best["step"] != step:
+        raise ValueError(f"the scored checkpoint is step {step}, the lowest validation loss is at step {best['step']}")
+    minutes = (datetime.fromisoformat(last["utc"]) - datetime.fromisoformat(sessions[0]["utc"])).total_seconds() / 60
+    return {"sessions": len(sessions), "evaluations": len(evaluations), "first_evaluated_step": evaluations[0]["step"], "last_step": last["step"],
+            "best_step": best["step"], "best_validation_loss": best["last_metrics"]["val_loss"], "last_training_loss": last["last_metrics"]["train_loss"],
+            "last_validation_token_accuracy": last["last_metrics"]["token_accuracy"], "started_utc": sessions[0]["utc"], "finished_utc": last["utc"],
+            "minutes": round(minutes, 1)}
+
+
 def bench(report: Dict[str, Any]) -> Dict[str, Any]:
     problems = report["problems"]
     solved = {"model": [p["id"] for p in problems if p["recovered"]], **{m: s["recovered_ids"] for m, s in report["other_methods"].items()}}
@@ -288,7 +312,7 @@ def bench(report: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def collect(run: Path, lists: Path, audit: Path) -> Dict[str, Any]:
-    names = ("preregistration.json", "selection.json", "heldout_eval.json", "heldout_rows.jsonl", "verdict.json", "native_parity.json")
+    names = ("preregistration.json", "metrics.jsonl", "selection.json", "heldout_eval.json", "heldout_rows.jsonl", "verdict.json", "native_parity.json")
     paths = {n: run / n for n in names}
     selection, report, verdict, parity = (json.loads(paths[n].read_text(encoding="utf-8")) for n in ("selection.json", "heldout_eval.json", "verdict.json", "native_parity.json"))
     flat = read_rows(paths["heldout_rows.jsonl"])
@@ -309,7 +333,8 @@ def collect(run: Path, lists: Path, audit: Path) -> Dict[str, Any]:
         | {"question": registration["plan"]["question"], "selection_rule": registration["plan"]["selection_rule"], "evaluation": registration["plan"]["evaluation"]},
         "training": {"experiment": config["experiment_name"], "seed": registration["plan"]["seed"], "datasets": [d for d, _ in registration["plan"]["datasets"]],
                      "num_parameters": report["checkpoint"]["num_parameters"], "checkpoint_step": report["checkpoint"]["step"],
-                     "model": config["model"], "settings": config["training"]},
+                     "model": config["model"], "settings": config["training"],
+                     "log": training_log(paths["metrics.jsonl"], report["checkpoint"]["step"])},
         "verdict": {k: verdict[k] for k in ("gates", "met", "negative_results", "not_judged")},
         "scoring": {"evaluated_at_utc": report["evaluated_at_utc"], "decoding": report["decoding"], "split": report["split"], "selection": report["selection"],
                     "selection_rules": selection["rules"], "validation_records": selection["num_validation_records"],
