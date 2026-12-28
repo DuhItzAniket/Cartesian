@@ -9,7 +9,7 @@ Version `0.8.0-trial.1` is a test of building, installing and computing on real 
 ## Get a finished build
 
 1. Open the page "Actions" of the repository on GitHub and choose "Application".
-2. Open the newest run with a green mark. "Run workflow" starts a new one.
+2. Open the newest run. A pull request to `main` that changes `app/`, the engines `abscissa` or `ordinate`, or the workflow starts one; a push without a pull request does not. The button "Run workflow" appears only after the workflow has been merged into `main`. A run with a red mark can still hold files: each job keeps its files before it compares plots and starts the program.
 3. Download the artifact for your system at the bottom of the page. GitHub keeps it for 30 days. A login to GitHub is needed.
 4. Unpack the zip file. `SHA256SUMS.txt` holds the checksums. To compare: `sha256sum -c SHA256SUMS.txt` (Linux), `shasum -a 256 -c SHA256SUMS.txt` (macOS), `Get-FileHash FILE` (Windows, PowerShell).
 
@@ -67,7 +67,7 @@ A phone in the same network opens `http://ADDRESS-OF-THE-COMPUTER:8000`. The pag
 
 ## What to try
 
-1. Type an equation, for example `y = sin(x)` or `x^2 + y^2 = 4`. Products need a star: `2*x`, `x*y`. The more natural notation is being worked on separately.
+1. Type an equation, for example `y = sin(x)` or `x^2 + y^2 = 4`. Products need a star: `2*x`, `x*y`. An error names the character where the equation stops making sense. The more natural notation is being worked on separately.
 2. Move the plot with the mouse or a finger; zoom with the wheel, two fingers or the buttons. Keyboard: arrows, `+`, `-`, `0`.
 3. Open "Check this device" and start the check. It compares 32 plots with the stored ones and measures `sin(x*y) = 0` at depth 8. Please note the text for the report, together with the model of the device. The limit in the plan is about 100 ms on the phone.
 4. On the phone: rotate it, type with the touch keyboard, switch between light and dark.
@@ -116,8 +116,9 @@ cargo run --release -p cartesian-bridge --bin check-plots   # stored plots on th
 | `src/plot/` | view, drawing, order of requests |
 | `icon/` | temporary icon as SVG; `npm run icons` makes the sizes in `src-tauri/icons` |
 
-- **Results.** Every result carries the kind of evidence (Enclosed, Measured or Preview), method, settings, version of the engine, place and time. This trial has only plots, and they are "Enclosed". The cells are drawn last and rounded outward; a test checks that every marked cell is coloured. Only the three buttons lie over the plot.
-- **Limits.** 1,000 characters, 64 nested brackets, signs or powers, depth 10. The Rust bridge checks them before the reader of the engine is called, because deep nesting would exhaust the stack.
-- **Outdated requests.** A new equation aborts the running plot. The web version ends the worker. The application cannot interrupt a plot that is already running; it drops the answer and skips plots that have not started. The limits bound the time of one plot.
+- **Results.** Every result carries the kind of evidence (Enclosed, Measured or Preview), method, settings, version of the engine, place and time. This trial has only plots, and they are "Enclosed". The cells are drawn last and rounded outward; a test checks that every marked cell is coloured. Only the three buttons lie over the plot; the frame of the keyboard focus has room outside it.
+- **Limits.** 1,000 characters, 64 nested brackets, signs or powers, depth 10. The Rust bridge checks them before the reader of the engine is called, because deep nesting would exhaust the stack. They do not make every plot fast: an admitted equation of 886 characters took about 20 seconds at depth 10 on a computer, and a phone will need longer. Ordinary equations take milliseconds.
+- **While a plot runs.** The window stays usable. If an answer takes longer than a tenth of a second, the page says "Plotting" and removes the curve, the word "Enclosed" and the numbers of the former equation or depth. If only the view has changed, the former picture stays, the text says so, and parts that are not computed are grey.
+- **Outdated requests.** A new equation or depth aborts the running plot, and so does a new view after one second. The web version ends the worker and goes on at once. The application cannot interrupt a plot that is already running: it drops the answer, skips plots that have not started, and the newest one waits until the running one has ended.
 - **Closed to the network.** The content security policy allows only parts of the application itself, the window cannot leave its page, and the page may call only the two commands. There is no update check and no telemetry. On Android the network permission is removed.
-- **Separate from the engines.** `app/Cargo.toml` is a workspace of its own. The workspace at the root keeps its zero external crates. All third-party parts with versions and licences are listed in [THIRD_PARTY.md](THIRD_PARTY.md); `npm run licences` refuses unknown licences and an outdated list.
+- **Separate from the engines.** `app/Cargo.toml` is a workspace of its own. The workspace at the root keeps its zero external crates. The third-party parts from the lockfiles are listed with versions and licences in [THIRD_PARTY.md](THIRD_PARTY.md); `npm run licences` refuses unknown licences and an outdated list. The tools that make the packages add further parts, named in the last section of that file. The AppImage has the most, about 170 files of the Linux distribution on which it was built. A list of them lies beside it, and one of the Android libraries beside the APK.
