@@ -13,6 +13,7 @@
   import IconButton from "./IconButton.svelte";
   import Picture from "./Picture.svelte";
   import Segments from "./Segments.svelte";
+  import SpacePicture from "./SpacePicture.svelte";
 
   interface Props {
     session: Session;
@@ -56,6 +57,7 @@
 
   $effect(() => {
     examples.forEach((e, i) => {
+      if (e.space) return;
       const view = { xMin: -e.reach, xMax: e.reach, yMin: -e.reach, yMax: e.reach };
       const request = { equation: e.equations[0], parameters: e.parameters, view, depth: 8, tiles: true };
       session.engine.plot(request).then((r) => (pictures = new Map([...pictures, [i, r]])), () => {});
@@ -77,7 +79,7 @@
     return reading?.ok ? reading.tree : null;
   };
 
-  const list = $derived(examples.map((example, i) => ({ example, tree: read(example.equations[0]), result: pictures.get(i) })));
+  const list = $derived(examples.map((example, i) => ({ example, tree: example.space ? null : read(example.equations[0]), result: pictures.get(i) })));
 
   /** The first change of the text leads into the graph with the text as it is. */
   function typed(text: string) {
@@ -122,7 +124,7 @@
         onkeydown={(e) => e.key === "Enter" && session.begin(projectOf(examples[0]))}
       />
       <p class="read"><span class="s m">Read as</span>{#if formula}{#if hasMath()}<Formula tree={formula.tree} />{:else}{formula.text}{/if}{/if}</p>
-      <p class="hint s m" id="replace">Type to replace it, for example y = sin(x)</p>
+      <p class="hint s m" id="replace">Type to replace it, for example y = sin(x) or z = x*y</p>
     </div>
     <div class="scroll examples">
       <h2 id="examples">Examples</h2>
@@ -131,7 +133,8 @@
           <li>
             <button type="button" class={{ on: i === 0 }} onclick={() => session.begin(projectOf(example))}>
               <span class="small">
-                {#if result}
+                {#if example.space}<SpacePicture {session} {example} side={56} />
+                {:else if result}
                   <Picture
                     label=""
                     size={{ width: 56, height: 56 }}
@@ -142,7 +145,7 @@
                 {/if}
               </span>
               <span class="words">
-                <span class="formula" {@attach fade}>{#if tree && hasMath()}<Formula {tree} />{:else}{tree ? lineOf(tree) : example.equations[0]}{/if}</span>
+                <span class="formula" {@attach fade}>{#if tree && hasMath()}<Formula {tree} />{:else}{example.space ? example.title : tree ? lineOf(tree) : example.equations[0]}{/if}</span>
                 <span class="s m">{example.note}</span>
               </span>
             </button>

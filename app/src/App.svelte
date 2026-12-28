@@ -13,7 +13,11 @@
   import Icon from "./parts/Icon.svelte";
   import IconButton from "./parts/IconButton.svelte";
   import Inspector from "./parts/Inspector.svelte";
+  import PlaceSwitch from "./parts/PlaceSwitch.svelte";
   import PlotView from "./parts/PlotView.svelte";
+  import SpaceExport from "./parts/SpaceExport.svelte";
+  import SpaceInspector from "./parts/SpaceInspector.svelte";
+  import SpaceView from "./parts/SpaceView.svelte";
   import SettingsDialog from "./parts/SettingsDialog.svelte";
   import Statement from "./parts/Statement.svelte";
   import StatusLine from "./parts/StatusLine.svelte";
@@ -21,6 +25,9 @@
   import TopBar from "./parts/TopBar.svelte";
   import { Session } from "./session.svelte.ts";
   import { emptyShare } from "./plot/words.ts";
+  import { shapeTitle } from "./project/space.ts";
+  import { sectionName } from "./space/scene.ts";
+  import { axisOf } from "./space/section.ts";
 
   const session = new Session(createEngine());
 
@@ -85,6 +92,13 @@
     });
   }
 
+  const detailsTitle = $derived.by(() => {
+    if (session.inSpace && session.atSection && session.project.space.section) return `Section ${sectionName(session.project.space.section)}`;
+    if (session.selected === null) return "Details";
+    const e = session.equation(session.selected);
+    return e?.shape ? shapeTitle(e.shape) : `${session.inSpace ? "Surface" : "Equation"} ${session.numberOf(session.selected)}`;
+  });
+
   const told = $derived(session.tiles && { number: session.tiles.number, share: emptyShare(session.tiles.result), hatched: session.tiles.result.undefinedTiles > 0 });
 </script>
 
@@ -103,16 +117,25 @@
   {#if session.start}
     <div class="first">
       <FirstStart {session} {layout} {keys} onfield={(open) => (firstField = open)} />
-      {#if keys}<FormulaKeys onletters={useLetters} />{/if}
+      {#if keys}<FormulaKeys onletters={useLetters} space />{/if}
     </div>
   {:else}
     <main class="work">
       <aside class="side list" aria-label="Equations and parameters">
+        {#if layout === "flat" && !keys}<div class="places"><PlaceSwitch {session} /></div>{/if}
         <EquationList {session} {keys} />
       </aside>
       <section class="mid" aria-label="Plot">
         {#if !phone && layout !== "flat"}<Toolbar {session} {layout} />{/if}
-        <PlotView {session} {layout} />
+        {#if phone && !keys}
+          <div class="places">
+            <PlaceSwitch {session} />
+            {#if session.inSpace && !session.shapeShown}
+              <IconButton icon="section" label="Section plane" pressed={session.project.space.section !== null} onclick={() => session.toggleSection()} />
+            {/if}
+          </div>
+        {/if}
+        {#if session.inSpace}<SpaceView {session} {layout} />{:else}<PlotView {session} {layout} />{/if}
         {#if layout === "wide"}
           <StatusLine {session} />
         {:else if layout === "tablet"}
@@ -120,6 +143,8 @@
             <div class="grow"><Statement {session} short /></div>
             {#if session.busy}
               <button type="button" class="btn" onclick={() => session.stop()}><Icon name="stop" />Stop</button>
+            {:else if session.inSpace && session.atSection && session.selected !== null && axisOf(session.project.space.section ?? { normal: [1, 1, 1] }) === 2}
+              <button type="button" class="btn" onclick={() => session.openInPlane(session.selected!)}><Icon name="graph" />Open in the plane</button>
             {:else}
               <span class="row m"><Icon name="device" />This device</span>
             {/if}
@@ -127,7 +152,14 @@
           </div>
         {:else if (phone || layout === "flat") && !keys}
           <div class="told" data-test="told">
-            {#if session.tool === "trace"}
+            {#if session.inSpace && !session.busy}
+              <div class="grow"><Statement {session} short /></div>
+              <IconButton icon="info" label="Details" onclick={() => (session.dialog = "details")} />
+            {:else if session.inSpace}
+              <Icon name="info" />
+              <p class="grow"><b>Computing, {Math.round(100 * session.space.progress)} %.</b></p>
+              <button type="button" class="btn" onclick={() => session.stop()}>Stop</button>
+            {:else if session.tool === "trace"}
               <Icon name="trace" />
               <p class="grow">Drag along the selected curve.</p>
               <button type="button" class="btn" onclick={() => session.useTool("select")}>Done</button>
@@ -156,9 +188,9 @@
         {/if}
       </section>
       {#if layout === "wide" || layout === "upright"}
-        <aside class="side inspector" aria-label="Inspector"><Inspector {session} /></aside>
+        <aside class="side inspector" aria-label="Inspector">{#if session.inSpace}<SpaceInspector {session} />{:else}<Inspector {session} />{/if}</aside>
       {/if}
-      {#if keys}<FormulaKeys onletters={useLetters} />{/if}
+      {#if keys}<FormulaKeys onletters={useLetters} space={session.inSpace} />{/if}
     </main>
   {/if}
 
@@ -174,13 +206,14 @@
   {/if}
 </div>
 
-{#if session.dialog === "export"}<ExportDialog {session} {layout} />
+{#if session.dialog === "export" && session.inSpace}<SpaceExport {session} {layout} />
+{:else if session.dialog === "export"}<ExportDialog {session} {layout} />
 {:else if session.dialog === "settings"}<SettingsDialog {session} />
 {:else if session.dialog === "help"}<HelpDialog {session} />
 {:else if session.dialog === "commands"}<CommandDialog {session} />
 {:else if session.dialog === "details"}
-  <Dialog title={session.selected === null ? "Details" : `Equation ${session.numberOf(session.selected)}`} kind="panel" onclose={() => (session.dialog = null)}>
-    <Inspector {session} headed={false} />
+  <Dialog title={detailsTitle} kind="panel" onclose={() => (session.dialog = null)}>
+    {#if session.inSpace}<SpaceInspector {session} headed={false} />{:else}<Inspector {session} headed={false} />{/if}
   </Dialog>
 {/if}
 
@@ -240,6 +273,21 @@
     border-top: 1px solid var(--line);
     font-size: 0.875rem;
     line-height: 1.3;
+  }
+  .places {
+    display: flex;
+    gap: 6px;
+    flex: none;
+    padding: 6px 12px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+  }
+  .places > :global(.seg) {
+    flex: 1;
+  }
+  .told :global(.say),
+  .strip :global(.say) {
+    gap: 0 10px;
   }
   .told .btn {
     margin-right: 8px;
@@ -328,6 +376,9 @@
     padding-bottom: 0;
   }
   .keyed .list :global(.eq:not(.open)),
+  .keyed .list :global(.cut),
+  .keyed .list :global(.shapes),
+  .keyed .list :global(.away),
   .keyed .list :global(.add),
   .keyed .list :global(.hint),
   .keyed .list :global(.params) {

@@ -18,7 +18,7 @@
   import { fade } from "./fade.ts";
 
   let { session, headed = true }: { session: Session; headed?: boolean } = $props();
-  const equation = $derived(session.project.equations.find((e) => e.id === session.selected) ?? session.project.equations[0] ?? null);
+  const equation = $derived(session.entries.find((e) => e.id === session.selected) ?? session.entries[0] ?? null);
   const n = $derived(equation ? session.numberOf(equation.id) : 0);
   const state = $derived(equation && session.states.get(equation.id));
   const formula = $derived(state && "formula" in state ? state.formula : null);
@@ -212,32 +212,5 @@
   }
   .back {
     margin-top: 12px;
-  }
-  .swatches {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px;
-  }
-  .swatches button {
-    display: grid;
-    place-items: center;
-    width: max(1.75rem, calc(var(--ctl) - 0.25rem));
-    height: max(1.75rem, calc(var(--ctl) - 0.25rem));
-    border: 2px solid transparent;
-    border-radius: var(--r);
-    background: none;
-    padding: 0;
-    cursor: pointer;
-  }
-  .swatches button:hover {
-    border-color: var(--edge);
-  }
-  .swatches button[aria-pressed="true"] {
-    border-color: var(--ink);
-  }
-  .swatches i {
-    width: 1.125rem;
-    height: 1.125rem;
-    border-radius: 2px;
   }
 </style>

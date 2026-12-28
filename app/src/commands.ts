@@ -2,6 +2,8 @@
 import type { IconName } from "./parts/icons.ts";
 import type { Session } from "./session.svelte.ts";
 import { zoom } from "./plot/view.ts";
+import { shapeNames } from "./project/space.ts";
+import { closer, lookAlong } from "./space/camera.ts";
 
 export interface Command {
   readonly label: string;
@@ -22,10 +24,9 @@ const apple = /Mac|iPhone|iPad/.test(globalThis.navigator?.userAgent ?? "");
 export const keyText = (keys: string) => (keys.length === 1 ? keys : apple ? keys.replace("Mod+", "\u2318").replace("Shift+", "\u21e7") : keys.replace("Mod", "Ctrl").replaceAll("+", " "));
 
 export function commands(session: Session): Command[] {
-  const { camera, size, start } = session;
-  const none = start || session.project.equations.length === 0;
-  const zoomBy = (factor: number) => camera && size && session.look(zoom(camera, size, factor), null);
-  const selected = session.project.equations.find((e) => e.id === session.selected);
+  const { start } = session;
+  const none = start || session.entries.length === 0;
+  const selected = session.entries.find((e) => e.id === session.selected);
   return [
     { label: "New project", icon: "file", file: true, run: () => session.newFile() },
     start && session.project.equations.length > 0
@@ -39,7 +40,18 @@ export function commands(session: Session): Command[] {
     { label: "Redo", icon: "redo", keys: "Mod+Shift+Z", disabled: start || !session.canRedo, run: () => session.redo() },
     { label: "Add an equation", icon: "add", disabled: start || session.full, minor: true, run: () => session.openDraft() },
     { label: "Delete the selected equation", disabled: start || !selected, minor: true, run: () => selected && session.remove(selected.id) },
-    { label: "Copy the selected equation as LaTeX", icon: "copy", disabled: start || !selected, minor: true, run: () => selected && void session.copyLatex(selected.id) },
+    { label: "Copy the selected equation as LaTeX", icon: "copy", disabled: start || !selected || selected.shape !== null, minor: true, run: () => selected && void session.copyLatex(selected.id) },
+    { label: session.inSpace ? "Plane" : "Space", icon: session.inSpace ? "graph" : "cube", disabled: start, apart: true, minor: true, run: () => session.goTo(session.inSpace ? "plane" : "space") },
+    ...(session.inSpace ? inSpace(session, none) : inPlane(session, none)),
+    { label: "Settings", icon: "settings", keys: "Mod+,", apart: true, run: () => (session.dialog = "settings") },
+    { label: "Help", icon: "help", keys: "F1", run: () => (session.dialog = "help") },
+  ];
+}
+
+function inPlane(session: Session, none: boolean): Command[] {
+  const { camera, size, start } = session;
+  const zoomBy = (factor: number) => camera && size && session.look(zoom(camera, size, factor), null);
+  return [
     { label: "Trace a curve", icon: "trace", keys: "T", disabled: none, apart: true, checked: session.tool === "trace", run: () => session.useTool(session.tool === "trace" ? "select" : "trace") },
     { label: "Zoom to a rectangle", icon: "zoomwindow", keys: "Z", disabled: none, checked: session.tool === "zoom", run: () => session.useTool(session.tool === "zoom" ? "select" : "zoom") },
     { label: "Whole curve", icon: "fit", keys: "F", disabled: none, minor: true, run: () => void session.fit() },
@@ -48,8 +60,25 @@ export function commands(session: Session): Command[] {
     { label: "First view", keys: "0", disabled: start, minor: true, run: () => session.reset() },
     { label: "Empty tiles", icon: "tiles", disabled: none, minor: true, checked: session.project.tilesOf !== null, run: () => session.toggleTiles() },
     { label: "Grid", icon: "graph", keys: "G", disabled: start, checked: session.project.grid, run: () => session.change({ ...session.project, grid: !session.project.grid }) },
-    { label: "Settings", icon: "settings", keys: "Mod+,", apart: true, run: () => (session.dialog = "settings") },
-    { label: "Help", icon: "help", keys: "F1", run: () => (session.dialog = "help") },
+  ];
+}
+
+function inSpace(session: Session, none: boolean): Command[] {
+  const { start, spaceSize, shapeShown } = session;
+  const { camera, section, axes } = session.project.space;
+  const zoomBy = (factor: number) => spaceSize && session.gaze(closer(camera, spaceSize, factor), null);
+  return [
+    { label: "Section plane", icon: "section", keys: "S", disabled: none || shapeShown !== null, minor: true, checked: section !== null, run: () => session.toggleSection() },
+    { label: "Play", icon: "play", keys: "Space", disabled: shapeShown === null, minor: shapeShown === null, checked: session.playing, run: () => (session.playing = !session.playing) },
+    ...Object.entries(shapeNames).map(([kind, name]) => ({ label: `Add a shape: ${name}`, icon: "add" as const, disabled: start || session.full, minor: true, run: () => session.addShape(kind as keyof typeof shapeNames) })),
+    { label: "Standard view", icon: "cube", keys: "0", disabled: none, minor: true, run: () => session.resetSpace() },
+    ...(["x", "y", "z"] as const).map((axis) => ({ label: `Look along ${axis}`, icon: "cube" as const, keys: axis.toUpperCase(), disabled: none, minor: true, run: () => session.gaze(lookAlong(camera, axis), null) })),
+    { label: "Perspective", icon: "perspective", keys: "P", disabled: none, checked: camera.perspective, run: () => session.gaze({ ...camera, perspective: !camera.perspective }, null) },
+    { label: "Show everything", icon: "fit", keys: "F", disabled: none, minor: true, run: () => session.gaze({ ...camera, zoom: 1, right: 0, down: 0 }, null) },
+    { label: "Fit the box to the surface", icon: "fit", disabled: none || shapeShown !== null, run: () => session.boxOnSurfaces(true) },
+    { label: "Zoom in", icon: "zoomin", keys: "+", disabled: none, minor: true, run: () => zoomBy(1.5) },
+    { label: "Zoom out", icon: "zoomout", keys: "\u2212", disabled: none, minor: true, run: () => zoomBy(1 / 1.5) },
+    { label: "Axes", icon: "graph", disabled: none || shapeShown !== null, checked: axes !== "none", run: () => session.changeSpace({ axes: axes === "none" ? "box" : "none" }) },
   ];
 }
 

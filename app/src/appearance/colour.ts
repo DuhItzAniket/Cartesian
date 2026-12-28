@@ -55,6 +55,24 @@ function fromLab([L, a, b]: Triple): Triple {
   ];
 }
 
+const inside = ([r, g, b]: Triple): Triple => [Math.min(1, Math.max(0, r)), Math.min(1, Math.max(0, g)), Math.min(1, Math.max(0, b))];
+
+/** On the straight line between two colours in OKLab. */
+export function mixed(a: string, b: string, share: number): string {
+  const [p, q] = [lab(linear(a)), lab(linear(b))];
+  return hexOf(inside(fromLab([p[0] + share * (q[0] - p[0]), p[1] + share * (q[1] - p[1]), p[2] + share * (q[2] - p[2])])));
+}
+
+/** The same hue, paler, between middle grey and nearly white. Darker colours stay darker than lighter ones. */
+export function lightened(colour: string): string {
+  const [L, a, b] = lab(linear(colour));
+  return hexOf(inside(fromLab([0.5 + 0.4 * L, 0.65 * a, 0.65 * b])));
+}
+
+/** Brightness times a factor in the values of the screen, as the graphics card does it. */
+export const shaded = (colour: string, factor: number) =>
+  `#${[1, 3, 5].map((i) => Math.min(255, Math.round(Number.parseInt(colour.slice(i, i + 2), 16) * factor)).toString(16).padStart(2, "0")).join("")}`;
+
 /**
  * The colour with the same hue that is nearest in lightness and has at least `needed` contrast to every
  * ground, or null if there is none.

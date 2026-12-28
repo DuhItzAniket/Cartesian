@@ -1,12 +1,24 @@
 <script lang="ts">
   import type { Session } from "../session.svelte.ts";
   import Equation from "./Equation.svelte";
+  import { newShape, onlyInFour, shapeNames } from "../project/space.ts";
   import Icon from "./Icon.svelte";
   import IconButton from "./IconButton.svelte";
+  import Menu, { type MenuItem } from "./Menu.svelte";
+  import Section from "./Section.svelte";
+  import ShapeControls from "./ShapeControls.svelte";
   import Slider from "./Slider.svelte";
 
   let { session, keys = false }: { session: Session; keys?: boolean } = $props();
   const editing = $derived(session.editing !== null && session.states.get(session.editing)?.kind !== "problem");
+  const elsewhere = $derived(session.project.equations.length - session.entries.length);
+  const shapes = $derived<MenuItem[]>(
+    (Object.keys(shapeNames) as (keyof typeof shapeNames)[]).map((kind) => ({
+      label: shapeNames[kind],
+      note: onlyInFour(kind) ? "4 dimensions" : "4 to 10 dimensions",
+      action: () => session.addShape(newShape(kind)),
+    })),
+  );
 </script>
 
 <div class="head">
@@ -18,13 +30,23 @@
     {#each session.lines as equation (equation.id)}
       <Equation {session} {equation} {keys} />
     {/each}
+    {#if session.inSpace && session.project.space.section}<Section {session} />{/if}
   </ul>
   {#if !session.draft && !session.full}
     <button type="button" class="add" onclick={() => session.openDraft()}><Icon name="add" />Type an equation</button>
   {/if}
-  {#if editing}
-    <p class="hint s m">Enter keeps the equation and opens a new line. Letters other than x and y become sliders.</p>
+  {#if session.inSpace && !session.full}
+    <div class="shapes"><Menu label="Add a shape in four or more dimensions" items={shapes} align="left"><Icon name="add" />Add a shape<Icon name="down" /></Menu></div>
   {/if}
+  {#if editing}
+    <p class="hint s m">Enter keeps the equation and opens a new line. Letters other than {session.inSpace ? "x, y and z" : "x and y"} become sliders.</p>
+  {/if}
+  {#if elsewhere > 0}
+    <button type="button" class="away s" onclick={() => session.goTo(session.inSpace ? "plane" : "space")}>
+      <Icon name={session.inSpace ? "graph" : "cube"} />{elsewhere === 1 ? "One entry" : `${elsewhere} entries`} in {session.inSpace ? "the plane" : "space"}
+    </button>
+  {/if}
+  {#if session.shapeShown}<ShapeControls {session} />{/if}
   {#if session.parameters.length > 0}
     <section class="sec params" aria-labelledby="parameters">
       <h2 id="parameters">Parameters</h2>
@@ -51,6 +73,37 @@
     color: var(--ink3);
     text-align: left;
     cursor: text;
+  }
+  .shapes {
+    display: flex;
+    align-items: center;
+    min-height: 3.25rem;
+    padding: 0 10px;
+    border-bottom: 1px solid var(--line);
+  }
+  .shapes > :global(.btn) {
+    gap: 12px;
+    color: var(--ink3);
+  }
+  .away {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0 16px;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    background: none;
+    color: var(--ink2);
+    text-align: left;
+    cursor: pointer;
+  }
+  .away:hover {
+    background: var(--sunk);
+  }
+  .away:focus-visible {
+    outline-offset: -2px;
   }
   .add:hover {
     background: var(--sunk);

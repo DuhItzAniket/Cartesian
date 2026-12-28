@@ -37,5 +37,12 @@ export const icons = {
   enclosed: '<path d="M4 4h16v16H4z" stroke-width="2"/><path d="M7 13h4v4h-4z" fill="currentColor" stroke="none"/><path d="M10 10h4v4h-4z" fill="currentColor" stroke="none"/><path d="M13 7h4v4h-4z" fill="currentColor" stroke="none"/>',
   preview: '<path d="M4 4h16v16H4z" stroke-width="2" stroke-dasharray="2 2.571" stroke-dashoffset="1"/><path d="M8 14c3 0 4-4 8-4"/>',
   graph: '<path d="M6 4v14h14M6 18c6 0 7-10 13-12"/>',
+  measured: '<path d="M4 8V4h4M10 4h4M16 4h4v4M20 10v4M20 16v4h-4M14 20h-4M8 20H4v-4M4 14v-4" stroke-width="2"/><path d="M8 14l3-4 2 3 3-4"/>',
+  turn: '<path d="M12 4v16M8 14.5c-2.5-.500-4-1.4-4-2.5 0-1.9 3.6-3 8-3s8 1.1 8 3-3.6 3-7 3M15.5 12.5L13 15l2.5 2.5"/>',
+  section: '<path d="M4 13.5l8-4 8 4-8 4z"/><path d="M8 10.5V6l4-2 4 2v4.5M12 4v5.5"/>',
+  cube: '<path d="M12 4l7 4v8l-7 4-7-4V8zM5 8l7 4 7-4M12 12v8"/>',
+  play: '<path d="M8 5.5l10.5 6.5L8 18.5z"/>',
+  pause: '<path d="M8.5 5.5v13M15.5 5.5v13"/>',
+  perspective: '<path d="M9 8h6v7H9zM4 4h16v16H4zM4 4l5 4M20 4l-5 4M4 20l5-5M20 20l-5-5"/>',
 } as const;
 export type IconName = keyof typeof icons;

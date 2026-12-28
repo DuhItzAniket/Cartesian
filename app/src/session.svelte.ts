@@ -1,6 +1,6 @@
 import { files } from "#files";
 import { settings } from "./appearance/settings.svelte.ts";
-import { PlotError, type Engine, type Formula, type FormulaNode, type PlotRequest, type PlotResult, type Problem, type Reading, type Tile, type TileBounds } from "./engine/types.ts";
+import { PlotError, type Box, type Engine, type Formula, type FormulaNode, type PlotRequest, type PlotResult, type PolytopeKind, type PolytopeResult, type Problem, type Reading, type SurfaceResult, type Tile, type TileBounds } from "./engine/types.ts";
 import { addRecent, keep, load, recentFiles, type Recent } from "./files/store.ts";
 import { lineOf } from "./formula/text.ts";
 import { boundsOf, nearestCell } from "./plot/cells.ts";
@@ -11,27 +11,35 @@ import { cameraOn, endsOf, firstCamera, sameView, viewOf, type Camera, type Size
 import { readProject, writeProject } from "./project/format.ts";
 import { History } from "./project/history.ts";
 import {
-  addEquation, changeEquation, changeParameter, MOST_DEPTH, MOST_EQUATIONS, moveEquation, newEquation, newProject, parameterOf,
-  removeEquation, type Equation, type Parameter, type Project,
+  addEquation, changeEquation, changeParameter, changeSpace, entriesOf, MOST_DEPTH, MOST_EQUATIONS, moveEquation, newEquation, newProject,
+  parameterOf, removeEquation, sendEquation, type Equation, type Parameter, type Project,
 } from "./project/project.ts";
+import { firstSpace, firstSpaceCamera, newShape, shapeTitle, type Look, type Place, type Section, type Shape, type Space, type SpaceCamera } from "./project/space.ts";
+import { roundBox } from "./space/heights.ts";
+import { offsets } from "./space/section.ts";
+import { SpaceWork } from "./space/work.svelte.ts";
 
 /** What the page knows about an equation at this moment. */
 export type State =
   | { readonly kind: "empty" }
   | { readonly kind: "reading" }
-  | { readonly kind: "hidden"; readonly formula: Formula }
+  /** A shape has no formula, here and below. */
+  | { readonly kind: "hidden"; readonly formula: Formula | null }
   /** The text cannot be read. */
   | { readonly kind: "problem"; readonly problem: Problem }
   /** The engine refused the plot. */
-  | { readonly kind: "refused"; readonly formula: Formula; readonly message: string }
+  | { readonly kind: "refused"; readonly formula: Formula | null; readonly message: string }
   /** No result yet for this equation. */
-  | { readonly kind: "plotting"; readonly formula: Formula }
+  | { readonly kind: "plotting"; readonly formula: Formula | null }
   | { readonly kind: "stopped"; readonly formula: Formula }
   /**
    * The result belongs to the equation and its values. `moved` if the view is already another one,
    * `rough` if a plot of another depth, method or tiling is on its way.
    */
-  | { readonly kind: "enclosed"; readonly formula: Formula; readonly result: PlotResult; readonly moved: boolean; readonly rough: boolean };
+  | { readonly kind: "enclosed"; readonly formula: Formula; readonly result: PlotResult; readonly moved: boolean; readonly rough: boolean }
+  /** In space. `moved` if the box is already another one, `final` if nothing finer or measured is on its way. */
+  | { readonly kind: "surface"; readonly formula: Formula; readonly result: SurfaceResult; readonly moved: boolean; readonly final: boolean }
+  | { readonly kind: "shape"; readonly result: PolytopeResult };
 
 interface Answer {
   readonly request: PlotRequest;
@@ -42,6 +50,7 @@ interface Answer {
 }
 
 export type Tool = "select" | "pan" | "zoom" | "trace";
+export type SpaceTool = "turn" | "pan" | "zoom";
 export interface Notice {
   readonly text: string;
   readonly lines?: readonly string[];
@@ -75,6 +84,20 @@ export class Session {
   draft = $state.raw<Equation | null>(null);
   typing = $state<number | null>(null);
   tool = $state<Tool>("select");
+  spaceTool = $state<SpaceTool>("turn");
+  /** Size of the picture in space. */
+  spaceSize = $state.raw<Size | null>(null);
+  /** The section is chosen in place of an entry of the list. */
+  atSection = $state(false);
+  /** On phones one of the two pictures of a shape is seen. */
+  shapePicture = $state<"projection" | "slice">("projection");
+  /** The shape turns by itself. */
+  playing = $state(false);
+  /** Degrees per second. */
+  speed = $state(30);
+  /** Dragging turns the shape itself instead of the view. */
+  dragsShape = $state(false);
+  readonly space = new SpaceWork(this);
   size = $state.raw<Size | null>(null);
   tile = $state.raw<{ id: number; content: string; tile: Tile; bounds: TileBounds } | null>(null);
   /** The curve and the point of the plane next to which a cell is shown. */
@@ -125,7 +148,8 @@ export class Session {
     }
     this.#history = new History(project);
     this.#take();
-    this.selected = project.equations[0]?.id ?? null;
+    this.space.trust(last !== null);
+    this.selected = this.entries[0]?.id ?? null;
     this.#saved = null;
   }
 
@@ -153,8 +177,11 @@ export class Session {
     this.notice = null;
     // Undo can lead back to the project before. It must not be saved into the file of the other one.
     if (this.fileName !== null && this.project.document !== this.#fileOf) this.#unfile();
-    if (!this.project.equations.some((e) => e.id === this.selected)) this.selected = this.project.equations[0]?.id ?? null;
-    if (this.editing !== this.draft?.id && !this.project.equations.some((e) => e.id === this.editing)) this.editing = null;
+    if (this.draft?.place !== this.project.place) this.draft = null;
+    if (!this.entries.some((e) => e.id === this.selected)) this.selected = this.entries[0]?.id ?? null;
+    if (!this.lines.some((e) => e.id === this.editing)) this.editing = null;
+    if (!this.project.space.section) this.atSection = false;
+    this.playing = false;
   }
 
   #take(): void {
@@ -167,9 +194,13 @@ export class Session {
 
   // Equations ----------------------------------------------------------------------------------------
 
-  /** The equations of the project and the line that is being filled in. */
-  readonly lines = $derived<readonly Equation[]>(this.draft ? [...this.project.equations, this.draft] : this.project.equations);
-  readonly full = $derived(this.project.equations.length >= MOST_EQUATIONS);
+  /** The equations of the plane, and those of the picture that is open. */
+  readonly plane = $derived<readonly Equation[]>(entriesOf(this.project, "plane"));
+  readonly entries = $derived<readonly Equation[]>(entriesOf(this.project, this.project.place));
+  readonly inSpace = $derived(this.project.place === "space");
+  /** These and the line that is being filled in. */
+  readonly lines = $derived<readonly Equation[]>(this.draft ? [...this.entries, this.draft] : this.entries);
+  readonly full = $derived(this.entries.length >= MOST_EQUATIONS);
 
   numberOf = (id: number) => this.lines.findIndex((e) => e.id === id) + 1;
   equation = (id: number | null) => this.lines.find((e) => e.id === id) ?? null;
@@ -177,11 +208,12 @@ export class Session {
 
   openDraft(): void {
     if (this.full) {
-      this.say({ text: `A project holds ${MOST_EQUATIONS} equations. Delete one to add another.` });
+      this.say({ text: `${this.inSpace ? "Space" : "The plane"} holds ${MOST_EQUATIONS} equations. Delete one to add another.` });
       return;
     }
-    this.draft ??= newEquation("", this.project.equations);
+    this.draft ??= newEquation("", this.project.equations, this.project.place);
     this.editing = this.selected = this.draft.id;
+    this.atSection = false;
   }
 
   type(id: number, text: string): void {
@@ -189,7 +221,7 @@ export class Session {
       if (text.trim() === "") return;
       const equation = { ...this.draft, text };
       this.draft = null;
-      const tilesOf = this.project.equations.length === 0 ? id : this.project.tilesOf;
+      const tilesOf = !this.inSpace && this.plane.length === 0 ? id : this.project.tilesOf;
       this.change({ ...this.project, equations: [...this.project.equations, equation], tilesOf }, `text ${id}`);
     } else {
       this.change(changeEquation(this.project, id, { text }), `text ${id}`);
@@ -206,19 +238,20 @@ export class Session {
     if (this.editing === id) this.editing = null;
     if (this.draft?.id === id) {
       this.draft = null;
-      if (this.selected === id) this.selected = this.project.equations.at(-1)?.id ?? null;
-    } else if (this.equation(id)?.text.trim() === "") this.remove(id, false);
+      if (this.selected === id) this.selected = this.entries.at(-1)?.id ?? null;
+    } else if (this.equation(id)?.shape === null && this.equation(id)?.text.trim() === "") this.remove(id, false);
   }
 
   /** Enter keeps the equation and opens the next line. */
   finish(id: number): void {
-    const last = this.project.equations.at(-1)?.id === id;
+    const last = this.entries.at(-1)?.id === id;
     this.leave(id);
     if (last && !this.full) this.openDraft();
   }
 
   select(id: number): void {
     this.selected = id;
+    this.atSection = false;
     if (this.trace && this.trace.id !== id) this.trace = null;
   }
 
@@ -234,20 +267,21 @@ export class Session {
   duplicate(id: number): void {
     const from = this.equation(id);
     if (!from) return;
-    const { project, id: copy } = addEquation(this.project, from.text);
+    const { project, id: copy } = addEquation(this.project, from.text, from.shape);
     if (copy === null) return this.openDraft();
-    const { method, depth, width } = from;
-    this.change(changeEquation(project, copy, { method, depth, width }));
+    const { method, depth, width, look } = from;
+    this.change(changeEquation(project, copy, { method, depth, width, look }));
     this.select(copy);
   }
 
   remove(id: number, tell = true): void {
     const number = this.numberOf(id);
-    const at = this.project.equations.findIndex((e) => e.id === id);
+    const at = this.entries.findIndex((e) => e.id === id);
+    const what = this.equation(id)?.shape ? "Shape" : "Equation";
     this.change(removeEquation(this.project, id));
     if (this.editing === id) this.editing = null;
-    if (this.selected === id) this.selected = (this.project.equations[at] ?? this.project.equations.at(-1))?.id ?? null;
-    if (tell) this.say({ text: `Equation ${number} was deleted.`, undo: true });
+    if (this.selected === id) this.selected = (this.entries[at] ?? this.entries.at(-1))?.id ?? null;
+    if (tell) this.say({ text: `${what} ${number} was deleted.`, undo: true });
   }
 
   move(id: number, by: number): void {
@@ -263,14 +297,17 @@ export class Session {
   /** The letters of all equations that can be read, with their values. */
   readonly parameters = $derived.by<readonly { parameter: Parameter; letter: FormulaNode }[]>(() => {
     const letters = new Map<string, FormulaNode>();
-    for (const e of this.project.equations) {
-      const reading = this.#readings.get(e.text);
+    for (const e of this.entries) {
+      const reading = this.reading(e.text, e.place);
       if (reading?.ok) reading.parameters.forEach((name, i) => letters.set(name, reading.letters[i]));
     }
     return [...letters]
       .sort(([a], [b]) => a.localeCompare(b, "en"))
       .map(([name, letter]) => ({ parameter: parameterOf(this.project, name), letter }));
   });
+
+  /** Values of these letters. */
+  valuesOf = (names: readonly string[]) => Object.fromEntries(names.map((n) => [n, parameterOf(this.project, n).value]));
 
   setParameter(name: string, change: Partial<Omit<Parameter, "name">>): void {
     this.change(changeParameter(this.project, name, change), `parameter ${name}`);
@@ -305,7 +342,7 @@ export class Session {
   /** Shows all visible curves as a whole. */
   async fit(): Promise<void> {
     if (!this.size) return;
-    const requests = this.project.equations.flatMap((e) => (e.shown ? (this.#requestOf(e) ?? []) : []));
+    const requests = this.plane.flatMap((e) => (e.shown ? (this.#requestOf(e) ?? []) : []));
     if (requests.length === 0) return this.reset();
     this.#fitting?.abort();
     const search = new AbortController();
@@ -333,42 +370,47 @@ export class Session {
 
   /** Reads new texts and asks for plots. Called in an effect, so that it runs after every change. */
   follow(): void {
-    for (const { text } of this.lines) if (text.trim() !== "" && !this.#readings.has(text)) void this.#read(text);
+    for (const { text, place } of this.lines) if (text.trim() !== "" && !this.#readings.has(readingKey(text, place))) void this.#read(text, place);
     if (this.start) return;
-    const present = new Set(this.project.equations.map((e) => e.id));
+    const present = new Set(this.plane.map((e) => e.id));
     for (const id of this.#plots.keys()) if (!present.has(id)) this.#forget(id);
-    for (const e of this.project.equations) this.#plot(e);
+    if (this.inSpace) this.space.follow(this.entries, this.project.space);
+    else {
+      this.space.rest();
+      for (const e of this.plane) this.#plot(e);
+    }
   }
 
   readonly #reading = new Set<string>();
 
   /** Reads a text that need not belong to the project. */
-  async read(text: string): Promise<void> {
-    if (!this.#readings.has(text)) await this.#read(text);
+  async read(text: string, place: Place = "plane"): Promise<void> {
+    if (!this.#readings.has(readingKey(text, place))) await this.#read(text, place);
   }
 
-  async #read(text: string): Promise<void> {
-    if (this.#reading.has(text)) return;
-    this.#reading.add(text);
+  async #read(text: string, place: Place): Promise<void> {
+    const key = readingKey(text, place);
+    if (this.#reading.has(key)) return;
+    this.#reading.add(key);
     let reading: Reading;
     try {
-      reading = await this.engine.read(text);
+      reading = await this.engine.read(text, place);
     } catch (error) {
       const kind = error instanceof PlotError ? error.kind : "internal";
       reading = { ok: false, kind, position: null, opening: null, message: messageOf(error), advice: "", proposals: [] };
     }
-    this.#reading.delete(text);
+    this.#reading.delete(key);
     // A failure of the engine is not a property of the text, so it is asked again next time.
-    const known = [...this.#readings].filter(([t, r]) => t !== text && (r.ok || r.kind !== "internal")).slice(-200);
-    this.#readings = new Map([...known, [text, reading]]);
+    const known = [...this.#readings].filter(([k, r]) => k !== key && (r.ok || r.kind !== "internal")).slice(-200);
+    this.#readings = new Map([...known, [key, reading]]);
   }
 
-  reading = (text: string): Reading | null => this.#readings.get(text) ?? null;
+  reading = (text: string, place: Place = "plane"): Reading | null => this.#readings.get(readingKey(text, place)) ?? null;
 
   #requestOf(e: Equation): PlotRequest | null {
-    const reading = this.#readings.get(e.text);
+    const reading = this.reading(e.text);
     if (!reading?.ok || !this.view) return null;
-    const parameters = Object.fromEntries(reading.parameters.map((n) => [n, parameterOf(this.project, n).value]));
+    const parameters = this.valuesOf(reading.parameters);
     // Half the work while something moves, when nobody sees the steps.
     const depth = this.depthOf(e) - Number(e.depth === null && this.restless !== null);
     return { equation: e.text, parameters, view: this.view, depth, method: e.method, tiles: this.project.tilesOf === e.id };
@@ -496,6 +538,7 @@ export class Session {
 
   /** Ends the running plots. They start again with the next change or with `resume`. */
   stop(): void {
+    if (this.inSpace) return this.space.stop();
     this.#fitting?.abort();
     const stopped = new Set(this.#stopped);
     for (const id of this.#late) {
@@ -512,16 +555,19 @@ export class Session {
   }
 
   resume(id: number): void {
+    if (this.inSpace) return this.space.resume(id);
     this.#wanted.delete(id);
     this.#stopped = without(this.#stopped, id);
     this.follow();
   }
 
   state(e: Equation): State {
+    if (e.shape) return this.space.state(e);
     if (e.text.trim() === "") return { kind: "empty" };
-    const reading = this.#readings.get(e.text);
+    const reading = this.reading(e.text, e.place);
     if (!reading) return { kind: "reading" };
     if (!reading.ok) return { kind: "problem", problem: reading };
+    if (e.place === "space") return this.space.state(e);
     const formula = reading;
     if (!e.shown) return { kind: "hidden", formula };
     const answer = this.#answers.get(e.id);
@@ -539,24 +585,31 @@ export class Session {
 
   readonly states = $derived<ReadonlyMap<number, State>>(new Map(this.lines.map((e) => [e.id, this.state(e)])));
   /** An answer is taking so long that the page must say so. */
-  readonly busy = $derived(this.#late.size > 0 || this.#fitting !== null);
+  readonly busy = $derived(this.inSpace ? this.space.busy : this.#late.size > 0 || this.#fitting !== null);
   /** Every equation has its answer for the present view. For the tests and for descriptions. */
   readonly settled = $derived(
     this.lines.every((e) => {
       const state = this.states.get(e.id)!;
-      const waits = state.kind === "enclosed" && (state.moved || state.rough) && !this.#stopped.has(e.id);
+      const waits =
+        (state.kind === "enclosed" && (state.moved || state.rough) && !this.#stopped.has(e.id)) ||
+        (state.kind === "surface" && (state.moved || !state.final || this.#cutting(e, state.result)) && !this.space.isStopped(e.id));
       return state.kind !== "reading" && state.kind !== "plotting" && !waits;
     }),
   );
-  isLate = (id: number) => this.#late.has(id);
+  /** The curve of the section is on its way. */
+  #cutting(e: Equation, result: SurfaceResult): boolean {
+    if (!this.project.space.section || result.triangles.length === 0 || this.space.refused(e)) return false;
+    return this.space.cutOf(e).enclosed === null;
+  }
+  isLate = (id: number) => (this.inSpace ? this.space.isLate(id) : this.#late.has(id));
   /** The plot of an equation in the wanted depth was stopped; a quick picture may be there. */
-  isStopped = (id: number) => this.#stopped.has(id);
+  isStopped = (id: number) => (this.inSpace ? this.space.isStopped(id) : this.#stopped.has(id));
   /** Nothing is there for an equation, and its first plot takes time. */
-  readonly waiting = $derived(this.project.equations.some((e) => this.states.get(e.id)?.kind === "plotting" && this.isLate(e.id)));
+  readonly waiting = $derived(this.entries.some((e) => this.states.get(e.id)?.kind === "plotting" && this.isLate(e.id)));
 
   /** The curves in the picture. A former result is dotted as soon as it lags behind by a noticeable time. */
   readonly curves = $derived.by<readonly Curve[]>(() =>
-    this.project.equations.flatMap((e, i): Curve[] => {
+    this.plane.flatMap((e, i): Curve[] => {
       const state = this.states.get(e.id);
       const result = this.#answers.get(e.id)?.result;
       if (!result || !state || !e.shown || state.kind === "empty") return [];
@@ -590,8 +643,8 @@ export class Session {
   }
 
   toggleTiles(): void {
-    const first = this.project.equations[0]?.id ?? null;
-    const chosen = this.project.equations.some((e) => e.id === this.selected) ? this.selected : first;
+    const first = this.plane[0]?.id ?? null;
+    const chosen = this.plane.some((e) => e.id === this.selected) ? this.selected : first;
     this.showTilesOf(this.project.tilesOf === null ? chosen : null);
   }
 
@@ -642,15 +695,143 @@ export class Session {
     this.trace = { id, x: (xMin + xMax) / 2, y: (yMin + yMax) / 2 };
   }
 
+  // Space --------------------------------------------------------------------------------------------
+
+  /** Opens the other picture of the project. */
+  goTo(place: Place): void {
+    if (place === this.project.place) return;
+    this.#leavePicture();
+    this.change({ ...this.project, place });
+    this.selected = this.entries[0]?.id ?? null;
+  }
+
+  /** Draws an equation in the other picture and opens that one. */
+  send(id: number, place: Place): void {
+    const next = sendEquation(this.project, id, place);
+    if (!next) {
+      this.say({ text: `${place === "space" ? "Space" : "The plane"} holds ${MOST_EQUATIONS} equations. Delete one there first.` });
+      return;
+    }
+    this.#leavePicture();
+    this.change(next);
+    this.select(id);
+  }
+
+  #leavePicture(): void {
+    this.#fitting?.abort();
+    this.endGroup();
+    this.draft = null;
+    this.editing = null;
+    this.tile = null;
+    this.trace = null;
+    this.playing = false;
+    this.atSection = false;
+  }
+
+  changeSpace(change: Partial<Space>, group: string | null = null): void {
+    this.change(changeSpace(this.project, change), group);
+  }
+
+  gaze(camera: SpaceCamera, group: string | null = "gaze"): void {
+    this.changeSpace({ camera }, group);
+  }
+
+  resetSpace(): void {
+    this.gaze({ ...firstSpaceCamera, perspective: this.project.space.camera.perspective }, null);
+  }
+
+  /** The heights that the application found. Nobody chose them, so there is nothing to undo. */
+  setHeights(heights: Pick<Box, "zMin" | "zMax">): void {
+    const { space } = this.project;
+    this.#history.amend(changeSpace(this.project, { box: { ...space.box, ...heights } }));
+    this.#take();
+    this.follow();
+  }
+
+  adjustLook(id: number, change: Partial<Look>, group: string | null = null): void {
+    const e = this.equation(id);
+    if (e) this.adjust(id, { look: { ...e.look, ...change } }, group);
+  }
+
+  adjustShape(id: number, change: (shape: Shape) => Shape, group: string | null = null): void {
+    const shape = this.equation(id)?.shape;
+    if (shape) this.adjust(id, { shape: change(shape) }, group);
+  }
+
+  addShape(shape: Shape | PolytopeKind): void {
+    const { project, id } = addEquation(this.project, "", typeof shape === "string" ? newShape(shape) : shape);
+    if (id === null) return this.openDraft();
+    this.editing = null;
+    this.change(project);
+    this.select(id);
+  }
+
+  /** The equation says what a ready shape is; the shape takes its place. */
+  makeShape(id: number, shape: Shape): void {
+    this.editing = null;
+    this.adjust(id, { text: "", shape });
+  }
+
+  /** The shape that the picture shows, or null for the surfaces. Both together would have no common size. */
+  readonly shapeShown = $derived.by<Equation | null>(() => {
+    if (!this.inSpace) return null;
+    const chosen = this.entries.find((e) => e.id === this.selected);
+    if (chosen && !this.atSection) return chosen.shape ? chosen : null;
+    return this.entries.every((e) => e.shape) ? (this.entries.find((e) => e.shape) ?? null) : null;
+  });
+
+  toggleSection(): void {
+    const { box, section } = this.project.space;
+    if (section) {
+      this.atSection = false;
+      return this.changeSpace({ section: null });
+    }
+    const used = this.entries.map((e) => e.colour);
+    const colour = [2, 3, 4, 5, 6, 1].find((c) => !used.includes(c)) ?? 2;
+    const middle = Number(((box.zMin + box.zMax) / 2).toPrecision(6));
+    this.changeSpace({ section: { normal: [0, 0, 1], offset: middle, hide: "above", hatch: true, colour } });
+    this.atSection = true;
+  }
+
+  /** Changes the section. Its plane stays in the box. */
+  cutAt(change: Partial<Section>, group: string | null = null): void {
+    const { box, section } = this.project.space;
+    if (!section) return;
+    const next = { ...section, ...change };
+    const [low, high] = offsets(next.normal, box);
+    this.changeSpace({ section: { ...next, offset: Math.min(high, Math.max(low, next.offset)) } }, group);
+  }
+
+  /** The curve of a section z = offset as an equation of the plane, where z is a letter with this value. */
+  openInPlane(id: number): void {
+    const from = this.equation(id);
+    const { section } = this.project.space;
+    if (!from || !section) return;
+    if (this.plane.length >= MOST_EQUATIONS) return this.say({ text: `The plane holds ${MOST_EQUATIONS} equations. Delete one there first.` });
+    this.#leavePicture();
+    const { project, id: copy } = addEquation({ ...this.project, place: "plane" }, from.text);
+    this.change(changeParameter(project, "z", { value: section.offset }));
+    if (copy !== null) this.select(copy);
+  }
+
+  /** The box around all visible surfaces, with round ends, or the first one. */
+  boxOnSurfaces(whole: boolean): void {
+    const bounds = whole ? this.entries.flatMap((e) => (e.shown ? (this.space.meshOf(e.id)?.result?.facts.bounds ?? []) : [])) : [];
+    if (bounds.length === 0) return this.changeSpace({ box: firstSpace.box, autoZ: true });
+    const box = roundBox(bounds);
+    this.changeSpace({ box, autoZ: false });
+  }
+
   // Files --------------------------------------------------------------------------------------------
 
   readonly #versions = () => ({ application: __APP_VERSION__, engine: this.engineVersion });
-  text = () => writeProject(this.project, this.view, this.#versions());
+  text = () => writeProject(this.project, this.view ?? this.project.range, this.#versions());
   /** The view does not count: looking around is no work that could be lost. */
   readonly unsaved = $derived.by(() => {
     const [now, saved] = [this.project, this.#saved];
     if (now.equations.length === 0 || now === saved) return false;
-    return !saved || (["title", "equations", "parameters", "grid", "tilesOf"] as const).some((k) => now[k] !== saved[k]);
+    if (!saved || (["title", "equations", "parameters", "grid", "tilesOf"] as const).some((k) => now[k] !== saved[k])) return true;
+    return (["axes", "scale", "section", "autoZ"] as const).some((k) => now.space[k] !== saved.space[k]) || (!now.space.autoZ && now.space.box !== saved.space.box);
   });
 
   /** Keeps a copy on the device, so that the next start continues here. */
@@ -715,7 +896,7 @@ export class Session {
       return false;
     }
     const { project, notes, versions } = read;
-    this.#show(project);
+    this.#show(project, true);
     this.#file(name || project.title);
     addRecent(name || project.title, text);
     this.recent = recentFiles();
@@ -734,7 +915,8 @@ export class Session {
   }
 
   /** Replaces the project. Undo leads back to the former one. */
-  #show(project: Project): void {
+  #show(project: Project, fromFile = false): void {
+    this.space.trust(fromFile);
     this.#fitting?.abort();
     const size = this.size;
     const camera = size && (project.range ? cameraOn(project.range, size) : firstCamera(size));
@@ -744,7 +926,10 @@ export class Session {
     this.trace = null;
     this.start = false;
     this.change(size ? { ...project, camera, range: null } : project);
-    this.selected = project.equations[0]?.id ?? null;
+    this.playing = false;
+    this.atSection = project.place === "space" && project.space.section !== null;
+    this.spaceTool = "turn";
+    this.selected = this.entries[0]?.id ?? null;
   }
 
   newFile(): void {
@@ -762,17 +947,20 @@ export class Session {
 
   async copyLatex(id: number): Promise<void> {
     const e = this.equation(id);
-    const reading = e && this.#readings.get(e.text);
+    const reading = e && this.reading(e.text, e.place);
     if (!reading?.ok) return;
     this.say((await copy(reading.latex)) ? { text: `Copied: ${reading.latex}` } : { text: "The system refused access to the clipboard.", wrong: true });
   }
 
   /** The equation in one line, for descriptions. */
   lineOf(e: Equation): string {
-    const reading = this.#readings.get(e.text);
+    if (e.shape) return shapeTitle(e.shape);
+    const reading = this.reading(e.text, e.place);
     return reading?.ok ? lineOf(reading.tree) : e.text;
   }
 }
+
+const readingKey = (text: string, place: Place) => `${place} ${text}`;
 
 /** A copy without one entry, or the same map or set if it is not in it. */
 function without<T extends ReadonlySet<number> | ReadonlyMap<number, unknown>>(all: T, id: number): T {

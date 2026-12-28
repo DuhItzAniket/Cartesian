@@ -2,7 +2,8 @@
   // Keys for formulas on phones. They act on the focused text field, which keeps the focus.
   import Icon from "./Icon.svelte";
 
-  let { onletters }: { onletters: () => void } = $props();
+  /** In space there is a key for z as well. */
+  let { onletters, space = false }: { onletters: () => void; space?: boolean } = $props();
 
   interface Key {
     readonly face: string;
@@ -13,10 +14,11 @@
     readonly kind?: "digit" | "name";
   }
   const digit = (d: string): Key => ({ face: d, name: d, text: d, kind: "digit" });
-  const rows: readonly (readonly Key[])[] = [
+  const rows = $derived<readonly (readonly Key[])[]>([
     [
       { face: "x", name: "x", text: "x", kind: "name" },
       { face: "y", name: "y", text: "y", kind: "name" },
+      ...(space ? [{ face: "z", name: "z", text: "z", kind: "name" } as const] : []),
       { face: "(", name: "opening bracket", text: "(" },
       { face: ")", name: "closing bracket", text: ")" },
       { face: "power", name: "to the power of", text: "^" },
@@ -26,7 +28,7 @@
     [digit("4"), digit("5"), digit("6"), { face: "\u00d7", name: "times", text: "*" }, { face: "\u03c0", name: "pi", text: "pi" }, { face: "cos", name: "cos", text: "cos()", back: 1 }],
     [digit("1"), digit("2"), digit("3"), { face: "\u2212", name: "minus", text: "-" }, { face: "e", name: "e", text: "e", kind: "name" }, { face: "ln", name: "ln", text: "ln()", back: 1 }],
     [{ face: "abc", name: "abc, letters" }, digit("0"), { face: ".", name: "decimal point", text: ".", kind: "digit" }, { face: "+", name: "plus", text: "+" }, { face: "=", name: "equals", text: "=" }, { face: "Done", name: "Done" }],
-  ];
+  ]);
 
   function press(key: Key) {
     const input = document.activeElement;
@@ -61,7 +63,7 @@
     {#each row as key (key.face)}
       <button
         type="button"
-        class={[key.kind ?? "sign", { done: key.face === "Done" }]}
+        class={[key.kind ?? "sign", { seventh: row.length === 7, done: key.face === "Done" }]}
         aria-label={key.name}
         tabindex="-1"
         onpointerdown={(e) => e.preventDefault()}
@@ -76,7 +78,8 @@
 <style>
   .keys {
     display: grid;
-    grid-template-columns: repeat(6, 1fr);
+    /* Six keys in a row, or seven in the first one. */
+    grid-template-columns: repeat(42, 1fr);
     grid-auto-rows: 3.1875rem;
     gap: 1px;
     flex: none;
@@ -88,6 +91,7 @@
     touch-action: manipulation;
   }
   button {
+    grid-column: span 7;
     display: grid;
     place-items: center;
     border: 0;
@@ -95,6 +99,9 @@
     background: var(--panel);
     font-size: 1.1875rem;
     cursor: pointer;
+  }
+  .seventh {
+    grid-column: span 6;
   }
   button:active {
     background: var(--mark);

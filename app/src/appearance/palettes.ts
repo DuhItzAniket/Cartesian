@@ -1,5 +1,5 @@
 import { logoColours } from "../parts/logo.ts";
-import { contrast, readableOn, withContrast } from "./colour.ts";
+import { contrast, lightened, mixed, readableOn, withContrast } from "./colour.ts";
 
 /**
  * All colours of the application by name. The page uses them as variables of the style sheet
@@ -9,6 +9,7 @@ export const colourNames = [
   "paper", "panel", "raised", "sunk", "mark", "line", "edge", "ink", "ink2", "ink3",
   "enclosed", "pos", "neg", "tile", "bad", "badGround", "grid", "axis",
   "curve1", "curve2", "curve3", "curve4", "curve5", "curve6",
+  "mapLow", "mapHigh",
 ] as const;
 export type ColourName = (typeof colourNames)[number];
 export type Colours = Readonly<Record<ColourName, string>>;
@@ -47,6 +48,8 @@ export const colourLabels: Readonly<Record<ColourName, string>> = {
   curve4: "Curve 4",
   curve5: "Curve 5",
   curve6: "Curve 6",
+  mapLow: "Lowest value on a surface",
+  mapHigh: "Highest value on a surface",
 };
 
 const list = (text: string): Colours => {
@@ -58,11 +61,13 @@ const list = (text: string): Colours => {
 const standardLight = list(`
   #fbfcfb #f1f4f2 #ffffff #e4eae7 #dfe7e3 #d3dad6 #78857f #16201c #46524d #5a6661
   #0b6b53 #eef6f2 #cde1d7 #9fc2b4 #a3221b #f8e6e3 #e2e7e4 #5f6c66
-  #24489a #8f3204 #c63f87 #86721f #0b7cab #4a1065`);
+  #24489a #8f3204 #c63f87 #86721f #0b7cab #4a1065
+  #1d3879 #fce489`);
 const standardDark = list(`
   #121716 #1b2220 #27302d #0d1110 #34403b #36403c #7f8d87 #e9efec #b7c2bd #9aa7a1
   #5cc4a2 #17231d #294639 #3a6052 #f29a90 #3a1f1c #262e2b #93a09a
-  #639ff0 #d9773f #c47ab4 #efd06c #8adfff #a5bf36`);
+  #639ff0 #d9773f #c47ab4 #efd06c #8adfff #a5bf36
+  #1d3879 #fce489`);
 
 export const paletteKeys = ["standard", "contrast", "colourblind", "grey"] as const;
 export type PaletteKey = (typeof paletteKeys)[number];
@@ -74,11 +79,13 @@ export const palettes: Readonly<Record<PaletteKey, Palette>> = {
     light: list(`
       #ffffff #ffffff #ffffff #e6e6e6 #d9d9d9 #5a5a5a #000000 #000000 #1c1c1c #333333
       #195d6a #f2faf6 #d5e5dd #5f7f72 #8a0f0a #ffe9e7 #b5b5b5 #333333
-      #141150 #9d4414 #793fce #482525 #190800 #5c05a2`),
+      #141150 #9d4414 #793fce #482525 #190800 #5c05a2
+      #10246b #ffee70`),
     dark: list(`
       #000000 #000000 #101010 #262626 #333333 #a0a0a0 #ffffff #ffffff #ececec #d0d0d0
       #b8fcf8 #050d0a #12261f #4d7d6c #ffb3ab #3a0a07 #4a4a4a #d0d0d0
-      #94c1d4 #f75318 #c469f8 #faf247 #35a197 #fdb27a`),
+      #94c1d4 #f75318 #c469f8 #faf247 #35a197 #fdb27a
+      #2f52c4 #fff27a`),
   },
   colourblind: {
     name: "Colour-blind safe",
@@ -92,11 +99,13 @@ export const palettes: Readonly<Record<PaletteKey, Palette>> = {
     light: list(`
       #ffffff #f3f3f3 #ffffff #e6e6e6 #e0e0e0 #d6d6d6 #7c7c7c #1a1a1a #4a4a4a #5f5f5f
       #2f2f2f #f6f6f6 #e2e2e2 #b4b4b4 #1a1a1a #ececec #e4e4e4 #666666
-      #000000 #7c7c7c #474747 #636363 #2a2a2a #555555`),
+      #000000 #7c7c7c #474747 #636363 #2a2a2a #555555
+      #3a3a3a #e6e6e6`),
     dark: list(`
       #141414 #1e1e1e #2b2b2b #0c0c0c #3a3a3a #3c3c3c #878787 #efefef #bdbdbd #a2a2a2
       #dcdcdc #1a1a1a #353535 #565656 #efefef #333333 #2a2a2a #9a9a9a
-      #ffffff #8f8f8f #cfcfcf #a8a8a8 #e6e6e6 #bcbcbc`),
+      #ffffff #8f8f8f #cfcfcf #a8a8a8 #e6e6e6 #bcbcbc
+      #3a3a3a #e6e6e6`),
   },
 };
 
@@ -136,6 +145,15 @@ export function weaknesses(colours: Colours): Weakness[] {
 export function textOn(ground: string, colours: Colours): string {
   return readableOn(ground, [colours.paper, colours.ink, "#000000", "#ffffff"]);
 }
+
+/** Colour of a surface that belongs to an equation: its curve colour, lighter, so that shading and lines can be seen on it. */
+export const surfaceColour = (curve: number, colours: Colours) => lightened(colours[curveNames[curve - 1]]);
+
+/** Colour of a value from 0 (lowest) to 1. Equal steps of the value are equal steps for the eye. */
+export const mapColour = (share: number, colours: Colours) => mixed(colours.mapLow, colours.mapHigh, Math.min(1, Math.max(0, share)));
+
+/** Colour of a place in the fourth direction: from the first curve colour (lowest) to the second. */
+export const depthColour = (share: number, colours: Colours) => mixed(colours.curve1, colours.curve2, Math.min(1, Math.max(0, share)));
 
 /** Puts the colours into the variables of the style sheet: `badGround` becomes `--bad-ground`. */
 export function applyColours(colours: Colours, mode: Mode, root: HTMLElement): void {

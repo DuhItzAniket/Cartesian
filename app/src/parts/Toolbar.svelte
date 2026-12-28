@@ -1,22 +1,38 @@
 <script lang="ts">
-  import type { Session, Tool } from "../session.svelte.ts";
+  import type { Session, SpaceTool, Tool } from "../session.svelte.ts";
   import { zoom } from "../plot/view.ts";
+  import { closer } from "../space/camera.ts";
   import Icon from "./Icon.svelte";
   import IconButton from "./IconButton.svelte";
   import type { IconName } from "./icons.ts";
+  import LookMenu from "./LookMenu.svelte";
   import Menu, { type MenuItem } from "./Menu.svelte";
+  import PlaceSwitch from "./PlaceSwitch.svelte";
 
   let { session, layout }: { session: Session; layout: string } = $props();
-  const tools: readonly [Tool, IconName, string, string][] = [
+  const planeTools: readonly [Tool, IconName, string, string][] = [
     ["select", "select", "Select: click a tile or a curve, drag the view", "V"],
     ["pan", "pan", "Move the view", "H"],
     ["zoom", "zoomwindow", "Zoom to a rectangle", "Z"],
     ["trace", "trace", "Trace the selected curve", "T"],
   ];
+  const spaceTools: readonly [SpaceTool, IconName, string, string][] = [
+    ["turn", "turn", "Turn: drag the picture", "Esc"],
+    ["pan", "pan", "Move the picture", "Shift and drag"],
+    ["zoom", "zoomwindow", "Zoom to a rectangle", ""],
+  ];
+  const tools = $derived<readonly (readonly [string, IconName, string, string])[]>(session.inSpace ? spaceTools : planeTools);
+  const tool = $derived<string>(session.inSpace ? session.spaceTool : session.tool);
+  function use(next: string) {
+    if (session.inSpace) session.spaceTool = next as SpaceTool;
+    else session.useTool(next as Tool);
+  }
+  const camera = $derived(session.project.space.camera);
+  const closerBy = (factor: number) => session.spaceSize && session.gaze(closer(camera, session.spaceSize, factor), null);
   const tilesOf = $derived(session.equation(session.project.tilesOf));
-  const target = $derived(tilesOf ?? session.equation(session.selected) ?? session.project.equations[0] ?? null);
+  const target = $derived(tilesOf ?? session.equation(session.selected) ?? session.entries[0] ?? null);
   const choices = $derived<MenuItem[]>(
-    session.project.equations.map((e, i) => ({ label: `Equation ${i + 1}`, checked: e.id === session.project.tilesOf, action: () => session.showTilesOf(e.id) })),
+    session.entries.map((e, i) => ({ label: `Equation ${i + 1}`, checked: e.id === session.project.tilesOf, action: () => session.showTilesOf(e.id) })),
   );
   const step = (factor: number) => session.camera && session.size && session.look(zoom(session.camera, session.size, factor), null);
   let bar: HTMLDivElement;
@@ -26,31 +42,45 @@
     const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
     if (!by) return;
     e.preventDefault();
-    const at = tools.findIndex(([t]) => t === session.tool);
+    const at = tools.findIndex(([t]) => t === tool);
     const next = (at + by + tools.length) % tools.length;
-    session.useTool(tools[next][0]);
+    use(tools[next][0]);
     bar.querySelectorAll<HTMLElement>('[role="radio"]')[next].focus();
   }
 </script>
 
 <div class="tools" bind:this={bar}>
+  <PlaceSwitch {session} />
+  <span class="line"></span>
   <div class="group" role="radiogroup" aria-label="Tools" tabindex="-1" onkeydown={key}>
-    {#each tools as [tool, icon, label, keys], i (tool)}
+    {#each tools as [name, icon, label, keys], i (name)}
       {#if i === 3}<span class="line"></span>{/if}
       <button
         type="button"
         class="btn quiet icon"
         role="radio"
-        aria-checked={session.tool === tool}
+        aria-checked={tool === name}
         aria-label={label.split(":")[0]}
-        title="{label} ({keys})"
-        tabindex={session.tool === tool ? 0 : -1}
-        onclick={() => session.useTool(tool)}
+        title={keys ? `${label} (${keys})` : label}
+        tabindex={tool === name ? 0 : -1}
+        onclick={() => use(name)}
       >
         <Icon name={icon} />
       </button>
     {/each}
   </div>
+  {#if session.inSpace}
+  {#if !session.shapeShown}
+    <span class="line"></span>
+    <IconButton icon="section" label="Section plane" shortcut="S" pressed={session.project.space.section !== null} onclick={() => session.toggleSection()} />
+  {/if}
+  <span class="grow"></span>
+  <LookMenu {session} />
+  <span class="line"></span>
+  <IconButton icon="zoomin" label="Zoom in" shortcut="+" onclick={() => closerBy(1.5)} />
+  <IconButton icon="zoomout" label="Zoom out" shortcut="&minus;" onclick={() => closerBy(1 / 1.5)} />
+  <IconButton icon="fit" label="Show everything" shortcut="F" onclick={() => session.gaze({ ...camera, zoom: 1, right: 0, down: 0 }, null)} />
+  {:else}
   <span class="grow"></span>
   <label class="check">
     <input
@@ -75,6 +105,7 @@
   <IconButton icon="zoomin" label="Zoom in" shortcut="+" onclick={() => step(1.5)} />
   <IconButton icon="zoomout" label="Zoom out" shortcut="&minus;" onclick={() => step(1 / 1.5)} />
   <IconButton icon="fit" label="Whole curve" shortcut="F" onclick={() => void session.fit()} />
+  {/if}
 </div>
 
 <style>
@@ -87,6 +118,10 @@
     background: var(--panel);
     border-bottom: 1px solid var(--line);
     white-space: nowrap;
+  }
+  .tools > :global(.seg) {
+    flex: none;
+    flex-wrap: nowrap;
   }
   .group {
     display: flex;

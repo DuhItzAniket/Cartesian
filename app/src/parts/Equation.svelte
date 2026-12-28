@@ -4,6 +4,7 @@
   import Formula from "../formula/Formula.svelte";
   import { hasMath } from "../formula/text.ts";
   import type { Equation } from "../project/project.ts";
+  import { shapeOf, shapeTitle } from "../project/space.ts";
   import type { Session } from "../session.svelte.ts";
   import EquationField from "./EquationField.svelte";
   import Evidence from "./Evidence.svelte";
@@ -25,12 +26,28 @@
   let row = $state<HTMLElement>();
   const number = $derived(session.numberOf(id));
   const status = $derived(session.states.get(id) ?? { kind: "empty" as const });
-  const selected = $derived(session.selected === id);
+  const selected = $derived(session.selected === id && !session.atSection);
   const quiet = $derived(session.typing !== id);
   const problem = $derived(status.kind === "problem" && quiet ? status.problem : null);
-  const open = $derived(session.editing === id || status.kind === "empty" || status.kind === "problem");
+  const shape = $derived(equation.shape);
+  const open = $derived(!shape && (session.editing === id || status.kind === "empty" || status.kind === "problem"));
+  const what = $derived(equation.place === "space" ? (shape ? "shape" : "surface") : "curve");
   const formula = $derived("formula" in status ? (status.formula as Read) : null);
   const warnings = $derived(formula?.warnings ?? []);
+
+  /** What the letters say about the picture to which the equation belongs. */
+  const other = $derived.by(() => {
+    if (!formula || !quiet) return null;
+    const inSpace = equation.place === "space";
+    const has = (letter: string) => new RegExp(`(^|[^\\p{L}_])${letter}($|[^\\p{L}\\p{N}_])`, "u").test(formula.text);
+    if (inSpace && formula.parameters.includes("w")) {
+      const found = shapeOf(formula.text);
+      if (found) return { text: `With w this is the ${shapeTitle(found).toLowerCase()}.`, button: "Draw the shape", take: () => session.makeShape(id, found) };
+    }
+    if (inSpace && !has("z")) return { text: "Without z this is a wall that stands on its curve, the same at every height.", button: "Draw the curve in the plane", take: () => session.send(id, "plane") };
+    if (!inSpace && formula.parameters.includes("z")) return { text: "In the plane, z is a letter with a slider. In space it is the third coordinate.", button: "Draw the surface in space", take: () => session.send(id, "space") };
+    return null;
+  });
 
   /** Leaves the field open while the focus moves to a proposal or a button of the same row. */
   function out() {
@@ -86,6 +103,8 @@
     <div class="entry">
       <EquationField {session} {equation} {number} {problem} {keys} />
     </div>
+  {:else if shape}
+    <button type="button" class="formula shape" aria-label="Shape {number}: {shapeTitle(shape)}" onclick={() => session.select(id)}>{shapeTitle(shape)}</button>
   {:else}
     <button
       type="button"
@@ -104,10 +123,10 @@
     <div class="acts">
       <IconButton
         icon={equation.shown ? "show" : "hide"}
-        label={equation.shown ? `Hide curve ${number}` : `Show curve ${number}`}
+        label={`${equation.shown ? "Hide" : "Show"} ${what} ${number}`}
         onclick={() => session.adjust(id, { shown: !equation.shown })}
       />
-      <Menu label="More for equation {number}" items={equationMenu(session, equation, !matchMedia("(pointer: coarse)").matches)} />
+      <Menu label="More for {shape ? "shape" : "equation"} {number}" items={equationMenu(session, equation, !matchMedia("(pointer: coarse)").matches)} />
     </div>
   {/if}
 
@@ -136,6 +155,7 @@
       {#each warnings as w, i (i)}
         <p class="note s"><Icon name="info" size={18} /><span>{w.message}</span></p>
       {/each}
+      {@render elsewhere()}
     </div>
   {:else if !open}
     <div class="meta">
@@ -145,10 +165,20 @@
           <span class="noted s" title={warnings.map((w) => w.message).join(" ")} data-test="noted"><Icon name="info" size={18} /><span>Note</span></span>
         {/if}
       </div>
-      <p class="typed s q">Typed: {equation.text}</p>
+      {#if !shape}<p class="typed s q">Typed: {equation.text}</p>{/if}
     </div>
+    {#if selected && other}<div class="meta elsewhere">{@render elsewhere()}</div>{/if}
   {/if}
 </li>
+
+{#snippet elsewhere()}
+  {#if other}
+    <div class="other" data-test="other-picture">
+      <p class="note s"><Icon name="info" size={18} /><span>{other.text}</span></p>
+      <button type="button" class="btn" onclick={other.take}>{other.button}</button>
+    </div>
+  {/if}
+{/snippet}
 
 <style>
   .eq {
@@ -252,6 +282,23 @@
     color: var(--ink2);
     line-height: 1.35;
   }
+  .shape {
+    cursor: pointer;
+    line-height: 1.3;
+  }
+  .other {
+    display: grid;
+    gap: 6px;
+    margin-top: 6px;
+    justify-items: start;
+  }
+  .other .btn {
+    white-space: normal;
+  }
+  .meta.elsewhere {
+    grid-column: 2 / -1;
+    padding-right: 8px;
+  }
   .msg {
     grid-column: 1 / -1;
     display: grid;
@@ -283,7 +330,7 @@
   :global([data-layout="tablet"]) .eq:not(.open) .formula {
     grid-column: 2 / -1;
   }
-  :global([data-layout="tablet"]) .eq:not(.open) .meta {
+  :global([data-layout="tablet"]) .eq:not(.open) .meta:not(.elsewhere) {
     grid-column: 2;
     grid-row: 2;
   }
@@ -312,9 +359,12 @@
     padding: 4px 4px 4px 16px;
     min-height: 52px;
   }
-  :global([data-layout="phone"]) .eq:not(.open) .meta {
+  :global([data-layout="phone"]) .eq:not(.open) .meta:not(.elsewhere) {
     grid-column: 3;
     grid-row: 1;
+  }
+  :global([data-layout="phone"]) .eq:not(.open) .elsewhere {
+    margin: 0 8px 8px 0;
   }
   :global([data-layout="phone"]) .eq:not(.open) .acts {
     grid-column: 4;
@@ -322,7 +372,7 @@
   :global([data-layout="phone"]) .eq.stretched:not(.open) .formula {
     grid-column: 2 / -1;
   }
-  :global([data-layout="phone"]) .eq.stretched:not(.open) .meta {
+  :global([data-layout="phone"]) .eq.stretched:not(.open) .meta:not(.elsewhere) {
     grid-row: 2;
     justify-self: end;
   }

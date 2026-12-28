@@ -22,8 +22,9 @@
     /** Content of the button, which is also its name; without it the button shows three dots. */
     children?: Snippet;
     align?: "left" | "right";
+    icon?: IconName;
   }
-  let { label, items, children, align = "right" }: Props = $props();
+  let { label, items, children, align = "right", icon = "more" }: Props = $props();
   let open = $state(false);
   let button: HTMLButtonElement;
   let list = $state<HTMLUListElement>();
@@ -74,7 +75,7 @@
   aria-expanded={open}
   onclick={() => (open = !open)}
 >
-  {#if children}{@render children()}{:else}<Icon name="more" />{/if}
+  {#if children}{@render children()}{:else}<Icon name={icon} />{/if}
 </button>
 {#if open}
   <ul class="menu" role="menu" aria-label={label} tabindex="-1" bind:this={list} {@attach place} onkeydown={key}>

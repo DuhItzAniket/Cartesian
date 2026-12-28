@@ -24,7 +24,7 @@ export interface Figure {
   readonly caption: string;
 }
 
-const escape = (text: string) =>
+export const escape = (text: string) =>
   text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!)
     // Characters that XML does not allow at all.
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, "");
@@ -226,25 +226,25 @@ function crc(bytes: Uint8Array): number {
 export const MOST_ROWS = 1_000_000;
 
 /**
- * The marked cells of several curves as a table. The bounds are those of the plotter, bit for bit. The text
+ * The marked cells of several curves as a table; the coordinates of a section have other names than x and y. The bounds are those of the plotter, bit for bit. The text
  * is encoded in pieces, because one string of that length would not fit into every browser.
  */
-export function cellsCsv(curves: readonly { readonly number: number; readonly result: PlotResult }[], note: string): Uint8Array<ArrayBuffer> {
+export function cellsCsv(curves: readonly { readonly number: number; readonly result: PlotResult }[], note: string, [x, y]: readonly [string, string] = ["x", "y"]): Uint8Array<ArrayBuffer> {
   if (curves.reduce((sum, c) => sum + c.result.markedCells, 0) > MOST_ROWS) throw new Error("The table would have too many lines.");
   const encoder = new TextEncoder();
   const pieces: Uint8Array[] = [];
-  let lines = [...note.split("\n").map((line) => `# ${line}`), "equation,x_min,x_max,y_min,y_max"];
+  let lines = [...note.split("\n").map((line) => `# ${line}`), `equation,${x}_min,${x}_max,${y}_min,${y}_max`];
   const flush = () => {
     pieces.push(encoder.encode(`${lines.join("\n")}\n`));
     lines = [];
   };
   for (const { number, result } of curves) {
     const { view, depth } = result.settings;
-    const x = halvings(view.xMin, view.xMax, depth);
-    const y = halvings(view.yMin, view.yMax, depth);
+    const across = halvings(view.xMin, view.xMax, depth);
+    const up = halvings(view.yMin, view.yMax, depth);
     for (let i = 0; i < result.cells.length; i += 2) {
       const [c, r] = [result.cells[i], result.cells[i + 1]];
-      lines.push(`${number},${x[c]},${x[c + 1]},${y[r]},${y[r + 1]}`);
+      lines.push(`${number},${across[c]},${across[c + 1]},${up[r]},${up[r + 1]}`);
       if (lines.length === 10_000) flush();
     }
   }

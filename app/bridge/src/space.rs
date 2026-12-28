@@ -351,8 +351,8 @@ pub struct Cut {
 pub struct Recent(Mutex<Vec<(Vec<u8>, Surface)>>);
 
 impl Recent {
-    /// One for each equation of the page.
-    const MOST: usize = 6;
+    /// The coarse and the fine one for each equation of the page, and some for looking at the heights first.
+    const MOST: usize = 14;
     const MOST_BYTES: u64 = 256 << 20;
 
     pub const fn new() -> Self {

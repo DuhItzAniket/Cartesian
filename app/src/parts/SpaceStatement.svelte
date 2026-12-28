@@ -1,0 +1,114 @@
+<script lang="ts">
+  import type { Session } from "../session.svelte.ts";
+  import { sectionName } from "../space/scene.ts";
+  import { capital, facesOf, inShort, number, partsName } from "../space/words.ts";
+  import Icon from "./Icon.svelte";
+
+  /** What the picture in space says about the chosen entry. `short` is the line below it. */
+  let { session, short = false }: { session: Session; short?: boolean } = $props();
+  const entry = $derived(session.entries.find((e) => e.id === session.selected) ?? session.entries[0] ?? null);
+  const state = $derived(entry && session.states.get(entry.id));
+  const n = $derived(entry ? session.numberOf(entry.id) : 0);
+  const late = $derived(entry !== null && session.isLate(entry.id));
+  const section = $derived(session.atSection ? session.project.space.section : null);
+  const cuts = $derived(session.entries.filter((e) => session.states.get(e.id)?.kind === "surface").map((e) => session.space.cutOf(e)));
+  const enclosed = $derived(cuts.length > 0 && cuts.every((c) => c.enclosed !== null));
+  const { slice, sliceVolume } = $derived(state?.kind === "shape" ? state.result : { slice: null, sliceVolume: null });
+  const measured = $derived(state?.kind === "surface" && !state.moved && state.result.evidence === "Measured");
+</script>
+
+{#if section && cuts.length > 0 && short}
+  {#if enclosed}
+    <div class="say enclosed" data-test="statement">
+      <Icon name="enclosed" size={24} />
+      <h3>Section curve: Enclosed</h3>
+      <p>The surface itself is {measured ? "Measured" : "a Preview"}.</p>
+    </div>
+  {:else}
+    <div class="say" data-test="statement">
+      <Icon name="preview" size={24} />
+      <h3>Section: Preview</h3>
+      <p>{sectionName(section)}. A dotted line is the cut of the triangles.</p>
+    </div>
+  {/if}
+{:else if !entry}
+  <div class="say" data-test="statement">
+    <Icon name="info" size={24} />
+    <h3>No surface</h3>
+    <p>Type an equation with x, y and z, for example z = x*y, or add a shape.</p>
+  </div>
+{:else if state?.kind === "surface"}
+  <div class="say measured" data-test="statement">
+    <Icon name={measured ? "measured" : "preview"} size={24} />
+    <h3>{measured ? "Measured" : "Preview"}</h3>
+    {#if state.moved}
+      <p>The picture belongs to the box before the last change.</p>
+    {:else if short}
+      <p>{inShort(state.result)}</p>
+    {:else}
+      {#each state.result.notes as note (note)}<p>{note}</p>{/each}
+      {#if session.space.isStopped(entry.id)}
+        <p>The finer surface was stopped. <button type="button" class="again" onclick={() => session.resume(entry.id)}>Go on</button></p>
+      {:else if !state.final}<p>{state.result.settings.measure ? "A finer surface is being computed." : "A finer surface, or its distance to the formula, is being computed."}</p>{/if}
+    {/if}
+  </div>
+{:else if state?.kind === "shape"}
+  <div class="say measured" data-test="statement">
+    <Icon name="measured" size={24} />
+    {#if short}
+      {#if slice?.dimension === 3}
+        <h3>{slice.counts[0]} corners, {slice.counts[1]} edges, {slice.counts[2]} faces</h3>
+        <p>{facesOf(slice)}.{#if sliceVolume !== null}{" "}Volume {number(sliceVolume, 5)}.{/if}</p>
+      {:else}
+        <h3>No solid slice</h3>
+        <p>{slice && slice.dimension >= 0 ? "The slice only touches the shape." : "The slice passes the shape."}</p>
+      {/if}
+    {:else}
+      <h3>Measured</h3>
+      <p>{capital(partsName(0))}, edges and faces come from the structure of the shape. The computed distance of every corner from the centre was compared with the exact one; the largest error is {number(state.result.largestError, 2)} of it.</p>
+      <p>Area and volume of the slice are computed from its corners. Their error is not measured.</p>
+    {/if}
+  </div>
+{:else if state?.kind === "problem"}
+  <div class="say wrong" data-test="statement">
+    <Icon name="warning" size={24} />
+    <h3>No result</h3>
+    <p>Equation {n} is not computed until it can be read.{#if session.entries.length > 1}{" "}The others are not affected.{/if}</p>
+  </div>
+{:else if state?.kind === "refused"}
+  <div class="say wrong" data-test="statement">
+    <Icon name="warning" size={24} />
+    <h3>No result</h3>
+    <p>{state.message}</p>
+  </div>
+{:else if state?.kind === "hidden"}
+  <div class="say" data-test="statement">
+    <Icon name="hide" size={24} />
+    <h3>Hidden</h3>
+    <p>{entry.shape ? "Shape" : "Surface"} {n} is not drawn and not computed.</p>
+  </div>
+{:else if state?.kind === "stopped"}
+  <div class="say" data-test="statement">
+    <Icon name="stop" size={24} />
+    <h3>Stopped</h3>
+    <p>There is no result for equation {n}. <button type="button" class="again" onclick={() => session.resume(entry.id)}>Compute again</button></p>
+  </div>
+{:else}
+  <div class="say" data-test="statement">
+    <Icon name="info" size={24} />
+    <h3>{late ? "Computing" : "\u00a0"}</h3>
+    <p>{late ? "A grey surface is a former one; nothing is stated about it." : "\u00a0"}</p>
+  </div>
+{/if}
+
+<style>
+  .again {
+    border: 0;
+    background: none;
+    padding: 0;
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+</style>

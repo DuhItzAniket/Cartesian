@@ -1,6 +1,8 @@
 import type { Method, View } from "../engine/types.ts";
 import type { Camera } from "../plot/view.ts";
+import { firstLook, firstSpace, type Look, type Place, type Shape, type Space } from "./space.ts";
 
+/** In the plane, and again in space. */
 export const MOST_EQUATIONS = 6;
 export const LEAST_DEPTH = 4;
 export const MOST_DEPTH = 12;
@@ -19,6 +21,11 @@ export interface Equation {
   readonly method: Method;
   /** Null: as fine as the pixels of the screen. */
   readonly depth: number | null;
+  /** The picture in which it is drawn. `width`, `method` and `depth` belong to the plane, `look` to space. */
+  readonly place: Place;
+  readonly look: Look;
+  /** An entry in space can be a shape instead of an equation. Its text is empty then. */
+  readonly shape: Shape | null;
 }
 
 export interface Parameter {
@@ -43,15 +50,21 @@ export interface Project {
   readonly grid: boolean;
   /** The equation whose empty tiles are shown, or null. */
   readonly tilesOf: number | null;
+  /** The picture that is open. */
+  readonly place: Place;
+  readonly space: Space;
 }
 
 let nextId = 1;
 export const newId = () => nextId++;
 
-export function newEquation(text: string, others: readonly Equation[] = []): Equation {
-  const colour = [1, 2, 3, 4, 5, 6].find((c) => !others.some((e) => e.colour === c)) ?? 1;
-  return { id: newId(), text, colour, shown: true, width: null, method: "interval", depth: null };
+export function newEquation(text: string, others: readonly Equation[] = [], place: Place = "plane"): Equation {
+  const colour = [1, 2, 3, 4, 5, 6].find((c) => !others.some((e) => e.place === place && e.colour === c)) ?? 1;
+  return { id: newId(), text, colour, shown: true, width: null, method: "interval", depth: null, place, look: firstLook, shape: null };
 }
+
+/** The entries of one picture, in their order. */
+export const entriesOf = (project: Project, place: Place) => project.equations.filter((e) => e.place === place);
 
 export function newProject(texts: readonly string[] = [], title = "Untitled"): Project {
   const equations: Equation[] = [];
@@ -65,6 +78,8 @@ export function newProject(texts: readonly string[] = [], title = "Untitled"): P
     range: null,
     grid: false,
     tilesOf: equations[0]?.id ?? null,
+    place: "plane",
+    space: firstSpace,
   };
 }
 
@@ -72,27 +87,48 @@ export function changeEquation(project: Project, id: number, change: Partial<Omi
   return { ...project, equations: project.equations.map((e) => (e.id === id ? { ...e, ...change } : e)) };
 }
 
-export function addEquation(project: Project, text: string): { project: Project; id: number | null } {
-  if (project.equations.length >= MOST_EQUATIONS) return { project, id: null };
-  const equation = newEquation(text, project.equations);
-  const tilesOf = project.equations.length === 0 ? equation.id : project.tilesOf;
-  return { project: { ...project, equations: [...project.equations, equation], tilesOf }, id: equation.id };
+export function changeSpace(project: Project, change: Partial<Space>): Project {
+  return { ...project, space: { ...project.space, ...change } };
+}
+
+/** The first equation of the plane gets the tiles. */
+function withEquation(project: Project, equation: Equation): Project {
+  const first = equation.place === "plane" && entriesOf(project, "plane").length === 0;
+  return { ...project, equations: [...project.equations, equation], tilesOf: first ? equation.id : project.tilesOf };
+}
+
+/** Adds an equation or a shape to the picture that is open. */
+export function addEquation(project: Project, text: string, shape: Shape | null = null): { project: Project; id: number | null } {
+  if (entriesOf(project, project.place).length >= MOST_EQUATIONS) return { project, id: null };
+  const equation = { ...newEquation(text, project.equations, project.place), shape };
+  return { project: withEquation(project, equation), id: equation.id };
 }
 
 export function removeEquation(project: Project, id: number): Project {
   const equations = project.equations.filter((e) => e.id !== id);
-  const tilesOf = project.tilesOf === id ? (equations[0]?.id ?? null) : project.tilesOf;
-  return { ...project, equations, tilesOf };
+  const next = equations.find((e) => e.place === "plane");
+  return { ...project, equations, tilesOf: project.tilesOf === id ? (next?.id ?? null) : project.tilesOf };
 }
 
-/** Moves an equation up (-1) or down (1) in the list. Its number changes, its colour does not. */
+/** Moves an equation up (-1) or down (1) in the list of its picture. Its number changes, its colour does not. */
 export function moveEquation(project: Project, id: number, by: number): Project {
-  const from = project.equations.findIndex((e) => e.id === id);
-  const to = from + by;
-  if (from < 0 || to < 0 || to >= project.equations.length) return project;
-  const equations = [...project.equations];
-  equations.splice(to, 0, ...equations.splice(from, 1));
-  return { ...project, equations };
+  const moved = project.equations.find((e) => e.id === id);
+  if (!moved) return project;
+  const list = entriesOf(project, moved.place);
+  const other = list[list.indexOf(moved) + by];
+  if (!other) return project;
+  const rest = project.equations.filter((e) => e !== moved);
+  rest.splice(rest.indexOf(other) + (by > 0 ? 1 : 0), 0, moved);
+  return { ...project, equations: rest };
+}
+
+/** Takes an equation to the end of the list of the other picture and opens that one. Null if it is full. */
+export function sendEquation(project: Project, id: number, place: Place): Project | null {
+  const from = project.equations.find((e) => e.id === id);
+  if (!from || from.place === place || entriesOf(project, place).length >= MOST_EQUATIONS) return null;
+  const rest = removeEquation(project, id);
+  const { colour } = newEquation("", rest.equations, place);
+  return { ...withEquation(rest, { ...from, place, colour }), place };
 }
 
 export const defaultParameter = (name: string): Parameter => ({ name, value: 1, min: -10, max: 10 });

@@ -42,9 +42,13 @@ test("a project survives saving and opening, bit for bit", () => {
 
 test("the example in the description of the format can be read, and names every key", () => {
   const text = readFileSync(new URL("../../docs/PROJECT_FORMAT.md", import.meta.url), "utf8");
-  const [project, palette] = [...text.matchAll(/```text\n(cartesian-[^]*?)```/g)].map((m) => m[1]);
+  const [project, spatial, palette] = [...text.matchAll(/```text\n(cartesian-[^]*?)```/g)].map((m) => m[1]);
   const read = readProject(project);
   assert.deepEqual(read.notes, []);
+  const inSpace = readProject(spatial);
+  assert.deepEqual(inSpace.notes, []);
+  // Written again it is the same text, so every key is known and in its place.
+  assert.equal(writeProject(inSpace.project, null, { application: "0.8.0-trial.1", engine: "0.1.0" }), spatial);
   const keys = (file: string) => new Set([...file.matchAll(/^([a-z][a-z-]*) = /gm)].map((m) => m[1]));
   assert.deepEqual(keys(project), keys(writeProject(example(), view, versions)));
   assert.deepEqual(readPalette(palette).notes, []);
@@ -218,7 +222,7 @@ test("a palette survives saving and opening, and damaged ones are explained", ()
 test("extreme files are refused or skipped with a reason", () => {
   const file = (first: string, more = "") => `${first}\n[equation 1]\nformula = y = a x\n${more}`;
   assert.throws(() => readProject(file("cartesian-project 0")), /version 0/);
-  assert.throws(() => readProject(file("cartesian-project 2")), /version 2/);
+  assert.throws(() => readProject(file("cartesian-project 3")), /version 3/);
   // The ends of the range are numbers, but their distance is not.
   const { project, notes } = readProject(file("cartesian-project 1", "depth = auto\n[parameter a]\nrange = -1e308 to 1e308\n"));
   assert.match(notes[0], /"range" cannot be/);

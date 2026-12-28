@@ -1,7 +1,17 @@
+<script lang="ts">
+  /** With `space`, the table begins with equations of surfaces. */
+  let { space = false }: { space?: boolean } = $props();
+</script>
+
 <section class="sec">
   <h2>What can be typed</h2>
   <table class="s">
     <tbody>
+      {#if space}
+        <tr><td>z = x*y</td><td>height over every point</td></tr>
+        <tr><td>x^2 + y^2 + z^2 = 9</td><td>closed surface</td></tr>
+        <tr><td>max(|x|, |y|, |z|, |w|) = 1</td><td>cube in four dimensions</td></tr>
+      {/if}
       <tr><td>x^2 or x²</td><td>power</td></tr>
       <tr><td>2x, xy or 2*x</td><td>product</td></tr>
       <tr><td>sin x, cos x, e^x, ln x</td><td>functions</td></tr>

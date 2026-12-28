@@ -5,12 +5,17 @@
 
   let { session, equation }: { session: Session; equation: Equation } = $props();
   const state = $derived(session.states.get(equation.id));
+  const word = $derived(state?.kind === "surface" && !state.moved ? state.result.evidence : "Preview");
   const late = $derived(session.isLate(equation.id));
 </script>
 
 <!-- The word belongs to the curve that is shown. While a value changes, that is a former one. -->
-{#if session.restless === "value" && (state?.kind === "enclosed" || state?.kind === "plotting")}
+{#if session.restless === "value" && (state?.kind === "enclosed" || state?.kind === "plotting") && !session.inSpace}
   <p class="s m" data-test="evidence">Changing</p>
+{:else if state?.kind === "surface"}
+  <p class="s sign" data-test="evidence"><Icon name={word === "Measured" ? "measured" : "preview"} size={18} /><b>{word}</b></p>
+{:else if state?.kind === "shape"}
+  <p class="s sign" data-test="evidence"><Icon name="measured" size={18} /><b>Measured</b></p>
 {:else if state?.kind === "enclosed"}
   <p class="s enclosed" data-test="evidence"><Icon name="enclosed" size={18} /><b>Enclosed</b></p>
 {:else if state?.kind === "hidden"}
@@ -19,10 +24,10 @@
   <p class="s wrong" data-test="evidence"><Icon name="warning" size={18} /><b>{state.message}</b></p>
 {:else if state?.kind === "stopped"}
   <p class="s m" data-test="evidence">
-    Stopped <button type="button" class="link" onclick={() => session.resume(equation.id)}>Plot again</button>
+    Stopped <button type="button" class="link" onclick={() => session.resume(equation.id)}>{session.inSpace ? "Compute again" : "Plot again"}</button>
   </p>
 {:else if late}
-  <p class="s m" data-test="evidence">Plotting</p>
+  <p class="s m" data-test="evidence">{session.inSpace ? "Computing" : "Plotting"}</p>
 {/if}
 
 <style>
@@ -40,6 +45,14 @@
       overflow: hidden;
       clip-path: inset(50%);
     }
+  }
+  /* On phones the sign says it, as in the line below the picture, and the formula needs the room. */
+  :global([data-layout="phone"]) .sign b {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
   .link {
     border: 0;

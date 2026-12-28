@@ -1,4 +1,5 @@
-import { changeEquation, changeParameter, newProject, type Project } from "./project/project.ts";
+import { changeEquation, changeParameter, newEquation, newProject, type Project } from "./project/project.ts";
+import { firstSpace, inPosition, newShape, type Section, type Shape } from "./project/space.ts";
 
 export interface Example {
   readonly title: string;
@@ -7,8 +8,10 @@ export interface Example {
   readonly parameters?: Readonly<Record<string, number>>;
   /** Width of the first curve, if it is to stand out. */
   readonly width?: number;
-  /** Half the width of the view. */
+  /** Half the width of the view, or of the box in space. */
   readonly reach: number;
+  /** The picture is one of space, of this shape or of the equations, with this section. */
+  readonly space?: { readonly shape?: Shape; readonly section?: Section };
 }
 
 export const examples: readonly Example[] = [
@@ -24,9 +27,30 @@ export const examples: readonly Example[] = [
     width: 3,
     reach: 5,
   },
+  { title: "Two summits", note: "A surface that you turn", equations: ["z = (x^2 + 3y^2) e^(1 - x^2 - y^2)"], reach: 2.5, space: {} },
+  {
+    title: "Surface with five holes",
+    note: "Cut open by a plane that you move",
+    equations: ["x^4 + y^4 + z^4 - 5(x^2 + y^2 + z^2) + 11.8 = 0"],
+    reach: 2.5,
+    space: { section: { normal: [0, 0, 1], offset: 1.5, hide: "above", hatch: true, colour: 2 } },
+  },
+  {
+    title: "Cube in four dimensions",
+    note: "Its projection and its slices",
+    equations: [],
+    reach: 1,
+    space: { shape: { ...inPosition(newShape("cube"), "corner"), slices: [0.4], chosen: [[0, 3], [2, 3]] } },
+  },
 ];
 
-export function projectOf({ title, equations, parameters, width, reach }: Example): Project {
+export function projectOf({ title, equations, parameters, width, reach, space }: Example): Project {
+  if (space) {
+    const texts = space.shape ? [""] : equations;
+    const list = texts.map((text) => ({ ...newEquation(text, [], "space"), shape: space.shape ?? null }));
+    const box = { xMin: -reach, xMax: reach, yMin: -reach, yMax: reach, zMin: -reach, zMax: reach };
+    return { ...newProject([], title), equations: list, place: "space", space: { ...firstSpace, box: space.shape ? firstSpace.box : box, section: space.section ?? null } };
+  }
   let project = newProject(equations, title);
   for (const [name, value] of Object.entries(parameters ?? {})) project = changeParameter(project, name, { value });
   if (width) project = changeEquation(project, project.equations[0].id, { width });

@@ -1,17 +1,17 @@
 # Project files and palettes
 
-The application saves a project as a text file with the ending `.cartesian` and own colours as a text file with the ending `.palette`. Both can be read, compared and changed with any editor. This page describes version 1 of both formats. The code is in `app/src/project/format.ts`, `app/src/appearance/palette-file.ts` and `app/src/files/lines.ts`; the tests read the two examples below.
+The application saves a project as a text file with the ending `.cartesian` and own colours as a text file with the ending `.palette`. Both can be read, compared and changed with any editor. This page describes versions 1 and 2 of projects and version 1 of palettes. The code is in `app/src/project/format.ts`, `app/src/appearance/palette-file.ts` and `app/src/files/lines.ts`; the tests read the three examples below.
 
 ## 1. Common form
 
 - UTF-8, one entry per line. Line ends of all systems are accepted; the application writes a line feed.
-- The first line names the kind of file and the version of the format: `cartesian-project 1` or `cartesian-palette 1`.
+- The first line names the kind of file and the version of the format: `cartesian-project 1`, `cartesian-project 2` or `cartesian-palette 1`.
 - `key = value`. The first equals sign ends the key; the value may contain others, as in `formula = y = x`. Spaces at both ends of a value do not count.
 - `[heading]` starts a part. Entries before the first heading belong to the whole file.
 - Empty lines and lines that start with `#` are skipped. They are not kept when the file is saved again.
 - Numbers are written as in JavaScript, with a point and as many digits as are needed to get the same double-precision number back: `0.1`, `-4`, `1e-7`.
 
-## 2. Project
+## 2. Project in the plane, version 1
 
 ```text
 cartesian-project 1
@@ -57,7 +57,7 @@ range = -10 to 10
 | `[view]` | `x`, `y` | `LOW to HIGH` | the first view of the application |
 | | `grid` | `on`, `off` | `off` |
 | | `tiles` | number of the equation whose empty tiles are shown, or `off` | the first equation |
-| `[equation N]`, one to six | `formula` | up to 1,000 characters, as typed; the notation is described in [METHODS.md](METHODS.md) | the equation is left out |
+| `[equation N]`, one to six in the plane | `formula` | up to 1,000 characters, as typed; the notation is described in [METHODS.md](METHODS.md) | the equation is left out |
 | | `colour` | 1 to 6, a colour of the palette | the first free one |
 | | `line` | width in pixels: 1, 2, 3, 4 or 6; `auto` for the width of the settings | `auto` |
 | | `shown` | `yes`, `no` | `yes` |
@@ -72,7 +72,102 @@ range = -10 to 10
 - The results are not saved. They are computed again from the file, with method, depth and version as stated.
 - A formula that cannot be read is kept and shown with its error.
 
-## 3. Palette
+## 3. Space, version 2
+
+A project with something in space has version 2. It contains everything of version 1 and the parts below. A project that uses the plane only is still written as version 1, so that older applications can read it.
+
+```text
+cartesian-project 2
+title = Section and cube
+application = 0.8.0-trial.1
+engine = 0.1.0
+
+[view]
+grid = off
+tiles = off
+picture = space
+
+[space]
+x = -2.5 to 2.5
+y = -2.5 to 2.5
+z = -2.5 to 2.5
+z-range = auto
+direction = -37.5
+elevation = 30
+zoom = 1
+shift = 0 0
+projection = perspective
+axes = box
+scale = auto
+
+[section]
+normal = 0 0 1
+offset = 1.5
+hide = above
+hatch = yes
+colour = 2
+
+[equation 1]
+formula = x^4 + y^4 + z^4 - 5(x^2 + y^2 + z^2) + 11.8 = 0
+colour = 1
+line = auto
+shown = yes
+method = interval
+depth = auto
+place = space
+colouring = auto
+opacity = 100
+lines = auto
+contour-step = auto
+cells = auto
+
+[shape 2]
+kind = cube
+dimension = 4
+size = 2
+turns = 1-4 45, 2-4 35.26439, 3-4 30
+planes = 1-4, 3-4
+slices = 0.4
+eye = 5
+colour = 3
+shown = yes
+```
+
+| Part | Key | Value | If it is missing or wrong |
+|---|---|---|---|
+| `[view]` | `picture` | `plane`, `space`: the picture that is open | `plane`, or `space` if nothing is in the plane |
+| `[space]` | `x`, `y`, `z` | `LOW to HIGH`, the box in which surfaces are computed | -5 to 5 |
+| | `z-range` | `auto`: the application chooses new heights when a formula changes; `fixed` | `auto` |
+| | `direction`, `elevation` | degrees; the direction turns about the z axis, 0 looks along y with x to the right; elevation from -90 to 90 | -37.5 and 30 |
+| | `zoom` | 0.05 to 200; 1 shows the whole box | 1 |
+| | `shift` | to the right and down, in shares of the shorter side of the picture | `0 0` |
+| | `projection` | `perspective`, `parallel` | `perspective` |
+| | `axes` | `box`, `cross`, `none` | `box` |
+| | `scale` | `true` for equal lengths on all axes, `fit` for sides of the box drawn equally long, `auto` | `auto` |
+| `[section]` | `normal`, `offset` | the plane of all points with a x + b y + c z = offset, a b c being the normal | `0 0 1` and 0 |
+| | `hide` | `above` (where the normal points), `below`, `nothing` | `above` |
+| | `hatch` | `yes`, `no`: hatch the cut face of closed surfaces | `yes` |
+| | `colour` | 1 to 6 | 2 |
+| `[equation N]` | `place` | `space`; without it the equation belongs to the plane | the plane |
+| | `colouring` | `height`, `plain`, `auto` | `auto` |
+| | `opacity` | 100, 80, 60, 40 or 20 percent | 100 |
+| | `lines` | `contours`, `grid`, `triangles`, `none`, `auto` | `auto` |
+| | `contour-step` | distance of the contours, or `auto` | `auto` |
+| | `cells` | 8 to 500 cells along the longest side of the box, or `auto` | `auto` |
+| `[shape N]` | `kind` | `cube`, `simplex`, `cross`, `24-cell`, `120-cell`, `600-cell` | `cube` |
+| | `dimension` | 4 to 10; the last three kinds exist in 4 only | 4 |
+| | `size` | distance of the corners from the centre | 2; for a cube the length that gives edges of 2 |
+| | `turns` | `A-B DEGREES`, separated by commas: turns of axis A towards axis B, one of which is the fourth or a later one; or `none`. Axes are numbered from 1. They are applied in the order 1-4, 2-4, 3-4, 1-5 and so on, whatever their order in the file | `none` |
+| | `planes` | the planes in which dragging and playing turn, or `none` | the first and the last axis |
+| | `slices` | positions along the last axis, the one before it, and so on down to the fourth | 0 |
+| | `eye` | distance of the eye along the hidden directions, larger than the size; 0 for a parallel projection | 2.5 times the size |
+| | `colour`, `shown` | as for equations | |
+
+- Six entries fit into space, equations and shapes together, beside six equations of the plane.
+- For an equation in space, `line`, `method` and `depth` have no effect. They are kept for the case that it returns to the plane.
+- The positions of a section and of slices, the angles and the box are exact numbers. Surfaces, sections and measured distances are not saved; they are computed again.
+
+## 4. Palette
 
 A palette changes single colours of a ready one, for light and dark separately.
 
@@ -90,16 +185,16 @@ curve1 = #7fb2ff
 ```
 
 - `base` is `standard`, `contrast`, `colourblind` or `grey`.
-- Colours are written `#rrggbb`. The names are `paper`, `panel`, `raised`, `sunk`, `mark`, `line`, `edge`, `ink`, `ink2`, `ink3`, `enclosed`, `pos`, `neg`, `tile`, `bad`, `bad-ground`, `grid`, `axis` and `curve1` to `curve6`. `pos` and `neg` are the tiles with F > 0 and F < 0.
+- Colours are written `#rrggbb`. The names are `paper`, `panel`, `raised`, `sunk`, `mark`, `line`, `edge`, `ink`, `ink2`, `ink3`, `enclosed`, `pos`, `neg`, `tile`, `bad`, `bad-ground`, `grid`, `axis` `curve1` to `curve6`, and `map-low` and `map-high` for the lowest and highest value on a surface. `pos` and `neg` are the tiles with F > 0 and F < 0.
 
-## 4. Foreign and damaged files
+## 5. Foreign and damaged files
 
-- A file with another first line, a file of version 0 or of a later version, a project without any equation and a palette without any colour are refused with a reason.
+- A file with another first line, a file of version 0 or of a later version, a project without any equation or shape and a palette without any colour are refused with a reason.
 - Anything else that makes no sense is skipped. The application names the lines and opens the rest.
 - Unknown keys and parts are skipped as well and are lost when the file is saved again.
 - Files of more than one million characters are refused.
 - Opening a file only computes plots. A file cannot start a program, name another file or cause a connection.
 
-## 5. Versions
+## 6. Versions
 
-A change that older applications would misunderstand gets a new number in the first line. New applications read all earlier versions. Entries that older applications can skip without harm may be added without a new number.
+A change that older applications would misunderstand gets a new number in the first line. Version 2 of projects added space; an older application would have read an equation in space as one of the plane. New applications read all earlier versions. Entries that older applications can skip without harm may be added without a new number.

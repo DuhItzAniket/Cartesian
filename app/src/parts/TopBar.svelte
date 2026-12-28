@@ -84,7 +84,7 @@
     <Menu label="More" items={phoneItems} />
   {:else}
     <IconButton icon="redo" label="Redo" shortcut={keyText("Mod+Shift+Z")} disabled={session.start || !session.canRedo} onclick={() => session.redo()} />
-    <IconButton icon="export" label="Export figure" shortcut={keyText("Mod+E")} disabled={session.start || session.project.equations.length === 0} onclick={() => (session.dialog = "export")} />
+    <IconButton icon="export" label="Export figure" shortcut={keyText("Mod+E")} disabled={session.start || session.entries.length === 0} onclick={() => (session.dialog = "export")} />
     <IconButton icon="help" label="Help" shortcut="F1" onclick={() => (session.dialog = "help")} />
     <IconButton icon="settings" label="Settings" shortcut={keyText("Mod+,")} onclick={() => (session.dialog = "settings")} />
   {/if}

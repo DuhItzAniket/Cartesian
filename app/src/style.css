@@ -83,6 +83,22 @@ details summary::-webkit-details-marker { display: none; }
 details[open] summary svg { transform: rotate(90deg); }
 hr { border: 0; border-top: 1px solid var(--line); }
 
+/* Sliders */
+input[type="range"] { appearance: none; width: 100%; height: var(--ctl); margin: 0; background: none; cursor: pointer; }
+input::-webkit-slider-runnable-track { height: 2px; background: var(--edge); }
+input::-moz-range-track { height: 2px; background: var(--edge); }
+input::-webkit-slider-thumb { appearance: none; width: 0.875rem; height: 0.875rem; margin-top: calc(1px - 0.4375rem); background: var(--ink); border-radius: 2px; box-shadow: 0 0 0 2px var(--panel); }
+input::-moz-range-thumb { width: 0.875rem; height: 0.875rem; border: 0; background: var(--ink); border-radius: 2px; box-shadow: 0 0 0 2px var(--panel); }
+@media (pointer: coarse) { input::-webkit-slider-thumb { width: 1.25rem; height: 1.25rem; margin-top: calc(1px - 0.625rem); } }
+[data-layout="phone"] input::-webkit-slider-thumb { width: 1.25rem; height: 1.25rem; margin-top: calc(1px - 0.625rem); }
+
+/* Choice of a colour */
+.swatches { display: flex; flex-wrap: wrap; gap: 2px; }
+.swatches button { display: grid; place-items: center; width: max(1.75rem, calc(var(--ctl) - 0.25rem)); height: max(1.75rem, calc(var(--ctl) - 0.25rem)); border: 2px solid transparent; border-radius: var(--r); background: none; padding: 0; cursor: pointer; }
+.swatches button:hover { border-color: var(--edge); }
+.swatches button[aria-pressed="true"] { border-color: var(--ink); }
+.swatches i { width: 1.125rem; height: 1.125rem; border-radius: 2px; }
+
 /* The number of an equation */
 .nb { display: inline-grid; place-items: center; width: 1.25rem; height: 1.25rem; border-radius: 50%; font-size: 0.8125rem; font-weight: 600; line-height: 1; flex: none; font-style: normal; }
 [data-curve="1"] { background: var(--curve1); color: var(--on-curve1); }
@@ -96,6 +112,7 @@ hr { border: 0; border-top: 1px solid var(--line); }
 .say { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr); gap: 4px 10px; }
 .say h3 { font-size: 1.0625rem; line-height: 1.5rem; }
 .say p { grid-column: 2; color: var(--ink2); }
+.measured h3 { color: var(--ink); }
 .enclosed h3, .enclosed > svg, .enclosed b { color: var(--enclosed); }
 .wrong > svg, .wrong b { color: var(--bad); }
 

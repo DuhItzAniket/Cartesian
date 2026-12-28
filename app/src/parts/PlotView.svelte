@@ -10,6 +10,7 @@
   import { emptyShare, outward } from "../plot/words.ts";
   import type { Session } from "../session.svelte.ts";
   import IconButton from "./IconButton.svelte";
+  import { zoomGestures } from "./zoom-gestures.ts";
 
   let { session, layout }: { session: Session; layout: string } = $props();
   const phone = $derived(layout === "phone" || layout === "flat");
@@ -200,42 +201,10 @@
     return [view.xMin + px * camera!.unitsPerPixel, view.yMax - py * camera!.unitsPerPixel];
   };
 
-  // These listeners must be able to stop the page from scrolling, hence `passive: false`.
-  $effect(() => {
-    let scale = 1;
-    const wheel = (e: WheelEvent) => {
-      e.preventDefault();
-      if (!session.camera || !session.size) return;
-      const lines = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1;
-      // Browsers report a pinch on a touchpad as a wheel with small steps and the control key.
-      const speed = e.ctrlKey ? 0.01 : 0.0015;
-      const delta = Math.max(-400, Math.min(400, e.deltaY * lines));
-      session.look(zoom(session.camera, session.size, Math.exp(-delta * speed), ...at(e)));
-    };
-    // Safari and WKWebView on macOS report a pinch on a touchpad by their own events. On touch
-    // screens these come in addition to the pointers, which are handled below.
-    const gestureStart = (e: Event) => {
-      e.preventDefault();
-      scale = 1;
-    };
-    const gestureChange = (e: Event) => {
-      e.preventDefault();
-      const gesture = e as MouseEvent & { scale: number };
-      if (session.camera && session.size && pointers.size === 0) {
-        session.look(zoom(session.camera, session.size, gesture.scale / scale, ...at(gesture)));
-      }
-      scale = gesture.scale;
-    };
-    const options = { passive: false };
-    frame.addEventListener("wheel", wheel, options);
-    frame.addEventListener("gesturestart", gestureStart, options);
-    frame.addEventListener("gesturechange", gestureChange, options);
-    return () => {
-      frame.removeEventListener("wheel", wheel);
-      frame.removeEventListener("gesturestart", gestureStart);
-      frame.removeEventListener("gesturechange", gestureChange);
-    };
-  });
+  const gestures = zoomGestures(
+    (factor, x, y) => session.camera && session.size && session.look(zoom(session.camera, session.size, factor, x, y)),
+    () => pointers.size,
+  );
 
   function down(e: PointerEvent) {
     if (e.button !== 0 || !camera) return;
@@ -317,7 +286,7 @@
       const cx = view.xMin + ((cell.column + 0.5) / n) * (view.xMax - view.xMin);
       const cy = view.yMin + ((cell.row + 0.5) / n) * (view.yMax - view.yMin);
       const away = Math.hypot(cx - x, cy - y) / camera!.unitsPerPixel;
-      if (away < 8 && away < (nearest?.away ?? Infinity)) nearest = { id: session.project.equations[curve.number - 1].id, away };
+      if (away < 8 && away < (nearest?.away ?? Infinity)) nearest = { id: session.plane[curve.number - 1].id, away };
     }
     if (nearest) {
       session.tile = null;
@@ -391,7 +360,7 @@
     // The results still belong to a former view or value.
     if (session.restless) return place;
     const parts = shown.map((c) => {
-      const e = session.project.equations[c.number - 1];
+      const e = session.plane[c.number - 1];
       const empty = c.result.markedCells === 0 ? "no point in this view" : `${emptyShare(c.result)} of the view is empty`;
       return `Equation ${c.number}: ${session.lineOf(e)}, ${empty}.`;
     });
@@ -403,7 +372,7 @@
 
   const difference = $derived.by(() => {
     const state = tile && session.states.get(tile.id);
-    return state && "formula" in state ? state.formula.difference : null;
+    return state && "formula" in state ? (state.formula?.difference ?? null) : null;
   });
   /** The formula has values on the chosen tile. */
   const defined = $derived(tile !== null && !Number.isNaN(tile.bounds.low));
@@ -419,6 +388,7 @@
   <div
     class={["frame", session.tool, { dragging }]}
     bind:this={frame}
+    {@attach gestures}
     role="application"
     aria-roledescription="plot"
     aria-label={description}

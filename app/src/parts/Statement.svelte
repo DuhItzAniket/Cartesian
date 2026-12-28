@@ -2,21 +2,23 @@
   import { count, emptyShare } from "../plot/words.ts";
   import type { Session } from "../session.svelte.ts";
   import Icon from "./Icon.svelte";
+  import SpaceStatement from "./SpaceStatement.svelte";
 
   /** What the picture says about the selected equation. `short` is the line below the plot. */
   let { session, short = false }: { session: Session; short?: boolean } = $props();
-  const equation = $derived(session.project.equations.find((e) => e.id === session.selected) ?? session.project.equations[0] ?? null);
+  const equation = $derived(session.entries.find((e) => e.id === session.selected) ?? session.entries[0] ?? null);
   const state = $derived(equation && session.states.get(equation.id));
   const n = $derived(equation ? session.numberOf(equation.id) : 0);
   const tinted = $derived(session.tiles?.id === equation?.id);
   const late = $derived(equation !== null && session.isLate(equation.id));
   const others = $derived.by(() => {
-    const rest = session.project.equations.map((_, i) => i + 1).filter((k) => k !== n);
+    const rest = session.entries.map((_, i) => i + 1).filter((k) => k !== n);
     return rest.length === 0 ? "" : rest.length === 1 ? `Equation ${rest[0]} is` : "The other equations are";
   });
 </script>
 
-{#if !equation}
+{#if session.inSpace}<SpaceStatement {session} {short} />
+{:else if !equation}
   <div class="say" data-test="statement">
     <Icon name="info" size={24} />
     <h3>No equation</h3>

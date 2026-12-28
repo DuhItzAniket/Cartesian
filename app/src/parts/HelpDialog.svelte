@@ -12,11 +12,18 @@
     ["Escape", "close, back to Select"],
     ["V, H, Z, T", "Select, Move, Zoom to a rectangle, Trace"],
   ];
+  const inSpace = [
+    ["Drag, or arrows", "turn the picture; the z axis stays upright"],
+    ["Shift and drag, or Shift and arrows", "move the picture"],
+    ["Ctrl and drag, or Ctrl and arrows", "turn a shape in its ticked planes"],
+    ["Page Up, Page Down", "move the section, or the slice of a shape"],
+    ["Escape", "end playing, back to Turn"],
+  ];
   const inList = [
     ["Enter", "keep the equation and open a new line"],
     ["Alt and arrows up, down", "move the equation in the list"],
   ];
-  const keyed = $derived(commands(session).filter((c) => c.keys && c.keys !== "T" && c.keys !== "Z"));
+  const keyed = $derived(commands(session).filter((c) => c.keys && !["T", "Z", "Space"].includes(c.keys)));
 </script>
 
 <Dialog title="Help" kind="page" onclose={() => (session.dialog = null)}>
@@ -37,10 +44,20 @@
           <dt>Grey areas</dt><dd>No result yet.</dd>
         </dl>
       </section>
-      <Typing />
+      <section class="sec">
+        <h2>How to read a surface</h2>
+        <p>A surface is computed at the points of a grid and joined by triangles. Whatever is smaller than a cell of the grid can be missing. A surface is therefore never called Enclosed.</p>
+        <dl>
+          <dt>Measured</dt><dd>The distance between the triangles and the formula was measured at many points. The largest one is stated. Missing parts are not found by that.</dd>
+          <dt>Preview</dt><dd>Only sampled, or not finished.</dd>
+          <dt>Section curve: Enclosed</dt><dd>With one coordinate fixed, the equation is one of the plane, and the plotter encloses its curve. While the plane moves, a dotted line shows the cut of the triangles.</dd>
+          <dt>Grey surface</dt><dd>A former one. Nothing is stated about it.</dd>
+        </dl>
+      </section>
+      <Typing space />
     </div>
     <div>
-      {#each [["Keys in the plot", inPlot], ["Keys in the list", inList]] as [title, rows] (title)}
+      {#each [["Keys in the plane", inPlot], ["Keys and dragging in space", inSpace], ["Keys in the list", inList]] as [title, rows] (title)}
         <section class="sec">
           <h2>{title}</h2>
           <table class="s"><tbody>{#each rows as string[][] as [k, what] (k)}<tr><td>{k}</td><td>{what}</td></tr>{/each}</tbody></table>

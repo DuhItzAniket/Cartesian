@@ -49,7 +49,7 @@
       .map((c) => ({ ...c, width: (line * POINT * c.width) / settings.choices.curveWidth })),
   );
   const missing = $derived(
-    session.project.equations.flatMap((e, i) => (e.shown && session.states.get(e.id)?.kind !== "enclosed" ? [i + 1] : [])),
+    session.plane.flatMap((e, i) => (e.shown && session.states.get(e.id)?.kind !== "enclosed" ? [i + 1] : [])),
   );
   /** Lines of the table of cells, and about how many millions of bytes they take. */
   const rows = $derived(curves.reduce((sum, c) => sum + c.result.markedCells, 0));
@@ -59,7 +59,7 @@
 
   const caption = $derived.by(() => {
     const list = curves.map((c) => {
-      const e = session.project.equations[c.number - 1];
+      const e = session.plane[c.number - 1];
       return `${session.lineOf(e)}${curves.length > 1 ? ` (${c.number})` : ""}`;
     });
     const joined = list.length > 1 ? `${list.slice(0, -1).join(", ")} and ${list.at(-1)}` : list[0];
@@ -117,7 +117,7 @@
       }
       if (also.latex) {
         const lines = curves.map((c) => {
-          const reading = session.reading(session.project.equations[c.number - 1].text);
+          const reading = session.reading(session.plane[c.number - 1].text);
           return reading?.ok ? reading.latex : "";
         });
         more.push([title, "tex", `${lines.join("\n")}\n`]);
