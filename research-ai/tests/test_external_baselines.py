@@ -13,6 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from cartesian_ai import external_baselines as eb  # noqa: E402
+from cartesian_ai import external_diagnosis as ed  # noqa: E402
 from cartesian_ai.canonical import canonical_form  # noqa: E402
 from cartesian_ai.data_factory import (  # noqa: E402
     Binary,
@@ -315,6 +316,29 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual([judge.recovered[judge(law)] for law in laws], [False, True])
 
 
+    def test_cause_of_a_miss(self):
+        rec = generate_physics_sample(0, random.Random("judge"), TOK, "duffing", 0.0)
+        coefs, basis = split_potential(parse_prefix_ids(rec["token_ids"], TOK))
+        judge = eb.Judge(rec, TOK)
+        right = eb.Law(None, tuple(basis), tuple(coefs), 1e-6, 2)
+        smaller, same, larger = (eb.Law(None, terms, (1.0,) * len(terms), 1e-9, len(terms)) for terms in (
+            tuple(basis[:1]), (basis[0], Unary("cos", Var("q"))), (*basis, Unary("cos", Var("q")))))
+        self.assertIsNone(ed.cause(judge, 64, [right], 1.0))
+        self.assertEqual([ed.cause(judge, 64, laws, 1.0) for laws in ([], [same], [smaller, right], [same, right], [larger, right])],
+                         ["no_answer", "not_proposed", "other_smaller", "other_same_size", "other_larger"])
+        judge.recovered[judge(right)] = False
+        self.assertEqual(ed.cause(judge, 64, [right], 1.0), "refit")
+
+
+#: What is left of a record for the tools; the type only names the kind of record.
+INPUT = ("task", "points", "raster_u8_b64", "raster_shape")
+SAME_KIND = {"field": "phys_heat", "trajectory": "phys_harmonic", "function": "explicit_1d", "derivative": "symbolic_diff"}
+
+
+def without_labels(rec):
+    return {"id": "x", "sample_type": SAME_KIND[record_kind(rec)], **{k: rec[k] for k in INPUT if k in rec}}
+
+
 def _echo(rec):
     return dict(rec)
 
@@ -386,6 +410,28 @@ class PySINDyTests(unittest.TestCase):
                 found = dict(zip(law.terms, law.coefficients))
                 for t, c in zip(basis, coefs):
                     self.assertAlmostEqual(found[t] / c, 1.0, delta=delta, msg=f"{form} {system}")
+
+    def test_the_answer_does_not_depend_on_labels(self):
+        for system, setting in (("kdv", "K200 H0.22 p6 | matched | ssr value 1e-09"), ("double_well", "resampled0.1 | nested | stlsq | prediction 8")):
+            rec = generate_physics_sample(0, random.Random(f"external:{system}"), TOK, system, 0.01)
+            law = eb.answer(rec, "pysindy", setting, 8.0)
+            self.assertIsNotNone(law)
+            self.assertEqual(eb.answer(without_labels(rec), "pysindy", setting, 8.0), law)
+
+    def test_a_finer_grid_keeps_the_field_and_reduces_the_error_of_the_weak_form(self):
+        rec = generate_physics_sample(0, random.Random("external:kdv"), TOK, "kdv", 0.0)
+        field = eb.reconstruct_field(rec)
+        fine = ed.finer_field(field)
+        self.assertEqual((len(fine.values), len(fine.values[0]), fine.dx), (127, 127, field.dx / 2))
+        self.assertLess(np.abs(np.array(fine.values)[::2, ::2] - np.array(field.values)).max(), 1e-9)
+        setting, (_, terms, true) = "K200 H0.22 p6 | matched | ssr value 1e-09", equation_structure(parse_prefix_ids(rec["token_ids"], TOK))
+        errors = []
+        for f in (field, fine):
+            law = next(law for law in ed.field_proposals(rec, setting, f)[1] if set(law.terms) == set(terms) and law.lead == eb.FIRST_ORDER)
+            errors.append(abs(dict(zip(law.terms, law.coefficients))[terms[-1]] / true[-1] - 1.0))
+        self.assertLess(errors[1], 0.5 * errors[0])
+        rows, laws = ed.field_proposals(rec, setting, field)
+        self.assertEqual(eb.choose_law(rows, laws, 12.0), eb.answer(rec, "pysindy", setting, 12.0))
 
     def test_one_setting_alone_gives_what_the_whole_grid_gives(self):
         rec = generate_physics_sample(0, random.Random("external:alone"), TOK, "double_well", 0.01)
@@ -467,6 +513,11 @@ class OperonTests(unittest.TestCase):
                 right[record_kind(rec)] += bool(score_prediction(rec, eb.encode(law, rec, TOK), TOK)["recovered"])
         self.assertGreaterEqual(right["function"], 2)
         self.assertGreaterEqual(right["derivative"], 2)
+
+    def test_the_front_does_not_depend_on_labels(self):
+        rec = generate_physics_sample(0, random.Random("external:labels"), TOK, "double_well", 0.01)
+        a, b = (eb.operon_front(r, "columns", (100, 10, 20)) for r in (rec, without_labels(rec)))
+        self.assertEqual([m["nodes"] for m in a], [m["nodes"] for m in b])
 
     def test_same_seed_same_answer(self):
         rec = generate_physics_sample(0, random.Random("external:seed"), TOK, "duffing", 0.01)
