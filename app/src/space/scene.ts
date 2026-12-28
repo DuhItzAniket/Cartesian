@@ -1,6 +1,6 @@
 // The picture in space as a whole, for the screen and for figures.
 import { curveNames, depthColour, mapColour } from "../appearance/palettes.ts";
-import type { PolytopeResult, SurfaceResult, Triple } from "../engine/types.ts";
+import type { PlotResult, PolytopeResult, SectionPlane, SurfaceResult, Triple } from "../engine/types.ts";
 import { label, type Size } from "../plot/view.ts";
 import { entriesOf, type Equation, type Project } from "../project/project.ts";
 import type { Section } from "../project/space.ts";
@@ -62,7 +62,8 @@ export function surfacePicture(project: Project, surfaces: readonly Surface[], c
   const { box, camera, axes, scale, section } = project.space;
   const barred = showBar ? (surfaces.find((s) => s.byHeight && !s.stale) ?? null) : null;
   const boxed = showAxes && axes === "box";
-  const [side, foot] = boxed ? [3.6 * fontSize, 2.6 * fontSize] : [1.8 * fontSize, 1.6 * fontSize];
+  // In a small window with large text the picture is more important than the room for every number.
+  const [side, foot] = [Math.min((boxed ? 3.6 : 1.8) * fontSize, 0.14 * size.width), Math.min((boxed ? 2.6 : 1.6) * fontSize, 0.12 * size.height)];
   const room: Room = [
     margin[0] + 1.2 * fontSize,
     Math.max(side, margin[1]) + (barred && !flatBar ? 2.2 * fontSize : 0),
@@ -206,8 +207,32 @@ export function simplePicture({ lens, scene }: SurfacePicture, coarse: ReadonlyM
   marks.push({ kind: "path", lines: scene.axes.map(way), stroke: colours.axis, width: 1.5 * thin });
   if (section) {
     marks.push({ kind: "path", lines: [way(outline)], closed: true, stroke: colours.ink, width: 1.5 * thin });
-    const lines = cuts.flatMap(({ cut }) => (cut ? joined(cut).map((l) => way(l.map((p) => fromShares(cut.settings.box, p)))) : []));
-    marks.push({ kind: "path", lines, stroke: colours[curveNames[section.colour - 1]], width: line, dotted: true });
+    const colour = colours[curveNames[section.colour - 1]];
+    for (const { enclosed } of cuts) if (enclosed && scene.plane) marks.push(...cellMarks(enclosed, scene.plane, lens, colour, line));
+    const lines = cuts.flatMap(({ cut, enclosed }) => (cut && !enclosed ? joined(cut).map((l) => way(l.map((p) => fromShares(cut.settings.box, p)))) : []));
+    marks.push({ kind: "path", lines, stroke: colour, width: line, dotted: true });
+  }
+  return marks;
+}
+
+/** The undecided cells of the plotter in the plane of the section, widened to the width of the line. */
+function cellMarks({ cells, settings: { view, depth } }: PlotResult, { origin, u, v }: SectionPlane, lens: Lens, colour: string, line: number): Mark[] {
+  const n = 2 ** depth;
+  const at = (c: number, r: number): Triple => {
+    const [s, t] = [view.xMin + (c / n) * (view.xMax - view.xMin), view.yMin + (r / n) * (view.yMax - view.yMin)];
+    return [origin[0] + s * u[0] + t * v[0], origin[1] + s * u[1] + t * v[1], origin[2] + s * u[2] + t * v[2]];
+  };
+  const { box } = lens;
+  const marks: Mark[] = [];
+  for (let i = 0; i < cells.length; i += 2) {
+    const [c, r] = [cells[i], cells[i + 1]];
+    const [x, y, z] = at(c + 0.5, r + 0.5);
+    if (x < box.xMin || x > box.xMax || y < box.yMin || y > box.yMax || z < box.zMin || z > box.zMax) continue;
+    const corners = [[c, r], [c + 1, r], [c + 1, r + 1], [c, r + 1]].map(([a, b]) => lens.see(at(a, b)));
+    const [xs, ys] = [corners.map((p) => p[0]), corners.map((p) => p[1])];
+    const [left, right, top, bottom] = [Math.min(...xs) - line / 2, Math.max(...xs) + line / 2, Math.min(...ys) - line / 2, Math.max(...ys) + line / 2];
+    // One area each: thousands of overlapping borders in one path take seconds.
+    marks.push({ kind: "path", lines: [[left, top, right, top, right, bottom, left, bottom]], closed: true, fill: colour });
   }
   return marks;
 }

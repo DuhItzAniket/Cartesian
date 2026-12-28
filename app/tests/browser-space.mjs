@@ -582,7 +582,6 @@ export const spaceSingle = {
         const project = projector(what);
         const flat = corners.map(project);
         const triangles = faces.flatMap((f) => f.flatMap((v) => flat[v].map((c) => Math.round(c * 100) / 100)));
-        if (isPhone(size)) await page.addStyleTag({ content: ".floating, .places { visibility: hidden }" }).catch(() => {});
         await page.evaluate(() => document.querySelectorAll(".floating").forEach((e) => (e.style.visibility = "hidden")));
         const { missing, extra, size: area } = await pixels(page, "mesh", { triangles, ratio: scale, skip: isPhone(size) ? 0 : 112 });
         await page.evaluate(() => document.querySelectorAll(".floating").forEach((e) => (e.style.visibility = "")));

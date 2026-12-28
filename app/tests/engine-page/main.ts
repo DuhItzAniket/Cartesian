@@ -1,34 +1,16 @@
-// The engine of the web version with its real workers, for tests/browser.mjs. The page does not show shapes yet.
+// The engine of the web version with its real workers, for tests/browser.mjs.
 import shapes from "../../testdata/shapes.txt?raw";
 import { createEngine } from "../../src/engine/for-web.ts";
-import { readStoredShapes, TOLERANCE } from "../../src/stored-shapes.ts";
+import { compareStoredShapes, readStoredShapes } from "../../src/stored-shapes.ts";
 
 const engine = createEngine();
 
 /** Computes every stored shape and returns those whose numbers differ. */
 async function check() {
-  const different: string[] = [];
   const entries = readStoredShapes(shapes);
   let progress = 0;
-  for (const entry of entries) {
-    let counts: number[];
-    let size: number;
-    if (entry.job === "surface") {
-      const { positions, triangles, facts } = await engine.surface(entry.request, { onProgress: () => progress++ });
-      counts = [positions.length / 3, triangles.length / 3];
-      size = facts.area;
-    } else if (entry.job === "cut") {
-      const { segments, length } = await engine.cut(entry.request, entry.plane);
-      [counts, size] = [[segments.length / 6], length];
-    } else {
-      const { slice, sliceArea } = await engine.polytope(entry.request);
-      [counts, size] = [[(slice?.positions.length ?? 0) / 3], sliceArea ?? NaN];
-    }
-    const same = counts.every((n, i) => n === entry.counts[i]);
-    const wanted = entry.sizes[0];
-    if (!same || Math.abs(size - wanted) > TOLERANCE * Math.max(1, wanted)) different.push(`${entry.text}: ${counts} ${size}`);
-  }
-  return { shapes: entries.length, different, progress };
+  const different = await compareStoredShapes(engine, entries, () => progress++);
+  return { shapes: entries.length, different: different.map((e) => e.text), progress };
 }
 
 /** Gives a long surface up and asks for a section of an earlier one. Returns times in milliseconds. */

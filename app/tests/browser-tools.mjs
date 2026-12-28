@@ -138,7 +138,9 @@ export async function add(t, text) {
 /** A command of the top bar: a button on large screens, an entry of the menu on phones. */
 export async function command(t, name) {
   const file = /project|file|Examples/i.test(name);
-  if (isPhone(t.name) && !file) {
+  // Large text leads to the arrangement of a phone on a tablet as well.
+  const more = await t.page.getByRole("banner").getByRole("button", { name: "More", exact: true }).count();
+  if (more > 0 && !file) {
     await t.press(t.page.getByRole("button", { name: "More", exact: true }));
     await t.press(t.page.getByRole("menuitem", { name, exact: true }));
   } else if (["Export figure", "Settings", "Help"].includes(name)) await t.press(t.page.getByRole("banner").getByRole("button", { name, exact: true }));

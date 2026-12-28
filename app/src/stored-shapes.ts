@@ -1,4 +1,4 @@
-import type { Plane, PolytopeKind, PolytopeRequest, SurfaceRequest } from "./engine/types.ts";
+import type { Engine, Plane, PolytopeKind, PolytopeRequest, SurfaceRequest } from "./engine/types.ts";
 import { polytopeKinds } from "./engine/types.ts";
 
 /** As in bridge/src/stored_shapes.rs, where the number is explained. */
@@ -75,3 +75,35 @@ function readLine(line: string): StoredShape {
   const [a, b, c, offset] = numbers(fields[4]);
   return { job, request, plane: { normal: [a, b, c], offset }, ...expected(1) };
 }
+
+/** Computes the stored set and returns the entries whose counts or size differ on this device. */
+export async function compareStoredShapes(engine: Engine, stored: readonly StoredShape[], onProgress?: () => void): Promise<StoredShape[]> {
+  const different: StoredShape[] = [];
+  for (const entry of stored) {
+    const answer = await numbersOf(engine, entry, onProgress).catch(() => null);
+    const wanted = entry.sizes[0];
+    const same = answer?.counts.every((n, i) => n === entry.counts[i]) && !(Math.abs(answer.size - wanted) > TOLERANCE * Math.max(1, wanted));
+    if (!same) different.push(entry);
+  }
+  return different;
+}
+
+async function numbersOf(engine: Engine, entry: StoredShape, onProgress?: () => void): Promise<{ counts: number[]; size: number }> {
+  if (entry.job === "surface") {
+    const { positions, triangles, facts } = await engine.surface(entry.request, { onProgress });
+    return { counts: [positions.length / 3, triangles.length / 3], size: facts.area };
+  }
+  if (entry.job === "cut") {
+    const { segments, length } = await engine.cut(entry.request, entry.plane);
+    return { counts: [segments.length / 6], size: length };
+  }
+  const { slice, sliceArea } = await engine.polytope(entry.request);
+  return { counts: [(slice?.positions.length ?? 0) / 3], size: sliceArea ?? NaN };
+}
+
+/** The surface whose time is measured: 72 cells per side and 187,656 triangles, without the measured distance. */
+export const timedSurface: SurfaceRequest = {
+  equation: "x^4 + y^4 + z^4 - 5(x^2 + y^2 + z^2) + 11.8 = 0",
+  box: { xMin: -2.5, xMax: 2.5, yMin: -2.5, yMax: 2.5, zMin: -2.5, zMax: 2.5 },
+  cells: [72, 72, 72],
+};

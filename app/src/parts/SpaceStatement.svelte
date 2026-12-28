@@ -65,7 +65,7 @@
       {/if}
     {:else}
       <h3>Measured</h3>
-      <p>{capital(partsName(0))}, edges and faces come from the structure of the shape. The computed distance of every corner from the centre was compared with the exact one; the largest error is {number(state.result.largestError, 2)} of it.</p>
+      <p>{capital(partsName(0))}, edges and faces come from the structure of the shape. The computed distance of every corner from the centre was compared with the exact one: {state.result.largestError === 0 ? "no difference was found" : `the largest error is ${number(state.result.largestError, 2)} of it`}.</p>
       <p>Area and volume of the slice are computed from its corners. Their error is not measured.</p>
     {/if}
   </div>

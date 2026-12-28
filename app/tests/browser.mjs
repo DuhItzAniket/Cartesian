@@ -950,9 +950,9 @@ const single = {
     await page.getByRole("button", { name: "Device check" }).click();
     await page.getByRole("button", { name: "Start the check" }).click();
     const lines = page.getByTestId("check");
-    await lines.getByText("median of 15").waitFor({ timeout: 60_000 });
+    await lines.getByText("median of 5").waitFor({ timeout: 60_000 });
     const text = await lines.innerText();
-    assert.match(text, /^(\d+) of \1 plots equal/);
+    assert.match(text, /^(\d+) of \1 plots equal[^]*(\d\d) of \2 shapes equal[^]*Surface with 187,656 triangles: \d+ ms/);
     console.log(text.replace(/^/gm, "    "));
     await page.getByRole("button", { name: "About and licences" }).click();
     for (const words of ["Apache License", "Source Sans 3 (OFL-1.1)", "STIX Two Math (OFL-1.1)", "SIL OPEN FONT LICENSE"]) {

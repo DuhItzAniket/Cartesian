@@ -4,7 +4,7 @@
   import type { SurfaceResult } from "../engine/types.ts";
   import { PLOT_FONT } from "../plot/draw.ts";
   import { onStep, stepOf } from "../project/project.ts";
-  import { angleOf, turned } from "../project/space.ts";
+  import { angleOf, turned, type Shape } from "../project/space.ts";
   import type { Session } from "../session.svelte.ts";
   import { closer, Lens, lookAlong, onto, orbit, shifted, tilted, type Look } from "../space/camera.ts";
   import { formerSurfaces, surfacesOf } from "../space/from-session.ts";
@@ -158,7 +158,7 @@
     if (lagging > 3) weak = true;
     const light = weak && gazing;
     const ratio = light ? 1 : Math.min(devicePixelRatio, 2);
-    const style = { size, colours: settings.colours, fontSize, measure, margin, flatBar: layout === "phone" };
+    const style = { size, colours: settings.colours, fontSize, measure, margin, flatBar: layout === "phone", showBar: size.height > 230 };
     if (shape) {
       picture = null;
       const marks: Mark[] = [];
@@ -167,7 +167,7 @@
       const context = begin(front, ratio);
       panes.forEach((which, i) => {
         if (!shaped) return;
-        const pane = shapePicture(which, session.project, shape!.colour, shaped, { ...style, size: { width: wide, height: size!.height }, margin: [both ? 2.8 * fontSize : 48 + 1.4 * fontSize, phone && !low ? 52 : 0, 0, 0] });
+        const pane = shapePicture(which, session.project, shape!.colour, shaped, { ...style, size: { width: wide, height: size!.height }, margin: [both ? 2.8 * fontSize : low ? 46 : 48 + 1.4 * fontSize, phone && !low ? 52 : 0, 0, 0] });
         if (i === 0) lens = pane.lens;
         context.save();
         context.beginPath();
@@ -352,14 +352,16 @@
     }
   }
 
+  /** By hand and by playing, angles are hundredths of a degree. Finer ones could not be read. */
+  const plus = (s: Shape, plane: readonly [number, number], degrees: number) => turned(s, plane, Number((angleOf(s, plane) + degrees).toFixed(2)));
+
   /** Turns the shape in its chosen planes: sideways in the first, up and down in the second. */
   function deep(dx: number, dy: number): void {
     if (!shape) return;
     session.adjustShape(shape.id, (s) => {
       const [first, second] = s.chosen;
-      let next = first ? turned(s, first, angleOf(s, first) + 0.4 * dx) : s;
-      if (second) next = turned(next, second, angleOf(next, second) - 0.4 * dy);
-      return next;
+      const next = first ? plus(s, first, 0.4 * dx) : s;
+      return second ? plus(next, second, -0.4 * dy) : next;
     }, "shape");
   }
 
@@ -373,7 +375,7 @@
     let last = performance.now();
     let request = 0;
     const by = (degrees: number) =>
-      session.adjustShape(id, (s) => s.chosen.reduce((next, plane) => turned(next, plane, angleOf(next, plane) + degrees), s), "play");
+      session.adjustShape(id, (s) => s.chosen.reduce((next, plane) => plus(next, plane, degrees), s), "play");
     const next = (now: number) => {
       by(Math.min(100, now - last) * 0.001 * session.speed);
       last = now;
@@ -497,7 +499,7 @@
         {:else}
           <Segments label="Picture of the shape" options={[["projection", "Projection"], ["slice", "Slice"]]} value={session.shapePicture} onchange={(v) => (session.shapePicture = v)} />
         {/if}
-        <p class="s m">
+        <p class={["s m", { "hidden-text": low && !both }]}>
           {#if which === "projection"}
             {shape.shape.eye > 0 ? `seen from the distance ${number(shape.shape.eye, 4)}` : "parallel projection"}{#if shape.shape.dimension === 4}; the slice is tinted{/if}
           {:else}
@@ -531,7 +533,8 @@
   {#if graphics !== "card" && !shape}
     <div class="notice-graphics s" role="status" data-test="graphics">
       {#if graphics === "lost"}<b>The graphics card was reset.</b> The picture is drawn more simply until it is back.
-      {:else}<b>No WebGL2 on this device.</b> The surface is drawn with fewer triangles and without lines on it. Numbers, sections and files are not affected.{#if reason && !reason.includes("no WebGL2")}{" "}{reason}{/if}{/if}
+      {:else if phone}<b>No WebGL2 on this device.</b> The surface is drawn more simply, and a figure cannot be saved.
+      {:else}<b>No WebGL2 on this device.</b> The surface is drawn with fewer triangles, without lines and hatching. Numbers, sections, 3D files and tables are not affected; a figure cannot be saved.{#if reason && !reason.includes("no WebGL2")}{" "}{reason}{/if}{/if}
     </div>
   {:else if rough && !shape}
     <div class="notice-graphics s">Fewer triangles while it moves</div>

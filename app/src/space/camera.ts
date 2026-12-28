@@ -127,7 +127,8 @@ export function cornersOf({ xMin, xMax, yMin, yMax, zMin, zMax }: Box): Triple[]
 
 /** Turns by a way of the pointer: the near side follows it. */
 export function orbit(camera: SpaceCamera, dx: number, dy: number): SpaceCamera {
-  return tilted(camera, camera.direction - 0.4 * dx, camera.elevation + 0.4 * dy);
+  const round = (angle: number) => Number(angle.toFixed(2));
+  return tilted(camera, round(camera.direction - 0.4 * dx), round(camera.elevation + 0.4 * dy));
 }
 
 export function tilted(camera: SpaceCamera, direction: number, elevation: number): SpaceCamera {
