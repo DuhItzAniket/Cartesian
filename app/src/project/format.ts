@@ -168,7 +168,10 @@ export function readProject(text: string): { project: Project; notes: string[]; 
     }
   }
   if (equations.length === 0) throw new FileError("The file contains no equation.");
-  const tilesOf = tiles === "off" ? null : (equations[Number(tiles) - 1]?.id ?? "selected");
+  // Versions before `selected` wrote a number also if nobody had chosen one. With one equation both say the same, and
+  // the tiles shall go on to the next one that is added.
+  const chosen = equations.length > 1 ? equations[Number(tiles) - 1] : undefined;
+  const tilesOf = tiles === "off" ? null : (chosen?.id ?? "selected");
   return { project: { ...project, equations, tilesOf }, notes: shorten(notes), versions };
 }
 

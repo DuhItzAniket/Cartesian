@@ -2,7 +2,7 @@
 export interface Look {
   /** The choice in the settings; `system` follows the system. */
   readonly mode: "system" | "light" | "dark";
-  /** What the page shows. */
+  /** White is easier to read on `ground` than black. With own colours that need not follow from the mode. */
   readonly dark: boolean;
   /** Colour of the page next to the bars of the system, `#rrggbb`. */
   readonly ground: string;

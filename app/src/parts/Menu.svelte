@@ -80,7 +80,8 @@
 </button>
 {#if open}
   <ul class="menu" role="menu" aria-label={label} tabindex="-1" bind:this={list} {@attach place} onkeydown={key}>
-    {#each items as item (item.label)}
+    <!-- Not by the label: a project may have the name of a command, and two files the same name without the ending. -->
+    {#each items as item, i (i)}
       <li role="none" class={{ apart: item.apart }}>
         <button
           type="button"

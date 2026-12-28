@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { decimalsOf, onStep, stepOf, type Parameter } from "../project/project.ts";
+  import { closedByBack } from "../back.svelte.ts";
   import type { Session } from "../session.svelte.ts";
   import Formula from "../formula/Formula.svelte";
   import { hasMath } from "../formula/text.ts";
@@ -11,6 +12,7 @@
   let { session, parameter, tree }: { session: Session; parameter: Parameter; tree: FormulaNode } = $props();
   const name = untrack(() => parameter.name);
   let ranged = $state(false);
+  closedByBack(() => ranged, () => (ranged = false));
   const step = $derived(stepOf(parameter));
 </script>
 

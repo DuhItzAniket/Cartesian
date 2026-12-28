@@ -1,5 +1,6 @@
 import { system } from "#system";
 import { keep, load } from "../files/store.ts";
+import { readableOn } from "./colour.ts";
 import { complete, emptyOwn, readPalette, writePalette, type OwnPalette } from "./palette-file.ts";
 import { applyColours, paletteKeys, palettes, type Colours, type Mode, type Palette, type PaletteKey } from "./palettes.ts";
 
@@ -85,6 +86,26 @@ class Settings {
   });
   readonly colours = $derived<Colours>(this.palette[this.mode]);
   readonly systemContrast = $derived(this.#systemContrast);
+  /** Size of the standard font of the browser or web view, as a multiple of the usual 16 pixels. */
+  #fontOfSystem = $state(1);
+  /** Size of the text in relation to a page without any settings. The arrangement of the page follows it. */
+  readonly textScale = $derived(this.choices.textSize * this.#fontOfSystem);
+
+  /** Follows the standard font as long as the page is there. */
+  watchFont(): () => void {
+    const probe = document.body.appendChild(document.createElement("div"));
+    probe.setAttribute("aria-hidden", "true");
+    // Of the font that stands in the settings of the browser: `medium` does not depend on the style of the page.
+    probe.style.cssText = "position: absolute; visibility: hidden; font-size: medium; width: 10em; height: 0";
+    const read = () => (this.#fontOfSystem = probe.offsetWidth / 160 || 1);
+    read();
+    const observer = new ResizeObserver(read);
+    observer.observe(probe);
+    return () => {
+      observer.disconnect();
+      probe.remove();
+    };
+  }
 
   change(change: Partial<Choices>): void {
     this.choices = { ...this.choices, ...change };
@@ -101,7 +122,8 @@ class Settings {
     root.dataset.density = density;
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", this.colours.panel);
     system.setLogo(logo);
-    system.setLook({ mode: this.choices.mode, dark: this.mode === "dark", ground: this.colours.panel });
+    const ground = this.colours.panel;
+    system.setLook({ mode: this.choices.mode, dark: readableOn(ground, ["#000000", "#ffffff"]) === "#ffffff", ground });
   }
 }
 

@@ -195,6 +195,13 @@ test("old project files keep the equation of their tiles", () => {
   assert.deepEqual(["tiles = 1", "tiles = 2", "tiles = 5", "tiles = off", "tiles = selected", "grid = on", "tiles = x"].map(read), [[1, 0], [2, 0], ["selected", 0], ["off", 0], ["selected", 0], ["selected", 0], ["selected", 1]]);
 });
 
+test("in an old file with one equation the tiles go on to the next one that is added", () => {
+  const { project } = readProject("cartesian-project 1\n[view]\ntiles = 1\n[equation 1]\nformula = y = x\n");
+  assert.equal(project.tilesOf, "selected");
+  const { project: both, id } = addEquation(project, "y = ln x");
+  assert.equal(tilesFor(both, id, both.equations[0].id, () => true), id);
+});
+
 test("parameters stay in their range, and steps are round numbers", () => {
   let p = changeParameter(newProject(), "a", { value: 25 });
   assert.deepEqual(parameterOf(p, "a"), { name: "a", value: 25, min: -10, max: 25 });

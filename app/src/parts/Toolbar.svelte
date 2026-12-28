@@ -86,6 +86,7 @@
 
 <style>
   .tools {
+    container-type: inline-size;
     display: flex;
     align-items: center;
     gap: 2px;
@@ -121,7 +122,8 @@
     padding: 0 4px;
     gap: 0;
   }
-  @media (max-width: 1280px) {
+  /* In a window of 1280 with text of the usual size, and later with larger text. */
+  @container (max-width: 39rem) {
     .long {
       display: none;
     }

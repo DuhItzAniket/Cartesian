@@ -56,7 +56,7 @@ range = -10 to 10
 | | `application`, `engine` | versions that wrote the file; `engine` is the one that computed the plots | shown as unknown |
 | `[view]` | `x`, `y` | `LOW to HIGH` | the first view of the application |
 | | `grid` | `on`, `off` | `off` |
-| | `tiles` | whose empty tiles are shown: `selected` for the selected equation, the number of one that the user has chosen, or `off` | `selected` |
+| | `tiles` | whose empty tiles are shown: `selected` for the selected equation, the number of one that the user has chosen, or `off`. In a file with one equation a number means `selected`, because versions before that word always wrote a number | `selected` |
 | `[equation N]`, one to six | `formula` | up to 1,000 characters, as typed; the notation is described in [METHODS.md](METHODS.md) | the equation is left out |
 | | `colour` | 1 to 6, a colour of the palette | the first free one |
 | | `line` | width in pixels: 1, 2, 3, 4 or 6; `auto` for the width of the settings | `auto` |

@@ -128,7 +128,7 @@
     <div class="row buttons"><button type="button" class="btn" onclick={open}><Icon name="folder" />Open palette</button></div>
   {/if}
   {#if said}
-    <div class={["s", { wrong: said.wrong }]} role="status"><p>{said.text}</p>{#each said.lines as line (line)}<p class="m">{line}</p>{/each}</div>
+    <div class={["s", { wrong: said.wrong }]} role="status"><p>{said.text}</p>{#each said.lines as line, i (i)}<p class="m">{line}</p>{/each}</div>
   {/if}
 
   <div class="block">
