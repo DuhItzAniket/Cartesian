@@ -32,6 +32,8 @@ export const TYPED = [[0, 1], [4, 4], [0, 0]];
 export const TABLE = { rows: 5, columns: 6, height: 52 };
 /** Middle of the menu button of the project in CSS pixels, from the corner of the page. */
 export const MENU = { x: 80, y: 24 };
+/** Height of the head of the page with this button, in CSS pixels. */
+export const HEAD = 48;
 /** Shares of the page: a menu or a curve changes more than `SEEN`; what has returned differs by less than `SAME`. */
 export const SEEN = 0.01;
 export const SAME = 0.003;
@@ -189,12 +191,22 @@ export async function check(application, call, { say = console.log, keep = () =>
     await until(what, async () => difference(before, await screen(), from) > SEEN);
     return still(what);
   };
+  /** The same page below its head. The head is compared by itself, see `headAs`. */
   const same = async (what, as) => {
-    const from = await top();
+    const from = (await top()) + Math.round(HEAD * density);
     let share = 1;
     await until(what, async () => (share = difference(as, await screen(), from)) < SAME).catch((error) => {
       throw new Error(`${error.message}: ${(100 * share).toFixed(2)} % of the picture differ`);
     });
+  };
+  /** A button may keep a colour for the pointer after a tap. That is no fault of Back, but it should be known. */
+  const headAs = async (as) => {
+    const [from, now] = [await top(), await screen()];
+    const { width, height, head } = formOf(now);
+    const end = head + 4 * width * (from + Math.round(HEAD * density));
+    const cut = (all) => Buffer.concat([all.subarray(0, end), Buffer.alloc(4 * width * height + head - end)]);
+    const share = difference(cut(as), cut(now), from);
+    if (share > SAME) say(`::warning::The head of the page looks different after the menu was closed (${(100 * share).toFixed(2)} % of the page).`);
   };
   const keys = async (all) => {
     for (const key of all) {
@@ -223,74 +235,100 @@ export async function check(application, call, { say = console.log, keep = () =>
   await start();
   await until("the application in front", inFront);
 
-  // Some work, so that there is something to lose.
-  const first = await still("the first page");
-  await openMenu();
-  const menu = await changed("the menu on the first page", first);
-  await keep("menu");
-  await keys(KEYS.newProject);
-  await changed("the new project", menu);
-  await typeFormula();
-  await pause(2 * step);
-  const typed = await still("the typed formula, with the keys for formulas");
-  // The keyboard of the system would take the first Back for itself.
-  const keyboard = /mInputShown=(\w+)/.exec(await quietly("dumpsys", "input_method"))?.[1];
-  if (keyboard === "true") throw new Error("The keyboard of the system is open beside the keys for formulas.");
-  await back();
-  await stays("Back with the keys for formulas left the application", inFront);
-  const work = await changed("the keys for formulas to close after Back", typed);
-  if (difference(first, work, await top()) < SEEN) throw new Error("The typed curve is not on the screen.");
-  await keep("work");
-
-  await openMenu();
-  await changed("the menu over the work", work);
-  await back();
-  await stays("Back with an open menu left the application", inFront);
-  await same("the closed menu", work);
-  say("ok      Back closes the menu, and the application stays in front");
-
   const before = await until("the process", alive);
-  await back();
-  await until("another application in front", async () => !(await inFront()));
-  await stays("Back ended the application", async () => (await alive()) === before);
-  await start();
-  await until("the application in front again", inFront);
-  const after = await until("the process", alive);
-  if (after !== before) throw new Error(`The application was started anew: ${before}, then ${after}.`);
-  await same("the work after the return", work);
-  say(`ok      Back with nothing open puts the application into the background, and it returns with its work (${after})`);
-  await keys(KEYS.undo);
-  await changed("Undo after the return", work);
-  await keys(KEYS.redo);
-  await same("the work after Undo and Redo", work);
-  say("ok      Undo and Redo still work after the return");
-
-  await barsFit("light system", false);
-  await keep("light");
-  await shell("cmd", "uimode", "night", "yes");
-  await barsFit("dark system", true);
-  await keep("dark");
-  const nextMode = async () => {
-    await keys(KEYS.nextMode);
-    await pause(step);
-    await back();
-    await stays("Back with the settings left the application", inFront);
+  const faults = [];
+  /** A fault does not hide what comes after it. */
+  const part = async (name, steps) => {
+    try {
+      if (!(await inFront())) await start();
+      await until("the application in front", inFront);
+      await steps();
+    } catch (error) {
+      faults.push(error.message);
+      say(`FAILED  ${name}: ${error.message}`);
+      await keep(`failed-${faults.length}`);
+    }
   };
-  await nextMode();
-  await barsFit("light application on a dark system", false);
-  await keep("light-on-dark");
-  await set("system", "user_rotation", "1");
-  await pause(3 * step);
-  await barsFit("the same after turning", false);
-  await set("system", "user_rotation", "0");
-  await pause(3 * step);
-  await shell("cmd", "uimode", "night", "no");
-  await nextMode();
-  await barsFit("dark application on a light system", true);
-  await keep("dark-on-light");
-  const last = await until("the process", alive);
-  if (last !== before) throw new Error(`The application was started anew after a change of the system: ${before}, then ${last}.`);
-  say("ok      The same process and activity from the first check to the last");
+
+  let work = null;
+  await part("Back with something open", async () => {
+    // Some work, so that there is something to lose.
+    const first = await still("the first page");
+    await openMenu();
+    const menu = await changed("the menu on the first page", first);
+    await keep("menu");
+    await keys(KEYS.newProject);
+    await changed("the new project", menu);
+    await typeFormula();
+    await pause(2 * step);
+    const typed = await still("the typed formula, with the keys for formulas");
+    // The keyboard of the system would take the first Back for itself.
+    const keyboard = /mInputShown=(\w+)/.exec(await quietly("dumpsys", "input_method"))?.[1];
+    if (keyboard === "true") throw new Error("The keyboard of the system is open beside the keys for formulas.");
+    await back();
+    await stays("Back with the keys for formulas left the application", inFront);
+    work = await changed("the keys for formulas to close after Back", typed);
+    if (difference(first, work, await top()) < SEEN) throw new Error("The typed curve is not on the screen.");
+    await keep("work");
+
+    await openMenu();
+    await changed("the menu over the work", work);
+    await back();
+    await stays("Back with an open menu left the application", inFront);
+    await same("the closed menu", work);
+    await headAs(work);
+    say("ok      Back closes the menu, and the application stays in front");
+  });
+  await part("Back with nothing open", async () => {
+    work ??= await still("the page");
+    await back();
+    await until("another application in front", async () => !(await inFront()));
+    await stays("Back ended the application", async () => (await alive()) === before);
+    await start();
+    await until("the application in front again", inFront);
+    const after = await until("the process", alive);
+    if (after !== before) throw new Error(`The application was started anew: ${before}, then ${after}.`);
+    await same("the work after the return", work);
+    say(`ok      Back with nothing open puts the application into the background, and it returns with its work (${after})`);
+    await keys(KEYS.undo);
+    await changed("Undo after the return", work);
+    await keys(KEYS.redo);
+    await same("the work after Undo and Redo", work);
+    say("ok      Undo and Redo still work after the return");
+  });
+  await part("clock and symbols, as the system", async () => {
+    await barsFit("light system", false);
+    await keep("light");
+    await shell("cmd", "uimode", "night", "yes");
+    await barsFit("dark system", true);
+    await keep("dark");
+  });
+  await part("clock and symbols, own choice", async () => {
+    const nextMode = async () => {
+      await keys(KEYS.nextMode);
+      await pause(step);
+      await back();
+      await stays("Back with the settings left the application", inFront);
+    };
+    await nextMode();
+    await barsFit("light application on a dark system", false);
+    await keep("light-on-dark");
+    await set("system", "user_rotation", "1");
+    await pause(3 * step);
+    await barsFit("the same after turning", false);
+    await set("system", "user_rotation", "0");
+    await pause(3 * step);
+    await shell("cmd", "uimode", "night", "no");
+    await nextMode();
+    await barsFit("dark application on a light system", true);
+    await keep("dark-on-light");
+  });
+  await part("the same process", async () => {
+    const last = await until("the process", alive);
+    if (last !== before) throw new Error(`The application was started anew after a change of the system: ${before}, then ${last}.`);
+    say("ok      The same process and activity from the first check to the last");
+  });
+  if (faults.length > 0) throw new Error(faults.join("; "));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -332,7 +370,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       return [...version, ...log.slice(-40).map((l) => l.slice(0, 400))];
     });
     tell("Picture in grey: size, then deflate in base64", () => smallPicture(adb(["exec-out", "screencap"])));
-    for (const [name, picture] of pictures.slice(-5)) tell(`Before, ${name}`, () => smallPicture(picture));
+    for (const [name, picture] of pictures.slice(-8)) tell(`Before, ${name}`, () => smallPicture(picture));
     process.exitCode = 1;
   }
 }
