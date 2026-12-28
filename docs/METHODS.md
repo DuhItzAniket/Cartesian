@@ -264,17 +264,18 @@ The method is that of Suffern and Fackerell (1991), Duff (1992) and Tupper (2001
 Input: a tape for F(x, y), a rectangle, a maximal depth D.
 
 1. Evaluate F on the tile with intervals. If the result contains 0 and affine refinement is requested, evaluate jointly ([section 3.4](#34-joint-evaluation)).
-2. If the enclosure is strictly positive or strictly negative, label the tile `ProvedPositive` or `ProvedNegative` and stop.
+2. If F is defined at no point of the tile, label it `ProvedUndefined` and stop. If the enclosure is strictly positive or strictly negative, label the tile `ProvedPositive` or `ProvedNegative` and stop.
 3. Otherwise, if the depth is D, label it `ActiveBoundary`. If it is smaller than D, specialise the tape ([section 5](#5-tapes-pruning-and-shader-source)) and treat the four quarters.
 
 The cost is one enclosure per visited tile, at most (4^(D+1) - 1)/3 tiles, each linear in the length of the specialised tape. With affine refinement each undecided tile costs a second, more expensive evaluation.
 
 ### 4.2 Statement
 
-> **Proved by interval arithmetic** (under A1, A2). The tiles cover the rectangle. At every point of a tile labelled positive or negative at which F is defined, F has that sign. Hence every zero of F in the rectangle lies in a tile labelled `ActiveBoundary`.
+> **Proved by interval arithmetic** (under A1, A2). The tiles cover the rectangle. At every point of a tile labelled positive or negative at which F is defined, F has that sign. F is defined at no point of a tile labelled undefined. Hence every zero of F in the rectangle lies in a tile labelled `ActiveBoundary`.
 
 - An `ActiveBoundary` tile is *undecided*. It may contain no zero.
-- A proved label is empty if F is defined nowhere on the tile.
+- *Undefined* is decided from the enclosures of the operands: the logarithm of a range without a positive number, the root of a range without a non-negative one, a division by exactly zero, or a power without a real value for the whole range. Every operation is undefined where one of its operands is. Without this label, half of the picture of y = ln x would stay undecided.
+- For an undecided tile the plotter also says whether F is certainly defined on all of it. If not, a pole or the border of the domain may lie in the tile. The poles of y = 1/x therefore stay undecided, but can be told apart.
 - The statement refers to the compiled expression, not to the text before simplification: the certified simplifier folds constants only if the result is exact, but `differentiate` folds them with rounding.
 - The criterion does not depend on a change of sign, so curves such as (x² + y² - 9)² = 0 are kept.
 - Topology is not determined. Methods that do so exist (Plantinga and Vegter 2004).
