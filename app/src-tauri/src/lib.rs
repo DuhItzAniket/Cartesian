@@ -34,7 +34,10 @@ impl Jobs {
     /// Runs `work` when the engine is free, or returns `None` if the job was withdrawn before.
     fn run<T>(&self, id: u64, work: impl FnOnce() -> T) -> Option<T> {
         let _engine = lock(&self.engine);
-        lock(&self.waiting).remove(&id).then(work)
+        // A statement of its own, so that `waiting` is free again before the work begins. The
+        // window needs it for `cancel`.
+        let wanted = lock(&self.waiting).remove(&id);
+        wanted.then(work)
     }
 }
 
@@ -147,6 +150,25 @@ mod tests {
         assert_eq!(jobs.run(1, || "ran"), None);
         assert_eq!(jobs.run(2, || "ran"), Some("ran"));
         assert!(lock(&jobs.waiting).is_empty());
+    }
+
+    /// `cancel` runs on the thread of the window. If it waited for the plot, the window would freeze.
+    #[test]
+    fn other_jobs_can_be_announced_and_withdrawn_while_one_runs() {
+        let jobs = Arc::new(Jobs::default());
+        jobs.announce(1);
+        let window = Arc::clone(&jobs);
+        let free = jobs.run(1, || {
+            let (done, wait) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                window.cancel(1);
+                window.announce(2);
+                window.cancel(2);
+                let _ = done.send(());
+            });
+            wait.recv_timeout(std::time::Duration::from_secs(5)).is_ok()
+        });
+        assert_eq!(free, Some(true), "the window waits for the engine");
     }
 
     #[test]
