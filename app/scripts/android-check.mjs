@@ -4,8 +4,8 @@
 //   node android-check.mjs APPLICATION [folder for pictures]        ADB names the program adb, if it is not in PATH
 //
 // Everything is asked again until it holds or a long time is over, because an emulator can stand still for seconds. The
-// words of the page come from `uiautomator`, which sees a web view only after a while and not on every device. Without
-// them the checks that need no words still run, and a warning says what was left out.
+// page is used by its menu button and by keys, and what happened is seen by comparing pictures of the screen: the
+// words of a web view, as `uiautomator` reports them, left out an open menu that was on the screen (web view 124).
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -13,6 +13,23 @@ import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Keys for the page, in the words of browsers. The browser tests press the same ones on the same page. */
+export const KEYS = {
+  /** In the open menu of the project, whose first entry has the focus. */
+  newProject: ["Enter"],
+  undo: ["Control+z"],
+  redo: ["Control+y"],
+  /** From "As the system" to "Light", and from "Light" to "Dark". */
+  nextMode: ["Control+,", "Tab", "Tab", "Tab", "Tab", "Tab", "ArrowRight"],
+};
+export const TYPED = "y=x";
+/** Middle of the menu button of the project in CSS pixels, from the corner of the page. */
+export const MENU = { x: 80, y: 24 };
+/** Shares of the page: a menu or a curve changes more than `SEEN`; what has returned differs by less than `SAME`. */
+export const SEEN = 0.01;
+export const SAME = 0.003;
+const codes = { Enter: 66, Tab: 61, ArrowRight: 22, Control: 113, ",": 55, z: 54, y: 53 };
 
 /** Parts of the page and of the system: name, middle in pixels, and whether they can be used. */
 export function readNodes(xml) {
@@ -33,11 +50,33 @@ export function wantsDarkSymbols(windows, application) {
   return { status: flags.includes("LIGHT_STATUS_BARS"), navigation: /(?:^|[^_])LIGHT_NAVIGATION_BARS/.test(flags) };
 }
 
-/** Brightness from 0 to 1 of a row of the picture of the screen, by the most frequent value. */
-export function brightness(screen, y) {
+function formOf(screen) {
   const [width, height] = [screen.readUInt32LE(0), screen.readUInt32LE(4)];
   const head = screen.length - 4 * width * height;
-  if (head < 12 || head > 64 || y >= height) throw new Error("The picture of the screen has another form than expected.");
+  if (head < 12 || head > 64) throw new Error("The picture of the screen has another form than expected.");
+  return { width, height, head };
+}
+
+/** Share of the pixels below row `top` that differ visibly between two pictures. */
+export function difference(a, b, top = 0) {
+  const { width, height, head } = formOf(a);
+  const other = formOf(b);
+  if (other.width !== width || other.height !== height) return 1;
+  let [count, all] = [0, 0];
+  for (let y = top; y < height; y += 2) {
+    for (let x = y % 4 === 0 ? 0 : 1; x < width; x += 2) {
+      const at = 4 * (y * width + x);
+      all++;
+      if ([0, 1, 2].some((k) => Math.abs(a[head + at + k] - b[other.head + at + k]) > 12)) count++;
+    }
+  }
+  return count / all;
+}
+
+/** Brightness from 0 to 1 of a row of the picture of the screen, by the most frequent value. */
+export function brightness(screen, y) {
+  const { width, height, head } = formOf(screen);
+  if (y >= height) throw new Error("The picture of the screen is too small.");
   const counts = new Map();
   for (let x = 0; x < width; x++) {
     const at = head + 4 * (y * width + x);
@@ -49,9 +88,7 @@ export function brightness(screen, y) {
 
 /** The picture of the screen in grey and at a third of its size, as text for a log: width, height, compressed bytes. */
 export function smallPicture(screen, by = 3) {
-  const [width, height] = [screen.readUInt32LE(0), screen.readUInt32LE(4)];
-  const head = screen.length - 4 * width * height;
-  if (head < 12 || head > 64) throw new Error("The picture of the screen has another form than expected.");
+  const { width, height, head } = formOf(screen);
   const [w, h] = [Math.floor(width / by), Math.floor(height / by)];
   const grey = Buffer.alloc(w * h);
   for (let y = 0; y < h; y++) {
@@ -67,29 +104,24 @@ export function smallPicture(screen, by = 3) {
   return [`${w} x ${h}`, ...deflateSync(grey, { level: 9 }).toString("base64").match(/.{1,1000}/g)];
 }
 
+/** `call` runs adb with these words and returns what it wrote, or a promise of it. */
 export async function check(application, call, { say = console.log, keep = () => {}, limit = 60_000, step = 1000, calm = 4000 } = {}) {
   /** The connection can be lost for a moment. A tap that may have arrived is not repeated. */
-  const adb = (words, tries = 4) => {
+  const adb = async (words, tries = 4) => {
     try {
-      return call(words);
+      return await call(words);
     } catch (error) {
       const never = /offline|no devices|device '.*' not found|closed/.test(`${error.message} ${error.stderr ?? ""}`);
       if (tries <= 1 || (words[1] === "input" && !never)) throw error;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, step);
+      await pause(step);
       return adb(words, tries - 1);
     }
   };
-  const shell = (...words) => adb(["shell", ...words]).toString("utf8").replaceAll("\r", "");
-  const quietly = (...words) => {
-    try {
-      return shell(...words);
-    } catch {
-      return "";
-    }
-  };
+  const shell = async (...words) => (await adb(["shell", ...words])).toString("utf8").replaceAll("\r", "");
+  const quietly = (...words) => shell(...words).catch(() => "");
   /** Waits until `test` returns something other than false or null. A failing call counts as "not yet". */
-  async function until(what, test, time = limit) {
-    const end = Date.now() + time;
+  async function until(what, test) {
+    const end = Date.now() + limit;
     let last = "";
     for (;;) {
       try {
@@ -106,112 +138,137 @@ export async function check(application, call, { say = console.log, keep = () =>
   async function stays(what, test) {
     const end = Date.now() + calm;
     do {
-      if (!test()) throw new Error(what);
+      if (!(await test())) throw new Error(what);
       await pause(step);
     } while (Date.now() < end);
   }
 
   const activities = () => shell("dumpsys", "activity", "activities");
-  const inFront = () => activities().split("\n").some((l) => /ResumedActivity[:=]/.test(l) && l.includes(`${application}/`));
+  const inFront = async () => (await activities()).split("\n").some((l) => /ResumedActivity[:=]/.test(l) && l.includes(`${application}/`));
   /** Process and activity. They change if the application was ended, also if it looks the same afterwards. */
-  const alive = () => {
-    const record = new RegExp(`ActivityRecord\\{(\\w+) u\\d+ ${application.replaceAll(".", "\\.")}/`).exec(activities())?.[1];
-    const process = quietly("pidof", application).trim();
+  const alive = async () => {
+    const record = new RegExp(`ActivityRecord\\{(\\w+) u\\d+ ${application.replaceAll(".", "\\.")}/`).exec(await activities())?.[1];
+    const process = (await quietly("pidof", application)).trim();
     return record && process ? `${record} in process ${process}` : null;
   };
   const back = () => shell("input", "keyevent", "4");
   const start = () => shell("am", "start", "-n", `${application}/.MainActivity`);
-  const nodes = () => {
-    // The file of a former call would otherwise count as an answer.
-    shell("rm", "-f", "/sdcard/window.xml");
-    shell("uiautomator", "dump", "/sdcard/window.xml");
-    return readNodes(shell("cat", "/sdcard/window.xml"));
-  };
-  const find = (name) => nodes().find((n) => n.names.some((t) => name.test(t))) ?? null;
-  const press = async (name) => {
-    const { names, x, y } = await until(`the button ${name}`, () => find(name));
-    say(`        tap on "${names[0]}" at ${x}, ${y}`);
-    shell("input", "tap", String(x), String(y));
-  };
-  const density = Number(/(\d+)\s*$/.exec(shell("wm", "density").trim())?.[1] ?? 420) / 160;
+  const density = Number(/(\d+)\s*$/.exec((await shell("wm", "density")).trim())?.[1] ?? 420) / 160;
   /** Upper border of the page: below the status bar. */
-  const top = () => Number(/type=statusBars frame=\[\d+,\d+\]\[\d+,(\d+)\]/.exec(shell("dumpsys", "window"))?.[1] ?? Math.round(48 * density));
-  const pageIsDark = () => brightness(adb(["exec-out", "screencap"]), top() + Math.round(5 * density)) < 0.5;
+  const top = async () => Number(/type=statusBars frame=\[\d+,\d+\]\[\d+,(\d+)\]/.exec(await shell("dumpsys", "window"))?.[1] ?? Math.round(48 * density));
+  const screen = () => adb(["exec-out", "screencap"]);
+  /** A picture that no longer changes. */
+  const still = async (what) => {
+    const from = await top();
+    let last = await screen();
+    return until(`a picture that stands still: ${what}`, async () => {
+      const next = await screen();
+      const moves = difference(last, next, from);
+      last = next;
+      return moves < SAME / 10 ? next : null;
+    });
+  };
+  const changed = async (what, before) => {
+    const from = await top();
+    await until(what, async () => difference(before, await screen(), from) > SEEN);
+    return still(what);
+  };
+  const same = async (what, as) => {
+    const from = await top();
+    let share = 1;
+    await until(what, async () => (share = difference(as, await screen(), from)) < SAME).catch((error) => {
+      throw new Error(`${error.message}: ${(100 * share).toFixed(2)} % of the picture differ`);
+    });
+  };
+  const keys = async (all) => {
+    for (const key of all) {
+      const parts = key.split("+").map((part) => String(codes[part]));
+      await shell("input", parts.length > 1 ? "keycombination" : "keyevent", ...parts);
+      await pause(step / 4);
+    }
+  };
+  const openMenu = async () => shell("input", "tap", String(Math.round(MENU.x * density)), String((await top()) + Math.round(MENU.y * density)));
+  const pageIsDark = async () => brightness(await screen(), (await top()) + Math.round(5 * density)) < 0.5;
   const barsFit = async (what, dark) => {
-    await until(`${dark ? "a dark" : "a light"} page: ${what}`, () => pageIsDark() === dark);
-    await until(`${dark ? "light" : "dark"} symbols: ${what}`, () => {
-      const symbols = wantsDarkSymbols(shell("dumpsys", "window", "windows"), application);
+    await until(`${dark ? "a dark" : "a light"} page: ${what}`, async () => (await pageIsDark()) === dark);
+    await until(`${dark ? "light" : "dark"} symbols: ${what}`, async () => {
+      const symbols = wantsDarkSymbols(await shell("dumpsys", "window", "windows"), application);
       return symbols !== null && symbols.status === !dark && symbols.navigation === !dark;
     });
     say(`ok      ${what}: ${dark ? "dark page, light symbols" : "light page, dark symbols"}`);
   };
+  const set = (table, name, value) => quietly("settings", "put", table, name, value);
 
   // A dialog about a slow part of the system would take the taps, and animations delay them.
-  for (const [table, name, value] of [["global", "hide_error_dialogs", "1"], ["global", "window_animation_scale", "0"], ["global", "transition_animation_scale", "0"], ["global", "animator_duration_scale", "0"], ["system", "accelerometer_rotation", "0"], ["system", "user_rotation", "0"]]) quietly("settings", "put", table, name, value);
-  quietly("wm", "dismiss-keyguard");
-  quietly("cmd", "uimode", "night", "no");
+  for (const [table, name, value] of [["global", "hide_error_dialogs", "1"], ["global", "window_animation_scale", "0"], ["global", "transition_animation_scale", "0"], ["global", "animator_duration_scale", "0"], ["system", "accelerometer_rotation", "0"], ["system", "user_rotation", "0"]]) await set(table, name, value);
+  await quietly("wm", "dismiss-keyguard");
+  await quietly("cmd", "uimode", "night", "no");
   // Not from the home screen: then the system would end the application with Back by itself.
-  start();
+  await start();
   await until("the application in front", inFront);
 
-  const words = await until("the words of the page", () => find(/^Project /) !== null || null, 1.5 * limit).catch(() => false);
-  if (words) {
-    // Some work, so that there is something to lose.
-    await press(/^Project /);
-    await press(/^New project$/);
-    for (const key of [/^x$/, /^equals$/, /^7$/, /^Done$/]) await press(key);
-    await until("a change that can be undone", () => find(/^Undo$/)?.enabled || null);
-  } else say("::warning::The words of the page could not be read. Settings, Undo and the closed menu were not checked.");
-
-  if (words) {
-    await press(/^Project /);
-    await until("the open menu", () => find(/^New project$/));
-  } else shell("input", "tap", String(Math.round(80 * density)), String(top() + Math.round(24 * density)));
+  // Some work, so that there is something to lose.
+  const first = await still("the first page");
+  await openMenu();
+  const menu = await changed("the menu on the first page", first);
+  await keep("menu");
+  await keys(KEYS.newProject);
+  await changed("the new project", menu);
+  await shell("input", "text", TYPED);
   await pause(2 * step);
-  keep("menu");
-  back();
+  // Back closes the keys for formulas.
+  await back();
+  await stays("Back with the keys for formulas left the application", inFront);
+  const work = await still("the curve");
+  if (difference(first, work, await top()) < SEEN) throw new Error("The typed curve is not on the screen.");
+  await keep("work");
+
+  await openMenu();
+  await changed("the menu over the work", work);
+  await back();
   await stays("Back with an open menu left the application", inFront);
-  if (words) await until("the closed menu", () => find(/^New project$/) === null);
+  await same("the closed menu", work);
   say("ok      Back closes the menu, and the application stays in front");
 
   const before = await until("the process", alive);
-  back();
-  await until("another application in front", () => !inFront());
-  await stays("Back ended the application", () => alive() === before);
-  start();
+  await back();
+  await until("another application in front", async () => !(await inFront()));
+  await stays("Back ended the application", async () => (await alive()) === before);
+  await start();
   await until("the application in front again", inFront);
   const after = await until("the process", alive);
   if (after !== before) throw new Error(`The application was started anew: ${before}, then ${after}.`);
-  if (words) await until("Undo after the return", () => find(/^Undo$/)?.enabled || null);
+  await same("the work after the return", work);
   say(`ok      Back with nothing open puts the application into the background, and it returns with its work (${after})`);
+  await keys(KEYS.undo);
+  await changed("Undo after the return", work);
+  await keys(KEYS.redo);
+  await same("the work after Undo and Redo", work);
+  say("ok      Undo and Redo still work after the return");
 
   await barsFit("light system", false);
-  keep("light");
-  shell("cmd", "uimode", "night", "yes");
+  await keep("light");
+  await shell("cmd", "uimode", "night", "yes");
   await barsFit("dark system", true);
-  keep("dark");
-  if (words) {
-    const choose = async (name) => {
-      await press(/^More$/);
-      await press(/^Settings$/);
-      await press(name);
-      await until("the setting", () => find(/^As the system$/));
-      back();
-      await until("the closed settings", () => find(/^As the system$/) === null);
-    };
-    await choose(/^Light$/);
-    await barsFit("light application on a dark system", false);
-    keep("light-on-dark");
-    shell("settings", "put", "system", "user_rotation", "1");
-    await pause(3 * step);
-    await barsFit("the same after turning", false);
-    shell("settings", "put", "system", "user_rotation", "0");
-    await pause(3 * step);
-    shell("cmd", "uimode", "night", "no");
-    await choose(/^Dark$/);
-    await barsFit("dark application on a light system", true);
-    keep("dark-on-light");
-  }
+  await keep("dark");
+  const nextMode = async () => {
+    await keys(KEYS.nextMode);
+    await pause(step);
+    await back();
+    await stays("Back with the settings left the application", inFront);
+  };
+  await nextMode();
+  await barsFit("light application on a dark system", false);
+  await keep("light-on-dark");
+  await set("system", "user_rotation", "1");
+  await pause(3 * step);
+  await barsFit("the same after turning", false);
+  await set("system", "user_rotation", "0");
+  await pause(3 * step);
+  await shell("cmd", "uimode", "night", "no");
+  await nextMode();
+  await barsFit("dark application on a light system", true);
+  await keep("dark-on-light");
   const last = await until("the process", alive);
   if (last !== before) throw new Error(`The application was started anew after a change of the system: ${before}, then ${last}.`);
   say("ok      The same process and activity from the first check to the last");

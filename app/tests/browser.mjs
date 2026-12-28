@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, selectors } from "playwright";
 import { build, preview } from "vite";
+import { check as checkAndroid } from "../scripts/android-check.mjs";
 import { WasmModule } from "../src/engine/wasm-module.ts";
 
 selectors.setTestIdAttribute("data-test");
@@ -66,7 +67,8 @@ async function open(size, scheme = "light", { store = {}, scale = 1, from = addr
   page.on("console", (m) => ["error", "warning"].includes(m.type()) && !own(m.text()) && faults.push(m.text()));
   page.on("pageerror", (e) => faults.push(String(e)));
   page.on("request", (r) => r.url().startsWith(from) || r.url().startsWith("blob:") || faults.push(`request to ${r.url()}`));
-  await page.goto(from);
+  // For the application this process plays the engine as well, which holds up the first page on a busy machine.
+  await page.goto(from, { timeout: 40_000 });
   await page.waitForLoadState("load");
   const press = (locator) => (touch ? locator.tap() : locator.click());
   return { page, context, faults, name, scheme, press, touch };
@@ -1273,6 +1275,95 @@ const single = {
     // In between nobody listens, so that the system can show its gesture.
     assert.equal(t.listeners.size, 0);
     await finish(t);
+  },
+
+  async "application on Android: the check of the emulator passes on this page and finds every fault"() {
+    const APP = "io.github.example.app";
+    /** Answers adb in the form of Android 15, for the page as it is, with one fault of the system or the page. */
+    async function phone(fault = "") {
+      // Half as fine as a phone, so that the pictures are small.
+      const scale = 1.3125;
+      const bar = 63;
+      const upright = { width: 411, height: 860 };
+      const t = await openApplication(upright, { userAgent: ANDROID, deviceScaleFactor: scale, hasTouch: true, isMobile: true });
+      const { page } = t;
+      const s = { front: false, record: 4096, night: false, calls: 0 };
+      const names = { 66: "Enter", 61: "Tab", 22: "ArrowRight", 113: "Control", 55: ",", 54: "z", 53: "y" };
+      const again = async () => {
+        s.record++;
+        await page.evaluate(() => localStorage.clear());
+        await page.reload();
+        await page.locator("header").first().waitFor();
+      };
+      const call = async (words) => {
+        if (fault === "slow" && ++s.calls % 5 === 0) throw new Error("error: device offline");
+        const [first, ...rest] = words[0] === "shell" ? words.slice(1) : words;
+        const all = [first, ...rest].join(" ");
+        if (all.startsWith("am start")) s.front = fault !== "never in front";
+        else if (all === "dumpsys activity activities") {
+          const resumed = s.front ? `${s.record.toString(16)} u0 ${APP}/.MainActivity` : "77 u0 com.android.launcher/.Home";
+          return `  * Hist  #0: ActivityRecord{${s.record.toString(16)} u0 ${APP}/.MainActivity t9}\n  topResumedActivity=ActivityRecord{${resumed} t9}\n`;
+        } else if (first === "pidof") return "4242\n";
+        else if (all === "input keyevent 4") {
+          const { left } = fault === "ignores Back" ? { left: true } : await t.back();
+          if (left) s.front = false;
+          if (left && fault === "ends with Back") await again();
+        } else if (all.startsWith("input tap")) await page.touchscreen.tap(Number(rest[1]) / scale, (Number(rest[2]) - bar) / scale);
+        else if (all.startsWith("input text")) await page.keyboard.type(rest[1]);
+        else if (first === "input") {
+          if (!(fault === "forgets Undo" && all === "input keycombination 113 54")) await page.keyboard.press(rest.slice(1).map((code) => names[code]).join("+"));
+        } else if (all === "wm density") return "Physical density: 210\n";
+        else if (all === "dumpsys window") return `  InsetsSource id=3 type=statusBars frame=[0,0][540,${bar}] visible=true\n`;
+        else if (all === "dumpsys window windows") {
+          const dark = fault === "symbols follow the system" ? s.night : t.looks.at(-1).dark;
+          return `  Window #3 Window{1f u0 StatusBar}:\n      apr=LIGHT_STATUS_BARS\n  Window #7 Window{4f u0 ${APP}/${APP}.MainActivity}:\n    mAttrs={(0,0)(fillxfill) ty=BASE_APPLICATION\n${dark ? "" : "      apr=LIGHT_STATUS_BARS LIGHT_NAVIGATION_BARS\n"}      bhv=DEFAULT}\n`;
+        } else if (all === "exec-out screencap") {
+          const png = await page.screenshot();
+          // The browser itself reads the picture.
+          const [width, height, data] = await page.evaluate(async (bytes) => {
+            const map = await createImageBitmap(await (await fetch(`data:image/png;base64,${bytes}`)).blob());
+            const canvas = new OffscreenCanvas(map.width, map.height);
+            const context = canvas.getContext("2d");
+            context.drawImage(map, 0, 0);
+            const { data } = context.getImageData(0, 0, map.width, map.height);
+            let text = "";
+            for (let i = 0; i < data.length; i += 32768) text += String.fromCharCode(...data.subarray(i, i + 32768));
+            return [map.width, map.height, btoa(text)];
+          }, png.toString("base64"));
+          const head = Buffer.alloc(16 + 4 * width * bar, 128);
+          head.writeUInt32LE(width, 0);
+          head.writeUInt32LE(height + bar, 4);
+          return Buffer.concat([head, Buffer.from(data, "base64")]);
+        } else if (all.startsWith("cmd uimode night")) {
+          s.night = rest.at(-1) === "yes";
+          await page.emulateMedia({ colorScheme: s.night ? "dark" : "light" });
+        } else if (all.startsWith("settings put system user_rotation")) {
+          const turned = rest.at(-1) === "1";
+          if (turned && fault === "starts again after turning") await again();
+          await page.setViewportSize(turned ? { width: upright.height + 48, height: upright.width - 48 } : upright);
+        }
+        return "";
+      };
+      const said = [];
+      try {
+        await checkAndroid(APP, async (words) => Buffer.from(await call(words)), { say: (line) => said.push(line), limit: fault === "" || fault === "slow" ? 15_000 : 1500, step: 40, calm: 120 });
+      } finally {
+        await finish(t);
+      }
+      return said.filter((line) => line.startsWith("ok")).length;
+    }
+    assert.equal(await phone(), 9);
+    const found = {
+      "ignores Back": /Back with the keys for formulas left the application/,
+      "ends with Back": /Back ended the application/,
+      "forgets Undo": /Undo after the return/,
+      "symbols follow the system": /symbols: light application on a dark system/,
+      "starts again after turning": /started anew|a light page: the same after turning/,
+      "never in front": /the application in front/,
+    };
+    await Promise.all([phone("slow").then((n) => assert.equal(n, 9)), ...["ignores Back", "never in front"].map((f) => assert.rejects(phone(f), found[f], f))]);
+    await Promise.all(["ends with Back", "forgets Undo"].map((f) => assert.rejects(phone(f), found[f], f)));
+    await Promise.all(["symbols follow the system", "starts again after turning"].map((f) => assert.rejects(phone(f), found[f], f)));
   },
 
   async "application: title bar, clock and symbols follow the page and not the system"() {
