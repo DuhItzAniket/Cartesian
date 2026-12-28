@@ -127,7 +127,11 @@ fn plain_name(name: &str, ending: &str) -> String {
 fn shown_name(path: &FilePath) -> String {
     let text = path.to_string();
     if !text.starts_with("content:") {
-        return text.rsplit(['/', '\\']).next().unwrap_or_default().to_string();
+        return text
+            .rsplit(['/', '\\'])
+            .next()
+            .unwrap_or_default()
+            .to_string();
     }
     // Android names files by addresses. Some end with the way to the file, such as
     // content://…/document/primary%3ADownload%2Ffigure.svg, others with a number.
@@ -618,14 +622,24 @@ mod tests {
     #[test]
     fn addresses_of_android_become_names_only_if_they_hold_one() {
         for (address, name) in [
-            ("content://a/document/primary%3ADownload%2FMy%20figure.svg", "My figure.svg"),
-            ("content://a/document/primary%3AK%C3%B6rper.cartesian", "K\u{f6}rper.cartesian"),
+            (
+                "content://a/document/primary%3ADownload%2FMy%20figure.svg",
+                "My figure.svg",
+            ),
+            (
+                "content://a/document/primary%3AK%C3%B6rper.cartesian",
+                "K\u{f6}rper.cartesian",
+            ),
             ("content://a/document/msf%3A42", ""),
             ("content://a/document/1000", ""),
             ("content://a/document/raw%3A%2Fx%2F.svg", ""),
             ("content://a/document/%", ""),
         ] {
-            assert_eq!(shown_name(&FilePath::Url(address.parse().unwrap())), name, "{address}");
+            assert_eq!(
+                shown_name(&FilePath::Url(address.parse().unwrap())),
+                name,
+                "{address}"
+            );
         }
         assert_eq!(shown_name(&FilePath::Path("a/b.svg".into())), "b.svg");
     }

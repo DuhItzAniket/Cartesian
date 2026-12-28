@@ -1332,7 +1332,8 @@ const single = {
       // A cell is not wider than about a pixel of the screen.
       const cell = await page.evaluate(() => document.querySelector("[role=application] canvas").width);
       if (width >= 1200) {
-        const depth = Number(/depth (\d+)/.exec(await page.locator(".status").innerText())[1]);
+        // The line may have left it out for lack of room.
+        const depth = Number(/depth (\d+)/.exec(await page.locator(".status").textContent())[1]);
         assert.ok(cell / 2 ** depth <= 1.1, `${cell} pixels, depth ${depth}`);
       }
       await finish(t);
@@ -1608,9 +1609,10 @@ const single = {
     await page.keyboard.type("y^2 = x^3 + a x + 1");
     await settled(page);
     await key("Enter");
-    await page.keyboard.type("y = x");
+    // The tiles belong to the new equation; one of them lies in the middle of the view.
+    await page.keyboard.type("y = x + 2");
     await key("Escape");
-    assert.match(await settled(page), /Equation 2: y = x,/);
+    assert.match(await settled(page), /Equation 2: y = x \+ 2,/);
     await tabTo(/^Parameter a$/);
     for (let i = 0; i < 4; i++) await key("PageDown");
     const a = Number((await page.getByRole("textbox", { name: "Value of a" }).inputValue()).replace("\u2212", "-"));
