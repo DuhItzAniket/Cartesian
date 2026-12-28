@@ -37,8 +37,11 @@ export type State =
    * `rough` if a plot of another depth, method or tiling is on its way.
    */
   | { readonly kind: "enclosed"; readonly formula: Formula; readonly result: PlotResult; readonly moved: boolean; readonly rough: boolean }
-  /** In space. `moved` if the box is already another one, `final` if nothing finer or measured is on its way. */
-  | { readonly kind: "surface"; readonly formula: Formula; readonly result: SurfaceResult; readonly moved: boolean; readonly final: boolean }
+  /**
+   * In space. `moved` if the box is already another one, `coarse` for the first quick mesh, `final` if nothing finer or
+   * measured is on its way.
+   */
+  | { readonly kind: "surface"; readonly formula: Formula; readonly result: SurfaceResult; readonly moved: boolean; readonly coarse: boolean; readonly final: boolean }
   | { readonly kind: "shape"; readonly result: PolytopeResult };
 
 interface Answer {
@@ -814,8 +817,15 @@ export class Session {
     if (copy !== null) this.select(copy);
   }
 
-  /** The box around all visible surfaces, with round ends, or the first one. */
+  /**
+   * The box around all visible surfaces, with round ends, or the first one. A surface z = f(x, y) fills every x and y, so
+   * only the heights are looked for again.
+   */
   boxOnSurfaces(whole: boolean): void {
+    if (whole && this.entries.some((e) => e.shown && this.space.meshOf(e.id)?.result?.form === "height")) {
+      this.space.trust(false);
+      return this.changeSpace({ autoZ: true });
+    }
     const bounds = whole ? this.entries.flatMap((e) => (e.shown ? (this.space.meshOf(e.id)?.result?.facts.bounds ?? []) : [])) : [];
     if (bounds.length === 0) return this.changeSpace({ box: firstSpace.box, autoZ: true });
     const box = roundBox(bounds);

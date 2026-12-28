@@ -1,5 +1,6 @@
 <script lang="ts">
   // A small picture of an example in space. It is drawn without the graphics card, because eight cards would be too many.
+  import { untrack } from "svelte";
   import { settings } from "../appearance/settings.svelte.ts";
   import type { PolytopeResult, SurfaceResult } from "../engine/types.ts";
   import { projectOf, type Example } from "../examples.ts";
@@ -13,7 +14,8 @@
   let { session, example, side }: { session: Session; example: Example; side: number } = $props();
   let canvas = $state<HTMLCanvasElement>();
   let result = $state.raw<SurfaceResult | PolytopeResult | null>(null);
-  const project = $derived(projectOf(example));
+  // Once: the list around it is made anew with every answer, and each time would be a new project.
+  const project = untrack(() => projectOf(example));
 
   $effect(() => {
     const { engine } = session;

@@ -322,7 +322,7 @@ test("the pictures of a shape show its corners, edges and faces where they are",
   // The projection by hand: turn in the three planes, divide by the distance to the eye.
   const turns = [[0, 45], [1, (Math.atan(Math.SQRT1_2) * 180) / Math.PI], [2, 30]];
   for (let i = 0; i < 16; i++) {
-    const p = [0, 1, 2, 3].map((d) => (i & (1 << d) ? 1 : -1));
+    const p: number[] = [0, 1, 2, 3].map((d) => (i & (1 << d) ? 1 : -1));
     for (const [d, angle] of turns) {
       const [c, s] = [Math.cos((angle * Math.PI) / 180), Math.sin((angle * Math.PI) / 180)];
       [p[d], p[3]] = [c * p[d] - s * p[3], s * p[d] + c * p[3]];

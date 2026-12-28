@@ -317,7 +317,8 @@ export class SpaceWork {
     if (this.#stopped.has(e.id) && moved) return { kind: "stopped", formula };
     if (former) return { kind: "plotting", formula };
     if (answer.error) return { kind: "refused", formula, message: answer.error.message };
-    return { kind: "surface", formula, result: answer.result!, moved, final: answer.final && keyOf(answer.request) === keyOf(wanted) };
+    const coarse = answer.result!.settings.cells.join() !== answer.request.cells.join();
+    return { kind: "surface", formula, result: answer.result!, moved, coarse, final: answer.final && keyOf(answer.request) === keyOf(wanted) };
   }
 
   /** The last mesh of an equation, whether or not it still belongs to it, and the coarse one of the same surface. */

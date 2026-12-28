@@ -49,7 +49,7 @@
       {#each state.result.notes as note (note)}<p>{note}</p>{/each}
       {#if session.space.isStopped(entry.id)}
         <p>The finer surface was stopped. <button type="button" class="again" onclick={() => session.resume(entry.id)}>Go on</button></p>
-      {:else if !state.final}<p>{state.result.settings.measure ? "A finer surface is being computed." : "A finer surface, or its distance to the formula, is being computed."}</p>{/if}
+      {:else if !state.final}<p>{state.coarse || state.result.settings.measure ? "A finer surface is being computed." : "Its distance to the formula is being measured."}</p>{/if}
     {/if}
   </div>
 {:else if state?.kind === "shape"}

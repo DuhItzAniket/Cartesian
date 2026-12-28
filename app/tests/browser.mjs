@@ -3,161 +3,19 @@
 //   node tests/browser.mjs [folder for pictures] [part of the name of a test]
 //
 // Every flow runs at four sizes in light and dark. CHROMIUM_PATH selects another Chromium than the one of
-// Playwright. Pictures are taken only if a folder is given.
+// Playwright. Pictures are taken only if a folder is given. PART=2/3 runs the second third of the tests, so
+// that several processes can share them.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { createRequire } from "node:module";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { chromium, selectors } from "playwright";
 import { build, preview } from "vite";
 import { WasmModule } from "../src/engine/wasm-module.ts";
-
-selectors.setTestIdAttribute("data-test");
-const [pictures, only = ""] = process.argv.slice(2);
-if (pictures) mkdirSync(pictures, { recursive: true });
-const root = fileURLToPath(new URL("..", import.meta.url));
-const server = await preview({
-  root,
-  mode: "web",
-  preview: { port: 0, strictPort: false },
-});
-const address = server.resolvedUrls.local[0];
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
-const axeSource = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
-
-const sizes = {
-  computer: { width: 1440, height: 900 },
-  tablet: { width: 1024, height: 768 },
-  phone: { width: 390, height: 844 },
-  "small-phone": { width: 360, height: 640 },
-};
-const isPhone = (size) => size.includes("phone");
-
-/** Opens the page and collects everything that must not happen. */
-async function open(size, scheme = "light", { store = {}, scale = 1, from = address, prepare = async () => {}, ...options } = {}) {
-  const viewport = typeof size === "string" ? sizes[size] : size;
-  const name = typeof size === "string" ? size : "other";
-  const touch = isPhone(name) || name === "tablet";
-  const context = await browser.newContext({
-    viewport,
-    colorScheme: scheme,
-    hasTouch: touch,
-    isMobile: isPhone(name),
-    deviceScaleFactor: scale,
-    acceptDownloads: true,
-    reducedMotion: "reduce",
-    ...options,
-  });
-  await context.addInitScript((entries) => {
-    if (sessionStorage.getItem("prepared")) return;
-    sessionStorage.setItem("prepared", "yes");
-    for (const [key, value] of Object.entries(entries)) localStorage.setItem(`cartesian.${key}`, value);
-  }, store);
-  await prepare(context);
-  const page = await context.newPage();
-  page.setDefaultTimeout(8000);
-  const faults = [];
-  // The advice about reading pixels back concerns this file, not the page.
-  const own = (text) => text.includes("willReadFrequently");
-  page.on("console", (m) => ["error", "warning"].includes(m.type()) && !own(m.text()) && faults.push(m.text()));
-  page.on("pageerror", (e) => faults.push(String(e)));
-  page.on("request", (r) => r.url().startsWith(from) || r.url().startsWith("blob:") || faults.push(`request to ${r.url()}`));
-  await page.goto(from);
-  await page.waitForLoadState("load");
-  const press = (locator) => (touch ? locator.tap() : locator.click());
-  return { page, context, faults, name, scheme, press, touch };
-}
-
-async function until(what, test, limit = 15_000) {
-  const start = Date.now();
-  for (;;) {
-    if (await test()) return;
-    if (Date.now() - start > limit) throw new Error(`waited in vain for ${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 40));
-  }
-}
-
-const plot = (page) => page.getByRole("application");
-/** Waits until every equation has its answer for the present view, and returns the description of the plot. */
-async function settled(page) {
-  await until("the plots", async () => (await plot(page).getAttribute("data-ready")) === "true");
-  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  return plot(page).getAttribute("aria-label");
-}
-const range = (label) =>
-  [...label.replaceAll("\u2212", "-").matchAll(/[xy] from (\S+) to ([^,. ]+(?:\.\d+)?)/g)].flatMap((m) => [Number(m[1]), Number(m[2])]);
-
-/** Pixels of the canvas that have exactly the colour with this name. */
-const pixelsOf = (page, name) =>
-  page.evaluate((variable) => {
-    const canvas = document.querySelector("[role=application] canvas");
-    const hex = document.documentElement.style.getPropertyValue(`--${variable}`).trim();
-    const wanted = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
-    const { data } = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
-    let count = 0;
-    for (let i = 0; i < data.length; i += 4) count += wanted.every((v, k) => data[i + k] === v);
-    return count;
-  }, name);
-
-const picture = async (t, name) => {
-  if (pictures) await t.page.screenshot({ path: join(pictures, `${name}-${t.name}-${t.scheme}.png`) });
-};
-/** Phones widen the page if something is too wide, so the width of the window is compared as well. */
-const overflow = async (page) => (await page.evaluate(() => Math.max(document.documentElement.scrollWidth, innerWidth))) - page.viewportSize().width;
-
-/** Rules of WCAG 2.2 A and AA, and the good practices of axe. */
-async function accessible(t, where) {
-  await t.page.evaluate(axeSource + ";0").catch(() => {});
-  // The policy of the page forbids scripts from elsewhere; axe is brought in by the browser itself.
-  const session = await t.context.newCDPSession(t.page);
-  await session.send("Runtime.evaluate", { expression: axeSource });
-  const { result } = await session.send("Runtime.evaluate", {
-    expression: `axe.run(document, { resultTypes: ["violations"] }).then((r) => JSON.stringify(r.violations.map((v) => [v.id, v.nodes.map((n) => n.target.join(" ") + ": " + n.failureSummary)])))`,
-    awaitPromise: true,
-    returnByValue: true,
-  });
-  // The name of the button of a formula is the formula in words; axe compares it with the letters of the
-  // printed one, where x² is x2.
-  const printed = ([rule, nodes]) => [rule, rule === "label-content-name-mismatch" ? nodes.filter((n) => !/formula|Edit equation/.test(n)) : nodes];
-  const violations = JSON.parse(result.value).map(printed).filter(([, nodes]) => nodes.length > 0);
-  assert.deepEqual(violations, [], `${where} at ${t.name}, ${t.scheme}`);
-}
-
-/** Opens an example from the first page. */
-async function example(t, name) {
-  await t.press(t.page.getByRole("button", { name }));
-  return settled(t.page);
-}
-const field = (page, n) => page.getByRole("textbox", { name: `Equation ${n}`, exact: true });
-async function edit(t, n, text) {
-  if ((await field(t.page, n).count()) === 0) await t.press(t.page.getByRole("button", { name: new RegExp(`^Edit equation ${n}:`) }));
-  await field(t.page, n).fill(text);
-}
-async function add(t, text) {
-  await t.press(t.page.getByRole("button", { name: "Type an equation" }));
-  const n = (await t.page.locator("ul[aria-label=Equations] > li").count());
-  await field(t.page, n).fill(text);
-  await field(t.page, n).press("Escape");
-}
-/** A command of the top bar: a button on large screens, an entry of the menu on phones. */
-async function command(t, name) {
-  const file = /project|file|Examples/i.test(name);
-  if (isPhone(t.name) && !file) {
-    await t.press(t.page.getByRole("button", { name: "More", exact: true }));
-    await t.press(t.page.getByRole("menuitem", { name, exact: true }));
-  } else if (["Export figure", "Settings", "Help"].includes(name)) await t.press(t.page.getByRole("banner").getByRole("button", { name, exact: true }));
-  else {
-    await t.press(t.page.getByRole("button", { name: /^Project / }));
-    await t.press(t.page.getByRole("menuitem", { name: new RegExp(`^${name}`) }).first());
-  }
-}
-async function download(t, action) {
-  const [file] = await Promise.all([t.page.waitForEvent("download"), action()]);
-  return { name: file.suggestedFilename(), bytes: readFileSync(await file.path()) };
-}
-const statement = (page) => page.getByTestId("statement");
+import { spaceFlows, spacePhone, spaceSingle } from "./browser-space.mjs";
+import {
+  accessible, add, address, browser, command, download, edit, example, field, finish, isPhone, only, open, overflow, picture, pictures,
+  pixelsOf, plot, range, root, server, settled, sizes, statement, until,
+} from "./browser-tools.mjs";
 
 /** The box of the trace shows a cell of the circle with this radius around the origin. */
 async function assertTraced({ page }, radius) {
@@ -188,7 +46,7 @@ const flows = {
     });
     assert.ok(counts[0] > 300 && counts[1] === 0, String(counts));
     assert.equal(await overflow(page), 0);
-    await until("the small pictures", async () => (await page.locator(".examples canvas").count()) === 5);
+    await until("the small pictures", async () => (await page.locator(".examples canvas").count()) === 8);
     await page.waitForTimeout(100);
     await picture(t, "01-first-start");
     await accessible(t, "first start");
@@ -706,7 +564,7 @@ const single = {
     const project = (title, first = "cartesian-project 1") => `${first}\ntitle = ${title}\n[equation 1]\nformula = x^2 + y^2 = 9\n`;
     const files = new Map([
       ["mine.cartesian", project("Mine")],
-      ["newer.cartesian", project("Newer", "cartesian-project 2")],
+      ["newer.cartesian", project("Newer", "cartesian-project 3")],
       ["other.cartesian", project("Other")],
     ]);
     const newer = files.get("newer.cartesian");
@@ -759,7 +617,7 @@ const single = {
       await openFile("mine.cartesian");
       await page.getByRole("button", { name: "Project Mine", exact: true }).waitFor();
       await openFile("newer.cartesian");
-      await notice.getByText("newer.cartesian was not opened. The file has version 2").waitFor();
+      await notice.getByText("newer.cartesian was not opened. The file has version 3").waitFor();
       await add(t, "y = x");
       await page.getByTestId("unsaved").waitFor();
       await page.keyboard.press("Control+s");
@@ -1114,13 +972,8 @@ const single = {
     await finish(t);
   },
 };
-async function finish(t) {
-  const faults = [...t.faults];
-  await t.context.close();
-  assert.deepEqual(faults, []);
-}
 
-/** The engine for shapes in space in its worker. The page has no view for them yet. */
+/** The engine for shapes in space in its worker. */
 single["shapes in space: stored results, progress, and a surface that is given up"] = async () => {
   const folder = mkdtempSync(join(tmpdir(), "cartesian-engine-page-"));
   const input = join(root, "tests", "engine-page", "index.html");
@@ -1151,10 +1004,12 @@ single["shapes in space: stored results, progress, and a surface that is given u
   }
 };
 
+const [part, parts] = (process.env.PART ?? "1/1").split("/").map(Number);
+let turn = 0;
 let failed = 0;
 let done = 0;
 async function run(name, step) {
-  if (!name.includes(only)) return;
+  if (!name.includes(only) || turn++ % parts !== part - 1) return;
   const start = Date.now();
   try {
     await step();
@@ -1166,10 +1021,10 @@ async function run(name, step) {
   }
 }
 
-for (const [name, step] of Object.entries(single)) await run(name, step);
+for (const [name, step] of Object.entries({ ...single, ...spaceSingle })) await run(name, step);
 for (const size of Object.keys(sizes)) {
   for (const scheme of ["light", "dark"]) {
-    for (const [name, step] of Object.entries({ ...flows, ...(isPhone(size) ? phoneOnly : {}) })) {
+    for (const [name, step] of Object.entries({ ...flows, ...spaceFlows, ...(isPhone(size) ? { ...phoneOnly, ...spacePhone } : {}) })) {
       await run(`${size}, ${scheme}: ${name}`, async () => {
         const t = await open(size, scheme);
         try {

@@ -12,12 +12,17 @@
   /** The section as a flat picture: the cells of the plotter, or dotted lines from the triangles while something moves. */
   let { session, width }: { session: Session; width: number } = $props();
   const section = $derived(session.project.space.section!);
-  const frame = $derived(frameOf(section, session.project.space.box));
+  const box = $derived(session.project.space.box);
+  const frame = $derived(frameOf(section, box));
   const surfaces = $derived(session.entries.filter((e) => session.states.get(e.id)?.kind === "surface"));
   const cuts = $derived(surfaces.map((e) => ({ e, ...session.space.cutOf(e) })));
-  const curves = $derived<Curve[]>(
-    cuts.flatMap(({ e, enclosed }) => (enclosed ? [{ number: session.numberOf(e.id), colour: section.colour, width: 2, result: enclosed, stale: false }] : [])),
-  );
+  /** Stays the same list while only the view turns, so that the flat picture is not drawn again with every movement. */
+  let before: Curve[] = [];
+  const curves = $derived.by<Curve[]>(() => {
+    const now = cuts.flatMap(({ e, enclosed }) => (enclosed ? [{ number: session.numberOf(e.id), colour: section.colour, width: 2, result: enclosed, stale: false }] : []));
+    const same = now.length === before.length && now.every((c, i) => c.result === before[i].result && c.number === before[i].number && c.colour === before[i].colour);
+    return same ? before : (before = now);
+  });
   const ready = $derived(cuts.length > 0 && curves.length === cuts.length);
   const tiles = $derived(curves.find((c) => c.number === session.numberOf(session.selected ?? 0)) ?? curves[0]);
 

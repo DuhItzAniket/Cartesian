@@ -89,6 +89,7 @@
   {/if}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div class="scroll" tabindex="0" role="group" aria-label="Properties of the section">
+    {#if !headed}<h2 class="hidden-text">Section</h2>{/if}
     <section class="sec">
       <div bind:clientWidth={width}><FlatSection {session} {width} /></div>
       {#if cuts.length === 0}
@@ -132,6 +133,7 @@
   {/if}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div class="scroll" tabindex="0" role="group" aria-label="Properties of {entry.shape ? "shape" : "surface"} {n}">
+    {#if !headed}<h2 class="hidden-text">Result</h2>{/if}
     {#if shape}
       <section class="sec" data-test="slice">
         <h2>This slice</h2>

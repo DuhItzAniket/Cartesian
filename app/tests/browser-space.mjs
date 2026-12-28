@@ -1,0 +1,953 @@
+// The picture in space in the browser: every flow at every size, and tests that need one size only.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { accessible, command, download, edit, example, field, finish, isPhone, open, overflow, picture, pictures, pixelsOf, plot, settled, statement, until } from "./browser-tools.mjs";
+
+const five = /Cut open by a plane/;
+const summits = /A surface that you turn/;
+const cube = /Its projection and its slices/;
+
+/** What the page says about its picture: the camera, the box, and the places on the screen. */
+const seen = (page) =>
+  page.evaluate(async () => {
+    for (let i = 0; i < 2; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+    return JSON.parse([...document.querySelectorAll("[role=application] canvas")].at(-1).dataset.seen);
+  });
+
+/** Opens the panel with all properties, where it is not beside the picture, and closes it again after the action. */
+async function details(t, action) {
+  const inspector = t.page.getByRole("complementary", { name: "Inspector" });
+  if (await inspector.count()) return action(inspector);
+  await t.press(t.page.getByRole("button", { name: "Details", exact: true }));
+  const dialog = t.page.getByRole("dialog");
+  const result = await action(dialog);
+  await t.press(dialog.getByRole("button", { name: "Close" }));
+  return result;
+}
+async function type(page, label, value) {
+  const input = page.getByRole("textbox", { name: label, exact: true });
+  await input.fill(String(value));
+  await input.press("Enter");
+}
+const undo = (t) => t.press(t.page.getByRole("button", { name: "Undo", exact: true }).first());
+
+/** Drags from one place of the picture to another, with a finger where there is a touch screen. */
+async function drag(t, from, to, { steps = 8, button = "left" } = {}) {
+  const box = await plot(t.page).boundingBox();
+  const at = (s) => ({ x: box.x + from[0] + s * (to[0] - from[0]), y: box.y + from[1] + s * (to[1] - from[1]) });
+  const way = Array.from({ length: steps }, (_, i) => at((i + 1) / steps));
+  if (t.touch && button === "left") {
+    const devtools = await t.context.newCDPSession(t.page);
+    const send = (kind, touchPoints) => devtools.send("Input.dispatchTouchEvent", { type: kind, touchPoints });
+    await send("touchStart", [at(0)]);
+    for (const p of way) await send("touchMove", [p]);
+    await send("touchEnd", []);
+    await devtools.detach();
+    // The browser takes a tap that follows at once for the second half of a double one.
+    await t.page.waitForTimeout(400);
+    return;
+  }
+  await t.page.mouse.move(at(0).x, at(0).y);
+  await t.page.mouse.down({ button });
+  for (const p of way) await t.page.mouse.move(p.x, p.y);
+  await t.page.mouse.up({ button });
+}
+
+/** The picture as pixels, from what the browser shows and not from the canvases. Functions of the test work on it. */
+async function pixels(page, work, argument) {
+  const image = await plot(page).screenshot();
+  return page.evaluate(
+    async ([data, body, value]) => {
+      const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+      const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      context.drawImage(bitmap, 0, 0);
+      const { data: colours } = context.getImageData(0, 0, bitmap.width, bitmap.height);
+      return window.tests[body]({ colours, width: bitmap.width, height: bitmap.height }, value);
+    },
+    [image.toString("base64"), work, argument],
+  );
+}
+/** Functions that run in the page. The policy of the page forbids making them from text there. */
+const pixelTests = () => {
+  const hex = (name) => {
+    const text = document.documentElement.style.getPropertyValue(`--${name}`).trim();
+    return [1, 3, 5].map((i) => Number.parseInt(text.slice(i, i + 2), 16));
+  };
+  window.tests = {
+    /** Pixels that are neither the ground nor near it. */
+    drawn({ colours }) {
+      const paper = hex("paper");
+      let n = 0;
+      for (let i = 0; i < colours.length; i += 4) n += [0, 1, 2].some((k) => Math.abs(colours[i + k] - paper[k]) > 30);
+      return n;
+    },
+    /** Pixels close to one colour. */
+    near({ colours }, name) {
+      const wanted = hex(name);
+      let n = 0;
+      for (let i = 0; i < colours.length; i += 4) n += [0, 1, 2].every((k) => Math.abs(colours[i + k] - wanted[k]) < 12);
+      return n;
+    },
+    /** Compares the drawn pixels with triangles that the test projected. Edges may differ by about a pixel. */
+    mesh({ colours, width, height }, { triangles, ratio, skip }) {
+      const canvas = new OffscreenCanvas(width, height);
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      context.scale(ratio, ratio);
+      context.lineWidth = 0.35 / ratio;
+      context.beginPath();
+      for (let i = 0; i < triangles.length; i += 6) {
+        context.moveTo(triangles[i], triangles[i + 1]);
+        context.lineTo(triangles[i + 2], triangles[i + 3]);
+        context.lineTo(triangles[i + 4], triangles[i + 5]);
+        context.closePath();
+        if (i % 6000 === 0) {
+          context.fill();
+          context.stroke();
+          context.beginPath();
+        }
+      }
+      context.fill();
+      context.stroke();
+      const { data } = context.getImageData(0, 0, width, height);
+      const paper = hex("paper");
+      const wanted = new Uint8Array(width * height);
+      const drawn = new Uint8Array(width * height);
+      for (let i = 0; i < wanted.length; i++) {
+        wanted[i] = data[4 * i + 3] > 127;
+        drawn[i] = [0, 1, 2].some((k) => Math.abs(colours[4 * i + k] - paper[k]) > 24);
+      }
+      const around = (list, i, value) => {
+        const reach = Math.ceil(ratio);
+        for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) if (list[i + dy * width + dx] === value) return true;
+        return false;
+      };
+      let [missing, extra, size] = [0, 0, 0];
+      for (let y = 8; y < height - 8; y++) {
+        for (let x = 8; x < width - 8; x++) {
+          // The cross of the axes lies over the picture in the corner.
+          if (x > width - skip * ratio && y < skip * ratio) continue;
+          const i = y * width + x;
+          size += wanted[i];
+          if (wanted[i] && !drawn[i] && !around(wanted, i, 0)) missing++;
+          if (!wanted[i] && drawn[i] && !around(wanted, i, 1)) extra++;
+        }
+      }
+      return { missing, extra, size };
+    },
+    /** How many places have a pixel of this colour within a distance. */
+    places({ colours, width, height }, { points, name, ratio, reach }) {
+      const wanted = hex(name);
+      let far = 0;
+      for (const [px, py] of points) {
+        const [x, y] = [Math.floor(px * ratio), Math.floor(py * ratio)];
+        let found = false;
+        for (let dy = -reach; dy <= reach && !found; dy++) {
+          for (let dx = -reach; dx <= reach && !found; dx++) {
+            const i = 4 * ((y + dy) * width + x + dx);
+            found = x + dx >= 0 && x + dx < width && y + dy >= 0 && y + dy < height && [0, 1, 2].every((k) => Math.abs(colours[i + k] - wanted[k]) < 40);
+          }
+        }
+        far += !found;
+      }
+      return far;
+    },
+  };
+};
+const prepare = async (context) => context.addInitScript(pixelTests);
+
+/**
+ * A point of space on the screen, from the two angles alone: turn about z, tilt, divide by the distance to the eye. This
+ * is a second way beside src/space/camera.ts.
+ */
+function projector({ box, stretch, scale, centre, camera }) {
+  const [a, e] = [(camera.direction * Math.PI) / 180, (camera.elevation * Math.PI) / 180];
+  const middle = [(box.xMin + box.xMax) / 2, (box.yMin + box.yMax) / 2, (box.zMin + box.zMax) / 2];
+  return (p) => {
+    const [x, y, z] = p.map((v, d) => (v - middle[d]) * stretch[d]);
+    const across = x * Math.cos(a) + y * Math.sin(a);
+    const away = y * Math.cos(a) - x * Math.sin(a);
+    const up = z * Math.cos(e) + away * Math.sin(e);
+    const towards = z * Math.sin(e) - away * Math.cos(e);
+    const near = camera.perspective ? 1 / (1 - towards / 3.4) : 1;
+    return [centre[0] + scale * across * near, centre[1] - scale * up * near];
+  };
+}
+
+/** Corners and triangles of an OBJ file. */
+function readObj(text) {
+  const corners = [];
+  const faces = [];
+  for (const line of text.split("\n")) {
+    const [kind, ...rest] = line.split(" ");
+    if (kind === "v") corners.push(rest.map(Number));
+    if (kind === "f") faces.push(rest.map((c) => Number(c.split("//")[0]) - 1));
+  }
+  return { corners, faces };
+}
+
+export const spaceFlows = {
+  async "space: a formula with z is offered the other picture, and one without z the way back"(t) {
+    const { page, press } = t;
+    await page.getByText("Type to replace it").waitFor();
+    await press(page.getByRole("textbox", { name: "Equation" }));
+    await page.keyboard.type("z = a sin(x) cos(y)");
+    await settled(page);
+    const offer = page.getByTestId("other-picture");
+    await offer.getByText("In space it is the third coordinate.").waitFor();
+    await accessible(t, "offer of the other picture");
+    await picture(t, "20-offer");
+    await press(offer.getByRole("button", { name: "Draw the surface in space" }));
+    assert.match(await settled(page), /^Picture in space, x from −5 to 5, y from −5 to 5, z from −1 to 1\. Surface 1: z = a sin\(x\) cos\(y\), .*Measured\. Drawn within 0\.\d+ of the formula\. Parts smaller than 0\.083 can be missing\./);
+    assert.equal(await page.getByRole("radio", { name: "Space", exact: true }).getAttribute("aria-checked"), "true");
+    assert.deepEqual(await page.getByRole("slider", { name: /^Parameter/ }).evaluateAll((all) => all.map((e) => e.ariaLabel)), ["Parameter a"], "z has no slider in space");
+    // The same reading and the same errors as in the plane.
+    await edit(t, 1, "z = 2x +");
+    await page.getByRole("alert").waitFor();
+    assert.equal(await field(page, 1).getAttribute("aria-invalid"), "true");
+    if (!isPhone(t.name)) assert.match(await statement(page).first().innerText(), /No result/);
+    await edit(t, 1, "x^2 + y^2 = 4");
+    await settled(page);
+    await offer.getByText("Without z this is a wall that stands on its curve").waitFor();
+    await press(offer.getByRole("button", { name: "Draw the curve in the plane" }));
+    assert.match(await settled(page), /^Plot, x from .* Equation 1: x² \+ y² = 4/);
+    // Undo leads back into space.
+    await undo(t);
+    assert.match(await settled(page), /^Picture in space/);
+    assert.equal(await overflow(page), 0);
+  },
+
+  async "space: turning, moving, enlarging, standard views, and undo for them"(t) {
+    const { page, press } = t;
+    assert.match(await example(t, summits), /z from 0 to 3\. .*Seen from −37\.5°, 30° above\./);
+    await picture(t, "21-surface");
+    await accessible(t, "surface");
+    assert.equal(await overflow(page), 0);
+    const { width, height } = await plot(page).boundingBox();
+    await drag(t, [width * 0.4, height * 0.5], [width * 0.4 + 50, height * 0.5 - 25]);
+    await settled(page);
+    const turned = (await seen(page)).camera;
+    assert.ok(Math.abs(turned.direction - (-37.5 - 20)) < 0.5 && Math.abs(turned.elevation - 20) < 0.5, JSON.stringify(turned));
+    // The whole movement is one step.
+    await undo(t);
+    await settled(page);
+    assert.deepEqual([(await seen(page)).camera.direction, (await seen(page)).camera.elevation], [-37.5, 30]);
+    await press(page.getByRole("button", { name: "Zoom in" }));
+    assert.equal((await seen(page)).camera.zoom, 1.5);
+    await press(page.getByRole("button", { name: "Show everything" }));
+    assert.equal((await seen(page)).camera.zoom, 1);
+    const view = async (name) => {
+      await press(page.getByRole("button", { name: "Standard views" }));
+      await press(page.getByRole("menuitemcheckbox", { name: new RegExp(`^${name}`) }));
+      await settled(page);
+      return (await seen(page)).camera;
+    };
+    assert.deepEqual([(await view("Along z")).elevation, (await view("Along z")).elevation], [90, -90]);
+    assert.equal((await view("Perspective")).perspective, false);
+    const first = await view("Standard view");
+    assert.deepEqual([first.direction, first.elevation, first.perspective], [-37.5, 30, false]);
+    await plot(page).focus();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowDown");
+    await settled(page);
+    assert.deepEqual([(await seen(page)).camera.direction, (await seen(page)).camera.elevation], [-42.5, 25]);
+  },
+
+  async "space: several surfaces, colour, opacity, lines, box and cells"(t) {
+    const { page, press } = t;
+    await example(t, summits);
+    await press(page.getByRole("button", { name: "Type an equation" }));
+    await field(page, 2).fill("x^2 + y^2 + z^2 = 4");
+    await field(page, 2).press("Escape");
+    assert.match(await settled(page), /Surface 1: .* Surface 2: x² \+ y² \+ z² = 4/);
+    await details(t, async (panel) => {
+      assert.match(await panel.getByTestId("facts").innerText(), /Mesh\s+closed\s+Holes \(genus\)\s+0\s+Area\s+about 50\.\d+\s+Volume\s+about 33\.\d+/);
+      await panel.getByLabel("Opacity").selectOption("40");
+      await press(panel.getByRole("radio", { name: "Contours" }));
+      await type(page, "Distance of the contours", 0.5);
+      await press(panel.getByRole("button", { name: /^Colour 3/ }));
+      await accessible(t, "properties of a surface");
+      await picture(t, "22-properties");
+      await type(page, "Cells along the longest side, 8 to 500", 40);
+      await until("the coarser grid", async () => /Now 36 × 36 × 40 cells/.test(await panel.innerText()));
+      await type(page, "Greatest x", 1);
+      await until("the smaller box", async () => /open/.test(await panel.getByTestId("facts").innerText()));
+      await press(panel.getByRole("radio", { name: "Cross" }));
+    });
+    assert.match(await settled(page), /x from −2\.5 to 1,/);
+    await picture(t, "23-two-surfaces");
+    await accessible(t, "two surfaces");
+    for (let i = 0; i < 2; i++) await undo(t);
+    assert.match(await settled(page), /x from −2\.5 to 2\.5,/);
+    await press(page.getByRole("button", { name: "Hide surface 2" }));
+    assert.ok(!/Surface 2/.test(await settled(page)));
+  },
+
+  async "space: a section by number, slider and hand, enclosed when it is at rest"(t) {
+    const { page, press } = t;
+    assert.match(await example(t, five), /Section z = 1\.5\./);
+    await page.getByText("Section curve: Enclosed").first().waitFor();
+    assert.ok((await pixels(page, "near", "curve2")) > 300);
+    await picture(t, "24-section");
+    await accessible(t, "section");
+    const position = page.getByRole("textbox", { name: "z of the section" });
+    assert.equal(await position.inputValue(), "1.50");
+    // The handle follows the finger or the pointer.
+    const { handle } = await seen(page);
+    await drag(t, handle, [handle[0], handle[1] + 20]);
+    await settled(page);
+    const lower = Number((await position.inputValue()).replace("\u2212", "-"));
+    assert.ok(lower < 1.4 && lower > -0.5, String(lower));
+    const moved = (await seen(page)).handle;
+    assert.ok(Math.abs(moved[1] - handle[1] - 20) < 3, `${handle} to ${moved}`);
+    await undo(t);
+    await until("the place before", async () => (await position.inputValue()) === "1.50");
+    await page.getByRole("slider", { name: "Position of the section" }).focus();
+    await page.keyboard.press("PageDown");
+    await until("the slider", async () => Number(await position.inputValue()) < 1.5);
+    await type(page, "z of the section", "-0,5");
+    assert.match(await settled(page), /Section z = −0\.5\./);
+    await details(t, async (panel) => {
+      const flat = panel.getByTestId("flat-section");
+      await until("the flat picture", async () => (await flat.getAttribute("data-ready")) === "true");
+      await flat.getByRole("img", { name: /^Section z = −0\.5 as a flat picture, x and y/ }).waitFor();
+      await panel.getByText("With z fixed, the equation has only x and y.").waitFor();
+      await accessible(t, "details of a section");
+      await picture(t, "25-section-details");
+    });
+    await press(page.getByRole("radio", { name: "Free" }));
+    await type(page, "Factor of x", 0.5);
+    assert.match(await settled(page), /Section 0\.5x \+ y \+ z = 0\./);
+    await press(page.getByRole("radio", { name: "Below" }));
+    await settled(page);
+    await picture(t, "26-free-section");
+    await press(page.getByRole("button", { name: "Remove the section" }).first());
+    assert.ok(!/Section/.test(await settled(page)));
+  },
+
+  async "space: a shape in four and more dimensions, turned, sliced and played"(t) {
+    const { page, press } = t;
+    assert.match(await example(t, cube), /Cube in four dimensions\. Slice at 0\.4: 12 corners, 18 edges, 8 faces\./);
+    await picture(t, "27-cube");
+    await accessible(t, "cube");
+    if (!(await page.getByRole("heading", { name: "Slice" }).nth(1).isVisible())) {
+      await press(page.getByRole("radio", { name: "Slice", exact: true }));
+      await picture(t, "28-cube-slice");
+      await press(page.getByRole("radio", { name: "Projection", exact: true }));
+    }
+    await press(page.getByRole("radio", { name: "Cell" }));
+    assert.match(await settled(page), /8 corners, 12 edges, 6 faces/);
+    await type(page, "Position s of the slice", 1.5);
+    assert.match(await settled(page), /no solid/);
+    await type(page, "Position s of the slice", 0.25);
+    await type(page, "Angle xw in degrees", 20);
+    await settled(page);
+    const angle = page.getByRole("textbox", { name: "Angle xw in degrees" });
+    await press(page.getByRole("radio", { name: "Shape", exact: true }));
+    const { width, height } = await plot(page).boundingBox();
+    await drag(t, [width * 0.3, height * 0.6], [width * 0.3 + 50, height * 0.6]);
+    await settled(page);
+    assert.equal(await angle.inputValue(), "40.0", "a way of 50 pixels turns by 20 degrees");
+    // With reduced motion playing goes on in steps.
+    await press(page.getByRole("button", { name: "Play" }));
+    await until("the first step", async () => (await angle.inputValue()) !== "40.0");
+    assert.equal(Number(await angle.inputValue()) % 15, 10, "a step of 15 degrees");
+    await press(page.getByRole("button", { name: "Pause" }));
+    await undo(t);
+    await until("the angle before playing", async () => (await angle.inputValue()) === "40.0");
+    await press(page.getByRole("button", { name: "Add a shape" }));
+    await press(page.getByRole("menuitem", { name: /^600-cell/ }));
+    assert.match(await settled(page), /600-cell\. Slice at 0: \d+ corners/);
+    await picture(t, "29-600-cell");
+    await details(t, async (panel) => {
+      assert.match(await panel.getByTestId("whole").innerText(), /Corners\s+120\s+Edges\s+720\s+Faces\s+1,200\s+Cells\s+600/);
+      await accessible(t, "properties of a shape");
+    });
+    await press(page.getByRole("button", { name: "Add a shape" }));
+    await press(page.getByRole("menuitem", { name: /^Simplex/ }));
+    await details(t, async (panel) => {
+      await type(page, "Dimensions, 4 to 10", 6);
+      await until("six dimensions", async () => /Faces of dimension 5\s+7/.test(await panel.getByTestId("whole").innerText()));
+    });
+    assert.match(await settled(page), /Simplex in six dimensions\. Slice at 0, 0, 0: /);
+    await page.getByRole("textbox", { name: "Position x5 of the slice" }).waitFor();
+    await accessible(t, "shape in six dimensions");
+  },
+
+  async "space: project, figure, shape and table as files"(t) {
+    const { page, press } = t;
+    const before = await example(t, five);
+    const file = await download(t, () => command(t, "Save project"));
+    const text = file.bytes.toString("utf8");
+    assert.match(text, /^cartesian-project 2\n[^]*\npicture = space\n[^]*\[section\]\nnormal = 0 0 1\noffset = 1\.5\n/);
+    const dialog = page.getByRole("dialog", { name: "Export" });
+    const exported = async (what, format, more = async () => {}) => {
+      await command(t, "Export figure");
+      await press(dialog.getByRole("radio", { name: what }));
+      if (format) await press(dialog.getByRole("radio", { name: format, exact: true }));
+      await more();
+      for (const other of ["Save it as a text file", "Project file, to repeat it"]) {
+        const box = dialog.getByLabel(other);
+        if (await box.count()) await box.uncheck();
+      }
+      return download(t, () => press(dialog.getByRole("button", { name: /^Save (SVG|PNG|STL|OBJ|CSV)$/ })));
+    };
+    const svg = await exported("Figure", "SVG", async () => {
+      await page.waitForTimeout(300);
+      await picture(t, "30-export");
+      await accessible(t, "export");
+      assert.match(await dialog.getByRole("textbox", { name: "Caption" }).inputValue(), /^Surface x⁴ .* Box: x −2\.5 to 2\.5.* Section z = 1\.5, curve enclosed by interval subdivision\. Mesh from 72 × 72 × 72 cells, at most 0\.00\d+ from the formula at [\d,]+ test points; smaller parts can be missing\. Seen from −37\.5°, 30° above, in perspective\. Applicate \d/);
+      await dialog.getByLabel("Surface").selectOption("150");
+    });
+    assert.equal(svg.name, "Surface with five holes.svg");
+    const drawing = svg.bytes.toString("utf8");
+    assert.match(drawing, /^<svg [^>]*width="86mm"[^]*<image [^>]*href="data:image\/png;base64,[^]*<text /);
+    assert.ok(await page.evaluate((s) => new DOMParser().parseFromString(s, "image/svg+xml").querySelector("parsererror") === null, drawing));
+    const png = (await exported("Figure", "PNG", () => dialog.getByLabel("Resolution").selectOption("150"))).bytes;
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(41)], [508, 5906], "86 mm at 150 pixels per inch");
+    const stl = (await exported("3D shape", "STL")).bytes;
+    assert.equal(stl.length, 84 + 50 * stl.readUInt32LE(80));
+    assert.ok(stl.readUInt32LE(80) > 100_000);
+    const table = (await exported("Data", null)).bytes.toString("utf8").split("\n");
+    assert.ok(table.includes("surface,line,x,y,z"));
+    const points = table.filter((l) => /^\d/.test(l)).map((l) => l.split(",").map(Number));
+    // Every point of the table satisfies the equation, as well as the mesh does.
+    for (const [, , x, y, z] of points) assert.ok(Math.abs(x ** 4 + y ** 4 + z ** 4 - 5 * (x * x + y * y + z * z) + 11.8) < 0.15 && Math.abs(z - 1.5) < 1e-6);
+    assert.ok(points.length > 300);
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), command(t, "Open file")]);
+    await chooser.setFiles({ name: "other.cartesian", mimeType: "text/plain", buffer: Buffer.from(text.replace("offset = 1.5", "offset = 0.5").replace("Surface with five holes", "Other")) });
+    await until("the opened file", async () => (await page.getByRole("heading", { level: 1 }).innerText()) === "Cartesian: Other");
+    assert.equal(await settled(page), before.replace("z = 1.5", "z = 0.5"));
+    // After a new start everything is there again.
+    await page.waitForTimeout(500);
+    await page.reload();
+    assert.equal(await settled(page), before.replace("z = 1.5", "z = 0.5"));
+  },
+
+  async "space: palettes, and text at 150 and 200 percent"(t) {
+    const { page, press } = t;
+    await example(t, five);
+    const dialog = page.getByRole("dialog", { name: "Settings" });
+    for (const [name, file] of [["High contrast", "contrast"], ["Greyscale", "grey"]]) {
+      await command(t, "Settings");
+      await dialog.getByRole("radio", { name: new RegExp(name) }).check();
+      await press(dialog.getByRole("button", { name: "Close" }));
+      await settled(page);
+      // The new colours are in the picture.
+      assert.ok((await pixels(page, "near", "curve2")) > 200, name);
+      await picture(t, `31-${file}`);
+      await accessible(t, `space in ${name}`);
+    }
+    for (const size of ["150 %", "200 %"]) {
+      await command(t, "Settings");
+      await press(dialog.getByRole("radio", { name: size }));
+      await press(dialog.getByRole("button", { name: "Close" }));
+      await settled(page);
+      assert.equal(await overflow(page), 0);
+      await accessible(t, `space at ${size}`);
+      const { height, width } = await plot(page).boundingBox();
+      assert.ok(height > 120 && width > 200, `picture of ${width} x ${height}`);
+      const hidden = await page.evaluate(() => {
+        const bad = [];
+        for (const e of document.querySelectorAll("header button, .floating button, .told button, .tools button, .places button")) {
+          if (!e.checkVisibility()) continue;
+          const { left, right, top, bottom } = e.getBoundingClientRect();
+          const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+          if (left < 0 || right > innerWidth || !e.contains(hit)) bad.push(e.ariaLabel ?? e.textContent);
+        }
+        return bad;
+      });
+      assert.deepEqual(hidden, [], size);
+    }
+    await picture(t, "32-large-text");
+    await details(t, async (panel) => {
+      await panel.getByText("Section curve: Enclosed").waitFor();
+      assert.equal(await overflow(page), 0);
+      await picture(t, "33-large-text-details");
+    });
+  },
+};
+
+export const spacePhone = {
+  async "space: two fingers move and enlarge, the keys have a z, and the targets are large"(t) {
+    const { page, context } = t;
+    await example(t, summits);
+    const box = await plot(page).boundingBox();
+    const devtools = await context.newCDPSession(page);
+    const send = (type, touchPoints) => devtools.send("Input.dispatchTouchEvent", { type, touchPoints });
+    const [cx, cy] = [box.x + box.width / 2, box.y + box.height * 0.6];
+    const fingers = (d, by) => [{ x: cx - d, y: cy + by, id: 0 }, { x: cx + d, y: cy + by, id: 1 }];
+    await send("touchStart", fingers(40, 0));
+    for (let i = 1; i <= 8; i++) await send("touchMove", fingers(40 + 5 * i, 2 * i));
+    await send("touchEnd", []);
+    await settled(page);
+    const { camera } = await seen(page);
+    assert.ok(Math.abs(camera.zoom - 2) < 0.05 && camera.direction === -37.5, JSON.stringify(camera));
+    for (const control of await page.locator("button:visible, input:visible, select:visible").all()) {
+      const { width, height } = await control.boundingBox();
+      const checkbox = (await control.getAttribute("type")) === "checkbox";
+      assert.ok(checkbox || (width >= 24 && height >= 43.5), `${await control.evaluate((e) => e.outerHTML.slice(0, 120))}: ${width} x ${height}`);
+    }
+    await page.getByRole("button", { name: "Type an equation" }).tap();
+    const key = (name) => page.getByRole("button", { name, exact: true }).tap();
+    for (const name of ["z", "equals", "x", "times", "y"]) await key(name);
+    assert.equal(await field(page, 2).inputValue(), "z=x*y");
+    await accessible(t, "formula keys in space");
+    await picture(t, "34-keys");
+    await key("Done");
+    assert.match(await settled(page), /Surface 2: z = x·y|Surface 2: z = xy/);
+    await page.setViewportSize({ width: 844, height: 390 });
+    await settled(page);
+    assert.equal(await overflow(page), 0);
+    assert.ok((await plot(page).boundingBox()).height > 220);
+    await accessible(t, "space on its side");
+    await picture(t, "35-on-its-side");
+  },
+};
+
+/** Times between the pictures of the browser while a finger or the mouse turns the picture. */
+async function turningTimes(t, rounds) {
+  const { page, context } = t;
+  const box = await plot(page).boundingBox();
+  const devtools = await context.newCDPSession(page);
+  await page.evaluate(() => {
+    window.times = [];
+    let last = 0;
+    const next = (now) => {
+      if (last) window.times.push(now - last);
+      last = now;
+      window.looking = requestAnimationFrame(next);
+    };
+    requestAnimationFrame(next);
+  });
+  let [x, y] = [box.x + box.width / 2, box.y + box.height * 0.6];
+  const send = (type, touchPoints) => devtools.send("Input.dispatchTouchEvent", { type, touchPoints });
+  if (t.touch) await send("touchStart", [{ x, y }]);
+  else {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+  }
+  for (let i = 0; i < rounds; i++) {
+    x += 5 * Math.sin(i / 12);
+    y += 2 * Math.cos(i / 15);
+    if (t.touch) await send("touchMove", [{ x, y }]);
+    else await page.mouse.move(x, y);
+    await page.waitForTimeout(12);
+  }
+  if (t.touch) await send("touchEnd", []);
+  else await page.mouse.up();
+  return page.evaluate(() => (cancelAnimationFrame(window.looking), window.times));
+}
+
+/** Saves the mesh of the chosen surface and reads it. */
+async function savedMesh(t) {
+  await command(t, "Export figure");
+  const dialog = t.page.getByRole("dialog", { name: "Export" });
+  await t.press(dialog.getByRole("radio", { name: "3D shape" }));
+  await t.press(dialog.getByRole("radio", { name: "OBJ" }));
+  await dialog.getByLabel("Project file, to repeat it").uncheck();
+  return readObj((await download(t, () => t.press(dialog.getByRole("button", { name: "Save OBJ" })))).bytes.toString("utf8"));
+}
+
+export const spaceSingle = {
+  async "space: the drawn picture is the mesh, whatever the view: its triangles projected by the test against the pixels"() {
+    for (const [size, scale] of [["computer", 1], ["phone", 2]]) {
+      const t = await open(size, "light", { scale, prepare });
+      const { page, press } = t;
+      await example(t, five);
+      await press(page.getByRole("button", { name: "Remove the section" }).first());
+      await details(t, async (panel) => {
+        await press(panel.getByRole("radio", { name: "None" }).first());
+        await press(panel.getByRole("group", { name: /^Properties/ }).getByRole("radiogroup", { name: "Axes" }).getByRole("radio", { name: "None" }));
+        await press(panel.getByRole("button", { name: /^Colour 2/ }));
+      });
+      await settled(page);
+      const { corners, faces } = await savedMesh(t);
+      assert.ok(faces.length > 100_000);
+      for (const [direction, elevation, parallel, zoom] of [[-37.5, 30, false, 1], [110, -20, false, 1], [0, 90, true, 1], [-150, 5, true, 1.5]]) {
+        await details(t, async (panel) => {
+          await type(page, "Direction in degrees", direction);
+          await type(page, "Elevation in degrees", elevation);
+          await press(panel.getByRole("radio", { name: parallel ? "Parallel" : "Perspective" }));
+        });
+        for (let z = 1; z < zoom; z *= 1.5) await press(page.getByRole("button", { name: "Zoom in" }));
+        await settled(page);
+        // The message about the saved file lies over the picture.
+        const close = page.getByRole("button", { name: "Close the message" });
+        if (await close.count()) await press(close);
+        const what = await seen(page);
+        assert.deepEqual([what.camera.direction, what.camera.elevation, what.camera.perspective], [direction, elevation, !parallel]);
+        const project = projector(what);
+        const flat = corners.map(project);
+        const triangles = faces.flatMap((f) => f.flatMap((v) => flat[v].map((c) => Math.round(c * 100) / 100)));
+        if (isPhone(size)) await page.addStyleTag({ content: ".floating, .places { visibility: hidden }" }).catch(() => {});
+        await page.evaluate(() => document.querySelectorAll(".floating").forEach((e) => (e.style.visibility = "hidden")));
+        const { missing, extra, size: area } = await pixels(page, "mesh", { triangles, ratio: scale, skip: isPhone(size) ? 0 : 112 });
+        await page.evaluate(() => document.querySelectorAll(".floating").forEach((e) => (e.style.visibility = "")));
+        assert.ok(area > 10_000);
+        // Nothing is missing. At a grazing edge the card may touch a pixel more than the canvas of the test.
+        assert.ok(missing === 0 && extra <= 10, `${missing} missing and ${extra} too many at ${size}, direction ${direction}, elevation ${elevation}: of ${area} pixels`);
+      }
+      await finish(t);
+    }
+  },
+
+  async "space: every undecided cell of a section is under the line that is drawn in space"() {
+    const t = await open("computer", "light", { prepare });
+    const { page, press } = t;
+    await example(t, five);
+    const table = async () => {
+      await command(t, "Export figure");
+      const dialog = page.getByRole("dialog", { name: "Export" });
+      await press(dialog.getByRole("radio", { name: "Data" }));
+      await dialog.getByLabel("Undecided cells of the plotter").check();
+      await dialog.getByLabel("Project file, to repeat it").uncheck();
+      const text = (await download(t, () => press(dialog.getByRole("button", { name: "Save CSV" })))).bytes.toString("utf8").split("\n");
+      const [head] = text.filter((l) => l.startsWith("equation"));
+      return [head, text.filter((l) => /^\d/.test(l)).map((l) => l.split(",").slice(1).map(Number))];
+    };
+    // From above nothing lies before a section that hides what is above it.
+    for (const [axis, offset, direction, elevation, place] of [["z", 1.5, 20, 50, (u, v) => [u, v, 1.5]], ["x", 1, 60, 10, (u, v) => [1, u, v]]]) {
+      if (axis === "x") await press(page.getByRole("radio", { name: "x", exact: true }).first());
+      await type(page, `${axis} of the section`, offset);
+      await type(page, "Direction in degrees", direction);
+      await type(page, "Elevation in degrees", elevation);
+      await settled(page);
+      const [head, cells] = await table();
+      assert.equal(head, axis === "z" ? "equation,x_min,x_max,y_min,y_max" : "equation,y_min,y_max,z_min,z_max");
+      assert.ok(cells.length > 2000);
+      const project = projector(await seen(page));
+      const points = cells.map(([a, b, c, d]) => project(place((a + b) / 2, (c + d) / 2)));
+      const far = await pixels(page, "places", { points, name: "curve2", ratio: 1, reach: 1 });
+      // The handle with its name lies over a few of them.
+      const { handle } = await seen(page);
+      const covered = points.filter(([x, y]) => x > handle[0] - 20 && x < handle[0] + 80 && Math.abs(y - handle[1]) < 45).length;
+      assert.ok(far <= covered, `${far} of ${points.length} cells are not under the line, ${covered} may be covered`);
+    }
+    await finish(t);
+  },
+
+  async "space: how many pictures are late while the surface with 187,656 triangles turns"() {
+    for (const [size, rate, most] of [["computer", 1, 0.5], ["phone", 1, 0.5], ["phone", 4, 0.6]]) {
+      const t = await open(size, "light", { scale: isPhone(size) ? 2 : 1 });
+      await example(t, five);
+      const devtools = await t.context.newCDPSession(t.page);
+      if (rate > 1) await devtools.send("Emulation.setCPUThrottlingRate", { rate });
+      const times = await turningTimes(t, 150);
+      const late = times.filter((v) => v > 25).length;
+      const longest = Math.max(...times);
+      console.log(`        ${size}, processor slowed down ${rate} times: ${late} of ${times.length} pictures later than 25 ms, the longest ${longest.toFixed(0)} ms`);
+      // Without a graphics card, the browser of this test draws with the processor. The limits only notice that the work has grown.
+      assert.ok(late < most * times.length, `${late} of ${times.length}`);
+      await devtools.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+      await settled(t.page);
+      await finish(t);
+    }
+  },
+
+  async "space: turning computes nothing again"() {
+    const t = await open("computer");
+    const { page } = t;
+    await page.addInitScript(() => {
+      window.jobs = 0;
+      const { postMessage } = Worker.prototype;
+      Worker.prototype.postMessage = function (...all) {
+        window.jobs += "request" in all[0] ? 1 : 0;
+        return postMessage.apply(this, all);
+      };
+    });
+    await page.reload();
+    await example(t, five);
+    await page.waitForTimeout(400);
+    const before = await page.evaluate(() => window.jobs);
+    assert.ok(before > 3);
+    await drag(t, [200, 600], [420, 500], { steps: 30 });
+    await drag(t, [200, 600], [260, 640], { button: "right" });
+    await page.mouse.wheel(0, -300);
+    await settled(page);
+    assert.notEqual((await seen(page)).camera.zoom, 1);
+    assert.ok(Math.abs((await seen(page)).camera.right) > 0.01);
+    assert.equal(await page.evaluate(() => window.jobs), before);
+    await finish(t);
+  },
+
+  async "space: the wheel enlarges towards the pointer, a rectangle fills the picture, the cross of the axes turns the view"() {
+    const t = await open("computer");
+    const { page } = t;
+    await example(t, summits);
+    const box = await plot(page).boundingBox();
+    const summit = [0, 1, 3];
+    const before = projector(await seen(page))(summit);
+    await page.mouse.move(box.x + before[0], box.y + before[1]);
+    await page.mouse.wheel(0, -500);
+    await settled(page);
+    const after = await seen(page);
+    const place = projector(after)(summit);
+    assert.ok(after.camera.zoom > 1.8 && Math.hypot(place[0] - before[0], place[1] - before[1]) < 1.5, `${before} to ${place}`);
+    await plot(page).press("0");
+    await page.getByRole("radio", { name: "Zoom to a rectangle" }).click();
+    await drag(t, [before[0] - 50, before[1] - 40], [before[0] + 50, before[1] + 40]);
+    await settled(page);
+    const large = await seen(page);
+    const centre = projector(large)(summit);
+    assert.ok(large.camera.zoom > 7 && Math.abs(centre[0] - box.width / 2) < 12 && Math.abs(centre[1] - box.height / 2) < 12, `${centre}, ${large.camera.zoom}`);
+    await page.getByTestId("gizmo").getByText("z", { exact: true }).click();
+    await settled(page);
+    assert.equal((await seen(page)).camera.elevation, 90);
+    await finish(t);
+  },
+
+  async "space: without WebGL2 the surface is still drawn, and the page says how"() {
+    const without = async (context) => {
+      await prepare(context);
+      await context.addInitScript(() => {
+        const { getContext } = HTMLCanvasElement.prototype;
+        HTMLCanvasElement.prototype.getContext = function (kind, ...more) {
+          return kind === "webgl2" ? null : getContext.call(this, kind, ...more);
+        };
+      });
+    };
+    for (const size of ["computer", "phone"]) {
+      const t = await open(size, "light", { prepare: without });
+      const { page, press } = t;
+      await example(t, five);
+      const message = page.getByTestId("graphics");
+      await message.getByText("No WebGL2 on this device.").waitFor();
+      await until("the simpler picture", async () => (await pixels(page, "drawn")) > 20_000);
+      // The evidence and the section do not depend on the drawing.
+      await page.getByText("Section curve: Enclosed").first().waitFor();
+      await accessible(t, "without WebGL2");
+      if (pictures) await page.screenshot({ path: join(pictures, `36-no-webgl2-${size}.png`) });
+      await command(t, "Export figure");
+      const dialog = page.getByRole("dialog", { name: "Export" });
+      await dialog.getByText("This device offers no WebGL2").waitFor();
+      await press(dialog.getByRole("radio", { name: "3D shape" }));
+      await press(dialog.getByRole("radio", { name: "STL" }));
+      await dialog.getByLabel("Project file, to repeat it").uncheck();
+      const [file] = await Promise.all([page.waitForEvent("download"), press(dialog.getByRole("button", { name: "Save STL" }))]);
+      const { length } = readFileSync(await file.path());
+      assert.ok(length > 1_000_000, `${file.suggestedFilename()} has ${length} bytes`);
+      await finish(t);
+    }
+  },
+
+  async "space: a lost graphics card is explained, replaced by a simpler drawing, and comes back"() {
+    const t = await open("computer", "light", {
+      async prepare(context) {
+        await prepare(context);
+        await context.addInitScript(() => {
+          const { getContext } = HTMLCanvasElement.prototype;
+          HTMLCanvasElement.prototype.getContext = function (kind, ...more) {
+            const made = getContext.call(this, kind, ...more);
+            if (kind === "webgl2") window.card = made;
+            return made;
+          };
+        });
+      },
+    });
+    const { page } = t;
+    await example(t, five);
+    const before = await pixels(page, "drawn");
+    await page.evaluate(() => {
+      window.lose = window.card.getExtension("WEBGL_lose_context");
+      window.lose.loseContext();
+    });
+    const message = page.getByTestId("graphics");
+    await message.getByText("The graphics card was reset.").waitFor();
+    await until("the simpler picture", async () => (await pixels(page, "drawn")) > 0.6 * before);
+    if (pictures) await page.screenshot({ path: join(pictures, "37-lost-card.png") });
+    // It can still be turned meanwhile.
+    await drag(t, [200, 600], [240, 600]);
+    await settled(page);
+    await undo(t);
+    await page.evaluate(() => window.lose.restoreContext());
+    await message.waitFor({ state: "detached" });
+    await until("the same picture", async () => Math.abs((await pixels(page, "drawn")) - before) < 0.002 * before);
+    // If the browser never gives it back, a new canvas is tried.
+    await page.evaluate(() => {
+      window.card.canvas.addEventListener("webglcontextrestored", (e) => e.stopImmediatePropagation(), { capture: true });
+      window.card.getExtension("WEBGL_lose_context").loseContext();
+    });
+    await message.waitFor();
+    await message.waitFor({ state: "detached", timeout: 12_000 });
+    await until("a new canvas", async () => Math.abs((await pixels(page, "drawn")) - before) < 0.002 * before);
+    // The browser itself reports that a context was lost.
+    t.faults.splice(0, t.faults.length, ...t.faults.filter((f) => !/CONTEXT_LOST|context.*lost/i.test(f)));
+    await finish(t);
+  },
+
+  async "space: with the keyboard alone, from a formula to a section and a saved table"() {
+    const t = await open("computer");
+    const { page } = t;
+    const key = (k) => page.keyboard.press(k);
+    const focused = () => page.evaluate(() => document.activeElement.ariaLabel || document.activeElement.textContent.trim());
+    const tabTo = async (name, back = false) => {
+      for (let i = 0; i < 90; i++) {
+        if (name.test(await focused())) return;
+        await key(back ? "Shift+Tab" : "Tab");
+      }
+      throw new Error(`the focus never came to ${name}`);
+    };
+    await page.keyboard.type("x^2 + y^2 + z^2 = 9");
+    await settled(page);
+    await page.waitForTimeout(800);
+    await tabTo(/^Draw the surface in space$/);
+    await key("Enter");
+    await settled(page);
+    await tabTo(/^Picture in space/);
+    const frame = await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle);
+    assert.equal(frame, "solid");
+    for (const k of ["ArrowLeft", "ArrowUp", "Shift+ArrowRight", "+", "p"]) await key(k);
+    await settled(page);
+    const { camera } = await seen(page);
+    assert.deepEqual([camera.direction, camera.elevation, camera.zoom, camera.perspective], [-32.5, 35, 1.25, false]);
+    assert.ok(camera.right > 0.04);
+    await key("x");
+    assert.equal((await seen(page)).camera.direction, 90);
+    await key("0");
+    await key("s");
+    assert.match(await settled(page), /Section z = 0\./);
+    await key("PageUp");
+    assert.match(await settled(page), /Section z = 0\.\d+\./);
+    await tabTo(/^Position of the section$/, true);
+    await key("Home").catch(() => {});
+    await key("ArrowRight");
+    await key("Control+k");
+    await page.keyboard.type("export");
+    await key("Enter");
+    await page.getByRole("dialog", { name: "Export" }).waitFor();
+    await tabTo(/^Figure$/);
+    await key("ArrowRight");
+    await key("ArrowRight");
+    const files = [];
+    page.on("download", (d) => files.push(d));
+    await tabTo(/^Save CSV$/);
+    await key("Enter");
+    await until("table and project", () => files.length === 2);
+    await key("Control+k");
+    await page.keyboard.type("120-cell");
+    await key("Enter");
+    assert.match(await settled(page), /120-cell\. Slice at 0/);
+    await tabTo(/^Picture in space/);
+    await key("Control+ArrowRight");
+    assert.equal(await page.getByRole("textbox", { name: "Angle xw in degrees" }).inputValue(), "5.0");
+    await key("Space");
+    await page.getByRole("button", { name: "Pause" }).waitFor();
+    await key("Escape");
+    await page.getByRole("button", { name: "Play" }).waitFor();
+    await finish(t);
+  },
+
+  async "space: a fine surface shows its progress, can be stopped, and the coarse one stays"() {
+    const t = await open("computer");
+    const { page } = t;
+    await example(t, five);
+    await page.locator("ul[aria-label=Equations] > li").first().getByText("Measured").click();
+    await type(page, "Cells along the longest side, 8 to 500", 400);
+    const line = page.locator(".status");
+    await line.getByText(/^Computing, \d+ %/).first().waitFor();
+    assert.match(await statement(page).innerText(), /Preview[^]*A finer surface is being computed\./);
+    if (pictures) await page.screenshot({ path: join(pictures, "38-computing.png") });
+    await line.getByRole("button", { name: "Stop" }).click();
+    await statement(page).getByText("The finer surface was stopped.").waitFor();
+    assert.match(await plot(page).getAttribute("aria-label"), /Surface 1/);
+    await type(page, "Cells along the longest side, 8 to 500", 60);
+    await settled(page);
+    assert.match(await statement(page).innerText(), /^Measured/);
+    await finish(t);
+  },
+
+  async "space: moving a slider keeps the old surface for a moment, never as a result, and the box stays"() {
+    const t = await open("computer");
+    const { page } = t;
+    await page.keyboard.type("z = a sin(x + y)");
+    await page.getByRole("button", { name: "Draw the surface in space" }).click();
+    await page.keyboard.press("Escape");
+    const first = await settled(page);
+    const slider = page.getByRole("slider", { name: "Parameter a" });
+    await slider.focus();
+    for (let i = 0; i < 12; i++) await page.keyboard.press("PageDown");
+    const words = await settled(page);
+    assert.match(words, /Drawn within/);
+    assert.equal(words.split("Surface")[0], first.split("Surface")[0], "the box is as before");
+    // The heights are above and below the box now, and the page says that it cuts them off.
+    assert.match(await statement(page).innerText(), /The surface goes on outside the box\./);
+    await page.getByRole("button", { name: "Fit to the surface" }).click();
+    assert.match(await settled(page), /x from −5 to 5, y from −5 to 5, z from −6 to 6\./);
+    await finish(t);
+  },
+
+  async "space: a typed cube in four dimensions becomes a shape, and playing without reduced motion is smooth and one step of undo"() {
+    const t = await open("computer", "light", { reducedMotion: "no-preference" });
+    const { page } = t;
+    await page.keyboard.type("max(|x|, |y|, |z|, |w|) = 1");
+    await page.getByRole("button", { name: "Draw the surface in space" }).click();
+    await settled(page);
+    const offer = page.getByTestId("other-picture");
+    await offer.getByText("With w this is the cube in four dimensions.").waitFor();
+    await offer.getByRole("button", { name: "Draw the shape" }).click();
+    assert.match(await settled(page), /Cube in four dimensions\. Slice at 0: 8 corners/);
+    const angle = page.getByRole("textbox", { name: "Angle xw in degrees" });
+    await page.getByRole("button", { name: "Play" }).click();
+    const seenAngles = new Set();
+    for (let i = 0; i < 20; i++) {
+      seenAngles.add(await angle.inputValue());
+      await page.waitForTimeout(50);
+    }
+    assert.ok(seenAngles.size > 12, `${seenAngles.size} different angles in a second`);
+    await page.getByRole("button", { name: "Pause" }).click();
+    await undo(t);
+    assert.equal(await angle.inputValue(), "0.0");
+    await finish(t);
+  },
+
+  async "space: everything stays inside the window at the scales of common laptops"() {
+    for (const [width, height, scale] of [[1280, 890, 1.5], [1536, 864, 1.25], [1097, 617, 1.75], [1280, 720, 1.5], [960, 700, 2], [768, 1024, 2], [700, 500, 1.5], [360, 480, 3]]) {
+      for (const name of [five, cube]) {
+        const t = await open({ width, height }, "dark", { scale });
+        const { page } = t;
+        await example(t, name);
+        assert.equal(await overflow(page), 0);
+        const outside = await page.evaluate(() =>
+          [...document.querySelectorAll("button, input, canvas")].filter((e) => e.checkVisibility() && !e.closest(".scroll")).flatMap((e) => {
+            const { left, right, top, bottom } = e.getBoundingClientRect();
+            return left < 0 || top < 0 || right > innerWidth || bottom > innerHeight + 0.5 ? [e.ariaLabel ?? e.textContent ?? e.tagName] : [];
+          }),
+        );
+        assert.deepEqual(outside, [], `${width} x ${height}`);
+        const status = await page.locator(".status").boundingBox().catch(() => null);
+        if (status) assert.ok(await page.getByText("This device").first().isVisible());
+        await finish(t);
+      }
+    }
+  },
+
+  async "space: a curve of a section goes into the plane, and both pictures keep their lists"() {
+    const t = await open("computer");
+    const { page } = t;
+    await example(t, five);
+    await page.getByRole("button", { name: "Open in the plane" }).click();
+    const words = await settled(page);
+    assert.match(words, /^Plot, x from .* Equation 1: x⁴/);
+    assert.equal(await page.getByRole("textbox", { name: "Value of z" }).inputValue(), "1.50");
+    assert.ok((await pixelsOf(page, "curve1")) > 300);
+    await page.getByRole("button", { name: "One entry in space" }).click();
+    assert.match(await settled(page), /^Picture in space.*Section z = 1\.5/);
+    await page.getByRole("button", { name: "One entry in the plane" }).waitFor();
+    await finish(t);
+  },
+};
+for (const flows of [spaceFlows, spacePhone]) {
+  for (const [name, step] of Object.entries(flows)) {
+    flows[name] = async (t) => {
+      // The pages of these tests are open already, so the functions for pixels come in through the browser.
+      const devtools = await t.context.newCDPSession(t.page);
+      const add = () => devtools.send("Runtime.evaluate", { expression: `(${pixelTests})()` });
+      await add();
+      t.page.on("load", () => void add().catch(() => {}));
+      return step(t);
+    };
+  }
+}

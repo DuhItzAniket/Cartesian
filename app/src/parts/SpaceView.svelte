@@ -140,6 +140,8 @@
   let painted = 0;
   let lagging = 0;
   let weak = false;
+  /** The coarse meshes are seen at this moment. */
+  let rough = $state(false);
 
   /** On phones buttons lie over the right side of the picture, or over its top if it is low; elsewhere the cross of the axes. */
   const low = $derived(size !== null && matchMedia("(max-height: 40rem)").matches);
@@ -180,6 +182,7 @@
       return;
     }
     const drawn = light ? surfacesOf(session, true) : { surfaces, cuts };
+    rough = light && drawn.surfaces.some((s, i) => s.result !== surfaces[i]?.result);
     picture = surfacePicture(session.project, drawn.surfaces, drawn.cuts, style);
     lens = picture.lens;
     if (painter && graphics === "card") {
@@ -361,9 +364,11 @@
   }
 
   // Playing: the chosen planes turn by themselves. With reduced motion they go on in single steps, twice a second.
+  // The effect depends on the shape that plays and not on its angles, so that playing stays one step of undo.
+  const playingId = $derived(session.playing && shape ? shape.id : null);
   $effect(() => {
-    if (!session.playing || !shape) return;
-    const { id } = shape;
+    const id = playingId;
+    if (id === null) return;
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     let last = performance.now();
     let request = 0;
@@ -528,6 +533,8 @@
       {#if graphics === "lost"}<b>The graphics card was reset.</b> The picture is drawn more simply until it is back.
       {:else}<b>No WebGL2 on this device.</b> The surface is drawn with fewer triangles and without lines on it. Numbers, sections and files are not affected.{#if reason && !reason.includes("no WebGL2")}{" "}{reason}{/if}{/if}
     </div>
+  {:else if rough && !shape}
+    <div class="notice-graphics s">Fewer triangles while it moves</div>
   {:else if former && !shape}
     <div class="notice-graphics s" role="status"><span class="grey"></span>Grey: {former}</div>
   {/if}

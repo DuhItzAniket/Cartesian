@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { onMount, untrack } from "svelte";
   import type { PlotResult, SignTest } from "../engine/types.ts";
   import { examples, projectOf } from "../examples.ts";
   import Formula from "../formula/Formula.svelte";
@@ -55,7 +55,8 @@
     return () => controller.abort();
   });
 
-  $effect(() => {
+  // Once, although reading a formula looks at the readings that are there.
+  onMount(() => {
     examples.forEach((e, i) => {
       if (e.space) return;
       const view = { xMin: -e.reach, xMax: e.reach, yMin: -e.reach, yMax: e.reach };

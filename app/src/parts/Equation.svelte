@@ -59,6 +59,8 @@
   }
 
   function key(e: KeyboardEvent) {
+    // In space the choice decides what is drawn, and the focus alone, on its way to the picture, must not change it.
+    if (session.inSpace && e.key !== "Tab" && !e.key.startsWith("Shift")) session.select(id);
     if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
     e.preventDefault();
     session.move(id, e.key === "ArrowUp" ? -1 : 1);
@@ -93,7 +95,7 @@
   bind:this={row}
   class={["eq", { sel: selected, bad: problem !== null, open, stretched: long && !open }]}
   aria-current={selected}
-  onfocusin={() => session.select(id)}
+  onfocusin={() => !session.inSpace && session.select(id)}
   onpointerdown={() => session.select(id)}
   onfocusout={out}
   onkeydown={key}

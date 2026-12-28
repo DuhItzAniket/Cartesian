@@ -354,8 +354,17 @@
     border-right: 0;
     padding-bottom: env(safe-area-inset-bottom);
   }
+  /* Not seen on phones, but still the headings of what follows. */
   .phone .list :global(.head),
   .phone .list :global(#parameters) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .phone .list :global(.head .btn) {
     display: none;
   }
   .phone :global(.keys) {

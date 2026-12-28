@@ -37,11 +37,13 @@
     if (normal.every((n) => n === 0)) return session.say({ text: "One of the three numbers must not be 0.", wrong: true });
     session.cutAt({ normal: normal as Triple }, "normal");
   }
+  /** Not by the focus alone, which passes on its way to the picture. */
+  const choose = () => (session.atSection = true);
   const place = (value: number) => session.cutAt({ offset: value }, "section");
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<li class={["cut", { sel: session.atSection }]} aria-current={session.atSection} aria-label="Section" onfocusin={() => (session.atSection = true)} onpointerdown={() => (session.atSection = true)}>
+<li class={["cut", { sel: session.atSection }]} aria-current={session.atSection} aria-label="Section" onpointerdown={choose} oninput={choose} onkeydown={(e) => e.key !== "Tab" && choose()}>
   <div class="row top">
     <i class="nb" data-curve={section.colour}>{number}</i>
     <h3 class="grow">Section</h3>

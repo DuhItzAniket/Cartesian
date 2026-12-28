@@ -49,6 +49,7 @@
   }
 </script>
 
+<div class="room">
 <div class="tools" bind:this={bar}>
   <PlaceSwitch {session} />
   <span class="line"></span>
@@ -87,8 +88,9 @@
       type="checkbox"
       checked={tilesOf !== null}
       disabled={!target}
+      aria-label="Empty tiles of"
       onchange={(e) => session.showTilesOf(e.currentTarget.checked && target ? target.id : null)}
-    />Empty tiles of
+    /><span aria-hidden="true"><span class="long-word">Empty tiles of</span><span class="short-word">Tiles</span></span>
   </label>
   {#if target}
     <Menu label="Equation whose empty tiles are shown: {session.numberOf(target.id)}" items={choices}>
@@ -107,8 +109,25 @@
   <IconButton icon="fit" label="Whole curve" shortcut="F" onclick={() => void session.fit()} />
   {/if}
 </div>
+</div>
 
 <style>
+  /* The width of the bar itself decides about its words; the list beside it changes with the window. */
+  .room {
+    container-type: inline-size;
+    flex: none;
+  }
+  .short-word {
+    display: none;
+  }
+  @container (max-width: 46rem) {
+    .long-word {
+      display: none;
+    }
+    .short-word {
+      display: inline;
+    }
+  }
   .tools {
     display: flex;
     align-items: center;

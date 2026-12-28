@@ -46,6 +46,7 @@
   {/if}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div class="scroll" tabindex="0" role="group" aria-label="Properties of equation {n}">
+    {#if !headed}<h2 class="hidden-text">Result</h2>{/if}
     <section class="sec">
       <Statement {session} />
       {#each notes as note, i (i)}
