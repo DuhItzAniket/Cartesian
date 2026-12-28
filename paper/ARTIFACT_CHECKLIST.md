@@ -233,6 +233,25 @@ paper/build_pdf.sh --out-dir DIR
 
 writes `cartesian_paper.pdf` and the source bundle `cartesian_arxiv_src.tar.gz` in less than a minute. `--figures DIR` takes the figures from another directory. The build fails if a citation, reference or figure is missing or a line is overfull by more than 5 pt. The text is set in Latin Modern if it is installed and in Times otherwise, so the number of pages varies.
 
+**References.** On 28 December 2026 every entry of `references.bib` was compared with official records:
+
+| Source | What was compared |
+|---|---|
+| Crossref | the entries that have a DOI there: authors, title, venue, volume, pages, year |
+| arXiv | the entries with an arXiv number: authors, title, comment on the venue |
+| Metadata of PMLR on GitHub, repository files, web search | most of the others |
+| DBLP | nothing. Every request was answered by a check against automated access |
+
+The comparison corrected the pages of one entry (TIP), completed missing pages, volumes and identifiers of six, and brought two notes up to date. Statements about the cited works were compared with abstracts, and for some works with the full text. Not checked against an original:
+
+- The DOIs of Plantinga and Vegter and of Flatt et al. are not in Crossref and were confirmed only through search results for the libraries that issued them.
+- Crossref has no year and an impossible page range (224 to 209) for Gauthier et al. (2023). The entry follows the page of the publisher as shown by a web search.
+- The last page of Hénon and Heiles (79) is known only from other papers that cite it. Crossref gives the first page.
+- Crossref gives the title of Duff's paper without the word "and" after "Arithmetic". The printed title page was not seen.
+- For the ICLR papers and for SRBench no official page numbers were found, so the entries give none. The OpenReview addresses of SNIP and miniF2F and the address of the SRBench proceedings page were not opened.
+- The year of the SciLean software is not stated in its repository.
+- Several older papers and books were available only as abstracts, search excerpts or descriptions by others, among them Strang, Feit et al., Yoshida, and part 2 of Benettin et al. (1980).
+
 ## 10. What cannot be reproduced from the repository
 
 | Result | Reason |
