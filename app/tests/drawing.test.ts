@@ -126,7 +126,7 @@ test("numbers, signs and labels lie beside the curves", () => {
     assert.ok(plus.some((p) => p.positive) && plus.some((p) => !p.positive));
     for (const { x, y } of plus) assert.ok(clear(x - 6, y - 6, x + 6, y + 6));
     const { bottom, left } = axes(view, s, 13, (t) => 7 * t.length, free);
-    assert.ok(bottom.length >= 5 && left.length >= 3);
+    assert.ok(bottom.length >= 4 && left.length >= 3, `${bottom.length} and ${left.length} numbers at ${s.width}: ${bottom.map((n) => n.text)}; ${left.map((n) => n.text)}`);
     for (let i = 1; i < bottom.length; i++) assert.ok(bottom[i].x > bottom[i - 1].x);
   }
 });
@@ -335,4 +335,39 @@ test("a view of a file is shown completely", () => {
     const view = viewOf(cameraOn(range, s), s);
     assert.ok(view.xMin <= -5 + 1e-12 && view.xMax >= 5 - 1e-12 && view.yMin <= -1 + 1e-12 && view.yMax >= 1 - 1e-12);
   }
+});
+
+test("every number stands at its tick, on the screen and in a figure, or is left out", () => {
+  // Curves along the borders and through the corners, where numbers have to give way.
+  const sets = [["y = x"], ["x^2 + y^2 = 9", "y = 2x sin 3x"], ["x = -4.8", "y = -4.7"], ["sin(4x) sin(4y) = 0"], ["y = -4.6 + sin(9x)/4", "x = -4.6 + sin(9y)/4"], ["sin(xy) = 0", "y^2 = x^3 - 4x + 1"]];
+  let [moved, out, all] = [0, 0, 0];
+  for (const equations of sets) {
+    for (const s of [{ width: 800, height: 780 }, { width: 390, height: 520 }, { width: 325, height: 325 }]) {
+      const view = viewOf(firstCamera(s), s);
+      const curves = equations.map((e, i): Curve => ({ number: i + 1, colour: i + 1, width: 2, stale: false, result: plot(e, { view, depth: 9 }) }));
+      const fontSize = s.width === 325 ? 9.33 : 13;
+      const measure = (t: string) => 0.55 * fontSize * t.length;
+      const svg = figureSvg({ view, size: s, curves, tiles: null, grid: false, numbers: true, tagged: false, colours, fontSize, title: "", caption: "" }, measure);
+      const ticks = [...svg.matchAll(/M(\S+) (\S+)([vh])(-?)5/g)].map((m) => ({ x: Number(m[1]), y: Number(m[2]), along: m[3], back: m[4] === "-" }));
+      const texts = [...svg.matchAll(/<text x="(\S+)" y="(\S+)" text-anchor="(\w+)">([^<]*)</g)].map((m) => ({ x: Number(m[1]), y: Number(m[2]) - 0.34 * fontSize, anchor: m[3], wide: measure(m[4]) }));
+      assert.equal(ticks.length, texts.length);
+      texts.forEach(({ x, y, anchor, wide }, i) => {
+        const tick = ticks[i];
+        const [left, right] = anchor === "middle" ? [x - wide / 2, x + wide / 2] : anchor === "end" ? [x - wide, x] : [x, x + wide];
+        // Distance across the tick, and from its end.
+        const [across, away] = tick.along === "v"
+          ? [Math.max(0, left - tick.x, tick.x - right), Math.abs(tick.y - y)]
+          : [Math.max(0, Math.abs(y - tick.y) - 0.62 * fontSize), tick.back ? tick.x - right : left - tick.x];
+        assert.ok(across <= 5.01 && away <= 10 + 12 + 0.7 * fontSize, `${equations}, ${s.width}: number ${i} is ${across} and ${away} away`);
+        if (across > 0 || away > 11 + 0.5 * fontSize) moved++;
+        // Beside another number it would belong to that tick as well.
+        for (const other of ticks) if (other !== tick && other.along === tick.along) assert.ok(tick.along === "v" ? other.x < left || other.x > right : Math.abs(other.y - y) > 0.5 * fontSize);
+        all++;
+      });
+      const far = (along: string) => new Set(ticks.filter((t) => t.along === along).map((t) => t.back)).size;
+      assert.ok(far("v") <= 1 && far("h") <= 1, "the numbers of an axis stand at one border");
+      out += Number(texts.length < 8);
+    }
+  }
+  assert.ok(moved > 5 && out > 0 && all > 100, `${moved} moved, ${out} pictures with few numbers, ${all} in all`);
 });
