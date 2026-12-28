@@ -351,12 +351,16 @@ def handle_verify_rewrite(body: Dict[str, Any]) -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
+MODEL_TASKS = ("DATA_REG", "SKETCH_2D")
+
+
 @dataclass(frozen=True)
 class NativeModel:
     ctsn: Path
     exe: Path
     size_bytes: int
     sha256: str
+    task: str = "DATA_REG"  # the only token under which every model was trained on functions
     search: str = "structure"
     beam: int = 3
     max_new_tokens: int = 32
@@ -564,9 +568,9 @@ def handle_infer_sketch(body: Dict[str, Any], model: Optional[NativeModel]) -> D
     xs, ys = _read_points(body)
     raster = _decode_raster(body)
     if model is not None:
-        task = body.get("model_task", "SKETCH_2D")
-        if task not in ("SKETCH_2D", "DATA_REG"):
-            raise ApiError(HTTPStatus.BAD_REQUEST, "model_task must be SKETCH_2D or DATA_REG")
+        task = body.get("model_task", model.task)
+        if task not in MODEL_TASKS:
+            raise ApiError(HTTPStatus.BAD_REQUEST, "model_task must be DATA_REG or SKETCH_2D")
         result = _native_infer(model, xs, ys, raster, task)
     else:
         result = _template_fit(xs, ys)
@@ -578,7 +582,7 @@ def handle_infer_sketch(body: Dict[str, Any], model: Optional[NativeModel]) -> D
     result["min_r2"] = FIT_MIN_R2
     if node is not None:
         prefix = expr_engine.to_prefix(node)
-        ids, valid = _tokenize(prefix, "<TASK:SKETCH_2D>")
+        ids, valid = _tokenize(prefix, f"<TASK:{result.get('task', 'SKETCH_2D')}>")
         entry = {
             "expression_infix": expr_engine.to_infix(node),
             "prefix_tokens": prefix,
@@ -923,6 +927,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--host", type=_loopback, default="127.0.0.1", help="loopback address (default 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--ctsn", type=Path, default=None, help="CartesiaNet weights; without it sketches get a template fit")
+    parser.add_argument("--model-task", choices=MODEL_TASKS, default=MODEL_TASKS[0],
+                        help="task token for --ctsn. DATA_REG (default) is in the training data of every model; SKETCH_2D only in "
+                             "that of v0 and v1, where it marks functions alone and DATA_REG also marks derivatives")
     parser.add_argument("--search", choices=("structure", "token"), default="structure",
                         help="beam search for --ctsn: over structures (default) or over all tokens, digits included")
     parser.add_argument("--beam", type=int, default=3, help="beam size for --ctsn")
@@ -936,7 +943,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     model = None
     if args.ctsn is not None:
-        model = load_native_model(args.ctsn, search=args.search, beam=args.beam, max_new_tokens=args.max_new_tokens,
+        model = load_native_model(args.ctsn, task=args.model_task, search=args.search, beam=args.beam, max_new_tokens=args.max_new_tokens,
                                   threads=args.threads, int8=args.int8)
 
     if args.self_test or args.self_test_json:

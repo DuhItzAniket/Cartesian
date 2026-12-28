@@ -171,7 +171,7 @@ There is no safetensors reader and no half-precision mode.
 | `GET /api/health` | none | Python: which programs exist, whether `cartesian-cli eval` passes three probes |
 | `POST /api/verify-rewrite` | `certificate` | Lean program `axioma-check` |
 | `POST /api/eval-expr` | `expression` or `prefix_tokens`, optional `x` and `interval` | `cartesian-cli eval` (Rust) if present and the probes pass, otherwise the interval code in `studio/expr_engine.py` |
-| `POST /api/infer-sketch` | `points`, optional `raster_u8_b64` | With `--ctsn MODEL`: the C++ program `implicate_infer`; option `--search structure` (default) or `token`. Without a model: a least-squares fit of three fixed templates in Python, no neural network |
+| `POST /api/infer-sketch` | `points`, optional `raster_u8_b64` | With `--ctsn MODEL`: the C++ program `implicate_infer`; options `--search structure` (default) or `token`, and `--model-task DATA_REG` (default) or `SKETCH_2D` for v0 and v1. Without a model: a least-squares fit of three fixed templates in Python, no neural network |
 
 - Each answer of a POST endpoint names its engine in the field `engine`.
 - `infer-sketch` returns `fit` only if R² on the sketch is at least 0.98, otherwise `no_fit`.

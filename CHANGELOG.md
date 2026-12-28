@@ -93,6 +93,7 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 - `scripts/verify_all.sh` and CI compare the marked numbers of all maintained texts with the ledger and fail on withdrawn statements.
 - The Studio server binds to the local interface, checks origin and request size, limits computing time, and names the engine behind every result.
 - With a model, the Studio searches over structures (`--search structure`; `--search token` gives the old search), returns all hypotheses, and answers with the one that fits the sketch best. `log_prob` then counts the structure tokens only.
+- The Studio asks a model for a function with the task token `DATA_REG`. It used `SKETCH_2D`, which only v0 and v1 have seen in training; `--model-task SKETCH_2D` sets it for them.
 - `cartesian_bench` and the C++ benchmark programs write a file only if a path is given. The C++ programs used to overwrite files in `benchmarks/results`. A wrong option or an output that cannot be opened gives status 2 before anything is measured.
 - The parser refuses a decimal literal that rounds to a different short decimal, such as `1.00000000000000000001`. Its enclosure did not contain the written number.
 - README, paper, bibliography, architecture document and decision records are rewritten or annotated to describe what the code does. The paper has a new title. `paper/build_pdf.sh` fails on undefined references and names the bundle `cartesian_arxiv_src.tar.gz`.

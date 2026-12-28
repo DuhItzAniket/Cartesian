@@ -1,6 +1,6 @@
 // Command-line decoder used by `studio/server.py --ctsn <model>`.
 //
-//   implicate_infer --ctsn <model.ctsn> [--task SKETCH_2D|DATA_REG|IMPLICIT_2D]
+//   implicate_infer --ctsn <model.ctsn> [--task DATA_REG|SKETCH_2D|IMPLICIT_2D]
 //                   [--search structure|token] [--beam N] [--max-new-tokens N] [--threads N] [--int8]
 //
 // Observations are read from standard input as text:
@@ -57,7 +57,7 @@ struct UsageError : std::runtime_error {
 
 struct Options {
     std::string ctsn;
-    uint32_t task = GrammarTokenizer::kTaskSketch2D;
+    uint32_t task = GrammarTokenizer::kTaskDataReg;
     uint32_t beam = 3;
     uint32_t max_new_tokens = 32;
     uint32_t threads = 1;
