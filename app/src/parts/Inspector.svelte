@@ -235,8 +235,10 @@
     padding: 0;
     cursor: pointer;
   }
-  .swatches button:hover {
-    border-color: var(--edge);
+  @media (hover: hover) {
+    .swatches button:hover {
+      border-color: var(--edge);
+    }
   }
   .swatches button[aria-pressed="true"] {
     border-color: var(--ink);

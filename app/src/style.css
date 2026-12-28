@@ -52,11 +52,11 @@ ul { padding: 0; list-style: none; }
 /* Controls */
 button, input, select, textarea { font: inherit; color: inherit; font-variant-numeric: inherit; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--ctl); padding: 0 0.75rem; border: 1px solid var(--edge); border-radius: var(--r); background: var(--raised); white-space: nowrap; cursor: pointer; }
-.btn:hover { border-color: var(--ink); background: var(--sunk); }
+@media (hover: hover) { .btn:hover { border-color: var(--ink); background: var(--sunk); } }
 .btn.primary { background: var(--ink); color: var(--paper); border-color: var(--ink); font-weight: 600; }
-.btn.primary:hover { background: var(--ink2); border-color: var(--ink2); }
+@media (hover: hover) { .btn.primary:hover { background: var(--ink2); border-color: var(--ink2); } }
 .btn.quiet { border-color: transparent; background: none; }
-.btn.quiet:hover { background: var(--sunk); }
+@media (hover: hover) { .btn.quiet:hover { background: var(--sunk); } }
 .btn.icon { width: var(--ctl); padding: 0; flex: none; }
 .btn[aria-pressed="true"], .btn[aria-checked="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .btn:disabled { color: var(--ink3); border: 1px dashed var(--edge); background: none; cursor: default; }
@@ -64,8 +64,9 @@ button, input, select, textarea { font: inherit; color: inherit; font-variant-nu
 .seg { display: flex; flex-wrap: wrap; border: 1px solid var(--edge); border-radius: var(--r); background: var(--raised); min-height: calc(var(--ctl) + 2px); }
 .seg > button { min-height: var(--ctl); border: 0; background: none; padding: 0 0.6rem; flex: 1 1 auto; cursor: pointer; }
 .seg > button + button { border-left: 1px solid var(--line); }
-.seg > button:hover { background: var(--sunk); }
-.seg > [aria-checked="true"], .seg > [aria-checked="true"]:hover { background: var(--ink); color: var(--paper); font-weight: 600; }
+@media (hover: hover) { .seg > button:hover { background: var(--sunk); } }
+.seg > [aria-checked="true"] { background: var(--ink); color: var(--paper); font-weight: 600; }
+@media (hover: hover) { .seg > [aria-checked="true"]:hover { background: var(--ink); color: var(--paper); font-weight: 600; } }
 .field { min-height: var(--ctl); width: 100%; border: 1px solid var(--edge); border-radius: var(--r); background: var(--raised); padding: 0 0.625rem; }
 select.field { cursor: pointer; }
 .field.number { text-align: right; }

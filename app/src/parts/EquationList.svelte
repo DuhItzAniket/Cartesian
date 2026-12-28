@@ -52,9 +52,11 @@
     text-align: left;
     cursor: text;
   }
-  .add:hover {
-    background: var(--sunk);
-    color: var(--ink2);
+  @media (hover: hover) {
+    .add:hover {
+      background: var(--sunk);
+      color: var(--ink2);
+    }
   }
   .add:focus-visible {
     outline-offset: -2px;

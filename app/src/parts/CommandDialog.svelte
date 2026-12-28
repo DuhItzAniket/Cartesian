@@ -79,8 +79,10 @@
     padding: 0 20px;
     cursor: pointer;
   }
-  li:hover {
-    background: var(--sunk);
+  @media (hover: hover) {
+    li:hover {
+      background: var(--sunk);
+    }
   }
   li[aria-selected="true"] {
     background: var(--ink);
