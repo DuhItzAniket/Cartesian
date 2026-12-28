@@ -7,7 +7,7 @@ This document lists what Project Cartesian does not show, the assumptions behind
 ## General
 
 - **No independent replication.** All results were produced by the project's own programs on Linux x86-64. Parts of the code were checked against `mpmath`, extended precision or a second implementation, but nobody outside the project has repeated the results.
-- **Few comparisons with other software.** There is no comparison with other computer algebra systems, plotting programs, integrators, numerical relativity codes or symbolic regression packages. The baselines for the neural models were written by the project.
+- **Few comparisons with other software.** There is no comparison with other computer algebra systems, plotting programs, integrators or numerical relativity codes. The registered baselines for the neural models were written by the project. Two symbolic regression packages, PySINDy and Operon, were run in an exploratory comparison only (see [Learning](#learning-implicate)).
 - **Small or self-made test sets.** Many tables rest on fewer than 40 cases chosen by hand. Larger sets come from the project's own generators, so they describe those generators and not practice.
 - **Prior work.** Equality saturation with proofs, Lean checks of an untrusted search, interval plotting, tape shortening, grammar-constrained decoding and symplectic integration are established methods. The project combines them. It makes no claim to be the first with any of them.
 - **Timings** are valid only for the processor, compiler and load recorded with them.

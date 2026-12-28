@@ -60,7 +60,8 @@
   booktitle = {Proceedings of the 19th Annual Conference on Computer Graphics and Interactive Techniques (SIGGRAPH '92)},
   pages     = {131--138},
   year      = {1992},
-  publisher = {ACM}
+  publisher = {ACM},
+  doi       = {10.1145/133994.134027}
 }
 
 @inproceedings{tupper2001reliable,
@@ -191,6 +192,7 @@
   title     = {Combining E-Graphs with Abstract Interpretation},
   booktitle = {Proceedings of the 12th ACM SIGPLAN International Workshop on the State Of the Art in Program Analysis (SOAP)},
   publisher = {ACM},
+  pages     = {1--7},
   year      = {2023},
   doi       = {10.1145/3589250.3596144}
 }
@@ -248,6 +250,7 @@
   journal = {Journal of Automated Reasoning},
   volume  = {57},
   number  = {3},
+  pages   = {187--217},
   year    = {2016},
   doi     = {10.1007/s10817-015-9350-4}
 }
@@ -310,7 +313,7 @@
   title        = {{SciLean}: Scientific Computing in {Lean}},
   year         = {2024},
   howpublished = {\url{https://github.com/lecopivo/SciLean}},
-  note         = {Lean~4 library. The repository is marked as superseded by \url{https://github.com/scilean/SciLean}}
+  note         = {Lean~4 library. The repository is marked as deprecated and superseded by three projects at \url{https://github.com/scilean}}
 }
 
 % Numerical integration, partial differential equations, dynamics
@@ -590,6 +593,31 @@
   doi       = {10.1145/3377929.3398099}
 }
 
+@article{bartlett2024exhaustive,
+  author  = {Deaglan J. Bartlett and Harry Desmond and Pedro G. Ferreira},
+  title   = {Exhaustive Symbolic Regression},
+  journal = {IEEE Transactions on Evolutionary Computation},
+  volume  = {28},
+  number  = {4},
+  pages   = {950--964},
+  year    = {2024},
+  doi     = {10.1109/TEVC.2023.3280250},
+  eprint  = {2211.11461},
+  archivePrefix = {arXiv}
+}
+
+@inproceedings{bartlett2023priors,
+  author    = {Deaglan J. Bartlett and Harry Desmond and Pedro G. Ferreira},
+  title     = {Priors for Symbolic Regression},
+  booktitle = {Proceedings of the Companion Conference on Genetic and Evolutionary Computation (GECCO '23 Companion)},
+  pages     = {2402--2411},
+  publisher = {ACM},
+  year      = {2023},
+  doi       = {10.1145/3583133.3596327},
+  eprint    = {2304.06333},
+  archivePrefix = {arXiv}
+}
+
 @inproceedings{lample2020deep,
   author    = {Guillaume Lample and Fran{\c{c}}ois Charton},
   title     = {Deep Learning for Symbolic Mathematics},
@@ -724,6 +752,9 @@
   author  = {Yoshitomo Matsubara and Naoya Chiba and Ryo Igarashi and Yoshitaka Ushiku},
   title   = {Rethinking Symbolic Regression Datasets and Benchmarks for Scientific Discovery},
   journal = {Journal of Data-centric Machine Learning Research},
+  volume  = {1},
+  number  = {3},
+  pages   = {1--38},
   year    = {2024}
 }
 
@@ -742,6 +773,15 @@
   title   = {Can Test-time Computation Mitigate Reproduction Bias in Neural Symbolic Regression?},
   journal = {arXiv preprint arXiv:2505.22081},
   year    = {2025}
+}
+
+@misc{voigt2025analyzing,
+  author        = {Henrik Voigt and Paul Kahlmeyer and Kai Lawonn and Michael Habeck and Joachim Giesen},
+  title         = {Analyzing Generalization in Pre-Trained Symbolic Regression},
+  year          = {2025},
+  eprint        = {2509.19849},
+  archivePrefix = {arXiv},
+  note          = {arXiv:2509.19849}
 }
 
 @inproceedings{takamoto2022pdebench,
@@ -774,14 +814,19 @@
   title     = {{HyperTree} Proof Search for Neural Theorem Proving},
   booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
   volume    = {35},
-  year      = {2022}
+  pages     = {26337--26349},
+  year      = {2022},
+  doi       = {10.52202/068431-1910}
 }
 
 @inproceedings{yang2023leandojo,
   author    = {Kaiyu Yang and Aidan M. Swope and Alex Gu and Rahul Chalamala and Peiyang Song and Shixing Yu and Saad Godil and Ryan Prenger and Anima Anandkumar},
   title     = {{LeanDojo}: Theorem Proving with Retrieval-Augmented Language Models},
-  booktitle = {Advances in Neural Information Processing Systems (NeurIPS) Datasets and Benchmarks Track},
-  year      = {2023}
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS), Datasets and Benchmarks Track},
+  volume    = {36},
+  pages     = {21573--21612},
+  year      = {2023},
+  doi       = {10.52202/075280-0944}
 }
 
 @article{trinh2024alphageometry,
@@ -814,7 +859,8 @@
   author  = {Mat{\v{e}}j Kripner and Michal {\v{S}}ustr and Milan Straka},
   title   = {{LeanTree}: Accelerating White-Box Proof Search with Factorized States in {Lean 4}},
   journal = {arXiv preprint arXiv:2507.14722},
-  year    = {2025}
+  year    = {2025},
+  note    = {Presented at the second AI for MATH Workshop at ICML 2025}
 }
 
 @misc{nanoproof2026,
@@ -842,7 +888,7 @@
   booktitle = {Intelligent Computer Mathematics (CICM 2015)},
   series    = {Lecture Notes in Computer Science},
   volume    = {9150},
-  pages     = {332--336},
+  pages     = {333--337},
   publisher = {Springer},
   year      = {2015},
   doi       = {10.1007/978-3-319-20615-8_23}
