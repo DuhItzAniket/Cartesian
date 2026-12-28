@@ -157,6 +157,8 @@ async function download(t, action) {
   const [file] = await Promise.all([t.page.waitForEvent("download"), action()]);
   return { name: file.suggestedFilename(), bytes: readFileSync(await file.path()) };
 }
+/** One of several saved files. The browser may report them in another order than they were saved in. */
+const saved = (files, ending) => files.find((f) => f.suggestedFilename().endsWith(`.${ending}`));
 const statement = (page) => page.getByTestId("statement");
 
 /** The box of the trace shows a cell of the circle with this radius around the origin. */
@@ -394,9 +396,9 @@ const flows = {
     page.on("download", (d) => files.push(d));
     await press(dialog.getByRole("button", { name: "Save PNG" }));
     await until("two files", () => files.length === 2);
-    const png = readFileSync(await files[0].path());
+    const png = readFileSync(await saved(files, "png").path());
     assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(41)], [1016, 11811], "86 mm at 300 pixels per inch");
-    const csv = readFileSync(await files[1].path(), "utf8").split("\n");
+    const csv = readFileSync(await saved(files, "csv").path(), "utf8").split("\n");
     assert.equal(csv[2], "equation,x_min,x_max,y_min,y_max");
     const cells = await page.evaluate(() => document.querySelector("[role=application]").ariaLabel);
     assert.ok(csv.length > 5000 && cells);
@@ -492,6 +494,14 @@ const flows = {
 };
 
 const phoneOnly = {
+  async "the line below the plot is no heading, whatever it says"(t) {
+    const { page, press } = t;
+    await example(t, /Two curves/);
+    for (const n of [1, 2]) await press(page.getByRole("button", { name: `Hide curve ${n}` }));
+    await statement(page).first().getByText("Hidden").waitFor();
+    await accessible(t, "a line below the plot");
+  },
+
   async "formula keys take the place of the keyboard, and large targets"(t) {
     const { page } = t;
     // One tap: the text is selected and the keys are there.
@@ -785,21 +795,59 @@ const single = {
   },
 
   async "the search for the whole curve can be stopped and never changes another project"() {
-    const t = await open("computer");
+    // A search takes a few hundredths of a second, so its questions to the engine are held back.
+    const prepare = (context) =>
+      context.addInitScript(() => {
+        const post = Worker.prototype.postMessage;
+        const kept = [];
+        window.hold = false;
+        Worker.prototype.postMessage = function (...message) {
+          if (window.hold) kept.push(() => post.apply(this, message));
+          else post.apply(this, message);
+        };
+        window.release = () => {
+          window.hold = false;
+          for (const send of kept.splice(0)) send();
+          return true;
+        };
+      });
+    const t = await open("computer", "light", { prepare });
     const { page } = t;
-    const slow = `(x - 100)^2 + y^2 = 4 + 0*(${Array.from({ length: 12 }, (_, i) => `(x^2+${i + 1})^y`).join("+")})`;
+    const status = page.locator(".status");
+    const search = async () => {
+      await plot(page).focus();
+      await page.evaluate(() => (window.hold = true));
+      await page.keyboard.press("f");
+      await status.getByText("Searching for the whole curve").waitFor();
+    };
     await page.keyboard.type("y = x");
-    await field(page, 1).fill(slow);
+    await field(page, 1).fill("(x - 100)^2 + y^2 = 4");
     await field(page, 1).press("Escape");
+    const first = range(await settled(page));
+    assert.ok(first[0] === -5 && first[1] === 5, String(first));
+
+    await search();
+    await status.getByRole("button", { name: "Stop" }).click();
+    await status.getByText("Searching for the whole curve").waitFor({ state: "detached" });
+    await page.evaluate(() => window.release());
+    await page.waitForTimeout(500);
+    assert.deepEqual(range(await settled(page)), first, "a search that was stopped");
+
+    await search();
+    await command(t, "New project");
+    await page.evaluate(() => window.release());
+    await page.keyboard.type("y = 2x");
+    await settled(page);
+    await page.waitForTimeout(500);
+    assert.deepEqual(range(await settled(page)), first, "a search of the former project");
+
+    // Without a hand on it, the same search does find the curve.
+    await field(page, 1).fill("(x - 100)^2 + y^2 = 4");
+    await field(page, 1).press("Escape");
+    await settled(page);
     await plot(page).focus();
     await page.keyboard.press("f");
-    await page.locator(".status").getByRole("button", { name: "Stop" }).waitFor();
-    await command(t, "New project");
-    await page.keyboard.type("y = 2x");
-    const before = range(await settled(page));
-    await page.waitForTimeout(3000);
-    assert.deepEqual(range(await settled(page)), before);
-    assert.ok(before[0] === -5 && before[1] === 5, String(before));
+    await until("the whole curve", async () => range(await settled(page))[0] > 90);
     await finish(t);
   },
 
@@ -987,7 +1035,7 @@ const single = {
       page.on("download", (d) => files.push(d));
       await press(dialog.getByRole("button", { name: "Save SVG" }));
       await until("the table", () => files.length === 2);
-      const rows = readFileSync(await files[1].path(), "utf8").split("\n").filter((l) => /^\d/.test(l)).map((l) => l.split(",").map(Number));
+      const rows = readFileSync(await saved(files, "csv").path(), "utf8").split("\n").filter((l) => /^\d/.test(l)).map((l) => l.split(",").map(Number));
       assert.ok(rows.length > 10_000);
       const wrong = await page.evaluate((cells) => {
         const canvas = document.querySelector("[role=application] canvas");
