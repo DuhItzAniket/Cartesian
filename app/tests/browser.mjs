@@ -1432,6 +1432,126 @@ const single = {
     await finish(t);
   },
 
+  async "the keyboard of the system covers neither the open line nor the picture"() {
+    // Android makes the window smaller; an iPhone only tells the page how much of it can be seen.
+    for (const kind of ["smaller window", "covered window"]) {
+      const prepare = (context) =>
+        context.addInitScript(() => {
+          const seen = Object.assign(new EventTarget(), { height: 0, scale: 1 });
+          Object.defineProperty(window, "visualViewport", { value: seen });
+          window.cover = (height) => {
+            seen.height = innerHeight - height;
+            seen.dispatchEvent(new Event("resize"));
+          };
+        });
+      const t = await open("phone", "light", kind === "covered window" ? { prepare } : {});
+      const { page, press } = t;
+      const keyboard = async (height) => {
+        if (kind === "covered window") await page.evaluate((h) => window.cover(h), height);
+        else await page.setViewportSize({ ...sizes.phone, height: sizes.phone.height - height });
+        await page.waitForTimeout(80);
+      };
+      const bottom = sizes.phone.height - 336;
+      await example(t, /Two curves/);
+      await add(t, "y = x");
+      await press(page.getByRole("button", { name: "Edit equation 3: y = x" }));
+      await press(page.getByRole("button", { name: "abc, letters" }));
+      await keyboard(336);
+      const line = await field(page, 3).boundingBox();
+      const picture = await plot(page).boundingBox();
+      assert.ok(await field(page, 3).evaluate((e) => e === document.activeElement), "the line is still open");
+      assert.ok(line.y >= 48 && line.y + line.height <= bottom, `${kind}: the line from ${line.y} to ${line.y + line.height}, the keyboard at ${bottom}`);
+      assert.ok(picture.height > 100 && picture.y + picture.height <= line.y, `${kind}: a picture of ${picture.height}`);
+      if (pictures) await page.screenshot({ path: join(pictures, `22-keyboard-${kind.split(" ")[0]}.png`) });
+      await page.keyboard.type(" + 1");
+      assert.match(await settled(page), /Equation 3: y = x \+ 1/);
+      await keyboard(0);
+      await field(page, 3).press("Escape");
+      await settled(page);
+      assert.ok((await plot(page).boundingBox()).height > 250);
+      await finish(t);
+    }
+  },
+
+  async "turning the phone while something is open loses nothing"() {
+    const upright = sizes.phone;
+    const lying = { width: upright.height, height: upright.width };
+    const t = await open("phone");
+    const { page, press } = t;
+    await example(t, /Two curves/);
+    const inside = async (locator, size) => {
+      const box = await locator.boundingBox();
+      assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= size.width + 0.5 && box.y + box.height <= size.height + 0.5, JSON.stringify({ box, size }));
+      assert.equal(await overflow(page), 0);
+    };
+    const turn = async (size) => {
+      await page.setViewportSize(size);
+      await page.waitForTimeout(80);
+    };
+    for (const name of ["Export figure", "Settings", "Help"]) {
+      await command(t, name);
+      const dialog = page.getByRole("dialog", { name });
+      if (name === "Export figure") await dialog.getByRole("textbox", { name: "Caption" }).fill("My caption");
+      for (const size of [lying, upright, lying, upright]) {
+        await turn(size);
+        await inside(dialog, size);
+        await inside(dialog.getByRole("button", { name: "Close" }), size);
+        for (const button of await dialog.locator("footer button").all()) await inside(button, size);
+      }
+      if (name === "Export figure") {
+        await turn(lying);
+        if (pictures) await page.screenshot({ path: join(pictures, "23-export-lying.png") });
+        assert.equal(await dialog.getByRole("textbox", { name: "Caption" }).inputValue(), "My caption");
+        await turn(upright);
+      }
+      await press(dialog.getByRole("button", { name: "Close" }));
+    }
+    // An open line with the keys for formulas, and a tool.
+    await press(page.getByRole("button", { name: "Edit equation 1:" }));
+    await page.keyboard.type("0*x + ");
+    for (const size of [lying, upright]) {
+      await turn(size);
+      await inside(page.getByRole("group", { name: "Formula keys" }), size);
+      await inside(field(page, 1), size);
+      assert.match(await field(page, 1).inputValue(), /0\*x \+ $/);
+    }
+    if (pictures) await page.screenshot({ path: join(pictures, "24-keys-turned.png") });
+    await finish(t);
+  },
+
+  async "very small and very wide windows show everything"() {
+    for (const [width, height] of [[320, 480], [360, 480], [480, 320], [640, 360], [899, 400], [2560, 1080], [3440, 1440], [5120, 1440]]) {
+      const t = await open({ width, height });
+      const { page } = t;
+      const look = async (where) => {
+        assert.equal(await overflow(page), 0, `${where} at ${width} x ${height}`);
+        const outside = await page.evaluate(() =>
+          [...document.querySelectorAll("button, input, canvas, h1")].flatMap((e) => {
+            // What lies in a part that scrolls can be reached.
+            for (let up = e; up; up = up.parentElement) if (up.scrollHeight > up.clientHeight && /auto|scroll/.test(getComputedStyle(up).overflowY)) return [];
+            const { left, right, top, bottom, width } = e.getBoundingClientRect();
+            return e.checkVisibility() && width > 1 && (left < -0.5 || top < -0.5 || right > innerWidth + 0.5 || bottom > innerHeight + 0.5) ? [e.ariaLabel || e.textContent || e.tagName] : [];
+          }),
+        );
+        assert.deepEqual(outside, [], `${where} at ${width} x ${height}`);
+      };
+      await look("the first page");
+      await example(t, /Two curves/);
+      await look("the graph");
+      const box = await plot(page).boundingBox();
+      assert.ok(box.height >= 140 && box.width >= 150, `a plot of ${box.width} x ${box.height} in ${width} x ${height}`);
+      if (pictures && [320, 480, 899, 5120].includes(width)) await page.screenshot({ path: join(pictures, `25-window-${width}.png`) });
+      for (const key of ["Control+e", "Control+,", "F1"]) {
+        await page.keyboard.press(key);
+        await page.getByRole("dialog").waitFor();
+        await page.waitForTimeout(60);
+        await look(key);
+        await page.keyboard.press("Escape");
+      }
+      await finish(t);
+    }
+  },
+
   async "computer: wheel, drag, rectangle, trace, whole curve"() {
     const t = await open("computer");
     const { page } = t;

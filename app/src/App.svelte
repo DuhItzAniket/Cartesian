@@ -65,10 +65,32 @@
   let firstField = $state(false);
   /** The keys for formulas take the place of the keyboard of the system on phones. */
   const typing = $derived(session.start ? firstField : session.editing !== null);
-  const keys = $derived((phone || layout === "flat") && touch && typing && !letters);
+  const small = $derived(phone || layout === "flat");
+  const keys = $derived(small && touch && typing && !letters);
+  /** One of the two keyboards takes a part of a small window. The picture and the open line share the rest. */
+  const tight = $derived(small && touch && typing);
   $effect(() => {
     if (!typing) letters = false;
   });
+
+  /**
+   * Height that the keyboard of the system covers without making the window smaller, as on an iPhone. Android and its
+   * browsers make the window smaller.
+   */
+  let covered = $state(0);
+  $effect(() => {
+    const seen = window.visualViewport;
+    if (!seen) return;
+    const look = () => {
+      const missing = Math.round(innerHeight - seen.height);
+      // Less than any keyboard is a bar of the browser, and an enlarged page is not a covered one.
+      covered = missing > 100 && seen.scale < 1.05 ? missing : 0;
+      if (covered > 0) scrollTo(0, 0);
+    };
+    seen.addEventListener("resize", look);
+    return () => seen.removeEventListener("resize", look);
+  });
+  $effect(() => document.documentElement.style.setProperty("--covered", `${covered}px`));
 
   // Back on Android closes what was opened last: a menu or a dialog (they say so themselves), the keys and the open
   // line, a tool, a box in the plot, the first page over a project. Then it leaves the application.
@@ -116,7 +138,7 @@
 />
 <svelte:document onvisibilitychange={() => document.visibilityState === "hidden" && session.rest()} />
 
-<div class={["app", layout, { keyed: keys }]}>
+<div class={["app", layout, { keyed: tight }]}>
   <TopBar {session} {layout} />
   {#if session.start}
     <div class="first">
@@ -129,7 +151,7 @@
         <EquationList {session} {keys} />
       </aside>
       <section class="mid" aria-label="Plot">
-        {#if !phone && layout !== "flat"}<Toolbar {session} {layout} />{/if}
+        {#if !small}<Toolbar {session} {layout} />{/if}
         <PlotView {session} {layout} />
         {#if layout === "wide"}
           <StatusLine {session} />
@@ -143,7 +165,7 @@
             {/if}
             <button type="button" class="btn" onclick={() => (session.dialog = "details")}><Icon name="info" />Details</button>
           </div>
-        {:else if (phone || layout === "flat") && !keys}
+        {:else if small && !tight}
           <div class="told" data-test="told">
             {#if session.tool === "trace"}
               <Icon name="trace" />
@@ -207,7 +229,7 @@
     position: relative;
     display: grid;
     grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
-    height: 100%;
+    height: calc(100% - var(--covered, 0px));
     padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
   }
   .first {
@@ -336,7 +358,7 @@
   .phone :global(.keys) {
     order: 3;
   }
-  /* While the keys are open there is room for the picture and one equation. */
+  /* While one of the keyboards is open there is room for the picture and one equation. */
   .phone.keyed .mid {
     flex: 1;
     min-height: 0;

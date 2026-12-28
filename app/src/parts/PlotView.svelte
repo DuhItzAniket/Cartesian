@@ -122,6 +122,7 @@
       frame: tile?.bounds.view ?? null,
       cross: traced?.bounds ?? null,
     };
+    drawing = true;
     frameRequest ||= requestAnimationFrame(paint);
   });
   $effect(() => () => {
