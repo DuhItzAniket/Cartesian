@@ -41,8 +41,10 @@ largest number in training (training_terms_ic combines up to 2).
 
 What the lists know: the training part of the corpus (all records, not the sample of evaluate.py) and that the noise is
 independent and Gaussian. Not known: the noise level, the true structure, the system. The integrator and its step are
-those of the generator; the step is short enough that another integrator would do. They answer trajectories only. PDE
-records keep the answer of the registered lists.
+those of the generator. This matters for records without noise only, where the misfit is that of rounding: the same
+scheme with a third of the step gives the same results for known structures, velocity Verlet with half the step, whose
+error exceeds the rounding, loses many records without noise and next to none with noise. list_prior does not
+integrate. The lists answer trajectories only. PDE records keep the answer of the registered lists.
 
 These lists were written after the test scores of the network and of the registered lists, and the structures that the
 registered list confuses, had been seen. Their results are exploratory and change no registered gate. Needs NumPy, no PyTorch and no checkpoint.
