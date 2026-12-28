@@ -34,15 +34,15 @@ The criterion, with n scalar observations and k constants of the potential:
   s  the share of the structure among the training trajectories; 1 without prior and for combinations.
 
 kappa = lam = 1 is Bayes' rule for this prior. (kappa, lam) are chosen by --tune on the validation tier, on the same
-records and by the same rule (`reranking.select_rule`) as those of the registered lists, and stored in RULES before the
-test tiers are read. For combinations of terms the training part holds no share of an unseen structure, so lam = 0; a
+records and by the same rule (`reranking.select_rule`) as those of the registered lists, and stored in RULES before
+these lists were run on a test tier. For combinations of terms the training part holds no share of an unseen structure, so lam = 0; a
 constant has the training distribution of its term, independent of the others, and up to 3 terms are combined, the
 largest number in training (training_terms_ic combines up to 2).
 
 What the lists know: the training part of the corpus (all records, not the sample of evaluate.py) and that the noise is
 independent and Gaussian. Not known: the noise level, the true structure, the system. The integrator and its step are
 those of the generator. This matters for records without noise only, where the misfit is that of rounding: the same
-scheme with a third of the step gives the same results for known structures, velocity Verlet with half the step, whose
+scheme with a third of the step changes no result of the lists of known structures there, velocity Verlet with half the step, whose
 error exceeds the rounding, loses many records without noise and next to none with noise. list_prior does not
 integrate. The lists answer trajectories only. PDE records keep the answer of the registered lists.
 
