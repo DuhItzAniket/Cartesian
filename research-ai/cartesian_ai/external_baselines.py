@@ -23,7 +23,8 @@ What the libraries and settings encode, beyond the tool:
   pysindy, trajectories  that the kinetic energy is p^2/2 and the force depends on q only. Terms of the potential: those of
                          sparse_regression: q, q^2, q^3, q^4, cos q, sin q, 1/q, 1/q^2, the last two only if q keeps its sign.
                          They are fitted through dp/dt = -V'(q) (differences, smoothed differences, or the weak form on the
-                         points or on a cubic spline through them) or through the energy relation p^2/2 = E - V(q).
+                         points, on a cubic spline through them or on a smoothing spline) or through the energy relation
+                         p^2/2 = E - V(q). `nested` adds the proposals from the polynomials alone.
                          `general` is the usual SINDy library in q and p without the knowledge that the force depends on q
                          only; an answer with a term in p is not a potential.
   operon, trajectories   the energy relation; functions + - * / square sin cos. The frequency of a sine or cosine is free. The
@@ -36,11 +37,14 @@ criterion (description length, BIC, AIC) on its Pareto front. For PySINDy the ad
 rule of sparse_regression: first order unless second order leaves less than a third of the unexplained variance. `path`
 settings let the tool propose supports (thresholds, backward elimination, forward selection, or `pooled` all of them;
 Operon: the models of its Pareto fronts) and choose among them, order in time included, by
-J = n ln(max(misfit, 1e-9)) + kappa ln(n) k, the criterion of the internal lists, with the tool's own misfit. All settings
+J = n ln(max(misfit, 1e-9)) + kappa ln(n) k, the criterion of the internal lists, with the tool's own misfit. For trajectories
+`prediction h` puts the error of integrated trajectories, h points ahead of every point, in the place of the misfit. That uses
+the times of the points, as the post hoc lists of trajectory_list.py do and the network's own selection does not. All settings
 are chosen on the validation records of `reranking.tune` by most recoveries, one choice per kind of record.
 
 Translation: `external_laws.py`. The score contains the constants as the tool wrote them (exact, coefficient_error_raw,
-r2_raw) and after the refit that every method gets (`scoring.refine`; recovered, r2_refined).
+r2_raw) and after the refit that every method gets (`scoring.refine`; recovered, r2_refined). For functions and derivatives
+`recovered_up_to_phase` also accepts a sine where the corpus writes a cosine with another phase.
 """
 
 from __future__ import annotations
@@ -84,6 +88,7 @@ from cartesian_ai.external_laws import (  # noqa: E402
     count_constants,
     factors_expr,
     normal_form,
+    same_up_to_phase,
     sum_expr,
     without_negligible,
 )
@@ -96,6 +101,7 @@ from cartesian_ai.identification import (  # noqa: E402
     reconstruct_field,
 )
 from cartesian_ai.scoring import (  # noqa: E402
+    R2_THRESHOLD,
     build_equation,
     build_hamiltonian,
     encode_expression,
@@ -104,6 +110,7 @@ from cartesian_ai.scoring import (  # noqa: E402
     score_prediction,
 )
 from cartesian_ai.tokenizer import CartesianMathTokenizer  # noqa: E402
+from cartesian_ai.trajectory_list import compile_scalar  # noqa: E402
 
 VERSIONS = {"pysindy": "2.1.0", "pyoperon": "0.6.2"}
 KINDS = {"pysindy": ("field", "trajectory"), "operon": ("trajectory", "function", "derivative")}
@@ -169,6 +176,7 @@ FORCE: Dict[str, Tuple[Callable[[Any], Any], Expr, float]] = {
     "q^-3": (lambda q: q ** -3.0, Binary("/", Const(1.0), Unary("sq", _Q)), 1.0 / 2.0),
 }
 SINGULAR = ("q^-2", "q^-3")
+POLYNOMIAL = ("1", "q", "q^2", "q^3")
 #: value of the term of V at q, for the energy relation
 POTENTIAL: Dict[str, Callable[[Any], Any]] = {
     "1": lambda q: q, "q": lambda q: q ** 2, "q^2": lambda q: q ** 3, "q^3": lambda q: q ** 4,
@@ -187,13 +195,24 @@ LEADS = {"u_t": FIRST_ORDER, "u_tt": LEADING_TERMS[0]}
 
 #: (number of test functions, half-width as a fraction of the window, exponent of the test function); the first is the tool's default
 FIELD_WEAK = ((100, 0.05, 4), (200, 0.125, 6), (200, 0.22, 6), (200, 0.3, 6))
-#: how dp/dt is obtained for a trajectory
+#: how dp/dt is obtained for a trajectory. `resampled` interpolates the points by a cubic spline before the weak form, `denoised`
+#: smooths them by a cubic smoothing spline whose penalty generalized cross-validation chooses for every record.
 TRAJECTORY_FORMS = ("energy", "energy7", "difference2", "difference4", "smooth7", "smooth11", "weak0.2",
-                    "resampled0.012", "resampled0.02", "resampled0.04", "resampled0.07", "resampled0.1", "resampled0.2")
+                    "resampled0.012", "resampled0.02", "resampled0.04", "resampled0.07", "resampled0.1", "resampled0.2",
+                    "denoised0.02", "denoised0.1")
+GENERAL_FORMS = ("difference2", "smooth7", "weak0.2", "resampled0.1")  # `general` cannot be chosen (INCOMPLETE), so a few forms show what it gives
 RESAMPLING = 8  # the weak form of the tool integrates piecewise linear functions; a cubic spline through the points gives it a finer grid
 
-THRESHOLDS = (0.02, 0.05, 0.1, 0.15, 0.2, 0.3, 0.5)
-RELATIVE = (0.003, 0.01, 0.02, 0.05, 0.1, 0.2, 0.4)
+THRESHOLDS = (0.02, 0.05, 0.1, 0.15, 0.2, 0.3, 0.5, 0.7, 1.0, 1.5, 2.0, 3.0)
+RELATIVE = (0.003, 0.01, 0.02, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.6)
+PENALTIES = (1e-7, 3e-7, 1e-6, 3e-6, 1e-5, 3e-5, 1e-4, 3e-4, 1e-3)  # of the L0 term of SSR, which multiplies it by the condition number
+
+PROPOSERS = ("stlsq", "stlsq normalized", "ssr residual 1e-06", "ssr residual 1e-09", "ssr value 1e-06", "ssr value 1e-09", "frols", "pooled")
+
+#: Points ahead for which a law is integrated from every measured point, for the misfit `prediction`.
+HORIZONS = (2, 4, 8)
+SUBSTEPS = 4
+UNPREDICTABLE = 1e6
 
 
 class Regression(NamedTuple):
@@ -202,22 +221,37 @@ class Regression(NamedTuple):
     target: Any  # (rows,)
 
 
-def fixed_fits(r: Regression) -> Dict[str, Any]:
-    """Coefficient vectors of the optimizers with one setting each."""
+def fixed_fits(r: Regression, only: Optional[str] = None) -> Dict[str, Any]:
+    """Coefficient vectors of the optimizers with one setting each, chosen by the rule of the tool; `only` computes one.
+
+    `normalized`: columns and target have norm 1, so that one threshold means the same for every record. The rule of FROLS
+    is not used: `loss_` of PySINDy 2.1.0 adds its penalty to the explained instead of the unexplained variance.
+    """
     import pysindy as ps
 
+    size = float(np.linalg.norm(r.target)) or 1.0
+    plain = {f"stlsq {t:g} alpha {a:g}": lambda t=t, a=a: ps.STLSQ(threshold=t, alpha=a)
+             for t in THRESHOLDS for a in ((0.05, 1e-5) if t == 0.1 else (1e-5,))}
+    plain.update({f"sr3 {t:g}": lambda t=t: ps.SR3(reg_weight_lam=ps.SR3.calculate_l0_weight(t, 1.0), regularizer="l0", relax_coeff_nu=1.0)
+                  for t in (0.1, 0.2, 0.3)})
+    plain.update({f"ensemble {t:g}": lambda t=t: ps.EnsembleOptimizer(ps.STLSQ(threshold=t, alpha=1e-5), bagging=True, n_models=10)
+                  for t in (0.1, 0.2)})
+    plain["ssr inflection"] = lambda: ps.SSR(alpha=1e-9, max_iter=len(r.names), criteria="model_residual", normalize_columns=True)
+    normalized = {f"stlsq normalized {t:g}": lambda t=t: ps.STLSQ(threshold=t, alpha=1e-6, normalize_columns=True) for t in RELATIVE}
+    normalized.update({f"ensemble normalized {t:g}": lambda t=t: ps.EnsembleOptimizer(
+        ps.STLSQ(threshold=t, alpha=1e-6, normalize_columns=True), bagging=True, n_models=20) for t in (0.05, 0.1, 0.3)})
+    normalized.update({f"ssr kappa {k:g}": lambda k=k: ps.SSR(
+        alpha=1e-9, max_iter=len(r.names), criteria="model_residual", normalize_columns=True, kappa=k) for k in PENALTIES})
     out = {}
-    settings = {f"stlsq {t:g} alpha {a:g}": lambda t=t, a=a: ps.STLSQ(threshold=t, alpha=a)
-                for t in THRESHOLDS for a in ((0.05, 1e-5) if t == 0.1 else (1e-5,))}
-    settings.update({f"sr3 {t:g}": lambda t=t: ps.SR3(reg_weight_lam=ps.SR3.calculate_l0_weight(t, 1.0), regularizer="l0", relax_coeff_nu=1.0)
-                     for t in (0.1, 0.2, 0.3)})
-    settings.update({f"ensemble {t:g}": lambda t=t: ps.EnsembleOptimizer(ps.STLSQ(threshold=t, alpha=1e-5), bagging=True, n_models=10)
-                     for t in (0.1, 0.2)})
-    settings["ssr inflection"] = lambda: ps.SSR(alpha=1e-9, max_iter=len(r.names), criteria="model_residual", normalize_columns=True)
-    for name, make in settings.items():
-        np.random.seed(SEED)
-        out[name] = _coefficients(make, r.theta, r.target)
-    return {k: v for k, v in out.items() if v is not None}
+    for settings, scale in ((plain, 1.0), (normalized, size)):
+        for name, make in settings.items():
+            if only is not None and name != only:
+                continue
+            np.random.seed(SEED)
+            found = _coefficients(make, r.theta, r.target / scale)
+            if found is not None:
+                out[name] = found * scale
+    return out
 
 
 def _coefficients(make: Callable[[], Any], theta: Any, target: Any) -> Optional[Any]:
@@ -229,9 +263,12 @@ def _coefficients(make: Callable[[], Any], theta: Any, target: Any) -> Optional[
         return None
 
 
-def path_fits(r: Regression) -> Dict[str, List[Any]]:
+def path_fits(r: Regression, only: Optional[str] = None) -> Dict[str, List[Any]]:
     """Per proposer, the coefficient vectors of its supports, refitted by least squares (the tool's `unbias` step)."""
     import pysindy as ps
+
+    if only is not None and only not in PROPOSERS:
+        return {}
 
     size = float(np.linalg.norm(r.target))
     scaled = r.target / size if size > 0.0 else r.target
@@ -250,9 +287,27 @@ def path_fits(r: Regression) -> Dict[str, List[Any]]:
         proposals[name] = [np.asarray(h)[0] for h in opt.history_] if found is not None else []
     proposals["pooled"] = [v for vectors in proposals.values() for v in vectors]
     out = {}
+    assert tuple(proposals) == PROPOSERS
     for name, vectors in proposals.items():
         supports = sorted({tuple(np.flatnonzero(np.abs(v) > 1e-14)) for v in vectors if v is not None} - {()})
         out[name] = [_least_squares(r, s) for s in supports]
+    return out
+
+
+def nested_fits(r: Regression, only: Optional[str] = None) -> Dict[str, List[Any]]:
+    """Proposals from the whole library and from its polynomials alone, the default library of the tool.
+
+    Over a short range cos q is close to 1 - q^2/2 + q^4/24, so a greedy optimizer that took it never proposes q^2 + q^4.
+    """
+    inside = [i for i, name in enumerate(r.names) if name in POLYNOMIAL]
+    out = path_fits(r, only)
+    for name, vectors in path_fits(Regression([r.names[i] for i in inside], r.theta[:, inside], r.target), only).items():
+        known = {tuple(np.flatnonzero(v)) for v in out[name]}
+        for v in vectors:
+            full = np.zeros(len(r.names))
+            full[inside] = v
+            if tuple(np.flatnonzero(full)) not in known:
+                out[name].append(full)
     return out
 
 
@@ -321,15 +376,17 @@ def trajectory_regression(points: Any, form: str, general: bool = False) -> Regr
         library: Any = ps.PolynomialLibrary(degree=3) + waves
     else:
         library = ps.CustomLibrary([FORCE[n][0] for n in names], [lambda s, n=n: n for n in names])
-    if form.startswith(("weak", "resampled")):
-        if form.startswith("resampled"):
-            from scipy.interpolate import CubicSpline
+    if form.startswith(("weak", "resampled", "denoised")):
+        weak_on_points = form.startswith("weak")
+        if not weak_on_points:
+            from scipy.interpolate import CubicSpline, make_smoothing_spline
 
             fine = np.linspace(t[0], t[-1], RESAMPLING * (len(t) - 1) + 1)
-            t, z = fine, CubicSpline(t, z)(fine)
+            spline = CubicSpline(t, z) if form.startswith("resampled") else make_smoothing_spline(t, z)
+            t, z = fine, spline(fine)
         np.random.seed(SEED)
-        width = float(form.lstrip("weakrsmpld")) * (t[-1] - t[0])
-        weak = ps.WeakPDELibrary(library, spatiotemporal_grid=t, K=300 if form.startswith("resampled") else 100, H_xt=width, p=6)
+        width = float(form.lstrip("abcdefghijklmnopqrstuvwxyz")) * (t[-1] - t[0])
+        weak = ps.WeakPDELibrary(library, spatiotemporal_grid=t, K=100 if weak_on_points else 300, H_xt=width, p=6)
         x = z if general else z[:, :1]
         theta = np.asarray(weak.fit(x).transform(x))
         target = np.asarray(weak.convert_u_dot_integral(z))[:, 1]
@@ -365,10 +422,63 @@ def trajectory_law(r: Regression, form: str, coefficients: Any) -> Optional[Law]
     return Law(None, tuple(FORCE[r.names[i]][1] for i in kept), tuple(float(coefficients[i]) * factor[i] for i in kept), _misfit(r, coefficients), len(kept))
 
 
+@lru_cache(maxsize=4096)
+def _slope(term: Expr) -> Callable[[Any], Any]:
+    return compile_scalar(diff_expr(term, "q"))
+
+
+def prediction_misfits(points: Any, law: Law) -> List[float]:
+    """Per horizon, the unexplained fraction of the variance of q and p when the law predicts them from every measured point.
+
+    Ranking the proposals of SINDy by the error of integrated trajectories is the procedure of Mangan, Kutz, Brunton and Proctor,
+    "Model selection for dynamical systems via sparse regression and information criteria", Proc. R. Soc. A 473, 2017.
+    """
+    z = points[:, 1:]
+    n, h = len(z), float(points[-1, 0] - points[0, 0]) / (len(z) - 1) / SUBSTEPS
+    errors: List[Any] = []
+    try:
+        slopes = [_slope(term) for term in law.terms]
+        with np.errstate(all="ignore"):
+
+            def force(q: Any) -> Any:
+                return -sum(c * f(q) for c, f in zip(law.coefficients, slopes))
+
+            q, p = z[:, 0].copy(), z[:, 1].copy()
+            for step in range(1, max(HORIZONS) + 1):
+                for _ in range(SUBSTEPS):  # the classical Runge-Kutta step
+                    a1 = force(q)
+                    a2 = force(q + h / 2 * p)
+                    a3 = force(q + h / 2 * p + h * h / 4 * a1)
+                    a4 = force(q + h * p + h * h / 2 * a2)
+                    q, p = q + h * p + h * h / 6 * (a1 + a2 + a3), p + h / 6 * (a1 + 2 * a2 + 2 * a3 + a4)
+                errors.append((np.stack([q, p], 1)[: n - step] - z[step:]) ** 2)
+    except (ValueError, OverflowError, ZeroDivisionError):
+        return [UNPREDICTABLE] * len(HORIZONS)
+    out = []
+    for horizon in HORIZONS:
+        misfit = float((np.concatenate(errors[:horizon]).mean(0) / z.var(0)).mean())
+        out.append(min(misfit, UNPREDICTABLE) if math.isfinite(misfit) else UNPREDICTABLE)
+    return out
+
+
+def with_predictions(points: Any, paths: Dict[str, Tuple[int, List[Law]]]) -> Dict[str, Tuple[int, List[Law]]]:
+    """Every pool again with the misfit of the prediction, from 2 x 64 numbers, in the place of that of the regression."""
+    known: Dict[Law, List[float]] = {}
+    out = dict(paths)
+    for name, (_, laws) in paths.items():
+        for law in laws:
+            if law not in known:
+                known[law] = prediction_misfits(points, law)
+        for i, horizon in enumerate(HORIZONS):
+            out[f"{name} | prediction {horizon}"] = (2 * len(points), [law._replace(misfit=known[law][i]) for law in laws])
+    return out
+
+
 def pysindy_answers(rec: Dict[str, Any], only: Optional[str] = None) -> Tuple[Dict[str, Optional[Law]], Dict[str, Tuple[int, List[Law]]]]:
-    """({fixed setting: law}, {path setting: (rows of the regression, proposed laws)}); `only` computes one setting."""
+    """({fixed setting: law}, {path setting: (rows of the regression, proposed laws)}); `only` leaves out what it does not need."""
     fixed: Dict[str, Optional[Law]] = {}
     paths: Dict[str, Tuple[int, List[Law]]] = {}
+    wanted = None if only is None else only.split(" | ")[2]
     if record_kind(rec) == "field":
         field = reconstruct_field(rec)
         for weak in FIELD_WEAK:
@@ -380,28 +490,32 @@ def pysindy_answers(rec: Dict[str, Any], only: Optional[str] = None) -> Tuple[Di
                 key = f"{head} | {library} | "
                 if only is not None and not only.startswith(key):
                     continue
-                first, second = (fixed_fits(regressions[(library, lead)]) for lead in LEADS)
+                first, second = (fixed_fits(regressions[(library, lead)], wanted) for lead in LEADS)
                 for name in {**first, **second}:
                     laws = [field_law(regressions[(library, lead)], lead, fits[name]) if name in fits else None for lead, fits in zip(LEADS, (first, second))]
                     fixed[key + name] = _order_in_time(*laws)
-                pools = [path_fits(regressions[(library, lead)]) for lead in LEADS]
+                pools = [path_fits(regressions[(library, lead)], wanted) for lead in LEADS]
                 for name in pools[0]:
                     found = [field_law(regressions[(library, lead)], lead, c) for lead, pool in zip(LEADS, pools) for c in pool[name]]
                     paths[key + name] = (weak[0], [law for law in found if law is not None])
         return fixed, paths
     points = np.asarray(rec["points"], dtype=float)
     for form in TRAJECTORY_FORMS:
-        for library in ("q", "general"):
+        for library in ("q", "nested", "general"):
             key = f"{form} | {library} | "
-            if (only is not None and not only.startswith(key)) or (library == "general" and form.startswith("energy")):
+            if (only is not None and not only.startswith(key)) or (library == "general" and form not in GENERAL_FORMS):
                 continue
             r = trajectory_regression(points, form, library == "general")
-            for name, c in fixed_fits(r).items():
+            for name, c in fixed_fits(r, wanted).items() if library != "nested" else ():
                 fixed[key + name] = trajectory_law(r, form, c)
-            for name, pool in path_fits(r).items():
+            if library == "nested":
+                pools = nested_fits(r, wanted)
+            else:
+                pools = path_fits(r, wanted)
+            for name, pool in pools.items():
                 laws = [trajectory_law(r, form, c) for c in pool]
                 paths[key + name] = (len(r.target), [law for law in laws if law is not None])
-    return fixed, paths
+    return fixed, with_predictions(points, paths)
 
 
 def _order_in_time(first: Optional[Law], second: Optional[Law]) -> Optional[Law]:
@@ -552,6 +666,8 @@ def operon_answers(rec: Dict[str, Any], fronts: Dict[str, List[Dict[str, Any]]])
             keys = [f"{budget} | {m}" for m in members]
             if all(k in fronts for k in keys):
                 paths[f"{budget} | {pool} | front"] = (len(rec["points"]), [law for k in keys for law in laws[k] if law is not None])
+    if record_kind(rec) == "trajectory":
+        paths = with_predictions(np.asarray(rec["points"], dtype=float), paths)
     return fixed, paths
 
 
@@ -584,20 +700,35 @@ def encode(law: Optional[Law], rec: Dict[str, Any], tok: CartesianMathTokenizer)
 
 
 class Judge:
-    """`recovered` of the answers to one record, computed once per answer that can differ."""
+    """`recovered` of the answers to one record, computed once per answer that can differ.
+
+    For functions and derivatives it is `recovered_up_to_phase`, the main mark there.
+    """
 
     def __init__(self, rec: Dict[str, Any], tok: CartesianMathTokenizer) -> None:
         self.rec, self.tok, self.kind = rec, tok, record_kind(rec)
         self.field = reconstruct_field(rec) if self.kind == "field" else None
+        self.gold = ""
         self.gold = self._skeleton(rec["token_ids"])
         self.structures: Dict[str, int] = {}
         self.recovered: List[bool] = []
+        self.known: Dict[Any, int] = {}
 
     def _skeleton(self, ids: Sequence[int]) -> str:
-        return canonical_form(parse_prefix_ids(ids, self.tok), is_equation_record(self.rec), up_to_constant=self.kind == "trajectory").skeleton
+        expr = parse_prefix_ids(ids, self.tok)
+        found = canonical_form(expr, is_equation_record(self.rec), up_to_constant=self.kind == "trajectory").skeleton
+        if self.gold and found != self.gold and self.kind in ("function", "derivative") and same_up_to_phase(expr.to_infix(), self.rec["expression_infix"]):
+            return self.gold
+        return found
 
     def __call__(self, law: Optional[Law]) -> int:
         """Index of the structure in `structures`."""
+        written = None if law is None else law[:3]
+        if written not in self.known:
+            self.known[written] = self._index(law)
+        return self.known[written]
+
+    def _index(self, law: Optional[Law]) -> int:
         ids = encode(law, self.rec, self.tok)
         skeleton = self._skeleton(ids) if ids else ""
         # The refit of a field depends on the structure only. That of a potential keeps the frequency in cos(w q), and that of a
@@ -605,8 +736,12 @@ class Judge:
         key = skeleton if self.kind == "field" or skeleton != self.gold else f"{skeleton} {ids}"
         if key not in self.structures:
             self.structures[key] = len(self.recovered)
-            self.recovered.append(skeleton == self.gold and bool(score_prediction(self.rec, ids, self.tok, self.field)["recovered"]))
+            self.recovered.append(skeleton == self.gold and self._recovers(ids))
         return self.structures[key]
+
+    def _recovers(self, ids: Sequence[int]) -> bool:
+        row = score_answer(self.rec, ids, self.tok, self.field)
+        return bool(row.get("recovered_up_to_phase", row["recovered"]))
 
 
 def marks(rec: Dict[str, Any], fixed: Dict[str, Optional[Law]], paths: Dict[str, Tuple[int, List[Law]]], tok: CartesianMathTokenizer) -> Dict[str, Any]:
@@ -656,7 +791,8 @@ def tune(rows: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
     incomplete = INCOMPLETE.get(rows[0]["kind"], ()) if rows else ()
     eligible = [g for g in grid if g["setting"].split(" | ")[1:2] not in [[name] for name in incomplete]]
     best_fixed = next((g for g in eligible if g["kappa"] is None), None)
-    return {"records": len(rows), "chosen": eligible[0], "best_fixed": best_fixed, "grid": grid}
+    energy = next((g for g in eligible if g["setting"].startswith("energy")), None)
+    return {"records": len(rows), "chosen": eligible[0], "best_fixed": best_fixed, "energy": energy, "grid": grid}
 
 
 # ---------------------------------------------------------------------------
@@ -693,7 +829,10 @@ def resume(worker: Callable[[Dict[str, Any]], Dict[str, Any]], records: Sequence
 
 
 def _run_pysindy(rec: Dict[str, Any]) -> Dict[str, Any]:
-    return marks(rec, *pysindy_answers(rec), _WORK[0])
+    import sklearn
+
+    with sklearn.config_context(assume_finite=True, skip_parameter_validation=True):  # saves time and changes no number
+        return marks(rec, *pysindy_answers(rec), _WORK[0])
 
 
 def _run_operon(rec: Dict[str, Any]) -> Dict[str, Any]:
@@ -712,6 +851,7 @@ def _judge_fronts(job: Tuple[Dict[str, Any], Dict[str, Any]]) -> Dict[str, Any]:
 CODE = ("external_baselines.py", "external_laws.py")
 METHODS = {
     "pysindy": ("pysindy", "chosen"), "pysindy_own_rule": ("pysindy", "own_rule"),
+    "pysindy_energy": ("pysindy", "energy"),
     "operon": ("operon", "chosen"), "operon_own_rule": ("operon", "own_rule"),
 }
 
@@ -735,6 +875,7 @@ PLAN: Dict[str, Any] = {
     "methods": {
         "pysindy": "setting of the grid with the most recoveries on the validation records, one per kind of record",
         "pysindy_own_rule": "the same among settings that use the selection rule of the tool only (`fixed`)",
+        "pysindy_energy": "the same among settings that fit p^2/2 = E - V(q), the relation that the internal methods and Operon use; trajectories only",
         "operon": "as pysindy", "operon_own_rule": "as pysindy_own_rule: description length, BIC or AIC of Operon on one Pareto front",
     },
     "knowledge": {
@@ -742,6 +883,9 @@ PLAN: Dict[str, Any] = {
                            "u_t for equations of second order in time; no constant term",
         "pysindy, trajectories": "kinetic energy p^2/2; force depends on q only (not in `general`); potential terms q, q^2, q^3, q^4, cos q, sin q, 1/q, 1/q^2 "
                                  "with unit frequency, the last two only if q keeps its sign",
+        "both, trajectories": "settings `prediction` rank the laws by integrating q' = p, p' = -V'(q) from the measured points and so use the times "
+                              "of the points; the registered internal methods do not, list_trajectory, list_trajectory_prior and "
+                              "terms_trajectory_prior do",
         "operon, trajectories": "p^2/2 = E - V(q); operators + - * / square sin cos; the runs `columns` get cos q, sin q and, "
                                 "if q keeps its sign, 1/q as inputs",
         "operon, functions": "operators + - * / square sin cos exp log sqrt abs; derivative records: the function is fitted and differentiated",
@@ -750,8 +894,9 @@ PLAN: Dict[str, Any] = {
                                     "(fields) or 2 (potentials) terms; the tools have no such limit",
     },
     "notation": "a cos(b x + c) is a sine with another phase; the translation writes the sine, the corpus either, so about half of the derivative "
-                "records of the family trig_diff cannot count as recovered for Operon. law_agrees does not depend on the notation and is the mark "
-                "to read for functions and derivatives",
+                "records of the family trig_diff cannot count as recovered for Operon. recovered_up_to_phase takes the two as one structure. It is "
+                "computed for every method alike, for the network from its stored rows, and is the main mark for functions and derivatives; "
+                "recovered is reported beside it",
     "translation": "external_laws.py: identities, phases within 1e-3 of a multiple of pi/2, and terms below 1e-4 standard deviations of the target left out; "
                    "then the common encoding and refit of scoring.py, except that a function or derivative of more than 120 tokens, longer than "
                    "any target, is scored without a refit. raw, coefficient_error_raw and r2_raw keep the constants of the tool",
@@ -774,7 +919,7 @@ PLAN: Dict[str, Any] = {
     "sample": "all fields and trajectories; of functions and derivatives the first 100 per tier and type in the order of the target hash, fixed here, "
               "because genetic programming on all 1,000 would take more than the 90 minutes set as the limit",
     "statistics": "counts with 95 % Wilson intervals, by tier, system and noise level; exact two-sided McNemar test on the discordant pairs of common "
-                  "records, not adjusted for the number of comparisons; marks recovered, law_agrees (r2_refined >= 0.999), the same with the constants "
+                  "records, not adjusted for the number of comparisons; marks recovered, recovered_up_to_phase, law_agrees (r2_refined >= 0.999), the same with the constants "
                   "of the tool, exact; every answer that is missing or cannot be translated is a failure",
     "tuning": "validation records of reranking.tune, 60 per type; most recoveries among the settings whose library has every term of the "
               "training tier and of the internal library (not eligible, but in the grid: the runs `polynomial` and `waves` of Operon alone, "
@@ -886,6 +1031,7 @@ def build_tuning(rows: Dict[str, Sequence[Dict[str, Any]]]) -> Dict[str, Any]:
                 "records": t["records"], "right_structure_in_some_answer": sum(any(r["recovered"]) for r in mine),
                 "chosen": {**t["chosen"], **_tables(mine, t["chosen"])},
                 "own_rule": {**t["best_fixed"], **_tables(mine, t["best_fixed"])},
+                **({"energy": {**t["energy"], **_tables(mine, t["energy"])}} if t["energy"] else {}),
                 "kappas": {f"{g['kappa']:g}": g["recovered"] for g in t["grid"] if g["setting"] == t["chosen"]["setting"] and g["kappa"] is not None},
                 "grid": [[g["setting"], g["kappa"], g["recovered"]] for g in best.values()],
             }
@@ -905,7 +1051,7 @@ def load_protocol(path: Path) -> Dict[str, Any]:
 def answer(rec: Dict[str, Any], tool: str, setting: str, kappa: Optional[float], known: Optional[Dict[str, Any]] = None) -> Optional[Law]:
     """The law of one tool with one setting. `known` keeps the work for other settings on the same record."""
     known = {} if known is None else known
-    head = " | ".join(setting.split(" | ")[:2])
+    head = " | ".join(setting.split(" | ")[:3 if tool == "pysindy" else 2])
     if f"{tool} {head}" not in known:
         if tool == "pysindy":
             known[f"{tool} {head}"] = pysindy_answers(rec, setting)
@@ -928,12 +1074,26 @@ def score_answer(rec: Dict[str, Any], ids: Sequence[int], tok: CartesianMathToke
     Expanding an overfitted model can give hundreds of constants, whose nonlinear refit would not end in useful time. Such an
     answer cannot be the true structure. It is scored with the constants of the tool, so it can still agree with the law.
     """
-    if record_kind(rec) not in ("function", "derivative") or len(ids) <= MAX_TOKEN_LEN:
+    if record_kind(rec) not in ("function", "derivative"):
         return {**score_prediction(rec, ids, tok, field), "refitted": bool(ids)}
+    if len(ids) <= MAX_TOKEN_LEN:
+        row = score_prediction(rec, ids, tok)
+        return {**row, "refitted": bool(ids), "recovered_up_to_phase": recovered_up_to_phase({**row, "truth": rec["expression_infix"]})}
     valid = verify_grammar_sequence(list(ids), tok)
     pred = parse_prefix_ids(ids, tok) if valid else None
     r2 = law_r2(rec, pred, parse_prefix_ids(rec["token_ids"], tok)) if pred is not None else -math.inf
-    return {**score_prediction(rec, [], tok), "valid": valid, "r2_raw": r2, "r2_refined": r2, "refitted": False}
+    return {**score_prediction(rec, [], tok), "valid": valid, "r2_raw": r2, "r2_refined": r2, "refitted": False, "recovered_up_to_phase": False}
+
+
+def recovered_up_to_phase(row: Dict[str, Any]) -> bool:
+    """`recovered` of a function or derivative with a cos(b x + c) and a sin(b x + c) taken as one structure.
+
+    Reads a row as stored, so it applies to the answers of the network in heldout_rows.jsonl as well.
+    """
+    if row["recovered"] or not row["valid"]:
+        return bool(row["recovered"])
+    r2 = row["r2_refined"]
+    return isinstance(r2, float) and r2 >= R2_THRESHOLD and same_up_to_phase(row["predicted"], row["truth"])
 
 
 def _score(rec: Dict[str, Any]) -> Dict[str, Any]:
@@ -947,7 +1107,9 @@ def _score(rec: Dict[str, Any]) -> Dict[str, Any]:
     for method, (tool, which) in METHODS.items():
         if kind not in KINDS[tool]:
             continue
-        choice = protocol["settings"][tool][kind][which]
+        choice = protocol["settings"][tool][kind].get(which)
+        if choice is None:
+            continue
         law = answer(rec, tool, choice["setting"], choice["kappa"], known)
         row = score_answer(rec, encode(law, rec, tok), tok, field)
         row.update(id=rec["id"], sample_type=rec["sample_type"], noise_level=rec.get("noise_level"), truth=rec["expression_infix"],

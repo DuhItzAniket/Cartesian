@@ -6,6 +6,7 @@ import random
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
@@ -26,7 +27,16 @@ from cartesian_ai.data_factory import (  # noqa: E402
     parse_prefix_ids,
     simplify,
 )
-from cartesian_ai.external_laws import Node, Untranslatable, count_constants, normal_form, sum_expr, without_negligible  # noqa: E402
+from cartesian_ai.external_laws import (  # noqa: E402
+    Node,
+    Untranslatable,
+    count_constants,
+    infix_node,
+    normal_form,
+    same_up_to_phase,
+    sum_expr,
+    without_negligible,
+)
 from cartesian_ai.identification import equation_structure, evaluate_scalar, split_potential  # noqa: E402
 from cartesian_ai.physics_data import generate_physics_sample  # noqa: E402
 from cartesian_ai.scoring import record_kind, score_prediction  # noqa: E402
@@ -133,6 +143,34 @@ class TranslationTests(unittest.TestCase):
             self.assertAlmostEqual(self.value(node, x), exact, places=3, msg=name)
         self.assertEqual(self.skeleton(cases["exp"][0]), "C*exp(C*q)")
         self.assertEqual(self.skeleton(cases["absolute value"][0]), "C*q^2")
+
+    def test_exponentials_leave_roots_logarithms_and_absolute_values(self):
+        x = 1.3
+        for text, skeleton in (("sqrt(exp((-2 * (x)^2)))", "C*exp(C*x^2)"), ("ln((5 * exp((2 * x))))", "C*x+C"), ("abs((-2 * exp(x)))", "C*exp(C*x)"),
+                               ("sqrt((3 * (exp(x) * (x)^2)))", None), ("ln((exp(x) * (x)^2))", None), ("sqrt((exp(x) + 1))", None)):
+            e = sum_expr(normal_form(infix_node(text), "x"))
+            exact = eval(text.replace("^", "**"), {"exp": math.exp, "ln": math.log, "sqrt": math.sqrt, "abs": abs, "x": x})
+            self.assertAlmostEqual(evaluate_scalar(e, {"x": x}), exact, delta=2e-3 * abs(exact), msg=text)
+            if skeleton is not None:
+                self.assertEqual(canonical_form(e).skeleton, skeleton, text)
+
+    def test_written_functions_are_read_back(self):
+        rng = random.Random(5)
+        for _ in range(200):
+            e = _sample_explicit_1d_expr(rng, TOK)[0]
+            back = sum_expr(normal_form(infix_node(e.to_infix()), "x"))
+            for x in (-2.1, 0.4, 1.9):
+                self.assertAlmostEqual(e.eval_scalar(x), back.eval_scalar(x), delta=2e-2, msg=e.to_infix())
+        for text in ("(x", "(x ^ 0.5)", "tanh(x)", "y"):
+            with self.assertRaises(Untranslatable):
+                normal_form(infix_node(text), "x")
+
+    def test_one_structure_up_to_the_phase(self):
+        cosine = "(-5.085 * cos(((2.26 * x) + 1)))"
+        self.assertTrue(same_up_to_phase(cosine, "(5.09 * sin(((2.26 * x) + -0.5708)))"))
+        self.assertTrue(same_up_to_phase(cosine, "(3 * sin(((1.1 * x) + 0.2)))"))  # a structure, whatever the constants
+        for other in ("(5.09 * sin((2.26 * x)))", "((5.09 * sin(((2.26 * x) + 1))) + x)", "x", "tanh(x)"):
+            self.assertFalse(same_up_to_phase(cosine, other), other)
 
     def test_no_answer_instead_of_a_wrong_one(self):
         with self.assertRaises(Untranslatable):
@@ -248,6 +286,19 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual((short["recovered"], short["refitted"]), (True, True))
         self.assertFalse(eb.score_answer(rec, [], TOK)["recovered"])
 
+    def test_recovered_up_to_phase(self):
+        row = {"recovered": False, "valid": True, "r2_refined": 1.0, "predicted": "(2 * sin(((1.5 * x) + -0.5708)))", "truth": "(-2 * cos(((1.5 * x) + 1)))"}
+        self.assertTrue(eb.recovered_up_to_phase(row))
+        for change in ({"r2_refined": 0.99}, {"r2_refined": "-inf"}, {"r2_refined": None}, {"valid": False}, {"truth": "(-2 * cos((1.5 * x)))"}):
+            self.assertFalse(eb.recovered_up_to_phase({**row, **change}), change)
+        self.assertTrue(eb.recovered_up_to_phase({"recovered": True, "valid": True}))
+
+    def test_the_energy_relation_has_its_own_choice(self):
+        rows = [{"id": "r", "sample_type": "t", "kind": "trajectory", "noise_level": 0.0, "recovered": [True, False], "fixed": {},
+                 "paths": {"weak0.2 | q | frols": [64, [[0.1, 1, 0]]], "energy | q | frols": [64, [[0.1, 1, 1]]]}}]
+        found = eb.tune(rows)
+        self.assertEqual((found["chosen"]["setting"], found["energy"]["setting"]), ("weak0.2 | q | frols", "energy | q | frols"))
+
     def test_judge_marks_the_true_structure_only(self):
         rec = generate_physics_sample(0, random.Random("judge"), TOK, "duffing", 0.0)
         coefs, basis = split_potential(parse_prefix_ids(rec["token_ids"], TOK))
@@ -284,6 +335,23 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual({eb.FIELD_TERMS[n] for n in eb.MATCHED}, set(FIELD_LIBRARY))
         self.assertEqual({t for _, t, _ in eb.FORCE.values()}, set(POTENTIAL_LIBRARY))
 
+    def test_prediction_prefers_the_true_law(self):
+        for system in ("duffing", "pendulum", "kepler_radial"):
+            rec = generate_physics_sample(0, random.Random(f"external:{system}"), TOK, system, 0.0)
+            coefs, basis = split_potential(parse_prefix_ids(rec["token_ids"], TOK))
+            points = np.asarray(rec["points"], dtype=float)
+            true = eb.Law(None, tuple(basis), tuple(coefs), 0.0, len(basis))
+            wrong = true._replace(coefficients=tuple(1.1 * c for c in coefs))
+            near, far = eb.prediction_misfits(points, true), eb.prediction_misfits(points, wrong)
+            self.assertLess(max(near), 1e-6, system)
+            self.assertTrue(all(b > 100 * a for a, b in zip(near, far)), (system, near, far))
+            paths = eb.with_predictions(points, {"p": (64, [wrong, true])})
+            self.assertEqual(paths["p"], (64, [wrong, true]))
+            rows, laws = paths["p | prediction 4"]
+            self.assertEqual((rows, eb.choose_law(rows, laws, 1.0).coefficients), (128, true.coefficients))
+        away = eb.Law(None, (Binary("/", Const(1.0), Var("q")),), (1e9,), 0.0, 1)
+        self.assertEqual(eb.prediction_misfits(points, away), [eb.UNPREDICTABLE] * 3)
+
     def test_noise_estimate(self):
         rec = generate_physics_sample(0, random.Random("noise"), TOK, "harmonic", 0.0)
         noisy = generate_physics_sample(0, random.Random("noise"), TOK, "harmonic", 0.03)
@@ -318,6 +386,27 @@ class PySINDyTests(unittest.TestCase):
                 found = dict(zip(law.terms, law.coefficients))
                 for t, c in zip(basis, coefs):
                     self.assertAlmostEqual(found[t] / c, 1.0, delta=delta, msg=f"{form} {system}")
+
+    def test_one_setting_alone_gives_what_the_whole_grid_gives(self):
+        rec = generate_physics_sample(0, random.Random("external:alone"), TOK, "double_well", 0.01)
+        settings = (("energy | nested | pooled | prediction 4", 3.0), ("resampled0.04 | q | frols", 8.0), ("energy | q | ssr kappa 1e-06", None),
+                    ("difference2 | q | stlsq normalized 0.1", None))
+        with unittest.mock.patch.object(eb, "TRAJECTORY_FORMS", ("energy", "difference2", "resampled0.04")):
+            fixed, paths = eb.pysindy_answers(rec)
+        for setting, kappa in settings:
+            whole = fixed[setting] if kappa is None else eb.choose_law(*paths[setting], kappa)
+            self.assertIsNotNone(whole, setting)
+            self.assertEqual(eb.answer(rec, "pysindy", setting, kappa), whole, setting)
+
+    def test_nested_proposals_contain_the_polynomial_potential(self):
+        found = 0
+        for i in range(6):
+            rec = generate_physics_sample(i, random.Random(f"external:nested:{i}"), TOK, "duffing", 0.01)
+            true = set(split_potential(parse_prefix_ids(rec["token_ids"], TOK))[1])
+            _, laws = eb.pysindy_answers(rec, "energy | nested | frols")[1]["energy | nested | frols"]
+            self.assertEqual(len(laws), len({law.terms for law in laws}))
+            found += any(set(law.terms) == true for law in laws)
+        self.assertGreaterEqual(found, 5)
 
     def test_regression_is_that_of_the_sindy_class(self):
         import pysindy as ps
