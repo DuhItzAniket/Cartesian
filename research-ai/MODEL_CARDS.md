@@ -9,6 +9,7 @@ One card per checkpoint. Methods and terms are explained in [METHODS.md, section
 - **Intended use.** Research on symbolic regression with synthetic data, and as input to constant refinement. **Not intended** for conclusions about measured data, or for any use where a wrong law matters: the model always returns a well-formed expression, whether or not it is right, and it gives no calibrated confidence.
 - **Syntactic validity of 100%** is a property of the grammar mask during decoding. An untrained network has it too.
 - **Precision of constants.** The network itself predicts constants coarsely (median error <!--claim cpu_model.unseen_constants.model.constant_error-->17%<!--/claim--> for the CPU reference model in the ledger). Accurate constants in any report come from least squares after decoding.
+- **Search in the C++ runtime.** Since 28 December 2026 the runtime has the structure beam (`structure_beam`) beside the token beam (`beam_decode`). No result in these cards was made with it, and the registered run's card below describes the state before. The selection still needs Python, which computes the misfit.
 - **License.** That of the repository (MIT).
 - **Training data.** Synthetic, see `DATASHEETS.md`.
 
@@ -161,7 +162,7 @@ Known limits:
 - **Its constants are not exact.** Before refitting, <!--claim v3.known.model_selected.noise_0_01.exact-->0 of 600<!--/claim--> physics records at 1% noise are exact, and <!--claim v3.known.model_selected.physics.exact-->2 of 2,440<!--/claim--> over all noise levels, records without noise included. The registered closed list with fitted constants is exact for <!--claim v3.known.training_structures_ic.physics.exact-->253<!--/claim-->. The gate of the roadmap asks for exact laws and is not met.
 - **Interpolation.** No scored target occurs in training, but for heat, wave, pendulum and harmonic oscillator nearly every test record has a training neighbour whose constants agree to three digits.
 - **One training run.** The spread between seeds is unknown. The best validation loss is that of the last step, so the training may have been too short.
-- `model_selected` and `model_recombined` exist in Python only. The C++ runtime has the structure beam, but not the misfit that the selection needs. `train.py` uses the token beam.
+- `model_selected` and `model_recombined` exist in Python only. The C++ runtime and `train.py` use the token beam.
 
 ## Inductive prover: `InductionNet`
 
