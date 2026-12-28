@@ -134,7 +134,7 @@ jobs:
 
       - name: Collect the packages
         run: |
-          image=$(find target/release/bundle/appimage -name "*.AppImage")
+          image=$(find target/release/bundle/appimage -maxdepth 1 -name "*.AppImage")
           list="$RUNNER_TEMP/$(basename "$image")-libraries.txt"
           ./scripts/appimage-libraries.sh "$image" > "$list"
           ./scripts/collect.sh output/files target/release/bundle/deb/*.deb "$image" "$list"
