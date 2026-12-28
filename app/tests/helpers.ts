@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { packRequest, unpackAnswer } from "../src/engine/packed.ts";
+import { plotCall } from "../src/engine/packed.ts";
 import type { PlotRequest, PlotResult } from "../src/engine/types.ts";
 import { WasmModule } from "../src/engine/wasm-module.ts";
 
@@ -16,8 +16,9 @@ export function ask(equation: string, more: Partial<PlotRequest> = {}): PlotRequ
 
 /** Plots in this process, without a worker. */
 export function plotDirectly(module: WasmModule, request: PlotRequest): PlotResult {
-  const { answer, milliseconds } = module.run(packRequest(request));
-  return unpackAnswer(answer, request, {
+  const call = plotCall(request);
+  const { answer, milliseconds } = module.run(call.request);
+  return call.unpack(answer, {
     engineVersion: module.version,
     place: "test",
     engineMilliseconds: milliseconds,

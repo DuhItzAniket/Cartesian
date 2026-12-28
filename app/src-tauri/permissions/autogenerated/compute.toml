@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-compute"
+description = "Enables the compute command without any pre-configured scope."
+commands.allow = ["compute"]
+
+[[permission]]
+identifier = "deny-compute"
+description = "Denies the compute command without any pre-configured scope."
+commands.deny = ["compute"]

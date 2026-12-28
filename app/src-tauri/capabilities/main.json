@@ -1,7 +1,16 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "The page may ask for a plot and withdraw the request. It has no other permission: no files, no network, no window control.",
-  "windows": ["main"],
-  "permissions": ["allow-plot", "allow-cancel"]
+  "description": "The page may ask the engine and withdraw a request, hand over content for the save dialog of the system, receive the text of a file that the user chose, and change the picture of the window. It has no access to paths, folders or the network.",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "allow-compute",
+    "allow-cancel",
+    "allow-save-file",
+    "allow-open-file",
+    "allow-new-file",
+    "allow-set-logo"
+  ]
 }

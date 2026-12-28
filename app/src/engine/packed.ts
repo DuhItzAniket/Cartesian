@@ -1,62 +1,161 @@
-import { errorKinds, PlotError, type PlotRequest, type PlotResult, type ErrorKind } from "./types.ts";
+// The other side of bridge/src/packed.rs, which describes the layouts.
+import {
+  errorKinds,
+  PlotError,
+  type ErrorKind,
+  type PlotRequest,
+  type PlotResult,
+  type Problem,
+  type Reading,
+  type SignTest,
+  type Tile,
+  type TileBounds,
+} from "./types.ts";
 
-const LAYOUT = 0x4350_0001;
-const REQUEST_HEAD = 40;
-const RESULT_HEAD = 80;
+const LAYOUT = 0x4350_0002;
+const REQUEST_HEAD = 64;
+const PLOT_HEAD = 88;
+const SIGN_TEST_HEAD = 24;
 /** As in bridge/src/limits.rs, where the limit is enforced. The check here only saves the transport. */
 const MAX_EQUATION_LENGTH = 1000;
 
-/** Request for the WebAssembly module; layout in wasm/src/lib.rs. */
-export function packRequest(request: PlotRequest): Uint8Array<ArrayBuffer> {
+type Bytes = Uint8Array<ArrayBuffer>;
+export interface Run {
+  readonly engineVersion: string;
+  readonly place: string;
+  readonly engineMilliseconds: number;
+}
+
+/** A packed request and the way to read its answer. */
+export interface Call<T> {
+  readonly request: Bytes;
+  /** Reading a formula or the bounds of a tile takes no noticeable time and does not wait for plots. */
+  readonly quick: boolean;
+  unpack(answer: Bytes, run: Run): T;
+}
+
+export const readCall = (text: string): Call<Reading> => ({
+  request: pack(1, { equation: checked(text), depth: 0, view: { xMin: 0, xMax: 1, yMin: 0, yMax: 1 } }),
+  quick: true,
+  unpack: (answer) => unpackReading(answer),
+});
+
+export const plotCall = (request: PlotRequest): Call<PlotResult> => ({
+  request: pack(2, request),
+  quick: false,
+  unpack: (answer, run) => unpackPlot(answer, request, run),
+});
+
+export const tileCall = (request: PlotRequest, tile: Tile): Call<TileBounds> => ({
+  request: pack(3, request, tile),
+  quick: true,
+  unpack(answer) {
+    const data = opened(answer);
+    const [xMin, xMax, yMin, yMax, low, high] = [0, 1, 2, 3, 4, 5].map((i) => data.getFloat64(8 + 8 * i, true));
+    return { view: { xMin, xMax, yMin, yMax }, low, high };
+  },
+});
+
+export const signTestCall = (request: PlotRequest, cells: number): Call<SignTest> => ({
+  request: pack(4, { ...request, depth: cells }),
+  quick: false,
+  unpack(answer, run) {
+    const data = opened(answer);
+    const changed = data.getUint32(20, true);
+    if (answer.length !== SIGN_TEST_HEAD + 4 * changed) throw incomplete();
+    return {
+      evidence: "Preview",
+      method: "sign test at the points of a regular grid",
+      ...run,
+      settings: request,
+      cellsPerSide: data.getUint32(8, true),
+      points: data.getUint32(12, true),
+      undefinedPoints: data.getUint32(16, true),
+      changes: shorts(answer, SIGN_TEST_HEAD, 2 * changed),
+    };
+  },
+});
+
+function checked(equation: string): string {
   // Spread into characters, because the length of a string counts some of them twice.
-  if ([...request.equation].length > MAX_EQUATION_LENGTH) {
+  if (equation.length > MAX_EQUATION_LENGTH && [...equation].length > MAX_EQUATION_LENGTH) {
     throw new PlotError("too-long", `The equation is longer than ${MAX_EQUATION_LENGTH} characters.`);
   }
-  const equation = new TextEncoder().encode(request.equation);
-  const bytes = new Uint8Array(REQUEST_HEAD + equation.length);
+  return equation;
+}
+
+function pack(job: number, request: PlotRequest, tile: Tile = { level: 0, column: 0, row: 0 }): Bytes {
+  const encoder = new TextEncoder();
+  const equation = encoder.encode(checked(request.equation));
+  const parameters = Object.entries(request.parameters ?? {});
+  const names = encoder.encode(parameters.map(([name]) => `${name}\n`).join(""));
+  const start = REQUEST_HEAD + 8 * parameters.length;
+  const bytes = new Uint8Array(start + names.length + equation.length);
   const data = new DataView(bytes.buffer);
+  const flags = (request.fingerprint ? 1 : 0) | (request.method === "affine" ? 2 : 0) | (request.tiles ? 4 : 0);
+  const head = [job, request.depth, flags, parameters.length, tile.level, tile.column, tile.row, names.length];
+  head.forEach((word, i) => data.setUint32(4 * i, word, true));
   const { xMin, xMax, yMin, yMax } = request.view;
-  data.setUint32(0, request.depth, true);
-  data.setUint32(4, request.fingerprint ? 1 : 0, true);
-  [xMin, xMax, yMin, yMax].forEach((bound, i) => data.setFloat64(8 + 8 * i, bound, true));
-  bytes.set(equation, REQUEST_HEAD);
+  const numbers = [xMin, xMax, yMin, yMax, ...parameters.map(([, value]) => value)];
+  numbers.forEach((number, i) => data.setFloat64(32 + 8 * i, number, true));
+  bytes.set(names, start);
+  bytes.set(equation, start + names.length);
   return bytes;
 }
 
-/** Reads the answer of `cartesian_bridge::encode`. Throws the `PlotError` that it may contain. */
-export function unpackAnswer(
-  bytes: Uint8Array<ArrayBuffer>,
-  settings: PlotRequest,
-  run: { engineVersion: string; place: string; engineMilliseconds: number },
-): PlotResult {
+const incomplete = () => new PlotError("internal", "The answer of the engine is incomplete.");
+
+/** 16-bit numbers. Copied, because a view of them must start at an even address. */
+function shorts(bytes: Bytes, start: number, count: number): Uint16Array {
+  // Every platform on which the application runs is little-endian, like the packed answer.
+  return new Uint16Array(bytes.slice(start, start + 2 * count).buffer);
+}
+
+interface PackedProblem extends Omit<Problem, "kind"> {
+  readonly kind: number;
+}
+
+function problem(packed: PackedProblem): Problem {
+  return { ...packed, kind: (errorKinds[packed.kind] ?? "internal") as ErrorKind };
+}
+
+function unpackReading(bytes: Bytes): Reading {
+  const answer = JSON.parse(new TextDecoder().decode(bytes));
+  // A request that cannot even be unpacked is answered in the packed form.
+  return answer.ok ? answer : problem(answer);
+}
+
+/** Checks the start of an answer. Throws the error that it may contain. */
+function opened(bytes: Bytes): DataView {
   const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const word = (i: number) => data.getUint32(4 * i, true);
-  if (bytes.length < 16 || word(0) !== LAYOUT) {
+  if (bytes.length < 8 || data.getUint32(0, true) !== LAYOUT) {
     throw new PlotError("internal", "The engine and the page do not belong together.");
   }
-  if (word(1) !== 0) {
-    const kind = (errorKinds[word(1)] ?? "internal") as ErrorKind;
-    const message = new TextDecoder().decode(bytes.subarray(16, 16 + word(3)));
-    throw new PlotError(kind, message, word(2) === 0xffff_ffff ? null : word(2));
+  if (data.getUint32(4, true) !== 0) {
+    const { kind, message, position } = problem(JSON.parse(new TextDecoder().decode(bytes.subarray(8))));
+    throw new PlotError(kind, message, position);
   }
-  const markedCells = word(3);
-  if (bytes.length !== RESULT_HEAD + 4 * markedCells) {
-    throw new PlotError("internal", "The answer of the engine is incomplete.");
-  }
-  // Copied, because a view of 16-bit numbers must start at an even address. Every platform on
-  // which the application runs is little-endian, like the packed answer.
-  const cells = new Uint16Array(bytes.slice(RESULT_HEAD).buffer);
+  return data;
+}
+
+function unpackPlot(bytes: Bytes, settings: PlotRequest, run: Run): PlotResult {
+  const data = opened(bytes);
+  const word = (i: number) => data.getUint32(4 * i, true);
+  const [markedCells, tiles] = bytes.length < PLOT_HEAD ? [0, 0] : [word(3), word(4)];
+  if (bytes.length !== PLOT_HEAD + 4 * markedCells + 6 * tiles) throw incomplete();
   return {
     evidence: "Enclosed",
-    method: "ordinate::certified_plot_2d",
+    method: settings.method === "affine" ? "ordinate::certified_plot_2d_affine" : "ordinate::certified_plot_2d",
     ...run,
     settings,
-    cells,
+    cells: shorts(bytes, PLOT_HEAD, 2 * markedCells),
     markedCells,
-    excludedTiles: word(4),
+    tiles: shorts(bytes, PLOT_HEAD + 4 * markedCells, 3 * tiles),
+    excludedTiles: word(7),
     evaluations: word(5),
-    markedShare: data.getFloat64(64, true),
+    affineEvaluations: word(8),
+    markedShare: data.getFloat64(72, true),
     usesLibraryFunctions: (word(6) & 1) === 1,
-    fingerprint: settings.fingerprint ? data.getBigUint64(72, true).toString(16).padStart(16, "0") : null,
+    fingerprint: settings.fingerprint ? data.getBigUint64(80, true).toString(16).padStart(16, "0") : null,
   };
 }

@@ -1,10 +1,10 @@
-import { unpackAnswer } from "./packed.ts";
-import { PlotError, type Engine, type PlotRequest, type PlotResult } from "./types.ts";
+import { plotCall, readCall, signTestCall, tileCall, type Call } from "./packed.ts";
+import { PlotError, type Engine, type PlotRequest, type Tile } from "./types.ts";
 
 export type Invoke = (command: string, args: Record<string, unknown>) => Promise<unknown>;
 
 /**
- * The engine as compiled code of the application. The commands are in src-tauri/src/lib.rs. The
+ * The engine as compiled code of the application. The commands are in src-tauri/src/engine.rs. The
  * answer starts with the time in the engine in milliseconds as `f64` and the length of the version
  * as `u32`; the version and the packed answer follow.
  */
@@ -17,45 +17,40 @@ export class NativeEngine implements Engine {
     this.#invoke = invoke;
   }
 
-  async plot(request: PlotRequest, signal?: AbortSignal): Promise<PlotResult> {
-    signal?.throwIfAborted();
-    const id = this.#nextId++;
-    const { xMin, xMax, yMin, yMax } = request.view;
-    const answer = this.#invoke("plot", {
-      id,
-      equation: request.equation,
-      // As text, because the JSON reader of the application may change the last bit of a number.
-      bounds: [xMin, xMax, yMin, yMax].map(String),
-      depth: request.depth,
-      fingerprint: request.fingerprint ?? false,
-    });
-    const received = await (signal ? this.#unlessAborted(answer, id, signal) : answer);
-    return this.#unpack(toBytes(received), request);
-  }
+  read = async (text: string) => this.#run(readCall(text));
+  plot = async (request: PlotRequest, signal?: AbortSignal) => this.#run(plotCall(request), signal);
+  tileBounds = async (request: PlotRequest, tile: Tile) => this.#run(tileCall(request, tile));
+  signTest = async (request: PlotRequest, cells: number, signal?: AbortSignal) =>
+    this.#run(signTestCall(request, cells), signal);
 
   dispose(): void {}
+
+  async #run<T>(call: Call<T>, signal?: AbortSignal): Promise<T> {
+    signal?.throwIfAborted();
+    const id = this.#nextId++;
+    // As a list of numbers, because Android does not pass bytes to commands.
+    const answer = this.#invoke("compute", { id, request: Array.from(call.request) });
+    const bytes = toBytes(await (signal ? this.#unlessAborted(answer, id, signal) : answer));
+    if (bytes.length < 12) throw new PlotError("internal", "The answer of the engine is incomplete.");
+    const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const end = 12 + data.getUint32(8, true);
+    return call.unpack(bytes.subarray(end), {
+      engineVersion: new TextDecoder().decode(bytes.subarray(12, end)),
+      place: this.place,
+      engineMilliseconds: data.getFloat64(0, true),
+    });
+  }
 
   #unlessAborted(answer: Promise<unknown>, id: number, signal: AbortSignal): Promise<unknown> {
     return new Promise((resolve, reject) => {
       const abort = () => {
-        // Skips the job if it still waits. A running one goes on unheard, and the next one waits
-        // for its end: the plotter has no means to stop.
+        // Skips the job if it still waits. A running one goes on unheard until its end: the plotter
+        // has no means to stop.
         this.#invoke("cancel", { id }).catch(() => {});
         reject(signal.reason);
       };
       signal.addEventListener("abort", abort, { once: true });
       answer.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
-    });
-  }
-
-  #unpack(bytes: Uint8Array<ArrayBuffer>, request: PlotRequest): PlotResult {
-    if (bytes.length < 12) throw new PlotError("internal", "The answer of the engine is incomplete.");
-    const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    const end = 12 + data.getUint32(8, true);
-    return unpackAnswer(bytes.subarray(end), request, {
-      engineVersion: new TextDecoder().decode(bytes.subarray(12, end)),
-      place: this.place,
-      engineMilliseconds: data.getFloat64(0, true),
     });
   }
 }

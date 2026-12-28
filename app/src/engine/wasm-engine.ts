@@ -1,72 +1,105 @@
-import { packRequest, unpackAnswer } from "./packed.ts";
-import { PlotError, type Engine, type PlotRequest, type PlotResult } from "./types.ts";
+import { plotCall, readCall, signTestCall, tileCall, type Call } from "./packed.ts";
+import { PlotError, type Engine, type PlotRequest, type Tile } from "./types.ts";
 import type { FromWorker, ToWorker } from "./wasm-worker.ts";
 
 interface Job {
   readonly id: number;
-  readonly request: PlotRequest;
-  readonly packed: Uint8Array<ArrayBuffer>;
-  readonly settle: (outcome: PlotResult | Error) => void;
+  readonly call: Call<unknown>;
+  settle(outcome: { value: unknown } | { error: unknown }): void;
 }
 
 /** What this class needs of a worker, so that the tests can replace it. */
 export type WorkerLike = Pick<Worker, "postMessage" | "terminate" | "onmessage" | "onerror">;
 
+/** Plots that run at the same time, if the device has processors for them. */
+const MOST_PLOTTERS = 3;
+
 /**
- * The engine as WebAssembly in a worker. Requests run one after the other. A running computation
- * cannot be interrupted from outside, so aborting it ends the worker and starts a new one.
+ * The engine as WebAssembly in workers: one for short answers, which must not wait while somebody types,
+ * and up to three for plots. A running computation cannot be interrupted from outside, so aborting it ends
+ * its worker and starts a new one.
  */
 export class WasmEngine implements Engine {
   readonly place = "WebAssembly on this device";
   readonly #load: () => Promise<WebAssembly.Module>;
   readonly #createWorker: () => WorkerLike;
   #module: Promise<WebAssembly.Module> | null = null;
-  #worker: WorkerLike | null = null;
-  #running: Job | null = null;
-  #waiting: Job[] = [];
+  readonly #quick: Lane[];
+  readonly #plotters: Lane[];
+  readonly #waiting = { quick: [] as Job[], long: [] as Job[] };
   #nextId = 1;
 
   /** `load` is called for the first request, and again for the next one if it failed. */
-  constructor(load: () => Promise<WebAssembly.Module>, createWorker: () => WorkerLike) {
+  constructor(load: () => Promise<WebAssembly.Module>, createWorker: () => WorkerLike, plotters?: number) {
     this.#load = load;
     this.#createWorker = createWorker;
+    const processors = globalThis.navigator?.hardwareConcurrency ?? 2;
+    const count = plotters ?? Math.min(MOST_PLOTTERS, Math.max(1, processors - 1));
+    this.#quick = [new Lane()];
+    this.#plotters = Array.from({ length: count }, () => new Lane());
   }
 
-  async plot(request: PlotRequest, signal?: AbortSignal): Promise<PlotResult> {
+  read = async (text: string) => this.#run(readCall(text));
+  plot = async (request: PlotRequest, signal?: AbortSignal) => this.#run(plotCall(request), signal);
+  tileBounds = async (request: PlotRequest, tile: Tile) => this.#run(tileCall(request, tile));
+  signTest = async (request: PlotRequest, cells: number, signal?: AbortSignal) =>
+    this.#run(signTestCall(request, cells), signal);
+
+  dispose(): void {
+    const lanes = [...this.#quick, ...this.#plotters];
+    const jobs = [...lanes.flatMap((lane) => lane.running ?? []), ...this.#waiting.quick, ...this.#waiting.long];
+    this.#waiting.quick = [];
+    this.#waiting.long = [];
+    for (const lane of lanes) lane.stop();
+    for (const job of jobs) job.settle({ error: new PlotError("internal", "The engine was closed.") });
+  }
+
+  async #run<T>(call: Call<T>, signal?: AbortSignal): Promise<T> {
     signal?.throwIfAborted();
-    const packed = packRequest(request);
     return new Promise((resolve, reject) => {
       const abort = () => this.#abort(job, signal!.reason);
-      const settle = (outcome: PlotResult | Error) => {
-        signal?.removeEventListener("abort", abort);
-        if (outcome instanceof Error) reject(outcome);
-        else resolve(outcome);
+      const job: Job = {
+        id: this.#nextId++,
+        call,
+        settle(outcome) {
+          signal?.removeEventListener("abort", abort);
+          if ("error" in outcome) reject(outcome.error);
+          else resolve(outcome.value as T);
+        },
       };
-      const job: Job = { id: this.#nextId++, request, packed, settle };
       signal?.addEventListener("abort", abort, { once: true });
-      this.#waiting.push(job);
-      void this.#next();
+      this.#waiting[call.quick ? "quick" : "long"].push(job);
+      this.#next();
     });
   }
 
-  dispose(): void {
-    const jobs = [...(this.#running ? [this.#running] : []), ...this.#waiting];
-    this.#waiting = [];
-    this.#stopWorker();
-    for (const job of jobs) job.settle(new PlotError("internal", "The engine was closed."));
+  #next(): void {
+    for (const [lanes, waiting] of [
+      [this.#quick, this.#waiting.quick],
+      [this.#plotters, this.#waiting.long],
+    ] as const) {
+      // A lane with a worker first, so that a single equation never needs a second one.
+      const free = lanes.filter((lane) => !lane.running).sort((a, b) => Number(!a.worker) - Number(!b.worker));
+      for (const lane of free) {
+        const job = waiting.shift();
+        if (job) void this.#start(lane, job);
+      }
+    }
   }
 
-  async #next(): Promise<void> {
-    if (this.#running || this.#waiting.length === 0) return;
-    const job = this.#waiting.shift()!;
-    this.#running = job;
+  async #start(lane: Lane, job: Job): Promise<void> {
+    lane.running = job;
     try {
-      const worker = this.#worker ?? this.#startWorker(await this.#loaded());
-      // The job may have been aborted while the module was compiled.
-      if (this.#running !== job) return;
-      worker.postMessage({ id: job.id, request: job.packed } satisfies ToWorker, [job.packed.buffer]);
+      if (!lane.worker) {
+        const module = await this.#loaded();
+        // The job may have been aborted while the module was compiled.
+        if (lane.running !== job) return;
+        this.#open(lane, module);
+      }
+      const { request } = job.call;
+      lane.worker!.postMessage({ id: job.id, request } satisfies ToWorker, [request.buffer]);
     } catch (error) {
-      this.#finish(job.id, new PlotError("internal", `The engine could not be loaded: ${String(error)}`));
+      this.#finish(lane, job.id, { error: new PlotError("internal", `The engine could not be loaded: ${String(error)}`) });
     }
   }
 
@@ -78,58 +111,63 @@ export class WasmEngine implements Engine {
     return this.#module;
   }
 
-  #startWorker(module: WebAssembly.Module): WorkerLike {
-    if (this.#worker) return this.#worker;
+  #open(lane: Lane, module: WebAssembly.Module): void {
     const worker = this.#createWorker();
-    worker.onmessage = ({ data }: MessageEvent<FromWorker>) => this.#receive(data);
+    worker.onmessage = ({ data }: MessageEvent<FromWorker>) => this.#receive(lane, data);
     worker.onerror = (event) => {
-      const id = this.#running?.id;
-      this.#stopWorker(false);
-      if (id !== undefined) this.#finish(id, new PlotError("internal", `The engine stopped: ${event.message}`));
+      const id = lane.running?.id;
+      worker.terminate();
+      lane.worker = null;
+      const error = new PlotError("internal", `The engine stopped: ${event.message}`);
+      if (id !== undefined) this.#finish(lane, id, { error });
     };
     worker.postMessage({ module } satisfies ToWorker);
-    this.#worker = worker;
-    return worker;
+    lane.worker = worker;
   }
 
-  #stopWorker(forget = true): void {
-    this.#worker?.terminate();
-    this.#worker = null;
-    if (forget) this.#running = null;
-  }
-
-  #receive(message: FromWorker): void {
-    const job = this.#running;
+  #receive(lane: Lane, message: FromWorker): void {
+    const job = lane.running;
     if (!job || job.id !== message.id) return;
     if ("failure" in message) {
-      this.#finish(job.id, new PlotError("internal", `The engine stopped: ${message.failure}`));
+      this.#finish(lane, job.id, { error: new PlotError("internal", `The engine stopped: ${message.failure}`) });
       return;
     }
-    let outcome: PlotResult | Error;
     try {
-      outcome = unpackAnswer(message.answer, job.request, {
-        engineVersion: message.version,
-        place: this.place,
-        engineMilliseconds: message.milliseconds,
-      });
+      const run = { engineVersion: message.version, place: this.place, engineMilliseconds: message.milliseconds };
+      this.#finish(lane, job.id, { value: job.call.unpack(message.answer, run) });
     } catch (error) {
-      outcome = error as Error;
+      this.#finish(lane, job.id, { error });
     }
-    this.#finish(job.id, outcome);
   }
 
-  #finish(id: number, outcome: PlotResult | Error): void {
-    const job = this.#running;
+  #finish(lane: Lane, id: number, outcome: { value: unknown } | { error: unknown }): void {
+    const job = lane.running;
     if (!job || job.id !== id) return;
-    this.#running = null;
+    lane.running = null;
     job.settle(outcome);
-    void this.#next();
+    this.#next();
   }
 
   #abort(job: Job, reason: unknown): void {
-    if (this.#running === job) this.#stopWorker();
-    else this.#waiting = this.#waiting.filter((other) => other !== job);
-    job.settle(reason instanceof Error ? reason : new DOMException("Aborted", "AbortError"));
-    void this.#next();
+    const lane = [...this.#quick, ...this.#plotters].find((l) => l.running === job);
+    if (lane) lane.stop();
+    else {
+      this.#waiting.quick = this.#waiting.quick.filter((other) => other !== job);
+      this.#waiting.long = this.#waiting.long.filter((other) => other !== job);
+    }
+    job.settle({ error: reason });
+    this.#next();
+  }
+}
+
+/** A worker and what it does. */
+class Lane {
+  worker: WorkerLike | null = null;
+  running: Job | null = null;
+
+  stop(): void {
+    this.worker?.terminate();
+    this.worker = null;
+    this.running = null;
   }
 }

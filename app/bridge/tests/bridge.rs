@@ -10,8 +10,12 @@ const VIEW: View = View {
 fn request(equation: &str) -> Request<'_> {
     Request {
         equation,
+        names: Vec::new(),
+        values: Vec::new(),
         view: VIEW,
         depth: 6,
+        method: Method::Interval,
+        tiles: false,
         fingerprint: false,
     }
 }
@@ -95,14 +99,11 @@ fn unsuitable_requests_are_refused_with_a_reason() {
     assert_eq!(error(&"x+".repeat(501)).kind, ErrorKind::TooLong);
     assert_eq!(error("x + ").kind, ErrorKind::Syntax);
     assert_eq!(error("x = 1 = y").kind, ErrorKind::Syntax);
+    assert_eq!(error("x^2 + y^2").kind, ErrorKind::Expression);
     let name = error("x*y + sin(ab) = y");
-    assert_eq!(
-        (name.kind, name.position),
-        (ErrorKind::UnknownName, Some(10))
-    );
-    let sign = error("y = x²");
-    assert_eq!((sign.kind, sign.position), (ErrorKind::Syntax, Some(5)));
-    for depth in [0, 11, u32::MAX] {
+    assert_eq!(name.kind, ErrorKind::Parameter);
+    assert_eq!(name.message, "The parameter a has no value.");
+    for depth in [0, 12, u32::MAX] {
         assert_eq!(
             plot(&Request {
                 depth,
@@ -155,53 +156,314 @@ fn unsuitable_requests_are_refused_with_a_reason() {
 /// The limit counts characters, as its message says, and not bytes.
 #[test]
 fn length_is_counted_in_characters() {
-    let accented = |n: usize| "é".repeat(n);
-    assert_eq!(error(&accented(1001)).kind, ErrorKind::TooLong);
-    let other = error(&accented(1000));
-    assert_eq!((other.kind, other.position), (ErrorKind::Syntax, Some(0)));
+    let long = |n: usize| format!("y = {}", "α".repeat(n - 4));
+    assert_eq!(error(&long(1001)).kind, ErrorKind::TooLong);
+    assert!(read(&long(1000)).is_ok());
 }
 
 #[test]
-fn errors_are_explained_in_plain_words_at_the_right_place() {
-    for (equation, position, words) in [
-        ("x+", 2, "is not complete"),
-        ("x = ", 4, "is not complete"),
-        ("(x = y", 3, "closing bracket is missing"),
-        ("sin(x", 5, "closing bracket is missing"),
-        ("2x = y", 1, "sign is missing"),
-        ("(2x) = y", 2, "sign is missing"),
-        ("2 (y) z", 2, "sign is missing"),
-        ("x + * y", 4, "Before \"*\""),
-        ("x +  *  y", 5, "Before \"*\""),
-        ("= y", 0, "Before \"=\""),
-        ("y = ()", 5, "Before \")\""),
-        ("x) = y", 1, "no opening bracket"),
-        ("x = y = 1", 6, "only one equals sign"),
-        ("x, y", 1, "comma"),
-        ("foo(x) = y", 0, "\"foo\" is unknown"),
-        ("y = 2 + foo (x*(y)) * sin(x)", 8, "\"foo\" is unknown"),
-        ("y = x(3)", 4, "\"x\" is not a function"),
-        ("sin(x) + sin(x, y) = 1", 9, "exactly one value"),
-        ("sin() = y", 0, "exactly one value"),
-        ("y = max((x))", 4, "two values"),
-        ("y = x & 1", 6, "\"&\" is not supported"),
-        ("y = 1e999", 4, "too large"),
-        ("y = 1.5e*x", 4, "not a number"),
-        ("y = 1.00000000000000000001", 4, "more digits"),
+fn places_are_counted_in_units_of_javascript() {
+    let e = read("y = 𝑥 + ?").unwrap_err();
+    assert_eq!(e.position, Some(9));
+}
+
+#[test]
+fn free_notation_is_read_with_parameters() {
+    let f = read("y = 2x sin 3x").unwrap();
+    assert_eq!(f.reading.text, "y = 2*x*sin(3*x)");
+    assert!(f.parameters.is_empty() && f.warnings.is_empty());
+    assert_eq!(f.library_functions(), ["sin"]);
+    let f = read("y^2 = x^3 + ax + b").unwrap();
+    assert_eq!(f.parameters, ["a", "b"]);
+    assert!(f.library_functions().is_empty());
+    // The letters z and t are coordinates of the reader, but not of the plane.
+    assert_eq!(read("y = z sin(x - t)").unwrap().parameters, ["t", "z"]);
+    // The argument of a function is drawn along the horizontal axis.
+    assert!(read("y = sin t").unwrap().parameters.is_empty());
+    assert!(read("f(r) = 1/r").unwrap().parameters.is_empty());
+    assert_eq!(read(r"y = \frac{x}{2}").unwrap().reading.text, "y = x/2");
+    assert!(read("x < y").unwrap().warnings[0].1.contains("boundary"));
+}
+
+/// The sign of a tile is that of left minus right side, also where the reader exchanges the sides.
+#[test]
+fn signs_belong_to_left_minus_right() {
+    for (equation, above) in [
+        ("y = x^2 - 90", true),
+        ("x^2 - 90 = y", false),
+        ("t^2 - 90 = y", false),
+        ("y - x^2 = -90", true),
     ] {
-        let e = error(equation);
-        assert!(e.message.contains(words), "{equation}: {}", e.message);
-        assert_eq!(e.position, Some(position), "{equation}: {}", e.message);
+        let p = plot(&Request {
+            tiles: true,
+            ..request(equation)
+        })
+        .unwrap();
+        assert_eq!(p.tiles.len(), 1);
+        assert_eq!(p.tiles[0].positive, above, "{equation}");
     }
 }
 
-/// All short rows of tokens: no internal name reaches the page, and no error is left unexplained.
+/// With numbers in place of the letters the plot is the one of the equation with these numbers.
 #[test]
-fn no_error_shows_the_inside_of_the_reader() {
+fn parameters_are_put_in_as_numbers() {
+    let with = Request {
+        names: vec!["b", "unused", "a"],
+        values: vec![1.0, 7.0, -4.0],
+        tiles: true,
+        ..request("y^2 = x^3 + a x + b")
+    };
+    let direct = Request {
+        tiles: true,
+        ..request("y^2 = x^3 + (-4) x + 1")
+    };
+    assert_eq!(plot(&with), plot(&direct));
+    for value in [f64::NAN, f64::INFINITY] {
+        let bad = Request {
+            names: vec!["a"],
+            values: vec![value],
+            ..request("y = a x")
+        };
+        assert_eq!(plot(&bad).unwrap_err().kind, ErrorKind::Parameter);
+    }
+}
+
+#[test]
+fn cells_and_tiles_cover_the_view_once() {
+    for r in reference::parse(reference::STORED) {
+        for method in [Method::Interval, Method::Affine] {
+            let p = plot(&Request {
+                tiles: true,
+                method,
+                ..r.request.clone()
+            })
+            .unwrap();
+            assert_eq!(p.tiles.len(), p.excluded_tiles as usize);
+            let n = 1usize << p.depth;
+            let mut seen = vec![false; n * n];
+            let mut cover = |level: u32, column: u16, row: u16| {
+                let size = 1usize << (p.depth - level);
+                for y in 0..size {
+                    for x in 0..size {
+                        let i = (row as usize * size + y) * n + column as usize * size + x;
+                        assert!(
+                            !std::mem::replace(&mut seen[i], true),
+                            "{}",
+                            r.request.equation
+                        );
+                    }
+                }
+            };
+            p.marked.iter().for_each(|&(c, row)| cover(p.depth, c, row));
+            p.tiles
+                .iter()
+                .for_each(|t| cover(t.level as u32, t.column, t.row));
+            assert!(seen.iter().all(|s| *s));
+        }
+    }
+}
+
+/// The affine method excludes at least what the interval method excludes.
+#[test]
+fn affine_method_marks_no_more_cells() {
+    let mut fewer = 0;
+    for r in reference::parse(reference::STORED) {
+        let interval = plot(&r.request).unwrap();
+        let affine = plot(&Request {
+            method: Method::Affine,
+            ..r.request
+        })
+        .unwrap();
+        let all: std::collections::HashSet<_> = interval.marked.iter().collect();
+        assert!(affine.marked.iter().all(|c| all.contains(c)));
+        assert!(affine.affine_evaluations > 0 && interval.affine_evaluations == 0);
+        fewer += (affine.marked.len() < interval.marked.len()) as u32;
+    }
+    assert!(fewer > 5);
+}
+
+#[test]
+fn bounds_of_a_tile_have_its_sign() {
+    for method in [Method::Interval, Method::Affine] {
+        for equation in [
+            "y^2 = x^3 - 4x + 1",
+            "max(|x|, |y|) = min(x^2, 3)",
+            "sin(xy) = 1/2",
+        ] {
+            let r = Request {
+                tiles: true,
+                method,
+                ..request(equation)
+            };
+            let p = plot(&r).unwrap();
+            for t in &p.tiles {
+                let b = tile_bounds(&r, t.level as u32, t.column as u32, t.row as u32).unwrap();
+                assert!(
+                    if t.positive {
+                        b.range.0 > 0.0
+                    } else {
+                        b.range.1 < 0.0
+                    },
+                    "{equation} {t:?}"
+                );
+                let width = 10.0 / (1u32 << t.level) as f64;
+                assert!((b.x.0 - (-5.0 + t.column as f64 * width)).abs() < 1e-9);
+            }
+            let (column, row) = p.marked[0];
+            assert!(tile_bounds(&r, 6, column as u32, row as u32).is_err());
+            assert!(tile_bounds(&r, 7, 0, 0).is_err() && tile_bounds(&r, 1, 2, 0).is_err());
+        }
+    }
+}
+
+/// The comparison of the first page: a sign test never sees the circle that the plotter encloses.
+#[test]
+fn a_sign_test_misses_a_curve_that_is_only_touched() {
+    let view = View {
+        x_min: -4.5,
+        x_max: 4.5,
+        y_min: -4.5,
+        y_max: 4.5,
+    };
+    let r = Request {
+        view,
+        ..request("(x^2 + y^2 - 9)^2 = 0")
+    };
+    let s = sign_test(&r, 1024).unwrap();
+    assert_eq!(
+        (s.points, s.changes.len(), s.undefined),
+        (1025 * 1025, 0, 0)
+    );
+    assert!(plot(&r).unwrap().marked.len() > 100);
+    // The simple equation of the same circle is found.
+    assert!(
+        sign_test(
+            &Request {
+                equation: "x^2 + y^2 = 9",
+                ..r.clone()
+            },
+            256
+        )
+        .unwrap()
+        .changes
+        .len()
+            > 100
+    );
+    assert!(sign_test(&r, 1025).is_err());
+}
+
+#[test]
+fn errors_name_the_place() {
+    for (equation, position, words) in [
+        ("x+", 2, "ends where"),
+        ("2½ x = y", 1, "mixed number"),
+        ("x + * y = 1", 4, "missing before this sign"),
+        ("= y", 0, "side of the relation is missing"),
+        ("y = ()", 4, "brackets are empty"),
+        ("x) = y", 1, "no opening bracket"),
+        ("x = y = 1", 6, "more than one relation"),
+        ("y = arcsin(x)", 4, "inverse function"),
+        ("y = x & 1", 6, "cannot be read"),
+        (
+            "(x^2 + y^2 - 9^2 = 0",
+            17,
+            "bracket at the start is not closed",
+        ),
+    ] {
+        let e = read(equation).unwrap_err();
+        assert!(e.message.contains(words), "{equation}: {}", e.message);
+        assert_eq!(e.position, Some(position), "{equation}: {}", e.message);
+    }
+    let open = read("2(x^2 + y = 0").unwrap_err();
+    assert_eq!((open.opening, open.position), (Some(1), Some(10)));
+    assert_eq!(
+        open.advice,
+        "The side ends at the = sign with one bracket open."
+    );
+    let open = read("y = sin(x").unwrap_err();
+    assert_eq!((open.opening, open.position), (Some(7), None));
+}
+
+#[test]
+fn proposals_are_complete_equations() {
+    for (equation, expected) in [
+        (
+            "(x^2 + y^2 - 9^2 = 0",
+            vec![
+                ("(x^2 + y^2 - 9)^2 = 0", "close after 9"),
+                ("(x^2 + y^2 - 9^2) = 0", "close before ="),
+            ],
+        ),
+        (
+            "y = sin(x + 1",
+            vec![
+                ("y = sin(x + 1)", "close at the end"),
+                ("y = sin(x) + 1", "close after x"),
+            ],
+        ),
+        ("y = x^2 +", vec![("y = x^2", "without the last sign")]),
+        (
+            "x^2 + y^2 =",
+            vec![("x^2 + y^2 = 0", "with 0 on the right")],
+        ),
+        (
+            "sin 2x",
+            vec![
+                ("y = sin 2x", "as a function of x"),
+                ("sin 2x = 0", "where it is zero"),
+            ],
+        ),
+        (
+            "x^2 + y^2 - 9",
+            vec![("x^2 + y^2 - 9 = 0", "where it is zero")],
+        ),
+        ("y = 3,5x", vec![("y = 3.5x", "decimal point")]),
+        (
+            "0 < x < 1",
+            vec![("0 < x", "the first part"), ("x < 1", "the second part")],
+        ),
+        ("y == x", vec![("y = x", "one equals sign")]),
+        ("y = sin^-1(x)", vec![("y = 1/sin(x)", "the reciprocal")]),
+        (
+            "y = arcsin(x/2)",
+            vec![("x/2 = sin(y)", "with all branches")],
+        ),
+        (
+            "x) = y",
+            vec![
+                ("x = y", "without the bracket"),
+                ("(x) = y", "open at the start of the side"),
+            ],
+        ),
+        (
+            "x + * y = 1",
+            vec![
+                ("x +  y = 1", "without this sign"),
+                ("x  * y = 1", "without the sign before it"),
+            ],
+        ),
+    ] {
+        let found = read(equation).unwrap_err().proposals;
+        let found: Vec<(&str, &str)> = found
+            .iter()
+            .map(|p| (p.text.as_str(), p.note.as_str()))
+            .collect();
+        // Proposals that are read alike are shown once, so the second one may be missing.
+        assert_eq!(
+            found,
+            expected[..found.len().max(1).min(expected.len())],
+            "{equation}"
+        );
+    }
+}
+
+/// All short rows of tokens: every error has a place in the text, and every proposal can be read.
+#[test]
+fn every_error_is_explained() {
     let parts = [
-        "x", "2", "+", "-", "*", "^", "(", ")", ",", "=", "sin", "foo", "min(", "#",
+        "x", "2", "+", "-", "*", "^", "(", ")", ",", "=", "sin", "foo", "min(", "#", "|",
     ];
-    let mut messages = std::collections::BTreeSet::new();
+    let (mut errors, mut proposals) = (0, 0);
     for code in 0..parts.len().pow(5) {
         let mut rest = code;
         let row: Vec<&str> = (0..5)
@@ -212,84 +474,71 @@ fn no_error_shows_the_inside_of_the_reader() {
             })
             .collect();
         let equation = row.join(" ");
-        if let Err(e) = plot(&Request {
-            depth: 1,
-            ..request(&equation)
-        }) {
+        if let Err(e) = read(&equation) {
+            errors += 1;
+            let length = equation.len() as u32;
             assert!(
-                e.position.is_some_and(|p| p as usize <= equation.len()),
+                e.position.is_none_or(|p| p <= length) && e.opening.is_none_or(|p| p < length),
                 "{equation}"
             );
-            messages.insert(e.message);
+            assert!(
+                e.message.ends_with('.') && e.proposals.len() <= 2,
+                "{equation}: {}",
+                e.message
+            );
+            for p in e.proposals {
+                proposals += 1;
+                assert!(
+                    read(&p.text).is_ok() && !p.note.is_empty(),
+                    "{equation}: {}",
+                    p.text
+                );
+            }
         }
     }
-    assert!(messages.len() > 8);
-    for message in messages {
-        for word in [
-            "Eof",
-            "Paren",
-            "Ident",
-            "Num",
-            "Eq",
-            "token",
-            "literal",
-            "f64",
-            "cannot be read",
-        ] {
-            assert!(!message.contains(word), "{message}");
-        }
-    }
+    assert!(
+        errors > 100_000 && proposals > 10_000,
+        "{errors} errors, {proposals} proposals"
+    );
 }
 
-#[test]
-fn nesting_counts_brackets_signs_and_powers() {
-    for (equation, expected) in [
-        ("x = y", 0),
-        ("(x)", 1),
-        ("((x) + (y))", 2),
-        ("x^2 + y^2 + x^3", 1),
-        ("x^y^x", 2),
-        ("2^1e-3^1e-3", 2),
-        ("--x", 2),
-        ("-x*-y", 1),
-        ("x - -y", 1),
-        ("sin(-(x^2))", 4),
-        (")))x", 0),
-    ] {
-        assert_eq!(nesting(equation), expected, "{equation}");
-    }
-}
-
-/// The deepest admitted equations, on a stack of the size that WebAssembly has. One step more is
-/// refused before the reader sees it.
+/// The deepest admitted equations, on a stack of the size that WebAssembly has. Without optimisation the
+/// reader needs up to four times as much; such builds are not shipped.
 #[test]
 fn admitted_equations_fit_on_a_small_stack() {
-    let nested = |open: &str, close: &str, n: usize| open.repeat(n) + "x" + &close.repeat(n);
-    let n = MAX_NESTING;
+    let nested =
+        |open: &str, close: &str, n: usize| format!("{}x{} = y", open.repeat(n), close.repeat(n));
     let mut deep = Vec::new();
-    for (open, close) in [("(", ")"), ("sin(", ")"), ("-", ""), ("2^", "")] {
-        deep.push(nested(open, close, n));
-        assert_eq!(
-            error(&nested(open, close, n + 1)).kind,
-            ErrorKind::TooDeeplyNested
-        );
-        for m in [400, 499] {
-            let refused = error(
-                &nested(open, close, m)
-                    .chars()
-                    .take(MAX_EQUATION_LENGTH)
-                    .collect::<String>(),
+    for (open, close) in [
+        ("(", ")"),
+        ("sin(", ")"),
+        ("-", ""),
+        ("2^", ""),
+        ("sqrt(", ")"),
+        ("(x+1)/(", ")"),
+    ] {
+        let most = (1..=101)
+            .take_while(|&n| read(&nested(open, close, n)).is_ok())
+            .last()
+            .unwrap();
+        deep.push(nested(open, close, most));
+        for n in [most + 1, 160, 240] {
+            let refused = read(&nested(open, close, n)).unwrap_err();
+            assert!(
+                matches!(refused.kind, ErrorKind::Syntax | ErrorKind::TooLong),
+                "{open} {n}"
             );
-            assert!(matches!(
-                refused.kind,
-                ErrorKind::TooDeeplyNested | ErrorKind::Syntax
-            ));
         }
     }
-    deep.push("x".to_string() + &"+y".repeat(499));
-    deep.push("x".to_string() + &"/y".repeat(499));
+    deep.push(format!("x{} = 1", "+y".repeat(497)));
+    deep.push(format!("x{} = 1", "/y".repeat(497)));
+    deep.push(format!("{} = 1", "x".repeat(990)));
     std::thread::Builder::new()
-        .stack_size(1 << 20)
+        .stack_size(if cfg!(debug_assertions) {
+            4 << 20
+        } else {
+            1 << 20
+        })
         .spawn(move || {
             for equation in deep {
                 plot(&Request {
@@ -297,6 +546,7 @@ fn admitted_equations_fit_on_a_small_stack() {
                     ..request(&equation)
                 })
                 .expect(&equation);
+                assert!(!read(&equation).unwrap().to_json().is_empty());
             }
         })
         .unwrap()
@@ -304,24 +554,99 @@ fn admitted_equations_fit_on_a_small_stack() {
         .unwrap();
 }
 
+/// The page writes requests of this form.
+fn pack(
+    job: u32,
+    depth: u32,
+    flags: u32,
+    tile: [u32; 3],
+    parameters: &[(&str, f64)],
+    equation: &str,
+) -> Vec<u8> {
+    let names: String = parameters.iter().map(|(n, _)| format!("{n}\n")).collect();
+    let mut out = Vec::new();
+    for w in [
+        job,
+        depth,
+        flags,
+        parameters.len() as u32,
+        tile[0],
+        tile[1],
+        tile[2],
+        names.len() as u32,
+    ] {
+        out.extend(w.to_le_bytes());
+    }
+    for v in [-5.0, 5.0, -4.0, 4.0]
+        .into_iter()
+        .chain(parameters.iter().map(|p| p.1))
+    {
+        out.extend(f64::to_le_bytes(v));
+    }
+    out.extend(names.bytes().chain(equation.bytes()));
+    out
+}
+
 #[test]
-fn answers_are_packed_as_documented() {
-    let bytes = encode(&plot(&Request {
-        depth: 1,
-        ..request("x = 9 + y")
-    }));
-    let word = |i: usize| u32::from_le_bytes(bytes[4 * i..4 * i + 4].try_into().unwrap());
-    let number = |i: usize| f64::from_le_bytes(bytes[32 + 8 * i..40 + 8 * i].try_into().unwrap());
-    assert_eq!([word(0), word(1), word(2), word(3)], [LAYOUT, 0, 1, 1]);
-    assert_eq!([0, 1, 2, 3, 4].map(number), [-5.0, 5.0, -4.0, 4.0, 0.25]);
-    assert_eq!(bytes[80..], [1, 0, 0, 0]); // right column, lower row
-    let bytes = encode(&Err(error("q")));
-    assert_eq!(bytes[4], ErrorKind::UnknownName as u8);
-    assert!(
-        std::str::from_utf8(&bytes[16..])
-            .unwrap()
-            .starts_with("The name \"q\"")
+fn requests_and_answers_are_packed_as_documented() {
+    let bytes = answer(&pack(
+        2,
+        1,
+        4,
+        [0; 3],
+        &[("b", 1.0), ("a", 9.0)],
+        "x = a + y",
+    ));
+    let word =
+        |bytes: &[u8], i: usize| u32::from_le_bytes(bytes[4 * i..4 * i + 4].try_into().unwrap());
+    let number =
+        |bytes: &[u8], at: usize| f64::from_le_bytes(bytes[at..at + 8].try_into().unwrap());
+    let head: Vec<u32> = (0..10).map(|i| word(&bytes, i)).collect();
+    assert_eq!(head, [LAYOUT, 0, 1, 1, 3, 5, 0, 3, 0, 0]);
+    assert_eq!(
+        [0, 1, 2, 3, 4].map(|i| number(&bytes, 40 + 8 * i)),
+        [-5.0, 5.0, -4.0, 4.0, 0.25]
     );
+    assert_eq!(bytes[88..92], [1, 0, 0, 0]); // right column, lower row
+    assert_eq!(bytes[92..98], [0, 0, 0, 0, 1, 0]); // lower left tile, level 1, negative
+    assert_eq!(bytes.len(), 88 + 4 + 3 * 6);
+
+    let bytes = answer(&pack(3, 1, 0, [1, 0, 0], &[("a", 9.0)], "x = a + y"));
+    let bounds: Vec<f64> = (0..6).map(|i| number(&bytes, 8 + 8 * i)).collect();
+    assert_eq!(bounds, [-5.0, 0.0, -4.0, 0.0, -14.0, -5.0]);
+
+    let bytes = answer(&pack(4, 8, 0, [0; 3], &[], "x = 0.1"));
+    assert_eq!([2, 3, 4, 5].map(|i| word(&bytes, i)), [8, 81, 0, 8]);
+    assert_eq!(bytes.len(), 24 + 4 * 8);
+
+    let text = String::from_utf8(answer(&pack(1, 0, 0, [0; 3], &[], "y = \"")));
+    assert!(
+        text.unwrap()
+            .starts_with("{\"ok\":false,\"kind\":3,\"position\":4,")
+    );
+    let bytes = answer(&pack(2, 6, 0, [0; 3], &[], "y = a"));
+    assert_eq!(word(&bytes, 1), ErrorKind::Parameter as u32);
+    assert!(bytes[8..].starts_with(b"{\"ok\":false"));
+}
+
+/// No request may stop the application, whatever it contains.
+#[test]
+fn damaged_requests_are_refused() {
+    let good = pack(2, 3, 5, [0; 3], &[("a", 9.0)], "x = a + y");
+    let internal = |bytes: &[u8]| answer(bytes)[4..8] == (ErrorKind::Internal as u32).to_le_bytes();
+    for length in 0..73 {
+        assert!(internal(&good[..length]), "{length}");
+    }
+    for word in 0..8 {
+        for value in [u32::MAX, 1 << 31, 1 << 16] {
+            let mut bytes = good.clone();
+            bytes[4 * word..4 * word + 4].copy_from_slice(&value.to_le_bytes());
+            answer(&bytes);
+        }
+    }
+    let mut latin = good.clone();
+    *latin.last_mut().unwrap() = 0xff;
+    assert!(internal(&latin) && internal(&vec![0; MAX_REQUEST_LENGTH + 1]));
 }
 
 #[test]
