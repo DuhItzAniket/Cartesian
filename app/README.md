@@ -73,7 +73,7 @@ A phone in the same network opens `http://ADDRESS-OF-THE-COMPUTER:8000`. The pag
 - **Tiles.** The tinted tiles contain no point of one chosen equation. + and − give the sign of left minus right side. A click on a tile shows its bounds and the range of the function on it. Hatched tiles are those on which the formula has no value, such as the left half of `y = ln x`.
 - **Poles.** Undecided cells in which the formula may have no value, for example at the poles of `y = tan x`, are drawn as thin lines, and their number is stated.
 - **Tools.** Select, move, zoom to a rectangle, trace a curve; zoom in and out, show the whole curve. The wheel, two fingers and the arrow keys work as well.
-- **Depth.** By itself the plotter goes as deep as the screen has pixels; a slow equation gets a quick coarse picture first. A fixed depth from 4 to 12 can be chosen.
+- **Depth.** By itself the plotter goes so deep that a cell is narrower than a pixel of the screen, one step less while something moves; a slow equation gets a quick coarse picture first. A fixed depth from 4 to 12 can be chosen.
 - **Undo** for every change, also of the view and after deleting.
 - **Settings.** Light, dark or as the system; palettes for high contrast, colour blindness and grey print; own colours with a check of their contrast; size of the text, density, width of the curves, logo in ink black or light.
 - **Files.** Projects as text ([format](../docs/PROJECT_FORMAT.md)), figures as SVG and PNG with a width in millimetres, undecided cells as CSV, equations as LaTeX. The browser saves by download, the application through the dialog of the system.

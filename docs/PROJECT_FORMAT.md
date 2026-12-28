@@ -62,7 +62,7 @@ range = -10 to 10
 | | `line` | width in pixels: 1, 2, 3, 4 or 6; `auto` for the width of the settings | `auto` |
 | | `shown` | `yes`, `no` | `yes` |
 | | `method` | `interval`, `affine` | `interval` |
-| | `depth` | 4 to 12, halvings of the view per axis; `auto` for cells about as wide as a pixel of the screen | `auto` |
+| | `depth` | 4 to 12, halvings of the view per axis; `auto` for cells narrower than a pixel of the screen | `auto` |
 | `[parameter NAME]` | `value` | a number | 1 |
 | | `range` | `LOW to HIGH`, the ends of the slider | -10 to 10 |
 

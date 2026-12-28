@@ -369,16 +369,19 @@ export class Session {
     const reading = this.#readings.get(e.text);
     if (!reading?.ok || !this.view) return null;
     const parameters = Object.fromEntries(reading.parameters.map((n) => [n, parameterOf(this.project, n).value]));
-    return { equation: e.text, parameters, view: this.view, depth: this.depthOf(e), method: e.method, tiles: this.project.tilesOf === e.id };
+    // Half the work while something moves, when nobody sees the steps.
+    const depth = this.depthOf(e) - Number(e.depth === null && this.restless !== null);
+    return { equation: e.text, parameters, view: this.view, depth, method: e.method, tiles: this.project.tilesOf === e.id };
   }
 
-  /** The chosen depth, or the one at which a cell is not wider than about a pixel. */
+  /**
+   * The chosen depth, or the one at which a cell is about half as wide as a pixel; the steps of wider cells
+   * are seen at the edge of a line.
+   */
   depthOf(e: Equation): number {
     if (e.depth !== null || !this.size) return e.depth ?? 11;
-    const ratio = Math.min(this.#pixelRatio, 2);
-    const pixels = Math.max(this.size.width, this.size.height) * ratio;
-    // On coarse screens the steps of the cells are seen, so they are half as wide there.
-    return Math.min(MOST_DEPTH, Math.max(9, Math.ceil(Math.log2(pixels / 1.1)) + Number(ratio < 1.5)));
+    const pixels = Math.max(this.size.width, this.size.height) * Math.min(this.#pixelRatio, 2);
+    return Math.min(MOST_DEPTH, Math.max(9, Math.ceil(Math.log2(pixels / 1.1)) + 1));
   }
   #pixelRatio = $state(globalThis.devicePixelRatio ?? 1);
 

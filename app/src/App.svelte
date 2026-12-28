@@ -26,7 +26,7 @@
 
   // Reads new texts and asks for plots.
   $effect(() => {
-    void [session.project, session.draft, session.view, session.known, session.start];
+    void [session.project, session.draft, session.view, session.known, session.start, session.restless];
     untrack(() => session.follow());
   });
 
@@ -139,16 +139,17 @@
               <Icon name="info" />
               <p class="grow"><b>{session.searching ? "Searching for the whole curve." : "Plotting."}</b>{#if session.former}{" "}A dotted line is a former curve.{/if}</p>
               <button type="button" class="btn" onclick={() => session.stop()}>Stop</button>
-            {:else if session.former}
-              <span class="dots"></span>
-              <p class="grow">{session.former}</p>
-              <IconButton icon="info" label="Details" onclick={() => (session.dialog = "details")} />
-            {:else if told && !session.restless}
-              <span class="green"><Icon name="enclosed" /></span>
-              <p class="grow"><b>Tinted: no point of equation {told.number}.</b> {told.share} of this view is empty.{#if told.hatched}{" "}Hatched: no value.{/if}</p>
-              <IconButton icon="info" label="Details" onclick={() => (session.dialog = "details")} />
             {:else}
-              <div class="grow"><Statement {session} short /></div>
+              <!-- One button for all of these, so that a tap is not lost when the words change. -->
+              {#if session.former}
+                <span class="dots"></span>
+                <p class="grow">{session.former}</p>
+              {:else if told && !session.restless}
+                <span class="green"><Icon name="enclosed" /></span>
+                <p class="grow"><b>Tinted: no point of equation {told.number}.</b> {told.share} of this view is empty.{#if told.hatched}{" "}Hatched: no value.{/if}</p>
+              {:else}
+                <div class="grow"><Statement {session} short /></div>
+              {/if}
               <IconButton icon="info" label="Details" onclick={() => (session.dialog = "details")} />
             {/if}
           </div>
