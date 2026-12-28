@@ -273,7 +273,10 @@ fn without_sq(e: &Expr) -> Expr {
 
 /// Text and LaTeX of a reading give the same reading. False if the rendering exceeds a limit.
 fn check_round_trip(input: &str, r: &Reading) -> bool {
-    let names: Vec<&str> = r.parameters.iter().map(String::as_str).collect();
+    let mut names: Vec<&str> = r.parameters.iter().chain(&r.variables).map(String::as_str).collect();
+    if let Statement::Function { name, of } = &r.statement {
+        names.extend([name.as_str(), of.as_str()]);
+    }
     let mut complete = true;
     for (text, notation) in [(&r.text, Text), (&r.latex, Latex)] {
         match read_with_names(text, notation, &names) {
@@ -327,7 +330,7 @@ fn statements_are_recognised() {
         ("x² + y² = 9", Text, Statement::Equation, "x^2 + y^2 = 9"),
         ("(x^2+y^2-9)^2 = 0", Text, Statement::Equation, "(x^2+y^2-9)^2 = 0"),
         ("sin(xy) = cos x", Text, Statement::Equation, "sin(x*y) = cos(x)"),
-        ("a(x) = 3", Text, Statement::Equation, "a*x - 3"),
+        ("2a(x) = 3", Text, Statement::Equation, "2*a*x - 3"),
         (r"x^{2}+y^{2}=9", Latex, Statement::Equation, "x^2 + y^2 = 9"),
         ("y < x^2", Text, inequality(Relation::Less), "y - x^2"),
         ("y ≤ x", Text, inequality(Relation::LessEqual), "y - x"),
@@ -416,6 +419,460 @@ fn ambiguous_input_gives_a_warning() {
         assert_eq!(read(input, Text).unwrap().warnings, [], "{input}");
     }
     assert_eq!(read(r"\frac{1}{2}x+e^2x+\log_2x", Latex).unwrap().warnings, []);
+}
+
+/// The tree, and all warnings with their position and a part of the message.
+fn check(input: &str, notation: Notation, tree: &str, warnings: &[(usize, &str)]) {
+    let r = read(input, notation).unwrap_or_else(|e| panic!("{input}: {e}"));
+    assert_eq!(r.expr, expected(tree), "{input} was read as {}", r.text);
+    let matches = r.warnings.len() == warnings.len()
+        && r.warnings.iter().zip(warnings).all(|(w, (at, part))| w.position == *at && w.message.contains(part));
+    assert!(matches, "{input}: {:?}", r.warnings);
+    assert!(check_round_trip(input, &r));
+}
+
+/// Input, notation, tree and warnings.
+type Case<'a> = (&'a str, Notation, &'a str, &'a [(usize, &'a str)]);
+
+fn check_all(cases: &[Case]) {
+    for (input, notation, tree, warnings) in cases {
+        check(input, *notation, tree, warnings);
+    }
+}
+
+fn check_error(input: &str, notation: Notation, position: usize, message: &str, suggestion: &str) {
+    let e = read(input, notation).expect_err(input);
+    assert_eq!(e.position, position, "{input}: {e}");
+    assert!(e.message.contains(message) && e.suggestion.contains(suggestion), "{input}: {e}");
+}
+
+#[test]
+fn an_argument_goes_on_after_a_multiplication_sign_until_it_has_a_coordinate() {
+    let (on, ends) = ("goes on after", "ends at");
+    check_all(&[
+        ("sin 2*x", Text, "sin(2*x)", &[(0, on)]),
+        ("cos ω·t", Text, "cos(omega*t)", &[(0, on)]),
+        ("sin 2*pi*f*t", Text, "sin(2*pi*f*t)", &[(0, on)]),
+        ("exp -k*t", Text, "exp((-k)*t)", &[(0, on)]),
+        ("1 + tan 3×x", Text, "1 + sin(3*x)/cos(3*x)", &[(4, on)]),
+        ("sin^2 a*x", Text, "sin(a*x)^2", &[(0, on)]),
+        (r"\cos 2\pi\cdot f\cdot t", Latex, "cos(2*pi*f*t)", &[(0, on)]),
+        ("sin 2*pi*x/L", Text, "sin(2*pi*x)/L", &[(0, on), (0, "division")]),
+        ("sin x*y", Text, "sin(x)*y", &[(0, ends)]),
+        ("sin 2x*3", Text, "sin(2*x)*3", &[(0, ends)]),
+        ("sin 2*x*y", Text, "sin(2*x)*y", &[(0, ends), (0, on)]),
+        // ln 2 is a constant that occurs as a factor, as in half-lives.
+        ("ln 2*x", Text, "ln(2)*x", &[(0, ends)]),
+        ("cos θ*x - sin 2θ*y", Text, "cos(theta)*x - sin(2*theta)*y", &[(0, ends), (10, ends)]),
+        ("ln a*x", Text, "ln(a*x)", &[(0, on)]),
+        ("sin 2*cos x", Text, "sin(2)*cos(x)", &[]),
+        ("sin x·cos x", Text, "sin(x)*cos(x)", &[]),
+        ("sin(2)*x", Text, "sin(2)*x", &[]),
+    ]);
+}
+
+#[test]
+fn the_end_of_an_exponent_without_brackets_gives_a_warning() {
+    let (product, division) = ("belongs to the exponent", "not part of the exponent");
+    check_all(&[
+        ("e^-kt", Text, "exp(-k)*t", &[(1, product)]),
+        ("N_0e^-λt", Text, "N_0*exp(-lambda)*t", &[(4, product)]),
+        ("e^-k t", Text, "exp(-k)*t", &[(1, product)]),
+        ("e^+2x", Text, "exp(2)*x", &[(1, product)]),
+        ("e^-x^2y", Text, "exp(-(x^2))*y", &[(1, product)]),
+        ("10^-3x", Text, "10^(-3)*x", &[(2, product)]),
+        ("2^2x", Text, "2^2*x", &[(1, product)]),
+        ("a^bx", Text, "a^b*x", &[(1, product)]),
+        ("x^2n", Text, "x^2*n", &[(1, product)]),
+        (r"e^-2x", Latex, "exp(-2)*x", &[(1, "only the sign")]),
+        ("x^1/2", Text, "x^1/2", &[(1, division)]),
+        ("e^-x²/2", Text, "exp(-(x^2))/2", &[(1, division)]),
+        // Usual input stays without a warning.
+        ("x^2y", Text, "x^2*y", &[]),
+        ("π^2x", Text, "pi^2*x", &[]),
+        ("10^-3 x", Text, "10^(-3)*x", &[]),
+        ("x^2/2", Text, "x^2/2", &[]),
+        ("e^x/2", Text, "exp(x)/2", &[]),
+        ("e^-x / 2", Text, "exp(-x)/2", &[]),
+        ("e^-t sin t", Text, "exp(-t)*sin(t)", &[]),
+        ("e⁻²x", Text, "exp(-2)*x", &[]),
+        ("e^(-k)t", Text, "exp(-k)*t", &[]),
+        (r"e^{-kt}x", Latex, "exp((-k)*t)*x", &[]),
+        (r"e^2x", Latex, "exp(2)*x", &[]),
+    ]);
+    let r = read("E^x", Text).unwrap();
+    assert!(r.parameters == ["E"] && r.warnings[0].message.contains("Euler's number is e"));
+}
+
+#[test]
+fn any_name_with_one_argument_can_be_defined() {
+    for (input, notation, name, of, tree, warnings) in [
+        ("P(x) = x^2", Text, "P", "x", "x^2", 0),
+        ("s(t) = t^2", Text, "s", "t", "t^2", 0),
+        ("x(t) = cos t", Text, "x", "t", "cos(t)", 0),
+        ("v(t) = v_0 + at", Text, "v", "t", "v_0 + a*t", 0),
+        ("φ(x) = x^2", Text, "phi", "x", "x^2", 0),
+        ("f[x] = x", Text, "f", "x", "x", 0),
+        (r"P\left(x\right)=x", Latex, "P", "x", "x", 0),
+        (r"\mathrm{dq}(x)=x", Latex, "dq", "x", "x", 0),
+        ("u(x) = sin(x - t)", Text, "u", "x", "sin(x - t)", 0),
+        ("V(r) = k/r", Text, "V", "r", "k/r", 1),
+        ("r(θ) = 1 + cos θ", Text, "r", "theta", "1 + cos(theta)", 1),
+    ] {
+        let r = read(input, notation).unwrap_or_else(|e| panic!("{input}: {e}"));
+        assert_eq!(r.statement, Statement::Function { name: name.into(), of: of.into() }, "{input}");
+        assert_eq!((&r.expr, r.warnings.len()), (&expected(tree), warnings), "{input}: {:?}", r.warnings);
+        assert_eq!(r.variables[0], of, "{input}");
+        assert!(!r.parameters.iter().any(|p| p == of), "{input}");
+        assert!(check_round_trip(input, &r));
+    }
+    assert!(read("r(θ) = 1 + cos θ", Text).unwrap().warnings[0].message.contains("not in polar coordinates"));
+    // A function of x cannot contain another coordinate of the plane.
+    check_error("f(x) = x + y", Text, 11, "contains y", "Use x only");
+    check_error("y(x) = xy", Text, 8, "contains y", "Use x only");
+    check_error("g(t) = xt", Text, 7, "contains x", "Use t only");
+}
+
+#[test]
+fn the_curve_of_a_function_uses_its_argument() {
+    for (input, curve) in [
+        ("f(x) = x^2", "y - x^2"),
+        ("f(y) = y^2", "x - y^2"),
+        ("g(z) = z", "y - x"),
+        ("x(t) = cos t", "y - cos(x)"),
+        ("y = sin(at)", "y - sin(a*x)"),
+        ("V(r) = k/r", "y - k/x"),
+        ("u(x) = sin(x - t)", "y - sin(x - t)"),
+    ] {
+        assert_eq!(read(input, Text).unwrap().implicit(), expected(curve), "{input}");
+    }
+}
+
+#[test]
+fn a_name_in_front_of_a_bracket_gives_a_warning_if_it_looks_like_a_call() {
+    let times = "times the bracket";
+    check_all(&[
+        ("u(x)", Text, "u*x", &[(1, times)]),
+        ("1 + J_0(x)", Text, "1 + J_0*x", &[(7, times)]),
+        ("gamma(x)", Text, "gamma*x", &[(5, times)]),
+        ("Γ(x+1)", Text, "Gamma*(x+1)", &[(1, times)]),
+        ("f^2(x)", Text, "f^2*x", &[(1, times)]),
+        ("f⁻¹(x)", Text, "f^(-1)*x", &[(1, times)]),
+        ("a(x+1)", Text, "a*(x+1)", &[]),
+        ("2(x)", Text, "2*x", &[]),
+    ]);
+    let r = read("y(0) = 1", Text).unwrap();
+    assert!(r.statement == Statement::Equation && r.warnings[0].message.contains(times));
+}
+
+#[test]
+fn powers_after_bars_and_braces_belong_to_the_argument() {
+    let hidden = "not printed";
+    check_all(&[
+        ("ln|x|^2", Text, "ln(abs(x)^2)", &[]),
+        ("sin|x|²", Text, "sin(abs(x)^2)", &[]),
+        ("log_2|x|^2", Text, "ln(abs(x)^2)/ln(2)", &[]),
+        (r"\ln\left|x\right|^{2}", Latex, "ln(abs(x)^2)", &[]),
+        (r"\sin{x}^2", Latex, "sin(x^2)", &[]),
+        (r"\cos{\theta}^2", Latex, "cos(theta^2)", &[]),
+        (r"\log_2{x}^2", Latex, "ln(x^2)/ln(2)", &[]),
+        (r"\sin{2x}^2", Latex, "sin((2*x)^2)", &[(4, hidden)]),
+        (r"\sin{x}y", Latex, "sin(x)*y", &[(0, hidden)]),
+        (r"\sin{x}\cos{x}", Latex, "sin(x)*cos(x)", &[]),
+        // Printed brackets end the argument.
+        (r"\sin\left(x\right)^2", Latex, "sin(x)^2", &[]),
+        ("Sin[x]^2", Text, "sin(x)^2", &[]),
+        (r"\sin{\left(x\right)}^2", Latex, "sin(x)^2", &[]),
+        (r"\sin{(x)(y)}^2", Latex, "sin((x*y)^2)", &[(4, "act as a bracket")]),
+        ("ln|x|y", Text, "ln(abs(x))*y", &[]),
+    ]);
+}
+
+#[test]
+fn braces_in_front_of_a_power_give_a_warning() {
+    let hidden = "act as a bracket";
+    check_all(&[
+        (r"{2x}^2", Latex, "(2*x)^2", &[(0, hidden)]),
+        (r"{-x}^2", Latex, "(-x)^2", &[(0, hidden)]),
+        (r"{x^2}^3", Latex, "(x^2)^3", &[(0, hidden)]),
+        (r"y+{\alpha x}^2", Latex, "y + (alpha*x)^2", &[(2, hidden)]),
+        (r"{\sin x}^2", Latex, "sin(x)^2", &[(0, hidden)]),
+        (r"{x}^2", Latex, "x^2", &[]),
+        (r"{\left(x+1\right)}^2", Latex, "(x+1)^2", &[]),
+        (r"{\sqrt{2x}}^2", Latex, "sqrt(2*x)^2", &[]),
+        (r"{\frac{x}{2}}^2", Latex, "(x/2)^2", &[]),
+        (r"{\sin(x)}^2", Latex, "sin(x)^2", &[]),
+        (r"{2x}y", Latex, "2*x*y", &[]),
+    ]);
+}
+
+#[test]
+fn mixed_numbers_are_refused() {
+    for (input, notation, position) in [
+        (r"2\frac{1}{2}", Latex, 1),
+        (r"1\frac12", Latex, 1),
+        (r"x+3\frac{1}{4}x", Latex, 3),
+        (r"-2\frac12", Latex, 2),
+        (r"\sin 2\frac12x", Latex, 6),
+        ("2½", Text, 1),
+        ("2 ½", Text, 2),
+    ] {
+        check_error(input, notation, position, "mixed number", "5/2");
+    }
+    check_all(&[
+        (r"2\frac{x}{2}", Latex, "2*(x/2)", &[]),
+        (r"x^2\frac12", Latex, "x^2*(1/2)", &[]),
+        (r"\frac12\frac12", Latex, "1/2*(1/2)", &[]),
+        (r"2\cdot\frac12", Latex, "2*(1/2)", &[]),
+        ("x*2*(1/2)", Text, "x*2*(1/2)", &[]),
+        ("½at²", Text, "1/2*a*t^2", &[]),
+    ]);
+}
+
+#[test]
+fn bars_pair_up_and_give_a_warning_if_there_are_two_ways() {
+    let two = "more than one way";
+    check_all(&[
+        ("|2|x|-3|", Text, "abs(2*abs(x)-3)", &[(2, two)]),
+        (r"|2|x|-3|", Latex, "abs(2*abs(x)-3)", &[(2, two)]),
+        ("|3|x-1|+2|", Text, "abs(3*abs(x-1)+2)", &[(2, two)]),
+        ("|x|y||", Text, "abs(x*abs(y))", &[]),
+        ("|x+1|x+2||", Text, "abs(x+1*abs(x+2))", &[]),
+        ("|y - 2|x||", Text, "abs(y - 2*abs(x))", &[]),
+        ("|x|y|z|", Text, "abs(x)*y*abs(z)", &[(2, two)]),
+        ("(|x|)|2|x|-3|", Text, "abs(x)*abs(2*abs(x)-3)", &[(7, two)]),
+        ("|x|-3|y|", Text, "abs(x)-3*abs(y)", &[]),
+        ("|x||y|", Text, "abs(x)*abs(y)", &[]),
+        ("||x|-|y||", Text, "abs(abs(x)-abs(y))", &[]),
+        ("2|-x|+1", Text, "2*abs(-x)+1", &[]),
+        ("max(|x|,|y|)", Text, "max(abs(x),abs(y))", &[]),
+        (r"\sqrt[3]{|x|}|y|", Latex, "(max(abs(x),0)^(1/3)-max(-abs(x),0)^(1/3))*abs(y)", &[]),
+        (r"\left|2|x|-3\right|", Latex, "abs(2*abs(x)-3)", &[]),
+    ]);
+    for (input, position) in [("|x|x|", 4), ("|x||", 3), ("|", 0), ("(1+|x)", 3), ("|x = 2|", 0)] {
+        check_error(input, Text, position, "bars do not form pairs", "Add the missing bar");
+    }
+}
+
+/// All sequences of up to nine parts with at most eight bars, against a search over all pairings.
+#[test]
+fn bars_are_paired_whenever_that_is_possible() {
+    const PARTS: [&str; 4] = ["|", "x", "+", "2"];
+    /// Whether opening and closing the bars in some way gives a formula.
+    fn possible(parts: &mut Vec<&'static str>, from: usize) -> bool {
+        match parts[from..].iter().position(|p| *p == "|") {
+            None => read(&parts.join(" ").replace("[ ", r"\left|").replace(" ]", r"\right|"), Latex).is_ok(),
+            Some(i) => ["[", "]"].iter().any(|role| {
+                parts[from + i] = role;
+                let found = possible(parts, from + i + 1);
+                parts[from + i] = "|";
+                found
+            }),
+        }
+    }
+    let mut accepted = 0;
+    for length in 1..=if cfg!(debug_assertions) { 6 } else { 8 } {
+        for code in 0..PARTS.len().pow(length) {
+            let mut parts: Vec<&str> = (0..length).map(|i| PARTS[code / PARTS.len().pow(i) % PARTS.len()]).collect();
+            let plain = read(&parts.join(" "), Latex);
+            let sentence = parts.join(" ");
+            assert_eq!(plain.is_ok(), possible(&mut parts, 0), "{sentence}");
+            accepted += plain.is_ok() as usize;
+        }
+    }
+    assert!(accepted > 100, "{accepted}");
+}
+
+#[test]
+fn scientific_notation_gives_a_warning_where_eulers_number_is_possible() {
+    let number = "scientific notation";
+    check_all(&[
+        ("2e-3x", Text, "0.002*x", &[(0, number)]),
+        ("1 + 2e+3", Text, "1 + 2000", &[(4, number)]),
+        ("2e3x", Text, "2000*x", &[(0, number)]),
+        ("x^2e3", Text, "x^2000", &[(2, number)]),
+        (r"2e-3x", Latex, "0.002*x", &[(0, number)]),
+        ("1.6e-19", Text, "1.6e-19", &[]),
+        ("1e-9", Text, "1e-9", &[]),
+        ("2E-3x", Text, "0.002*x", &[]),
+        ("2e3", Text, "2000", &[]),
+        ("2e-x", Text, "2*E - x", &[]),
+    ]);
+    assert!(read("2e-3", Text).unwrap().warnings[0].message.contains("write 2*e-3."));
+}
+
+#[test]
+fn letters_after_an_index_give_a_warning() {
+    let name = "read as one name";
+    check_all(&[
+        ("k_BT", Text, "k_BT", &[(0, name)]),
+        ("2v_xt", Text, "2*v_xt", &[(1, name)]),
+        ("m_ec^2", Text, "m_ec^2", &[(0, name)]),
+        ("k_B T", Text, "k_B*T", &[]),
+        ("v_max t", Text, "v_max*t", &[]),
+        ("a_ij", Text, "a_ij", &[]),
+        ("k_{BT}", Text, "k_BT", &[]),
+        (r"k_BT", Latex, "k_B*T", &[]),
+    ]);
+}
+
+#[test]
+fn other_names_of_functions_are_read_or_refused() {
+    let short = "read as the function";
+    check_all(&[
+        ("tg x", Text, "sin(x)/cos(x)", &[(0, short)]),
+        ("2 tgx", Text, "2*(sin(x)/cos(x))", &[(2, short)]),
+        ("sh(x)", Text, "(exp(x)-exp(-x))/2", &[(0, short)]),
+        ("ch 2x", Text, "(exp(2*x)+exp(-(2*x)))/2", &[(0, short)]),
+        ("th x", Text, "1-2/(exp(2*x)+1)", &[(0, short)]),
+        ("ld x", Text, "ln(x)/ln(2)", &[(0, short)]),
+        ("ctg x", Text, "cos(x)/sin(x)", &[]),
+        ("cotg x", Text, "cos(x)/sin(x)", &[]),
+        ("cosech x", Text, "2/(exp(x)-exp(-x))", &[]),
+        (r"\operatorname{tg}x", Latex, "sin(x)/cos(x)", &[]),
+        ("tg^2 x", Text, "t*g^2*x", &[(0, "product of letters")]),
+        ("ch/λ", Text, "c*h/lambda", &[]),
+        ("mgh", Text, "m*g*h", &[]),
+        ("theta", Text, "theta", &[]),
+    ]);
+    for (input, notation, position, word, suggestion) in [
+        ("sine(x)", Text, 0, "sine", "sin(x)"),
+        ("1 + sinc x", Text, 4, "sinc", "sin(x)/x"),
+        ("cotan(x)", Text, 0, "cotan", "cot(x)"),
+        ("loge x", Text, 0, "loge", "ln(x)"),
+        ("sgn x", Text, 0, "sgn", "x/abs(x)"),
+        ("floor x", Text, 0, "floor", "Known are"),
+        ("lim x", Text, 0, "lim", "Known are"),
+        ("Re(z)", Text, 0, "Re", "Known are"),
+        ("Im z", Text, 0, "Im", "Known are"),
+        ("Si(x)", Text, 0, "Si", "Known are"),
+        ("x mod 2", Text, 2, "mod", "Known are"),
+        ("2sinq(x)", Text, 1, "sinq", "Known are"),
+        ("y = x if x > 0", Text, 6, "if", "Conditions"),
+        (r"\text{if }x", Latex, 0, "if", "Conditions"),
+    ] {
+        check_error(input, notation, position, &format!(" {word} is not known"), suggestion);
+    }
+    check("sinx(x+1)", Text, "sin(x*(x+1))", &[(0, "whole product")]);
+}
+
+#[test]
+fn a_lost_raised_digit_gives_a_warning() {
+    let square = "For the square";
+    check_all(&[
+        ("sin2(x)", Text, "sin(2*x)", &[(3, square)]),
+        ("1 + cos2 x", Text, "1 + cos(2*x)", &[(7, square)]),
+        (r"\sin2(x)", Latex, "sin(2*x)", &[(4, square)]),
+        ("sin2x", Text, "sin(2*x)", &[]),
+        ("sin 2(x+1)", Text, "sin(2*(x+1))", &[]),
+        ("log2(x)", Text, "ln(x)/ln(2)", &[]),
+    ]);
+}
+
+#[test]
+fn a_raised_number_in_front_of_a_root_sign_is_its_index() {
+    let cbrt = "max(x,0)^(1/3)-max(-x,0)^(1/3)";
+    check("³√x", Text, cbrt, &[]);
+    check("2 ³√x", Text, &format!("2*({cbrt})"), &[]);
+    check("²√x", Text, "sqrt(x)", &[]);
+    check("1+⁴√(x)", Text, "1+sqrt(sqrt(x))", &[]);
+    check("x²√x", Text, "x^2*sqrt(x)", &[]);
+    check_error("2³√x", Text, 1, "index of the root", "root_3(x)");
+}
+
+#[test]
+fn an_index_of_two_digits_needs_braces_in_latex() {
+    check_error("x_10", Latex, 2, "only the first digit", "x_{10}");
+    check_error("2x_12+1", Latex, 3, "only the first digit", "x_{10}");
+    check_error(r"\log_10 x", Latex, 0, "base of a logarithm", r"\log_{10}(x)");
+    check("x_{10}", Latex, "x_10", &[]);
+    check(r"\log_28", Latex, "ln(8)/ln(2)", &[]);
+}
+
+#[test]
+fn a_line_break_does_not_multiply() {
+    for (input, position) in [("x+1\nx+2", 4), ("x\r\ny", 3), ("(x+1)\n(x+2)", 6), ("y = sin x\nz", 10), ("x\n 2", 3)] {
+        check_error(input, Text, position, "second formula", "one by one");
+    }
+    check("x +\n1\n", Text, "x + 1", &[]);
+    check("x\n+1", Text, "x + 1", &[]);
+    check("x\ny", Latex, "x*y", &[(2, "line break")]);
+}
+
+#[test]
+fn text_copied_from_documents_is_read() {
+    check_all(&[
+        ("𝑥²+𝜃", Text, "x^2+theta", &[]),
+        ("ℎ𝑡", Text, "h*t", &[]),
+        ("½x+¾", Text, "1/2*x+3/4", &[]),
+        ("xⁿ", Text, "x^n", &[]),
+        ("x²ⁿ⁻¹", Text, "x^(2*n-1)", &[]),
+        ("∆x", Text, "Delta*x", &[]),
+        ("ℏω", Text, "hbar*omega", &[]),
+        ("ħ", Text, "hbar", &[]),
+        ("x—1", Text, "x-1", &[]),
+        ("x\u{200d}+\u{2060}1\u{200e}\u{ad}", Text, "x+1", &[]),
+        (r"x~+1", Latex, "x+1", &[]),
+        (r"\hbar\omega", Latex, "hbar*omega", &[]),
+        (r"\ell^2", Latex, "ell^2", &[]),
+        ("ell x", Text, "ell*x", &[]),
+        ("cell", Text, "c*E*l*l", &[(0, "single letters")]),
+        (r"x_{\alpha}+x_\beta y", Latex, "x_alpha+x_beta*y", &[]),
+        ("x_α y", Text, "x_alpha*y", &[]),
+        (r"\mathbf{x}+1", Latex, "x+1", &[(0, "Bold")]),
+        (r"\begin{equation}x+1\end{equation}", Latex, "x+1", &[]),
+    ]);
+    assert_eq!(read("𝑦=𝑥²", Text).unwrap().text, "y = x^2");
+    assert_eq!(read(r"x_{\alpha}", Latex).unwrap().latex, r"x_{\alpha}");
+    check_error(r"30^\circ", Latex, 3, "degree", "pi/180");
+    // A bold letter can be another quantity.
+    check_error("𝐱", Text, 0, "cannot be read", "Latin");
+    check_error("x⁻", Text, 1, "raised sign", "x^(-1)");
+}
+
+#[test]
+fn further_slips_give_a_warning() {
+    let (greek, forms, last) = ("read as the Greek letter", "two forms", "number in brackets");
+    check_all(&[
+        (r"pi x", Latex, "p*i*x", &[(0, r"Write \pi")]),
+        ("mux", Text, "mu*x", &[(0, greek)]),
+        ("xin", Text, "xi*n", &[(0, greek)]),
+        ("spin", Text, "s*pi*n", &[(1, greek)]),
+        ("pix", Text, "pi*x", &[]),
+        ("φ-ϕ", Text, "phi-phi", &[(2, forms)]),
+        (r"\phi-\varphi", Latex, "phi-phi", &[(5, forms)]),
+        ("φ+φ", Text, "phi+phi", &[]),
+        ("d^2y/dx^2", Text, "d^2*y/d*x^2", &[(6, "denominator"), (6, "derivative")]),
+        (r"\frac{d^2y}{dx^2}", Latex, "d^2*y/(d*x^2)", &[(0, "derivative")]),
+        ("x^2 (3)", Text, "x^2*3", &[(4, last)]),
+        ("Δx^2", Text, "Delta*x^2", &[(1, "alone")]),
+        ("(Δx)^2", Text, "(Delta*x)^2", &[]),
+    ]);
+}
+
+#[test]
+fn usual_products_give_no_warning() {
+    for input in ["A cos ωt", "sin kx", "sin nπx", "cos kx - ωt", "x sin 2πft", "GMm/r^2 + x", "nRTx"] {
+        assert_eq!(read(input, Text).unwrap().warnings, [], "{input}");
+    }
+    assert_eq!(read(r"\cos\omega t", Latex).unwrap().warnings, []);
+    for (input, notation) in [("sin x y", Text), ("sin xe^x", Text), (r"\sin x e^x", Latex), (r"\sin x\left(x+1\right)", Latex)] {
+        assert!(read(input, notation).unwrap().warnings[0].message.contains("whole product"), "{input}");
+    }
+}
+
+#[test]
+fn accepted_formulas_have_a_text_that_can_be_read() {
+    check("root_10(e)", Text, "exp(1/10)", &[]);
+    check("root_12 e", Text, "exp(1/12)", &[]);
+    // Names that cannot be typed undeclared are accepted, as in `parse_latex`, and must be declared then.
+    for input in [r"\mathrm{_}", r"\mathrm{a\_1\_2}", r"\mathrm{kg}"] {
+        assert!(check_round_trip(input, &read(input, Latex).unwrap()), "{input}");
+    }
+    check_error(r"\mathrm{v\_1}_2", Latex, 13, "two indices", "a_12");
+    let declared = |name: &str, input: &str| read_with_names(input, Latex, &[name]).unwrap().expr;
+    assert_eq!(declared("sin", r"\mathrm{sin}"), Expr::var("sin"));
+    assert_eq!(declared("a_1_2", r"\mathrm{a\_1\_2}"), Expr::var("a_1_2"));
 }
 
 #[test]
@@ -661,13 +1118,15 @@ fn long_and_deep_input_is_refused() {
 
 #[test]
 fn random_input_never_panics_and_is_written_back() {
-    const PIECES: [&str; 97] = [
+    const PIECES: [&str; 121] = [
         "x", "y", "z", "t", "a", "e", "f", "xy", "sin", "cos", "tan", "sinh", "tanh", "ln", "log", "log_", "exp", "sqrt",
         "cbrt", "root_", "abs", "min(", "max(", "alpha", "pi", "0", "1", "2", "3", "10", ".5", "1.", "1e", "e3", "(", ")", "(", ")",
         "[", "]", "{", "}", "|", "|", "+", "-", "*", "/", "^", "^", "_", "=", "<", ">", "<=", ",", " ", " ", "²", "³", "⁻", "¹", "₁",
         "√", "∛", "π", "α", "−", "×", "÷", "≤", "\\", "\\frac", "\\sqrt", "\\sqrt[3]", "\\sin", "\\left(", "\\right)", "\\left|",
         "\\right|", "\\cdot", "\\times 10^{", "\\mathrm{", "\\operatorname{", "\\log_", "\\alpha", "\\pi", "\\le", "\\,", "\\{",
         "\\}", "{,}", "\u{301}", "\0", "É", "𝑥", "\u{202e}",
+        "ⁿ", "½", "³√", "\n", "tg", "sh ", "ctg", "sine", "sinc", "hbar", "ℓ", "φ", "ϕ", "\\varphi", "\\phi", "\\mathbf{", "2e-3",
+        "k_B", "_{\\alpha}", "P(x)=", "f(r)=", "\\frac{1}{2}", "\\begin{equation}", "Γ",
     ];
     let mut rng = SplitMix64::new(0xF022);
     let (mut read_ok, mut complete) = (0, 0);

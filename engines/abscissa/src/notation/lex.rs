@@ -50,11 +50,13 @@ impl Func {
 }
 
 /// The first name of a function is the one used in messages.
-const FUNCTIONS: [(&str, Func); 25] = [
+const FUNCTIONS: [(&str, Func); 28] = [
     ("sin", Func::Sin),
     ("cos", Func::Cos),
     ("tan", Func::Tan),
     ("cot", Func::Cot),
+    ("cotg", Func::Cot),
+    ("ctg", Func::Cot),
     ("sec", Func::Sec),
     ("csc", Func::Csc),
     ("cosec", Func::Csc),
@@ -64,6 +66,7 @@ const FUNCTIONS: [(&str, Func); 25] = [
     ("coth", Func::Coth),
     ("sech", Func::Sech),
     ("csch", Func::Csch),
+    ("cosech", Func::Csch),
     ("exp", Func::Exp),
     ("ln", Func::Ln),
     ("log", Func::Log),
@@ -77,6 +80,59 @@ const FUNCTIONS: [(&str, Func); 25] = [
     ("max", Func::Max),
     ("root", Func::Root),
 ];
+
+/// Names of two letters that are used in some countries. They count only where a function can stand, and
+/// with a warning, because they can also be a product.
+const SHORT: [(&str, Func); 5] =
+    [("tg", Func::Tan), ("sh", Func::Sinh), ("ch", Func::Cosh), ("th", Func::Tanh), ("ld", Func::Log2)];
+
+/// Words with an argument that are refused, so that they do not become a product of letters, and what to
+/// write instead.
+const UNKNOWN: [(&str, &str); 33] = [
+    ("sine", "Write sin(x)."),
+    ("sen", "Write sin(x)."),
+    ("cosine", "Write cos(x)."),
+    ("tangent", "Write tan(x)."),
+    ("cotan", "Write cot(x)."),
+    ("loge", "Write ln(x)."),
+    ("sinc", "Write sin(x)/x."),
+    ("sgn", "Write x/abs(x), which is undefined at 0."),
+    ("sign", "Write x/abs(x), which is undefined at 0."),
+    ("signum", "Write x/abs(x), which is undefined at 0."),
+    ("floor", KNOWN),
+    ("ceil", KNOWN),
+    ("ceiling", KNOWN),
+    ("round", KNOWN),
+    ("mod", KNOWN),
+    ("erf", KNOWN),
+    ("erfc", KNOWN),
+    ("cis", KNOWN),
+    ("det", KNOWN),
+    ("lim", KNOWN),
+    ("Re", KNOWN),
+    ("Im", KNOWN),
+    ("Si", KNOWN),
+    ("Ci", KNOWN),
+    ("Ei", KNOWN),
+    ("Ai", KNOWN),
+    ("Bi", KNOWN),
+    ("if", CONDITION),
+    ("for", CONDITION),
+    ("where", CONDITION),
+    ("when", CONDITION),
+    ("and", CONDITION),
+    ("otherwise", CONDITION),
+];
+
+const KNOWN: &str = "Known are sin, cos, tan, cot, sec, csc, sinh, cosh, tanh, exp, ln, log, sqrt, abs, min and max. \
+                     Put * between letters that are to be multiplied.";
+const CONDITION: &str = "Conditions cannot be read. Write the formula alone, and * between letters that are to be multiplied.";
+
+fn unknown_word<T>(word: &str, at: usize) -> Result<T, NotationError> {
+    let suggestion = UNKNOWN.iter().find(|(w, _)| *w == word).map_or(KNOWN, |(_, s)| *s);
+    let kind = if suggestion == CONDITION { "word" } else { "function" };
+    error(at, format!("The {kind} {} is not known.", shorten(word)), suggestion)
+}
 
 /// Inverse functions, which the expression type cannot represent.
 const INVERSE: [&str; 21] = [
@@ -97,8 +153,20 @@ const CAPITAL_GREEK: [(char, &str); 9] = [
     ('Ω', "Omega"),
 ];
 
+/// Letters that LaTeX writes as a command: Greek ones, and those for the reduced Planck constant and for
+/// a length.
 pub(super) fn is_greek(name: &str) -> bool {
-    LATEX_GREEK.contains(&name) || CAPITAL_GREEK.iter().any(|(_, n)| *n == name)
+    LATEX_GREEK.contains(&name) || matches!(name, "hbar" | "ell") || CAPITAL_GREEK.iter().any(|(_, n)| *n == name)
+}
+
+/// `Some(true)` for the variant of a Greek letter that has two forms, `Some(false)` for the other one.
+/// Both forms give one name.
+fn form(letter: char) -> Option<bool> {
+    match letter {
+        'φ' | 'ε' | 'ϑ' | 'ϱ' | 'ς' => Some(true),
+        'ϕ' | 'ϵ' | 'θ' | 'ρ' | 'σ' => Some(false),
+        _ => None,
+    }
 }
 
 fn greek_letter(c: char) -> Option<&'static str> {
@@ -112,6 +180,8 @@ fn greek_letter(c: char) -> Option<&'static str> {
         'ϱ' => return Some("rho"),
         'ς' => return Some("sigma"),
         'µ' => return Some("mu"),
+        'ℏ' | 'ħ' => return Some("hbar"),
+        'ℓ' => return Some("ell"),
         _ => small.chars().filter(|&g| g != 'υ').position(|g| g == c),
     };
     match index {
@@ -120,8 +190,58 @@ fn greek_letter(c: char) -> Option<&'static str> {
     }
 }
 
+/// The plain character for full-width forms, which some keyboards for East Asian scripts produce, and for
+/// the italic letters of formulas in documents. Other styles, such as bold, can mean another quantity.
+fn plain(c: char) -> char {
+    const GREEK: &str = "ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΘΣΤΥΦΧΨΩ∇αβγδεζηθικλμνξοπρςστυφχψω∂ϵϑϰϕϱϖ";
+    let from = |start: char, n: u32| char::from_u32(start as u32 + n).unwrap_or(c);
+    match c as u32 {
+        n @ 0xff01..=0xff5e => from('!', n - 0xff01),
+        n @ 0x1d434..=0x1d44d => from('A', n - 0x1d434),
+        n @ 0x1d44e..=0x1d467 => from('a', n - 0x1d44e),
+        n @ 0x1d6e2..=0x1d71b => GREEK.chars().nth((n - 0x1d6e2) as usize).unwrap_or(c),
+        n @ 0x1d7ce..=0x1d7ff => from('0', (n - 0x1d7ce) % 10),
+        0x210e => 'h',
+        // Increment and ohm sign.
+        0x2206 => 'Δ',
+        0x2126 => 'Ω',
+        _ => c,
+    }
+}
+
+/// Numerator and denominator of a fraction sign.
+fn fraction(c: char) -> Option<(f64, f64)> {
+    let (n, d) = match c {
+        '½' => (1, 2),
+        '⅓' => (1, 3),
+        '⅔' => (2, 3),
+        '¼' => (1, 4),
+        '¾' => (3, 4),
+        '⅕' => (1, 5),
+        '⅖' => (2, 5),
+        '⅗' => (3, 5),
+        '⅘' => (4, 5),
+        '⅙' => (1, 6),
+        '⅚' => (5, 6),
+        '⅐' => (1, 7),
+        '⅛' => (1, 8),
+        '⅜' => (3, 8),
+        '⅝' => (5, 8),
+        '⅞' => (7, 8),
+        '⅑' => (1, 9),
+        '⅒' => (1, 10),
+        _ => return None,
+    };
+    Some((f64::from(n), f64::from(d)))
+}
+
 fn raised(c: char) -> Option<char> {
     "⁰¹²³⁴⁵⁶⁷⁸⁹".chars().position(|s| s == c).and_then(|d| char::from_digit(d as u32, 10))
+}
+
+/// Signs and letters that can stand in a raised exponent beside digits.
+fn raised_sign(c: char) -> bool {
+    matches!(c, '⁺' | '⁻' | 'ⁿ' | 'ⁱ')
 }
 
 fn lowered(c: char) -> Option<char> {
@@ -146,7 +266,7 @@ pub(super) enum Tok {
     Comma,
     Open(Bracket),
     Close(Bracket),
-    /// A bar that can open or close.
+    /// A bar that can open or close. [`super::bars`] decides.
     Bar,
     OpenBar,
     CloseBar,
@@ -164,6 +284,8 @@ pub(super) struct Item {
     pub(super) at: usize,
     /// No space before this token.
     pub(super) glued: bool,
+    /// A new line starts between the token before and this one.
+    pub(super) new_line: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -209,6 +331,9 @@ pub(super) struct Lexer<'a> {
     names: &'a [&'a str],
     items: Vec<Item>,
     space: bool,
+    new_line: bool,
+    /// Greek letters with two forms, and the form that was used first.
+    forms: Vec<(&'static str, bool)>,
     /// Arguments that LaTeX still has to read. Without braces an argument is one character.
     pending: usize,
     stack: Vec<usize>,
@@ -219,18 +344,15 @@ pub(super) struct Lexer<'a> {
 
 impl<'a> Lexer<'a> {
     pub(super) fn new(input: &str, latex: bool, names: &'a [&'a str]) -> Self {
-        // Full-width forms, which some keyboards for East Asian scripts produce.
-        let narrow = |c: char| match c as u32 {
-            n @ 0xff01..=0xff5e => char::from_u32(n - 0xfee0).unwrap_or(c),
-            _ => c,
-        };
         Lexer {
-            chars: input.chars().map(narrow).collect(),
+            chars: input.chars().map(plain).collect(),
             i: 0,
             latex,
             names,
             items: Vec::new(),
             space: false,
+            new_line: false,
+            forms: Vec::new(),
             pending: 0,
             stack: Vec::new(),
             side: None,
@@ -252,8 +374,9 @@ impl<'a> Lexer<'a> {
     }
 
     fn push(&mut self, tok: Tok, at: usize) {
-        self.items.push(Item { tok, at, glued: !self.space });
+        self.items.push(Item { tok, at, glued: !self.space, new_line: self.new_line });
         self.space = false;
+        self.new_line = false;
         self.side = None;
     }
 
@@ -287,16 +410,21 @@ impl<'a> Lexer<'a> {
 
     fn next(&mut self, c: char) -> Result<(), NotationError> {
         let at = self.i;
-        // U+2061 marks the application of a function, U+200B and U+FEFF have no width.
-        if c.is_whitespace() || matches!(c, '\u{2061}' | '\u{200b}' | '\u{feff}') || (self.latex && c == '$') {
+        // U+2061 marks the application of a function, the others have no width and come with copied text.
+        let invisible = matches!(
+            c,
+            '\u{ad}' | '\u{200b}'..='\u{200f}' | '\u{2060}' | '\u{2061}' | '\u{feff}' | '\u{fe00}'..='\u{fe0f}'
+        );
+        if c.is_whitespace() || invisible || (self.latex && matches!(c, '$' | '~')) {
             self.space = true;
+            self.new_line |= matches!(c, '\n' | '\r' | '\u{b}' | '\u{c}' | '\u{85}' | '\u{2028}' | '\u{2029}');
             self.i += 1;
             return Ok(());
         }
         match c {
             '0'..='9' | '.' => return self.number(c),
             '+' => self.single(Tok::Plus),
-            '-' | '−' | '–' | '\u{2010}' | '\u{2011}' => self.single(Tok::Minus),
+            '-' | '−' | '–' | '—' | '\u{2010}' | '\u{2011}' => self.single(Tok::Minus),
             '*' if self.peek(1) == Some('*') => {
                 self.push(Tok::Caret, at);
                 self.i += 2;
@@ -357,9 +485,20 @@ impl<'a> Lexer<'a> {
                 );
             }
             'a'..='z' | 'A'..='Z' | '_' => return self.word(),
-            _ if raised(c).is_some() || matches!(c, '⁺' | '⁻') => return self.raised_number(),
+            _ if raised(c).is_some() || raised_sign(c) => return self.raised_exponent(),
             _ => {
+                if let Some((n, d)) = fraction(c) {
+                    self.take_pending();
+                    for tok in [Tok::Frac, Tok::Num(n), Tok::Num(d)] {
+                        self.push(tok, at);
+                    }
+                    self.i += 1;
+                    return Ok(());
+                }
                 if let Some(name) = greek_letter(c) {
+                    if let Some(form) = form(c) {
+                        self.check_form(name, form, at);
+                    }
                     let alone = self.take_pending();
                     self.i += 1;
                     return self.name(name.to_string(), at, !alone);
@@ -368,6 +507,17 @@ impl<'a> Lexer<'a> {
             }
         }
         Ok(())
+    }
+
+    /// Warn if both forms of a Greek letter occur, which give one name.
+    fn check_form(&mut self, name: &'static str, form: bool, at: usize) {
+        match self.forms.iter().find(|(n, _)| *n == name) {
+            Some((_, first)) if *first != form => {
+                self.warn(at, format!("The two forms of the letter {name} are read as one name. Use an index to tell them apart, as in {name}_1."));
+            }
+            Some(_) => {}
+            None => self.forms.push((name, form)),
+        }
     }
 
     fn open(&mut self, bracket: Bracket) {
@@ -406,9 +556,22 @@ impl<'a> Lexer<'a> {
             return error(at, "A decimal point stands without digits.", "Write a number such as 0.5, or * for a product.");
         }
         if matches!(self.peek(0), Some('e' | 'E')) {
-            let digits = self.i + 1 + matches!(self.peek(1), Some('+' | '-')) as usize;
+            let signed = matches!(self.peek(1), Some('+' | '-'));
+            let digits = self.i + 1 + signed as usize;
             let end = self.end_of(digits.min(self.chars.len()), digit);
             if end > digits {
+                // 2e-3 could be 2*e - 3, but not 1e-9 or 1.6e-19.
+                let factor = self.chars.get(end).is_some_and(|&c| c.is_alphabetic() || matches!(c, '(' | '\\' | '√'));
+                let exponent = matches!(self.items.last(), Some(Item { tok: Tok::Caret, .. }));
+                let short = signed && end - digits == 1 && literal != "1" && !literal.contains('.');
+                if self.peek(0) == Some('e') && (factor || exponent || short) {
+                    let rest = self.text(self.i + 1, end);
+                    let (text, sign) = (self.text(at, end), if signed { "" } else { "*" });
+                    self.warn(at, format!(
+                        "{} is read as a number in scientific notation. For Euler's number write {}*e{sign}{}.",
+                        shorten(&text), shorten(&literal), shorten(&rest)
+                    ));
+                }
                 literal.push_str(&self.text(self.i, end));
                 self.i = end;
             }
@@ -448,25 +611,54 @@ impl<'a> Lexer<'a> {
         (end > digits && self.chars.get(close) == Some(&'}')).then(|| (self.text(start, end), close + 1))
     }
 
-    fn raised_number(&mut self) -> Result<(), NotationError> {
+    /// Raised digits, signs and the letters n and i, or the index in front of a root sign.
+    fn raised_exponent(&mut self) -> Result<(), NotationError> {
         let at = self.i;
-        let sign = self.chars[at];
-        let digits = at + matches!(sign, '⁺' | '⁻') as usize;
-        self.i = self.end_of(digits, |c| raised(c).is_some());
-        let literal: String = self.chars[digits..self.i].iter().filter_map(|&c| raised(c)).collect();
-        if literal.is_empty() {
+        let end = self.end_of(at, |c| raised(c).is_some() || raised_sign(c));
+        if self.chars.get(end) == Some(&'√') && self.chars[at..end].iter().all(|&c| raised(c).is_some()) {
+            let index: String = self.chars[at..end].iter().filter_map(|&c| raised(c)).collect();
+            let factor = matches!(
+                self.items.last(),
+                Some(Item { tok: Tok::Num(_) | Tok::Const(_) | Tok::Name(_) | Tok::Close(_) | Tok::Bar | Tok::CloseBar, .. })
+            );
+            if !factor || self.space {
+                self.i = end + 1;
+                self.push(Tok::Root(index.parse().unwrap_or(0)), at);
+                return Ok(());
+            }
+            if index != "2" {
+                return error(
+                    at,
+                    "The raised number can be an exponent or the index of the root.",
+                    format!("Write root_{index}(x) for the root, or * between the power and √."),
+                );
+            }
+        }
+        if self.chars[at..end].last().is_some_and(|c| matches!(c, '⁺' | '⁻')) {
             return error(at, "A raised sign stands without a number.", "Write the exponent with ^, for example x^(-1).");
         }
-        let Ok(value) = literal_value(&literal, at) else {
-            return error(at, "The raised number is too long.", "Write the exponent with ^, for example x^20.");
-        };
         self.push(Tok::Caret, at);
         self.push(Tok::Open(Bracket::Group), at);
-        if sign == '⁻' {
-            self.push(Tok::Minus, at);
+        while self.i < end {
+            let start = self.i;
+            self.i += 1;
+            let tok = match self.chars[start] {
+                '⁺' => Tok::Plus,
+                '⁻' => Tok::Minus,
+                'ⁿ' => Tok::Name("n".to_string()),
+                'ⁱ' => Tok::Name("i".to_string()),
+                _ => {
+                    self.i = self.end_of(start, |c| raised(c).is_some());
+                    let literal: String = self.chars[start..self.i].iter().filter_map(|&c| raised(c)).collect();
+                    let Ok(value) = literal_value(&literal, start) else {
+                        return error(at, "The raised number is too long.", "Write the exponent with ^, for example x^20.");
+                    };
+                    Tok::Num(value)
+                }
+            };
+            self.push(tok, start);
         }
-        self.push(Tok::Num(value), digits);
-        self.push(Tok::Close(Bracket::Group), self.i);
+        self.push(Tok::Close(Bracket::Group), end);
         Ok(())
     }
 
@@ -503,7 +695,19 @@ impl<'a> Lexer<'a> {
             self.i = end;
             return self.piece(at, Some((small, word)), true);
         }
-        let mut letters = 0;
+        if UNKNOWN.iter().any(|(w, _)| *w == run) {
+            // Two letters such as Si are more likely a product, unless a bracket follows.
+            let product = matches!(run.as_str(), "Si" | "Ci" | "Ei" | "Ai" | "Bi") && self.chars.get(end) != Some(&'(');
+            if self.has_argument(end) && !product {
+                return unknown_word(&run, at);
+            }
+        }
+        if self.latex && matches!(run.as_str(), "pi" | "mu" | "nu" | "xi") {
+            self.warn(at, format!("In LaTeX {run} is a product of two letters. Write \\{run} for the Greek letter."));
+        }
+        self.short_function(&run, at, end)?;
+        // Single letters, and the start of the last function.
+        let (mut unknown, mut function) = (String::new(), None);
         while self.i < end {
             let start = self.i;
             let known = (2..=(end - start).min(8)).rev().find_map(|n| {
@@ -511,19 +715,67 @@ impl<'a> Lexer<'a> {
                 known_word(&word, !self.latex).filter(|_| self.usable(&word, start + n)).map(|w| (word, w))
             });
             self.i += known.as_ref().map_or(1, |(w, _)| w.len());
-            letters += known.is_none() as usize;
+            match &known {
+                None => {
+                    let letter = self.chars[start];
+                    unknown.push(letter);
+                    // sinc(x) is not sin(c*x).
+                    function = function.filter(|_| !"xyzt".contains(letter));
+                }
+                Some((_, Word::Known(Tok::Func(_) | Tok::Root(_)))) => function = Some((start, self.i)),
+                Some((word, _)) => {
+                    function = None;
+                    let inside = start > at && self.chars[start - 1].is_ascii_alphabetic() && !unknown.is_empty();
+                    if matches!(word.as_str(), "mu" | "nu" | "xi") && word.len() < run.len() || word == "pi" && inside {
+                        self.warn(start, format!(
+                            "The letters {word} in {} are read as the Greek letter. Put * between letters that are to be multiplied.",
+                            shorten(&run)
+                        ));
+                    }
+                }
+            }
             self.piece(start, known, self.i == end)?;
         }
-        if letters >= 3 && !run.chars().all(|c| "xyzt".contains(c)) {
+        if let (Some((start, stop)), Some('(')) = (function, self.peek(0))
+            && stop < end
+        {
+            return unknown_word(&self.text(start, end), start);
+        }
+        let foreign = unknown.chars().filter(|&c| !"xyzt".contains(c)).count();
+        if unknown.len() >= 3 && foreign > 0 {
             if self.peek(0) == Some('(') {
-                return error(
-                    at,
-                    format!("The function {} is not known.", shorten(&run)),
-                    "Known are sin, cos, tan, cot, sec, csc, sinh, cosh, tanh, exp, ln, log, sqrt, abs, min and max. \
-                     Put * between letters that are to be multiplied.",
-                );
+                return unknown_word(&run, at);
+            }
+            // Not every run looks like a word: GMm, nRT and axy are products.
+            if foreign < 2 || foreign < 5 && !unknown.contains(['a', 'e', 'i', 'o', 'u', 'A', 'E', 'I', 'O', 'U']) {
+                return Ok(());
             }
             self.warn(at, format!("{} is read as a product of single letters. A longer name needs an index, as in v_max.", shorten(&run)));
+        }
+        Ok(())
+    }
+
+    /// An argument without a sign follows: a bracket, a number, or a letter after a space.
+    fn has_argument(&self, end: usize) -> bool {
+        let next = self.end_of(end, |c| c == ' ' || c == '\u{a0}');
+        self.chars.get(next).is_some_and(|&c| {
+            raised(c).is_none() && lowered(c).is_none() && (c.is_alphanumeric() || matches!(c, '(' | '[' | '{' | '|' | '√' | '\\'))
+        })
+    }
+
+    /// Read `tg x`, `sh(x)` and `thx` at the start of a run of letters as a function, with a warning.
+    fn short_function(&mut self, run: &str, at: usize, end: usize) -> Result<(), NotationError> {
+        let Some((word, f)) = SHORT.iter().find(|(w, _)| run.starts_with(w)) else { return Ok(()) };
+        let rest = &run[word.len()..];
+        let (a, b) = word.split_at(1);
+        let raised = self.chars.get(end).is_some_and(|&c| c == '^' || raised(c).is_some());
+        let argument = if rest.is_empty() { self.has_argument(end) } else { *word != "ld" && rest.chars().all(|c| "xyzt".contains(c)) };
+        if rest.is_empty() && raised && *word != "ld" {
+            self.warn(at, format!("{word} is read as a product of letters. For the function write {}.", f.name()));
+        } else if argument {
+            self.warn(at, format!("{word} is read as the function {}. For a product write {a}*{b}.", f.name()));
+            self.i += word.len();
+            self.push(Tok::Func(*f), at);
         }
         Ok(())
     }
@@ -533,6 +785,10 @@ impl<'a> Lexer<'a> {
         match word {
             "sq" | "neg" => self.chars.get(self.end_of(end, char::is_whitespace)) == Some(&'('),
             "root" => self.chars.get(end) == Some(&'_'),
+            "ell" => {
+                let alone = |c: Option<&char>| !c.is_some_and(|c| c.is_ascii_alphabetic());
+                alone(self.chars.get(end)) && alone(end.checked_sub(4).and_then(|i| self.chars.get(i)))
+            }
             _ => true,
         }
     }
@@ -585,6 +841,9 @@ impl<'a> Lexer<'a> {
     /// A name that starts with `base`, with the index that follows it.
     fn name(&mut self, base: String, at: usize, digits: bool) -> Result<(), NotationError> {
         let mut name = base;
+        if name.contains('_') && self.peek(0) == Some('_') {
+            return error(self.i, "A name has two indices.", "Write one index, for example a_12.");
+        }
         if self.latex && !digits && self.peek(0) == Some('_') && !self.chars[..self.i].ends_with(&['}']) {
             return error(
                 self.i,
@@ -599,7 +858,16 @@ impl<'a> Lexer<'a> {
             name.extend(self.chars[start..self.i].iter().filter_map(|&c| lowered(c)));
         } else if self.peek(0) == Some('_') {
             self.i += 1;
+            let bare = !self.latex && self.peek(0).is_some_and(|c| c.is_ascii_alphabetic());
             let index = self.index(at)?;
+            // k_BT, v_xt, m_ec: letters that probably follow the index.
+            let short = index.len() == 2 && (index.ends_with(['x', 'y', 'z', 't']) || name == "m" && index.ends_with('c'));
+            if bare && (short || index.chars().skip(1).any(|c| c.is_ascii_uppercase())) {
+                self.warn(at, format!(
+                    "{name}_{} is read as one name. Put a space after the index if it ends earlier, as in k_B T.",
+                    shorten(&index)
+                ));
+            }
             name = format!("{name}_{index}");
         } else if digits && self.peek(0).is_some_and(|c| c.is_ascii_digit()) {
             let start = self.i;
@@ -642,10 +910,25 @@ impl<'a> Lexer<'a> {
             }
             Some('\\') if self.latex => {
                 let brace = self.end_of(start + 1, |c| c.is_ascii_alphabetic());
-                self.i = (self.end_of(brace, |c| c != '}') + 1).min(self.chars.len());
+                self.i = if is_greek(&self.text(start + 1, brace)) {
+                    brace
+                } else {
+                    (self.end_of(brace, |c| c != '}') + 1).min(self.chars.len())
+                };
                 self.text(start, self.i)
             }
+            Some(c) if greek_letter(c).is_some() => {
+                self.i = start + 1;
+                c.to_string()
+            }
             Some(c) if alphanumeric(c) => {
+                if self.latex && c.is_ascii_digit() && self.peek(1).is_some_and(|c| c.is_ascii_digit()) {
+                    return error(
+                        start,
+                        "Without braces only the first digit belongs to the index.",
+                        "Write the whole index in braces, as in x_{10}.",
+                    );
+                }
                 self.i = if self.latex {
                     start + 1
                 } else if c.is_ascii_digit() {
@@ -666,6 +949,15 @@ impl<'a> Lexer<'a> {
             }
         }
         let index: String = plain.chars().filter(|c| !c.is_whitespace()).collect();
+        let mut letters = index.chars();
+        let greek = match (letters.next(), letters.next()) {
+            (Some('\\'), _) if self.latex => is_greek(&index[1..]).then(|| index[1..].to_string()),
+            (Some(c), None) => greek_letter(c).map(str::to_string),
+            _ => None,
+        };
+        if let Some(greek) = greek {
+            return Ok(greek);
+        }
         if index.is_empty() || !index.chars().all(alphanumeric) {
             return error(at, "The index of this name cannot be read.", "Use letters and digits, for example x_1 or v_max.");
         }
@@ -693,6 +985,16 @@ impl<'a> Lexer<'a> {
             return Ok(());
         }
         let word = self.text(at + 1, self.i);
+        if word == "begin" || word == "end" {
+            let close = self.end_of(self.i, |c| c != '}');
+            let name = self.text(self.i, close);
+            if !matches!(name.trim_start_matches('{').trim_end_matches('*'), "equation" | "displaymath" | "math") {
+                return error(at, "This LaTeX environment cannot be read.", "Write one formula without line breaks and tables.");
+            }
+            self.i = (close + 1).min(self.chars.len());
+            self.space = true;
+            return Ok(());
+        }
         if let "quad" | "qquad" | "displaystyle" | "textstyle" | "limits" | "bigl" | "bigr" | "Bigl" | "Bigr" | "biggl" | "biggr"
         | "big" | "Big" | "bigg" | "Bigg" = word.as_str()
         {
@@ -757,11 +1059,19 @@ impl<'a> Lexer<'a> {
             }
             "exponentialE" => self.push(Tok::Const(E), at),
             "differentialD" => self.push(Tok::Name("d".to_string()), at),
-            "varphi" => return self.name("phi".to_string(), at, !alone),
-            "varepsilon" => return self.name("epsilon".to_string(), at, !alone),
-            "vartheta" => return self.name("theta".to_string(), at, !alone),
-            "varrho" => return self.name("rho".to_string(), at, !alone),
+            "phi" | "epsilon" | "theta" | "rho" | "sigma" | "varphi" | "varepsilon" | "vartheta" | "varrho" | "varsigma" => {
+                let (letter, variant) = word.strip_prefix("var").map_or((word, false), |w| (w, true));
+                if let Some(name) = LATEX_GREEK.iter().find(|n| **n == letter) {
+                    self.check_form(name, variant, at);
+                }
+                return self.name(letter.to_string(), at, !alone);
+            }
             "mathrm" | "operatorname" | "text" | "textrm" | "mathit" => return self.upright(word, at),
+            "mathbf" | "boldsymbol" | "bm" => {
+                self.warn(at, "Bold letters are read like plain ones.".to_string());
+                return self.upright(word, at);
+            }
+            "circ" | "degree" => return unknown_character('°', at),
             "placeholder" => return error(at, "The formula has an empty box.", "Fill in the box or delete it."),
             "infty" => return unknown_character('∞', at),
             "pm" | "mp" => return unknown_character('±', at),
@@ -770,7 +1080,7 @@ impl<'a> Lexer<'a> {
             "int" | "iint" | "oint" | "sum" | "prod" | "lim" | "partial" | "nabla" => return unknown_character('∫', at),
             "prime" => return unknown_character('\'', at),
             _ if is_greek(word) => return self.name(word.to_string(), at, !alone),
-            _ => match known_word(word, false) {
+            _ => match SHORT.iter().find(|(w, _)| *w == word).map_or_else(|| known_word(word, false), |(_, f)| Some(Word::Known(Tok::Func(*f)))) {
                 Some(Word::Known(tok)) => return self.function(word, tok, at),
                 Some(Word::Inverse) => return inverse_error(word, at),
                 None => {
@@ -795,6 +1105,17 @@ impl<'a> Lexer<'a> {
         let body = self.text(self.i + 1, end).replace("\\_", "_");
         let name = body.trim();
         self.i = end + 1;
+        if self.names.contains(&name) && is_identifier(name) && self.peek(0) != Some('_') {
+            self.push(Tok::Name(name.to_string()), at);
+            return Ok(());
+        }
+        if UNKNOWN.iter().any(|(w, s)| *w == name && *s == CONDITION) {
+            return unknown_word(name, at);
+        }
+        if let Some((_, f)) = SHORT.iter().find(|(w, _)| *w == name && command == "operatorname") {
+            self.push(Tok::Func(*f), at);
+            return Ok(());
+        }
         match known_word(name, true) {
             Some(Word::Inverse) => inverse_error(name, at),
             Some(Word::Known(tok @ (Tok::Func(_) | Tok::Root(_)))) => {

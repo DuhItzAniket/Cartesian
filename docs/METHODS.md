@@ -58,22 +58,33 @@ An expression is a tree of finite doubles, variables, the unary operations `neg,
 | Subject | Rule | Example | Read as |
 |---|---|---|---|
 | Product without a sign | Same rank as `*` and `/`, from left to right | `1/2x` | `(1/2)*x`, with a warning |
+| Mixed number | Refused, because it can be a sum or a product | `2½`, `2\frac{1}{2}` | refused |
+| Line break | In plain text it does not multiply | `x+1`, new line, `x+2` | refused |
 | Letters | Every letter is a name. In a run of letters the longest known word is taken from left to right: functions, Greek letters, `pi` | `xy`, `xsinx`, `alphax` | `x*y`, `x*sin(x)`, `alpha*x` |
-| Index | One per name; an index that starts with a digit ends with the last digit | `v_max t`, `x_1y` | `v_max*t`, `x_1*y` |
+| Index | One per name; an index that starts with a digit ends with the last digit, one that starts with a letter takes all letters | `v_max t`, `x_1y`, `k_BT` | `v_max*t`, `x_1*y`, the name `k_BT` with a warning |
 | Digits after a letter | Part of the name, with a warning | `x2` | the name `x2` |
-| Function with a bracket | The bracket, bars or braces are the argument | `sin(x)y` | `sin(x)*y` |
-| Function without a bracket | The product up to `+ - * /`, a relation, a closing bracket or the next function. More than one name in it gives a warning | `sin 2x cos x`, `sin x y` | `sin(2*x)*cos(x)`, `sin(x*y)` |
+| Definition | Any name with one name in brackets in front of `=`. The right side may not contain another of x, y, z | `P(x) = x^2`, `x(t) = cos t` | the functions P and x |
+| Name and bracket elsewhere | A product, with a warning if it looks like a call | `u(x)`, `f(x+1)` | `u*x`, `f*(x+1)` |
+| Function with a bracket | The bracket is the argument | `sin(x)y`, `sin(x)^2` | `sin(x)*y`, `sin(x)^2` |
+| Function with bars, or with braces in LaTeX | They are the argument with the exponent that follows. LaTeX does not print the braces | `ln\|x\|^2`, `\sin{x}^2` | `ln(abs(x)^2)`, `sin(x^2)` |
+| Function without a bracket | The product up to `+ - /`, a relation, a closing bracket or the next function. A second name after a space, a bracket or an exponential in it gives a warning | `sin 2x cos x`, `sin x y` | `sin(2*x)*cos(x)`, `sin(x*y)` |
+| The same with `*` | The argument goes on while it has only numbers and parameters, but not after a numeral in `ln` or `log`, nor after alpha, beta, gamma, theta, phi or psi, which usually stand for angles. Always with a warning, except in front of a function | `sin 2*x`, `sin x*y`, `ln 2*x`, `cos θ*x` | `sin(2*x)`, `sin(x)*y`, `ln(2)*x`, `cos(theta)*x` |
 | Power of a function | Before or after the bracket; the exponent -1 is refused | `sin^2 x` | `sin(x)^2` |
+| Exponent without a bracket | One factor with its sign; a warning if the rest could belong to it | `e^-kt`, `x^1/2` | `e^(-k)*t`, `(x^1)/2` |
 | Root without a bracket | One factor | `√2x` | `sqrt(2)*x`, with a warning |
+| Plain bars | A bar with no factor in front opens, one with no factor or with a sign behind it closes. A bar between two factors closes if the rest then pairs up. A warning if two ways are possible | `\|2\|x\|-3\|`, `\|x\|y\|z\|` | `abs(2*abs(x) - 3)`, `abs(x)*y*abs(z)` |
 | `log` | Natural logarithm without a base, as in `parse_expr`, with a warning; `lg` and `log10` have the base 10 | `log_2 x` | `ln(x)/ln(2)` |
 | Constants | `pi`, `e` | `e^x` | `exp(x)` |
-| LaTeX | An exponent or argument without braces is one character, and Greek letters need the backslash | `\frac12x`, `x^10` | `(1/2)*x`, refused |
+| Scientific notation | A number; a warning where Euler's number is possible | `2e-3x` | `0.002*x` |
+| Other names of functions | `cotg`, `ctg`, `cosech`, and `tg`, `sh`, `ch`, `th`, `ld` with a warning. Unknown words such as `sgn`, `sinc`, `floor`, `Re` are refused if an argument follows | `tg x`, `sine(x)` | `tan(x)`, refused |
+| LaTeX | An exponent, index or argument without braces is one character, and Greek letters need the backslash | `\frac12x`, `x^10`, `x_10` | `(1/2)*x`, refused, refused |
+| Copied text | Italic letters of formula fonts, `½`, `ⁿ`, `ℏ` and long dashes are read, characters without width are skipped. Bold and other styles are refused | `𝑦=𝑥²` | `y = x^2` |
 
 A longer name such as `dq` must be declared (`read_with_names`) or written `\mathrm{dq}` in LaTeX. The complete rules are in the documentation of the module.
 
-**Result.** Besides the tree, the reader returns the kind of statement (expression, function `y = f(x)`, equation, or inequality), the coordinates among x, y, z, t, all other names as parameters, warnings with their position, and the formula as text and LaTeX. An equation F = G and an inequality F < G give the tree of F - G, a function gives f. The renderings are made from the tree, so they show what was understood and not what was typed. Reading them again gives the same tree, except that `sq(a)` and `a^2` are written alike. An error has a position in characters, a sentence that says what is wrong, and one that says what to write.
+**Result.** Besides the tree, the reader returns the kind of statement (expression, function `y = f(x)`, equation, or inequality), the coordinates among x, y, z, t, all other names as parameters, warnings with their position, and the formula as text and LaTeX. An equation F = G and an inequality F < G give the tree of F - G, a function gives f. The argument of a function counts as a variable, also if it is not a coordinate, as in `V(r) = k/r`. The curve to plot (`Reading::implicit`) is x = f(y) for the argument y and y = f(x) for every other argument, which is replaced by x. The renderings are made from the tree, so they show what was understood and not what was typed. Reading them again gives the same tree, except that `sq(a)` and `a^2` are written alike, and if names that cannot be typed undeclared, such as `dq` from `\mathrm{dq}`, are declared. An error has a position in characters, a sentence that says what is wrong, and one that says what to write.
 
-**Rewritten functions.** The tree has no operation for the following functions. They are replaced, and the formula is defined exactly where the function is.
+**Rewritten functions.** The tree has no operation for the following functions. They are replaced, and as formulas over the real numbers both are defined at the same points. In double precision the replacement can fail earlier: `coth x` and `csch x` give infinity for |x| below about 5e-17, `sinh x` and `cosh x` overflow from |x| = 709.8 instead of 710.5, and `sinh x/cosh x` is undefined from there on, while `tanh x` is not.
 
 | Function | Tree | Domain |
 |---|---|---|
@@ -99,7 +110,7 @@ Without a declaration, `dq` is `d*q`, `x_1y` is `x_1*y`, and names such as `_` o
 
 **Refused**, with a message: inverse trigonometric and hyperbolic functions, chains such as 0 < x < 1, `≠`, `±`, factorials, derivatives, integrals and sums.
 
-**Tests.** `engines/abscissa/tests/notation.rs`: 230 formulas with their trees, 25 statements, messages and warnings, round trips, agreement with `parse_expr`, `parse_implicit` and `parse_latex` on random input, random strings and random Unicode, and agreement of the rewritten functions with the standard library at random points. `engines/ordinate/tests/notation_enclosure.rs`: interval, affine and joint enclosures against multiple-precision values on boxes at, beside and across poles. These are tests on finitely many cases, not proofs.
+**Tests.** `engines/abscissa/tests/notation.rs`: 230 formulas with their trees, 25 statements, further tables of ambiguous and copied input with trees, warnings and errors, round trips, the pairing of bars against a search over all pairings of short formulas, agreement with `parse_expr`, `parse_implicit` and `parse_latex` on random input, random strings and random Unicode, and agreement of the rewritten functions with the standard library at random points. `engines/ordinate/tests/notation_enclosure.rs`: interval, affine and joint enclosures against multiple-precision values on boxes at, beside and across poles. These are tests on finitely many cases, not proofs.
 
 ---
 

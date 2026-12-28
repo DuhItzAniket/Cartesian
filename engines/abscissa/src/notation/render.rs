@@ -108,6 +108,9 @@ fn name(s: &str, latex: bool) -> String {
     if let Some((base, index)) = s.split_once('_')
         && let (Some(base), false) = (letter(base), index.is_empty() || index.contains('_'))
     {
+        if lex::is_greek(index) {
+            return format!("{base}_{{\\{index}}}");
+        }
         let digits = index.len() == 1 || index.chars().all(|c| c.is_ascii_digit());
         return if digits { format!("{base}_{{{index}}}") } else { format!("{base}_{{\\mathrm{{{index}}}}}") };
     }
@@ -183,7 +186,8 @@ fn join(op: BinOp, left: (String, Level), l: &Expr, r: &Expr, latex: bool) -> (S
         BinOp::Mul if latex => {
             let (left, right) = (operand(left, latex, Product), unsigned(r, latex, Power));
             // A dot where two factors side by side would show something else.
-            let mixed_number = matches!(r, Expr::Binary(BinOp::Div, n, _) if matches!((l, &**n), (Expr::Num(_), Expr::Num(_))));
+            let numeral = matches!(l, Expr::Num(_)) || left.ends_with(|c: char| c.is_ascii_digit());
+            let mixed_number = numeral && matches!(r, Expr::Binary(BinOp::Div, n, _) if matches!(**n, Expr::Num(_)));
             let call = matches!(l, Expr::Var(f) if super::is_function_name(f)) && right.starts_with("\\left(");
             let dot = mixed_number || call || right.starts_with(|c: char| c.is_ascii_digit());
             (format!("{left} {}{right}", if dot { "\\cdot " } else { "" }), Product)

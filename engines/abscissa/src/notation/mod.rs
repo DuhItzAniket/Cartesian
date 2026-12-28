@@ -9,33 +9,46 @@
 //!
 //! - **Products.** Factors that follow each other are multiplied: `2x`, `2(x+1)`, `(x+1)(x-1)`. Such a
 //!   product has the same rank as `*` and `/`, from left to right: `1/2x` is `(1/2)*x`, with a warning.
+//!   Between a numeral and a fraction of two numerals the sign is needed: `2½` and `2\frac{1}{2}` are
+//!   refused, because they can be mixed numbers. In plain text a line break does not multiply either.
 //! - **Names.** Every Latin letter is a name, so `xy` is `x*y`. In a run of letters the longest known word
 //!   is taken from left to right: functions, Greek letters (`alpha`) and `pi`; `xsinx` is `x*sin(x)`. A
 //!   name can have one index: `x_1`, `v_max`, `x_{12}`, `x₁`. An index that starts with a digit ends with
-//!   the last digit, so `x_1y` is `x_1*y`. Digits directly after a letter belong to the name (`x1`), with
-//!   a warning. Longer names must be declared, see [`read_with_names`]. In LaTeX, `\mathrm{name}` is one
-//!   name, and Greek letters need the backslash.
-//! - **Constants.** `pi` and `e`; `e^x` is `exp(x)`. A declared name `e` is a name.
-//! - **Functions.** A bracket, `|x|` or a brace directly after a function is its argument. Without one,
-//!   the argument is the product that follows up to a sign `+ - * /`, a relation, a closing bracket or the
-//!   next function: `sin 2x + 1` is `sin(2*x) + 1`, `sin x cos x` is `sin(x)*cos(x)`, and `sin x y` is
-//!   `sin(x*y)`, with a warning. `sin^2 x` and `sin^2(x)` are `sin(x)^2`; `sin^-1` is refused.
-//! - **Roots.** `sqrt`, `√`, `cbrt`, `∛` without a bracket take one factor: `√2 x` is `sqrt(2)*x`.
+//!   the last digit, so `x_1y` is `x_1*y`; one that starts with a letter takes all letters, so `k_BT` is one
+//!   name, with a warning. Digits directly after a letter belong to the name (`x1`), with a warning. Longer
+//!   names must be declared, see [`read_with_names`]. In LaTeX, `\mathrm{name}` is one name, Greek letters
+//!   need the backslash, and an index of several characters needs braces.
+//! - **Constants.** `pi` and `e`; `e^x` is `exp(x)`. A declared name `e` is a name. `2e-3` is the number
+//!   0.002, with a warning where Euler's number is possible.
+//! - **Definitions.** `f(x) = ...` defines a function for any name and any argument: `P(x)`, `x(t)`, `V(r)`.
+//!   Elsewhere `f(x)` is `f*x`, with a warning.
+//! - **Functions.** A printed bracket directly after a function is its argument. Without one, the argument
+//!   is the product that follows up to a sign `+ - /`, a relation, a closing bracket or the next function:
+//!   `sin 2x + 1` is `sin(2*x) + 1`, `sin x cos x` is `sin(x)*cos(x)`, and `sin x y` is `sin(x*y)`, with a
+//!   warning. It goes on after `*` as long as it contains only numbers and parameters: `sin 2*x` is
+//!   `sin(2*x)` and `sin x*y` is `sin(x)*y`. A numeral after `ln` or `log` and a Greek letter for an angle
+//!   are complete: `ln 2*x` is `ln(2)*x`, and `cos θ*x` is `cos(θ)*x`. All of these give a warning.
+//!   `|x|` and braces of LaTeX, which are not printed, are the argument with the exponent that follows:
+//!   `ln|x|^2` is `ln(|x|^2)`. `sin^2 x` and `sin^2(x)` are `sin(x)^2`; `sin^-1` is refused.
+//! - **Roots.** `sqrt`, `√`, `cbrt`, `∛`, `³√` without a bracket take one factor: `√2 x` is `sqrt(2)*x`.
 //! - **Logarithms.** `ln` and `log` without a base are natural, as in `parse_expr`; `log` gives a warning.
 //!   `log_b(x)`, `log2`, `log10` and `lg` have a base.
-//! - **Powers** associate to the right, and `-x^2` is `-(x^2)`.
+//! - **Powers** associate to the right, and `-x^2` is `-(x^2)`. An exponent without a bracket is one factor
+//!   with its sign: `e^-kt` is `e^(-k)*t`, with a warning.
+//! - **Bars.** `|2|x|-3|` is `|2*|x| - 3|`. The rule is in `bars.rs`.
 //!
 //! Functions that [`Expr`] does not have are rewritten; [`Reading::rewrites`] lists the formulas and where
 //! they are defined.
 //!
 //! Input is limited to [`MAX_CHARS`] characters, [`MAX_DEPTH`] levels and [`MAX_NODES`] nodes of the tree.
 
+mod bars;
 mod lex;
 mod render;
 
 use crate::ast::{BinOp, Expr, UnaryOp};
 use lex::{Bracket, Func, Item, Lexer, Tok};
-use std::f64::consts::E;
+use std::f64::consts::{E, PI};
 use std::fmt;
 
 /// Longest input in characters.
@@ -47,6 +60,9 @@ pub const MAX_NODES: usize = 10_000;
 
 /// Names that are coordinates. All others are parameters.
 const COORDINATES: [&str; 4] = ["x", "y", "z", "t"];
+
+/// Letters that usually stand for an angle: `cos θ * x` is `cos(θ)*x`, but `cos ω * t` is `cos(ω*t)`.
+const ANGLES: [&str; 6] = ["alpha", "beta", "gamma", "theta", "phi", "psi"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Notation {
@@ -88,8 +104,9 @@ impl Relation {
 pub enum Statement {
     /// No relation.
     Expression,
-    /// `name = expr` with the argument `of`. Read from `f(x) = F`, and from `y = F` and `F = y` if `F`
-    /// contains neither `y` nor `z`; then `of` is `t` if `F` contains `t` and not `x`, else `x`.
+    /// `name = expr` with the argument `of`. Read from `name(of) = F`, where `F` contains none of `x, y, z`
+    /// except `of`, and from `y = F` and `F = y` if `F` contains neither `y` nor `z`; then `of` is `t` if
+    /// `F` contains `t` and not `x`, else `x`.
     Function { name: String, of: String },
     /// `F = G`; the expression is `F - G`, and its zeros are the solutions.
     Equation,
@@ -129,7 +146,8 @@ impl std::error::Error for NotationError {}
 pub struct Rewrite {
     pub function: &'static str,
     pub formula: &'static str,
-    /// Where the function is defined; the formula is defined at the same points.
+    /// Where the function is defined; the formula is defined at the same real numbers. In double precision
+    /// it can overflow or divide by zero earlier, for example `coth` within 5e-17 of 0.
     pub domain: &'static str,
 }
 
@@ -138,23 +156,31 @@ pub struct Rewrite {
 pub struct Reading {
     pub expr: Expr,
     pub statement: Statement,
-    /// Those of `x, y, z, t` that occur in the expression, in this order.
+    /// Those of `x, y, z, t` that occur in the expression, in this order. The argument of a function comes
+    /// first if it has another name, as in `f(r) = 1/r`.
     pub variables: Vec<String>,
     /// All other names in the expression, sorted.
     pub parameters: Vec<String>,
     pub warnings: Vec<Warning>,
     pub rewrites: Vec<Rewrite>,
     /// How the formula was read. Reading it again gives the same expression, except that `sq(a)` is
-    /// written `a^2`.
+    /// written `a^2`. Names that cannot be typed undeclared, such as `dq` from `\mathrm{dq}`, must be
+    /// declared for this, see [`read_with_names`].
     pub text: String,
     /// The same as LaTeX.
     pub latex: String,
 }
 
 impl Reading {
-    /// The expression whose zeros are the curve in the plane: `y - expr` for a function, else `expr`.
+    /// The expression whose zeros are the curve in the plane. For a function of `y` it is `x - expr`. For
+    /// any other function it is `y - expr` with `x` in place of the argument, so that `g(t) = t^2` is drawn
+    /// as a graph over the horizontal axis. Else it is `expr`.
     pub fn implicit(&self) -> Expr {
         match &self.statement {
+            Statement::Function { of, .. } if of == "y" => Expr::sub(Expr::var("x"), self.expr.clone()),
+            Statement::Function { of, .. } if of != "x" => {
+                Expr::sub(Expr::var("y"), self.expr.substitute(of, &Expr::var("x")))
+            }
             Statement::Function { .. } => Expr::sub(Expr::var("y"), self.expr.clone()),
             _ => self.expr.clone(),
         }
@@ -182,8 +208,9 @@ pub fn read_with_names(input: &str, notation: Notation, names: &[&str]) -> Resul
         return error(MAX_CHARS, format!("The formula is longer than {MAX_CHARS} characters."), "Shorten it or split it.");
     }
     let latex = notation == Notation::Latex;
-    let (items, warnings) = Lexer::new(input, latex, names).run()?;
-    let mut parser = Parser { items, pos: 0, latex, depth: 0, bars: 0, warnings, rewrites: Vec::new() };
+    let (mut items, mut warnings) = Lexer::new(input, latex, names).run()?;
+    bars::pair(&mut items, &mut warnings);
+    let mut parser = Parser { items, pos: 0, latex, depth: 0, last_atom: (0, 0), warnings, rewrites: Vec::new() };
     let (sides, statement) = parser.statement()?;
     let text = render::statement(&sides, &statement, false);
     let latex = render::statement(&sides, &statement, true);
@@ -196,8 +223,13 @@ pub fn read_with_names(input: &str, notation: Notation, names: &[&str]) -> Resul
     }
     let names = expr.free_vars();
     let is_coordinate = |n: &String| COORDINATES.contains(&n.as_str());
-    let variables: Vec<String> = COORDINATES.iter().map(|c| c.to_string()).filter(|c| names.contains(c)).collect();
-    let parameters: Vec<String> = names.into_iter().filter(|n| !is_coordinate(n)).collect();
+    let mut variables: Vec<String> = COORDINATES.iter().map(|c| c.to_string()).filter(|c| names.contains(c)).collect();
+    let mut parameters: Vec<String> = names.into_iter().filter(|n| !is_coordinate(n)).collect();
+    if let Statement::Function { of, .. } = &statement
+        && let Some(i) = parameters.iter().position(|p| p == of)
+    {
+        variables.insert(0, parameters.remove(i));
+    }
     for (capital, small) in [("X", "x"), ("Y", "y")] {
         if parameters.iter().any(|p| p == capital) {
             let at = parser.items.iter().find(|i| i.tok == Tok::Name(capital.to_string())).map_or(0, |i| i.at);
@@ -292,10 +324,10 @@ fn power(base: Expr, exponent: Expr) -> Expr {
     if base == Expr::num(E) { Expr::unary(UnaryOp::Exp, exponent) } else { Expr::pow(base, exponent) }
 }
 
-/// The first factor of a product.
+/// The first factor of a product, without its exponent.
 fn leading(e: &Expr) -> &Expr {
     match e {
-        Expr::Binary(BinOp::Mul, l, _) => leading(l),
+        Expr::Binary(BinOp::Mul | BinOp::Pow, l, _) => leading(l),
         _ => e,
     }
 }
@@ -307,8 +339,8 @@ struct Parser {
     pos: usize,
     latex: bool,
     depth: usize,
-    /// Plain bars that are open inside the innermost bracket. Then the next bar closes.
-    bars: usize,
+    /// First token of the atom that was completed last, and the token after it.
+    last_atom: (usize, usize),
     warnings: Vec<Warning>,
     rewrites: Vec<Rewrite>,
 }
@@ -359,14 +391,32 @@ impl Parser {
     /// `f(x)` in front of an equals sign.
     fn definition(&mut self) -> Option<(String, String)> {
         let (Tok::Name(f), Tok::Name(v)) = (self.tok(), self.ahead(2)) else { return None };
-        let brackets = (self.ahead(1), self.ahead(3)) == (&Tok::Open(Bracket::Round), &Tok::Close(Bracket::Round));
-        let is_function = is_function_name(f) || f == "y";
-        if !(brackets && is_function && f != v && COORDINATES.contains(&v.as_str()) && *self.ahead(4) == Tok::Rel(None)) {
+        let brackets = [Bracket::Round, Bracket::Square].iter().any(|&b| (self.ahead(1), self.ahead(3)) == (&Tok::Open(b), &Tok::Close(b)));
+        if !(brackets && f != v && *self.ahead(4) == Tok::Rel(None)) {
             return None;
         }
         let names = (f.clone(), v.clone());
+        if !COORDINATES.contains(&names.1.as_str()) {
+            let (f, v) = &names;
+            let polar = if f == "r" { " It is drawn as a graph and not in polar coordinates." } else { "" };
+            self.warn(self.at(), format!("{f}({v}) = ... is read as the definition of a function of {v}.{polar} For a product write {f}*{v}."));
+        }
         self.pos += 5;
         Some(names)
+    }
+
+    /// Refuse coordinates of the plane or of space that are not the argument, as in `f(x) = x + y`. `t` can
+    /// be a parameter of a curve that moves.
+    fn check_definition(&self, start: usize, name: &str, of: &str) -> Result<(), NotationError> {
+        let other = |i: &&Item| matches!(&i.tok, Tok::Name(n) if n != of && ["x", "y", "z"].contains(&n.as_str()));
+        match self.items[start..self.pos].iter().find(other) {
+            Some(Item { tok: Tok::Name(n), at, .. }) => error(
+                *at,
+                format!("{name} is defined as a function of {of}, but the right side contains {n}."),
+                format!("Use {of} only, or write an equation without {name}({of}), such as y = x + 1."),
+            ),
+            _ => Ok(()),
+        }
     }
 
     fn statement(&mut self) -> Result<(Sides, Statement), NotationError> {
@@ -374,8 +424,10 @@ impl Parser {
             return error(0, "The formula is empty.", "Enter for example y = x^2.");
         }
         if let Some((name, of)) = self.definition() {
+            let start = self.pos;
             let rhs = self.sum()?;
             self.end()?;
+            self.check_definition(start, &name, &of)?;
             return Ok(((rhs, None), Statement::Function { name, of }));
         }
         let lhs = self.sum()?;
@@ -446,6 +498,7 @@ impl Parser {
     }
 
     fn product(&mut self) -> Result<Expr, NotationError> {
+        let mut start = self.pos;
         let mut lhs = self.signed()?;
         let mut divided = false;
         loop {
@@ -458,7 +511,8 @@ impl Parser {
                         self.warn(at, "Only one factor belongs to the denominator: a/b c is read as (a/b)*c. For the other meaning write a/(b c).");
                         divided = false;
                     }
-                    self.check_neighbours()?;
+                    self.check_neighbours(start)?;
+                    start = self.pos;
                     let factor = self.power()?;
                     if let (Expr::Binary(BinOp::Div, n, d), false) = (&lhs, self.latex) {
                         self.check_differentials(at, n, d);
@@ -470,22 +524,56 @@ impl Parser {
             };
             self.bump();
             divided = op == BinOp::Div;
+            start = self.pos;
             lhs = Expr::binary(op, lhs, self.signed()?);
         }
     }
 
     /// The token starts a factor that can follow another one without a sign.
     fn starts_factor(&self) -> bool {
-        match self.tok() {
-            Tok::Num(_) | Tok::Const(_) | Tok::Name(_) | Tok::Func(_) | Tok::Open(_) | Tok::OpenBar | Tok::Frac | Tok::Root(_) => true,
-            Tok::Bar => self.bars == 0,
-            _ => false,
-        }
+        matches!(
+            self.tok(),
+            Tok::Num(_) | Tok::Const(_) | Tok::Name(_) | Tok::Func(_) | Tok::Open(_) | Tok::Bar | Tok::OpenBar | Tok::Frac | Tok::Root(_)
+        )
     }
 
-    /// Products without a sign that are probably a slip.
-    fn check_neighbours(&mut self) -> Result<(), NotationError> {
+    /// A fraction of two numerals comes next.
+    fn numeral_fraction(&self) -> bool {
+        let mut n = 1;
+        for _ in 0..2 {
+            n += match (self.ahead(n), self.ahead(n + 1), self.ahead(n + 2)) {
+                (Tok::Num(_), ..) => 1,
+                (Tok::Open(Bracket::Group), Tok::Num(_), Tok::Close(Bracket::Group)) => 3,
+                _ => return false,
+            };
+        }
+        *self.tok() == Tok::Frac
+    }
+
+    /// Products without a sign that are probably a slip. The factor in front starts at the token `start`.
+    fn check_neighbours(&mut self, start: usize) -> Result<(), NotationError> {
         let at = self.at();
+        let numeral = match &self.items[start..self.pos] {
+            [signs @ .., last] => matches!(last.tok, Tok::Num(_)) && signs.iter().all(|i| matches!(i.tok, Tok::Plus | Tok::Minus)),
+            [] => false,
+        };
+        if numeral && self.numeral_fraction() {
+            return error(
+                at,
+                "A number in front of a fraction can be a mixed number or a product.",
+                "Write 2+1/2 or 5/2 for two and a half, and a multiplication sign for a product.",
+            );
+        }
+        if self.items[self.pos].new_line {
+            if !self.latex {
+                return error(at, "A second formula starts on this line.", "Enter the formulas one by one, or write a sign between the lines.");
+            }
+            self.warn(at, "The line break is read as a product. Enter two formulas one by one.");
+        }
+        let (glued, end) = (self.items[self.pos].glued, *self.ahead(3) == Tok::End);
+        if let (Tok::Open(Bracket::Round), Tok::Num(_), Tok::Close(_), false, true) = (self.tok(), self.ahead(1), self.ahead(2), glued, end) {
+            self.warn(at, "The number in brackets at the end is read as a factor. Remove it if it is the number of the equation.");
+        }
         let previous = self.items[self.pos - 1].tok.clone();
         match (previous, self.tok()) {
             (Tok::Num(_), Tok::Num(_)) if self.latex => {
@@ -498,8 +586,17 @@ impl Parser {
                 self.warn(at, "A number after a factor is read as a product. For a power write ^, as in x^2.");
                 Ok(())
             }
-            (Tok::Name(f), Tok::Open(Bracket::Round)) if is_function_name(&f) => {
+            // f(...), and any name in front of a bracket with one name or number: u(x), y(0).
+            (Tok::Name(f), Tok::Open(Bracket::Round))
+                if is_function_name(&f)
+                    || matches!((self.ahead(1), self.ahead(2)), (Tok::Name(_) | Tok::Num(_), Tok::Close(Bracket::Round))) =>
+            {
                 self.warn(at, format!("{f}(...) is read as {f} times the bracket."));
+                Ok(())
+            }
+            (Tok::Name(d), Tok::Name(v)) if d == "Delta" && *self.ahead(1) == Tok::Caret && (glued || self.latex) => {
+                let message = format!("The exponent belongs to {v} alone: Δx^2 is read as Δ*(x^2). For the other meaning write (Δx)^2.");
+                self.warn(at, message);
                 Ok(())
             }
             _ => Ok(()),
@@ -544,7 +641,12 @@ impl Parser {
             if *p.tok() != Tok::Caret {
                 return Ok(base);
             }
-            p.exponent(base)
+            let function = matches!(&base, Expr::Var(f) if is_function_name(f)).then(|| p.at());
+            let power = p.exponent(base)?;
+            if let (Some(at), Tok::Open(Bracket::Round)) = (function, p.tok()) {
+                p.warn(at, "f^2(x) is read as the power f^2 times the bracket, not as a power or the inverse of a function.");
+            }
+            Ok(power)
         })
     }
 
@@ -574,15 +676,70 @@ impl Parser {
                 self.warn(at, "A power with a fraction as exponent is defined for a base >= 0 only. For the real root of negative numbers write cbrt(x) or root_5(x).");
             }
         }
-        let one_factor = self.pos == start + 1 && self.items[self.pos].glued && !self.latex;
-        if base == Expr::num(E) && one_factor && self.starts_factor() {
-            self.warn(at, "Only the first factor belongs to the exponent: e^2x is read as (e^2)*x. For the other meaning write e^(2x).");
+        self.check_exponent_end(at, start, &base);
+        if base == Expr::var("E") && !exponent.free_vars().is_empty() {
+            self.warn(at, "E is read as a parameter. Euler's number is e.");
         }
         Ok(power(base, exponent))
     }
 
+    /// Warn if what follows an exponent without brackets could belong to it. The exponent starts at the
+    /// token `start`.
+    fn check_exponent_end(&mut self, at: usize, start: usize, base: &Expr) {
+        let mut first = start;
+        while matches!(self.items[first].tok, Tok::Plus | Tok::Minus) {
+            first += 1;
+        }
+        let signed = first > start;
+        if !matches!(self.items[first].tok, Tok::Num(_) | Tok::Const(_) | Tok::Name(_)) {
+            return;
+        }
+        if signed && self.latex {
+            self.warn(at, "LaTeX raises only the sign here. Write braces around the exponent, as in e^{-x}.");
+            return;
+        }
+        // x^2 y is clear, 2^2x, a^bx and x^2n are not.
+        let numeral = match self.items[first].tok {
+            Tok::Num(v) if self.pos == first + 1 => Some(v),
+            _ => None,
+        };
+        let glued = self.items[self.pos].glued;
+        let number = matches!(base, Expr::Num(v) if *v != PI);
+        let index = matches!(self.tok(), Tok::Name(n) if ["k", "m", "n"].contains(&n.as_str()));
+        let product = if glued {
+            number || numeral.is_none() || index
+        } else {
+            // e^-k t, but not 10^-3 x.
+            signed && number && (numeral.is_none() || *base == Expr::num(E)) && matches!(self.tok(), Tok::Name(_))
+        };
+        if product && !self.latex && self.starts_factor() {
+            self.warn(at, "Only the first factor belongs to the exponent: e^2x is read as (e^2)*x. For the other meaning write e^(2x).");
+        }
+        if *self.tok() == Tok::Over && glued && (signed || numeral == Some(1.0)) {
+            self.warn(at, "The division is not part of the exponent: x^1/2 is read as (x^1)/2. For the other meaning write x^(1/2).");
+        }
+    }
+
+    /// One factor without exponent.
     fn atom(&mut self) -> Result<Expr, NotationError> {
-        let at = self.at();
+        let start = self.pos;
+        let atom = self.any_atom()?;
+        self.last_atom = (start, self.pos);
+        Ok(atom)
+    }
+
+    /// The tokens from `start` to the end of the last atom are this atom, and brackets, a root or a
+    /// fraction show where it ends.
+    fn is_single(&self, start: usize, end: usize) -> bool {
+        self.last_atom == (start, end)
+            && match self.items[start].tok {
+                Tok::Func(_) => matches!(self.items[start + 1].tok, Tok::Open(Bracket::Round | Bracket::Square | Bracket::Curly)),
+                _ => true,
+            }
+    }
+
+    fn any_atom(&mut self) -> Result<Expr, NotationError> {
+        let (at, start) = (self.at(), self.pos);
         let after_caret = self.pos > 0 && self.items[self.pos - 1].tok == Tok::Caret;
         match self.tok().clone() {
             Tok::Num(v) | Tok::Const(v) => {
@@ -599,19 +756,18 @@ impl Parser {
                     return error(at, "The brackets are empty.", "Write an expression between them.");
                 }
                 let inner = self.inside(at, Tok::Close(bracket))?;
-                if bracket == Bracket::Group && !after_caret && matches!(inner, Expr::Binary(BinOp::Add | BinOp::Sub, ..)) {
+                let sum = matches!(inner, Expr::Binary(BinOp::Add | BinOp::Sub, ..));
+                let group = bracket == Bracket::Group && !after_caret && !self.is_single(start + 1, self.pos - 1);
+                if group && (sum || *self.tok() == Tok::Caret) {
                     self.warn(at, "These braces act as a bracket but are not printed. Write \\left( and \\right).");
                 }
                 Ok(inner)
             }
-            Tok::Bar => {
-                self.bump();
-                self.bars += 1;
-                let inner = self.sum()?;
-                self.close(at, &Tok::Bar)?;
-                self.bars -= 1;
-                Ok(Expr::unary(UnaryOp::Abs, inner))
-            }
+            Tok::Bar => error(
+                at,
+                "This absolute value is not closed, the bars do not form pairs.",
+                "Add the missing bar, or write abs(...).",
+            ),
             Tok::OpenBar => {
                 self.bump();
                 Ok(Expr::unary(UnaryOp::Abs, self.inside(at, Tok::CloseBar)?))
@@ -643,12 +799,10 @@ impl Parser {
         }
     }
 
-    /// A sum up to the closing bracket. Bars that are open outside cannot be closed inside.
+    /// A sum up to the closing bracket.
     fn inside(&mut self, opened: usize, close: Tok) -> Result<Expr, NotationError> {
-        let bars = std::mem::replace(&mut self.bars, 0);
         let inner = self.sum()?;
         self.close(opened, &close)?;
-        self.bars = bars;
         Ok(inner)
     }
 
@@ -687,7 +841,7 @@ impl Parser {
         }
         let u = if self.latex {
             self.argument()?
-        } else if matches!(self.tok(), Tok::Open(_) | Tok::Bar) {
+        } else if matches!(self.tok(), Tok::Open(_) | Tok::OpenBar) {
             self.atom()?
         } else if self.starts_factor() {
             let start = self.pos;
@@ -720,7 +874,7 @@ impl Parser {
             }
             Some(k) if k >= 6 => {
                 self.note(EVEN_ROOT);
-                Ok(Expr::pow(u, Expr::div(Expr::int(1), n.clone())))
+                Ok(power(u, Expr::div(Expr::int(1), n.clone())))
             }
             _ => error(at, "The index of a root must be a whole number from 2 on.", "Write a power for other exponents, as in x^(1/a)."),
         }
@@ -766,7 +920,8 @@ impl Parser {
                 (Func::Root, Some(n)) => self.root_of(at, u, &n)?,
                 (_, Some(b)) => {
                     if matches!(b, Expr::Num(v) if v <= 0.0 || v == 1.0) {
-                        return error(at, "The base of a logarithm must be positive and different from 1.", "Write for example log_2(x).");
+                        let suggestion = if self.latex { "Write for example \\log_{10}(x), with braces around the base." } else { "Write for example log_2(x)." };
+                        return error(at, "The base of a logarithm must be positive and different from 1.", suggestion);
                     }
                     self.note(LOG_BASE);
                     log_base(u, b)
@@ -794,7 +949,6 @@ impl Parser {
             return error(at, format!("{name} needs its arguments in brackets."), suggestion);
         };
         self.bump();
-        let bars = std::mem::replace(&mut self.bars, 0);
         let mut result = self.sum()?;
         if *self.tok() == Tok::Close(bracket) {
             return error(at, format!("{name} needs at least two arguments."), suggestion);
@@ -804,28 +958,75 @@ impl Parser {
             result = Expr::binary(op, result, self.sum()?);
         }
         self.close(at, &Tok::Close(bracket))?;
-        self.bars = bars;
         Ok(result)
     }
 
-    /// A bracket, or the product up to the next sign or function.
+    /// A printed bracket; bars or braces with their exponent; or the product up to the next sign or function.
     fn function_argument(&mut self, name: &str, at: usize) -> Result<Expr, NotationError> {
         match self.tok() {
-            Tok::Open(_) | Tok::Bar | Tok::OpenBar => return self.atom(),
+            Tok::Open(Bracket::Group) => {
+                let start = self.pos;
+                let u = self.atom()?;
+                if self.is_bracket(start + 1, self.pos - 1) || *self.tok() != Tok::Caret && !self.starts_factor() {
+                    return Ok(u);
+                }
+                let u = if *self.tok() == Tok::Caret { self.exponent(u)? } else { u };
+                if self.starts_factor() && !matches!(self.tok(), Tok::Func(_)) {
+                    self.warn(at, format!("The braces are not printed, so {name}{{x}}y looks like the {name} of xy. It is read as {name}(x)*y. Write \\left( and \\right)."));
+                }
+                return Ok(u);
+            }
+            Tok::Bar | Tok::OpenBar => return self.power(),
+            Tok::Open(_) => return self.atom(),
             Tok::Minus => {}
             _ if self.starts_factor() => {}
             _ => return error(at, format!("{name} has no argument."), format!("Write it in brackets, for example {name}(x).")),
         }
+        // sin2(x) and sin2 x can be a square that lost its raised digit.
+        let next = &self.items[(self.pos + 1).min(self.items.len() - 1)];
+        let square = matches!(next.tok, Tok::Open(Bracket::Round)) || !self.latex && !next.glued && matches!(next.tok, Tok::Name(_));
+        if matches!(self.tok(), Tok::Num(_)) && self.items[self.pos].glued && square {
+            self.warn(self.at(), format!("The number belongs to the argument: {name}2(x) is read as {name}(2*x). For the square write {name}^2(x)."));
+        }
+        // The formula shows where the argument ends if letters follow each other closely, as in cos ωt.
+        let mut plain = self.is_letter();
+        let mut start = self.pos;
         let mut u = self.signed()?;
-        // Factors after the leading numbers; more than one can be meant in two ways.
-        let mut names = !u.free_vars().is_empty() as usize;
-        while self.starts_factor() && !matches!(self.tok(), Tok::Func(_)) {
-            self.check_neighbours()?;
-            let factor = self.power()?;
-            names += (names > 0 || !factor.free_vars().is_empty()) as usize;
+        let has_coordinate = |names: &[String]| names.iter().any(|n| COORDINATES.contains(&n.as_str()));
+        let names = u.free_vars();
+        let (mut named, mut coordinate) = (!names.is_empty(), has_coordinate(&names));
+        let (mut unclear, mut crossed) = (false, false);
+        loop {
+            let factor = if self.starts_factor() && !matches!(self.tok(), Tok::Func(_)) {
+                self.check_neighbours(start)?;
+                plain &= self.is_letter() && (self.latex || self.items[self.pos].glued);
+                unclear |= named && !plain;
+                start = self.pos;
+                self.power()?
+            } else if *self.tok() == Tok::Times && !matches!(self.ahead(1), Tok::Func(_)) {
+                // ln 2 and cos θ are usually complete, sin 2 and cos ω are not.
+                let logarithm = matches!(name, "ln" | "log" | "log2" | "log10") && matches!(u, Expr::Num(_));
+                let angle = named && u.free_vars().iter().all(|n| ANGLES.contains(&n.as_str()));
+                if coordinate || logarithm || angle {
+                    self.warn(at, format!("The argument ends at the multiplication sign: {name} x*y is read as {name}(x)*y. For the other meaning write {name}(x*y)."));
+                    break;
+                }
+                crossed = true;
+                self.bump();
+                start = self.pos;
+                self.signed()?
+            } else {
+                break;
+            };
+            let names = factor.free_vars();
+            named |= !names.is_empty();
+            coordinate |= has_coordinate(&names);
             u = Expr::mul(u, factor);
         }
-        if names > 1 {
+        if crossed {
+            self.warn(at, format!("The argument goes on after the multiplication sign: {name} 2*x is read as {name}(2*x). For the other meaning write {name}(2)*x."));
+        }
+        if unclear {
             self.warn(at, format!("{name} takes the whole product that follows: {name} x y is read as {name}(x*y). For the other meaning write {name}(x) y."));
         }
         if *self.tok() == Tok::Over {
@@ -833,12 +1034,31 @@ impl Parser {
         }
         Ok(u)
     }
+
+    /// The tokens from `start` to `end` are one printed bracket.
+    fn is_bracket(&self, start: usize, end: usize) -> bool {
+        let mut depth = 0usize;
+        let close = self.items[start..end].iter().position(|i| {
+            match i.tok {
+                Tok::Open(_) => depth += 1,
+                Tok::Close(_) => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+            depth == 0
+        });
+        matches!(self.items[start].tok, Tok::Open(Bracket::Round | Bracket::Square | Bracket::Curly)) && close == Some(end - start - 1)
+    }
+
+    /// A numeral, a name or π comes next.
+    fn is_letter(&self) -> bool {
+        matches!(self.tok(), Tok::Num(_) | Tok::Name(_) | Tok::Const(PI))
+    }
 }
 
 /// Letters that usually name a function.
 fn is_function_name(name: &str) -> bool {
     let base = name.split('_').next().unwrap_or(name);
-    matches!(base, "f" | "g" | "h" | "F" | "G" | "H")
+    matches!(base, "f" | "g" | "h" | "F" | "G" | "H" | "Gamma")
 }
 
 /// The coordinate on which `y = f` depends, if it is an explicit function.
