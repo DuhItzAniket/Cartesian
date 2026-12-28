@@ -1,6 +1,6 @@
 # Plan for the application
 
-Plan of 28 December 2026. When it was written, only throwaway trials existed. No dates are promised. Phases 4b and 4c were added on the same day. Phases 1 to 3 have begun: the application is in [`app/`](../app/README.md), and its state is recorded in entries 044 and 045 of the [research log](RESEARCH_LOG.md) and in [HANDOFF.md](../HANDOFF.md).
+Plan of 28 December 2026. When it was written, only throwaway trials existed. No dates are promised. Phases 4b and 4c were added on the same day. Phases 1 to 3 and 4b have begun: the application is in [`app/`](../app/README.md), and its state is recorded in entries 044 to 048 of the [research log](RESEARCH_LOG.md) and in [HANDOFF.md](../HANDOFF.md).
 
 **[T]** means tested during the preparation of this plan or counted from stored results. The programs of these trials are not in the repository. **[S]** means from a source (section 9).
 

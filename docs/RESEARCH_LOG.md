@@ -509,6 +509,18 @@ Marked numbers in the new entries come from the ledger `benchmarks/claims.json`.
 - **Times,** the same machine, best of seven, with analysis and packing: that surface with 187,656 triangles 87 ms as WebAssembly, with the measured distance at 1.3 million points 257 ms; z = (x² + 3y²) e^(1-x²-y²) on 120 by 120 cells 9 ms, against 148 ms by tetrahedra on 120 × 120 × 74. A section takes 5 ms in Chromium.
 - **Checks against known values:** tables in [METHODS, sections 10 and 11.4](METHODS.md#10-surface-meshes).
 
+### Entry 048: The picture in space
+- **Date:** 2026-12-28
+- **Question:** Does the drawn picture show the mesh of the engine, does turning compute nothing, and is it smooth?
+- **Status:** Works in Chromium 159 and in the Linux package under a virtual display (WebKitGTK), light and dark, at 1440 × 900, 1024 × 768, 390 × 844 and 360 × 640, with text up to 200 %. Not run on Windows, macOS, Android, iOS, Safari, Firefox or any device with a graphics card.
+- **Picture against mesh:** all 187,656 triangles of the surface x⁴ + y⁴ + z⁴ − 5(x² + y² + z²) + 11.8 = 0 were projected by the test from direction and elevation alone and compared with a picture of the screen, four views at two sizes. No pixel of the mesh is missing; at most ten pixels of a picture lie more than one pixel outside it.
+- **Section:** the undecided cells of the plotter, taken from the exported table, all lie under the drawn line, for z = 1.5 and x = 1. In unit tests the enclosed cells contain the cut of the mesh for five planes, three along the axes and two slanted.
+- **Turning** sends no job to the engine; the test counts them.
+- **Smoothness, only without a graphics card:** Chromium draws with the processor here. While the surface with 187,656 triangles turned, 156 of 454 pictures at 1440 × 900 and 150 of 373 at 390 × 844 came later than 25 ms; with the processor slowed down four times 151 of 341. The scripts of the page took about 1 % of the time. z = (x² + 3y²) e^(1−x²−y²) with 28,800 triangles: 4 of 439. Shapes in four dimensions, which need no WebGL: none of 443.
+- **Causes of slowness that were removed:** smoothed edges by the driver (now only with a graphics card), thousands of small rectangles drawn as instances, and a flat picture of the section that was drawn again with every movement.
+- **Faults found by the tests:** the first page asked for its small pictures again and again; playing made every picture a step of undo; the focus of the keyboard changed the picture on its way through the list.
+- **Open:** the same measurement on the phone and the laptop; a gate for smoothness was never fixed as a number, only "smooth turning".
+
 ---
 
 ## 2. Lean theorems in v0.7.0

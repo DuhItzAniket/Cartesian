@@ -1,10 +1,10 @@
 # Application (trial)
 
-The Graph view: up to six equations in x and y, typed as people write them and drawn by the Rust engine Ordinate. The page only draws the cells that the engine marks. The same page runs as a web version (engine as WebAssembly) and as an application for Windows, Linux, macOS, Android and iOS (engine as native code, window by [Tauri](https://tauri.app) 2).
+Equations, typed as people write them, in two pictures of one project. **Plane:** up to six equations in x and y, drawn by the Rust engine Ordinate; the page only draws the cells that the engine marks. **Space:** up to six surfaces in x, y and z, and shapes in four to ten dimensions, computed by the C++ engines Applicate and Spissitude, which can be turned, enlarged and cut. The same page runs as a web version (engine as WebAssembly) and as an application for Windows, Linux, macOS, Android and iOS (engine as native code, window by [Tauri](https://tauri.app) 2).
 
-Version `0.8.0-trial.1` is a test version. The plan is in [docs/APPLICATION_PLAN.md](../docs/APPLICATION_PLAN.md); the Graph view is its phase 3. Finding formulas, import of data, pages with explanations, checked simplification and a server do not exist yet and are not shown.
+Version `0.8.0-trial.1` is a test version. The plan is in [docs/APPLICATION_PLAN.md](../docs/APPLICATION_PLAN.md); the picture in the plane is its phase 3, the one in space its phase 4b. Finding formulas, import of data, pages with explanations, checked simplification and a server do not exist yet and are not shown.
 
-**What was tested so far:** this version as web version in Chromium and as a Linux package under a virtual display, on Ubuntu 24.04, x86-64. The first trial, with a plain page in place of the Graph view, was installed on a laptop with Windows 11 and a phone with Android 15 on 28 December 2026 ([research log, entry 044](../docs/RESEARCH_LOG.md)). The Graph view has not been on a phone yet. The engines for shapes in space ([below](#shapes-in-space)) ran on Linux and in Chromium only. The builds for all systems are described in [`.github/workflows/app.yml`](../.github/workflows/app.yml).
+**What was tested so far:** this version as web version in Chromium and as a Linux package under a virtual display, on Ubuntu 24.04, x86-64. The first trial, with a plain page in place of the Graph view, was installed on a laptop with Windows 11 and a phone with Android 15 on 28 December 2026 ([research log, entry 044](../docs/RESEARCH_LOG.md)). The picture in the plane was tested on both devices after that. The picture in space ran on Linux and in Chromium only, both without a graphics card: how smoothly it turns on real devices is not known. The builds for all systems are described in [`.github/workflows/app.yml`](../.github/workflows/app.yml).
 
 ## Get a finished build
 
@@ -74,9 +74,10 @@ A phone in the same network opens `http://ADDRESS-OF-THE-COMPUTER:8000`. The pag
 - **Poles.** Undecided cells in which the formula may have no value, for example at the poles of `y = tan x`, are drawn as thin lines, and their number is stated.
 - **Tools.** Select, move, zoom to a rectangle, trace a curve; zoom in and out, show the whole curve. The wheel, two fingers and the arrow keys work as well.
 - **Depth.** By itself the plotter goes so deep that a cell is narrower than a pixel of the screen, one step less while something moves; a slow equation gets a quick coarse picture first. A fixed depth from 4 to 12 can be chosen.
+- **Space.** "Plane | Space" beside the tools changes the picture; each has a list of its own. If a formula with z is typed in the plane, or one without z in space, the page offers the other picture. [More below](#space).
 - **Undo** for every change, also of the view and after deleting.
 - **Settings.** Light, dark or as the system; palettes for high contrast, colour blindness and grey print; own colours with a check of their contrast; size of the text, density, width of the curves, logo in ink black or light.
-- **Files.** Projects as text ([format](../docs/PROJECT_FORMAT.md)), figures as SVG and PNG with a width in millimetres, undecided cells as CSV, equations as LaTeX. The browser saves by download, the application through the dialog of the system.
+- **Files.** Projects as text ([format](../docs/PROJECT_FORMAT.md)), figures as SVG and PNG with a width in millimetres, undecided cells as CSV, equations as LaTeX, surfaces and slices as STL and OBJ, sections as CSV. The browser saves by download, the application through the dialog of the system.
 - **Keyboard.** Ctrl K (on Apple systems ⌘ K) lists all commands, F1 opens the help.
 
 The page keeps settings, the present project and copies of the last eight projects on the device, nowhere else.
@@ -85,9 +86,11 @@ The page keeps settings, the present project and copies of the last eight projec
 
 1. Replace the equation of the first page by your own.
 2. Open the example "Two curves, two sliders", move the sliders, click a tile, trace the curve.
-3. Open Settings, "Device check", and start the check. It compares 34 plots with the stored ones and measures `sin(x*y) = 0` at depth 8. Please note the text for the report, together with the model of the device. The limit in the plan is about 100 ms on the phone.
+3. Open Settings, "Device check", and start the check. It compares 34 plots and 32 shapes with the stored ones and measures `sin(x*y) = 0` at depth 8 and a surface with 187,656 triangles. Please note the text for the report, together with the model of the device. The limit in the plan is about 100 ms on the phone.
 4. On the phone: rotate it, type with the formula keys and with the letters ("abc"), switch between light and dark.
 5. Save a project and open it again; export a figure.
+6. Open the example "Surface with five holes". Turn it with a finger, enlarge it with two, drag the square handle of the section. Note whether it moves smoothly and whether "Fewer triangles while it moves" appears.
+7. Open "Cube in four dimensions", press Play, and move the slider s.
 
 ## Build it yourself
 
@@ -120,6 +123,7 @@ npm run check                        # types and accessibility rules
 npm run build:web && npm test        # both engine implementations, drawing, native code against WebAssembly
 npm run test:browser                 # in Chromium, also the page of the application with stand-ins for its commands: npx playwright install chromium, or CHROMIUM_PATH=…
 npm run test:browser -- FOLDER keyboard   # with pictures, only tests with "keyboard" in the name
+PART=1/2 npm run test:browser        # the first half; a second process takes PART=2/2
 npm run wasm:simulation              # the engine for simulations as WebAssembly, which no page uses yet
 cargo run --release -p cartesian-bridge --bin check-plots   # stored plots and shapes on this system, with times
 ```
@@ -130,7 +134,9 @@ The browser tests run every flow at 1440 × 900, 1024 × 768, 390 × 844 and 360
 
 `testdata/shapes.txt` does the same for surfaces, sections and polytopes. 22 of the 32 lines use only operations that IEEE 754 fixes and must be equal bit by bit. The others must have the same numbers of vertices, edges and triangles, and lengths, areas and volumes within 1e-11; the reason for this number stands in `bridge/src/stored_shapes.rs`.
 
-One browser test drags the plot with the processor slowed down four times and prints how many pictures came late. The number depends on the machine; the test fails only if more than a third is late.
+One browser test drags the plot with the processor slowed down four times and prints how many pictures came late. The number depends on the machine; the test fails only if more than a third is late. A second one turns a surface with 187,656 triangles. The machine of the tests has no graphics card, so the browser draws with the processor: about 35 to 45 % of the pictures were late, with and without slowing down. This says nothing about devices with a graphics card, except that the page itself needs little time.
+
+**The picture in space is compared with the mesh.** The test saves the mesh as OBJ, projects all triangles by a calculation of its own from the two angles of the view, and compares them with the pixels of the screen, for four views on two sizes: no pixel of the mesh is missing, and at most ten lie more than a pixel outside it. Another test takes the table of the undecided cells of a section and finds the line of the section over every one of them.
 
 ## How it is built
 
@@ -143,7 +149,7 @@ One browser test drags the plot with the processor slowed down four times and pr
 | `src/engine/` | the interface `Engine` and its implementations for WebAssembly and native code; a server can be a third one |
 | `src/session.svelte.ts` | the state: project, undo, readings, results, files |
 | `src/project/`, `src/files/` | project, history, file formats, saving and opening |
-| `src/space/` | keeps the engine at the newest surface: a coarse one first, then the wanted one, then its measured distance |
+| `src/space/` | the picture in space: `work.svelte.ts` asks the engine (a coarse surface first, then the wanted one, then its measured distance), `camera.ts` holds view and projection, `surface-gl.ts` draws surfaces with WebGL2, `scene.ts`, `axes.ts` and `polytope.ts` make lines and texts for screen, PNG and SVG |
 | `src/plot/` | view, drawing on the screen, places of numbers and signs, figures as SVG |
 | `src/appearance/` | palettes, contrast, settings. All colours are in `palettes.ts` |
 | `src/parts/` | the parts of the page; `icons.ts` holds the drawn signs |
@@ -161,17 +167,25 @@ One browser test drags the plot with the processor slowed down four times and pr
 - **Fonts.** Source Sans 3 for text and STIX Two Math for formulas, both under the SIL Open Font License 1.1, are part of the application. Formulas are MathML; a web view without it shows them in one line.
 - **Separate from the engines.** `app/Cargo.toml` is a workspace of its own. The workspace at the root keeps its zero external crates. The third-party parts are listed with versions and licences in [THIRD_PARTY.md](THIRD_PARTY.md); `npm run licences` refuses unknown licences and an outdated list. The tools that make the packages add further parts, named in the last section of that file. The AppImage has the most, about 170 files of the Linux distribution on which it was built. A list of them lies beside it, and one of the Android libraries beside the APK.
 
-## Shapes in space
+## Space
 
-The engines are connected; the page has no view for them yet. `Engine` offers three more calls:
+**Surfaces.** z = f(x, y), or any equation in x, y and z such as `x^2 + y^2 + z^2 = 9`, with the same reading, errors and sliders as in the plane. Colour by height or one colour, opacity, contours, grid lines or the triangles themselves. A coarse surface appears at once, the wanted one after it, then its measured distance to the formula. Longer work shows its progress and can be stopped.
 
-- **`surface`**: F(x, y, z) = 0, or z = f(x, y), in a box, as triangles with normals. The result says whether the mesh is closed, its parts, Euler characteristic, area and volume, at how many points the formula has no value, and how many triangles were left out at a pole or step.
-- **`cut`**: section of that mesh with a plane, as line segments. The last six surfaces are kept, so that a section can move without computing the surface again.
-- **`polytope`**: simplex, cube and cross-polytope in any dimension, and the bodies with 24, 120 and 600 cells, turned in chosen planes, projected and sliced.
+**What a surface claims.** It is computed at the points of a grid and joined by triangles, so parts smaller than a cell can be missing. It is therefore a Preview, or Measured if the distance between triangles and formula was measured, and never Enclosed. The page says this in sentences, with the size of a cell. If the graphics are too slow, a moving picture has fewer triangles, and the page says that too.
 
-**What a surface claims.** It comes from samples on a grid, so parts smaller than a cell can be missing. It is therefore a Preview, or Measured if the distance between the triangles and the formula was measured, and never Enclosed. Its `notes` say this in sentences for the page. A section of the mesh is a Preview; the exact curve of a section comes from the plotter.
+**Box.** x and y are chosen by the user, -5 to 5 at first. The heights of z = f(x, y) are chosen from the surface when a formula changes, not when a slider moves; near a pole they cover most of the values and not all. Axes as a box, as a cross or none, with equal lengths or each axis fitted.
 
-**Limits.** Nothing is limited by a fixed size. The memory is computed before it is taken; above 1 GB, or another number in the request, the answer says how much is needed. Surfaces report their progress and can be given up at any time. A polytope cannot be interrupted, but its size is limited by the same number.
+**View.** Dragging turns, Shift or the right button moves, the wheel or two fingers enlarge towards the pointer. The z axis always points up in the picture, so no order of turns tilts it. Standard views are in a menu, on the keys x, y, z and 0, and on the cross of the axes. Views change at once without an animation. The finished mesh lies on the graphics card; a test counts that turning sends no job to the engine.
+
+**Section.** A plane x, y or z = constant, or any plane a x + b y + c z = d, by number, slider or handle. While it moves, a dotted line shows the cut of the triangles (Preview). At rest the plotter encloses the exact curve, also in a slanted plane, and its cells are drawn in space and as a flat picture (Enclosed). In a slanted plane the two directions are rounded to double precision, and the curve is enclosed in the plane with these rounded directions. Cut faces of closed surfaces are hatched.
+
+**Shapes.** Cube, simplex and cross-polytope in four to ten dimensions, and the 24-, 120- and 600-cell, as projection and as slice. `max(|x|, |y|, |z|, |w|) = 1` is recognised as a cube. A shape turns in chosen planes by dragging, by slider and by Play; with reduced motion Play goes on in steps, twice a second. Surfaces and shapes are not drawn together: the chosen entry of the list decides.
+
+**Without WebGL2, or after the graphics card was reset,** the surface is drawn with fewer triangles by the simple drawing of the browser, and the page says so. A figure of a surface cannot be saved then; 3D files and tables can.
+
+**Limits.** Nothing is limited by a fixed size except the fields of the page: 500 cells per side and ten dimensions. The memory is computed before it is taken; above 1 GB the answer says how much is needed. A shape cannot be interrupted while it is computed.
+
+**Not there yet:** reading a point on a surface with its slopes, measuring distances, curves in space, PDF.
 
 How the C++ code gets into the application on every system is decided in [ADR-010](../docs/ADRS/ADR-010-cpp-engines-in-the-application.md).
 
@@ -185,3 +199,9 @@ How the C++ code gets into the application on every system is decided in [ADR-01
 - On phones the plot takes the room that the list leaves, instead of two fifths of the window.
 - A pale border of two pixels stays around the plot for the frame of the keyboard focus, which would otherwise cover marked cells.
 - The logo is the letter alone on ink black; the design showed an earlier one.
+- In space, a formula with z does not open the other picture by itself; the page offers it, so that nobody loses the picture that he is looking at. In the plane, z stays a letter with a slider.
+- The tools Point and Measure, PDF and the tabs of other views are not shown, because they do not exist.
+- The mesh of z = f(x, y) has two numbers of cells, because its heights are computed and not looked for.
+- On phones the choice between projection and slice stands in the picture, and "Plane | Space" stays above it.
+- New are the choices of lines on a surface, opacity, box and cells, the button "Add a shape", Play, and what dragging turns.
+- The picture keeps its size while it turns. In the design it was fitted again in every direction, which looks like breathing.

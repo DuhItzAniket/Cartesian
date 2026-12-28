@@ -18,7 +18,15 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 - `surface_mesh.hpp` and `surface_capi.hpp`: surfaces z = f(x, y), the measured distance between a mesh and its formula, sections with a plane, and a C interface that computes in steps, with a limit on memory, progress and an end at any time.
 - Marching tetrahedra (`mesh_export.hpp`) run layer by layer, can leave out triangles at poles and steps, and count connected parts. **Changed:** the vertices are numbered in the same order whatever the compiler; before, GCC and Clang gave different orders. All published numbers are the same.
 - `regular_polytopes4.hpp`: the 120-cell, and 24-cell and 600-cell with all faces; `polytope_capi.hpp` gives outward polygons, area and volume of solids and the known numbers of faces.
-- `app/shapes`: the C++ engines are compiled with the application for every system, and with Emscripten 7.0.5 for the web version, still as one module without imports ([ADR-010](docs/ADRS/ADR-010-cpp-engines-in-the-application.md)). The application has no view for them yet.
+- `app/shapes`: the C++ engines are compiled with the application for every system, and with Emscripten 7.0.5 for the web version, still as one module without imports ([ADR-010](docs/ADRS/ADR-010-cpp-engines-in-the-application.md)).
+
+**Picture in space (28 December 2026)**
+- The application shows surfaces z = f(x, y) and F(x, y, z) = 0 and regular polytopes in four to ten dimensions beside the plots of the plane: turned, moved and enlarged by mouse, finger, pen and keyboard, drawn with WebGL2, with a simpler drawing where that is missing. Surfaces are labelled Measured or Preview, never Enclosed ([app/README.md](app/README.md#space)).
+- Sections with any plane. The plotter encloses the curve of a section in the plane (`Section` in `app/bridge`), and its cells are drawn in space.
+- Version 2 of the project format for projects with space; projects without it are still written as version 1, and old files open as before ([PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md#3-space-version-2)).
+- Export of figures in space as SVG and PNG, of surfaces and slices as STL and OBJ, of sections as CSV.
+- Two new colours of palettes, `map-low` and `map-high`. The device check also compares the 32 stored shapes.
+- **Fixed:** the first page asked for the small pictures of its examples again with every formula that was read.
 
 **Abscissa and Ordinate (Rust)**
 - Equality saturation with e-matching, congruence closure, cost extraction and proof extraction (`egraph.rs`). It replaces a breadth-first search over whole expressions.

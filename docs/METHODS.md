@@ -598,6 +598,8 @@ The mesh is closed and consistently oriented if the surface stays inside the sam
 
 **Section** with a plane: one segment or none per triangle, ends on shared edges computed once, so that the section of a closed mesh is closed.
 
+**Enclosed curve of a section.** The application does not only cut the triangles. In the plane p = o + s u + t v the equation F(x, y, z) = 0 becomes one in s and t: x, y and z are replaced by o + s u + t v in the expression, and the plotter of [section 4](#4-implicit-curves-tile-classification-and-zero-verification) works on it. For a plane along two axes nothing is added to the formula except a constant. For a slanted plane u and v are rounded, and the curve is enclosed in the plane that these rounded numbers span. The test compares sections along the axes with plots of the shorter equation, cell by cell, and looks for 2,000 points of a circle on the unit sphere in the cells of a slanted one (`app/bridge/tests/section_plots.rs`).
+
 Tests (`test_surface`), with grids of 24, 48 and 96 cells per axis:
 
 | Shape | Result |
