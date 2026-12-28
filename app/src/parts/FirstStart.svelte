@@ -8,6 +8,7 @@
   import { count } from "../plot/words.ts";
   import { newProject } from "../project/project.ts";
   import type { Session } from "../session.svelte.ts";
+  import { fade } from "./fade.ts";
   import Icon from "./Icon.svelte";
   import IconButton from "./IconButton.svelte";
   import Picture from "./Picture.svelte";
@@ -141,7 +142,7 @@
                 {/if}
               </span>
               <span class="words">
-                <span class="formula">{#if tree && hasMath()}<Formula {tree} />{:else}{tree ? lineOf(tree) : example.equations[0]}{/if}</span>
+                <span class="formula" {@attach fade}>{#if tree && hasMath()}<Formula {tree} />{:else}{tree ? lineOf(tree) : example.equations[0]}{/if}</span>
                 <span class="s m">{example.note}</span>
               </span>
             </button>

@@ -6,7 +6,8 @@ export const fade: Attachment<HTMLElement> = (node) => {
     const rest = node.scrollWidth - node.clientWidth - node.scrollLeft;
     node.classList.toggle("goes-on", rest > 1);
     // What can be scrolled must be within reach of the keyboard.
-    if (node.scrollWidth > node.clientWidth + 1) node.tabIndex = 0;
+    const scrolls = getComputedStyle(node).overflowX === "auto" && node.scrollWidth > node.clientWidth + 1;
+    if (scrolls) node.tabIndex = 0;
     else node.removeAttribute("tabindex");
   };
   const observer = new ResizeObserver(look);

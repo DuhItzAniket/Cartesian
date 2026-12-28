@@ -85,7 +85,7 @@
     });
   }
 
-  const told = $derived(session.tiles && { number: session.tiles.number, share: emptyShare(session.tiles.result) });
+  const told = $derived(session.tiles && { number: session.tiles.number, share: emptyShare(session.tiles.result), hatched: session.tiles.result.undefinedTiles > 0 });
 </script>
 
 <svelte:window
@@ -145,7 +145,7 @@
               <IconButton icon="info" label="Details" onclick={() => (session.dialog = "details")} />
             {:else if told && !session.restless}
               <span class="green"><Icon name="enclosed" /></span>
-              <p class="grow"><b>Tinted: no point of equation {told.number}.</b> {told.share} of this view is empty.</p>
+              <p class="grow"><b>Tinted: no point of equation {told.number}.</b> {told.share} of this view is empty.{#if told.hatched}{" "}Hatched: no value.{/if}</p>
               <IconButton icon="info" label="Details" onclick={() => (session.dialog = "details")} />
             {:else}
               <div class="grow"><Statement {session} short /></div>
