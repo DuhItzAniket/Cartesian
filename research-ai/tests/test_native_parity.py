@@ -34,7 +34,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
 try:
     import numpy as np
@@ -64,11 +64,14 @@ if torch is not None:
     from cartesian_ai import data_factory
     from cartesian_ai.export_native import export_from_pytorch_checkpoint
     from cartesian_ai.model_spec import CartesiaNetConfig, CartesiaNetV0
+    from cartesian_ai.reranking import Hypothesis, SelectionRule, choose, criterion, num_observations, structure_beam
     from cartesian_ai.tokenizer import CartesianMathTokenizer, GrammarState
     from cartesian_ai.train import grammar_constrained_beam_decode, grammar_constrained_greedy_decode
 
 LOGIT_GATE = 1e-3
+SCORE_TOLERANCE = 1e-4  # of a structure log-probability; the logits differ by about 1e-5
 NUM_GATE_PROMPTS = 1000
+PARITY_SOURCES = ("heat", "symbolic", "wave", "harmonic", "symbolic", "pendulum")
 
 
 # ---------------------------------------------------------------------------
@@ -180,14 +183,36 @@ def collate(prompts: Sequence[Prompt], pad_id: int = 0) -> Tuple[Any, Any, Any]:
     return points, raster, tokens
 
 
-def make_model(train_steps: int, seed: int = 2026, train_records: int = 1500, **overrides: Any) -> Any:
-    """Randomly initialised `CartesiaNetV0`, trained for `train_steps` steps on factory samples."""
+def make_mixed_records(count: int, seed: int) -> List[Prompt]:
+    """Equal numbers of `PARITY_SOURCES`, in turn, for a model with three numeric columns."""
+    from cartesian_ai import physics_data
+    from cartesian_ai.train import adapt_points
+
+    tokenizer, rng = CartesianMathTokenizer(), random.Random(seed)
+    symbolic = iter(make_records(count, seed))
+    out: List[Prompt] = []
+    for i in range(count):
+        source = PARITY_SOURCES[i % len(PARITY_SOURCES)]
+        if source == "symbolic":
+            points, raster, tokens = next(symbolic)
+        else:
+            rec = physics_data.generate_physics_sample(i, rng, tokenizer, source, 0.01)
+            points, tokens = np.asarray(rec["points"], dtype=np.float32), list(rec["token_ids"])
+            raster = data_factory.decode_raster_numpy(rec["raster_u8_b64"])
+        out.append((np.asarray(adapt_points(points.tolist(), 3), dtype=np.float32), raster, tokens))
+    return out
+
+
+def make_model(
+    train_steps: int, seed: int = 2026, train_records: int = 1500, records: Optional[List[Prompt]] = None, **overrides: Any
+) -> Any:
+    """Randomly initialised `CartesiaNetV0`, trained for `train_steps` steps on factory samples or on `records`."""
     params: Dict[str, Any] = dict(d_model=64, n_heads=4, enc_layers=2, dec_layers=2, d_ff=192, max_seq_len=64)
     params.update(overrides)
     torch.manual_seed(seed)
     model = CartesiaNetV0(CartesiaNetConfig(**params))
     if train_steps > 0:
-        records = make_records(train_records, seed + 1)
+        records = records or make_records(train_records, seed + 1)
         opt = torch.optim.AdamW(model.parameters())
         pick = random.Random(seed + 2)
         model.train()
@@ -234,6 +259,19 @@ def native_decode(binary: Path, model_path: Path, prompts: Sequence[Prompt], wor
     return [[int(t) for t in line.split()] for line in out.splitlines()]
 
 
+def native_structures(
+    binary: Path, model_path: Path, prompts: Sequence[Prompt], work_dir: Path, *flags: str
+) -> List[List[Tuple[float, List[int]]]]:
+    """(log-probability, sequence) pairs of the C++ `structure_beam` for each prompt, best first."""
+    prompt_path = work_dir / "prompts.bin"
+    write_prompts(prompt_path, prompts)
+    out: List[List[Tuple[float, List[int]]]] = [[] for _ in prompts]
+    for line in run_runtime(binary, ["--eval-structures", str(model_path), str(prompt_path), *flags]).splitlines():
+        index, score, *ids = line.split()
+        out[int(index)].append((float(score), [int(t) for t in ids]))
+    return out
+
+
 def compare_logits(reference: Sequence[Any], other: Sequence[Any]) -> Dict[str, float]:
     per_prompt = [float(np.abs(a - b).max()) for a, b in zip(reference, other)]
     ref, oth = np.concatenate(reference), np.concatenate(other)
@@ -266,6 +304,115 @@ def pytorch_beam(model: Any, prompt: Prompt, beam_size: int, max_len: Optional[i
     return grammar_constrained_beam_decode(
         model, CartesianMathTokenizer(), points[0], raster[0], int(tokens[0, 1]), max_len or model.cfg.max_seq_len, beam_size
     )
+
+
+def pytorch_structures(model: Any, prompt: Prompt, beam_size: int, max_len: Optional[int] = None) -> List[Tuple[float, List[int]]]:
+    """`structure_beam` of reranking.py: (log-probability, sequence) pairs, best first."""
+    points, raster, tokens = collate([prompt])
+    return structure_beam(
+        model, CartesianMathTokenizer(), points[0], raster[0], int(tokens[0, 1]), max_len or model.cfg.max_seq_len, beam_size)
+
+
+class ScoredSearch(NamedTuple):
+    hypotheses: List[Tuple[float, List[int]]]
+    margin: float  # smallest difference of scores or digit log-probabilities that decided anything
+
+
+def structure_beam_with_margin(model: Any, prompt: Prompt, beam_size: int, max_len: Optional[int] = None) -> ScoredSearch:
+    """`structure_beam` over all candidates instead of the best of each row, with the margin of its decisions.
+
+    What decides is the most probable digit, the cut after the first `beam_size` candidates, and the order of the
+    final list. The order within the beam before the last step matters for equal scores only.
+    """
+    tokenizer = CartesianMathTokenizer()
+    points, raster, tokens = collate([prompt])
+    budget = max(4, (max_len or model.cfg.max_seq_len) - 3)
+    beams: List[Tuple[float, List[int], GrammarState]] = [(0.0, tokens[0, :2].tolist(), GrammarState())]
+    margin = math.inf
+    with torch.no_grad():
+        memory = model.encode(points, raster)
+        for step in range(budget + 1):
+            active = [b for b in beams if not b[2].done]
+            if not active:
+                break
+            logits = model.decode(memory.expand(len(active), -1, -1), torch.tensor([b[1] for b in active]))[:, -1]
+            candidates = [b for b in beams if b[2].done]
+            for row, (score, seq, state) in zip(logits, active):
+                mask = torch.tensor(tokenizer.valid_next_token_mask(state, remaining_budget=budget - step))
+                values, ids = F.log_softmax(row.masked_fill(~mask, float("-inf")), dim=-1).sort(descending=True, stable=True)
+                pairs = list(zip(values.tolist(), ids.tolist()))[: int(mask.sum())]
+                if state.float_phase:
+                    margin = min(margin, pairs[0][0] - pairs[1][0])
+                    pairs = [(0.0, pairs[0][1])]
+                candidates += [(score + v, seq + [t], tokenizer.step_grammar(state, t)) for v, t in pairs]
+            candidates.sort(key=lambda c: -c[0])
+            if len(candidates) > beam_size:
+                margin = min(margin, candidates[beam_size - 1][0] - candidates[beam_size][0])
+            beams = candidates[:beam_size]
+    margin = min([margin] + [a[0] - b[0] for a, b in zip(beams, beams[1:])])
+    return ScoredSearch([(score, seq) for score, seq, _ in beams], margin)
+
+
+def structure_score(model: Any, prompt: Prompt, seq: Sequence[int]) -> Tuple[float, float]:
+    """(log-probability of the structure tokens of `seq`, largest amount by which a digit misses the best one)."""
+    tokenizer = CartesianMathTokenizer()
+    points, raster, _ = collate([prompt])
+    budget, state = max(4, model.cfg.max_seq_len - 3), GrammarState()
+    with torch.no_grad():
+        logits = model(points, raster, torch.tensor([list(seq[:-1])]))[0]
+    total, missed = 0.0, 0.0
+    for step, token in enumerate(seq[2:]):
+        mask = torch.tensor(tokenizer.valid_next_token_mask(state, remaining_budget=budget - step))
+        logp = F.log_softmax(logits[step + 1].masked_fill(~mask, float("-inf")), dim=-1)
+        if state.float_phase:
+            missed = max(missed, float(logp.max() - logp[token]))
+        else:
+            total += float(logp[token])
+        state = tokenizer.step_grammar(state, token)
+    return total, missed
+
+
+def compare_structures(model: Any, model_path: Path, prompts: Sequence[Prompt], binary: Path, work_dir: Path,
+                       beam_size: int) -> Dict[str, Any]:
+    """Hypothesis lists of the FP32 runtime against `structure_beam`.
+
+    Every C++ score is recomputed in PyTorch. If all scores agree within `SCORE_TOLERANCE`, a decision with a margin
+    above twice this value has the same outcome in both programs, so only a list with a smaller margin may
+    differ. Such a list is reported as undecided, never as equal.
+    """
+    native = native_structures(binary, model_path, prompts, work_dir, "--beam", str(beam_size))
+    result: Dict[str, Any] = {"beam_size": beam_size, "records": len(prompts), "identical": 0, "max_abs_dscore": 0.0,
+                              "undecided": 0, "undecided_different": [], "unexplained": []}
+    for i, (prompt, got) in enumerate(zip(prompts, native)):
+        want = pytorch_structures(model, prompt, beam_size)
+        search = structure_beam_with_margin(model, prompt, beam_size)
+        assert search.hypotheses == want or search.margin == 0.0, "the copy of structure_beam differs from the original"
+        undecided = search.margin <= 2 * SCORE_TOLERANCE
+        result["undecided"] += undecided
+        if [ids for _, ids in got] == [ids for _, ids in want]:
+            result["identical"] += 1
+            errors = [abs(a[0] - b[0]) for a, b in zip(got, want)]
+        else:
+            rescored = [structure_score(model, prompt, ids) for _, ids in got]
+            errors = [max(abs(score - again), missed) for (score, _), (again, missed) in zip(got, rescored)]
+            entry = {"record": i, "margin": search.margin, "native": got, "pytorch": want}
+            result["undecided_different" if undecided and len(got) == len(want) else "unexplained"].append(entry)
+        result["max_abs_dscore"] = max(result["max_abs_dscore"], *errors)
+    return result
+
+
+def constant_model(favoured: Dict[int, float]) -> Any:
+    """A model whose logits are the same for every input and prefix, and different for any two tokens."""
+    model = make_model(train_steps=0, d_model=32, enc_layers=1, dec_layers=1, d_ff=32, max_seq_len=16)
+    rng = random.Random(11)
+    with torch.no_grad():
+        model.norm_f.weight.zero_()
+        model.norm_f.bias.zero_()
+        model.norm_f.bias[0] = 1.0
+        model.lm_head.weight.zero_()
+        for token in range(292):
+            model.lm_head.weight[token, 0] = favoured.get(token, -8.0 - 4.0 * rng.random())
+    return model
 
 
 def measure(model: Any, name: str, prompts: Sequence[Prompt], binary: Path, work_dir: Path, decode: int) -> Dict[str, Any]:
@@ -471,6 +618,7 @@ def compute_reference() -> Dict[str, Any]:
         "beam3_short": [pytorch_beam(model, p, 3, REFERENCE_SHORT_LEN) for p in inputs],
         "beam3": [pytorch_beam(model, p, 3) for p in inputs],
         "beam3_unnormalised": [beam_search(model, p, 3, normalise=False) for p in inputs],
+        "structures": [pytorch_structures(model, p, 3) for p in inputs],
     }
 
 
@@ -500,6 +648,10 @@ def render_reference(ref: Dict[str, Any]) -> str:
                 lines.append("        " + " ".join(t + "f," for t in texts[i : i + 8]))
             lines.append("    },")
         lines.append("}};")
+    lines += ["", "/// Log-probabilities of kRefStructures",
+              f"constexpr std::array<std::array<double, 3>, {len(ref['structures'])}> kRefStructureScores = {{{{"]
+    lines += ["    {" + ", ".join(f"{score:.9g}" for score, _ in hyps) + "}," for hyps in ref["structures"]]
+    lines.append("}};")
     for cpp, key, doc in (
         ("kRefGreedy", "greedy", "Greedy decoding (train.py, grammar_constrained_greedy_decode)"),
         ("kRefGreedyShort", "greedy_short", "Greedy decoding with at most kRefShortLen tokens"),
@@ -511,6 +663,11 @@ def render_reference(ref: Dict[str, Any]) -> str:
                   f"const std::vector<std::vector<uint32_t>> {cpp} = {{"]
         lines += ["    {" + ", ".join(map(str, seq)) + "}," for seq in ref[key]]
         lines.append("};")
+    lines += ["", "/// Beam search over structures with 3 beams (reranking.py, structure_beam), for the inputs i = 0, 1, ...",
+              "const std::vector<std::vector<std::vector<uint32_t>>> kRefStructures = {"]
+    for hyps in ref["structures"]:
+        lines += ["    {", *("        {" + ", ".join(map(str, seq)) + "}," for _, seq in hyps), "    },"]
+    lines.append("};")
     return "\n".join(lines) + "\n"
 
 
@@ -593,6 +750,90 @@ class NativeParityTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "requires a 64x64 raster"):
             native_decode(self.binary, path, no_raster, self.work_dir, "--beam", "3")
 
+    def test_structure_beam(self) -> None:
+        """Hypotheses, order and scores on fields, trajectories and symbolic tasks."""
+        model = make_model(train_steps=150, records=make_mixed_records(600, seed=31), num_numeric_dims=3)
+        path = export_model(model, self.work_dir, "structures")
+        prompts = make_mixed_records(60, seed=32)
+        for beam_size, chunk in ((1, prompts), (3, prompts), (5, prompts), (8, prompts[:24])):
+            result = compare_structures(model, path, chunk, self.binary, self.work_dir, beam_size)
+            print("\n[structures] " + json.dumps(result))
+            self.assertLess(result["max_abs_dscore"], SCORE_TOLERANCE)
+            self.assertEqual(result["unexplained"], [])
+            self.assertEqual(result["identical"] + len(result["undecided_different"]), len(chunk))
+            # The comparison says something only if few lists hang on rounding.
+            self.assertLessEqual(result["undecided"], 0.1 * len(chunk))
+        # A shorter limit, where the budget decides which tokens are allowed
+        limit = 9
+        for prompt, got in zip(prompts, native_structures(self.binary, path, prompts, self.work_dir, "--beam", "4", "--max-new", str(limit - 2))):
+            search = structure_beam_with_margin(model, prompt, 4, limit)
+            self.assertTrue(all(len(ids) <= limit for _, ids in got))
+            if search.margin > 2 * SCORE_TOLERANCE:
+                self.assertEqual([ids for _, ids in got], [ids for _, ids in pytorch_structures(model, prompt, 4, limit)])
+        for hyps in native_structures(self.binary, path, prompts[:12], self.work_dir, "--int8"):
+            self.assertEqual(len(hyps), SelectionRule().beam_size)
+            self.assertTrue(all(data_factory.verify_grammar_sequence(ids, CartesianMathTokenizer()) for _, ids in hyps))
+
+    def test_structure_beam_with_equal_scores(self) -> None:
+        """Permutations of the same tokens have the same score in both programs, so their order is defined."""
+        tokenizer = CartesianMathTokenizer()
+        # No two sums of different logits are close: rounding would decide between them.
+        names = {"OP:neg": 0.3141593, "OP:sin": 0.1732051, "OP:sq": -0.4360679, "VAR:x": 0.8862269, "F:+": 0.7071068, "OP:+": -0.7724539}
+        model = constant_model({tokenizer.tok_to_id[k]: v for k, v in names.items()})
+        path = export_model(model, self.work_dir, "constant")
+        prompt = make_records(1, seed=3)
+        ties = 0
+        for beam_size in (1, 2, 3, 5, 8, 20, 60):
+            want = pytorch_structures(model, prompt[0], beam_size)
+            got = native_structures(self.binary, path, prompt, self.work_dir, "--beam", str(beam_size))[0]
+            self.assertEqual([ids for _, ids in got], [ids for _, ids in want], beam_size)
+            self.assertLess(max(abs(a[0] - b[0]) for a, b in zip(got, want)), 1e-5)
+            gaps = [a[0] - b[0] for a, b in zip(want, want[1:])]
+            self.assertFalse([g for g in gaps if 0 < g < 1e-4], "choose other logits")
+            ties += gaps.count(0.0)
+            self.assertEqual([a[0] == b[0] for a, b in zip(got, got[1:])], [g == 0.0 for g in gaps])
+        self.assertGreater(ties, 10)
+
+    def test_selection_rule(self) -> None:
+        """`criterion` and `choose` on random cases, with misfits that are equal, zero or not finite."""
+        rng = random.Random(41)
+        field = {"sample_type": "phys_heat", "task": "<TASK:PDE_DISCOVER>", "points": [[0.0, 0.0, 0.0]]}
+        cases, lines = [], []
+        for _ in range(3000):
+            num_points = rng.choice((8, 64, 200))
+            rec = rng.choice((field, {"sample_type": "explicit_1d", "task": "<TASK:DATA_REG>", "points": [[0.0, 0.0]] * num_points}))
+            rule = SelectionRule(rng.randint(1, 8), rng.choice((0.0, 1.0, 3.0, rng.uniform(0, 20))),
+                                 rng.choice((0.0, 0.5, 1.0, rng.uniform(0, 3))), rng.choice((1e-9, 1e-6)))
+            pool = [math.inf, math.nan, -math.inf, 0.0, 1e-12, 0.25, 10.0 ** rng.uniform(-10, 1), 10.0 ** rng.uniform(-10, 1)]
+            hyps = [Hypothesis([1, 3, 28 + i, 2], -rng.choice((0.5, rng.uniform(0, 30))), rng.choice(pool), rng.randint(0, 4))
+                    for i in range(rng.randint(1, 8))]
+            if rng.random() < 0.05:
+                hyps = [h._replace(misfit=rng.choice(pool[:3])) for h in hyps]
+            n = num_observations(rec)
+            cases.append((rec, rule, hyps, n))
+            words = [rule.beam_size, rule.kappa, rule.lam, rule.floor, n]
+            lines.append(" ".join(map(repr, words + [v for h in hyps for v in (h.misfit, h.num_constants, h.log_prob)])))
+        case_path = self.work_dir / "cases.txt"
+        case_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        output = run_runtime(self.binary, ["--eval-choose", str(case_path)]).splitlines()
+        self.assertEqual(len(output), len(cases))
+        chosen_later = none_usable = equal_best = 0
+        for (rec, rule, hyps, n), line in zip(cases, output):
+            index, *values = line.split()
+            want = [criterion(h.misfit, h.num_constants, h.log_prob, n, rule) for h in hyps]
+            for a, b in zip(map(float, values), want):
+                self.assertTrue(math.isclose(a, b, rel_tol=1e-13, abs_tol=1e-11), (a, b))
+            best = choose(rec, hyps, rule).ids[2] - 28
+            competing = sorted(want[: rule.beam_size])
+            # Equal values are resolved by position. Different ones closer than rounding would prove nothing.
+            close = len(competing) > 1 and 0 < competing[1] - competing[0] < 1e-9
+            self.assertFalse(close, "choose other random values")
+            self.assertEqual(int(index), best)
+            chosen_later += best > 0
+            none_usable += competing[0] == math.inf
+            equal_best += len(competing) > 1 and competing[0] == competing[1] < math.inf
+        self.assertGreater(min(chosen_later, none_usable, equal_best), 20)
+
     def test_reference_file_is_current(self) -> None:
         """The logits that the C++ suite compares with are those of the present PyTorch model."""
         text = _REFERENCE_PATH.read_text(encoding="utf-8")
@@ -605,6 +846,9 @@ class NativeParityTest(unittest.TestCase):
             worst = np.abs(np.reshape(stored, (-1, 292)) - np.stack(ref[key])).max(axis=1)
             # INT8: see test_int8_is_the_specified_approximation for the outliers.
             self.assertLess(worst.max() if key == "logits" else worst.min(), tolerance, cpp)
+        body = text.split("kRefStructureScores = {{", 1)[1].split("}};", 1)[0]
+        scores = [[score for score, _ in hyps] for hyps in ref["structures"]]
+        np.testing.assert_allclose(np.reshape([float(v) for v in number.findall(body)], (-1, 3)), scores, rtol=0, atol=1e-5)
         rendered = render_reference(ref)
         self.assertEqual(text.split("kRefGreedy")[1], rendered.split("kRefGreedy")[1])
         model = reference_model()

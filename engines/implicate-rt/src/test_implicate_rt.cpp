@@ -16,6 +16,9 @@
 //                   write the logits of every prefix of every prompt (float32, little-endian)
 //   --eval-decode   <model.ctsn> <prompts> [--beam B] [--max-new N] [--int8] [--threads N]
 //                   print the decoded token IDs, one prompt per line (greedy without --beam)
+//   --eval-structures <model.ctsn> <prompts> [--beam B] [--max-new N] [--int8] [--threads N]
+//                   print the hypotheses of structure_beam, one per line: prompt, log-probability, token IDs
+//   --eval-choose   <cases>                      print the index chosen by the selection rule and all criteria
 //   --fuzz-loader   <iterations> [--seed S]      mutate a valid file and load it
 //
 // All benchmark modes use 64 points and, for a model with a visual encoder, a raster, which is the input
@@ -45,6 +48,7 @@
 #include <new>
 #include <random>
 #include <span>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -293,7 +297,10 @@ struct CtsnImage {
     std::vector<size_t> structural;
 };
 
-CtsnImage build_ctsn(const std::array<uint32_t, 9>& header, const std::vector<TensorSpec>& tensors) {
+CtsnImage build_ctsn(
+    const std::array<uint32_t, 9>& header,
+    const std::vector<TensorSpec>& tensors,
+    const std::function<std::vector<float>(const std::string&, size_t)>& values = reference_tensor) {
     CtsnImage image;
     Bytes& b = image.bytes;
     size_t mark = 0;
@@ -323,7 +330,7 @@ CtsnImage build_ctsn(const std::array<uint32_t, 9>& header, const std::vector<Te
         put_u32(b, static_cast<uint32_t>(numel * 4));
         put_u32(b, 0);
         end_structural();
-        for (const float v : reference_tensor(t.name, numel)) {
+        for (const float v : values(t.name, numel)) {
             put_u32(b, std::bit_cast<uint32_t>(v));
         }
         mark = b.size();
@@ -635,9 +642,20 @@ void test_pytorch_reference() {
     }
     require(normalisation_matters > 0, "The reference sequences do not depend on length normalisation");
     require(budget_matters > 0, "The reference sequences do not reach the length limit");
+    for (uint32_t i = 0; i < kRefStructures.size(); ++i) {
+        const Observation obs = reference_observation(i);
+        const auto found = rt.structure_beam(
+            obs.points, obs.num_points, reference_task(i), 3, kRefMaxSeqLen, false, obs.raster);
+        require(found.size() == kRefStructures[i].size(), "Number of structure hypotheses, input " + std::to_string(i));
+        for (size_t j = 0; j < found.size(); ++j) {
+            require(found[j].token_ids == kRefStructures[i][j],
+                    "Structure hypothesis " + std::to_string(j) + " differs from PyTorch, input " + std::to_string(i));
+            require(std::abs(found[j].log_prob - kRefStructureScores[i][j]) < 1e-4, "Score of a structure hypothesis");
+        }
+    }
     std::cout << "[Implicate-RT C++23] PyTorch reference OK (inputs=" << kRefLogits.size()
               << ", fp32_max_abs_logit_diff=" << fp32_diff << ", int8_max_abs_logit_diff=" << int8_diff
-              << ", int8_diff_from_definition=" << int8_definition_min << ".." << int8_definition_max << ", greedy and beam-3 sequences identical on " << kRefGreedy.size()
+              << ", int8_diff_from_definition=" << int8_definition_min << ".." << int8_definition_max << ", greedy, beam-3 and structure sequences identical on " << kRefGreedy.size()
               << " inputs)\n";
 }
 
@@ -655,6 +673,8 @@ void test_input_contract() {
         }
         require_throws<std::invalid_argument>(
             [&] { (void)rt.beam_decode(pts, n, kTask, 3, 8, int8); }, "beam_decode accepted a missing raster");
+        require_throws<std::invalid_argument>(
+            [&] { (void)rt.structure_beam(pts, n, kTask, 3, 8, int8); }, "structure_beam accepted a missing raster");
     }
     // nn.Conv2d ignores rows and columns that do not fill a patch
     const size_t side = kRefRasterSize + kRefPatchSize - 1;
@@ -970,6 +990,257 @@ void test_decoding(const std::filesystem::path& dir, uint32_t raster_size) {
               << ", b1_eq_greedy=1, int8_cos_sim=" << cos_sim << ", weight size ratio=" << ratio << ")\n";
 }
 
+constexpr uint32_t kNeg = GrammarTokenizer::kUnaryBegin;        // OP:neg
+constexpr uint32_t kSin = GrammarTokenizer::kUnaryBegin + 1;    // OP:sin
+constexpr uint32_t kX = GrammarTokenizer::kLeafBegin;           // VAR:x
+constexpr uint32_t kPlus = GrammarTokenizer::kFloatSignBegin;   // F:+
+constexpr uint32_t kMh0 = GrammarTokenizer::kMantissaHiBegin;
+constexpr uint32_t kMl0 = GrammarTokenizer::kMantissaLoBegin;
+constexpr uint32_t kExp0 = GrammarTokenizer::kExpBegin;
+constexpr uint32_t kEos = GrammarTokenizer::kEosId;
+
+/// A model with the same logits for every input and prefix: `favoured`, and -50 for all other tokens.
+CartesiaNetRuntime constant_model(const std::map<uint32_t, float>& favoured) {
+    const auto tensors = reference_tensors();
+    const auto values = [&](const std::string& name, size_t numel) {
+        std::vector<float> v = reference_tensor(name, numel);
+        if (name == "norm_f.weight" || name == "norm_f.bias") { // the decoder output is the first unit vector
+            std::fill(v.begin(), v.end(), 0.0f);
+            v[0] = name == "norm_f.bias" ? 1.0f : 0.0f;
+        } else if (name == "lm_head.weight") { // the first column holds the logits
+            for (uint32_t id = 0; id < kRefDModel * GrammarTokenizer::kVocabSize; ++id) {
+                v[id] = id % kRefDModel == 0 ? -50.0f : 0.0f;
+            }
+            for (const auto& [id, logit] : favoured) {
+                v[id * kRefDModel] = logit;
+            }
+        }
+        return v;
+    };
+    return CartesiaNetRuntime::load_ctsn_from_memory(
+        build_ctsn(header_of(reference_config(), tensors.size()), tensors, values).bytes);
+}
+
+struct Rescored {
+    double structure = 0.0; // log-probability of the structure tokens
+    double digits = 0.0;
+    size_t num_digits = 0;
+    bool digits_greedy = true;
+};
+
+/// Scores `tokens` with the uncached decoder, for a search that may generate `budget` tokens.
+Rescored rescore(
+    const CartesiaNetRuntime& rt, const EncodedMemory& memory, const std::vector<uint32_t>& tokens, uint32_t budget, bool int8) {
+    Rescored out;
+    GrammarState state{};
+    for (size_t i = 2; i < tokens.size(); ++i) {
+        const std::vector<uint32_t> prefix(tokens.begin(), tokens.begin() + static_cast<std::ptrdiff_t>(i));
+        std::vector<float> logits = rt.decode_last_logits(prefix, memory, int8);
+        GrammarTokenizer::apply_grammar_mask(logits, state, static_cast<int32_t>(budget) - 1 - static_cast<int32_t>(i - 2));
+        double total = 0.0;
+        for (const float v : logits) {
+            total += std::exp(static_cast<double>(v)); // 0 for a masked token
+        }
+        const double log_prob = static_cast<double>(logits[tokens[i]]) - std::log(total);
+        if (state.float_phase == 0) {
+            out.structure += log_prob;
+        } else {
+            out.digits += log_prob;
+            ++out.num_digits;
+            // The cached and the uncached decoder differ by rounding, which may decide between equal digits.
+            out.digits_greedy &= logits[tokens[i]] >= *std::max_element(logits.begin(), logits.end()) - 1e-4f;
+        }
+        state = GrammarTokenizer::step_grammar(state, tokens[i]);
+    }
+    return out;
+}
+
+void test_structure_beam() {
+    constexpr uint32_t kTask = GrammarTokenizer::kTaskDataReg;
+    CartesiaNetRuntime rt = CartesiaNetRuntime::load_ctsn_from_memory(reference_image().bytes);
+    rt.quantize_weights_int8(Fp32Weights::Keep);
+    size_t hypotheses = 0;
+    size_t with_digits = 0;
+    double max_score_diff = 0.0;
+    for (uint32_t i = 0; i < 4; ++i) {
+        const auto [pts, n, raster] = reference_observation(i);
+        const uint32_t task = reference_task(i);
+        for (const bool int8 : {false, true}) {
+            const EncodedMemory mem = rt.encode(pts, n, raster, int8);
+            for (const uint32_t max_new : {2u, 3u, 5u, 6u, kRefMaxSeqLen - 2, 1000u}) {
+                const uint32_t budget = std::min(max_new, kRefMaxSeqLen - 2);
+                const auto greedy = rt.greedy_decode(pts, n, task, max_new, true, int8, raster);
+                for (const uint32_t B : {1u, 2u, 5u}) {
+                    const auto found = rt.structure_beam(pts, n, task, B, max_new, int8, raster);
+                    require(found.size() == B, "structure_beam returned fewer hypotheses than exist");
+                    for (size_t j = 0; j < found.size(); ++j) {
+                        const auto& h = found[j];
+                        require(h.valid_ast && h.token_ids.size() <= budget + 2, "Invalid or overlong structure hypothesis");
+                        require(h.formatted == GrammarTokenizer{}.format_tokens(h.token_ids), "Formatted hypothesis");
+                        require(j == 0 || found[j - 1].log_prob >= h.log_prob, "Hypotheses are not sorted");
+                        for (size_t k = 0; k < j; ++k) {
+                            require(found[k].token_ids != h.token_ids, "structure_beam returned a sequence twice");
+                        }
+                        const Rescored again = rescore(rt, mem, h.token_ids, budget, int8);
+                        max_score_diff = std::max(max_score_diff, std::abs(again.structure - h.log_prob));
+                        require(again.digits_greedy, "A digit is not the most probable one");
+                        ++hypotheses;
+                        with_digits += (again.num_digits > 0 && again.digits < -1.0) ? 1 : 0;
+                    }
+                    if (B == 1) {
+                        require(found[0].token_ids == greedy.token_ids, "structure_beam(B=1) must match greedy_decode");
+                    }
+                }
+            }
+            // The default length is that of the model.
+            const auto full = rt.structure_beam(pts, n, task, 3, kRefMaxSeqLen - 2, int8, raster);
+            const auto by_default = rt.structure_beam(pts, n, task, 3, std::numeric_limits<uint32_t>::max(), int8, raster);
+            for (size_t j = 0; j < full.size(); ++j) {
+                require(full[j].token_ids == by_default[j].token_ids && full[j].log_prob == by_default[j].log_prob,
+                        "The default length differs from max_seq_len - 2");
+            }
+        }
+    }
+    require(max_score_diff < 1e-4, "Structure scores differ from the uncached decoder by " + std::to_string(max_score_diff));
+    require(with_digits > 0, "No hypothesis shows whether digits are counted");
+
+    const auto [pts, n, raster] = reference_observation(0);
+    // With room for one or two tokens before <EOS> the hypotheses can be counted: 49 leaves, and 10 unary
+    // operators on them. A beam that holds all of them has total probability 1.
+    for (const auto& [max_new, count] : {std::pair{2u, 49u}, std::pair{3u, 49u + 10u * 49u}}) {
+        const auto all = rt.structure_beam(pts, n, kTask, 1000, max_new, false, raster);
+        double total = 0.0;
+        for (const auto& h : all) {
+            total += std::exp(h.log_prob);
+        }
+        require(all.size() == count && std::abs(total - 1.0) < 1e-6, "Enumeration of all short expressions");
+    }
+    for (const uint32_t max_new : {0u, 1u}) {
+        require_throws<std::invalid_argument>(
+            [&] { (void)rt.structure_beam(pts, n, kTask, 3, max_new, false, raster); }, "Budget without room for <EOS> accepted");
+    }
+    require_throws<std::invalid_argument>(
+        [&] { (void)rt.structure_beam(pts, n, kTask, 0, 8, false, raster); }, "Beam size 0 accepted");
+    require_throws<std::invalid_argument>(
+        [&] { (void)rt.structure_beam(pts, n, kX, 3, 8, false, raster); }, "Non-task token accepted");
+    require_throws<std::invalid_argument>(
+        [&] { (void)rt.structure_beam({}, 0, kTask, 3, 8, false, raster); }, "Empty point set accepted");
+
+    // Hand-computed scores. F:+ is more probable than x. Its digits are uncertain: 1 of 100, 1 of 100, 1 of 13.
+    {
+        const auto model = constant_model({{kX, 0.0f}, {kPlus, 1.0f}});
+        const auto found = model.structure_beam(pts, n, kTask, 2, 8, false, raster);
+        const std::vector<uint32_t> number = {1, kTask, kPlus, kMh0, kMl0, kExp0, kEos};
+        const std::vector<uint32_t> variable = {1, kTask, kX, kEos};
+        require(found.size() == 2 && found[0].token_ids == number && found[1].token_ids == variable, "Digits change the order");
+        require(std::abs(found[0].log_prob + 0.31326168751822286) < 1e-6, "Score of the number: -ln(1 + 1/e)");
+        require(std::abs(found[1].log_prob + 1.3132616875182228) < 1e-6, "Score of the variable: -ln(1 + e)");
+        const auto token_beam = model.beam_decode(pts, n, kTask, 2, 8, false, raster);
+        require(token_beam.token_ids == variable, "The token beam counts digits, so the variable comes first");
+    }
+    // Four tokens of probability 1/4 each, so that scores tie. By hand: a finished hypothesis precedes an
+    // unfinished one of the same score, although `neg F:+` is expanded before `sin x`; then the order of the
+    // parents decides, then the token ID.
+    {
+        const auto model = constant_model({{kNeg, 0.0f}, {kSin, 0.0f}, {kX, 0.0f}, {kPlus, 0.0f}});
+        const auto found = model.structure_beam(pts, n, kTask, 10, 8, false, raster);
+        const std::vector<std::vector<uint32_t>> expected = {
+            {1, kTask, kX, kEos},
+            {1, kTask, kPlus, kMh0, kMl0, kExp0, kEos},
+            {1, kTask, kNeg, kX, kEos},
+            {1, kTask, kSin, kX, kEos},
+            {1, kTask, kNeg, kPlus, kMh0, kMl0, kExp0, kEos},
+            {1, kTask, kSin, kPlus, kMh0, kMl0, kExp0, kEos},
+            {1, kTask, kNeg, kNeg, kX, kEos},
+            {1, kTask, kNeg, kNeg, kPlus, kMh0, kMl0, kExp0, kEos},
+        };
+        const std::array<int, 8> factors = {1, 1, 2, 2, 2, 2, 3, 3};
+        require(found.size() == 10, "Number of tied hypotheses");
+        for (size_t j = 0; j < expected.size(); ++j) {
+            require(found[j].token_ids == expected[j], "Order of tied hypothesis " + std::to_string(j) + ": " + found[j].formatted);
+            require(std::abs(found[j].log_prob + factors[j] * std::log(4.0)) < 1e-6, "Score of a tied hypothesis");
+        }
+    }
+    // The same probabilities in another order give the same score, bit for bit, so the order is stable.
+    {
+        const auto model = constant_model({{kNeg, 0.3141593f}, {kSin, 0.1732051f}, {kSin + 1, -0.4360679f}, {kX, 0.8862269f}});
+        const auto found = model.structure_beam(pts, n, kTask, 200, 8, false, raster);
+        size_t ties = 0;
+        for (size_t j = 1; j < found.size(); ++j) {
+            std::vector<uint32_t> a = found[j - 1].token_ids;
+            std::vector<uint32_t> b = found[j].token_ids;
+            if (a.size() == b.size() && std::is_permutation(a.begin(), a.end(), b.begin())) {
+                require(found[j - 1].log_prob == found[j].log_prob, "Permuted sequences differ in their score");
+                ++ties;
+            }
+        }
+        require(ties >= 20, "No permuted sequences were found");
+    }
+    // INT8 weights alone suffice
+    rt.quantize_weights_int8(Fp32Weights::Release);
+    require(rt.structure_beam(pts, n, kTask, 2, 8, true, raster).size() == 2, "INT8 structure beam without FP32 weights");
+    require_throws<std::logic_error>(
+        [&] { (void)rt.structure_beam(pts, n, kTask, 2, 8, false, raster); }, "FP32 search accepted without FP32 weights");
+    std::cout << "[Implicate-RT C++23] Structure beam OK (" << hypotheses << " hypotheses rescored, max score diff="
+              << max_score_diff << ", " << with_digits << " with uncertain digits)\n";
+}
+
+void test_selection() {
+    constexpr double kInf = std::numeric_limits<double>::infinity();
+    constexpr double kNan = std::numeric_limits<double>::quiet_NaN();
+    const auto near = [](double a, double b) { return std::abs(a - b) <= 1e-12 * std::max(1.0, std::abs(b)); };
+    const SelectionRule rule; // 5, 3, 1, 1e-9
+    require(rule.beam_size == 5 && rule.kappa == 3.0 && rule.lam == 1.0 && rule.floor == 1e-9, "Default rule");
+    // ln 100 = 4.605170185988091, ln 0.01 = -4.605170185988091, ln 1e-9 = -20.72326583694641
+    require(near(criterion(0.01, 2, -1.5, 100, rule), -429.88599748288056), "100 ln 0.01 + 6 ln 100 + 3");
+    require(near(criterion(0.01, 2, -1.5, 100, {.beam_size = 5, .kappa = 0.0, .lam = 0.0, .floor = 1e-9}), -460.5170185988091),
+            "The misfit alone");
+    require(near(criterion(0.01, 2, -1.5, 100, {.beam_size = 5, .kappa = 1.0, .lam = 0.0, .floor = 1e-9}), -451.3066782268329),
+            "Bayesian information criterion");
+    for (const double misfit : {0.0, 1e-12, 1e-9, -1.0}) {
+        require(near(criterion(misfit, 0, 0.0, 10, rule), -207.2326583694641), "The floor limits the misfit");
+    }
+    require(near(criterion(0.5, 7, -2.0, 1, rule), 3.3068528194400546), "One observation: ln 1 = 0");
+    for (const double misfit : {kInf, -kInf, kNan}) {
+        require(criterion(misfit, 1, -1.0, 81, rule) == kInf, "A non-finite misfit has an infinite criterion");
+    }
+    require_throws<std::invalid_argument>([&] { (void)criterion(0.1, 1, -1.0, 0, rule); }, "Zero observations accepted");
+
+    for (const SelectionRule bad : {
+             SelectionRule{.beam_size = 0}, SelectionRule{.kappa = -1.0}, SelectionRule{.kappa = kNan},
+             SelectionRule{.kappa = kInf}, SelectionRule{.lam = -0.5}, SelectionRule{.lam = kNan}, SelectionRule{.lam = kInf},
+             SelectionRule{.floor = 0.0}, SelectionRule{.floor = -1.0}, SelectionRule{.floor = kNan}, SelectionRule{.floor = kInf}}) {
+        require_throws<std::invalid_argument>([&] { bad.validate(); }, "Invalid rule accepted");
+        require_throws<std::invalid_argument>([&] { (void)criterion(kInf, 1, -1.0, 81, bad); }, "Criterion of an invalid rule");
+    }
+    SelectionRule{.beam_size = 1, .kappa = 0.0, .lam = 0.0, .floor = 1e-300}.validate();
+
+    std::vector<StructureHypothesis> hyps(3);
+    hyps[0].log_prob = -0.5;
+    hyps[1].log_prob = -1.0;
+    hyps[2].log_prob = -4.0;
+    const auto pick = [&](const std::vector<HypothesisFit>& fits, const SelectionRule& r) { return choose(hyps, fits, 100, r); };
+    // The larger law fits slightly better, 100 ln(1e-3 / 9e-4) = 10.5, and pays 3 ln 100 = 13.8 for its constant.
+    const std::vector<HypothesisFit> nested = {{9e-4, 2}, {1e-3, 1}, {1e-2, 1}};
+    require(pick(nested, rule) == 1, "The smaller of two nested laws");
+    require(pick(nested, {.beam_size = 5, .kappa = 0.0, .lam = 0.0, .floor = 1e-9}) == 0, "By misfit alone the larger one");
+    require(pick(nested, {.beam_size = 1, .kappa = 3.0, .lam = 1.0, .floor = 1e-9}) == 0, "Only the first beam_size hypotheses count");
+    // -2 lam log p: the first hypothesis is ahead by 1 in -2 log p and behind by 0.5 in 100 ln(misfit).
+    const std::vector<HypothesisFit> close = {{std::exp(-4.995), 1}, {std::exp(-5.0), 1}, {1.0, 1}};
+    require(pick(close, {.beam_size = 3, .kappa = 3.0, .lam = 1.0, .floor = 1e-9}) == 0, "The network as a prior");
+    require(pick(close, {.beam_size = 3, .kappa = 3.0, .lam = 0.0, .floor = 1e-9}) == 1, "Without the prior");
+    require(pick({{kInf, 0}, {kNan, 0}, {0.9, 1}}, rule) == 2, "The only law that can be evaluated");
+    require(pick({{kInf, 0}, {kInf, 0}, {kNan, 0}}, rule) == 0, "The most probable one if none can be evaluated");
+    hyps[1].log_prob = hyps[2].log_prob;
+    require(pick({{0.5, 1}, {0.1, 1}, {0.1, 1}}, rule) == 1, "The earlier of two equal ones");
+
+    require_throws<std::invalid_argument>([&] { (void)choose({}, {}, 100, rule); }, "Empty list accepted");
+    require_throws<std::invalid_argument>([&] { (void)pick({{0.1, 1}}, rule); }, "Lists of different length accepted");
+    require_throws<std::invalid_argument>([&] { (void)pick(nested, {.beam_size = 0}); }, "Invalid rule accepted by choose");
+    require_throws<std::invalid_argument>([&] { (void)choose(hyps, nested, 0, rule); }, "Zero observations accepted by choose");
+    std::cout << "[Implicate-RT C++23] Selection rule OK\n";
+}
+
 /// Results must not depend on the number of threads, on models for which threads are actually used.
 void test_thread_invariance() {
     using cartesian::implicate::detail::RowThreadPool;
@@ -1084,6 +1355,8 @@ int run_suite() {
     test_loader(dir);
     test_decoding(dir, 0);
     test_decoding(dir, 64);
+    test_structure_beam();
+    test_selection();
     test_thread_pool();
     test_thread_invariance();
     std::filesystem::remove_all(dir);
@@ -1197,6 +1470,59 @@ int eval_decode(CartesiaNetRuntime& rt, const std::string& prompts_path, const O
             : rt.greedy_decode(pts, n, p.tokens[1], max_new, true, int8, raster).token_ids;
         for (size_t i = 0; i < tokens.size(); ++i) {
             std::cout << (i > 0 ? " " : "") << tokens[i];
+        }
+        std::cout << "\n";
+    }
+    return 0;
+}
+
+int eval_structures(CartesiaNetRuntime& rt, const std::string& prompts_path, const Options& opts) {
+    const bool int8 = opts.has("--int8");
+    if (int8) {
+        rt.quantize_weights_int8();
+    }
+    const uint32_t max_new = opts.number("--max-new", std::numeric_limits<uint32_t>::max());
+    const uint32_t beam = opts.number("--beam", SelectionRule{}.beam_size);
+    std::cout.precision(std::numeric_limits<double>::max_digits10);
+    size_t index = 0;
+    for (const Prompt& p : read_prompts(prompts_path, rt.num_numeric_dims())) {
+        require(p.tokens.size() >= 2, "A prompt needs <BOS> and a task token");
+        for (const auto& h : rt.structure_beam(p.obs.points, p.obs.num_points, p.tokens[1], beam, max_new, int8, p.obs.raster)) {
+            std::cout << index << ' ' << h.log_prob;
+            for (const uint32_t id : h.token_ids) {
+                std::cout << ' ' << id;
+            }
+            std::cout << "\n";
+        }
+        ++index;
+    }
+    return 0;
+}
+
+/// Each case is one line: beam_size kappa lam floor n, then misfit, number of constants and log-probability of
+/// every hypothesis. `nan` and `inf` are read as in C.
+int eval_choose(const std::string& path) {
+    std::ifstream in(path);
+    require(in.good(), "Unreadable file: " + path);
+    std::cout.precision(std::numeric_limits<double>::max_digits10);
+    for (std::string line; std::getline(in, line);) {
+        std::istringstream words(line);
+        std::vector<double> v;
+        for (std::string word; words >> word;) {
+            v.push_back(std::strtod(word.c_str(), nullptr));
+        }
+        require(v.size() >= 8 && (v.size() - 5) % 3 == 0, "A case needs a rule, n and at least one hypothesis");
+        const SelectionRule rule{.beam_size = static_cast<uint32_t>(v[0]), .kappa = v[1], .lam = v[2], .floor = v[3]};
+        const size_t n = static_cast<size_t>(v[4]);
+        std::vector<StructureHypothesis> hyps((v.size() - 5) / 3);
+        std::vector<HypothesisFit> fits(hyps.size());
+        for (size_t i = 0; i < hyps.size(); ++i) {
+            fits[i] = {.misfit = v[5 + 3 * i], .num_constants = static_cast<uint32_t>(v[6 + 3 * i])};
+            hyps[i].log_prob = v[7 + 3 * i];
+        }
+        std::cout << choose(hyps, fits, n, rule);
+        for (size_t i = 0; i < hyps.size(); ++i) {
+            std::cout << ' ' << criterion(fits[i].misfit, fits[i].num_constants, hyps[i].log_prob, n, rule);
         }
         std::cout << "\n";
     }
@@ -1501,11 +1827,14 @@ int run_command(int argc, char** argv) {
         rt.set_num_threads(opts.number("--threads", 1));
         return eval_logits(rt, argv[3], argv[4], opts);
     }
-    if (argc >= 4 && mode == "--eval-decode") {
+    if (argc >= 4 && (mode == "--eval-decode" || mode == "--eval-structures")) {
         const Options opts = parse_options(argc, argv, 4);
         CartesiaNetRuntime rt = CartesiaNetRuntime::load_ctsn(argv[2]);
         rt.set_num_threads(opts.number("--threads", 1));
-        return eval_decode(rt, argv[3], opts);
+        return mode == "--eval-decode" ? eval_decode(rt, argv[3], opts) : eval_structures(rt, argv[3], opts);
+    }
+    if (argc == 3 && mode == "--eval-choose") {
+        return eval_choose(argv[2]);
     }
     if (argc >= 3 && mode == "--fuzz-loader") {
         const auto counts = fuzz_loader(std::strtoull(argv[2], nullptr, 10), parse_options(argc, argv, 3).number("--seed", 1));
