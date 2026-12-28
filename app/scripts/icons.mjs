@@ -1,5 +1,5 @@
-// Icons for all systems from icon/icon.json. The desktop files with small sizes are drawn by hand (larger dot, no
-// tiles) and replace the ones that `tauri icon` scales down.
+// Icons for all systems from icon/icon.json, which `npm run logo` writes. The files for computers have a
+// drawing of their own for every small size and replace the ones that `tauri icon` scales down.
 import { spawnSync } from "node:child_process";
 import { copyFileSync, readdirSync } from "node:fs";
 

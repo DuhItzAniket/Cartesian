@@ -18,6 +18,7 @@
     "test": "node --test \"tests/*.test.ts\"",
     "test:browser": "node tests/browser.mjs",
     "licences": "node scripts/licences.mjs",
+    "logo": "node scripts/logo.mjs",
     "icons": "node scripts/icons.mjs",
     "tauri": "tauri"
   },

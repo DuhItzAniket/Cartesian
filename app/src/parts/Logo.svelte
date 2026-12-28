@@ -1,34 +1,40 @@
 <script lang="ts">
-  // The small version of app/icon/icon-small.svg, and the mark alone from app/icon/mark-black.svg.
-  import type { Mode } from "../appearance/palettes.ts";
+  // The drawing of the logo for small sizes; scripts/logo.mjs makes it.
+  import { logo } from "./logo.ts";
 
-  let { choice, mode, size = 26 }: { choice: "green" | "ink" | "system"; mode: Mode; size?: number } = $props();
+  let { choice, size = 26 }: { choice: "ink" | "light"; size?: number } = $props();
+  const { n, corner, letter, lines, halo, opacity } = logo;
 </script>
 
-<svg viewBox="0 0 512 512" width={size} height={size} role="img" aria-label="Cartesian" data-logo={choice} data-mode={mode}>
-  {#if choice === "system"}
-    <g fill="currentColor" transform="translate(-88.9 -88.9) scale(1.347)">
-      <path d="M367.247 183.119A158.000 158.000 0 1 0 367.247 364.881A15.942 15.942 0 0 0 343.132 344.243A97.649 97.649 0 1 1 343.132 203.757A15.942 15.942 0 0 0 367.247 183.119Z" />
-      <circle cx="392.397" cy="119.603" r="37.299" />
-    </g>
-  {:else}
-    <rect width="512" height="512" rx="80" class={choice} />
-    <path class="mark" d="M354.502 187.353A162.000 162.000 0 1 0 354.502 384.647A22.214 22.214 0 0 0 321.450 355.141A96.117 96.117 0 1 1 321.450 216.859A22.214 22.214 0 0 0 354.502 187.353Z" />
-    <circle class="mark" cx="388.63" cy="123.37" r="46.00" />
-  {/if}
+<svg viewBox="0 0 {n} {n}" width={size} height={size} role="img" aria-label="Cartesian" class={choice} data-logo={choice}>
+  <rect class="ground" width={n} height={n} rx={corner} />
+  <path class="sign" d={lines} opacity={choice === "ink" ? opacity : 0.7 * opacity} shape-rendering="crispEdges" />
+  <path class="ground halo" d={letter} stroke-width={halo} stroke-linejoin="round" />
+  <path class="sign" d={letter} />
 </svg>
 
 <style>
   svg {
     flex: none;
-  }
-  .green {
-    fill: var(--logo-green);
+    border-radius: 19.5%;
+    outline: 1px solid var(--line);
+    outline-offset: -1px;
   }
   .ink {
-    fill: var(--logo-ink);
+    --ground: var(--logo-ink);
+    --sign: var(--logo-light);
   }
-  .mark {
-    fill: var(--logo-mark);
+  .light {
+    --ground: var(--logo-light);
+    --sign: var(--logo-ink);
+  }
+  .ground {
+    fill: var(--ground);
+  }
+  .halo {
+    stroke: var(--ground);
+  }
+  .sign {
+    fill: var(--sign);
   }
 </style>
