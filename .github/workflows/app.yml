@@ -495,6 +495,7 @@ jobs:
             printf 'SIMULATOR=aarch64-sim\nSIMULATOR_RUST=aarch64-apple-ios-sim\n' >> "$GITHUB_ENV"
           else
             printf 'SIMULATOR=x86_64\nSIMULATOR_RUST=x86_64-apple-ios\n' >> "$GITHUB_ENV"
+            echo "$PWD/scripts/intel-mac" >> "$GITHUB_PATH"
           fi
 
       - name: Generate the Xcode project
@@ -520,8 +521,11 @@ jobs:
           ditto "$application" "output/simulator/Cartesian Trial.app"
           ditto -c -k --keepParent "output/simulator/Cartesian Trial.app" "output/cartesian-trial-ios-simulator-${SIMULATOR_RUST%%-*}.zip"
 
+      # Also after a failure of the simulator build, so that one run shows the state of both.
       - name: Build for devices, without a signature
+        if: ${{ !cancelled() }}
         run: |
+          mkdir -p output
           npm run tauri ios build -- --ci --no-sign --target aarch64
           ipa=$(find src-tauri/gen/apple/build -name "*.ipa" | head -1)
           cp "$ipa" output/cartesian-trial-ios-unsigned.ipa
