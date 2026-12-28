@@ -1,0 +1,16 @@
+[package]
+name = "cartesian-wasm"
+description = "The plotter of Project Cartesian as a WebAssembly module without imports."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+test = false
+doc = false
+
+[dependencies]
+cartesian-bridge = { path = "../bridge" }

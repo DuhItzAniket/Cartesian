@@ -1,0 +1,14 @@
+#!/bin/bash
+# Stands before /usr/bin/xcodebuild in PATH when the simulator build runs on a Mac with an Intel processor.
+#
+# There Tauri 2.13.1 asks for one simulated iPhone by name. For an archive, xcodebuild replaces it by a general
+# destination and may take "Any iOS Device", for which the project has no x86-64 build: "ARCHS: parameter null or not
+# set". This program asks for any iOS simulator instead and changes nothing else.
+arguments=()
+for argument in "$@"; do
+  case "$argument" in
+    "platform=iOS Simulator,name="*) argument="generic/platform=iOS Simulator" ;;
+  esac
+  arguments+=("$argument")
+done
+exec "${XCODEBUILD:-/usr/bin/xcodebuild}" "${arguments[@]}"

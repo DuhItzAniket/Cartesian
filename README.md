@@ -6,13 +6,13 @@
 
 <p align="center">
   <a href="https://github.com/DuhItzAniket/Cartesian/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/DuhItzAniket/Cartesian/actions/workflows/ci.yml/badge.svg?branch=main" /></a>
-  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-2f4858" /></a>
-  <img alt="Status: research prototype" src="https://img.shields.io/badge/status-research%20prototype-8a6d3b" />
+  <a href="LICENSE"><img alt="Licence: MIT" src="docs/assets/badges/licence.svg" /></a>
+  <a href="ROADMAP.md"><img alt="Status: research prototype" src="docs/assets/badges/status.svg" /></a>
   <br />
-  <a href="engines/abscissa"><img alt="Rust, edition 2024" src="https://img.shields.io/badge/Rust-2024-2f4858?logo=rust&logoColor=white" /></a>
-  <a href="engines/applicate"><img alt="C++23" src="https://img.shields.io/badge/C%2B%2B-23-2f4858?logo=cplusplus&logoColor=white" /></a>
-  <a href="engines/axioma"><img alt="Lean 4.37.1" src="https://img.shields.io/badge/Lean-4.37.1-2f4858" /></a>
-  <a href="research-ai"><img alt="Python 3.10 or later" src="https://img.shields.io/badge/Python-3.10%2B-2f4858?logo=python&logoColor=white" /></a>
+  <a href="engines/abscissa"><img alt="Rust, edition 2024" src="docs/assets/badges/rust.svg" /></a>
+  <a href="engines/applicate"><img alt="C++23" src="docs/assets/badges/cpp.svg" /></a>
+  <a href="engines/axioma"><img alt="Lean 4.37.1" src="docs/assets/badges/lean.svg" /></a>
+  <a href="research-ai"><img alt="Python 3.10 or later" src="docs/assets/badges/python.svg" /></a>
 </p>
 
 Project Cartesian is a research platform for mathematics and mathematical physics. One symbolic expression can be simplified with steps that Lean checks, plotted with interval bounds, simulated in physics solvers, and used as a target for neural symbolic regression. The Rust, C++ and Lean parts use no third-party libraries.
@@ -23,9 +23,12 @@ The project is a research prototype. It reports failures and baselines beside su
 
 ## Architecture
 
-<p align="center">
-  <img src="docs/assets/architecture.svg" alt="Architecture: Abscissa sends certificates to Axioma, tapes to Ordinate, Applicate and Spissitude, and training data to Implicate; the prover sends proof scripts to Axioma; Implicate exports weights to the C++ runtime; the Studio calls Abscissa, the checker and the runtime" width="100%" />
-</p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg" />
+  <img src="docs/assets/architecture-light.svg" alt="Architecture. In the centre Abscissa, in Rust, reads a formula. It sends tapes to Ordinate (plots), Applicate (mechanics and fields) and Spissitude (relativity and higher dimensions), certificates to Axioma in Lean, and training data to Implicate, which finds formulas from data. The prover sends proofs to Axioma." width="100%" />
+</picture>
+
+Each engine is drawn with an example of its own subject: tiles of a curve, the energy levels of a pendulum, light near a black hole, a checked simplification, and points that lead to a formula. The pictures are illustrations computed by [a small script](docs/assets/source/architecture.py), not output of the engines.
 
 A *tape* is the instruction list into which an expression is compiled; Rust and C++ share it in memory without copying. A *certificate* is the list of rewrite steps of a simplification, which Lean replays. Part of the training data comes from Python generators. Data flow in detail, file formats, the C interface and what has to be trusted are described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -33,8 +36,8 @@ A *tape* is the instruction list into which an expression is compiled; Rust and 
 |---|---|---|
 | [Abscissa](engines/abscissa) | parsing, derivatives, simplification, interval, affine and complex arithmetic | Lean replays simplifications; enclosures are tested against multiple-precision arithmetic |
 | [Ordinate](engines/ordinate) | plots of implicit curves by subdivision; curve parameters fitted to dragged points | zeros located in exact arithmetic must not be lost |
-| [Applicate](engines/applicate) | integrators for mechanics; heat, wave, Maxwell, flow and Schrödinger equations; surface meshes | convergence orders against known solutions |
-| [Spissitude](engines/spissitude) | four-dimensional geometry, special relativity, orbits around black holes, Lyapunov exponents | closed forms and exact integrals |
+| [Applicate](engines/applicate) | integrators for mechanics; heat, wave, Maxwell, flow and Schrödinger equations; [systems and field equations of your own](docs/SIMULATION.md); surface meshes | convergence orders against known solutions |
+| [Spissitude](engines/spissitude) | shapes in four and more dimensions, special relativity, orbits around black holes, Lyapunov exponents | closed forms and exact integrals |
 | [Axioma](engines/axioma) | proofs about rewrite rules, intervals, integrators and symmetries; checker `axioma-check` | the Lean kernel; an audit of axioms and sources |
 | [Implicate](research-ai) and its [runtime](engines/implicate-rt) | formulas predicted from points and an image, trained on synthetic data | held-out sets, baselines without a network, comparison of C++ with PyTorch |
 | [Prover](research-ai/cartesian_ai/prover) | proofs by induction, guided by a small network | every counted proof is accepted by Lean |
@@ -121,11 +124,13 @@ python3 scripts/check_claims.py                # compare the numbers in the text
 |---|---|
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | components, interfaces, file formats, what has to be trusted |
 | [docs/METHODS.md](docs/METHODS.md) | definitions, algorithms, assumptions |
+| [docs/SIMULATION.md](docs/SIMULATION.md) | plan and interface for simulations defined by the user |
 | [docs/RESULTS.md](docs/RESULTS.md) | every result with command, table and caveat |
 | [docs/LIMITATIONS.md](docs/LIMITATIONS.md) | limits, unmet goals, withdrawn statements |
 | [docs/REPRODUCIBILITY.md](docs/REPRODUCIBILITY.md) | how to rebuild, test and repeat everything |
 | [docs/RESEARCH_LOG.md](docs/RESEARCH_LOG.md) | chronological record |
-| [docs/ADRS/](docs/ADRS) | eight architecture decision records |
+| [docs/ADRS/](docs/ADRS) | nine architecture decision records |
+| [docs/APPLICATION_PLAN.md](docs/APPLICATION_PLAN.md) | plan for the application; the trial and its instructions are in [app/README.md](app/README.md) |
 | [research-ai/README.md](research-ai/README.md) | data, training and evaluation of Implicate |
 | [research-ai/MODEL_CARDS.md](research-ai/MODEL_CARDS.md), [research-ai/DATASHEETS.md](research-ai/DATASHEETS.md) | models and training data |
 | [paper/](paper) | manuscript, bibliography, figures |

@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "The page may ask for a plot and withdraw the request. It has no other permission: no files, no network, no window control.",
+  "windows": ["main"],
+  "permissions": ["allow-plot", "allow-cancel"]
+}

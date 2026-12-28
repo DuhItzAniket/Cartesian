@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-plot"
+description = "Enables the plot command without any pre-configured scope."
+commands.allow = ["plot"]
+
+[[permission]]
+identifier = "deny-plot"
+description = "Denies the plot command without any pre-configured scope."
+commands.deny = ["plot"]

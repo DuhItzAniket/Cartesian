@@ -413,6 +413,51 @@ Largest relative energy error over 10⁶ steps of h = 10⁻³, sampled every 64 
 
 **Poincaré sections.** A crossing is detected by a change of sign over a step and located by solving for a partial step of the same integrator, so it has the order of the method. Two crossings within one step are missed.
 
+### 8.4 General systems
+
+Files: `engines/applicate/include/cartesian/{simulation,ode_system,band_lu}.hpp`. Interface and use: [SIMULATION.md](SIMULATION.md).
+
+`TapeSystem` holds y' = f(t, y, p) with one tape per equation, in any number. The inputs of every tape are t, y, p. `Simulation` advances it with one of two methods.
+
+| Method | For | Order | Between the steps |
+|---|---|---|---|
+| Dormand and Prince (1980), 7 stages, embedded order 4 | general | 5 | interpolant of order 4 |
+| Radau IIA with 3 stages, implicit, L-stable (Hairer and Wanner 1996) | stiff systems | 5 | collocation polynomial of degree 3 |
+
+**Step control** follows Hairer, Nørsett and Wanner (1993) and Hairer and Wanner (1996). With e_i the estimated error of component i in one step, a step is accepted if every e_i is at most a_i + r max(|y_i|, |y_i,new|), for a relative tolerance r and absolute tolerances a_i. The cited programs use the root mean square over the components instead. With it, the error of a few active components among many idle ones could exceed the tolerance by the root of their number; here the same oscillator gives the same bits alone and among 20,000 unknowns. The estimate of Radau IIA has order 3 and is filtered with the matrix of the method, so it stays bounded for stiff components. The tolerance controls the error of a step, not the error at the end.
+
+**Longest step.** An error estimate sees only the places where f is evaluated. If the equations contain t or the run has events, no step is longer than a thousandth of the run, unless the user sets another limit. Impulses much shorter than that can still be missed.
+
+**Fixed steps** ignore the tolerances. The implicit method then solves its equations almost to rounding, measured by the size of the solution. The explicit method gives a warning if the estimated error of a step exceeds a tenth of the solution, which happens soon beyond the stability limit.
+
+**Implicit equations.** The derivatives ∂f/∂y come from the tapes in forward mode, and only where a tape reads a component. They are evaluated anew in each step. The equations of the stages are transformed to one real and one complex linear system and solved by simplified Newton iteration. Both matrices are band matrices after a reverse Cuthill-McKee ordering (Cuthill and McKee 1969) and are factorised with row pivoting. With bandwidth b, memory is of order n b and work of order n b²; a full matrix needs n² and n³.
+
+**Events.** An event function g(t, y, p) is compared with 0 at 8 points per step by default. A change of sign is located by bisection on the interpolant, so its time is as accurate as the interpolant. Two crossings between neighbouring points are missed, and so is a zero without change of sign. A finite jump across zero counts as a crossing. A pole does not, nor does a change of sign across a gap where g is undefined. The direction of a crossing is that of the run, also backwards in time.
+
+**Repeatability.** All operations run in a fixed order on one thread. Division of a run into calls, a full output buffer, cancelling in the middle of a step, and saving and loading leave every bit of the results unchanged (`test_simulation`). This holds for one build. Between native code and WebAssembly the last digits differed, because `sin`, `exp` and `pow` come from different libraries.
+
+**End of a run.** If the step falls below 16 units in the last place of t, the run ends. It is reported as growth without bound if the solution has grown by more than a factor of about 10⁶, otherwise as a tolerance that cannot be met. This is a diagnosis from the numbers, not a proof of a singularity. At a large tolerance the explicit method can step across a singularity: y' = -1/y at 10⁻² does. If 1000 steps advance so little that ten million more would be needed, there is a warning.
+
+Tests (`test_simulation`):
+
+| Problem | Result |
+|---|---|
+| Two equations with exact solution, fixed steps | Dormand-Prince: orders 5.54, 5.31; Radau IIA: 5.02, 5.01 |
+| The same between the steps | orders 5.20, 4.99 and 4.33, 3.96 |
+| The same, tolerance 10⁻¹⁰, t = 10 | errors 6.0e-11 and 1.5e-14 |
+| Van der Pol, ε = 10⁻⁶, tolerance 10⁻⁹, against the reference value of Hairer and Wanner's test set at t = 2 | errors 7.6e-13 and 1.0e-12 |
+| Robertson's reaction to t = 4 × 10⁶ | sum of the concentrations constant to 1e-10 |
+| Heat equation as 20,000 coupled equations, against the exact solution of the system | error 5.2e-10 at tolerance 10⁻⁶ |
+| Kepler orbit to t = 20 against Yoshida-6 | difference 1.7e-10 |
+| Double pendulum to t = 10 against Gauss-Legendre-6 | difference 1.1e-11 |
+| y' = y², which ends at t = 1 | reported as unbounded growth at t = 1 within 1e-6 |
+| y' = y until the numbers end | both methods stop at t = 707 and 708 with that report |
+| Impulse of width 0.05 in a run of length 100, default options, tolerances 10⁻³ to 10⁻⁹ | error below a tenth of the tolerance |
+| Radau IIA with fixed steps at tolerances 10⁻³ to 10⁻¹³ | the same bits |
+| Times counted from 1.7 × 10¹² | y' = 1 correct to 1e-9 |
+
+For energy over long times the symplectic methods above remain the right choice: here the energy error grows with time.
+
 ---
 
 ## 9. Solvers for partial differential equations
@@ -483,6 +528,55 @@ Ground states are found by normalised imaginary-time steps. The bound for g ≠ 
 
 `bench_solver_sweep` runs four solvers with six settings each on analytic modes. The largest errors are in the ledger entries `sweep.*`. The sweep uses no external data set, no external baseline and no learned model. The Navier-Stokes rows use Taylor-Green vortices and therefore verify diffusion only.
 
+### 9.7 General field equations
+
+File: `engines/applicate/include/cartesian/field_system.hpp`.
+
+`FieldSystem` solves u_t = F + ∂G₁/∂x + ∂G₂/∂y + ∂G₃/∂z for one or several fields on a uniform grid in one, two or three dimensions. F is a tape in t, x, y, z, the fields, their first and second derivatives including the mixed ones, and parameters. An equation of second order in time is written as two fields. Derivatives are centred differences of second order; time is advanced with the Dormand-Prince method of [section 8.4](#84-general-systems).
+
+**Fluxes.** The terms G are optional tapes in t, x, y, z, the fields, their first derivatives and parameters. They are evaluated half way between the nodes, from mean values and differences of the two neighbours, and their difference is divided by the spacing. What is subtracted at one node is added at the next, so the total changes only through open ends. Diffusion that vanishes with the solution needs this form: written out, the front of u_t = (u⁴)_xx never moves, on any grid.
+
+**Boundaries.** Each end of an axis is periodic, fixed (the value stays as it was at the start), without flux (values are mirrored at the boundary node; with fluxes G, the whole flux through the end is 0) or open for outflow. At an outflow end the field continues as a straight line, so the first derivative looks inwards and the second is 0. This suits transport that leaves. Fields can have different boundaries, except that a periodic axis is periodic for all.
+
+**Step limit.** Before every step the equation is linearised about the current field at every node, with derivatives from the tape. Let R and I bound the real and imaginary parts of the diagonal entries of the symbol of the scheme, and B the absolute values of the coupling between different fields, each as a maximum over the nodes. Then every eigenvalue for a wave on a periodic grid with constant coefficients lies within ρ(B) of the box [-R, 0] × [-I, I], by Gershgorin's theorem after scaling with the Perron vector of B. The step is limited by
+
+$$h\left(\frac{R}{3.3} + \frac{I + \rho(B)}{0.95}\right) \le 0.9 .$$
+
+The convex hull of -3.3 and the half disc of radius 0.95 lies in the stability region (checked at points on its boundary and inside). The rule is sufficient for periodic linear equations with constant coefficients, apart from solutions that grow by themselves. For all others it is the usual frozen-coefficient criterion, not a proof. It is stricter than necessary if fields are strongly coupled. If no coefficient depends on t or the fields, it is evaluated once. For fluxes the same bounds are taken at the places between the nodes and added.
+
+The error control works in addition. A fixed step above the limit is refused.
+
+**Warnings.** The derivatives also show equations that the method cannot treat. All of these are diagnoses at the nodes of the grid, not proofs.
+
+- *Ill-posed.* In every step, the sign of an equation's own second-derivative coefficients is checked for the direction of time. At the start and after every change, the linearised equations are examined at up to about 500 nodes: with M(k) the matrix of the coupled fields for a wave vector k, the largest real part of its eigenvalues must not keep rising from |k|/4 to |k|/2 to |k|, where |k| = π / h is the shortest wave of the grid. The eigenvalue follows from the norm of a high power of exp(M). Directions are the axes and diagonals. This finds a wave equation with the wrong sign and a mixed derivative that is too large. Effects below 10⁻⁴ of the fastest rate are ignored.
+- *Boundary.* An equation's own transport leaves through a fixed or zero-flux end without diffusion, or enters through an outflow end. For coupled fields only the second case is examined, at the start, with the eigenvalues of the first-derivative matrix.
+- *Degenerate diffusion.* The coefficient of an equation's own second derivative depends on a field, and its smallest absolute value on the grid is below 10⁻⁶ of the largest.
+
+Tests (`test_field_system`):
+
+| Problem | Result |
+|---|---|
+| 55 modes of the heat equation in 1D, 2D and 3D with all kinds of boundaries, against the exact decay on the grid | largest error 1.6e-11 at tolerance 10⁻¹⁰ |
+| Burgers front, 1D, fixed ends, 80 to 320 cells | orders 1.99, 2.03 |
+| Manufactured solution in 2D: variable coefficient, mixed derivative, nonlinear term, 12 to 48 nodes | orders 2.03, 2.01 |
+| Travelling wave in 3D as two fields, 8 to 32 nodes | orders 1.90, 2.00 |
+| Pulse carried out through an outflow end, 100 to 400 cells | rest 0.0093, 0.0037, 0.0010 of its height; order 2.00 while it leaves |
+| u_t = (u⁴)_xx as a flux against the solution of Barenblatt, t = 1 to 200, 100 and 200 cells | mean errors 0.0023, 0.0008; total constant to 1e-9 |
+| Six fluxes of two fields in 3D, with cross terms and variable coefficients | order 1.94; sum 0 to rounding |
+| Equilibrium of diffusion and transport between two walls | total constant to 1e-9 |
+| 19 ill-posed and well-posed relatives, among them wave, Schrödinger, sine-Gordon and Turing systems | all told apart |
+| 300 random linear systems of two fields, all waves of the grid | every damped wave stays damped at the step limit |
+| u_t = u_xx + u² with u = 1 | growth without bound at t = 1 within 1e-6 |
+
+The special solvers use the same differences but other methods in time. Their difference to the general solver must vanish with the order of their time step, and does:
+
+| Special solver | Order in time | Observed |
+|---|---|---|
+| `Heat3DSolver` | 1 | 1.01 |
+| `GrayScott2DSolver` | 1 | 1.00 |
+| `Wave2DSolver`, Klein-Gordon with cubic term | 2 | 2.00 |
+| `Burgers2DSolver` | 4 | 3.95 |
+
 ---
 
 ## 10. Surface meshes
@@ -528,6 +622,22 @@ A slice with the hyperplane w = w₀ is built from signs, not from comparing com
 Every solid slice in the tests is watertight with Euler characteristic 2, including slices that contain a whole cell and slices of polytopes tilted by 1e-14 to 1e-10 rad. This is a tested property. Coordinates, areas and volumes are floating-point values. Volumes integrated over w agree with the four-dimensional volumes of the four polytopes (`test_spissitude_geometry`).
 
 Implicit hypersurfaces F(x, y, z, w) = 0 given by a tape are sliced by restricting the tape to a rotated hyperplane and triangulating with [section 10](#10-surface-meshes).
+
+### 11.4 Polytopes in any dimension
+
+File: `engines/spissitude/include/cartesian/polytope_nd.hpp`.
+
+The regular simplex, the cube and the cross-polytope exist in every dimension n. They are stored with their faces of all dimensions, or only up to a chosen one, because their number grows quickly: a cube has 3ⁿ faces, itself included. Each k-face is the list of the (k-1)-faces that bound it. The numbers of k-faces are C(n+1, k+1), 2^(n-k) C(n, k) and 2^(k+1) C(n, k+1).
+
+**Check.** `consistent()` requires two different vertices per edge, exactly two (k-1)-faces between every k-face and every (k-2)-face of its boundary, and the relation of Euler and Poincaré, f₀ - f₁ + f₂ - ... ± f_(d-1) = 1 - (-1)^d. These are necessary conditions. They do not test whether the coordinates fit.
+
+**Rotation** in the plane of two axes or of two vectors.
+
+**Slice** with a hyperplane x · m = c, for any normal m. As in section 11.3, only the sides of the vertices decide: a k-face with vertices on both sides gives a (k-1)-face, a face in the hyperplane is kept. If the hyperplane only touches the polytope, the result is the touching face with its lower dimension. Every slice is checked with `consistent()`; one with contradictory sides is refused. The result is again a polytope and can be sliced further.
+
+**Projection** to three dimensions by dropping coordinates, or by central projections from n to n - 1 dimensions and so on. Together the latter multiply the first three coordinates by D / (D - x₄ - ... - x_n), where D is the distance of the eye.
+
+Tests (`test_spissitude_polytope_nd`): numbers of faces, incidences, Euler relation and edge lengths for n ≤ 9 and volumes for n ≤ 6; slices of the cube across its long diagonal for n = 3 to 6, with their known faces and volumes; the volume of each body in 4D as the integral over 800 slices, relative error at most 3.5e-11; 200 slices equal to those of `polytope4d.hpp`; hyperplanes through faces, touching, or tilted by 10⁻¹⁶ to 10⁻⁴ rad.
 
 ---
 
@@ -1007,7 +1117,7 @@ Earlier methods on the same records, common refit. The rules and settings of the
 | `closed_list`, published rule | – | – | <!--claim hybrid.validation.closed_list.function-->60/60<!--/claim--> | <!--claim hybrid.validation.closed_list.derivative-->49/60<!--/claim--> | <!--claim hybrid.validation.closed_list.curve-->60/60<!--/claim--> |
 | `closed_list_constants`, published rule | – | – | <!--claim hybrid.validation.closed_list_constants.function-->59/60<!--/claim--> | <!--claim hybrid.validation.closed_list_constants.derivative-->60/60<!--/claim--> | <!--claim hybrid.validation.closed_list_constants.curve-->60/60<!--/claim--> |
 
-- The gate for fields is met without a margin and that for known trajectories with a margin of one record. The third was missed by the first version of the method, with 187 of 300, and met after a correction that the development records also asked for ([research log, entry 046](RESEARCH_LOG.md#entry-046-hybrid-method-trained-lists-with-a-slot-for-the-network)).
+- The gate for fields is met without a margin and that for known trajectories with a margin of one record. The third was missed by the first version of the method, with 187 of 300, and met after a correction that the development records also asked for ([research log, entry 051](RESEARCH_LOG.md#entry-051-hybrid-method-trained-lists-with-a-slot-for-the-network)).
 - The gates check the program. They were set after an earlier study had tried similar rules on these validation trajectories, so they say little about quality.
 - *Own structure withheld* means that all records of this structure were removed from the training part before the state was built.
 - In the columns with the own structure withheld the network has no counterpart: it has seen these structures.
@@ -1228,11 +1338,16 @@ Only sources used in this document. The bibliography of the paper is `paper/refe
 - K. Claessen, M. Johansson, D. Rosén, N. Smallbone. TIP: Tons of inductive problems. CICM 2015. doi:10.1007/978-3-319-20615-8_23
 - S. Coward, G. A. Constantinides, T. Drane. Combining e-graphs with abstract interpretation. SOAP 2023. doi:10.1145/3589250.3596144
 - L. H. de Figueiredo, J. Stolfi. Affine arithmetic: concepts and applications. *Numerical Algorithms* 37, 147-158 (2004). doi:10.1023/B:NUMA.0000049462.70970.b6
+- E. Cuthill, J. McKee. Reducing the bandwidth of sparse symmetric matrices. Proc. 24th National Conference of the ACM (1969). doi:10.1145/800195.805928
+- G. I. Barenblatt. On some unsteady motions of a liquid and gas in a porous medium. *Prikl. Mat. Mekh.* 16, 67-78 (1952)
+- J. R. Dormand, P. J. Prince. A family of embedded Runge-Kutta formulae. *J. Comput. Appl. Math.* 6, 19-26 (1980). doi:10.1016/0771-050X(80)90013-3
 - T. Duff. Interval arithmetic and recursive subdivision for implicit functions and constructive solid geometry. SIGGRAPH 1992. doi:10.1145/133994.134027
 - M. D. Feit, J. A. Fleck, A. Steiger. Solution of the Schrödinger equation by a spectral method. *J. Comput. Phys.* 47 (1982). doi:10.1016/0021-9991(82)90091-2
 - O. Flatt, S. Coward, M. Willsey, Z. Tatlock, P. Panchekha. Small proofs from congruence closure. FMCAD 2022. doi:10.34727/2022/isbn.978-3-85448-053-2_13
 - G. H. Golub, V. Pereyra. The differentiation of pseudo-inverses and nonlinear least squares problems whose variables separate. *SIAM J. Numer. Anal.* 10, 413-432 (1973). doi:10.1137/0710036
 - E. Hairer, C. Lubich, G. Wanner. *Geometric Numerical Integration*. 2nd ed., Springer (2006). doi:10.1007/3-540-30666-8
+- E. Hairer, S. P. Nørsett, G. Wanner. *Solving Ordinary Differential Equations I. Nonstiff Problems*. 2nd ed., Springer (1993). doi:10.1007/978-3-540-78862-1
+- E. Hairer, G. Wanner. *Solving Ordinary Differential Equations II. Stiff and Differential-Algebraic Problems*. 2nd ed., Springer (1996). doi:10.1007/978-3-642-05221-7
 - M. Hénon, C. Heiles. The applicability of the third integral of motion: some numerical experiments. *Astron. J.* 69 (1964). doi:10.1086/109234
 - M. Johansson, L. Dixon, A. Bundy. Case-analysis for rippling and inductive proof. ITP 2010, LNCS 6172, 291-306.
 - M. J. Keeter. Massively parallel rendering of complex closed-form implicit surfaces. *ACM Trans. Graph.* 39 (2020). doi:10.1145/3386569.3392429. Library: https://github.com/mkeeter/fidget

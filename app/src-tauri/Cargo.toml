@@ -1,0 +1,21 @@
+[package]
+name = "cartesian-app"
+description = "Desktop and mobile application of Project Cartesian."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+# Android loads a shared library and iOS links a static one. The suffix keeps the name apart from
+# the program, which matters on Windows.
+name = "cartesian_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "=2.8.1", features = [] }
+
+[dependencies]
+cartesian-bridge = { path = "../bridge" }
+tauri = { version = "=2.13.1", features = [] }
