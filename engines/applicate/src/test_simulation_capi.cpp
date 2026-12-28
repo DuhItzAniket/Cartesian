@@ -7,6 +7,7 @@
 #include "test_support.hpp"
 
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstring>
 #include <iostream>
@@ -149,7 +150,7 @@ void test_field() {
     diffusivity = -0.5; // a warning, not an error
     CHECK(cartesian_field_create(&d, nullptr, &s, &error) == CARTESIAN_OK);
     CHECK(cartesian_sim_run(s, 1, &state) == CARTESIAN_OK);
-    CHECK(cartesian_sim_warnings(s) == CARTESIAN_WARNING_NEGATIVE_DIFFUSION);
+    CHECK(cartesian_sim_warnings(s) == CARTESIAN_WARNING_ILL_POSED);
     cartesian_sim_destroy(s);
     diffusivity = 0.5;
 
@@ -158,7 +159,7 @@ void test_field() {
     huge.dimension = 3;
     huge.nodes[0] = huge.nodes[1] = huge.nodes[2] = (sizeof(size_t) == 8) ? 10000 : 400;
     CartesianSimEstimate e;
-    CHECK(cartesian_field_estimate(&huge, &e, &error) == CARTESIAN_OK);
+    CHECK(cartesian_field_estimate(&huge, nullptr, &e, &error) == CARTESIAN_OK);
     CHECK(e.memory_bytes > 13.0 * 8.0 * static_cast<double>(e.unknowns));
 
     // Refusals with their reasons.
@@ -178,6 +179,7 @@ void test_field() {
     refused([](auto& b) { b.boundaries = nullptr; }, "boundaries");
     refused([](auto& b) { b.num_fields = 0; }, "field");
     refused([](auto& b) { b.num_fields = std::numeric_limits<size_t>::max(); }, "too many fields");
+    refused([&](auto& b) { b.fluxes = f.views().data(); }, "flux 1 uses a second derivative");
     refused([](auto& b) { b.nodes[0] = std::numeric_limits<uint64_t>::max(); }, "too large");
     refused([](auto& b) { b.num_parameters = 0; }, "field equation 1: input index out of range");
     refused([](auto& b) { b.t_end = std::numeric_limits<double>::infinity(); }, "finite");
@@ -190,7 +192,7 @@ void test_null_and_malformed() {
     CHECK(cartesian_ode_create(nullptr, nullptr, &s, &e) == CARTESIAN_INVALID_ARGUMENT);
     CHECK(cartesian_ode_create(&osc.d, nullptr, nullptr, nullptr) == CARTESIAN_INVALID_ARGUMENT);
     CHECK(cartesian_field_create(nullptr, nullptr, &s, nullptr) == CARTESIAN_INVALID_ARGUMENT);
-    CHECK(cartesian_field_estimate(nullptr, nullptr, nullptr) == CARTESIAN_INVALID_ARGUMENT);
+    CHECK(cartesian_field_estimate(nullptr, nullptr, nullptr, nullptr) == CARTESIAN_INVALID_ARGUMENT);
     const auto refused = [&](auto change, int32_t status, uint32_t index) {
         CartesianOdeDefinition d = osc.d;
         CartesianSimOptions o = osc.o;
@@ -245,6 +247,70 @@ void test_null_and_malformed() {
     cartesian_sim_destroy(s);
 }
 
+/// Heat equation on 200 nodes with the diffusivity as a parameter.
+struct Field {
+    TapeList f, start;
+    std::array<int32_t, 6> sides{};
+    double diffusivity = 0.5;
+    CartesianFieldDefinition d{};
+    Field() {
+        f.add([](TapeBuilder& b) { return b.input(field_parameter(1, 0)) * b.input(field_input(0, FieldSlot::XX)); });
+        start.add([](TapeBuilder& b) { return sin(b.input(1)); });
+        d.equations = f.views().data();
+        d.num_fields = 1;
+        d.num_parameters = 1;
+        d.initial_expressions = start.views().data();
+        d.nodes[0] = 200;
+        d.nodes[1] = d.nodes[2] = 1;
+        d.length[0] = 2.0 * std::numbers::pi;
+        d.length[1] = d.length[2] = 1.0;
+        d.t_end = 1.0;
+        d.dimension = 1;
+    }
+    [[nodiscard]] CartesianSim* create(const CartesianSimOptions* o) {
+        d.boundaries = sides.data();
+        d.parameters = &diffusivity;
+        CartesianSim* s = nullptr;
+        CHECK(cartesian_field_create(&d, o, &s, nullptr) == CARTESIAN_OK);
+        return s;
+    }
+};
+
+/// What unread output and a saved state occupy is known in advance.
+void test_output_and_saved_size() {
+    Field field;
+    CartesianSimOptions o;
+    cartesian_sim_default_options(&o);
+    CartesianSimEstimate e;
+    CHECK(cartesian_field_estimate(&field.d, &o, &e, nullptr) == CARTESIAN_INVALID_ARGUMENT); // no boundaries yet
+    CartesianSim* s = field.create(&o);
+    CHECK(cartesian_field_estimate(&field.d, nullptr, &e, nullptr) == CARTESIAN_OK && e.output_bytes == 64.0 * 1024 * 1024);
+    o.buffer_bytes = 10000; // six rows of 201 numbers
+    cartesian_sim_destroy(s);
+    s = field.create(&o);
+    CHECK(cartesian_field_estimate(&field.d, &o, &e, nullptr) == CARTESIAN_OK && e.output_bytes == 10000.0);
+    int32_t state = 0;
+    CHECK(cartesian_sim_run(s, 0, &state) == CARTESIAN_OK && state == CARTESIAN_RUN_OUTPUT_FULL);
+    CHECK(cartesian_sim_rows_available(s) == 6);
+    size_t with_rows = 0;
+    size_t without = 0;
+    CHECK(cartesian_sim_save(s, nullptr, 0, &with_rows) == CARTESIAN_OK);
+    std::vector<uint8_t> bytes(with_rows, 7);
+    CHECK(cartesian_sim_save(s, bytes.data(), bytes.size(), &with_rows) == CARTESIAN_OK && with_rows == bytes.size());
+    std::vector<double> rows(6 * 201);
+    size_t read = 0;
+    CHECK(cartesian_sim_read_rows(s, rows.data(), 6, &read) == CARTESIAN_OK && read == 6);
+    CHECK(cartesian_sim_save(s, nullptr, 0, &without) == CARTESIAN_OK);
+    CHECK(with_rows - without == rows.size() * 8);
+    CHECK(static_cast<double>(without) <= e.saved_bytes && static_cast<double>(without) > 0.95 * e.saved_bytes);
+    CartesianSim* t = field.create(&o);
+    CHECK(cartesian_sim_load(t, bytes.data(), bytes.size()) == CARTESIAN_OK && cartesian_sim_rows_available(t) == 6);
+    std::vector<double> again(rows.size());
+    CHECK(cartesian_sim_read_rows(t, again.data(), 6, &read) == CARTESIAN_OK && again == rows);
+    cartesian_sim_destroy(s);
+    cartesian_sim_destroy(t);
+}
+
 /// A run without end, watched and stopped by the main thread.
 void test_other_thread() {
 #ifndef __EMSCRIPTEN__
@@ -259,6 +325,7 @@ void test_other_thread() {
     double last = 0.0;
     while (p.steps < 2000) {
         cartesian_sim_progress(s, &p);
+        CHECK((cartesian_sim_warnings(s) & ~uint32_t{CARTESIAN_WARNING_SLOW}) == 0);
         CHECK(p.t >= last);
         last = p.t;
         std::this_thread::yield();
@@ -267,6 +334,25 @@ void test_other_thread() {
     worker.join();
     CHECK(state == CARTESIAN_RUN_CANCELLED);
     CHECK(cartesian_sim_run(s, 5, &state) == CARTESIAN_OK && state == CARTESIAN_RUN_READY);
+    cartesian_sim_destroy(s);
+
+    // A field that gives a warning at the start of the run; the thread sanitizer checks the access.
+    Field field;
+    field.d.t_end = 0.01;
+    field.sides = {2, 2, 2, 2, 2, 2};
+    field.diffusivity = -0.5;
+    s = field.create(nullptr);
+    std::atomic<bool> done{false};
+    std::thread second([&] {
+        cartesian_sim_run(s, 300, &state);
+        done = true;
+    });
+    while (!done) {
+        const uint32_t w = cartesian_sim_warnings(s);
+        CHECK(w == 0 || w == CARTESIAN_WARNING_ILL_POSED);
+    }
+    second.join();
+    CHECK(cartesian_sim_warnings(s) == CARTESIAN_WARNING_ILL_POSED);
     cartesian_sim_destroy(s);
 #endif
 }
@@ -277,6 +363,7 @@ int main() {
     test_ode();
     test_field();
     test_null_and_malformed();
+    test_output_and_saved_size();
     test_other_thread();
     return finish("applicate_simulation_capi");
 }

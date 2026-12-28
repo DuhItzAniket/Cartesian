@@ -17,13 +17,18 @@
 
 using namespace cartesian::applicate;
 
+// The C interface hands the bits on as they are.
+static_assert(uint32_t{CARTESIAN_WARNING_STIFF} == uint32_t{kStiff} && uint32_t{CARTESIAN_WARNING_ILL_POSED} == uint32_t{kIllPosed} &&
+              uint32_t{CARTESIAN_WARNING_BOUNDARY} == uint32_t{kBoundary} &&
+              uint32_t{CARTESIAN_WARNING_DEGENERATE} == uint32_t{kDegenerate} &&
+              uint32_t{CARTESIAN_WARNING_FIXED_STEP} == uint32_t{kFixedStep} &&
+              uint32_t{CARTESIAN_WARNING_SLOW} == uint32_t{kSlowProgress});
+
 struct CartesianSim {
     CartesianSim(std::unique_ptr<Problem> problem, std::vector<double> y0, double t0, double t_end, SimulationOptions options)
         : run(std::move(problem), std::move(y0), t0, t_end, std::move(options)) {}
     Simulation run;
     std::string refusal; // why the last call was refused
-    bool checked = false;
-    bool negative_diffusion = false;
 };
 
 namespace {
@@ -125,11 +130,16 @@ std::unique_ptr<FieldSystem> make_field(const CartesianFieldDefinition& d) {
             boundaries[f][a] = {static_cast<Boundary>(sides[6 * f + 2 * a]), static_cast<Boundary>(sides[6 * f + 2 * a + 1])};
         }
     }
-    return std::make_unique<FieldSystem>(grid, equations, boundaries, parameters);
+    std::span<const CartesianTapeView> fluxes;
+    if (d.fluxes != nullptr) {
+        need(d.dimension <= 3, "the dimension of the grid must be 1, 2 or 3");
+        fluxes = {d.fluxes, d.num_fields * d.dimension};
+    }
+    return std::make_unique<FieldSystem>(grid, equations, boundaries, parameters, fluxes);
 }
 
 void write_estimate(CartesianSimEstimate* out, const Estimate& e) noexcept {
-    *out = {e.unknowns, e.memory_bytes, e.row_bytes, e.rhs_per_step, e.instructions_per_rhs, e.jacobian_entries, e.bandwidth,
+    *out = {e.unknowns, e.memory_bytes, e.output_bytes, e.saved_bytes, e.row_bytes, e.rhs_per_step, e.instructions_per_rhs, e.jacobian_entries, e.bandwidth,
             e.factor_operations};
 }
 
@@ -203,10 +213,11 @@ int32_t cartesian_field_create(const CartesianFieldDefinition* definition, const
 
 void cartesian_sim_destroy(CartesianSim* sim) { delete sim; }
 
-int32_t cartesian_field_estimate(const CartesianFieldDefinition* definition, CartesianSimEstimate* out, CartesianSimError* error) {
+int32_t cartesian_field_estimate(const CartesianFieldDefinition* definition, const CartesianSimOptions* options,
+                                 CartesianSimEstimate* out, CartesianSimError* error) {
     return guarded(error, [&] {
         need(definition != nullptr && out != nullptr, "definition and result are needed");
-        write_estimate(out, Simulation::estimate(*make_field(*definition)));
+        write_estimate(out, Simulation::estimate(*make_field(*definition), convert(options, 0)));
     });
 }
 
@@ -221,15 +232,6 @@ int32_t cartesian_sim_estimate(const CartesianSim* sim, CartesianSimEstimate* ou
 int32_t cartesian_sim_run(CartesianSim* sim, uint64_t max_steps, int32_t* run_state) {
     return on(sim, [&](CartesianSim& s) {
         need(run_state != nullptr, "a place for the run state is needed");
-        if (!s.checked) {
-            s.checked = true;
-            if (auto* field = dynamic_cast<FieldSystem*>(&s.run.problem())) {
-                try {
-                    s.negative_diffusion = field->has_negative_diffusion(s.run.time(), s.run.state());
-                } catch (const std::bad_alloc&) { // the run itself reports it
-                }
-            }
-        }
         *run_state = static_cast<int32_t>(s.run.run(max_steps));
     });
 }
@@ -251,11 +253,7 @@ int32_t cartesian_sim_progress(const CartesianSim* sim, CartesianSimProgress* ou
 }
 
 uint32_t cartesian_sim_warnings(const CartesianSim* sim) {
-    if (sim == nullptr) {
-        return 0;
-    }
-    return (sim->run.progress().stiff ? uint32_t{CARTESIAN_WARNING_STIFF} : 0U) |
-           (sim->negative_diffusion ? uint32_t{CARTESIAN_WARNING_NEGATIVE_DIFFUSION} : 0U);
+    return (sim == nullptr) ? 0 : sim->run.progress().warnings;
 }
 
 const char* cartesian_sim_message(const CartesianSim* sim) {
@@ -309,11 +307,10 @@ int32_t cartesian_sim_save(const CartesianSim* sim, uint8_t* out, size_t capacit
     }
     *size = 0;
     return guarded(nullptr, [&] {
-        const std::vector<uint8_t> bytes = sim->run.save();
-        *size = bytes.size();
+        *size = sim->run.save_to(nullptr);
         if (out != nullptr) {
-            need(capacity >= bytes.size(), "the buffer is too small");
-            std::copy(bytes.begin(), bytes.end(), out);
+            need(capacity >= *size, "the buffer is too small");
+            sim->run.save_to(out);
         }
     });
 }

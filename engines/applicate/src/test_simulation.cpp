@@ -243,6 +243,7 @@ void test_tolerances() {
             o.method = m;
             o.rel_tol = tol;
             o.abs_tol = tol;
+            o.max_step = 10.0; // only the tolerance decides
             Simulation s(system_of(smooth_pair()), {1.0, 1.0}, 0.0, 10.0, o);
             CHECK(s.run() == RunState::Finished);
             CHECK(s.time() == 10.0);
@@ -274,6 +275,7 @@ void test_stiff() {
     o.method = Method::ImplicitRadau5;
     o.rel_tol = 1e-8;
     o.abs_tol = 1e-8;
+    o.max_step = 10.0; // the default of a thousandth of the run would hide what the method can do
     Simulation s(system_of(forced(1e6)), {1.0}, 0.0, 10.0, o);
     CHECK(s.run() == RunState::Finished);
     std::cout << "stiff linear problem: error " << std::abs(s.state()[0] - std::cos(10.0)) << ", steps "
@@ -281,16 +283,18 @@ void test_stiff() {
     CHECK_NEAR(s.state()[0], std::cos(10.0), 1e-8);
     CHECK(s.progress().counters.steps < 200);
 
+    o.max_step = 0.0;
+
     // The explicit method gives the right answer with many steps and says why.
     SimulationOptions e;
     Simulation x(system_of(forced(2000.0)), {1.0}, 0.0, 5.0, e);
     CHECK(x.run() == RunState::Finished);
     CHECK_NEAR(x.state()[0], std::cos(5.0), 1e-5);
-    CHECK(x.progress().stiff);
+    CHECK(x.progress().warnings == kStiff);
     CHECK(x.progress().counters.steps > 2000);
     Simulation smooth(system_of(smooth_pair()), {1.0, 1.0}, 0.0, 10.0, e);
     smooth.run();
-    CHECK(!smooth.progress().stiff);
+    CHECK(smooth.progress().warnings == 0);
 
     // Van der Pol with eps = 1e-6. Reference at t = 2 from Hairer and Wanner's collection of test problems.
     const Tapes vdp = van_der_pol(1e-6);
@@ -591,6 +595,7 @@ void test_continuation() {
         o.method = m;
         o.output = OutputMode::Interval;
         o.output_interval = 0.013;
+        o.max_step = 1.0;
         o.buffer_bytes = 5 * 4 * 8;
         const auto make = [&](std::vector<double> y0, double end) {
             return std::make_unique<Simulation>(system_of(lorenz(), {10.0, 28.0, 8.0 / 3.0}, g, {{1, true}}), std::move(y0), 0.0, end,
@@ -691,6 +696,7 @@ public:
         }
         inner_->rhs(t, y, f);
     }
+    [[nodiscard]] bool depends_on_time() const noexcept override { return inner_->depends_on_time(); }
     [[nodiscard]] const SparsePattern* jacobian_pattern() const noexcept override { return inner_->jacobian_pattern(); }
     void jacobian(double t, std::span<const double> y, std::span<double> v) override { inner_->jacobian(t, y, v); }
     [[nodiscard]] uint64_t fingerprint() const override { return inner_->fingerprint(); }
@@ -813,6 +819,235 @@ void test_failures() {
     CHECK(arrow.estimate().memory_bytes > 8.0 * n);
 }
 
+/// y' = exp(-((t - 50.01) / width)^2) on [0, 100]: nothing announces the impulse.
+void test_short_forcing() {
+    const auto impulse = [](double width) {
+        Tapes f;
+        f.add([=](TapeBuilder& b) { return b.op(OP_EXP, -sq((1.0 / width) * (b.input(0) - 50.01))); });
+        return f;
+    };
+    const auto end = [&](Method m, double width, double tol, double max_step) {
+        SimulationOptions o;
+        o.method = m;
+        o.rel_tol = tol;
+        o.abs_tol = 1e-3 * tol;
+        o.max_step = max_step;
+        o.output = OutputMode::None;
+        Simulation s(system_of(impulse(width)), {0.0}, 0.0, 100.0, o);
+        CHECK(s.run() == RunState::Finished);
+        return s.state()[0];
+    };
+    for (const Method m : {Method::Explicit54, Method::ImplicitRadau5}) {
+        const double exact = 0.05 * std::sqrt(std::numbers::pi);
+        CHECK(end(m, 0.05, 1e-6, 1e6) == 0.0); // long steps pass over it
+        double worst = 0.0;
+        for (const double tol : {1e-3, 1e-6, 1e-9}) {
+            const double error = std::abs(end(m, 0.05, tol, 0.0) - exact);
+            CHECK(error < 0.1 * tol);
+            worst = std::max(worst, error);
+        }
+        std::cout << "impulse of width 0.05 in a run of 100, default options: largest error " << worst << "\n";
+        // Shorter still, the default misses it, and a second run finds it only if its steps are limited as well.
+        CHECK(end(m, 0.002, 1e-6, 0.0) < 1e-4);
+        CHECK(end(m, 0.002, 1e-8, 0.0) < 1e-4);
+        CHECK_NEAR(end(m, 0.002, 1e-8, 100.0 / 20000.0), 0.002 * std::sqrt(std::numbers::pi), 1e-8);
+    }
+    // Without t in the equations and without events there is no such limit.
+    Tapes decay;
+    decay.add([](TapeBuilder& b) { return -b.input(1); });
+    Simulation s(system_of(decay), {1.0}, 0.0, 10.0);
+    CHECK(s.run() == RunState::Finished && s.progress().counters.steps < 60);
+}
+
+/// The first step must not depend on an end that is moved later.
+void test_extended_run() {
+    Tapes decay;
+    decay.add([](TapeBuilder& b) { return -b.input(1); });
+    for (const Method m : {Method::Explicit54, Method::ImplicitRadau5}) {
+        SimulationOptions o;
+        o.method = m;
+        for (const double start : {0.0, 3.0}) {
+            for (const double first : {0.0, 1e-300, 1e-15, 1e-9}) {
+                Simulation s(system_of(decay), {1.0}, start, start + first, o);
+                CHECK(s.run() == RunState::Finished);
+                s.set_end(start + 1.0);
+                CHECK(s.run() == RunState::Finished);
+                CHECK_NEAR(s.state()[0], std::exp(-1.0), 1e-5);
+            }
+            Simulation s(system_of(decay), {1.0}, start, start + 1.0, o);
+            CHECK(s.run() == RunState::Finished);
+            const std::array<double, 1> one = {1.0};
+            s.set_state(start + 1.0, one);
+            CHECK(s.run() == RunState::Finished);
+            s.set_end(start + 2.0);
+            CHECK(s.run() == RunState::Finished);
+            CHECK_NEAR(s.state()[0], std::exp(-1.0), 1e-5);
+        }
+    }
+}
+
+void test_fixed_step() {
+    // The implicit method with a fixed step does not depend on the tolerances, nor on the unit of the solution.
+    double reference = 0.0;
+    for (const double tol : {1e-3, 1e-6, 1e-9, 1e-11, 1e-13}) {
+        SimulationOptions o;
+        o.method = Method::ImplicitRadau5;
+        o.fixed_step = 0.05;
+        o.rel_tol = tol;
+        o.abs_tol = 0.01 * tol;
+        Simulation s(system_of(smooth_pair()), {1.0, 1.0}, 0.0, 3.0, o);
+        CHECK(s.run() == RunState::Finished);
+        CHECK(smooth_error(3.0, s.state()) < 1e-9);
+        CHECK(reference == 0.0 || s.state()[0] == reference);
+        reference = s.state()[0];
+    }
+    for (const double unit : {1e-200, 1e-12, 1.0, 1e200}) {
+        Tapes f;
+        f.add([](TapeBuilder& b) { return b.input(1) * cos(b.input(0)); });
+        f.add([](TapeBuilder& b) { return b.input(1) - 1e5 * b.input(2); }); // stiff, and small beside the first
+        SimulationOptions o;
+        o.method = Method::ImplicitRadau5;
+        o.fixed_step = 0.05;
+        Simulation s(system_of(f), {unit, 0.0}, 0.0, 3.0, o);
+        CHECK(s.run() == RunState::Finished);
+        CHECK_NEAR(s.state()[0] / unit, std::exp(std::sin(3.0)), 1e-9);
+        CHECK_NEAR(1e5 * s.state()[1] / s.state()[0], 1.0, 1e-4);
+    }
+
+    // The explicit method beyond its stability limit gives a warning, also after a few steps; a good step gives none.
+    const auto warnings = [](const Tapes& f, std::vector<double> y, double h, double end) {
+        SimulationOptions o;
+        o.fixed_step = h;
+        Simulation s(system_of(f), std::move(y), 0.0, end, o);
+        CHECK(s.run() == RunState::Finished);
+        return s.progress().warnings;
+    };
+    Tapes fast;
+    fast.add([](TapeBuilder& b) { return -(50.0 * b.input(1)); });
+    CHECK(warnings(fast, {1.0}, 0.1, 10.0) == kFixedStep);
+    CHECK(warnings(fast, {1.0}, 0.1, 0.5) == kFixedStep);
+    CHECK((warnings(fast, {1.0}, 0.02, 10.0) & kFixedStep) == 0);
+    CHECK(warnings(smooth_pair(), {1.0, 1.0}, 0.1, 10.0) == 0);
+    Tapes swing; // passes through zero many times
+    swing.add([](TapeBuilder& b) { return b.input(2); });
+    swing.add([](TapeBuilder& b) { return -b.input(1); });
+    CHECK(warnings(swing, {1.0, 0.0}, 0.1, 100.0) == 0);
+}
+
+/// Squares of numbers above 1e154 overflow; the solution itself does not.
+void test_growth_to_the_largest_numbers() {
+    Tapes f;
+    f.add([](TapeBuilder& b) { return b.input(1); });
+    for (const Method m : {Method::Explicit54, Method::ImplicitRadau5}) {
+        SimulationOptions o;
+        o.method = m;
+        o.output = OutputMode::None;
+        Simulation s(system_of(f), {1.0}, 0.0, 700.0, o);
+        CHECK(s.run(100000) == RunState::Finished);
+        CHECK_NEAR(s.state()[0] / std::exp(700.0), 1.0, 1e-2);
+        CHECK(s.progress().counters.rejected < 100);
+        s.set_end(1000.0);
+        CHECK(s.run(100000) == RunState::BlowUp);
+        CHECK(s.time() > 705.0);
+        std::cout << "y' = y until the numbers end: " << s.message() << "; steps " << s.progress().counters.steps << "\n";
+    }
+}
+
+/// The steps and the error of an oscillator are the same whether it is alone or one of many unknowns.
+void test_error_in_one_of_many() {
+    for (const Method m : {Method::Explicit54, Method::ImplicitRadau5}) {
+        std::array<double, 2> alone{};
+        for (const size_t n : {size_t{2}, size_t{20000}}) {
+            Tapes f;
+            f.add([](TapeBuilder& b) { return b.input(2); });
+            f.add([](TapeBuilder& b) { return -b.input(1); });
+            for (size_t i = 2; i < n; ++i) {
+                f.add([](TapeBuilder& b) { return b.constant(0.0); });
+            }
+            std::vector<double> y(n, 0.0);
+            y[0] = 1.0;
+            SimulationOptions o;
+            o.method = m;
+            o.output = OutputMode::None;
+            Simulation s(system_of(f), y, 0.0, 20.0, o);
+            CHECK(s.run() == RunState::Finished);
+            CHECK_NEAR(s.state()[0], std::cos(20.0), 1e-5);
+            if (n == 2) {
+                alone = {s.state()[0], s.state()[1]};
+            } else {
+                CHECK(s.state()[0] == alone[0] && s.state()[1] == alone[1]);
+            }
+        }
+    }
+}
+
+/// Times counted from a distant origin, such as milliseconds since 1970.
+void test_time_origin() {
+    Tapes line;
+    line.add([](TapeBuilder& b) { return b.constant(1.0); });
+    for (const Method m : {Method::Explicit54, Method::ImplicitRadau5}) {
+        SimulationOptions o;
+        o.method = m;
+        for (const double t0 : {1e9, 1e11, 1.7e12, -1.7e12}) {
+            Simulation s(system_of(line), {0.0}, t0, t0 + 1000.0, o);
+            CHECK(s.run() == RunState::Finished);
+            CHECK_NEAR(s.state()[0], 1000.0, 1e-9);
+        }
+        // Here the steps needed are shorter than the time can express, and the message says so.
+        Tapes fast;
+        fast.add([](TapeBuilder& b) { return -(1e4 * b.input(1)); });
+        o.rel_tol = 1e-10;
+        Simulation s(system_of(fast), {1.0}, 1.7e12, 1.7e12 + 1.0, o);
+        CHECK(s.run() == RunState::StepTooSmall);
+        CHECK(s.message().find("so large") != std::string::npos);
+    }
+}
+
+void test_poles_and_jumps() {
+    Tapes line; // y = t
+    line.add([](TapeBuilder& b) { return b.constant(1.0); });
+    const auto count = [&](auto g, double from = 0.0, double to = 10.0, int32_t direction = 0) {
+        Tapes e;
+        e.add(g);
+        Simulation s(system_of(line, {}, e, {{direction, false}}), {from}, from, to);
+        CHECK(s.run() == RunState::Finished);
+        return s.events_available();
+    };
+    CHECK(count([](TapeBuilder& b) { return b.input(1) - 1.2345; }) == 1);
+    CHECK(count([](TapeBuilder& b) { return 1.0 / (b.input(1) - 1.2345); }) == 0);
+    CHECK(count([](TapeBuilder& b) { return sin(b.input(1)) / cos(b.input(1)); }) == 3); // zeros of tan, not its poles
+    // (y - 5) sqrt((y - 5.2) (y - 4.8)) is undefined between 4.8 and 5.2 and touches zero at both ends.
+    CHECK(count([](TapeBuilder& b) {
+        const Expr y = b.input(1);
+        return (y - 5.0) * (sqrt((y - 5.2) * (y - 4.8)) + 1.0);
+    }) == 0);
+    // A finite jump is a change of sign: y > 2 written as |y - 2| / (y - 2).
+    CHECK(count([](TapeBuilder& b) { return abs(b.input(1) - 2.0) / (b.input(1) - 2.0); }) == 1);
+    // Backwards in time the direction is that of the run: y - 1 falls through zero.
+    CHECK(count([](TapeBuilder& b) { return b.input(1) - 1.0; }, 2.0, 0.0, -1) == 1);
+    CHECK(count([](TapeBuilder& b) { return b.input(1) - 1.0; }, 2.0, 0.0, 1) == 0);
+}
+
+/// y' = -y / |y| + 0.5 sin t reaches y = 0 and would have to stay there, which no step of this equation does.
+void test_no_progress() {
+    Tapes f;
+    f.add([](TapeBuilder& b) { return 0.5 * sin(b.input(0)) - b.input(1) / abs(b.input(1)); });
+    SimulationOptions o;
+    o.output = OutputMode::None;
+    Simulation s(system_of(f), {1.0}, 0.0, 5.0, o);
+    CHECK(s.run(100) == RunState::Ready && s.progress().warnings == 0);
+    CHECK(s.run(20000) == RunState::Ready);
+    CHECK(s.progress().warnings == kSlowProgress);
+    Simulation loaded(system_of(f), {1.0}, 0.0, 5.0, o);
+    loaded.load(s.save());
+    CHECK(loaded.progress().warnings == kSlowProgress);
+    const std::array<double, 1> away = {10.0}; // far from the jump the warning ends
+    s.set_state(s.time(), away);
+    s.set_end(s.time() + 9.0);
+    CHECK(s.run() == RunState::Finished);
+    CHECK(s.progress().warnings == 0);
+}
+
 void test_parameters_and_malformed() {
     Tapes decay;
     decay.add([](TapeBuilder& b) { return -(b.input(2) * b.input(1)); });
@@ -893,6 +1128,14 @@ int main() {
     test_continuation();
     test_cancel();
     test_failures();
+    test_short_forcing();
+    test_extended_run();
+    test_fixed_step();
+    test_growth_to_the_largest_numbers();
+    test_error_in_one_of_many();
+    test_time_origin();
+    test_poles_and_jumps();
+    test_no_progress();
     test_parameters_and_malformed();
     return finish("applicate_simulation");
 }

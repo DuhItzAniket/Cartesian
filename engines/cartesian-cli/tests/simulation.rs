@@ -23,6 +23,7 @@ struct OdeDefinition {
 #[repr(C)]
 struct FieldDefinition {
     equations: *const CartesianTapeView,
+    fluxes: *const CartesianTapeView,
     num_fields: usize,
     boundaries: *const i32,
     parameters: *const f64,
@@ -210,6 +211,7 @@ fn typed_field_equations() {
     let (c, damping, n, end) = (1.5, 0.3, 200u64, 2.0);
     let definition = FieldDefinition {
         equations: system.as_ptr(),
+        fluxes: null(),
         num_fields: 2,
         boundaries: [0; 12].as_ptr(),
         parameters: [c, damping].as_ptr(),
@@ -237,4 +239,38 @@ fn typed_field_equations() {
         let exact = amplitude * (i as f64 * h).sin();
         assert!((y[i] - exact).abs() < 1e-7, "{i}: {} {exact}", y[i]);
     }
+}
+
+#[test]
+fn diffusion_into_empty_space_with_a_flux() {
+    // u_t = (u^4)_xx = (4 u^3 u_x)_x: the front moves outwards and the total stays.
+    let mut names: Vec<String> = ["t", "x", "y", "z"].map(String::from).to_vec();
+    names.extend(SLOTS.map(|slot| format!("u{slot}")));
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let (rest, flux) = (compile(&["0"], &names), compile(&["4 u^3 u_x"], &names));
+    let (rest, flux) = (views(&rest), views(&flux));
+    let start: Vec<f64> = (0..101).map(|i: i32| if (i - 50).abs() <= 5 { 1.0 } else { 0.0 }).collect();
+    let definition = FieldDefinition {
+        equations: rest.as_ptr(),
+        fluxes: flux.as_ptr(),
+        num_fields: 1,
+        boundaries: [2; 6].as_ptr(),
+        parameters: null(),
+        num_parameters: 0,
+        initial_expressions: null(),
+        initial_values: start.as_ptr(),
+        nodes: [101, 1, 1],
+        origin: [-10.0, 0.0, 0.0],
+        length: [20.0, 1.0, 1.0],
+        t_start: 0.0,
+        t_end: 20.0,
+        dimension: 1,
+        reserved: 0,
+    };
+    let (mut sim, mut error) = (null_mut(), no_error());
+    let status = unsafe { cartesian_field_create(&definition, &options(0, 1e-6), &mut sim, &mut error) };
+    let (state, _, u) = run(sim, status, &error);
+    assert_eq!(state, FINISHED);
+    assert!((u.iter().sum::<f64>() - 11.0).abs() < 1e-9);
+    assert!(u[60] > 0.1 && u[40] > 0.1 && u[90].abs() < 1e-6, "{} {} {}", u[40], u[60], u[90]);
 }

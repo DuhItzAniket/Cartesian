@@ -35,12 +35,19 @@ class TapeStore {
 public:
     /// Throws DefinitionError naming `kind` and the index if a tape is malformed.
     void add(std::span<const CartesianTapeView> tapes, size_t num_inputs, const char* kind) {
+        size_t instructions = instrs_.size();
+        size_t constants = consts_.size();
         for (size_t i = 0; i < tapes.size(); ++i) {
-            const CartesianTapeView& t = tapes[i];
-            if (const TapeStatus s = validate_tape(t, num_inputs); s != TapeStatus::Ok) {
+            if (const TapeStatus s = validate_tape(tapes[i], num_inputs); s != TapeStatus::Ok) {
                 throw DefinitionError(std::string(kind) + " " + std::to_string(i + 1) + ": " + tape_status_message(s),
                                       static_cast<int32_t>(s), i);
             }
+            instructions += tapes[i].num_instrs;
+            constants += tapes[i].num_consts;
+        }
+        instrs_.reserve(instructions);
+        consts_.reserve(constants);
+        for (const CartesianTapeView& t : tapes) {
             entries_.push_back({instrs_.size(), t.num_instrs, consts_.size(), t.num_consts, t.num_regs, t.output_reg});
             instrs_.insert(instrs_.end(), t.instrs, t.instrs + t.num_instrs);
             if (t.num_consts != 0) {
@@ -68,6 +75,11 @@ public:
         }
         std::sort(out.begin(), out.end());
         out.erase(std::unique(out.begin(), out.end()), out.end());
+    }
+    /// Whether any tape loads input `k`.
+    [[nodiscard]] bool reads(uint32_t k) const noexcept {
+        return std::any_of(instrs_.begin(), instrs_.end(),
+                           [k](const CartesianInstr& i) { return i.op == OP_LOAD_INPUT && i.imm_idx == k; });
     }
     [[nodiscard]] double memory_bytes() const noexcept {
         return static_cast<double>(instrs_.size() * sizeof(CartesianInstr) + consts_.size() * sizeof(double) +
@@ -160,6 +172,8 @@ public:
             f[i] = run(f_.view(i), t, y);
         }
     }
+
+    [[nodiscard]] bool depends_on_time() const noexcept override { return f_.reads(0); }
 
     [[nodiscard]] const SparsePattern* jacobian_pattern() const noexcept override { return &pattern_; }
 

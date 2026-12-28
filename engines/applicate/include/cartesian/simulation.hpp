@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <deque>
 #include <limits>
 #include <memory>
 #include <new>
@@ -48,9 +49,24 @@ private:
 // ============================================================================
 
 struct EventRule {
-    int32_t direction = 0; // +1: only upward crossings of zero, -1: only downward, 0: both
+    int32_t direction = 0; // +1: only crossings of zero from below, -1: only from above, 0: both; along the run, also
+                           // if it goes backwards in time
     bool stop = false;     // end the run at the crossing; otherwise the crossing is recorded only
 };
+
+/// What a run or its equations give reason to doubt. Values are part of the C interface. A warning is a diagnosis from
+/// numbers: a run without one can still be wrong.
+enum Warning : uint32_t {
+    kStiff = 1,        // stability sets the step of the explicit method: the implicit one will need fewer steps
+    kIllPosed = 2,     // the shortest waves of a field equation grow fastest: results depend on the grid
+    kBoundary = 4,     // transport does not fit the end of a field: it leaves through a fixed or zero-flux end, where it
+                       // is reflected or piles up, or it enters through an outflow end
+    kDegenerate = 8,   // a diffusion coefficient depends on the field and vanishes in places: fronts can stand still
+                       // unless the equation is given with a flux
+    kFixedStep = 16,   // the error of a fixed step exceeded a tenth of the solution, as beyond the stability limit
+    kSlowProgress = 32 // at the present pace the run needs more than ten million further steps
+};
+inline constexpr uint32_t kAllWarnings = 63;
 
 /// Right-hand side f(t, y) of a system of first order. Implementations may keep scratch memory, so one object
 /// must not be used by two threads.
@@ -60,11 +76,18 @@ public:
     [[nodiscard]] virtual size_t size() const noexcept = 0;
     virtual void rhs(double t, std::span<const double> y, std::span<double> f) = 0;
 
+    /// Whether f contains t. If so, something short can happen that the values computed so far do not announce.
+    [[nodiscard]] virtual bool depends_on_time() const noexcept { return true; }
+
     /// Largest step for which the explicit method is stable on the equation linearized about y; infinity if the
-    /// problem has no estimate.
-    [[nodiscard]] virtual double step_limit(double, std::span<const double>) {
+    /// problem has no estimate. `direction` is +1 or -1 for a run forwards or backwards in time. Adds bits of
+    /// `Warning` to `warnings`.
+    [[nodiscard]] virtual double step_limit(double, std::span<const double>, double /*direction*/, uint32_t& /*warnings*/) {
         return std::numeric_limits<double>::infinity();
     }
+
+    /// Closer look at the equations at the start of a run and after every change; returns bits of `Warning`.
+    [[nodiscard]] virtual uint32_t examine(double, std::span<const double>, double /*direction*/) { return 0; }
 
     /// Structure of df/dy, or null if the problem gives no derivatives. `jacobian` writes the entries in its order.
     [[nodiscard]] virtual const SparsePattern* jacobian_pattern() const noexcept { return nullptr; }
@@ -109,7 +132,9 @@ struct SimulationOptions {
     double abs_tol = 1e-9;
     std::vector<double> abs_tol_each; // one value per component; empty: abs_tol for all
     double first_step = 0.0;          // 0: chosen from the equation
-    double max_step = 0.0;            // 0: no limit
+    /// 0: a thousandth of the run if the equations contain t or the run has events, otherwise no limit. Anything
+    /// shorter than the steps can be missed without a trace, such as a brief impulse in f(t).
+    double max_step = 0.0;
     double fixed_step = 0.0;          // > 0: constant step without error control
     double growth_limit = 0.0;        // > 0: stop as blow-up once some |y_i| exceeds this value
     OutputMode output = OutputMode::EveryStep;
@@ -150,13 +175,15 @@ struct Progress {
     double step = 0.0;       // size of the last accepted step
     double step_limit = 0.0; // largest stable step of a field equation; infinity if none is known
     Counters counters;
-    bool stiff = false; // the explicit method is limited by stability, not accuracy: try the implicit one
+    uint32_t warnings = 0; // bits of Warning
 };
 
 /// What a run will need, known before it starts. The number of steps is not: it depends on the solution.
 struct Estimate {
     uint64_t unknowns = 0;
-    double memory_bytes = 0.0;       // problem and integrator, without the output buffer
+    double memory_bytes = 0.0;       // problem and integrator
+    double output_bytes = 0.0;       // most that unread rows occupy
+    double saved_bytes = 0.0;        // a saved state without unread rows and events; loading needs the vectors twice
     double row_bytes = 0.0;          // one output row
     double rhs_per_step = 0.0;       // evaluations of f per step (implicit: per three Newton iterations)
     double instructions_per_rhs = 0.0;
@@ -254,25 +281,34 @@ namespace detail {
 
 class StateWriter {
 public:
-    void word(uint64_t v) {
-        const auto* p = reinterpret_cast<const uint8_t*>(&v);
-        out_.insert(out_.end(), p, p + sizeof v);
-    }
-    void number(double v) { word(std::bit_cast<uint64_t>(v)); }
-    void numbers(std::span<const double> v) {
+    /// With `out` null the state is only measured.
+    explicit StateWriter(uint8_t* out) noexcept : out_(out) {}
+    void word(uint64_t v) noexcept { copy(&v, sizeof v); }
+    void number(double v) noexcept { copy(&v, sizeof v); }
+    void items(std::span<const double> v) noexcept { copy(v.data(), v.size_bytes()); }
+    void numbers(std::span<const double> v) noexcept {
         word(v.size());
-        const auto* p = reinterpret_cast<const uint8_t*>(v.data());
-        out_.insert(out_.end(), p, p + v.size_bytes());
+        items(v);
     }
-    [[nodiscard]] std::vector<uint8_t> finish() {
+    /// Append the checksum and return the size in bytes.
+    size_t finish() noexcept {
         Fnv1a h;
-        h.bytes(out_.data(), out_.size());
+        if (out_ != nullptr) {
+            h.bytes(out_, size_);
+        }
         word(h.value());
-        return std::move(out_);
+        return size_;
     }
 
 private:
-    std::vector<uint8_t> out_;
+    void copy(const void* data, size_t bytes) noexcept {
+        if (out_ != nullptr && bytes != 0) {
+            std::memcpy(out_ + size_, data, bytes);
+        }
+        size_ += bytes;
+    }
+    uint8_t* out_;
+    size_t size_ = 0;
 };
 
 class StateReader {
@@ -341,40 +377,65 @@ private:
     size_t at_ = 0;
 };
 
-/// Rows of equal length that are appended at the back and read from the front.
+/// Rows of equal length that are appended at the back and read from the front. They lie in blocks of whole rows, so
+/// that a growing buffer is never copied and holds little more than the rows.
 class RowBuffer {
 public:
     void set_width(size_t width) noexcept { width_ = width; }
-    [[nodiscard]] size_t rows() const noexcept { return (data_.size() - head_) / width_; }
-    [[nodiscard]] double bytes() const noexcept { return 8.0 * static_cast<double>(data_.size() - head_); }
-    [[nodiscard]] std::span<const double> unread() const noexcept { return std::span(data_).subspan(head_); }
+    [[nodiscard]] size_t rows() const noexcept { return size_ / width_; }
+    [[nodiscard]] double bytes() const noexcept { return 8.0 * static_cast<double>(size_); }
+    /// Unread numbers in order, as one or more pieces.
+    template <class F>
+    void for_each_piece(F&& f) const {
+        size_t skip = head_;
+        for (const auto& b : blocks_) {
+            f(std::span<const double>(b).subspan(skip));
+            skip = 0;
+        }
+    }
     /// A new row at the back, to be filled by the caller.
     std::span<double> append() {
-        data_.resize(data_.size() + width_);
-        return std::span(data_).last(width_);
+        constexpr size_t kBlock = 4096;
+        if (blocks_.empty() || blocks_.back().capacity() - blocks_.back().size() < width_) {
+            std::vector<double> block;
+            block.reserve(std::max(width_, kBlock / width_ * width_));
+            blocks_.push_back(std::move(block));
+        }
+        auto& back = blocks_.back();
+        back.resize(back.size() + width_);
+        size_ += width_;
+        return std::span(back).last(width_);
     }
     size_t read(std::span<double> out) {
-        const size_t count = std::min(rows(), out.size() / width_) * width_;
-        std::copy_n(data_.begin() + static_cast<std::ptrdiff_t>(head_), count, out.begin());
-        head_ += count;
-        if (head_ == data_.size()) {
-            data_.clear();
-            head_ = 0;
-        } else if (head_ > data_.size() / 2) {
-            data_.erase(data_.begin(), data_.begin() + static_cast<std::ptrdiff_t>(head_));
-            head_ = 0;
+        const size_t count = std::min(rows(), out.size() / width_);
+        for (size_t row = 0; row < count; ++row) {
+            const auto& front = blocks_.front();
+            std::copy_n(front.begin() + static_cast<std::ptrdiff_t>(head_), width_,
+                        out.begin() + static_cast<std::ptrdiff_t>(row * width_));
+            head_ += width_;
+            size_ -= width_;
+            if (head_ == front.size()) {
+                blocks_.pop_front();
+                head_ = 0;
+            }
         }
-        return count / width_;
+        return count;
     }
-    void replace(std::vector<double> data) noexcept {
-        data_ = std::move(data);
+    void replace(std::vector<double> data) {
+        blocks_.clear();
         head_ = 0;
+        size_ = data.size();
+        if (!data.empty()) {
+            blocks_.push_back(std::move(data));
+        }
     }
+    [[nodiscard]] size_t size() const noexcept { return size_; }
 
 private:
     size_t width_ = 1;
-    size_t head_ = 0;
-    std::vector<double> data_;
+    size_t head_ = 0; // numbers of the first block that have been read
+    size_t size_ = 0; // unread numbers
+    std::deque<std::vector<double>> blocks_;
 };
 
 } // namespace detail
@@ -397,6 +458,7 @@ public:
         events_.set_width(n_ + 2);
         event_value_.assign(problem_->events().size(), 0.0);
         first_row_due_ = opt_.output != OutputMode::None;
+        watch_time_ = problem_->depends_on_time() || !problem_->events().empty();
         if (implicit()) {
             order_ = order_for_small_band(*problem_->jacobian_pattern());
         }
@@ -412,17 +474,21 @@ public:
     [[nodiscard]] const std::string& message() const noexcept { return message_; }
     [[nodiscard]] Problem& problem() noexcept { return *problem_; }
 
-    [[nodiscard]] Estimate estimate() const { return estimate(*problem_, implicit() ? &order_ : nullptr); }
+    [[nodiscard]] Estimate estimate() const { return estimate(*problem_, opt_, implicit() ? &order_ : nullptr); }
 
     /// The same without initial values, for a problem that may turn out to be too large. `order` is the ordering of
     /// the Jacobian for the implicit method and null for the explicit one.
-    [[nodiscard]] static Estimate estimate(const Problem& problem, const BandOrdering* order = nullptr) {
+    [[nodiscard]] static Estimate estimate(const Problem& problem, const SimulationOptions& options,
+                                           const BandOrdering* order = nullptr) {
         const double n = static_cast<double>(problem.size());
         Estimate e;
         e.unknowns = problem.size();
         e.row_bytes = 8.0 * (n + 1.0);
         e.instructions_per_rhs = problem.instructions_per_rhs();
         e.memory_bytes = problem.memory_bytes();
+        e.output_bytes = (options.output == OutputMode::None) ? 0.0 : std::max(e.row_bytes, static_cast<double>(options.buffer_bytes));
+        // The state, f, the previous state, and the stages of the interpolant.
+        e.saved_bytes = 8.0 * (n * (order != nullptr ? 6.0 : 9.0) + 50.0);
         if (order != nullptr) {
             const double lower = static_cast<double>(order->lower);
             const double upper = static_cast<double>(order->upper);
@@ -474,7 +540,7 @@ public:
         p.counters = {shared_.steps.load(relaxed),     shared_.rejected.load(relaxed),
                       shared_.rhs.load(relaxed),       shared_.jacobians.load(relaxed),
                       shared_.factorizations.load(relaxed), shared_.limited.load(relaxed)};
-        p.stiff = shared_.stiff.load(relaxed);
+        p.warnings = shared_.warnings.load(relaxed);
         return p;
     }
 
@@ -528,7 +594,13 @@ public:
     /// The complete state as bytes. A simulation created with the same equations and options that loads them
     /// continues with the same bits as this one, on the same build of the program.
     [[nodiscard]] std::vector<uint8_t> save() const {
-        detail::StateWriter w;
+        std::vector<uint8_t> out(save_to(nullptr));
+        save_to(out.data());
+        return out;
+    }
+    /// The same into memory of the caller; returns the number of bytes. With `out` null they are only counted.
+    size_t save_to(uint8_t* out) const {
+        detail::StateWriter w(out);
         w.word(kMagic);
         w.word(kFormatVersion);
         w.word(fingerprint());
@@ -545,13 +617,15 @@ public:
         w.number(err_old_);
         w.number(limit_);
         w.number(start_scale_);
+        w.number(pace_start_);
         w.word(next_row_);
+        w.word(warnings_);
         for (const uint64_t v : {counters_.steps, counters_.rejected, counters_.rhs, counters_.jacobians,
                                  counters_.factorizations, counters_.limited_steps, stiff_hits_, stiff_misses_}) {
             w.word(v);
         }
         for (const bool v : {started_, needs_start_, first_row_due_, dense_valid_, fsal_, predictor_, last_rejected_,
-                             event_stop_, stiff_}) {
+                             event_stop_}) {
             w.word(v ? 1 : 0);
         }
         w.numbers(event_value_);
@@ -559,8 +633,10 @@ public:
         if (started_) {
             for_each_saved_vector(*this, [&](const std::vector<double>& v) { w.numbers(v); });
         }
-        w.numbers(rows_.unread());
-        w.numbers(events_.unread());
+        for (const detail::RowBuffer* buffer : {&rows_, &events_}) {
+            w.word(buffer->size());
+            buffer->for_each_piece([&](std::span<const double> piece) { w.items(piece); });
+        }
         return w.finish();
     }
 
@@ -588,16 +664,21 @@ public:
         }
         s.state_ = static_cast<RunState>(state);
         for (double* v : {&s.t_, &s.t_start_, &s.t_end_, &s.dir_, &s.t_old_, &s.h_old_, &s.h_next_, &s.h_control_,
-                          &s.err_old_, &s.limit_, &s.start_scale_}) {
+                          &s.err_old_, &s.limit_, &s.start_scale_, &s.pace_start_}) {
             *v = r.number();
         }
         s.next_row_ = r.word();
+        const uint64_t warnings = r.word();
+        if (warnings > kAllWarnings) {
+            throw std::invalid_argument("saved state: invalid warnings");
+        }
+        s.warnings_ = static_cast<uint32_t>(warnings);
         for (uint64_t* v : {&s.counters_.steps, &s.counters_.rejected, &s.counters_.rhs, &s.counters_.jacobians,
                             &s.counters_.factorizations, &s.counters_.limited_steps, &s.stiff_hits_, &s.stiff_misses_}) {
             *v = r.word();
         }
         for (bool* v : {&s.started_, &s.needs_start_, &s.first_row_due_, &s.dense_valid_, &s.fsal_, &s.predictor_,
-                        &s.last_rejected_, &s.event_stop_, &s.stiff_}) {
+                        &s.last_rejected_, &s.event_stop_}) {
             *v = r.flag();
         }
         if (!std::isfinite(s.t_) || !std::isfinite(s.t_start_) || !std::isfinite(s.t_end_) || s.dir_ != dir_ ||
@@ -622,10 +703,12 @@ public:
 
 private:
     static constexpr uint64_t kMagic = 0x3153'4d49'5354'5243ULL; // "CRTSIMS1" on a little-endian machine
-    static constexpr uint64_t kFormatVersion = 1;
+    static constexpr uint64_t kFormatVersion = 2;
     static constexpr double kExplicitVectors = 12.0; // state, previous, new, argument, sixth argument, 7 stages
     static constexpr double kImplicitVectors = 19.0;
     static constexpr double kEps = std::numeric_limits<double>::epsilon();
+
+    static constexpr uint64_t kPaceSteps = 1000;
 
     enum class Attempt { Accepted, Rejected, Cancelled };
     struct Blank {};
@@ -663,7 +746,8 @@ private:
         predictor_ = s.predictor_;
         last_rejected_ = s.last_rejected_;
         event_stop_ = s.event_stop_;
-        stiff_ = s.stiff_;
+        pace_start_ = s.pace_start_;
+        warnings_ = s.warnings_;
         event_value_ = std::move(s.event_value_);
         y_ = std::move(s.y_);
         y_old_ = std::move(s.y_old_);
@@ -798,6 +882,7 @@ private:
         jac_current_ = false;
         event_stop_ = false;
         state_ = RunState::Ready;
+        warnings_ &= ~uint32_t{kSlowProgress};
         message_.clear();
         if (opt_.output == OutputMode::Interval && !first_row_due_) {
             const double k = std::floor((t_ - t_start_) * dir_ / opt_.output_interval);
@@ -825,14 +910,26 @@ private:
     [[nodiscard]] double tolerance(size_t i, double size) const noexcept {
         return (opt_.abs_tol_each.empty() ? opt_.abs_tol : opt_.abs_tol_each[i]) + opt_.rel_tol * size;
     }
-    /// Root mean square of v_i / tolerance_i at the current state.
+    /// Largest |v_i| / tolerance_i at the current state. The largest and not the usual root mean square: with the latter,
+    /// an error in a few of many unknowns could exceed the tolerance by the root of their number.
     [[nodiscard]] double norm(std::span<const double> v) const noexcept {
-        double sum = 0.0;
+        double largest = 0.0;
         for (size_t i = 0; i < n_; ++i) {
-            const double q = v[i] / tolerance(i, std::abs(y_[i]));
-            sum += q * q;
+            largest = nan_max(largest, std::abs(v[i]) / tolerance(i, std::abs(y_[i])));
         }
-        return std::sqrt(sum / static_cast<double>(n_));
+        return largest;
+    }
+    /// Size of steps that the variable t still resolves well, in any case more than `step` requires.
+    [[nodiscard]] double resolution() const noexcept { return 64.0 * kEps * std::abs(t_); }
+    /// Upper limit of the step from the options; see SimulationOptions::max_step.
+    [[nodiscard]] double longest_step() const noexcept {
+        if (opt_.max_step > 0.0) {
+            return opt_.max_step;
+        }
+        if (opt_.fixed_step > 0.0 || !watch_time_) {
+            return std::numeric_limits<double>::infinity();
+        }
+        return std::max(1e-3 * std::abs(t_end_ - t_start_), resolution());
     }
 
     // --- main loop ----------------------------------------------------------
@@ -842,6 +939,7 @@ private:
             allocate();
             started_ = true;
             start_scale_ = max_abs(y_);
+            pace_start_ = t_;
         }
         for (uint64_t done = 0;;) {
             if (needs_start_ && !start()) {
@@ -862,6 +960,7 @@ private:
                 return RunState::EventStop;
             }
             if (t_ == t_end_) {
+                warnings_ &= ~uint32_t{kSlowProgress};
                 return RunState::Finished;
             }
             if (max_steps != 0 && done == max_steps) {
@@ -882,7 +981,8 @@ private:
         if (!derivative_is_finite()) {
             return false;
         }
-        limit_ = implicit() ? std::numeric_limits<double>::infinity() : problem_->step_limit(t_, y_);
+        update_limit();
+        warnings_ |= problem_->examine(t_, y_, dir_);
         err_old_ = 0.0;
         h_control_ = 0.0;
         last_rejected_ = false;
@@ -896,6 +996,8 @@ private:
         return true;
     }
 
+    void update_limit() { limit_ = implicit() ? std::numeric_limits<double>::infinity() : problem_->step_limit(t_, y_, dir_, warnings_); }
+
     bool derivative_is_finite() {
         if (std::isfinite(max_abs(k_[0]))) {
             return true;
@@ -908,26 +1010,31 @@ private:
 
     /// Hairer, Norsett and Wanner, section II.4: compares the sizes of y, f and an estimate of y''.
     double guess_first_step() {
-        const double span = std::abs(t_end_ - t_);
         const double d0 = norm(y_);
         const double d1 = norm(k_[0]);
         double h0 = (d0 < 1e-5 || d1 < 1e-5) ? 1e-6 : 0.01 * d0 / d1;
-        h0 = std::min({h0, span, limit_});
+        h0 = std::max(std::min(h0, limit_), resolution());
+        // Not beyond the end, where f may be undefined. The result does not depend on the length of the run in any
+        // other way, because the end can be moved later; `step` itself does not go beyond it.
+        const double trial = std::min(h0, std::abs(t_end_ - t_));
+        if (!(trial > 0.0) || trial < resolution()) {
+            return (h0 > 0.0) ? h0 : 1e-6;
+        }
         for (size_t i = 0; i < n_; ++i) {
-            y_new_[i] = y_[i] + dir_ * h0 * k_[0][i];
+            y_new_[i] = y_[i] + dir_ * trial * k_[0][i];
         }
         auto& f1 = implicit() ? g_[0] : k_[1];
-        evaluate(t_ + dir_ * h0, y_new_, f1);
+        evaluate(t_ + dir_ * trial, y_new_, f1);
         for (size_t i = 0; i < n_; ++i) {
             y_new_[i] = f1[i] - k_[0][i];
         }
-        const double d2 = norm(y_new_) / h0;
+        const double d2 = norm(y_new_) / trial;
         const double largest = std::max(d1, d2);
         double h1 = (largest <= 1e-15) ? std::max(1e-6, h0 * 1e-3) : std::pow(0.01 / largest, 0.2);
         if (!std::isfinite(h1) || !(h1 > 0.0) || !std::isfinite(d2)) {
             h1 = h0;
         }
-        return std::min(100.0 * h0, h1);
+        return std::max(std::min(100.0 * h0, h1), resolution());
     }
 
     RunState step() {
@@ -936,10 +1043,7 @@ private:
                 cancel_.store(false, std::memory_order_relaxed);
                 return RunState::Cancelled;
             }
-            double h = h_next_;
-            if (opt_.max_step > 0.0) {
-                h = std::min(h, opt_.max_step);
-            }
+            double h = std::min(h_next_, longest_step());
             bool limited = false;
             if (h > limit_) {
                 if (opt_.fixed_step > 0.0) {
@@ -964,6 +1068,8 @@ private:
                 }
                 return stuck();
             }
+            // The step that t really makes after rounding, so that y does not run ahead of a t far from 0.
+            h = std::abs(t_new - t_);
             const Attempt a = implicit() ? try_implicit(dir_ * h, t_new) : try_explicit(dir_ * h, t_new);
             if (a == Attempt::Cancelled) {
                 cancel_.store(false, std::memory_order_relaxed);
@@ -994,6 +1100,10 @@ private:
         if (opt_.fixed_step > 0.0) {
             return fail(RunState::StepTooSmall, "the fixed step gives no result at " + at);
         }
+        if (16.0 * kEps * std::abs(t_) > 1e-10 * std::abs(t_end_ - t_start_)) {
+            return fail(RunState::StepTooSmall, "the time " + text(t_) + " is so large that the steps needed cannot be " +
+                                                    "resolved: count the time from the start of the run");
+        }
         return fail(RunState::StepTooSmall,
                     "the tolerance cannot be met beyond " + at +
                         ": the solution may end or jump there, or the system may be stiff");
@@ -1018,8 +1128,11 @@ private:
         last_rejected_ = false;
         ++counters_.steps;
         find_events();
-        if (!implicit()) {
-            limit_ = problem_->step_limit(t_, y_);
+        update_limit();
+        if (counters_.steps % kPaceSteps == 0) {
+            const bool slow = std::abs(t_end_ - t_) * static_cast<double>(kPaceSteps) > 1e7 * std::abs(t_ - pace_start_);
+            warnings_ = slow ? (warnings_ | kSlowProgress) : (warnings_ & ~uint32_t{kSlowProgress});
+            pace_start_ = t_;
         }
         return RunState::Ready;
     }
@@ -1187,7 +1300,17 @@ private:
                         }
                         (crosses(before, event_at(k, mid), rules[k].direction) ? hi : lo) = mid;
                     }
-                    found.push_back({hi, k});
+                    // At a pole the values grow on both sides instead of becoming small, and the sign may also change
+                    // across a gap where the function is undefined; neither is a crossing. A finite jump is one.
+                    double below = (lo == left) ? before : event_at(k, lo);
+                    if (std::isnan(below)) { // only at the place of a jump, as for |y| / y, or before it as well?
+                        below = event_at(k, std::max(left, lo - 4.0 * resolution));
+                    }
+                    below = std::abs(below);
+                    const double above = std::abs(event_at(k, hi));
+                    if (std::isfinite(below) && !(std::min(below, above) > 2.0 * std::max(std::abs(before), std::abs(after)))) {
+                        found.push_back({hi, k});
+                    }
                 }
                 left = right;
                 before = after;
@@ -1261,7 +1384,10 @@ private:
         }
         y_new_.swap(stage_);
 
-        double sum = 0.0;
+        const bool fixed = opt_.fixed_step > 0.0;
+        // Fixed steps are judged by the size of the solution, for the warning only.
+        const double floor = fixed ? 1e-3 * std::max(max_abs(y_), max_abs(y_new_)) : 0.0;
+        double err = 0.0;
         double slope = 0.0;
         double distance = 0.0;
         for (size_t i = 0; i < n_; ++i) {
@@ -1269,16 +1395,20 @@ private:
             for (size_t s = 0; s < rk54::kStages; ++s) {
                 e += rk54::e[s] * k_[s][i];
             }
-            const double q = h * e / tolerance(i, std::max(std::abs(y_[i]), std::abs(y_new_[i])));
-            sum += q * q;
+            const double size = std::max(std::abs(y_[i]), std::abs(y_new_[i]));
+            const double scale = fixed ? 0.1 * std::max(size, floor) : tolerance(i, size);
+            err = nan_max(err, (e == 0.0) ? 0.0 : std::abs(h * e) / scale);
             const double df = k_[6][i] - k_[5][i];
             const double dy = y_new_[i] - stage6_[i];
             slope += df * df;
             distance += dy * dy;
         }
-        const double err = std::sqrt(sum / static_cast<double>(n_));
-        if (opt_.fixed_step > 0.0) {
-            return std::isfinite(err) ? Attempt::Accepted : Attempt::Rejected;
+        if (fixed) {
+            if (!std::isfinite(max_abs(y_new_)) || !std::isfinite(max_abs(k_[6]))) {
+                return Attempt::Rejected;
+            }
+            warnings_ |= (err <= 1.0) ? 0U : uint32_t{kFixedStep};
+            return Attempt::Accepted;
         }
         // Controller with a memory of the previous error (Hairer, Norsett and Wanner, section IV.2).
         constexpr double kBeta = 0.04;
@@ -1311,7 +1441,10 @@ private:
     void watch_stiffness(double h, double slope, double distance) noexcept {
         if (distance > 0.0 && h * std::sqrt(slope / distance) > 2.5) {
             stiff_misses_ = 0;
-            stiff_ = stiff_ || ++stiff_hits_ >= 15;
+            // The advice is of use only where the implicit method is available.
+            if (++stiff_hits_ >= 15 && problem_->jacobian_pattern() != nullptr) {
+                warnings_ |= kStiff;
+            }
         } else if (stiff_hits_ > 0 && ++stiff_misses_ >= 6) {
             stiff_hits_ = 0;
         }
@@ -1389,8 +1522,17 @@ private:
             }
         }
 
+        // With a fixed step the stage equations are solved almost to rounding, whatever the tolerances: changes are
+        // measured by the size of the component, or by 1e-5 of the largest one if that is more.
         const bool fixed = opt_.fixed_step > 0.0;
-        const double goal = fixed ? 1e-10 : std::max(10.0 * kEps / opt_.rel_tol, std::min(0.03, std::sqrt(opt_.rel_tol)));
+        const double extent = fixed ? max_abs(y_) : 0.0;
+        const double largest = std::max((extent > 0.0) ? extent : size * max_abs(k_[0]), std::numeric_limits<double>::min());
+        const double floor = 1e-5 * largest;
+        const auto scale = [&](size_t i) {
+            const double y = std::abs(y_[i]);
+            return fixed ? std::max({y, std::min(size * std::abs(k_[0][i]), largest), floor}) : tolerance(i, y);
+        };
+        const double goal = fixed ? 1e-14 : std::max(10.0 * kEps / opt_.rel_tol, std::min(0.03, std::sqrt(opt_.rel_tol)));
         const int max_iterations = fixed ? 50 : radau5::kMaxIterations;
         const double mu = radau5::kRealEigenvalue / h;
         const Complex nu = {radau5::kComplexEigenvalue.re / h, radau5::kComplexEigenvalue.im / h};
@@ -1419,13 +1561,11 @@ private:
             }
             real_.solve(r_);
             complex_.solve(c_);
-            double sum = 0.0;
+            double change = 0.0;
             for (size_t i = 0; i < n_; ++i) {
-                const size_t o = order_.order[i];
-                const double q = 1.0 / tolerance(o, std::abs(y_[o]));
-                sum += (r_[i] * r_[i] + c_[i].re * c_[i].re + c_[i].im * c_[i].im) * (q * q);
+                const double moved = nan_max(std::abs(r_[i]), nan_max(std::abs(c_[i].re), std::abs(c_[i].im)));
+                change = nan_max(change, moved / scale(order_.order[i]));
             }
-            const double change = std::sqrt(sum / (3.0 * static_cast<double>(n_)));
             ++iterations;
             if (!std::isfinite(change)) {
                 break;
@@ -1433,7 +1573,7 @@ private:
             const double rate = (iterations > 1 && previous > 0.0) ? change / previous : 0.0;
             // At the rounding level of the iteration the changes stop decreasing; that is convergence, too.
             const bool stalled = rate >= 1.0;
-            if (iterations > 1 && stalled && !(fixed && change < 1e-6)) {
+            if (iterations > 1 && stalled && !(fixed && change < 1e-9)) {
                 break;
             }
             if (iterations > 1 && !fixed &&
@@ -1511,12 +1651,11 @@ private:
     }
 
     [[nodiscard]] double error_norm(std::span<const double> v) const noexcept {
-        double sum = 0.0;
+        double largest = 0.0;
         for (size_t i = 0; i < n_; ++i) {
-            const double q = v[i] / tolerance(i, std::max(std::abs(y_[i]), std::abs(y_new_[i])));
-            sum += q * q;
+            largest = nan_max(largest, std::abs(v[i]) / tolerance(i, std::max(std::abs(y_[i]), std::abs(y_new_[i]))));
         }
-        return std::sqrt(sum / static_cast<double>(n_));
+        return largest;
     }
 
     void publish() noexcept {
@@ -1532,13 +1671,13 @@ private:
         shared_.jacobians.store(counters_.jacobians, relaxed);
         shared_.factorizations.store(counters_.factorizations, relaxed);
         shared_.limited.store(counters_.limited_steps, relaxed);
-        shared_.stiff.store(stiff_, relaxed);
+        shared_.warnings.store(warnings_, relaxed);
     }
 
     struct Shared {
         std::atomic<double> t{0.0}, t_start{0.0}, t_end{0.0}, step{0.0}, limit{0.0};
         std::atomic<uint64_t> steps{0}, rejected{0}, rhs{0}, jacobians{0}, factorizations{0}, limited{0};
-        std::atomic<bool> stiff{false};
+        std::atomic<uint32_t> warnings{0};
     };
 
     std::unique_ptr<Problem> problem_;
@@ -1559,10 +1698,13 @@ private:
     double err_old_ = 0.0;
     double limit_ = std::numeric_limits<double>::infinity();
     double start_scale_ = 0.0;
+    double pace_start_ = 0.0; // time at the last multiple of kPaceSteps steps
+    uint32_t warnings_ = 0;
     uint64_t next_row_ = 0;
     Counters counters_;
     uint64_t stiff_hits_ = 0;
     uint64_t stiff_misses_ = 0;
+    bool watch_time_ = true; // see longest_step
     bool started_ = false;
     bool needs_start_ = true;
     bool first_row_due_ = false;
@@ -1571,7 +1713,6 @@ private:
     bool predictor_ = false;   // z_, y_old_, t_old_ and h_old_ describe the previous step
     bool last_rejected_ = false;
     bool event_stop_ = false;
-    bool stiff_ = false;
     std::vector<double> y_, y_old_, y_new_, stage_, stage6_;
     std::array<std::vector<double>, 7> k_;
     std::vector<double> event_value_; // event functions at the current state

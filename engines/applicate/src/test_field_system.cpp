@@ -560,13 +560,324 @@ void test_step_limit() {
     CHECK_NEAR(t.step_limit(1.0, zero), 0.9 * 3.3 / 800.0, 1e-12);
     CHECK_NEAR(t.step_limit(3.0, std::vector<double>(400, -7.0)), 0.9 * 3.3 / 1614.0, 1e-12);
 
-    // Diffusion with the wrong sign is recognized; so is its absence.
-    TapeList backward;
-    backward.add([](TapeBuilder& b) { return (field(b, U) - 0.5) * field(b, XX); });
-    FieldSystem n(g, backward.views(), {&one, 1});
-    CHECK(n.has_negative_diffusion(0.0, zero));
-    CHECK(!n.has_negative_diffusion(0.0, std::vector<double>(400, 1.0)));
-    CHECK(!h.has_negative_diffusion(0.0, zero) && !w.has_negative_diffusion(0.0, zeros));
+}
+
+struct Outcome {
+    RunState state = RunState::Ready;
+    uint32_t warnings = 0;
+    std::vector<double> y;
+};
+
+/// A run in one dimension with `n` nodes on [origin, origin + length].
+Outcome run_line(const TapeList& f, size_t n, double origin, double length, const std::vector<FieldBoundary>& b,
+                 const std::vector<Function>& start, double t0, double t1, double tol = 1e-6, const TapeList& fluxes = {},
+                 uint64_t steps = 0) {
+    FieldGrid g = cube(1, n, length);
+    g.origin[0] = origin;
+    auto system = std::make_unique<FieldSystem>(g, f.views(), b, std::span<const double>{}, fluxes.views());
+    const auto y0 = sampled(*system, start);
+    Simulation s(std::move(system), y0, t0, t1, precise(tol));
+    Outcome out;
+    out.state = s.run(steps);
+    out.warnings = s.progress().warnings;
+    out.y.assign(s.state().begin(), s.state().end());
+    return out;
+}
+
+FieldBoundary ends(Boundary low, Boundary high) { return {{{low, high}, {low, high}, {low, high}}}; }
+
+void test_growth_rate() {
+    CHECK(growth_rate({0.0, 0.0, 0.0, 0.0}, 2) == 0.0);
+    CHECK_NEAR(growth_rate({-3.0}, 1), -3.0, 1e-13);
+    CHECK_NEAR(growth_rate({0.0, 5.0, -5.0, 0.0}, 2), 0.0, 1e-11);
+    CHECK_NEAR(growth_rate({0.0, 1e6, 1.0, 0.0}, 2), 1e3, 1e-4);
+    CHECK_NEAR(growth_rate({-1.0, 100.0, 0.0, -2.0}, 2), -1.0, 1e-8);
+    // Upper triangle with the eigenvalues -1, 0.5 and 0.25 (4 x 4: one pair 0.25 +- 2i).
+    CHECK_NEAR(growth_rate({-1.0, 3.0, 1.0, 2.0, 0.0, 0.5, 4.0, 1.0, 0.0, 0.0, 0.25, 2.0, 0.0, 0.0, -2.0, 0.25}, 4), 0.5, 1e-9);
+}
+
+/// Equations whose shortest waves grow fastest are recognized, their well-posed relatives are not.
+void test_ill_posed() {
+    const auto look = [](size_t dimension, const TapeList& f, double value = 0.0, double direction = 1.0, double stretch = 1.0) {
+        const std::vector<FieldBoundary> b(f.views().size(), all_sides(Boundary::Periodic));
+        FieldGrid g = cube(dimension, 12, 2.0);
+        g.length[dimension - 1] *= stretch;
+        FieldSystem s(g, f.views(), b);
+        const std::vector<double> y(s.size(), value);
+        uint32_t limit = 0;
+        (void)s.step_limit(0.0, y, direction, limit);
+        const uint32_t closer = s.examine(0.0, y, direction);
+        CHECK(((limit | closer) & ~uint32_t{kIllPosed}) == 0);
+        return (limit | closer) != 0;
+    };
+    const auto one = [](auto f) {
+        TapeList t;
+        t.add(f);
+        return t;
+    };
+    const auto two = [](auto f, auto g) {
+        TapeList t;
+        t.add(f).add(g);
+        return t;
+    };
+    const TapeList heat = one([](TapeBuilder& b) { return field(b, XX) + 30.0 * field(b, U); });
+    CHECK(!look(1, heat) && look(1, heat, 0.0, -1.0)); // backwards in time
+    CHECK(look(1, one([](TapeBuilder& b) { return -field(b, XX) - 1e4 * field(b, U); })));
+    const TapeList sign = one([](TapeBuilder& b) { return (field(b, U) - 0.5) * field(b, XX); });
+    CHECK(look(1, sign, 0.0) && !look(1, sign, 1.0));
+    CHECK(!look(3, one([](TapeBuilder& b) { return field(b, XX) + field(b, YY) + field(b, ZZ) + field(b, X); })));
+    // The mixed derivative outweighs the others along one diagonal.
+    for (const double stretch : {1.0, 3.0}) {
+        CHECK(look(2, one([](TapeBuilder& b) { return field(b, XX) + field(b, YY) + 2.5 * field(b, XY); }), 0.0, 1.0, stretch));
+        CHECK(!look(2, one([](TapeBuilder& b) { return field(b, XX) + field(b, YY) + 1.9 * field(b, XY); }), 0.0, 1.0, stretch));
+    }
+    // Two fields: wave equation with either sign, both directions of time; sine-Gordon; Schroedinger; damping.
+    const auto velocity = [](TapeBuilder& b) { return field(b, U, 1); };
+    const TapeList wave = two(velocity, [](TapeBuilder& b) { return field(b, XX); });
+    CHECK(!look(1, wave) && !look(1, wave, 0.0, -1.0));
+    const TapeList elliptic = two(velocity, [](TapeBuilder& b) { return -field(b, XX); });
+    CHECK(look(1, elliptic) && look(1, elliptic, 0.0, -1.0));
+    CHECK(!look(2, two(velocity, [](TapeBuilder& b) { return field(b, XX) + field(b, YY) + sin(field(b, U)) - field(b, U, 1); })));
+    CHECK(!look(1, two([](TapeBuilder& b) { return -field(b, XX, 1); }, [](TapeBuilder& b) { return field(b, XX, 0); })));
+    CHECK(!look(1, two([](TapeBuilder& b) { return -field(b, X, 1); }, [](TapeBuilder& b) { return -field(b, X, 0); })));
+    CHECK(look(1, two([](TapeBuilder& b) { return -field(b, X, 1); }, [](TapeBuilder& b) { return field(b, X, 0); })));
+    // Reaction and diffusion with a band of growing waves of finite length (Turing) are well-posed.
+    CHECK(!look(1, two([](TapeBuilder& b) { return 0.01 * field(b, XX, 0) + 2.0 * field(b, U, 0) - 3.0 * field(b, U, 1); },
+                       [](TapeBuilder& b) { return field(b, XX, 1) + 3.0 * field(b, U, 0) - 4.0 * field(b, U, 1); })));
+
+    // In a run: the elliptic equation ends far from any solution, with the warning.
+    const Outcome o = run_line(elliptic, 64, 0.0, 1.0, {all_sides(Boundary::Periodic), all_sides(Boundary::Periodic)},
+                               {[](double x, double, double) { return std::sin(2.0 * kPi * x); }, [](double, double, double) { return 0.0; }},
+                               0.0, 0.2);
+    CHECK(o.warnings == kIllPosed);
+}
+
+void test_outflow() {
+    // u_t = -u_x: a pulse leaves through the right end. Afterwards the exact solution is about 0.
+    TapeList advection;
+    advection.add([](TapeBuilder& b) { return -field(b, X); });
+    const auto pulse = [](double at) {
+        return [at](double x, double, double) { return std::exp(-std::pow((x - at) / 0.08, 2)); };
+    };
+    const auto leave = [&](size_t n, Boundary right, double t) {
+        return run_line(advection, n, 0.0, 1.0, {ends(Boundary::Fixed, right)}, {pulse(0.5)}, 0.0, t, 1e-9);
+    };
+    for (const Boundary wrong : {Boundary::ZeroFlux, Boundary::Fixed}) {
+        const Outcome bad = leave(201, wrong, 1.5); // reflected, and not hidden any more
+        CHECK(max_abs(bad.y) > 0.5 && bad.warnings == kBoundary);
+    }
+    std::array<double, 3> rest{};
+    std::array<double, 3> half{};
+    for (size_t level = 0; level < 3; ++level) {
+        const size_t n = (size_t{100} << level) + 1;
+        const Outcome gone = leave(n, Boundary::Outflow, 1.5);
+        CHECK(gone.state == RunState::Finished && gone.warnings == 0);
+        rest[level] = max_abs(gone.y);
+        const Outcome passing = leave(n, Boundary::Outflow, 0.5); // the middle of the pulse is at the end
+        for (size_t i = 0; i < n; ++i) {
+            const double x = static_cast<double>(i) / static_cast<double>(n - 1);
+            half[level] = std::max(half[level], std::abs(passing.y[i] - pulse(1.0)(x, 0, 0)));
+        }
+        CHECK(level > 0 || max_abs(leave(n, Boundary::Outflow, 60.0).y) < 1e-6); // no slow growth
+    }
+    std::cout << "pulse through an outflow end: rest " << rest[0] << ", " << rest[1] << ", " << rest[2] << "; while leaving, errors "
+              << half[0] << ", " << half[1] << ", " << half[2] << ", order " << std::log2(half[1] / half[2]) << "\n";
+    CHECK(rest[0] < 0.02 && rest[2] < 0.15 * rest[0]);
+    CHECK(std::log2(half[1] / half[2]) > 1.8);
+
+    // The same to the left, backwards in time, and with diffusion; and transport in the wrong direction.
+    TapeList left;
+    left.add([](TapeBuilder& b) { return field(b, X); });
+    const Outcome mirrored = run_line(left, 201, 0.0, 1.0, {ends(Boundary::Outflow, Boundary::Fixed)}, {pulse(0.5)}, 0.0, 1.5);
+    CHECK(max_abs(mirrored.y) < 0.02 && mirrored.warnings == 0);
+    const Outcome back = run_line(left, 201, 0.0, 1.0, {ends(Boundary::Fixed, Boundary::Outflow)}, {pulse(0.5)}, 1.5, 0.0);
+    CHECK(max_abs(back.y) < 0.02 && back.warnings == 0);
+    TapeList both;
+    both.add([](TapeBuilder& b) { return 1e-3 * field(b, XX) - field(b, X); });
+    for (const Boundary right : {Boundary::Outflow, Boundary::ZeroFlux}) {
+        const Outcome d = run_line(both, 201, 0.0, 1.0, {ends(Boundary::Fixed, right)}, {pulse(0.5)}, 0.0, 1.5);
+        CHECK(max_abs(d.y) < 0.02 && d.warnings == 0);
+    }
+    CHECK(run_line(left, 101, 0.0, 1.0, {ends(Boundary::Fixed, Boundary::Outflow)}, {pulse(0.5)}, 0.0, 0.1).warnings == kBoundary);
+    // Sound: one of the two waves enters through an end where both fields are open. With one of them fixed, none does.
+    TapeList sound;
+    sound.add([](TapeBuilder& b) { return -field(b, X, 1); });
+    sound.add([](TapeBuilder& b) { return -field(b, X, 0); });
+    const std::vector<Function> hit = {pulse(0.5), [](double, double, double) { return 0.0; }};
+    CHECK(run_line(sound, 101, 0.0, 1.0, {all_sides(Boundary::Outflow), all_sides(Boundary::Outflow)}, hit, 0.0, 0.1).warnings ==
+          kBoundary);
+    const Outcome open = run_line(sound, 101, 0.0, 1.0, {all_sides(Boundary::Fixed), all_sides(Boundary::Outflow)}, hit, 0.0, 50.0);
+    CHECK(open.warnings == 0 && max_abs(open.y) < 1.5);
+}
+
+/// u_t = (u^4)_xx spreads into empty space with a sharp front (Barenblatt). Its solution with exponent 4:
+double barenblatt(double x, double t) {
+    const double a = 1.0 / 5.0;
+    const double v = 1.0 - a * 3.0 / 8.0 * x * x * std::pow(t, -2.0 * a);
+    return (v > 0.0) ? std::pow(t, -a) * std::cbrt(v) : 0.0;
+}
+
+void test_flux_form() {
+    TapeList none;
+    none.add([](TapeBuilder& b) { return b.constant(0.0); });
+    TapeList porous;
+    porous.add([](TapeBuilder& b) { return 4.0 * (sq(field(b, U)) * field(b, U) * field(b, X)); });
+    TapeList expanded;
+    expanded.add([](TapeBuilder& b) {
+        return 4.0 * (sq(field(b, U)) * field(b, U) * field(b, XX)) + 12.0 * (sq(field(b, U)) * sq(field(b, X)));
+    });
+    const auto start = [](double x, double, double) { return barenblatt(x, 1.0); };
+    std::array<double, 2> errors{};
+    for (size_t level = 0; level < 2; ++level) {
+        const size_t n = (size_t{100} << level) + 1;
+        const Outcome o = run_line(none, n, -20.0, 40.0, {all_sides(Boundary::Fixed)}, {start}, 1.0, 200.0, 1e-6, porous);
+        CHECK(o.state == RunState::Finished && o.warnings == 0);
+        double before = 0.0;
+        double after = 0.0;
+        for (size_t i = 0; i < n; ++i) { // mean error, because the slope at the front is infinite
+            const double x = -20.0 + 40.0 * static_cast<double>(i) / static_cast<double>(n - 1);
+            errors[level] += std::abs(o.y[i] - barenblatt(x, 200.0)) / static_cast<double>(n);
+            before += barenblatt(x, 1.0);
+            after += o.y[i];
+        }
+        CHECK_NEAR(after / before, 1.0, 1e-9);
+    }
+    std::cout << "u_t = (u^4)_xx with a flux: mean errors " << errors[0] << ", " << errors[1] << "\n";
+    CHECK(errors[1] < 2e-3 && errors[1] < 0.65 * errors[0]);
+    // Written out, the front stands still. The result is still wrong, but there is a warning.
+    const Outcome wrong = run_line(expanded, 101, -20.0, 40.0, {all_sides(Boundary::Fixed)}, {start}, 1.0, 200.0);
+    CHECK(wrong.warnings == kDegenerate);
+    CHECK(wrong.y[70] < 1e-3 && barenblatt(8.0, 200.0) > 0.2);
+
+    // With constant coefficients the flux gives the same differences as the second derivative, at all kinds of ends.
+    TapeList heat, slope;
+    heat.add([](TapeBuilder& b) { return field(b, XX); });
+    slope.add([](TapeBuilder& b) { return field(b, X); });
+    const auto wavy = [](double x, double, double) { return std::cos(3.0 * x) + 0.3 * x; };
+    for (const Boundary b : {Boundary::Periodic, Boundary::Fixed, Boundary::ZeroFlux, Boundary::Outflow}) {
+        const FieldBoundary sides = all_sides(b);
+        FieldSystem plain(cube(1, 21, 1.0), heat.views(), {&sides, 1});
+        FieldSystem flux(cube(1, 21, 1.0), none.views(), {&sides, 1}, {}, slope.views());
+        const auto y = sampled(plain, {wavy});
+        std::vector<double> p(21), q(21);
+        plain.rhs(0.0, y, p);
+        flux.rhs(0.0, y, q);
+        CHECK(largest_difference(p, q) < 1e-10);
+        CHECK_NEAR(plain.step_limit(0.0, y), flux.step_limit(0.0, y), 1e-15);
+        CHECK(plain.fingerprint() != flux.fingerprint());
+    }
+
+    // Three dimensions, two fields, anisotropic and cross fluxes with coefficients that depend on place and field:
+    // the sum over the nodes does not change, and the differences converge to the exact divergence with order 2.
+    const auto u = [](double x, double y, double z) { return std::sin(x + 0.3) * std::cos(y) + 0.5 * std::sin(z - x); };
+    const auto v = [](double x, double y, double z) { return std::cos(x - y + 2.0 * z); };
+    TapeList zero2, g3;
+    zero2.add([](TapeBuilder& b) { return b.constant(0.0); }).add([](TapeBuilder& b) { return b.constant(0.0); });
+    g3.add([](TapeBuilder& b) { return field(b, U, 1) * field(b, X) + (sin(b.input(1)) + 2.0) * field(b, Y); })
+        .add([](TapeBuilder& b) { return field(b, Z) + sq(field(b, U)); })
+        .add([](TapeBuilder& b) { return field(b, X, 1); })
+        .add([](TapeBuilder& b) { return field(b, U) * field(b, U, 1); })
+        .add([](TapeBuilder& b) { return field(b, Y, 1); })
+        .add([](TapeBuilder& b) { return field(b, Z, 1) + 0.0 * b.input(0); });
+    const Function exact_u = [&](double x, double y, double z) {
+        const double ux = std::cos(x + 0.3) * std::cos(y) - 0.5 * std::cos(z - x);
+        const double uxx = -std::sin(x + 0.3) * std::cos(y) - 0.5 * std::sin(z - x);
+        const double uy = -std::sin(x + 0.3) * std::sin(y);
+        const double uxy = -std::cos(x + 0.3) * std::sin(y);
+        const double uyz = 0.0;
+        const double w = x - y + 2.0 * z;
+        return -std::sin(w) * ux + v(x, y, z) * uxx + std::cos(x) * uy + (std::sin(x) + 2.0) * uxy + uyz + 2.0 * u(x, y, z) * uy -
+               2.0 * std::cos(w);
+    };
+    const Function exact_v = [&](double x, double y, double z) {
+        const double ux = std::cos(x + 0.3) * std::cos(y) - 0.5 * std::cos(z - x);
+        const double w = x - y + 2.0 * z;
+        return ux * std::cos(w) - u(x, y, z) * std::sin(w) - 5.0 * std::cos(w);
+    };
+    std::array<double, 2> error{};
+    for (size_t level = 0; level < 2; ++level) {
+        FieldGrid g = cube(3, size_t{16} << level, 2.0 * kPi);
+        g.nodes[1] = size_t{19} << level;
+        g.nodes[2] = size_t{22} << level;
+        const std::vector<FieldBoundary> b(2, all_sides(Boundary::Periodic));
+        FieldSystem s(g, zero2.views(), b, {}, g3.views());
+        std::vector<double> out(s.size());
+        s.rhs(0.0, sampled(s, {u, v}), out);
+        error[level] = largest_difference(out, sampled(s, {exact_u, exact_v}));
+        double sum = 0.0;
+        for (const double x : out) {
+            sum += x;
+        }
+        CHECK(std::abs(sum) < 1e-9);
+        CHECK(s.depends_on_time());
+    }
+    std::cout << "divergence of six fluxes in 3D: errors " << error[0] << ", " << error[1] << ", order " << std::log2(error[0] / error[1])
+              << "\n";
+    CHECK(std::log2(error[0] / error[1]) > 1.8);
+
+    // Closed ends: transport towards a wall with diffusion keeps the total, with half weight at the ends.
+    TapeList settling;
+    settling.add([](TapeBuilder& b) { return 0.1 * field(b, X) + field(b, U); });
+    const Outcome o = run_line(none, 41, 0.0, 1.0, {all_sides(Boundary::ZeroFlux)}, {[](double, double, double) { return 1.0; }}, 0.0,
+                               5.0, 1e-9, settling);
+    double total = -0.5 * (o.y.front() + o.y.back());
+    for (const double x : o.y) {
+        total += x;
+    }
+    CHECK_NEAR(total / 40.0, 1.0, 1e-9);
+    // Equilibrium: no flux anywhere, 0.1 (b - a) / h + (a + b) / 2 = 0 between neighbours a and b with h = 1 / 40.
+    CHECK_NEAR(std::log(o.y.front() / o.y.back()), 40.0 * std::log(1.125 / 0.875), 1e-4);
+    CHECK(o.warnings == 0);
+
+    // Random waves on a grid with random constant fluxes: the step limit keeps noise from growing.
+    std::mt19937_64 rng(11);
+    std::uniform_real_distribution<double> uniform(-1.0, 1.0);
+    for (int trial = 0; trial < 20; ++trial) {
+        const double c = 30.0 * uniform(rng);
+        const double d = std::abs(uniform(rng));
+        const double e = 0.9 * d * uniform(rng);
+        TapeList pair;
+        pair.add([&](TapeBuilder& b) { return d * field(b, X) + e * field(b, Y) + c * field(b, U); });
+        pair.add([&](TapeBuilder& b) { return d * field(b, Y) + e * field(b, X); });
+        const FieldBoundary around = all_sides(Boundary::Periodic);
+        auto system = std::make_unique<FieldSystem>(cube(2, 10, 1.0), none.views(), std::span(&around, 1), std::span<const double>{},
+                                                    pair.views());
+        std::vector<double> y(100);
+        for (double& x : y) {
+            x = uniform(rng);
+        }
+        SimulationOptions fixed;
+        fixed.output = OutputMode::None;
+        fixed.fixed_step = system->step_limit(0.0, y);
+        Simulation s(std::move(system), y, 0.0, 2000.0 * fixed.fixed_step, fixed);
+        CHECK(s.run() == RunState::Finished && max_abs(s.state()) < 3.0);
+    }
+}
+
+void test_warnings_of_fields() {
+    // A stiff reaction: the implicit method is not available for fields, so the advice to use it is not given.
+    TapeList reaction;
+    reaction.add([](TapeBuilder& b) {
+        const Expr u = field(b, U);
+        return 0.01 * field(b, XX) - 1e4 * (u * (u - 1.0) * (u - 0.3));
+    });
+    const auto wavy = [](double x, double, double) { return 0.5 + 0.5 * std::sin(20.0 * x); };
+    const Outcome r = run_line(reaction, 101, 0.0, 1.0, {all_sides(Boundary::ZeroFlux)}, {wavy}, 0.0, 0.1);
+    CHECK(r.state == RunState::Finished && r.warnings == 0);
+
+    // Diffusion that vanishes in places by definition, or that is the same everywhere, is no cause for a warning.
+    TapeList given;
+    given.add([](TapeBuilder& b) { return max(b.input(1) - 0.5, b.constant(0.0)) * field(b, XX) + sq(field(b, U)); });
+    CHECK(run_line(given, 101, 0.0, 1.0, {all_sides(Boundary::Fixed)}, {wavy}, 0.0, 0.01).warnings == 0);
+    TapeList uniform;
+    uniform.add([](TapeBuilder& b) { return (sq(field(b, U)) + 0.1) * field(b, XX); });
+    CHECK(run_line(uniform, 101, 0.0, 1.0, {all_sides(Boundary::Fixed)}, {wavy}, 0.0, 0.01).warnings == 0);
+
+    // Transport that sets in only after the start: the coefficients are looked at in every step.
+    TapeList late;
+    late.add([](TapeBuilder& b) { return -(max(b.input(0) - 0.5, b.constant(0.0)) * field(b, X)); });
+    CHECK(run_line(late, 101, 0.0, 1.0, {all_sides(Boundary::ZeroFlux)}, {wavy}, 0.0, 0.4).warnings == 0);
+    CHECK(run_line(late, 101, 0.0, 1.0, {all_sides(Boundary::ZeroFlux)}, {wavy}, 0.0, 0.6).warnings == kBoundary);
 }
 
 void test_blow_up() {
@@ -678,6 +989,14 @@ void test_malformed() {
     half[0][1] = Boundary::Fixed;
     CHECK(refuses(good, f, {half}));
     CHECK(refuses(good, f, {all_sides(static_cast<Boundary>(7))}));
+    const auto flux_refused = [&](const TapeList& fluxes, size_t dimension) {
+        return throws<Bad>([&] { FieldSystem bad(cube(dimension, 8, 1.0), f.views(), {&periodic, 1}, {}, fluxes.views()); });
+    };
+    TapeList slope;
+    slope.add([](TapeBuilder& b) { return field(b, X); });
+    CHECK(!flux_refused(slope, 1));
+    CHECK(flux_refused(slope, 2)); // one per axis is needed
+    CHECK(flux_refused(f, 1));     // second derivative
     TapeList two;
     two.add([](TapeBuilder& b) { return field(b, XX, 1); });
     two.add([](TapeBuilder& b) { return field(b, U, 0); });
@@ -716,6 +1035,11 @@ int main() {
     test_convergence();
     test_against_special_solvers();
     test_step_limit();
+    test_growth_rate();
+    test_ill_posed();
+    test_outflow();
+    test_flux_form();
+    test_warnings_of_fields();
     test_blow_up();
     test_continuation();
     test_malformed();

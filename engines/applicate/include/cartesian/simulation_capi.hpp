@@ -7,8 +7,8 @@
 ///
 /// All arrays and tapes of a definition are copied; they may be released after the call. No function throws. Every
 /// function accepts null pointers and then returns CARTESIAN_INVALID_ARGUMENT, NaN or 0. Functions returning
-/// int32_t return a CartesianStatus. A simulation may be used by one thread at a time; only
-/// `cartesian_sim_cancel` and `cartesian_sim_progress` may be called while another thread is in `cartesian_sim_run`.
+/// int32_t return a CartesianStatus. A simulation may be used by one thread at a time; only `cartesian_sim_cancel`,
+/// `cartesian_sim_progress` and `cartesian_sim_warnings` may be called while another thread is in `cartesian_sim_run`.
 extern "C" {
 
 struct CartesianSim; // opaque
@@ -40,14 +40,19 @@ enum CartesianOutputMode : int32_t {
 
 enum CartesianBoundary : int32_t {
     CARTESIAN_BOUNDARY_PERIODIC = 0,
-    CARTESIAN_BOUNDARY_FIXED = 1,    // keeps the initial value
-    CARTESIAN_BOUNDARY_ZERO_FLUX = 2 // zero derivative across the boundary
+    CARTESIAN_BOUNDARY_FIXED = 1,     // keeps the initial value
+    CARTESIAN_BOUNDARY_ZERO_FLUX = 2, // zero derivative across the boundary; with fluxes, zero flux through it
+    CARTESIAN_BOUNDARY_OUTFLOW = 3    // for transport that leaves the grid
 };
 
-/// Bits of `cartesian_sim_warnings`.
+/// Bits of `cartesian_sim_warnings`. A run without warnings can still be wrong. All but the last stay set.
 enum CartesianSimWarning : uint32_t {
-    CARTESIAN_WARNING_STIFF = 1,             // stability sets the step of the explicit method: use the implicit one
-    CARTESIAN_WARNING_NEGATIVE_DIFFUSION = 2 // ill-posed at the start: results depend on the grid
+    CARTESIAN_WARNING_STIFF = 1,       // system of equations: the implicit method will need fewer steps
+    CARTESIAN_WARNING_ILL_POSED = 2,   // field: the shortest waves grow fastest, so the result depends on the grid
+    CARTESIAN_WARNING_BOUNDARY = 4,    // field: transport is reflected at an end or enters through an outflow end
+    CARTESIAN_WARNING_DEGENERATE = 8,  // field: diffusion vanishes where the solution does; use a flux
+    CARTESIAN_WARNING_FIXED_STEP = 16, // the fixed step is too long: unstable or very inaccurate
+    CARTESIAN_WARNING_SLOW = 32        // more than ten million further steps at the present pace
 };
 
 struct CartesianSimOptions {
@@ -58,7 +63,7 @@ struct CartesianSimOptions {
     const double* abs_tol_each; // one value per unknown, or null
     double output_interval;
     double first_step;     // 0: automatic
-    double max_step;       // 0: none
+    double max_step;       // 0: a thousandth of the run if the equations contain t or there are events, otherwise none
     double fixed_step;     // 0: adaptive
     double growth_limit;   // 0: none
     uint64_t buffer_bytes; // run pauses when unread output exceeds this
@@ -66,7 +71,7 @@ struct CartesianSimOptions {
     uint32_t reserved; // 0
 };
 
-/// direction: +1 upward, -1 downward, 0 both. stop: 0 record only, 1 end the run at the crossing.
+/// direction along the run: +1 upward, -1 downward, 0 both. stop: 0 record only, 1 end the run at the crossing.
 struct CartesianEventRule {
     int32_t direction;
     int32_t stop;
@@ -86,10 +91,11 @@ struct CartesianOdeDefinition {
     double t_end;
 };
 
-/// u_t = F for one or several fields. Inputs of every tape: t, x, y, z; for every field u, u_x, u_y, u_z, u_xx, u_yy,
-/// u_zz, u_xy, u_xz, u_yz; then the parameters. The unknowns are ordered field by field with x fastest.
+/// u_t = F + G1_x + G2_y + G3_z for one or several fields, with optional fluxes G. Inputs of every tape: t, x, y, z; for every field u, u_x, u_y, u_z, u_xx, u_yy,
+/// u_zz, u_xy, u_xz, u_yz; then the parameters. A flux must not read second derivatives. The unknowns are ordered field by field with x fastest.
 struct CartesianFieldDefinition {
     const CartesianTapeView* equations;
+    const CartesianTapeView* fluxes; // null, or for every field one per axis: num_fields * dimension
     size_t num_fields;
     const int32_t* boundaries; // six CartesianBoundary per field: x low, x high, y low, y high, z low, z high
     const double* parameters;
@@ -115,7 +121,9 @@ struct CartesianSimError {
 
 struct CartesianSimEstimate {
     uint64_t unknowns;
-    double memory_bytes;         // without the output buffer
+    double memory_bytes;         // equations and method
+    double output_bytes;         // in addition, at most, for unread rows
+    double saved_bytes;          // a saved state without unread rows and events
     double row_bytes;            // one output row
     double evaluations_per_step; // of the right-hand side
     double instructions_per_evaluation;
@@ -149,8 +157,9 @@ int32_t cartesian_field_create(
     const CartesianFieldDefinition* definition, const CartesianSimOptions* options, CartesianSim** out, CartesianSimError* error);
 void cartesian_sim_destroy(CartesianSim* sim);
 
-/// Estimate for a field equation without creating it; initial values are not read.
-int32_t cartesian_field_estimate(const CartesianFieldDefinition* definition, CartesianSimEstimate* out, CartesianSimError* error);
+/// Estimate for a field equation without creating it; initial values and `abs_tol_each` are not read.
+int32_t cartesian_field_estimate(const CartesianFieldDefinition* definition, const CartesianSimOptions* options,
+                                 CartesianSimEstimate* out, CartesianSimError* error);
 int32_t cartesian_sim_estimate(const CartesianSim* sim, CartesianSimEstimate* out);
 
 /// Advance by at most `max_steps` steps (0: no limit) and write the CartesianRunState. The result does not depend on
@@ -180,7 +189,7 @@ int32_t cartesian_sim_set_state(CartesianSim* sim, double t, const double* value
 int32_t cartesian_sim_set_parameters(CartesianSim* sim, const double* values, size_t count);
 
 /// Write the state of the run into `out` and its length into `size`. With `out` null only the length is written; if
-/// `capacity` is too small the call fails. A simulation created with the same equations and options continues from
+/// `capacity` is too small the call fails. Neither needs further memory. A simulation created with the same equations and options continues from
 /// `load` with identical results on the same build of the program.
 int32_t cartesian_sim_save(const CartesianSim* sim, uint8_t* out, size_t capacity, size_t* size);
 int32_t cartesian_sim_load(CartesianSim* sim, const uint8_t* data, size_t size);
