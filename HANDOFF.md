@@ -24,7 +24,7 @@ State of 28 December 2026, for whoever continues the work. Details are in [ROADM
 | Studio and archive | page connected to the server, every result labelled with the engine that computed it, reproducible archive | `python3 studio/server.py --self-test --require-rust-eval` |
 | Publication | ledger, provenance, comparison of regenerated values | `python3 scripts/check_claims.py --strict-text` |
 
-The application is in `app/` ([README](app/README.md), [plan](docs/APPLICATION_PLAN.md)). Its Graph view (phase 3 of the plan) replaced the first plain page. Checks: `cargo test --locked`, `npm run check`, `npm run build:web`, `npm test` and `npm run test:browser` in that folder. The web version and the deb package for Linux were built and started. The builds for the other systems are made by the workflow `app.yml`. The first trial ran on a Windows laptop and an Android phone; the Graph view has not been on a device other than the Linux machine of its tests.
+The application is in `app/` ([README](app/README.md), [plan](docs/APPLICATION_PLAN.md)). Its Graph view (phase 3 of the plan) replaced the first plain page. Checks: `cargo test --locked`, `npm run check`, `npm run build:web`, `npm test` and `npm run test:browser` in that folder. The web version and the deb package for Linux were built and started. The builds for the other systems are made by the workflow `app.yml`. The first trial and the Graph view ran on a Windows laptop and an Android phone ([research log, entries 044 and 047](docs/RESEARCH_LOG.md)); the corrections after the second test have not been on a device yet.
 
 ## 3. Next steps, in this order
 

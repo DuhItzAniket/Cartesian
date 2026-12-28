@@ -496,6 +496,26 @@ Marked numbers in the new entries come from the ledger `benchmarks/claims.json`.
 - **Moving the picture:** The finished picture is moved and the new one is made less often. In Chromium at 390 by 844 with the processor slowed down four times, on a shared machine, 3 to 17 of about 300 pictures came later than 25 ms with two curves, against 78 and 87 before. This is no measurement on a phone.
 - **What the former tests had missed:** They filled fields without a tap or a click, looked at the page only at rest, and compared pixels only for curves of equal depth. In the figure as SVG a finer curve covered half of the cells of a coarser one.
 
+### Entry 047: Second test on real devices, Graph view
+- **Date:** 2026-12-28
+- **Question:** Does the Graph view hold on the laptop and the phone of entry 044, and what do they show that the tests on Linux did not?
+- **Status:** The plots are equal on both devices. Four faults and five smaller ones were found. They are corrected and tested on Linux, x86-64, in Chromium 159; the corrections have not been on a device, and the parts for Android were not built where they were written. The gate of phase 3 is open.
+- **Test**, workflow run 52321169033, commit `49aae17`, reported from the laptop of the maintainer:
+  - Laptop Lenovo 83DG, Windows 11, WebView2 159: 34 of 34 plots equal; `sin(x*y) = 0` at depth 8: 3.4 ms (median of 15).
+  - Phone Motorola moto g35 5G, Android 15, WebView 159.0.8154.107: 34 of 34 plots equal; the same plot 10.8 ms.
+  - Late pictures on the phone: 19 of 1042 (1.8 %) and 11 of 1049 (1.0 %) while dragging for 10 s; 33 of 226 (14.6 %) while moving the two sliders. The first version had 57 of 393 (14.5 %) while dragging, but it was measured with several short swipes, so the comparison is not exact. Windows was not measured.
+  - Pinching and turning worked. Both were simulated through adb and not done by hand.
+- **Faults, their causes and what holds now:**
+  - *Back on the phone left the application while a menu was open, and Undo was empty afterwards.* Nobody listened to Back. Undo was lost because Android 13 and later move an application into the background only if the home screen has started it; in every other case Back ends it (read in the source of Android 14 and 15, `ActivityClientController.onBackPressed`). Now Back closes what was opened last, and with nothing open the application goes into the background without being ended. The last 50 steps for Undo are also kept on the device whenever the page is hidden, so that they survive the end of the process.
+  - *Clock and symbols white on white, with a light application on a dark phone.* The generated activity chooses them after the system. Now the page says whether it is dark. By the source of the parts used, iOS had the same fault, and on Windows only the title bar differed from the page; it can be read in both cases, because the system draws all of it.
+  - *`y = ln x` as second equation without hatching and tint, while the button for the tiles was on.* The tiles belonged to the first equation, which was hidden. Now they belong to the selected equation if it is shown, otherwise to a shown one, unless the user has chosen one.
+  - *Status line cut off at the default size of the window.* Now parts of it give way in a fixed order.
+  - *Numbers of the axes* could move up to 60 units away from their tick, and in the preview of a figure the same distances were larger in relation to the picture. Now a number stands at its tick or is left out.
+  - *Export window* with two scrollbars, a dialog for every file and the wrong proposed name; a tooltip over the menu of the project; *New project* over unsaved work without a word. All corrected; Undo now also restores the file to which a project belongs.
+- **Moving a slider:** In Chromium at 390 by 844 with the processor slowed down four times, the page worked longer than 16 ms on 172 and 175 of 231 and 234 new curves: each was drawn as a whole within one refresh of the screen. Pictures that take long are now made in parts of about 5 ms, and the former picture stays until the new one is complete: 25 and 30 of 222 and 218. Late refreshes went from 39 and 52 of about 840 to 21 and 19 of about 790 on a machine that was shared with other work. This is no measurement on a phone.
+- **Relatives of these faults, looked for afterwards:** the keyboard of the system left no room for the open line on a phone; on Android the page would lie below the bars of the system with a web view before version 136, and the keyboard would cover it before version 139 (from the documentation of the web view, not seen); now the activity gives the page the free part of the window itself; the export window had two scrollbars again on a phone on its side; the line below the plot was too full on tablets of 900 pixels.
+- **What the former tests had missed:** They had no Back button, no colours of the system beside those of the page, no keyboard that takes room, four sizes of windows, and equations that were always shown.
+
 ---
 
 ## 2. Lean theorems in v0.7.0

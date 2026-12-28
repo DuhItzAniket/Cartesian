@@ -2,6 +2,8 @@
 //
 //   node tests/browser.mjs [folder for pictures] [part of the name of a test]
 //
+// Several parts are separated by |, and `single` stands for the tests that need one size only.
+//
 // Every flow runs at four sizes in light and dark. CHROMIUM_PATH selects another Chromium than the one of
 // Playwright. Pictures are taken only if a folder is given.
 import assert from "node:assert/strict";
@@ -1813,7 +1815,8 @@ async function finish(t) {
 let failed = 0;
 let done = 0;
 async function run(name, step) {
-  if (!name.includes(only)) return;
+  const sized = /, (light|dark): /.test(name);
+  if (!only.split("|").some((part) => (part === "single" ? !sized : name.includes(part)))) return;
   const start = Date.now();
   try {
     await step();

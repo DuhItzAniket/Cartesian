@@ -191,11 +191,12 @@
     let part = job.parts.next();
     while (!part.done && performance.now() - start < SHARE) part = job.parts.next();
     job.took += performance.now() - start;
-    if (!part.done || wanted !== job.from) frameRequest ||= requestAnimationFrame(paint);
+    // A newer picture may be wanted by now.
+    drawing = !part.done || wanted !== job.from;
+    if (drawing) frameRequest ||= requestAnimationFrame(paint);
     if (!part.done) return;
     made = { scene: job.scene, at: now, took: job.took };
     open = null;
-    drawing = false;
     finish(job.scene, part.value.free, false);
   }
 

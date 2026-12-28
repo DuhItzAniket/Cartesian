@@ -4,7 +4,7 @@ The Graph view: up to six equations in x and y, typed as people write them and d
 
 Version `0.8.0-trial.1` is a test version. The plan is in [docs/APPLICATION_PLAN.md](../docs/APPLICATION_PLAN.md); the Graph view is its phase 3. Finding formulas, import of data, pages with explanations, checked simplification and a server do not exist yet and are not shown.
 
-**What was tested so far:** this version as web version in Chromium and as a Linux package under a virtual display, on Ubuntu 24.04, x86-64. The first trial, with a plain page in place of the Graph view, was installed on a laptop with Windows 11 and a phone with Android 15 on 28 December 2026 ([research log, entry 044](../docs/RESEARCH_LOG.md)). The Graph view has not been on a phone yet. The builds for all systems are described in [`.github/workflows/app.yml`](../.github/workflows/app.yml).
+**What was tested so far:** this version as web version in Chromium on Ubuntu 24.04, x86-64. An earlier state of the Graph view was installed on a laptop with Windows 11 and a phone with Android 15 on 28 December 2026 ([research log, entry 047](../docs/RESEARCH_LOG.md)). The corrections after that test have not been on a device yet; those for Android are checked by the emulator of the workflow. The builds for all systems are described in [`.github/workflows/app.yml`](../.github/workflows/app.yml).
 
 ## Get a finished build
 
@@ -50,6 +50,7 @@ chmod +x Cartesian_Trial_0.8.0-trial.1_amd64.AppImage           # other systems
 1. Remove an older trial first. Every run uses a new key, and Android accepts an update only with the same key.
 2. With a cable: switch on "USB debugging" in the developer options of the phone, connect it, and run `adb install cartesian-trial-android-debug-key.apk`. Without a cable: copy the file to the phone, open it, and allow the installation from this source.
 3. The application asks for no permission, not even for the network.
+4. Back closes what was opened last: a menu, a dialog, the keys, a tool. With nothing open it puts the application into the background, where the work stays with all steps for Undo.
 
 ### iOS
 
@@ -70,23 +71,23 @@ A phone in the same network opens `http://ADDRESS-OF-THE-COMPUTER:8000`. The pag
 - **Formulas.** Type `y = 2x sin 3x`, `x^2 + y^2 = 4`, `y = x²/2` or LaTeX such as `y = \frac{x}{2}`. "Read as" shows how the formula was understood, with every multiplication. If a formula can mean two things, a note says which one was taken. If it cannot be read, the place is marked, the reason is given, and up to two complete equations are offered. The rules are in [METHODS, section 1.1](../docs/METHODS.md#11-reading-formulas-as-people-write-them).
 - **Letters** other than x and y become sliders. A press on the letter opens the range.
 - **Six equations** with number and colour. The menu of an equation hides, duplicates, moves and deletes it, or copies it as LaTeX.
-- **Tiles.** The tinted tiles contain no point of one chosen equation. + and − give the sign of left minus right side. A click on a tile shows its bounds and the range of the function on it. Hatched tiles are those on which the formula has no value, such as the left half of `y = ln x`.
+- **Tiles.** The tinted tiles contain no point of one equation: the selected one, or another one that is shown if the selected one is hidden. On large screens another choice can be made above the plot. Its number stands there, and on phones in the button and in the line below the plot. + and − give the sign of left minus right side. A click on a tile shows its bounds and the range of the function on it. Hatched tiles are those on which the formula has no value, such as the left half of `y = ln x`.
 - **Poles.** Undecided cells in which the formula may have no value, for example at the poles of `y = tan x`, are drawn as thin lines, and their number is stated.
 - **Tools.** Select, move, zoom to a rectangle, trace a curve; zoom in and out, show the whole curve. The wheel, two fingers and the arrow keys work as well.
 - **Depth.** By itself the plotter goes so deep that a cell is narrower than a pixel of the screen, one step less while something moves; a slow equation gets a quick coarse picture first. A fixed depth from 4 to 12 can be chosen.
-- **Undo** for every change, also of the view and after deleting.
+- **Undo** for every change, also of the view, after deleting, and after another project has taken the place of one with unsaved changes; a message says so then, and the former project comes back with its file.
 - **Settings.** Light, dark or as the system; palettes for high contrast, colour blindness and grey print; own colours with a check of their contrast; size of the text, density, width of the curves, logo in ink black or light.
-- **Files.** Projects as text ([format](../docs/PROJECT_FORMAT.md)), figures as SVG and PNG with a width in millimetres, undecided cells as CSV, equations as LaTeX. The browser saves by download, the application through the dialog of the system.
+- **Files.** Projects as text ([format](../docs/PROJECT_FORMAT.md)), figures as SVG and PNG with a width in millimetres, undecided cells as CSV, equations as LaTeX. The browser saves by download, the application through the dialog of the system. On computers a figure, its caption, a copy of the project, the table and LaTeX need one dialog: the further files get the name of the figure and lie beside it, and one question asks about files that are already there. On phones the system gives an application access to single files only, so every file has a dialog of its own.
 - **Keyboard.** Ctrl K (on Apple systems ⌘ K) lists all commands, F1 opens the help.
 
-The page keeps settings, the present project and copies of the last eight projects on the device, nowhere else.
+The page keeps settings, the present project with its last 50 steps for Undo, and copies of the last eight projects on the device, nowhere else.
 
 ## What to try
 
 1. Replace the equation of the first page by your own.
 2. Open the example "Two curves, two sliders", move the sliders, click a tile, trace the curve.
 3. Open Settings, "Device check", and start the check. It compares 34 plots with the stored ones and measures `sin(x*y) = 0` at depth 8. Please note the text for the report, together with the model of the device. The limit in the plan is about 100 ms on the phone.
-4. On the phone: rotate it, type with the formula keys and with the letters ("abc"), switch between light and dark.
+4. On the phone: rotate it, type with the formula keys and with the letters ("abc"), switch between light and dark, press Back with a menu open and with nothing open, and come back.
 5. Save a project and open it again; export a figure.
 
 ## Build it yourself
@@ -117,7 +118,8 @@ cargo test --locked                  # limits, packing, stored plots with native
 npm run check                        # types and accessibility rules
 npm run build:web && npm test        # both engine implementations, drawing, native code against WebAssembly
 npm run test:browser                 # in Chromium, also the page of the application with stand-ins for its commands: npx playwright install chromium, or CHROMIUM_PATH=…
-npm run test:browser -- FOLDER keyboard   # with pictures, only tests with "keyboard" in the name
+npm run test:browser -- FOLDER keyboard   # with pictures, only tests with "keyboard" in the name; "a|b" for several, "single" for those of one size
+node scripts/android-check.mjs io.github.duhitzaniket.cartesian.trial FOLDER   # installed application on a connected phone or emulator: Back, work in memory, clock and symbols
 cargo run --release -p cartesian-bridge --bin check-plots   # stored plots on this system, with times
 ```
 
@@ -125,7 +127,9 @@ The browser tests run every flow at 1440 × 900, 1024 × 768, 390 × 844 and 360
 
 `testdata/plots.txt` holds 34 plots with the number of cells and a fingerprint of all cells. Native code and WebAssembly must reproduce them on every system. 17 of them use only operations that IEEE 754 fixes. The others use sin, cos, exp, ln or general powers from the library of the system, so equality there is an observation. It is not a proof that the libraries agree: moving the results of these functions by one unit in the last place changed none of the 32 plots that the set had then.
 
-One browser test drags the plot with the processor slowed down four times and prints how many pictures came late. The number depends on the machine; the test fails only if more than a third is late.
+Two browser tests drag the plot and move a slider with the processor slowed down four times and print how many pictures came late. The numbers depend on the machine; the tests fail if more than a third is late, or if more than a third of the new curves hold up the screen for longer than 16 ms.
+
+What only a device shows is checked by `scripts/android-check.mjs` in the emulator of the workflow. It changes settings of the device: animations off, no turning by itself, light system. Its answers are played in `tests/android-check.test.ts`, and the changes to the generated Android project are tested in `tests/android.test.ts`.
 
 ## How it is built
 
@@ -133,7 +137,9 @@ One browser test drags the plot with the processor slowed down four times and pr
 |---|---|
 | `bridge/` | Rust, no external crates: unpacks a request, checks it, calls reader and plotter, packs the answer; proposals for equations that cannot be read; the sign test of the first page; the stored plots |
 | `wasm/` | the bridge as a WebAssembly module without imports |
-| `src-tauri/` | the application: a window, the engine behind two commands (`engine.rs`), files behind the dialogs of the system (`files.rs`) |
+| `src-tauri/` | the application: a window, the engine behind two commands (`engine.rs`), files behind the dialogs of the system (`files.rs`), title bar and symbols of the system (`look.rs`) |
+| `android/` | the activity of the Android application. `scripts/android-prepare.mjs` puts it into the generated project and changes the manifest |
+| `src/system/`, `src/back.svelte.ts` | what a window of the system needs from the page; what is open and closed by Back |
 | `src/engine/` | the interface `Engine` and its implementations for WebAssembly and native code; a server can be a third one |
 | `src/session.svelte.ts` | the state: project, undo, readings, results, files |
 | `src/project/`, `src/files/` | project, history, file formats, saving and opening |
@@ -145,12 +151,15 @@ One browser test drags the plot with the processor slowed down four times and pr
 - **Results.** Every result carries the kind of evidence (Enclosed, Measured or Preview), method, settings, version of the engine, place and time. Plots are "Enclosed". The sign test of the first page is a "Preview" and is labelled "Sign test only". No JavaScript computes a curve.
 - **Domain.** The engine excludes a tile if the formula is defined at no point of it; this is a sound statement and part of "Enclosed". It also says for every undecided cell whether the formula is certainly defined on all of it ([METHODS, section 4](../docs/METHODS.md)).
 - **The drawing hides no marked cell.** Every pixel that a marked cell touches gets the full colour of a curve that marks it, whatever the width of the lines. Where several curves mark the same pixels, their colours alternate in stripes. Axes, numbers, tiles and the lines of the trace lie below the curves; the numbers of the curves and the boxes with explanations are put where no curve is. Three exceptions can lie over a curve: the buttons over the plot on phones, a box that the user opened if the whole plot is full of curves, and short messages. Tests compare the pixels with the cells, in Node.js for six curves and in the browser for four.
-- **While something moves.** As soon as the view or a value changes, the page says so and states nothing about "this view" until the picture belongs to it and has been at rest for a moment. The finished picture follows the finger at once and is replaced when a new result is there; parts without a result are grey. If a slider moves, the curve may lag behind by a tenth of a second. A curve that is older, or whose equation can no longer be read, is dotted in grey and loses the word "Enclosed", its number and its tiles, and a line says what it is. At most one picture is drawn per refresh of the screen, and on a device that cannot keep up the moving picture has one pixel per unit.
+- **While something moves.** As soon as the view or a value changes, the page says so and states nothing about "this view" until the picture belongs to it and has been at rest for a moment. The finished picture follows the finger at once and is replaced when a new result is there; parts without a result are grey. If a slider moves, the curve may lag behind by a tenth of a second, and a picture that takes long is made in parts over several refreshes, while the former one stays. A curve that is older, or whose equation can no longer be read, is dotted in grey and loses the word "Enclosed", its number and its tiles, and a line says what it is. At most one picture is drawn per refresh of the screen, and on a device that cannot keep up the moving picture has one pixel per unit.
 - **Slow plots.** A plot that takes longer than about 60 ms starts with a quick picture of depth 8. This picture always runs to its end, so the page follows a movement also with slow equations; the deep plot begins at rest and is given up if something changes.
 - **Limits.** 1,000 characters, 100 nested levels, depth 12. They do not make every plot fast: the slowest equation found so far, with 99 general powers, took about 50 seconds at depth 11 on a computer. Ordinary equations take milliseconds. A depth chosen by the application ends earlier where most of the view stays undecided. A table of cells has at most a million lines.
 - **Several plots at once.** Up to three, one less than the device has processors, and never two for the same equation. Formulas are read beside them and never wait. "Stop" ends all running plots, also in the application: the plotter asks before every tile whether its result is still wanted.
-- **Files.** The page of the application has no access to files. It hands content and a proposed name to `save_file` and gets text from `open_file`; the user chooses the place in the dialog of the system, which belongs to the window. Only the project that was chosen last is written again without a dialog, and an opened file counts as chosen only after the page could read it. On computers a file is written beside the old one and then takes its place, so that a failure leaves the old one. The dialogs come from `tauri-plugin-dialog`; its commands and those of `tauri-plugin-fs` are not open to the page and are removed from the build.
-- **Closed to the network.** The content security policy allows only parts of the application itself, the window cannot leave its page, and the page may call only the seven commands of `build.rs`. There is no update check and no telemetry. On Android the network permission is removed.
+- **Files.** The page of the application has no access to files. It hands content and a proposed name to `save_files` or `save_project` and gets text from `open_file`; the user chooses the place in the dialog of the system, which belongs to the window. Without a dialog of their own are written only a project into the file that was chosen for it, and, on computers, files that belong to a chosen one, with the same name beside it. An opened file counts as chosen only after the page could read it. On computers a file is written beside the old one and then takes its place, so that a failure leaves the old one. The dialogs come from `tauri-plugin-dialog`; its commands and those of `tauri-plugin-fs` are not open to the page and are removed from the build.
+- **Closed to the network.** The content security policy allows only parts of the application itself, the window cannot leave its page, and the page may call only the nine commands of `build.rs`; on Android it may also listen to the Back button. There is no update check and no telemetry. On Android the network permission is removed.
+- **Android.** Tauri hands Back to the page only while the page listens, and the page listens only while something is open. Otherwise the system handles it and can show the gesture of Android 13 and later. At the end of Back Android would finish an application that was not started from the home screen; `MainActivity.kt` puts it into the background instead. If Android ends it there to free memory, the steps for Undo come back from the device, the name of the file does not. The page gets the part of the window that bars, cutout and keyboard leave free, whatever the version of the web view.
+- **Bars of the system.** The page says whether it is light or dark. Android colours clock, symbols and navigation bar after it, iOS the clock, Windows and macOS the title bar; under Linux it depends on the desktop. Checked by a test so far: what the page says, and, in the emulator, what Android shows.
+- **Lines that are too short.** The status line leaves out, in this order: number of tiles and time (they are in the inspector or of little use), the equation, the words "This device" (the symbol stays and keeps its name), the signs of the tiles, the view. The numbers of the axes stand at their ticks or are left out; if an axis would have no scale that way, all of its numbers stand at the opposite border.
 - **Fonts.** Source Sans 3 for text and STIX Two Math for formulas, both under the SIL Open Font License 1.1, are part of the application. Formulas are MathML; a web view without it shows them in one line.
 - **Separate from the engines.** `app/Cargo.toml` is a workspace of its own. The workspace at the root keeps its zero external crates. The third-party parts are listed with versions and licences in [THIRD_PARTY.md](THIRD_PARTY.md); `npm run licences` refuses unknown licences and an outdated list. The tools that make the packages add further parts, named in the last section of that file. The AppImage has the most, about 170 files of the Linux distribution on which it was built. A list of them lies beside it, and one of the Android libraries beside the APK.
 

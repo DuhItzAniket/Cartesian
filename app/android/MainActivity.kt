@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.view.View
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 
@@ -18,13 +19,13 @@ class MainActivity : TauriActivity() {
     showBars()
     super.onCreate(savedInstanceState)
     // The page gets the part of the window that neither the bars of the system nor a cutout nor the keyboard cover.
-    // Older web views do not tell a page about them at all, and newer ones only move it when the keyboard opens.
+    // Web views tell a page about bars only since version 136 and about the keyboard since 139.
+    val covering = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime()
     ViewCompat.setOnApplyWindowInsetsListener(content()) { view, insets ->
-      val covered = insets.getInsets(
-        WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime()
-      )
+      val covered = insets.getInsets(covering)
       view.setPadding(covered.left, covered.top, covered.right, covered.bottom)
-      WindowInsetsCompat.CONSUMED
+      // The web view learns that nothing is left to do. If the insets were consumed, it would keep former ones.
+      WindowInsetsCompat.Builder(insets).setInsets(covering, Insets.NONE).build()
     }
   }
 

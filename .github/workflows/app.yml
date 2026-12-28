@@ -38,7 +38,7 @@ jobs:
   web:
     name: Web version and tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       # actions/checkout is not used because of the SHA-256 object names, as in ci.yml. The steps
       # with an anchor (&) are repeated by the other jobs (*).
@@ -472,8 +472,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           export ADB="$ANDROID_HOME/platform-tools/adb"
-          node files/android-check.mjs "$APPLICATION" pictures
+          failed=0
+          node files/android-check.mjs "$APPLICATION" pictures || failed=$?
           "$ADB" logcat -d > pictures/logcat-check.txt
+          exit "$failed"
 
       - name: Keep the picture and the logs
         if: always()

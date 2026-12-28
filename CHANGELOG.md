@@ -85,6 +85,13 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 - Projects and palettes as text files, version 1 of both formats ([docs/PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md)); figures as SVG and PNG in millimetres, undecided cells as CSV, equations as LaTeX.
 - The application calls `abscissa::notation`, `visit_plot_2d` and, for the bounds of a tile, the evaluators of the tape. The largest depth is 12 instead of 10; by itself the application goes as deep as the screen has pixels, after a quick coarse picture if the plot is slow. Up to three plots run at the same time, and all of them can be stopped.
 - After two reviews (28 December 2026, [log entry 046](docs/RESEARCH_LOG.md)): no statement about the view while it moves; a trace that always belongs to the shown result; hatched tiles where a formula has no value and thin lines at poles; a refused file is never overwritten; files are replaced as a whole; dialogs belong to the window; numbers of the axes never lie under a curve; the first tap selects the text of the first field; notes about the meaning of a formula stay; a table of cells of at most a million lines.
+- After the second test on a laptop and a phone (28 December 2026, [log entry 047](docs/RESEARCH_LOG.md)):
+  - Android: Back closes what was opened last and never ends the application; clock, symbols and bars fit a light or dark page whatever the system prefers; the page gets the part of the window that bars, cutout and keyboard leave free. The emulator of the workflow checks this (`app/scripts/android-check.mjs`).
+  - The steps for Undo survive the end of the application. Another project over unsaved work gives a message with Undo, which also restores the file of the project.
+  - Tiles belong to the selected equation or to a shown one (`tiles = selected` in project files; old files keep their number), and phones show to which.
+  - A figure and its files are saved with one dialog and one name on computers. The commands of the application are now `save_files`, `save_project`, `accept_file` and `forget_files`; `save_file` and `new_file` are gone.
+  - Numbers of the axes stand at their ticks or are left out, on the screen and in figures; the status line leaves out its least important parts; the export window has one scrollbar; no tooltip covers an open menu.
+  - Moving a slider: pictures that take long are made in parts, so that they do not hold up the screen.
 
 **Checks and publication**
 - `benchmarks/claims.json` with one entry per published quantity, `scripts/check_claims.py`, `scripts/provenance.py`, `scripts/check_export.py`, `scripts/physics45m_baselines.py`.
