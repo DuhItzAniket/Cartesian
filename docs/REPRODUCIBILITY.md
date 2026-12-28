@@ -13,6 +13,7 @@ How to rebuild, test and measure everything in this repository, how a published 
 | Node.js | Studio tests | 22 was used |
 | NumPy | structure search of `scripts/reproduce_paper.sh` | needed for that script only |
 | NumPy, PyTorch 2.6 or later | training, evaluation, parity | optional; CPU versions are enough for everything except the GPU notebooks |
+| PySINDy 2.1.0, pyoperon 0.6.2, with NumPy, SciPy and scikit-learn | comparison with external programs | optional: `python3 -m pip install -r research-ai/requirements-external.txt` in an environment of its own; both are under the MIT licence. Tests that need them are skipped without them |
 | Playwright with Chromium | browser test of the Studio | optional |
 | naga 31.0.1 | check of shader source | optional: `cargo install naga-cli --version 31.0.1 --locked` |
 | pdflatex, bibtex, rsvg-convert | the PDF | optional |
@@ -108,6 +109,7 @@ From `scripts/compare_results.py`:
 | Script | Purpose |
 |---|---|
 | `scripts/check_claims.py` | consistency of ledger, result files and quoted numbers |
+| `scripts/external_baselines_heldout.py` | collects the comparison with PySINDy and Operon from its rows ([section 9](#9-what-cannot-be-reproduced-here)) |
 | `scripts/provenance.py` | record of commit, tools, machine and load |
 | `scripts/check_export.py` | reads exported shards with the Python tokenizer |
 | `scripts/validate_wgsl.sh` | shader source against naga |
@@ -202,6 +204,7 @@ git diff --stat
 | Refinement reports of these models (`l4_*_neural_lm_ablation.json`) | the present program scores withheld records only and gives other numbers by design |
 | Held-out scores and runtime parity of the released models (`released_models_heldout.json`) | the network part needs the weights, which are private in the Drive vault. The baselines can be repeated without them, see below |
 | The registered run on corrected data (`implicate_v3_physics.json`) | training and the scores of the network need a GPU and weights that are private in the Drive vault. The test tiers are scored once per registration. The corpora, the registered baselines and the post hoc lists can be repeated without weights, see below |
+| The exploratory comparison with PySINDy and Operon (`external_baselines.json`) | the tools need no weights, but the rows of the network do. The answers of the tools can be repeated with the pinned versions, see below |
 | Older runtime measurements on the released weights, `wave15_mt_int8_workstation_bench.json` and the runtime part of `wave12_implicate_rt_prover_bench.json` | need the weights; they were written by an earlier runtime that ignored the image input |
 | The four trainings behind the comparison with a closed list (`implicate_cpu_reference.json`) | `reproduce_paper.sh --with-models` repeats only the first configuration and scores it without the tuned decoding rules. The commands are in the ledger under the generator `cpu-reference`; about 11 minutes or more per training on one core, evaluation in addition. The weights are not published, and new weights can change counts by a few records, or by 12 of 80 in the worst case seen |
 | The registered prover experiment (`prover_cpu_1m.json`) | its test is run once by design, see [section 11](#11-inductive-prover). The corpus and the test theorems can be rebuilt and compared with the registered hashes; the weights are not published |
@@ -255,6 +258,38 @@ python3 scripts/implicate_v3_heldout.py --run RUN --lists LISTS --audit AUDIT.js
 - Step 5 counts every number again from the rows, compares the counts with the report of the notebook, judges the seven gates again from the registration, and stops at a difference. It gives the same bytes for the same inputs.
 - `corpus_sha256` in the report of the notebook cannot be reproduced: `data_factory.py` writes the time into the headers of its compressed shards. The checksum of the training targets does agree.
 - A second training would give other weights and is a new run. It needs a registration and test records of its own, because the present ones have been looked at.
+
+**The comparison with PySINDy and Operon** (exploratory). `RUN`, `VAULT` and `LISTS` are the folders of the registered run above. The first three steps produced the committed protocol and are needed only to repeat the tuning.
+
+```bash
+python3 -m pip install -r research-ai/requirements-external.txt    # in an environment of its own
+
+# 1. The 1,020 validation records of the internal rules
+python3 research-ai/cartesian_ai/external_baselines.py validation --vault-root VAULT --split RUN/heldout_eval.json --out validation.jsonl
+# 2. All settings of both tools on them; an interrupted run continues
+python3 research-ai/cartesian_ai/external_baselines.py run --tool pysindy --records validation.jsonl --out pysindy.jsonl
+python3 research-ai/cartesian_ai/external_baselines.py run --tool operon --records validation.jsonl --out operon.jsonl
+# 3. Choice of the settings; the output is the protocol
+python3 research-ai/cartesian_ai/external_baselines.py tune --records validation.jsonl --selection RUN/selection.json --pysindy pysindy.jsonl --operon operon.jsonl --out PROTOCOL.json
+
+# 4. The test records with the committed protocol
+python3 research-ai/cartesian_ai/external_baselines.py score --protocol benchmarks/external_tools/protocol.json --vault-root VAULT \
+    --split RUN/heldout_eval.json --rows RUN/heldout_rows.jsonl --out test_scored.jsonl
+# 5. Post hoc diagnosis of PySINDy, on validation and on test records
+python3 research-ai/cartesian_ai/external_diagnosis.py --protocol benchmarks/external_tools/protocol.json --records validation.jsonl --out diagnosis_validation.jsonl
+python3 research-ai/cartesian_ai/external_diagnosis.py --protocol benchmarks/external_tools/protocol.json --vault-root VAULT \
+    --split RUN/heldout_eval.json --rows RUN/heldout_rows.jsonl --scored test_scored.jsonl --out diagnosis_test.jsonl
+
+# 6. The published file, standard library only
+python3 scripts/external_baselines_heldout.py --scored test_scored.jsonl --run RUN --lists LISTS \
+    --diagnosis diagnosis_validation.jsonl diagnosis_test.jsonl --commit COMMIT --out OUT.json
+```
+
+- Step 4 stops if the records are not those of the run, if a version differs from the protocol, or if `external_baselines.py` or `external_laws.py` has changed since the protocol was written.
+- Seeds are fixed. A repetition of step 4 on 60 records in a new process on the same machine gave the same rows. Other processors or versions can change single answers.
+- Step 6 compares the counts of the internal methods with `implicate_v3_physics.json` and stops at a difference. The result file holds the SHA-256 of its inputs. The rows are outside git ([DRIVE_VAULT.md](DRIVE_VAULT.md#the-comparison-with-pysindy-and-operon)).
+- `python3 -m unittest discover -s research-ai/tests -t research-ai -p test_external_baselines.py` and `python3 scripts/test_external_baselines_heldout.py` test the adapter and the collector. The parts that need the tools are skipped without them.
+- Repeating the comparison is a check of the published numbers. The records are used up for choices, so a new comparison needs new ones.
 
 ## 10. Notebooks for Google Colab
 

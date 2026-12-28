@@ -1,0 +1,7 @@
+# Optional. Only cartesian_ai/external_baselines.py uses these packages (exploratory comparison with external tools).
+# PySINDy: MIT licence. pyoperon, the Python interface of Operon: MIT licence.
+pysindy==2.1.0
+pyoperon==0.6.2
+numpy==2.5.5
+scipy==1.18.1
+scikit-learn==1.10.0

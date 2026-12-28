@@ -706,6 +706,42 @@ D is the misfit part of the criterion, for the trajectory fit -2 ln of the likel
 
 **Distance from training** (`split_audit.py`). For every scored record: whether its target or its points occur in training, the largest relative difference of its constants to those of the closest training record with the same skeleton, and the answer of the nearest of all training records.
 
+#### External programs
+
+`external_baselines.py` runs PySINDy 2.1.0 and Operon (pyoperon 0.6.2), both under the MIT licence, on the records of the registered run. **The comparison is exploratory:** the test records had been scored before it was planned, and no gate depends on it. The versions are pinned in `research-ai/requirements-external.txt`; nothing else in the repository needs them.
+
+*Input.* The points and the image, never the law, the system or the noise level. Fields pass through the reconstruction that `sparse_regression` uses.
+
+*What the libraries know:*
+
+| Tool, records | Regression | Terms | Knowledge that this adds |
+|---|---|---|---|
+| PySINDy, fields | weak form (`WeakPDELibrary`) for u_t or u_tt | u, u², u³, u_x, u_xx, u_xxx, u u_x, and u_t for equations of second order; a second library has all products of u, u², u³ with the derivatives | the terms of the internal library |
+| PySINDy, trajectories | dp/dt on functions of q (differences, or weak form on a spline through the points); as a variant the energy relation ½p² = E - V(q) | potentials q, q², q³, q⁴, cos q, sin q and, if q keeps its sign, 1/q and 1/q² | the energy is ½p² + V(q); sine and cosine have frequency 1 |
+| Operon, trajectories | the energy relation | + - × / square sin cos; some runs receive cos q, sin q and 1/q as inputs | the energy is ½p² + V(q); in the runs with these inputs also the frequency 1 |
+| Operon, functions and derivatives | y on x; a derivative is taken of the fitted function | + - × / square sin cos exp log sqrt abs | the functions of the generators |
+
+The internal regressions have the same knowledge of terms and energy, and at most three terms for fields and two for potentials, a limit that the tools do not have. No tool is told which structures, shares or constants occur in training. The network and the lists of training structures know the structures, the network and the lists with frequencies also the shares and constants.
+
+*Choice of a law.* Settings with the tool's own rule use one threshold or penalty for all records, or for Operon its description length, BIC or AIC. For PySINDy the adapter then decides between first and second order in time as `sparse_regression` does. In the other settings the tool proposes structures and the smallest J with λ = 0 and the misfit of the tool selects one. For trajectories the misfit can be the error of the law integrated from every measured point over the next 2, 4 or 8 points. This ranking uses the times of the points. The registered regressions and lists and the selection among the candidates of the network do not use them, the post hoc lists with a trajectory fit do.
+
+*Tuning.* All settings and κ were chosen on the validation records of the internal rules (60 per type: 540 fields, 300 trajectories, 60 functions, 60 derivatives) by the number of recovered laws, among libraries that contain every term of the training part and of the internal library. The chosen settings recover there:
+
+| Records | PySINDy, chosen | own rule | Operon, chosen | own rule |
+|---|---|---|---|---|
+| fields | <!--claim external.validation.pysindy.fields-->533/540<!--/claim--> | <!--claim external.validation.pysindy_own_rule.fields-->524/540<!--/claim--> | – | – |
+| trajectories | <!--claim external.validation.pysindy.trajectories-->243/300<!--/claim--> | <!--claim external.validation.pysindy_own_rule.trajectories-->160/300<!--/claim--> | <!--claim external.validation.operon.trajectories-->242/300<!--/claim--> | <!--claim external.validation.operon_own_rule.trajectories-->155/300<!--/claim--> |
+| functions | – | – | <!--claim external.validation.operon.functions-->58/60<!--/claim--> | <!--claim external.validation.operon_own_rule.functions-->58/60<!--/claim--> |
+| derivatives, sine and shifted cosine taken as one | – | – | <!--claim external.validation.operon.derivatives-->60/60<!--/claim--> | <!--claim external.validation.operon_own_rule.derivatives-->58/60<!--/claim--> |
+
+With the energy relation PySINDy recovers <!--claim external.validation.pysindy_energy.trajectories-->237/300<!--/claim--> trajectories. The chosen settings are backward elimination (`SSR`) with κ = 12 for fields; thresholded least squares (`STLSQ`) on the weak form with a prediction over 8 points and κ = 3 for trajectories; and for Operon a population of 500 over 60 generations with the same prediction and κ = 8. The complete grid, the list of settings tried without gain and the planned comparisons are in `benchmarks/external_tools/protocol.json`. This file was committed before the tools scored a test record, and the scoring stops if the code has changed since.
+
+*Translation* (`external_laws.py`). Answers are rewritten by identities, such as sin² u = (1 - cos 2u)/2, into the normal form of section 14.5. Two rules are roundings: a phase within 10⁻³ of a multiple of π/2, and terms below 10⁻⁴ standard deviations of the data. Then the common refit follows. The constants as the tool wrote them are scored beside it. A missing or untranslatable answer counts as a failure. For functions and derivatives a second mark takes a cos(bx + c) and a sin(bx + c) as one structure, for all methods alike.
+
+*Diagnoses* (`external_diagnosis.py` and the part `post_hoc` of the result file) were written after the test counts were known. They give the causes of misses, the marks with own constants for the internal methods, answers that are the true law in another notation, and the result of PySINDy on fields interpolated to half the grid spacing. They replace no count.
+
+Not run: PySR, whose Julia packages could not be downloaded; the optimizer MIOSR of PySINDy, which needs the solver Gurobi; Operon on fields, because it has no weak form; both tools on implicit curves, for which F = 0 is a trivial answer; PySINDy on functions and derivatives, because its answer is linear in a fixed library.
+
 **Two benchmarks without a network.** `eval_closed_loop.py` (24 problems) and `feynman_bench.py` (30 formulas) start from the *true* structure with constants moved by 25 % and refit them. They test the least-squares step. They recover <!--claim refinement.sr_set.recovered-->24/24<!--/claim--> and <!--claim refinement.feynman.clean.recovered-->30/30<!--/claim-->; no structure is searched. `feynman_bench.py --mode search` searches structures by enumeration with a description length criterion and finds <!--claim search.feynman.clean.found-->28/30<!--/claim--> formulas from clean data and <!--claim search.feynman.noisy.found-->25/30<!--/claim--> with 1 % noise. Its family of candidates was designed with these formulas in view. None of these results is comparable with published AI Feynman or SRBench rates.
 
 ### 14.8 What was measured
@@ -769,6 +805,8 @@ Tables by type and the paired tests are in [RESULTS.md](RESULTS.md#released-mode
 G3 and G5 to G7 use the exact McNemar test at the level 0.05. As the registration prescribes for a missed G4 and G7, the model is described as a classifier over known structures with regression of the constants, and the results of `model_recombined` on unseen structures are credited to the regression.
 
 Post hoc, no such lead was found over a list that uses the training frequencies: `list_prior` recovers <!--claim v3.known.list_prior.physics.recovered-->2,300/2,440<!--/claim--> and `list_trajectory_prior` <!--claim v3.known.list_trajectory_prior.physics.recovered-->2,311/2,440<!--/claim-->. The lead over the registered list exists on noisy trajectories only. On field equations and on trajectories without noise there is none. Tables by system and noise are in [RESULTS.md](RESULTS.md#registered-run-on-identifiable-data).
+
+An exploratory comparison with PySINDy and Operon on the same records is in [RESULTS.md](RESULTS.md#comparison-with-pysindy-and-operon). On known structures PySINDy recovers <!--claim external.primary.pysindy-->2,207/2,440<!--/claim--> physical laws, the network <!--claim external.primary.model_selected-->2,297/2,440<!--/claim-->; on new structures PySINDy recovers <!--claim external.new_structure.pysindy.physics.recovered-->691/800<!--/claim-->, regression over the training terms <!--claim v3.new_structure.training_terms_ic.physics.recovered-->626/800<!--/claim-->.
 
 **Goal of the roadmap not met.** At least 85 % of the ordinary and 80 % of the partial differential equations with *exact* recovery at 1 % noise (issue 14): not met by any measured checkpoint. G1 and G2 carry the same percentages but count laws after refitting. Before refitting, `model_selected` of the registered run is exact for <!--claim v3.known.model_selected.noise_0_01.exact-->0/600<!--/claim--> physics records at 1 % noise, and the fit of the true structure for <!--claim v3.known.true_structure_fit.noise_0_01.exact-->14/600<!--/claim-->. After refitting the constants, the CPU reference model recovers all <!--claim cpu_ref.small.constants.selected.noise_1pct-->120<!--/claim--> physics records at 1 % noise with known structures, and so does the closed list without a network; this is not credited to the network.
 

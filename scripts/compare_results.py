@@ -100,6 +100,7 @@ NOT_REPRODUCED = [
     ("implicate_cpu_reference.json", None, "four trainings of the small CPU model with tuned decoding rules; --with-models repeats one of them, without the rules"),
     ("released_models_heldout.json", None, "held-out scores of the released weights, which are not in git; its closed list and tables can be rebuilt from the rows (scripts/released_models_heldout.py)"),
     ("implicate_v3_physics.json", None, "registered training run on an NVIDIA L4 GPU, scored once; tables and post hoc lists can be rebuilt from its files (scripts/implicate_v3_heldout.py)"),
+    ("external_baselines.json", None, "exploratory comparison with PySINDy and Operon on the test records of that run; needs its rows, which are not in git (scripts/external_baselines_heldout.py)"),
     ("prover_cpu_1m.json", None, "registered experiment of the inductive prover; its test is run once (research-ai/cartesian_ai/prover/pipeline.py)"),
     ("wave12_implicate_rt_prover_bench.json", "implicate_rt_v2_35m", "needs trained weights"),
     ("wave15_mt_int8_workstation_bench.json", None, "needs trained weights; describes a published bundle"),
