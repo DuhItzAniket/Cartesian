@@ -1,0 +1,506 @@
+name: Application
+
+# Builds the trial of the application for every system. Nothing is published or signed with a
+# secret; the files are kept for 30 days as artifacts of the run.
+on:
+  pull_request:
+    paths:
+      - "app/**"
+      - "engines/abscissa/**"
+      - "engines/ordinate/**"
+      - "Cargo.toml"
+      - ".github/workflows/app.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+    working-directory: app
+
+env:
+  # The version of Rust also fixes sin, cos, exp and ln in WebAssembly.
+  RUST_VERSION: "1.100.1"
+  NODE_VERSION: "22.24.0"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  web:
+    name: Web version and tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      # actions/checkout is not used because of the SHA-256 object names, as in ci.yml. The steps
+      # with an anchor (&) are repeated by the other jobs (*).
+      - &checkout
+        name: Checkout repository (SHA-256 git)
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 .
+          git config core.autocrlf false
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags --depth=1 origin "${GITHUB_REF}"
+          git checkout --force FETCH_HEAD
+          git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
+
+      - &rust
+        name: Install the pinned Rust toolchain
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal --no-self-update
+          rustup default "$RUST_VERSION"
+
+      - &node
+        name: Install the pinned Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+
+      - &packages
+        name: Install the locked npm packages without their scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Tests of the bridge, with the stored plots
+        run: cargo test --locked
+
+      - name: Check types and accessibility rules
+        run: npm run check
+
+      - name: Build the web version
+        run: |
+          rustup target add wasm32-unknown-unknown
+          npm run build:web
+
+      - name: Unit tests, with a comparison of native code and WebAssembly
+        run: npm test
+
+      - name: Browser test
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:browser -- output/pictures
+
+      - name: Pack the web version
+        run: |
+          mkdir -p output
+          (cd dist/web && zip -qr ../../output/cartesian-trial-web.zip .)
+          ./scripts/collect.sh output/files output/cartesian-trial-web.zip
+
+      - name: Keep the web version
+        uses: &upload actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cartesian-trial-web
+          path: app/output/files
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Keep the pictures of the browser test
+        if: always()
+        uses: *upload
+        with:
+          name: pictures-web
+          path: app/output/pictures
+          if-no-files-found: ignore
+          retention-days: 30
+
+  linux:
+    name: Linux (deb and AppImage, x86-64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - *checkout
+      - *rust
+      - *node
+      - name: Install WebKitGTK and the tools of the bundler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev patchelf file xdg-utils xvfb imagemagick
+      - *packages
+
+      - &hashes
+        name: Compare the plots of this system with the stored ones
+        run: cargo run --release --locked -p cartesian-bridge --bin check-plots
+
+      - name: Build the packages
+        run: npm run tauri build -- --ci --bundles deb,appimage
+
+      - name: Tests of the commands of the application
+        run: cargo test --release --locked -p cartesian-app
+
+      - name: Collect the packages
+        run: ./scripts/collect.sh output/files target/release/bundle/deb/*.deb target/release/bundle/appimage/*.AppImage
+
+      - name: Keep the packages
+        uses: *upload
+        with:
+          name: cartesian-trial-linux
+          path: app/output/files
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Install the package and start the application
+        run: |
+          sudo apt-get install -y ./output/files/*.deb
+          mkdir -p output/pictures
+          xvfb-run -a -s "-screen 0 1280x860x24" bash -c '
+            cartesian-trial & program=$!
+            sleep 15
+            import -window root output/pictures/linux.png
+            kill "$program"'
+
+      - name: Keep the picture
+        if: always()
+        uses: *upload
+        with:
+          name: pictures-linux
+          path: app/output/pictures
+          if-no-files-found: ignore
+          retention-days: 30
+
+  windows:
+    name: Windows (NSIS and MSI, x64)
+    # The MSI tools need VBScript, which newer images of Windows no longer contain by default.
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - *checkout
+      - *rust
+      - *node
+      - *packages
+      - *hashes
+
+      - name: Build the installers
+        run: npm run tauri build -- --ci --bundles nsis,msi
+
+      - name: Collect the installers
+        run: ./scripts/collect.sh output/files target/release/bundle/nsis/*.exe target/release/bundle/msi/*.msi
+
+      - name: Keep the installers
+        uses: *upload
+        with:
+          name: cartesian-trial-windows
+          path: app/output/files
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Install without questions and start the application
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem output/files/*.exe | Select-Object -First 1
+          Start-Process $installer.FullName -ArgumentList "/S" -Wait
+          $program = Get-ChildItem "$env:LOCALAPPDATA" -Recurse -Filter cartesian-trial.exe -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+          if (-not $program) { throw "The program was not installed." }
+          $process = Start-Process $program.FullName -PassThru
+          Start-Sleep -Seconds 20
+          New-Item -ItemType Directory -Force output/pictures | Out-Null
+          try {
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $picture = New-Object System.Drawing.Bitmap $area.Width, $area.Height
+            $graphics = [System.Drawing.Graphics]::FromImage($picture)
+            $graphics.CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
+            $picture.Save("$PWD/output/pictures/windows.png")
+          } catch {
+            Write-Output "::warning::No picture of the screen: $_"
+          }
+          if ($process.HasExited) { throw "The application ended with code $($process.ExitCode)." }
+          Stop-Process $process
+
+      - name: Keep the picture
+        if: always()
+        uses: *upload
+        with:
+          name: pictures-windows
+          path: app/output/pictures
+          if-no-files-found: ignore
+          retention-days: 30
+
+  macos:
+    name: macOS (universal, ad hoc signature)
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - *checkout
+      - *rust
+      - *node
+      - *packages
+      - *hashes
+
+      - name: The same comparison for Intel processors, if this computer can run their code
+        run: |
+          rustup target add x86_64-apple-darwin
+          if arch -x86_64 /usr/bin/true; then
+            cargo run --release --locked -p cartesian-bridge --bin check-plots --target x86_64-apple-darwin
+          else
+            echo "::warning::Rosetta is missing. The plots of Intel processors were not compared."
+          fi
+
+      - name: Build the application and the disk image
+        run: |
+          rustup target add aarch64-apple-darwin
+          npm run tauri build -- --ci --target universal-apple-darwin --bundles app,dmg
+
+      - name: Check processors and signature
+        run: |
+          application="target/universal-apple-darwin/release/bundle/macos/Cartesian Trial.app"
+          processors=$(lipo -archs "$application/Contents/MacOS/cartesian-trial")
+          echo "$processors"
+          [[ $processors == *x86_64* && $processors == *arm64* ]]
+          codesign --verify --deep --strict "$application"
+          codesign --display --verbose "$application"
+
+      - name: Collect the disk image
+        run: ./scripts/collect.sh output/files target/universal-apple-darwin/release/bundle/dmg/*.dmg
+
+      - name: Keep the disk image
+        uses: *upload
+        with:
+          name: cartesian-trial-macos
+          path: app/output/files
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Start the application
+        run: |
+          mkdir -p output/pictures
+          open "target/universal-apple-darwin/release/bundle/macos/Cartesian Trial.app"
+          sleep 20
+          screencapture -x output/pictures/macos.png || echo "::warning::No picture of the screen"
+          pgrep -x cartesian-trial
+          pkill -x cartesian-trial
+
+      - name: Keep the picture
+        if: always()
+        uses: *upload
+        with:
+          name: pictures-macos
+          path: app/output/pictures
+          if-no-files-found: ignore
+          retention-days: 30
+
+  android:
+    name: Android (APK, arm64 and x86-64, debug key)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      NDK_VERSION: "29.0.14206865"
+      BUILD_TOOLS: "36.0.0"
+    steps:
+      - *checkout
+      - *rust
+      - *node
+      - *packages
+
+      - name: Select Java 17 and the NDK
+        run: |
+          test -d "$ANDROID_HOME/ndk/$NDK_VERSION" ||
+            (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
+          {
+            echo "JAVA_HOME=$JAVA_HOME_17_X64"
+            echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION"
+          } >> "$GITHUB_ENV"
+          rustup target add aarch64-linux-android x86_64-linux-android
+
+      - name: Generate the Android project
+        run: |
+          npm run tauri android init -- --ci --skip-targets-install
+          npm run icons
+          node scripts/android-prepare.mjs
+
+      # A release build, because the engine would be many times slower without optimisation.
+      - name: Build the APK
+        run: npm run tauri android build -- --ci --apk --target aarch64 x86_64
+
+      # The key is made for this run and thrown away. It is no secret and proves nothing.
+      - name: Sign with a debug key
+        run: |
+          tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS"
+          key="$RUNNER_TEMP/debug.keystore"
+          keytool -genkeypair -keystore "$key" -storepass android -keypass android -alias androiddebugkey \
+            -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Android Debug,O=Android,C=US"
+          apk=$(find src-tauri/gen/android/app/build/outputs/apk -name "*release-unsigned.apk")
+          signed="$RUNNER_TEMP/cartesian-trial-android-debug-key.apk"
+          "$tools/zipalign" -P 16 -f 4 "$apk" "$signed"
+          "$tools/apksigner" sign --ks "$key" --ks-pass pass:android --key-pass pass:android "$signed"
+          "$tools/apksigner" verify --verbose "$signed"
+          ./scripts/collect.sh output/files "$signed"
+
+      - name: Check minimum version, processors and permissions
+        run: |
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/aapt2" dump badging output/files/*.apk > badging.txt
+          grep -E "^(package|minSdkVersion|sdkVersion|targetSdkVersion|uses-permission|native-code)" badging.txt
+          grep -Eq "^(minSdkVersion|sdkVersion):'26'" badging.txt
+          grep -Eq "^native-code: 'arm64-v8a' 'x86_64'" badging.txt
+          if grep -q "android.permission.INTERNET" badging.txt; then
+            echo "::error::The application asks for the network."
+            exit 1
+          fi
+
+      - name: Keep the APK
+        uses: *upload
+        with:
+          name: cartesian-trial-android
+          path: app/output/files
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Build the comparison of plots for the emulator
+        run: |
+          compilers="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$compilers/x86_64-linux-android26-clang"
+          cargo build --release --locked -p cartesian-bridge --bin check-plots --target x86_64-linux-android
+          mkdir -p output/emulator
+          cp target/x86_64-linux-android/release/check-plots output/emulator/
+
+      - name: Pass it to the next job
+        uses: *upload
+        with:
+          name: check-plots-android-x86-64
+          path: app/output/emulator
+          if-no-files-found: error
+          retention-days: 1
+
+  android-emulator:
+    name: Android emulator (plots and start)
+    needs: android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: .
+    env:
+      IMAGE: "system-images;android-35;google_apis;x86_64"
+      APPLICATION: io.github.duhitzaniket.cartesian.trial
+    steps:
+      - name: Fetch the APK
+        uses: &download actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cartesian-trial-android
+          path: files
+      - name: Fetch the comparison of plots
+        uses: *download
+        with:
+          name: check-plots-android-x86-64
+          path: files
+
+      - name: Start the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
+            sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          (yes || true) | "$tools/sdkmanager" --install emulator platform-tools "$IMAGE" > /dev/null
+          echo no | "$tools/avdmanager" create avd --name trial --package "$IMAGE" --device pixel_6
+          nohup "$ANDROID_HOME/emulator/emulator" -avd trial -no-window -no-audio -no-boot-anim -no-snapshot \
+            -gpu swiftshader_indirect > emulator.log 2>&1 &
+          adb="$ANDROID_HOME/platform-tools/adb"
+          timeout 600 "$adb" wait-for-device
+          timeout 600 bash -c "until [ \"\$('$adb' shell getprop sys.boot_completed | tr -d '\r')\" = 1 ]; do sleep 3; done"
+
+      - name: Compare the plots of Android with the stored ones
+        run: |
+          adb="$ANDROID_HOME/platform-tools/adb"
+          "$adb" push files/check-plots /data/local/tmp/check-plots
+          "$adb" shell "chmod 755 /data/local/tmp/check-plots && /data/local/tmp/check-plots"
+
+      - name: Install and start the application
+        run: |
+          adb="$ANDROID_HOME/platform-tools/adb"
+          mkdir -p pictures
+          "$adb" install files/*.apk
+          "$adb" shell am start -W -n "$APPLICATION/.MainActivity"
+          sleep 25
+          "$adb" exec-out screencap -p > pictures/android.png
+          "$adb" logcat -d > pictures/logcat.txt
+          "$adb" shell pidof "$APPLICATION"
+
+      - name: Keep the picture and the log
+        if: always()
+        uses: *upload
+        with:
+          name: pictures-android
+          path: pictures
+          if-no-files-found: ignore
+          retention-days: 30
+
+  ios:
+    name: iOS (simulator, unsigned device archive)
+    runs-on: macos-26
+    timeout-minutes: 75
+    steps:
+      - *checkout
+      - *rust
+      - *node
+      - *packages
+
+      - name: Generate the Xcode project
+        run: |
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+          command -v xcodegen || brew install xcodegen
+          npm run tauri ios init -- --ci
+          npm run icons
+
+      - name: Start a simulated iPhone
+        run: |
+          device=$(xcrun simctl list devices available --json |
+            jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))] | last | .udid')
+          echo "DEVICE=$device" >> "$GITHUB_ENV"
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+
+      - name: Compare the plots of iOS with the stored ones
+        run: |
+          cargo build --release --locked -p cartesian-bridge --bin check-plots --target aarch64-apple-ios-sim
+          xcrun simctl spawn "$DEVICE" "$PWD/target/aarch64-apple-ios-sim/release/check-plots"
+
+      - name: Build for the simulator
+        run: npm run tauri ios build -- --ci --no-sign --target aarch64-sim
+
+      - name: Start the application in the simulator
+        run: |
+          mkdir -p output/pictures output/files
+          application=$(find src-tauri/gen/apple/build -name "*.app" -path "*sim*" | head -1)
+          ditto -c -k --keepParent "$application" output/cartesian-trial-ios-simulator.zip
+          xcrun simctl install "$DEVICE" "$application"
+          xcrun simctl launch "$DEVICE" io.github.duhitzaniket.cartesian.trial
+          sleep 25
+          xcrun simctl io "$DEVICE" screenshot output/pictures/ios.png
+          xcrun simctl spawn "$DEVICE" launchctl list | grep io.github.duhitzaniket.cartesian.trial
+
+      - name: Keep the picture
+        if: always()
+        uses: *upload
+        with:
+          name: pictures-ios
+          path: app/output/pictures
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Build for devices, without a signature
+        run: |
+          npm run tauri ios build -- --ci --no-sign --target aarch64
+          ipa=$(find src-tauri/gen/apple/build -name "*.ipa" | head -1)
+          cp "$ipa" output/cartesian-trial-ios-unsigned.ipa
+
+      - name: Collect the builds
+        run: |
+          ./scripts/collect.sh output/files output/cartesian-trial-ios-simulator.zip output/cartesian-trial-ios-unsigned.ipa
+
+      - name: Keep the builds
+        uses: *upload
+        with:
+          name: cartesian-trial-ios
+          path: app/output/files
+          if-no-files-found: error
+          retention-days: 30
