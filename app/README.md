@@ -114,7 +114,7 @@ cargo run --release -p cartesian-bridge --bin check-plots   # stored plots on th
 | `src-tauri/` | the application: a window and the two commands `plot` and `cancel` |
 | `src/engine/` | the interface `Engine` and its implementations for WebAssembly and native code; a server can be a third one |
 | `src/plot/` | view, drawing, order of requests |
-| `icon/` | temporary icon as SVG; `npm run icons` makes the sizes in `src-tauri/icons` |
+| `icon/` | logo as SVG, `mark-*.svg` for one colour, `desktop/` with hand-drawn small sizes; `npm run icons` makes the files in `src-tauri/icons` |
 
 - **Results.** Every result carries the kind of evidence (Enclosed, Measured or Preview), method, settings, version of the engine, place and time. This trial has only plots, and they are "Enclosed". The cells are drawn last and rounded outward; a test checks that every marked cell is coloured. Only the three buttons lie over the plot; the frame of the keyboard focus has room outside it.
 - **Limits.** 1,000 characters, 64 nested brackets, signs or powers, depth 10. The Rust bridge checks them before the reader of the engine is called, because deep nesting would exhaust the stack. They do not make every plot fast: an admitted equation of 886 characters took about 20 seconds at depth 10 on a computer, and a phone will need longer. Ordinary equations take milliseconds.

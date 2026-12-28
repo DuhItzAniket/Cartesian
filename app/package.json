@@ -18,7 +18,7 @@
     "test": "node --test \"tests/*.test.ts\"",
     "test:browser": "node tests/browser.mjs",
     "licences": "node scripts/licences.mjs",
-    "icons": "tauri icon icon/icon.svg --ios-color \"#f7f7f4\"",
+    "icons": "node scripts/icons.mjs",
     "tauri": "tauri"
   },
   "dependencies": {
