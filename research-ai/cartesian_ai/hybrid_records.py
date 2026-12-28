@@ -16,9 +16,9 @@ Groups:
 Two parts of the registered test cannot be repeated with new laws: the withheld derivative x cos x + c sin x and the lemniscates have a
 single constant with two decimals, and the earlier corpora hold all or nearly all of its values.
 
-Three files outside git: `inputs.jsonl` holds what a method may read, under identifiers that are hashes of the input, `answers.jsonl`
-the laws and `metadata.jsonl` type, group and noise level. The manifest in git has counts, seeds and checksums and no law. A program
-that answers gets `inputs.jsonl` only.
+Two folders outside git, so that the inputs can be sent without the answers: `inputs/inputs.jsonl` holds what a method may read, under
+identifiers that are hashes of the input, `sealed/answers.jsonl` the laws and `sealed/metadata.jsonl` type, group and noise level. The
+manifest in git has counts, seeds and checksums and no law. A program or a machine that answers gets the folder `inputs` only.
 """
 
 from __future__ import annotations
@@ -99,8 +99,9 @@ def fresh_records(table: Dict[str, Any], used: set, known: int, others: int, tok
 
 def store(records: Sequence[Dict[str, Any]], folder: Path) -> Dict[str, Dict[str, Any]]:
     """Write inputs, answers and metadata; returns names, sizes and checksums."""
-    folder.mkdir(parents=True, exist_ok=True)
-    names = [folder / n for n in ("inputs.jsonl", "answers.jsonl", "metadata.jsonl")]
+    names = [folder / n for n in ("inputs/inputs.jsonl", "sealed/answers.jsonl", "sealed/metadata.jsonl")]
+    for p in names:
+        p.parent.mkdir(parents=True, exist_ok=True)
     if any(p.exists() for p in names):
         raise FileExistsError(f"{folder} already holds records; they are not written twice")
     if export_inputs(records, names[0]) != len(records):
@@ -111,7 +112,7 @@ def store(records: Sequence[Dict[str, Any]], folder: Path) -> Dict[str, Dict[str
             answers.write(json.dumps({"id": input_id(rec), **{k: rec[k] for k in ANSWER_KEYS if k in rec}}) + "\n")
             metadata.write(json.dumps({"id": input_id(rec), "group": rec["group"], "sample_type": rec["sample_type"], "record": rec["id"],
                                        "noise_level": rec.get("noise_level")}) + "\n")
-    return {p.name: {"bytes": p.stat().st_size, "sha256": sha256_file(p)} for p in names}
+    return {p.relative_to(folder).as_posix(): {"bytes": p.stat().st_size, "sha256": sha256_file(p)} for p in names}
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:

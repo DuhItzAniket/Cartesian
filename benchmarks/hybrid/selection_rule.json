@@ -101,6 +101,21 @@
    "date": "28 December 2026, after a first scoring of the validation records",
    "what": "in a structure without training records a constant follows, with the probability 0.1, the distribution of all terms together instead of that of its term. The rule for trajectories was chosen again on the development records; 0.1 was set once and not tuned",
    "why": "the first version recovered 187 of the 300 validation trajectories with the own structure withheld and missed the gate of 190. No double well was found, because q^2 has no negative coefficient in the remaining training part. The same fault showed on the development records"
+  },
+  {
+   "date": "28 December 2026, after a review",
+   "what": "measured pairs: a constant is one of the structures, and of more than 500 points 500 are used to compare the structures. The rule for these pairs was chosen again on the same 240 sets, with the same result. J is unchanged; a deviance with n - k in the place of n was tried on these sets and dropped",
+   "why": "constant data got laws such as a / (x^2 + b) with huge constants, and 10,000 points took minutes"
+  },
+  {
+   "date": "28 December 2026, after a review",
+   "what": "the primary comparison of the draft protocol concerns the records of known structure without a least size; the 2 points of the project plan are a secondary comparison. The earlier lists take part, PySINDy and Operon in comparisons that decide nothing",
+   "why": "by the validation counts the method without the network can miss about 26 of the 2,040 known records, so that 2 points of all 3,140 records were out of reach whatever the network does"
+  },
+  {
+   "date": "28 December 2026, after a review",
+   "what": "limits of the notice set by hand while looking at synthetic measured pairs of other seeds than the 240 sets and than the counts in hybrid_notices.json: 3.3 standard deviations, 90 percent, 10 points, 3 points per constant",
+   "why": "the first version said nothing when no law fits, when one point decides, or when the points are few"
   }
  ]
 }

@@ -46,15 +46,15 @@
   }
  },
  "files": {
-  "inputs.jsonl": {
+  "inputs/inputs.jsonl": {
    "bytes": 22181500,
    "sha256": "d25040ea1f3a778b7458948f0739961717224240b49a7723d3d083610f835025"
   },
-  "answers.jsonl": {
+  "sealed/answers.jsonl": {
    "bytes": 1078559,
    "sha256": "a4fea5176c3f28d161790c0cb1d16416920f3c521d6d0cf293ad15db2ae0f07d"
   },
-  "metadata.jsonl": {
+  "sealed/metadata.jsonl": {
    "bytes": 470317,
    "sha256": "e0e702bfb85b2a2e7ae0d9278516b1f7d19a4600c5d920b26f0173eb75f572da"
   }
