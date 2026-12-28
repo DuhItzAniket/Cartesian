@@ -372,7 +372,8 @@ def _tree_kind(kind: str, rows: Dict[str, Tuple[Any, Any]], rule: Rule) -> TreeK
         out = []
         for s in sets:
             s = tuple(sorted(s, key=lambda j: (j == constant, atoms[j].tree.name)))
-            if all(j == constant for j in s) or sum(atoms[j].tree.count - atoms[j].tree.outer for j in s) > MAX_INNER:
+            # measured data can be constant; the functions, derivatives and curves of the corpora never are
+            if (all(j == constant for j in s) and kind != "measured") or sum(atoms[j].tree.count - atoms[j].tree.outer for j in s) > MAX_INNER:
                 continue
             name = combine([atoms[j].tree for j in s], equation).name
             if name not in known:

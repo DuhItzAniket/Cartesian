@@ -46,6 +46,7 @@ Needs NumPy; no PyTorch and no checkpoint.
 
 from __future__ import annotations
 
+import copy
 import math
 import sys
 from dataclasses import dataclass, field as dataclass_field
@@ -89,6 +90,16 @@ STAGES = (0.25, 0.5, 1.0)
 TRAJECTORY_ITERATIONS = 40
 FIELD_FLOOR = 1e-9
 MAX_COMBINED = 3
+
+FEWEST_TIMES = 8  # points of a trajectory
+SEARCHED = 500  # measured pairs: structures are compared on at most so many points; the last fit takes all
+EXTREME = 1e60  # largest size of a measured number, and 1 / EXTREME for the largest |x| and |y|
+NEGLIGIBLE = 1e-10  # unexplained share of a trajectory
+POOR = 0.9  # a first law that explains less than this share is reported
+ALARM = 3.3  # standard normal deviate above which deviations count as too large or as a pattern: one false alarm in 2,000
+FEWEST_FOR_SUSPECT = 10
+FEW_POINTS = 10  # measured pairs: up to this number, or with less than 3 points for each constant, a notice says that they are few
+SUSPECTED = 40  # so many of the best and so many of the simplest laws are tried without their worst point
 
 # ---------------------------------------------------------------------------
 # Terms of potentials and of field equations
@@ -652,6 +663,8 @@ def measured_points(x: Sequence[float], y: Sequence[float], sigma: Optional[Sequ
         raise ValueError("every uncertainty has to be a positive number")
     if not np.ptp(pts[:, 0]) > 0.0 or not np.abs(pts[:, 1]).max() > 0.0:
         raise ValueError("x has to vary and y must not be zero everywhere")
+    if not all(1.0 / EXTREME <= v <= EXTREME for v in (np.ptp(pts[:, 0]), *np.abs(pts).max(0), *(() if s is None else (s.min(), s.max())))):
+        raise ValueError("the numbers are too large or too small; choose other units")
     return Problem("measured", pts, sigma=s)
 
 
@@ -665,7 +678,19 @@ class Ranked:
     constants: List[float]
     expression: Expr
     proposed: bool = False
+    explained: float = math.nan  # share of the variation that the law explains, at most 1; see METHODS.md, section 14.9
+    chi_squared: float = math.nan  # per degree of freedom; only with uncertainties
     _start: Any = dataclass_field(default=None, repr=False)
+
+
+class Suspect(NamedTuple):
+    """A measured point without which another ranking, or a much better fit, would result."""
+
+    index: int  # in the order of the input
+    x: float
+    y: float
+    structure: str  # of the first law without the point
+    expression: Expr
 
 
 @dataclass
@@ -673,17 +698,68 @@ class Result:
     kind: str
     ranked: List[Ranked]
     fitted: int
-    close: int  # number of laws whose J is within MARGIN of the best, the best included
+    close: int  # number of laws whose J is within MARGIN of the best, the best included; can be larger than the list
     unused_proposals: int
     x_offset: float = 0.0  # measured points: the variable of the laws is x - x_offset
+    more_close: bool = False  # further laws were as close before their last fit
+    pattern: float = 0.0  # standard normal deviate of the correlation between neighbouring deviations from the first law
+    excess: float = 0.0  # the same for the size of the deviations, given uncertainties
+    beyond_rounding: bool = False  # points of the corpora: the deviations are larger than the rounding
+    few_points: int = 0  # number of points if it is small for the constants of the first law
+    suspect: Optional[Suspect] = None
+
+    @property
+    def described(self) -> bool:
+        """False if no law was fitted or if the first one does not describe the data."""
+        if not self.ranked or self.excess > ALARM or self.pattern > ALARM or self.beyond_rounding:
+            return False
+        return self.kind == "measured" or not self.ranked[0].explained < POOR
 
     @property
     def notice(self) -> str:
+        """Sentences for the user, the gravest first; "" if there is nothing to say."""
         if not self.ranked:
             return "No law could be fitted."
+        first, out = self.ranked[0], []
+        if self.excess > ALARM:
+            out.append(f"The first law does not describe the data: its deviations are {math.sqrt(first.chi_squared):.3g} times the given uncertainties. "
+                       "Either the uncertainties are too small, or the list has no law for these data.")
+        elif self.beyond_rounding:
+            out.append("The list has no law for these data: the deviations from the first one are larger than the rounding of the points.")
+        elif self.kind in ("trajectory", "field") and first.explained < POOR:
+            out.append(f"No law of the list describes these data: the first one explains {_percent(first.explained)} % of the variation."
+                       + (" The method expects p = dq/dt in the units of q and t, and no friction." if self.kind == "trajectory" else ""))
+        elif self.pattern > ALARM:
+            out.append("The deviations from the first law follow a pattern. The list may have no law for these data.")
+        elif self.kind == "measured" and first.structure == "C":
+            out.append("The data show no clear dependence on x.")
+        if self.kind == "measured" and first.explained < POOR and first.structure != "C":
+            out.append(f"The first law explains {_percent(first.explained)} % of the variation of y.")
+        if self.suspect:
+            what = "lies far from the first law" if self.suspect.structure == first.structure else "decides the choice: without it another law is first"
+            out.append(f"Check the point ({self.suspect.x:.6g}, {self.suspect.y:.6g}). It {what}.")
+        if self.few_points:
+            out.append(f"{self.few_points} points are few. Another law can be the right one.")
         if self.close > 1:
-            return f"The data do not separate the first {self.close} laws."
-        return ""
+            shown = "" if self.close <= len(self.ranked) else f" The list has {len(self.ranked)}."
+            out.append(f"The data do not separate {'at least' if self.more_close else 'the first'} {self.close} laws.{shown}")
+        return " ".join(out)
+
+
+def _percent(share: float) -> str:
+    return f"{math.floor(100.0 * max(share, 0.0)):d}"
+
+
+def _deviate(r: Any) -> float:
+    """Correlation of neighbouring deviations in units of its standard deviation for independent ones."""
+    square = float((r * r).sum())
+    return float((r[1:] * r[:-1]).sum()) / square * math.sqrt(len(r)) if square > 0.0 else 0.0
+
+
+def _excess(chi_squared: float, degrees: int) -> float:
+    """Standard normal deviate of a sum of squares by the approximation of Wilson and Hilferty."""
+    spread = 2.0 / (9.0 * degrees)
+    return ((chi_squared / degrees) ** (1.0 / 3.0) - (1.0 - spread)) / math.sqrt(spread)
 
 
 Proposals = Sequence[Tuple[float, Expr]]
@@ -695,14 +771,16 @@ def _log_prior(prior: float, q: float, w: float) -> float:
 
 
 def _finish(kind: str, found: List[Ranked], fitted: int, unused: int, keep: int, offset: float = 0.0) -> Result:
-    found = sorted((r for r in found if math.isfinite(r.j)), key=lambda r: (r.j, r.structure))[:keep]
+    found = sorted((r for r in found if math.isfinite(r.j)), key=lambda r: (r.j, r.structure))
     close = sum(r.j - found[0].j < MARGIN for r in found) if found else 0
-    return Result(kind, found, fitted, close, unused, offset)
+    return Result(kind, found[:keep], fitted, close, unused, offset)
 
 
 def rank(problem: Problem, state: State, proposals: Proposals = (), weight: float = WEIGHT_OF_PROPOSALS, keep: int = 10,
-         rule: Optional[Rule] = None, cache: Optional[Dict[Any, Any]] = None) -> Result:
+         rule: Optional[Rule] = None, cache: Optional[Dict[Any, Any]] = None, check: bool = True) -> Result:
     """The ranked list of laws for one problem. Without proposals `weight` has no effect.
+
+    Without `check` the list is the same, but its notice does not say whether the first law describes the points; for tuning.
 
     `cache` keeps the fits, which do not depend on the rule, between calls for the same problem and the same state.
     """
@@ -714,7 +792,7 @@ def rank(problem: Problem, state: State, proposals: Proposals = (), weight: floa
         return _rank_trajectory(problem, data, proposals, w, keep, rule or data.rule, cache)
     if problem.kind == "field":
         return _rank_field(problem, data, proposals, w, keep, rule or data.rule, cache)
-    return _rank_tree(problem, data, state.expanded(problem.kind), proposals, w, keep, rule or data.rule, {} if cache is None else cache)
+    return _rank_tree(problem, data, state.expanded(problem.kind), proposals, w, keep, rule or data.rule, {} if cache is None else cache, check)
 
 
 # ---------------------------------------------------------------------------
@@ -868,7 +946,7 @@ def _rank_field(problem: Problem, data: LinearKind, proposals: Proposals, w: flo
         j = n * math.log(max(misfit, FIELD_FLOOR)) + rule.kappa * math.log(n) * len(names) - 2.0 * rule.lam * log_prior
         constants = [float(v) for v in c[0]]
         law = build_equation(FIELD_TERMS[e.lead][0], [FIELD_TERMS[t][0] for t in names], constants)
-        found.append(Ranked(f"{e.lead} = " + " + ".join(names), e.origin, j, misfit, log_prior, constants, law, e.q > 0.0))
+        found.append(Ranked(f"{e.lead} = " + " + ".join(names), e.origin, j, misfit, log_prior, constants, law, e.q > 0.0, 1.0 - misfit))
     return _finish("field", found, len(entries), unused, keep)
 
 
@@ -937,6 +1015,7 @@ def _evaluate(names: Sequence[str], theta: Any, pts: Any, steps: Any, count: int
 
 
 class Fit(NamedTuple):
+    start: Any  # q(0), p(0)
     constants: Any
     deviance: float
     covariance: Any
@@ -1009,7 +1088,7 @@ def fit_trajectories(names: Sequence[str], columns: Sequence[Tuple[int, ...]], p
         inverse = np.linalg.solve(factor, np.eye(len(inside)))
         cov = inverse.T @ inverse / np.outer(scale, scale)
         volume = -float(np.log(np.diag(factor)).sum()) - float(np.log(scale).sum())
-        out[i] = Fit(theta[lane, [2 + j for j in cols]].copy(), float(state.deviance[lane]), cov[2:, 2:], volume,
+        out[i] = Fit(theta[lane, :2].copy(), theta[lane, [2 + j for j in cols]].copy(), float(state.deviance[lane]), cov[2:, 2:], volume,
                      math.sqrt(float(state.worst[lane])))
     return out
 
@@ -1054,8 +1133,27 @@ def _occam(data: LinearKind, e: Entry, fit: Fit) -> float:
     return -2.0 * (density + fit.log_volume + 0.5 * len(e.columns) * math.log(2.0 * math.pi))
 
 
+def _unexplained(points: Any, names: Sequence[str], fit: Fit, rounding: float) -> Tuple[float, float]:
+    """(unexplained share, pattern) of a law: the worse one of q, compared with its variance, and p, compared with its mean square.
+
+    p is compared with rest and not with its mean, because a constant p is a motion. Deviations at the level of rounding count as 0, and
+    so do those below NEGLIGIBLE of the variation: in large units they are errors of the integration.
+    """
+    with np.errstate(all="ignore"):
+        q, p, _, _ = integrate(names, np.concatenate([fit.start, fit.constants])[None], time_steps(points[:, 0]), len(points))
+    share, pattern = 0.0, 0.0
+    for value, column, centre in ((q, 1, points[:, 1].mean()), (p, 2, 0.0)):
+        r = value[0] - points[:, column]
+        square, total = float((r * r).mean()), float(((points[:, column] - centre) ** 2).mean())
+        if not square <= max(10.0 * rounding ** 2, NEGLIGIBLE * total):
+            share, pattern = max(share, square / total if total > 0.0 else math.inf), max(pattern, _deviate(r))
+    return share, pattern
+
+
 def _rank_trajectory(problem: Problem, data: LinearKind, proposals: Proposals, w: float, keep: int, rule: Rule,
                      cache: Optional[Dict[Any, Any]] = None) -> Result:
+    if len(problem.points) < FEWEST_TIMES:
+        raise ValueError(f"a trajectory needs at least {FEWEST_TIMES} points")
     proposed, unused = proposed_terms("trajectory", data, proposals)
     entries = linear_entries(data, ("",), rule.unseen, proposed)
     key = tuple(e.columns for e in entries)
@@ -1073,8 +1171,14 @@ def _rank_trajectory(problem: Problem, data: LinearKind, proposals: Proposals, w
         names = [data.terms[i] for i in e.columns]
         constants = [float(v) for v in fit.constants]
         law = build_hamiltonian(constants, [POTENTIAL_TERMS[n] for n in names])
-        found.append(Ranked("V = " + " + ".join(names), e.origin, j, fit.misfit, log_prior, constants, law, e.q > 0.0))
-    return _finish("trajectory", found, len(entries), unused, keep)
+        found.append(Ranked("V = " + " + ".join(names), e.origin, j, fit.misfit, log_prior, constants, law, e.q > 0.0, _start=(names, fit)))
+    result = _finish("trajectory", found, len(entries), unused, keep)
+    for i, r in enumerate(result.ranked):
+        share, pattern = _unexplained(problem.points, *r._start, problem.rounding)
+        r.explained, r._start = 1.0 - share, None
+        if i == 0:
+            result.pattern = pattern
+    return result
 
 
 # ---------------------------------------------------------------------------
@@ -1144,9 +1248,9 @@ def _squares(r: Any) -> Any:
 
 
 class _Fitter:
-    """The residuals of one problem of a tree kind."""
+    """The residuals of one problem of a tree kind. `thin`: of measured pairs, SEARCHED of them, spread evenly over their order in x."""
 
-    def __init__(self, problem: Problem, scaled: bool = True) -> None:
+    def __init__(self, problem: Problem, scaled: bool = True, thin: bool = False) -> None:
         self.kind, self.scaled = problem.kind, scaled
         pts, self.sx, self.sy, self.offset = problem.points, 1.0, 1.0, 0.0
         self.rounding, weights = problem.rounding, None
@@ -1161,9 +1265,13 @@ class _Fitter:
             if problem.sigma is not None:
                 weights = self.sy / problem.sigma
         order = np.argsort(pts[:, 0], kind="stable") if self.kind != "curve" else np.arange(len(pts))
+        if thin and self.kind == "measured" and len(pts) > SEARCHED:
+            order = order[(2 * np.arange(SEARCHED) + 1) * len(pts) // (2 * SEARCHED)]
+        self.order = order
+        self.left_out: Optional[int] = None  # a point that does not count, for the search of a wrong one
         self.x, self.y = pts[order, 0], pts[order, 1]
         self.weights = None if weights is None else weights[order]
-        self.n = len(pts)
+        self.n = len(order)  # points that count
         self.floor = FLOOR_FACTOR * self.rounding ** 2
         # Measured pairs: a wave with less than two points per period on average can pass through any few points.
         self.limit = math.pi * (self.n - 1) / float(np.ptp(self.x)) if self.kind == "measured" else math.inf
@@ -1176,13 +1284,20 @@ class _Fitter:
         else:
             self.target = self.y if self.weights is None else self.y * self.weights
 
+    def without(self, point: int) -> "_Fitter":
+        """The same problem in the same units, but the point no longer counts."""
+        out = copy.copy(self)
+        out.left_out, out.n, out.target = point, self.n - 1, self.target.copy()
+        out.target[point] = 0.0
+        return out
+
     def columns(self, tree: Tree, c: Any) -> Any:
         """(lanes, terms, points) of the outermost terms."""
         lanes = len(c)
         with np.errstate(all="ignore"):
             if self.kind != "derivative":
                 parts = _values(tree.terms, c, self.x, self.y, False)
-                out = np.stack([np.broadcast_to(v, (lanes, self.n)) for v in parts], 1)
+                out = np.stack([np.broadcast_to(v, (lanes, len(self.x))) for v in parts], 1)
                 return out if self.weights is None else out * self.weights
             parts = _values(tree.terms, c, self.inner, None, True)
             f = np.stack([np.broadcast_to(v, (lanes, len(self.inner))) for v in parts], 1)
@@ -1200,6 +1315,8 @@ class _Fitter:
         columns = self.columns(tree, every)
         if self.kind == "measured":
             columns = np.where((highest_frequency(tree.terms, every) <= self.limit)[:, None, None], columns, np.nan)
+            if self.left_out is not None:
+                columns[:, :, self.left_out] = 0.0
         if self.kind == "curve":
             c, r, ok = orthogonalize(-columns[:, 1:], columns[:, 0])
         else:
@@ -1238,7 +1355,22 @@ class _Fitter:
         return cost if self.weights is not None else self.n * math.log(max(cost / self.n, self.floor))
 
     def least_deviance(self) -> float:
-        return 0.0 if self.weights is not None else self.n * math.log(self.floor)
+        return self.deviance(0.0)
+
+    def residuals(self, tree: Tree, c: Any) -> Any:
+        """Deviations from a law with all constants given, in the order of `x`, divided by the uncertainties if there are any."""
+        if self.kind == "curve":
+            return self.distances(tree, c[None])[0]
+        with np.errstate(all="ignore"):
+            return self.target - (self.columns(tree, c[None])[0] * c[: tree.outer, None]).sum(0)
+
+    def explained(self, cost: float) -> float:
+        """Share of the variation of the points that a law with this sum of squares explains; 1 if it fits them to the rounding."""
+        weights = np.ones(self.n) if self.weights is None else self.weights ** 2
+        if cost / float(weights.sum()) <= self.floor:
+            return 1.0
+        total = sum(float((weights * (v - (weights * v).sum() / weights.sum()) ** 2).sum()) for v in ((self.x, self.y) if self.kind == "curve" else (self.y,)))
+        return 1.0 - cost / total if total > 0.0 else 0.0
 
     def fit(self, tree: Tree, starts: Any, start: Any = None) -> Tuple[Any, float]:
         """(all constants, sum of squares). `start`: improve these constants instead of screening the starts."""
@@ -1356,8 +1488,8 @@ def _factors(rows: int, columns: int) -> Any:
 
 
 def _rank_tree(problem: Problem, data: TreeKind, structures: Sequence[TreeStructure], proposals: Proposals, w: float, keep: int,
-               rule: Rule, cache: Dict[Any, Any]) -> Result:
-    fitter = _Fitter(problem)
+               rule: Rule, cache: Dict[Any, Any], check: bool) -> Result:
+    fitter = _Fitter(problem, thin=True)
     benchmark = problem.kind != "measured"
     known = {s.tree.name for s in structures}
     proposed, unused = proposed_trees(data, proposals)
@@ -1372,6 +1504,10 @@ def _rank_tree(problem: Problem, data: TreeKind, structures: Sequence[TreeStruct
     seen = {s.tree.name for s in data.trained}
     near = {s.tree.name for s in structures if s.origin == "terms"}
     far = sum(s.origin == "library" for s in structures)
+
+    def penalty(s: TreeStructure, log_prior: float) -> float:
+        return rule.kappa * math.log(fitter.n) * s.tree.free - 2.0 * rule.lam * log_prior
+
     todo = []
     for s in list(structures) + added:
         name = s.tree.name
@@ -1385,21 +1521,20 @@ def _rank_tree(problem: Problem, data: TreeKind, structures: Sequence[TreeStruct
         log_prior = _log_prior(prior, q.get(name, 0.0), w)
         if log_prior == -math.inf:
             continue
-        fixed = rule.kappa * math.log(fitter.n) * s.tree.free - 2.0 * rule.lam * log_prior
-        bound = fitter.least_deviance() + fixed + (_least_round_term(s) if benchmark else 0.0)
-        todo.append((bound, name, s, fixed, log_prior))
+        bound = fitter.least_deviance() + penalty(s, log_prior) + (_least_round_term(s) if benchmark else 0.0)
+        todo.append((bound, name, s, log_prior))
     todo.sort(key=lambda t: t[:2])
 
-    def judged(s: TreeStructure, fixed: float, log_prior: float, c: Any, cost: float) -> Ranked:
-        j = fitter.deviance(cost) + fixed
+    def judged(s: TreeStructure, log_prior: float, c: Any, cost: float) -> Ranked:
+        j = fitter.deviance(cost) + penalty(s, log_prior)
         if benchmark and cost / fitter.n <= 10.0 * fitter.rounding ** 2:
             j += _round_term(s, c, fitter.errors(s.tree, c, cost))
         misfit = math.sqrt(cost / fitter.n) if fitter.weights is None else math.sqrt(cost / float((fitter.weights ** 2).sum()))
-        return Ranked(s.tree.name, s.origin, j, misfit * fitter.sy, log_prior, [], Const(0.0), s.tree.name in q, (s, fixed, log_prior, c))
+        return Ranked(s.tree.name, s.origin, j, misfit * fitter.sy, log_prior, [], Const(0.0), s.tree.name in q, _start=(s, log_prior, c, cost))
 
     found: List[Ranked] = []
     best, fitted = math.inf, 0
-    for bound, _, s, fixed, log_prior in todo:
+    for bound, _, s, log_prior in todo:
         if bound > best + PRUNE:
             break
         if s.tree.count >= fitter.n - 1:
@@ -1410,44 +1545,137 @@ def _rank_tree(problem: Problem, data: TreeKind, structures: Sequence[TreeStruct
         c, cost = cache[s.tree.name]
         if c is None or not math.isfinite(cost):
             continue
-        found.append(judged(s, fixed, log_prior, c, cost))
+        found.append(judged(s, log_prior, c, cost))
         best = min(best, found[-1].j)
+    simple = found[:SUSPECTED]
     found.sort(key=lambda r: (r.j, r.structure))
+    tried = found[:SUSPECTED] + [r for r in simple if all(r is not o for o in found[:SUSPECTED])]
+    suspect = _suspect(fitter, tried) if check and not benchmark else None
+    polished = max(POLISHED, keep)
+    more = len(found) > polished and found[polished].j - found[0].j < MARGIN
     out = []
-    if not benchmark:  # the last fit is made in the units of the data
+    if not benchmark:  # the last fit takes all points and is made in the units of the data
         scale, fitter = fitter.sx, _Fitter(problem, scaled=False)
-    for r in found[: max(POLISHED, keep)]:
-        s, fixed, log_prior, c = r._start
+    for r in found[:polished]:
+        s, log_prior, c, _ = r._start
         if not benchmark:
             c = np.array(rescaled(s.tree, c, scale))
         last = ("last", s.tree.name)
         if last not in cache:
             cache[last] = [fitter.fit(s.tree, s.starts, start=v) for v in [c] + (fitter.basins(s.tree, s.starts) if benchmark and s.tree.count > s.tree.outer else [])]
         # Several sets of constants can fit to the level of rounding; the decimals of the constants decide between them.
-        made = [(judged(s, fixed, log_prior, better, cost), better) for better, cost in cache[last] if better is not None and math.isfinite(cost)]
+        made = [(judged(s, log_prior, better, cost), better) for better, cost in cache[last] if better is not None and math.isfinite(cost)]
         if made:
             r, c = min(made, key=lambda m: m[0].j)
         elif not benchmark:
             continue
-        constants = [float(v) for v in c]
-        if not benchmark:
-            constants = [v * fitter.sy if i < s.tree.outer else v for i, v in enumerate(constants)]
-        r.constants, r.expression, r._start = constants, expression_of(s.tree, constants), None
+        r.constants, r.expression = _in_units(s.tree, c, fitter)
         out.append(r)
+    out.sort(key=lambda r: (r.j, r.structure))
     if not benchmark:
-        out = _different(sorted(out, key=lambda r: (r.j, r.structure)), 2.0 * math.sqrt(fitter.floor) * fitter.sy)
-    return _finish(problem.kind, out, fitted, unused, keep, fitter.offset)
+        out = _different(out, fitter)
+    result = _finish(problem.kind, out, fitted, unused, keep, fitter.offset)
+    result.more_close = more
+    if result.ranked and check:
+        _describe(result, fitter)
+        if suspect:
+            result.suspect = _without_suspect(problem, suspect, scale, fitter)
+    for r in out:
+        r._start = None
+    return result
 
 
-def _different(laws: Sequence[Ranked], exact: float) -> List[Ranked]:
-    """Without laws that are an earlier one in another notation, such as |x| for x > 0, or a cosine for a shifted sine.
+def _in_units(tree: Tree, c: Any, fitter: _Fitter) -> Tuple[List[float], Expr]:
+    constants = [float(v) * fitter.sy if i < tree.outer else float(v) for i, v in enumerate(c)]
+    return constants, expression_of(tree, constants)
 
-    They have equally many constants and the same misfit to seven digits. Misfits below `exact` are rounding and decide nothing.
+
+def _describe(result: Result, fitter: _Fitter) -> None:
+    """How well the laws describe the points, for the notice."""
+    for r in result.ranked:
+        s, _, _, cost = r._start
+        r.explained = fitter.explained(cost)
+        if fitter.weights is not None:
+            r.chi_squared = cost / (fitter.n - s.tree.free)
+    s, _, c, cost = result.ranked[0]._start
+    if fitter.kind != "measured":
+        result.beyond_rounding = cost / fitter.n > 10.0 * fitter.rounding ** 2
+        return
+    if fitter.weights is not None:
+        result.excess = _excess(cost, fitter.n - s.tree.free)
+    if result.ranked[0].explained < 1.0:
+        result.pattern = _deviate(fitter.residuals(s.tree, c))
+    exact = result.ranked[0].explained == 1.0 and fitter.n >= 2 * s.tree.free + 2
+    if (fitter.n <= FEW_POINTS or fitter.n < 3 * s.tree.free) and not exact:
+        result.few_points = fitter.n
+
+
+def _suspect(fitter: _Fitter, laws: Sequence[Ranked]) -> Any:
+    """(position of a point in the fitter, tree, constants) if a law without its worst point is better than all laws with all points.
+
+    The point is then drawn from an even distribution over the range of y, which costs 2 ln(range), and any of the n points
+    could have been the one, which costs 2 ln n. The laws are fitted again from the constants that they have with the point. The right law
+    can be far down in the list with the point, so the simplest laws are among `laws`, which begin with the best one.
     """
-    out: List[Ranked] = []
+    n = fitter.n
+    if n < FEWEST_FOR_SUSPECT or n == SEARCHED or not laws:
+        return None
+    price = 2.0 * math.log(float(np.ptp(fitter.y)) or 1.0) + 2.0 * math.log(n) - (1.0 + math.log(2.0 * math.pi))
+    best, out = laws[0].j - MARGIN, None
     for r in laws:
-        if not any(r.misfit > exact and len(r.constants) == len(o.constants) and abs(r.misfit - o.misfit) <= 1e-7 * o.misfit for o in out):
+        s, log_prior, c, _ = r._start
+        if s.tree.count >= n - 2:
+            continue
+        point = int(np.argmax(np.abs(fitter.residuals(s.tree, c))))
+        less = fitter.without(point)
+        better, cost = less.fit(s.tree, s.starts, start=c)
+        if better is None:
+            continue
+        # with uncertainties the density of the point under the law is known: ln(2 pi sigma^2) in the place of 1 + ln(2 pi)
+        known = 0.0 if fitter.weights is None else 1.0 + 2.0 * math.log(float(fitter.weights[point]))
+        j = r.j - fitter.deviance(r._start[3]) + less.deviance(cost) + price + known
+        if j < best:
+            best, out = j, (point, s, better)
+    return out
+
+
+def _without_suspect(problem: Problem, suspect: Any, scale: float, fitter: _Fitter) -> Optional[Suspect]:
+    """The law without the point, fitted in the units of the data; None if it does not describe the other points either."""
+    point, s, c = suspect
+    less = fitter.without(point)
+    better, cost = less.fit(s.tree, s.starts, start=np.array(rescaled(s.tree, c, scale)))
+    if better is None or _deviate(np.delete(less.residuals(s.tree, better), point)) > ALARM:
+        return None
+    if less.weights is not None and _excess(cost, less.n - s.tree.free) > ALARM:
+        return None
+    index = int(fitter.order[point])
+    return Suspect(index, float(problem.points[index, 0]), float(problem.points[index, 1]), s.tree.name, _in_units(s.tree, better, fitter)[1])
+
+
+SAME = 1e-6  # of the largest |y|
+
+
+def _different(laws: Sequence[Ranked], fitter: _Fitter) -> List[Ranked]:
+    """Without laws that are an earlier one in another notation or with a term that does nothing.
+
+    Two laws are the same here if they agree at the points and half-way between them, as |x| and x do for x > 0, or x and
+    x + 1e-9 x^3; or if they have equally many constants and the same misfit to seven digits, as a sine and a shifted cosine have.
+    """
+    x = _Fitter(Problem("measured", np.stack([fitter.x, fitter.y], 1)), False, True).x if len(fitter.x) > SEARCHED else fitter.x
+    grid = np.concatenate([x, 0.5 * (x[1:] + x[:-1])])
+    exact = 2.0 * math.sqrt(fitter.floor) * fitter.sy
+    out: List[Ranked] = []
+    values: List[Any] = []
+    for r in laws:
+        s, _, c, _ = r._start
+        with np.errstate(all="ignore"):
+            parts = _values(s.tree.terms, c[None], grid, None, False)
+            value = np.broadcast_to(_weighted(s.tree.terms, parts, c[None]), (1, len(grid)))[0]
+            same = any(np.abs(value - v).max() <= 2.0 * SAME for v in values)
+        same = same or any(r.misfit > exact and len(r.constants) == len(o.constants) and abs(r.misfit - o.misfit) <= 1e-7 * o.misfit for o in out)
+        if not same:
             out.append(r)
+            values.append(value)
     return out
 
 

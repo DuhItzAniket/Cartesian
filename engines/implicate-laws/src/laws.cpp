@@ -49,6 +49,16 @@ constexpr int kBumpPower = 6;
 constexpr int kBumpHalfWidth = 14;
 constexpr int kBumpStride = 4;
 constexpr int kMaxPoints = 100000;
+constexpr int kFewestTimes = 8;
+constexpr size_t kSearched = 500;
+constexpr double kExtreme = 1e60;
+constexpr double kNegligible = 1e-10;
+constexpr double kPoor = 0.9;
+constexpr double kAlarm = 3.3;
+constexpr size_t kFewestForSuspect = 10;
+constexpr size_t kSuspected = 40;
+constexpr size_t kFewPoints = 10;
+constexpr double kSame = 1e-6;
 constexpr int kMaxDepth = 32;
 
 struct Cancelled : std::runtime_error {
@@ -112,6 +122,12 @@ private:
 std::string shortest(double value) {
     char buffer[40];
     std::snprintf(buffer, sizeof buffer, "%.6g", value);
+    return buffer;
+}
+
+std::string shorter(double value) {
+    char buffer[40];
+    std::snprintf(buffer, sizeof buffer, "%.3g", value);
     return buffer;
 }
 
@@ -304,6 +320,9 @@ Vector rescale(const Sum& terms, double* c, double sx) {
 class Arena {
 public:
     explicit Arena(size_t length) : length_(length) {}
+    Arena(const Arena& other) : length_(other.length_) {}  // a copy has its own arrays
+    Arena(Arena&&) = default;
+    Arena& operator=(Arena&&) = default;
 
     double* take() {
         if (used_ == arrays_.size()) arrays_.push_back(std::make_unique<double[]>(length_));
@@ -741,9 +760,13 @@ TreeKind read_trees(Words& words, bool equation) {
 
 struct Law {
     std::string structure, origin, formula;
-    double score = 0.0, misfit = 0.0, log_prior = 0.0;
+    double score = 0.0, misfit = 0.0, log_prior = 0.0, explained = kNaN, chi_squared = kNaN;
     Vector constants;
     bool proposed = false;
+    double cost = 0.0;            // trees: sum of squares of the last fit
+    const Tree* tree = nullptr;   // trees: only while the result is made
+    std::vector<int> structure_terms;  // trajectories
+    Vector fitted;                // the constants in the units of the fit; trajectories: q(0), p(0) and the constants
 };
 
 struct Options {
@@ -775,6 +798,15 @@ struct cartesian_laws_result {
     std::vector<Law> laws;
     int fitted = 0, close = 0, unused = 0;
     double offset = 0.0;
+    bool more_close = false;       // further laws were as close before their last fit
+    double pattern = 0.0;          // standard normal deviate of the correlation between neighbouring deviations from the first law
+    double excess = 0.0;           // the same for the size of the deviations, given uncertainties
+    bool beyond_rounding = false;  // points of the corpora: the deviations are larger than the rounding
+    size_t few_points = 0;
+    int suspect = -1;              // measured pairs: the point without which another law or a much better fit would result
+    double suspect_x = 0.0, suspect_y = 0.0;
+    std::string suspect_structure, suspect_formula;
+    bool described = false;
     std::string notice, json;
 };
 
@@ -791,26 +823,81 @@ std::string quoted(const std::string& text) {
     return out + "\"";
 }
 
+// Sorts and cuts the list; `conclude` writes the texts when the ranking has filled in the rest.
 std::unique_ptr<Result> finish(std::string kind, std::vector<Law> laws, int fitted, int unused, const Options& options, double offset = 0.0) {
     auto out = std::make_unique<Result>();
     std::erase_if(laws, [](const Law& l) { return !std::isfinite(l.score); });
     std::sort(laws.begin(), laws.end(), [](const Law& a, const Law& b) { return std::tie(a.score, a.structure) < std::tie(b.score, b.structure); });
+    for (const Law& l : laws) out->close += static_cast<int>(l.score - laws[0].score < kMargin);
     if (laws.size() > static_cast<size_t>(options.keep)) laws.resize(static_cast<size_t>(options.keep));
     out->kind = std::move(kind);
     out->laws = std::move(laws);
     out->fitted = fitted;
     out->unused = unused;
     out->offset = offset;
-    for (const Law& l : out->laws) out->close += static_cast<int>(l.score - out->laws[0].score < kMargin);
-    if (out->laws.empty()) out->notice = "No law could be fitted.";
-    else if (out->close > 1) out->notice = "The data do not separate the first " + std::to_string(out->close) + " laws.";
+    return out;
+}
+
+std::string percent(double share) { return std::to_string(static_cast<int>(std::floor(100.0 * std::max(share, 0.0)))) + " %"; }
+
+// Correlation of neighbouring deviations in units of its standard deviation for independent ones.
+double deviate(const Vector& r) {
+    const double square = dot(r.data(), r.data(), r.size());
+    return square > 0.0 ? dot(r.data(), r.data() + 1, r.size() - 1) / square * std::sqrt(static_cast<double>(r.size())) : 0.0;
+}
+
+// Standard normal deviate of a sum of squares by the approximation of Wilson and Hilferty.
+double excess_of(double chi_squared, double degrees) {
+    const double spread = 2.0 / (9.0 * degrees);
+    return (std::cbrt(chi_squared / degrees) - (1.0 - spread)) / std::sqrt(spread);
+}
+
+// Sentences for the user, the gravest first; empty if there is nothing to say.
+void write_notice(Result& r) {
+    std::string& out = r.notice;
+    const auto say = [&](const std::string& sentence) { out += (out.empty() ? "" : " ") + sentence; };
+    if (r.laws.empty()) return say("No law could be fitted.");
+    const Law& first = r.laws[0];
+    const bool measured = r.kind == "measured", trajectory = r.kind == "trajectory";
+    r.described = !(r.excess > kAlarm || r.pattern > kAlarm || r.beyond_rounding) && (measured || !(first.explained < kPoor));
+    if (r.excess > kAlarm)
+        say("The first law does not describe the data: its deviations are " + shorter(std::sqrt(first.chi_squared)) +
+            " times the given uncertainties. Either the uncertainties are too small, or the list has no law for these data.");
+    else if (r.beyond_rounding)
+        say("The list has no law for these data: the deviations from the first one are larger than the rounding of the points.");
+    else if ((trajectory || r.kind == "field") && first.explained < kPoor)
+        say("No law of the list describes these data: the first one explains " + percent(first.explained) + " of the variation." +
+            (trajectory ? " The method expects p = dq/dt in the units of q and t, and no friction." : ""));
+    else if (r.pattern > kAlarm)
+        say("The deviations from the first law follow a pattern. The list may have no law for these data.");
+    else if (measured && first.structure == "C")
+        say("The data show no clear dependence on x.");
+    if (measured && first.explained < kPoor && first.structure != "C") say("The first law explains " + percent(first.explained) + " of the variation of y.");
+    if (r.suspect >= 0)
+        say("Check the point (" + shortest(r.suspect_x) + ", " + shortest(r.suspect_y) + "). It " +
+            (r.suspect_structure == first.structure ? "lies far from the first law." : "decides the choice: without it another law is first."));
+    if (r.few_points)
+        say(std::to_string(r.few_points) + " points are few. Another law can be the right one.");
+    if (r.close > 1)
+        say(std::string("The data do not separate ") + (r.more_close ? "at least " : "the first ") + std::to_string(r.close) + " laws." +
+            (static_cast<size_t>(r.close) > r.laws.size() ? " The list has " + std::to_string(r.laws.size()) + "." : ""));
+}
+
+std::unique_ptr<Result> conclude(std::unique_ptr<Result> out) {
+    write_notice(*out);
     std::string& j = out->json;
-    j = "{\"kind\":" + quoted(out->kind) + ",\"fitted\":" + std::to_string(fitted) + ",\"close\":" + std::to_string(out->close) +
-        ",\"unused_proposals\":" + std::to_string(unused) + ",\"offset\":" + exact(offset) + ",\"notice\":" + quoted(out->notice) + ",\"laws\":[";
+    j = "{\"kind\":" + quoted(out->kind) + ",\"fitted\":" + std::to_string(out->fitted) + ",\"close\":" + std::to_string(out->close) +
+        ",\"unused_proposals\":" + std::to_string(out->unused) + ",\"offset\":" + exact(out->offset) + ",\"described\":" + (out->described ? "true" : "false") +
+        ",\"notice\":" + quoted(out->notice);
+    if (out->suspect >= 0)
+        j += ",\"suspect\":{\"index\":" + std::to_string(out->suspect) + ",\"x\":" + exact(out->suspect_x) + ",\"y\":" + exact(out->suspect_y) +
+             ",\"structure\":" + quoted(out->suspect_structure) + ",\"formula\":" + quoted(out->suspect_formula) + "}";
+    j += ",\"laws\":[";
     for (size_t i = 0; i < out->laws.size(); ++i) {
         const Law& l = out->laws[i];
         j += (i ? "," : "") + std::string("{\"structure\":") + quoted(l.structure) + ",\"origin\":" + quoted(l.origin) + ",\"formula\":" +
-             quoted(l.formula) + ",\"score\":" + exact(l.score) + ",\"misfit\":" + exact(l.misfit) + ",\"log_prior\":" + exact(l.log_prior) +
+             quoted(l.formula) + ",\"score\":" + exact(l.score) + ",\"misfit\":" + exact(l.misfit) + ",\"explained\":" + exact(l.explained) +
+             ",\"chi_squared\":" + exact(l.chi_squared) + ",\"log_prior\":" + exact(l.log_prior) +
              ",\"proposed\":" + (l.proposed ? "true" : "false") + ",\"constants\":[";
         for (size_t k = 0; k < l.constants.size(); ++k) j += (k ? "," : "") + exact(l.constants[k]);
         j += "]}";
@@ -1013,6 +1100,7 @@ std::unique_ptr<Result> rank_field(const LinearKind& data, int nt, int nx, doubl
         if (!fit.usable || !(total > 0.0) || prior == -kInfinity) continue;
         Law law;
         law.misfit = dot(residual.data(), residual.data(), n) / total;
+        law.explained = 1.0 - law.misfit;
         law.score = static_cast<double>(n) * std::log(std::max(law.misfit, kFieldFloor)) +
                     data.rule.kappa * std::log(static_cast<double>(n)) * static_cast<double>(k) - 2.0 * data.rule.lam * prior;
         law.structure = e.key.first + " = " + joined(data, e.key.second);
@@ -1029,7 +1117,7 @@ std::unique_ptr<Result> rank_field(const LinearKind& data, int nt, int nx, doubl
         laws.push_back(std::move(law));
     }
     options.report(1.0);
-    return finish("field", std::move(laws), static_cast<int>(entries.size()), proposed.unused, options);
+    return conclude(finish("field", std::move(laws), static_cast<int>(entries.size()), proposed.unused, options));
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1077,7 +1165,9 @@ struct Progress {
 };
 
 // Deviance over the first `count` points with the Gauss-Newton matrix and gradient; constants of the terms follow q(0) and p(0) in theta.
-Progress evaluate(const TrajectoryData& data, const std::vector<int>& terms, const Vector& theta, size_t count) {
+// `deviations`, if not null, receives those of q and p.
+Progress evaluate(const TrajectoryData& data, const std::vector<int>& terms, const Vector& theta, size_t count,
+                  std::array<Vector, 2>* deviations = nullptr) {
     static const double cube = std::pow(2.0, 1.0 / 3.0);
     static const double w1 = 1.0 / (2.0 - cube), w0 = -cube / (2.0 - cube);
     static const std::array<double, 4> yoshida_c{0.5 * w1, 0.5 * (w0 + w1), 0.5 * (w0 + w1), 0.5 * w1};
@@ -1127,6 +1217,7 @@ Progress evaluate(const TrajectoryData& data, const std::vector<int>& terms, con
         for (size_t channel = 0; channel < 2; ++channel) {
             const auto& d = channel ? dp : dq;
             square[channel] += r[channel] * r[channel];
+            if (deviations) (*deviations)[channel].push_back(r[channel]);
             for (size_t a = 0; a < size; ++a) {
                 gradient[channel][a] += d[a] * r[channel];
                 for (size_t b = 0; b <= a; ++b) normal[channel][a * size + b] += d[a] * d[b];
@@ -1155,7 +1246,7 @@ Progress evaluate(const TrajectoryData& data, const std::vector<int>& terms, con
 }
 
 struct TrajectoryFit {
-    Vector constants, covariance;
+    Vector theta, constants, covariance;
     double deviance = kInfinity, log_volume = 0.0, misfit = 0.0;
 };
 
@@ -1216,6 +1307,7 @@ bool fit_trajectory(const TrajectoryData& data, const std::vector<int>& terms, T
             for (size_t i = 0; i < size; ++i) v += inverse[i * size + a + 2] * inverse[i * size + b + 2];
             out.covariance[a * k + b] = v / (scale[a + 2] * scale[b + 2]);
         }
+    out.theta = theta;
     out.constants.assign(theta.begin() + 2, theta.end());
     out.deviance = state.deviance;
     out.misfit = std::sqrt(state.worst);
@@ -1270,8 +1362,29 @@ double occam(const LinearKind& data, const Entry& e, const TrajectoryFit& fit) {
     return -2.0 * (density + fit.log_volume + 0.5 * static_cast<double>(k) * std::log(2.0 * kPi));
 }
 
+// (unexplained share, pattern) of a law: the worse one of q, compared with its variance, and p, compared with its mean square, because a
+// constant p is a motion. Deviations at the level of rounding count as 0, and so do those below kNegligible of the variation: in large units
+// they are errors of the integration.
+std::pair<double, double> unexplained(const TrajectoryData& data, const std::vector<int>& terms, const Vector& theta) {
+    std::array<Vector, 2> deviations;
+    evaluate(data, terms, theta, data.n, &deviations);
+    double share = 0.0, pattern = 0.0;
+    const double mean = std::accumulate(data.q, data.q + data.n, 0.0) / static_cast<double>(data.n);
+    for (const size_t which : {size_t{0}, size_t{1}}) {
+        const Vector& r = deviations[which];
+        double total = 0.0;
+        for (size_t i = 0; i < data.n; ++i) total += which ? data.p[i] * data.p[i] : (data.q[i] - mean) * (data.q[i] - mean);
+        const double square = dot(r.data(), r.data(), data.n);
+        if (square <= std::max(10.0 * (data.rounding * data.rounding) * static_cast<double>(data.n), kNegligible * total)) continue;
+        share = std::max(share, total > 0.0 ? square / total : kInfinity);
+        pattern = std::max(pattern, deviate(r));
+    }
+    return {share, pattern};
+}
+
 std::unique_ptr<Result> rank_trajectory(const LinearKind& kind, int count, const double* t, const double* q, const double* p, const Options& options) {
-    if (count < 8 || count > kMaxPoints) throw std::runtime_error("a trajectory needs at least 8 points");
+    if (count < kFewestTimes) throw std::runtime_error("a trajectory needs at least " + std::to_string(kFewestTimes) + " points");
+    if (count > kMaxPoints) throw std::runtime_error("more than " + std::to_string(kMaxPoints) + " points");
     const size_t n = static_cast<size_t>(count);
     for (const double* column : {t, q, p})
         if (!std::all_of(column, column + n, [](double v) { return std::isfinite(v); })) throw std::runtime_error("a coordinate is not finite");
@@ -1304,10 +1417,18 @@ std::unique_ptr<Result> rank_trajectory(const LinearKind& kind, int count, const
             law.formula += (std::signbit(c) ? " - " : " + ") + shortest(std::abs(c)) + (name[0] == '1' ? name.substr(1) : "*" + name);
         }
         law.constants = std::move(fit.constants);
+        law.fitted = std::move(fit.theta);
+        law.structure_terms = std::move(terms);
         laws.push_back(std::move(law));
     }
     options.report(1.0);
-    return finish("trajectory", std::move(laws), static_cast<int>(entries.size()), proposed.unused, options);
+    auto out = finish("trajectory", std::move(laws), static_cast<int>(entries.size()), proposed.unused, options);
+    for (Law& law : out->laws) {
+        const auto [share, pattern] = unexplained(data, law.structure_terms, law.fitted);
+        law.explained = 1.0 - share;
+        if (&law == out->laws.data()) out->pattern = pattern;
+    }
+    return conclude(std::move(out));
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1424,12 +1545,14 @@ std::pair<Vector, double> refine(const Residuals& fn, const std::vector<Vector>&
 class Fitter {
 public:
     double sx = 1.0, sy = 1.0, offset = 0.0, floor = 0.0;
-    size_t n;
+    size_t n;                   // points that count
+    std::vector<size_t> order;  // place of each point in the input
 
-    Fitter(Kind kind, size_t count, const double* px, const double* py, const double* sigma, double rounding, bool scaled = true)
+    // `scaled`: x in the range of the corpora. `thin`: of measured pairs, kSearched of them, spread evenly over their order in x.
+    Fitter(Kind kind, size_t count, const double* px, const double* py, const double* sigma, double rounding, bool scaled, bool thin)
         : n(count), kind_(kind), scaled_(scaled), rounding_(rounding), arena_(0) {
         floor = kFloorFactor * (rounding * rounding);
-        std::vector<size_t> order(n);
+        order.resize(n);
         std::iota(order.begin(), order.end(), size_t{0});
         Vector xs(px, px + n), ys(py, py + n), ws;
         if (kind == Kind::measured) {
@@ -1449,6 +1572,12 @@ public:
                 for (size_t i = 0; i < n; ++i) ws.push_back(sy / sigma[i]);
         }
         if (kind != Kind::curve) std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return xs[a] < xs[b]; });
+        if (thin && kind == Kind::measured && n > kSearched) {
+            std::vector<size_t> chosen;
+            for (size_t i = 0; i < kSearched; ++i) chosen.push_back(order[(2 * i + 1) * n / (2 * kSearched)]);
+            order = std::move(chosen);
+            n = kSearched;
+        }
         for (const size_t i : order) {
             x_.push_back(xs[i]);
             y_.push_back(ys[i]);
@@ -1472,15 +1601,51 @@ public:
         arena_ = Arena(kind == Kind::derivative ? inner_.size() : n);
     }
 
-    double deviance(double cost) const {
-        return weights_.empty() ? static_cast<double>(n) * std::log(std::max(cost / static_cast<double>(n), floor)) : cost;
+    // The same problem in the same units, but the point no longer counts.
+    Fitter without(size_t point) const {
+        Fitter out = *this;
+        out.left_out_ = static_cast<std::ptrdiff_t>(point);
+        out.target_[point] = 0.0;
+        --out.n;
+        return out;
     }
 
-    double least_deviance() const { return weights_.empty() ? static_cast<double>(n) * std::log(floor) : 0.0; }
+    double deviance(double cost) const { return weights_.empty() ? static_cast<double>(n) * std::log(std::max(cost / static_cast<double>(n), floor)) : cost; }
 
-    double misfit(double cost) const {
-        const double weight = weights_.empty() ? static_cast<double>(n) : dot(weights_.data(), weights_.data(), n);
-        return std::sqrt(cost / weight) * sy;
+    double least_deviance() const { return deviance(0.0); }
+
+    double misfit(double cost) const { return std::sqrt(cost / total_weight()) * sy; }
+
+    bool weighted() const { return !weights_.empty(); }
+    double weight(size_t point) const { return weights_[point]; }
+    const Vector& x() const { return x_; }
+
+    // Deviations from a law with all constants given, in the order of x, divided by the uncertainties if there are any.
+    Vector residuals(const Tree& tree, const Vector& c) const {
+        if (kind_ == Kind::curve) return distances(tree, c);
+        Vector out = model(tree, c);
+        for (size_t i = 0; i < out.size(); ++i) out[i] = target_[i] - out[i];
+        return out;
+    }
+
+    // Share of the variation of the points that a law with this sum of squares explains; 1 if it fits them to the rounding.
+    double explained(double cost) const {
+        const double weight = total_weight();
+        if (cost / weight <= floor) return 1.0;
+        double total = 0.0;
+        for (const Vector* column : {&y_, &x_}) {
+            if (column == &x_ && kind_ != Kind::curve) continue;
+            double mean = 0.0;
+            for (size_t i = 0; i < column->size(); ++i) mean += square_weight(i) * (*column)[i];
+            mean /= weight;
+            for (size_t i = 0; i < column->size(); ++i) total += square_weight(i) * ((*column)[i] - mean) * ((*column)[i] - mean);
+        }
+        return total > 0.0 ? 1.0 - cost / total : 0.0;
+    }
+
+    double range_of_y() const {
+        const auto [low, high] = std::minmax_element(y_.begin(), y_.end());
+        return *high - *low;
     }
 
     // All constants and the sum of squares; infinite if there is no fit. `start`: improve these constants.
@@ -1581,9 +1746,12 @@ public:
     }
 
 private:
+    double square_weight(size_t i) const { return weights_.empty() ? 1.0 : weights_[i] * weights_[i]; }
+    double total_weight() const { return weights_.empty() ? static_cast<double>(n) : dot(weights_.data(), weights_.data(), weights_.size()); }
+
     // Values of the outermost terms, one row per term.
     Vector columns(const Tree& tree, const Vector& c) const {
-        const size_t p = tree.terms.size(), length = arena_.length();
+        const size_t p = tree.terms.size(), length = arena_.length(), n = x_.size();
         Vector out(p * n);
         const bool integral = kind_ == Kind::derivative;
         const size_t mark = arena_.mark();
@@ -1616,8 +1784,11 @@ private:
         Vector c(static_cast<size_t>(tree.outer), 0.0);
         c.insert(c.end(), inner.begin(), inner.end());
         Vector values = columns(tree, c), residual = target_;
+        const size_t n = x_.size();
         if (kind_ == Kind::measured && !(highest_frequency(tree.terms, c.data()) <= limit_)) std::fill(values.begin(), values.end(), kNaN);
         size_t p = tree.terms.size();
+        if (left_out_ >= 0)
+            for (size_t j = 0; j < p; ++j) values[j * n + static_cast<size_t>(left_out_)] = 0.0;
         if (kind_ == Kind::curve) {
             residual.assign(values.begin(), values.begin() + static_cast<std::ptrdiff_t>(n));
             values.erase(values.begin(), values.begin() + static_cast<std::ptrdiff_t>(n));
@@ -1643,6 +1814,7 @@ private:
     Vector model(const Tree& tree, const Vector& c) const {
         if (kind_ == Kind::curve) return distances(tree, c);
         const Vector values = columns(tree, c);
+        const size_t n = x_.size();
         Vector out(n, 0.0);
         for (size_t j = 0; j < tree.terms.size(); ++j) add_scaled(out.data(), &values[j * n], c[j], n);
         return out;
@@ -1667,9 +1839,41 @@ private:
     Kind kind_;
     bool scaled_;
     double rounding_, limit_ = kInfinity;
+    std::ptrdiff_t left_out_ = -1;  // a point that does not count, for the search of a wrong one
     Vector x_, y_, weights_, target_, half_, inner_;
     mutable Arena arena_;
 };
+
+// Without laws that are an earlier one in another notation or with a term that does nothing: they agree at the points and half-way
+// between them, as |x| and x do for x > 0, or x and x + 1e-9 x^3; or they have equally many constants and the same misfit to seven digits,
+// as a sine and a shifted cosine have.
+std::vector<Law> different(std::vector<Law> laws, const Fitter& fitter) {
+    Vector grid;
+    const size_t n = fitter.x().size(), m = std::min(n, kSearched);
+    for (size_t i = 0; i < m; ++i) grid.push_back(fitter.x()[n > kSearched ? (2 * i + 1) * n / (2 * kSearched) : i]);
+    for (size_t i = 0; i + 1 < m; ++i) grid.push_back(0.5 * (grid[i + 1] + grid[i]));
+    const double exact = 2.0 * std::sqrt(fitter.floor) * fitter.sy;
+    Arena arena(grid.size());
+    std::vector<Law> out;
+    std::vector<Vector> values;
+    for (Law& l : laws) {
+        Vector value(grid.size());
+        sum_value(l.tree->terms, l.fitted.data(), grid.data(), nullptr, false, arena, value.data());
+        const bool same = std::any_of(values.begin(), values.end(), [&](const Vector& v) {
+            double largest = 0.0;
+            for (size_t i = 0; i < v.size(); ++i)
+                if (!(std::abs(value[i] - v[i]) <= largest)) largest = std::isnan(value[i] - v[i]) ? kInfinity : std::abs(value[i] - v[i]);
+            return largest <= 2.0 * kSame;
+        });
+        const bool repeated = l.misfit > exact && std::any_of(out.begin(), out.end(), [&](const Law& o) {
+            return l.constants.size() == o.constants.size() && std::abs(l.misfit - o.misfit) <= 1e-7 * o.misfit;
+        });
+        if (same || repeated) continue;
+        out.push_back(std::move(l));
+        values.push_back(std::move(value));
+    }
+    return out;
+}
 
 // -2 ln of the probability of the last decimals of the constants under the training shares.
 double round_term(const TreeStructure& s, const Vector& c, const Vector& errors) {
@@ -1734,7 +1938,8 @@ int read_tree_proposals(const TreeKind& data, std::string_view text, const std::
 
 std::unique_ptr<Result> rank_trees(const TreeKind& data, Kind kind, const std::string& kind_name, int count, const double* x, const double* y,
                                    const double* sigma, const Options& options) {
-    if (count < 5 || count > kMaxPoints) throw std::runtime_error("at least 5 points are needed");
+    if (count < 5) throw std::runtime_error("at least 5 points are needed");
+    if (count > kMaxPoints) throw std::runtime_error("more than " + std::to_string(kMaxPoints) + " points");
     const size_t n = static_cast<size_t>(count);
     for (const double* column : {x, y, sigma})
         if (column && !std::all_of(column, column + n, [](double v) { return std::isfinite(v); })) throw std::runtime_error("a coordinate is not finite");
@@ -1742,7 +1947,14 @@ std::unique_ptr<Result> rank_trees(const TreeKind& data, Kind kind, const std::s
     if (kind != Kind::curve && (*std::max_element(x, x + n) <= *std::min_element(x, x + n) || std::all_of(y, y + n, [](double v) { return v == 0.0; })))
         throw std::runtime_error("x has to vary and y must not be zero everywhere");
     const bool benchmark = kind != Kind::measured;
-    const Fitter fitter(kind, n, x, y, sigma, options.rounding);
+    if (!benchmark) {
+        const auto largest = [n](const double* v) { return std::abs(*std::max_element(v, v + n, [](double a, double b) { return std::abs(a) < std::abs(b); })); };
+        const auto usual = [](double v) { return v >= 1.0 / kExtreme && v <= kExtreme; };
+        if (!usual(*std::max_element(x, x + n) - *std::min_element(x, x + n)) || !usual(largest(x)) || !usual(largest(y)) ||
+            (sigma && (!usual(largest(sigma)) || !usual(*std::min_element(sigma, sigma + n)))))
+            throw std::runtime_error("the numbers are too large or too small; choose other units");
+    }
+    const Fitter fitter(kind, n, x, y, sigma, options.rounding, true, true);
 
     std::set<std::string> known, trained, near;
     size_t far = 0;
@@ -1760,7 +1972,11 @@ std::unique_ptr<Result> rank_trees(const TreeKind& data, Kind kind, const std::s
     struct Job {
         double bound;
         const TreeStructure* s;
-        double fixed, prior;
+        double prior;
+        int free;
+    };
+    const auto penalty = [&](const Fitter& f, int free, double prior) {
+        return data.rule.kappa * std::log(static_cast<double>(f.n)) * free - 2.0 * data.rule.lam * prior;
     };
     std::vector<Job> jobs;
     const auto consider = [&](const TreeStructure& s) {
@@ -1772,8 +1988,8 @@ std::unique_ptr<Result> rank_trees(const TreeKind& data, Kind kind, const std::s
         const auto found = q.find(name);
         const double total = log_prior(prior, found == q.end() ? 0.0 : found->second, w);
         if (total == -kInfinity) return;
-        const double fixed = data.rule.kappa * std::log(static_cast<double>(n)) * (s.tree.count - roots(s.tree.terms)) - 2.0 * data.rule.lam * total;
-        jobs.push_back({fitter.least_deviance() + fixed + (benchmark ? least_round_term(s) : 0.0), &s, fixed, total});
+        const int free = s.tree.count - roots(s.tree.terms);
+        jobs.push_back({fitter.least_deviance() + penalty(fitter, free, total) + (benchmark ? least_round_term(s) : 0.0), &s, total, free});
     };
     for (const TreeStructure& s : data.structures) consider(s);
     for (const TreeStructure& s : added) consider(s);
@@ -1786,7 +2002,7 @@ std::unique_ptr<Result> rank_trees(const TreeKind& data, Kind kind, const std::s
         double cost;
     };
     const auto judged = [&](const Fitter& f, const Job& job, const Vector& c, double cost) {
-        double score = f.deviance(cost) + job.fixed;
+        double score = f.deviance(cost) + penalty(f, job.free, job.prior);
         if (benchmark && cost / static_cast<double>(n) <= 10.0 * (options.rounding * options.rounding)) score += round_term(*job.s, c, f.errors(job.s->tree, c, cost));
         return score;
     };
@@ -1794,10 +2010,10 @@ std::unique_ptr<Result> rank_trees(const TreeKind& data, Kind kind, const std::s
     double best = kInfinity;
     int fitted = 0;
     for (size_t i = 0; i < jobs.size(); ++i) {
-        options.report(0.95 * static_cast<double>(i) / static_cast<double>(jobs.size()));
+        options.report(0.9 * static_cast<double>(i) / static_cast<double>(jobs.size()));
         const Job& job = jobs[i];
         if (job.bound > best + kPrune) break;
-        if (static_cast<size_t>(job.s->tree.count) + 1 >= n) continue;
+        if (static_cast<size_t>(job.s->tree.count) + 1 >= fitter.n) continue;
         ++fitted;
         auto [c, cost] = fitter.fit(*job.s, nullptr);
         if (!std::isfinite(cost)) continue;
@@ -1805,12 +2021,59 @@ std::unique_ptr<Result> rank_trees(const TreeKind& data, Kind kind, const std::s
         found.push_back({score, &job, std::move(c), cost});
         best = std::min(best, score);
     }
+    std::set<const Job*> simple;
+    for (size_t i = 0; i < std::min(found.size(), kSuspected); ++i) simple.insert(found[i].job);
     std::sort(found.begin(), found.end(), [](const Found& a, const Found& b) { return std::tie(a.score, a.job->s->tree.name) < std::tie(b.score, b.job->s->tree.name); });
-    if (found.size() > static_cast<size_t>(std::max(kPolished, options.keep))) found.resize(static_cast<size_t>(std::max(kPolished, options.keep)));
 
-    const Fitter last(kind, n, x, y, sigma, options.rounding, benchmark);  // measured pairs: in the units of the data
+    // A point is suspected if a law without its worst point is better than all laws with all points. The point is then drawn from an even
+    // distribution over the range of y, which costs 2 ln(range), and any of the points could have been the one, which costs 2 ln n. The right
+    // law can be far down in the list with the point, so the simplest laws are tried beside the best.
+    struct {
+        const Job* job = nullptr;
+        size_t point = 0;
+        Vector c;
+    } suspect;
+    if (!benchmark && fitter.n >= kFewestForSuspect && fitter.n < kSearched && !found.empty()) {
+        const double range = fitter.range_of_y();
+        const double price = 2.0 * std::log(range > 0.0 ? range : 1.0) + 2.0 * std::log(static_cast<double>(fitter.n)) - (1.0 + std::log(2.0 * kPi));
+        double least = found[0].score - kMargin;
+        for (size_t i = 0; i < found.size(); ++i) {
+            const Found& f = found[i];
+            if (i >= kSuspected && !simple.contains(f.job)) continue;
+            options.report(0.9 + 0.05 * static_cast<double>(i) / static_cast<double>(found.size()));
+            if (static_cast<size_t>(f.job->s->tree.count) + 2 >= fitter.n) continue;
+            const Vector r = fitter.residuals(f.job->s->tree, f.c);
+            const size_t point = static_cast<size_t>(std::max_element(r.begin(), r.end(), [](double a, double b) { return std::abs(a) < std::abs(b); }) - r.begin());
+            const Fitter less = fitter.without(point);
+            auto [c, cost] = less.fit(*f.job->s, &f.c);
+            if (!std::isfinite(cost)) continue;
+            // with uncertainties the density of the point under the law is known: ln(2 pi sigma^2) in the place of 1 + ln(2 pi)
+            const double known = fitter.weighted() ? 1.0 + 2.0 * std::log(fitter.weight(point)) : 0.0;
+            const double score = f.score - fitter.deviance(f.cost) + less.deviance(cost) + price + known;
+            if (score < least) {
+                least = score;
+                suspect = {f.job, point, std::move(c)};
+            }
+        }
+    }
+    const size_t polished = static_cast<size_t>(std::max(kPolished, options.keep));
+    const bool more = found.size() > polished && found[polished].score - found[0].score < kMargin;
+    if (found.size() > polished) found.resize(polished);
+
+    const Fitter last(kind, n, x, y, sigma, options.rounding, benchmark, false);  // measured pairs: all points, in the units of the data
     std::string variable = "x";
     if (fitter.offset != 0.0) variable = std::string("(x ") + (fitter.offset < 0.0 ? "+ " : "- ") + shortest(std::abs(fitter.offset)) + ")";
+    const bool positive = !benchmark && fitter.offset == 0.0 && *std::min_element(x, x + n) >= 0.0;
+    const auto in_units = [&](const Tree& tree, Vector c) {
+        for (int i = 0; i < tree.outer; ++i) c[static_cast<size_t>(i)] *= last.sy;
+        return c;
+    };
+    const auto printed = [&](const Tree& tree, const Vector& constants) {
+        std::string out = print_sum(tree.terms, constants.data(), variable) + (kind == Kind::curve ? " = 0" : "");
+        if (positive)
+            for (size_t at; (at = out.find("abs(x)")) != std::string::npos;) out.replace(at, 6, "x");
+        return out;
+    };
     std::vector<Law> laws;
     for (Found& f : found) {
         options.report(0.95 + 0.05 * static_cast<double>(&f - found.data()) / static_cast<double>(found.size()));
@@ -1834,35 +2097,59 @@ std::unique_ptr<Result> rank_trees(const TreeKind& data, Kind kind, const std::s
         if (!improved && !benchmark) continue;
         Law law;
         law.score = f.score;
+        law.cost = f.cost;
         law.misfit = last.misfit(f.cost);
         law.structure = tree.name;
         law.origin = f.job->s->origin;
         law.log_prior = f.job->prior;
         law.proposed = q.contains(tree.name);
-        law.constants = std::move(f.c);
-        if (!benchmark)
-            for (int i = 0; i < tree.outer; ++i) law.constants[static_cast<size_t>(i)] *= last.sy;
-        law.formula = print_sum(tree.terms, law.constants.data(), variable) + (kind == Kind::curve ? " = 0" : "");
-        if (!benchmark && fitter.offset == 0.0 && *std::min_element(x, x + n) >= 0.0)
-            for (size_t at; (at = law.formula.find("abs(x)")) != std::string::npos;) law.formula.replace(at, 6, "x");
+        law.constants = in_units(tree, f.c);
+        law.formula = printed(tree, law.constants);
+        law.fitted = std::move(f.c);
+        law.tree = &tree;
+        law.explained = last.explained(f.cost);
+        if (last.weighted()) law.chi_squared = f.cost / static_cast<double>(last.n - static_cast<size_t>(f.job->free));
         laws.push_back(std::move(law));
     }
-    if (!benchmark) {
-        // Without laws that are an earlier one in another notation, such as |x| for x > 0, or a cosine for a shifted sine: they have
-        // equally many constants and the same misfit to seven digits. Misfits below `exact` are rounding and decide nothing.
-        const double exact = 2.0 * std::sqrt(fitter.floor) * fitter.sy;
-        std::sort(laws.begin(), laws.end(), [](const Law& a, const Law& b) { return std::tie(a.score, a.structure) < std::tie(b.score, b.structure); });
-        std::vector<Law> different;
-        for (Law& l : laws) {
-            const bool repeated = l.misfit > exact && std::any_of(different.begin(), different.end(), [&](const Law& o) {
-                return l.constants.size() == o.constants.size() && std::abs(l.misfit - o.misfit) <= 1e-7 * o.misfit;
-            });
-            if (!repeated) different.push_back(std::move(l));
-        }
-        laws = std::move(different);
-    }
+    std::sort(laws.begin(), laws.end(), [](const Law& a, const Law& b) { return std::tie(a.score, a.structure) < std::tie(b.score, b.structure); });
+    if (!benchmark) laws = different(std::move(laws), last);
     options.report(1.0);
-    return finish(kind_name, std::move(laws), fitted, unused, options, fitter.offset);
+
+    auto out = finish(kind_name, std::move(laws), fitted, unused, options, fitter.offset);
+    out->more_close = more;
+    if (!out->laws.empty()) {
+        const Law& first = out->laws[0];
+        const size_t free = static_cast<size_t>(first.tree->count - roots(first.tree->terms));
+        if (benchmark) {
+            out->beyond_rounding = first.cost / static_cast<double>(n) > 10.0 * (options.rounding * options.rounding);
+        } else {
+            if (last.weighted()) out->excess = excess_of(first.cost, static_cast<double>(n - free));
+            if (first.explained < 1.0) out->pattern = deviate(last.residuals(*first.tree, first.fitted));
+            const bool exact = first.explained == 1.0 && n >= 2 * free + 2;
+            if ((n <= kFewPoints || n < 3 * free) && !exact) out->few_points = n;
+        }
+        if (suspect.job) {
+            const Tree& tree = suspect.job->s->tree;
+            rescale(tree.terms, suspect.c.data(), fitter.sx);
+            const Fitter less = last.without(suspect.point);
+            const auto [c, cost] = less.fit(*suspect.job->s, &suspect.c);
+            Vector rest;
+            if (std::isfinite(cost)) rest = less.residuals(tree, c);
+            if (!rest.empty()) rest.erase(rest.begin() + static_cast<std::ptrdiff_t>(suspect.point));
+            const double degrees = static_cast<double>(less.n) - (tree.count - roots(tree.terms));
+            // not if the law does not describe the other points either
+            if (!rest.empty() && deviate(rest) <= kAlarm && !(less.weighted() && excess_of(cost, degrees) > kAlarm)) {
+                const size_t index = last.order[suspect.point];
+                out->suspect = static_cast<int>(index);
+                out->suspect_x = x[index];
+                out->suspect_y = y[index];
+                out->suspect_structure = tree.name;
+                out->suspect_formula = printed(tree, in_units(tree, c));
+            }
+        }
+        for (Law& law : out->laws) law.tree = nullptr;
+    }
+    return conclude(std::move(out));
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -2021,11 +2308,19 @@ int cartesian_laws_get(const cartesian_laws_result* result, int index, cartesian
     if (!law || index < 0 || index >= cartesian_laws_count(result)) return 0;
     const Law& l = result->laws[static_cast<size_t>(index)];
     *law = {l.structure.c_str(), l.origin.c_str(), l.formula.c_str(), l.score, l.misfit, l.log_prior, l.constants.data(),
-            static_cast<int>(l.constants.size()), l.proposed ? 1 : 0};
+            static_cast<int>(l.constants.size()), l.proposed ? 1 : 0, l.explained, l.chi_squared};
     return 1;
 }
 
 int cartesian_laws_close(const cartesian_laws_result* result) { return result ? result->close : 0; }
+int cartesian_laws_described(const cartesian_laws_result* result) { return result && result->described ? 1 : 0; }
+
+int cartesian_laws_suspect(const cartesian_laws_result* result, cartesian_laws_point* point) {
+    if (!result || !point || result->suspect < 0) return 0;
+    *point = {result->suspect, result->suspect_x, result->suspect_y, result->suspect_structure.c_str(), result->suspect_formula.c_str()};
+    return 1;
+}
+
 const char* cartesian_laws_notice(const cartesian_laws_result* result) { return result ? result->notice.c_str() : ""; }
 double cartesian_laws_offset(const cartesian_laws_result* result) { return result ? result->offset : 0.0; }
 int cartesian_laws_fitted(const cartesian_laws_result* result) { return result ? result->fitted : 0; }

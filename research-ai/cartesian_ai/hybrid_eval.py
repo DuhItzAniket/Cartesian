@@ -42,7 +42,7 @@ if str(_RESEARCH_AI_ROOT) not in sys.path:
 from cartesian_ai import data_factory as df  # noqa: E402
 from cartesian_ai.canonical import canonical_form, is_equation_record  # noqa: E402
 from cartesian_ai.data_factory import Binary, Const, Expr, Unary, Var, parse_prefix_ids, verify_grammar_sequence  # noqa: E402
-from cartesian_ai.decode_hypotheses import input_id, read_hypotheses  # noqa: E402
+from cartesian_ai.decode_hypotheses import check_run, input_id, read_hypotheses  # noqa: E402
 from cartesian_ai.hybrid import (  # noqa: E402
     KINDS,
     WEIGHT_OF_PROPOSALS,
@@ -193,7 +193,7 @@ def _measured_one(index: int) -> Dict[str, Any]:
     positive = min(m["x"]) > 0.0  # then |x| is x
     plain = lambda name: name.replace("C*abs(C*x)", "C*x") if positive else name  # noqa: E731
     for rule in _CONTEXT["cells"]:
-        result = rank(problem, _CONTEXT["state"], rule=rule, cache=cache)
+        result = rank(problem, _CONTEXT["state"], rule=rule, cache=cache, check=False)
         if not result.ranked:
             cells[tuple(rule)] = (False, False, False)
             continue
@@ -279,9 +279,10 @@ def _state_for(rec: Dict[str, Any], withheld: bool, rules: Dict[str, Rule]) -> S
     return states[key]
 
 
-def load_proposals(path: Path, records: Sequence[Dict[str, Any]], tok: CartesianMathTokenizer) -> Dict[str, List[Tuple[float, Expr]]]:
-    """identifier of a record -> [(log-probability, law)]; every record needs a line of the network."""
-    _, found = read_hypotheses(path)
+def load_proposals(path: Path, records: Sequence[Dict[str, Any]], tok: CartesianMathTokenizer, other_weights: bool = False) -> Dict[str, List[Tuple[float, Expr]]]:
+    """identifier of a record -> [(log-probability, law)]; every record needs a line of the network, with the weights of the registered run."""
+    header, found = read_hypotheses(path)
+    check_run(path, header, other_weights)
     out = {}
     for rec in records:
         key = input_id(rec)
@@ -302,7 +303,7 @@ def _weigh_one(job: Tuple[int, bool]) -> Dict[str, Any]:
     for w in GRID_WEIGHT:
         # a structure that only the network names is no candidate at weight 0
         proposals = _CONTEXT["proposals"][rec["id"]] if w else ()
-        ranked = rank(problem, state, proposals, w, keep=1, cache=cache).ranked
+        ranked = rank(problem, state, proposals, w, keep=1, cache=cache, check=False).ranked
         marks[w] = bool(ranked) and score_own(rec, ranked[0].expression, tok, field)["recovered_own"]
     return {"kind": kind, "withheld": withheld, "marks": marks}
 
@@ -346,7 +347,7 @@ def _tune_one(job: Tuple[int, bool]) -> Dict[str, Any]:
     cells: Dict[Any, bool] = {}
     cache: Dict[Any, Any] = {}
     for rule in grid(kind):
-        result = rank(problem, state, rule=rule, keep=1, cache=cache)
+        result = rank(problem, state, rule=rule, keep=1, cache=cache, check=False)
         if not result.ranked:
             cells[tuple(rule)] = False
             continue
@@ -460,6 +461,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p.add_argument("--per-type", type=int, default=60)
     p.add_argument("--kinds", default=None, help="Comma-separated; default: all.")
     p.add_argument("--hypotheses", type=Path, default=None, help="Output of decode_hypotheses.py for these records.")
+    p.add_argument("--other-weights", action="store_true", help="Accept hypotheses of another network, for a trial.")
     p.add_argument("--weight", type=float, default=WEIGHT_OF_PROPOSALS)
     p.add_argument("--workers", type=int, default=1)
     p.add_argument("--rows-out", type=Path, default=None)
@@ -488,7 +490,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     rules = RULES
     if args.rules:
         rules = {k: Rule(**v["rule"]) for k, v in json.loads(args.rules.read_text(encoding="utf-8"))["kinds"].items()}
-    proposals = load_proposals(args.hypotheses, records, CartesianMathTokenizer()) if args.hypotheses else {}
+    proposals = load_proposals(args.hypotheses, records, CartesianMathTokenizer(), args.other_weights) if args.hypotheses else {}
     if args.command == "tune":
         report = tune(stored, records, args.workers)
         if kinds is None or "measured" in kinds:

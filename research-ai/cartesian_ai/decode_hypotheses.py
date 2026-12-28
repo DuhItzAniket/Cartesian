@@ -109,6 +109,16 @@ def read_hypotheses(path: Path) -> Tuple[Dict[str, Any], Dict[str, List[Tuple[fl
     return header, found
 
 
+def check_run(path: Path, header: Dict[str, Any], other_weights: bool = False) -> None:
+    """ValueError unless the hypotheses come from the weights and settings of the registered run."""
+    wanted: Dict[str, Any] = {"beam_size": REGISTERED_BEAM, "precision": "float32"}
+    if not other_weights:
+        wanted["checkpoint_sha256"] = REGISTERED_SHA256
+    for key, value in wanted.items():
+        if header.get(key) != value:
+            raise ValueError(f"{path}: {key} is {header.get(key)}, the registered run has {value}")
+
+
 def _prepare(path: Path, header: Dict[str, Any]) -> set:
     """Identifiers that are done. Writes the first line of a new output, or removes an unfinished last line."""
     if path.exists() and path.stat().st_size:

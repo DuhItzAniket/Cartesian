@@ -5,6 +5,7 @@
 //                                                        problems written by research-ai/cartesian_ai/hybrid_native.py, one JSON line each
 #include "cartesian/laws.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -83,17 +84,25 @@ int run_points(const cartesian_laws_state* state, const std::string& path, const
     std::printf("%zu points. J: smaller is better. The deviation is the root mean square of y - f(x).\n", c.x.size());
     cartesian_law law;
     for (int i = 0; cartesian_laws_get(result.get(), i, &law); ++i)
-        std::printf("%2d  J %+9.2f  deviation %.4g  y = %s\n", i + 1, law.score, law.misfit, law.formula);
-    std::printf("%s\n", cartesian_laws_notice(result.get()));
+        std::printf("%2d  J %+9.2f  deviation %.4g  explained %.4g %%  y = %s\n", i + 1, law.score, law.misfit, 100.0 * law.explained, law.formula);
+    if (*cartesian_laws_notice(result.get())) std::printf("Note: %s\n", cartesian_laws_notice(result.get()));
+    cartesian_laws_point point;
+    if (cartesian_laws_suspect(result.get(), &point)) std::printf("Without the point (%.6g, %.6g): y = %s\n", point.x, point.y, point.formula);
     return 0;
 }
 
-std::vector<double> numbers(std::istream& in, size_t count) {
-    std::vector<double> out(count);
+constexpr size_t kMostNumbers = 100'000'000;  // 10,000 x 10,000 values of a field
+
+std::vector<double> numbers(std::istream& in, size_t rows, size_t columns = 1) {
+    if (!in) throw std::runtime_error("the file of problems has a wrong count");
+    if (rows > kMostNumbers || columns > kMostNumbers || rows * columns > kMostNumbers)
+        throw std::runtime_error("a problem of " + std::to_string(rows) + " x " + std::to_string(columns) + " numbers is too large");
+    std::vector<double> out;
+    out.reserve(std::min<size_t>(rows * columns, 1 << 16));  // grows with the file, so that a wrong count costs no memory
     std::string word;
-    for (double& v : out) {
+    for (size_t i = 0; i < rows * columns; ++i) {
         if (!(in >> word)) throw std::runtime_error("the file of problems ends too early");
-        v = std::strtod(word.c_str(), nullptr);
+        out.push_back(std::strtod(word.c_str(), nullptr));
     }
     return out;
 }
@@ -122,7 +131,7 @@ int run_problems(const cartesian_laws_state* state, const std::string& path, car
         if (kind == "field") {
             size_t nt = 0, nx = 0;
             in >> nt >> nx >> n;
-            const std::vector<double> pixels = numbers(in, nt * nx), points = numbers(in, 3 * n);
+            const std::vector<double> pixels = numbers(in, nt, nx), points = numbers(in, n, 3);
             const std::vector<unsigned char> raster(pixels.begin(), pixels.end());
             begin = std::chrono::steady_clock::now();
             raw = cartesian_laws_raster_field(state, static_cast<int>(nt), static_cast<int>(nx), raster.data(), static_cast<int>(n), points.data(), &options,

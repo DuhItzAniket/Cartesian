@@ -93,6 +93,40 @@ void trajectories(const cartesian_laws_state* s) {
     CHECK(std::abs(law(kepler).constants[0] + 3.0) < 1e-2 && std::abs(law(kepler).constants[1] - 2.0) < 1e-2);
 }
 
+bool says(const Result& r, const char* words) { return std::string(cartesian_laws_notice(r.get())).find(words) != std::string::npos; }
+
+// A trajectory that no law p^2/2 + V(q) describes may not come back as a result.
+void trajectories_without_a_law(const cartesian_laws_state* s) {
+    std::vector<double> times;
+    for (int i = 0; i < 64; ++i) times.push_back(0.1 * i);
+    const Path right = trajectory([](double q) { return 3.0 * q; }, 1.0, 0.0, times);
+    const Result good = rank(s, right);
+    CHECK(cartesian_laws_described(good.get()) == 1 && law(good).explained > 0.999999 && std::isnan(law(good).chi_squared));
+    Path milliseconds = right, heavy = right, damped = right;
+    for (size_t i = 0; i < 64; ++i) {
+        milliseconds.t[i] *= 1000.0;
+        heavy.p[i] = 2.0 * right.p[i];  // p = m v with m = 2
+        damped.q[i] *= std::exp(-0.3 * right.t[i]);
+        damped.p[i] *= std::exp(-0.3 * right.t[i]);
+    }
+    for (const Path& d : {milliseconds, heavy}) {
+        const Result r = rank(s, d);
+        CHECK(cartesian_laws_described(r.get()) == 0 && law(r).explained < 0.8);
+        CHECK(says(r, "No law of the list describes these data") && says(r, "p = dq/dt"));
+        CHECK(std::string(cartesian_laws_json(r.get())).find("\"described\":false") != std::string::npos);
+    }
+    CHECK(cartesian_laws_described(rank(s, damped).get()) == 0);
+    Path large = right;  // other units of length
+    for (size_t i = 0; i < 64; ++i) {
+        large.q[i] *= 1e6;
+        large.p[i] *= 1e6;
+    }
+    CHECK(cartesian_laws_described(rank(s, large).get()) == 1);
+    // motion without a force, with noise: nothing is wrong, although p does not vary
+    const Result free_motion = rank(s, trajectory([](double) { return 0.0; }, 0.2, 0.5, times, 0.005));
+    CHECK(cartesian_laws_described(free_motion.get()) == 1);
+}
+
 void fields(const cartesian_laws_state* s) {
     const int n = 64;
     const double dx = 2.0 * std::numbers::pi / n, dt = 1.0 / (n - 1);
@@ -188,6 +222,103 @@ void measured(const cartesian_laws_state* s) {
     CHECK(owned(cartesian_laws_measured(s, 30, x.data(), y.data(), sigma.data(), nullptr, nullptr, 0)) == nullptr);
     y[2] = std::numeric_limits<double>::quiet_NaN();
     CHECK(owned(cartesian_laws_measured(s, 30, x.data(), y.data(), nullptr, nullptr, nullptr, 0)) == nullptr);
+}
+
+std::vector<double> even(double low, double high, int n) {
+    std::vector<double> out;
+    for (int i = 0; i < n; ++i) out.push_back(low + (high - low) * i / (n - 1));
+    return out;
+}
+
+Result pairs(const cartesian_laws_state* s, const std::vector<double>& x, const std::vector<double>& y, double sigma = 0.0) {
+    const std::vector<double> u(x.size(), sigma);
+    return owned(cartesian_laws_measured(s, static_cast<int>(x.size()), x.data(), y.data(), sigma > 0.0 ? u.data() : nullptr, nullptr, nullptr, 0));
+}
+
+void what_the_notice_says(const cartesian_laws_state* s) {
+    std::mt19937 random(11);
+    std::normal_distribution<double> gauss(0.0, 1.0);
+    const auto noisy = [&](const std::vector<double>& x, auto&& f, double noise) {
+        std::vector<double> y;
+        for (const double v : x) y.push_back(f(v) + noise * gauss(random));
+        return y;
+    };
+    const auto line = [](double v) { return 2.0 * v + 1.0; };
+    const std::vector<double> x = even(0.2, 6.0, 25);
+
+    const Result fine = pairs(s, x, noisy(x, line, 0.05), 0.05);
+    CHECK(std::string(cartesian_laws_notice(fine.get())).empty() && cartesian_laws_described(fine.get()) == 1);
+    CHECK(law(fine).chi_squared > 0.3 && law(fine).chi_squared < 2.0 && law(fine).explained > 0.99);
+    cartesian_laws_point point;
+    CHECK(cartesian_laws_suspect(fine.get(), &point) == 0);
+
+    // no law of the list, and uncertainties that are too small
+    const std::vector<double> w = even(-3.0, 3.0, 40);
+    const Result none = pairs(s, w, noisy(w, [](double v) { return std::sin(v * v) * std::tanh(v); }, 0.0), 0.001);
+    CHECK(cartesian_laws_described(none.get()) == 0 && says(none, "does not describe the data") && law(none).chi_squared > 100.0);
+    CHECK(!says(none, "Check the point"));
+    const std::vector<double> dense = even(-3.0, 3.0, 100);
+    const Result unknown = pairs(s, dense, noisy(dense, [](double v) { return 1.0 / (1.0 + 9.0 * (v - 0.7) * (v - 0.7)); }, 0.0));
+    CHECK(cartesian_laws_described(unknown.get()) == 0 && says(unknown, "follow a pattern"));
+    CHECK(cartesian_laws_described(pairs(s, x, noisy(x, line, 0.05), 5e-5).get()) == 0);
+    // points of the corpora are exact to 5 decimals
+    std::vector<double> wrong = even(-4.0, 4.0, 64), values;
+    for (const double v : wrong) values.push_back(rounded(std::sin(v * v) * std::tanh(v)));
+    const Result corpus = owned(cartesian_laws_points(s, "function", 64, wrong.data(), values.data(), nullptr, nullptr, 0));
+    CHECK(cartesian_laws_described(corpus.get()) == 0 && says(corpus, "larger than the rounding"));
+
+    // a constant
+    for (const double sigma : {0.0, 0.02}) {
+        const Result flat = pairs(s, x, noisy(x, [](double) { return 9.81; }, sigma), sigma);
+        CHECK(std::string(law(flat).structure) == "C" && std::abs(law(flat).constants[0] - 9.81) < 0.02);
+        CHECK(says(flat, "no clear dependence on x"));
+    }
+
+    // one wrong point: the first law is not the line, and the notice names the point and the line
+    std::vector<double> y = noisy(x, line, 0.05);
+    y[12] += 15.0;
+    const Result spoiled = pairs(s, x, y);
+    CHECK(cartesian_laws_suspect(spoiled.get(), &point) == 1 && point.index == 12 && point.y == y[12]);
+    CHECK(std::string(point.structure) == "C*x+C" && std::string(point.formula).find("*x + ") != std::string::npos);
+    CHECK(says(spoiled, "Check the point"));
+    CHECK(std::string(cartesian_laws_json(spoiled.get())).find("\"suspect\":{\"index\":12") != std::string::npos);
+
+    // few points
+    const std::vector<double> few = even(0.5, 5.0, 7);
+    CHECK(says(pairs(s, few, noisy(few, [](double v) { return 3.0 * std::exp(-0.7 * v) + 0.4; }, 0.0)), "points are few"));
+
+    // exact data: no law twice, and none with a term that does nothing
+    const Result parabola = pairs(s, x, noisy(x, [](double v) { return v * v - 3.0 * v + 1.0; }, 0.0));
+    for (int i = 1; i < cartesian_laws_count(parabola.get()); ++i) CHECK(law(parabola, i).misfit > 1e-9);
+
+    // the count of laws that are not separated does not end with the list
+    const std::vector<double> five = even(0.0, 1.0, 12);
+    const std::vector<double> vague = noisy(five, [](double v) { return 1.0 + 0.2 * v; }, 0.1);
+    cartesian_laws_options o;
+    cartesian_laws_defaults(&o);
+    const Result all = owned(cartesian_laws_measured(s, 12, five.data(), vague.data(), nullptr, &o, nullptr, 0));
+    o.keep = 1;
+    const Result one = owned(cartesian_laws_measured(s, 12, five.data(), vague.data(), nullptr, &o, nullptr, 0));
+    CHECK(cartesian_laws_close(all.get()) > 1 && cartesian_laws_close(all.get()) == cartesian_laws_close(one.get()));
+    CHECK(says(one, "The list has 1."));
+
+    // more points than are searched, and sizes that no unit has
+    const std::vector<double> many = even(0.1, 9.0, 3000);
+    const Result big = pairs(s, many, noisy(many, [](double v) { return 4.0 * std::exp(-0.6 * v) + 1.0; }, 0.05));
+    CHECK(std::string(law(big).structure) == "C*exp(C*x)+C" && std::abs(law(big).constants[2] + 0.6) < 0.01);
+    char error[100];
+    std::vector<double> huge = x;
+    for (double& v : huge) v *= 1e100;
+    CHECK(cartesian_laws_measured(s, 25, huge.data(), y.data(), nullptr, nullptr, error, sizeof error) == nullptr);
+    CHECK(std::string(error).find("units") != std::string::npos);
+    for (const double factor : {1e30, 1e-30}) {
+        std::vector<double> z, u;
+        for (const double v : x) {
+            z.push_back(factor * v);
+            u.push_back((3.0 * v * v + 1.0) / factor);
+        }
+        CHECK(std::string(law(pairs(s, z, u)).structure) == "C*x^2+C");
+    }
 }
 
 struct Calls {
@@ -318,9 +449,11 @@ int main(int argc, char** argv) {
         return 2;
     }
     trajectories(state.get());
+    trajectories_without_a_law(state.get());
     fields(state.get());
     points(state.get());
     measured(state.get());
+    what_the_notice_says(state.get());
     interface(state.get());
     proposals(state.get());
     damaged_states(text);

@@ -43,8 +43,12 @@ class NativeTests(unittest.TestCase):
         self.assertTrue(row["first_equal"], row)
         self.assertLess(row["score_difference"], 1e-3, row)
         self.assertLess(row["constant_difference"], 1e-3, row)
-        self.assertEqual((mine.close, mine.notice, mine.unused_proposals),
-                         (other["result"]["close"], other["result"]["notice"], other["result"]["unused_proposals"]), name)
+        found = other["result"]
+        self.assertEqual((mine.close, mine.described, mine.notice, mine.unused_proposals),
+                         (found["close"], found["described"], found["notice"], found["unused_proposals"]), name)
+        self.assertAlmostEqual(mine.ranked[0].explained, found["laws"][0]["explained"], places=6, msg=name)
+        self.assertEqual(mine.suspect and (mine.suspect.index, mine.suspect.structure),
+                         (found["suspect"]["index"], found["suspect"]["structure"]) if "suspect" in found else None, name)
 
     def test_records_of_every_kind(self):
         from cartesian_ai.hybrid import problem_of_record, rank
@@ -84,6 +88,17 @@ class NativeTests(unittest.TestCase):
             y = [law(v) + 0.01 * rng.gauss(0.0, 1.0) for v in x]
             shift = 1950.0 if name == "years" else 0.0
             problems[name] = measured_points([scale * v + shift for v in x], y, None if sigma is None else [sigma] * 20)
+        x = [0.3 * (i + 1) for i in range(24)]
+        noise = [0.02 * rng.gauss(0.0, 1.0) for _ in x]
+        line = [2.0 * v + 1.0 + e for v, e in zip(x, noise)]
+        problems["wrong point"] = measured_points(x, [v + 9.0 * (i == 9) for i, v in enumerate(line)])
+        problems["wrong point, uncertainties"] = measured_points(x, [v + 9.0 * (i == 9) for i, v in enumerate(line)], [0.02] * 24)
+        problems["constant"] = measured_points(x, [9.81 + e for e in noise])
+        problems["no law"] = measured_points(x, [math.sin(0.4 * v * v) for v in x], [0.01] * 24)
+        problems["exact"] = measured_points(x, [v * v - 3.0 * v for v in x])
+        problems["few"] = measured_points(x[:7], [math.exp(-v) + 0.3 for v in x[:7]])
+        problems["many"] = measured_points([0.01 * i for i in range(1, 801)], [math.sqrt(0.01 * i) + 0.02 * rng.gauss(0.0, 1.0) for i in range(1, 801)])
+        problems = {name.replace(" ", "_"): p for name, p in problems.items()}
         native = run_program(PROGRAM, STATE, "".join(problem_text(k, p) for k, p in problems.items()))
         for (name, problem), other in zip(problems.items(), native):
             self.same(name, rank(problem, self.state), other)
@@ -95,6 +110,9 @@ class NativeTests(unittest.TestCase):
             done = subprocess.run([str(PROGRAM), str(STATE), "--points", str(path), "--keep", "2"], capture_output=True, text=True, check=False)
             self.assertEqual(done.returncode, 0, done.stderr)
             self.assertRegex(done.stdout, r"1  J .* y = 14(\.0\d*)?/x\n")
+            path.write_text("problem function a 99999999999 2\n1 2 3\n")
+            done = subprocess.run([str(PROGRAM), str(STATE), "--problems", str(path)], capture_output=True, text=True, check=False)
+            self.assertEqual((done.returncode, "bad_alloc" in done.stderr, "too large" in done.stderr), (2, False, True))
             path.write_text("1 2\n3 4 5\n")
             done = subprocess.run([str(PROGRAM), str(STATE), "--points", str(path)], capture_output=True, text=True, check=False)
             self.assertEqual(done.returncode, 2)

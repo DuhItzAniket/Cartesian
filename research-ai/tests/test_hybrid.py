@@ -186,7 +186,8 @@ class HybridTests(unittest.TestCase):
 
     def test_refused_measurements(self):
         for args in (([1, 2, 3], [1, 2, 3]), ([1] * 6, range(6)), (range(6), [0] * 6), (range(6), [1, 2, 3, math.nan, 5, 6]),
-                     (range(6), range(6), [1, 1, 1, 1, 1, 0]), (range(6), range(6), [1, 1])):
+                     (range(6), range(6), [1, 1, 1, 1, 1, 0]), (range(6), range(6), [1, 1]), ([1e100 * v for v in range(6)], range(6)),
+                     (range(6), [1e-90 * v for v in range(6)])):
             with self.assertRaises(ValueError):
                 measured_points(*args)
 
@@ -198,6 +199,91 @@ class HybridTests(unittest.TestCase):
         self.assertIn(str(flat.close), flat.notice)
         exact = rank(problem_of_record(self.fresh("phys_pendulum", 0.0)), self.state)
         self.assertEqual((exact.close, exact.notice), (1, ""))
+
+    def oscillation(self, change):
+        """64 points of H = p^2/2 + 1.5 q^2, changed."""
+        t = 0.1 * np.arange(64)
+        w = math.sqrt(3.0)
+        return hybrid.Problem("trajectory", change(np.stack([t, np.round(np.cos(w * t), 5), np.round(-w * np.sin(w * t), 5)], 1)))
+
+    def test_a_trajectory_outside_the_form_is_not_presented_as_a_law(self):
+        self.assertTrue(rank(self.oscillation(lambda d: d * np.array([1.0, 1e6, 1e6])), self.state).described)
+        good = rank(self.oscillation(lambda d: d), self.state)
+        self.assertTrue(good.described)
+        self.assertEqual(good.ranked[0].structure, "V = q^2")
+        for scale in ([1000.0, 1.0, 1.0], [1.0, 1.0, 2.0]):  # time in milliseconds; p = m v with m = 2
+            r = rank(self.oscillation(lambda d, s=scale: d * np.array(s)), self.state)
+            self.assertFalse(r.described)
+            self.assertLess(r.ranked[0].explained, 0.8)
+            self.assertIn("p = dq/dt", r.notice)
+        damped = rank(self.oscillation(lambda d: d * np.exp(-0.3 * d[:, :1] * np.array([0.0, 1.0, 1.0]))), self.state)
+        self.assertFalse(damped.described)
+        with self.assertRaisesRegex(ValueError, "8 points"):
+            rank(self.oscillation(lambda d: d[:7]), self.state)
+
+    def test_measured_data_without_a_law_of_the_list(self):
+        x = np.linspace(-3.0, 3.0, 40)
+        y = np.sin(x * x) * np.tanh(x)
+        known = rank(measured_points(x, y, [0.001] * 40), self.state)
+        self.assertFalse(known.described)
+        self.assertGreater(known.ranked[0].chi_squared, 100.0)
+        self.assertIn("given uncertainties", known.notice)
+        self.assertIsNone(known.suspect)
+        x = np.linspace(-3.0, 3.0, 100)
+        unknown = rank(measured_points(x, 1.0 / (1.0 + (3.0 * (x - 0.7)) ** 2)), self.state)
+        self.assertFalse(unknown.described)
+        self.assertIn("pattern", unknown.notice)
+        self.assertIsNone(unknown.suspect)
+
+    def test_a_constant_is_a_law(self):
+        rng = random.Random(6)
+        x = range(1, 16)
+        for y, sigma in (([5.0] * 15, None), ([9.81 + rng.gauss(0.0, 0.02) for _ in x], None), ([9.81 + rng.gauss(0.0, 0.02) for _ in x], [0.02] * 15)):
+            r = rank(measured_points(x, y, sigma), self.state)
+            self.assertEqual(r.ranked[0].structure, "C")
+            self.assertAlmostEqual(r.ranked[0].constants[0], sum(y) / 15, places=9)
+            self.assertIn("no clear dependence", r.notice)
+
+    def test_one_wrong_point_is_named(self):
+        rng = random.Random(7)
+        x = [rng.uniform(0.2, 6.0) for _ in range(25)]
+        y = [2.0 * v + 1.0 + rng.gauss(0.0, 0.05) for v in x]
+        self.assertIsNone(rank(measured_points(x, y), self.state).suspect)
+        for index in (0, 13):
+            wrong = [v + 15.0 * (i == index) for i, v in enumerate(y)]
+            r = rank(measured_points(x, wrong), self.state)
+            self.assertEqual((r.suspect.index, r.suspect.y, r.suspect.structure), (index, wrong[index], "C*x+C"))
+            self.assertAlmostEqual(r.suspect.expression.eval_scalar(3.0), 7.0, places=1)
+            self.assertIn("Check the point", r.notice)
+            self.assertIsNone(rank(measured_points(x, wrong), self.state, check=False).suspect)
+
+    def test_no_law_is_listed_twice(self):
+        x = np.linspace(0.3, 5.0, 25)
+        r = rank(measured_points(x, x * x - 3.0 * x + 1.0), self.state)
+        self.assertEqual((r.ranked[0].structure, r.ranked[0].explained), ("C*x+C*x^2+C", 1.0))
+        grid = np.linspace(0.3, 5.0, 97)
+        values = [np.array([law.expression.eval_scalar(v) for v in grid]) for law in r.ranked]
+        for i, a in enumerate(values):
+            for b in values[:i]:
+                self.assertGreater(np.abs(a - b).max(), 1e-6)
+
+    def test_many_points_are_thinned_for_the_search_only(self):
+        rng = np.random.default_rng(5)
+        x = np.sort(rng.uniform(0.1, 9.0, 3000))
+        y = 4.0 * np.exp(-0.6 * x) + 1.0 + rng.normal(0.0, 0.05, 3000)
+        problem = measured_points(x, y)
+        self.assertEqual((hybrid._Fitter(problem, thin=True).n, hybrid._Fitter(problem, scaled=False).n), (hybrid.SEARCHED, 3000))
+        first = rank(problem, self.state).ranked[0]
+        self.assertEqual(first.structure, "C*exp(C*x)+C")
+        self.assertAlmostEqual(first.constants[2], -0.6, delta=0.01)
+
+    def test_statistics_of_the_deviations(self):
+        rng = np.random.default_rng(2)
+        self.assertLess(max(abs(hybrid._deviate(rng.normal(size=50))) for _ in range(200)), 4.0)
+        self.assertGreater(hybrid._deviate(np.sin(np.linspace(0.0, 9.0, 50))), 6.0)
+        # tabulated points of chi squared: 1 % for 9 and 25 degrees of freedom, 5 % for 1
+        for chi, degrees, z in ((21.67, 9, 2.326), (44.31, 25, 2.326), (3.841, 1, 1.645)):
+            self.assertAlmostEqual(hybrid._excess(chi, degrees), z, delta=0.05)
 
     def test_unequal_times(self):
         steps = hybrid.time_steps(np.array([0.0, 0.1, 0.3, 0.35]))
@@ -265,7 +351,7 @@ class HybridTests(unittest.TestCase):
         self.assertFalse({r["expression_infix"] for r in first} & {r["expression_infix"] for r in again})
 
     def test_result_is_a_plain_record(self):
-        result = rank(measured_points(range(1, 9), [2.0 * v for v in range(1, 9)]), self.state, keep=2)
+        result = rank(measured_points(range(1, 13), [2.0 * v + 0.3 * math.sin(7.0 * v) for v in range(1, 13)]), self.state, keep=2)
         self.assertEqual(len(result.ranked), 2)
         self.assertEqual({f.name for f in dataclasses.fields(result)} >= {"kind", "ranked", "close", "fitted"}, True)
 
