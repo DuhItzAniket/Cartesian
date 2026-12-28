@@ -73,6 +73,12 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 - Model cards and data sheets: `research-ai/MODEL_CARDS.md`, `research-ai/DATASHEETS.md`.
 - InductionNet, a prover for inductive theorems about recursive functions in Lean 4: search, proof server, corpus with leakage audit, network, five simple search policies and a linear model for comparison, gates registered before training, and notebook 08 for larger networks (not run). Result of the registered experiment on 240 theorems about unseen functions, within 256 steps: network <!--claim prover.c_defs.256.neural-->62.1%<!--/claim-->, linear model <!--claim prover.c_defs.256.linear-->63.3%<!--/claim-->, best simple policy <!--claim prover.c_defs.256.freq_size-->59.2%<!--/claim-->. Five gates passed. Three failed: no lead over the linear model, no gain at equal time, and no benefit shown from seeing the goal.
 
+**Application (trial `0.8.0-trial.1`)**
+- `app/`: a window with an equation field and one plot by `certified_plot_2d`, as a web version (WebAssembly) and as an application with Tauri 2. Limits on length, nesting and depth are checked before an engine is called. Third-party code stays in a workspace of its own; the engines keep zero external crates ([ADR-009](docs/ADRS/ADR-009-application-shell-and-third-party-code.md)).
+- `app/testdata/plots.txt`: 32 plots with fingerprints that every platform must reproduce. Native code and WebAssembly agree byte for byte on Linux, x86-64.
+- `.github/workflows/app.yml`: builds for the web, Windows, Linux, macOS, Android and iOS, unsigned or with a debug key. It has not run yet.
+- `docs/APPLICATION_PLAN.md`: plan for the application.
+
 **Checks and publication**
 - `benchmarks/claims.json` with one entry per published quantity, `scripts/check_claims.py`, `scripts/provenance.py`, `scripts/check_export.py`, `scripts/physics45m_baselines.py`.
 - `benchmarks/results/PROVENANCE.json`: commit, versions, machine, load and hashes of the published results.
@@ -87,6 +93,7 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 
 ### Changed
 
+- Logo of the application: the letter C from two circles in the golden ratio with a point beside it, on the tiles of the plotter (`app/icon/`). `npm run icons` makes the files for all systems.
 - Architecture picture redrawn: every engine is shown by an example of its own subject, for light and dark pages (`docs/assets/source/architecture.py`). The badges of the README are drawn in the repository in the same colours (`docs/assets/source/badges.py`).
 - README rewritten: architecture diagram, badges for the languages and the state of the project, shorter tables of results and limits, and the next steps of the roadmap. No result changed.
 - Intervals round outward in every operation. A tile is labelled free of zeros under the stated assumptions of IEEE 754 rounding and library functions within 2 units in the last place.

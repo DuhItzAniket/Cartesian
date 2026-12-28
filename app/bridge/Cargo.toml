@@ -1,0 +1,12 @@
+[package]
+name = "cartesian-bridge"
+description = "Calls the plotter of Project Cartesian for the application: checked requests in, packed results out."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+abscissa = { path = "../../engines/abscissa" }
+ordinate = { path = "../../engines/ordinate" }

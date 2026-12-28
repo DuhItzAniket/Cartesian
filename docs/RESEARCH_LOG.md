@@ -441,6 +441,23 @@ Marked numbers in the new entries come from the ledger `benchmarks/claims.json`.
 - **Decision:** The comparison is quoted as exploratory, with the counts of the tools' own rules beside the chosen settings. Nothing is said about PySR.
 - **Open questions:** A comparison on new records, with PySINDy on finer grids and with a common refit that fits the trajectory; PySR; a public benchmark.
 
+### Entry 044: Trial of the application
+- **Date:** 2026-12-28
+- **Question:** Can the plotter run unchanged in one application for five systems and the web, and do native code and WebAssembly give the same plots?
+- **Status:** Partly answered. Only Linux on x86-64 and Chromium were tested. The other systems wait for the first run of `.github/workflows/app.yml` and for a test on real devices.
+- **Method:** `app/` with Tauri 2.13.1 and Svelte 5 ([ADR-009](ADRS/ADR-009-application-shell-and-third-party-code.md)). 32 stored plots, 16 with operations that IEEE 754 fixes and 16 with library functions, with a fingerprint over bounds, depth and label of every cell. Rust 1.100.1. The machine was shared with other work, so the times are only a guide.
+- **Result:**
+  - Native code and WebAssembly give the same packed answers byte for byte for all 32 plots, in Node.js, in Chromium and in the Linux application.
+  - `sin(x*y) = 0` at depth 8: about 4 ms in the Linux application and about 3 ms as WebAssembly in Chromium (median of 15 plots, each). The limit for the phone, about 100 ms, is untested.
+  - The deepest admitted equations run in WebAssembly and on a stack of 1 MB; one level more is refused before the reader is called.
+  - The WebAssembly module has 155 kB, the deb package 1.7 MB, the AppImage 80 MB.
+  - In a trace of 12 seconds the Linux application opened no internet socket.
+- **Limit of the comparison:** Moving every result of sin, cos, exp and ln by one unit in the last place, up or down, changed none of the 32 plots; a relative change of 10⁻¹² changed one. Equal fingerprints therefore show equal plots, not equal libraries. The error bound of the library functions stays an assumption on every system.
+- **Fault found by the tests:** The numbers on the axes were first drawn over the curve and covered marked cells. The marked cells are now drawn last.
+- **Faults found by a review and corrected:** In the application a lock was held during the whole plot, so the window froze when the input changed while a slow plot ran. The curve and the word "Enclosed" of the former equation stayed beside a new one until its plot was finished. Errors named internal tokens and sometimes the wrong place. For each there is now a test.
+- **Slowest plot:** The limits admit slow equations. One of 886 characters, a sum of 99 general powers, took about 20 seconds at depth 10 in WebAssembly.
+- **Decision:** The gate of phase 1 is open until the application was tried on a laptop and a phone.
+
 ---
 
 ## 2. Lean theorems in v0.7.0
