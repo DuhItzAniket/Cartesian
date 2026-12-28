@@ -886,7 +886,7 @@ const single = {
       page.on("download", (d) => files.push(d));
       await press(dialog.getByRole("button", { name: "Save SVG" }));
       await until("the table", () => files.length === 2);
-      const rows = readFileSync(await files[1].path(), "utf8").split("\n").filter((l) => /^\d/.test(l)).map((l) => l.split(",").map(Number));
+      const rows = readFileSync(await saved(files, "csv").path(), "utf8").split("\n").filter((l) => /^\d/.test(l)).map((l) => l.split(",").map(Number));
       assert.ok(rows.length > 10_000);
       const wrong = await page.evaluate((cells) => {
         const canvas = document.querySelector("[role=application] canvas");
