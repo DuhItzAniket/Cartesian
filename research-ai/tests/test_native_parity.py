@@ -4,7 +4,8 @@ The model (`model_spec.CartesiaNetV0`) is exported by `export_native.py`, the sa
 PyTorch and through `test_implicate_rt`, and the logits of every prefix are compared. The gate of issue 16 is
 max |dlogit| < 1e-3 over 1,000 prompts; it applies to the FP32 path. INT8 is an approximation that does not
 meet the gate: its deviation from FP32 is reported, and the INT8 path is compared with an independent
-implementation of the same quantisation (`functional_logits`).
+implementation of the same quantisation (`functional_logits`). The hypotheses of `structure_beam`, their order
+and scores, and the choices of the selection rule are compared with `reranking.py`.
 
 Without PyTorch, NumPy or a C++ compiler the tests are skipped. In that case parity is still covered by the
 C++ suite, which compares with the PyTorch logits stored in `engines/implicate-rt/src/reference_logits.inc`.

@@ -1,7 +1,7 @@
 // Command-line decoder used by `studio/server.py --ctsn <model>`.
 //
 //   implicate_infer --ctsn <model.ctsn> [--task SKETCH_2D|DATA_REG|IMPLICIT_2D]
-//                   [--beam N] [--max-new-tokens N] [--threads N] [--int8]
+//                   [--search structure|token] [--beam N] [--max-new-tokens N] [--threads N] [--int8]
 //
 // Observations are read from standard input as text:
 //
@@ -10,8 +10,20 @@
 //   raster <s>         (optional)
 //   <s*s integers 0..255, row-major, first row at the top>
 //
-// One JSON object is written to standard output. Exit status: 0 decoded, 2 bad usage or input,
-// 3 the model could not be loaded or run.
+// `structure` (default) is CartesiaNetRuntime::structure_beam, up to N hypotheses, best first. `token` is
+// beam_decode, which returns only its best sequence.
+//
+// One JSON object is written to standard output:
+//
+//   schema       "cartesian.implicate_infer.v1"
+//   search       "structure" or "token"
+//   hypotheses   list, best first, of {valid_ast, log_prob, token_ids, tokens}
+//   valid_ast, log_prob, token_ids, tokens
+//                those of the first hypothesis. log_prob is the sum over the structure tokens for `structure`
+//                and over all tokens for `token`, so the two cannot be compared; null if it is not finite.
+//   beam_size, int8, raster_used, d_model, num_tensors, num_points
+//
+// Exit status: 0 decoded, 2 bad usage or input, 3 the model could not be loaded or run.
 
 #include "cartesian/implicate_rt.hpp"
 
@@ -22,16 +34,18 @@
 #include <exception>
 #include <iostream>
 #include <span>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
 
-using cartesian::implicate::BeamDecodeResult;
 using cartesian::implicate::CartesiaNetRuntime;
 using cartesian::implicate::GrammarTokenizer;
+using cartesian::implicate::StructureHypothesis;
 
 constexpr uint32_t kMaxPoints = 4096;
 constexpr uint32_t kMaxRasterSide = 512;
@@ -48,6 +62,7 @@ struct Options {
     uint32_t max_new_tokens = 32;
     uint32_t threads = 1;
     bool int8 = false;
+    bool structures = true;
 };
 
 struct Observations {
@@ -90,6 +105,11 @@ Options parse_options(int argc, char** argv) {
             } else {
                 throw UsageError("unknown task " + std::string(value));
             }
+        } else if (arg == "--search") {
+            if (value != "structure" && value != "token") {
+                throw UsageError("unknown search " + std::string(value));
+            }
+            opt.structures = value == "structure";
         } else if (arg == "--beam") {
             opt.beam = parse_count(value, 1, 16, "--beam");
         } else if (arg == "--max-new-tokens") {
@@ -140,23 +160,21 @@ Observations read_observations(std::istream& in) {
     return obs;
 }
 
-/// Beam decoding with the raster when the runtime has a visual encoder. The template parameter lets the
-/// same source build against runtimes with and without raster input.
-template <typename Runtime>
-BeamDecodeResult decode(
-    const Runtime& rt, const std::vector<float>& points, const Observations& obs, const Options& opt, bool& raster_used) {
-    raster_used = false;
-    if constexpr (requires { rt.requires_raster(); }) {
-        if (rt.requires_raster()) {
-            if (obs.raster.empty()) {
-                throw UsageError("this model has a visual encoder and needs a raster");
-            }
-            raster_used = true;
-            return rt.beam_decode(points, obs.num_points, opt.task, opt.beam, opt.max_new_tokens, opt.int8,
-                                  std::span<const float>(obs.raster));
+/// The hypotheses of the chosen search, best first; never empty.
+std::vector<StructureHypothesis> decode(
+    const CartesiaNetRuntime& rt, const std::vector<float>& points, const Observations& obs, const Options& opt) {
+    std::span<const float> raster;
+    if (rt.requires_raster()) {
+        if (obs.raster.empty()) {
+            throw UsageError("this model has a visual encoder and needs a raster");
         }
+        raster = obs.raster;
     }
-    return rt.beam_decode(points, obs.num_points, opt.task, opt.beam, opt.max_new_tokens, opt.int8);
+    if (opt.structures) {
+        return rt.structure_beam(points, obs.num_points, opt.task, opt.beam, opt.max_new_tokens, opt.int8, raster);
+    }
+    auto best = rt.beam_decode(points, obs.num_points, opt.task, opt.beam, opt.max_new_tokens, opt.int8, raster);
+    return {{std::move(best.token_ids), std::move(best.formatted), best.valid_ast, best.log_prob}};
 }
 
 std::string json_string(std::string_view text) {
@@ -175,6 +193,27 @@ std::string json_string(std::string_view text) {
         }
     }
     return out + "\"";
+}
+
+/// The members `valid_ast`, `log_prob`, `token_ids` and `tokens` of a hypothesis, without braces.
+std::string json_members(const StructureHypothesis& h, const GrammarTokenizer& tokenizer) {
+    std::ostringstream out;
+    out << "\"valid_ast\":" << (h.valid_ast ? "true" : "false") << ",\"log_prob\":";
+    if (std::isfinite(h.log_prob)) {
+        out << h.log_prob;
+    } else {
+        out << "null";
+    }
+    out << ",\"token_ids\":[";
+    for (size_t i = 0; i < h.token_ids.size(); ++i) {
+        out << (i == 0 ? "" : ",") << h.token_ids[i];
+    }
+    out << "],\"tokens\":[";
+    for (size_t i = 0; i < h.token_ids.size(); ++i) {
+        out << (i == 0 ? "" : ",") << json_string(tokenizer.token_name(h.token_ids[i]));
+    }
+    out << "]";
+    return out.str();
 }
 
 int run(int argc, char** argv) {
@@ -198,28 +237,16 @@ int run(int argc, char** argv) {
         points[i * dims + dims - 1] = static_cast<float>(obs.xy[2 * i + 1]);
     }
 
-    bool raster_used = false;
-    const BeamDecodeResult res = decode(rt, points, obs, opt, raster_used);
-
+    const std::vector<StructureHypothesis> found = decode(rt, points, obs, opt);
     const GrammarTokenizer tokenizer;
-    std::cout << "{\"schema\":\"cartesian.implicate_infer.v1\",\"valid_ast\":" << (res.valid_ast ? "true" : "false")
-              << ",\"log_prob\":";
-    if (std::isfinite(res.log_prob)) {
-        std::cout << res.log_prob;
-    } else {
-        std::cout << "null";
+    std::cout << "{\"schema\":\"cartesian.implicate_infer.v1\",\"search\":\"" << (opt.structures ? "structure" : "token")
+              << "\"," << json_members(found.front(), tokenizer) << ",\"hypotheses\":[";
+    for (size_t i = 0; i < found.size(); ++i) {
+        std::cout << (i == 0 ? "{" : ",{") << json_members(found[i], tokenizer) << "}";
     }
-    std::cout << ",\"beam_size\":" << opt.beam << ",\"int8\":" << (opt.int8 ? "true" : "false")
-              << ",\"raster_used\":" << (raster_used ? "true" : "false") << ",\"d_model\":" << rt.config().d_model
-              << ",\"num_tensors\":" << rt.num_tensors() << ",\"num_points\":" << obs.num_points << ",\"token_ids\":[";
-    for (size_t i = 0; i < res.token_ids.size(); ++i) {
-        std::cout << (i == 0 ? "" : ",") << res.token_ids[i];
-    }
-    std::cout << "],\"tokens\":[";
-    for (size_t i = 0; i < res.token_ids.size(); ++i) {
-        std::cout << (i == 0 ? "" : ",") << json_string(tokenizer.token_name(res.token_ids[i]));
-    }
-    std::cout << "]}\n";
+    std::cout << "],\"beam_size\":" << opt.beam << ",\"int8\":" << (opt.int8 ? "true" : "false")
+              << ",\"raster_used\":" << (rt.requires_raster() ? "true" : "false") << ",\"d_model\":" << rt.config().d_model
+              << ",\"num_tensors\":" << rt.num_tensors() << ",\"num_points\":" << obs.num_points << "}\n";
     return 0;
 }
 
