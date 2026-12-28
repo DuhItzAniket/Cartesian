@@ -17,7 +17,8 @@ if the lists were run on other records or with other rules than those chosen on 
       exact, skeleton, recovered, law_agrees   as in scripts/released_models_heldout.py
       recovered_own_constants                  equal skeleton, and the law as the method wrote it, before the common refitting,
                                                agrees with the true one (R^2 >= 0.999); not for curves
-      by_noise counts physics records; trajectories_by_noise and fields_by_noise count their two parts
+      by_noise counts physics records; trajectories_by_noise and fields_by_noise count its two parts
+      (exact and recovered only; no fields_by_noise in pairs and post_hoc)
   pairs.TIER.METHOD.OTHER.{physics,trajectories,fields,by_type.TYPE,by_noise.LEVEL}    paired by record; exact two-sided McNemar p
       value of the discordant pairs, not adjusted for their number.  Marks: recovered, law_agrees
   post_hoc                   everything added after the test scores had been seen: exploratory
@@ -100,7 +101,9 @@ def parts(rows: Sequence[Row], fn: Callable[[Sequence[Row]], Any], whole: bool =
     typed = rows if whole else physics
     out["by_type"] = {t: fn([r for r in typed if r["sample_type"] == t]) for t in sorted({r["sample_type"] for r in typed})}
     out["by_noise"] = by_noise(physics, fn)
-    out.update({f"{name}_by_noise": by_noise(half, fn) for name, half in halves.items()})
+    # Two metrics only, to keep the published file small. The lists do not answer fields themselves.
+    for name in ("trajectories", "fields") if whole else ("trajectories",):
+        out[f"{name}_by_noise"] = {v: {k: q[k] for k in ("exact", "recovered")} if "exact" in q else q for v, q in by_noise(halves[name], fn).items()}
     return out
 
 

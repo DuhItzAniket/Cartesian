@@ -38373,82 +38373,6 @@
    ]
   },
   {
-   "id": "v3.known.list_prior.fields_noise_0.recovered",
-   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations at noise level 0: closed list, energy regression, with the training distribution of structures and constants",
-   "file": "implicate_v3_physics.json",
-   "path": "post_hoc.results.test_unseen_constants.list_prior.fields_by_noise.\"0\".recovered.count",
-   "generator": "implicate-v3",
-   "needs": [
-    "gpu",
-    "weights"
-   ],
-   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7.",
-   "of": "post_hoc.results.test_unseen_constants.list_prior.fields_by_noise.\"0\".recovered.n",
-   "value": 402,
-   "total": 403,
-   "ci95": [
-    0.98608,
-    0.999562
-   ]
-  },
-  {
-   "id": "v3.known.list_prior.fields_noise_0_005.recovered",
-   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations at noise level 0.005: closed list, energy regression, with the training distribution of structures and constants",
-   "file": "implicate_v3_physics.json",
-   "path": "post_hoc.results.test_unseen_constants.list_prior.fields_by_noise.\"0.005\".recovered.count",
-   "generator": "implicate-v3",
-   "needs": [
-    "gpu",
-    "weights"
-   ],
-   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7.",
-   "of": "post_hoc.results.test_unseen_constants.list_prior.fields_by_noise.\"0.005\".recovered.n",
-   "value": 414,
-   "total": 414,
-   "ci95": [
-    0.990806,
-    1.0
-   ]
-  },
-  {
-   "id": "v3.known.list_prior.fields_noise_0_01.recovered",
-   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations at noise level 0.01: closed list, energy regression, with the training distribution of structures and constants",
-   "file": "implicate_v3_physics.json",
-   "path": "post_hoc.results.test_unseen_constants.list_prior.fields_by_noise.\"0.01\".recovered.count",
-   "generator": "implicate-v3",
-   "needs": [
-    "gpu",
-    "weights"
-   ],
-   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7.",
-   "of": "post_hoc.results.test_unseen_constants.list_prior.fields_by_noise.\"0.01\".recovered.n",
-   "value": 388,
-   "total": 388,
-   "ci95": [
-    0.990196,
-    1.0
-   ]
-  },
-  {
-   "id": "v3.known.list_prior.fields_noise_0_03.recovered",
-   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations at noise level 0.03: closed list, energy regression, with the training distribution of structures and constants",
-   "file": "implicate_v3_physics.json",
-   "path": "post_hoc.results.test_unseen_constants.list_prior.fields_by_noise.\"0.03\".recovered.count",
-   "generator": "implicate-v3",
-   "needs": [
-    "gpu",
-    "weights"
-   ],
-   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7.",
-   "of": "post_hoc.results.test_unseen_constants.list_prior.fields_by_noise.\"0.03\".recovered.n",
-   "value": 420,
-   "total": 424,
-   "ci95": [
-    0.975997,
-    0.996325
-   ]
-  },
-  {
    "id": "v3.known.list_prior.composite_field.recovered",
    "statement": "Laws recovered after refitting, structures of the training part, unseen constants, composite field equations: closed list, energy regression, with the training distribution of structures and constants",
    "file": "implicate_v3_physics.json",
@@ -38544,82 +38468,6 @@
    ]
   },
   {
-   "id": "v3.known.list_trajectory.fields_noise_0.recovered",
-   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations at noise level 0: closed list, trajectory fit, without prior",
-   "file": "implicate_v3_physics.json",
-   "path": "post_hoc.results.test_unseen_constants.list_trajectory.fields_by_noise.\"0\".recovered.count",
-   "generator": "implicate-v3",
-   "needs": [
-    "gpu",
-    "weights"
-   ],
-   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7. The fit knows that the noise is independent and Gaussian, not its size.",
-   "of": "post_hoc.results.test_unseen_constants.list_trajectory.fields_by_noise.\"0\".recovered.n",
-   "value": 402,
-   "total": 403,
-   "ci95": [
-    0.98608,
-    0.999562
-   ]
-  },
-  {
-   "id": "v3.known.list_trajectory.fields_noise_0_005.recovered",
-   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations at noise level 0.005: closed list, trajectory fit, without prior",
-   "file": "implicate_v3_physics.json",
-   "path": "post_hoc.results.test_unseen_constants.list_trajectory.fields_by_noise.\"0.005\".recovered.count",
-   "generator": "implicate-v3",
-   "needs": [
-    "gpu",
-    "weights"
-   ],
-   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7. The fit knows that the noise is independent and Gaussian, not its size.",
-   "of": "post_hoc.results.test_unseen_constants.list_trajectory.fields_by_noise.\"0.005\".recovered.n",
-   "value": 414,
-   "total": 414,
-   "ci95": [
-    0.990806,
-    1.0
-   ]
-  },
-  {
-   "id": "v3.known.list_trajectory.fields_noise_0_01.recovered",
-   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations at noise level 0.01: closed list, trajectory fit, without prior",
-   "file": "implicate_v3_physics.json",
-   "path": "post_hoc.results.test_unseen_constants.list_trajectory.fields_by_noise.\"0.01\".recovered.count",
-   "generator": "implicate-v3",
-   "needs": [
-    "gpu",
-    "weights"
-   ],
-   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7. The fit knows that the noise is independent and Gaussian, not its size.",
-   "of": "post_hoc.results.test_unseen_constants.list_trajectory.fields_by_noise.\"0.01\".recovered.n",
-   "value": 388,
-   "total": 388,
-   "ci95": [
-    0.990196,
-    1.0
-   ]
-  },
-  {
-   "id": "v3.known.list_trajectory.fields_noise_0_03.recovered",
-   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations at noise level 0.03: closed list, trajectory fit, without prior",
-   "file": "implicate_v3_physics.json",
-   "path": "post_hoc.results.test_unseen_constants.list_trajectory.fields_by_noise.\"0.03\".recovered.count",
-   "generator": "implicate-v3",
-   "needs": [
-    "gpu",
-    "weights"
-   ],
-   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7. The fit knows that the noise is independent and Gaussian, not its size.",
-   "of": "post_hoc.results.test_unseen_constants.list_trajectory.fields_by_noise.\"0.03\".recovered.n",
-   "value": 420,
-   "total": 424,
-   "ci95": [
-    0.975997,
-    0.996325
-   ]
-  },
-  {
    "id": "v3.known.list_trajectory.composite_field.recovered",
    "statement": "Laws recovered after refitting, structures of the training part, unseen constants, composite field equations: closed list, trajectory fit, without prior",
    "file": "implicate_v3_physics.json",
@@ -38712,82 +38560,6 @@
    "ci95": [
     0.44235,
     0.576356
-   ]
-  },
-  {
-   "id": "v3.known.list_trajectory_prior.fields_noise_0.recovered",
-   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations at noise level 0: closed list, trajectory fit and prior (primary post hoc list)",
-   "file": "implicate_v3_physics.json",
-   "path": "post_hoc.results.test_unseen_constants.list_trajectory_prior.fields_by_noise.\"0\".recovered.count",
-   "generator": "implicate-v3",
-   "needs": [
-    "gpu",
-    "weights"
-   ],
-   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7. The fit knows that the noise is independent and Gaussian, not its size.",
-   "of": "post_hoc.results.test_unseen_constants.list_trajectory_prior.fields_by_noise.\"0\".recovered.n",
-   "value": 402,
-   "total": 403,
-   "ci95": [
-    0.98608,
-    0.999562
-   ]
-  },
-  {
-   "id": "v3.known.list_trajectory_prior.fields_noise_0_005.recovered",
-   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations at noise level 0.005: closed list, trajectory fit and prior (primary post hoc list)",
-   "file": "implicate_v3_physics.json",
-   "path": "post_hoc.results.test_unseen_constants.list_trajectory_prior.fields_by_noise.\"0.005\".recovered.count",
-   "generator": "implicate-v3",
-   "needs": [
-    "gpu",
-    "weights"
-   ],
-   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7. The fit knows that the noise is independent and Gaussian, not its size.",
-   "of": "post_hoc.results.test_unseen_constants.list_trajectory_prior.fields_by_noise.\"0.005\".recovered.n",
-   "value": 414,
-   "total": 414,
-   "ci95": [
-    0.990806,
-    1.0
-   ]
-  },
-  {
-   "id": "v3.known.list_trajectory_prior.fields_noise_0_01.recovered",
-   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations at noise level 0.01: closed list, trajectory fit and prior (primary post hoc list)",
-   "file": "implicate_v3_physics.json",
-   "path": "post_hoc.results.test_unseen_constants.list_trajectory_prior.fields_by_noise.\"0.01\".recovered.count",
-   "generator": "implicate-v3",
-   "needs": [
-    "gpu",
-    "weights"
-   ],
-   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7. The fit knows that the noise is independent and Gaussian, not its size.",
-   "of": "post_hoc.results.test_unseen_constants.list_trajectory_prior.fields_by_noise.\"0.01\".recovered.n",
-   "value": 388,
-   "total": 388,
-   "ci95": [
-    0.990196,
-    1.0
-   ]
-  },
-  {
-   "id": "v3.known.list_trajectory_prior.fields_noise_0_03.recovered",
-   "statement": "Laws recovered after refitting, structures of the training part, unseen constants, field equations at noise level 0.03: closed list, trajectory fit and prior (primary post hoc list)",
-   "file": "implicate_v3_physics.json",
-   "path": "post_hoc.results.test_unseen_constants.list_trajectory_prior.fields_by_noise.\"0.03\".recovered.count",
-   "generator": "implicate-v3",
-   "needs": [
-    "gpu",
-    "weights"
-   ],
-   "caveat": "One training run and one scoring on synthetic records of the training generators, at most 200 per type and tier. Exploratory: written after the test scores had been seen, rule chosen on the validation tier. PDE records keep the answer of the registered list. The registered comparison is v3.gate.G6 or v3.gate.G7. The fit knows that the noise is independent and Gaussian, not its size.",
-   "of": "post_hoc.results.test_unseen_constants.list_trajectory_prior.fields_by_noise.\"0.03\".recovered.n",
-   "value": 420,
-   "total": 424,
-   "ci95": [
-    0.975997,
-    0.996325
    ]
   },
   {
@@ -40756,7 +40528,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Counted in the whole training part. The registered list does not use these frequencies, the post hoc list list_prior does.",
+   "caveat": "Exploratory: counted in the whole training part after the scores had been seen. The registered list does not use these frequencies, the post hoc list list_prior does.",
    "value": 63271
   },
   {
@@ -40769,7 +40541,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Counted in the whole training part. The registered list does not use these frequencies, the post hoc list list_prior does.",
+   "caveat": "Exploratory: counted in the whole training part after the scores had been seen. The registered list does not use these frequencies, the post hoc list list_prior does.",
    "value": 27154
   },
   {
@@ -40782,7 +40554,7 @@
     "gpu",
     "weights"
    ],
-   "caveat": "Counted in the whole training part. The registered list does not use these frequencies, the post hoc list list_prior does.",
+   "caveat": "Exploratory: counted in the whole training part after the scores had been seen. The registered list does not use these frequencies, the post hoc list list_prior does.",
    "value": 698
   }
  ]
