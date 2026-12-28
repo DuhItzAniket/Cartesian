@@ -6,7 +6,7 @@
 use std::cell::RefCell;
 
 use cartesian_bridge::{
-    ENGINE_VERSION, Error, ErrorKind, MAX_EQUATION_BYTES, Request, View, encode, plot,
+    ENGINE_VERSION, Error, ErrorKind, MAX_EQUATION_LENGTH, Request, View, encode, plot,
 };
 
 /// Depth and flags as `u32`, four bounds as `f64`, all little-endian; the equation follows in UTF-8.
@@ -22,8 +22,9 @@ thread_local! {
 pub extern "C" fn input(length: usize) -> *mut u8 {
     INPUT.with_borrow_mut(|b| {
         b.clear();
-        // Equations that are too long are refused by the page before; the cap protects the memory.
-        b.resize(length.min(HEAD + 4 * MAX_EQUATION_BYTES), 0);
+        // Equations that are too long are refused by the page before; the cap protects the memory. A
+        // character has at most four bytes.
+        b.resize(length.min(HEAD + 4 * MAX_EQUATION_LENGTH), 0);
         b.as_mut_ptr()
     })
 }

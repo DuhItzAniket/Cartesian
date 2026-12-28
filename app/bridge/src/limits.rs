@@ -2,13 +2,14 @@
 
 use crate::{Error, ErrorKind, View};
 
-/// Longest equation in bytes. It also bounds the length of sums and products, whose expression
+/// Longest equation in characters. It also bounds the length of sums and products, whose expression
 /// trees are as deep as they have terms.
-pub const MAX_EQUATION_BYTES: usize = 1000;
+pub const MAX_EQUATION_LENGTH: usize = 1000;
 /// Deepest nesting of brackets, signs and powers, as counted by [`nesting`].
 pub const MAX_NESTING: usize = 64;
 pub const MIN_DEPTH: u32 = 1;
-/// At most 4^10 cells, about one million, so that every request ends after a bounded time.
+/// At most 4^10 cells, about one million, so that every request ends. The bound is weak: the slowest
+/// equation found so far took about 20 seconds on a computer.
 pub const MAX_DEPTH: u32 = 10;
 
 /// Upper bound of the recursion depth of the reader: open brackets, plus signs and powers that are
@@ -72,8 +73,8 @@ pub(crate) fn check_equation(equation: &str) -> Result<(), Error> {
             "Enter an equation in x and y.",
         ));
     }
-    if equation.len() > MAX_EQUATION_BYTES {
-        let message = format!("The equation is longer than {MAX_EQUATION_BYTES} characters.");
+    if equation.chars().count() > MAX_EQUATION_LENGTH {
+        let message = format!("The equation is longer than {MAX_EQUATION_LENGTH} characters.");
         return Err(Error::new(ErrorKind::TooLong, message));
     }
     if nesting(equation) > MAX_NESTING {

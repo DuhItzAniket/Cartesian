@@ -4,14 +4,15 @@ const LAYOUT = 0x4350_0001;
 const REQUEST_HEAD = 40;
 const RESULT_HEAD = 80;
 /** As in bridge/src/limits.rs, where the limit is enforced. The check here only saves the transport. */
-const MAX_EQUATION_BYTES = 1000;
+const MAX_EQUATION_LENGTH = 1000;
 
 /** Request for the WebAssembly module; layout in wasm/src/lib.rs. */
 export function packRequest(request: PlotRequest): Uint8Array<ArrayBuffer> {
-  const equation = new TextEncoder().encode(request.equation);
-  if (equation.length > MAX_EQUATION_BYTES) {
-    throw new PlotError("too-long", `The equation is longer than ${MAX_EQUATION_BYTES} characters.`);
+  // Spread into characters, because the length of a string counts some of them twice.
+  if ([...request.equation].length > MAX_EQUATION_LENGTH) {
+    throw new PlotError("too-long", `The equation is longer than ${MAX_EQUATION_LENGTH} characters.`);
   }
+  const equation = new TextEncoder().encode(request.equation);
   const bytes = new Uint8Array(REQUEST_HEAD + equation.length);
   const data = new DataView(bytes.buffer);
   const { xMin, xMax, yMin, yMax } = request.view;

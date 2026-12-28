@@ -13,9 +13,10 @@ use abscissa::ast::{BinOp, Expr, UnaryOp};
 use ordinate::{CellClass, CertifiedPlotResult, certified_plot_2d};
 
 mod limits;
+mod messages;
 pub mod reference;
 
-pub use limits::{MAX_DEPTH, MAX_EQUATION_BYTES, MAX_NESTING, MIN_DEPTH, nesting};
+pub use limits::{MAX_DEPTH, MAX_EQUATION_LENGTH, MAX_NESTING, MIN_DEPTH, nesting};
 
 /// Version of the engines, from the workspace at the root of the repository. A test compares it.
 pub const ENGINE_VERSION: &str = "0.1.0";
@@ -135,8 +136,10 @@ fn read_equation(equation: &str) -> Result<Expr, Error> {
         let message = format!("The character \"{c}\" is not supported yet.");
         return Err(Error::new(ErrorKind::Syntax, message).at(equation, at));
     }
-    abscissa::parser::parse_implicit(equation)
-        .map_err(|e| Error::new(ErrorKind::Syntax, e.message).at(equation, e.position))
+    abscissa::parser::parse_implicit(equation).map_err(|e| {
+        let (message, at) = messages::explain(equation, &e);
+        Error::new(ErrorKind::Syntax, message).at(equation, at)
+    })
 }
 
 fn unknown_name(equation: &str, name: &str) -> Error {

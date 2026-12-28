@@ -152,6 +152,95 @@ fn unsuitable_requests_are_refused_with_a_reason() {
     }
 }
 
+/// The limit counts characters, as its message says, and not bytes.
+#[test]
+fn length_is_counted_in_characters() {
+    let accented = |n: usize| "é".repeat(n);
+    assert_eq!(error(&accented(1001)).kind, ErrorKind::TooLong);
+    let other = error(&accented(1000));
+    assert_eq!((other.kind, other.position), (ErrorKind::Syntax, Some(0)));
+}
+
+#[test]
+fn errors_are_explained_in_plain_words_at_the_right_place() {
+    for (equation, position, words) in [
+        ("x+", 2, "is not complete"),
+        ("x = ", 4, "is not complete"),
+        ("(x = y", 3, "closing bracket is missing"),
+        ("sin(x", 5, "closing bracket is missing"),
+        ("2x = y", 1, "sign is missing"),
+        ("(2x) = y", 2, "sign is missing"),
+        ("2 (y) z", 2, "sign is missing"),
+        ("x + * y", 4, "Before \"*\""),
+        ("x +  *  y", 5, "Before \"*\""),
+        ("= y", 0, "Before \"=\""),
+        ("y = ()", 5, "Before \")\""),
+        ("x) = y", 1, "no opening bracket"),
+        ("x = y = 1", 6, "only one equals sign"),
+        ("x, y", 1, "comma"),
+        ("foo(x) = y", 0, "\"foo\" is unknown"),
+        ("y = 2 + foo (x*(y)) * sin(x)", 8, "\"foo\" is unknown"),
+        ("y = x(3)", 4, "\"x\" is not a function"),
+        ("sin(x) + sin(x, y) = 1", 9, "exactly one value"),
+        ("sin() = y", 0, "exactly one value"),
+        ("y = max((x))", 4, "two values"),
+        ("y = x & 1", 6, "\"&\" is not supported"),
+        ("y = 1e999", 4, "too large"),
+        ("y = 1.5e*x", 4, "not a number"),
+        ("y = 1.00000000000000000001", 4, "more digits"),
+    ] {
+        let e = error(equation);
+        assert!(e.message.contains(words), "{equation}: {}", e.message);
+        assert_eq!(e.position, Some(position), "{equation}: {}", e.message);
+    }
+}
+
+/// All short rows of tokens: no internal name reaches the page, and no error is left unexplained.
+#[test]
+fn no_error_shows_the_inside_of_the_reader() {
+    let parts = [
+        "x", "2", "+", "-", "*", "^", "(", ")", ",", "=", "sin", "foo", "min(", "#",
+    ];
+    let mut messages = std::collections::BTreeSet::new();
+    for code in 0..parts.len().pow(5) {
+        let mut rest = code;
+        let row: Vec<&str> = (0..5)
+            .map(|_| {
+                let part = parts[rest % parts.len()];
+                rest /= parts.len();
+                part
+            })
+            .collect();
+        let equation = row.join(" ");
+        if let Err(e) = plot(&Request {
+            depth: 1,
+            ..request(&equation)
+        }) {
+            assert!(
+                e.position.is_some_and(|p| p as usize <= equation.len()),
+                "{equation}"
+            );
+            messages.insert(e.message);
+        }
+    }
+    assert!(messages.len() > 8);
+    for message in messages {
+        for word in [
+            "Eof",
+            "Paren",
+            "Ident",
+            "Num",
+            "Eq",
+            "token",
+            "literal",
+            "f64",
+            "cannot be read",
+        ] {
+            assert!(!message.contains(word), "{message}");
+        }
+    }
+}
+
 #[test]
 fn nesting_counts_brackets_signs_and_powers() {
     for (equation, expected) in [
@@ -188,7 +277,7 @@ fn admitted_equations_fit_on_a_small_stack() {
             let refused = error(
                 &nested(open, close, m)
                     .chars()
-                    .take(MAX_EQUATION_BYTES)
+                    .take(MAX_EQUATION_LENGTH)
                     .collect::<String>(),
             );
             assert!(matches!(
