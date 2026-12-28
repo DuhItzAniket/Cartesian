@@ -63,6 +63,19 @@ pub struct Request<'a> {
     pub tiles: bool,
     /// Also compute the fingerprint of all cells. It costs time and is needed for tests only.
     pub fingerprint: bool,
+    /// The equation is one of space, and its section with this plane is plotted.
+    pub section: Option<Section>,
+}
+
+/// A plane in space with coordinates of its own: the point (x, y) of the plot is `origin + x u + y v`.
+///
+/// The plotter encloses the section with exactly this plane. If `u` and `v` were rounded, it is not exactly
+/// the plane that was meant.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Section {
+    pub origin: [f64; 3],
+    pub u: [f64; 3],
+    pub v: [f64; 3],
 }
 
 /// Undecided cell at the finest level: column from the left, row from below.
@@ -179,7 +192,15 @@ impl Error {
 
 /// Reads the equation, puts in the parameters and compiles it.
 fn compile(request: &Request) -> Result<(Tape, Expr), Error> {
-    let expr = read(request.equation)?.bind(&request.names, &request.values)?;
+    let expr = match &request.section {
+        None => read(request.equation)?.bind(&request.names, &request.values)?,
+        Some(section) => {
+            limits::check_section(section)?;
+            let formula = read_in(request.equation, Coordinates::Space)?;
+            let expr = formula.bind(&request.names, &request.values)?;
+            section.of(&expr)
+        }
+    };
     let tape = Tape::try_compile(&expr, &["x", "y"]).map_err(|e| match e {
         abscissa::tape::TapeError::UnboundVariable(name) => Error::new(
             ErrorKind::Parameter,
@@ -191,6 +212,48 @@ fn compile(request: &Request) -> Result<(Tape, Expr), Error> {
         ),
     })?;
     Ok((tape, expr))
+}
+
+impl Section {
+    /// The expression in x, y and z as one in the x and y of the plane. Coefficients 0 and 1 disappear, so
+    /// that a plane along two axes leaves the formula as it is.
+    fn of(&self, expr: &Expr) -> Expr {
+        let along = |d: usize| {
+            let mut sum = (self.origin[d] != 0.0).then(|| Expr::num(self.origin[d]));
+            for (factor, name) in [(self.u[d], "x"), (self.v[d], "y")] {
+                if factor == 0.0 {
+                    continue;
+                }
+                let term = match factor {
+                    1.0 => Expr::var(name),
+                    _ => Expr::mul(Expr::num(factor), Expr::var(name)),
+                };
+                sum = Some(match sum {
+                    None => term,
+                    Some(before) => Expr::add(before, term),
+                });
+            }
+            sum.unwrap_or_else(|| Expr::num(0.0))
+        };
+        replace_coordinates(expr, &[along(0), along(1), along(2)])
+    }
+}
+
+/// All three at once, because the new expressions contain x and y themselves.
+fn replace_coordinates(expr: &Expr, with: &[Expr; 3]) -> Expr {
+    match expr {
+        Expr::Num(_) => expr.clone(),
+        Expr::Var(name) => match ["x", "y", "z"].iter().position(|n| n == name) {
+            Some(d) => with[d].clone(),
+            None => expr.clone(),
+        },
+        Expr::Unary(op, a) => Expr::unary(*op, replace_coordinates(a, with)),
+        Expr::Binary(op, a, b) => Expr::binary(
+            *op,
+            replace_coordinates(a, with),
+            replace_coordinates(b, with),
+        ),
+    }
 }
 
 /// Checks the request, reads the equation and plots it.

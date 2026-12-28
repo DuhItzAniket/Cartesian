@@ -75,6 +75,7 @@ fn parse_line(line: &str) -> Reference<'_> {
             },
             depth: depth.parse().expect("a depth"),
             fingerprint: true,
+            section: None,
         },
         marked,
         excluded_tiles,

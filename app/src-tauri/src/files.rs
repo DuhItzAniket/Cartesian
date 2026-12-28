@@ -91,6 +91,8 @@ fn kind(ending: &str) -> Option<(&'static str, &'static str)> {
         "csv" => ("CSV table", "csv"),
         "txt" => ("Text", "txt"),
         "tex" => ("LaTeX", "tex"),
+        "stl" => ("STL shape", "stl"),
+        "obj" => ("OBJ shape", "obj"),
         _ => return None,
     })
 }

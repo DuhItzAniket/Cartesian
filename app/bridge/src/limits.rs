@@ -2,7 +2,7 @@
 
 use cartesian_shapes::Grid;
 
-use crate::{Error, ErrorKind, View};
+use crate::{Error, ErrorKind, Section, View};
 
 /// Longest equation in characters. The reader of the engine has a limit of its own, which is wider;
 /// this one bounds the time of a plot. The reader also limits the nesting to
@@ -58,6 +58,20 @@ fn is_fine_enough(lo: f64, hi: f64, cells: f64) -> bool {
     let largest = lo.abs().max(hi.abs());
     let spacing = largest.next_up() - largest;
     (hi - lo) / cells >= 1024.0 * spacing
+}
+
+/// The two directions must span a plane.
+pub(crate) fn check_section(section: &Section) -> Result<(), Error> {
+    let Section { origin, u, v } = section;
+    let dot = |a: &[f64; 3], b: &[f64; 3]| a.iter().zip(b).map(|(x, y)| x * y).sum::<f64>();
+    let (uu, vv, uv) = (dot(u, u), dot(v, v), dot(u, v));
+    let spread = uu * vv - uv * uv;
+    let good =
+        origin.iter().all(|x| x.is_finite()) && spread.is_finite() && spread > 1e-6 * uu * vv;
+    if good && uu > 0.0 && vv > 0.0 {
+        return Ok(());
+    }
+    Err(Error::new(ErrorKind::View, "The section has no plane."))
 }
 
 pub(crate) fn check_box(grid: &Grid) -> Result<(), Error> {

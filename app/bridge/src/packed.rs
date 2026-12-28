@@ -7,6 +7,9 @@
 //! word with the length of the names in bytes. Four bounds of the view as `f64`, the values of the
 //! parameters as `f64`, their names in UTF-8 with a line feed after each, and the equation in UTF-8.
 //!
+//! The **curve of a section** (job 8) is a plot of an equation of space: after the bounds of the view stand
+//! nine `f64`, a point of the plane and its two directions. The answer is that of a plot.
+//!
 //! A **surface** (job 5) and its **section** (job 6) have the words: job, cells along x, flags (bit 0:
 //! measure the distance to the formula), number of parameters, cells along y, cells along z, allowed
 //! memory in MiB (0: [`limits::DEFAULT_MEMORY`]), length of the names. Six bounds of the box follow as
@@ -54,21 +57,23 @@ use crate::space::{
     polytope,
 };
 use crate::{
-    Error, ErrorKind, Method, Plot, Request, Sign, SignTest, TileBounds, View, json, limits,
-    plot_unless, read_in, sign_test, tile_bounds,
+    Error, ErrorKind, Method, Plot, Request, Section, Sign, SignTest, TileBounds, View, json,
+    limits, plot_unless, read_in, sign_test, tile_bounds,
 };
 
 /// First word of every packed answer. It changes with the layout.
 pub const LAYOUT: u32 = 0x4350_0004;
 
 const HEAD: usize = 64;
+/// The same with a plane of space behind the view.
+const SECTION_HEAD: usize = HEAD + 72;
 const SPACE_HEAD: usize = 112;
 const MAX_PARAMETERS: usize = 200;
 /// Turns and slices of a polytope. A request with more would exceed the length below.
 const MAX_STEPS: usize = 400;
 /// A longer request is refused before memory is reserved for it.
 pub const MAX_REQUEST_LENGTH: usize =
-    SPACE_HEAD + 40 * MAX_PARAMETERS + 4 * limits::MAX_EQUATION_LENGTH;
+    SECTION_HEAD + 40 * MAX_PARAMETERS + 4 * limits::MAX_EQUATION_LENGTH;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Job<'a> {
@@ -189,7 +194,23 @@ pub fn unpack(bytes: &[u8]) -> Option<Job<'_>> {
         7 => return packed.polytope().map(Job::Polytope),
         _ => {}
     }
-    let (values, names, equation) = packed.formula(HEAD)?;
+    let section = match job {
+        8 => {
+            let n = packed.numbers(HEAD, 9)?;
+            Some(Section {
+                origin: [n[0], n[1], n[2]],
+                u: [n[3], n[4], n[5]],
+                v: [n[6], n[7], n[8]],
+            })
+        }
+        _ => None,
+    };
+    let head = if section.is_some() {
+        SECTION_HEAD
+    } else {
+        HEAD
+    };
+    let (values, names, equation) = packed.formula(head)?;
     if job == 1 {
         let coordinates = match word(1)? {
             1 => Coordinates::Space,
@@ -216,9 +237,10 @@ pub fn unpack(bytes: &[u8]) -> Option<Job<'_>> {
         },
         tiles: flags & 4 != 0,
         fingerprint: flags & 1 != 0,
+        section,
     };
     match job {
-        2 => Some(Job::Plot(request)),
+        2 | 8 => Some(Job::Plot(request)),
         3 => Some(Job::Tile {
             request,
             level: word(4)?,

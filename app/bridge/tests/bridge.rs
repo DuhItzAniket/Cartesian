@@ -17,6 +17,7 @@ fn request(equation: &str) -> Request<'_> {
         method: Method::Interval,
         tiles: false,
         fingerprint: false,
+        section: None,
     }
 }
 

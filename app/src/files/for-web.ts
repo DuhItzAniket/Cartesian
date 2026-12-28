@@ -8,6 +8,8 @@ const types: Record<Ending, string> = {
   csv: "text/csv;charset=utf-8",
   txt: "text/plain;charset=utf-8",
   tex: "text/plain;charset=utf-8",
+  stl: "model/stl",
+  obj: "model/obj",
 };
 
 /** Names that every system accepts; the application does the same in src-tauri/src/files.rs. */

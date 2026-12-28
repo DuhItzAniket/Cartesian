@@ -45,7 +45,7 @@ export const readCall = (text: string, coordinates: Coordinates = "plane"): Call
 });
 
 export const plotCall = (request: PlotRequest): Call<PlotResult> => ({
-  request: pack(2, request),
+  request: pack(request.section ? 8 : 2, request),
   lane: "plots",
   unpack: (answer, run) => unpackPlot(answer, request, run),
 });
@@ -98,14 +98,15 @@ function pack(job: number, request: PlotRequest, tile: Tile = { level: 0, column
   const encoder = new TextEncoder();
   const equation = encoder.encode(checked(request.equation));
   const { parameters, names } = packedParameters(request.parameters);
-  const start = REQUEST_HEAD + 8 * parameters.length;
+  const plane = request.section && job === 8 ? [...request.section.origin, ...request.section.u, ...request.section.v] : [];
+  const start = REQUEST_HEAD + 8 * (plane.length + parameters.length);
   const bytes = new Uint8Array(start + names.length + equation.length);
   const data = new DataView(bytes.buffer);
   const flags = (request.fingerprint ? 1 : 0) | (request.method === "affine" ? 2 : 0) | (request.tiles ? 4 : 0);
   const head = [job, request.depth, flags, parameters.length, tile.level, tile.column, tile.row, names.length];
   head.forEach((word, i) => data.setUint32(4 * i, word, true));
   const { xMin, xMax, yMin, yMax } = request.view;
-  const numbers = [xMin, xMax, yMin, yMax, ...parameters.map(([, value]) => value)];
+  const numbers = [xMin, xMax, yMin, yMax, ...plane, ...parameters.map(([, value]) => value)];
   numbers.forEach((number, i) => data.setFloat64(32 + 8 * i, number, true));
   bytes.set(names, start);
   bytes.set(equation, start + names.length);

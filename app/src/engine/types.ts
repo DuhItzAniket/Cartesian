@@ -121,7 +121,17 @@ export interface PlotRequest {
   readonly tiles?: boolean;
   /** Also compute the fingerprint of all cells. For tests and the device check. */
   readonly fingerprint?: boolean;
+  /** The equation is one of space, and its section with this plane is plotted. */
+  readonly section?: SectionPlane;
 }
+
+/** A plane in space: the point (x, y) of the plot is `origin + x u + y v`. */
+export interface SectionPlane {
+  readonly origin: Triple;
+  readonly u: Triple;
+  readonly v: Triple;
+}
+export type Triple = readonly [number, number, number];
 
 /**
  * What a result may claim.
@@ -276,7 +286,7 @@ export interface SurfaceResult extends Provenance {
 
 /** All points x with x · normal = offset. */
 export interface Plane {
-  readonly normal: readonly [number, number, number];
+  readonly normal: Triple;
   readonly offset: number;
 }
 

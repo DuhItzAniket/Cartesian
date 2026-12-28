@@ -1,4 +1,4 @@
-export type Ending = "cartesian" | "palette" | "svg" | "png" | "csv" | "txt" | "tex";
+export type Ending = "cartesian" | "palette" | "svg" | "png" | "csv" | "txt" | "tex" | "stl" | "obj";
 
 export interface Opened {
   readonly name: string;
