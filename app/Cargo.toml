@@ -1,0 +1,22 @@
+# Workspace of the application. It is separate from the workspace of the engines at the root of
+# the repository, so that third-party crates never enter the lockfile of the engines.
+[workspace]
+resolver = "3"
+members = ["bridge", "wasm"]
+# `cargo build` and `cargo test` without a package name do not compile the desktop shell.
+default-members = ["bridge", "wasm"]
+
+[workspace.package]
+version = "0.8.0-trial.1"
+edition = "2024"
+rust-version = "1.90"
+license = "MIT"
+repository = "https://github.com/DuhItzAniket/Cartesian"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+# Unwinding stays on: a panic of an engine must become an error message, not the end of the
+# application. The WebAssembly target always aborts; the worker reports the trap.
