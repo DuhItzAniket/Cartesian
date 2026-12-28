@@ -57,7 +57,10 @@ async function install() {
     rmSync(archive);
     throw new Error(`The archive has the SHA-256 ${found}, expected ${expected}.`);
   }
-  execFileSync("tar", ["-xf", archive, "-C", root], { stdio: "inherit" });
+  // The tar of Windows unpacks zip files. In a shell of Git another one comes first in the path, which cannot, and which
+  // takes the letter of a drive for the name of a computer.
+  const tar = process.platform === "win32" ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar";
+  execFileSync(tar, ["-xf", archive, "-C", root], { stdio: "inherit" });
   rmSync(archive);
   const text = (path) => JSON.stringify(path.replaceAll("\\", "/"));
   // Written last: the file tells that everything before succeeded.

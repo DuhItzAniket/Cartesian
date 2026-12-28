@@ -45,8 +45,8 @@
     "homepage": "https://github.com/DuhItzAniket/Cartesian",
     "license": "MIT",
     "licenseFile": "../../LICENSE",
-    "shortDescription": "Plots of equations in x and y by interval arithmetic",
-    "longDescription": "Trial version. Plots equations in x and y with the engine Ordinate of Project Cartesian: every point of the curve in the view lies in a marked cell, under stated assumptions. Works without a network.",
+    "shortDescription": "Enclosed plots of equations, surfaces and shapes in space",
+    "longDescription": "Trial version. Plots equations in x and y by interval arithmetic: every point of the curve in the view lies in a marked cell, under stated assumptions. Draws surfaces in x, y and z with their measured distance to the formula, sections, and regular shapes in four to ten dimensions. Works without a network.",
     "windows": {
       "webviewInstallMode": { "type": "downloadBootstrapper" },
       "nsis": { "installMode": "currentUser" },

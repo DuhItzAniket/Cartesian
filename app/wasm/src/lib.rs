@@ -5,62 +5,69 @@
 //! A call cannot be interrupted from outside, and a module without imports cannot report its progress.
 //! Long jobs are therefore done in steps: [`begin`], then [`advance`] until it returns a length.
 
-use std::alloc::{GlobalAlloc, Layout};
 use std::cell::RefCell;
 
 use cartesian_bridge::{ENGINE_VERSION, MAX_REQUEST_LENGTH, Task, answer};
 
-/// Rust takes its memory from the C library that comes with the C++ engines. With two allocators each
-/// would believe that all memory after the last page is its own.
-struct CLibrary;
+/// Only for the web. Elsewhere this package is built as well, for example by a plain `cargo build`, and has
+/// the allocator of Rust; the C library of Microsoft has no `aligned_alloc`.
+#[cfg(target_arch = "wasm32")]
+mod memory {
+    use std::alloc::{GlobalAlloc, Layout};
+    use std::ffi::c_void;
 
-unsafe extern "C" {
-    fn malloc(size: usize) -> *mut u8;
-    fn aligned_alloc(align: usize, size: usize) -> *mut u8;
-    fn realloc(address: *mut u8, size: usize) -> *mut u8;
-    fn free(address: *mut u8);
-}
+    /// Rust takes its memory from the C library that comes with the C++ engines. With two allocators each
+    /// would believe that all memory after the last page is its own.
+    struct CLibrary;
 
-/// `malloc` of Emscripten returns multiples of 8.
-const ALIGNED: usize = 8;
+    unsafe extern "C" {
+        fn malloc(size: usize) -> *mut c_void;
+        fn aligned_alloc(align: usize, size: usize) -> *mut c_void;
+        fn realloc(address: *mut c_void, size: usize) -> *mut c_void;
+        fn free(address: *mut c_void);
+    }
 
-// SAFETY: the four functions fulfil the contract of the C standard, and larger alignments go through
-// `aligned_alloc`, whose size must be a multiple of the alignment.
-unsafe impl GlobalAlloc for CLibrary {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        unsafe {
-            if layout.align() <= ALIGNED {
-                malloc(layout.size())
-            } else {
-                match layout.size().checked_next_multiple_of(layout.align()) {
-                    Some(size) => aligned_alloc(layout.align(), size),
-                    None => std::ptr::null_mut(),
+    /// `malloc` of Emscripten returns multiples of 8.
+    const ALIGNED: usize = 8;
+
+    // SAFETY: the four functions fulfil the contract of the C standard, and larger alignments go through
+    // `aligned_alloc`, whose size must be a multiple of the alignment.
+    unsafe impl GlobalAlloc for CLibrary {
+        unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+            unsafe {
+                if layout.align() <= ALIGNED {
+                    malloc(layout.size()).cast()
+                } else {
+                    match layout.size().checked_next_multiple_of(layout.align()) {
+                        Some(size) => aligned_alloc(layout.align(), size).cast(),
+                        None => std::ptr::null_mut(),
+                    }
                 }
             }
         }
-    }
 
-    unsafe fn dealloc(&self, address: *mut u8, _: Layout) {
-        unsafe { free(address) }
-    }
+        unsafe fn dealloc(&self, address: *mut u8, _: Layout) {
+            unsafe { free(address.cast()) }
+        }
 
-    unsafe fn realloc(&self, address: *mut u8, layout: Layout, size: usize) -> *mut u8 {
-        unsafe {
-            if layout.align() <= ALIGNED {
-                return realloc(address, size);
+        unsafe fn realloc(&self, address: *mut u8, layout: Layout, size: usize) -> *mut u8 {
+            unsafe {
+                if layout.align() <= ALIGNED {
+                    return realloc(address.cast(), size).cast();
+                }
+                let moved = self.alloc(Layout::from_size_align_unchecked(size, layout.align()));
+                if !moved.is_null() {
+                    address.copy_to_nonoverlapping(moved, layout.size().min(size));
+                    free(address.cast());
+                }
+                moved
             }
-            let moved = self.alloc(Layout::from_size_align_unchecked(size, layout.align()));
-            if !moved.is_null() {
-                address.copy_to_nonoverlapping(moved, layout.size().min(size));
-                free(address);
-            }
-            moved
         }
     }
-}
 
-#[global_allocator]
-static ALLOCATOR: CLibrary = CLibrary;
+    #[global_allocator]
+    static ALLOCATOR: CLibrary = CLibrary;
+}
 
 thread_local! {
     static TASK: RefCell<Option<Task>> = const { RefCell::new(None) };

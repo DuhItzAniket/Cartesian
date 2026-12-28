@@ -514,6 +514,8 @@ jobs:
     # also has Xcode 26, but not as the default.
     runs-on: macos-15-intel
     timeout-minutes: 120
+    env:
+      IPHONEOS_DEPLOYMENT_TARGET: "16.0"
     steps:
       - *checkout
       - *rust
@@ -569,6 +571,19 @@ jobs:
           ipa=$(find src-tauri/gen/apple/build -name "*.ipa" | head -1)
           cp "$ipa" output/cartesian-trial-ios-unsigned.ipa
 
+      # A newer version in one object file means that it may use functions that iOS 16 does not have. The linker only warns.
+      - name: Check that the C++ engines were compiled for iOS 16
+        if: ${{ !cancelled() }}
+        run: |
+          libraries=$(find target -path "*-apple-ios*" -name "lib*.a" -path "*cartesian*shapes*")
+          test -n "$libraries"
+          for library in $libraries; do
+            versions=$(otool -l "$library" | awk '/minos|LC_VERSION_MIN_IPHONEOS/ { if ($1 == "minos") print $2; else { getline; getline; print $2 } }' | sort | uniq -c)
+            echo "$library:"
+            echo "$versions"
+            echo "$versions" | awk '$2 != "16.0" { wrong = 1 } END { exit NR == 0 || wrong }'
+          done
+
       # If only one of the two builds succeeded, that one is kept.
       - name: Collect the builds
         if: ${{ !cancelled() }}
@@ -594,8 +609,6 @@ jobs:
 
       - name: Compare the plots and shapes of iOS with the stored ones
         if: ${{ !cancelled() }}
-        env:
-          IPHONEOS_DEPLOYMENT_TARGET: "16.0"
         run: |
           cargo build --release --locked -p cartesian-bridge --features simulation --bin check-plots --target "$SIMULATOR_RUST"
           xcrun simctl spawn "$DEVICE" "$PWD/target/$SIMULATOR_RUST/release/check-plots"
