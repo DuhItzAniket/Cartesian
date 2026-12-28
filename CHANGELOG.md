@@ -22,6 +22,7 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 - `solve_constrained`: curve fitting with bounds, locked parameters and priors; `bind_parameters` writes fitted values back into the expression.
 - LaTeX output and input for expressions, both with round-trip tests.
 - `abscissa::notation`: a reader for formulas as people write them, in text and LaTeX (28 December 2026). It accepts products without a sign, functions without brackets, `sin^2 x`, `|x|`, Unicode signs, equations and inequalities, and further functions, which it rewrites into existing operations. It returns the expression with the kind of statement, the parameters, warnings for ambiguous input and a rendering of how the formula was read. Errors name the character and a remedy. After a review the same day, input that was misread without a warning is now read differently, refused or given a warning, among it `sin 2*x`, `e^-kt`, `P(x) = x^2`, `ln|x|^2`, `2\frac{1}{2}`, nested bars and copied text. Rules, domains and the differences to `parse_expr`: [METHODS, section 1.1](docs/METHODS.md#11-reading-formulas-as-people-write-them). `parse_expr`, `parse_implicit` and `parse_latex` are unchanged.
+- `abscissa::notation::typeset`: a reading as a tree of printed parts, for formulas set in two dimensions. `Reading::swapped` tells that a function was written as `F = y`.
 - `cartesian-cli eval --formula TEXT` and `--latex TEXT`, which use this reader and report how the formula was read. The output for `--expr` is unchanged.
 - `cartesian-cli eval`: value, derivative and enclosure of an expression as JSON. `--help`, `-h` and `help` print the usage of the program and of every subcommand.
 - An interpreter for the emitted WGSL with the error bounds of the language specification, and validation with naga (`scripts/validate_wgsl.sh`).
@@ -72,6 +73,9 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 - `app/testdata/plots.txt`: 32 plots with fingerprints that every platform must reproduce. Native code and WebAssembly agree byte for byte on Linux, x86-64.
 - `.github/workflows/app.yml`: builds for the web, Windows, Linux, macOS, Android and iOS, unsigned or with a debug key. It has not run yet.
 - `docs/APPLICATION_PLAN.md`: plan for the application.
+- Graph view in place of the first plain page (28 December 2026): equations in free notation with "Read as", warnings, the place of errors and proposals; sliders; up to six equations; tiles of one equation with signs and bounds; tracing; arrangements for computer, tablet and phone; undo for everything; light, dark, high contrast, colour-blind safe and greyscale palettes and own colours; a first page that compares the plot of a circle with a sign test. Description: [app/README.md](app/README.md).
+- Projects and palettes as text files, version 1 of both formats ([docs/PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md)); figures as SVG and PNG in millimetres, undecided cells as CSV, equations as LaTeX.
+- The application calls `abscissa::notation`, `certified_plot_2d_affine` and, for the bounds of a tile, the evaluators of the tape. The largest depth is 11 instead of 10. Up to three plots run at the same time.
 
 **Checks and publication**
 - `benchmarks/claims.json` with one entry per published quantity, `scripts/check_claims.py`, `scripts/provenance.py`, `scripts/check_export.py`, `scripts/physics45m_baselines.py`.

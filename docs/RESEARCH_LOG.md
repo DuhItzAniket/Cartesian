@@ -458,6 +458,21 @@ Marked numbers in the new entries come from the ledger `benchmarks/claims.json`.
 - **Slowest plot:** The limits admit slow equations. One of 886 characters, a sum of 99 general powers, took about 20 seconds at depth 10 in WebAssembly.
 - **Decision:** The gate of phase 1 is open until the application was tried on a laptop and a phone.
 
+### Entry 045: Graph view of the application
+- **Date:** 2026-12-28
+- **Question:** Can the page be built as designed without weakening what "Enclosed" says, and does the new formula reader change any stored plot?
+- **Status:** Built and tested on Linux, x86-64, in Chromium 159 and as a deb package. No other browser, system or device was tested, and nobody outside the project has used it, so the gate of phase 3 is open.
+- **Reader:** With `abscissa::notation` in place of `parse_implicit` all 32 stored plots keep their fingerprints, natively and as WebAssembly. The reader exchanges the sides of `F = y`; the application keeps left minus right, because the signs of the tiles are explained with these words.
+- **Printed formulas:** The tree of printed parts was written in one line and read again for all formulas of the tests of the reader, 400,000 random inputs among them. The expression was the same, also where the tree says that a multiplication sign may be left out.
+- **Proposals:** For all 759,375 rows of five tokens out of fifteen, every error names a place, and every proposed equation can be read.
+- **Drawing:** For six curves, three views, five widths of lines and two orders every pixel with a marked cell shows the full colour of a curve that marks it. In Chromium the table of cells of four curves was compared with the pixels of the canvas at 1440 × 900 and at 390 × 844 with three pixels per unit; no pixel was wrong.
+- **Sign test:** `(x^2 + y^2 - 9)^2 = 0` at the 1,050,625 points of a grid of 1,024 by 1,024 cells on [-4.5, 4.5]²: the sign never changes. The first page computes this on the device. It says something about this method and this equation only.
+- **Palettes:** Text has a contrast of at least 4.5 and curves of at least 3 on every ground in all ready palettes. Curves and the colour of "Enclosed" differ by at least 8 (OKLab × 100) for normal, red-blind and green-blind eyes in the standard palette and for blue-blind eyes as well in the colour-blind safe one, in a simulation after Machado et al. (2009). No person with a colour vision deficiency has checked them.
+- **Accessibility:** axe 4.14.1 finds no violation in the tested states. This does not replace a test with a screen reader, which is open.
+- **Times:** On a shared machine with four cores, view 10 by 9.75, depth 11: the elliptic curve about 10 ms, `sin(x^2+y^2) = cos(xy)` 91 ms, the dense example 0.2 s, all natively or as WebAssembly in one run each. While the plot is dragged at 1440 × 900 with two pixels per unit, a picture takes about 16 ms in the median. The slowest equation of entry 044 takes 13 s at depth 10 and 53 s at depth 11.
+- **Stack:** The deepest admitted equations need less than 512 kB in an optimised build. Without optimisation some need up to 2 MB; the test uses 4 MB there.
+- **Faults found by the tests and by looking at pictures:** a menu under the plot on tablets, a page wider than the screen at 200 % text, formulas cut off without a sign of it, a loop between the drawing and the place of a box, a box that lost its field when it was opened by a click. All are corrected.
+
 ---
 
 ## 2. Lean theorems in v0.7.0

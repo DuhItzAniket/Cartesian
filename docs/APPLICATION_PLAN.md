@@ -1,6 +1,6 @@
 # Plan for the application
 
-Plan of 28 December 2026. When it was written, only throwaway trials existed. No dates are promised. Phase 1 has begun: the trial is in [`app/`](../app/README.md), and its state is recorded in entry 044 of the [research log](RESEARCH_LOG.md) and in [HANDOFF.md](../HANDOFF.md).
+Plan of 28 December 2026. When it was written, only throwaway trials existed. No dates are promised. Phases 4b and 4c were added on the same day. Phases 1 to 3 have begun: the application is in [`app/`](../app/README.md), and its state is recorded in entries 044 and 045 of the [research log](RESEARCH_LOG.md) and in [HANDOFF.md](../HANDOFF.md).
 
 **[T]** means tested during the preparation of this plan or counted from stored results. The programs of these trials are not in the repository. **[S]** means from a source (section 9).
 
@@ -56,9 +56,11 @@ Already decided: five systems; offline first; macOS and iOS built now, signed la
 | 2. Core | New test versions: first normal formulas, then equal results everywhere, then speed | Cloud, laptop, phone | Medium | See 5.2 |
 | 3. Graph view | The new interface with one excellent view | Cloud, maintainer, testers | Large | Four of five testers plot their own equation within two minutes, without help |
 | 4. First release | Downloads and a web version | Cloud, laptop, phone | Medium | See below |
+| 4b. Space view | A surface such as z = sin(x)·cos(y), a sphere or a 4D cube that can be turned, enlarged and cut with mouse or finger | Cloud, laptop, phone | Medium | Smooth turning on the laptop and the phone; the shape matches the mesh tests of the engine |
+| 4c. Simulate | A view in which users type their own equations and run them: systems of differential equations of any size, mechanics, fields on grids in one to three dimensions, light and particles in an own spacetime. Results move in the Graph and Space views | Cloud, laptop | Large | Known solutions are reproduced with the expected order; a long run can be paused, saved and continued |
 | 5. Find a formula | Points give a short list of formulas with their errors | Cloud, laptop, phone | Large | See below |
 | 6. Version 1.0 | Simplification checked by Lean; the pendulum from the C++ engine; a manual | Cloud, laptop, phone | Large | The pendulum matches the engine's tests |
-| Later, one by one | Black hole, chaos, 4D shapes; the server; the network experiment | Cloud, Colab | Large each | A decision of the maintainer each time; the server needs a security review and a cost estimate |
+| Later, one by one | Images of black holes, more equation types, calculation on graphics cards; the server; the network experiment | Cloud, Colab | Large each | A decision of the maintainer each time; the server needs a security review and a cost estimate |
 | Last. Paper | Text from the finished version | Cloud, maintainer | Medium | Every number comes from the ledger |
 
 **Phase 4: the release.** Windows and the web version must be ready; Linux and Android follow when they pass. macOS and iOS are complete but unsigned builds, marked "not tested on a real device". GitHub's servers offer the iPhone simulator [S4].
@@ -121,7 +123,7 @@ The Lean checker waits for phase 6. A WebAssembly trial gave the same verdicts o
 ### 5.3 Screens and Graph view
 
 1. The first drafts say "Proved empty". No plot may say "proved": write "Empty", with a link to the assumptions.
-2. Build the Graph view: up to six expressions, sliders, pinch zoom, light and dark, keyboard use, undo.
+2. Build the Graph view: up to six expressions, sliders, pinch zoom, keyboard use, undo. Appearance: light, dark or as the system; ready palettes; own colours, checked for contrast and saved as a file.
 3. Use three words everywhere: **Enclosed** (the true curve lies inside the marked cells), **Measured** (an error was measured), **Preview** (only sampled).
 4. Save projects in an open text format. Export SVG, PNG and CSV.
 
