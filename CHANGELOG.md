@@ -26,6 +26,13 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 - `cartesian-cli eval`: value, derivative and enclosure of an expression as JSON. `--help`, `-h` and `help` print the usage of the program and of every subcommand.
 - An interpreter for the emitted WGSL with the error bounds of the language specification, and validation with naga (`scripts/validate_wgsl.sh`).
 
+**Hybrid method for laws (Python and C++, 28 December 2026)**
+- `hybrid.py`: one ranking of the structures of the training corpora, of combinations of their terms and of a wider library, with a prior that backs off to unseen structures, and a slot for proposals of the network. Trajectories, fields, functions, derivatives, curves, and measured pairs (x, y) in any units with unequal spacing and optional uncertainties. The result is a list with J, misfit, explained share and constants, a flag that says whether the first law describes the data, and a notice in plain sentences: no law of the list fits, one point decides, few points, laws that the data do not separate.
+- `engines/implicate-laws`: the same in C++ behind a C interface, without external libraries and threads, with progress and cancellation; command line `implicate_laws`; also compiled to WebAssembly.
+- `decode_hypotheses.py` and `HYBRID_GPU_STEP.md`: the network's part on another machine, from inputs without answers, resumable.
+- New test records with new seeds, inputs and answers in separate folders, and a draft of their protocol (`benchmarks/hybrid`). `hybrid_protocol.py` answers for the hybrid method, the network, the earlier lists, PySINDy and Operon, registers the protocol with all checksums and judges once. Nothing has been scored on them, and the hybrid method has no test result.
+- Two physical systems for new tests, a diffusion equation of fourth order and a pendulum under a constant torque (`FURTHER_SYSTEMS` in `physics_data.py`). The records of all other systems are unchanged.
+
 **Applicate (C++23)**
 - Störmer-Verlet, Yoshida-4 and Yoshida-6 for any number of degrees of freedom from compiled tapes; Gauss-Legendre methods of order 4 and 6 for non-separable Hamiltonians.
 - Batch trajectories, Poincaré sections and Lyapunov spectra.

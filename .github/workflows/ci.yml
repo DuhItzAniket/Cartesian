@@ -231,6 +231,7 @@ jobs:
           python3 scripts/test_released_models_heldout.py
           python3 scripts/test_implicate_v3_heldout.py
           python3 scripts/test_external_baselines_heldout.py
+          python3 scripts/test_hybrid_validation.py
           python3 scripts/test_check_export.py
           python3 scripts/test_reproduce_paper.py
           python3 scripts/test_generate_figures.py
@@ -281,6 +282,11 @@ jobs:
           python3 -m pip install --disable-pip-version-check numpy pyyaml
           python3 -m pip install --disable-pip-version-check torch --index-url https://download.pytorch.org/whl/cpu
           python3 -c "import numpy, torch; print('torch', torch.__version__, 'numpy', numpy.__version__)"
+
+      - name: Build the C++ engine for laws, which the tests compare with Python
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCARTESIAN_BUILD_TESTS=OFF -DCARTESIAN_WERROR=ON
+          cmake --build build --target implicate_laws -j"$(nproc)"
 
       - name: Run research-ai/tests with PyTorch
         run: python3 -m unittest discover -s research-ai/tests -t research-ai -v

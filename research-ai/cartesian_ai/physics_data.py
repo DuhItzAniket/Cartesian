@@ -85,7 +85,7 @@ from cartesian_ai.pde_data import (  # noqa: E402
 )
 from cartesian_ai.tokenizer import CartesianMathTokenizer  # noqa: E402
 
-PHYSICS_GENERATOR_VERSION = "1.1.0"  # 1.1.0 adds composite systems; the output of the others is unchanged
+PHYSICS_GENERATOR_VERSION = "1.2.0"  # 1.1.0 added composite systems, 1.2.0 FURTHER_SYSTEMS; the output of the others is unchanged
 MAX_TOKEN_LEN = 120
 NOISE_LEVELS = (0.0, 0.005, 0.01, 0.03)
 # Largest relative coefficient error tolerated on the noise-free input of an accepted record.
@@ -436,6 +436,29 @@ TRAJECTORY_SYSTEMS: Dict[str, TrajectorySystem] = {
 
 PHYSICS_SYSTEMS_V1: Tuple[str, ...] = tuple(FIELD_SYSTEMS) + tuple(TRAJECTORY_SYSTEMS)
 
+
+def _fourth_order_diffusion(rng: random.Random, xs: Sequence[float], ts: Sequence[float], d: float, kappa: float) -> Grid:
+    """u = sum_k A_k cos(k x + phi_k) exp(-(D k^2 + K k^4) t); three modes separate D from K."""
+    modes = [(k, _signed(rng, 0.4, 1.2), rng.uniform(0.0, TWO_PI)) for k in (1, 2, 3)]
+    return [[sum(a * math.exp(-(d * k * k + kappa * k ** 4) * t) * math.cos(k * x + ph) for k, a, ph in modes) for x in xs] for t in ts]
+
+
+# Systems for new test records only. They were in no corpus and in no earlier test, and `PHYSICS_SYSTEMS_V1` does not name them.
+FURTHER_SYSTEMS: Dict[str, Any] = {
+    "fourth_order_diffusion": FieldSystem(
+        "fourth_order_diffusion_1d", (("D", 0.1, 0.8), ("K", 0.02, 0.15)), (*_PERIODIC, 1.0),
+        lambda c: _eq(_YT, Binary("-", _c(c["D"], _YXX), _c(c["K"], Unary("diff_x", _YXXX)))),
+        lambda rng, c, xs, ts: _fourth_order_diffusion(rng, xs, ts, c["D"], c["K"]),
+    ),
+    # A pendulum under a constant torque, or a Josephson junction with a constant current and without damping.
+    "tilted_pendulum": TrajectorySystem(
+        "tilted_pendulum", (("w2", 1.5, 8.0), ("a", 0.3, 1.2)),
+        lambda c: Binary("+", _KINETIC, Binary("-", _c(c["w2"], Binary("-", Const(1.0), Unary("cos", _Q))), _c(c["a"], _Q))),
+        lambda c: lambda q: -c["w2"] * math.sin(q) + c["a"],
+        lambda rng, c: (_signed(rng, 0.8, 1.8), rng.uniform(-0.8, 0.8)),
+    ),
+}
+
 # Composite laws: a random set of terms with random coefficients.
 _COMPOSITE_TERMS: Dict[str, Expr] = {
     "u_xx": _YXX, "u_x": _YX, "u u_x": Binary("*", _Y, _YX), "u_t": _YT,
@@ -558,7 +581,7 @@ def generate_physics_sample(
 ) -> Dict[str, Any]:
     """Draw one record of `system`; `coefficients` overrides the random draw."""
     composite = {"composite_field": _composite_field, "composite_potential": _composite_potential}.get(system)
-    spec: Any = FIELD_SYSTEMS.get(system) or TRAJECTORY_SYSTEMS.get(system)
+    spec: Any = FIELD_SYSTEMS.get(system) or TRAJECTORY_SYSTEMS.get(system) or FURTHER_SYSTEMS.get(system)
     if spec is None and composite is None:
         raise ValueError(f"unknown system {system!r}; choose from {PHYSICS_SYSTEMS_V1 + COMPOSITE_SYSTEMS}")
     if composite is not None and coefficients is not None:

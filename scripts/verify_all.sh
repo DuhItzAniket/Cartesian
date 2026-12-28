@@ -72,6 +72,7 @@ if [[ "${LEDGER}" -eq 1 ]]; then
     python3 scripts/test_released_models_heldout.py
     python3 scripts/test_implicate_v3_heldout.py
     python3 scripts/test_external_baselines_heldout.py
+    python3 scripts/test_hybrid_validation.py
     python3 scripts/test_generate_figures.py
     python3 scripts/check_claims.py --strict-text
 else

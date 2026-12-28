@@ -1,0 +1,2398 @@
+{
+ "records": 1020,
+ "ids_sha256": "13cc77d5409a06e62c951da9260b25d2bbebba038cb21cad00b789de6dc3f7a8",
+ "kinds": {
+  "trajectory": {
+   "rule": {
+    "kappa": 1.0,
+    "lam": 0.5,
+    "unseen": 0.4
+   },
+   "records": 300,
+   "known": 289,
+   "withheld": 219,
+   "grid": [
+    {
+     "kappa": 1.0,
+     "lam": 0.5,
+     "unseen": 0.05,
+     "known": 290,
+     "withheld": 192
+    },
+    {
+     "kappa": 1.0,
+     "lam": 0.5,
+     "unseen": 0.1,
+     "known": 290,
+     "withheld": 194
+    },
+    {
+     "kappa": 1.0,
+     "lam": 0.5,
+     "unseen": 0.2,
+     "known": 289,
+     "withheld": 198
+    },
+    {
+     "kappa": 1.0,
+     "lam": 0.5,
+     "unseen": 0.3,
+     "known": 289,
+     "withheld": 208
+    },
+    {
+     "kappa": 1.0,
+     "lam": 0.5,
+     "unseen": 0.4,
+     "known": 289,
+     "withheld": 219
+    },
+    {
+     "kappa": 1.0,
+     "lam": 0.5,
+     "unseen": 0.5,
+     "known": 287,
+     "withheld": 230
+    },
+    {
+     "kappa": 1.0,
+     "lam": 1.0,
+     "unseen": 0.05,
+     "known": 292,
+     "withheld": 185
+    },
+    {
+     "kappa": 1.0,
+     "lam": 1.0,
+     "unseen": 0.1,
+     "known": 292,
+     "withheld": 188
+    },
+    {
+     "kappa": 1.0,
+     "lam": 1.0,
+     "unseen": 0.2,
+     "known": 292,
+     "withheld": 192
+    },
+    {
+     "kappa": 1.0,
+     "lam": 1.0,
+     "unseen": 0.3,
+     "known": 292,
+     "withheld": 194
+    },
+    {
+     "kappa": 1.0,
+     "lam": 1.0,
+     "unseen": 0.4,
+     "known": 292,
+     "withheld": 197
+    },
+    {
+     "kappa": 1.0,
+     "lam": 1.0,
+     "unseen": 0.5,
+     "known": 292,
+     "withheld": 204
+    }
+   ]
+  },
+  "field": {
+   "rule": {
+    "kappa": 5.0,
+    "lam": 1.0,
+    "unseen": 0.2
+   },
+   "records": 540,
+   "known": 539,
+   "withheld": 538,
+   "grid": [
+    {
+     "kappa": 1.0,
+     "lam": 0.5,
+     "unseen": 0.05,
+     "known": 490,
+     "withheld": 263
+    },
+    {
+     "kappa": 1.0,
+     "lam": 0.5,
+     "unseen": 0.1,
+     "known": 490,
+     "withheld": 282
+    },
+    {
+     "kappa": 1.0,
+     "lam": 0.5,
+     "unseen": 0.2,
+     "known": 488,
+     "withheld": 359
+    },
+    {
+     "kappa": 1.0,
+     "lam": 0.5,
+     "unseen": 0.3,
+     "known": 488,
+     "withheld": 392
+    },
+    {
+     "kappa": 1.0,
+     "lam": 0.5,
+     "unseen": 0.4,
+     "known": 486,
+     "withheld": 411
+    },
+    {
+     "kappa": 1.0,
+     "lam": 0.5,
+     "unseen": 0.5,
+     "known": 483,
+     "withheld": 419
+    },
+    {
+     "kappa": 1.0,
+     "lam": 1.0,
+     "unseen": 0.05,
+     "known": 507,
+     "withheld": 153
+    },
+    {
+     "kappa": 1.0,
+     "lam": 1.0,
+     "unseen": 0.1,
+     "known": 507,
+     "withheld": 153
+    },
+    {
+     "kappa": 1.0,
+     "lam": 1.0,
+     "unseen": 0.2,
+     "known": 507,
+     "withheld": 248
+    },
+    {
+     "kappa": 1.0,
+     "lam": 1.0,
+     "unseen": 0.3,
+     "known": 506,
+     "withheld": 280
+    },
+    {
+     "kappa": 1.0,
+     "lam": 1.0,
+     "unseen": 0.4,
+     "known": 504,
+     "withheld": 298
+    },
+    {
+     "kappa": 1.0,
+     "lam": 1.0,
+     "unseen": 0.5,
+     "known": 504,
+     "withheld": 305
+    },
+    {
+     "kappa": 2.0,
+     "lam": 0.5,
+     "unseen": 0.05,
+     "known": 529,
+     "withheld": 477
+    },
+    {
+     "kappa": 2.0,
+     "lam": 0.5,
+     "unseen": 0.1,
+     "known": 528,
+     "withheld": 490
+    },
+    {
+     "kappa": 2.0,
+     "lam": 0.5,
+     "unseen": 0.2,
+     "known": 528,
+     "withheld": 496
+    },
+    {
+     "kappa": 2.0,
+     "lam": 0.5,
+     "unseen": 0.3,
+     "known": 528,
+     "withheld": 508
+    },
+    {
+     "kappa": 2.0,
+     "lam": 0.5,
+     "unseen": 0.4,
+     "known": 528,
+     "withheld": 511
+    },
+    {
+     "kappa": 2.0,
+     "lam": 0.5,
+     "unseen": 0.5,
+     "known": 528,
+     "withheld": 515
+    },
+    {
+     "kappa": 2.0,
+     "lam": 1.0,
+     "unseen": 0.05,
+     "known": 531,
+     "withheld": 305
+    },
+    {
+     "kappa": 2.0,
+     "lam": 1.0,
+     "unseen": 0.1,
+     "known": 531,
+     "withheld": 325
+    },
+    {
+     "kappa": 2.0,
+     "lam": 1.0,
+     "unseen": 0.2,
+     "known": 531,
+     "withheld": 430
+    },
+    {
+     "kappa": 2.0,
+     "lam": 1.0,
+     "unseen": 0.3,
+     "known": 531,
+     "withheld": 459
+    },
+    {
+     "kappa": 2.0,
+     "lam": 1.0,
+     "unseen": 0.4,
+     "known": 530,
+     "withheld": 478
+    },
+    {
+     "kappa": 2.0,
+     "lam": 1.0,
+     "unseen": 0.5,
+     "known": 530,
+     "withheld": 495
+    },
+    {
+     "kappa": 3.0,
+     "lam": 0.5,
+     "unseen": 0.05,
+     "known": 535,
+     "withheld": 525
+    },
+    {
+     "kappa": 3.0,
+     "lam": 0.5,
+     "unseen": 0.1,
+     "known": 535,
+     "withheld": 527
+    },
+    {
+     "kappa": 3.0,
+     "lam": 0.5,
+     "unseen": 0.2,
+     "known": 535,
+     "withheld": 530
+    },
+    {
+     "kappa": 3.0,
+     "lam": 0.5,
+     "unseen": 0.3,
+     "known": 535,
+     "withheld": 531
+    },
+    {
+     "kappa": 3.0,
+     "lam": 0.5,
+     "unseen": 0.4,
+     "known": 535,
+     "withheld": 532
+    },
+    {
+     "kappa": 3.0,
+     "lam": 0.5,
+     "unseen": 0.5,
+     "known": 535,
+     "withheld": 532
+    },
+    {
+     "kappa": 3.0,
+     "lam": 1.0,
+     "unseen": 0.05,
+     "known": 538,
+     "withheld": 470
+    },
+    {
+     "kappa": 3.0,
+     "lam": 1.0,
+     "unseen": 0.1,
+     "known": 538,
+     "withheld": 502
+    },
+    {
+     "kappa": 3.0,
+     "lam": 1.0,
+     "unseen": 0.2,
+     "known": 538,
+     "withheld": 517
+    },
+    {
+     "kappa": 3.0,
+     "lam": 1.0,
+     "unseen": 0.3,
+     "known": 538,
+     "withheld": 525
+    },
+    {
+     "kappa": 3.0,
+     "lam": 1.0,
+     "unseen": 0.4,
+     "known": 537,
+     "withheld": 526
+    },
+    {
+     "kappa": 3.0,
+     "lam": 1.0,
+     "unseen": 0.5,
+     "known": 537,
+     "withheld": 527
+    },
+    {
+     "kappa": 5.0,
+     "lam": 0.5,
+     "unseen": 0.05,
+     "known": 538,
+     "withheld": 538
+    },
+    {
+     "kappa": 5.0,
+     "lam": 0.5,
+     "unseen": 0.1,
+     "known": 538,
+     "withheld": 538
+    },
+    {
+     "kappa": 5.0,
+     "lam": 0.5,
+     "unseen": 0.2,
+     "known": 538,
+     "withheld": 538
+    },
+    {
+     "kappa": 5.0,
+     "lam": 0.5,
+     "unseen": 0.3,
+     "known": 538,
+     "withheld": 538
+    },
+    {
+     "kappa": 5.0,
+     "lam": 0.5,
+     "unseen": 0.4,
+     "known": 538,
+     "withheld": 538
+    },
+    {
+     "kappa": 5.0,
+     "lam": 0.5,
+     "unseen": 0.5,
+     "known": 538,
+     "withheld": 538
+    },
+    {
+     "kappa": 5.0,
+     "lam": 1.0,
+     "unseen": 0.05,
+     "known": 539,
+     "withheld": 536
+    },
+    {
+     "kappa": 5.0,
+     "lam": 1.0,
+     "unseen": 0.1,
+     "known": 539,
+     "withheld": 537
+    },
+    {
+     "kappa": 5.0,
+     "lam": 1.0,
+     "unseen": 0.2,
+     "known": 539,
+     "withheld": 538
+    },
+    {
+     "kappa": 5.0,
+     "lam": 1.0,
+     "unseen": 0.3,
+     "known": 539,
+     "withheld": 538
+    },
+    {
+     "kappa": 5.0,
+     "lam": 1.0,
+     "unseen": 0.4,
+     "known": 538,
+     "withheld": 538
+    },
+    {
+     "kappa": 5.0,
+     "lam": 1.0,
+     "unseen": 0.5,
+     "known": 538,
+     "withheld": 538
+    },
+    {
+     "kappa": 8.0,
+     "lam": 0.5,
+     "unseen": 0.05,
+     "known": 538,
+     "withheld": 537
+    },
+    {
+     "kappa": 8.0,
+     "lam": 0.5,
+     "unseen": 0.1,
+     "known": 538,
+     "withheld": 537
+    },
+    {
+     "kappa": 8.0,
+     "lam": 0.5,
+     "unseen": 0.2,
+     "known": 538,
+     "withheld": 537
+    },
+    {
+     "kappa": 8.0,
+     "lam": 0.5,
+     "unseen": 0.3,
+     "known": 538,
+     "withheld": 537
+    },
+    {
+     "kappa": 8.0,
+     "lam": 0.5,
+     "unseen": 0.4,
+     "known": 538,
+     "withheld": 537
+    },
+    {
+     "kappa": 8.0,
+     "lam": 0.5,
+     "unseen": 0.5,
+     "known": 538,
+     "withheld": 537
+    },
+    {
+     "kappa": 8.0,
+     "lam": 1.0,
+     "unseen": 0.05,
+     "known": 539,
+     "withheld": 537
+    },
+    {
+     "kappa": 8.0,
+     "lam": 1.0,
+     "unseen": 0.1,
+     "known": 539,
+     "withheld": 537
+    },
+    {
+     "kappa": 8.0,
+     "lam": 1.0,
+     "unseen": 0.2,
+     "known": 539,
+     "withheld": 537
+    },
+    {
+     "kappa": 8.0,
+     "lam": 1.0,
+     "unseen": 0.3,
+     "known": 539,
+     "withheld": 537
+    },
+    {
+     "kappa": 8.0,
+     "lam": 1.0,
+     "unseen": 0.4,
+     "known": 538,
+     "withheld": 537
+    },
+    {
+     "kappa": 8.0,
+     "lam": 1.0,
+     "unseen": 0.5,
+     "known": 538,
+     "withheld": 537
+    }
+   ]
+  },
+  "function": {
+   "rule": {
+    "kappa": 5.0,
+    "lam": 1.0,
+    "unseen": 0.05
+   },
+   "records": 60,
+   "known": 60,
+   "withheld": 60,
+   "grid": [
+    {
+     "kappa": 1.0,
+     "lam": 0.5,
+     "unseen": 0.05,
+     "known": 51,
+     "withheld": 6
+    },
+    {
+     "kappa": 1.0,
+     "lam": 0.5,
+     "unseen": 0.1,
+     "known": 51,
+     "withheld": 6
+    },
+    {
+     "kappa": 1.0,
+     "lam": 0.5,
+     "unseen": 0.2,
+     "known": 43,
+     "withheld": 6
+    },
+    {
+     "kappa": 1.0,
+     "lam": 0.5,
+     "unseen": 0.3,
+     "known": 21,
+     "withheld": 6
+    },
+    {
+     "kappa": 1.0,
+     "lam": 0.5,
+     "unseen": 0.4,
+     "known": 21,
+     "withheld": 6
+    },
+    {
+     "kappa": 1.0,
+     "lam": 0.5,
+     "unseen": 0.5,
+     "known": 21,
+     "withheld": 6
+    },
+    {
+     "kappa": 1.0,
+     "lam": 1.0,
+     "unseen": 0.05,
+     "known": 53,
+     "withheld": 6
+    },
+    {
+     "kappa": 1.0,
+     "lam": 1.0,
+     "unseen": 0.1,
+     "known": 53,
+     "withheld": 6
+    },
+    {
+     "kappa": 1.0,
+     "lam": 1.0,
+     "unseen": 0.2,
+     "known": 53,
+     "withheld": 6
+    },
+    {
+     "kappa": 1.0,
+     "lam": 1.0,
+     "unseen": 0.3,
+     "known": 51,
+     "withheld": 6
+    },
+    {
+     "kappa": 1.0,
+     "lam": 1.0,
+     "unseen": 0.4,
+     "known": 51,
+     "withheld": 6
+    },
+    {
+     "kappa": 1.0,
+     "lam": 1.0,
+     "unseen": 0.5,
+     "known": 51,
+     "withheld": 6
+    },
+    {
+     "kappa": 2.0,
+     "lam": 0.5,
+     "unseen": 0.05,
+     "known": 53,
+     "withheld": 53
+    },
+    {
+     "kappa": 2.0,
+     "lam": 0.5,
+     "unseen": 0.1,
+     "known": 53,
+     "withheld": 53
+    },
+    {
+     "kappa": 2.0,
+     "lam": 0.5,
+     "unseen": 0.2,
+     "known": 53,
+     "withheld": 53
+    },
+    {
+     "kappa": 2.0,
+     "lam": 0.5,
+     "unseen": 0.3,
+     "known": 53,
+     "withheld": 53
+    },
+    {
+     "kappa": 2.0,
+     "lam": 0.5,
+     "unseen": 0.4,
+     "known": 56,
+     "withheld": 53
+    },
+    {
+     "kappa": 2.0,
+     "lam": 0.5,
+     "unseen": 0.5,
+     "known": 58,
+     "withheld": 53
+    },
+    {
+     "kappa": 2.0,
+     "lam": 1.0,
+     "unseen": 0.05,
+     "known": 53,
+     "withheld": 49
+    },
+    {
+     "kappa": 2.0,
+     "lam": 1.0,
+     "unseen": 0.1,
+     "known": 53,
+     "withheld": 50
+    },
+    {
+     "kappa": 2.0,
+     "lam": 1.0,
+     "unseen": 0.2,
+     "known": 53,
+     "withheld": 50
+    },
+    {
+     "kappa": 2.0,
+     "lam": 1.0,
+     "unseen": 0.3,
+     "known": 53,
+     "withheld": 50
+    },
+    {
+     "kappa": 2.0,
+     "lam": 1.0,
+     "unseen": 0.4,
+     "known": 53,
+     "withheld": 53
+    },
+    {
+     "kappa": 2.0,
+     "lam": 1.0,
+     "unseen": 0.5,
+     "known": 53,
+     "withheld": 53
+    },
+    {
+     "kappa": 3.0,
+     "lam": 0.5,
+     "unseen": 0.05,
+     "known": 60,
+     "withheld": 60
+    },
+    {
+     "kappa": 3.0,
+     "lam": 0.5,
+     "unseen": 0.1,
+     "known": 60,
+     "withheld": 60
+    },
+    {
+     "kappa": 3.0,
+     "lam": 0.5,
+     "unseen": 0.2,
+     "known": 60,
+     "withheld": 60
+    },
+    {
+     "kappa": 3.0,
+     "lam": 0.5,
+     "unseen": 0.3,
+     "known": 60,
+     "withheld": 60
+    },
+    {
+     "kappa": 3.0,
+     "lam": 0.5,
+     "unseen": 0.4,
+     "known": 60,
+     "withheld": 60
+    },
+    {
+     "kappa": 3.0,
+     "lam": 0.5,
+     "unseen": 0.5,
+     "known": 60,
+     "withheld": 60
+    },
+    {
+     "kappa": 3.0,
+     "lam": 1.0,
+     "unseen": 0.05,
+     "known": 60,
+     "withheld": 46
+    },
+    {
+     "kappa": 3.0,
+     "lam": 1.0,
+     "unseen": 0.1,
+     "known": 60,
+     "withheld": 53
+    },
+    {
+     "kappa": 3.0,
+     "lam": 1.0,
+     "unseen": 0.2,
+     "known": 60,
+     "withheld": 53
+    },
+    {
+     "kappa": 3.0,
+     "lam": 1.0,
+     "unseen": 0.3,
+     "known": 60,
+     "withheld": 53
+    },
+    {
+     "kappa": 3.0,
+     "lam": 1.0,
+     "unseen": 0.4,
+     "known": 60,
+     "withheld": 53
+    },
+    {
+     "kappa": 3.0,
+     "lam": 1.0,
+     "unseen": 0.5,
+     "known": 60,
+     "withheld": 54
+    },
+    {
+     "kappa": 5.0,
+     "lam": 0.5,
+     "unseen": 0.05,
+     "known": 60,
+     "withheld": 60
+    },
+    {
+     "kappa": 5.0,
+     "lam": 0.5,
+     "unseen": 0.1,
+     "known": 60,
+     "withheld": 60
+    },
+    {
+     "kappa": 5.0,
+     "lam": 0.5,
+     "unseen": 0.2,
+     "known": 60,
+     "withheld": 60
+    },
+    {
+     "kappa": 5.0,
+     "lam": 0.5,
+     "unseen": 0.3,
+     "known": 60,
+     "withheld": 60
+    },
+    {
+     "kappa": 5.0,
+     "lam": 0.5,
+     "unseen": 0.4,
+     "known": 60,
+     "withheld": 60
+    },
+    {
+     "kappa": 5.0,
+     "lam": 0.5,
+     "unseen": 0.5,
+     "known": 60,
+     "withheld": 60
+    },
+    {
+     "kappa": 5.0,
+     "lam": 1.0,
+     "unseen": 0.05,
+     "known": 60,
+     "withheld": 60
+    },
+    {
+     "kappa": 5.0,
+     "lam": 1.0,
+     "unseen": 0.1,
+     "known": 60,
+     "withheld": 60
+    },
+    {
+     "kappa": 5.0,
+     "lam": 1.0,
+     "unseen": 0.2,
+     "known": 60,
+     "withheld": 60
+    },
+    {
+     "kappa": 5.0,
+     "lam": 1.0,
+     "unseen": 0.3,
+     "known": 60,
+     "withheld": 60
+    },
+    {
+     "kappa": 5.0,
+     "lam": 1.0,
+     "unseen": 0.4,
+     "known": 60,
+     "withheld": 60
+    },
+    {
+     "kappa": 5.0,
+     "lam": 1.0,
+     "unseen": 0.5,
+     "known": 60,
+     "withheld": 60
+    },
+    {
+     "kappa": 8.0,
+     "lam": 0.5,
+     "unseen": 0.05,
+     "known": 60,
+     "withheld": 60
+    },
+    {
+     "kappa": 8.0,
+     "lam": 0.5,
+     "unseen": 0.1,
+     "known": 60,
+     "withheld": 60
+    },
+    {
+     "kappa": 8.0,
+     "lam": 0.5,
+     "unseen": 0.2,
+     "known": 60,
+     "withheld": 60
+    },
+    {
+     "kappa": 8.0,
+     "lam": 0.5,
+     "unseen": 0.3,
+     "known": 60,
+     "withheld": 60
+    },
+    {
+     "kappa": 8.0,
+     "lam": 0.5,
+     "unseen": 0.4,
+     "known": 60,
+     "withheld": 60
+    },
+    {
+     "kappa": 8.0,
+     "lam": 0.5,
+     "unseen": 0.5,
+     "known": 60,
+     "withheld": 60
+    },
+    {
+     "kappa": 8.0,
+     "lam": 1.0,
+     "unseen": 0.05,
+     "known": 60,
+     "withheld": 60
+    },
+    {
+     "kappa": 8.0,
+     "lam": 1.0,
+     "unseen": 0.1,
+     "known": 60,
+     "withheld": 60
+    },
+    {
+     "kappa": 8.0,
+     "lam": 1.0,
+     "unseen": 0.2,
+     "known": 60,
+     "withheld": 60
+    },
+    {
+     "kappa": 8.0,
+     "lam": 1.0,
+     "unseen": 0.3,
+     "known": 60,
+     "withheld": 60
+    },
+    {
+     "kappa": 8.0,
+     "lam": 1.0,
+     "unseen": 0.4,
+     "known": 60,
+     "withheld": 60
+    },
+    {
+     "kappa": 8.0,
+     "lam": 1.0,
+     "unseen": 0.5,
+     "known": 60,
+     "withheld": 60
+    }
+   ]
+  },
+  "derivative": {
+   "rule": {
+    "kappa": 2.0,
+    "lam": 1.0,
+    "unseen": 0.05
+   },
+   "records": 60,
+   "known": 57,
+   "withheld": 20,
+   "grid": [
+    {
+     "kappa": 1.0,
+     "lam": 0.5,
+     "unseen": 0.05,
+     "known": 53,
+     "withheld": 0
+    },
+    {
+     "kappa": 1.0,
+     "lam": 0.5,
+     "unseen": 0.1,
+     "known": 52,
+     "withheld": 0
+    },
+    {
+     "kappa": 1.0,
+     "lam": 0.5,
+     "unseen": 0.2,
+     "known": 14,
+     "withheld": 0
+    },
+    {
+     "kappa": 1.0,
+     "lam": 0.5,
+     "unseen": 0.3,
+     "known": 14,
+     "withheld": 0
+    },
+    {
+     "kappa": 1.0,
+     "lam": 0.5,
+     "unseen": 0.4,
+     "known": 14,
+     "withheld": 0
+    },
+    {
+     "kappa": 1.0,
+     "lam": 0.5,
+     "unseen": 0.5,
+     "known": 14,
+     "withheld": 0
+    },
+    {
+     "kappa": 1.0,
+     "lam": 1.0,
+     "unseen": 0.05,
+     "known": 57,
+     "withheld": 0
+    },
+    {
+     "kappa": 1.0,
+     "lam": 1.0,
+     "unseen": 0.1,
+     "known": 57,
+     "withheld": 0
+    },
+    {
+     "kappa": 1.0,
+     "lam": 1.0,
+     "unseen": 0.2,
+     "known": 57,
+     "withheld": 0
+    },
+    {
+     "kappa": 1.0,
+     "lam": 1.0,
+     "unseen": 0.3,
+     "known": 55,
+     "withheld": 0
+    },
+    {
+     "kappa": 1.0,
+     "lam": 1.0,
+     "unseen": 0.4,
+     "known": 53,
+     "withheld": 0
+    },
+    {
+     "kappa": 1.0,
+     "lam": 1.0,
+     "unseen": 0.5,
+     "known": 53,
+     "withheld": 0
+    },
+    {
+     "kappa": 2.0,
+     "lam": 0.5,
+     "unseen": 0.05,
+     "known": 52,
+     "withheld": 23
+    },
+    {
+     "kappa": 2.0,
+     "lam": 0.5,
+     "unseen": 0.1,
+     "known": 52,
+     "withheld": 23
+    },
+    {
+     "kappa": 2.0,
+     "lam": 0.5,
+     "unseen": 0.2,
+     "known": 52,
+     "withheld": 23
+    },
+    {
+     "kappa": 2.0,
+     "lam": 0.5,
+     "unseen": 0.3,
+     "known": 52,
+     "withheld": 23
+    },
+    {
+     "kappa": 2.0,
+     "lam": 0.5,
+     "unseen": 0.4,
+     "known": 52,
+     "withheld": 23
+    },
+    {
+     "kappa": 2.0,
+     "lam": 0.5,
+     "unseen": 0.5,
+     "known": 52,
+     "withheld": 28
+    },
+    {
+     "kappa": 2.0,
+     "lam": 1.0,
+     "unseen": 0.05,
+     "known": 57,
+     "withheld": 20
+    },
+    {
+     "kappa": 2.0,
+     "lam": 1.0,
+     "unseen": 0.1,
+     "known": 54,
+     "withheld": 20
+    },
+    {
+     "kappa": 2.0,
+     "lam": 1.0,
+     "unseen": 0.2,
+     "known": 52,
+     "withheld": 20
+    },
+    {
+     "kappa": 2.0,
+     "lam": 1.0,
+     "unseen": 0.3,
+     "known": 52,
+     "withheld": 20
+    },
+    {
+     "kappa": 2.0,
+     "lam": 1.0,
+     "unseen": 0.4,
+     "known": 52,
+     "withheld": 20
+    },
+    {
+     "kappa": 2.0,
+     "lam": 1.0,
+     "unseen": 0.5,
+     "known": 52,
+     "withheld": 20
+    },
+    {
+     "kappa": 3.0,
+     "lam": 0.5,
+     "unseen": 0.05,
+     "known": 53,
+     "withheld": 29
+    },
+    {
+     "kappa": 3.0,
+     "lam": 0.5,
+     "unseen": 0.1,
+     "known": 53,
+     "withheld": 29
+    },
+    {
+     "kappa": 3.0,
+     "lam": 0.5,
+     "unseen": 0.2,
+     "known": 53,
+     "withheld": 29
+    },
+    {
+     "kappa": 3.0,
+     "lam": 0.5,
+     "unseen": 0.3,
+     "known": 53,
+     "withheld": 29
+    },
+    {
+     "kappa": 3.0,
+     "lam": 0.5,
+     "unseen": 0.4,
+     "known": 53,
+     "withheld": 29
+    },
+    {
+     "kappa": 3.0,
+     "lam": 0.5,
+     "unseen": 0.5,
+     "known": 53,
+     "withheld": 33
+    },
+    {
+     "kappa": 3.0,
+     "lam": 1.0,
+     "unseen": 0.05,
+     "known": 53,
+     "withheld": 25
+    },
+    {
+     "kappa": 3.0,
+     "lam": 1.0,
+     "unseen": 0.1,
+     "known": 53,
+     "withheld": 25
+    },
+    {
+     "kappa": 3.0,
+     "lam": 1.0,
+     "unseen": 0.2,
+     "known": 53,
+     "withheld": 25
+    },
+    {
+     "kappa": 3.0,
+     "lam": 1.0,
+     "unseen": 0.3,
+     "known": 53,
+     "withheld": 25
+    },
+    {
+     "kappa": 3.0,
+     "lam": 1.0,
+     "unseen": 0.4,
+     "known": 53,
+     "withheld": 29
+    },
+    {
+     "kappa": 3.0,
+     "lam": 1.0,
+     "unseen": 0.5,
+     "known": 53,
+     "withheld": 29
+    },
+    {
+     "kappa": 5.0,
+     "lam": 0.5,
+     "unseen": 0.05,
+     "known": 53,
+     "withheld": 29
+    },
+    {
+     "kappa": 5.0,
+     "lam": 0.5,
+     "unseen": 0.1,
+     "known": 53,
+     "withheld": 29
+    },
+    {
+     "kappa": 5.0,
+     "lam": 0.5,
+     "unseen": 0.2,
+     "known": 53,
+     "withheld": 29
+    },
+    {
+     "kappa": 5.0,
+     "lam": 0.5,
+     "unseen": 0.3,
+     "known": 53,
+     "withheld": 29
+    },
+    {
+     "kappa": 5.0,
+     "lam": 0.5,
+     "unseen": 0.4,
+     "known": 52,
+     "withheld": 29
+    },
+    {
+     "kappa": 5.0,
+     "lam": 0.5,
+     "unseen": 0.5,
+     "known": 52,
+     "withheld": 33
+    },
+    {
+     "kappa": 5.0,
+     "lam": 1.0,
+     "unseen": 0.05,
+     "known": 53,
+     "withheld": 26
+    },
+    {
+     "kappa": 5.0,
+     "lam": 1.0,
+     "unseen": 0.1,
+     "known": 53,
+     "withheld": 26
+    },
+    {
+     "kappa": 5.0,
+     "lam": 1.0,
+     "unseen": 0.2,
+     "known": 53,
+     "withheld": 26
+    },
+    {
+     "kappa": 5.0,
+     "lam": 1.0,
+     "unseen": 0.3,
+     "known": 53,
+     "withheld": 26
+    },
+    {
+     "kappa": 5.0,
+     "lam": 1.0,
+     "unseen": 0.4,
+     "known": 53,
+     "withheld": 29
+    },
+    {
+     "kappa": 5.0,
+     "lam": 1.0,
+     "unseen": 0.5,
+     "known": 53,
+     "withheld": 29
+    },
+    {
+     "kappa": 8.0,
+     "lam": 0.5,
+     "unseen": 0.05,
+     "known": 52,
+     "withheld": 29
+    },
+    {
+     "kappa": 8.0,
+     "lam": 0.5,
+     "unseen": 0.1,
+     "known": 52,
+     "withheld": 29
+    },
+    {
+     "kappa": 8.0,
+     "lam": 0.5,
+     "unseen": 0.2,
+     "known": 52,
+     "withheld": 29
+    },
+    {
+     "kappa": 8.0,
+     "lam": 0.5,
+     "unseen": 0.3,
+     "known": 51,
+     "withheld": 29
+    },
+    {
+     "kappa": 8.0,
+     "lam": 0.5,
+     "unseen": 0.4,
+     "known": 51,
+     "withheld": 29
+    },
+    {
+     "kappa": 8.0,
+     "lam": 0.5,
+     "unseen": 0.5,
+     "known": 51,
+     "withheld": 33
+    },
+    {
+     "kappa": 8.0,
+     "lam": 1.0,
+     "unseen": 0.05,
+     "known": 52,
+     "withheld": 26
+    },
+    {
+     "kappa": 8.0,
+     "lam": 1.0,
+     "unseen": 0.1,
+     "known": 52,
+     "withheld": 26
+    },
+    {
+     "kappa": 8.0,
+     "lam": 1.0,
+     "unseen": 0.2,
+     "known": 52,
+     "withheld": 26
+    },
+    {
+     "kappa": 8.0,
+     "lam": 1.0,
+     "unseen": 0.3,
+     "known": 52,
+     "withheld": 26
+    },
+    {
+     "kappa": 8.0,
+     "lam": 1.0,
+     "unseen": 0.4,
+     "known": 52,
+     "withheld": 29
+    },
+    {
+     "kappa": 8.0,
+     "lam": 1.0,
+     "unseen": 0.5,
+     "known": 52,
+     "withheld": 29
+    }
+   ]
+  },
+  "curve": {
+   "rule": {
+    "kappa": 8.0,
+    "lam": 1.0,
+    "unseen": 0.05
+   },
+   "records": 60,
+   "known": 60,
+   "withheld": 56,
+   "grid": [
+    {
+     "kappa": 1.0,
+     "lam": 0.5,
+     "unseen": 0.05,
+     "known": 55,
+     "withheld": 55
+    },
+    {
+     "kappa": 1.0,
+     "lam": 0.5,
+     "unseen": 0.1,
+     "known": 55,
+     "withheld": 55
+    },
+    {
+     "kappa": 1.0,
+     "lam": 0.5,
+     "unseen": 0.2,
+     "known": 55,
+     "withheld": 55
+    },
+    {
+     "kappa": 1.0,
+     "lam": 0.5,
+     "unseen": 0.3,
+     "known": 55,
+     "withheld": 55
+    },
+    {
+     "kappa": 1.0,
+     "lam": 0.5,
+     "unseen": 0.4,
+     "known": 55,
+     "withheld": 55
+    },
+    {
+     "kappa": 1.0,
+     "lam": 0.5,
+     "unseen": 0.5,
+     "known": 55,
+     "withheld": 55
+    },
+    {
+     "kappa": 1.0,
+     "lam": 1.0,
+     "unseen": 0.05,
+     "known": 55,
+     "withheld": 55
+    },
+    {
+     "kappa": 1.0,
+     "lam": 1.0,
+     "unseen": 0.1,
+     "known": 55,
+     "withheld": 55
+    },
+    {
+     "kappa": 1.0,
+     "lam": 1.0,
+     "unseen": 0.2,
+     "known": 55,
+     "withheld": 55
+    },
+    {
+     "kappa": 1.0,
+     "lam": 1.0,
+     "unseen": 0.3,
+     "known": 55,
+     "withheld": 55
+    },
+    {
+     "kappa": 1.0,
+     "lam": 1.0,
+     "unseen": 0.4,
+     "known": 55,
+     "withheld": 55
+    },
+    {
+     "kappa": 1.0,
+     "lam": 1.0,
+     "unseen": 0.5,
+     "known": 55,
+     "withheld": 55
+    },
+    {
+     "kappa": 2.0,
+     "lam": 0.5,
+     "unseen": 0.05,
+     "known": 57,
+     "withheld": 55
+    },
+    {
+     "kappa": 2.0,
+     "lam": 0.5,
+     "unseen": 0.1,
+     "known": 57,
+     "withheld": 55
+    },
+    {
+     "kappa": 2.0,
+     "lam": 0.5,
+     "unseen": 0.2,
+     "known": 57,
+     "withheld": 55
+    },
+    {
+     "kappa": 2.0,
+     "lam": 0.5,
+     "unseen": 0.3,
+     "known": 60,
+     "withheld": 55
+    },
+    {
+     "kappa": 2.0,
+     "lam": 0.5,
+     "unseen": 0.4,
+     "known": 60,
+     "withheld": 55
+    },
+    {
+     "kappa": 2.0,
+     "lam": 0.5,
+     "unseen": 0.5,
+     "known": 60,
+     "withheld": 55
+    },
+    {
+     "kappa": 2.0,
+     "lam": 1.0,
+     "unseen": 0.05,
+     "known": 55,
+     "withheld": 55
+    },
+    {
+     "kappa": 2.0,
+     "lam": 1.0,
+     "unseen": 0.1,
+     "known": 55,
+     "withheld": 55
+    },
+    {
+     "kappa": 2.0,
+     "lam": 1.0,
+     "unseen": 0.2,
+     "known": 55,
+     "withheld": 55
+    },
+    {
+     "kappa": 2.0,
+     "lam": 1.0,
+     "unseen": 0.3,
+     "known": 55,
+     "withheld": 55
+    },
+    {
+     "kappa": 2.0,
+     "lam": 1.0,
+     "unseen": 0.4,
+     "known": 55,
+     "withheld": 55
+    },
+    {
+     "kappa": 2.0,
+     "lam": 1.0,
+     "unseen": 0.5,
+     "known": 55,
+     "withheld": 55
+    },
+    {
+     "kappa": 3.0,
+     "lam": 0.5,
+     "unseen": 0.05,
+     "known": 60,
+     "withheld": 55
+    },
+    {
+     "kappa": 3.0,
+     "lam": 0.5,
+     "unseen": 0.1,
+     "known": 60,
+     "withheld": 55
+    },
+    {
+     "kappa": 3.0,
+     "lam": 0.5,
+     "unseen": 0.2,
+     "known": 60,
+     "withheld": 55
+    },
+    {
+     "kappa": 3.0,
+     "lam": 0.5,
+     "unseen": 0.3,
+     "known": 60,
+     "withheld": 55
+    },
+    {
+     "kappa": 3.0,
+     "lam": 0.5,
+     "unseen": 0.4,
+     "known": 60,
+     "withheld": 55
+    },
+    {
+     "kappa": 3.0,
+     "lam": 0.5,
+     "unseen": 0.5,
+     "known": 60,
+     "withheld": 55
+    },
+    {
+     "kappa": 3.0,
+     "lam": 1.0,
+     "unseen": 0.05,
+     "known": 60,
+     "withheld": 55
+    },
+    {
+     "kappa": 3.0,
+     "lam": 1.0,
+     "unseen": 0.1,
+     "known": 60,
+     "withheld": 55
+    },
+    {
+     "kappa": 3.0,
+     "lam": 1.0,
+     "unseen": 0.2,
+     "known": 60,
+     "withheld": 55
+    },
+    {
+     "kappa": 3.0,
+     "lam": 1.0,
+     "unseen": 0.3,
+     "known": 60,
+     "withheld": 55
+    },
+    {
+     "kappa": 3.0,
+     "lam": 1.0,
+     "unseen": 0.4,
+     "known": 60,
+     "withheld": 55
+    },
+    {
+     "kappa": 3.0,
+     "lam": 1.0,
+     "unseen": 0.5,
+     "known": 60,
+     "withheld": 55
+    },
+    {
+     "kappa": 5.0,
+     "lam": 0.5,
+     "unseen": 0.05,
+     "known": 60,
+     "withheld": 56
+    },
+    {
+     "kappa": 5.0,
+     "lam": 0.5,
+     "unseen": 0.1,
+     "known": 60,
+     "withheld": 56
+    },
+    {
+     "kappa": 5.0,
+     "lam": 0.5,
+     "unseen": 0.2,
+     "known": 60,
+     "withheld": 56
+    },
+    {
+     "kappa": 5.0,
+     "lam": 0.5,
+     "unseen": 0.3,
+     "known": 60,
+     "withheld": 56
+    },
+    {
+     "kappa": 5.0,
+     "lam": 0.5,
+     "unseen": 0.4,
+     "known": 60,
+     "withheld": 56
+    },
+    {
+     "kappa": 5.0,
+     "lam": 0.5,
+     "unseen": 0.5,
+     "known": 60,
+     "withheld": 56
+    },
+    {
+     "kappa": 5.0,
+     "lam": 1.0,
+     "unseen": 0.05,
+     "known": 60,
+     "withheld": 54
+    },
+    {
+     "kappa": 5.0,
+     "lam": 1.0,
+     "unseen": 0.1,
+     "known": 60,
+     "withheld": 54
+    },
+    {
+     "kappa": 5.0,
+     "lam": 1.0,
+     "unseen": 0.2,
+     "known": 60,
+     "withheld": 54
+    },
+    {
+     "kappa": 5.0,
+     "lam": 1.0,
+     "unseen": 0.3,
+     "known": 60,
+     "withheld": 54
+    },
+    {
+     "kappa": 5.0,
+     "lam": 1.0,
+     "unseen": 0.4,
+     "known": 60,
+     "withheld": 56
+    },
+    {
+     "kappa": 5.0,
+     "lam": 1.0,
+     "unseen": 0.5,
+     "known": 60,
+     "withheld": 56
+    },
+    {
+     "kappa": 8.0,
+     "lam": 0.5,
+     "unseen": 0.05,
+     "known": 60,
+     "withheld": 56
+    },
+    {
+     "kappa": 8.0,
+     "lam": 0.5,
+     "unseen": 0.1,
+     "known": 60,
+     "withheld": 56
+    },
+    {
+     "kappa": 8.0,
+     "lam": 0.5,
+     "unseen": 0.2,
+     "known": 60,
+     "withheld": 56
+    },
+    {
+     "kappa": 8.0,
+     "lam": 0.5,
+     "unseen": 0.3,
+     "known": 59,
+     "withheld": 56
+    },
+    {
+     "kappa": 8.0,
+     "lam": 0.5,
+     "unseen": 0.4,
+     "known": 59,
+     "withheld": 56
+    },
+    {
+     "kappa": 8.0,
+     "lam": 0.5,
+     "unseen": 0.5,
+     "known": 59,
+     "withheld": 56
+    },
+    {
+     "kappa": 8.0,
+     "lam": 1.0,
+     "unseen": 0.05,
+     "known": 60,
+     "withheld": 56
+    },
+    {
+     "kappa": 8.0,
+     "lam": 1.0,
+     "unseen": 0.1,
+     "known": 60,
+     "withheld": 56
+    },
+    {
+     "kappa": 8.0,
+     "lam": 1.0,
+     "unseen": 0.2,
+     "known": 60,
+     "withheld": 56
+    },
+    {
+     "kappa": 8.0,
+     "lam": 1.0,
+     "unseen": 0.3,
+     "known": 60,
+     "withheld": 56
+    },
+    {
+     "kappa": 8.0,
+     "lam": 1.0,
+     "unseen": 0.4,
+     "known": 60,
+     "withheld": 56
+    },
+    {
+     "kappa": 8.0,
+     "lam": 1.0,
+     "unseen": 0.5,
+     "known": 60,
+     "withheld": 56
+    }
+   ]
+  },
+  "measured": {
+   "rule": {
+    "kappa": 8.0,
+    "lam": 1.0,
+    "unseen": 0.05
+   },
+   "records": 240,
+   "seed": 20261229,
+   "first": 233,
+   "among_not_separated": 237,
+   "values_agree": 238,
+   "by_law": {
+    "line": {
+     "first": 20,
+     "among_not_separated": 20,
+     "values_agree": 20,
+     "n": 20
+    },
+    "inverse": {
+     "first": 20,
+     "among_not_separated": 20,
+     "values_agree": 20,
+     "n": 20
+    },
+    "power": {
+     "first": 17,
+     "among_not_separated": 19,
+     "values_agree": 19,
+     "n": 20
+    },
+    "decay": {
+     "first": 20,
+     "among_not_separated": 20,
+     "values_agree": 20,
+     "n": 20
+    },
+    "decay to a level": {
+     "first": 18,
+     "among_not_separated": 19,
+     "values_agree": 20,
+     "n": 20
+    },
+    "saturation": {
+     "first": 20,
+     "among_not_separated": 20,
+     "values_agree": 20,
+     "n": 20
+    },
+    "logarithm": {
+     "first": 20,
+     "among_not_separated": 20,
+     "values_agree": 20,
+     "n": 20
+    },
+    "root": {
+     "first": 20,
+     "among_not_separated": 20,
+     "values_agree": 20,
+     "n": 20
+    },
+    "parabola": {
+     "first": 18,
+     "among_not_separated": 19,
+     "values_agree": 20,
+     "n": 20
+    },
+    "sine": {
+     "first": 20,
+     "among_not_separated": 20,
+     "values_agree": 20,
+     "n": 20
+    },
+    "damped sine": {
+     "first": 20,
+     "among_not_separated": 20,
+     "values_agree": 20,
+     "n": 20
+    },
+    "bell": {
+     "first": 20,
+     "among_not_separated": 20,
+     "values_agree": 19,
+     "n": 20
+    }
+   },
+   "grid": [
+    {
+     "kappa": 1.0,
+     "lam": 0.5,
+     "unseen": 0.05,
+     "first": 141,
+     "among_not_separated": 176,
+     "values_agree": 232
+    },
+    {
+     "kappa": 1.0,
+     "lam": 0.5,
+     "unseen": 0.1,
+     "first": 141,
+     "among_not_separated": 177,
+     "values_agree": 232
+    },
+    {
+     "kappa": 1.0,
+     "lam": 0.5,
+     "unseen": 0.2,
+     "first": 139,
+     "among_not_separated": 178,
+     "values_agree": 232
+    },
+    {
+     "kappa": 1.0,
+     "lam": 0.5,
+     "unseen": 0.3,
+     "first": 137,
+     "among_not_separated": 182,
+     "values_agree": 231
+    },
+    {
+     "kappa": 1.0,
+     "lam": 0.5,
+     "unseen": 0.4,
+     "first": 138,
+     "among_not_separated": 182,
+     "values_agree": 231
+    },
+    {
+     "kappa": 1.0,
+     "lam": 0.5,
+     "unseen": 0.5,
+     "first": 141,
+     "among_not_separated": 184,
+     "values_agree": 231
+    },
+    {
+     "kappa": 1.0,
+     "lam": 1.0,
+     "unseen": 0.05,
+     "first": 136,
+     "among_not_separated": 167,
+     "values_agree": 234
+    },
+    {
+     "kappa": 1.0,
+     "lam": 1.0,
+     "unseen": 0.1,
+     "first": 136,
+     "among_not_separated": 167,
+     "values_agree": 234
+    },
+    {
+     "kappa": 1.0,
+     "lam": 1.0,
+     "unseen": 0.2,
+     "first": 136,
+     "among_not_separated": 167,
+     "values_agree": 233
+    },
+    {
+     "kappa": 1.0,
+     "lam": 1.0,
+     "unseen": 0.3,
+     "first": 134,
+     "among_not_separated": 167,
+     "values_agree": 233
+    },
+    {
+     "kappa": 1.0,
+     "lam": 1.0,
+     "unseen": 0.4,
+     "first": 134,
+     "among_not_separated": 169,
+     "values_agree": 233
+    },
+    {
+     "kappa": 1.0,
+     "lam": 1.0,
+     "unseen": 0.5,
+     "first": 134,
+     "among_not_separated": 170,
+     "values_agree": 233
+    },
+    {
+     "kappa": 2.0,
+     "lam": 0.5,
+     "unseen": 0.05,
+     "first": 200,
+     "among_not_separated": 224,
+     "values_agree": 236
+    },
+    {
+     "kappa": 2.0,
+     "lam": 0.5,
+     "unseen": 0.1,
+     "first": 204,
+     "among_not_separated": 226,
+     "values_agree": 236
+    },
+    {
+     "kappa": 2.0,
+     "lam": 0.5,
+     "unseen": 0.2,
+     "first": 207,
+     "among_not_separated": 229,
+     "values_agree": 236
+    },
+    {
+     "kappa": 2.0,
+     "lam": 0.5,
+     "unseen": 0.3,
+     "first": 209,
+     "among_not_separated": 229,
+     "values_agree": 236
+    },
+    {
+     "kappa": 2.0,
+     "lam": 0.5,
+     "unseen": 0.4,
+     "first": 209,
+     "among_not_separated": 229,
+     "values_agree": 236
+    },
+    {
+     "kappa": 2.0,
+     "lam": 0.5,
+     "unseen": 0.5,
+     "first": 209,
+     "among_not_separated": 228,
+     "values_agree": 236
+    },
+    {
+     "kappa": 2.0,
+     "lam": 1.0,
+     "unseen": 0.05,
+     "first": 189,
+     "among_not_separated": 204,
+     "values_agree": 237
+    },
+    {
+     "kappa": 2.0,
+     "lam": 1.0,
+     "unseen": 0.1,
+     "first": 188,
+     "among_not_separated": 206,
+     "values_agree": 237
+    },
+    {
+     "kappa": 2.0,
+     "lam": 1.0,
+     "unseen": 0.2,
+     "first": 187,
+     "among_not_separated": 209,
+     "values_agree": 237
+    },
+    {
+     "kappa": 2.0,
+     "lam": 1.0,
+     "unseen": 0.3,
+     "first": 189,
+     "among_not_separated": 215,
+     "values_agree": 237
+    },
+    {
+     "kappa": 2.0,
+     "lam": 1.0,
+     "unseen": 0.4,
+     "first": 191,
+     "among_not_separated": 215,
+     "values_agree": 236
+    },
+    {
+     "kappa": 2.0,
+     "lam": 1.0,
+     "unseen": 0.5,
+     "first": 195,
+     "among_not_separated": 218,
+     "values_agree": 236
+    },
+    {
+     "kappa": 3.0,
+     "lam": 0.5,
+     "unseen": 0.05,
+     "first": 225,
+     "among_not_separated": 236,
+     "values_agree": 238
+    },
+    {
+     "kappa": 3.0,
+     "lam": 0.5,
+     "unseen": 0.1,
+     "first": 225,
+     "among_not_separated": 236,
+     "values_agree": 238
+    },
+    {
+     "kappa": 3.0,
+     "lam": 0.5,
+     "unseen": 0.2,
+     "first": 225,
+     "among_not_separated": 236,
+     "values_agree": 237
+    },
+    {
+     "kappa": 3.0,
+     "lam": 0.5,
+     "unseen": 0.3,
+     "first": 225,
+     "among_not_separated": 236,
+     "values_agree": 237
+    },
+    {
+     "kappa": 3.0,
+     "lam": 0.5,
+     "unseen": 0.4,
+     "first": 225,
+     "among_not_separated": 236,
+     "values_agree": 237
+    },
+    {
+     "kappa": 3.0,
+     "lam": 0.5,
+     "unseen": 0.5,
+     "first": 225,
+     "among_not_separated": 235,
+     "values_agree": 237
+    },
+    {
+     "kappa": 3.0,
+     "lam": 1.0,
+     "unseen": 0.05,
+     "first": 204,
+     "among_not_separated": 221,
+     "values_agree": 237
+    },
+    {
+     "kappa": 3.0,
+     "lam": 1.0,
+     "unseen": 0.1,
+     "first": 206,
+     "among_not_separated": 224,
+     "values_agree": 237
+    },
+    {
+     "kappa": 3.0,
+     "lam": 1.0,
+     "unseen": 0.2,
+     "first": 209,
+     "among_not_separated": 228,
+     "values_agree": 237
+    },
+    {
+     "kappa": 3.0,
+     "lam": 1.0,
+     "unseen": 0.3,
+     "first": 214,
+     "among_not_separated": 230,
+     "values_agree": 237
+    },
+    {
+     "kappa": 3.0,
+     "lam": 1.0,
+     "unseen": 0.4,
+     "first": 217,
+     "among_not_separated": 234,
+     "values_agree": 237
+    },
+    {
+     "kappa": 3.0,
+     "lam": 1.0,
+     "unseen": 0.5,
+     "first": 219,
+     "among_not_separated": 234,
+     "values_agree": 237
+    },
+    {
+     "kappa": 5.0,
+     "lam": 0.5,
+     "unseen": 0.05,
+     "first": 233,
+     "among_not_separated": 238,
+     "values_agree": 238
+    },
+    {
+     "kappa": 5.0,
+     "lam": 0.5,
+     "unseen": 0.1,
+     "first": 231,
+     "among_not_separated": 238,
+     "values_agree": 238
+    },
+    {
+     "kappa": 5.0,
+     "lam": 0.5,
+     "unseen": 0.2,
+     "first": 231,
+     "among_not_separated": 238,
+     "values_agree": 238
+    },
+    {
+     "kappa": 5.0,
+     "lam": 0.5,
+     "unseen": 0.3,
+     "first": 231,
+     "among_not_separated": 238,
+     "values_agree": 238
+    },
+    {
+     "kappa": 5.0,
+     "lam": 0.5,
+     "unseen": 0.4,
+     "first": 231,
+     "among_not_separated": 238,
+     "values_agree": 238
+    },
+    {
+     "kappa": 5.0,
+     "lam": 0.5,
+     "unseen": 0.5,
+     "first": 230,
+     "among_not_separated": 237,
+     "values_agree": 238
+    },
+    {
+     "kappa": 5.0,
+     "lam": 1.0,
+     "unseen": 0.05,
+     "first": 227,
+     "among_not_separated": 237,
+     "values_agree": 238
+    },
+    {
+     "kappa": 5.0,
+     "lam": 1.0,
+     "unseen": 0.1,
+     "first": 230,
+     "among_not_separated": 237,
+     "values_agree": 238
+    },
+    {
+     "kappa": 5.0,
+     "lam": 1.0,
+     "unseen": 0.2,
+     "first": 229,
+     "among_not_separated": 237,
+     "values_agree": 238
+    },
+    {
+     "kappa": 5.0,
+     "lam": 1.0,
+     "unseen": 0.3,
+     "first": 231,
+     "among_not_separated": 237,
+     "values_agree": 238
+    },
+    {
+     "kappa": 5.0,
+     "lam": 1.0,
+     "unseen": 0.4,
+     "first": 231,
+     "among_not_separated": 237,
+     "values_agree": 238
+    },
+    {
+     "kappa": 5.0,
+     "lam": 1.0,
+     "unseen": 0.5,
+     "first": 232,
+     "among_not_separated": 237,
+     "values_agree": 238
+    },
+    {
+     "kappa": 8.0,
+     "lam": 0.5,
+     "unseen": 0.05,
+     "first": 230,
+     "among_not_separated": 234,
+     "values_agree": 238
+    },
+    {
+     "kappa": 8.0,
+     "lam": 0.5,
+     "unseen": 0.1,
+     "first": 230,
+     "among_not_separated": 234,
+     "values_agree": 238
+    },
+    {
+     "kappa": 8.0,
+     "lam": 0.5,
+     "unseen": 0.2,
+     "first": 230,
+     "among_not_separated": 234,
+     "values_agree": 238
+    },
+    {
+     "kappa": 8.0,
+     "lam": 0.5,
+     "unseen": 0.3,
+     "first": 230,
+     "among_not_separated": 234,
+     "values_agree": 238
+    },
+    {
+     "kappa": 8.0,
+     "lam": 0.5,
+     "unseen": 0.4,
+     "first": 230,
+     "among_not_separated": 234,
+     "values_agree": 238
+    },
+    {
+     "kappa": 8.0,
+     "lam": 0.5,
+     "unseen": 0.5,
+     "first": 230,
+     "among_not_separated": 233,
+     "values_agree": 238
+    },
+    {
+     "kappa": 8.0,
+     "lam": 1.0,
+     "unseen": 0.05,
+     "first": 233,
+     "among_not_separated": 237,
+     "values_agree": 238
+    },
+    {
+     "kappa": 8.0,
+     "lam": 1.0,
+     "unseen": 0.1,
+     "first": 233,
+     "among_not_separated": 237,
+     "values_agree": 238
+    },
+    {
+     "kappa": 8.0,
+     "lam": 1.0,
+     "unseen": 0.2,
+     "first": 230,
+     "among_not_separated": 237,
+     "values_agree": 238
+    },
+    {
+     "kappa": 8.0,
+     "lam": 1.0,
+     "unseen": 0.3,
+     "first": 230,
+     "among_not_separated": 237,
+     "values_agree": 238
+    },
+    {
+     "kappa": 8.0,
+     "lam": 1.0,
+     "unseen": 0.4,
+     "first": 230,
+     "among_not_separated": 237,
+     "values_agree": 238
+    },
+    {
+     "kappa": 8.0,
+     "lam": 1.0,
+     "unseen": 0.5,
+     "first": 230,
+     "among_not_separated": 237,
+     "values_agree": 238
+    }
+   ]
+  }
+ }
+}

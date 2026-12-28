@@ -49,6 +49,7 @@ class Update(unittest.TestCase):
         shutil.copytree(ROOT / "scripts", self.repo / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
         shutil.copytree(ROOT / "benchmarks" / "results", self.repo / "benchmarks" / "results")
         (self.repo / "benchmarks" / "results" / "PROVENANCE.json").unlink(missing_ok=True)
+        shutil.copytree(ROOT / "benchmarks" / "hybrid", self.repo / "benchmarks" / "hybrid")  # read by test_hybrid_validation.py
         (self.repo / "engines" / "axioma" / "lean-toolchain").write_text("lean")
         (self.repo / "benchmarks" / "cartesian_sr_bench.json").write_text("{}")
         for d in ("research-ai", "studio"):
