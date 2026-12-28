@@ -12,9 +12,9 @@ import {
   type TileBounds,
 } from "./types.ts";
 
-const LAYOUT = 0x4350_0002;
+const LAYOUT = 0x4350_0003;
 const REQUEST_HEAD = 64;
-const PLOT_HEAD = 88;
+const PLOT_HEAD = 96;
 const SIGN_TEST_HEAD = 24;
 /** As in bridge/src/limits.rs, where the limit is enforced. The check here only saves the transport. */
 const MAX_EQUATION_LENGTH = 1000;
@@ -154,8 +154,10 @@ function unpackPlot(bytes: Bytes, settings: PlotRequest, run: Run): PlotResult {
     excludedTiles: word(7),
     evaluations: word(5),
     affineEvaluations: word(8),
-    markedShare: data.getFloat64(72, true),
+    undefinedTiles: word(9),
+    uncertainCells: word(10),
+    markedShare: data.getFloat64(80, true),
     usesLibraryFunctions: (word(6) & 1) === 1,
-    fingerprint: settings.fingerprint ? data.getBigUint64(80, true).toString(16).padStart(16, "0") : null,
+    fingerprint: settings.fingerprint ? data.getBigUint64(88, true).toString(16).padStart(16, "0") : null,
   };
 }

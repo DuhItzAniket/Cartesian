@@ -17,9 +17,9 @@
     <span class="key">Tiles of equation {session.tiles.number}: <i class="pos">+</i> F &gt; 0, <i class="neg">&minus;</i> F &lt; 0</span>
   {/if}
   {#if session.busy}
-    <span class="row">Plotting <button type="button" class="stop" onclick={() => session.stop()}><Icon name="stop" size={16} />Stop</button></span>
-  {:else if equation && state?.kind === "enclosed"}
-    <span>Equation {session.numberOf(equation.id)}: {count(state.result.excludedTiles)} tiles, {milliseconds(state.result.engineMilliseconds)}</span>
+    <span class="row">{session.searching ? "Searching for the whole curve" : "Plotting"} <button type="button" class="stop" onclick={() => session.stop()}><Icon name="stop" size={16} />Stop</button></span>
+  {:else if equation && state?.kind === "enclosed" && !session.restless}
+    <span>Equation {session.numberOf(equation.id)}: depth {state.result.settings.depth}, {count(state.result.excludedTiles, "tile")}, {milliseconds(state.result.engineMilliseconds)}</span>
   {/if}
   <span class="row" title={session.engine.place}><Icon name="device" size={18} />This device</span>
 </div>

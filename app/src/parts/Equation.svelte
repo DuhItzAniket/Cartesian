@@ -11,6 +11,7 @@
   import IconButton from "./IconButton.svelte";
   import Menu from "./Menu.svelte";
   import { equationMenu } from "./equation-menu.ts";
+  import { fade } from "./fade.ts";
 
   interface Props {
     session: Session;
@@ -29,7 +30,7 @@
   const problem = $derived(status.kind === "problem" && quiet ? status.problem : null);
   const open = $derived(session.editing === id || status.kind === "empty" || status.kind === "problem");
   const formula = $derived("formula" in status ? (status.formula as Read) : null);
-  const warnings = $derived(formula && open ? formula.warnings : []);
+  const warnings = $derived(formula?.warnings ?? []);
 
   /** Leaves the field open while the focus moves to a proposal or a button of the same row. */
   function out() {
@@ -88,13 +89,15 @@
   {:else}
     <button
       type="button"
-      class={["formula", { long }]}
-      {@attach measured}
+      class="formula"
       title="Edit equation {number}"
       aria-label="Edit equation {number}: {session.lineOf(equation)}"
       onclick={() => (session.editing = id)}
     >
-      {#if formula && hasMath()}<Formula tree={formula.tree} />{:else}{formula?.text ?? equation.text}{/if}
+      <!-- A line of its own: some web views centre the content of a button that is too wide for it. -->
+      <span class={["line", { long }]} {@attach measured}>
+        <span>{#if formula && hasMath()}<Formula tree={formula.tree} />{:else}{formula?.text ?? equation.text}{/if}</span>
+      </span>
     </button>
   {/if}
   {#if !open}
@@ -104,7 +107,7 @@
         label={equation.shown ? `Hide curve ${number}` : `Show curve ${number}`}
         onclick={() => session.adjust(id, { shown: !equation.shown })}
       />
-      <Menu label="More for equation {number}" items={equationMenu(session, equation)} />
+      <Menu label="More for equation {number}" items={equationMenu(session, equation, !matchMedia("(pointer: coarse)").matches)} />
     </div>
   {/if}
 
@@ -112,6 +115,7 @@
     <div class="msg wrong" id="problem-{id}" role="alert">
       <Icon name="warning" />
       <b>{problem.message}</b>
+      {#if keys && session.hasOldCurve(id)}<p class="s former"><i class="dots"></i>Equation {number} before the last change</p>{/if}
       <p class="s">{problem.advice}{#if problem.proposals.length > 1 && problem.opening !== null}{" "}Which equation is meant?{/if}</p>
       {#each problem.proposals as p (p.text)}
         <button type="button" class="btn fix" onclick={() => take(p.text)}>
@@ -124,8 +128,8 @@
     <div class="meta">
       <p class="read">
         <span class="s m">Read as</span>
-        <span class="math" data-test="read-as">
-          {#if hasMath()}<Formula tree={formula.tree} dots />{:else}{formula.text}{/if}
+        <span class="math" data-test="read-as" {@attach fade}>
+          <span>{#if hasMath()}<Formula tree={formula.tree} dots />{:else}{formula.text}{/if}</span>
         </span>
       </p>
       <Evidence {session} {equation} />
@@ -135,7 +139,12 @@
     </div>
   {:else if !open}
     <div class="meta">
-      <Evidence {session} {equation} />
+      <div class="row">
+        <Evidence {session} {equation} />
+        {#if warnings.length > 0}
+          <span class="noted s" title={warnings.map((w) => w.message).join(" ")} data-test="noted"><Icon name="info" size={18} /><span>Note</span></span>
+        {/if}
+      </div>
       <p class="typed s q">Typed: {equation.text}</p>
     </div>
   {/if}
@@ -168,18 +177,41 @@
     grid-column: 2 / -1;
   }
   .formula {
-    display: flex;
-    align-items: center;
+    min-width: 0;
     min-height: var(--ctl);
     border: 0;
     padding: 0;
     background: none;
     text-align: left;
     cursor: text;
-    overflow: auto hidden;
-    scrollbar-width: none;
   }
-  .formula.long {
+  .line {
+    display: block;
+    width: 100%;
+    padding: 3px 0;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .line > span,
+  .math > span {
+    display: inline-block;
+  }
+  .noted {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--ink2);
+  }
+  .former {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .dots {
+    width: 1.5rem;
+    border-top: 3px dotted var(--ink3);
+  }
+  .line.long {
     mask-image: linear-gradient(to left, transparent, currentColor 1.5rem);
   }
   .acts {
@@ -293,13 +325,6 @@
   :global([data-layout="phone"]) .eq.stretched:not(.open) .meta {
     grid-row: 2;
     justify-self: end;
-  }
-  :global([data-layout="phone"]) .eq.open .meta {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: baseline;
-  }
-  :global([data-layout="phone"]) .eq.open .note {
-    grid-column: 1 / -1;
   }
   :global([data-layout="phone"]) .typed {
     display: none;

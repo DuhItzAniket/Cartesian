@@ -2,14 +2,16 @@
 //!
 //! The page never learns a path and cannot name one: it hands over the content and a proposed name, and
 //! the user chooses the place. The only file that is written without a new dialog is the project that the
-//! user opened or saved last.
+//! user saved last, or opened last and that the page could read.
 
 use std::io::{Read, Write};
+use std::path::Path;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::Serialize;
-use tauri::{AppHandle, Manager, Runtime};
-use tauri_plugin_dialog::DialogExt;
+use tauri::{AppHandle, Manager, Runtime, WebviewWindow};
+use tauri_plugin_dialog::{DialogExt, FileDialogBuilder};
 use tauri_plugin_fs::{FilePath, FsExt, OpenOptions};
 
 use crate::engine::lock;
@@ -17,9 +19,61 @@ use crate::engine::lock;
 /// Larger files are no projects or palettes.
 const MAX_OPENED: u64 = 4 << 20;
 
-/// The project file that the user chose last.
+/// The file of the project in the window.
 #[derive(Default)]
-pub struct Current(Mutex<Option<FilePath>>);
+pub struct Current {
+    path: Mutex<Option<FilePath>>,
+    /// A file that was read, until the page says whether it holds a project. Until then the former file
+    /// stays the current one, so that saving cannot destroy a file that was refused.
+    offered: Mutex<Option<FilePath>>,
+    /// A dialog of the system is open.
+    asking: AtomicBool,
+}
+
+impl Current {
+    fn choose(&self, path: Option<FilePath>) {
+        *lock(&self.offered) = None;
+        *lock(&self.path) = path;
+    }
+
+    fn offer(&self, path: FilePath) {
+        *lock(&self.offered) = Some(path);
+    }
+
+    fn accept(&self) {
+        if let Some(path) = lock(&self.offered).take() {
+            *lock(&self.path) = Some(path);
+        }
+    }
+
+    fn path(&self) -> Option<FilePath> {
+        lock(&self.path).clone()
+    }
+
+    /// Permission to open one dialog; the next one has to wait until it is dropped.
+    fn ask(&self) -> Result<Asking<'_>, String> {
+        if self.asking.swap(true, Ordering::Relaxed) {
+            return Err("A dialog for files is already open.".into());
+        }
+        Ok(Asking(self))
+    }
+}
+
+struct Asking<'a>(&'a Current);
+
+impl Drop for Asking<'_> {
+    fn drop(&mut self) {
+        self.0.asking.store(false, Ordering::Relaxed);
+    }
+}
+
+/// A dialog that belongs to the window: it stays above it, and the window takes no input meanwhile.
+fn dialog<R: Runtime>(window: &WebviewWindow<R>) -> FileDialogBuilder<R> {
+    let dialog = window.dialog().file();
+    #[cfg(desktop)]
+    let dialog = dialog.set_parent(window);
+    dialog
+}
 
 #[derive(Serialize)]
 pub struct Opened {
@@ -74,12 +128,40 @@ fn shown_name(path: &FilePath) -> String {
 }
 
 fn write<R: Runtime>(app: &AppHandle<R>, path: &FilePath, bytes: &[u8]) -> Result<(), String> {
-    let mut options = OpenOptions::new();
-    options.write(true).create(true).truncate(true);
-    app.fs()
-        .open(path.clone(), options)
-        .and_then(|mut file| file.write_all(bytes).and_then(|()| file.flush()))
-        .map_err(|e| format!("The file could not be written: {e}."))
+    let done = match path.as_path() {
+        Some(path) if cfg!(desktop) => replace(path, bytes),
+        _ => {
+            let mut options = OpenOptions::new();
+            options.write(true).create(true).truncate(true);
+            app.fs()
+                .open(path.clone(), options)
+                .and_then(|mut file| file.write_all(bytes).and_then(|()| file.flush()))
+        }
+    };
+    done.map_err(|e| format!("The file could not be written: {e}."))
+}
+
+/// Writes a new file beside the old one and then gives it the name of the old one, so that a full disk or a
+/// power failure leaves the old file as it was.
+fn replace(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    // A link stays a link; the file that it names is replaced.
+    let path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let part = path.with_file_name(format!(".{name}.{}.part", std::process::id()));
+    let Ok(mut file) = std::fs::File::create_new(&part) else {
+        // The folder accepts no new file, but the file itself may be writable.
+        return std::fs::write(&path, bytes);
+    };
+    let written = file.write_all(bytes).and_then(|()| file.sync_all());
+    drop(file);
+    if let Ok(old) = std::fs::metadata(&path) {
+        let _ = std::fs::set_permissions(&part, old.permissions());
+    }
+    written
+        .and_then(|()| std::fs::rename(&part, &path))
+        .inspect_err(|_| {
+            let _ = std::fs::remove_file(&part);
+        })
 }
 
 /// Saves `data` (Base64) and returns the name of the file, or nothing if the user closed the dialog. With
@@ -87,6 +169,7 @@ fn write<R: Runtime>(app: &AppHandle<R>, path: &FilePath, bytes: &[u8]) -> Resul
 #[tauri::command]
 pub async fn save_file<R: Runtime>(
     app: AppHandle<R>,
+    window: WebviewWindow<R>,
     name: String,
     ending: String,
     data: String,
@@ -95,16 +178,16 @@ pub async fn save_file<R: Runtime>(
     let (label, ending) = kind(&ending).ok_or("This kind of file is not known.")?;
     let bytes = decode(&data).ok_or("The content of the file is damaged.")?;
     let is_project = ending == "cartesian";
-    if again && is_project {
-        let current = lock(&app.state::<Current>().0).clone();
-        if let Some(path) = current {
-            write(&app, &path, &bytes)?;
-            return Ok(Some(shown_name(&path)));
-        }
+    let current = app.state::<Current>();
+    if again
+        && is_project
+        && let Some(path) = current.path()
+    {
+        write(&app, &path, &bytes)?;
+        return Ok(Some(shown_name(&path)));
     }
-    let dialog = app
-        .dialog()
-        .file()
+    let _asking = current.ask()?;
+    let dialog = dialog(&window)
         .set_file_name(plain_name(&name, ending))
         .add_filter(label, &[ending]);
     let chosen = tauri::async_runtime::spawn_blocking(move || dialog.blocking_save_file());
@@ -114,19 +197,23 @@ pub async fn save_file<R: Runtime>(
     write(&app, &path, &bytes)?;
     let shown = shown_name(&path);
     if is_project {
-        *lock(&app.state::<Current>().0) = Some(path);
+        current.choose(Some(path));
     }
     Ok(Some(shown))
 }
 
-/// Lets the user choose a file and returns its name and text, or nothing if the dialog was closed.
+/// Lets the user choose a file and returns its name and text, or nothing if the dialog was closed. A project
+/// becomes the current file only with [`accept_file`].
 #[tauri::command]
 pub async fn open_file<R: Runtime>(
     app: AppHandle<R>,
+    window: WebviewWindow<R>,
     ending: String,
 ) -> Result<Option<Opened>, String> {
     let (label, ending) = kind(&ending).ok_or("This kind of file is not known.")?;
-    let mut dialog = app.dialog().file();
+    let current = app.state::<Current>();
+    let _asking = current.ask()?;
+    let mut dialog = dialog(&window);
     // Android and iOS do not know the ending and would offer no file.
     if cfg!(desktop) {
         dialog = dialog
@@ -150,15 +237,21 @@ pub async fn open_file<R: Runtime>(
     let text = String::from_utf8(bytes).map_err(|_| "The file is not a text file.")?;
     let name = shown_name(&path);
     if ending == "cartesian" {
-        *lock(&app.state::<Current>().0) = Some(path);
+        current.offer(path);
     }
     Ok(Some(Opened { name, text }))
+}
+
+/// The page could read the project that was opened last; saving goes into its file from now on.
+#[tauri::command]
+pub fn accept_file(current: tauri::State<'_, Current>) {
+    current.accept();
 }
 
 /// Forgets the chosen file, so that a new project cannot overwrite it.
 #[tauri::command]
 pub fn new_file(current: tauri::State<'_, Current>) {
-    *lock(&current.0) = None;
+    current.choose(None);
 }
 
 fn decode(base64: &str) -> Option<Vec<u8>> {
@@ -191,6 +284,59 @@ fn decode(base64: &str) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A file that the page refused must never be written by the next "Save".
+    #[test]
+    fn a_refused_file_does_not_become_the_current_one() {
+        let path = |name: &str| FilePath::Path(name.into());
+        let current = Current::default();
+        let now = |c: &Current| c.path().map(|p| p.to_string());
+        current.offer(path("refused"));
+        assert_eq!(now(&current), None);
+        current.offer(path("mine"));
+        current.accept();
+        assert_eq!(now(&current).as_deref(), Some("mine"));
+        current.offer(path("refused"));
+        assert_eq!(now(&current).as_deref(), Some("mine"));
+        current.choose(None);
+        current.accept();
+        assert_eq!(now(&current), None);
+    }
+
+    #[test]
+    fn only_one_dialog_is_open_at_a_time() {
+        let current = Current::default();
+        let first = current.ask();
+        assert!(first.is_ok() && current.ask().is_err());
+        drop(first);
+        assert!(current.ask().is_ok());
+    }
+
+    #[test]
+    fn a_file_is_replaced_as_a_whole() {
+        let folder = std::env::temp_dir().join(format!("cartesian-files-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("a.cartesian");
+        replace(&file, b"first").unwrap();
+        replace(&file, b"2nd").unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), b"2nd");
+        // Nothing else stays in the folder, also if the name belongs to a folder.
+        assert!(replace(&folder, b"x").is_err());
+        assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::{PermissionsExt, symlink};
+            std::fs::set_permissions(&file, PermissionsExt::from_mode(0o600)).unwrap();
+            let link = folder.join("link");
+            symlink(&file, &link).unwrap();
+            replace(&link, b"third").unwrap();
+            assert!(link.is_symlink());
+            assert_eq!(std::fs::read(&file).unwrap(), b"third");
+            let mode = std::fs::metadata(&file).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
 
     #[test]
     fn base64_is_read() {

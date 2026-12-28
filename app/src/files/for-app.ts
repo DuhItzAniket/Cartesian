@@ -9,11 +9,12 @@ export const files: Files = {
     return invoke<string | null>("save_file", { name, ending, data: toBase64(bytes), again });
   },
   open: (ending) => invoke<Opened | null>("open_file", { ending }),
+  accept: () => invoke<void>("accept_file"),
   forget() {
     void invoke("new_file");
   },
-  setLogo(ink) {
-    invoke("set_logo", { ink }).catch(() => {});
+  setLogo(colour) {
+    invoke("set_logo", { light: colour === "light" }).catch(() => {});
   },
 };
 

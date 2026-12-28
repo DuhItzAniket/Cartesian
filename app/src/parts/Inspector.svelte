@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { colourName } from "../appearance/colour.ts";
+  import { curveNames } from "../appearance/palettes.ts";
   import { settings } from "../appearance/settings.svelte.ts";
   import Formula from "../formula/Formula.svelte";
   import { hasMath } from "../formula/text.ts";
@@ -13,18 +15,24 @@
   import Statement from "./Statement.svelte";
   import Typing from "./Typing.svelte";
   import { equationMenu } from "./equation-menu.ts";
+  import { fade } from "./fade.ts";
 
   let { session, headed = true }: { session: Session; headed?: boolean } = $props();
   const equation = $derived(session.project.equations.find((e) => e.id === session.selected) ?? session.project.equations[0] ?? null);
   const n = $derived(equation ? session.numberOf(equation.id) : 0);
   const state = $derived(equation && session.states.get(equation.id));
   const formula = $derived(state && "formula" in state ? state.formula : null);
-  const result = $derived(state?.kind === "enclosed" ? state.result : null);
+  const result = $derived(state?.kind === "enclosed" && !session.restless ? state.result : null);
+  /** While the view or a value changes, the numbers would belong to a former picture. */
+  const none = $derived(session.restless ? "\u2026" : "none");
+  /** While the field is open, the notes stand below it. */
+  const notes = $derived(session.editing === equation?.id ? [] : (formula?.warnings ?? []));
   const old = $derived(state?.kind === "problem" && equation ? session.lastReadable(equation.id) : null);
   const oldFormula = $derived.by(() => {
     const reading = old === null ? null : session.reading(old);
     return reading?.ok ? reading : null;
   });
+  const depthNow = $derived(equation ? session.depthOf(equation) : LEAST_DEPTH);
   const depth = (value: number) => equation && session.adjust(equation.id, { depth: Math.min(MOST_DEPTH, Math.max(LEAST_DEPTH, Math.round(value))) }, `depth ${equation.id}`);
 </script>
 
@@ -33,13 +41,16 @@
     <div class="head">
       <i class="nb" data-curve={equation.colour}>{n}</i>
       <h2 class="grow">Equation {n}</h2>
-      <Menu label="More for equation {n}" items={equationMenu(session, equation)} />
+      <Menu label="More for equation {n}" items={equationMenu(session, equation, !matchMedia("(pointer: coarse)").matches)} />
     </div>
   {/if}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div class="scroll" tabindex="0" role="group" aria-label="Properties of equation {n}">
     <section class="sec">
       <Statement {session} />
+      {#each notes as note, i (i)}
+        <p class="note s"><Icon name="info" size={18} /><span>{note.message}</span></p>
+      {/each}
       {#if formula && state?.kind !== "hidden"}
         <details open>
           <summary><Icon name="right" />What does this rest on?</summary>
@@ -53,7 +64,7 @@
       {#if oldFormula && old !== null}
         <section class="sec">
           <h2>Last readable version</h2>
-          <p class="old">{#if hasMath()}<Formula tree={oldFormula.tree} />{:else}{oldFormula.text}{/if}</p>
+          <p class="old" {@attach fade}><span>{#if hasMath()}<Formula tree={oldFormula.tree} />{:else}{oldFormula.text}{/if}</span></p>
           <p class="m s">{session.hasOldCurve(equation.id) ? "Shown dotted. Nothing is stated about it." : "Not shown."}</p>
           <button type="button" class="btn back" onclick={() => { session.type(equation.id, old); session.endGroup(); session.typing = null; session.editing = null; }}>
             <Icon name="undo" />Go back to it
@@ -66,13 +77,17 @@
         <h2>Result in this view</h2>
         <dl class="kv" data-test="result">
           <dt>Empty</dt>
-          <dd>{result ? `${emptyShare(result)} of the area` : "none"}</dd>
+          <dd>{result ? `${emptyShare(result)} of the area` : none}</dd>
           <dt>Empty tiles</dt>
-          <dd>{result ? count(result.excludedTiles) : "none"}</dd>
+          <dd>{result ? count(result.excludedTiles) : none}</dd>
+          {#if result && result.undefinedTiles > 0}
+            <dt>Of these without a value</dt>
+            <dd>{count(result.undefinedTiles)}</dd>
+          {/if}
           <dt>Undecided cells</dt>
-          <dd data-test="cells">{result ? count(result.markedCells) : "none"}</dd>
+          <dd data-test="cells">{result ? count(result.markedCells) : none}</dd>
           <dt>Cell size</dt>
-          <dd>{result ? cellSize(result) : "none"}</dd>
+          <dd>{result ? cellSize(result) : none}</dd>
         </dl>
       </section>
       <section class="sec">
@@ -87,10 +102,14 @@
           />
           <span class="name">Depth</span>
           <div class="row">
-            <span class="step"><IconButton icon="remove" label="Less depth" disabled={equation.depth <= LEAST_DEPTH} onclick={() => depth(equation.depth - 1)} /></span>
-            <span class="grow centre"><NumberField label="Depth, {LEAST_DEPTH} to {MOST_DEPTH}" value={equation.depth} onchange={depth} /></span>
-            <span class="step"><IconButton icon="add" label="More depth" disabled={equation.depth >= MOST_DEPTH} onclick={() => depth(equation.depth + 1)} /></span>
+            <span class="step"><IconButton icon="remove" label="Less depth" disabled={depthNow <= LEAST_DEPTH} onclick={() => depth(depthNow - 1)} /></span>
+            <span class="grow centre"><NumberField label="Depth, {LEAST_DEPTH} to {MOST_DEPTH}" value={depthNow} onchange={depth} /></span>
+            <span class="step"><IconButton icon="add" label="More depth" disabled={depthNow >= MOST_DEPTH} onclick={() => depth(depthNow + 1)} /></span>
           </div>
+          <span></span>
+          <label class="check">
+            <input type="checkbox" checked={equation.depth === null} onchange={(e) => session.adjust(equation.id, { depth: e.currentTarget.checked ? null : depthNow })} />As fine as the screen
+          </label>
         </div>
       </section>
       <section class="sec">
@@ -101,7 +120,8 @@
             {#each [1, 2, 3, 4, 5, 6] as c (c)}
               <button
                 type="button"
-                aria-label="Colour {c}"
+                aria-label="Colour {c}, {colourName(settings.colours[curveNames[c - 1]])}"
+                title={colourName(settings.colours[curveNames[c - 1]])}
                 aria-pressed={equation.colour === c}
                 onclick={() => session.adjust(equation.id, { colour: c })}
               >
@@ -155,6 +175,17 @@
   .basis li + li {
     margin-top: 4px;
   }
+  .note {
+    display: grid;
+    grid-template-columns: 1.5rem minmax(0, 1fr);
+    gap: 10px;
+    margin-top: 8px;
+    color: var(--ink2);
+    line-height: 1.35;
+  }
+  .note > :global(svg) {
+    justify-self: center;
+  }
   .origin {
     padding-left: 1.5rem;
     overflow-wrap: anywhere;
@@ -174,6 +205,10 @@
   .old {
     margin: 2px 0 6px;
     overflow: auto hidden;
+  }
+  .old > span {
+    display: inline-block;
+    white-space: nowrap;
   }
   .back {
     margin-top: 12px;

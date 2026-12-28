@@ -9,19 +9,21 @@
 //!
 //! **Answers.** Reading: JSON. All others start with [`LAYOUT`] and a word that is 0, or the kind of the
 //! error; an error continues with JSON. A plot continues with depth, number of marked cells, number of
-//! tiles that follow, evaluations, flags (bit 0: library functions), excluded tiles, affine evaluations and
-//! 0; then four bounds and the marked share as `f64`, the fingerprint as `u64`, column and row of every
-//! marked cell as `u16`, and for every tile column, row and level as `u16`, plus 256 if the sign is
-//! positive. The bounds of a tile are six `f64`: x, y and the function. A sign test continues with cells per
+//! tiles that follow, evaluations, flags (bit 0: library functions), excluded tiles, affine evaluations,
+//! tiles on which the formula has no value, marked cells in which a pole or the border of the domain may
+//! lie (they are the last ones), and 0; then four bounds and the marked share as `f64`, the fingerprint as `u64`, column and row of
+//! every marked cell as `u16`, and for every tile column, row and level as `u16`, plus 256 if the sign is
+//! positive and plus 512 if the formula has no value there. The bounds of a tile are six `f64`: x, y and the
+//! function, the last two NaN if it has no value. A sign test continues with cells per
 //! side, points, undefined points and number of cells with a change, and with column and row of those.
 
 use crate::{
-    Error, ErrorKind, Method, Plot, Request, SignTest, TileBounds, View, json, limits, plot, read,
-    sign_test, tile_bounds,
+    Error, ErrorKind, Method, Plot, Request, Sign, SignTest, TileBounds, View, json, limits,
+    plot_unless, read, sign_test, tile_bounds,
 };
 
 /// First word of every packed answer. It changes with the layout.
-pub const LAYOUT: u32 = 0x4350_0002;
+pub const LAYOUT: u32 = 0x4350_0003;
 
 const HEAD: usize = 64;
 const MAX_PARAMETERS: usize = 200;
@@ -106,6 +108,11 @@ pub fn unpack(bytes: &[u8]) -> Option<Job<'_>> {
 
 /// Answers a packed request.
 pub fn answer(bytes: &[u8]) -> Vec<u8> {
+    answer_unless(bytes, &|| false).expect("nobody stops this request")
+}
+
+/// Answers a packed request, or returns `None` if `stopped` answers `true` while a plot is computed.
+pub fn answer_unless(bytes: &[u8], stopped: &dyn Fn() -> bool) -> Option<Vec<u8>> {
     let packed = match unpack(bytes) {
         None => Err(Error::new(
             ErrorKind::Internal,
@@ -113,9 +120,13 @@ pub fn answer(bytes: &[u8]) -> Vec<u8> {
         )),
         Some(Job::Read(text)) => {
             let text = read(text).map_or_else(|e| error_json(&e), |f| f.to_json());
-            return text.into_bytes();
+            return Some(text.into_bytes());
         }
-        Some(Job::Plot(request)) => plot(&request).map(|p| encode_plot(&p)),
+        Some(Job::Plot(request)) => match plot_unless(&request, stopped) {
+            Ok(None) => return None,
+            Ok(Some(plot)) => Ok(encode_plot(&plot)),
+            Err(e) => Err(e),
+        },
         Some(Job::Tile {
             request,
             level,
@@ -126,7 +137,7 @@ pub fn answer(bytes: &[u8]) -> Vec<u8> {
             sign_test(&request, cells).map(|s| encode_sign_test(&s))
         }
     };
-    packed.unwrap_or_else(|e| encode_error(&e))
+    Some(packed.unwrap_or_else(|e| encode_error(&e)))
 }
 
 fn words(values: &[u32]) -> Vec<u8> {
@@ -144,9 +155,11 @@ pub fn encode_plot(p: &Plot) -> Vec<u8> {
         p.uses_library_functions as u32,
         p.excluded_tiles,
         p.affine_evaluations,
+        p.undefined_tiles,
+        p.uncertain_cells,
         0,
     ]);
-    out.reserve(48 + 4 * p.marked.len() + 6 * p.tiles.len());
+    out.reserve(56 + 4 * p.marked.len() + 6 * p.tiles.len());
     for v in [
         p.view.x_min,
         p.view.x_max,
@@ -162,7 +175,12 @@ pub fn encode_plot(p: &Plot) -> Vec<u8> {
         out.extend(row.to_le_bytes());
     }
     for t in &p.tiles {
-        let label = t.level as u16 | (t.positive as u16) << 8;
+        let sign = match t.sign {
+            Sign::Negative => 0,
+            Sign::Positive => 1,
+            Sign::Undefined => 2,
+        };
+        let label = t.level as u16 | sign << 8;
         for v in [t.column, t.row, label] {
             out.extend(v.to_le_bytes());
         }
@@ -172,7 +190,8 @@ pub fn encode_plot(p: &Plot) -> Vec<u8> {
 
 fn encode_tile(t: &TileBounds) -> Vec<u8> {
     let mut out = words(&[LAYOUT, 0]);
-    for v in [t.x.0, t.x.1, t.y.0, t.y.1, t.range.0, t.range.1] {
+    let (low, high) = t.range.unwrap_or((f64::NAN, f64::NAN));
+    for v in [t.x.0, t.x.1, t.y.0, t.y.1, low, high] {
         out.extend(v.to_le_bytes());
     }
     out

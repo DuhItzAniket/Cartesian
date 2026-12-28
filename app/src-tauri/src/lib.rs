@@ -10,9 +10,9 @@ mod files;
 /// system belongs to the installed files and does not change.
 #[cfg(desktop)]
 #[tauri::command]
-fn set_logo(window: tauri::WebviewWindow, ink: bool) -> Result<(), String> {
-    let icon = if ink {
-        tauri::include_image!("icons/window-ink.png")
+fn set_logo(window: tauri::WebviewWindow, light: bool) -> Result<(), String> {
+    let icon = if light {
+        tauri::include_image!("icons/window-light.png")
     } else {
         tauri::include_image!("icons/128x128.png")
     };
@@ -21,8 +21,8 @@ fn set_logo(window: tauri::WebviewWindow, ink: bool) -> Result<(), String> {
 
 #[cfg(not(desktop))]
 #[tauri::command]
-fn set_logo(ink: bool) {
-    let _ = ink;
+fn set_logo(light: bool) {
+    let _ = light;
 }
 
 /// The page may only show itself. The content security policy already forbids it to load anything
@@ -48,6 +48,7 @@ pub fn run() {
             engine::cancel,
             files::save_file,
             files::open_file,
+            files::accept_file,
             files::new_file,
             set_logo
         ])

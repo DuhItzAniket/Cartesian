@@ -75,7 +75,7 @@ test("damaged lines are named and left out, and the rest is used", () => {
     ].join("\r\n"),
   );
   assert.equal(project.title, "A = B");
-  assert.deepEqual(project.equations.map((e) => [e.text, e.colour, e.depth, e.width]), [["y = x^2 = 3", 1, 11, null]]);
+  assert.deepEqual(project.equations.map((e) => [e.text, e.colour, e.depth, e.width]), [["y = x^2 = 3", 1, null, null]]);
   assert.equal(project.range, null);
   assert.deepEqual(parameterOf(project, "a"), { name: "a", value: 1, min: 0, max: 4 });
   assert.ok(notes[0].startsWith("Line 3 was skipped"));
@@ -99,7 +99,7 @@ test("no change of a file stops the reader", () => {
       read++;
       assert.ok(project.equations.length >= 1 && project.equations.length <= MOST_EQUATIONS);
       for (const p of project.parameters) assert.ok(p.min <= p.value && p.value <= p.max && p.min < p.max);
-      for (const e of project.equations) assert.ok(e.colour >= 1 && e.colour <= 6 && e.depth >= 4 && e.depth <= 11);
+      for (const e of project.equations) assert.ok(e.colour >= 1 && e.colour <= 6 && (e.depth === null || (e.depth >= 4 && e.depth <= 12)));
       readProject(writeProject(project, project.range, versions));
     } catch (error) {
       assert.ok(error instanceof FileError, String(error));
@@ -213,4 +213,15 @@ test("a palette survives saving and opening, and damaged ones are explained", ()
   assert.deepEqual([damaged.palette.light, damaged.palette.base, damaged.notes.length], [{ curve2: "#010203" }, "standard", 4]);
   assert.throws(() => readPalette("cartesian-palette 1\n[light]\ncurve1 = url(x)"), FileError);
   assert.throws(() => readPalette("cartesian-palette 2"), /version 2/);
+});
+
+test("extreme files are refused or skipped with a reason", () => {
+  const file = (first: string, more = "") => `${first}\n[equation 1]\nformula = y = a x\n${more}`;
+  assert.throws(() => readProject(file("cartesian-project 0")), /version 0/);
+  assert.throws(() => readProject(file("cartesian-project 2")), /version 2/);
+  // The ends of the range are numbers, but their distance is not.
+  const { project, notes } = readProject(file("cartesian-project 1", "depth = auto\n[parameter a]\nrange = -1e308 to 1e308\n"));
+  assert.match(notes[0], /"range" cannot be/);
+  assert.deepEqual([parameterOf(project, "a").min, project.equations[0].depth], [-10, null]);
+  assert.equal(changeParameter(project, "a", { min: -1e308, max: 1e308 }), project);
 });

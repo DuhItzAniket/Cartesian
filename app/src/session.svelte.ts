@@ -3,15 +3,15 @@ import { settings } from "./appearance/settings.svelte.ts";
 import { PlotError, type Engine, type Formula, type FormulaNode, type PlotRequest, type PlotResult, type Problem, type Reading, type Tile, type TileBounds } from "./engine/types.ts";
 import { addRecent, keep, load, recentFiles, type Recent } from "./files/store.ts";
 import { lineOf } from "./formula/text.ts";
-import { boundsOf } from "./plot/cells.ts";
+import { boundsOf, nearestCell } from "./plot/cells.ts";
 import type { Curve } from "./plot/draw.ts";
 import { cameraOnAll, extent } from "./plot/fit.ts";
-import { LatestPlot } from "./plot/latest.ts";
+import { LatestPlot, type Outcome } from "./plot/latest.ts";
 import { cameraOn, endsOf, firstCamera, sameView, viewOf, type Camera, type Size } from "./plot/view.ts";
 import { readProject, writeProject } from "./project/format.ts";
 import { History } from "./project/history.ts";
 import {
-  addEquation, changeEquation, changeParameter, MOST_EQUATIONS, moveEquation, newEquation, newProject, parameterOf,
+  addEquation, changeEquation, changeParameter, MOST_DEPTH, MOST_EQUATIONS, moveEquation, newEquation, newProject, parameterOf,
   removeEquation, type Equation, type Parameter, type Project,
 } from "./project/project.ts";
 
@@ -27,11 +27,16 @@ export type State =
   /** No result yet for this equation. */
   | { readonly kind: "plotting"; readonly formula: Formula }
   | { readonly kind: "stopped"; readonly formula: Formula }
-  /** The result belongs to the equation; `moved` if the view is already another one. */
-  | { readonly kind: "enclosed"; readonly formula: Formula; readonly result: PlotResult; readonly moved: boolean };
+  /**
+   * The result belongs to the equation and its values. `moved` if the view is already another one,
+   * `rough` if a plot of another depth, method or tiling is on its way.
+   */
+  | { readonly kind: "enclosed"; readonly formula: Formula; readonly result: PlotResult; readonly moved: boolean; readonly rough: boolean };
 
 interface Answer {
   readonly request: PlotRequest;
+  /** Not only a first quick picture. */
+  readonly final: boolean;
   readonly result: PlotResult | null;
   readonly error: PlotError | null;
 }
@@ -44,13 +49,16 @@ export interface Notice {
   readonly wrong?: boolean;
 }
 
-/** Answers faster than this are shown without a word about waiting; the page would flicker otherwise. */
+/** A picture may lag behind the values by this many milliseconds before it is dotted; the page would flicker otherwise. */
 const NOTICEABLE = 100;
+/** After a movement the page waits this long before it speaks about the view again. */
+const REST = 180;
 /** Pause in typing after which an error is shown. */
 const TYPING_PAUSE = 700;
 
-/** Equation, values, method and depth: two requests with the same content differ in the view only. */
-const contentOf = (r: PlotRequest) => JSON.stringify([r.equation, r.parameters, r.method, r.depth]);
+/** Equation and values. A result is true for its view whatever depth and method it was computed with. */
+const contentOf = (r: PlotRequest) => JSON.stringify([r.equation, r.parameters]);
+const keyOf = (r: PlotRequest) => JSON.stringify([r.equation, r.parameters, r.method, r.depth, r.tiles, r.view]);
 
 export class Session {
   readonly engine: Engine;
@@ -69,7 +77,8 @@ export class Session {
   tool = $state<Tool>("select");
   size = $state.raw<Size | null>(null);
   tile = $state.raw<{ id: number; content: string; tile: Tile; bounds: TileBounds } | null>(null);
-  trace = $state.raw<{ id: number; tile: Tile } | null>(null);
+  /** The curve and the point of the plane next to which a cell is shown. */
+  trace = $state.raw<{ id: number; x: number; y: number } | null>(null);
   notice = $state.raw<Notice | null>(null);
   dialog = $state<"export" | "settings" | "help" | "commands" | "details" | null>(null);
   /** False if the explanation of the tiles has no free corner; the status line shows it then. */
@@ -83,13 +92,22 @@ export class Session {
 
   #readings = $state.raw<ReadonlyMap<string, Reading>>(new Map());
   #answers = $state.raw<ReadonlyMap<number, Answer>>(new Map());
+  /** Equations whose shown curve belongs to a former equation or value, for longer than NOTICEABLE. */
+  #outdated = $state.raw<ReadonlySet<number>>(new Set());
+  /** Equations that have been without a final answer for longer than NOTICEABLE. */
   #late = $state.raw<ReadonlySet<number>>(new Set());
-  #stopped = $state.raw<ReadonlyMap<number, string>>(new Map());
+  /** The view or a value is changing. Nothing is stated about "this view" meanwhile. */
+  restless = $state<"view" | "value" | null>(null);
+  #fitting = $state.raw<AbortController | null>(null);
+  #stopped = $state.raw<ReadonlySet<number>>(new Set());
   /** Text of every equation when it could be read last. */
   readonly #readable = new Map<number, string>();
   readonly #plots = new Map<number, LatestPlot>();
-  readonly #asked = new Map<number, string>();
-  readonly #timers = new Map<number, ReturnType<typeof setTimeout>>();
+  readonly #wanted = new Map<number, PlotRequest>();
+  /** When a content stopped being wanted, by equation and content. */
+  readonly #left = new Map<number, Map<string, number>>();
+  readonly #timers = new Map<string, ReturnType<typeof setTimeout>>();
+  #restTimer: ReturnType<typeof setTimeout> | undefined;
   #typingTimer: ReturnType<typeof setTimeout> | undefined;
   #noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -268,6 +286,7 @@ export class Session {
   /** The plot got a size. The first one decides about the first view, which is no change of the user. */
   resize(size: Size): void {
     this.size = size;
+    this.#pixelRatio = devicePixelRatio;
     const { camera, range } = this.project;
     if (camera && !range) return;
     this.#history.amend({ ...this.project, camera: range ? cameraOn(range, size) : firstCamera(size), range: null });
@@ -275,6 +294,7 @@ export class Session {
   }
 
   look(camera: Camera, group: string | null = "view"): void {
+    this.#fitting?.abort();
     this.change({ ...this.project, camera, range: null }, group);
   }
 
@@ -287,12 +307,26 @@ export class Session {
     if (!this.size) return;
     const requests = this.project.equations.flatMap((e) => (e.shown ? (this.#requestOf(e) ?? []) : []));
     if (requests.length === 0) return this.reset();
+    this.#fitting?.abort();
+    const search = new AbortController();
+    this.#fitting = search;
+    const { equations, parameters } = this.project;
     try {
-      const extents = await Promise.all(requests.map((r) => extent(this.engine, r)));
-      this.look(cameraOnAll(extents, this.size), null);
+      const extents = await Promise.all(requests.map((r) => extent(this.engine, r, search.signal)));
+      // The answer belongs to these curves only. A change of the view has ended the search.
+      const same = this.project.equations === equations && this.project.parameters === parameters && !this.start;
+      if (same && !search.signal.aborted) this.look(cameraOnAll(extents, this.size), null);
     } catch (error) {
-      this.say({ text: messageOf(error), wrong: true });
+      if (!search.signal.aborted) this.say({ text: messageOf(error), wrong: true });
+      search.abort();
+    } finally {
+      if (this.#fitting === search) this.#fitting = null;
     }
+  }
+
+  /** The view on the whole curves is being looked for. */
+  get searching(): boolean {
+    return this.#fitting !== null;
   }
 
   // Reading and plotting -----------------------------------------------------------------------------
@@ -335,80 +369,139 @@ export class Session {
     const reading = this.#readings.get(e.text);
     if (!reading?.ok || !this.view) return null;
     const parameters = Object.fromEntries(reading.parameters.map((n) => [n, parameterOf(this.project, n).value]));
-    const { method, depth } = e;
-    return { equation: e.text, parameters, view: this.view, depth, method, tiles: this.project.tilesOf === e.id };
+    return { equation: e.text, parameters, view: this.view, depth: this.depthOf(e), method: e.method, tiles: this.project.tilesOf === e.id };
   }
 
+  /** The chosen depth, or the one at which a cell is not wider than about a pixel. */
+  depthOf(e: Equation): number {
+    if (e.depth !== null || !this.size) return e.depth ?? 11;
+    const ratio = Math.min(this.#pixelRatio, 2);
+    const pixels = Math.max(this.size.width, this.size.height) * ratio;
+    // On coarse screens the steps of the cells are seen, so they are half as wide there.
+    return Math.min(MOST_DEPTH, Math.max(9, Math.ceil(Math.log2(pixels / 1.1)) + Number(ratio < 1.5)));
+  }
+  #pixelRatio = $state(globalThis.devicePixelRatio ?? 1);
+
   #plot(e: Equation): void {
+    const { id } = e;
     const request = e.shown ? this.#requestOf(e) : null;
-    const plots = this.#plots.get(e.id) ?? new LatestPlot(this.engine, (o) => this.#receive(e.id, o));
-    this.#plots.set(e.id, plots);
-    if (request) this.#readable.set(e.id, e.text);
-    const key = request ? JSON.stringify([contentOf(request), request.view, request.tiles]) : "";
-    if (key === this.#asked.get(e.id)) return;
-    this.#asked.set(e.id, key);
-    if (this.#stopped.has(e.id)) {
-      const stopped = new Map(this.#stopped);
-      stopped.delete(e.id);
-      this.#stopped = stopped;
+    const plots = this.#plots.get(id) ?? new LatestPlot(this.engine, (o) => this.#receive(id, o));
+    this.#plots.set(id, plots);
+    if (request) this.#readable.set(id, e.text);
+    const key = request ? keyOf(request) : "";
+    const before = this.#wanted.get(id);
+    if (key === (before ? keyOf(before) : "")) return;
+    if (request) this.#wanted.set(id, request);
+    else this.#wanted.delete(id);
+    if (this.#stopped.has(id)) this.#stopped = without(this.#stopped, id);
+    if (before && (!request || contentOf(before) !== contentOf(request))) {
+      const left = this.#left.get(id) ?? new Map<string, number>();
+      // Old entries belong to answers that have long been replaced.
+      this.#left.set(id, new Map([...left, [contentOf(before), performance.now()] as const].slice(-100)));
     }
-    this.#setLate(e.id, false);
-    clearTimeout(this.#timers.get(e.id));
+    if (before && request && before.equation === request.equation) {
+      if (contentOf(before) !== contentOf(request)) this.#stir("value");
+      else if (!sameView(before.view, request.view)) this.#stir("view");
+    }
+    this.#judge(id);
     if (!request) {
       plots.cancel();
       return;
     }
-    const answered = this.#answers.get(e.id)?.request;
-    const enough =
-      answered && contentOf(answered) === contentOf(request) && sameView(answered.view, request.view) && (answered.tiles || !request.tiles);
-    if (enough) {
-      plots.cancel();
-      return;
-    }
-    this.#timers.set(e.id, setTimeout(() => this.#setLate(e.id, true), NOTICEABLE));
-    plots.request(request);
+    if (this.#isFinal(id)) plots.cancel();
+    else plots.request(request, e.depth === null);
   }
 
-  #receive(id: number, outcome: { request: PlotRequest } & ({ result: PlotResult } | { error: unknown })): void {
-    const { request } = outcome;
+  /** The answer that is there is the one that is wanted. */
+  #isFinal(id: number): boolean {
+    const [answer, wanted] = [this.#answers.get(id), this.#wanted.get(id)];
+    if (!answer?.final || !wanted) return false;
+    return keyOf(answer.request) === keyOf(wanted) || keyOf(answer.request) === keyOf({ ...wanted, tiles: true });
+  }
+
+  #receive(id: number, outcome: Outcome): void {
+    const { request, final } = outcome;
     const result = "result" in outcome ? outcome.result : null;
     const error = "error" in outcome ? asPlotError(outcome.error) : null;
     if (result) this.engineVersion = result.engineVersion;
-    this.#answers = new Map([...this.#answers, [id, { request, result, error }]]);
-    if (JSON.stringify([contentOf(request), request.view, request.tiles]) === this.#asked.get(id)) {
-      clearTimeout(this.#timers.get(id));
-      this.#setLate(id, false);
-    }
+    this.#answers = new Map([...this.#answers, [id, { request, final, result, error }]]);
+    this.#judge(id);
   }
 
-  #setLate(id: number, late: boolean): void {
-    if (this.#late.has(id) === late) return;
-    const next = new Set(this.#late);
-    if (late) next.add(id);
-    else next.delete(id);
-    this.#late = next;
+  /** Decides how long the page has been waiting, and whether the shown curve is a former one. */
+  #judge(id: number): void {
+    const [answer, wanted] = [this.#answers.get(id), this.#wanted.get(id)];
+    const waits = wanted !== undefined && !this.#isFinal(id);
+    if (!waits) {
+      this.#clear(`late ${id}`);
+      this.#late = without(this.#late, id);
+    } else if (!this.#late.has(id) && !this.#timers.has(`late ${id}`)) {
+      this.#later(`late ${id}`, NOTICEABLE, () => (this.#late = new Set([...this.#late, id])));
+    }
+    const former = answer && wanted && contentOf(answer.request) !== contentOf(wanted);
+    this.#clear(`old ${id}`);
+    if (!former) this.#outdated = without(this.#outdated, id);
+    else if (!this.#outdated.has(id)) {
+      // Counted from the moment at which the shown values were left, not from the last movement.
+      const age = performance.now() - (this.#left.get(id)?.get(contentOf(answer.request)) ?? 0);
+      const mark = () => (this.#outdated = new Set([...this.#outdated, id]));
+      if (age >= NOTICEABLE) mark();
+      else this.#later(`old ${id}`, NOTICEABLE - age, mark);
+    }
+    this.#rest();
+  }
+
+  #stir(what: "view" | "value"): void {
+    if (this.restless !== "value") this.restless = what;
+    this.#rest();
+  }
+
+  /** Ends the restless time when every equation has had its answer for a moment. */
+  #rest(): void {
+    clearTimeout(this.#restTimer);
+    if (this.restless === null) return;
+    this.#restTimer = setTimeout(() => {
+      const waits = [...this.#wanted].some(([id, wanted]) => {
+        const answer = this.#answers.get(id);
+        return !this.#stopped.has(id) && !(answer && contentOf(answer.request) === contentOf(wanted) && sameView(answer.request.view, wanted.view));
+      });
+      if (!waits) this.restless = null;
+    }, REST);
+  }
+
+  #later(name: string, milliseconds: number, action: () => void): void {
+    this.#timers.set(name, setTimeout(() => {
+      this.#timers.delete(name);
+      action();
+    }, milliseconds));
+  }
+
+  #clear(name: string): void {
+    clearTimeout(this.#timers.get(name));
+    this.#timers.delete(name);
   }
 
   #forget(id: number): void {
     this.#plots.get(id)?.cancel();
-    this.#plots.delete(id);
-    this.#asked.delete(id);
-    clearTimeout(this.#timers.get(id));
-    this.#setLate(id, false);
-    const answers = new Map(this.#answers);
-    answers.delete(id);
-    this.#answers = answers;
+    for (const map of [this.#plots, this.#wanted, this.#left]) map.delete(id);
+    for (const name of ["late", "old"]) this.#clear(`${name} ${id}`);
+    this.#late = without(this.#late, id);
+    this.#outdated = without(this.#outdated, id);
+    this.#answers = without(this.#answers, id);
+    this.#rest();
   }
 
   /** Ends the running plots. They start again with the next change or with `resume`. */
   stop(): void {
-    const stopped = new Map(this.#stopped);
+    this.#fitting?.abort();
+    const stopped = new Set(this.#stopped);
     for (const id of this.#late) {
       this.#plots.get(id)?.cancel();
-      stopped.set(id, "");
+      stopped.add(id);
     }
     this.#stopped = stopped;
     this.#late = new Set();
+    this.#rest();
   }
 
   get known(): unknown {
@@ -416,10 +509,8 @@ export class Session {
   }
 
   resume(id: number): void {
-    this.#asked.delete(id);
-    const stopped = new Map(this.#stopped);
-    stopped.delete(id);
-    this.#stopped = stopped;
+    this.#wanted.delete(id);
+    this.#stopped = without(this.#stopped, id);
     this.follow();
   }
 
@@ -430,34 +521,43 @@ export class Session {
     if (!reading.ok) return { kind: "problem", problem: reading };
     const formula = reading;
     if (!e.shown) return { kind: "hidden", formula };
-    if (this.#stopped.has(e.id)) return { kind: "stopped", formula };
     const answer = this.#answers.get(e.id);
     const wanted = this.#requestOf(e);
-    if (!answer || !wanted || contentOf(answer.request) !== contentOf(wanted)) return { kind: "plotting", formula };
+    const former = !answer || !wanted || contentOf(answer.request) !== contentOf(wanted);
+    const moved = former || !sameView(answer.request.view, wanted.view);
+    // A quick picture of this view stays true, also if the deeper plot was stopped.
+    if (this.#stopped.has(e.id) && moved) return { kind: "stopped", formula };
+    if (former) return { kind: "plotting", formula };
     if (answer.error) return { kind: "refused", formula, message: answer.error.message };
-    const moved = !sameView(answer.request.view, wanted.view);
-    return { kind: "enclosed", formula, result: answer.result!, moved };
+    const { request } = answer;
+    const rough = !answer.final || request.depth !== wanted.depth || request.method !== wanted.method || (wanted.tiles === true && !request.tiles);
+    return { kind: "enclosed", formula, result: answer.result!, moved, rough };
   }
 
   readonly states = $derived<ReadonlyMap<number, State>>(new Map(this.lines.map((e) => [e.id, this.state(e)])));
   /** An answer is taking so long that the page must say so. */
-  readonly busy = $derived(this.#late.size > 0);
+  readonly busy = $derived(this.#late.size > 0 || this.#fitting !== null);
   /** Every equation has its answer for the present view. For the tests and for descriptions. */
   readonly settled = $derived(
     this.lines.every((e) => {
       const state = this.states.get(e.id)!;
-      return state.kind !== "reading" && state.kind !== "plotting" && !(state.kind === "enclosed" && state.moved);
+      const waits = state.kind === "enclosed" && (state.moved || state.rough) && !this.#stopped.has(e.id);
+      return state.kind !== "reading" && state.kind !== "plotting" && !waits;
     }),
   );
   isLate = (id: number) => this.#late.has(id);
+  /** The plot of an equation in the wanted depth was stopped; a quick picture may be there. */
+  isStopped = (id: number) => this.#stopped.has(id);
+  /** Nothing is there for an equation, and its first plot takes time. */
+  readonly waiting = $derived(this.project.equations.some((e) => this.states.get(e.id)?.kind === "plotting" && this.isLate(e.id)));
 
-  /** The curves in the picture. A former result is dotted as soon as it is clear that a new one takes time. */
+  /** The curves in the picture. A former result is dotted as soon as it lags behind by a noticeable time. */
   readonly curves = $derived.by<readonly Curve[]>(() =>
     this.project.equations.flatMap((e, i): Curve[] => {
       const state = this.states.get(e.id);
       const result = this.#answers.get(e.id)?.result;
       if (!result || !state || !e.shown || state.kind === "empty") return [];
-      const old = state.kind === "problem" || state.kind === "refused" || state.kind === "stopped" || (state.kind === "plotting" && this.isLate(e.id));
+      const old = state.kind === "problem" || state.kind === "refused" || state.kind === "stopped" || (state.kind === "plotting" && this.#outdated.has(e.id));
       return [{ number: i + 1, colour: e.colour, width: this.widthOf(e), result, stale: old }];
     }),
   );
@@ -513,23 +613,42 @@ export class Session {
   /** The chosen tile, as long as it belongs to the picture. */
   readonly shownTile = $derived.by(() => {
     const [chosen, shown] = [this.tile, this.tiles];
-    if (!chosen || !shown || chosen.id !== shown.id) return null;
+    if (!chosen || !shown || chosen.id !== shown.id || this.states.get(shown.id)?.kind !== "enclosed") return null;
     const { settings: request } = shown.result;
     return JSON.stringify([contentOf(request), request.view]) === chosen.content ? { ...chosen, number: shown.number } : null;
   });
 
+  /**
+   * The undecided cell next to the traced point, always one of the result that is shown: after a change of the
+   * view or a value the cell is looked for again, and there is none if the point has left the view.
+   */
   readonly traced = $derived.by(() => {
     const at = this.trace;
     const state = at && this.states.get(at.id);
-    if (!at || state?.kind !== "enclosed" || at.tile.level !== state.result.settings.depth) return null;
-    return { id: at.id, number: this.numberOf(at.id), bounds: boundsOf(state.result.settings.view, at.tile), result: state.result, tile: at.tile };
+    if (!at || state?.kind !== "enclosed" || !this.view) return null;
+    const { xMin, xMax, yMin, yMax } = this.view;
+    if (at.x < xMin || at.x > xMax || at.y < yMin || at.y > yMax) return null;
+    const tile = nearestCell(state.result, at.x, at.y);
+    if (!tile) return null;
+    return { id: at.id, number: this.numberOf(at.id), bounds: boundsOf(state.result.settings.view, tile), result: state.result, tile };
   });
+
+  /** Moves the trace to a cell of the traced curve. */
+  traceCell(id: number, result: PlotResult, tile: Tile): void {
+    const { xMin, xMax, yMin, yMax } = boundsOf(result.settings.view, tile);
+    this.trace = { id, x: (xMin + xMax) / 2, y: (yMin + yMax) / 2 };
+  }
 
   // Files --------------------------------------------------------------------------------------------
 
   readonly #versions = () => ({ application: __APP_VERSION__, engine: this.engineVersion });
   text = () => writeProject(this.project, this.view, this.#versions());
-  readonly unsaved = $derived(this.project !== this.#saved && this.project.equations.length > 0);
+  /** The view does not count: looking around is no work that could be lost. */
+  readonly unsaved = $derived.by(() => {
+    const [now, saved] = [this.project, this.#saved];
+    if (now.equations.length === 0 || now === saved) return false;
+    return !saved || (["title", "equations", "parameters", "grid", "tilesOf"] as const).some((k) => now[k] !== saved[k]);
+  });
 
   /** Keeps a copy on the device, so that the next start continues here. */
   autosave(): void {
@@ -539,13 +658,18 @@ export class Session {
 
   async save(again = true): Promise<void> {
     try {
+      // What is written is the project of this moment, also if it is changed while the dialog is open.
+      const { project } = this;
       const text = this.text();
-      const name = await files.save(this.project.title, "cartesian", text, again && this.fileName !== null);
+      const name = await files.save(project.title, "cartesian", text, again && this.fileName !== null);
       if (name === null) return;
-      this.#file(name || this.fileName || this.project.title);
-      addRecent(this.fileName!, text);
+      const shown = name || this.fileName || project.title;
+      // Another project may have taken its place meanwhile. It must not be saved into this file.
+      if (this.project.document === project.document) this.#file(shown, project);
+      else files.forget();
+      addRecent(shown, text);
       this.recent = recentFiles();
-      this.say({ text: files.keepsFile ? `Saved as ${this.fileName}.` : `${this.fileName} was handed to the browser as a download.` });
+      this.say({ text: files.keepsFile ? `Saved as ${shown}.` : `${shown} was handed to the browser as a download.` });
     } catch (error) {
       this.say({ text: messageOf(error), wrong: true });
     }
@@ -554,16 +678,17 @@ export class Session {
   async open(): Promise<void> {
     try {
       const file = await files.open("cartesian");
-      if (file) this.load(file.name, file.text);
+      // A file that was refused must not become the one into which the next saving goes.
+      if (file && this.load(file.name, file.text)) await files.accept();
     } catch (error) {
       this.say({ text: messageOf(error), wrong: true });
     }
   }
 
-  #file(name: string): void {
+  #file(name: string, project = this.project): void {
     this.fileName = name;
-    this.#fileOf = this.project.document;
-    this.#saved = this.project;
+    this.#fileOf = project.document;
+    this.#saved = project;
   }
 
   #unfile(): void {
@@ -573,19 +698,18 @@ export class Session {
   }
 
   openRecent(file: Recent): void {
-    this.load(file.name, file.text);
     // The copy on the device is not the file.
-    this.#unfile();
+    if (this.load(file.name, file.text)) this.#unfile();
   }
 
-  /** Shows a project from a file. Throws nothing: what is wrong is said. */
-  load(name: string, text: string): void {
+  /** Shows a project from a file. Returns `false` if it was refused; then nothing changes, and the reason is said. */
+  load(name: string, text: string): boolean {
     let read: ReturnType<typeof readProject>;
     try {
       read = readProject(text);
     } catch (error) {
       this.say({ text: `${name || "The file"} was not opened. ${messageOf(error)}`, wrong: true });
-      return;
+      return false;
     }
     const { project, notes, versions } = read;
     this.#show(project);
@@ -595,16 +719,20 @@ export class Session {
     const other = versions.engine && this.engineVersion !== "unknown" && versions.engine !== this.engineVersion;
     if (notes.length > 0) this.say({ text: "The file was opened, but parts of it were skipped.", lines: notes, wrong: true });
     else if (other) this.say({ text: `The file was made with engine ${versions.engine}. The plots shown now are computed with engine ${this.engineVersion}.` });
+    return true;
   }
 
   /** Shows a new project that belongs to no file, such as an example. */
   begin(project: Project): void {
     this.#show(project);
     this.#unfile();
+    // Nothing is lost if it is left again without a change.
+    this.#saved = this.project;
   }
 
   /** Replaces the project. Undo leads back to the former one. */
   #show(project: Project): void {
+    this.#fitting?.abort();
     const size = this.size;
     const camera = size && (project.range ? cameraOn(project.range, size) : firstCamera(size));
     this.draft = null;
@@ -641,6 +769,14 @@ export class Session {
     const reading = this.#readings.get(e.text);
     return reading?.ok ? lineOf(reading.tree) : e.text;
   }
+}
+
+/** A copy without one entry, or the same map or set if it is not in it. */
+function without<T extends ReadonlySet<number> | ReadonlyMap<number, unknown>>(all: T, id: number): T {
+  if (!all.has(id)) return all;
+  const copy = new (all.constructor as new (from: T) => Set<number>)(all);
+  copy.delete(id);
+  return copy as unknown as T;
 }
 
 async function copy(text: string): Promise<boolean> {

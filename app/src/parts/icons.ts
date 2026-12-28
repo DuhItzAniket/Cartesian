@@ -12,7 +12,6 @@ export const icons = {
   redo: '<path d="M16 5l4 4-4 4M20 9H9.5a5 5 0 000 10H15"/>',
   search: '<path d="M10.5 4.5a6 6 0 100 12 6 6 0 000-12zM15 15l5 5"/>',
   settings: '<path d="M4 8h8M17 8h3M4 16h3M12 16h8M12 5.5h5v5h-5zM7 13.5h5v5H7z"/>',
-  parameter: '<path d="M4 12h6M14 12h6M4 9.5v5M20 9.5v5"/><path d="M10 10h4v4h-4z" fill="currentColor" stroke="none"/>',
   erase: '<path d="M9 6h11v12H9l-5-6zM12 9.5l5 5M17 9.5l-5 5"/>',
   add: '<path d="M12 5v14M5 12h14"/>',
   remove: '<path d="M5 12h14"/>',

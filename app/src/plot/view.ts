@@ -49,7 +49,7 @@ export function sameView(a: View, b: View): boolean {
 /** Both ends of a range with as many digits as its width needs. */
 export function endsOf(lo: number, hi: number): [string, string] {
   const decimals = Math.min(20, Math.max(0, 2 - Math.floor(Math.log10(hi - lo))));
-  const text = (v: number) => String(Number(v.toFixed(decimals)) + 0).replace("-", "\u2212");
+  const text = (v: number) => String(Number(v.toFixed(decimals)) + 0).replaceAll("-", "\u2212");
   return [text(lo), text(hi)];
 }
 
@@ -95,7 +95,7 @@ export function label(value: number, step: number): string {
   if (Math.abs(value) < step / 2) return "0";
   if (Math.abs(value) >= 1e6 || step < 1e-5) {
     const digits = Math.max(0, Math.floor(Math.log10(Math.abs(value))) - Math.floor(Math.log10(step)));
-    return value.toExponential(Math.min(digits, 15)).replace("-", "\u2212").replace("e+", "e");
+    return value.toExponential(Math.min(digits, 15)).replaceAll("-", "\u2212").replace("e+", "e");
   }
   const decimals = Math.max(0, -Math.floor(Math.log10(step) + 1e-9));
   return value.toFixed(decimals).replace("-", "\u2212");

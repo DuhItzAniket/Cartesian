@@ -148,9 +148,9 @@
   </div>
   <div class="block">
     <span class="name">Logo</span>
-    <Segments label="Logo" options={logos.map((l) => [l, { green: "Green", ink: "Ink black", system: "As the system" }[l]] as const)} value={choices.logo} onchange={(logo) => settings.change({ logo })} />
+    <Segments label="Logo" options={logos.map((l) => [l, { ink: "Ink black", light: "Light" }[l]] as const)} value={choices.logo} onchange={(logo) => settings.change({ logo })} />
     <p class="s m">
-      Changes the logo in the application{#if files.keepsFile}{" "}and, on computers, the picture of the window while it runs. The icon in the menus of the system stays green{/if}.
+      Changes the logo in the application{#if files.keepsFile}{" "}and, on computers, the picture of the window while it runs. The icon in the menus of the system stays ink black{/if}.
     </p>
   </div>
 </div>

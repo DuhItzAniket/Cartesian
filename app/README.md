@@ -4,7 +4,7 @@ The Graph view: up to six equations in x and y, typed as people write them and d
 
 Version `0.8.0-trial.1` is a test version. The plan is in [docs/APPLICATION_PLAN.md](../docs/APPLICATION_PLAN.md); the Graph view is its phase 3. Finding formulas, import of data, pages with explanations, checked simplification and a server do not exist yet and are not shown.
 
-**What was tested so far:** the web version in Chromium, and the Linux packages under a virtual display, on Ubuntu 24.04, x86-64. The builds for Windows, macOS, Android and iOS are described in [`.github/workflows/app.yml`](../.github/workflows/app.yml); no result of them is recorded yet. Nothing was tested on a phone.
+**What was tested so far:** this version as web version in Chromium and as a Linux package under a virtual display, on Ubuntu 24.04, x86-64. The first trial, with a plain page in place of the Graph view, was installed on a laptop with Windows 11 and a phone with Android 15 on 28 December 2026 ([research log, entry 044](../docs/RESEARCH_LOG.md)). The Graph view has not been on a phone yet. The builds for all systems are described in [`.github/workflows/app.yml`](../.github/workflows/app.yml).
 
 ## Get a finished build
 
@@ -68,12 +68,14 @@ A phone in the same network opens `http://ADDRESS-OF-THE-COMPUTER:8000`. The pag
 ## What it does
 
 - **Formulas.** Type `y = 2x sin 3x`, `x^2 + y^2 = 4`, `y = x²/2` or LaTeX such as `y = \frac{x}{2}`. "Read as" shows how the formula was understood, with every multiplication. If a formula can mean two things, a note says which one was taken. If it cannot be read, the place is marked, the reason is given, and up to two complete equations are offered. The rules are in [METHODS, section 1.1](../docs/METHODS.md#11-reading-formulas-as-people-write-them).
-- **Letters** other than x and y become sliders. The button beside the value changes the range.
+- **Letters** other than x and y become sliders. A press on the letter opens the range.
 - **Six equations** with number and colour. The menu of an equation hides, duplicates, moves and deletes it, or copies it as LaTeX.
-- **Tiles.** The tinted tiles contain no point of one chosen equation. + and − give the sign of left minus right side. A click on a tile shows its bounds and the range of the function on it.
+- **Tiles.** The tinted tiles contain no point of one chosen equation. + and − give the sign of left minus right side. A click on a tile shows its bounds and the range of the function on it. Hatched tiles are those on which the formula has no value, such as the left half of `y = ln x`.
+- **Poles.** Undecided cells in which the formula may have no value, for example at the poles of `y = tan x`, are drawn as thin lines, and their number is stated.
 - **Tools.** Select, move, zoom to a rectangle, trace a curve; zoom in and out, show the whole curve. The wheel, two fingers and the arrow keys work as well.
+- **Depth.** By itself the plotter goes as deep as the screen has pixels; a slow equation gets a quick coarse picture first. A fixed depth from 4 to 12 can be chosen.
 - **Undo** for every change, also of the view and after deleting.
-- **Settings.** Light, dark or as the system; palettes for high contrast, colour blindness and grey print; own colours with a check of their contrast; size of the text, density, width of the curves, logo.
+- **Settings.** Light, dark or as the system; palettes for high contrast, colour blindness and grey print; own colours with a check of their contrast; size of the text, density, width of the curves, logo in ink black or light.
 - **Files.** Projects as text ([format](../docs/PROJECT_FORMAT.md)), figures as SVG and PNG with a width in millimetres, undecided cells as CSV, equations as LaTeX. The browser saves by download, the application through the dialog of the system.
 - **Keyboard.** Ctrl K (on Apple systems ⌘ K) lists all commands, F1 opens the help.
 
@@ -83,7 +85,7 @@ The page keeps settings, the present project and copies of the last eight projec
 
 1. Replace the equation of the first page by your own.
 2. Open the example "Two curves, two sliders", move the sliders, click a tile, trace the curve.
-3. Open Settings, "Device check", and start the check. It compares 32 plots with the stored ones and measures `sin(x*y) = 0` at depth 8. Please note the text for the report, together with the model of the device. The limit in the plan is about 100 ms on the phone.
+3. Open Settings, "Device check", and start the check. It compares 34 plots with the stored ones and measures `sin(x*y) = 0` at depth 8. Please note the text for the report, together with the model of the device. The limit in the plan is about 100 ms on the phone.
 4. On the phone: rotate it, type with the formula keys and with the letters ("abc"), switch between light and dark.
 5. Save a project and open it again; export a figure.
 
@@ -114,14 +116,16 @@ The results are in `target/release/bundle`. While building for Windows and Linux
 cargo test --locked                  # limits, packing, stored plots with native code
 npm run check                        # types and accessibility rules
 npm run build:web && npm test        # both engine implementations, drawing, native code against WebAssembly
-npm run test:browser                 # in Chromium: npx playwright install chromium, or CHROMIUM_PATH=…
+npm run test:browser                 # in Chromium, also the page of the application with stand-ins for its commands: npx playwright install chromium, or CHROMIUM_PATH=…
 npm run test:browser -- FOLDER keyboard   # with pictures, only tests with "keyboard" in the name
 cargo run --release -p cartesian-bridge --bin check-plots   # stored plots on this system, with times
 ```
 
 The browser tests run every flow at 1440 × 900, 1024 × 768, 390 × 844 and 360 × 640 in light and dark, with the rules of [axe](https://github.com/dequelabs/axe-core) for accessibility, with text at 200 %, and once with the keyboard alone. One rule is relaxed for one element: the name of a printed formula is the formula in words, not its letters.
 
-`testdata/plots.txt` holds 32 plots with the number of cells and a fingerprint of all cells. Native code and WebAssembly must reproduce them on every system. 16 of them use only operations that IEEE 754 fixes. The others use sin, cos, exp, ln or general powers from the library of the system, so equality there is an observation. It is not a proof that the libraries agree: moving the results of these functions by one unit in the last place changed none of the 32 plots.
+`testdata/plots.txt` holds 34 plots with the number of cells and a fingerprint of all cells. Native code and WebAssembly must reproduce them on every system. 17 of them use only operations that IEEE 754 fixes. The others use sin, cos, exp, ln or general powers from the library of the system, so equality there is an observation. It is not a proof that the libraries agree: moving the results of these functions by one unit in the last place changed none of the 32 plots that the set had then.
+
+One browser test drags the plot with the processor slowed down four times and prints how many pictures came late. The number depends on the machine; the test fails only if more than a third is late.
 
 ## How it is built
 
@@ -136,15 +140,17 @@ The browser tests run every flow at 1440 × 900, 1024 × 768, 390 × 844 and 360
 | `src/plot/` | view, drawing on the screen, places of numbers and signs, figures as SVG |
 | `src/appearance/` | palettes, contrast, settings. All colours are in `palettes.ts` |
 | `src/parts/` | the parts of the page; `icons.ts` holds the drawn signs |
-| `icon/` | logo as SVG, `mark-*.svg` for one colour, `desktop/` with hand-drawn small sizes; `npm run icons` makes the files in `src-tauri/icons`. `window-ink.png` there is `icon-ink.svg` at 128 pixels |
+| `icon/` | the logo in all forms. `scripts/logo.mjs` is its only source: `npm run logo` draws everything again, with a drawing of its own for every small size. `npm run icons`, which needs no browser, makes the files of the systems from it |
 
 - **Results.** Every result carries the kind of evidence (Enclosed, Measured or Preview), method, settings, version of the engine, place and time. Plots are "Enclosed". The sign test of the first page is a "Preview" and is labelled "Sign test only". No JavaScript computes a curve.
+- **Domain.** The engine excludes a tile if the formula is defined at no point of it; this is a sound statement and part of "Enclosed". It also says for every undecided cell whether the formula is certainly defined on all of it ([METHODS, section 4](../docs/METHODS.md)).
 - **The drawing hides no marked cell.** Every pixel that a marked cell touches gets the full colour of a curve that marks it, whatever the width of the lines. Where several curves mark the same pixels, their colours alternate in stripes. Axes, numbers, tiles and the lines of the trace lie below the curves; the numbers of the curves and the boxes with explanations are put where no curve is. Three exceptions can lie over a curve: the buttons over the plot on phones, a box that the user opened if the whole plot is full of curves, and short messages. Tests compare the pixels with the cells, in Node.js for six curves and in the browser for four.
-- **Former results.** While a plot takes longer than a tenth of a second, or if an equation can no longer be read, its former curve is dotted in grey, loses the word "Enclosed" and its numbers, and a line says what it is. If only the view has changed, the former picture stays, the text says so, and parts that are not computed are grey.
-- **Limits.** 1,000 characters, 100 nested levels, depth 11. They do not make every plot fast: the slowest equation found so far, with 99 general powers, took about 50 seconds at depth 11 on a computer. Ordinary equations take milliseconds.
-- **Several plots at once.** Up to three, one less than the device has processors. Formulas are read beside them and never wait. "Stop" ends all running plots. The web version ends the worker; the application drops the answer, but the plot runs to its end and takes one of the three places.
-- **Files.** The page of the application has no access to files. It hands content and a proposed name to `save_file` and gets text from `open_file`; the user chooses the place in the dialog of the system. Only the project that was chosen last is written again without a dialog. The dialogs come from `tauri-plugin-dialog`; its commands and those of `tauri-plugin-fs` are not open to the page and are removed from the build.
-- **Closed to the network.** The content security policy allows only parts of the application itself, the window cannot leave its page, and the page may call only the six commands of `build.rs`. There is no update check and no telemetry. On Android the network permission is removed.
+- **While something moves.** As soon as the view or a value changes, the page says so and states nothing about "this view" until the picture belongs to it and has been at rest for a moment. The finished picture follows the finger at once and is replaced when a new result is there; parts without a result are grey. If a slider moves, the curve may lag behind by a tenth of a second. A curve that is older, or whose equation can no longer be read, is dotted in grey and loses the word "Enclosed", its number and its tiles, and a line says what it is. At most one picture is drawn per refresh of the screen, and on a device that cannot keep up the moving picture has one pixel per unit.
+- **Slow plots.** A plot that takes longer than about 60 ms starts with a quick picture of depth 8. This picture always runs to its end, so the page follows a movement also with slow equations; the deep plot begins at rest and is given up if something changes.
+- **Limits.** 1,000 characters, 100 nested levels, depth 12. They do not make every plot fast: the slowest equation found so far, with 99 general powers, took about 50 seconds at depth 11 on a computer. Ordinary equations take milliseconds. A depth chosen by the application ends earlier where most of the view stays undecided. A table of cells has at most a million lines.
+- **Several plots at once.** Up to three, one less than the device has processors, and never two for the same equation. Formulas are read beside them and never wait. "Stop" ends all running plots, also in the application: the plotter asks before every tile whether its result is still wanted.
+- **Files.** The page of the application has no access to files. It hands content and a proposed name to `save_file` and gets text from `open_file`; the user chooses the place in the dialog of the system, which belongs to the window. Only the project that was chosen last is written again without a dialog, and an opened file counts as chosen only after the page could read it. On computers a file is written beside the old one and then takes its place, so that a failure leaves the old one. The dialogs come from `tauri-plugin-dialog`; its commands and those of `tauri-plugin-fs` are not open to the page and are removed from the build.
+- **Closed to the network.** The content security policy allows only parts of the application itself, the window cannot leave its page, and the page may call only the seven commands of `build.rs`. There is no update check and no telemetry. On Android the network permission is removed.
 - **Fonts.** Source Sans 3 for text and STIX Two Math for formulas, both under the SIL Open Font License 1.1, are part of the application. Formulas are MathML; a web view without it shows them in one line.
 - **Separate from the engines.** `app/Cargo.toml` is a workspace of its own. The workspace at the root keeps its zero external crates. The third-party parts are listed with versions and licences in [THIRD_PARTY.md](THIRD_PARTY.md); `npm run licences` refuses unknown licences and an outdated list. The tools that make the packages add further parts, named in the last section of that file. The AppImage has the most, about 170 files of the Linux distribution on which it was built. A list of them lies beside it, and one of the Android libraries beside the APK.
 
@@ -153,4 +159,8 @@ The browser tests run every flow at 1440 × 900, 1024 × 768, 390 × 844 and 360
 - The number of a curve stands beside it and not on it, and the explanation of the tiles moves to a free corner or to the status line. Both would otherwise cover marked cells.
 - The views Explore and Checks, import of data, the tools Point and Measure, PDF and copying the figure are not shown, because they do not exist.
 - A sixth curve colour was added: plum in light, lime in dark mode.
-- A button beside every slider opens its range.
+- The range of a slider opens with its letter. On tablets and phones the slider has a line of its own, because a finger needs a longer way than a mouse.
+- Hatched tiles, thin lines at poles and the choice "As fine as the screen" are new; the design had no function with a limited domain.
+- On phones the plot takes the room that the list leaves, instead of two fifths of the window.
+- A pale border of two pixels stays around the plot for the frame of the keyboard focus, which would otherwise cover marked cells.
+- The logo is the letter alone on ink black; the design showed an earlier one.

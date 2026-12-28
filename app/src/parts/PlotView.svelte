@@ -1,12 +1,11 @@
 <script lang="ts">
-  import { untrack } from "svelte";
   import { settings } from "../appearance/settings.svelte.ts";
   import Formula from "../formula/Formula.svelte";
   import { hasMath, lineOf } from "../formula/text.ts";
   import type { Free } from "../plot/annotations.ts";
   import { cornerFor, placeNear, transform } from "../plot/annotations.ts";
   import { nearestCell, nextCell, tileAt } from "../plot/cells.ts";
-  import { Painter } from "../plot/draw.ts";
+  import { Painter, type Curve, type Scene } from "../plot/draw.ts";
   import { pan, viewOf, zoom } from "../plot/view.ts";
   import { emptyShare, outward } from "../plot/words.ts";
   import type { Session } from "../session.svelte.ts";
@@ -28,8 +27,7 @@
   type Covered = { left: number; top: number; width: number; height: number }[];
   let lastCovered: Covered = [];
   let lastLeader: { x: number; from: number; to: number } | null = null;
-  /** Set for the rest of a gesture when a picture took too long. */
-  let slow = false;
+  let buttons = $state<HTMLDivElement>();
   let band = $state.raw<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   let dragging = $state(false);
   const pointers = new Map<number, { x: number; y: number }>();
@@ -45,7 +43,9 @@
   const ends = $derived.by(() => {
     if (!box) return null;
     const { xMin, xMax, yMin, yMax } = box.bounds.view;
-    return { x: outward(xMin, xMax), y: outward(yMin, yMax) };
+    // A cell is hardly wider than a pixel; more than two digits of its width say nothing.
+    const digits = tile ? 4 : 2;
+    return { x: outward(xMin, xMax, digits), y: outward(yMin, yMax, digits) };
   });
 
   $effect(() => {
@@ -62,20 +62,25 @@
 
   const fontSize = $derived(13 * settings.choices.textSize);
 
+  /** The scene that the page wants, drawn with the next picture of the screen and not more often. */
+  let wanted: Scene | null = null;
+  let frameRequest = 0;
+  let lateDrawing: ReturnType<typeof setTimeout> | undefined;
+  /** The scene of the layers, when they were finished, and how many milliseconds they took. */
+  let made: { scene: Scene; at: number; took: number } | null = null;
+  /** Late pictures of the present movement, and whether that has happened on this device. */
+  let lagging = 0;
+  let painted = 0;
+  let weak = false;
+
   $effect(() => {
-    void fonts;
-    if (!painter || !camera || !size) return;
-    // The places are results of this effect; reading them here must not start it again.
-    const before = untrack(() => ({ legend: legendAt, callout: calloutAt, former: formerAt }));
-    const coarse = dragging && slow;
-    const legendSize = legend && { width: legend.offsetWidth, height: legend.offsetHeight };
-    const calloutSize = callout && { width: callout.offsetWidth, height: callout.offsetHeight };
-    const scene = {
+    void [fonts, legend, callout, former, box, session.former, session.restless, phone];
+    if (!camera || !size) return;
+    wanted = {
       camera,
       size,
       // Canvases above two pixels per unit cost time and show nothing more.
-      // While the view moves on a slow device, one pixel per unit keeps the picture under the finger.
-      ratio: coarse ? 1 : Math.min(devicePixelRatio, 2),
+      ratio: Math.min(devicePixelRatio, 2),
       curves: session.curves,
       front: session.selected === null ? null : session.numberOf(session.selected),
       tiles: tiles?.result ?? null,
@@ -84,21 +89,74 @@
       tagged: true,
       colours: settings.colours,
       fontSize,
+      waiting: session.waiting,
       frame: tile?.bounds.view ?? null,
       cross: traced?.bounds ?? null,
     };
-    const started = performance.now();
-    const { free } = painter.draw({ ...scene, covered: lastCovered, leader: lastLeader });
+    frameRequest ||= requestAnimationFrame(paint);
+  });
+  $effect(() => () => {
+    cancelAnimationFrame(frameRequest);
+    clearTimeout(lateDrawing);
+  });
+
+  const sameCurve = (a: Curve, b: Curve | undefined) =>
+    b !== undefined && a.result === b.result && a.stale === b.stale && a.number === b.number && a.colour === b.colour && a.width === b.width;
+  /** The layers can serve for the scene, apart from its camera. */
+  function fits(old: Scene, now: Scene): boolean {
+    const same = (["ratio", "size", "front", "tiles", "colours", "fontSize", "waiting"] as const).every((k) => old[k] === now[k]);
+    return same && old.curves.length === now.curves.length && old.curves.every((c, i) => sameCurve(c, now.curves[i]));
+  }
+
+  /**
+   * While the view moves, the finished picture follows at once, and a new one is made from newer results only as
+   * often as the device can do it without a jerk: at most an eighth of the time goes into it.
+   */
+  function paint(): void {
+    frameRequest = 0;
+    clearTimeout(lateDrawing);
+    if (!painter || !wanted) return;
+    const now = performance.now();
+    const moving = session.restless === "view";
+    if (session.restless === null) lagging = 0;
+    else if (now - painted > 22 && now - painted < 200) lagging++;
+    painted = now;
+    // One pixel per unit is enough for a picture that moves on a device that cannot keep up.
+    if (lagging > 3) weak = true;
+    const scene: Scene = weak && session.restless ? { ...wanted, ratio: 1 } : wanted;
+    let old = made !== null && fits(made.scene, scene) && (moving || made.scene.camera === scene.camera);
+    if (!old && made && moving && made.scene.size === scene.size && made.scene.ratio === scene.ratio && made.took > 2) {
+      const rest = made.at + 8 * made.took - now;
+      if (rest > 0) {
+        old = true;
+        lateDrawing = setTimeout(() => (frameRequest ||= requestAnimationFrame(paint)), rest);
+      }
+    }
+    const boxes = { covered: lastCovered, leader: lastLeader };
+    const { free } = old ? painter.move({ ...scene, ...boxes }) : painter.draw({ ...scene, ...boxes });
+    if (!old) made = { scene, at: now, took: performance.now() - now };
+    place(scene, free);
+    if (boxes.covered === lastCovered && boxes.leader === lastLeader) return;
+    // Once more with the boxes, so that no number of a curve lies under one.
+    const again = { ...scene, covered: lastCovered, leader: lastLeader };
+    if (old) painter.move(again);
+    else painter.annotate(again);
+  }
+
+  /** Puts the boxes where they cover no curve. */
+  function place({ size }: Scene, free: Free): void {
+    const view = viewOf(wanted!.camera, size);
     let leader: typeof lastLeader = null;
     const covered: Covered = [];
     const clear: Free = (l, t, r, b) => free(l, t, r, b) && !covered.some((c) => l < c.left + c.width && r > c.left && t < c.top + c.height && b > c.top);
-    if (phone) covered.push({ left: size.width - 60, top: 0, width: 60, height: Math.min(size.height, 200) });
-    if (box && calloutSize) {
-      const to = transform(viewOf(camera, size), size);
+    if (buttons) covered.push({ left: buttons.offsetLeft - 4, top: buttons.offsetTop - 4, width: buttons.offsetWidth + 8, height: buttons.offsetHeight + 8 });
+    if (box && callout) {
+      const calloutSize = { width: callout.offsetWidth, height: callout.offsetHeight };
+      const to = transform(view, size);
       const { xMin, xMax, yMin, yMax } = box.bounds.view;
       const around = { left: Math.max(0, to.x(xMin)), right: Math.min(size.width, to.x(xMax)), top: Math.max(0, to.y(yMax)), bottom: Math.min(size.height, to.y(yMin)) };
       const at = placeNear(calloutSize, around, size, clear);
-      if (at.left !== before.callout?.left || at.top !== before.callout.top) calloutAt = at;
+      if (at.left !== calloutAt?.left || at.top !== calloutAt.top) calloutAt = at;
       covered.push({ ...at, ...calloutSize });
       // Straight up or down, if the box stands there.
       const x = Math.max(at.left, around.left) + 16;
@@ -108,28 +166,25 @@
         else if (at.top > around.bottom) leader = { x, from: around.bottom, to: at.top };
       }
     }
-    if (legendSize) {
+    if (legend) {
+      const legendSize = { width: legend.offsetWidth, height: legend.offsetHeight };
       const corners = ["bottom-left", "bottom-right", "top-left", "top-right"] as const;
       // While the view moves, the box keeps its corner as long as it can.
-      const kept = dragging && corners.find((c) => c === before.legend?.corner);
+      const kept = session.restless !== null && corners.find((c) => c === legendAt?.corner);
       const order = kept ? [kept, ...corners.filter((c) => c !== kept)] : corners;
-      const margin = { left: 44, right: 12, top: 12, bottom: 36 };
-      const at = cornerFor(legendSize, size, clear, order, margin);
-      if (at?.corner !== before.legend?.corner || at?.left !== before.legend?.left || at?.top !== before.legend?.top) legendAt = at;
+      const at = cornerFor(legendSize, size, clear, order, { left: 44, right: 12, top: 12, bottom: 36 });
+      if (at?.corner !== legendAt?.corner || at?.left !== legendAt?.left || at?.top !== legendAt?.top) legendAt = at;
       if (at) covered.push({ ...at, ...legendSize });
     }
     if (former) {
       const formerSize = { width: former.offsetWidth, height: former.offsetHeight };
       const at = cornerFor(formerSize, size, clear, ["top-left", "top-right", "bottom-right", "bottom-left"], { left: 44, right: 12, top: 14, bottom: 36 });
-      if (at?.corner !== before.former?.corner || at?.left !== before.former?.left || at?.top !== before.former?.top) formerAt = at;
+      if (at?.corner !== formerAt?.corner || at?.left !== formerAt?.left || at?.top !== formerAt?.top) formerAt = at;
       if (at) covered.push({ ...at, ...formerSize });
     }
-    // Once more with the boxes, so that no number of a curve lies under one.
-    if (JSON.stringify([covered, leader]) !== JSON.stringify([lastCovered, lastLeader])) painter.draw({ ...scene, covered, leader });
-    lastCovered = covered;
-    lastLeader = leader;
-    slow = coarse || performance.now() - started > 24;
-  });
+    if (JSON.stringify(covered) !== JSON.stringify(lastCovered)) lastCovered = covered;
+    if (JSON.stringify(leader) !== JSON.stringify(lastLeader)) lastLeader = leader;
+  }
 
   $effect(() => {
     // The place in the status line takes over what has no room in the plot.
@@ -283,8 +338,8 @@
     const id = session.selected;
     const state = id === null ? null : session.states.get(id);
     if (id === null || state?.kind !== "enclosed") return;
-    const cell = nearestCell(state.result, ...inPlane(px, py));
-    session.trace = cell && { id, tile: cell };
+    const [x, y] = inPlane(px, py);
+    session.trace = { id, x, y };
   }
 
   function step(dx: number, dy: number, far: boolean) {
@@ -293,7 +348,7 @@
       return;
     }
     const by = Math.max(1, Math.round((2 ** traced.result.settings.depth / 200) * (far ? 8 : 1)));
-    session.trace = { id: traced.id, tile: nextCell(traced.result, traced.tile, dx, dy, by) };
+    session.traceCell(traced.id, traced.result, nextCell(traced.result, traced.tile, dx, dy, by));
   }
 
   function key(e: KeyboardEvent) {
@@ -331,19 +386,27 @@
   const description = $derived.by(() => {
     const shown = session.curves.filter((c) => !c.stale);
     if (shown.length === 0 || !session.view) return "Plot without a curve";
+    const [x, y] = [session.ends!.x, session.ends!.y];
+    const place = `Plot, x from ${x[0]} to ${x[1]}, y from ${y[0]} to ${y[1]}.`;
+    // The results still belong to a former view or value.
+    if (session.restless) return place;
     const parts = shown.map((c) => {
       const e = session.project.equations[c.number - 1];
       const empty = c.result.markedCells === 0 ? "no point in this view" : `${emptyShare(c.result)} of the view is empty`;
       return `Equation ${c.number}: ${session.lineOf(e)}, ${empty}.`;
     });
-    const [x, y] = [session.ends!.x, session.ends!.y];
-    return `Plot, x from ${x[0]} to ${x[1]}, y from ${y[0]} to ${y[1]}. ${parts.join(" ")}`;
+    return `${place} ${parts.join(" ")}`;
   });
+
+  /** Values to which the curves in full colour belong, for the test that compares them with the sliders. */
+  const solid = $derived(JSON.stringify(session.curves.flatMap((c) => (c.stale ? [] : [c.result.settings.parameters]))));
 
   const difference = $derived.by(() => {
     const state = tile && session.states.get(tile.id);
     return state && "formula" in state ? state.formula.difference : null;
   });
+  /** The formula has values on the chosen tile. */
+  const defined = $derived(tile !== null && !Number.isNaN(tile.bounds.low));
   const others = $derived.by(() => {
     const numbers = session.curves.map((c) => c.number).filter((n) => n !== tiles?.number);
     return numbers.length === 1 ? `equation ${numbers[0]}` : "the other equations";
@@ -361,7 +424,8 @@
     aria-label={description}
     aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown + - 0 F Enter"
     tabindex="0"
-    data-ready={!session.busy && session.settled}
+    data-solid={solid}
+    data-ready={!session.busy && session.settled && !session.restless}
     onpointerdown={down}
     onpointermove={move}
     onpointerup={up}
@@ -389,9 +453,10 @@
       style:top="{legendAt?.top ?? 0}px"
       data-test="legend"
     >
-      <p><i class="nb" data-curve={chosenColour && session.equation(tiles.id)?.colour}>{tiles.number}</i><b>No point of equation {tiles.number}</b></p>
+      <p><i class="nb" data-curve={chosenColour && session.equation(tiles.id)?.colour}>{tiles.number}</i><b>{session.restless === "value" ? `Equation ${tiles.number} is changing` : `No point of equation ${tiles.number}`}</b></p>
       <p><i class="chip pos">+</i>F &gt; 0</p>
       <p><i class="chip neg">&minus;</i>F &lt; 0</p>
+      {#if tiles.result.undefinedTiles > 0}<p><i class="chip none"></i>F has no value</p>{/if}
       {#if layout === "wide"}
         <p class="m">F: left side minus right side.{#if session.curves.length > 1}<br />The tiles say nothing about {others}.{/if}</p>
       {/if}
@@ -407,13 +472,14 @@
   {#if box}
     <div class={["callout", { away: !calloutAt }]} bind:this={callout} style:left="{calloutAt?.left ?? 0}px" style:top="{calloutAt?.top ?? 0}px" data-test="callout" role="status">
       {#if tile}
-        <b><i class="nb" data-curve={chosenColour}>{tile.number}</i>No point of equation {tile.number} here</b>
+        <b><i class="nb" data-curve={chosenColour}>{tile.number}</i>{defined ? `No point of equation ${tile.number} here` : `Equation ${tile.number} has no value here`}</b>
         <dl>
           <dt>x</dt><dd>{ends?.x.join(" to ")}</dd>
           <dt>y</dt><dd>{ends?.y.join(" to ")}</dd>
           <dt class="f">{#if difference}F = {#if hasMath()}<Formula tree={difference} />{:else}{lineOf(difference)}{/if}{/if}</dt>
-          <dt>is between</dt><dd>{outward(tile.bounds.low, tile.bounds.high).join(" and ")}</dd>
+          {#if defined}<dt>is between</dt><dd>{outward(tile.bounds.low, tile.bounds.high).join(" and ")}</dd>{/if}
         </dl>
+        {#if !defined}<p class="m">The formula is defined at no point of this tile.</p>{/if}
       {:else if traced}
         <b><i class="nb" data-curve={chosenColour}>{traced.number}</i>Undecided cell of equation {traced.number}</b>
         <dl>
@@ -426,7 +492,7 @@
   {/if}
 
   {#if phone}
-    <div class="floating">
+    <div class="floating" bind:this={buttons}>
       <IconButton
         icon="tiles"
         label={tiles ? "Hide the empty tiles" : "Show the empty tiles of the selected equation"}
@@ -531,6 +597,9 @@
   }
   .neg {
     background: var(--neg);
+  }
+  .none {
+    background: repeating-linear-gradient(135deg, var(--tile) 0 1px, var(--paper) 1px 5px);
   }
   .away {
     visibility: hidden;

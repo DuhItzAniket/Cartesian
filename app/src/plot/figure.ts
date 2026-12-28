@@ -2,7 +2,7 @@
 import { curveNames, textOn, type Colours } from "../appearance/palettes.ts";
 import type { PlotResult, View } from "../engine/types.ts";
 import { axes, signs, tags, transform } from "./annotations.ts";
-import { largeTiles, PLOT_FONT, type Curve } from "./draw.ts";
+import { HATCH, largeTiles, PLOT_FONT, type Curve } from "./draw.ts";
 import { mark, Occupancy } from "./raster.ts";
 import type { Size } from "./view.ts";
 
@@ -52,15 +52,21 @@ export function figureSvg(figure: Figure, measure: (text: string) => number): st
     `<rect width="${f(width)}" height="${f(height)}" fill="${colours.paper}"/>`,
   );
   if (tiles) {
-    const signed: Record<"pos" | "neg", string[]> = { pos: [], neg: [] };
-    for (const [x, y, w, h, positive] of largeTiles(tiles, view, size, 0)) {
-      signed[positive ? "pos" : "neg"].push(`M${f(x)} ${f(y)}h${f(w)}v${f(h)}h${f(-w)}z`);
+    const signed: Record<"pos" | "neg" | "none", string[]> = { pos: [], neg: [], none: [] };
+    for (const [x, y, w, h, sign] of largeTiles(tiles, view, size, 0)) {
+      signed[sign > 0 ? "pos" : sign < 0 ? "neg" : "none"].push(`M${f(x)} ${f(y)}h${f(w)}v${f(h)}h${f(-w)}z`);
+    }
+    if (signed.none.length > 0) {
+      out.push(
+        `<pattern id="undefined" width="${HATCH}" height="${HATCH}" patternUnits="userSpaceOnUse"><path d="M-1 1L1 -1M0 ${HATCH}L${HATCH} 0M${HATCH - 1} ${HATCH + 1}L${HATCH + 1} ${HATCH - 1}" stroke="${colours.tile}" stroke-width="0.75"/></pattern>`,
+      );
+      path(signed.none.join(""), `fill="url(#undefined)" shape-rendering="crispEdges"`);
     }
     for (const sign of ["pos", "neg"] as const) {
       // Without softened edges, which would show as lines between neighbouring tiles.
       path(signed[sign].join(""), `fill="${colours[sign]}" shape-rendering="crispEdges"`);
     }
-    const large = [...largeTiles(tiles, view, size, 4)].map(([x, y, w, h]) => `M${f(x)} ${f(y)}h${f(w)}v${f(h)}h${f(-w)}z`);
+    const large = [...largeTiles(tiles, view, size, 4)].filter((t) => t[4] !== 0).map(([x, y, w, h]) => `M${f(x)} ${f(y)}h${f(w)}v${f(h)}h${f(-w)}z`);
     path(large.join(""), `fill="none" stroke="${colours.tile}" stroke-width="0.4"`);
   }
   const all = axes(view, size, fontSize, measure, free);
@@ -71,7 +77,10 @@ export function figureSvg(figure: Figure, measure: (text: string) => number): st
   path(`M${f(to.x(0))} 0V${f(height)}M0 ${f(to.y(0))}H${f(width)}`, `fill="none" stroke="${colours.axis}" stroke-width="0.9"`);
   const font = `font-family="${escape(PLOT_FONT.replaceAll('"', "'"))}"`;
   if (figure.numbers) {
-    const ticks = [...all.bottom.map((n) => `M${f(n.tick)} ${f(height)}v-5`), ...all.left.map((n) => `M0 ${f(n.tick)}h5`)];
+    const ticks = [
+      ...all.bottom.map((n) => (n.far ? `M${f(n.tick)} 0v5` : `M${f(n.tick)} ${f(height)}v-5`)),
+      ...all.left.map((n) => (n.far ? `M${f(width)} ${f(n.tick)}h-5` : `M0 ${f(n.tick)}h5`)),
+    ];
     path(ticks.join(""), `fill="none" stroke="${colours.axis}" stroke-width="0.9"`);
     out.push(
       `<g ${font} font-size="${f(fontSize)}" fill="${colours.ink2}" stroke="${colours.paper}" stroke-width="${f(fontSize / 5)}" stroke-linejoin="round" paint-order="stroke">`,
@@ -99,21 +108,19 @@ export function figureSvg(figure: Figure, measure: (text: string) => number): st
     }
   }
   // First every curve with the width of its line, then all cells once more without it. Cells that belong to
-  // several curves are divided among them, so that none is covered by another one.
-  const shapes = shared(curves)
-    .map((runs, i) => {
-      const { settings } = curves[i].result;
-      const d = runsPath(runs, 2 ** settings.depth, settings.view, to);
-      return { d, curve: curves[i], cell: cellWidth(curves[i].result, view, size) };
-    })
-    // Large cells below small ones.
-    .sort((a, b) => a.curve.result.settings.depth - b.curve.result.settings.depth);
-  for (const { d, curve, cell } of shapes) {
+  // several curves are divided among them, so that none is covered by another one. Cells in which the formula
+  // may have no value stay as thin as they are.
+  const { depth, runs } = shared(curves);
+  const n = 2 ** depth;
+  for (const [i, curve] of curves.entries()) {
     const colour = colours[curveNames[curve.colour - 1]];
-    const more = Math.max(0, curve.width - cell);
-    if (more > 0) path(d, `fill="${colour}" stroke="${colour}" stroke-width="${f(more)}" stroke-linejoin="round"`);
+    const more = Math.max(0, curve.width - cellWidth(curve.result, view, size));
+    const from = curve.result.settings.view;
+    if (more > 0) path(runsPath(runs[i].certain, n, from, to), `fill="${colour}" stroke="${colour}" stroke-width="${f(more)}" stroke-linejoin="round"`);
   }
-  for (const { d, curve } of shapes) path(d, `fill="${colours[curveNames[curve.colour - 1]]}"`);
+  for (const [i, curve] of curves.entries()) {
+    path(runsPath([...runs[i].certain, ...runs[i].uncertain], n, curve.result.settings.view, to), `fill="${colours[curveNames[curve.colour - 1]]}"`);
+  }
   out.push("</g>", "</svg>", "");
   return out.join("\n");
 }
@@ -122,41 +129,63 @@ const cellWidth = ({ settings }: PlotResult, view: View, size: Size) =>
   (((settings.view.xMax - settings.view.xMin) / 2 ** settings.depth) * size.width) / (view.xMax - view.xMin);
 
 type Run = readonly [column: number, row: number, length: number];
+export interface Runs {
+  readonly certain: readonly Run[];
+  readonly uncertain: readonly Run[];
+}
 
 /**
- * The marked cells of every curve as horizontal runs. A cell that several curves of the same grid mark is
- * given to one of them, in turn, so that all of them stay visible.
+ * The marked cells of every curve as horizontal runs in the grid of the finest one; all curves must show the
+ * same view. A field that several curves mark is given to one of them, in turn, so that all of them stay
+ * visible. If the cells of the curves differ in size, the pieces are single fields, so that no larger cell
+ * disappears under finer ones where two or three curves meet.
  */
-export function shared(curves: readonly Pick<Curve, "result">[]): Run[][] {
-  const gridOf = ({ settings: { view, depth } }: PlotResult) => [depth, ...Object.values(view)].join();
-  const bits = new Map<string, Uint8Array>();
+export function shared(curves: readonly Pick<Curve, "result">[]): { depth: number; runs: Runs[] } {
+  const depths = curves.map((c) => c.result.settings.depth);
+  const depth = Math.max(0, ...depths);
+  const piece = depths.every((d) => d === depth) ? 2 : 0;
+  const n = 2 ** depth;
+  const grid = new Uint8Array(n * n);
+  const unsure = new Uint8Array(curves.some((c) => c.result.uncertainCells > 0) ? n * n : 0);
   curves.forEach(({ result }, i) => {
-    const n = 2 ** result.settings.depth;
-    const grid = bits.get(gridOf(result)) ?? new Uint8Array(n * n);
-    bits.set(gridOf(result), grid);
-    for (let k = 0; k < result.cells.length; k += 2) grid[result.cells[k + 1] * n + result.cells[k]] |= 1 << i;
-  });
-  return curves.map(({ result }, i) => {
-    const n = 2 ** result.settings.depth;
-    const grid = bits.get(gridOf(result))!;
-    const mine = (column: number, row: number) => {
-      const here = grid[row * n + column];
-      if ((here & (1 << i)) === 0) return false;
-      if ((here & (here - 1)) === 0) return true;
-      const owners = curves.map((_, k) => k).filter((k) => here & (1 << k));
-      return owners[((column >> 2) + (row >> 2)) % owners.length] === i;
-    };
-    const runs: Run[] = [];
-    for (let row = 0; row < n; row++) {
-      for (let column = 0; column < n; column++) {
-        if (grid[row * n + column] === 0 || !mine(column, row)) continue;
-        const start = column;
-        while (column + 1 < n && mine(column + 1, row)) column++;
-        runs.push([start, row, column + 1 - start]);
+    const size = 2 ** (depth - result.settings.depth);
+    const { cells } = result;
+    const certain = cells.length - 2 * result.uncertainCells;
+    for (let k = 0; k < cells.length; k += 2) {
+      for (let row = cells[k + 1] * size; row < (cells[k + 1] + 1) * size; row++) {
+        for (let p = row * n + cells[k] * size; p < row * n + (cells[k] + 1) * size; p++) {
+          grid[p] |= 1 << i;
+          if (k >= certain) unsure[p] |= 1 << i;
+        }
       }
     }
-    return runs;
   });
+  const runs = curves.map((_, i) => {
+    /** 0 if the field is not drawn for this curve, 1 if it is, 2 if the formula may have no value there. */
+    const mine = (column: number, p: number) => {
+      const here = grid[p];
+      if ((here & (1 << i)) === 0) return 0;
+      if ((here & (here - 1)) !== 0) {
+        const owners = curves.map((_, k) => k).filter((k) => here & (1 << k));
+        if (owners[((column >> piece) + (((p - column) / n) >> piece)) % owners.length] !== i) return 0;
+      }
+      return unsure.length > 0 && unsure[p] & (1 << i) ? 2 : 1;
+    };
+    const certain: Run[] = [];
+    const uncertain: Run[] = [];
+    for (let row = 0; row < n; row++) {
+      for (let column = 0; column < n; column++) {
+        const p = row * n + column;
+        const kind = grid[p] === 0 ? 0 : mine(column, p);
+        if (kind === 0) continue;
+        const start = column;
+        while (column + 1 < n && mine(column + 1, row * n + column + 1) === kind) column++;
+        (kind === 1 ? certain : uncertain).push([start, row, column + 1 - start]);
+      }
+    }
+    return { certain, uncertain };
+  });
+  return { depth, runs };
 }
 
 function runsPath(runs: readonly Run[], n: number, from: View, to: ReturnType<typeof transform>): string {
@@ -193,10 +222,22 @@ function crc(bytes: Uint8Array): number {
   return (c ^ 0xffff_ffff) >>> 0;
 }
 
-/** The marked cells of several curves as a table. The bounds are those of the plotter, bit for bit. */
-export function cellsCsv(curves: readonly { readonly number: number; readonly result: PlotResult }[], note: string): string {
-  const lines = note.split("\n").map((line) => `# ${line}`);
-  lines.push("equation,x_min,x_max,y_min,y_max");
+/** Most lines of a table of cells. Programs for tables end at about the same number. */
+export const MOST_ROWS = 1_000_000;
+
+/**
+ * The marked cells of several curves as a table. The bounds are those of the plotter, bit for bit. The text
+ * is encoded in pieces, because one string of that length would not fit into every browser.
+ */
+export function cellsCsv(curves: readonly { readonly number: number; readonly result: PlotResult }[], note: string): Uint8Array<ArrayBuffer> {
+  if (curves.reduce((sum, c) => sum + c.result.markedCells, 0) > MOST_ROWS) throw new Error("The table would have too many lines.");
+  const encoder = new TextEncoder();
+  const pieces: Uint8Array[] = [];
+  let lines = [...note.split("\n").map((line) => `# ${line}`), "equation,x_min,x_max,y_min,y_max"];
+  const flush = () => {
+    pieces.push(encoder.encode(`${lines.join("\n")}\n`));
+    lines = [];
+  };
   for (const { number, result } of curves) {
     const { view, depth } = result.settings;
     const x = halvings(view.xMin, view.xMax, depth);
@@ -204,9 +245,17 @@ export function cellsCsv(curves: readonly { readonly number: number; readonly re
     for (let i = 0; i < result.cells.length; i += 2) {
       const [c, r] = [result.cells[i], result.cells[i + 1]];
       lines.push(`${number},${x[c]},${x[c + 1]},${y[r]},${y[r + 1]}`);
+      if (lines.length === 10_000) flush();
     }
   }
-  return `${lines.join("\n")}\n`;
+  if (lines.length > 0) flush();
+  const out = new Uint8Array(pieces.reduce((sum, p) => sum + p.length, 0));
+  let at = 0;
+  for (const piece of pieces) {
+    out.set(piece, at);
+    at += piece.length;
+  }
+  return out;
 }
 
 /** Borders of the cells after `depth` halvings, computed as in the plotter. */

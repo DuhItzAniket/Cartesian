@@ -15,7 +15,7 @@
     const exact = String(value);
     const rounded = decimals === undefined ? exact : value.toFixed(decimals);
     // Never show a rounded number as if it were the value.
-    return (Number(rounded) === value ? rounded : exact).replace("-", "\u2212");
+    return (Number(rounded) === value ? rounded : exact).replaceAll("-", "\u2212");
   });
   const parse = (t: string) => {
     const plain = t.trim().replace(/[\u2212\u2013]/g, "-").replace(",", ".");

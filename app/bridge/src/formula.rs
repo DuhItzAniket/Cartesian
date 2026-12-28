@@ -79,11 +79,19 @@ pub(crate) fn read_plain(text: &str) -> Result<Formula, Error> {
         }
         _ => reading.implicit(),
     };
-    let parameters = difference
-        .free_vars()
-        .into_iter()
-        .filter(|n| n != "x" && n != "y")
-        .collect();
+    let names = difference.free_vars();
+    if !names.iter().any(|n| n == "x" || n == "y") {
+        // The reader has a similar warning, but knows z and t as coordinates too.
+        warnings.retain(|(_, m)| !m.contains("none of the coordinates"));
+        let has = |name: &str| names.iter().any(|n| n == name);
+        let message = if has("r") && (has("theta") || has("phi")) {
+            "Polar coordinates are not supported, so these letters are read as parameters. Write sqrt(x^2 + y^2) for r, and x/sqrt(x^2 + y^2) for the cosine of the angle."
+        } else {
+            "The equation contains neither x nor y. It holds everywhere or nowhere."
+        };
+        warnings.push((0, message.into()));
+    }
+    let parameters = names.into_iter().filter(|n| n != "x" && n != "y").collect();
     Ok(Formula {
         reading,
         difference,

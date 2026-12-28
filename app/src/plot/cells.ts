@@ -1,4 +1,4 @@
-import type { PlotResult, Tile, View } from "../engine/types.ts";
+import { signOf, type PlotResult, type Tile, type View } from "../engine/types.ts";
 
 /** Bounds of a field of the grid of 2^level by 2^level in the view of a result, for display and drawing. */
 export function boundsOf(view: View, { level, column, row }: Tile): View {
@@ -13,7 +13,7 @@ export function boundsOf(view: View, { level, column, row }: Tile): View {
 }
 
 /** The empty tile that contains a point, or null if the point lies in a marked cell or outside. */
-export function tileAt(result: PlotResult, x: number, y: number): (Tile & { positive: boolean }) | null {
+export function tileAt(result: PlotResult, x: number, y: number): (Tile & { sign: 1 | 0 | -1 }) | null {
   const { view, depth } = result.settings;
   const n = 2 ** depth;
   const column = Math.floor(((x - view.xMin) / (view.xMax - view.xMin)) * n);
@@ -24,7 +24,7 @@ export function tileAt(result: PlotResult, x: number, y: number): (Tile & { posi
     const level = tiles[i + 2] & 255;
     const shift = depth - level;
     if (column >> shift === tiles[i] && row >> shift === tiles[i + 1]) {
-      return { level, column: tiles[i], row: tiles[i + 1], positive: tiles[i + 2] >> 8 === 1 };
+      return { level, column: tiles[i], row: tiles[i + 1], sign: signOf(tiles[i + 2]) };
     }
   }
   return null;

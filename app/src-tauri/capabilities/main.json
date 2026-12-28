@@ -10,6 +10,7 @@
     "allow-cancel",
     "allow-save-file",
     "allow-open-file",
+    "allow-accept-file",
     "allow-new-file",
     "allow-set-logo"
   ]

@@ -9,12 +9,14 @@ export function load(key: Key): string | null {
   }
 }
 
-export function keep(key: Key, value: string | null): void {
+/** Returns `false` if there was no room or no permission. The work goes on without a copy then. */
+export function keep(key: Key, value: string | null): boolean {
   try {
     if (value === null) localStorage.removeItem(`cartesian.${key}`);
     else localStorage.setItem(`cartesian.${key}`, value);
+    return true;
   } catch {
-    // No room or no permission. The work goes on without a copy.
+    return false;
   }
 }
 
@@ -38,7 +40,9 @@ export function recentFiles(): Recent[] {
   }
 }
 
+/** Puts a file at the head of the list. If there is no room for all, the oldest ones go. */
 export function addRecent(name: string, text: string): void {
   const others = recentFiles().filter((r) => r.name !== name);
-  keep("recent", JSON.stringify([{ name, time: Date.now(), text }, ...others].slice(0, MOST_RECENT)));
+  const list = [{ name, time: Date.now(), text }, ...others].slice(0, MOST_RECENT);
+  while (list.length > 0 && !keep("recent", JSON.stringify(list))) list.pop();
 }

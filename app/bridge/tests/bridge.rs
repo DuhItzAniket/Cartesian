@@ -65,14 +65,19 @@ fn packed_cells_are_the_cells_of_the_plotter() {
         let direct =
             ordinate::certified_plot_2d(&tape, (x_min, x_max), (y_min, y_max), r.request.depth);
         let packed = r.compute().unwrap();
-        let undecided = direct
+        // Cells in which the formula may have no value come last.
+        let mut undecided: Vec<_> = direct
             .cells
             .iter()
-            .filter(|c| c.class == ordinate::CellClass::ActiveBoundary);
+            .filter(|c| c.class == ordinate::CellClass::ActiveBoundary)
+            .collect();
+        undecided.sort_by_key(|c| !c.defined);
+        let uncertain = undecided.iter().filter(|c| !c.defined).count();
+        assert_eq!(uncertain, packed.uncertain_cells as usize);
         let n = (1u32 << r.request.depth) as f64;
         let (width, height) = ((x_max - x_min) / n, (y_max - y_min) / n);
         let mut count = 0;
-        for (cell, (column, row)) in undecided.zip(&packed.marked) {
+        for (cell, (column, row)) in undecided.iter().zip(&packed.marked) {
             assert!((cell.x0 - (x_min + *column as f64 * width)).abs() < 0.01 * width);
             assert!((cell.y0 - (y_min + *row as f64 * height)).abs() < 0.01 * height);
             count += 1;
@@ -93,6 +98,56 @@ fn marked_share_is_the_share_of_the_area() {
     );
 }
 
+/// Functions that a student types first. Half of their picture lies outside the domain.
+#[test]
+fn functions_with_a_limited_domain_are_thin_curves() {
+    for equation in [
+        "y = ln x",
+        "y = sqrt(x)",
+        "y = x^0.5",
+        "y = x^x",
+        "y = log(x - 1)",
+    ] {
+        for method in [Method::Interval, Method::Affine] {
+            let p = plot(&Request {
+                depth: 10,
+                method,
+                ..request(equation)
+            })
+            .unwrap();
+            assert!(p.undefined_tiles > 0, "{equation}");
+            assert!(p.marked_share < 0.01, "{equation}: {}", p.marked_share);
+        }
+    }
+    let share = |equation| {
+        let p = plot(&Request {
+            depth: 10,
+            ..request(equation)
+        })
+        .unwrap();
+        p.uncertain_cells as f64 / p.marked.len() as f64
+    };
+    assert!(share("y = tan x") > 0.3 && share("y = 1/x") > 0.1);
+    assert_eq!(share("y = sin x"), 0.0);
+}
+
+#[test]
+fn a_plot_that_is_stopped_ends_at_once() {
+    let slow = (0..99).map(|i| format!("(x+{i})^y")).collect::<Vec<_>>();
+    let equation = format!("0*({}) = 0", slow.join("+"));
+    let asked = std::cell::Cell::new(0);
+    let stopped = || {
+        asked.set(asked.get() + 1);
+        asked.get() > 50
+    };
+    let r = Request {
+        depth: 11,
+        ..request(&equation)
+    };
+    assert_eq!(plot_unless(&r, &stopped), Ok(None));
+    assert_eq!(asked.get(), 51);
+}
+
 #[test]
 fn unsuitable_requests_are_refused_with_a_reason() {
     assert_eq!(error("  ").kind, ErrorKind::Empty);
@@ -103,7 +158,7 @@ fn unsuitable_requests_are_refused_with_a_reason() {
     let name = error("x*y + sin(ab) = y");
     assert_eq!(name.kind, ErrorKind::Parameter);
     assert_eq!(name.message, "The parameter a has no value.");
-    for depth in [0, 12, u32::MAX] {
+    for depth in [0, 13, u32::MAX] {
         assert_eq!(
             plot(&Request {
                 depth,
@@ -183,6 +238,15 @@ fn free_notation_is_read_with_parameters() {
     assert!(read("f(r) = 1/r").unwrap().parameters.is_empty());
     assert_eq!(read(r"y = \frac{x}{2}").unwrap().reading.text, "y = x/2");
     assert!(read("x < y").unwrap().warnings[0].1.contains("boundary"));
+    for (equation, words) in [
+        ("r = 1 + cos(theta)", "Polar coordinates are not supported"),
+        ("a = 2", "neither x nor y"),
+        ("z = 2", "neither x nor y"),
+    ] {
+        let f = read(equation).unwrap();
+        assert_eq!(f.warnings.len(), 1, "{equation}: {:?}", f.warnings);
+        assert!(f.warnings[0].1.contains(words), "{:?}", f.warnings);
+    }
 }
 
 /// The sign of a tile is that of left minus right side, also where the reader exchanges the sides.
@@ -200,7 +264,7 @@ fn signs_belong_to_left_minus_right() {
         })
         .unwrap();
         assert_eq!(p.tiles.len(), 1);
-        assert_eq!(p.tiles[0].positive, above, "{equation}");
+        assert_eq!(p.tiles[0].sign == Sign::Positive, above, "{equation}");
     }
 }
 
@@ -289,6 +353,7 @@ fn bounds_of_a_tile_have_its_sign() {
             "y^2 = x^3 - 4x + 1",
             "max(|x|, |y|) = min(x^2, 3)",
             "sin(xy) = 1/2",
+            "y = ln x + sqrt(3 - x)",
         ] {
             let r = Request {
                 tiles: true,
@@ -298,14 +363,13 @@ fn bounds_of_a_tile_have_its_sign() {
             let p = plot(&r).unwrap();
             for t in &p.tiles {
                 let b = tile_bounds(&r, t.level as u32, t.column as u32, t.row as u32).unwrap();
-                assert!(
-                    if t.positive {
-                        b.range.0 > 0.0
-                    } else {
-                        b.range.1 < 0.0
-                    },
-                    "{equation} {t:?}"
-                );
+                let right = match (t.sign, b.range) {
+                    (Sign::Positive, Some((low, _))) => low > 0.0,
+                    (Sign::Negative, Some((_, high))) => high < 0.0,
+                    (Sign::Undefined, None) => true,
+                    _ => false,
+                };
+                assert!(right, "{equation} {t:?} {b:?}");
                 let width = 10.0 / (1u32 << t.level) as f64;
                 assert!((b.x.0 - (-5.0 + t.column as f64 * width)).abs() < 1e-9);
             }
@@ -601,19 +665,26 @@ fn requests_and_answers_are_packed_as_documented() {
         |bytes: &[u8], i: usize| u32::from_le_bytes(bytes[4 * i..4 * i + 4].try_into().unwrap());
     let number =
         |bytes: &[u8], at: usize| f64::from_le_bytes(bytes[at..at + 8].try_into().unwrap());
-    let head: Vec<u32> = (0..10).map(|i| word(&bytes, i)).collect();
-    assert_eq!(head, [LAYOUT, 0, 1, 1, 3, 5, 0, 3, 0, 0]);
+    let head: Vec<u32> = (0..12).map(|i| word(&bytes, i)).collect();
+    assert_eq!(head, [LAYOUT, 0, 1, 1, 3, 5, 0, 3, 0, 0, 0, 0]);
     assert_eq!(
-        [0, 1, 2, 3, 4].map(|i| number(&bytes, 40 + 8 * i)),
+        [0, 1, 2, 3, 4].map(|i| number(&bytes, 48 + 8 * i)),
         [-5.0, 5.0, -4.0, 4.0, 0.25]
     );
-    assert_eq!(bytes[88..92], [1, 0, 0, 0]); // right column, lower row
-    assert_eq!(bytes[92..98], [0, 0, 0, 0, 1, 0]); // lower left tile, level 1, negative
-    assert_eq!(bytes.len(), 88 + 4 + 3 * 6);
+    assert_eq!(bytes[96..100], [1, 0, 0, 0]); // right column, lower row
+    assert_eq!(bytes[100..106], [0, 0, 0, 0, 1, 0]); // lower left tile, level 1, negative
+    assert_eq!(bytes.len(), 96 + 4 + 3 * 6);
 
     let bytes = answer(&pack(3, 1, 0, [1, 0, 0], &[("a", 9.0)], "x = a + y"));
     let bounds: Vec<f64> = (0..6).map(|i| number(&bytes, 8 + 8 * i)).collect();
     assert_eq!(bounds, [-5.0, 0.0, -4.0, 0.0, -14.0, -5.0]);
+
+    // x from -5 to 0 has no logarithm; x = 0 lies on the border of the tiles on the right.
+    let bytes = answer(&pack(2, 1, 4, [0; 3], &[], "y = ln x"));
+    assert_eq!([3, 4, 7, 9, 10].map(|i| word(&bytes, i)), [2, 2, 2, 2, 2]);
+    assert_eq!(bytes[104..110], [0, 0, 0, 0, 1, 2]); // lower left tile, level 1, no value
+    let bytes = answer(&pack(3, 1, 0, [1, 0, 0], &[], "y = ln x"));
+    assert!(number(&bytes, 40).is_nan() && number(&bytes, 48).is_nan());
 
     let bytes = answer(&pack(4, 8, 0, [0; 3], &[], "x = 0.1"));
     assert_eq!([2, 3, 4, 5].map(|i| word(&bytes, i)), [8, 81, 0, 8]);

@@ -13,7 +13,14 @@
   import Picture from "./Picture.svelte";
   import Segments from "./Segments.svelte";
 
-  let { session, layout }: { session: Session; layout: string } = $props();
+  interface Props {
+    session: Session;
+    layout: string;
+    /** The formula keys are open below, so the field does not call the keyboard of the system. */
+    keys: boolean;
+    onfield: (open: boolean) => void;
+  }
+  let { session, layout, keys, onfield }: Props = $props();
   const small = $derived(layout === "phone" || layout === "flat");
   const equation = examples[0].equations[0];
   const CELLS = 1024;
@@ -26,6 +33,8 @@
   let failure = $state("");
   let pictures = $state.raw<ReadonlyMap<number, PlotResult>>(new Map());
   let field: HTMLInputElement;
+  /** Until the field has been used, a tap or a click selects its text, so that typing replaces it. */
+  let untouched = true;
 
   const shownPictures = $derived(which === "both" ? 2 : 1);
   /** Side of the squares: as large as the window allows. */
@@ -92,11 +101,27 @@
         autocomplete="off"
         autocorrect="off"
         spellcheck="false"
+        enterkeyhint="done"
+        inputmode={keys ? "none" : "text"}
+        aria-describedby="replace"
+        onfocus={(e) => {
+          onfield(true);
+          if (untouched) e.currentTarget.select();
+        }}
+        onblur={() => onfield(false)}
+        onmousedown={(e) => {
+          // A click into a selected text would put the caret into it.
+          if (untouched && document.activeElement === e.currentTarget) e.preventDefault();
+        }}
+        onclick={(e) => {
+          if (untouched) e.currentTarget.select();
+          untouched = false;
+        }}
         oninput={(e) => typed(e.currentTarget.value)}
         onkeydown={(e) => e.key === "Enter" && session.begin(projectOf(examples[0]))}
       />
       <p class="read"><span class="s m">Read as</span>{#if formula}{#if hasMath()}<Formula tree={formula.tree} />{:else}{formula.text}{/if}{/if}</p>
-      <p class="hint s m">Type to replace it, for example y = sin(x)</p>
+      <p class="hint s m" id="replace">Type to replace it, for example y = sin(x)</p>
     </div>
     <div class="scroll examples">
       <h2 id="examples">Examples</h2>
@@ -368,7 +393,8 @@
     border-bottom: 1px solid var(--line);
   }
   :global(:is([data-layout="upright"], [data-layout="phone"])) .hint {
-    display: none;
+    border: 0;
+    padding-bottom: 8px;
   }
   :global(:is([data-layout="upright"], [data-layout="phone"])) .space {
     overflow: visible;

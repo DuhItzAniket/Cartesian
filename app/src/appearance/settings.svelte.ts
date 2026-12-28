@@ -5,7 +5,7 @@ import { applyColours, paletteKeys, palettes, type Colours, type Mode, type Pale
 
 export const textSizes = [1, 1.15, 1.3, 1.5, 2] as const;
 export const densities = ["compact", "normal", "roomy"] as const;
-export const logos = ["green", "ink", "system"] as const;
+export const logos = ["ink", "light"] as const;
 export const modes = ["system", "light", "dark"] as const;
 export const curveWidths = [1, 2, 3, 4] as const;
 
@@ -29,7 +29,7 @@ const defaults: Choices = {
   textSize: 1,
   density: "normal",
   curveWidth: 2,
-  logo: "green",
+  logo: "ink",
 };
 
 function loadChoices(): Choices {
@@ -100,7 +100,7 @@ class Settings {
     root.style.setProperty("--text-scale", String(textSize));
     root.dataset.density = density;
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", this.colours.panel);
-    files.setLogo(logo === "ink" || (logo === "system" && this.mode === "dark"));
+    files.setLogo(logo);
   }
 }
 

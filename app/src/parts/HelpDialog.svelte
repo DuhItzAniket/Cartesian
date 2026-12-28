@@ -29,6 +29,8 @@
         <dl>
           <dt>Enclosed</dt><dd>Every point of the curve in this view lies inside the line.</dd>
           <dt>Tinted tiles</dt><dd>contain no point of the equation with the number beside "Empty tiles of". + and &minus; give the sign of left minus right side. They say nothing about other equations.</dd>
+          <dt>Hatched tiles</dt><dd>The formula has no value there, such as ln x for x below 0.</dd>
+          <dt>Thin line</dt><dd>Undecided cells in which the formula may have no value, for example at a pole of tan x.</dd>
           <dt>Dotted line</dt><dd>A former curve. Nothing is stated about it.</dd>
           <dt>Stripes in two colours</dt><dd>Cells that belong to both curves.</dd>
           <dt>Filled areas</dt><dd>Cells that could not be decided. A larger depth, the affine method or a smaller view can decide more of them.</dd>

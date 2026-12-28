@@ -5,7 +5,7 @@
   import Formula from "../formula/Formula.svelte";
   import { hasMath } from "../formula/text.ts";
   import type { FormulaNode } from "../engine/types.ts";
-  import IconButton from "./IconButton.svelte";
+  import Icon from "./Icon.svelte";
   import NumberField from "./NumberField.svelte";
 
   let { session, parameter, tree }: { session: Session; parameter: Parameter; tree: FormulaNode } = $props();
@@ -15,7 +15,9 @@
 </script>
 
 <li class="param">
-  <label for="slider-{name}" class="name">{#if hasMath()}<Formula {tree} />{:else}{name}{/if}</label>
+  <button type="button" class="name" aria-label="Range of {name}" title="Range of {name}" aria-expanded={ranged} onclick={() => (ranged = !ranged)}>
+    <span>{#if hasMath()}<Formula {tree} />{:else}{name}{/if}</span><Icon name="down" size={14} />
+  </button>
   <input
     id="slider-{name}"
     type="range"
@@ -39,7 +41,6 @@
     }}
   />
   <NumberField label="Value of {name}" value={parameter.value} decimals={decimalsOf(step)} {step} onchange={(value) => session.setParameter(name, { value })} />
-  <IconButton icon="parameter" label="Range of {name}" pressed={ranged} onclick={() => (ranged = !ranged)} />
   {#if ranged}
     <div class="range">
       <span class="m s">from</span>
@@ -53,16 +54,37 @@
 <style>
   .param {
     display: grid;
-    grid-template-columns: minmax(1.125rem, auto) minmax(0, 1fr) 4.75rem var(--ctl);
+    grid-template-columns: minmax(2.25rem, auto) minmax(0, 1fr) 4.75rem;
     gap: 4px 10px;
     align-items: center;
     margin-bottom: 6px;
   }
-  .param > :global(.icon) {
-    margin-left: -6px;
-  }
   .name {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    min-width: 24px;
+    min-height: var(--ctl);
+    padding: 0;
+    border: 0;
+    background: none;
     font-size: 1.05em;
+    cursor: pointer;
+    color: var(--ink3);
+  }
+  .name > span {
+    color: var(--ink);
+  }
+  .name[aria-expanded="true"] > :global(svg) {
+    transform: rotate(180deg);
+  }
+  /* A finger needs a longer way than a mouse: the slider gets a line of its own. */
+  :global(:is([data-layout="tablet"], [data-layout="upright"], [data-layout="phone"], [data-layout="flat"])) .param {
+    grid-template-columns: minmax(0, 1fr) 4.75rem;
+  }
+  :global(:is([data-layout="tablet"], [data-layout="upright"], [data-layout="phone"], [data-layout="flat"])) .param > input[type="range"] {
+    grid-column: 1 / -1;
+    grid-row: 2;
   }
   .range {
     grid-column: 1 / -1;

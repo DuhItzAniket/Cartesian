@@ -81,11 +81,13 @@ function plotCells(result: PlotResult, y: number): number {
   return mask.subarray(y * size.width, (y + 1) * size.width).reduce((a, b) => a + b, 0);
 }
 
+const tints = { positive: 1, negative: 2, hatch: 3, ground: 4, apart: 5, thick: 1 };
+
 test("tiles are tinted after their sign and lie under every curve", () => {
   for (const { request } of readStoredPlots(storedText).slice(0, 12)) {
     const result = plotDirectly(module, { ...request, tiles: true });
     const pixels = new Uint32Array(size.width * size.height);
-    fillTiles(pixels, size, result, request.view, 1, 2);
+    fillTiles(pixels, size, result, request.view, tints);
     const mask = new Uint8Array(size.width * size.height);
     mark(mask, size, result, request.view, 1);
     // Together they cover the view, and a pixel in the middle of a tile has the colour of its sign.
@@ -155,7 +157,7 @@ test("tiles and cells are found by position, and tracing follows the curve", () 
   assert.equal(tileAt(result, 6, 0), null);
   const tile = tileAt(result, 1, 4)!;
   const b = boundsOf(view, tile);
-  assert.ok(tile.positive && b.xMin <= 1 && b.xMax >= 1 && b.yMin <= 4 && b.yMax >= 4);
+  assert.ok(tile.sign === 1 && b.xMin <= 1 && b.xMax >= 1 && b.yMin <= 4 && b.yMax >= 4);
   let cell = nearestCell(result, 1.5, 3)!;
   for (let i = 0; i < 40; i++) {
     const next = nextCell(result, cell, 1, 0, 2);
@@ -184,6 +186,68 @@ test("the whole curve is found, and an endless one gets the first view", async (
   assert.ok(both.xMin <= -5 && both.xMax >= 102);
 });
 
+/** Number of fields that each curve gets in a figure. */
+const fields = (curves: Pick<Curve, "result">[]) =>
+  shared(curves).runs.map(({ certain, uncertain }) => [...certain, ...uncertain].reduce((n, r) => n + r[2], 0));
+
+test("where a formula has no value, tiles are hatched and no cell is marked", () => {
+  const result = plot("y = ln x");
+  assert.ok(result.undefinedTiles > 0);
+  const pixels = new Uint32Array(size.width * size.height);
+  fillTiles(pixels, size, result, result.settings.view, tints);
+  const left = new Set<number>();
+  for (let y = 0; y < size.height; y++) for (let x = 0; x < size.width / 2 - 2; x++) left.add(pixels[y * size.width + x]);
+  assert.deepEqual([...left].sort(), [3, 4]);
+  assert.equal(tileAt(result, -2, 1)!.sign, 0);
+  assert.ok(signs(result, result.settings.view, size, () => true).every((s) => s.x > size.width / 2));
+  for (let i = 0; i < result.cells.length; i += 2) assert.ok(result.cells[i] >= 2 ** (result.settings.depth - 1));
+});
+
+test("poles stay thin, the curve gets the width of its line, and no cell is lost", () => {
+  const result = plot("y = tan x", { view: { xMin: -4.7, xMax: 5, yMin: -5, yMax: 5 } });
+  assert.ok(result.uncertainCells > 100 && result.uncertainCells < result.markedCells);
+  const [mask, wide] = [new Uint8Array(size.width * size.height), new Uint8Array(size.width * size.height)];
+  mark(mask, size, result, result.settings.view, 1);
+  mark(wide, size, result, result.settings.view, 1, true);
+  const drawn = (w: Uint8Array) => {
+    const pixels = new Uint32Array(mask.length);
+    paintCurves(pixels, mask, size, [{ colour: 0xff112233, width: 5 }], [0], 3, w);
+    assert.ok(mask.every((m, p) => m === 0 || pixels[p] === 0xff112233));
+    const row = pixels.subarray(5 * size.width, 6 * size.width);
+    // The branch at the left border of the window belongs to the curve; the pole is at pi / 2.
+    const at = Math.round(((Math.PI / 2 + 4.7) / 9.7) * size.width);
+    return row.subarray(at + 1, at + 8).filter((p) => p !== 0).length;
+  };
+  assert.ok(drawn(mask) - drawn(wide) >= 1, `${drawn(mask)} and ${drawn(wide)} pixels`);
+});
+
+test("no number of an axis lies under a curve, and each axis keeps a scale", () => {
+  const equations = ["y = x", "y = -x", "x^2 + y^2 = 9", "y = 2x sin 3x", "y^2 = x^3 - 4x + 1", "sin(x^2 + y^2) = cos(xy)"];
+  for (const s of [{ width: 800, height: 780 }, { width: 390, height: 352 }, { width: 390, height: 260 }]) {
+    for (const fontSize of [13, 26]) {
+      const view = viewOf(firstCamera(s), s);
+      const mask = new Uint8Array(4 * s.width * s.height);
+      const pixels = { width: 2 * s.width, height: 2 * s.height };
+      // The sixth one fills the picture; there may be no place for a number then.
+      const full = s.width === 800 && fontSize === 13;
+      equations.slice(0, full ? 6 : 5).forEach((e, i) => mark(mask, pixels, plot(e, { view, depth: 10 }), view, 1 << i));
+      const occupancy = new Occupancy(mask, pixels, 2);
+      const measure = (t: string) => 0.55 * fontSize * t.length;
+      const { bottom, left } = axes(view, s, fontSize, measure, occupancy.free.bind(occupancy));
+      assert.ok(bottom.length >= 2 && left.length >= 2, `${bottom.length} and ${left.length} numbers at ${s.width}, ${fontSize}`);
+      const boxes = [...bottom, ...left].map(({ text, x, y, anchor }) => {
+        const wide = measure(text);
+        const l = anchor === "middle" ? x - wide / 2 : anchor === "end" ? x - wide : x;
+        return [l, y - fontSize / 2, l + wide, y + fontSize / 2];
+      });
+      for (const [l, t, r, b] of boxes) {
+        assert.ok(l >= 0 && t >= 0 && r <= s.width && b <= s.height);
+        for (let y = Math.floor(2 * t); y < 2 * b; y++) for (let x = Math.floor(2 * l); x < 2 * r; x++) assert.equal(mask[y * pixels.width + x], 0);
+      }
+    }
+  }
+});
+
 test("the figure in SVG contains every marked cell and is well formed", () => {
   const view = { xMin: -5, xMax: 5, yMin: -4.9, yMax: 4.9 };
   const curves: Curve[] = [plot("(x^2 + y^2 - 9)^2 = 0", { view }), plot("y^2 = x^3 - 4x + 1", { view })].map((result, i) => ({
@@ -201,7 +265,7 @@ test("the figure in SVG contains every marked cell and is well formed", () => {
   // The cells of the last two paths are those of the engine.
   const last = [...svg.matchAll(/<path d="([^"]*)" fill="(#[0-9a-f]{6})"\/>/g)];
   assert.deepEqual(last.map((m) => m[2]), [colours.curve1, colours.curve2]);
-  const counts = shared(curves).map((runs) => runs.reduce((n, r) => n + r[2], 0));
+  const counts = fields(curves);
   const all = new Set(curves.flatMap(({ result: { cells } }) => Array.from({ length: cells.length / 2 }, (_, i) => `${cells[2 * i]},${cells[2 * i + 1]}`)));
   assert.equal(counts[0] + counts[1], all.size);
   assert.ok(counts.every((c, i) => c > 0.9 * curves[i].result.markedCells));
@@ -209,15 +273,41 @@ test("the figure in SVG contains every marked cell and is well formed", () => {
 
 test("cells of two equal curves are divided among them", () => {
   const curves = [plot("x^2 + y^2 = 9"), plot("2x^2 + 2y^2 = 18")].map((result) => ({ result }));
-  const counts = shared(curves).map((runs) => runs.reduce((n, r) => n + r[2], 0));
+  const counts = fields(curves);
   assert.equal(counts[0] + counts[1], curves[0].result.markedCells);
   assert.ok(Math.min(...counts) > 0.3 * curves[0].result.markedCells);
+});
+
+test("in a figure no cell of a coarse curve disappears under a finer one", () => {
+  const curves = [plot("y = x/3 + 1", { depth: 7 }), plot("2^x = x^2 + 1 - y", { depth: 8 }), plot("3y = x + 3", { depth: 9 })].map((result) => ({ result }));
+  const { depth, runs } = shared(curves);
+  assert.equal(depth, 9);
+  const seen = curves.map(() => new Set<number>());
+  const all = new Set<number>();
+  runs.forEach(({ certain, uncertain }, i) => {
+    const step = 2 ** (depth - curves[i].result.settings.depth);
+    for (const [column, row, length] of [...certain, ...uncertain]) {
+      for (let c = column; c < column + length; c++) {
+        assert.ok(!all.has(row * 512 + c), "no field is drawn twice");
+        all.add(row * 512 + c);
+        seen[i].add(Math.floor(row / step) * 512 + Math.floor(c / step));
+      }
+    }
+  });
+  // Cells of the finest curve are single fields, which go to one of several owners.
+  assert.deepEqual([seen[0].size, seen[1].size], [curves[0].result.markedCells, curves[1].result.markedCells]);
+  assert.ok(seen[2].size > 0.4 * curves[2].result.markedCells);
+});
+
+test("a table with too many lines is refused", () => {
+  const full = { markedCells: 1_000_001 } as PlotResult;
+  assert.throws(() => cellsCsv([{ number: 1, result: full }], ""), /too many lines/);
 });
 
 test("the table of cells holds the bounds of the plotter", () => {
   const view = { xMin: -0.1, xMax: 0.3, yMin: -7, yMax: 1 / 3 };
   const result = plot("y = 20x - 1", { view, depth: 5 });
-  const lines = cellsCsv([{ number: 2, result }], "one\ntwo").trimEnd().split("\n");
+  const lines = new TextDecoder().decode(cellsCsv([{ number: 2, result }], "one\ntwo")).trimEnd().split("\n");
   assert.deepEqual(lines.slice(0, 3), ["# one", "# two", "equation,x_min,x_max,y_min,y_max"]);
   assert.equal(lines.length, 3 + result.markedCells);
   const [number, x0, x1, y0, y1] = lines[3].split(",").map(Number);

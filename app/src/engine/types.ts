@@ -132,9 +132,17 @@ export interface PlotResult extends Provenance {
   /** Column (from the left) and row (from below) of every marked cell, alternating. */
   readonly cells: Uint16Array;
   readonly markedCells: number;
-  /** Column, row, and level plus 256 for a positive sign, of every empty tile. Empty if not requested. */
+  /**
+   * Column, row and label of every empty tile: the level, plus 256 for a positive sign and 512 if the
+   * formula has no value there. `signOf` reads it. Empty if not requested.
+   */
   readonly tiles: Uint16Array;
+  /** All tiles without a point of the curve. */
   readonly excludedTiles: number;
+  /** Those of them on which the formula has no value. */
+  readonly undefinedTiles: number;
+  /** Marked cells in which a pole or the border of the domain may lie. They are the last ones in `cells`. */
+  readonly uncertainCells: number;
   readonly evaluations: number;
   /** Additional evaluations of the affine method. */
   readonly affineEvaluations: number;
@@ -146,9 +154,12 @@ export interface PlotResult extends Provenance {
   readonly fingerprint: string | null;
 }
 
+/** Sign of left minus right side on a tile, from its label: 1, -1, or 0 if there is no value. */
+export const signOf = (label: number): 1 | 0 | -1 => (label & 512 ? 0 : label & 256 ? 1 : -1);
+
 export interface TileBounds {
   readonly view: View;
-  /** Left minus right side lies between these numbers on the tile. */
+  /** Left minus right side lies between these numbers on the tile. Both are NaN if it has no value there. */
   readonly low: number;
   readonly high: number;
 }

@@ -59,10 +59,13 @@
 
   let touch = $state(matchMedia("(pointer: coarse)").matches);
   let letters = $state(false);
+  /** The field of the first page is in use. */
+  let firstField = $state(false);
   /** The keys for formulas take the place of the keyboard of the system on phones. */
-  const keys = $derived((phone || layout === "flat") && touch && session.editing !== null && !letters);
+  const typing = $derived(session.start ? firstField : session.editing !== null);
+  const keys = $derived((phone || layout === "flat") && touch && typing && !letters);
   $effect(() => {
-    if (session.editing === null) letters = false;
+    if (!typing) letters = false;
   });
 
   /** Opens the keyboard of the system in place of the formula keys. */
@@ -75,7 +78,7 @@
       const caret = input.selectionStart;
       const id = session.editing;
       input.blur();
-      session.editing = id;
+      if (id !== null) session.editing = id;
       input.focus();
       input.setSelectionRange(caret, caret);
       letters = true;
@@ -98,7 +101,10 @@
 <div class={["app", layout, { keyed: keys }]}>
   <TopBar {session} {layout} />
   {#if session.start}
-    <FirstStart {session} {layout} />
+    <div class="first">
+      <FirstStart {session} {layout} {keys} onfield={(open) => (firstField = open)} />
+      {#if keys}<FormulaKeys onletters={useLetters} />{/if}
+    </div>
   {:else}
     <main class="work">
       <aside class="side list" aria-label="Equations and parameters">
@@ -131,13 +137,13 @@
               <button type="button" class="btn" onclick={() => session.useTool("select")}>Cancel</button>
             {:else if session.busy}
               <Icon name="info" />
-              <p class="grow"><b>Plotting.</b> A dotted line is a former curve.</p>
+              <p class="grow"><b>{session.searching ? "Searching for the whole curve." : "Plotting."}</b>{#if session.former}{" "}A dotted line is a former curve.{/if}</p>
               <button type="button" class="btn" onclick={() => session.stop()}>Stop</button>
             {:else if session.former}
               <span class="dots"></span>
               <p class="grow">{session.former}</p>
               <IconButton icon="info" label="Details" onclick={() => (session.dialog = "details")} />
-            {:else if told}
+            {:else if told && !session.restless}
               <span class="green"><Icon name="enclosed" /></span>
               <p class="grow"><b>Tinted: no point of equation {told.number}.</b> {told.share} of this view is empty.</p>
               <IconButton icon="info" label="Details" onclick={() => (session.dialog = "details")} />
@@ -185,6 +191,11 @@
     height: 100%;
     padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
   }
+  .first {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    min-height: 0;
+  }
   .work {
     display: grid;
     grid-template-columns: 20rem minmax(0, 1fr) 20rem;
@@ -207,7 +218,10 @@
     display: flex;
     align-items: center;
     gap: 20px;
-    min-height: 5rem;
+    /* A fixed height: if the words changed it, the plot would get another size with every sentence. */
+    height: 5rem;
+    flex: none;
+    overflow: auto;
     padding: 8px 16px;
     background: var(--panel);
     border-top: 1px solid var(--line);
@@ -216,7 +230,10 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    min-height: 3.5rem;
+    height: 4.25rem;
+    flex: none;
+    overflow: auto;
+    scrollbar-width: none;
     padding: 4px 4px 4px 14px;
     background: var(--panel);
     border-top: 1px solid var(--line);
@@ -274,17 +291,17 @@
     display: flex;
     flex-direction: column;
   }
+  /* The plot takes what the list leaves, and never less than two fifths of the window. */
   .phone .mid {
-    flex: none;
+    flex: 1 0 auto;
     border-bottom: 1px solid var(--line);
   }
   .phone .mid > :global(.plot) {
-    flex: none;
-    height: max(180px, min(41vh, 100vh - 424px));
+    flex: 1 0 max(180px, min(41vh, 100vh - 424px));
   }
   .phone .list {
     order: 2;
-    flex: 1;
+    flex: 0 1 auto;
     border-right: 0;
     padding-bottom: env(safe-area-inset-bottom);
   }

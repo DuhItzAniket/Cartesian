@@ -8,8 +8,10 @@
   const late = $derived(session.isLate(equation.id));
 </script>
 
-<!-- The word belongs to the picture that is shown. While a new one is computed there is no word. -->
-{#if state?.kind === "enclosed" && !(state.moved && late)}
+<!-- The word belongs to the curve that is shown. While a value changes, that is a former one. -->
+{#if session.restless === "value" && (state?.kind === "enclosed" || state?.kind === "plotting")}
+  <p class="s m" data-test="evidence">Changing</p>
+{:else if state?.kind === "enclosed"}
   <p class="s enclosed" data-test="evidence"><Icon name="enclosed" size={18} /><b>Enclosed</b></p>
 {:else if state?.kind === "hidden"}
   <p class="s m" data-test="evidence">Hidden, not computed</p>

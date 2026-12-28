@@ -107,7 +107,7 @@ for (const [name, create] of engines) {
     const engine = create();
     await assert.rejects(engine.plot(ask("")), kind("empty"));
     await assert.rejects(engine.plot(ask("x + ")), kind("syntax"));
-    await assert.rejects(engine.plot(ask("x = y", { depth: 12 })), kind("depth"));
+    await assert.rejects(engine.plot(ask("x = y", { depth: 13 })), kind("depth"));
     await assert.rejects(engine.plot(ask("x+".repeat(600))), kind("too-long"));
     await assert.rejects(engine.plot(ask("(".repeat(400) + "x" + ")".repeat(400))), kind("syntax"));
     await assert.rejects(engine.plot(ask("y = a x")), kind("parameter"));

@@ -27,6 +27,7 @@ export function readSections(text: string, kind: string, version: number, notes:
   if (!first || first[1] !== kind) {
     throw new FileError(`This is no ${kind === "cartesian-project" ? "project" : "palette"} of Cartesian. Its first line would be "${kind} ${version}".`);
   }
+  if (Number(first[2]) === 0) throw new FileError("The file names version 0 of the format, which does not exist.");
   if (Number(first[2]) > version) {
     throw new FileError(`The file has version ${first[2]} of the format. This application reads versions up to ${version}.`);
   }

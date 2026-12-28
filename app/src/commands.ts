@@ -12,6 +12,8 @@ export interface Command {
   readonly checked?: boolean;
   /** Only in the list of commands, not in the menu on phones. */
   readonly minor?: boolean;
+  /** In the menu of the project, which phones have as well. */
+  readonly file?: boolean;
   readonly apart?: boolean;
   readonly run: () => void;
 }
@@ -25,12 +27,12 @@ export function commands(session: Session): Command[] {
   const zoomBy = (factor: number) => camera && size && session.look(zoom(camera, size, factor), null);
   const selected = session.project.equations.find((e) => e.id === session.selected);
   return [
-    { label: "New project", icon: "file", run: () => session.newFile() },
+    { label: "New project", icon: "file", file: true, run: () => session.newFile() },
     start && session.project.equations.length > 0
-      ? { label: "Back to the project", icon: "graph", run: () => (session.start = false) }
-      : { label: "Examples", icon: "graph", disabled: start, run: () => (session.start = true) },
-    { label: "Open file", icon: "folder", keys: "Mod+O", run: () => void session.open() },
-    { label: "Save project", icon: "file", keys: "Mod+S", disabled: none, run: () => void session.save() },
+      ? { label: "Back to the project", icon: "graph", file: true, run: () => (session.start = false) }
+      : { label: "Examples", icon: "graph", file: true, disabled: start, run: () => (session.start = true) },
+    { label: "Open file", icon: "folder", file: true, keys: "Mod+O", run: () => void session.open() },
+    { label: "Save project", icon: "file", file: true, keys: "Mod+S", disabled: none, run: () => void session.save() },
     { label: "Save project under another name", keys: "Mod+Shift+S", disabled: none, minor: true, run: () => void session.save(false) },
     { label: "Export figure", icon: "export", keys: "Mod+E", disabled: none, run: () => (session.dialog = "export") },
     { label: "Undo", icon: "undo", keys: "Mod+Z", disabled: start || !session.canUndo, apart: true, run: () => session.undo() },

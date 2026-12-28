@@ -5,18 +5,21 @@
 // Every flow runs at four sizes in light and dark. CHROMIUM_PATH selects another Chromium than the one of
 // Playwright. Pictures are taken only if a folder is given.
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, selectors } from "playwright";
-import { preview } from "vite";
+import { build, preview } from "vite";
+import { WasmModule } from "../src/engine/wasm-module.ts";
 
 selectors.setTestIdAttribute("data-test");
 const [pictures, only = ""] = process.argv.slice(2);
 if (pictures) mkdirSync(pictures, { recursive: true });
+const root = fileURLToPath(new URL("..", import.meta.url));
 const server = await preview({
-  root: fileURLToPath(new URL("..", import.meta.url)),
+  root,
   mode: "web",
   preview: { port: 0, strictPort: false },
 });
@@ -33,7 +36,7 @@ const sizes = {
 const isPhone = (size) => size.includes("phone");
 
 /** Opens the page and collects everything that must not happen. */
-async function open(size, scheme = "light", { store = {}, scale = 1, ...options } = {}) {
+async function open(size, scheme = "light", { store = {}, scale = 1, from = address, prepare = async () => {}, ...options } = {}) {
   const viewport = typeof size === "string" ? sizes[size] : size;
   const name = typeof size === "string" ? size : "other";
   const touch = isPhone(name) || name === "tablet";
@@ -52,6 +55,7 @@ async function open(size, scheme = "light", { store = {}, scale = 1, ...options 
     sessionStorage.setItem("prepared", "yes");
     for (const [key, value] of Object.entries(entries)) localStorage.setItem(`cartesian.${key}`, value);
   }, store);
+  await prepare(context);
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
   const faults = [];
@@ -59,8 +63,8 @@ async function open(size, scheme = "light", { store = {}, scale = 1, ...options 
   const own = (text) => text.includes("willReadFrequently");
   page.on("console", (m) => ["error", "warning"].includes(m.type()) && !own(m.text()) && faults.push(m.text()));
   page.on("pageerror", (e) => faults.push(String(e)));
-  page.on("request", (r) => r.url().startsWith(address) || r.url().startsWith("blob:") || faults.push(`request to ${r.url()}`));
-  await page.goto(address);
+  page.on("request", (r) => r.url().startsWith(from) || r.url().startsWith("blob:") || faults.push(`request to ${r.url()}`));
+  await page.goto(from);
   await page.waitForLoadState("load");
   const press = (locator) => (touch ? locator.tap() : locator.click());
   return { page, context, faults, name, scheme, press, touch };
@@ -139,7 +143,8 @@ async function add(t, text) {
 }
 /** A command of the top bar: a button on large screens, an entry of the menu on phones. */
 async function command(t, name) {
-  if (isPhone(t.name)) {
+  const file = /project|file|Examples/i.test(name);
+  if (isPhone(t.name) && !file) {
     await t.press(t.page.getByRole("button", { name: "More", exact: true }));
     await t.press(t.page.getByRole("menuitem", { name, exact: true }));
   } else if (["Export figure", "Settings", "Help"].includes(name)) await t.press(t.page.getByRole("banner").getByRole("button", { name, exact: true }));
@@ -153,6 +158,16 @@ async function download(t, action) {
   return { name: file.suggestedFilename(), bytes: readFileSync(await file.path()) };
 }
 const statement = (page) => page.getByTestId("statement");
+
+/** The box of the trace shows a cell of the circle with this radius around the origin. */
+async function assertTraced({ page }, radius) {
+  await settled(page);
+  const text = (await page.getByTestId("callout").innerText()).replaceAll("\u2212", "-");
+  const [x0, x1, y0, y1] = [...text.matchAll(/[xy]\s+(\S+) to (\S+)/g)].flatMap((m) => [Number(m[1]), Number(m[2])]);
+  const near = Math.hypot(...[[x0, x1], [y0, y1]].map(([a, b]) => (a * b <= 0 ? 0 : Math.min(Math.abs(a), Math.abs(b)))));
+  const far = Math.hypot(Math.max(Math.abs(x0), Math.abs(x1)), Math.max(Math.abs(y0), Math.abs(y1)));
+  assert.ok(near <= radius + 1e-9 && far >= radius - 1e-9, `the traced cell is between ${near} and ${far}, the circle at ${radius}`);
+}
 
 /** Flows that run at every size, in light and dark. */
 const flows = {
@@ -182,15 +197,11 @@ const flows = {
 
   async "typing: read as, warnings, sliders, a new line"(t) {
     const { page, press } = t;
-    if (t.touch) {
-      await page.getByRole("textbox", { name: "Equation" }).tap();
-      await page.getByRole("textbox", { name: "Equation" }).fill("y");
-      await field(page, 1).fill("y = 2x sin 3x");
-    } else {
-      // The text is selected, so typing replaces it.
-      await page.keyboard.type("y = 2x sin 3x");
-      assert.equal(await field(page, 1).inputValue(), "y = 2x sin 3x");
-    }
+    // Tap or click, then keys, as people do it: the first one selects the text, so that typing replaces it.
+    await page.getByText("Type to replace it").waitFor();
+    await press(page.getByRole("textbox", { name: "Equation" }));
+    await page.keyboard.type("y = 2x sin 3x");
+    assert.equal(await field(page, 1).inputValue(), "y = 2x sin 3x");
     assert.match(await settled(page), /Equation 1: y = 2x sin\(3x\)/);
     assert.equal((await page.getByTestId("read-as").innerText()).normalize("NFKC").replace(/\s/g, ""), "y=2·x·sin\u2061(3·x)");
     await page.getByTestId("evidence").getByText("Enclosed").waitFor({ state: isPhone(t.name) ? "attached" : "visible" });
@@ -200,7 +211,11 @@ const flows = {
 
     await field(page, 1).fill("y = 1/2x");
     await page.getByText("Only one factor belongs to the denominator").waitFor();
-    await field(page, 1).fill("y = a sin(\u03c9 x) + c_1");
+    // The note stays when the field is left.
+    await field(page, 1).press("Escape");
+    await page.getByTestId("noted").waitFor();
+    assert.match(await page.getByTestId("noted").getAttribute("title"), /Only one factor/);
+    await edit(t, 1, "y = a sin(\u03c9 x) + c_1");
     await settled(page);
     await field(page, 1).press("Escape");
     for (const name of ["a", "omega", "c_1"]) await page.getByRole("slider", { name: `Parameter ${name}` }).waitFor();
@@ -338,15 +353,15 @@ const flows = {
     assert.notEqual(await settled(page), before);
     await load("picture.png", "\u0089PNG");
     await page.getByTestId("notice").getByText("This is no project of Cartesian.").waitFor();
-    await load("damaged.cartesian", text.replace("depth = 11", "depth = 99"));
+    await load("damaged.cartesian", text.replace("depth = auto", "depth = 99"));
     await page.getByTestId("notice").getByText('"depth" cannot be "99"').waitFor();
     await accessible(t, "notice");
     assert.equal(await settled(page), before);
-    if (!isPhone(t.name)) {
-      await t.press(page.getByRole("button", { name: /^Project / }));
-      await t.press(page.getByRole("menuitem", { name: /^changed/ }));
-      await until("the recent file", async () => (await page.getByRole("heading", { level: 1 }).innerText()) === "Cartesian: Changed");
-    }
+    await t.press(page.getByRole("button", { name: /^Project / }));
+    await t.press(page.getByRole("menuitem", { name: /^changed/ }));
+    await until("the recent file", async () => (await page.getByRole("heading", { level: 1 }).innerText()) === "Cartesian: Changed");
+    await add(t, "y = x");
+    await page.getByRole("button", { name: /^Project .*not saved/ }).waitFor();
   },
 
   async "figure: SVG and PNG in millimetres, cells as CSV"(t) {
@@ -397,9 +412,9 @@ const flows = {
     const paper = () => page.evaluate(() => document.documentElement.style.getPropertyValue("--paper"));
     const other = t.scheme === "dark" ? "Light" : "Dark";
     const start = await paper();
-    await press(dialog.getByRole("radio", { name: other, exact: true }));
+    await press(dialog.getByRole("radio", { name: other, exact: true }).first());
     assert.notEqual(await paper(), start);
-    await press(dialog.getByRole("radio", { name: "As the system" }).first());
+    await press(dialog.getByRole("radio", { name: "As the system" }));
     assert.equal(await paper(), start);
     for (const [name, file] of [["High contrast", "contrast"], ["Colour-blind safe", "colourblind"], ["Greyscale", "grey"]]) {
       await dialog.getByRole("radio", { name: new RegExp(name) }).check();
@@ -430,7 +445,7 @@ const flows = {
     const [chooser] = await Promise.all([page.waitForEvent("filechooser"), press(dialog.getByRole("button", { name: "Open palette" }))]);
     await chooser.setFiles({ name: "x.palette", mimeType: "text/plain", buffer: Buffer.from(file.bytes.toString("utf8").replace(chosen, "#7a7a7a")) });
     await until("the opened palette", async () => (await value.inputValue()) === "#7a7a7a");
-    await press(dialog.getByRole("radio", { name: "Ink black" }));
+    await press(dialog.getByRole("radio", { name: "Light", exact: true }).last());
     await press(dialog.getByRole("radio", { name: "Roomy" }));
     await press(dialog.getByRole("radio", { name: "4 px" }));
     await press(dialog.getByRole("button", { name: "Close" }));
@@ -442,7 +457,7 @@ const flows = {
       const { style, dataset } = document.documentElement;
       return [style.getPropertyValue("--curve1"), dataset.density, document.querySelector("header svg").dataset.logo];
     });
-    assert.deepEqual(kept, ["#7a7a7a", "roomy", "ink"]);
+    assert.deepEqual(kept, ["#7a7a7a", "roomy", "light"]);
   },
 
   async "text at 200 percent: nothing is cut off and everything can be reached"(t) {
@@ -479,11 +494,10 @@ const flows = {
 const phoneOnly = {
   async "formula keys take the place of the keyboard, and large targets"(t) {
     const { page } = t;
-    const equation = page.getByRole("textbox", { name: "Equation" });
-    await equation.tap();
-    await equation.fill("");
+    // One tap: the text is selected and the keys are there.
+    await page.getByRole("textbox", { name: "Equation" }).tap();
     await page.getByRole("button", { name: "x", exact: true }).waitFor();
-    assert.equal(await field(page, 1).getAttribute("inputmode"), "none");
+    assert.equal(await page.getByRole("textbox", { name: "Equation" }).getAttribute("inputmode"), "none");
     const key = (name) => page.getByRole("button", { name, exact: true }).tap();
     for (const name of ["y", "equals", "x", "to the power of", "2", "minus", "sin", "3", "x"]) await key(name);
     assert.equal(await field(page, 1).inputValue(), "y=x^2-sin(3x)");
@@ -498,6 +512,7 @@ const phoneOnly = {
     await key("abc, letters");
     await until("the other keyboard", async () => (await field(page, 1).getAttribute("inputmode")) === "text");
     assert.ok(await field(page, 1).evaluate((e) => e === document.activeElement));
+    // The letters are also at hand on the first page, and stay when the first one leads into the graph.
     await field(page, 1).press("Escape");
     await settled(page);
     for (const control of await page.locator("button:visible, input:visible").all()) {
@@ -523,12 +538,18 @@ const phoneOnly = {
     assert.ok(Math.abs(factor - 3) < 0.15, `the pinch enlarges ${factor} times`);
     await page.getByRole("button", { name: "Whole curve" }).tap();
     await until("the whole curve", async () => range(await settled(page))[1] > 3.2);
-    await command(t, "Trace a curve").catch(async () => page.getByRole("menuitemcheckbox", { name: "Trace a curve" }).tap());
-    await send("touchStart", [{ x: box.x + 60, y: box.y + 30, id: 0 }]);
-    await send("touchMove", [{ x: box.x + 90, y: box.y + 40, id: 0 }]);
+    await page.getByRole("button", { name: "More", exact: true }).tap();
+    await page.getByRole("menuitemcheckbox", { name: "Trace a curve" }).tap();
+    await send("touchStart", [{ x: box.x + 60, y: cy + 10, id: 0 }]);
+    await send("touchMove", [{ x: box.x + 90, y: cy + 20, id: 0 }]);
     await send("touchEnd", []);
     await page.getByTestId("callout").getByText("Undecided cell of equation 1").waitFor();
     await picture(t, "07-trace");
+    await assertTraced(t, 3);
+    await page.setViewportSize({ width: t.page.viewportSize().height, height: t.page.viewportSize().width });
+    await assertTraced(t, 3);
+    await page.setViewportSize(sizes[t.name]);
+    await settled(page);
     await page.getByTestId("told").getByRole("button", { name: "Done" }).tap();
     await page.setViewportSize({ width: 844, height: 390 });
     await settled(page);
@@ -541,6 +562,306 @@ const phoneOnly = {
 
 /** Tests that need one size only. */
 const single = {
+  async "while the view moves, nothing is stated about it, and the picture follows a slow plot"() {
+    const t = await open("computer");
+    const { page } = t;
+    // Empty in the first view, with a circle on the right that takes the plotter long to enclose.
+    const text = "((x-12)^2+y^2-4) (sin(5 x y)^2+cos(5 x y)^2 - 1/2) = 0";
+    await page.keyboard.type(text);
+    await settled(page);
+    const box = await plot(page).boundingBox();
+    const seen = { claims: [], grey: 0, curve: 0 };
+    let x = box.x + box.width - 40;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    const start = Date.now();
+    while (Date.now() - start < 4000) {
+      // To the left, then to and fro without a rest.
+      const share = (Date.now() - start) / 2500;
+      x = box.x + box.width - 40 - Math.min(1, share) * (box.width - 100) + 5 * Math.sin(Date.now() / 60);
+      await page.mouse.move(x, y);
+      const words = await page.evaluate(() => [document.querySelector("[data-test=statement]").innerText, document.querySelector("[role=application]").ariaLabel]);
+      if (Date.now() - start > 200) seen.claims.push(...words.filter((w) => /no point|empty|Enclosed|lies inside/.test(w)));
+      if (share > 1.2) seen.curve = Math.max(seen.curve, await pixelsOf(page, "curve1"));
+    }
+    assert.deepEqual(seen.claims, []);
+    assert.ok(seen.curve > 300, "the circle appears while the pointer still moves");
+    await page.mouse.up();
+    await settled(page);
+    assert.match(await statement(page).innerText(), /Enclosed[\s\S]*Every point of its curve/);
+    await finish(t);
+  },
+
+  async "while a slider moves, a curve in full colour is at most a moment old"() {
+    const t = await open("computer");
+    const { page } = t;
+    await page.keyboard.type("sin(a x y) = cos(x^2+y^2) + a/9");
+    await page.keyboard.press("Escape");
+    await settled(page);
+    const slider = await page.getByRole("slider", { name: "Parameter a" }).boundingBox();
+    const [y, from] = [slider.y + slider.height / 2, slider.x + slider.width * 0.55];
+    await page.mouse.move(from, y);
+    await page.mouse.down();
+    await page.evaluate(() => {
+      // Which value the slider had when, and to which one the curve in full colour belongs.
+      const history = [];
+      const ages = (window.ages = []);
+      const look = () => {
+        const now = performance.now();
+        const value = document.querySelector("input[type=range]").valueAsNumber;
+        if (history.at(-1)?.value !== value) {
+          if (history.length > 0) history.at(-1).until = now;
+          history.push({ value, until: Infinity });
+        }
+        for (const { a } of JSON.parse(document.querySelector("[role=application]").dataset.solid)) {
+          const last = history.findLast((h) => Math.abs(h.value - a) < 1e-9);
+          if (last) ages.push(Math.max(0, now - last.until));
+        }
+        window.looking = requestAnimationFrame(look);
+      };
+      look();
+    });
+    for (let i = 0; i < 120; i++) await page.mouse.move(from + i * 0.4, y);
+    for (let i = 0; i < 20; i++) {
+      await page.mouse.move(from + 48 + i, y);
+      await page.waitForTimeout(110);
+    }
+    const ages = await page.evaluate(() => (cancelAnimationFrame(window.looking), window.ages));
+    await page.mouse.up();
+    // 100 ms, and the time of a few pictures on a busy machine.
+    assert.ok(Math.max(0, ...ages) < 220, `a curve in full colour was ${Math.max(...ages)} ms old`);
+    await settled(page);
+    assert.ok((await pixelsOf(page, "curve1")) > 300);
+    await finish(t);
+  },
+
+  async "the traced cell belongs to the picture after every change"() {
+    const t = await open("computer");
+    const { page } = t;
+    await example(t, /A circle/);
+    const { x, y, width, height } = await plot(page).boundingBox();
+    await page.getByRole("radio", { name: "Trace the selected curve" }).click();
+    await page.mouse.move(x + width / 2 + 150, y + height / 2 - 170);
+    await assertTraced(t, 3);
+    await plot(page).focus();
+    for (const action of [
+      () => page.keyboard.press("+"),
+      () => page.keyboard.press("0"),
+      () => page.mouse.wheel(0, -200),
+      () => page.setViewportSize({ width: 1300, height: 800 }),
+      () => page.keyboard.press("ArrowLeft"),
+    ]) {
+      await action();
+      await page.waitForTimeout(60);
+      await assertTraced(t, 3);
+    }
+    // Other values move the curve away from the cell.
+    await edit(t, 1, "x^2 + y^2 = a^2");
+    await field(page, 1).press("Escape");
+    await page.getByRole("textbox", { name: "Value of a" }).fill("2");
+    await page.getByRole("textbox", { name: "Value of a" }).press("Enter");
+    await assertTraced(t, 2);
+    await finish(t);
+  },
+
+  async "functions with a limited domain: hatched, not filled, and poles are thin lines"() {
+    const t = await open("computer");
+    const { page } = t;
+    await page.keyboard.type("y = ln x");
+    const words = await settled(page);
+    assert.match(words, /99\.\d+ % of the view is empty/);
+    const area = await page.evaluate(() => {
+      const c = document.querySelector("[role=application] canvas");
+      return c.width * c.height;
+    });
+    assert.ok((await pixelsOf(page, "curve1")) < 0.02 * area);
+    assert.ok((await pixelsOf(page, "tile")) > 0.04 * area, "the left half is hatched");
+    await statement(page).getByText("In the hatched tiles the formula has no value.").waitFor();
+    await page.getByTestId("legend").getByText("F has no value").waitFor();
+    await page.keyboard.press("Escape");
+    const box = await plot(page).boundingBox();
+    await page.mouse.click(box.x + 150, box.y + 300);
+    const call = page.getByTestId("callout");
+    await call.getByText("Equation 1 has no value here").waitFor();
+    if (pictures) await page.screenshot({ path: join(pictures, "17-logarithm.png") });
+    await accessible(t, "tile without a value");
+    await plot(page).press("Escape");
+    await edit(t, 1, "y = tan x");
+    await settled(page);
+    await page.getByTestId("uncertain").getByText("may have no value").waitFor();
+    if (pictures) await page.screenshot({ path: join(pictures, "18-tangent.png") });
+    await edit(t, 1, "r = 1 + cos(theta)");
+    await field(page, 1).press("Escape");
+    await settled(page);
+    await page.getByLabel("Properties of equation 1").getByText("Polar coordinates are not supported").waitFor();
+    await finish(t);
+  },
+
+  async "application: a file that was refused is never overwritten by the next saving"() {
+    // The page of the application with a stand-in for its commands: the engine as WebAssembly, and files that
+    // behave as in src-tauri/src/files.rs, whose own tests are in Rust.
+    const folder = mkdtempSync(join(tmpdir(), "cartesian-app-"));
+    const module = new WasmModule(new WebAssembly.Module(readFileSync(join(root, "src/generated/engine.wasm"))));
+    const project = (title, first = "cartesian-project 1") => `${first}\ntitle = ${title}\n[equation 1]\nformula = x^2 + y^2 = 9\n`;
+    const files = new Map([
+      ["mine.cartesian", project("Mine")],
+      ["newer.cartesian", project("Newer", "cartesian-project 2")],
+      ["other.cartesian", project("Other")],
+    ]);
+    const newer = files.get("newer.cartesian");
+    let [current, offered, chosen] = [null, null, null];
+    const commands = {
+      compute({ request }) {
+        const { answer, milliseconds } = module.run(Uint8Array.from(request));
+        const version = new TextEncoder().encode(module.version);
+        const head = Buffer.alloc(12);
+        head.writeDoubleLE(milliseconds);
+        head.writeUInt32LE(version.length, 8);
+        return [...head, ...version, ...answer];
+      },
+      cancel() {},
+      set_logo() {},
+      open_file() {
+        offered = chosen;
+        return { name: chosen, text: files.get(chosen) };
+      },
+      accept_file() {
+        [current, offered] = [offered ?? current, null];
+      },
+      new_file() {
+        [current, offered] = [null, null];
+      },
+      save_file({ name, data, again }) {
+        if (!(again && current)) current = `${name}.cartesian`;
+        files.set(current, Buffer.from(data, "base64").toString("utf8"));
+        return current;
+      },
+    };
+    await build({ root, mode: "app", logLevel: "error", build: { outDir: folder, emptyOutDir: true } });
+    const own = await preview({ root, mode: "app", logLevel: "error", build: { outDir: folder }, preview: { port: 0, strictPort: false } });
+    try {
+      const t = await open("computer", "light", {
+        from: own.resolvedUrls.local[0],
+        async prepare(context) {
+          await context.exposeFunction("command", (name, args) => commands[name](args));
+          await context.addInitScript(() => {
+            window.__TAURI_INTERNALS__ = { invoke: (name, args) => window.command(name, args ?? {}) };
+          });
+        },
+      });
+      const { page } = t;
+      const notice = page.getByTestId("notice");
+      const openFile = async (name) => {
+        chosen = name;
+        await page.keyboard.press("Control+o");
+      };
+      await openFile("mine.cartesian");
+      await page.getByRole("button", { name: "Project Mine", exact: true }).waitFor();
+      await openFile("newer.cartesian");
+      await notice.getByText("newer.cartesian was not opened. The file has version 2").waitFor();
+      await add(t, "y = x");
+      await page.getByTestId("unsaved").waitFor();
+      await page.keyboard.press("Control+s");
+      await notice.getByText("Saved as mine.cartesian.").waitFor();
+      assert.equal(files.get("newer.cartesian"), newer);
+      assert.match(files.get("mine.cartesian"), /formula = y = x\n/);
+      await page.getByTestId("unsaved").waitFor({ state: "detached" });
+      // An accepted file is the current one, and a new project belongs to none.
+      await openFile("other.cartesian");
+      await page.getByRole("button", { name: "Project Other", exact: true }).waitFor();
+      await page.keyboard.press("Control+s");
+      await notice.getByText("Saved as other.cartesian.").waitFor();
+      await command(t, "New project");
+      await page.keyboard.type("y = 3");
+      await page.keyboard.press("Control+s");
+      await notice.getByText("Saved as Untitled.cartesian.").waitFor();
+      assert.match(files.get("other.cartesian"), /title = Other/);
+      await finish(t);
+    } finally {
+      await own.close();
+      rmSync(folder, { recursive: true, force: true });
+    }
+  },
+
+  async "the search for the whole curve can be stopped and never changes another project"() {
+    const t = await open("computer");
+    const { page } = t;
+    const slow = `(x - 100)^2 + y^2 = 4 + 0*(${Array.from({ length: 12 }, (_, i) => `(x^2+${i + 1})^y`).join("+")})`;
+    await page.keyboard.type("y = x");
+    await field(page, 1).fill(slow);
+    await field(page, 1).press("Escape");
+    await plot(page).focus();
+    await page.keyboard.press("f");
+    await page.locator(".status").getByRole("button", { name: "Stop" }).waitFor();
+    await command(t, "New project");
+    await page.keyboard.type("y = 2x");
+    const before = range(await settled(page));
+    await page.waitForTimeout(3000);
+    assert.deepEqual(range(await settled(page)), before);
+    assert.ok(before[0] === -5 && before[1] === 5, String(before));
+    await finish(t);
+  },
+
+  async "everything stays inside the window at the scales of common laptops"() {
+    // A window of 1280 by 890 at 150 percent, full HD at 125 and 175 percent, and smaller windows.
+    for (const [width, height, scale] of [[1280, 890, 1.5], [1536, 864, 1.25], [1097, 617, 1.75], [1280, 720, 1.5], [960, 700, 2], [768, 1024, 2], [700, 500, 1.5], [360, 480, 3]]) {
+      const t = await open({ width, height }, "dark", { scale });
+      const { page } = t;
+      await example(t, /Two curves/);
+      assert.equal(await overflow(page), 0);
+      const outside = await page.evaluate(() =>
+        [...document.querySelectorAll("button, input, canvas")].filter((e) => e.checkVisibility() && !e.closest(".scroll")).flatMap((e) => {
+          const { left, right, top, bottom } = e.getBoundingClientRect();
+          return left < 0 || top < 0 || right > innerWidth || bottom > innerHeight + 0.5 ? [e.ariaLabel ?? e.textContent ?? e.tagName] : [];
+        }),
+      );
+      assert.deepEqual(outside, [], `${width} x ${height}`);
+      // A cell is not wider than about a pixel of the screen.
+      const cell = await page.evaluate(() => document.querySelector("[role=application] canvas").width);
+      if (width >= 1200) {
+        const depth = Number(/depth (\d+)/.exec(await page.locator(".status").innerText())[1]);
+        assert.ok(cell / 2 ** depth <= 1.1, `${cell} pixels, depth ${depth}`);
+      }
+      await finish(t);
+    }
+  },
+
+  async "dragging on a slow phone: how many pictures are late"() {
+    const t = await open("phone", "light", { scale: 2 });
+    const { page, context } = t;
+    await example(t, /Two curves/);
+    const devtools = await context.newCDPSession(page);
+    await devtools.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+    const box = await plot(page).boundingBox();
+    await page.evaluate(() => {
+      window.frames_ = [];
+      let last = 0;
+      const next = (now) => {
+        if (last) window.frames_.push(now - last);
+        last = now;
+        window.looking = requestAnimationFrame(next);
+      };
+      requestAnimationFrame(next);
+    });
+    let [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    const send = (type, touchPoints) => devtools.send("Input.dispatchTouchEvent", { type, touchPoints });
+    await send("touchStart", [{ x, y }]);
+    for (let i = 0; i < 150; i++) {
+      x += 4 * Math.sin(i / 12);
+      y += 2 * Math.cos(i / 15);
+      await send("touchMove", [{ x, y }]);
+      await page.waitForTimeout(12);
+    }
+    await send("touchEnd", []);
+    const times = await page.evaluate(() => (cancelAnimationFrame(window.looking), window.frames_));
+    const late = times.filter((v) => v > 25).length;
+    console.log(`    ${late} of ${times.length} pictures later than 25 ms, with the processor slowed down four times`);
+    // The share depends on the machine and on what else runs on it. Twice the usual value fails only if the work has grown.
+    assert.ok(late < 0.35 * times.length);
+    await finish(t);
+  },
+
   async "computer: wheel, drag, rectangle, trace, whole curve"() {
     const t = await open("computer");
     const { page } = t;
@@ -716,8 +1037,9 @@ const single = {
     assert.equal(await page.getByTestId("evidence").getByText("Enclosed").count(), 0);
     assert.match(await statement(page).innerText(), /Plotting[\s\S]*nothing is stated about it/);
     assert.equal(await page.getByTestId("cells").innerText(), "none");
-    await page.getByText("Equation 1 before the last change").waitFor();
-    assert.equal(await pixelsOf(page, "curve1"), 0, "the former curve is no result");
+    // Until the first quick picture, which is a result for the new equation.
+    const former = page.getByText("Equation 1 before the last change");
+    if (await former.isVisible()) assert.equal(await pixelsOf(page, "curve1"), 0, "the former curve is no result");
     if (pictures) await page.screenshot({ path: join(pictures, "16-plotting.png") });
     await field(page, 1).press("Escape");
     await add(t, "y = x");

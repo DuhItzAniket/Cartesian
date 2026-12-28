@@ -44,7 +44,7 @@ export function writeProject(project: Project, view: View | null, versions: Vers
       `line = ${e.width ?? "auto"}`,
       `shown = ${e.shown ? "yes" : "no"}`,
       `method = ${e.method}`,
-      `depth = ${e.depth}`,
+      `depth = ${e.depth ?? "auto"}`,
     );
   });
   for (const p of project.parameters) {
@@ -139,6 +139,7 @@ export function readProject(text: string): { project: Project; notes: string[]; 
           return true;
         },
         depth: (v) => {
+          if (v === "auto") return true;
           const depth = /^\d{1,2}$/.test(v) ? Number(v) : 0;
           if (depth < LEAST_DEPTH || depth > MOST_DEPTH) return false;
           e = { ...e, depth };

@@ -79,6 +79,19 @@ export function withContrast(colour: string, grounds: readonly string[], needed:
   return null;
 }
 
+const hues = [[15, "pink"], [45, "red"], [75, "orange"], [115, "yellow"], [160, "green"], [205, "teal"], [280, "blue"], [325, "violet"], [360, "pink"]] as const;
+
+/** A colour in words, for people who do not see it. */
+export function colourName(hex: string): string {
+  const [L, a, b] = lab(linear(hex));
+  const shade = L < 0.45 ? "dark " : L > 0.8 ? "light " : "";
+  if (Math.hypot(a, b) < 0.03) return L < 0.2 ? "black" : L > 0.97 ? "white" : `${shade}grey`;
+  const hue = (Math.atan2(b, a) * 180) / Math.PI + (b < 0 ? 360 : 0);
+  const name = hues.find(([end]) => hue <= end)![1];
+  if (shade === "light " || (name !== "orange" && name !== "yellow")) return shade + name;
+  return name === "yellow" ? "olive" : L < 0.6 ? "brown" : "orange";
+}
+
 /** Simulation of dichromacy after Machado, Oliveira and Fernandes (2009), at full strength. */
 const visions = {
   normal: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],

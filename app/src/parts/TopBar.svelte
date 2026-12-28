@@ -34,13 +34,14 @@
     ...recent,
   ]);
   const phoneItems = $derived<MenuItem[]>(
-    all.filter((c) => !c.minor).map((c) => ({ label: c.label, icon: c.icon, disabled: c.disabled, checked: c.checked, apart: c.apart, action: c.run })),
+    all.filter((c) => !c.minor && !c.file).map((c) => ({ label: c.label, icon: c.icon, disabled: c.disabled, checked: c.checked, apart: c.apart, action: c.run })),
   );
+  const unsaved = $derived(!session.start && session.unsaved);
   const title = $derived(session.start ? "Untitled" : session.project.title);
 </script>
 
 <header class="top">
-  <Logo choice={settings.choices.logo} mode={settings.mode} />
+  <Logo choice={settings.choices.logo} />
   {#if !small}<span class="name">Cartesian</span>{/if}
   <div class="doc">
     <h1 class="hidden-text">Cartesian: {title}</h1>
@@ -66,6 +67,7 @@
     {:else}
       <Menu label="Project {title}" items={fileItems} align="left">
         <span class="hidden-text">Project</span><span class="title">{title}</span>
+        {#if unsaved}{#if small}<span class="hidden-text">, not saved</span><span aria-hidden="true">*</span>{:else}<span class="q s" data-test="unsaved">not saved</span>{/if}{/if}
         <Icon name="down" />
       </Menu>
     {/if}

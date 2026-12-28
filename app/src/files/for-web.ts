@@ -48,6 +48,7 @@ export const files: Files = {
       input.click();
     });
   },
+  accept: async () => {},
   forget() {},
   setLogo() {},
 };

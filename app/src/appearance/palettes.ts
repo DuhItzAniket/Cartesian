@@ -1,3 +1,4 @@
+import { logoColours } from "../parts/logo.ts";
 import { contrast, readableOn, withContrast } from "./colour.ts";
 
 /**
@@ -136,9 +137,6 @@ export function textOn(ground: string, colours: Colours): string {
   return readableOn(ground, [colours.paper, colours.ink, "#000000", "#ffffff"]);
 }
 
-/** Colours of the logo. They belong to the logo and to no palette. */
-export const logoColours = { green: "#0b6b53", ink: "#17201d", mark: "#ffffff" } as const;
-
 /** Puts the colours into the variables of the style sheet: `badGround` becomes `--bad-ground`. */
 export function applyColours(colours: Colours, mode: Mode, root: HTMLElement): void {
   root.style.setProperty("color-scheme", mode);
@@ -146,6 +144,7 @@ export function applyColours(colours: Colours, mode: Mode, root: HTMLElement): v
   for (const name of colourNames) {
     root.style.setProperty(`--${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`, colours[name]);
   }
+  // They belong to the logo and to no palette.
   for (const [name, value] of Object.entries(logoColours)) root.style.setProperty(`--logo-${name}`, value);
   // Paper of a printed page, whatever the colours of the application are.
   root.style.setProperty("--sheet", "#ffffff");

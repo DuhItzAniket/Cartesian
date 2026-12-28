@@ -3,7 +3,7 @@ import type { Camera } from "../plot/view.ts";
 
 export const MOST_EQUATIONS = 6;
 export const LEAST_DEPTH = 4;
-export const MOST_DEPTH = 11;
+export const MOST_DEPTH = 12;
 export const lineWidths = [1, 2, 3, 4, 6] as const;
 export const LONGEST_FORMULA = 1000;
 
@@ -17,7 +17,8 @@ export interface Equation {
   /** Width of the line in pixels, or null for the one of the settings. */
   readonly width: number | null;
   readonly method: Method;
-  readonly depth: number;
+  /** Null: as fine as the pixels of the screen. */
+  readonly depth: number | null;
 }
 
 export interface Parameter {
@@ -47,11 +48,9 @@ export interface Project {
 let nextId = 1;
 export const newId = () => nextId++;
 
-export const DEFAULT_DEPTH = 11;
-
 export function newEquation(text: string, others: readonly Equation[] = []): Equation {
   const colour = [1, 2, 3, 4, 5, 6].find((c) => !others.some((e) => e.colour === c)) ?? 1;
-  return { id: newId(), text, colour, shown: true, width: null, method: "interval", depth: DEFAULT_DEPTH };
+  return { id: newId(), text, colour, shown: true, width: null, method: "interval", depth: null };
 }
 
 export function newProject(texts: readonly string[] = [], title = "Untitled"): Project {
@@ -105,7 +104,7 @@ export function parameterOf(project: Project, name: string): Parameter {
 /** Sets value or range of a letter. A value outside the range widens the range. */
 export function changeParameter(project: Project, name: string, change: Partial<Omit<Parameter, "name">>): Project {
   const next = { ...parameterOf(project, name), ...change };
-  if (![next.value, next.min, next.max].every(Number.isFinite) || next.min >= next.max) return project;
+  if (![next.value, next.min, next.max, next.max - next.min].every(Number.isFinite) || next.min >= next.max) return project;
   if (change.value === undefined) next.value = Math.min(next.max, Math.max(next.min, next.value));
   const parameter = { ...next, min: Math.min(next.min, next.value), max: Math.max(next.max, next.value) };
   const others = project.parameters.filter((p) => p.name !== name);

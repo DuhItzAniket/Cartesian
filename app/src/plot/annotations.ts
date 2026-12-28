@@ -1,6 +1,6 @@
 // Places of numbers, signs and marks in the plot. Lengths are in the units of the page. The screen and the
 // exported figures use the same functions.
-import type { PlotResult, View } from "../engine/types.ts";
+import { signOf, type PlotResult, type View } from "../engine/types.ts";
 import { gridLines, gridStep, label, type Size } from "./view.ts";
 
 /** True if nothing that is marked lies in the rectangle: left, top, right, bottom. */
@@ -22,6 +22,8 @@ export interface AxisNumber {
   readonly text: string;
   /** End of the tick at the border of the plot. */
   readonly tick: number;
+  /** The tick stands at the upper or right border, because the curves leave no room at the usual one. */
+  readonly far: boolean;
   readonly x: number;
   readonly y: number;
   readonly anchor: "start" | "middle" | "end";
@@ -32,39 +34,61 @@ export interface Axes {
   /** Values of the grid lines without the axes. */
   readonly gridX: readonly number[];
   readonly gridY: readonly number[];
-  /** Numbers at the lower border, `y` is the middle of the text. */
+  /** Numbers of the horizontal axis; `y` is the middle of the text. */
   readonly bottom: readonly AxisNumber[];
+  /** Numbers of the vertical axis. */
   readonly left: readonly AxisNumber[];
 }
 
-/** Numbers at the lower and left border. One that a curve would cross moves to the free side of its tick. */
+/** Distances from the border at which a number is tried, if a curve runs along it. */
+const INWARD = [0, 12, 24, 36, 48, 60] as const;
+
+/**
+ * Numbers at the lower and left border. One that a curve would cross moves beside its tick, then away from the
+ * border, then to the opposite border. If a curve is everywhere, it is left out: no number lies under a curve.
+ *
+ * With large text or a small plot the usual distance of the numbers can leave fewer than two on an axis,
+ * which would then have no scale. They stand closer together in that case.
+ */
 export function axes(view: View, size: Size, fontSize: number, measure: (text: string) => number, free: Free): Axes {
+  const usual = gridStep((view.xMax - view.xMin) / size.width, 3.4 * fontSize);
+  const first = axesWith(usual, view, size, fontSize, measure, free);
+  const values = (list: readonly AxisNumber[]) => list.length;
+  if (values(first.bottom) >= 2 && values(first.left) >= 2) return first;
+  const closer = axesWith(gridStep(0.4 * usual, 1), view, size, fontSize, measure, free);
+  return {
+    ...first,
+    bottom: values(first.bottom) >= 2 ? first.bottom : closer.bottom,
+    left: values(first.left) >= 2 ? first.left : closer.left,
+  };
+}
+
+function axesWith(step: number, view: View, size: Size, fontSize: number, measure: (text: string) => number, free: Free): Axes {
   const { width, height } = size;
   const to = transform(view, size);
-  const step = gridStep((view.xMax - view.xMin) / width, 3.4 * fontSize);
   const xs = gridLines(view.xMin, view.xMax, step);
   const ys = gridLines(view.yMin, view.yMax, step);
   const isAxis = (v: number) => Math.abs(v) < step / 2;
   const half = 0.62 * fontSize;
+  const taken: [number, number, number, number][] = [];
+  const clear = (l: number, t: number, r: number, b: number) =>
+    free(l, t, r, b) && !taken.some(([l2, t2, r2, b2]) => l < r2 + 5 && r + 5 > l2 && t < b2 && b > t2);
 
   const bottom: AxisNumber[] = [];
-  const baseline = height - 10 - half * 0.7;
-  let end = -Infinity;
+  const low = height - 10 - half * 0.7;
+  const high = 10 + half * 0.7;
   for (const value of xs) {
     const tick = to.x(value);
     const text = label(value, step);
     const wide = measure(text);
     if (tick < 2 * fontSize || tick > width - fontSize) continue;
-    const places = [
-      ["middle", tick - wide / 2],
-      ["end", tick - 5 - wide],
-      ["start", tick + 5],
-    ] as const;
-    const at = places.find(([, l]) => l > end + 5 && l > 4 && l + wide < width - 2 && free(l - 2, baseline - half, l + wide + 2, baseline + half));
-    const [anchor, left] = at ?? places[0];
-    if (left < end + 5) continue;
-    end = left + wide;
-    bottom.push({ text, tick, x: anchor === "middle" ? tick : anchor === "end" ? left + wide : left, y: baseline, anchor });
+    const at = [...INWARD.map((d) => low - d), high].flatMap((y) =>
+      ([["middle", tick - wide / 2], ["end", tick - 5 - wide], ["start", tick + 5]] as const).map(([anchor, l]) => ({ anchor, l, y })),
+    ).find(({ l, y }) => l > 4 && l + wide < width - 2 && clear(l - 2, y - half, l + wide + 2, y + half));
+    if (!at) continue;
+    taken.push([at.l, at.y - half, at.l + wide, at.y + half]);
+    const x = at.anchor === "middle" ? tick : at.anchor === "end" ? at.l + wide : at.l;
+    bottom.push({ text, tick, x, y: at.y, anchor: at.anchor, far: at.y === high });
   }
 
   const left: AxisNumber[] = [];
@@ -73,8 +97,15 @@ export function axes(view: View, size: Size, fontSize: number, measure: (text: s
     const text = label(value, step);
     if (tick < fontSize || tick > height - 2 * fontSize) continue;
     const wide = measure(text);
-    const y = [tick, tick - half - 5, tick + half + 5].find((v) => free(8, v - half, 12 + wide, v + half)) ?? tick;
-    left.push({ text, tick, x: 10, y, anchor: "start" });
+    const beside = [tick - half - 5, tick + half + 5];
+    const at = [
+      ...INWARD.map((d) => ({ x: 10 + d, y: tick })),
+      ...INWARD.flatMap((d) => beside.map((y) => ({ x: 10 + d, y }))),
+      ...[tick, ...beside].map((y) => ({ x: width - 10 - wide, y })),
+    ].find(({ x, y }) => clear(x - 2, y - half, x + wide + 2, y + half));
+    if (!at) continue;
+    taken.push([at.x, at.y - half, at.x + wide, at.y + half]);
+    left.push({ text, tick, x: at.x, y: at.y, anchor: "start", far: at.x === width - 10 - wide });
   }
   return { step, gridX: xs.filter((v) => !isAxis(v)), gridY: ys.filter((v) => !isAxis(v)), bottom, left };
 }
@@ -96,14 +127,15 @@ export function signs(result: PlotResult, view: View, size: Size, free: Free, nu
   const large: [number, number][] = [];
   const pixelsPerUnit = size.width / (view.xMax - view.xMin);
   for (let i = 0; i < tiles.length; i += 3) {
+    const sign = signOf(tiles[i + 2]);
     const length = (w / 2 ** (tiles[i + 2] & 255)) * pixelsPerUnit;
-    if (length >= (tiles[i + 2] >> 8 ? 0.11 : 0.055) * unit) large.push([length, i]);
+    if (sign !== 0 && length >= (sign > 0 ? 0.11 : 0.055) * unit) large.push([length, i]);
   }
   // Large tiles first; the order of the plotter breaks ties, so the picture does not flicker.
   large.sort((a, b) => b[0] - a[0] || a[1] - b[1]);
   const put: Sign[] = [];
   for (const [, i] of large.slice(0, 400)) {
-    const positive = tiles[i + 2] >> 8 === 1;
+    const positive = signOf(tiles[i + 2]) > 0;
     const n = 2 ** (tiles[i + 2] & 255);
     const x = Math.max(0, to.x(from.xMin + (tiles[i] / n) * w)) + 11;
     const y = Math.max(0, to.y(from.yMin + ((tiles[i + 1] + 1) / n) * h)) + 11;
@@ -144,9 +176,11 @@ export function tags(
     const { depth, view: from } = result.settings;
     const n = 2 ** depth;
     const [gx, gy] = goals[(number - 1) % goals.length].map((share, i) => share * (i === 0 ? size.width : size.height));
-    const stride = 2 * Math.max(1, Math.floor(result.markedCells / 1500));
+    // The number stands at the curve and not at a pole, unless there is nothing else.
+    const certain = result.markedCells - result.uncertainCells || result.markedCells;
+    const stride = 2 * Math.max(1, Math.floor(certain / 600));
     const points: [number, number, number][] = [];
-    for (let i = 0; i < result.cells.length; i += stride) {
+    for (let i = 0; i < 2 * certain; i += stride) {
       const x = to.x(from.xMin + ((result.cells[i] + 0.5) / n) * (from.xMax - from.xMin));
       const y = to.y(from.yMin + ((result.cells[i + 1] + 0.5) / n) * (from.yMax - from.yMin));
       if (x > 0 && y > 0 && x < size.width && y < size.height) points.push([Math.hypot(x - gx, y - gy), x, y]);

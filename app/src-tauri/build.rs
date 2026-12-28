@@ -5,6 +5,7 @@ const COMMANDS: &[&str] = &[
     "cancel",
     "save_file",
     "open_file",
+    "accept_file",
     "new_file",
     "set_logo",
 ];

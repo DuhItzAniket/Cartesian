@@ -2,16 +2,14 @@
 //!
 //! The WebAssembly module and the native application call the same function, [`answer`], with a packed
 //! request and pass the packed answer to the page without changing it. Whatever the page shows as a
-//! result therefore comes from `abscissa::notation`, `ordinate::certified_plot_2d` and
-//! `ordinate::certified_plot_2d_affine`.
+//! result therefore comes from `abscissa::notation` and `ordinate::visit_plot_2d`, the subdivision of
+//! `ordinate::certified_plot_2d` and `ordinate::certified_plot_2d_affine`.
 //!
 //! Every limit is checked here, before an engine is called.
 
 use abscissa::notation::typeset::Node;
-use abscissa::{Expr, Interval, Tape};
-use ordinate::{
-    CellClass, CertifiedPlotResult, certified_plot_2d, certified_plot_2d_affine_with_stats,
-};
+use abscissa::{Domain, Expr, Interval, Tape};
+use ordinate::{CellClass, Enclosure, QuadCell, visit_plot_2d};
 
 mod formula;
 mod json;
@@ -23,7 +21,9 @@ mod sign_test;
 
 pub use formula::{Formula, read};
 pub use limits::{MAX_DEPTH, MAX_EQUATION_LENGTH, MAX_SIGN_TEST, MIN_DEPTH};
-pub use packed::{Job, LAYOUT, MAX_REQUEST_LENGTH, answer, encode_error, encode_plot, unpack};
+pub use packed::{
+    Job, LAYOUT, MAX_REQUEST_LENGTH, answer, answer_unless, encode_error, encode_plot, unpack,
+};
 pub use sign_test::SignTest;
 
 /// Version of the engines, from the workspace at the root of the repository. A test compares it.
@@ -65,6 +65,15 @@ pub struct Request<'a> {
 /// Undecided cell at the finest level: column from the left, row from below.
 pub type Cell = (u16, u16);
 
+/// What is known about left minus right side on a tile without a point of the curve.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sign {
+    Negative,
+    Positive,
+    /// The formula has no value at any point of the tile.
+    Undefined,
+}
+
 /// A tile without a point of the curve: a field of the grid of `2^level` by `2^level`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Tile {
@@ -72,18 +81,24 @@ pub struct Tile {
     pub column: u16,
     pub row: u16,
     /// Sign of left minus right side, wherever it is defined in the tile.
-    pub positive: bool,
+    pub sign: Sign,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Plot {
     pub view: View,
     pub depth: u32,
-    /// The cells that the plotter could not exclude. All other parts of the view are excluded.
+    /// The cells that the plotter could not exclude. All other parts of the view are excluded. Those in
+    /// which a pole or the border of the domain may lie are the last [`Plot::uncertain_cells`] ones.
     pub marked: Vec<Cell>,
     /// Only if they were requested.
     pub tiles: Vec<Tile>,
+    /// All tiles without a point of the curve.
     pub excluded_tiles: u32,
+    /// Those of them on which the formula has no value.
+    pub undefined_tiles: u32,
+    /// Marked cells on which the formula is not certainly defined everywhere.
+    pub uncertain_cells: u32,
     pub evaluations: u32,
     /// Additional evaluations of the affine method.
     pub affine_evaluations: u32,
@@ -101,8 +116,8 @@ pub struct Plot {
 pub struct TileBounds {
     pub x: (f64, f64),
     pub y: (f64, f64),
-    /// Left minus right side lies in this range on the tile.
-    pub range: (f64, f64),
+    /// Left minus right side lies in this range on the tile, or `None` if it is defined nowhere there.
+    pub range: Option<(f64, f64)>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -171,6 +186,11 @@ fn compile(request: &Request) -> Result<(Tape, Expr), Error> {
 
 /// Checks the request, reads the equation and plots it.
 pub fn plot(request: &Request) -> Result<Plot, Error> {
+    plot_unless(request, &|| false).map(|p| p.expect("nobody stops this plot"))
+}
+
+/// As [`plot`], but gives up as soon as `stopped` answers `true`, and returns `None` then.
+pub fn plot_unless(request: &Request, stopped: &dyn Fn() -> bool) -> Result<Option<Plot>, Error> {
     limits::check_view(&request.view, request.depth)?;
     let (tape, expr) = compile(request)?;
     let View {
@@ -179,21 +199,56 @@ pub fn plot(request: &Request) -> Result<Plot, Error> {
         y_min,
         y_max,
     } = request.view;
-    let (x, y) = ((x_min, x_max), (y_min, y_max));
-    let (result, affine) = match request.method {
-        Method::Interval => (certified_plot_2d(&tape, x, y, request.depth), 0),
-        Method::Affine => {
-            let (result, stats) = certified_plot_2d_affine_with_stats(&tape, x, y, request.depth);
-            (result, stats.affine_evals as u32)
+    let mut plot = Plot {
+        view: request.view,
+        depth: request.depth,
+        marked: Vec::new(),
+        tiles: Vec::new(),
+        excluded_tiles: 0,
+        undefined_tiles: 0,
+        uncertain_cells: 0,
+        evaluations: 0,
+        affine_evaluations: 0,
+        marked_share: 0.0,
+        uses_library_functions: formula::uses_library_functions(&expr),
+        fingerprint: 0,
+    };
+    let mut uncertain = Vec::new();
+    let mut on_grid = true;
+    let mut print = Fingerprint::default();
+    let mut visit = |cell: QuadCell| {
+        on_grid &= pack_cell(request, &cell, &mut plot, &mut uncertain);
+        if request.fingerprint {
+            print.add(&cell);
         }
     };
-    let mut plot = pack_cells(request, &result)?;
-    plot.affine_evaluations = affine;
-    plot.uses_library_functions = formula::uses_library_functions(&expr);
-    if request.fingerprint {
-        plot.fingerprint = fingerprint(&result);
+    let enclosure = match request.method {
+        Method::Interval => Enclosure::Interval,
+        Method::Affine => Enclosure::IntervalAndAffine,
+    };
+    let work = visit_plot_2d(
+        &tape,
+        (x_min, x_max),
+        (y_min, y_max),
+        request.depth,
+        enclosure,
+        &mut || !stopped(),
+        &mut visit,
+    );
+    let Some(work) = work else { return Ok(None) };
+    if !on_grid {
+        let message = "The cells do not lie on the expected grid.";
+        return Err(Error::new(ErrorKind::Internal, message));
     }
-    Ok(plot)
+    plot.uncertain_cells = uncertain.len() as u32;
+    plot.marked.append(&mut uncertain);
+    plot.evaluations = work.interval_evals as u32;
+    plot.affine_evaluations = work.affine.affine_evals as u32;
+    plot.marked_share = plot.marked.len() as f64 / 4f64.powi(request.depth as i32);
+    if request.fingerprint {
+        plot.fingerprint = print.0;
+    }
+    Ok(Some(plot))
 }
 
 /// Repeats the way of the plotter to one tile and returns the bounds with which it was excluded.
@@ -222,20 +277,21 @@ pub fn tile_bounds(
     };
     for step in 0..=level {
         let bounds = [Interval::new(x.0, x.1), Interval::new(y.0, y.1)];
-        let (mut range, trace) = tape.eval_interval(&bounds);
-        if range.contains_zero() && request.method == Method::Affine {
-            range = tape.eval_hybrid(&bounds).range;
+        let (mut range, trace, mut domain) = tape.eval_interval_decorated(&bounds);
+        let undecided = domain != Domain::Nowhere && range.contains_zero();
+        if undecided && request.method == Method::Affine {
+            let joint = tape.eval_hybrid(&bounds);
+            (range, domain) = (joint.range, joint.domain);
         }
         if step == level {
-            return if range.contains_zero() {
-                Err(not_a_tile())
+            let range = if domain == Domain::Nowhere {
+                None
+            } else if range.contains_zero() {
+                return Err(not_a_tile());
             } else {
-                Ok(TileBounds {
-                    x,
-                    y,
-                    range: (range.lo, range.hi),
-                })
+                Some((range.lo, range.hi))
             };
+            return Ok(TileBounds { x, y, range });
         }
         tape = tape.specialize_for_trace(&trace);
         let bit = level - 1 - step;
@@ -255,75 +311,75 @@ pub fn sign_test(request: &Request, cells: u32) -> Result<SignTest, Error> {
     Ok(sign_test::run(&compile(request)?.0, &request.view, cells))
 }
 
-/// Replaces the bounds of the cells by their place in the grid.
+/// Adds a cell of the plotter to the plot, with its place in the grid instead of its bounds. Returns `false`
+/// if it does not lie on the grid.
 ///
 /// The plotter halves the view, so a cell of depth `d` is one field of a grid of `2^d` by `2^d`.
 /// [`limits::check_view`] keeps the cells far wider than the rounding of their bounds, hence the
 /// nearest grid line is the right one.
-fn pack_cells(request: &Request, result: &CertifiedPlotResult) -> Result<Plot, Error> {
+fn pack_cell(
+    request: &Request,
+    cell: &QuadCell,
+    plot: &mut Plot,
+    uncertain: &mut Vec<Cell>,
+) -> bool {
+    let sign = match cell.class {
+        CellClass::ActiveBoundary => None,
+        CellClass::ProvedPositive => Some(Sign::Positive),
+        CellClass::ProvedNegative => Some(Sign::Negative),
+        CellClass::ProvedUndefined => Some(Sign::Undefined),
+    };
+    plot.excluded_tiles += sign.is_some() as u32;
+    plot.undefined_tiles += (sign == Some(Sign::Undefined)) as u32;
+    if sign.is_some() && !request.tiles {
+        return true;
+    }
     let View {
         x_min,
         x_max,
         y_min,
         y_max,
     } = request.view;
-    let index = |v: f64, lo: f64, hi: f64, n: f64| {
+    let n = (1u32 << cell.depth) as f64;
+    let index = |v: f64, lo: f64, hi: f64| {
         let exact = (v - lo) / (hi - lo) * n;
         let nearest = exact.round();
         ((exact - nearest).abs() < 0.01 && nearest >= 0.0 && nearest < n).then_some(nearest as u16)
     };
-    let mut marked = Vec::with_capacity(result.active_boundary_cells);
-    let mut tiles = Vec::with_capacity(if request.tiles {
-        result.proved_pruned_tiles
-    } else {
-        0
-    });
-    for cell in &result.cells {
-        let undecided = cell.class == CellClass::ActiveBoundary;
-        if !undecided && !request.tiles {
-            continue;
-        }
-        let n = (1u32 << cell.depth) as f64;
-        let place = index(cell.x0, x_min, x_max, n).zip(index(cell.y0, y_min, y_max, n));
-        match place {
-            Some(place) if undecided && cell.depth == request.depth => marked.push(place),
-            Some((column, row)) if !undecided => tiles.push(Tile {
-                level: cell.depth as u8,
-                column,
-                row,
-                positive: cell.class == CellClass::ProvedPositive,
-            }),
-            _ => {
-                let message = "The cells do not lie on the expected grid.";
-                return Err(Error::new(ErrorKind::Internal, message));
-            }
-        }
+    let Some((column, row)) = index(cell.x0, x_min, x_max).zip(index(cell.y0, y_min, y_max)) else {
+        return false;
+    };
+    match sign {
+        Some(sign) => plot.tiles.push(Tile {
+            level: cell.depth as u8,
+            column,
+            row,
+            sign,
+        }),
+        None if cell.depth != request.depth => return false,
+        None if cell.defined => plot.marked.push((column, row)),
+        None => uncertain.push((column, row)),
     }
-    let n = (1u32 << request.depth) as f64;
-    Ok(Plot {
-        view: request.view,
-        depth: request.depth,
-        marked_share: marked.len() as f64 / (n * n),
-        marked,
-        tiles,
-        excluded_tiles: result.proved_pruned_tiles as u32,
-        evaluations: result.total_interval_evals as u32,
-        affine_evaluations: 0,
-        uses_library_functions: false,
-        fingerprint: 0,
-    })
+    true
 }
 
 /// 64-bit FNV-1a over bounds, depth and label of every cell in the order of the plotter. It detects
 /// accidental differences between platforms; it is no protection against deliberate changes.
-pub fn fingerprint(result: &CertifiedPlotResult) -> u64 {
-    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
-    let mut feed = |bytes: &[u8]| {
-        for &byte in bytes {
-            hash = (hash ^ byte as u64).wrapping_mul(0x0000_0100_0000_01b3);
-        }
-    };
-    for cell in &result.cells {
+struct Fingerprint(u64);
+
+impl Default for Fingerprint {
+    fn default() -> Self {
+        Fingerprint(0xcbf2_9ce4_8422_2325)
+    }
+}
+
+impl Fingerprint {
+    fn add(&mut self, cell: &QuadCell) {
+        let mut feed = |bytes: &[u8]| {
+            for &byte in bytes {
+                self.0 = (self.0 ^ byte as u64).wrapping_mul(0x0000_0100_0000_01b3);
+            }
+        };
         for bound in [cell.x0, cell.x1, cell.y0, cell.y1] {
             feed(&bound.to_bits().to_le_bytes());
         }
@@ -331,8 +387,8 @@ pub fn fingerprint(result: &CertifiedPlotResult) -> u64 {
             CellClass::ActiveBoundary => 0,
             CellClass::ProvedPositive => 1,
             CellClass::ProvedNegative => 2,
+            CellClass::ProvedUndefined => 3,
         };
         feed(&[cell.depth as u8, label]);
     }
-    hash
 }

@@ -5,7 +5,8 @@
   import { settings } from "../appearance/settings.svelte.ts";
   import type { Curve } from "../plot/draw.ts";
   import { Painter, PLOT_FONT } from "../plot/draw.ts";
-  import { cellsCsv, figureSvg, MILLIMETRES, withResolution } from "../plot/figure.ts";
+  import { cellsCsv, figureSvg, MILLIMETRES, MOST_ROWS, withResolution } from "../plot/figure.ts";
+  import { count } from "../plot/words.ts";
   import { viewOf } from "../plot/view.ts";
   import { messageOf, type Session } from "../session.svelte.ts";
   import Dialog from "./Dialog.svelte";
@@ -50,6 +51,9 @@
   const missing = $derived(
     session.project.equations.flatMap((e, i) => (e.shown && session.states.get(e.id)?.kind !== "enclosed" ? [i + 1] : [])),
   );
+  /** Lines of the table of cells, and about how many millions of bytes they take. */
+  const rows = $derived(curves.reduce((sum, c) => sum + c.result.markedCells, 0));
+  const megabytes = $derived(Math.max(0.1, (rows * 80) / 1e6));
   const tiles = $derived(withTiles ? (session.tiles?.result ?? null) : null);
   const fontSize = $derived(points * POINT);
 
@@ -87,7 +91,7 @@
   async function png(): Promise<Uint8Array<ArrayBuffer>> {
     const canvas = document.createElement("canvas");
     const ratio = resolution / 96;
-    if (size.width * ratio * size.height * ratio > 60e6) throw new Error("The picture would have more than 60 million pixels. Choose a smaller width or resolution.");
+    if (size.width * ratio * size.height * ratio > 36e6) throw new Error("The picture would have more than 36 million pixels. Choose a smaller width or resolution.");
     new Painter(canvas).draw({ camera: camera!, size, ratio, curves, front: null, tiles, grid: withGrid, numbers: withNumbers, tagged: withLabels, colours, fontSize });
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
     if (!blob) throw new Error("The picture is too large for this device. Choose a smaller width or resolution.");
@@ -104,17 +108,22 @@
         format === "png"
           ? await png()
           : figureSvg({ view: viewOf(camera, size), size, curves, tiles, grid: withGrid, numbers: withNumbers, tagged: withLabels, colours, fontSize, title, caption: text }, measure());
-      if ((await files.save(title, format, content)) === null) return;
-      if (also.caption) await files.save(title, "txt", `${text}\n`);
-      if (also.project) await files.save(title, "cartesian", session.text(), files.keepsFile && session.fileName !== null);
-      if (also.cells) await files.save(title, "csv", cellsCsv(curves, `Undecided cells: every point of a curve in the view lies in one of its cells.\n${caption}`));
+      // Everything is made before the first file is written, so that a failure leaves no half of a set.
+      const more: Parameters<typeof files.save>[] = [];
+      if (also.caption) more.push([title, "txt", `${text}\n`]);
+      if (also.project) more.push([title, "cartesian", session.text(), files.keepsFile && session.fileName !== null]);
+      if (also.cells && rows <= MOST_ROWS) {
+        more.push([title, "csv", cellsCsv(curves, `Undecided cells: every point of a curve in the view lies in one of its cells.\n${caption}`)]);
+      }
       if (also.latex) {
         const lines = curves.map((c) => {
           const reading = session.reading(session.project.equations[c.number - 1].text);
           return reading?.ok ? reading.latex : "";
         });
-        await files.save(title, "tex", `${lines.join("\n")}\n`);
+        more.push([title, "tex", `${lines.join("\n")}\n`]);
       }
+      if ((await files.save(title, format, content)) === null) return;
+      for (const file of more) await files.save(...file);
       session.dialog = null;
       session.say({ text: "The figure was saved." });
     } catch (error) {
@@ -204,7 +213,12 @@
         <span class="name top">Also save</span>
         <div>
           <label class="check"><input type="checkbox" bind:checked={also.project} />Project file, to repeat the figure</label>
-          <label class="check"><input type="checkbox" bind:checked={also.cells} />Undecided cells as CSV</label>
+          <label class="check"><input type="checkbox" bind:checked={also.cells} disabled={rows > MOST_ROWS} />Undecided cells as CSV</label>
+          {#if rows > MOST_ROWS}
+            <p class="s m under">{count(rows)} cells are too many for a table. The limit is {count(MOST_ROWS)}; a smaller depth has fewer.</p>
+          {:else if also.cells}
+            <p class="s m under">{count(rows, "line")}, about {megabytes.toFixed(megabytes < 10 ? 1 : 0)} MB</p>
+          {/if}
           <label class="check"><input type="checkbox" bind:checked={also.latex} />Equations as LaTeX</label>
         </div>
       </div>
@@ -274,6 +288,9 @@
   }
   .other {
     margin-top: 6px;
+  }
+  .under {
+    padding: 0 0 6px 1.75rem;
   }
   textarea {
     display: block;

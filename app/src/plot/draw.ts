@@ -1,8 +1,8 @@
 import type { Colours } from "../appearance/palettes.ts";
 import { curveNames, textOn } from "../appearance/palettes.ts";
-import type { PlotResult, View } from "../engine/types.ts";
+import { signOf, type PlotResult, type View } from "../engine/types.ts";
 import { axes, signs, tags, transform, type Free, type Tag } from "./annotations.ts";
-import { dots, fillTiles, mark, Occupancy, paintCurves, type Stroke } from "./raster.ts";
+import { dots, fillTiles, mark, Occupancy, paintCurves, type Stroke, type Tints } from "./raster.ts";
 import { viewOf, type Camera, type Size } from "./view.ts";
 
 /** One equation in the picture. Everything about its curve comes from `result`. */
@@ -32,6 +32,8 @@ export interface Scene {
   readonly tagged: boolean;
   readonly colours: Colours;
   readonly fontSize: number;
+  /** A result is on its way and none is there yet. */
+  readonly waiting?: boolean;
   /** A tile or cell with a frame. */
   readonly frame?: View | null;
   /** Line from the frame to the box with its bounds, in units of the page. */
@@ -48,12 +50,27 @@ const STALE = 128;
 /** Tiles smaller than this get no border, else the borders would hide the tints. */
 const LEAST_BORDER = 6;
 
-/** Draws a scene. The marked cells come last, so that nothing in the picture covers them. */
+/** Distance of the lines on tiles without a value, in units of the page. */
+export const HATCH = 9;
+
+const context = (canvas: HTMLCanvasElement) => canvas.getContext("2d")!;
+
+/**
+ * Draws a scene in layers: ground with tiles, then grid, axes and numbers, then signs and the numbers of the
+ * curves, then the marked cells. The marked cells come last, so that nothing in the picture covers them.
+ *
+ * Making the layers takes time, putting them together does not. While the view moves, `move` puts the
+ * finished layers in their new place and draws only grid, axes and numbers again.
+ */
 export class Painter {
   readonly #canvas: HTMLCanvasElement;
-  readonly #layer = document.createElement("canvas");
+  readonly #ground = document.createElement("canvas");
+  readonly #notes = document.createElement("canvas");
+  readonly #curves = document.createElement("canvas");
   #image: ImageData | null = null;
   #mask = new Uint8Array(0);
+  #wide = new Uint8Array(0);
+  #made: { camera: Camera; size: Size; free: Free } | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
     this.#canvas = canvas;
@@ -61,45 +78,92 @@ export class Painter {
 
   /** Returns where no curve lies, whatever covers the plot, and the places of the numbers. */
   draw(scene: Scene): { free: Free; tags: Tag[] } {
-    const { camera, size, ratio, colours, curves } = scene;
-    const width = Math.max(1, Math.round(size.width * ratio));
-    const height = Math.max(1, Math.round(size.height * ratio));
-    const pixels = this.#resize(width, height);
-    const g = this.#canvas.getContext("2d")!;
-    const layer = this.#layer.getContext("2d")!;
-    const view = viewOf(camera, size);
+    this.#make(scene);
+    return this.annotate(scene);
+  }
+
+  /** As `draw`, for a scene that differs only in the frame, the lines and the boxes over the plot. */
+  annotate(scene: Scene): { free: Free; tags: Tag[] } {
+    if (!this.#made) return this.draw(scene);
+    const tags = this.#annotations(scene);
     // What the pixels show, for the test that compares them with the table of cells.
-    this.#canvas.dataset.view = JSON.stringify(view);
-    const whole = { width, height };
+    this.#canvas.dataset.view = JSON.stringify(viewOf(scene.camera, scene.size));
+    return { free: this.#compose(scene), tags };
+  }
+
+  /** As `draw`, for a scene that differs only in the camera. The curves keep their former detail. */
+  move(scene: Scene): { free: Free } {
+    if (!this.#made) return this.draw(scene);
+    return { free: this.#compose(scene) };
+  }
+
+  #make(scene: Scene): void {
+    const { camera, size, ratio, colours, curves } = scene;
+    const whole = { width: Math.max(1, Math.round(size.width * ratio)), height: Math.max(1, Math.round(size.height * ratio)) };
+    const { width, height } = whole;
+    const pixels = this.#resize(whole);
+    const view = viewOf(camera, size);
     const to = transform(view, whole);
 
     const mask = this.#mask.fill(0);
     curves.forEach((c, i) => mark(mask, whole, c.result, view, c.stale ? STALE : 1 << i));
     const occupancy = new Occupancy(mask, whole, ratio);
+    this.#made = { camera, size, free: occupancy.free.bind(occupancy) };
     // Former curves keep numbers and boxes away, but are no part of the result.
     if (curves.some((c) => c.stale)) for (let p = 0; p < mask.length; p++) mask[p] &= ~STALE;
-    const free: Free = (left, top, right, bottom) =>
-      occupancy.free(left, top, right, bottom) &&
-      !scene.covered?.some((c) => left < c.left + c.width && right > c.left && top < c.top + c.height && bottom > c.top);
 
     // Whatever has no result, be it a part or all of the view, looks different from a view without a curve.
     const current = curves.filter((c) => !c.stale).map((c) => c.result);
-    if (curves.length > 0) pixels.fill(packColour(colours.sunk));
-    else pixels.fill(packColour(colours.paper));
+    const paper = packColour(colours.paper);
+    pixels.fill(curves.length > 0 || scene.waiting ? packColour(colours.sunk) : paper);
     for (const { settings } of current) {
       const { xMin, xMax, yMin, yMax } = settings.view;
       const [left, right] = [to.x(xMin), to.x(xMax)].map((v) => Math.min(width, Math.max(0, Math.round(v))));
       const [top, bottom] = [to.y(yMax), to.y(yMin)].map((v) => Math.min(height, Math.max(0, Math.round(v))));
-      const paper = packColour(colours.paper);
       for (let y = top; y < bottom && left < right; y++) pixels.fill(paper, y * width + left, y * width + right);
     }
-    if (scene.tiles) fillTiles(pixels, whole, scene.tiles, view, packColour(colours.pos), packColour(colours.neg));
+    const g = context(this.#ground);
+    if (scene.tiles) {
+      const tints: Tints = {
+        positive: packColour(colours.pos),
+        negative: packColour(colours.neg),
+        hatch: packColour(colours.tile),
+        ground: paper,
+        apart: Math.max(4, Math.round(HATCH * ratio)),
+        thick: Math.max(1, Math.round(ratio)),
+      };
+      fillTiles(pixels, whole, scene.tiles, view, tints);
+    }
     g.putImageData(this.#image!, 0, 0);
-
     if (scene.tiles) this.#borders(g, scene.tiles, view, whole, ratio, colours);
-    this.#lines(g, scene, view, whole, free);
-    this.#marks(g, scene, view, whole);
 
+    pixels.fill(0);
+    if (current.some((r) => r.markedCells > 0)) {
+      const strokes = curves.map((c): Stroke | null =>
+        c.stale ? null : { colour: packColour(colours[curveNames[c.colour - 1]]), width: c.width * ratio },
+      );
+      const order = curves.map((_, i) => i).sort((a, b) => Number(curves[a].number === scene.front) - Number(curves[b].number === scene.front));
+      // Cells in which the formula may have no value stay as thin as they are, so that a pole differs from a curve.
+      let wide = mask;
+      if (current.some((r) => r.uncertainCells > 0)) {
+        wide = this.#wide.fill(0);
+        curves.forEach((c, i) => c.stale || mark(wide, whole, c.result, view, 1 << i, true));
+      }
+      paintCurves(pixels, mask, whole, strokes, order, Math.max(2, Math.round(3 * ratio)), wide);
+    }
+    context(this.#curves).putImageData(this.#image!, 0, 0);
+  }
+
+  /** Signs of the tiles, dots of former curves, numbers of the curves. */
+  #annotations(scene: Scene): Tag[] {
+    const { colours, size, camera, curves } = scene;
+    const canvas = this.#notes;
+    const ratio = canvas.width / size.width;
+    const whole = { width: canvas.width, height: canvas.height };
+    const view = viewOf(camera, size);
+    const free = without(this.#made!.free, scene.covered);
+    const g = context(canvas);
+    g.clearRect(0, 0, whole.width, whole.height);
     if (scene.tiles) {
       g.fillStyle = colours.enclosed;
       g.font = `${1.12 * scene.fontSize * ratio}px ${PLOT_FONT}`;
@@ -131,35 +195,56 @@ export class Painter {
       g.textBaseline = "middle";
       g.fillText(String(number), x * ratio, (y + 0.5 * scale) * ratio);
     }
-
-    if (current.some((r) => r.markedCells > 0)) {
-      pixels.fill(0);
-      const strokes = curves.map((c): Stroke | null =>
-        c.stale ? null : { colour: packColour(colours[curveNames[c.colour - 1]]), width: c.width * ratio },
-      );
-      const order = curves.map((_, i) => i).sort((a, b) => Number(curves[a].number === scene.front) - Number(curves[b].number === scene.front));
-      paintCurves(pixels, mask, whole, strokes, order, Math.max(2, Math.round(3 * ratio)));
-      layer.putImageData(this.#image!, 0, 0);
-      g.drawImage(this.#layer, 0, 0);
-    }
-    return { free: occupancy.free.bind(occupancy), tags: places };
+    return places;
   }
 
-  #resize(width: number, height: number): Uint32Array {
-    for (const canvas of [this.#canvas, this.#layer]) {
+  /** Puts the layers together. They may belong to another camera. */
+  #compose(scene: Scene): Free {
+    const { camera, size, ratio, colours } = scene;
+    const made = this.#made!;
+    const canvas = this.#canvas;
+    const whole = { width: Math.max(1, Math.round(size.width * ratio)), height: Math.max(1, Math.round(size.height * ratio)) };
+    if (canvas.width !== whole.width) canvas.width = whole.width;
+    if (canvas.height !== whole.height) canvas.height = whole.height;
+    const g = context(canvas);
+    const scale = made.camera.unitsPerPixel / camera.unitsPerPixel;
+    const left = size.width / 2 + (made.camera.x - camera.x) / camera.unitsPerPixel - (made.size.width / 2) * scale;
+    const top = size.height / 2 - (made.camera.y - camera.y) / camera.unitsPerPixel - (made.size.height / 2) * scale;
+    const still = scale === 1 && this.#ground.width === whole.width && this.#ground.height === whole.height;
+    const put = (layer: HTMLCanvasElement) => {
+      if (still) g.drawImage(layer, Math.round(left * ratio), Math.round(top * ratio));
+      else g.drawImage(layer, left * ratio, top * ratio, made.size.width * scale * ratio, made.size.height * scale * ratio);
+    };
+    const view = viewOf(camera, size);
+    if (left !== 0 || top !== 0 || !still) {
+      g.fillStyle = colours.sunk;
+      g.fillRect(0, 0, whole.width, whole.height);
+    }
+    put(this.#ground);
+    const free: Free = (l, t, r, b) => made.free((l - left) / scale, (t - top) / scale, (r - left) / scale, (b - top) / scale);
+    this.#lines(g, scene, view, whole, without(free, scene.covered));
+    this.#marks(g, scene, view, whole);
+    put(this.#notes);
+    put(this.#curves);
+    return free;
+  }
+
+  #resize({ width, height }: Size): Uint32Array {
+    for (const canvas of [this.#ground, this.#notes, this.#curves]) {
       if (canvas.width !== width) canvas.width = width;
       if (canvas.height !== height) canvas.height = height;
     }
     if (this.#image?.width !== width || this.#image.height !== height) {
       this.#image = new ImageData(width, height);
       this.#mask = new Uint8Array(width * height);
+      this.#wide = new Uint8Array(width * height);
     }
     return new Uint32Array(this.#image.data.buffer);
   }
 
   #borders(g: CanvasRenderingContext2D, result: PlotResult, view: View, size: Size, ratio: number, colours: Colours): void {
     g.beginPath();
-    for (const [x, y, w, h] of largeTiles(result, view, size, LEAST_BORDER * ratio)) g.rect(x, y, w, h);
+    for (const [x, y, w, h, sign] of largeTiles(result, view, size, LEAST_BORDER * ratio)) if (sign !== 0) g.rect(x, y, w, h);
     g.strokeStyle = colours.tile;
     g.lineWidth = Math.max(0.6 * ratio, 0.6);
     g.stroke();
@@ -187,11 +272,9 @@ export class Painter {
     g.lineWidth = 3 * ratio;
     g.lineJoin = "round";
     g.strokeStyle = colours.paper;
-    for (const { tick } of all.bottom) {
-      g.fillStyle = colours.axis;
-      g.fillRect(tick * ratio - axis / 2, size.height - 6 * ratio, axis, 6 * ratio);
-    }
-    for (const { tick } of all.left) g.fillRect(0, tick * ratio - axis / 2, 6 * ratio, axis);
+    const tick = 6 * ratio;
+    for (const n of all.bottom) g.fillRect(n.tick * ratio - axis / 2, n.far ? 0 : size.height - tick, axis, tick);
+    for (const n of all.left) g.fillRect(n.far ? size.width - tick : 0, n.tick * ratio - axis / 2, tick, axis);
     g.fillStyle = colours.ink2;
     for (const { text, x, y, anchor } of [...all.bottom, ...all.left]) {
       g.textAlign = anchor === "middle" ? "center" : anchor;
@@ -234,13 +317,20 @@ export class Painter {
   }
 }
 
-/** Tiles in the view of at least `least` pixels: left, top, width, height, and whether F is positive. */
+/** Free places that no box over the plot covers either. */
+const without =
+  (free: Free, covered: Scene["covered"]): Free =>
+  (left, top, right, bottom) =>
+    free(left, top, right, bottom) &&
+    !covered?.some((c) => left < c.left + c.width && right > c.left && top < c.top + c.height && bottom > c.top);
+
+/** Tiles in the view of at least `least` pixels: left, top, width, height, and the sign of F or 0. */
 export function* largeTiles(
   result: PlotResult,
   view: View,
   size: Size,
   least: number,
-): Generator<[number, number, number, number, boolean]> {
+): Generator<[number, number, number, number, 1 | 0 | -1]> {
   const to = transform(view, size);
   const { view: from } = result.settings;
   const [w, h] = [from.xMax - from.xMin, from.yMax - from.yMin];
@@ -254,7 +344,7 @@ export function* largeTiles(
     const y = to.y(from.yMin + ((tiles[i + 1] + 1) / n) * h);
     const tall = to.y(from.yMin + (tiles[i + 1] / n) * h) - y;
     if (x > size.width || y > size.height || x + wide < 0 || y + tall < 0) continue;
-    yield [x, y, wide, tall, tiles[i + 2] >> 8 === 1];
+    yield [x, y, wide, tall, signOf(tiles[i + 2])];
   }
 }
 

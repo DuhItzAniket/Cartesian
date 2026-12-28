@@ -63,7 +63,7 @@
         </ul>
       {:else}
         <div class="about">
-          <Logo choice={settings.choices.logo} mode={settings.mode} size={64} />
+          <Logo choice={settings.choices.logo} size={64} />
           <p><b>Cartesian {__APP_VERSION__}</b><br /><span class="m">Trial version, not for use in publications. Engine {session.engineVersion}, {session.engine.place}. MIT licence.</span></p>
         </div>
         <p class="m">The application works without a network, an account and telemetry. The text below names all parts of others with their licences, also the fonts Source Sans 3 and STIX Two Math under the SIL Open Font License 1.1.</p>

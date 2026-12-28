@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { emptyShare } from "../plot/words.ts";
+  import { count, emptyShare } from "../plot/words.ts";
   import type { Session } from "../session.svelte.ts";
   import Icon from "./Icon.svelte";
 
@@ -22,11 +22,11 @@
     <h3>No equation</h3>
     <p>Type one on the left, for example y = sin x.</p>
   </div>
-{:else if state?.kind === "enclosed" && late}
+{:else if session.restless && (state?.kind === "enclosed" || state?.kind === "plotting")}
   <div class="say" data-test="statement">
     <Icon name="info" size={24} />
-    <h3>Plotting the new view</h3>
-    <p>The picture and the numbers still belong to the view before it. Parts without a result are grey.</p>
+    <h3>{session.restless === "view" ? "The view is changing" : "A value is changing"}</h3>
+    <p>{#if short}The result follows.{:else if late && session.restless === "view"}The plot is not finished. Parts without a result are grey.{:else if late}The plot is not finished. A dotted line is a former curve.{:else}The result follows as soon as the picture is at rest.{/if}</p>
   </div>
 {:else if state?.kind === "enclosed"}
   <div class="say enclosed" data-test="statement">
@@ -38,6 +38,17 @@
       <p>{emptyShare(state.result)} of this view holds no point of equation {n}.</p>
     {:else}
       <p>{#if tinted}The tinted tiles contain no point of equation {n}.{" "}{/if}Every point of its curve in this view lies inside the drawn line.</p>
+    {/if}
+    {#if !short && tinted && state.result.undefinedTiles > 0}
+      <p>In the hatched tiles the formula has no value.</p>
+    {/if}
+    {#if !short && state.result.uncertainCells > 0}
+      <p data-test="uncertain">Where the line is thin, the formula may have no value, for example at a pole. {count(state.result.uncertainCells, "undecided cell")} {state.result.uncertainCells === 1 ? "is" : "are"} of this kind.</p>
+    {/if}
+    {#if session.isStopped(equation.id)}
+      <p>The finer plot was stopped. <button type="button" class="again" onclick={() => session.resume(equation.id)}>Go on</button></p>
+    {:else if !short && late}
+      <p>A finer plot is being computed.</p>
     {/if}
   </div>
 {:else if state?.kind === "problem"}

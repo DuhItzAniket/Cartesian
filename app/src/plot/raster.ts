@@ -1,4 +1,4 @@
-import type { PlotResult, View } from "../engine/types.ts";
+import { signOf, type PlotResult, type View } from "../engine/types.ts";
 import type { Size } from "./view.ts";
 
 /** Overlap in pixels below which a pixel does not belong to a cell. It absorbs rounding, not cells. */
@@ -9,9 +9,9 @@ const SLIVER = 1e-6;
  * gets at least one pixel, so the picture may show more than the engine marked, but never less.
  *
  * `view` is what the canvas shows. It may differ from the view of the result while a new result is
- * being computed.
+ * being computed. `certain` leaves out the cells in which the formula may have no value.
  */
-export function mark(mask: Uint8Array, size: Size, result: PlotResult, view: View, bit: number): void {
+export function mark(mask: Uint8Array, size: Size, result: PlotResult, view: View, bit: number, certain = false): void {
   const { width, height } = size;
   const n = 2 ** result.settings.depth;
   const from = result.settings.view;
@@ -19,7 +19,8 @@ export function mark(mask: Uint8Array, size: Size, result: PlotResult, view: Vie
   // Pixel rows count from above.
   const rows = spans(n, -from.yMax, -from.yMin, -view.yMax, -view.yMin, height);
   const { cells } = result;
-  for (let i = 0; i < cells.length; i += 2) {
+  const end = cells.length - (certain ? 2 * result.uncertainCells : 0);
+  for (let i = 0; i < end; i += 2) {
     const c = 2 * cells[i];
     const r = 2 * (n - 1 - cells[i + 1]);
     const left = columns[c];
@@ -54,14 +55,24 @@ export function borders(n: number, lo: number, hi: number, viewLo: number, viewH
   return Int32Array.from({ length: n + 1 }, (_, k) => Math.min(length, Math.max(0, Math.round(start + k * part))));
 }
 
-/** Fills the empty tiles with one of two colours, after the sign. Neighbours leave no gap. */
+export interface Tints {
+  readonly positive: number;
+  readonly negative: number;
+  /** Lines and ground of tiles on which the formula has no value. */
+  readonly hatch: number;
+  readonly ground: number;
+  /** Distance and width of these lines in pixels. */
+  readonly apart: number;
+  readonly thick: number;
+}
+
+/** Fills the empty tiles with the colour of their sign, or with hatching. Neighbours leave no gap. */
 export function fillTiles(
   pixels: Uint32Array,
   { width, height }: Size,
   result: PlotResult,
   view: View,
-  positive: number,
-  negative: number,
+  tints: Tints,
 ): void {
   const { depth, view: from } = result.settings;
   const n = 2 ** depth;
@@ -74,8 +85,15 @@ export function fillTiles(
     const top = rows[n - (tiles[i + 1] + 1) * size];
     const bottom = rows[n - tiles[i + 1] * size];
     if (left >= right) continue;
-    const colour = tiles[i + 2] >> 8 ? positive : negative;
-    for (let y = top; y < bottom; y++) pixels.fill(colour, y * width + left, y * width + right);
+    const sign = signOf(tiles[i + 2]);
+    if (sign !== 0) {
+      const colour = sign > 0 ? tints.positive : tints.negative;
+      for (let y = top; y < bottom; y++) pixels.fill(colour, y * width + left, y * width + right);
+      continue;
+    }
+    for (let y = top; y < bottom; y++) {
+      for (let x = left; x < right; x++) pixels[y * width + x] = (x + y) % tints.apart < tints.thick ? tints.hatch : tints.ground;
+    }
   }
 }
 
@@ -91,7 +109,7 @@ export interface Stroke {
  *
  * Every marked pixel gets the full colour of a curve that marks it. The widening of a curve never covers
  * a marked pixel of another one, and pixels marked by several curves show their colours in turn, as
- * diagonal stripes of `stripe` pixels.
+ * diagonal stripes of `stripe` pixels. Only what `wide` marks is widened; it is a part of the mask.
  */
 export function paintCurves(
   pixels: Uint32Array,
@@ -100,16 +118,17 @@ export function paintCurves(
   strokes: readonly (Stroke | null)[],
   order: readonly number[],
   stripe: number,
+  wide = mask,
 ): void {
   const edges: number[][] = strokes.map(() => []);
   const last = width * height - width;
-  eachMarked(mask, width * height, (p, here) => {
+  eachMarked(wide, width * height, (p, here) => {
     const x = p % width;
     const all =
-      (x > 0 ? mask[p - 1] : here) &
-      (x < width - 1 ? mask[p + 1] : here) &
-      (p >= width ? mask[p - width] : here) &
-      (p < last ? mask[p + width] : here);
+      (x > 0 ? wide[p - 1] : here) &
+      (x < width - 1 ? wide[p + 1] : here) &
+      (p >= width ? wide[p - width] : here) &
+      (p < last ? wide[p + width] : here);
     const open = here & ~all;
     if (open === 0) return;
     for (let i = 0; i < strokes.length; i++) if (open & (1 << i)) edges[i].push(p);
@@ -215,35 +234,33 @@ export class Occupancy {
   static readonly FIELD = 4;
   readonly #across: number;
   readonly #down: number;
-  readonly #taken: Uint8Array;
-  readonly #ratio: number;
+  /** Number of fields with a mark above and to the left of each corner, so that every question takes four steps. */
+  readonly #sums: Uint32Array;
 
   /** `ratio` is the number of pixels of the mask per unit of the questions. */
   constructor(mask: Uint8Array, { width, height }: Size, ratio: number) {
     const field = Occupancy.FIELD * ratio;
-    this.#ratio = ratio;
     this.#across = Math.ceil(width / field);
     this.#down = Math.ceil(height / field);
-    this.#taken = new Uint8Array(this.#across * this.#down);
+    const row = this.#across + 1;
+    const sums = new Uint32Array(row * (this.#down + 1));
     eachMarked(mask, width * height, (p) => {
       const x = p % width;
-      this.#taken[Math.floor((p - x) / width / field) * this.#across + Math.floor(x / field)] = 1;
+      sums[(Math.floor((p - x) / width / field) + 1) * row + Math.floor(x / field) + 1] = 1;
     });
+    for (let i = row + 1; i < sums.length; i++) if (i % row !== 0) sums[i] += sums[i - 1] + sums[i - row] - sums[i - row - 1];
+    this.#sums = sums;
   }
 
   /** True if no marked pixel lies in the rectangle. It may also say no if one is close by. */
   free(left: number, top: number, right: number, bottom: number): boolean {
-    const field = Occupancy.FIELD;
-    const last = (v: number, end: number) => Math.min(end - 1, Math.floor(v / field));
-    for (let y = Math.max(0, Math.floor(top / field)); y <= last(bottom, this.#down); y++) {
-      for (let x = Math.max(0, Math.floor(left / field)); x <= last(right, this.#across); x++) {
-        if (this.#taken[y * this.#across + x]) return false;
-      }
-    }
-    return true;
-  }
-
-  get ratio(): number {
-    return this.#ratio;
+    const clip = (v: number, end: number) => Math.min(end, Math.max(0, v));
+    const at = (v: number) => Math.floor(v / Occupancy.FIELD);
+    const [x0, x1] = [clip(at(left), this.#across), clip(at(right) + 1, this.#across)];
+    const [y0, y1] = [clip(at(top), this.#down), clip(at(bottom) + 1, this.#down)];
+    if (x0 >= x1 || y0 >= y1) return true;
+    const row = this.#across + 1;
+    const s = this.#sums;
+    return s[y1 * row + x1] - s[y0 * row + x1] - s[y1 * row + x0] + s[y0 * row + x0] === 0;
   }
 }

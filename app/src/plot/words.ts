@@ -1,19 +1,19 @@
 // Numbers and sentences about results. Bounds are rounded outward, so that they stay true.
 import type { Formula, LibraryFunction, PlotResult } from "../engine/types.ts";
 
-const minus = (text: string) => text.replace("-", "\u2212");
+const minus = (text: string) => text.replaceAll("-", "\u2212");
 
-/** Both ends of a range with about four digits of its width, the lower one rounded down, the other up. */
-export function outward(low: number, high: number): [string, string] {
+/** Both ends of a range with about `digits` digits of its width, the lower one rounded down, the other up. */
+export function outward(low: number, high: number, digits = 4): [string, string] {
   const width = Math.max(high - low, 4e-16 * Math.max(Math.abs(low), Math.abs(high)), Number.MIN_VALUE);
   const largest = Math.max(Math.abs(low), Math.abs(high));
   if (!Number.isFinite(low) || !Number.isFinite(high)) {
     const [l, h] = [Number.isFinite(low) ? low : 0, Number.isFinite(high) ? high : 0];
-    const ends = outward(Math.min(l, h), Math.max(l, h));
+    const ends = outward(Math.min(l, h), Math.max(l, h), digits);
     return [Number.isFinite(low) ? ends[0] : "\u2212\u221e", Number.isFinite(high) ? ends[1] : "\u221e"];
   }
   if (largest >= 1e7 || (largest < 1e-4 && largest > 0)) return [scientific(low, -1), scientific(high, 1)];
-  const decimals = Math.min(12, Math.max(0, 3 - Math.floor(Math.log10(width))));
+  const decimals = Math.min(12, Math.max(0, digits - 1 - Math.floor(Math.log10(width))));
   return [fixed(low, decimals, -1), fixed(high, decimals, 1)];
 }
 
@@ -39,13 +39,13 @@ export function emptyShare({ markedShare }: PlotResult): string {
   return `${(Math.floor(percent * 100) / 100).toFixed(2)} %`;
 }
 
-export const count = (n: number) => String(n).replace(/\B(?=(\d{3})+$)/g, ",");
+export const count = (n: number, one = "", more = `${one}s`) => String(n).replace(/\B(?=(\d{3})+$)/g, ",") + (one && ` ${n === 1 ? one : more}`);
 
 export function cellSize({ settings: { view, depth } }: PlotResult): string {
   const n = 2 ** depth;
   const text = (length: number) => {
     const size = length / n;
-    return size >= 1e-4 && size < 1000 ? String(Number(size.toPrecision(2))) : size.toExponential(1).replace("-", "\u2212");
+    return size >= 1e-4 && size < 1000 ? String(Number(size.toPrecision(2))) : size.toExponential(1).replaceAll("-", "\u2212").replace("e+", "e");
   };
   return `${text(view.xMax - view.xMin)} \u00d7 ${text(view.yMax - view.yMin)}`;
 }
