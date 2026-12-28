@@ -62,9 +62,10 @@ jobs:
         include:
           - sanitizers: address,undefined
             tests: "."
-          # Only Implicate-RT starts threads; the other suites would only be slowed down.
+          # Implicate-RT starts threads, and surfaces are cancelled from another one; the other suites would only be
+          # slowed down.
           - sanitizers: thread
-            tests: implicate
+            tests: "implicate|applicate_surface"
     steps:
       - name: Checkout repository (SHA-256 git)
         env:

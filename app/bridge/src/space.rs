@@ -207,7 +207,7 @@ fn grouped(number: u64) -> String {
     let digits = number.to_string();
     let mut out = String::new();
     for (i, digit) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i) % 3 == 0 {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(digit);
@@ -249,9 +249,7 @@ impl Surface {
             Form::Implicit => 3,
         };
         let cell: Vec<String> = (0..axes)
-            .map(|d| {
-                about((self.grid.high[d] - self.grid.low[d]) / f64::from(self.grid.cells[d]))
-            })
+            .map(|d| about((self.grid.high[d] - self.grid.low[d]) / f64::from(self.grid.cells[d])))
             .collect();
         let (points, cell) = (grouped(f.samples), cell.join(" by "));
         if f.triangles == 0 && f.undefined_samples < f.samples {
@@ -454,12 +452,13 @@ pub fn polytope(request: &PolytopeRequest) -> Result<Polytope, Error> {
     }
     // A picture of a slice needs its 2-faces, which come from faces of one dimension more for every slice.
     let up_to = (2 + request.slices.len()).min(n);
-    let mut body = shapes::Polytope::new(kind, n, request.circumradius, up_to, limit / 4)
-        .map_err(|r| match r {
+    let mut body = shapes::Polytope::new(kind, n, request.circumradius, up_to, limit / 4).map_err(
+        |r| match r {
             // The slice, the lists that are handed out and the answer come on top.
             Refusal::TooLarge { bytes } => refusal(Refusal::TooLarge { bytes: 4.0 * bytes }, limit),
             other => refused(other),
-        })?;
+        },
+    )?;
     for &(from, to, angle) in &request.rotations {
         body.rotate(from as usize, to as usize, angle)
             .map_err(refused)?;
@@ -532,7 +531,10 @@ mod tests {
                 let exact = f64::powi(x, n);
                 assert!((value(&product, x) / exact - 1.0).abs() < 1e-14, "{x}^{n}");
             }
-            assert_eq!(value(&product, 0.0), if n > 0 { 0.0 } else { f64::INFINITY });
+            assert_eq!(
+                value(&product, 0.0),
+                if n > 0 { 0.0 } else { f64::INFINITY }
+            );
             assert!(value(&product, f64::NAN).is_nan());
             // Few instructions, although the expression repeats its parts.
             assert!(Tape::compile(&product, &["x"]).num_regs <= 14);

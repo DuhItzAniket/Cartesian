@@ -6,7 +6,9 @@ The engines of Project Cartesian contain no third-party code. The application ad
 
 A part under MPL-2.0 is used unchanged; its source is at `https://crates.io/crates/NAME/VERSION`. The conditions of this licence concern its own files, not the rest of the application.
 
-The web version contains only the engines, the standard library of Rust, Svelte and the fonts.
+The web version contains only the engines, the standard libraries of Rust, C and C++, Svelte and the fonts.
+
+The tools that compile the C++ engines are not shipped: the compiler of each system, and for the web version Emscripten 7.0.5 (MIT), which `npm run emscripten` fetches with a fixed checksum.
 
 ## Shipped: fonts
 
@@ -545,6 +547,9 @@ Not in the lockfiles. The rows for Windows and Android come from the source of T
 
 | Package | Part | Licence |
 |---|---|---|
+| Web version | parts of the C and C++ libraries that come with [Emscripten](https://emscripten.org) 7.0.5: musl; libc++, libc++abi, libunwind and compiler-rt of LLVM; dlmalloc | MIT; Apache-2.0 WITH LLVM-exception; CC0-1.0 |
+| Android | the C++ library of the NDK (libc++, libc++abi, libunwind of LLVM), linked into the application | Apache-2.0 WITH LLVM-exception |
+| Windows | the C and C++ runtime of Microsoft Visual C++, linked into the application | terms of Visual Studio, which permit it |
 | Linux, deb | `libgsttauriasset.so`: prebuilt [tauri-gstreamer-plugin](https://github.com/tauri-apps/tauri-gstreamer-plugin) 0.0.2 with its Rust crates. Tauri adds it to every package; this application does not use it | MIT OR Apache-2.0 |
 | Linux, AppImage | about 170 files of the Ubuntu system on which it was built, among them WebKitGTK, GTK, GLib, GnuTLS and cURL. `…AppImage-libraries.txt` beside the AppImage names every file with package and version, and holds the notices that are not inside | their own, several LGPL-2.1-or-later |
 | Linux, AppImage | the programs that start it: [AppRun](https://github.com/tauri-apps/binary-releases) and the [AppImage runtime](https://github.com/AppImage/type2-runtime) | MIT, with parts under other licences |

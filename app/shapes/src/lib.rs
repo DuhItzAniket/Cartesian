@@ -5,6 +5,8 @@
 
 mod ffi;
 mod polytope;
+#[cfg(feature = "simulation")]
+pub mod simulation_check;
 mod surface;
 
 pub use ffi::{CutFacts, SurfaceFacts};
@@ -18,7 +20,9 @@ pub enum Refusal {
     Invalid(String),
     /// More memory is needed than allowed. The number of bytes is infinite if the parts could not even
     /// be numbered.
-    TooLarge { bytes: f64 },
+    TooLarge {
+        bytes: f64,
+    },
     /// The system refused memory below the limit.
     OutOfMemory,
     /// A hyperplane nearly contains a face of a polytope. Moving or turning it a little helps.

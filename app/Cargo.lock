@@ -292,6 +292,7 @@ name = "cartesian-wasm"
 version = "0.8.0-trial.1"
 dependencies = [
  "cartesian-bridge",
+ "cartesian-shapes",
 ]
 
 [[package]]

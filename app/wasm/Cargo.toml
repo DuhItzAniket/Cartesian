@@ -12,5 +12,10 @@ crate-type = ["cdylib"]
 test = false
 doc = false
 
+[features]
+# Adds the engine for simulations and a function that runs it once, for `scripts/check-simulation.mjs`.
+simulation = ["dep:cartesian-shapes", "cartesian-shapes/simulation"]
+
 [dependencies]
 cartesian-bridge = { path = "../bridge" }
+cartesian-shapes = { path = "../shapes", optional = true }

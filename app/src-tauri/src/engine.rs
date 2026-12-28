@@ -318,7 +318,9 @@ mod tests {
         let jobs = Jobs::with_places(0);
         let stop = jobs.announce(1);
         let request = surface_request(6, 8, "x^2 + y^2 + z^2 = 1");
-        let answer = jobs.run_beside(1, || timed_answer(&request, &stop)).unwrap();
+        let answer = jobs
+            .run_beside(1, || timed_answer(&request, &stop))
+            .unwrap();
         let start = 12 + ENGINE_VERSION.len();
         assert_eq!(answer[start + 4..start + 8], [0; 4], "an error");
         assert!(lock(&jobs.known).is_empty());

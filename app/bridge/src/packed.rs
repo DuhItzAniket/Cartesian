@@ -67,7 +67,8 @@ const MAX_PARAMETERS: usize = 200;
 /// Turns and slices of a polytope. A request with more would exceed the length below.
 const MAX_STEPS: usize = 400;
 /// A longer request is refused before memory is reserved for it.
-pub const MAX_REQUEST_LENGTH: usize = SPACE_HEAD + 40 * MAX_PARAMETERS + 4 * limits::MAX_EQUATION_LENGTH;
+pub const MAX_REQUEST_LENGTH: usize =
+    SPACE_HEAD + 40 * MAX_PARAMETERS + 4 * limits::MAX_EQUATION_LENGTH;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Job<'a> {
@@ -439,10 +440,7 @@ fn encode_cut(c: &Cut) -> Result<Vec<u8>, Error> {
     let f = &c.facts;
     let mut out = buffer(40 + 4 * c.segments.len())?;
     put_words(&mut out, &[LAYOUT, 0, f.segments as u32]);
-    put_words(
-        &mut out,
-        &[f.coplanar_triangles as u32, c.closed as u32, 0],
-    );
+    put_words(&mut out, &[f.coplanar_triangles as u32, c.closed as u32, 0]);
     put_numbers(&mut out, &[f.length, f.area]);
     put_singles(&mut out, &c.segments);
     Ok(out)
@@ -450,7 +448,10 @@ fn encode_cut(c: &Cut) -> Result<Vec<u8>, Error> {
 
 fn encode_polytope(p: &Polytope) -> Result<Vec<u8>, Error> {
     let none = Drawn::default();
-    let bodies = [(&p.body, &p.last[..]), (p.slice.as_ref().unwrap_or(&none), &[])];
+    let bodies = [
+        (&p.body, &p.last[..]),
+        (p.slice.as_ref().unwrap_or(&none), &[]),
+    ];
     let length = |(d, last): &(&Drawn, &[f32])| {
         let words = d.points.len() + last.len() + d.edges.len() + d.lengths.len() + d.corners.len();
         8 * d.counts.len() + 4 * words

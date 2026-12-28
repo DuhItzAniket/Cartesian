@@ -12,6 +12,8 @@ on:
       - "app/**"
       - "engines/abscissa/**"
       - "engines/ordinate/**"
+      - "engines/applicate/**"
+      - "engines/spissitude/**"
       - "Cargo.toml"
       - ".github/workflows/app.yml"
   workflow_dispatch:
@@ -72,8 +74,15 @@ jobs:
         name: Install the locked npm packages without their scripts
         run: npm ci --ignore-scripts --no-audit --no-fund
 
-      - name: Tests of the bridge, with the stored plots
-        run: cargo test --locked
+      # The C++ engines are compiled by the compiler of the system: GCC here, MSVC, Clang elsewhere. Emscripten is
+      # needed for WebAssembly only; the script has its version and the checksum of the archive.
+      - name: Tests of the bridge, with the stored plots and shapes
+        run: |
+          c++ --version
+          cargo test --locked
+
+      - name: Fetch the pinned Emscripten
+        run: npm run emscripten
 
       - name: Check types and accessibility rules
         run: npm run check
@@ -82,6 +91,9 @@ jobs:
         run: |
           rustup target add wasm32-unknown-unknown
           npm run build:web
+
+      - name: Compile the engine for simulations the same way and run it once
+        run: npm run wasm:simulation
 
       - name: Unit tests, with a comparison of native code and WebAssembly
         run: npm test
@@ -172,9 +184,9 @@ jobs:
           retention-days: 30
 
       - &hashes
-        name: Compare the plots of this system with the stored ones
+        name: Compare the plots and shapes of this system with the stored ones
         if: ${{ !cancelled() }}
-        run: cargo run --release --locked -p cartesian-bridge --bin check-plots
+        run: cargo run --release --locked -p cartesian-bridge --features simulation --bin check-plots
 
   windows:
     name: Windows (NSIS and MSI, x64)
@@ -201,7 +213,17 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      # The C++ library must be inside the program, because a computer without the Visual C++ package has no DLL of it.
+      # `.cargo/config.toml` asks for that. The names of needed DLLs stand in the program as plain text.
+      - name: Check that no DLL of Visual C++ is needed
+        run: |
+          if grep -aoiE "(msvcp|vcruntime)140[a-z0-9_]*\.dll" target/release/cartesian-trial.exe; then
+            echo "::error::The program needs a DLL that Windows does not contain."
+            exit 1
+          fi
+
       - name: Install without questions and start the application
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: |
           $installer = Get-ChildItem output/files/*.exe | Select-Object -First 1
@@ -242,6 +264,9 @@ jobs:
     # also has Xcode 26, but not as the default.
     runs-on: macos-15-intel
     timeout-minutes: 90
+    env:
+      # As in tauri.conf.json, also for the programs that Tauri does not build.
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
     steps:
       - *checkout
       - *rust
@@ -304,9 +329,9 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           if arch -x86_64 /usr/bin/true; then
-            cargo run --release --locked -p cartesian-bridge --bin check-plots --target x86_64-apple-darwin
+            cargo run --release --locked -p cartesian-bridge --features simulation --bin check-plots --target x86_64-apple-darwin
           else
-            echo "::warning::Rosetta is missing. The plots of Intel processors were not compared."
+            echo "::warning::Rosetta is missing. The plots and shapes of Intel processors were not compared."
           fi
 
   android:
@@ -383,11 +408,25 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Build the comparison of plots for the emulator
+      # The C++ library of the NDK must be inside the library of the application; nothing would bring it along.
+      - name: Check that the application needs no other C++ library
+        run: |
+          unzip -qo output/files/*.apk "lib/*/libcartesian_app_lib.so" -d output/libraries
+          for library in output/libraries/lib/*/libcartesian_app_lib.so; do
+            needed=$("$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -d "$library" | grep NEEDED)
+            echo "$library"
+            echo "$needed"
+            if grep -q "libc++_shared" <<< "$needed"; then exit 1; fi
+          done
+
+      - name: Build the comparison of plots and shapes for the emulator
+        if: ${{ !cancelled() }}
         run: |
           compilers="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
           export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$compilers/x86_64-linux-android26-clang"
-          cargo build --release --locked -p cartesian-bridge --bin check-plots --target x86_64-linux-android
+          export CXX_x86_64_linux_android="$compilers/x86_64-linux-android26-clang++"
+          export AR_x86_64_linux_android="$compilers/llvm-ar"
+          cargo build --release --locked -p cartesian-bridge --features simulation --bin check-plots --target x86_64-linux-android
           mkdir -p output/emulator
           cp target/x86_64-linux-android/release/check-plots output/emulator/
 
@@ -443,7 +482,7 @@ jobs:
           timeout 600 "$adb" wait-for-device
           timeout 600 bash -c "until [ \"\$('$adb' shell getprop sys.boot_completed | tr -d '\r')\" = 1 ]; do sleep 3; done"
 
-      - name: Compare the plots of Android with the stored ones
+      - name: Compare the plots and shapes of Android with the stored ones
         run: |
           adb="$ANDROID_HOME/platform-tools/adb"
           "$adb" push files/check-plots /data/local/tmp/check-plots
@@ -553,10 +592,12 @@ jobs:
           xcrun simctl boot "$device"
           xcrun simctl bootstatus "$device" -b
 
-      - name: Compare the plots of iOS with the stored ones
+      - name: Compare the plots and shapes of iOS with the stored ones
         if: ${{ !cancelled() }}
+        env:
+          IPHONEOS_DEPLOYMENT_TARGET: "16.0"
         run: |
-          cargo build --release --locked -p cartesian-bridge --bin check-plots --target "$SIMULATOR_RUST"
+          cargo build --release --locked -p cartesian-bridge --features simulation --bin check-plots --target "$SIMULATOR_RUST"
           xcrun simctl spawn "$DEVICE" "$PWD/target/$SIMULATOR_RUST/release/check-plots"
 
       - name: Start the application in the simulator

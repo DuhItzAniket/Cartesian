@@ -5,6 +5,8 @@
 //! `check-plots --print`     prints both sets with the values of this platform
 //! `check-plots --dump DIR`  writes the packed answers to `DIR/0.bin`, `DIR/1.bin`, ...
 //! `check-plots --answer`    answers one packed request from the standard input on the standard output
+//!
+//! Built with the feature `simulation`, it also runs the engine for simulations once.
 
 use std::io::{Read, Write};
 use std::time::Instant;
@@ -22,8 +24,23 @@ fn main() {
             .expect("the answer could not be written");
         return;
     }
-    let different = plots() + shapes();
+    let different = plots() + shapes() + simulation();
     std::process::exit((different > 0) as i32);
+}
+
+#[cfg(not(feature = "simulation"))]
+fn simulation() -> usize {
+    0
+}
+
+#[cfg(feature = "simulation")]
+fn simulation() -> usize {
+    if std::env::args().nth(1).is_some() {
+        return 0;
+    }
+    let error = cartesian_shapes::simulation_check::largest_error();
+    println!("simulation: error {error:.1e}, allowed 1e-8");
+    !(error < 1e-8) as usize
 }
 
 fn shapes() -> usize {

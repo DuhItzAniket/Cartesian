@@ -101,14 +101,26 @@ unsafe extern "C" {
     ) -> i32;
     pub fn cartesian_surface_progress(surface: *const Surface) -> f64;
     pub fn cartesian_surface_facts(surface: *const Surface, out: *mut SurfaceFacts) -> i32;
-    pub fn cartesian_surface_positions(surface: *const Surface, out: *mut f32, capacity: usize)
-    -> i32;
-    pub fn cartesian_surface_normals(surface: *const Surface, out: *mut f32, capacity: usize)
-    -> i32;
-    pub fn cartesian_surface_triangles(surface: *const Surface, out: *mut u32, capacity: usize)
-    -> i32;
-    pub fn cartesian_surface_vertices(surface: *const Surface, out: *mut f64, capacity: usize)
-    -> i32;
+    pub fn cartesian_surface_positions(
+        surface: *const Surface,
+        out: *mut f32,
+        capacity: usize,
+    ) -> i32;
+    pub fn cartesian_surface_normals(
+        surface: *const Surface,
+        out: *mut f32,
+        capacity: usize,
+    ) -> i32;
+    pub fn cartesian_surface_triangles(
+        surface: *const Surface,
+        out: *mut u32,
+        capacity: usize,
+    ) -> i32;
+    pub fn cartesian_surface_vertices(
+        surface: *const Surface,
+        out: *mut f64,
+        capacity: usize,
+    ) -> i32;
     pub fn cartesian_surface_cut(
         surface: *const Surface,
         normal: *const f64,

@@ -1120,6 +1120,37 @@ async function finish(t) {
   assert.deepEqual(faults, []);
 }
 
+/** The engine for shapes in space in its worker. The page has no view for them yet. */
+single["shapes in space: stored results, progress, and a surface that is given up"] = async () => {
+  const folder = mkdtempSync(join(tmpdir(), "cartesian-engine-page-"));
+  const input = join(root, "tests", "engine-page", "index.html");
+  await build({ root, mode: "web", logLevel: "error", build: { outDir: folder, emptyOutDir: true, rolldownOptions: { input } } });
+  const own = await preview({ root, mode: "web", logLevel: "error", build: { outDir: folder }, preview: { port: 0, strictPort: false } });
+  const context = await browser.newContext();
+  try {
+    const page = await context.newPage();
+    const faults = [];
+    page.on("console", (m) => ["error", "warning"].includes(m.type()) && faults.push(m.text()));
+    page.on("pageerror", (e) => faults.push(String(e)));
+    await page.goto(`${own.resolvedUrls.local[0]}tests/engine-page/index.html`);
+    await page.waitForFunction(() => "check" in window);
+    const { shapes, different, progress } = await page.evaluate(() => window.check());
+    assert.deepEqual(different, []);
+    assert.ok(shapes >= 30 && progress > 0);
+    const given = await page.evaluate(() => window.giveUp());
+    assert.equal(given.ended, "AbortError");
+    assert.equal(given.reports.length, 3);
+    // The surface before it is still there: its section takes far less time than the surface did.
+    assert.ok(given.segments > 100 && given.cutMilliseconds < given.engineMilliseconds / 3, JSON.stringify(given));
+    console.log(`        surface ${given.engineMilliseconds.toFixed(0)} ms, its section ${given.cutMilliseconds.toFixed(1)} ms`);
+    assert.deepEqual(faults, []);
+  } finally {
+    await context.close();
+    await own.close();
+    rmSync(folder, { recursive: true });
+  }
+};
+
 let failed = 0;
 let done = 0;
 async function run(name, step) {

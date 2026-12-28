@@ -57,8 +57,8 @@ fn native(sources: &[PathBuf], include: &[PathBuf]) {
     if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
         // Exceptions as in the standard, source text in UTF-8, and the strict rules of the language. The
         // option for the C runtime follows `crt-static` of `.cargo/config.toml`, so that no DLL of the
-        // C++ library has to be installed. MSVC never fuses a * b + c with /fp:precise.
-        for flag in ["/EHsc", "/utf-8", "/permissive-", "/fp:precise"] {
+        // C++ library has to be installed. MSVC does not fuse a * b + c with /fp:precise.
+        for flag in ["/EHsc", "/utf-8", "/permissive-", "/fp:precise", "/bigobj"] {
             build.flag(flag);
         }
     } else {
@@ -87,7 +87,11 @@ fn emscripten(sources: &[PathBuf], include: &[PathBuf]) {
         } else {
             name.to_string()
         };
-        Command::new(folder.as_deref().map_or(file.clone().into(), |f| f.join(&file)))
+        Command::new(
+            folder
+                .as_deref()
+                .map_or(file.clone().into(), |f| f.join(&file)),
+        )
     };
     let missing = format!(
         "The C++ engines need Emscripten {EMSCRIPTEN} for WebAssembly. `npm run emscripten` in the folder `app` \
@@ -107,7 +111,12 @@ fn emscripten(sources: &[PathBuf], include: &[PathBuf]) {
     for source in sources {
         let object = out.join(source.with_extension("o").file_name().unwrap());
         let mut compile = tool("em++");
-        compile.args(["-std=c++20", "-O3", "-ffp-contract=off", "-fwasm-exceptions"]);
+        compile.args([
+            "-std=c++20",
+            "-O3",
+            "-ffp-contract=off",
+            "-fwasm-exceptions",
+        ]);
         // Neither the place of the sources nor that of the compiler may change the module.
         compile.arg("-c").arg(source).arg("-o").arg(&object);
         for path in include {

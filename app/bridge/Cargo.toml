@@ -7,6 +7,10 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[features]
+# `check-plots` also runs the engine for simulations once. The application does not use it yet.
+simulation = ["cartesian-shapes/simulation"]
+
 [dependencies]
 abscissa = { path = "../../engines/abscissa" }
 ordinate = { path = "../../engines/ordinate" }
