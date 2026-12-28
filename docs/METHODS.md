@@ -82,7 +82,7 @@ An expression is a tree of finite doubles, variables, the unary operations `neg,
 
 A longer name such as `dq` must be declared (`read_with_names`) or written `\mathrm{dq}` in LaTeX. The complete rules are in the documentation of the module.
 
-**Result.** Besides the tree, the reader returns the kind of statement (expression, function `y = f(x)`, equation, or inequality), the coordinates among x, y, z, t, all other names as parameters, warnings with their position, and the formula as text and LaTeX. An equation F = G and an inequality F < G give the tree of F - G, a function gives f. The argument of a function counts as a variable, also if it is not a coordinate, as in `V(r) = k/r`. The curve to plot (`Reading::implicit`) is x = f(y) for the argument y and y = f(x) for every other argument, which is replaced by x. The renderings are made from the tree, so they show what was understood and not what was typed. Reading them again gives the same tree, except that `sq(a)` and `a^2` are written alike, and if names that cannot be typed undeclared, such as `dq` from `\mathrm{dq}`, are declared. An error has a position in characters, a sentence that says what is wrong, and one that says what to write.
+**Result.** Besides the tree, the reader returns the kind of statement (expression, function `y = f(x)`, equation, or inequality), the coordinates among x, y, z, t, all other names as parameters, warnings with their position, and the formula as text and LaTeX. An equation F = G and an inequality F < G give the tree of F - G, a function gives f. The argument of a function counts as a variable, also if it is not a coordinate, as in `V(r) = k/r`. The curve to plot (`Reading::implicit`) is x = f(y) for the argument y and y = f(x) for every other argument, which is replaced by x. The renderings are made from the tree, so they show what was understood and not what was typed. `notation::typeset` gives the same as a tree of printed parts for the application. Reading them again gives the same tree, except that `sq(a)` and `a^2` are written alike, and if names that cannot be typed undeclared, such as `dq` from `\mathrm{dq}`, are declared. An error has a position in characters, a sentence that says what is wrong, and one that says what to write.
 
 **Rewritten functions.** The tree has no operation for the following functions. They are replaced, and as formulas over the real numbers both are defined at the same points. In double precision the replacement can fail earlier: `coth x` and `csch x` give infinity for |x| below about 5e-17, `sinh x` and `cosh x` overflow from |x| = 709.8 instead of 710.5, and `sinh x/cosh x` is undefined from there on, while `tanh x` is not.
 
@@ -264,17 +264,18 @@ The method is that of Suffern and Fackerell (1991), Duff (1992) and Tupper (2001
 Input: a tape for F(x, y), a rectangle, a maximal depth D.
 
 1. Evaluate F on the tile with intervals. If the result contains 0 and affine refinement is requested, evaluate jointly ([section 3.4](#34-joint-evaluation)).
-2. If the enclosure is strictly positive or strictly negative, label the tile `ProvedPositive` or `ProvedNegative` and stop.
+2. If F is defined at no point of the tile, label it `ProvedUndefined` and stop. If the enclosure is strictly positive or strictly negative, label the tile `ProvedPositive` or `ProvedNegative` and stop.
 3. Otherwise, if the depth is D, label it `ActiveBoundary`. If it is smaller than D, specialise the tape ([section 5](#5-tapes-pruning-and-shader-source)) and treat the four quarters.
 
 The cost is one enclosure per visited tile, at most (4^(D+1) - 1)/3 tiles, each linear in the length of the specialised tape. With affine refinement each undecided tile costs a second, more expensive evaluation.
 
 ### 4.2 Statement
 
-> **Proved by interval arithmetic** (under A1, A2). The tiles cover the rectangle. At every point of a tile labelled positive or negative at which F is defined, F has that sign. Hence every zero of F in the rectangle lies in a tile labelled `ActiveBoundary`.
+> **Proved by interval arithmetic** (under A1, A2). The tiles cover the rectangle. At every point of a tile labelled positive or negative at which F is defined, F has that sign. F is defined at no point of a tile labelled undefined. Hence every zero of F in the rectangle lies in a tile labelled `ActiveBoundary`.
 
 - An `ActiveBoundary` tile is *undecided*. It may contain no zero.
-- A proved label is empty if F is defined nowhere on the tile.
+- *Undefined* is decided from the enclosures of the operands: the logarithm of a range without a positive number, the root of a range without a non-negative one, a division by exactly zero, or a power without a real value for the whole range. Every operation is undefined where one of its operands is. Without this label, half of the picture of y = ln x would stay undecided.
+- For an undecided tile the plotter also says whether F is certainly defined on all of it. If not, a pole or the border of the domain may lie in the tile. The poles of y = 1/x therefore stay undecided, but can be told apart.
 - The statement refers to the compiled expression, not to the text before simplification: the certified simplifier folds constants only if the result is exact, but `differentiate` folds them with rounding.
 - The criterion does not depend on a change of sign, so curves such as (x² + y² - 9)² = 0 are kept.
 - Topology is not determined. Methods that do so exist (Plantinga and Vegter 2004).

@@ -6,7 +6,16 @@ The engines of Project Cartesian contain no third-party code. The application ad
 
 A part under MPL-2.0 is used unchanged; its source is at `https://crates.io/crates/NAME/VERSION`. The conditions of this licence concern its own files, not the rest of the application.
 
-The web version contains only the engines, the standard library of Rust and Svelte.
+The web version contains only the engines, the standard library of Rust, Svelte and the fonts.
+
+## Shipped: fonts
+
+The icons, the logo and the pictures of curves were made for this project.
+
+| Font | Authors | Used for | Licence |
+|---|---|---|---|
+| Source Sans 3 | Adobe, 2010-2020 | text, eight files with parts of the characters | OFL-1.1 |
+| STIX Two Math | The STIX Fonts Project Authors, 2001-2021 | formulas | OFL-1.1 |
 
 ## Shipped: packages of the page
 
@@ -115,6 +124,7 @@ Union over all systems. The builds for single systems contain fewer.
 | gobject-sys | 0.22.9 | MIT |
 | gtk | 0.19.0 | MIT |
 | gtk-sys | 0.19.0 | MIT |
+| hashbrown | 0.12.3 | MIT OR Apache-2.0 |
 | hashbrown | 0.17.2 | MIT OR Apache-2.0 |
 | heck | 0.5.0 | MIT OR Apache-2.0 |
 | html5ever | 0.40.1 | MIT OR Apache-2.0 |
@@ -134,6 +144,7 @@ Union over all systems. The builds for single systems contain fewer.
 | icu_provider | 2.4.0 | Unicode-3.0 |
 | idna | 1.1.0 | MIT OR Apache-2.0 |
 | idna_adapter | 1.2.2 | Apache-2.0 OR MIT |
+| indexmap | 1.9.3 | Apache-2.0 OR MIT |
 | indexmap | 2.15.0 | Apache-2.0 OR MIT |
 | infer | 0.22.0 | MIT |
 | ipnet | 2.12.3 | MIT OR Apache-2.0 |
@@ -186,6 +197,7 @@ Union over all systems. The builds for single systems contain fewer.
 | objc2-io-surface | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | objc2-quartz-core | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | objc2-ui-kit | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
+| objc2-uniform-type-identifiers | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | objc2-user-notifications | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | objc2-web-kit | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | once_cell | 1.21.4 | MIT OR Apache-2.0 |
@@ -216,6 +228,7 @@ Union over all systems. The builds for single systems contain fewer.
 | regex-automata | 0.4.19 | MIT OR Apache-2.0 |
 | regex-syntax | 0.8.12 | MIT OR Apache-2.0 |
 | reqwest | 0.13.5 | MIT OR Apache-2.0 |
+| rfd | 0.18.0 | MIT |
 | rustc-hash | 2.1.5 | Apache-2.0 OR MIT |
 | same-file | 1.0.6 | Unlicense/MIT |
 | schemars | 0.8.22 | MIT |
@@ -245,6 +258,8 @@ Union over all systems. The builds for single systems contain fewer.
 | sync_wrapper | 1.0.3 | Apache-2.0 |
 | tao | 0.38.0 | Apache-2.0 |
 | tauri | 2.13.1 | Apache-2.0 OR MIT |
+| tauri-plugin-dialog | 2.9.0 | Apache-2.0 OR MIT |
+| tauri-plugin-fs | 2.8.0 | Apache-2.0 OR MIT |
 | tauri-runtime | 2.13.1 | Apache-2.0 OR MIT |
 | tauri-runtime-wry | 2.14.0 | Apache-2.0 OR MIT |
 | tauri-utils | 2.11.1 | Apache-2.0 OR MIT |
@@ -387,6 +402,7 @@ Union over all systems. The builds for single systems contain fewer.
 | tauri-build | 2.8.1 | Apache-2.0 OR MIT |
 | tauri-codegen | 2.8.1 | Apache-2.0 OR MIT |
 | tauri-macros | 2.8.1 | Apache-2.0 OR MIT |
+| tauri-plugin | 2.8.1 | Apache-2.0 OR MIT |
 | tauri-winres | 0.3.7 | MIT |
 | thiserror-impl | 1.0.69 | MIT OR Apache-2.0 |
 | thiserror-impl | 2.0.27 | MIT OR Apache-2.0 |
@@ -474,6 +490,7 @@ Union over all systems. The builds for single systems contain fewer.
 | @typescript/typescript-win32-x64 | 7.1.2 | Apache-2.0 |
 | acorn | 8.19.2 | MIT |
 | aria-query | 5.3.1 | Apache-2.0 |
+| axe-core | 4.14.1 | MPL-2.0 |
 | axobject-query | 4.1.0 | Apache-2.0 |
 | chokidar | 4.0.3 | MIT |
 | dedent-js | 1.0.1 | MIT |

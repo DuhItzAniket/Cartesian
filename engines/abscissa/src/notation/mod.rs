@@ -45,6 +45,7 @@
 mod bars;
 mod lex;
 mod render;
+pub mod typeset;
 
 use crate::ast::{BinOp, Expr, UnaryOp};
 use lex::{Bracket, Func, Item, Lexer, Tok};
@@ -156,6 +157,8 @@ pub struct Rewrite {
 pub struct Reading {
     pub expr: Expr,
     pub statement: Statement,
+    /// A function that was written as `F = y`. The expression is the left side then, not the right one.
+    pub swapped: bool,
     /// Those of `x, y, z, t` that occur in the expression, in this order. The argument of a function comes
     /// first if it has another name, as in `f(r) = 1/r`.
     pub variables: Vec<String>,
@@ -210,7 +213,7 @@ pub fn read_with_names(input: &str, notation: Notation, names: &[&str]) -> Resul
     let latex = notation == Notation::Latex;
     let (mut items, mut warnings) = Lexer::new(input, latex, names).run()?;
     bars::pair(&mut items, &mut warnings);
-    let mut parser = Parser { items, pos: 0, latex, depth: 0, last_atom: (0, 0), warnings, rewrites: Vec::new() };
+    let mut parser = Parser { items, pos: 0, latex, depth: 0, last_atom: (0, 0), warnings, rewrites: Vec::new(), swapped: false };
     let (sides, statement) = parser.statement()?;
     let text = render::statement(&sides, &statement, false);
     let latex = render::statement(&sides, &statement, true);
@@ -242,7 +245,7 @@ pub fn read_with_names(input: &str, notation: Notation, names: &[&str]) -> Resul
     let mut warnings = parser.warnings;
     warnings.sort_by(|a, b| (a.position, &a.message).cmp(&(b.position, &b.message)));
     warnings.dedup();
-    Ok(Reading { expr, statement, variables, parameters, warnings, rewrites: parser.rewrites, text, latex })
+    Ok(Reading { expr, statement, swapped: parser.swapped, variables, parameters, warnings, rewrites: parser.rewrites, text, latex })
 }
 
 fn too_large<T>(at: usize) -> Result<T, NotationError> {
@@ -343,6 +346,8 @@ struct Parser {
     last_atom: (usize, usize),
     warnings: Vec<Warning>,
     rewrites: Vec<Rewrite>,
+    /// See [`Reading::swapped`].
+    swapped: bool,
 }
 
 impl Parser {
@@ -444,6 +449,7 @@ impl Parser {
         let y = Expr::var("y");
         let function = if lhs == y { Some(&rhs) } else if rhs == y { Some(&lhs) } else { None };
         if let Some((f, of)) = function.and_then(|f| Some((f, argument(f)?))) {
+            self.swapped = lhs != y;
             return Ok(((f.clone(), None), Statement::Function { name: "y".to_string(), of }));
         }
         Ok(((lhs, Some(rhs)), Statement::Equation))

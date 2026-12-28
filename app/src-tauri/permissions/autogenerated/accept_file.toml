@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-accept-file"
+description = "Enables the accept_file command without any pre-configured scope."
+commands.allow = ["accept_file"]
+
+[[permission]]
+identifier = "deny-accept-file"
+description = "Denies the accept_file command without any pre-configured scope."
+commands.deny = ["accept_file"]

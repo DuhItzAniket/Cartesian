@@ -134,7 +134,7 @@ fn logistic(e: &Expr) -> Option<(BinOp, &Expr)> {
 }
 
 /// Hyperbolic function and argument, for the trees that [`super::expand`] makes.
-fn hyperbolic(e: &Expr) -> Option<(&'static str, &Expr)> {
+pub(super) fn hyperbolic(e: &Expr) -> Option<(&'static str, &Expr)> {
     let Expr::Binary(op, l, r) = e else { return None };
     match op {
         BinOp::Div if **r == Expr::int(2) => {
@@ -150,7 +150,7 @@ fn hyperbolic(e: &Expr) -> Option<(&'static str, &Expr)> {
 }
 
 /// `(n, u)` for the tree of the n-th root of `u` with odd `n`.
-fn odd_root_of(e: &Expr) -> Option<(&Expr, &Expr)> {
+pub(super) fn odd_root_of(e: &Expr) -> Option<(&Expr, &Expr)> {
     fn part(e: &Expr) -> Option<(&Expr, &Expr)> {
         let Expr::Binary(BinOp::Pow, base, exponent) = e else { return None };
         let Expr::Binary(BinOp::Max, u, zero) = &**base else { return None };

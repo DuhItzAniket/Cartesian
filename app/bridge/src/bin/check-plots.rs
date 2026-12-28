@@ -7,7 +7,7 @@
 
 use std::time::Instant;
 
-use cartesian_bridge::{encode, reference};
+use cartesian_bridge::{encode_error, encode_plot, reference};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -19,8 +19,8 @@ fn main() {
         let answer = entry.compute();
         let milliseconds = start.elapsed().as_secs_f64() * 1e3;
         if let (Some("--dump"), Some(dir)) = (mode, args.get(1)) {
-            std::fs::write(format!("{dir}/{i}.bin"), encode(&answer))
-                .expect("the folder must exist");
+            let packed = answer.map_or_else(|e| encode_error(&e), |p| encode_plot(&p));
+            std::fs::write(format!("{dir}/{i}.bin"), packed).expect("the folder must exist");
             continue;
         }
         let r = &entry.request;

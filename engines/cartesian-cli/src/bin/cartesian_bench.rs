@@ -20,7 +20,7 @@ use std::process::Command;
 use std::time::Instant;
 
 use abscissa::{
-    AxiomaChecker, CartesianTapeView, Complex64, CostModel, DatasetGenConfig, DatasetGenerator, Expr, Interval,
+    AxiomaChecker, CartesianTapeView, Complex64, CostModel, DatasetGenConfig, DatasetGenerator, Domain, Expr, Interval,
     ParametricSurface3D, RewriteCertificate, Tape, check_cauchy_riemann, parse_expr, parse_implicit,
     simplify_certified, winding_number_zeros_minus_poles,
 };
@@ -162,7 +162,7 @@ fn certified_plot_2d_unspecialized(
         out: &mut CertifiedPlotResult,
     ) {
         out.total_interval_evals += 1;
-        let (iv, _trace) = tape.eval_interval(&[Interval::new(x0, x1), Interval::new(y0, y1)]);
+        let (iv, _trace, domain) = tape.eval_interval_decorated(&[Interval::new(x0, x1), Interval::new(y0, y1)]);
         if iv.strictly_positive() {
             out.proved_pruned_tiles += 1;
             out.cells.push(QuadCell {
@@ -172,6 +172,7 @@ fn certified_plot_2d_unspecialized(
                 y1,
                 depth,
                 class: CellClass::ProvedPositive,
+                defined: domain == Domain::Everywhere,
                 specialized_tape_len: tape.instrs.len(),
             });
             return;
@@ -185,6 +186,7 @@ fn certified_plot_2d_unspecialized(
                 y1,
                 depth,
                 class: CellClass::ProvedNegative,
+                defined: domain == Domain::Everywhere,
                 specialized_tape_len: tape.instrs.len(),
             });
             return;
@@ -198,6 +200,7 @@ fn certified_plot_2d_unspecialized(
                 y1,
                 depth,
                 class: CellClass::ActiveBoundary,
+                defined: domain == Domain::Everywhere,
                 specialized_tape_len: tape.instrs.len(),
             });
             return;

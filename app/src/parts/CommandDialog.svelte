@@ -1,0 +1,100 @@
+<script lang="ts">
+  import { commands, keyText, type Command } from "../commands.ts";
+  import type { Session } from "../session.svelte.ts";
+  import Dialog from "./Dialog.svelte";
+  import Icon from "./Icon.svelte";
+
+  let { session }: { session: Session } = $props();
+  let wanted = $state("");
+  let at = $state(0);
+  let list: HTMLUListElement;
+  const found = $derived.by(() => {
+    const words = wanted.toLowerCase().split(/\s+/).filter(Boolean);
+    return commands(session).filter((c) => !c.disabled && words.every((w) => c.label.toLowerCase().includes(w)));
+  });
+  const chosen = $derived(Math.min(at, found.length - 1));
+
+  function run(command: Command | undefined) {
+    if (!command) return;
+    session.dialog = null;
+    command.run();
+  }
+
+  function key(e: KeyboardEvent) {
+    if (e.key === "Enter") run(found[chosen]);
+    else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      at = (chosen + (e.key === "ArrowDown" ? 1 : -1) + found.length) % Math.max(1, found.length);
+      list.children[at]?.scrollIntoView({ block: "nearest" });
+    } else return;
+    e.preventDefault();
+  }
+</script>
+
+<Dialog title="Commands" onclose={() => (session.dialog = null)}>
+  <div class="find">
+    <!-- svelte-ignore a11y_autofocus -->
+    <input
+      class="field"
+      type="text"
+      role="combobox"
+      aria-label="Find a command"
+      aria-expanded="true"
+      aria-controls="commands"
+      aria-activedescendant={found.length > 0 ? `command-${chosen}` : undefined}
+      placeholder="Find a command"
+      autofocus
+      bind:value={wanted}
+      oninput={() => (at = 0)}
+      onkeydown={key}
+    />
+  </div>
+  <ul id="commands" role="listbox" aria-label="Commands" bind:this={list}>
+    {#each found as command, i (command.label)}
+      <!-- svelte-ignore a11y_click_events_have_key_events -->
+      <li id="command-{i}" role="option" aria-selected={i === chosen} onclick={() => run(command)}>
+        <span class="sign">{#if command.checked}<Icon name="check" />{:else if command.icon}<Icon name={command.icon} />{/if}</span>
+        <span class="grow">{command.label}</span>
+        {#if command.keys}<span class="s q">{keyText(command.keys)}</span>{/if}
+      </li>
+    {/each}
+  </ul>
+  {#if found.length === 0}<p class="m nothing">No command contains these words.</p>{/if}
+</Dialog>
+
+<style>
+  .find {
+    padding: 12px 20px;
+    border-bottom: 1px solid var(--line);
+  }
+  ul {
+    overflow: auto;
+    max-height: 26rem;
+    padding: 4px 0;
+  }
+  li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: max(2.125rem, var(--ctl));
+    padding: 0 20px;
+    cursor: pointer;
+  }
+  @media (hover: hover) {
+    li:hover {
+      background: var(--sunk);
+    }
+  }
+  li[aria-selected="true"] {
+    background: var(--ink);
+    color: var(--paper);
+  }
+  li[aria-selected="true"] .q {
+    color: var(--paper);
+  }
+  .sign {
+    width: 20px;
+  }
+  .nothing {
+    padding: 12px 20px 16px;
+  }
+</style>

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { packRequest } from "../src/engine/packed.ts";
+import { plotCall } from "../src/engine/packed.ts";
 import { WasmModule } from "../src/engine/wasm-module.ts";
 import { readStoredPlots } from "../src/stored-plots.ts";
 import { plotDirectly, storedText, wasmModule } from "./helpers.ts";
@@ -43,8 +43,8 @@ test("native code and WebAssembly give the same bytes", () => {
     const module = new WasmModule(wasmModule);
     stored.forEach(({ request }, i) => {
       const native = readFileSync(join(folder, `${i}.bin`));
-      const { answer } = module.run(packRequest(request));
-      assert.ok(native.length > 80 && native.equals(answer), `${request.equation}, depth ${request.depth}`);
+      const { answer } = module.run(plotCall(request).request);
+      assert.ok(native.length > 88 && native.equals(answer), `${request.equation}, depth ${request.depth}`);
     });
   } finally {
     rmSync(folder, { recursive: true });

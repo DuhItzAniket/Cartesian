@@ -21,7 +21,8 @@
 //! real numbers denoted by its constants (see [`const_enclosure`]), and let `X` be the input box.
 //! For every `x` in `X` at which `f` is defined, `f(x)` lies in the returned interval. Points
 //! where some subterm is undefined (`sqrt` or `ln` of a negative number, division by zero) carry
-//! no information: the enclosure speaks only about the natural domain of `f`.
+//! no information: the enclosure speaks only about the natural domain of `f`. If `f` is certainly
+//! defined everywhere on `X`, or certainly nowhere, [`Domain`] says so.
 //!
 //! The guarantee rests on two assumptions about the platform:
 //!   * `+ - * /` and `sqrt` on `f64` are correctly rounded to nearest (IEEE 754), and
@@ -495,6 +496,17 @@ pub enum BranchChoice {
     Both,
 }
 
+/// What an interval evaluation shows about the natural domain of a function on a box.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Domain {
+    /// The function is certainly defined and finite at every point of the box.
+    Everywhere,
+    /// The function is certainly defined at no point of the box.
+    Nowhere,
+    /// Neither of both could be shown.
+    Unknown,
+}
+
 /// Reason why an expression could not be compiled to a [`Tape`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TapeError {
@@ -525,8 +537,7 @@ pub struct HybridEval {
     /// Affine form of the output; its concretisation contains the same values as `range`.
     pub affine: crate::affine::AffineForm,
     pub trace: Vec<(usize, BranchChoice)>,
-    /// The function is certainly defined and finite on the whole box.
-    pub defined: bool,
+    pub domain: Domain,
 }
 
 /// Compiled SSA tape. Instruction `i` writes register `i`.
@@ -621,9 +632,31 @@ impl Compiler<'_> {
     }
 }
 
-/// `true` if instruction `op` is certainly defined, with a finite result, for all operand values
-/// in `a`, `b`, given that the operands themselves are defined and finite there.
-fn op_defined(op: u8, a: Interval, b: Interval, result: Interval) -> bool {
+/// Domain of the result of instruction `op`, given enclosures and domains of its operands. Every operation
+/// is undefined where an operand is undefined, so `Nowhere` passes from an operand to the result.
+fn op_domain(op: u8, (a, da): (Interval, Domain), (b, db): (Interval, Domain), result: Interval) -> Domain {
+    let binary = (2..=8).contains(&op);
+    if op >= 2 && (da == Domain::Nowhere || (binary && db == Domain::Nowhere)) {
+        return Domain::Nowhere;
+    }
+    // An enclosure contains every value that the operand takes, so an operation that is undefined on the
+    // whole enclosure is undefined at every point of the box.
+    let nowhere = match op {
+        5 => b.lo == 0.0 && b.hi == 0.0,
+        6 => {
+            let no_integer = b.lo.ceil() > b.hi;
+            let negative = b.hi < 0.0;
+            (a.hi < 0.0 && no_integer)
+                || (a.hi <= 0.0 && no_integer && negative)
+                || (a.lo == 0.0 && a.hi == 0.0 && negative)
+        }
+        13 => a.hi <= 0.0,
+        14 => a.hi < 0.0,
+        _ => false,
+    };
+    if nowhere {
+        return Domain::Nowhere;
+    }
     let in_domain = match op {
         5 => !b.contains_zero(),
         6 => {
@@ -634,7 +667,8 @@ fn op_defined(op: u8, a: Interval, b: Interval, result: Interval) -> bool {
         14 => a.lo >= 0.0,
         _ => true,
     };
-    in_domain && result.is_bounded()
+    let operands = op < 2 || (da == Domain::Everywhere && (!binary || db == Domain::Everywhere));
+    if operands && in_domain && result.is_bounded() { Domain::Everywhere } else { Domain::Unknown }
 }
 
 impl Tape {
@@ -739,15 +773,15 @@ impl Tape {
 
     /// Choice at a `min` (`op == 7`) or `max` (`op == 8`) with operand ranges `a`, `b`.
     #[inline]
-    fn branch_choice(op: u8, a: Interval, b: Interval, a_defined: bool, b_defined: bool) -> BranchChoice {
+    fn branch_choice(op: u8, a: Interval, b: Interval, da: Domain, db: Domain) -> BranchChoice {
         let (left, right) = if op == 7 {
             (a.hi <= b.lo, b.hi <= a.lo)
         } else {
             (a.lo >= b.hi, b.lo >= a.hi)
         };
-        if left && b_defined {
+        if left && db == Domain::Everywhere {
             BranchChoice::Left
-        } else if right && a_defined {
+        } else if right && da == Domain::Everywhere {
             BranchChoice::Right
         } else {
             BranchChoice::Both
@@ -760,30 +794,24 @@ impl Tape {
         (range, trace)
     }
 
-    /// As [`Tape::eval_interval`]; the third component is `true` only if the function is certainly
-    /// defined and finite at every point of the box.
+    /// As [`Tape::eval_interval`]; the third component says what is known about the domain.
     pub fn eval_interval_decorated(
         &self,
         inputs: &[Interval],
-    ) -> (Interval, Vec<(usize, BranchChoice)>, bool) {
-        let mut regs = vec![(Interval::point(0.0), true); self.num_regs as usize];
+    ) -> (Interval, Vec<(usize, BranchChoice)>, Domain) {
+        let mut regs = vec![(Interval::point(0.0), Domain::Everywhere); self.num_regs as usize];
         let mut trace = Vec::new();
         for (idx, ins) in self.instrs.iter().enumerate() {
-            let (a, da) = regs[ins.src_a as usize];
-            let (b, db) = regs[ins.src_b as usize];
-            let r = self.interval_op(ins, a, b, inputs);
+            let a = regs[ins.src_a as usize];
+            let b = regs[ins.src_b as usize];
+            let r = self.interval_op(ins, a.0, b.0, inputs);
             if ins.op == 7 || ins.op == 8 {
-                trace.push((idx, Self::branch_choice(ins.op, a, b, da, db)));
+                trace.push((idx, Self::branch_choice(ins.op, a.0, b.0, a.1, b.1)));
             }
-            let operands_defined = match ins.op {
-                0 | 1 => true,
-                2..=8 => da && db,
-                _ => da,
-            };
-            regs[ins.dst as usize] = (r, operands_defined && op_defined(ins.op, a, b, r));
+            regs[ins.dst as usize] = (r, op_domain(ins.op, a, b, r));
         }
-        let (range, defined) = regs[self.output_reg as usize];
-        (range, trace, defined)
+        let (range, domain) = regs[self.output_reg as usize];
+        (range, trace, domain)
     }
 
     /// Affine evaluation over the noise symbols of `var_forms`. The concretisation of the result
@@ -815,18 +843,19 @@ impl Tape {
     /// operand ranges.
     pub fn eval_hybrid(&self, inputs: &[Interval]) -> HybridEval {
         use crate::affine::AffineForm;
-        let mut regs: Vec<(Interval, bool, AffineForm)> = Vec::with_capacity(self.num_regs as usize);
+        let mut regs: Vec<(Interval, Domain, AffineForm)> = Vec::with_capacity(self.num_regs as usize);
         let mut trace = Vec::new();
+        let whole = (Interval::entire(), Domain::Unknown);
         for (idx, ins) in self.instrs.iter().enumerate() {
             let next = match ins.op {
                 0 => {
                     let iv = self.interval_op(ins, Interval::entire(), Interval::entire(), inputs);
-                    (iv, iv.is_bounded(), AffineForm::from_interval(iv, ins.imm_idx + 1))
+                    (iv, op_domain(0, whole, whole, iv), AffineForm::from_interval(iv, ins.imm_idx + 1))
                 }
                 1 => {
                     let c = self.consts[ins.imm_idx as usize];
                     let iv = const_enclosure(c);
-                    (iv, iv.is_bounded(), AffineForm::literal(c))
+                    (iv, op_domain(1, whole, whole, iv), AffineForm::literal(c))
                 }
                 op => {
                     let (a, da, fa) = &regs[ins.src_a as usize];
@@ -837,14 +866,13 @@ impl Tape {
                     }
                     let form = fa.apply(op, *a, fb, *b);
                     let r = self.interval_op(ins, *a, *b, inputs).intersect(form.to_interval());
-                    let operands_defined = if op <= 8 { *da && *db } else { *da };
-                    (r, operands_defined && op_defined(op, *a, *b, r), form)
+                    (r, op_domain(op, (*a, *da), (*b, *db), r), form)
                 }
             };
             regs.push(next);
         }
-        let (range, defined, affine) = regs.swap_remove(self.output_reg as usize);
-        HybridEval { range, affine, trace, defined }
+        let (range, domain, affine) = regs.swap_remove(self.output_reg as usize);
+        HybridEval { range, affine, trace, domain }
     }
 
     /// Specialise the tape to a region given the choice trace of an interval evaluation on it:

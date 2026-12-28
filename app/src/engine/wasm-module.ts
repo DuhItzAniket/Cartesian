@@ -21,6 +21,7 @@ export class WasmModule {
   run(request: Uint8Array): { answer: Uint8Array<ArrayBuffer>; milliseconds: number } {
     const start = performance.now();
     const address = this.#exports.input(request.length);
+    if (address === 0) throw new Error("The request is too long.");
     new Uint8Array(this.#exports.memory.buffer, address, request.length).set(request);
     const length = this.#exports.run();
     const milliseconds = performance.now() - start;

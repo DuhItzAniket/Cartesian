@@ -2,7 +2,8 @@
 //!
 //! 1. **Implicit-curve plotter.** [`certified_plot_2d`] subdivides a rectangle and labels a tile
 //!    `ProvedPositive` or `ProvedNegative` only if an outward-rounded interval enclosure of the
-//!    function excludes zero on it. [`certified_plot_2d_affine`] adds affine arithmetic for the
+//!    function excludes zero on it, and `ProvedUndefined` only if the function is defined nowhere on
+//!    it. [`certified_plot_2d_affine`] adds affine arithmetic for the
 //!    tiles that intervals alone cannot decide. The label holds under the assumptions stated in
 //!    `abscissa::tape`: IEEE 754 rounding, and a bound on the error of the library functions that
 //!    was sampled and not proved.
@@ -28,16 +29,18 @@ pub use direct_manipulation::{
     Prior, SolverError, SolverOptions, SolverReport, Termination, bind_parameters, solve_constrained,
 };
 
-use abscissa::{Interval, Tape};
+use abscissa::{BranchChoice, Domain, Interval, Tape};
 
 /// Label of a closed tile. The proved labels speak about every real point of the tile at which the
-/// function is defined, and are vacuous if there is none.
+/// function is defined.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CellClass {
     /// The function is positive wherever it is defined on the tile.
     ProvedPositive,
     /// The function is negative wherever it is defined on the tile.
     ProvedNegative,
+    /// The function is defined at no point of the tile, so it has no zero there.
+    ProvedUndefined,
     /// Undecided tile at the maximum depth: a zero may or may not lie in it.
     ActiveBoundary,
 }
@@ -50,12 +53,16 @@ pub struct QuadCell {
     pub y1: f64,
     pub depth: u32,
     pub class: CellClass,
+    /// The function is certainly defined at every point of the tile. If this is `false` for an undecided
+    /// tile, a pole or the border of the natural domain may lie in it.
+    pub defined: bool,
     pub specialized_tape_len: usize,
 }
 
 #[derive(Debug, Clone)]
 pub struct CertifiedPlotResult {
     pub cells: Vec<QuadCell>,
+    /// Tiles that contain no zero: positive, negative and undefined ones.
     pub proved_pruned_tiles: usize,
     pub active_boundary_cells: usize,
     /// Number of tiles visited. Each visit costs one interval evaluation; the affine plotter
@@ -72,58 +79,115 @@ pub struct AffinePlotStats {
     pub affine_pruned_tiles: usize,
 }
 
+/// Enclosure with which [`visit_plot_2d`] decides about a tile.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Enclosure {
+    #[default]
+    Interval,
+    /// Intervals first, and a joint interval and affine evaluation where they decide nothing.
+    IntervalAndAffine,
+}
+
+/// Work done by [`visit_plot_2d`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PlotWork {
+    /// Tiles visited, with one interval evaluation each.
+    pub interval_evals: usize,
+    pub affine: AffinePlotStats,
+}
+
 struct Tile {
     x: (f64, f64),
     y: (f64, f64),
     depth: u32,
 }
 
-/// Subdivision shared by both plotters. `refine` is asked for a second enclosure of an undecided
-/// tile; it cannot influence the subdivision in any other way.
-fn subdivide(
-    tape: &Tape,
-    tile: Tile,
-    max_depth: u32,
-    refine: &mut dyn FnMut(&Tape, &[Interval; 2]) -> Interval,
-    out: &mut CertifiedPlotResult,
-) {
-    out.total_interval_evals += 1;
-    let boxx = [Interval::new(tile.x.0, tile.x.1), Interval::new(tile.y.0, tile.y.1)];
-    let (mut range, trace) = tape.eval_interval(&boxx);
-    if range.contains_zero() {
-        range = refine(tape, &boxx);
-    }
-    let class = if range.strictly_positive() {
+/// Label of a tile from its enclosure, or `ActiveBoundary` if nothing is decided.
+fn classify(range: Interval, domain: Domain) -> CellClass {
+    if domain == Domain::Nowhere {
+        CellClass::ProvedUndefined
+    } else if range.strictly_positive() {
         CellClass::ProvedPositive
     } else if range.strictly_negative() {
         CellClass::ProvedNegative
     } else {
         CellClass::ActiveBoundary
-    };
-    if class == CellClass::ActiveBoundary && tile.depth < max_depth {
-        let sub = tape.specialize_for_trace(&trace);
-        let (xm, ym) = (0.5 * (tile.x.0 + tile.x.1), 0.5 * (tile.y.0 + tile.y.1));
-        for y in [(tile.y.0, ym), (ym, tile.y.1)] {
-            for x in [(tile.x.0, xm), (xm, tile.x.1)] {
-                subdivide(&sub, Tile { x, y, depth: tile.depth + 1 }, max_depth, refine, out);
-            }
+    }
+}
+
+/// Subdivision shared by all plotters.
+struct Subdivision<'a> {
+    max_depth: u32,
+    enclosure: Enclosure,
+    go_on: &'a mut dyn FnMut() -> bool,
+    visit: &'a mut dyn FnMut(QuadCell),
+    work: PlotWork,
+}
+
+impl Subdivision<'_> {
+    /// `false` if the plot was given up.
+    fn run(&mut self, tape: &Tape, tile: Tile) -> bool {
+        if !(self.go_on)() {
+            return false;
         }
-        return;
+        self.work.interval_evals += 1;
+        let boxx = [Interval::new(tile.x.0, tile.x.1), Interval::new(tile.y.0, tile.y.1)];
+        let (range, trace, mut domain) = tape.eval_interval_decorated(&boxx);
+        let mut class = classify(range, domain);
+        if class == CellClass::ActiveBoundary && self.enclosure == Enclosure::IntervalAndAffine {
+            let joint = tape.eval_hybrid(&boxx);
+            class = classify(joint.range, joint.domain);
+            if domain == Domain::Unknown {
+                domain = joint.domain;
+            }
+            self.work.affine.affine_evals += 1;
+            self.work.affine.affine_pruned_tiles += (class != CellClass::ActiveBoundary) as usize;
+        }
+        if class == CellClass::ActiveBoundary && tile.depth < self.max_depth {
+            // Most tapes have no `min` or `max`; they need no copy.
+            let shorter = trace.iter().any(|(_, c)| *c != BranchChoice::Both).then(|| tape.specialize_for_trace(&trace));
+            let sub = shorter.as_ref().unwrap_or(tape);
+            let (xm, ym) = (0.5 * (tile.x.0 + tile.x.1), 0.5 * (tile.y.0 + tile.y.1));
+            for y in [(tile.y.0, ym), (ym, tile.y.1)] {
+                for x in [(tile.x.0, xm), (xm, tile.x.1)] {
+                    if !self.run(sub, Tile { x, y, depth: tile.depth + 1 }) {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+        (self.visit)(QuadCell {
+            x0: tile.x.0,
+            x1: tile.x.1,
+            y0: tile.y.0,
+            y1: tile.y.1,
+            depth: tile.depth,
+            class,
+            defined: domain == Domain::Everywhere,
+            specialized_tape_len: tape.instrs.len(),
+        });
+        true
     }
-    if class == CellClass::ActiveBoundary {
-        out.active_boundary_cells += 1;
-    } else {
-        out.proved_pruned_tiles += 1;
-    }
-    out.cells.push(QuadCell {
-        x0: tile.x.0,
-        x1: tile.x.1,
-        y0: tile.y.0,
-        y1: tile.y.1,
-        depth: tile.depth,
-        class,
-        specialized_tape_len: tape.instrs.len(),
-    });
+}
+
+/// The subdivision of [`certified_plot_2d`] or [`certified_plot_2d_affine`], one tile after the other.
+///
+/// `visit` receives every tile of the final subdivision, in the order of the lists that the other two
+/// functions return. `go_on` is asked before every evaluation; if it answers `false`, the plot is given up
+/// and the result is `None`. The tiles visited until then are true, but do not cover the rectangle.
+pub fn visit_plot_2d(
+    tape: &Tape,
+    x_bounds: (f64, f64),
+    y_bounds: (f64, f64),
+    max_depth: u32,
+    enclosure: Enclosure,
+    go_on: &mut dyn FnMut() -> bool,
+    visit: &mut dyn FnMut(QuadCell),
+) -> Option<PlotWork> {
+    let mut all = Subdivision { max_depth, enclosure, go_on, visit, work: PlotWork::default() };
+    let done = all.run(tape, Tile { x: x_bounds, y: y_bounds, depth: 0 });
+    done.then_some(all.work)
 }
 
 fn plot(
@@ -131,16 +195,19 @@ fn plot(
     x: (f64, f64),
     y: (f64, f64),
     max_depth: u32,
-    refine: &mut dyn FnMut(&Tape, &[Interval; 2]) -> Interval,
-) -> CertifiedPlotResult {
-    let mut result = CertifiedPlotResult {
-        cells: Vec::new(),
-        proved_pruned_tiles: 0,
-        active_boundary_cells: 0,
-        total_interval_evals: 0,
+    enclosure: Enclosure,
+) -> (CertifiedPlotResult, AffinePlotStats) {
+    let mut cells = Vec::new();
+    let work = visit_plot_2d(tape, x, y, max_depth, enclosure, &mut || true, &mut |c| cells.push(c))
+        .expect("nothing gives the plot up");
+    let active = cells.iter().filter(|c| c.class == CellClass::ActiveBoundary).count();
+    let result = CertifiedPlotResult {
+        proved_pruned_tiles: cells.len() - active,
+        active_boundary_cells: active,
+        total_interval_evals: work.interval_evals,
+        cells,
     };
-    subdivide(tape, Tile { x, y, depth: 0 }, max_depth, refine, &mut result);
-    result
+    (result, work.affine)
 }
 
 /// Subdivision of `[x_min, x_max] x [y_min, y_max]` for the zero set of `tape`, by interval
@@ -151,8 +218,7 @@ pub fn certified_plot_2d(
     y_bounds: (f64, f64),
     max_depth: u32,
 ) -> CertifiedPlotResult {
-    // An undecided interval enclosure contains zero, and so does the whole line.
-    plot(tape, x_bounds, y_bounds, max_depth, &mut |_, _| Interval::entire())
+    plot(tape, x_bounds, y_bounds, max_depth, Enclosure::Interval).0
 }
 
 /// As [`certified_plot_2d`], with a joint interval and affine enclosure for every tile that the
@@ -178,14 +244,7 @@ pub fn certified_plot_2d_affine_with_stats(
     y_bounds: (f64, f64),
     max_depth: u32,
 ) -> (CertifiedPlotResult, AffinePlotStats) {
-    let mut stats = AffinePlotStats::default();
-    let result = plot(tape, x_bounds, y_bounds, max_depth, &mut |sub, boxx| {
-        let range = sub.eval_hybrid(boxx).range;
-        stats.affine_evals += 1;
-        stats.affine_pruned_tiles += !range.contains_zero() as usize;
-        range
-    });
-    (result, stats)
+    plot(tape, x_bounds, y_bounds, max_depth, Enclosure::IntervalAndAffine)
 }
 
 /// Result of [`solve_direct_manipulation`].

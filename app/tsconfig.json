@@ -15,7 +15,7 @@
     "allowImportingTsExtensions": true,
     "noEmit": true,
     "skipLibCheck": true,
-    "paths": { "#engine": ["./src/engine/for-web.ts"] }
+    "paths": { "#engine": ["./src/engine/for-web.ts"], "#files": ["./src/files/for-web.ts"], "#system": ["./src/system/for-web.ts"] }
   },
   "contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }],
   "include": ["src/**/*.ts", "src/**/*.svelte", "tests/**/*.ts", "vite.config.ts"]

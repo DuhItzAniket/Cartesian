@@ -2,6 +2,7 @@
 //! limits, random input, and numerical agreement of the rewritten functions with the standard library.
 //! Their enclosures are tested in `engines/ordinate/tests/notation_enclosure.rs`.
 
+use abscissa::notation::typeset::{self, Node};
 use abscissa::notation::{MAX_CHARS, MAX_DEPTH, Notation, Reading, Relation, Statement, read, read_with_names};
 use abscissa::{BinOp, Expr, SplitMix64, Tape, UnaryOp, differentiate, parse_expr, parse_implicit, parse_latex};
 use Notation::{Latex, Text};
@@ -271,6 +272,45 @@ fn without_sq(e: &Expr) -> Expr {
     }
 }
 
+/// A typeset formula in one line, as a person would copy it: products without a sign where the tree says that
+/// the sign may be left out.
+fn linear(node: &Node) -> String {
+    match node {
+        Node::Number(digits) => digits.clone(),
+        Node::Scientific { digits, exponent } => format!("{digits}e{exponent}"),
+        Node::Name { base, index: None } => base.clone(),
+        Node::Name { base, index: Some(index) } => format!("{base}_{index}"),
+        Node::Sign(sign) => format!(" {sign} "),
+        Node::Times { needed } => if *needed { "·" } else { " " }.to_string(),
+        Node::Row(parts) => parts.iter().map(linear).collect(),
+        Node::Fraction(n, d) => format!("(({})/({}))", linear(n), linear(d)),
+        Node::Power(b, e) => format!("{}^({})", linear(b), linear(e)),
+        Node::Root { index: None, of } => format!("sqrt({})", linear(of)),
+        Node::Root { index: Some(n), of } => format!("root_{}({})", linear(n), linear(of)),
+        Node::Brackets(of) => format!("({})", linear(of)),
+        Node::Bars(of) => format!("abs({})", linear(of)),
+        Node::Call { name, power: None, of } => format!("{name}({})", linear(of)),
+        Node::Call { name, power: Some(n), of } => format!("{name}^({})({})", linear(n), linear(of)),
+    }
+}
+
+#[test]
+fn formulas_are_typeset_with_the_brackets_they_need() {
+    let text = |input: &str| linear(&typeset::statement(&read(input, Text).unwrap()));
+    for (input, printed) in [
+        ("y = 2x sin 3x", "y = 2 x sin(3 x)"),
+        ("(x^2 + y^2 - 9)^2 = 0", "(x^(2) + y^(2) − 9)^(2) = 0"),
+        ("x ln x = y", "x ln(x) = y"),
+        ("f(r) = 1/r", "f(r) = ((1)/(r))"),
+        ("x < 2*3", "x < 2·3"),
+        ("alpha_1 (x+1) = e^-x", "α_1 (x + 1) = e^( − x)"),
+        ("y = cbrt(x) + |x|", "y = root_3(x) + abs(x)"),
+        ("sin^2 x = tanh(y)/10^20", "sin^(2)(x) = ((tanh(y))/(10^(20)))"),
+    ] {
+        assert_eq!(text(input), printed, "{input}");
+    }
+}
+
 /// Text and LaTeX of a reading give the same reading. False if the rendering exceeds a limit.
 fn check_round_trip(input: &str, r: &Reading) -> bool {
     let mut names: Vec<&str> = r.parameters.iter().chain(&r.variables).map(String::as_str).collect();
@@ -278,6 +318,14 @@ fn check_round_trip(input: &str, r: &Reading) -> bool {
         names.extend([name.as_str(), of.as_str()]);
     }
     let mut complete = true;
+    let printed = linear(&typeset::statement(r));
+    // A name `e` or `pi` is printed like the constant.
+    if !names.iter().any(|n| matches!(*n, "e" | "pi" | "PI")) {
+        match read_with_names(&printed, Text, &names) {
+            Ok(again) => assert_eq!(without_sq(&again.expr), without_sq(&r.expr), "{input:?} was printed {printed:?}"),
+            Err(e) => assert!(e.message.contains("longer than") || e.message.contains("nested"), "{input:?} was printed {printed:?}: {e}"),
+        }
+    }
     for (text, notation) in [(&r.text, Text), (&r.latex, Latex)] {
         match read_with_names(text, notation, &names) {
             Ok(again) => {

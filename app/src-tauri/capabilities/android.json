@@ -1,0 +1,15 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "android",
+  "description": "On Android the page may listen to the Back button. It closes what is open, or asks the window to go into the background.",
+  "platforms": [
+    "android"
+  ],
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:app:allow-register-listener",
+    "allow-leave"
+  ]
+}

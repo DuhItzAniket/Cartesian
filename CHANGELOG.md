@@ -19,9 +19,12 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 - Exact certificate format for all finite double constants; certificate fuzzing and a comparison of both searches (`cartesian-cli fuzz-certificates`, `compare-search`).
 - Complex interval rectangles and `classify_region`, which counts zeros and poles in a rectangle and recognizes branch cuts.
 - `certified_plot_2d_affine`, which combines interval and affine enclosures; the test set `bench_implicit1k` with exactly verified zeros.
+- The plotters label tiles on which the function is defined nowhere (`CellClass::ProvedUndefined`), so that `y = ln x` and `y = sqrt(x)` no longer leave half of the view undecided, and mark undecided tiles in which a pole or the border of the domain may lie (`QuadCell::defined`). `abscissa::Domain` is the result of the domain test. The counts of `bench_implicit1k` are unchanged.
+- `ordinate::visit_plot_2d`: the same subdivision, one tile after the other, which can be given up while it runs.
 - `solve_constrained`: curve fitting with bounds, locked parameters and priors; `bind_parameters` writes fitted values back into the expression.
 - LaTeX output and input for expressions, both with round-trip tests.
 - `abscissa::notation`: a reader for formulas as people write them, in text and LaTeX (28 December 2026). It accepts products without a sign, functions without brackets, `sin^2 x`, `|x|`, Unicode signs, equations and inequalities, and further functions, which it rewrites into existing operations. It returns the expression with the kind of statement, the parameters, warnings for ambiguous input and a rendering of how the formula was read. Errors name the character and a remedy. After a review the same day, input that was misread without a warning is now read differently, refused or given a warning, among it `sin 2*x`, `e^-kt`, `P(x) = x^2`, `ln|x|^2`, `2\frac{1}{2}`, nested bars and copied text. Rules, domains and the differences to `parse_expr`: [METHODS, section 1.1](docs/METHODS.md#11-reading-formulas-as-people-write-them). `parse_expr`, `parse_implicit` and `parse_latex` are unchanged.
+- `abscissa::notation::typeset`: a reading as a tree of printed parts, for formulas set in two dimensions. `Reading::swapped` tells that a function was written as `F = y`.
 - `cartesian-cli eval --formula TEXT` and `--latex TEXT`, which use this reader and report how the formula was read. The output for `--expr` is unchanged.
 - `cartesian-cli eval`: value, derivative and enclosure of an expression as JSON. `--help`, `-h` and `help` print the usage of the program and of every subcommand.
 - An interpreter for the emitted WGSL with the error bounds of the language specification, and validation with naga (`scripts/validate_wgsl.sh`).
@@ -76,8 +79,20 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 **Application (trial `0.8.0-trial.1`)**
 - `app/`: a window with an equation field and one plot by `certified_plot_2d`, as a web version (WebAssembly) and as an application with Tauri 2. Limits on length, nesting and depth are checked before an engine is called. Third-party code stays in a workspace of its own; the engines keep zero external crates ([ADR-009](docs/ADRS/ADR-009-application-shell-and-third-party-code.md)).
 - `app/testdata/plots.txt`: 32 plots with fingerprints that every platform must reproduce. Native code and WebAssembly agree byte for byte on Linux, x86-64.
-- `.github/workflows/app.yml`: builds for the web, Windows, Linux, macOS, Android and iOS, unsigned or with a debug key. It has not run yet.
+- `.github/workflows/app.yml`: builds for the web, Windows, Linux, macOS, Android and iOS, unsigned or with a debug key. All seven jobs passed for the first trial build.
 - `docs/APPLICATION_PLAN.md`: plan for the application.
+- Graph view in place of the first plain page (28 December 2026): equations in free notation with "Read as", warnings, the place of errors and proposals; sliders; up to six equations; tiles of one equation with signs and bounds; tracing; arrangements for computer, tablet and phone; undo for everything; light, dark, high contrast, colour-blind safe and greyscale palettes and own colours; a first page that compares the plot of a circle with a sign test. Description: [app/README.md](app/README.md).
+- Projects and palettes as text files, version 1 of both formats ([docs/PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md)); figures as SVG and PNG in millimetres, undecided cells as CSV, equations as LaTeX.
+- The application calls `abscissa::notation`, `visit_plot_2d` and, for the bounds of a tile, the evaluators of the tape. The largest depth is 12 instead of 10; by itself the application goes as deep as the screen has pixels, after a quick coarse picture if the plot is slow. Up to three plots run at the same time, and all of them can be stopped.
+- After two reviews (28 December 2026, [log entry 046](docs/RESEARCH_LOG.md)): no statement about the view while it moves; a trace that always belongs to the shown result; hatched tiles where a formula has no value and thin lines at poles; a refused file is never overwritten; files are replaced as a whole; dialogs belong to the window; numbers of the axes never lie under a curve; the first tap selects the text of the first field; notes about the meaning of a formula stay; a table of cells of at most a million lines.
+- After the second test on a laptop and a phone (28 December 2026, [log entry 047](docs/RESEARCH_LOG.md)):
+  - Android: Back closes what was opened last and never ends the application; clock, symbols and bars fit a light or dark page whatever the system prefers; the page gets the part of the window that bars, cutout and keyboard leave free. The emulator of the workflow checks this (`app/scripts/android-check.mjs`).
+  - The steps for Undo survive the end of the application. Another project over unsaved work gives a message with Undo, which also restores the file of the project.
+  - Tiles belong to the selected equation or to a shown one (`tiles = selected` in project files; old files keep their number), and phones show to which.
+  - A figure and its files are saved with one dialog and one name on computers. The commands of the application are now `save_files`, `save_project`, `accept_file` and `forget_files`; `save_file` and `new_file` are gone.
+  - Numbers of the axes stand at their ticks or are left out, on the screen and in figures; the status line leaves out its least important parts; the export window has one scrollbar; no tooltip covers an open menu.
+  - Moving a slider: pictures that take long are made in parts, so that they do not hold up the screen.
+- After a review of these corrections (28 December 2026, [log entry 047](docs/RESEARCH_LOG.md)): every axis keeps a scale, if necessary inside the plot, or the page names the view; nothing is said about a picture before it is on the screen; projects named like a command no longer make the menu unusable; the key Return no longer replaces files; Undo is kept also while the examples lie over a project; the page has room for a larger standard font of the browser; under Linux without a portal for settings "As the system" is dark again if the system is.
 
 **Checks and publication**
 - `benchmarks/claims.json` with one entry per published quantity, `scripts/check_claims.py`, `scripts/provenance.py`, `scripts/check_export.py`, `scripts/physics45m_baselines.py`.
@@ -93,7 +108,7 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 
 ### Changed
 
-- Logo of the application: the letter C from two circles in the golden ratio with a point beside it, on the tiles of the plotter (`app/icon/`). `npm run icons` makes the files for all systems.
+- Logo of the application: the letter C from two circles in the golden ratio on ink black, with the lines of the tiles around it (`app/icon/`). `npm run logo` draws all files again from one source.
 - Architecture picture redrawn: every engine is shown by an example of its own subject, for light and dark pages (`docs/assets/source/architecture.py`). The badges of the README are drawn in the repository in the same colours (`docs/assets/source/badges.py`).
 - README rewritten: architecture diagram, badges for the languages and the state of the project, shorter tables of results and limits, and the next steps of the roadmap. No result changed.
 - Intervals round outward in every operation. A tile is labelled free of zeros under the stated assumptions of IEEE 754 rounding and library functions within 2 units in the last place.
@@ -120,6 +135,7 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 
 ### Fixed
 
+- The test that sends random proof steps to Lean chose other steps in every run, because it depended on the order of a set. The steps are now the same in every run.
 - **Lost zeros.** Interval endpoints were rounded to nearest, so tiles that contain a zero could be labelled free of zeros.
 - **False equations.** Constants were folded with rounding, for example for 2^53 + 1; folding now happens only if the result is exact.
 - **Wrong derivatives.** The symbolic derivative of `min` and `max` was 0. Symbolic integration accepted `x^2/2` as antiderivative of `(x^2)^0.5`, which is wrong for negative x. Dual numbers gave NaN for `x^0` and `sqrt(0)` at constant arguments.
