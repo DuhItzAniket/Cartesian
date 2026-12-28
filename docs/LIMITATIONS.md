@@ -52,12 +52,15 @@ This document lists what Project Cartesian does not show, the assumptions behind
 - Splitting integrators need H = T(p) + V(q). For the double pendulum the implicit method of order 4 misses the energy gate; order 6 meets it.
 - Special solvers in three dimensions: only the heat equation.
 - **General solvers** for the user's own equations ([METHODS, sections 8.4 and 9.7](METHODS.md#84-general-systems)):
-  - The tolerance limits the estimated error of each step. The error at the end is not bounded and grows quickly in chaotic systems. The field solver does not estimate its error in space.
+  - The tolerance limits the estimated error of each step in every unknown. The error at the end is not bounded and grows quickly in chaotic systems. The field solver does not estimate its error in space.
   - They do not conserve energy, norm or volume. For long runs of mechanical systems use the symplectic methods.
-  - Field equations have an explicit method only. Diffusion on fine grids and stiff reactions therefore need many small steps. The implicit method is available for systems of equations; if every equation depends on every unknown, its cost grows as n³.
+  - Field equations have an explicit method only. Diffusion on fine grids and stiff reactions therefore need many small steps, and a coarser grid is the only remedy. The implicit method is available for systems of equations; if every equation depends on every unknown, its cost grows as n³.
   - Not covered: constraints such as incompressibility, shocks, boundary values that change with time, irregular domains, adaptive grids, derivatives above the second, delays and noise.
-  - The step limit of the field solver is proved only for linear periodic equations with constant coefficients and solutions that do not grow, and rests on a stability region that was checked at points. "Growth without bound", "stiff" and "negative diffusion" are diagnoses from numbers.
-  - Events between two sampling points of a step can be missed.
+  - The step limit of the field solver is proved only for linear periodic equations with constant coefficients and solutions that do not grow, and rests on a stability region that was checked at points. "Growth without bound" and all warnings are diagnoses from numbers. A run without a warning can be wrong: shocks, for example, give none.
+  - What is much shorter than the steps can be missed without a trace: an impulse in f(t), two events close together. By default a step is at most a thousandth of the run if the equations contain t or there are events. Agreement of two runs does not exclude it.
+  - Diffusion that vanishes with the solution is right only if it is entered as a flux. Written out, the front stands still on every grid; there is a warning.
+  - Outflow ends suit transport that leaves. For waves of coupled fields, of which one part enters, there is no absorbing boundary. Reflection at the other kinds of ends is recognised for single equations only.
+  - At large tolerances the explicit method can step across a singularity.
   - Everything runs on one thread. Results are equal bit for bit only for the same build; other systems and WebAssembly differ in the last digits. WebAssembly was tested under Node.js, not in a browser.
   - The Studio does not use these solvers.
 
