@@ -12,7 +12,7 @@ Datasets, checkpoints and reports are kept in a *vault*, a folder outside git: `
 
 ## Requirements
 
-Python 3.10 or later. The tokenizer, the data generators, the exporter and the refinement benchmarks run with the standard library. Training and evaluation need NumPy and PyTorch 2.6 or later; older versions can execute code from a checkpoint and are refused. The Lean programs need the build of [`engines/axioma`](../engines/axioma), the C++ bridge a C++23 compiler.
+Python 3.10 or later. The tokenizer, the data generators, the exporter and the refinement benchmarks run with the standard library. Training and evaluation need NumPy and PyTorch 2.6 or later; older versions can execute code from a checkpoint and are refused. The comparison with PySINDy and Operon needs the packages in [requirements-external.txt](requirements-external.txt); nothing else does. The Lean programs need the build of [`engines/axioma`](../engines/axioma), the C++ bridge a C++23 compiler.
 
 ## Files in `cartesian_ai/`
 
@@ -29,6 +29,7 @@ Python 3.10 or later. The tokenizer, the data generators, the exporter and the r
 | `evaluate.py`, `scoring.py`, `identification.py` | Held-out evaluation, metrics, refinement of constants, baselines |
 | `closed_list.py` | Closed list of training structures for functions, curves and derivatives of the released models; a baseline without a network. Needs NumPy only |
 | `trajectory_list.py` | Closed lists for trajectories with the training frequencies or a fit of the trajectory; exploratory baselines for the registered run. Needs NumPy only |
+| `external_baselines.py`, `external_laws.py`, `external_diagnosis.py` | PySINDy and Operon on the records of the registered run, translation of their answers, causes of misses; exploratory. Need `requirements-external.txt` |
 | `split_audit.py` | Distance of scored records from the training records; nearest of all training records. Needs NumPy only |
 | `reranking.py` | Beam search over structures; selection by an information criterion; tuning of its rules on validation records |
 | `prereg.py` | Gates written before a training run and judged once afterwards |
@@ -126,6 +127,8 @@ They were scored again on 27 December 2026, on validation records whose target d
 
 "Recovered" allows the constants to be fitted again; before that, <!--claim v3.known.model_selected.noise_0_01.exact-->0 of 600<!--/claim--> physics records at 1 % noise are exact. A list with the training frequencies, written after the scores had been seen, recovers <!--claim v3.known.list_prior.physics.recovered-->2,300<!--/claim--> of the records of G6. The commands of this list are in [docs/REPRODUCIBILITY.md](../docs/REPRODUCIBILITY.md#9-what-cannot-be-reproduced-here), all tables in [docs/RESULTS.md](../docs/RESULTS.md#registered-run-on-identifiable-data).
 
+PySINDy and Operon were run on the same records afterwards (exploratory, no gate depends on it). Laws recovered with known structures: PySINDy <!--claim external.primary.pysindy-->2,207<!--/claim-->, network <!--claim external.primary.model_selected-->2,297 of 2,440<!--/claim-->; with new structures: PySINDy <!--claim external.new_structure.pysindy.physics.recovered-->691<!--/claim-->, regression over the training terms <!--claim v3.new_structure.training_terms_ic.physics.recovered-->626<!--/claim-->, the terms of the network <!--claim v3.new_structure.model_recombined.physics.recovered-->427 of 800<!--/claim-->. Tables and limits are in [docs/RESULTS.md](../docs/RESULTS.md#comparison-with-pysindy-and-operon). PySR could not be installed and was not run.
+
 ## Configurations
 
 | File in `configs/` | Use |
@@ -175,4 +178,4 @@ Lean accepted every counted proof. The network has a small lead over the simple 
 python3 -m unittest discover -s research-ai/tests -t research-ai
 ```
 
-Tests that need NumPy or PyTorch are skipped if these are missing. `CARTESIAN_RUN_NOTEBOOKS=1` adds dry runs of notebooks 00, 09 and 10.
+Tests that need NumPy, PyTorch, PySINDy or Operon are skipped if these are missing. `CARTESIAN_RUN_NOTEBOOKS=1` adds dry runs of notebooks 00, 09 and 10.

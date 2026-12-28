@@ -60,6 +60,21 @@ The registered configuration is called `implicate_v3_physics_identifiable`. The 
 
 The post hoc analysis made four more files, stored in `benchmarks/implicate_v3_lists/` since 28 December 2026: `tuning.json`, `lists.json`, `lists_rows.jsonl` and `audit.json`. `scripts/implicate_v3_heldout.py` needs them and the files above to build `benchmarks/results/implicate_v3_physics.json`, which holds the SHA-256 of all of them. They can be regenerated without weights ([REPRODUCIBILITY.md](REPRODUCIBILITY.md#9-what-cannot-be-reproduced-here)).
 
+### The comparison with PySINDy and Operon
+
+These files belong in `benchmarks/external_baselines/`. **They have not been uploaded yet** (state of 28 December 2026).
+
+| File | Size | Content |
+|---|---|---|
+| `test_scored.jsonl` | 9.7 MB | answers of both tools to 4,140 test records, scored; SHA-256 `a4239f69379168444d84835ca0ba0c914baf0f9a91ebc9c440d92ae423454762` |
+| `diagnosis_test.jsonl`, `diagnosis_validation.jsonl` | 0.7 MB, 0.1 MB | post hoc diagnosis of PySINDy |
+| `validation.jsonl` | 8.1 MB | the validation records of the tuning; can be regenerated |
+| `pysindy_final.jsonl`, `operon_final.jsonl` | 48.9 MB, 26.2 MB | all settings of the tools on the validation records; needed only to check the tuning |
+
+`scripts/external_baselines_heldout.py` needs the first three files to build `benchmarks/results/external_baselines.json`, which holds their SHA-256. The settings are in git (`benchmarks/external_tools/protocol.json`). All files can be repeated without weights ([REPRODUCIBILITY.md](REPRODUCIBILITY.md#9-what-cannot-be-reproduced-here)), but the test tier was scored once and the first file is the record of it.
+
+### Rows files
+
 The rows files hold one line per record and method. `scripts/released_models_heldout.py` needs them to build the published result file, so they must not be deleted. The matching files of `closed_list.py` are in `benchmarks/rescored_closed_list/closed_list_runs.tar.xz`. They can also be regenerated without weights; their counts stay the same, but the checksums of the report files change with the time stamps in them.
 
 ## Recorded releases
