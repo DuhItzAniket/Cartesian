@@ -843,6 +843,7 @@ In the last row, 48 composite potentials, the list with frequencies leads (<!--c
 
 **Caveat.**
 
+- The seven gates are in the code of the public commit `df25abb` (`prereg.py`), which was merged before the training. The registration file with checksum and time stamp was written by the notebook to the private vault. No independent registry was used.
 - One training run. Nothing is known about the spread between seeds; two trainings of the small model differed by 12 of 80 records on unseen structures.
 - All records come from the generators of the training data, at most 200 per type and tier. The intervals and p values describe these generators, and the p values are not corrected for their number.
 - The post hoc lists were designed after the scores and the typical errors of the registered list were known. Their constants were chosen on 300 validation trajectories before they were run on the test tiers. They answer trajectories; for field equations they keep the answer of the registered list. The variants with a trajectory fit assume independent Gaussian noise and use the integrator of the generator.
