@@ -11,6 +11,7 @@ pub mod diff;
 pub mod diff_geom;
 pub mod egraph;
 pub mod ffi_abi;
+pub mod notation;
 pub mod parser;
 pub mod tape;
 

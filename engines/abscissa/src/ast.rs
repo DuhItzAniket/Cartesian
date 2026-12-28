@@ -582,7 +582,7 @@ pub(crate) const LATEX_GREEK: [&str; 21] = [
 ];
 
 /// Mantissa and exponent for constants whose plain decimal form would be unreadably long.
-fn latex_scientific(v: f64) -> Option<(String, String)> {
+pub(crate) fn latex_scientific(v: f64) -> Option<(String, String)> {
     if v == 0.0 || (1e-6..1e15).contains(&v.abs()) {
         return None;
     }

@@ -37,7 +37,7 @@ Scientific reference for the components of Project Cartesian. Each section gives
 
 ## 1. Expressions and differentiation
 
-Files: `engines/abscissa/src/{ast,parser,diff,diff_geom}.rs`.
+Files: `engines/abscissa/src/{ast,parser,diff,diff_geom}.rs`, `engines/abscissa/src/notation/`.
 
 An expression is a tree of finite doubles, variables, the unary operations `neg, sin, cos, exp, ln, sqrt, abs, sq` and the binary operations `+ - * / ^ min max`. A power with a literal exponent n ≥ 0 is a *natural power*; every other power is written `rpow` below.
 
@@ -50,6 +50,56 @@ An expression is a tree of finite doubles, variables, the unary operations `neg,
 **Integration.** `integrate_verified` finds antiderivatives by linearity, expansion of products, and a short table (powers and reciprocals of affine expressions; `sin`, `cos` and `exp` of affine arguments). Each result is differentiated and compared with the integrand at fixed probe points of both signs. This is a numerical test, not a proof.
 
 **Mechanics and geometry.** Equations of motion are derived from a Lagrangian by the Euler-Lagrange equations. First and second fundamental forms of parametric surfaces are derived symbolically and evaluated through tapes. On three surfaces with closed forms the largest curvature error is below 1e-15 (ledger entries `diffgeom.*`).
+
+### 1.1 Reading formulas as people write them
+
+`parse_expr`, `parse_implicit` and `parse_latex` read a small language in which every product has a sign and every function a bracket. Data sets, certificates and benchmarks use it, and it does not change. `abscissa::notation::read` accepts formulas as people write them, in plain text or in LaTeX, and returns the same expression tree. `cartesian-cli eval --formula TEXT` and `--latex TEXT` use it.
+
+| Subject | Rule | Example | Read as |
+|---|---|---|---|
+| Product without a sign | Same rank as `*` and `/`, from left to right | `1/2x` | `(1/2)*x`, with a warning |
+| Letters | Every letter is a name. In a run of letters the longest known word is taken from left to right: functions, Greek letters, `pi` | `xy`, `xsinx`, `alphax` | `x*y`, `x*sin(x)`, `alpha*x` |
+| Index | One per name; an index that starts with a digit ends with the last digit | `v_max t`, `x_1y` | `v_max*t`, `x_1*y` |
+| Digits after a letter | Part of the name, with a warning | `x2` | the name `x2` |
+| Function with a bracket | The bracket, bars or braces are the argument | `sin(x)y` | `sin(x)*y` |
+| Function without a bracket | The product up to `+ - * /`, a relation, a closing bracket or the next function. More than one name in it gives a warning | `sin 2x cos x`, `sin x y` | `sin(2*x)*cos(x)`, `sin(x*y)` |
+| Power of a function | Before or after the bracket; the exponent -1 is refused | `sin^2 x` | `sin(x)^2` |
+| Root without a bracket | One factor | `√2x` | `sqrt(2)*x`, with a warning |
+| `log` | Natural logarithm without a base, as in `parse_expr`, with a warning; `lg` and `log10` have the base 10 | `log_2 x` | `ln(x)/ln(2)` |
+| Constants | `pi`, `e` | `e^x` | `exp(x)` |
+| LaTeX | An exponent or argument without braces is one character, and Greek letters need the backslash | `\frac12x`, `x^10` | `(1/2)*x`, refused |
+
+A longer name such as `dq` must be declared (`read_with_names`) or written `\mathrm{dq}` in LaTeX. The complete rules are in the documentation of the module.
+
+**Result.** Besides the tree, the reader returns the kind of statement (expression, function `y = f(x)`, equation, or inequality), the coordinates among x, y, z, t, all other names as parameters, warnings with their position, and the formula as text and LaTeX. An equation F = G and an inequality F < G give the tree of F - G, a function gives f. The renderings are made from the tree, so they show what was understood and not what was typed. Reading them again gives the same tree, except that `sq(a)` and `a^2` are written alike. An error has a position in characters, a sentence that says what is wrong, and one that says what to write.
+
+**Rewritten functions.** The tree has no operation for the following functions. They are replaced, and the formula is defined exactly where the function is.
+
+| Function | Tree | Domain |
+|---|---|---|
+| `tan u`, `cot u` | sin(u)/cos(u), cos(u)/sin(u) | cos(u) ≠ 0, sin(u) ≠ 0 |
+| `sec u`, `csc u` | 1/cos(u), 1/sin(u) | cos(u) ≠ 0, sin(u) ≠ 0 |
+| `sinh u`, `cosh u` | (e^u - e^(-u))/2, (e^u + e^(-u))/2 | all u |
+| `tanh u`, `coth u` | 1 - 2/(e^(2u) + 1), 1 + 2/(e^(2u) - 1) | all u, u ≠ 0 |
+| `sech u`, `csch u` | 2/(e^u + e^(-u)), 2/(e^u - e^(-u)) | all u, u ≠ 0 |
+| `log_b u` | ln(u)/ln(b) | u > 0, b > 0, b ≠ 1 |
+| Fourth root | sqrt(sqrt(u)) | u ≥ 0 |
+| n-th root, n even, n ≥ 6 | u^(1/n) | u ≥ 0 |
+| n-th root, n odd | max(u, 0)^(1/n) - max(-u, 0)^(1/n) | all u |
+
+Since these are ordinary trees, the enclosures of [section 3](#3-interval-and-affine-arithmetic) hold for them. A box that contains a pole gets the whole line. `tanh` and `coth` contain u once, so their interval has no excess from repetition. Hyperbolic functions and odd roots are recognised by the shape of the tree and written by name; the others are shown rewritten. A typed power x^(1/3) stays a power, which is undefined for x < 0, and gives a warning.
+
+**Differences to `parse_expr`.** Everything that `parse_expr` accepts gives the same tree if its names of several letters are declared, except for:
+
+- `e`, which is Euler's number, and a power with the base `e` or its nearest double, which is `exp`, unless `e` is declared;
+- names that are words of the reader (`sin` without argument, `tan`, `arctan`), unless declared;
+- input beyond the limits of 2,000 characters, 100 levels and 10,000 nodes of the tree.
+
+Without a declaration, `dq` is `d*q`, `x_1y` is `x_1*y`, and names such as `_` or `a_1_2` are refused.
+
+**Refused**, with a message: inverse trigonometric and hyperbolic functions, chains such as 0 < x < 1, `≠`, `±`, factorials, derivatives, integrals and sums.
+
+**Tests.** `engines/abscissa/tests/notation.rs`: 230 formulas with their trees, 25 statements, messages and warnings, round trips, agreement with `parse_expr`, `parse_implicit` and `parse_latex` on random input, random strings and random Unicode, and agreement of the rewritten functions with the standard library at random points. `engines/ordinate/tests/notation_enclosure.rs`: interval, affine and joint enclosures against multiple-precision values on boxes at, beside and across poles. These are tests on finitely many cases, not proofs.
 
 ---
 
