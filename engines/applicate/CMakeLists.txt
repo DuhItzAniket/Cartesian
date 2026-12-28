@@ -19,7 +19,8 @@ if(CARTESIAN_BUILD_TESTS)
             applicate_quantum:test_quantum
             applicate_pde:test_pde
             applicate_mesh:test_mesh
-            applicate_simulation:test_simulation)
+            applicate_simulation:test_simulation
+            applicate_field_system:test_field_system)
         string(REPLACE ":" ";" pair ${suite})
         list(GET pair 0 test_name)
         list(GET pair 1 target)
