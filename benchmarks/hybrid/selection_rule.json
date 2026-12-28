@@ -1,0 +1,80 @@
+{
+ "status": "Written on 28 December 2026, before any rule below was tuned. It fixes how the free numbers of the hybrid method are chosen. A change after this commit has to be listed under `changes` with its reason.",
+ "known_before": "An exploratory study on the 300 validation trajectories had tried lam 0.5 and 1 with seven shares for unseen structures. With lam 0.5 and a share of 0.3 it recovered 265 of 300 with the own structure in training and 199 of 300 with it withheld. The gates below were set with these counts in view. They test the program, not the quality of the method.",
+ "criterion": {
+  "J": "D + kappa P - 2 lam ln(pi); the smallest J is first",
+  "D": "n ln(mean squared residual, bounded below or increased by the variance of rounding); trajectories: the same for q and for p, each with its own unknown noise",
+  "P": "trajectories: -2 ln of the integral of likelihood times prior over the constants, divided by the largest likelihood (Laplace approximation), kappa = 1; other kinds: k ln(n)",
+  "pi": "(1 - w) pi0 + w q",
+  "pi0": "(1 - e) share of the structure among the training records + 0.9 e / N1 for each of the N1 combinations of training terms + 0.1 e / N2 for each of the N2 further structures of the wider library",
+  "q": "sum of the probabilities that a proposer, for example the network, gives to the structure"
+ },
+ "kinds": [
+  "trajectory",
+  "field",
+  "function",
+  "derivative",
+  "curve"
+ ],
+ "tuned": {
+  "grid": {
+   "e": [
+    0.05,
+    0.1,
+    0.2,
+    0.3,
+    0.4,
+    0.5
+   ],
+   "lam": [
+    0.5,
+    1.0
+   ],
+   "kappa": {
+    "trajectory": [
+     1.0
+    ],
+    "others": [
+     1.0,
+     2.0,
+     3.0,
+     5.0,
+     8.0
+    ]
+   }
+  },
+  "records": "development records only: new draws of the generators of the registered run with an own seed, structure in the training part, target in none of the earlier records. The validation records are scored after the choice.",
+  "development_seed": 20261229,
+  "objective": "laws recovered with the constants of the method, once with all training structures and once with the own structure of each record removed from the training part; the sum of the two counts is maximized among the cells whose first count is at most 1 percent of the records below the best first count",
+  "ties": "smaller e, then lam nearest to 1, then kappa nearest to 1",
+  "scope": "one choice per kind of record"
+ },
+ "weight_of_proposals": {
+  "without_hypotheses": 0.5,
+  "reason": "no hypotheses of the network exist on this machine. With w = 1/2 the classical part loses at most 2 lam ln 2 in J against any structure, whatever the proposer says",
+  "with_validation_hypotheses": "w from 0, 0.1, 0.25, 0.5, 0.75 by the same objective on the validation records; ties: smaller w. 0 is in the grid, so the network can be left out",
+  "always_reported": "the same method without proposals (w = 0) on the same records"
+ },
+ "gates_on_validation_records": {
+  "field": {
+   "at_least": 535,
+   "of": 540
+  },
+  "trajectory_known": {
+   "at_least": 262,
+   "of": 300
+  },
+  "trajectory_own_structure_withheld": {
+   "at_least": 190,
+   "of": 300
+  },
+  "mark": "recovered as in scoring.score_prediction, that is after the common refit; the count with the constants of the method is reported beside it"
+ },
+ "reported_without_gate": [
+  "function",
+  "derivative",
+  "curve"
+ ],
+ "not_used": "No record of a scored test tier is read by the training, the tuning or the gates.",
+ "changes": []
+}
