@@ -367,7 +367,7 @@ export const spaceFlows = {
         const inside = figure.querySelector("canvas").getBoundingClientRect();
         const boxes = [...figure.querySelectorAll("text")].map((e) => e.getBoundingClientRect());
         const touch = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-        return { count: boxes.length, over: boxes.filter((b) => touch(b, inside)).length, pairs: boxes.filter((a, i) => boxes.some((b, k) => k > i && touch(a, b))).length };
+        return { count: boxes.length, over: boxes.filter((b) => touch(b, inside) || b.right > figure.getBoundingClientRect().right + 0.5).length, pairs: boxes.filter((a, i) => boxes.some((b, k) => k > i && touch(a, b))).length };
       });
       assert.ok(places.count >= 6 && places.over === 0 && places.pairs === 0, JSON.stringify(places));
       await panel.getByText("With z fixed, the equation has only x and y.").waitFor();

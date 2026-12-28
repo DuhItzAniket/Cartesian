@@ -48,7 +48,7 @@
       return Array.from({ length: Math.max(0, Math.floor(high / step + 1e-9) - first + 1) }, (_, i) => ({ value: (first + i) * step, text: numbered((first + i) * step, step) }));
     };
     return [
-      ...side(view.xMin, view.xMax, size.width).map(({ value, text }) => ({ text, x: margin + to.x(value), y: size.height, dx: 0, dy: 4, at: [margin + to.x(value), size.height + 4 + fontSize], anchor: "middle" })),
+      ...side(view.xMin, view.xMax, size.width).map(({ value, text }) => ({ text, x: margin + to.x(value), y: size.height, dx: 0, dy: 4, at: [Math.min(margin + to.x(value), width - 0.3 * fontSize * text.length), size.height + 4 + fontSize], anchor: "middle" })),
       ...side(view.yMin, view.yMax, size.height).map(({ value, text }) => ({ text, x: margin, y: to.y(value), dx: -4, dy: 0, at: [margin - 7, Math.min(size.height, Math.max(0.7 * fontSize, to.y(value) + 0.35 * fontSize))], anchor: "end" })),
     ];
   });
