@@ -76,5 +76,21 @@
   "curve"
  ],
  "not_used": "No record of a scored test tier is read by the training, the tuning or the gates.",
- "changes": []
+ "changes": [
+  {
+   "date": "28 December 2026, before the tuning ran to its end",
+   "what": "a sixth kind, `measured`: pairs (x, y) in unknown units with noise. Its rule is chosen on 240 synthetic data sets of 12 laws (hybrid_eval.measured_problem, development seed) by the number of right first laws; ties as for the others. It has no gate and no count on validation records",
+   "why": "users will bring such data; the corpora hold only noise-free functions on one grid"
+  },
+  {
+   "date": "28 December 2026, before hypotheses exist",
+   "what": "the weight of the proposals is chosen by the first count alone, the records whose structure is in the training part",
+   "why": "the network has seen the structures that the second count withholds from the classical part, so that count would reward its memory"
+  },
+  {
+   "date": "28 December 2026, before the tuning ran to its end",
+   "what": "for functions, derivatives and curves J contains the probability of the last decimals of the constants under the training shares, with the standard error of each constant taken into account",
+   "why": "idea of closed_list_constants; without the standard errors right structures with one ill-determined constant were rejected on development records"
+  }
+ ]
 }
