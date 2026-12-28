@@ -44,7 +44,7 @@
   const camera = $derived(session.camera && session.size && { ...session.camera, unitsPerPixel: (session.camera.unitsPerPixel * session.size.width) / size.width });
   const colours = $derived((ink === "grey" ? palettes.grey : settings.palette).light);
   /** Only finished results of the present view, in the full depth. A former curve must not get into a figure. */
-  const ready = $derived(session.settled && !session.busy && !session.restless);
+  const ready = $derived(session.settled && !session.busy && !session.changing);
   const curves = $derived<Curve[]>(
     session.curves
       .filter((c) => !c.stale)

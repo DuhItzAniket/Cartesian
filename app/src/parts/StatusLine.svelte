@@ -8,7 +8,7 @@
   const equation = $derived(session.project.equations.find((e) => e.id === session.selected) ?? null);
   const known = $derived(equation && session.states.get(equation.id));
   const view = $derived(session.ends && `View ${session.ends.x.join(" to ")}, ${session.ends.y.join(" to ")}`);
-  const result = $derived(equation && known?.kind === "enclosed" && !session.restless ? known.result : null);
+  const result = $derived(equation && known?.kind === "enclosed" && !session.changing ? known.result : null);
 
   /** What gives way if the line is too short, the least important part first. The rest always has room. */
   const giving = ["numbers", "equation", "words", "key", "view"] as const;
@@ -32,7 +32,7 @@
       .replace(/\d/g, "0"),
   );
   $effect(() => {
-    void [shape, settings.choices.textSize];
+    void [shape, settings.textScale];
     fit(line);
   });
   $effect(() => {

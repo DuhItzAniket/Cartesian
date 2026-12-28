@@ -22,9 +22,9 @@
   const n = $derived(equation ? session.numberOf(equation.id) : 0);
   const state = $derived(equation && session.states.get(equation.id));
   const formula = $derived(state && "formula" in state ? state.formula : null);
-  const result = $derived(state?.kind === "enclosed" && !session.restless ? state.result : null);
+  const result = $derived(state?.kind === "enclosed" && !session.changing ? state.result : null);
   /** While the view or a value changes, the numbers would belong to a former picture. */
-  const none = $derived(session.restless ? "\u2026" : "none");
+  const none = $derived(session.changing ? "\u2026" : "none");
   /** While the field is open, the notes stand below it. */
   const notes = $derived(session.editing === equation?.id ? [] : (formula?.warnings ?? []));
   const old = $derived(state?.kind === "problem" && equation ? session.lastReadable(equation.id) : null);
@@ -76,6 +76,12 @@
       <section class="sec">
         <h2>Result in this view</h2>
         <dl class="kv" data-test="result">
+          {#if session.ends}
+            <dt>x</dt>
+            <dd>{session.ends.x.join(" to ")}</dd>
+            <dt>y</dt>
+            <dd>{session.ends.y.join(" to ")}</dd>
+          {/if}
           <dt>Empty</dt>
           <dd>{result ? `${emptyShare(result)} of the area` : none}</dd>
           <dt>Empty tiles</dt>

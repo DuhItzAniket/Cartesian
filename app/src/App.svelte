@@ -34,6 +34,7 @@
 
   // Before the plot is drawn again, because it uses the same colours.
   $effect.pre(() => settings.apply());
+  $effect.pre(() => settings.watchFont());
 
   $effect(() => {
     void [session.project, session.start];
@@ -48,7 +49,7 @@
   let width = $state(innerWidth);
   let height = $state(innerHeight);
   const layout = $derived.by(() => {
-    const [w, h] = [width / settings.choices.textSize, height / settings.choices.textSize];
+    const [w, h] = [width / settings.textScale, height / settings.textScale];
     if (w >= 1200) return "wide";
     if (h < 500 && w >= 560) return "flat";
     if (w >= 900) return "tablet";
@@ -124,6 +125,11 @@
     });
   }
 
+  /**
+   * The view in words, if curves leave no room for numbers at the axes. In the line below the plot it takes the place of
+   * the empty share, which the details name as well.
+   */
+  const unscaled = $derived(session.unscaled && session.ends ? `x from ${session.ends.x.join(" to ")}, y from ${session.ends.y.join(" to ")}` : null);
   const told = $derived(session.tiles && { number: session.tiles.number, share: emptyShare(session.tiles.result), hatched: session.tiles.result.undefinedTiles > 0 });
 </script>
 
@@ -157,11 +163,11 @@
           <StatusLine {session} />
         {:else if layout === "tablet"}
           <div class="strip">
-            <div class="grow"><Statement {session} short /></div>
+            <div class="grow"><Statement {session} short view={unscaled} /></div>
             {#if session.busy}
               <button type="button" class="btn" onclick={() => session.stop()}><Icon name="stop" />Stop</button>
             {:else}
-              <span class="row m" title={session.engine.place}><Icon name="device" /><span class={{ "hidden-text": width / settings.choices.textSize < 1040 }}>This device</span></span>
+              <span class="row m" title={session.engine.place}><Icon name="device" /><span class={{ "hidden-text": width / settings.textScale < 1040 }}>This device</span></span>
             {/if}
             <button type="button" class="btn" onclick={() => (session.dialog = "details")}><Icon name="info" />Details</button>
           </div>
@@ -184,11 +190,11 @@
               {#if session.former}
                 <span class="dots"></span>
                 <p class="grow">{session.former}</p>
-              {:else if told && !session.restless}
+              {:else if told && !session.changing}
                 <span class="green"><Icon name="enclosed" /></span>
-                <p class="grow"><b>Tinted: no point of equation {told.number}.</b> {told.share} of this view is empty.{#if told.hatched}{" "}Hatched: no value.{/if}</p>
+                <p class="grow"><b>Tinted: no point of equation {told.number}.</b> {#if unscaled}<span data-test="view">{unscaled}.</span>{:else}{told.share} of this view is empty.{/if}{#if told.hatched}{" "}Hatched: no value.{/if}</p>
               {:else}
-                <div class="grow"><Statement {session} short /></div>
+                <div class="grow"><Statement {session} short view={unscaled} /></div>
               {/if}
               <IconButton icon="info" label="Details" onclick={() => (session.dialog = "details")} />
             {/if}
@@ -206,7 +212,7 @@
     <div class={["notice", { wrong: session.notice.wrong }]} role="status" data-test="notice">
       <div class="grow">
         <p>{session.notice.text}</p>
-        {#each session.notice.lines ?? [] as line (line)}<p class="s">{line}</p>{/each}
+        {#each session.notice.lines ?? [] as line, i (i)}<p class="s">{line}</p>{/each}
       </div>
       {#if session.notice.undoTo}<button type="button" class="btn" onclick={() => session.undoTo(session.notice!.undoTo!)}>Undo</button>{/if}
       <IconButton icon="close" label="Close the message" onclick={() => (session.notice = null)} />
@@ -312,6 +318,13 @@
   .keyed > .notice {
     top: calc(max(48px, 2.25rem) + 8px + env(safe-area-inset-top));
     bottom: auto;
+  }
+  /* On a phone on its side the list with the open line is on the left. The message stays over the plot. */
+  .flat > .notice {
+    left: auto;
+    right: calc(12px + env(safe-area-inset-right));
+    transform: none;
+    max-width: calc(min(60%, 100% - 16rem) - 24px);
   }
   .notice.wrong {
     border-color: var(--bad);

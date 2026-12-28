@@ -42,6 +42,14 @@ interface Answer {
   readonly error: PlotError | null;
 }
 
+/** What the pixels of the plot show. */
+export interface Picture {
+  readonly curves: readonly Curve[];
+  readonly tiles: PlotResult | null;
+  /** Both axes have numbers. */
+  readonly scaled: boolean;
+}
+
 export type Tool = "select" | "pan" | "zoom" | "trace";
 export interface Notice {
   readonly text: string;
@@ -60,6 +68,8 @@ const TYPING_PAUSE = 700;
 
 /** Equation and values. A result is true for its view whatever depth and method it was computed with. */
 const contentOf = (r: PlotRequest) => JSON.stringify([r.equation, r.parameters]);
+/** Both results say the same about the plane, apart from their detail. */
+const sameStatement = (a: PlotResult, b: PlotResult) => a === b || (contentOf(a.settings) === contentOf(b.settings) && sameView(a.settings.view, b.settings.view));
 const keyOf = (r: PlotRequest) => JSON.stringify([r.equation, r.parameters, r.method, r.depth, r.tiles, r.view]);
 
 export class Session {
@@ -99,8 +109,9 @@ export class Session {
   #outdated = $state.raw<ReadonlySet<number>>(new Set());
   /** Equations that have been without a final answer for longer than NOTICEABLE. */
   #late = $state.raw<ReadonlySet<number>>(new Set());
-  /** The view or a value is changing. Nothing is stated about "this view" meanwhile. */
+  /** The view or a value is changing. See also `changing`. */
   restless = $state<"view" | "value" | null>(null);
+  #picture = $state.raw<Picture | null>(null);
   #fitting = $state.raw<AbortController | null>(null);
   #stopped = $state.raw<ReadonlySet<number>>(new Set());
   /** Text of every equation when it could be read last. */
@@ -468,7 +479,15 @@ export class Session {
     this.#rest();
   }
 
-  /** Ends the restless time when every equation has had its answer for a moment. */
+  /** The plot tells what its pixels show, after every picture, and `null` when it goes. */
+  shows(picture: Picture | null): void {
+    const before = this.#picture;
+    if (picture && before && picture.curves === before.curves && picture.tiles === before.tiles && picture.scaled === before.scaled) return;
+    this.#picture = picture;
+    this.#rest();
+  }
+
+  /** Ends the restless time when every equation has had its answer, and the screen its picture, for a moment. */
   #rest(): void {
     clearTimeout(this.#restTimer);
     if (this.restless === null) return;
@@ -477,7 +496,8 @@ export class Session {
         const answer = this.#answers.get(id);
         return !this.#stopped.has(id) && !(answer && contentOf(answer.request) === contentOf(wanted) && sameView(answer.request.view, wanted.view));
       });
-      if (!waits) this.restless = null;
+      // `shows` comes back here with the picture.
+      if (!waits && this.#seen) this.restless = null;
     }, REST);
   }
 
@@ -595,6 +615,29 @@ export class Session {
   });
   #lastTiles: number | null = null;
 
+  /**
+   * Every curve and the tiles of the picture on the screen belong to the present results. A new picture may take a
+   * while, and until then the former one is seen; the words about it would be false.
+   */
+  readonly #seen = $derived.by(() => {
+    const [picture, tiles] = [this.#picture, this.tiles];
+    if (!picture || this.#unseen.size > 0) return false;
+    return !tiles || (picture.tiles !== null && sameStatement(picture.tiles, tiles.result));
+  });
+  /** Numbers of the equations whose present curve is not on the screen yet. */
+  readonly #unseen = $derived(
+    new Set(
+      this.curves
+        .filter((c) => !c.stale && !this.#picture?.curves.some((p) => !p.stale && p.number === c.number && sameStatement(p.result, c.result)))
+        .map((c) => c.number),
+    ),
+  );
+  isSeen = (id: number) => !this.#unseen.has(this.numberOf(id));
+  /** Nothing is stated about "this view" while this is not null: something moves, or its picture is not there yet. */
+  readonly changing = $derived(this.restless ?? (this.#seen ? null : "picture"));
+  /** The axes have too few numbers, because curves are everywhere; the page says which part of the plane it shows. */
+  readonly unscaled = $derived(this.#picture?.scaled === false);
+
   lastReadable = (id: number) => this.#readable.get(id) ?? null;
   hasOldCurve = (id: number) => this.curves.some((c) => c.stale && c.number === this.numberOf(id));
 
@@ -680,15 +723,20 @@ export class Session {
     return !saved || (["title", "equations", "parameters", "grid", "tilesOf"] as const).some((k) => now[k] !== saved[k]);
   });
 
+  /** The first page with nothing behind it. A copy on the device that could not be read stays as it is then. */
+  get #blank(): boolean {
+    return this.start && this.project.equations.length === 0;
+  }
+
   /** Keeps a copy on the device, so that the next start continues here. */
   autosave(): void {
-    if (this.start) return;
+    if (this.#blank) return;
     keep("project", this.project.equations.length > 0 ? this.text() : null);
   }
 
   /** The application goes into the background, where the system may end it. Keeps the steps for Undo as well. */
   rest(): void {
-    if (this.start) return;
+    if (this.#blank) return;
     this.autosave();
     const text = load("project");
     // Steps that no longer fit make room for the project.

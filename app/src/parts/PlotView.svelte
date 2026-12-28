@@ -80,7 +80,7 @@
     return () => observer.disconnect();
   });
 
-  const fontSize = $derived(13 * settings.choices.textSize);
+  const fontSize = $derived(13 * settings.textScale);
 
   /** The scene that the page wants, drawn with the next picture of the screen and not more often. */
   let wanted: Scene | null = null;
@@ -93,17 +93,19 @@
   let painted = 0;
   let weak = false;
   let drawn = 0;
-  /** A picture that is being made in parts, and how many milliseconds have gone into it. */
-  let open: { from: Scene; scene: Scene; parts: ReturnType<Painter["begin"]>; took: number } | null = null;
+  /** A picture that is being made in parts, when it was begun, and how many milliseconds have gone into it. */
+  let open: { from: Scene; scene: Scene; parts: ReturnType<Painter["begin"]>; since: number; took: number } | null = null;
   /** The picture on the screen is not yet the one of the page. */
   let drawing = $state(false);
   /** A picture that takes longer than this many milliseconds would hold up the refresh of the screen. */
   const SLOW = 8;
   /** Milliseconds of a refresh that may go into its parts. The rest belongs to the slider and the words of the page. */
   const SHARE = 5;
+  /** After this many milliseconds the rest of the picture is made at once, so that the curve does not lag far behind. */
+  const LONGEST = 60;
 
   $effect(() => {
-    void [fonts, legend, callout, former, box, session.former, session.restless, phone];
+    void [fonts, legend, callout, former, box, session.former, session.changing, phone];
     if (!camera || !size) return;
     wanted = {
       camera,
@@ -128,6 +130,7 @@
   $effect(() => () => {
     cancelAnimationFrame(frameRequest);
     clearTimeout(lateDrawing);
+    session.shows(null);
   });
 
   const sameCurve = (a: Curve, b: Curve | undefined) =>
@@ -171,7 +174,7 @@
     }
     const full = { ...scene, covered: lastCovered, leader: lastLeader };
     if (!old && !moving && made && made.took > SLOW && made.scene.camera === scene.camera && made.scene.size === scene.size) {
-      open = { from: wanted, scene: full, parts: painter.begin(full), took: 0 };
+      open = { from: wanted, scene: full, parts: painter.begin(full), since: now, took: 0 };
       drawing = true;
       proceed(open, now);
       return;
@@ -179,23 +182,30 @@
     const { free } = old ? painter.move(full) : painter.draw(full);
     if (!old) {
       made = { scene, at: now, took: performance.now() - now };
-      // The first pictures take longer everywhere.
-      if (++drawn > 3 && made.took > 14) weak = true;
+      judge(made.took, 14);
     }
     finish(scene, free, old);
+  }
+
+  /** The device is weak if its pictures take longer than `most`. The first ones take longer everywhere. */
+  function judge(took: number, most: number): void {
+    if (++drawn > 3 && took > most) weak = true;
   }
 
   /** Does parts of a picture for a share of the refresh, and shows it with the last one. */
   function proceed(job: NonNullable<typeof open>, now: number): void {
     const start = performance.now();
+    const share = now - job.since > LONGEST ? Infinity : SHARE;
     let part = job.parts.next();
-    while (!part.done && performance.now() - start < SHARE) part = job.parts.next();
+    while (!part.done && performance.now() - start < share) part = job.parts.next();
     job.took += performance.now() - start;
     // A newer picture may be wanted by now.
     drawing = !part.done || wanted !== job.from;
     if (drawing) frameRequest ||= requestAnimationFrame(paint);
     if (!part.done) return;
     made = { scene: job.scene, at: now, took: job.took };
+    // One in parts may take a few refreshes before the curve lags behind.
+    judge(job.took, 40);
     open = null;
     finish(job.scene, part.value.free, false);
   }
@@ -204,11 +214,14 @@
     if (!painter) return;
     const boxes = { covered: lastCovered, leader: lastLeader };
     place(scene, free);
-    if (boxes.covered === lastCovered && boxes.leader === lastLeader) return;
-    // Once more with the boxes, so that no number of a curve lies under one.
-    const again = { ...scene, covered: lastCovered, leader: lastLeader };
-    if (old) painter.move(again);
-    else painter.annotate(again);
+    if (boxes.covered !== lastCovered || boxes.leader !== lastLeader) {
+      // Once more with the boxes, so that no number of a curve lies under one.
+      const again = { ...scene, covered: lastCovered, leader: lastLeader };
+      if (old) painter.move(again);
+      else painter.annotate(again);
+    }
+    // The curves of the layers. The scene may already want others.
+    if (made) session.shows({ curves: made.scene.curves, tiles: made.scene.tiles, scaled: painter.scaled });
   }
 
   /** Puts the boxes where they cover no curve. */
@@ -452,22 +465,20 @@
   }
 
   const description = $derived.by(() => {
-    const shown = session.curves.filter((c) => !c.stale);
-    if (shown.length === 0 || !session.view) return "Plot without a curve";
+    if (session.curves.length === 0 || !session.view) return "Plot without a curve";
+    // While somebody types, the curve of the former text is seen for a moment, and nothing is said about it.
+    const shown = session.curves.filter((c) => session.states.get(session.project.equations[c.number - 1].id)?.kind === "enclosed");
     const [x, y] = [session.ends!.x, session.ends!.y];
     const place = `Plot, x from ${x[0]} to ${x[1]}, y from ${y[0]} to ${y[1]}.`;
     // The results still belong to a former view or value.
-    if (session.restless) return place;
+    if (session.changing) return place;
     const parts = shown.map((c) => {
       const e = session.project.equations[c.number - 1];
       const empty = c.result.markedCells === 0 ? "no point in this view" : `${emptyShare(c.result)} of the view is empty`;
       return `Equation ${c.number}: ${session.lineOf(e)}, ${empty}.`;
     });
-    return `${place} ${parts.join(" ")}`;
+    return [place, ...parts].join(" ");
   });
-
-  /** Values to which the curves in full colour belong, for the test that compares them with the sliders. */
-  const solid = $derived(JSON.stringify(session.curves.flatMap((c) => (c.stale ? [] : [c.result.settings.parameters]))));
 
   const difference = $derived.by(() => {
     const state = tile && session.states.get(tile.id);
@@ -492,8 +503,7 @@
     aria-label={description}
     aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown + - 0 F Enter"
     tabindex="0"
-    data-solid={solid}
-    data-ready={!session.busy && session.settled && !session.restless && !drawing}
+    data-ready={!session.busy && session.settled && !session.changing && !drawing}
     onpointerdown={down}
     onpointermove={move}
     onpointerup={up}
@@ -521,7 +531,7 @@
       style:top="{legendAt?.top ?? 0}px"
       data-test="legend"
     >
-      <p><i class="nb" data-curve={chosenColour && session.equation(tiles.id)?.colour}>{tiles.number}</i><b>{session.restless === "value" ? `Equation ${tiles.number} is changing` : `No point of equation ${tiles.number}`}</b></p>
+      <p><i class="nb" data-curve={chosenColour && session.equation(tiles.id)?.colour}>{tiles.number}</i><b>{session.changing === "value" || session.changing === "picture" ? `Equation ${tiles.number} is changing` : `No point of equation ${tiles.number}`}</b></p>
       <p><i class="chip pos">+</i>F &gt; 0</p>
       <p><i class="chip neg">&minus;</i>F &lt; 0</p>
       {#if tiles.result.undefinedTiles > 0}<p><i class="chip none"></i>F has no value</p>{/if}

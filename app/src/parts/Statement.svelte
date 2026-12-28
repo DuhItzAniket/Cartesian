@@ -3,8 +3,8 @@
   import type { Session } from "../session.svelte.ts";
   import Icon from "./Icon.svelte";
 
-  /** What the picture says about the selected equation. `short` is the line below the plot. */
-  let { session, short = false }: { session: Session; short?: boolean } = $props();
+  /** What the picture says about the selected equation. `short` is the line below the plot, which names the `view` if it has to. */
+  let { session, short = false, view = null }: { session: Session; short?: boolean; view?: string | null } = $props();
   const equation = $derived(session.project.equations.find((e) => e.id === session.selected) ?? session.project.equations[0] ?? null);
   const state = $derived(equation && session.states.get(equation.id));
   const n = $derived(equation ? session.numberOf(equation.id) : 0);
@@ -30,12 +30,14 @@
     <svelte:element this={title} class="t">{session.restless === "view" ? "The view is changing" : "A value is changing"}</svelte:element>
     <p>{#if short}The result follows.{:else if late && session.restless === "view"}The plot is not finished. Parts without a result are grey.{:else if late}The plot is not finished. A dotted line is a former curve.{:else}The result follows as soon as the picture is at rest.{/if}</p>
   </div>
-{:else if state?.kind === "enclosed"}
+{:else if state?.kind === "enclosed" && !session.changing}
   <div class="say enclosed" data-test="statement">
     <Icon name="enclosed" size={24} />
     <svelte:element this={title} class="t">Enclosed</svelte:element>
     {#if state.result.markedCells === 0}
       <p>This view contains no point of equation {n}.</p>
+    {:else if short && view}
+      <p class="s" data-test="view">{view}</p>
     {:else if short}
       <p>{emptyShare(state.result)} of this view holds no point of equation {n}.</p>
     {:else}
