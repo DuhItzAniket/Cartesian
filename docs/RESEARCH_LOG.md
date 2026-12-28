@@ -521,6 +521,21 @@ Marked numbers in the new entries come from the ledger `benchmarks/claims.json`.
 - **Faults found by the tests:** the first page asked for its small pictures again and again; playing made every picture a step of undo; the focus of the keyboard changed the picture on its way through the list.
 - **Open:** the same measurement on the phone and the laptop; a gate for smoothness was never fixed as a number, only "smooth turning".
 
+### Entry 049: Corrections of the picture in space after two reviews
+- **Date:** 2026-12-28
+- **Question:** Two reviews used the built application, one for correctness and one for its use. Which of their findings are faults, and are they gone?
+- **Status:** Corrected and tested in Chromium 159, in Node.js and natively on Linux. Nothing of it was run on Windows, macOS, Android, iOS, Safari, Firefox or a device with a graphics card, and the workflow did not run.
+- **Two false statements:**
+  - "Parts smaller than a cell can be missing" is not the whole truth. In the box −5 to 5, (x² + y² + z² − 9)² (x² + y² + z² − 1) = 0 showed only the sphere of radius 1, labelled Measured. Marching tetrahedra need a change of sign. The bridge now examines the cells away from the triangles with interval and affine arithmetic: 8,840 cells of this surface cannot be excluded, and the page says so. For the five ordinary surfaces of the test, with 72³ cells, none is left, so there the statement is stronger than before: parts can be missing only in cells with triangles and in those that touch them. This is a statement of interval arithmetic under the assumptions of the plotter; the surface keeps its label.
+  - The slice of the cube with a corner along the fourth axis had 12 corners at s = 0 and 8 at s = ±1 instead of 6 and 4. The angle 35.264390° is rounded, so corners lay 4e-9 beside the plane and were cut off one by one. Corners within 3e-7 of the size now count as lying in the plane. All marks of the four positions are tested in C++ and through the bridge.
+- **Hemisphere:** z = √(1 − x² − y²) on 40 × 40 cells had an area of 4.87 instead of 2π = 6.28, because every triangle with a corner without a value was left out. With the edge looked for between the points it is 6.29. This is the only one of the 32 stored shapes that changed.
+- **A fault that the new tests found:** on narrow phones a formula that needed about the whole row changed between one and two lines without end. Its place is now compared with the same width in both cases.
+- **Tests:** 183 in the browser, 114 in Node.js, 14 for surfaces and polytopes in the bridge, and the C++ suites; new ones for every finding that can be tested here. Late pictures while turning without a graphics card: 154 of 470 at 1440 × 900 and 125 of 366 at 390 × 844, as before.
+- **Cost:** the search for missed cells makes the last step of the surface with 187,656 triangles longer, natively from 194 to 308 ms (median of seven) on the shared machine. The surface is seen before that.
+- **Changed after the review of use:** equal lengths as the rule, the first formula with z opens space, a turn about the point under the pointer, and the rest of the list in the [changelog](../CHANGELOG.md).
+- **Not followed:** looking along an axis in perspective puts numbers over the surface. Changing to a parallel projection by itself, as Blender does, would change a setting that the user chose; it is left as it is. An angle such as 35.26439 stays in its field with all digits, because a rounded number is never shown as the value; captions round it.
+- **Open:** z = f(x, y) is not examined for missed peaks; the edge of the domain for F(x, y, z) = 0; everything that entry 048 leaves open.
+
 ---
 
 ## 2. Lean theorems in v0.7.0

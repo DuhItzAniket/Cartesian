@@ -143,11 +143,11 @@ shown = yes
 | | `shift` | to the right and down, in shares of the shorter side of the picture | `0 0` |
 | | `projection` | `perspective`, `parallel` | `perspective` |
 | | `axes` | `box`, `cross`, `none` | `box` |
-| | `scale` | `true` for equal lengths on all axes, `fit` for sides of the box drawn equally long, `auto` | `auto` |
+| | `scale` | `true` for equal lengths on all axes, `fit` for sides of the box drawn equally long, `auto`: `true`, unless the box is more than three times as high as wide or one side is more than ten times as long as another | `auto` |
 | `[section]` | `normal`, `offset` | the plane of all points with a x + b y + c z = offset, a b c being the normal | `0 0 1` and 0 |
 | | `hide` | `above` (where the normal points), `below`, `nothing` | `above` |
 | | `hatch` | `yes`, `no`: hatch the cut face of closed surfaces | `yes` |
-| | `colour` | 1 to 6 | 2 |
+| | `colour` | 1 to 6; if a surface has the same, a free one is shown | 2 |
 | `[equation N]` | `place` | `space`; without it the equation belongs to the plane | the plane |
 | | `colouring` | `height`, `plain`, `auto` | `auto` |
 | | `opacity` | 100, 80, 60, 40 or 20 percent | 100 |
@@ -160,7 +160,7 @@ shown = yes
 | | `turns` | `A-B DEGREES`, separated by commas: turns of axis A towards axis B, one of which is the fourth or a later one; or `none`. Axes are numbered from 1. They are applied in the order 1-4, 2-4, 3-4, 1-5 and so on, whatever their order in the file | `none` |
 | | `planes` | the planes in which dragging and playing turn, or `none` | the first and the last axis |
 | | `slices` | positions along the last axis, the one before it, and so on down to the fourth | 0 |
-| | `eye` | distance of the eye along the hidden directions, larger than the size; 0 for a parallel projection | 2.5 times the size |
+| | `eye` | distance of the eye along each hidden direction, larger than the size; 0 for a parallel projection. In *n* dimensions, more than √(n − 3) times the size sees the shape in every position; with less, some turns are refused | 2.5 √(n − 3) times the size |
 | | `colour`, `shown` | as for equations | |
 
 - Six entries fit into space, equations and shapes together, beside six equations of the plane.

@@ -17,7 +17,7 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 **Surfaces and polytopes in the application (28 December 2026)**
 - `surface_mesh.hpp` and `surface_capi.hpp`: surfaces z = f(x, y), the measured distance between a mesh and its formula, sections with a plane, and a C interface that computes in steps, with a limit on memory, progress and an end at any time.
 - Marching tetrahedra (`mesh_export.hpp`) run layer by layer, can leave out triangles at poles and steps, and count connected parts. **Changed:** the vertices are numbered in the same order whatever the compiler; before, GCC and Clang gave different orders. All published numbers are the same.
-- `regular_polytopes4.hpp`: the 120-cell, and 24-cell and 600-cell with all faces; `polytope_capi.hpp` gives outward polygons, area and volume of solids and the known numbers of faces.
+- `regular_polytopes4.hpp`: the 120-cell, and 24-cell and 600-cell with all faces; `polytope_capi.hpp` gives outward polygons, area and volume of solids and the known numbers of faces, and slices for rounded input with a given tolerance.
 - `app/shapes`: the C++ engines are compiled with the application for every system, and with Emscripten 7.0.5 for the web version, still as one module without imports ([ADR-010](docs/ADRS/ADR-010-cpp-engines-in-the-application.md)).
 
 **Picture in space (28 December 2026)**
@@ -27,6 +27,13 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 - Export of figures in space as SVG and PNG, of surfaces and slices as STL and OBJ, of sections as CSV.
 - Two new colours of palettes, `map-low` and `map-high`. The device check also compares the 32 stored shapes.
 - **Fixed:** the first page asked for the small pictures of its examples again with every formula that was read.
+- **Corrected after two reviews** (28 December 2026, before any release):
+  - The page said that only parts smaller than a cell of a surface can be missing. Parts of any size are missed where F does not change its sign or where two sheets lie closer together than a cell. Interval arithmetic now examines the cells away from the triangles, and the page says whether something can be missing there. "Drawn within" is now "at most … at the test points".
+  - The slices of the cube in four dimensions had too many corners at three of the five marks of the slider, because its angles are rounded. A slice through a cell was refused and took the projection with it.
+  - Heights end at the edge of their domain: the hemisphere z = √(9 − x² − y²) had a fringe in place of its rim.
+  - Lengths are equal on all axes unless the box is extreme, and every other scale is stated in the picture, its description and the caption.
+  - The first formula with z opens the picture in space. The need for memory is told before the work, and the user can agree to it.
+  - Enlarged pictures turn about the point that is studied; views in a row are one step of undo; numbers of the flat section stand outside it; statements are not cut off with large text; STL far from the origin warns; tables of slanted sections explain their coordinates.
 
 **Abscissa and Ordinate (Rust)**
 - Equality saturation with e-matching, congruence closure, cost extraction and proof extraction (`egraph.rs`). It replaces a breadth-first search over whole expressions.
