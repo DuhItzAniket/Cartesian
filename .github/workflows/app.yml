@@ -1,7 +1,11 @@
 name: Application
 
 # Builds the trial of the application for every system. Nothing is published or signed with a
-# secret; the files are kept for 30 days as artifacts of the run.
+# secret; the files are kept for 30 days as artifacts of the run. Each job keeps its files before it
+# compares plots or starts the program, so that a fault there still leaves something to try.
+#
+# GitHub offers "Run workflow" only once this file is on the default branch. Before that, a pull
+# request to it starts the jobs; a push alone does not.
 on:
   pull_request:
     paths:
@@ -125,18 +129,15 @@ jobs:
             libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev patchelf file xdg-utils xvfb imagemagick
       - *packages
 
-      - &hashes
-        name: Compare the plots of this system with the stored ones
-        run: cargo run --release --locked -p cartesian-bridge --bin check-plots
-
       - name: Build the packages
         run: npm run tauri build -- --ci --bundles deb,appimage
 
-      - name: Tests of the commands of the application
-        run: cargo test --release --locked -p cartesian-app
-
       - name: Collect the packages
-        run: ./scripts/collect.sh output/files target/release/bundle/deb/*.deb target/release/bundle/appimage/*.AppImage
+        run: |
+          image=$(find target/release/bundle/appimage -name "*.AppImage")
+          list="$RUNNER_TEMP/$(basename "$image")-libraries.txt"
+          ./scripts/appimage-libraries.sh "$image" > "$list"
+          ./scripts/collect.sh output/files target/release/bundle/deb/*.deb "$image" "$list"
 
       - name: Keep the packages
         uses: *upload
@@ -146,10 +147,15 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Tests of the commands of the application
+        run: cargo test --release --locked -p cartesian-app
+
       - name: Install the package and start the application
+        if: ${{ !cancelled() }}
         run: |
           sudo apt-get install -y ./output/files/*.deb
           mkdir -p output/pictures
+          # shellcheck disable=SC2016 # The inner shell expands the variables.
           xvfb-run -a -s "-screen 0 1280x860x24" bash -c '
             cartesian-trial & program=$!
             sleep 15
@@ -165,6 +171,11 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
+      - &hashes
+        name: Compare the plots of this system with the stored ones
+        if: ${{ !cancelled() }}
+        run: cargo run --release --locked -p cartesian-bridge --bin check-plots
+
   windows:
     name: Windows (NSIS and MSI, x64)
     # The MSI tools need VBScript, which newer images of Windows no longer contain by default.
@@ -175,7 +186,6 @@ jobs:
       - *rust
       - *node
       - *packages
-      - *hashes
 
       - name: Build the installers
         run: npm run tauri build -- --ci --bundles nsis,msi
@@ -224,6 +234,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
+      - *hashes
+
   macos:
     name: macOS (universal, ad hoc signature)
     runs-on: macos-26
@@ -233,20 +245,10 @@ jobs:
       - *rust
       - *node
       - *packages
-      - *hashes
-
-      - name: The same comparison for Intel processors, if this computer can run their code
-        run: |
-          rustup target add x86_64-apple-darwin
-          if arch -x86_64 /usr/bin/true; then
-            cargo run --release --locked -p cartesian-bridge --bin check-plots --target x86_64-apple-darwin
-          else
-            echo "::warning::Rosetta is missing. The plots of Intel processors were not compared."
-          fi
 
       - name: Build the application and the disk image
         run: |
-          rustup target add aarch64-apple-darwin
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
           npm run tauri build -- --ci --target universal-apple-darwin --bundles app,dmg
 
       - name: Check processors and signature
@@ -287,6 +289,17 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
+      - *hashes
+
+      - name: The same comparison for Intel processors, if this computer can run their code
+        if: ${{ !cancelled() }}
+        run: |
+          if arch -x86_64 /usr/bin/true; then
+            cargo run --release --locked -p cartesian-bridge --bin check-plots --target x86_64-apple-darwin
+          else
+            echo "::warning::Rosetta is missing. The plots of Intel processors were not compared."
+          fi
+
   android:
     name: Android (APK, arm64 and x86-64, debug key)
     runs-on: ubuntu-24.04
@@ -321,7 +334,7 @@ jobs:
         run: npm run tauri android build -- --ci --apk --target aarch64 x86_64
 
       # The key is made for this run and thrown away. It is no secret and proves nothing.
-      - name: Sign with a debug key
+      - name: Sign with a debug key and list the libraries
         run: |
           tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS"
           key="$RUNNER_TEMP/debug.keystore"
@@ -332,7 +345,15 @@ jobs:
           "$tools/zipalign" -P 16 -f 4 "$apk" "$signed"
           "$tools/apksigner" sign --ks "$key" --ks-pass pass:android --key-pass pass:android "$signed"
           "$tools/apksigner" verify --verbose "$signed"
-          ./scripts/collect.sh output/files "$signed"
+          files=("$signed")
+          list="$RUNNER_TEMP/android-libraries.txt"
+          if (cd src-tauri/gen/android &&
+            ./gradlew --quiet :app:dependencies --configuration universalReleaseRuntimeClasspath) > "$list"; then
+            files+=("$list")
+          else
+            echo "::warning::Gradle did not list the libraries of the APK."
+          fi
+          ./scripts/collect.sh output/files "${files[@]}"
 
       - name: Check minimum version, processors and permissions
         run: |
@@ -395,15 +416,20 @@ jobs:
 
       - name: Start the emulator
         run: |
+          mkdir -p pictures
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
             sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
           tools="$ANDROID_HOME/cmdline-tools/latest/bin"
           (yes || true) | "$tools/sdkmanager" --install emulator platform-tools "$IMAGE" > /dev/null
+          # Without these, avdmanager follows XDG_CONFIG_HOME of the runner and the emulator does not.
+          export ANDROID_USER_HOME="$HOME/.android" ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$tools/avdmanager" create avd --name trial --package "$IMAGE" --device pixel_6
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -x trial
           nohup "$ANDROID_HOME/emulator/emulator" -avd trial -no-window -no-audio -no-boot-anim -no-snapshot \
-            -gpu swiftshader_indirect > emulator.log 2>&1 &
+            -gpu swiftshader_indirect > pictures/emulator.log 2>&1 &
           adb="$ANDROID_HOME/platform-tools/adb"
           timeout 600 "$adb" wait-for-device
           timeout 600 bash -c "until [ \"\$('$adb' shell getprop sys.boot_completed | tr -d '\r')\" = 1 ]; do sleep 3; done"
@@ -415,9 +441,9 @@ jobs:
           "$adb" shell "chmod 755 /data/local/tmp/check-plots && /data/local/tmp/check-plots"
 
       - name: Install and start the application
+        if: ${{ !cancelled() }}
         run: |
           adb="$ANDROID_HOME/platform-tools/adb"
-          mkdir -p pictures
           "$adb" install files/*.apk
           "$adb" shell am start -W -n "$APPLICATION/.MainActivity"
           sleep 25
@@ -425,7 +451,7 @@ jobs:
           "$adb" logcat -d > pictures/logcat.txt
           "$adb" shell pidof "$APPLICATION"
 
-      - name: Keep the picture and the log
+      - name: Keep the picture and the logs
         if: always()
         uses: *upload
         with:
@@ -451,7 +477,36 @@ jobs:
           npm run tauri ios init -- --ci
           npm run icons
 
+      - name: Build for the simulator
+        run: |
+          npm run tauri ios build -- --ci --no-sign --target aarch64-sim
+          application=$(find src-tauri/gen/apple/build -name "*.app" -path "*sim*" | head -1)
+          mkdir -p output/simulator
+          ditto "$application" "output/simulator/Cartesian Trial.app"
+          ditto -c -k --keepParent "output/simulator/Cartesian Trial.app" output/cartesian-trial-ios-simulator.zip
+
+      - name: Build for devices, without a signature
+        run: |
+          npm run tauri ios build -- --ci --no-sign --target aarch64
+          ipa=$(find src-tauri/gen/apple/build -name "*.ipa" | head -1)
+          cp "$ipa" output/cartesian-trial-ios-unsigned.ipa
+
+      # If only one of the two builds succeeded, that one is kept.
+      - name: Collect the builds
+        if: ${{ !cancelled() }}
+        run: ./scripts/collect.sh output/files output/cartesian-trial-ios-*
+
+      - name: Keep the builds
+        if: ${{ !cancelled() }}
+        uses: *upload
+        with:
+          name: cartesian-trial-ios
+          path: app/output/files
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Start a simulated iPhone
+        if: ${{ !cancelled() }}
         run: |
           device=$(xcrun simctl list devices available --json |
             jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))] | last | .udid')
@@ -460,19 +515,16 @@ jobs:
           xcrun simctl bootstatus "$device" -b
 
       - name: Compare the plots of iOS with the stored ones
+        if: ${{ !cancelled() }}
         run: |
           cargo build --release --locked -p cartesian-bridge --bin check-plots --target aarch64-apple-ios-sim
           xcrun simctl spawn "$DEVICE" "$PWD/target/aarch64-apple-ios-sim/release/check-plots"
 
-      - name: Build for the simulator
-        run: npm run tauri ios build -- --ci --no-sign --target aarch64-sim
-
       - name: Start the application in the simulator
+        if: ${{ !cancelled() }}
         run: |
-          mkdir -p output/pictures output/files
-          application=$(find src-tauri/gen/apple/build -name "*.app" -path "*sim*" | head -1)
-          ditto -c -k --keepParent "$application" output/cartesian-trial-ios-simulator.zip
-          xcrun simctl install "$DEVICE" "$application"
+          mkdir -p output/pictures
+          xcrun simctl install "$DEVICE" "output/simulator/Cartesian Trial.app"
           xcrun simctl launch "$DEVICE" io.github.duhitzaniket.cartesian.trial
           sleep 25
           xcrun simctl io "$DEVICE" screenshot output/pictures/ios.png
@@ -485,22 +537,4 @@ jobs:
           name: pictures-ios
           path: app/output/pictures
           if-no-files-found: ignore
-          retention-days: 30
-
-      - name: Build for devices, without a signature
-        run: |
-          npm run tauri ios build -- --ci --no-sign --target aarch64
-          ipa=$(find src-tauri/gen/apple/build -name "*.ipa" | head -1)
-          cp "$ipa" output/cartesian-trial-ios-unsigned.ipa
-
-      - name: Collect the builds
-        run: |
-          ./scripts/collect.sh output/files output/cartesian-trial-ios-simulator.zip output/cartesian-trial-ios-unsigned.ipa
-
-      - name: Keep the builds
-        uses: *upload
-        with:
-          name: cartesian-trial-ios
-          path: app/output/files
-          if-no-files-found: error
           retention-days: 30
