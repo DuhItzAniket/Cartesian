@@ -45,6 +45,10 @@ pub fn run() {
         .manage(Arc::new(engine::Jobs::default()))
         .manage(files::Current::default())
         .manage(look::Shown::default())
+        .setup(|app| {
+            look::remember_system(app.handle());
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             engine::compute,
             engine::cancel,

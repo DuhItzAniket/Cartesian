@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Runtime, WebviewWindow};
 use tauri_plugin_dialog::{DialogExt, FileDialogBuilder};
 #[cfg(desktop)]
-use tauri_plugin_dialog::{MessageDialogButtons, MessageDialogKind};
+use tauri_plugin_dialog::{MessageDialogButtons, MessageDialogKind, MessageDialogResult};
 use tauri_plugin_fs::{FilePath, FsExt, OpenOptions};
 
 use crate::engine::lock;
@@ -232,7 +232,7 @@ pub struct Saved {
 /// Saves files that belong together, such as a figure and its caption, and says which were written, or returns
 /// nothing if the user closed the dialog. On computers the user chooses name and place of the first one, and the
 /// others get the same name with their own endings in the same folder; if files with these names exist, one
-/// question asks about them before anything is written. Phones give an application access to single files only,
+/// question asks about them before anything is written, and can still end the saving. Phones give an application access to single files only,
 /// so that every file has a dialog there.
 #[tauri::command]
 pub async fn save_files<R: Runtime>(
@@ -260,9 +260,9 @@ pub async fn save_files<R: Runtime>(
         let path = path.to_path_buf();
         let window = window.clone();
         let saved = tauri::async_runtime::spawn_blocking(move || {
-            write_together(&path, &parts, |names| may_replace(&window, names))
+            write_together(&path, &parts, |names| ask_about(&window, names))
         });
-        return saved.await.map_err(|e| e.to_string())?.map(Some);
+        return saved.await.map_err(|e| e.to_string())?;
     }
     write(&app, &path, first)?;
     let mut saved = Saved::default();
@@ -290,41 +290,64 @@ pub async fn save_files<R: Runtime>(
     Ok(Some(saved))
 }
 
-/// Asks once whether files that are already there may be replaced.
+/// What happens to files that are already there.
 #[cfg(desktop)]
-fn may_replace<R: Runtime>(window: &WebviewWindow<R>, names: &[String]) -> bool {
-    let several = names.len() > 1;
-    let text = format!(
-        "The folder already contains {}. {}",
-        names.join(" and "),
-        if several {
-            "Replace these files as well?"
-        } else {
-            "Replace this file as well?"
-        }
-    );
-    let keep = if several { "Keep them" } else { "Keep it" };
-    window
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Existing {
+    Keep,
+    Replace,
+    /// Nothing at all is written.
+    Cancel,
+}
+
+/// Asks once about files that are already there. The systems take the first button for the key Return, so that is
+/// the one that destroys nothing; Escape and closing the window are the last one.
+#[cfg(desktop)]
+fn ask_about<R: Runtime>(window: &WebviewWindow<R>, names: &[String]) -> Existing {
+    let (keep, question) = if names.len() > 1 {
+        ("Keep them", "Keep these files, or replace them as well?")
+    } else {
+        ("Keep it", "Keep this file, or replace it as well?")
+    };
+    let answer = window
         .dialog()
-        .message(text)
+        .message(format!(
+            "The folder already contains {}. {question}",
+            names.join(" and ")
+        ))
         .title("Files with these names exist")
         .kind(MessageDialogKind::Warning)
         .parent(window)
-        .buttons(MessageDialogButtons::OkCancelCustom(
-            "Replace".into(),
+        .buttons(MessageDialogButtons::YesNoCancelCustom(
             keep.into(),
+            REPLACE.into(),
+            "Cancel".into(),
         ))
-        .blocking_show()
+        .blocking_show_with_result();
+    existing(&answer, keep)
+}
+
+#[cfg(desktop)]
+const REPLACE: &str = "Replace";
+
+/// Only the button with this word replaces anything, and whatever is not known writes nothing.
+#[cfg(desktop)]
+fn existing(answer: &MessageDialogResult, keep: &str) -> Existing {
+    match answer {
+        MessageDialogResult::Custom(text) if text == REPLACE => Existing::Replace,
+        MessageDialogResult::Custom(text) if text == keep => Existing::Keep,
+        _ => Existing::Cancel,
+    }
 }
 
 /// Writes the first part to `path` and the others beside it. The dialog of the system has already asked about
-/// `path` itself; `may_replace` is asked once about the others that exist.
+/// `path` itself; `ask` is called once about the others that exist. Returns nothing if it ends the saving.
 #[cfg(desktop)]
 fn write_together(
     path: &Path,
     parts: &[(&str, Vec<u8>)],
-    may_replace: impl FnOnce(&[String]) -> bool,
-) -> Result<Saved, String> {
+    ask: impl FnOnce(&[String]) -> Existing,
+) -> Result<Option<Saved>, String> {
     let name = |p: &Path| {
         p.file_name()
             .unwrap_or_default()
@@ -350,7 +373,14 @@ fn write_together(
         .filter(|(p, _)| there(p))
         .map(|(p, _)| name(p))
         .collect();
-    let all = existing.is_empty() || may_replace(&existing);
+    let answer = if existing.is_empty() {
+        Existing::Replace
+    } else {
+        ask(&existing)
+    };
+    if answer == Existing::Cancel {
+        return Ok(None);
+    }
 
     let mut saved = Saved::default();
     let fault = |saved: &Saved, name: &str, e: std::io::Error| {
@@ -364,14 +394,14 @@ fn write_together(
     saved.written.push(full.clone());
     for (path, bytes) in others {
         let name = name(&path);
-        if !all && existing.contains(&name) {
+        if answer == Existing::Keep && existing.contains(&name) {
             saved.left.push(name);
             continue;
         }
         replace(&path, bytes).map_err(|e| fault(&saved, &name, e))?;
         saved.written.push(name);
     }
-    Ok(saved)
+    Ok(Some(saved))
 }
 
 /// Saves the project with the number `document` (content in Base64) and returns the name of the file, or nothing
@@ -523,9 +553,11 @@ mod tests {
                 .map(|ending| (ending, format!("{text} {ending}").into_bytes()))
         };
         let never = |names: &[String]| panic!("asked about {names:?}");
-        let saved = |written: &[&str], left: &[&str]| Saved {
-            written: written.iter().map(|s| s.to_string()).collect(),
-            left: left.iter().map(|s| s.to_string()).collect(),
+        let saved = |written: &[&str], left: &[&str]| {
+            Some(Saved {
+                written: written.iter().map(|s| s.to_string()).collect(),
+                left: left.iter().map(|s| s.to_string()).collect(),
+            })
         };
         let done = write_together(&folder.join("My figure.svg"), &parts("1"), never).unwrap();
         assert_eq!(
@@ -542,7 +574,7 @@ mod tests {
         let done = write_together(&folder.join("My figure.svg"), &parts("2"), |names| {
             assert_eq!(names, ["My figure.txt"]);
             assert_eq!(read("My figure.svg"), "1 svg");
-            false
+            Existing::Keep
         });
         assert_eq!(
             done.unwrap(),
@@ -555,10 +587,16 @@ mod tests {
             (read("My figure.svg"), read("My figure.txt")),
             ("2 svg".into(), "1 txt".into())
         );
-        let done = write_together(&folder.join("My figure.svg"), &parts("3"), |names| {
-            names.len() == 2
+        let stopped = write_together(&folder.join("My figure.svg"), &parts("3"), |_| {
+            Existing::Cancel
         });
-        assert_eq!(done.unwrap().left, [""; 0]);
+        assert_eq!(stopped, Ok(None));
+        assert_eq!(read("My figure.svg"), "2 svg");
+        let done = write_together(&folder.join("My figure.svg"), &parts("3"), |names| {
+            assert_eq!(names.len(), 2);
+            Existing::Replace
+        });
+        assert_eq!(done.unwrap().unwrap().left, [""; 0]);
         assert_eq!(read("My figure.txt"), "3 txt");
 
         // Names with other points, without the ending, or with it in capitals.
@@ -576,12 +614,28 @@ mod tests {
         }
         // A folder with the name of a caption: the answer says what was written and what was not.
         std::fs::create_dir(folder.join("B.txt")).unwrap();
-        let fault = write_together(&folder.join("B.svg"), &parts("x"), |_| true).unwrap_err();
+        let fault =
+            write_together(&folder.join("B.svg"), &parts("x"), |_| Existing::Replace).unwrap_err();
         assert!(
             fault.starts_with("Saved: B.svg. B.txt could not be written"),
             "{fault}"
         );
         std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn only_one_answer_replaces_files() {
+        let custom = |text: &str| MessageDialogResult::Custom(text.into());
+        assert_eq!(existing(&custom("Replace"), "Keep it"), Existing::Replace);
+        assert_eq!(existing(&custom("Keep it"), "Keep it"), Existing::Keep);
+        for other in [
+            custom("Cancel"),
+            MessageDialogResult::Cancel,
+            MessageDialogResult::Ok,
+            MessageDialogResult::Yes,
+        ] {
+            assert_eq!(existing(&other, "Keep it"), Existing::Cancel, "{other:?}");
+        }
     }
 
     #[test]

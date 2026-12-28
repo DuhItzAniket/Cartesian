@@ -2,9 +2,10 @@
 //! to be readable beside a page whose colours need not be those of the system.
 
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::Deserialize;
-use tauri::{Runtime, WebviewWindow};
+use tauri::{AppHandle, Manager, Runtime, WebviewWindow};
 
 use crate::engine::lock;
 
@@ -20,7 +21,31 @@ pub enum Mode {
 
 /// The mode that the window has. A window that was never told anything follows the system.
 #[derive(Default)]
-pub struct Shown(Mutex<Mode>);
+pub struct Shown {
+    mode: Mutex<Mode>,
+    /// See [`remember_system`].
+    dark_by_file: AtomicBool,
+}
+
+/// Linux, before the page says anything: a desktop without a portal for settings can still be dark by a file of
+/// GTK. The window starts dark then, but giving it back to the system later would make it light, because Tauri asks
+/// only the portal. So this case is remembered.
+#[cfg(target_os = "linux")]
+pub fn remember_system<R: Runtime>(app: &AppHandle<R>) {
+    use gtk::prelude::GtkSettingsExt;
+
+    let dark = gtk::Settings::default().is_some_and(|s| s.is_gtk_application_prefer_dark_theme());
+    // Tauri's answer comes from the portal, and is light without one.
+    let portal = app.webview_windows().values().next().map(|w| w.theme());
+    if dark && !matches!(portal, Some(Ok(tauri::Theme::Dark))) {
+        app.state::<Shown>()
+            .dark_by_file
+            .store(true, Ordering::Relaxed);
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn remember_system<R: Runtime>(_app: &AppHandle<R>) {}
 
 /// The page says how it looks: the choice of the user, whether that is dark at the moment, and the colour
 /// (`#rrggbb`) next to the bars of the system.
@@ -33,7 +58,7 @@ pub fn set_look<R: Runtime>(
     ground: String,
 ) -> Result<(), String> {
     let ground = opaque(&ground).ok_or("The colour is not of the form #rrggbb.")?;
-    let changed = std::mem::replace(&mut *lock(&shown.0), mode) != mode;
+    let changed = std::mem::replace(&mut *lock(&shown.mode), mode) != mode;
     apply(&window, mode, changed, dark, ground).map_err(|e| e.to_string())
 }
 
@@ -60,7 +85,9 @@ fn apply<R: Runtime>(
     if !changed {
         return Ok(());
     }
+    let dark_by_file = window.state::<Shown>().dark_by_file.load(Ordering::Relaxed);
     window.set_theme(match mode {
+        Mode::System if dark_by_file => Some(tauri::Theme::Dark),
         Mode::System => None,
         Mode::Light => Some(tauri::Theme::Light),
         Mode::Dark => Some(tauri::Theme::Dark),
