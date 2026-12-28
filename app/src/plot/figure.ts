@@ -1,8 +1,8 @@
 // Export of the picture as SVG, and the resolution of a PNG file. The PNG itself is drawn by `Painter`.
 import { curveNames, textOn, type Colours } from "../appearance/palettes.ts";
 import type { PlotResult, View } from "../engine/types.ts";
-import { axes, signs, tags, transform, unitOf } from "./annotations.ts";
-import { HATCH, largeTiles, PLOT_FONT, TICK, type Curve } from "./draw.ts";
+import { axes, placesOf, signs, tags, transform, without } from "./annotations.ts";
+import { HATCH, largeTiles, PLOT_FONT, type Curve } from "./draw.ts";
 import { mark, Occupancy } from "./raster.ts";
 import type { Size } from "./view.ts";
 
@@ -69,7 +69,9 @@ export function figureSvg(figure: Figure, measure: (text: string) => number): st
     const large = [...largeTiles(tiles, view, size, 4)].filter((t) => t[4] !== 0).map(([x, y, w, h]) => `M${f(x)} ${f(y)}h${f(w)}v${f(h)}h${f(-w)}z`);
     path(large.join(""), `fill="none" stroke="${colours.tile}" stroke-width="0.4"`);
   }
-  const all = axes(view, size, fontSize, measure, free);
+  const plus = tiles ? signs(tiles, view, size, free, figure.numbers) : [];
+  const places = figure.tagged ? tags(curves.filter((c) => c.result.markedCells > 0), view, size, free, fontSize / 13) : [];
+  const all = axes(view, size, fontSize, measure, without(free, placesOf(plus, places, fontSize)));
   if (figure.grid) {
     const lines = [...all.gridX.map((x) => `M${f(to.x(x))} 0V${f(height)}`), ...all.gridY.map((y) => `M0 ${f(to.y(y))}H${f(width)}`)];
     path(lines.join(""), `fill="none" stroke="${tiles ? colours.tile : colours.grid}" stroke-width="0.75"`);
@@ -77,12 +79,13 @@ export function figureSvg(figure: Figure, measure: (text: string) => number): st
   path(`M${f(to.x(0))} 0V${f(height)}M0 ${f(to.y(0))}H${f(width)}`, `fill="none" stroke="${colours.axis}" stroke-width="0.9"`);
   const font = `font-family="${escape(PLOT_FONT.replaceAll('"', "'"))}"`;
   if (figure.numbers) {
-    const long = f(TICK * unitOf(fontSize));
-    const ticks = [
-      ...all.bottom.map((n) => (n.far ? `M${f(n.tick)} 0v${long}` : `M${f(n.tick)} ${f(height)}v-${long}`)),
-      ...all.left.map((n) => (n.far ? `M${f(width)} ${f(n.tick)}h-${long}` : `M0 ${f(n.tick)}h${long}`)),
-    ];
-    path(ticks.join(""), `fill="none" stroke="${colours.axis}" stroke-width="0.9"`);
+    const ticks = (inside: boolean) =>
+      [
+        ...all.bottom.filter((n) => n.inside === inside).map((n) => (n.far ? `M${f(n.tick)} 0v${f(n.length)}` : `M${f(n.tick)} ${f(height)}v-${f(n.length)}`)),
+        ...all.left.filter((n) => n.inside === inside).map((n) => (n.far ? `M${f(width)} ${f(n.tick)}h-${f(n.length)}` : `M0 ${f(n.tick)}h${f(n.length)}`)),
+      ].join("");
+    path(ticks(false), `fill="none" stroke="${colours.axis}" stroke-width="0.9"`);
+    path(ticks(true), `fill="none" stroke="${colours.axis}" stroke-width="0.5"`);
     out.push(
       `<g ${font} font-size="${f(fontSize)}" fill="${colours.ink2}" stroke="${colours.paper}" stroke-width="${f(fontSize / 5)}" stroke-linejoin="round" paint-order="stroke">`,
       ...[...all.bottom, ...all.left].map(
@@ -91,16 +94,16 @@ export function figureSvg(figure: Figure, measure: (text: string) => number): st
       "</g>",
     );
   }
-  if (tiles) {
+  if (plus.length > 0) {
     out.push(
       `<g ${font} font-size="${f(1.12 * fontSize)}" fill="${colours.enclosed}" text-anchor="middle">`,
-      ...signs(tiles, view, size, free, figure.numbers).map((s) => `<text x="${f(s.x)}" y="${f(s.y + 0.36 * fontSize)}">${s.positive ? "+" : "\u2212"}</text>`),
+      ...plus.map((s) => `<text x="${f(s.x)}" y="${f(s.y + 0.36 * fontSize)}">${s.positive ? "+" : "\u2212"}</text>`),
       "</g>",
     );
   }
   if (figure.tagged) {
     const scale = fontSize / 13;
-    for (const { number, x, y } of tags(curves.filter((c) => c.result.markedCells > 0), view, size, free, scale)) {
+    for (const { number, x, y } of places) {
       const ground = colours[curveNames[curves.find((c) => c.number === number)!.colour - 1]];
       out.push(
         `<circle cx="${f(x)}" cy="${f(y)}" r="${f(10 * scale)}" fill="${ground}"/>`,

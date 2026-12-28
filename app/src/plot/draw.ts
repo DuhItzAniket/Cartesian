@@ -1,7 +1,7 @@
 import type { Colours } from "../appearance/palettes.ts";
 import { curveNames, textOn } from "../appearance/palettes.ts";
 import { signOf, type PlotResult, type View } from "../engine/types.ts";
-import { axes, signs, tags, transform, unitOf, type Free, type Tag } from "./annotations.ts";
+import { axes, hasScale, placesOf, signs, tags, transform, unitOf, without, type AxisNumber, type Covered, type Free, type Tag } from "./annotations.ts";
 import { dots, fillTiles, mark, Occupancy, paintCurves, type Stroke, type Tints } from "./raster.ts";
 import { viewOf, type Camera, type Size } from "./view.ts";
 
@@ -41,7 +41,7 @@ export interface Scene {
   /** Cell on a curve with lines to the borders of the plot. */
   readonly cross?: View | null;
   /** Rectangles of the page that lie over the plot, where no number is put. */
-  readonly covered?: readonly { readonly left: number; readonly top: number; readonly width: number; readonly height: number }[];
+  readonly covered?: readonly Covered[];
 }
 
 export const PLOT_FONT = '"Source Sans 3", sans-serif';
@@ -49,9 +49,6 @@ export const PLOT_FONT = '"Source Sans 3", sans-serif';
 const STALE = 128;
 /** Tiles smaller than this get no border, else the borders would hide the tints. */
 const LEAST_BORDER = 6;
-
-/** Length of the marks at the border that belong to the numbers, for text of 13 units or more. */
-export const TICK = 6;
 
 /** Distance of the lines on tiles without a value, in units of the page. */
 export const HATCH = 9;
@@ -75,7 +72,11 @@ export class Painter {
   #image: ImageData | null = null;
   #mask = new Uint8Array(0);
   #wide = new Uint8Array(0);
-  #made: { camera: Camera; size: Size; free: Free } | null = null;
+  #made: { camera: Camera; size: Size; free: Free; solid: string } | null = null;
+  /** Signs and numbers of the curves in the layer of the annotations. */
+  #noted: readonly Covered[] = [];
+  /** Both axes have numbers, or none are wanted. If not, the picture does not say which part of the plane it shows. */
+  scaled = true;
   /** Layers that are being made in parts. */
   #open: Generator<void, void> | null = null;
 
@@ -129,7 +130,8 @@ export class Painter {
     const mask = this.#mask.fill(0);
     curves.forEach((c, i) => mark(mask, whole, c.result, view, c.stale ? STALE : 1 << i));
     const occupancy = new Occupancy(mask, whole, ratio);
-    this.#made = { camera, size, free: occupancy.free.bind(occupancy) };
+    const solid = JSON.stringify(curves.flatMap((c) => (c.stale ? [] : [{ number: c.number, equation: c.result.settings.equation, values: c.result.settings.parameters }])));
+    this.#made = { camera, size, free: occupancy.free.bind(occupancy), solid };
     // Former curves keep numbers and boxes away, but are no part of the result.
     if (curves.some((c) => c.stale)) for (let p = 0; p < mask.length; p++) mask[p] &= ~STALE;
     yield;
@@ -188,12 +190,13 @@ export class Painter {
     const free = without(this.#made!.free, scene.covered);
     const g = context(canvas);
     g.clearRect(0, 0, whole.width, whole.height);
-    if (scene.tiles) {
+    const plus = scene.tiles ? signs(scene.tiles, view, size, free, scene.numbers) : [];
+    if (plus.length > 0) {
       g.fillStyle = colours.enclosed;
       g.font = `${1.12 * scene.fontSize * ratio}px ${PLOT_FONT}`;
       g.textAlign = "center";
       g.textBaseline = "middle";
-      for (const s of signs(scene.tiles, view, size, free, scene.numbers)) g.fillText(s.positive ? "+" : "\u2212", s.x * ratio, s.y * ratio);
+      for (const s of plus) g.fillText(s.positive ? "+" : "\u2212", s.x * ratio, s.y * ratio);
     }
     for (const c of curves) {
       if (!c.stale) continue;
@@ -207,6 +210,7 @@ export class Painter {
     const numbered = curves.filter((c) => !c.stale && c.result.markedCells > 0);
     const scale = scene.fontSize / 13;
     const places = scene.tagged ? tags(numbered, view, size, free, scale) : [];
+    this.#noted = placesOf(plus, places, scene.fontSize);
     for (const { number, x, y } of places) {
       const ground = colours[curveNames[curves.find((c) => c.number === number)!.colour - 1]];
       g.beginPath();
@@ -246,10 +250,13 @@ export class Painter {
     }
     put(this.#ground);
     const free: Free = (l, t, r, b) => made.free((l - left) / scale, (t - top) / scale, (r - left) / scale, (b - top) / scale);
-    this.#lines(g, scene, view, whole, without(free, scene.covered));
+    const noted = this.#noted.map((c) => ({ left: left + c.left * scale, top: top + c.top * scale, width: c.width * scale, height: c.height * scale }));
+    this.#lines(g, scene, view, whole, without(free, [...(scene.covered ?? []), ...noted]));
     this.#marks(g, scene, view, whole);
     put(this.#notes);
     put(this.#curves);
+    // Equations and values of the curves in full colour, for the tests that compare the pixels with the words of the page.
+    canvas.dataset.solid = made.solid;
     return free;
   }
 
@@ -279,6 +286,7 @@ export class Painter {
     const to = transform(view, size);
     g.font = `${fontSize}px ${PLOT_FONT}`;
     const all = axes(view, scene.size, fontSize, (text) => g.measureText(text).width, free);
+    this.scaled = !scene.numbers || hasScale(all);
     const line = Math.max(1, Math.round(ratio));
     if (scene.grid) {
       g.fillStyle = scene.tiles ? colours.tile : colours.grid;
@@ -296,9 +304,10 @@ export class Painter {
     g.lineWidth = 3 * unitOf(fontSize) * ratio;
     g.lineJoin = "round";
     g.strokeStyle = colours.paper;
-    const tick = TICK * unitOf(fontSize) * ratio;
-    for (const n of all.bottom) g.fillRect(n.tick * ratio - axis / 2, n.far ? 0 : size.height - tick, axis, tick);
-    for (const n of all.left) g.fillRect(n.far ? size.width - tick : 0, n.tick * ratio - axis / 2, tick, axis);
+    // Long ones are thinner, so that nobody takes them for an axis.
+    const thick = (n: AxisNumber) => (n.inside ? Math.max(1, 0.7 * ratio) : axis);
+    for (const n of all.bottom) g.fillRect(n.tick * ratio - thick(n) / 2, n.far ? 0 : size.height - n.length * ratio, thick(n), n.length * ratio);
+    for (const n of all.left) g.fillRect(n.far ? size.width - n.length * ratio : 0, n.tick * ratio - thick(n) / 2, n.length * ratio, thick(n));
     g.fillStyle = colours.ink2;
     for (const { text, x, y, anchor } of [...all.bottom, ...all.left]) {
       g.textAlign = anchor === "middle" ? "center" : anchor;
@@ -340,13 +349,6 @@ export class Painter {
     }
   }
 }
-
-/** Free places that no box over the plot covers either. */
-const without =
-  (free: Free, covered: Scene["covered"]): Free =>
-  (left, top, right, bottom) =>
-    free(left, top, right, bottom) &&
-    !covered?.some((c) => left < c.left + c.width && right > c.left && top < c.top + c.height && bottom > c.top);
 
 /** Tiles in the view of at least `least` pixels: left, top, width, height, and the sign of F or 0. */
 export function* largeTiles(

@@ -4,7 +4,7 @@ import test from "node:test";
 import { palettes } from "../src/appearance/palettes.ts";
 import type { PlotRequest, PlotResult, View } from "../src/engine/types.ts";
 import { WasmModule } from "../src/engine/wasm-module.ts";
-import { axes, cornerFor, placeNear, signs, tags, transform } from "../src/plot/annotations.ts";
+import { axes, cornerFor, hasScale, placeNear, placesOf, signs, tags, transform, without } from "../src/plot/annotations.ts";
 import { boundsOf, nearestCell, nextCell, tileAt } from "../src/plot/cells.ts";
 import { packColour, type Curve } from "../src/plot/draw.ts";
 import { cellsCsv, figureSvg, halvings, shared, withResolution } from "../src/plot/figure.ts";
@@ -339,8 +339,8 @@ test("a view of a file is shown completely", () => {
 
 test("every number stands at its tick, on the screen and in a figure, or is left out", () => {
   // Curves along the borders and through the corners, where numbers have to give way.
-  const sets = [["y = x"], ["x^2 + y^2 = 9", "y = 2x sin 3x"], ["x = -4.8", "y = -4.7"], ["sin(4x) sin(4y) = 0"], ["y = -4.6 + sin(9x)/4", "x = -4.6 + sin(9y)/4"], ["sin(xy) = 0", "y^2 = x^3 - 4x + 1"]];
-  let [moved, out, all] = [0, 0, 0];
+  const sets = [["sin(x^2 + y^2) = cos(xy)"], ["y = x"], ["x^2 + y^2 = 9", "y = 2x sin 3x"], ["x = -4.8", "y = -4.7"], ["sin(4x) sin(4y) = 0"], ["y = -4.6 + sin(9x)/4", "x = -4.6 + sin(9y)/4"], ["sin(xy) = 0", "y^2 = x^3 - 4x + 1"]];
+  let [moved, out, all, within] = [0, 0, 0, 0];
   for (const equations of sets) {
     for (const s of [{ width: 800, height: 780 }, { width: 390, height: 520 }, { width: 325, height: 325 }]) {
       const view = viewOf(firstCamera(s), s);
@@ -348,7 +348,9 @@ test("every number stands at its tick, on the screen and in a figure, or is left
       const fontSize = s.width === 325 ? 9.33 : 13;
       const measure = (t: string) => 0.55 * fontSize * t.length;
       const svg = figureSvg({ view, size: s, curves, tiles: null, grid: false, numbers: true, tagged: false, colours, fontSize, title: "", caption: "" }, measure);
-      const ticks = [...svg.matchAll(/M(\S+) (\S+)([vh])(-?)\d[\d.]*/g)].map((m) => ({ x: Number(m[1]), y: Number(m[2]), along: m[3], back: m[4] === "-" }));
+      const found = [...svg.matchAll(/M(\S+) (\S+)([vh])(-?)(\d[\d.]*)/g)].map((m) => ({ x: Number(m[1]), y: Number(m[2]), along: m[3], back: m[4] === "-", length: Number(m[5]) }));
+      // First those of the lower axis, as the numbers. Short ones and long ones are two paths.
+      const ticks = [...found.filter((t) => t.along === "v"), ...found.filter((t) => t.along === "h")];
       const texts = [...svg.matchAll(/<text x="(\S+)" y="(\S+)" text-anchor="(\w+)">([^<]*)</g)].map((m) => ({ x: Number(m[1]), y: Number(m[2]) - 0.34 * fontSize, anchor: m[3], wide: measure(m[4]) }));
       assert.equal(ticks.length, texts.length);
       texts.forEach(({ x, y, anchor, wide }, i) => {
@@ -358,7 +360,11 @@ test("every number stands at its tick, on the screen and in a figure, or is left
         const [across, away] = tick.along === "v"
           ? [Math.max(0, left - tick.x, tick.x - right), Math.abs(tick.y - y)]
           : [Math.max(0, Math.abs(y - tick.y) - 0.62 * fontSize), tick.back ? tick.x - right : left - tick.x];
-        assert.ok(across <= 0.4 * fontSize && away <= 2.4 * fontSize, `${equations}, ${s.width}: number ${i} is ${across} and ${away} away`);
+        // One inside the plot stands at the end of a long tick.
+        const inside = tick.length > 0.8 * fontSize;
+        const near = inside ? across < 0.1 && Math.abs(away - tick.length) < 0.8 * fontSize : across <= 0.4 * fontSize && away <= 2.4 * fontSize;
+        assert.ok(near, `${equations}, ${s.width}: number ${i} is ${across} and ${away} away, the tick is ${tick.length} long`);
+        within += Number(inside);
         if (across > 0 || away > 1.5 * fontSize) moved++;
         // Beside another number it would belong to that tick as well.
         for (const other of ticks) if (other !== tick && other.along === tick.along) assert.ok(tick.along === "v" ? other.x < left || other.x > right : Math.abs(other.y - y) > 0.5 * fontSize);
@@ -369,7 +375,37 @@ test("every number stands at its tick, on the screen and in a figure, or is left
       out += Number(texts.length < 8);
     }
   }
-  assert.ok(moved > 5 && out > 0 && all > 100, `${moved} moved, ${out} pictures with few numbers, ${all} in all`);
+  assert.ok(moved > 5 && out > 0 && all > 100 && within > 5, `${within} inside, ${moved} moved, ${out} pictures with few numbers, ${all} in all`);
+});
+
+test("a view with many curves keeps a scale, and one without room for any number is told", () => {
+  // Number of equations and sizes at which both borders were full before.
+  for (const [equation, s, scale] of [
+    ["sin(x^2 + y^2) = cos(xy)", { width: 390, height: 570 }, true],
+    ["sin(x^2 + y^2) = cos(xy)", { width: 390, height: 420 }, true],
+    ["sin(5x) sin(5y) = 0", { width: 800, height: 650 }, true],
+    ["sin(5x) sin(5y) = 0", { width: 1270, height: 760 }, true],
+    ["sin(xy) = 0", { width: 844, height: 250 }, true],
+    ["sin(20x) sin(20y) = 0", { width: 390, height: 570 }, false],
+  ] as const) {
+    const view = viewOf(firstCamera(s), s);
+    const result = plot(equation, { view, depth: 11 });
+    const mask = new Uint8Array(4 * s.width * s.height);
+    const pixels = { width: 2 * s.width, height: 2 * s.height };
+    mark(mask, pixels, result, view, 1);
+    const occupancy = new Occupancy(mask, pixels, 2);
+    const free = occupancy.free.bind(occupancy);
+    const others = placesOf(signs(result, view, s, free), tags([{ number: 1, result, width: 2 }], view, s, free), 13);
+    const all = axes(view, s, 13, (t) => 7 * t.length, without(free, others));
+    assert.equal(hasScale(all), scale, `${equation} at ${s.width}: ${all.bottom.length} and ${all.left.length}`);
+    for (const { text, x, y, anchor } of [...all.bottom, ...all.left]) {
+      const left = anchor === "middle" ? x - 3.5 * text.length : anchor === "end" ? x - 7 * text.length : x;
+      const right = left + 7 * text.length;
+      assert.ok(left >= 0 && right <= s.width && y >= 6 && y <= s.height - 6);
+      for (let v = Math.floor(2 * (y - 6)); v < 2 * (y + 6); v++) for (let u = Math.floor(2 * left); u < 2 * right; u++) assert.equal(mask[v * pixels.width + u], 0);
+      for (const o of others) assert.ok(left >= o.left + o.width || right <= o.left || y - 6 >= o.top + o.height || y + 6 <= o.top, `${text} lies under a sign`);
+    }
+  }
 });
 
 test("the small preview of a figure has the numbers where the figure has them", () => {
