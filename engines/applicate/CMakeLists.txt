@@ -7,6 +7,8 @@ target_include_directories(cartesian_applicate PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
 target_compile_options(cartesian_applicate PRIVATE -O3 ${APPLICATE_WARNINGS})
+# Compilers may otherwise fuse a * b + c on processors that have such an instruction, and results would depend on them.
+target_compile_options(cartesian_applicate PUBLIC -ffp-contract=off)
 
 if(CARTESIAN_BUILD_TESTS)
     # applicate_physics_suite covers the published benchmark settings end to end; the others test one module each.
@@ -16,7 +18,8 @@ if(CARTESIAN_BUILD_TESTS)
             applicate_symplectic:test_symplectic
             applicate_quantum:test_quantum
             applicate_pde:test_pde
-            applicate_mesh:test_mesh)
+            applicate_mesh:test_mesh
+            applicate_simulation:test_simulation)
         string(REPLACE ":" ";" pair ${suite})
         list(GET pair 0 test_name)
         list(GET pair 1 target)
