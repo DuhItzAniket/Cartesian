@@ -1,13 +1,14 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "The page may ask the engine and withdraw a request, hand over content for the save dialog of the system, receive the text of a file that the user chose, and change the picture of the window. It has no access to paths, folders or the network.",
+  "description": "The page may ask the engine, follow and withdraw a request, hand over content for the save dialog of the system, receive the text of a file that the user chose, and change the picture of the window. It has no access to paths, folders or the network.",
   "windows": [
     "main"
   ],
   "permissions": [
     "allow-compute",
     "allow-cancel",
+    "allow-progress",
     "allow-save-file",
     "allow-open-file",
     "allow-accept-file",

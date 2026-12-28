@@ -6,8 +6,11 @@
 export interface Engine {
   /** Where and how the engine runs, for display beside a result. */
   readonly place: string;
-  /** Reads a typed equation. An equation that cannot be read is an answer, not a failure. */
-  read(text: string): Promise<Reading>;
+  /**
+   * Reads a typed equation of the plane, or of space, where z is a coordinate too. An equation that cannot be read is
+   * an answer, not a failure.
+   */
+  read(text: string, coordinates?: Coordinates): Promise<Reading>;
   /**
    * Plots an equation. Rejects with a `PlotError` if the request is refused, and with the reason
    * of the signal if it is aborted; an aborted request never resolves.
@@ -17,7 +20,25 @@ export interface Engine {
   tileBounds(request: PlotRequest, tile: Tile): Promise<TileBounds>;
   /** The method of the comparison on the first page, on a grid of `cells` by `cells`. */
   signTest(request: PlotRequest, cells: number, signal?: AbortSignal): Promise<SignTest>;
+  /** Computes a surface in space. Rejects like `plot`. */
+  surface(request: SurfaceRequest, watch?: Watch): Promise<SurfaceResult>;
+  /**
+   * Cuts the mesh of a surface with a plane. If the surface of the same request was computed a moment ago, it is not
+   * computed again.
+   */
+  cut(request: SurfaceRequest, plane: Plane, watch?: Watch): Promise<CutResult>;
+  /** Turns, projects and slices a regular polytope. */
+  polytope(request: PolytopeRequest, watch?: Watch): Promise<PolytopeResult>;
   dispose(): void;
+}
+
+export type Coordinates = "plane" | "space";
+
+/** Follows and ends a computation. */
+export interface Watch {
+  readonly signal?: AbortSignal;
+  /** Receives the share that is done, from 0 to 1, a few times per second. */
+  onProgress?(share: number): void;
 }
 
 /** A printed formula as nested lists; the parts are described in `abscissa::notation::typeset`. */
@@ -41,12 +62,14 @@ export type LibraryFunction = "sin" | "cos" | "exp" | "ln" | "powers";
 export interface Formula {
   readonly ok: true;
   readonly statement: "function" | "equation" | "inequality";
+  /** In space: `height` if the equation says z = f(x, y), else `surface`. In the plane always `curve`. */
+  readonly form: "curve" | "height" | "surface";
   readonly text: string;
   readonly latex: string;
   readonly tree: FormulaNode;
   /** Left side minus right side, the function whose zeros are drawn. */
   readonly difference: FormulaNode;
-  /** The letters other than x and y. */
+  /** The letters other than the coordinates. */
   readonly parameters: readonly string[];
   /** The same letters as they are printed. */
   readonly letters: readonly FormulaNode[];
@@ -175,6 +198,161 @@ export interface SignTest extends Provenance {
   readonly changes: Uint16Array;
 }
 
+export interface Box extends View {
+  readonly zMin: number;
+  readonly zMax: number;
+}
+
+export interface SurfaceRequest {
+  /** F(x, y, z) = 0 in any form, or z = f(x, y). */
+  readonly equation: string;
+  /** Values of the letters other than x, y and z. */
+  readonly parameters?: Readonly<Record<string, number>>;
+  readonly box: Box;
+  /** Cells of the grid along x, y and z. The third number is not used for z = f(x, y), but must be at least 2. */
+  readonly cells: readonly [number, number, number];
+  /** Also measure how far the triangles lie from the formula. It takes longer than the surface. */
+  readonly measure?: boolean;
+  /** Memory that the engine may take. 1024 if it is missing. */
+  readonly megabytes?: number;
+}
+
+/** What is known about a mesh of triangles. */
+export interface SurfaceFacts {
+  readonly edges: number;
+  /** Connected parts. */
+  readonly components: number;
+  readonly eulerCharacteristic: number;
+  /** Closed, consistently oriented and without triangles of area 0. */
+  readonly closed: boolean;
+  /** Handles of a closed surface, added over its parts: 1 for a torus. `null` for an open one. */
+  readonly holes: number | null;
+  /** Edges at which the mesh ends, and those of them inside the box. */
+  readonly borderEdges: number;
+  readonly innerBorderEdges: number;
+  readonly nonManifoldEdges: number;
+  readonly misorientedEdges: number;
+  readonly degenerateTriangles: number;
+  /** Points of the grid, and those at which the formula has no value. */
+  readonly samples: number;
+  readonly undefinedSamples: number;
+  /** Tetrahedra or triangles of the grid that were left out for that reason. */
+  readonly undefinedParts: number;
+  /** Triangles that were left out because the formula jumps there, as at a pole. */
+  readonly jumpTriangles: number;
+  /** Test points on the triangles, and those for which no nearby zero was found. Both 0 if nothing was measured. */
+  readonly testPoints: number;
+  readonly unresolvedPoints: number;
+  /** Over the other test points: distance to the equation, or difference in height. `null` if nothing was measured. */
+  readonly largestDeviation: number | null;
+  readonly area: number;
+  /** Negative if the function is positive inside. `null` for an open surface. */
+  readonly volume: number | null;
+  /** Smallest box around the mesh, or `null` if there is none. */
+  readonly bounds: Box | null;
+  /** 16 hexadecimal digits over vertices, normals and triangles, to compare systems. */
+  readonly fingerprint: string;
+}
+
+/**
+ * A surface as triangles. It comes from samples on a grid, and parts can be missing; `notes` says so in plain words. It is
+ * therefore never "Enclosed".
+ */
+export interface SurfaceResult extends Provenance {
+  readonly evidence: "Measured" | "Preview";
+  readonly settings: SurfaceRequest;
+  readonly form: "height" | "surface";
+  /** Three numbers per vertex, as shares of the box: 0 at its lower, 1 at its upper end. */
+  readonly positions: Float32Array;
+  /** Three numbers per vertex, length 1, in the coordinates of the equation, towards larger values of left minus right side. */
+  readonly normals: Float32Array;
+  /** Three vertices per triangle, counter-clockwise seen from the tip of the normal. */
+  readonly triangles: Uint32Array;
+  readonly facts: SurfaceFacts;
+  readonly usesLibraryFunctions: boolean;
+  /** Sentences to show beside the picture. */
+  readonly notes: readonly string[];
+}
+
+/** All points x with x · normal = offset. */
+export interface Plane {
+  readonly normal: readonly [number, number, number];
+  readonly offset: number;
+}
+
+/** Section of a mesh. The exact curve of a section comes from `plot`. */
+export interface CutResult extends Provenance {
+  readonly evidence: "Preview";
+  readonly settings: SurfaceRequest;
+  readonly plane: Plane;
+  /**
+   * Start and end of every segment, six numbers, as shares of the box. Seen from the tip of the normal, the side where the
+   * function is smaller lies on the left.
+   */
+  readonly segments: Float32Array;
+  /** Triangles that lie in the plane. They give no segment. */
+  readonly coplanarTriangles: number;
+  readonly length: number;
+  /** Area inside, if the surface is closed. */
+  readonly area: number | null;
+}
+
+/** The last three exist in four dimensions only and are named by the number of their cells. */
+export const polytopeKinds = { simplex: 0, cube: 1, cross: 2, "24-cell": 24, "120-cell": 120, "600-cell": 600 } as const;
+export type PolytopeKind = keyof typeof polytopeKinds;
+
+export interface Turn {
+  /** Axes, counted from 0: the first turns towards the second. */
+  readonly from: number;
+  readonly to: number;
+  /** In radians. */
+  readonly angle: number;
+}
+
+export interface PolytopeRequest {
+  readonly kind: PolytopeKind;
+  readonly dimension: number;
+  /** Distance of the corners from the centre. */
+  readonly circumradius: number;
+  /** One after the other. */
+  readonly turns?: readonly Turn[];
+  /** Distance of the eye on the fourth axis and every further one, or 0 to drop these coordinates. */
+  readonly eye?: number;
+  /** Position of a slice along the last axis, then of a slice of this slice along its last axis, and so on. */
+  readonly slices?: readonly number[];
+  /** Also return the 2-faces of the body. Those of the slice are always there. */
+  readonly polygons?: boolean;
+  readonly megabytes?: number;
+}
+
+export interface DrawnPolytope {
+  /** -1 if it is empty. */
+  readonly dimension: number;
+  /** Numbers of the faces of dimension 0, 1 and so on: corners, edges, faces, cells. */
+  readonly counts: readonly number[];
+  /** Three numbers per corner, projected if there are more dimensions. */
+  readonly positions: Float32Array;
+  /** Two corners per edge. */
+  readonly edges: Uint32Array;
+  /** Number of corners of every 2-face, and the corners one face after the other, for a solid counter-clockwise from outside. */
+  readonly polygonLengths: Uint32Array;
+  readonly polygonCorners: Uint32Array;
+}
+
+export interface PolytopeResult extends Provenance {
+  readonly evidence: "Measured";
+  readonly settings: PolytopeRequest;
+  readonly body: DrawnPolytope;
+  /** The last coordinate of every corner of the body, which the projection hides. */
+  readonly last: Float32Array;
+  /** Largest error of the distance of a corner from the centre, as a share of it. */
+  readonly largestError: number;
+  readonly slice: DrawnPolytope | null;
+  /** Surface and volume of the slice, if it is a solid in three dimensions. */
+  readonly sliceArea: number | null;
+  readonly sliceVolume: number | null;
+}
+
 export const errorKinds = [
   "none",
   "empty",
@@ -186,6 +364,9 @@ export const errorKinds = [
   "view",
   "depth",
   "internal",
+  "memory",
+  "shape",
+  "position",
 ] as const;
 export type ErrorKind = Exclude<(typeof errorKinds)[number], "none">;
 

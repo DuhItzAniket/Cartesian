@@ -109,6 +109,9 @@ function manualEngine(engineMilliseconds = 1) {
     read: other,
     tileBounds: other,
     signTest: other,
+    surface: other,
+    cut: other,
+    polytope: other,
     plot: (request, signal) =>
       new Promise((resolve, reject) => {
         signal!.addEventListener("abort", () => reject(signal!.reason));

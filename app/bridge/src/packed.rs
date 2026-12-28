@@ -1,11 +1,22 @@
 //! Packed requests and answers, all numbers little-endian. The page has the other side in
-//! `src/engine/packed.ts`.
+//! `src/engine/packed.ts` and, for space, in `src/engine/packed-space.ts`.
 //!
 //! **Request.** Seven words (`u32`): the job (1 read, 2 plot, 3 bounds of a tile, 4 sign test); the depth,
-//! or the cells per side in the sign test; flags (bit 0: fingerprint, bit 1: affine method, bit 2: tiles);
-//! the number of parameters; level, column and row of the tile. One word with the length of the names in
-//! bytes. Four bounds of the view as `f64`, the values of the parameters as `f64`, their names in UTF-8
-//! with a line feed after each, and the equation in UTF-8.
+//! or the cells per side in the sign test, or 1 to read an equation of space; flags (bit 0: fingerprint,
+//! bit 1: affine method, bit 2: tiles); the number of parameters; level, column and row of the tile. One
+//! word with the length of the names in bytes. Four bounds of the view as `f64`, the values of the
+//! parameters as `f64`, their names in UTF-8 with a line feed after each, and the equation in UTF-8.
+//!
+//! A **surface** (job 5) and its **section** (job 6) have the words: job, cells along x, flags (bit 0:
+//! measure the distance to the formula), number of parameters, cells along y, cells along z, allowed
+//! memory in MiB (0: [`limits::DEFAULT_MEMORY`]), length of the names. Six bounds of the box follow as
+//! `f64` in the order x, y, z, each low and high; then normal and offset of the plane as four `f64`, which a
+//! surface leaves 0; then parameters, names and equation as above.
+//!
+//! A **polytope** (job 7) has the words: job, kind (0 simplex, 1 cube, 2 cross-polytope, or 24, 120, 600),
+//! flags (bit 0: also the 2-faces of the body), 0, dimension, number of turns, allowed memory in MiB,
+//! number of slices. Circumradius and distance of the eye follow as `f64`; for every turn two axes as words
+//! and the angle as `f64`; the position of every slice as `f64`.
 //!
 //! **Answers.** Reading: JSON. All others start with [`LAYOUT`] and a word that is 0, or the kind of the
 //! error; an error continues with JSON. A plot continues with depth, number of marked cells, number of
@@ -16,23 +27,51 @@
 //! positive and plus 512 if the formula has no value there. The bounds of a tile are six `f64`: x, y and the
 //! function, the last two NaN if it has no value. A sign test continues with cells per
 //! side, points, undefined points and number of cells with a change, and with column and row of those.
+//!
+//! A surface continues with flags (bit 0: closed, bit 1: library functions, bit 2: z = f(x, y), bit 3:
+//! measured), number of vertices, number of triangles, length of the notes in bytes, 0, 0; then as `u64`
+//! edges, parts, Euler characteristic (signed), border edges, those of them inside the box, edges with more
+//! than two triangles, edges with opposed triangles, triangles without area, sampled points, those without
+//! a value, parts of the grid left out for that reason, triangles left out at jumps, test points, test
+//! points without a zero nearby; as `f64` largest distance, area, volume, lowest and highest corner of the
+//! mesh; the fingerprint as `u64`; then position and normal of every vertex as three `f32` each, positions
+//! as shares of the box; three vertices per triangle as `u32`; and the notes in UTF-8, one per line.
+//!
+//! A section continues with the number of segments, triangles in the plane, 1 if the mesh is closed, and 0;
+//! length and area as `f64`; and start and end of every segment as six `f32`, shares of the box.
+//!
+//! A polytope continues with 0, whether there is a slice, and twice (body and slice, 0 for a missing one)
+//! dimension plus 1, number of face counts, vertices, edges, 2-faces and their corners; then as `f64` the
+//! error of the vertices, surface and volume of the slice, NaN if it is no solid; and twice the
+//! counts as `f64`, three `f32` per vertex, for the body the last coordinate of every vertex as `f32`, two
+//! `u32` per edge, the number of corners of every 2-face and their vertices as `u32`.
 
+use cartesian_shapes::{Form, Grid};
+
+use crate::formula::Coordinates;
+use crate::space::{
+    Cut, Drawn, Plane, Polytope, PolytopeRequest, Recent, Surface, SurfaceRequest, SurfaceWork,
+    polytope,
+};
 use crate::{
     Error, ErrorKind, Method, Plot, Request, Sign, SignTest, TileBounds, View, json, limits,
-    plot_unless, read, sign_test, tile_bounds,
+    plot_unless, read_in, sign_test, tile_bounds,
 };
 
 /// First word of every packed answer. It changes with the layout.
-pub const LAYOUT: u32 = 0x4350_0003;
+pub const LAYOUT: u32 = 0x4350_0004;
 
 const HEAD: usize = 64;
+const SPACE_HEAD: usize = 112;
 const MAX_PARAMETERS: usize = 200;
+/// Turns and slices of a polytope. A request with more would exceed the length below.
+const MAX_STEPS: usize = 400;
 /// A longer request is refused before memory is reserved for it.
-pub const MAX_REQUEST_LENGTH: usize = HEAD + 40 * MAX_PARAMETERS + 4 * limits::MAX_EQUATION_LENGTH;
+pub const MAX_REQUEST_LENGTH: usize = SPACE_HEAD + 40 * MAX_PARAMETERS + 4 * limits::MAX_EQUATION_LENGTH;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Job<'a> {
-    Read(&'a str),
+    Read(&'a str, Coordinates),
     Plot(Request<'a>),
     Tile {
         request: Request<'a>,
@@ -44,34 +83,124 @@ pub enum Job<'a> {
         request: Request<'a>,
         cells: u32,
     },
+    Surface(SurfaceRequest<'a>),
+    Cut(SurfaceRequest<'a>, Plane),
+    Polytope(PolytopeRequest),
+}
+
+struct Packed<'a>(&'a [u8]);
+
+impl<'a> Packed<'a> {
+    fn word(&self, i: usize) -> Option<u32> {
+        let bytes = self.0.get(4 * i..4 * i + 4)?;
+        Some(u32::from_le_bytes(bytes.try_into().ok()?))
+    }
+
+    fn number(&self, at: usize) -> Option<f64> {
+        let bytes = self.0.get(at..at + 8)?;
+        Some(f64::from_le_bytes(bytes.try_into().ok()?))
+    }
+
+    fn numbers(&self, at: usize, count: usize) -> Option<Vec<f64>> {
+        (0..count).map(|i| self.number(at + 8 * i)).collect()
+    }
+
+    /// Values and names of the parameters and the equation, behind a head of this length.
+    fn formula(&self, head: usize) -> Option<(Vec<f64>, Vec<&'a str>, &'a str)> {
+        let (count, names_length) = (self.word(3)? as usize, self.word(7)? as usize);
+        if count > MAX_PARAMETERS {
+            return None;
+        }
+        let names_start = head + 8 * count;
+        let equation_start = names_start.checked_add(names_length)?;
+        let names = std::str::from_utf8(self.0.get(names_start..equation_start)?).ok()?;
+        let equation = std::str::from_utf8(self.0.get(equation_start..)?).ok()?;
+        let names: Vec<&str> = names.split_terminator('\n').collect();
+        (names.len() == count).then_some((self.numbers(head, count)?, names, equation))
+    }
+
+    fn memory(&self) -> Option<u64> {
+        Some(match self.word(6)? {
+            0 => limits::DEFAULT_MEMORY,
+            megabytes => u64::from(megabytes) << 20,
+        })
+    }
+
+    fn surface(&self) -> Option<(SurfaceRequest<'a>, Plane)> {
+        let (values, names, equation) = self.formula(SPACE_HEAD)?;
+        let at = |i: usize| self.number(32 + 8 * i);
+        let grid = Grid {
+            low: [at(0)?, at(2)?, at(4)?],
+            high: [at(1)?, at(3)?, at(5)?],
+            cells: [self.word(1)?, self.word(4)?, self.word(5)?],
+        };
+        let request = SurfaceRequest {
+            equation,
+            names,
+            values,
+            grid,
+            measure: self.word(2)? & 1 != 0,
+            memory_limit: self.memory()?,
+        };
+        let plane = Plane {
+            normal: [at(6)?, at(7)?, at(8)?],
+            offset: at(9)?,
+        };
+        Some((request, plane))
+    }
+
+    fn polytope(&self) -> Option<PolytopeRequest> {
+        let (turns, slices) = (self.word(5)? as usize, self.word(7)? as usize);
+        if turns.max(slices) > MAX_STEPS || self.0.len() != 48 + 16 * turns + 8 * slices {
+            return None;
+        }
+        let turn = |i: usize| {
+            let at = 48 + 16 * i;
+            Some((
+                self.word(at / 4)?,
+                self.word(at / 4 + 1)?,
+                self.number(at + 8)?,
+            ))
+        };
+        Some(PolytopeRequest {
+            kind: self.word(1)?,
+            dimension: self.word(4)?,
+            circumradius: self.number(32)?,
+            rotations: (0..turns).map(turn).collect::<Option<_>>()?,
+            eye: self.number(40)?,
+            slices: self.numbers(48 + 16 * turns, slices)?,
+            polygons: self.word(2)? & 1 != 0,
+            memory_limit: self.memory()?,
+        })
+    }
 }
 
 pub fn unpack(bytes: &[u8]) -> Option<Job<'_>> {
-    let word = |i: usize| {
-        Some(u32::from_le_bytes(
-            bytes.get(4 * i..4 * i + 4)?.try_into().ok()?,
-        ))
-    };
-    let number = |at: usize| Some(f64::from_le_bytes(bytes.get(at..at + 8)?.try_into().ok()?));
-    let (count, names_length) = (word(3)? as usize, word(7)? as usize);
-    if bytes.len() > MAX_REQUEST_LENGTH || count > MAX_PARAMETERS {
+    if bytes.len() > MAX_REQUEST_LENGTH {
         return None;
     }
-    let names_start = HEAD + 8 * count;
-    let equation_start = names_start.checked_add(names_length)?;
-    let names = std::str::from_utf8(bytes.get(names_start..equation_start)?).ok()?;
-    let equation = std::str::from_utf8(bytes.get(equation_start..)?).ok()?;
+    let packed = Packed(bytes);
+    let (word, number) = (|i| packed.word(i), |at| packed.number(at));
     let job = word(0)?;
+    match job {
+        5 => return packed.surface().map(|(request, _)| Job::Surface(request)),
+        6 => return packed.surface().map(|(r, plane)| Job::Cut(r, plane)),
+        7 => return packed.polytope().map(Job::Polytope),
+        _ => {}
+    }
+    let (values, names, equation) = packed.formula(HEAD)?;
     if job == 1 {
-        return Some(Job::Read(equation));
+        let coordinates = match word(1)? {
+            1 => Coordinates::Space,
+            _ => Coordinates::Plane,
+        };
+        return Some(Job::Read(equation, coordinates));
     }
     let flags = word(2)?;
     let request = Request {
         equation,
-        names: names.split_terminator('\n').collect(),
-        values: (0..count)
-            .map(|i| number(HEAD + 8 * i))
-            .collect::<Option<_>>()?,
+        names,
+        values,
         view: View {
             x_min: number(32)?,
             x_max: number(40)?,
@@ -87,9 +216,6 @@ pub fn unpack(bytes: &[u8]) -> Option<Job<'_>> {
         tiles: flags & 4 != 0,
         fingerprint: flags & 1 != 0,
     };
-    if request.names.len() != count {
-        return None;
-    }
     match job {
         2 => Some(Job::Plot(request)),
         3 => Some(Job::Tile {
@@ -108,18 +234,23 @@ pub fn unpack(bytes: &[u8]) -> Option<Job<'_>> {
 
 /// Answers a packed request.
 pub fn answer(bytes: &[u8]) -> Vec<u8> {
-    answer_unless(bytes, &|| false).expect("nobody stops this request")
+    answer_unless(bytes, &|| false, &|_| {}).expect("nobody stops this request")
 }
 
-/// Answers a packed request, or returns `None` if `stopped` answers `true` while a plot is computed.
-pub fn answer_unless(bytes: &[u8], stopped: &dyn Fn() -> bool) -> Option<Vec<u8>> {
+/// Answers a packed request, or returns `None` if `stopped` answers `true` while a plot or a surface is
+/// computed. While a surface is computed, `progress` receives numbers from 0 to 1.
+pub fn answer_unless(
+    bytes: &[u8],
+    stopped: &dyn Fn() -> bool,
+    progress: &dyn Fn(f64),
+) -> Option<Vec<u8>> {
     let packed = match unpack(bytes) {
         None => Err(Error::new(
             ErrorKind::Internal,
             "The request cannot be read.",
         )),
-        Some(Job::Read(text)) => {
-            let text = read(text).map_or_else(|e| error_json(&e), |f| f.to_json());
+        Some(Job::Read(text, coordinates)) => {
+            let text = read_in(text, coordinates).map_or_else(|e| error_json(&e), |f| f.to_json());
             return Some(text.into_bytes());
         }
         Some(Job::Plot(request)) => match plot_unless(&request, stopped) {
@@ -136,8 +267,220 @@ pub fn answer_unless(bytes: &[u8], stopped: &dyn Fn() -> bool) -> Option<Vec<u8>
         Some(Job::SignTest { request, cells }) => {
             sign_test(&request, cells).map(|s| encode_sign_test(&s))
         }
+        Some(Job::Polytope(request)) => polytope(&request).and_then(|p| encode_polytope(&p)),
+        Some(Job::Surface(_) | Job::Cut(..)) => {
+            let mut task = Task::new(bytes);
+            loop {
+                if stopped() {
+                    return None;
+                }
+                if let Some(answer) = task.advance(STEP) {
+                    return Some(answer);
+                }
+                progress(task.progress());
+            }
+        }
     };
     Some(packed.unwrap_or_else(|e| encode_error(&e)))
+}
+
+/// Evaluations of a formula between two questions whether the answer is still wanted: about a millisecond.
+const STEP: u64 = 100_000;
+
+static RECENT: Recent = Recent::new();
+
+/// A packed request that is answered in steps, for places where nobody can interrupt a running call, as in
+/// WebAssembly. Surfaces and their sections take many steps, all other jobs one.
+pub struct Task(State);
+
+enum State {
+    Other(Vec<u8>),
+    Surface {
+        work: Box<SurfaceWork>,
+        key: Vec<u8>,
+        plane: Option<Plane>,
+    },
+    Answered(Vec<u8>),
+}
+
+impl Task {
+    pub fn new(bytes: &[u8]) -> Self {
+        let (request, plane) = match unpack(bytes) {
+            Some(Job::Surface(request)) => (request, None),
+            Some(Job::Cut(request, plane)) => (request, Some(plane)),
+            _ => return Task(State::Other(bytes.to_vec())),
+        };
+        // The same surface, whatever the plane and whether its distance is measured.
+        let mut key = bytes.to_vec();
+        key[..12].copy_from_slice(&[0; 12]);
+        key[4..8].copy_from_slice(&bytes[4..8]);
+        key[80..SPACE_HEAD].fill(0);
+        if let Some(plane) = &plane
+            && let Some(surface) = RECENT.find(&key)
+        {
+            return Task(State::Answered(packed_or_error(
+                surface.cut(plane).and_then(|c| encode_cut(&c)),
+            )));
+        }
+        Task(match SurfaceWork::new(&request) {
+            Ok(work) => State::Surface {
+                work: Box::new(work),
+                key,
+                plane,
+            },
+            Err(e) => State::Answered(encode_error(&e)),
+        })
+    }
+
+    /// Works for about so many evaluations of a formula. Returns the packed answer at the end.
+    pub fn advance(&mut self, evaluations: u64) -> Option<Vec<u8>> {
+        match std::mem::replace(&mut self.0, State::Answered(Vec::new())) {
+            State::Other(bytes) => Some(answer(&bytes)),
+            State::Answered(answer) => Some(answer),
+            State::Surface {
+                mut work,
+                key,
+                plane,
+            } => match work.advance(evaluations) {
+                Ok(false) => {
+                    self.0 = State::Surface { work, key, plane };
+                    None
+                }
+                Err(e) => Some(encode_error(&e)),
+                Ok(true) => {
+                    let answer = work.finish().and_then(|surface| {
+                        RECENT.keep(key, &surface);
+                        match &plane {
+                            None => encode_surface(&surface),
+                            Some(plane) => surface.cut(plane).and_then(|c| encode_cut(&c)),
+                        }
+                    });
+                    Some(packed_or_error(answer))
+                }
+            },
+        }
+    }
+
+    /// Between 0 and 1.
+    pub fn progress(&self) -> f64 {
+        match &self.0 {
+            State::Surface { work, .. } => work.progress(),
+            _ => 0.0,
+        }
+    }
+}
+
+fn packed_or_error(answer: Result<Vec<u8>, Error>) -> Vec<u8> {
+    answer.unwrap_or_else(|e| encode_error(&e))
+}
+
+/// A buffer for so many bytes. A large answer that does not fit into memory is an error, not a crash.
+fn buffer(bytes: usize) -> Result<Vec<u8>, Error> {
+    let mut out = Vec::new();
+    out.try_reserve_exact(bytes)
+        .map_err(|_| Error::new(ErrorKind::Memory, "The device has not enough free memory."))?;
+    Ok(out)
+}
+
+fn put_words(out: &mut Vec<u8>, values: &[u32]) {
+    values.iter().for_each(|v| out.extend(v.to_le_bytes()));
+}
+
+fn put_numbers(out: &mut Vec<u8>, values: &[f64]) {
+    values.iter().for_each(|v| out.extend(v.to_le_bytes()));
+}
+
+fn put_singles(out: &mut Vec<u8>, values: &[f32]) {
+    values.iter().for_each(|v| out.extend(v.to_le_bytes()));
+}
+
+fn encode_surface(s: &Surface) -> Result<Vec<u8>, Error> {
+    let f = &s.facts;
+    let notes = s.notes().join("\n");
+    let (vertices, triangles) = (f.vertices as usize, f.triangles as usize);
+    let mut out = buffer(224 + 24 * vertices + 12 * triangles + notes.len())?;
+    let flags = (f.closed == 1) as u32
+        | (s.uses_library_functions as u32) << 1
+        | ((s.form == Form::Height) as u32) << 2
+        | (s.is_measured() as u32) << 3;
+    let head = [LAYOUT, 0, flags, f.vertices as u32, f.triangles as u32];
+    put_words(&mut out, &head);
+    put_words(&mut out, &[notes.len() as u32, 0, 0]);
+    for v in [
+        f.edges,
+        f.components,
+        f.euler_characteristic as u64,
+        f.boundary_edges,
+        f.inner_boundary_edges,
+        f.nonmanifold_edges,
+        f.misoriented_edges,
+        f.degenerate_triangles,
+        f.samples,
+        f.undefined_samples,
+        f.undefined_parts,
+        f.jump_triangles,
+        f.test_points,
+        f.unresolved_points,
+    ] {
+        out.extend(v.to_le_bytes());
+    }
+    put_numbers(&mut out, &[f.largest_deviation, f.area, f.volume]);
+    put_numbers(&mut out, &f.low);
+    put_numbers(&mut out, &f.high);
+    out.extend(f.fingerprint.to_le_bytes());
+    put_singles(&mut out, &s.positions()?);
+    put_singles(&mut out, &s.normals()?);
+    put_words(&mut out, &s.triangles()?);
+    out.extend(notes.as_bytes());
+    Ok(out)
+}
+
+fn encode_cut(c: &Cut) -> Result<Vec<u8>, Error> {
+    let f = &c.facts;
+    let mut out = buffer(40 + 4 * c.segments.len())?;
+    put_words(&mut out, &[LAYOUT, 0, f.segments as u32]);
+    put_words(
+        &mut out,
+        &[f.coplanar_triangles as u32, c.closed as u32, 0],
+    );
+    put_numbers(&mut out, &[f.length, f.area]);
+    put_singles(&mut out, &c.segments);
+    Ok(out)
+}
+
+fn encode_polytope(p: &Polytope) -> Result<Vec<u8>, Error> {
+    let none = Drawn::default();
+    let bodies = [(&p.body, &p.last[..]), (p.slice.as_ref().unwrap_or(&none), &[])];
+    let length = |(d, last): &(&Drawn, &[f32])| {
+        let words = d.points.len() + last.len() + d.edges.len() + d.lengths.len() + d.corners.len();
+        8 * d.counts.len() + 4 * words
+    };
+    let mut out = buffer(88 + bodies.iter().map(length).sum::<usize>())?;
+    put_words(&mut out, &[LAYOUT, 0, 0, p.slice.is_some() as u32]);
+    for (d, _) in &bodies {
+        put_words(
+            &mut out,
+            &[
+                d.dimension.map_or(0, |n| n as u32 + 1),
+                d.counts.len() as u32,
+                (d.points.len() / 3) as u32,
+                (d.edges.len() / 2) as u32,
+                d.lengths.len() as u32,
+                d.corners.len() as u32,
+            ],
+        );
+    }
+    let (area, volume) = p.size.unwrap_or((f64::NAN, f64::NAN));
+    put_numbers(&mut out, &[p.error, area, volume]);
+    for (d, last) in &bodies {
+        put_numbers(&mut out, &d.counts);
+        put_singles(&mut out, &d.points);
+        put_singles(&mut out, last);
+        for list in [&d.edges, &d.lengths, &d.corners] {
+            put_words(&mut out, list);
+        }
+    }
+    Ok(out)
 }
 
 fn words(values: &[u32]) -> Vec<u8> {

@@ -180,13 +180,15 @@ struct ImplicitMesh3D {
         return area;
     }
 
-    /// Enclosed volume; meaningful only for a closed mesh.
-    [[nodiscard]] double signed_volume() const noexcept {
+    /// Enclosed volume; meaningful only for a closed mesh. It does not depend on `origin`, but its rounding error does:
+    /// far from 0, a point near the mesh is needed.
+    [[nodiscard]] double signed_volume(const Vec3& origin = {}) const noexcept {
+        const auto from_origin = [&](uint32_t i) { return Vec3{vertices[i].x - origin.x, vertices[i].y - origin.y, vertices[i].z - origin.z}; };
         double vol6 = 0.0;
         for (const auto& tri : triangles) {
-            const Vec3& a = vertices[tri.i0];
-            const Vec3& b = vertices[tri.i1];
-            const Vec3& c = vertices[tri.i2];
+            const Vec3 a = from_origin(tri.i0);
+            const Vec3 b = from_origin(tri.i1);
+            const Vec3 c = from_origin(tri.i2);
             const double cx = b.y * c.z - b.z * c.y;
             const double cy = b.z * c.x - b.x * c.z;
             const double cz = b.x * c.y - b.y * c.x;

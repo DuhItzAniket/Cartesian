@@ -7,26 +7,31 @@
 use abscissa::notation::typeset;
 
 use crate::formula::{read_plain, utf16};
-use crate::{Error, ErrorKind, Proposal};
+use crate::{Coordinates, Error, ErrorKind, Proposal};
 
 const MOST: usize = 2;
 
 /// Adds proposals to the error, and a clearer message for a bracket that is not closed.
-pub(crate) fn explain(text: &str, error: &mut Error) {
+pub(crate) fn explain(text: &str, coordinates: Coordinates, error: &mut Error) {
     let chars: Vec<char> = text.chars().collect();
     let place = error
         .position
         .map_or(chars.len(), |p| characters(&chars, p));
     let mut found = Collector {
+        coordinates,
         chosen: Vec::new(),
         trees: Vec::new(),
     };
     if error.kind == ErrorKind::Expression {
         let plain = text.trim();
         let zero = format!("{plain} = 0");
-        let contains_y = |f: crate::Formula| f.difference.free_vars().iter().any(|n| n == "y");
-        if !read_plain(&zero).is_ok_and(contains_y) {
-            found.offer(format!("y = {plain}"), "as a function of x");
+        let (last, note) = match coordinates {
+            Coordinates::Plane => ("y", "as a function of x"),
+            Coordinates::Space => ("z", "as a height over x and y"),
+        };
+        let contains_last = |f: crate::Formula| f.difference.free_vars().iter().any(|n| n == last);
+        if !read_plain(&zero, coordinates).is_ok_and(contains_last) {
+            found.offer(format!("{last} = {plain}"), note);
         }
         found.offer(zero, "where it is zero");
         error.proposals = found.chosen;
@@ -69,6 +74,7 @@ pub(crate) fn explain(text: &str, error: &mut Error) {
 }
 
 struct Collector {
+    coordinates: Coordinates,
     chosen: Vec<Proposal>,
     trees: Vec<typeset::Node>,
 }
@@ -79,7 +85,7 @@ impl Collector {
             return;
         }
         let text = text.trim().to_string();
-        let Ok(formula) = read_plain(&text) else {
+        let Ok(formula) = read_plain(&text, self.coordinates) else {
             return;
         };
         let tree = typeset::statement(&formula.reading);

@@ -15,6 +15,10 @@
 
 using namespace cartesian::applicate;
 
+// The application has the same structs in Rust (app/shapes/src/ffi.rs).
+static_assert(sizeof(CartesianSurfaceRequest) == 80 && sizeof(CartesianSurfaceError) == 256 && sizeof(CartesianSurfaceFacts) == 216 &&
+              sizeof(CartesianCutFacts) == 32);
+
 namespace {
 
 constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
@@ -246,7 +250,8 @@ private:
         facts.jump_triangles = mesh.jump_triangles;
         facts.closed = (!mesh.triangles.empty() && t.closed_and_oriented()) ? 1 : 0;
         facts.area = mesh.surface_area();
-        facts.volume = facts.closed != 0 ? mesh.signed_volume() : kNaN;
+        const auto middle = [&](size_t d) { return request.low[d] + 0.5 * (request.high[d] - request.low[d]); };
+        facts.volume = facts.closed != 0 ? mesh.signed_volume({middle(0), middle(1), middle(2)}) : kNaN;
         facts.largest_deviation = kNaN;
         std::fill_n(facts.low, 3, mesh.vertices.empty() ? kNaN : kInfinity);
         std::fill_n(facts.high, 3, mesh.vertices.empty() ? kNaN : -kInfinity);

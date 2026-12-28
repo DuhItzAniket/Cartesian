@@ -483,6 +483,11 @@ void test_shares_of_the_box() {
     const Surface s = make(far, r);
     const CartesianSurfaceFacts f = facts(s);
     CHECK(f.closed == 1);
+    CHECK_NEAR(f.volume / (4.0 * kPi / 3.0 * 1e-9), 1.0, 0.03);
+    CartesianCutFacts cut{};
+    const std::array<double, 3> along_x = {1.0, 0.0, 0.0};
+    CHECK(cartesian_surface_cut(s.get(), along_x.data(), 1e6, nullptr, 0, &cut) == CARTESIAN_SURFACE_OK);
+    CHECK_NEAR(cut.area / (kPi * 1e-6), 1.0, 0.03);
     std::vector<float> p(3 * f.vertices);
     CHECK(cartesian_surface_positions(s.get(), p.data(), p.size()) == CARTESIAN_SURFACE_OK);
     for (size_t i = 0; i < p.size(); i += 3) {

@@ -275,7 +275,16 @@ name = "cartesian-bridge"
 version = "0.8.0-trial.1"
 dependencies = [
  "abscissa",
+ "cartesian-shapes",
  "ordinate",
+]
+
+[[package]]
+name = "cartesian-shapes"
+version = "0.8.0-trial.1"
+dependencies = [
+ "abscissa",
+ "cc",
 ]
 
 [[package]]

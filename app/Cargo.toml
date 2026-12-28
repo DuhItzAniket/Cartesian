@@ -2,9 +2,9 @@
 # the repository, so that third-party crates never enter the lockfile of the engines.
 [workspace]
 resolver = "3"
-members = ["bridge", "wasm", "src-tauri"]
+members = ["bridge", "shapes", "wasm", "src-tauri"]
 # `cargo build` and `cargo test` without a package name do not compile the desktop shell.
-default-members = ["bridge", "wasm"]
+default-members = ["bridge", "shapes", "wasm"]
 
 [workspace.package]
 version = "0.8.0-trial.1"

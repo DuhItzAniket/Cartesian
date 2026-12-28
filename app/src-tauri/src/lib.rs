@@ -46,6 +46,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             engine::compute,
             engine::cancel,
+            engine::progress,
             files::save_file,
             files::open_file,
             files::accept_file,

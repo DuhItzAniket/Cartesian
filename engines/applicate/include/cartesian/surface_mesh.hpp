@@ -343,25 +343,31 @@ public:
     /// Zeros farther from a point than `reach` are not counted as belonging to it. The inputs of the tape are x, y and z,
     /// or x and y for a height.
     MeshDeviation(const CartesianTapeView& tape, Form form, double isovalue, double reach)
-        : form_(form), isovalue_(isovalue), reach_(reach), scalar_(tape, form == Form::Height ? 2 : 3), gradient_(tape, form == Form::Height ? 2 : 3) {}
+        : form_(form), isovalue_(isovalue), reach_(reach), scalar_(tape, inputs(form)), values_(tape, inputs(form)), slopes_(tape, inputs(form)) {}
 
     /// Tests the triangles `first` to `last - 1`.
     void test(const ImplicitMesh3D& mesh, size_t first, size_t last) noexcept {
-        constexpr double weight[kPointsPerTriangle][3] = {{1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0}, {0.5, 0.5, 0.0}, {0.5, 0.0, 0.5}, {0.0, 0.5, 0.5},
-                                                          {0.6, 0.2, 0.2}, {0.2, 0.6, 0.2}, {0.2, 0.2, 0.6}};
+        constexpr double weight[N][3] = {{1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0}, {0.5, 0.5, 0.0}, {0.5, 0.0, 0.5}, {0.0, 0.5, 0.5},
+                                         {0.6, 0.2, 0.2}, {0.2, 0.6, 0.2}, {0.2, 0.2, 0.6}};
         for (size_t t = first; t < last; ++t) {
             const Vec3& a = mesh.vertices[mesh.triangles[t].i0];
             const Vec3& b = mesh.vertices[mesh.triangles[t].i1];
             const Vec3& c = mesh.vertices[mesh.triangles[t].i2];
-            for (const auto& w : weight) {
-                const Vec3 p = {w[0] * a.x + w[1] * b.x + w[2] * c.x, w[0] * a.y + w[1] * b.y + w[2] * c.y, w[0] * a.z + w[1] * b.z + w[2] * c.z};
-                const double d = (form_ == Form::Height) ? std::abs(p.z - value(p)) : distance(p);
-                ++points_;
-                if (d <= reach_) {
-                    largest_ = std::max(largest_, d);
-                } else {
-                    ++unresolved_;
+            Points p;
+            for (size_t i = 0; i < N; ++i) {
+                const auto& w = weight[i];
+                p[0][i] = w[0] * a.x + w[1] * b.x + w[2] * c.x;
+                p[1][i] = w[0] * a.y + w[1] * b.y + w[2] * c.y;
+                p[2][i] = w[0] * a.z + w[1] * b.z + w[2] * c.z;
+            }
+            points_ += N;
+            if (form_ == Form::Height) {
+                const auto z = values(p);
+                for (size_t i = 0; i < N; ++i) {
+                    record(std::abs(p[2][i] - z[i]));
                 }
+            } else {
+                distances(p);
             }
         }
     }
@@ -372,48 +378,92 @@ public:
     [[nodiscard]] double largest() const noexcept { return largest_; }
 
 private:
-    [[nodiscard]] double value(const Vec3& p) noexcept {
-        const std::array<double, 3> at = {p.x, p.y, p.z};
-        return scalar_([&](uint32_t k, size_t) noexcept { return at[k]; }).c[0][0] - isovalue_;
+    static constexpr size_t N = kPointsPerTriangle;
+    using Points = std::array<std::array<double, N>, 3>; // x, y and z of the points of one triangle
+    static constexpr size_t inputs(Form form) noexcept { return form == Form::Height ? 2 : 3; }
+
+    [[nodiscard]] std::array<double, N> values(const Points& p) noexcept {
+        const auto& r = values_([&](uint32_t k, size_t lane) noexcept { return p[k][lane]; });
+        std::array<double, N> out;
+        for (size_t i = 0; i < N; ++i) {
+            out[i] = r.c[0][i] - isovalue_;
+        }
+        return out;
     }
-    [[nodiscard]] double distance(const Vec3& p) noexcept {
-        constexpr double none = std::numeric_limits<double>::infinity();
-        const double here = value(p);
-        if (here == 0.0) {
-            return 0.0;
+    void record(double distance) noexcept {
+        if (distance <= reach_) {
+            largest_ = std::max(largest_, distance);
+        } else {
+            ++unresolved_;
         }
-        const Vec3 g = detail::gradient_at(gradient_, p);
-        const double slope = std::sqrt(g.x * g.x + g.y * g.y + g.z * g.z);
-        const double newton = std::abs(here) / slope;
-        if (!(newton > 0.0) || !std::isfinite(newton)) {
-            return none;
-        }
-        if (newton < 1e-9 * reach_) {
-            return newton; // so close that rounding hides the change of the sign
-        }
-        const double sign = (here > 0.0 ? -1.0 : 1.0) / slope;
-        for (const double length : {1.25 * newton, 4.0 * newton}) {
-            const auto along = [&](double t) noexcept {
-                const double s = sign * t * length;
-                return value({p.x + s * g.x, p.y + s * g.y, p.z + s * g.z});
-            };
-            const double there = along(1.0);
-            if (there == 0.0) {
-                return length;
-            }
-            if (std::isfinite(there) && (there < 0.0) != (here < 0.0)) {
-                const auto crossing = detail::find_crossing(along, here, there, 3, true);
-                return crossing.jump ? none : crossing.t * length;
-            }
-        }
-        return none;
     }
 
+    void distances(const Points& p) noexcept {
+        const auto here = values(p);
+        const auto& r = slopes_([&](uint32_t k, size_t lane) noexcept { return Dual{p[k][lane / 3], (k == lane % 3) ? 1.0 : 0.0}; });
+        Points g;
+        std::array<double, N> newton; // the distance that value and slope suggest
+        std::array<double, N> scale;  // from the gradient to the direction downhill
+        for (size_t i = 0; i < N; ++i) {
+            for (size_t d = 0; d < 3; ++d) {
+                g[d][i] = r.c[1][3 * i + d];
+            }
+            const double slope = std::sqrt(g[0][i] * g[0][i] + g[1][i] * g[1][i] + g[2][i] * g[2][i]);
+            newton[i] = std::abs(here[i]) / slope;
+            scale[i] = (here[i] > 0.0 ? -1.0 : 1.0) / slope;
+        }
+        const auto moved = [&](size_t d, size_t i, double length) noexcept { return p[d][i] + length * scale[i] * g[d][i]; };
+        Points q;
+        for (size_t d = 0; d < 3; ++d) {
+            for (size_t i = 0; i < N; ++i) {
+                q[d][i] = moved(d, i, kBeyond * newton[i]);
+            }
+        }
+        const auto there = values(q);
+        const auto changes = [&](double value, size_t i) noexcept { return std::isfinite(value) && (value < 0.0) != (here[i] < 0.0); };
+        for (size_t i = 0; i < N; ++i) {
+            if (here[i] == 0.0) {
+                continue; // distance 0
+            }
+            if (!(newton[i] > 0.0) || !std::isfinite(newton[i])) {
+                ++unresolved_;
+                continue;
+            }
+            if (newton[i] < 1e-9 * reach_) {
+                record(newton[i]); // so close that rounding hides the change of the sign
+                continue;
+            }
+            double length = kBeyond * newton[i];
+            double end = there[i];
+            if (changes(end, i) && length <= largest_) {
+                continue; // a zero lies nearer than the largest distance so far
+            }
+            const auto along = [&](double t) noexcept {
+                const std::array<double, 3> at = {moved(0, i, t * length), moved(1, i, t * length), moved(2, i, t * length)};
+                return scalar_([&](uint32_t k, size_t) noexcept { return at[k]; }).c[0][0] - isovalue_;
+            };
+            if (end != 0.0 && !changes(end, i)) {
+                length = 4.0 * newton[i];
+                end = along(1.0);
+            }
+            if (end == 0.0) {
+                record(length);
+            } else if (changes(end, i)) {
+                const auto crossing = detail::find_crossing(along, here[i], end, 3, true);
+                record(crossing.jump ? std::numeric_limits<double>::infinity() : crossing.t * length);
+            } else {
+                ++unresolved_;
+            }
+        }
+    }
+
+    static constexpr double kBeyond = 1.25;
     Form form_;
     double isovalue_;
     double reach_;
     TapeEvaluator<double, 1> scalar_;
-    TapeEvaluator<Dual, 3> gradient_;
+    TapeEvaluator<double, N> values_;
+    TapeEvaluator<Dual, 3 * N> slopes_;
     uint64_t points_ = 0;
     uint64_t unresolved_ = 0;
     double largest_ = 0.0;
@@ -472,7 +522,10 @@ struct MeshCut {
         }
         cut.segments.push_back({from, to});
         cut.length += length;
-        cut.area += 0.5 * (n.x * (from.y * to.z - from.z * to.y) + n.y * (from.z * to.x - from.x * to.z) + n.z * (from.x * to.y - from.y * to.x));
+        // From the first point and not from 0, which would cost digits for a mesh far away.
+        const Vec3& o = cut.segments.front()[0];
+        const Vec3 a = {from.x - o.x, from.y - o.y, from.z - o.z};
+        cut.area += 0.5 * (n.x * (a.y * step.z - a.z * step.y) + n.y * (a.z * step.x - a.x * step.z) + n.z * (a.x * step.y - a.y * step.x));
     }
     return cut;
 }

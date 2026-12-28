@@ -3,7 +3,8 @@
 //! The WebAssembly module and the native application call the same function, [`answer`], with a packed
 //! request and pass the packed answer to the page without changing it. Whatever the page shows as a
 //! result therefore comes from `abscissa::notation` and `ordinate::visit_plot_2d`, the subdivision of
-//! `ordinate::certified_plot_2d` and `ordinate::certified_plot_2d_affine`.
+//! `ordinate::certified_plot_2d` and `ordinate::certified_plot_2d_affine`, or, for pictures in space, from
+//! the C++ engines behind `cartesian_shapes`.
 //!
 //! Every limit is checked here, before an engine is called.
 
@@ -18,11 +19,13 @@ mod packed;
 mod proposals;
 pub mod reference;
 mod sign_test;
+pub mod space;
+pub mod stored_shapes;
 
-pub use formula::{Formula, read};
-pub use limits::{MAX_DEPTH, MAX_EQUATION_LENGTH, MAX_SIGN_TEST, MIN_DEPTH};
+pub use formula::{Coordinates, Formula, read, read_in};
+pub use limits::{DEFAULT_MEMORY, MAX_DEPTH, MAX_EQUATION_LENGTH, MAX_SIGN_TEST, MIN_DEPTH};
 pub use packed::{
-    Job, LAYOUT, MAX_REQUEST_LENGTH, answer, answer_unless, encode_error, encode_plot, unpack,
+    Job, LAYOUT, MAX_REQUEST_LENGTH, Task, answer, answer_unless, encode_error, encode_plot, unpack,
 };
 pub use sign_test::SignTest;
 
@@ -134,6 +137,12 @@ pub enum ErrorKind {
     Depth = 8,
     #[default]
     Internal = 9,
+    /// More memory is needed than allowed or available.
+    Memory = 10,
+    /// There is no such polytope, or a turn or slice of it is not possible.
+    Shape = 11,
+    /// A slice lies so close to a face that rounding decides.
+    Position = 12,
 }
 
 /// A complete equation that can take the place of one that cannot be read.

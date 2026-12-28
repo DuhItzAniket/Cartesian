@@ -2,6 +2,7 @@
 import {
   errorKinds,
   PlotError,
+  type Coordinates,
   type ErrorKind,
   type PlotRequest,
   type PlotResult,
@@ -12,14 +13,14 @@ import {
   type TileBounds,
 } from "./types.ts";
 
-const LAYOUT = 0x4350_0003;
+const LAYOUT = 0x4350_0004;
 const REQUEST_HEAD = 64;
 const PLOT_HEAD = 96;
 const SIGN_TEST_HEAD = 24;
 /** As in bridge/src/limits.rs, where the limit is enforced. The check here only saves the transport. */
 const MAX_EQUATION_LENGTH = 1000;
 
-type Bytes = Uint8Array<ArrayBuffer>;
+export type Bytes = Uint8Array<ArrayBuffer>;
 export interface Run {
   readonly engineVersion: string;
   readonly place: string;
@@ -29,26 +30,29 @@ export interface Run {
 /** A packed request and the way to read its answer. */
 export interface Call<T> {
   readonly request: Bytes;
-  /** Reading a formula or the bounds of a tile takes no noticeable time and does not wait for plots. */
-  readonly quick: boolean;
+  /**
+   * Where the job waits. Reading a formula or the bounds of a tile is `quick`, takes no noticeable time and does not wait
+   * for plots. Shapes in space have a worker of their own, which keeps the last surfaces for sections.
+   */
+  readonly lane: "quick" | "plots" | "shapes";
   unpack(answer: Bytes, run: Run): T;
 }
 
-export const readCall = (text: string): Call<Reading> => ({
-  request: pack(1, { equation: checked(text), depth: 0, view: { xMin: 0, xMax: 1, yMin: 0, yMax: 1 } }),
-  quick: true,
+export const readCall = (text: string, coordinates: Coordinates = "plane"): Call<Reading> => ({
+  request: pack(1, { equation: checked(text), depth: coordinates === "space" ? 1 : 0, view: { xMin: 0, xMax: 1, yMin: 0, yMax: 1 } }),
+  lane: "quick",
   unpack: (answer) => unpackReading(answer),
 });
 
 export const plotCall = (request: PlotRequest): Call<PlotResult> => ({
   request: pack(2, request),
-  quick: false,
+  lane: "plots",
   unpack: (answer, run) => unpackPlot(answer, request, run),
 });
 
 export const tileCall = (request: PlotRequest, tile: Tile): Call<TileBounds> => ({
   request: pack(3, request, tile),
-  quick: true,
+  lane: "quick",
   unpack(answer) {
     const data = opened(answer);
     const [xMin, xMax, yMin, yMax, low, high] = [0, 1, 2, 3, 4, 5].map((i) => data.getFloat64(8 + 8 * i, true));
@@ -58,7 +62,7 @@ export const tileCall = (request: PlotRequest, tile: Tile): Call<TileBounds> => 
 
 export const signTestCall = (request: PlotRequest, cells: number): Call<SignTest> => ({
   request: pack(4, { ...request, depth: cells }),
-  quick: false,
+  lane: "plots",
   unpack(answer, run) {
     const data = opened(answer);
     const changed = data.getUint32(20, true);
@@ -76,7 +80,7 @@ export const signTestCall = (request: PlotRequest, cells: number): Call<SignTest
   },
 });
 
-function checked(equation: string): string {
+export function checked(equation: string): string {
   // Spread into characters, because the length of a string counts some of them twice.
   if (equation.length > MAX_EQUATION_LENGTH && [...equation].length > MAX_EQUATION_LENGTH) {
     throw new PlotError("too-long", `The equation is longer than ${MAX_EQUATION_LENGTH} characters.`);
@@ -84,11 +88,16 @@ function checked(equation: string): string {
   return equation;
 }
 
+/** Names and values of the parameters, and the names as they are packed. */
+export function packedParameters(given: Readonly<Record<string, number>> = {}) {
+  const parameters = Object.entries(given);
+  return { parameters, names: new TextEncoder().encode(parameters.map(([name]) => `${name}\n`).join("")) };
+}
+
 function pack(job: number, request: PlotRequest, tile: Tile = { level: 0, column: 0, row: 0 }): Bytes {
   const encoder = new TextEncoder();
   const equation = encoder.encode(checked(request.equation));
-  const parameters = Object.entries(request.parameters ?? {});
-  const names = encoder.encode(parameters.map(([name]) => `${name}\n`).join(""));
+  const { parameters, names } = packedParameters(request.parameters);
   const start = REQUEST_HEAD + 8 * parameters.length;
   const bytes = new Uint8Array(start + names.length + equation.length);
   const data = new DataView(bytes.buffer);
@@ -103,7 +112,7 @@ function pack(job: number, request: PlotRequest, tile: Tile = { level: 0, column
   return bytes;
 }
 
-const incomplete = () => new PlotError("internal", "The answer of the engine is incomplete.");
+export const incomplete = () => new PlotError("internal", "The answer of the engine is incomplete.");
 
 /** 16-bit numbers. Copied, because a view of them must start at an even address. */
 function shorts(bytes: Bytes, start: number, count: number): Uint16Array {
@@ -126,7 +135,7 @@ function unpackReading(bytes: Bytes): Reading {
 }
 
 /** Checks the start of an answer. Throws the error that it may contain. */
-function opened(bytes: Bytes): DataView {
+export function opened(bytes: Bytes): DataView {
   const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (bytes.length < 8 || data.getUint32(0, true) !== LAYOUT) {
     throw new PlotError("internal", "The engine and the page do not belong together.");

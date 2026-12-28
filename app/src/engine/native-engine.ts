@@ -1,5 +1,19 @@
 import { plotCall, readCall, signTestCall, tileCall, type Call } from "./packed.ts";
-import { PlotError, type Engine, type PlotRequest, type Tile } from "./types.ts";
+import { cutCall, polytopeCall, surfaceCall } from "./packed-space.ts";
+import {
+  PlotError,
+  type Coordinates,
+  type Engine,
+  type Plane,
+  type PlotRequest,
+  type PolytopeRequest,
+  type SurfaceRequest,
+  type Tile,
+  type Watch,
+} from "./types.ts";
+
+/** Time in milliseconds between two questions for the progress. */
+const ASK = 100;
 
 export type Invoke = (command: string, args: Record<string, unknown>) => Promise<unknown>;
 
@@ -17,20 +31,24 @@ export class NativeEngine implements Engine {
     this.#invoke = invoke;
   }
 
-  read = async (text: string) => this.#run(readCall(text));
-  plot = async (request: PlotRequest, signal?: AbortSignal) => this.#run(plotCall(request), signal);
+  read = async (text: string, coordinates?: Coordinates) => this.#run(readCall(text, coordinates));
+  plot = async (request: PlotRequest, signal?: AbortSignal) => this.#run(plotCall(request), { signal });
   tileBounds = async (request: PlotRequest, tile: Tile) => this.#run(tileCall(request, tile));
   signTest = async (request: PlotRequest, cells: number, signal?: AbortSignal) =>
-    this.#run(signTestCall(request, cells), signal);
+    this.#run(signTestCall(request, cells), { signal });
+  surface = async (request: SurfaceRequest, watch?: Watch) => this.#run(surfaceCall(request), watch);
+  cut = async (request: SurfaceRequest, plane: Plane, watch?: Watch) => this.#run(cutCall(request, plane), watch);
+  polytope = async (request: PolytopeRequest, watch?: Watch) => this.#run(polytopeCall(request), watch);
 
   dispose(): void {}
 
-  async #run<T>(call: Call<T>, signal?: AbortSignal): Promise<T> {
+  async #run<T>(call: Call<T>, { signal, onProgress }: Watch = {}): Promise<T> {
     signal?.throwIfAborted();
     const id = this.#nextId++;
     // As a list of numbers, because Android does not pass bytes to commands.
     const answer = this.#invoke("compute", { id, request: Array.from(call.request) });
-    const bytes = toBytes(await (signal ? this.#unlessAborted(answer, id, signal) : answer));
+    const done = signal ? this.#unlessAborted(answer, id, signal) : answer;
+    const bytes = toBytes(await (onProgress ? this.#watched(done, id, onProgress) : done));
     if (bytes.length < 12) throw new PlotError("internal", "The answer of the engine is incomplete.");
     const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     const end = 12 + data.getUint32(8, true);
@@ -41,11 +59,25 @@ export class NativeEngine implements Engine {
     });
   }
 
+  /** Asks for the progress until the answer is there. */
+  async #watched(answer: Promise<unknown>, id: number, report: (share: number) => void): Promise<unknown> {
+    let running = true;
+    const timer = setInterval(async () => {
+      const share = await this.#invoke("progress", { id }).catch(() => null);
+      if (running && typeof share === "number") report(share);
+    }, ASK);
+    try {
+      return await answer;
+    } finally {
+      running = false;
+      clearInterval(timer);
+    }
+  }
+
   #unlessAborted(answer: Promise<unknown>, id: number, signal: AbortSignal): Promise<unknown> {
     return new Promise((resolve, reject) => {
       const abort = () => {
-        // Skips the job if it still waits. A running one goes on unheard until its end: the plotter
-        // has no means to stop.
+        // Ends the job, whether it waits or runs.
         this.#invoke("cancel", { id }).catch(() => {});
         reject(signal.reason);
       };

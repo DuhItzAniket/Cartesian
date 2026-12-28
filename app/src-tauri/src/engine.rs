@@ -1,24 +1,40 @@
-//! Runs packed requests of the page. Reading a formula answers at once; plots wait for a free place.
+//! Runs packed requests of the page. Reading a formula answers at once; plots and shapes wait for a free place.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 use cartesian_bridge::{ENGINE_VERSION, Error, ErrorKind, answer_unless, encode_error};
 use tauri::ipc::Response;
 
-/// Set when nobody waits for the answer of a job any more.
+/// What the thread of a job and the others tell each other.
 #[derive(Clone, Default)]
-struct Stop(Arc<AtomicBool>);
+struct Stop(Arc<Signals>);
+
+#[derive(Default)]
+struct Signals {
+    /// Set when nobody waits for the answer of the job any more.
+    stop: AtomicBool,
+    /// Share that is done, as the bits of an `f64`.
+    progress: AtomicU64,
+}
 
 impl Stop {
     fn set(&self) {
-        self.0.store(true, Ordering::Relaxed);
+        self.0.stop.store(true, Ordering::Relaxed);
     }
 
     fn is_set(&self) -> bool {
-        self.0.load(Ordering::Relaxed)
+        self.0.stop.load(Ordering::Relaxed)
+    }
+
+    fn report(&self, share: f64) {
+        self.0.progress.store(share.to_bits(), Ordering::Relaxed);
+    }
+
+    fn progress(&self) -> f64 {
+        f64::from_bits(self.0.progress.load(Ordering::Relaxed))
     }
 }
 
@@ -92,9 +108,23 @@ impl Jobs {
         *places -= 1;
         drop(places);
         let _place = Place(self);
+        self.finish(id, work)
+    }
+
+    /// Runs `work` at once, whatever else runs.
+    fn run_beside<T>(&self, id: u64, work: impl FnOnce() -> Option<T>) -> Option<T> {
+        self.finish(id, work)
+    }
+
+    fn finish<T>(&self, id: u64, work: impl FnOnce() -> Option<T>) -> Option<T> {
         let done = work();
         lock(&self.known).remove(&id);
         done
+    }
+
+    /// Share of a job that is done, or `None` if it has ended.
+    fn progress(&self, id: u64) -> Option<f64> {
+        lock(&self.known).get(&id).map(Stop::progress)
     }
 }
 
@@ -102,7 +132,7 @@ impl Jobs {
 /// the packed answer. `src/engine/native-engine.ts` reads it.
 fn timed_answer(request: &[u8], stop: &Stop) -> Option<Vec<u8>> {
     let start = Instant::now();
-    let packed = answer_unless(request, &|| stop.is_set())?;
+    let packed = answer_unless(request, &|| stop.is_set(), &|share| stop.report(share))?;
     Some(with_head(start.elapsed().as_secs_f64() * 1e3, &packed))
 }
 
@@ -115,9 +145,10 @@ fn with_head(milliseconds: f64, packed: &[u8]) -> Vec<u8> {
     out
 }
 
-/// Plots and sign tests; the first byte of a request is its job.
+/// Plots, sign tests, surfaces and polytopes; the first byte of a request is its job. A section is not
+/// among them: it usually cuts a surface that is still there, and moves with the finger.
 fn is_long(request: &[u8]) -> bool {
-    matches!(request.first(), Some(2 | 4))
+    matches!(request.first(), Some(2 | 4 | 5 | 7))
 }
 
 #[tauri::command]
@@ -127,14 +158,15 @@ pub async fn compute(
     request: Vec<u8>,
 ) -> Result<Response, String> {
     let jobs = Arc::clone(&jobs);
-    let done = if is_long(&request) {
-        let stop = jobs.announce(id);
-        tauri::async_runtime::spawn_blocking(move || {
-            jobs.run(id, &stop, || timed_answer(&request, &stop))
-        })
-    } else {
-        tauri::async_runtime::spawn_blocking(move || timed_answer(&request, &Stop::default()))
-    };
+    let stop = jobs.announce(id);
+    let done = tauri::async_runtime::spawn_blocking(move || {
+        let work = || timed_answer(&request, &stop);
+        if is_long(&request) {
+            jobs.run(id, &stop, work)
+        } else {
+            jobs.run_beside(id, work)
+        }
+    });
     match done.await {
         Ok(Some(bytes)) => Ok(Response::new(bytes)),
         Ok(None) => Err("withdrawn".into()),
@@ -144,6 +176,12 @@ pub async fn compute(
             Ok(Response::new(with_head(0.0, &encode_error(&error))))
         }
     }
+}
+
+/// Share of a job that is done, from 0 to 1, or nothing if it has ended.
+#[tauri::command]
+pub fn progress(jobs: tauri::State<'_, Arc<Jobs>>, id: u64) -> Option<f64> {
+    jobs.progress(id)
 }
 
 #[tauri::command]
@@ -232,6 +270,57 @@ mod tests {
             start.elapsed()
         );
         assert_eq!(*lock(&jobs.places), 2);
+        assert!(lock(&jobs.known).is_empty());
+    }
+
+    /// A packed request for a surface with this many cells per axis.
+    fn surface_request(job: u32, cells: u32, equation: &str) -> Vec<u8> {
+        let mut out = Vec::new();
+        for word in [job, cells, 0, 0, cells, cells, 0, 0] {
+            out.extend(u32::to_le_bytes(word));
+        }
+        for number in [-2.0, 2.0, -2.0, 2.0, -2.0, 2.0, 0.0, 0.0, 1.0, 0.5] {
+            out.extend(f64::to_le_bytes(number));
+        }
+        out.extend(equation.as_bytes());
+        out
+    }
+
+    /// The window asks for the progress of a surface and withdraws it while it is computed.
+    #[test]
+    fn surfaces_report_their_progress_and_can_be_withdrawn() {
+        let jobs = Arc::new(Jobs::with_places(1));
+        let stop = jobs.announce(1);
+        let other = Arc::clone(&jobs);
+        let worker = std::thread::spawn(move || {
+            // 27 million points: seconds, if nobody stops it.
+            let request = surface_request(5, 300, "sin(3x) + sin(4y) + exp(sin(5z)) = 1");
+            other.run(1, &stop, || timed_answer(&request, &stop))
+        });
+        let start = Instant::now();
+        let mut share = 0.0;
+        while share == 0.0 && start.elapsed() < Duration::from_secs(20) {
+            share = jobs.progress(1).unwrap_or(0.0);
+            std::thread::yield_now();
+        }
+        assert!(share > 0.0 && share < 1.0, "{share}");
+        jobs.cancel(1);
+        assert!(worker.join().unwrap().is_none());
+        assert_eq!(jobs.progress(1), None);
+        assert_eq!(*lock(&jobs.places), 1);
+    }
+
+    /// The first byte tells what waits for a place.
+    #[test]
+    fn sections_do_not_wait() {
+        assert!(is_long(&surface_request(5, 8, "x = y")));
+        assert!(!is_long(&surface_request(6, 8, "x = y")));
+        let jobs = Jobs::with_places(0);
+        let stop = jobs.announce(1);
+        let request = surface_request(6, 8, "x^2 + y^2 + z^2 = 1");
+        let answer = jobs.run_beside(1, || timed_answer(&request, &stop)).unwrap();
+        let start = 12 + ENGINE_VERSION.len();
+        assert_eq!(answer[start + 4..start + 8], [0; 4], "an error");
         assert!(lock(&jobs.known).is_empty());
     }
 

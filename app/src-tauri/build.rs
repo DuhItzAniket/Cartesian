@@ -3,6 +3,7 @@
 const COMMANDS: &[&str] = &[
     "compute",
     "cancel",
+    "progress",
     "save_file",
     "open_file",
     "accept_file",
