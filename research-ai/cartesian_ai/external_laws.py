@@ -9,7 +9,7 @@ Trees go through a normal form, a sum of products {factors: coefficient}. The ru
   products and powers of sums are expanded; equal products are collected
   sin u sin v, sin u cos v, cos u cos v     become sums of sines and cosines (sin^2 u = (1 - cos 2u) / 2)
   sin(u + b), cos(u + b)                    one sine with |b| <= pi/2
-  exp(u + b) = e^b exp(u), exp(u) exp(v) = exp(u + v)
+  exp(u + b) = e^b exp(u), exp(u) exp(v) = exp(u + v), sqrt(exp(u)) = exp(u/2), ln(exp(u)) = u, |exp(u)| = exp(u)
   sqrt(a u) = sqrt(a) sqrt(u), ln(a u) = ln a + ln u, 1/(a u) = (1/a) (1/u), with the leading coefficient of u made 1
   |a x| = |a| |x|, |x|^2 = x^2
 
@@ -21,10 +21,15 @@ They are needed because the scoring compares structures: (a + b q^2)^2 is the po
 
 Constants inside functions are rounded to the four digits of the tokenizer before products are collected; the answer is
 encoded with those digits in any case. No structure is changed because it looks like a law of the corpus.
+
+`same_up_to_phase` compares two written functions after both went through the normal form. The corpus writes a cos(b x + c)
+or a sin(b x + c), which are the same functions with another c, so a method that did not learn from the corpus cannot know
+which one to write. The mark is meant for every method alike.
 """
 
 from __future__ import annotations
 
+import ast
 import math
 import sys
 from pathlib import Path
@@ -34,6 +39,7 @@ _RESEARCH_AI_ROOT = Path(__file__).resolve().parent.parent
 if str(_RESEARCH_AI_ROOT) not in sys.path:
     sys.path.insert(0, str(_RESEARCH_AI_ROOT))
 
+from cartesian_ai.canonical import canonical_form  # noqa: E402
 from cartesian_ai.data_factory import Binary, Const, Expr, Unary, Var  # noqa: E402
 
 PHASE_TOLERANCE = 1e-3
@@ -135,6 +141,10 @@ def _wave(name: str, arg: Sum) -> Sum:
     return _single("sin", _add(u, {(): phase}), sign * (-1.0 if turns % 2 else 1.0))
 
 
+def _is_exp(base: Base) -> bool:
+    return base[:2] == ("fn", "exp")
+
+
 def _function(name: str, arg: Sum) -> Sum:
     if name in ("sin", "cos"):
         return _wave(name, arg)
@@ -154,7 +164,7 @@ def _function(name: str, arg: Sum) -> Sum:
         if len(arg) > 1:
             return _single("abs", arg)
         (factors, c), = arg.items()
-        return _scaled(_power_product([(("fn", "abs", (((((base, 1),), 1.0)),)), e) if e % 2 else (base, e) for base, e in factors]), abs(c))
+        return _scaled(_power_product([(("fn", "abs", (((((base, 1),), 1.0)),)), e) if e % 2 and not _is_exp(base) else (base, e) for base, e in factors]), abs(c))
     lead = abs(arg[_lead(arg)])
     unit = _scaled(arg, 1.0 / lead)
     if name == "inv":
@@ -162,6 +172,13 @@ def _function(name: str, arg: Sum) -> Sum:
             (factors, c), = arg.items()
             return _scaled(_power_product([(base, -e) for base, e in factors]), 1.0 / c)
         return _single("inv", unit, 1.0 / lead)
+    if len(unit) == 1 and unit[_lead(unit)] > 0.0 and name in ("sqrt", "ln") and any(_is_exp(base) for base, _ in _lead(unit)):
+        # A product holds at most one exponential: sqrt(e^u r) = e^(u/2) sqrt(r) and ln(e^u r) = u + ln r.
+        (base, e), = [f for f in _lead(unit) if _is_exp(f[0])]
+        u, rest = _scaled(_thaw(base[2]), float(e)), {tuple(f for f in _lead(unit) if f[0] != base): lead}
+        if name == "ln":
+            return _add(u, _function("ln", rest))
+        return _multiply(_function("exp", _scaled(u, 0.5)), _function("sqrt", rest))
     if name == "sqrt":
         if len(unit) == 1 and all(e % 2 == 0 for _, e in _lead(unit)) and unit[_lead(unit)] > 0.0:
             return _scaled(_function("abs", {tuple((b, e // 2) for b, e in _lead(unit)): 1.0}), math.sqrt(lead))
@@ -367,3 +384,44 @@ def count_constants(s: Sum) -> int:
         return total
 
     return sum(1 + inside(f) for f in s if f)
+
+
+# ---------------------------------------------------------------------------
+# Two notations of one function
+# ---------------------------------------------------------------------------
+
+
+def infix_node(text: str, name: str = "x") -> Node:
+    """The text of `Expr.to_infix`, as stored in the rows of a run, as a tree."""
+    binary = {ast.Add: "add", ast.Sub: "sub", ast.Mult: "mul", ast.Div: "div"}
+
+    def build(e: ast.expr) -> Node:
+        if isinstance(e, ast.Constant) and isinstance(e.value, (int, float)):
+            return Node("constant", float(e.value))
+        if isinstance(e, ast.Name) and e.id == name:
+            return Node("variable")
+        if isinstance(e, ast.UnaryOp) and isinstance(e.op, ast.USub):
+            return Node("sub", 1.0, (build(e.operand),))
+        if isinstance(e, ast.BinOp) and type(e.op) in binary:
+            return Node(binary[type(e.op)], 1.0, (build(e.left), build(e.right)))
+        if isinstance(e, ast.BinOp) and isinstance(e.op, ast.Pow):
+            power = build(e.right)
+            if power.op == "constant" and power.value in range(1, 9):
+                return Node("mul", 1.0, (build(e.left),) * int(power.value))
+        if isinstance(e, ast.Call) and isinstance(e.func, ast.Name) and len(e.args) == 1:
+            return Node({"ln": "log"}.get(e.func.id, e.func.id), 1.0, (build(e.args[0]),))
+        raise Untranslatable(f"no rule for {ast.dump(e)}")
+
+    try:
+        return build(ast.parse(text.replace("^", "**"), mode="eval").body)
+    except (SyntaxError, RecursionError) as exc:
+        raise Untranslatable(text) from exc
+
+
+def same_up_to_phase(a: str, b: str, name: str = "x") -> bool:
+    """Whether two functions have the same structure once sines and cosines with a phase are written alike."""
+    try:
+        forms = [canonical_form(sum_expr(normal_form(infix_node(t, name), name))).skeleton for t in (a, b)]
+    except (Untranslatable, ValueError, OverflowError, ZeroDivisionError, RecursionError):
+        return False
+    return forms[0] == forms[1]
