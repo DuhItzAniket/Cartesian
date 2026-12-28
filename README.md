@@ -125,7 +125,8 @@ python3 scripts/check_claims.py                # compare the numbers in the text
 | [docs/LIMITATIONS.md](docs/LIMITATIONS.md) | limits, unmet goals, withdrawn statements |
 | [docs/REPRODUCIBILITY.md](docs/REPRODUCIBILITY.md) | how to rebuild, test and repeat everything |
 | [docs/RESEARCH_LOG.md](docs/RESEARCH_LOG.md) | chronological record |
-| [docs/ADRS/](docs/ADRS) | eight architecture decision records |
+| [docs/ADRS/](docs/ADRS) | nine architecture decision records |
+| [docs/APPLICATION_PLAN.md](docs/APPLICATION_PLAN.md) | plan for the application; the trial and its instructions are in [app/README.md](app/README.md) |
 | [research-ai/README.md](research-ai/README.md) | data, training and evaluation of Implicate |
 | [research-ai/MODEL_CARDS.md](research-ai/MODEL_CARDS.md), [research-ai/DATASHEETS.md](research-ai/DATASHEETS.md) | models and training data |
 | [paper/](paper) | manuscript, bibliography, figures |
