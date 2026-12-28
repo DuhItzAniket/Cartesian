@@ -32,9 +32,15 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 - 2D Schrödinger and Gross-Pitaevskii propagation, a fourth-order splitting, ground states by imaginary time.
 - 2D viscous Burgers equation, 3D heat equation, tape-driven source terms, seven step-size validators in the C interface.
 - `bench_applicate_gates` for the energy, norm and instruction-rate gates of the roadmap.
+- General solver for systems y' = f(t, y, p) of any size from tapes (28 December 2026): explicit Dormand-Prince 5(4) and implicit Radau IIA of order 5 with derivatives from the tapes and band matrices, tolerances, output between the steps, events, cancelling, and a saved state that continues with the same bits. [METHODS, section 8.4](docs/METHODS.md#84-general-systems).
+- General explicit solver for field equations u_t = F(t, x, y, z, u, first and second derivatives) for several fields in 1D, 2D and 3D, with periodic, fixed, zero-flux and outflow boundaries, optional fluxes in conservative form, a step limit computed from the equation, detection of blow-up, and warnings for ill-posed equations, unsuitable boundaries and vanishing diffusion. [METHODS, section 9.7](docs/METHODS.md#97-general-field-equations).
+- After a review of the general solvers (28 December 2026): the tolerance holds for every unknown and not for their mean square; steps are limited by default if the equations contain t or there are events; runs can be extended after an interval of length 0; the implicit method works with fixed steps at every tolerance and with values above 10¹⁵⁴; warnings can be read during a run; saving needs no additional memory; poles are no events.
+- `simulation_capi.hpp`: C interface to both, linked by the Rust driver and tested from typed formulas. Plan for the application: [SIMULATION.md](docs/SIMULATION.md).
+- The engine is compiled with `-ffp-contract=off` in CMake as well, so that compilers do not fuse operations on processors that offer it.
 
 **Spissitude (C++23)**
 - `Rotor4` for compositions of four-dimensional rotations, 24-cell and 600-cell, slices of implicit hypersurfaces, projections from 4D to 2D.
+- Simplex, cube and cross-polytope in any dimension with rotation in any plane, slices by any hyperplane and projection to three dimensions, checked by the Euler relation; C interface `polytope_capi.hpp` (28 December 2026). [METHODS, section 11.4](docs/METHODS.md#114-polytopes-in-any-dimension).
 - General Lorentz boosts, Thomas-Wigner rotation, Doppler shift and aberration.
 - Christoffel symbols by automatic differentiation for Schwarzschild, Reissner-Nordström, Kerr and FLRW metrics and for metrics compiled by Abscissa; adaptive and Hamiltonian geodesic integrators; Kerr orbits outside the equator.
 - Exact integrals for precession, deflection and Shapiro delay as references.
@@ -88,7 +94,8 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 ### Changed
 
 - Logo of the application: the letter C from two circles in the golden ratio with a point beside it, on the tiles of the plotter (`app/icon/`). `npm run icons` makes the files for all systems.
-- README rewritten: architecture diagram (`docs/assets/architecture.svg`), badges for the languages and the state of the project, shorter tables of results and limits, and the next steps of the roadmap. No result changed.
+- Architecture picture redrawn: every engine is shown by an example of its own subject, for light and dark pages (`docs/assets/source/architecture.py`). The badges of the README are drawn in the repository in the same colours (`docs/assets/source/badges.py`).
+- README rewritten: architecture diagram, badges for the languages and the state of the project, shorter tables of results and limits, and the next steps of the roadmap. No result changed.
 - Intervals round outward in every operation. A tile is labelled free of zeros under the stated assumptions of IEEE 754 rounding and library functions within 2 units in the last place.
 - `min` and `max` return NaN if either operand is NaN, in Rust and C++; a derivative of zero stays zero through an infinite partial derivative.
 - The enclosure of 0^y for y > 0 is 0 instead of [0, 1]. Odd roots of negative numbers need it.

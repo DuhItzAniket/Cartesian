@@ -8,8 +8,8 @@ This document describes how the parts of Project Cartesian fit together: compone
 |---|---|---|---|
 | Abscissa | Rust | [`engines/abscissa`](../engines/abscissa) | Expressions, parsing, differentiation, equality saturation with certificates, instruction tapes, interval, affine and complex arithmetic, shader source, data export |
 | Ordinate | Rust | [`engines/ordinate`](../engines/ordinate) | Plotting of implicit curves by subdivision, complex plots, fitting of curve parameters to dragged points, multiple-precision reference arithmetic for tests |
-| Applicate | C++23 | [`engines/applicate`](../engines/applicate) | Tape interpreter, integrators for Hamiltonian systems, solvers for partial differential equations, triangle meshes |
-| Spissitude | C++23 | [`engines/spissitude`](../engines/spissitude) | Rotations and polytopes in four dimensions, special relativity, geodesics in curved spacetimes, Lyapunov exponents |
+| Applicate | C++23 | [`engines/applicate`](../engines/applicate) | Tape interpreter, integrators for Hamiltonian and general systems, special and general solvers for partial differential equations, triangle meshes |
+| Spissitude | C++23 | [`engines/spissitude`](../engines/spissitude) | Rotations and polytopes in four dimensions, regular polytopes in any dimension, special relativity, geodesics in curved spacetimes, Lyapunov exponents |
 | Axioma | Lean 4.37.1 | [`engines/axioma`](../engines/axioma) | Proofs about rewrite rules, intervals, integrators and symmetries; the certificate checker `axioma-check`; the proof server and the proof audit of the inductive prover |
 | Implicate | Python (PyTorch) | [`research-ai`](../research-ai) | Neural symbolic regression: synthetic data, model, training, evaluation, baselines; the prover for inductive theorems |
 | Implicate runtime | C++23 | [`engines/implicate-rt`](../engines/implicate-rt) | Inference for trained Implicate models without Python |
@@ -78,7 +78,7 @@ The layout is defined twice, in [`ffi_abi.rs`](../engines/abscissa/src/ffi_abi.r
 | 4 | Mul | 10 | Sin | 16 | Square |
 | 5 | Div | 11 | Cos | | |
 
-`abi.hpp` declares the small set of functions that the driver and its tests call. [`applicate_capi.hpp`](../engines/applicate/include/cartesian/applicate_capi.hpp) adds integration with several degrees of freedom, ensembles, implicit integration, Lyapunov spectra and time-step validators. [`spissitude_capi.hpp`](../engines/spissitude/include/cartesian/spissitude_capi.hpp) computes Christoffel symbols from ten tapes. No function throws across the boundary. Functions with an integer result return a status; the evaluation functions return NaN for a malformed tape.
+`abi.hpp` declares the small set of functions that the driver and its tests call. [`applicate_capi.hpp`](../engines/applicate/include/cartesian/applicate_capi.hpp) adds integration with several degrees of freedom, ensembles, implicit integration, Lyapunov spectra and time-step validators. [`spissitude_capi.hpp`](../engines/spissitude/include/cartesian/spissitude_capi.hpp) computes Christoffel symbols from ten tapes, and [`polytope_capi.hpp`](../engines/spissitude/include/cartesian/polytope_capi.hpp) handles polytopes in any dimension. [`simulation_capi.hpp`](../engines/applicate/include/cartesian/simulation_capi.hpp) creates and runs simulations defined by tapes; it copies the tapes, so they may be released after the call ([SIMULATION.md](SIMULATION.md)). No function throws across the boundary. Functions with an integer result return a status; the evaluation functions return NaN for a malformed tape.
 
 A tape that arrives in C++ is validated before use (`validate_tape` in [`tape_vm.hpp`](../engines/applicate/include/cartesian/tape_vm.hpp)): known operation codes, all indices in range, every register written before it is read. An accepted tape cannot make the interpreter access memory out of bounds, provided the pointers and lengths of the view are true.
 
@@ -216,7 +216,7 @@ The server answers one JSON object per line with one line. Its commands are `hel
 
 | What | Where | Command |
 |---|---|---|
-| C++ suites (11 programs) | `engines/*/src/test_*.cpp` | `ctest --test-dir build` |
+| C++ suites (15 programs) | `engines/*/src/test_*.cpp` | `ctest --test-dir build` |
 | Rust unit and integration tests | `engines/*/src`, `engines/ordinate/tests`, `engines/cartesian-cli/tests` | `cargo test --workspace` |
 | Lean: sources, build, kernel replay, axioms, checker | `engines/axioma`, `engines/axioma/tests` | `scripts/verify_lean.sh` |
 | Prover: engine, rendering, server, final check, attempts to cheat, benchmark, leakage audit | `research-ai/tests/test_prover_*.py` | the Python command below; tests that need Lean are skipped without it; with `CARTESIAN_REQUIRE_LEAN=1` they fail instead |

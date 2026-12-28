@@ -13,9 +13,11 @@ fn main() {
     let applicate_inc = root.join("engines/applicate/include");
     let spissitude_inc = root.join("engines/spissitude/include");
     let applicate_src = root.join("engines/applicate/src/applicate_capi.cpp");
+    let simulation_src = root.join("engines/applicate/src/simulation_capi.cpp");
     let spissitude_src = root.join("engines/spissitude/src/spissitude_capi.cpp");
 
     println!("cargo:rerun-if-changed={}", applicate_src.display());
+    println!("cargo:rerun-if-changed={}", simulation_src.display());
     println!("cargo:rerun-if-changed={}", spissitude_src.display());
     println!("cargo:rerun-if-changed={}", applicate_inc.display());
     println!("cargo:rerun-if-changed={}", spissitude_inc.display());
@@ -23,10 +25,11 @@ fn main() {
     println!("cargo:rerun-if-env-changed=CXX");
     let cxx = env::var("CXX").unwrap_or_else(|_| "g++".to_string());
     let obj_app = out_dir.join("applicate_capi.o");
+    let obj_sim = out_dir.join("simulation_capi.o");
     let obj_spi = out_dir.join("spissitude_capi.o");
     let lib_path = out_dir.join("libcartesian_cpp_engines.a");
 
-    for (src, obj) in [(&applicate_src, &obj_app), (&spissitude_src, &obj_spi)] {
+    for (src, obj) in [(&applicate_src, &obj_app), (&simulation_src, &obj_sim), (&spissitude_src, &obj_spi)] {
         let status = Command::new(&cxx)
             .args([
                 "-std=c++23",
@@ -53,6 +56,7 @@ fn main() {
             "rcs",
             lib_path.to_str().unwrap(),
             obj_app.to_str().unwrap(),
+            obj_sim.to_str().unwrap(),
             obj_spi.to_str().unwrap(),
         ])
         .status()

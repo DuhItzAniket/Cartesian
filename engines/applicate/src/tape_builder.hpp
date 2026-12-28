@@ -7,6 +7,9 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
+#include <span>
+#include <utility>
 #include <vector>
 
 namespace cartesian::applicate::testing {
@@ -74,6 +77,22 @@ public:
 private:
     TapeBuilder builder_;
     Expr out_;
+};
+
+/// Several tapes with their views, for systems of equations.
+class TapeList {
+public:
+    template <class F>
+    TapeList& add(F&& make) {
+        owned_.push_back(std::make_unique<OwnedTape>(std::forward<F>(make)));
+        views_.push_back(*owned_.back());
+        return *this;
+    }
+    [[nodiscard]] std::span<const CartesianTapeView> views() const { return views_; }
+
+private:
+    std::vector<std::unique_ptr<OwnedTape>> owned_;
+    std::vector<CartesianTapeView> views_;
 };
 
 /// 1/2 sum of squares of the first `n` inputs (unit-mass kinetic energy or isotropic harmonic potential).
