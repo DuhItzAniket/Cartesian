@@ -1,0 +1,66 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "Cartesian Trial",
+  "mainBinaryName": "cartesian-trial",
+  "version": "0.8.0-trial.1",
+  "identifier": "io.github.duhitzaniket.cartesian.trial",
+  "build": {
+    "beforeDevCommand": "npm run dev:app",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run licences && npm run build:app",
+    "frontendDist": "../dist/app",
+    "removeUnusedCommands": true
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Cartesian",
+        "width": 1120,
+        "height": 760,
+        "minWidth": 360,
+        "minHeight": 480,
+        "dragDropEnabled": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      "devCsp": "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self' ipc: http://ipc.localhost ws://localhost:1420",
+      "capabilities": ["main"]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "category": "Education",
+    "publisher": "Project Cartesian",
+    "copyright": "Copyright (c) 2026 Aniket Kumar. MIT License.",
+    "homepage": "https://github.com/DuhItzAniket/Cartesian",
+    "license": "MIT",
+    "licenseFile": "../../LICENSE",
+    "shortDescription": "Plots of equations in x and y by interval arithmetic",
+    "longDescription": "Trial version. Plots equations in x and y with the engine Ordinate of Project Cartesian: every point of the curve in the view lies in a marked cell, under stated assumptions. Works without a network.",
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper" },
+      "nsis": { "installMode": "currentUser" },
+      "wix": { "version": "0.8.0.1" }
+    },
+    "macOS": {
+      "minimumSystemVersion": "12.0",
+      "signingIdentity": "-"
+    },
+    "iOS": {
+      "minimumSystemVersion": "16.0"
+    },
+    "android": {
+      "minSdkVersion": 26
+    }
+  }
+}
