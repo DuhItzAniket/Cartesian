@@ -332,9 +332,14 @@ def sum_expr(s: Sum) -> Expr:
 
 
 def without_negligible(s: Sum, values: Callable[[Expr], Sequence[float]], spread: float) -> Sum:
-    """Leave out terms whose variation over the observed points is below NEGLIGIBLE times `spread`."""
+    """Leave out terms whose variation over the observed points is below NEGLIGIBLE times `spread`.
+
+    The additive constant counts with its size: Operon adds an offset to every model, also where it is zero up to rounding.
+    """
     out: Sum = {}
     for f, c in s.items():
+        if not f and abs(c) < NEGLIGIBLE * spread:
+            continue
         if f:
             v = values(factors_expr(f))
             mean = sum(v) / len(v)

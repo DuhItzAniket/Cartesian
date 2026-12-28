@@ -152,6 +152,8 @@ class TranslationTests(unittest.TestCase):
         points = [i / 10 for i in range(-20, 21)]
         kept = without_negligible(s, lambda e: [evaluate_scalar(e, {"q": v}) for v in points], 1.0)
         self.assertEqual(canonical_form(sum_expr(kept)).skeleton, "C*q^2+C*sin(C*q)+C")
+        offset = without_negligible({**s, (): 3e-6}, lambda e: [evaluate_scalar(e, {"q": v}) for v in points], 1.0)
+        self.assertEqual(canonical_form(sum_expr(offset)).skeleton, "C*q^2+C*sin(C*q)")
 
     def test_postfix_order_of_operon(self):
         # q - 2, then its square, then 3 / that: the first argument stands next to the operator.
@@ -185,8 +187,18 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(eb.pick(rows[0], "b", 0.0), 1)
         same = eb.tune([self.row(i, 0, path, [True, False]) for i in range(3)])["chosen"]
         self.assertEqual((same["setting"], same["kappa"]), ("a", None))
+        small, large = ({"kind": "function", "id": "r", "sample_type": "t", "noise_level": None, "recovered": [True], "fixed": {},
+                         "paths": {f"{b} | all | front": [64, [[1e-9, 1, 0]]] for b in names}} for names in (["medium"], ["large", "medium"]))
+        self.assertEqual(eb.tune([large])["chosen"]["setting"], eb.tune([small])["chosen"]["setting"])
         self.assertIsNone(eb.pick(self.row(0, None, [], []), "a", None))
         self.assertIsNone(eb.pick(self.row(0, None, [], []), "b", 1.0))
+
+    def test_a_library_without_a_training_term_is_not_chosen(self):
+        rows = [{"id": "r", "sample_type": "t", "kind": "trajectory", "noise_level": 0.0, "recovered": [True, False],
+                 "fixed": {"small | polynomial | BIC": 0, "small | columns | BIC": 1, "weak0.2 | general | sr3 0.1": 0}, "paths": {}}]
+        found = eb.tune(rows)
+        self.assertEqual(found["grid"][0]["setting"], "small | polynomial | BIC")
+        self.assertEqual((found["chosen"]["setting"], found["best_fixed"]["setting"]), ("small | columns | BIC",) * 2)
 
     def test_second_order_must_be_clearly_better(self):
         first, second = (eb.Law(lead, (), (), m, 1) for lead, m in (("t", 0.30), ("tt", 0.11)))
@@ -273,10 +285,12 @@ class PySINDyTests(unittest.TestCase):
             self.assertTrue(score_prediction(rec, eb.encode(law, rec, TOK), TOK)["recovered"], system)
 
     def test_noise_free_trajectories(self):
-        for form, delta in (("energy", 0.01), ("resampled0.2", 0.03)):
-            for system in ("harmonic", "double_well", "pendulum", "kepler_radial"):
+        cases = (("energy | q | pooled", 0.01, ("harmonic", "duffing", "double_well", "pendulum", "kepler_radial")),
+                 ("resampled0.012 | q | frols", 0.02, ("harmonic", "duffing", "double_well", "pendulum")))
+        for form, delta, systems in cases:
+            for system in systems:
                 rec = generate_physics_sample(1, random.Random(f"external:{system}"), TOK, system, 0.0)
-                law = eb.answer(rec, "pysindy", f"{form} | q | pooled", 3.0)
+                law = eb.answer(rec, "pysindy", form, 8.0)
                 coefs, basis = split_potential(parse_prefix_ids(rec["token_ids"], TOK))
                 self.assertEqual(set(law.terms), set(basis), (form, system))
                 found = dict(zip(law.terms, law.coefficients))
@@ -328,7 +342,7 @@ class OperonTests(unittest.TestCase):
             for i in range(3):
                 rec = generate_physics_sample(i, random.Random(f"external:{system}:{i}"), TOK, system, 0.0)
                 _, paths = eb.operon_answers(rec, self.fronts(rec, ("polynomial", "columns")))
-                law = eb.choose_law(*paths["small | pooled | front"], 5.0)
+                law = eb.choose_law(*paths["small | library | front"], 5.0)
                 right += score_prediction(rec, eb.encode(law, rec, TOK), TOK)["recovered"]
             self.assertGreaterEqual(right, 2, system)  # a random search may miss one
 

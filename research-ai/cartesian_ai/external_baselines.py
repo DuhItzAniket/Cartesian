@@ -22,21 +22,22 @@ What the libraries and settings encode, beyond the tool:
                          also has u_t. The tool does not choose between the two, so the adapter does (see below).
   pysindy, trajectories  that the kinetic energy is p^2/2 and the force depends on q only. Terms of the potential: those of
                          sparse_regression: q, q^2, q^3, q^4, cos q, sin q, 1/q, 1/q^2, the last two only if q keeps its sign.
-                         They are fitted through dp/dt = -V'(q) (differences, smoothed differences or weak form) or through
-                         the energy relation p^2/2 = E - V(q). `general` is the usual SINDy library in q and p without the
-                         knowledge that the force depends on q only; an answer with a term in p is not a potential.
-  operon, trajectories   the energy relation; functions + - * / square sin cos. The frequency of a sine or cosine is free:
-                         Operon is not told that it is 1 in the corpus.
+                         They are fitted through dp/dt = -V'(q) (differences, smoothed differences, or the weak form on the
+                         points or on a cubic spline through them) or through the energy relation p^2/2 = E - V(q).
+                         `general` is the usual SINDy library in q and p without the knowledge that the force depends on q
+                         only; an answer with a term in p is not a potential.
+  operon, trajectories   the energy relation; functions + - * / square sin cos. The frequency of a sine or cosine is free. The
+                         runs `columns` get cos q, sin q and 1/q as inputs, so they know the unit frequency as PySINDy does.
   operon, functions      + - * / square sin cos exp log sqrt abs, the functions of the generators. For derivative records the
                          function is fitted to the points and differentiated symbolically.
 
 How one law is chosen. `fixed` settings use the tool's own rule: one threshold for all records, or for Operon its own
 criterion (description length, BIC, AIC) on its Pareto front. For PySINDy the adapter then takes the order in time by the
 rule of sparse_regression: first order unless second order leaves less than a third of the unexplained variance. `path`
-settings let the tool propose supports (thresholds, backward or forward elimination; Operon: the models of its Pareto
-fronts) and choose among them, order in time included, by J = n ln(max(misfit, 1e-9)) + kappa ln(n) k, the criterion of
-the internal lists, with the tool's own misfit. All settings are chosen on the validation records of `reranking.tune` by
-most recoveries, one choice per kind of record.
+settings let the tool propose supports (thresholds, backward elimination, forward selection, or `pooled` all of them;
+Operon: the models of its Pareto fronts) and choose among them, order in time included, by
+J = n ln(max(misfit, 1e-9)) + kappa ln(n) k, the criterion of the internal lists, with the tool's own misfit. All settings
+are chosen on the validation records of `reranking.tune` by most recoveries, one choice per kind of record.
 
 Translation: `external_laws.py`. The score contains the constants as the tool wrote them (exact, coefficient_error_raw,
 r2_raw) and after the refit that every method gets (`scoring.refine`; recovered, r2_refined).
@@ -53,7 +54,7 @@ import sys
 import warnings
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, Iterator, List, NamedTuple, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
 try:
     import numpy as np
@@ -89,7 +90,7 @@ from cartesian_ai.tokenizer import CartesianMathTokenizer  # noqa: E402
 VERSIONS = {"pysindy": "2.1.0", "pyoperon": "0.6.2"}
 KINDS = {"pysindy": ("field", "trajectory"), "operon": ("trajectory", "function", "derivative")}
 FLOOR = 1e-9
-KAPPAS = (0.5, 1.0, 2.0, 3.0, 5.0, 8.0, 12.0, 20.0, 30.0, 50.0, 80.0)
+KAPPAS = (0.5, 1.0, 2.0, 3.0, 5.0, 8.0, 12.0, 20.0, 30.0, 50.0, 80.0, 120.0)
 SEED = 0
 
 
@@ -170,7 +171,7 @@ LEADS = {"u_t": FIRST_ORDER, "u_tt": LEADING_TERMS[0]}
 FIELD_WEAK = ((100, 0.05, 4), (200, 0.125, 6), (200, 0.22, 6), (200, 0.3, 6))
 #: how dp/dt is obtained for a trajectory
 TRAJECTORY_FORMS = ("energy", "energy7", "difference2", "difference4", "smooth7", "smooth11", "weak0.2",
-                    "resampled0.1", "resampled0.2", "resampled0.3")
+                    "resampled0.012", "resampled0.02", "resampled0.04", "resampled0.07", "resampled0.1", "resampled0.2")
 RESAMPLING = 8  # the weak form of the tool integrates piecewise linear functions; a cubic spline through the points gives it a finer grid
 
 THRESHOLDS = (0.02, 0.05, 0.1, 0.15, 0.2, 0.3, 0.5)
@@ -188,7 +189,8 @@ def fixed_fits(r: Regression) -> Dict[str, Any]:
     import pysindy as ps
 
     out = {}
-    settings = {f"stlsq {t:g} alpha {a:g}": lambda t=t, a=a: ps.STLSQ(threshold=t, alpha=a) for t in THRESHOLDS for a in ((0.05, 1e-5) if t == 0.1 else (1e-5,))}
+    settings = {f"stlsq {t:g} alpha {a:g}": lambda t=t, a=a: ps.STLSQ(threshold=t, alpha=a)
+                for t in THRESHOLDS for a in ((0.05, 1e-5) if t == 0.1 else (1e-5,))}
     settings.update({f"sr3 {t:g}": lambda t=t: ps.SR3(reg_weight_lam=ps.SR3.calculate_l0_weight(t, 1.0), regularizer="l0", relax_coeff_nu=1.0)
                      for t in (0.1, 0.2, 0.3)})
     settings.update({f"ensemble {t:g}": lambda t=t: ps.EnsembleOptimizer(ps.STLSQ(threshold=t, alpha=1e-5), bagging=True, n_models=10)
@@ -297,7 +299,8 @@ def trajectory_regression(points: Any, form: str, general: bool = False) -> Regr
         y = 0.5 * z[:, 1] ** 2
         return Regression(names, theta - theta.mean(0), y - y.mean())
     if general:
-        library: Any = ps.PolynomialLibrary(degree=3) + ps.CustomLibrary([lambda s: np.sin(s), lambda s: np.cos(s)], [lambda s: f"sin({s})", lambda s: f"cos({s})"])
+        waves = ps.CustomLibrary([lambda s: np.sin(s), lambda s: np.cos(s)], [lambda s: f"sin({s})", lambda s: f"cos({s})"])
+        library: Any = ps.PolynomialLibrary(degree=3) + waves
     else:
         library = ps.CustomLibrary([FORCE[n][0] for n in names], [lambda s, n=n: n for n in names])
     if form.startswith(("weak", "resampled")):
@@ -308,12 +311,15 @@ def trajectory_regression(points: Any, form: str, general: bool = False) -> Regr
             t, z = fine, CubicSpline(t, z)(fine)
         np.random.seed(SEED)
         width = float(form.lstrip("weakrsmpld")) * (t[-1] - t[0])
-        weak = ps.WeakPDELibrary(library, spatiotemporal_grid=t, K=100, H_xt=width, p=6)
+        weak = ps.WeakPDELibrary(library, spatiotemporal_grid=t, K=300 if form.startswith("resampled") else 100, H_xt=width, p=6)
         x = z if general else z[:, :1]
         theta = np.asarray(weak.fit(x).transform(x))
         target = np.asarray(weak.convert_u_dot_integral(z))[:, 1]
     else:
-        method = ps.FiniteDifference(order=int(form[10:])) if form.startswith("difference") else ps.SmoothedFiniteDifference(smoother_kws={"window_length": int(form[6:]), "polyorder": 3})
+        if form.startswith("difference"):
+            method = ps.FiniteDifference(order=int(form[10:]))
+        else:
+            method = ps.SmoothedFiniteDifference(smoother_kws={"window_length": int(form[6:]), "polyorder": 3})
         slope = np.asarray(method(z, t))
         if form.startswith("smooth"):
             z = np.asarray(method.smoothed_x_)
@@ -395,9 +401,20 @@ def _order_in_time(first: Optional[Law], second: Optional[Law]) -> Optional[Law]
 OPERON_SETS = {
     "trajectory": {"polynomial": "add,sub,mul,square", "waves": "add,sub,mul,square,sin,cos", "quotients": "add,sub,mul,div,square,sin,cos",
                    "columns": "add,sub,mul,square"},
-    "function": {"waves": "add,sub,mul,square,sin,cos", "all": "add,sub,mul,div,square,sin,cos,exp,log,sqrt,abs"},
+    "function": {"waves": "add,sub,mul,square,sin,cos", "no waves": "add,sub,mul,div,square,exp,log,sqrt,abs",
+                 "all": "add,sub,mul,div,square,sin,cos,exp,log,sqrt,abs"},
 }
 OPERON_SETS["derivative"] = OPERON_SETS["function"]
+#: Settings that pool the fronts of several runs. `library` leaves out the runs with a free frequency.
+OPERON_POOLS = {
+    "trajectory": {"pooled": tuple(OPERON_SETS["trajectory"]), "library": ("polynomial", "columns")},
+    "function": {"pooled": tuple(OPERON_SETS["function"])},
+}
+OPERON_POOLS["derivative"] = OPERON_POOLS["function"]
+#: Second part of settings that cannot write a term of the training tier (`polynomial`: cos q) or of the internal library
+#: (`waves` and `general`: 1/q). They are part of pools and of the reported grid, but a setting that uses nothing else is not
+#: eligible, whatever it recovers: a library has to contain the terms of both.
+INCOMPLETE = {"trajectory": ("polynomial", "waves", "general"), "function": ("waves", "no waves"), "derivative": ("waves", "no waves")}
 #: Input columns of the set `columns` beside q, as trees; the last one only if q keeps its sign.
 OPERON_COLUMNS = {"cos q": Node("cos", 1.0, (Node("variable"),)), "sin q": Node("sin", 1.0, (Node("variable"),)),
                   "1/q": Node("div", 1.0, (Node("constant"), Node("variable")))}
@@ -466,7 +483,8 @@ def operon_front(rec: Dict[str, Any], primitives: str, budget: Tuple[int, int, i
     column = dict(zip(model.variables_, names))
     out = []
     for m in model.pareto_front_:
-        nodes = [(column[n.HashValue] if n.IsVariable else "square" if n.Type == n.Type.Square else n.Name, float(n.Value), int(n.Arity), int(n.Length)) for n in m["tree"].Nodes]
+        nodes = [(column[n.HashValue] if n.IsVariable else "square" if n.Type == n.Type.Square else n.Name,
+                  float(n.Value), int(n.Arity), int(n.Length)) for n in m["tree"].Nodes]
         row = {"nodes": nodes, "misfit": float(m["mean_squared_error"] / y.var()), "text": m["model"]}
         row.update({short: float(m[long]) for short, long in OPERON_FIXED.items()})
         out.append(row)
@@ -512,8 +530,10 @@ def operon_answers(rec: Dict[str, Any], fronts: Dict[str, List[Dict[str, Any]]])
                 best = min(range(len(fronts[key])), key=lambda i: _finite(fronts[key][i][rule]))
                 fixed[f"{key} | {rule}"] = laws[key][best]
             paths[f"{key} | front"] = (len(rec["points"]), [law for law in laws[key] if law is not None])
-        if len(names) > 1:
-            paths[f"{budget} | pooled | front"] = (len(rec["points"]), [law for key in names for law in laws[key] if law is not None])
+        for pool, members in OPERON_POOLS[record_kind(rec)].items():
+            keys = [f"{budget} | {m}" for m in members]
+            if all(k in fronts for k in keys):
+                paths[f"{budget} | {pool} | front"] = (len(rec["points"]), [law for k in keys for law in laws[k] if law is not None])
     return fixed, paths
 
 
@@ -522,7 +542,8 @@ def _finite(v: float) -> float:
 
 
 def run_fronts(rec: Dict[str, Any], budgets: Sequence[str], sets: Optional[Sequence[str]] = None) -> Dict[str, List[Dict[str, Any]]]:
-    return {f"{b} | {s}": operon_front(rec, s, OPERON_BUDGETS[b]) for b in budgets for s in (sets or OPERON_SETS[record_kind(rec)])}
+    sets = OPERON_SETS[record_kind(rec)] if sets is None else sets
+    return {f"{b} | {s}": operon_front(rec, s, OPERON_BUDGETS[b]) for b in budgets for s in sets}
 
 
 # ---------------------------------------------------------------------------
@@ -592,8 +613,9 @@ def pick(row: Dict[str, Any], setting: str, kappa: Optional[float]) -> Optional[
 def tune(rows: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
     """Recoveries of every setting on the records of one kind, and the best one.
 
-    Ties go to a fixed setting before a path, then to kappa nearest to 1 (the rule of `reranking.select_rule`), then to the
-    first in alphabetical order.
+    A setting whose library lacks a term of the training tier or of the internal library is counted but not chosen (INCOMPLETE).
+    Ties go to a fixed setting before a path, then to the smaller search budget and to kappa nearest to 1, as in
+    `reranking.select_rule`, then to the first in alphabetical order.
     """
     cells = []
     for name in sorted({k for r in rows for k in r["fixed"]}):
@@ -604,10 +626,18 @@ def tune(rows: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
     for name, kappa in cells:
         answers = [(r, pick(r, name, kappa)) for r in rows]
         grid.append({"setting": name, "kappa": kappa, "recovered": sum(i is not None and r["recovered"][i] for r, i in answers)})
-    order = lambda g: (-g["recovered"], g["kappa"] is not None, abs((g["kappa"] or 1.0) - 1.0), g["setting"])  # noqa: E731
+    budgets = list(OPERON_BUDGETS)
+
+    def order(g: Dict[str, Any]) -> Tuple[Any, ...]:
+        head = g["setting"].split(" | ")[0]
+        budget = budgets.index(head) if head in budgets else 0
+        return (-g["recovered"], g["kappa"] is not None, budget, abs((g["kappa"] or 1.0) - 1.0), g["setting"])
+
     grid.sort(key=order)
-    best_fixed = next((g for g in grid if g["kappa"] is None), None)
-    return {"records": len(rows), "chosen": grid[0], "best_fixed": best_fixed, "grid": grid}
+    incomplete = INCOMPLETE.get(rows[0]["kind"], ()) if rows else ()
+    eligible = [g for g in grid if g["setting"].split(" | ")[1:2] not in [[name] for name in incomplete]]
+    best_fixed = next((g for g in eligible if g["kappa"] is None), None)
+    return {"records": len(rows), "chosen": eligible[0], "best_fixed": best_fixed, "grid": grid}
 
 
 # ---------------------------------------------------------------------------
@@ -664,6 +694,72 @@ CODE = ("external_baselines.py", "external_laws.py")
 METHODS = {
     "pysindy": ("pysindy", "chosen"), "pysindy_own_rule": ("pysindy", "own_rule"),
     "operon": ("operon", "chosen"), "operon_own_rule": ("operon", "own_rule"),
+}
+
+
+#: Test records per tier and type by kind, None for all; the first ones in the order of the target hash.
+SAMPLE_PER_TYPE: Dict[str, Optional[int]] = {"field": None, "trajectory": None, "function": 100, "derivative": 100}
+
+#: Written before a tool was run on a test record. `tune` copies it into the protocol together with the chosen settings.
+PLAN: Dict[str, Any] = {
+    "status": "exploratory: the test records had been scored for the registered run implicate_v3 before this comparison was planned; "
+              "no registered gate or verdict changes",
+    "tools": {"pysindy": {"version": VERSIONS["pysindy"], "licence": "MIT"}, "pyoperon": {"version": VERSIONS["pyoperon"], "licence": "MIT"}},
+    "not_compared": {
+        "PySR": "its Julia packages could not be downloaded, so it was not run",
+        "PySINDy MIOSR": "needs the solver Gurobi",
+        "Operon on fields": "it regresses values on columns and has no weak form",
+        "implicit curves": "F(x, y) = 0 has the trivial answer F = 0 for both tools",
+        "PySINDy on functions and derivatives": "its answer is linear in a fixed library; the frequencies and widths of these functions are free",
+    },
+    "input": "points and raster of the record; fields as rebuilt by identification.reconstruct_field; no label, system or noise level",
+    "methods": {
+        "pysindy": "setting of the grid with the most recoveries on the validation records, one per kind of record",
+        "pysindy_own_rule": "the same among settings that use the selection rule of the tool only (`fixed`)",
+        "operon": "as pysindy", "operon_own_rule": "as pysindy_own_rule: description length, BIC or AIC of Operon on one Pareto front",
+    },
+    "knowledge": {
+        "pysindy, fields": "the terms u, u^2, u^3, u_x, u_xx, u_xxx, u u_x (matched) or also all products of the powers with the derivatives (products); "
+                           "u_t for equations of second order in time; no constant term",
+        "pysindy, trajectories": "kinetic energy p^2/2; force depends on q only (not in `general`); potential terms q, q^2, q^3, q^4, cos q, sin q, 1/q, 1/q^2 "
+                                 "with unit frequency, the last two only if q keeps its sign",
+        "operon, trajectories": "p^2/2 = E - V(q); operators + - * / square sin cos; the runs `columns` get cos q, sin q and, "
+                                "if q keeps its sign, 1/q as inputs",
+        "operon, functions": "operators + - * / square sin cos exp log sqrt abs; derivative records: the function is fitted and differentiated",
+        "not given to a tool": "which structures, terms, shares or constants occur in training, which the network and the training lists know",
+        "internal, for comparison": "sparse_regression and sparse_regression_ic have the terms of `matched` and of the potential list and at most 3 "
+                                    "(fields) or 2 (potentials) terms; the tools have no such limit",
+    },
+    "notation": "a cos(b x + c) is a sine with another phase; the translation writes the sine, the corpus either, so about half of the derivative "
+                "records of the family trig_diff cannot count as recovered for Operon. law_agrees does not depend on the notation and is the mark "
+                "to read for functions and derivatives",
+    "translation": "external_laws.py: identities, phases within 1e-3 of a multiple of pi/2, and terms below 1e-4 standard deviations of the target left out; "
+                   "then the common encoding and refit of scoring.py. raw, coefficient_error_raw and r2_raw keep the constants of the tool",
+    "primary_comparison": {"method": "pysindy", "against": "model_selected", "tier": "test_unseen_constants", "records": "physics", "mark": "recovered"},
+    "secondary_comparisons": {
+        "test_unseen_constants": {"pysindy, physics": ["sparse_regression_ic", "training_structures_ic"],
+                                  "operon, trajectories": ["model_selected", "sparse_regression_ic", "training_structures_ic",
+                                                           "list_trajectory_prior", "pysindy"],
+                                  "operon, functions and derivatives": ["model_selected"]},
+        "test_unseen_skeleton": {"pysindy, physics": ["model_recombined", "sparse_regression_ic", "training_terms_ic"],
+                                 "operon, trajectories": ["model_recombined", "sparse_regression_ic", "terms_trajectory_prior", "pysindy"],
+                                 "operon, functions and derivatives": ["model_selected"]},
+        "test_unseen_family": {"pysindy, physics": ["sparse_regression_ic", "model_recombined"], "operon, trajectories": ["sparse_regression_ic", "pysindy"],
+                               "operon, derivatives": ["model_selected"]},
+    },
+    "known_before_the_test": "on 20 synthetic Kepler records without noise, made for the adapter and not part of a tier, the setting chosen for "
+                             "PySINDy on trajectories finds 6 laws, the energy relation with pooled proposals 20. The family is withheld, so this "
+                             "did not enter the choice. On 1 % noise some settings were also tried on such records of kepler_radial and "
+                             "pendulum_spring while the ridge of the elimination was corrected; the choice was left to the validation records",
+    "sample": "all fields and trajectories; of functions and derivatives the first 100 per tier and type in the order of the target hash, fixed here, "
+              "because genetic programming on all 1,000 would take more than the 90 minutes set as the limit",
+    "statistics": "counts with 95 % Wilson intervals, by tier, system and noise level; exact two-sided McNemar test on the discordant pairs of common "
+                  "records, not adjusted for the number of comparisons; marks recovered, law_agrees (r2_refined >= 0.999), the same with the constants "
+                  "of the tool, exact; every answer that is missing or cannot be translated is a failure",
+    "tuning": "validation records of reranking.tune, 60 per type; most recoveries among the settings whose library has every term of the "
+              "training tier and of the internal library (not eligible, but in the grid: the runs `polynomial` and `waves` of Operon alone, "
+              "`no waves` for functions, and the library `general` of PySINDy); ties: own rule of the tool before J, then the smaller search "
+              "budget, then kappa nearest to 1, then the alphabet. A test tier is scored once, after this file is committed",
 }
 
 
@@ -724,6 +820,7 @@ def internal_counts(records: Sequence[Dict[str, Any]], selection: Dict[str, Any]
     for r in records:
         mine[r["sample_type"]] = mine.get(r["sample_type"], 0) + 1
     by_id = {r["id"]: r["sample_type"] for r in records}
+    out = {m: {st: n for st, n in c.items() if st != "implicit_2d"} for m, c in out.items()}  # curves are not compared
     counts: Dict[str, Dict[str, int]] = {}
     for row in marks_of:
         for m in ("sparse_regression", "sparse_regression_ic"):
@@ -785,13 +882,20 @@ def load_protocol(path: Path) -> Dict[str, Any]:
     return protocol
 
 
-def answer(rec: Dict[str, Any], tool: str, setting: str, kappa: Optional[float]) -> Optional[Law]:
-    """The law of one tool with one setting."""
-    if tool == "pysindy":
-        fixed, paths = pysindy_answers(rec, setting)
-    else:
-        budget, name = setting.split(" | ")[:2]
-        fixed, paths = operon_answers(rec, run_fronts(rec, [budget], None if name == "pooled" else [name]))
+def answer(rec: Dict[str, Any], tool: str, setting: str, kappa: Optional[float], known: Optional[Dict[str, Any]] = None) -> Optional[Law]:
+    """The law of one tool with one setting. `known` keeps the work for other settings on the same record."""
+    known = {} if known is None else known
+    head = " | ".join(setting.split(" | ")[:2])
+    if f"{tool} {head}" not in known:
+        if tool == "pysindy":
+            known[f"{tool} {head}"] = pysindy_answers(rec, setting)
+        else:
+            budget, name = setting.split(" | ")[:2]
+            fronts = known.setdefault("fronts", {})
+            wanted = OPERON_POOLS[record_kind(rec)].get(name, (name,))
+            fronts.update(run_fronts(rec, [budget], [n for n in wanted if f"{budget} | {n}" not in fronts]))
+            known[f"{tool} {head}"] = operon_answers(rec, {f"{budget} | {n}": fronts[f"{budget} | {n}"] for n in wanted})
+    fixed, paths = known[f"{tool} {head}"]
     if kappa is None:
         return fixed.get(setting)
     rows, laws = paths.get(setting, (1, []))
@@ -804,12 +908,13 @@ def _score(rec: Dict[str, Any]) -> Dict[str, Any]:
     protocol, tok, group = _WORK
     kind = record_kind(rec)
     field = reconstruct_field(rec) if kind == "field" else None
-    rows = []
+    rows: List[Dict[str, Any]] = []
+    known: Dict[str, Any] = {}
     for method, (tool, which) in METHODS.items():
         if kind not in KINDS[tool]:
             continue
         choice = protocol["settings"][tool][kind][which]
-        law = answer(rec, tool, choice["setting"], choice["kappa"])
+        law = answer(rec, tool, choice["setting"], choice["kappa"], known)
         row = score_prediction(rec, encode(law, rec, tok), tok, field)
         row.update(id=rec["id"], sample_type=rec["sample_type"], noise_level=rec.get("noise_level"), truth=rec["expression_infix"],
                    raw=None if law is None else law.expression(kind).to_infix(), misfit=None if law is None else law.misfit)
@@ -843,7 +948,7 @@ def test_records(args: argparse.Namespace, protocol: Dict[str, Any]) -> List[Dic
     out = []
     for kind in sorted(wanted):
         part = {g: [r for r in rs if record_kind(r) == kind] for g, rs in groups.items()}
-        out += sampled(part, protocol["sample_per_type"].get(kind))
+        out += sampled(part, protocol["sample_per_type"][kind])
     return out
 
 
@@ -899,8 +1004,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 if cell["records"] != expected:
                     raise RuntimeError(f"{tool} has rows for {cell['records']} of {expected} {kind} records")
         report = {
-            "validation_records": len(records), "validation_ids_sha256": ids_digest(records), "settings": settings,
-            "internal_recovered_by_type": internal_counts(physics, _physics_only(json.loads(args.selection.read_text(encoding="utf-8"))), internal),
+            **PLAN, "sample_per_type": SAMPLE_PER_TYPE, "validation_records": len(records), "validation_ids_sha256": ids_digest(records), "settings": settings,
+            "internal_recovered_by_type": internal_counts(records, json.loads(args.selection.read_text(encoding="utf-8")), internal),
             "code_sha256": {name: sha256_text(Path(__file__).resolve().parent / name) for name in CODE},
         }
         args.out.write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8")
@@ -919,10 +1024,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     done = resume(_score, records, args.out, args.workers, (protocol, tok, group))
     print(f"[External] {done} records scored")
     return 0
-
-
-def _physics_only(selection: Dict[str, Any]) -> Dict[str, Any]:
-    return {"results": {m: {"by_sample_type": {st: c for st, c in r["by_sample_type"].items() if st.startswith("phys_")}} for m, r in selection["results"].items()}}
 
 
 if __name__ == "__main__":
