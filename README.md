@@ -121,6 +121,7 @@ python3 scripts/check_claims.py                # compare the numbers in the text
 |---|---|
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | components, interfaces, file formats, what has to be trusted |
 | [docs/METHODS.md](docs/METHODS.md) | definitions, algorithms, assumptions |
+| [docs/SIMULATION.md](docs/SIMULATION.md) | plan and interface for simulations defined by the user |
 | [docs/RESULTS.md](docs/RESULTS.md) | every result with command, table and caveat |
 | [docs/LIMITATIONS.md](docs/LIMITATIONS.md) | limits, unmet goals, withdrawn statements |
 | [docs/REPRODUCIBILITY.md](docs/REPRODUCIBILITY.md) | how to rebuild, test and repeat everything |

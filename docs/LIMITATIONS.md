@@ -50,7 +50,16 @@ This document lists what Project Cartesian does not show, the assumptions behind
 - Observed orders come from three grids each.
 - Gray–Scott has no reference solution. The Burgers solver has no shock capturing and can diverge at any step if the viscous layer is not resolved.
 - Splitting integrators need H = T(p) + V(q). For the double pendulum the implicit method of order 4 misses the energy gate; order 6 meets it.
-- Three-dimensional equations: only the heat equation.
+- Special solvers in three dimensions: only the heat equation.
+- **General solvers** for the user's own equations ([METHODS, sections 8.4 and 9.7](METHODS.md#84-general-systems)):
+  - The tolerance limits the estimated error of each step. The error at the end is not bounded and grows quickly in chaotic systems. The field solver does not estimate its error in space.
+  - They do not conserve energy, norm or volume. For long runs of mechanical systems use the symplectic methods.
+  - Field equations have an explicit method only. Diffusion on fine grids and stiff reactions therefore need many small steps. The implicit method is available for systems of equations; if every equation depends on every unknown, its cost grows as n³.
+  - Not covered: constraints such as incompressibility, shocks, boundary values that change with time, irregular domains, adaptive grids, derivatives above the second, delays and noise.
+  - The step limit of the field solver is proved only for linear periodic equations with constant coefficients and solutions that do not grow, and rests on a stability region that was checked at points. "Growth without bound", "stiff" and "negative diffusion" are diagnoses from numbers.
+  - Events between two sampling points of a step can be missed.
+  - Everything runs on one thread. Results are equal bit for bit only for the same build; other systems and WebAssembly differ in the last digits. WebAssembly was tested under Node.js, not in a browser.
+  - The Studio does not use these solvers.
 
 ## Relativity: Spissitude
 
@@ -59,6 +68,7 @@ This document lists what Project Cartesian does not show, the assumptions behind
 - The reported precession, deflection, delay and critical impact parameters are for equatorial orbits and rays. Conservation was also tested on one inclined Kerr orbit. The adaptive Runge–Kutta method lets the invariants drift in proportion to the time; at its default tolerance the angular momentum is off by 2.0 × 10⁻⁹ after 41 radial periods. Long runs need the Hamiltonian integrator or a much smaller tolerance. The accuracy of the position over long times was not measured for this orbit.
 - Rays that pass close to the photon orbit need small steps. With very coarse steps the tracers report `integration_failed` instead of a result.
 - The interval of special relativity is preserved to 10⁻¹³ up to 0.9999 of the speed of light only in light-cone coordinates.
+- Polytopes above four dimensions: simplex, cube and cross-polytope and their slices only. The check of their faces covers incidences and the Euler relation, not the coordinates. A slice can be refused if the body is nearly as flat as the tolerance.
 - Norm preservation of long products of rotations rests on normalizing the quaternions after every step.
 - Lyapunov exponents are finite-time estimates. The exponents of the chaotic orbits have standard errors of a few percent, computed as if the time blocks were independent.
 

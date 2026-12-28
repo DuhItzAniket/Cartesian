@@ -32,9 +32,14 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 - 2D Schrödinger and Gross-Pitaevskii propagation, a fourth-order splitting, ground states by imaginary time.
 - 2D viscous Burgers equation, 3D heat equation, tape-driven source terms, seven step-size validators in the C interface.
 - `bench_applicate_gates` for the energy, norm and instruction-rate gates of the roadmap.
+- General solver for systems y' = f(t, y, p) of any size from tapes (28 December 2026): explicit Dormand-Prince 5(4) and implicit Radau IIA of order 5 with derivatives from the tapes and band matrices, tolerances, output between the steps, events, cancelling, and a saved state that continues with the same bits. [METHODS, section 8.4](docs/METHODS.md#84-general-systems).
+- General explicit solver for field equations u_t = F(t, x, y, z, u, first and second derivatives) for several fields in 1D, 2D and 3D, with periodic, fixed and zero-flux boundaries, a step limit computed from the equation, and detection of blow-up. [METHODS, section 9.7](docs/METHODS.md#97-general-field-equations).
+- `simulation_capi.hpp`: C interface to both, linked by the Rust driver and tested from typed formulas. Plan for the application: [SIMULATION.md](docs/SIMULATION.md).
+- The engine is compiled with `-ffp-contract=off` in CMake as well, so that compilers do not fuse operations on processors that offer it.
 
 **Spissitude (C++23)**
 - `Rotor4` for compositions of four-dimensional rotations, 24-cell and 600-cell, slices of implicit hypersurfaces, projections from 4D to 2D.
+- Simplex, cube and cross-polytope in any dimension with rotation in any plane, slices by any hyperplane and projection to three dimensions, checked by the Euler relation; C interface `polytope_capi.hpp` (28 December 2026). [METHODS, section 11.4](docs/METHODS.md#114-polytopes-in-any-dimension).
 - General Lorentz boosts, Thomas-Wigner rotation, Doppler shift and aberration.
 - Christoffel symbols by automatic differentiation for Schwarzschild, Reissner-Nordström, Kerr and FLRW metrics and for metrics compiled by Abscissa; adaptive and Hamiltonian geodesic integrators; Kerr orbits outside the equator.
 - Exact integrals for precession, deflection and Shapiro delay as references.

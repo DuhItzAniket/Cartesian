@@ -459,8 +459,8 @@ public:
         return state_;
     }
 
-    /// Ask a running `run` to return soon, at the latest after one evaluation of f or one elimination step. If
-    /// nothing is running, the next `run` returns at once.
+    /// Ask a running `run` to return soon, at the latest after one evaluation of f or of its Jacobian or one
+    /// elimination step. If nothing is running, the next `run` returns at once.
     void cancel() noexcept { cancel_.store(true, std::memory_order_relaxed); }
 
     [[nodiscard]] Progress progress() const noexcept {
