@@ -6,7 +6,7 @@
   import Slider from "./Slider.svelte";
 
   let { session, keys = false }: { session: Session; keys?: boolean } = $props();
-  const editing = $derived(session.editing !== null);
+  const editing = $derived(session.editing !== null && session.states.get(session.editing)?.kind !== "problem");
 </script>
 
 <div class="head">

@@ -262,6 +262,15 @@
   :global([data-layout="tablet"]) .typed {
     display: none;
   }
+  .fix :global(math) {
+    font-size: 1.1em;
+  }
+  :global([data-layout="tablet"]) .fix :global(math) {
+    font-size: 1em;
+  }
+  :global([data-layout="tablet"]) .fix .s {
+    font-size: 0.8125rem;
+  }
   .fix + .fix {
     margin-top: 3px;
   }

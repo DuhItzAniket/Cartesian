@@ -34,6 +34,8 @@ export interface Scene {
   readonly fontSize: number;
   /** A tile or cell with a frame. */
   readonly frame?: View | null;
+  /** Line from the frame to the box with its bounds, in units of the page. */
+  readonly leader?: { readonly x: number; readonly from: number; readonly to: number } | null;
   /** Cell on a curve with lines to the borders of the plot. */
   readonly cross?: View | null;
   /** Rectangles of the page that lie over the plot, where no number is put. */
@@ -57,7 +59,7 @@ export class Painter {
     this.#canvas = canvas;
   }
 
-  /** Returns where the picture is free of curves, and the places of the numbers. */
+  /** Returns where no curve lies, whatever covers the plot, and the places of the numbers. */
   draw(scene: Scene): { free: Free; tags: Tag[] } {
     const { camera, size, ratio, colours, curves } = scene;
     const width = Math.max(1, Math.round(size.width * ratio));
@@ -140,7 +142,7 @@ export class Painter {
       layer.putImageData(this.#image!, 0, 0);
       g.drawImage(this.#layer, 0, 0);
     }
-    return { free, tags: places };
+    return { free: occupancy.free.bind(occupancy), tags: places };
   }
 
   #resize(width: number, height: number): Uint32Array {
@@ -208,6 +210,11 @@ export class Painter {
       g.lineWidth = 2 * ratio;
       const [x, y] = [to.x(xMin) + ratio, to.y(yMax) + ratio];
       g.strokeRect(x, y, Math.max(ratio, to.x(xMax) - x - ratio), Math.max(ratio, to.y(yMin) - y - ratio));
+    }
+    if (scene.leader) {
+      const { x, from, to: end } = scene.leader;
+      g.fillStyle = colours.ink;
+      g.fillRect((x - 0.6) * ratio, from * ratio, 1.25 * ratio, (end - from) * ratio);
     }
     if (scene.cross) {
       const { xMin, xMax, yMin, yMax } = scene.cross;

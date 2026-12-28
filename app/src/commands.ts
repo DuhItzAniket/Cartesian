@@ -26,13 +26,15 @@ export function commands(session: Session): Command[] {
   const selected = session.project.equations.find((e) => e.id === session.selected);
   return [
     { label: "New project", icon: "file", run: () => session.newFile() },
-    { label: "Examples", icon: "graph", checked: undefined, disabled: start, run: () => (session.start = true) },
+    start && session.project.equations.length > 0
+      ? { label: "Back to the project", icon: "graph", run: () => (session.start = false) }
+      : { label: "Examples", icon: "graph", disabled: start, run: () => (session.start = true) },
     { label: "Open file", icon: "folder", keys: "Mod+O", run: () => void session.open() },
     { label: "Save project", icon: "file", keys: "Mod+S", disabled: none, run: () => void session.save() },
     { label: "Save project under another name", keys: "Mod+Shift+S", disabled: none, minor: true, run: () => void session.save(false) },
     { label: "Export figure", icon: "export", keys: "Mod+E", disabled: none, run: () => (session.dialog = "export") },
-    { label: "Undo", icon: "undo", keys: "Mod+Z", disabled: !session.canUndo, apart: true, run: () => session.undo() },
-    { label: "Redo", icon: "redo", keys: "Mod+Shift+Z", disabled: !session.canRedo, run: () => session.redo() },
+    { label: "Undo", icon: "undo", keys: "Mod+Z", disabled: start || !session.canUndo, apart: true, run: () => session.undo() },
+    { label: "Redo", icon: "redo", keys: "Mod+Shift+Z", disabled: start || !session.canRedo, run: () => session.redo() },
     { label: "Add an equation", icon: "add", disabled: start || session.full, minor: true, run: () => session.openDraft() },
     { label: "Delete the selected equation", disabled: start || !selected, minor: true, run: () => selected && session.remove(selected.id) },
     { label: "Copy the selected equation as LaTeX", icon: "copy", disabled: start || !selected, minor: true, run: () => selected && void session.copyLatex(selected.id) },

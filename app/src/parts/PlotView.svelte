@@ -25,6 +25,11 @@
   let callout = $state<HTMLDivElement>();
   let legendAt = $state.raw<{ left: number; top: number; corner: string } | null>(null);
   let calloutAt = $state.raw<{ left: number; top: number } | null>(null);
+  type Covered = { left: number; top: number; width: number; height: number }[];
+  let lastCovered: Covered = [];
+  let lastLeader: { x: number; from: number; to: number } | null = null;
+  /** Set for the rest of a gesture when a picture took too long. */
+  let slow = false;
   let band = $state.raw<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   let dragging = $state(false);
   const pointers = new Map<number, { x: number; y: number }>();
@@ -62,13 +67,15 @@
     if (!painter || !camera || !size) return;
     // The places are results of this effect; reading them here must not start it again.
     const before = untrack(() => ({ legend: legendAt, callout: calloutAt, former: formerAt }));
+    const coarse = dragging && slow;
     const legendSize = legend && { width: legend.offsetWidth, height: legend.offsetHeight };
     const calloutSize = callout && { width: callout.offsetWidth, height: callout.offsetHeight };
     const scene = {
       camera,
       size,
       // Canvases above two pixels per unit cost time and show nothing more.
-      ratio: Math.min(devicePixelRatio, 2),
+      // While the view moves on a slow device, one pixel per unit keeps the picture under the finger.
+      ratio: coarse ? 1 : Math.min(devicePixelRatio, 2),
       curves: session.curves,
       front: session.selected === null ? null : session.numberOf(session.selected),
       tiles: tiles?.result ?? null,
@@ -80,8 +87,10 @@
       frame: tile?.bounds.view ?? null,
       cross: traced?.bounds ?? null,
     };
-    const { free } = painter.draw(scene);
-    const covered: { left: number; top: number; width: number; height: number }[] = [];
+    const started = performance.now();
+    const { free } = painter.draw({ ...scene, covered: lastCovered, leader: lastLeader });
+    let leader: typeof lastLeader = null;
+    const covered: Covered = [];
     const clear: Free = (l, t, r, b) => free(l, t, r, b) && !covered.some((c) => l < c.left + c.width && r > c.left && t < c.top + c.height && b > c.top);
     if (phone) covered.push({ left: size.width - 60, top: 0, width: 60, height: Math.min(size.height, 200) });
     if (box && calloutSize) {
@@ -91,6 +100,13 @@
       const at = placeNear(calloutSize, around, size, clear);
       if (at.left !== before.callout?.left || at.top !== before.callout.top) calloutAt = at;
       covered.push({ ...at, ...calloutSize });
+      // Straight up or down, if the box stands there.
+      const x = Math.max(at.left, around.left) + 16;
+      if (tile && x < Math.min(at.left + calloutSize.width, around.right) - 6) {
+        const bottom = at.top + calloutSize.height;
+        if (bottom < around.top) leader = { x, from: bottom, to: around.top };
+        else if (at.top > around.bottom) leader = { x, from: around.bottom, to: at.top };
+      }
     }
     if (legendSize) {
       const corners = ["bottom-left", "bottom-right", "top-left", "top-right"] as const;
@@ -109,7 +125,10 @@
       if (at) covered.push({ ...at, ...formerSize });
     }
     // Once more with the boxes, so that no number of a curve lies under one.
-    if (covered.length > 0) painter.draw({ ...scene, covered });
+    if (JSON.stringify([covered, leader]) !== JSON.stringify([lastCovered, lastLeader])) painter.draw({ ...scene, covered, leader });
+    lastCovered = covered;
+    lastLeader = leader;
+    slow = coarse || performance.now() - started > 24;
   });
 
   $effect(() => {

@@ -88,6 +88,8 @@
     touch-action: manipulation;
   }
   button {
+    display: grid;
+    place-items: center;
     border: 0;
     border-radius: 0;
     background: var(--panel);

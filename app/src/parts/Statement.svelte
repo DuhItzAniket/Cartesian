@@ -18,19 +18,19 @@
 
 {#if !equation}
   <div class="say" data-test="statement">
-    <Icon name="info" />
+    <Icon name="info" size={24} />
     <h3>No equation</h3>
     <p>Type one on the left, for example y = sin x.</p>
   </div>
 {:else if state?.kind === "enclosed" && late}
   <div class="say" data-test="statement">
-    <Icon name="info" />
+    <Icon name="info" size={24} />
     <h3>Plotting the new view</h3>
     <p>The picture and the numbers still belong to the view before it. Parts without a result are grey.</p>
   </div>
 {:else if state?.kind === "enclosed"}
   <div class="say enclosed" data-test="statement">
-    <Icon name="enclosed" />
+    <Icon name="enclosed" size={24} />
     <h3>Enclosed</h3>
     {#if state.result.markedCells === 0}
       <p>This view contains no point of equation {n}.</p>
@@ -42,31 +42,36 @@
   </div>
 {:else if state?.kind === "problem"}
   <div class="say wrong" data-test="statement">
-    <Icon name="warning" />
-    <h3>No result</h3>
-    <p>Equation {n} is not computed until it can be read.{#if others}{" "}{others} not affected.{/if}</p>
+    <Icon name="warning" size={24} />
+    {#if short}
+      <h3>Equation {n} cannot be read</h3>
+      <p>{others ? `${others} not affected.` : "It is not computed."}</p>
+    {:else}
+      <h3>No result</h3>
+      <p>Equation {n} is not computed until it can be read.{#if others}{" "}{others} not affected.{/if}</p>
+    {/if}
   </div>
 {:else if state?.kind === "refused"}
   <div class="say wrong" data-test="statement">
-    <Icon name="warning" />
+    <Icon name="warning" size={24} />
     <h3>No result</h3>
     <p>{state.message}</p>
   </div>
 {:else if state?.kind === "hidden"}
   <div class="say" data-test="statement">
-    <Icon name="hide" />
+    <Icon name="hide" size={24} />
     <h3>Hidden</h3>
     <p>Equation {n} is not drawn and not computed.</p>
   </div>
 {:else if state?.kind === "stopped"}
   <div class="say" data-test="statement">
-    <Icon name="stop" />
+    <Icon name="stop" size={24} />
     <h3>Stopped</h3>
     <p>There is no result for equation {n}. <button type="button" class="again" onclick={() => session.resume(equation.id)}>Plot again</button></p>
   </div>
 {:else}
   <div class="say" data-test="statement">
-    <Icon name="info" />
+    <Icon name="info" size={24} />
     <h3>{late ? "Plotting" : "\u00a0"}</h3>
     <p>{late ? `The engine has not finished equation ${n}. A dotted line is a former curve; nothing is stated about it.` : "\u00a0"}</p>
   </div>

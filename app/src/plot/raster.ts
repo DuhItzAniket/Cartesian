@@ -102,20 +102,18 @@ export function paintCurves(
   stripe: number,
 ): void {
   const edges: number[][] = strokes.map(() => []);
-  for (let y = 0, p = 0; y < height; y++) {
-    for (let x = 0; x < width; x++, p++) {
-      const here = mask[p];
-      if (here === 0) continue;
-      const all =
-        (x > 0 ? mask[p - 1] : here) &
-        (x < width - 1 ? mask[p + 1] : here) &
-        (y > 0 ? mask[p - width] : here) &
-        (y < height - 1 ? mask[p + width] : here);
-      const open = here & ~all;
-      if (open === 0) continue;
-      for (let i = 0; i < strokes.length; i++) if (open & (1 << i)) edges[i].push(p);
-    }
-  }
+  const last = width * height - width;
+  eachMarked(mask, width * height, (p, here) => {
+    const x = p % width;
+    const all =
+      (x > 0 ? mask[p - 1] : here) &
+      (x < width - 1 ? mask[p + 1] : here) &
+      (p >= width ? mask[p - width] : here) &
+      (p < last ? mask[p + width] : here);
+    const open = here & ~all;
+    if (open === 0) return;
+    for (let i = 0; i < strokes.length; i++) if (open & (1 << i)) edges[i].push(p);
+  });
   const cover = new Uint8Array(width * height);
   for (const i of order) {
     const stroke = strokes[i];
@@ -126,19 +124,27 @@ export function paintCurves(
       cover[p] = 0;
     }
   }
-  for (let y = 0, p = 0; y < height; y++) {
-    for (let x = 0; x < width; x++, p++) {
-      const here = mask[p];
-      if (here === 0) continue;
-      let index = 31 - Math.clz32(here);
-      if ((here & (here - 1)) !== 0) {
-        const all: number[] = [];
-        for (let i = 0; i < strokes.length; i++) if (here & (1 << i)) all.push(i);
-        index = all[Math.floor((x + y) / stripe) % all.length];
-      }
-      pixels[p] = strokes[index]!.colour;
+  eachMarked(mask, width * height, (p, here) => {
+    let index = 31 - Math.clz32(here);
+    if ((here & (here - 1)) !== 0) {
+      const all: number[] = [];
+      for (let i = 0; i < strokes.length; i++) if (here & (1 << i)) all.push(i);
+      const x = p % width;
+      index = all[Math.floor((x + (p - x) / width) / stripe) % all.length];
     }
+    pixels[p] = strokes[index]!.colour;
+  });
+}
+
+/** Calls `visit` for every pixel with a mark. Most pixels have none, so four are looked at in one step. */
+function eachMarked(mask: Uint8Array, length: number, visit: (pixel: number, marks: number) => void): void {
+  const whole = mask.byteOffset % 4 === 0 ? length >> 2 : 0;
+  const fours = new Uint32Array(mask.buffer, whole ? mask.byteOffset : 0, whole);
+  for (let i = 0; i < whole; i++) {
+    if (fours[i] === 0) continue;
+    for (let p = 4 * i; p < 4 * i + 4; p++) if (mask[p] !== 0) visit(p, mask[p]);
   }
+  for (let p = 4 * whole; p < length; p++) if (mask[p] !== 0) visit(p, mask[p]);
 }
 
 /** Puts discs with soft edges around the pixels of `edges` into `cover` and returns the touched pixels. */
@@ -219,10 +225,10 @@ export class Occupancy {
     this.#across = Math.ceil(width / field);
     this.#down = Math.ceil(height / field);
     this.#taken = new Uint8Array(this.#across * this.#down);
-    for (let y = 0, p = 0; y < height; y++) {
-      const row = Math.floor(y / field) * this.#across;
-      for (let x = 0; x < width; x++, p++) if (mask[p] !== 0) this.#taken[row + Math.floor(x / field)] = 1;
-    }
+    eachMarked(mask, width * height, (p) => {
+      const x = p % width;
+      this.#taken[Math.floor((p - x) / width / field) * this.#across + Math.floor(x / field)] = 1;
+    });
   }
 
   /** True if no marked pixel lies in the rectangle. It may also say no if one is close by. */

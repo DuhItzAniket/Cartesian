@@ -92,15 +92,6 @@
             <span class="step"><IconButton icon="add" label="More depth" disabled={equation.depth >= MOST_DEPTH} onclick={() => depth(equation.depth + 1)} /></span>
           </div>
         </div>
-        {#if result}
-          <details class="how">
-            <summary><Icon name="right" />How it was computed</summary>
-          <p class="origin s m" data-test="provenance">
-            {result.method}, engine {result.engineVersion}. {result.place}. {count(result.evaluations)} evaluations{#if result.affineEvaluations}{" "}and {count(result.affineEvaluations)} affine ones{/if},
-            {milliseconds(result.engineMilliseconds)}.
-          </p>
-          </details>
-        {/if}
       </section>
       <section class="sec">
         <h2>Appearance</h2>
@@ -130,6 +121,17 @@
           </select>
         </div>
       </section>
+      {#if result}
+        <section class="sec">
+          <details>
+            <summary><Icon name="right" />How it was computed</summary>
+            <p class="origin s m" data-test="provenance">
+              {result.method}, engine {result.engineVersion}. {result.place}. {count(result.evaluations)} evaluations{#if result.affineEvaluations}{" "}and {count(result.affineEvaluations)} affine ones{/if},
+              {milliseconds(result.engineMilliseconds)}.
+            </p>
+          </details>
+        </section>
+      {/if}
     {/if}
   </div>
   <div class="foot">
@@ -142,7 +144,7 @@
 {/if}
 
 <style>
-  details {
+  .sec > details:not(:first-child) {
     margin-top: 6px;
   }
   .basis {

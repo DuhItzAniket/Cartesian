@@ -7,8 +7,8 @@ use crate::{Error, ErrorKind, View};
 /// [`abscissa::notation::MAX_DEPTH`] levels, before the stack is exhausted.
 pub const MAX_EQUATION_LENGTH: usize = 1000;
 pub const MIN_DEPTH: u32 = 1;
-/// At most 4^11 cells, about four million, so that every request ends. The bound is weak: a dense
-/// curve of a long equation can take minutes.
+/// At most 4^11 cells, about four million, so that every request ends. The bound is weak: the slowest
+/// equation found so far took about 50 seconds on a computer.
 pub const MAX_DEPTH: u32 = 11;
 /// Most cells per side in the sign test.
 pub const MAX_SIGN_TEST: u32 = 1024;

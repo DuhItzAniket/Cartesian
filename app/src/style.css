@@ -94,7 +94,6 @@ hr { border: 0; border-top: 1px solid var(--line); }
 
 /* A statement with its sign */
 .say { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr); gap: 4px 10px; }
-.say > svg { width: 1.5rem; height: 1.5rem; }
 .say h3 { font-size: 1.0625rem; line-height: 1.5rem; }
 .say p { grid-column: 2; color: var(--ink2); }
 .enclosed h3, .enclosed > svg, .enclosed b { color: var(--enclosed); }

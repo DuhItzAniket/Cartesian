@@ -237,7 +237,7 @@ const flows = {
     const box = await field(page, 2).boundingBox();
     assert.ok(open - box.x < 16 && equals - open > 80 && equals < box.x + box.width);
     assert.equal(await field(page, 2).getAttribute("aria-invalid"), "true");
-    if (!isPhone(t.name)) assert.match(await statement(page).first().innerText(), /No result[\s\S]*Equation 1 is not affected/);
+    if (!isPhone(t.name)) assert.match(await statement(page).first().innerText(), /(No result|Equation 2 cannot be read)[\s\S]*Equation 1 is not affected/);
     // The former curve is dotted: no pixel has the colour of a result.
     assert.equal(await pixelsOf(page, "curve2"), 0);
     assert.ok((await pixelsOf(page, "curve1")) > 300);
@@ -741,6 +741,18 @@ const single = {
     await page.getByRole("button", { name: /A circle/ }).click();
     await until("a plot after the fault", async () => (await plot(page).getAttribute("data-ready")) === "true" && (await pixelsOf(page, "curve1")) > 300);
     await context.close();
+  },
+
+  async "the first page can be opened again, and the project is still there"() {
+    const t = await open("computer");
+    const { page } = t;
+    const before = await example(t, /Rings/);
+    await command(t, "Examples");
+    await page.getByText("One equation, two ways to draw it").waitFor();
+    assert.ok(await page.getByRole("button", { name: "Undo" }).isDisabled());
+    await command(t, "Back to the project");
+    assert.equal(await settled(page), before);
+    await finish(t);
   },
 
   async "high contrast and dark colours as the system"() {
