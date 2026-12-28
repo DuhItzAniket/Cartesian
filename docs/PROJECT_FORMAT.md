@@ -23,7 +23,7 @@ engine = 0.1.0
 x = -5 to 5
 y = -4.875 to 4.875
 grid = off
-tiles = 1
+tiles = selected
 
 [equation 1]
 formula = y^2 = x^3 + a*x + b
@@ -56,7 +56,7 @@ range = -10 to 10
 | | `application`, `engine` | versions that wrote the file; `engine` is the one that computed the plots | shown as unknown |
 | `[view]` | `x`, `y` | `LOW to HIGH` | the first view of the application |
 | | `grid` | `on`, `off` | `off` |
-| | `tiles` | number of the equation whose empty tiles are shown, or `off` | the first equation |
+| | `tiles` | whose empty tiles are shown: `selected` for the selected equation, the number of one that the user has chosen, or `off`. In a file with one equation in the plane a number means `selected`, because versions before that word always wrote a number | `selected` |
 | `[equation N]`, one to six in the plane | `formula` | up to 1,000 characters, as typed; the notation is described in [METHODS.md](METHODS.md) | the equation is left out |
 | | `colour` | 1 to 6, a colour of the palette | the first free one |
 | | `line` | width in pixels: 1, 2, 3, 4 or 6; `auto` for the width of the settings | `auto` |
@@ -67,6 +67,7 @@ range = -10 to 10
 | | `range` | `LOW to HIGH`, the ends of the slider | -10 to 10 |
 
 - Equations are numbered by their order in the file.
+- Tiles never belong to an equation that is not shown: if the chosen or the selected one is hidden, they belong to a shown one until it is back. Files written before 28 December 2026 always hold a number or `off`; versions of the application before that date skip `selected` with a note and take the first equation.
 - The two ends of a range must have a distance that double precision can hold; -1e308 to 1e308 is refused.
 - A view with other proportions than the window is shown completely, with more on two sides. The ranges in the file are what the plot showed when it was saved, so a file that is opened on the same screen gives the same cells. For the same cells on every screen, write a number for `depth`.
 - The results are not saved. They are computed again from the file, with method, depth and version as stated.
@@ -74,7 +75,7 @@ range = -10 to 10
 
 ## 3. Space, version 2
 
-A project with something in space has version 2. It contains everything of version 1 and the parts below. A project that uses the plane only is still written as version 1, so that older applications can read it.
+A project with something in space, or with the picture in space open, has version 2. It contains everything of version 1, with the same meaning, and the parts below. A project that uses the plane only is still written as version 1, so that older applications can read it.
 
 ```text
 cartesian-project 2
@@ -84,7 +85,7 @@ engine = 0.1.0
 
 [view]
 grid = off
-tiles = off
+tiles = selected
 picture = space
 
 [space]
@@ -163,7 +164,8 @@ shown = yes
 | | `eye` | distance of the eye along each hidden direction, larger than the size; 0 for a parallel projection. In *n* dimensions, more than √(n − 3) times the size sees the shape in every position; with less, some turns are refused | 2.5 √(n − 3) times the size |
 | | `colour`, `shown` | as for equations | |
 
-- Six entries fit into space, equations and shapes together, beside six equations of the plane.
+- Six entries fit into space, equations and shapes together, beside six equations of the plane. They are numbered together, by their order in the file.
+- `tiles` names an equation of the plane, by its number in the file; the number of a surface or a shape means `selected`. In a file without an equation in the plane `off` means `selected` as well, because the first versions with space always wrote `off` there.
 - For an equation in space, `line`, `method` and `depth` have no effect. They are kept for the case that it returns to the plane.
 - The positions of a section and of slices, the angles and the box are exact numbers. Surfaces, sections and measured distances are not saved; they are computed again.
 
@@ -197,4 +199,6 @@ curve1 = #7fb2ff
 
 ## 6. Versions
 
-A change that older applications would misunderstand gets a new number in the first line. Version 2 of projects added space; an older application would have read an equation in space as one of the plane. New applications read all earlier versions. Entries that older applications can skip without harm may be added without a new number.
+A change that older applications would misunderstand gets a new number in the first line. Version 2 of projects added space; an older application would have read an equation in space as one of the plane. New applications read all earlier versions. Entries that older applications can skip without harm may be added without a new number, such as `tiles = selected`.
+
+The folder `app/testdata/projects` holds files that earlier states of the application have written. The tests read all of them.

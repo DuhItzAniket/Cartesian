@@ -496,7 +496,32 @@ Marked numbers in the new entries come from the ledger `benchmarks/claims.json`.
 - **Moving the picture:** The finished picture is moved and the new one is made less often. In Chromium at 390 by 844 with the processor slowed down four times, on a shared machine, 3 to 17 of about 300 pictures came later than 25 ms with two curves, against 78 and 87 before. This is no measurement on a phone.
 - **What the former tests had missed:** They filled fields without a tap or a click, looked at the page only at rest, and compared pixels only for curves of equal depth. In the figure as SVG a finer curve covered half of the cells of a coarser one.
 
-### Entry 047: The C++ engines in the application
+### Entry 047: Second test on real devices, Graph view
+- **Date:** 2026-12-28
+- **Question:** Does the Graph view hold on the laptop and the phone of entry 044, and what do they show that the tests on Linux did not?
+- **Status:** The plots are equal on both devices. Four faults and five smaller ones were found. They are corrected and tested on Linux, x86-64, in Chromium 159; the corrections have not been on a device, and the parts for Android were not built where they were written. The gate of phase 3 is open.
+- **Test**, workflow run 52321169033, commit `49aae17`, reported from the laptop of the maintainer:
+  - Laptop Lenovo 83DG, Windows 11, WebView2 159: 34 of 34 plots equal; `sin(x*y) = 0` at depth 8: 3.4 ms (median of 15).
+  - Phone Motorola moto g35 5G, Android 15, WebView 159.0.8154.107: 34 of 34 plots equal; the same plot 10.8 ms.
+  - Late pictures on the phone: 19 of 1042 (1.8 %) and 11 of 1049 (1.0 %) while dragging for 10 s; 33 of 226 (14.6 %) while moving the two sliders. The first version had 57 of 393 (14.5 %) while dragging, but it was measured with several short swipes, so the comparison is not exact. Windows was not measured.
+  - Pinching and turning worked. Both were simulated through adb and not done by hand.
+- **Faults, their causes and what holds now:**
+  - *Back on the phone left the application while a menu was open, and Undo was empty afterwards.* Nobody listened to Back. Undo was lost because Android 13 and later move an application into the background only if the home screen has started it; in every other case Back ends it (read in the source of Android 14 and 15, `ActivityClientController.onBackPressed`). Now Back closes what was opened last, and with nothing open the application goes into the background without being ended. The last 50 steps for Undo are also kept on the device whenever the page is hidden, so that they survive the end of the process.
+  - *Clock and symbols white on white, with a light application on a dark phone.* The generated activity chooses them after the system. Now the page says whether it is dark. By the source of the parts used, iOS had the same fault, and on Windows only the title bar differed from the page; it can be read in both cases, because the system draws all of it.
+  - *`y = ln x` as second equation without hatching and tint, while the button for the tiles was on.* The tiles belonged to the first equation, which was hidden. Now they belong to the selected equation if it is shown, otherwise to a shown one, unless the user has chosen one.
+  - *Status line cut off at the default size of the window.* Now parts of it give way in a fixed order.
+  - *Numbers of the axes* could move up to 60 units away from their tick, and in the preview of a figure the same distances were larger in relation to the picture. Now a number stands at its tick or is left out.
+  - *Export window* with two scrollbars, a dialog for every file and the wrong proposed name; a tooltip over the menu of the project; *New project* over unsaved work without a word. All corrected; Undo now also restores the file to which a project belongs.
+- **Moving a slider:** In Chromium at 390 by 844 with the processor slowed down four times, the page worked longer than 16 ms on 172 and 175 of 231 and 234 new curves: each was drawn as a whole within one refresh of the screen. Pictures that take long are now made in parts of about 5 ms, and the former picture stays until the new one is complete: 25 and 30 of 222 and 218. Late refreshes went from 39 and 52 of about 840 to 21 and 19 of about 790 on a machine that was shared with other work. This is no measurement on a phone.
+- **Relatives of these faults, looked for afterwards:** the keyboard of the system left no room for the open line on a phone; on Android the page would lie below the bars of the system with a web view before version 136, and the keyboard would cover it before version 139 (from the documentation of the web view, not seen); now the activity gives the page the free part of the window itself; the export window had two scrollbars again on a phone on its side; the line below the plot was too full on tablets of 900 pixels.
+- **Review of the corrections**, the same day, without a device. Two of them had made something worse:
+  - *An axis could be without any number* where curves cross both borders, for example in "Rings" on a phone (0 numbers on both axes in a plot of 390 by 420). Now the numbers stand inside the plot in that case, at the end of long ticks. A view such as sin(20x) sin(20y) = 0 has no room for any number; the page then names the view in words.
+  - *The page could say "Enclosed" over a picture of former values.* A picture that is made in parts comes later than its result, and the words waited for the result only: up to 12 refreshes in twelve movements at 1600 by 1000 with two pixels per unit and the processor slowed down four times. The words now wait for the pixels, and a test compares both after every refresh. The same test showed that the description of the plot for screen readers had always named a new text for a moment together with the result of the former one; corrected.
+  - The former test had asked the state of the page and not the canvas for the age of the curve. Measured at the canvas, under the same conditions, the oldest curve in full colour was 216 to 365 ms old in three runs, against 368 and 462 ms in the review. A picture in parts is now finished at once after 60 ms, and on a device that needs more than 40 ms for one the moving picture has one pixel per unit. The machine was shared with other work.
+  - Older faults found on the way: a project saved as "New project" made the menu of the project unusable for good, because its entries were told apart by their names; the key Return replaced files in the question about existing ones; Undo was lost if the application ended while the examples lay over a project; a larger standard font of the browser pushed the tools under the inspector.
+- **What the former tests had missed:** They had no Back button, no colours of the system beside those of the page, no keyboard that takes room, four sizes of windows, and equations that were always shown.
+
+### Entry 048: The C++ engines in the application
 - **Date:** 2026-12-28
 - **Question:** How can the C++ engines run in the application on every system and in the browser, and do they give the same results there?
 - **Status:** Works on Linux (x86-64, and ARM64 in the emulator QEMU) and as WebAssembly in Node.js 22 and Chromium 159. The builds for Windows, macOS, Android and iOS are described in the workflow and have not run. No view of the application uses shapes yet.
@@ -509,7 +534,7 @@ Marked numbers in the new entries come from the ledger `benchmarks/claims.json`.
 - **Times,** the same machine, best of seven, with analysis and packing: that surface with 187,656 triangles 87 ms as WebAssembly, with the measured distance at 1.3 million points 257 ms; z = (x² + 3y²) e^(1-x²-y²) on 120 by 120 cells 9 ms, against 148 ms by tetrahedra on 120 × 120 × 74. A section takes 5 ms in Chromium.
 - **Checks against known values:** tables in [METHODS, sections 10 and 11.4](METHODS.md#10-surface-meshes).
 
-### Entry 048: The picture in space
+### Entry 049: The picture in space
 - **Date:** 2026-12-28
 - **Question:** Does the drawn picture show the mesh of the engine, does turning compute nothing, and is it smooth?
 - **Status:** Works in Chromium 159 and in the Linux package under a virtual display (WebKitGTK), light and dark, at 1440 × 900, 1024 × 768, 390 × 844 and 360 × 640, with text up to 200 %. Not run on Windows, macOS, Android, iOS, Safari, Firefox or any device with a graphics card.
@@ -521,7 +546,7 @@ Marked numbers in the new entries come from the ledger `benchmarks/claims.json`.
 - **Faults found by the tests:** the first page asked for its small pictures again and again; playing made every picture a step of undo; the focus of the keyboard changed the picture on its way through the list.
 - **Open:** the same measurement on the phone and the laptop; a gate for smoothness was never fixed as a number, only "smooth turning".
 
-### Entry 049: Corrections of the picture in space after two reviews
+### Entry 050: Corrections of the picture in space after two reviews
 - **Date:** 2026-12-28
 - **Question:** Two reviews used the built application, one for correctness and one for its use. Which of their findings are faults, and are they gone?
 - **Status:** Corrected and tested in Chromium 159, in Node.js and natively on Linux. Nothing of it was run on Windows, macOS, Android, iOS, Safari, Firefox or a device with a graphics card, and the workflow did not run.
@@ -534,7 +559,24 @@ Marked numbers in the new entries come from the ledger `benchmarks/claims.json`.
 - **Cost:** the search for missed cells makes the last step of the surface with 187,656 triangles longer, natively from 194 to 308 ms (median of seven) on the shared machine. The surface is seen before that.
 - **Changed after the review of use:** equal lengths as the rule, the first formula with z opens space, a turn about the point under the pointer, and the rest of the list in the [changelog](../CHANGELOG.md).
 - **Not followed:** looking along an axis in perspective puts numbers over the surface. Changing to a parallel projection by itself, as Blender does, would change a setting that the user chose; it is left as it is. An angle such as 35.26439 stays in its field with all digits, because a rounded number is never shown as the value; captions round it.
-- **Open:** z = f(x, y) is not examined for missed peaks; the edge of the domain for F(x, y, z) = 0; everything that entry 048 leaves open.
+- **Open:** z = f(x, y) is not examined for missed peaks; the edge of the domain for F(x, y, z) = 0; everything that entry 049 leaves open.
+
+### Entry 051: The corrections of the Graph view in the application with space
+- **Date:** 2026-12-28
+- **Question:** The corrections after the second test on devices (entry 047) and the picture in space (entries 048 to 050) were made side by side. Do the corrections hold in space as well, and does the merged application read the files of both?
+- **Status:** Merged and tested on Linux, x86-64: in Chromium 159, in Node.js, natively, and as a deb package under a virtual display, all without a graphics card. Nothing of it was run on Windows, macOS, Android, iOS, in an emulator or by the workflow.
+- **Numbers of entries:** Both branches had an entry 047. The one on the devices keeps its number. The three on shapes and space, called 047 to 049 in the messages of their commits, are 048 to 050 here.
+- **Back on Android** closes in space what was opened last, for example a menu, the properties, a section that the user has switched on, playing, a tool, and the keys. A section that came with a file is part of the project and stays.
+- **Files:** A figure, a mesh or a table of a section and the files saved with it need one dialog and get one name; tested for SVG, PNG, STL, OBJ and both kinds of CSV with stand-ins for the commands of the application.
+- **Project format:** One version 2, with space and with `tiles = selected`. Ten stored files, written by the code of four earlier commits and by this one, open without a note and keep their meaning. The first versions with space wrote `tiles = off` when the plane was empty, so `off` counts as `selected` in such a file. The steps for Undo that survive the end of the application contain the picture in space now; steps kept by an earlier build are dropped once, the project is not.
+- **Words and pixels:** A test compares the statement with the drawn surface after every refresh while a slider moves, with the processor slowed down four times. With WebGL2 both change in the same refresh, also without a rule for it. Without WebGL2 the page had stated the new result over the former picture, because the simple drawing gets a coarser mesh of its own first; now the words wait for it.
+- **Faults found on the way:**
+  - A surface that came from a file or a former start with the plane only kept the box from -5 to 5 when it was drawn in space: `z = 10x` was cut off at 5. Its heights are looked for now.
+  - After a look into space the first equation of the plane was selected and not the one before, and the tiles moved with it.
+  - The choice between plane and space had made the bar of the tools too full in windows of 900 to 950, 1200 to 1230 and about 1300 units. In a window of 480 by 320 the line below the picture lay outside, and in low windows the examples of the first page and the button for the slice were covered.
+- **Not carried over:** Pictures in parts (entry 047) concern the plane only. In space a coarse surface is computed and drawn first. While a slider moved in a window of 390 by 844 with two pixels per unit and the processor slowed down four times, 83 of 102 refreshes for z = a sin(x + y) and 58 of 123 for a surface of the fourth degree came later than 25 ms, the longest after 50 ms. Here the processor draws in place of a graphics card, so this says little about devices.
+- **Tests:** see the end of this entry.
+- **Open:** Everything that entries 047 and 049 leave open: the corrections and the picture in space on the laptop and the phone, and the first run of the workflow with the C++ engines.
 
 ---
 

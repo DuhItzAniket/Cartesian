@@ -670,7 +670,7 @@ test("both pictures have lists of their own, and an equation can go to the other
   for (let i = 0; i < 8; i++) p = addEquation(p, `z = ${i}`).project;
   assert.equal(entriesOf(p, "space").length, MOST_EQUATIONS);
   assert.equal(sendEquation(p, line, "space"), null, "space is full");
-  assert.equal(p.tilesOf, line, "surfaces have no tiles");
+  assert.equal(p.tilesOf, "selected");
   const [, second] = entriesOf(p, "space");
   p = moveEquation(p, second.id, -1);
   assert.equal(entriesOf(p, "space")[0].id, second.id);

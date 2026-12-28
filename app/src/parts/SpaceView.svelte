@@ -15,7 +15,7 @@
   import { pointAt } from "../space/pick.ts";
   import { sectionName, shapePicture, simplePicture, surfacePicture, type SurfacePicture } from "../space/scene.ts";
   import { offsets } from "../space/section.ts";
-  import { NoGraphics, SurfacePainter } from "../space/surface-gl.ts";
+  import { NoGraphics, SurfacePainter, type Surface } from "../space/surface-gl.ts";
   import { inShort, number, seenFrom } from "../space/words.ts";
   import IconButton from "./IconButton.svelte";
   import LookMenu from "./LookMenu.svelte";
@@ -49,7 +49,7 @@
   const former = $derived(formerSurfaces(session));
   const both = $derived(size !== null && size.width >= 560);
   const panes = $derived<("projection" | "slice")[]>(both ? ["projection", "slice"] : [session.shapePicture]);
-  const fontSize = $derived((phone ? 13 : 14) * settings.choices.textSize);
+  const fontSize = $derived((phone ? 13 : 14) * settings.textScale);
 
   // Canvases -----------------------------------------------------------------------------------------
 
@@ -105,8 +105,9 @@
     };
   });
 
-  /** Coarse meshes for the drawing without the graphics card. */
+  /** Coarse meshes for the drawing without the graphics card, and the results in place of which they are drawn. */
   let coarse = $state.raw<ReadonlyMap<number, SurfaceResult>>(new Map());
+  let coarseOf: ReadonlyMap<number, SurfaceResult> = new Map();
   const asked = new Map<number, SurfaceResult>();
   $effect(() => {
     if (graphics === "card") return;
@@ -115,7 +116,11 @@
       asked.set(id, result);
       const request = coarser(result.settings, result.form, result.form === "height" ? 2600 : 11_000) ?? result.settings;
       session.engine.surface({ ...request, measure: false }).then(
-        (light) => asked.get(id) === result && (coarse = new Map([...coarse, [id, light]])),
+        (light) => {
+          if (asked.get(id) !== result) return;
+          coarseOf = new Map([...coarseOf, [id, result]]);
+          coarse = new Map([...coarse, [id, light]]);
+        },
         () => {},
       );
     }
@@ -131,12 +136,20 @@
   }
 
   let frameRequest = 0;
-  const ask = () => (frameRequest ||= requestAnimationFrame(draw));
+  /** The picture on the screen is not yet the one of the page. */
+  let drawing = $state(false);
+  function ask(): void {
+    drawing = true;
+    frameRequest ||= requestAnimationFrame(draw);
+  }
   $effect(() => {
     void [fonts, attempt, coarse, graphics, size, camera, surfaces, cuts, shaped, panes, session.project.space, settings.colours, fontSize, phone, gazing, session.atSection];
     ask();
   });
-  $effect(() => () => cancelAnimationFrame(frameRequest));
+  $effect(() => () => {
+    cancelAnimationFrame(frameRequest);
+    session.space.shows(null);
+  });
 
   let picture: SurfacePicture | null = null;
   let lens = $state.raw<Lens | null>(null);
@@ -185,12 +198,15 @@
   let rough = $state(false);
 
   /** On phones buttons lie over the right side of the picture, or over its top if it is low; elsewhere the cross of the axes. */
-  const low = $derived(size !== null && size.height < 4 * Math.max(44, 28 * settings.choices.textSize) + 20);
+  const low = $derived(size !== null && size.height < 4 * Math.max(44, 28 * settings.textScale) + 20);
+  /** Units beside the choice between projection and slice, which stands in the same row as the buttons then. */
+  const beside = $derived(low && shape && !both && size ? size.width / settings.textScale - 144 : Infinity);
   const margin = $derived<[number, number, number, number]>(!phone ? [8, 0, 0, 0] : low ? [44, 0, 0, 0] : [0, 56, 0, 0]);
 
   function draw(now: number): void {
     frameRequest = 0;
     if (!size) return;
+    drawing = false;
     const seen = cameraAt(now);
     const moving = gazing || gliding;
     const project = seen === session.project.space.camera ? session.project : { ...session.project, space: { ...session.project.space, camera: seen } };
@@ -219,7 +235,8 @@
         context.restore();
       });
       paint(context, marks);
-      expose(lens, wide);
+      expose(lens, wide, []);
+      session.space.shows({ surfaces: new Map(), curves: new Map(), shape: shaped && { id: shape.id, result: shaped } });
       return;
     }
     const drawn = light ? surfacesOf(session, true) : { surfaces, cuts };
@@ -237,7 +254,14 @@
       painter.draw(picture.scene, ratio, moving);
     } else fill(back, ratio, [...picture.back, ...simplePicture(picture, coarse)]);
     paint(begin(front, ratio), picture.front);
-    expose(lens, size.width);
+    expose(lens, size.width, drawn.surfaces);
+    // A coarse mesh that stands for a surface while it moves, or without the graphics card, is named in the picture.
+    const there = surfaces.filter((s) => !s.stale && (graphics === "card" || coarseOf.get(s.id) === s.result));
+    session.space.shows({
+      surfaces: new Map(there.map((s) => [s.id, s.result])),
+      curves: new Map(drawn.cuts.flatMap((c) => (c.enclosed ? [[c.id, c.enclosed] as const] : []))),
+      shape: null,
+    });
   }
 
   function begin(canvas: HTMLCanvasElement, ratio: number): CanvasRenderingContext2D {
@@ -256,11 +280,15 @@
     paint(context, marks);
   }
 
-  /** What the pixels show, for the test that projects corners by itself. */
-  function expose(l: Lens | null, width: number): void {
+  /** What the pixels show, for the tests that project corners by themselves and compare the words with the picture. */
+  function expose(l: Lens | null, width: number, drawn: readonly Surface[]): void {
     if (!l) return;
     const middle = l.see([(l.box.xMin + l.box.xMax) / 2, (l.box.yMin + l.box.yMax) / 2, (l.box.zMin + l.box.zMax) / 2]);
-    front.dataset.seen = JSON.stringify({ box: l.box, stretch: l.stretch, scale: l.scale, centre: middle.slice(0, 2), camera: shown, width, handle: picture?.handle?.at ?? null });
+    const solid = drawn.flatMap((s) => {
+      const settings = s.stale ? null : (graphics === "card" ? s.result : coarseOf.get(s.id))?.settings;
+      return settings ? [{ number: session.numberOf(s.id), equation: settings.equation, values: settings.parameters, cells: settings.cells }] : [];
+    });
+    front.dataset.seen = JSON.stringify({ box: l.box, stretch: l.stretch, scale: l.scale, centre: middle.slice(0, 2), camera: shown, width, handle: picture?.handle?.at ?? null, solid });
   }
 
   // Movement -----------------------------------------------------------------------------------------
@@ -517,7 +545,7 @@
   const description = $derived.by(() => {
     const seen = `Seen ${seenFrom(camera)}.`;
     if (shape) {
-      const s = session.states.get(shape.id);
+      const s = session.told.get(shape.id);
       if (s?.kind !== "shape") return "Picture in space without a shape";
       const parts = s.result.slice;
       return `Picture in space. ${session.lineOf(shape)}. Slice at ${s.result.settings.slices?.map((v) => number(v)).join(", ")}: ${parts && parts.dimension === 3 ? `${parts.counts[0]} corners, ${parts.counts[1]} edges, ${parts.counts[2]} faces` : "no solid"}. ${seen}`;
@@ -525,7 +553,7 @@
     const { box, section } = session.project.space;
     const ends = (["x", "y", "z"] as const).map((a) => `${a} from ${number(box[`${a}Min`])} to ${number(box[`${a}Max`])}`).join(", ");
     const parts = session.entries.flatMap((e) => {
-      const s = session.states.get(e.id);
+      const s = session.told.get(e.id);
       return s?.kind === "surface" ? [`Surface ${session.numberOf(e.id)}: ${session.lineOf(e)}, ${colourName(settings.colours[`curve${e.colour}` as "curve1"])}. ${s.result.evidence}. ${inShort(s.result)}`] : [];
     });
     if (parts.length === 0) parts.push("No surface.");
@@ -544,7 +572,7 @@
     aria-label={description}
     aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown + - 0 F X Y Z P S PageUp PageDown"
     tabindex="0"
-    data-ready={!session.busy && session.settled && !gazing && !gliding}
+    data-ready={!session.busy && session.settled && !gazing && !gliding && !drawing}
     data-graphics={graphics}
     onpointerdown={down}
     onpointermove={move}
@@ -633,9 +661,12 @@
   {#if phone}
     <div class={["floating", { low }]}>
       <LookMenu {session} align="right" />
-      <IconButton icon="zoomin" label="Zoom in" onclick={() => paneSize && gaze(closer(camera, paneSize, 1.5), false)} />
-      <IconButton icon="zoomout" label="Zoom out" onclick={() => paneSize && gaze(closer(camera, paneSize, 1 / 1.5), false)} />
-      <IconButton icon="fit" label="Show everything" onclick={() => gaze({ ...camera, zoom: 1, right: 0, down: 0 }, false)} />
+      <!-- Two fingers enlarge as well, and the menu of views leads back. -->
+      {#if beside >= 184}
+        <IconButton icon="zoomin" label="Zoom in" onclick={() => paneSize && gaze(closer(camera, paneSize, 1.5), false)} />
+        <IconButton icon="zoomout" label="Zoom out" onclick={() => paneSize && gaze(closer(camera, paneSize, 1 / 1.5), false)} />
+      {/if}
+      {#if beside >= 96}<IconButton icon="fit" label="Show everything" onclick={() => gaze({ ...camera, zoom: 1, right: 0, down: 0 }, false)} />{/if}
     </div>
   {/if}
 </div>

@@ -6,6 +6,21 @@ import { gridLines, gridStep, label, type Size } from "./view.ts";
 /** True if nothing that is marked lies in the rectangle: left, top, right, bottom. */
 export type Free = (left: number, top: number, right: number, bottom: number) => boolean;
 
+/** A rectangle of the plot in units of the page. */
+export interface Covered {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** Free places that none of the rectangles covers either. */
+export const without =
+  (free: Free, covered: readonly Covered[] = []): Free =>
+  (left, top, right, bottom) =>
+    free(left, top, right, bottom) &&
+    !covered.some((c) => left < c.left + c.width && right > c.left && top < c.top + c.height && bottom > c.top);
+
 export interface Transform {
   x(value: number): number;
   y(value: number): number;
@@ -24,6 +39,10 @@ export interface AxisNumber {
   readonly tick: number;
   /** The tick stands at the upper or right border, because the curves leave no room at the usual one. */
   readonly far: boolean;
+  /** The number stands inside the plot, and its tick reaches from the border to it. */
+  readonly inside: boolean;
+  /** Length of the tick. */
+  readonly length: number;
   readonly x: number;
   readonly y: number;
   readonly anchor: "start" | "middle" | "end";
@@ -40,75 +59,132 @@ export interface Axes {
   readonly left: readonly AxisNumber[];
 }
 
-/** Distances from the border at which a number is tried, if a curve runs along it. */
-const INWARD = [0, 12, 24, 36, 48, 60] as const;
+/**
+ * Distances for text of 13 units or more. They shrink with smaller text, so that the small preview of a figure shows the
+ * same places as the figure itself.
+ */
+export const unitOf = (fontSize: number) => Math.min(1, fontSize / 13);
+const BORDER = 10;
+const BESIDE = 5;
+/** A number in line with its tick may stand this much further from the border, if a curve runs along it. */
+const FURTHER = 12;
+/** Length of the marks at the border that belong to the numbers. */
+const TICK = 6;
+/** Steps in which a place inside the plot is looked for. */
+const SEARCH = 4;
 
 /**
- * Numbers at the lower and left border. One that a curve would cross moves beside its tick, then away from the
- * border, then to the opposite border. If a curve is everywhere, it is left out: no number lies under a curve.
+ * Numbers at the lower and left border. One that a curve would cross moves a little: beside its tick, or a little
+ * further from the border in line with it, and never so far that it could belong to something else. If there is no such
+ * place, it is left out: no number lies under a curve, and none away from its tick.
  *
- * With large text or a small plot the usual distance of the numbers can leave fewer than two on an axis,
- * which would then have no scale. They stand closer together in that case.
+ * An axis with fewer than two numbers has no scale. Then its numbers stand closer together, which gives more of them a
+ * chance. If that does not help, all of them stand at the opposite border, with their ticks, and otherwise inside the
+ * plot, each at the end of its tick, which then reaches from the border to it. A view that is full of curves has no
+ * place for a number at all; see `hasScale`.
  */
 export function axes(view: View, size: Size, fontSize: number, measure: (text: string) => number, free: Free): Axes {
   const usual = gridStep((view.xMax - view.xMin) / size.width, 3.4 * fontSize);
-  const first = axesWith(usual, view, size, fontSize, measure, free);
-  const values = (list: readonly AxisNumber[]) => list.length;
-  if (values(first.bottom) >= 2 && values(first.left) >= 2) return first;
-  const closer = axesWith(gridStep(0.4 * usual, 1), view, size, fontSize, measure, free);
+  const closer = gridStep(0.4 * usual, 1);
+  const half = 0.62 * fontSize;
+  const taken: [number, number, number, number][] = [];
+  const clear: Free = (l, t, r, b) => free(l, t, r, b) && !taken.some(([l2, t2, r2, b2]) => l < r2 + 5 && r + 5 > l2 && t < b2 && b > t2);
+  const box = (n: AxisNumber): [number, number, number, number] => {
+    const wide = measure(n.text);
+    const left = n.anchor === "middle" ? n.x - wide / 2 : n.anchor === "end" ? n.x - wide : n.x;
+    return [left, n.y - half, left + wide, n.y + half];
+  };
+  const best = (numbers: (step: number, place: Place) => AxisNumber[]): AxisNumber[] => {
+    let most: AxisNumber[] = [];
+    for (const place of ["near", "far", "inside"] as const) {
+      for (const step of [usual, closer]) {
+        const found = numbers(step, place);
+        if (found.length > most.length) most = found;
+        if (most.length >= 2) return most;
+      }
+    }
+    return most;
+  };
+  const bottom = best((step, place) => lowerNumbers(step, place, view, size, fontSize, measure, clear));
+  taken.push(...bottom.map(box));
+  const left = best((step, place) => leftNumbers(step, place, view, size, fontSize, measure, clear));
+  const isAxis = (v: number) => Math.abs(v) < usual / 2;
   return {
-    ...first,
-    bottom: values(first.bottom) >= 2 ? first.bottom : closer.bottom,
-    left: values(first.left) >= 2 ? first.left : closer.left,
+    step: usual,
+    gridX: gridLines(view.xMin, view.xMax, usual).filter((v) => !isAxis(v)),
+    gridY: gridLines(view.yMin, view.yMax, usual).filter((v) => !isAxis(v)),
+    bottom,
+    left,
   };
 }
 
-function axesWith(step: number, view: View, size: Size, fontSize: number, measure: (text: string) => number, free: Free): Axes {
+/** Both axes have at least two numbers. Otherwise the page has to say in words what the plot shows. */
+export const hasScale = ({ bottom, left }: Axes) => bottom.length >= 2 && left.length >= 2;
+
+/** At the lower or left border, at the opposite one, or anywhere between them. */
+type Place = "near" | "far" | "inside";
+
+/** Numbers of the horizontal axis. */
+function lowerNumbers(step: number, place: Place, view: View, size: Size, fontSize: number, measure: (text: string) => number, clear: Free): AxisNumber[] {
   const { width, height } = size;
-  const to = transform(view, size);
-  const xs = gridLines(view.xMin, view.xMax, step);
-  const ys = gridLines(view.yMin, view.yMax, step);
-  const isAxis = (v: number) => Math.abs(v) < step / 2;
   const half = 0.62 * fontSize;
-  const taken: [number, number, number, number][] = [];
-  const clear = (l: number, t: number, r: number, b: number) =>
-    free(l, t, r, b) && !taken.some(([l2, t2, r2, b2]) => l < r2 + 5 && r + 5 > l2 && t < b2 && b > t2);
-
-  const bottom: AxisNumber[] = [];
-  const low = height - 10 - half * 0.7;
-  const high = 10 + half * 0.7;
-  for (const value of xs) {
-    const tick = to.x(value);
-    const text = label(value, step);
-    const wide = measure(text);
+  const far = place === "far";
+  const inward = far ? 1 : -1;
+  const unit = unitOf(fontSize);
+  const line = far ? BORDER * unit + 0.7 * half : height - BORDER * unit - 0.7 * half;
+  const out: AxisNumber[] = [];
+  let end = Number.NEGATIVE_INFINITY;
+  for (const value of gridLines(view.xMin, view.xMax, step)) {
+    const tick = transform(view, size).x(value);
     if (tick < 2 * fontSize || tick > width - fontSize) continue;
-    const at = [...INWARD.map((d) => low - d), high].flatMap((y) =>
-      ([["middle", tick - wide / 2], ["end", tick - 5 - wide], ["start", tick + 5]] as const).map(([anchor, l]) => ({ anchor, l, y })),
-    ).find(({ l, y }) => l > 4 && l + wide < width - 2 && clear(l - 2, y - half, l + wide + 2, y + half));
-    if (!at) continue;
-    taken.push([at.l, at.y - half, at.l + wide, at.y + half]);
-    const x = at.anchor === "middle" ? tick : at.anchor === "end" ? at.l + wide : at.l;
-    bottom.push({ text, tick, x, y: at.y, anchor: at.anchor, far: at.y === high });
-  }
-
-  const left: AxisNumber[] = [];
-  for (const value of ys) {
-    const tick = to.y(value);
     const text = label(value, step);
-    if (tick < fontSize || tick > height - 2 * fontSize) continue;
     const wide = measure(text);
-    const beside = [tick - half - 5, tick + half + 5];
-    const at = [
-      ...INWARD.map((d) => ({ x: 10 + d, y: tick })),
-      ...INWARD.flatMap((d) => beside.map((y) => ({ x: 10 + d, y }))),
-      ...[tick, ...beside].map((y) => ({ x: width - 10 - wide, y })),
-    ].find(({ x, y }) => clear(x - 2, y - half, x + wide + 2, y + half));
+    const inLine = (y: number) => ({ anchor: "middle", left: tick - wide / 2, x: tick, y }) as const;
+    const places = place === "inside"
+      ? lengths(FURTHER * unit, line - half, SEARCH * unit).map((by) => inLine(line - by))
+      : [
+          inLine(line),
+          { anchor: "end", left: tick - BESIDE * unit - wide, x: tick - BESIDE * unit, y: line } as const,
+          { anchor: "start", left: tick + BESIDE * unit, x: tick + BESIDE * unit, y: line } as const,
+          inLine(line + inward * FURTHER * unit),
+        ];
+    const at = places.find(({ left: l, y }) => l > 4 * unit && l > end + 5 * unit && l + wide < width - 2 && clear(l - 2, y - half, l + wide + 2, y + half));
     if (!at) continue;
-    taken.push([at.x, at.y - half, at.x + wide, at.y + half]);
-    left.push({ text, tick, x: at.x, y: at.y, anchor: "start", far: at.x === width - 10 - wide });
+    end = at.left + wide;
+    out.push({ text, tick, x: at.x, y: at.y, anchor: at.anchor, far, inside: place === "inside", length: place === "inside" ? height - at.y - half : TICK * unit });
   }
-  return { step, gridX: xs.filter((v) => !isAxis(v)), gridY: ys.filter((v) => !isAxis(v)), bottom, left };
+  return out;
 }
+
+/** Numbers of the vertical axis. */
+function leftNumbers(step: number, place: Place, view: View, size: Size, fontSize: number, measure: (text: string) => number, clear: Free): AxisNumber[] {
+  const { width, height } = size;
+  const unit = unitOf(fontSize);
+  const half = 0.62 * fontSize;
+  const far = place === "far";
+  const out: AxisNumber[] = [];
+  let last = Number.POSITIVE_INFINITY;
+  for (const value of gridLines(view.yMin, view.yMax, step)) {
+    const tick = transform(view, size).y(value);
+    if (tick < fontSize || tick > height - 2 * fontSize) continue;
+    const text = label(value, step);
+    const wide = measure(text);
+    const x = far ? width - BORDER * unit - wide : BORDER * unit;
+    const aside = half + BESIDE * unit;
+    const places = place === "inside"
+      ? lengths(FURTHER * unit, width - x - wide - 4 * unit, SEARCH * unit).map((by) => [x + by, tick] as const)
+      : ([[x, tick], [x, tick - aside], [x, tick + aside], [x + (far ? -1 : 1) * FURTHER * unit, tick]] as const);
+    const at = places.find(([l, y]) => y + half < last && clear(l - 2, y - half, l + wide + 2, y + half));
+    if (!at) continue;
+    last = at[1] - half;
+    out.push({ text, tick, x: at[0], y: at[1], anchor: "start", far, inside: place === "inside", length: place === "inside" ? at[0] - 3 * unit : TICK * unit });
+  }
+  return out;
+}
+
+/** From `least` to `most` in equal steps. */
+const lengths = (least: number, most: number, step: number) =>
+  Array.from({ length: Math.max(0, Math.floor((most - least) / step) + 1) }, (_, i) => least + i * step);
 
 export interface Sign {
   readonly x: number;
@@ -205,6 +281,15 @@ export interface Box {
   readonly width: number;
   readonly height: number;
 }
+
+/** The rectangles of signs and numbers of curves. The numbers of the axes, which come after them, keep away from them. */
+export const placesOf = (signs: readonly Sign[], tags: readonly Tag[], fontSize: number): Covered[] => [
+  ...signs.map(({ x, y }) => ({ left: x - 7, top: y - 7, width: 14, height: 14 })),
+  ...tags.map(({ x, y }) => {
+    const radius = (TAG_RADIUS * fontSize) / 13;
+    return { left: x - radius, top: y - radius, width: 2 * radius, height: 2 * radius };
+  }),
+];
 
 /** The first of the corners at which a box covers nothing that is marked, or null. */
 export function cornerFor(

@@ -1,0 +1,18 @@
+cartesian-project 1
+title = One curve
+application = 0.8.0-trial.1
+engine = 0.1.0
+
+[view]
+x = -5 to 5
+y = -4.875 to 4.875
+grid = off
+tiles = 1
+
+[equation 1]
+formula = y = ln x
+colour = 1
+line = auto
+shown = yes
+method = interval
+depth = auto

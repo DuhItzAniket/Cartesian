@@ -1,7 +1,9 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { createEngine } from "#engine";
+  import { system } from "#system";
   import { settings } from "./appearance/settings.svelte.ts";
+  import { closedByBack, layers } from "./back.svelte.ts";
   import { runByKey } from "./commands.ts";
   import CommandDialog from "./parts/CommandDialog.svelte";
   import Dialog from "./parts/Dialog.svelte";
@@ -33,12 +35,13 @@
 
   // Reads new texts and asks for plots.
   $effect(() => {
-    void [session.project, session.draft, session.view, session.known, session.start, session.restless];
+    void [session.project, session.draft, session.view, session.known, session.start, session.restless, session.tilesId];
     untrack(() => session.follow());
   });
 
   // Before the plot is drawn again, because it uses the same colours.
   $effect.pre(() => settings.apply());
+  $effect.pre(() => settings.watchFont());
 
   $effect(() => {
     void [session.project, session.start];
@@ -53,9 +56,10 @@
   let width = $state(innerWidth);
   let height = $state(innerHeight);
   const layout = $derived.by(() => {
-    const [w, h] = [width / settings.choices.textSize, height / settings.choices.textSize];
+    const [w, h] = [width / settings.textScale, height / settings.textScale];
     if (w >= 1200) return "wide";
-    if (h < 500 && w >= 560) return "flat";
+    // A very low window has no room for the picture above the list.
+    if ((h < 500 && w >= 560) || (h < 400 && w >= 440)) return "flat";
     if (w >= 900) return "tablet";
     return w >= 700 ? "upright" : "phone";
   });
@@ -70,10 +74,52 @@
   let firstField = $state(false);
   /** The keys for formulas take the place of the keyboard of the system on phones. */
   const typing = $derived(session.start ? firstField : session.editing !== null);
-  const keys = $derived((phone || layout === "flat") && touch && typing && !letters);
+  const small = $derived(phone || layout === "flat");
+  const keys = $derived(small && touch && typing && !letters);
+  /** One of the two keyboards takes a part of a small window. The picture and the open line share the rest. */
+  const tight = $derived(small && touch && typing);
   $effect(() => {
     if (!typing) letters = false;
   });
+
+  /**
+   * Height that the keyboard of the system covers without making the window smaller, as on an iPhone. Android and its
+   * browsers make the window smaller.
+   */
+  let covered = $state(0);
+  $effect(() => {
+    const seen = window.visualViewport;
+    if (!seen) return;
+    const look = () => {
+      const missing = Math.round(innerHeight - seen.height);
+      // Less than any keyboard is a bar of the browser, and an enlarged page is not a covered one.
+      covered = missing > 100 && seen.scale < 1.05 ? missing : 0;
+      if (covered > 0) scrollTo(0, 0);
+    };
+    seen.addEventListener("resize", look);
+    return () => seen.removeEventListener("resize", look);
+  });
+  $effect(() => document.documentElement.style.setProperty("--covered", `${covered}px`));
+
+  // Back on Android closes what was opened last: a menu or a dialog (they say so themselves), the keys and the open
+  // line, a tool, a box in the plot, a section that was switched on, a shape that turns by itself, the first page over a
+  // project. Then it leaves the application. What a file contains is not taken away.
+  closedByBack(() => session.start && session.project.equations.length > 0, () => (session.start = false));
+  closedByBack(() => !session.start && !session.inSpace && session.tool !== "select", () => session.useTool("select"));
+  const spatial = $derived(!session.start && session.inSpace);
+  closedByBack(() => spatial && session.spaceTool !== "turn", () => (session.spaceTool = "turn"));
+  closedByBack(() => spatial && session.sectionOpened && session.project.space.section !== null, () => session.toggleSection());
+  closedByBack(() => spatial && session.playing, () => (session.playing = false));
+  closedByBack(() => session.shownTile !== null, () => (session.tile = null));
+  closedByBack(
+    () => typing,
+    () => {
+      (document.activeElement as HTMLElement | null)?.blur();
+      if (session.editing !== null) session.leave(session.editing);
+    },
+  );
+  const listens = $derived(layers.any);
+  $effect(() => system.takeBack(listens ? layers.back : null));
 
   /** Opens the keyboard of the system in place of the formula keys. */
   function useLetters() {
@@ -107,7 +153,7 @@
   let saying = "";
   function saidIn(node: HTMLElement) {
     const observer = new ResizeObserver(() => {
-      const arrangement = [innerWidth, settings.choices.textSize, session.project.place, session.start].join();
+      const arrangement = [innerWidth, settings.textScale, session.project.place, session.start].join();
       const height = node.scrollHeight;
       sayHeight = arrangement === saying ? Math.max(sayHeight, height) : height;
       saying = arrangement;
@@ -116,6 +162,11 @@
     return () => observer.disconnect();
   }
 
+  /**
+   * The view in words, if curves leave no room for numbers at the axes. In the line below the plot it takes the place of
+   * the empty share, which the details name as well.
+   */
+  const unscaled = $derived(session.unscaled && session.ends ? `x from ${session.ends.x.join(" to ")}, y from ${session.ends.y.join(" to ")}` : null);
   const told = $derived(session.tiles && { number: session.tiles.number, share: emptyShare(session.tiles.result), hatched: session.tiles.result.undefinedTiles > 0 });
 </script>
 
@@ -126,10 +177,11 @@
   onkeydown={(e) => {
     if (!e.defaultPrevented && runByKey(session, e)) e.preventDefault();
   }}
-  onpagehide={() => session.autosave()}
+  onpagehide={() => session.rest()}
 />
+<svelte:document onvisibilitychange={() => document.visibilityState === "hidden" && session.rest()} />
 
-<div class={["app", layout, { keyed: keys }]}>
+<div class={["app", layout, { keyed: tight }]}>
   <TopBar {session} {layout} />
   {#if session.start}
     <div class="first">
@@ -139,12 +191,12 @@
   {:else}
     <main class="work">
       <aside class="side list" aria-label="Equations and parameters">
-        {#if layout === "flat" && !keys}<div class="places"><PlaceSwitch {session} /></div>{/if}
+        {#if layout === "flat" && !tight}<div class="places"><PlaceSwitch {session} /></div>{/if}
         <EquationList {session} {keys} />
       </aside>
       <section class="mid" aria-label="Plot">
-        {#if !phone && layout !== "flat"}<Toolbar {session} {layout} />{/if}
-        {#if phone && !keys}
+        {#if !small}<Toolbar {session} {layout} />{/if}
+        {#if phone && !tight}
           <div class="places">
             <PlaceSwitch {session} />
             {#if session.inSpace && !session.shapeShown}
@@ -157,17 +209,17 @@
           <StatusLine {session} />
         {:else if layout === "tablet"}
           <div class="strip" style:height={session.inSpace && sayHeight > 0 ? `max(5rem, ${sayHeight + 17}px)` : undefined}>
-            <div class="grow" {@attach saidIn}><Statement {session} short /></div>
+            <div class="grow" {@attach saidIn}><Statement {session} short view={unscaled} /></div>
             {#if session.busy}
               <button type="button" class="btn" onclick={() => session.stop()}><Icon name="stop" />Stop</button>
             {:else if session.inSpace && session.atSection && session.selected !== null && axisOf(session.project.space.section ?? { normal: [1, 1, 1] }) === 2}
               <button type="button" class="btn" onclick={() => session.openInPlane(session.selected!)}><Icon name="graph" />Open in the plane</button>
             {:else}
-              <span class="row m"><Icon name="device" />This device</span>
+              <span class="row m" title={session.engine.place}><Icon name="device" /><span class={{ "hidden-text": width / settings.textScale < 1040 }}>This device</span></span>
             {/if}
             <button type="button" class="btn" onclick={() => (session.dialog = "details")}><Icon name="info" />Details</button>
           </div>
-        {:else if (phone || layout === "flat") && !keys}
+        {:else if small && !tight}
           <div class={["told", { free: session.inSpace }]} data-test="told" style:height={session.inSpace && sayHeight > 0 ? `${sayHeight + 14}px` : undefined}>
             {#if session.inSpace && !session.busy}
               <div class="grow" {@attach saidIn}><Statement {session} short /></div>
@@ -193,11 +245,11 @@
               {#if session.former}
                 <span class="dots"></span>
                 <p class="grow">{session.former}</p>
-              {:else if told && !session.restless}
+              {:else if told && !session.changing}
                 <span class="green"><Icon name="enclosed" /></span>
-                <p class="grow"><b>Tinted: no point of equation {told.number}.</b> {told.share} of this view is empty.{#if told.hatched}{" "}Hatched: no value.{/if}</p>
+                <p class="grow"><b>Tinted: no point of equation {told.number}.</b> {#if unscaled}<span data-test="view">{unscaled}.</span>{:else}{told.share} of this view is empty.{/if}{#if told.hatched}{" "}Hatched: no value.{/if}</p>
               {:else}
-                <div class="grow"><Statement {session} short /></div>
+                <div class="grow"><Statement {session} short view={unscaled} /></div>
               {/if}
               <IconButton icon="info" label="Details" onclick={() => (session.dialog = "details")} />
             {/if}
@@ -215,9 +267,9 @@
     <div class={["notice", { wrong: session.notice.wrong }]} role="status" data-test="notice">
       <div class="grow">
         <p>{session.notice.text}</p>
-        {#each session.notice.lines ?? [] as line (line)}<p class="s">{line}</p>{/each}
+        {#each session.notice.lines ?? [] as line, i (i)}<p class="s">{line}</p>{/each}
       </div>
-      {#if session.notice.undo}<button type="button" class="btn" onclick={() => session.undo()}>Undo</button>{/if}
+      {#if session.notice.undoTo}<button type="button" class="btn" onclick={() => session.undoTo(session.notice!.undoTo!)}>Undo</button>{/if}
       <IconButton icon="close" label="Close the message" onclick={() => (session.notice = null)} />
     </div>
   {/if}
@@ -239,7 +291,7 @@
     position: relative;
     display: grid;
     grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
-    height: 100%;
+    height: calc(100% - var(--covered, 0px));
     padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
   }
   .first {
@@ -350,14 +402,21 @@
     border: 1px solid var(--ink);
     border-radius: var(--r);
   }
-  /* Not over the keys, which are needed at this moment. */
-  .keyed .notice {
-    top: calc(4rem + env(safe-area-inset-top));
-    bottom: auto;
-  }
   .notice > .grow {
     flex: 1 1 12rem;
     overflow-wrap: break-word;
+  }
+  /* The keys for formulas lie at the lower border. */
+  .keyed > .notice {
+    top: calc(max(48px, 2.25rem) + 8px + env(safe-area-inset-top));
+    bottom: auto;
+  }
+  /* On a phone on its side the list with the open line is on the left. The message stays over the plot. */
+  .flat > .notice {
+    left: auto;
+    right: calc(12px + env(safe-area-inset-right));
+    transform: none;
+    max-width: calc(min(60%, 100% - 16rem) - 24px);
   }
   .notice.wrong {
     border-color: var(--bad);
@@ -383,13 +442,13 @@
     display: flex;
     flex-direction: column;
   }
-  /* The plot takes what the list leaves, and never less than two fifths of the window. */
+  /* The plot takes what the list leaves, and two fifths of the window if a part of the list stays in sight. */
   .phone .mid {
     flex: 1 0 auto;
     border-bottom: 1px solid var(--line);
   }
   .phone .mid > :global(.plot) {
-    flex: 1 0 max(180px, min(41vh, 100vh - 424px));
+    flex: 1 0 max(100px, min(180px, 100vh - 258px), min(41vh, 100vh - 424px));
   }
   .phone .list {
     order: 2;
@@ -413,7 +472,7 @@
   .phone :global(.keys) {
     order: 3;
   }
-  /* While the keys are open there is room for the picture and one equation. */
+  /* While one of the keyboards is open there is room for the picture and one equation. */
   .phone.keyed .mid {
     flex: 1;
     min-height: 0;

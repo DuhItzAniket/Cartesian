@@ -34,6 +34,12 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
   - Lengths are equal on all axes unless the box is extreme, and every other scale is stated in the picture, its description and the caption.
   - The first formula with z opens the picture in space. The need for memory is told before the work, and the user can agree to it.
   - Enlarged pictures turn about the point that is studied; views in a row are one step of undo; numbers of the flat section stand outside it; statements are not cut off with large text; STL far from the origin warns; tables of slanted sections explain their coordinates.
+- **Together with the corrections of the Graph view after the second test on devices** (28 December 2026, [log entry 051](docs/RESEARCH_LOG.md)):
+  - Back on Android also closes a section that was switched on, ends playing and leaves the tools of the picture in space. A figure, a shape or a table is saved with its files by one dialog and under one name. Signs, statements and numbers speak of the surface on the screen, whichever way it is drawn. The status line gives way in a fixed order in space as well.
+  - The steps for Undo that survive the end of the application contain the picture in space. Steps kept by an earlier trial are dropped once; its project is not.
+  - Project format 2 has `tiles = selected` like version 1. All files of earlier states are read; examples of them are in `app/testdata/projects`.
+  - After a look into space the plane has its selected equation back, and with it the tiles.
+  - **Fixed:** without WebGL2 the page stated a new result while the picture was still the former one. A surface from a file or a former start of the plane kept the first box when it was drawn in space, and its heights were not looked for. The bar of the tools was too full in windows of 900 to 950, 1200 to 1230 and about 1300 units. In low windows the line below the picture or the examples of the first page could not be reached.
 
 **Abscissa and Ordinate (Rust)**
 - Equality saturation with e-matching, congruence closure, cost extraction and proof extraction (`egraph.rs`). It replaces a breadth-first search over whole expressions.
@@ -106,6 +112,14 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 - Projects and palettes as text files, version 1 of both formats ([docs/PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md)); figures as SVG and PNG in millimetres, undecided cells as CSV, equations as LaTeX.
 - The application calls `abscissa::notation`, `visit_plot_2d` and, for the bounds of a tile, the evaluators of the tape. The largest depth is 12 instead of 10; by itself the application goes as deep as the screen has pixels, after a quick coarse picture if the plot is slow. Up to three plots run at the same time, and all of them can be stopped.
 - After two reviews (28 December 2026, [log entry 046](docs/RESEARCH_LOG.md)): no statement about the view while it moves; a trace that always belongs to the shown result; hatched tiles where a formula has no value and thin lines at poles; a refused file is never overwritten; files are replaced as a whole; dialogs belong to the window; numbers of the axes never lie under a curve; the first tap selects the text of the first field; notes about the meaning of a formula stay; a table of cells of at most a million lines.
+- After the second test on a laptop and a phone (28 December 2026, [log entry 047](docs/RESEARCH_LOG.md)):
+  - Android: Back closes what was opened last and never ends the application; clock, symbols and bars fit a light or dark page whatever the system prefers; the page gets the part of the window that bars, cutout and keyboard leave free. The emulator of the workflow checks this (`app/scripts/android-check.mjs`).
+  - The steps for Undo survive the end of the application. Another project over unsaved work gives a message with Undo, which also restores the file of the project.
+  - Tiles belong to the selected equation or to a shown one (`tiles = selected` in project files; old files keep their number), and phones show to which.
+  - A figure and its files are saved with one dialog and one name on computers. The commands of the application are now `save_files`, `save_project`, `accept_file` and `forget_files`; `save_file` and `new_file` are gone.
+  - Numbers of the axes stand at their ticks or are left out, on the screen and in figures; the status line leaves out its least important parts; the export window has one scrollbar; no tooltip covers an open menu.
+  - Moving a slider: pictures that take long are made in parts, so that they do not hold up the screen.
+- After a review of these corrections (28 December 2026, [log entry 047](docs/RESEARCH_LOG.md)): every axis keeps a scale, if necessary inside the plot, or the page names the view; nothing is said about a picture before it is on the screen; projects named like a command no longer make the menu unusable; the key Return no longer replaces files; Undo is kept also while the examples lie over a project; the page has room for a larger standard font of the browser; under Linux without a portal for settings "As the system" is dark again if the system is.
 
 **Checks and publication**
 - `benchmarks/claims.json` with one entry per published quantity, `scripts/check_claims.py`, `scripts/provenance.py`, `scripts/check_export.py`, `scripts/physics45m_baselines.py`.
@@ -148,6 +162,7 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 
 ### Fixed
 
+- The test that sends random proof steps to Lean chose other steps in every run, because it depended on the order of a set. The steps are now the same in every run.
 - **Lost zeros.** Interval endpoints were rounded to nearest, so tiles that contain a zero could be labelled free of zeros.
 - **False equations.** Constants were folded with rounding, for example for 2^53 + 1; folding now happens only if the result is exact.
 - **Wrong derivatives.** The symbolic derivative of `min` and `max` was 0. Symbolic integration accepted `x^2/2` as antiderivative of `(x^2)^0.5`, which is wrong for negative x. Dual numbers gave NaN for `x^0` and `sqrt(0)` at constant arguments.

@@ -4,19 +4,19 @@
   import Icon from "./Icon.svelte";
 
   let { session, equation }: { session: Session; equation: Equation } = $props();
-  const state = $derived(session.states.get(equation.id));
+  const state = $derived(session.told.get(equation.id));
   const word = $derived(state?.kind === "surface" && !state.moved ? state.result.evidence : "Preview");
   const late = $derived(session.isLate(equation.id));
 </script>
 
-<!-- The word belongs to the curve that is shown. While a value changes, that is a former one. -->
-{#if session.restless === "value" && (state?.kind === "enclosed" || state?.kind === "plotting") && !session.inSpace}
+<!-- The word belongs to the curve or the surface on the screen. While a value changes, that is a former one. -->
+{#if session.changing === "value" && (state?.kind === "enclosed" || state?.kind === "plotting") && !session.inSpace}
   <p class="s m" data-test="evidence">Changing</p>
 {:else if state?.kind === "surface"}
   <p class="s sign" data-test="evidence"><Icon name={word === "Measured" ? "measured" : "preview"} size={18} /><b>{word}</b></p>
 {:else if state?.kind === "shape"}
   <p class="s sign" data-test="evidence"><Icon name="measured" size={18} /><b>Measured</b></p>
-{:else if state?.kind === "enclosed"}
+{:else if state?.kind === "enclosed" && session.isSeen(equation.id)}
   <p class="s enclosed" data-test="evidence"><Icon name="enclosed" size={18} /><b>Enclosed</b></p>
 {:else if state?.kind === "hidden"}
   <p class="s m" data-test="evidence">Hidden, not computed</p>

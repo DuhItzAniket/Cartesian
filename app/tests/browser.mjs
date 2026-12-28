@@ -2,6 +2,8 @@
 //
 //   node tests/browser.mjs [folder for pictures] [part of the name of a test]
 //
+// Several parts are separated by |, and `single` stands for the tests that need one size only.
+//
 // Every flow runs at four sizes in light and dark. CHROMIUM_PATH selects another Chromium than the one of
 // Playwright. Pictures are taken only if a folder is given. PART=2/3 runs the second third of the tests, so
 // that several processes can share them.
@@ -10,15 +12,12 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { build, preview } from "vite";
-import { WasmModule } from "../src/engine/wasm-module.ts";
+import { check as checkAndroid } from "../scripts/android-check.mjs";
 import { spaceFlows, spacePhone, spaceSingle } from "./browser-space.mjs";
 import {
-  accessible, add, address, browser, command, download, edit, example, field, finish, isPhone, only, open, overflow, picture, pictures,
-  pixelsOf, plot, range, root, server, settled, sizes, statement, until,
+  accessible, add, address, ANDROID, browser, closeAll, command, download, edit, example, field, finish, isPhone, only, open, openApplication, overflow,
+  picture, pictures, pixelsOf, plot, range, root, saved, settled, sizes, statement, until,
 } from "./browser-tools.mjs";
-
-/** One of several saved files. The browser may report them in another order than they were saved in. */
-const saved = (files, ending) => files.find((f) => f.suggestedFilename().endsWith(`.${ending}`));
 
 /** The box of the trace shows a cell of the circle with this radius around the origin. */
 async function assertTraced({ page }, radius) {
@@ -159,6 +158,67 @@ const flows = {
     }
     await settled(page);
     assert.ok((await pixelsOf(page, "pos")) < 200);
+  },
+
+  async "tiles go to a shown equation whatever is hidden, added, selected or deleted, and the page says to which"(t) {
+    const { page, press } = t;
+    await example(t, /A circle/);
+    const list = page.locator("ul[aria-label=Equations]");
+    /** The equation with the tiles, by the button, by the words and by the pixels. */
+    const owner = async () => {
+      await settled(page);
+      const tinted = (await pixelsOf(page, "pos")) + (await pixelsOf(page, "neg")) + (await pixelsOf(page, "tile")) > 2000;
+      if (isPhone(t.name)) {
+        const button = page.locator(".floating button").first();
+        const name = await button.getAttribute("aria-label");
+        const number = (await button.locator(".nb").count()) ? await button.locator(".nb").innerText() : null;
+        assert.ok(number === null || name.endsWith(`of equation ${number}`), name);
+        const on = (await button.getAttribute("aria-pressed")) === "true";
+        assert.equal(on, tinted, `the button is ${on ? "on" : "off"}`);
+        if (on) await page.getByTestId("told").getByText(new RegExp(`no point of equation ${number}`)).waitFor();
+        return on ? Number(number) : null;
+      }
+      const on = await page.getByLabel("Empty tiles of").isChecked();
+      assert.equal(on, tinted, `the switch is ${on ? "on" : "off"}`);
+      if (!on) return null;
+      return Number(await page.locator(".tools .nb").innerText());
+    };
+    assert.equal(await owner(), 1);
+    await press(page.getByRole("button", { name: "Hide curve 1" }));
+    assert.equal(await owner(), null);
+    await add(t, "y = ln x");
+    assert.equal(await owner(), 2, "added while the other one is hidden");
+    assert.ok((await pixelsOf(page, "tile")) > 1000, "hatched where ln x has no value");
+    await picture(t, "03-tiles-second");
+    await press(page.getByRole("button", { name: "Show curve 1" }));
+    assert.equal(await owner(), 1, "the selected one");
+    await press(page.getByRole("button", { name: "Hide curve 1" }));
+    assert.equal(await owner(), 2, "the only one that is shown");
+    await press(page.getByRole("button", { name: "Undo", exact: true }).first());
+    assert.equal(await owner(), 1);
+    // Tapping the row selects it.
+    await press(list.locator("> li").nth(1).locator(".nb"));
+    assert.equal(await owner(), 2);
+    if (!isPhone(t.name)) {
+      const choose = async (name) => {
+        await press(page.getByRole("button", { name: /^Equation whose empty tiles are shown/ }));
+        await press(page.getByRole("menuitemcheckbox", { name }));
+      };
+      await choose("Equation 1");
+      await press(list.locator("> li").nth(1).locator(".nb"));
+      assert.equal(await owner(), 1, "the choice of the user counts more than the selection");
+      await choose("The selected equation");
+      assert.equal(await owner(), 2);
+    }
+    await press(list.getByRole("button", { name: "More for equation 2" }));
+    await press(page.getByRole("menuitem", { name: /^Delete/ }));
+    assert.equal(await owner(), 1);
+    // The place survives saving and opening.
+    await add(t, "x = 1");
+    assert.equal(await owner(), 2);
+    await page.waitForTimeout(500);
+    await page.reload();
+    assert.equal(await owner(), 1, "the first equation is selected after a start");
   },
 
   async "equations: hide, reorder, duplicate, delete, and undo for all of it"(t) {
@@ -353,6 +413,14 @@ const flows = {
 };
 
 const phoneOnly = {
+  async "the line below the plot is no heading, whatever it says"(t) {
+    const { page, press } = t;
+    await example(t, /Two curves/);
+    for (const n of [1, 2]) await press(page.getByRole("button", { name: `Hide curve ${n}` }));
+    await statement(page).first().getByText("Hidden").waitFor();
+    await accessible(t, "a line below the plot");
+  },
+
   async "formula keys take the place of the keyboard, and large targets"(t) {
     const { page } = t;
     // One tap: the text is selected and the keys are there.
@@ -421,6 +489,70 @@ const phoneOnly = {
   },
 };
 
+/** A phone whose processor is slowed down four times, with two curves and the tiles of one. */
+async function slowPhone() {
+  const prepare = (context) =>
+    context.addInitScript(() => {
+      // Time that the page itself works for a refresh of the screen.
+      const request = window.requestAnimationFrame.bind(window);
+      window.work = [];
+      window.requestAnimationFrame = (action) =>
+        request((now) => {
+          const start = performance.now();
+          action(now);
+          window.work.push(performance.now() - start);
+        });
+      window.watch = () => {
+        window.work = [];
+        window.times = [];
+        let last = 0;
+        const next = (now) => {
+          if (last) window.times.push(now - last);
+          last = now;
+          window.looking = request(next);
+        };
+        request(next);
+      };
+    });
+  const t = await open("phone", "light", { scale: 2, prepare });
+  await example(t, /Two curves/);
+  const devtools = await t.context.newCDPSession(t.page);
+  await devtools.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+  const send = (type, touchPoints) => devtools.send("Input.dispatchTouchEvent", { type, touchPoints });
+  /** Moves a finger to and fro and counts refreshes of the screen that came late, and those with much work. */
+  const swipe = async (x, y, way, steps = 150, tell = true) => {
+    await t.page.evaluate(() => window.watch());
+    await send("touchStart", [{ x, y }]);
+    for (let i = 0; i < steps; i++) {
+      const [dx, dy] = way(i);
+      await send("touchMove", [{ x: x + dx, y: y + dy }]);
+      await t.page.waitForTimeout(12);
+    }
+    await send("touchEnd", []);
+    const { times, work } = await t.page.evaluate(() => (cancelAnimationFrame(window.looking), { times: window.times, work: window.work }));
+    const late = times.filter((v) => v > 25).length;
+    if (tell) console.log(`    ${late} of ${times.length} pictures later than 25 ms, with the processor slowed down four times`);
+    return { late, all: times.length, long: work.filter((v) => v > 16).length };
+  };
+  return { ...t, swipe };
+}
+
+/**
+ * For tests that measure time. Other work on the machine makes the page only slower, so one of three runs within the
+ * limit shows that the page can do it, and work that has really grown fails every time.
+ */
+async function quietly(run) {
+  for (let left = 2; ; left--) {
+    try {
+      return await run();
+    } catch (error) {
+      if (left === 0) throw error;
+      console.log(`    once more: ${error.message}`);
+      await new Promise((resolve) => setTimeout(resolve, 5000));
+    }
+  }
+}
+
 /** Tests that need one size only. */
 const single = {
   async "while the view moves, nothing is stated about it, and the picture follows a slow plot"() {
@@ -462,38 +594,212 @@ const single = {
     await settled(page);
     const slider = await page.getByRole("slider", { name: "Parameter a" }).boundingBox();
     const [y, from] = [slider.y + slider.height / 2, slider.x + slider.width * 0.55];
-    await page.mouse.move(from, y);
-    await page.mouse.down();
-    await page.evaluate(() => {
-      // Which value the slider had when, and to which one the curve in full colour belongs.
-      const history = [];
-      const ages = (window.ages = []);
-      const look = () => {
-        const now = performance.now();
-        const value = document.querySelector("input[type=range]").valueAsNumber;
-        if (history.at(-1)?.value !== value) {
-          if (history.length > 0) history.at(-1).until = now;
-          history.push({ value, until: Infinity });
-        }
-        for (const { a } of JSON.parse(document.querySelector("[role=application]").dataset.solid)) {
-          const last = history.findLast((h) => Math.abs(h.value - a) < 1e-9);
-          if (last) ages.push(Math.max(0, now - last.until));
-        }
-        window.looking = requestAnimationFrame(look);
-      };
-      look();
+    await quietly(async () => {
+      await page.mouse.move(from, y);
+      await page.mouse.down();
+      await page.evaluate(() => {
+        // Which value the slider had when, and to which one the curve in full colour belongs.
+        const history = [];
+        const ages = (window.ages = []);
+        window.longest = 0;
+        let before = performance.now();
+        const look = () => {
+          const now = performance.now();
+          window.longest = Math.max(window.longest, now - before);
+          before = now;
+          const value = document.querySelector("input[type=range]").valueAsNumber;
+          if (history.at(-1)?.value !== value) {
+            if (history.length > 0) history.at(-1).until = now;
+            history.push({ value, until: Infinity });
+          }
+          // What the pixels show, not what the page would like to show.
+          for (const { values: { a } } of JSON.parse(document.querySelector("[role=application] canvas").dataset.solid)) {
+            const last = history.findLast((h) => Math.abs(h.value - a) < 1e-9);
+            if (last) ages.push(Math.max(0, now - last.until));
+          }
+          window.looking = requestAnimationFrame(look);
+        };
+        look();
+      });
+      for (let i = 0; i < 120; i++) await page.mouse.move(from + i * 0.4, y);
+      for (let i = 0; i < 20; i++) {
+        await page.mouse.move(from + 48 + i, y);
+        await page.waitForTimeout(110);
+      }
+      const { ages, longest } = await page.evaluate(() => (cancelAnimationFrame(window.looking), { ages: window.ages, longest: window.longest }));
+      await page.mouse.up();
+      // After 100 ms the page wants the curve dotted, a picture in parts is finished after 60 ms, and both wait for a
+      // refresh of the screen. How long one takes depends on what else runs on the machine.
+      const [oldest, limit] = [Math.max(0, ...ages), 160 + 3 * Math.max(20, longest)].map(Math.round);
+      console.log(`    a curve in full colour was at most ${oldest} ms old; the longest refresh took ${Math.round(longest)} ms`);
+      assert.ok(oldest < limit, `a curve in full colour was ${oldest} ms old, more than ${limit}`);
     });
-    for (let i = 0; i < 120; i++) await page.mouse.move(from + i * 0.4, y);
-    for (let i = 0; i < 20; i++) {
-      await page.mouse.move(from + 48 + i, y);
-      await page.waitForTimeout(110);
-    }
-    const ages = await page.evaluate(() => (cancelAnimationFrame(window.looking), window.ages));
-    await page.mouse.up();
-    // 100 ms, and the time of a few pictures on a busy machine.
-    assert.ok(Math.max(0, ...ages) < 220, `a curve in full colour was ${Math.max(...ages)} ms old`);
     await settled(page);
     assert.ok((await pixelsOf(page, "curve1")) > 300);
+    await finish(t);
+  },
+
+  async "nothing is stated about a picture that is still the former one, on a slow computer with a large window"() {
+    const t = await open({ width: 1600, height: 1000 }, "light", { scale: 2 });
+    const { page } = t;
+    await example(t, /Two curves/);
+    const devtools = await t.context.newCDPSession(page);
+    await devtools.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+    await page.evaluate(() => {
+      const seen = (window.seen = { claims: 0, silent: 0, wrong: [], old: 0 });
+      const frame = document.querySelector("[role=application]");
+      const left = new Map();
+      let before = {};
+      const look = () => {
+        const now = performance.now();
+        const wanted = Object.fromEntries([...document.querySelectorAll("input[type=range]")].map((e) => [e.ariaLabel.replace("Parameter ", ""), e.valueAsNumber]));
+        const text = document.querySelector("ul[aria-label=Equations] input")?.value;
+        for (const [name, value] of Object.entries(before)) if (wanted[name] !== value) left.set(`${name} ${value}`, now);
+        for (const [name, value] of Object.entries(wanted)) left.delete(`${name} ${value}`);
+        before = wanted;
+        const words = [document.querySelector("[data-test=statement]").innerText, frame.ariaLabel, document.querySelector("[data-test=legend]")?.innerText ?? ""].join(" ");
+        const claims = /Enclosed|no point of|is empty|lies inside/.test(words);
+        const first = /Enclosed|no point of equation 1|lies inside|Equation 1:/.test(words);
+        seen[claims ? "claims" : "silent"]++;
+        for (const { number, equation, values } of JSON.parse(frame.querySelector("canvas").dataset.solid)) {
+          const other = Object.entries(values).filter(([name, value]) => name in wanted && Math.abs(wanted[name] - value) > 1e-9);
+          for (const [name, value] of other) seen.old = Math.max(seen.old, now - (left.get(`${name} ${value}`) ?? now));
+          if (claims && (other.length > 0 || (first && number === 1 && text !== undefined && text !== equation))) seen.wrong.push([words.slice(0, 60), equation, text, JSON.stringify(values), JSON.stringify(wanted)]);
+        }
+      };
+      // After the work of the page for a refresh, when the pixels and the words are those that will be seen.
+      const channel = new MessageChannel();
+      channel.port1.onmessage = look;
+      const next = () => {
+        channel.port2.postMessage(0);
+        requestAnimationFrame(next);
+      };
+      next();
+    });
+    const slider = await page.getByRole("slider", { name: "Parameter a" }).boundingBox();
+    const y = slider.y + slider.height / 2;
+    for (let k = 0; k < 8; k++) {
+      const x = slider.x + slider.width * (0.25 + 0.06 * k);
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      for (let i = 1; i <= 12; i++) {
+        await page.mouse.move(x + 5 * i, y);
+        await page.waitForTimeout(14);
+      }
+      await page.mouse.up();
+      // Long enough for the words to come back.
+      await page.waitForTimeout(700);
+    }
+    // A new text in the same line.
+    await edit(t, 1, "y = x");
+    for (const text of ["y = x^2", "y = x^3", "x^2 + y^2 = 9", "y = sin x"]) {
+      await field(page, 1).fill(text);
+      await page.waitForTimeout(700);
+    }
+    const seen = await page.evaluate(() => window.seen);
+    console.log(`    ${seen.claims} refreshes with a statement, ${seen.silent} without; a curve in full colour was at most ${Math.round(seen.old)} ms old`);
+    assert.deepEqual(seen.wrong, []);
+    assert.ok(seen.claims > 50 && seen.silent > 20, "both states were seen");
+    await devtools.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+    await settled(page);
+    assert.match(await statement(page).innerText(), /Enclosed/);
+    await finish(t);
+  },
+
+  async "a view full of curves still says which part of the plane it shows"() {
+    for (const size of ["phone", "small-phone", "tablet", { width: 844, height: 390 }]) {
+      const t = await open(size, "light", { scale: 2, isMobile: size !== "tablet", hasTouch: true });
+      const { page } = t;
+      const view = page.getByTestId("view");
+      await page.getByRole("button", { name: /Rings/ }).tap();
+      await settled(page);
+      // Every axis has numbers here, inside the plot if the borders are full.
+      assert.equal(await view.count(), 0, JSON.stringify(size));
+      await picture(t, "21-rings");
+      await edit(t, 1, "sin(20x) sin(20y) = 0");
+      await page.keyboard.press("Escape");
+      const [x0, x1, y0, y1] = range(await settled(page));
+      await view.waitFor();
+      const inside = await page.evaluate(() => {
+        const [words, line] = [document.querySelector("[data-test=view]").getBoundingClientRect(), document.querySelector(".told, .strip")];
+        const box = line.getBoundingClientRect();
+        return line.scrollHeight <= line.clientHeight && line.scrollWidth <= line.clientWidth && words.top >= box.top && words.bottom <= box.bottom;
+      });
+      assert.ok(inside, `the line has room for the view at ${JSON.stringify(size)}`);
+      assert.deepEqual(range(await view.innerText()), [x0, x1, y0, y1]);
+      if (size !== "tablet") {
+        // The same line without tiles.
+        await page.getByRole("button", { name: /^Hide the empty tiles/ }).tap();
+        await settled(page);
+        assert.ok(await page.evaluate(() => document.querySelector(".told").scrollHeight <= document.querySelector(".told").clientHeight));
+        assert.deepEqual(range(await view.innerText()), [x0, x1, y0, y1]);
+      }
+      await accessible(t, "a full view");
+      await picture(t, "22-full");
+      await finish(t);
+    }
+  },
+
+  async "projects with the names of commands, or with the same name, leave the menu as it is"() {
+    const text = "cartesian-project 1\ntitle = One\n[equation 1]\nformula = x = 1\n";
+    const recent = ["New project.cartesian", "Rename", "A", "A.cartesian"].map((name, i) => ({ name, time: 1.7e12 + i, text: text.replace("One", `Number ${i + 1}`) }));
+    for (const size of ["computer", "phone"]) {
+      const t = await open(size, "light", { store: { project: text, recent: JSON.stringify(recent) } });
+      const { page, press } = t;
+      await settled(page);
+      for (const [i, name] of [[0, /^New project/], [2, /^A/], [3, /^A/]]) {
+        await press(page.getByRole("button", { name: /^Project / }));
+        assert.equal(await page.getByRole("menuitem").count(), 10);
+        // The first of these names is the command, or the other file.
+        await press(page.getByRole("menuitem", { name }).nth(i === 2 ? 0 : 1));
+        await until("the project", async () => (await page.getByRole("heading", { level: 1 }).innerText()) === `Cartesian: Number ${i + 1}`).catch(async (e) => {
+          throw new Error(`${e.message} ${i}: ${await page.getByRole("heading", { level: 1 }).innerText()}`);
+        });
+        // The list has changed its order: the opened one is the first.
+        await page.evaluate((list) => localStorage.setItem("cartesian.recent", list), JSON.stringify(recent));
+        await page.reload();
+        await settled(page);
+      }
+      await finish(t);
+    }
+  },
+
+  async "the page has room for a larger standard font of the browser"() {
+    const t = await open({ width: 1280, height: 760 });
+    const { page, context } = t;
+    await example(t, /Two curves/);
+    const devtools = await context.newCDPSession(page);
+    await devtools.send("Page.enable");
+    for (const [size, layouts] of [[24, ["phone", "upright", "tablet", "wide"]], [20, ["phone", "upright", "tablet", "wide"]], [16, ["wide"]]]) {
+      await devtools.send("Page.setFontSizes", { fontSizes: { standard: size } });
+      const seen = new Set();
+      for (const width of size === 16 ? [1280] : [700, 900, 1100, 1280, 1340, 1440, 1520, 1600, 1740, 1800, 1860, 1920, 2000]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        await settled(page);
+        const out = await page.evaluate(() => {
+          const out = [];
+          for (const line of document.querySelectorAll(".status, .strip, .tools, .top")) {
+            const { left, right } = line.getBoundingClientRect();
+            for (const e of line.querySelectorAll("*")) {
+              const box = e.getBoundingClientRect();
+              if (e.checkVisibility() && !e.closest(".hidden-text") && box.width > 0 && (box.left < left - 0.5 || box.right > right + 0.5)) out.push(`${line.className}: ${e.textContent.trim() || e.tagName}`);
+            }
+          }
+          return out;
+        });
+        assert.deepEqual(out, [], `${width} with a font of ${size}`);
+        seen.add(await page.evaluate(() => document.documentElement.dataset.layout));
+      }
+      for (const layout of seen) assert.ok(layouts.includes(layout), `${layout} with a font of ${size}`);
+      assert.ok(seen.has("wide"));
+      if (size === 24 && pictures) {
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.waitForTimeout(100);
+        await settled(page);
+        await page.screenshot({ path: join(pictures, "23-large-font.png") });
+      }
+    }
     await finish(t);
   },
 
@@ -560,88 +866,463 @@ const single = {
   },
 
   async "application: a file that was refused is never overwritten by the next saving"() {
-    // The page of the application with a stand-in for its commands: the engine as WebAssembly, and files that
-    // behave as in src-tauri/src/files.rs, whose own tests are in Rust.
-    const folder = mkdtempSync(join(tmpdir(), "cartesian-app-"));
-    const module = new WasmModule(new WebAssembly.Module(readFileSync(join(root, "src/generated/engine.wasm"))));
     const project = (title, first = "cartesian-project 1") => `${first}\ntitle = ${title}\n[equation 1]\nformula = x^2 + y^2 = 9\n`;
-    const files = new Map([
-      ["mine.cartesian", project("Mine")],
-      ["newer.cartesian", project("Newer", "cartesian-project 3")],
-      ["other.cartesian", project("Other")],
-    ]);
-    const newer = files.get("newer.cartesian");
-    let [current, offered, chosen] = [null, null, null];
-    const commands = {
-      compute({ request }) {
-        const { answer, milliseconds } = module.run(Uint8Array.from(request));
-        const version = new TextEncoder().encode(module.version);
-        const head = Buffer.alloc(12);
-        head.writeDoubleLE(milliseconds);
-        head.writeUInt32LE(version.length, 8);
-        return [...head, ...version, ...answer];
-      },
-      cancel() {},
-      set_logo() {},
-      open_file() {
-        offered = chosen;
-        return { name: chosen, text: files.get(chosen) };
-      },
-      accept_file() {
-        [current, offered] = [offered ?? current, null];
-      },
-      new_file() {
-        [current, offered] = [null, null];
-      },
-      save_file({ name, data, again }) {
-        if (!(again && current)) current = `${name}.cartesian`;
-        files.set(current, Buffer.from(data, "base64").toString("utf8"));
-        return current;
-      },
+    const t = await openApplication();
+    const { page, disk } = t;
+    disk.set("mine.cartesian", project("Mine"));
+    disk.set("newer.cartesian", project("Newer", "cartesian-project 3"));
+    disk.set("other.cartesian", project("Other"));
+    const newer = disk.get("newer.cartesian");
+    const notice = page.getByTestId("notice");
+    const openFile = async (name) => {
+      t.user.opens = name;
+      await page.keyboard.press("Control+o");
     };
-    await build({ root, mode: "app", logLevel: "error", build: { outDir: folder, emptyOutDir: true } });
-    const own = await preview({ root, mode: "app", logLevel: "error", build: { outDir: folder }, preview: { port: 0, strictPort: false } });
-    try {
-      const t = await open("computer", "light", {
-        from: own.resolvedUrls.local[0],
-        async prepare(context) {
-          await context.exposeFunction("command", (name, args) => commands[name](args));
-          await context.addInitScript(() => {
-            window.__TAURI_INTERNALS__ = { invoke: (name, args) => window.command(name, args ?? {}) };
-          });
-        },
-      });
+    await openFile("mine.cartesian");
+    await page.getByRole("button", { name: "Project Mine", exact: true }).waitFor();
+    await openFile("newer.cartesian");
+    await notice.getByText("newer.cartesian was not opened. The file has version 3").waitFor();
+    await add(t, "y = x");
+    await page.getByTestId("unsaved").waitFor();
+    await page.keyboard.press("Control+s");
+    await notice.getByText("Saved as mine.cartesian.").waitFor();
+    assert.equal(disk.get("newer.cartesian"), newer);
+    assert.match(disk.get("mine.cartesian"), /formula = y = x\n/);
+    await page.getByTestId("unsaved").waitFor({ state: "detached" });
+    // An accepted file is the current one, and a new project belongs to none.
+    await openFile("other.cartesian");
+    await page.getByRole("button", { name: "Project Other", exact: true }).waitFor();
+    await page.keyboard.press("Control+s");
+    await notice.getByText("Saved as other.cartesian.").waitFor();
+    await command(t, "New project");
+    await page.keyboard.type("y = 3");
+    await page.keyboard.press("Control+s");
+    await notice.getByText("Saved as Untitled.cartesian.").waitFor();
+    assert.match(disk.get("other.cartesian"), /title = Other/);
+
+    // Undo leads back to the former project and to its file.
+    await page.keyboard.press("Escape");
+    while (!(await page.getByRole("button", { name: "Project Other", exact: true }).isVisible())) await page.getByRole("button", { name: "Undo", exact: true }).first().click();
+    await add(t, "y = 5");
+    await page.keyboard.press("Control+s");
+    await notice.getByText("Saved as other.cartesian.").waitFor();
+    assert.match(disk.get("other.cartesian"), /title = Other[^]*formula = y = 5\n/);
+    assert.match(disk.get("Untitled.cartesian"), /formula = y = 3\n/);
+    assert.equal(t.user.asked, 1, "only the new project needed a dialog");
+    await finish(t);
+  },
+
+  async "application: a figure and its files get the name that the user chooses, with one dialog"() {
+    const t = await openApplication();
+    const { page, disk, user } = t;
+    await example(t, /Two curves/);
+    const dialog = page.getByRole("dialog", { name: "Export figure" });
+    const exported = async () => {
+      await command(t, "Export figure");
+      await dialog.getByLabel("Undecided cells as CSV").check();
+      await dialog.getByLabel("Equations as LaTeX").check();
+      await dialog.getByRole("button", { name: "Save SVG" }).click();
+    };
+    user.names = "Figure 3.svg";
+    await exported();
+    const notice = page.getByTestId("notice");
+    await notice.getByText("Saved: Figure 3.svg, Figure 3.txt, Figure 3.cartesian, Figure 3.csv, Figure 3.tex.").waitFor();
+    assert.equal(user.asked, 1);
+    assert.match(disk.get("Figure 3.txt"), /^Curves y²/);
+    assert.match(disk.get("Figure 3.cartesian"), /^cartesian-project 1\n/);
+    // The copy is not the file of the project: saving asks for a place.
+    user.names = "";
+    await page.keyboard.press("Control+s");
+    await notice.getByText("Saved as Elliptic curve and circle.cartesian.").waitFor();
+    assert.equal(user.asked, 2);
+
+    disk.delete("Figure 3.csv");
+    disk.set("Figure 3.txt", "mine");
+    [user.names, user.replaces] = ["Figure 3.svg", false];
+    await exported();
+    await notice.getByText("Saved: Figure 3.svg, Figure 3.csv.").waitFor();
+    await notice.getByText("Not written: Figure 3.txt, Figure 3.cartesian, Figure 3.tex.").waitFor();
+    assert.equal(disk.get("Figure 3.txt"), "mine");
+
+    // Closing the dialog of the system writes nothing, and the window stays open.
+    user.names = null;
+    const before = disk.size;
+    await exported();
+    await page.waitForTimeout(100);
+    assert.ok(await dialog.isVisible());
+    assert.equal(disk.size, before);
+    await finish(t);
+  },
+
+  async "application on Android: Back closes what was opened last, and leaves only when nothing is open"() {
+    const t = await openApplication("phone", { userAgent: ANDROID });
+    const { page, press } = t;
+    const left = { left: true };
+    const closed = { left: false };
+    await page.getByText("Type to replace it").waitFor();
+    assert.deepEqual(await t.back(), left, "the first page of the first start");
+    // The keys for formulas on the first page.
+    await page.getByRole("textbox", { name: "Equation" }).tap();
+    const keys = page.getByRole("group", { name: "Formula keys" });
+    await keys.waitFor();
+    assert.deepEqual(await t.back(), closed);
+    await keys.waitFor({ state: "detached" });
+    assert.deepEqual(await t.back(), left);
+
+    await example(t, /Two curves/);
+    assert.deepEqual(await t.back(), left);
+    const menu = page.getByRole("menu");
+    const dialog = page.getByRole("dialog");
+    for (const button of [/^Project /, /^More$/, /^More for equation 1/]) {
+      await press(page.getByRole("button", { name: button }));
+      await menu.waitFor();
+      assert.deepEqual(await t.back(), closed, String(button));
+      await menu.waitFor({ state: "detached" });
+    }
+    const range = page.getByRole("button", { name: "Range of a" });
+    await range.tap();
+    await page.getByRole("textbox", { name: "Least value of a" }).waitFor();
+    assert.deepEqual(await t.back(), closed);
+    assert.equal(await range.getAttribute("aria-expanded"), "false");
+    for (const name of ["Settings", "Help", "Export figure"]) {
+      await command(t, name);
+      await dialog.waitFor();
+      assert.deepEqual(await t.back(), closed, name);
+      await dialog.waitFor({ state: "detached" });
+    }
+    await plot(page).tap({ position: { x: 14, y: 300 } });
+    await page.getByTestId("callout").waitFor();
+    assert.deepEqual(await t.back(), closed);
+    await page.getByTestId("callout").waitFor({ state: "detached" });
+    // One over the other: a tool, then the open line. The last one that was opened goes first.
+    await press(page.getByRole("button", { name: "More", exact: true }));
+    await press(page.getByRole("menuitemcheckbox", { name: "Trace a curve" }));
+    const tracing = page.getByTestId("told").getByText("Drag along the selected curve.");
+    await tracing.waitFor();
+    await press(page.getByRole("button", { name: "Type an equation" }));
+    await keys.waitFor();
+    assert.deepEqual(await t.back(), closed);
+    await keys.waitFor({ state: "detached" });
+    await tracing.waitFor();
+    assert.deepEqual(await t.back(), closed);
+    await tracing.waitFor({ state: "detached" });
+    // The first page over a project leads back to it.
+    await command(t, "Examples");
+    await page.getByRole("button", { name: "Open file" }).waitFor();
+    assert.deepEqual(await t.back(), closed);
+    await settled(page);
+    assert.deepEqual(await t.back(), left);
+    assert.ok(await page.getByRole("button", { name: "Undo", exact: true }).isEnabled());
+    // In between nobody listens, so that the system can show its gesture.
+    assert.equal(t.listeners.size, 0);
+    await finish(t);
+  },
+
+  async "application on Android: the check of the emulator passes on this page and finds every fault"() {
+    const APP = "io.github.example.app";
+    /** Answers adb in the form of Android 15, for the page as it is, with one fault of the system or the page. */
+    async function phone(fault = "") {
+      // Half as fine as a phone, so that the pictures are small.
+      const scale = 1.3125;
+      const bar = 63;
+      const upright = { width: 411, height: 860 };
+      const t = await openApplication(upright, { userAgent: ANDROID, deviceScaleFactor: scale, hasTouch: true, isMobile: true });
       const { page } = t;
-      const notice = page.getByTestId("notice");
-      const openFile = async (name) => {
-        chosen = name;
-        await page.keyboard.press("Control+o");
+      const s = { front: false, record: 4096, night: false, calls: 0 };
+      const names = { 66: "Enter", 61: "Tab", 22: "ArrowRight", 113: "Control", 55: ",", 54: "z", 53: "y" };
+      const again = async () => {
+        s.record++;
+        await page.evaluate(() => localStorage.clear());
+        await page.reload();
+        await page.locator("header").first().waitFor();
       };
-      await openFile("mine.cartesian");
-      await page.getByRole("button", { name: "Project Mine", exact: true }).waitFor();
-      await openFile("newer.cartesian");
-      await notice.getByText("newer.cartesian was not opened. The file has version 3").waitFor();
-      await add(t, "y = x");
-      await page.getByTestId("unsaved").waitFor();
-      await page.keyboard.press("Control+s");
-      await notice.getByText("Saved as mine.cartesian.").waitFor();
-      assert.equal(files.get("newer.cartesian"), newer);
-      assert.match(files.get("mine.cartesian"), /formula = y = x\n/);
-      await page.getByTestId("unsaved").waitFor({ state: "detached" });
-      // An accepted file is the current one, and a new project belongs to none.
-      await openFile("other.cartesian");
-      await page.getByRole("button", { name: "Project Other", exact: true }).waitFor();
-      await page.keyboard.press("Control+s");
-      await notice.getByText("Saved as other.cartesian.").waitFor();
-      await command(t, "New project");
-      await page.keyboard.type("y = 3");
-      await page.keyboard.press("Control+s");
-      await notice.getByText("Saved as Untitled.cartesian.").waitFor();
-      assert.match(files.get("other.cartesian"), /title = Other/);
+      const call = async (words) => {
+        if (fault === "slow" && ++s.calls % 5 === 0) throw new Error("error: device offline");
+        const [first, ...rest] = words[0] === "shell" ? words.slice(1) : words;
+        const all = [first, ...rest].join(" ");
+        if (all.startsWith("am start")) s.front = fault !== "never in front";
+        else if (all === "dumpsys activity activities") {
+          const resumed = s.front ? `${s.record.toString(16)} u0 ${APP}/.MainActivity` : "77 u0 com.android.launcher/.Home";
+          return `  * Hist  #0: ActivityRecord{${s.record.toString(16)} u0 ${APP}/.MainActivity t9}\n  topResumedActivity=ActivityRecord{${resumed} t9}\n`;
+        } else if (first === "pidof") return "4242\n";
+        else if (all === "input keyevent 4") {
+          const { left } = fault === "ignores Back" ? { left: true } : await t.back();
+          if (left) s.front = false;
+          if (left && fault === "ends with Back") await again();
+        } else if (all.startsWith("input tap")) await page.touchscreen.tap(Number(rest[1]) / scale, (Number(rest[2]) - bar) / scale);
+        else if (all.startsWith("input text")) await page.keyboard.type(rest[1]);
+        else if (first === "input") {
+          if (!(fault === "forgets Undo" && all === "input keycombination 113 54")) await page.keyboard.press(rest.slice(1).map((code) => names[code]).join("+"));
+        } else if (all === "dumpsys input_method") return `  mShowRequested=false mInputShown=${fault === "two keyboards"}\n`;
+        else if (all === "wm density") return "Physical density: 210\n";
+        else if (all === "dumpsys window") return `  InsetsSource id=3 type=statusBars frame=[0,0][540,${bar}] visible=true\n`;
+        else if (all === "dumpsys window windows") {
+          const dark = fault === "symbols follow the system" ? s.night : t.looks.at(-1).dark;
+          return `  Window #3 Window{1f u0 StatusBar}:\n      apr=LIGHT_STATUS_BARS\n  Window #7 Window{4f u0 ${APP}/${APP}.MainActivity}:\n    mAttrs={(0,0)(fillxfill) ty=BASE_APPLICATION\n${dark ? "" : "      apr=LIGHT_STATUS_BARS LIGHT_NAVIGATION_BARS\n"}      bhv=DEFAULT}\n`;
+        } else if (all === "exec-out screencap") {
+          const png = await page.screenshot();
+          // The browser itself reads the picture.
+          const [width, height, data] = await page.evaluate(async (bytes) => {
+            const map = await createImageBitmap(await (await fetch(`data:image/png;base64,${bytes}`)).blob());
+            const canvas = new OffscreenCanvas(map.width, map.height);
+            const context = canvas.getContext("2d");
+            context.drawImage(map, 0, 0);
+            const { data } = context.getImageData(0, 0, map.width, map.height);
+            let text = "";
+            for (let i = 0; i < data.length; i += 32768) text += String.fromCharCode(...data.subarray(i, i + 32768));
+            return [map.width, map.height, btoa(text)];
+          }, png.toString("base64"));
+          const head = Buffer.alloc(16 + 4 * width * bar, 128);
+          head.writeUInt32LE(width, 0);
+          head.writeUInt32LE(height + bar, 4);
+          return Buffer.concat([head, Buffer.from(data, "base64")]);
+        } else if (all.startsWith("cmd uimode night")) {
+          s.night = rest.at(-1) === "yes";
+          await page.emulateMedia({ colorScheme: s.night ? "dark" : "light" });
+        } else if (all.startsWith("settings put system user_rotation")) {
+          const turned = rest.at(-1) === "1";
+          if (turned && fault === "starts again after turning") await again();
+          await page.setViewportSize(turned ? { width: upright.height + 48, height: upright.width - 48 } : upright);
+        }
+        return "";
+      };
+      const said = [];
+      try {
+        await checkAndroid(APP, async (words) => Buffer.from(await call(words)), { say: (line) => said.push(line), limit: fault === "" || fault === "slow" ? 15_000 : 1500, step: 40, calm: 120 });
+      } finally {
+        await finish(t);
+      }
+      return said.filter((line) => line.startsWith("ok")).length;
+    }
+    assert.equal(await phone(), 9);
+    const found = {
+      "ignores Back": /Back with the keys for formulas left the application/,
+      "ends with Back": /Back ended the application/,
+      "forgets Undo": /Undo after the return/,
+      "symbols follow the system": /symbols: light application on a dark system/,
+      "starts again after turning": /started anew|a light page: the same after turning/,
+      "never in front": /the application in front/,
+      "two keyboards": /keyboard of the system is open/,
+    };
+    await Promise.all([phone("slow").then((n) => assert.equal(n, 9)), ...["ignores Back", "never in front"].map((f) => assert.rejects(phone(f), found[f], f))]);
+    await Promise.all(["ends with Back", "forgets Undo", "two keyboards"].map((f) => assert.rejects(phone(f), found[f], f)));
+    await Promise.all(["symbols follow the system", "starts again after turning"].map((f) => assert.rejects(phone(f), found[f], f)));
+  },
+
+  async "application: title bar, clock and symbols follow the page and not the system"() {
+    for (const [size, scheme] of [["phone", "dark"], ["computer", "light"]]) {
+      const t = await openApplication(size, { scheme, userAgent: size === "phone" ? ANDROID : undefined });
+      const { page, press } = t;
+      const last = () => t.looks.at(-1);
+      const shown = () => page.evaluate(() => ({ panel: document.documentElement.style.getPropertyValue("--panel"), mode: document.documentElement.dataset.mode }));
+      const agrees = async (mode, dark) => {
+        const { panel, mode: page } = await shown();
+        assert.deepEqual([page, last()], [dark ? "dark" : "light", { mode, dark, ground: panel }]);
+      };
+      await page.getByRole("banner").waitFor();
+      await agrees("system", scheme === "dark");
+      await command(t, "Settings");
+      const dialog = page.getByRole("dialog", { name: "Settings" });
+      for (const [name, mode] of [["Light", "light"], ["Dark", "dark"], ["Light", "light"]]) {
+        await press(dialog.getByRole("radio", { name, exact: true }).first());
+        await agrees(mode, mode === "dark");
+        // Another mode of the system changes nothing now.
+        await page.emulateMedia({ colorScheme: scheme === "dark" ? "light" : "dark" });
+        await agrees(mode, mode === "dark");
+        await page.emulateMedia({ colorScheme: scheme });
+      }
+      // After a new start the choice is told again.
+      const before = t.looks.length;
+      await page.reload();
+      await until("the look after the start", () => t.looks.length > before);
+      await agrees("light", false);
+      await command(t, "Settings");
+      await press(dialog.getByRole("radio", { name: "As the system" }));
+      await agrees("system", scheme === "dark");
+      await page.emulateMedia({ colorScheme: scheme === "dark" ? "light" : "dark" });
+      await until("the new mode of the system", () => last().dark !== (scheme === "dark"));
+      await agrees("system", scheme !== "dark");
+      // Own colours need not be light in the light mode; the symbols stand on them.
+      await page.emulateMedia({ colorScheme: "light" });
+      await page.evaluate(() => {
+        const own = "cartesian-palette 1\nname = Own\nbase = standard\n[light]\npanel = #202428\nink = #ffffff\n";
+        localStorage.setItem("cartesian.settings", JSON.stringify({ mode: "light", palette: "own", own }));
+      });
+      const known = t.looks.length;
+      await page.reload();
+      await until("the look with own colours", () => t.looks.length > known);
+      assert.deepEqual([(await shown()).mode, last()], ["light", { mode: "light", dark: true, ground: "#202428" }]);
       await finish(t);
-    } finally {
-      await own.close();
-      rmSync(folder, { recursive: true, force: true });
+    }
+  },
+
+  async "another project over work that is not saved: a message, and Undo restores everything"() {
+    for (const size of ["computer", "phone"]) {
+      const t = await open(size);
+      const { page, press } = t;
+      const title = () => page.getByRole("heading", { level: 1 }).innerText();
+      const notice = page.getByTestId("notice");
+      const text = await (async () => {
+        await example(t, /A circle/);
+        const file = await download(t, () => command(t, "Save project"));
+        return file.bytes.toString("utf8").replace("title = Circle", "title = From a file");
+      })();
+      // Nothing is said while nothing is lost.
+      await command(t, "New project");
+      await page.keyboard.press("Escape");
+      assert.equal(await notice.count(), 0);
+      await command(t, "Examples");
+      await example(t, /Rings/);
+      assert.equal(await notice.count(), 0);
+
+      const ways = {
+        "New project": () => command(t, "New project"),
+        "an example": async () => {
+          await command(t, "Examples");
+          await press(page.getByRole("button", { name: /Folium|crosses itself/ }));
+        },
+        "typing on the first page": async () => {
+          await command(t, "Examples");
+          await page.getByRole("textbox", { name: "Equation" }).fill("y = x");
+        },
+        "a file": async () => {
+          const [chooser] = await Promise.all([page.waitForEvent("filechooser"), command(t, "Open file")]);
+          await chooser.setFiles({ name: "other.cartesian", mimeType: "text/plain", buffer: Buffer.from(text) });
+        },
+        "a recent file": async () => {
+          await press(page.getByRole("button", { name: /^Project / }));
+          await press(page.getByRole("menuitem", { name: /^Circle/ }));
+        },
+      };
+      for (const [way, go] of Object.entries(ways)) {
+        await add(t, "y = a x");
+        await page.getByRole("textbox", { name: "Value of a" }).fill("3");
+        await page.getByRole("textbox", { name: "Value of a" }).press("Enter");
+        await plot(page).press("+");
+        const before = [await title(), await settled(page)];
+        await go();
+        await notice.getByText("The project \u201cRings\u201d was closed. It has changes that are not saved.").waitFor();
+        if (way === "New project") {
+          await picture(t, "20-closed");
+          await accessible(t, "message about a closed project");
+          // A later change does not alter where the button leads.
+          const line = field(page, 1);
+          await line.fill("y = 4");
+          if (size === "phone") {
+            const [message, keys] = [await notice.boundingBox(), await page.getByRole("group", { name: "Formula keys" }).boundingBox()];
+            assert.ok(message.y + message.height <= keys.y, "the message leaves the keys free");
+          }
+        }
+        await press(notice.getByRole("button", { name: "Undo" }));
+        assert.deepEqual([await title(), await settled(page)], before, way);
+        assert.equal(await page.getByRole("textbox", { name: "Value of a" }).inputValue(), "3.00");
+        await press(page.locator("ul[aria-label=Equations]").getByRole("button", { name: "More for equation 2" }));
+        await press(page.getByRole("menuitem", { name: /^Delete/ }));
+        await press(notice.getByRole("button", { name: "Close the message" }));
+      }
+      await finish(t);
+    }
+  },
+
+  async "Undo is still there when the application was ended in the background"() {
+    const t = await open("phone");
+    const { page, press } = t;
+    await example(t, /A circle/);
+    await add(t, "y = x");
+    await settled(page);
+    await page.getByRole("button", { name: "Hide curve 1" }).tap();
+    await page.reload();
+    await settled(page);
+    const undo = page.getByRole("button", { name: "Undo", exact: true });
+    await undo.tap();
+    await page.getByRole("button", { name: "Hide curve 1" }).waitFor();
+    while (await undo.isEnabled()) await undo.tap();
+    assert.equal(await page.locator("ul[aria-label=Equations] > li").count(), 0);
+    await press(page.getByRole("button", { name: "More", exact: true }));
+    await press(page.getByRole("menuitem", { name: "Redo" }));
+    assert.match(await settled(page), /Equation 1: \(x² \+ y² − 9\)² = 0/);
+    // Also if the examples lie over the project, and a change was made just before.
+    const curves = page.locator("ul[aria-label=Equations] > li");
+    await add(t, "y = 2x");
+    const all = await curves.count();
+    await command(t, "Examples");
+    await page.getByRole("button", { name: "Open file" }).waitFor();
+    await page.reload();
+    await settled(page);
+    assert.equal(await curves.count(), all);
+    await undo.tap();
+    assert.equal(await curves.count(), all - 1);
+    // Damaged steps are no obstacle.
+    await page.evaluate(() => {
+      const kept = JSON.parse(localStorage.getItem("cartesian.history"));
+      kept.past = [{ title: 1 }];
+      // The last event of a page that goes.
+      document.addEventListener("visibilitychange", () => localStorage.setItem("cartesian.history", JSON.stringify(kept)));
+    });
+    await page.reload();
+    await settled(page);
+    assert.ok(await undo.isDisabled());
+    await finish(t);
+  },
+
+  async "a message leaves the open line free, also on a phone on its side"() {
+    for (const [width, height] of [[844, 390], [667, 375], [390, 844], [320, 568]]) {
+      const t = await open({ width, height }, "light", { hasTouch: true, isMobile: true });
+      const { page } = t;
+      await page.getByRole("button", { name: /A circle/ }).tap();
+      await settled(page);
+      await page.getByRole("button", { name: "Hide curve 1" }).tap();
+      await page.getByRole("button", { name: /^Project / }).tap();
+      await page.getByRole("menuitem", { name: "New project" }).tap();
+      const [message, line] = [await page.getByTestId("notice").boundingBox(), await field(page, 1).boundingBox()];
+      const apart = message.x >= line.x + line.width || message.x + message.width <= line.x || message.y >= line.y + line.height || message.y + message.height <= line.y;
+      assert.ok(apart, `${width} x ${height}: ${JSON.stringify([message, line])}`);
+      assert.ok(message.x >= 0 && message.x + message.width <= width);
+      if (pictures) await page.screenshot({ path: join(pictures, `24-message-${width}.png`) });
+      await finish(t);
+    }
+  },
+
+  async "a button has no tooltip while what it opens is open"() {
+    for (const size of ["computer", "tablet", "phone"]) {
+      const t = await open(size);
+      const { page, press } = t;
+      await example(t, /Two curves/);
+      const buttons = page.locator("button[aria-expanded]");
+      const count = await buttons.count();
+      assert.ok(count >= 4, `${count} buttons`);
+      for (let i = 0; i < count; i++) {
+        const button = buttons.nth(i);
+        const name = await button.evaluate((e) => e.ariaLabel ?? e.textContent);
+        await press(button);
+        assert.equal(await button.getAttribute("aria-expanded"), "true", name);
+        assert.equal(await button.evaluate((e) => e.closest("[title]")?.title ?? null), null, name);
+        await (t.touch ? page.keyboard.press("Escape") : press(button));
+        if ((await button.getAttribute("aria-expanded")) === "true") await press(button);
+        assert.equal(await button.getAttribute("aria-expanded"), "false", name);
+      }
+      await finish(t);
+    }
+  },
+
+  async "the export window scrolls at one place"() {
+    for (const [width, height] of [[1280, 760], [1097, 617], [1024, 768], [1920, 1080], [820, 1180], [900, 500], [390, 844], [360, 640], [844, 390]]) {
+      const t = await open({ width, height });
+      const { page } = t;
+      await example(t, /Two curves/);
+      await page.keyboard.press("Control+e");
+      const dialog = page.getByRole("dialog", { name: "Export figure" });
+      await dialog.getByRole("textbox", { name: "Caption" }).fill("A caption of many words. ".repeat(12));
+      await page.waitForTimeout(80);
+      const scrolling = await dialog.evaluate((d) =>
+        [...d.querySelectorAll("*")].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight).map((e) => e.className || e.tagName),
+      );
+      assert.ok(scrolling.length <= 1, `${width} x ${height}: ${scrolling}`);
+      // The whole caption is seen without a scrollbar of its own, and the last option can be reached.
+      assert.ok(await dialog.getByRole("textbox", { name: "Caption" }).evaluate((e) => e.scrollHeight <= e.clientHeight));
+      await dialog.getByLabel("Equations as LaTeX").check();
+      if (width === 1280 && pictures) await page.screenshot({ path: join(pictures, "21-export-end.png") });
+      await finish(t);
     }
   },
 
@@ -719,46 +1400,232 @@ const single = {
       // A cell is not wider than about a pixel of the screen.
       const cell = await page.evaluate(() => document.querySelector("[role=application] canvas").width);
       if (width >= 1200) {
-        const depth = Number(/depth (\d+)/.exec(await page.locator(".status").innerText())[1]);
+        // The line may have left it out for lack of room.
+        const depth = Number(/depth (\d+)/.exec(await page.locator(".status").textContent())[1]);
         assert.ok(cell / 2 ** depth <= 1.1, `${cell} pixels, depth ${depth}`);
       }
       await finish(t);
     }
   },
 
-  async "dragging on a slow phone: how many pictures are late"() {
-    const t = await open("phone", "light", { scale: 2 });
+  async "nothing is cut off beside and below the plot at any width of a window, with the longest texts"() {
+    const t = await open({ width: 1280, height: 760 }, "light");
     const { page, context } = t;
-    await example(t, /Two curves/);
+    // Lines side by side, so that the plot has no room for the explanation of the tiles, and long numbers.
+    await page.keyboard.type("sin(40 x) = 0");
+    await page.keyboard.press("Escape");
+    const project = await page.evaluate(() => new Promise((resolve) => setTimeout(() => resolve(localStorage.getItem("cartesian.project")), 600)));
+    const far = project.replace(/^x = .*$/m, "x = -98765.4321 to -98764.1234").replace(/^y = .*$/m, "y = -87654.3219 to -87653.4321");
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.keyboard.press("Control+o")]);
+    await chooser.setFiles({ name: "far.cartesian", mimeType: "text/plain", buffer: Buffer.from(far) });
+    await until("the far view", async () => range(await settled(page))[0] < -90_000);
+    await page.getByRole("button", { name: "Close the message" }).click();
     const devtools = await context.newCDPSession(page);
-    await devtools.send("Emulation.setCPUThrottlingRate", { rate: 4 });
-    const box = await plot(page).boundingBox();
-    await page.evaluate(() => {
-      window.frames_ = [];
-      let last = 0;
-      const next = (now) => {
-        if (last) window.frames_.push(now - last);
-        last = now;
-        window.looking = requestAnimationFrame(next);
-      };
-      requestAnimationFrame(next);
-    });
-    let [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
-    const send = (type, touchPoints) => devtools.send("Input.dispatchTouchEvent", { type, touchPoints });
-    await send("touchStart", [{ x, y }]);
-    for (let i = 0; i < 150; i++) {
-      x += 4 * Math.sin(i / 12);
-      y += 2 * Math.cos(i / 15);
-      await send("touchMove", [{ x, y }]);
-      await page.waitForTimeout(12);
+    /** Parts of the lines around the plot that do not lie completely inside, and what the status line shows. */
+    const look = () =>
+      page.evaluate(() => {
+        const out = [];
+        for (const line of document.querySelectorAll(".status, .strip, .tools")) {
+          if (line.scrollWidth > line.clientWidth || line.scrollHeight > line.clientHeight) out.push(`${line.className} is too full`);
+          const { left, right } = line.getBoundingClientRect();
+          for (const e of line.querySelectorAll("*")) {
+            const box = e.getBoundingClientRect();
+            if (e.checkVisibility() && !e.closest(".hidden-text") && box.width > 0 && (box.left < left - 0.5 || box.right > right + 0.5)) out.push(`${line.className}: ${e.textContent.trim() || e.tagName}`);
+          }
+        }
+        const shown = (part) => document.querySelector(`.status [data-part="${part}"]`)?.checkVisibility() ?? false;
+        const device = [...document.querySelectorAll(".status, .strip")].some((e) => e.innerText.includes("This device") || e.querySelector('[aria-label="This device"]'));
+        return { out, device, status: document.querySelector(".status") && ["numbers", "equation", "words", "key", "view"].map(shown) };
+      });
+    const seen = new Set();
+    for (const scale of [1, 1.25, 1.5, 1.75]) {
+      for (let width = 900; width <= 2000; width += scale === 1 ? 20 : 100) {
+        await devtools.send("Emulation.setDeviceMetricsOverride", { width, height: 760, deviceScaleFactor: scale, mobile: false });
+        await until(`the width ${width}`, () => page.evaluate((w) => innerWidth === w, width));
+        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        for (const moment of ["while plotting", "at rest"]) {
+          if (moment === "at rest") await settled(page);
+          const { out, device, status } = await look();
+          assert.deepEqual(out, [], `${width} at ${scale}, ${moment}`);
+          // On tablets the button Stop takes its place for a moment.
+          if (status || moment === "at rest") assert.ok(device, `the device has no name at ${width}, ${moment}`);
+          if (!status || moment !== "at rest") continue;
+          // What is less important never stays while something more important has gone.
+          seen.add(status.map(Number).join(""));
+          assert.match(status.map(Number).join(""), /^0*1*$/, `${width} at ${scale}`);
+        }
+      }
     }
-    await send("touchEnd", []);
-    const times = await page.evaluate(() => (cancelAnimationFrame(window.looking), window.frames_));
-    const late = times.filter((v) => v > 25).length;
-    console.log(`    ${late} of ${times.length} pictures later than 25 ms, with the processor slowed down four times`);
-    // The share depends on the machine and on what else runs on it. Twice the usual value fails only if the work has grown.
-    assert.ok(late < 0.35 * times.length);
+    assert.ok(seen.has("11111") && seen.size >= 3, `the line was full and shorter ones were seen: ${[...seen]}`);
+    if (pictures) {
+      await devtools.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 760, deviceScaleFactor: 1.5, mobile: false });
+      await settled(page);
+      await page.screenshot({ path: join(pictures, "19-status-line.png") });
+    }
     await finish(t);
+  },
+
+  async "dragging on a slow phone: how many pictures are late"() {
+    const t = await slowPhone();
+    const box = await plot(t.page).boundingBox();
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    let [dx, dy] = [0, 0];
+    await quietly(async () => {
+      const { late, all } = await t.swipe(x, y, (i) => [(dx += 4 * Math.sin(i / 12)), (dy += 2 * Math.cos(i / 15))]);
+      // Twice the usual value fails only if the work has grown.
+      assert.ok(late < 0.35 * all, `${late} of ${all} late`);
+    });
+    await finish(t);
+  },
+
+  async "moving a slider on a slow phone: no picture holds up the screen, and the curve follows"() {
+    const t = await slowPhone();
+    const { page } = t;
+    const slider = page.getByRole("slider", { name: "Parameter a" });
+    await slider.scrollIntoViewIfNeeded();
+    const box = await slider.boundingBox();
+    const [x, y] = [box.x + box.width * 0.3, box.y + box.height / 2];
+    // The first movement tells the page how fast the device is.
+    await t.swipe(x, y, (i) => [30 * Math.sin(i / 25), 0], 40, false);
+    await settled(page);
+    await page.evaluate(() => {
+      const canvas = document.querySelector("[role=application] canvas");
+      window.pictures = 0;
+      new MutationObserver((all) => (window.pictures += all.length)).observe(canvas, { attributes: true, attributeFilter: ["data-view"] });
+    });
+    await quietly(async () => {
+      await page.evaluate(() => (window.pictures = 0));
+      const { late, all, long } = await t.swipe(x, y, (i) => [60 * Math.sin(i / 25), 0], 250);
+      const drawn = await page.evaluate(() => window.pictures);
+      console.log(`    ${long} times the page worked longer than 16 ms on a picture; ${drawn} new curves`);
+      assert.ok(late < 0.35 * all, `${late} of ${all} late`);
+      // 75 percent before the pictures were made in parts.
+      assert.ok(long < 0.35 * drawn, `${long} long ones among ${drawn}`);
+      assert.ok(drawn > 0.08 * all, "the curve follows the slider");
+    });
+    await settled(page);
+    assert.ok((await pixelsOf(page, "curve1")) > 300);
+    await finish(t);
+  },
+
+  async "the keyboard of the system covers neither the open line nor the picture"() {
+    // Android makes the window smaller; an iPhone only tells the page how much of it can be seen.
+    for (const kind of ["smaller window", "covered window"]) {
+      const prepare = (context) =>
+        context.addInitScript(() => {
+          const seen = Object.assign(new EventTarget(), { height: 0, scale: 1 });
+          Object.defineProperty(window, "visualViewport", { value: seen });
+          window.cover = (height) => {
+            seen.height = innerHeight - height;
+            seen.dispatchEvent(new Event("resize"));
+          };
+        });
+      const t = await open("phone", "light", kind === "covered window" ? { prepare } : {});
+      const { page, press } = t;
+      const keyboard = async (height) => {
+        if (kind === "covered window") await page.evaluate((h) => window.cover(h), height);
+        else await page.setViewportSize({ ...sizes.phone, height: sizes.phone.height - height });
+        await page.waitForTimeout(80);
+      };
+      const bottom = sizes.phone.height - 336;
+      await example(t, /Two curves/);
+      await add(t, "y = x");
+      await press(page.getByRole("button", { name: "Edit equation 3: y = x" }));
+      await press(page.getByRole("button", { name: "abc, letters" }));
+      await keyboard(336);
+      const line = await field(page, 3).boundingBox();
+      const picture = await plot(page).boundingBox();
+      assert.ok(await field(page, 3).evaluate((e) => e === document.activeElement), "the line is still open");
+      assert.ok(line.y >= 48 && line.y + line.height <= bottom, `${kind}: the line from ${line.y} to ${line.y + line.height}, the keyboard at ${bottom}`);
+      assert.ok(picture.height > 100 && picture.y + picture.height <= line.y, `${kind}: a picture of ${picture.height}`);
+      if (pictures) await page.screenshot({ path: join(pictures, `22-keyboard-${kind.split(" ")[0]}.png`) });
+      await page.keyboard.type(" + 1");
+      assert.match(await settled(page), /Equation 3: y = x \+ 1/);
+      await keyboard(0);
+      await field(page, 3).press("Escape");
+      await settled(page);
+      assert.ok((await plot(page).boundingBox()).height > 250);
+      await finish(t);
+    }
+  },
+
+  async "turning the phone while something is open loses nothing"() {
+    const upright = sizes.phone;
+    const lying = { width: upright.height, height: upright.width };
+    const t = await open("phone");
+    const { page, press } = t;
+    await example(t, /Two curves/);
+    const inside = async (locator, size) => {
+      const box = await locator.boundingBox();
+      assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= size.width + 0.5 && box.y + box.height <= size.height + 0.5, JSON.stringify({ box, size }));
+      assert.equal(await overflow(page), 0);
+    };
+    const turn = async (size) => {
+      await page.setViewportSize(size);
+      await page.waitForTimeout(80);
+    };
+    for (const name of ["Export figure", "Settings", "Help"]) {
+      await command(t, name);
+      const dialog = page.getByRole("dialog", { name });
+      if (name === "Export figure") await dialog.getByRole("textbox", { name: "Caption" }).fill("My caption");
+      for (const size of [lying, upright, lying, upright]) {
+        await turn(size);
+        await inside(dialog, size);
+        await inside(dialog.getByRole("button", { name: "Close" }), size);
+        for (const button of await dialog.locator("footer button").all()) await inside(button, size);
+      }
+      if (name === "Export figure") {
+        await turn(lying);
+        if (pictures) await page.screenshot({ path: join(pictures, "23-export-lying.png") });
+        assert.equal(await dialog.getByRole("textbox", { name: "Caption" }).inputValue(), "My caption");
+        await turn(upright);
+      }
+      await press(dialog.getByRole("button", { name: "Close" }));
+    }
+    // An open line with the keys for formulas, and a tool.
+    await press(page.getByRole("button", { name: "Edit equation 1:" }));
+    await page.keyboard.type("0*x + ");
+    for (const size of [lying, upright]) {
+      await turn(size);
+      await inside(page.getByRole("group", { name: "Formula keys" }), size);
+      await inside(field(page, 1), size);
+      assert.match(await field(page, 1).inputValue(), /0\*x \+ $/);
+    }
+    if (pictures) await page.screenshot({ path: join(pictures, "24-keys-turned.png") });
+    await finish(t);
+  },
+
+  async "very small and very wide windows show everything"() {
+    for (const [width, height] of [[320, 480], [360, 480], [480, 320], [640, 360], [899, 400], [2560, 1080], [3440, 1440], [5120, 1440]]) {
+      const t = await open({ width, height });
+      const { page } = t;
+      const look = async (where) => {
+        assert.equal(await overflow(page), 0, `${where} at ${width} x ${height}`);
+        const outside = await page.evaluate(() =>
+          [...document.querySelectorAll("button, input, canvas, h1")].flatMap((e) => {
+            // What lies in a part that scrolls can be reached.
+            for (let up = e; up; up = up.parentElement) if (up.scrollHeight > up.clientHeight && /auto|scroll/.test(getComputedStyle(up).overflowY)) return [];
+            const { left, right, top, bottom, width } = e.getBoundingClientRect();
+            return e.checkVisibility() && width > 1 && (left < -0.5 || top < -0.5 || right > innerWidth + 0.5 || bottom > innerHeight + 0.5) ? [e.ariaLabel || e.textContent || e.tagName] : [];
+          }),
+        );
+        assert.deepEqual(outside, [], `${where} at ${width} x ${height}`);
+      };
+      await look("the first page");
+      await example(t, /Two curves/);
+      await look("the graph");
+      const box = await plot(page).boundingBox();
+      assert.ok(box.height >= 140 && box.width >= 150, `a plot of ${box.width} x ${box.height} in ${width} x ${height}`);
+      if (pictures && [320, 480, 899, 5120].includes(width)) await page.screenshot({ path: join(pictures, `25-window-${width}.png`) });
+      for (const key of ["Control+e", "Control+,", "F1"]) {
+        await page.keyboard.press(key);
+        await page.getByRole("dialog").waitFor();
+        await page.waitForTimeout(60);
+        await look(key);
+        await page.keyboard.press("Escape");
+      }
+      await finish(t);
+    }
   },
 
   async "computer: wheel, drag, rectangle, trace, whole curve"() {
@@ -815,9 +1682,10 @@ const single = {
     await page.keyboard.type("y^2 = x^3 + a x + 1");
     await settled(page);
     await key("Enter");
-    await page.keyboard.type("y = x");
+    // The tiles belong to the new equation; one of them lies in the middle of the view.
+    await page.keyboard.type("y = x + 2");
     await key("Escape");
-    assert.match(await settled(page), /Equation 2: y = x,/);
+    assert.match(await settled(page), /Equation 2: y = x \+ 2,/);
     await tabTo(/^Parameter a$/);
     for (let i = 0; i < 4; i++) await key("PageDown");
     const a = Number((await page.getByRole("textbox", { name: "Value of a" }).inputValue()).replace("\u2212", "-"));
@@ -1013,7 +1881,6 @@ const single = {
     await finish(t);
   },
 };
-
 /** The engine for shapes in space in its worker. */
 single["shapes in space: stored results, progress, and a surface that is given up"] = async () => {
   const folder = mkdtempSync(join(tmpdir(), "cartesian-engine-page-"));
@@ -1050,7 +1917,9 @@ let turn = 0;
 let failed = 0;
 let done = 0;
 async function run(name, step) {
-  if (!name.includes(only) || turn++ % parts !== part - 1) return;
+  const sized = /, (light|dark): /.test(name);
+  if (!only.split("|").some((part) => (part === "single" ? !sized : name.includes(part)))) return;
+  if (turn++ % parts !== part - 1) return;
   const start = Date.now();
   try {
     await step();
@@ -1081,6 +1950,5 @@ for (const size of Object.keys(sizes)) {
   }
 }
 console.log(`${done} passed, ${failed} failed`);
-await browser.close();
-await server.close();
+await closeAll();
 process.exit(failed > 0 ? 1 : 0);

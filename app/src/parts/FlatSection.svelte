@@ -36,7 +36,7 @@
   });
 
   // The numbers stand outside, where they cover no cell and keep their places while the section moves.
-  const fontSize = $derived(13 * settings.choices.textSize);
+  const fontSize = $derived(13 * settings.textScale);
   const margin = $derived(Math.round(3.2 * fontSize));
   const ticks = $derived.by(() => {
     if (!camera) return [];

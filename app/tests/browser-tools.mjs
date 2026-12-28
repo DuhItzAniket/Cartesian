@@ -1,11 +1,13 @@
 // What the browser tests share: the web version on a server, a browser, and ways to use the page as people do.
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, selectors } from "playwright";
-import { preview } from "vite";
+import { build, preview } from "vite";
+import { WasmModule } from "../src/engine/wasm-module.ts";
 
 selectors.setTestIdAttribute("data-test");
 export const [pictures, only = ""] = process.argv.slice(2);
@@ -58,10 +60,129 @@ export async function open(size, scheme = "light", { store = {}, scale = 1, from
   page.on("console", (m) => ["error", "warning"].includes(m.type()) && !own(m.text()) && faults.push(m.text()));
   page.on("pageerror", (e) => faults.push(String(e)));
   page.on("request", (r) => r.url().startsWith(from) || r.url().startsWith("blob:") || faults.push(`request to ${r.url()}`));
-  await page.goto(from);
+  // For the application this process plays the engine as well, which holds up the first page on a busy machine.
+  await page.goto(from, { timeout: 40_000 });
   await page.waitForLoadState("load");
   const press = (locator) => (touch ? locator.tap() : locator.click());
   return { page, context, faults, name, scheme, press, touch };
+}
+
+export const ANDROID = "Mozilla/5.0 (Linux; Android 15; moto g35 5G; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/159.0.0.0 Mobile Safari/537.36";
+
+let application = null;
+/** The page of the application, built once. */
+async function applicationServer() {
+  const folder = mkdtempSync(join(tmpdir(), "cartesian-app-"));
+  await build({ root, mode: "app", logLevel: "error", build: { outDir: folder, emptyOutDir: true } });
+  const own = await preview({ root, mode: "app", logLevel: "error", build: { outDir: folder }, preview: { port: 0, strictPort: false } });
+  return { address: own.resolvedUrls.local[0], close: async () => (await own.close(), rmSync(folder, { recursive: true, force: true })) };
+}
+
+/**
+ * Opens the page of the application with stand-ins for its commands: the engine as WebAssembly, and files, looks and
+ * the Back button as in src-tauri/src and in the plugin of Tauri for Android. The Rust part has its own tests.
+ */
+export async function openApplication(size = "computer", { scheme = "light", ...options } = {}) {
+  application ??= await applicationServer();
+  const module = new WasmModule(new WebAssembly.Module(readFileSync(join(root, "src/generated/engine.wasm"))));
+  const disk = new Map();
+  /** What the user does in the dialogs of the system: the name for a file (null closes the dialog), and so on. */
+  const user = { opens: null, names: "", replaces: true, asked: 0 };
+  const looks = [];
+  const listeners = new Map();
+  const paths = new Map();
+  let offered = null;
+  const text = (data) => Buffer.from(data, "base64").toString("utf8");
+  const place = (name) => {
+    user.asked++;
+    return user.names === "" ? name : user.names;
+  };
+  const commands = {
+    compute({ request }) {
+      const { answer, milliseconds } = module.run(Uint8Array.from(request));
+      const version = new TextEncoder().encode(module.version);
+      const head = Buffer.alloc(12);
+      head.writeDoubleLE(milliseconds);
+      head.writeUInt32LE(version.length, 8);
+      return Buffer.concat([head, version, answer]).toString("base64");
+    },
+    cancel() {},
+    progress: () => 0.5,
+    set_logo() {},
+    set_look: (look) => void looks.push(look),
+    open_file() {
+      offered = user.opens;
+      return { name: offered, text: disk.get(offered) };
+    },
+    accept_file({ document }) {
+      if (offered) paths.set(document, offered);
+      offered = null;
+    },
+    forget_files() {
+      paths.clear();
+    },
+    save_project({ document, name, data, again }) {
+      const chosen = (again && paths.get(document)) || place(`${name}.cartesian`);
+      if (chosen === null) return null;
+      paths.set(document, chosen);
+      disk.set(chosen, text(data));
+      return chosen;
+    },
+    save_files({ name, files: [first, ...others] }) {
+      const chosen = place(`${name}.${first.ending}`);
+      if (chosen === null) return null;
+      const stem = chosen.replace(/\.[^.]*$/, "");
+      const saved = { written: [chosen], left: [] };
+      disk.set(chosen, text(first.data));
+      for (const { ending, data } of others) {
+        const there = disk.has(`${stem}.${ending}`);
+        saved[there && !user.replaces ? "left" : "written"].push(`${stem}.${ending}`);
+        if (!there || user.replaces) disk.set(`${stem}.${ending}`, text(data));
+      }
+      return saved;
+    },
+    "plugin:app|register_listener"({ event, handler }) {
+      assert.equal(event, "back-button");
+      listeners.set(Number(handler.replace("__CHANNEL__:", "")), 0);
+    },
+    "plugin:app|remove_listener": ({ channelId }) => void listeners.delete(channelId),
+  };
+  const t = await open(size, scheme, {
+    from: application.address,
+    async prepare(context) {
+      await context.exposeFunction("command", (name, args) => {
+        if (!commands[name]) throw new Error(`no command ${name}`);
+        return commands[name](args);
+      });
+      await context.addInitScript(() => {
+        const callbacks = (window.callbacks = new Map());
+        window.__TAURI_INTERNALS__ = {
+          async invoke(name, args) {
+            const answer = await window.command(name, JSON.parse(JSON.stringify(args ?? {}, (_, v) => (v instanceof Uint8Array ? [...v] : v))));
+            // As text, because a surface has millions of bytes.
+            return name === "compute" ? Uint8Array.from(atob(answer), (c) => c.charCodeAt(0)).buffer : answer;
+          },
+          transformCallback(callback) {
+            callbacks.set(callbacks.size + 1, callback);
+            return callbacks.size;
+          },
+          unregisterCallback: (id) => callbacks.delete(id),
+        };
+      });
+    },
+    ...options,
+  });
+  /** The Back button. Without a listener the system leaves the application. */
+  const back = async () => {
+    await t.page.waitForTimeout(60);
+    if (listeners.size === 0) return { left: true };
+    for (const [id, index] of listeners) {
+      listeners.set(id, index + 1);
+      await t.page.evaluate(([id, index]) => window.callbacks.get(id)({ index, message: { canGoBack: false } }), [id, index]);
+    }
+    return { left: false };
+  };
+  return { ...t, disk, user, looks, listeners, back };
 }
 
 export async function until(what, test, limit = 15_000) {
@@ -153,6 +274,8 @@ export async function download(t, action) {
   const [file] = await Promise.all([t.page.waitForEvent("download"), action()]);
   return { name: file.suggestedFilename(), bytes: readFileSync(await file.path()) };
 }
+/** One of several saved files. The browser may report them in another order than they were saved in. */
+export const saved = (files, ending) => files.find((f) => f.suggestedFilename().endsWith(`.${ending}`));
 export const statement = (page) => page.getByTestId("statement");
 
 /** Closes the page of a test and fails if something happened that must not. */
@@ -160,4 +283,10 @@ export async function finish(t) {
   const faults = [...t.faults];
   await t.context.close();
   assert.deepEqual(faults, []);
+}
+
+export async function closeAll() {
+  await browser.close();
+  await server.close();
+  await application?.close();
 }

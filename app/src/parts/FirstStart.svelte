@@ -363,6 +363,17 @@
   :global([data-layout="tablet"]) .start {
     grid-template-columns: 18rem minmax(0, 1fr);
   }
+  /* A low window has no room for examples between the field and the foot: all of it scrolls. */
+  :global([data-layout="flat"]) .side {
+    overflow: auto;
+  }
+  :global([data-layout="flat"]) .examples {
+    flex: none;
+    overflow: visible;
+  }
+  :global([data-layout="flat"]) .start {
+    grid-template-columns: minmax(16rem, 40%) minmax(0, 1fr);
+  }
   :global([data-layout="tablet"]) .tools,
   :global([data-layout="upright"]) .tools {
     min-height: 3.25rem;

@@ -1,0 +1,80 @@
+cartesian-project 2
+title = Plane and space
+application = 0.8.0-trial.1
+engine = 0.1.0
+
+[view]
+x = -5 to 5
+y = -4.875 to 4.875
+grid = off
+tiles = selected
+picture = space
+
+[space]
+x = -5 to 5
+y = -5 to 5
+z = -26 to 28
+z-range = auto
+direction = -37.5
+elevation = 30
+zoom = 1
+shift = 0 0
+projection = perspective
+axes = cross
+scale = fit
+
+[equation 1]
+formula = y = x
+colour = 1
+line = auto
+shown = yes
+method = interval
+depth = auto
+
+[equation 2]
+formula = z = x y + a
+colour = 1
+line = auto
+shown = yes
+method = interval
+depth = auto
+place = space
+colouring = auto
+opacity = 100
+lines = auto
+contour-step = auto
+cells = auto
+
+[equation 3]
+formula = y = ln x
+colour = 2
+line = auto
+shown = yes
+method = interval
+depth = auto
+
+[shape 4]
+kind = simplex
+dimension = 5
+size = 2
+turns = none
+planes = 1-5
+slices = 0 0
+eye = 7.071068
+colour = 2
+shown = yes
+
+[shape 5]
+kind = 24-cell
+dimension = 4
+size = 2
+turns = none
+planes = 1-4
+slices = 0
+eye = 5
+colour = 3
+shown = no
+
+[parameter a]
+value = 0.5
+range = -10 to 10

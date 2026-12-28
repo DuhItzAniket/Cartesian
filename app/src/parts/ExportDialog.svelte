@@ -1,6 +1,8 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { files } from "#files";
+  import type { Part } from "../files/types.ts";
+  import { placeOfFiles, savedFiles } from "../files/words.ts";
   import { palettes } from "../appearance/palettes.ts";
   import { settings } from "../appearance/settings.svelte.ts";
   import type { Curve } from "../plot/draw.ts";
@@ -28,11 +30,13 @@
   let withNumbers = $state(true);
   let withGrid = $state(untrack(() => session.project.grid));
   let withLabels = $state(true);
-  let also = $state({ caption: true, project: true, cells: false, latex: false });
+  // Where every file asks for its own place, one file is enough at first; an SVG file contains the caption.
+  let also = $state({ caption: files.asksOnce, project: files.asksOnce, cells: false, latex: false });
   let ownCaption = $state<string | null>(null);
   let problem = $state("");
   let saving = $state(false);
   let room = $state(0);
+  let high = $state(0);
 
   const millimetres = $derived(column === "one" ? 86 : column === "two" ? 178 : other);
   // The figure keeps the proportions of the plot, so that it shows the same cells.
@@ -40,8 +44,8 @@
   const size = $derived({ width: millimetres * MILLIMETRES, height: millimetres * MILLIMETRES * proportion });
   const camera = $derived(session.camera && session.size && { ...session.camera, unitsPerPixel: (session.camera.unitsPerPixel * session.size.width) / size.width });
   const colours = $derived((ink === "grey" ? palettes.grey : settings.palette).light);
-  /** Only finished results of the present view. A former curve must not get into a figure. */
-  const ready = $derived(session.settled && !session.busy);
+  /** Only finished results of the present view, in the full depth. A former curve must not get into a figure. */
+  const ready = $derived(session.settled && !session.busy && !session.changing);
   const curves = $derived<Curve[]>(
     session.curves
       .filter((c) => !c.stale)
@@ -79,8 +83,18 @@
   const text = $derived(ownCaption ?? caption);
 
   /** Size at which the preview fits into its field, in the units of the page. */
-  const shownWidth = $derived(Math.max(60, Math.min(room - 56, layout === "phone" ? 260 : 560, (layout === "phone" ? 240 : 520) / proportion)));
+  const above = $derived(layout === "phone" || layout === "upright");
+  /** Beside the options the preview also has to fit into the height, with its border and the line below it. */
+  const shownHeight = $derived(layout === "phone" ? 240 : above ? 520 : Math.max(60, Math.min(520, high - 110)));
+  const shownWidth = $derived(Math.max(60, Math.min(room - 56, layout === "phone" ? 260 : 560, shownHeight / proportion)));
   const share = $derived(shownWidth / size.width);
+
+  /** The field is as high as its text, so that it needs no scrollbar beside the one of the options. */
+  function whole(field: HTMLTextAreaElement) {
+    void [text, room, settings.textScale];
+    field.style.height = "0";
+    field.style.height = `${field.scrollHeight + field.offsetHeight - field.clientHeight}px`;
+  }
 
   const measure = () => {
     const g = document.createElement("canvas").getContext("2d")!;
@@ -109,23 +123,23 @@
           ? await png()
           : figureSvg({ view: viewOf(camera, size), size, curves, tiles, grid: withGrid, numbers: withNumbers, tagged: withLabels, colours, fontSize, title, caption: text }, measure());
       // Everything is made before the first file is written, so that a failure leaves no half of a set.
-      const more: Parameters<typeof files.save>[] = [];
-      if (also.caption) more.push([title, "txt", `${text}\n`]);
-      if (also.project) more.push([title, "cartesian", session.text(), files.keepsFile && session.fileName !== null]);
+      const parts: Part[] = [{ ending: format, content }];
+      if (also.caption) parts.push({ ending: "txt", content: `${text}\n` });
+      if (also.project) parts.push({ ending: "cartesian", content: session.text() });
       if (also.cells && rows <= MOST_ROWS) {
-        more.push([title, "csv", cellsCsv(curves, `Undecided cells: every point of a curve in the view lies in one of its cells.\n${caption}`)]);
+        parts.push({ ending: "csv", content: cellsCsv(curves, `Undecided cells: every point of a curve in the view lies in one of its cells.\n${caption}`) });
       }
       if (also.latex) {
         const lines = curves.map((c) => {
           const reading = session.reading(session.plane[c.number - 1].text);
           return reading?.ok ? reading.latex : "";
         });
-        more.push([title, "tex", `${lines.join("\n")}\n`]);
+        parts.push({ ending: "tex", content: `${lines.join("\n")}\n` });
       }
-      if ((await files.save(title, format, content)) === null) return;
-      for (const file of more) await files.save(...file);
+      const saved = await files.save(title, parts);
+      if (!saved) return;
       session.dialog = null;
-      session.say({ text: "The figure was saved." });
+      session.say(savedFiles(files, saved));
     } catch (error) {
       problem = messageOf(error);
     } finally {
@@ -136,7 +150,7 @@
 
 <Dialog title="Export figure" kind="page" onclose={() => (session.dialog = null)}>
   <div class="columns">
-    <div class="desk" bind:clientWidth={room}>
+    <div class="desk" bind:clientWidth={room} bind:clientHeight={high}>
       {#if camera && room > 0}
         <div class="sheet">
           <Picture
@@ -206,7 +220,7 @@
         <span class="name top">Caption</span>
         <div>
           <label class="check"><input type="checkbox" bind:checked={also.caption} />Save it as a text file</label>
-          <textarea class="field" aria-label="Caption" rows="5" value={text} oninput={(e) => (ownCaption = e.currentTarget.value)}></textarea>
+          <textarea class="field" aria-label="Caption" value={text} {@attach whole} oninput={(e) => (ownCaption = e.currentTarget.value)}></textarea>
         </div>
       </div>
       <div class="set">
@@ -220,6 +234,9 @@
             <p class="s m under">{count(rows, "line")}, about {megabytes.toFixed(megabytes < 10 ? 1 : 0)} MB</p>
           {/if}
           <label class="check"><input type="checkbox" bind:checked={also.latex} />Equations as LaTeX</label>
+          {#if Object.values(also).some(Boolean)}
+            <p class="s m under">{placeOfFiles(files, "figure")}</p>
+          {/if}
         </div>
       </div>
     </div>
@@ -241,7 +258,7 @@
   .columns {
     flex: 1;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 26rem;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr) 26rem;
     min-height: 0;
   }
   .desk {
@@ -253,6 +270,7 @@
     background: var(--sunk);
     border-right: 1px solid var(--line);
     padding: 16px 0;
+    overflow: hidden;
   }
   .sheet {
     background: var(--sheet);
@@ -297,7 +315,8 @@
     padding: 7px 10px;
     font-size: var(--fs-s);
     line-height: 1.38;
-    resize: vertical;
+    resize: none;
+    overflow: hidden;
   }
   .say-it {
     min-width: 12rem;

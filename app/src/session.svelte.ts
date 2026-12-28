@@ -10,9 +10,10 @@ import { LatestPlot, type Outcome } from "./plot/latest.ts";
 import { cameraOn, endsOf, firstCamera, sameView, viewOf, type Camera, type Size } from "./plot/view.ts";
 import { readProject, writeProject } from "./project/format.ts";
 import { History } from "./project/history.ts";
+import { keepHistory, readHistory } from "./project/kept.ts";
 import {
   addEquation, changeEquation, changeParameter, changeSpace, entriesOf, MOST_DEPTH, MOST_EQUATIONS, moveEquation, newEquation, newProject,
-  parameterOf, removeEquation, sendEquation, type Equation, type Parameter, type Project,
+  parameterOf, removeEquation, sendEquation, tilesFor, type Equation, type Parameter, type Project,
 } from "./project/project.ts";
 import { firstSpace, firstSpaceCamera, newShape, shapeTitle, type Look, type Place, type Section, type Shape, type Space, type SpaceCamera } from "./project/space.ts";
 import { sameCamera } from "./space/camera.ts";
@@ -53,12 +54,21 @@ interface Answer {
   readonly error: PlotError | null;
 }
 
+/** What the pixels of the plot show. */
+export interface Picture {
+  readonly curves: readonly Curve[];
+  readonly tiles: PlotResult | null;
+  /** Both axes have numbers. */
+  readonly scaled: boolean;
+}
+
 export type Tool = "select" | "pan" | "zoom" | "trace";
 export type SpaceTool = "turn" | "pan" | "zoom";
 export interface Notice {
   readonly text: string;
   readonly lines?: readonly string[];
-  readonly undo?: boolean;
+  /** The message offers to go back to this state. */
+  readonly undoTo?: Project;
   readonly wrong?: boolean;
 }
 
@@ -71,6 +81,8 @@ const TYPING_PAUSE = 700;
 
 /** Equation and values. A result is true for its view whatever depth and method it was computed with. */
 const contentOf = (r: PlotRequest) => JSON.stringify([r.equation, r.parameters]);
+/** Both results say the same about the plane, apart from their detail. */
+const sameStatement = (a: PlotResult, b: PlotResult) => a === b || (contentOf(a.settings) === contentOf(b.settings) && sameView(a.settings.view, b.settings.view));
 const keyOf = (r: PlotRequest) => JSON.stringify([r.equation, r.parameters, r.method, r.depth, r.tiles, r.view]);
 
 export class Session {
@@ -93,6 +105,8 @@ export class Session {
   spaceSize = $state.raw<Size | null>(null);
   /** The section is chosen in place of an entry of the list. */
   atSection = $state(false);
+  /** The user has switched the section on, and Back takes it away again. One that came with a file stays. */
+  sectionOpened = $state(false);
   /** On phones one of the two pictures of a shape is seen. */
   shapePicture = $state<"projection" | "slice">("projection");
   /** The shape turns by itself. */
@@ -111,11 +125,12 @@ export class Session {
   /** False if the explanation of the tiles has no free corner; the status line shows it then. */
   legendInPlot = $state(false);
   recent = $state.raw<Recent[]>(recentFiles());
-  fileName = $state<string | null>(null);
   engineVersion = $state("unknown");
-  #saved = $state.raw<Project | null>(null);
-  /** The project that `fileName` belongs to. */
-  #fileOf = 0;
+  /**
+   * What is known about the files of the projects that were open since the start, by `document`: the name, or null for
+   * an example, and the state that needs no saving. Undo can lead back to any of them.
+   */
+  #files = $state.raw<ReadonlyMap<number, { readonly name: string | null; readonly saved: Project }>>(new Map());
 
   #readings = $state.raw<ReadonlyMap<string, Reading>>(new Map());
   #answers = $state.raw<ReadonlyMap<number, Answer>>(new Map());
@@ -123,13 +138,16 @@ export class Session {
   #outdated = $state.raw<ReadonlySet<number>>(new Set());
   /** Equations that have been without a final answer for longer than NOTICEABLE. */
   #late = $state.raw<ReadonlySet<number>>(new Set());
-  /** The view or a value is changing. Nothing is stated about "this view" meanwhile. */
+  /** The view or a value is changing. See also `changing`. */
   restless = $state<"view" | "value" | null>(null);
+  #picture = $state.raw<Picture | null>(null);
   #fitting = $state.raw<AbortController | null>(null);
   #stopped = $state.raw<ReadonlySet<number>>(new Set());
   /** An equation that was finished and will open the picture in space if it has a z, and those that did so once. */
   #finished: number | null = null;
   readonly #opened = new Set<number>();
+  /** What was selected last in each picture, so that the tiles of the plane are still there after a look into space. */
+  readonly #chosen = new Map<Place, number | null>();
   /** The plane of the last section, for switching it off and on. */
   #lastSection: Section | null = null;
   /** Text of every equation when it could be read last. */
@@ -146,8 +164,10 @@ export class Session {
   constructor(engine: Engine) {
     this.engine = engine;
     const last = load("project");
-    let project = newProject();
-    if (last) {
+    const kept = last === null ? null : readHistory(load("history"), last);
+    let project = kept?.present ?? newProject();
+    if (kept) this.start = false;
+    else if (last) {
       try {
         ({ project } = readProject(last));
         this.start = false;
@@ -155,11 +175,12 @@ export class Session {
         // The copy is of no use; the first page is shown.
       }
     }
-    this.#history = new History(project);
+    this.#history = new History(project, undefined, kept?.past, kept?.future);
     this.#take();
-    this.space.trust(last !== null);
+    this.#trust();
     this.selected = this.entries[0]?.id ?? null;
-    this.#saved = null;
+    files.forget();
+    if (kept?.saved) this.#file(null);
   }
 
   // Changes ------------------------------------------------------------------------------------------
@@ -176,18 +197,27 @@ export class Session {
     this.#afterJump();
   }
 
+  /** Undoes every change since a state, for the button of a message that may be older than the last change. */
+  undoTo(state: Project): void {
+    this.#history.undoTo(state);
+    this.#afterJump();
+  }
+
   redo(): void {
     this.#history.redo();
     this.#afterJump();
   }
 
   #afterJump(): void {
+    const { document } = this.project;
     this.#take();
+    if (this.project.document !== document) {
+      this.#trust();
+      this.sectionOpened = false;
+    }
     this.notice = null;
-    // Undo can lead back to the project before. It must not be saved into the file of the other one.
-    if (this.fileName !== null && this.project.document !== this.#fileOf) this.#unfile();
     if (this.draft?.place !== this.project.place) this.draft = null;
-    if (!this.entries.some((e) => e.id === this.selected)) this.selected = this.entries[0]?.id ?? null;
+    this.#reselect();
     if (!this.lines.some((e) => e.id === this.editing)) this.editing = null;
     if (!this.project.space.section) this.atSection = false;
     this.playing = false;
@@ -230,8 +260,7 @@ export class Session {
       if (text.trim() === "") return;
       const equation = { ...this.draft, text };
       this.draft = null;
-      const tilesOf = !this.inSpace && this.plane.length === 0 ? id : this.project.tilesOf;
-      this.change({ ...this.project, equations: [...this.project.equations, equation], tilesOf }, `text ${id}`);
+      this.change({ ...this.project, equations: [...this.project.equations, equation] }, `text ${id}`);
     } else {
       this.change(changeEquation(this.project, id, { text }), `text ${id}`);
     }
@@ -274,10 +303,11 @@ export class Session {
     this.#finished = null;
     if (this.inSpace || !e || !reading?.ok || !reading.parameters.includes("z") || this.plane.length > 1) return;
     const typing = this.draft !== null;
+    const before = this.project;
     this.#opened.add(e.id);
     this.send(e.id, "space");
     if (typing) this.openDraft();
-    this.say({ text: "z is the third coordinate, so the surface is drawn in space.", undo: true });
+    this.say({ text: "z is the third coordinate, so the surface is drawn in space.", undoTo: before });
   }
 
   select(id: number): void {
@@ -306,13 +336,13 @@ export class Session {
   }
 
   remove(id: number, tell = true): void {
-    const number = this.numberOf(id);
+    const [number, before] = [this.numberOf(id), this.project];
     const at = this.entries.findIndex((e) => e.id === id);
     const what = this.equation(id)?.shape ? "Shape" : "Equation";
     this.change(removeEquation(this.project, id));
     if (this.editing === id) this.editing = null;
     if (this.selected === id) this.selected = (this.entries[at] ?? this.entries.at(-1))?.id ?? null;
-    if (tell) this.say({ text: `${what} ${number} was deleted.`, undo: true });
+    if (tell) this.say({ text: `${what} ${number} was deleted.`, undoTo: before });
   }
 
   move(id: number, by: number): void {
@@ -447,7 +477,7 @@ export class Session {
     const parameters = this.valuesOf(reading.parameters);
     // Half the work while something moves, when nobody sees the steps.
     const depth = this.depthOf(e) - Number(e.depth === null && this.restless !== null);
-    return { equation: e.text, parameters, view: this.view, depth, method: e.method, tiles: this.project.tilesOf === e.id };
+    return { equation: e.text, parameters, view: this.view, depth, method: e.method, tiles: this.tilesId === e.id };
   }
 
   /**
@@ -535,7 +565,15 @@ export class Session {
     this.#rest();
   }
 
-  /** Ends the restless time when every equation has had its answer for a moment. */
+  /** The plot tells what its pixels show, after every picture, and `null` when it goes. */
+  shows(picture: Picture | null): void {
+    const before = this.#picture;
+    if (picture && before && picture.curves === before.curves && picture.tiles === before.tiles && picture.scaled === before.scaled) return;
+    this.#picture = picture;
+    this.#rest();
+  }
+
+  /** Ends the restless time when every equation has had its answer, and the screen its picture, for a moment. */
   #rest(): void {
     clearTimeout(this.#restTimer);
     if (this.restless === null) return;
@@ -544,7 +582,8 @@ export class Session {
         const answer = this.#answers.get(id);
         return !this.#stopped.has(id) && !(answer && contentOf(answer.request) === contentOf(wanted) && sameView(answer.request.view, wanted.view));
       });
-      if (!waits) this.restless = null;
+      // `shows` comes back here with the picture.
+      if (!waits && this.#seen) this.restless = null;
     }, REST);
   }
 
@@ -618,6 +657,10 @@ export class Session {
   }
 
   readonly states = $derived<ReadonlyMap<number, State>>(new Map(this.lines.map((e) => [e.id, this.state(e)])));
+  /** The same for the words of the page: a result in space counts from the moment at which its picture is on the screen. */
+  readonly told = $derived<ReadonlyMap<number, State>>(
+    this.inSpace ? new Map(this.entries.map((e) => [e.id, this.space.seen(e, this.states.get(e.id)!)])) : this.states,
+  );
   /** An answer is taking so long that the page must say so. */
   readonly busy = $derived(this.inSpace ? this.space.busy : this.#late.size > 0 || this.#fitting !== null);
   /** Every equation has its answer for the present view. For the tests and for descriptions. */
@@ -659,27 +702,66 @@ export class Session {
     return `${old.length === 1 ? "Equation" : "Equations"} ${old.join(", ")} before the last change`;
   });
 
-  /** The result whose empty tiles are tinted. */
+  /** The result whose empty tiles are tinted. Until a new owner has its tiles, those of the former one stay. */
   readonly tiles = $derived.by<{ id: number; number: number; result: PlotResult } | null>(() => {
-    const id = this.project.tilesOf;
-    const curve = this.curves.find((c) => c.number === (id === null ? 0 : this.numberOf(id)));
-    if (!curve || curve.stale || !curve.result.settings.tiles) return null;
-    return { id: id!, number: curve.number, result: curve.result };
+    if (this.tilesId === null) return null;
+    const waits = ["plotting", "enclosed"].includes(this.states.get(this.tilesId)?.kind ?? "");
+    for (const id of waits ? [this.tilesId, this.#lastTiles] : [this.tilesId]) {
+      const curve = id !== null && this.curves.find((c) => c.number === this.numberOf(id));
+      if (!curve || curve.stale || !curve.result.settings.tiles) continue;
+      this.#lastTiles = id;
+      return { id, number: curve.number, result: curve.result };
+    }
+    return null;
   });
+  #lastTiles: number | null = null;
+
+  /**
+   * Every curve and the tiles of the picture on the screen belong to the present results. A new picture may take a
+   * while, and until then the former one is seen; the words about it would be false.
+   */
+  readonly #seen = $derived.by(() => {
+    const [picture, tiles] = [this.#picture, this.tiles];
+    if (!picture || this.#unseen.size > 0) return false;
+    return !tiles || (picture.tiles !== null && sameStatement(picture.tiles, tiles.result));
+  });
+  /** Numbers of the equations whose present curve is not on the screen yet. */
+  readonly #unseen = $derived(
+    new Set(
+      this.curves
+        .filter((c) => !c.stale && !this.#picture?.curves.some((p) => !p.stale && p.number === c.number && sameStatement(p.result, c.result)))
+        .map((c) => c.number),
+    ),
+  );
+  isSeen = (id: number) => !this.#unseen.has(this.numberOf(id));
+  /** Nothing is stated about "this view" while this is not null: something moves, or its picture is not there yet. */
+  readonly changing = $derived(this.restless ?? (this.#seen ? null : "picture"));
+  /** The axes have too few numbers, because curves are everywhere; the page says which part of the plane it shows. */
+  readonly unscaled = $derived(this.#picture?.scaled === false);
 
   lastReadable = (id: number) => this.#readable.get(id) ?? null;
   hasOldCurve = (id: number) => this.curves.some((c) => c.stale && c.number === this.numberOf(id));
 
   // Tiles --------------------------------------------------------------------------------------------
 
-  showTilesOf(id: number | null): void {
-    if (id !== this.project.tilesOf) this.change({ ...this.project, tilesOf: id });
+  /** The equation to which the tiles belong, or would belong if they were switched on. */
+  readonly tilesTarget = $derived.by(() => {
+    this.#lastOwner = tilesFor(this.project, this.selected, this.#lastOwner, (e) => {
+      const reading = this.reading(e.text);
+      // While somebody types, a text that cannot be read for a moment does not send the tiles to and fro.
+      return reading?.ok || (this.typing === e.id ? this.#readable.has(e.id) : !reading && e.text.trim() !== "");
+    });
+    return this.#lastOwner;
+  });
+  #lastOwner: number | null = null;
+  readonly tilesId = $derived(this.project.tilesOf === null ? null : this.tilesTarget);
+
+  showTilesOf(tilesOf: Project["tilesOf"]): void {
+    if (tilesOf !== this.project.tilesOf) this.change({ ...this.project, tilesOf });
   }
 
   toggleTiles(): void {
-    const first = this.plane[0]?.id ?? null;
-    const chosen = this.plane.some((e) => e.id === this.selected) ? this.selected : first;
-    this.showTilesOf(this.project.tilesOf === null ? chosen : null);
+    this.showTilesOf(this.project.tilesOf === null ? "selected" : null);
   }
 
   useTool(tool: Tool): void {
@@ -736,7 +818,7 @@ export class Session {
     if (place === this.project.place) return;
     this.#leavePicture();
     this.change({ ...this.project, place });
-    this.selected = this.entries[0]?.id ?? null;
+    this.#reselect();
   }
 
   /** Draws an equation in the other picture and opens that one. */
@@ -754,6 +836,7 @@ export class Session {
   #leavePicture(): void {
     this.#fitting?.abort();
     this.endGroup();
+    this.#chosen.set(this.project.place, this.selected);
     this.draft = null;
     this.editing = null;
     this.tile = null;
@@ -828,6 +911,7 @@ export class Session {
 
   toggleSection(): void {
     const { box, section } = this.project.space;
+    this.sectionOpened = !section;
     if (section) {
       this.atSection = false;
       this.#lastSection = section;
@@ -888,20 +972,47 @@ export class Session {
 
   // Files --------------------------------------------------------------------------------------------
 
+  /** The heights of a project that was there before are kept until something else is typed, if it has a picture in space. */
+  #trust(known = true): void {
+    this.space.trust(known && entriesOf(this.project, "space").length > 0);
+  }
+
+  /** The selected entry, or the one that was selected last in the open picture, or its first one. */
+  #reselect(): void {
+    const entry = (id: number | null | undefined) => this.entries.find((e) => e.id === id);
+    this.selected = (entry(this.selected) ?? entry(this.#chosen.get(this.project.place)) ?? this.entries[0])?.id ?? null;
+  }
+
   readonly #versions = () => ({ application: __APP_VERSION__, engine: this.engineVersion });
   text = () => writeProject(this.project, this.view ?? this.project.range, this.#versions());
+  /** Name of the file into which the next saving goes. */
+  readonly fileName = $derived(this.#files.get(this.project.document)?.name ?? null);
   /** The view does not count: looking around is no work that could be lost. */
   readonly unsaved = $derived.by(() => {
-    const [now, saved] = [this.project, this.#saved];
+    const [now, saved] = [this.project, this.#files.get(this.project.document)?.saved];
     if (now.equations.length === 0 || now === saved) return false;
     if (!saved || (["title", "equations", "parameters", "grid", "tilesOf"] as const).some((k) => now[k] !== saved[k])) return true;
     return (["axes", "scale", "section", "autoZ"] as const).some((k) => now.space[k] !== saved.space[k]) || (!now.space.autoZ && now.space.box !== saved.space.box);
   });
 
+  /** The first page with nothing behind it. A copy on the device that could not be read stays as it is then. */
+  get #blank(): boolean {
+    return this.start && this.project.equations.length === 0;
+  }
+
   /** Keeps a copy on the device, so that the next start continues here. */
   autosave(): void {
-    if (this.start) return;
+    if (this.#blank) return;
     keep("project", this.project.equations.length > 0 ? this.text() : null);
+  }
+
+  /** The application goes into the background, where the system may end it. Keeps the steps for Undo as well. */
+  rest(): void {
+    if (this.#blank) return;
+    this.autosave();
+    const text = load("project");
+    // Steps that no longer fit make room for the project.
+    if (text === null || !keep("history", keepHistory(this.#history, text, !this.unsaved))) keep("history", null);
   }
 
   async save(again = true): Promise<void> {
@@ -909,12 +1020,11 @@ export class Session {
       // What is written is the project of this moment, also if it is changed while the dialog is open.
       const { project } = this;
       const text = this.text();
-      const name = await files.save(project.title, "cartesian", text, again && this.fileName !== null);
+      const former = this.fileName;
+      const name = await files.saveProject(project.document, project.title, text, again && former !== null);
       if (name === null) return;
-      const shown = name || this.fileName || project.title;
-      // Another project may have taken its place meanwhile. It must not be saved into this file.
-      if (this.project.document === project.document) this.#file(shown, project);
-      else files.forget();
+      const shown = name || former || project.title;
+      this.#file(shown, project);
       addRecent(shown, text);
       this.recent = recentFiles();
       this.say({ text: files.keepsFile ? `Saved as ${shown}.` : `${shown} was handed to the browser as a download.` });
@@ -927,31 +1037,25 @@ export class Session {
     try {
       const file = await files.open("cartesian");
       // A file that was refused must not become the one into which the next saving goes.
-      if (file && this.load(file.name, file.text)) await files.accept();
+      if (file && this.load(file.name, file.text)) await files.accept(this.project.document);
     } catch (error) {
       this.say({ text: messageOf(error), wrong: true });
     }
   }
 
-  #file(name: string, project = this.project): void {
-    this.fileName = name;
-    this.#fileOf = project.document;
-    this.#saved = project;
-  }
-
-  #unfile(): void {
-    files.forget();
-    this.fileName = null;
-    this.#saved = null;
+  #file(name: string | null, project = this.project): void {
+    this.#files = new Map([...this.#files, [project.document, { name, saved: project }]]);
   }
 
   openRecent(file: Recent): void {
-    // The copy on the device is not the file.
-    if (this.load(file.name, file.text)) this.#unfile();
+    this.load(file.name, file.text, false);
   }
 
-  /** Shows a project from a file. Returns `false` if it was refused; then nothing changes, and the reason is said. */
-  load(name: string, text: string): boolean {
+  /**
+   * Shows a project from a file, or from the copy of one on the device, which is not the file. Returns `false`
+   * if it was refused; then nothing changes, and the reason is said.
+   */
+  load(name: string, text: string, isFile = true): boolean {
     let read: ReturnType<typeof readProject>;
     try {
       read = readProject(text);
@@ -960,27 +1064,33 @@ export class Session {
       return false;
     }
     const { project, notes, versions } = read;
-    this.#show(project, true);
-    this.#file(name || project.title);
+    const left = this.#show(project, true);
+    if (isFile) this.#file(name || project.title);
     addRecent(name || project.title, text);
     this.recent = recentFiles();
     const other = versions.engine && this.engineVersion !== "unknown" && versions.engine !== this.engineVersion;
-    if (notes.length > 0) this.say({ text: "The file was opened, but parts of it were skipped.", lines: notes, wrong: true });
-    else if (other) this.say({ text: `The file was made with engine ${versions.engine}. The plots shown now are computed with engine ${this.engineVersion}.` });
+    const more = left ? [left.text] : [];
+    if (notes.length > 0) this.say({ ...left, text: "The file was opened, but parts of it were skipped.", lines: [...notes, ...more], wrong: true });
+    else if (other) this.say({ ...left, text: `The file was made with engine ${versions.engine}. The plots shown now are computed with engine ${this.engineVersion}.`, lines: more });
+    else if (left) this.say(left);
     return true;
   }
 
   /** Shows a new project that belongs to no file, such as an example. */
   begin(project: Project): void {
-    this.#show(project);
-    this.#unfile();
+    const left = this.#show(project);
     // Nothing is lost if it is left again without a change.
-    this.#saved = this.project;
+    this.#file(null);
+    if (left) this.say(left);
   }
 
-  /** Replaces the project. Undo leads back to the former one. */
-  #show(project: Project, fromFile = false): void {
-    this.space.trust(fromFile);
+  /**
+   * Replaces the project. Undo leads back to the former one with its file and everything in it, so there is no
+   * question before; if it had changes that are in no file, the message for the user is returned.
+   */
+  #show(project: Project, fromFile = false): Notice | null {
+    const [before, unsaved] = [this.project, this.unsaved];
+    this.notice = null;
     this.#lastSection = null;
     this.#fitting?.abort();
     const size = this.size;
@@ -991,10 +1101,14 @@ export class Session {
     this.trace = null;
     this.start = false;
     this.change(size ? { ...project, camera, range: null } : project);
+    this.#trust(fromFile);
     this.playing = false;
+    this.sectionOpened = false;
     this.atSection = project.place === "space" && project.space.section !== null;
     this.spaceTool = "turn";
+    this.#chosen.clear();
     this.selected = this.entries[0]?.id ?? null;
+    return unsaved ? { text: `The project \u201c${before.title}\u201d was closed. It has changes that are not saved.`, undoTo: before } : null;
   }
 
   newFile(): void {

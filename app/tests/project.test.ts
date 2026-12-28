@@ -1,6 +1,6 @@
 // Project files, palettes, history and parameters.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { contrast, distance, withContrast } from "../src/appearance/colour.ts";
 import { complete, readPalette, writePalette } from "../src/appearance/palette-file.ts";
@@ -8,10 +8,12 @@ import { colourNames, curveNames, palettes, textOn, weaknesses } from "../src/ap
 import { FileError } from "../src/files/lines.ts";
 import { PROJECT_VERSION, readProject, writeProject } from "../src/project/format.ts";
 import { History } from "../src/project/history.ts";
+import { keepHistory, readHistory } from "../src/project/kept.ts";
 import {
-  addEquation, changeEquation, changeParameter, decimalsOf, MOST_EQUATIONS, moveEquation, newProject, onStep,
-  parameterOf, removeEquation, stepOf, type Project,
+  addEquation, changeEquation, changeParameter, changeSpace, decimalsOf, entriesOf, MOST_EQUATIONS, moveEquation, newProject, onStep,
+  parameterOf, removeEquation, sendEquation, stepOf, tilesFor, type Project,
 } from "../src/project/project.ts";
+import { newShape } from "../src/project/space.ts";
 
 const versions = { application: "1.2.3", engine: "0.1.0" };
 const view = { xMin: -5, xMax: 5, yMin: -4.875, yMax: 0.1 + 0.2 };
@@ -120,10 +122,166 @@ test("equations: six at most, colours are not repeated, moving changes the numbe
   p = moveEquation(p, third, -1);
   assert.deepEqual(p.equations.map((e) => e.colour), [1, 3, 2, 4, 5, 6]);
   assert.equal(moveEquation(p, p.equations[0].id, -1), p);
-  assert.equal(p.tilesOf, p.equations[0].id);
-  p = removeEquation(p, p.equations[0].id);
+  p = removeEquation({ ...p, tilesOf: third }, p.equations[0].id);
   assert.equal(p.tilesOf, third);
+  p = removeEquation(p, third);
+  assert.equal(p.tilesOf, "selected", "the choice ends with the equation");
   assert.equal(addEquation(p, "x = 9").project.equations.at(-1)!.colour, 1);
+});
+
+test("the steps for Undo survive the end of the application, and only with their project", () => {
+  const history = new History<Project>(newProject());
+  for (let i = 1; i <= 70; i++) history.change(addEquation(removeAll(history.present), `x = ${i}`).project);
+  for (let i = 0; i < 5; i++) history.undo();
+  const text = keepHistory(history, "the project", false);
+  assert.ok(text.length < 100_000, `${text.length} characters for 55 steps`);
+  const kept = readHistory(text, "the project")!;
+  assert.deepEqual([kept.present, kept.saved, kept.past.length, kept.future.length], [history.present, false, 50, 5]);
+  const again = new History<Project>(kept.present, undefined, kept.past, kept.future);
+  assert.ok(again.canUndo && again.canRedo);
+  again.undo();
+  history.undo();
+  assert.deepEqual(again.present, history.present);
+  // New equations get numbers that no kept state uses.
+  const used = [kept.present, ...kept.past, ...kept.future].flatMap((p) => [p.document, ...p.equations.map((e) => e.id)]);
+  assert.ok(newProject(["y = x"]).equations[0].id > Math.max(...used));
+
+  assert.equal(readHistory(text, "another project"), null);
+  assert.equal(readHistory(null, "the project"), null);
+  const damage: ((k: any) => void)[] = [
+    (k) => (k.version = 1), (k) => (k.past = {}), (k) => (k.past[3] = null), (k) => (k.past[3].equations[0].text = 7),
+    (k) => (k.past[3].equations[0].colour = 9), (k) => (k.past[3].equations[0].id = -1), (k) => (k.present.camera = { x: null }),
+    (k) => (k.future[0].parameters = [{ name: "a", value: 5, min: 0, max: 1 }]), (k) => (k.present.tilesOf = "x"), (k) => delete k.present.grid,
+    (k) => (k.past = Array(51).fill(k.present)),
+  ];
+  for (const change of damage) {
+    const broken = JSON.parse(text);
+    change(broken);
+    assert.equal(readHistory(JSON.stringify(broken), "the project"), null, String(change));
+  }
+  for (let i = 0; i < text.length; i += 997) assert.equal(readHistory(text.slice(0, i), "the project"), null);
+});
+
+test("the steps for Undo hold the picture in space, and damaged ones are refused", () => {
+  const history = new History<Project>({ ...newProject(["y = x"]), place: "space" });
+  history.change(addEquation(history.present, "z = x*y").project);
+  history.change(addEquation(history.present, "", newShape("simplex", 6)).project);
+  history.change(changeSpace(history.present, { section: { normal: [1, 0, 0.5], offset: 1, hide: "above", hatch: true, colour: 2 }, scale: "fit", axes: "cross" }));
+  history.change({ ...history.present, place: "plane" });
+  history.undo();
+  const text = keepHistory(history, "p", true);
+  const kept = readHistory(text, "p")!;
+  assert.deepEqual([kept.present, kept.past.length, kept.future.length, kept.saved], [history.present, 3, 1, true]);
+  assert.equal(kept.past.at(-1)!.equations[2].shape!.dimension, 6);
+  const damage: ((p: any) => void)[] = [
+    (p) => delete p.space, (p) => (p.place = "hall"), (p) => (p.space.box.xMin = 5), (p) => (p.space.box.zMax = null), (p) => (p.space.camera.zoom = 0),
+    (p) => (p.space.camera.elevation = 91), (p) => (p.space.scale = "x"), (p) => (p.space.axes = null), (p) => (p.space.section.normal = [0, 0, 0]),
+    (p) => (p.space.section.normal = [1, 1]), (p) => (p.space.section.hide = 1), (p) => (p.space.section.colour = 1.5), (p) => delete p.equations[1].look,
+    (p) => (p.equations[1].look.opacity = 55), (p) => (p.equations[1].look.cells = 1e6), (p) => (p.equations[1].place = "x"), (p) => delete p.equations[1].shape,
+    (p) => (p.equations[2].shape.kind = "toString"), (p) => (p.equations[2].shape.dimension = 40), (p) => (p.equations[2].shape.slices = [0]),
+    (p) => (p.equations[2].shape.turns = [{ from: 0, to: 9, angle: 1 }]), (p) => (p.equations[2].shape.eye = 1), (p) => (p.equations[0].shape = p.equations[2].shape),
+  ];
+  for (const change of damage) {
+    const broken = JSON.parse(text);
+    change(broken.present);
+    assert.equal(readHistory(JSON.stringify(broken), "p"), null, String(change));
+  }
+});
+
+const removeAll = (p: Project): Project => ({ ...p, equations: [] });
+
+test("the button of a message leads back to its state, whatever was changed since", () => {
+  const history = new History(0);
+  for (const n of [1, 2, 3, 4]) history.change(n);
+  history.undoTo(2);
+  assert.equal(history.present, 2);
+  history.redo();
+  assert.equal(history.present, 3);
+  history.undoTo(7);
+  assert.equal(history.present, 3, "a state that is not there");
+});
+
+test("tiles belong to the chosen equation, else to the selected one, and never to a hidden one", () => {
+  let p = newProject(["x = 1", "x = 2", "x = 3"]);
+  const [a, b, c] = p.equations.map((e) => e.id);
+  const owner = (selected: number | null, last: number | null = null, can = (_: { id: number }) => true) => tilesFor(p, selected, last, can);
+  assert.deepEqual([owner(b), owner(null), owner(null, c), owner(99)], [b, a, c, a]);
+  p = changeEquation(p, b, { shown: false });
+  assert.deepEqual([owner(b), owner(b, c), owner(b, b)], [a, c, a]);
+  p = { ...p, tilesOf: c };
+  assert.deepEqual([owner(a), owner(b)], [c, c]);
+  assert.equal(owner(b, null, (e) => e.id !== c), a, "the chosen one has no tiles at the moment");
+  p = { ...p, tilesOf: b };
+  assert.equal(owner(c), c, "the chosen one is hidden");
+  for (const id of [a, c]) p = changeEquation(p, id, { shown: false });
+  assert.equal(owner(a), null);
+});
+
+test("tiles belong to the plane only", () => {
+  let p = newProject(["y = x", "y = 2x"]);
+  const [a, b] = p.equations.map((e) => e.id);
+  const { project, id } = addEquation({ ...p, place: "space", tilesOf: b }, "z = x");
+  p = project;
+  assert.equal(tilesFor(p, id, null, () => true), b);
+  assert.equal(tilesFor({ ...p, tilesOf: "selected" }, id, null, () => true), a, "a surface is selected");
+  assert.equal(tilesFor({ ...p, tilesOf: "selected" }, id, b, () => true), b, "the last one keeps them during a look into space");
+  assert.equal(sendEquation(p, b, "space")!.tilesOf, "selected");
+});
+
+test("old project files keep the equation of their tiles", () => {
+  const file = (tiles: string) => `cartesian-project 1\n[view]\n${tiles}\n[equation 1]\nformula = x = 1\n[equation 2]\nformula = x = 2\n`;
+  const read = (tiles: string) => {
+    const { project, notes } = readProject(file(tiles));
+    return [project.tilesOf === null ? "off" : project.tilesOf === "selected" ? "selected" : project.equations.findIndex((e) => e.id === project.tilesOf) + 1, notes.length];
+  };
+  assert.deepEqual(["tiles = 1", "tiles = 2", "tiles = 5", "tiles = off", "tiles = selected", "grid = on", "tiles = x"].map(read), [[1, 0], [2, 0], ["selected", 0], ["off", 0], ["selected", 0], ["selected", 0], ["selected", 1]]);
+});
+
+test("files that earlier applications have written open without a note and keep their meaning", () => {
+  const folder = new URL("../testdata/projects/", import.meta.url);
+  const expected: Record<string, [place: string, tiles: string | number, plane: number, space: number, version: number]> = {
+    // Written by the first Graph view (commits 60e9573 and c69a878), which knew only numbers and `off`.
+    "plane-first": ["plane", 2, 2, 0, 1],
+    "plane-one": ["plane", "selected", 1, 0, 1],
+    "plane-off": ["plane", "off", 2, 0, 1],
+    // By the Graph view after the second test on devices (d07261e).
+    "plane-selected": ["plane", "selected", 2, 0, 1],
+    "plane-chosen": ["plane", 2, 2, 0, 1],
+    // By the first Space view (51606c7), which wrote numbers as well, and `off` without an equation in the plane.
+    "space-both": ["space", 1, 2, 2, 2],
+    "space-one-curve": ["plane", "selected", 1, 2, 2],
+    "space-only": ["space", "selected", 0, 2, 2],
+    // By this one: `tiles = selected` in version 2, a chosen equation behind a surface, and a former section.
+    "both": ["plane", 3, 2, 3, 2],
+    "both-selected": ["space", "selected", 2, 3, 2],
+  };
+  assert.deepEqual(readdirSync(folder).sort(), Object.keys(expected).map((n) => `${n}.cartesian`).sort());
+  for (const [name, [place, tiles, plane, space, version]] of Object.entries(expected)) {
+    const text = readFileSync(new URL(`${name}.cartesian`, folder), "utf8");
+    const { project: p, notes } = readProject(text);
+    assert.deepEqual(notes, [], name);
+    const owner = p.tilesOf === null ? "off" : p.tilesOf === "selected" ? "selected" : p.equations.findIndex((e) => e.id === p.tilesOf) + 1;
+    assert.deepEqual([p.place, owner, entriesOf(p, "plane").length, entriesOf(p, "space").length], [place, tiles, plane, space], name);
+    const again = writeProject(p, p.range, { application: "0.8.0-trial.1", engine: "0.1.0" });
+    // Only the word for the tiles may differ from what was there.
+    const rest = (file: string) => file.replace(/^tiles = .*$/m, "");
+    assert.equal(rest(again), rest(text), name);
+    assert.ok(again.startsWith(`cartesian-project ${version}\n`) && text.startsWith(`cartesian-project ${version}\n`), name);
+    assert.deepEqual(content(readProject(again).project), content(p), name);
+    if (name.startsWith("both")) assert.equal(again, text, name);
+  }
+});
+
+test("a number for the tiles counts equations that were skipped", () => {
+  const { project } = readProject("cartesian-project 1\n[view]\ntiles = 3\n[equation 1]\nformula =\n[equation 2]\nformula = x = 1\n[equation 3]\nformula = x = 2\n");
+  assert.deepEqual([project.equations.length, project.tilesOf], [2, project.equations[1].id]);
+});
+
+test("in an old file with one equation the tiles go on to the next one that is added", () => {
+  const { project } = readProject("cartesian-project 1\n[view]\ntiles = 1\n[equation 1]\nformula = y = x\n");
+  assert.equal(project.tilesOf, "selected");
+  const { project: both, id } = addEquation(project, "y = ln x");
+  assert.equal(tilesFor(both, id, both.equations[0].id, () => true), id);
 });
 
 test("parameters stay in their range, and steps are round numbers", () => {

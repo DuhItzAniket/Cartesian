@@ -31,6 +31,8 @@ const DEPTH = 10;
 const contentOf = (r: SurfaceRequest) => JSON.stringify([r.equation, r.parameters]);
 const placeOf = (r: SurfaceRequest) => JSON.stringify([r.equation, r.parameters, r.box]);
 const keyOf = (r: SurfaceRequest) => JSON.stringify([r.equation, r.parameters, r.box, r.cells]);
+/** Both results are about the same surface in the same box, apart from their detail. */
+const samePlace = (a: SurfaceResult, b: SurfaceResult) => a.form === b.form && placeOf(a.settings) === placeOf(b.settings);
 const asError = (e: unknown) => (e instanceof PlotError ? e : new PlotError("internal", e instanceof Error ? e.message : String(e)));
 
 /** Keeps the engine at the newest question of one kind and drops the ones in between. */
@@ -59,6 +61,13 @@ class Newest<Q, A> {
   }
 }
 
+/** What the pixels of the picture in space show: results by equation, without grey surfaces, and curves of the section. */
+export interface SpacePicture {
+  readonly surfaces: ReadonlyMap<number, SurfaceResult>;
+  readonly curves: ReadonlyMap<number, PlotResult>;
+  readonly shape: { readonly id: number; readonly result: PolytopeResult } | null;
+}
+
 /** What the engine does for the picture in space. The project and the readings belong to the session. */
 export class SpaceWork {
   readonly #session: Session;
@@ -69,6 +78,7 @@ export class SpaceWork {
   #cuts = $state.raw<ReadonlyMap<number, CutResult>>(new Map());
   #plots = $state.raw<ReadonlyMap<number, PlotResult>>(new Map());
   #shapes = $state.raw<ReadonlyMap<number, { key: string; result: PolytopeResult | PlotError }>>(new Map());
+  #picture = $state.raw<SpacePicture | null>(null);
   /** Share of the running surface that is done. */
   progress = $state(0);
 
@@ -358,11 +368,41 @@ export class SpaceWork {
     return { kind: "surface", formula, result: answer.result!, moved, coarse, final: answer.final && keyOf(answer.request) === keyOf(wanted), needs: answer.needs };
   }
 
+  /** The view tells what its pixels show, after every picture, and `null` when it goes. */
+  shows(picture: SpacePicture | null): void {
+    const same = <T>(a: ReadonlyMap<number, T>, b: ReadonlyMap<number, T>) => a.size === b.size && [...a].every(([id, r]) => b.get(id) === r);
+    const before = this.#picture;
+    if (picture && before && picture.shape?.id === before.shape?.id && picture.shape?.result === before.shape?.result && same(picture.surfaces, before.surfaces) && same(picture.curves, before.curves)) return;
+    this.#picture = picture;
+  }
+
+  /**
+   * What may be said about an entry. Until the picture of a new result is there, the words are those of the result
+   * that is seen, if it belongs to the same surface and box; otherwise nothing is stated.
+   */
+  seen(e: Equation, state: State): State {
+    if (state.kind === "shape") {
+      const { shape } = this.#picture ?? {};
+      return shape?.id === e.id ? { kind: "shape", result: shape.result } : { kind: "plotting", formula: null };
+    }
+    if (state.kind !== "surface") return state;
+    const drawn = this.#picture?.surfaces.get(e.id);
+    if (drawn === state.result) return state;
+    if (!drawn || !samePlace(drawn, state.result)) return { kind: "plotting", formula: state.formula };
+    return { ...state, result: drawn, coarse: true, final: false };
+  }
+
   /** The last mesh of an equation, whether or not it still belongs to it, and the coarse one of the same surface. */
   meshOf = (id: number) => this.#answers.get(id) ?? null;
   shapeOf(id: number): PolytopeResult | null {
     const result = this.#shapes.get(id)?.result;
     return result instanceof PlotError ? null : (result ?? null);
+  }
+
+  /** The curve of the section that is on the screen is the enclosed one of the section as it is now. */
+  isEnclosed(e: Equation): boolean {
+    const { enclosed } = this.cutOf(e);
+    return enclosed !== null && this.#picture?.curves.get(e.id) === enclosed;
   }
 
   /** The curves of the section. `enclosed` only if the plotter answered for exactly this section. */

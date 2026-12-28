@@ -29,11 +29,18 @@
   }
   const camera = $derived(session.project.space.camera);
   const closerBy = (factor: number) => session.spaceSize && session.gaze(closer(camera, session.spaceSize, factor));
-  const tilesOf = $derived(session.equation(session.project.tilesOf));
-  const target = $derived(tilesOf ?? session.equation(session.selected) ?? session.entries[0] ?? null);
-  const choices = $derived<MenuItem[]>(
-    session.entries.map((e, i) => ({ label: `Equation ${i + 1}`, checked: e.id === session.project.tilesOf, action: () => session.showTilesOf(e.id) })),
-  );
+  const target = $derived(session.equation(session.tilesTarget));
+  const choices = $derived<MenuItem[]>([
+    { label: "The selected equation", checked: session.project.tilesOf === "selected", action: () => session.showTilesOf("selected") },
+    ...session.entries.map((e, i) => ({
+      label: `Equation ${i + 1}`,
+      note: e.shown ? undefined : "hidden",
+      disabled: !e.shown,
+      checked: e.id === session.project.tilesOf,
+      apart: i === 0,
+      action: () => session.showTilesOf(e.id),
+    })),
+  ]);
   const step = (factor: number) => session.camera && session.size && session.look(zoom(session.camera, session.size, factor), null);
   let bar: HTMLDivElement;
 
@@ -86,10 +93,10 @@
   <label class="check">
     <input
       type="checkbox"
-      checked={tilesOf !== null}
+      checked={session.tilesId !== null}
       disabled={!target}
       aria-label="Empty tiles of"
-      onchange={(e) => session.showTilesOf(e.currentTarget.checked && target ? target.id : null)}
+      onchange={() => session.toggleTiles()}
     /><span aria-hidden="true"><span class="long-word">Empty tiles of</span><span class="short-word">Tiles</span></span>
   </label>
   {#if target}
@@ -104,8 +111,10 @@
     <input type="checkbox" checked={session.project.grid} onchange={(e) => session.change({ ...session.project, grid: e.currentTarget.checked })} />Grid
   </label>
   <span class="line"></span>
-  <IconButton icon="zoomin" label="Zoom in" shortcut="+" onclick={() => step(1.5)} />
-  <IconButton icon="zoomout" label="Zoom out" shortcut="&minus;" onclick={() => step(1 / 1.5)} />
+  <div class="group steps">
+    <IconButton icon="zoomin" label="Zoom in" shortcut="+" onclick={() => step(1.5)} />
+    <IconButton icon="zoomout" label="Zoom out" shortcut="&minus;" onclick={() => step(1 / 1.5)} />
+  </div>
   <IconButton icon="fit" label="Whole curve" shortcut="F" onclick={() => void session.fit()} />
   {/if}
 </div>
@@ -129,6 +138,7 @@
     }
   }
   .tools {
+    container-type: inline-size;
     display: flex;
     align-items: center;
     gap: 2px;
@@ -168,8 +178,20 @@
     padding: 0 4px;
     gap: 0;
   }
-  @media (max-width: 1280px) {
+  /* In a window of 1300 with text of the usual size, and later with larger text. */
+  @container (max-width: 43rem) {
     .long {
+      display: none;
+    }
+  }
+  /* The narrowest windows of an arrangement: wheel, fingers, keys and the list of commands enlarge as well. */
+  @container (max-width: 37.5rem) {
+    .steps {
+      display: none;
+    }
+  }
+  @container (max-width: 42rem) {
+    :global(:is([data-layout="tablet"], [data-layout="upright"])) .steps {
       display: none;
     }
   }

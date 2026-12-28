@@ -48,8 +48,8 @@ export interface Project {
   /** View of an opened file. It is fitted into the plot once and then becomes `camera`. */
   readonly range: View | null;
   readonly grid: boolean;
-  /** The equation whose empty tiles are shown, or null. */
-  readonly tilesOf: number | null;
+  /** Whose empty tiles are shown: those of an equation that the user has chosen, of the selected one, or none. Surfaces have no tiles. */
+  readonly tilesOf: number | "selected" | null;
   /** The picture that is open. */
   readonly place: Place;
   readonly space: Space;
@@ -57,6 +57,8 @@ export interface Project {
 
 let nextId = 1;
 export const newId = () => nextId++;
+/** Numbers up to this one are in use, by a project that was kept from the last start. */
+export const reserveIds = (last: number) => void (nextId = Math.max(nextId, last + 1));
 
 export function newEquation(text: string, others: readonly Equation[] = [], place: Place = "plane"): Equation {
   const colour = [1, 2, 3, 4, 5, 6].find((c) => !others.some((e) => e.place === place && e.colour === c)) ?? 1;
@@ -77,7 +79,7 @@ export function newProject(texts: readonly string[] = [], title = "Untitled"): P
     camera: null,
     range: null,
     grid: false,
-    tilesOf: equations[0]?.id ?? null,
+    tilesOf: "selected",
     place: "plane",
     space: firstSpace,
   };
@@ -91,23 +93,29 @@ export function changeSpace(project: Project, change: Partial<Space>): Project {
   return { ...project, space: { ...project.space, ...change } };
 }
 
-/** The first equation of the plane gets the tiles. */
-function withEquation(project: Project, equation: Equation): Project {
-  const first = equation.place === "plane" && entriesOf(project, "plane").length === 0;
-  return { ...project, equations: [...project.equations, equation], tilesOf: first ? equation.id : project.tilesOf };
-}
-
 /** Adds an equation or a shape to the picture that is open. */
 export function addEquation(project: Project, text: string, shape: Shape | null = null): { project: Project; id: number | null } {
   if (entriesOf(project, project.place).length >= MOST_EQUATIONS) return { project, id: null };
   const equation = { ...newEquation(text, project.equations, project.place), shape };
-  return { project: withEquation(project, equation), id: equation.id };
+  return { project: { ...project, equations: [...project.equations, equation] }, id: equation.id };
 }
 
 export function removeEquation(project: Project, id: number): Project {
   const equations = project.equations.filter((e) => e.id !== id);
-  const next = equations.find((e) => e.place === "plane");
-  return { ...project, equations, tilesOf: project.tilesOf === id ? (next?.id ?? null) : project.tilesOf };
+  const tilesOf = project.tilesOf === id ? "selected" : project.tilesOf;
+  return { ...project, equations, tilesOf };
+}
+
+/**
+ * The equation of the plane to which the tiles belong while they are switched on: the one that the user has chosen, else
+ * the selected one, else the one that had them last, else the first. Only one that `can` have tiles counts, so
+ * that they never belong to a hidden curve while another one is shown.
+ */
+export function tilesFor(project: Project, selected: number | null, last: number | null, can: (e: Equation) => boolean): number | null {
+  const plane = entriesOf(project, "plane");
+  const chosen = typeof project.tilesOf === "number" ? project.tilesOf : null;
+  const wanted = [chosen, selected, last, ...plane.map((e) => e.id)];
+  return wanted.find((id) => plane.some((e) => e.id === id && e.shown && can(e))) ?? null;
 }
 
 /** Moves an equation up (-1) or down (1) in the list of its picture. Its number changes, its colour does not. */
@@ -128,7 +136,7 @@ export function sendEquation(project: Project, id: number, place: Place): Projec
   if (!from || from.place === place || entriesOf(project, place).length >= MOST_EQUATIONS) return null;
   const rest = removeEquation(project, id);
   const { colour } = newEquation("", rest.equations, place);
-  return { ...withEquation(rest, { ...from, place, colour }), place };
+  return { ...rest, equations: [...rest.equations, { ...from, place, colour }], place };
 }
 
 export const defaultParameter = (name: string): Parameter => ({ name, value: 1, min: -10, max: 10 });

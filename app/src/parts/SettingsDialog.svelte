@@ -161,8 +161,8 @@
     padding: 0;
     border-right: 0;
     border-bottom: 1px solid var(--line);
-    overflow: auto;
     flex: none;
+    flex-wrap: wrap;
   }
   :global(:is([data-layout="phone"], [data-layout="upright"])) nav button {
     width: auto;

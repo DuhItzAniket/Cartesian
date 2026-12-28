@@ -1,6 +1,8 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { files } from "#files";
+  import type { Part } from "../files/types.ts";
+  import { placeOfFiles, savedFiles } from "../files/words.ts";
   import { palettes } from "../appearance/palettes.ts";
   import { settings } from "../appearance/settings.svelte.ts";
   import { PLOT_FONT } from "../plot/draw.ts";
@@ -39,12 +41,14 @@
   let withBar = $state(true);
   let withHandle = $state(false);
   let pane = $state<"projection" | "slice">(untrack(() => session.shapePicture));
-  let also = $state({ caption: true, project: true });
+  // Where every file asks for its own place, one file is enough at first; an SVG file contains the caption.
+  let also = $state({ caption: files.asksOnce, project: files.asksOnce });
   let ownCaption = $state<string | null>(null);
   let problem = $state("");
   let saving = $state(false);
   let toOrigin = $state(false);
   let room = $state(0);
+  let high = $state(0);
   let desk = $state<HTMLCanvasElement>();
 
   const all = $derived(surfacesOf(session));
@@ -197,8 +201,17 @@
       reader.readAsDataURL(new Blob([bytes], { type: "image/png" }));
     });
 
-  // Preview: the finished figure, drawn smaller by the browser.
-  const shownWidth = $derived(Math.max(60, Math.min(room - 56, layout === "phone" ? 260 : 540, (layout === "phone" ? 220 : 500) / proportion)));
+  // Preview: the finished figure, drawn smaller by the browser. Beside the options it also has to fit into the height,
+  // with its border and the line below it.
+  const shownHeight = $derived(layout === "phone" ? 220 : layout === "upright" ? 500 : Math.max(60, Math.min(500, high - 110)));
+  const shownWidth = $derived(Math.max(60, Math.min(room - 56, layout === "phone" ? 260 : 540, shownHeight / proportion)));
+
+  /** The field is as high as its text, so that it needs no scrollbar beside the one of the options. */
+  function fieldHeight(field: HTMLTextAreaElement) {
+    void [text, room, settings.textScale];
+    field.style.height = "0";
+    field.style.height = `${field.scrollHeight + field.offsetHeight - field.clientHeight}px`;
+  }
   let previewed = 0;
   $effect(() => {
     void [style, ready, surfaces, shaped, pane, all.cuts];
@@ -240,24 +253,25 @@
     problem = "";
     try {
       const { title } = session.project;
-      if (what === "mesh") {
-        if ((await files.save(title, meshFormat, meshFile())) === null) return;
-      } else if (what === "data") {
+      // Everything is made before the first file is written, so that a failure leaves no half of a set.
+      const parts: Part[] = [];
+      if (what === "mesh") parts.push({ ending: meshFormat, content: meshFile() });
+      else if (what === "data") {
         const frame = section && frameOf(section, session.project.space.box);
         const content =
           table === "line"
             ? cutCsv(cutLines, `Section ${sectionName(section!)}: lines from the triangles of the mesh, a preview. Points of one line follow each other.\n${caption}`)
             : cellsCsv(enclosed, [`Undecided cells of the section ${sectionName(section!)}: every point of its curve in the box lies in one of them.`, planeWords(frame!), caption].filter(Boolean).join("\n"), frame!.names);
-        if ((await files.save(title, "csv", content)) === null) return;
+        parts.push({ ending: "csv", content });
       } else {
-        // Everything is made before the first file is written, so that a failure leaves no half of a set.
-        const content = format === "svg" ? await svg() : withResolution(await png(whole(resolution / 96)), resolution / 25.4);
-        if ((await files.save(title, format, content)) === null) return;
+        parts.push({ ending: format, content: format === "svg" ? await svg() : withResolution(await png(whole(resolution / 96)), resolution / 25.4) });
+        if (also.caption) parts.push({ ending: "txt", content: `${text}\n` });
       }
-      if (also.caption && what === "figure") await files.save(title, "txt", `${text}\n`);
-      if (also.project) await files.save(title, "cartesian", session.text(), files.keepsFile && session.fileName !== null);
+      if (also.project) parts.push({ ending: "cartesian", content: session.text() });
+      const saved = await files.save(title, parts);
+      if (!saved) return;
       session.dialog = null;
-      session.say({ text: what === "figure" ? "The figure was saved." : what === "mesh" ? "The shape was saved." : "The table was saved." });
+      session.say(savedFiles(files, saved));
     } catch (error) {
       problem = messageOf(error);
     } finally {
@@ -270,7 +284,7 @@
 
 <Dialog title="Export" kind="page" onclose={() => (session.dialog = null)}>
   <div class="columns">
-    <div class="desk" bind:clientWidth={room}>
+    <div class="desk" bind:clientWidth={room} bind:clientHeight={high}>
       {#if what === "data"}
         <p class="data">A table with the section {section ? sectionName(section) : ""} as text.</p>
       {:else if room > 0}
@@ -355,7 +369,7 @@
           <span class="name top">Caption</span>
           <div>
             <label class="check"><input type="checkbox" bind:checked={also.caption} />Save it as a text file</label>
-            <textarea class="field" aria-label="Caption" rows="6" value={text} oninput={(e) => (ownCaption = e.currentTarget.value)}></textarea>
+            <textarea class="field" aria-label="Caption" value={text} {@attach fieldHeight} oninput={(e) => (ownCaption = e.currentTarget.value)}></textarea>
           </div>
         </div>
       {:else}
@@ -371,7 +385,12 @@
       {/if}
       <div class="set">
         <span class="name top">Also save</span>
-        <label class="check"><input type="checkbox" bind:checked={also.project} />Project file, to repeat it</label>
+        <div>
+          <label class="check"><input type="checkbox" bind:checked={also.project} />Project file, to repeat it</label>
+          {#if also.project || (also.caption && what === "figure")}
+            <p class="s m under">{placeOfFiles(files, what === "figure" ? "figure" : what === "mesh" ? "shape" : "table")}</p>
+          {/if}
+        </div>
       </div>
     </div>
   </div>
@@ -394,7 +413,7 @@
   .columns {
     flex: 1;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 26rem;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr) 26rem;
     min-height: 0;
   }
   .desk {
@@ -406,6 +425,7 @@
     background: var(--sunk);
     border-right: 1px solid var(--line);
     padding: 16px 0;
+    overflow: hidden;
   }
   .sheet {
     background: var(--sheet);
@@ -447,7 +467,11 @@
     padding: 7px 10px;
     font-size: var(--fs-s);
     line-height: 1.38;
-    resize: vertical;
+    resize: none;
+    overflow: hidden;
+  }
+  .under {
+    padding: 0 0 6px 1.75rem;
   }
   .say-it {
     min-width: 12rem;

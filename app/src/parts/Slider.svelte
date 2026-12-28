@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { decimalsOf, onStep, stepOf, type Parameter } from "../project/project.ts";
+  import { closedByBack } from "../back.svelte.ts";
   import type { Session } from "../session.svelte.ts";
   import Formula from "../formula/Formula.svelte";
   import { hasMath } from "../formula/text.ts";
@@ -11,11 +12,12 @@
   let { session, parameter, tree }: { session: Session; parameter: Parameter; tree: FormulaNode } = $props();
   const name = untrack(() => parameter.name);
   let ranged = $state(false);
+  closedByBack(() => ranged, () => (ranged = false));
   const step = $derived(stepOf(parameter));
 </script>
 
 <li class="param">
-  <button type="button" class="name" aria-label="Range of {name}" title="Range of {name}" aria-expanded={ranged} onclick={() => (ranged = !ranged)}>
+  <button type="button" class="name" aria-label="Range of {name}" title={ranged ? undefined : `Range of ${name}`} aria-expanded={ranged} onclick={() => (ranged = !ranged)}>
     <span>{#if hasMath()}<Formula {tree} />{:else}{name}{/if}</span><Icon name="down" size={14} />
   </button>
   <input

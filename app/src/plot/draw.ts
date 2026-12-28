@@ -1,7 +1,7 @@
 import type { Colours } from "../appearance/palettes.ts";
 import { curveNames, textOn } from "../appearance/palettes.ts";
 import { signOf, type PlotResult, type View } from "../engine/types.ts";
-import { axes, signs, tags, transform, type Free, type Tag } from "./annotations.ts";
+import { axes, hasScale, placesOf, signs, tags, transform, unitOf, without, type AxisNumber, type Covered, type Free, type Tag } from "./annotations.ts";
 import { dots, fillTiles, mark, Occupancy, paintCurves, type Stroke, type Tints } from "./raster.ts";
 import { viewOf, type Camera, type Size } from "./view.ts";
 
@@ -41,7 +41,7 @@ export interface Scene {
   /** Cell on a curve with lines to the borders of the plot. */
   readonly cross?: View | null;
   /** Rectangles of the page that lie over the plot, where no number is put. */
-  readonly covered?: readonly { readonly left: number; readonly top: number; readonly width: number; readonly height: number }[];
+  readonly covered?: readonly Covered[];
 }
 
 export const PLOT_FONT = '"Source Sans 3", sans-serif';
@@ -60,7 +60,9 @@ const context = (canvas: HTMLCanvasElement) => canvas.getContext("2d")!;
  * curves, then the marked cells. The marked cells come last, so that nothing in the picture covers them.
  *
  * Making the layers takes time, putting them together does not. While the view moves, `move` puts the
- * finished layers in their new place and draws only grid, axes and numbers again.
+ * finished layers in their new place and draws only grid, axes and numbers again. While a value changes, every picture
+ * needs new layers. `begin` makes them in parts, so that a slow device can show other things in between. The former
+ * picture stays on the canvas until the new one is complete.
  */
 export class Painter {
   readonly #canvas: HTMLCanvasElement;
@@ -70,7 +72,13 @@ export class Painter {
   #image: ImageData | null = null;
   #mask = new Uint8Array(0);
   #wide = new Uint8Array(0);
-  #made: { camera: Camera; size: Size; free: Free } | null = null;
+  #made: { camera: Camera; size: Size; free: Free; solid: string } | null = null;
+  /** Signs and numbers of the curves in the layer of the annotations. */
+  #noted: readonly Covered[] = [];
+  /** Both axes have numbers, or none are wanted. If not, the picture does not say which part of the plane it shows. */
+  scaled = true;
+  /** Layers that are being made in parts. */
+  #open: Generator<void, void> | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
     this.#canvas = canvas;
@@ -78,13 +86,27 @@ export class Painter {
 
   /** Returns where no curve lies, whatever covers the plot, and the places of the numbers. */
   draw(scene: Scene): { free: Free; tags: Tag[] } {
-    this.#make(scene);
+    this.#open = null;
+    for (const _ of this.#make(scene));
     return this.annotate(scene);
+  }
+
+  /** As `draw`, in parts of a few milliseconds: every call of `next` does one, and the last one returns the result. */
+  *begin(scene: Scene): Generator<void, { free: Free; tags: Tag[] }> {
+    const own = (this.#open = this.#make(scene));
+    while (this.#open === own && !own.next().done) yield;
+    // Something else was drawn meanwhile, so the layers are no longer those of this scene.
+    if (this.#open !== own) return this.draw(scene);
+    this.#open = null;
+    const tags = this.#annotations(scene);
+    yield;
+    this.#canvas.dataset.view = JSON.stringify(viewOf(scene.camera, scene.size));
+    return { free: this.#compose(scene), tags };
   }
 
   /** As `draw`, for a scene that differs only in the frame, the lines and the boxes over the plot. */
   annotate(scene: Scene): { free: Free; tags: Tag[] } {
-    if (!this.#made) return this.draw(scene);
+    if (!this.#made || this.#open) return this.draw(scene);
     const tags = this.#annotations(scene);
     // What the pixels show, for the test that compares them with the table of cells.
     this.#canvas.dataset.view = JSON.stringify(viewOf(scene.camera, scene.size));
@@ -93,11 +115,11 @@ export class Painter {
 
   /** As `draw`, for a scene that differs only in the camera. The curves keep their former detail. */
   move(scene: Scene): { free: Free } {
-    if (!this.#made) return this.draw(scene);
+    if (!this.#made || this.#open) return this.draw(scene);
     return { free: this.#compose(scene) };
   }
 
-  #make(scene: Scene): void {
+  *#make(scene: Scene): Generator<void, void> {
     const { camera, size, ratio, colours, curves } = scene;
     const whole = { width: Math.max(1, Math.round(size.width * ratio)), height: Math.max(1, Math.round(size.height * ratio)) };
     const { width, height } = whole;
@@ -108,9 +130,11 @@ export class Painter {
     const mask = this.#mask.fill(0);
     curves.forEach((c, i) => mark(mask, whole, c.result, view, c.stale ? STALE : 1 << i));
     const occupancy = new Occupancy(mask, whole, ratio);
-    this.#made = { camera, size, free: occupancy.free.bind(occupancy) };
+    const solid = JSON.stringify(curves.flatMap((c) => (c.stale ? [] : [{ number: c.number, equation: c.result.settings.equation, values: c.result.settings.parameters }])));
+    this.#made = { camera, size, free: occupancy.free.bind(occupancy), solid };
     // Former curves keep numbers and boxes away, but are no part of the result.
     if (curves.some((c) => c.stale)) for (let p = 0; p < mask.length; p++) mask[p] &= ~STALE;
+    yield;
 
     // Whatever has no result, be it a part or all of the view, looks different from a view without a curve.
     const current = curves.filter((c) => !c.stale).map((c) => c.result);
@@ -134,9 +158,11 @@ export class Painter {
       };
       fillTiles(pixels, whole, scene.tiles, view, tints);
     }
+    yield;
     g.putImageData(this.#image!, 0, 0);
     if (scene.tiles) this.#borders(g, scene.tiles, view, whole, ratio, colours);
 
+    yield;
     pixels.fill(0);
     if (current.some((r) => r.markedCells > 0)) {
       const strokes = curves.map((c): Stroke | null =>
@@ -164,12 +190,13 @@ export class Painter {
     const free = without(this.#made!.free, scene.covered);
     const g = context(canvas);
     g.clearRect(0, 0, whole.width, whole.height);
-    if (scene.tiles) {
+    const plus = scene.tiles ? signs(scene.tiles, view, size, free, scene.numbers) : [];
+    if (plus.length > 0) {
       g.fillStyle = colours.enclosed;
       g.font = `${1.12 * scene.fontSize * ratio}px ${PLOT_FONT}`;
       g.textAlign = "center";
       g.textBaseline = "middle";
-      for (const s of signs(scene.tiles, view, size, free, scene.numbers)) g.fillText(s.positive ? "+" : "\u2212", s.x * ratio, s.y * ratio);
+      for (const s of plus) g.fillText(s.positive ? "+" : "\u2212", s.x * ratio, s.y * ratio);
     }
     for (const c of curves) {
       if (!c.stale) continue;
@@ -183,6 +210,7 @@ export class Painter {
     const numbered = curves.filter((c) => !c.stale && c.result.markedCells > 0);
     const scale = scene.fontSize / 13;
     const places = scene.tagged ? tags(numbered, view, size, free, scale) : [];
+    this.#noted = placesOf(plus, places, scene.fontSize);
     for (const { number, x, y } of places) {
       const ground = colours[curveNames[curves.find((c) => c.number === number)!.colour - 1]];
       g.beginPath();
@@ -222,10 +250,13 @@ export class Painter {
     }
     put(this.#ground);
     const free: Free = (l, t, r, b) => made.free((l - left) / scale, (t - top) / scale, (r - left) / scale, (b - top) / scale);
-    this.#lines(g, scene, view, whole, without(free, scene.covered));
+    const noted = this.#noted.map((c) => ({ left: left + c.left * scale, top: top + c.top * scale, width: c.width * scale, height: c.height * scale }));
+    this.#lines(g, scene, view, whole, without(free, [...(scene.covered ?? []), ...noted]));
     this.#marks(g, scene, view, whole);
     put(this.#notes);
     put(this.#curves);
+    // Equations and values of the curves in full colour, for the tests that compare the pixels with the words of the page.
+    canvas.dataset.solid = made.solid;
     return free;
   }
 
@@ -255,6 +286,7 @@ export class Painter {
     const to = transform(view, size);
     g.font = `${fontSize}px ${PLOT_FONT}`;
     const all = axes(view, scene.size, fontSize, (text) => g.measureText(text).width, free);
+    this.scaled = !scene.numbers || hasScale(all);
     const line = Math.max(1, Math.round(ratio));
     if (scene.grid) {
       g.fillStyle = scene.tiles ? colours.tile : colours.grid;
@@ -269,12 +301,13 @@ export class Painter {
     g.font = `${fontSize * ratio}px ${PLOT_FONT}`;
     g.textBaseline = "middle";
     // A border of paper keeps the numbers readable on tiles and grid.
-    g.lineWidth = 3 * ratio;
+    g.lineWidth = 3 * unitOf(fontSize) * ratio;
     g.lineJoin = "round";
     g.strokeStyle = colours.paper;
-    const tick = 6 * ratio;
-    for (const n of all.bottom) g.fillRect(n.tick * ratio - axis / 2, n.far ? 0 : size.height - tick, axis, tick);
-    for (const n of all.left) g.fillRect(n.far ? size.width - tick : 0, n.tick * ratio - axis / 2, tick, axis);
+    // Long ones are thinner, so that nobody takes them for an axis.
+    const thick = (n: AxisNumber) => (n.inside ? Math.max(1, 0.7 * ratio) : axis);
+    for (const n of all.bottom) g.fillRect(n.tick * ratio - thick(n) / 2, n.far ? 0 : size.height - n.length * ratio, thick(n), n.length * ratio);
+    for (const n of all.left) g.fillRect(n.far ? size.width - n.length * ratio : 0, n.tick * ratio - thick(n) / 2, n.length * ratio, thick(n));
     g.fillStyle = colours.ink2;
     for (const { text, x, y, anchor } of [...all.bottom, ...all.left]) {
       g.textAlign = anchor === "middle" ? "center" : anchor;
@@ -316,13 +349,6 @@ export class Painter {
     }
   }
 }
-
-/** Free places that no box over the plot covers either. */
-const without =
-  (free: Free, covered: Scene["covered"]): Free =>
-  (left, top, right, bottom) =>
-    free(left, top, right, bottom) &&
-    !covered?.some((c) => left < c.left + c.width && right > c.left && top < c.top + c.height && bottom > c.top);
 
 /** Tiles in the view of at least `least` pixels: left, top, width, height, and the sign of F or 0. */
 export function* largeTiles(

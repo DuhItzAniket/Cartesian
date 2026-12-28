@@ -40,7 +40,7 @@ jobs:
   web:
     name: Web version and tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       # actions/checkout is not used because of the SHA-256 object names, as in ci.yml. The steps
       # with an anchor (&) are repeated by the other jobs (*).
@@ -399,6 +399,12 @@ jobs:
             echo "::error::The application asks for the network."
             exit 1
           fi
+          # What scripts/android-prepare.mjs has changed must have arrived in the package.
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/aapt2" dump xmltree --file AndroidManifest.xml output/files/*.apk > manifest.txt
+          grep "enableOnBackInvokedCallback.*true" manifest.txt
+          grep "windowSoftInputMode" manifest.txt
+          unzip -p output/files/*.apk "classes*.dex" > classes.bin
+          grep -ac "showLook" classes.bin
 
       - name: Keep the APK
         uses: *upload
@@ -428,7 +434,7 @@ jobs:
           export AR_x86_64_linux_android="$compilers/llvm-ar"
           cargo build --release --locked -p cartesian-bridge --features simulation --bin check-plots --target x86_64-linux-android
           mkdir -p output/emulator
-          cp target/x86_64-linux-android/release/check-plots output/emulator/
+          cp target/x86_64-linux-android/release/check-plots scripts/android-check.mjs output/emulator/
 
       - name: Pass it to the next job
         uses: *upload
@@ -439,10 +445,10 @@ jobs:
           retention-days: 1
 
   android-emulator:
-    name: Android emulator (plots and start)
+    name: Android emulator (plots, start, Back and symbols)
     needs: android
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash
@@ -456,7 +462,7 @@ jobs:
         with:
           name: cartesian-trial-android
           path: files
-      - name: Fetch the comparison of plots
+      - name: Fetch the comparison of plots and the check of the application
         uses: *download
         with:
           name: check-plots-android-x86-64
@@ -498,6 +504,17 @@ jobs:
           "$adb" exec-out screencap -p > pictures/android.png
           "$adb" logcat -d > pictures/logcat.txt
           "$adb" shell pidof "$APPLICATION"
+
+      # Back closes a menu and keeps the application in front; Back with nothing open and a return keep the work;
+      # clock and symbols can be read in every combination of light and dark, also after turning.
+      - name: Back button, work in memory, clock and symbols
+        if: ${{ !cancelled() }}
+        run: |
+          export ADB="$ANDROID_HOME/platform-tools/adb"
+          failed=0
+          node files/android-check.mjs "$APPLICATION" pictures || failed=$?
+          "$ADB" logcat -d > pictures/logcat-check.txt
+          exit "$failed"
 
       - name: Keep the picture and the logs
         if: always()

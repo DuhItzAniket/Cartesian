@@ -34,7 +34,10 @@ import {
   type Space,
 } from "./space.ts";
 
-/** Version 2 added space. A project without anything in space is still written as version 1. */
+/**
+ * Version 2 added space. A project without anything in space is still written as version 1, with `tiles = selected` as in
+ * version 2; the first applications skip that word and take the first equation.
+ */
 export const PROJECT_VERSION = 2;
 const MOST_PARAMETERS = 200;
 
@@ -45,7 +48,8 @@ export interface Versions {
 
 /** `view` is what the plot shows; `project.camera` alone does not say how wide the plot is. */
 export function writeProject(project: Project, view: View | null, versions: Versions): string {
-  const tiles = project.equations.findIndex((e) => e.id === project.tilesOf);
+  const chosen = project.equations.findIndex((e) => e.id === project.tilesOf);
+  const tiles = project.tilesOf === null ? "off" : chosen < 0 ? "selected" : chosen + 1;
   const spatial = project.place === "space" || entriesOf(project, "space").length > 0;
   const lines = [
     `cartesian-project ${spatial ? 2 : 1}`,
@@ -56,7 +60,7 @@ export function writeProject(project: Project, view: View | null, versions: Vers
     "[view]",
   ];
   if (view) lines.push(`x = ${view.xMin} to ${view.xMax}`, `y = ${view.yMin} to ${view.yMax}`);
-  lines.push(`grid = ${project.grid ? "on" : "off"}`, `tiles = ${tiles < 0 ? "off" : tiles + 1}`);
+  lines.push(`grid = ${project.grid ? "on" : "off"}`, `tiles = ${tiles}`);
   if (spatial) lines.push(`picture = ${project.place}`, ...writeSpace(project.space));
   project.equations.forEach((e, i) => {
     if (e.shape) {
@@ -168,9 +172,11 @@ export function readProject(text: string): { project: Project; notes: string[]; 
   const sections = readSections(text, "cartesian-project", PROJECT_VERSION, notes);
   let project = newProject();
   const versions: { application?: string; engine?: string } = {};
-  let tiles = "1";
+  let tiles = "selected";
   let pictured = false;
   const equations: Equation[] = [];
+  /** The same with a gap for every one that was skipped, because `tiles` counts all of the file. */
+  const numbered: (Equation | null)[] = [];
   let parameters = 0;
 
   for (const section of sections) {
@@ -194,7 +200,7 @@ export function readProject(text: string): { project: Project; notes: string[]; 
           return grid !== null;
         },
         tiles: (v) => {
-          if (v !== "off" && !/^([1-9]|1[0-2])$/.test(v)) return false;
+          if (!/^(?:off|selected|[1-9]|1[0-2])$/.test(v)) return false;
           tiles = v;
           return true;
         },
@@ -214,12 +220,15 @@ export function readProject(text: string): { project: Project; notes: string[]; 
       const place = equation[1] === "shape" || section.entries.some((x) => x.key === "place" && x.value === "space") ? "space" : "plane";
       if (equations.filter((e) => e.place === place).length === MOST_EQUATIONS) {
         notes.push(`Line ${line}: only ${MOST_EQUATIONS} equations fit into ${place === "plane" ? "the plane" : "space"}. This one was skipped.`);
+        numbered.push(null);
         continue;
       }
       let e = newEquation("", equations, place);
       if (equation[1] === "shape") {
         const { shape, colour, shown } = readShape(section, notes);
-        equations.push({ ...e, shape, colour: colour ?? e.colour, shown });
+        e = { ...e, shape, colour: colour ?? e.colour, shown };
+        equations.push(e);
+        numbered.push(e);
         continue;
       }
       let look = firstLook;
@@ -274,6 +283,7 @@ export function readProject(text: string): { project: Project; notes: string[]; 
         }),
       });
       e = { ...e, look };
+      numbered.push(e.text === "" ? null : e);
       if (e.text === "") notes.push(`Line ${line}: the equation has no formula and was skipped.`);
       else equations.push(e);
     } else if (parameter && ++parameters <= MOST_PARAMETERS) {
@@ -296,8 +306,10 @@ export function readProject(text: string): { project: Project; notes: string[]; 
   }
   if (equations.length === 0) throw new FileError("The file contains no equation.");
   const flat = equations.filter((e) => e.place === "plane");
-  const tiled = equations[Number(tiles) - 1];
-  const tilesOf = tiles === "off" ? null : ((tiled?.place === "plane" ? tiled : flat[0])?.id ?? null);
+  // Versions before `selected` wrote a number also if nobody had chosen one. With one equation in the plane both say the
+  // same, and the tiles shall go on to the next one that is added. Without any, those versions wrote `off`.
+  const chosen = flat.length > 1 ? flat.find((e) => e === numbered[Number(tiles) - 1]) : undefined;
+  const tilesOf = tiles === "off" && flat.length > 0 ? null : (chosen?.id ?? "selected");
   // A file that does not say what is open.
   if (flat.length === 0 && !pictured) project = { ...project, place: "space" };
   return { project: { ...project, equations, tilesOf }, notes: shorten(notes), versions };

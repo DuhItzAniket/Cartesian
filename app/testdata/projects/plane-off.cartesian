@@ -1,0 +1,30 @@
+cartesian-project 1
+title = Two curves
+application = 0.8.0-trial.1
+engine = 0.1.0
+
+[view]
+x = -5 to 5
+y = -4.875 to 4.875
+grid = off
+tiles = off
+
+[equation 1]
+formula = y^2 = x^3 + a x + b
+colour = 1
+line = 3
+shown = yes
+method = affine
+depth = 9
+
+[equation 2]
+formula = (x^2 + y^2 - 9)^2 = 0
+colour = 2
+line = auto
+shown = yes
+method = interval
+depth = auto
+
+[parameter a]
+value = -4
+range = -10 to 10

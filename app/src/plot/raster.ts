@@ -52,7 +52,9 @@ export function borders(n: number, lo: number, hi: number, viewLo: number, viewH
   const scale = length / (viewHi - viewLo);
   const start = (lo - viewLo) * scale;
   const part = ((hi - lo) * scale) / n;
-  return Int32Array.from({ length: n + 1 }, (_, k) => Math.min(length, Math.max(0, Math.round(start + k * part))));
+  const out = new Int32Array(n + 1);
+  for (let k = 0; k <= n; k++) out[k] = Math.min(length, Math.max(0, Math.round(start + k * part)));
+  return out;
 }
 
 export interface Tints {

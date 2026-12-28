@@ -38,7 +38,7 @@ export default defineConfig(({ mode }) => {
     plugins: [svelte(), ...(target === "web" ? [addPolicy] : [])],
     // The application contains no WebAssembly, and the web version no call of native commands.
     resolve: {
-      alias: { "#engine": here(`./src/engine/for-${target}.ts`), "#files": here(`./src/files/for-${target}.ts`) },
+      alias: { "#engine": here(`./src/engine/for-${target}.ts`), "#files": here(`./src/files/for-${target}.ts`), "#system": here(`./src/system/for-${target}.ts`) },
     },
     worker: { format: "es" },
     build: {

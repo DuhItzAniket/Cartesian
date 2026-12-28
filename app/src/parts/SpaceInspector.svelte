@@ -26,15 +26,15 @@
   const { camera, box, section } = $derived(space);
   const entry = $derived(session.entries.find((e) => e.id === session.selected) ?? session.entries[0] ?? null);
   const n = $derived(entry ? session.numberOf(entry.id) : 0);
-  const status = $derived(entry && session.states.get(entry.id));
+  const status = $derived(entry && session.told.get(entry.id));
   const formula = $derived(status && "formula" in status ? status.formula : null);
   const result = $derived(status?.kind === "surface" ? status.result : null);
   const shape = $derived(status?.kind === "shape" ? status.result : null);
   const look = $derived(entry && result ? lookOfSurface(session.project, entry, result) : null);
   const notes = $derived(session.editing === entry?.id ? [] : (formula?.warnings ?? []));
   const cells = $derived(entry?.look.cells ?? normalCells(formula?.form ?? "surface"));
-  const cuts = $derived(section ? session.entries.filter((e) => session.states.get(e.id)?.kind === "surface").map((e) => ({ e, ...session.space.cutOf(e) })) : []);
-  const enclosed = $derived(cuts.length > 0 && cuts.every((c) => c.enclosed !== null));
+  const cuts = $derived(section ? session.entries.filter((e) => session.told.get(e.id)?.kind === "surface").map((e) => ({ e, ...session.space.cutOf(e) })) : []);
+  const enclosed = $derived(cuts.length > 0 && cuts.every((c) => session.space.isEnclosed(c.e)));
   const cutAxis = $derived(section ? axisOf(section) : null);
   let width = $state(0);
   const memory = $derived(formula && formula.form !== "curve" ? Math.round(megabytesFor(formula.form, cellsFor(formula.form, box, cells)) / 10) * 10 : 0);
@@ -98,7 +98,7 @@
       {:else if enclosed}
         <div class="say enclosed" data-test="section-statement">
           <Icon name="enclosed" size={24} />
-          <h3>Section curve: Enclosed</h3>
+          <h3 class="t">Section curve: Enclosed</h3>
           <p>
             {#if cutAxis !== null}With {"xyz"[cutAxis]} fixed, the equation has only {frameOf(section, box).names.join(" and ")}.{:else}In the plane, every point has two coordinates, s and t.{/if}
             The plotter excludes every tinted tile. The solid curve in space shows the cells that are left.
@@ -107,7 +107,7 @@
       {:else}
         <div class="say" data-test="section-statement">
           <Icon name="preview" size={24} />
-          <h3>Section: Preview</h3>
+          <h3 class="t">Section: Preview</h3>
           <p>
             The dotted line is the cut of the triangles. {#if cuts.some((c) => session.space.refused(c.e))}The plotter cannot enclose this section.{:else}The plotter encloses the curve when the plane is at rest.{/if}
           </p>

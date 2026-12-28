@@ -4,11 +4,13 @@ const COMMANDS: &[&str] = &[
     "compute",
     "cancel",
     "progress",
-    "save_file",
+    "save_files",
+    "save_project",
     "open_file",
     "accept_file",
-    "new_file",
+    "forget_files",
     "set_logo",
+    "set_look",
 ];
 
 fn main() {

@@ -35,7 +35,7 @@ The engines are to be used in an application for Windows, Linux, macOS, Android 
 
 ## 5. Added on 28 December 2026: files, fonts and formulas
 
-- `tauri-plugin-dialog` and `tauri-plugin-fs` open the dialogs of the system and the chosen file, on Android also through its content addresses. Only the Rust side uses them. The page has no permission for their commands; it may call `save_file` and `open_file` of the application, which never take or return a path.
+- `tauri-plugin-dialog` and `tauri-plugin-fs` open the dialogs of the system and the chosen file, on Android also through its content addresses. Only the Rust side uses them. The page has no permission for their commands; it may call `save_files`, `save_project` and `open_file` of the application, which never take or return a path. Files that belong to a chosen one are written beside it with the same name; nothing else is written without a dialog, except the project into its own file.
 - The interface of the bridge is one function from a packed request to a packed answer (`cartesian_bridge::answer`), so that the native commands and the WebAssembly module contain no logic of their own.
 - Two fonts under the SIL Open Font License 1.1 are part of the page. Formulas are MathML, made from the tree of the reader. This raises the oldest supported web view to Chromium 109.
 - axe-core (MPL-2.0) is used for tests and is not shipped.

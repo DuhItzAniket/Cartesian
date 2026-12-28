@@ -1,24 +1,21 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { Files, Opened } from "./types.ts";
+import type { Content, Files, Opened, Saved } from "./types.ts";
 
 /** The commands are in src-tauri/src/files.rs. The page never learns a path. */
 export const files: Files = {
   keepsFile: true,
-  save(name, ending, content, again = false) {
-    const bytes = typeof content === "string" ? new TextEncoder().encode(content) : content;
-    return invoke<string | null>("save_file", { name, ending, data: toBase64(bytes), again });
-  },
+  asksOnce: !/Android|iPhone|iPad/.test(navigator.userAgent),
+  save: (name, files) => invoke<Saved | null>("save_files", { name, files: files.map(({ ending, content }) => ({ ending, data: encode(content) })) }),
+  saveProject: (document, name, content, again) => invoke<string | null>("save_project", { document, name, data: encode(content), again }),
   open: (ending) => invoke<Opened | null>("open_file", { ending }),
-  accept: () => invoke<void>("accept_file"),
+  accept: (document) => invoke<void>("accept_file", { document }),
   forget() {
-    void invoke("new_file");
-  },
-  setLogo(colour) {
-    invoke("set_logo", { light: colour === "light" }).catch(() => {});
+    invoke("forget_files").catch(() => {});
   },
 };
 
-function toBase64(bytes: Uint8Array): string {
+function encode(content: Content): string {
+  const bytes = typeof content === "string" ? new TextEncoder().encode(content) : content;
   let binary = "";
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(binary);

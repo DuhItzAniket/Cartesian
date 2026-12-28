@@ -2,7 +2,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { accessible, command, download, edit, example, field, finish, isPhone, open, overflow, picture, pictures, pixelsOf, plot, settled, statement, until } from "./browser-tools.mjs";
+import {
+  accessible, add, ANDROID, command, download, edit, example, field, finish, isPhone, open, openApplication, overflow, picture, pictures, pixelsOf, plot, settled, statement, until,
+} from "./browser-tools.mjs";
 
 const five = /Cut open by a plane/;
 const summits = /A surface that you turn/;
@@ -1129,6 +1131,460 @@ export const spaceSingle = {
     assert.match(await settled(page), /^Picture in space.*Section z = 1\.5/);
     await page.getByRole("button", { name: "Go to the plane, one entry" }).waitFor();
     await finish(t);
+  },
+
+  async "space, application on Android: Back closes what was opened last, and what a file contains stays"() {
+    const t = await openApplication("phone", { userAgent: ANDROID });
+    const { page, press } = t;
+    const [left, closed] = [{ left: true }, { left: false }];
+    const menu = page.getByRole("menu");
+    const dialog = page.getByRole("dialog");
+    const section = page.locator("ul[aria-label=Equations]").getByRole("heading", { name: "Section" });
+    const button = page.getByRole("button", { name: "Section plane" });
+    const undo = page.getByRole("button", { name: "Undo", exact: true });
+    // The section of this example came with the project.
+    await example(t, five);
+    await section.waitFor();
+    assert.deepEqual(await t.back(), left);
+    await section.waitFor();
+    await command(t, "Examples");
+    await page.getByRole("button", { name: "Open file" }).waitFor();
+    assert.deepEqual(await t.back(), closed, "the first page over a project");
+    await settled(page);
+
+    await command(t, "Examples");
+    await example(t, summits);
+    for (const name of ["Standard views", "Add a shape", /^Project /, "More", /^More for equation 1/]) {
+      await press(page.getByRole("button", { name, exact: typeof name === "string" }).first());
+      await menu.waitFor();
+      assert.deepEqual(await t.back(), closed, String(name));
+      await menu.waitFor({ state: "detached" });
+    }
+    for (const name of ["Settings", "Export figure"]) {
+      await command(t, name);
+      await dialog.waitFor();
+      assert.deepEqual(await t.back(), closed, name);
+      await dialog.waitFor({ state: "detached" });
+    }
+    // One over the other: the section, its properties, a menu in them.
+    await press(button);
+    await section.waitFor();
+    await settled(page);
+    await press(page.getByRole("button", { name: "Details", exact: true }));
+    await dialog.getByRole("heading", { name: /^Section z =/ }).waitFor();
+    assert.deepEqual(await t.back(), closed);
+    await dialog.waitFor({ state: "detached" });
+    await section.waitFor();
+    // In the plane nothing of it is open.
+    await press(page.getByRole("radio", { name: "Plane", exact: true }));
+    await page.waitForTimeout(100);
+    assert.deepEqual(await t.back(), left);
+    await press(page.getByRole("radio", { name: "Space", exact: true }));
+    await section.waitFor();
+    assert.deepEqual(await t.back(), closed);
+    await section.waitFor({ state: "detached" });
+    assert.equal(await button.getAttribute("aria-pressed"), "false");
+    assert.deepEqual(await t.back(), left);
+    await undo.tap();
+    await section.waitFor();
+    assert.deepEqual(await t.back(), left, "a section that Undo has brought back");
+
+    // An open line with the keys, over a section.
+    await press(button);
+    await press(button);
+    await press(page.getByRole("button", { name: "Type an equation" }));
+    const keys = page.getByRole("group", { name: "Formula keys" });
+    await keys.waitFor();
+    assert.deepEqual(await t.back(), closed);
+    await keys.waitFor({ state: "detached" });
+    await section.waitFor();
+    assert.deepEqual(await t.back(), closed);
+    await section.waitFor({ state: "detached" });
+
+    await command(t, "Examples");
+    await example(t, cube);
+    await press(page.getByRole("button", { name: "Play", exact: true }));
+    await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
+    await press(page.getByRole("button", { name: "Details", exact: true }));
+    await dialog.waitFor();
+    assert.deepEqual(await t.back(), closed);
+    await dialog.waitFor({ state: "detached" });
+    await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
+    assert.deepEqual(await t.back(), closed);
+    await page.getByRole("button", { name: "Play", exact: true }).waitFor();
+    assert.deepEqual(await t.back(), left);
+    assert.equal(t.listeners.size, 0);
+    await finish(t);
+
+    // Tablets have tools beside the picture.
+    const tablet = await openApplication("tablet", { userAgent: ANDROID });
+    await example(tablet, five);
+    await tablet.press(tablet.page.getByRole("radio", { name: "Move the picture" }));
+    assert.deepEqual(await tablet.back(), closed);
+    assert.equal(await tablet.page.getByRole("radio", { name: "Turn", exact: true }).getAttribute("aria-checked"), "true");
+    assert.deepEqual(await tablet.back(), left);
+    await finish(tablet);
+  },
+
+  async "space, application: figure, shape and tables with all their files get one name, with one dialog"() {
+    const t = await openApplication();
+    const { page, disk, user, press } = t;
+    await example(t, five);
+    const dialog = page.getByRole("dialog", { name: "Export" });
+    const notice = page.getByTestId("notice");
+    const exported = async (what, format) => {
+      await command(t, "Export figure");
+      await press(dialog.getByRole("radio", { name: what }));
+      if (format?.length === 3) await press(dialog.getByRole("radio", { name: format, exact: true }));
+      else if (format) await dialog.getByLabel(format).check();
+      await dialog.getByText(/^The further files get the name of the (figure|shape|table) and lie beside it\.$/).waitFor();
+      await press(dialog.getByRole("button", { name: /^Save (SVG|PNG|STL|OBJ|CSV)$/ }));
+    };
+    const ways = [
+      ["Figure", "SVG", "svg", ["txt", "cartesian"]],
+      ["Figure", "PNG", "png", ["txt", "cartesian"]],
+      ["3D shape", "STL", "stl", ["cartesian"]],
+      ["3D shape", "OBJ", "obj", ["cartesian"]],
+      ["Data", "Points of the cut line, x, y and z", "csv", ["cartesian"]],
+      ["Data", "Undecided cells of the plotter", "csv", ["cartesian"]],
+    ];
+    for (const [i, [what, format, ending, others]] of ways.entries()) {
+      user.names = `Result ${i}.${ending}`;
+      user.asked = 0;
+      await exported(what, format);
+      const names = [ending, ...others].map((e) => `Result ${i}.${e}`);
+      await notice.getByText(`Saved: ${names.join(", ")}.`).waitFor();
+      assert.equal(user.asked, 1, `${what}, ${format}`);
+      for (const name of names) assert.ok(disk.has(name), name);
+      assert.match(disk.get(`Result ${i}.cartesian`), /^cartesian-project 2\n[^]*offset = 1\.5/);
+    }
+    assert.match(disk.get("Result 3.obj"), /^#[^]*\nv [^]*\nf /);
+    assert.match(disk.get("Result 5.csv"), /Undecided cells of the section z = 1\.5/);
+    // The copies are not the file of the project.
+    user.names = "";
+    await page.keyboard.press("Control+s");
+    await notice.getByText("Saved as Surface with five holes.cartesian.").waitFor();
+    // Files that are there stay, if the user wants it, and closing the dialog of the system writes nothing.
+    disk.set("Result 2.cartesian", "mine");
+    [user.names, user.replaces] = ["Result 2.stl", false];
+    await exported("3D shape", "STL");
+    await notice.getByText("Not written: Result 2.cartesian.").waitFor();
+    assert.equal(disk.get("Result 2.cartesian"), "mine");
+    user.names = null;
+    const before = disk.size;
+    await exported("3D shape", "OBJ");
+    await page.waitForTimeout(100);
+    assert.ok(await dialog.isVisible());
+    assert.equal(disk.size, before);
+    await finish(t);
+
+    // A phone asks for every file, so one is enough at first.
+    const phone = await openApplication("phone", { userAgent: ANDROID });
+    await example(phone, five);
+    await command(phone, "Export figure");
+    const small = phone.page.getByRole("dialog", { name: "Export" });
+    assert.equal(await small.getByLabel("Project file, to repeat it").isChecked(), false);
+    await small.getByLabel("Project file, to repeat it").check();
+    await small.getByText("On this device the system asks for the place of every file.").waitFor();
+    await finish(phone);
+  },
+
+  async "space: another project over work that is not saved, and a deleted shape: Undo restores everything"() {
+    for (const size of ["computer", "phone"]) {
+      const t = await open(size);
+      const { page, press } = t;
+      const notice = page.getByTestId("notice");
+      await example(t, summits);
+      await edit(t, 1, "z = a x y");
+      await page.keyboard.press("Escape");
+      await settled(page);
+      // The box keeps its heights when the value changes, and it must have the same ones after Undo.
+      await type(page, "Value of a", "3");
+      await press(page.getByRole("button", { name: "Section plane" }));
+      const before = await settled(page);
+      assert.match(before, /z from −\d.* Section z = 0/);
+      await command(t, "New project");
+      await notice.getByText("The project \u201cTwo summits\u201d was closed. It has changes that are not saved.").waitFor();
+      await field(page, 1).fill("y = 4");
+      await press(notice.getByRole("button", { name: "Undo" }));
+      assert.equal(await settled(page), before);
+      await press(page.getByRole("button", { name: "Add a shape", exact: true }));
+      await press(page.getByRole("menuitem", { name: /^24-cell/ }));
+      const shaped = await settled(page);
+      assert.match(shaped, /24-cell/);
+      await press(page.getByRole("button", { name: "More for shape 2" }).first());
+      await press(page.getByRole("menuitem", { name: "Delete" }));
+      await notice.getByText("Shape 2 was deleted.").waitFor();
+      assert.equal(await settled(page), before);
+      await press(notice.getByRole("button", { name: "Undo" }));
+      assert.equal(await page.locator("ul[aria-label=Equations] > li.eq").count(), 2);
+      await finish(t);
+    }
+  },
+
+  async "space: Undo is still there when the application was ended in the background"() {
+    const t = await open("phone");
+    const { page, press } = t;
+    await example(t, five);
+    await press(page.getByRole("button", { name: "Add a shape", exact: true }));
+    await press(page.getByRole("menuitem", { name: /^Simplex/ }));
+    const shaped = await settled(page);
+    assert.match(shaped, /Simplex in four dimensions/);
+    await press(page.getByRole("radio", { name: "Plane", exact: true }));
+    await add(t, "y = x");
+    await settled(page);
+    await page.reload();
+    assert.match(await settled(page), /^Plot, .*Equation 1: y = x/);
+    const undo = page.getByRole("button", { name: "Undo", exact: true });
+    await undo.tap();
+    await undo.tap();
+    // The shape is there, but nothing is selected any more; the picture shows the first entry.
+    assert.match(await settled(page), /^Picture in space, .*Section z = 1\.5/);
+    await press(page.getByRole("button", { name: /^Shape 2: Simplex/ }));
+    assert.equal(await settled(page), shaped);
+    while (await undo.isEnabled()) await undo.tap();
+    assert.equal(await page.locator("ul[aria-label=Equations] > li").count(), 0);
+    for (let i = 0; i < 2; i++) {
+      await press(page.getByRole("button", { name: "More", exact: true }));
+      await press(page.getByRole("menuitem", { name: "Redo" }));
+    }
+    assert.match(await settled(page), /^Picture in space/);
+    await finish(t);
+  },
+
+  async "space: nothing is stated about a picture that is still the former one, on a slow computer with and without WebGL2"() {
+    for (const card of [true, false]) {
+      // Without it the picture comes later than the result, because a coarser mesh is computed for it first.
+      const prepare = (context) =>
+        context.addInitScript(() => {
+          const get = HTMLCanvasElement.prototype.getContext;
+          HTMLCanvasElement.prototype.getContext = function (kind, ...more) {
+            return kind.startsWith("webgl") ? null : get.call(this, kind, ...more);
+          };
+        });
+      const t = await open({ width: 1600, height: 1000 }, "light", card ? { scale: 2 } : { prepare });
+      const { page } = t;
+      await page.keyboard.type("z = a sin(x + y) + b");
+      await page.keyboard.press("Enter");
+      await until("the picture in space", async () => /^Picture in space/.test((await plot(page).getAttribute("aria-label")) ?? ""));
+      await page.keyboard.press("Escape");
+      await settled(page);
+      const devtools = await t.context.newCDPSession(page);
+      await devtools.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+      await page.evaluate(() => {
+        const seen = (window.seen = { claims: 0, silent: 0, wrong: [] });
+        const frame = document.querySelector("[role=application]");
+        const look = () => {
+          const wanted = Object.fromEntries([...document.querySelectorAll("ul[aria-label=Equations] ~ * input[type=range], .params input[type=range]")].map((e) => [e.ariaLabel.replace("Parameter ", ""), e.valueAsNumber]));
+          const words = [document.querySelector("[data-test=statement]").innerText, document.querySelector("[data-test=evidence]")?.innerText ?? "", frame.ariaLabel, document.querySelector("[data-test=size]")?.innerText ?? ""].join(" ");
+          const claims = /Measured|Preview|At most|triangles/.test(words);
+          seen[claims ? "claims" : "silent"]++;
+          const { solid } = JSON.parse([...frame.querySelectorAll("canvas")].at(-1).dataset.seen);
+          if (!claims) return;
+          const fits = solid.some(({ values }) => Object.entries(wanted).every(([name, value]) => Math.abs(values[name] - value) < 1e-9));
+          // The grid that the words name is the one of the drawn mesh.
+          const points = (solid[0]?.cells[0] + 1) * (solid[0]?.cells[1] + 1);
+          const said = /computed at ([\d,]+) points/.exec(words)?.[1].replaceAll(",", "");
+          if (!fits || (said && Number(said) !== points)) seen.wrong.push([words.slice(0, 90), JSON.stringify(solid), JSON.stringify(wanted)]);
+        };
+        const channel = new MessageChannel();
+        channel.port1.onmessage = look;
+        const next = () => {
+          channel.port2.postMessage(0);
+          requestAnimationFrame(next);
+        };
+        next();
+      });
+      const slider = await page.getByRole("slider", { name: "Parameter a" }).boundingBox();
+      const y = slider.y + slider.height / 2;
+      for (let k = 0; k < 6; k++) {
+        const x = slider.x + slider.width * (0.25 + 0.06 * k);
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        for (let i = 1; i <= 12; i++) {
+          await page.mouse.move(x + 4 * i, y);
+          await page.waitForTimeout(14);
+        }
+        await page.mouse.up();
+        await page.waitForTimeout(1500);
+      }
+      const seen = await page.evaluate(() => window.seen);
+      console.log(`    ${seen.claims} refreshes with a statement, ${seen.silent} without${card ? "" : ", no WebGL2"}`);
+      assert.deepEqual(seen.wrong.slice(0, 3), []);
+      assert.ok(seen.claims > 50 && seen.silent > 10, "both states were seen");
+      await devtools.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+      await settled(page);
+      assert.match(await statement(page).innerText(), /^Measured/);
+      await finish(t);
+    }
+  },
+
+  async "space: nothing is cut off beside and below the picture at any width, and the line gives way in its order"() {
+    const t = await open({ width: 1280, height: 760 });
+    const { page, context } = t;
+    await example(t, five);
+    await page.locator("ul[aria-label=Equations] > li").first().getByText("Measured").click();
+    const devtools = await context.newCDPSession(page);
+    const seen = new Set();
+    for (const name of ["a surface", "a shape"]) {
+      if (name === "a shape") {
+        await page.getByRole("button", { name: "Add a shape", exact: true }).click();
+        await page.getByRole("menuitem", { name: /^Cube/ }).click();
+      }
+      for (const scale of [1, 1.5]) {
+        for (let width = 900; width <= 2000; width += scale === 1 ? 20 : 100) {
+          await devtools.send("Emulation.setDeviceMetricsOverride", { width, height: 760, deviceScaleFactor: scale, mobile: false });
+          await until(`the width ${width}`, () => page.evaluate((w) => innerWidth === w, width));
+          await settled(page);
+          const { out, device, status } = await page.evaluate(() => {
+            const out = [];
+            for (const line of document.querySelectorAll(".status, .strip, .tools")) {
+              if (line.scrollWidth > line.clientWidth || line.scrollHeight > line.clientHeight) out.push(`${line.className} is too full`);
+              const { left, right } = line.getBoundingClientRect();
+              for (const e of line.querySelectorAll("*")) {
+                const box = e.getBoundingClientRect();
+                if (e.checkVisibility() && !e.closest(".hidden-text") && box.width > 0 && (box.left < left - 0.5 || box.right > right + 0.5)) out.push(`${line.className}: ${e.textContent.trim() || e.tagName}`);
+              }
+            }
+            const line = document.querySelector(".status");
+            const shown = (part) => [...line.querySelectorAll(`[data-part="${part}"]`)].map((e) => Number(e.checkVisibility()));
+            const device = [...document.querySelectorAll(".status, .strip")].some((e) => e.innerText.includes("This device") || e.querySelector('[aria-label="This device"], [title]'));
+            return { out, device, status: line && ["more", "numbers", "hint", "equation", "words"].flatMap(shown) };
+          });
+          assert.deepEqual(out, [], `${name}, ${width} at ${scale}`);
+          assert.ok(device, `the device has no name at ${width}`);
+          if (!status) continue;
+          assert.match(status.join(""), /^0*1*$/, `${name}, ${width} at ${scale}: ${status}`);
+          seen.add(`${name} ${status.join("")}`);
+        }
+      }
+    }
+    assert.ok(seen.has("a surface 11111") && seen.size >= 4, `full and shorter lines were seen: ${[...seen]}`);
+    await finish(t);
+  },
+
+  async "space: after a look into space the tiles still belong to the equation that was selected"() {
+    const t = await open("phone");
+    const { page, press } = t;
+    await example(t, /Two curves/);
+    await press(page.getByRole("button", { name: "Edit equation 2:" }));
+    await page.keyboard.press("Escape");
+    const tiles = page.getByRole("button", { name: "Hide the empty tiles of equation 2" });
+    await tiles.waitFor();
+    await press(page.getByRole("radio", { name: "Space", exact: true }));
+    await add(t, "z = x y");
+    await settled(page);
+    await press(page.getByRole("radio", { name: "Plane", exact: true }));
+    await settled(page);
+    await tiles.waitFor();
+    await page.getByTestId("told").getByText("Tinted: no point of equation 2.").waitFor();
+    await finish(t);
+  },
+
+  async "space: a surface from a file or a former start of the plane gets its heights"() {
+    const t = await open("computer");
+    const { page } = t;
+    const file = "cartesian-project 1\ntitle = Flat\n[equation 1]\nformula = z = 10x\n[equation 2]\nformula = y = x\n";
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.keyboard.press("Control+o")]);
+    await chooser.setFiles({ name: "flat.cartesian", mimeType: "text/plain", buffer: Buffer.from(file) });
+    await settled(page);
+    const draw = page.getByRole("button", { name: "Draw the surface in space" });
+    await draw.click();
+    assert.match(await settled(page), /z from −60 to 60, /);
+    await undo(t);
+    await settled(page);
+    await page.waitForTimeout(500);
+    await page.reload();
+    await settled(page);
+    await draw.click();
+    assert.match(await settled(page), /z from −60 to 60, /);
+    await finish(t);
+  },
+
+  async "space: the keyboard of the system and turning cover neither the open line nor the picture"() {
+    const upright = { width: 390, height: 844 };
+    for (const [name, small] of [["smaller window", { ...upright, height: 508 }], ["on its side", { width: 844, height: 390 }]]) {
+      const t = await open("phone");
+      const { page, press } = t;
+      await example(t, five);
+      await press(page.getByRole("button", { name: "Edit equation 1:" }));
+      await press(page.getByRole("button", { name: "abc, letters" }));
+      await page.setViewportSize(small);
+      await page.waitForTimeout(100);
+      const line = await field(page, 1).boundingBox();
+      const area = await plot(page).boundingBox();
+      assert.ok(await field(page, 1).evaluate((e) => e === document.activeElement), "the line is still open");
+      assert.ok(line.y >= 48 && line.y + line.height <= small.height, `${name}: the line from ${line.y} to ${line.y + line.height}`);
+      assert.ok(area.height > 100 && area.width > 150 && area.y + area.height <= small.height, `${name}: a picture of ${JSON.stringify(area)}`);
+      assert.equal(await overflow(page), 0);
+      if (pictures) await page.screenshot({ path: join(pictures, `41-keyboard-${name.split(" ")[0]}.png`) });
+      await page.setViewportSize(upright);
+      await field(page, 1).press("Escape");
+      assert.match(await settled(page), /^Picture in space/);
+      await finish(t);
+    }
+  },
+
+  async "space: very small windows show the picture, its words and a part of the list"() {
+    for (const [width, height] of [[320, 480], [360, 480], [480, 320], [412, 380], [640, 360], [899, 400], [360, 640]]) {
+      for (const name of [five, cube]) {
+        const t = await open({ width, height }, "light", { hasTouch: true });
+        const { page } = t;
+        await example(t, name);
+        assert.equal(await overflow(page), 0);
+        const outside = await page.evaluate(() =>
+          [...document.querySelectorAll("button, input, canvas, h1, [data-test=told]")].flatMap((e) => {
+            for (let up = e; up; up = up.parentElement) if (up.scrollHeight > up.clientHeight && /auto|scroll/.test(getComputedStyle(up).overflowY)) return [];
+            const { left, right, top, bottom, width } = e.getBoundingClientRect();
+            return e.checkVisibility() && width > 1 && (left < -0.5 || top < -0.5 || right > innerWidth + 0.5 || bottom > innerHeight + 0.5) ? [e.ariaLabel || e.textContent || e.tagName] : [];
+          }),
+        );
+        assert.deepEqual(outside, [], `${width} x ${height}`);
+        const box = await plot(page).boundingBox();
+        assert.ok(box.height >= 95 && box.width >= 150, `a picture of ${box.width} x ${box.height} in ${width} x ${height}`);
+        if (name === cube && width < 560) {
+          const [choice, buttons] = await Promise.all([page.getByRole("radiogroup", { name: "Picture of the shape" }), page.locator(".floating")].map((e) => e.boundingBox()));
+          const apart = choice.x + choice.width <= buttons.x || choice.y + choice.height <= buttons.y;
+          assert.ok(apart, `${width} x ${height}: ${JSON.stringify([choice, buttons])}`);
+        }
+        const list = await page.locator("aside.list .scroll").boundingBox();
+        assert.ok(Math.min(height, list.y + list.height) - list.y >= 20, `${JSON.stringify(list)} of the list in ${width} x ${height}`);
+        if (pictures) await page.screenshot({ path: join(pictures, `42-window-${width}x${height}-${name === five ? "surface" : "shape"}.png`) });
+        await finish(t);
+      }
+    }
+  },
+
+  async "space: the export window scrolls at one place, and buttons have no tooltip while something is open"() {
+    for (const [width, height] of [[1280, 760], [1097, 617], [1024, 768], [820, 1180], [900, 500], [390, 844], [360, 640], [844, 390]]) {
+      const t = await open({ width, height });
+      const { page, press } = t;
+      await example(t, five);
+      const buttons = page.locator("button[aria-expanded]");
+      for (let i = 0; i < (await buttons.count()); i++) {
+        const button = buttons.nth(i);
+        await press(button);
+        assert.equal(await button.getAttribute("aria-expanded"), "true");
+        assert.equal(await button.evaluate((e) => e.closest("[title]")?.title ?? null), null);
+        await page.keyboard.press("Escape");
+        if ((await button.getAttribute("aria-expanded")) === "true") await press(button);
+      }
+      await page.keyboard.press("Control+e");
+      const dialog = page.getByRole("dialog", { name: "Export" });
+      const caption = dialog.getByRole("textbox", { name: "Caption" });
+      for (const text of [null, "A caption of many words. ".repeat(12)]) {
+        if (text) await caption.fill(text);
+        await page.waitForTimeout(80);
+        const scrolling = await dialog.evaluate((d) =>
+          [...d.querySelectorAll("*")].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight).map((e) => e.className || e.tagName),
+        );
+        assert.ok(scrolling.length <= 1, `${width} x ${height}: ${scrolling}`);
+        assert.ok(await caption.evaluate((e) => e.scrollHeight <= e.clientHeight));
+      }
+      await dialog.getByLabel("Project file, to repeat it").check();
+      if (width === 1280 && pictures) await page.screenshot({ path: join(pictures, "43-export-end.png") });
+      await finish(t);
+    }
   },
 };
 for (const flows of [spaceFlows, spacePhone]) {

@@ -14,6 +14,7 @@
 
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { closedByBack } from "../back.svelte.ts";
   import Icon from "./Icon.svelte";
 
   interface Props {
@@ -28,6 +29,7 @@
   let open = $state(false);
   let button: HTMLButtonElement;
   let list = $state<HTMLUListElement>();
+  closedByBack(() => open, () => close());
 
   function place(node: HTMLUListElement) {
     const at = button.getBoundingClientRect();
@@ -70,7 +72,7 @@
   bind:this={button}
   class={["btn quiet", { icon: !children }]}
   aria-label={children ? undefined : label}
-  title={label}
+  title={open ? undefined : label}
   aria-haspopup="menu"
   aria-expanded={open}
   onclick={() => (open = !open)}
@@ -79,7 +81,8 @@
 </button>
 {#if open}
   <ul class="menu" role="menu" aria-label={label} tabindex="-1" bind:this={list} {@attach place} onkeydown={key}>
-    {#each items as item (item.label)}
+    <!-- Not by the label: a project may have the name of a command, and two files the same name without the ending. -->
+    {#each items as item, i (i)}
       <li role="none" class={{ apart: item.apart }}>
         <button
           type="button"

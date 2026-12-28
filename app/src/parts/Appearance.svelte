@@ -47,8 +47,8 @@
   async function save() {
     try {
       const { own } = settings.choices;
-      const name = await files.save(own.name, "palette", writePalette(own));
-      if (name) said = { text: `Saved as ${name}.`, lines: [], wrong: false };
+      const saved = await files.save(own.name, [{ ending: "palette", content: writePalette(own) }]);
+      if (saved) said = { text: `Saved as ${saved.written[0]}.`, lines: [], wrong: false };
     } catch (error) {
       said = { text: messageOf(error), lines: [], wrong: true };
     }
@@ -128,7 +128,7 @@
     <div class="row buttons"><button type="button" class="btn" onclick={open}><Icon name="folder" />Open palette</button></div>
   {/if}
   {#if said}
-    <div class={["s", { wrong: said.wrong }]} role="status"><p>{said.text}</p>{#each said.lines as line (line)}<p class="m">{line}</p>{/each}</div>
+    <div class={["s", { wrong: said.wrong }]} role="status"><p>{said.text}</p>{#each said.lines as line, i (i)}<p class="m">{line}</p>{/each}</div>
   {/if}
 
   <div class="block">
