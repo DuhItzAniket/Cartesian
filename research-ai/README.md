@@ -30,7 +30,7 @@ Python 3.10 or later. The tokenizer, the data generators, the exporter and the r
 | `closed_list.py` | Closed list of training structures for functions, curves and derivatives of the released models; a baseline without a network. Needs NumPy only |
 | `trajectory_list.py` | Closed lists for trajectories with the training frequencies or a fit of the trajectory; exploratory baselines for the registered run. Needs NumPy only |
 | `split_audit.py` | Distance of scored records from the training records; nearest of all training records. Needs NumPy only |
-| `reranking.py` | Beam search over structures; selection by an information criterion; tuning of its rules on validation records |
+| `reranking.py` | Beam search over structures; selection by an information criterion; tuning of its rules on validation records. The C++ runtime has the same search (`structure_beam`) and criterion (`choose`); the misfit has to come from here |
 | `prereg.py` | Gates written before a training run and judged once afterwards |
 | `structure_search.py` | Enumerative search without a network |
 | `eval_closed_loop.py`, `feynman_bench.py` | Refinement of constants from the **true** structure; `feynman_bench.py --mode search` searches for the structure |

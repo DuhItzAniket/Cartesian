@@ -6,7 +6,8 @@ Serves the Studio page and four JSON endpoints.  What computes each answer:
   POST /api/verify-rewrite  the compiled Lean 4 checker ``axioma-check``
   POST /api/eval-expr       ``cartesian-cli eval`` (Rust, Abscissa) when the binary offers it and
                             passes three soundness probes, otherwise the outward-rounded Python engine in ``expr_engine.py``
-  POST /api/infer-sketch    with ``--ctsn <model>``: the native C++ decoder ``implicate_infer``;
+  POST /api/infer-sketch    with ``--ctsn <model>``: the native C++ decoder ``implicate_infer``; of its
+                            hypotheses the one with the largest R^2 on the sketch;
                             without it: a least-squares fit of three fixed curve templates in
                             Python, with no neural network
 
@@ -350,12 +351,17 @@ def handle_verify_rewrite(body: Dict[str, Any]) -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
+MODEL_TASKS = ("DATA_REG", "SKETCH_2D")
+
+
 @dataclass(frozen=True)
 class NativeModel:
     ctsn: Path
     exe: Path
     size_bytes: int
     sha256: str
+    task: str = "DATA_REG"  # the only token under which every model was trained on functions
+    search: str = "structure"
     beam: int = 3
     max_new_tokens: int = 32
     threads: int = 1
@@ -399,13 +405,19 @@ def _fit_quality(node: expr_engine.Node, xs: Sequence[float], ys: Sequence[float
     vals = [expr_engine.evaluate(node, x) for x in xs]
     if any(v is None for v in vals):
         return None, None
-    sse = sum((v - y) ** 2 for v, y in zip(vals, ys))  # type: ignore[operator]
+    try:
+        sse = sum((v - y) ** 2 for v, y in zip(vals, ys))  # type: ignore[operator]
+    except OverflowError:
+        return None, None
+    if not math.isfinite(sse):  # finite values whose squares have no finite sum
+        return None, None
     mean = sum(ys) / len(ys)
     sst = sum((y - mean) ** 2 for y in ys)
     rmse = math.sqrt(sse / len(ys))
     if sst <= 1e-9 * len(ys) * max(1.0, mean * mean):  # constant sketch: R^2 is meaningless
         return rmse, 1.0 if rmse <= 1e-3 * max(1.0, abs(mean)) else 0.0
-    return rmse, 1.0 - sse / sst
+    r2 = 1.0 - sse / sst
+    return (rmse, r2) if math.isfinite(r2) else (None, None)
 
 
 def _num(v: float) -> expr_engine.Node:
@@ -500,7 +512,7 @@ def _native_infer(model: NativeModel, xs: Sequence[float], ys: Sequence[float], 
     if raster is not None:
         lines += ["raster 64", " ".join(map(str, raster))]
     cmd = [
-        str(model.exe), "--ctsn", str(model.ctsn), "--task", task, "--beam", str(model.beam),
+        str(model.exe), "--ctsn", str(model.ctsn), "--task", task, "--search", model.search, "--beam", str(model.beam),
         "--max-new-tokens", str(model.max_new_tokens), "--threads", str(model.threads),
     ] + (["--int8"] if model.int8 else [])
     try:
@@ -515,27 +527,38 @@ def _native_infer(model: NativeModel, xs: Sequence[float], ys: Sequence[float], 
     out = json.loads(proc.stdout)
     if out.get("schema") != INFER_SCHEMA:
         raise ApiError(HTTPStatus.BAD_GATEWAY, "implicate_infer returned an unknown format")
-    result: Dict[str, Any] = {
+    hypotheses = [_judge_hypothesis(h, xs, ys) for h in out["hypotheses"]]
+    nodes = [h.pop("_node", None) for h in hypotheses]
+    # Constants are not refitted. Without an R^2 the first hypothesis, the most probable one, stays.
+    best = max(range(len(hypotheses)), key=lambda i: -math.inf if hypotheses[i]["r2"] is None else hypotheses[i]["r2"])
+    return {
         "engine": "cpp-implicate-rt",
         "engine_label": f"CartesiaNet decoded by the C++ runtime ({model.ctsn.name})",
         "model": {"file": model.ctsn.name, "sha256": model.sha256, "size_bytes": model.size_bytes, "d_model": out["d_model"]},
         "task": task,
+        "search": out["search"],
         "beam_size": out["beam_size"],
-        "log_prob": out["log_prob"],
         "raster_used": out["raster_used"],
-        "decoded_tokens": out["tokens"],
+        "hypotheses": hypotheses,
+        "hypothesis": best,  # its position in the list; the fields below are those of this hypothesis
+        **{k: v for k, v in hypotheses[best].items() if k != "expression_infix"},
+        "_node": nodes[best],
     }
-    if out["valid_ast"]:
-        body_tokens = [t for t in out["tokens"] if not t.startswith("<")]
-        try:
-            node = expr_engine.parse_prefix(body_tokens)
-        except expr_engine.ExpressionError as exc:  # e.g. a sequence that uses y or diff_t
-            result["reason"] = f"the decoded sequence is not a function of x: {exc}"
-        else:
-            rmse, r2 = _fit_quality(node, xs, ys)
-            result.update({"rmse": rmse, "r2": r2, "_node": node})
-    else:
+
+
+def _judge_hypothesis(out: Dict[str, Any], xs: Sequence[float], ys: Sequence[float]) -> Dict[str, Any]:
+    """One decoded sequence with its fit to the sketch; ``reason`` says why it is not a function of x."""
+    result: Dict[str, Any] = {"decoded_tokens": out["tokens"], "log_prob": out["log_prob"], "r2": None, "rmse": None}
+    if not out["valid_ast"]:
         result["reason"] = "the decoded token sequence is not a complete expression"
+        return result
+    try:
+        node = expr_engine.parse_prefix([t for t in out["tokens"] if not t.startswith("<")])
+    except expr_engine.ExpressionError as exc:  # e.g. a sequence that uses y or diff_t
+        result["reason"] = f"the decoded sequence is not a function of x: {exc}"
+        return result
+    rmse, r2 = _fit_quality(node, xs, ys)
+    result.update({"expression_infix": expr_engine.to_infix(node), "rmse": rmse, "r2": r2, "_node": node})
     return result
 
 
@@ -545,9 +568,9 @@ def handle_infer_sketch(body: Dict[str, Any], model: Optional[NativeModel]) -> D
     xs, ys = _read_points(body)
     raster = _decode_raster(body)
     if model is not None:
-        task = body.get("model_task", "SKETCH_2D")
-        if task not in ("SKETCH_2D", "DATA_REG"):
-            raise ApiError(HTTPStatus.BAD_REQUEST, "model_task must be SKETCH_2D or DATA_REG")
+        task = body.get("model_task", model.task)
+        if task not in MODEL_TASKS:
+            raise ApiError(HTTPStatus.BAD_REQUEST, "model_task must be DATA_REG or SKETCH_2D")
         result = _native_infer(model, xs, ys, raster, task)
     else:
         result = _template_fit(xs, ys)
@@ -559,7 +582,7 @@ def handle_infer_sketch(body: Dict[str, Any], model: Optional[NativeModel]) -> D
     result["min_r2"] = FIT_MIN_R2
     if node is not None:
         prefix = expr_engine.to_prefix(node)
-        ids, valid = _tokenize(prefix, "<TASK:SKETCH_2D>")
+        ids, valid = _tokenize(prefix, f"<TASK:{result.get('task', 'SKETCH_2D')}>")
         entry = {
             "expression_infix": expr_engine.to_infix(node),
             "prefix_tokens": prefix,
@@ -904,6 +927,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--host", type=_loopback, default="127.0.0.1", help="loopback address (default 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--ctsn", type=Path, default=None, help="CartesiaNet weights; without it sketches get a template fit")
+    parser.add_argument("--model-task", choices=MODEL_TASKS, default=MODEL_TASKS[0],
+                        help="task token for --ctsn. DATA_REG (default) is in the training data of every model; SKETCH_2D only in "
+                             "that of v0 and v1, where it marks functions alone and DATA_REG also marks derivatives")
+    parser.add_argument("--search", choices=("structure", "token"), default="structure",
+                        help="beam search for --ctsn: over structures (default) or over all tokens, digits included")
     parser.add_argument("--beam", type=int, default=3, help="beam size for --ctsn")
     parser.add_argument("--max-new-tokens", type=int, default=32, help="decoder budget for --ctsn")
     parser.add_argument("--threads", type=int, default=1, help="native decoder threads for --ctsn")
@@ -915,7 +943,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     model = None
     if args.ctsn is not None:
-        model = load_native_model(args.ctsn, beam=args.beam, max_new_tokens=args.max_new_tokens, threads=args.threads, int8=args.int8)
+        model = load_native_model(args.ctsn, task=args.model_task, search=args.search, beam=args.beam, max_new_tokens=args.max_new_tokens,
+                                  threads=args.threads, int8=args.int8)
 
     if args.self_test or args.self_test_json:
         try:

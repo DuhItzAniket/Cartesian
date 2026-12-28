@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <span>
 #include <string>
@@ -195,6 +196,51 @@ struct BeamDecodeResult {
     uint32_t beam_size = 3;
 };
 
+/// One sequence found by `CartesiaNetRuntime::structure_beam`.
+struct StructureHypothesis {
+    std::vector<uint32_t> token_ids;
+    std::string formatted;
+    bool valid_ast = false;
+    double log_prob = 0.0; // sum over the structure tokens; the digits of numbers are not counted
+};
+
+/// Constants of the selection criterion, as `SelectionRule` in `research-ai/cartesian_ai/reranking.py`. The
+/// defaults are those of that file, chosen on the validation records of one small model.
+struct SelectionRule {
+    uint32_t beam_size = 5;
+    double kappa = 3.0;
+    double lam = 1.0;
+    double floor = 1e-9;
+
+    /// Throws `std::invalid_argument` unless beam_size >= 1, kappa >= 0, lam >= 0 and floor > 0, all finite.
+    /// (Python lets a NaN or infinite kappa or lam and an infinite floor through.)
+    void validate() const;
+};
+
+/// What `choose` has to know about a hypothesis besides its log-probability. The caller supplies it.
+struct HypothesisFit {
+    double misfit = std::numeric_limits<double>::infinity(); // non-finite: the law cannot be evaluated
+    uint32_t num_constants = 0;                              // constants in the canonical skeleton
+};
+
+/// The criterion J = n ln(max(misfit, floor)) + kappa ln(n) k - 2 lam log p that `choose` minimises, for n
+/// equations or points, k constants and structure log-probability log p. Infinity for a non-finite misfit.
+/// Throws `std::invalid_argument` for an invalid rule or n == 0.
+///
+/// The runtime does not compute the misfit and the number of constants. They need the weak form of a field, a
+/// regression and the canonical form of a law, which exist in Python only (`describe` in `reranking.py`).
+[[nodiscard]] double criterion(
+    double misfit, uint32_t num_constants, double log_prob, size_t n, const SelectionRule& rule = {});
+
+/// Index of the hypothesis with the smallest criterion among the first `rule.beam_size`; the earlier one on a
+/// tie. If no misfit is finite this is index 0, the most probable hypothesis. `fits[i]` belongs to
+/// `hypotheses[i]`. Throws `std::invalid_argument` if there is no hypothesis or the sizes differ.
+[[nodiscard]] size_t choose(
+    std::span<const StructureHypothesis> hypotheses,
+    std::span<const HypothesisFit> fits,
+    size_t n,
+    const SelectionRule& rule = {});
+
 /// How `load_ctsn` holds the FP32 weights.
 enum class LoadMode {
     /// Use the weights in place from a private read-only mapping (POSIX with GCC or Clang on a
@@ -215,8 +261,8 @@ enum class Fp32Weights {
 ///
 /// Implements the numeric point-set encoder, the visual patch encoder (`vis_stem`, `vis_pos`,
 /// `vis_encoder`) and the symbolic decoder of `research-ai/cartesian_ai/model_spec.py`, with an
-/// uncached reference decoder, a KV cache, per-row INT8 weights, and grammar-constrained greedy and
-/// beam search.
+/// uncached reference decoder, a KV cache, per-row INT8 weights, and grammar-constrained greedy decoding,
+/// beam search over tokens and beam search over structures.
 ///
 /// Raster input. A model whose file contains `vis_*` tensors was trained with a raster, and its output
 /// without one is not the output of that model. Every encoding and decoding entry point therefore
@@ -334,7 +380,8 @@ public:
         std::span<const float> raster = {}) const;
 
     /// Grammar-constrained beam search with per-beam KV caches. Candidates are ranked by
-    /// `log_prob / (length - 1)`, as in `grammar_constrained_beam_decode` of `train.py`.
+    /// `log_prob / (length - 1)`, as in `grammar_constrained_beam_decode` of `train.py`. The digits of numbers
+    /// are counted, which disfavours laws with one term (heat, wave); see `structure_beam`.
     [[nodiscard]] BeamDecodeResult beam_decode(
         const std::vector<float>& points,
         size_t num_points,
@@ -344,8 +391,32 @@ public:
         bool use_int8 = false,
         std::span<const float> raster = {}) const;
 
+    /// Beam search over structures, as `structure_beam` in `research-ai/cartesian_ai/reranking.py`: up to
+    /// `beam_size` hypotheses, best first. Branches on structure tokens only (operators, variables, integers,
+    /// signs of numbers, <EOS>), completes the digits of every number greedily without scoring them, and ranks by the
+    /// sum of the log-probabilities. Equal scores keep the order finished before unfinished, then the
+    /// order of the parents, then the smaller token ID. (Python leaves the last case to `torch.topk`.)
+    ///
+    /// Length. Python generates at most `max(4, max_seq_len - 3) + 1` tokens after `[BOS, TASK]`, <EOS>
+    /// included. The default of `max_new_tokens` is cut to `max_seq_len - 2`, which is the same number, and
+    /// the same mask at every step, for every model with `max_seq_len >= 7`. A smaller
+    /// `max_new_tokens = m >= 5` corresponds to `max_seq_len = m + 2` in Python. For `max_seq_len < 7`
+    /// Python exceeds the length of the model; the runtime does not.
+    ///
+    /// Throws `std::invalid_argument` for `beam_size == 0` and for the inputs that `beam_decode` refuses.
+    [[nodiscard]] std::vector<StructureHypothesis> structure_beam(
+        const std::vector<float>& points,
+        size_t num_points,
+        uint32_t task_token_id = GrammarTokenizer::kTaskDataReg,
+        uint32_t beam_size = SelectionRule{}.beam_size,
+        uint32_t max_new_tokens = std::numeric_limits<uint32_t>::max(),
+        bool use_int8 = false,
+        std::span<const float> raster = {}) const;
+
 private:
     struct WeightRef;
+    struct Beam;
+    enum class SearchKind { Tokens, Structures };
 
     [[nodiscard]] static CartesiaNetRuntime parse(
         std::span<const std::byte> bytes,
@@ -375,6 +446,10 @@ private:
     [[nodiscard]] std::vector<float> project_logits(const float* hidden, bool use_int8) const;
     [[nodiscard]] std::vector<float> decode_step(
         uint32_t token_id, size_t pos, DecoderKVCache& cache, bool compute_logits, bool use_int8) const;
+    /// The search behind `beam_decode` and `structure_beam`. Returns the final beams, best first.
+    [[nodiscard]] std::vector<Beam> search(
+        SearchKind kind, const std::vector<float>& points, size_t num_points, uint32_t task_token_id,
+        uint32_t beam_size, uint32_t max_new_tokens, bool use_int8, std::span<const float> raster) const;
 
     CtsnConfig cfg_{};
     uint32_t num_numeric_dims_ = 2;
