@@ -32,7 +32,7 @@ Numbers in this file come from the ledger [benchmarks/claims.json](benchmarks/cl
 | 5 | Equation discovery from curves | partly delivered | 10M-record corpus; symbolic integration; accuracy gates, met in part |
 | 6 | Discovery of physical laws | partly delivered, no gate of the plan met; of seven gates registered for the new run five met, G4 and G7 not met | exact recovery; laws of new structure; coupled systems; dimension checks |
 | 7 | Prover and native runtime | partly delivered; prover gates G4 to G6 failed | larger prover networks; INT8 accuracy; loading and decoding times |
-| 8 | Benchmarks and packaging | partly delivered | external baselines; a build without Python; macOS and Windows |
+| 8 | Benchmarks and packaging | partly delivered | PySR and public benchmarks; a build without Python; macOS and Windows |
 
 The tracker shows 17 of the 18 issues as closed. For issues 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 16, 17 and 18 at least one deliverable or gate below is not reached or still open. They were closed too early. Issue 10 was closed with one gate that is missed as written. Issue 15 is open. Seven of the eight milestones are closed too, although only phase 0 is complete.
 
