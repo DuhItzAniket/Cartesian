@@ -91,7 +91,7 @@ def split_types(rows: Sequence[Row], fn: Callable[[Sequence[Row]], Any]) -> Dict
 def mcnemar(b: int, c: int) -> float:
     """Exact two-sided p value: the smaller of b and c under a fair coin with b + c throws, doubled."""
     n = b + c
-    return min(1.0, 2.0 * sum(math.comb(n, i) for i in range(min(b, c) + 1)) / 2.0 ** n)
+    return min(1.0, 2 * sum(math.comb(n, i) for i in range(min(b, c) + 1)) / 2 ** n)  # integers: 2.0 ** 1024 overflows
 
 
 def recovered(r: Row) -> bool:

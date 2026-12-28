@@ -42,7 +42,7 @@ class Figures(unittest.TestCase):
             self.assertEqual((committed / name).read_bytes(), (self.dir / "a" / name).read_bytes(), name)
 
     def test_every_figure_has_a_caption_and_existing_sources(self):
-        self.assertEqual(len(self.captions), 9)
+        self.assertEqual(len(self.captions), 10)
         for name, info in self.captions.items():
             for key in ("title", "caption", "alt"):
                 self.assertTrue(info[key].strip(), (name, key))
@@ -172,6 +172,26 @@ class Figures(unittest.TestCase):
         self.assertIn("network 56.2 % and 10.0 %", caption)
         self.assertIn("Frequency and size at 256 steps: −2.0 points, 97.5 % interval −5.0 to +1.0", caption)
         self.assertIn("failed: G3b, G4, G5, G6.", caption)
+
+    def test_the_registered_run_is_shown_with_both_gates_and_the_post_hoc_list(self):
+        name = "fig10_identifiable_v3"
+        caption = self.captions[name]["caption"]
+        for part in ("gate G6, met: 2,297 against 2,166 of 2,440", "gate G7, not met: 427 against 626 of 800", "13 are recovered only by the network and 16 only by this list",
+                     "at 1 %: 194, 138, 194 and 209 of 212", "is exploratory", "The network itself recovers 3 of 800."):
+            self.assertIn(part, caption)
+        texts = ["".join(e.itertext()) for e in ET.parse(self.dir / "a" / f"{name}.svg").getroot().iter(SVG + "text")]
+        for label in ("closed list, registered", "list with frequencies (post hoc)", "all training terms, registered", "the same, trajectory fit (post hoc)", "laws recovered / %, axis from 20"):
+            self.assertIn(label, texts)
+        changed = self.dir / "results_v3"
+        shutil.copytree(RESULTS, changed)
+        path = changed / "implicate_v3_physics.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["verdict"]["gates"][5].update(met=False, count=2000)
+        data["results"]["test_unseen_constants"]["training_structures_ic"]["trajectories_by_noise"]["0.01"]["recovered"].update(count=111)
+        path.write_text(json.dumps(data), encoding="utf-8")
+        caption = draw(changed, self.dir / "h")[name]["caption"]
+        self.assertIn("gate G6, not met: 2,000 against 2,166", caption)
+        self.assertIn("at 1 %: 194, 111, 194 and 209 of 212", caption)
 
     def test_labels_of_close_curves_are_moved_apart(self):
         ys = gf.spread([10.0, 11.0, 30.0], 9.5)

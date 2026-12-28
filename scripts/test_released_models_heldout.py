@@ -67,6 +67,8 @@ class StatisticsTests(unittest.TestCase):
     def test_exact_mcnemar(self):
         for b, c, p in ((0, 0, 1.0), (1, 0, 1.0), (5, 0, 0.0625), (0, 6, 0.03125), (3, 3, 1.0), (1, 9, 22 / 1024)):
             self.assertAlmostEqual(rmh.mcnemar(b, c), p)
+        self.assertAlmostEqual(rmh.mcnemar(600, 600), 1.0)  # more than 1023 discordant pairs
+        self.assertLess(rmh.mcnemar(17, 1180), 1e-300)
 
     def test_dump_keeps_the_data(self):
         data = {"a": {"b": {"count": 1, "ci95": [0.1, 0.2]}, "c": []}, "d": [{"x": 1}, {"y": {"z": None}}], "e": {}, "f": "ü"}

@@ -1,6 +1,6 @@
 # Model cards
 
-One card per checkpoint. Methods and terms are explained in [METHODS.md, section 14](../docs/METHODS.md#14-neural-symbolic-regression). "Released" means that the weights are in the Drive vault. They are not in git. Numbers on released checkpoints come from two sources: the reports published with them, which are not held-out scores, and the evaluation of 27 December 2026 with `notebooks/09_rescore_released_checkpoints.ipynb` (`benchmarks/results/released_models_heldout.json`).
+One card per checkpoint. Methods and terms are explained in [METHODS.md, section 14](../docs/METHODS.md#14-neural-symbolic-regression). "Released" means that the weights are in the Drive vault. They are not in git. Numbers on the four checkpoints v0, v1, v2 and physics-45m come from two sources: the reports published with them, which are not held-out scores, and the evaluation of 27 December 2026 with `notebooks/09_rescore_released_checkpoints.ipynb` (`benchmarks/results/released_models_heldout.json`).
 
 ## Common to all checkpoints
 
@@ -113,9 +113,55 @@ Known defects and limits:
 - On withheld composite laws the closed list recovers <!--claim cpu_ref.composite.structures.closed_list.composite_laws-->1 of 80<!--/claim--> records: a quartic oscillator, which is the special case a = 0 of the training structure p² + a q³ + b q⁴. The fitted a is about −8·10⁻⁷ and is written as 0. No withheld structure occurs in the training records.
 - The C++ runtime agrees with PyTorch on the `cpu_small` weights: largest logit difference <!--claim cpu_ref.parity.fp32-->1.5e-5<!--/claim--> over 1,000 prompts in FP32. INT8 deviates by up to <!--claim cpu_ref.parity.int8-->0.50<!--/claim-->; <!--claim cpu_ref.parity.greedy.int8-->55 of 60<!--/claim--> greedy sequences stay equal.
 
-## Planned: `implicate_v3_physics_identifiable`
+## `implicate_v3_physics_identifiable` (registered run on corrected data)
 
-46,295,040 parameters. **No result yet.** Notebook 10 trains it, with gates registered before training; the owner started it on 27 December 2026. No claim about it can be made until its `verdict.json` exists.
+**What it is.** A classifier over known structures with regression of the constants. This wording was fixed in the registration for the case that gate G4 is missed, and G4 was missed.
+
+| | |
+|---|---|
+| Run in the vault | `runs/implicate_v3_main`; weights for the C++ runtime in `releases/implicate_v3_main/model.ctsn`. Private, not in git |
+| Notebook, configuration | 10, `implicate_v3_physics_identifiable.yaml`, commit `df25abb` |
+| Parameters | <!--claim v3.parameters-->46,295,040<!--/claim--> (width 512, 6 encoder and 6 decoder layers, three input columns) |
+| Training data | `physics_v1_200k`, `physics_v1_composite_80k`, `math_v1_200k`; <!--claim v3.split.records.train-->335,504<!--/claim--> records with <!--claim v3.split.train_targets-->283,104<!--/claim--> distinct targets after the split |
+| Training | 27 December 2026, NVIDIA L4, <!--claim v3.steps-->50,000<!--/claim--> steps of 128 records, `bf16`, seed 2026, one session of <!--claim v3.training.minutes-->141<!--/claim--> minutes |
+| Lowest validation loss | <!--claim v3.training.best_validation_loss-->0.442<!--/claim--> at the last step; training loss there <!--claim v3.training.last_training_loss-->0.413<!--/claim-->. Not comparable with other corpora |
+| Log | complete, <!--claim v3.training.evaluations-->100<!--/claim--> evaluations from step 500 on |
+| Decoding | five structures, chosen by an information criterion (`model_selected`); its constants were chosen on <!--claim v3.validation_records-->1,020<!--/claim--> validation records |
+| C++ runtime against PyTorch | largest logit difference <!--claim v3.parity.fp32.max_abs_dlogit-->1.8 × 10⁻⁴<!--/claim--> in FP32 (gate 1e-3 met), <!--claim v3.parity.int8.max_abs_dlogit-->2.7<!--/claim--> in INT8 (missed) |
+
+**Registered gates,** fixed before the training and judged once. Recovered means the right skeleton and R² >= 0.999 against the true law after refitting.
+
+| Gate | State | Measured |
+|---|---|---|
+| G1: at 1% noise at least 85% of the Hamiltonian laws recovered | met | <!--claim v3.gate.g1.count-->194/212<!--/claim--> |
+| G2: at 1% noise at least 80% of the PDEs recovered | met | <!--claim v3.gate.g2.count-->386/388<!--/claim--> |
+| G3: better than the nearest of 20,000 training records | met | <!--claim v3.gate.g3.count-->2,867<!--/claim--> against <!--claim v3.gate.g3.versus-->1,704/3,040<!--/claim--> |
+| G4: writes structures that did not occur in training (lower bound above 5%) | **not met** | <!--claim v3.gate.g4.count-->48/1,400<!--/claim--> |
+| G5: its terms, recombined, better than sparse regression over the library | met | <!--claim v3.gate.g5.count-->2,232<!--/claim--> against <!--claim v3.gate.g5.versus-->2,018/2,440<!--/claim--> |
+| G6: better than a closed list of the training structures | met | <!--claim v3.gate.g6.count-->2,297<!--/claim--> against <!--claim v3.gate.g6.versus-->2,166/2,440<!--/claim--> |
+| G7: its terms, recombined, better than all training terms on unseen structures | **not met** | <!--claim v3.gate.g7.count-->427<!--/claim--> against <!--claim v3.gate.g7.versus-->626/800<!--/claim--> |
+
+Known structures with new constants, recovered records:
+
+| Records (number) | `model_selected` | Closed list, registered | Closed list with training frequencies (exploratory) | True structure given |
+|---|---|---|---|---|
+| field equations (1,629) | <!--claim v3.known.model_selected.fields.recovered-->1,620<!--/claim--> | <!--claim v3.known.training_structures_ic.fields.recovered-->1,624<!--/claim--> | <!--claim v3.known.list_prior.fields.recovered-->1,624<!--/claim--> | <!--claim v3.known.true_structure_fit.fields.recovered-->1,626<!--/claim--> |
+| trajectories without noise (198) | <!--claim v3.known.model_selected.trajectories_noise_0.recovered-->196<!--/claim--> | <!--claim v3.known.training_structures_ic.trajectories_noise_0.recovered-->198<!--/claim--> | <!--claim v3.known.list_prior.trajectories_noise_0.recovered-->198<!--/claim--> | <!--claim v3.known.true_structure_fit.trajectories_noise_0.recovered-->198<!--/claim--> |
+| trajectories, 0.5% noise (191) | <!--claim v3.known.model_selected.trajectories_noise_0_005.recovered-->183<!--/claim--> | <!--claim v3.known.training_structures_ic.trajectories_noise_0_005.recovered-->129<!--/claim--> | <!--claim v3.known.list_prior.trajectories_noise_0_005.recovered-->182<!--/claim--> | <!--claim v3.known.true_structure_fit.trajectories_noise_0_005.recovered-->191<!--/claim--> |
+| trajectories, 1% noise (212) | <!--claim v3.known.model_selected.trajectories_noise_0_01.recovered-->194<!--/claim--> | <!--claim v3.known.training_structures_ic.trajectories_noise_0_01.recovered-->138<!--/claim--> | <!--claim v3.known.list_prior.trajectories_noise_0_01.recovered-->194<!--/claim--> | <!--claim v3.known.true_structure_fit.trajectories_noise_0_01.recovered-->209<!--/claim--> |
+| trajectories, 3% noise (210) | <!--claim v3.known.model_selected.trajectories_noise_0_03.recovered-->104<!--/claim--> | <!--claim v3.known.training_structures_ic.trajectories_noise_0_03.recovered-->77<!--/claim--> | <!--claim v3.known.list_prior.trajectories_noise_0_03.recovered-->102<!--/claim--> | <!--claim v3.known.true_structure_fit.trajectories_noise_0_03.recovered-->111<!--/claim--> |
+| together (2,440) | <!--claim v3.known.model_selected.physics.recovered-->2,297<!--/claim--> | <!--claim v3.known.training_structures_ic.physics.recovered-->2,166<!--/claim--> | <!--claim v3.known.list_prior.physics.recovered-->2,300<!--/claim--> | <!--claim v3.known.true_structure_fit.physics.recovered-->2,335<!--/claim--> |
+
+Known limits:
+
+- **It hardly writes new structures.** It names <!--claim v3.gate.g4.count-->48 of 1,400<!--/claim--> withheld structures, <!--claim v3.new_structure.model_selected.implicit_2d.skeleton-->45<!--/claim--> of them curves and <!--claim v3.new_structure.model_selected.physics.skeleton-->3<!--/claim--> physical laws. On withheld families it recovers <!--claim v3.new_family.model_selected.all.recovered-->1 of 800<!--/claim--> records.
+- **On unseen structures use regression, not this model.** Its terms, recombined, give <!--claim v3.gate.g7.count-->427 of 800<!--/claim-->. Regression over all training terms gives <!--claim v3.gate.g7.versus-->626<!--/claim-->. As registered, the results of `model_recombined` there are credited to the regression.
+- **Its lead over the closed list (G6) is one over a list that ignores frequencies.** It comes from noisy trajectories of the double well, Duffing and composite potentials. A list that uses the frequencies of structures and constants in training recovers <!--claim v3.known.list_prior.physics.recovered-->2,300<!--/claim--> against <!--claim v3.known.model_selected.physics.recovered-->2,297<!--/claim--> (<!--claim v3.known.model_selected.vs_list_prior.physics.recovered.only_other-->16<!--/claim--> and <!--claim v3.known.model_selected.vs_list_prior.physics.recovered.only_method-->13<!--/claim--> discordant records, p = <!--claim v3.known.model_selected.vs_list_prior.physics.recovered.p-->0.71<!--/claim-->). That list was written after the scores had been seen; it does not change the gate.
+- **Prior of the training data.** The comparison with the lists suggests that the model prefers structures that were frequent in training. On data with other frequencies such a preference would mislead it. Neither was tested.
+- **Its constants are not exact.** Before refitting, <!--claim v3.known.model_selected.noise_0_01.exact-->0 of 600<!--/claim--> physics records at 1% noise are exact, and <!--claim v3.known.model_selected.physics.exact-->2 of 2,440<!--/claim--> over all noise levels, records without noise included. The registered closed list with fitted constants is exact for <!--claim v3.known.training_structures_ic.physics.exact-->253<!--/claim-->. The gate of the roadmap asks for exact laws and is not met.
+- **Interpolation.** No scored target occurs in training, but for heat, wave, pendulum and harmonic oscillator nearly every test record has a training neighbour whose constants agree to three digits.
+- **One training run.** The spread between seeds is unknown. The best validation loss is that of the last step, so the training may have been too short.
+- `model_selected` and `model_recombined` exist in Python only. The C++ runtime and `train.py` use the token beam.
 
 ## Inductive prover: `InductionNet`
 

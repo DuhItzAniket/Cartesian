@@ -1,7 +1,7 @@
 # Implicate-v3 Physics: 46.29M parameters, 3-column points (x, t, u) / (t, q, p), hash split.
 # Data: physics_data.py (named systems, seed 202641, and composite laws, seed 202643) plus disambiguated math from
 # data_factory.py (seed 202642); notebook 10 generates all three.
-# Not trained yet: no published weights or results use this file.
+# Trained once, with gates registered before the training, on 27 December 2026: benchmarks/results/implicate_v3_physics.json.
 experiment_name: implicate_v3_physics_identifiable
 seed: 2026
 
