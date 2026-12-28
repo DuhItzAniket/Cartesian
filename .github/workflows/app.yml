@@ -238,7 +238,10 @@ jobs:
 
   macos:
     name: macOS (universal, ad hoc signature)
-    runs-on: macos-26
+    # macos-26 got no machine in two runs on 28 December 2026. This image also has Xcode 26, but not as the default.
+    runs-on: macos-15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
     timeout-minutes: 60
     steps:
       - *checkout
@@ -462,7 +465,10 @@ jobs:
 
   ios:
     name: iOS (simulator, unsigned device archive)
-    runs-on: macos-26
+    # macos-26 got no machine in two runs on 28 December 2026. This image also has Xcode 26, but not as the default.
+    runs-on: macos-15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
     timeout-minutes: 75
     steps:
       - *checkout
