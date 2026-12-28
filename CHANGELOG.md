@@ -92,6 +92,7 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
   - A figure and its files are saved with one dialog and one name on computers. The commands of the application are now `save_files`, `save_project`, `accept_file` and `forget_files`; `save_file` and `new_file` are gone.
   - Numbers of the axes stand at their ticks or are left out, on the screen and in figures; the status line leaves out its least important parts; the export window has one scrollbar; no tooltip covers an open menu.
   - Moving a slider: pictures that take long are made in parts, so that they do not hold up the screen.
+- After a review of these corrections (28 December 2026, [log entry 047](docs/RESEARCH_LOG.md)): every axis keeps a scale, if necessary inside the plot, or the page names the view; nothing is said about a picture before it is on the screen; projects named like a command no longer make the menu unusable; the key Return no longer replaces files; Undo is kept also while the examples lie over a project; the page has room for a larger standard font of the browser; under Linux without a portal for settings "As the system" is dark again if the system is.
 
 **Checks and publication**
 - `benchmarks/claims.json` with one entry per published quantity, `scripts/check_claims.py`, `scripts/provenance.py`, `scripts/check_export.py`, `scripts/physics45m_baselines.py`.
