@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Temporary icon: two axes and the marked cells of a circle, as the plotter draws them. -->
+  <rect width="64" height="64" rx="12" fill="#f7f7f4"/>
+  <path d="M32 8v48M8 32h48" stroke="#1d2327" stroke-width="3" stroke-linecap="square"/>
+  <path fill="#0b5a8f" d="M24 12h16v4h4v4h4v4h4v16h-4v4h-4v4h-4v4H24v-4h-4v-4h-4v-4h-4V24h4v-4h4v-4h4zM26 18v4h-4v4h-4v12h4v4h4v4h12v-4h4v-4h4V26h-4v-4h-4v-4z" fill-rule="evenodd"/>
+</svg>
