@@ -31,7 +31,7 @@ colour = 1
 line = 3
 shown = yes
 method = interval
-depth = 11
+depth = auto
 
 [equation 2]
 formula = (x^2 + y^2 - 9)^2 = 0
@@ -39,7 +39,7 @@ colour = 2
 line = auto
 shown = yes
 method = interval
-depth = 11
+depth = auto
 
 [parameter a]
 value = -4
@@ -62,12 +62,13 @@ range = -10 to 10
 | | `line` | width in pixels: 1, 2, 3, 4 or 6; `auto` for the width of the settings | `auto` |
 | | `shown` | `yes`, `no` | `yes` |
 | | `method` | `interval`, `affine` | `interval` |
-| | `depth` | 4 to 11, halvings of the view per axis | 11 |
+| | `depth` | 4 to 12, halvings of the view per axis; `auto` for cells about as wide as a pixel of the screen | `auto` |
 | `[parameter NAME]` | `value` | a number | 1 |
 | | `range` | `LOW to HIGH`, the ends of the slider | -10 to 10 |
 
 - Equations are numbered by their order in the file.
-- A view with other proportions than the window is shown completely, with more on two sides. The ranges in the file are what the plot showed when it was saved, so a file that is opened on the same screen gives the same cells.
+- The two ends of a range must have a distance that double precision can hold; -1e308 to 1e308 is refused.
+- A view with other proportions than the window is shown completely, with more on two sides. The ranges in the file are what the plot showed when it was saved, so a file that is opened on the same screen gives the same cells. For the same cells on every screen, write a number for `depth`.
 - The results are not saved. They are computed again from the file, with method, depth and version as stated.
 - A formula that cannot be read is kept and shown with its error.
 
@@ -93,7 +94,7 @@ curve1 = #7fb2ff
 
 ## 4. Foreign and damaged files
 
-- A file with another first line, a file of a later version, a project without any equation and a palette without any colour are refused with a reason.
+- A file with another first line, a file of version 0 or of a later version, a project without any equation and a palette without any colour are refused with a reason.
 - Anything else that makes no sense is skipped. The application names the lines and opens the rest.
 - Unknown keys and parts are skipped as well and are lost when the file is saved again.
 - Files of more than one million characters are refused.

@@ -201,3 +201,7 @@ Read on 28 December 2026:
 **Not confirmed:** anything on a phone, Windows, macOS or a real graphics card; the SignPath conditions; the licence of the mathematics library; the formula search outside Python.
 
 **Guesses:** all sizes, the phone limits, the two-minute test, and writing the formula search in Rust instead of C++.
+
+## Addition of 28 December 2026: motion
+
+The Simulate view shows motion, not only curves: objects are launched by dragging an arrow (place, speed, direction), move live with trail and arrows for velocity and force, and equations can be changed while they run. Many particles at once, vector fields as arrows and as flowing particles, a camera that follows, export as video. A trial with the real solver as WebAssembly exists outside the repository.

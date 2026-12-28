@@ -444,7 +444,7 @@ Marked numbers in the new entries come from the ledger `benchmarks/claims.json`.
 ### Entry 044: Trial of the application
 - **Date:** 2026-12-28
 - **Question:** Can the plotter run unchanged in one application for five systems and the web, and do native code and WebAssembly give the same plots?
-- **Status:** Partly answered. Only Linux on x86-64 and Chromium were tested. The other systems wait for the first run of `.github/workflows/app.yml` and for a test on real devices.
+- **Status:** Answered for Linux, Windows and Android on one device each (see the test on real devices below). macOS and iOS were not tested on a device.
 - **Method:** `app/` with Tauri 2.13.1 and Svelte 5 ([ADR-009](ADRS/ADR-009-application-shell-and-third-party-code.md)). 32 stored plots, 16 with operations that IEEE 754 fixes and 16 with library functions, with a fingerprint over bounds, depth and label of every cell. Rust 1.100.1. The machine was shared with other work, so the times are only a guide.
 - **Result:**
   - Native code and WebAssembly give the same packed answers byte for byte for all 32 plots, in Node.js, in Chromium and in the Linux application.
@@ -456,7 +456,13 @@ Marked numbers in the new entries come from the ledger `benchmarks/claims.json`.
 - **Fault found by the tests:** The numbers on the axes were first drawn over the curve and covered marked cells. The marked cells are now drawn last.
 - **Faults found by a review and corrected:** In the application a lock was held during the whole plot, so the window froze when the input changed while a slow plot ran. The curve and the word "Enclosed" of the former equation stayed beside a new one until its plot was finished. Errors named internal tokens and sometimes the wrong place. For each there is now a test.
 - **Slowest plot:** The limits admit slow equations. One of 886 characters, a sum of 99 general powers, took about 20 seconds at depth 10 in WebAssembly.
-- **Decision:** The gate of phase 1 is open until the application was tried on a laptop and a phone.
+- **Test on real devices**, 28 December 2026, workflow run 52288059090, version 0.8.0-trial.1, reported from the laptop of the maintainer:
+  - Laptop Lenovo 83DG, i7-14650HX, Windows 11 26H2, WebView2 159: 32 of 32 plots equal; `sin(x*y) = 0` at depth 8: 3.6 ms (median of 15).
+  - Phone Motorola moto g35 5G, Android 15, WebView 159.0.8154.107: 32 of 32 plots equal; the same plot 11.0 ms. Start in 0.3 s. Zoom by button, moving, typing and turning the phone worked.
+  - While dragging without a pause on the phone, 57 of 393 pictures (14.5 %) were late.
+  - Not tested: pinching, and the warning of Windows after a download with a browser.
+  - Seen on both devices: numbers of the axes are hard to read where the curve crosses them. On the laptop at 150 %: the last buttons touched the border of the window, the steps of depth 8 looked coarse, and the window had the wrong title.
+- **Decision:** The gate of phase 1 (installation on both devices, typing, less than about 100 ms on the phone) is met.
 
 ### Entry 045: Graph view of the application
 - **Date:** 2026-12-28
@@ -472,6 +478,22 @@ Marked numbers in the new entries come from the ledger `benchmarks/claims.json`.
 - **Times:** On a shared machine with four cores, view 10 by 9.75, depth 11: the elliptic curve about 10 ms, `sin(x^2+y^2) = cos(xy)` 91 ms, the dense example 0.2 s, all natively or as WebAssembly in one run each. While the plot is dragged at 1440 × 900 with two pixels per unit, a picture takes about 16 ms in the median. The slowest equation of entry 044 takes 13 s at depth 10 and 53 s at depth 11.
 - **Stack:** The deepest admitted equations need less than 512 kB in an optimised build. Without optimisation some need up to 2 MB; the test uses 4 MB there.
 - **Faults found by the tests and by looking at pictures:** a menu under the plot on tablets, a page wider than the screen at 200 % text, formulas cut off without a sign of it, a loop between the drawing and the place of a box, a box that lost its field when it was opened by a click. All are corrected.
+
+### Entry 046: Corrections of the Graph view after two reviews
+- **Date:** 2026-12-28
+- **Question:** Two reviews used the finished Graph view as a stranger would. Where did it say or draw something false, lose work, or fail a beginner?
+- **Status:** Corrected and tested on Linux, x86-64, in Chromium 159 and as a deb package. The Graph view has still not been on a phone, and the gate of phase 3 is open.
+- **False statements found:**
+  - While the view moved, the page said "no point of equation 1" for a view that contained a circle, for as long as the pointer moved. The delay for the honest text was counted from the last movement, not from the last valid answer, and plots longer than a second were given up at every movement. Now nothing is stated while something moves.
+  - The box of the trace kept the number of a cell when the result changed, and called a cell at radius 2.4 an undecided cell of a circle of radius 3. It now keeps a point and looks for the cell in the result that is shown.
+  - With a slider, the curve of a former value stood in full colour. Now it is dotted when it is older than a tenth of a second.
+- **Loss of work found:** The Linux application overwrote a project file that it had just refused to open, because the path was taken over before the page had read the text.
+- **Functions with a limited domain:** `y = ln x` left 49.94 % of the first view undecided and `y = sqrt(x)` 33 %, drawn as solid colour. The intervals were right, since they speak only about points at which the function is defined, but the plotter had no way to say that there are none. The evaluators now return whether a function is defined everywhere, nowhere or possibly somewhere on a box (`abscissa::Domain`), and the plotters exclude tiles on which it is defined nowhere. Check: 4,000 random expressions with 24,000 points against multiple-precision arithmetic. Of 5,278 points at which the function is undefined, 4,386 lay in boxes that were recognised as such, and no point with a value did.
+  - One of the 32 stored plots changed, `x*ln(x) = y`: 696 marked cells instead of 11,448. Two plots with a limited domain were added. The counts of `bench_implicit1k` are the same as before.
+  - Poles such as those of `y = 1/x` stay undecided. The plotter now says in which cells the function is not certainly defined; they are drawn as thin lines and counted.
+- **Slow plots:** The plotters can be given up at every tile. Six abandoned plots of 50 s each no longer delay a following one; before, a circle had to wait 58 s in the application. Slow equations show a picture of depth 8 first.
+- **Moving the picture:** The finished picture is moved and the new one is made less often. In Chromium at 390 by 844 with the processor slowed down four times, on a shared machine, 3 to 17 of about 300 pictures came later than 25 ms with two curves, against 78 and 87 before. This is no measurement on a phone.
+- **What the former tests had missed:** They filled fields without a tap or a click, looked at the page only at rest, and compared pixels only for curves of equal depth. In the figure as SVG a finer curve covered half of the cells of a coarser one.
 
 ---
 

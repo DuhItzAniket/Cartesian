@@ -77,7 +77,8 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 - `docs/APPLICATION_PLAN.md`: plan for the application.
 - Graph view in place of the first plain page (28 December 2026): equations in free notation with "Read as", warnings, the place of errors and proposals; sliders; up to six equations; tiles of one equation with signs and bounds; tracing; arrangements for computer, tablet and phone; undo for everything; light, dark, high contrast, colour-blind safe and greyscale palettes and own colours; a first page that compares the plot of a circle with a sign test. Description: [app/README.md](app/README.md).
 - Projects and palettes as text files, version 1 of both formats ([docs/PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md)); figures as SVG and PNG in millimetres, undecided cells as CSV, equations as LaTeX.
-- The application calls `abscissa::notation`, `certified_plot_2d_affine` and, for the bounds of a tile, the evaluators of the tape. The largest depth is 11 instead of 10. Up to three plots run at the same time.
+- The application calls `abscissa::notation`, `visit_plot_2d` and, for the bounds of a tile, the evaluators of the tape. The largest depth is 12 instead of 10; by itself the application goes as deep as the screen has pixels, after a quick coarse picture if the plot is slow. Up to three plots run at the same time, and all of them can be stopped.
+- After two reviews (28 December 2026, [log entry 046](docs/RESEARCH_LOG.md)): no statement about the view while it moves; a trace that always belongs to the shown result; hatched tiles where a formula has no value and thin lines at poles; a refused file is never overwritten; files are replaced as a whole; dialogs belong to the window; numbers of the axes never lie under a curve; the first tap selects the text of the first field; notes about the meaning of a formula stay; a table of cells of at most a million lines.
 
 **Checks and publication**
 - `benchmarks/claims.json` with one entry per published quantity, `scripts/check_claims.py`, `scripts/provenance.py`, `scripts/check_export.py`, `scripts/physics45m_baselines.py`.
@@ -93,7 +94,7 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 
 ### Changed
 
-- Logo of the application: the letter C from two circles in the golden ratio with a point beside it, on the tiles of the plotter (`app/icon/`). `npm run icons` makes the files for all systems.
+- Logo of the application: the letter C from two circles in the golden ratio on ink black, with the lines of the tiles around it (`app/icon/`). `npm run logo` draws all files again from one source.
 - README rewritten: architecture diagram (`docs/assets/architecture.svg`), badges for the languages and the state of the project, shorter tables of results and limits, and the next steps of the roadmap. No result changed.
 - Intervals round outward in every operation. A tile is labelled free of zeros under the stated assumptions of IEEE 754 rounding and library functions within 2 units in the last place.
 - `min` and `max` return NaN if either operand is NaN, in Rust and C++; a derivative of zero stays zero through an infinite partial derivative.
