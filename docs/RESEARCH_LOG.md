@@ -406,6 +406,16 @@ Marked numbers in the new entries come from the ledger `benchmarks/claims.json`.
   2. How large is the spread between trainings of this size?
   3. Does the network gain if its own candidates are compared by a fit of the trajectory? This needs the weights.
 
+### Entry 042: The structure beam in the C++ runtime
+- **Date:** 2026-12-28
+- **Question:** Entry 028 repaired the search in Python only. Does a port to the C++ runtime give the same hypotheses, and should the Studio use it?
+- **Method:** `structure_beam` in `engines/implicate-rt` shares its code with `beam_decode`; they differ in the treatment of digits and in the ranking. The lists of hypotheses, their order and their scores are compared with `reranking.structure_beam` on heat, wave, trajectory and symbolic records, for several beam sizes, with a model trained in the test and by hand with the small CPU model. `criterion` and `choose` are compared on random values.
+- **Ties:** A first test model with round logits gave different lists. Two sequences without common structure had the same sum of logits, and the rounding of single-precision probabilities decided between them. The scores agreed; the order was arbitrary in both programs. The test now computes the smallest margin that decided a list and calls a list undecided if this margin is within the tolerance of the scores. All other lists have to be identical. The runtime adds single-precision log-probabilities, as Python does, so that permutations of the same tokens tie exactly in both programs.
+- **Result:** All lists were identical, also the few undecided ones. The right structure is first as often as in Python, and `beam_decode` returns the same sequences as before. The counts are not in the ledger and are therefore not given here.
+- **Studio:** The default was chosen on validation records and newly generated records of functions and implicit curves, with the small CPU model. After refitting, the first hypothesis of the structure beam is right more often than that of the token beam for both kinds of record. Without refitting, which is how the Studio judges a function (R² of at least 0.98), the first hypotheses do equally well, and the best-fitting one of the list does better. The Studio therefore searches over structures and answers with the hypothesis that fits the sketch best.
+- **Limits:** One small model on records of its own generators. Hand-drawn sketches and the released models were not tested. The task token `<TASK:SKETCH_2D>`, which the Studio sends by default, does not occur in the training data of this model; the comparison used `<TASK:DATA_REG>`.
+- **Decision:** `train.py` keeps the token beam. It is the method behind the published row `model` and a progress metric; training and selection do not depend on it. The misfit stays in Python, so the runtime alone cannot select a law for a physics record.
+
 ---
 
 ## 2. Lean theorems in v0.7.0

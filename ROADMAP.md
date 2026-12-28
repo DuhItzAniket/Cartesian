@@ -249,7 +249,7 @@ The accuracy gates of issue 15 were never tested with a model and are not met: 9
 | Memory-mapped `.safetensors` loader | partly delivered | `.ctsn` files are memory-mapped; there is no `.safetensors` reader |
 | fp16 | not delivered | |
 | Direct hand-over to Abscissa, Ordinate and Axioma | not delivered | |
-| Beam search over structures in the runtime (not part of the original plan) | not delivered | the correction that repairs heat and wave laws exists in Python only |
+| Beam search over structures in the runtime (not part of the original plan) | delivered | `structure_beam`, `criterion` and `choose` in `engines/implicate-rt`, compared with Python in `test_native_parity.py` on small models. The misfit is computed in Python only |
 
 | Gate | State | Evidence |
 |---|---|---|
@@ -289,7 +289,7 @@ The notebooks clone `main`, so they use what has been merged there. The scoring 
 1. **Decide what the network adds, in a new registered run.** The test records of notebook 10 have been seen and cannot confirm anything more. A new registration needs new test records from other seeds, at least two trainings, and as the primary comparison a list that knows the training frequencies (`list_prior`), not the list of G6. Useful questions are laws with constants far from every training record and longer lists of structures. The present result gives no reason to expect a lead over such a list. A training takes about <!--claim v3.training.minutes-->141<!--/claim--> minutes on an L4, with data, selection and scoring about five hours. Before that, copy the new weights and reports to a second place.
 2. **Train the larger provers** with notebook 08. The linear model has to stay in the comparison: the CPU experiment gives no reason to expect that the network beats it on theorems of the generator.
 3. **Test the prover on external problems in a new registered experiment.** The question, whether the network does better than the linear model on problems that do not come from the generator, was raised by a secondary tier. The 70 ported problems have now been searched, so a confirmation needs further problems, a single primary comparison, and a number of problems that can show a difference of the expected size.
-4. **Port the structure-level beam** and the selection rule to `train.py` and the C++ runtime, so that native decoding stops adding spurious terms.
+4. **Compare the structure beam of the C++ runtime** with Python on the released weights, and publish the counts. The port was done on 28 December 2026 and compared on small models.
 5. **Compare with external methods** on the same records, for example PySR, an implementation of SINDy and a public symbolic-regression benchmark. A journal paper on Implicate needs this; at present all baselines are the project's own.
 6. **Prepare the paper.** Check every reference against its original, build the PDF, and state the limits of each claim.
 7. **Engineering that no claim depends on:** trigonometric rules in Lean and Rust together, an Ordinate endpoint for the Studio, a `.safetensors` reader, a GPU renderer, builds for macOS and Windows.

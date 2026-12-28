@@ -599,7 +599,7 @@ At 1 % noise `model_selected` recovers <!--claim cpu_ref.small.constants.selecte
 
 **Larger model.** With 46 million parameters and a registered test, the network leads this kind of list on noisy trajectories and not on field equations. In a post hoc comparison no lead was found over a list that knows how often the structures occur in training; see the [registered run](#registered-run-on-identifiable-data).
 
-**Caveat.** The closed-list baseline was added after the test results of the network were known; its constant was tuned on validation records. The new decoder exists in Python only. The C++ runtime and `train.py` still use the old beam search.
+**Caveat.** The closed-list baseline was added after the test results of the network were known; its constant was tuned on validation records. The results of this section were computed in Python. The C++ runtime has the same search since 28 December 2026, but no code for the misfit; `train.py` keeps the old beam search, to which the column of the first hypothesis refers.
 
 ### Unseen structures
 

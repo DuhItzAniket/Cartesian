@@ -171,10 +171,11 @@ There is no safetensors reader and no half-precision mode.
 | `GET /api/health` | none | Python: which programs exist, whether `cartesian-cli eval` passes three probes |
 | `POST /api/verify-rewrite` | `certificate` | Lean program `axioma-check` |
 | `POST /api/eval-expr` | `expression` or `prefix_tokens`, optional `x` and `interval` | `cartesian-cli eval` (Rust) if present and the probes pass, otherwise the interval code in `studio/expr_engine.py` |
-| `POST /api/infer-sketch` | `points`, optional `raster_u8_b64` | With `--ctsn MODEL`: the C++ program `implicate_infer`. Without a model: a least-squares fit of three fixed templates in Python, no neural network |
+| `POST /api/infer-sketch` | `points`, optional `raster_u8_b64` | With `--ctsn MODEL`: the C++ program `implicate_infer`; option `--search structure` (default) or `token`. Without a model: a least-squares fit of three fixed templates in Python, no neural network |
 
 - Each answer of a POST endpoint names its engine in the field `engine`.
 - `infer-sketch` returns `fit` only if R² on the sketch is at least 0.98, otherwise `no_fit`.
+- With a model, `infer-sketch` returns all sequences of the search in `hypotheses`, each with log-probability, R² and RMSE on the sketch. The answer is the one with the largest R², the more probable one on a tie, and `hypothesis` is its position. Constants are not refitted. The token beam returns one sequence. The output of `implicate_infer` is described at the top of `studio/native/implicate_infer.cpp`.
 - Decoding of sketches was tested with untrained weights only.
 - The server binds to a loopback address, checks `Host`, `Origin` and `Sec-Fetch-Site`, accepts JSON bodies up to 1 MiB, runs at most four jobs at a time and limits their duration. It has no authentication and is not meant for a network. See [SECURITY.md](../SECURITY.md).
 
