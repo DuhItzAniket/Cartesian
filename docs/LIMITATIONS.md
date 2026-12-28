@@ -101,7 +101,7 @@ This document lists what Project Cartesian does not show, the assumptions behind
   - At most 100 records per type, no noise, and p values without correction for their number. The closed list for functions, curves and derivatives was added after the scores of the network were known; its variant with rounded constants also after its own first scores.
   - The structure must equal that of the target. A sine and a shifted cosine are one function but two structures, which moves the scores for derivatives by several records, in v1 and physics-45m by more than 10.
 - **Domains.** The physical laws have one space dimension and time, or one degree of freedom. Laws with terms outside the generators were not tested.
-- **Decoding.** The structure-level decoder that repairs the heat and wave equations exists in Python only, not in the C++ runtime.
+- **Decoding.** The search over structures that repairs the heat and wave equations exists in Python and in the C++ runtime. The second half of the repair, the choice by misfit and number of constants, needs Python: the runtime has the criterion, but no code that computes the misfit.
 - **No confidence.** The models always return a well-formed expression and give no calibrated measure of trust.
 
 ## Inductive prover
@@ -123,12 +123,13 @@ This document lists what Project Cartesian does not show, the assumptions behind
 
 - Agreement with PyTorch in FP32 was measured on small models and on the four released ones, with 1,000 inputs from the generators each. The largest difference on released weights is <!--claim released.v1.parity.fp32-->3.4 × 10⁻⁴<!--/claim-->. On the weights of the registered run it is <!--claim v3.parity.fp32.max_abs_dlogit-->1.8 × 10⁻⁴<!--/claim-->.
 - INT8 misses the gate of 10⁻³ by a factor of several hundred on the small model and of up to a few thousand on the released ones (<!--claim released.v0.parity.int8-->0.76<!--/claim-->, <!--claim released.v1.parity.int8-->1.17<!--/claim-->, <!--claim released.v2.parity.int8-->2.41<!--/claim--> and <!--claim released.physics-45m.parity.int8-->1.11<!--/claim-->), and it changes some decoded sequences. On the weights of the registered run the largest difference is <!--claim v3.parity.int8.max_abs_dlogit-->2.7<!--/claim-->. Its results are not identical between compilers.
+- The structure beam was compared with Python on small models only, not on the released weights. In INT8 its list can differ from that of FP32. Where two candidates have nearly the same score, rounding decides, and C++ and Python may differ.
 - There is no `.safetensors` reader, no 16-bit mode, and no direct coupling to the other engines in one process.
 
 ## Studio and bundle
 
 - The six laboratories of the browser page are JavaScript previews. They do not run the Rust plotter or the C++ solvers. The first laboratory rounds outward, assuming an error of at most 4 units in the last place for `Math.sin`.
-- Decoding of drawn sketches was tested only with untrained weights. The page samples a sketch by arc length, while the training data sample x uniformly; a trained model may lose accuracy for this reason.
+- Decoding of drawn sketches was tested only with untrained weights. The default search of the Studio, over structures, was chosen on generated functions and curves with one small CPU model, not on drawn sketches and not on the released models. The page samples a sketch by arc length, while the training data sample x uniformly; a trained model may lose accuracy for this reason.
 - The bundle exists for Linux x86-64, needs Python 3.10 or later, and has no graphical program of its own.
 
 ## Unmet goals

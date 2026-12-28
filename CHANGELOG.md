@@ -48,6 +48,7 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 - `splits.py` and `canonical.py`: split by a hash of the canonical target with three test tiers (new constants, withheld structures, withheld families). The trainer refuses withheld records.
 - `evaluate.py`: scores with 95% intervals beside baselines; re-scoring of the released checkpoints on their original validation records.
 - `reranking.py`: beam search over structures instead of digits, and a selection rule with a penalty per term that is tuned on validation records.
+- The same search and rule in the C++ runtime: `structure_beam` returns up to B hypotheses, in FP32 and INT8, and `criterion` and `choose` select among them with misfits that the caller supplies. `test_native_parity.py` compares lists, scores and choices with Python. `beam_decode` keeps its results.
 - Baselines without a network, among them every structure and every combination of terms that occurs in the training set.
 - `structure_search.py`: search for a formula without a network and without its known structure.
 - `metrics.jsonl` in the folder of every training run: `train.py` appends each evaluation, and a return to an older checkpoint leaves no contradictory steps (`metrics_log.py`).
@@ -92,6 +93,8 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 - `scripts/reproduce_paper.sh` compares regenerated values with the published ones and fails if they differ. `--update` publishes, and is refused on a busy machine or a modified tree. It checks the texts against the ledger after the replacement.
 - `scripts/verify_all.sh` and CI compare the marked numbers of all maintained texts with the ledger and fail on withdrawn statements.
 - The Studio server binds to the local interface, checks origin and request size, limits computing time, and names the engine behind every result.
+- With a model, the Studio searches over structures (`--search structure`; `--search token` gives the old search), returns all hypotheses, and answers with the one that fits the sketch best. `log_prob` then counts the structure tokens only.
+- The Studio asks a model for a function with the task token `DATA_REG`. It used `SKETCH_2D`, which only v0 and v1 have seen in training; `--model-task SKETCH_2D` sets it for them.
 - `cartesian_bench` and the C++ benchmark programs write a file only if a path is given. The C++ programs used to overwrite files in `benchmarks/results`. A wrong option or an output that cannot be opened gives status 2 before anything is measured.
 - The parser refuses a decimal literal that rounds to a different short decimal, such as `1.00000000000000000001`. Its enclosure did not contain the written number.
 - README, paper, bibliography, architecture document and decision records are rewritten or annotated to describe what the code does. The paper has a new title. `paper/build_pdf.sh` fails on undefined references and names the bundle `cartesian_arxiv_src.tar.gz`.

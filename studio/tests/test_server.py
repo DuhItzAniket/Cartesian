@@ -4,6 +4,7 @@ Set CARTESIAN_REQUIRE_NATIVE=1 (as CI does) to make missing native binaries a fa
 """
 
 import base64
+import dataclasses
 import contextlib
 import http.client
 import json
@@ -342,8 +343,71 @@ class NativeInference(ServerCase):
         self.assertEqual(out["engine"], "cpp-implicate-rt")
         self.assertEqual(out["model"]["file"], "untrained.ctsn")
         self.assertEqual(out["model"]["sha256"], self.model.sha256)
-        self.assertEqual(out["decoded_tokens"][:2], ["<BOS>", "<TASK:SKETCH_2D>"])
+        self.assertEqual((out["task"], out["decoded_tokens"][:2]), ("DATA_REG", ["<BOS>", "<TASK:DATA_REG>"]))
+        status, sketch = self.post("/api/infer-sketch", {**body, "model_task": "SKETCH_2D"})
+        self.assertEqual((status, sketch["task"], sketch["decoded_tokens"][1]), (200, "SKETCH_2D", "<TASK:SKETCH_2D>"))
+        self.assertEqual(self.post("/api/infer-sketch", {**body, "model_task": "IMPLICIT_2D"})[0], 400)
+        self.assertEqual((out["search"], out["beam_size"], len(out["hypotheses"])), ("structure", 3, 3))
+        self.assertEqual(out["decoded_tokens"], out["hypotheses"][out["hypothesis"]]["decoded_tokens"])
         self.assertEqual(self.request("GET", "/api/health")[1]["engines"]["infer_sketch"], "cpp-implicate-rt")
+
+    def test_both_searches_of_the_decoder(self):
+        def run(*options):
+            cmd = [str(self.model.exe), "--ctsn", str(self.model.ctsn), "--max-new-tokens", "12", *options]
+            text = "points 3\n0 1\n1 2\n2 5\nraster 64\n" + "0 " * 4096
+            return subprocess.run(cmd, input=text, capture_output=True, text=True)
+
+        for options, search, count in (((), "structure", 3), (("--search", "structure", "--beam", "5"), "structure", 5),
+                                       (("--search", "token", "--beam", "5"), "token", 1), (("--int8",), "structure", 3)):
+            proc = run(*options)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            out = json.loads(proc.stdout)
+            self.assertEqual((out["schema"], out["search"]), (studio.INFER_SCHEMA, search))
+            hyps = out["hypotheses"]
+            self.assertEqual(len(hyps), count)
+            for key in ("valid_ast", "log_prob", "token_ids", "tokens"):
+                self.assertEqual(out[key], hyps[0][key])
+            self.assertTrue(all(h["valid_ast"] and len(h["tokens"]) == len(h["token_ids"]) <= 14 for h in hyps))
+            self.assertEqual([h["log_prob"] for h in hyps], sorted((h["log_prob"] for h in hyps), reverse=True))
+            self.assertEqual(len({tuple(h["token_ids"]) for h in hyps}), count)
+        self.assertEqual(run("--search", "greedy").returncode, 2)
+        self.server.model = dataclasses.replace(self.model, search="token")
+        status, out = self.post("/api/infer-sketch", {"points": curve(math.sin), "raster_u8_b64": base64.b64encode(bytes(4096)).decode()})
+        self.assertEqual((status, out["search"], len(out["hypotheses"])), (200, "token", 1), out)
+
+    def answer(self, *decoded, points=None):
+        """The reply to a sketch, by default of sin x, if the decoder returns these (tokens, valid) pairs."""
+        hyps = [{"valid_ast": valid, "log_prob": -1.0 - i, "token_ids": [], "tokens": ["<BOS>", "<TASK:SKETCH_2D>", *tokens, "<EOS>"]}
+                for i, (tokens, valid) in enumerate(decoded)]
+        out = {"schema": studio.INFER_SCHEMA, "search": "structure", "hypotheses": hyps, "beam_size": 3, "raster_used": True, "d_model": 8}
+        done = subprocess.CompletedProcess([], 0, json.dumps(out), "")
+        with mock.patch.object(studio.subprocess, "run", return_value=done):
+            status, reply = self.post("/api/infer-sketch", {"points": points or curve(math.sin)})
+        self.assertEqual(status, 200, reply)
+        return reply
+
+    def test_the_hypothesis_that_fits_the_sketch_is_the_answer(self):
+        x, sin, y = (["VAR:x"], True), (["OP:sin", "VAR:x"], True), (["VAR:y"], True)
+        out = self.answer(x, sin, y)
+        self.assertEqual((out["status"], out["hypothesis"], out["expression_infix"], out["log_prob"]), ("fit", 1, "sin(x)", -2.0))
+        self.assertEqual([h["r2"] is None for h in out["hypotheses"]], [False, False, True])
+        self.assertIn("not a function of x", out["hypotheses"][2]["reason"])
+        self.assertNotIn("reason", out)
+        # Equal fits: the more probable one
+        self.assertEqual(self.answer(x, sin, sin)["hypothesis"], 1)
+
+    def test_without_a_usable_hypothesis_the_first_one_is_reported(self):
+        out = self.answer((["VAR:y"], True), (["OP:sin"], False))
+        self.assertEqual((out["status"], out["hypothesis"]), ("no_fit", 0))
+        self.assertIn("not a function of x", out["reason"])
+        # exp(512) is a finite double, its square is not.
+        big = ["OP:exp", "OP:+", "OP:*", "INT:16", "INT:16", "OP:*", "INT:16", "INT:16"]
+        self.assertEqual(self.answer((big, True))["r2"], None)
+        self.assertEqual(self.answer((big, True), (["OP:sin", "VAR:x"], True))["hypothesis"], 1)
+        # The squares of exp(352) have a finite sum, but its ratio to the variance of a nearly flat sketch is not finite.
+        large = ["OP:exp", "OP:*", "OP:*", "INT:16", "INT:11", "INT:2"]
+        out = self.answer((large, True), (["INT:0"], True), points=[[0, 0], [1, 1e-4], [2, 0], [3, 1e-4]])
+        self.assertEqual((out["hypothesis"], out["hypotheses"][0]["r2"]), (1, None))
 
     def test_decoder_failure_is_reported(self):
         broken = self.model.ctsn.with_name("broken.ctsn")

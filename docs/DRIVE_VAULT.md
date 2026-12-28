@@ -62,16 +62,16 @@ The post hoc analysis made four more files, stored in `benchmarks/implicate_v3_l
 
 ### The comparison with PySINDy and Operon
 
-These files belong in `benchmarks/external_baselines/`. **They have not been uploaded yet** (state of 28 December 2026).
+These files are in `benchmarks/external_baselines/` since 28 December 2026, compressed with `xz`. The sizes are those of the compressed files, the checksums those of the unpacked content.
 
 | File | Size | Content |
 |---|---|---|
-| `test_scored.jsonl` | 9.7 MB | answers of both tools to 4,140 test records, scored; SHA-256 `a4239f69379168444d84835ca0ba0c914baf0f9a91ebc9c440d92ae423454762` |
-| `diagnosis_test.jsonl`, `diagnosis_validation.jsonl` | 0.7 MB, 0.1 MB | post hoc diagnosis of PySINDy |
-| `validation.jsonl` | 8.1 MB | the validation records of the tuning; can be regenerated |
-| `pysindy_final.jsonl`, `operon_final.jsonl` | 48.9 MB, 26.2 MB | all settings of the tools on the validation records; needed only to check the tuning |
+| `test_scored.jsonl.xz` | 0.4 MB | answers of both tools to 4,140 test records, scored; SHA-256 `a4239f69379168444d84835ca0ba0c914baf0f9a91ebc9c440d92ae423454762` |
+| `diagnosis_and_validation.tar.xz` | 2.2 MB | `diagnosis_test.jsonl` and `diagnosis_validation.jsonl`, the post hoc diagnosis of PySINDy, and `validation.jsonl`, the validation records of the tuning |
+| `pysindy_all.jsonl.xz` | 6.6 MB | all settings of PySINDy on the validation records, from which the final protocol was chosen; SHA-256 `225c53e141f67ba3c6518b4500032571dce68ec038cb11690ad08c84d5b068e8` |
+| `operon_all.jsonl.xz` | 4.2 MB | the same for Operon; SHA-256 `199da2370e53149450f667adfa75c0e83f605c203c958184cc43a1c2c588b308` |
 
-`scripts/external_baselines_heldout.py` needs the first three files to build `benchmarks/results/external_baselines.json`, which holds their SHA-256. The settings are in git (`benchmarks/external_tools/protocol.json`). All files can be repeated without weights ([REPRODUCIBILITY.md](REPRODUCIBILITY.md#9-what-cannot-be-reproduced-here)), but the test tier was scored once and the first file is the record of it.
+`scripts/external_baselines_heldout.py` needs `test_scored.jsonl` and the two files of the diagnosis to build `benchmarks/results/external_baselines.json`, which holds their SHA-256. The settings are in git (`benchmarks/external_tools/protocol.json`). All files can be repeated without weights ([REPRODUCIBILITY.md](REPRODUCIBILITY.md#9-what-cannot-be-reproduced-here)), but the test tier was scored once and the first file is the record of it.
 
 ### Rows files
 

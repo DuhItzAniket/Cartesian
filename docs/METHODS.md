@@ -639,9 +639,9 @@ The tier of a record is a function of its target only (salted SHA-256), in this 
 
 ### 14.6 Decoding and selection
 
-**Token beam** (`train.py`, C++ runtime). Beam search over all tokens, ranked by log-probability divided by length. It has a fault: a law with one more term pays for its digits later and stays in the beam, so a spurious term with a coefficient near zero is preferred.
+**Token beam** (`beam_hypotheses` in `train.py`, `beam_decode` in the C++ runtime). Beam search over all tokens, ranked by log-probability divided by length. It has a fault: a law with one more term pays for its digits later and stays in the beam, so a spurious term with a coefficient near zero is preferred.
 
-**Structure beam** (`reranking.py`). Branches only on structure tokens, completes every number greedily, and ranks by the sum of the log-probabilities of the structure tokens.
+**Structure beam** (`structure_beam` in `reranking.py` and in the C++ runtime). Branches only on structure tokens, completes every number greedily, and ranks by the sum of the log-probabilities of the structure tokens.
 
 **Selection.** Among the hypotheses the one with the smallest
 
@@ -816,10 +816,13 @@ An exploratory comparison with PySINDy and Operon on the same records is in [RES
 
 Files: `engines/implicate-rt/`, `research-ai/cartesian_ai/export_native.py`, `research-ai/tests/test_native_parity.py`.
 
-The runtime implements both encoders, the decoder, the grammar mask, greedy decoding and the token beam of [section 14.6](#146-decoding-and-selection), without external libraries. The structure beam exists in Python only.
+The runtime implements both encoders, the decoder, the grammar mask, greedy decoding, and the token beam and the structure beam of [section 14.6](#146-decoding-and-selection), without external libraries.
 
 - **Cache.** Keys and values of the self-attention are kept, and those of the cross-attention are computed once per input. A step costs time linear in the length instead of repeating the prefix.
 - **INT8.** Each row of a weight matrix, embedding or position table is stored as q = round(127 x / max|x|) with its scale. The input of each matrix product is quantised in the same way per token; sums are 32-bit integers. Biases and normalisation parameters stay in single precision. Single-precision weights are released after quantisation.
+- **Structure beam.** Follows the Python function: finished hypotheses first, then a stable sort by the sum of single-precision log-probabilities. The default length limit gives the budget of Python, max(4, L - 3) + 1 generated tokens with `<EOS>`, for every model with L = `max_seq_len` of at least 7. Python leaves the order of tokens with equal probability to PyTorch; the runtime takes the smaller token number.
+- **Selection.** `criterion` and `choose` compute J of section 14.6. The caller supplies the misfit and the number of constants of each hypothesis, because the weak form, the regression and the normal form of laws exist in Python only.
+- **Parity of the search.** `test_native_parity.py` trains a small model on heat, wave, trajectory and symbolic records and compares the lists of hypotheses and their scores. Rounding may decide between two candidates whose scores are nearly equal. The test measures the smallest margin that decided a list. If this margin exceeds twice the tolerance of a score, the lists must be identical. A list below it counts as undecided, and few such lists are allowed.
 - **Threads.** Rows of large products are distributed over a pool. Results do not depend on the number of threads.
 - **Image.** A model with an image encoder refuses input without an image.
 

@@ -1517,7 +1517,16 @@ DecodeResult CartesiaNetRuntime::greedy_decode(
     };
 }
 
-BeamDecodeResult CartesiaNetRuntime::beam_decode(
+struct CartesiaNetRuntime::Beam {
+    std::vector<uint32_t> tokens;
+    GrammarState state;
+    double log_prob = 0.0;
+    double rank = 0.0;
+    DecoderKVCache cache; // empty once the beam is finished
+};
+
+std::vector<CartesiaNetRuntime::Beam> CartesiaNetRuntime::search(
+    SearchKind kind,
     const std::vector<float>& points,
     size_t num_points,
     uint32_t task_token_id,
@@ -1525,24 +1534,19 @@ BeamDecodeResult CartesiaNetRuntime::beam_decode(
     uint32_t max_new_tokens,
     bool use_int8,
     std::span<const float> raster) const {
-    const auto t0 = std::chrono::steady_clock::now();
-    const uint32_t B = std::max<uint32_t>(1u, beam_size);
     const uint32_t budget = generation_budget(cfg_, task_token_id, max_new_tokens);
     const EncodedMemory memory = encode(points, num_points, raster, use_int8);
+    const bool structures = kind == SearchKind::Structures;
 
-    struct Beam {
-        std::vector<uint32_t> tokens;
-        GrammarState state;
-        double log_prob = 0.0;
-        DecoderKVCache cache;
-    };
     struct Candidate {
         double log_prob;
-        double rank; // log_prob / (length - 1)
+        double rank;
         size_t parent;
         uint32_t token; // ignored if the parent is finished
     };
-    const auto rank = [](double log_prob, size_t length) { return log_prob / static_cast<double>(length - 1); };
+    const auto rank = [&](double log_prob, size_t length) {
+        return structures ? log_prob : log_prob / static_cast<double>(length - 1);
+    };
 
     std::vector<Beam> beams(1);
     beams[0].tokens = {GrammarTokenizer::kBosId, task_token_id};
@@ -1554,11 +1558,11 @@ BeamDecodeResult CartesiaNetRuntime::beam_decode(
             break;
         }
 
-        // As in train.py: finished beams first, then expansions, then a stable sort.
+        // As in Python: finished beams first, then expansions, then a stable sort.
         std::vector<Candidate> candidates;
         for (size_t bi = 0; bi < beams.size(); ++bi) {
             if (beams[bi].state.done) {
-                candidates.push_back({beams[bi].log_prob, rank(beams[bi].log_prob, beams[bi].tokens.size()), bi, 0});
+                candidates.push_back({beams[bi].log_prob, beams[bi].rank, bi, 0});
             }
         }
         for (size_t bi = 0; bi < beams.size(); ++bi) {
@@ -1569,6 +1573,10 @@ BeamDecodeResult CartesiaNetRuntime::beam_decode(
             std::vector<float> logits =
                 decode_step(b.tokens.back(), b.tokens.size() - 1, b.cache, /*compute_logits=*/true, use_int8);
             GrammarTokenizer::apply_grammar_mask(logits, b.state, static_cast<int32_t>(budget - step) - 1);
+            if (structures && b.state.float_phase != 0) { // a digit: greedy and not scored
+                candidates.push_back({b.log_prob, b.rank, bi, argmax(logits)});
+                continue;
+            }
 
             // Log-softmax over the tokens that the grammar allows
             const double max_logit = static_cast<double>(*std::max_element(logits.begin(), logits.end()));
@@ -1581,35 +1589,67 @@ BeamDecodeResult CartesiaNetRuntime::beam_decode(
                 }
             }
             const double log_z = max_logit + std::log(sum_exp);
-            const size_t k = std::min<size_t>(B, allowed.size());
+            const size_t k = std::min<size_t>(beam_size, allowed.size());
             std::partial_sort(
                 allowed.begin(), allowed.begin() + static_cast<std::ptrdiff_t>(k), allowed.end(),
                 [](const auto& a, const auto& c) { return a.first > c.first || (a.first == c.first && a.second < c.second); });
             for (size_t j = 0; j < k; ++j) {
-                const double log_prob = b.log_prob + (static_cast<double>(allowed[j].first) - log_z);
+                double token_log_prob = static_cast<double>(allowed[j].first) - log_z;
+                if (structures) {
+                    // log_softmax in single precision, as in PyTorch: a nearly certain token gets exactly 0
+                    // there, not -1e-12. Sums of such values in double do not depend on the order of the
+                    // terms, so sequences that contain the same probabilities tie, as they do in Python.
+                    token_log_prob = static_cast<double>(
+                        (allowed[j].first - static_cast<float>(max_logit)) - std::log(static_cast<float>(sum_exp)));
+                }
+                const double log_prob = b.log_prob + token_log_prob;
                 candidates.push_back({log_prob, rank(log_prob, b.tokens.size() + 1), bi, allowed[j].second});
             }
         }
         std::stable_sort(candidates.begin(), candidates.end(), [](const Candidate& a, const Candidate& c) {
             return a.rank > c.rank;
         });
-        candidates.resize(std::min<size_t>(B, candidates.size()));
+        candidates.resize(std::min<size_t>(beam_size, candidates.size()));
 
+        std::vector<size_t> children(beams.size(), 0);
+        for (const Candidate& c : candidates) {
+            ++children[c.parent];
+        }
         std::vector<Beam> next;
         next.reserve(candidates.size());
         for (const Candidate& c : candidates) {
-            Beam child = beams[c.parent];
+            Beam& parent = beams[c.parent];
+            // The KV cache is copied only for a parent that has further children.
+            Beam child = --children[c.parent] == 0 ? std::move(parent) : parent;
             if (!child.state.done) {
                 child.tokens.push_back(c.token);
                 child.state = GrammarTokenizer::step_grammar(child.state, c.token);
                 child.log_prob = c.log_prob;
+                child.rank = c.rank;
+                if (child.state.done) {
+                    child.cache = {};
+                }
             }
             next.push_back(std::move(child));
         }
         beams = std::move(next);
     }
-
     // The grammar budget closes every beam, and the beams are sorted by rank.
+    return beams;
+}
+
+BeamDecodeResult CartesiaNetRuntime::beam_decode(
+    const std::vector<float>& points,
+    size_t num_points,
+    uint32_t task_token_id,
+    uint32_t beam_size,
+    uint32_t max_new_tokens,
+    bool use_int8,
+    std::span<const float> raster) const {
+    const auto t0 = std::chrono::steady_clock::now();
+    const uint32_t B = std::max<uint32_t>(1u, beam_size);
+    const std::vector<Beam> beams =
+        search(SearchKind::Tokens, points, num_points, task_token_id, B, max_new_tokens, use_int8, raster);
     const Beam& winner = beams.front();
     const double elapsed_ms = elapsed_ms_since(t0);
     return BeamDecodeResult{
@@ -1617,11 +1657,84 @@ BeamDecodeResult CartesiaNetRuntime::beam_decode(
         .formatted = GrammarTokenizer{}.format_tokens(winner.tokens),
         .valid_ast = GrammarTokenizer::verify_sequence(winner.tokens),
         .log_prob = winner.log_prob,
-        .normalized_score = rank(winner.log_prob, winner.tokens.size()),
+        .normalized_score = winner.rank,
         .elapsed_ms = elapsed_ms,
         .ms_per_token = elapsed_ms / static_cast<double>(winner.tokens.size() - 2),
         .beam_size = B,
     };
+}
+
+std::vector<StructureHypothesis> CartesiaNetRuntime::structure_beam(
+    const std::vector<float>& points,
+    size_t num_points,
+    uint32_t task_token_id,
+    uint32_t beam_size,
+    uint32_t max_new_tokens,
+    bool use_int8,
+    std::span<const float> raster) const {
+    if (beam_size == 0) {
+        throw std::invalid_argument("structure_beam: the beam size must be positive");
+    }
+    std::vector<Beam> beams =
+        search(SearchKind::Structures, points, num_points, task_token_id, beam_size, max_new_tokens, use_int8, raster);
+    const GrammarTokenizer tokenizer;
+    std::vector<StructureHypothesis> out;
+    out.reserve(beams.size());
+    for (Beam& b : beams) {
+        out.push_back({
+            .token_ids = std::move(b.tokens),
+            .formatted = {},
+            .valid_ast = false,
+            .log_prob = b.log_prob,
+        });
+        out.back().formatted = tokenizer.format_tokens(out.back().token_ids);
+        out.back().valid_ast = GrammarTokenizer::verify_sequence(out.back().token_ids);
+    }
+    return out;
+}
+
+// ============================================================================
+// Selection among hypotheses
+// ============================================================================
+
+void SelectionRule::validate() const {
+    if (beam_size == 0 || !(kappa >= 0.0) || !(lam >= 0.0) || !(floor > 0.0) ||
+        !std::isfinite(kappa) || !std::isfinite(lam) || !std::isfinite(floor)) {
+        throw std::invalid_argument("SelectionRule needs beam_size >= 1, kappa >= 0, lam >= 0 and floor > 0, all finite");
+    }
+}
+
+double criterion(double misfit, uint32_t num_constants, double log_prob, size_t n, const SelectionRule& rule) {
+    rule.validate();
+    if (n == 0) {
+        throw std::invalid_argument("criterion: the number of observations must be positive");
+    }
+    if (!std::isfinite(misfit)) {
+        return std::numeric_limits<double>::infinity();
+    }
+    const double count = static_cast<double>(n);
+    return count * std::log(std::max(misfit, rule.floor)) +
+           rule.kappa * std::log(count) * static_cast<double>(num_constants) - 2.0 * rule.lam * log_prob;
+}
+
+size_t choose(
+    std::span<const StructureHypothesis> hypotheses,
+    std::span<const HypothesisFit> fits,
+    size_t n,
+    const SelectionRule& rule) {
+    if (hypotheses.empty() || hypotheses.size() != fits.size()) {
+        throw std::invalid_argument("choose: needs at least one hypothesis and one fit for each");
+    }
+    size_t best = 0;
+    double best_value = criterion(fits[0].misfit, fits[0].num_constants, hypotheses[0].log_prob, n, rule);
+    for (size_t i = 1; i < std::min<size_t>(hypotheses.size(), rule.beam_size); ++i) {
+        const double value = criterion(fits[i].misfit, fits[i].num_constants, hypotheses[i].log_prob, n, rule);
+        if (value < best_value) {
+            best = i;
+            best_value = value;
+        }
+    }
+    return best;
 }
 
 } // namespace cartesian::implicate
