@@ -744,6 +744,54 @@ const phoneOnly = {
   },
 };
 
+/** A phone whose processor is slowed down four times, with two curves and the tiles of one. */
+async function slowPhone() {
+  const prepare = (context) =>
+    context.addInitScript(() => {
+      // Time that the page itself works for a refresh of the screen.
+      const request = window.requestAnimationFrame.bind(window);
+      window.work = [];
+      window.requestAnimationFrame = (action) =>
+        request((now) => {
+          const start = performance.now();
+          action(now);
+          window.work.push(performance.now() - start);
+        });
+      window.watch = () => {
+        window.work = [];
+        window.times = [];
+        let last = 0;
+        const next = (now) => {
+          if (last) window.times.push(now - last);
+          last = now;
+          window.looking = request(next);
+        };
+        request(next);
+      };
+    });
+  const t = await open("phone", "light", { scale: 2, prepare });
+  await example(t, /Two curves/);
+  const devtools = await t.context.newCDPSession(t.page);
+  await devtools.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+  const send = (type, touchPoints) => devtools.send("Input.dispatchTouchEvent", { type, touchPoints });
+  /** Moves a finger to and fro and counts refreshes of the screen that came late, and those with much work. */
+  const swipe = async (x, y, way, steps = 150, tell = true) => {
+    await t.page.evaluate(() => window.watch());
+    await send("touchStart", [{ x, y }]);
+    for (let i = 0; i < steps; i++) {
+      const [dx, dy] = way(i);
+      await send("touchMove", [{ x: x + dx, y: y + dy }]);
+      await t.page.waitForTimeout(12);
+    }
+    await send("touchEnd", []);
+    const { times, work } = await t.page.evaluate(() => (cancelAnimationFrame(window.looking), { times: window.times, work: window.work }));
+    const late = times.filter((v) => v > 25).length;
+    if (tell) console.log(`    ${late} of ${times.length} pictures later than 25 ms, with the processor slowed down four times`);
+    return { late, all: times.length, long: work.filter((v) => v > 16).length };
+  };
+  return { ...t, swipe };
+}
+
 /** Tests that need one size only. */
 const single = {
   async "while the view moves, nothing is stated about it, and the picture follows a slow plot"() {
@@ -1347,37 +1395,40 @@ const single = {
   },
 
   async "dragging on a slow phone: how many pictures are late"() {
-    const t = await open("phone", "light", { scale: 2 });
-    const { page, context } = t;
-    await example(t, /Two curves/);
-    const devtools = await context.newCDPSession(page);
-    await devtools.send("Emulation.setCPUThrottlingRate", { rate: 4 });
-    const box = await plot(page).boundingBox();
-    await page.evaluate(() => {
-      window.frames_ = [];
-      let last = 0;
-      const next = (now) => {
-        if (last) window.frames_.push(now - last);
-        last = now;
-        window.looking = requestAnimationFrame(next);
-      };
-      requestAnimationFrame(next);
-    });
-    let [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
-    const send = (type, touchPoints) => devtools.send("Input.dispatchTouchEvent", { type, touchPoints });
-    await send("touchStart", [{ x, y }]);
-    for (let i = 0; i < 150; i++) {
-      x += 4 * Math.sin(i / 12);
-      y += 2 * Math.cos(i / 15);
-      await send("touchMove", [{ x, y }]);
-      await page.waitForTimeout(12);
-    }
-    await send("touchEnd", []);
-    const times = await page.evaluate(() => (cancelAnimationFrame(window.looking), window.frames_));
-    const late = times.filter((v) => v > 25).length;
-    console.log(`    ${late} of ${times.length} pictures later than 25 ms, with the processor slowed down four times`);
+    const t = await slowPhone();
+    const box = await plot(t.page).boundingBox();
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    let [dx, dy] = [0, 0];
+    const { late, all } = await t.swipe(x, y, (i) => [(dx += 4 * Math.sin(i / 12)), (dy += 2 * Math.cos(i / 15))]);
     // The share depends on the machine and on what else runs on it. Twice the usual value fails only if the work has grown.
-    assert.ok(late < 0.35 * times.length);
+    assert.ok(late < 0.35 * all);
+    await finish(t);
+  },
+
+  async "moving a slider on a slow phone: no picture holds up the screen, and the curve follows"() {
+    const t = await slowPhone();
+    const { page } = t;
+    const slider = page.getByRole("slider", { name: "Parameter a" });
+    await slider.scrollIntoViewIfNeeded();
+    const box = await slider.boundingBox();
+    const [x, y] = [box.x + box.width * 0.3, box.y + box.height / 2];
+    // The first movement tells the page how fast the device is.
+    await t.swipe(x, y, (i) => [30 * Math.sin(i / 25), 0], 40, false);
+    await settled(page);
+    await page.evaluate(() => {
+      const canvas = document.querySelector("[role=application] canvas");
+      window.pictures = 0;
+      new MutationObserver((all) => (window.pictures += all.length)).observe(canvas, { attributes: true, attributeFilter: ["data-view"] });
+    });
+    const { late, all, long } = await t.swipe(x, y, (i) => [60 * Math.sin(i / 25), 0], 250);
+    const drawn = await page.evaluate(() => window.pictures);
+    console.log(`    ${long} times the page worked longer than 16 ms on a picture; ${drawn} new curves`);
+    assert.ok(late < 0.35 * all);
+    // 11 to 14 percent here, and 75 percent before the pictures were made in parts.
+    assert.ok(long < 0.35 * drawn, `${long} long ones among ${drawn}`);
+    assert.ok(drawn > 0.08 * all, "the curve follows the slider");
+    await settled(page);
+    assert.ok((await pixelsOf(page, "curve1")) > 300);
     await finish(t);
   },
 

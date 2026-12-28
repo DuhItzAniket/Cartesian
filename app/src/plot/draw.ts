@@ -60,7 +60,9 @@ const context = (canvas: HTMLCanvasElement) => canvas.getContext("2d")!;
  * curves, then the marked cells. The marked cells come last, so that nothing in the picture covers them.
  *
  * Making the layers takes time, putting them together does not. While the view moves, `move` puts the
- * finished layers in their new place and draws only grid, axes and numbers again.
+ * finished layers in their new place and draws only grid, axes and numbers again. While a value changes, every picture
+ * needs new layers. `begin` makes them in parts, so that a slow device can show other things in between. The former
+ * picture stays on the canvas until the new one is complete.
  */
 export class Painter {
   readonly #canvas: HTMLCanvasElement;
@@ -71,6 +73,8 @@ export class Painter {
   #mask = new Uint8Array(0);
   #wide = new Uint8Array(0);
   #made: { camera: Camera; size: Size; free: Free } | null = null;
+  /** Layers that are being made in parts. */
+  #open: Generator<void, void> | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
     this.#canvas = canvas;
@@ -78,13 +82,27 @@ export class Painter {
 
   /** Returns where no curve lies, whatever covers the plot, and the places of the numbers. */
   draw(scene: Scene): { free: Free; tags: Tag[] } {
-    this.#make(scene);
+    this.#open = null;
+    for (const _ of this.#make(scene));
     return this.annotate(scene);
+  }
+
+  /** As `draw`, in parts of a few milliseconds: every call of `next` does one, and the last one returns the result. */
+  *begin(scene: Scene): Generator<void, { free: Free; tags: Tag[] }> {
+    const own = (this.#open = this.#make(scene));
+    while (this.#open === own && !own.next().done) yield;
+    // Something else was drawn meanwhile, so the layers are no longer those of this scene.
+    if (this.#open !== own) return this.draw(scene);
+    this.#open = null;
+    const tags = this.#annotations(scene);
+    yield;
+    this.#canvas.dataset.view = JSON.stringify(viewOf(scene.camera, scene.size));
+    return { free: this.#compose(scene), tags };
   }
 
   /** As `draw`, for a scene that differs only in the frame, the lines and the boxes over the plot. */
   annotate(scene: Scene): { free: Free; tags: Tag[] } {
-    if (!this.#made) return this.draw(scene);
+    if (!this.#made || this.#open) return this.draw(scene);
     const tags = this.#annotations(scene);
     // What the pixels show, for the test that compares them with the table of cells.
     this.#canvas.dataset.view = JSON.stringify(viewOf(scene.camera, scene.size));
@@ -93,11 +111,11 @@ export class Painter {
 
   /** As `draw`, for a scene that differs only in the camera. The curves keep their former detail. */
   move(scene: Scene): { free: Free } {
-    if (!this.#made) return this.draw(scene);
+    if (!this.#made || this.#open) return this.draw(scene);
     return { free: this.#compose(scene) };
   }
 
-  #make(scene: Scene): void {
+  *#make(scene: Scene): Generator<void, void> {
     const { camera, size, ratio, colours, curves } = scene;
     const whole = { width: Math.max(1, Math.round(size.width * ratio)), height: Math.max(1, Math.round(size.height * ratio)) };
     const { width, height } = whole;
@@ -111,6 +129,7 @@ export class Painter {
     this.#made = { camera, size, free: occupancy.free.bind(occupancy) };
     // Former curves keep numbers and boxes away, but are no part of the result.
     if (curves.some((c) => c.stale)) for (let p = 0; p < mask.length; p++) mask[p] &= ~STALE;
+    yield;
 
     // Whatever has no result, be it a part or all of the view, looks different from a view without a curve.
     const current = curves.filter((c) => !c.stale).map((c) => c.result);
@@ -134,9 +153,11 @@ export class Painter {
       };
       fillTiles(pixels, whole, scene.tiles, view, tints);
     }
+    yield;
     g.putImageData(this.#image!, 0, 0);
     if (scene.tiles) this.#borders(g, scene.tiles, view, whole, ratio, colours);
 
+    yield;
     pixels.fill(0);
     if (current.some((r) => r.markedCells > 0)) {
       const strokes = curves.map((c): Stroke | null =>

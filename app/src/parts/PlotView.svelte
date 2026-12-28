@@ -28,6 +28,8 @@
   let lastCovered: Covered = [];
   let lastLeader: { x: number; from: number; to: number } | null = null;
   let buttons = $state<HTMLDivElement>();
+  /** Place of the buttons over the plot. It is measured only when it can change, because that costs a layout of the page. */
+  let buttonsAt: Covered[number] | null = null;
   let band = $state.raw<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   let dragging = $state(false);
   const pointers = new Map<number, { x: number; y: number }>();
@@ -65,6 +67,19 @@
     return () => observer.disconnect();
   });
 
+  $effect(() => {
+    const box = buttons;
+    void size;
+    if (!box) return;
+    const measure = () => {
+      buttonsAt = { left: box.offsetLeft - 4, top: box.offsetTop - 4, width: box.offsetWidth + 8, height: box.offsetHeight + 8 };
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(box);
+    return () => observer.disconnect();
+  });
+
   const fontSize = $derived(13 * settings.choices.textSize);
 
   /** The scene that the page wants, drawn with the next picture of the screen and not more often. */
@@ -77,6 +92,15 @@
   let lagging = 0;
   let painted = 0;
   let weak = false;
+  let drawn = 0;
+  /** A picture that is being made in parts, and how many milliseconds have gone into it. */
+  let open: { from: Scene; scene: Scene; parts: ReturnType<Painter["begin"]>; took: number } | null = null;
+  /** The picture on the screen is not yet the one of the page. */
+  let drawing = $state(false);
+  /** A picture that takes longer than this many milliseconds would hold up the refresh of the screen. */
+  const SLOW = 8;
+  /** Milliseconds of a refresh that may go into its parts. The rest belongs to the slider and the words of the page. */
+  const SHARE = 5;
 
   $effect(() => {
     void [fonts, legend, callout, former, box, session.former, session.restless, phone];
@@ -115,13 +139,20 @@
 
   /**
    * While the view moves, the finished picture follows at once, and a new one is made from newer results only as
-   * often as the device can do it without a jerk: at most an eighth of the time goes into it.
+   * often as the device can do it without a jerk: at most an eighth of the time goes into it. If the view
+   * is at rest, a picture that takes long is made over several refreshes; the next one then begins with the newest result.
    */
   function paint(): void {
     frameRequest = 0;
     clearTimeout(lateDrawing);
     if (!painter || !wanted) return;
     const now = performance.now();
+    if (open && session.restless !== "view" && open.scene.camera === wanted.camera && open.scene.size === wanted.size && open.scene.colours === wanted.colours) {
+      proceed(open, now);
+      return;
+    }
+    open = null;
+    drawing = false;
     const moving = session.restless === "view";
     if (session.restless === null) lagging = 0;
     else if (now - painted > 22 && now - painted < 200) lagging++;
@@ -137,9 +168,39 @@
         lateDrawing = setTimeout(() => (frameRequest ||= requestAnimationFrame(paint)), rest);
       }
     }
+    const full = { ...scene, covered: lastCovered, leader: lastLeader };
+    if (!old && !moving && made && made.took > SLOW && made.scene.camera === scene.camera && made.scene.size === scene.size) {
+      open = { from: wanted, scene: full, parts: painter.begin(full), took: 0 };
+      drawing = true;
+      proceed(open, now);
+      return;
+    }
+    const { free } = old ? painter.move(full) : painter.draw(full);
+    if (!old) {
+      made = { scene, at: now, took: performance.now() - now };
+      // The first pictures take longer everywhere.
+      if (++drawn > 3 && made.took > 14) weak = true;
+    }
+    finish(scene, free, old);
+  }
+
+  /** Does parts of a picture for a share of the refresh, and shows it with the last one. */
+  function proceed(job: NonNullable<typeof open>, now: number): void {
+    const start = performance.now();
+    let part = job.parts.next();
+    while (!part.done && performance.now() - start < SHARE) part = job.parts.next();
+    job.took += performance.now() - start;
+    if (!part.done || wanted !== job.from) frameRequest ||= requestAnimationFrame(paint);
+    if (!part.done) return;
+    made = { scene: job.scene, at: now, took: job.took };
+    open = null;
+    drawing = false;
+    finish(job.scene, part.value.free, false);
+  }
+
+  function finish(scene: Scene, free: Free, old: boolean): void {
+    if (!painter) return;
     const boxes = { covered: lastCovered, leader: lastLeader };
-    const { free } = old ? painter.move({ ...scene, ...boxes }) : painter.draw({ ...scene, ...boxes });
-    if (!old) made = { scene, at: now, took: performance.now() - now };
     place(scene, free);
     if (boxes.covered === lastCovered && boxes.leader === lastLeader) return;
     // Once more with the boxes, so that no number of a curve lies under one.
@@ -154,7 +215,7 @@
     let leader: typeof lastLeader = null;
     const covered: Covered = [];
     const clear: Free = (l, t, r, b) => free(l, t, r, b) && !covered.some((c) => l < c.left + c.width && r > c.left && t < c.top + c.height && b > c.top);
-    if (buttons) covered.push({ left: buttons.offsetLeft - 4, top: buttons.offsetTop - 4, width: buttons.offsetWidth + 8, height: buttons.offsetHeight + 8 });
+    if (buttons && buttonsAt) covered.push(buttonsAt);
     if (box && callout) {
       const calloutSize = { width: callout.offsetWidth, height: callout.offsetHeight };
       const to = transform(view, size);
@@ -430,7 +491,7 @@
     aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown + - 0 F Enter"
     tabindex="0"
     data-solid={solid}
-    data-ready={!session.busy && session.settled && !session.restless}
+    data-ready={!session.busy && session.settled && !session.restless && !drawing}
     onpointerdown={down}
     onpointermove={move}
     onpointerup={up}
