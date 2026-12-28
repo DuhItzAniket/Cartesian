@@ -201,6 +201,7 @@ git diff --stat
 | Training and published evaluation of v0, v1, v2 and physics-45m (`l4_*.json` except the baselines) | need a GPU and weights that are not in the repository. They were measured on an NVIDIA L4 on 2026-12-25 with earlier code |
 | Refinement reports of these models (`l4_*_neural_lm_ablation.json`) | the present program scores withheld records only and gives other numbers by design |
 | Held-out scores and runtime parity of the released models (`released_models_heldout.json`) | the network part needs the weights, which are private in the Drive vault. The baselines can be repeated without them, see below |
+| The registered run on corrected data (`implicate_v3_physics.json`) | training and the scores of the network need a GPU and weights that are private in the Drive vault. The test tiers are scored once per registration. The corpora, the registered baselines and the post hoc lists can be repeated without weights, see below |
 | Older runtime measurements on the released weights, `wave15_mt_int8_workstation_bench.json` and the runtime part of `wave12_implicate_rt_prover_bench.json` | need the weights; they were written by an earlier runtime that ignored the image input |
 | The four trainings behind the comparison with a closed list (`implicate_cpu_reference.json`) | `reproduce_paper.sh --with-models` repeats only the first configuration and scores it without the tuned decoding rules. The commands are in the ledger under the generator `cpu-reference`; about 11 minutes or more per training on one core, evaluation in addition. The weights are not published, and new weights can change counts by a few records, or by 12 of 80 in the worst case seen |
 | The registered prover experiment (`prover_cpu_1m.json`) | its test is run once by design, see [section 11](#11-inductive-prover). The corpus and the test theorems can be rebuilt and compared with the registered hashes; the weights are not published |
@@ -227,6 +228,34 @@ python3 scripts/released_models_heldout.py --reports REPORTS --closed CLOSED --o
 - Step 3 counts every number again from the rows, compares the counts with the reports of the notebook and stops at a difference. The result file holds the SHA-256 of all inputs and of the checkpoints.
 - The reports and rows of the notebook are in the vault ([DRIVE_VAULT.md](DRIVE_VAULT.md)), not in git, and the vault is private. Without them only step 2 can be repeated, without `--rows`.
 
+**The registered run on corrected data.** `RUN` is the folder with the reports of notebook 10 (`preregistration.json`, `metrics.jsonl`, `selection.json`, `heldout_eval.json`, `heldout_rows.jsonl`, `verdict.json`, `native_parity.json`).
+
+```bash
+# 1. Registration, training, selection, scoring, verdict and parity: notebook 10 on Colab, commit df25abb, NVIDIA L4
+
+# 2. The three corpora, from the seeds of the notebook; NumPy, no GPU
+python3 research-ai/cartesian_ai/physics_data.py --dataset-id physics_v1_200k --num-samples 200000 --shard-size 5000 --seed 202641 --vault-root VAULT
+python3 research-ai/cartesian_ai/physics_data.py --dataset-id physics_v1_composite_80k --num-samples 80000 --shard-size 5000 --seed 202643 \
+    --systems composite_field,composite_field,composite_field,composite_potential --vault-root VAULT
+python3 research-ai/cartesian_ai/data_factory.py --dataset-id math_v1_200k --num-samples 200000 --shard-size 5000 --seed 202642 --disambiguate-tasks --vault-root VAULT
+
+# 3. Post hoc lists: rules on the validation tier, then the scored records
+python3 research-ai/cartesian_ai/trajectory_list.py --vault-root VAULT --split RUN/heldout_eval.json --selection RUN/selection.json --tune --out LISTS/tuning.json
+python3 research-ai/cartesian_ai/trajectory_list.py --vault-root VAULT --split RUN/heldout_eval.json --selection RUN/selection.json \
+    --rows RUN/heldout_rows.jsonl --out LISTS/lists.json --rows-out LISTS/lists_rows.jsonl
+
+# 4. Distance of the scored records from the training records
+python3 research-ai/cartesian_ai/split_audit.py --vault-root VAULT --split RUN/heldout_eval.json --rows RUN/heldout_rows.jsonl --out AUDIT.json
+
+# 5. The published file, standard library only
+python3 scripts/implicate_v3_heldout.py --run RUN --lists LISTS --audit AUDIT.json --commit COMMIT --out OUT.json
+```
+
+- Step 3 stops unless training targets, counts, record identifiers and the answers of all baselines agree with the run. In the published run all <!--claim v3.rows_confirmed-->30,280<!--/claim--> baseline rows agreed.
+- Step 5 counts every number again from the rows, compares the counts with the report of the notebook, judges the seven gates again from the registration, and stops at a difference. It gives the same bytes for the same inputs.
+- `corpus_sha256` in the report of the notebook cannot be reproduced: `data_factory.py` writes the time into the headers of its compressed shards. The checksum of the training targets does agree.
+- A second training would give other weights and is a new run. It needs a registration and test records of its own, because the present ones have been looked at.
+
 ## 10. Notebooks for Google Colab
 
 They are in `research-ai/notebooks/`. Data and checkpoints go to a Google Drive folder, described in [DRIVE_VAULT.md](DRIVE_VAULT.md).
@@ -238,7 +267,7 @@ They are in `research-ai/notebooks/`. Data and checkpoints go to a Google Drive 
 | `02` to `06` | training of the released models (`02`: an earlier demonstration on physics) | historical records with known defects; they refuse to run unless `LEGACY = True` |
 | `08_l4_inductive_prover.ipynb` | GPU profile of the inductive prover | not run |
 | `09_rescore_released_checkpoints.ipynb` | held-out scores and runtime parity of the released weights | run on Colab on 27 December 2026 (T4, commit `df25abb`); results in [RESULTS.md](RESULTS.md#released-models). Needs the weights on Drive |
-| `10_l4_physics_identifiable_v3.ipynb` | training of the 46.3-million-parameter configuration with registered gates | started on Colab by the owner on 27 December 2026; no result yet |
+| `10_l4_physics_identifiable_v3.ipynb` | training of the 46.3-million-parameter configuration with registered gates | run on Colab on 27 December 2026 (L4, commit `df25abb`), one training of <!--claim v3.training.minutes-->141<!--/claim--> minutes. Five of seven gates met, G4 and G7 not met; results in [RESULTS.md](RESULTS.md#registered-run-on-identifiable-data) |
 
 1. Open notebook 00, choose a GPU runtime for training, and run all cells.
 2. The notebooks clone the default branch of the repository, so changes must be merged there first.

@@ -35,7 +35,7 @@ Known defects:
 | Corpus | Records, seed | Used by |
 |---|---|---|
 | `physics_v1_cpu` | 24,000, 41 | CPU reference runs |
-| `physics_v1_200k` | 200,000, 202641 | notebook 10, which generates it |
+| `physics_v1_200k` | 200,000, 202641 | `implicate_v3_physics_identifiable` (notebook 10, run on 27 December 2026) |
 
 - **Systems (16, equal shares):** heat, heat with decay, advection-diffusion, wave, Klein-Gordon, damped wave, Burgers, KdV, Fisher-KPP, Allen-Cahn; harmonic, Duffing, double well, pendulum, pendulum with spring, radial Kepler.
 - **Input:** (x, t, u) or (t, q, p) in a fixed space-time window per system. Targets are full equations or Hamiltonians.
@@ -43,18 +43,20 @@ Known defects:
 - **Acceptance:** least squares on the noise-free network input must return every coefficient of the label within 5%.
 - **Limits:** one field geometry, 64x64 samples, coefficients from uniform ranges of about one decade, periodic domains except KdV. Coupled systems are missing. For Duffing and the pendulum with spring the coefficients are poorly conditioned at 1% noise (median least-squares error 4 to 8%).
 - **Few structures:** without the held-out ones, training sees 8 distinct PDE skeletons and 3 distinct Hamiltonian skeletons.
+- **In the vault:** `physics_v1_200k` was written on 27 December 2026 in 40 shards, 12,500 records per system. It was generated a second time from its seed for the analysis of the run, with the same training targets and test records.
 
 ## Composite laws (`physics_data.py --systems composite_field,composite_potential`)
 
 | Corpus | Records, seed | Used by |
 |---|---|---|
 | `physics_v1_composite_cpu` | 8,000, 43 (three fields to one potential) | CPU runs with diverse structures |
-| `physics_v1_composite_80k` | 80,000, 202643 | notebook 10, which generates it |
+| `physics_v1_composite_80k` | 80,000, 202643 (60,000 fields, 20,000 potentials) | `implicate_v3_physics_identifiable` (notebook 10) |
 
-- **Purpose:** to widen the set of structures, because models trained on the 16 named systems did not write a withheld physical structure as their first hypothesis. The CPU runs show that it does not change this; it improves the terms that the network proposes.
+- **Purpose:** to widen the set of structures, because models trained on the 16 named systems did not write a withheld physical structure as their first hypothesis. The CPU runs show that it does not change this; it improves the terms that the network proposes. The run with 46 million parameters confirms the first part: it names <!--claim v3.new_structure.model_selected.physics.skeleton-->3 of 800<!--/claim--> withheld physical structures.
 - **Fields:** `u_t = D u_xx` plus 0 to 2 of `u, u^2, u^3, u_x, u u_x`, or `u_tt = c2 u_xx` plus 0 to 2 of `u, u^3, u_x, u_t`, with random coefficients of magnitude 0.25 or more. Sixth-order differences in space, fourth-order Runge-Kutta in time.
 - **Potentials:** 1 to 3 of `q, q^2, q^3, q^4, 1 - cos q` with a confining term.
 - The acceptance check, the noise levels and the split are the same. A composite record that equals a held-out law goes to the test tier, not to training (`test_held_out_structures_stay_held_out`).
+- **Unequal frequencies.** Each composite structure is rare beside the named systems. In the training part of notebook 10, <!--claim v3.training_records.square_and_quartic-->27,154<!--/claim--> of <!--claim v3.training_trajectories-->63,271<!--/claim--> trajectories have the structure q^2 + q^4 (double well and Duffing) and <!--claim v3.training_records.cosine_and_quartic-->698<!--/claim--> have cos(q) + q^4, which looks almost the same on the observed range. A trained network learns such frequencies. A baseline that ignores them is at a disadvantage on noisy records ([docs/RESULTS.md](../docs/RESULTS.md#what-the-lead-in-g6-consists-of)). Compare with one that uses them.
 - **Limits:** the vocabulary of terms is the one of the sparse-regression library, so this corpus says nothing about laws with unknown terms. Laws with other terms are out of scope.
 
 ## Mathematics corpus for new runs (`data_factory.py --disambiguate-tasks`)
@@ -62,15 +64,29 @@ Known defects:
 | Corpus | Records, seed | Used by |
 |---|---|---|
 | `math_v1_cpu` | 12,000, 42 | CPU reference runs |
-| `math_v1_200k` | 200,000, 202642 | notebook 10, which generates it |
+| `math_v1_200k` | 200,000, 202642 | `implicate_v3_physics_identifiable` (notebook 10) |
 
 Equal parts of explicit functions, implicit curves and derivatives. The input has no observation noise. In `math_v1_cpu` the training part has 16 function skeletons, 7 curve skeletons and 9 derivative skeletons, and rare skeletons occur a handful of times.
+
+`data_factory.py` writes the time of creation into the headers of the compressed shards. The checksum of a shard, and `corpus_sha256` in the reports, therefore change with every generation although the records are the same.
 
 ## Split of all new corpora
 
 The split is a function of the canonical target: 64 bits of a salted SHA-256 decide the tier. Equal laws written differently stay together. The tiers are unseen constants, unseen skeletons (Klein-Gordon, pendulum with spring and 8% of the others) and unseen families (KdV, radial Kepler, lemniscates, derivatives of logarithms). `train.py` recomputes the tier of each record and stores the hashes of all training targets in the checkpoint.
 
-"Unseen constants" measures interpolation: a withheld constant can have a training neighbour 0.001 away.
+The three corpora of notebook 10 together, with 2 % each for the validation tier and the tier of unseen constants, after removal of repeated targets:
+
+| Part | Records |
+|---|---|
+| training | <!--claim v3.split.records.train-->335,504<!--/claim--> |
+| validation | <!--claim v3.split.records.validation-->5,976<!--/claim--> |
+| unseen constants | <!--claim v3.split.records.known-->5,810<!--/claim--> |
+| unseen skeletons | <!--claim v3.split.records.new_structure-->60,847<!--/claim--> |
+| unseen families | <!--claim v3.split.records.new_family-->33,912<!--/claim--> |
+
+At most 200 records per type of each test tier were scored.
+
+"Unseen constants" measures interpolation: a withheld constant can have a training neighbour 0.001 away. In notebook 10 this is the rule for laws with one constant: <!--claim v3.split.heat.equal_to_3_digits-->119 of 119<!--/claim--> heat and <!--claim v3.split.pendulum.equal_to_3_digits-->123 of 123<!--/claim--> pendulum records agree with one training record to three digits, but only <!--claim v3.split.duffing.equal_to_3_digits-->19 of 200<!--/claim--> Duffing records.
 
 ## Expressions from the Rust exporter (`cartesian-cli export-dataset`)
 

@@ -40745,6 +40745,45 @@
    ],
    "caveat": "Paired on the same synthetic records; p values are not adjusted for the number of comparisons. A part of the records of the registered comparison, chosen after the scores had been seen: exploratory.",
    "value": 1.0
+  },
+  {
+   "id": "v3.training_trajectories",
+   "statement": "Trajectories in the training part",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.lists.corpus.training_trajectories",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Counted in the whole training part. The registered list does not use these frequencies, the post hoc list list_prior does.",
+   "value": 63271
+  },
+  {
+   "id": "v3.training_records.square_and_quartic",
+   "statement": "Training trajectories with the structure q^2 + q^4 (double well and Duffing)",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.lists.structures[terms=q^2 + q^4].training_records",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Counted in the whole training part. The registered list does not use these frequencies, the post hoc list list_prior does.",
+   "value": 27154
+  },
+  {
+   "id": "v3.training_records.cosine_and_quartic",
+   "statement": "Training trajectories with the structure cos(q) + q^4",
+   "file": "implicate_v3_physics.json",
+   "path": "post_hoc.lists.structures[terms=cos(q) + q^4].training_records",
+   "generator": "implicate-v3",
+   "needs": [
+    "gpu",
+    "weights"
+   ],
+   "caveat": "Counted in the whole training part. The registered list does not use these frequencies, the post hoc list list_prior does.",
+   "value": 698
   }
  ]
 }

@@ -1,6 +1,6 @@
 # Research log
 
-Dated record of the questions, methods, results and decisions of Project Cartesian. Entries 001 to 017 were written during the development up to `v0.7.0-alpha`. The review of 26 and 27 December 2026 (entries 018 to 034; entries 035 to 037 report the final runs) showed that many of their statements do not hold. Such statements are marked in place with "withdrawn" or "corrected" and a number, W1 to W30, that refers to the table [Withdrawn and corrected statements](../CHANGELOG.md#withdrawn-and-corrected-statements) in the changelog. Withdrawn numbers are not repeated.
+Dated record of the questions, methods, results and decisions of Project Cartesian. Entries 001 to 017 were written during the development up to `v0.7.0-alpha`. The review of 26 and 27 December 2026 (entries 018 to 034; entries 035 to 041 report the final runs) showed that many of their statements do not hold. Such statements are marked in place with "withdrawn" or "corrected" and a number, W1 to W30, that refers to the table [Withdrawn and corrected statements](../CHANGELOG.md#withdrawn-and-corrected-statements) in the changelog. Withdrawn numbers are not repeated.
 
 Marked numbers in the new entries come from the ledger `benchmarks/claims.json`.
 
@@ -369,6 +369,42 @@ Marked numbers in the new entries come from the ledger `benchmarks/claims.json`.
 ### Entry 039: Open questions after the scoring of the released models
 - **Date:** 2026-12-27
 - **Open questions:** Questions 1, 3 and 4 of entry 037 remain. The owner started notebook 10 on this day; its verdict will answer question 1.
+- **Note:** Question 1 is answered in entry 040.
+
+### Entry 040: Registered run of the 46-million-parameter model on identifiable data
+- **Date:** 2026-12-27 (registration, training, test), 2026-12-28 (analysis)
+- **Question:** Question 1 of entry 037: does a model with 46M parameters, trained on identifiable data, do better than the closed list (G6) and better than all combinations of the training terms (G7)?
+- **Method:** The owner ran notebook 10 on Colab (NVIDIA L4, commit `df25abb`). Seven gates were registered at 17:27:33 UTC, before the training. One training of `implicate_v3_physics_identifiable` (<!--claim v3.parameters-->46,295,040<!--/claim--> parameters, <!--claim v3.steps-->50,000<!--/claim--> steps, <!--claim v3.training.minutes-->141<!--/claim--> minutes, one session, lowest validation loss <!--claim v3.training.best_validation_loss-->0.442<!--/claim--> at the last step), one scoring of the test tiers. The gates were judged again from the rows, with the same result.
+- **Registered result:** five gates met, two not met.
+
+| Gate | State | Measured |
+|---|---|---|
+| G1, Hamiltonian laws at 1% noise, at least 85% | met | <!--claim v3.gate.g1.count-->194/212<!--/claim--> |
+| G2, PDEs at 1% noise, at least 80% | met | <!--claim v3.gate.g2.count-->386/388<!--/claim--> |
+| G3, against the nearest of 20,000 training records | met | <!--claim v3.gate.g3.count-->2,867<!--/claim--> against <!--claim v3.gate.g3.versus-->1,704/3,040<!--/claim--> |
+| G4, writes structures that did not occur in training, above 5% | **not met** | <!--claim v3.gate.g4.count-->48/1,400<!--/claim--> |
+| G5, recombined terms against sparse regression | met | <!--claim v3.gate.g5.count-->2,232<!--/claim--> against <!--claim v3.gate.g5.versus-->2,018/2,440<!--/claim--> |
+| G6, against the closed list of training structures | met | <!--claim v3.gate.g6.count-->2,297<!--/claim--> against <!--claim v3.gate.g6.versus-->2,166/2,440<!--/claim--> |
+| G7, recombined terms against all training terms, unseen structures | **not met** | <!--claim v3.gate.g7.count-->427<!--/claim--> against <!--claim v3.gate.g7.versus-->626/800<!--/claim--> |
+
+  - As registered, the model is called a classifier over known structures with regression of the constants, and results of `model_recombined` on unseen structures are credited to the regression.
+  - The laws are counted after refitting. Exact before refitting at 1% noise: <!--claim v3.known.model_selected.noise_0_01.exact-->0/600<!--/claim-->. The gate of the roadmap, which asks for exact laws, stays unmet.
+- **Objection to G6:** The lead comes only from noisy trajectories of three systems (double well <!--claim v3.known.model_selected.double_well.recovered-->158<!--/claim--> against <!--claim v3.known.training_structures_ic.double_well.recovered-->85<!--/claim-->, Duffing <!--claim v3.known.model_selected.duffing.recovered-->166<!--/claim--> against <!--claim v3.known.training_structures_ic.duffing.recovered-->130<!--/claim-->, composite potentials <!--claim v3.known.model_selected.composite_potential.recovered-->151<!--/claim--> against <!--claim v3.known.training_structures_ic.composite_potential.recovered-->123<!--/claim--> of 200). The list knows the structures but not how often they occur. In <!--claim v3.why.same_number_of_constants-->191<!--/claim--> of its <!--claim v3.why.wrong_structure-->236<!--/claim--> wrong answers on noisy trajectories the chosen structure has as many constants as the true one, so its criterion cannot decide.
+- **Post hoc analysis (exploratory; written after the test scores had been seen, rules chosen on 300 validation trajectories):**
+  - The same list with the frequencies of structures and constants in training (`list_prior`) recovers <!--claim v3.known.list_prior.physics.recovered-->2,300<!--/claim--> records, the network <!--claim v3.known.model_selected.physics.recovered-->2,297<!--/claim--> (<!--claim v3.known.model_selected.vs_list_prior.physics.recovered.only_other-->16<!--/claim--> and <!--claim v3.known.model_selected.vs_list_prior.physics.recovered.only_method-->13<!--/claim--> discordant, p = <!--claim v3.known.model_selected.vs_list_prior.physics.recovered.p-->0.71<!--/claim-->). With a fit of the trajectory in addition, named as the primary variant before tuning, it recovers <!--claim v3.known.list_trajectory_prior.physics.recovered-->2,311<!--/claim--> (p = <!--claim v3.known.model_selected.vs_list_trajectory_prior.physics.recovered.p-->0.0094<!--/claim-->). The second comparison favours the list by its better fit, too, and is not used to rank list and network.
+  - Counting equal laws instead of equal structures there is no lead even over the registered list: <!--claim v3.known.model_selected.physics.law_agrees-->2,329<!--/claim--> against <!--claim v3.known.training_structures_ic.physics.law_agrees-->2,323<!--/claim--> (p = <!--claim v3.known.model_selected.vs_training_structures_ic.physics.law_agrees.p-->0.24<!--/claim-->).
+  - On unseen structures, combinations of training terms with a fit of the trajectory recover <!--claim v3.new_structure.terms_trajectory_prior.physics.recovered-->744/800<!--/claim-->.
+  - No scored target occurs in training. Nearly every test record of heat, wave, pendulum and harmonic oscillator has a training neighbour whose constants agree to three digits.
+- **Corrections during the analysis:** The McNemar test of `scripts/released_models_heldout.py` failed above 1,023 discordant pairs and now uses integers; the published smaller cases do not change. The message of commit `84bde13` says that the rules of the lists were fixed before any test record was read. That is too strong. They were fixed before these lists were run on a test tier, but after the scores of the network and of the registered list were known. The code says so.
+- **Reading:** Question 1 has a double answer. G6 is met as registered, G7 is not. The first conclusion of entry 029, that a network adds nothing to a closed list on known structures, holds for the small model, for field equations and for trajectories without noise. On noisy trajectories the large network is better than a list that ignores frequencies, and no difference was found from one that uses them.
+- **Decision:** G4 and G7 are named wherever the result is mentioned. The number of `list_prior` stands beside G6. No statement about the spread between seeds is made from one run. The test records are used up; a confirmation needs a new registration.
+
+### Entry 041: Open questions after the registered run
+- **Date:** 2026-12-28
+- **Open questions:** Questions 3 and 4 of entry 037 remain. New ones:
+  1. Is there a setting in which a network beats a list that knows the training frequencies, for example constants far from all training records or a list too long to enumerate? In this run the 48 trajectories farthest from training speak against it (<!--claim v3.distance.from_0_1.vs_list_prior.only_method-->0<!--/claim--> against <!--claim v3.distance.from_0_1.vs_list_prior.only_other-->6<!--/claim--> discordant records), but the ranges were chosen afterwards.
+  2. How large is the spread between trainings of this size?
+  3. Does the network gain if its own candidates are compared by a fit of the trajectory? This needs the weights.
 
 ---
 
@@ -466,5 +502,5 @@ The table of target venues of v0.7.0 is withdrawn, because it rested on statemen
 | Checked simplification | An e-graph search whose rewrite chains a small Lean checker verifies in exact arithmetic (entry 020) | comparison with existing tools; rules beyond ring identities |
 | Plotting | Subdivision with outward rounding, tested against exactly verified zeros (entry 019) | comparison with existing plotters; a proof for the library functions |
 | Numerical engines | Tape-driven integrators and geodesics with exact references (entries 021, 022) | comparison with established integrators |
-| Neural identification of laws | A negative result with its analysis: leakage, unidentifiable labels, a decoding fault, and a closed-list baseline that equals the network (entries 024 to 030 and 038) | external methods on the same records; a larger model on identifiable data |
+| Neural identification of laws | A mostly negative result with its analysis: leakage, unidentifiable labels, a decoding fault, and closed lists without a network that equal the networks (entries 024 to 030 and 038), also in a registered run with 46 million parameters if the list knows the training frequencies (entry 040; five of seven gates met, new structures not) | external methods on the same records; a second seed; a registered comparison with the stronger list |
 | Guided proof search | A preregistered experiment with a mixed result: a small lead per step over simple search policies, no lead over a linear model, none at equal time, and no benefit shown from seeing the goal (entry 036) | a new registered experiment on problems from another source; larger networks; comparison with existing inductive provers |

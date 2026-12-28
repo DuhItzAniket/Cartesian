@@ -604,9 +604,9 @@ The state is updated in constant time; writing the mask costs time linear in the
 | `implicate_v0_l4`, `implicate_v1_l4_regularized`, `implicate_v2_l4_disambiguated` | 384 / 8 / 6 / 8 / 1536 | <!--claim model.v1_200k.parameters-->35,275,776<!--/claim--> | released |
 | `implicate_v1_physics_45m` | 512 / 8 / 6 / 6 / 1536 | <!--claim model.physics_46m.parameters-->46,286,336<!--/claim--> | released |
 | `implicate_v3_cpu_small` | 96 / 4 / 2 / 2 / 256 | <!--claim cpu_model.parameters-->672,576<!--/claim--> | CPU reference |
-| `implicate_v3_physics_identifiable` | 512 / 8 / 6 / 6 / 1536, three columns | 46,295,040 | no |
+| `implicate_v3_physics_identifiable` | 512 / 8 / 6 / 6 / 1536, three columns | <!--claim v3.parameters-->46,295,040<!--/claim--> | registered run of 27 December 2026; weights in the vault |
 
-**Training.** Cross-entropy of the next token; AdamW with β = (0.9, 0.95); linear warm-up and cosine decay; gradient clipping. The CPU model: batch 48, learning rate 1.5·10⁻³, weight decay 0.01, 3,000 steps. An interrupted run continues with the same weights as an uninterrupted one on the same hardware, software and number of threads.
+**Training.** Cross-entropy of the next token; AdamW with β = (0.9, 0.95); linear warm-up and cosine decay; gradient clipping. The CPU model: batch 48, learning rate 1.5·10⁻³, weight decay 0.01, 3,000 steps. The registered model with 46 million parameters: batch 128, learning rate 2.5·10⁻⁴, weight decay 0.05, warm-up of 1,500 steps, <!--claim v3.steps-->50,000<!--/claim--> steps, 16-bit floats (`bf16`). An interrupted run continues with the same weights as an uninterrupted one on the same hardware, software and number of threads.
 
 ### 14.4 Data and identifiability
 
@@ -630,6 +630,7 @@ The tier of a record is a function of its target only (salted SHA-256), in this 
 | `val` | the same rule, other hash range | 5 % |
 | `train` | nothing | the rest |
 
+- The shares of 5 % are the defaults. The registered run used 2 % each for `test_unseen_constants` and `val`.
 - Data sets with different seeds cannot leak into each other.
 - These rules hold for the split scheme `canonical_target_hash_v1`, the default for new runs. The released models used a random split of the records. Their held-out scores therefore refer to validation records whose target does not occur in the training part. The structures of all of them do.
 - `train.py` recomputes the tier of every record, refuses withheld ones, and stores the hashes of all training targets in the checkpoint. `evaluate.py` refuses to score a target among them.
@@ -670,7 +671,7 @@ Selection uses the model input only, never the true law.
 | `training_terms_ic` | every combination of the terms that occur in training, chosen by J |
 | `closed_list` | the same idea as `training_structures_ic` for the functions, curves and derivatives of the released models, see below |
 
-`training_structures_ic`, `training_terms_ic` and `closed_list` show whether the network does more than recognise a known list. The three methods of the CPU model that use J have their own κ each, tuned on validation records.
+`training_structures_ic`, `training_terms_ic` and `closed_list` show whether the network does more than recognise a known list. The three methods of the CPU model and of the registered run that use J have their own κ each, tuned on validation records.
 
 **The closed list for functions, curves and derivatives** (`closed_list.py`). The constants of these laws also stand inside sines, exponentials and quotients, so the fit is not linear.
 
@@ -687,6 +688,23 @@ The method sees the points and the type of the record, as `model_selected` does.
 | `closed_list_network_rule` | bound 10⁻⁹, the rule of `model_selected` | shows how much the tuning of the list matters |
 | `closed_list_constants` | adds a prior on the constants: most of the training constants have two decimals | separates a sine from a shifted cosine. Exploratory, added after the scores had been seen |
 | `nearest_of_all` | nearest neighbour over all training records instead of 20,000 | stronger form of the nearest neighbour |
+
+**Stronger lists for trajectories** (`trajectory_list.py`). `training_structures_ic` leaves two things out. It does not know how often a structure occurs in training or which constants it has there, both of which a trained network has seen. And its regression of ½p² on functions of the measured q is biased when q has noise. The variants add one or both:
+
+| Variant | Fit | Knowledge of the training part |
+|---|---|---|
+| `list_prior` | energy regression, as in the registered list | share of each structure; distribution of its constants |
+| `list_trajectory` | trajectory: q(0), p(0) and the constants of V are fitted to q(t) and p(t) | the structures only |
+| `list_trajectory_prior` (named as the primary variant before it was tuned) | trajectory | shares and constants |
+| `terms_trajectory_prior` | trajectory | combinations of up to three training terms; distribution of the constant of each term |
+
+They choose the smallest
+
+$$J = D + \kappa P - 2\lambda\ln s.$$
+
+D is the misfit part of the criterion, for the trajectory fit -2 ln of the likelihood under independent Gaussian noise of unknown size. s is the share of the structure among the training trajectories. With a prior, P is -2 ln of the integral of likelihood times prior over the constants, divided by the largest likelihood (Laplace approximation); the prior is a kernel density of the training constants. κ and λ were chosen on 300 validation trajectories. The lists do not receive the noise level or the system of a record. Field equations keep the answer of the registered lists. The trajectory fit uses the integrator and step of the generator; with a less accurate integrator many records without noise are lost. **These lists were written after the test scores of the registered run had been seen. They are exploratory and change no gate.**
+
+**Distance from training** (`split_audit.py`). For every scored record: whether its target or its points occur in training, the largest relative difference of its constants to those of the closest training record with the same skeleton, and the answer of the nearest of all training records.
 
 **Two benchmarks without a network.** `eval_closed_loop.py` (24 problems) and `feynman_bench.py` (30 formulas) start from the *true* structure with constants moved by 25 % and refit them. They test the least-squares step. They recover <!--claim refinement.sr_set.recovered-->24/24<!--/claim--> and <!--claim refinement.feynman.clean.recovered-->30/30<!--/claim-->; no structure is searched. `feynman_bench.py --mode search` searches structures by enumeration with a description length criterion and finds <!--claim search.feynman.clean.found-->28/30<!--/claim--> formulas from clean data and <!--claim search.feynman.noisy.found-->25/30<!--/claim--> with 1 % noise. Its family of candidates was designed with these formulas in view. None of these results is comparable with published AI Feynman or SRBench rates.
 
@@ -706,7 +724,7 @@ The method sees the points and the type of the record, as `model_selected` does.
 | | sparse regression | <!--claim cpu_model.unseen_family.sparse_regression.exact-->8/80<!--/claim--> | <!--claim cpu_model.unseen_family.sparse_regression.recovered-->72/80<!--/claim--> |
 
 - Accurate constants come from least squares after decoding, not from the network.
-- With `model_selected`, recovery on unseen constants rises to <!--claim cpu_ref.small.constants.selected.all-->560 of 600<!--/claim--> for the run described in the model cards. On known physical structures the closed list without a network does as well: <!--claim cpu_ref.small.constants.closed_list.physics-->461<!--/claim--> against <!--claim cpu_ref.small.constants.selected.physics-->459 of 480<!--/claim-->, exact McNemar p = <!--claim cpu_ref.small.constants.selected_vs_closed_list.physics.p-->0.63<!--/claim-->. **The network therefore adds nothing measurable to a list of the known structures.** Source: [`MODEL_CARDS.md`](../research-ai/MODEL_CARDS.md).
+- With `model_selected`, recovery on unseen constants rises to <!--claim cpu_ref.small.constants.selected.all-->560 of 600<!--/claim--> for the run described in the model cards. On known physical structures the closed list without a network does as well: <!--claim cpu_ref.small.constants.closed_list.physics-->461<!--/claim--> against <!--claim cpu_ref.small.constants.selected.physics-->459 of 480<!--/claim-->, exact McNemar p = <!--claim cpu_ref.small.constants.selected_vs_closed_list.physics.p-->0.63<!--/claim-->. **This small network therefore adds nothing measurable to a list of the known structures.** Source: [`MODEL_CARDS.md`](../research-ai/MODEL_CARDS.md).
 - No withheld physical structure was written as first hypothesis in four training runs. `model_recombined` recovers <!--claim cpu_ref.small.structures.recombined.physics-->27<!--/claim-->, <!--claim cpu_ref.seed2027.structures.recombined.physics-->28<!--/claim-->, <!--claim cpu_ref.composite.structures.recombined.physics-->48<!--/claim--> and <!--claim cpu_ref.composite_repeat.structures.recombined.physics-->60<!--/claim--> of the 80 records with withheld physical structures, against <!--claim cpu_ref.small.structures.library.physics-->54<!--/claim--> for regression over the library without a network. With rules tuned on their own validation records, the two runs with composite laws reach <!--claim cpu_ref.composite.own_rules.structures.recombined.physics-->64<!--/claim-->; that comparison is exploratory.
 - The closed list recovers <!--claim cpu_ref.composite.structures.closed_list.composite_laws-->1 of 80<!--/claim--> composite laws of withheld structure. This is not a leak: no training record has that structure. The law ½p² + 0.4341 q⁴, without noise, is a special case of the training structure p² + a q³ + b q⁴. The fit gives a ≈ −8·10⁻⁷, which is written as 0 (section 14.1), and the normal form drops the term.
 
@@ -736,7 +754,23 @@ These records do not support a statement about generalisation. The **held-out sc
 
 Tables by type and the paired tests are in [RESULTS.md](RESULTS.md#released-models).
 
-**Gates not met.** At least 85 % of the ordinary and 80 % of the partial differential equations with exact recovery at 1 % noise (issue 14): not met by any measured checkpoint. After refitting the constants, the CPU reference model recovers all <!--claim cpu_ref.small.constants.selected.noise_1pct-->120<!--/claim--> physics records at 1 % noise with known structures, and so does the closed list without a network; this is not credited to the network. The configuration `implicate_v3_physics_identifiable` has no result yet. `prereg.py` holds seven gates (G1 to G7) that must be registered before its training.
+**Registered run on corrected data.** `prereg.py` holds seven gates, G1 to G7, that are written with the data, the decoding and the methods for comparison to a file with a checksum before the training, and are judged once from the rows of the evaluation. Notebook 10 did this on 27 December 2026 for `implicate_v3_physics_identifiable`.
+
+| Gate | Condition | Result |
+|---|---|---|
+| G1 | `model_selected` recovers at least 85 % of the trajectories at 1 % noise | met: <!--claim v3.gate.g1.count-->194/212<!--/claim--> |
+| G2 | the same for 80 % of the field equations | met: <!--claim v3.gate.g2.count-->386/388<!--/claim--> |
+| G3 | more records than `nearest_neighbour`, all types | met: <!--claim v3.gate.g3.count-->2,867<!--/claim--> against <!--claim v3.gate.g3.versus-->1,704/3,040<!--/claim--> |
+| G4 | names more than 5 % of the withheld structures (lower bound of the interval) | **not met**: <!--claim v3.gate.g4.count-->48/1,400<!--/claim--> |
+| G5 | `model_recombined` better than `sparse_regression_ic`, known structures | met: <!--claim v3.gate.g5.count-->2,232<!--/claim--> against <!--claim v3.gate.g5.versus-->2,018/2,440<!--/claim--> |
+| G6 | `model_selected` better than `training_structures_ic`, known structures | met: <!--claim v3.gate.g6.count-->2,297<!--/claim--> against <!--claim v3.gate.g6.versus-->2,166/2,440<!--/claim--> |
+| G7 | `model_recombined` better than `training_terms_ic`, unseen structures | **not met**: <!--claim v3.gate.g7.count-->427<!--/claim--> against <!--claim v3.gate.g7.versus-->626/800<!--/claim--> |
+
+G3 and G5 to G7 use the exact McNemar test at the level 0.05. As the registration prescribes for a missed G4 and G7, the model is described as a classifier over known structures with regression of the constants, and the results of `model_recombined` on unseen structures are credited to the regression.
+
+Post hoc, the lead in G6 was traced to knowledge of the training frequencies: `list_prior` recovers <!--claim v3.known.list_prior.physics.recovered-->2,300/2,440<!--/claim--> and `list_trajectory_prior` <!--claim v3.known.list_trajectory_prior.physics.recovered-->2,311/2,440<!--/claim-->. The lead over the registered list exists on noisy trajectories only. On field equations and on trajectories without noise there is none. Tables by system and noise are in [RESULTS.md](RESULTS.md#registered-run-on-identifiable-data).
+
+**Goal of the roadmap not met.** At least 85 % of the ordinary and 80 % of the partial differential equations with *exact* recovery at 1 % noise (issue 14): not met by any measured checkpoint. G1 and G2 carry the same percentages but count laws after refitting. Before refitting, `model_selected` of the registered run is exact for <!--claim v3.known.model_selected.noise_0_01.exact-->0/600<!--/claim--> physics records at 1 % noise, and the fit of the true structure for <!--claim v3.known.true_structure_fit.noise_0_01.exact-->14/600<!--/claim-->. After refitting the constants, the CPU reference model recovers all <!--claim cpu_ref.small.constants.selected.noise_1pct-->120<!--/claim--> physics records at 1 % noise with known structures, and so does the closed list without a network; this is not credited to the network.
 
 ---
 
