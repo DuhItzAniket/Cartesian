@@ -444,7 +444,7 @@ Marked numbers in the new entries come from the ledger `benchmarks/claims.json`.
 ### Entry 044: Trial of the application
 - **Date:** 2026-12-28
 - **Question:** Can the plotter run unchanged in one application for five systems and the web, and do native code and WebAssembly give the same plots?
-- **Status:** Answered for Linux, Windows and Android on one device each (see the test on real devices below). macOS and iOS were not tested on a device.
+- **Status:** Answered for Linux, Windows and Android on one device each (see the test on real devices below), and for macOS and the iOS simulator on machines of GitHub with Intel processors. No Mac with an Apple processor and no iPhone was tested.
 - **Method:** `app/` with Tauri 2.13.1 and Svelte 5 ([ADR-009](ADRS/ADR-009-application-shell-and-third-party-code.md)). 32 stored plots, 16 with operations that IEEE 754 fixes and 16 with library functions, with a fingerprint over bounds, depth and label of every cell. Rust 1.100.1. The machine was shared with other work, so the times are only a guide.
 - **Result:**
   - Native code and WebAssembly give the same packed answers byte for byte for all 32 plots, in Node.js, in Chromium and in the Linux application.
@@ -462,6 +462,7 @@ Marked numbers in the new entries come from the ledger `benchmarks/claims.json`.
   - While dragging without a pause on the phone, 57 of 393 pictures (14.5 %) were late.
   - Not tested: pinching, and the warning of Windows after a download with a browser.
   - Seen on both devices: numbers of the axes are hard to read where the curve crosses them. On the laptop at 150 %: the last buttons touched the border of the window, the steps of depth 8 looked coarse, and the window had the wrong title.
+- **Test on Apple systems**, 28 December 2026, workflow run 52312143668, commit `472dfaf`: 32 of 32 plots equal on macOS (x86-64) and in the iOS simulator (x86-64), and the application started on both. The universal macOS application and the unsigned iOS application for devices were built; their code for Apple processors was not run. Two attempts to package the iOS application had failed before. The first correction (one version of Xcode for the whole computer) did not change the error; asking for any simulator instead of a named one did (`app/scripts/intel-mac/xcodebuild`).
 - **Decision:** The gate of phase 1 (installation on both devices, typing, less than about 100 ms on the phone) is met.
 
 ### Entry 045: Graph view of the application

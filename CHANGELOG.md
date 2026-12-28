@@ -79,7 +79,7 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 **Application (trial `0.8.0-trial.1`)**
 - `app/`: a window with an equation field and one plot by `certified_plot_2d`, as a web version (WebAssembly) and as an application with Tauri 2. Limits on length, nesting and depth are checked before an engine is called. Third-party code stays in a workspace of its own; the engines keep zero external crates ([ADR-009](docs/ADRS/ADR-009-application-shell-and-third-party-code.md)).
 - `app/testdata/plots.txt`: 32 plots with fingerprints that every platform must reproduce. Native code and WebAssembly agree byte for byte on Linux, x86-64.
-- `.github/workflows/app.yml`: builds for the web, Windows, Linux, macOS, Android and iOS, unsigned or with a debug key. It has not run yet.
+- `.github/workflows/app.yml`: builds for the web, Windows, Linux, macOS, Android and iOS, unsigned or with a debug key. All seven jobs passed for the first trial build.
 - `docs/APPLICATION_PLAN.md`: plan for the application.
 - Graph view in place of the first plain page (28 December 2026): equations in free notation with "Read as", warnings, the place of errors and proposals; sliders; up to six equations; tiles of one equation with signs and bounds; tracing; arrangements for computer, tablet and phone; undo for everything; light, dark, high contrast, colour-blind safe and greyscale palettes and own colours; a first page that compares the plot of a circle with a sign test. Description: [app/README.md](app/README.md).
 - Projects and palettes as text files, version 1 of both formats ([docs/PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md)); figures as SVG and PNG in millimetres, undecided cells as CSV, equations as LaTeX.
