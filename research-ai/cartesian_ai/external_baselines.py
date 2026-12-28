@@ -66,7 +66,18 @@ if str(_RESEARCH_AI_ROOT) not in sys.path:
     sys.path.insert(0, str(_RESEARCH_AI_ROOT))
 
 from cartesian_ai.canonical import canonical_form, is_equation_record  # noqa: E402
-from cartesian_ai.data_factory import Binary, Const, Expr, Unary, Var, diff_expr, parse_prefix_ids, simplify  # noqa: E402
+from cartesian_ai.data_factory import (  # noqa: E402
+    MAX_TOKEN_LEN,
+    Binary,
+    Const,
+    Expr,
+    Unary,
+    Var,
+    diff_expr,
+    parse_prefix_ids,
+    simplify,
+    verify_grammar_sequence,
+)
 from cartesian_ai.external_laws import (  # noqa: E402
     Node,
     Untranslatable,
@@ -84,7 +95,14 @@ from cartesian_ai.identification import (  # noqa: E402
     evaluate_scalar,
     reconstruct_field,
 )
-from cartesian_ai.scoring import build_equation, build_hamiltonian, encode_expression, record_kind, score_prediction  # noqa: E402
+from cartesian_ai.scoring import (  # noqa: E402
+    build_equation,
+    build_hamiltonian,
+    encode_expression,
+    law_r2,
+    record_kind,
+    score_prediction,
+)
 from cartesian_ai.tokenizer import CartesianMathTokenizer  # noqa: E402
 
 VERSIONS = {"pysindy": "2.1.0", "pyoperon": "0.6.2"}
@@ -734,7 +752,8 @@ PLAN: Dict[str, Any] = {
                 "records of the family trig_diff cannot count as recovered for Operon. law_agrees does not depend on the notation and is the mark "
                 "to read for functions and derivatives",
     "translation": "external_laws.py: identities, phases within 1e-3 of a multiple of pi/2, and terms below 1e-4 standard deviations of the target left out; "
-                   "then the common encoding and refit of scoring.py. raw, coefficient_error_raw and r2_raw keep the constants of the tool",
+                   "then the common encoding and refit of scoring.py, except that a function or derivative of more than 120 tokens, longer than "
+                   "any target, is scored without a refit. raw, coefficient_error_raw and r2_raw keep the constants of the tool",
     "primary_comparison": {"method": "pysindy", "against": "model_selected", "tier": "test_unseen_constants", "records": "physics", "mark": "recovered"},
     "secondary_comparisons": {
         "test_unseen_constants": {"pysindy, physics": ["sparse_regression_ic", "training_structures_ic"],
@@ -902,6 +921,20 @@ def answer(rec: Dict[str, Any], tool: str, setting: str, kappa: Optional[float],
     return choose_law(rows, laws, kappa)
 
 
+def score_answer(rec: Dict[str, Any], ids: Sequence[int], tok: CartesianMathTokenizer, field: Any = None) -> Dict[str, Any]:
+    """`scoring.score_prediction`, except for functions and derivatives longer than any target can be (MAX_TOKEN_LEN).
+
+    Expanding an overfitted model can give hundreds of constants, whose nonlinear refit would not end in useful time. Such an
+    answer cannot be the true structure. It is scored with the constants of the tool, so it can still agree with the law.
+    """
+    if record_kind(rec) not in ("function", "derivative") or len(ids) <= MAX_TOKEN_LEN:
+        return {**score_prediction(rec, ids, tok, field), "refitted": bool(ids)}
+    valid = verify_grammar_sequence(list(ids), tok)
+    pred = parse_prefix_ids(ids, tok) if valid else None
+    r2 = law_r2(rec, pred, parse_prefix_ids(rec["token_ids"], tok)) if pred is not None else -math.inf
+    return {**score_prediction(rec, [], tok), "valid": valid, "r2_raw": r2, "r2_refined": r2, "refitted": False}
+
+
 def _score(rec: Dict[str, Any]) -> Dict[str, Any]:
     from cartesian_ai.evaluate import _json_number
 
@@ -915,7 +948,7 @@ def _score(rec: Dict[str, Any]) -> Dict[str, Any]:
             continue
         choice = protocol["settings"][tool][kind][which]
         law = answer(rec, tool, choice["setting"], choice["kappa"], known)
-        row = score_prediction(rec, encode(law, rec, tok), tok, field)
+        row = score_answer(rec, encode(law, rec, tok), tok, field)
         row.update(id=rec["id"], sample_type=rec["sample_type"], noise_level=rec.get("noise_level"), truth=rec["expression_infix"],
                    raw=None if law is None else law.expression(kind).to_infix(), misfit=None if law is None else law.misfit)
         rows.append({"group": rec.get("group", group), "method": method, **{k: _json_number(v) if isinstance(v, float) else v for k, v in row.items()}})

@@ -232,6 +232,22 @@ class SelectionTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 eb.load_protocol(path)
 
+    def test_an_answer_longer_than_any_target_is_not_refitted(self):
+        rec = generate_explicit_1d_sample(0, random.Random("long"), TOK)
+        true = parse_prefix_ids(rec["token_ids"], TOK)
+        padded = true
+        for i in range(1, 25):  # nothing but length: sin(i x) - sin(i x)
+            wave = Unary("sin", Binary("*", Const(float(i)), Var("x")))
+            padded = Binary("-", Binary("+", padded, wave), wave)
+        ids = eb.encode_expression(padded, rec["task"], TOK)
+        self.assertGreater(len(ids), eb.MAX_TOKEN_LEN)
+        row = eb.score_answer(rec, ids, TOK)
+        self.assertEqual((row["valid"], row["recovered"], row["refitted"]), (True, False, False))
+        self.assertGreater(row["r2_refined"], 0.999)
+        short = eb.score_answer(rec, rec["token_ids"], TOK)
+        self.assertEqual((short["recovered"], short["refitted"]), (True, True))
+        self.assertFalse(eb.score_answer(rec, [], TOK)["recovered"])
+
     def test_judge_marks_the_true_structure_only(self):
         rec = generate_physics_sample(0, random.Random("judge"), TOK, "duffing", 0.0)
         coefs, basis = split_potential(parse_prefix_ids(rec["token_ids"], TOK))
