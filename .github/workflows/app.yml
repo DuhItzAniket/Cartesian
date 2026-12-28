@@ -241,14 +241,19 @@ jobs:
     # The images for Apple processors (macos-15, macos-26) got no machine in three runs on 28 December 2026. This one
     # also has Xcode 26, but not as the default.
     runs-on: macos-15-intel
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
     timeout-minutes: 90
     steps:
       - *checkout
       - *rust
       - *node
       - *packages
+
+      # For the whole computer and not by DEVELOPER_DIR: the Tauri program does not pass that variable to every call of
+      # xcodebuild, so that two versions of Xcode would be mixed.
+      - name: Choose the version of Xcode
+        run: |
+          sudo xcode-select --switch /Applications/Xcode_26.2.app
+          xcodebuild -version
 
       - name: Build the application and the disk image
         run: |
@@ -469,14 +474,19 @@ jobs:
     # The images for Apple processors (macos-15, macos-26) got no machine in three runs on 28 December 2026. This one
     # also has Xcode 26, but not as the default.
     runs-on: macos-15-intel
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
     timeout-minutes: 120
     steps:
       - *checkout
       - *rust
       - *node
       - *packages
+
+      # For the whole computer and not by DEVELOPER_DIR: the Tauri program does not pass that variable to every call of
+      # xcodebuild, so that two versions of Xcode would be mixed.
+      - name: Choose the version of Xcode
+        run: |
+          sudo xcode-select --switch /Applications/Xcode_26.2.app
+          xcodebuild -version
 
       # The simulator runs programs for the processor of the computer. Tauri and Rust name the targets differently.
       - name: Choose the simulator target
@@ -490,7 +500,13 @@ jobs:
       - name: Generate the Xcode project
         run: |
           rustup target add aarch64-apple-ios "$SIMULATOR_RUST"
-          command -v xcodegen || brew install xcodegen
+          curl -sSfL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/xcodegen.zip" \
+            https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c
+          ditto -x -k "$RUNNER_TEMP/xcodegen.zip" "$RUNNER_TEMP"
+          export PATH="$RUNNER_TEMP/xcodegen/bin:$PATH"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+          xcodegen --version
           npm run tauri ios init -- --ci
           npm run icons
 
