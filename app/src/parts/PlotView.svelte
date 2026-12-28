@@ -36,6 +36,11 @@
   const { camera, size } = $derived({ camera: session.camera, size: session.size });
   const tiles = $derived(session.tiles);
   const tile = $derived(session.shownTile);
+  /** The equation of the button for the tiles. */
+  const target = $derived.by(() => {
+    const e = session.equation(session.tilesTarget);
+    return e && { number: session.numberOf(e.id), colour: e.colour };
+  });
   const traced = $derived(session.traced);
   const box = $derived(tile ?? (traced && { ...traced, bounds: { view: traced.bounds } }));
 
@@ -495,8 +500,10 @@
     <div class="floating" bind:this={buttons}>
       <IconButton
         icon="tiles"
-        label={tiles ? "Hide the empty tiles" : "Show the empty tiles of the selected equation"}
-        pressed={session.project.tilesOf !== null}
+        label={target ? `${session.tilesId === null ? "Show" : "Hide"} the empty tiles of equation ${target.number}` : "Empty tiles: no curve is shown"}
+        pressed={session.tilesId !== null}
+        disabled={target === null}
+        equation={target}
         onclick={() => session.toggleTiles()}
       />
       <IconButton icon="zoomin" label="Zoom in" onclick={() => camera && size && session.look(zoom(camera, size, 1.5), null)} />

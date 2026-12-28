@@ -46,7 +46,7 @@ export function commands(session: Session): Command[] {
     { label: "Zoom in", icon: "zoomin", keys: "+", disabled: start, minor: true, run: () => zoomBy(1.5) },
     { label: "Zoom out", icon: "zoomout", keys: "\u2212", disabled: start, minor: true, run: () => zoomBy(1 / 1.5) },
     { label: "First view", keys: "0", disabled: start, minor: true, run: () => session.reset() },
-    { label: "Empty tiles", icon: "tiles", disabled: none, minor: true, checked: session.project.tilesOf !== null, run: () => session.toggleTiles() },
+    { label: "Empty tiles", icon: "tiles", disabled: none || session.tilesTarget === null, minor: true, checked: session.tilesId !== null, run: () => session.toggleTiles() },
     { label: "Grid", icon: "graph", keys: "G", disabled: start, checked: session.project.grid, run: () => session.change({ ...session.project, grid: !session.project.grid }) },
     { label: "Settings", icon: "settings", keys: "Mod+,", apart: true, run: () => (session.dialog = "settings") },
     { label: "Help", icon: "help", keys: "F1", run: () => (session.dialog = "help") },

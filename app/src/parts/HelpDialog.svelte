@@ -28,7 +28,7 @@
         <p>The plotter divides the view into tiles and excludes those that contain no point of the curve. The curve is what is left. A line is therefore never thinner than what could not be excluded, and it can be wider than the curve.</p>
         <dl>
           <dt>Enclosed</dt><dd>Every point of the curve in this view lies inside the line.</dd>
-          <dt>Tinted tiles</dt><dd>contain no point of the equation with the number beside "Empty tiles of". + and &minus; give the sign of left minus right side. They say nothing about other equations.</dd>
+          <dt>Tinted tiles</dt><dd>contain no point of one equation. Its number stands beside "Empty tiles of", on phones in the button and below the plot. + and &minus; give the sign of left minus right side. They say nothing about other equations.</dd>
           <dt>Hatched tiles</dt><dd>The formula has no value there, such as ln x for x below 0.</dd>
           <dt>Thin line</dt><dd>Undecided cells in which the formula may have no value, for example at a pole of tan x.</dd>
           <dt>Dotted line</dt><dd>A former curve. Nothing is stated about it.</dd>

@@ -302,6 +302,67 @@ const flows = {
     assert.ok((await pixelsOf(page, "pos")) < 200);
   },
 
+  async "tiles go to a shown equation whatever is hidden, added, selected or deleted, and the page says to which"(t) {
+    const { page, press } = t;
+    await example(t, /A circle/);
+    const list = page.locator("ul[aria-label=Equations]");
+    /** The equation with the tiles, by the button, by the words and by the pixels. */
+    const owner = async () => {
+      await settled(page);
+      const tinted = (await pixelsOf(page, "pos")) + (await pixelsOf(page, "neg")) + (await pixelsOf(page, "tile")) > 2000;
+      if (isPhone(t.name)) {
+        const button = page.locator(".floating button").first();
+        const name = await button.getAttribute("aria-label");
+        const number = (await button.locator(".nb").count()) ? await button.locator(".nb").innerText() : null;
+        assert.ok(number === null || name.endsWith(`of equation ${number}`), name);
+        const on = (await button.getAttribute("aria-pressed")) === "true";
+        assert.equal(on, tinted, `the button is ${on ? "on" : "off"}`);
+        if (on) await page.getByTestId("told").getByText(new RegExp(`no point of equation ${number}`)).waitFor();
+        return on ? Number(number) : null;
+      }
+      const on = await page.getByLabel("Empty tiles of").isChecked();
+      assert.equal(on, tinted, `the switch is ${on ? "on" : "off"}`);
+      if (!on) return null;
+      return Number(await page.locator(".tools .nb").innerText());
+    };
+    assert.equal(await owner(), 1);
+    await press(page.getByRole("button", { name: "Hide curve 1" }));
+    assert.equal(await owner(), null);
+    await add(t, "y = ln x");
+    assert.equal(await owner(), 2, "added while the other one is hidden");
+    assert.ok((await pixelsOf(page, "tile")) > 1000, "hatched where ln x has no value");
+    await picture(t, "03-tiles-second");
+    await press(page.getByRole("button", { name: "Show curve 1" }));
+    assert.equal(await owner(), 1, "the selected one");
+    await press(page.getByRole("button", { name: "Hide curve 1" }));
+    assert.equal(await owner(), 2, "the only one that is shown");
+    await press(page.getByRole("button", { name: "Undo", exact: true }).first());
+    assert.equal(await owner(), 1);
+    // Tapping the row selects it.
+    await press(list.locator("> li").nth(1).locator(".nb"));
+    assert.equal(await owner(), 2);
+    if (!isPhone(t.name)) {
+      const choose = async (name) => {
+        await press(page.getByRole("button", { name: /^Equation whose empty tiles are shown/ }));
+        await press(page.getByRole("menuitemcheckbox", { name }));
+      };
+      await choose("Equation 1");
+      await press(list.locator("> li").nth(1).locator(".nb"));
+      assert.equal(await owner(), 1, "the choice of the user counts more than the selection");
+      await choose("The selected equation");
+      assert.equal(await owner(), 2);
+    }
+    await press(list.getByRole("button", { name: "More for equation 2" }));
+    await press(page.getByRole("menuitem", { name: /^Delete/ }));
+    assert.equal(await owner(), 1);
+    // The place survives saving and opening.
+    await add(t, "x = 1");
+    assert.equal(await owner(), 2);
+    await page.waitForTimeout(500);
+    await page.reload();
+    assert.equal(await owner(), 1, "the first equation is selected after a start");
+  },
+
   async "equations: hide, reorder, duplicate, delete, and undo for all of it"(t) {
     const { page, press } = t;
     await example(t, /Two curves/);

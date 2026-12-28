@@ -10,7 +10,7 @@ import { PROJECT_VERSION, readProject, writeProject } from "../src/project/forma
 import { History } from "../src/project/history.ts";
 import {
   addEquation, changeEquation, changeParameter, decimalsOf, MOST_EQUATIONS, moveEquation, newProject, onStep,
-  parameterOf, removeEquation, stepOf, type Project,
+  parameterOf, removeEquation, stepOf, tilesFor, type Project,
 } from "../src/project/project.ts";
 
 const versions = { application: "1.2.3", engine: "0.1.0" };
@@ -116,10 +116,36 @@ test("equations: six at most, colours are not repeated, moving changes the numbe
   p = moveEquation(p, third, -1);
   assert.deepEqual(p.equations.map((e) => e.colour), [1, 3, 2, 4, 5, 6]);
   assert.equal(moveEquation(p, p.equations[0].id, -1), p);
-  assert.equal(p.tilesOf, p.equations[0].id);
-  p = removeEquation(p, p.equations[0].id);
+  p = removeEquation({ ...p, tilesOf: third }, p.equations[0].id);
   assert.equal(p.tilesOf, third);
+  p = removeEquation(p, third);
+  assert.equal(p.tilesOf, "selected", "the choice ends with the equation");
   assert.equal(addEquation(p, "x = 9").project.equations.at(-1)!.colour, 1);
+});
+
+test("tiles belong to the chosen equation, else to the selected one, and never to a hidden one", () => {
+  let p = newProject(["x = 1", "x = 2", "x = 3"]);
+  const [a, b, c] = p.equations.map((e) => e.id);
+  const owner = (selected: number | null, last: number | null = null, can = (_: { id: number }) => true) => tilesFor(p, selected, last, can);
+  assert.deepEqual([owner(b), owner(null), owner(null, c), owner(99)], [b, a, c, a]);
+  p = changeEquation(p, b, { shown: false });
+  assert.deepEqual([owner(b), owner(b, c), owner(b, b)], [a, c, a]);
+  p = { ...p, tilesOf: c };
+  assert.deepEqual([owner(a), owner(b)], [c, c]);
+  assert.equal(owner(b, null, (e) => e.id !== c), a, "the chosen one has no tiles at the moment");
+  p = { ...p, tilesOf: b };
+  assert.equal(owner(c), c, "the chosen one is hidden");
+  for (const id of [a, c]) p = changeEquation(p, id, { shown: false });
+  assert.equal(owner(a), null);
+});
+
+test("old project files keep the equation of their tiles", () => {
+  const file = (tiles: string) => `cartesian-project 1\n[view]\n${tiles}\n[equation 1]\nformula = x = 1\n[equation 2]\nformula = x = 2\n`;
+  const read = (tiles: string) => {
+    const { project, notes } = readProject(file(tiles));
+    return [project.tilesOf === null ? "off" : project.tilesOf === "selected" ? "selected" : project.equations.findIndex((e) => e.id === project.tilesOf) + 1, notes.length];
+  };
+  assert.deepEqual(["tiles = 1", "tiles = 2", "tiles = 5", "tiles = off", "tiles = selected", "grid = on", "tiles = x"].map(read), [[1, 0], [2, 0], ["selected", 0], ["off", 0], ["selected", 0], ["selected", 0], ["selected", 1]]);
 });
 
 test("parameters stay in their range, and steps are round numbers", () => {

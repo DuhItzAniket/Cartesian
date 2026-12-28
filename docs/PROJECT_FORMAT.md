@@ -23,7 +23,7 @@ engine = 0.1.0
 x = -5 to 5
 y = -4.875 to 4.875
 grid = off
-tiles = 1
+tiles = selected
 
 [equation 1]
 formula = y^2 = x^3 + a*x + b
@@ -56,7 +56,7 @@ range = -10 to 10
 | | `application`, `engine` | versions that wrote the file; `engine` is the one that computed the plots | shown as unknown |
 | `[view]` | `x`, `y` | `LOW to HIGH` | the first view of the application |
 | | `grid` | `on`, `off` | `off` |
-| | `tiles` | number of the equation whose empty tiles are shown, or `off` | the first equation |
+| | `tiles` | whose empty tiles are shown: `selected` for the selected equation, the number of one that the user has chosen, or `off` | `selected` |
 | `[equation N]`, one to six | `formula` | up to 1,000 characters, as typed; the notation is described in [METHODS.md](METHODS.md) | the equation is left out |
 | | `colour` | 1 to 6, a colour of the palette | the first free one |
 | | `line` | width in pixels: 1, 2, 3, 4 or 6; `auto` for the width of the settings | `auto` |
@@ -67,6 +67,7 @@ range = -10 to 10
 | | `range` | `LOW to HIGH`, the ends of the slider | -10 to 10 |
 
 - Equations are numbered by their order in the file.
+- Tiles never belong to an equation that is not shown: if the chosen or the selected one is hidden, they belong to a shown one until it is back. Files written before 28 December 2026 always hold a number or `off`; versions of the application before that date skip `selected` with a note and take the first equation.
 - The two ends of a range must have a distance that double precision can hold; -1e308 to 1e308 is refused.
 - A view with other proportions than the window is shown completely, with more on two sides. The ranges in the file are what the plot showed when it was saved, so a file that is opened on the same screen gives the same cells. For the same cells on every screen, write a number for `depth`.
 - The results are not saved. They are computed again from the file, with method, depth and version as stated.

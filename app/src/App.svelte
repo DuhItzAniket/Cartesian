@@ -26,7 +26,7 @@
 
   // Reads new texts and asks for plots.
   $effect(() => {
-    void [session.project, session.draft, session.view, session.known, session.start, session.restless];
+    void [session.project, session.draft, session.view, session.known, session.start, session.restless, session.tilesId];
     untrack(() => session.follow());
   });
 

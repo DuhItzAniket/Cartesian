@@ -13,11 +13,18 @@
     ["zoom", "zoomwindow", "Zoom to a rectangle", "Z"],
     ["trace", "trace", "Trace the selected curve", "T"],
   ];
-  const tilesOf = $derived(session.equation(session.project.tilesOf));
-  const target = $derived(tilesOf ?? session.equation(session.selected) ?? session.project.equations[0] ?? null);
-  const choices = $derived<MenuItem[]>(
-    session.project.equations.map((e, i) => ({ label: `Equation ${i + 1}`, checked: e.id === session.project.tilesOf, action: () => session.showTilesOf(e.id) })),
-  );
+  const target = $derived(session.equation(session.tilesTarget));
+  const choices = $derived<MenuItem[]>([
+    { label: "The selected equation", checked: session.project.tilesOf === "selected", action: () => session.showTilesOf("selected") },
+    ...session.project.equations.map((e, i) => ({
+      label: `Equation ${i + 1}`,
+      note: e.shown ? undefined : "hidden",
+      disabled: !e.shown,
+      checked: e.id === session.project.tilesOf,
+      apart: i === 0,
+      action: () => session.showTilesOf(e.id),
+    })),
+  ]);
   const step = (factor: number) => session.camera && session.size && session.look(zoom(session.camera, session.size, factor), null);
   let bar: HTMLDivElement;
 
@@ -55,9 +62,9 @@
   <label class="check">
     <input
       type="checkbox"
-      checked={tilesOf !== null}
+      checked={session.tilesId !== null}
       disabled={!target}
-      onchange={(e) => session.showTilesOf(e.currentTarget.checked && target ? target.id : null)}
+      onchange={() => session.toggleTiles()}
     />Empty tiles of
   </label>
   {#if target}

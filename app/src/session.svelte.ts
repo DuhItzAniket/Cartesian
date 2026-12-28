@@ -12,7 +12,7 @@ import { readProject, writeProject } from "./project/format.ts";
 import { History } from "./project/history.ts";
 import {
   addEquation, changeEquation, changeParameter, MOST_DEPTH, MOST_EQUATIONS, moveEquation, newEquation, newProject, parameterOf,
-  removeEquation, type Equation, type Parameter, type Project,
+  removeEquation, tilesFor, type Equation, type Parameter, type Project,
 } from "./project/project.ts";
 
 /** What the page knows about an equation at this moment. */
@@ -189,8 +189,7 @@ export class Session {
       if (text.trim() === "") return;
       const equation = { ...this.draft, text };
       this.draft = null;
-      const tilesOf = this.project.equations.length === 0 ? id : this.project.tilesOf;
-      this.change({ ...this.project, equations: [...this.project.equations, equation], tilesOf }, `text ${id}`);
+      this.change({ ...this.project, equations: [...this.project.equations, equation] }, `text ${id}`);
     } else {
       this.change(changeEquation(this.project, id, { text }), `text ${id}`);
     }
@@ -371,7 +370,7 @@ export class Session {
     const parameters = Object.fromEntries(reading.parameters.map((n) => [n, parameterOf(this.project, n).value]));
     // Half the work while something moves, when nobody sees the steps.
     const depth = this.depthOf(e) - Number(e.depth === null && this.restless !== null);
-    return { equation: e.text, parameters, view: this.view, depth, method: e.method, tiles: this.project.tilesOf === e.id };
+    return { equation: e.text, parameters, view: this.view, depth, method: e.method, tiles: this.tilesId === e.id };
   }
 
   /**
@@ -572,27 +571,43 @@ export class Session {
     return `${old.length === 1 ? "Equation" : "Equations"} ${old.join(", ")} before the last change`;
   });
 
-  /** The result whose empty tiles are tinted. */
+  /** The result whose empty tiles are tinted. Until a new owner has its tiles, those of the former one stay. */
   readonly tiles = $derived.by<{ id: number; number: number; result: PlotResult } | null>(() => {
-    const id = this.project.tilesOf;
-    const curve = this.curves.find((c) => c.number === (id === null ? 0 : this.numberOf(id)));
-    if (!curve || curve.stale || !curve.result.settings.tiles) return null;
-    return { id: id!, number: curve.number, result: curve.result };
+    if (this.tilesId === null) return null;
+    const waits = ["plotting", "enclosed"].includes(this.states.get(this.tilesId)?.kind ?? "");
+    for (const id of waits ? [this.tilesId, this.#lastTiles] : [this.tilesId]) {
+      const curve = id !== null && this.curves.find((c) => c.number === this.numberOf(id));
+      if (!curve || curve.stale || !curve.result.settings.tiles) continue;
+      this.#lastTiles = id;
+      return { id, number: curve.number, result: curve.result };
+    }
+    return null;
   });
+  #lastTiles: number | null = null;
 
   lastReadable = (id: number) => this.#readable.get(id) ?? null;
   hasOldCurve = (id: number) => this.curves.some((c) => c.stale && c.number === this.numberOf(id));
 
   // Tiles --------------------------------------------------------------------------------------------
 
-  showTilesOf(id: number | null): void {
-    if (id !== this.project.tilesOf) this.change({ ...this.project, tilesOf: id });
+  /** The equation to which the tiles belong, or would belong if they were switched on. */
+  readonly tilesTarget = $derived.by(() => {
+    this.#lastOwner = tilesFor(this.project, this.selected, this.#lastOwner, (e) => {
+      const reading = this.#readings.get(e.text);
+      // While somebody types, a text that cannot be read for a moment does not send the tiles to and fro.
+      return reading?.ok || (this.typing === e.id ? this.#readable.has(e.id) : !reading && e.text.trim() !== "");
+    });
+    return this.#lastOwner;
+  });
+  #lastOwner: number | null = null;
+  readonly tilesId = $derived(this.project.tilesOf === null ? null : this.tilesTarget);
+
+  showTilesOf(tilesOf: Project["tilesOf"]): void {
+    if (tilesOf !== this.project.tilesOf) this.change({ ...this.project, tilesOf });
   }
 
   toggleTiles(): void {
-    const first = this.project.equations[0]?.id ?? null;
-    const chosen = this.project.equations.some((e) => e.id === this.selected) ? this.selected : first;
-    this.showTilesOf(this.project.tilesOf === null ? chosen : null);
+    this.showTilesOf(this.project.tilesOf === null ? "selected" : null);
   }
 
   useTool(tool: Tool): void {

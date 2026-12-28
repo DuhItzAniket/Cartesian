@@ -41,8 +41,8 @@ export interface Project {
   /** View of an opened file. It is fitted into the plot once and then becomes `camera`. */
   readonly range: View | null;
   readonly grid: boolean;
-  /** The equation whose empty tiles are shown, or null. */
-  readonly tilesOf: number | null;
+  /** Whose empty tiles are shown: those of an equation that the user has chosen, of the selected one, or none. */
+  readonly tilesOf: number | "selected" | null;
 }
 
 let nextId = 1;
@@ -64,7 +64,7 @@ export function newProject(texts: readonly string[] = [], title = "Untitled"): P
     camera: null,
     range: null,
     grid: false,
-    tilesOf: equations[0]?.id ?? null,
+    tilesOf: "selected",
   };
 }
 
@@ -75,14 +75,24 @@ export function changeEquation(project: Project, id: number, change: Partial<Omi
 export function addEquation(project: Project, text: string): { project: Project; id: number | null } {
   if (project.equations.length >= MOST_EQUATIONS) return { project, id: null };
   const equation = newEquation(text, project.equations);
-  const tilesOf = project.equations.length === 0 ? equation.id : project.tilesOf;
-  return { project: { ...project, equations: [...project.equations, equation], tilesOf }, id: equation.id };
+  return { project: { ...project, equations: [...project.equations, equation] }, id: equation.id };
 }
 
 export function removeEquation(project: Project, id: number): Project {
   const equations = project.equations.filter((e) => e.id !== id);
-  const tilesOf = project.tilesOf === id ? (equations[0]?.id ?? null) : project.tilesOf;
+  const tilesOf = project.tilesOf === id ? "selected" : project.tilesOf;
   return { ...project, equations, tilesOf };
+}
+
+/**
+ * The equation to which the tiles belong while they are switched on: the one that the user has chosen, else the
+ * selected one, else the one that had them last, else the first. Only one that `can` have tiles counts, so
+ * that they never belong to a hidden curve while another one is shown.
+ */
+export function tilesFor(project: Project, selected: number | null, last: number | null, can: (e: Equation) => boolean): number | null {
+  const chosen = typeof project.tilesOf === "number" ? project.tilesOf : null;
+  const wanted = [chosen, selected, last, ...project.equations.map((e) => e.id)];
+  return wanted.find((id) => project.equations.some((e) => e.id === id && e.shown && can(e))) ?? null;
 }
 
 /** Moves an equation up (-1) or down (1) in the list. Its number changes, its colour does not. */
