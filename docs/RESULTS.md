@@ -1055,7 +1055,7 @@ The refit that all methods get uses the energy relation ½p² = E - V(q), whose 
 
 With the constants of the method instead of the common refit <!--claim hybrid.validation.known.trajectory.recovered_own-->293<!--/claim--> of the known trajectories count, and <!--claim hybrid.validation.withheld.trajectory.recovered_own-->209<!--/claim--> of those with the own structure withheld. The C++ version puts the same law first as Python on every one of these records. Functions, derivatives, curves and the earlier methods on the same records are compared in METHODS.md.
 
-**Reading.** No statement about new records follows. These are validation records, the first gate is met without a margin, the second with one record, and the third only after a correction of the method. Whether the network adds anything is open: its hypotheses do not exist yet. New test records and a draft of their protocol are in `benchmarks/hybrid`.
+**Reading.** No statement about new records follows. These are validation records, the first gate is met without a margin, the second with one record, and the third only after a correction of the method. Whether the network adds anything is open: its hypotheses do not exist yet. By these counts the method alone would miss about 26 of the 2,040 new records of known structure, so the network can add at most about 1.3 percentage points there. New test records and a draft of their protocol are in `benchmarks/hybrid`. How often the notice of the method warns rightly on synthetic measured pairs is in METHODS.md (`hybrid_notices.json`).
 
 ### Published scores of the released models
 

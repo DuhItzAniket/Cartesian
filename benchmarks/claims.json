@@ -301,6 +301,15 @@
    ],
    "needs": [],
    "note": "VALIDATION are the 1,020 validation records of reranking.tune, written by external_baselines.py validation. The corpora are regenerated from their seeds (docs/REPRODUCIBILITY.md, section 9). No weights and no GPU. Validation, not a test."
+  },
+  "hybrid-notices": {
+   "command": "python3 research-ai/cartesian_ai/hybrid_notice.py --program implicate_laws --state engines/implicate-laws/data/hybrid_state.txt --out benchmarks/results/hybrid_notices.json",
+   "run_by": null,
+   "files": [
+    "hybrid_notices.json"
+   ],
+   "needs": [],
+   "note": "Needs NumPy and the C++ program, no corpora and no weights. Synthetic pairs, not real data."
   }
  },
  "withdrawn": [
@@ -60207,6 +60216,1318 @@
    "ci95": [
     0.840746,
     0.973771
+   ]
+  },
+  {
+   "id": "hybrid.notice.noise01.n6.right",
+   "statement": "Hybrid method, synthetic measured pairs, noise 0.01, 6 points: the true structure is first",
+   "file": "hybrid_notices.json",
+   "path": "situations[0].right",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[0].n",
+   "value": 76,
+   "total": 120,
+   "ci95": [
+    0.544224,
+    0.714171
+   ]
+  },
+  {
+   "id": "hybrid.notice.noise01.n6.wrong_silent",
+   "statement": "Hybrid method, synthetic measured pairs, noise 0.01, 6 points: another structure is first and there is no notice",
+   "file": "hybrid_notices.json",
+   "path": "situations[0].wrong_silent",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[0].n",
+   "value": 0,
+   "total": 120,
+   "ci95": [
+    0.0,
+    0.031019
+   ]
+  },
+  {
+   "id": "hybrid.notice.noise01.n6.right_noted",
+   "statement": "Hybrid method, synthetic measured pairs, noise 0.01, 6 points: the true structure is first and there is a notice",
+   "file": "hybrid_notices.json",
+   "path": "situations[0].right_noted",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[0].n",
+   "value": 76,
+   "total": 120,
+   "ci95": [
+    0.544224,
+    0.714171
+   ]
+  },
+  {
+   "id": "hybrid.notice.noise05.n6.right",
+   "statement": "Hybrid method, synthetic measured pairs, noise 0.05, 6 points: the true structure is first",
+   "file": "hybrid_notices.json",
+   "path": "situations[1].right",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[1].n",
+   "value": 37,
+   "total": 120,
+   "ci95": [
+    0.232727,
+    0.39583
+   ]
+  },
+  {
+   "id": "hybrid.notice.noise05.n6.wrong_silent",
+   "statement": "Hybrid method, synthetic measured pairs, noise 0.05, 6 points: another structure is first and there is no notice",
+   "file": "hybrid_notices.json",
+   "path": "situations[1].wrong_silent",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[1].n",
+   "value": 0,
+   "total": 120,
+   "ci95": [
+    0.0,
+    0.031019
+   ]
+  },
+  {
+   "id": "hybrid.notice.noise05.n6.right_noted",
+   "statement": "Hybrid method, synthetic measured pairs, noise 0.05, 6 points: the true structure is first and there is a notice",
+   "file": "hybrid_notices.json",
+   "path": "situations[1].right_noted",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[1].n",
+   "value": 37,
+   "total": 120,
+   "ci95": [
+    0.232727,
+    0.39583
+   ]
+  },
+  {
+   "id": "hybrid.notice.noise01.n8.right",
+   "statement": "Hybrid method, synthetic measured pairs, noise 0.01, 8 points: the true structure is first",
+   "file": "hybrid_notices.json",
+   "path": "situations[2].right",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[2].n",
+   "value": 102,
+   "total": 120,
+   "ci95": [
+    0.775325,
+    0.902962
+   ]
+  },
+  {
+   "id": "hybrid.notice.noise01.n8.wrong_silent",
+   "statement": "Hybrid method, synthetic measured pairs, noise 0.01, 8 points: another structure is first and there is no notice",
+   "file": "hybrid_notices.json",
+   "path": "situations[2].wrong_silent",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[2].n",
+   "value": 0,
+   "total": 120,
+   "ci95": [
+    0.0,
+    0.031019
+   ]
+  },
+  {
+   "id": "hybrid.notice.noise01.n8.right_noted",
+   "statement": "Hybrid method, synthetic measured pairs, noise 0.01, 8 points: the true structure is first and there is a notice",
+   "file": "hybrid_notices.json",
+   "path": "situations[2].right_noted",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[2].n",
+   "value": 102,
+   "total": 120,
+   "ci95": [
+    0.775325,
+    0.902962
+   ]
+  },
+  {
+   "id": "hybrid.notice.noise05.n8.right",
+   "statement": "Hybrid method, synthetic measured pairs, noise 0.05, 8 points: the true structure is first",
+   "file": "hybrid_notices.json",
+   "path": "situations[3].right",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[3].n",
+   "value": 54,
+   "total": 120,
+   "ci95": [
+    0.363917,
+    0.539185
+   ]
+  },
+  {
+   "id": "hybrid.notice.noise05.n8.wrong_silent",
+   "statement": "Hybrid method, synthetic measured pairs, noise 0.05, 8 points: another structure is first and there is no notice",
+   "file": "hybrid_notices.json",
+   "path": "situations[3].wrong_silent",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[3].n",
+   "value": 0,
+   "total": 120,
+   "ci95": [
+    0.0,
+    0.031019
+   ]
+  },
+  {
+   "id": "hybrid.notice.noise05.n8.right_noted",
+   "statement": "Hybrid method, synthetic measured pairs, noise 0.05, 8 points: the true structure is first and there is a notice",
+   "file": "hybrid_notices.json",
+   "path": "situations[3].right_noted",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[3].n",
+   "value": 54,
+   "total": 120,
+   "ci95": [
+    0.363917,
+    0.539185
+   ]
+  },
+  {
+   "id": "hybrid.notice.noise01.n10.right",
+   "statement": "Hybrid method, synthetic measured pairs, noise 0.01, 10 points: the true structure is first",
+   "file": "hybrid_notices.json",
+   "path": "situations[4].right",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[4].n",
+   "value": 106,
+   "total": 120,
+   "ci95": [
+    0.813666,
+    0.929219
+   ]
+  },
+  {
+   "id": "hybrid.notice.noise01.n10.wrong_silent",
+   "statement": "Hybrid method, synthetic measured pairs, noise 0.01, 10 points: another structure is first and there is no notice",
+   "file": "hybrid_notices.json",
+   "path": "situations[4].wrong_silent",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[4].n",
+   "value": 0,
+   "total": 120,
+   "ci95": [
+    0.0,
+    0.031019
+   ]
+  },
+  {
+   "id": "hybrid.notice.noise01.n10.right_noted",
+   "statement": "Hybrid method, synthetic measured pairs, noise 0.01, 10 points: the true structure is first and there is a notice",
+   "file": "hybrid_notices.json",
+   "path": "situations[4].right_noted",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[4].n",
+   "value": 106,
+   "total": 120,
+   "ci95": [
+    0.813666,
+    0.929219
+   ]
+  },
+  {
+   "id": "hybrid.notice.noise05.n10.right",
+   "statement": "Hybrid method, synthetic measured pairs, noise 0.05, 10 points: the true structure is first",
+   "file": "hybrid_notices.json",
+   "path": "situations[5].right",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[5].n",
+   "value": 71,
+   "total": 120,
+   "ci95": [
+    0.502208,
+    0.675439
+   ]
+  },
+  {
+   "id": "hybrid.notice.noise05.n10.wrong_silent",
+   "statement": "Hybrid method, synthetic measured pairs, noise 0.05, 10 points: another structure is first and there is no notice",
+   "file": "hybrid_notices.json",
+   "path": "situations[5].wrong_silent",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[5].n",
+   "value": 0,
+   "total": 120,
+   "ci95": [
+    0.0,
+    0.031019
+   ]
+  },
+  {
+   "id": "hybrid.notice.noise05.n10.right_noted",
+   "statement": "Hybrid method, synthetic measured pairs, noise 0.05, 10 points: the true structure is first and there is a notice",
+   "file": "hybrid_notices.json",
+   "path": "situations[5].right_noted",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[5].n",
+   "value": 71,
+   "total": 120,
+   "ci95": [
+    0.502208,
+    0.675439
+   ]
+  },
+  {
+   "id": "hybrid.notice.noise01.n12.right",
+   "statement": "Hybrid method, synthetic measured pairs, noise 0.01, 12 points: the true structure is first",
+   "file": "hybrid_notices.json",
+   "path": "situations[6].right",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[6].n",
+   "value": 111,
+   "total": 120,
+   "ci95": [
+    0.863591,
+    0.960043
+   ]
+  },
+  {
+   "id": "hybrid.notice.noise01.n12.wrong_silent",
+   "statement": "Hybrid method, synthetic measured pairs, noise 0.01, 12 points: another structure is first and there is no notice",
+   "file": "hybrid_notices.json",
+   "path": "situations[6].wrong_silent",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[6].n",
+   "value": 5,
+   "total": 120,
+   "ci95": [
+    0.017927,
+    0.093841
+   ]
+  },
+  {
+   "id": "hybrid.notice.noise01.n12.right_noted",
+   "statement": "Hybrid method, synthetic measured pairs, noise 0.01, 12 points: the true structure is first and there is a notice",
+   "file": "hybrid_notices.json",
+   "path": "situations[6].right_noted",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[6].n",
+   "value": 8,
+   "total": 120,
+   "ci95": [
+    0.034165,
+    0.126051
+   ]
+  },
+  {
+   "id": "hybrid.notice.noise05.n12.right",
+   "statement": "Hybrid method, synthetic measured pairs, noise 0.05, 12 points: the true structure is first",
+   "file": "hybrid_notices.json",
+   "path": "situations[7].right",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[7].n",
+   "value": 77,
+   "total": 120,
+   "ci95": [
+    0.552705,
+    0.721839
+   ]
+  },
+  {
+   "id": "hybrid.notice.noise05.n12.wrong_silent",
+   "statement": "Hybrid method, synthetic measured pairs, noise 0.05, 12 points: another structure is first and there is no notice",
+   "file": "hybrid_notices.json",
+   "path": "situations[7].wrong_silent",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[7].n",
+   "value": 13,
+   "total": 120,
+   "ci95": [
+    0.064411,
+    0.176554
+   ]
+  },
+  {
+   "id": "hybrid.notice.noise05.n12.right_noted",
+   "statement": "Hybrid method, synthetic measured pairs, noise 0.05, 12 points: the true structure is first and there is a notice",
+   "file": "hybrid_notices.json",
+   "path": "situations[7].right_noted",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[7].n",
+   "value": 17,
+   "total": 120,
+   "ci95": [
+    0.090369,
+    0.215195
+   ]
+  },
+  {
+   "id": "hybrid.notice.noise01.n20.right",
+   "statement": "Hybrid method, synthetic measured pairs, noise 0.01, 20 points: the true structure is first",
+   "file": "hybrid_notices.json",
+   "path": "situations[8].right",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[8].n",
+   "value": 115,
+   "total": 120,
+   "ci95": [
+    0.906159,
+    0.982073
+   ]
+  },
+  {
+   "id": "hybrid.notice.noise01.n20.wrong_silent",
+   "statement": "Hybrid method, synthetic measured pairs, noise 0.01, 20 points: another structure is first and there is no notice",
+   "file": "hybrid_notices.json",
+   "path": "situations[8].wrong_silent",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[8].n",
+   "value": 2,
+   "total": 120,
+   "ci95": [
+    0.004583,
+    0.058736
+   ]
+  },
+  {
+   "id": "hybrid.notice.noise01.n20.right_noted",
+   "statement": "Hybrid method, synthetic measured pairs, noise 0.01, 20 points: the true structure is first and there is a notice",
+   "file": "hybrid_notices.json",
+   "path": "situations[8].right_noted",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[8].n",
+   "value": 6,
+   "total": 120,
+   "ci95": [
+    0.023114,
+    0.104803
+   ]
+  },
+  {
+   "id": "hybrid.notice.noise05.n20.right",
+   "statement": "Hybrid method, synthetic measured pairs, noise 0.05, 20 points: the true structure is first",
+   "file": "hybrid_notices.json",
+   "path": "situations[9].right",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[9].n",
+   "value": 87,
+   "total": 120,
+   "ci95": [
+    0.63907,
+    0.796971
+   ]
+  },
+  {
+   "id": "hybrid.notice.noise05.n20.wrong_silent",
+   "statement": "Hybrid method, synthetic measured pairs, noise 0.05, 20 points: another structure is first and there is no notice",
+   "file": "hybrid_notices.json",
+   "path": "situations[9].wrong_silent",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[9].n",
+   "value": 10,
+   "total": 120,
+   "ci95": [
+    0.045894,
+    0.146622
+   ]
+  },
+  {
+   "id": "hybrid.notice.noise05.n20.right_noted",
+   "statement": "Hybrid method, synthetic measured pairs, noise 0.05, 20 points: the true structure is first and there is a notice",
+   "file": "hybrid_notices.json",
+   "path": "situations[9].right_noted",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[9].n",
+   "value": 15,
+   "total": 120,
+   "ci95": [
+    0.077235,
+    0.196029
+   ]
+  },
+  {
+   "id": "hybrid.notice.noise01.n35.right",
+   "statement": "Hybrid method, synthetic measured pairs, noise 0.01, 35 points: the true structure is first",
+   "file": "hybrid_notices.json",
+   "path": "situations[10].right",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[10].n",
+   "value": 118,
+   "total": 120,
+   "ci95": [
+    0.941264,
+    0.995417
+   ]
+  },
+  {
+   "id": "hybrid.notice.noise01.n35.wrong_silent",
+   "statement": "Hybrid method, synthetic measured pairs, noise 0.01, 35 points: another structure is first and there is no notice",
+   "file": "hybrid_notices.json",
+   "path": "situations[10].wrong_silent",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[10].n",
+   "value": 0,
+   "total": 120,
+   "ci95": [
+    0.0,
+    0.031019
+   ]
+  },
+  {
+   "id": "hybrid.notice.noise01.n35.right_noted",
+   "statement": "Hybrid method, synthetic measured pairs, noise 0.01, 35 points: the true structure is first and there is a notice",
+   "file": "hybrid_notices.json",
+   "path": "situations[10].right_noted",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[10].n",
+   "value": 1,
+   "total": 120,
+   "ci95": [
+    0.001473,
+    0.045696
+   ]
+  },
+  {
+   "id": "hybrid.notice.noise05.n35.right",
+   "statement": "Hybrid method, synthetic measured pairs, noise 0.05, 35 points: the true structure is first",
+   "file": "hybrid_notices.json",
+   "path": "situations[11].right",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[11].n",
+   "value": 93,
+   "total": 120,
+   "ci95": [
+    0.692431,
+    0.840508
+   ]
+  },
+  {
+   "id": "hybrid.notice.noise05.n35.wrong_silent",
+   "statement": "Hybrid method, synthetic measured pairs, noise 0.05, 35 points: another structure is first and there is no notice",
+   "file": "hybrid_notices.json",
+   "path": "situations[11].wrong_silent",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[11].n",
+   "value": 13,
+   "total": 120,
+   "ci95": [
+    0.064411,
+    0.176554
+   ]
+  },
+  {
+   "id": "hybrid.notice.noise05.n35.right_noted",
+   "statement": "Hybrid method, synthetic measured pairs, noise 0.05, 35 points: the true structure is first and there is a notice",
+   "file": "hybrid_notices.json",
+   "path": "situations[11].right_noted",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[11].n",
+   "value": 6,
+   "total": 120,
+   "ci95": [
+    0.023114,
+    0.104803
+   ]
+  },
+  {
+   "id": "hybrid.notice.point.n12.sd05.wrong_silent",
+   "statement": "Hybrid method, synthetic measured pairs, one wrong point of 12, 0.5 standard deviations: another structure is first and there is no notice",
+   "file": "hybrid_notices.json",
+   "path": "situations[12].wrong_silent",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[12].n",
+   "value": 4,
+   "total": 120,
+   "ci95": [
+    0.013038,
+    0.08258
+   ]
+  },
+  {
+   "id": "hybrid.notice.point.n12.sd05.point_right",
+   "statement": "Hybrid method, synthetic measured pairs, one wrong point of 12, 0.5 standard deviations: the notice names the wrong point rightly",
+   "file": "hybrid_notices.json",
+   "path": "situations[12].point_right",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[12].n",
+   "value": 109,
+   "total": 120,
+   "ci95": [
+    0.843292,
+    0.948043
+   ]
+  },
+  {
+   "id": "hybrid.notice.point.n12.sd05.law_right",
+   "statement": "Hybrid method, synthetic measured pairs, one wrong point of 12, 0.5 standard deviations: the notice names the wrong point rightly, and without it the true structure is first",
+   "file": "hybrid_notices.json",
+   "path": "situations[12].law_right",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[12].n",
+   "value": 85,
+   "total": 120,
+   "ci95": [
+    0.621558,
+    0.782184
+   ]
+  },
+  {
+   "id": "hybrid.notice.point.n12.sd05.sigma.wrong_silent",
+   "statement": "Hybrid method, synthetic measured pairs, one wrong point of 12, 0.5 standard deviations, uncertainties: another structure is first and there is no notice",
+   "file": "hybrid_notices.json",
+   "path": "situations[13].wrong_silent",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[13].n",
+   "value": 1,
+   "total": 120,
+   "ci95": [
+    0.001473,
+    0.045696
+   ]
+  },
+  {
+   "id": "hybrid.notice.point.n12.sd05.sigma.point_right",
+   "statement": "Hybrid method, synthetic measured pairs, one wrong point of 12, 0.5 standard deviations, uncertainties: the notice names the wrong point rightly",
+   "file": "hybrid_notices.json",
+   "path": "situations[13].point_right",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[13].n",
+   "value": 98,
+   "total": 120,
+   "ci95": [
+    0.737991,
+    0.875697
+   ]
+  },
+  {
+   "id": "hybrid.notice.point.n12.sd05.sigma.law_right",
+   "statement": "Hybrid method, synthetic measured pairs, one wrong point of 12, 0.5 standard deviations, uncertainties: the notice names the wrong point rightly, and without it the true structure is first",
+   "file": "hybrid_notices.json",
+   "path": "situations[13].law_right",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[13].n",
+   "value": 60,
+   "total": 120,
+   "ci95": [
+    0.411939,
+    0.588061
+   ]
+  },
+  {
+   "id": "hybrid.notice.point.n12.sd2.wrong_silent",
+   "statement": "Hybrid method, synthetic measured pairs, one wrong point of 12, 2 standard deviations: another structure is first and there is no notice",
+   "file": "hybrid_notices.json",
+   "path": "situations[14].wrong_silent",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[14].n",
+   "value": 0,
+   "total": 120,
+   "ci95": [
+    0.0,
+    0.031019
+   ]
+  },
+  {
+   "id": "hybrid.notice.point.n12.sd2.point_right",
+   "statement": "Hybrid method, synthetic measured pairs, one wrong point of 12, 2 standard deviations: the notice names the wrong point rightly",
+   "file": "hybrid_notices.json",
+   "path": "situations[14].point_right",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[14].n",
+   "value": 110,
+   "total": 120,
+   "ci95": [
+    0.853378,
+    0.954106
+   ]
+  },
+  {
+   "id": "hybrid.notice.point.n12.sd2.law_right",
+   "statement": "Hybrid method, synthetic measured pairs, one wrong point of 12, 2 standard deviations: the notice names the wrong point rightly, and without it the true structure is first",
+   "file": "hybrid_notices.json",
+   "path": "situations[14].law_right",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[14].n",
+   "value": 75,
+   "total": 120,
+   "ci95": [
+    0.53577,
+    0.706476
+   ]
+  },
+  {
+   "id": "hybrid.notice.point.n12.sd2.sigma.wrong_silent",
+   "statement": "Hybrid method, synthetic measured pairs, one wrong point of 12, 2 standard deviations, uncertainties: another structure is first and there is no notice",
+   "file": "hybrid_notices.json",
+   "path": "situations[15].wrong_silent",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[15].n",
+   "value": 2,
+   "total": 120,
+   "ci95": [
+    0.004583,
+    0.058736
+   ]
+  },
+  {
+   "id": "hybrid.notice.point.n12.sd2.sigma.point_right",
+   "statement": "Hybrid method, synthetic measured pairs, one wrong point of 12, 2 standard deviations, uncertainties: the notice names the wrong point rightly",
+   "file": "hybrid_notices.json",
+   "path": "situations[15].point_right",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[15].n",
+   "value": 93,
+   "total": 120,
+   "ci95": [
+    0.692431,
+    0.840508
+   ]
+  },
+  {
+   "id": "hybrid.notice.point.n12.sd2.sigma.law_right",
+   "statement": "Hybrid method, synthetic measured pairs, one wrong point of 12, 2 standard deviations, uncertainties: the notice names the wrong point rightly, and without it the true structure is first",
+   "file": "hybrid_notices.json",
+   "path": "situations[15].law_right",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[15].n",
+   "value": 49,
+   "total": 120,
+   "ci95": [
+    0.324561,
+    0.497792
+   ]
+  },
+  {
+   "id": "hybrid.notice.point.n25.sd05.wrong_silent",
+   "statement": "Hybrid method, synthetic measured pairs, one wrong point of 25, 0.5 standard deviations: another structure is first and there is no notice",
+   "file": "hybrid_notices.json",
+   "path": "situations[16].wrong_silent",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[16].n",
+   "value": 1,
+   "total": 120,
+   "ci95": [
+    0.001473,
+    0.045696
+   ]
+  },
+  {
+   "id": "hybrid.notice.point.n25.sd05.point_right",
+   "statement": "Hybrid method, synthetic measured pairs, one wrong point of 25, 0.5 standard deviations: the notice names the wrong point rightly",
+   "file": "hybrid_notices.json",
+   "path": "situations[16].point_right",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[16].n",
+   "value": 119,
+   "total": 120,
+   "ci95": [
+    0.954304,
+    0.998527
+   ]
+  },
+  {
+   "id": "hybrid.notice.point.n25.sd05.law_right",
+   "statement": "Hybrid method, synthetic measured pairs, one wrong point of 25, 0.5 standard deviations: the notice names the wrong point rightly, and without it the true structure is first",
+   "file": "hybrid_notices.json",
+   "path": "situations[16].law_right",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[16].n",
+   "value": 99,
+   "total": 120,
+   "ci95": [
+    0.747243,
+    0.882595
+   ]
+  },
+  {
+   "id": "hybrid.notice.point.n25.sd05.sigma.wrong_silent",
+   "statement": "Hybrid method, synthetic measured pairs, one wrong point of 25, 0.5 standard deviations, uncertainties: another structure is first and there is no notice",
+   "file": "hybrid_notices.json",
+   "path": "situations[17].wrong_silent",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[17].n",
+   "value": 1,
+   "total": 120,
+   "ci95": [
+    0.001473,
+    0.045696
+   ]
+  },
+  {
+   "id": "hybrid.notice.point.n25.sd05.sigma.point_right",
+   "statement": "Hybrid method, synthetic measured pairs, one wrong point of 25, 0.5 standard deviations, uncertainties: the notice names the wrong point rightly",
+   "file": "hybrid_notices.json",
+   "path": "situations[17].point_right",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[17].n",
+   "value": 114,
+   "total": 120,
+   "ci95": [
+    0.895197,
+    0.976886
+   ]
+  },
+  {
+   "id": "hybrid.notice.point.n25.sd05.sigma.law_right",
+   "statement": "Hybrid method, synthetic measured pairs, one wrong point of 25, 0.5 standard deviations, uncertainties: the notice names the wrong point rightly, and without it the true structure is first",
+   "file": "hybrid_notices.json",
+   "path": "situations[17].law_right",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[17].n",
+   "value": 82,
+   "total": 120,
+   "ci95": [
+    0.595521,
+    0.759772
+   ]
+  },
+  {
+   "id": "hybrid.notice.point.n25.sd2.wrong_silent",
+   "statement": "Hybrid method, synthetic measured pairs, one wrong point of 25, 2 standard deviations: another structure is first and there is no notice",
+   "file": "hybrid_notices.json",
+   "path": "situations[18].wrong_silent",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[18].n",
+   "value": 1,
+   "total": 120,
+   "ci95": [
+    0.001473,
+    0.045696
+   ]
+  },
+  {
+   "id": "hybrid.notice.point.n25.sd2.point_right",
+   "statement": "Hybrid method, synthetic measured pairs, one wrong point of 25, 2 standard deviations: the notice names the wrong point rightly",
+   "file": "hybrid_notices.json",
+   "path": "situations[18].point_right",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[18].n",
+   "value": 118,
+   "total": 120,
+   "ci95": [
+    0.941264,
+    0.995417
+   ]
+  },
+  {
+   "id": "hybrid.notice.point.n25.sd2.law_right",
+   "statement": "Hybrid method, synthetic measured pairs, one wrong point of 25, 2 standard deviations: the notice names the wrong point rightly, and without it the true structure is first",
+   "file": "hybrid_notices.json",
+   "path": "situations[18].law_right",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[18].n",
+   "value": 95,
+   "total": 120,
+   "ci95": [
+    0.710523,
+    0.854716
+   ]
+  },
+  {
+   "id": "hybrid.notice.point.n25.sd2.sigma.wrong_silent",
+   "statement": "Hybrid method, synthetic measured pairs, one wrong point of 25, 2 standard deviations, uncertainties: another structure is first and there is no notice",
+   "file": "hybrid_notices.json",
+   "path": "situations[19].wrong_silent",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[19].n",
+   "value": 2,
+   "total": 120,
+   "ci95": [
+    0.004583,
+    0.058736
+   ]
+  },
+  {
+   "id": "hybrid.notice.point.n25.sd2.sigma.point_right",
+   "statement": "Hybrid method, synthetic measured pairs, one wrong point of 25, 2 standard deviations, uncertainties: the notice names the wrong point rightly",
+   "file": "hybrid_notices.json",
+   "path": "situations[19].point_right",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[19].n",
+   "value": 109,
+   "total": 120,
+   "ci95": [
+    0.843292,
+    0.948043
+   ]
+  },
+  {
+   "id": "hybrid.notice.point.n25.sd2.sigma.law_right",
+   "statement": "Hybrid method, synthetic measured pairs, one wrong point of 25, 2 standard deviations, uncertainties: the notice names the wrong point rightly, and without it the true structure is first",
+   "file": "hybrid_notices.json",
+   "path": "situations[19].law_right",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[19].n",
+   "value": 55,
+   "total": 120,
+   "ci95": [
+    0.371861,
+    0.54739
+   ]
+  },
+  {
+   "id": "hybrid.notice.point.n50.sd05.wrong_silent",
+   "statement": "Hybrid method, synthetic measured pairs, one wrong point of 50, 0.5 standard deviations: another structure is first and there is no notice",
+   "file": "hybrid_notices.json",
+   "path": "situations[20].wrong_silent",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[20].n",
+   "value": 0,
+   "total": 120,
+   "ci95": [
+    0.0,
+    0.031019
+   ]
+  },
+  {
+   "id": "hybrid.notice.point.n50.sd05.point_right",
+   "statement": "Hybrid method, synthetic measured pairs, one wrong point of 50, 0.5 standard deviations: the notice names the wrong point rightly",
+   "file": "hybrid_notices.json",
+   "path": "situations[20].point_right",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[20].n",
+   "value": 119,
+   "total": 120,
+   "ci95": [
+    0.954304,
+    0.998527
+   ]
+  },
+  {
+   "id": "hybrid.notice.point.n50.sd05.law_right",
+   "statement": "Hybrid method, synthetic measured pairs, one wrong point of 50, 0.5 standard deviations: the notice names the wrong point rightly, and without it the true structure is first",
+   "file": "hybrid_notices.json",
+   "path": "situations[20].law_right",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[20].n",
+   "value": 101,
+   "total": 120,
+   "ci95": [
+    0.765907,
+    0.89623
+   ]
+  },
+  {
+   "id": "hybrid.notice.point.n50.sd05.sigma.wrong_silent",
+   "statement": "Hybrid method, synthetic measured pairs, one wrong point of 50, 0.5 standard deviations, uncertainties: another structure is first and there is no notice",
+   "file": "hybrid_notices.json",
+   "path": "situations[21].wrong_silent",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[21].n",
+   "value": 0,
+   "total": 120,
+   "ci95": [
+    0.0,
+    0.031019
+   ]
+  },
+  {
+   "id": "hybrid.notice.point.n50.sd05.sigma.point_right",
+   "statement": "Hybrid method, synthetic measured pairs, one wrong point of 50, 0.5 standard deviations, uncertainties: the notice names the wrong point rightly",
+   "file": "hybrid_notices.json",
+   "path": "situations[21].point_right",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[21].n",
+   "value": 118,
+   "total": 120,
+   "ci95": [
+    0.941264,
+    0.995417
+   ]
+  },
+  {
+   "id": "hybrid.notice.point.n50.sd05.sigma.law_right",
+   "statement": "Hybrid method, synthetic measured pairs, one wrong point of 50, 0.5 standard deviations, uncertainties: the notice names the wrong point rightly, and without it the true structure is first",
+   "file": "hybrid_notices.json",
+   "path": "situations[21].law_right",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[21].n",
+   "value": 106,
+   "total": 120,
+   "ci95": [
+    0.813666,
+    0.929219
+   ]
+  },
+  {
+   "id": "hybrid.notice.point.n50.sd2.wrong_silent",
+   "statement": "Hybrid method, synthetic measured pairs, one wrong point of 50, 2 standard deviations: another structure is first and there is no notice",
+   "file": "hybrid_notices.json",
+   "path": "situations[22].wrong_silent",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[22].n",
+   "value": 2,
+   "total": 120,
+   "ci95": [
+    0.004583,
+    0.058736
+   ]
+  },
+  {
+   "id": "hybrid.notice.point.n50.sd2.point_right",
+   "statement": "Hybrid method, synthetic measured pairs, one wrong point of 50, 2 standard deviations: the notice names the wrong point rightly",
+   "file": "hybrid_notices.json",
+   "path": "situations[22].point_right",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[22].n",
+   "value": 118,
+   "total": 120,
+   "ci95": [
+    0.941264,
+    0.995417
+   ]
+  },
+  {
+   "id": "hybrid.notice.point.n50.sd2.law_right",
+   "statement": "Hybrid method, synthetic measured pairs, one wrong point of 50, 2 standard deviations: the notice names the wrong point rightly, and without it the true structure is first",
+   "file": "hybrid_notices.json",
+   "path": "situations[22].law_right",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[22].n",
+   "value": 104,
+   "total": 120,
+   "ci95": [
+    0.794352,
+    0.916234
+   ]
+  },
+  {
+   "id": "hybrid.notice.point.n50.sd2.sigma.wrong_silent",
+   "statement": "Hybrid method, synthetic measured pairs, one wrong point of 50, 2 standard deviations, uncertainties: another structure is first and there is no notice",
+   "file": "hybrid_notices.json",
+   "path": "situations[23].wrong_silent",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[23].n",
+   "value": 1,
+   "total": 120,
+   "ci95": [
+    0.001473,
+    0.045696
+   ]
+  },
+  {
+   "id": "hybrid.notice.point.n50.sd2.sigma.point_right",
+   "statement": "Hybrid method, synthetic measured pairs, one wrong point of 50, 2 standard deviations, uncertainties: the notice names the wrong point rightly",
+   "file": "hybrid_notices.json",
+   "path": "situations[23].point_right",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[23].n",
+   "value": 113,
+   "total": 120,
+   "ci95": [
+    0.884474,
+    0.971459
+   ]
+  },
+  {
+   "id": "hybrid.notice.point.n50.sd2.sigma.law_right",
+   "statement": "Hybrid method, synthetic measured pairs, one wrong point of 50, 2 standard deviations, uncertainties: the notice names the wrong point rightly, and without it the true structure is first",
+   "file": "hybrid_notices.json",
+   "path": "situations[23].law_right",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[23].n",
+   "value": 63,
+   "total": 120,
+   "ci95": [
+    0.43627,
+    0.612179
+   ]
+  },
+  {
+   "id": "hybrid.notice.none.sin.described",
+   "statement": "Hybrid method, synthetic measured pairs, no law of the list, sin(x^2) tanh(x): the program says that the first law describes the data",
+   "file": "hybrid_notices.json",
+   "path": "situations[30].described",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[30].n",
+   "value": 112,
+   "total": 120,
+   "ci95": [
+    0.873949,
+    0.965835
+   ]
+  },
+  {
+   "id": "hybrid.notice.none.sin.sigma.described",
+   "statement": "Hybrid method, synthetic measured pairs, no law of the list, sin(x^2) tanh(x), uncertainties: the program says that the first law describes the data",
+   "file": "hybrid_notices.json",
+   "path": "situations[31].described",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[31].n",
+   "value": 5,
+   "total": 120,
+   "ci95": [
+    0.017927,
+    0.093841
+   ]
+  },
+  {
+   "id": "hybrid.notice.none.peak.described",
+   "statement": "Hybrid method, synthetic measured pairs, no law of the list, 1/(1 + 9 (x - 0.7)^2): the program says that the first law describes the data",
+   "file": "hybrid_notices.json",
+   "path": "situations[32].described",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[32].n",
+   "value": 4,
+   "total": 120,
+   "ci95": [
+    0.013038,
+    0.08258
+   ]
+  },
+  {
+   "id": "hybrid.notice.none.peak.sigma.described",
+   "statement": "Hybrid method, synthetic measured pairs, no law of the list, 1/(1 + 9 (x - 0.7)^2), uncertainties: the program says that the first law describes the data",
+   "file": "hybrid_notices.json",
+   "path": "situations[33].described",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[33].n",
+   "value": 1,
+   "total": 120,
+   "ci95": [
+    0.001473,
+    0.045696
+   ]
+  },
+  {
+   "id": "hybrid.notice.none.triangle.described",
+   "statement": "Hybrid method, synthetic measured pairs, no law of the list, ||x| - 1|: the program says that the first law describes the data",
+   "file": "hybrid_notices.json",
+   "path": "situations[34].described",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[34].n",
+   "value": 111,
+   "total": 120,
+   "ci95": [
+    0.863591,
+    0.960043
+   ]
+  },
+  {
+   "id": "hybrid.notice.none.triangle.sigma.described",
+   "statement": "Hybrid method, synthetic measured pairs, no law of the list, ||x| - 1|, uncertainties: the program says that the first law describes the data",
+   "file": "hybrid_notices.json",
+   "path": "situations[35].described",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[35].n",
+   "value": 4,
+   "total": 120,
+   "ci95": [
+    0.013038,
+    0.08258
+   ]
+  },
+  {
+   "id": "hybrid.notice.sigma1.described",
+   "statement": "Hybrid method, synthetic measured pairs, uncertainties given 1 times too small: the program says that the first law describes the data",
+   "file": "hybrid_notices.json",
+   "path": "situations[37].described",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[37].n",
+   "value": 120,
+   "total": 120,
+   "ci95": [
+    0.968981,
+    1.0
+   ]
+  },
+  {
+   "id": "hybrid.notice.sigma15.described",
+   "statement": "Hybrid method, synthetic measured pairs, uncertainties given 1.5 times too small: the program says that the first law describes the data",
+   "file": "hybrid_notices.json",
+   "path": "situations[38].described",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[38].n",
+   "value": 52,
+   "total": 120,
+   "ci95": [
+    0.348102,
+    0.522701
+   ]
+  },
+  {
+   "id": "hybrid.notice.sigma2.described",
+   "statement": "Hybrid method, synthetic measured pairs, uncertainties given 2 times too small: the program says that the first law describes the data",
+   "file": "hybrid_notices.json",
+   "path": "situations[39].described",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[39].n",
+   "value": 5,
+   "total": 120,
+   "ci95": [
+    0.017927,
+    0.093841
+   ]
+  },
+  {
+   "id": "hybrid.notice.constant.lowest.right",
+   "statement": "Hybrid method, synthetic measured pairs, constant, 10 points: the true structure is first",
+   "file": "hybrid_notices.json",
+   "path": "situations[24].right",
+   "generator": "hybrid-notices",
+   "needs": [],
+   "caveat": "Synthetic sets of laws that are in the library, with normal noise. No rates for real data.",
+   "of": "situations[24].n",
+   "value": 119,
+   "total": 120,
+   "ci95": [
+    0.954304,
+    0.998527
    ]
   }
  ]

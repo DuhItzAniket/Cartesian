@@ -2,7 +2,7 @@
  "schema": "cartesian.hybrid_validation.v1",
  "description": "Counts of the hybrid method without a network on the validation records of the run implicate_v3. Fields: scripts/hybrid_validation.py",
  "status": "validation, not a test; the gates check the program, not the quality of the method",
- "repository_commit": "7078638655412cf292e81d930c33ede70bd7a2337b6d87f4bf3c0167582aeeed",
+ "repository_commit": "4734608dd250688864a19127466602cda3bb107a9592f592c5dc3ff8f167af80",
  "validation_ids_sha256": "de9256ba3a949b912906c1180eb254f5231f3774c91be7590ed3a2de69ff0c85",
  "validation_records": 1020,
  "gates": {
@@ -650,10 +650,10 @@
   "different": []
  },
  "sha256": {
-  "tuning.json": "0bdcfc7496e79aa29cfaf6c3306dc2fe78980a8013392b7f0e3d41905e9e9e10",
+  "tuning.json": "523f94660b88b6712689679fac7a6d4c8f33860681c76066c046792e9d9ca893",
   "known.json": "abaf9b718ffa119c7c08e9a17c7288bf03a1c7da47a20e4de6326b73a7deed57",
   "withheld.json": "80f096dbebb52c65d644a97bf87b5856654f2c624dd3b000af538a7bc8fe9d24",
   "closed.json": "5ff9d36765f2342d52b53d13681144757b34fd57ce0d935909bc7e5c6da33289",
-  "native.json": "cc6817bc83a6410ade4af1ea620e9771faa509f695b2201f7c3587da6d59c153"
+  "native.json": "0127e243bbae37e9064fc20e102dca8476fd3a3af7dee40a152b04b10972b141"
  }
 }

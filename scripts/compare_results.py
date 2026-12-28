@@ -102,6 +102,7 @@ NOT_REPRODUCED = [
     ("implicate_v3_physics.json", None, "registered training run on an NVIDIA L4 GPU, scored once; tables and post hoc lists can be rebuilt from its files (scripts/implicate_v3_heldout.py)"),
     ("external_baselines.json", None, "exploratory comparison with PySINDy and Operon on the test records of that run; needs its rows, which are not in git (scripts/external_baselines_heldout.py)"),
     ("hybrid_validation.json", None, "validation counts of the hybrid method; need the corpora of the registered run, which are not in git (scripts/hybrid_validation.py)"),
+    ("hybrid_notices.json", None, "warnings of the hybrid method on synthetic measured pairs; takes several minutes and needs the program implicate_laws (research-ai/cartesian_ai/hybrid_notice.py)"),
     ("prover_cpu_1m.json", None, "registered experiment of the inductive prover; its test is run once (research-ai/cartesian_ai/prover/pipeline.py)"),
     ("wave12_implicate_rt_prover_bench.json", "implicate_rt_v2_35m", "needs trained weights"),
     ("wave15_mt_int8_workstation_bench.json", None, "needs trained weights; describes a published bundle"),

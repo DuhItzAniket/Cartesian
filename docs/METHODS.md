@@ -873,7 +873,7 @@ An exploratory comparison with PySINDy and Operon on the same records is in [RES
 
 ### 14.9 Hybrid method
 
-Files: `hybrid.py` (reference), `hybrid_state.py` (training), `hybrid_eval.py` (development, tuning, gates), `decode_hypotheses.py` (part of the network), `hybrid_records.py` and `hybrid_protocol.py` (new test), [`engines/implicate-laws`](../engines/implicate-laws) (C++).
+Files: `hybrid.py` (reference), `hybrid_state.py` (training), `hybrid_eval.py` (development, tuning, gates), `decode_hypotheses.py` (part of the network), `hybrid_records.py` and `hybrid_protocol.py` (new test), `hybrid_notice.py` (check of the warnings), [`engines/implicate-laws`](../engines/implicate-laws) (C++).
 
 The lists of section 14.7 and the network answer the same question: which structure, with which constants. The hybrid method puts both into one ranking. Statistics of the training corpora give a prior and start values, least squares gives the constants, and a proposer such as the network can add structures and probability. **It has not been tested.** The counts below are those of validation records.
 
@@ -914,11 +914,71 @@ In a structure without training records each constant follows the training distr
 | curves | 8 | 1 | 0.05 | <!--claim hybrid.development.curve.known-->60/60<!--/claim--> | <!--claim hybrid.development.curve.withheld-->56/60<!--/claim--> |
 | measured pairs | 8 | 1 | 0.05 | right law first: <!--claim hybrid.development.measured.first-->233/240<!--/claim--> | –  |
 
-**Measured pairs.** Pairs (x, y) in any units, order and spacing are scaled to the range of the corpora, fitted, and fitted again in their own units; the constants refer to these. Uncertainties of y are weights. If all x lie far from zero, as years do, the laws are written in x minus the mean. No prior on constants is used. A divisor that changes its sign between two points or comes close to zero is refused, because a pole beside a single point fits any value there. So a law with a pole inside the measured range is not found, except 1/x and 1/x².
+**Measured pairs.** Pairs (x, y) in any units, order and spacing are scaled to the range of the corpora, fitted, and fitted again in their own units; the constants refer to these. Uncertainties of y are weights. If all x lie far from zero, as years do, the laws are written in x minus the mean. No prior on constants is used. A constant y is one of the laws. A divisor that changes its sign between two points or comes close to zero is refused, because a pole beside a single point fits any value there. So a law with a pole inside the measured range is not found, except 1/x and 1/x². Limits:
 
-**When the data do not decide.** The result is a list with J, misfit and constants. If the J of further laws lies within 6 of the best, a notice says that the data do not separate them. The number 6 was set by hand. J is not calibrated as a probability.
+- 5 to 100,000 points. Of more than 500 points an even choice of 500 in the order of x is used to compare the structures, and the last fit takes all points. A wave with more than about 250 periods is therefore not found.
+- Without uncertainties, deviations below about 2 millionths of the largest |y| count as rounding, as in the corpora. A small change on top of a large constant can be lost; subtract the constant first.
+- The range of x and the largest |x|, |y| and uncertainty have to lie between 10⁻⁶⁰ and 10⁶⁰.
+- Laws that agree at the points and half-way between them to 10⁻⁶ of the largest |y| are listed once.
 
-**C++ engine.** `engines/implicate-laws` has the same method behind a C interface: no external libraries, no threads, progress and cancellation between fits, and the same state file. It compiles to WebAssembly, where its test suite passes as well. On the validation records it puts the same law first as Python for <!--claim hybrid.native.trajectory.first_equal-->300/300<!--/claim--> trajectories, <!--claim hybrid.native.field.first_equal-->540/540<!--/claim--> fields, <!--claim hybrid.native.function.first_equal-->60/60<!--/claim--> functions, <!--claim hybrid.native.derivative.first_equal-->60/60<!--/claim--> derivatives, <!--claim hybrid.native.curve.first_equal-->60/60<!--/claim--> curves. It does not yet turn the token sequences of the network into structures; proposals are handed over as text by `hybrid.proposal_lines`. The state file has 0.2 MB.
+**What the result says about itself.** Every law comes with J, its misfit, its constants, the share of the variation that it explains, and, with uncertainties, χ² per degree of freedom. The share is 1 - Σ(y - f)²/Σ(y - ȳ)² for pairs and functions, 1 minus the unexplained fraction for fields, and for trajectories the smaller one of q and p, where p is compared with rest. A flag `described` says whether the first law describes the data; an application must not present the law as a result if it does not. A notice in plain sentences names, the gravest first:
+
+- *the first law does not describe the data*: with uncertainties, if χ² is larger than chance explains; for points of the corpora, if the deviations exceed the rounding; for trajectories and fields, if less than 90 % are explained. A trajectory in milliseconds, or with p = mv, or with friction, is not of the form p²/2 + V(q) and is reported in this way;
+- *the deviations follow a pattern*: if neighbouring deviations are correlated;
+- *no clear dependence on x*, if the constant is first, or an explained share below 90 %, which with strong noise is no fault of the law;
+- *one point decides*: if a law without its worst point is better than every law with all points. The point then counts as drawn evenly from the range of y, at the price 2 ln(range) + 2 ln n. This needs 10 points or more. The notice names the point and the engine returns the law without it. The data are not changed, and two wrong points are not looked for;
+- *few points*: up to 10 points, or less than 3 for each constant, unless a law with n ≥ 2k + 2 fits them exactly;
+- *laws that are not separated*: laws whose J lies within 6 of the best.
+
+The limits are a deviate of 3.3 of the normal distribution for χ² (approximation of Wilson and Hilferty) and for the correlation, about one false alarm in 2,000 for right laws with independent normal noise. The numbers 6, 90 % and 10 were set by hand. J is not calibrated as a probability.
+
+On the validation records the flag is set for every first law, right or wrong; the wrong ones fit their data as well. How often the notice is right was counted on synthetic pairs with a seed of their own, for laws of the library (`hybrid_notice.py`, `hybrid_notices.json`). Other laws than the true one often fit as well, so *another first* does not mean that the law is far from the data.
+
+| 120 synthetic sets each | True structure first | Another first, no notice | True one first, with a notice |
+|---|---|---|---|
+| 6 points, noise 1 % | <!--claim hybrid.notice.noise01.n6.right-->76/120<!--/claim--> | <!--claim hybrid.notice.noise01.n6.wrong_silent-->0/120<!--/claim--> | <!--claim hybrid.notice.noise01.n6.right_noted-->76/120<!--/claim--> |
+| 6 points, noise 5 % | <!--claim hybrid.notice.noise05.n6.right-->37/120<!--/claim--> | <!--claim hybrid.notice.noise05.n6.wrong_silent-->0/120<!--/claim--> | <!--claim hybrid.notice.noise05.n6.right_noted-->37/120<!--/claim--> |
+| 8 points, noise 1 % | <!--claim hybrid.notice.noise01.n8.right-->102/120<!--/claim--> | <!--claim hybrid.notice.noise01.n8.wrong_silent-->0/120<!--/claim--> | <!--claim hybrid.notice.noise01.n8.right_noted-->102/120<!--/claim--> |
+| 8 points, noise 5 % | <!--claim hybrid.notice.noise05.n8.right-->54/120<!--/claim--> | <!--claim hybrid.notice.noise05.n8.wrong_silent-->0/120<!--/claim--> | <!--claim hybrid.notice.noise05.n8.right_noted-->54/120<!--/claim--> |
+| 10 points, noise 1 % | <!--claim hybrid.notice.noise01.n10.right-->106/120<!--/claim--> | <!--claim hybrid.notice.noise01.n10.wrong_silent-->0/120<!--/claim--> | <!--claim hybrid.notice.noise01.n10.right_noted-->106/120<!--/claim--> |
+| 10 points, noise 5 % | <!--claim hybrid.notice.noise05.n10.right-->71/120<!--/claim--> | <!--claim hybrid.notice.noise05.n10.wrong_silent-->0/120<!--/claim--> | <!--claim hybrid.notice.noise05.n10.right_noted-->71/120<!--/claim--> |
+| 12 points, noise 1 % | <!--claim hybrid.notice.noise01.n12.right-->111/120<!--/claim--> | <!--claim hybrid.notice.noise01.n12.wrong_silent-->5/120<!--/claim--> | <!--claim hybrid.notice.noise01.n12.right_noted-->8/120<!--/claim--> |
+| 12 points, noise 5 % | <!--claim hybrid.notice.noise05.n12.right-->77/120<!--/claim--> | <!--claim hybrid.notice.noise05.n12.wrong_silent-->13/120<!--/claim--> | <!--claim hybrid.notice.noise05.n12.right_noted-->17/120<!--/claim--> |
+| 20 points, noise 1 % | <!--claim hybrid.notice.noise01.n20.right-->115/120<!--/claim--> | <!--claim hybrid.notice.noise01.n20.wrong_silent-->2/120<!--/claim--> | <!--claim hybrid.notice.noise01.n20.right_noted-->6/120<!--/claim--> |
+| 20 points, noise 5 % | <!--claim hybrid.notice.noise05.n20.right-->87/120<!--/claim--> | <!--claim hybrid.notice.noise05.n20.wrong_silent-->10/120<!--/claim--> | <!--claim hybrid.notice.noise05.n20.right_noted-->15/120<!--/claim--> |
+| 35 points, noise 1 % | <!--claim hybrid.notice.noise01.n35.right-->118/120<!--/claim--> | <!--claim hybrid.notice.noise01.n35.wrong_silent-->0/120<!--/claim--> | <!--claim hybrid.notice.noise01.n35.right_noted-->1/120<!--/claim--> |
+| 35 points, noise 5 % | <!--claim hybrid.notice.noise05.n35.right-->93/120<!--/claim--> | <!--claim hybrid.notice.noise05.n35.wrong_silent-->13/120<!--/claim--> | <!--claim hybrid.notice.noise05.n35.right_noted-->6/120<!--/claim--> |
+
+| One wrong point, 120 synthetic sets each | Another structure first, no notice | The point is named | and without it the true structure is first |
+|---|---|---|---|
+| 12 points, shifted by 0.5 standard deviations of y | <!--claim hybrid.notice.point.n12.sd05.wrong_silent-->4/120<!--/claim--> | <!--claim hybrid.notice.point.n12.sd05.point_right-->109/120<!--/claim--> | <!--claim hybrid.notice.point.n12.sd05.law_right-->85/120<!--/claim--> |
+| 12 points, shifted by 0.5 standard deviations of y, uncertainties given | <!--claim hybrid.notice.point.n12.sd05.sigma.wrong_silent-->1/120<!--/claim--> | <!--claim hybrid.notice.point.n12.sd05.sigma.point_right-->98/120<!--/claim--> | <!--claim hybrid.notice.point.n12.sd05.sigma.law_right-->60/120<!--/claim--> |
+| 12 points, shifted by 2 standard deviations of y | <!--claim hybrid.notice.point.n12.sd2.wrong_silent-->0/120<!--/claim--> | <!--claim hybrid.notice.point.n12.sd2.point_right-->110/120<!--/claim--> | <!--claim hybrid.notice.point.n12.sd2.law_right-->75/120<!--/claim--> |
+| 12 points, shifted by 2 standard deviations of y, uncertainties given | <!--claim hybrid.notice.point.n12.sd2.sigma.wrong_silent-->2/120<!--/claim--> | <!--claim hybrid.notice.point.n12.sd2.sigma.point_right-->93/120<!--/claim--> | <!--claim hybrid.notice.point.n12.sd2.sigma.law_right-->49/120<!--/claim--> |
+| 25 points, shifted by 0.5 standard deviations of y | <!--claim hybrid.notice.point.n25.sd05.wrong_silent-->1/120<!--/claim--> | <!--claim hybrid.notice.point.n25.sd05.point_right-->119/120<!--/claim--> | <!--claim hybrid.notice.point.n25.sd05.law_right-->99/120<!--/claim--> |
+| 25 points, shifted by 0.5 standard deviations of y, uncertainties given | <!--claim hybrid.notice.point.n25.sd05.sigma.wrong_silent-->1/120<!--/claim--> | <!--claim hybrid.notice.point.n25.sd05.sigma.point_right-->114/120<!--/claim--> | <!--claim hybrid.notice.point.n25.sd05.sigma.law_right-->82/120<!--/claim--> |
+| 25 points, shifted by 2 standard deviations of y | <!--claim hybrid.notice.point.n25.sd2.wrong_silent-->1/120<!--/claim--> | <!--claim hybrid.notice.point.n25.sd2.point_right-->118/120<!--/claim--> | <!--claim hybrid.notice.point.n25.sd2.law_right-->95/120<!--/claim--> |
+| 25 points, shifted by 2 standard deviations of y, uncertainties given | <!--claim hybrid.notice.point.n25.sd2.sigma.wrong_silent-->2/120<!--/claim--> | <!--claim hybrid.notice.point.n25.sd2.sigma.point_right-->109/120<!--/claim--> | <!--claim hybrid.notice.point.n25.sd2.sigma.law_right-->55/120<!--/claim--> |
+| 50 points, shifted by 0.5 standard deviations of y | <!--claim hybrid.notice.point.n50.sd05.wrong_silent-->0/120<!--/claim--> | <!--claim hybrid.notice.point.n50.sd05.point_right-->119/120<!--/claim--> | <!--claim hybrid.notice.point.n50.sd05.law_right-->101/120<!--/claim--> |
+| 50 points, shifted by 0.5 standard deviations of y, uncertainties given | <!--claim hybrid.notice.point.n50.sd05.sigma.wrong_silent-->0/120<!--/claim--> | <!--claim hybrid.notice.point.n50.sd05.sigma.point_right-->118/120<!--/claim--> | <!--claim hybrid.notice.point.n50.sd05.sigma.law_right-->106/120<!--/claim--> |
+| 50 points, shifted by 2 standard deviations of y | <!--claim hybrid.notice.point.n50.sd2.wrong_silent-->2/120<!--/claim--> | <!--claim hybrid.notice.point.n50.sd2.point_right-->118/120<!--/claim--> | <!--claim hybrid.notice.point.n50.sd2.law_right-->104/120<!--/claim--> |
+| 50 points, shifted by 2 standard deviations of y, uncertainties given | <!--claim hybrid.notice.point.n50.sd2.sigma.wrong_silent-->1/120<!--/claim--> | <!--claim hybrid.notice.point.n50.sd2.sigma.point_right-->113/120<!--/claim--> | <!--claim hybrid.notice.point.n50.sd2.sigma.law_right-->63/120<!--/claim--> |
+
+| 120 synthetic sets each | The program says that the first law describes the data |
+|---|---|
+| sin(x²) tanh(x), 40 points: not in the list | <!--claim hybrid.notice.none.sin.described-->112/120<!--/claim--> |
+| sin(x²) tanh(x), 40 points, uncertainties given: not in the list | <!--claim hybrid.notice.none.sin.sigma.described-->5/120<!--/claim--> |
+| 1/(1 + 9 (x - 0.7)²), 40 points: not in the list | <!--claim hybrid.notice.none.peak.described-->4/120<!--/claim--> |
+| 1/(1 + 9 (x - 0.7)²), 40 points, uncertainties given: not in the list | <!--claim hybrid.notice.none.peak.sigma.described-->1/120<!--/claim--> |
+| &#124;&#124;x&#124; - 1&#124;, 40 points: not in the list | <!--claim hybrid.notice.none.triangle.described-->111/120<!--/claim--> |
+| &#124;&#124;x&#124; - 1&#124;, 40 points, uncertainties given: not in the list | <!--claim hybrid.notice.none.triangle.sigma.described-->4/120<!--/claim--> |
+| law of the list, uncertainties right | <!--claim hybrid.notice.sigma1.described-->120/120<!--/claim--> |
+| law of the list, uncertainties 1.5 times too small | <!--claim hybrid.notice.sigma15.described-->52/120<!--/claim--> |
+| law of the list, uncertainties 2 times too small | <!--claim hybrid.notice.sigma2.described-->5/120<!--/claim--> |
+
+For constant data the constant is first in at least <!--claim hybrid.notice.constant.lowest.right-->119/120<!--/claim--> sets of each kind. What remains: with noise of 5 % another structure can be first without a notice. Without uncertainties a wrong law with small deviations and no clear pattern is often not recognized, as two of the three functions in the table show; with uncertainties nearly every one is. Give them where they are known. A deviance with n - k in the place of n, which weighs few points less, was tried on the sets of the tuning and dropped: it found no more right laws and left more wrong ones without a notice.
+
+**C++ engine.** `engines/implicate-laws` has the same method behind a C interface: no external libraries, no threads, progress and cancellation between fits, and the same state file. Flag and notice are the same as in Python. It compiles to WebAssembly, where its test suite passes as well. On the validation records it puts the same law first as Python for <!--claim hybrid.native.trajectory.first_equal-->300/300<!--/claim--> trajectories, <!--claim hybrid.native.field.first_equal-->540/540<!--/claim--> fields, <!--claim hybrid.native.function.first_equal-->60/60<!--/claim--> functions, <!--claim hybrid.native.derivative.first_equal-->60/60<!--/claim--> derivatives, <!--claim hybrid.native.curve.first_equal-->60/60<!--/claim--> curves. It does not yet turn the token sequences of the network into structures; proposals are handed over as text by `hybrid.proposal_lines`. The state file has 0.2 MB.
 
 **Validation.** Gates set before the tuning, on the validation records of the registered run, without a network:
 
@@ -954,7 +1014,15 @@ Earlier methods on the same records, common refit. The rules and settings of the
 - With the constants of the method more trajectories count than after the common refit, because this refit is the biased regression of ½p² on functions of the measured q ([RESULTS.md](RESULTS.md#comparison-with-pysindy-and-operon)). Both counts are reported from now on.
 - `closed_list` and `closed_list_constants` are the methods of section 14.7 with their published rules, trained on the training part of this corpus.
 
-**New test.** 3,140 new records with new seeds wait for a registered protocol ([fresh_records.json](../benchmarks/hybrid/fresh_records.json), [protocol_draft.json](../benchmarks/hybrid/protocol_draft.json)). None of their laws occurs in an earlier corpus. The primary comparison is the method with against without the network. The program that judges refuses a draft, works once, and compares the checksums of records, state and code. How the network's hypotheses are made on another machine is described in [HYBRID_GPU_STEP.md](../research-ai/HYBRID_GPU_STEP.md).
+**New test.** 3,140 new records with new seeds wait for a registered protocol ([fresh_records.json](../benchmarks/hybrid/fresh_records.json), [protocol_draft.json](../benchmarks/hybrid/protocol_draft.json)). None of their laws occurs in an earlier corpus.
+
+- *Primary comparison.* The method with against without the network on the 2,040 records of known structure, the only ones that the network can know. By the validation counts the method alone misses about 26 of them, so the network can add at most about 1.3 percentage points, and at least 6 laws are needed for p < 0.05. The comparison can go either way. The 2 points that the project plan asks for cannot be reached by this estimate; they are computed as a secondary comparison and expected to fail.
+- *Other methods.* The network alone, the lists that existed before (`training_structures_ic` and `closed_list_constants`), and, descriptive only, PySINDy and Operon with the settings of [their protocol](../benchmarks/external_tools/protocol.json). These two know nothing of the training corpora, and PySINDy has no u_xxxx, so the diffusion of fourth order is left out for it. The wider library of the hybrid method holds the terms of all withheld groups, which is an advantage over every other method there.
+- *Answers.* `hybrid_protocol.py answer` writes, for one method, a first line with the checksums of inputs, state, hypotheses, weights of the network and code. Hypotheses of other weights, settings or inputs are refused.
+- *Judgement.* `hybrid_protocol.py register` writes the protocol with the checksums of state and code and the weight of the proposals, and refuses a draft with open points. `judge` compares all of this with the files and with the first line of every answer. Before it reads a law it leaves a mark beside the records and one beside the protocol; with either of them it only repeats the same interrupted judgement. This prevents mistakes. It does not prevent somebody from deleting the marks or writing a false first line.
+- *Records.* Inputs and answers are in separate folders, so that the inputs can be sent alone.
+
+How the network's hypotheses are made on another machine is described in [HYBRID_GPU_STEP.md](../research-ai/HYBRID_GPU_STEP.md).
 
 ---
 

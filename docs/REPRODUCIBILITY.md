@@ -109,6 +109,7 @@ From `scripts/compare_results.py`:
 | Script | Purpose |
 |---|---|
 | `scripts/check_claims.py` | consistency of ledger, result files and quoted numbers |
+| `research-ai/cartesian_ai/hybrid_notice.py` | warnings of the hybrid method on synthetic measured pairs (`hybrid_notices.json`); needs NumPy and the program `implicate_laws`, no corpora and no weights |
 | `scripts/hybrid_validation.py` | collects the validation counts of the hybrid method from its reports ([section 9](#9-what-cannot-be-reproduced-here)) |
 | `scripts/external_baselines_heldout.py` | collects the comparison with PySINDy and Operon from its rows ([section 9](#9-what-cannot-be-reproduced-here)) |
 | `scripts/provenance.py` | record of commit, tools, machine and load |

@@ -15,6 +15,8 @@ cmake -S . -B build && cmake --build build --target implicate_laws
 build/engines/implicate-laws/implicate_laws engines/implicate-laws/data/hybrid_state.txt --points gas.csv
 ```
 
-`gas.csv` holds one pair x, y per line and, if known, the standard uncertainty of y as a third column. Columns are separated by commas, semicolons or white space; with semicolons a comma is a decimal comma. Text after `#` and one line of names are skipped. The answer is a list of laws with J, the deviation and the constants, and a sentence if the data do not separate the first ones.
+`gas.csv` holds one pair x, y per line and, if known, the standard uncertainty of y as a third column. Columns are separated by commas, semicolons or white space; with semicolons a comma is a decimal comma. Text after `#` and one line of names are skipped. The answer is a list of laws with J, the deviation, the share of the variation that is explained, and the constants, and a note if no law of the list describes the data, if one point decides, if the points are few, or if the data do not separate the first laws.
+
+For applications: `cartesian_laws_described` returns 0 if the first law does not describe the data. Then show the notice and do not present the law as a result. Show the explained share beside every formula. `cartesian_laws_suspect` names a point that decides, with the law that follows without it. Trajectories need p = dq/dt in the units of q and t. The time for measured pairs hardly grows above 500 points; that for trajectories grows in proportion to their number. Every call reports its progress and can be cancelled.
 
 For WebAssembly compile `src/laws.cpp` with Emscripten, C++ exceptions enabled, for example `em++ -std=c++23 -O3 -fwasm-exceptions -sALLOW_MEMORY_GROWTH=1`. The test program runs in Node.js if the state file is embedded.

@@ -56,7 +56,7 @@ The last line names the output and its SHA-256.
 
 Send `validation_hypotheses.jsonl` and the last line of the output. Do not commit the file.
 
-On the machine with the records two commands follow. The first chooses the weight of the proposals by the rule that was written before ([selection_rule.json](../benchmarks/hybrid/selection_rule.json)); 0, the method without the network, is among the choices. The second scores the validation records with it.
+On the machine with the records two commands follow. Both refuse hypotheses of other weights or settings. The first chooses the weight of the proposals by the rule that was written before ([selection_rule.json](../benchmarks/hybrid/selection_rule.json)); 0, the method without the network, is among the choices. The second scores the validation records with it.
 
 ```bash
 python3 research-ai/cartesian_ai/hybrid_eval.py weigh --table table.pkl --rules benchmarks/hybrid/tuning.json \
@@ -73,9 +73,9 @@ The inputs of the new test records are decoded later, after the protocol has bee
 
 ## Text for the session on the laptop
 
-> Work in the repository Cartesian, branch `hybrid-method`. Read `research-ai/HYBRID_GPU_STEP.md` and carry out sections 1 to 4 on this laptop (Windows 11, RTX 4050 with 6 GB).
+> Work in the repository Cartesian: `git fetch`, then branch `hybrid-method`. Read `research-ai/HYBRID_GPU_STEP.md` and carry out sections 1 to 4 on this laptop (Windows 11, RTX 4050 with 6 GB).
 >
-> - I put `best.pt` and `validation_inputs.jsonl` into `C:\cartesian-data`. Do not copy them into the repository, do not commit or upload them, and do not print their content.
+> - I put `best.pt` and `validation_inputs.zip` into `C:\cartesian-data`. Unpack the second one there; it holds `validation_inputs.jsonl`. Do not copy them into the repository, do not commit or upload them, and do not print their content.
 > - Check both checksums of section 1 first. Stop and tell me if one differs.
 > - Create the Python environment in `C:\cartesian-data\venv`. Do not change the system's Python or the graphics driver. If CUDA is not found, tell me what `nvidia-smi` and PyTorch say before you try something else.
 > - Run the trial with 5 inputs and tell me the time per input and the expected time of the whole run. Then run the whole file. If it is interrupted, start the same command again.
