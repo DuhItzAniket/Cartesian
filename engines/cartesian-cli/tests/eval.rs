@@ -70,6 +70,46 @@ fn invalid_arguments_exit_with_status_2_and_print_no_json() {
     }
 }
 
+/// `--formula` and `--latex` read formulas as people write them and say how they were read.
+#[test]
+fn formulas_are_read_and_evaluated() {
+    let reading = r#"{"schema":"cartesian.reading.v1","statement":"function","name":"y","argument":"x","text":"y = (1/2)*x","latex":"y = \\frac{1}{2} x","expression":"((1 / 2) * x)","variables":["x"],"parameters":[],"warnings":[{"position":7,"message":"Only one factor belongs to the denominator: a/b c is read as (a/b)*c. For the other meaning write a/(b c)."}],"rewrites":[]}"#;
+    assert_eq!(eval(&["--formula", "y = 1/2x"]), (Some(0), format!("{reading}\n"), String::new()));
+    let evaluated = eval(&["--formula", "y = 1/2x", "--x", "3", "--interval", "1", "1"]).1;
+    let fields = r#"{"schema":"cartesian.eval.v1","expression":"((1 / 2) * x)","derivative":"0.5","x":3.0,"value":1.5,"#;
+    assert!(evaluated.starts_with(fields) && evaluated.ends_with(&format!(",\"reading\":{reading}}}\n")), "{evaluated}");
+
+    let (code, stdout, _) = eval(&["--latex", r"\tan x\le y"]);
+    assert_eq!(code, Some(0));
+    for part in [
+        r#""statement":"inequality","relation":"<=""#,
+        r#""variables":["x","y"]"#,
+        r#""rewrites":[{"function":"tan(u)","formula":"sin(u)/cos(u)","domain":"cos(u) not 0"}]"#,
+    ] {
+        assert!(stdout.contains(part), "{stdout}");
+    }
+
+    let at = ["--x", "1", "--interval", "0", "1"];
+    let cases: [(&[&str], &str); 7] = [
+        (&["--formula", "x + * 2"], "at character 5: A number, a name or a bracket is missing before this sign."),
+        (&["--latex", r"\foo"], "at character 1: The LaTeX command"),
+        (&["--formula", "x^2 + y^2 = 1", "--x", "1", "--interval", "0", "1"], "x^2 + y^2 = 1 has no value"),
+        (&["--formula", "a x", "--x", "1", "--interval", "0", "1"], "the formula contains a"),
+        (&["--formula", "x", "--x", "1"], "--interval <lo> <hi> is required"),
+        (&["--formula", "x", "--expr", "x"], "give one of"),
+        (&["--formula", "x", "--latex", "x"], "give one of"),
+    ];
+    for (args, message) in cases {
+        let (code, stdout, stderr) = eval(args);
+        assert_eq!((code, stdout.as_str()), (Some(2), ""), "{args:?}");
+        assert!(stderr.contains(message), "{args:?}: {stderr}");
+    }
+    let both: Vec<&str> = ["--expr", "2*sin(x)"].into_iter().chain(at).collect();
+    let formula: Vec<&str> = ["--formula", "2sin x"].into_iter().chain(at).collect();
+    let (old, new) = (eval(&both).1, eval(&formula).1);
+    assert!(new.starts_with(old.trim_end().trim_end_matches('}')), "{old}{new}");
+}
+
 /// Nesting up to the length limit does not exhaust the stack.
 #[test]
 fn deeply_nested_expressions_are_evaluated() {
