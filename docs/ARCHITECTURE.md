@@ -78,7 +78,7 @@ The layout is defined twice, in [`ffi_abi.rs`](../engines/abscissa/src/ffi_abi.r
 | 4 | Mul | 10 | Sin | 16 | Square |
 | 5 | Div | 11 | Cos | | |
 
-`abi.hpp` declares the small set of functions that the driver and its tests call. [`applicate_capi.hpp`](../engines/applicate/include/cartesian/applicate_capi.hpp) adds integration with several degrees of freedom, ensembles, implicit integration, Lyapunov spectra and time-step validators. [`spissitude_capi.hpp`](../engines/spissitude/include/cartesian/spissitude_capi.hpp) computes Christoffel symbols from ten tapes, and [`polytope_capi.hpp`](../engines/spissitude/include/cartesian/polytope_capi.hpp) handles polytopes in any dimension. [`simulation_capi.hpp`](../engines/applicate/include/cartesian/simulation_capi.hpp) creates and runs simulations defined by tapes; it copies the tapes, so they may be released after the call ([SIMULATION.md](SIMULATION.md)). No function throws across the boundary. Functions with an integer result return a status; the evaluation functions return NaN for a malformed tape.
+`abi.hpp` declares the small set of functions that the driver and its tests call. [`applicate_capi.hpp`](../engines/applicate/include/cartesian/applicate_capi.hpp) adds integration with several degrees of freedom, ensembles, implicit integration, Lyapunov spectra and time-step validators. [`spissitude_capi.hpp`](../engines/spissitude/include/cartesian/spissitude_capi.hpp) computes Christoffel symbols from ten tapes, and [`polytope_capi.hpp`](../engines/spissitude/include/cartesian/polytope_capi.hpp) handles polytopes in any dimension. [`simulation_capi.hpp`](../engines/applicate/include/cartesian/simulation_capi.hpp) creates and runs simulations defined by tapes; it copies the tapes, so they may be released after the call ([SIMULATION.md](SIMULATION.md)). [`surface_capi.hpp`](../engines/applicate/include/cartesian/surface_capi.hpp) computes surfaces from a tape in steps, with a limit on memory, progress and facts about the mesh, and cuts them with planes. No function throws across the boundary. Functions with an integer result return a status; the evaluation functions return NaN for a malformed tape.
 
 A tape that arrives in C++ is validated before use (`validate_tape` in [`tape_vm.hpp`](../engines/applicate/include/cartesian/tape_vm.hpp)): known operation codes, all indices in range, every register written before it is read. An accepted tape cannot make the interpreter access memory out of bounds, provided the pointers and lengths of the view are true.
 
@@ -209,6 +209,7 @@ The server answers one JSON object per line with one line. Its commands are `hel
 | Python | none | | |
 
 - `engines/cartesian-cli/build.rs` compiles the C interfaces of Applicate and Spissitude with `CXX` (default `g++`) and links them into the driver. CMake is not needed for this.
+- `app/shapes/build.rs` does the same for the application, with the compiler of each system or, for WebAssembly, with Emscripten ([ADR-010](ADRS/ADR-010-cpp-engines-in-the-application.md)).
 - CMake options: `CARTESIAN_BUILD_TESTS` (on by default), `CARTESIAN_WERROR`, `CARTESIAN_SANITIZE` (for example `address,undefined`), and `CARTESIAN_IMPLICATE_SANITIZE` for the runtime alone.
 - `scripts/package_workstation.sh` builds an archive with the programs, the page and the server for Linux. It needs Python 3.10 or later and a C library at least as new as that of the build machine. `scripts/smoke_test_bundle.sh` runs the archive with the source tree hidden.
 
@@ -216,7 +217,7 @@ The server answers one JSON object per line with one line. Its commands are `hel
 
 | What | Where | Command |
 |---|---|---|
-| C++ suites (15 programs) | `engines/*/src/test_*.cpp` | `ctest --test-dir build` |
+| C++ suites (16 programs) | `engines/*/src/test_*.cpp` | `ctest --test-dir build` |
 | Rust unit and integration tests | `engines/*/src`, `engines/ordinate/tests`, `engines/cartesian-cli/tests` | `cargo test --workspace` |
 | Lean: sources, build, kernel replay, axioms, checker | `engines/axioma`, `engines/axioma/tests` | `scripts/verify_lean.sh` |
 | Prover: engine, rendering, server, final check, attempts to cheat, benchmark, leakage audit | `research-ai/tests/test_prover_*.py` | the Python command below; tests that need Lean are skipped without it; with `CARTESIAN_REQUIRE_LEAN=1` they fail instead |
@@ -241,7 +242,7 @@ The script does not check the proofs that the inductive prover finds. That is do
 | Job | Content |
 |---|---|
 | `cpp23-physics` | C++ build with warnings as errors, all C++ suites, loading of a `.ctsn` file written by Python |
-| `cpp23-sanitizers` | All C++ suites with the address and undefined-behaviour sanitizers; the runtime suite with the thread sanitizer |
+| `cpp23-sanitizers` | All C++ suites with the address and undefined-behaviour sanitizers; the runtime and surface suites with the thread sanitizer |
 | `lean4-axioma` | `scripts/verify_lean.sh` and its self-test, which injects defects and requires that they are found; the proof server; all prover tests with Lean, including proofs that try to cheat |
 | `rust-polyglot` | Rust tests with C++ and Lean, the driver, validation of shader source with naga |
 | `python-implicate` | Python tests with the standard library only; constant refinement compared with the published files; ledger, figures, and quoted numbers and withdrawn statements in all texts |

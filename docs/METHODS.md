@@ -582,11 +582,32 @@ The special solvers use the same differences but other methods in time. Their di
 
 ## 10. Surface meshes
 
-File: `engines/applicate/include/cartesian/mesh_export.hpp`.
+Files: `engines/applicate/include/cartesian/{mesh_export,surface_mesh,surface_capi}.hpp`.
 
-An implicit surface F(x, y, z) = c is triangulated by marching tetrahedra. Each cube is divided into Kuhn's six tetrahedra, whose faces agree between neighbours. Each crossed grid edge has one vertex, located by safeguarded false position and kept away from the grid nodes.
+**F(x, y, z) = c** is triangulated by marching tetrahedra. Each cube is divided into Kuhn's six tetrahedra, whose faces agree between neighbours. Each crossed grid edge has one vertex, located by safeguarded false position and kept away from the grid nodes.
 
-The mesh is closed and consistently oriented if the surface stays inside the sampling box and all samples are finite. This follows from the combinatorics and is tested. Otherwise it has boundary edges. Features smaller than a grid cell can be missed, and a pole at which F changes sign gives a spurious sheet.
+The mesh is closed and consistently oriented if the surface stays inside the sampling box and all samples are finite. This follows from the combinatorics and is tested. Otherwise it has boundary edges. Features smaller than a grid cell can be missed, and a pole at which F changes sign gives a spurious sheet, unless triangles at jumps are left out (below).
+
+**z = f(x, y)** is computed at the nodes of a plane grid and joined by two triangles per cell, which are cut where the surface leaves the box. This takes far fewer evaluations than the tetrahedra. Whatever happens between the nodes can be missed here as well.
+
+**Jumps.** On request, and always in the application, triangles across a pole or a step are left out and counted. For F: if |F| at the crossing found is still above a thousandth of the larger corner value, the edge is halved up to 50 times; if |F| stays above that bound, it is a jump. For f: an edge that climbs by more than a hundredth of the height of the box is halved on the side of the larger difference; if a quarter of the difference is left after 50 halvings, it is a jump. Steps smaller than these bounds are not noticed, and a continuous function that climbs within 10⁻¹⁵ of an edge would be taken for a jump.
+
+**Measured distance.** Seven points of every triangle are compared with the formula. For z = f the result is the difference in height. For F it is the distance to a zero that is looked for on the line along the gradient, by a change of sign; if F is continuous there, the surface is not farther away than this. Points without such a zero within a cell are counted. The number concerns the triangles that exist. It says nothing about parts of the surface that were missed.
+
+**Limits.** The numbers of vertices and triangles are counted from the samples before memory is taken for them. The work is divided into layers, between which it can be shown and stopped.
+
+**Section** with a plane: one segment or none per triangle, ends on shared edges computed once, so that the section of a closed mesh is closed.
+
+Tests (`test_surface`), with grids of 24, 48 and 96 cells per axis:
+
+| Shape | Result |
+|---|---|
+| Sphere, torus | closed, Euler characteristic 2 and 0; observed orders of area 1.93 and 2.09, of volume 1.96 and 2.07 between the two finest grids |
+| Sphere, 20 cells: largest distance of the test points | equal to the exact distance to 10⁻⁴ of it |
+| Plane in a box | area correct to 10⁻¹², by both ways |
+| Saddle z = x² - y², 15 against 120 cells | order of the area between 1.8 and 2.2 per doubling, by both ways. For a single doubling the tetrahedra gave between 1.2 and 2.9 |
+| z = 1/x | two sheets, no triangle between them |
+| Section of a sphere | closed; length to 10⁻³ and area to 2 × 10⁻³ of the exact values at 60 cells |
 
 For a sphere and a torus on one grid the Euler characteristics are <!--claim mesh.sphere.euler-->2<!--/claim--> and <!--claim mesh.torus.euler-->0<!--/claim-->, and the relative area errors <!--claim mesh.sphere.area_error-->8.8e-4<!--/claim--> and <!--claim mesh.torus.area_error-->8.7e-4<!--/claim--> (`bench_physics`).
 
@@ -612,7 +633,7 @@ The Thomas-Wigner rotation of two boosts is computed from tan(θ/2) = |h₁ × h
 
 ### 11.3 Polytopes and slices
 
-Tesseract, 16-cell, 24-cell and 600-cell are stored with vertices, edges, faces and cells.
+Tesseract, 16-cell, 24-cell and 600-cell are stored with vertices, edges, faces and cells. The 120-cell is made as the dual of the 600-cell ([section 11.4](#114-polytopes-in-any-dimension)).
 
 A slice with the hyperplane w = w₀ is built from signs, not from comparing computed points:
 
@@ -629,6 +650,10 @@ Implicit hypersurfaces F(x, y, z, w) = 0 given by a tape are sliced by restricti
 File: `engines/spissitude/include/cartesian/polytope_nd.hpp`.
 
 The regular simplex, the cube and the cross-polytope exist in every dimension n. They are stored with their faces of all dimensions, or only up to a chosen one, because their number grows quickly: a cube has 3ⁿ faces, itself included. Each k-face is the list of the (k-1)-faces that bound it. The numbers of k-faces are C(n+1, k+1), 2^(n-k) C(n, k) and 2^(k+1) C(n, k+1).
+
+**Further bodies in four dimensions** (`regular_polytopes4.hpp`): 24-cell and 600-cell in the same form, and the 120-cell as the dual of the 600-cell: a vertex over the centre of every cell, and the incidences read backwards. Numbers of faces, edge lengths, volumes (relative error below 10⁻¹¹) and slices are tested.
+
+**Solids.** For a slice in three dimensions the 2-faces are listed counter-clockwise seen from outside, and area and volume are summed over cones from an inner point.
 
 **Check.** `consistent()` requires two different vertices per edge, exactly two (k-1)-faces between every k-face and every (k-2)-face of its boundary, and the relation of Euler and Poincaré, f₀ - f₁ + f₂ - ... ± f_(d-1) = 1 - (-1)^d. These are necessary conditions. They do not test whether the coordinates fit.
 

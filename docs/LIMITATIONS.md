@@ -61,8 +61,10 @@ This document lists what Project Cartesian does not show, the assumptions behind
   - Diffusion that vanishes with the solution is right only if it is entered as a flux. Written out, the front stands still on every grid; there is a warning.
   - Outflow ends suit transport that leaves. For waves of coupled fields, of which one part enters, there is no absorbing boundary. Reflection at the other kinds of ends is recognised for single equations only.
   - At large tolerances the explicit method can step across a singularity.
-  - Everything runs on one thread. Results are equal bit for bit only for the same build; other systems and WebAssembly differ in the last digits. WebAssembly was tested under Node.js, not in a browser.
+  - Everything runs on one thread. Results of the solvers are equal bit for bit only for the same build; other systems and WebAssembly can differ in the last digits. WebAssembly was tested under Node.js, not in a browser.
   - The Studio does not use these solvers.
+
+- **Surfaces** ([METHODS, section 10](METHODS.md#10-surface-meshes)) are made from samples on a grid. Parts smaller than a cell can be missing, and nothing in the result says that nothing is missing. They are never "Enclosed". The measured distance holds at the test points on the triangles that exist. Jumps are recognised by numerical criteria, so a small step can be drawn as a wall and an extremely steep continuous surface can be left out.
 
 ## Relativity: Spissitude
 

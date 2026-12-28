@@ -14,6 +14,12 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 
 ### Added
 
+**Surfaces and polytopes in the application (28 December 2026)**
+- `surface_mesh.hpp` and `surface_capi.hpp`: surfaces z = f(x, y), the measured distance between a mesh and its formula, sections with a plane, and a C interface that computes in steps, with a limit on memory, progress and an end at any time.
+- Marching tetrahedra (`mesh_export.hpp`) run layer by layer, can leave out triangles at poles and steps, and count connected parts. **Changed:** the vertices are numbered in the same order whatever the compiler; before, GCC and Clang gave different orders. All published numbers are the same.
+- `regular_polytopes4.hpp`: the 120-cell, and 24-cell and 600-cell with all faces; `polytope_capi.hpp` gives outward polygons, area and volume of solids and the known numbers of faces.
+- `app/shapes`: the C++ engines are compiled with the application for every system, and with Emscripten 7.0.5 for the web version, still as one module without imports ([ADR-010](docs/ADRS/ADR-010-cpp-engines-in-the-application.md)). The application has no view for them yet.
+
 **Abscissa and Ordinate (Rust)**
 - Equality saturation with e-matching, congruence closure, cost extraction and proof extraction (`egraph.rs`). It replaces a breadth-first search over whole expressions.
 - Exact certificate format for all finite double constants; certificate fuzzing and a comparison of both searches (`cartesian-cli fuzz-certificates`, `compare-search`).

@@ -496,6 +496,19 @@ Marked numbers in the new entries come from the ledger `benchmarks/claims.json`.
 - **Moving the picture:** The finished picture is moved and the new one is made less often. In Chromium at 390 by 844 with the processor slowed down four times, on a shared machine, 3 to 17 of about 300 pictures came later than 25 ms with two curves, against 78 and 87 before. This is no measurement on a phone.
 - **What the former tests had missed:** They filled fields without a tap or a click, looked at the page only at rest, and compared pixels only for curves of equal depth. In the figure as SVG a finer curve covered half of the cells of a coarser one.
 
+### Entry 047: The C++ engines in the application
+- **Date:** 2026-12-28
+- **Question:** How can the C++ engines run in the application on every system and in the browser, and do they give the same results there?
+- **Status:** Works on Linux (x86-64, and ARM64 in the emulator QEMU) and as WebAssembly in Node.js 22 and Chromium 159. The builds for Windows, macOS, Android and iOS are described in the workflow and have not run. No view of the application uses shapes yet.
+- **Decision:** Emscripten 7.0.5 for the C++ files of the web version, linked by Rust into the one module; the compiler of each system elsewhere ([ADR-010](ADRS/ADR-010-cpp-engines-in-the-application.md), with the table of the trials). The simulation engine compiles and runs the same way.
+- **Two causes of differences found:**
+  - The vertices of a mesh had other numbers with GCC than with Clang, because three calls that number vertices stood in one list of arguments, whose order of evaluation is open. The shape was the same. The calls now follow one another.
+  - `x^2` was computed by `pow`. The functions `pow` of glibc and of WebAssembly differ in the last digit for some squares. The application now writes integer powers as products before it hands the tape to C++. The plotter is unchanged.
+- **Result:** 22 stored shapes that use only operations fixed by IEEE 754 are equal bit by bit in all three builds. 10 with sin, cos, exp, ln, general powers or rotations have equal numbers of parts and agree up to 1e-11 in area, volume and distance. Moving these surfaces by 1e-13 changes no number of parts.
+- **Meshes:** The edges are now numbered without a hash table and the samples are taken eight at a time. 72³ cells of a surface with five holes: 57 instead of 73 ms on the same shared machine. All published numbers for the sphere and the torus, except the times, came out the same again.
+- **Times,** the same machine, best of seven, with analysis and packing: that surface with 187,656 triangles 87 ms as WebAssembly, with the measured distance at 1.3 million points 257 ms; z = (x² + 3y²) e^(1-x²-y²) on 120 by 120 cells 9 ms, against 148 ms by tetrahedra on 120 × 120 × 74. A section takes 5 ms in Chromium.
+- **Checks against known values:** tables in [METHODS, sections 10 and 11.4](METHODS.md#10-surface-meshes).
+
 ---
 
 ## 2. Lean theorems in v0.7.0

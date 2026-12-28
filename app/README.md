@@ -4,12 +4,12 @@ The Graph view: up to six equations in x and y, typed as people write them and d
 
 Version `0.8.0-trial.1` is a test version. The plan is in [docs/APPLICATION_PLAN.md](../docs/APPLICATION_PLAN.md); the Graph view is its phase 3. Finding formulas, import of data, pages with explanations, checked simplification and a server do not exist yet and are not shown.
 
-**What was tested so far:** this version as web version in Chromium and as a Linux package under a virtual display, on Ubuntu 24.04, x86-64. The first trial, with a plain page in place of the Graph view, was installed on a laptop with Windows 11 and a phone with Android 15 on 28 December 2026 ([research log, entry 044](../docs/RESEARCH_LOG.md)). The Graph view has not been on a phone yet. The builds for all systems are described in [`.github/workflows/app.yml`](../.github/workflows/app.yml).
+**What was tested so far:** this version as web version in Chromium and as a Linux package under a virtual display, on Ubuntu 24.04, x86-64. The first trial, with a plain page in place of the Graph view, was installed on a laptop with Windows 11 and a phone with Android 15 on 28 December 2026 ([research log, entry 044](../docs/RESEARCH_LOG.md)). The Graph view has not been on a phone yet. The engines for shapes in space ([below](#shapes-in-space)) ran on Linux and in Chromium only. The builds for all systems are described in [`.github/workflows/app.yml`](../.github/workflows/app.yml).
 
 ## Get a finished build
 
 1. Open the page "Actions" of the repository on GitHub and choose "Application".
-2. Open the newest run. A pull request to `main` that changes `app/`, the engines `abscissa` or `ordinate`, or the workflow starts one; a push without a pull request does not. The button "Run workflow" appears only after the workflow has been merged into `main`. A run with a red mark can still hold files: each job keeps its files before it compares plots and starts the program.
+2. Open the newest run. A pull request to `main` that changes `app/`, one of the engines `abscissa`, `ordinate`, `applicate` or `spissitude`, or the workflow starts one; a push without a pull request does not. The button "Run workflow" appears only after the workflow has been merged into `main`. A run with a red mark can still hold files: each job keeps its files before it compares plots and starts the program.
 3. Download the artifact for your system at the bottom of the page. GitHub keeps it for 30 days. A login to GitHub is needed.
 4. Unpack the zip file. `SHA256SUMS.txt` holds the checksums. To compare: `sha256sum -c SHA256SUMS.txt` (Linux), `shasum -a 256 -c SHA256SUMS.txt` (macOS), `Get-FileHash FILE` (Windows, PowerShell).
 
@@ -99,12 +99,14 @@ npm ci                     # exact versions of the lockfile; installation script
 
 | Goal | Also needed | Command |
 |---|---|---|
-| Web version in `dist/web` | `rustup target add wasm32-unknown-unknown` | `npm run build:web` |
+| Web version in `dist/web` | `rustup target add wasm32-unknown-unknown`, Python 3.10 or later, and once `npm run emscripten` | `npm run build:web` |
 | Windows installers | Microsoft C++ Build Tools | `npm run tauri build -- --bundles nsis,msi` |
 | Linux packages | `libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev patchelf file xdg-utils` | `npm run tauri build -- --bundles deb,appimage` |
 | macOS disk image | Xcode, `rustup target add x86_64-apple-darwin aarch64-apple-darwin` | `npm run tauri build -- --target universal-apple-darwin --bundles app,dmg` |
 | Android package | Java 17, Android SDK and NDK, `ANDROID_HOME`, `NDK_HOME` | steps of the job `android` in the workflow |
 | iOS builds | Mac, Xcode, `brew install xcodegen` | steps of the job `ios` in the workflow |
+
+Every system also needs a compiler for C++20: the C++ Build Tools of Visual Studio 2022, Xcode, the NDK, or GCC 13 on Linux (`sudo apt install g++`). `npm run emscripten` fetches Emscripten 7.0.5 for the web version into `.tools/` (308 MB on Linux, 1.5 GB unpacked) and checks its SHA-256. Nothing outside this folder changes; deleting it removes everything.
 
 The results are in `target/release/bundle`. While building for Windows and Linux, the Tauri program downloads the tools of the installers (NSIS, WiX, linuxdeploy) from GitHub. The Android and Xcode projects are generated into `src-tauri/gen` and not stored in git.
 
@@ -113,17 +115,20 @@ The results are in `target/release/bundle`. While building for Windows and Linux
 ## Tests
 
 ```bash
-cargo test --locked                  # limits, packing, stored plots with native code
+cargo test --locked                  # limits, packing, stored plots and shapes with native code
 npm run check                        # types and accessibility rules
 npm run build:web && npm test        # both engine implementations, drawing, native code against WebAssembly
 npm run test:browser                 # in Chromium, also the page of the application with stand-ins for its commands: npx playwright install chromium, or CHROMIUM_PATH=…
 npm run test:browser -- FOLDER keyboard   # with pictures, only tests with "keyboard" in the name
-cargo run --release -p cartesian-bridge --bin check-plots   # stored plots on this system, with times
+npm run wasm:simulation              # the engine for simulations as WebAssembly, which no page uses yet
+cargo run --release -p cartesian-bridge --bin check-plots   # stored plots and shapes on this system, with times
 ```
 
 The browser tests run every flow at 1440 × 900, 1024 × 768, 390 × 844 and 360 × 640 in light and dark, with the rules of [axe](https://github.com/dequelabs/axe-core) for accessibility, with text at 200 %, and once with the keyboard alone. One rule is relaxed for one element: the name of a printed formula is the formula in words, not its letters.
 
 `testdata/plots.txt` holds 34 plots with the number of cells and a fingerprint of all cells. Native code and WebAssembly must reproduce them on every system. 17 of them use only operations that IEEE 754 fixes. The others use sin, cos, exp, ln or general powers from the library of the system, so equality there is an observation. It is not a proof that the libraries agree: moving the results of these functions by one unit in the last place changed none of the 32 plots that the set had then.
+
+`testdata/shapes.txt` does the same for surfaces, sections and polytopes. 22 of the 32 lines use only operations that IEEE 754 fixes and must be equal bit by bit. The others must have the same numbers of vertices, edges and triangles, and lengths, areas and volumes within 1e-11; the reason for this number stands in `bridge/src/stored_shapes.rs`.
 
 One browser test drags the plot with the processor slowed down four times and prints how many pictures came late. The number depends on the machine; the test fails only if more than a third is late.
 
@@ -131,12 +136,14 @@ One browser test drags the plot with the processor slowed down four times and pr
 
 | Folder | Content |
 |---|---|
-| `bridge/` | Rust, no external crates: unpacks a request, checks it, calls reader and plotter, packs the answer; proposals for equations that cannot be read; the sign test of the first page; the stored plots |
+| `shapes/` | the C++ engines for surfaces and polytopes: compiled by its build script with the compiler of the system or with Emscripten, behind a safe interface in Rust |
+| `bridge/` | Rust, no external crates: unpacks a request, checks it, calls reader and plotter, packs the answer; proposals for equations that cannot be read; the sign test of the first page; surfaces, sections and polytopes (`space.rs`); the stored plots and shapes |
 | `wasm/` | the bridge as a WebAssembly module without imports |
 | `src-tauri/` | the application: a window, the engine behind two commands (`engine.rs`), files behind the dialogs of the system (`files.rs`) |
 | `src/engine/` | the interface `Engine` and its implementations for WebAssembly and native code; a server can be a third one |
 | `src/session.svelte.ts` | the state: project, undo, readings, results, files |
 | `src/project/`, `src/files/` | project, history, file formats, saving and opening |
+| `src/space/` | keeps the engine at the newest surface: a coarse one first, then the wanted one, then its measured distance |
 | `src/plot/` | view, drawing on the screen, places of numbers and signs, figures as SVG |
 | `src/appearance/` | palettes, contrast, settings. All colours are in `palettes.ts` |
 | `src/parts/` | the parts of the page; `icons.ts` holds the drawn signs |
@@ -150,9 +157,23 @@ One browser test drags the plot with the processor slowed down four times and pr
 - **Limits.** 1,000 characters, 100 nested levels, depth 12. They do not make every plot fast: the slowest equation found so far, with 99 general powers, took about 50 seconds at depth 11 on a computer. Ordinary equations take milliseconds. A depth chosen by the application ends earlier where most of the view stays undecided. A table of cells has at most a million lines.
 - **Several plots at once.** Up to three, one less than the device has processors, and never two for the same equation. Formulas are read beside them and never wait. "Stop" ends all running plots, also in the application: the plotter asks before every tile whether its result is still wanted.
 - **Files.** The page of the application has no access to files. It hands content and a proposed name to `save_file` and gets text from `open_file`; the user chooses the place in the dialog of the system, which belongs to the window. Only the project that was chosen last is written again without a dialog, and an opened file counts as chosen only after the page could read it. On computers a file is written beside the old one and then takes its place, so that a failure leaves the old one. The dialogs come from `tauri-plugin-dialog`; its commands and those of `tauri-plugin-fs` are not open to the page and are removed from the build.
-- **Closed to the network.** The content security policy allows only parts of the application itself, the window cannot leave its page, and the page may call only the seven commands of `build.rs`. There is no update check and no telemetry. On Android the network permission is removed.
+- **Closed to the network.** The content security policy allows only parts of the application itself, the window cannot leave its page, and the page may call only the eight commands of `build.rs`. There is no update check and no telemetry. On Android the network permission is removed.
 - **Fonts.** Source Sans 3 for text and STIX Two Math for formulas, both under the SIL Open Font License 1.1, are part of the application. Formulas are MathML; a web view without it shows them in one line.
 - **Separate from the engines.** `app/Cargo.toml` is a workspace of its own. The workspace at the root keeps its zero external crates. The third-party parts are listed with versions and licences in [THIRD_PARTY.md](THIRD_PARTY.md); `npm run licences` refuses unknown licences and an outdated list. The tools that make the packages add further parts, named in the last section of that file. The AppImage has the most, about 170 files of the Linux distribution on which it was built. A list of them lies beside it, and one of the Android libraries beside the APK.
+
+## Shapes in space
+
+The engines are connected; the page has no view for them yet. `Engine` offers three more calls:
+
+- **`surface`**: F(x, y, z) = 0, or z = f(x, y), in a box, as triangles with normals. The result says whether the mesh is closed, its parts, Euler characteristic, area and volume, at how many points the formula has no value, and how many triangles were left out at a pole or step.
+- **`cut`**: section of that mesh with a plane, as line segments. The last six surfaces are kept, so that a section can move without computing the surface again.
+- **`polytope`**: simplex, cube and cross-polytope in any dimension, and the bodies with 24, 120 and 600 cells, turned in chosen planes, projected and sliced.
+
+**What a surface claims.** It comes from samples on a grid, so parts smaller than a cell can be missing. It is therefore a Preview, or Measured if the distance between the triangles and the formula was measured, and never Enclosed. Its `notes` say this in sentences for the page. A section of the mesh is a Preview; the exact curve of a section comes from the plotter.
+
+**Limits.** Nothing is limited by a fixed size. The memory is computed before it is taken; above 1 GB, or another number in the request, the answer says how much is needed. Surfaces report their progress and can be given up at any time. A polytope cannot be interrupted, but its size is limited by the same number.
+
+How the C++ code gets into the application on every system is decided in [ADR-010](../docs/ADRS/ADR-010-cpp-engines-in-the-application.md).
 
 ## Differences from the approved design
 
