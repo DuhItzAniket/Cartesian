@@ -1,0 +1,4675 @@
+{
+ "status": "exploratory: the test records had been scored for the registered run implicate_v3 before this comparison was planned; no registered gate or verdict changes",
+ "tools": {
+  "pysindy": {
+   "version": "2.1.0",
+   "licence": "MIT"
+  },
+  "pyoperon": {
+   "version": "0.6.2",
+   "licence": "MIT"
+  }
+ },
+ "not_compared": {
+  "PySR": "its Julia packages could not be downloaded, so it was not run",
+  "PySINDy MIOSR": "needs the solver Gurobi",
+  "Operon on fields": "it regresses values on columns and has no weak form",
+  "implicit curves": "F(x, y) = 0 has the trivial answer F = 0 for both tools",
+  "PySINDy on functions and derivatives": "its answer is linear in a fixed library; the frequencies and widths of these functions are free"
+ },
+ "input": "points and raster of the record; fields as rebuilt by identification.reconstruct_field; no label, system or noise level",
+ "methods": {
+  "pysindy": "setting of the grid with the most recoveries on the validation records, one per kind of record",
+  "pysindy_own_rule": "the same among settings that use the selection rule of the tool only (`fixed`)",
+  "operon": "as pysindy",
+  "operon_own_rule": "as pysindy_own_rule: description length, BIC or AIC of Operon on one Pareto front"
+ },
+ "knowledge": {
+  "pysindy, fields": "the terms u, u^2, u^3, u_x, u_xx, u_xxx, u u_x (matched) or also all products of the powers with the derivatives (products); u_t for equations of second order in time; no constant term",
+  "pysindy, trajectories": "kinetic energy p^2/2; force depends on q only (not in `general`); potential terms q, q^2, q^3, q^4, cos q, sin q, 1/q, 1/q^2 with unit frequency, the last two only if q keeps its sign",
+  "operon, trajectories": "p^2/2 = E - V(q); operators + - * / square sin cos; the runs `columns` get cos q, sin q and, if q keeps its sign, 1/q as inputs",
+  "operon, functions": "operators + - * / square sin cos exp log sqrt abs; derivative records: the function is fitted and differentiated",
+  "not given to a tool": "which structures, terms, shares or constants occur in training, which the network and the training lists know",
+  "internal, for comparison": "sparse_regression and sparse_regression_ic have the terms of `matched` and of the potential list and at most 3 (fields) or 2 (potentials) terms; the tools have no such limit"
+ },
+ "notation": "a cos(b x + c) is a sine with another phase; the translation writes the sine, the corpus either, so about half of the derivative records of the family trig_diff cannot count as recovered for Operon. law_agrees does not depend on the notation and is the mark to read for functions and derivatives",
+ "translation": "external_laws.py: identities, phases within 1e-3 of a multiple of pi/2, and terms below 1e-4 standard deviations of the target left out; then the common encoding and refit of scoring.py, except that a function or derivative of more than 120 tokens, longer than any target, is scored without a refit. raw, coefficient_error_raw and r2_raw keep the constants of the tool",
+ "primary_comparison": {
+  "method": "pysindy",
+  "against": "model_selected",
+  "tier": "test_unseen_constants",
+  "records": "physics",
+  "mark": "recovered"
+ },
+ "secondary_comparisons": {
+  "test_unseen_constants": {
+   "pysindy, physics": [
+    "sparse_regression_ic",
+    "training_structures_ic"
+   ],
+   "operon, trajectories": [
+    "model_selected",
+    "sparse_regression_ic",
+    "training_structures_ic",
+    "list_trajectory_prior",
+    "pysindy"
+   ],
+   "operon, functions and derivatives": [
+    "model_selected"
+   ]
+  },
+  "test_unseen_skeleton": {
+   "pysindy, physics": [
+    "model_recombined",
+    "sparse_regression_ic",
+    "training_terms_ic"
+   ],
+   "operon, trajectories": [
+    "model_recombined",
+    "sparse_regression_ic",
+    "terms_trajectory_prior",
+    "pysindy"
+   ],
+   "operon, functions and derivatives": [
+    "model_selected"
+   ]
+  },
+  "test_unseen_family": {
+   "pysindy, physics": [
+    "sparse_regression_ic",
+    "model_recombined"
+   ],
+   "operon, trajectories": [
+    "sparse_regression_ic",
+    "pysindy"
+   ],
+   "operon, derivatives": [
+    "model_selected"
+   ]
+  }
+ },
+ "known_before_the_test": "on 20 synthetic Kepler records without noise, made for the adapter and not part of a tier, the setting chosen for PySINDy on trajectories finds 6 laws, the energy relation with pooled proposals 20. The family is withheld, so this did not enter the choice. On 1 % noise some settings were also tried on such records of kepler_radial and pendulum_spring while the ridge of the elimination was corrected; the choice was left to the validation records",
+ "sample": "all fields and trajectories; of functions and derivatives the first 100 per tier and type in the order of the target hash, fixed here, because genetic programming on all 1,000 would take more than the 90 minutes set as the limit",
+ "statistics": "counts with 95 % Wilson intervals, by tier, system and noise level; exact two-sided McNemar test on the discordant pairs of common records, not adjusted for the number of comparisons; marks recovered, law_agrees (r2_refined >= 0.999), the same with the constants of the tool, exact; every answer that is missing or cannot be translated is a failure",
+ "tuning": "validation records of reranking.tune, 60 per type; most recoveries among the settings whose library has every term of the training tier and of the internal library (not eligible, but in the grid: the runs `polynomial` and `waves` of Operon alone, `no waves` for functions, and the library `general` of PySINDy); ties: own rule of the tool before J, then the smaller search budget, then kappa nearest to 1, then the alphabet. A test tier is scored once, after this file is committed",
+ "sample_per_type": {
+  "field": null,
+  "trajectory": null,
+  "function": 100,
+  "derivative": 100
+ },
+ "validation_records": 1020,
+ "validation_ids_sha256": "7e5161eaf89e429a43a30c2549586b7c94465643f5a587a9b78b7df315cc80c6",
+ "settings": {
+  "pysindy": {
+   "field": {
+    "records": 540,
+    "right_structure_in_some_answer": 535,
+    "chosen": {
+     "setting": "K200 H0.22 p6 | matched | ssr value 1e-09",
+     "kappa": 12.0,
+     "recovered": 533,
+     "by_sample_type": {
+      "phys_advection_diffusion": {
+       "recovered": 60,
+       "n": 60
+      },
+      "phys_allen_cahn": {
+       "recovered": 56,
+       "n": 60
+      },
+      "phys_burgers": {
+       "recovered": 60,
+       "n": 60
+      },
+      "phys_composite_field": {
+       "recovered": 59,
+       "n": 60
+      },
+      "phys_damped_wave": {
+       "recovered": 60,
+       "n": 60
+      },
+      "phys_fisher_kpp": {
+       "recovered": 58,
+       "n": 60
+      },
+      "phys_heat": {
+       "recovered": 60,
+       "n": 60
+      },
+      "phys_heat_decay": {
+       "recovered": 60,
+       "n": 60
+      },
+      "phys_wave": {
+       "recovered": 60,
+       "n": 60
+      }
+     },
+     "by_noise_level": {
+      "0.0": {
+       "recovered": 129,
+       "n": 129
+      },
+      "0.005": {
+       "recovered": 129,
+       "n": 129
+      },
+      "0.01": {
+       "recovered": 150,
+       "n": 150
+      },
+      "0.03": {
+       "recovered": 125,
+       "n": 132
+      }
+     }
+    },
+    "own_rule": {
+     "setting": "K200 H0.22 p6 | matched | stlsq 0.15 alpha 1e-05",
+     "kappa": null,
+     "recovered": 473,
+     "by_sample_type": {
+      "phys_advection_diffusion": {
+       "recovered": 57,
+       "n": 60
+      },
+      "phys_allen_cahn": {
+       "recovered": 55,
+       "n": 60
+      },
+      "phys_burgers": {
+       "recovered": 58,
+       "n": 60
+      },
+      "phys_composite_field": {
+       "recovered": 55,
+       "n": 60
+      },
+      "phys_damped_wave": {
+       "recovered": 55,
+       "n": 60
+      },
+      "phys_fisher_kpp": {
+       "recovered": 21,
+       "n": 60
+      },
+      "phys_heat": {
+       "recovered": 60,
+       "n": 60
+      },
+      "phys_heat_decay": {
+       "recovered": 55,
+       "n": 60
+      },
+      "phys_wave": {
+       "recovered": 57,
+       "n": 60
+      }
+     },
+     "by_noise_level": {
+      "0.0": {
+       "recovered": 115,
+       "n": 129
+      },
+      "0.005": {
+       "recovered": 115,
+       "n": 129
+      },
+      "0.01": {
+       "recovered": 137,
+       "n": 150
+      },
+      "0.03": {
+       "recovered": 106,
+       "n": 132
+      }
+     }
+    },
+    "kappas": {
+     "12": 533,
+     "20": 532,
+     "30": 532,
+     "8": 529,
+     "50": 525,
+     "80": 521,
+     "5": 517,
+     "120": 477,
+     "3": 461,
+     "2": 377,
+     "1": 218,
+     "0.5": 94
+    },
+    "grid": [
+     [
+      "K200 H0.22 p6 | matched | ssr value 1e-09",
+      12.0,
+      533
+     ],
+     [
+      "K200 H0.22 p6 | matched | pooled",
+      30.0,
+      533
+     ],
+     [
+      "K200 H0.22 p6 | matched | ssr residual 1e-06",
+      30.0,
+      533
+     ],
+     [
+      "K200 H0.22 p6 | matched | ssr residual 1e-09",
+      30.0,
+      533
+     ],
+     [
+      "K200 H0.22 p6 | matched | ssr value 1e-06",
+      12.0,
+      532
+     ],
+     [
+      "K200 H0.22 p6 | products | pooled",
+      30.0,
+      531
+     ],
+     [
+      "K200 H0.22 p6 | matched | stlsq normalized",
+      12.0,
+      530
+     ],
+     [
+      "K200 H0.3 p6 | matched | pooled",
+      30.0,
+      530
+     ],
+     [
+      "K200 H0.3 p6 | matched | ssr residual 1e-06",
+      30.0,
+      529
+     ],
+     [
+      "K200 H0.3 p6 | matched | ssr residual 1e-09",
+      30.0,
+      529
+     ],
+     [
+      "K200 H0.125 p6 | matched | pooled",
+      5.0,
+      528
+     ],
+     [
+      "K200 H0.125 p6 | matched | ssr value 1e-06",
+      5.0,
+      528
+     ],
+     [
+      "K200 H0.125 p6 | matched | ssr value 1e-09",
+      5.0,
+      528
+     ],
+     [
+      "K200 H0.125 p6 | matched | ssr residual 1e-06",
+      5.0,
+      527
+     ],
+     [
+      "K200 H0.125 p6 | matched | ssr residual 1e-09",
+      5.0,
+      527
+     ],
+     [
+      "K200 H0.125 p6 | matched | stlsq normalized",
+      5.0,
+      527
+     ],
+     [
+      "K200 H0.125 p6 | products | pooled",
+      8.0,
+      527
+     ],
+     [
+      "K200 H0.22 p6 | matched | stlsq",
+      12.0,
+      521
+     ],
+     [
+      "K200 H0.3 p6 | products | pooled",
+      50.0,
+      521
+     ],
+     [
+      "K200 H0.3 p6 | matched | ssr value 1e-09",
+      30.0,
+      519
+     ],
+     [
+      "K200 H0.3 p6 | matched | ssr value 1e-06",
+      30.0,
+      512
+     ],
+     [
+      "K200 H0.22 p6 | products | stlsq",
+      12.0,
+      511
+     ],
+     [
+      "K200 H0.125 p6 | products | ssr residual 1e-06",
+      5.0,
+      507
+     ],
+     [
+      "K200 H0.125 p6 | products | ssr residual 1e-09",
+      5.0,
+      507
+     ],
+     [
+      "K200 H0.125 p6 | products | ssr value 1e-06",
+      5.0,
+      506
+     ],
+     [
+      "K200 H0.125 p6 | products | stlsq normalized",
+      5.0,
+      505
+     ],
+     [
+      "K200 H0.125 p6 | products | ssr value 1e-09",
+      5.0,
+      504
+     ],
+     [
+      "K200 H0.125 p6 | matched | frols",
+      5.0,
+      503
+     ],
+     [
+      "K200 H0.22 p6 | products | ssr value 1e-06",
+      20.0,
+      503
+     ],
+     [
+      "K200 H0.3 p6 | matched | stlsq normalized",
+      30.0,
+      503
+     ],
+     [
+      "K200 H0.22 p6 | products | ssr residual 1e-06",
+      20.0,
+      501
+     ],
+     [
+      "K200 H0.3 p6 | matched | stlsq",
+      30.0,
+      501
+     ],
+     [
+      "K200 H0.22 p6 | products | ssr residual 1e-09",
+      20.0,
+      495
+     ],
+     [
+      "K200 H0.22 p6 | products | ssr value 1e-09",
+      12.0,
+      494
+     ],
+     [
+      "K200 H0.22 p6 | products | stlsq normalized",
+      12.0,
+      491
+     ],
+     [
+      "K200 H0.125 p6 | products | frols",
+      8.0,
+      486
+     ],
+     [
+      "K200 H0.125 p6 | matched | stlsq",
+      20.0,
+      479
+     ],
+     [
+      "K200 H0.22 p6 | matched | frols",
+      30.0,
+      479
+     ],
+     [
+      "K200 H0.22 p6 | matched | stlsq 0.15 alpha 1e-05",
+      null,
+      473
+     ],
+     [
+      "K200 H0.22 p6 | matched | ensemble 0.2",
+      null,
+      470
+     ],
+     [
+      "K200 H0.3 p6 | products | stlsq",
+      50.0,
+      470
+     ],
+     [
+      "K200 H0.22 p6 | matched | stlsq 0.2 alpha 1e-05",
+      null,
+      468
+     ],
+     [
+      "K200 H0.3 p6 | products | ssr value 1e-06",
+      30.0,
+      468
+     ],
+     [
+      "K200 H0.125 p6 | products | stlsq",
+      5.0,
+      467
+     ],
+     [
+      "K200 H0.3 p6 | products | ssr residual 1e-06",
+      50.0,
+      465
+     ],
+     [
+      "K200 H0.22 p6 | matched | sr3 0.2",
+      null,
+      462
+     ],
+     [
+      "K100 H0.05 p4 | matched | pooled",
+      3.0,
+      454
+     ],
+     [
+      "K200 H0.22 p6 | products | frols",
+      30.0,
+      451
+     ],
+     [
+      "K200 H0.3 p6 | products | ssr residual 1e-09",
+      50.0,
+      451
+     ],
+     [
+      "K200 H0.125 p6 | matched | sr3 0.2",
+      null,
+      450
+     ],
+     [
+      "K200 H0.22 p6 | matched | stlsq 0.1 alpha 1e-05",
+      null,
+      450
+     ],
+     [
+      "K200 H0.22 p6 | matched | ensemble 0.1",
+      null,
+      448
+     ],
+     [
+      "K200 H0.3 p6 | matched | stlsq 0.15 alpha 1e-05",
+      null,
+      448
+     ],
+     [
+      "K100 H0.05 p4 | matched | ssr residual 1e-06",
+      3.0,
+      448
+     ],
+     [
+      "K100 H0.05 p4 | matched | ssr residual 1e-09",
+      3.0,
+      448
+     ],
+     [
+      "K200 H0.3 p6 | matched | stlsq 0.2 alpha 1e-05",
+      null,
+      447
+     ],
+     [
+      "K200 H0.3 p6 | products | ssr value 1e-09",
+      30.0,
+      443
+     ],
+     [
+      "K200 H0.3 p6 | matched | ensemble 0.2",
+      null,
+      442
+     ],
+     [
+      "K200 H0.3 p6 | products | stlsq normalized",
+      50.0,
+      442
+     ],
+     [
+      "K200 H0.22 p6 | matched | stlsq 0.3 alpha 1e-05",
+      null,
+      441
+     ],
+     [
+      "K200 H0.3 p6 | matched | frols",
+      30.0,
+      434
+     ],
+     [
+      "K100 H0.05 p4 | matched | frols",
+      3.0,
+      432
+     ],
+     [
+      "K200 H0.22 p6 | matched | sr3 0.1",
+      null,
+      431
+     ],
+     [
+      "K200 H0.22 p6 | matched | sr3 0.3",
+      null,
+      428
+     ],
+     [
+      "K200 H0.22 p6 | products | stlsq 0.2 alpha 1e-05",
+      null,
+      428
+     ],
+     [
+      "K100 H0.05 p4 | matched | ssr value 1e-06",
+      3.0,
+      425
+     ],
+     [
+      "K200 H0.22 p6 | products | ensemble 0.2",
+      null,
+      423
+     ],
+     [
+      "K100 H0.05 p4 | matched | ssr value 1e-09",
+      3.0,
+      423
+     ],
+     [
+      "K200 H0.125 p6 | matched | sr3 0.1",
+      null,
+      422
+     ],
+     [
+      "K100 H0.05 p4 | products | pooled",
+      5.0,
+      422
+     ],
+     [
+      "K200 H0.125 p6 | matched | stlsq 0.15 alpha 1e-05",
+      null,
+      421
+     ],
+     [
+      "K200 H0.22 p6 | products | stlsq 0.3 alpha 1e-05",
+      null,
+      419
+     ],
+     [
+      "K200 H0.3 p6 | matched | ensemble 0.1",
+      null,
+      419
+     ],
+     [
+      "K200 H0.125 p6 | matched | stlsq 0.2 alpha 1e-05",
+      null,
+      418
+     ],
+     [
+      "K200 H0.3 p6 | matched | stlsq 0.1 alpha 1e-05",
+      null,
+      418
+     ],
+     [
+      "K200 H0.125 p6 | matched | sr3 0.3",
+      null,
+      416
+     ],
+     [
+      "K200 H0.3 p6 | matched | stlsq 0.3 alpha 1e-05",
+      null,
+      416
+     ],
+     [
+      "K200 H0.22 p6 | products | stlsq 0.15 alpha 1e-05",
+      null,
+      414
+     ],
+     [
+      "K200 H0.125 p6 | matched | ensemble 0.2",
+      null,
+      413
+     ],
+     [
+      "K100 H0.05 p4 | products | frols",
+      5.0,
+      410
+     ],
+     [
+      "K100 H0.05 p4 | matched | stlsq normalized",
+      3.0,
+      408
+     ],
+     [
+      "K200 H0.125 p6 | matched | stlsq 0.1 alpha 1e-05",
+      null,
+      401
+     ],
+     [
+      "K200 H0.125 p6 | matched | ensemble 0.1",
+      null,
+      398
+     ],
+     [
+      "K200 H0.3 p6 | matched | sr3 0.2",
+      null,
+      398
+     ],
+     [
+      "K200 H0.3 p6 | products | frols",
+      50.0,
+      396
+     ],
+     [
+      "K200 H0.125 p6 | matched | stlsq 0.3 alpha 1e-05",
+      null,
+      394
+     ],
+     [
+      "K200 H0.3 p6 | matched | ssr inflection",
+      null,
+      390
+     ],
+     [
+      "K200 H0.22 p6 | matched | ssr inflection",
+      null,
+      389
+     ],
+     [
+      "K200 H0.125 p6 | products | stlsq 0.2 alpha 1e-05",
+      null,
+      388
+     ],
+     [
+      "K200 H0.3 p6 | matched | sr3 0.3",
+      null,
+      387
+     ],
+     [
+      "K200 H0.22 p6 | matched | stlsq 0.05 alpha 1e-05",
+      null,
+      385
+     ],
+     [
+      "K200 H0.125 p6 | products | stlsq 0.15 alpha 1e-05",
+      null,
+      383
+     ],
+     [
+      "K200 H0.125 p6 | products | ensemble 0.2",
+      null,
+      382
+     ],
+     [
+      "K200 H0.125 p6 | matched | ssr inflection",
+      null,
+      379
+     ],
+     [
+      "K200 H0.3 p6 | products | stlsq 0.2 alpha 1e-05",
+      null,
+      378
+     ],
+     [
+      "K200 H0.125 p6 | products | stlsq 0.3 alpha 1e-05",
+      null,
+      376
+     ],
+     [
+      "K200 H0.3 p6 | products | ensemble 0.2",
+      null,
+      374
+     ],
+     [
+      "K100 H0.05 p4 | products | ssr residual 1e-06",
+      3.0,
+      372
+     ],
+     [
+      "K100 H0.05 p4 | products | ssr residual 1e-09",
+      3.0,
+      372
+     ],
+     [
+      "K200 H0.3 p6 | products | stlsq 0.3 alpha 1e-05",
+      null,
+      364
+     ],
+     [
+      "K200 H0.125 p6 | products | ssr inflection",
+      null,
+      356
+     ],
+     [
+      "K200 H0.22 p6 | products | ssr inflection",
+      null,
+      353
+     ],
+     [
+      "K200 H0.22 p6 | products | stlsq 0.1 alpha 1e-05",
+      null,
+      353
+     ],
+     [
+      "K200 H0.3 p6 | products | stlsq 0.15 alpha 1e-05",
+      null,
+      353
+     ],
+     [
+      "K200 H0.22 p6 | products | ensemble 0.1",
+      null,
+      350
+     ],
+     [
+      "K200 H0.3 p6 | matched | sr3 0.1",
+      null,
+      348
+     ],
+     [
+      "K200 H0.125 p6 | products | stlsq 0.1 alpha 1e-05",
+      null,
+      347
+     ],
+     [
+      "K200 H0.125 p6 | matched | stlsq 0.05 alpha 1e-05",
+      null,
+      341
+     ],
+     [
+      "K100 H0.05 p4 | products | ssr value 1e-06",
+      3.0,
+      334
+     ],
+     [
+      "K100 H0.05 p4 | products | ssr value 1e-09",
+      3.0,
+      333
+     ],
+     [
+      "K200 H0.125 p6 | products | ensemble 0.1",
+      null,
+      328
+     ],
+     [
+      "K200 H0.3 p6 | matched | stlsq 0.05 alpha 1e-05",
+      null,
+      326
+     ],
+     [
+      "K200 H0.3 p6 | products | ssr inflection",
+      null,
+      317
+     ],
+     [
+      "K200 H0.22 p6 | matched | stlsq 0.5 alpha 1e-05",
+      null,
+      311
+     ],
+     [
+      "K200 H0.125 p6 | matched | stlsq 0.5 alpha 1e-05",
+      null,
+      298
+     ],
+     [
+      "K200 H0.3 p6 | matched | stlsq 0.5 alpha 1e-05",
+      null,
+      298
+     ],
+     [
+      "K100 H0.05 p4 | matched | ssr inflection",
+      null,
+      295
+     ],
+     [
+      "K100 H0.05 p4 | matched | stlsq",
+      5.0,
+      294
+     ],
+     [
+      "K100 H0.05 p4 | products | stlsq normalized",
+      2.0,
+      293
+     ],
+     [
+      "K200 H0.22 p6 | products | stlsq 0.5 alpha 1e-05",
+      null,
+      288
+     ],
+     [
+      "K200 H0.3 p6 | products | stlsq 0.1 alpha 1e-05",
+      null,
+      285
+     ],
+     [
+      "K200 H0.125 p6 | products | stlsq 0.5 alpha 1e-05",
+      null,
+      284
+     ],
+     [
+      "K200 H0.3 p6 | products | ensemble 0.1",
+      null,
+      275
+     ],
+     [
+      "K100 H0.05 p4 | products | stlsq",
+      5.0,
+      272
+     ],
+     [
+      "K200 H0.3 p6 | products | stlsq 0.5 alpha 1e-05",
+      null,
+      262
+     ],
+     [
+      "K200 H0.22 p6 | matched | stlsq 0.02 alpha 1e-05",
+      null,
+      245
+     ],
+     [
+      "K200 H0.125 p6 | products | stlsq 0.05 alpha 1e-05",
+      null,
+      244
+     ],
+     [
+      "K100 H0.05 p4 | products | ssr inflection",
+      null,
+      240
+     ],
+     [
+      "K200 H0.22 p6 | products | stlsq 0.05 alpha 1e-05",
+      null,
+      228
+     ],
+     [
+      "K200 H0.22 p6 | matched | stlsq 0.1 alpha 0.05",
+      null,
+      217
+     ],
+     [
+      "K200 H0.125 p6 | matched | stlsq 0.02 alpha 1e-05",
+      null,
+      209
+     ],
+     [
+      "K100 H0.05 p4 | matched | ensemble 0.2",
+      null,
+      205
+     ],
+     [
+      "K100 H0.05 p4 | matched | stlsq 0.2 alpha 1e-05",
+      null,
+      205
+     ],
+     [
+      "K200 H0.3 p6 | matched | stlsq 0.1 alpha 0.05",
+      null,
+      198
+     ],
+     [
+      "K200 H0.22 p6 | products | stlsq 0.1 alpha 0.05",
+      null,
+      197
+     ],
+     [
+      "K100 H0.05 p4 | matched | stlsq 0.3 alpha 1e-05",
+      null,
+      195
+     ],
+     [
+      "K100 H0.05 p4 | matched | stlsq 0.15 alpha 1e-05",
+      null,
+      192
+     ],
+     [
+      "K200 H0.3 p6 | matched | stlsq 0.02 alpha 1e-05",
+      null,
+      189
+     ],
+     [
+      "K100 H0.05 p4 | matched | sr3 0.2",
+      null,
+      185
+     ],
+     [
+      "K200 H0.3 p6 | products | stlsq 0.1 alpha 0.05",
+      null,
+      183
+     ],
+     [
+      "K200 H0.125 p6 | products | sr3 0.3",
+      null,
+      181
+     ],
+     [
+      "K100 H0.05 p4 | products | stlsq 0.2 alpha 1e-05",
+      null,
+      178
+     ],
+     [
+      "K100 H0.05 p4 | products | ensemble 0.2",
+      null,
+      176
+     ],
+     [
+      "K100 H0.05 p4 | products | stlsq 0.3 alpha 1e-05",
+      null,
+      172
+     ],
+     [
+      "K100 H0.05 p4 | matched | sr3 0.3",
+      null,
+      171
+     ],
+     [
+      "K100 H0.05 p4 | products | stlsq 0.15 alpha 1e-05",
+      null,
+      162
+     ],
+     [
+      "K200 H0.125 p6 | products | stlsq 0.1 alpha 0.05",
+      null,
+      161
+     ],
+     [
+      "K200 H0.125 p6 | products | sr3 0.2",
+      null,
+      156
+     ],
+     [
+      "K100 H0.05 p4 | matched | stlsq 0.5 alpha 1e-05",
+      null,
+      154
+     ],
+     [
+      "K200 H0.125 p6 | matched | stlsq 0.1 alpha 0.05",
+      null,
+      153
+     ],
+     [
+      "K100 H0.05 p4 | matched | stlsq 0.1 alpha 1e-05",
+      null,
+      149
+     ],
+     [
+      "K200 H0.22 p6 | products | sr3 0.3",
+      null,
+      145
+     ],
+     [
+      "K200 H0.3 p6 | products | stlsq 0.05 alpha 1e-05",
+      null,
+      143
+     ],
+     [
+      "K100 H0.05 p4 | matched | ensemble 0.1",
+      null,
+      140
+     ],
+     [
+      "K100 H0.05 p4 | products | stlsq 0.5 alpha 1e-05",
+      null,
+      127
+     ],
+     [
+      "K100 H0.05 p4 | matched | sr3 0.1",
+      null,
+      124
+     ],
+     [
+      "K200 H0.22 p6 | products | sr3 0.2",
+      null,
+      118
+     ],
+     [
+      "K100 H0.05 p4 | products | stlsq 0.1 alpha 1e-05",
+      null,
+      116
+     ],
+     [
+      "K200 H0.125 p6 | products | stlsq 0.02 alpha 1e-05",
+      null,
+      113
+     ],
+     [
+      "K100 H0.05 p4 | products | ensemble 0.1",
+      null,
+      106
+     ],
+     [
+      "K200 H0.125 p6 | products | sr3 0.1",
+      null,
+      100
+     ],
+     [
+      "K200 H0.22 p6 | products | stlsq 0.02 alpha 1e-05",
+      null,
+      87
+     ],
+     [
+      "K100 H0.05 p4 | matched | stlsq 0.05 alpha 1e-05",
+      null,
+      75
+     ],
+     [
+      "K200 H0.22 p6 | products | sr3 0.1",
+      null,
+      57
+     ],
+     [
+      "K100 H0.05 p4 | products | stlsq 0.05 alpha 1e-05",
+      null,
+      47
+     ],
+     [
+      "K200 H0.3 p6 | products | sr3 0.3",
+      null,
+      44
+     ],
+     [
+      "K100 H0.05 p4 | matched | stlsq 0.1 alpha 0.05",
+      null,
+      42
+     ],
+     [
+      "K200 H0.3 p6 | products | sr3 0.2",
+      null,
+      35
+     ],
+     [
+      "K100 H0.05 p4 | products | sr3 0.2",
+      null,
+      29
+     ],
+     [
+      "K100 H0.05 p4 | products | sr3 0.3",
+      null,
+      28
+     ],
+     [
+      "K200 H0.3 p6 | products | stlsq 0.02 alpha 1e-05",
+      null,
+      26
+     ],
+     [
+      "K100 H0.05 p4 | matched | stlsq 0.02 alpha 1e-05",
+      null,
+      18
+     ],
+     [
+      "K100 H0.05 p4 | products | stlsq 0.1 alpha 0.05",
+      null,
+      13
+     ],
+     [
+      "K100 H0.05 p4 | products | sr3 0.1",
+      null,
+      12
+     ],
+     [
+      "K200 H0.3 p6 | products | sr3 0.1",
+      null,
+      10
+     ],
+     [
+      "K100 H0.05 p4 | products | stlsq 0.02 alpha 1e-05",
+      null,
+      9
+     ]
+    ]
+   },
+   "trajectory": {
+    "records": 300,
+    "right_structure_in_some_answer": 266,
+    "chosen": {
+     "setting": "resampled0.012 | q | frols",
+     "kappa": 8.0,
+     "recovered": 210,
+     "by_sample_type": {
+      "phys_composite_potential": {
+       "recovered": 27,
+       "n": 60
+      },
+      "phys_double_well": {
+       "recovered": 35,
+       "n": 60
+      },
+      "phys_duffing": {
+       "recovered": 31,
+       "n": 60
+      },
+      "phys_harmonic": {
+       "recovered": 58,
+       "n": 60
+      },
+      "phys_pendulum": {
+       "recovered": 59,
+       "n": 60
+      }
+     },
+     "by_noise_level": {
+      "0.0": {
+       "recovered": 64,
+       "n": 70
+      },
+      "0.005": {
+       "recovered": 52,
+       "n": 73
+      },
+      "0.01": {
+       "recovered": 56,
+       "n": 76
+      },
+      "0.03": {
+       "recovered": 38,
+       "n": 81
+      }
+     }
+    },
+    "own_rule": {
+     "setting": "energy | q | stlsq 0.5 alpha 1e-05",
+     "kappa": null,
+     "recovered": 103,
+     "by_sample_type": {
+      "phys_composite_potential": {
+       "recovered": 13,
+       "n": 60
+      },
+      "phys_double_well": {
+       "recovered": 16,
+       "n": 60
+      },
+      "phys_duffing": {
+       "recovered": 8,
+       "n": 60
+      },
+      "phys_harmonic": {
+       "recovered": 27,
+       "n": 60
+      },
+      "phys_pendulum": {
+       "recovered": 39,
+       "n": 60
+      }
+     },
+     "by_noise_level": {
+      "0.0": {
+       "recovered": 47,
+       "n": 70
+      },
+      "0.005": {
+       "recovered": 32,
+       "n": 73
+      },
+      "0.01": {
+       "recovered": 16,
+       "n": 76
+      },
+      "0.03": {
+       "recovered": 8,
+       "n": 81
+      }
+     }
+    },
+    "kappas": {
+     "8": 210,
+     "12": 210,
+     "20": 209,
+     "30": 207,
+     "50": 206,
+     "5": 205,
+     "3": 201,
+     "80": 200,
+     "120": 191,
+     "2": 184,
+     "1": 137,
+     "0.5": 77
+    },
+    "grid": [
+     [
+      "resampled0.012 | q | frols",
+      8.0,
+      210
+     ],
+     [
+      "resampled0.02 | q | frols",
+      20.0,
+      210
+     ],
+     [
+      "resampled0.02 | q | pooled",
+      20.0,
+      206
+     ],
+     [
+      "resampled0.012 | general | frols",
+      3.0,
+      205
+     ],
+     [
+      "resampled0.012 | general | pooled",
+      8.0,
+      205
+     ],
+     [
+      "resampled0.012 | q | pooled",
+      8.0,
+      205
+     ],
+     [
+      "resampled0.04 | general | frols",
+      8.0,
+      205
+     ],
+     [
+      "resampled0.02 | general | pooled",
+      20.0,
+      205
+     ],
+     [
+      "resampled0.02 | general | frols",
+      12.0,
+      204
+     ],
+     [
+      "resampled0.1 | q | frols",
+      80.0,
+      204
+     ],
+     [
+      "resampled0.07 | general | frols",
+      50.0,
+      202
+     ],
+     [
+      "resampled0.1 | general | frols",
+      50.0,
+      202
+     ],
+     [
+      "resampled0.07 | q | frols",
+      80.0,
+      201
+     ],
+     [
+      "resampled0.07 | q | ssr value 1e-06",
+      80.0,
+      196
+     ],
+     [
+      "resampled0.1 | q | ssr value 1e-06",
+      80.0,
+      195
+     ],
+     [
+      "resampled0.04 | q | frols",
+      120.0,
+      195
+     ],
+     [
+      "resampled0.04 | general | pooled",
+      120.0,
+      194
+     ],
+     [
+      "resampled0.04 | q | pooled",
+      120.0,
+      194
+     ],
+     [
+      "resampled0.1 | q | pooled",
+      80.0,
+      192
+     ],
+     [
+      "resampled0.07 | general | pooled",
+      120.0,
+      192
+     ],
+     [
+      "resampled0.02 | q | ssr value 1e-09",
+      20.0,
+      191
+     ],
+     [
+      "resampled0.07 | q | pooled",
+      120.0,
+      191
+     ],
+     [
+      "resampled0.1 | general | pooled",
+      120.0,
+      191
+     ],
+     [
+      "resampled0.012 | q | ssr value 1e-06",
+      8.0,
+      189
+     ],
+     [
+      "difference4 | q | frols",
+      12.0,
+      188
+     ],
+     [
+      "resampled0.02 | q | ssr value 1e-06",
+      20.0,
+      188
+     ],
+     [
+      "energy | q | frols",
+      2.0,
+      187
+     ],
+     [
+      "difference4 | general | frols",
+      2.0,
+      186
+     ],
+     [
+      "resampled0.012 | q | ssr value 1e-09",
+      8.0,
+      186
+     ],
+     [
+      "energy | q | pooled",
+      2.0,
+      185
+     ],
+     [
+      "resampled0.1 | q | ssr value 1e-09",
+      120.0,
+      182
+     ],
+     [
+      "resampled0.04 | q | ssr value 1e-06",
+      120.0,
+      181
+     ],
+     [
+      "resampled0.04 | q | ssr value 1e-09",
+      120.0,
+      179
+     ],
+     [
+      "resampled0.07 | q | ssr value 1e-09",
+      120.0,
+      179
+     ],
+     [
+      "difference4 | general | pooled",
+      20.0,
+      174
+     ],
+     [
+      "difference4 | q | pooled",
+      20.0,
+      174
+     ],
+     [
+      "difference2 | q | frols",
+      12.0,
+      173
+     ],
+     [
+      "resampled0.02 | general | ssr value 1e-06",
+      20.0,
+      173
+     ],
+     [
+      "resampled0.02 | general | ssr value 1e-09",
+      20.0,
+      173
+     ],
+     [
+      "resampled0.02 | q | ssr residual 1e-09",
+      20.0,
+      172
+     ],
+     [
+      "resampled0.02 | q | ssr residual 1e-06",
+      20.0,
+      171
+     ],
+     [
+      "resampled0.012 | general | ssr value 1e-06",
+      8.0,
+      170
+     ],
+     [
+      "resampled0.012 | general | ssr value 1e-09",
+      8.0,
+      169
+     ],
+     [
+      "resampled0.07 | general | ssr value 1e-09",
+      120.0,
+      169
+     ],
+     [
+      "resampled0.1 | general | ssr value 1e-06",
+      80.0,
+      168
+     ],
+     [
+      "energy | q | ssr value 1e-06",
+      2.0,
+      167
+     ],
+     [
+      "resampled0.07 | general | ssr value 1e-06",
+      80.0,
+      167
+     ],
+     [
+      "resampled0.04 | general | ssr value 1e-06",
+      120.0,
+      167
+     ],
+     [
+      "resampled0.1 | general | ssr value 1e-09",
+      120.0,
+      167
+     ],
+     [
+      "difference2 | general | frols",
+      12.0,
+      166
+     ],
+     [
+      "resampled0.012 | q | ssr residual 1e-06",
+      8.0,
+      165
+     ],
+     [
+      "resampled0.012 | q | ssr residual 1e-09",
+      8.0,
+      165
+     ],
+     [
+      "weak0.2 | q | pooled",
+      30.0,
+      165
+     ],
+     [
+      "resampled0.04 | general | ssr value 1e-09",
+      120.0,
+      165
+     ],
+     [
+      "weak0.2 | general | pooled",
+      30.0,
+      164
+     ],
+     [
+      "resampled0.04 | q | ssr residual 1e-06",
+      80.0,
+      162
+     ],
+     [
+      "resampled0.2 | general | pooled",
+      80.0,
+      162
+     ],
+     [
+      "resampled0.2 | q | pooled",
+      120.0,
+      161
+     ],
+     [
+      "energy | q | ssr value 1e-09",
+      3.0,
+      160
+     ],
+     [
+      "difference4 | q | ssr value 1e-06",
+      20.0,
+      159
+     ],
+     [
+      "resampled0.1 | q | ssr residual 1e-06",
+      80.0,
+      159
+     ],
+     [
+      "resampled0.1 | q | ssr residual 1e-09",
+      120.0,
+      159
+     ],
+     [
+      "resampled0.07 | q | ssr residual 1e-06",
+      80.0,
+      158
+     ],
+     [
+      "resampled0.04 | q | ssr residual 1e-09",
+      120.0,
+      157
+     ],
+     [
+      "smooth7 | q | frols",
+      12.0,
+      155
+     ],
+     [
+      "difference2 | general | pooled",
+      12.0,
+      154
+     ],
+     [
+      "weak0.2 | general | frols",
+      30.0,
+      154
+     ],
+     [
+      "weak0.2 | q | frols",
+      30.0,
+      154
+     ],
+     [
+      "resampled0.07 | q | ssr residual 1e-09",
+      120.0,
+      154
+     ],
+     [
+      "difference4 | q | ssr value 1e-09",
+      20.0,
+      152
+     ],
+     [
+      "difference2 | q | pooled",
+      12.0,
+      149
+     ],
+     [
+      "resampled0.1 | q | stlsq normalized",
+      80.0,
+      148
+     ],
+     [
+      "resampled0.2 | general | frols",
+      80.0,
+      148
+     ],
+     [
+      "resampled0.2 | q | frols",
+      80.0,
+      148
+     ],
+     [
+      "smooth7 | general | frols",
+      8.0,
+      146
+     ],
+     [
+      "energy7 | q | frols",
+      12.0,
+      146
+     ],
+     [
+      "difference4 | general | ssr value 1e-06",
+      20.0,
+      146
+     ],
+     [
+      "energy | q | ssr residual 1e-09",
+      2.0,
+      144
+     ],
+     [
+      "resampled0.07 | q | stlsq normalized",
+      120.0,
+      144
+     ],
+     [
+      "energy | q | ssr residual 1e-06",
+      2.0,
+      142
+     ],
+     [
+      "weak0.2 | q | ssr residual 1e-09",
+      50.0,
+      141
+     ],
+     [
+      "weak0.2 | q | ssr value 1e-09",
+      30.0,
+      140
+     ],
+     [
+      "smooth7 | general | pooled",
+      20.0,
+      139
+     ],
+     [
+      "difference4 | general | ssr value 1e-09",
+      20.0,
+      138
+     ],
+     [
+      "difference4 | q | ssr residual 1e-09",
+      20.0,
+      138
+     ],
+     [
+      "resampled0.2 | q | ssr residual 1e-09",
+      120.0,
+      138
+     ],
+     [
+      "difference4 | q | ssr residual 1e-06",
+      20.0,
+      137
+     ],
+     [
+      "weak0.2 | q | ssr value 1e-06",
+      30.0,
+      137
+     ],
+     [
+      "smooth7 | q | pooled",
+      20.0,
+      136
+     ],
+     [
+      "energy7 | q | pooled",
+      20.0,
+      135
+     ],
+     [
+      "resampled0.2 | q | ssr value 1e-09",
+      80.0,
+      134
+     ],
+     [
+      "resampled0.02 | q | stlsq normalized",
+      20.0,
+      133
+     ],
+     [
+      "difference2 | general | ssr value 1e-06",
+      30.0,
+      133
+     ],
+     [
+      "resampled0.2 | q | ssr value 1e-06",
+      80.0,
+      133
+     ],
+     [
+      "difference2 | q | ssr value 1e-06",
+      12.0,
+      131
+     ],
+     [
+      "weak0.2 | general | ssr value 1e-06",
+      30.0,
+      130
+     ],
+     [
+      "resampled0.2 | general | ssr value 1e-06",
+      80.0,
+      130
+     ],
+     [
+      "resampled0.012 | q | stlsq normalized",
+      8.0,
+      129
+     ],
+     [
+      "smooth11 | general | frols",
+      8.0,
+      128
+     ],
+     [
+      "weak0.2 | general | ssr value 1e-09",
+      30.0,
+      128
+     ],
+     [
+      "resampled0.04 | q | stlsq normalized",
+      120.0,
+      128
+     ],
+     [
+      "difference2 | q | ssr value 1e-09",
+      12.0,
+      125
+     ],
+     [
+      "smooth11 | q | frols",
+      12.0,
+      125
+     ],
+     [
+      "smooth11 | q | pooled",
+      30.0,
+      125
+     ],
+     [
+      "smooth11 | general | pooled",
+      30.0,
+      124
+     ],
+     [
+      "smooth7 | q | ssr value 1e-06",
+      20.0,
+      122
+     ],
+     [
+      "resampled0.2 | general | ssr value 1e-09",
+      80.0,
+      122
+     ],
+     [
+      "energy7 | q | ssr value 1e-06",
+      12.0,
+      121
+     ],
+     [
+      "resampled0.1 | general | stlsq normalized",
+      80.0,
+      119
+     ],
+     [
+      "smooth7 | q | ssr value 1e-09",
+      20.0,
+      117
+     ],
+     [
+      "energy | q | stlsq",
+      2.0,
+      115
+     ],
+     [
+      "resampled0.07 | general | stlsq normalized",
+      30.0,
+      114
+     ],
+     [
+      "resampled0.07 | general | ssr residual 1e-09",
+      30.0,
+      113
+     ],
+     [
+      "resampled0.2 | q | ssr residual 1e-06",
+      120.0,
+      113
+     ],
+     [
+      "weak0.2 | q | ssr residual 1e-06",
+      50.0,
+      112
+     ],
+     [
+      "resampled0.012 | general | ssr residual 1e-06",
+      5.0,
+      111
+     ],
+     [
+      "resampled0.02 | general | ssr residual 1e-06",
+      5.0,
+      111
+     ],
+     [
+      "resampled0.04 | general | ssr residual 1e-09",
+      12.0,
+      111
+     ],
+     [
+      "resampled0.1 | general | ssr residual 1e-09",
+      20.0,
+      111
+     ],
+     [
+      "resampled0.02 | general | stlsq normalized",
+      12.0,
+      110
+     ],
+     [
+      "resampled0.07 | general | ssr residual 1e-06",
+      12.0,
+      110
+     ],
+     [
+      "resampled0.012 | general | stlsq normalized",
+      3.0,
+      109
+     ],
+     [
+      "resampled0.02 | general | ssr residual 1e-09",
+      12.0,
+      108
+     ],
+     [
+      "difference2 | q | ssr residual 1e-06",
+      12.0,
+      107
+     ],
+     [
+      "difference2 | q | ssr residual 1e-09",
+      12.0,
+      107
+     ],
+     [
+      "smooth7 | general | ssr value 1e-09",
+      20.0,
+      107
+     ],
+     [
+      "energy7 | q | ssr value 1e-09",
+      50.0,
+      107
+     ],
+     [
+      "difference2 | general | ssr value 1e-09",
+      12.0,
+      106
+     ],
+     [
+      "difference4 | general | ssr residual 1e-06",
+      12.0,
+      106
+     ],
+     [
+      "resampled0.04 | general | ssr residual 1e-06",
+      12.0,
+      106
+     ],
+     [
+      "energy | q | stlsq 0.5 alpha 1e-05",
+      null,
+      103
+     ],
+     [
+      "resampled0.012 | general | ssr residual 1e-09",
+      5.0,
+      103
+     ],
+     [
+      "difference4 | general | ssr residual 1e-09",
+      12.0,
+      103
+     ],
+     [
+      "smooth7 | general | ssr value 1e-06",
+      20.0,
+      103
+     ],
+     [
+      "resampled0.04 | general | stlsq normalized",
+      120.0,
+      103
+     ],
+     [
+      "difference2 | general | stlsq normalized",
+      30.0,
+      102
+     ],
+     [
+      "difference4 | q | stlsq normalized",
+      30.0,
+      102
+     ],
+     [
+      "energy | q | stlsq normalized",
+      1.0,
+      100
+     ],
+     [
+      "difference4 | general | stlsq normalized",
+      20.0,
+      98
+     ],
+     [
+      "smooth11 | q | ssr value 1e-09",
+      30.0,
+      98
+     ],
+     [
+      "weak0.2 | general | ssr residual 1e-09",
+      30.0,
+      98
+     ],
+     [
+      "smooth7 | general | ssr residual 1e-06",
+      5.0,
+      97
+     ],
+     [
+      "smooth7 | general | ssr residual 1e-09",
+      5.0,
+      96
+     ],
+     [
+      "smooth7 | q | ssr residual 1e-06",
+      20.0,
+      96
+     ],
+     [
+      "difference2 | general | ssr residual 1e-06",
+      5.0,
+      95
+     ],
+     [
+      "smooth7 | q | ssr residual 1e-09",
+      20.0,
+      95
+     ],
+     [
+      "weak0.2 | q | stlsq normalized",
+      20.0,
+      95
+     ],
+     [
+      "smooth11 | q | ssr value 1e-06",
+      30.0,
+      95
+     ],
+     [
+      "weak0.2 | general | stlsq normalized",
+      5.0,
+      94
+     ],
+     [
+      "resampled0.1 | general | ssr residual 1e-06",
+      50.0,
+      94
+     ],
+     [
+      "resampled0.2 | general | ssr residual 1e-09",
+      80.0,
+      94
+     ],
+     [
+      "resampled0.012 | q | stlsq",
+      8.0,
+      93
+     ],
+     [
+      "energy7 | q | stlsq",
+      30.0,
+      93
+     ],
+     [
+      "resampled0.07 | q | stlsq 0.5 alpha 1e-05",
+      null,
+      92
+     ],
+     [
+      "resampled0.2 | q | stlsq normalized",
+      50.0,
+      92
+     ],
+     [
+      "resampled0.07 | q | stlsq",
+      120.0,
+      92
+     ],
+     [
+      "difference2 | general | ssr residual 1e-09",
+      5.0,
+      91
+     ],
+     [
+      "smooth11 | general | ssr value 1e-06",
+      30.0,
+      91
+     ],
+     [
+      "resampled0.012 | q | stlsq 0.5 alpha 1e-05",
+      null,
+      90
+     ],
+     [
+      "energy7 | q | ssr residual 1e-06",
+      20.0,
+      90
+     ],
+     [
+      "energy7 | q | ssr residual 1e-09",
+      20.0,
+      90
+     ],
+     [
+      "resampled0.1 | q | stlsq",
+      80.0,
+      90
+     ],
+     [
+      "resampled0.1 | q | stlsq 0.5 alpha 1e-05",
+      null,
+      89
+     ],
+     [
+      "energy7 | q | stlsq normalized",
+      20.0,
+      89
+     ],
+     [
+      "resampled0.02 | q | stlsq",
+      20.0,
+      88
+     ],
+     [
+      "difference2 | q | stlsq normalized",
+      30.0,
+      88
+     ],
+     [
+      "smooth7 | q | stlsq normalized",
+      30.0,
+      88
+     ],
+     [
+      "resampled0.2 | general | stlsq normalized",
+      50.0,
+      88
+     ],
+     [
+      "smooth11 | general | ssr value 1e-09",
+      30.0,
+      87
+     ],
+     [
+      "energy | q | stlsq 0.3 alpha 1e-05",
+      null,
+      86
+     ],
+     [
+      "resampled0.02 | q | stlsq 0.5 alpha 1e-05",
+      null,
+      86
+     ],
+     [
+      "resampled0.02 | general | stlsq",
+      20.0,
+      86
+     ],
+     [
+      "resampled0.04 | q | stlsq",
+      120.0,
+      85
+     ],
+     [
+      "resampled0.02 | q | ssr inflection",
+      null,
+      84
+     ],
+     [
+      "resampled0.04 | q | ssr inflection",
+      null,
+      84
+     ],
+     [
+      "energy7 | q | stlsq 0.5 alpha 1e-05",
+      null,
+      83
+     ],
+     [
+      "resampled0.04 | q | stlsq 0.5 alpha 1e-05",
+      null,
+      83
+     ],
+     [
+      "resampled0.012 | general | stlsq",
+      8.0,
+      83
+     ],
+     [
+      "resampled0.012 | q | ssr inflection",
+      null,
+      80
+     ],
+     [
+      "resampled0.04 | general | stlsq",
+      120.0,
+      78
+     ],
+     [
+      "resampled0.07 | general | stlsq",
+      120.0,
+      76
+     ],
+     [
+      "resampled0.02 | general | stlsq 0.5 alpha 1e-05",
+      null,
+      75
+     ],
+     [
+      "resampled0.1 | general | stlsq",
+      80.0,
+      75
+     ],
+     [
+      "resampled0.2 | general | ssr residual 1e-06",
+      80.0,
+      75
+     ],
+     [
+      "resampled0.2 | general | stlsq",
+      80.0,
+      75
+     ],
+     [
+      "resampled0.012 | general | stlsq 0.5 alpha 1e-05",
+      null,
+      74
+     ],
+     [
+      "resampled0.07 | q | ssr inflection",
+      null,
+      74
+     ],
+     [
+      "smooth11 | general | ssr residual 1e-06",
+      3.0,
+      74
+     ],
+     [
+      "smooth11 | q | ssr residual 1e-06",
+      12.0,
+      74
+     ],
+     [
+      "smooth11 | q | ssr residual 1e-09",
+      12.0,
+      74
+     ],
+     [
+      "weak0.2 | q | stlsq",
+      20.0,
+      74
+     ],
+     [
+      "energy7 | q | stlsq 0.3 alpha 1e-05",
+      null,
+      73
+     ],
+     [
+      "weak0.2 | q | stlsq 0.5 alpha 1e-05",
+      null,
+      73
+     ],
+     [
+      "smooth11 | general | ssr residual 1e-09",
+      3.0,
+      72
+     ],
+     [
+      "energy | q | sr3 0.2",
+      null,
+      71
+     ],
+     [
+      "energy | q | sr3 0.3",
+      null,
+      71
+     ],
+     [
+      "energy | q | stlsq 0.2 alpha 1e-05",
+      null,
+      71
+     ],
+     [
+      "resampled0.04 | general | stlsq 0.5 alpha 1e-05",
+      null,
+      71
+     ],
+     [
+      "resampled0.07 | general | stlsq 0.5 alpha 1e-05",
+      null,
+      71
+     ],
+     [
+      "resampled0.07 | q | stlsq 0.3 alpha 1e-05",
+      null,
+      70
+     ],
+     [
+      "weak0.2 | general | ssr residual 1e-06",
+      30.0,
+      70
+     ],
+     [
+      "resampled0.1 | q | ssr inflection",
+      null,
+      69
+     ],
+     [
+      "energy | q | stlsq 0.15 alpha 1e-05",
+      null,
+      68
+     ],
+     [
+      "resampled0.1 | general | stlsq 0.5 alpha 1e-05",
+      null,
+      68
+     ],
+     [
+      "difference4 | q | stlsq",
+      30.0,
+      68
+     ],
+     [
+      "smooth7 | general | stlsq normalized",
+      30.0,
+      68
+     ],
+     [
+      "difference4 | q | stlsq 0.5 alpha 1e-05",
+      null,
+      67
+     ],
+     [
+      "energy | q | sr3 0.1",
+      null,
+      67
+     ],
+     [
+      "resampled0.04 | q | stlsq 0.3 alpha 1e-05",
+      null,
+      67
+     ],
+     [
+      "resampled0.1 | q | stlsq 0.3 alpha 1e-05",
+      null,
+      67
+     ],
+     [
+      "resampled0.2 | q | ssr inflection",
+      null,
+      67
+     ],
+     [
+      "weak0.2 | general | stlsq",
+      20.0,
+      67
+     ],
+     [
+      "resampled0.02 | q | stlsq 0.3 alpha 1e-05",
+      null,
+      65
+     ],
+     [
+      "energy | q | ensemble 0.2",
+      null,
+      64
+     ],
+     [
+      "resampled0.012 | q | stlsq 0.3 alpha 1e-05",
+      null,
+      64
+     ],
+     [
+      "weak0.2 | q | ssr inflection",
+      null,
+      64
+     ],
+     [
+      "smooth7 | q | stlsq",
+      12.0,
+      64
+     ],
+     [
+      "difference2 | q | stlsq 0.5 alpha 1e-05",
+      null,
+      63
+     ],
+     [
+      "difference2 | q | stlsq",
+      30.0,
+      63
+     ],
+     [
+      "resampled0.012 | q | sr3 0.3",
+      null,
+      62
+     ],
+     [
+      "resampled0.04 | q | sr3 0.3",
+      null,
+      62
+     ],
+     [
+      "smooth11 | q | stlsq normalized",
+      20.0,
+      62
+     ],
+     [
+      "resampled0.2 | q | stlsq",
+      50.0,
+      62
+     ],
+     [
+      "energy | q | ssr inflection",
+      null,
+      61
+     ],
+     [
+      "smooth7 | q | stlsq 0.5 alpha 1e-05",
+      null,
+      61
+     ],
+     [
+      "resampled0.07 | q | sr3 0.3",
+      null,
+      60
+     ],
+     [
+      "resampled0.1 | q | sr3 0.3",
+      null,
+      60
+     ],
+     [
+      "energy7 | q | ensemble 0.2",
+      null,
+      59
+     ],
+     [
+      "resampled0.2 | general | stlsq 0.5 alpha 1e-05",
+      null,
+      59
+     ],
+     [
+      "resampled0.2 | q | stlsq 0.5 alpha 1e-05",
+      null,
+      59
+     ],
+     [
+      "resampled0.02 | q | sr3 0.3",
+      null,
+      58
+     ],
+     [
+      "resampled0.04 | q | sr3 0.2",
+      null,
+      58
+     ],
+     [
+      "difference2 | general | stlsq",
+      30.0,
+      58
+     ],
+     [
+      "resampled0.04 | q | stlsq 0.2 alpha 1e-05",
+      null,
+      56
+     ],
+     [
+      "resampled0.07 | q | sr3 0.2",
+      null,
+      56
+     ],
+     [
+      "difference2 | general | stlsq 0.5 alpha 1e-05",
+      null,
+      55
+     ],
+     [
+      "difference4 | q | stlsq 0.3 alpha 1e-05",
+      null,
+      55
+     ],
+     [
+      "energy7 | q | stlsq 0.2 alpha 1e-05",
+      null,
+      55
+     ],
+     [
+      "resampled0.07 | q | stlsq 0.2 alpha 1e-05",
+      null,
+      55
+     ],
+     [
+      "weak0.2 | general | stlsq 0.5 alpha 1e-05",
+      null,
+      55
+     ],
+     [
+      "difference4 | q | ssr inflection",
+      null,
+      54
+     ],
+     [
+      "difference4 | general | stlsq",
+      30.0,
+      54
+     ],
+     [
+      "resampled0.04 | q | ensemble 0.2",
+      null,
+      53
+     ],
+     [
+      "resampled0.02 | q | sr3 0.2",
+      null,
+      52
+     ],
+     [
+      "resampled0.1 | q | sr3 0.2",
+      null,
+      51
+     ],
+     [
+      "difference2 | q | stlsq 0.3 alpha 1e-05",
+      null,
+      50
+     ],
+     [
+      "energy | q | stlsq 0.1 alpha 1e-05",
+      null,
+      50
+     ],
+     [
+      "resampled0.012 | q | stlsq 0.2 alpha 1e-05",
+      null,
+      50
+     ],
+     [
+      "resampled0.02 | general | stlsq 0.3 alpha 1e-05",
+      null,
+      50
+     ],
+     [
+      "resampled0.02 | q | stlsq 0.2 alpha 1e-05",
+      null,
+      50
+     ],
+     [
+      "resampled0.07 | q | ensemble 0.2",
+      null,
+      49
+     ],
+     [
+      "difference4 | general | stlsq 0.5 alpha 1e-05",
+      null,
+      48
+     ],
+     [
+      "resampled0.04 | q | stlsq 0.15 alpha 1e-05",
+      null,
+      48
+     ],
+     [
+      "energy7 | q | stlsq 0.15 alpha 1e-05",
+      null,
+      47
+     ],
+     [
+      "resampled0.012 | general | stlsq 0.3 alpha 1e-05",
+      null,
+      47
+     ],
+     [
+      "resampled0.04 | general | stlsq 0.3 alpha 1e-05",
+      null,
+      47
+     ],
+     [
+      "resampled0.07 | general | stlsq 0.3 alpha 1e-05",
+      null,
+      47
+     ],
+     [
+      "resampled0.1 | q | stlsq 0.2 alpha 1e-05",
+      null,
+      47
+     ],
+     [
+      "resampled0.012 | q | sr3 0.2",
+      null,
+      46
+     ],
+     [
+      "resampled0.04 | q | sr3 0.1",
+      null,
+      46
+     ],
+     [
+      "resampled0.1 | q | ensemble 0.2",
+      null,
+      46
+     ],
+     [
+      "smooth7 | q | stlsq 0.3 alpha 1e-05",
+      null,
+      46
+     ],
+     [
+      "smooth7 | general | stlsq",
+      8.0,
+      46
+     ],
+     [
+      "difference4 | q | stlsq 0.2 alpha 1e-05",
+      null,
+      45
+     ],
+     [
+      "resampled0.07 | q | sr3 0.1",
+      null,
+      45
+     ],
+     [
+      "resampled0.2 | general | stlsq 0.3 alpha 1e-05",
+      null,
+      45
+     ],
+     [
+      "energy | q | ensemble 0.1",
+      null,
+      44
+     ],
+     [
+      "smooth11 | general | stlsq normalized",
+      20.0,
+      44
+     ],
+     [
+      "resampled0.02 | q | ensemble 0.2",
+      null,
+      43
+     ],
+     [
+      "resampled0.07 | q | stlsq 0.15 alpha 1e-05",
+      null,
+      43
+     ],
+     [
+      "resampled0.1 | q | sr3 0.1",
+      null,
+      43
+     ],
+     [
+      "resampled0.2 | q | sr3 0.3",
+      null,
+      43
+     ],
+     [
+      "smooth7 | general | stlsq 0.5 alpha 1e-05",
+      null,
+      43
+     ],
+     [
+      "weak0.2 | q | sr3 0.3",
+      null,
+      43
+     ],
+     [
+      "difference4 | q | stlsq 0.15 alpha 1e-05",
+      null,
+      42
+     ],
+     [
+      "resampled0.012 | q | ensemble 0.2",
+      null,
+      42
+     ],
+     [
+      "resampled0.1 | general | stlsq 0.3 alpha 1e-05",
+      null,
+      42
+     ],
+     [
+      "weak0.2 | q | stlsq 0.3 alpha 1e-05",
+      null,
+      42
+     ],
+     [
+      "weak0.2 | q | sr3 0.2",
+      null,
+      41
+     ],
+     [
+      "difference4 | q | ensemble 0.2",
+      null,
+      40
+     ],
+     [
+      "resampled0.02 | q | sr3 0.1",
+      null,
+      40
+     ],
+     [
+      "resampled0.1 | q | stlsq 0.15 alpha 1e-05",
+      null,
+      40
+     ],
+     [
+      "difference2 | general | stlsq 0.3 alpha 1e-05",
+      null,
+      39
+     ],
+     [
+      "resampled0.2 | q | sr3 0.2",
+      null,
+      39
+     ],
+     [
+      "resampled0.02 | q | stlsq 0.15 alpha 1e-05",
+      null,
+      38
+     ],
+     [
+      "resampled0.07 | q | ensemble 0.1",
+      null,
+      38
+     ],
+     [
+      "weak0.2 | general | stlsq 0.3 alpha 1e-05",
+      null,
+      38
+     ],
+     [
+      "smooth11 | q | stlsq",
+      12.0,
+      38
+     ],
+     [
+      "resampled0.2 | q | stlsq 0.3 alpha 1e-05",
+      null,
+      37
+     ],
+     [
+      "difference2 | q | stlsq 0.2 alpha 1e-05",
+      null,
+      36
+     ],
+     [
+      "difference4 | q | stlsq 0.1 alpha 1e-05",
+      null,
+      36
+     ],
+     [
+      "resampled0.04 | q | stlsq 0.1 alpha 1e-05",
+      null,
+      36
+     ],
+     [
+      "resampled0.07 | q | stlsq 0.1 alpha 1e-05",
+      null,
+      36
+     ],
+     [
+      "difference4 | general | stlsq 0.3 alpha 1e-05",
+      null,
+      35
+     ],
+     [
+      "resampled0.012 | q | sr3 0.1",
+      null,
+      35
+     ],
+     [
+      "resampled0.1 | general | ssr inflection",
+      null,
+      35
+     ],
+     [
+      "smooth11 | q | stlsq 0.5 alpha 1e-05",
+      null,
+      35
+     ],
+     [
+      "weak0.2 | q | sr3 0.1",
+      null,
+      35
+     ],
+     [
+      "difference2 | q | ensemble 0.2",
+      null,
+      34
+     ],
+     [
+      "resampled0.012 | q | stlsq 0.15 alpha 1e-05",
+      null,
+      34
+     ],
+     [
+      "difference4 | q | sr3 0.3",
+      null,
+      33
+     ],
+     [
+      "energy | q | stlsq 0.05 alpha 1e-05",
+      null,
+      33
+     ],
+     [
+      "energy7 | q | stlsq 0.1 alpha 1e-05",
+      null,
+      33
+     ],
+     [
+      "resampled0.2 | q | sr3 0.1",
+      null,
+      33
+     ],
+     [
+      "difference4 | q | ensemble 0.1",
+      null,
+      32
+     ],
+     [
+      "resampled0.012 | general | stlsq 0.2 alpha 1e-05",
+      null,
+      32
+     ],
+     [
+      "resampled0.04 | q | ensemble 0.1",
+      null,
+      32
+     ],
+     [
+      "resampled0.07 | general | ssr inflection",
+      null,
+      32
+     ],
+     [
+      "weak0.2 | general | ssr inflection",
+      null,
+      32
+     ],
+     [
+      "difference2 | q | stlsq 0.15 alpha 1e-05",
+      null,
+      31
+     ],
+     [
+      "resampled0.02 | q | stlsq 0.1 alpha 1e-05",
+      null,
+      31
+     ],
+     [
+      "resampled0.07 | general | stlsq 0.2 alpha 1e-05",
+      null,
+      31
+     ],
+     [
+      "resampled0.04 | general | stlsq 0.2 alpha 1e-05",
+      null,
+      30
+     ],
+     [
+      "resampled0.1 | q | ensemble 0.1",
+      null,
+      30
+     ],
+     [
+      "resampled0.1 | q | stlsq 0.1 alpha 1e-05",
+      null,
+      30
+     ],
+     [
+      "smooth7 | q | stlsq 0.2 alpha 1e-05",
+      null,
+      30
+     ],
+     [
+      "difference4 | q | sr3 0.2",
+      null,
+      28
+     ],
+     [
+      "energy7 | q | ensemble 0.1",
+      null,
+      28
+     ],
+     [
+      "resampled0.02 | general | stlsq 0.2 alpha 1e-05",
+      null,
+      28
+     ],
+     [
+      "resampled0.07 | general | ensemble 0.2",
+      null,
+      28
+     ],
+     [
+      "weak0.2 | general | ensemble 0.2",
+      null,
+      28
+     ],
+     [
+      "resampled0.02 | q | ensemble 0.1",
+      null,
+      27
+     ],
+     [
+      "resampled0.04 | general | ensemble 0.2",
+      null,
+      27
+     ],
+     [
+      "resampled0.04 | general | ssr inflection",
+      null,
+      27
+     ],
+     [
+      "resampled0.04 | q | stlsq 0.05 alpha 1e-05",
+      null,
+      27
+     ],
+     [
+      "resampled0.2 | general | ensemble 0.2",
+      null,
+      27
+     ],
+     [
+      "resampled0.2 | general | ssr inflection",
+      null,
+      27
+     ],
+     [
+      "smooth7 | general | ssr inflection",
+      null,
+      27
+     ],
+     [
+      "weak0.2 | general | stlsq 0.2 alpha 1e-05",
+      null,
+      27
+     ],
+     [
+      "resampled0.012 | general | ensemble 0.2",
+      null,
+      26
+     ],
+     [
+      "resampled0.1 | general | ensemble 0.2",
+      null,
+      26
+     ],
+     [
+      "resampled0.2 | general | stlsq 0.2 alpha 1e-05",
+      null,
+      26
+     ],
+     [
+      "weak0.2 | q | stlsq 0.2 alpha 1e-05",
+      null,
+      25
+     ],
+     [
+      "smooth11 | general | stlsq",
+      5.0,
+      25
+     ],
+     [
+      "resampled0.04 | general | stlsq 0.15 alpha 1e-05",
+      null,
+      24
+     ],
+     [
+      "resampled0.07 | general | stlsq 0.15 alpha 1e-05",
+      null,
+      24
+     ],
+     [
+      "resampled0.07 | q | stlsq 0.05 alpha 1e-05",
+      null,
+      24
+     ],
+     [
+      "resampled0.1 | general | stlsq 0.2 alpha 1e-05",
+      null,
+      24
+     ],
+     [
+      "resampled0.2 | q | stlsq 0.2 alpha 1e-05",
+      null,
+      24
+     ],
+     [
+      "smooth7 | general | stlsq 0.3 alpha 1e-05",
+      null,
+      24
+     ],
+     [
+      "smooth7 | q | ensemble 0.2",
+      null,
+      24
+     ],
+     [
+      "resampled0.02 | general | ensemble 0.2",
+      null,
+      23
+     ],
+     [
+      "resampled0.02 | general | ssr inflection",
+      null,
+      23
+     ],
+     [
+      "resampled0.2 | q | ensemble 0.2",
+      null,
+      23
+     ],
+     [
+      "smooth11 | general | stlsq 0.5 alpha 1e-05",
+      null,
+      23
+     ],
+     [
+      "smooth11 | q | stlsq 0.3 alpha 1e-05",
+      null,
+      23
+     ],
+     [
+      "smooth7 | q | stlsq 0.15 alpha 1e-05",
+      null,
+      23
+     ],
+     [
+      "weak0.2 | q | ensemble 0.2",
+      null,
+      23
+     ],
+     [
+      "difference4 | q | sr3 0.1",
+      null,
+      22
+     ],
+     [
+      "resampled0.012 | general | stlsq 0.15 alpha 1e-05",
+      null,
+      22
+     ],
+     [
+      "difference2 | general | stlsq 0.2 alpha 1e-05",
+      null,
+      21
+     ],
+     [
+      "energy | q | stlsq 0.02 alpha 1e-05",
+      null,
+      21
+     ],
+     [
+      "resampled0.012 | q | stlsq 0.1 alpha 1e-05",
+      null,
+      21
+     ],
+     [
+      "difference2 | q | ssr inflection",
+      null,
+      20
+     ],
+     [
+      "difference4 | q | stlsq 0.05 alpha 1e-05",
+      null,
+      20
+     ],
+     [
+      "resampled0.02 | general | stlsq 0.15 alpha 1e-05",
+      null,
+      20
+     ],
+     [
+      "resampled0.1 | general | stlsq 0.15 alpha 1e-05",
+      null,
+      20
+     ],
+     [
+      "weak0.2 | general | stlsq 0.15 alpha 1e-05",
+      null,
+      20
+     ],
+     [
+      "difference2 | q | stlsq 0.1 alpha 1e-05",
+      null,
+      19
+     ],
+     [
+      "difference4 | general | ssr inflection",
+      null,
+      19
+     ],
+     [
+      "difference4 | general | stlsq 0.2 alpha 1e-05",
+      null,
+      19
+     ],
+     [
+      "resampled0.012 | general | ssr inflection",
+      null,
+      19
+     ],
+     [
+      "resampled0.07 | general | ensemble 0.1",
+      null,
+      19
+     ],
+     [
+      "resampled0.07 | general | stlsq 0.1 alpha 1e-05",
+      null,
+      19
+     ],
+     [
+      "resampled0.2 | general | stlsq 0.15 alpha 1e-05",
+      null,
+      19
+     ],
+     [
+      "weak0.2 | q | stlsq 0.15 alpha 1e-05",
+      null,
+      19
+     ],
+     [
+      "resampled0.1 | q | stlsq 0.05 alpha 1e-05",
+      null,
+      18
+     ],
+     [
+      "difference2 | q | sr3 0.3",
+      null,
+      17
+     ],
+     [
+      "energy7 | q | stlsq 0.05 alpha 1e-05",
+      null,
+      17
+     ],
+     [
+      "smooth11 | general | ssr inflection",
+      null,
+      17
+     ],
+     [
+      "energy7 | q | ssr inflection",
+      null,
+      16
+     ],
+     [
+      "resampled0.012 | q | ensemble 0.1",
+      null,
+      16
+     ],
+     [
+      "resampled0.07 | q | stlsq 0.02 alpha 1e-05",
+      null,
+      16
+     ],
+     [
+      "difference2 | q | ensemble 0.1",
+      null,
+      15
+     ],
+     [
+      "difference4 | general | ensemble 0.2",
+      null,
+      15
+     ],
+     [
+      "difference4 | q | stlsq 0.02 alpha 1e-05",
+      null,
+      15
+     ],
+     [
+      "resampled0.2 | q | stlsq 0.15 alpha 1e-05",
+      null,
+      15
+     ],
+     [
+      "smooth11 | q | ensemble 0.2",
+      null,
+      15
+     ],
+     [
+      "smooth11 | q | stlsq 0.2 alpha 1e-05",
+      null,
+      15
+     ],
+     [
+      "resampled0.04 | general | ensemble 0.1",
+      null,
+      14
+     ],
+     [
+      "resampled0.04 | general | stlsq 0.1 alpha 1e-05",
+      null,
+      14
+     ],
+     [
+      "smooth7 | q | ssr inflection",
+      null,
+      14
+     ],
+     [
+      "smooth7 | q | stlsq 0.1 alpha 1e-05",
+      null,
+      14
+     ],
+     [
+      "difference4 | general | stlsq 0.15 alpha 1e-05",
+      null,
+      13
+     ],
+     [
+      "energy | q | stlsq 0.1 alpha 0.05",
+      null,
+      13
+     ],
+     [
+      "resampled0.02 | general | stlsq 0.1 alpha 1e-05",
+      null,
+      13
+     ],
+     [
+      "resampled0.02 | q | stlsq 0.05 alpha 1e-05",
+      null,
+      13
+     ],
+     [
+      "smooth7 | q | ensemble 0.1",
+      null,
+      13
+     ],
+     [
+      "weak0.2 | general | ensemble 0.1",
+      null,
+      13
+     ],
+     [
+      "weak0.2 | general | stlsq 0.1 alpha 1e-05",
+      null,
+      13
+     ],
+     [
+      "difference2 | general | ensemble 0.2",
+      null,
+      12
+     ],
+     [
+      "difference2 | general | stlsq 0.15 alpha 1e-05",
+      null,
+      12
+     ],
+     [
+      "difference2 | q | sr3 0.2",
+      null,
+      12
+     ],
+     [
+      "difference2 | q | stlsq 0.05 alpha 1e-05",
+      null,
+      12
+     ],
+     [
+      "difference4 | general | stlsq 0.1 alpha 1e-05",
+      null,
+      12
+     ],
+     [
+      "resampled0.02 | general | ensemble 0.1",
+      null,
+      12
+     ],
+     [
+      "resampled0.1 | general | ensemble 0.1",
+      null,
+      12
+     ],
+     [
+      "resampled0.1 | general | stlsq 0.1 alpha 1e-05",
+      null,
+      12
+     ],
+     [
+      "resampled0.2 | general | ensemble 0.1",
+      null,
+      12
+     ],
+     [
+      "resampled0.2 | general | stlsq 0.1 alpha 1e-05",
+      null,
+      12
+     ],
+     [
+      "resampled0.2 | q | stlsq 0.1 alpha 1e-05",
+      null,
+      12
+     ],
+     [
+      "smooth11 | general | stlsq 0.3 alpha 1e-05",
+      null,
+      12
+     ],
+     [
+      "difference4 | general | ensemble 0.1",
+      null,
+      11
+     ],
+     [
+      "resampled0.2 | q | ensemble 0.1",
+      null,
+      11
+     ],
+     [
+      "smooth11 | q | stlsq 0.15 alpha 1e-05",
+      null,
+      11
+     ],
+     [
+      "smooth7 | general | stlsq 0.2 alpha 1e-05",
+      null,
+      11
+     ],
+     [
+      "weak0.2 | q | stlsq 0.1 alpha 1e-05",
+      null,
+      11
+     ],
+     [
+      "energy7 | q | stlsq 0.1 alpha 0.05",
+      null,
+      10
+     ],
+     [
+      "weak0.2 | q | ensemble 0.1",
+      null,
+      10
+     ],
+     [
+      "difference2 | general | ssr inflection",
+      null,
+      9
+     ],
+     [
+      "difference2 | q | sr3 0.1",
+      null,
+      9
+     ],
+     [
+      "resampled0.012 | q | stlsq 0.05 alpha 1e-05",
+      null,
+      9
+     ],
+     [
+      "resampled0.04 | q | stlsq 0.02 alpha 1e-05",
+      null,
+      9
+     ],
+     [
+      "resampled0.1 | q | stlsq 0.1 alpha 0.05",
+      null,
+      9
+     ],
+     [
+      "smooth11 | q | stlsq 0.1 alpha 1e-05",
+      null,
+      9
+     ],
+     [
+      "smooth7 | q | sr3 0.3",
+      null,
+      9
+     ],
+     [
+      "smooth7 | q | stlsq 0.1 alpha 0.05",
+      null,
+      9
+     ],
+     [
+      "weak0.2 | q | stlsq 0.1 alpha 0.05",
+      null,
+      9
+     ],
+     [
+      "difference2 | q | stlsq 0.1 alpha 0.05",
+      null,
+      8
+     ],
+     [
+      "energy7 | q | sr3 0.2",
+      null,
+      8
+     ],
+     [
+      "resampled0.012 | general | stlsq 0.1 alpha 1e-05",
+      null,
+      8
+     ],
+     [
+      "resampled0.07 | q | stlsq 0.1 alpha 0.05",
+      null,
+      8
+     ],
+     [
+      "resampled0.2 | q | stlsq 0.1 alpha 0.05",
+      null,
+      8
+     ],
+     [
+      "difference4 | q | stlsq 0.1 alpha 0.05",
+      null,
+      7
+     ],
+     [
+      "energy7 | q | sr3 0.3",
+      null,
+      7
+     ],
+     [
+      "energy7 | q | stlsq 0.02 alpha 1e-05",
+      null,
+      7
+     ],
+     [
+      "smooth11 | q | sr3 0.3",
+      null,
+      7
+     ],
+     [
+      "smooth11 | q | ssr inflection",
+      null,
+      7
+     ],
+     [
+      "smooth7 | q | sr3 0.2",
+      null,
+      7
+     ],
+     [
+      "smooth7 | q | stlsq 0.05 alpha 1e-05",
+      null,
+      7
+     ],
+     [
+      "difference2 | q | stlsq 0.02 alpha 1e-05",
+      null,
+      6
+     ],
+     [
+      "resampled0.012 | general | ensemble 0.1",
+      null,
+      6
+     ],
+     [
+      "resampled0.02 | q | stlsq 0.1 alpha 0.05",
+      null,
+      6
+     ],
+     [
+      "resampled0.04 | q | stlsq 0.1 alpha 0.05",
+      null,
+      6
+     ],
+     [
+      "resampled0.1 | q | stlsq 0.02 alpha 1e-05",
+      null,
+      6
+     ],
+     [
+      "smooth11 | q | ensemble 0.1",
+      null,
+      6
+     ],
+     [
+      "smooth11 | q | stlsq 0.1 alpha 0.05",
+      null,
+      6
+     ],
+     [
+      "difference2 | general | stlsq 0.1 alpha 0.05",
+      null,
+      5
+     ],
+     [
+      "difference2 | general | stlsq 0.1 alpha 1e-05",
+      null,
+      5
+     ],
+     [
+      "resampled0.012 | q | stlsq 0.1 alpha 0.05",
+      null,
+      5
+     ],
+     [
+      "smooth11 | q | sr3 0.2",
+      null,
+      5
+     ],
+     [
+      "smooth7 | general | stlsq 0.15 alpha 1e-05",
+      null,
+      5
+     ],
+     [
+      "weak0.2 | q | stlsq 0.05 alpha 1e-05",
+      null,
+      5
+     ],
+     [
+      "difference2 | general | ensemble 0.1",
+      null,
+      4
+     ],
+     [
+      "difference4 | general | stlsq 0.1 alpha 0.05",
+      null,
+      4
+     ],
+     [
+      "resampled0.012 | q | stlsq 0.02 alpha 1e-05",
+      null,
+      4
+     ],
+     [
+      "resampled0.04 | general | stlsq 0.05 alpha 1e-05",
+      null,
+      4
+     ],
+     [
+      "resampled0.07 | general | stlsq 0.05 alpha 1e-05",
+      null,
+      4
+     ],
+     [
+      "resampled0.2 | q | stlsq 0.05 alpha 1e-05",
+      null,
+      4
+     ],
+     [
+      "smooth11 | general | ensemble 0.2",
+      null,
+      4
+     ],
+     [
+      "smooth11 | general | stlsq 0.2 alpha 1e-05",
+      null,
+      4
+     ],
+     [
+      "smooth11 | q | stlsq 0.05 alpha 1e-05",
+      null,
+      4
+     ],
+     [
+      "smooth7 | general | ensemble 0.2",
+      null,
+      4
+     ],
+     [
+      "smooth7 | q | sr3 0.1",
+      null,
+      4
+     ],
+     [
+      "smooth7 | q | stlsq 0.02 alpha 1e-05",
+      null,
+      4
+     ],
+     [
+      "energy7 | q | sr3 0.1",
+      null,
+      3
+     ],
+     [
+      "resampled0.012 | general | stlsq 0.05 alpha 1e-05",
+      null,
+      3
+     ],
+     [
+      "resampled0.02 | general | stlsq 0.05 alpha 1e-05",
+      null,
+      3
+     ],
+     [
+      "resampled0.02 | q | stlsq 0.02 alpha 1e-05",
+      null,
+      3
+     ],
+     [
+      "resampled0.04 | general | sr3 0.3",
+      null,
+      3
+     ],
+     [
+      "resampled0.07 | general | sr3 0.3",
+      null,
+      3
+     ],
+     [
+      "resampled0.1 | general | stlsq 0.05 alpha 1e-05",
+      null,
+      3
+     ],
+     [
+      "resampled0.2 | q | stlsq 0.02 alpha 1e-05",
+      null,
+      3
+     ],
+     [
+      "smooth11 | q | sr3 0.1",
+      null,
+      3
+     ],
+     [
+      "weak0.2 | general | stlsq 0.05 alpha 1e-05",
+      null,
+      3
+     ],
+     [
+      "difference2 | general | stlsq 0.05 alpha 1e-05",
+      null,
+      2
+     ],
+     [
+      "difference4 | general | sr3 0.3",
+      null,
+      2
+     ],
+     [
+      "resampled0.012 | general | stlsq 0.1 alpha 0.05",
+      null,
+      2
+     ],
+     [
+      "resampled0.02 | general | sr3 0.2",
+      null,
+      2
+     ],
+     [
+      "resampled0.02 | general | sr3 0.3",
+      null,
+      2
+     ],
+     [
+      "resampled0.04 | general | stlsq 0.1 alpha 0.05",
+      null,
+      2
+     ],
+     [
+      "resampled0.07 | general | sr3 0.2",
+      null,
+      2
+     ],
+     [
+      "resampled0.07 | general | stlsq 0.02 alpha 1e-05",
+      null,
+      2
+     ],
+     [
+      "resampled0.2 | general | stlsq 0.1 alpha 0.05",
+      null,
+      2
+     ],
+     [
+      "smooth11 | general | stlsq 0.1 alpha 0.05",
+      null,
+      2
+     ],
+     [
+      "smooth11 | general | stlsq 0.15 alpha 1e-05",
+      null,
+      2
+     ],
+     [
+      "smooth11 | q | stlsq 0.02 alpha 1e-05",
+      null,
+      2
+     ],
+     [
+      "smooth7 | general | ensemble 0.1",
+      null,
+      2
+     ],
+     [
+      "smooth7 | general | stlsq 0.1 alpha 1e-05",
+      null,
+      2
+     ],
+     [
+      "weak0.2 | general | sr3 0.3",
+      null,
+      2
+     ],
+     [
+      "weak0.2 | q | stlsq 0.02 alpha 1e-05",
+      null,
+      2
+     ],
+     [
+      "difference2 | general | stlsq 0.02 alpha 1e-05",
+      null,
+      1
+     ],
+     [
+      "difference4 | general | sr3 0.2",
+      null,
+      1
+     ],
+     [
+      "difference4 | general | stlsq 0.05 alpha 1e-05",
+      null,
+      1
+     ],
+     [
+      "resampled0.012 | general | sr3 0.2",
+      null,
+      1
+     ],
+     [
+      "resampled0.012 | general | sr3 0.3",
+      null,
+      1
+     ],
+     [
+      "resampled0.02 | general | sr3 0.1",
+      null,
+      1
+     ],
+     [
+      "resampled0.02 | general | stlsq 0.02 alpha 1e-05",
+      null,
+      1
+     ],
+     [
+      "resampled0.02 | general | stlsq 0.1 alpha 0.05",
+      null,
+      1
+     ],
+     [
+      "resampled0.04 | general | sr3 0.2",
+      null,
+      1
+     ],
+     [
+      "resampled0.07 | general | sr3 0.1",
+      null,
+      1
+     ],
+     [
+      "resampled0.07 | general | stlsq 0.1 alpha 0.05",
+      null,
+      1
+     ],
+     [
+      "resampled0.1 | general | stlsq 0.1 alpha 0.05",
+      null,
+      1
+     ],
+     [
+      "resampled0.2 | general | sr3 0.3",
+      null,
+      1
+     ],
+     [
+      "resampled0.2 | general | stlsq 0.05 alpha 1e-05",
+      null,
+      1
+     ],
+     [
+      "smooth11 | general | ensemble 0.1",
+      null,
+      1
+     ],
+     [
+      "smooth11 | general | sr3 0.3",
+      null,
+      1
+     ],
+     [
+      "smooth7 | general | stlsq 0.02 alpha 1e-05",
+      null,
+      1
+     ],
+     [
+      "smooth7 | general | stlsq 0.05 alpha 1e-05",
+      null,
+      1
+     ],
+     [
+      "smooth7 | general | stlsq 0.1 alpha 0.05",
+      null,
+      1
+     ],
+     [
+      "weak0.2 | general | sr3 0.2",
+      null,
+      1
+     ],
+     [
+      "difference2 | general | sr3 0.1",
+      null,
+      0
+     ],
+     [
+      "difference2 | general | sr3 0.2",
+      null,
+      0
+     ],
+     [
+      "difference2 | general | sr3 0.3",
+      null,
+      0
+     ],
+     [
+      "difference4 | general | sr3 0.1",
+      null,
+      0
+     ],
+     [
+      "difference4 | general | stlsq 0.02 alpha 1e-05",
+      null,
+      0
+     ],
+     [
+      "resampled0.012 | general | sr3 0.1",
+      null,
+      0
+     ],
+     [
+      "resampled0.012 | general | stlsq 0.02 alpha 1e-05",
+      null,
+      0
+     ],
+     [
+      "resampled0.04 | general | sr3 0.1",
+      null,
+      0
+     ],
+     [
+      "resampled0.04 | general | stlsq 0.02 alpha 1e-05",
+      null,
+      0
+     ],
+     [
+      "resampled0.1 | general | sr3 0.1",
+      null,
+      0
+     ],
+     [
+      "resampled0.1 | general | sr3 0.2",
+      null,
+      0
+     ],
+     [
+      "resampled0.1 | general | sr3 0.3",
+      null,
+      0
+     ],
+     [
+      "resampled0.1 | general | stlsq 0.02 alpha 1e-05",
+      null,
+      0
+     ],
+     [
+      "resampled0.2 | general | sr3 0.1",
+      null,
+      0
+     ],
+     [
+      "resampled0.2 | general | sr3 0.2",
+      null,
+      0
+     ],
+     [
+      "resampled0.2 | general | stlsq 0.02 alpha 1e-05",
+      null,
+      0
+     ],
+     [
+      "smooth11 | general | sr3 0.1",
+      null,
+      0
+     ],
+     [
+      "smooth11 | general | sr3 0.2",
+      null,
+      0
+     ],
+     [
+      "smooth11 | general | stlsq 0.02 alpha 1e-05",
+      null,
+      0
+     ],
+     [
+      "smooth11 | general | stlsq 0.05 alpha 1e-05",
+      null,
+      0
+     ],
+     [
+      "smooth11 | general | stlsq 0.1 alpha 1e-05",
+      null,
+      0
+     ],
+     [
+      "smooth7 | general | sr3 0.1",
+      null,
+      0
+     ],
+     [
+      "smooth7 | general | sr3 0.2",
+      null,
+      0
+     ],
+     [
+      "smooth7 | general | sr3 0.3",
+      null,
+      0
+     ],
+     [
+      "weak0.2 | general | sr3 0.1",
+      null,
+      0
+     ],
+     [
+      "weak0.2 | general | stlsq 0.02 alpha 1e-05",
+      null,
+      0
+     ],
+     [
+      "weak0.2 | general | stlsq 0.1 alpha 0.05",
+      null,
+      0
+     ]
+    ]
+   }
+  },
+  "operon": {
+   "trajectory": {
+    "records": 300,
+    "right_structure_in_some_answer": 260,
+    "chosen": {
+     "setting": "medium | library | front",
+     "kappa": 2.0,
+     "recovered": 211,
+     "by_sample_type": {
+      "phys_composite_potential": {
+       "recovered": 33,
+       "n": 60
+      },
+      "phys_double_well": {
+       "recovered": 26,
+       "n": 60
+      },
+      "phys_duffing": {
+       "recovered": 36,
+       "n": 60
+      },
+      "phys_harmonic": {
+       "recovered": 57,
+       "n": 60
+      },
+      "phys_pendulum": {
+       "recovered": 59,
+       "n": 60
+      }
+     },
+     "by_noise_level": {
+      "0.0": {
+       "recovered": 68,
+       "n": 70
+      },
+      "0.005": {
+       "recovered": 46,
+       "n": 73
+      },
+      "0.01": {
+       "recovered": 54,
+       "n": 76
+      },
+      "0.03": {
+       "recovered": 43,
+       "n": 81
+      }
+     }
+    },
+    "own_rule": {
+     "setting": "medium | columns | description length",
+     "kappa": null,
+     "recovered": 155,
+     "by_sample_type": {
+      "phys_composite_potential": {
+       "recovered": 19,
+       "n": 60
+      },
+      "phys_double_well": {
+       "recovered": 19,
+       "n": 60
+      },
+      "phys_duffing": {
+       "recovered": 11,
+       "n": 60
+      },
+      "phys_harmonic": {
+       "recovered": 46,
+       "n": 60
+      },
+      "phys_pendulum": {
+       "recovered": 60,
+       "n": 60
+      }
+     },
+     "by_noise_level": {
+      "0.0": {
+       "recovered": 58,
+       "n": 70
+      },
+      "0.005": {
+       "recovered": 35,
+       "n": 73
+      },
+      "0.01": {
+       "recovered": 39,
+       "n": 76
+      },
+      "0.03": {
+       "recovered": 23,
+       "n": 81
+      }
+     }
+    },
+    "kappas": {
+     "2": 211,
+     "3": 211,
+     "5": 210,
+     "8": 206,
+     "12": 204,
+     "20": 197,
+     "1": 188,
+     "30": 185,
+     "50": 174,
+     "80": 168,
+     "120": 167,
+     "0.5": 152
+    },
+    "grid": [
+     [
+      "medium | library | front",
+      2.0,
+      211
+     ],
+     [
+      "small | library | front",
+      3.0,
+      209
+     ],
+     [
+      "medium | pooled | front",
+      8.0,
+      194
+     ],
+     [
+      "small | pooled | front",
+      5.0,
+      191
+     ],
+     [
+      "small | polynomial | front",
+      3.0,
+      181
+     ],
+     [
+      "medium | polynomial | front",
+      5.0,
+      178
+     ],
+     [
+      "small | polynomial | description length",
+      null,
+      176
+     ],
+     [
+      "medium | polynomial | description length",
+      null,
+      174
+     ],
+     [
+      "medium | columns | front",
+      2.0,
+      166
+     ],
+     [
+      "small | columns | front",
+      3.0,
+      156
+     ],
+     [
+      "medium | columns | description length",
+      null,
+      155
+     ],
+     [
+      "small | columns | description length",
+      null,
+      149
+     ],
+     [
+      "medium | columns | BIC",
+      null,
+      143
+     ],
+     [
+      "small | polynomial | BIC",
+      null,
+      142
+     ],
+     [
+      "small | columns | BIC",
+      null,
+      134
+     ],
+     [
+      "medium | polynomial | BIC",
+      null,
+      130
+     ],
+     [
+      "medium | waves | description length",
+      null,
+      106
+     ],
+     [
+      "small | waves | description length",
+      null,
+      99
+     ],
+     [
+      "medium | quotients | description length",
+      null,
+      94
+     ],
+     [
+      "small | quotients | description length",
+      null,
+      86
+     ],
+     [
+      "medium | waves | front",
+      30.0,
+      84
+     ],
+     [
+      "medium | quotients | front",
+      5.0,
+      75
+     ],
+     [
+      "small | waves | front",
+      20.0,
+      70
+     ],
+     [
+      "small | polynomial | AIC",
+      null,
+      68
+     ],
+     [
+      "small | quotients | front",
+      30.0,
+      67
+     ],
+     [
+      "medium | columns | AIC",
+      null,
+      65
+     ],
+     [
+      "small | columns | AIC",
+      null,
+      62
+     ],
+     [
+      "medium | polynomial | AIC",
+      null,
+      62
+     ],
+     [
+      "medium | quotients | BIC",
+      null,
+      56
+     ],
+     [
+      "medium | waves | BIC",
+      null,
+      56
+     ],
+     [
+      "small | waves | BIC",
+      null,
+      55
+     ],
+     [
+      "small | quotients | BIC",
+      null,
+      53
+     ],
+     [
+      "medium | waves | AIC",
+      null,
+      47
+     ],
+     [
+      "small | waves | AIC",
+      null,
+      45
+     ],
+     [
+      "medium | quotients | AIC",
+      null,
+      45
+     ],
+     [
+      "small | quotients | AIC",
+      null,
+      37
+     ]
+    ]
+   },
+   "function": {
+    "records": 60,
+    "right_structure_in_some_answer": 51,
+    "chosen": {
+     "setting": "medium | pooled | front",
+     "kappa": 1.0,
+     "recovered": 50,
+     "by_sample_type": {
+      "explicit_1d": {
+       "recovered": 50,
+       "n": 60
+      }
+     }
+    },
+    "own_rule": {
+     "setting": "large | all | AIC",
+     "kappa": null,
+     "recovered": 48,
+     "by_sample_type": {
+      "explicit_1d": {
+       "recovered": 48,
+       "n": 60
+      }
+     }
+    },
+    "kappas": {
+     "1": 50,
+     "0.5": 50,
+     "2": 50,
+     "3": 50,
+     "5": 50,
+     "8": 50,
+     "12": 50,
+     "20": 50,
+     "30": 50,
+     "50": 50,
+     "80": 50,
+     "120": 46
+    },
+    "grid": [
+     [
+      "medium | pooled | front",
+      1.0,
+      50
+     ],
+     [
+      "large | pooled | front",
+      1.0,
+      50
+     ],
+     [
+      "large | all | AIC",
+      null,
+      48
+     ],
+     [
+      "large | all | BIC",
+      null,
+      48
+     ],
+     [
+      "large | all | description length",
+      null,
+      48
+     ],
+     [
+      "large | all | front",
+      1.0,
+      48
+     ],
+     [
+      "medium | all | front",
+      50.0,
+      47
+     ],
+     [
+      "medium | all | AIC",
+      null,
+      46
+     ],
+     [
+      "medium | all | BIC",
+      null,
+      46
+     ],
+     [
+      "medium | all | description length",
+      null,
+      46
+     ],
+     [
+      "medium | waves | AIC",
+      null,
+      40
+     ],
+     [
+      "medium | waves | BIC",
+      null,
+      40
+     ],
+     [
+      "medium | waves | description length",
+      null,
+      40
+     ],
+     [
+      "large | waves | AIC",
+      null,
+      40
+     ],
+     [
+      "large | waves | BIC",
+      null,
+      40
+     ],
+     [
+      "large | waves | description length",
+      null,
+      40
+     ],
+     [
+      "medium | waves | front",
+      1.0,
+      40
+     ],
+     [
+      "large | waves | front",
+      1.0,
+      40
+     ],
+     [
+      "medium | no waves | AIC",
+      null,
+      26
+     ],
+     [
+      "medium | no waves | BIC",
+      null,
+      26
+     ],
+     [
+      "medium | no waves | description length",
+      null,
+      26
+     ],
+     [
+      "large | no waves | AIC",
+      null,
+      26
+     ],
+     [
+      "large | no waves | BIC",
+      null,
+      26
+     ],
+     [
+      "large | no waves | description length",
+      null,
+      26
+     ],
+     [
+      "medium | no waves | front",
+      1.0,
+      26
+     ],
+     [
+      "large | no waves | front",
+      1.0,
+      26
+     ]
+    ]
+   },
+   "derivative": {
+    "records": 60,
+    "right_structure_in_some_answer": 49,
+    "chosen": {
+     "setting": "medium | pooled | front",
+     "kappa": 1.0,
+     "recovered": 49,
+     "by_sample_type": {
+      "symbolic_diff": {
+       "recovered": 49,
+       "n": 60
+      }
+     }
+    },
+    "own_rule": {
+     "setting": "large | all | AIC",
+     "kappa": null,
+     "recovered": 32,
+     "by_sample_type": {
+      "symbolic_diff": {
+       "recovered": 32,
+       "n": 60
+      }
+     }
+    },
+    "kappas": {
+     "1": 49,
+     "0.5": 49,
+     "2": 49,
+     "3": 49,
+     "5": 49,
+     "8": 49,
+     "12": 49,
+     "20": 49,
+     "30": 49,
+     "50": 49,
+     "80": 49,
+     "120": 48
+    },
+    "grid": [
+     [
+      "medium | pooled | front",
+      1.0,
+      49
+     ],
+     [
+      "large | pooled | front",
+      1.0,
+      49
+     ],
+     [
+      "medium | no waves | AIC",
+      null,
+      32
+     ],
+     [
+      "medium | no waves | BIC",
+      null,
+      32
+     ],
+     [
+      "medium | no waves | description length",
+      null,
+      32
+     ],
+     [
+      "large | all | AIC",
+      null,
+      32
+     ],
+     [
+      "large | all | BIC",
+      null,
+      32
+     ],
+     [
+      "large | all | description length",
+      null,
+      32
+     ],
+     [
+      "large | no waves | AIC",
+      null,
+      32
+     ],
+     [
+      "large | no waves | BIC",
+      null,
+      32
+     ],
+     [
+      "large | no waves | description length",
+      null,
+      32
+     ],
+     [
+      "medium | no waves | front",
+      1.0,
+      32
+     ],
+     [
+      "large | all | front",
+      1.0,
+      32
+     ],
+     [
+      "large | no waves | front",
+      1.0,
+      32
+     ],
+     [
+      "medium | all | AIC",
+      null,
+      29
+     ],
+     [
+      "medium | all | BIC",
+      null,
+      29
+     ],
+     [
+      "medium | all | description length",
+      null,
+      29
+     ],
+     [
+      "medium | all | front",
+      1.0,
+      29
+     ],
+     [
+      "medium | waves | AIC",
+      null,
+      23
+     ],
+     [
+      "medium | waves | BIC",
+      null,
+      23
+     ],
+     [
+      "medium | waves | description length",
+      null,
+      23
+     ],
+     [
+      "large | waves | AIC",
+      null,
+      23
+     ],
+     [
+      "large | waves | BIC",
+      null,
+      23
+     ],
+     [
+      "large | waves | description length",
+      null,
+      23
+     ],
+     [
+      "medium | waves | front",
+      1.0,
+      23
+     ],
+     [
+      "large | waves | front",
+      1.0,
+      23
+     ]
+    ]
+   }
+  }
+ },
+ "internal_recovered_by_type": {
+  "model": {
+   "explicit_1d": 60,
+   "phys_advection_diffusion": 59,
+   "phys_allen_cahn": 56,
+   "phys_burgers": 60,
+   "phys_composite_field": 56,
+   "phys_composite_potential": 37,
+   "phys_damped_wave": 60,
+   "phys_double_well": 49,
+   "phys_duffing": 48,
+   "phys_fisher_kpp": 59,
+   "phys_harmonic": 59,
+   "phys_heat": 60,
+   "phys_heat_decay": 60,
+   "phys_pendulum": 58,
+   "phys_wave": 60,
+   "symbolic_diff": 52
+  },
+  "model_reranked": {
+   "explicit_1d": 60,
+   "phys_advection_diffusion": 59,
+   "phys_allen_cahn": 56,
+   "phys_burgers": 60,
+   "phys_composite_field": 55,
+   "phys_composite_potential": 37,
+   "phys_damped_wave": 60,
+   "phys_double_well": 49,
+   "phys_duffing": 48,
+   "phys_fisher_kpp": 59,
+   "phys_harmonic": 59,
+   "phys_heat": 60,
+   "phys_heat_decay": 60,
+   "phys_pendulum": 58,
+   "phys_wave": 60,
+   "symbolic_diff": 54
+  },
+  "model_greedy": {
+   "explicit_1d": 60,
+   "phys_advection_diffusion": 60,
+   "phys_allen_cahn": 56,
+   "phys_burgers": 60,
+   "phys_composite_field": 57,
+   "phys_composite_potential": 39,
+   "phys_damped_wave": 60,
+   "phys_double_well": 49,
+   "phys_duffing": 49,
+   "phys_fisher_kpp": 59,
+   "phys_harmonic": 59,
+   "phys_heat": 60,
+   "phys_heat_decay": 60,
+   "phys_pendulum": 58,
+   "phys_wave": 60,
+   "symbolic_diff": 54
+  },
+  "model_selected": {
+   "explicit_1d": 60,
+   "phys_advection_diffusion": 60,
+   "phys_allen_cahn": 56,
+   "phys_burgers": 60,
+   "phys_composite_field": 60,
+   "phys_composite_potential": 47,
+   "phys_damped_wave": 60,
+   "phys_double_well": 49,
+   "phys_duffing": 49,
+   "phys_fisher_kpp": 59,
+   "phys_harmonic": 59,
+   "phys_heat": 60,
+   "phys_heat_decay": 60,
+   "phys_pendulum": 58,
+   "phys_wave": 60,
+   "symbolic_diff": 56
+  },
+  "model_recombined": {
+   "explicit_1d": 60,
+   "phys_advection_diffusion": 60,
+   "phys_allen_cahn": 56,
+   "phys_burgers": 60,
+   "phys_composite_field": 60,
+   "phys_composite_potential": 24,
+   "phys_damped_wave": 60,
+   "phys_double_well": 49,
+   "phys_duffing": 49,
+   "phys_fisher_kpp": 59,
+   "phys_harmonic": 59,
+   "phys_heat": 60,
+   "phys_heat_decay": 60,
+   "phys_pendulum": 58,
+   "phys_wave": 60,
+   "symbolic_diff": 56
+  },
+  "sparse_regression_ic": {
+   "phys_advection_diffusion": 60,
+   "phys_allen_cahn": 56,
+   "phys_burgers": 60,
+   "phys_composite_field": 60,
+   "phys_composite_potential": 16,
+   "phys_damped_wave": 60,
+   "phys_double_well": 24,
+   "phys_duffing": 17,
+   "phys_fisher_kpp": 59,
+   "phys_harmonic": 54,
+   "phys_heat": 60,
+   "phys_heat_decay": 60,
+   "phys_pendulum": 59,
+   "phys_wave": 60
+  },
+  "training_structures_ic": {
+   "phys_advection_diffusion": 60,
+   "phys_allen_cahn": 56,
+   "phys_burgers": 60,
+   "phys_composite_field": 60,
+   "phys_composite_potential": 37,
+   "phys_damped_wave": 60,
+   "phys_double_well": 24,
+   "phys_duffing": 36,
+   "phys_fisher_kpp": 59,
+   "phys_harmonic": 54,
+   "phys_heat": 60,
+   "phys_heat_decay": 60,
+   "phys_pendulum": 59,
+   "phys_wave": 60
+  },
+  "training_terms_ic": {
+   "phys_advection_diffusion": 60,
+   "phys_allen_cahn": 56,
+   "phys_burgers": 60,
+   "phys_composite_field": 60,
+   "phys_composite_potential": 16,
+   "phys_damped_wave": 60,
+   "phys_double_well": 24,
+   "phys_duffing": 17,
+   "phys_fisher_kpp": 59,
+   "phys_harmonic": 54,
+   "phys_heat": 60,
+   "phys_heat_decay": 60,
+   "phys_pendulum": 59,
+   "phys_wave": 60
+  },
+  "sparse_regression": {
+   "phys_advection_diffusion": 60,
+   "phys_allen_cahn": 56,
+   "phys_burgers": 60,
+   "phys_composite_field": 57,
+   "phys_composite_potential": 16,
+   "phys_damped_wave": 60,
+   "phys_double_well": 24,
+   "phys_duffing": 16,
+   "phys_fisher_kpp": 59,
+   "phys_harmonic": 54,
+   "phys_heat": 60,
+   "phys_heat_decay": 60,
+   "phys_pendulum": 59,
+   "phys_wave": 60
+  }
+ },
+ "code_sha256": {
+  "external_baselines.py": "d3dd77cc36cb4aba405fdb1dd87b90286efd2522bab1fb098a7a9d1adc0fed95",
+  "external_laws.py": "a2eb9b76d77d18f6f5ceeee1cf98512fe59584eb592f764fa1c6a85e921a0b67"
+ }
+}
