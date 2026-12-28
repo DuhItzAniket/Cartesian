@@ -3,7 +3,9 @@
  "description": "Exploratory comparison of PySINDy and Operon with the methods of the registered run implicate_v3 on the same held-out records and with the same scoring. The records had been scored for that run before; no gate or verdict changes. Fields: scripts/external_baselines_heldout.py.",
  "commands": [
   "python3 research-ai/cartesian_ai/external_baselines.py score --protocol benchmarks/external_tools/protocol.json --vault-root VAULT --split RUN/heldout_eval.json --rows RUN/heldout_rows.jsonl --out SCORED",
-  "python3 scripts/external_baselines_heldout.py --scored SCORED --run RUN --lists LISTS --commit COMMIT --out benchmarks/results/external_baselines.json"
+  "python3 research-ai/cartesian_ai/external_diagnosis.py --protocol benchmarks/external_tools/protocol.json --records VALIDATION --out DIAGNOSIS_VALIDATION",
+  "python3 research-ai/cartesian_ai/external_diagnosis.py --protocol benchmarks/external_tools/protocol.json --vault-root VAULT --split RUN/heldout_eval.json --rows RUN/heldout_rows.jsonl --scored SCORED --out DIAGNOSIS_TEST",
+  "python3 scripts/external_baselines_heldout.py --scored SCORED --run RUN --lists LISTS --diagnosis DIAGNOSIS_VALIDATION DIAGNOSIS_TEST --commit COMMIT --out benchmarks/results/external_baselines.json"
  ],
  "repository_commit": "0cd9df6",
  "status": "exploratory: the test records had been scored for the registered run implicate_v3 before this comparison was planned; no registered gate or verdict changes",
@@ -5039,6 +5041,813 @@
     "model_selected": {"derivatives": {"all": {"count": 0, "n": 100, "ci95": [0.0, 0.037]}, "not_recovered": {"count": 0, "n": 100, "ci95": [0.0, 0.037]}}},
     "true_structure_fit": {"derivatives": {"all": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}, "not_recovered": null}}
    }
+  },
+  "limits": [
+   "Exploratory. The test records had been scored for the registered run, and ranking laws by integrated trajectories was taken over from lists that had been developed on those records afterwards. No registered gate is touched.",
+   "The primary comparison concerns the exact structure. The network has learned from the training part which structures occur and how often; PySINDy has not. A list with that knowledge and without a network does at least as well.",
+   "Agreement of the refitted law does not rank the methods on trajectories: the common refit uses the energy relation, whose error with noisy q and p is so large that even the true structure fails at the highest noise level. With their own constants PySINDy's laws agree more often than those of the network.",
+   "The scores of PySINDy and Operon on trajectories include a ranking by integration in time that the adapter adds. The registered internal methods do not use the times. A lead of a tool over them is a lead of the tool with this step.",
+   "The misses of PySINDy on Korteweg-de Vries do not show that the tool cannot find the equation: its own selection rule misses no record, and nearly all misses of the chosen setting vanish on a finer interpolation of the same field. On the other fields the interpolation changes little, and validation records do not show it.",
+   "Counts of recovered functions and derivatives depend on notation. The new derivatives do not separate the methods: every answer of the network is the true law written with a free frequency. Compare other_notation.",
+   "Nothing follows about PySR or MIOSR, which were not run, about measured data, or about running time."
+  ],
+  "other_notation": {
+   "test_unseen_constants": {
+    "operon": {
+     "functions": {"all": {"count": 93, "n": 100, "ci95": [0.8625, 0.9657]}, "not_recovered": {"count": 0, "n": 7, "ci95": [0.0, 0.3543]}},
+     "derivatives": {"all": {"count": 97, "n": 100, "ci95": [0.9155, 0.9897]}, "not_recovered": {"count": 0, "n": 3, "ci95": [0.0, 0.5615]}}
+    },
+    "operon_own_rule": {
+     "functions": {"all": {"count": 93, "n": 100, "ci95": [0.8625, 0.9657]}, "not_recovered": {"count": 0, "n": 7, "ci95": [0.0, 0.3543]}},
+     "derivatives": {"all": {"count": 85, "n": 100, "ci95": [0.7672, 0.9069]}, "not_recovered": {"count": 0, "n": 15, "ci95": [0.0, 0.2039]}}
+    },
+    "model": {
+     "functions": {"all": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}, "not_recovered": {"count": 1, "n": 1, "ci95": [0.2065, 1.0]}},
+     "derivatives": {"all": {"count": 98, "n": 100, "ci95": [0.93, 0.9945]}, "not_recovered": {"count": 0, "n": 2, "ci95": [0.0, 0.6576]}}
+    },
+    "model_selected": {
+     "functions": {"all": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}, "not_recovered": {"count": 1, "n": 1, "ci95": [0.2065, 1.0]}},
+     "derivatives": {"all": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}, "not_recovered": null}
+    },
+    "true_structure_fit": {"functions": {"all": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}, "not_recovered": null}, "derivatives": {"all": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}, "not_recovered": null}}
+   },
+   "test_unseen_skeleton": {
+    "operon": {
+     "functions": {"all": {"count": 40, "n": 100, "ci95": [0.3094, 0.498]}, "not_recovered": {"count": 12, "n": 72, "ci95": [0.098, 0.2691]}},
+     "derivatives": {"all": {"count": 31, "n": 100, "ci95": [0.2278, 0.4063]}, "not_recovered": {"count": 29, "n": 98, "ci95": [0.2146, 0.3926]}}
+    },
+    "operon_own_rule": {
+     "functions": {"all": {"count": 40, "n": 100, "ci95": [0.3094, 0.498]}, "not_recovered": {"count": 12, "n": 72, "ci95": [0.098, 0.2691]}},
+     "derivatives": {"all": {"count": 28, "n": 100, "ci95": [0.2014, 0.3749]}, "not_recovered": {"count": 28, "n": 100, "ci95": [0.2014, 0.3749]}}
+    },
+    "model": {
+     "functions": {"all": {"count": 2, "n": 100, "ci95": [0.0055, 0.07]}, "not_recovered": {"count": 2, "n": 100, "ci95": [0.0055, 0.07]}},
+     "derivatives": {"all": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}, "not_recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}}
+    },
+    "model_selected": {
+     "functions": {"all": {"count": 2, "n": 100, "ci95": [0.0055, 0.07]}, "not_recovered": {"count": 2, "n": 100, "ci95": [0.0055, 0.07]}},
+     "derivatives": {"all": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}, "not_recovered": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}}
+    },
+    "true_structure_fit": {"functions": {"all": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}, "not_recovered": null}, "derivatives": {"all": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}, "not_recovered": null}}
+   },
+   "test_unseen_family": {
+    "operon": {"derivatives": {"all": {"count": 48, "n": 100, "ci95": [0.3846, 0.5768]}, "not_recovered": {"count": 2, "n": 54, "ci95": [0.0102, 0.1254]}}},
+    "operon_own_rule": {"derivatives": {"all": {"count": 30, "n": 100, "ci95": [0.2189, 0.3958]}, "not_recovered": {"count": 2, "n": 72, "ci95": [0.0077, 0.0957]}}},
+    "model": {"derivatives": {"all": {"count": 0, "n": 100, "ci95": [0.0, 0.037]}, "not_recovered": {"count": 0, "n": 100, "ci95": [0.0, 0.037]}}},
+    "model_selected": {"derivatives": {"all": {"count": 0, "n": 100, "ci95": [0.0, 0.037]}, "not_recovered": {"count": 0, "n": 100, "ci95": [0.0, 0.037]}}},
+    "true_structure_fit": {"derivatives": {"all": {"count": 100, "n": 100, "ci95": [0.963, 1.0]}, "not_recovered": null}}
+   }
+  },
+  "own_constants": {
+   "test_unseen_constants": {
+    "pysindy": {
+     "physics": {"recovered": {"count": 2241, "n": 2440, "ci95": [0.9069, 0.9287]}, "law_agrees": {"count": 2375, "n": 2440, "ci95": [0.9662, 0.979]}},
+     "trajectories": {"recovered": {"count": 653, "n": 811, "ci95": [0.7765, 0.831]}, "law_agrees": {"count": 762, "n": 811, "ci95": [0.921, 0.954]}},
+     "trajectories_by_noise": {
+      "0": {"recovered": 192, "law_agrees": 198, "n": 198},
+      "0.005": {"recovered": 165, "law_agrees": 191, "n": 191},
+      "0.01": {"recovered": 160, "law_agrees": 211, "n": 212},
+      "0.03": {"recovered": 136, "law_agrees": 162, "n": 210}
+     }
+    },
+    "model_selected": {
+     "physics": {"recovered": {"count": 1591, "n": 2440, "ci95": [0.6329, 0.6707]}, "law_agrees": {"count": 1603, "n": 2440, "ci95": [0.6379, 0.6755]}},
+     "trajectories": {"recovered": {"count": 586, "n": 811, "ci95": [0.6908, 0.7523]}, "law_agrees": {"count": 598, "n": 811, "ci95": [0.706, 0.7665]}},
+     "trajectories_by_noise": {
+      "0": {"recovered": 162, "law_agrees": 162, "n": 198},
+      "0.005": {"recovered": 154, "law_agrees": 157, "n": 191},
+      "0.01": {"recovered": 157, "law_agrees": 164, "n": 212},
+      "0.03": {"recovered": 113, "law_agrees": 115, "n": 210}
+     }
+    },
+    "sparse_regression_ic": {
+     "physics": {"recovered": {"count": 2018, "n": 2440, "ci95": [0.8115, 0.8415]}, "law_agrees": {"count": 2243, "n": 2440, "ci95": [0.9078, 0.9294]}},
+     "trajectories": {"recovered": {"count": 394, "n": 811, "ci95": [0.4516, 0.5202]}, "law_agrees": {"count": 618, "n": 811, "ci95": [0.7315, 0.7901]}},
+     "trajectories_by_noise": {
+      "0": {"recovered": 168, "law_agrees": 178, "n": 198},
+      "0.005": {"recovered": 82, "law_agrees": 173, "n": 191},
+      "0.01": {"recovered": 87, "law_agrees": 185, "n": 212},
+      "0.03": {"recovered": 57, "law_agrees": 82, "n": 210}
+     }
+    },
+    "training_structures_ic": {
+     "physics": {"recovered": {"count": 2166, "n": 2440, "ci95": [0.8746, 0.8996]}, "law_agrees": {"count": 2324, "n": 2440, "ci95": [0.9433, 0.9602]}},
+     "trajectories": {"recovered": {"count": 542, "n": 811, "ci95": [0.6352, 0.6999]}, "law_agrees": {"count": 699, "n": 811, "ci95": [0.8364, 0.8839]}},
+     "trajectories_by_noise": {
+      "0": {"recovered": 198, "law_agrees": 198, "n": 198},
+      "0.005": {"recovered": 129, "law_agrees": 190, "n": 191},
+      "0.01": {"recovered": 138, "law_agrees": 209, "n": 212},
+      "0.03": {"recovered": 77, "law_agrees": 102, "n": 210}
+     }
+    },
+    "training_terms_ic": {
+     "physics": {"recovered": {"count": 2019, "n": 2440, "ci95": [0.812, 0.8419]}, "law_agrees": {"count": 2243, "n": 2440, "ci95": [0.9078, 0.9294]}},
+     "trajectories": {"recovered": {"count": 395, "n": 811, "ci95": [0.4528, 0.5214]}, "law_agrees": {"count": 618, "n": 811, "ci95": [0.7315, 0.7901]}},
+     "trajectories_by_noise": {
+      "0": {"recovered": 168, "law_agrees": 177, "n": 198},
+      "0.005": {"recovered": 82, "law_agrees": 173, "n": 191},
+      "0.01": {"recovered": 87, "law_agrees": 185, "n": 212},
+      "0.03": {"recovered": 58, "law_agrees": 83, "n": 210}
+     }
+    },
+    "list_trajectory": {
+     "physics": {"recovered": {"count": 2254, "n": 2440, "ci95": [0.9126, 0.9336]}, "law_agrees": {"count": 2435, "n": 2440, "ci95": [0.9952, 0.9991]}},
+     "trajectories": {"recovered": {"count": 630, "n": 811, "ci95": [0.7469, 0.8041]}, "law_agrees": {"count": 810, "n": 811, "ci95": [0.993, 0.9998]}},
+     "trajectories_by_noise": {
+      "0": {"recovered": 198, "law_agrees": 198, "n": 198},
+      "0.005": {"recovered": 145, "law_agrees": 191, "n": 191},
+      "0.01": {"recovered": 145, "law_agrees": 212, "n": 212},
+      "0.03": {"recovered": 142, "law_agrees": 209, "n": 210}
+     }
+    },
+    "list_trajectory_prior": {
+     "physics": {"recovered": {"count": 2409, "n": 2440, "ci95": [0.982, 0.991]}, "law_agrees": {"count": 2435, "n": 2440, "ci95": [0.9952, 0.9991]}},
+     "trajectories": {"recovered": {"count": 785, "n": 811, "ci95": [0.9534, 0.978]}, "law_agrees": {"count": 810, "n": 811, "ci95": [0.993, 0.9998]}},
+     "trajectories_by_noise": {
+      "0": {"recovered": 198, "law_agrees": 198, "n": 198},
+      "0.005": {"recovered": 187, "law_agrees": 191, "n": 191},
+      "0.01": {"recovered": 198, "law_agrees": 212, "n": 212},
+      "0.03": {"recovered": 202, "law_agrees": 209, "n": 210}
+     }
+    },
+    "terms_trajectory_prior": {
+     "physics": {"recovered": {"count": 2272, "n": 2440, "ci95": [0.9204, 0.9405]}, "law_agrees": {"count": 2434, "n": 2440, "ci95": [0.9946, 0.9989]}},
+     "trajectories": {"recovered": {"count": 648, "n": 811, "ci95": [0.7701, 0.8252]}, "law_agrees": {"count": 809, "n": 811, "ci95": [0.9911, 0.9993]}},
+     "trajectories_by_noise": {
+      "0": {"recovered": 198, "law_agrees": 198, "n": 198},
+      "0.005": {"recovered": 141, "law_agrees": 191, "n": 191},
+      "0.01": {"recovered": 155, "law_agrees": 212, "n": 212},
+      "0.03": {"recovered": 154, "law_agrees": 208, "n": 210}
+     }
+    },
+    "true_structure_refitted": {
+     "physics": {"recovered": {"count": 2335, "n": 2440, "ci95": [0.9482, 0.9643]}, "law_agrees": {"count": 2335, "n": 2440, "ci95": [0.9482, 0.9643]}},
+     "trajectories": {"recovered": {"count": 709, "n": 811, "ci95": [0.8496, 0.8953]}, "law_agrees": {"count": 709, "n": 811, "ci95": [0.8496, 0.8953]}},
+     "trajectories_by_noise": {
+      "0": {"recovered": 198, "law_agrees": 198, "n": 198},
+      "0.005": {"recovered": 191, "law_agrees": 191, "n": 191},
+      "0.01": {"recovered": 209, "law_agrees": 209, "n": 212},
+      "0.03": {"recovered": 111, "law_agrees": 111, "n": 210}
+     }
+    }
+   },
+   "test_unseen_skeleton": {
+    "pysindy": {
+     "physics": {"recovered": {"count": 715, "n": 800, "ci95": [0.8705, 0.9133]}, "law_agrees": {"count": 791, "n": 800, "ci95": [0.9788, 0.9941]}},
+     "trajectories": {"recovered": {"count": 319, "n": 400, "ci95": [0.7554, 0.834]}, "law_agrees": {"count": 391, "n": 400, "ci95": [0.9578, 0.9881]}},
+     "trajectories_by_noise": {
+      "0": {"recovered": 107, "law_agrees": 109, "n": 109},
+      "0.005": {"recovered": 72, "law_agrees": 91, "n": 91},
+      "0.01": {"recovered": 76, "law_agrees": 99, "n": 99},
+      "0.03": {"recovered": 64, "law_agrees": 92, "n": 101}
+     }
+    },
+    "model_selected": {
+     "physics": {"recovered": {"count": 1, "n": 800, "ci95": [0.0002, 0.007]}, "law_agrees": {"count": 58, "n": 800, "ci95": [0.0565, 0.0926]}},
+     "trajectories": {"recovered": {"count": 0, "n": 400, "ci95": [0.0, 0.0095]}, "law_agrees": {"count": 29, "n": 400, "ci95": [0.051, 0.1022]}},
+     "trajectories_by_noise": {
+      "0": {"recovered": 0, "law_agrees": 10, "n": 109},
+      "0.005": {"recovered": 0, "law_agrees": 10, "n": 91},
+      "0.01": {"recovered": 0, "law_agrees": 7, "n": 99},
+      "0.03": {"recovered": 0, "law_agrees": 2, "n": 101}
+     }
+    },
+    "sparse_regression_ic": {
+     "physics": {"recovered": {"count": 623, "n": 800, "ci95": [0.7487, 0.8061]}, "law_agrees": {"count": 710, "n": 800, "ci95": [0.8637, 0.9076]}},
+     "trajectories": {"recovered": {"count": 224, "n": 400, "ci95": [0.511, 0.6078]}, "law_agrees": {"count": 310, "n": 400, "ci95": [0.7316, 0.8132]}},
+     "trajectories_by_noise": {
+      "0": {"recovered": 108, "law_agrees": 109, "n": 109},
+      "0.005": {"recovered": 48, "law_agrees": 91, "n": 91},
+      "0.01": {"recovered": 47, "law_agrees": 85, "n": 99},
+      "0.03": {"recovered": 21, "law_agrees": 25, "n": 101}
+     }
+    },
+    "training_structures_ic": {
+     "physics": {"recovered": {"count": 28, "n": 800, "ci95": [0.0243, 0.0501]}, "law_agrees": {"count": 694, "n": 800, "ci95": [0.8422, 0.8892]}},
+     "trajectories": {"recovered": {"count": 28, "n": 400, "ci95": [0.0489, 0.0993]}, "law_agrees": {"count": 294, "n": 400, "ci95": [0.6897, 0.7759]}},
+     "trajectories_by_noise": {
+      "0": {"recovered": 28, "law_agrees": 109, "n": 109},
+      "0.005": {"recovered": 0, "law_agrees": 91, "n": 91},
+      "0.01": {"recovered": 0, "law_agrees": 83, "n": 99},
+      "0.03": {"recovered": 0, "law_agrees": 11, "n": 101}
+     }
+    },
+    "training_terms_ic": {
+     "physics": {"recovered": {"count": 626, "n": 800, "ci95": [0.7526, 0.8097]}, "law_agrees": {"count": 713, "n": 800, "ci95": [0.8678, 0.911]}},
+     "trajectories": {"recovered": {"count": 227, "n": 400, "ci95": [0.5185, 0.6152]}, "law_agrees": {"count": 313, "n": 400, "ci95": [0.7395, 0.8201]}},
+     "trajectories_by_noise": {
+      "0": {"recovered": 108, "law_agrees": 109, "n": 109},
+      "0.005": {"recovered": 48, "law_agrees": 91, "n": 91},
+      "0.01": {"recovered": 47, "law_agrees": 85, "n": 99},
+      "0.03": {"recovered": 24, "law_agrees": 28, "n": 101}
+     }
+    },
+    "list_trajectory": {
+     "physics": {"recovered": {"count": 29, "n": 800, "ci95": [0.0254, 0.0516]}, "law_agrees": {"count": 796, "n": 800, "ci95": [0.9872, 0.9981]}},
+     "trajectories": {"recovered": {"count": 29, "n": 400, "ci95": [0.051, 0.1022]}, "law_agrees": {"count": 396, "n": 400, "ci95": [0.9746, 0.9961]}},
+     "trajectories_by_noise": {
+      "0": {"recovered": 29, "law_agrees": 109, "n": 109},
+      "0.005": {"recovered": 0, "law_agrees": 91, "n": 91},
+      "0.01": {"recovered": 0, "law_agrees": 99, "n": 99},
+      "0.03": {"recovered": 0, "law_agrees": 97, "n": 101}
+     }
+    },
+    "list_trajectory_prior": {
+     "physics": {"recovered": {"count": 49, "n": 800, "ci95": [0.0466, 0.0801]}, "law_agrees": {"count": 794, "n": 800, "ci95": [0.9837, 0.9966]}},
+     "trajectories": {"recovered": {"count": 49, "n": 400, "ci95": [0.0939, 0.1583]}, "law_agrees": {"count": 394, "n": 400, "ci95": [0.9677, 0.9931]}},
+     "trajectories_by_noise": {
+      "0": {"recovered": 49, "law_agrees": 109, "n": 109},
+      "0.005": {"recovered": 0, "law_agrees": 91, "n": 91},
+      "0.01": {"recovered": 0, "law_agrees": 99, "n": 99},
+      "0.03": {"recovered": 0, "law_agrees": 95, "n": 101}
+     }
+    },
+    "terms_trajectory_prior": {
+     "physics": {"recovered": {"count": 789, "n": 800, "ci95": [0.9755, 0.9923]}, "law_agrees": {"count": 799, "n": 800, "ci95": [0.993, 0.9998]}},
+     "trajectories": {"recovered": {"count": 390, "n": 400, "ci95": [0.9546, 0.9864]}, "law_agrees": {"count": 399, "n": 400, "ci95": [0.986, 0.9996]}},
+     "trajectories_by_noise": {
+      "0": {"recovered": 109, "law_agrees": 109, "n": 109},
+      "0.005": {"recovered": 87, "law_agrees": 91, "n": 91},
+      "0.01": {"recovered": 96, "law_agrees": 99, "n": 99},
+      "0.03": {"recovered": 98, "law_agrees": 100, "n": 101}
+     }
+    },
+    "true_structure_refitted": {
+     "physics": {"recovered": {"count": 753, "n": 800, "ci95": [0.9227, 0.9555]}, "law_agrees": {"count": 753, "n": 800, "ci95": [0.9227, 0.9555]}},
+     "trajectories": {"recovered": {"count": 353, "n": 400, "ci95": [0.8472, 0.9105]}, "law_agrees": {"count": 353, "n": 400, "ci95": [0.8472, 0.9105]}},
+     "trajectories_by_noise": {
+      "0": {"recovered": 109, "law_agrees": 109, "n": 109},
+      "0.005": {"recovered": 91, "law_agrees": 91, "n": 91},
+      "0.01": {"recovered": 98, "law_agrees": 98, "n": 99},
+      "0.03": {"recovered": 55, "law_agrees": 55, "n": 101}
+     }
+    }
+   },
+   "test_unseen_family": {
+    "pysindy": {
+     "physics": {"recovered": {"count": 225, "n": 400, "ci95": [0.5135, 0.6103]}, "law_agrees": {"count": 250, "n": 400, "ci95": [0.5766, 0.671]}},
+     "trajectories": {"recovered": {"count": 139, "n": 200, "ci95": [0.628, 0.7546]}, "law_agrees": {"count": 147, "n": 200, "ci95": [0.6698, 0.7913]}},
+     "trajectories_by_noise": {
+      "0": {"recovered": 46, "law_agrees": 49, "n": 52},
+      "0.005": {"recovered": 39, "law_agrees": 40, "n": 48},
+      "0.01": {"recovered": 31, "law_agrees": 32, "n": 49},
+      "0.03": {"recovered": 23, "law_agrees": 26, "n": 51}
+     }
+    },
+    "model_selected": {
+     "physics": {"recovered": {"count": 0, "n": 400, "ci95": [0.0, 0.0095]}, "law_agrees": {"count": 0, "n": 400, "ci95": [0.0, 0.0095]}},
+     "trajectories": {"recovered": {"count": 0, "n": 200, "ci95": [0.0, 0.0188]}, "law_agrees": {"count": 0, "n": 200, "ci95": [0.0, 0.0188]}},
+     "trajectories_by_noise": {
+      "0": {"recovered": 0, "law_agrees": 0, "n": 52},
+      "0.005": {"recovered": 0, "law_agrees": 0, "n": 48},
+      "0.01": {"recovered": 0, "law_agrees": 0, "n": 49},
+      "0.03": {"recovered": 0, "law_agrees": 0, "n": 51}
+     }
+    },
+    "sparse_regression_ic": {
+     "physics": {"recovered": {"count": 379, "n": 400, "ci95": [0.9211, 0.9654]}, "law_agrees": {"count": 379, "n": 400, "ci95": [0.9211, 0.9654]}},
+     "trajectories": {"recovered": {"count": 179, "n": 200, "ci95": [0.8448, 0.9303]}, "law_agrees": {"count": 179, "n": 200, "ci95": [0.8448, 0.9303]}},
+     "trajectories_by_noise": {
+      "0": {"recovered": 52, "law_agrees": 52, "n": 52},
+      "0.005": {"recovered": 46, "law_agrees": 46, "n": 48},
+      "0.01": {"recovered": 48, "law_agrees": 48, "n": 49},
+      "0.03": {"recovered": 33, "law_agrees": 33, "n": 51}
+     }
+    },
+    "training_structures_ic": {
+     "physics": {"recovered": {"count": 0, "n": 400, "ci95": [0.0, 0.0095]}, "law_agrees": {"count": 0, "n": 400, "ci95": [0.0, 0.0095]}},
+     "trajectories": {"recovered": {"count": 0, "n": 200, "ci95": [0.0, 0.0188]}, "law_agrees": {"count": 0, "n": 200, "ci95": [0.0, 0.0188]}},
+     "trajectories_by_noise": {
+      "0": {"recovered": 0, "law_agrees": 0, "n": 52},
+      "0.005": {"recovered": 0, "law_agrees": 0, "n": 48},
+      "0.01": {"recovered": 0, "law_agrees": 0, "n": 49},
+      "0.03": {"recovered": 0, "law_agrees": 0, "n": 51}
+     }
+    },
+    "training_terms_ic": {
+     "physics": {"recovered": {"count": 0, "n": 400, "ci95": [0.0, 0.0095]}, "law_agrees": {"count": 1, "n": 400, "ci95": [0.0004, 0.014]}},
+     "trajectories": {"recovered": {"count": 0, "n": 200, "ci95": [0.0, 0.0188]}, "law_agrees": {"count": 0, "n": 200, "ci95": [0.0, 0.0188]}},
+     "trajectories_by_noise": {
+      "0": {"recovered": 0, "law_agrees": 0, "n": 52},
+      "0.005": {"recovered": 0, "law_agrees": 0, "n": 48},
+      "0.01": {"recovered": 0, "law_agrees": 0, "n": 49},
+      "0.03": {"recovered": 0, "law_agrees": 0, "n": 51}
+     }
+    },
+    "list_trajectory": {
+     "physics": {"recovered": {"count": 0, "n": 400, "ci95": [0.0, 0.0095]}, "law_agrees": {"count": 0, "n": 400, "ci95": [0.0, 0.0095]}},
+     "trajectories": {"recovered": {"count": 0, "n": 200, "ci95": [0.0, 0.0188]}, "law_agrees": {"count": 0, "n": 200, "ci95": [0.0, 0.0188]}},
+     "trajectories_by_noise": {
+      "0": {"recovered": 0, "law_agrees": 0, "n": 52},
+      "0.005": {"recovered": 0, "law_agrees": 0, "n": 48},
+      "0.01": {"recovered": 0, "law_agrees": 0, "n": 49},
+      "0.03": {"recovered": 0, "law_agrees": 0, "n": 51}
+     }
+    },
+    "list_trajectory_prior": {
+     "physics": {"recovered": {"count": 0, "n": 400, "ci95": [0.0, 0.0095]}, "law_agrees": {"count": 0, "n": 400, "ci95": [0.0, 0.0095]}},
+     "trajectories": {"recovered": {"count": 0, "n": 200, "ci95": [0.0, 0.0188]}, "law_agrees": {"count": 0, "n": 200, "ci95": [0.0, 0.0188]}},
+     "trajectories_by_noise": {
+      "0": {"recovered": 0, "law_agrees": 0, "n": 52},
+      "0.005": {"recovered": 0, "law_agrees": 0, "n": 48},
+      "0.01": {"recovered": 0, "law_agrees": 0, "n": 49},
+      "0.03": {"recovered": 0, "law_agrees": 0, "n": 51}
+     }
+    },
+    "terms_trajectory_prior": {
+     "physics": {"recovered": {"count": 0, "n": 400, "ci95": [0.0, 0.0095]}, "law_agrees": {"count": 1, "n": 400, "ci95": [0.0004, 0.014]}},
+     "trajectories": {"recovered": {"count": 0, "n": 200, "ci95": [0.0, 0.0188]}, "law_agrees": {"count": 0, "n": 200, "ci95": [0.0, 0.0188]}},
+     "trajectories_by_noise": {
+      "0": {"recovered": 0, "law_agrees": 0, "n": 52},
+      "0.005": {"recovered": 0, "law_agrees": 0, "n": 48},
+      "0.01": {"recovered": 0, "law_agrees": 0, "n": 49},
+      "0.03": {"recovered": 0, "law_agrees": 0, "n": 51}
+     }
+    },
+    "true_structure_refitted": {
+     "physics": {"recovered": {"count": 379, "n": 400, "ci95": [0.9211, 0.9654]}, "law_agrees": {"count": 379, "n": 400, "ci95": [0.9211, 0.9654]}},
+     "trajectories": {"recovered": {"count": 179, "n": 200, "ci95": [0.8448, 0.9303]}, "law_agrees": {"count": 179, "n": 200, "ci95": [0.8448, 0.9303]}},
+     "trajectories_by_noise": {
+      "0": {"recovered": 52, "law_agrees": 52, "n": 52},
+      "0.005": {"recovered": 46, "law_agrees": 46, "n": 48},
+      "0.01": {"recovered": 48, "law_agrees": 48, "n": 49},
+      "0.03": {"recovered": 33, "law_agrees": 33, "n": 51}
+     }
+    }
+   }
+  },
+  "own_constants_pairs": {
+   "test_unseen_constants": {
+    "pysindy": {
+     "model_selected": {
+      "both_as_written": {
+       "recovered": {
+        "physics": {"n": 2440, "both": 1508, "only_method": 733, "only_other": 83, "neither": 116, "mcnemar_p": 8.15e-131},
+        "trajectories": {"n": 811, "both": 519, "only_method": 134, "only_other": 67, "neither": 91, "mcnemar_p": 2.64e-06}
+       },
+       "law_agrees": {
+        "physics": {"n": 2440, "both": 1586, "only_method": 789, "only_other": 17, "neither": 48, "mcnemar_p": 2.9e-208},
+        "trajectories": {"n": 811, "both": 581, "only_method": 181, "only_other": 17, "neither": 32, "mcnemar_p": 8.41e-36}
+       }
+      },
+      "other_refitted": {
+       "recovered": {
+        "physics": {"n": 2440, "both": 2180, "only_method": 61, "only_other": 117, "neither": 82, "mcnemar_p": 3.26e-05},
+        "trajectories": {"n": 811, "both": 598, "only_method": 55, "only_other": 79, "neither": 79, "mcnemar_p": 0.0465}
+       },
+       "law_agrees": {
+        "physics": {"n": 2440, "both": 2305, "only_method": 70, "only_other": 24, "neither": 41, "mcnemar_p": 2.2e-06},
+        "trajectories": {"n": 811, "both": 693, "only_method": 69, "only_other": 11, "neither": 38, "mcnemar_p": 2.05e-11}
+       }
+      }
+     },
+     "list_trajectory": {
+      "both_as_written": {
+       "recovered": {
+        "physics": {"n": 2440, "both": 2134, "only_method": 107, "only_other": 120, "neither": 79, "mcnemar_p": 0.426},
+        "trajectories": {"n": 811, "both": 546, "only_method": 107, "only_other": 84, "neither": 74, "mcnemar_p": 0.111}
+       },
+       "law_agrees": {
+        "physics": {"n": 2440, "both": 2375, "only_method": 0, "only_other": 60, "neither": 5, "mcnemar_p": 1.73e-18},
+        "trajectories": {"n": 811, "both": 762, "only_method": 0, "only_other": 48, "neither": 1, "mcnemar_p": 7.11e-15}
+       }
+      },
+      "other_refitted": {
+       "recovered": {
+        "physics": {"n": 2440, "both": 2103, "only_method": 138, "only_other": 93, "neither": 106, "mcnemar_p": 0.0037},
+        "trajectories": {"n": 811, "both": 515, "only_method": 138, "only_other": 57, "neither": 101, "mcnemar_p": 6.17e-09}
+       },
+       "law_agrees": {
+        "physics": {"n": 2440, "both": 2311, "only_method": 64, "only_other": 23, "neither": 42, "mcnemar_p": 1.27e-05},
+        "trajectories": {"n": 811, "both": 698, "only_method": 64, "only_other": 11, "neither": 38, "mcnemar_p": 3.11e-10}
+       }
+      }
+     },
+     "list_trajectory_prior": {
+      "both_as_written": {
+       "recovered": {
+        "physics": {"n": 2440, "both": 2241, "only_method": 0, "only_other": 168, "neither": 31, "mcnemar_p": 5.35e-51},
+        "trajectories": {"n": 811, "both": 653, "only_method": 0, "only_other": 132, "neither": 26, "mcnemar_p": 3.67e-40}
+       },
+       "law_agrees": {
+        "physics": {"n": 2440, "both": 2375, "only_method": 0, "only_other": 60, "neither": 5, "mcnemar_p": 1.73e-18},
+        "trajectories": {"n": 811, "both": 762, "only_method": 0, "only_other": 48, "neither": 1, "mcnemar_p": 7.11e-15}
+       }
+      },
+      "other_refitted": {
+       "recovered": {
+        "physics": {"n": 2440, "both": 2192, "only_method": 49, "only_other": 119, "neither": 80, "mcnemar_p": 6.65e-08},
+        "trajectories": {"n": 811, "both": 604, "only_method": 49, "only_other": 83, "neither": 75, "mcnemar_p": 0.00391}
+       },
+       "law_agrees": {
+        "physics": {"n": 2440, "both": 2311, "only_method": 64, "only_other": 23, "neither": 42, "mcnemar_p": 1.27e-05},
+        "trajectories": {"n": 811, "both": 698, "only_method": 64, "only_other": 11, "neither": 38, "mcnemar_p": 3.11e-10}
+       }
+      }
+     },
+     "terms_trajectory_prior": {
+      "both_as_written": {
+       "recovered": {
+        "physics": {"n": 2440, "both": 2122, "only_method": 119, "only_other": 150, "neither": 49, "mcnemar_p": 0.0672},
+        "trajectories": {"n": 811, "both": 534, "only_method": 119, "only_other": 114, "neither": 44, "mcnemar_p": 0.793}
+       },
+       "law_agrees": {
+        "physics": {"n": 2440, "both": 2374, "only_method": 1, "only_other": 60, "neither": 5, "mcnemar_p": 5.38e-17},
+        "trajectories": {"n": 811, "both": 761, "only_method": 1, "only_other": 48, "neither": 1, "mcnemar_p": 1.78e-13}
+       }
+      },
+      "other_refitted": {
+       "recovered": {
+        "physics": {"n": 2440, "both": 2097, "only_method": 144, "only_other": 111, "neither": 88, "mcnemar_p": 0.0449},
+        "trajectories": {"n": 811, "both": 509, "only_method": 144, "only_other": 75, "neither": 83, "mcnemar_p": 3.63e-06}
+       },
+       "law_agrees": {
+        "physics": {"n": 2440, "both": 2313, "only_method": 62, "only_other": 23, "neither": 42, "mcnemar_p": 2.77e-05},
+        "trajectories": {"n": 811, "both": 700, "only_method": 62, "only_other": 11, "neither": 38, "mcnemar_p": 9.09e-10}
+       }
+      }
+     }
+    }
+   },
+   "test_unseen_skeleton": {
+    "pysindy": {
+     "model_selected": {
+      "both_as_written": {
+       "recovered": {
+        "physics": {"n": 800, "both": 1, "only_method": 714, "only_other": 0, "neither": 85, "mcnemar_p": 2.32e-215},
+        "trajectories": {"n": 400, "both": 0, "only_method": 319, "only_other": 0, "neither": 81, "mcnemar_p": 1.87e-96}
+       },
+       "law_agrees": {
+        "physics": {"n": 800, "both": 58, "only_method": 733, "only_other": 0, "neither": 9, "mcnemar_p": 4.43e-221},
+        "trajectories": {"n": 400, "both": 29, "only_method": 362, "only_other": 0, "neither": 9, "mcnemar_p": 2.13e-109}
+       }
+      },
+      "other_refitted": {
+       "recovered": {
+        "physics": {"n": 800, "both": 3, "only_method": 712, "only_other": 0, "neither": 85, "mcnemar_p": 9.28e-215},
+        "trajectories": {"n": 400, "both": 0, "only_method": 319, "only_other": 0, "neither": 81, "mcnemar_p": 1.87e-96}
+       },
+       "law_agrees": {
+        "physics": {"n": 800, "both": 436, "only_method": 355, "only_other": 1, "neither": 8, "mcnemar_p": 4.86e-105},
+        "trajectories": {"n": 400, "both": 187, "only_method": 204, "only_other": 1, "neither": 8, "mcnemar_p": 8.01e-60}
+       }
+      }
+     },
+     "list_trajectory": {
+      "both_as_written": {
+       "recovered": {
+        "physics": {"n": 800, "both": 29, "only_method": 686, "only_other": 0, "neither": 85, "mcnemar_p": 6.23e-207},
+        "trajectories": {"n": 400, "both": 29, "only_method": 290, "only_other": 0, "neither": 81, "mcnemar_p": 1.01e-87}
+       },
+       "law_agrees": {
+        "physics": {"n": 800, "both": 791, "only_method": 0, "only_other": 5, "neither": 4, "mcnemar_p": 0.0625},
+        "trajectories": {"n": 400, "both": 391, "only_method": 0, "only_other": 5, "neither": 4, "mcnemar_p": 0.0625}
+       }
+      },
+      "other_refitted": {
+       "recovered": {
+        "physics": {"n": 800, "both": 29, "only_method": 686, "only_other": 0, "neither": 85, "mcnemar_p": 6.23e-207},
+        "trajectories": {"n": 400, "both": 29, "only_method": 290, "only_other": 0, "neither": 81, "mcnemar_p": 1.01e-87}
+       },
+       "law_agrees": {
+        "physics": {"n": 800, "both": 741, "only_method": 50, "only_other": 3, "neither": 6, "mcnemar_p": 5.52e-12},
+        "trajectories": {"n": 400, "both": 341, "only_method": 50, "only_other": 3, "neither": 6, "mcnemar_p": 5.52e-12}
+       }
+      }
+     },
+     "list_trajectory_prior": {
+      "both_as_written": {
+       "recovered": {
+        "physics": {"n": 800, "both": 49, "only_method": 666, "only_other": 0, "neither": 85, "mcnemar_p": 6.53e-201},
+        "trajectories": {"n": 400, "both": 49, "only_method": 270, "only_other": 0, "neither": 81, "mcnemar_p": 1.05e-81}
+       },
+       "law_agrees": {
+        "physics": {"n": 800, "both": 790, "only_method": 1, "only_other": 4, "neither": 5, "mcnemar_p": 0.375},
+        "trajectories": {"n": 400, "both": 390, "only_method": 1, "only_other": 4, "neither": 5, "mcnemar_p": 0.375}
+       }
+      },
+      "other_refitted": {
+       "recovered": {
+        "physics": {"n": 800, "both": 49, "only_method": 666, "only_other": 0, "neither": 85, "mcnemar_p": 6.53e-201},
+        "trajectories": {"n": 400, "both": 49, "only_method": 270, "only_other": 0, "neither": 81, "mcnemar_p": 1.05e-81}
+       },
+       "law_agrees": {
+        "physics": {"n": 800, "both": 732, "only_method": 59, "only_other": 2, "neither": 7, "mcnemar_p": 1.64e-15},
+        "trajectories": {"n": 400, "both": 332, "only_method": 59, "only_other": 2, "neither": 7, "mcnemar_p": 1.64e-15}
+       }
+      }
+     },
+     "terms_trajectory_prior": {
+      "both_as_written": {
+       "recovered": {
+        "physics": {"n": 800, "both": 711, "only_method": 4, "only_other": 78, "neither": 7, "mcnemar_p": 7.61e-19},
+        "trajectories": {"n": 400, "both": 315, "only_method": 4, "only_other": 75, "neither": 6, "mcnemar_p": 5.24e-18}
+       },
+       "law_agrees": {
+        "physics": {"n": 800, "both": 791, "only_method": 0, "only_other": 8, "neither": 1, "mcnemar_p": 0.00781},
+        "trajectories": {"n": 400, "both": 391, "only_method": 0, "only_other": 8, "neither": 1, "mcnemar_p": 0.00781}
+       }
+      },
+      "other_refitted": {
+       "recovered": {
+        "physics": {"n": 800, "both": 687, "only_method": 28, "only_other": 57, "neither": 28, "mcnemar_p": 0.00219},
+        "trajectories": {"n": 400, "both": 291, "only_method": 28, "only_other": 54, "neither": 27, "mcnemar_p": 0.00544}
+       },
+       "law_agrees": {
+        "physics": {"n": 800, "both": 752, "only_method": 39, "only_other": 2, "neither": 7, "mcnemar_p": 7.84e-10},
+        "trajectories": {"n": 400, "both": 352, "only_method": 39, "only_other": 2, "neither": 7, "mcnemar_p": 7.84e-10}
+       }
+      }
+     }
+    }
+   },
+   "test_unseen_family": {
+    "pysindy": {
+     "model_selected": {
+      "both_as_written": {
+       "recovered": {
+        "physics": {"n": 400, "both": 0, "only_method": 225, "only_other": 0, "neither": 175, "mcnemar_p": 3.71e-68},
+        "trajectories": {"n": 200, "both": 0, "only_method": 139, "only_other": 0, "neither": 61, "mcnemar_p": 2.87e-42}
+       },
+       "law_agrees": {
+        "physics": {"n": 400, "both": 0, "only_method": 250, "only_other": 0, "neither": 150, "mcnemar_p": 1.11e-75},
+        "trajectories": {"n": 200, "both": 0, "only_method": 147, "only_other": 0, "neither": 53, "mcnemar_p": 1.12e-44}
+       }
+      },
+      "other_refitted": {
+       "recovered": {
+        "physics": {"n": 400, "both": 0, "only_method": 225, "only_other": 0, "neither": 175, "mcnemar_p": 3.71e-68},
+        "trajectories": {"n": 200, "both": 0, "only_method": 139, "only_other": 0, "neither": 61, "mcnemar_p": 2.87e-42}
+       },
+       "law_agrees": {
+        "physics": {"n": 400, "both": 0, "only_method": 250, "only_other": 0, "neither": 150, "mcnemar_p": 1.11e-75},
+        "trajectories": {"n": 200, "both": 0, "only_method": 147, "only_other": 0, "neither": 53, "mcnemar_p": 1.12e-44}
+       }
+      }
+     },
+     "list_trajectory": {
+      "both_as_written": {
+       "recovered": {
+        "physics": {"n": 400, "both": 0, "only_method": 225, "only_other": 0, "neither": 175, "mcnemar_p": 3.71e-68},
+        "trajectories": {"n": 200, "both": 0, "only_method": 139, "only_other": 0, "neither": 61, "mcnemar_p": 2.87e-42}
+       },
+       "law_agrees": {
+        "physics": {"n": 400, "both": 0, "only_method": 250, "only_other": 0, "neither": 150, "mcnemar_p": 1.11e-75},
+        "trajectories": {"n": 200, "both": 0, "only_method": 147, "only_other": 0, "neither": 53, "mcnemar_p": 1.12e-44}
+       }
+      },
+      "other_refitted": {
+       "recovered": {
+        "physics": {"n": 400, "both": 0, "only_method": 225, "only_other": 0, "neither": 175, "mcnemar_p": 3.71e-68},
+        "trajectories": {"n": 200, "both": 0, "only_method": 139, "only_other": 0, "neither": 61, "mcnemar_p": 2.87e-42}
+       },
+       "law_agrees": {
+        "physics": {"n": 400, "both": 0, "only_method": 250, "only_other": 0, "neither": 150, "mcnemar_p": 1.11e-75},
+        "trajectories": {"n": 200, "both": 0, "only_method": 147, "only_other": 0, "neither": 53, "mcnemar_p": 1.12e-44}
+       }
+      }
+     },
+     "list_trajectory_prior": {
+      "both_as_written": {
+       "recovered": {
+        "physics": {"n": 400, "both": 0, "only_method": 225, "only_other": 0, "neither": 175, "mcnemar_p": 3.71e-68},
+        "trajectories": {"n": 200, "both": 0, "only_method": 139, "only_other": 0, "neither": 61, "mcnemar_p": 2.87e-42}
+       },
+       "law_agrees": {
+        "physics": {"n": 400, "both": 0, "only_method": 250, "only_other": 0, "neither": 150, "mcnemar_p": 1.11e-75},
+        "trajectories": {"n": 200, "both": 0, "only_method": 147, "only_other": 0, "neither": 53, "mcnemar_p": 1.12e-44}
+       }
+      },
+      "other_refitted": {
+       "recovered": {
+        "physics": {"n": 400, "both": 0, "only_method": 225, "only_other": 0, "neither": 175, "mcnemar_p": 3.71e-68},
+        "trajectories": {"n": 200, "both": 0, "only_method": 139, "only_other": 0, "neither": 61, "mcnemar_p": 2.87e-42}
+       },
+       "law_agrees": {
+        "physics": {"n": 400, "both": 0, "only_method": 250, "only_other": 0, "neither": 150, "mcnemar_p": 1.11e-75},
+        "trajectories": {"n": 200, "both": 0, "only_method": 147, "only_other": 0, "neither": 53, "mcnemar_p": 1.12e-44}
+       }
+      }
+     },
+     "terms_trajectory_prior": {
+      "both_as_written": {
+       "recovered": {
+        "physics": {"n": 400, "both": 0, "only_method": 225, "only_other": 0, "neither": 175, "mcnemar_p": 3.71e-68},
+        "trajectories": {"n": 200, "both": 0, "only_method": 139, "only_other": 0, "neither": 61, "mcnemar_p": 2.87e-42}
+       },
+       "law_agrees": {
+        "physics": {"n": 400, "both": 0, "only_method": 250, "only_other": 1, "neither": 149, "mcnemar_p": 1.39e-73},
+        "trajectories": {"n": 200, "both": 0, "only_method": 147, "only_other": 0, "neither": 53, "mcnemar_p": 1.12e-44}
+       }
+      },
+      "other_refitted": {
+       "recovered": {
+        "physics": {"n": 400, "both": 0, "only_method": 225, "only_other": 0, "neither": 175, "mcnemar_p": 3.71e-68},
+        "trajectories": {"n": 200, "both": 0, "only_method": 139, "only_other": 0, "neither": 61, "mcnemar_p": 2.87e-42}
+       },
+       "law_agrees": {
+        "physics": {"n": 400, "both": 0, "only_method": 250, "only_other": 2, "neither": 148, "mcnemar_p": 8.81e-72},
+        "trajectories": {"n": 200, "both": 0, "only_method": 147, "only_other": 1, "neither": 52, "mcnemar_p": 8.35e-43}
+       }
+      }
+     }
+    }
+   }
+  },
+  "pysindy_misses": {
+   "validation": {
+    "fields": {
+     "n": 540,
+     "not_recovered": 7,
+     "no_answer": 0,
+     "not_proposed": 3,
+     "other_smaller": 0,
+     "other_same_size": 0,
+     "other_larger": 0,
+     "refit": 4,
+     "by_type": {
+      "phys_allen_cahn": {"n": 60, "not_recovered": 4, "no_answer": 0, "not_proposed": 0, "other_smaller": 0, "other_same_size": 0, "other_larger": 0, "refit": 4},
+      "phys_composite_field": {"n": 60, "not_recovered": 1, "no_answer": 0, "not_proposed": 1, "other_smaller": 0, "other_same_size": 0, "other_larger": 0, "refit": 0},
+      "phys_fisher_kpp": {"n": 60, "not_recovered": 2, "no_answer": 0, "not_proposed": 2, "other_smaller": 0, "other_same_size": 0, "other_larger": 0, "refit": 0}
+     }
+    },
+    "trajectories": {
+     "n": 300,
+     "not_recovered": 57,
+     "no_answer": 0,
+     "not_proposed": 20,
+     "other_smaller": 2,
+     "other_same_size": 13,
+     "other_larger": 0,
+     "refit": 22,
+     "by_type": {
+      "phys_composite_potential": {"n": 60, "not_recovered": 25, "no_answer": 0, "not_proposed": 15, "other_smaller": 2, "other_same_size": 3, "other_larger": 0, "refit": 5},
+      "phys_double_well": {"n": 60, "not_recovered": 16, "no_answer": 0, "not_proposed": 0, "other_smaller": 0, "other_same_size": 10, "other_larger": 0, "refit": 6},
+      "phys_duffing": {"n": 60, "not_recovered": 11, "no_answer": 0, "not_proposed": 1, "other_smaller": 0, "other_same_size": 0, "other_larger": 0, "refit": 10},
+      "phys_harmonic": {"n": 60, "not_recovered": 1, "no_answer": 0, "not_proposed": 0, "other_smaller": 0, "other_same_size": 0, "other_larger": 0, "refit": 1},
+      "phys_pendulum": {"n": 60, "not_recovered": 4, "no_answer": 0, "not_proposed": 4, "other_smaller": 0, "other_same_size": 0, "other_larger": 0, "refit": 0}
+     }
+    }
+   },
+   "test_unseen_constants": {
+    "fields": {
+     "n": 1629,
+     "not_recovered": 30,
+     "no_answer": 0,
+     "not_proposed": 22,
+     "other_smaller": 1,
+     "other_same_size": 0,
+     "other_larger": 4,
+     "refit": 3,
+     "by_type": {
+      "phys_allen_cahn": {"n": 200, "not_recovered": 4, "no_answer": 0, "not_proposed": 2, "other_smaller": 1, "other_same_size": 0, "other_larger": 0, "refit": 1},
+      "phys_burgers": {"n": 200, "not_recovered": 8, "no_answer": 0, "not_proposed": 6, "other_smaller": 0, "other_same_size": 0, "other_larger": 2, "refit": 0},
+      "phys_composite_field": {"n": 200, "not_recovered": 1, "no_answer": 0, "not_proposed": 0, "other_smaller": 0, "other_same_size": 0, "other_larger": 0, "refit": 1},
+      "phys_fisher_kpp": {"n": 200, "not_recovered": 15, "no_answer": 0, "not_proposed": 14, "other_smaller": 0, "other_same_size": 0, "other_larger": 0, "refit": 1},
+      "phys_heat_decay": {"n": 200, "not_recovered": 2, "no_answer": 0, "not_proposed": 0, "other_smaller": 0, "other_same_size": 0, "other_larger": 2, "refit": 0}
+     }
+    },
+    "trajectories": {
+     "n": 811,
+     "not_recovered": 203,
+     "no_answer": 0,
+     "not_proposed": 65,
+     "other_smaller": 4,
+     "other_same_size": 54,
+     "other_larger": 4,
+     "refit": 76,
+     "by_type": {
+      "phys_composite_potential": {"n": 200, "not_recovered": 75, "no_answer": 0, "not_proposed": 54, "other_smaller": 3, "other_same_size": 4, "other_larger": 2, "refit": 12},
+      "phys_double_well": {"n": 200, "not_recovered": 65, "no_answer": 0, "not_proposed": 0, "other_smaller": 0, "other_same_size": 31, "other_larger": 0, "refit": 34},
+      "phys_duffing": {"n": 200, "not_recovered": 49, "no_answer": 0, "not_proposed": 0, "other_smaller": 1, "other_same_size": 19, "other_larger": 2, "refit": 27},
+      "phys_harmonic": {"n": 88, "not_recovered": 2, "no_answer": 0, "not_proposed": 0, "other_smaller": 0, "other_same_size": 0, "other_larger": 0, "refit": 2},
+      "phys_pendulum": {"n": 123, "not_recovered": 12, "no_answer": 0, "not_proposed": 11, "other_smaller": 0, "other_same_size": 0, "other_larger": 0, "refit": 1}
+     }
+    }
+   },
+   "test_unseen_skeleton": {
+    "fields": {
+     "n": 400,
+     "not_recovered": 4,
+     "no_answer": 0,
+     "not_proposed": 4,
+     "other_smaller": 0,
+     "other_same_size": 0,
+     "other_larger": 0,
+     "refit": 0,
+     "by_type": {"phys_composite_field": {"n": 200, "not_recovered": 4, "no_answer": 0, "not_proposed": 4, "other_smaller": 0, "other_same_size": 0, "other_larger": 0, "refit": 0}}
+    },
+    "trajectories": {
+     "n": 400,
+     "not_recovered": 105,
+     "no_answer": 0,
+     "not_proposed": 50,
+     "other_smaller": 1,
+     "other_same_size": 28,
+     "other_larger": 1,
+     "refit": 25,
+     "by_type": {
+      "phys_composite_potential": {"n": 200, "not_recovered": 41, "no_answer": 0, "not_proposed": 24, "other_smaller": 1, "other_same_size": 10, "other_larger": 0, "refit": 6},
+      "phys_pendulum_spring": {"n": 200, "not_recovered": 64, "no_answer": 0, "not_proposed": 26, "other_smaller": 0, "other_same_size": 18, "other_larger": 1, "refit": 19}
+     }
+    }
+   },
+   "test_unseen_family": {
+    "fields": {
+     "n": 200,
+     "not_recovered": 46,
+     "no_answer": 0,
+     "not_proposed": 0,
+     "other_smaller": 0,
+     "other_same_size": 0,
+     "other_larger": 46,
+     "refit": 0,
+     "by_type": {"phys_kdv": {"n": 200, "not_recovered": 46, "no_answer": 0, "not_proposed": 0, "other_smaller": 0, "other_same_size": 0, "other_larger": 46, "refit": 0}}
+    },
+    "trajectories": {
+     "n": 200,
+     "not_recovered": 63,
+     "no_answer": 0,
+     "not_proposed": 49,
+     "other_smaller": 1,
+     "other_same_size": 0,
+     "other_larger": 0,
+     "refit": 13,
+     "by_type": {"phys_kepler_radial": {"n": 200, "not_recovered": 63, "no_answer": 0, "not_proposed": 49, "other_smaller": 1, "other_same_size": 0, "other_larger": 0, "refit": 13}}
+    }
+   }
+  },
+  "finer_grid": {
+   "validation": {
+    "fields": {"count": 533, "n": 540, "ci95": [0.9735, 0.9937]},
+    "by_type": {
+     "phys_advection_diffusion": {"count": 60, "n": 60, "ci95": [0.9398, 1.0]},
+     "phys_allen_cahn": {"count": 56, "n": 60, "ci95": [0.8407, 0.9738]},
+     "phys_burgers": {"count": 60, "n": 60, "ci95": [0.9398, 1.0]},
+     "phys_composite_field": {"count": 59, "n": 60, "ci95": [0.9114, 0.9971]},
+     "phys_damped_wave": {"count": 60, "n": 60, "ci95": [0.9398, 1.0]},
+     "phys_fisher_kpp": {"count": 58, "n": 60, "ci95": [0.8864, 0.9908]},
+     "phys_heat": {"count": 60, "n": 60, "ci95": [0.9398, 1.0]},
+     "phys_heat_decay": {"count": 60, "n": 60, "ci95": [0.9398, 1.0]},
+     "phys_wave": {"count": 60, "n": 60, "ci95": [0.9398, 1.0]}
+    },
+    "pairs": {"as_scored": {"n": 540, "both": 533, "only_method": 0, "only_other": 0, "neither": 7, "mcnemar_p": 1.0}}
+   },
+   "test_unseen_constants": {
+    "fields": {"count": 1603, "n": 1629, "ci95": [0.9767, 0.9891]},
+    "by_type": {
+     "phys_advection_diffusion": {"count": 200, "n": 200, "ci95": [0.9812, 1.0]},
+     "phys_allen_cahn": {"count": 196, "n": 200, "ci95": [0.9497, 0.9922]},
+     "phys_burgers": {"count": 196, "n": 200, "ci95": [0.9497, 0.9922]},
+     "phys_composite_field": {"count": 198, "n": 200, "ci95": [0.9643, 0.9973]},
+     "phys_damped_wave": {"count": 200, "n": 200, "ci95": [0.9812, 1.0]},
+     "phys_fisher_kpp": {"count": 186, "n": 200, "ci95": [0.8859, 0.9578]},
+     "phys_heat": {"count": 119, "n": 119, "ci95": [0.9687, 1.0]},
+     "phys_heat_decay": {"count": 198, "n": 200, "ci95": [0.9643, 0.9973]},
+     "phys_wave": {"count": 110, "n": 110, "ci95": [0.9663, 1.0]}
+    },
+    "pairs": {
+     "as_scored": {"n": 1629, "both": 1598, "only_method": 5, "only_other": 1, "neither": 25, "mcnemar_p": 0.219},
+     "model_selected": {
+      "fields": {"n": 1629, "both": 1597, "only_method": 6, "only_other": 23, "neither": 3, "mcnemar_p": 0.00232},
+      "physics": {"n": 2440, "both": 2199, "only_method": 12, "only_other": 98, "neither": 131, "mcnemar_p": 6.16e-18}
+     },
+     "sparse_regression_ic": {
+      "fields": {"n": 1629, "both": 1603, "only_method": 0, "only_other": 21, "neither": 5, "mcnemar_p": 9.54e-07},
+      "physics": {"n": 2440, "both": 1979, "only_method": 232, "only_other": 39, "neither": 190, "mcnemar_p": 1.35e-34}
+     }
+    }
+   },
+   "test_unseen_skeleton": {
+    "fields": {"count": 396, "n": 400, "ci95": [0.9746, 0.9961]},
+    "by_type": {"phys_composite_field": {"count": 196, "n": 200, "ci95": [0.9497, 0.9922]}, "phys_klein_gordon": {"count": 200, "n": 200, "ci95": [0.9812, 1.0]}},
+    "pairs": {
+     "as_scored": {"n": 400, "both": 396, "only_method": 0, "only_other": 0, "neither": 4, "mcnemar_p": 1.0},
+     "model_selected": {
+      "fields": {"n": 400, "both": 3, "only_method": 393, "only_other": 0, "neither": 4, "mcnemar_p": 9.91e-119},
+      "physics": {"n": 800, "both": 3, "only_method": 688, "only_other": 0, "neither": 109, "mcnemar_p": 1.56e-207}
+     },
+     "sparse_regression_ic": {
+      "fields": {"n": 400, "both": 396, "only_method": 0, "only_other": 3, "neither": 1, "mcnemar_p": 0.25},
+      "physics": {"n": 800, "both": 607, "only_method": 84, "only_other": 16, "neither": 93, "mcnemar_p": 2.61e-12}
+     }
+    }
+   },
+   "test_unseen_family": {
+    "fields": {"count": 199, "n": 200, "ci95": [0.9722, 0.9991]},
+    "by_type": {"phys_kdv": {"count": 199, "n": 200, "ci95": [0.9722, 0.9991]}},
+    "pairs": {
+     "as_scored": {"n": 200, "both": 154, "only_method": 45, "only_other": 0, "neither": 1, "mcnemar_p": 5.68e-14},
+     "model_selected": {
+      "fields": {"n": 200, "both": 0, "only_method": 199, "only_other": 0, "neither": 1, "mcnemar_p": 2.49e-60},
+      "physics": {"n": 400, "both": 0, "only_method": 336, "only_other": 0, "neither": 64, "mcnemar_p": 1.43e-101}
+     },
+     "sparse_regression_ic": {
+      "fields": {"n": 200, "both": 199, "only_method": 0, "only_other": 1, "neither": 0, "mcnemar_p": 1.0},
+      "physics": {"n": 400, "both": 336, "only_method": 0, "only_other": 42, "neither": 22, "mcnemar_p": 4.55e-13}
+     }
+    }
+   }
   }
  },
  "sha256": {
@@ -5046,6 +5855,7 @@
   "scored rows": "a4239f69379168444d84835ca0ba0c914baf0f9a91ebc9c440d92ae423454762",
   "heldout_rows.jsonl": "56e6fe784a77ee30a4897cb20b20d75c7c1f609eca5223f94d6848b25065ec21",
   "lists/lists_rows.jsonl": "f839e6294f79d18959aba58f5d67d41e2ba3a4237ac7602dbc748fef1d943649",
+  "diagnosis rows": ["5f85f931b3f03ab686f2042c87a6f93b40d8cda61ed367d8edb5161e8dd3f05d", "9b75b1cd20186ab1ce61bf633ba6379d68994e1bed5d7f7258349558a1302b29"],
   "implicate_v3_physics.json": "6333bc04d597f06d8a033a5d7e21d5e669eef042cd0362074b84c7737e1cad4e"
  }
 }

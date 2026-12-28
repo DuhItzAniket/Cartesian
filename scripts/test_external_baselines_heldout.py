@@ -55,7 +55,12 @@ def write_inputs(root, change=lambda files: None):
                     settings={"pysindy": {"field": cell, "trajectory": {**cell, "energy": cell["chosen"]}}, "operon": {"trajectory": cell, "function": cell, "derivative": cell}})
     table = {p: {k: {"count": n, "n": n} for k in ext.MARKS} for p, n in (("physics", 6), ("trajectories", 3), ("fields", 3))}
     published = {"results": {t: {m: table for m in INTERNAL} for t in TIERS}, "post_hoc": {"results": {t: {m: table for m in LISTS} for t in TIERS}}}
-    files = {"run/heldout_rows.jsonl": rows, "lists/lists_rows.jsonl": listed, "scored.jsonl": scored, "protocol.json": protocol, "published.json": published}
+    diagnosed = [{"group": q["group"], "id": q["id"], "kind": "field" if q["sample_type"] == HEAT else "trajectory", "sample_type": q["sample_type"], "noise_level": q["noise_level"],
+                  "recovered": q["recovered"], "cause": None if q["recovered"] else "no_answer" if q["sample_type"] == HEAT else "not_proposed",
+                  **({"finer": True} if q["sample_type"] == HEAT else {})} for r in scored for q in r["rows"] if q["method"] == "pysindy"]
+    validation = [{"group": "val", "id": f"{k}{i}", "kind": k, "sample_type": st, "noise_level": 0.0, "recovered": True, "cause": None, "finer": i > 0}
+                  for k, st in (("field", HEAT), ("trajectory", WELL)) for i in range(4)]
+    files = {"validation.jsonl": validation, "diagnosis.jsonl": diagnosed, "run/heldout_rows.jsonl": rows, "lists/lists_rows.jsonl": listed, "scored.jsonl": scored, "protocol.json": protocol, "published.json": published}
     change(files)
     for name, data in files.items():
         path = root / name
@@ -69,6 +74,7 @@ class CollectTests(unittest.TestCase):
             root = Path(tmp)
             write_inputs(root, change)
             ext.main(["--scored", str(root / "scored.jsonl"), "--run", str(root / "run"), "--lists", str(root / "lists"), "--commit", "abc",
+                      "--diagnosis", str(root / "validation.jsonl"), str(root / "diagnosis.jsonl"),
                       "--protocol", str(root / "protocol.json"), "--published", str(root / "published.json"), "--out", str(root / "out.json")])
             return json.loads((root / "out.json").read_text())
 
@@ -121,6 +127,39 @@ class CollectTests(unittest.TestCase):
         cell = d["agrees_on_twice_the_interval"][KNOWN]["operon"]
         self.assertEqual((cell["derivatives"]["all"]["count"], cell["derivatives"]["not_recovered"]["count"], cell["functions"]["not_recovered"]), (2, 1, None))
 
+    def test_the_law_in_another_notation(self):
+        def same(truth, refined, **more):
+            return ext.is_the_law_in_some_notation({"truth": truth, "refined": refined, "valid": True, "recovered": False, "r2_refined": 1.0, **more})
+
+        self.assertTrue(same("((-1.9 / ((x)^2 + 0.87)) + -0.94)", "((2.184 * ((x)^2 / ((x)^2 + 0.87))) + -3.124)"))
+        self.assertTrue(same("(1.18 / ((x)^2 + 3))", "(1.18 * abs((1 / ((-1 * (x)^2) + -3))))"))
+        self.assertTrue(same("((sin(x) + (x * cos(x))) + (-1.56 * (-sin(x))))", "((2.56 * sin((1 * x))) + (x * cos(x)))"))
+        # Good on the given interval, but another function.
+        self.assertFalse(same("((2.62 / ((x)^2 + 2.54)) + 1)", "((2.615 * (cos((0.03837 * x)) / ((x)^2 + 2.54))) + 1.002)"))
+        self.assertFalse(same("(2.16 / ((x)^2 + 1.72))", "(2.16 * (cos((0.01195 * x)) / ((x)^2 + 1.72)))"))
+        self.assertFalse(same("sin(x)", "sin((1.001 * x))"))  # the frequency 1 is not written, so it is structure
+        self.assertFalse(same("(2 * x)", "(3 * x)", r2_refined=0.5))
+        cell = self.collect()["post_hoc"]["other_notation"][KNOWN]["operon"]["derivatives"]
+        self.assertEqual((cell["all"]["count"], cell["not_recovered"]), (2, None))
+
+    def test_own_constants(self):
+        d = self.collect()["post_hoc"]
+        table, pairs = d["own_constants"][KNOWN], d["own_constants_pairs"][KNOWN]["pysindy"]["model_selected"]
+        self.assertEqual({k: v["count"] for k, v in table["model_selected"]["physics"].items()}, {"recovered": 2, "law_agrees": 2})
+        self.assertEqual({k: v["count"] for k, v in table["true_structure_refitted"]["physics"].items()}, {"recovered": 6, "law_agrees": 6})
+        self.assertEqual(table["pysindy"]["trajectories_by_noise"], {"0": {"recovered": 1, "law_agrees": 1, "n": 2}, "0.01": {"recovered": 0, "law_agrees": 0, "n": 1}})
+        self.assertEqual([pairs[b]["recovered"]["physics"]["only_other"] for b in ("both_as_written", "other_refitted")], [0, 4])
+
+    def test_misses_and_finer_grid(self):
+        d = self.collect()["post_hoc"]
+        m = d["pysindy_misses"][KNOWN]
+        self.assertEqual((m["fields"]["no_answer"], m["trajectories"]["not_proposed"], m["trajectories"]["n"]), (1, 1, 3))
+        self.assertEqual(m["trajectories"]["by_type"][WELL]["not_recovered"], 1)
+        f = d["finer_grid"][KNOWN]
+        self.assertEqual((f["fields"]["count"], f["pairs"]["as_scored"]["only_method"], f["pairs"]["model_selected"]["physics"]["only_other"]), (3, 1, 1))
+        self.assertEqual(d["finer_grid"]["validation"]["pairs"]["as_scored"]["only_other"], 1)
+        self.assertTrue(d["limits"][0].startswith("Exploratory"))
+
     def test_disagreements_stop_the_program(self):
         def missing(files):
             files["scored.jsonl"].pop()
@@ -137,7 +176,13 @@ class CollectTests(unittest.TestCase):
         def primary(files):
             files["protocol.json"]["primary_comparison"]["against"] = "sparse_regression_ic"
 
-        for change, message in ((missing, "records of the protocol"), (twice, "records of the protocol"), (noise, "differ from the stored rows"),
+        def diagnosis(files):
+            files["diagnosis.jsonl"][0]["recovered"] ^= True
+
+        def tiers(files):
+            files["validation.jsonl"].pop()
+
+        for change, message in ((diagnosis, "diagnosis disagrees"), (tiers, "does not cover"), (missing, "records of the protocol"), (twice, "records of the protocol"), (noise, "differ from the stored rows"),
                                 (published, "published file"), (primary, "another primary")):
             with self.subTest(change.__name__), self.assertRaisesRegex(ValueError, message):
                 self.collect(change)
@@ -160,6 +205,29 @@ class PublishedTests(unittest.TestCase):
     def test_the_verdict_of_the_run_is_unchanged(self):
         self.assertEqual(set(self.v3["verdict"]["met"]), {"G1", "G2", "G3", "G5", "G6"})
         self.assertEqual(set(self.v3["verdict"]["negative_results"]), {"G4", "G7"})
+
+    def test_the_limits_agree_with_the_numbers(self):
+        d, post = self.data, self.data["post_hoc"]
+        own, refit = post["own_constants"][KNOWN], d["results"][KNOWN]["pysindy"]["trajectories"]["law_agrees"]["count"]
+        ceiling = own["true_structure_refitted"]
+        self.assertGreater(own["pysindy"]["trajectories"]["law_agrees"]["count"], ceiling["trajectories"]["law_agrees"]["count"])
+        self.assertLess(refit, ceiling["trajectories"]["law_agrees"]["count"])
+        self.assertLess(ceiling["trajectories_by_noise"]["0.03"]["law_agrees"], 0.6 * ceiling["trajectories_by_noise"]["0.03"]["n"])
+        for basis, name in (("both_as_written", "only_method"), ("other_refitted", "only_method")):
+            p = post["own_constants_pairs"][KNOWN]["pysindy"]["model_selected"][basis]["law_agrees"]["trajectories"]
+            self.assertGreater(p[name], p["only_other"])
+        self.assertEqual(d["results"][NEW_FAMILY]["pysindy_own_rule"]["by_type"]["phys_kdv"]["recovered"]["count"], 200)
+        self.assertGreater(post["finer_grid"][NEW_FAMILY]["by_type"]["phys_kdv"]["count"], 190)
+        self.assertEqual(post["finer_grid"]["validation"]["fields"]["count"], d["protocol"]["settings"]["pysindy"]["fields"]["chosen"]["recovered_on_validation"]["count"])
+        self.assertEqual(post["other_notation"][NEW_STRUCTURE]["model_selected"]["derivatives"]["all"]["count"], 100)
+        listed = self.v3["post_hoc"]["results"][KNOWN]["list_trajectory_prior"]["physics"]["recovered"]["count"]
+        self.assertGreaterEqual(listed, d["primary"]["model_selected"]["count"])
+        self.assertIn("No registered gate", post["limits"][0])
+        for tier, kinds in post["pysindy_misses"].items():
+            if tier != "validation":
+                for kind, m in kinds.items():
+                    self.assertEqual(m["not_recovered"], d["failures"][tier]["pysindy"][kind]["not_recovered"])
+                    self.assertEqual(sum(m[c] for c in ext.CAUSES), m["not_recovered"])
 
     def test_every_pair_adds_up_to_the_tables(self):
         seen = 0
@@ -196,6 +264,10 @@ class PublishedTests(unittest.TestCase):
             self.assertRegex(claim["caveat"], "Exploratory", ident)
             if ".vs_" in ident:
                 self.assertIn("not adjusted", claim["caveat"], ident)
+                if ".law_agrees." in ident:  # the protocol compares recoveries
+                    self.assertNotRegex(claim["caveat"], "(The primary|Secondary) comparison of the protocol", ident)
+            if ".constant_error." in ident:
+                self.assertIn("median relative error of the constants of a law", claim["statement"], ident)
             for other in re.findall(r"external\.[a-z0-9_.]+[a-z0-9]", claim["caveat"]):
                 self.assertIn(other, self.claims, ident)
 

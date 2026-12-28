@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Collect the exploratory comparison of PySINDy and Operon with the methods of the run implicate_v3.  Standard library only.
 
-    python3 scripts/external_baselines_heldout.py --scored FILE --run DIR --lists DIR --commit COMMIT --out benchmarks/results/external_baselines.json
+    python3 scripts/external_baselines_heldout.py --scored FILE --run DIR --lists DIR --diagnosis FILE FILE --commit COMMIT --out benchmarks/results/external_baselines.json
 
 --scored is what research-ai/cartesian_ai/external_baselines.py score wrote.  --run and --lists are the folders that
 scripts/implicate_v3_heldout.py reads; heldout_rows.jsonl and lists_rows.jsonl are used.  The protocol is
 benchmarks/external_tools/protocol.json: settings and comparisons, fixed on validation records before a test record was scored.
+--diagnosis names the validation and the test rows of research-ai/cartesian_ai/external_diagnosis.py.
 
 Every count is taken from the rows, one per record and method.  The program stops if the tools were not scored on exactly the
 records of the protocol, if type, noise or truth of a record differ from the stored rows, or if a count of an internal method on
@@ -21,7 +22,8 @@ physics records differs from the published file of the run.
       The methods of the network appear here for functions and derivatives only, on the sample that the tools were scored on
   failures.TIER.METHOD.KIND  the records that are not recovered: no_answer; right_structure, refuted by the law after the refit;
                              other_structure_law_agrees (R^2 >= 0.999); other_structure_law_differs
-  constants.TIER.METHOD.KIND median largest relative error of the constants where the structure is right, as written and refitted
+  constants.TIER.METHOD.KIND where the structure is right, the median over records of the median relative error of the constants of a law
+                             (scoring.py), as written and refitted
   pairs.TIER.METHOD.OTHER.MARK.PART   paired by record: both, only_method, only_other, neither, exact two-sided McNemar p value of
                              the discordant pairs, not adjusted for their number.  pairs_of_the_protocol names those fixed in advance
   by_type_and_noise.TIER.METHOD.TYPE.LEVEL    recovered, law_agrees and n
@@ -29,6 +31,22 @@ physics records differs from the published file of the run.
                              derivatives are given on (-4, 4).  Counts the answers whose refitted form, as stored with 4 digits, has
                              R^2 >= 0.999 on (-8, 8), whatever its notation.  The truth in another notation passes; an approximation
                              that is good on the given interval only does not, a very good one may pass, so passing is no proof of identity
+
+An independent check of the comparison added the rest of post_hoc.  It changes no count above.
+  limits                     what follows from the comparison and what does not
+  other_notation.TIER.METHOD.KIND.{all,not_recovered}    answers of functions and derivatives that are the true law in some notation: the
+                             constants of the true expression can be chosen so that it equals the answer, not the data, on (-40, 40) up to
+                             rounding, and the law agrees.  Recovered up to the phase counts too, because a phase rounded to 4 digits can
+                             hide the equality.  not_recovered: of the records that are not recovered up to the phase
+  own_constants.TIER.METHOD.PART.MARK    recovered and law_agrees of the internal methods with the constants as they wrote them.
+                             true_structure_refitted: the true structure after the common refit.  No method
+                             can have more laws `recovered`; with another structure the law can agree where the true one fails
+  own_constants_pairs.TIER.METHOD.OTHER.{both_as_written,other_refitted}.MARK.PART    METHOD with its own constants against OTHER with its
+                             own or with refitted ones
+  pysindy_misses.TIER.KIND   causes of the misses of the chosen setting, see external_diagnosis.py; by_type has the same by system
+  finer_grid.TIER            fields: recovered by the chosen setting if PySINDy gets the same field interpolated to half the spacing.
+                             pairs: against its scored answers, and against internal methods, trajectories as scored.  Not a result of the
+                             protocol: the setting was not chosen again, and the change was made after the misses had been seen
 """
 
 from __future__ import annotations
@@ -39,13 +57,14 @@ import math
 import statistics
 import sys
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Sequence
+from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "research-ai"))
 from implicate_v3_heldout import KNOWN, LISTS, NEW_FAMILY, NEW_STRUCTURE, PRIMARY, group_rows, is_trajectory  # noqa: E402
 from released_models_heldout import R2, dump, number, pair, rate, read_rows, recovered, same_law, sha256  # noqa: E402
 
+from cartesian_ai.eval_closed_loop import levenberg_marquardt  # noqa: E402
 from cartesian_ai.external_baselines import recovered_up_to_phase  # noqa: E402
 from cartesian_ai.external_laws import Node, Untranslatable, infix_node  # noqa: E402
 
@@ -167,6 +186,51 @@ def agrees_on_twice_the_interval(r: Row) -> bool:
     return sum((t - a) ** 2 for t, a in points) <= (1 - R2) * spread  # false for NaN
 
 
+def written_constants(node: Node) -> List[float]:
+    return [node.value] if node.op == "constant" else [c for a in node.args for c in written_constants(a)]
+
+
+def with_constants(node: Node, values: Iterator[float]) -> Node:
+    if node.op == "constant":
+        return node._replace(value=next(values))
+    return node._replace(args=tuple(with_constants(a, values) for a in node.args))
+
+
+NEAR, WIDE = ([half * (i + 0.37) / 40 for i in range(-40, 40)] for half in (4.0, 40.0))
+
+
+def is_the_law_in_some_notation(r: Row) -> bool:
+    """Whether some constants turn the true expression into the answer.  The fit is to the answer, first on (-4, 4), then on (-40, 40)."""
+    text = r.get("refined") or r.get("raw")
+    if not same_law(r) or text is None:
+        return False
+    try:
+        truth, answer = infix_node(r["truth"]), infix_node(text)
+    except Untranslatable:
+        return False
+    constants = written_constants(truth)
+    for xs in (NEAR, NEAR + WIDE):
+        # Points outside the domain of the true function are left out; an answer that is not finite elsewhere is another function.
+        points = [(x, value(answer, x)) for x in xs if math.isfinite(value(truth, x))]
+        if not all(math.isfinite(y) for _, y in points):
+            return False
+        size = max(max(abs(y) for _, y in points), 1e-3)
+
+        def residuals(c: Sequence[float]) -> List[float]:
+            law = with_constants(truth, iter(c))
+            out = [(value(law, x) - y) / size for x, y in points]
+            if not all(map(math.isfinite, out)):
+                raise ValueError("outside the domain")
+            return out
+
+        try:
+            constants, _ = levenberg_marquardt(residuals, constants, max_iters=100, tol=1e-26)
+            worst = max(map(abs, residuals(constants)))
+        except (ValueError, OverflowError, ZeroDivisionError):
+            return False
+    return worst < 1e-7
+
+
 def paired(rows: Rows, tier: str, a: str, b: str, kinds: Sequence[str], marks: Dict[str, Callable[[Row], bool]]) -> Dict[str, Any]:
     left, right = ({r["id"]: r for r in rows[tier][m] if kind(r) in kinds} for m in (a, b))
     if kinds[0] not in ("functions", "derivatives") and set(left) != set(right) or not set(left) <= set(right):
@@ -218,11 +282,83 @@ def check_published(rows: Rows, published: Dict[str, Any]) -> int:
     return compared
 
 
+CAUSES = ("no_answer", "not_proposed", "other_smaller", "other_same_size", "other_larger", "refit")
+
+
+def causes(rows: Sequence[Row]) -> Dict[str, int]:
+    return {"n": len(rows), "not_recovered": sum(not r["recovered"] for r in rows), **{c: sum(r["cause"] == c for r in rows) for c in CAUSES}}
+
+
+def misses(rows: Sequence[Row]) -> Dict[str, Any]:
+    kinds = {PLURAL[k]: [r for r in rows if r["kind"] == k] for k in ("field", "trajectory")}
+    return {k: {**causes(rs), "by_type": {t: causes([r for r in rs if r["sample_type"] == t]) for t in sorted({r["sample_type"] for r in rs if not r["recovered"]})}}
+            for k, rs in kinds.items()}
+
+
+def finer_grid(rows: Sequence[Row], others: Dict[str, List[Row]]) -> Dict[str, Any]:
+    fields = [r for r in rows if r["kind"] == "field"]
+    types = sorted({r["sample_type"] for r in fields})
+    out: Dict[str, Any] = {"fields": rate([r["finer"] for r in fields]), "by_type": {t: rate([r["finer"] for r in fields if r["sample_type"] == t]) for t in types}}
+    finer = {r["id"]: {"mark": r["finer"] if r["kind"] == "field" else r["recovered"]} for r in rows}
+    out["pairs"] = {"as_scored": pair(finer, {r["id"]: {"mark": r["recovered"]} for r in rows}, [r["id"] for r in fields], lambda r: r["mark"])}
+    for name, theirs in others.items():
+        marks = {r["id"]: {"mark": recovered(r)} for r in theirs}
+        out["pairs"][name] = {"fields": pair(finer, marks, [r["id"] for r in fields], lambda r: r["mark"]),
+                              "physics": pair(finer, marks, [r["id"] for r in rows], lambda r: r["mark"])}
+    return out
+
+
+#: Conclusions that the numbers allow or do not allow.  No numbers here: they are in the tables and in the ledger.
+LIMITS = [
+    "Exploratory. The test records had been scored for the registered run, and ranking laws by integrated trajectories was taken over from lists that had been "
+    "developed on those records afterwards. No registered gate is touched.",
+    "The primary comparison concerns the exact structure. The network has learned from the training part which structures occur and how often; "
+    "PySINDy has not. A list with that knowledge and without a network does at least as well.",
+    "Agreement of the refitted law does not rank the methods on trajectories: the common refit uses the energy relation, whose error with noisy q and p is so "
+    "large that even the true structure fails at the highest noise level. With their own constants PySINDy's laws agree more often than those of the network.",
+    "The scores of PySINDy and Operon on trajectories include a ranking by integration in time that the adapter adds. The registered internal methods do not "
+    "use the times. A lead of a tool over them is a lead of the tool with this step.",
+    "The misses of PySINDy on Korteweg-de Vries do not show that the tool cannot find the equation: its own selection rule misses no record, and nearly all misses "
+    "of the chosen setting vanish on a finer interpolation of the same field. On the other fields the interpolation changes little, and validation records do not show it.",
+    "Counts of recovered functions and derivatives depend on notation. The new derivatives do not separate the methods: every answer of the network is the "
+    "true law written with a free frequency. Compare other_notation.",
+    "Nothing follows about PySR or MIOSR, which were not run, about measured data, or about running time.",
+]
+
+
 def setting(cell: Dict[str, Any], which: str, records: int) -> Dict[str, Any]:
     return {k: cell[which][k] for k in ("setting", "kappa")} | {"recovered_on_validation": rate([True] * cell[which]["recovered"] + [False] * (records - cell[which]["recovered"]))}
 
 
-def collect(scored: Path, run: Path, lists: Path, protocol_path: Path, published_path: Path) -> Dict[str, Any]:
+OWN = {"recovered": METRICS["recovered_own_constants"], "law_agrees": own_law}
+OWN_METHODS = ("model_selected", "sparse_regression_ic", "training_structures_ic", "training_terms_ic", "list_trajectory", PRIMARY, "terms_trajectory_prior")
+
+
+def own_constants(rows: Rows, tools: Rows) -> Dict[str, Any]:
+    """The marks with the constants that a method wrote, and the bound that the common refit sets."""
+    table: Dict[str, Any] = {}
+    pairs: Dict[str, Any] = {}
+    for tier in tools:
+        def cells(name: str, marks: Dict[str, Callable[[Row], bool]]) -> Dict[str, Any]:
+            by_part = {p: [r for r in rows[tier][name] if kind(r) == p or p == "physics" and kind(r) in ("fields", "trajectories")] for p in ("physics", "trajectories")}
+            out: Dict[str, Any] = {p: {k: rate([mark(r) for r in rs]) for k, mark in marks.items()} for p, rs in by_part.items()}
+            return {**out, "trajectories_by_noise": by_noise(by_part["trajectories"], lambda at: {k: sum(map(mark, at)) for k, mark in marks.items()} | {"n": len(at)})}
+
+        table[tier] = {**{m: cells(m, OWN) for m in ("pysindy", *OWN_METHODS)}, "true_structure_refitted": cells("true_structure_fit", MARKS)}
+        mine = {r["id"]: r for r in rows[tier]["pysindy"]}
+        pairs[tier] = {"pysindy": {}}
+        for other in ("model_selected", "list_trajectory", PRIMARY, "terms_trajectory_prior"):
+            theirs = {r["id"]: r for r in rows[tier][other] if r["id"] in mine}
+            pairs[tier]["pysindy"][other] = {}
+            for basis, marks in (("both_as_written", OWN), ("other_refitted", MARKS)):
+                pairs[tier]["pysindy"][other][basis] = {
+                    name: {part: pair({i: {"mark": OWN[name](r)} for i, r in mine.items()}, {i: {"mark": marks[name](r)} for i, r in theirs.items()},
+                                      [i for i, r in mine.items() if part == "physics" or kind(r) == part], lambda r: r["mark"])
+                           for part in ("physics", "trajectories")} for name in OWN}
+    return {"own_constants": table, "own_constants_pairs": pairs}
+
+
+def collect(scored: Path, run: Path, lists: Path, protocol_path: Path, published_path: Path, diagnosis: Sequence[Path]) -> Dict[str, Any]:
     protocol = json.loads(protocol_path.read_text(encoding="utf-8"))
     tools = group_rows([row for record in read_rows(scored) for row in record["rows"]])
     rows = group_rows(read_rows(run / "heldout_rows.jsonl"))
@@ -249,6 +385,20 @@ def collect(scored: Path, run: Path, lists: Path, protocol_path: Path, published
                                "not_recovered": rate([agrees_on_twice_the_interval(r) for r in rs if not recovered(r)]) if not all(map(recovered, rs)) else None}
                            for k in ("functions", "derivatives") for rs in [[r for r in all_rows if kind(r) == k and r["id"] in ids]] if rs}
                        for m, all_rows in answers.items()}
+
+    notation = {tier: {m: {k: {"all": rate(marks), "not_recovered": rate([m_ for m_, r in zip(marks, rs) if not up_to_phase(r)]) if not all(map(up_to_phase, rs)) else None}
+                           for k in ("functions", "derivatives") for rs in [[r for r in all_rows if kind(r) == k]] if rs for marks in [[up_to_phase(r) or is_the_law_in_some_notation(r) for r in rs]]}
+                       for m, all_rows in {**{m: methods[m] for m in ("operon", "operon_own_rule")},
+                                           **{m: [r for r in rows[tier][m] if r["id"] in {q["id"] for q in methods["operon"]}] for m in SHOWN}}.items()}
+                for tier, methods in tools.items()}
+    diagnosed: Dict[str, List[Row]] = {}
+    for r in (r for path in diagnosis for r in read_rows(path)):
+        diagnosed.setdefault("validation" if r["group"] == "val" else r["group"], []).append(r)
+    if set(diagnosed) != {"validation", *tools} or len(diagnosed["validation"]) != sum(protocol["settings"]["pysindy"][k]["records"] for k in ("field", "trajectory")):
+        raise ValueError("the diagnosis does not cover the validation records and every tier")
+    for tier, methods in tools.items():
+        if sorted((r["id"], r["recovered"]) for r in diagnosed[tier]) != sorted((r["id"], recovered(r)) for r in methods["pysindy"]):
+            raise ValueError(f"{tier}: the diagnosis disagrees with the scored rows")
 
     def split(fn: Callable[[Sequence[Row]], Any]) -> Dict[str, Any]:
         return {tier: {m: {k: fn(rs) for k in kinds for rs in [[r for r in rows_ if kind(r) == k]] if rs} for m, rows_ in methods.items()} for tier, methods in tools.items()}
@@ -281,9 +431,14 @@ def collect(scored: Path, run: Path, lists: Path, protocol_path: Path, published
         "by_type_and_noise": {tier: {m: {t: by_noise([r for r in rs if r["sample_type"] == t], lambda at: {k: sum(map(mark, at)) for k, mark in MARKS.items()} | {"n": len(at)})
                                          for t in sorted({r["sample_type"] for r in rs if kind(r) in ("fields", "trajectories")})} for m, rs in methods.items()}
                               for tier, methods in tools.items()},
-        "post_hoc": {"status": "written after the test counts of the tools were known; not among the marks of the protocol", "agrees_on_twice_the_interval": wider},
+        "post_hoc": {"status": "written after the test counts of the tools were known; not among the marks of the protocol", "agrees_on_twice_the_interval": wider,
+                     "limits": LIMITS, "other_notation": notation, **own_constants(rows, tools),
+                     "pysindy_misses": {tier: misses(rs) for tier, rs in diagnosed.items()},
+                     "finer_grid": {tier: finer_grid(rs, {m: [r for r in rows[tier][m] if kind(r) in ("fields", "trajectories")] for m in ("model_selected", "sparse_regression_ic")}
+                                                     if tier in rows else {}) for tier, rs in diagnosed.items()}},
         "sha256": {"protocol.json": sha256(protocol_path), "scored rows": sha256(scored), "heldout_rows.jsonl": sha256(run / "heldout_rows.jsonl"),
-                   "lists/lists_rows.jsonl": sha256(lists / "lists_rows.jsonl"), "implicate_v3_physics.json": sha256(published_path)},
+                   "lists/lists_rows.jsonl": sha256(lists / "lists_rows.jsonl"),
+                   "diagnosis rows": [sha256(path) for path in diagnosis], "implicate_v3_physics.json": sha256(published_path)},
     }
 
 
@@ -292,6 +447,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p.add_argument("--scored", type=Path, required=True)
     p.add_argument("--run", type=Path, required=True)
     p.add_argument("--lists", type=Path, required=True)
+    p.add_argument("--diagnosis", type=Path, nargs=2, required=True, help="Validation and test rows of external_diagnosis.py.")
     p.add_argument("--commit", required=True, help="Commit of the repository that scored the tools.")
     p.add_argument("--protocol", type=Path, default=PROTOCOL)
     p.add_argument("--published", type=Path, default=PUBLISHED, help="Published file of the run, to check the counts of the internal methods.")
@@ -304,10 +460,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "commands": [
             "python3 research-ai/cartesian_ai/external_baselines.py score --protocol benchmarks/external_tools/protocol.json --vault-root VAULT "
             "--split RUN/heldout_eval.json --rows RUN/heldout_rows.jsonl --out SCORED",
-            "python3 scripts/external_baselines_heldout.py --scored SCORED --run RUN --lists LISTS --commit COMMIT --out benchmarks/results/external_baselines.json",
+            "python3 research-ai/cartesian_ai/external_diagnosis.py --protocol benchmarks/external_tools/protocol.json --records VALIDATION --out DIAGNOSIS_VALIDATION",
+            "python3 research-ai/cartesian_ai/external_diagnosis.py --protocol benchmarks/external_tools/protocol.json --vault-root VAULT "
+            "--split RUN/heldout_eval.json --rows RUN/heldout_rows.jsonl --scored SCORED --out DIAGNOSIS_TEST",
+            "python3 scripts/external_baselines_heldout.py --scored SCORED --run RUN --lists LISTS --diagnosis DIAGNOSIS_VALIDATION DIAGNOSIS_TEST --commit COMMIT --out benchmarks/results/external_baselines.json",
         ],
         "repository_commit": args.commit,
-        **collect(args.scored, args.run, args.lists, args.protocol, args.published),
+        **collect(args.scored, args.run, args.lists, args.protocol, args.published, args.diagnosis),
     }
     args.out.write_text(dump(result) + "\n", encoding="utf-8")
     print(f"{args.out}: {args.out.stat().st_size} bytes")
