@@ -257,6 +257,12 @@ class SelectionTests(unittest.TestCase):
         none = judge(None)
         self.assertEqual([judge.recovered[i] for i in (right, wrong, none)], [True, False, False])
 
+    def test_judge_tells_frequencies_apart(self):
+        rec = generate_physics_sample(0, random.Random("judge"), TOK, "pendulum", 0.0)
+        judge = eb.Judge(rec, TOK)
+        laws = [eb.Law(None, (Unary("cos", Binary("*", Const(w), Var("q"))),), (-1.0,), 0.0, 2) for w in (0.8, 1.0)]
+        self.assertEqual([judge.recovered[judge(law)] for law in laws], [False, True])
+
 
 def _echo(rec):
     return dict(rec)

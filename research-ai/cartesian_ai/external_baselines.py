@@ -584,7 +584,7 @@ def encode(law: Optional[Law], rec: Dict[str, Any], tok: CartesianMathTokenizer)
 
 
 class Judge:
-    """`recovered` of the answers to one record. Refitting depends on the structure only, and so does the result."""
+    """`recovered` of the answers to one record, computed once per answer that can differ."""
 
     def __init__(self, rec: Dict[str, Any], tok: CartesianMathTokenizer) -> None:
         self.rec, self.tok, self.kind = rec, tok, record_kind(rec)
@@ -600,8 +600,9 @@ class Judge:
         """Index of the structure in `structures`."""
         ids = encode(law, self.rec, self.tok)
         skeleton = self._skeleton(ids) if ids else ""
-        # The refit of a function starts from the constants of the tool, so equal structures may end differently there.
-        key = skeleton if self.kind in ("field", "trajectory") or skeleton != self.gold else f"{skeleton} {ids}"
+        # The refit of a field depends on the structure only. That of a potential keeps the frequency in cos(w q), and that of a
+        # function starts from the constants of the tool, so equal structures may end differently there.
+        key = skeleton if self.kind == "field" or skeleton != self.gold else f"{skeleton} {ids}"
         if key not in self.structures:
             self.structures[key] = len(self.recovered)
             self.recovered.append(skeleton == self.gold and bool(score_prediction(self.rec, ids, self.tok, self.field)["recovered"]))
