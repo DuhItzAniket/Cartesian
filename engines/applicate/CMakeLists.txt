@@ -2,6 +2,7 @@ set(APPLICATE_WARNINGS -Wall -Wextra -Wpedantic)
 
 add_library(cartesian_applicate STATIC
     src/applicate_capi.cpp
+    src/simulation_capi.cpp
 )
 target_include_directories(cartesian_applicate PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
@@ -20,7 +21,8 @@ if(CARTESIAN_BUILD_TESTS)
             applicate_pde:test_pde
             applicate_mesh:test_mesh
             applicate_simulation:test_simulation
-            applicate_field_system:test_field_system)
+            applicate_field_system:test_field_system
+            applicate_simulation_capi:test_simulation_capi)
         string(REPLACE ":" ";" pair ${suite})
         list(GET pair 0 test_name)
         list(GET pair 1 target)
@@ -29,6 +31,8 @@ if(CARTESIAN_BUILD_TESTS)
         target_compile_options(${target} PRIVATE -O3 ${APPLICATE_WARNINGS})
         add_test(NAME ${test_name} COMMAND ${target})
     endforeach()
+    find_package(Threads REQUIRED)
+    target_link_libraries(test_simulation_capi PRIVATE Threads::Threads)
 endif()
 
 function(applicate_benchmark target source)
