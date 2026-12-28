@@ -168,7 +168,8 @@
   }
   .frame {
     position: absolute;
-    inset: 0;
+    /* Room for the frame of the keyboard focus, which would otherwise cover marked cells. */
+    inset: 3px;
     overflow: hidden;
     touch-action: none;
     cursor: grab;
@@ -179,7 +180,7 @@
     cursor: grabbing;
   }
   .frame:focus-visible {
-    outline-offset: -3px;
+    outline-offset: 0;
   }
   canvas {
     display: block;

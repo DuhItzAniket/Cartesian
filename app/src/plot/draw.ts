@@ -45,8 +45,8 @@ export class Painter {
     const toX = (x: number) => ((x - view.xMin) / (view.xMax - view.xMin)) * width;
     const toY = (y: number) => ((view.yMax - y) / (view.yMax - view.yMin)) * height;
 
-    // Parts of the view without a result yet look different from parts without a curve.
-    g.fillStyle = result ? colours.pending : colours.paper;
+    // Whatever has no result, be it a part or all of the view, looks different from a view without a curve.
+    g.fillStyle = colours.pending;
     g.fillRect(0, 0, width, height);
     if (result) {
       const { xMin, xMax, yMin, yMax } = result.settings.view;

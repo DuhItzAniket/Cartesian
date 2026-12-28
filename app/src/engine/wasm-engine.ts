@@ -18,15 +18,17 @@ export type WorkerLike = Pick<Worker, "postMessage" | "terminate" | "onmessage" 
  */
 export class WasmEngine implements Engine {
   readonly place = "WebAssembly on this device";
-  readonly #module: Promise<WebAssembly.Module>;
+  readonly #load: () => Promise<WebAssembly.Module>;
   readonly #createWorker: () => WorkerLike;
+  #module: Promise<WebAssembly.Module> | null = null;
   #worker: WorkerLike | null = null;
   #running: Job | null = null;
   #waiting: Job[] = [];
   #nextId = 1;
 
-  constructor(module: Promise<WebAssembly.Module>, createWorker: () => WorkerLike) {
-    this.#module = module;
+  /** `load` is called for the first request, and again for the next one if it failed. */
+  constructor(load: () => Promise<WebAssembly.Module>, createWorker: () => WorkerLike) {
+    this.#load = load;
     this.#createWorker = createWorker;
   }
 
@@ -59,13 +61,21 @@ export class WasmEngine implements Engine {
     const job = this.#waiting.shift()!;
     this.#running = job;
     try {
-      const worker = this.#worker ?? this.#startWorker(await this.#module);
+      const worker = this.#worker ?? this.#startWorker(await this.#loaded());
       // The job may have been aborted while the module was compiled.
       if (this.#running !== job) return;
       worker.postMessage({ id: job.id, request: job.packed } satisfies ToWorker, [job.packed.buffer]);
     } catch (error) {
       this.#finish(job.id, new PlotError("internal", `The engine could not be loaded: ${String(error)}`));
     }
+  }
+
+  #loaded(): Promise<WebAssembly.Module> {
+    this.#module ??= this.#load().catch((error: unknown) => {
+      this.#module = null;
+      throw error;
+    });
+    return this.#module;
   }
 
   #startWorker(module: WebAssembly.Module): WorkerLike {

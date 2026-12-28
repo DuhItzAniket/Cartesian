@@ -1,9 +1,9 @@
 <script lang="ts">
   import { createEngine } from "#engine";
   import storedText from "../testdata/plots.txt?raw";
-  import { PlotError, type PlotResult } from "./engine/types.ts";
+  import { PlotError, type PlotRequest, type PlotResult } from "./engine/types.ts";
   import { LatestPlot } from "./plot/latest.ts";
-  import { firstCamera, viewOf, type Camera, type Size } from "./plot/view.ts";
+  import { firstCamera, rangeText, sameView, viewOf, type Camera, type Size } from "./plot/view.ts";
   import PlotView from "./PlotView.svelte";
   import { compareStoredPlots, medianTime, readStoredPlots } from "./stored-plots.ts";
 
@@ -21,28 +21,46 @@
   let theme = $state("system");
   let camera = $state<Camera | null>(null);
   let size = $state<Size>({ width: 1, height: 1 });
-  let result = $state.raw<PlotResult | null>(null);
-  let problem = $state<PlotError | null>(null);
+  /** The last answer of the engine. The input may have changed since. */
+  let answer = $state.raw<{ request: PlotRequest; result: PlotResult | null; problem: PlotError | null } | null>(null);
+  /** The engine has been working for so long that the page must say so. */
+  let late = $state(false);
   let check = $state<string[]>([]);
   let checking = $state(false);
   let licences = $state("");
 
   const engine = createEngine();
   const plots = new LatestPlot(engine, (outcome) => {
+    const { request } = outcome;
     if ("result" in outcome) {
-      result = outcome.result;
-      problem = null;
+      answer = { request, result: outcome.result, problem: null };
     } else {
-      // The old curve must not stand beside an equation that it does not belong to.
-      result = null;
       const { error } = outcome;
-      problem = error instanceof PlotError ? error : new PlotError("internal", String(error));
+      const problem = error instanceof PlotError ? error : new PlotError("internal", String(error));
+      answer = { request, result: null, problem };
     }
   });
 
+  const wanted = $derived<PlotRequest | null>(camera && { equation, view: viewOf(camera, size), depth });
   $effect(() => {
-    if (camera) plots.request({ equation, view: viewOf(camera, size), depth });
+    if (wanted) plots.request(wanted);
   });
+
+  const samePlot = $derived(answer?.request.equation === equation && answer.request.depth === depth);
+  const upToDate = $derived(samePlot && wanted !== null && sameView(answer!.request.view, wanted.view));
+  // Most plots take a few milliseconds. Without the delay the page would flicker at every key.
+  $effect(() => {
+    void answer;
+    late = false;
+    if (upToDate) return;
+    const timer = setTimeout(() => (late = true), 100);
+    return () => clearTimeout(timer);
+  });
+
+  // Nothing of an old plot, neither curve nor words, may stand beside another equation or depth.
+  const shown = $derived(samePlot || !late ? answer : null);
+  const result = $derived(shown?.result ?? null);
+  const problem = $derived(shown?.problem ?? null);
 
   // Before the plot is drawn again, because it reads the colours of the document.
   $effect.pre(() => {
@@ -53,15 +71,9 @@
   const isExample = $derived(examples.some(([, text]) => text === equation));
   const share = $derived(result ? percent(result.markedShare) : "");
   const description = $derived.by(() => {
-    if (!result) return "Plot without a curve";
-    const { xMin, xMax, yMin, yMax } = result.settings.view;
-    const range = `x from ${round(xMin)} to ${round(xMax)}, y from ${round(yMin)} to ${round(yMax)}`;
-    return `Plot of ${result.settings.equation}, ${range}, ${share} of the view marked`;
+    if (!result) return problem ? "Plot without a curve" : "Plot without a curve yet";
+    return `Plot of ${result.settings.equation}, ${rangeText(result.settings.view)}, ${share} of the view marked`;
   });
-
-  function round(value: number): string {
-    return String(Number(value.toPrecision(4)));
-  }
 
   function percent(value: number): string {
     if (value === 0) return "0 %";
@@ -150,9 +162,13 @@
 
   <PlotView bind:camera bind:size {result} {theme} {description} />
 
-  <section class="result" aria-label="Result">
-    <p class="evidence">
-      {#if result?.markedCells === 0}
+  <section class="result" aria-label="Result" aria-busy={late}>
+    <p class="evidence" role="status">
+      {#if result && late}
+        <strong>Plotting the new view.</strong> The picture and the numbers still belong to the view before it.
+      {:else if late}
+        <strong>Plotting.</strong> The engine has not finished this equation.
+      {:else if result?.markedCells === 0}
         <strong>Empty.</strong> No cell is marked: the view contains no point of the curve.
       {:else if result}
         <strong>{result.evidence}.</strong> Every point of the curve in this view lies in a marked cell. A marked cell

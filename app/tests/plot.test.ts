@@ -5,7 +5,7 @@ import { WasmModule } from "../src/engine/wasm-module.ts";
 import { LatestPlot } from "../src/plot/latest.ts";
 import { packColour } from "../src/plot/draw.ts";
 import { rasterise } from "../src/plot/raster.ts";
-import { firstCamera, gridLines, gridStep, label, pan, viewOf, zoom } from "../src/plot/view.ts";
+import { firstCamera, gridLines, gridStep, label, pan, rangeText, viewOf, zoom } from "../src/plot/view.ts";
 import { readStoredPlots } from "../src/stored-plots.ts";
 import { ask, plotDirectly, storedText, wasmModule } from "./helpers.ts";
 
@@ -42,6 +42,13 @@ test("grid lines are round numbers with exact labels", () => {
   assert.deepEqual(gridLines(-1.2, 1.1, 0.5), [-1, -0.5, 0, 0.5, 1]);
   assert.deepEqual([label(-0.5, 0.5), label(1.2000000000000002, 0.2), label(0, 1), label(30, 10)], ["\u22120.5", "1.2", "0", "30"]);
   assert.equal(label(2_000_000, 1_000_000), "2e6");
+});
+
+test("the description of a view keeps both ends apart", () => {
+  assert.equal(rangeText({ xMin: -5.504, xMax: 5.504, yMin: -4.8, yMax: 4.8 }), "x from -5.5 to 5.5, y from -4.8 to 4.8");
+  const deep = { xMin: -1.9140000005, xMax: -1.9139999995, yMin: 0, yMax: 1e-9 };
+  assert.equal(rangeText(deep), "x from -1.9140000005 to -1.9139999995, y from 0 to 1e-9");
+  assert.equal(rangeText({ xMin: -5e8, xMax: 5e8, yMin: -0.0001, yMax: 1e9 }), "x from -500000000 to 500000000, y from 0 to 1000000000");
 });
 
 /** Marked cells against coloured pixels: no point of a marked cell may stay uncoloured. */
@@ -136,4 +143,22 @@ test("a new equation or depth aborts the running plot, whose answer is never sho
   jobs.forEach((j) => j.answer());
   await settled();
   assert.deepEqual([shown, jobs.length], [["x = 2"], 3]);
+});
+
+test("a slow plot of a former view is aborted, a fast one is not", async () => {
+  const { engine, jobs } = manualEngine();
+  let time = 0;
+  const shown: number[] = [];
+  const latest = new LatestPlot(engine, (o) => shown.push(o.request.view.xMin), () => time);
+  const at = (xMin: number) => ask("x = y", { view: { xMin, xMax: 9, yMin: 0, yMax: 1 } });
+  latest.request(at(1));
+  time = 900;
+  latest.request(at(2));
+  assert.deepEqual([jobs.length, jobs[0].signal.aborted], [1, false]);
+  time = 1100;
+  latest.request(at(3));
+  assert.deepEqual([jobs.length, jobs[0].signal.aborted], [2, true]);
+  jobs.forEach((j) => j.answer());
+  await settled();
+  assert.deepEqual([shown, jobs.length], [[3], 2]);
 });

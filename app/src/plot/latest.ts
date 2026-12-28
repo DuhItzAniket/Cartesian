@@ -1,28 +1,35 @@
 import type { Engine, PlotRequest, PlotResult } from "../engine/types.ts";
 
-export type Outcome = { result: PlotResult } | { error: unknown };
+export type Outcome = { request: PlotRequest } & ({ result: PlotResult } | { error: unknown });
+
+/** After this many milliseconds the picture of a former view is no longer worth waiting for. */
+const PATIENCE = 1000;
 
 /**
  * Keeps the engine at the newest request.
  *
  * A request for another equation or depth makes the running one worthless, so it is aborted. A
  * request for another part of the same plot waits until the running one is done, because its
- * picture is still useful while the user moves; of the waiting ones only the newest is kept.
+ * picture is still useful while the user moves; of the waiting ones only the newest is kept. A
+ * slow plot is the exception: it is aborted as well, so that the user need not wait for two.
  */
 export class LatestPlot {
   readonly #engine: Engine;
   readonly #show: (outcome: Outcome) => void;
-  #running: { request: PlotRequest; controller: AbortController } | null = null;
+  readonly #now: () => number;
+  #running: { request: PlotRequest; controller: AbortController; since: number } | null = null;
   #waiting: PlotRequest | null = null;
 
-  constructor(engine: Engine, show: (outcome: Outcome) => void) {
+  constructor(engine: Engine, show: (outcome: Outcome) => void, now = () => performance.now()) {
     this.#engine = engine;
     this.#show = show;
+    this.#now = now;
   }
 
   request(request: PlotRequest): void {
     const running = this.#running;
-    if (running?.request.equation === request.equation && running.request.depth === request.depth) {
+    const samePlot = running?.request.equation === request.equation && running.request.depth === request.depth;
+    if (samePlot && this.#now() - running.since < PATIENCE) {
       this.#waiting = request;
       return;
     }
@@ -37,11 +44,11 @@ export class LatestPlot {
   }
 
   async #run(request: PlotRequest): Promise<void> {
-    const job = { request, controller: new AbortController() };
+    const job = { request, controller: new AbortController(), since: this.#now() };
     this.#running = job;
     const outcome: Outcome = await this.#engine
       .plot(request, job.controller.signal)
-      .then((result) => ({ result }), (error: unknown) => ({ error }));
+      .then((result) => ({ request, result }), (error: unknown) => ({ request, error }));
     if (this.#running !== job) return;
     this.#running = null;
     const next = this.#waiting;

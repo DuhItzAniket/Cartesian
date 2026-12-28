@@ -32,6 +32,20 @@ export function viewOf(camera: Camera, size: Size): View {
   };
 }
 
+export function sameView(a: View, b: View): boolean {
+  return a.xMin === b.xMin && a.xMax === b.xMax && a.yMin === b.yMin && a.yMax === b.yMax;
+}
+
+/** The view in words, with as many digits as its width needs. */
+export function rangeText({ xMin, xMax, yMin, yMax }: View): string {
+  const range = (lo: number, hi: number) => {
+    const decimals = Math.min(20, Math.max(0, 2 - Math.floor(Math.log10(hi - lo))));
+    const [from, to] = [lo, hi].map((v) => String(Number(v.toFixed(decimals)) + 0));
+    return `from ${from} to ${to}`;
+  };
+  return `x ${range(xMin, xMax)}, y ${range(yMin, yMax)}`;
+}
+
 /** Moves the picture by a distance in pixels. */
 export function pan(camera: Camera, dx: number, dy: number): Camera {
   return { ...camera, x: camera.x - dx * camera.unitsPerPixel, y: camera.y + dy * camera.unitsPerPixel };

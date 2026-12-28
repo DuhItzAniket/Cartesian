@@ -38,7 +38,8 @@ export class NativeEngine implements Engine {
   #unlessAborted(answer: Promise<unknown>, id: number, signal: AbortSignal): Promise<unknown> {
     return new Promise((resolve, reject) => {
       const abort = () => {
-        // Skips the job if it still waits. A running one ends unheard; the limits bound its time.
+        // Skips the job if it still waits. A running one goes on unheard, and the next one waits
+        // for its end: the plotter has no means to stop.
         this.#invoke("cancel", { id }).catch(() => {});
         reject(signal.reason);
       };

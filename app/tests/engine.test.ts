@@ -53,7 +53,7 @@ class FakeWorker implements WorkerLike {
 
 function wasmEngine(hold = false) {
   FakeWorker.all = [];
-  return new WasmEngine(Promise.resolve(wasmModule), () => new FakeWorker(hold));
+  return new WasmEngine(async () => wasmModule, () => new FakeWorker(hold));
 }
 
 /** Answers like src-tauri/src/lib.rs, with the WebAssembly module in place of the native code. */
@@ -152,6 +152,26 @@ test("WebAssembly: aborting a running request ends its worker, aborting a waitin
   assert.deepEqual(FakeWorker.all.map((w) => w.received), [[1], [3]]);
   FakeWorker.all[1].release();
   assert.deepEqual(await Promise.all(outcomes), ["AbortError", "AbortError", "x = 3"]);
+});
+
+test("WebAssembly: a module that could not be loaded is loaded again for the next request", async () => {
+  let attempts = 0;
+  const load = async () => {
+    if (++attempts === 1) throw new Error("HTTP 503");
+    return wasmModule;
+  };
+  const engine = new WasmEngine(load, () => new FakeWorker(false));
+  await assert.rejects(engine.plot(ask("x = y")), /could not be loaded: Error: HTTP 503/);
+  assert.ok((await engine.plot(ask("x = y"))).markedCells > 0);
+  await engine.plot(ask("x = 1"));
+  assert.equal(attempts, 2);
+});
+
+test("the limit on the length counts characters, in the page as in the engine", async () => {
+  const engine = wasmEngine();
+  await assert.rejects(engine.plot(ask("\u{1d465}".repeat(1001))), kind("too-long"));
+  await assert.rejects(engine.plot(ask("\u{1d465}".repeat(1000))), kind("syntax"));
+  await assert.rejects(engine.plot(ask("\u00e9".repeat(600))), kind("syntax"));
 });
 
 test("native: the application hears of an aborted request, and bounds travel as text", async () => {

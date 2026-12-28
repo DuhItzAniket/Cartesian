@@ -94,6 +94,7 @@ button:disabled {
 }
 
 :focus-visible {
-  outline: 3px solid var(--curve);
+  /* Not the colour of the curve, which means marked cells. */
+  outline: 3px solid var(--ink);
   outline-offset: 1px;
 }

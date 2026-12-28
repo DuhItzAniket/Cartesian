@@ -60,6 +60,8 @@ const curvePixels = (page) =>
     return count;
   });
 
+const slow = `0*(${Array.from({ length: 99 }, (_, i) => `(x+${i})^y`).join("+")}) = 0`;
+
 const steps = {
   async "computer: plot, equation, wheel, drag, keyboard, depth"() {
     const { page, context, faults } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: "light" });
@@ -73,7 +75,7 @@ const steps = {
 
     const field = page.getByLabel("Equation in x and y");
     await field.fill("y = x*");
-    await page.getByRole("alert").filter({ hasText: "Character 7:" }).waitFor();
+    await page.getByRole("alert").filter({ hasText: "Character 7: The equation is not complete." }).waitFor();
     assert.equal(await curvePixels(page), 0, "the old curve must disappear");
     await field.fill("x^2 + y^2 = -1");
     await page.getByText("Empty.").waitFor();
@@ -112,6 +114,81 @@ const steps = {
     await context.close();
   },
 
+  async "a slow plot: nothing of the old one stays, and the next equation does not wait"() {
+    const { page, context, faults } = await open({ viewport: { width: 1280, height: 800 } });
+    const field = page.getByLabel("Equation in x and y");
+    const panel = page.getByRole("region", { name: "Result" });
+    await page.getByLabel(/^Depth/).fill("10");
+    await result(page);
+    await field.fill(slow);
+    await panel.getByText("Plotting.").waitFor({ timeout: 2000 });
+    assert.equal(await panel.getAttribute("aria-busy"), "true");
+    assert.equal(await panel.getByText("Enclosed.").count(), 0);
+    assert.equal(await page.getByTestId("share").innerText(), "none");
+    assert.equal(await page.getByTestId("time").innerText(), "none");
+    assert.equal(await page.getByRole("application").getAttribute("aria-label"), "Plot without a curve yet");
+    assert.equal(await curvePixels(page), 0);
+    if (pictures) await page.screenshot({ path: join(pictures, "web-plotting.png") });
+    const start = Date.now();
+    await field.fill("y = x");
+    assert.match(await result(page), /^Plot of y = x,/);
+    assert.ok(Date.now() - start < 5000, "the slow plot must not hold up the next one");
+    await panel.getByText("Enclosed.").waitFor();
+    assert.equal(await panel.getAttribute("aria-busy"), "false");
+
+    // The same slow equation in another view: the old picture stays, but does not count as new.
+    await page.getByLabel(/^Depth/).fill("6");
+    await field.fill(slow);
+    await result(page);
+    await page.getByLabel(/^Depth/).fill("10");
+    await panel.getByText("Plotting.").waitFor({ timeout: 2000 });
+    await page.getByLabel(/^Depth/).fill("8");
+    await panel.getByText("Enclosed.").waitFor({ timeout: 60_000 });
+    await page.getByRole("button", { name: "Zoom out" }).click();
+    await panel.getByText("Plotting the new view.").waitFor({ timeout: 2000 });
+    assert.ok((await curvePixels(page)) > 1000);
+    await panel.getByText("Enclosed.").waitFor({ timeout: 60_000 });
+    assert.deepEqual(faults, []);
+    await context.close();
+  },
+
+  async "the frame of the keyboard focus lies outside the plot"() {
+    const { page, context, faults } = await open({ viewport: { width: 1280, height: 800 } });
+    await page.getByLabel("Equation in x and y").focus();
+    for (let i = 0; i < 3; i++) await page.keyboard.press("Tab");
+    const frame = await page.evaluate(() => {
+      const { outlineWidth, outlineOffset, outlineStyle, outlineColor } = getComputedStyle(document.activeElement);
+      const box = document.activeElement.getBoundingClientRect();
+      const around = document.activeElement.parentElement.getBoundingClientRect();
+      const room = [box.left - around.left, box.top - around.top, around.right - box.right, around.bottom - box.bottom];
+      const probe = document.body.appendChild(document.createElement("i"));
+      probe.style.setProperty("color", "var(--curve)");
+      const curve = getComputedStyle(probe).color;
+      probe.remove();
+      return { role: document.activeElement.role, outlineWidth, outlineOffset, outlineStyle, outlineColor, curve, room };
+    });
+    assert.equal(frame.role, "application");
+    assert.deepEqual([frame.outlineStyle, frame.outlineOffset], ["solid", "0px"]);
+    assert.ok(Math.min(...frame.room) >= Number.parseFloat(frame.outlineWidth), "the frame needs room of its own");
+    assert.notEqual(frame.outlineColor, frame.curve);
+    if (pictures) await page.screenshot({ path: join(pictures, "web-focus.png") });
+    assert.deepEqual(faults, []);
+    await context.close();
+  },
+
+  async "an engine that could not be loaded is loaded again"() {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    let requests = 0;
+    await page.route("**/*.wasm", (route) => (++requests === 1 ? route.fulfill({ status: 503 }) : route.continue()));
+    await page.goto(address);
+    await page.getByRole("alert").filter({ hasText: "The engine could not be loaded" }).waitFor();
+    await page.getByLabel("Equation in x and y").fill("y = x");
+    assert.match(await result(page), /^Plot of y = x,/);
+    assert.equal(requests, 2);
+    await context.close();
+  },
+
   async "dark colours, by the system and by choice"() {
     const { page, context, faults } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: "dark" });
     const paper = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--paper"));
@@ -132,7 +209,7 @@ const steps = {
     assert.equal(await overflow(), 0);
     const plot = page.getByRole("application");
     const box = await plot.boundingBox();
-    assert.ok(box.height > 300 && box.width >= 388, `plot of ${box.width} x ${box.height}`);
+    assert.ok(box.height > 300 && box.width >= 382, `plot of ${box.width} x ${box.height}`);
     for (const control of await page.locator("button:visible, select:visible, input:visible, summary:visible").all()) {
       const { width, height } = await control.boundingBox();
       assert.ok(width >= 40 && height >= 40, `${await control.evaluate((e) => e.outerHTML)}: ${width} x ${height}`);
