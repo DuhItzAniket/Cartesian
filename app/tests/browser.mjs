@@ -858,8 +858,12 @@ const single = {
         // Which value the slider had when, and to which one the curve in full colour belongs.
         const history = [];
         const ages = (window.ages = []);
+        window.longest = 0;
+        let before = performance.now();
         const look = () => {
           const now = performance.now();
+          window.longest = Math.max(window.longest, now - before);
+          before = now;
           const value = document.querySelector("input[type=range]").valueAsNumber;
           if (history.at(-1)?.value !== value) {
             if (history.length > 0) history.at(-1).until = now;
@@ -879,10 +883,13 @@ const single = {
         await page.mouse.move(from + 48 + i, y);
         await page.waitForTimeout(110);
       }
-      const ages = await page.evaluate(() => (cancelAnimationFrame(window.looking), window.ages));
+      const { ages, longest } = await page.evaluate(() => (cancelAnimationFrame(window.looking), { ages: window.ages, longest: window.longest }));
       await page.mouse.up();
-      // 100 ms, and the time of a few pictures.
-      assert.ok(Math.max(0, ...ages) < 220, `a curve in full colour was ${Math.max(...ages)} ms old`);
+      // After 100 ms the page wants the curve dotted, a picture in parts is finished after 60 ms, and both wait for a
+      // refresh of the screen. How long one takes depends on what else runs on the machine.
+      const [oldest, limit] = [Math.max(0, ...ages), 160 + 3 * Math.max(20, longest)].map(Math.round);
+      console.log(`    a curve in full colour was at most ${oldest} ms old; the longest refresh took ${Math.round(longest)} ms`);
+      assert.ok(oldest < limit, `a curve in full colour was ${oldest} ms old, more than ${limit}`);
     });
     await settled(page);
     assert.ok((await pixelsOf(page, "curve1")) > 300);
