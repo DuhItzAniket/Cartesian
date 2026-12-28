@@ -25,12 +25,17 @@ physics records differs from the published file of the run.
   pairs.TIER.METHOD.OTHER.MARK.PART   paired by record: both, only_method, only_other, neither, exact two-sided McNemar p value of
                              the discordant pairs, not adjusted for their number.  pairs_of_the_protocol names those fixed in advance
   by_type_and_noise.TIER.METHOD.TYPE.LEVEL    recovered, law_agrees and n
+  post_hoc.agrees_on_twice_the_interval.TIER.METHOD.KIND.{all,not_recovered}    written after the test counts were known.  Functions and
+                             derivatives are given on (-4, 4).  Counts the answers whose refitted form, as stored with 4 digits, has
+                             R^2 >= 0.999 on (-8, 8), whatever its notation.  The truth in another notation passes; an approximation
+                             that is good on the given interval only does not, a very good one may pass, so passing is no proof of identity
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import math
 import statistics
 import sys
 from pathlib import Path
@@ -42,6 +47,7 @@ from implicate_v3_heldout import KNOWN, LISTS, NEW_FAMILY, NEW_STRUCTURE, PRIMAR
 from released_models_heldout import R2, dump, number, pair, rate, read_rows, recovered, same_law, sha256  # noqa: E402
 
 from cartesian_ai.external_baselines import recovered_up_to_phase  # noqa: E402
+from cartesian_ai.external_laws import Node, Untranslatable, infix_node  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 PROTOCOL = ROOT / "benchmarks" / "external_tools" / "protocol.json"
@@ -127,6 +133,40 @@ def constant_errors(rows: Sequence[Row]) -> Dict[str, Any]:
     return out
 
 
+OPERATORS: Dict[str, Callable[..., float]] = {
+    "add": lambda *a: sum(a), "sub": lambda a, b: a - b, "mul": lambda *a: math.prod(a), "div": lambda a, b: a / b, "sin": math.sin, "cos": math.cos,
+    "exp": math.exp, "log": math.log, "sqrt": math.sqrt, "abs": abs,
+}
+
+
+def value(node: Node, x: float) -> float:
+    """NaN outside the domain of the function."""
+    if node.op in ("constant", "variable"):
+        return x if node.op == "variable" else node.value
+    args = [value(a, x) for a in node.args]
+    if len(args) == 1 and node.op == "sub":
+        return -args[0]
+    try:
+        return OPERATORS[node.op](*args)
+    except (ValueError, OverflowError, ZeroDivisionError):
+        return math.nan
+
+
+def agrees_on_twice_the_interval(r: Row) -> bool:
+    text = r.get("refined") or r.get("raw")  # an answer longer than any target is not refitted
+    if not r["valid"] or text is None:
+        return False
+    try:
+        truth, answer = infix_node(r["truth"]), infix_node(text)
+    except Untranslatable:
+        return False
+    points = [(value(truth, x), value(answer, x)) for x in (0.08 * i - 7.96 for i in range(200))]  # x = 0 is left out
+    points = [(t, a) for t, a in points if math.isfinite(t)]
+    mean = sum(t for t, _ in points) / len(points)
+    spread = sum((t - mean) ** 2 for t, _ in points)
+    return sum((t - a) ** 2 for t, a in points) <= (1 - R2) * spread  # false for NaN
+
+
 def paired(rows: Rows, tier: str, a: str, b: str, kinds: Sequence[str], marks: Dict[str, Callable[[Row], bool]]) -> Dict[str, Any]:
     left, right = ({r["id"]: r for r in rows[tier][m] if kind(r) in kinds} for m in (a, b))
     if kinds[0] not in ("functions", "derivatives") and set(left) != set(right) or not set(left) <= set(right):
@@ -179,7 +219,7 @@ def check_published(rows: Rows, published: Dict[str, Any]) -> int:
 
 
 def setting(cell: Dict[str, Any], which: str, records: int) -> Dict[str, Any]:
-    return {k: cell[which][k] for k in ("setting", "kappa")} | {"validation": rate([True] * cell[which]["recovered"] + [False] * (records - cell[which]["recovered"]))}
+    return {k: cell[which][k] for k in ("setting", "kappa")} | {"recovered_on_validation": rate([True] * cell[which]["recovered"] + [False] * (records - cell[which]["recovered"]))}
 
 
 def collect(scored: Path, run: Path, lists: Path, protocol_path: Path, published_path: Path) -> Dict[str, Any]:
@@ -201,6 +241,14 @@ def collect(scored: Path, run: Path, lists: Path, protocol_path: Path, published
         results[tier] = {m: parts(rs, metrics) for m, rs in mine.items()}
         rows[tier].update(methods)
     kinds = tuple(PLURAL.values())
+    wider: Dict[str, Any] = {}
+    for tier, methods in tools.items():
+        ids = {r["id"] for r in methods["operon"]}
+        answers = {**{m: methods[m] for m in ("operon", "operon_own_rule")}, **{m: rows[tier][m] for m in SHOWN}}
+        wider[tier] = {m: {k: {"all": rate([agrees_on_twice_the_interval(r) for r in rs]),
+                               "not_recovered": rate([agrees_on_twice_the_interval(r) for r in rs if not recovered(r)]) if not all(map(recovered, rs)) else None}
+                           for k in ("functions", "derivatives") for rs in [[r for r in all_rows if kind(r) == k and r["id"] in ids]] if rs}
+                       for m, all_rows in answers.items()}
 
     def split(fn: Callable[[Sequence[Row]], Any]) -> Dict[str, Any]:
         return {tier: {m: {k: fn(rs) for k in kinds for rs in [[r for r in rows_ if kind(r) == k]] if rs} for m, rows_ in methods.items()} for tier, methods in tools.items()}
@@ -233,6 +281,7 @@ def collect(scored: Path, run: Path, lists: Path, protocol_path: Path, published
         "by_type_and_noise": {tier: {m: {t: by_noise([r for r in rs if r["sample_type"] == t], lambda at: {k: sum(map(mark, at)) for k, mark in MARKS.items()} | {"n": len(at)})
                                          for t in sorted({r["sample_type"] for r in rs if kind(r) in ("fields", "trajectories")})} for m, rs in methods.items()}
                               for tier, methods in tools.items()},
+        "post_hoc": {"status": "written after the test counts of the tools were known; not among the marks of the protocol", "agrees_on_twice_the_interval": wider},
         "sha256": {"protocol.json": sha256(protocol_path), "scored rows": sha256(scored), "heldout_rows.jsonl": sha256(run / "heldout_rows.jsonl"),
                    "lists/lists_rows.jsonl": sha256(lists / "lists_rows.jsonl"), "implicate_v3_physics.json": sha256(published_path)},
     }

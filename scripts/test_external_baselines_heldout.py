@@ -11,7 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import external_baselines_heldout as ext  # noqa: E402
 from external_baselines_heldout import KNOWN, NEW_FAMILY, NEW_STRUCTURE  # noqa: E402
-from implicate_v3_heldout import LISTS, group_rows, is_trajectory  # noqa: E402
+from implicate_v3_heldout import LISTS  # noqa: E402
 from released_models_heldout import mcnemar, rate, sha256  # noqa: E402
 
 PUBLISHED = ext.ROOT / "benchmarks" / "results" / "external_baselines.json"
@@ -23,7 +23,7 @@ INTERNAL = ("model", "model_selected", "model_recombined", "true_structure_fit",
 def row(tier, method, st, i, right=True, valid=True, law=True):
     physics = st.startswith("phys_")
     return {"group": tier, "method": method, "id": f"{tier}_{st}_{i}", "sample_type": st, "noise_level": (0.0, 0.01)[i % 2] if physics else None,
-            "truth": "sin((2.0 * x))", "predicted": "sin((2.0 * x))" if right else "cos(((2.0 * x) + -1.571))", "valid": valid, "exact_canonical": False,
+            "truth": "sin((2.0 * x))", "predicted": "sin((2.0 * x))" if right else "cos(((2.0 * x) + -1.571))", "refined": "cos(((2.0 * x) + -1.571))", "valid": valid, "exact_canonical": False,
             "skeleton_match": right and valid, "recovered": None if st == CURVE else right and valid, "r2_refined": 1.0 if law and valid else "-inf",
             "r2_raw": 0.9995 if i == 0 and valid else 0.5, "coefficient_error_raw": 0.01, "coefficient_error_refined": 0.001}
 
@@ -105,6 +105,22 @@ class CollectTests(unittest.TestCase):
         symbolic = p["operon_on_functions_and_derivatives"]["model_selected"]
         self.assertEqual((symbolic["recovered"]["derivatives"]["only_other"], symbolic["recovered_up_to_phase"]["derivatives"]["both"]), (1, 2))
 
+    def test_agreement_on_twice_the_interval(self):
+        def agrees(truth, refined, valid=True):
+            return ext.agrees_on_twice_the_interval({"truth": truth, "refined": refined, "valid": valid})
+
+        self.assertTrue(agrees("(1.18 / ((x)^2 + 3))", "(1.18 * abs((1 / ((-1 * (x)^2) + -3))))"))
+        self.assertTrue(agrees("(sqrt(x) + ln(x))", "(ln(x) + sqrt(x))"))
+        self.assertFalse(agrees("sin(x)", "(x - (0.1667 * (x ^ 3)))"))
+        self.assertFalse(agrees("x", "sqrt((x)^2)"))
+        self.assertFalse(agrees("x", "ln(x)"))  # outside its domain for x < 0
+        self.assertFalse(agrees("x", "x", valid=False))
+        self.assertTrue(ext.agrees_on_twice_the_interval({"truth": "x", "raw": "x", "valid": True}))
+        d = self.collect()["post_hoc"]
+        self.assertIn("after the test counts", d["status"])
+        cell = d["agrees_on_twice_the_interval"][KNOWN]["operon"]
+        self.assertEqual((cell["derivatives"]["all"]["count"], cell["derivatives"]["not_recovered"]["count"], cell["functions"]["not_recovered"]), (2, 1, None))
+
     def test_disagreements_stop_the_program(self):
         def missing(files):
             files["scored.jsonl"].pop()
@@ -132,18 +148,18 @@ class PublishedTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.data = json.loads(PUBLISHED.read_text(encoding="utf-8"))
-        cls.run = json.loads(ext.PUBLISHED.read_text(encoding="utf-8"))
+        cls.v3 = json.loads(ext.PUBLISHED.read_text(encoding="utf-8"))
         cls.claims = {c["id"]: c for c in json.loads((ext.ROOT / "benchmarks" / "claims.json").read_text(encoding="utf-8"))["claims"] if c["file"] == PUBLISHED.name}
 
     def test_it_is_the_result_of_the_committed_protocol(self):
         self.assertEqual(self.data["sha256"]["protocol.json"], sha256(ext.PROTOCOL))
-        self.assertEqual(self.data["sha256"]["heldout_rows.jsonl"], self.run["sha256"]["heldout_rows.jsonl"])
+        self.assertEqual(self.data["sha256"]["heldout_rows.jsonl"], self.v3["sha256"]["heldout_rows.jsonl"])
         self.assertTrue(self.data["status"].startswith("exploratory"))
         self.assertLess(PUBLISHED.stat().st_size, 600_000)
 
     def test_the_verdict_of_the_run_is_unchanged(self):
-        self.assertEqual(set(self.run["verdict"]["met"]), {"G1", "G2", "G3", "G5", "G6"})
-        self.assertEqual(set(self.run["verdict"]["negative_results"]), {"G4", "G7"})
+        self.assertEqual(set(self.v3["verdict"]["met"]), {"G1", "G2", "G3", "G5", "G6"})
+        self.assertEqual(set(self.v3["verdict"]["negative_results"]), {"G4", "G7"})
 
     def test_every_pair_adds_up_to_the_tables(self):
         seen = 0
@@ -158,7 +174,7 @@ class PublishedTests(unittest.TestCase):
                                 mine = self.data["results"][tier]["operon" if a.startswith("operon") else a][name]
                                 mine = (mine[key] if key else mine)[mark]
                                 self.assertEqual((q["both"] + q["only_method"], q["n"]), (mine["count"], mine["n"]))
-                                source = next((s[tier][b] for s in (self.run["results"], self.run["post_hoc"]["results"]) if b in s[tier]), None)
+                                source = next((s[tier][b] for s in (self.v3["results"], self.v3["post_hoc"]["results"]) if b in s[tier]), None)
                                 if source and name in ("physics", "trajectories", "fields") and mark in source[name]:
                                     self.assertEqual((q["both"] + q["only_other"], q["n"]), (source[name][mark]["count"], source[name][mark]["n"]))
                                 seen += 1
@@ -178,8 +194,10 @@ class PublishedTests(unittest.TestCase):
         for ident, claim in self.claims.items():
             self.assertTrue(ident.startswith("external."), ident)
             self.assertRegex(claim["caveat"], "Exploratory", ident)
-            if re.search(r"\.(own_constants|law_agrees)", ident) is None and "vs_" in ident:
+            if ".vs_" in ident:
                 self.assertIn("not adjusted", claim["caveat"], ident)
+            for other in re.findall(r"external\.[a-z0-9_.]+[a-z0-9]", claim["caveat"]):
+                self.assertIn(other, self.claims, ident)
 
 
 if __name__ == "__main__":
