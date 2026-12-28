@@ -1176,6 +1176,18 @@ void test_structure_beam() {
         }
         require(ties >= 20, "No permuted sequences were found");
     }
+    // `neg` is certain up to 1e-8. In single precision its log-probability is 0, as in PyTorch, so `neg neg neg x`
+    // ties with `neg neg x <EOS>`, whose parent is worse, and displaces it. By hand, for three beams.
+    {
+        const auto model = constant_model({{kNeg, 0.0f}, {kX, -19.3f}, {kSin, -38.9f}});
+        const auto found = model.structure_beam(pts, n, kTask, 3, 6, false, raster);
+        const std::vector<std::vector<uint32_t>> expected = {
+            {1, kTask, kNeg, kNeg, kNeg, kNeg, kX, kEos}, {1, kTask, kX, kEos}, {1, kTask, kNeg, kNeg, kNeg, kX, kEos}};
+        for (size_t j = 0; j < expected.size(); ++j) {
+            require(found.at(j).token_ids == expected[j], "A nearly certain token decides a tie: " + found[j].formatted);
+        }
+        require(found[0].log_prob == 0.0 && found[1].log_prob == found[2].log_prob, "A nearly certain token has a score");
+    }
     // INT8 weights alone suffice
     rt.quantize_weights_int8(Fp32Weights::Release);
     require(rt.structure_beam(pts, n, kTask, 2, 8, true, raster).size() == 2, "INT8 structure beam without FP32 weights");

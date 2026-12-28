@@ -776,24 +776,28 @@ class NativeParityTest(unittest.TestCase):
             self.assertTrue(all(data_factory.verify_grammar_sequence(ids, CartesianMathTokenizer()) for _, ids in hyps))
 
     def test_structure_beam_with_equal_scores(self) -> None:
-        """Permutations of the same tokens have the same score in both programs, so their order is defined."""
+        """Sequences of the same tokens have the same score in both programs, so their order is defined."""
         tokenizer = CartesianMathTokenizer()
-        # No two sums of different logits are close: rounding would decide between them.
-        names = {"OP:neg": 0.3141593, "OP:sin": 0.1732051, "OP:sq": -0.4360679, "VAR:x": 0.8862269, "F:+": 0.7071068, "OP:+": -0.7724539}
-        model = constant_model({tokenizer.tok_to_id[k]: v for k, v in names.items()})
-        path = export_model(model, self.work_dir, "constant")
         prompt = make_records(1, seed=3)
-        ties = 0
-        for beam_size in (1, 2, 3, 5, 8, 20, 60):
-            want = pytorch_structures(model, prompt[0], beam_size)
-            got = native_structures(self.binary, path, prompt, self.work_dir, "--beam", str(beam_size))[0]
-            self.assertEqual([ids for _, ids in got], [ids for _, ids in want], beam_size)
-            self.assertLess(max(abs(a[0] - b[0]) for a, b in zip(got, want)), 1e-5)
-            gaps = [a[0] - b[0] for a, b in zip(want, want[1:])]
-            self.assertFalse([g for g in gaps if 0 < g < 1e-4], "choose other logits")
-            ties += gaps.count(0.0)
-            self.assertEqual([a[0] == b[0] for a, b in zip(got, got[1:])], [g == 0.0 for g in gaps])
-        self.assertGreater(ties, 10)
+        # No two sums of different logits are close: rounding would decide between them. In the second model OP:neg
+        # is so probable that single precision gives it the log-probability 0.
+        for case, names in enumerate((
+            {"OP:neg": 0.3141593, "OP:sin": 0.1732051, "OP:sq": -0.4360679, "VAR:x": 0.8862269, "F:+": 0.7071068, "OP:+": -0.7724539},
+            {"OP:neg": 100.0, "OP:sin": 61.1, "VAR:x": 80.7},
+        )):
+            model = constant_model({tokenizer.tok_to_id[k]: v for k, v in names.items()})
+            path = export_model(model, self.work_dir, f"constant{case}")
+            ties = 0
+            for beam_size in (1, 2, 3, 5, 8, 20, 60):
+                want = pytorch_structures(model, prompt[0], beam_size)
+                got = native_structures(self.binary, path, prompt, self.work_dir, "--beam", str(beam_size))[0]
+                self.assertEqual([ids for _, ids in got], [ids for _, ids in want], (case, beam_size))
+                self.assertLess(max(abs(a[0] - b[0]) for a, b in zip(got, want)), 1e-5)
+                gaps = [a[0] - b[0] for a, b in zip(want, want[1:])]
+                self.assertFalse([g for g in gaps if 0 < g < 1e-4], "choose other logits")
+                ties += gaps.count(0.0)
+                self.assertEqual([a[0] == b[0] for a, b in zip(got, got[1:])], [g == 0.0 for g in gaps])
+            self.assertGreater(ties, 10)
 
     def test_selection_rule(self) -> None:
         """`criterion` and `choose` on random cases, with misfits that are equal, zero or not finite."""

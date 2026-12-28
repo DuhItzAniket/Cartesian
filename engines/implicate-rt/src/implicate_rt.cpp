@@ -1596,9 +1596,11 @@ std::vector<CartesiaNetRuntime::Beam> CartesiaNetRuntime::search(
             for (size_t j = 0; j < k; ++j) {
                 double token_log_prob = static_cast<double>(allowed[j].first) - log_z;
                 if (structures) {
-                    // Python adds float32 values in double. Such sums do not depend on the order of the terms,
-                    // so sequences that contain the same probabilities tie exactly, as they do there.
-                    token_log_prob = static_cast<double>(static_cast<float>(token_log_prob));
+                    // log_softmax in single precision, as in PyTorch: a nearly certain token gets exactly 0
+                    // there, not -1e-12. Sums of such values in double do not depend on the order of the
+                    // terms, so sequences that contain the same probabilities tie, as they do in Python.
+                    token_log_prob = static_cast<double>(
+                        (allowed[j].first - static_cast<float>(max_logit)) - std::log(static_cast<float>(sum_exp)));
                 }
                 const double log_prob = b.log_prob + token_log_prob;
                 candidates.push_back({log_prob, rank(log_prob, b.tokens.size() + 1), bi, allowed[j].second});
