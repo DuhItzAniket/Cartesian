@@ -1,0 +1,248 @@
+// The drawing of several curves, places of numbers, and the exported figures.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { palettes } from "../src/appearance/palettes.ts";
+import type { PlotRequest, PlotResult, View } from "../src/engine/types.ts";
+import { WasmModule } from "../src/engine/wasm-module.ts";
+import { axes, cornerFor, placeNear, signs, tags, transform } from "../src/plot/annotations.ts";
+import { boundsOf, nearestCell, nextCell, tileAt } from "../src/plot/cells.ts";
+import { packColour, type Curve } from "../src/plot/draw.ts";
+import { cellsCsv, figureSvg, halvings, shared, withResolution } from "../src/plot/figure.ts";
+import { cameraOnAll, extent } from "../src/plot/fit.ts";
+import { dots, fillTiles, mark, Occupancy, paintCurves } from "../src/plot/raster.ts";
+import { cameraOn, firstCamera, viewOf } from "../src/plot/view.ts";
+import { readStoredPlots } from "../src/stored-plots.ts";
+import { ask, plotDirectly, storedText, wasmModule } from "./helpers.ts";
+
+const module = new WasmModule(wasmModule);
+const plot = (equation: string, more: Partial<PlotRequest> = {}) => plotDirectly(module, ask(equation, { depth: 8, tiles: true, ...more }));
+const size = { width: 390, height: 390 };
+const colours = palettes.standard.light;
+const COLOURS = [colours.curve1, colours.curve2, colours.curve3, colours.curve4, colours.curve5, colours.curve6].map(packColour);
+
+/** Draws curves as the application does and returns pixels and mask. */
+function drawn(results: PlotResult[], view: View, s = size, width = 3, order = results.map((_, i) => i)) {
+  const mask = new Uint8Array(s.width * s.height);
+  results.forEach((r, i) => mark(mask, s, r, view, 1 << i));
+  const pixels = new Uint32Array(s.width * s.height);
+  paintCurves(pixels, mask, s, results.map((_, i) => ({ colour: COLOURS[i], width })), order, 3);
+  return { pixels, mask };
+}
+
+test("no marked cell of six curves is hidden: every one shows the full colour of a curve that marks it", () => {
+  const equations = ["(x^2 + y^2 - 9)^2 = 0", "y^2 = x^3 - 4x + 1", "sin(xy) = 0", "y = sin x", "x y = 1", "exp(sin x + cos y) = sin(exp(x + y))"];
+  const results = equations.map((e) => plot(e));
+  const views = [results[0].settings.view, { xMin: 1.23, xMax: 4.5, yMin: -2.2, yMax: 1.07 }, { xMin: -40, xMax: 31, yMin: -35.5, yMax: 35.5 }];
+  for (const view of views) {
+    for (const width of [1, 2, 3, 6, 12]) {
+      for (const order of [[0, 1, 2, 3, 4, 5], [5, 4, 3, 2, 1, 0]]) {
+        const { pixels, mask } = drawn(results, view, size, width, order);
+        const seen = new Set<number>();
+        for (let p = 0; p < mask.length; p++) {
+          if (mask[p] === 0) continue;
+          const index = COLOURS.indexOf(pixels[p]);
+          assert.ok(index >= 0 && mask[p] & (1 << index), `pixel ${p}, width ${width}`);
+          seen.add(index);
+        }
+        assert.equal(seen.size, 6, "every curve is seen");
+      }
+    }
+  }
+});
+
+test("two equations with the same curve are both seen", () => {
+  const results = [plot("x^2 + y^2 = 9"), plot("2x^2 + 2y^2 = 18")];
+  const { pixels, mask } = drawn(results, results[0].settings.view);
+  const both = [0, 0];
+  let common = 0;
+  for (let p = 0; p < mask.length; p++) {
+    if (mask[p] !== 3) continue;
+    common++;
+    both[COLOURS.indexOf(pixels[p])]++;
+  }
+  assert.ok(common > 500 && Math.min(...both) > 0.3 * common, `${both} of ${common}`);
+});
+
+test("lines have the chosen width and end nowhere near the empty part of the view", () => {
+  const line = plot("x = 1.3");
+  for (const width of [1, 2, 3, 4, 6]) {
+    const { pixels } = drawn([line], line.settings.view, size, width);
+    const row = [...pixels.subarray(200 * size.width, 201 * size.width)].map((p) => (p >>> 24) / 255);
+    const opacity = row.reduce((a, b) => a + b, 0);
+    const cells = plotCells(line, 200);
+    assert.ok(opacity >= Math.max(width, cells) - 0.02 && opacity <= Math.max(width, 0) + cells, `width ${width}: ${opacity}`);
+    assert.ok(row.slice(0, 240).every((o) => o === 0) && row.slice(255).every((o) => o === 0));
+  }
+});
+
+function plotCells(result: PlotResult, y: number): number {
+  const mask = new Uint8Array(size.width * size.height);
+  mark(mask, size, result, result.settings.view, 1);
+  return mask.subarray(y * size.width, (y + 1) * size.width).reduce((a, b) => a + b, 0);
+}
+
+test("tiles are tinted after their sign and lie under every curve", () => {
+  for (const { request } of readStoredPlots(storedText).slice(0, 12)) {
+    const result = plotDirectly(module, { ...request, tiles: true });
+    const pixels = new Uint32Array(size.width * size.height);
+    fillTiles(pixels, size, result, request.view, 1, 2);
+    const mask = new Uint8Array(size.width * size.height);
+    mark(mask, size, result, request.view, 1);
+    // Together they cover the view, and a pixel in the middle of a tile has the colour of its sign.
+    assert.ok(pixels.every((p, i) => p !== 0 || mask[i] !== 0), request.equation);
+    const to = transform(request.view, size);
+    for (let i = 0; i < result.tiles.length; i += 3) {
+      const level = result.tiles[i + 2] & 255;
+      const { xMin, xMax, yMin, yMax } = boundsOf(request.view, { level, column: result.tiles[i], row: result.tiles[i + 1] });
+      if (to.x(xMax) - to.x(xMin) < 3) continue;
+      const p = Math.floor(to.y((yMin + yMax) / 2)) * size.width + Math.floor(to.x((xMin + xMax) / 2));
+      assert.equal(pixels[p], result.tiles[i + 2] >> 8 ? 1 : 2);
+    }
+  }
+});
+
+test("numbers, signs and labels lie beside the curves", () => {
+  const results = ["(x^2 + y^2 - 9)^2 = 0", "y^2 = x^3 - 4x + 1", "y = 2x sin 3x"].map((e) => plot(e));
+  for (const s of [{ width: 800, height: 780 }, { width: 390, height: 352 }, { width: 360, height: 216 }]) {
+    const view = viewOf(firstCamera(s), s);
+    const at = results.map((r) => plot(r.settings.equation, { view }));
+    const pixels = { width: 2 * s.width, height: 2 * s.height };
+    const mask = new Uint8Array(pixels.width * pixels.height);
+    at.forEach((r, i) => mark(mask, pixels, r, view, 1 << i));
+    const occupancy = new Occupancy(mask, pixels, 2);
+    const free = occupancy.free.bind(occupancy);
+    const clear = (l: number, t: number, r: number, b: number) => {
+      for (let y = Math.floor(2 * t); y < 2 * b; y++) {
+        for (let x = Math.floor(2 * l); x < 2 * r; x++) if (mask[y * pixels.width + x]) return false;
+      }
+      return true;
+    };
+    const places = tags(at.map((result, i) => ({ number: i + 1, result, width: 3 })), view, s, free);
+    assert.equal(places.length, 3, "each curve has its number");
+    for (const { x, y } of places) assert.ok(clear(x - 10, y - 10, x + 10, y + 10));
+    const plus = signs(at[1], view, s, free);
+    assert.ok(plus.some((p) => p.positive) && plus.some((p) => !p.positive));
+    for (const { x, y } of plus) assert.ok(clear(x - 6, y - 6, x + 6, y + 6));
+    const { bottom, left } = axes(view, s, 13, (t) => 7 * t.length, free);
+    assert.ok(bottom.length >= 5 && left.length >= 3);
+    for (let i = 1; i < bottom.length; i++) assert.ok(bottom[i].x > bottom[i - 1].x);
+  }
+});
+
+test("boxes over the plot take a place without a curve, or none", () => {
+  const free = (l: number, t: number, r: number, b: number) => !(l < 60 && b > 60) && l >= 0 && t >= 0 && r <= 100;
+  const margin = { left: 5, right: 5, top: 5, bottom: 5 };
+  const box = { width: 30, height: 20 };
+  assert.equal(cornerFor(box, { width: 100, height: 100 }, free, ["bottom-left", "bottom-right"], margin)?.corner, "bottom-right");
+  assert.equal(cornerFor(box, { width: 100, height: 100 }, () => false, ["bottom-left", "top-left"], margin), null);
+  const near = placeNear(box, { left: 40, top: 40, right: 50, bottom: 50 }, { width: 200, height: 200 }, free);
+  assert.ok(near.clear && !(near.left < 50 && near.left + 30 > 40 && near.top < 50 && near.top + 20 > 40));
+  assert.equal(placeNear(box, { left: 40, top: 40, right: 50, bottom: 50 }, { width: 200, height: 200 }, () => false).clear, false);
+});
+
+test("a curve that is out of date is dotted, with even gaps", () => {
+  const circle = plot("(x^2 + y^2 - 9)^2 = 0");
+  const points = dots(size, circle, circle.settings.view, 6);
+  const length = (2 * Math.PI * 3 * size.width) / 10;
+  assert.ok(points.length > length / 13 && points.length < length / 5, `${points.length} dots on ${length} pixels`);
+  points.forEach(([x, y], i) => points.slice(i + 1).forEach(([u, v]) => assert.ok(Math.hypot(x - u, y - v) >= 6)));
+});
+
+test("tiles and cells are found by position, and tracing follows the curve", () => {
+  const result = plot("y = sin x");
+  const { view } = result.settings;
+  assert.equal(tileAt(result, 0.0001, 0.0001), null);
+  assert.equal(tileAt(result, 6, 0), null);
+  const tile = tileAt(result, 1, 4)!;
+  const b = boundsOf(view, tile);
+  assert.ok(tile.positive && b.xMin <= 1 && b.xMax >= 1 && b.yMin <= 4 && b.yMax >= 4);
+  let cell = nearestCell(result, 1.5, 3)!;
+  for (let i = 0; i < 40; i++) {
+    const next = nextCell(result, cell, 1, 0, 2);
+    assert.ok(next.column >= cell.column + 2);
+    cell = next;
+    const { xMin, xMax, yMin, yMax } = boundsOf(view, cell);
+    const values = [Math.sin(xMin), Math.sin(xMax)];
+    assert.ok(Math.min(...values) <= yMax + 1e-3 && Math.max(...values) >= yMin - 1e-3);
+  }
+  assert.equal(nearestCell(plot("x^2 = -1"), 0, 0), null);
+});
+
+test("the whole curve is found, and an endless one gets the first view", async () => {
+  const engine = { plot: async (r: PlotRequest) => plotDirectly(module, r) } as never;
+  const circle = (await extent(engine, { equation: "(x - 100)^2 + (y + 20)^2 = 4" }))!;
+  assert.ok(circle.xMin <= 98 && circle.xMin > 97.6 && circle.xMax >= 102 && circle.yMax >= -18 && circle.yMax < -17.6);
+  assert.equal(await extent(engine, { equation: "y = sin x" }), null);
+  assert.equal(await extent(engine, { equation: "x^2 = -1" }), null);
+  const point = (await extent(engine, { equation: "x^2 + y^2 = 0" }))!;
+  assert.ok(point.xMin >= -1 && point.xMin <= 0 && point.xMax >= 0);
+  const s = { width: 800, height: 400 };
+  const view = viewOf(cameraOnAll([circle], s), s);
+  assert.ok(view.yMin < circle.yMin && view.yMax > circle.yMax && Math.abs(view.xMin + view.xMax - 200) < 1);
+  assert.deepEqual(cameraOnAll([null], s), firstCamera(s));
+  const both = viewOf(cameraOnAll([circle, null], s), s);
+  assert.ok(both.xMin <= -5 && both.xMax >= 102);
+});
+
+test("the figure in SVG contains every marked cell and is well formed", () => {
+  const view = { xMin: -5, xMax: 5, yMin: -4.9, yMax: 4.9 };
+  const curves: Curve[] = [plot("(x^2 + y^2 - 9)^2 = 0", { view }), plot("y^2 = x^3 - 4x + 1", { view })].map((result, i) => ({
+    number: i + 1, colour: i + 1, width: 2, result, stale: false,
+  }));
+  const figure = {
+    view, size: { width: 325, height: 325 * 0.98 }, curves, tiles: curves[1].result, grid: true, numbers: true, tagged: true,
+    colours, fontSize: 9.3, title: 'A & "B" <c>', caption: "y < x\u0001",
+  };
+  const svg = figureSvg(figure, (t) => 5 * t.length);
+  assert.match(svg, /^<svg [^>]*width="85\.99mm" height="84\.27mm"/);
+  assert.ok(svg.includes("<title>A &amp; &quot;B&quot; &lt;c&gt;</title>") && svg.includes("<desc>y &lt; x</desc>"));
+  const open = [...svg.matchAll(/<(\/?)([a-zA-Z]+)[^>]*?(\/?)>/g)].reduce((n, m) => n + (m[3] ? 0 : m[1] ? -1 : 1), 0);
+  assert.equal(open, 0);
+  // The cells of the last two paths are those of the engine.
+  const last = [...svg.matchAll(/<path d="([^"]*)" fill="(#[0-9a-f]{6})"\/>/g)];
+  assert.deepEqual(last.map((m) => m[2]), [colours.curve1, colours.curve2]);
+  const counts = shared(curves).map((runs) => runs.reduce((n, r) => n + r[2], 0));
+  const all = new Set(curves.flatMap(({ result: { cells } }) => Array.from({ length: cells.length / 2 }, (_, i) => `${cells[2 * i]},${cells[2 * i + 1]}`)));
+  assert.equal(counts[0] + counts[1], all.size);
+  assert.ok(counts.every((c, i) => c > 0.9 * curves[i].result.markedCells));
+});
+
+test("cells of two equal curves are divided among them", () => {
+  const curves = [plot("x^2 + y^2 = 9"), plot("2x^2 + 2y^2 = 18")].map((result) => ({ result }));
+  const counts = shared(curves).map((runs) => runs.reduce((n, r) => n + r[2], 0));
+  assert.equal(counts[0] + counts[1], curves[0].result.markedCells);
+  assert.ok(Math.min(...counts) > 0.3 * curves[0].result.markedCells);
+});
+
+test("the table of cells holds the bounds of the plotter", () => {
+  const view = { xMin: -0.1, xMax: 0.3, yMin: -7, yMax: 1 / 3 };
+  const result = plot("y = 20x - 1", { view, depth: 5 });
+  const lines = cellsCsv([{ number: 2, result }], "one\ntwo").trimEnd().split("\n");
+  assert.deepEqual(lines.slice(0, 3), ["# one", "# two", "equation,x_min,x_max,y_min,y_max"]);
+  assert.equal(lines.length, 3 + result.markedCells);
+  const [number, x0, x1, y0, y1] = lines[3].split(",").map(Number);
+  assert.equal(number, 2);
+  assert.ok(x0 < x1 && y0 < y1 && 20 * x0 - 1 <= y1 && 20 * x1 - 1 >= y0);
+  // Repeated halving, not a multiple of the width of a cell.
+  const borders = halvings(-0.1, 0.3, 5);
+  assert.deepEqual([borders.length, borders[0], borders[16], borders[32]], [33, -0.1, 0.5 * (-0.1 + 0.3), 0.3]);
+  assert.ok(borders.includes(x0) && borders.includes(x1));
+});
+
+test("the size in millimetres is written into a PNG file", () => {
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  const out = Buffer.from(withResolution(new Uint8Array(png), 300 / 25.4));
+  assert.equal(out.toString("latin1", 37, 41), "pHYs");
+  assert.deepEqual([out.readUInt32BE(33), out.readUInt32BE(41), out.readUInt32BE(45), out[49]], [9, 11811, 11811, 1]);
+  // Checksum of this chunk, computed with zlib.
+  assert.equal(out.readUInt32BE(50).toString(16), "78a53f76");
+  assert.ok(out.subarray(54).equals(png.subarray(33)));
+});
+
+test("a view of a file is shown completely", () => {
+  const range = { xMin: -5, xMax: 5, yMin: -1, yMax: 1 };
+  for (const s of [{ width: 800, height: 780 }, { width: 300, height: 30 }]) {
+    const view = viewOf(cameraOn(range, s), s);
+    assert.ok(view.xMin <= -5 + 1e-12 && view.xMax >= 5 - 1e-12 && view.yMin <= -1 + 1e-12 && view.yMax >= 1 - 1e-12);
+  }
+});

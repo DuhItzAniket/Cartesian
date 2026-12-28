@@ -1,0 +1,298 @@
+<script lang="ts">
+  import { tick, untrack } from "svelte";
+  import type { Formula as Read } from "../engine/types.ts";
+  import Formula from "../formula/Formula.svelte";
+  import { hasMath } from "../formula/text.ts";
+  import type { Equation } from "../project/project.ts";
+  import type { Session } from "../session.svelte.ts";
+  import EquationField from "./EquationField.svelte";
+  import Evidence from "./Evidence.svelte";
+  import Icon from "./Icon.svelte";
+  import IconButton from "./IconButton.svelte";
+  import Menu from "./Menu.svelte";
+  import { equationMenu } from "./equation-menu.ts";
+
+  interface Props {
+    session: Session;
+    equation: Equation;
+    /** The formula keys are open below, so the field does not call the keyboard of the system. */
+    keys: boolean;
+  }
+  let { session, equation, keys }: Props = $props();
+  const id = untrack(() => equation.id);
+
+  let row = $state<HTMLElement>();
+  const number = $derived(session.numberOf(id));
+  const status = $derived(session.states.get(id) ?? { kind: "empty" as const });
+  const selected = $derived(session.selected === id);
+  const quiet = $derived(session.typing !== id);
+  const problem = $derived(status.kind === "problem" && quiet ? status.problem : null);
+  const open = $derived(session.editing === id || status.kind === "empty" || status.kind === "problem");
+  const formula = $derived("formula" in status ? (status.formula as Read) : null);
+  const warnings = $derived(formula && open ? formula.warnings : []);
+
+  /** Leaves the field open while the focus moves to a proposal or a button of the same row. */
+  function out() {
+    // The button that opened the field disappears and the field gets the focus after that.
+    setTimeout(() => {
+      // If the window has lost the focus, the field stays open.
+      if (session.editing === id && document.hasFocus() && !row?.contains(document.activeElement)) session.leave(id);
+    });
+  }
+
+  function key(e: KeyboardEvent) {
+    if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+    e.preventDefault();
+    session.move(id, e.key === "ArrowUp" ? -1 : 1);
+  }
+
+  let long = $state(false);
+  /** A formula wider than its place gets a line of its own on phones, and its end fades out. */
+  function measured(node: HTMLElement) {
+    const look = () => {
+      // With the place that it would have beside the other parts, so that the answer does not alternate.
+      const place = long ? node.clientWidth - 110 : node.clientWidth;
+      long = node.scrollWidth > (document.documentElement.dataset.layout === "phone" ? place : node.clientWidth) + 1;
+    };
+    const observer = new ResizeObserver(look);
+    observer.observe(node);
+    if (node.firstElementChild) observer.observe(node.firstElementChild);
+    return () => observer.disconnect();
+  }
+
+  function take(text: string) {
+    session.type(id, text);
+    session.endGroup();
+    session.typing = null;
+    session.editing = id;
+    // The button disappears together with the error.
+    void tick().then(() => row?.querySelector("input")?.focus());
+  }
+</script>
+
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
+<li
+  bind:this={row}
+  class={["eq", { sel: selected, bad: problem !== null, open, stretched: long && !open }]}
+  aria-current={selected}
+  onfocusin={() => session.select(id)}
+  onpointerdown={() => session.select(id)}
+  onfocusout={out}
+  onkeydown={key}
+>
+  <i class={["nb", { off: !equation.shown }]} data-curve={equation.colour}>{number}</i>
+  {#if open}
+    <div class="entry">
+      <EquationField {session} {equation} {number} {problem} {keys} />
+    </div>
+  {:else}
+    <button
+      type="button"
+      class={["formula", { long }]}
+      {@attach measured}
+      title="Edit equation {number}"
+      aria-label="Edit equation {number}: {session.lineOf(equation)}"
+      onclick={() => (session.editing = id)}
+    >
+      {#if formula && hasMath()}<Formula tree={formula.tree} />{:else}{formula?.text ?? equation.text}{/if}
+    </button>
+  {/if}
+  {#if !open}
+    <div class="acts">
+      <IconButton
+        icon={equation.shown ? "show" : "hide"}
+        label={equation.shown ? `Hide curve ${number}` : `Show curve ${number}`}
+        onclick={() => session.adjust(id, { shown: !equation.shown })}
+      />
+      <Menu label="More for equation {number}" items={equationMenu(session, equation)} />
+    </div>
+  {/if}
+
+  {#if problem && problem.kind !== "empty"}
+    <div class="msg wrong" id="problem-{id}" role="alert">
+      <Icon name="warning" />
+      <b>{problem.message}</b>
+      <p class="s">{problem.advice}{#if problem.proposals.length > 1 && problem.opening !== null}{" "}Which equation is meant?{/if}</p>
+      {#each problem.proposals as p (p.text)}
+        <button type="button" class="btn fix" onclick={() => take(p.text)}>
+          <span class="math">{#if hasMath()}<Formula tree={p.tree} />{:else}{p.text}{/if}</span>
+          <span class="m s">{p.note}</span>
+        </button>
+      {/each}
+    </div>
+  {:else if open && formula}
+    <div class="meta">
+      <p class="read">
+        <span class="s m">Read as</span>
+        <span class="math" data-test="read-as">
+          {#if hasMath()}<Formula tree={formula.tree} dots />{:else}{formula.text}{/if}
+        </span>
+      </p>
+      <Evidence {session} {equation} />
+      {#each warnings as w, i (i)}
+        <p class="note s"><Icon name="info" size={18} /><span>{w.message}</span></p>
+      {/each}
+    </div>
+  {:else if !open}
+    <div class="meta">
+      <Evidence {session} {equation} />
+      <p class="typed s q">Typed: {equation.text}</p>
+    </div>
+  {/if}
+</li>
+
+<style>
+  .eq {
+    display: grid;
+    grid-template-columns: 1.25rem minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 12px;
+    padding: calc(8px * var(--gap)) 8px calc(10px * var(--gap)) 16px;
+    border-bottom: 1px solid var(--line);
+  }
+  .sel {
+    background: var(--raised);
+    box-shadow: inset 3px 0 var(--ink);
+  }
+  .bad {
+    background: var(--raised);
+    box-shadow: inset 3px 0 var(--bad);
+  }
+  .off {
+    opacity: 0.45;
+  }
+  .open {
+    padding: 12px 14px 12px 16px;
+  }
+  .entry {
+    grid-column: 2 / -1;
+  }
+  .formula {
+    display: flex;
+    align-items: center;
+    min-height: var(--ctl);
+    border: 0;
+    padding: 0;
+    background: none;
+    text-align: left;
+    cursor: text;
+    overflow: auto hidden;
+    scrollbar-width: none;
+  }
+  .formula.long {
+    mask-image: linear-gradient(to left, transparent, currentColor 1.5rem);
+  }
+  .acts {
+    display: flex;
+  }
+  .meta {
+    grid-column: 2 / -1;
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+  .open .meta {
+    gap: 5px;
+    padding-top: 6px;
+  }
+  .typed {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .read {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    white-space: nowrap;
+    min-width: 0;
+  }
+  .math {
+    min-width: 0;
+    overflow: auto hidden;
+    scrollbar-width: thin;
+    padding: 1px 0;
+  }
+  .note {
+    display: grid;
+    grid-template-columns: 18px minmax(0, 1fr);
+    gap: 6px;
+    color: var(--ink2);
+    line-height: 1.35;
+  }
+  .msg {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: 1.25rem minmax(0, 1fr);
+    gap: 3px 12px;
+    padding-top: 10px;
+  }
+  .msg b {
+    line-height: 1.3;
+  }
+  .msg p {
+    grid-column: 2;
+    color: var(--ink2);
+    margin-bottom: 7px;
+    line-height: 1.35;
+  }
+  .fix {
+    grid-column: 2;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 8px;
+    min-height: 44px;
+    padding: 2px 8px;
+  }
+  .fix .math {
+    max-width: 100%;
+  }
+  /* Tablet: the formula takes the whole width, the buttons stand below it. */
+  :global([data-layout="tablet"]) .eq:not(.open) .formula {
+    grid-column: 2 / -1;
+  }
+  :global([data-layout="tablet"]) .eq:not(.open) .meta {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  :global([data-layout="tablet"]) .eq:not(.open) .acts {
+    grid-column: 3;
+    grid-row: 2;
+  }
+  :global([data-layout="tablet"]) .typed {
+    display: none;
+  }
+  .fix + .fix {
+    margin-top: 3px;
+  }
+  :global([data-layout="phone"]) .eq:not(.open) {
+    grid-template-columns: 1.25rem minmax(0, 1fr) auto auto;
+    gap: 0 8px;
+    padding: 4px 4px 4px 16px;
+    min-height: 52px;
+  }
+  :global([data-layout="phone"]) .eq:not(.open) .meta {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  :global([data-layout="phone"]) .eq:not(.open) .acts {
+    grid-column: 4;
+  }
+  :global([data-layout="phone"]) .eq.stretched:not(.open) .formula {
+    grid-column: 2 / -1;
+  }
+  :global([data-layout="phone"]) .eq.stretched:not(.open) .meta {
+    grid-row: 2;
+    justify-self: end;
+  }
+  :global([data-layout="phone"]) .eq.open .meta {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+  }
+  :global([data-layout="phone"]) .eq.open .note {
+    grid-column: 1 / -1;
+  }
+  :global([data-layout="phone"]) .typed {
+    display: none;
+  }
+</style>

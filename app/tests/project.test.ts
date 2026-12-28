@@ -1,0 +1,216 @@
+// Project files, palettes, history and parameters.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { contrast, distance, withContrast } from "../src/appearance/colour.ts";
+import { complete, readPalette, writePalette } from "../src/appearance/palette-file.ts";
+import { colourNames, curveNames, palettes, textOn, weaknesses } from "../src/appearance/palettes.ts";
+import { FileError } from "../src/files/lines.ts";
+import { PROJECT_VERSION, readProject, writeProject } from "../src/project/format.ts";
+import { History } from "../src/project/history.ts";
+import {
+  addEquation, changeEquation, changeParameter, decimalsOf, MOST_EQUATIONS, moveEquation, newProject, onStep,
+  parameterOf, removeEquation, stepOf, type Project,
+} from "../src/project/project.ts";
+
+const versions = { application: "1.2.3", engine: "0.1.0" };
+const view = { xMin: -5, xMax: 5, yMin: -4.875, yMax: 0.1 + 0.2 };
+/** Everything but the identities, which are new in every session. */
+const content = (p: Project) => ({
+  ...p, camera: null, range: null, document: 0,
+  tilesOf: p.equations.findIndex((e) => e.id === p.tilesOf),
+  equations: p.equations.map((e) => ({ ...e, id: 0 })),
+});
+
+function example(): Project {
+  let p = newProject(["y^2 = x^3 + a*x + b", "(x^2 + y^2 - 9)^2 = 0"], "Elliptic curve and circle");
+  p = changeEquation(p, p.equations[0].id, { width: 3 });
+  p = changeEquation(p, p.equations[1].id, { shown: false, method: "affine", depth: 9, colour: 5 });
+  p = changeParameter(p, "a", { value: -4 });
+  p = changeParameter(p, "v_max", { value: 1e-7, min: -1e-6, max: 1e-6 });
+  return { ...p, tilesOf: p.equations[1].id, grid: true };
+}
+
+test("a project survives saving and opening, bit for bit", () => {
+  const text = writeProject(example(), view, versions);
+  const { project, notes, versions: found } = readProject(text);
+  assert.deepEqual(notes, []);
+  assert.deepEqual(content(project), content(example()));
+  assert.deepEqual([project.range, found], [view, versions]);
+  assert.equal(writeProject(project, project.range, versions), text);
+});
+
+test("the example in the description of the format can be read, and names every key", () => {
+  const text = readFileSync(new URL("../../docs/PROJECT_FORMAT.md", import.meta.url), "utf8");
+  const [project, palette] = [...text.matchAll(/```text\n(cartesian-[^]*?)```/g)].map((m) => m[1]);
+  const read = readProject(project);
+  assert.deepEqual(read.notes, []);
+  const keys = (file: string) => new Set([...file.matchAll(/^([a-z][a-z-]*) = /gm)].map((m) => m[1]));
+  assert.deepEqual(keys(project), keys(writeProject(example(), view, versions)));
+  assert.deepEqual(readPalette(palette).notes, []);
+  for (const name of keys(writePalette({ ...palettes.standard, base: "standard" }))) assert.ok(text.includes(name), name);
+});
+
+test("foreign files are refused in plain words", () => {
+  for (const [text, words] of [
+    ["", "no project"],
+    ["{\"a\": 1}", "no project"],
+    ["\u0000\u0001PNG", "no project"],
+    [writePalette({ name: "x", base: "grey", light: { ink: "#000000" }, dark: {} }), "no project"],
+    [`cartesian-project ${PROJECT_VERSION + 1}\n[equation 1]\nformula = y = x`, `version ${PROJECT_VERSION + 1}`],
+    ["cartesian-project 1\ntitle = nothing", "no equation"],
+    ["cartesian-project 1\n".padEnd(1_000_002, "x"), "too large"],
+  ]) {
+    assert.throws(() => readProject(text), (e) => e instanceof FileError && e.message.includes(words), words);
+  }
+});
+
+test("damaged lines are named and left out, and the rest is used", () => {
+  const { project, notes } = readProject(
+    [
+      "\ufeffcartesian-project 1", "title = A = B", "colour = 3", "nonsense", "[view]", "x = 5 to -5", "y = 0 to 1e999", "tiles = 9",
+      "[equation 1]", "formula = y = x^2 = 3", "colour = 7", "depth = 40", "line = 2.5", "method = magic", "shown = perhaps",
+      "[equation 2]", "colour = 2", "[parameter a]", "value = Infinity", "range = 0 to 4", "[server]", "address = https://example.org",
+      "[parameter __proto__]", "value = 1",
+    ].join("\r\n"),
+  );
+  assert.equal(project.title, "A = B");
+  assert.deepEqual(project.equations.map((e) => [e.text, e.colour, e.depth, e.width]), [["y = x^2 = 3", 1, 11, null]]);
+  assert.equal(project.range, null);
+  assert.deepEqual(parameterOf(project, "a"), { name: "a", value: 1, min: 0, max: 4 });
+  assert.ok(notes[0].startsWith("Line 3 was skipped"));
+  assert.match(notes.at(-1)!, /more lines were skipped/);
+});
+
+test("no change of a file stops the reader", () => {
+  const good = writeProject(example(), view, versions);
+  let seed = 7;
+  const random = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+  let read = 0;
+  for (let round = 0; round < 4000; round++) {
+    let text = good;
+    for (let k = 0; k <= random(4); k++) {
+      const [at, length] = [random(text.length), random(12)];
+      const inserted = ["", "=", "[", "\n", "[equation 1]", "1e400", "\u2028", "-", "\ud800"][random(9)];
+      text = text.slice(0, at) + inserted + text.slice(at + length);
+    }
+    try {
+      const { project } = readProject(text);
+      read++;
+      assert.ok(project.equations.length >= 1 && project.equations.length <= MOST_EQUATIONS);
+      for (const p of project.parameters) assert.ok(p.min <= p.value && p.value <= p.max && p.min < p.max);
+      for (const e of project.equations) assert.ok(e.colour >= 1 && e.colour <= 6 && e.depth >= 4 && e.depth <= 11);
+      readProject(writeProject(project, project.range, versions));
+    } catch (error) {
+      assert.ok(error instanceof FileError, String(error));
+    }
+  }
+  assert.ok(read > 2000);
+});
+
+test("equations: six at most, colours are not repeated, moving changes the number and not the colour", () => {
+  let p = newProject();
+  for (let i = 0; i < 8; i++) p = addEquation(p, `x = ${i}`).project;
+  assert.deepEqual(p.equations.map((e) => e.colour), [1, 2, 3, 4, 5, 6]);
+  const third = p.equations[2].id;
+  p = moveEquation(p, third, -1);
+  assert.deepEqual(p.equations.map((e) => e.colour), [1, 3, 2, 4, 5, 6]);
+  assert.equal(moveEquation(p, p.equations[0].id, -1), p);
+  assert.equal(p.tilesOf, p.equations[0].id);
+  p = removeEquation(p, p.equations[0].id);
+  assert.equal(p.tilesOf, third);
+  assert.equal(addEquation(p, "x = 9").project.equations.at(-1)!.colour, 1);
+});
+
+test("parameters stay in their range, and steps are round numbers", () => {
+  let p = changeParameter(newProject(), "a", { value: 25 });
+  assert.deepEqual(parameterOf(p, "a"), { name: "a", value: 25, min: -10, max: 25 });
+  p = changeParameter(p, "a", { min: 0, max: 5 });
+  assert.equal(parameterOf(p, "a").value, 5);
+  assert.equal(changeParameter(p, "a", { min: 9 }), p);
+  assert.equal(changeParameter(p, "a", { value: Number.NaN }), p);
+  const step = stepOf({ name: "a", value: 0, min: -10, max: 10 });
+  assert.deepEqual([step, decimalsOf(step), onStep(0.1 + 0.2, step), onStep(-4.004, 0.01)], [0.05, 2, 0.3, -4]);
+  assert.deepEqual([stepOf({ name: "a", value: 0, min: 0, max: 1e-6 }), decimalsOf(2e-9)], [2e-9, 9]);
+});
+
+test("undo and redo, with the letters of one word as one step", () => {
+  let time = 0;
+  const h = new History("", () => time);
+  for (const text of ["y", "y =", "y = x"]) {
+    time += 100;
+    h.change(text, "typing");
+  }
+  time += 5000;
+  h.change("y = x^2", "typing");
+  h.change("z", null);
+  h.change("z", null);
+  h.undo();
+  h.undo();
+  assert.equal(h.present, "y = x");
+  h.undo();
+  assert.deepEqual([h.present, h.canUndo, h.canRedo], ["", false, true]);
+  h.redo();
+  h.redo();
+  assert.equal(h.present, "y = x^2");
+  h.endGroup();
+  h.change("y = x^3", "typing");
+  assert.deepEqual([h.canRedo, h.present], [false, "y = x^3"]);
+  h.undo();
+  assert.equal(h.present, "y = x^2");
+  for (let i = 0; i < 1000; i++) h.change(String(i));
+  let steps = 0;
+  while (h.canUndo) (h.undo(), steps++);
+  assert.equal(steps, History.LONGEST);
+});
+
+test("every ready palette is readable, in light and dark", () => {
+  for (const { name, light, dark } of Object.values(palettes)) {
+    for (const colours of [light, dark]) {
+      assert.deepEqual(weaknesses(colours), [], name);
+      for (const curve of curveNames) {
+        assert.ok(contrast(textOn(colours[curve], colours), colours[curve]) >= 4.5, `number on ${curve} of ${name}`);
+      }
+    }
+  }
+  for (const colours of [palettes.contrast.light, palettes.contrast.dark]) {
+    assert.ok(["paper", "panel", "raised"].every((g) => contrast(colours.ink2, colours[g as "paper"]) >= 7));
+  }
+});
+
+test("curves and the green of Enclosed stay apart for colour-blind eyes, as far as the settings say", () => {
+  const least = (key: "standard" | "colourblind", visions: Parameters<typeof distance>[2][]) =>
+    Math.min(
+      ...(["light", "dark"] as const).flatMap((mode) => {
+        const colours = [...curveNames, "enclosed" as const].map((n) => palettes[key][mode][n]);
+        return colours.flatMap((a, i) => colours.slice(i + 1).flatMap((b) => visions.map((v) => distance(a, b, v))));
+      }),
+    );
+  assert.ok(least("standard", ["normal", "protanopia", "deuteranopia"]) >= 8, "red-green");
+  const all = least("colourblind", ["normal", "protanopia", "deuteranopia", "tritanopia"]);
+  assert.ok(all >= 8, `all kinds: ${all}`);
+});
+
+test("a proposal for a weak colour keeps the hue and is readable", () => {
+  const { light } = palettes.standard;
+  const [weak] = weaknesses({ ...light, curve1: "#c8d8ff" });
+  assert.deepEqual([weak.name, weak.needed], ["curve1", 3]);
+  assert.ok(weak.contrast < 1.5);
+  assert.deepEqual(weaknesses({ ...light, curve1: weak.proposal! }), []);
+  const [r, , b] = [1, 3, 5].map((i) => Number.parseInt(weak.proposal!.slice(i, i + 2), 16));
+  assert.ok(b > r + 20, "still blue");
+  assert.equal(withContrast("#777777", ["#000000", "#ffffff"], 10), null);
+});
+
+test("a palette survives saving and opening, and damaged ones are explained", () => {
+  const own = { name: "Lecture", base: "contrast" as const, light: { curve1: "#112233", badGround: "#ffeeee" }, dark: { ink: "#fefefe" } };
+  const { palette, notes } = readPalette(writePalette(own));
+  assert.deepEqual([palette, notes], [own, []]);
+  assert.equal(complete(palette).light.curve1, "#112233");
+  assert.equal(complete(palette).light.curve2, palettes.contrast.light.curve2);
+  assert.deepEqual(Object.keys(complete(palette).dark).sort(), [...colourNames].sort());
+  const damaged = readPalette("cartesian-palette 1\nbase = neon\n[light]\ncurve1 = red\ncurve2 = #010203\nglow = #fff\n[sepia]\nink = #000000");
+  assert.deepEqual([damaged.palette.light, damaged.palette.base, damaged.notes.length], [{ curve2: "#010203" }, "standard", 4]);
+  assert.throws(() => readPalette("cartesian-palette 1\n[light]\ncurve1 = url(x)"), FileError);
+  assert.throws(() => readPalette("cartesian-palette 2"), /version 2/);
+});

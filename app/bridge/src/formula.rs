@@ -143,6 +143,14 @@ impl Formula {
             ),
             ("parameters", strings(&self.parameters)),
             (
+                "letters",
+                json::list(
+                    self.parameters
+                        .iter()
+                        .map(|n| json::node(&typeset::expression(&Expr::var(n.as_str())))),
+                ),
+            ),
+            (
                 "library",
                 json::list(self.library_functions().iter().map(|s| json::string(s))),
             ),

@@ -48,6 +48,8 @@ export interface Formula {
   readonly difference: FormulaNode;
   /** The letters other than x and y. */
   readonly parameters: readonly string[];
+  /** The same letters as they are printed. */
+  readonly letters: readonly FormulaNode[];
   /** Functions of the system library that the plot uses. */
   readonly library: readonly LibraryFunction[];
   readonly warnings: readonly { readonly position: number; readonly message: string }[];

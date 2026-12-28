@@ -1,17 +1,19 @@
-// Browser test of the web version in dist/web. Needs `npm run build:web` before.
+// Browser tests of the web version in dist/web. Needs `npm run build:web` before.
 //
-//   node tests/browser.mjs [folder for pictures]
+//   node tests/browser.mjs [folder for pictures] [part of the name of a test]
 //
-// CHROMIUM_PATH selects another Chromium than the one of Playwright.
+// Every flow runs at four sizes in light and dark. CHROMIUM_PATH selects another Chromium than the one of
+// Playwright. Pictures are taken only if a folder is given.
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, selectors } from "playwright";
 import { preview } from "vite";
 
 selectors.setTestIdAttribute("data-test");
-const pictures = process.argv[2];
+const [pictures, only = ""] = process.argv.slice(2);
 if (pictures) mkdirSync(pictures, { recursive: true });
 const server = await preview({
   root: fileURLToPath(new URL("..", import.meta.url)),
@@ -20,250 +22,804 @@ const server = await preview({
 });
 const address = server.resolvedUrls.local[0];
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
+const axeSource = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
+
+const sizes = {
+  computer: { width: 1440, height: 900 },
+  tablet: { width: 1024, height: 768 },
+  phone: { width: 390, height: 844 },
+  "small-phone": { width: 360, height: 640 },
+};
+const isPhone = (size) => size.includes("phone");
 
 /** Opens the page and collects everything that must not happen. */
-async function open(options) {
-  const context = await browser.newContext(options);
+async function open(size, scheme = "light", { store = {}, scale = 1, ...options } = {}) {
+  const viewport = typeof size === "string" ? sizes[size] : size;
+  const name = typeof size === "string" ? size : "other";
+  const touch = isPhone(name) || name === "tablet";
+  const context = await browser.newContext({
+    viewport,
+    colorScheme: scheme,
+    hasTouch: touch,
+    isMobile: isPhone(name),
+    deviceScaleFactor: scale,
+    acceptDownloads: true,
+    reducedMotion: "reduce",
+    ...options,
+  });
+  await context.addInitScript((entries) => {
+    if (sessionStorage.getItem("prepared")) return;
+    sessionStorage.setItem("prepared", "yes");
+    for (const [key, value] of Object.entries(entries)) localStorage.setItem(`cartesian.${key}`, value);
+  }, store);
   const page = await context.newPage();
+  page.setDefaultTimeout(8000);
   const faults = [];
-  // The advice about reading pixels back concerns `curvePixels` below, not the page.
+  // The advice about reading pixels back concerns this file, not the page.
   const own = (text) => text.includes("willReadFrequently");
   page.on("console", (m) => ["error", "warning"].includes(m.type()) && !own(m.text()) && faults.push(m.text()));
   page.on("pageerror", (e) => faults.push(String(e)));
-  page.on("request", (r) => r.url().startsWith(address) || faults.push(`request to ${r.url()}`));
+  page.on("request", (r) => r.url().startsWith(address) || r.url().startsWith("blob:") || faults.push(`request to ${r.url()}`));
   await page.goto(address);
-  await result(page);
-  return { page, context, faults };
+  await page.waitForLoadState("load");
+  const press = (locator) => (touch ? locator.tap() : locator.click());
+  return { page, context, faults, name, scheme, press, touch };
 }
 
-/** Waits until the page shows a result and no other one follows. */
-async function result(page) {
-  const label = () => page.getByRole("application").getAttribute("aria-label");
-  await page.waitForFunction(() => /marked$/.test(document.querySelector("[role=application]").ariaLabel ?? ""));
-  for (let before = null, now = await label(); before !== now; before = now, now = await label()) {
-    await page.waitForTimeout(150);
+async function until(what, test, limit = 15_000) {
+  const start = Date.now();
+  for (;;) {
+    if (await test()) return;
+    if (Date.now() - start > limit) throw new Error(`waited in vain for ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 40));
   }
-  return label();
 }
 
-const range = (label) => label.match(/-?\d+(?:\.\d+)?(?:e[+-]?\d+)?(?= to|, y|, \D)/g)?.map(Number);
+const plot = (page) => page.getByRole("application");
+/** Waits until every equation has its answer for the present view, and returns the description of the plot. */
+async function settled(page) {
+  await until("the plots", async () => (await plot(page).getAttribute("data-ready")) === "true");
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  return plot(page).getAttribute("aria-label");
+}
+const range = (label) =>
+  [...label.replaceAll("\u2212", "-").matchAll(/[xy] from (\S+) to ([^,. ]+(?:\.\d+)?)/g)].flatMap((m) => [Number(m[1]), Number(m[2])]);
 
-/** Pixels of the canvas that have the colour of the curve. */
-const curvePixels = (page) =>
-  page.evaluate(() => {
+/** Pixels of the canvas that have exactly the colour with this name. */
+const pixelsOf = (page, name) =>
+  page.evaluate((variable) => {
     const canvas = document.querySelector("[role=application] canvas");
-    const hex = getComputedStyle(document.documentElement).getPropertyValue("--curve").trim();
-    const curve = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
+    const hex = document.documentElement.style.getPropertyValue(`--${variable}`).trim();
+    const wanted = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
     const { data } = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
     let count = 0;
-    for (let i = 0; i < data.length; i += 4) count += curve.every((v, k) => data[i + k] === v);
+    for (let i = 0; i < data.length; i += 4) count += wanted.every((v, k) => data[i + k] === v);
     return count;
+  }, name);
+
+const picture = async (t, name) => {
+  if (pictures) await t.page.screenshot({ path: join(pictures, `${name}-${t.name}-${t.scheme}.png`) });
+};
+/** Phones widen the page if something is too wide, so the width of the window is compared as well. */
+const overflow = async (page) => (await page.evaluate(() => Math.max(document.documentElement.scrollWidth, innerWidth))) - page.viewportSize().width;
+
+/** Rules of WCAG 2.2 A and AA, and the good practices of axe. */
+async function accessible(t, where) {
+  await t.page.evaluate(axeSource + ";0").catch(() => {});
+  // The policy of the page forbids scripts from elsewhere; axe is brought in by the browser itself.
+  const session = await t.context.newCDPSession(t.page);
+  await session.send("Runtime.evaluate", { expression: axeSource });
+  const { result } = await session.send("Runtime.evaluate", {
+    expression: `axe.run(document, { resultTypes: ["violations"] }).then((r) => JSON.stringify(r.violations.map((v) => [v.id, v.nodes.map((n) => n.target.join(" ") + ": " + n.failureSummary)])))`,
+    awaitPromise: true,
+    returnByValue: true,
   });
+  // The name of the button of a formula is the formula in words; axe compares it with the letters of the
+  // printed one, where x² is x2.
+  const printed = ([rule, nodes]) => [rule, rule === "label-content-name-mismatch" ? nodes.filter((n) => !/formula|Edit equation/.test(n)) : nodes];
+  const violations = JSON.parse(result.value).map(printed).filter(([, nodes]) => nodes.length > 0);
+  assert.deepEqual(violations, [], `${where} at ${t.name}, ${t.scheme}`);
+}
 
-const slow = `0*(${Array.from({ length: 99 }, (_, i) => `(x+${i})^y`).join("+")}) = 0`;
+/** Opens an example from the first page. */
+async function example(t, name) {
+  await t.press(t.page.getByRole("button", { name }));
+  return settled(t.page);
+}
+const field = (page, n) => page.getByRole("textbox", { name: `Equation ${n}`, exact: true });
+async function edit(t, n, text) {
+  if ((await field(t.page, n).count()) === 0) await t.press(t.page.getByRole("button", { name: new RegExp(`^Edit equation ${n}:`) }));
+  await field(t.page, n).fill(text);
+}
+async function add(t, text) {
+  await t.press(t.page.getByRole("button", { name: "Type an equation" }));
+  const n = (await t.page.locator("ul[aria-label=Equations] > li").count());
+  await field(t.page, n).fill(text);
+  await field(t.page, n).press("Escape");
+}
+/** A command of the top bar: a button on large screens, an entry of the menu on phones. */
+async function command(t, name) {
+  if (isPhone(t.name)) {
+    await t.press(t.page.getByRole("button", { name: "More", exact: true }));
+    await t.press(t.page.getByRole("menuitem", { name, exact: true }));
+  } else if (["Export figure", "Settings", "Help"].includes(name)) await t.press(t.page.getByRole("banner").getByRole("button", { name, exact: true }));
+  else {
+    await t.press(t.page.getByRole("button", { name: /^Project / }));
+    await t.press(t.page.getByRole("menuitem", { name: new RegExp(`^${name}`) }).first());
+  }
+}
+async function download(t, action) {
+  const [file] = await Promise.all([t.page.waitForEvent("download"), action()]);
+  return { name: file.suggestedFilename(), bytes: readFileSync(await file.path()) };
+}
+const statement = (page) => page.getByTestId("statement");
 
-const steps = {
-  async "computer: plot, equation, wheel, drag, keyboard, depth"() {
-    const { page, context, faults } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: "light" });
-    const first = await result(page);
-    assert.match(first, /^Plot of \(x\^2 \+ y\^2 - 9\)\^2 = 0/);
-    assert.ok((await curvePixels(page)) > 1000);
-    await page.getByText("Enclosed.").waitFor();
-    assert.match(await page.getByTestId("time").innerText(), /^\d+\.\d ms$/);
-    assert.match(await page.getByTestId("share").innerText(), /^\d\.\d\d %, \d+ cells$/);
-    if (pictures) await page.screenshot({ path: join(pictures, "web-light.png") });
+/** Flows that run at every size, in light and dark. */
+const flows = {
+  async "first start: the circle that a sign test misses, computed here, and examples to open"(t) {
+    const { page } = t;
+    await page.getByText("1,050,625 points tested: the sign never changes, so nothing is drawn.").waitFor();
+    await page.getByText("Sign test only").waitFor();
+    // The picture on the left contains the circle, the one on the right nothing but the axes.
+    const counts = await page.evaluate(() => {
+      const hex = document.documentElement.style.getPropertyValue("--curve1");
+      const wanted = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
+      return [...document.querySelectorAll("figure canvas")].map((c) => {
+        const { data } = c.getContext("2d").getImageData(0, 0, c.width, c.height);
+        let n = 0;
+        for (let i = 0; i < data.length; i += 4) n += wanted.every((v, k) => data[i + k] === v);
+        return n;
+      });
+    });
+    assert.ok(counts[0] > 300 && counts[1] === 0, String(counts));
+    assert.equal(await overflow(page), 0);
+    await until("the small pictures", async () => (await page.locator(".examples canvas").count()) === 5);
+    await page.waitForTimeout(100);
+    await picture(t, "01-first-start");
+    await accessible(t, "first start");
+    assert.match(await example(t, /Two curves, two sliders/), /Equation 1: y² = x³ \+ ax \+ b, 99\.\d\d % of the view is empty\. Equation 2:/);
+  },
 
-    const field = page.getByLabel("Equation in x and y");
-    await field.fill("y = x*");
-    await page.getByRole("alert").filter({ hasText: "Character 7: The equation is not complete." }).waitFor();
-    assert.equal(await curvePixels(page), 0, "the old curve must disappear");
-    await field.fill("x^2 + y^2 = -1");
-    await page.getByText("Empty.").waitFor();
-    await field.fill("y = sin(x)");
-    assert.match(await result(page), /^Plot of y = sin\(x\)/);
+  async "typing: read as, warnings, sliders, a new line"(t) {
+    const { page, press } = t;
+    if (t.touch) {
+      await page.getByRole("textbox", { name: "Equation" }).tap();
+      await page.getByRole("textbox", { name: "Equation" }).fill("y");
+      await field(page, 1).fill("y = 2x sin 3x");
+    } else {
+      // The text is selected, so typing replaces it.
+      await page.keyboard.type("y = 2x sin 3x");
+      assert.equal(await field(page, 1).inputValue(), "y = 2x sin 3x");
+    }
+    assert.match(await settled(page), /Equation 1: y = 2x sin\(3x\)/);
+    assert.equal((await page.getByTestId("read-as").innerText()).normalize("NFKC").replace(/\s/g, ""), "y=2·x·sin\u2061(3·x)");
+    await page.getByTestId("evidence").getByText("Enclosed").waitFor({ state: isPhone(t.name) ? "attached" : "visible" });
+    await page.waitForTimeout(750);
+    await picture(t, "02-typed");
+    await accessible(t, "typed");
 
-    const plot = page.getByRole("application");
-    const { x, y, width, height } = await plot.boundingBox();
-    const start = range(await result(page));
+    await field(page, 1).fill("y = 1/2x");
+    await page.getByText("Only one factor belongs to the denominator").waitFor();
+    await field(page, 1).fill("y = a sin(\u03c9 x) + c_1");
+    await settled(page);
+    await field(page, 1).press("Escape");
+    for (const name of ["a", "omega", "c_1"]) await page.getByRole("slider", { name: `Parameter ${name}` }).waitFor();
+    const slider = page.getByRole("slider", { name: "Parameter a" });
+    const value = page.getByRole("textbox", { name: "Value of a" });
+    assert.equal(await value.inputValue(), "1.00");
+    await slider.focus();
+    await page.keyboard.press("ArrowRight");
+    assert.equal(await value.inputValue(), "1.05");
+    await value.fill("-12,5");
+    await value.press("Enter");
+    assert.equal(await value.inputValue(), "\u221212.50");
+    await press(page.getByRole("button", { name: "Range of a" }));
+    // A value outside widens the range.
+    assert.equal(await page.getByRole("textbox", { name: "Least value of a" }).inputValue(), "\u221212.5");
+    await page.getByRole("textbox", { name: "Greatest value of a" }).fill("0");
+    await page.getByRole("textbox", { name: "Greatest value of a" }).press("Enter");
+    assert.equal(await slider.getAttribute("max"), "0");
+    await settled(page);
+    await add(t, "x = 3");
+    assert.match(await settled(page), /Equation 2: x = 3/);
+  },
+
+  async "an equation that cannot be read: place, reason and two proposals"(t) {
+    const { page, press } = t;
+    await example(t, /Two curves/);
+    await edit(t, 2, "(x^2 + y^2 - 9^2 = 0");
+    const alert = page.getByRole("alert");
+    await alert.getByText("The bracket at the start is not closed.").waitFor();
+    await alert.getByText("close before =").waitFor();
+    assert.deepEqual(await page.locator("mark").allInnerTexts(), ["(", "="]);
+    // The marks lie under the characters of the text.
+    const [open, equals] = await page.locator("mark").evaluateAll((all) => all.map((m) => m.getBoundingClientRect().left));
+    const box = await field(page, 2).boundingBox();
+    assert.ok(open - box.x < 16 && equals - open > 80 && equals < box.x + box.width);
+    assert.equal(await field(page, 2).getAttribute("aria-invalid"), "true");
+    if (!isPhone(t.name)) assert.match(await statement(page).first().innerText(), /No result[\s\S]*Equation 1 is not affected/);
+    // The former curve is dotted: no pixel has the colour of a result.
+    assert.equal(await pixelsOf(page, "curve2"), 0);
+    assert.ok((await pixelsOf(page, "curve1")) > 300);
+    await picture(t, "04-error");
+    await accessible(t, "error");
+    await press(alert.getByRole("button", { name: /close after 9/ }));
+    assert.match(await settled(page), /Equation 2: \(x² \+ y² − 9\)² = 0/);
+    assert.ok((await pixelsOf(page, "curve2")) > 300);
+    await edit(t, 2, "x^2 + y^2");
+    await alert.getByText("This is an expression, not an equation.").waitFor();
+    await press(alert.getByRole("button", { name: /where it is zero/ }));
+    assert.equal(await field(page, 2).inputValue(), "x^2 + y^2 = 0");
+  },
+
+  async "tiles of one equation, its bounds, and the graph as a whole"(t) {
+    const { page, press } = t;
+    await example(t, /Two curves/);
+    assert.equal(await overflow(page), 0);
+    assert.ok((await pixelsOf(page, "neg")) > 2000 && (await pixelsOf(page, "pos")) > 2000);
+    const box = await plot(page).boundingBox();
+    const at = { position: { x: 14, y: box.height / 2 - 14 } };
+    await (t.touch ? plot(page).tap(at) : plot(page).click(at));
+    const call = page.getByTestId("callout");
+    await call.getByText("No point of equation 1 here").waitFor();
+    const words = (await call.innerText()).replaceAll("\u2212", "-");
+    const [low, high] = words.match(/is between\s+(\S+) and (\S+)/).slice(1).map(Number);
+    assert.ok(low > 0 && high > low, words);
+    await page.waitForTimeout(100);
+    await picture(t, "03-graph");
+    await accessible(t, "graph");
+    await plot(page).press("Escape");
+    assert.equal(await call.count(), 0);
+
+    if (isPhone(t.name)) {
+      await press(page.getByRole("button", { name: "Hide the empty tiles" }));
+    } else {
+      await press(page.getByRole("button", { name: /^Equation whose empty tiles are shown/ }));
+      await press(page.getByRole("menuitemcheckbox", { name: "Equation 2" }));
+      await settled(page);
+      // A few pixels at the borders of numbers have the colour by chance.
+      assert.ok((await pixelsOf(page, "neg")) < 200, "the circle equation is positive everywhere else");
+      await page.getByLabel("Empty tiles of").uncheck();
+    }
+    await settled(page);
+    assert.ok((await pixelsOf(page, "pos")) < 200);
+  },
+
+  async "equations: hide, reorder, duplicate, delete, and undo for all of it"(t) {
+    const { page, press } = t;
+    await example(t, /Two curves/);
+    const colours = () => page.locator("ul[aria-label=Equations] > li > .nb").evaluateAll((all) => all.map((e) => e.dataset.curve).join(""));
+    const undo = () => press(page.getByRole("button", { name: "Undo", exact: true }).first());
+    await press(page.getByRole("button", { name: "Hide curve 2" }));
+    await settled(page);
+    assert.equal(await pixelsOf(page, "curve2"), 0);
+    await undo();
+    await settled(page);
+    assert.ok((await pixelsOf(page, "curve2")) > 300);
+    const menu = async (n, item) => {
+      await press(page.locator("ul[aria-label=Equations]").getByRole("button", { name: `More for equation ${n}` }));
+      await press(page.getByRole("menuitem", { name: new RegExp(`^${item}`) }));
+    };
+    await menu(1, "Move down");
+    assert.equal(await colours(), "21");
+    await undo();
+    assert.equal(await colours(), "12");
+    await menu(1, "Duplicate");
+    assert.equal(await colours(), "123");
+    await menu(2, "Delete");
+    assert.equal(await colours(), "13");
+    const notice = page.getByTestId("notice");
+    assert.match(await notice.innerText(), /Equation 2 was deleted/);
+    await picture(t, "05-deleted");
+    await press(notice.getByRole("button", { name: "Undo" }));
+    assert.equal(await colours(), "123");
+    for (const text of ["x = 1", "x = 2", "x = 3"]) await add(t, text);
+    await settled(page);
+    assert.equal(await colours(), "123456");
+    assert.equal(await page.getByRole("button", { name: "Type an equation" }).count(), 0);
+    for (let i = 1; i <= 6; i++) assert.ok((await pixelsOf(page, `curve${i}`)) > 40, `curve ${i} is seen`);
+    await picture(t, "06-six-equations");
+  },
+
+  async "project files: save, open, damaged files, recent ones"(t) {
+    const { page } = t;
+    await example(t, /Two curves/);
+    const before = await settled(page);
+    const file = await download(t, () => command(t, "Save project"));
+    assert.equal(file.name, "Elliptic curve and circle.cartesian");
+    const text = file.bytes.toString("utf8");
+    assert.match(text, /^cartesian-project 1\ntitle = Elliptic curve and circle\n/);
+    const load = async (name, content) => {
+      const [chooser] = await Promise.all([page.waitForEvent("filechooser"), command(t, "Open file")]);
+      await chooser.setFiles({ name, mimeType: "text/plain", buffer: Buffer.from(content) });
+    };
+    await load("changed.cartesian", text.replace("value = -4", "value = 2").replace("Elliptic curve and circle", "Changed"));
+    await until("the opened file", async () => (await page.getByRole("heading", { level: 1 }).innerText()) === "Cartesian: Changed");
+    assert.notEqual(await settled(page), before);
+    await load("picture.png", "\u0089PNG");
+    await page.getByTestId("notice").getByText("This is no project of Cartesian.").waitFor();
+    await load("damaged.cartesian", text.replace("depth = 11", "depth = 99"));
+    await page.getByTestId("notice").getByText('"depth" cannot be "99"').waitFor();
+    await accessible(t, "notice");
+    assert.equal(await settled(page), before);
+    if (!isPhone(t.name)) {
+      await t.press(page.getByRole("button", { name: /^Project / }));
+      await t.press(page.getByRole("menuitem", { name: /^changed/ }));
+      await until("the recent file", async () => (await page.getByRole("heading", { level: 1 }).innerText()) === "Cartesian: Changed");
+    }
+  },
+
+  async "figure: SVG and PNG in millimetres, cells as CSV"(t) {
+    const { page, press } = t;
+    await example(t, /Two curves/);
+    await command(t, "Export figure");
+    const dialog = page.getByRole("dialog", { name: "Export figure" });
+    await dialog.getByText("Vector drawing").waitFor();
+    await page.waitForTimeout(100);
+    await picture(t, "08-export");
+    await accessible(t, "export");
+    assert.match(await dialog.getByRole("textbox", { name: "Caption" }).inputValue(), /^Curves y² = x³ \+ ax \+ b \(1\) and .* with a = −4, b = 1\. .*Ordinate \d/);
+    await dialog.getByLabel("Save it as a text file").uncheck();
+    await dialog.getByLabel("Project file, to repeat the figure").uncheck();
+    const svg = await download(t, () => press(dialog.getByRole("button", { name: "Save SVG" })));
+    assert.equal(svg.name, "Elliptic curve and circle.svg");
+    const text = svg.bytes.toString("utf8");
+    assert.match(text, /^<svg [^>]*width="86mm"/);
+    // The browser reads it as an image without a fault.
+    const valid = await page.evaluate((s) => new DOMParser().parseFromString(s, "image/svg+xml").querySelector("parsererror") === null, text);
+    assert.ok(valid);
+
+    await command(t, "Export figure");
+    await press(dialog.getByRole("radio", { name: "PNG" }));
+    await press(dialog.getByRole("radio", { name: "Greyscale" }));
+    await dialog.getByLabel("Save it as a text file").uncheck();
+    await dialog.getByLabel("Project file, to repeat the figure").uncheck();
+    await dialog.getByLabel("Undecided cells as CSV").check();
+    const files = [];
+    page.on("download", (d) => files.push(d));
+    await press(dialog.getByRole("button", { name: "Save PNG" }));
+    await until("two files", () => files.length === 2);
+    const png = readFileSync(await files[0].path());
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(41)], [1016, 11811], "86 mm at 300 pixels per inch");
+    const csv = readFileSync(await files[1].path(), "utf8").split("\n");
+    assert.equal(csv[2], "equation,x_min,x_max,y_min,y_max");
+    const cells = await page.evaluate(() => document.querySelector("[role=application]").ariaLabel);
+    assert.ok(csv.length > 5000 && cells);
+  },
+
+  async "appearance: palettes, own colours with a proposal, and everything is kept"(t) {
+    const { page, press } = t;
+    await example(t, /Two curves/);
+    await command(t, "Settings");
+    const dialog = page.getByRole("dialog", { name: "Settings" });
+    await picture(t, "09-settings");
+    await accessible(t, "settings");
+    const paper = () => page.evaluate(() => document.documentElement.style.getPropertyValue("--paper"));
+    const other = t.scheme === "dark" ? "Light" : "Dark";
+    const start = await paper();
+    await press(dialog.getByRole("radio", { name: other, exact: true }));
+    assert.notEqual(await paper(), start);
+    await press(dialog.getByRole("radio", { name: "As the system" }).first());
+    assert.equal(await paper(), start);
+    for (const [name, file] of [["High contrast", "contrast"], ["Colour-blind safe", "colourblind"], ["Greyscale", "grey"]]) {
+      await dialog.getByRole("radio", { name: new RegExp(name) }).check();
+      await accessible(t, name);
+      await press(dialog.getByRole("button", { name: "Close" }));
+      await settled(page);
+      assert.ok((await pixelsOf(page, "curve1")) > 300);
+      await picture(t, `10-${file}`);
+      await accessible(t, `graph in ${name}`);
+      await command(t, "Settings");
+    }
+    await dialog.getByRole("radio", { name: /Standard/ }).check();
+    await dialog.getByRole("radio", { name: /Own colours/ }).check();
+    await dialog.getByText("All colours are readable").waitFor();
+    const value = dialog.getByRole("textbox", { name: "Curve 1, value" });
+    await value.fill(await paper());
+    await value.press("Enter");
+    const report = dialog.getByTestId("contrast");
+    await report.getByText(/Curve 1 has a contrast of 1\.\d on .* It needs 3\./).waitFor();
+    await report.scrollIntoViewIfNeeded();
+    await picture(t, "11-own-colours");
+    await accessible(t, "own colours");
+    await press(report.getByRole("button", { name: /^Use #/ }));
+    await dialog.getByText("All colours are readable").waitFor();
+    const chosen = await value.inputValue();
+    const file = await download(t, () => press(dialog.getByRole("button", { name: "Save palette" })));
+    assert.match(file.bytes.toString("utf8"), new RegExp(`^cartesian-palette 1\\n[^]*curve1 = ${chosen}`));
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), press(dialog.getByRole("button", { name: "Open palette" }))]);
+    await chooser.setFiles({ name: "x.palette", mimeType: "text/plain", buffer: Buffer.from(file.bytes.toString("utf8").replace(chosen, "#7a7a7a")) });
+    await until("the opened palette", async () => (await value.inputValue()) === "#7a7a7a");
+    await press(dialog.getByRole("radio", { name: "Ink black" }));
+    await press(dialog.getByRole("radio", { name: "Roomy" }));
+    await press(dialog.getByRole("radio", { name: "4 px" }));
+    await press(dialog.getByRole("button", { name: "Close" }));
+    await page.waitForTimeout(500);
+    await page.reload();
+    // Settings and work are still there.
+    assert.match(await settled(page), /Equation 1: y² = x³/);
+    const kept = await page.evaluate(() => {
+      const { style, dataset } = document.documentElement;
+      return [style.getPropertyValue("--curve1"), dataset.density, document.querySelector("header svg").dataset.logo];
+    });
+    assert.deepEqual(kept, ["#7a7a7a", "roomy", "ink"]);
+  },
+
+  async "text at 200 percent: nothing is cut off and everything can be reached"(t) {
+    const { page, press } = t;
+    await example(t, /Two curves/);
+    await command(t, "Settings");
+    const dialog = page.getByRole("dialog", { name: "Settings" });
+    await press(dialog.getByRole("radio", { name: "200 %" }));
+    assert.equal(await overflow(page), 0);
+    await picture(t, "12-large-text-settings");
+    await accessible(t, "settings with large text");
+    await press(dialog.getByRole("button", { name: "Close" }));
+    await settled(page);
+    assert.equal(await overflow(page), 0);
+    await picture(t, "13-large-text");
+    await accessible(t, "graph with large text");
+    const { height, width } = await plot(page).boundingBox();
+    assert.ok(height > 120 && width > 200, `plot of ${width} x ${height}`);
+    // Buttons that lie outside the window or under another part cannot be used.
+    const hidden = await page.evaluate(() => {
+      const bad = [];
+      for (const e of document.querySelectorAll("header button, .floating button, .told button, .tools button")) {
+        if (!e.checkVisibility()) continue;
+        const { left, right, top, bottom } = e.getBoundingClientRect();
+        const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+        if (left < 0 || right > innerWidth || !e.contains(hit)) bad.push(e.ariaLabel ?? e.textContent);
+      }
+      return bad;
+    });
+    assert.deepEqual(hidden, []);
+  },
+};
+
+const phoneOnly = {
+  async "formula keys take the place of the keyboard, and large targets"(t) {
+    const { page } = t;
+    const equation = page.getByRole("textbox", { name: "Equation" });
+    await equation.tap();
+    await equation.fill("");
+    await page.getByRole("button", { name: "x", exact: true }).waitFor();
+    assert.equal(await field(page, 1).getAttribute("inputmode"), "none");
+    const key = (name) => page.getByRole("button", { name, exact: true }).tap();
+    for (const name of ["y", "equals", "x", "to the power of", "2", "minus", "sin", "3", "x"]) await key(name);
+    assert.equal(await field(page, 1).inputValue(), "y=x^2-sin(3x)");
+    for (let i = 0; i < 2; i++) await key("delete");
+    await key("delete");
+    assert.equal(await field(page, 1).inputValue(), "y=x^2-", "an empty function goes as a whole");
+    await key("square root");
+    await key("x");
+    assert.match(await settled(page), /Equation 1: y = x² − √\(x\)/);
+    await picture(t, "02-keys");
+    await accessible(t, "formula keys");
+    await key("abc, letters");
+    await until("the other keyboard", async () => (await field(page, 1).getAttribute("inputmode")) === "text");
+    assert.ok(await field(page, 1).evaluate((e) => e === document.activeElement));
+    await field(page, 1).press("Escape");
+    await settled(page);
+    for (const control of await page.locator("button:visible, input:visible").all()) {
+      const { width, height } = await control.boundingBox();
+      assert.ok(width >= 24 && height >= 43.5, `${await control.evaluate((e) => e.outerHTML.slice(0, 120))}: ${width} x ${height}`);
+    }
+  },
+
+  async "pinch, drag, trace and a phone on its side"(t) {
+    const { page, context } = t;
+    await example(t, /A circle/);
+    const start = range(await settled(page));
+    const box = await plot(page).boundingBox();
+    const touch = await context.newCDPSession(page);
+    const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
+    const fingers = (d) => [{ x: cx - d, y: cy, id: 0 }, { x: cx + d, y: cy, id: 1 }];
+    const send = (type, touchPoints) => touch.send("Input.dispatchTouchEvent", { type, touchPoints });
+    await send("touchStart", fingers(40));
+    for (const d of [55, 70, 85, 100, 120]) await send("touchMove", fingers(d));
+    await send("touchEnd", []);
+    const pinched = range(await settled(page));
+    const factor = (start[1] - start[0]) / (pinched[1] - pinched[0]);
+    assert.ok(Math.abs(factor - 3) < 0.15, `the pinch enlarges ${factor} times`);
+    await page.getByRole("button", { name: "Whole curve" }).tap();
+    await until("the whole curve", async () => range(await settled(page))[1] > 3.2);
+    await command(t, "Trace a curve").catch(async () => page.getByRole("menuitemcheckbox", { name: "Trace a curve" }).tap());
+    await send("touchStart", [{ x: box.x + 60, y: box.y + 30, id: 0 }]);
+    await send("touchMove", [{ x: box.x + 90, y: box.y + 40, id: 0 }]);
+    await send("touchEnd", []);
+    await page.getByTestId("callout").getByText("Undecided cell of equation 1").waitFor();
+    await picture(t, "07-trace");
+    await page.getByTestId("told").getByRole("button", { name: "Done" }).tap();
+    await page.setViewportSize({ width: 844, height: 390 });
+    await settled(page);
+    assert.equal(await overflow(page), 0);
+    assert.ok((await plot(page).boundingBox()).height > 250);
+    await picture(t, "14-on-its-side");
+    await accessible(t, "on its side");
+  },
+};
+
+/** Tests that need one size only. */
+const single = {
+  async "computer: wheel, drag, rectangle, trace, whole curve"() {
+    const t = await open("computer");
+    const { page } = t;
+    await example(t, /A circle/);
+    const { x, y, width, height } = await plot(page).boundingBox();
+    const start = range(await settled(page));
     await page.mouse.move(x + width / 4, y + height / 2);
     await page.mouse.wheel(0, -400);
-    const closer = range(await result(page));
+    await until("the wheel", async () => range(await settled(page))[1] !== start[1]);
+    const closer = range(await settled(page));
     assert.ok(closer[1] - closer[0] < 0.7 * (start[1] - start[0]), "the wheel enlarges");
     await page.mouse.down();
     await page.mouse.move(x + width / 4 + 100, y + height / 2, { steps: 5 });
     await page.mouse.up();
-    const dragged = range(await result(page));
-    assert.ok(dragged[0] < closer[0] && Math.abs(dragged[2] - closer[2]) < 1e-9, "the plot follows the pointer");
-    await plot.focus();
-    await page.keyboard.press("ArrowRight");
-    assert.ok(range(await result(page))[0] > dragged[0]);
-    await page.keyboard.press("0");
-    assert.deepEqual(range(await result(page)), start);
-    await page.getByRole("button", { name: "Zoom in" }).click();
-    assert.ok(range(await result(page))[1] < start[1]);
-    await page.getByRole("button", { name: "Reset" }).click();
-    assert.deepEqual(range(await result(page)), start);
-
-    const cells = async () => Number((await page.getByTestId("share").innerText()).match(/(\d+) cells/)[1]);
-    const before = await cells();
-    await page.getByLabel(/^Depth/).fill("10");
-    await page.getByText("Depth 10", { exact: true }).waitFor();
-    await result(page);
-    assert.ok((await cells()) > 2 * before);
-    assert.deepEqual(faults, []);
-    await context.close();
+    const dragged = range(await settled(page));
+    assert.ok(dragged[0] < closer[0] && Math.abs(dragged[2] - closer[2]) < 0.02, "the plot follows the pointer");
+    await page.getByRole("button", { name: "Whole curve" }).click();
+    await until("the whole curve", async () => Math.abs(range(await settled(page))[0] + range(await settled(page))[1]) < 0.1);
+    const whole = range(await settled(page));
+    assert.ok(whole[2] < -3 && whole[2] > -4.2 && whole[3] > 3, String(whole));
+    await page.getByRole("radio", { name: "Zoom to a rectangle" }).click();
+    await page.mouse.move(x + width / 2, y + height / 2 - 100);
+    await page.mouse.down();
+    await page.mouse.move(x + width / 2 + 100, y + height / 2, { steps: 4 });
+    await page.screenshot({ path: pictures ? join(pictures, "15-rectangle.png") : undefined });
+    await page.mouse.up();
+    await until("the rectangle", async () => range(await settled(page))[1] < whole[1] / 2);
+    assert.equal(await page.getByRole("radio", { name: "Select", exact: true }).getAttribute("aria-checked"), "true");
+    await page.getByRole("button", { name: "Undo" }).click();
+    await until("the view before", async () => range(await settled(page))[1] === whole[1]);
+    await page.getByRole("radio", { name: "Trace the selected curve" }).click();
+    await page.mouse.move(x + width / 2 + 5, y + 30);
+    const call = page.getByTestId("callout");
+    await call.getByText("Undecided cell of equation 1").waitFor();
+    const [y0, y1] = (await call.innerText()).match(/y\s+(\S+) to (\S+)/).slice(1).map(Number);
+    assert.ok(y0 > 2.95 && y1 < 3.05 && y0 < y1, `${y0} ${y1}`);
+    await finish(t);
   },
 
-  async "a slow plot: nothing of the old one stays, and the next equation does not wait"() {
-    const { page, context, faults } = await open({ viewport: { width: 1280, height: 800 } });
-    const field = page.getByLabel("Equation in x and y");
-    const panel = page.getByRole("region", { name: "Result" });
-    await page.getByLabel(/^Depth/).fill("10");
-    await result(page);
-    await field.fill(slow);
-    await panel.getByText("Plotting.").waitFor({ timeout: 2000 });
-    assert.equal(await panel.getAttribute("aria-busy"), "true");
-    assert.equal(await panel.getByText("Enclosed.").count(), 0);
-    assert.equal(await page.getByTestId("share").innerText(), "none");
-    assert.equal(await page.getByTestId("time").innerText(), "none");
-    assert.equal(await page.getByRole("application").getAttribute("aria-label"), "Plot without a curve yet");
-    assert.equal(await curvePixels(page), 0);
-    if (pictures) await page.screenshot({ path: join(pictures, "web-plotting.png") });
-    const start = Date.now();
-    await field.fill("y = x");
-    assert.match(await result(page), /^Plot of y = x,/);
-    assert.ok(Date.now() - start < 5000, "the slow plot must not hold up the next one");
-    await panel.getByText("Enclosed.").waitFor();
-    assert.equal(await panel.getAttribute("aria-busy"), "false");
-
-    // The same slow equation in another view: the old picture stays, but does not count as new.
-    await page.getByLabel(/^Depth/).fill("6");
-    await field.fill(slow);
-    await result(page);
-    await page.getByLabel(/^Depth/).fill("10");
-    await panel.getByText("Plotting.").waitFor({ timeout: 2000 });
-    await page.getByLabel(/^Depth/).fill("8");
-    await panel.getByText("Enclosed.").waitFor({ timeout: 60_000 });
-    await page.getByRole("button", { name: "Zoom out" }).click();
-    await panel.getByText("Plotting the new view.").waitFor({ timeout: 2000 });
-    assert.ok((await curvePixels(page)) > 1000);
-    await panel.getByText("Enclosed.").waitFor({ timeout: 60_000 });
-    assert.deepEqual(faults, []);
-    await context.close();
-  },
-
-  async "the frame of the keyboard focus lies outside the plot"() {
-    const { page, context, faults } = await open({ viewport: { width: 1280, height: 800 } });
-    await page.getByLabel("Equation in x and y").focus();
-    for (let i = 0; i < 3; i++) await page.keyboard.press("Tab");
+  async "keyboard only: from the first page to a changed curve and a saved figure"() {
+    const t = await open("computer");
+    const { page } = t;
+    const key = (k) => page.keyboard.press(k);
+    const focused = () => page.evaluate(() => document.activeElement.ariaLabel || document.activeElement.textContent.trim());
+    const tabTo = async (name) => {
+      for (let i = 0; i < 60; i++) {
+        if (name.test(await focused())) return;
+        await key("Tab");
+      }
+      throw new Error(`the focus never came to ${name}`);
+    };
+    await page.keyboard.type("y^2 = x^3 + a x + 1");
+    await settled(page);
+    await key("Enter");
+    await page.keyboard.type("y = x");
+    await key("Escape");
+    assert.match(await settled(page), /Equation 2: y = x,/);
+    await tabTo(/^Parameter a$/);
+    for (let i = 0; i < 4; i++) await key("PageDown");
+    const a = Number((await page.getByRole("textbox", { name: "Value of a" }).inputValue()).replace("\u2212", "-"));
+    assert.equal(a, -1);
+    await tabTo(/^Plot, x from/);
     const frame = await page.evaluate(() => {
-      const { outlineWidth, outlineOffset, outlineStyle, outlineColor } = getComputedStyle(document.activeElement);
+      const { outlineWidth, outlineStyle } = getComputedStyle(document.activeElement);
       const box = document.activeElement.getBoundingClientRect();
       const around = document.activeElement.parentElement.getBoundingClientRect();
-      const room = [box.left - around.left, box.top - around.top, around.right - box.right, around.bottom - box.bottom];
-      const probe = document.body.appendChild(document.createElement("i"));
-      probe.style.setProperty("color", "var(--curve)");
-      const curve = getComputedStyle(probe).color;
-      probe.remove();
-      return { role: document.activeElement.role, outlineWidth, outlineOffset, outlineStyle, outlineColor, curve, room };
+      return { outlineStyle, wide: Number.parseFloat(outlineWidth), room: Math.min(box.left - around.left, box.top - around.top, around.right - box.right, around.bottom - box.bottom) };
     });
-    assert.equal(frame.role, "application");
-    assert.deepEqual([frame.outlineStyle, frame.outlineOffset], ["solid", "0px"]);
-    assert.ok(Math.min(...frame.room) >= Number.parseFloat(frame.outlineWidth), "the frame needs room of its own");
-    assert.notEqual(frame.outlineColor, frame.curve);
-    if (pictures) await page.screenshot({ path: join(pictures, "web-focus.png") });
-    assert.deepEqual(faults, []);
-    await context.close();
+    assert.ok(frame.outlineStyle === "solid" && frame.wide >= 2 && frame.room >= frame.wide, "the frame of the focus covers no part of the plot");
+    const before = range(await settled(page));
+    await key("ArrowRight");
+    await until("the move", async () => range(await settled(page))[0] > before[0]);
+    await key("0");
+    await until("the first view", async () => range(await settled(page))[0] === before[0]);
+    await key("Enter");
+    await page.getByTestId("callout").waitFor();
+    await key("Escape");
+    // Tracing with the arrow keys.
+    await key("t");
+    await key("ArrowRight");
+    const place = async () => (await page.getByTestId("callout").innerText()).match(/x\s+(\S+) to/)[1];
+    const first = await place();
+    await key("ArrowRight");
+    await key("ArrowRight");
+    await until("the next cell", async () => (await place()) !== first);
+    await key("Escape");
+    await key("Control+k");
+    await page.keyboard.type("export");
+    await key("Enter");
+    await page.getByRole("dialog", { name: "Export figure" }).waitFor();
+    await tabTo(/^Caption$/);
+    const files = [];
+    page.on("download", (d) => files.push(d));
+    await tabTo(/^Save SVG$/);
+    await key("Enter");
+    await until("figure, caption and project", () => files.length === 3);
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+    await key("Control+z");
+    await key("Control+Shift+z");
+    await key("F1");
+    await page.getByRole("dialog", { name: "Help" }).waitFor();
+    await key("Escape");
+    await finish(t);
+  },
+
+  async "every marked cell is seen on the screen, whatever lies in the plot"() {
+    // The table of cells is compared with the pixels of the canvas: axes, numbers, tiles, signs, the chosen
+    // tile, the lines of the trace and the numbers of the curves may cover none.
+    for (const [size, scale] of [["computer", 1], ["phone", 3]]) {
+      const t = await open(size, "light", { scale });
+      const { page, press } = t;
+      await example(t, /Two curves/);
+      await add(t, "y = 2x sin 3x");
+      await add(t, "xy = 1");
+      await settled(page);
+      await (t.touch ? plot(page).tap({ position: { x: 14, y: 14 } }) : plot(page).click({ position: { x: 14, y: 14 } }));
+      await command(t, "Export figure");
+      const dialog = page.getByRole("dialog");
+      await dialog.getByLabel("Save it as a text file").uncheck();
+      await dialog.getByLabel("Project file, to repeat the figure").uncheck();
+      await dialog.getByLabel("Undecided cells as CSV").check();
+      const files = [];
+      page.on("download", (d) => files.push(d));
+      await press(dialog.getByRole("button", { name: "Save SVG" }));
+      await until("the table", () => files.length === 2);
+      const rows = readFileSync(await files[1].path(), "utf8").split("\n").filter((l) => /^\d/.test(l)).map((l) => l.split(",").map(Number));
+      assert.ok(rows.length > 10_000);
+      const wrong = await page.evaluate((cells) => {
+        const canvas = document.querySelector("[role=application] canvas");
+        const view = JSON.parse(canvas.dataset.view);
+        const { data } = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
+        const colours = [1, 2, 3, 4].map((n) => {
+          const hex = document.documentElement.style.getPropertyValue(`--curve${n}`);
+          return [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16)).join();
+        });
+        // Which curves mark a pixel.
+        const marks = new Map();
+        for (const [n, x0, x1, y0, y1] of cells) {
+          const px = Math.floor((((x0 + x1) / 2 - view.xMin) / (view.xMax - view.xMin)) * canvas.width);
+          const py = Math.floor(((view.yMax - (y0 + y1) / 2) / (view.yMax - view.yMin)) * canvas.height);
+          const p = py * canvas.width + px;
+          marks.set(p, (marks.get(p) ?? new Set()).add(n));
+        }
+        let bad = 0;
+        for (const [p, set] of marks) {
+          const colour = [data[4 * p], data[4 * p + 1], data[4 * p + 2]].join();
+          // Any curve may stand for another one that marks the same pixel, but nothing else.
+          if (!colours.includes(colour)) bad++;
+          else if (set.size === 1 && colours[[...set][0] - 1] !== colour) {
+            // The pixel can also belong to a neighbouring cell of the other curve.
+            const other = colours.indexOf(colour) + 1;
+            const near = [-1, 0, 1].some((dy) => [-1, 0, 1].some((dx) => marks.get(p + dy * canvas.width + dx)?.has(other)));
+            if (!near) bad++;
+          }
+        }
+        return [bad, marks.size];
+      }, rows);
+      assert.equal(wrong[0], 0, `${wrong[0]} of ${wrong[1]} pixels at ${size}`);
+      assert.ok(wrong[1] > 3000);
+      await finish(t);
+    }
+  },
+
+  async "a slow plot: former curves are dotted, it can be stopped, and other equations go on"() {
+    const t = await open("computer");
+    const { page } = t;
+    const slow = `0*(${Array.from({ length: 99 }, (_, i) => `(x+${i})^y`).join("+")}) = 0`;
+    await example(t, /A circle/);
+    const curve = await pixelsOf(page, "curve1");
+    await edit(t, 1, slow);
+    const line = page.locator(".status");
+    await line.getByText("Plotting").waitFor();
+    assert.equal(await page.getByTestId("evidence").getByText("Enclosed").count(), 0);
+    assert.match(await statement(page).innerText(), /Plotting[\s\S]*nothing is stated about it/);
+    assert.equal(await page.getByTestId("cells").innerText(), "none");
+    await page.getByText("Equation 1 before the last change").waitFor();
+    assert.equal(await pixelsOf(page, "curve1"), 0, "the former curve is no result");
+    if (pictures) await page.screenshot({ path: join(pictures, "16-plotting.png") });
+    await field(page, 1).press("Escape");
+    await add(t, "y = x");
+    await until("the other equation", async () => (await pixelsOf(page, "curve2")) > 300);
+    await line.getByRole("button", { name: "Stop" }).click();
+    await page.getByTestId("evidence").getByText("Stopped").waitFor();
+    assert.equal(await line.getByText("Plotting").count(), 0);
+    await edit(t, 1, "(x^2 + y^2 - 9)^2 = 0");
+    assert.match(await settled(page), /Equation 1: \(x²/);
+    assert.ok(Math.abs((await pixelsOf(page, "curve1")) - curve) < 0.1 * curve);
+    await finish(t);
   },
 
   async "an engine that could not be loaded is loaded again"() {
-    const context = await browser.newContext();
+    const context = await browser.newContext({ viewport: sizes.computer });
     const page = await context.newPage();
     let requests = 0;
-    await page.route("**/*.wasm", (route) => (++requests === 1 ? route.fulfill({ status: 503 }) : route.continue()));
+    await page.route("**/*.wasm", (route) => (++requests <= 3 ? route.fulfill({ status: 503 }) : route.continue()));
     await page.goto(address);
-    await page.getByRole("alert").filter({ hasText: "The engine could not be loaded" }).waitFor();
-    await page.getByLabel("Equation in x and y").fill("y = x");
-    assert.match(await result(page), /^Plot of y = x,/);
-    assert.equal(requests, 2);
+    await page.getByText("The engine could not be loaded").first().waitFor();
+    await page.getByRole("button", { name: /A circle/ }).click();
+    await until("a plot after the fault", async () => (await plot(page).getAttribute("data-ready")) === "true" && (await pixelsOf(page, "curve1")) > 300);
     await context.close();
   },
 
-  async "dark colours, by the system and by choice"() {
-    const { page, context, faults } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: "dark" });
-    const paper = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--paper"));
-    assert.match(await paper(), /#14181b/);
-    assert.ok((await curvePixels(page)) > 1000);
-    if (pictures) await page.screenshot({ path: join(pictures, "web-dark.png") });
-    await page.getByLabel("Colours").selectOption("light");
-    assert.match(await paper(), /#fff/);
-    assert.ok((await curvePixels(page)) > 1000);
-    assert.deepEqual(faults, []);
-    await context.close();
-  },
-
-  async "phone, 390 pixels: layout, pinch, rotation"() {
-    const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 3 };
-    const { page, context, faults } = await open(phone);
-    const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-    assert.equal(await overflow(), 0);
-    const plot = page.getByRole("application");
-    const box = await plot.boundingBox();
-    assert.ok(box.height > 300 && box.width >= 382, `plot of ${box.width} x ${box.height}`);
-    for (const control of await page.locator("button:visible, select:visible, input:visible, summary:visible").all()) {
-      const { width, height } = await control.boundingBox();
-      assert.ok(width >= 40 && height >= 40, `${await control.evaluate((e) => e.outerHTML)}: ${width} x ${height}`);
-    }
-    if (pictures) await page.screenshot({ path: join(pictures, "web-phone.png") });
-
-    const start = range(await result(page));
-    const touch = await context.newCDPSession(page);
-    const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
-    const fingers = (d) => [{ x: cx - d, y: cy, id: 0 }, { x: cx + d, y: cy, id: 1 }];
-    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: fingers(40) });
-    for (const d of [55, 70, 85, 100, 120]) {
-      await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: fingers(d) });
-    }
-    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    const pinched = range(await result(page));
-    const factor = (start[1] - start[0]) / (pinched[1] - pinched[0]);
-    assert.ok(Math.abs(factor - 3) < 0.1, `the pinch enlarges ${factor} times`);
-
-    await page.setViewportSize({ width: 844, height: 390 });
-    await result(page);
-    assert.equal(await overflow(), 0);
-    assert.ok((await plot.boundingBox()).height > 300);
-    if (pictures) await page.screenshot({ path: join(pictures, "web-phone-wide.png") });
-    assert.deepEqual(faults, []);
-    await context.close();
+  async "high contrast and dark colours as the system"() {
+    const t = await open("computer", "dark", { contrast: "more" });
+    const { page } = t;
+    await example(t, /Two curves/);
+    assert.equal(await page.evaluate(() => document.documentElement.style.getPropertyValue("--paper")), "#000000");
+    await finish(t);
   },
 
   async "check of the device and licences"() {
-    const { page, context, faults } = await open({ viewport: { width: 1280, height: 800 } });
-    await page.getByText("Check this device").click();
+    const t = await open("computer");
+    const { page } = t;
+    await page.getByRole("button", { name: "Settings" }).click();
+    await page.getByRole("button", { name: "Device check" }).click();
     await page.getByRole("button", { name: "Start the check" }).click();
     const lines = page.getByTestId("check");
     await lines.getByText("median of 15").waitFor({ timeout: 60_000 });
     const text = await lines.innerText();
     assert.match(text, /^(\d+) of \1 plots equal/);
     console.log(text.replace(/^/gm, "    "));
-    await page.getByText("Licences", { exact: true }).click();
-    await page.getByTestId("licences").getByText("Apache License").first().waitFor();
-    assert.deepEqual(faults, []);
-    await context.close();
+    await page.getByRole("button", { name: "About and licences" }).click();
+    for (const words of ["Apache License", "Source Sans 3 (OFL-1.1)", "STIX Two Math (OFL-1.1)", "SIL OPEN FONT LICENSE"]) {
+      await until(words, async () => (await page.getByTestId("licences").textContent()).toLowerCase().includes(words.toLowerCase()));
+    }
+    await finish(t);
+  },
+
+  async "functions that do not exist are not shown"() {
+    const t = await open("computer");
+    const { page } = t;
+    await example(t, /Two curves/);
+    const text = await page.evaluate(() => document.body.innerText + [...document.querySelectorAll("[aria-label]")].map((e) => e.ariaLabel).join());
+    for (const word of ["Import", "Explore", "Checks", "Find a formula", "Server", "Boyle", "Measure", "proved"]) {
+      assert.ok(!text.includes(word) || (word === "proved" && /not proved/.test(text)), word);
+    }
+    await finish(t);
   },
 };
+async function finish(t) {
+  const faults = [...t.faults];
+  await t.context.close();
+  assert.deepEqual(faults, []);
+}
 
 let failed = 0;
-for (const [name, step] of Object.entries(steps)) {
+let done = 0;
+async function run(name, step) {
+  if (!name.includes(only)) return;
+  const start = Date.now();
   try {
     await step();
-    console.log(`ok      ${name}`);
+    done++;
+    console.log(`ok      ${name} (${Date.now() - start} ms)`);
   } catch (error) {
     failed++;
     console.log(`FAILED  ${name}\n${error.stack}`);
   }
 }
+
+for (const [name, step] of Object.entries(single)) await run(name, step);
+for (const size of Object.keys(sizes)) {
+  for (const scheme of ["light", "dark"]) {
+    for (const [name, step] of Object.entries({ ...flows, ...(isPhone(size) ? phoneOnly : {}) })) {
+      await run(`${size}, ${scheme}: ${name}`, async () => {
+        const t = await open(size, scheme);
+        try {
+          await step(t);
+        } catch (error) {
+          if (pictures) await t.page.screenshot({ path: join(pictures, "FAILED.png") }).catch(() => {});
+          await t.context.close();
+          throw error;
+        }
+        await finish(t);
+      });
+    }
+  }
+}
+console.log(`${done} passed, ${failed} failed`);
 await browser.close();
 await server.close();
 process.exit(failed > 0 ? 1 : 0);

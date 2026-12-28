@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { NativeEngine, type Invoke } from "../src/engine/native-engine.ts";
-import { PlotError, type Engine, type ErrorKind, type PlotRequest } from "../src/engine/types.ts";
+import { PlotError, type Engine, type ErrorKind } from "../src/engine/types.ts";
 import { WasmEngine, type WorkerLike } from "../src/engine/wasm-engine.ts";
 import { WasmModule } from "../src/engine/wasm-module.ts";
 import type { FromWorker, ToWorker } from "../src/engine/wasm-worker.ts";

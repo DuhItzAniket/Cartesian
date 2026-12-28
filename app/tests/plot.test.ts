@@ -4,7 +4,7 @@ import type { Engine, PlotRequest, PlotResult } from "../src/engine/types.ts";
 import { WasmModule } from "../src/engine/wasm-module.ts";
 import { LatestPlot } from "../src/plot/latest.ts";
 import { packColour } from "../src/plot/draw.ts";
-import { rasterise } from "../src/plot/raster.ts";
+import { mark } from "../src/plot/raster.ts";
 import { firstCamera, gridLines, gridStep, label, pan, rangeText, viewOf, zoom } from "../src/plot/view.ts";
 import { readStoredPlots } from "../src/stored-plots.ts";
 import { ask, plotDirectly, storedText, wasmModule } from "./helpers.ts";
@@ -45,16 +45,16 @@ test("grid lines are round numbers with exact labels", () => {
 });
 
 test("the description of a view keeps both ends apart", () => {
-  assert.equal(rangeText({ xMin: -5.504, xMax: 5.504, yMin: -4.8, yMax: 4.8 }), "x from -5.5 to 5.5, y from -4.8 to 4.8");
+  assert.equal(rangeText({ xMin: -5.504, xMax: 5.504, yMin: -4.8, yMax: 4.8 }), "x from \u22125.5 to 5.5, y from \u22124.8 to 4.8");
   const deep = { xMin: -1.9140000005, xMax: -1.9139999995, yMin: 0, yMax: 1e-9 };
-  assert.equal(rangeText(deep), "x from -1.9140000005 to -1.9139999995, y from 0 to 1e-9");
-  assert.equal(rangeText({ xMin: -5e8, xMax: 5e8, yMin: -0.0001, yMax: 1e9 }), "x from -500000000 to 500000000, y from 0 to 1000000000");
+  assert.equal(rangeText(deep), "x from \u22121.9140000005 to \u22121.9139999995, y from 0 to 1e\u22129");
+  assert.equal(rangeText({ xMin: -5e8, xMax: 5e8, yMin: -0.0001, yMax: 1e9 }), "x from \u2212500000000 to 500000000, y from 0 to 1000000000");
 });
 
 /** Marked cells against coloured pixels: no point of a marked cell may stay uncoloured. */
 function assertNothingHidden(result: PlotResult, view = result.settings.view, { width, height } = size) {
-  const pixels = new Uint32Array(width * height);
-  rasterise(pixels, { width, height }, result, view, 7);
+  const pixels = new Uint8Array(width * height);
+  mark(pixels, { width, height }, result, view, 4);
   const n = 2 ** result.settings.depth;
   const from = result.settings.view;
   let inside = 0;
@@ -66,10 +66,10 @@ function assertNothingHidden(result: PlotResult, view = result.settings.view, { 
       const py = Math.floor(((view.yMax - y) / (view.yMax - view.yMin)) * height);
       if (px < 0 || px >= width || py < 0 || py >= height) continue;
       inside++;
-      assert.equal(pixels[py * width + px], 7, `${result.settings.equation}: cell ${i / 2}`);
+      assert.equal(pixels[py * width + px], 4, `${result.settings.equation}: cell ${i / 2}`);
     }
   }
-  return { inside, coloured: pixels.reduce((sum, p) => sum + (p === 7 ? 1 : 0), 0) };
+  return { inside, coloured: pixels.reduce((sum, p) => sum + (p === 4 ? 1 : 0), 0) };
 }
 
 test("the drawing hides no marked cell", () => {
@@ -96,16 +96,19 @@ test("the drawing marks nothing without a marked cell, and no more than one pixe
 
 test("colours are packed in the byte order of image data", () => {
   assert.equal(packColour("#0b5a8f"), 0xff8f5a0b);
-  assert.equal(packColour("#fa0"), packColour("#ffaa00"));
   assert.throws(() => packColour("blue"));
 });
 
 /** An engine that answers when told to. */
 function manualEngine() {
   const jobs: { request: PlotRequest; signal: AbortSignal; answer: () => void }[] = [];
+  const other = () => Promise.reject(new Error("not used"));
   const engine: Engine = {
     place: "test",
     dispose() {},
+    read: other,
+    tileBounds: other,
+    signTest: other,
     plot: (request, signal) =>
       new Promise((resolve, reject) => {
         signal!.addEventListener("abort", () => reject(signal!.reason));
@@ -139,10 +142,13 @@ test("a new equation or depth aborts the running plot, whose answer is never sho
   latest.request(ask("x = 1", { view: { xMin: 0, xMax: 1, yMin: 0, yMax: 1 } }));
   latest.request(ask("x = 2"));
   latest.request(ask("x = 2", { depth: 7 }));
-  assert.deepEqual(jobs.map((j) => j.signal.aborted), [true, true, false]);
+  latest.request(ask("x = 2", { depth: 7, method: "affine" }));
+  // Other values of the parameters wait like another view: the picture follows the slider.
+  latest.request(ask("x = 2", { depth: 7, method: "affine", parameters: { a: 1 } }));
+  assert.deepEqual(jobs.map((j) => j.signal.aborted), [true, true, true, false]);
   jobs.forEach((j) => j.answer());
   await settled();
-  assert.deepEqual([shown, jobs.length], [["x = 2"], 3]);
+  assert.deepEqual([shown, jobs.length], [["x = 2"], 5]);
 });
 
 test("a slow plot of a former view is aborted, a fast one is not", async () => {

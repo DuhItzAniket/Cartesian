@@ -8,10 +8,11 @@ const PATIENCE = 1000;
 /**
  * Keeps the engine at the newest request.
  *
- * A request for another equation or depth makes the running one worthless, so it is aborted. A
- * request for another part of the same plot waits until the running one is done, because its
- * picture is still useful while the user moves; of the waiting ones only the newest is kept. A
- * slow plot is the exception: it is aborted as well, so that the user need not wait for two.
+ * A request for another equation, depth or method makes the running one worthless, so it is aborted. A
+ * request with another view or other values of the parameters waits until the running one is done,
+ * because its picture is still useful while the user moves the plot or a slider; of the waiting ones
+ * only the newest is kept. A slow plot is the exception: it is aborted as well, so that the user need
+ * not wait for two.
  */
 export class LatestPlot {
   readonly #engine: Engine;
@@ -28,8 +29,9 @@ export class LatestPlot {
 
   request(request: PlotRequest): void {
     const running = this.#running;
-    const samePlot = running?.request.equation === request.equation && running.request.depth === request.depth;
-    if (samePlot && this.#now() - running.since < PATIENCE) {
+    const { equation, depth, method } = running?.request ?? {};
+    const samePlot = equation === request.equation && depth === request.depth && method === request.method;
+    if (running && samePlot && this.#now() - running.since < PATIENCE) {
       this.#waiting = request;
       return;
     }

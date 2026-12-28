@@ -113,6 +113,12 @@ const added = [
   ["Windows, MSI", "dialogs and helper library of the [WiX Toolset](https://github.com/wixtoolset/wix3) 3.14.1", "MS-RL"],
 ];
 
+// Copied into src/fonts from the packages of Fontsource, which take them from Google Fonts.
+const fonts = [
+  ["Source Sans 3", "Adobe, 2010-2020", "text, eight files with parts of the characters", "LICENSE-Source-Sans-3.txt"],
+  ["STIX Two Math", "The STIX Fonts Project Authors, 2001-2021", "formulas", "LICENSE-STIX-Two-Math.txt"],
+];
+
 const table = (list) =>
   ["| Name | Version | Licence |", "|---|---|---|", ...list.map((p) => `| ${p.name} | ${p.version} | ${p.licence} |`)].join("\n");
 const shipped = (list) => list.filter((p) => p.shipped);
@@ -125,7 +131,15 @@ The engines of Project Cartesian contain no third-party code. The application ad
 
 A part under MPL-2.0 is used unchanged; its source is at \`https://crates.io/crates/NAME/VERSION\`. The conditions of this licence concern its own files, not the rest of the application.
 
-The web version contains only the engines, the standard library of Rust and Svelte.
+The web version contains only the engines, the standard library of Rust, Svelte and the fonts.
+
+## Shipped: fonts
+
+The icons, the logo and the pictures of curves were made for this project.
+
+| Font | Authors | Used for | Licence |
+|---|---|---|---|
+${fonts.map(([name, authors, use]) => `| ${name} | ${authors} | ${use} | OFL-1.1 |`).join("\n")}
 
 ## Shipped: packages of the page
 
@@ -176,6 +190,9 @@ for (const [file, label] of [
 ]) {
   const text = readFileSync(join(app, "licences", file), "utf8").replaceAll("\r\n", "\n").trim();
   byText.set(text, [...(byText.get(text) ?? []), label]);
+}
+for (const [name, , , file] of fonts) {
+  byText.set(readFileSync(join(app, "src", "fonts", file), "utf8").replaceAll("\r\n", "\n").trim(), [`${name} (OFL-1.1), font`]);
 }
 const line = "=".repeat(72);
 const sections = [...byText].map(([text, labels]) => `${line}\n${labels.join("\n")}\n${line}\n\n${text}\n`);

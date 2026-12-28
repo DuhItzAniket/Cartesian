@@ -1,0 +1,134 @@
+<script lang="ts">
+  // Keys for formulas on phones. They act on the focused text field, which keeps the focus.
+  import Icon from "./Icon.svelte";
+
+  let { onletters }: { onletters: () => void } = $props();
+
+  interface Key {
+    readonly face: string;
+    readonly name: string;
+    /** Text that is put in, and how far the caret then moves back. */
+    readonly text?: string;
+    readonly back?: number;
+    readonly kind?: "digit" | "name";
+  }
+  const digit = (d: string): Key => ({ face: d, name: d, text: d, kind: "digit" });
+  const rows: readonly (readonly Key[])[] = [
+    [
+      { face: "x", name: "x", text: "x", kind: "name" },
+      { face: "y", name: "y", text: "y", kind: "name" },
+      { face: "(", name: "opening bracket", text: "(" },
+      { face: ")", name: "closing bracket", text: ")" },
+      { face: "power", name: "to the power of", text: "^" },
+      { face: "erase", name: "delete" },
+    ],
+    [digit("7"), digit("8"), digit("9"), { face: "\u00f7", name: "divided by", text: "/" }, { face: "\u221a", name: "square root", text: "sqrt()", back: 1 }, { face: "sin", name: "sin", text: "sin()", back: 1 }],
+    [digit("4"), digit("5"), digit("6"), { face: "\u00d7", name: "times", text: "*" }, { face: "\u03c0", name: "pi", text: "pi" }, { face: "cos", name: "cos", text: "cos()", back: 1 }],
+    [digit("1"), digit("2"), digit("3"), { face: "\u2212", name: "minus", text: "-" }, { face: "e", name: "e", text: "e", kind: "name" }, { face: "ln", name: "ln", text: "ln()", back: 1 }],
+    [{ face: "abc", name: "abc, letters" }, digit("0"), { face: ".", name: "decimal point", text: ".", kind: "digit" }, { face: "+", name: "plus", text: "+" }, { face: "=", name: "equals", text: "=" }, { face: "Done", name: "Done" }],
+  ];
+
+  function press(key: Key) {
+    const input = document.activeElement;
+    if (!(input instanceof HTMLInputElement)) return;
+    if (key.face === "Done") return input.blur();
+    if (key.face === "abc") return onletters();
+    let from = input.selectionStart ?? input.value.length;
+    const to = input.selectionEnd ?? from;
+    if (key.face === "erase") {
+      if (from === to) {
+        // `sin()` goes as a whole, like it came.
+        const word = /(sqrt|sin|cos|ln)\($/.exec(input.value.slice(0, from));
+        if (word && input.value[to] === ")") {
+          input.setRangeText("", from - word[0].length, to + 1, "end");
+          from = -1;
+        } else from = Math.max(0, from - (input.value.codePointAt(from - 2)! > 0xffff ? 2 : 1));
+      }
+      if (from >= 0) input.setRangeText("", from, to, "end");
+    } else {
+      input.setRangeText(key.text!, from, to, "end");
+      const caret = input.selectionStart! - (key.back ?? 0);
+      input.setSelectionRange(caret, caret);
+    }
+    input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    // The caret can have left the visible part of a long formula.
+    if (input.selectionEnd === input.value.length) input.scrollLeft = input.scrollWidth;
+  }
+</script>
+
+<div class="keys" role="group" aria-label="Formula keys" data-keys>
+  {#each rows as row, i (i)}
+    {#each row as key (key.face)}
+      <button
+        type="button"
+        class={[key.kind ?? "sign", { done: key.face === "Done" }]}
+        aria-label={key.name}
+        tabindex="-1"
+        onpointerdown={(e) => e.preventDefault()}
+        onclick={() => press(key)}
+      >
+        {#if key.face === "erase"}<Icon name="erase" size={24} />{:else if key.face === "power"}<i class="power" aria-hidden="true"></i>{:else if key.kind === "name"}<i>{key.face}</i>{:else}{key.face}{/if}
+      </button>
+    {/each}
+  {/each}
+</div>
+
+<style>
+  .keys {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    grid-auto-rows: 3.1875rem;
+    gap: 1px;
+    flex: none;
+    background: var(--line);
+    border-top: 1px solid var(--line);
+    padding-bottom: env(safe-area-inset-bottom);
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: manipulation;
+  }
+  button {
+    border: 0;
+    border-radius: 0;
+    background: var(--panel);
+    font-size: 1.1875rem;
+    cursor: pointer;
+  }
+  button:active {
+    background: var(--mark);
+  }
+  .digit {
+    background: var(--raised);
+  }
+  button i {
+    font-family: var(--math);
+    font-style: normal;
+  }
+  i {
+    font-size: 1.2em;
+  }
+  .name i,
+  .sign i {
+    font-style: italic;
+  }
+  /* Drawn by the style sheet, because the name of the key is not x followed by n. */
+  .power::before {
+    content: "x";
+  }
+  .power::after {
+    content: "n";
+    font-size: 0.6em;
+    vertical-align: super;
+  }
+  .done {
+    background: var(--ink);
+    color: var(--paper);
+    font-weight: 600;
+    font-size: 1rem;
+  }
+  @media (max-height: 44rem) {
+    .keys {
+      grid-auto-rows: 2.75rem;
+    }
+  }
+</style>

@@ -1,0 +1,41 @@
+<script lang="ts">
+  // A plot without tools: the comparison of the first page, small pictures of the examples, the preview of a figure.
+  import type { Colours } from "../appearance/palettes.ts";
+  import { settings } from "../appearance/settings.svelte.ts";
+  import type { PlotResult } from "../engine/types.ts";
+  import { Painter, type Curve } from "../plot/draw.ts";
+  import type { Camera, Size } from "../plot/view.ts";
+
+  interface Props {
+    label: string;
+    size: Size;
+    camera: Camera;
+    curves: readonly Curve[];
+    tiles?: PlotResult | null;
+    grid?: boolean;
+    numbers?: boolean;
+    tagged?: boolean;
+    colours?: Colours;
+    fontSize?: number;
+  }
+  let { label, size, camera, curves, tiles = null, grid = false, numbers = false, tagged = false, colours = settings.colours, fontSize = 13 }: Props = $props();
+  let canvas: HTMLCanvasElement;
+  let painter: Painter | undefined;
+
+  $effect(() => {
+    painter ??= new Painter(canvas);
+    painter.draw({ camera, size, ratio: Math.min(Math.max(devicePixelRatio, 1), 3), curves, front: null, tiles, grid, numbers, tagged, colours, fontSize });
+  });
+</script>
+
+<div role={label ? "img" : undefined} aria-label={label || undefined} aria-hidden={!label} style:width="{size.width}px" style:height="{size.height}px">
+  <canvas bind:this={canvas}></canvas>
+</div>
+
+<style>
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+</style>
