@@ -2,6 +2,7 @@
 
 #include "cartesian/polytope_capi.hpp"
 #include "cartesian/polytope_nd.hpp"
+#include "cartesian/regular_polytopes4.hpp"
 #include "cartesian/spissitude.hpp"
 #include "cartesian/tape_geometry.hpp"
 
@@ -16,6 +17,7 @@
 
 using cartesian::spissitude::PolytopeN;
 using cartesian::spissitude::RegularPolytope;
+using cartesian::spissitude::RegularPolytope4;
 
 struct CartesianPolytope {
     PolytopeN body;
@@ -36,6 +38,11 @@ int32_t polytope_call(F&& body) noexcept {
     } catch (...) {
         return CARTESIAN_POLYTOPE_INVALID_ARGUMENT;
     }
+}
+
+bool in_every_dimension(int32_t kind) { return kind >= CARTESIAN_POLYTOPE_SIMPLEX && kind <= CARTESIAN_POLYTOPE_CROSS; }
+bool in_four_dimensions(int32_t kind) {
+    return kind == CARTESIAN_POLYTOPE_CELL_24 || kind == CARTESIAN_POLYTOPE_CELL_120 || kind == CARTESIAN_POLYTOPE_CELL_600;
 }
 
 } // namespace
@@ -83,9 +90,25 @@ int cartesian_spissitude_christoffel_tape(
     }
 }
 
+double cartesian_polytope_face_count(int32_t kind, size_t dimension, size_t k) {
+    double count = std::numeric_limits<double>::quiet_NaN();
+    polytope_call([&] {
+        if (in_every_dimension(kind) && dimension >= 1 && k <= dimension) {
+            count = cartesian::spissitude::face_counts(static_cast<RegularPolytope>(kind), dimension)[k];
+        } else if (in_four_dimensions(kind) && dimension == 4 && k <= 4) {
+            count = static_cast<double>(cartesian::spissitude::face_counts(static_cast<RegularPolytope4>(kind))[k]);
+        }
+        return true;
+    });
+    return count;
+}
+
 double cartesian_polytope_memory(int32_t kind, size_t dimension, size_t up_to) {
     double bytes = std::numeric_limits<double>::quiet_NaN();
-    if (kind >= 0 && kind <= 2 && dimension >= 1) {
+    if (in_four_dimensions(kind) && dimension == 4) {
+        return 1e6; // more than any of them takes, also while it is made
+    }
+    if (in_every_dimension(kind) && dimension >= 1) {
         bytes = std::numeric_limits<double>::infinity(); // kept if the dimension is refused
         polytope_call([&] {
             bytes = cartesian::spissitude::polytope_memory(static_cast<RegularPolytope>(kind), dimension, up_to == 0 ? dimension : up_to);
@@ -101,7 +124,18 @@ int32_t cartesian_polytope_create(int32_t kind, size_t dimension, double circumr
     }
     *out = nullptr;
     return polytope_call([&] {
-        auto body = cartesian::spissitude::make_regular_polytope(static_cast<RegularPolytope>(kind), dimension, circumradius, up_to);
+        PolytopeN body;
+        if (in_four_dimensions(kind)) {
+            if (dimension != 4) {
+                return false;
+            }
+            body = cartesian::spissitude::make_regular_polytope4(static_cast<RegularPolytope4>(kind), circumradius);
+            if (up_to != 0 && up_to < 4) {
+                body.faces.resize(up_to + 1);
+            }
+        } else {
+            body = cartesian::spissitude::make_regular_polytope(static_cast<RegularPolytope>(kind), dimension, circumradius, up_to);
+        }
         *out = new CartesianPolytope{std::move(body)};
         return true;
     });
@@ -157,6 +191,42 @@ int32_t cartesian_polytope_polygon(const CartesianPolytope* polytope, size_t fac
             return false;
         }
         std::copy(polygon.begin(), polygon.end(), out);
+        return true;
+    });
+}
+
+size_t cartesian_polytope_polygon_corners(const CartesianPolytope* polytope) {
+    return (polytope == nullptr || polytope->body.count(2) == 0) ? 0 : polytope->body.faces[2].bound.size(); // as many as edges
+}
+
+int32_t cartesian_polytope_polygons(const CartesianPolytope* polytope, uint32_t* lengths, size_t lengths_capacity, uint32_t* corners,
+                                    size_t corners_capacity) {
+    return polytope_call([&] {
+        const size_t total = cartesian_polytope_polygon_corners(polytope);
+        if (polytope == nullptr || lengths_capacity < polytope->body.count(2) || corners_capacity < total ||
+            (total != 0 && (lengths == nullptr || corners == nullptr))) {
+            return false;
+        }
+        const PolytopeN& p = polytope->body;
+        const bool solid = p.space == 3 && p.dimension == 3;
+        const auto centre = solid ? cartesian::spissitude::solid_centre(p) : std::array<double, 3>{};
+        for (size_t f = 0; f < p.count(2); ++f) {
+            const auto polygon = solid ? cartesian::spissitude::outward_polygon(p, f, centre) : p.polygon(f);
+            lengths[f] = static_cast<uint32_t>(polygon.size());
+            corners = std::copy(polygon.begin(), polygon.end(), corners);
+        }
+        return true;
+    });
+}
+
+int32_t cartesian_polytope_measure(const CartesianPolytope* polytope, double* area, double* volume) {
+    return polytope_call([&] {
+        if (polytope == nullptr || area == nullptr || volume == nullptr) {
+            return false;
+        }
+        const auto size = cartesian::spissitude::measure_solid(polytope->body);
+        *area = size.area;
+        *volume = size.volume;
         return true;
     });
 }

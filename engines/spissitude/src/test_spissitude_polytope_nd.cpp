@@ -4,6 +4,7 @@
 #include "cartesian/polytope4d.hpp"
 #include "cartesian/polytope_capi.hpp"
 #include "cartesian/polytope_nd.hpp"
+#include "cartesian/regular_polytopes4.hpp"
 #include "test_require.hpp"
 
 #include <algorithm>
@@ -465,6 +466,119 @@ void test_projection() {
     require(project_orthographic(segment)[0][1] == 0.0, "missing coordinates are 0");
 }
 
+/// The polytopes of four dimensions with 24, 120 and 600 cells, and solids cut from them.
+void test_four_dimensions() {
+    const double phi = std::numbers::phi;
+    struct Known {
+        RegularPolytope4 kind;
+        std::vector<size_t> faces;
+        double edge;          // for circumradius 1
+        double volume;        // for edge 1
+        size_t cell_vertices; // of every cell
+        size_t sides;         // of every 2-face
+    };
+    for (const Known& k : {Known{RegularPolytope4::Cell24, {24, 96, 96, 24}, 1.0, 2.0, 6, 3},
+                           Known{RegularPolytope4::Cell120, {600, 1200, 720, 120}, 1.0 / (phi * phi * std::numbers::sqrt2),
+                                 3.75 * (105.0 + 47.0 * std::sqrt(5.0)), 20, 5},
+                           Known{RegularPolytope4::Cell600, {120, 720, 1200, 600}, 1.0 / phi, 6.25 * phi * phi * phi, 4, 3}}) {
+        const std::string name = std::to_string(static_cast<int>(k.kind)) + "-cell: ";
+        const PolytopeN p = make_regular_polytope4(k.kind, 2.0);
+        require(p.complete() && counts(p) == k.faces && p.euler_characteristic() == 0 && p.consistent(), name + "faces and incidences");
+        const auto known = face_counts(k.kind);
+        for (int d = 0; d <= 4; ++d) {
+            require(p.count(d) == known[static_cast<size_t>(d)], name + "table of the faces");
+        }
+        const auto edges = edge_lengths(p);
+        require(std::abs(edges[0] - 2.0 * k.edge) < 1e-14 && std::abs(edges[1] - 2.0 * k.edge) < 1e-14, name + "edges");
+        for (size_t v = 0; v < p.vertices(); ++v) {
+            require(std::abs(std::sqrt(PolytopeN::dot(p.vertex(v), p.vertex(v))) - 2.0) < 1e-14, name + "circumradius");
+        }
+        for (size_t f = 0; f < p.count(2); ++f) {
+            require(p.polygon(f).size() == k.sides, name + "sides of a face");
+        }
+        require(std::abs(volume(p) / (k.volume * std::pow(2.0 * k.edge, 4)) - 1.0) < 1e-11, name + "volume");
+
+        // Slices: solids with the area and volume that the four-dimensional code finds, and outward polygons.
+        std::mt19937_64 rng(17);
+        std::uniform_real_distribution<double> uniform(-1.0, 1.0);
+        for (int trial = 0; trial < 12; ++trial) {
+            PolytopeN q = p;
+            q.rotate(0, 3, uniform(rng));
+            q.rotate(1, 3, uniform(rng));
+            const PolytopeN s = slice(q, std::array<double, 4>{0.0, 0.0, 0.0, 1.0}, 1.6 * uniform(rng));
+            require(s.dimension == 3 && s.consistent(), name + "slice");
+            const SolidSize size = measure_solid(s);
+            require(std::abs(size.volume / volume(s) - 1.0) < 1e-11 && size.area > 0.0, name + "volume of a slice");
+            // Every edge is passed once in each direction, and every face looks away from the centre.
+            std::set<std::pair<uint32_t, uint32_t>> passed;
+            const auto centre = solid_centre(s);
+            for (size_t f = 0; f < s.count(2); ++f) {
+                const auto polygon = outward_polygon(s, f, centre);
+                for (size_t i = 0; i < polygon.size(); ++i) {
+                    require(passed.insert({polygon[i], polygon[(i + 1) % polygon.size()]}).second, name + "orientation");
+                }
+            }
+            require(passed.size() == 2 * s.count(1), name + "closed surface");
+        }
+    }
+    // The dual of the cube is the cross-polytope, in any dimension; the dual of the dual has the numbers of the first.
+    for (size_t n = 2; n <= 6; ++n) {
+        const PolytopeN cube = make_regular_polytope(RegularPolytope::Cube, n, 1.0);
+        const PolytopeN dual = dual_of_regular(cube, 1.0);
+        require(dual.consistent() && counts(dual) == counts(make_regular_polytope(RegularPolytope::CrossPolytope, n, 1.0)), "dual of the cube");
+        require(std::abs(volume(dual) / exact_volume(RegularPolytope::CrossPolytope, n, 1.0) - 1.0) < 1e-12, "volume of the dual");
+        require(counts(dual_of_regular(dual, 1.0)) == counts(cube), "dual of the dual");
+    }
+    // A cube of edge 2, and a slice with the known numbers of the picture in the design: 12 corners, 18 edges, 8 faces.
+    const SolidSize cube = measure_solid(make_regular_polytope(RegularPolytope::Cube, 3, std::sqrt(3.0)));
+    require(std::abs(cube.area - 24.0) < 1e-13 && std::abs(cube.volume - 8.0) < 1e-13, "size of a cube");
+    PolytopeN corner = make_regular_polytope(RegularPolytope::Cube, 4, 2.0);
+    corner.rotate(0, 3, std::numbers::pi / 4.0);
+    corner.rotate(1, 3, std::atan(std::sqrt(0.5)));
+    corner.rotate(2, 3, std::numbers::pi / 6.0);
+    const PolytopeN s = slice(corner, std::array<double, 4>{0.0, 0.0, 0.0, 1.0}, 0.4);
+    require(counts(s) == std::vector<size_t>{12, 18, 8} && std::abs(measure_solid(s).volume - 8.0 * diagonal_slice(4, 2.4)) < 1e-12,
+            "slice of the cube with a corner along the last axis");
+
+    require_throws([] { (void)make_regular_polytope4(static_cast<RegularPolytope4>(5)); }, "unknown polytope");
+    require_throws([] { (void)make_regular_polytope4(RegularPolytope4::Cell120, -1.0); }, "negative radius");
+    require_throws([] { (void)make_regular_polytope4(RegularPolytope4::Cell24, std::nan("")); }, "radius not a number");
+    require_throws([] { (void)dual_of_regular(make_regular_polytope(RegularPolytope::Cube, 4, 1.0, 2), 1.0); }, "dual of a part");
+    require_throws([] { (void)measure_solid(make_regular_polytope(RegularPolytope::Cube, 4)); }, "size of something else");
+
+    CartesianPolytope* body = nullptr;
+    CartesianPolytope* cut = nullptr;
+    const std::array<double, 4> last = {0.0, 0.0, 0.0, 1.0};
+    double area = 0.0;
+    double size = 0.0;
+    require(cartesian_polytope_create(CARTESIAN_POLYTOPE_CELL_120, 4, 1.0, 3, &body) == CARTESIAN_POLYTOPE_OK, "C: 120-cell");
+    require(cartesian_polytope_count(body, 3) == 120 && cartesian_polytope_count(body, 4) == 0, "C: stored faces");
+    require(cartesian_polytope_measure(body, &area, &size) == CARTESIAN_POLYTOPE_INVALID_ARGUMENT, "C: not a solid");
+    require(cartesian_polytope_slice(body, last.data(), 0.2, &cut) == CARTESIAN_POLYTOPE_OK && cartesian_polytope_dimension(cut) == 3, "C: slice");
+    require(cartesian_polytope_measure(cut, &area, &size) == CARTESIAN_POLYTOPE_OK && size > 1.0 && area > 4.0, "C: size");
+    std::vector<uint32_t> lengths(cartesian_polytope_count(cut, 2));
+    std::vector<uint32_t> corners(cartesian_polytope_polygon_corners(cut));
+    require(corners.size() == 2 * cartesian_polytope_count(cut, 1), "C: corners");
+    require(cartesian_polytope_polygons(cut, lengths.data(), lengths.size(), corners.data(), corners.size() - 1) != 0, "C: no room");
+    require(cartesian_polytope_polygons(cut, lengths.data(), lengths.size(), corners.data(), corners.size()) == CARTESIAN_POLYTOPE_OK, "C: polygons");
+    size_t sum = 0;
+    for (const uint32_t l : lengths) {
+        sum += l;
+    }
+    require(sum == corners.size(), "C: lengths");
+    cartesian_polytope_destroy(cut);
+    cartesian_polytope_destroy(body);
+    require(cartesian_polytope_create(CARTESIAN_POLYTOPE_CELL_24, 5, 1.0, 0, &body) == CARTESIAN_POLYTOPE_INVALID_ARGUMENT, "C: 24-cell in 5D");
+    require(cartesian_polytope_face_count(CARTESIAN_POLYTOPE_CUBE, 30, 2) == std::ldexp(435.0, 28) &&
+                cartesian_polytope_face_count(CARTESIAN_POLYTOPE_CELL_600, 4, 3) == 600.0 &&
+                std::isnan(cartesian_polytope_face_count(CARTESIAN_POLYTOPE_CELL_600, 5, 3)) &&
+                std::isnan(cartesian_polytope_face_count(CARTESIAN_POLYTOPE_CUBE, 3, 4)) && std::isnan(cartesian_polytope_face_count(9, 4, 0)),
+            "C: known numbers");
+    require(cartesian_polytope_measure(nullptr, &area, &size) != 0 && cartesian_polytope_polygon_corners(nullptr) == 0 &&
+                cartesian_polytope_polygons(nullptr, nullptr, 0, nullptr, 0) != 0,
+            "C: null solid");
+}
+
 void test_malformed_and_c_interface() {
     const double nan = std::nan("");
     require_throws([] { (void)make_regular_polytope(RegularPolytope::Cube, 0); }, "dimension 0");
@@ -562,6 +676,7 @@ int main() {
     test_random_slices();
     test_contact();
     test_projection();
+    test_four_dimensions();
     test_malformed_and_c_interface();
     std::cout << "[spissitude_polytope_nd] PASS\n";
     return 0;
