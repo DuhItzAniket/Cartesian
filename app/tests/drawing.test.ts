@@ -377,7 +377,7 @@ test("the small preview of a figure has the numbers where the figure has them", 
   const whole = { width: 325, height: 325 };
   const blocked = [60, 300, 140, 325] as const;
   const at = (share: number) => {
-    const free = (l: number, t: number, r: number, b: number) => l / share > blocked[2] || r / share < blocked[0] || b / share < blocked[1];
+    const free = (l: number, _: number, r: number, b: number) => l / share > blocked[2] || r / share < blocked[0] || b / share < blocked[1];
     const { bottom, left } = axes(view, { width: whole.width * share, height: whole.height * share }, 9.33 * share, (t) => 5 * share * t.length, free);
     return [...bottom, ...left].map((n) => [n.text, n.anchor, n.x / share, n.y / share] as const);
   };
