@@ -415,8 +415,8 @@ impl Interval {
             return Self::entire();
         }
         if self.hi == 0.0 {
-            // Only 0^y with y >= 0 is defined, and it is 0 or 1.
-            return Self::new(0.0, 1.0);
+            // Only 0^y with y >= 0 is defined. It is 1 for y = 0, else 0.
+            return Self::new(0.0, if exp.lo > 0.0 { 0.0 } else { 1.0 });
         }
         self.ln().mul(exp).exp()
     }

@@ -21,6 +21,8 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 - `certified_plot_2d_affine`, which combines interval and affine enclosures; the test set `bench_implicit1k` with exactly verified zeros.
 - `solve_constrained`: curve fitting with bounds, locked parameters and priors; `bind_parameters` writes fitted values back into the expression.
 - LaTeX output and input for expressions, both with round-trip tests.
+- `abscissa::notation`: a reader for formulas as people write them, in text and LaTeX (28 December 2026). It accepts products without a sign, functions without brackets, `sin^2 x`, `|x|`, Unicode signs, equations and inequalities, and further functions, which it rewrites into existing operations. It returns the expression with the kind of statement, the parameters, warnings for ambiguous input and a rendering of how the formula was read. Errors name the character and a remedy. After a review the same day, input that was misread without a warning is now read differently, refused or given a warning, among it `sin 2*x`, `e^-kt`, `P(x) = x^2`, `ln|x|^2`, `2\frac{1}{2}`, nested bars and copied text. Rules, domains and the differences to `parse_expr`: [METHODS, section 1.1](docs/METHODS.md#11-reading-formulas-as-people-write-them). `parse_expr`, `parse_implicit` and `parse_latex` are unchanged.
+- `cartesian-cli eval --formula TEXT` and `--latex TEXT`, which use this reader and report how the formula was read. The output for `--expr` is unchanged.
 - `cartesian-cli eval`: value, derivative and enclosure of an expression as JSON. `--help`, `-h` and `help` print the usage of the program and of every subcommand.
 - An interpreter for the emitted WGSL with the error bounds of the language specification, and validation with naga (`scripts/validate_wgsl.sh`).
 
@@ -82,6 +84,7 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 - README rewritten: architecture diagram (`docs/assets/architecture.svg`), badges for the languages and the state of the project, shorter tables of results and limits, and the next steps of the roadmap. No result changed.
 - Intervals round outward in every operation. A tile is labelled free of zeros under the stated assumptions of IEEE 754 rounding and library functions within 2 units in the last place.
 - `min` and `max` return NaN if either operand is NaN, in Rust and C++; a derivative of zero stays zero through an infinite partial derivative.
+- The enclosure of 0^y for y > 0 is 0 instead of [0, 1]. Odd roots of negative numbers need it.
 - Expressions with more than 65,536 instructions are refused; before, the register index wrapped around.
 - `export-dataset` writes compressed shards with curve points and images, unique targets and a split field. `--plain` and `--no-raster` reduce the output.
 - Navier-Stokes uses Arakawa's form of the advection term; solvers refuse steps above their limit; C functions report runs that end in non-finite values.

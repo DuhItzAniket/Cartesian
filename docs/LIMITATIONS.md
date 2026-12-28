@@ -25,6 +25,11 @@ This document lists what Project Cartesian does not show, the assumptions behind
 - `differentiate` returns an undefined value wherever the arguments of `min` or `max` are equal or the argument of `abs` is zero, also where the function is differentiable there.
 - `integrate_verified` checks an antiderivative numerically at fixed points. This is not a proof.
 - Differentiation simplifies the result at every level, so products of several hundred factors take seconds.
+- The reader for formulas (`abscissa::notation`) decides ambiguous input by fixed rules and warns. It does not guess from the context, so `f(x)` in an expression is f times x, and `i` is a parameter, not the imaginary unit. Not every ambiguous input gives a warning: `√3/2`, `e^x/2` and `x²/2` are read by the rules of precedence without one. The rules were checked by reading inputs, not with users.
+- A definition such as `r(θ) = 1 + cos θ` is a graph over the horizontal axis, not a curve in polar coordinates. Functions of several variables cannot be defined.
+- Inverse trigonometric and inverse hyperbolic functions cannot be entered, because expressions have no operation for them.
+- Odd roots such as `cbrt(x)` are written with `max`. Their symbolic derivative is undefined everywhere; the forward-mode derivative is correct for x ≠ 0. The symbolic derivative of `tanh` overflows for large arguments and is then undefined.
+- Near 0 the rewritten `sinh`, `tanh`, `coth` and `csch` lose relative accuracy by cancellation. For example, `coth x - 1/x` gives -5.6e-6 at x = 1e-6, where the true value is 3.3e-7. Their enclosures stay valid, but are wide there.
 
 ## Plotting: Ordinate
 

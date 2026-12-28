@@ -55,7 +55,7 @@ fn decimal_digits(literal: &str) -> (String, i64) {
 /// The enclosures read a constant with a short decimal expansion as exactly that number, see
 /// [`crate::tape::const_enclosure`]. A literal that differs from such a constant but rounds to it,
 /// such as `1.00000000000000000001`, would silently denote another number, so it is refused.
-fn literal_value(literal: &str, position: usize) -> Result<f64, ParseError> {
+pub(crate) fn literal_value(literal: &str, position: usize) -> Result<f64, ParseError> {
     let error = |message| ParseError { message, position };
     let value: f64 =
         literal.parse().map_err(|_| error(format!("invalid number literal '{}'", literal)))?;
