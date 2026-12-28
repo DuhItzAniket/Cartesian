@@ -348,7 +348,7 @@ test("every number stands at its tick, on the screen and in a figure, or is left
       const fontSize = s.width === 325 ? 9.33 : 13;
       const measure = (t: string) => 0.55 * fontSize * t.length;
       const svg = figureSvg({ view, size: s, curves, tiles: null, grid: false, numbers: true, tagged: false, colours, fontSize, title: "", caption: "" }, measure);
-      const ticks = [...svg.matchAll(/M(\S+) (\S+)([vh])(-?)5/g)].map((m) => ({ x: Number(m[1]), y: Number(m[2]), along: m[3], back: m[4] === "-" }));
+      const ticks = [...svg.matchAll(/M(\S+) (\S+)([vh])(-?)\d[\d.]*/g)].map((m) => ({ x: Number(m[1]), y: Number(m[2]), along: m[3], back: m[4] === "-" }));
       const texts = [...svg.matchAll(/<text x="(\S+)" y="(\S+)" text-anchor="(\w+)">([^<]*)</g)].map((m) => ({ x: Number(m[1]), y: Number(m[2]) - 0.34 * fontSize, anchor: m[3], wide: measure(m[4]) }));
       assert.equal(ticks.length, texts.length);
       texts.forEach(({ x, y, anchor, wide }, i) => {
@@ -358,8 +358,8 @@ test("every number stands at its tick, on the screen and in a figure, or is left
         const [across, away] = tick.along === "v"
           ? [Math.max(0, left - tick.x, tick.x - right), Math.abs(tick.y - y)]
           : [Math.max(0, Math.abs(y - tick.y) - 0.62 * fontSize), tick.back ? tick.x - right : left - tick.x];
-        assert.ok(across <= 5.01 && away <= 10 + 12 + 0.7 * fontSize, `${equations}, ${s.width}: number ${i} is ${across} and ${away} away`);
-        if (across > 0 || away > 11 + 0.5 * fontSize) moved++;
+        assert.ok(across <= 0.4 * fontSize && away <= 2.4 * fontSize, `${equations}, ${s.width}: number ${i} is ${across} and ${away} away`);
+        if (across > 0 || away > 1.5 * fontSize) moved++;
         // Beside another number it would belong to that tick as well.
         for (const other of ticks) if (other !== tick && other.along === tick.along) assert.ok(tick.along === "v" ? other.x < left || other.x > right : Math.abs(other.y - y) > 0.5 * fontSize);
         all++;
@@ -370,4 +370,21 @@ test("every number stands at its tick, on the screen and in a figure, or is left
     }
   }
   assert.ok(moved > 5 && out > 0 && all > 100, `${moved} moved, ${out} pictures with few numbers, ${all} in all`);
+});
+
+test("the small preview of a figure has the numbers where the figure has them", () => {
+  const view = { xMin: -5, xMax: 5, yMin: -5, yMax: 5 };
+  const whole = { width: 325, height: 325 };
+  const blocked = [60, 300, 140, 325] as const;
+  const at = (share: number) => {
+    const free = (l: number, t: number, r: number, b: number) => l / share > blocked[2] || r / share < blocked[0] || b / share < blocked[1];
+    const { bottom, left } = axes(view, { width: whole.width * share, height: whole.height * share }, 9.33 * share, (t) => 5 * share * t.length, free);
+    return [...bottom, ...left].map((n) => [n.text, n.anchor, n.x / share, n.y / share] as const);
+  };
+  const [figure, preview] = [at(1), at(0.45)];
+  assert.ok(figure.length > 12);
+  figure.forEach(([text, anchor, x, y], i) => {
+    assert.deepEqual(preview[i].slice(0, 2), [text, anchor]);
+    assert.ok(Math.hypot(preview[i][2] - x, preview[i][3] - y) < 0.01);
+  });
 });

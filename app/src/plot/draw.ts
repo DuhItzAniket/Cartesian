@@ -1,7 +1,7 @@
 import type { Colours } from "../appearance/palettes.ts";
 import { curveNames, textOn } from "../appearance/palettes.ts";
 import { signOf, type PlotResult, type View } from "../engine/types.ts";
-import { axes, signs, tags, transform, type Free, type Tag } from "./annotations.ts";
+import { axes, signs, tags, transform, unitOf, type Free, type Tag } from "./annotations.ts";
 import { dots, fillTiles, mark, Occupancy, paintCurves, type Stroke, type Tints } from "./raster.ts";
 import { viewOf, type Camera, type Size } from "./view.ts";
 
@@ -49,6 +49,9 @@ export const PLOT_FONT = '"Source Sans 3", sans-serif';
 const STALE = 128;
 /** Tiles smaller than this get no border, else the borders would hide the tints. */
 const LEAST_BORDER = 6;
+
+/** Length of the marks at the border that belong to the numbers, for text of 13 units or more. */
+export const TICK = 6;
 
 /** Distance of the lines on tiles without a value, in units of the page. */
 export const HATCH = 9;
@@ -290,10 +293,10 @@ export class Painter {
     g.font = `${fontSize * ratio}px ${PLOT_FONT}`;
     g.textBaseline = "middle";
     // A border of paper keeps the numbers readable on tiles and grid.
-    g.lineWidth = 3 * ratio;
+    g.lineWidth = 3 * unitOf(fontSize) * ratio;
     g.lineJoin = "round";
     g.strokeStyle = colours.paper;
-    const tick = 6 * ratio;
+    const tick = TICK * unitOf(fontSize) * ratio;
     for (const n of all.bottom) g.fillRect(n.tick * ratio - axis / 2, n.far ? 0 : size.height - tick, axis, tick);
     for (const n of all.left) g.fillRect(n.far ? size.width - tick : 0, n.tick * ratio - axis / 2, tick, axis);
     g.fillStyle = colours.ink2;

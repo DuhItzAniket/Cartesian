@@ -1,8 +1,8 @@
 // Export of the picture as SVG, and the resolution of a PNG file. The PNG itself is drawn by `Painter`.
 import { curveNames, textOn, type Colours } from "../appearance/palettes.ts";
 import type { PlotResult, View } from "../engine/types.ts";
-import { axes, signs, tags, transform } from "./annotations.ts";
-import { HATCH, largeTiles, PLOT_FONT, type Curve } from "./draw.ts";
+import { axes, signs, tags, transform, unitOf } from "./annotations.ts";
+import { HATCH, largeTiles, PLOT_FONT, TICK, type Curve } from "./draw.ts";
 import { mark, Occupancy } from "./raster.ts";
 import type { Size } from "./view.ts";
 
@@ -77,9 +77,10 @@ export function figureSvg(figure: Figure, measure: (text: string) => number): st
   path(`M${f(to.x(0))} 0V${f(height)}M0 ${f(to.y(0))}H${f(width)}`, `fill="none" stroke="${colours.axis}" stroke-width="0.9"`);
   const font = `font-family="${escape(PLOT_FONT.replaceAll('"', "'"))}"`;
   if (figure.numbers) {
+    const long = f(TICK * unitOf(fontSize));
     const ticks = [
-      ...all.bottom.map((n) => (n.far ? `M${f(n.tick)} 0v5` : `M${f(n.tick)} ${f(height)}v-5`)),
-      ...all.left.map((n) => (n.far ? `M${f(width)} ${f(n.tick)}h-5` : `M0 ${f(n.tick)}h5`)),
+      ...all.bottom.map((n) => (n.far ? `M${f(n.tick)} 0v${long}` : `M${f(n.tick)} ${f(height)}v-${long}`)),
+      ...all.left.map((n) => (n.far ? `M${f(width)} ${f(n.tick)}h-${long}` : `M0 ${f(n.tick)}h${long}`)),
     ];
     path(ticks.join(""), `fill="none" stroke="${colours.axis}" stroke-width="0.9"`);
     out.push(

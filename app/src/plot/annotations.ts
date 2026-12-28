@@ -40,7 +40,14 @@ export interface Axes {
   readonly left: readonly AxisNumber[];
 }
 
-/** A number directly above its tick may stand this much further from the border, if a curve runs along it. */
+/**
+ * Distances for text of 13 units or more. They shrink with smaller text, so that the small preview of a figure shows the
+ * same places as the figure itself.
+ */
+export const unitOf = (fontSize: number) => Math.min(1, fontSize / 13);
+const BORDER = 10;
+const BESIDE = 5;
+/** A number in line with its tick may stand this much further from the border, if a curve runs along it. */
 const FURTHER = 12;
 
 /**
@@ -91,7 +98,8 @@ function lowerNumbers(step: number, far: boolean, view: View, size: Size, fontSi
   const { width, height } = size;
   const half = 0.62 * fontSize;
   const inward = far ? 1 : -1;
-  const line = far ? 10 + 0.7 * half : height - 10 - 0.7 * half;
+  const unit = unitOf(fontSize);
+  const line = far ? BORDER * unit + 0.7 * half : height - BORDER * unit - 0.7 * half;
   const out: AxisNumber[] = [];
   let end = Number.NEGATIVE_INFINITY;
   for (const value of gridLines(view.xMin, view.xMax, step)) {
@@ -101,11 +109,11 @@ function lowerNumbers(step: number, far: boolean, view: View, size: Size, fontSi
     const wide = measure(text);
     const places = [
       { anchor: "middle", left: tick - wide / 2, x: tick, y: line },
-      { anchor: "end", left: tick - 5 - wide, x: tick - 5, y: line },
-      { anchor: "start", left: tick + 5, x: tick + 5, y: line },
-      { anchor: "middle", left: tick - wide / 2, x: tick, y: line + inward * FURTHER },
+      { anchor: "end", left: tick - BESIDE * unit - wide, x: tick - BESIDE * unit, y: line },
+      { anchor: "start", left: tick + BESIDE * unit, x: tick + BESIDE * unit, y: line },
+      { anchor: "middle", left: tick - wide / 2, x: tick, y: line + inward * FURTHER * unit },
     ] as const;
-    const at = places.find(({ left: l, y }) => l > 4 && l > end + 5 && l + wide < width - 2 && clear(l - 2, y - half, l + wide + 2, y + half));
+    const at = places.find(({ left: l, y }) => l > 4 * unit && l > end + 5 * unit && l + wide < width - 2 && clear(l - 2, y - half, l + wide + 2, y + half));
     if (!at) continue;
     end = at.left + wide;
     out.push({ text, tick, x: at.x, y: at.y, anchor: at.anchor, far });
@@ -116,6 +124,7 @@ function lowerNumbers(step: number, far: boolean, view: View, size: Size, fontSi
 /** Numbers of the vertical axis at the left border, or `far` from it at the right one. */
 function leftNumbers(step: number, far: boolean, view: View, size: Size, fontSize: number, measure: (text: string) => number, clear: Free): AxisNumber[] {
   const { width, height } = size;
+  const unit = unitOf(fontSize);
   const half = 0.62 * fontSize;
   const out: AxisNumber[] = [];
   let last = Number.POSITIVE_INFINITY;
@@ -124,8 +133,9 @@ function leftNumbers(step: number, far: boolean, view: View, size: Size, fontSiz
     if (tick < fontSize || tick > height - 2 * fontSize) continue;
     const text = label(value, step);
     const wide = measure(text);
-    const x = far ? width - 10 - wide : 10;
-    const places = [[x, tick], [x, tick - half - 5], [x, tick + half + 5], [far ? x - FURTHER : x + FURTHER, tick]] as const;
+    const x = far ? width - BORDER * unit - wide : BORDER * unit;
+    const aside = half + BESIDE * unit;
+    const places = [[x, tick], [x, tick - aside], [x, tick + aside], [x + (far ? -1 : 1) * FURTHER * unit, tick]] as const;
     const at = places.find(([l, y]) => y + half < last && clear(l - 2, y - half, l + wide + 2, y + half));
     if (!at) continue;
     last = at[1] - half;
