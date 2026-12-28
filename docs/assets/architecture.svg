@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 700" width="1200" height="700" role="img" aria-labelledby="t d" font-family="'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif">
+<title id="t">Architecture of Project Cartesian</title>
+<desc id="d">Abscissa turns an expression into certificates for Axioma, tapes for Ordinate, Applicate and Spissitude, and training data for Implicate. The prover sends proof scripts to Axioma. Implicate exports weights to the C++ runtime. The Studio calls Abscissa, the certificate checker and the runtime.</desc>
+<defs><marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#9fb2c4"/></marker></defs>
+<rect width="1200" height="700" rx="10" fill="#0b111a"/>
+<rect x="40" y="24" width="14" height="14" rx="3" fill="#e0a84a"/><text x="61" y="36" font-size="14" fill="#c3d0dc">Rust</text>
+<rect x="135" y="24" width="14" height="14" rx="3" fill="#4fd1c5"/><text x="156" y="36" font-size="14" fill="#c3d0dc">C++23</text>
+<rect x="230" y="24" width="14" height="14" rx="3" fill="#8fb3ff"/><text x="251" y="36" font-size="14" fill="#c3d0dc">Lean 4</text>
+<rect x="325" y="24" width="14" height="14" rx="3" fill="#c9b6f2"/><text x="346" y="36" font-size="14" fill="#c3d0dc">Python</text>
+<text x="600" y="38" font-size="16" fill="#ffffff" text-anchor="middle">Expression</text>
+<path d="M600 47L600 76" stroke="#9fb2c4" stroke-width="1.6" fill="none" marker-end="url(#m)"/>
+<rect x="40" y="80" width="1120" height="84" rx="6" fill="#121d2a" stroke="#e0a84a" stroke-width="1.5"/>
+<text x="56" y="110" font-size="20" font-weight="600" fill="#ffffff">Abscissa</text>
+<text x="56" y="136" font-size="15" fill="#c3d0dc">Parsing, derivatives, simplification by equality saturation, interval, affine and complex arithmetic, compilation to tapes</text>
+<path d="M64 164L64 226" stroke="#9fb2c4" stroke-width="1.6" fill="none" marker-end="url(#m)"/>
+<text x="76" y="200" font-size="14" fill="#9fb2c4">certificates</text>
+<path d="M292 164L292 226" stroke="#9fb2c4" stroke-width="1.6" fill="none" marker-end="url(#m)"/>
+<text x="304" y="200" font-size="14" fill="#9fb2c4">tape</text>
+<path d="M520 164L520 226" stroke="#9fb2c4" stroke-width="1.6" fill="none" marker-end="url(#m)"/>
+<text x="532" y="200" font-size="14" fill="#9fb2c4">tape, C interface</text>
+<path d="M748 164L748 226" stroke="#9fb2c4" stroke-width="1.6" fill="none" marker-end="url(#m)"/>
+<text x="760" y="200" font-size="14" fill="#9fb2c4">tape, C interface</text>
+<path d="M976 164L976 226" stroke="#9fb2c4" stroke-width="1.6" fill="none" marker-end="url(#m)"/>
+<text x="988" y="200" font-size="14" fill="#9fb2c4">training data</text>
+<rect x="40" y="230" width="208" height="122" rx="6" fill="#121d2a" stroke="#8fb3ff" stroke-width="1.5"/>
+<text x="56" y="260" font-size="20" font-weight="600" fill="#ffffff">Axioma</text>
+<text x="56" y="286" font-size="15" fill="#c3d0dc">Proofs about rules and</text>
+<text x="56" y="307" font-size="15" fill="#c3d0dc">intervals; checker for</text>
+<text x="56" y="328" font-size="15" fill="#c3d0dc">certificates</text>
+<rect x="268" y="230" width="208" height="122" rx="6" fill="#121d2a" stroke="#e0a84a" stroke-width="1.5"/>
+<text x="284" y="260" font-size="20" font-weight="600" fill="#ffffff">Ordinate</text>
+<text x="284" y="286" font-size="15" fill="#c3d0dc">Plots of implicit curves</text>
+<text x="284" y="307" font-size="15" fill="#c3d0dc">with interval bounds;</text>
+<text x="284" y="328" font-size="15" fill="#c3d0dc">fits to dragged points</text>
+<rect x="496" y="230" width="208" height="122" rx="6" fill="#121d2a" stroke="#4fd1c5" stroke-width="1.5"/>
+<text x="512" y="260" font-size="20" font-weight="600" fill="#ffffff">Applicate</text>
+<text x="512" y="286" font-size="15" fill="#c3d0dc">Mechanics, heat, waves,</text>
+<text x="512" y="307" font-size="15" fill="#c3d0dc">Maxwell, flow and</text>
+<text x="512" y="328" font-size="15" fill="#c3d0dc">Schrödinger equations</text>
+<rect x="724" y="230" width="208" height="122" rx="6" fill="#121d2a" stroke="#4fd1c5" stroke-width="1.5"/>
+<text x="740" y="260" font-size="20" font-weight="600" fill="#ffffff">Spissitude</text>
+<text x="740" y="286" font-size="15" fill="#c3d0dc">Geometry in 4D, special</text>
+<text x="740" y="307" font-size="15" fill="#c3d0dc">relativity, orbits around</text>
+<text x="740" y="328" font-size="15" fill="#c3d0dc">black holes</text>
+<rect x="952" y="230" width="208" height="122" rx="6" fill="#121d2a" stroke="#c9b6f2" stroke-width="1.5"/>
+<text x="968" y="260" font-size="20" font-weight="600" fill="#ffffff">Implicate</text>
+<text x="968" y="286" font-size="15" fill="#c3d0dc">Symbolic regression</text>
+<text x="968" y="307" font-size="15" fill="#c3d0dc">with neural networks</text>
+<text x="968" y="328" font-size="15" fill="#c3d0dc">(PyTorch)</text>
+<path d="M64 430L64 356" stroke="#9fb2c4" stroke-width="1.6" fill="none" marker-end="url(#m)"/>
+<text x="76" y="398" font-size="14" fill="#9fb2c4">proof scripts</text>
+<rect x="40" y="430" width="208" height="122" rx="6" fill="#121d2a" stroke="#c9b6f2" stroke-width="1.5"/>
+<text x="56" y="460" font-size="20" font-weight="600" fill="#ffffff">Prover</text>
+<text x="56" y="486" font-size="15" fill="#c3d0dc">Search for proofs by</text>
+<text x="56" y="507" font-size="15" fill="#c3d0dc">induction, guided by a</text>
+<text x="56" y="528" font-size="15" fill="#c3d0dc">small network</text>
+<path d="M976 352L976 426" stroke="#9fb2c4" stroke-width="1.6" fill="none" marker-end="url(#m)"/>
+<text x="988" y="394" font-size="14" fill="#9fb2c4">weights (.ctsn)</text>
+<rect x="952" y="430" width="208" height="122" rx="6" fill="#121d2a" stroke="#4fd1c5" stroke-width="1.5"/>
+<text x="968" y="460" font-size="20" font-weight="600" fill="#ffffff">Runtime</text>
+<text x="968" y="486" font-size="15" fill="#c3d0dc">Runs trained Implicate</text>
+<text x="968" y="507" font-size="15" fill="#c3d0dc">models without Python</text>
+<text x="902" y="486" font-size="15" fill="#ffffff" text-anchor="end">Points and image</text>
+<path d="M912 481L948 481" stroke="#9fb2c4" stroke-width="1.6" fill="none" marker-end="url(#m)"/>
+<text x="268" y="470" font-size="14" fill="#9fb2c4">Tape: instruction list shared by Rust and C++ in memory</text>
+<text x="268" y="494" font-size="14" fill="#9fb2c4">Certificate: rewrite steps that Lean replays</text>
+<rect x="40" y="588" width="1120" height="84" rx="6" fill="#121d2a" stroke="#c9b6f2" stroke-width="1.5"/>
+<text x="56" y="618" font-size="20" font-weight="600" fill="#ffffff">Studio</text>
+<text x="56" y="644" font-size="15" fill="#c3d0dc">Browser page with six laboratories in JavaScript; its local server calls Abscissa, the certificate checker and the runtime</text>
+</svg>

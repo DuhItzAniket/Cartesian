@@ -79,6 +79,7 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 
 ### Changed
 
+- README rewritten: architecture diagram (`docs/assets/architecture.svg`), badges for the languages and the state of the project, shorter tables of results and limits, and the next steps of the roadmap. No result changed.
 - Intervals round outward in every operation. A tile is labelled free of zeros under the stated assumptions of IEEE 754 rounding and library functions within 2 units in the last place.
 - `min` and `max` return NaN if either operand is NaN, in Rust and C++; a derivative of zero stays zero through an infinite partial derivative.
 - Expressions with more than 65,536 instructions are refused; before, the register index wrapped around.
