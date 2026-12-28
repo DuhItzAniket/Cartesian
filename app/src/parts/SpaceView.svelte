@@ -137,7 +137,7 @@
 
   let picture: SurfacePicture | null = null;
   let lens = $state.raw<Lens | null>(null);
-  let painted = 0;
+  /** Pictures after which the next one of the screen came late, one after the other. */
   let lagging = 0;
   let weak = false;
   /** The coarse meshes are seen at this moment. */
@@ -147,13 +147,12 @@
   const low = $derived(size !== null && matchMedia("(max-height: 40rem)").matches);
   const margin = $derived<[number, number, number, number]>(!phone ? [8, 0, 0, 0] : low ? [44, 0, 0, 0] : [0, 56, 0, 0]);
 
-  function draw(): void {
+  function draw(now: number): void {
     frameRequest = 0;
     if (!size) return;
-    const now = performance.now();
     if (!gazing) lagging = 0;
-    else if (now - painted > 22 && now - painted < 300) lagging++;
-    painted = now;
+    // Counted from this picture to the next one of the screen, not to the next movement, which may come later.
+    else requestAnimationFrame((next) => (lagging = next - now > 25 ? lagging + 1 : 0));
     // On a device that cannot keep up, the moving picture has one pixel per unit and coarse meshes.
     if (lagging > 3) weak = true;
     const light = weak && gazing;
@@ -187,7 +186,7 @@
     lens = picture.lens;
     if (painter && graphics === "card") {
       fill(back, ratio, picture.back);
-      painter.draw(picture.scene, ratio);
+      painter.draw(picture.scene, ratio, gazing);
     } else fill(back, ratio, [...picture.back, ...simplePicture(picture, coarse)]);
     paint(begin(front, ratio), picture.front);
     expose(lens, size.width);

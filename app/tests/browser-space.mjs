@@ -553,8 +553,18 @@ async function savedMesh(t) {
 
 export const spaceSingle = {
   async "space: the drawn picture is the mesh, whatever the view: its triangles projected by the test against the pixels"() {
-    for (const [size, scale] of [["computer", 1], ["phone", 2]]) {
-      const t = await open(size, "light", { scale, prepare });
+    // This browser draws without a graphics card. Once it is made to behave as if there were one.
+    const asWithCard = async (context) => {
+      await prepare(context);
+      await context.addInitScript(() => {
+        const { getContext } = HTMLCanvasElement.prototype;
+        HTMLCanvasElement.prototype.getContext = function (kind, wanted) {
+          return getContext.call(this, kind, wanted && { ...wanted, failIfMajorPerformanceCaveat: false });
+        };
+      });
+    };
+    for (const [size, scale, given] of [["computer", 1, asWithCard], ["phone", 2, prepare]]) {
+      const t = await open(size, "light", { scale, prepare: given });
       const { page, press } = t;
       await example(t, five);
       await press(page.getByRole("button", { name: "Remove the section" }).first());

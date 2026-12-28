@@ -120,7 +120,7 @@ void main() {
   vec2 p = a.xy / a.w * uSize * 0.5, q = b.xy / b.w * uSize * 0.5;
   vec2 along = q - p; float far = length(along);
   along = far > 1e-6 ? along / far : vec2(1.0, 0.0);
-  float end = float(gl_VertexID & 1), side = float(gl_VertexID >> 1) * 2.0 - 1.0;
+  float end = float(gl_VertexID & 1), side = float((gl_VertexID >> 1) & 1) * 2.0 - 1.0;
   vec4 at = end > 0.5 ? b : a;
   vec2 shift = (vec2(-along.y, along.x) * side + along * (end * 2.0 - 1.0) * 0.4) * uWidth * 0.5;
   at.xy += shift / uSize * 2.0 * at.w;
@@ -147,7 +147,7 @@ uniform mat4 uMatrix; uniform vec2 uSize; uniform float uWidth, uNearer;
 uniform vec3 uOrigin, uRight, uUp;
 out float vWay; out vec3 vShare;
 void main() {
-  vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1);
+  vec2 corner = vec2(gl_VertexID & 1, (gl_VertexID >> 1) & 1);
   vec2 cell = vec2(aCell);
   vec3 middle = uOrigin + (cell.x + 0.5) * uRight + (cell.y + 0.5) * uUp;
   vShare = middle; vWay = 0.0;
@@ -194,10 +194,17 @@ export class SurfacePainter {
   readonly #sent = new Map<object, Map<string, Sent>>();
   readonly #moving: WebGLBuffer;
   readonly #most: number;
+  /** So many pixels are drawn for one, on each side. */
+  readonly #finer: number;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
-    const g = canvas.getContext("webgl2", { antialias: true, stencil: true, premultipliedAlpha: true });
+    // Where the processor draws in place of a graphics card, smooth edges cost most of the time. There they come from a
+    // larger picture at rest, and a moving picture does without.
+    const wanted = { stencil: true, premultipliedAlpha: true };
+    const fast = canvas.getContext("webgl2", { ...wanted, antialias: true, failIfMajorPerformanceCaveat: true });
+    const g = fast ?? canvas.getContext("webgl2", { ...wanted, antialias: false });
+    this.#finer = fast ? 1 : 2;
     if (!g || g.isContextLost()) throw new NoGraphics("This device offers no WebGL2.");
     this.#g = g;
     this.#mesh = program(g, meshVertex, meshFragment, ["aPlace", "aNormal"]);
@@ -214,8 +221,9 @@ export class SurfacePainter {
   }
 
   /** Draws the scene with so many pixels per unit of the page. */
-  draw(scene: SurfaceScene, ratio: number): void {
+  draw(scene: SurfaceScene, wanted: number, moving = false): void {
     const { width, height } = scene.lens.size;
+    const ratio = moving ? wanted : wanted * this.#finer;
     const [w, h] = [Math.max(1, Math.round(width * ratio)), Math.max(1, Math.round(height * ratio))];
     this.#part(scene, ratio, [w, h], [0, 0], [w, h]);
     this.#forget(scene);
@@ -224,13 +232,15 @@ export class SurfacePainter {
   /** Draws a figure of any size part by part into another canvas. */
   drawInto(target: CanvasRenderingContext2D, scene: SurfaceScene, ratio: number): void {
     const { width, height } = scene.lens.size;
+    const k = this.#finer;
     const whole: [number, number] = [Math.round(width * ratio), Math.round(height * ratio)];
-    const side = Math.min(1024, this.#most);
+    const side = Math.min(1024, Math.floor(this.#most / k));
+    target.imageSmoothingQuality = "high";
     for (let y = 0; y < whole[1]; y += side) {
       for (let x = 0; x < whole[0]; x += side) {
         const size: [number, number] = [Math.min(side, whole[0] - x), Math.min(side, whole[1] - y)];
-        this.#part(scene, ratio, whole, [x, y], size);
-        target.drawImage(this.canvas, 0, 0, ...size, x, y, ...size);
+        this.#part(scene, k * ratio, [k * whole[0], k * whole[1]], [k * x, k * y], [k * size[0], k * size[1]]);
+        target.drawImage(this.canvas, 0, 0, k * size[0], k * size[1], x, y, ...size);
       }
     }
   }
@@ -422,7 +432,7 @@ export class SurfacePainter {
     g.uniform3f(at.uRight, ...share(plane.u, (view.xMax - view.xMin) / n));
     g.uniform3f(at.uUp, ...share(plane.v, (view.yMax - view.yMin) / n));
     g.bindVertexArray(cells.array);
-    g.drawArraysInstanced(g.TRIANGLE_STRIP, 0, 4, cells.count);
+    g.drawElements(g.TRIANGLES, cells.count, g.UNSIGNED_INT, 0);
     g.bindVertexArray(null);
   }
 
@@ -446,7 +456,7 @@ export class SurfacePainter {
     g.useProgram(this.#line.program);
     this.#lineNumbers(this.#line, frame, box, stroke);
     g.bindVertexArray(sent.array);
-    g.drawArraysInstanced(g.TRIANGLE_STRIP, 0, 4, sent.count);
+    g.drawElements(g.TRIANGLES, sent.count, g.UNSIGNED_INT, 0);
     g.bindVertexArray(null);
   }
 
@@ -456,6 +466,7 @@ export class SurfacePainter {
     const sent = this.#sendLines(new Float32Array(values), this.#moving);
     this.#ribbon(frame, box, sent, stroke);
     this.#g.deleteVertexArray(sent.array);
+    this.#g.deleteBuffer(sent.buffers[1]);
   }
 
   // Sending ------------------------------------------------------------------------------------------
@@ -499,11 +510,10 @@ export class SurfacePainter {
     return { array, buffers, count };
   }
 
-  #numbers(index: number, size: number, stride = 0, start = 0, each = 0): void {
+  #numbers(index: number, size: number, stride = 0, start = 0): void {
     const g = this.#g;
     g.enableVertexAttribArray(index);
     g.vertexAttribPointer(index, size, g.FLOAT, false, stride, start);
-    g.vertexAttribDivisor(index, each);
   }
 
   #sendMesh({ positions, normals, triangles }: SurfaceResult): Sent {
@@ -538,25 +548,40 @@ export class SurfacePainter {
     }, places.length / 3);
   }
 
+  /**
+   * Two triangles for each of so many rectangles. All four corners carry the same numbers, and the shader finds their
+   * places. Drawing one rectangle many times instead is slow on some cards, and where the processor draws.
+   */
+  #rectangles(count: number): WebGLBuffer {
+    const indices = new Uint32Array(6 * count);
+    for (let i = 0; i < count; i++) indices.set([4 * i, 4 * i + 1, 4 * i + 2, 4 * i + 2, 4 * i + 1, 4 * i + 3], 6 * i);
+    return this.#buffer(indices, true);
+  }
+
   #sendLines(values: Float32Array, use?: WebGLBuffer): Sent {
+    const count = values.length / 7;
+    const corners = new Float32Array(4 * values.length);
+    for (let i = 0; i < count; i++) for (let k = 0; k < 4; k++) corners.set(values.subarray(7 * i, 7 * i + 7), 28 * i + 7 * k);
     return this.#array(() => {
-      const buffer = this.#buffer(values, false, use);
-      this.#numbers(0, 3, 28, 0, 1);
-      this.#numbers(1, 3, 28, 12, 1);
-      this.#numbers(2, 1, 28, 24, 1);
-      return [buffer];
-    }, values.length / 7);
+      const buffer = this.#buffer(corners, false, use);
+      this.#numbers(0, 3, 28, 0);
+      this.#numbers(1, 3, 28, 12);
+      this.#numbers(2, 1, 28, 24);
+      return [buffer, this.#rectangles(count)];
+    }, 6 * count);
   }
 
   #sendCells(cells: Uint16Array): Sent {
     const g = this.#g;
+    const count = cells.length / 2;
+    const corners = new Uint16Array(4 * cells.length);
+    for (let i = 0; i < count; i++) for (let k = 0; k < 4; k++) corners.set(cells.subarray(2 * i, 2 * i + 2), 8 * i + 2 * k);
     return this.#array(() => {
-      const buffer = this.#buffer(cells);
+      const buffer = this.#buffer(corners);
       g.enableVertexAttribArray(0);
       g.vertexAttribIPointer(0, 2, g.UNSIGNED_SHORT, 0, 0);
-      g.vertexAttribDivisor(0, 1);
-      return [buffer];
-    }, cells.length / 2);
+      return [buffer, this.#rectangles(count)];
+    }, 6 * count);
   }
 
   #useMap(colours: Colours): void {
