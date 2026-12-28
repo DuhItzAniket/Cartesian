@@ -1312,7 +1312,8 @@ const single = {
         else if (all.startsWith("input text")) await page.keyboard.type(rest[1]);
         else if (first === "input") {
           if (!(fault === "forgets Undo" && all === "input keycombination 113 54")) await page.keyboard.press(rest.slice(1).map((code) => names[code]).join("+"));
-        } else if (all === "wm density") return "Physical density: 210\n";
+        } else if (all === "dumpsys input_method") return `  mShowRequested=false mInputShown=${fault === "two keyboards"}\n`;
+        else if (all === "wm density") return "Physical density: 210\n";
         else if (all === "dumpsys window") return `  InsetsSource id=3 type=statusBars frame=[0,0][540,${bar}] visible=true\n`;
         else if (all === "dumpsys window windows") {
           const dark = fault === "symbols follow the system" ? s.night : t.looks.at(-1).dark;
@@ -1360,9 +1361,10 @@ const single = {
       "symbols follow the system": /symbols: light application on a dark system/,
       "starts again after turning": /started anew|a light page: the same after turning/,
       "never in front": /the application in front/,
+      "two keyboards": /keyboard of the system is open/,
     };
     await Promise.all([phone("slow").then((n) => assert.equal(n, 9)), ...["ignores Back", "never in front"].map((f) => assert.rejects(phone(f), found[f], f))]);
-    await Promise.all(["ends with Back", "forgets Undo"].map((f) => assert.rejects(phone(f), found[f], f)));
+    await Promise.all(["ends with Back", "forgets Undo", "two keyboards"].map((f) => assert.rejects(phone(f), found[f], f)));
     await Promise.all(["symbols follow the system", "starts again after turning"].map((f) => assert.rejects(phone(f), found[f], f)));
   },
 

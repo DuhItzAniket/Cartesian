@@ -105,7 +105,7 @@ export function smallPicture(screen, by = 3) {
 }
 
 /** `call` runs adb with these words and returns what it wrote, or a promise of it. */
-export async function check(application, call, { say = console.log, keep = () => {}, limit = 60_000, step = 1000, calm = 4000 } = {}) {
+export async function check(application, call, { say = console.log, keep = () => {}, remember = () => {}, limit = 60_000, step = 1000, calm = 4000 } = {}) {
   /** The connection can be lost for a moment. A tap that may have arrived is not repeated. */
   const adb = async (words, tries = 4) => {
     try {
@@ -166,7 +166,7 @@ export async function check(application, call, { say = console.log, keep = () =>
       const moves = difference(last, next, from);
       last = next;
       return moves < SAME / 10 ? next : null;
-    });
+    }).finally(() => remember(what, last));
   };
   const changed = async (what, before) => {
     const from = await top();
@@ -216,10 +216,13 @@ export async function check(application, call, { say = console.log, keep = () =>
   await changed("the new project", menu);
   await shell("input", "text", TYPED);
   await pause(2 * step);
-  // Back closes the keys for formulas.
+  const typed = await still("the typed formula, with the keys for formulas");
+  // The keyboard of the system would take the first Back for itself.
+  const keyboard = /mInputShown=(\w+)/.exec(await quietly("dumpsys", "input_method"))?.[1];
+  if (keyboard === "true") throw new Error("The keyboard of the system is open beside the keys for formulas.");
   await back();
   await stays("Back with the keys for formulas left the application", inFront);
-  const work = await still("the curve");
+  const work = await changed("the keys for formulas to close after Back", typed);
   if (difference(first, work, await top()) < SEEN) throw new Error("The typed curve is not on the screen.");
   await keep("work");
 
@@ -287,8 +290,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       console.log(`::warning::No picture "${name}": ${error.message.split("\n")[0]}`);
     }
   };
+  const pictures = [];
   try {
-    await check(application, adb, { keep });
+    await check(application, adb, { keep, remember: (name, picture) => pictures.push([name, picture]) });
   } catch (error) {
     keep("failed");
     console.log(`::error::${error.message}`);
@@ -308,10 +312,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     });
     tell("Web view and messages of the page", () => {
       const version = adb(["shell", "dumpsys", "webviewupdate"]).toString("utf8").split("\n").filter((l) => /Current WebView/.test(l));
-      const log = adb(["logcat", "-d"]).toString("utf8").split("\n").filter((l) => /Console|RustStdout|AndroidRuntime|chromium/i.test(l));
+      const log = adb(["logcat", "-d"]).toString("utf8").split("\n").filter((l) => /Console|RustStdout|AndroidRuntime|chromium/i.test(l) && !/StrictMode|Cronet|glBindAttrib/.test(l));
       return [...version, ...log.slice(-40).map((l) => l.slice(0, 400))];
     });
     tell("Picture in grey: size, then deflate in base64", () => smallPicture(adb(["exec-out", "screencap"])));
+    for (const [name, picture] of pictures.slice(-5)) tell(`Before, ${name}`, () => smallPicture(picture));
     process.exitCode = 1;
   }
 }
