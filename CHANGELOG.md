@@ -127,6 +127,7 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 
 ### Fixed
 
+- The test that sends random proof steps to Lean chose other steps in every run, because it depended on the order of a set. The steps are now the same in every run.
 - **Lost zeros.** Interval endpoints were rounded to nearest, so tiles that contain a zero could be labelled free of zeros.
 - **False equations.** Constants were folded with rounding, for example for 2^53 + 1; folding now happens only if the result is exact.
 - **Wrong derivatives.** The symbolic derivative of `min` and `max` was 0. Symbolic integration accepted `x^2/2` as antiderivative of `(x^2)^0.5`, which is wrong for negative x. Dual numbers gave NaN for `x^0` and `sqrt(0)` at constant arguments.

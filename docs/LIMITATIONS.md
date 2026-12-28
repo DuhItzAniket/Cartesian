@@ -135,6 +135,7 @@ This document lists what Project Cartesian does not show, the assumptions behind
 - **External problems.** The lead of the network there (<!--claim prover.d_tip.256.neural-->73 %<!--/claim--> against <!--claim prover.d_tip.256.linear-->66 %<!--/claim--> for the linear model) is one uncorrected comparison among several on 70 problems, without a registered gate. It is a hint, not a finding.
 - **Automation of Lean** was given 4 s per theorem and default options. Its rates and the rates within a number of steps are not comparable as performance.
 - **Small tiers.** With 240 theorems, differences below about 9 percentage points may go unnoticed. The intervals are taken over theories and do not cover the spread between the three trainings.
+- **Very large steps.** Lean can reach its work limit (200,000 heartbeats) while it checks a step with a very long formula. It happened once in the automatic tests, at a line of more than 10,000 characters (28 December 2026, run 52321168794); 31 fixed sets with together about 79,000 random steps showed no further case. A proof with such a step counts as not found, never as proved.
 - **Changes before registration.** The generator, the comparison of statement shapes, the time limit and the number of trainings were changed on the basis of pilots and of the leakage audit, before the test was registered. They are listed in `research-ai/cartesian_ai/prover/DEVIATIONS.md`.
 
 ## C++ runtime
