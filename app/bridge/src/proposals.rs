@@ -78,6 +78,7 @@ impl Collector {
         if self.chosen.len() == MOST {
             return;
         }
+        let text = text.trim().to_string();
         let Ok(formula) = read_plain(&text) else {
             return;
         };
@@ -247,7 +248,9 @@ fn others(chars: &[char], text: &str, place: usize, error: &Error, found: &mut C
             );
         }
     }
-    if error.message.contains("cannot be read") && at.is_some() {
+    if (error.message.contains("cannot be read") || error.message.contains("no meaning"))
+        && at.is_some()
+    {
         found.offer(without(chars, place, place + 1), "without this character");
     }
 }

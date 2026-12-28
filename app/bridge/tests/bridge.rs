@@ -363,7 +363,7 @@ fn errors_name_the_place() {
         ("x) = y", 1, "no opening bracket"),
         ("x = y = 1", 6, "more than one relation"),
         ("y = arcsin(x)", 4, "inverse function"),
-        ("y = x & 1", 6, "cannot be read"),
+        ("y = x & 1", 6, "no meaning"),
         (
             "(x^2 + y^2 - 9^2 = 0",
             17,
