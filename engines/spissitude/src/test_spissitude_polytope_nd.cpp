@@ -371,6 +371,42 @@ void test_random_slices() {
     require(p.vertices() == 2 && p.count(1) == 1, "the last slice is a segment");
 }
 
+/// The cube with edge 2, turned so that a cell, a square, an edge or a corner points along the last axis, by angles rounded
+/// to six decimals of a degree. At every height of a corner the slice must have the corners of the exact one.
+void test_rounded_angles() {
+    struct Case {
+        std::vector<double> degrees;
+        std::vector<std::pair<double, std::vector<size_t>>> slices;
+    };
+    const double r2 = std::sqrt(2.0);
+    const double r3 = std::sqrt(3.0);
+    const std::vector<size_t> cube = {8, 12, 6};
+    const std::vector<size_t> square = {4, 4, 1};
+    const std::vector<size_t> edge = {2, 1, 0};
+    const std::vector<size_t> corner = {1, 0, 0};
+    const std::vector<size_t> tetrahedron = {4, 6, 4};
+    const std::vector<Case> cases = {
+        {{}, {{-1.0, cube}, {0.0, cube}, {1.0, cube}}},
+        {{45.0}, {{-r2, square}, {0.0, cube}, {r2, square}}},
+        {{45.0, 35.26439}, {{-r3, edge}, {-1.0 / r3, {6, 9, 5}}, {1.0 / r3, {6, 9, 5}}, {r3, edge}}},
+        {{45.0, 35.26439, 30.0}, {{-2.0, corner}, {-1.0, tetrahedron}, {0.0, {6, 12, 8}}, {1.0, tetrahedron}, {2.0, corner}}},
+    };
+    const std::array<double, 4> last = {0.0, 0.0, 0.0, 1.0};
+    for (const Case& c : cases) {
+        PolytopeN p = make_regular_polytope(RegularPolytope::Cube, 4, 2.0, 3);
+        for (size_t i = 0; i < c.degrees.size(); ++i) {
+            p.rotate(i, 3, c.degrees[i] * std::numbers::pi / 180.0);
+        }
+        for (const auto& [height, expected] : c.slices) {
+            // The place as the slider of the application gives it, in single precision as well.
+            for (const double offset : {height, static_cast<double>(static_cast<float>(height))}) {
+                const PolytopeN s = slice(p, last, offset, 1e-7);
+                require(std::vector<size_t>{s.count(0), s.count(1), s.count(2)} == expected, "slice through corners after rounded angles");
+            }
+        }
+    }
+}
+
 void test_contact() {
     const PolytopeN cube = make_regular_polytope(RegularPolytope::Cube, 5, std::sqrt(5.0)); // [-1, 1]^5
     const auto touching = [&](std::vector<double> a, double offset) { return slice(cube, a, offset); };
@@ -419,6 +455,8 @@ void test_contact() {
             }
         }
     }
+    test_rounded_angles();
+
     std::cout << "tilted slices: " << total << ", refused as ambiguous: " << refused << "\n";
     require(refused * 20 < total, "few slices are refused");
     // A wide frustum of height 5e-10 with a small top. The top lies in the slightly tilted plane up to 1e-11, while the
@@ -608,6 +646,11 @@ void test_malformed_and_c_interface() {
     require_throws([&] { (void)slice(p, std::vector<double>{1.0, 0.0}, 0.0); }, "short normal");
     const PolytopeN skeleton = make_regular_polytope(RegularPolytope::Cube, 4, 1.0, 2);
     require_throws([&] { (void)slice(skeleton, e, 0.5); }, "contact in a face that is not stored");
+    // With all facets stored, a facet is the largest face that can be touched, although the body is not stored.
+    const PolytopeN facets = make_regular_polytope(RegularPolytope::Cube, 4, 2.0, 3);
+    const PolytopeN cell = slice(facets, std::array<double, 4>{0.0, 0.0, 0.0, 1.0}, 1.0);
+    require(cell.dimension == 3 && counts(cell) == std::vector<size_t>{8, 12, 6} && std::abs(measure_solid(cell).volume - 8.0) < 1e-12,
+            "contact in a facet without the body");
     require(slice(skeleton, e, 0.1).complete_to() == 1, "slice of a part has one dimension less");
 
     CartesianPolytope* cube = nullptr;

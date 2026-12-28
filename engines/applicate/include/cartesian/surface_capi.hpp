@@ -10,8 +10,10 @@
 /// time; only `cancel` and `progress` may be called while another thread is in `run`. Several threads may read a finished
 /// surface at once.
 ///
-/// The mesh is made from samples on a grid. It is a picture with a measured error, not a proof: parts of the surface that
-/// are smaller than a cell can be missing, and no number of the facts says that nothing is missing.
+/// The mesh is made from samples on a grid. It is a picture with a measured error, not a proof, and no number of the facts
+/// says that nothing is missing. Of F(x, y, z) = 0 only places are found where F has different signs at two neighbouring
+/// nodes: parts smaller than a cell can be missing, and parts of any extent if F does not change its sign there or if two
+/// sheets lie closer together than a cell. Of z = f(x, y) whatever is narrower than a cell can be missing.
 extern "C" {
 
 struct CartesianSurface; // opaque
@@ -61,11 +63,12 @@ struct CartesianSurfaceFacts {
     uint64_t degenerate_triangles;
     uint64_t samples;           // nodes of the grid
     uint64_t undefined_samples; // of them without a finite value
-    uint64_t undefined_parts;   // tetrahedra or triangles of the grid left out for that reason
+    uint64_t undefined_parts;   // tetrahedra left out for that reason; triangles of a height left out or cut off
     uint64_t jump_triangles;    // left out because the formula jumps there, for example at a pole
     uint64_t test_points;       // 0 if nothing was measured
     uint64_t unresolved_points; // test points near which no zero was found, or whose height differs by more than that of the box
-    double largest_deviation;   // over the other test points: distance, or difference in height; NaN if nothing was measured
+    uint64_t points_beyond_edge; // test points of a height without a value, on triangles at the edge of its domain
+    double largest_deviation;   // over all other test points: distance, or difference in height; NaN if nothing was measured
     double area;
     double volume; // NaN if the mesh is not closed
     double low[3]; // smallest box around the mesh; NaN if it is empty

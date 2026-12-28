@@ -430,17 +430,26 @@ namespace detail {
 
 } // namespace detail
 
+/// More faces must be stored to answer.
+struct FaceNotStored : std::invalid_argument {
+    using std::invalid_argument::invalid_argument;
+};
+
 /// The slice { x in P : x . normal / |normal| = offset } as a polytope in the coordinates of the hyperplane, that is, in
 /// one dimension less. The coordinates are those of the first n - 1 axes after the rotation that turns the normal into the
 /// last axis; for that axis itself they are unchanged.
 ///
+/// Vertices closer to the hyperplane than `eps` times the size of P count as lying in it. The default suits exact input. If
+/// angles or offsets were rounded, eps must be larger than their error, or a corner that was meant to lie in the hyperplane
+/// is cut off, and the slice gets several corners in its place.
+///
 /// Which faces the slice has is decided by the sides of the vertices alone: a face with vertices on both sides gives a
 /// face of one dimension less, and a face in the hyperplane is kept. If the hyperplane only touches P, the result is the
 /// touching face, with its lower dimension; if it misses P, the result is empty. Throws std::runtime_error if the
-/// sides contradict each other. This was seen only for bodies about as flat as the tolerance, 1e-12 to 1e-6 of their size.
+/// sides contradict each other, and FaceNotStored if P is touched in a face of more dimensions than are stored. This was seen only for bodies about as flat as the tolerance, 1e-12 to 1e-6 of their size.
 [[nodiscard]] inline PolytopeN slice(const PolytopeN& p, std::span<const double> normal, double offset, double eps = 1e-12) {
-    if (normal.size() != p.space || p.space < 2 || !std::isfinite(offset) || !(eps >= 0.0 && eps <= 1e-10)) {
-        throw std::invalid_argument("slice: a normal with one entry per axis, a finite offset and 0 <= eps <= 1e-10 are needed");
+    if (normal.size() != p.space || p.space < 2 || !std::isfinite(offset) || !(eps >= 0.0 && eps <= 1e-6)) {
+        throw std::invalid_argument("slice: a normal with one entry per axis, a finite offset and 0 <= eps <= 1e-6 are needed");
     }
     const size_t n = p.space;
     const std::vector<double> a = PolytopeN::unit(normal);
@@ -578,8 +587,9 @@ namespace detail {
     } else {
         // The hyperplane touches P: the result is the largest face in it.
         out.dimension = out.complete_to();
-        if (out.dimension == p.complete_to() && !p.complete()) {
-            throw std::invalid_argument("slice: the touching face has more dimensions than the stored faces");
+        // If all facets are stored, no larger face exists that could have been overlooked.
+        if (out.dimension == p.complete_to() && p.complete_to() < p.dimension - 1) {
+            throw FaceNotStored("slice: the touching face has more dimensions than the stored faces");
         }
     }
     if (!out.consistent()) {

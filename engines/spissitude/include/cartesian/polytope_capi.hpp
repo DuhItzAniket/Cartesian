@@ -14,7 +14,8 @@ enum CartesianPolytopeStatus : int32_t {
     CARTESIAN_POLYTOPE_OK = 0,
     CARTESIAN_POLYTOPE_INVALID_ARGUMENT = 1,
     CARTESIAN_POLYTOPE_TOO_LARGE = 2, // too many faces to number, or not enough memory
-    CARTESIAN_POLYTOPE_AMBIGUOUS = 3  // the hyperplane nearly contains a face; move or turn it slightly
+    CARTESIAN_POLYTOPE_AMBIGUOUS = 3, // the hyperplane nearly contains a face; move or turn it slightly
+    CARTESIAN_POLYTOPE_FACE_NOT_STORED = 4 // the hyperplane touches a face of more dimensions than are stored
 };
 
 enum CartesianPolytopeKind : int32_t {
@@ -65,6 +66,10 @@ int32_t cartesian_polytope_rotate(CartesianPolytope* polytope, size_t axis_from,
 int32_t cartesian_polytope_rotate_plane(CartesianPolytope* polytope, const double* from, const double* to, double angle);
 /// Points with x . normal / |normal| = offset, as a new polytope in one dimension less; it may be empty.
 int32_t cartesian_polytope_slice(const CartesianPolytope* polytope, const double* normal, double offset, CartesianPolytope** out);
+/// The same for rounded input: vertices nearer to the hyperplane than `tolerance` times the size of the polytope, at most 1e-6,
+/// count as lying in it. `cartesian_polytope_slice` takes 1e-12.
+int32_t cartesian_polytope_slice_within(const CartesianPolytope* polytope, const double* normal, double offset, double tolerance,
+                                        CartesianPolytope** out);
 /// Three numbers per vertex. distance 0: drop the other coordinates; > 0: central projections with the eye at this distance.
 int32_t cartesian_polytope_project(const CartesianPolytope* polytope, double distance, double* out, size_t capacity);
 

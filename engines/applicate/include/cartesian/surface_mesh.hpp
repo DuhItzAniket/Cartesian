@@ -32,8 +32,12 @@ struct HeightMeshConfig {
 /// The surface z = f(x, y) in a box: the values of f at the nodes of a grid, joined by two triangles per cell, wound
 /// counter-clockwise seen from above. The triangles are cut at z_min and z_max.
 ///
-/// Triangles with a corner without a value are left out and counted (`skipped_nonfinite_tets`), and so are those along an
-/// edge on which f jumps (`jump_triangles`). An edge that climbs more than a hundredth of the height of the box is halved
+/// Where f has a value at one end of an edge of the grid and none at the other, the last place with a value is found by
+/// halving, and the triangle ends there: the rim of a hemisphere is a closed line and no fringe. Such triangles, and those
+/// without any value, are counted (`skipped_nonfinite_tets`). If f changes between value and no value more than once along
+/// an edge, one of these places is taken.
+///
+/// Triangles along an edge on which f jumps are left out and counted (`jump_triangles`). An edge that climbs more than a hundredth of the height of the box is halved
 /// up to 50 times on the side of the larger difference; if a quarter of the difference is still there, it is called a jump.
 ///
 /// Only the values at the nodes are seen: whatever happens between them, for example a narrow peak, can be missed.
@@ -96,14 +100,26 @@ private:
     static constexpr uint32_t kNone = std::numeric_limits<uint32_t>::max();
     static constexpr double kMaxNodes = 4294967295.0 / 8.0; // at most seven vertices per node
     static constexpr size_t kLanes = 8;
+    static constexpr double kLeastShare = 1e-4; // of an edge between a vertex on it and a node
+    /// Of a triangle that ends where f ends: four, and two borders of the box on each of its sides.
+    static constexpr size_t kMostCorners = 12;
 
     enum class Edge : uint8_t { Unknown, Continuous, Jump };
+    /// Where f ends on an edge: the last place with a value.
+    struct End {
+        double x = 0.0;
+        double y = 0.0;
+        double z = std::numeric_limits<double>::quiet_NaN(); // NaN: not looked for yet
+        uint32_t vertex = kNone;
+        bool jump = false; // on the way there
+    };
     /// Of a node and of the three edges that start there: to the right, up, and across the cell.
     struct Numbers {
         uint32_t node = kNone;
         uint32_t low[3] = {kNone, kNone, kNone};  // where the edge leaves the box through z_min
         uint32_t high[3] = {kNone, kNone, kNone}; // and through z_max
         Edge edge[3] = {Edge::Unknown, Edge::Unknown, Edge::Unknown};
+        End end[3];
     };
     struct Node {
         size_t i;
@@ -171,19 +187,22 @@ private:
                         corners += (inside(z[e]) ? 1 : 0) + planes_between(z[e], z[(e + 1) % 3]);
                     }
                     triangles_ += (corners > 2) ? static_cast<size_t>(corners - 2) : 0;
+                } else if (std::isfinite(z[0]) || std::isfinite(z[1]) || std::isfinite(z[2])) {
+                    triangles_ += kMostCorners - 2; // see `ended_triangle`
+                    vertices_ += 2;
                 }
             });
         }
         for (size_t row = j; row <= j + (j + 1 == cfg_.ny ? 1U : 0U); ++row) {
             for (size_t i = 0; i < gx_; ++i) {
                 const double z = height({i, row});
-                if (!std::isfinite(z)) {
-                    continue;
-                }
-                vertices_ += inside(z) ? 1U : 0U;
+                const bool here = std::isfinite(z);
+                vertices_ += here && inside(z) ? 1U : 0U;
                 const auto edge = [&](Node to) {
-                    if (to.i < gx_ && to.j < gy_ && std::isfinite(height(to))) {
-                        vertices_ += static_cast<size_t>(planes_between(z, height(to)));
+                    if (to.i < gx_ && to.j < gy_) {
+                        const bool there = std::isfinite(height(to));
+                        // An edge on which f ends has its end and at most two borders of the box.
+                        vertices_ += here && there ? static_cast<size_t>(planes_between(z, height(to))) : here != there ? 3U : 0U;
                     }
                 };
                 edge({i + 1, row});
@@ -241,14 +260,15 @@ private:
         return number;
     }
     [[nodiscard]] uint32_t border_vertex(Node from, Node to, size_t direction, bool top) {
-        uint32_t& number = top ? numbers(from).high[direction] : numbers(from).low[direction];
+        return border_vertex(line(from, to), height(from), height(to), top ? numbers(from).high[direction] : numbers(from).low[direction], top);
+    }
+    [[nodiscard]] uint32_t border_vertex(const Line& l, double z_from, double z_to, uint32_t& number, bool top) {
         if (number == kNone) {
             const double plane = top ? cfg_.z_max : cfg_.z_min;
-            const Line l = line(from, to);
             const auto crossing = detail::find_crossing(
-                [&](double t) noexcept { return value(l.x + t * l.dx, l.y + t * l.dy) - plane; }, height(from) - plane, height(to) - plane,
+                [&](double t) noexcept { return value(l.x + t * l.dx, l.y + t * l.dy) - plane; }, z_from - plane, z_to - plane,
                 cfg_.edge_refine_iters, false);
-            const double t = std::clamp(crossing.t, 1e-4, 1.0 - 1e-4); // no triangle without area
+            const double t = std::clamp(crossing.t, kLeastShare, 1.0 - kLeastShare); // no triangle without area
             number = add({l.x + t * l.dx, l.y + t * l.dy, plane});
         }
         return number;
@@ -261,10 +281,145 @@ private:
         }
     }
 
+    /// The place where f ends between two nodes of which one has a value.
+    [[nodiscard]] End& end_between(Node from, Node to, size_t direction) noexcept {
+        End& end = numbers(from).end[direction];
+        if (!std::isnan(end.z)) {
+            return end;
+        }
+        const bool forward = std::isfinite(height(from));
+        Line l = line(from, to);
+        if (!forward) {
+            l = {l.x + l.dx, l.y + l.dy, -l.dx, -l.dy};
+        }
+        const double start = height(forward ? from : to);
+        double lo = 0.0;
+        double hi = 1.0;
+        end.z = start;
+        const auto look = [&](double t) noexcept {
+            const double z = value(l.x + t * l.dx, l.y + t * l.dy);
+            if (std::isfinite(z)) {
+                lo = t;
+                end.z = z;
+            } else {
+                hi = t;
+            }
+        };
+        // Not nearer to a node than vertices are elsewhere, so that no triangle loses its area.
+        look(1.0 - kLeastShare);
+        for (int iter = 0; iter < 50 && lo < 1.0 - kLeastShare; ++iter) {
+            look(0.5 * (lo + hi));
+        }
+        const double t = std::max(lo, kLeastShare);
+        end.x = l.x + t * l.dx;
+        end.y = l.y + t * l.dy;
+        end.jump = jumps({l.x, l.y, lo * l.dx, lo * l.dy}, start, end.z);
+        return end;
+    }
+
+    /// The part of a triangle on which f has a value, if only one or two of its corners have one: a polygon of three or
+    /// four corners, cut at the borders of the box.
+    void ended_triangle(const std::array<Node, 3>& n, const std::array<double, 3>& z) {
+        /// A corner of the polygon: a node, or the end of f on an edge.
+        struct Corner {
+            Vec3 at;
+            const Node* node;
+            End* end;
+            size_t edge; // on which the end lies
+        };
+        std::array<Corner, 4> polygon{};
+        size_t size = 0;
+        const auto ends = [&](size_t e) {
+            const Node& p = n[e];
+            const Node& q = n[(e + 1) % 3];
+            const bool forward = p.i + p.j < q.i + q.j;
+            struct Ends {
+                const Node& from;
+                const Node& to;
+                size_t direction;
+            };
+            return Ends{forward ? p : q, forward ? q : p, (p.j == q.j) ? size_t{0} : (p.i == q.i) ? size_t{1} : size_t{2}};
+        };
+        bool jump = false;
+        for (size_t e = 0; e < 3; ++e) {
+            const auto [from, to, direction] = ends(e);
+            const bool here = std::isfinite(z[e]);
+            const bool there = std::isfinite(z[(e + 1) % 3]);
+            if (here) {
+                polygon[size++] = {{x_at(n[e].i), y_at(n[e].j), z[e]}, &n[e], nullptr, e};
+            }
+            if (here != there) {
+                End& end = end_between(from, to, direction);
+                jump = jump || end.jump;
+                polygon[size++] = {{end.x, end.y, end.z}, nullptr, &end, e};
+            } else if (here) {
+                Edge& state = numbers(from).edge[direction];
+                if (state == Edge::Unknown) {
+                    state = jumps(line(from, to), height(from), height(to)) ? Edge::Jump : Edge::Continuous;
+                }
+                jump = jump || state == Edge::Jump;
+            }
+        }
+        if (jump) {
+            ++mesh_.jump_triangles;
+            return;
+        }
+        const auto vertex = [&](const Corner& c) {
+            if (c.node != nullptr) {
+                return node_vertex(*c.node);
+            }
+            if (c.end->vertex == kNone) {
+                c.end->vertex = add(c.at);
+                mesh_.ended_vertices.push_back(c.end->vertex);
+            }
+            return c.end->vertex;
+        };
+        std::array<uint32_t, kMostCorners> corner{};
+        size_t corners = 0;
+        for (size_t i = 0; i < size; ++i) {
+            const Corner& a = polygon[i];
+            const Corner& b = polygon[(i + 1) % size];
+            if (inside(a.at.z)) {
+                corner[corners++] = vertex(a);
+            }
+            const bool low = (a.at.z < cfg_.z_min) != (b.at.z < cfg_.z_min);
+            const bool high = (a.at.z > cfg_.z_max) != (b.at.z > cfg_.z_max);
+            const bool rising = b.at.z > a.at.z;
+            for (const bool top : {!rising, rising}) {
+                if (!(top ? high : low)) {
+                    continue;
+                }
+                if (a.node != nullptr && b.node != nullptr) {
+                    const auto [from, to, direction] = ends(a.edge);
+                    corner[corners++] = border_vertex(from, to, direction, top);
+                } else if (a.node != nullptr || b.node != nullptr) {
+                    // Between a node and the end on the same edge, so the neighbour finds the same vertex.
+                    const Corner& node = a.node != nullptr ? a : b;
+                    const Corner& end = a.node != nullptr ? b : a;
+                    const auto [from, to, direction] = ends(end.edge);
+                    uint32_t& number = top ? numbers(from).high[direction] : numbers(from).low[direction];
+                    corner[corners++] = border_vertex({node.at.x, node.at.y, end.at.x - node.at.x, end.at.y - node.at.y}, node.at.z, end.at.z, number, top);
+                } else {
+                    // Along the straight line between two ends f need not have a value.
+                    const double plane = top ? cfg_.z_max : cfg_.z_min;
+                    const double t = (plane - a.at.z) / (b.at.z - a.at.z);
+                    corner[corners++] = add({a.at.x + t * (b.at.x - a.at.x), a.at.y + t * (b.at.y - a.at.y), plane});
+                }
+            }
+        }
+        for (size_t c = 2; c < corners; ++c) {
+            mesh_.ended_triangles.push_back(static_cast<uint32_t>(mesh_.triangles.size()));
+            mesh_.triangles.push_back({corner[0], corner[c - 1], corner[c]});
+        }
+    }
+
     void triangle(const std::array<Node, 3>& n) {
         const std::array<double, 3> z = {height(n[0]), height(n[1]), height(n[2])};
         if (!finite(z)) {
             ++mesh_.skipped_nonfinite_tets;
+            if (std::isfinite(z[0]) || std::isfinite(z[1]) || std::isfinite(z[2])) {
+                ended_triangle(n, z);
+            }
             return;
         }
         if (std::max({z[0], z[1], z[2]}) < cfg_.z_min || std::min({z[0], z[1], z[2]}) > cfg_.z_max) {
@@ -345,7 +500,7 @@ public:
     MeshDeviation(const CartesianTapeView& tape, Form form, double isovalue, double reach)
         : form_(form), isovalue_(isovalue), reach_(reach), scalar_(tape, inputs(form)), values_(tape, inputs(form)), slopes_(tape, inputs(form)) {}
 
-    /// Tests the triangles `first` to `last - 1`.
+    /// Tests the triangles `first` to `last - 1`. The ranges must follow each other.
     void test(const ImplicitMesh3D& mesh, size_t first, size_t last) noexcept {
         constexpr double weight[N][3] = {{1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0}, {0.5, 0.5, 0.0}, {0.5, 0.0, 0.5}, {0.0, 0.5, 0.5},
                                          {0.6, 0.2, 0.2}, {0.2, 0.6, 0.2}, {0.2, 0.2, 0.6}};
@@ -362,9 +517,16 @@ public:
             }
             points_ += N;
             if (form_ == Form::Height) {
+                const auto& ended = mesh.ended_triangles;
+                next_ended_ += (next_ended_ < ended.size() && ended[next_ended_] < t) ? 1U : 0U;
+                const bool at_edge = next_ended_ < ended.size() && ended[next_ended_] == t;
                 const auto z = values(p);
                 for (size_t i = 0; i < N; ++i) {
-                    record(std::abs(p[2][i] - z[i]));
+                    if (at_edge && !std::isfinite(z[i])) {
+                        ++beyond_;
+                    } else {
+                        record(std::abs(p[2][i] - z[i]));
+                    }
                 }
             } else {
                 distances(p);
@@ -374,6 +536,8 @@ public:
     [[nodiscard]] uint64_t points() const noexcept { return points_; }
     /// Points for which no zero within reach was found, or whose height differs by more or has no value.
     [[nodiscard]] uint64_t unresolved() const noexcept { return unresolved_; }
+    /// Points without a value on triangles at the edge of the domain, where a straight line replaces a curved one.
+    [[nodiscard]] uint64_t beyond_edge() const noexcept { return beyond_; }
     /// Over all other points.
     [[nodiscard]] double largest() const noexcept { return largest_; }
 
@@ -466,6 +630,8 @@ private:
     TapeEvaluator<Dual, 3 * N> slopes_;
     uint64_t points_ = 0;
     uint64_t unresolved_ = 0;
+    uint64_t beyond_ = 0;
+    size_t next_ended_ = 0;
     double largest_ = 0.0;
 };
 

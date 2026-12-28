@@ -79,6 +79,10 @@ struct ImplicitMesh3D {
     size_t skipped_nonfinite_tets = 0;
     /// Triangles left out because F changes its sign there without a zero; only with `drop_jumps`.
     size_t jump_triangles = 0;
+    /// Numbers of the triangles that end where the formula has no value any more, in rising order; only of a `HeightMesh`.
+    std::vector<uint32_t> ended_triangles;
+    /// The vertices on that edge of the domain, in rising order.
+    std::vector<uint32_t> ended_vertices;
 
     /// Counts edges and parts. Needs about 28 bytes per triangle and 12 per vertex beside the mesh.
     [[nodiscard]] MeshTopology analyze() const {
@@ -428,7 +432,9 @@ inline constexpr std::array<std::array<int, 4>, 6> kKuhnTets = {{
 /// agree. Vertices stay strictly inside their edges (`min_edge_fraction`), which excludes zero-area triangles
 /// also when the surface passes through grid nodes.
 ///
-/// Only sign changes between grid nodes are seen: features smaller than a cell can be missed, and a pole
+/// Only sign changes between grid nodes are seen. Features smaller than a cell can be missed, and so can parts of any
+/// extent: a surface on which F is 0 without changing its sign, such as (x^2 + y^2 + z^2 - 9)^2 = 0, and two sheets
+/// between the same two layers of nodes. A pole
 /// across which F changes sign (1/x at x = 0) yields a spurious sheet if no node samples it, unless `drop_jumps`
 /// is set. Tetrahedra with a non-finite corner sample are skipped and counted, leaving a boundary.
 ///

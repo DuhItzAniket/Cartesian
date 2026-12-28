@@ -35,6 +35,8 @@ int32_t polytope_call(F&& body) noexcept {
         return CARTESIAN_POLYTOPE_TOO_LARGE;
     } catch (const std::runtime_error&) {
         return CARTESIAN_POLYTOPE_AMBIGUOUS;
+    } catch (const cartesian::spissitude::FaceNotStored&) {
+        return CARTESIAN_POLYTOPE_FACE_NOT_STORED;
     } catch (...) {
         return CARTESIAN_POLYTOPE_INVALID_ARGUMENT;
     }
@@ -252,6 +254,11 @@ int32_t cartesian_polytope_rotate_plane(CartesianPolytope* polytope, const doubl
 }
 
 int32_t cartesian_polytope_slice(const CartesianPolytope* polytope, const double* normal, double offset, CartesianPolytope** out) {
+    return cartesian_polytope_slice_within(polytope, normal, offset, 1e-12, out);
+}
+
+int32_t cartesian_polytope_slice_within(const CartesianPolytope* polytope, const double* normal, double offset, double tolerance,
+                                        CartesianPolytope** out) {
     if (out == nullptr) {
         return CARTESIAN_POLYTOPE_INVALID_ARGUMENT;
     }
@@ -260,7 +267,7 @@ int32_t cartesian_polytope_slice(const CartesianPolytope* polytope, const double
         if (polytope == nullptr || normal == nullptr) {
             return false;
         }
-        *out = new CartesianPolytope{cartesian::spissitude::slice(polytope->body, {normal, polytope->body.space}, offset)};
+        *out = new CartesianPolytope{cartesian::spissitude::slice(polytope->body, {normal, polytope->body.space}, offset, tolerance)};
         return true;
     });
 }

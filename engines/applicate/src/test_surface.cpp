@@ -310,6 +310,83 @@ void test_poles_and_gaps() {
     }
 }
 
+void test_edge_of_the_domain() {
+    // The hemisphere z = sqrt(9 - x^2 - y^2) ends in a circle. Its rim must lie on it, and nothing may hang from it.
+    const OwnedTape dome([](TapeBuilder& b) {
+        const Expr xy = sq(b.input(0)) + sq(b.input(1));
+        return sqrt(-xy + 9.0);
+    });
+    for (const uint32_t n : {24U, 60U, 120U}) {
+        CartesianSurfaceRequest r = ask(CARTESIAN_SURFACE_HEIGHT, 5.0, n);
+        r.low[2] = 0.0;
+        r.high[2] = 3.0;
+        const Surface s = make(dome, r);
+        const CartesianSurfaceFacts f = facts(s);
+        CHECK(f.components == 1 && f.euler_characteristic == 1 && f.jump_triangles == 0 && f.degenerate_triangles == 0);
+        CHECK(f.boundary_edges == f.inner_boundary_edges && f.nonmanifold_edges == 0 && f.misoriented_edges == 0);
+        CHECK(f.unresolved_points == 0 && f.points_beyond_edge < f.test_points / 100); // twelve nodes lie on the circle
+        std::vector<double> v(3 * f.vertices);
+        std::vector<uint32_t> t(3 * f.triangles);
+        CHECK(cartesian_surface_vertices(s.get(), v.data(), v.size()) == 0 && cartesian_surface_triangles(s.get(), t.data(), t.size()) == 0);
+        std::map<std::pair<uint32_t, uint32_t>, int> uses;
+        double floor = 0.0; // area of the projection to the plane z = 0
+        for (size_t i = 0; i < t.size(); i += 3) {
+            const auto at = [&](size_t k, size_t d) { return v[3 * t[i + k] + d]; };
+            floor += 0.5 * ((at(1, 0) - at(0, 0)) * (at(2, 1) - at(0, 1)) - (at(2, 0) - at(0, 0)) * (at(1, 1) - at(0, 1)));
+            for (size_t k = 0; k < 3; ++k) {
+                ++uses[std::minmax(t[i + k], t[i + (k + 1) % 3])];
+            }
+        }
+        const double cell = 10.0 / n;
+        // The polygon with corners on the circle is smaller by about a twelfth of cell^2 per unit of its length.
+        CHECK(floor < 9.0 * kPi && floor > 9.0 * kPi - cell * cell * 3.0);
+        for (const auto& [edge, count] : uses) {
+            for (const uint32_t i : {edge.first, edge.second}) {
+                // Where a node lies on the circle, the vertex keeps 1e-4 of an edge away from it.
+                CHECK(count != 1 || (v[3 * i + 2] < 0.03 && std::abs(std::hypot(v[3 * i], v[3 * i + 1]) - 3.0) < 2e-4 * cell));
+            }
+        }
+    }
+
+    // Outside a circle the straight lines between the ends lie where the formula has no value.
+    const OwnedTape bell([](TapeBuilder& b) {
+        const Expr x = sq(b.input(0));
+        return sqrt(x + sq(b.input(1)) - 1.0);
+    });
+    const CartesianSurfaceFacts f = facts(make(bell, ask(CARTESIAN_SURFACE_HEIGHT, 2.0, 50)));
+    CHECK(f.unresolved_points == 0 && f.points_beyond_edge > 0 && f.points_beyond_edge < f.test_points / 100 && f.largest_deviation > 0.0);
+
+    // ln x goes down to the lower side of the box, wherever the nodes lie.
+    const OwnedTape logarithm([](TapeBuilder& b) { return b.op(OP_LN, b.input(0)); });
+    for (const uint32_t n : {20U, 21U}) {
+        CartesianSurfaceRequest r = ask(CARTESIAN_SURFACE_HEIGHT, 2.0, n);
+        const CartesianSurfaceFacts g = facts(make(logarithm, r));
+        CHECK(g.low[2] == -2.0 && g.jump_triangles == 0 && g.components == 1);
+        CHECK_NEAR(g.low[0], std::exp(-2.0), 0.02);
+    }
+
+    // sin(x)/x has no value at 0 only. The gap is far smaller than a cell.
+    const OwnedTape sinc([](TapeBuilder& b) {
+        const Expr x = b.input(0);
+        return sin(x) / x;
+    });
+    const CartesianSurfaceFacts g = facts(make(sinc, ask(CARTESIAN_SURFACE_HEIGHT, 2.0, 20)));
+    CHECK(g.undefined_samples == 21 && g.degenerate_triangles == 0 && g.components == 2 && g.largest_deviation < 5e-3);
+    CHECK_NEAR(g.high[2], 1.0, 1e-6);
+}
+
+/// What the interface says about missing parts: these surfaces are larger than a cell, and nothing of them is found.
+void test_missed_surfaces() {
+    const auto radius2 = [](TapeBuilder& b) {
+        const Expr xy = sq(b.input(0)) + sq(b.input(1));
+        return xy + sq(b.input(2));
+    };
+    const OwnedTape twice([&](TapeBuilder& b) { return sq(radius2(b) - 9.0); });
+    CHECK(facts(make(twice, ask(CARTESIAN_SURFACE_IMPLICIT, 5.0, 72))).triangles == 0);
+    const OwnedTape sheets([](TapeBuilder& b) { return sq(b.input(2) - 0.3) - 1e-4; });
+    CHECK(facts(make(sheets, ask(CARTESIAN_SURFACE_IMPLICIT, 5.0, 72))).triangles == 0);
+}
+
 void test_sections() {
     const Surface s = make(sphere(), ask(CARTESIAN_SURFACE_IMPLICIT, 1.27, 60));
     for (const std::array<double, 3>& normal : {std::array{0.0, 0.0, 1.0}, {0.0, 0.0, -2.0}, {1.0, -2.0, 0.5}}) {
@@ -504,6 +581,8 @@ int main() {
     test_planes_and_saddles();
     test_height_in_the_box();
     test_poles_and_gaps();
+    test_edge_of_the_domain();
+    test_missed_surfaces();
     test_sections();
     test_limits_and_cancelling();
     test_malformed_input();

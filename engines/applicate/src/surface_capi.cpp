@@ -16,7 +16,7 @@
 using namespace cartesian::applicate;
 
 // The application has the same structs in Rust (app/shapes/src/ffi.rs).
-static_assert(sizeof(CartesianSurfaceRequest) == 80 && sizeof(CartesianSurfaceError) == 256 && sizeof(CartesianSurfaceFacts) == 216 &&
+static_assert(sizeof(CartesianSurfaceRequest) == 80 && sizeof(CartesianSurfaceError) == 256 && sizeof(CartesianSurfaceFacts) == 224 &&
               sizeof(CartesianCutFacts) == 32);
 
 namespace {
@@ -215,8 +215,13 @@ private:
         return layer;
     }
 
-    /// Whether both ends of an edge lie on the same side of the box.
+    /// Whether both ends of an edge lie on the same side of the box. The rim of a hemisphere that stands on the floor of the
+    /// box ends there by itself and does not count.
     [[nodiscard]] bool on_box(uint32_t a, uint32_t b) const noexcept {
+        const auto& ended = mesh.ended_vertices;
+        if (std::binary_search(ended.begin(), ended.end(), a) && std::binary_search(ended.begin(), ended.end(), b)) {
+            return false;
+        }
         const std::array<double, 3> p = {mesh.vertices[a].x, mesh.vertices[a].y, mesh.vertices[a].z};
         const std::array<double, 3> q = {mesh.vertices[b].x, mesh.vertices[b].y, mesh.vertices[b].z};
         for (size_t d = 0; d < 3; ++d) {
@@ -298,7 +303,8 @@ private:
         if (tested == mesh.triangles.size()) {
             facts.test_points = deviation->points();
             facts.unresolved_points = deviation->unresolved();
-            facts.largest_deviation = facts.unresolved_points < facts.test_points ? deviation->largest() : kNaN;
+            facts.points_beyond_edge = deviation->beyond_edge();
+            facts.largest_deviation = facts.unresolved_points + facts.points_beyond_edge < facts.test_points ? deviation->largest() : kNaN;
             deviation.reset();
             finish();
         }
