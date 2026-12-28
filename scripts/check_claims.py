@@ -48,7 +48,7 @@ import compare_results  # noqa: E402
 REPO_ROOT = Path(__file__).resolve().parents[1]
 LEDGER = REPO_ROOT / "benchmarks" / "claims.json"
 # All maintained texts. The issue templates in .github hold no results.
-TEXTS = ("*.md", "docs/**/*.md", "research-ai/**/*.md", "paper/*.md", "paper/*.tex")
+TEXTS = ("*.md", "docs/**/*.md", "app/*.md", "research-ai/**/*.md", "paper/*.md", "paper/*.tex")
 NEEDS = {"gpu", "weights", "pytorch", "idle_machine"}
 REDUCE = {"min": min, "max": max, "sum": sum, "mean": lambda v: sum(v) / len(v), "count": lambda v: sum(1 for x in v if x is True)}
 FIELDS = {"id", "statement", "file", "path", "reduce", "divide_by", "of", "value", "total", "ci95", "unit", "generator", "needs", "caveat"}
