@@ -238,11 +238,12 @@ jobs:
 
   macos:
     name: macOS (universal, ad hoc signature)
-    # macos-26 got no machine in two runs on 28 December 2026. This image also has Xcode 26, but not as the default.
-    runs-on: macos-15
+    # The images for Apple processors (macos-15, macos-26) got no machine in three runs on 28 December 2026. This one
+    # also has Xcode 26, but not as the default.
+    runs-on: macos-15-intel
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - *checkout
       - *rust
@@ -465,31 +466,43 @@ jobs:
 
   ios:
     name: iOS (simulator, unsigned device archive)
-    # macos-26 got no machine in two runs on 28 December 2026. This image also has Xcode 26, but not as the default.
-    runs-on: macos-15
+    # The images for Apple processors (macos-15, macos-26) got no machine in three runs on 28 December 2026. This one
+    # also has Xcode 26, but not as the default.
+    runs-on: macos-15-intel
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
-    timeout-minutes: 75
+    timeout-minutes: 120
     steps:
       - *checkout
       - *rust
       - *node
       - *packages
 
+      # The simulator runs programs for the processor of the computer. Tauri and Rust name the targets differently.
+      - name: Choose the simulator target
+        run: |
+          if [ "$(uname -m)" = arm64 ]; then
+            printf 'SIMULATOR=aarch64-sim\nSIMULATOR_RUST=aarch64-apple-ios-sim\n' >> "$GITHUB_ENV"
+          else
+            printf 'SIMULATOR=x86_64\nSIMULATOR_RUST=x86_64-apple-ios\n' >> "$GITHUB_ENV"
+          fi
+
       - name: Generate the Xcode project
         run: |
-          rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+          rustup target add aarch64-apple-ios "$SIMULATOR_RUST"
           command -v xcodegen || brew install xcodegen
           npm run tauri ios init -- --ci
           npm run icons
 
       - name: Build for the simulator
         run: |
-          npm run tauri ios build -- --ci --no-sign --target aarch64-sim
-          application=$(find src-tauri/gen/apple/build -name "*.app" -path "*sim*" | head -1)
+          npm run tauri ios build -- --ci --no-sign --target "$SIMULATOR"
+          # Only the simulator build exists at this point.
+          application=$(find src-tauri/gen/apple/build -name "*.app" | head -1)
+          test -d "$application"
           mkdir -p output/simulator
           ditto "$application" "output/simulator/Cartesian Trial.app"
-          ditto -c -k --keepParent "output/simulator/Cartesian Trial.app" output/cartesian-trial-ios-simulator.zip
+          ditto -c -k --keepParent "output/simulator/Cartesian Trial.app" "output/cartesian-trial-ios-simulator-${SIMULATOR_RUST%%-*}.zip"
 
       - name: Build for devices, without a signature
         run: |
@@ -523,8 +536,8 @@ jobs:
       - name: Compare the plots of iOS with the stored ones
         if: ${{ !cancelled() }}
         run: |
-          cargo build --release --locked -p cartesian-bridge --bin check-plots --target aarch64-apple-ios-sim
-          xcrun simctl spawn "$DEVICE" "$PWD/target/aarch64-apple-ios-sim/release/check-plots"
+          cargo build --release --locked -p cartesian-bridge --bin check-plots --target "$SIMULATOR_RUST"
+          xcrun simctl spawn "$DEVICE" "$PWD/target/$SIMULATOR_RUST/release/check-plots"
 
       - name: Start the application in the simulator
         if: ${{ !cancelled() }}

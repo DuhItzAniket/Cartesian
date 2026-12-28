@@ -53,7 +53,7 @@ chmod +x Cartesian_Trial_0.8.0-trial.1_amd64.AppImage           # other systems
 
 ### iOS
 
-The `.ipa` file cannot be installed as it is, because it has no signature. [SIGNING_APPLE.md](SIGNING_APPLE.md) describes the later steps. The simulator build needs a Mac with Xcode: unpack it, drag it onto a running simulator. On an iPhone, use the web version.
+The `.ipa` file cannot be installed as it is, because it has no signature. [SIGNING_APPLE.md](SIGNING_APPLE.md) describes the later steps. The simulator build needs a Mac with Xcode: unpack it, drag it onto a running simulator. The name of the file says for which processor of the Mac it was built (`x86_64` or `aarch64`). On an iPhone, use the web version.
 
 ### Web version
 
