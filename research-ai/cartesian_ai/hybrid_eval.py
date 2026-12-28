@@ -191,7 +191,7 @@ def _measured_one(index: int) -> Dict[str, Any]:
     mean = sum(m["clean"]) / len(m["clean"])
     total = sum((v - mean) ** 2 for v in m["clean"])
     positive = min(m["x"]) > 0.0  # then |x| is x
-    plain = lambda name: name.replace("abs(C*x)", "C*x") if positive else name  # noqa: E731
+    plain = lambda name: name.replace("C*abs(C*x)", "C*x") if positive else name  # noqa: E731
     for rule in _CONTEXT["cells"]:
         result = rank(problem, _CONTEXT["state"], rule=rule, cache=cache)
         if not result.ranked:
@@ -491,7 +491,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     proposals = load_proposals(args.hypotheses, records, CartesianMathTokenizer()) if args.hypotheses else {}
     if args.command == "tune":
         report = tune(stored, records, args.workers)
-        report["kinds"]["measured"] = tune_measured(stored, 240, args.workers)
+        if kinds is None or "measured" in kinds:
+            report["kinds"]["measured"] = tune_measured(stored, 240, args.workers)
     elif args.command == "weigh":
         if not args.hypotheses:
             p.error("weigh needs --hypotheses")

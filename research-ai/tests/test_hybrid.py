@@ -64,6 +64,23 @@ class HybridTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 hybrid.read_state(a)
 
+    def test_state_of_the_repository_has_the_chosen_rules(self):
+        import json
+
+        root = Path(__file__).resolve().parents[2]
+        state = hybrid.read_state(root / "engines" / "implicate-laws" / "data" / "hybrid_state.txt")
+        chosen = json.loads((root / "benchmarks" / "hybrid" / "tuning.json").read_text(encoding="utf-8"))["kinds"]
+        self.assertEqual({k: v.rule._asdict() for k, v in state.kinds.items()}, {k: v["rule"] for k, v in chosen.items()})
+        rule = json.loads((root / "benchmarks" / "hybrid" / "selection_rule.json").read_text(encoding="utf-8"))
+        grid = rule["tuned"]["grid"]
+        for kind, v in chosen.items():
+            self.assertIn(v["rule"]["unseen"], grid["e"])
+            self.assertIn(v["rule"]["lam"], grid["lam"])
+            self.assertIn(v["rule"]["kappa"], grid["kappa"]["trajectory" if kind == "trajectory" else "others"])
+            if kind != "measured":  # the choice follows from the counts of the grid
+                counts = [{Rule(c["kappa"], c["lam"], c["unseen"]): c[name] for c in v["grid"]} for name in ("known", "withheld")]
+                self.assertEqual(hybrid_eval.choose_rule(*counts, v["records"]), Rule(**v["rule"]))
+
     def test_known_laws_of_every_kind(self):
         for sample_type in ("phys_pendulum", "phys_duffing", "phys_heat_decay", "phys_burgers", "explicit_1d", "symbolic_diff", "implicit_2d"):
             rec = self.fresh(sample_type, 0.0 if sample_type.startswith("phys") else None)
@@ -85,6 +102,26 @@ class HybridTests(unittest.TestCase):
         self.assertEqual(len(shares), len(self.table["trajectory"]) - 1)
         first = rank(problem_of_record(rec), less).ranked[0]
         self.assertEqual((first.structure, first.origin), ("V = q^2 + q^4", "terms"))
+
+    def test_constant_outside_its_training_range_in_a_new_structure(self):
+        # without the double wells and Duffing oscillators no training record has a negative coefficient of q^2
+        rec = self.fresh("phys_double_well", 0.0)
+        less = build_state(self.table, "test", without=("trajectory", "q^2+q^4"), kinds=("trajectory",))
+        data = less.kinds["trajectory"]
+        self.assertGreater(data.densities[data.terms.index("q^2")].centres.min(), 0.0)
+        first = rank(problem_of_record(rec), less).ranked[0]
+        self.assertEqual(first.structure, "V = q^2 + q^4")
+        self.assertLess(first.constants[0], 0.0)
+
+    def test_waves_with_many_periods_but_not_beyond_the_sampling(self):
+        x = [0.013 * i for i in range(60)]
+        first = rank(measured_points(x, [3.0 * math.sin(65.0 * v + 0.3) for v in x]), self.state).ranked[0]
+        self.assertEqual(first.structure, "C*sin(C*x+C)")
+        self.assertAlmostEqual(abs(first.constants[1]), 65.0, places=3)
+        rng = random.Random(4)
+        for law in rank(measured_points(range(10), [rng.gauss(0.0, 1.0) for _ in range(10)]), self.state).ranked:
+            tree, constants = tree_of(law.expression, False)
+            self.assertLessEqual(hybrid.highest_frequency(tree.terms, np.array([constants]))[0], math.pi * (1.0 + 1e-9))
 
     def test_library_reaches_the_radial_kepler_problem(self):
         rec = hybrid_eval.draw_record("phys_kepler_radial", SEED, 0, TOK)

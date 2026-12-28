@@ -55,6 +55,7 @@ from cartesian_ai.hybrid import (  # noqa: E402
     Tree,
     TreeKind,
     TreeStructure,
+    _combination,
     combine,
     tree_of,
     write_state,
@@ -93,8 +94,10 @@ LIBRARY_FUNCTION: Tuple[Tuple[str, Tuple[Any, ...]], ...] = (
     ("sqrt(x^2+a)", (_SHAPE,)), ("sqrt(x+a)", (("lin", -4.0, 8.0),)), ("exp(a*ln(x))", (("lin", -3.0, 3.0),)),
     ("1/(1+exp(a*x+b))", (("log", 0.3, 4.0), _PLACE)),
 )
-#: two more for measured pairs: saturation, and the exponential of an inverse, as of a temperature
-LIBRARY_MEASURED = LIBRARY_FUNCTION + (("x/(x+a)", (("lin", 0.05, 8.0),)), ("exp(a/x)", (("lin", -8.0, 4.0),)))
+#: Measured pairs: two more, saturation and the exponential of an inverse, as of a temperature, and waves with more periods.
+_WAVE = ("lin", 0.2, 16.0)
+LIBRARY_MEASURED = tuple((name, tuple(_WAVE if r is _FREQUENCY else r for r in ranges)) for name, ranges in LIBRARY_FUNCTION) + (
+    ("x/(x+a)", (("lin", 0.05, 8.0),)), ("exp(a/x)", (("lin", -8.0, 4.0),)))
 #: the derivatives of these functions
 LIBRARY_DERIVATIVE: Tuple[Tuple[str, Tuple[Any, ...]], ...] = (
     ("1", ()), ("x", ()), ("x^2", ()), ("x^3", ()), ("1/x", ()), ("1/x^2", ()),
@@ -161,11 +164,22 @@ def _draw(ranges: Sequence[Any], rng: random.Random) -> List[float]:
     return out
 
 
-def library_atom(name: str, ranges: Sequence[Any], equation: bool) -> TreeStructure:
+def _even_draws(ranges: Sequence[Any], rng: random.Random) -> List[List[float]]:
+    """STARTS draws of which each constant has one in each of STARTS equal parts of its range."""
+    columns = []
+    for how, lo, hi in ranges:
+        order = [(i + rng.random()) / STARTS for i in range(STARTS)]
+        rng.shuffle(order)
+        columns.append([lo + (hi - lo) * u if how == "lin" else math.exp(math.log(lo) + math.log(hi / lo) * u) * rng.choice((-1.0, 1.0)) for u in order])
+    return [list(row) for row in zip(*columns)]
+
+
+def library_atom(name: str, ranges: Sequence[Any], equation: bool, even: bool = False) -> TreeStructure:
     rng = random.Random(f"{SEED}:{name}")
     rows, tree = [], None
-    for _ in range(STARTS if ranges else 1):
-        tree, constants = tree_of(_library_term(name, _draw(ranges, rng)), equation, units=True)
+    even_draws = _even_draws(ranges, rng) if even and ranges else None
+    for i in range(STARTS if ranges else 1):
+        tree, constants = tree_of(_library_term(name, even_draws[i] if even_draws else _draw(ranges, rng)), equation, units=True)
         rows.append(constants[tree.outer:])
     assert tree is not None
     return TreeStructure(tree, 0, "library", np.array(rows).reshape(len(rows), -1), np.zeros(tree.count))
@@ -334,13 +348,14 @@ def _one_term(tree: Tree, i: int, equation: bool) -> Tuple[Tree, List[int]]:
 
 def _tree_kind(kind: str, rows: Dict[str, Tuple[Any, Any]], rule: Rule) -> TreeKind:
     equation = kind == "curve"
-    trained, parts = [], {}
+    trained, parts, made_of = [], {}, {}
     for key, (tree, constants) in rows.items():
         trained.append(TreeStructure(tree, len(constants), "training", _sample(constants, STARTS, key)[:, tree.outer:] if tree.count > tree.outer
                                      else np.zeros((1, 0)), _round_share(constants)))
         for i in range(len(tree.terms)):
             atom, places = _one_term(tree, i, equation)
             parts.setdefault(atom.name, (atom, []))[1].append(constants[:, places])
+            made_of.setdefault(key, []).append(atom.name)
     atoms, index = [], {}
     for name in sorted(parts):
         atom, tables = parts[name]
@@ -370,11 +385,19 @@ def _tree_kind(kind: str, rows: Dict[str, Tuple[Any, Any]], rule: Rule) -> TreeK
     near = add((s for k in range(1, MAX_ATOMS + 1) for s in combinations(range(len(atoms)), k)), near_names)
     wide = []
     for name, ranges in {"function": LIBRARY_FUNCTION, "measured": LIBRARY_MEASURED, "derivative": LIBRARY_DERIVATIVE, "curve": LIBRARY_CURVE}[kind]:
-        atom = library_atom(name, ranges, equation)
+        atom = library_atom(name, ranges, equation, even=kind == "measured")
+        if kind == "measured" and atom.tree.name in index and atom.starts.shape[1]:
+            # the training constants belong to the window of the corpora; measured waves can have more periods
+            old = atoms[index[atom.tree.name]]
+            if atom.starts.shape[1] == old.starts.shape[1]:
+                old.starts = atom.starts
         if atom.tree.name not in index:
             index[atom.tree.name] = len(atoms)
             atoms.append(atom)
         wide.append(index[atom.tree.name])
+    if kind == "measured":
+        for s in trained:
+            s.starts = _combination(s.tree.name, [atoms[index[a]] for a in made_of[s.tree.name]], "training", equation).starts
     constant = index["C"]
     pairs = [s for k in (1, 2) for s in combinations(wide[1:], k)]
     if equation:

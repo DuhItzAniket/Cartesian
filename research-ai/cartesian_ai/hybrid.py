@@ -75,6 +75,7 @@ TREE_KINDS = ("function", "derivative", "curve", "measured")
 
 ROUNDING = 1e-5 / math.sqrt(12.0)  # standard deviation of rounding to 5 decimals, as the points of the corpora
 FLOOR_FACTOR = 2.0  # mean squared residuals below FLOOR_FACTOR * rounding^2 count as equal
+OUTSIDE = 0.1  # probability that a constant of an unseen structure does not follow the training distribution of its term
 SHARE_OF_TERMS = 0.9  # of the probability of unseen structures, for combinations of training terms
 WEIGHT_OF_PROPOSALS = 0.5
 MARGIN = 6.0  # laws whose J is closer to the best than this are reported as not separated by the data
@@ -373,6 +374,20 @@ def _weighted(terms: Any, parts: Sequence[Any], c: Any) -> Any:
     for (index, _), v in zip(terms, parts):
         total = total + (v if index < 0 else c[:, index, None] * v)
     return total
+
+
+def highest_frequency(terms: Any, c: Any) -> Any:
+    """(lanes,): largest size of a coefficient of x inside a sine or cosine."""
+    out = np.zeros(len(c))
+    for _, factors in terms:
+        for base, _ in factors:
+            if len(base) == 2:
+                out = np.maximum(out, highest_frequency(base[1], c))
+                if base[0] in ("sin", "cos"):
+                    for index, inside in base[1]:
+                        if inside == ((("x",), 1),):
+                            out = np.maximum(out, 1.0 if index < 0 else np.abs(c[:, index]))
+    return out
 
 
 def _with_slopes(terms: Any, c: Any, x: Any, y: Any) -> Tuple[Any, Any, Any]:
@@ -1011,15 +1026,31 @@ def log_mixture(x: Any, centres: Any, covariance: Any) -> float:
     return top + math.log(float(np.exp(e - top).mean())) - float(np.log(np.diag(factor)).sum()) - 0.5 * len(x) * math.log(2.0 * math.pi)
 
 
+def _log_sum(a: float, b: float) -> float:
+    top = max(a, b)
+    return top if top == -math.inf else top + math.log(math.exp(a - top) + math.exp(b - top))
+
+
 def _occam(data: LinearKind, e: Entry, fit: Fit) -> float:
-    """-2 ln of the integral of likelihood / largest likelihood times the prior of the constants."""
+    """-2 ln of the integral of likelihood / largest likelihood times the prior of the constants.
+
+    A structure without training records takes the distribution of each of its terms. With the probability OUTSIDE a constant
+    comes from the distribution of all terms together: in a new structure a term can have a sign or size that it never has in training.
+    """
     if e.density is not None:
         density = log_mixture(fit.constants, e.density.centres, e.density.covariance + fit.covariance)
     else:
         density = 0.0
         for i, j in enumerate(e.columns):
-            d = data.densities[j if j < data.trained else -1]
-            density += log_mixture(fit.constants[i : i + 1], d.centres, d.covariance + fit.covariance[i : i + 1, i : i + 1])
+            def of(d: Density, i: int = i) -> float:  # noqa: B023
+                return log_mixture(fit.constants[i : i + 1], d.centres, d.covariance + fit.covariance[i : i + 1, i : i + 1])
+
+            every = of(data.densities[-1])
+            if j < data.trained:
+                own = of(data.densities[j])
+                density += _log_sum(math.log(1.0 - OUTSIDE) + own, math.log(OUTSIDE) + every)
+            else:
+                density += every
     return -2.0 * (density + fit.log_volume + 0.5 * len(e.columns) * math.log(2.0 * math.pi))
 
 
@@ -1052,11 +1083,24 @@ def _rank_trajectory(problem: Problem, data: LinearKind, proposals: Proposals, w
 
 
 def refine(fn: Callable[[Any], Any], starts: Any, scale: Any, enough: float, iterations: int, typical: float = 1.0) -> Tuple[Any, float]:
-    """Levenberg-Marquardt from all starts in step, with central differences; ends when one of them reaches `enough`.
+    """The best end point of `descend`, which stops as soon as one start reaches `enough`.
 
-    Returns the end point with the smallest sum of squares. Of end points within 0.1 % of the best, or below `enough`, the
-    one with the smallest constants in units of `scale` is taken. `typical` is the size below which the step of a
-    difference no longer shrinks with the constant.
+    Of end points within 0.1 % of the best, or below `enough`, the one with the smallest constants in units of `scale` is taken.
+    """
+    p, cost = descend(fn, starts, enough, iterations, typical, True)
+    best = float(cost.min())
+    if not math.isfinite(best):
+        return p[0], math.inf
+    size = np.where(cost <= max(enough, 1.001 * best), (np.abs(p) / scale).sum(1), np.inf)
+    chosen = int(np.argmin(size))
+    return p[chosen], float(cost[chosen])
+
+
+def descend(fn: Callable[[Any], Any], starts: Any, enough: float, iterations: int, typical: float, first_only: bool) -> Tuple[Any, Any]:
+    """Levenberg-Marquardt from all starts in step, with central differences. Returns all end points and their sums of squares.
+
+    A start that has reached `enough` rests; with `first_only` the first one ends the search. `typical` is the size below which
+    the step of a difference no longer shrinks with the constant.
     """
     p = np.array(starts, dtype=float)
     k = p.shape[1]
@@ -1064,8 +1108,8 @@ def refine(fn: Callable[[Any], Any], starts: Any, scale: Any, enough: float, ite
     cost = _squares(r)
     lam, stalled, active = np.full(len(p), 1e-3), np.zeros(len(p), dtype=int), np.isfinite(cost)
     for _ in range(iterations if k else 0):
-        i = np.flatnonzero(active)
-        if not len(i) or cost.min() <= enough:
+        i = np.flatnonzero(active & (cost > enough))
+        if not len(i) or (first_only and cost.min() <= enough):
             break
         h = 1e-6 * np.maximum(typical, np.abs(p[i]))
         moves = np.eye(k)[None] * h[:, None, :]
@@ -1085,17 +1129,12 @@ def refine(fn: Callable[[Any], Any], starts: Any, scale: Any, enough: float, ite
         new = _squares(fresh)
         better = new < cost[i]
         gain = np.where(better, cost[i] - np.where(better, new, 0.0), 0.0)
-        stalled[i] = np.where(gain > 1e-5 * cost[i], 0, stalled[i] + 1)
+        stalled[i] = np.where(gain > 1e-5 * cost[i], 0, stalled[i] + better)  # a refused step raises the damping and is no sign of the end
         j = i[better]
         p[j], r[j], cost[j] = candidate[better], fresh[better], new[better]
         lam[i] = np.where(better, np.maximum(lam[i] * 0.2, 1e-12), lam[i] * 6.0)
-        active[i] = usable & (stalled[i] < 4) & (lam[i] < 1e12)
-    best = float(cost.min())
-    if not math.isfinite(best):
-        return p[0], math.inf
-    size = np.where(cost <= max(enough, 1.001 * best), (np.abs(p) / scale).sum(1), np.inf)
-    chosen = int(np.argmin(size))
-    return p[chosen], float(cost[chosen])
+        active[i] = usable & (stalled[i] < 3) & (lam[i] < 1e4)
+    return p, cost
 
 
 def _squares(r: Any) -> Any:
@@ -1126,6 +1165,8 @@ class _Fitter:
         self.weights = None if weights is None else weights[order]
         self.n = len(pts)
         self.floor = FLOOR_FACTOR * self.rounding ** 2
+        # Measured pairs: a wave with less than two points per period on average can pass through any few points.
+        self.limit = math.pi * (self.n - 1) / float(np.ptp(self.x)) if self.kind == "measured" else math.inf
         if self.kind == "derivative":
             # Gauss-Legendre with 4 nodes between neighbours: the error is far below the rounding of the points.
             nodes, self.quadrature = np.polynomial.legendre.leggauss(4)
@@ -1155,7 +1196,10 @@ class _Fitter:
 
     def solve(self, tree: Tree, inner: Any) -> Tuple[Any, Any]:
         """Best outermost coefficients for given constants inside, and the residuals; for curves of F itself."""
-        columns = self.columns(tree, self.full(tree, inner))
+        every = self.full(tree, inner)
+        columns = self.columns(tree, every)
+        if self.kind == "measured":
+            columns = np.where((highest_frequency(tree.terms, every) <= self.limit)[:, None, None], columns, np.nan)
         if self.kind == "curve":
             c, r, ok = orthogonalize(-columns[:, 1:], columns[:, 0])
         else:
@@ -1222,6 +1266,25 @@ class _Fitter:
         if not math.isfinite(cost):
             return None, math.inf
         return np.concatenate([self.solve(tree, end[None])[0][0], end]), cost
+
+    def basins(self, tree: Tree, starts: Any) -> List[Any]:
+        """All constants of every refined start that ends at the level of rounding: laws of one structure that fit equally well."""
+        enough = 0.5 * self.floor * self.n
+        if self.kind == "curve":
+            fn = lambda c: self.distances(tree, c)  # noqa: E731
+            outer, _ = self.solve(tree, starts)
+            rows = np.concatenate([outer, starts], axis=1)
+        else:
+            fn = lambda inner: self.solve(tree, inner)[1]  # noqa: E731
+            rows = starts
+        rows = self._screened(rows, _squares(fn(rows)))
+        if rows is None:
+            return []
+        ends, cost = descend(fn, rows, enough, 25, 1.0, False)
+        ends = ends[cost <= 2.0 * enough]
+        if self.kind != "curve" and len(ends):
+            ends = np.concatenate([self.solve(tree, ends)[0], ends], axis=1)
+        return list(ends)
 
     @staticmethod
     def _screened(rows: Any, cost: Any) -> Any:
@@ -1359,11 +1422,11 @@ def _rank_tree(problem: Problem, data: TreeKind, structures: Sequence[TreeStruct
             c = np.array(rescaled(s.tree, c, scale))
         last = ("last", s.tree.name)
         if last not in cache:
-            cache[last] = fitter.fit(s.tree, s.starts, start=c)
-        better, cost = cache[last]
-        if better is not None and math.isfinite(cost):
-            r = judged(s, fixed, log_prior, better, cost)
-            c = better
+            cache[last] = [fitter.fit(s.tree, s.starts, start=v) for v in [c] + (fitter.basins(s.tree, s.starts) if benchmark and s.tree.count > s.tree.outer else [])]
+        # Several sets of constants can fit to the level of rounding; the decimals of the constants decide between them.
+        made = [(judged(s, fixed, log_prior, better, cost), better) for better, cost in cache[last] if better is not None and math.isfinite(cost)]
+        if made:
+            r, c = min(made, key=lambda m: m[0].j)
         elif not benchmark:
             continue
         constants = [float(v) for v in c]
