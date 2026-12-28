@@ -1,8 +1,9 @@
 // The check of the emulator, against a phone that is played here: it must pass on a right one and find every fault.
 import assert from "node:assert/strict";
 import test from "node:test";
+import { inflateSync } from "node:zlib";
 // @ts-expect-error The script has no types.
-import { brightness, check, readNodes, wantsDarkSymbols } from "../scripts/android-check.mjs";
+import { brightness, check, readNodes, smallPicture, wantsDarkSymbols } from "../scripts/android-check.mjs";
 
 const APP = "io.github.example.app";
 type Fault = "ends with Back" | "menu ignores Back" | "symbols follow the system" | "no words" | "starts again after turning" | "slow" | "never in front";
@@ -94,7 +95,7 @@ test("a right phone passes, also a slow one", async () => {
   const said = await run();
   assert.equal(said.filter((l) => l.startsWith("ok")).length, 8, said.join("\n"));
   assert.ok(!said.some((l) => l.includes("warning")));
-  assert.equal((await run("slow")).length, 8);
+  assert.equal((await run("slow")).filter((l) => l.startsWith("ok")).length, 8);
 });
 
 test("without the words of the page, what needs none is still checked", async () => {
@@ -117,4 +118,15 @@ test("answers of Android are read", () => {
   assert.deepEqual(nodes, [{ names: ["a & \u2212"], x: 10, y: 20, enabled: false }]);
   assert.equal(wantsDarkSymbols("  Window #1 Window{1 u0 other/x}:\n apr=LIGHT_STATUS_BARS", APP), null);
   assert.throws(() => brightness(Buffer.alloc(40), 0), /another form/);
+});
+
+test("the picture in the log can be read again", () => {
+  const [width, height] = [7, 6];
+  const screen = Buffer.alloc(16 + 4 * width * height, 255);
+  screen.writeUInt32LE(width, 0);
+  screen.writeUInt32LE(height, 4);
+  screen.fill(0, 16, 16 + 4 * width * 3);
+  const [size, ...text] = smallPicture(screen) as string[];
+  assert.equal(size, "2 x 2");
+  assert.deepEqual([...inflateSync(Buffer.from(text.join(""), "base64"))], [0, 0, 240, 240]);
 });

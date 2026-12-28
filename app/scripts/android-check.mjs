@@ -10,6 +10,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { deflateSync } from "node:zlib";
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -44,6 +45,26 @@ export function brightness(screen, y) {
     counts.set(value, (counts.get(value) ?? 0) + 1);
   }
   return [...counts].sort((a, b) => b[1] - a[1])[0][0] / 255;
+}
+
+/** The picture of the screen in grey and at a third of its size, as text for a log: width, height, compressed bytes. */
+export function smallPicture(screen, by = 3) {
+  const [width, height] = [screen.readUInt32LE(0), screen.readUInt32LE(4)];
+  const head = screen.length - 4 * width * height;
+  if (head < 12 || head > 64) throw new Error("The picture of the screen has another form than expected.");
+  const [w, h] = [Math.floor(width / by), Math.floor(height / by)];
+  const grey = Buffer.alloc(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let sum = 0;
+      for (let i = 0; i < by * by; i++) {
+        const at = head + 4 * ((y * by + Math.floor(i / by)) * width + x * by + (i % by));
+        sum += 0.2126 * screen[at] + 0.7152 * screen[at + 1] + 0.0722 * screen[at + 2];
+      }
+      grey[y * w + x] = Math.round(sum / (by * by)) & 0xf0;
+    }
+  }
+  return [`${w} x ${h}`, ...deflateSync(grey, { level: 9 }).toString("base64").match(/.{1,1000}/g)];
 }
 
 export async function check(application, call, { say = console.log, keep = () => {}, limit = 60_000, step = 1000, calm = 4000 } = {}) {
@@ -108,7 +129,8 @@ export async function check(application, call, { say = console.log, keep = () =>
   };
   const find = (name) => nodes().find((n) => n.names.some((t) => name.test(t))) ?? null;
   const press = async (name) => {
-    const { x, y } = await until(`the button ${name}`, () => find(name));
+    const { names, x, y } = await until(`the button ${name}`, () => find(name));
+    say(`        tap on "${names[0]}" at ${x}, ${y}`);
     shell("input", "tap", String(x), String(y));
   };
   const density = Number(/(\d+)\s*$/.exec(shell("wm", "density").trim())?.[1] ?? 420) / 160;
@@ -213,6 +235,26 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   } catch (error) {
     keep("failed");
     console.log(`::error::${error.message}`);
+    // What was there, in the log itself, because not everybody who reads it can fetch the pictures.
+    const tell = (title, lines) => {
+      console.log(`::group::${title}`);
+      try {
+        console.log(lines().join("\n"));
+      } catch (reason) {
+        console.log(`not available: ${reason.message.split("\n")[0]}`);
+      }
+      console.log("::endgroup::");
+    };
+    tell("Words on the screen", () => {
+      adb(["shell", "uiautomator", "dump", "/sdcard/window.xml"]);
+      return readNodes(adb(["shell", "cat", "/sdcard/window.xml"]).toString("utf8")).map((n) => `${n.x}, ${n.y}${n.enabled ? "" : ", disabled"}: ${n.names.join(" | ")}`);
+    });
+    tell("Web view and messages of the page", () => {
+      const version = adb(["shell", "dumpsys", "webviewupdate"]).toString("utf8").split("\n").filter((l) => /Current WebView/.test(l));
+      const log = adb(["logcat", "-d"]).toString("utf8").split("\n").filter((l) => /Console|RustStdout|AndroidRuntime|chromium/i.test(l));
+      return [...version, ...log.slice(-40).map((l) => l.slice(0, 400))];
+    });
+    tell("Picture in grey: size, then deflate in base64", () => smallPicture(adb(["exec-out", "screencap"])));
     process.exitCode = 1;
   }
 }
