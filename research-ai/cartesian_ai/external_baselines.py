@@ -54,6 +54,7 @@ import hashlib
 import json
 import math
 import multiprocessing
+import re
 import sys
 import warnings
 from functools import lru_cache
@@ -550,9 +551,10 @@ INCOMPLETE = {"trajectory": ("polynomial", "waves", "general"), "function": ("wa
 #: Input columns of the set `columns` beside q, as trees; the last one only if q keeps its sign.
 OPERON_COLUMNS = {"cos q": Node("cos", 1.0, (Node("variable"),)), "sin q": Node("sin", 1.0, (Node("variable"),)),
                   "1/q": Node("div", 1.0, (Node("constant"), Node("variable")))}
-#: (population, generations, maximal tree length)
-OPERON_BUDGETS = {"small": (300, 40, 20), "medium": (500, 60, 30), "large": (500, 200, 30)}
-OPERON_RUNS = {"trajectory": ("small", "medium"), "function": ("medium", "large"), "derivative": ("medium", "large")}
+#: (population, generations, maximal tree length, runs); the fronts of several runs, with seeds 1, 2, ..., are pooled
+OPERON_BUDGETS = {"small": (300, 40, 20, 1), "medium": (500, 60, 30, 1), "large": (500, 200, 30, 1), "wide": (2000, 60, 30, 1), "restarts": (2000, 60, 30, 3)}
+RESTARTED_SETS = ("all",)  # three runs of every set would take minutes per record
+OPERON_RUNS = {"trajectory": ("small", "medium"), "function": ("medium", "large", "wide", "restarts"), "derivative": ("medium", "large", "wide")}
 OPERON_FIXED = {"description length": "minimum_description_length", "BIC": "bayesian_information_criterion", "AIC": "akaike_information_criterion"}
 _OPERON_NODES = {"+": "add", "-": "sub", "*": "mul", "/": "div"}
 
@@ -595,7 +597,7 @@ def tree_node(nodes: Sequence[Tuple[str, float, int, int]]) -> Node:
     return build(len(nodes) - 1)
 
 
-def operon_front(rec: Dict[str, Any], primitives: str, budget: Tuple[int, int, int], seed: int = 1) -> List[Dict[str, Any]]:
+def operon_front(rec: Dict[str, Any], primitives: str, budget: Tuple[int, ...], seed: int = 1) -> List[Dict[str, Any]]:
     """The Pareto front (fit, length) of one run with a primitive set of OPERON_SETS."""
     from pyoperon.sklearn import SymbolicRegressor
 
@@ -604,7 +606,7 @@ def operon_front(rec: Dict[str, Any], primitives: str, budget: Tuple[int, int, i
     if primitives == "columns":
         values = {"cos q": np.cos(x), "sin q": np.sin(x), **({"1/q": 1.0 / x} if (x > 0.0).all() or (x < 0.0).all() else {})}
         names, inputs = names + list(values), inputs + list(values.values())
-    population, generations, length = budget
+    population, generations, length = budget[:3]
     model = SymbolicRegressor(
         allowed_symbols=OPERON_SETS[record_kind(rec)][primitives] + ",constant,variable", objectives=["r2", "length"], optimizer="lm", optimizer_iterations=5,
         population_size=population, generations=generations, max_evaluations=10 ** 9, max_length=length, max_depth=10, epsilon=1e-6,
@@ -676,8 +678,18 @@ def _finite(v: float) -> float:
 
 
 def run_fronts(rec: Dict[str, Any], budgets: Sequence[str], sets: Optional[Sequence[str]] = None) -> Dict[str, List[Dict[str, Any]]]:
-    sets = OPERON_SETS[record_kind(rec)] if sets is None else sets
-    return {f"{b} | {s}": operon_front(rec, s, OPERON_BUDGETS[b]) for b in budgets for s in sets}
+    sets = tuple(OPERON_SETS[record_kind(rec)]) if sets is None else sets
+    done: Dict[Any, List[Dict[str, Any]]] = {}
+    out: Dict[str, List[Dict[str, Any]]] = {}
+    for b in budgets:
+        for s in RESTARTED_SETS if b == "restarts" else sets:
+            out[f"{b} | {s}"] = []
+            for seed in range(1, OPERON_BUDGETS[b][3] + 1):
+                key = (OPERON_BUDGETS[b][:3], s, seed)
+                if key not in done:
+                    done[key] = operon_front(rec, s, OPERON_BUDGETS[b], seed)
+                out[f"{b} | {s}"] += done[key]
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -876,7 +888,7 @@ PLAN: Dict[str, Any] = {
         "pysindy": "setting of the grid with the most recoveries on the validation records, one per kind of record",
         "pysindy_own_rule": "the same among settings that use the selection rule of the tool only (`fixed`)",
         "pysindy_energy": "the same among settings that fit p^2/2 = E - V(q), the relation that the internal methods and Operon use; trajectories only",
-        "operon": "as pysindy", "operon_own_rule": "as pysindy_own_rule: description length, BIC or AIC of Operon on one Pareto front",
+        "operon": "as pysindy", "operon_own_rule": "as pysindy_own_rule: description length, BIC or AIC of Operon on one Pareto front, or on those of three runs",
     },
     "knowledge": {
         "pysindy, fields": "the terms u, u^2, u^3, u_x, u_xx, u_xxx, u u_x (matched) or also all products of the powers with the derivatives (products); "
@@ -901,27 +913,54 @@ PLAN: Dict[str, Any] = {
                    "then the common encoding and refit of scoring.py, except that a function or derivative of more than 120 tokens, longer than "
                    "any target, is scored without a refit. raw, coefficient_error_raw and r2_raw keep the constants of the tool",
     "primary_comparison": {"method": "pysindy", "against": "model_selected", "tier": "test_unseen_constants", "records": "physics", "mark": "recovered"},
+    "marks_of_the_secondary_comparisons": "recovered; for functions and derivatives recovered_up_to_phase first",
     "secondary_comparisons": {
         "test_unseen_constants": {"pysindy, physics": ["sparse_regression_ic", "training_structures_ic"],
+                                  "pysindy, trajectories": ["model_selected", "list_trajectory", "list_trajectory_prior"],
                                   "operon, trajectories": ["model_selected", "sparse_regression_ic", "training_structures_ic",
-                                                           "list_trajectory_prior", "pysindy"],
+                                                           "list_trajectory", "list_trajectory_prior", "pysindy"],
                                   "operon, functions and derivatives": ["model_selected"]},
         "test_unseen_skeleton": {"pysindy, physics": ["model_recombined", "sparse_regression_ic", "training_terms_ic"],
+                                 "pysindy, trajectories": ["model_recombined", "terms_trajectory_prior"],
                                  "operon, trajectories": ["model_recombined", "sparse_regression_ic", "terms_trajectory_prior", "pysindy"],
                                  "operon, functions and derivatives": ["model_selected"]},
-        "test_unseen_family": {"pysindy, physics": ["sparse_regression_ic", "model_recombined"], "operon, trajectories": ["sparse_regression_ic", "pysindy"],
+        "test_unseen_family": {"pysindy, physics": ["sparse_regression_ic", "model_recombined"], "pysindy_energy, trajectories": ["sparse_regression_ic", "pysindy"],
+                               "operon, trajectories": ["sparse_regression_ic", "pysindy"],
                                "operon, derivatives": ["model_selected"]},
     },
-    "known_before_the_test": "on 20 synthetic Kepler records without noise, made for the adapter and not part of a tier, the setting chosen for "
-                             "PySINDy on trajectories finds 6 laws, the energy relation with pooled proposals 20. The family is withheld, so this "
-                             "did not enter the choice. On 1 % noise some settings were also tried on such records of kepler_radial and "
-                             "pendulum_spring while the ridge of the elimination was corrected; the choice was left to the validation records",
+    "known_before_the_test": "on 20 synthetic Kepler records without noise, made for the adapter and not part of a tier, the setting first chosen "
+                             "for PySINDy on trajectories (resampled0.012 | q | frols, since replaced on validation records) found 6 laws, the "
+                             "energy relation with pooled proposals 20. pysindy_energy was added for this reason, as a secondary method; the family "
+                             "is withheld and did not enter the choice. On 1 % noise some settings were also tried on such records of "
+                             "kepler_radial and pendulum_spring while the ridge of the elimination was corrected; the choice was left to the "
+                             "validation records",
+    "review": {
+        "what": "a second look at the settings by validation records alone, before a test tier was scored. First protocol: commit 4373e38",
+        "changed": {
+            "own rule of PySINDy": "SSR with its L0 penalty, thresholds on normalized columns and above 0.5 were missing from the grid: "
+                                   "fields 473 before, trajectories 103 before",
+            "ranking by prediction": "for the trajectories of both tools: Operon 211 before; the integration was used by the post hoc internal lists only",
+            "nested": "proposals from the polynomials alone, as Operon's run `polynomial` gives: PySINDy on trajectories 210 before",
+            "recovered_up_to_phase": "11 of 60 validation derivatives were misses of Operon by notation only",
+            "sqrt(exp(u)) = exp(u/2)": "was missing from the translation; one validation function",
+            "restarts and larger populations of Operon": "for functions: 50 of 60 before; for the own rule on derivatives 43 of 60 before, phases accepted",
+        },
+        "tried_without_gain": {
+            "best subset of every size": "the optimum that MIOSR looks for, by enumeration: 533 of 540 fields; on trajectories not above the pooled proposals",
+            "integration from the first point only": "at most 203 of 300 trajectories with proposals from the whole library, against 215 from every point",
+            "Operon with 200 generations or three seeds on trajectories": "on the first 150 validation records, by type in turn: 118 with 300 x 40, "
+                                                                          "117 with 500 x 60, 118 with 500 x 200, 118 with three runs of 500 x 60",
+            "Operon with the budget of its defaults": "population 1000, 1000 generations, 10^6 evaluations, length 50, all operators: 47 of the 58 "
+                                                      "validation functions tried, against 53 with population 2000 and 60 generations",
+        },
+    },
     "sample": "all fields and trajectories; of functions and derivatives the first 100 per tier and type in the order of the target hash, fixed here, "
               "because genetic programming on all 1,000 would take more than the 90 minutes set as the limit",
     "statistics": "counts with 95 % Wilson intervals, by tier, system and noise level; exact two-sided McNemar test on the discordant pairs of common "
-                  "records, not adjusted for the number of comparisons; marks recovered, recovered_up_to_phase, law_agrees (r2_refined >= 0.999), the same with the constants "
-                  "of the tool, exact; every answer that is missing or cannot be translated is a failure",
-    "tuning": "validation records of reranking.tune, 60 per type; most recoveries among the settings whose library has every term of the "
+                  "records, not adjusted for the number of comparisons; marks recovered, recovered_up_to_phase, "
+                  "law_agrees (r2_refined >= 0.999), the same with the constants of the tool, exact; every answer that is missing or cannot be translated is a failure",
+    "tuning": "validation records of reranking.tune, 60 per type; most recoveries (functions and derivatives: up to the phase) "
+              "among the settings whose library has every term of the "
               "training tier and of the internal library (not eligible, but in the grid: the runs `polynomial` and `waves` of Operon alone, "
               "`no waves` for functions, and the library `general` of PySINDy); ties: own rule of the tool before J, then the smaller search "
               "budget, then kappa nearest to 1, then the alphabet. A test tier is scored once, after this file is committed",
@@ -1204,7 +1243,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             "internal_recovered_by_type": internal_counts(records, json.loads(args.selection.read_text(encoding="utf-8")), internal),
             "code_sha256": {name: sha256_text(Path(__file__).resolve().parent / name) for name in CODE},
         }
-        args.out.write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8")
+        text = re.sub(r"\[[^][{}]*\]", lambda m: " ".join(m[0].split()), json.dumps(report, indent=1))  # lists of values on one line
+        assert json.loads(text) == report
+        args.out.write_text(text + "\n", encoding="utf-8")
         for tool, kinds in settings.items():
             for kind, cell in kinds.items():
                 print(f"  {tool:8} {kind:11} {cell['chosen']['recovered']}/{cell['records']}  {cell['chosen']['setting']}  kappa {cell['chosen']['kappa']}")
