@@ -149,6 +149,19 @@ export function joined({ segments }: Pick<CutResult, "segments">): Triple[][] {
   return lines;
 }
 
+/** What the coordinates of a slanted plane mean, for tables: nothing of it can be guessed from the plane alone. */
+export function planeWords({ plane, names: [s, t] }: PlaneFrame): string {
+  if (s !== "s") return "";
+  const point = (p: Triple) => `(${p.join(", ")})`;
+  return [
+    `The point with the coordinates ${s} and ${t} is (x, y, z) = origin + ${s} u + ${t} v with`,
+    `origin = ${point(plane.origin)}`,
+    `u = ${point(plane.u)}`,
+    `v = ${point(plane.v)}`,
+    "These numbers are rounded to double precision. The statement holds for the plane that they span, which differs from the wanted one by about 1e-16 of its size.",
+  ].join("\n");
+}
+
 /** The lines of sections as a table, in the coordinates of the equation. */
 export function cutCsv(cuts: readonly { readonly number: number; readonly cut: CutResult }[], note: string): string {
   const rows = cuts.flatMap(({ number, cut }) =>

@@ -22,7 +22,13 @@
 <div class="seg" role="radiogroup" aria-label={label} tabindex="-1" bind:this={group} onkeydown={key}>
   {#each options as [v, text] (v)}
     <button type="button" role="radio" aria-checked={v === value} tabindex={v === value ? 0 : -1} onclick={() => onchange(v)}>
-      {text}
+      {#if /^[xyzw]$/.test(text)}<i class="axis">{text}</i>{:else}{text}{/if}
     </button>
   {/each}
 </div>
+
+<style>
+  .axis {
+    font: italic 400 1.15em/1 var(--math);
+  }
+</style>

@@ -13,7 +13,9 @@ import {
 } from "./types.ts";
 
 const REQUEST_HEAD = 112;
-const SURFACE_HEAD = 224;
+const SURFACE_HEAD = 240;
+/** Stands for "nobody looked", as 2^63 - 1. */
+const NOT_TESTED = Number.MAX_SAFE_INTEGER;
 const CUT_HEAD = 40;
 const POLYTOPE_HEAD = 88;
 
@@ -26,7 +28,7 @@ export const surfaceCall = (request: SurfaceRequest): Call<SurfaceResult> => ({
     if (answer.length !== SURFACE_HEAD + 24 * vertices + 12 * triangleCount + noteLength) throw incomplete();
     const [edges, components, euler, border, innerBorder, nonManifold, misoriented, degenerate, samples, undefinedSamples] =
       read.integers(10);
-    const [undefinedParts, jumpTriangles, testPoints, unresolvedPoints] = read.integers(4);
+    const [undefinedParts, jumpTriangles, testPoints, unresolvedPoints, pointsBeyondEdge, missed] = read.integers(6);
     const [deviation, area, volume, xMin, yMin, zMin, xMax, yMax, zMax] = read.numbers(9);
     const fingerprint = read.fingerprint();
     const closed = (flags & 1) !== 0;
@@ -59,6 +61,8 @@ export const surfaceCall = (request: SurfaceRequest): Call<SurfaceResult> => ({
         jumpTriangles,
         testPoints,
         unresolvedPoints,
+        pointsBeyondEdge,
+        missedCells: missed > NOT_TESTED ? null : missed,
         largestDeviation: known(deviation),
         area,
         volume: known(volume),
@@ -98,12 +102,12 @@ export const polytopeCall = (request: PolytopeRequest): Call<PolytopeResult> => 
   lane: "shapes",
   unpack(answer, run) {
     const read = new Reader(answer);
-    const [, , , hasSlice] = read.words(4);
+    const [, , noteLength, hasSlice] = read.words(4);
     const sizes = [read.words(6), read.words(6)];
     const lengths = sizes.map(([, counts, vertices, edges, polygons, corners], i) => {
       return 8 * counts + 4 * ((i === 0 ? 4 : 3) * vertices + 2 * edges + polygons + corners);
     });
-    if (answer.length !== POLYTOPE_HEAD + lengths[0] + lengths[1]) throw incomplete();
+    if (answer.length !== POLYTOPE_HEAD + lengths[0] + lengths[1] + noteLength) throw incomplete();
     const [largestError, area, volume] = read.numbers(3);
     let last = new Float32Array();
     const [body, slice] = sizes.map(([dimension, counts, vertices, edges, polygons, corners], i): DrawnPolytope => {
@@ -128,6 +132,7 @@ export const polytopeCall = (request: PolytopeRequest): Call<PolytopeResult> => 
       last,
       largestError,
       slice: hasSlice ? slice : null,
+      sliceRefused: noteLength > 0 ? read.text(noteLength) : null,
       sliceArea: known(area),
       sliceVolume: known(volume),
     };

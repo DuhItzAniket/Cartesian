@@ -5,11 +5,11 @@ import { label, type Size } from "../plot/view.ts";
 import { entriesOf, type Equation, type Project } from "../project/project.ts";
 import type { Section } from "../project/space.ts";
 import { boxMarks, crossLines, crossMarks, ticksOf, type AxisStyle } from "./axes.ts";
-import { dot, Lens, stepFor, type Room } from "./camera.ts";
+import { cornersOf, dot, Lens, roundBelow, stepFor, type Fit, type Room } from "./camera.ts";
 import { isFitted } from "./heights.ts";
 import type { Mark, Point } from "./marks.ts";
 import { paintedSurfaces } from "./mesh.ts";
-import { projectionMarks, sliceMarks } from "./polytope.ts";
+import { projectionMarks, reachOf, sliceMarks } from "./polytope.ts";
 import { axisOf, frameOf, fromShares, joined, offsets } from "./section.ts";
 import type { CutLine, Surface, SurfaceScene } from "./surface-gl.ts";
 import { number } from "./words.ts";
@@ -46,6 +46,16 @@ export interface PictureStyle extends AxisStyle {
   readonly showHandle?: boolean;
   /** Width of the cut line. */
   readonly cutWidth?: number;
+  readonly fit?: Fit;
+  /** A point of the surface in the middle of an enlarged picture. Lengths are given for its distance from the eye. */
+  readonly middle?: Triple | null;
+}
+
+/** The colour of the section, or a free one if a surface has the same. Only with six surfaces there may be none. */
+export function sectionColour(project: Project): number {
+  const chosen = project.space.section?.colour ?? 2;
+  const used = entriesOf(project, "space").flatMap((e) => (e.shape || !e.shown ? [] : [e.colour]));
+  return used.includes(chosen) ? ([2, 3, 4, 5, 6, 1].find((c) => !used.includes(c)) ?? chosen) : chosen;
 }
 
 export interface SurfacePicture {
@@ -57,20 +67,41 @@ export interface SurfacePicture {
   readonly handle: { readonly at: Point; readonly way: Point } | null;
 }
 
-export function surfacePicture(project: Project, surfaces: readonly Surface[], cuts: readonly CutLine[], style: PictureStyle): SurfacePicture {
-  const { size, colours, fontSize, showAxes = true, showBar = true, showHandle = true, flatBar = false, margin = [0, 0, 0, 0], line = 1 } = style;
-  const { box, camera, axes, scale, section } = project.space;
-  const barred = showBar ? (surfaces.find((s) => s.byHeight && !s.stale) ?? null) : null;
-  const boxed = showAxes && axes === "box";
+/** Room around the box for its numbers and the colour bar. */
+function roomFor(project: Project, barred: boolean, { size, fontSize, showAxes = true, flatBar = false, margin = [0, 0, 0, 0] }: PictureStyle): Room {
+  const boxed = showAxes && project.space.axes === "box";
   // In a small window with large text the picture is more important than the room for every number.
   const [side, foot] = [Math.min((boxed ? 3.6 : 1.8) * fontSize, 0.14 * size.width), Math.min((boxed ? 2.6 : 1.6) * fontSize, 0.12 * size.height)];
-  const room: Room = [
+  return [
     margin[0] + 1.2 * fontSize,
     Math.max(side, margin[1]) + (barred && !flatBar ? 2.2 * fontSize : 0),
     margin[2] + foot + (barred && flatBar ? 2.8 * fontSize : 0),
     margin[3] + side,
   ];
-  const lens = new Lens(camera, size, box, isFitted(scale, box), room);
+}
+
+const barOf = (surfaces: readonly Surface[]) => surfaces.find((s) => s.byHeight && !s.stale) ?? null;
+
+/** Height that a figure of this width needs for the whole box as it is seen, with its numbers and no empty ground. */
+export function heightFor(project: Project, surfaces: readonly Surface[], style: PictureStyle): number {
+  const { box, camera, scale } = project.space;
+  const { width } = style.size;
+  const size = { width, height: 100 * width };
+  const room = roomFor(project, (style.showBar ?? true) && barOf(surfaces) !== null, { ...style, size });
+  const lens = new Lens({ ...camera, zoom: 1, right: 0, down: 0 }, size, box, isFitted(scale, box), room, "this view");
+  const rows = cornersOf(box).map((p) => lens.see(p)[1]);
+  const height = Math.max(...rows) - Math.min(...rows) + room[0] + room[2];
+  return Math.min(1.4 * width, Math.max(0.4 * width, height));
+}
+
+export function surfacePicture(project: Project, surfaces: readonly Surface[], cuts: readonly CutLine[], style: PictureStyle): SurfacePicture {
+  const { size, colours, showAxes = true, showBar = true, showHandle = true, flatBar = false, margin = [0, 0, 0, 0], line = 1 } = style;
+  const { box, camera, axes, scale } = project.space;
+  const section = project.space.section && { ...project.space.section, colour: sectionColour(project) };
+  const barred = showBar ? barOf(surfaces) : null;
+  const boxed = showAxes && axes === "box";
+  const room = roomFor(project, barred !== null, style);
+  const lens = new Lens(camera, size, box, isFitted(scale, box), room, style.fit);
   const back: Mark[] = [];
   const front: Mark[] = [];
   if (boxed) {
@@ -83,8 +114,9 @@ export function surfacePicture(project: Project, surfaces: readonly Surface[], c
   let handle: SurfacePicture["handle"] = null;
   if (section && frame && frame.outline.length > 2) {
     handle = handleOf(section, frame.outline, lens);
-    if (showHandle && handle) front.push(...handleMarks(section, handle, lens, style));
+    if (showHandle && handle) front.push(...handleMarks(section, handle, lens, style, margin[1]));
   }
+  if (showAxes && axes !== "none" && camera.zoom > 1.2 && fewNumbers(front, size)) front.push(...lengthMarks(lens, style, margin, barred !== null && flatBar, style.middle ?? null));
   if (barred) front.push(...barMarks(barred, [box.zMin, box.zMax], style, margin));
   const steps = ticksOf(box).map((t) => t.step) as unknown as Triple;
   return {
@@ -121,7 +153,7 @@ function handleOf(section: Section, outline: readonly Triple[], lens: Lens): { a
   return { at: [from[0], from[1]], way: [(to[0] - from[0]) * unit, (to[1] - from[1]) * unit] };
 }
 
-function handleMarks(section: Section, { at: [x, y], way }: { at: Point; way: Point }, lens: Lens, { colours, fontSize, line = 1 }: PictureStyle): Mark[] {
+function handleMarks(section: Section, { at: [x, y], way }: { at: Point; way: Point }, lens: Lens, { size, colours, fontSize, measure, line = 1 }: PictureStyle, right: number): Mark[] {
   const [low, high] = offsets(section.normal, lens.box);
   const length = Math.hypot(...way) * (high - low);
   // Seen from straight above there is no way in which it could be drawn.
@@ -137,8 +169,40 @@ function handleMarks(section: Section, { at: [x, y], way }: { at: Point; way: Po
   }
   const r = 6.5;
   marks.push({ kind: "path", lines: [[x - r, y - r, x + r, y - r, x + r, y + r, x - r, y + r]], closed: true, fill: colours.ink, stroke: colours.paper, width: 2 });
-  marks.push({ kind: "text", at: [x + 16, y + 1.6 * fontSize], text: sectionName(section), size: fontSize, fill: colours.ink, halo: colours.paper });
+  const text = sectionName(section);
+  // On the other side where buttons or the edge of the window would cover it.
+  const turned = x + 16 + measure(text) > size.width - right;
+  marks.push({ kind: "text", at: [turned ? x - 16 : x + 16, y + 1.6 * fontSize], text, size: fontSize, fill: colours.ink, anchor: turned ? "end" : "start", halo: colours.paper });
   return marks;
+}
+
+/** Fewer than two numbers of the axes are left in the window, as in an enlarged picture. */
+function fewNumbers(marks: readonly Mark[], { width, height }: Size): boolean {
+  const seen = marks.filter((m) => m.kind === "text" && m.font !== "name" && m.at[0] > 0 && m.at[0] < width && m.at[1] > 0 && m.at[1] < height);
+  return seen.length < 2;
+}
+
+/** Bars of a round length for the axes, parallel to the picture. Axes with the same scale have one together. */
+function lengthMarks(lens: Lens, { size, colours, fontSize, line = 1 }: PictureStyle, margin: Room, overBar: boolean, middle: Triple | null): Mark[] {
+  const { stretch } = lens;
+  const pixels = middle ? lens.scaleAt(middle) : lens.scale;
+  const groups: { names: string[]; stretch: number }[] = [];
+  stretch.forEach((s, d) => {
+    const same = groups.find((g) => Math.abs(g.stretch / s - 1) < 1e-9);
+    if (same) same.names.push("xyz"[d]);
+    else groups.push({ names: ["xyz"[d]], stretch: s });
+  });
+  const left = 1.2 * fontSize + margin[3];
+  const bottom = size.height - margin[2] - (overBar ? 4.4 : 1.2) * fontSize;
+  return groups.reverse().flatMap(({ names, stretch: s }, i): Mark[] => {
+    const [unit, y] = [roundBelow(Math.min(12 * fontSize, 0.4 * size.width) / (pixels * s)), bottom - 1.9 * i * fontSize];
+    const wide = unit * pixels * s;
+    const which = groups.length === 1 ? "length" : `along ${names.join(" and ")}:`;
+    return [
+      { kind: "path", lines: [[left, y - 6, left, y, left + wide, y, left + wide, y - 6]], stroke: colours.ink, width: 1.5 * line },
+      { kind: "text", at: [left, y - 0.6 * fontSize], text: `${which} ${number(unit)}`, size: fontSize, fill: colours.ink, halo: colours.paper },
+    ];
+  });
 }
 
 /** "z = 1.5", or "x + 2y = 1" for a slanted plane. */
@@ -150,7 +214,7 @@ export function sectionName(section: Pick<Section, "normal" | "offset">): string
   const text = terms.map(([n, letter], i) => {
     const factor = Math.abs(n) === 1 ? "" : number(Math.abs(n), 4);
     const sign = i === 0 ? (n < 0 ? "\u2212" : "") : n < 0 ? " \u2212 " : " + ";
-    return `${sign}${factor}${factor.includes("e") ? " " : ""}${letter}`;
+    return `${sign}${factor}${factor.includes("\u00d7") ? " " : ""}${letter}`;
   });
   return `${text.join("")} = ${offset}`;
 }
@@ -248,8 +312,7 @@ export interface ShapePicture {
 export function shapePicture(which: "projection" | "slice", project: Project, colour: number, result: PolytopeResult, style: PictureStyle): ShapePicture {
   const { size, colours, fontSize, margin = [0, 0, 0, 0], line = 1, showBar = true } = style;
   const { circumradius: r, eye = 0 } = result.settings;
-  // The projection from an eye is larger than the shape: at most by this factor, when a corner lies half way towards the eye.
-  const reach = eye > 0 ? r / Math.sqrt(1 - (r / eye) ** 2) : r;
+  const reach = reachOf(r, eye, result.settings.dimension);
   const half = 0.7 * reach;
   const box = { xMin: -half, xMax: half, yMin: -half, yMax: half, zMin: -half, zMax: half };
   const foot = showBar ? 3 * fontSize : fontSize;
@@ -258,9 +321,7 @@ export function shapePicture(which: "projection" | "slice", project: Project, co
   const marks = which === "projection" ? projectionMarks(result, lens, look) : result.slice ? sliceMarks(result.slice, lens, look) : [];
   if (!showBar) return { lens, marks };
   // A length in the plane through the centre, parallel to the picture.
-  const quarter = size.width / 4 / (lens.scale * lens.stretch[0]);
-  const power = 10 ** Math.floor(Math.log10(quarter));
-  const unit = [5, 2, 1].find((m) => m * power <= quarter)! * power;
+  const unit = roundBelow(size.width / 4 / (lens.scale * lens.stretch[0]));
   const pixels = unit * lens.scale * lens.stretch[0];
   const [right, bottom] = [size.width - 1.4 * fontSize - margin[1], size.height - 1.2 * fontSize - margin[2]];
   if (pixels > 8 && pixels < size.width) {

@@ -4,11 +4,11 @@
   import { settings } from "../appearance/settings.svelte.ts";
   import type { Box } from "../engine/types.ts";
   import { basis, count, milliseconds } from "../plot/words.ts";
-  import { LEAST_DIMENSION, MOST_CELLS, LEAST_CELLS, MOST_DIMENSION, newShape, onlyInFour, opacities, shapeTitle, type Axes } from "../project/space.ts";
+  import { LEAST_DIMENSION, leastEye, MOST_CELLS, LEAST_CELLS, MOST_DIMENSION, newShape, onlyInFour, opacities, shapeTitle, type Axes } from "../project/space.ts";
   import type { Session } from "../session.svelte.ts";
   import { lookAlong, lookOf, tilted, type Look } from "../space/camera.ts";
-  import { isFitted, normalCells } from "../space/heights.ts";
-  import { lookOfSurface, sectionName } from "../space/scene.ts";
+  import { cellsFor, isFitted, megabytesFor, normalCells, scaleNote } from "../space/heights.ts";
+  import { lookOfSurface, sectionColour, sectionName } from "../space/scene.ts";
   import { axisOf, frameOf } from "../space/section.ts";
   import { capital, facesOf, number, partsName } from "../space/words.ts";
   import FlatSection from "./FlatSection.svelte";
@@ -37,6 +37,7 @@
   const enclosed = $derived(cuts.length > 0 && cuts.every((c) => c.enclosed !== null));
   const cutAxis = $derived(section ? axisOf(section) : null);
   let width = $state(0);
+  const memory = $derived(formula && formula.form !== "curve" ? Math.round(megabytesFor(formula.form, cellsFor(formula.form, box, cells)) / 10) * 10 : 0);
 
   function side(axis: "x" | "y" | "z", end: "Min" | "Max", value: number) {
     const next: Box = { ...box, [`${axis}${end}`]: value };
@@ -57,13 +58,13 @@
     <h2>View</h2>
     <div class="set">
       <span class="name">Projection</span>
-      <Segments label="Projection" options={[["perspective", "Perspective"], ["parallel", "Parallel"]]} value={camera.perspective ? "perspective" : "parallel"} onchange={(v) => session.gaze({ ...camera, perspective: v === "perspective" }, null)} />
+      <Segments label="Projection" options={[["perspective", "Perspective"], ["parallel", "Parallel"]]} value={camera.perspective ? "perspective" : "parallel"} onchange={(v) => session.gaze({ ...camera, perspective: v === "perspective" })} />
       <span class="name">Look along</span>
-      <Segments label="Look along" options={[["x", "x"], ["y", "y"], ["z", "z"], ["standard", "Standard"]]} value={lookOf(camera) ?? ("none" as Look)} onchange={(v) => session.gaze(lookAlong(camera, v, false), null)} />
+      <Segments label="Look along" options={[["x", "x"], ["y", "y"], ["z", "z"], ["standard", "Standard"]]} value={lookOf(camera) ?? ("none" as Look)} onchange={(v) => session.gaze(lookAlong(camera, v, false))} />
       <span class="name">Direction</span>
-      <div class="unit"><NumberField label="Direction in degrees" value={camera.direction} decimals={1} step={5} onchange={(v) => session.gaze(tilted(camera, v, camera.elevation), "angle")} />°</div>
+      <div class="unit"><NumberField label="Direction in degrees" value={camera.direction} decimals={1} step={5} onchange={(v) => session.gaze(tilted(camera, v, camera.elevation))} />°</div>
       <span class="name">Elevation</span>
-      <div class="unit"><NumberField label="Elevation in degrees" value={camera.elevation} decimals={1} step={5} onchange={(v) => session.gaze(tilted(camera, camera.direction, v), "angle")} />°</div>
+      <div class="unit"><NumberField label="Elevation in degrees" value={camera.elevation} decimals={1} step={5} onchange={(v) => session.gaze(tilted(camera, camera.direction, v))} />°</div>
     </div>
   </section>
 {/snippet}
@@ -82,7 +83,7 @@
 {#if session.atSection && section}
   {#if headed}
     <div class="head">
-      <i class="nb" data-curve={section.colour}>{session.entries.length + 1}</i>
+      <i class="nb" data-curve={sectionColour(session.project)}>{session.entries.length + 1}</i>
       <h2 class="grow">Section {sectionName(section)}</h2>
       <IconButton icon="close" label="Remove the section" onclick={() => session.toggleSection()} />
     </div>
@@ -144,7 +145,7 @@
             <dt>Volume</dt><dd>{number(shape.sliceVolume ?? 0, 5)}</dd>
           </dl>
           <p class="m s">{facesOf(shape.slice)}</p>
-        {:else}<p class="m">{shape.slice && shape.slice.dimension >= 0 ? "It only touches the shape." : "It is empty."}</p>{/if}
+        {:else}<p class="m">{shape.sliceRefused ?? (shape.slice && shape.slice.dimension >= 0 ? "It only touches the shape." : "It is empty.")}</p>{/if}
       </section>
     {/if}
     <section class="sec">
@@ -156,7 +157,8 @@
         <details>
           <summary><Icon name="right" />What does this rest on?</summary>
           <ul class="basis">
-            <li>The formula was computed in ordinary double precision at the points of a grid. Nothing between them was examined, so nothing is excluded.</li>
+            <li>The formula was computed in ordinary double precision at the points of a grid. {status.result.facts.missedCells === null ? "Nothing between them was examined, so nothing is excluded." : "Where triangles are and right beside them, nothing else was examined."}</li>
+            {#if status.result.facts.missedCells !== null}<li>All other cells were examined with intervals rounded outward, like the tiles in the plane. The rule is the same: a cell is excluded only if the equation holds at no point of it.</li>{/if}
             <li>{status.result.evidence === "Measured" ? "The distance was measured at points on the triangles. It says nothing about parts without triangles." : "The distance between triangles and formula was not measured."}</li>
             <li>Normals, and with them the shading, come from the derivatives of the formula.</li>
             {#each basis(formula, "interval").slice(3) as line (line)}<li>{line}</li>{/each}
@@ -189,8 +191,8 @@
           </div>
           <span class="name">Eye</span>
           <div>
-            <NumberField label="Distance of the eye along the hidden directions" value={entry.shape.eye} step={0.1} onchange={(v) => session.adjustShape(entry.id, (s) => ({ ...s, eye: v <= 0 ? 0 : Math.max(1.05 * s.size, v) }), "eye")} />
-            <p class="m s">{entry.shape.eye > 0 ? "distance along the fourth direction; 0 for a parallel projection" : "parallel projection along the hidden directions"}</p>
+            <NumberField label="Distance of the eye along the hidden directions" value={entry.shape.eye} step={0.1} onchange={(v) => session.adjustShape(entry.id, (s) => ({ ...s, eye: v <= 0 ? 0 : Math.max(leastEye(s.size, s.dimension), v) }), "eye")} />
+            <p class="m s">{entry.shape.eye > 0 ? `distance along ${entry.shape.dimension === 4 ? "the fourth direction" : "each hidden direction"}; 0 for a parallel projection` : "parallel projection along the hidden directions"}</p>
           </div>
         </div>
       </section>
@@ -227,7 +229,10 @@
             <label class="check"><input type="checkbox" checked={entry.look.cells === null} onchange={(e) => session.adjustLook(entry.id, { cells: e.currentTarget.checked ? null : cells })} />Auto</label>
           </div>
         </div>
-        <p class="m s">Along the longest side of the box. {result ? `Now ${result.settings.cells.slice(0, result.form === "height" ? 2 : 3).join(" × ")} cells, ${count(result.triangles.length / 3, "triangle")}.` : ""} Twice as many cells take about {formula?.form === "height" ? "four" : "eight"} times as long.</p>
+        {#if (status?.kind === "surface" ? status.needs : status?.kind === "refused" ? status.megabytes : null) != null}
+          <button type="button" class="btn wide" onclick={() => session.space.agree(entry.id)}>Compute with {memory.toLocaleString("en")} MB</button>
+        {/if}
+        <p class="m s">Along the longest side of the box. {#if memory > 100}About {memory.toLocaleString("en")} MB of memory.{" "}{/if}{result ? `Now ${result.settings.cells.slice(0, result.form === "height" ? 2 : 3).join(" × ")} cells, ${count(result.triangles.length / 3, "triangle")}.` : ""} Twice as many cells take about {formula?.form === "height" ? "four" : "eight"} times as long.</p>
       </section>
     {/if}
     {#if !entry.shape}
@@ -255,6 +260,7 @@
           <Segments label="Axes" options={[["box", "Box"], ["cross", "Cross"], ["none", "None"]] as const satisfies readonly (readonly [Axes, string])[]} value={space.axes} onchange={(axes) => session.changeSpace({ axes })} />
           <span class="name">Scale</span>
           <Segments label="Scale of the axes" options={[["true", "True"], ["fit", "Fit each axis"]]} value={isFitted(space.scale, box) ? "fit" : "true"} onchange={(scale) => session.changeSpace({ scale })} />
+          {#if scaleNote(space.scale, box)}<span></span><p class="m s">{scaleNote(space.scale, box)}</p>{/if}
         </div>
       </section>
     {:else}

@@ -99,6 +99,23 @@
     return e?.shape ? shapeTitle(e.shape) : `${session.inSpace ? "Surface" : "Equation"} ${session.numberOf(session.selected)}`;
   });
 
+  /**
+   * Height of the statement below the picture on phones and tablets. It holds the longest one so far, so that the picture does not
+   * change its size with every sentence, but no word is cut off.
+   */
+  let sayHeight = $state(0);
+  let saying = "";
+  function saidIn(node: HTMLElement) {
+    const observer = new ResizeObserver(() => {
+      const arrangement = [innerWidth, settings.choices.textSize, session.project.place, session.start].join();
+      const height = node.scrollHeight;
+      sayHeight = arrangement === saying ? Math.max(sayHeight, height) : height;
+      saying = arrangement;
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }
+
   const told = $derived(session.tiles && { number: session.tiles.number, share: emptyShare(session.tiles.result), hatched: session.tiles.result.undefinedTiles > 0 });
 </script>
 
@@ -117,7 +134,7 @@
   {#if session.start}
     <div class="first">
       <FirstStart {session} {layout} {keys} onfield={(open) => (firstField = open)} />
-      {#if keys}<FormulaKeys onletters={useLetters} space />{/if}
+      {#if keys}<FormulaKeys onletters={useLetters} />{/if}
     </div>
   {:else}
     <main class="work">
@@ -139,8 +156,8 @@
         {#if layout === "wide"}
           <StatusLine {session} />
         {:else if layout === "tablet"}
-          <div class="strip">
-            <div class="grow"><Statement {session} short /></div>
+          <div class="strip" style:height={session.inSpace && sayHeight > 0 ? `max(5rem, ${sayHeight + 17}px)` : undefined}>
+            <div class="grow" {@attach saidIn}><Statement {session} short /></div>
             {#if session.busy}
               <button type="button" class="btn" onclick={() => session.stop()}><Icon name="stop" />Stop</button>
             {:else if session.inSpace && session.atSection && session.selected !== null && axisOf(session.project.space.section ?? { normal: [1, 1, 1] }) === 2}
@@ -151,9 +168,9 @@
             <button type="button" class="btn" onclick={() => (session.dialog = "details")}><Icon name="info" />Details</button>
           </div>
         {:else if (phone || layout === "flat") && !keys}
-          <div class="told" data-test="told">
+          <div class={["told", { free: session.inSpace }]} data-test="told" style:height={session.inSpace && sayHeight > 0 ? `${sayHeight + 14}px` : undefined}>
             {#if session.inSpace && !session.busy}
-              <div class="grow"><Statement {session} short /></div>
+              <div class="grow" {@attach saidIn}><Statement {session} short /></div>
               <IconButton icon="info" label="Details" onclick={() => (session.dialog = "details")} />
             {:else if session.inSpace}
               <Icon name="info" />
@@ -190,7 +207,7 @@
       {#if layout === "wide" || layout === "upright"}
         <aside class="side inspector" aria-label="Inspector">{#if session.inSpace}<SpaceInspector {session} />{:else}<Inspector {session} />{/if}</aside>
       {/if}
-      {#if keys}<FormulaKeys onletters={useLetters} space={session.inSpace} />{/if}
+      {#if keys}<FormulaKeys onletters={useLetters} ondone={() => session.editing !== null && session.keep(session.editing)} />{/if}
     </main>
   {/if}
 
@@ -292,6 +309,22 @@
   .told .btn {
     margin-right: 8px;
   }
+  /* Margins in place of centring, which would push the first line of a long text out of reach above the edge. */
+  .strip,
+  .told {
+    align-items: flex-start;
+  }
+  .strip > :global(*),
+  .told > :global(*) {
+    margin-block: auto;
+  }
+  .strip {
+    max-height: 42vh;
+  }
+  .told.free {
+    min-height: 5.5rem;
+    max-height: 42vh;
+  }
   .dots {
     width: 1.5rem;
     border-top: 3px dotted var(--ink3);
@@ -306,15 +339,25 @@
     bottom: calc(2.5rem + env(safe-area-inset-bottom));
     transform: translateX(-50%);
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
+    justify-content: flex-end;
+    gap: 6px 12px;
     width: max-content;
     max-width: min(36rem, calc(100% - 24px));
     padding: 6px 6px 6px 14px;
     background: var(--raised);
     border: 1px solid var(--ink);
     border-radius: var(--r);
-    overflow-wrap: anywhere;
+  }
+  /* Not over the keys, which are needed at this moment. */
+  .keyed .notice {
+    top: calc(4rem + env(safe-area-inset-top));
+    bottom: auto;
+  }
+  .notice > .grow {
+    flex: 1 1 12rem;
+    overflow-wrap: break-word;
   }
   .notice.wrong {
     border-color: var(--bad);

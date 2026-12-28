@@ -17,6 +17,9 @@ export function unit(a: Triple): Triple {
 export const lowOf = (b: Box): Triple => [b.xMin, b.yMin, b.zMin];
 export const highOf = (b: Box): Triple => [b.xMax, b.yMax, b.zMax];
 
+/** For what the scale is chosen: so that every standard view shows the whole box, or for the present view alone. */
+export type Fit = "every view" | "this view";
+
 /** Room around the box for numbers and buttons, in pixels: top, right, bottom, left. */
 export type Room = readonly [number, number, number, number];
 
@@ -38,10 +41,13 @@ export class Lens {
   readonly scale: number;
   readonly #x: number;
   readonly #y: number;
+  /** The same picture with another camera. */
+  readonly with: (camera: SpaceCamera) => Lens;
 
-  constructor(camera: SpaceCamera, size: Size, box: Box, fitted: boolean, room: Room) {
+  constructor(camera: SpaceCamera, size: Size, box: Box, fitted: boolean, room: Room, fit: Fit = "every view") {
     this.size = size;
     this.box = box;
+    this.with = (other) => new Lens(other, size, box, fitted, room, fit);
     const [low, high] = [lowOf(box), highOf(box)];
     this.#centre = [0, 1, 2].map((d) => low[d] / 2 + high[d] / 2) as unknown as Triple;
     const sides = [0, 1, 2].map((d) => high[d] - low[d]);
@@ -50,33 +56,54 @@ export class Lens {
     this.stretch = [0, 1, 2].map((d) => drawn[d] / sides[d] / half) as unknown as Triple;
     this.#distance = camera.perspective ? EYE : Infinity;
 
-    // The scale is that of the standard view, whatever the direction, so that the picture keeps its size while it turns.
-    [this.right, this.up, this.eye] = directions(standardView.direction, standardView.elevation);
-    const corners = cornersOf(box).map((p) => this.#raw(p));
-    const [xs, ys] = [corners.map((c) => c[0]), corners.map((c) => c[1])];
-    const [left, wide, low2, tall] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    const corners = cornersOf(box);
+    /** Left, right, lower and upper end of the box in this view. */
+    const ends = (direction: number, elevation: number) => {
+      const seen = directions(direction, elevation);
+      const places = corners.map((p) => this.#raw(p, seen));
+      const [xs, ys] = [places.map((c) => c[0]), places.map((c) => c[1])];
+      return [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)] as const;
+    };
     const inner = { width: Math.max(20, size.width - room[1] - room[3]), height: Math.max(20, size.height - room[0] - room[2]) };
-    const fit = Math.min(inner.width / (wide - left), inner.height / (tall - low2));
-    const x = room[3] + inner.width / 2 - (fit * (left + wide)) / 2;
-    const y = room[0] + inner.height / 2 + (fit * (low2 + tall)) / 2;
+    let [x, y] = [room[3] + inner.width / 2, room[0] + inner.height / 2];
+    let whole = Infinity;
+    if (fit === "every view") {
+      // The scale is the same for every direction, so that the picture keeps its size while it turns, and the middle of the
+      // box stays in the middle.
+      for (const [direction, elevation] of [[standardView.direction, standardView.elevation], [90, 0], [0, 0], [0, 90]]) {
+        const [left, right, low2, high2] = ends(direction, elevation);
+        whole = Math.min(whole, inner.width / 2 / Math.max(-left, right), inner.height / 2 / Math.max(-low2, high2));
+      }
+    } else {
+      const [left, right, low2, high2] = ends(camera.direction, camera.elevation);
+      whole = Math.min(inner.width / (right - left), inner.height / (high2 - low2));
+      x -= (whole * (left + right)) / 2;
+      y += (whole * (low2 + high2)) / 2;
+    }
     const shorter = Math.min(size.width, size.height);
-    this.scale = fit * camera.zoom;
+    this.scale = whole * camera.zoom;
     this.#x = size.width / 2 + camera.zoom * (x - size.width / 2) + camera.right * shorter;
     this.#y = size.height / 2 + camera.zoom * (y - size.height / 2) + camera.down * shorter;
     [this.right, this.up, this.eye] = directions(camera.direction, camera.elevation);
   }
 
-  #raw(p: Triple): Triple {
+  #raw(p: Triple, [right, up, eye]: readonly [Triple, Triple, Triple] = [this.right, this.up, this.eye]): Triple {
     const w = [0, 1, 2].map((d) => (p[d] - this.#centre[d]) * this.stretch[d]) as unknown as Triple;
-    const towards = dot(w, this.eye);
+    const towards = dot(w, eye);
     const near = 1 / (1 - towards / this.#distance);
-    return [dot(w, this.right) * near, dot(w, this.up) * near, -0.5 * towards * near];
+    return [dot(w, right) * near, dot(w, up) * near, -0.5 * towards * near];
   }
 
   /** Place of a point given in the coordinates of the equation. */
   see(p: Triple): Seen {
     const [x, y, depth] = this.#raw(p);
     return [this.#x + this.scale * x, this.#y - this.scale * y, depth];
+  }
+
+  /** Pixels per unit of stretched space at the depth of this point. */
+  scaleAt(p: Triple): number {
+    const w = [0, 1, 2].map((d) => (p[d] - this.#centre[d]) * this.stretch[d]) as unknown as Triple;
+    return this.scale / (1 - dot(w, this.eye) / this.#distance);
   }
 
   /**
@@ -131,6 +158,27 @@ export function orbit(camera: SpaceCamera, dx: number, dy: number): SpaceCamera 
   return tilted(camera, round(camera.direction - 0.4 * dx), round(camera.elevation + 0.4 * dy));
 }
 
+/** Shifts the picture so that this point of space is seen at this place. The box and the window are those of `lens`. */
+export function holding(camera: SpaceCamera, lens: Lens, p: Triple, [x, y]: readonly [number, number]): SpaceCamera {
+  const [px, py] = lens.with(camera).see(p);
+  return shifted(camera, lens.size, x - px, y - py);
+}
+
+export const sameCamera = (a: SpaceCamera, b: SpaceCamera) => (Object.keys(a) as (keyof SpaceCamera)[]).every((k) => a[k] === b[k]);
+
+/** Between two views, on the shorter way round. The kind of projection has nothing between. */
+export function between(from: SpaceCamera, to: SpaceCamera, share: number): SpaceCamera {
+  const mix = (a: number, b: number) => a + share * (b - a);
+  return {
+    ...to,
+    direction: wrapped(from.direction + share * wrapped(to.direction - from.direction)),
+    elevation: mix(from.elevation, to.elevation),
+    zoom: from.zoom * (to.zoom / from.zoom) ** share,
+    right: mix(from.right, to.right),
+    down: mix(from.down, to.down),
+  };
+}
+
 export function tilted(camera: SpaceCamera, direction: number, elevation: number): SpaceCamera {
   return { ...camera, direction: wrapped(direction), elevation: Number(Math.min(90, Math.max(-90, elevation)).toFixed(6)) };
 }
@@ -179,6 +227,12 @@ export function lookOf({ direction, elevation }: SpaceCamera): Look | null {
   if (elevation === 0 && Math.abs(direction) === 90) return "x";
   if (elevation === 0 && (direction === 0 || direction === 180)) return "y";
   return direction === standardView.direction && elevation === standardView.elevation ? "standard" : null;
+}
+
+/** The largest length of 1, 2 or 5 times a power of ten that is not longer than this. */
+export function roundBelow(length: number): number {
+  const power = 10 ** Math.floor(Math.log10(length));
+  return Number(([5, 2, 1].find((m) => m * power <= length)! * power).toPrecision(3));
 }
 
 /** 1, 2 or 5 times a power of ten that divides a length into about so many parts, or fewer. */

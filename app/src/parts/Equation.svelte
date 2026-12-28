@@ -44,10 +44,18 @@
       const found = shapeOf(formula.text);
       if (found) return { text: `With w this is the ${shapeTitle(found).toLowerCase()}.`, button: "Draw the shape", take: () => session.makeShape(id, found) };
     }
-    if (inSpace && !has("z")) return { text: "Without z this is a wall that stands on its curve, the same at every height.", button: "Draw the curve in the plane", take: () => session.send(id, "plane") };
-    if (!inSpace && formula.parameters.includes("z")) return { text: "In the plane, z is a letter with a slider. In space it is the third coordinate.", button: "Draw the surface in space", take: () => session.send(id, "space") };
+    if (inSpace && !has("z")) return { text: "Without z this is a wall that stands on its curve, the same at every height.", button: "Draw the curve in the plane", take: () => send("plane") };
+    // A section that was opened in the plane has its surface in space already.
+    const there = session.project.equations.some((e) => e.place === "space" && e.text === equation.text);
+    if (!inSpace && !there && formula.parameters.includes("z")) return { text: "In the plane, z is a letter with a slider. In space it is the third coordinate.", button: "Draw the surface in space", take: () => send("space") };
     return null;
   });
+
+  /** The other picture is what the user asked for, so the keys act on it next. */
+  function send(place: "plane" | "space") {
+    session.send(id, place);
+    void tick().then(() => document.querySelector<HTMLElement>("[role=application]")?.focus());
+  }
 
   /** Leaves the field open while the focus moves to a proposal or a button of the same row. */
   function out() {
@@ -66,13 +74,27 @@
     session.move(id, e.key === "ArrowUp" ? -1 : 1);
   }
 
+  /** A formula wider than its place takes several lines, and on phones the whole width. */
   let long = $state(false);
-  /** A formula wider than its place gets a line of its own on phones, and its end fades out. */
+  /** Not everything is seen: a part is wider than the line, or there are more than three lines. The end fades out. */
+  let cut = $state(false);
+  /** Size of the letters, so that a part that is a little too wide fits. */
+  let shrink = $state(1);
+  const LEAST = 0.8;
+  /** Width of the row that the number, the sign and the buttons take beside the formula. */
+  let taken = 0;
   function measured(node: HTMLElement) {
     const look = () => {
-      // With the place that it would have beside the other parts, so that the answer does not alternate.
-      const place = long ? node.clientWidth - 110 : node.clientWidth;
-      long = node.scrollWidth > (document.documentElement.dataset.layout === "phone" ? place : node.clientWidth) + 1;
+      const parts = [...(node.firstElementChild?.children ?? [])];
+      const widths = parts.map((e) => e.getBoundingClientRect().width / shrink);
+      const natural = widths.reduce((sum, w) => sum + w, 0);
+      // Compared with the place beside the other parts, also while it has the whole width, so that the answer does not alternate.
+      const phone = document.documentElement.dataset.layout === "phone";
+      if (!long || !phone) taken = row!.clientWidth - node.clientWidth;
+      long = natural > row!.clientWidth - taken + 1;
+      const fits = node.clientWidth / Math.max(1, ...widths);
+      shrink = Math.max(LEAST, Math.min(1, Math.floor(fits * 50) / 50));
+      cut = fits < LEAST || node.scrollHeight > node.clientHeight + 4;
     };
     const observer = new ResizeObserver(look);
     observer.observe(node);
@@ -116,8 +138,8 @@
       onclick={() => (session.editing = id)}
     >
       <!-- A line of its own: some web views centre the content of a button that is too wide for it. -->
-      <span class={["line", { long }]} {@attach measured}>
-        <span>{#if formula && hasMath()}<Formula tree={formula.tree} />{:else}{formula?.text ?? equation.text}{/if}</span>
+      <span class={["line", { cut }]} style:--shrink={shrink} {@attach measured}>
+        <span>{#if formula && hasMath()}<Formula tree={formula.tree} broken />{:else}{formula?.text ?? equation.text}{/if}</span>
       </span>
     </button>
   {/if}
@@ -169,7 +191,7 @@
       </div>
       {#if !shape}<p class="typed s q">Typed: {equation.text}</p>{/if}
     </div>
-    {#if selected && other}<div class="meta elsewhere">{@render elsewhere()}</div>{/if}
+    {#if other && (selected || equation.place === "plane")}<div class="meta elsewhere">{@render elsewhere()}</div>{/if}
   {/if}
 </li>
 
@@ -220,9 +242,10 @@
   .line {
     display: block;
     width: 100%;
+    max-height: 6.2em;
     padding: 3px 0;
-    white-space: nowrap;
     overflow: hidden;
+    overflow-wrap: anywhere;
   }
   .line > span,
   .math > span {
@@ -243,7 +266,10 @@
     width: 1.5rem;
     border-top: 3px dotted var(--ink3);
   }
-  .line.long {
+  .line :global(math) {
+    font-size: calc(1.22em * var(--shrink));
+  }
+  .line.cut {
     mask-image: linear-gradient(to left, transparent, currentColor 1.5rem);
   }
   .acts {
@@ -260,9 +286,12 @@
     padding-top: 6px;
   }
   .typed {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
     overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
   }
   .read {
     display: flex;

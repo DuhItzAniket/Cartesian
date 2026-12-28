@@ -66,15 +66,15 @@ function inPlane(session: Session, none: boolean): Command[] {
 function inSpace(session: Session, none: boolean): Command[] {
   const { start, spaceSize, shapeShown } = session;
   const { camera, section, axes } = session.project.space;
-  const zoomBy = (factor: number) => spaceSize && session.gaze(closer(camera, spaceSize, factor), null);
+  const zoomBy = (factor: number) => spaceSize && session.gaze(closer(camera, spaceSize, factor));
   return [
     { label: "Section plane", icon: "section", keys: "S", disabled: none || shapeShown !== null, minor: true, checked: section !== null, run: () => session.toggleSection() },
     { label: "Play", icon: "play", keys: "Space", disabled: shapeShown === null, minor: shapeShown === null, checked: session.playing, run: () => (session.playing = !session.playing) },
     ...Object.entries(shapeNames).map(([kind, name]) => ({ label: `Add a shape: ${name}`, icon: "add" as const, disabled: start || session.full, minor: true, run: () => session.addShape(kind as keyof typeof shapeNames) })),
     { label: "Standard view", icon: "cube", keys: "0", disabled: none, minor: true, run: () => session.resetSpace() },
-    ...(["x", "y", "z"] as const).map((axis) => ({ label: `Look along ${axis}`, icon: "cube" as const, keys: axis.toUpperCase(), disabled: none, minor: true, run: () => session.gaze(lookAlong(camera, axis), null) })),
-    { label: "Perspective", icon: "perspective", keys: "P", disabled: none, checked: camera.perspective, run: () => session.gaze({ ...camera, perspective: !camera.perspective }, null) },
-    { label: "Show everything", icon: "fit", keys: "F", disabled: none, minor: true, run: () => session.gaze({ ...camera, zoom: 1, right: 0, down: 0 }, null) },
+    ...(["x", "y", "z"] as const).map((axis) => ({ label: `Look along ${axis}`, icon: "cube" as const, keys: axis.toUpperCase(), disabled: none, minor: true, run: () => session.gaze(lookAlong(camera, axis)) })),
+    { label: "Perspective", icon: "perspective", keys: "P", disabled: none, checked: camera.perspective, run: () => session.gaze({ ...camera, perspective: !camera.perspective }) },
+    { label: "Show everything", icon: "fit", keys: "F", disabled: none, minor: true, run: () => session.gaze({ ...camera, zoom: 1, right: 0, down: 0 }) },
     { label: "Fit the box to the surface", icon: "fit", disabled: none || shapeShown !== null, run: () => session.boxOnSurfaces(true) },
     { label: "Zoom in", icon: "zoomin", keys: "+", disabled: none, minor: true, run: () => zoomBy(1.5) },
     { label: "Zoom out", icon: "zoomout", keys: "\u2212", disabled: none, minor: true, run: () => zoomBy(1 / 1.5) },

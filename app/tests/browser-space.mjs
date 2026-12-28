@@ -189,6 +189,49 @@ function readObj(text) {
 }
 
 export const spaceFlows = {
+  async "space: the first formula with z opens the picture in space by itself, later ones are offered it"(t) {
+    const { page, press } = t;
+    await page.getByText("Type to replace it").waitFor();
+    await press(page.getByRole("textbox", { name: "Equation" }));
+    await page.keyboard.type("z = sin(x) cos(y)");
+    await page.keyboard.press("Enter");
+    await until("the picture in space", async () => /^Picture in space/.test((await plot(page).getAttribute("aria-label")) ?? ""));
+    // Equal lengths on all axes, and nothing beside the picture says otherwise.
+    assert.match(await settled(page), /z from \u22121 to 1\. Surface 1: z = sin\(x\) cos\(y\), .*Measured\./);
+    assert.equal(await page.getByTestId("scale").count(), 0);
+    // The next line is open, as after every Enter.
+    assert.equal(await page.evaluate(() => document.activeElement.ariaLabel), "Equation 2");
+    const notice = page.getByTestId("notice");
+    await notice.getByText("z is the third coordinate").waitFor();
+    await accessible(t, "space opened by itself");
+    await picture(t, "19-opened-by-itself");
+    // Undo leads back, and then the page only offers the other picture, also when the line is no longer chosen.
+    await press(notice.getByRole("button", { name: "Undo" }));
+    assert.match(await settled(page), /^Plot, /);
+    await edit(t, 1, "z = x y");
+    await field(page, 1).press("Enter");
+    await page.waitForTimeout(300);
+    assert.match(await settled(page), /^Plot, /);
+    await page.keyboard.press("Escape");
+    await page.getByTestId("other-picture").getByRole("button", { name: "Draw the surface in space" }).waitFor();
+    // An empty picture in space offers it as well.
+    await press(page.getByRole("radio", { name: "Space", exact: true }));
+    const here = page.getByRole("button", { name: "Draw z = xy here" });
+    await here.first().waitFor();
+    await accessible(t, "empty picture in space");
+    await picture(t, "19-empty-space");
+    await press(here.last());
+    assert.match(await settled(page), /^Picture in space, .*, z drawn at 1\/6 of its height\. Surface 1: z = xy/);
+    // What is not drawn in equal lengths is said, and one press changes it.
+    const scale = page.getByTestId("scale");
+    await scale.getByText("z drawn at 1/6 of its height").waitFor();
+    await accessible(t, "note about the scale");
+    await press(scale.getByRole("button", { name: "Equal scales" }));
+    await scale.waitFor({ state: "detached" });
+    assert.doesNotMatch(await settled(page), /drawn at/);
+    assert.equal(await overflow(page), 0);
+  },
+
   async "space: a formula with z is offered the other picture, and one without z the way back"(t) {
     const { page, press } = t;
     await page.getByText("Type to replace it").waitFor();
@@ -200,7 +243,8 @@ export const spaceFlows = {
     await accessible(t, "offer of the other picture");
     await picture(t, "20-offer");
     await press(offer.getByRole("button", { name: "Draw the surface in space" }));
-    assert.match(await settled(page), /^Picture in space, x from −5 to 5, y from −5 to 5, z from −1 to 1\. Surface 1: z = a sin\(x\) cos\(y\), .*Measured\. Drawn within 0\.\d+ of the formula\. Parts smaller than 0\.083 can be missing\./);
+    assert.match(await settled(page), /^Picture in space, x from −5 to 5, y from −5 to 5, z from −1 to 1\. Surface 1: z = a sin\(x\) cos\(y\), .*Measured\. At most 0\.\d+ from the formula at the test points\. Whatever is narrower than a cell of 0\.083 can be missing\./);
+    assert.match(await page.evaluate(() => document.activeElement.ariaLabel), /^Picture in space/, "the keys act on the picture next");
     assert.equal(await page.getByRole("radio", { name: "Space", exact: true }).getAttribute("aria-checked"), "true");
     assert.deepEqual(await page.getByRole("slider", { name: /^Parameter/ }).evaluateAll((all) => all.map((e) => e.ariaLabel)), ["Parameter a"], "z has no slider in space");
     // The same reading and the same errors as in the plane.
@@ -246,6 +290,7 @@ export const spaceFlows = {
     };
     assert.deepEqual([(await view("Along z")).elevation, (await view("Along z")).elevation], [90, -90]);
     assert.equal((await view("Perspective")).perspective, false);
+    // Together these views are one step, so that looking around does not bury the last change.
     const first = await view("Standard view");
     assert.deepEqual([first.direction, first.elevation, first.perspective], [-37.5, 30, false]);
     await plot(page).focus();
@@ -253,6 +298,10 @@ export const spaceFlows = {
     await page.keyboard.press("ArrowDown");
     await settled(page);
     assert.deepEqual([(await seen(page)).camera.direction, (await seen(page)).camera.elevation], [-42.5, 25]);
+    await undo(t);
+    await settled(page);
+    assert.deepEqual([(await seen(page)).camera.direction, (await seen(page)).camera.elevation, (await seen(page)).camera.perspective], [-37.5, 30, true]);
+    assert.ok(await page.getByRole("button", { name: "Undo", exact: true }).first().isEnabled(), "the example itself can be undone");
   },
 
   async "space: several surfaces, colour, opacity, lines, box and cells"(t) {
@@ -313,6 +362,14 @@ export const spaceFlows = {
       const flat = panel.getByTestId("flat-section");
       await until("the flat picture", async () => (await flat.getAttribute("data-ready")) === "true");
       await flat.getByRole("img", { name: /^Section z = −0\.5 as a flat picture, x and y/ }).waitFor();
+      // The numbers stand beside the picture, on their ticks and apart from each other.
+      const places = await flat.evaluate((figure) => {
+        const inside = figure.querySelector("canvas").getBoundingClientRect();
+        const boxes = [...figure.querySelectorAll("text")].map((e) => e.getBoundingClientRect());
+        const touch = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+        return { count: boxes.length, over: boxes.filter((b) => touch(b, inside)).length, pairs: boxes.filter((a, i) => boxes.some((b, k) => k > i && touch(a, b))).length };
+      });
+      assert.ok(places.count >= 6 && places.over === 0 && places.pairs === 0, JSON.stringify(places));
       await panel.getByText("With z fixed, the equation has only x and y.").waitFor();
       await accessible(t, "details of a section");
       await picture(t, "25-section-details");
@@ -325,6 +382,9 @@ export const spaceFlows = {
     await picture(t, "26-free-section");
     await press(page.getByRole("button", { name: "Remove the section" }).first());
     assert.ok(!/Section/.test(await settled(page)));
+    // The plane is still known, so that the whole and the cut surface can be shown in turn.
+    await press(page.getByRole("button", { name: "Section plane" }));
+    assert.match(await settled(page), /Section 0\.5x \+ y \+ z = 0\./);
   },
 
   async "space: a shape in four and more dimensions, turned, sliced and played"(t) {
@@ -337,8 +397,17 @@ export const spaceFlows = {
       await picture(t, "28-cube-slice");
       await press(page.getByRole("radio", { name: "Projection", exact: true }));
     }
+    // At the marks of the slider the slice passes corners, although the angles are rounded.
+    for (const [s, parts] of [[0, "6 corners, 12 edges, 8 faces"], [1, "4 corners, 6 edges, 4 faces"], [-1, "4 corners, 6 edges, 4 faces"]]) {
+      await type(page, "Position s of the slice", s);
+      assert.ok((await settled(page)).includes(`: ${parts}.`), `${s}: ${await settled(page)}`);
+    }
     await press(page.getByRole("radio", { name: "Cell" }));
     assert.match(await settled(page), /8 corners, 12 edges, 6 faces/);
+    // The slice at the end is the cell itself.
+    await type(page, "Position s of the slice", 1);
+    assert.match(await settled(page), /Slice at 1: 8 corners, 12 edges, 6 faces/);
+    assert.ok((await pixels(page, "drawn")) > 3000);
     await type(page, "Position s of the slice", 1.5);
     assert.match(await settled(page), /no solid/);
     await type(page, "Position s of the slice", 0.25);
@@ -398,7 +467,7 @@ export const spaceFlows = {
       await page.waitForTimeout(300);
       await picture(t, "30-export");
       await accessible(t, "export");
-      assert.match(await dialog.getByRole("textbox", { name: "Caption" }).inputValue(), /^Surface x⁴ .* Box: x −2\.5 to 2\.5.* Section z = 1\.5, curve enclosed by interval subdivision\. Mesh from 72 × 72 × 72 cells, at most 0\.00\d+ from the formula at [\d,]+ test points; smaller parts can be missing\. Seen from −37\.5°, 30° above, in perspective\. Applicate \d/);
+      assert.match(await dialog.getByRole("textbox", { name: "Caption" }).inputValue(), /^Surface x⁴ .* Box: x −2\.5 to 2\.5.* Section z = 1\.5, curve enclosed by interval subdivision\. Mesh from 72 × 72 × 72 cells, at most 0\.00\d+ from the formula at [\d,]+ test points\. Parts can be missing only in cells of 0\.069 with triangles and in those that touch them\. Seen from −37\.5°, 30° above, in perspective\. Applicate \d/);
       await dialog.getByLabel("Surface").selectOption("150");
     });
     assert.equal(svg.name, "Surface with five holes.svg");
@@ -460,6 +529,15 @@ export const spaceFlows = {
         return bad;
       });
       assert.deepEqual(hidden, [], size);
+      // What the picture says can be read from its first word on.
+      const said = page.getByTestId("told");
+      if (await said.count()) {
+        const cut = await said.evaluate((box) => {
+          const [outer, inner] = [box, box.querySelector("[data-test=statement]")].map((e) => e.getBoundingClientRect());
+          return { above: outer.top - inner.top, below: inner.bottom - outer.bottom, reached: box.scrollHeight >= inner.bottom - outer.top + box.scrollTop - 1 };
+        });
+        assert.ok(cut.above <= 0 && (cut.below <= 0 || cut.reached), `${size}: ${JSON.stringify(cut)}`);
+      }
     }
     await picture(t, "32-large-text");
     await details(t, async (panel) => {
@@ -492,12 +570,22 @@ export const spacePhone = {
     }
     await page.getByRole("button", { name: "Type an equation" }).tap();
     const key = (name) => page.getByRole("button", { name, exact: true }).tap();
+    for (const name of ["z", "equals", "sin", "x", "closing bracket", "cos", "y", "closing bracket", "minus", "opening bracket", "x", "closing bracket"]) await key(name);
+    // The key steps over a bracket that is there, and puts one where it is missing.
+    assert.equal(await field(page, 2).inputValue(), "z=sin(x)cos(y)-(x)");
+    await field(page, 2).fill("");
     for (const name of ["z", "equals", "x", "times", "y"]) await key(name);
     assert.equal(await field(page, 2).inputValue(), "z=x*y");
     await accessible(t, "formula keys in space");
     await picture(t, "34-keys");
     await key("Done");
     assert.match(await settled(page), /Surface 2: z = x·y|Surface 2: z = xy/);
+    // The section has a colour of its own beside two surfaces.
+    await page.getByRole("button", { name: "Section plane" }).tap();
+    await settled(page);
+    assert.equal(await page.locator("li.cut .nb").getAttribute("data-curve"), "3");
+    assert.ok((await pixels(page, "near", "curve3")) > 30);
+    await page.getByRole("button", { name: "Section plane" }).tap();
     await page.setViewportSize({ width: 844, height: 390 });
     await settled(page);
     assert.equal(await overflow(page), 0);
@@ -702,9 +790,22 @@ export const spaceSingle = {
     const large = await seen(page);
     const centre = projector(large)(summit);
     assert.ok(large.camera.zoom > 7 && Math.abs(centre[0] - box.width / 2) < 12 && Math.abs(centre[1] - box.height / 2) < 12, `${centre}, ${large.camera.zoom}`);
-    await page.getByTestId("gizmo").getByText("z", { exact: true }).click();
+    // Enlarged, the picture turns about the place where it was taken hold of.
+    await drag(t, [centre[0], centre[1]], [centre[0] + 100, centre[1] + 20]);
     await settled(page);
-    assert.equal((await seen(page)).camera.elevation, 90);
+    const turned = await seen(page);
+    const kept = projector(turned)(summit);
+    assert.ok(Math.abs(turned.camera.direction - large.camera.direction) > 35 && Math.hypot(kept[0] - centre[0], kept[1] - centre[1]) < 12, `${centre} to ${kept}`);
+    await page.keyboard.press("ArrowRight");
+    // A letter looks along its axis, and a second time from behind.
+    for (const [axis, first, second] of [["z", [0, 90], [0, -90]], ["x", [90, 0], [-90, 0]], ["y", [180, 0], [0, 0]]]) {
+      for (const view of [first, second]) {
+        await page.getByTestId("gizmo").getByText(axis, { exact: true }).click();
+        await settled(page);
+        const { direction, elevation } = (await seen(page)).camera;
+        assert.deepEqual([direction, elevation], view, axis);
+      }
+    }
     await finish(t);
   },
 
@@ -805,7 +906,7 @@ export const spaceSingle = {
     await tabTo(/^Draw the surface in space$/);
     await key("Enter");
     await settled(page);
-    await tabTo(/^Picture in space/);
+    assert.match(await focused(), /^Picture in space/);
     const frame = await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle);
     assert.equal(frame, "solid");
     for (const k of ["ArrowLeft", "ArrowUp", "Shift+ArrowRight", "+", "p"]) await key(k);
@@ -868,6 +969,88 @@ export const spaceSingle = {
     await finish(t);
   },
 
+  async "space: a surface that needs much memory is asked for, and nothing is lost"() {
+    const t = await open("computer");
+    const { page } = t;
+    await example(t, five);
+    await page.locator("ul[aria-label=Equations] > li").first().getByText("Measured").click();
+    await type(page, "Cells along the longest side, 8 to 500", 500);
+    // At once, before seconds of work, and with the coarser surface still in the picture.
+    const asked = statement(page).getByTestId("memory");
+    await asked.getByText(/^With 500 cells along the longest side, the surface needs about 1,\d\d\d MB of memory\. It is not computed before you agree\./).waitFor({ timeout: 3000 });
+    const words = await settled(page);
+    assert.match(words, /Surface 1: .* Measured\./);
+    await accessible(t, "question about the memory");
+    if (pictures) await page.screenshot({ path: join(pictures, "39-memory.png") });
+    await asked.getByRole("button", { name: "Compute anyway" }).click();
+    await page.locator(".status").getByText(/^Computing, \d+ %/).first().waitFor();
+    assert.equal(await asked.count(), 0);
+    await page.locator(".status").getByRole("button", { name: "Stop" }).click();
+    await statement(page).getByText("The finer surface was stopped.").waitFor();
+    await finish(t);
+  },
+
+  async "space: large parts that the mesh misses are announced beside the picture"() {
+    const t = await open("computer");
+    const { page } = t;
+    await page.keyboard.type("(x^2+y^2+z^2-9)^2*(x^2+y^2+z^2-1) = 0");
+    await page.keyboard.press("Enter");
+    await until("the picture in space", async () => /^Picture in space/.test((await plot(page).getAttribute("aria-label")) ?? ""));
+    assert.match(await settled(page), /Parts of any size can be missing: [\d,]+ cells without triangles are not excluded\./);
+    await statement(page).getByText(/Parts of any size can be missing: in [\d,]+ cells without triangles, for example at x = .*, interval arithmetic cannot exclude the equation\./).waitFor();
+    if (pictures) await page.screenshot({ path: join(pictures, "40-missed.png") });
+    await finish(t);
+  },
+
+  async "space: a jump to another view shows the way between, and a pressed button stays dark under the pointer"() {
+    const t = await open("computer", "light", { reducedMotion: "no-preference" });
+    const { page } = t;
+    await example(t, summits);
+    const directions = await page.evaluate(async () => {
+      const canvas = [...document.querySelectorAll("[role=application] canvas")].at(-1);
+      document.querySelector("[role=application]").dispatchEvent(new KeyboardEvent("keydown", { key: "x", bubbles: true }));
+      const list = [];
+      for (let i = 0; i < 60; i++) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        list.push(JSON.parse(canvas.dataset.seen).camera.direction);
+      }
+      return list;
+    });
+    const between = directions.filter((d) => d > -37 && d < 89.5);
+    assert.ok(between.length > 1 && directions.at(-1) === 90 && directions.every((d, i) => i === 0 || d >= directions[i - 1]), directions.join());
+    const button = page.getByRole("button", { name: "Section plane" });
+    await button.click();
+    await page.waitForTimeout(200);
+    const [ground, sign] = await button.evaluate((e) => [getComputedStyle(e).backgroundColor, getComputedStyle(e).color].map((c) => c.match(/\d+/g).slice(0, 3).reduce((sum, v) => sum + Number(v), 0)));
+    assert.ok(ground < 300 && sign > 600, `${ground} under ${sign}`);
+    await finish(t);
+  },
+
+  async "space: the list comes to rest with formulas of every length on narrow phones"() {
+    for (const width of [320, 360, 390]) {
+      const t = await open({ width, height: 700 }, "light", { hasTouch: true, isMobile: true });
+      const { page } = t;
+      await page.getByRole("textbox", { name: "Equation" }).fill("x = 1");
+      await page.keyboard.press("Escape");
+      for (let n = 1; n < 12; n++) {
+        await edit(t, 1, `y = x^2${" + x".repeat(n)}`);
+        await page.keyboard.press("Escape");
+        await page.waitForTimeout(120);
+        const heights = await page.evaluate(async () => {
+          const row = document.querySelector("li.eq");
+          const all = new Set();
+          for (let i = 0; i < 10; i++) {
+            await new Promise((resolve) => requestAnimationFrame(resolve));
+            all.add(row.getBoundingClientRect().height);
+          }
+          return [...all];
+        });
+        assert.equal(heights.length, 1, `${width} pixels, ${n} terms: heights ${heights}`);
+      }
+      await finish(t);
+    }
+  },
+
   async "space: moving a slider keeps the old surface for a moment, never as a result, and the box stays"() {
     const t = await open("computer");
     const { page } = t;
@@ -879,7 +1062,7 @@ export const spaceSingle = {
     await slider.focus();
     for (let i = 0; i < 12; i++) await page.keyboard.press("PageDown");
     const words = await settled(page);
-    assert.match(words, /Drawn within/);
+    assert.match(words, /At most 0\.\d+ from the formula at the test points/);
     assert.equal(words.split("Surface")[0], first.split("Surface")[0], "the box is as before");
     // The heights are above and below the box now, and the page says that it cuts them off.
     assert.match(await statement(page).innerText(), /The surface goes on outside the box\./);
@@ -942,9 +1125,9 @@ export const spaceSingle = {
     assert.match(words, /^Plot, x from .* Equation 1: x⁴/);
     assert.equal(await page.getByRole("textbox", { name: "Value of z" }).inputValue(), "1.50");
     assert.ok((await pixelsOf(page, "curve1")) > 300);
-    await page.getByRole("button", { name: "One entry in space" }).click();
+    await page.getByRole("button", { name: "Go to space, one entry" }).click();
     assert.match(await settled(page), /^Picture in space.*Section z = 1\.5/);
-    await page.getByRole("button", { name: "One entry in the plane" }).waitFor();
+    await page.getByRole("button", { name: "Go to the plane, one entry" }).waitFor();
     await finish(t);
   },
 };

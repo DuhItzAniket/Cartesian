@@ -28,11 +28,14 @@ export class History<T> {
     return this.#future.length > 0;
   }
 
-  /** `group` names a gesture; its changes are undone together. */
-  change(next: T, group: string | null = null): void {
+  /**
+   * `group` names a gesture; its changes are undone together. With `patient` a pause between them does not matter, only
+   * another change or the end of the group.
+   */
+  change(next: T, group: string | null = null, patient = false): void {
     if (next === this.#present) return;
     const time = this.#now();
-    const joins = group !== null && group === this.#group && time - this.#last < PAUSE;
+    const joins = group !== null && group === this.#group && (patient || time - this.#last < PAUSE);
     if (!joins) {
       this.#past.push(this.#present);
       if (this.#past.length > History.LONGEST) this.#past.shift();

@@ -11,7 +11,7 @@ export interface Example {
   /** Half the width of the view, or of the box in space. */
   readonly reach: number;
   /** The picture is one of space, of this shape or of the equations, with this section. */
-  readonly space?: { readonly shape?: Shape; readonly section?: Section };
+  readonly space?: { readonly shape?: Shape; readonly section?: Section; readonly view?: { readonly direction: number; readonly elevation: number } };
 }
 
 export const examples: readonly Example[] = [
@@ -40,7 +40,7 @@ export const examples: readonly Example[] = [
     note: "Its projection and its slices",
     equations: [],
     reach: 1,
-    space: { shape: { ...inPosition(newShape("cube"), "corner"), slices: [0.4], chosen: [[0, 3], [2, 3]] } },
+    space: { shape: { ...inPosition(newShape("cube"), "corner"), slices: [0.4], chosen: [[0, 3], [2, 3]] }, view: { direction: -28, elevation: 20 } }, // edges cover each other in the standard view
   },
 ];
 
@@ -49,7 +49,7 @@ export function projectOf({ title, equations, parameters, width, reach, space }:
     const texts = space.shape ? [""] : equations;
     const list = texts.map((text) => ({ ...newEquation(text, [], "space"), shape: space.shape ?? null }));
     const box = { xMin: -reach, xMax: reach, yMin: -reach, yMax: reach, zMin: -reach, zMax: reach };
-    return { ...newProject([], title), equations: list, place: "space", space: { ...firstSpace, box: space.shape ? firstSpace.box : box, section: space.section ?? null } };
+    return { ...newProject([], title), equations: list, place: "space", space: { ...firstSpace, box: space.shape ? firstSpace.box : box, section: space.section ?? null, camera: { ...firstSpace.camera, ...space.view } } };
   }
   let project = newProject(equations, title);
   for (const [name, value] of Object.entries(parameters ?? {})) project = changeParameter(project, name, { value });

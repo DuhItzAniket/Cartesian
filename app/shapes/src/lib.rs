@@ -27,6 +27,8 @@ pub enum Refusal {
     OutOfMemory,
     /// A hyperplane nearly contains a face of a polytope. Moving or turning it a little helps.
     Ambiguous,
+    /// A hyperplane touches a polytope in a face of more dimensions than are stored.
+    FaceNotStored,
     Internal(String),
 }
 

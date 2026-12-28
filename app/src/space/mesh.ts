@@ -1,7 +1,7 @@
 // Meshes without the graphics card: a simple drawing for devices without WebGL2 and for small pictures, and files.
 import { shaded } from "../appearance/colour.ts";
 import { mapColour, surfaceColour, type Colours } from "../appearance/palettes.ts";
-import type { DrawnPolytope, SurfaceResult, Triple } from "../engine/types.ts";
+import type { Box, DrawnPolytope, SurfaceResult, Triple } from "../engine/types.ts";
 import { dot, type Lens } from "./camera.ts";
 import type { Mark } from "./marks.ts";
 import { fromShares } from "./section.ts";
@@ -76,6 +76,20 @@ export function paintedSurfaces(surfaces: readonly PaintedSurface[], lens: Lens,
 
 // Files --------------------------------------------------------------------------------------------
 
+/**
+ * Whether single precision is too coarse for a mesh at its place, as far from the origin: a step of it is more than a
+ * thousandth of an edge of the grid.
+ */
+export function tooFarForStl({ settings: { box, cells } }: SurfaceResult): boolean {
+  const axes = [[box.xMin, box.xMax, cells[0]], [box.yMin, box.yMax, cells[1]], [box.zMin, box.zMax, cells[2]]] as const;
+  return axes.some(([low, high, n]) => Math.max(Math.abs(low), Math.abs(high)) * 2 ** -23 > (1e-3 * (high - low)) / n);
+}
+
+export const middleOf = (box: Box): Triple => [(box.xMin + box.xMax) / 2, (box.yMin + box.yMax) / 2, (box.zMin + box.zMax) / 2];
+
+/** The mesh with this point at the origin. */
+export const moved = (mesh: Mesh, [x, y, z]: Triple): Mesh => ({ ...mesh, corners: mesh.corners.map((p): Triple => [p[0] - x, p[1] - y, p[2] - z]) });
+
 /** Binary STL. The format has no units and no colours, and its numbers have single precision. */
 export function stl({ corners, triangles }: Mesh, title: string): Uint8Array<ArrayBuffer> {
   const count = triangles.length / 3;
@@ -106,7 +120,8 @@ export function obj({ corners, triangles, normals }: Mesh, note: string): Uint8A
     lines = [];
   };
   const short = (v: number) => String(Number(v.toPrecision(8)));
-  for (const p of corners) add(`v ${p.map(short).join(" ")}`);
+  // With all digits: far from the origin, eight would move the corners.
+  for (const p of corners) add(`v ${p.join(" ")}`);
   if (normals) for (let i = 0; i < normals.length; i += 3) add(`vn ${short(normals[i])} ${short(normals[i + 1])} ${short(normals[i + 2])}`);
   const corner = (i: number) => (normals ? `${i + 1}//${i + 1}` : String(i + 1));
   for (let i = 0; i < triangles.length; i += 3) add(`f ${corner(triangles[i])} ${corner(triangles[i + 1])} ${corner(triangles[i + 2])}`);

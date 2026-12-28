@@ -40,6 +40,40 @@ export function lineOf(node: FormulaNode): string {
   }
 }
 
+/**
+ * The parts between which a formula may go on in the next line: before every sign of the outermost sum and relation. The
+ * sign begins the new line, as in books. A product is divided only between two brackets, and nothing inside brackets.
+ */
+export function partsOf(node: FormulaNode): FormulaNode[][] {
+  const flat = (n: FormulaNode): FormulaNode[] => {
+    const children = n[0] === "row" ? (n.slice(1) as FormulaNode[]) : [];
+    return children.some((c) => c[0] === "sign" && c[1] !== ",") ? children.flatMap(flat) : [n];
+  };
+  const bracket = (n: FormulaNode): boolean => n[0] === "brackets" || (n[0] === "power" && n[1][0] === "brackets");
+  /** The factors of a product, with a new piece before a bracket that follows another one. */
+  const factors = (n: FormulaNode): FormulaNode[] => {
+    const children = n[0] === "row" ? (n.slice(1) as FormulaNode[]) : [];
+    const cuts = children.flatMap((c, i) => (c[0] === "times" && !c[1] && i > 0 && bracket(children[i - 1]) && children[i + 1] && bracket(children[i + 1]) ? [i] : []));
+    if (cuts.length === 0) return [n];
+    return [...cuts, children.length].map((end, k) => ["row", ...children.slice(k === 0 ? 0 : cuts[k - 1] + 1, end)] as const);
+  };
+  const parts: FormulaNode[][] = [[]];
+  let after = false;
+  for (const n of flat(node)) {
+    // A minus at the start or behind a relation belongs to the term that follows.
+    // "z =" stays with what follows; a line with a single letter would be lost.
+    const alone = parts.length === 1 && parts[0].length === 1 && parts[0][0][0] === "name";
+    if (n[0] === "sign" && after && !alone) parts.push([n]);
+    else {
+      const [first, ...more] = factors(n);
+      parts.at(-1)!.push(first);
+      parts.push(...more.map((m) => [m]));
+    }
+    after = n[0] !== "sign";
+  }
+  return parts;
+}
+
 /** Words such as `sin` or names with an index need a space after the factor before them. */
 function spaced(parts: readonly FormulaNode[], i: number): string {
   const text = lineOf(parts[i]);

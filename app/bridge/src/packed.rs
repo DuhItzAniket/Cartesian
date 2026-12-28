@@ -36,18 +36,22 @@
 //! edges, parts, Euler characteristic (signed), border edges, those of them inside the box, edges with more
 //! than two triangles, edges with opposed triangles, triangles without area, sampled points, those without
 //! a value, parts of the grid left out for that reason, triangles left out at jumps, test points, test
-//! points without a zero nearby; as `f64` largest distance, area, volume, lowest and highest corner of the
+//! points without a zero nearby, test points beyond the edge of the domain, and the cells away from the
+//! triangles from which interval arithmetic cannot exclude the equation, or 2^63 - 1 if nobody looked; as `f64` largest distance, area, volume, lowest and highest corner of the
 //! mesh; the fingerprint as `u64`; then position and normal of every vertex as three `f32` each, positions
 //! as shares of the box; three vertices per triangle as `u32`; and the notes in UTF-8, one per line.
 //!
 //! A section continues with the number of segments, triangles in the plane, 1 if the mesh is closed, and 0;
 //! length and area as `f64`; and start and end of every segment as six `f32`, shares of the box.
 //!
-//! A polytope continues with 0, whether there is a slice, and twice (body and slice, 0 for a missing one)
+//! A polytope continues with the length of a text in bytes, whether there is a slice, and twice (body and slice, 0 for a missing one)
 //! dimension plus 1, number of face counts, vertices, edges, 2-faces and their corners; then as `f64` the
 //! error of the vertices, surface and volume of the slice, NaN if it is no solid; and twice the
 //! counts as `f64`, three `f32` per vertex, for the body the last coordinate of every vertex as `f32`, two
-//! `u32` per edge, the number of corners of every 2-face and their vertices as `u32`.
+//! `u32` per edge, the number of corners of every 2-face and their vertices as `u32`. The text follows; it
+//! says why there is no slice although one was asked for.
+//!
+//! An error in JSON has `megabytes`, the memory that is needed, if the limit was too low.
 
 use cartesian_shapes::{Form, Grid};
 
@@ -62,7 +66,7 @@ use crate::{
 };
 
 /// First word of every packed answer. It changes with the layout.
-pub const LAYOUT: u32 = 0x4350_0004;
+pub const LAYOUT: u32 = 0x4350_0005;
 
 const HEAD: usize = 64;
 /// The same with a plane of space behind the view.
@@ -421,7 +425,7 @@ fn encode_surface(s: &Surface) -> Result<Vec<u8>, Error> {
     let f = &s.facts;
     let notes = s.notes().join("\n");
     let (vertices, triangles) = (f.vertices as usize, f.triangles as usize);
-    let mut out = buffer(224 + 24 * vertices + 12 * triangles + notes.len())?;
+    let mut out = buffer(240 + 24 * vertices + 12 * triangles + notes.len())?;
     let flags = (f.closed == 1) as u32
         | (s.uses_library_functions as u32) << 1
         | ((s.form == Form::Height) as u32) << 2
@@ -444,6 +448,8 @@ fn encode_surface(s: &Surface) -> Result<Vec<u8>, Error> {
         f.jump_triangles,
         f.test_points,
         f.unresolved_points,
+        f.points_beyond_edge,
+        s.missed.map_or(i64::MAX as u64, |m| m.cells),
     ] {
         out.extend(v.to_le_bytes());
     }
@@ -478,8 +484,12 @@ fn encode_polytope(p: &Polytope) -> Result<Vec<u8>, Error> {
         let words = d.points.len() + last.len() + d.edges.len() + d.lengths.len() + d.corners.len();
         8 * d.counts.len() + 4 * words
     };
-    let mut out = buffer(88 + bodies.iter().map(length).sum::<usize>())?;
-    put_words(&mut out, &[LAYOUT, 0, 0, p.slice.is_some() as u32]);
+    let refused = p.slice_refused.as_ref().map_or(String::new(), |e| {
+        [&e.message, " ", &e.advice].concat().trim_end().into()
+    });
+    let mut out = buffer(88 + bodies.iter().map(length).sum::<usize>() + refused.len())?;
+    let head = [LAYOUT, 0, refused.len() as u32, p.slice.is_some() as u32];
+    put_words(&mut out, &head);
     for (d, _) in &bodies {
         put_words(
             &mut out,
@@ -503,6 +513,7 @@ fn encode_polytope(p: &Polytope) -> Result<Vec<u8>, Error> {
             put_words(&mut out, list);
         }
     }
+    out.extend(refused.as_bytes());
     Ok(out)
 }
 
@@ -594,6 +605,10 @@ fn error_json(e: &Error) -> String {
         ("opening", place(e.opening)),
         ("message", json::string(&e.message)),
         ("advice", json::string(&e.advice)),
+        (
+            "megabytes",
+            json::optional(e.megabytes.map(|m| m.to_string())),
+        ),
         (
             "proposals",
             json::list(e.proposals.iter().map(|p| {

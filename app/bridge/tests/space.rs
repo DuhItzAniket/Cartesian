@@ -110,7 +110,7 @@ fn surfaces_are_never_called_enclosed_or_proved() {
             .unwrap();
             let notes = s.notes().join(" ");
             assert!(
-                notes.contains("can be missing") || notes.contains("can have been missed"),
+                notes.contains("can be missing") || notes.contains("holds no part of the surface"),
                 "{notes}"
             );
             let lower = notes.to_lowercase();
@@ -131,6 +131,216 @@ fn surfaces_are_never_called_enclosed_or_proved() {
     assert_eq!(edge.facts.undefined_samples, 0);
     assert!(!edge.is_measured(), "{:?}", edge.notes());
     assert!(edge.notes().iter().any(|n| n.contains("has no value")));
+}
+
+/// Surfaces far larger than a cell of which the mesh shows nothing or only a part. The notes must not speak
+/// of small parts only, and the search with intervals must find them.
+#[test]
+fn large_missed_parts_are_announced() {
+    let ask = |equation| {
+        let mut r = request(equation);
+        r.grid = Grid {
+            low: [-5.0; 3],
+            high: [5.0; 3],
+            cells: [72; 3],
+        };
+        r.measure = true;
+        surface(&r).unwrap()
+    };
+    // Equation, whether triangles are found, and the least number of cells without triangles: the sphere of
+    // radius 3 meets more than 4 pi 9 / cell^2 of them, the plane 72^2.
+    for (equation, found, least) in [
+        ("(x^2+y^2+z^2-9)^2 (x^2+y^2+z^2-1) = 0", true, 5800),
+        ("(x^2+y^2+z^2-9)^2 = 0", false, 5800),
+        ("(z-0.3)^2 = 0.0001", false, 5184),
+        ("|x + y + z| = 0", false, 3000),
+    ] {
+        let s = ask(equation);
+        assert_eq!(s.facts.triangles > 0, found, "{equation}");
+        let missed = s.missed.unwrap();
+        assert!(missed.cells >= least, "{equation}: {missed:?}");
+        let notes = s.notes().join(" ");
+        assert!(
+            notes.contains("Parts of any size can be missing"),
+            "{notes}"
+        );
+        assert!(!notes.contains("smaller than a cell"), "{notes}");
+    }
+    // The example lies on the part that is missing.
+    let [x, y, z] = ask("(x^2+y^2+z^2-9)^2 (x^2+y^2+z^2-1) = 0")
+        .missed
+        .unwrap()
+        .example
+        .unwrap();
+    assert!(((x * x + y * y + z * z).sqrt() - 3.0).abs() < 0.13);
+    // Ordinary surfaces: nothing can hide away from the triangles.
+    for equation in [
+        "x^2 + y^2 + z^2 = 9",
+        "x^4 + y^4 + z^4 - 5(x^2 + y^2 + z^2) + 11.8 = 0",
+        "sin(x) cos(y) + sin(y) cos(z) + sin(z) cos(x) = 0.1",
+        "z - (x^2 + 3y^2) e^(1 - x^2 - y^2) = 0",
+        "x y z = 1",
+    ] {
+        let s = ask(equation);
+        assert_eq!(s.missed.unwrap().cells, 0, "{equation}: {:?}", s.missed);
+        let notes = s.notes().join(" ");
+        assert!(notes.contains("only in the cells that remain"), "{notes}");
+    }
+    // An empty box is recognised, and a quick picture says that it does not know.
+    assert!(
+        ask("x^2 + y^2 + z^2 = -1").notes()[1].contains("the box holds no part of the surface")
+    );
+    let quick = surface(&request("(x^2+y^2+z^2-1)^2 = 0")).unwrap();
+    assert!(quick.missed.is_none() && quick.notes()[1].contains("parts of any size"));
+}
+
+/// The search says nothing about cells beside triangles, but every other zero must lie in a counted cell.
+/// Two spheres that touch the grid in every possible way, one of them without a change of sign.
+#[test]
+fn no_missed_part_is_overlooked() {
+    for (radius, shift) in [(0.31, 0.0), (0.7, 0.013), (0.93, -0.21)] {
+        let equation = format!("((x - {shift})^2 + y^2 + z^2 - {radius}^2)^2 (x + 1.1) = 0");
+        let s = surface(&SurfaceRequest {
+            measure: true,
+            ..request(&equation)
+        })
+        .unwrap();
+        // Cells of the grid that the sphere meets, by points on it, but not those beside the plane x = -1.1.
+        let mut met = std::collections::HashSet::new();
+        for i in 0..400 {
+            for k in 0..200 {
+                let (a, b) = (i as f64 * 0.0157, k as f64 * 0.0157);
+                let p = [
+                    shift + radius * a.cos() * b.sin(),
+                    radius * a.sin() * b.sin(),
+                    radius * b.cos(),
+                ];
+                let cell = p.map(|v| ((v + 1.3) / 2.6 * 20.0) as i32);
+                if cell[0] > 2 {
+                    met.insert(cell);
+                }
+            }
+        }
+        assert!(s.missed.unwrap().cells >= met.len() as u64, "{equation}");
+    }
+}
+
+/// The edge of a height with a limited domain is a line and no fringe.
+#[test]
+fn a_hemisphere_ends_in_a_circle() {
+    let mut r = request("z = sqrt(9 - x^2 - y^2)");
+    r.grid = Grid {
+        low: [-5.0, -5.0, 0.0],
+        high: [5.0, 5.0, 3.0],
+        cells: [120, 120, 2],
+    };
+    r.measure = true;
+    let s = surface(&r).unwrap();
+    assert!(s.is_measured());
+    assert!((s.facts.low[0] + 3.0).abs() < 1e-4 && s.facts.low[2] < 1e-3);
+    assert!((s.facts.area / (18.0 * std::f64::consts::PI) - 1.0).abs() < 2e-3);
+    let notes = s.notes().join(" ");
+    assert!(!notes.contains("goes on outside"), "{notes}");
+    assert!(
+        notes.contains("the last places with a value")
+            || notes.contains("The last places with a value")
+    );
+}
+
+fn cube(degrees: &[f64], slices: &[f64]) -> PolytopeRequest {
+    let turn = |(i, a): (usize, &f64)| (i as u32, 3, a.to_radians());
+    PolytopeRequest {
+        kind: 1,
+        dimension: 4,
+        circumradius: 2.0,
+        rotations: degrees.iter().enumerate().map(turn).collect(),
+        eye: 5.0,
+        slices: slices.to_vec(),
+        polygons: false,
+        memory_limit: DEFAULT_MEMORY,
+    }
+}
+
+/// The page gives angles with six decimals. At every mark of its slider the slice is the exact one.
+#[test]
+fn slices_at_the_marks_have_the_right_corners() {
+    let (r2, r3) = (2f64.sqrt(), 3f64.sqrt());
+    let edge = 35.26439;
+    type Case<'a> = (&'a [f64], f64, [usize; 3]);
+    let cases: &[Case] = &[
+        (&[], -1.0, [8, 12, 6]),
+        (&[], 1.0, [8, 12, 6]),
+        (&[45.0], 0.0, [8, 12, 6]),
+        (&[45.0], r2, [4, 4, 1]),
+        (&[45.0, edge], -r3, [2, 1, 0]),
+        (&[45.0, edge], 1.0 / r3, [6, 9, 5]),
+        (&[45.0, edge, 30.0], 0.0, [6, 12, 8]),
+        (&[45.0, edge, 30.0], 1.0, [4, 6, 4]),
+        (&[45.0, edge, 30.0], -1.0, [4, 6, 4]),
+        (&[45.0, edge, 30.0], 2.0, [1, 0, 0]),
+        // Between the marks nothing changes.
+        (&[45.0, edge, 30.0], 0.001, [12, 18, 8]),
+        (&[45.0, edge, 30.0], 0.4, [12, 18, 8]),
+    ];
+    for (degrees, s, expected) in cases {
+        let p = polytope(&cube(degrees, &[*s])).unwrap();
+        let slice = p.slice.unwrap();
+        let found = [
+            slice.points.len() / 3,
+            slice.edges.len() / 2,
+            slice.lengths.len(),
+        ];
+        assert_eq!(&found, expected, "{degrees:?} at {s}");
+    }
+}
+
+/// A plane that contains a cell gives this cell, for every shape and in more dimensions.
+#[test]
+fn a_slice_can_be_a_cell() {
+    let p = polytope(&cube(&[], &[1.0])).unwrap();
+    assert_eq!(
+        (p.slice.unwrap().dimension, p.slice_refused),
+        (Some(3), None)
+    );
+    assert!((p.size.unwrap().1 - 8.0).abs() < 1e-12);
+    let p = polytope(&cube(&[90.0], &[-1.0])).unwrap();
+    assert_eq!(p.slice.unwrap().counts, [8.0, 12.0, 6.0]);
+    // Five dimensions: the first plane touches the cube in a cube of four, the second cuts that one.
+    let five = PolytopeRequest {
+        dimension: 5,
+        circumradius: 5f64.sqrt(),
+        slices: vec![1.0, 0.3],
+        ..cube(&[], &[])
+    };
+    let p = polytope(&five).unwrap();
+    assert_eq!(
+        (p.slice.unwrap().counts, p.slice_refused),
+        (vec![8.0, 12.0, 6.0], None)
+    );
+}
+
+/// A refused slice does not take the projection away, and the reason is in the answer.
+#[test]
+fn a_refused_slice_leaves_the_body() {
+    let p = polytope(&cube(&[], &[f64::NAN])).unwrap();
+    assert_eq!((p.body.edges.len(), &p.slice), (64, &None));
+    assert!(p.slice_refused.unwrap().message.contains("finite position"));
+}
+
+/// Too much memory is refused with the number that is needed, and allowed with it.
+#[test]
+fn more_memory_can_be_allowed() {
+    let mut r = request("x^2 + y^2 + z^2 = 1");
+    r.grid.cells = [150; 3];
+    r.memory_limit = 20 << 20;
+    let first = surface(&r).err().unwrap();
+    assert_eq!(first.kind, ErrorKind::Memory);
+    r.memory_limit = u64::from(first.megabytes.unwrap()) << 20;
+    let second = surface(&r).err().unwrap();
+    // The grid alone first, then the mesh as well.
+    assert!(second.megabytes > first.megabytes);
+    r.memory_limit = u64::from(second.megabytes.unwrap()) << 20;
+    assert!(surface(&r).unwrap().facts.triangles > 100_000);
 }
 
 /// Requests of any content are answered, and never with a crash.

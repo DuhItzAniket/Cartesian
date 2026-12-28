@@ -18,7 +18,8 @@ pub const OK: i32 = 0;
 pub const INVALID_ARGUMENT: i32 = 1;
 pub const TOO_LARGE: i32 = 2;
 pub const OUT_OF_MEMORY: i32 = 3;
-pub const AMBIGUOUS: i32 = 3; // of a polytope
+pub const AMBIGUOUS: i32 = 3; // of a polytope, like the next one
+pub const FACE_NOT_STORED: i32 = 4;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -60,6 +61,7 @@ pub struct SurfaceFacts {
     pub jump_triangles: u64,
     pub test_points: u64,
     pub unresolved_points: u64,
+    pub points_beyond_edge: u64,
     pub largest_deviation: f64,
     pub area: f64,
     pub volume: f64,
@@ -81,7 +83,7 @@ pub struct CutFacts {
 
 const _: () = assert!(size_of::<SurfaceRequest>() == 80);
 const _: () = assert!(size_of::<SurfaceError>() == 256);
-const _: () = assert!(size_of::<SurfaceFacts>() == 216);
+const _: () = assert!(size_of::<SurfaceFacts>() == 224);
 const _: () = assert!(size_of::<CutFacts>() == 32);
 
 unsafe extern "C" {
@@ -173,10 +175,11 @@ unsafe extern "C" {
         axis_to: usize,
         angle: f64,
     ) -> i32;
-    pub fn cartesian_polytope_slice(
+    pub fn cartesian_polytope_slice_within(
         polytope: *const Polytope,
         normal: *const f64,
         offset: f64,
+        tolerance: f64,
         out: *mut *mut Polytope,
     ) -> i32;
     pub fn cartesian_polytope_project(

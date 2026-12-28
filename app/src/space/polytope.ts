@@ -15,6 +15,16 @@ export function requestOf(shape: Shape): PolytopeRequest {
   return { kind: shape.kind, dimension: shape.dimension, circumradius: shape.size, turns, eye: shape.eye, slices: shape.slices };
 }
 
+/**
+ * How far the projection reaches from the centre at most. A corner whose hidden coordinates add up to h is enlarged by
+ * eye / (eye - h); in k hidden directions h is at most the square root of k times its distance from the centre.
+ */
+export function reachOf(size: number, eye: number, dimension: number): number {
+  const share = eye > 0 ? ((dimension - 3) * size * size) / (eye * eye) : 0;
+  // A nearer eye can still see the body in some positions; the picture is then not larger than this.
+  return size / Math.sqrt(1 - Math.min(share, 0.75));
+}
+
 const point = (p: ArrayLike<number>, i: number): Triple => [p[3 * i], p[3 * i + 1], p[3 * i + 2]];
 
 export interface ShapeStyle {

@@ -15,6 +15,7 @@ use ordinate::{CellClass, Enclosure, QuadCell, visit_plot_2d};
 mod formula;
 mod json;
 mod limits;
+mod missed;
 mod packed;
 mod proposals;
 pub mod reference;
@@ -178,6 +179,8 @@ pub struct Error {
     /// What to write instead, or empty.
     pub advice: String,
     pub proposals: Vec<Proposal>,
+    /// For [`ErrorKind::Memory`]: what is needed, in MiB, if it is known and could be allowed.
+    pub megabytes: Option<u32>,
 }
 
 impl Error {

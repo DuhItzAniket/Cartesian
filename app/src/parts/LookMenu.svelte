@@ -13,9 +13,9 @@
       label,
       note: keyed ? note : undefined,
       checked: look === to,
-      action: () => (to === "standard" ? session.resetSpace() : session.gaze(lookAlong(camera, to as Look), null)),
+      action: () => (to === "standard" ? session.resetSpace() : session.gaze(lookAlong(camera, to as Look))),
     })),
-    { label: "Perspective", note: keyed ? "P" : undefined, apart: true, checked: camera.perspective, action: () => session.gaze({ ...camera, perspective: !camera.perspective }, null) },
+    { label: "Perspective", note: keyed ? "P" : undefined, apart: true, checked: camera.perspective, action: () => session.gaze({ ...camera, perspective: !camera.perspective }) },
   ]);
 </script>
 

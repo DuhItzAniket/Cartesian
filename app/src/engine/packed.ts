@@ -13,7 +13,7 @@ import {
   type TileBounds,
 } from "./types.ts";
 
-const LAYOUT = 0x4350_0004;
+const LAYOUT = 0x4350_0005;
 const REQUEST_HEAD = 64;
 const PLOT_HEAD = 96;
 const SIGN_TEST_HEAD = 24;
@@ -123,10 +123,12 @@ function shorts(bytes: Bytes, start: number, count: number): Uint16Array {
 
 interface PackedProblem extends Omit<Problem, "kind"> {
   readonly kind: number;
+  readonly megabytes?: number | null;
 }
 
 function problem(packed: PackedProblem): Problem {
-  return { ...packed, kind: (errorKinds[packed.kind] ?? "internal") as ErrorKind };
+  const { megabytes: _, ...rest } = packed;
+  return { ...rest, kind: (errorKinds[packed.kind] ?? "internal") as ErrorKind };
 }
 
 function unpackReading(bytes: Bytes): Reading {
@@ -142,8 +144,9 @@ export function opened(bytes: Bytes): DataView {
     throw new PlotError("internal", "The engine and the page do not belong together.");
   }
   if (data.getUint32(4, true) !== 0) {
-    const { kind, message, position } = problem(JSON.parse(new TextDecoder().decode(bytes.subarray(8))));
-    throw new PlotError(kind, message, position);
+    const packed: PackedProblem = JSON.parse(new TextDecoder().decode(bytes.subarray(8)));
+    const { kind, message, position } = problem(packed);
+    throw new PlotError(kind, message, position, packed.megabytes ?? null);
   }
   return data;
 }

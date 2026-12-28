@@ -2,6 +2,7 @@
   import type { Triple } from "../engine/types.ts";
   import { decimalsOf, onStep, stepOf } from "../project/project.ts";
   import type { Session } from "../session.svelte.ts";
+  import { sectionColour } from "../space/scene.ts";
   import { alongAxis, axisOf, offsets } from "../space/section.ts";
   import IconButton from "./IconButton.svelte";
   import NumberField from "./NumberField.svelte";
@@ -45,7 +46,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <li class={["cut", { sel: session.atSection }]} aria-current={session.atSection} aria-label="Section" onpointerdown={choose} oninput={choose} onkeydown={(e) => e.key !== "Tab" && choose()}>
   <div class="row top">
-    <i class="nb" data-curve={section.colour}>{number}</i>
+    <i class="nb" data-curve={sectionColour(session.project)}>{number}</i>
     <h3 class="grow">Section</h3>
     <IconButton icon="close" label="Remove the section" onclick={() => session.toggleSection()} />
   </div>

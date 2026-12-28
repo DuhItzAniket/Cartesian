@@ -3,8 +3,8 @@ import type { Equation } from "../project/project.ts";
 import type { Section, Space } from "../project/space.ts";
 import type { Session, State } from "../session.svelte.ts";
 import { axisOf, frameOf, planeOf } from "./section.ts";
-import { boxOnHeights, cellsFor, PROBE, probeRequest, rangeOfHeights } from "./heights.ts";
-import { LatestSurface, type SurfaceOutcome } from "./latest.ts";
+import { ALLOWED, boxOnHeights, cellsFor, megabytesFor, PROBE, probeRequest, rangeOfHeights } from "./heights.ts";
+import { coarser, LatestSurface, type SurfaceOutcome } from "./latest.ts";
 import { requestOf } from "./polytope.ts";
 import type { CutLine } from "./surface-gl.ts";
 
@@ -15,12 +15,16 @@ interface Answer {
   readonly error: PlotError | null;
   /** Small grid of the first quick picture, for turning on slow devices. */
   readonly rough: SurfaceResult | null;
+  /** The wanted grid needs so many megabytes, more than was allowed. The result, if there is one, has a coarser grid. */
+  readonly needs: number | null;
 }
 
 /** Longer waits are shown with their progress. */
 const NOTICEABLE = 150;
 /** Rest after a movement of the section before the plotter encloses its curve. */
 const REST = 140;
+/** Points of the surface that is shown while the user decides about the memory for a finer one. */
+const POINTS = 2_000_000;
 /** Halvings for the curve of a section: cells about as wide as a pixel of the picture. */
 const DEPTH = 10;
 
@@ -70,6 +74,10 @@ export class SpaceWork {
 
   readonly #surfaces = new Map<number, LatestSurface>();
   readonly #wanted = new Map<number, SurfaceRequest>();
+  /** Coarser requests that were sent in place of one that needs too much memory. */
+  readonly #instead = new Map<number, { asked: string; wanted: SurfaceRequest; needs: number }>();
+  /** Megabytes to which the user has agreed, for one surface. */
+  readonly #agreed = new Map<number, number>();
   readonly #timers = new Map<number, ReturnType<typeof setTimeout>>();
   readonly #cutters = new Map<number, Newest<{ request: SurfaceRequest; section: Section }, CutResult>>();
   readonly #turners = new Map<number, Newest<Equation, PolytopeResult>>();
@@ -119,7 +127,11 @@ export class SpaceWork {
   #requestOf(e: Equation, space: Space): SurfaceRequest | null {
     const reading = this.#session.reading(e.text, "space");
     if (!reading?.ok || e.shape) return null;
-    return { equation: e.text, parameters: this.#session.valuesOf(reading.parameters), box: space.box, cells: cellsFor(reading.form, space.box, e.look.cells), measure: true };
+    const agreed = this.#agreed.get(e.id);
+    return {
+      equation: e.text, parameters: this.#session.valuesOf(reading.parameters), box: space.box, cells: cellsFor(reading.form, space.box, e.look.cells), measure: true,
+      ...(agreed && { megabytes: agreed }),
+    };
   }
 
   /**
@@ -174,18 +186,43 @@ export class SpaceWork {
     }
     this.#wanted.set(id, request);
     this.#waitFor(id);
-    surface.request(request, reading.form === "height" ? "height" : "surface");
+    const form = reading.form === "height" ? "height" : "surface";
+    const needs = Math.ceil(megabytesFor(form, request.cells));
+    this.#instead.delete(id);
+    if (needs > (request.megabytes ?? ALLOWED)) {
+      // The need is known before the work: a coarser surface is shown, and the page asks.
+      const less = coarser(request, form, POINTS) ?? request;
+      this.#instead.set(id, { asked: keyOf(less), wanted: request, needs });
+      surface.request(less, form);
+    } else surface.request(request, form);
+  }
+
+  /** The user agrees to the memory that a surface needs, and to half as much again, because the need was estimated. */
+  agree(id: number): void {
+    const needs = this.#answers.get(id)?.needs;
+    if (!needs) return;
+    this.#agreed.set(id, Math.ceil(1.5 * needs));
+    this.resume(id);
   }
 
   #receive(id: number, outcome: SurfaceOutcome): void {
-    const { request, final } = outcome;
-    const result = "result" in outcome ? outcome.result : null;
-    const error = "error" in outcome ? asError(outcome.error) : null;
+    const { final } = outcome;
+    const instead = this.#instead.get(id);
+    const given = instead?.asked === keyOf(outcome.request);
+    const request = given ? instead!.wanted : outcome.request;
     const before = this.#answers.get(id);
+    let result = "result" in outcome ? outcome.result : null;
+    let error = "error" in outcome ? asError(outcome.error) : null;
+    let needs = given ? instead!.needs : null;
+    if (error?.megabytes) {
+      needs = error.megabytes;
+      // The coarser surface that is there stays true.
+      if (before?.result && placeOf(before.request) === placeOf(request)) [result, error] = [before.result, null];
+    }
     const quick = !final && result !== null && result.settings.cells.join() !== request.cells.join();
     const rough = quick ? result : before && placeOf(before.request) === placeOf(request) ? before.rough : null;
     if (result) this.#session.engineVersion = result.engineVersion;
-    this.#answers = new Map([...this.#answers, [id, { request, final, result, error, rough }]]);
+    this.#answers = new Map([...this.#answers, [id, { request, final, result, error, rough, needs }]]);
     if (final) this.#onTime(id);
     this.#session.follow();
   }
@@ -289,7 +326,7 @@ export class SpaceWork {
     this.#surfaces.get(id)?.cancel();
     this.#plotting.get(id)?.abort();
     this.#onTime(id);
-    for (const map of [this.#surfaces, this.#wanted, this.#cutters, this.#turners, this.#plotted, this.#plotting]) map.delete(id);
+    for (const map of [this.#surfaces, this.#wanted, this.#instead, this.#agreed, this.#cutters, this.#turners, this.#plotted, this.#plotting]) map.delete(id);
     const without = <T>(all: ReadonlyMap<number, T>) => (all.has(id) ? new Map([...all].filter(([k]) => k !== id)) : all);
     this.#answers = without(this.#answers);
     this.#cuts = without(this.#cuts);
@@ -316,9 +353,9 @@ export class SpaceWork {
     const moved = former || placeOf(answer.request) !== placeOf(wanted);
     if (this.#stopped.has(e.id) && moved) return { kind: "stopped", formula };
     if (former) return { kind: "plotting", formula };
-    if (answer.error) return { kind: "refused", formula, message: answer.error.message };
+    if (answer.error) return { kind: "refused", formula, message: answer.error.message, megabytes: answer.needs };
     const coarse = answer.result!.settings.cells.join() !== answer.request.cells.join();
-    return { kind: "surface", formula, result: answer.result!, moved, coarse, final: answer.final && keyOf(answer.request) === keyOf(wanted) };
+    return { kind: "surface", formula, result: answer.result!, moved, coarse, final: answer.final && keyOf(answer.request) === keyOf(wanted), needs: answer.needs };
   }
 
   /** The last mesh of an equation, whether or not it still belongs to it, and the coarse one of the same surface. */

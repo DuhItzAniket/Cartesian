@@ -1,19 +1,22 @@
 <script lang="ts">
   import { colourName } from "../appearance/colour.ts";
   import { settings } from "../appearance/settings.svelte.ts";
-  import type { SurfaceResult } from "../engine/types.ts";
+  import type { SurfaceResult, Triple } from "../engine/types.ts";
   import { PLOT_FONT } from "../plot/draw.ts";
   import { onStep, stepOf } from "../project/project.ts";
-  import { angleOf, turned, type Shape } from "../project/space.ts";
+  import { angleOf, turned, type Shape, type SpaceCamera } from "../project/space.ts";
   import type { Session } from "../session.svelte.ts";
-  import { closer, Lens, lookAlong, onto, orbit, shifted, tilted, type Look } from "../space/camera.ts";
+  import { between, closer, holding, Lens, lookAlong, onto, orbit, sameCamera, shifted, tilted, type Look } from "../space/camera.ts";
   import { formerSurfaces, surfacesOf } from "../space/from-session.ts";
+  import { scaleNote } from "../space/heights.ts";
   import { coarser } from "../space/latest.ts";
   import { paint, type Mark } from "../space/marks.ts";
+  import { Pace } from "../space/pace.ts";
+  import { pointAt } from "../space/pick.ts";
   import { sectionName, shapePicture, simplePicture, surfacePicture, type SurfacePicture } from "../space/scene.ts";
   import { offsets } from "../space/section.ts";
   import { NoGraphics, SurfacePainter } from "../space/surface-gl.ts";
-  import { inShort, number } from "../space/words.ts";
+  import { inShort, number, seenFrom } from "../space/words.ts";
   import IconButton from "./IconButton.svelte";
   import LookMenu from "./LookMenu.svelte";
   import Segments from "./Segments.svelte";
@@ -137,25 +140,64 @@
 
   let picture: SurfacePicture | null = null;
   let lens = $state.raw<Lens | null>(null);
-  /** Pictures after which the next one of the screen came late, one after the other. */
-  let lagging = 0;
-  let weak = false;
+  const pace = new Pace();
+  /** Measures how fast the screen is while nothing is drawn. */
+  $effect(() => {
+    let last = 0;
+    let request = requestAnimationFrame(function next(now) {
+      if (last && !gazing) pace.rested(now - last);
+      last = gazing ? 0 : now;
+      if (pace.unknown) request = requestAnimationFrame(next);
+    });
+    return () => cancelAnimationFrame(request);
+  });
+
+  /**
+   * A new view that is not the end of a movement of the hand, for example along an axis, is reached in a fifth of a second,
+   * so that one sees how the two belong together.
+   */
+  const GLIDE = 200;
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  let glide: { from: SpaceCamera; to: SpaceCamera; start: number; document: number } | null = null;
+  let gliding = $state(false);
+  /** The camera of the last picture. */
+  let shown = $state.raw<SpaceCamera | null>(null);
+  let shownOf = 0;
+
+  function cameraAt(now: number): SpaceCamera {
+    const to = session.project.space.camera;
+    const { document: project } = session.project;
+    if (gazing || still.matches || shown === null || shownOf !== project) glide = null;
+    else if (!sameCamera(glide?.to ?? shown, to)) glide = { from: shown, to, start: now, document: project };
+    const share = glide ? Math.min(1, (now - glide.start) / GLIDE) : 1;
+    const seen = glide && share < 1 ? between(glide.from, to, share * share * (3 - 2 * share)) : to;
+    if (share === 1) glide = null;
+    gliding = glide !== null;
+    if (gliding) ask();
+    [shown, shownOf] = [seen, project];
+    return seen;
+  }
+
+  /** The point of a surface in the middle of an enlarged picture; found again when the picture is at rest. */
+  let middle: { of: unknown; point: Triple | null } = { of: null, point: null };
+  const ENLARGED = 1.2;
   /** The coarse meshes are seen at this moment. */
   let rough = $state(false);
 
   /** On phones buttons lie over the right side of the picture, or over its top if it is low; elsewhere the cross of the axes. */
-  const low = $derived(size !== null && matchMedia("(max-height: 40rem)").matches);
+  const low = $derived(size !== null && size.height < 4 * Math.max(44, 28 * settings.choices.textSize) + 20);
   const margin = $derived<[number, number, number, number]>(!phone ? [8, 0, 0, 0] : low ? [44, 0, 0, 0] : [0, 56, 0, 0]);
 
   function draw(now: number): void {
     frameRequest = 0;
     if (!size) return;
-    if (!gazing) lagging = 0;
+    const seen = cameraAt(now);
+    const moving = gazing || gliding;
+    const project = seen === session.project.space.camera ? session.project : { ...session.project, space: { ...session.project.space, camera: seen } };
     // Counted from this picture to the next one of the screen, not to the next movement, which may come later.
-    else requestAnimationFrame((next) => (lagging = next - now > 25 ? lagging + 1 : 0));
+    if (gazing) requestAnimationFrame((next) => pace.moved(next - now, now));
     // On a device that cannot keep up, the moving picture has one pixel per unit and coarse meshes.
-    if (lagging > 3) weak = true;
-    const light = weak && gazing;
+    const light = pace.weak && moving;
     const ratio = light ? 1 : Math.min(devicePixelRatio, 2);
     const style = { size, colours: settings.colours, fontSize, measure, margin, flatBar: layout === "phone", showBar: size.height > 230 };
     if (shape) {
@@ -166,7 +208,7 @@
       const context = begin(front, ratio);
       panes.forEach((which, i) => {
         if (!shaped) return;
-        const pane = shapePicture(which, session.project, shape!.colour, shaped, { ...style, size: { width: wide, height: size!.height }, margin: [both ? 2.8 * fontSize : low ? 46 : 48 + 1.4 * fontSize, phone && !low ? 52 : 0, 0, 0] });
+        const pane = shapePicture(which, project, shape!.colour, shaped, { ...style, size: { width: wide, height: size!.height }, margin: [both ? 2.8 * fontSize : low ? 46 : 48 + 1.4 * fontSize, phone && !low ? 52 : 0, 0, 0] });
         if (i === 0) lens = pane.lens;
         context.save();
         context.beginPath();
@@ -182,11 +224,17 @@
     }
     const drawn = light ? surfacesOf(session, true) : { surfaces, cuts };
     rough = light && drawn.surfaces.some((s, i) => s.result !== surfaces[i]?.result);
-    picture = surfacePicture(session.project, drawn.surfaces, drawn.cuts, style);
+    const pictured = () => surfacePicture(project, drawn.surfaces, drawn.cuts, { ...style, middle: middle.point });
+    if (seen.zoom <= ENLARGED) middle = { of: null, point: null };
+    picture = pictured();
+    if (seen.zoom > ENLARGED && !moving && middle.of !== project) {
+      middle = { of: project, point: pointAt(picture.lens, drawn.surfaces, project.space.section, size.width / 2, size.height / 2) };
+      picture = pictured();
+    }
     lens = picture.lens;
     if (painter && graphics === "card") {
       fill(back, ratio, picture.back);
-      painter.draw(picture.scene, ratio, gazing);
+      painter.draw(picture.scene, ratio, moving);
     } else fill(back, ratio, [...picture.back, ...simplePicture(picture, coarse)]);
     paint(begin(front, ratio), picture.front);
     expose(lens, size.width);
@@ -212,19 +260,39 @@
   function expose(l: Lens | null, width: number): void {
     if (!l) return;
     const middle = l.see([(l.box.xMin + l.box.xMax) / 2, (l.box.yMin + l.box.yMax) / 2, (l.box.zMin + l.box.zMax) / 2]);
-    front.dataset.seen = JSON.stringify({ box: l.box, stretch: l.stretch, scale: l.scale, centre: middle.slice(0, 2), camera, width, handle: picture?.handle?.at ?? null });
+    front.dataset.seen = JSON.stringify({ box: l.box, stretch: l.stretch, scale: l.scale, centre: middle.slice(0, 2), camera: shown, width, handle: picture?.handle?.at ?? null });
   }
 
   // Movement -----------------------------------------------------------------------------------------
 
   let gazeTimer: ReturnType<typeof setTimeout> | undefined;
-  function gaze(next: typeof camera, group: string | null = "gaze"): void {
-    if (group !== null) {
+  /** Shows another view. Without `byHand` it is a jump, for example along an axis. */
+  function gaze(next: SpaceCamera, byHand = true): void {
+    if (byHand) {
+      if (!gazing) pace.begin(performance.now());
       gazing = true;
       clearTimeout(gazeTimer);
       gazeTimer = setTimeout(() => (gazing = dragging), 160);
     }
-    session.gaze(next, group);
+    session.gaze(next);
+  }
+
+  /**
+   * An enlarged picture turns about the point of the surface that is studied, at this place or else in the middle. The
+   * whole box turns about its own middle.
+   */
+  function pivotAt(x: number, y: number): Pivot | null {
+    if (!lens || !size || shape || camera.zoom <= ENLARGED) return null;
+    const now = lens.with(camera);
+    const { surfaces: meshes } = surfacesOf(session, true);
+    const { section } = session.project.space;
+    const point = pointAt(now, meshes, section, x, y) ?? pointAt(now, meshes, section, size.width / 2, size.height / 2);
+    return point && { point, at: [now.see(point)[0], now.see(point)[1]] };
+  }
+  const about = (next: SpaceCamera, pivot: Pivot | null) => (pivot && lens ? holding(next, lens, pivot.point, pivot.at) : next);
+  interface Pivot {
+    readonly point: Triple;
+    readonly at: readonly [number, number];
   }
   $effect(() => () => clearTimeout(gazeTimer));
 
@@ -238,7 +306,7 @@
   };
 
   const pointers = new Map<number, { x: number; y: number }>();
-  let pressed: { x: number; y: number; way: "turn" | "move" | "zoom" | "section" | "deep"; moved: boolean; offset: number } | null = null;
+  let pressed: { x: number; y: number; way: "turn" | "move" | "zoom" | "section" | "deep"; moved: boolean; offset: number; pivot: Pivot | null } | null = null;
 
   const gestures = zoomGestures(
     (factor, x, y) => paneSize && gaze(closer(session.project.space.camera, paneSize, factor, inPane(x), y)),
@@ -263,7 +331,7 @@
     const [x, y] = at(e);
     const tool = session.spaceTool;
     const way = !shape && onHandle(x, y, e.pointerType === "touch") ? "section" : e.button === 2 || e.shiftKey || tool === "pan" ? "move" : tool === "zoom" ? "zoom" : shape && (e.ctrlKey || e.metaKey || session.dragsShape) ? "deep" : "turn";
-    pressed = { x, y, way, moved: false, offset: session.project.space.section?.offset ?? 0 };
+    pressed = { x, y, way, moved: false, offset: session.project.space.section?.offset ?? 0, pivot: way === "turn" ? pivotAt(x, y) : null };
     if (way === "section") session.atSection = true;
   }
 
@@ -297,7 +365,7 @@
     // The way that was needed to tell a drag from a click is not lost.
     const [fx, fy] = pressed.moved ? [dx, dy] : [x - pressed.x, y - pressed.y];
     pressed.moved = true;
-    if (pressed.way === "turn") gaze(orbit(now, fx, fy));
+    if (pressed.way === "turn") gaze(about(orbit(now, fx, fy), pressed.pivot));
     else if (pressed.way === "move") gaze(shifted(now, paneSize, fx, fy));
     else if (pressed.way === "zoom") band = { x0: pressed.x, y0: pressed.y, x1: x, y1: y };
     else if (pressed.way === "deep") deep(fx, fy);
@@ -312,11 +380,11 @@
       return;
     }
     gazing = false;
-    session.endGroup();
+    if (pressed?.way === "section" || pressed?.way === "deep") session.endGroup();
     if (band && paneSize && e.type !== "pointercancel") {
       const [from, to] = [[inPane(band.x0), band.y0], [inPane(band.x0) + band.x1 - band.x0, band.y1]] as [[number, number], [number, number]];
       if (Math.abs(to[0] - from[0]) > 8 && Math.abs(to[1] - from[1]) > 8) {
-        gaze(onto(camera, paneSize, from, to), null);
+        gaze(onto(camera, paneSize, from, to), false);
         session.spaceTool = "turn";
       }
     }
@@ -396,20 +464,20 @@
       deep(12.5 * way[0], 12.5 * way[1]);
     } else if (way) {
       if (e.shiftKey) gaze(shifted(camera, paneSize, 40 * way[0], 40 * way[1]));
-      else gaze(tilted(camera, camera.direction - 5 * way[0], camera.elevation - 5 * way[1]));
+      else gaze(about(tilted(camera, camera.direction - 5 * way[0], camera.elevation - 5 * way[1]), pivotAt(-1, -1)));
     } else {
       if (e.ctrlKey || e.metaKey) return;
-      const look = (axis: Look) => () => gaze(lookAlong(camera, axis), null);
+      const look = (axis: Look) => () => gaze(lookAlong(camera, axis), false);
       const action: Record<string, () => void> = {
         "+": () => gaze(closer(camera, paneSize!, 1.25)),
         "=": () => gaze(closer(camera, paneSize!, 1.25)),
         "-": () => gaze(closer(camera, paneSize!, 0.8)),
         0: () => session.resetSpace(),
-        f: () => gaze({ ...camera, zoom: 1, right: 0, down: 0 }, null),
+        f: () => gaze({ ...camera, zoom: 1, right: 0, down: 0 }, false),
         x: look("x"),
         y: look("y"),
         z: look("z"),
-        p: () => gaze({ ...camera, perspective: !camera.perspective }, null),
+        p: () => gaze({ ...camera, perspective: !camera.perspective }, false),
         s: () => !shape && session.toggleSection(),
         PageUp: () => step(1),
         PageDown: () => step(-1),
@@ -431,14 +499,23 @@
 
   const gizmo = $derived.by(() => {
     if (!size) return [];
-    const { right, up, eye } = new Lens(camera, { width: 100, height: 100 }, { xMin: 0, xMax: 1, yMin: 0, yMax: 1, zMin: 0, zMax: 1 }, false, [0, 0, 0, 0]);
+    const { right, up, eye } = new Lens(shown ?? camera, { width: 100, height: 100 }, { xMin: 0, xMax: 1, yMin: 0, yMax: 1, zMin: 0, zMax: 1 }, false, [0, 0, 0, 0]);
     return (["x", "y", "z"] as const)
       .flatMap((axis, d) => [1, -1].map((side) => ({ axis, side, x: 48 + 35 * side * right[d], y: 48 - 35 * side * up[d], near: side * eye[d] })))
       .sort((a, b) => a.near - b.near);
   });
 
+  /** Looks from this end of an axis, and once more from the other end. */
+  function fromEnd(axis: "x" | "y" | "z", side: number): void {
+    const view = (s: number) => (axis === "z" ? tilted(camera, 0, 90 * s) : tilted(camera, axis === "x" ? 90 * s : s > 0 ? 180 : 0, 0));
+    gaze(sameCamera(view(side), camera) ? view(-side) : view(side), false);
+  }
+
+  const note = $derived(shape || surfaces.length === 0 ? null : scaleNote(session.project.space.scale, session.project.space.box));
+  const focus = () => frame.focus();
+
   const description = $derived.by(() => {
-    const seen = `Seen from ${number(camera.direction, 4)}\u00b0, ${number(camera.elevation, 4)}\u00b0 above.`;
+    const seen = `Seen ${seenFrom(camera)}.`;
     if (shape) {
       const s = session.states.get(shape.id);
       if (s?.kind !== "shape") return "Picture in space without a shape";
@@ -452,7 +529,7 @@
       return s?.kind === "surface" ? [`Surface ${session.numberOf(e.id)}: ${session.lineOf(e)}, ${colourName(settings.colours[`curve${e.colour}` as "curve1"])}. ${s.result.evidence}. ${inShort(s.result)}`] : [];
     });
     if (parts.length === 0) parts.push("No surface.");
-    return `Picture in space, ${ends}. ${parts.join(" ")}${section ? ` Section ${sectionName(section)}.` : ""} ${seen}`;
+    return `Picture in space, ${ends}${note ? `, ${note}` : ""}. ${parts.join(" ")}${section ? ` Section ${sectionName(section)}.` : ""} ${seen}`;
   });
 </script>
 
@@ -467,7 +544,7 @@
     aria-label={description}
     aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown + - 0 F X Y Z P S PageUp PageDown"
     tabindex="0"
-    data-ready={!session.busy && session.settled && !gazing}
+    data-ready={!session.busy && session.settled && !gazing && !gliding}
     data-graphics={graphics}
     onpointerdown={down}
     onpointermove={move}
@@ -512,7 +589,19 @@
       <p class="nothing" style:left="{both ? paneWidth : 0}px" style:width="{paneWidth}px">{shaped.slice.dimension < 0 ? "The slice is empty here." : "The slice is flat here."}</p>
     {/if}
   {:else if surfaces.length === 0 && !session.busy && session.settled}
-    <p class="nothing">{session.entries.length === 0 ? "Type an equation with x, y and z, for example z = x*y." : "No surface to draw."}</p>
+    <div class="empty">
+      {#if session.drawable.length > 0}
+        {#each session.drawable.slice(0, 3) as e (e.id)}
+          <button type="button" class="btn" onclick={() => (session.send(e.id, "space"), focus())}>Draw {session.lineOf(e)} here</button>
+        {/each}
+      {:else}<p class="s">{session.entries.length === 0 ? "Type an equation with x, y and z, for example z = x*y." : "No surface to draw."}</p>{/if}
+    </div>
+  {/if}
+  {#if note}
+    <div class="scale s" data-test="scale">
+      <span>{note}</span>
+      <button type="button" onclick={() => session.changeSpace({ scale: "true" })}>Equal scales</button>
+    </div>
   {/if}
 
   {#if !phone}
@@ -521,7 +610,7 @@
       {#each gizmo as { axis, side, x, y } (axis + side)}
         {#if side > 0}<path d="M48 48L{x} {y}" />{/if}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-        <g onclick={() => gaze(axis === "z" ? tilted(camera, 0, 90 * side) : tilted(camera, axis === "x" ? 90 * side : side > 0 ? 180 : 0, 0), null)}>
+        <g onclick={() => fromEnd(axis, side)}>
           <circle cx={x} cy={y} r={side > 0 ? 11 : 5} class={{ far: side < 0 }} />
           {#if side > 0}<text {x} y={y + 4.5}>{axis}</text>{/if}
         </g>
@@ -542,11 +631,11 @@
   {/if}
 
   {#if phone}
-    <div class="floating">
+    <div class={["floating", { low }]}>
       <LookMenu {session} align="right" />
-      <IconButton icon="zoomin" label="Zoom in" onclick={() => paneSize && gaze(closer(camera, paneSize, 1.5), null)} />
-      <IconButton icon="zoomout" label="Zoom out" onclick={() => paneSize && gaze(closer(camera, paneSize, 1 / 1.5), null)} />
-      <IconButton icon="fit" label="Show everything" onclick={() => gaze({ ...camera, zoom: 1, right: 0, down: 0 }, null)} />
+      <IconButton icon="zoomin" label="Zoom in" onclick={() => paneSize && gaze(closer(camera, paneSize, 1.5), false)} />
+      <IconButton icon="zoomout" label="Zoom out" onclick={() => paneSize && gaze(closer(camera, paneSize, 1 / 1.5), false)} />
+      <IconButton icon="fit" label="Show everything" onclick={() => gaze({ ...camera, zoom: 1, right: 0, down: 0 }, false)} />
     </div>
   {/if}
 </div>
@@ -624,6 +713,60 @@
     color: var(--ink2);
     pointer-events: none;
   }
+  .empty {
+    position: absolute;
+    left: 50%;
+    bottom: 12px;
+    transform: translateX(-50%);
+    display: grid;
+    gap: 6px;
+    width: max-content;
+    max-width: calc(100% - 24px);
+    padding: 7px 12px;
+    background: var(--raised);
+    border: 1px solid var(--line);
+    border-radius: var(--r);
+    text-align: center;
+    color: var(--ink2);
+  }
+  .empty:has(.btn) {
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .empty .btn {
+    white-space: normal;
+    color: var(--ink);
+  }
+  .scale {
+    position: absolute;
+    left: 12px;
+    top: 10px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 10px;
+    max-width: calc(100% - 124px);
+    padding: 0 6px;
+    border-radius: var(--r);
+    background: var(--paper);
+    color: var(--ink2);
+    pointer-events: none;
+  }
+  .scale button {
+    min-height: 1.75rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+    pointer-events: auto;
+  }
+  :global(:root:not([data-layout="wide"])) .scale button {
+    min-height: 44px;
+  }
   .gizmo {
     position: absolute;
     right: 8px;
@@ -684,9 +827,7 @@
     border: 1px solid var(--line);
     border-radius: var(--r);
   }
-  @media (max-height: 40rem) {
-    .floating {
-      flex-direction: row;
-    }
+  .floating.low {
+    flex-direction: row;
   }
 </style>

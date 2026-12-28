@@ -56,7 +56,8 @@ button, input, select, textarea { font: inherit; color: inherit; font-variant-nu
 .btn.primary { background: var(--ink); color: var(--paper); border-color: var(--ink); font-weight: 600; }
 .btn.primary:hover { background: var(--ink2); border-color: var(--ink2); }
 .btn.quiet { border-color: transparent; background: none; }
-.btn.quiet:hover { background: var(--sunk); }
+.btn.quiet:not([aria-pressed="true"], [aria-checked="true"]):hover { background: var(--sunk); }
+.btn:is([aria-pressed="true"], [aria-checked="true"]):hover { background: var(--ink2); }
 .btn.icon { width: var(--ctl); padding: 0; flex: none; }
 .btn[aria-pressed="true"], .btn[aria-checked="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .btn:disabled { color: var(--ink3); border: 1px dashed var(--edge); background: none; cursor: default; }

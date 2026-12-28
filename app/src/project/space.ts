@@ -70,7 +70,7 @@ export interface Look {
 export const firstLook: Look = { colouring: null, opacity: 100, lines: null, contourStep: null, cells: null };
 export const opacities = [100, 80, 60, 40, 20] as const;
 export const LEAST_CELLS = 8;
-/** Not a limit of the engine: 500 cells per side are 125 million points, about 1 GB. */
+/** Not a limit of the engine: 500 cells per side are 125 million points, 1 GB without the triangles. */
 export const MOST_CELLS = 500;
 
 /** A turn in the plane of two axes, counted from 0. */
@@ -112,11 +112,14 @@ export const shapeNames: Record<PolytopeKind, string> = {
 /** They exist in four dimensions only. */
 export const onlyInFour = (kind: PolytopeKind) => kind.endsWith("-cell");
 
+/** The nearest eye that sees a shape in every position, a little farther: every hidden direction can come nearer to it. */
+export const leastEye = (size: number, dimension: number) => Number((1.05 * Math.sqrt(dimension - 3) * size).toFixed(6));
+
 export function newShape(kind: PolytopeKind, dimension = 4, size?: number): Shape {
   const n = onlyInFour(kind) ? 4 : Math.min(MOST_DIMENSION, Math.max(LEAST_DIMENSION, Math.round(dimension)));
   // A cube with edges of length 2, all others with corners at the distance 2.
   const reach = size ?? (kind === "cube" ? Number(Math.sqrt(n).toFixed(6)) : 2);
-  return { kind, dimension: n, size: reach, turns: [], chosen: [[0, n - 1]], slices: Array(n - 3).fill(0), eye: Number((2.5 * reach).toFixed(6)) };
+  return { kind, dimension: n, size: reach, turns: [], chosen: [[0, n - 1]], slices: Array(n - 3).fill(0), eye: Number((2.5 * Math.sqrt(n - 3) * reach).toFixed(6)) };
 }
 
 export const shapeTitle = (s: Shape) => (onlyInFour(s.kind) ? shapeNames[s.kind] : `${shapeNames[s.kind]} in ${["four", "five", "six", "seven", "eight", "nine", "ten"][s.dimension - 4]} dimensions`);

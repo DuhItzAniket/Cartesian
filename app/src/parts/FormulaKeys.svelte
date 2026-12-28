@@ -2,8 +2,7 @@
   // Keys for formulas on phones. They act on the focused text field, which keeps the focus.
   import Icon from "./Icon.svelte";
 
-  /** In space there is a key for z as well. */
-  let { onletters, space = false }: { onletters: () => void; space?: boolean } = $props();
+  let { onletters, ondone = () => {} }: { onletters: () => void; ondone?: () => void } = $props();
 
   interface Key {
     readonly face: string;
@@ -14,11 +13,11 @@
     readonly kind?: "digit" | "name";
   }
   const digit = (d: string): Key => ({ face: d, name: d, text: d, kind: "digit" });
-  const rows = $derived<readonly (readonly Key[])[]>([
+  const rows: readonly (readonly Key[])[] = [
     [
       { face: "x", name: "x", text: "x", kind: "name" },
       { face: "y", name: "y", text: "y", kind: "name" },
-      ...(space ? [{ face: "z", name: "z", text: "z", kind: "name" } as const] : []),
+      { face: "z", name: "z", text: "z", kind: "name" },
       { face: "(", name: "opening bracket", text: "(" },
       { face: ")", name: "closing bracket", text: ")" },
       { face: "power", name: "to the power of", text: "^" },
@@ -28,12 +27,22 @@
     [digit("4"), digit("5"), digit("6"), { face: "\u00d7", name: "times", text: "*" }, { face: "\u03c0", name: "pi", text: "pi" }, { face: "cos", name: "cos", text: "cos()", back: 1 }],
     [digit("1"), digit("2"), digit("3"), { face: "\u2212", name: "minus", text: "-" }, { face: "e", name: "e", text: "e", kind: "name" }, { face: "ln", name: "ln", text: "ln()", back: 1 }],
     [{ face: "abc", name: "abc, letters" }, digit("0"), { face: ".", name: "decimal point", text: ".", kind: "digit" }, { face: "+", name: "plus", text: "+" }, { face: "=", name: "equals", text: "=" }, { face: "Done", name: "Done" }],
-  ]);
+  ];
+
+  /** Without a further bracket, all brackets of the text have their partner; one more would have none. */
+  function stepsOver(text: string, at: number): boolean {
+    let open = 0;
+    for (const c of text) open += c === "(" ? 1 : c === ")" ? -1 : 0;
+    return open <= 0 && text.slice(0, at).includes("(");
+  }
 
   function press(key: Key) {
     const input = document.activeElement;
     if (!(input instanceof HTMLInputElement)) return;
-    if (key.face === "Done") return input.blur();
+    if (key.face === "Done") {
+      ondone();
+      return input.blur();
+    }
     if (key.face === "abc") return onletters();
     let from = input.selectionStart ?? input.value.length;
     const to = input.selectionEnd ?? from;
@@ -47,6 +56,9 @@
         } else from = Math.max(0, from - (input.value.codePointAt(from - 2)! > 0xffff ? 2 : 1));
       }
       if (from >= 0) input.setRangeText("", from, to, "end");
+    } else if (key.text === ")" && from === to && input.value[to] === ")" && stepsOver(input.value, to)) {
+      // The bracket that came with sin( is there already.
+      input.setSelectionRange(to + 1, to + 1);
     } else {
       input.setRangeText(key.text!, from, to, "end");
       const caret = input.selectionStart! - (key.back ?? 0);
@@ -78,7 +90,7 @@
 <style>
   .keys {
     display: grid;
-    /* Six keys in a row, or seven in the first one. */
+    /* Six keys in a row, and seven in the first one. */
     grid-template-columns: repeat(42, 1fr);
     grid-auto-rows: 3.1875rem;
     gap: 1px;

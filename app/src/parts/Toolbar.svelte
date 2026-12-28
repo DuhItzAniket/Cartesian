@@ -28,7 +28,7 @@
     else session.useTool(next as Tool);
   }
   const camera = $derived(session.project.space.camera);
-  const closerBy = (factor: number) => session.spaceSize && session.gaze(closer(camera, session.spaceSize, factor), null);
+  const closerBy = (factor: number) => session.spaceSize && session.gaze(closer(camera, session.spaceSize, factor));
   const tilesOf = $derived(session.equation(session.project.tilesOf));
   const target = $derived(tilesOf ?? session.equation(session.selected) ?? session.entries[0] ?? null);
   const choices = $derived<MenuItem[]>(
@@ -80,7 +80,7 @@
   <span class="line"></span>
   <IconButton icon="zoomin" label="Zoom in" shortcut="+" onclick={() => closerBy(1.5)} />
   <IconButton icon="zoomout" label="Zoom out" shortcut="&minus;" onclick={() => closerBy(1 / 1.5)} />
-  <IconButton icon="fit" label="Show everything" shortcut="F" onclick={() => session.gaze({ ...camera, zoom: 1, right: 0, down: 0 }, null)} />
+  <IconButton icon="fit" label="Show everything" shortcut="F" onclick={() => session.gaze({ ...camera, zoom: 1, right: 0, down: 0 })} />
   {:else}
   <span class="grow"></span>
   <label class="check">

@@ -75,6 +75,7 @@ uniform sampler2D uMap;
 uniform bool uByHeight, uHatched, uPlain;
 uniform vec4 uHeights;              // z at the lower and upper end of the box, then of the colours
 uniform float uStep, uWidth, uShading;
+uniform vec2 uEnds;                 // lowest and highest point of the surface, in contours
 uniform vec3 uLow, uSide, uGrid;    // the box, and distances of the grid lines, 0 for none
 uniform vec4 uCut, uHatch;          // hidden where dot(uCut.xyz, share) > uCut.w; direction of the hatching
 out vec4 colour;
@@ -90,6 +91,9 @@ void main() {
   // Where the surface is level, everything would be a line.
   float level = fwidth(q);
   contour *= 1.0 - smoothstep(0.25, 0.5, level);
+  // A contour at the height of the summit or of the lowest point shrinks to a point there and would be seen as a speck.
+  float nearest = floor(q + 0.5);
+  if (nearest > uEnds.y - 0.02 || nearest < uEnds.x + 0.02) contour = 0.0;
   vec3 grid = vec3(line(g.x, uWidth), line(g.y, uWidth), line(g.z, uWidth)) * step(vec3(1e-29), uGrid);
   if (dot(uCut.xyz, uCut.xyz) > 0.0 && dot(uCut.xyz, vShare) > uCut.w) discard;
   if (uHatched) {
@@ -303,6 +307,8 @@ export class SurfacePainter {
     g.uniform4f(at.uHeights, box.zMin, box.zMax, ...scene.heights);
     g.uniform1f(at.uStep, s.lines === "contours" ? s.step : 0);
     g.uniform1f(at.uWidth, 0.55 * frame.ratio * scene.thin);
+    const { bounds } = s.result.facts;
+    g.uniform2f(at.uEnds, bounds ? bounds.zMin / s.step : 0, bounds ? bounds.zMax / s.step : 0);
     g.uniform3f(at.uLow, ...lowOf(box));
     g.uniform3f(at.uSide, box.xMax - box.xMin, box.yMax - box.yMin, box.zMax - box.zMin);
     g.uniform3f(at.uGrid, ...(s.lines === "grid" ? scene.grid : ([0, 0, 0] as const)));

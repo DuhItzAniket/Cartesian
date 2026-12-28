@@ -221,7 +221,10 @@ export interface SurfaceRequest {
   readonly box: Box;
   /** Cells of the grid along x, y and z. The third number is not used for z = f(x, y), but must be at least 2. */
   readonly cells: readonly [number, number, number];
-  /** Also measure how far the triangles lie from the formula. It takes longer than the surface. */
+  /**
+   * Also measure how far the triangles lie from the formula, and look for cells in which a part may have been missed. It
+   * takes longer than the surface.
+   */
   readonly measure?: boolean;
   /** Memory that the engine may take. 1024 if it is missing. */
   readonly megabytes?: number;
@@ -246,13 +249,20 @@ export interface SurfaceFacts {
   /** Points of the grid, and those at which the formula has no value. */
   readonly samples: number;
   readonly undefinedSamples: number;
-  /** Tetrahedra or triangles of the grid that were left out for that reason. */
+  /** Tetrahedra of the grid that were left out for that reason, or triangles that were left out or end early. */
   readonly undefinedParts: number;
   /** Triangles that were left out because the formula jumps there, as at a pole. */
   readonly jumpTriangles: number;
   /** Test points on the triangles, and those for which no nearby zero was found. Both 0 if nothing was measured. */
   readonly testPoints: number;
   readonly unresolvedPoints: number;
+  /** Test points without a value, on triangles at the curved edge of the domain of z = f(x, y). */
+  readonly pointsBeyondEdge: number;
+  /**
+   * Cells away from all triangles from which interval arithmetic cannot exclude the equation: parts of any size may be
+   * missing there. 0 if it excludes all of them. `null` if nobody looked, and for z = f(x, y).
+   */
+  readonly missedCells: number | null;
   /** Over the other test points: distance to the equation, or difference in height. `null` if nothing was measured. */
   readonly largestDeviation: number | null;
   readonly area: number;
@@ -358,6 +368,8 @@ export interface PolytopeResult extends Provenance {
   /** Largest error of the distance of a corner from the centre, as a share of it. */
   readonly largestError: number;
   readonly slice: DrawnPolytope | null;
+  /** Why there is no slice although one was asked for. */
+  readonly sliceRefused: string | null;
   /** Surface and volume of the slice, if it is a solid in three dimensions. */
   readonly sliceArea: number | null;
   readonly sliceVolume: number | null;
@@ -384,11 +396,14 @@ export class PlotError extends Error {
   readonly kind: ErrorKind;
   /** Place in the equation, counted from 0 in UTF-16 units, or null. */
   readonly position: number | null;
+  /** For `memory`: how many megabytes are needed, if a higher limit would help. */
+  readonly megabytes: number | null;
 
-  constructor(kind: ErrorKind, message: string, position: number | null = null) {
+  constructor(kind: ErrorKind, message: string, position: number | null = null, megabytes: number | null = null) {
     super(message);
     this.name = "PlotError";
     this.kind = kind;
     this.position = position;
+    this.megabytes = megabytes;
   }
 }

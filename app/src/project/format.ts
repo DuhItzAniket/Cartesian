@@ -455,7 +455,7 @@ function readShape(section: Section, notes: string[]): { shape: Shape; colour: n
     },
   });
   // An eye inside the shape sees nothing.
-  if (shape.eye !== 0 && shape.eye <= shape.size) shape = { ...shape, eye: Number((2.5 * shape.size).toFixed(6)) };
+  if (shape.eye !== 0 && shape.eye <= shape.size) shape = { ...shape, eye: newShape(shape.kind, shape.dimension, shape.size).eye };
   return { shape, colour, shown };
 }
 

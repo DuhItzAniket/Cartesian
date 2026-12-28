@@ -76,7 +76,8 @@ export class LatestSurface {
     }
     const wanted = await this.#step(request, { ...request, measure: false }, false);
     if (!wanted) return;
-    const last = !request.measure || "error" in wanted || wanted.result.triangles.length === 0;
+    // Also without triangles: the engine then looks for cells in which something may have been missed.
+    const last = !request.measure || "error" in wanted;
     if (last) this.#running = null;
     const { controller } = this.#running ?? {};
     this.#show({ ...wanted, final: last });

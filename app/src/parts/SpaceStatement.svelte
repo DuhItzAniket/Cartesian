@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { count } from "../plot/words.ts";
   import type { Session } from "../session.svelte.ts";
+  import { normalCells } from "../space/heights.ts";
   import { sectionName } from "../space/scene.ts";
   import { capital, facesOf, inShort, number, partsName } from "../space/words.ts";
   import Icon from "./Icon.svelte";
@@ -15,7 +17,15 @@
   const enclosed = $derived(cuts.length > 0 && cuts.every((c) => c.enclosed !== null));
   const { slice, sliceVolume } = $derived(state?.kind === "shape" ? state.result : { slice: null, sliceVolume: null });
   const measured = $derived(state?.kind === "surface" && !state.moved && state.result.evidence === "Measured");
+  const cells = $derived(state?.kind === "surface" && entry ? (entry.look.cells ?? normalCells(state.result.form)) : 0);
 </script>
+
+{#snippet asking(megabytes: number)}
+  <p data-test="memory">
+    {#if short}{megabytes.toLocaleString("en")} MB are needed for {count(cells, "cell")} per side.{:else}With {count(cells, "cell")} along the longest side, the surface needs about {megabytes.toLocaleString("en")} MB of memory. It is not computed before you agree.{/if}
+    <button type="button" class="again" onclick={() => session.space.agree(entry!.id)}>Compute anyway</button>
+  </p>
+{/snippet}
 
 {#if section && cuts.length > 0 && short}
   {#if enclosed}
@@ -44,8 +54,10 @@
     {#if state.moved}
       <p>The picture belongs to the box before the last change.</p>
     {:else if short}
+      {#if state.needs !== null}{@render asking(state.needs)}{/if}
       <p>{inShort(state.result)}</p>
     {:else}
+      {#if state.needs !== null}{@render asking(state.needs)}{/if}
       {#each state.result.notes as note (note)}<p>{note}</p>{/each}
       {#if session.space.isStopped(entry.id)}
         <p>The finer surface was stopped. <button type="button" class="again" onclick={() => session.resume(entry.id)}>Go on</button></p>
@@ -56,7 +68,10 @@
   <div class="say measured" data-test="statement">
     <Icon name="measured" size={24} />
     {#if short}
-      {#if slice?.dimension === 3}
+      {#if state.result.sliceRefused}
+        <h3>No slice</h3>
+        <p>{state.result.sliceRefused}</p>
+      {:else if slice?.dimension === 3}
         <h3>{slice.counts[0]} corners, {slice.counts[1]} edges, {slice.counts[2]} faces</h3>
         <p>{facesOf(slice)}.{#if sliceVolume !== null}{" "}Volume {number(sliceVolume, 5)}.{/if}</p>
       {:else}
@@ -65,7 +80,9 @@
       {/if}
     {:else}
       <h3>Measured</h3>
+      {#if state.result.sliceRefused}<p>There is no slice. {state.result.sliceRefused}</p>{/if}
       <p>{capital(partsName(0))}, edges and faces come from the structure of the shape. The computed distance of every corner from the centre was compared with the exact one: {state.result.largestError === 0 ? "no difference was found" : `the largest error is ${number(state.result.largestError, 2)} of it`}.</p>
+      <p>Corners nearer to the plane of the slice than 0.0000003 of the size count as lying in it, because angles and positions are rounded.</p>
       <p>Area and volume of the slice are computed from its corners. Their error is not measured.</p>
     {/if}
   </div>
@@ -80,6 +97,7 @@
     <Icon name="warning" size={24} />
     <h3>No result</h3>
     <p>{state.message}</p>
+    {#if state.megabytes}{@render asking(state.megabytes)}{/if}
   </div>
 {:else if state?.kind === "hidden"}
   <div class="say" data-test="statement">

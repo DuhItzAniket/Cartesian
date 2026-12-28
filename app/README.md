@@ -74,8 +74,8 @@ A phone in the same network opens `http://ADDRESS-OF-THE-COMPUTER:8000`. The pag
 - **Poles.** Undecided cells in which the formula may have no value, for example at the poles of `y = tan x`, are drawn as thin lines, and their number is stated.
 - **Tools.** Select, move, zoom to a rectangle, trace a curve; zoom in and out, show the whole curve. The wheel, two fingers and the arrow keys work as well.
 - **Depth.** By itself the plotter goes so deep that a cell is narrower than a pixel of the screen, one step less while something moves; a slow equation gets a quick coarse picture first. A fixed depth from 4 to 12 can be chosen.
-- **Space.** "Plane | Space" beside the tools changes the picture; each has a list of its own. If a formula with z is typed in the plane, or one without z in space, the page offers the other picture. [More below](#space).
-- **Undo** for every change, also of the view and after deleting.
+- **Space.** "Plane | Space" beside the tools changes the picture; each has a list of its own. If the first formula of a project has a z, Space opens by itself, with Undo; beside other equations, and for a formula without z in space, the page offers the other picture. [More below](#space).
+- **Undo** for every change, also of the view and after deleting. In space, views that follow each other are one step.
 - **Settings.** Light, dark or as the system; palettes for high contrast, colour blindness and grey print; own colours with a check of their contrast; size of the text, density, width of the curves, logo in ink black or light.
 - **Files.** Projects as text ([format](../docs/PROJECT_FORMAT.md)), figures as SVG and PNG with a width in millimetres, undecided cells as CSV, equations as LaTeX, surfaces and slices as STL and OBJ, sections as CSV. The browser saves by download, the application through the dialog of the system.
 - **Keyboard.** Ctrl K (on Apple systems ⌘ K) lists all commands, F1 opens the help.
@@ -134,7 +134,7 @@ The browser tests run every flow at 1440 × 900, 1024 × 768, 390 × 844 and 360
 
 `testdata/shapes.txt` does the same for surfaces, sections and polytopes. 22 of the 32 lines use only operations that IEEE 754 fixes and must be equal bit by bit. The others must have the same numbers of vertices, edges and triangles, and lengths, areas and volumes within 1e-11; the reason for this number stands in `bridge/src/stored_shapes.rs`.
 
-One browser test drags the plot with the processor slowed down four times and prints how many pictures came late. The number depends on the machine; the test fails only if more than a third is late. A second one turns a surface with 187,656 triangles. The machine of the tests has no graphics card, so the browser draws with the processor: about 35 to 45 % of the pictures were late, with and without slowing down. This says nothing about devices with a graphics card, except that the page itself needs little time.
+One browser test drags the plot with the processor slowed down four times and prints how many pictures came late. The number depends on the machine; the test fails only if more than a third is late. A second one turns a surface with 187,656 triangles. The machine of the tests has no graphics card, so the browser draws with the processor: about 33 to 45 % of the pictures were late, with and without slowing down. This says nothing about devices with a graphics card, except that the page itself needs little time.
 
 **The picture in space is compared with the mesh.** The test saves the mesh as OBJ, projects all triangles by a calculation of its own from the two angles of the view, and compares them with the pixels of the screen, for four views on two sizes: no pixel of the mesh is missing, and at most ten lie more than a pixel outside it. Another test takes the table of the undecided cells of a section and finds the line of the section over every one of them.
 
@@ -171,21 +171,28 @@ One browser test drags the plot with the processor slowed down four times and pr
 
 **Surfaces.** z = f(x, y), or any equation in x, y and z such as `x^2 + y^2 + z^2 = 9`, with the same reading, errors and sliders as in the plane. Colour by height or one colour, opacity, contours, grid lines or the triangles themselves. A coarse surface appears at once, the wanted one after it, then its measured distance to the formula. Longer work shows its progress and can be stopped.
 
-**What a surface claims.** It is computed at the points of a grid and joined by triangles, so parts smaller than a cell can be missing. It is therefore a Preview, or Measured if the distance between triangles and formula was measured, and never Enclosed. The page says this in sentences, with the size of a cell. If the graphics are too slow, a moving picture has fewer triangles, and the page says that too.
+**What a surface claims.** It is computed at the points of a grid and joined by triangles. It is therefore a Preview, or Measured if the distance between triangles and formula was measured at test points, and never Enclosed. The page says in sentences what can be missing:
 
-**Box.** x and y are chosen by the user, -5 to 5 at first. The heights of z = f(x, y) are chosen from the surface when a formula changes, not when a slider moves; near a pole they cover most of the values and not all. Axes as a box, as a cross or none, with equal lengths or each axis fitted.
+- For z = f(x, y), whatever is narrower than a cell: a peak, a crack or a step.
+- For F(x, y, z) = 0, parts smaller than a cell, and parts of any size on which F does not change its sign or which lie closer together than a cell. A sphere given as `(x^2+y^2+z^2-9)^2 = 0` is not found at all, like the circle of the first page by a sign test. After the distance, interval arithmetic therefore examines all cells away from the triangles. Either it excludes them all, and parts can be missing only in cells with triangles and in those that touch them, or the page gives the number of cells that are left, with a place. The method is in [METHODS, section 10](../docs/METHODS.md#10-surface-meshes).
 
-**View.** Dragging turns, Shift or the right button moves, the wheel or two fingers enlarge towards the pointer. The z axis always points up in the picture, so no order of turns tilts it. Standard views are in a menu, on the keys x, y, z and 0, and on the cross of the axes. Views change at once without an animation. The finished mesh lies on the graphics card; a test counts that turning sends no job to the engine.
+Where z = f(x, y) has no value, as outside the circle of a hemisphere, the edge is looked for between the points of the grid. If the graphics are too slow, a moving picture has fewer triangles, and the page says that too. It compares with the pace of the screen at rest and tries the fine picture again after four seconds.
 
-**Section.** A plane x, y or z = constant, or any plane a x + b y + c z = d, by number, slider or handle. While it moves, a dotted line shows the cut of the triangles (Preview). At rest the plotter encloses the exact curve, also in a slanted plane, and its cells are drawn in space and as a flat picture (Enclosed). In a slanted plane the two directions are rounded to double precision, and the curve is enclosed in the plane with these rounded directions. Cut faces of closed surfaces are hatched.
+**Box.** x and y are chosen by the user, -5 to 5 at first. The heights of z = f(x, y) are chosen from the surface when a formula changes, not when a slider moves; near a pole they cover most of the values and not all. Axes as a box, as a cross or none. Lengths are equal on all axes; only a box more than three times as high as wide, or with one side more than ten times as long as another, is fitted at first. Then the picture, the description and the caption of a figure say so, for example "z drawn at 1/6 of its height", and one press makes the scales equal.
 
-**Shapes.** Cube, simplex and cross-polytope in four to ten dimensions, and the 24-, 120- and 600-cell, as projection and as slice. `max(|x|, |y|, |z|, |w|) = 1` is recognised as a cube. A shape turns in chosen planes by dragging, by slider and by Play; with reduced motion Play goes on in steps, twice a second. Surfaces and shapes are not drawn together: the chosen entry of the list decides.
+**View.** Dragging turns, Shift or the right button moves, the wheel or two fingers enlarge towards the pointer. The z axis always points up in the picture, so no order of turns tilts it. Standard views are in a menu, on the keys x, y, z and 0, and on the cross of the axes, where a second press looks from the other end. The way to another view is shown in a fifth of a second, except with reduced motion. The middle of the box stays in the middle, and every standard view shows all of it. An enlarged picture turns about the point of the surface that was taken hold of; where no number of an axis is left, a bar gives a length. The finished mesh lies on the graphics card; a test counts that turning sends no job to the engine.
+
+**Section.** A plane x, y or z = constant, or any plane a x + b y + c z = d, by number, slider or handle. While it moves, a dotted line shows the cut of the triangles (Preview). At rest the plotter encloses the exact curve, also in a slanted plane, and its cells are drawn in space and as a flat picture (Enclosed). In a slanted plane the two directions are rounded to double precision, and the curve is enclosed in the plane with these rounded directions. Cut faces of closed surfaces are hatched. Switched off and on again, the section has its old place. Its colour is one that no surface has. The table of the cells of a slanted section names origin and directions of its two coordinates.
+
+**Shapes.** Cube, simplex and cross-polytope in four to ten dimensions, and the 24-, 120- and 600-cell, as projection and as slice. `max(|x|, |y|, |z|, |w|) = 1` is recognised as a cube. Corners nearer to the plane of a slice than 3e-7 of the size count as lying in it, because angles have six decimals; at every mark of the slider the slice therefore has the corners of the exact one. A slice that contains a cell is that cell. A shape turns in chosen planes by dragging, by slider and by Play; with reduced motion Play goes on in steps, twice a second. Surfaces and shapes are not drawn together: the chosen entry of the list decides.
 
 **Without WebGL2, or after the graphics card was reset,** the surface is drawn with fewer triangles by the simple drawing of the browser, and the page says so. A figure of a surface cannot be saved then; 3D files and tables can.
 
-**Limits.** Nothing is limited by a fixed size except the fields of the page: 500 cells per side and ten dimensions. The memory is computed before it is taken; above 1 GB the answer says how much is needed. A shape cannot be interrupted while it is computed.
+**Limits.** Nothing is limited by a fixed size except the fields of the page: 500 cells per side and ten dimensions. The memory is estimated before the work and computed before it is taken; above 1 GB the page says how much is needed, keeps a coarser surface and goes on if the user agrees. The web version can address 4 GB at most. A shape cannot be interrupted while it is computed.
 
-**Not there yet:** reading a point on a surface with its slopes, measuring distances, curves in space, PDF.
+**Files.** OBJ has all digits. STL has seven; far from the origin the page says so and offers to move the shape there.
+
+**Not there yet:** the edge of the domain for F(x, y, z) = 0, where a surface can end up to a cell early; reading a point on a surface with its slopes, measuring distances, curves in space, PDF.
 
 How the C++ code gets into the application on every system is decided in [ADR-010](../docs/ADRS/ADR-010-cpp-engines-in-the-application.md).
 
@@ -199,9 +206,10 @@ How the C++ code gets into the application on every system is decided in [ADR-01
 - On phones the plot takes the room that the list leaves, instead of two fifths of the window.
 - A pale border of two pixels stays around the plot for the frame of the keyboard focus, which would otherwise cover marked cells.
 - The logo is the letter alone on ink black; the design showed an earlier one.
-- In space, a formula with z does not open the other picture by itself; the page offers it, so that nobody loses the picture that he is looking at. In the plane, z stays a letter with a slider.
+- A formula with z opens the picture in space by itself only if it is the only equation of the plane. Otherwise the page offers it, so that nobody loses the picture that he is looking at. In the plane, z stays a letter with a slider.
 - The tools Point and Measure, PDF and the tabs of other views are not shown, because they do not exist.
 - The mesh of z = f(x, y) has two numbers of cells, because its heights are computed and not looked for.
 - On phones the choice between projection and slice stands in the picture, and "Plane | Space" stays above it.
 - New are the choices of lines on a surface, opacity, box and cells, the button "Add a shape", Play, and what dragging turns.
 - The picture keeps its size while it turns. In the design it was fitted again in every direction, which looks like breathing.
+- The numbers of the flat section stand outside it, where they cover no cell. A long formula goes on in the next line before a sign.

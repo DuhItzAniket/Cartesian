@@ -12,6 +12,7 @@ use cartesian_shapes as shapes;
 use cartesian_shapes::{CutFacts, Form, Grid, Kind, Refusal, SurfaceFacts};
 
 use crate::formula::{Coordinates, uses_library_functions};
+use crate::missed::{Missed, Search};
 use crate::{Error, ErrorKind, limits, read_in};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -21,7 +22,8 @@ pub struct SurfaceRequest<'a> {
     pub names: Vec<&'a str>,
     pub values: Vec<f64>,
     pub grid: Grid,
-    /// Also measure how far the triangles lie from the formula.
+    /// Also measure how far the triangles lie from the formula, and look for cells in which a part of the
+    /// surface may have been missed.
     pub measure: bool,
     /// In bytes.
     pub memory_limit: u64,
@@ -41,6 +43,9 @@ pub struct SurfaceWork {
     grid: Grid,
     uses_library_functions: bool,
     memory_limit: u64,
+    /// The function of x, y and z, if missed parts are to be looked for.
+    tape: Option<Tape>,
+    search: Option<Search>,
 }
 
 /// A finished surface.
@@ -51,6 +56,8 @@ pub struct Surface {
     pub grid: Grid,
     pub uses_library_functions: bool,
     pub facts: SurfaceFacts,
+    /// `None` if nobody looked, and for z = f(x, y), whose surface lies over every point of the grid.
+    pub missed: Option<Missed>,
 }
 
 fn compile(expr: &Expr, names: &[&str]) -> Result<Tape, Error> {
@@ -126,18 +133,32 @@ impl SurfaceWork {
             grid: request.grid,
             uses_library_functions: uses_library_functions(&expr),
             memory_limit: limit,
+            tape: (request.measure && form == Form::Implicit).then_some(tape),
+            search: None,
         })
     }
 
     /// Works for about so many evaluations of the formula and returns whether that was the end.
     pub fn advance(&mut self, evaluations: u64) -> Result<bool, Error> {
-        self.shape
-            .advance(evaluations)
-            .map_err(|r| refusal(r, self.memory_limit))
+        let refused = |r| refusal(r, self.memory_limit);
+        if !self.shape.advance(evaluations).map_err(refused)? {
+            return Ok(false);
+        }
+        if let Some(tape) = self.tape.take() {
+            let vertices = self.shape.vertices().map_err(refused)?;
+            let triangles = self.shape.triangles().map_err(refused)?;
+            self.search = Some(Search::new(tape, &self.grid, &vertices, &triangles));
+            return Ok(false);
+        }
+        Ok(self.search.as_mut().is_none_or(|s| s.advance(evaluations)))
     }
 
     pub fn progress(&self) -> f64 {
-        self.shape.progress()
+        match (&self.tape, &self.search) {
+            (None, None) => self.shape.progress(),
+            (_, None) => 0.8 * self.shape.progress(),
+            (_, Some(search)) => 0.8 + 0.2 * search.progress(),
+        }
     }
 
     pub fn finish(self) -> Result<Surface, Error> {
@@ -148,6 +169,7 @@ impl SurfaceWork {
             form: self.form,
             grid: self.grid,
             uses_library_functions: self.uses_library_functions,
+            missed: self.search.map(|s| s.result()),
         })
     }
 }
@@ -173,6 +195,7 @@ fn refusal(r: Refusal, limit: u64) -> Error {
                 "This has more parts than can be numbered.".into()
             };
             Error {
+                megabytes: (bytes < 4e15).then(|| (bytes / 1048576.0).ceil() as u32),
                 advice: "Take fewer cells, or allow more memory.".into(),
                 ..Error::new(ErrorKind::Memory, message)
             }
@@ -188,6 +211,9 @@ fn refusal(r: Refusal, limit: u64) -> Error {
                 "The slice nearly contains a face, and rounding hides on which side its corners lie.",
             )
         },
+        Refusal::FaceNotStored => {
+            Error::new(ErrorKind::Internal, "The faces for this slice are missing.")
+        }
         Refusal::Internal(reason) => Error::new(ErrorKind::Internal, reason),
     }
 }
@@ -225,13 +251,25 @@ fn at_most(value: f64) -> String {
     if (-3..=9).contains(&digits) {
         format!("{up:.*}", digits.max(0) as usize)
     } else {
-        format!("{up:.1e}").replace("e", " × 10^")
+        let text = format!("{up:.1e}");
+        let (number, exponent) = text.split_once('e').unwrap_or((&text, "0"));
+        format!("{number} × 10{}", raised(exponent))
     }
 }
 
+/// An exponent in raised digits.
+fn raised(exponent: &str) -> String {
+    let digits = ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'];
+    let raise = |c: char| c.to_digit(10).map_or('⁻', |d| digits[d as usize]);
+    exponent.chars().map(raise).collect()
+}
+
 fn about(value: f64) -> String {
-    let digits = 1 - value.log10().floor() as i32;
-    format!("{value:.*}", digits.clamp(0, 12) as usize)
+    if value == 0.0 {
+        return "0".into();
+    }
+    let digits = 1 - value.abs().log10().floor() as i32;
+    format!("{value:.*}", digits.clamp(0, 12) as usize).replace('-', "\u{2212}")
 }
 
 impl Surface {
@@ -241,6 +279,9 @@ impl Surface {
     }
 
     /// What the mesh does not show, and what was measured, in plain words.
+    ///
+    /// Two different things can be missed: parts too small or too thin for the grid, and, for an equation
+    /// F(x, y, z) = 0, parts of any size on which F does not change its sign.
     pub fn notes(&self) -> Vec<String> {
         let f = &self.facts;
         let mut notes = Vec::new();
@@ -252,24 +293,44 @@ impl Surface {
             .map(|d| about((self.grid.high[d] - self.grid.low[d]) / f64::from(self.grid.cells[d])))
             .collect();
         let (points, cell) = (grouped(f.samples), cell.join(" by "));
-        if f.triangles == 0 && f.undefined_samples < f.samples {
-            notes.push(format!(
-                "No part of the surface was found in the box, looking at {points} points. A part smaller than a cell of {cell} can have been missed."
-            ));
-        } else {
-            notes.push(format!(
-                "The formula was computed at {points} points of a grid. Parts smaller than a cell of {cell} can be missing."
-            ));
+        let sampled =
+            format!("The formula was computed at {points} points of a grid with cells of {cell}.");
+        match self.form {
+            Form::Height => notes.push(format!(
+                "{sampled} Whatever is narrower than a cell, such as a peak, a crack or a step, can be missing."
+            )),
+            Form::Implicit if f.undefined_samples == f.samples => notes.push(sampled),
+            Form::Implicit => {
+                notes.push(format!(
+                    "{sampled} A part of the surface is found where left minus right side changes its sign between two neighbouring points."
+                ));
+                notes.push(self.missing());
+            }
         }
-        if f.test_points > f.unresolved_points {
-            let tested = grouped(f.test_points - f.unresolved_points);
+        if f.triangles == 0 && f.undefined_samples < f.samples && self.form == Form::Height {
+            notes.push("No part of the surface was found in the box.".into());
+        }
+        let measured = f.test_points - f.unresolved_points - f.points_beyond_edge;
+        if measured > 0 {
+            let tested = grouped(measured);
             let most = at_most(f.largest_deviation);
-            notes.push(match self.form {
-                Form::Height => format!(
-                    "At {tested} test points on the triangles, the drawn height is at most {most} away from the formula."
+            // As large as the numbers that were computed with.
+            let scale = (0..3)
+                .map(|d| self.grid.low[d].abs().max(self.grid.high[d].abs()))
+                .fold(0.0, f64::max);
+            let rounding = f.largest_deviation <= 1e-13 * scale;
+            notes.push(match (self.form, rounding) {
+                (Form::Height, true) => format!(
+                    "At {tested} test points on the triangles, the drawn height differs from the formula by rounding errors only."
                 ),
-                Form::Implicit => format!(
-                    "From {tested} test points on the triangles, the equation holds at most {most} away."
+                (Form::Implicit, true) => format!(
+                    "At {tested} test points on the triangles, the equation holds up to rounding errors."
+                ),
+                (Form::Height, false) => format!(
+                    "At {tested} test points on the triangles, the drawn height is at most {most} away from the formula. Between them it can be more."
+                ),
+                (Form::Implicit, false) => format!(
+                    "From {tested} test points on the triangles, the equation holds at most {most} away. Between them it can be more."
                 ),
             });
         }
@@ -280,13 +341,20 @@ impl Surface {
             ));
         }
         if f.undefined_samples > 0 {
-            notes.push(if f.undefined_samples == f.samples {
-                format!("The formula has no value at any of the {points} points.")
-            } else {
-                format!(
-                    "At {} of the {points} points the formula has no value. The surface ends beside them, up to one cell early.",
-                    grouped(f.undefined_samples)
-                )
+            let without = format!(
+                "At {} of the {points} points the formula has no value.",
+                grouped(f.undefined_samples)
+            );
+            notes.push(match self.form {
+                _ if f.undefined_samples == f.samples => {
+                    format!("The formula has no value at any of the {points} points.")
+                }
+                Form::Height => format!(
+                    "{without} The last places with a value between the points were looked for, and straight lines join them."
+                ),
+                Form::Implicit => {
+                    format!("{without} The surface ends beside them, up to one cell early.")
+                }
             });
         }
         if f.jump_triangles > 0 {
@@ -299,6 +367,40 @@ impl Surface {
             notes.push("The surface goes on outside the box.".into());
         }
         notes
+    }
+
+    /// Where a part of F(x, y, z) = 0 may be that has no triangles.
+    fn missing(&self) -> String {
+        let found = self.facts.triangles > 0;
+        match &self.missed {
+            None => {
+                let start = if found { "" } else { "Nothing was found. " };
+                format!(
+                    "{start}Parts can be missing: those smaller than a cell, and parts of any size where the sign does not change or two sheets lie closer together than a cell."
+                )
+            }
+            Some(Missed { cells: 0, .. }) if found => {
+                "Interval arithmetic excludes the equation from all cells that neither hold a triangle nor touch one that does. Parts can be missing only in the cells that remain.".into()
+            }
+            Some(Missed { cells: 0, .. }) => {
+                "Interval arithmetic excludes the equation from every cell: the box holds no part of the surface.".into()
+            }
+            Some(missed) => {
+                let place = missed
+                    .example
+                    .iter()
+                    .flatten()
+                    .zip(["x", "y", "z"])
+                    .map(|(v, name)| format!("{name} = {}", about(*v)))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let start = if found { "" } else { "Nothing was found, but this does not mean that nothing is there. " };
+                format!(
+                    "{start}Parts of any size can be missing: in {} without triangles, for example at {place}, interval arithmetic cannot exclude the equation.",
+                    if missed.cells == 1 { "1 cell".into() } else { format!("{} cells", grouped(missed.cells)) }
+                )
+            }
+        }
     }
 
     pub fn positions(&self) -> Result<Vec<f32>, Error> {
@@ -426,8 +528,10 @@ pub struct Polytope {
     /// Largest difference between the distance of a vertex from the centre and the circumradius, as a
     /// share of it. Rotations change it by rounding only.
     pub error: f64,
-    /// `None` if no slice was asked for.
+    /// `None` if no slice was asked for or it was refused.
     pub slice: Option<Drawn>,
+    /// Why the slice was refused. The body is there all the same.
+    pub slice_refused: Option<Error>,
     /// Surface and volume of the slice, if it is a solid in three dimensions.
     pub size: Option<(f64, f64)>,
 }
@@ -451,17 +555,12 @@ pub fn polytope(request: &PolytopeRequest) -> Result<Polytope, Error> {
         return Err(Error::new(ErrorKind::Shape, message));
     }
     // A picture of a slice needs its 2-faces, which come from faces of one dimension more for every slice.
-    let up_to = (2 + request.slices.len()).min(n);
-    let mut body = shapes::Polytope::new(kind, n, request.circumradius, up_to, limit / 4).map_err(
-        |r| match r {
-            // The slice, the lists that are handed out and the answer come on top.
-            Refusal::TooLarge { bytes } => refusal(Refusal::TooLarge { bytes: 4.0 * bytes }, limit),
-            other => refused(other),
-        },
-    )?;
-    for &(from, to, angle) in &request.rotations {
-        body.rotate(from as usize, to as usize, angle)
-            .map_err(refused)?;
+    let mut body = turned(request, kind, (2 + request.slices.len()).min(n))?;
+    let mut sliced = slices(&body, &request.slices);
+    if let Some(Err(Refusal::FaceNotStored)) = sliced {
+        // The plane touches the body in a large face. All faces below the body are enough for that.
+        body = turned(request, kind, n - 1)?;
+        sliced = slices(&body, &request.slices);
     }
     if !body.is_consistent() {
         let message = "The faces of the body do not fit together.";
@@ -473,26 +572,62 @@ pub fn polytope(request: &PolytopeRequest) -> Result<Polytope, Error> {
         .chunks_exact(n)
         .map(|v| (radius(v) / request.circumradius - 1.0).abs())
         .fold(0.0, f64::max);
-    let mut sliced: Option<shapes::Polytope> = None;
-    for &offset in &request.slices {
-        let next = sliced.as_ref().unwrap_or(&body).slice(offset);
-        sliced = Some(next.map_err(refused)?);
-    }
     let known = (0..n).map(|k| kind.face_count(n, k)).collect();
-    Ok(Polytope {
+    let mut result = Polytope {
         last: vertices.chunks_exact(n).map(|v| v[n - 1] as f32).collect(),
         error,
-        size: sliced.as_ref().and_then(|s| s.size()),
-        slice: sliced
-            .map(|s| {
-                let below = s.dimension().unwrap_or(0);
-                let counts = (0..below.min(3)).map(|k| s.count(k) as f64).collect();
-                draw(&s, counts, request.eye, true)
-            })
-            .transpose()
-            .map_err(refused)?,
+        size: None,
+        slice: None,
+        slice_refused: None,
         body: draw(&body, known, request.eye, request.polygons).map_err(refused)?,
-    })
+    };
+    let drawn = sliced.map(|s| {
+        let s = s?;
+        let below = s.dimension().unwrap_or(0);
+        let counts = (0..below.min(3)).map(|k| s.count(k) as f64).collect();
+        Ok((s.size(), draw(&s, counts, request.eye, true)?))
+    });
+    match drawn {
+        None => {}
+        Some(Ok((size, slice))) => (result.size, result.slice) = (size, Some(slice)),
+        Some(Err(r)) => result.slice_refused = Some(refused(r)),
+    }
+    Ok(result)
+}
+
+/// The body in its position, with faces up to dimension `up_to`.
+fn turned(request: &PolytopeRequest, kind: Kind, up_to: usize) -> Result<shapes::Polytope, Error> {
+    let limit = request.memory_limit;
+    let n = request.dimension as usize;
+    let refused = |r| match r {
+        // The slice, the lists that are handed out and the answer come on top.
+        Refusal::TooLarge { bytes } => refusal(Refusal::TooLarge { bytes: 4.0 * bytes }, limit),
+        Refusal::Invalid(reason) => Error::new(ErrorKind::Shape, reason),
+        other => refusal(other, limit),
+    };
+    let mut body =
+        shapes::Polytope::new(kind, n, request.circumradius, up_to, limit / 4).map_err(refused)?;
+    for &(from, to, angle) in &request.rotations {
+        body.rotate(from as usize, to as usize, angle)
+            .map_err(refused)?;
+    }
+    Ok(body)
+}
+
+/// Corners nearer to the plane of a slice than this share of the size of the body lie in it. The page gives
+/// angles with six decimals of a degree, an error of up to 1e-8 in every turn, and positions of corners in
+/// single precision, about 1e-7.
+const ROUNDED: f64 = 3e-7;
+
+fn slices(body: &shapes::Polytope, offsets: &[f64]) -> Option<Result<shapes::Polytope, Refusal>> {
+    let (first, rest) = offsets.split_first()?;
+    Some(
+        rest.iter()
+            .try_fold(body.slice(*first, ROUNDED), |s, &offset| {
+                Ok(s?.slice(offset, ROUNDED))
+            })
+            .flatten(),
+    )
 }
 
 fn draw(
@@ -557,7 +692,8 @@ mod tests {
         assert_eq!(at_most(0.25), "0.25");
         assert_eq!(at_most(12.01), "13");
         assert_eq!(at_most(0.0), "0");
-        assert_eq!(at_most(2.21e-16), "2.3 × 10^-16");
+        assert_eq!(at_most(2.21e-16), "2.3 × 10⁻¹⁶");
+        assert_eq!(at_most(3.01e12), "3.1 × 10¹²");
         assert_eq!(about(0.0416), "0.042");
         assert_eq!(about(1234.5), "1234");
     }

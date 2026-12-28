@@ -10,11 +10,12 @@
   import { messageOf, type Session } from "../session.svelte.ts";
   import { surfacesOf } from "../space/from-session.ts";
   import { paint, toSvg, type Mark } from "../space/marks.ts";
-  import { meshOf, meshOfSolid, obj, stl } from "../space/mesh.ts";
-  import { sectionName, shapePicture, surfacePicture, type PictureStyle } from "../space/scene.ts";
-  import { cutCsv, frameOf } from "../space/section.ts";
+  import { meshOf, meshOfSolid, middleOf, moved, obj, stl, tooFarForStl } from "../space/mesh.ts";
+  import { scaleNote } from "../space/heights.ts";
+  import { heightFor, sectionName, shapePicture, surfacePicture, type PictureStyle } from "../space/scene.ts";
+  import { cutCsv, frameOf, planeWords } from "../space/section.ts";
   import { SurfacePainter } from "../space/surface-gl.ts";
-  import { atMost, number } from "../space/words.ts";
+  import { atMost, degrees, missing, number, onlyRounding, seenFrom } from "../space/words.ts";
   import Dialog from "./Dialog.svelte";
   import NumberField from "./NumberField.svelte";
   import Segments from "./Segments.svelte";
@@ -42,6 +43,7 @@
   let ownCaption = $state<string | null>(null);
   let problem = $state("");
   let saving = $state(false);
+  let toOrigin = $state(false);
   let room = $state(0);
   let desk = $state<HTMLCanvasElement>();
 
@@ -53,16 +55,28 @@
   let chosen = $state(untrack(() => session.selected));
   const mesh = $derived(surfaces.find((s) => s.id === chosen) ?? surfaces[0] ?? null);
 
+  /** The numbers of STL are too coarse for this mesh where it lies. */
+  const far = $derived(!shape && mesh !== null && tooFarForStl(mesh.result));
+
   const millimetres = $derived(column === "one" ? 86 : column === "two" ? 178 : other);
-  /** As on the screen, but not wider than twice the height, because the bar and the numbers need room. */
+  /** The whole box is shown, as large as it fits, and not a part of it. */
+  const complete = $derived.by(() => {
+    const { zoom, right, down } = session.project.space.camera;
+    return !shape && zoom === 1 && right === 0 && down === 0;
+  });
+  /** As high as the box needs, or as on the screen, but not wider than twice the height. */
   const proportion = $derived.by(() => {
     const seen = session.spaceSize;
+    const width = millimetres * MILLIMETRES;
+    if (complete) return heightFor(session.project, surfaces, { ...look, size: { width, height: width } }) / width;
     if (!seen) return 0.75;
     const wide = shape && seen.width >= 560 ? seen.width / 2 : seen.width;
     return Math.min(1.4, Math.max(0.5, seen.height / wide));
   });
   const size = $derived({ width: millimetres * MILLIMETRES, height: millimetres * MILLIMETRES * proportion });
-  const colours = $derived((ink === "grey" ? palettes.grey : settings.palette).light);
+  const chosenColours = $derived((ink === "grey" ? palettes.grey : settings.palette).light);
+  /** Nearly white would be seen as a pale rectangle on paper. A ground that somebody chose stays. */
+  const colours = $derived(/^#f[0-9a-f]f[0-9a-f]f[0-9a-f]$/i.test(chosenColours.paper) ? { ...chosenColours, paper: "#ffffff" } : chosenColours);
   const fontSize = $derived(points * POINT);
 
   const measurer = document.createElement("canvas").getContext("2d")!;
@@ -70,17 +84,19 @@
     measurer.font = `${fontSize}px ${PLOT_FONT}`;
     return measurer.measureText(text).width;
   };
-  const style = $derived<PictureStyle>({
-    size, colours, fontSize, measure, line: 0.9, cutWidth: 2.2, flatBar: false, showAxes: withAxes, showBar: withBar, showHandle: withHandle,
+  const look = $derived<Omit<PictureStyle, "size">>({
+    colours, fontSize, measure, line: 0.9, cutWidth: 2.2, flatBar: false, showAxes: withAxes, showBar: withBar, showHandle: withHandle,
   });
+  const style = $derived<PictureStyle>({ ...look, size, fit: complete ? "this view" : "every view" });
 
   const caption = $derived.by(() => {
     const { camera, box } = session.project.space;
     const values = session.parameters.map(({ parameter: p }) => `${p.name} = ${String(p.value).replace("-", "\u2212")}`);
-    const seen = `Seen from ${number(camera.direction, 4)}\u00b0, ${number(camera.elevation, 4)}\u00b0 above, ${camera.perspective ? "in perspective" : "in parallel projection"}.`;
+    const note = scaleNote(session.project.space.scale, box);
+    const seen = `Seen ${seenFrom(camera)}, ${camera.perspective ? "in perspective" : "in parallel projection"}.`;
     if (shape && shaped) {
       const { dimension, circumradius, eye = 0, slices = [] } = shaped.settings;
-      const turns = shape.shape!.turns.map((t) => `${t.from + 1}\u2013${t.to + 1} by ${number(t.angle)}\u00b0`);
+      const turns = shape.shape!.turns.map((t) => `${t.from + 1}\u2013${t.to + 1} by ${degrees(t.angle)}`);
       return [
         `${shapeTitle(shape.shape!)}, corners at the distance ${number(circumradius)} from the centre${turns.length > 0 ? `, turned in the planes of the axes ${turns.join(", ")}` : ""}.`,
         pane === "slice" ? `Slice at ${slices.map((v) => number(v)).join(", ")} along ${dimension === 4 ? "the fourth direction" : "the hidden directions"}.` : eye > 0 ? `Projected from the distance ${number(eye)} along the hidden directions.` : "Parallel projection along the hidden directions.",
@@ -94,14 +110,14 @@
     const how = surfaces.map(({ id, result }) => {
       const cells = result.settings.cells.slice(0, result.form === "height" ? 2 : 3).join(" \u00d7 ");
       const { largestDeviation, testPoints } = result.facts;
-      const far = result.evidence === "Measured" ? `, at most ${atMost(largestDeviation!)} from the formula at ${count(testPoints)} test points` : ", distance to the formula not measured";
-      return `${surfaces.length > 1 ? `Surface ${session.numberOf(id)}: mesh` : "Mesh"} from ${cells} cells${far}; smaller parts can be missing.`;
+      const far = result.evidence !== "Measured" ? ", distance to the formula not measured" : `, ${onlyRounding(result) ? "only rounding errors" : `at most ${atMost(largestDeviation!)}`} from the formula at ${count(testPoints)} test points`;
+      return `${surfaces.length > 1 ? `Surface ${session.numberOf(id)}: mesh` : "Mesh"} from ${cells} cells${far}. ${missing(result)}`;
     });
     const contours = surfaces.filter((s) => s.lines === "contours").map((s) => number(s.step));
     const cut = section && `Section ${sectionName(section)}, ${all.cuts.length > 0 && all.cuts.every((c) => c.enclosed) ? "curve enclosed by interval subdivision" : "drawn from the triangles"}.`;
     return [
       `${surfaces.length > 1 ? "Surfaces" : "Surface"} ${joinedList}${values.length > 0 ? `, with ${values.join(", ")}` : ""}.`,
-      `Box: ${ends}.`,
+      `Box: ${ends}${note ? `, ${note}` : ""}.`,
       contours.length > 0 ? `Contours every ${[...new Set(contours)].join(", ")}.` : "",
       cut || "",
       ...how,
@@ -214,7 +230,8 @@
       return meshFormat === "stl" ? stl(solid, session.project.title) : obj(solid, note);
     }
     if (!mesh) throw new Error("There is no surface to save.");
-    const own = meshOf(mesh.result);
+    const whole = meshOf(mesh.result);
+    const own = meshFormat === "stl" && far && toOrigin ? moved(whole, middleOf(mesh.result.settings.box)) : whole;
     return meshFormat === "stl" ? stl(own, session.project.title) : obj(own, note);
   }
 
@@ -230,7 +247,7 @@
         const content =
           table === "line"
             ? cutCsv(cutLines, `Section ${sectionName(section!)}: lines from the triangles of the mesh, a preview. Points of one line follow each other.\n${caption}`)
-            : cellsCsv(enclosed, `Undecided cells of the section ${sectionName(section!)}: every point of its curve lies in one of them.\n${caption}`, frame!.names);
+            : cellsCsv(enclosed, [`Undecided cells of the section ${sectionName(section!)}: every point of its curve in the box lies in one of them.`, planeWords(frame!), caption].filter(Boolean).join("\n"), frame!.names);
         if ((await files.save(title, "csv", content)) === null) return;
       } else {
         // Everything is made before the first file is written, so that a failure leaves no half of a set.
@@ -289,6 +306,10 @@
               {#each surfaces as s (s.id)}<option value={String(s.id)}>{session.numberOf(s.id)}: {session.lineOf(entryOf(s.id))}</option>{/each}
             </select>
           {/if}
+          {#if meshFormat === "stl" && far}
+            <span class="name top">Place</span>
+            <label class="check"><input type="checkbox" bind:checked={toOrigin} />Move the middle of the box to the origin</label>
+          {/if}
         {:else}
           <span class="name top">Table</span>
           <div class="choices">
@@ -341,7 +362,7 @@
         <p class="about m">
           {#if what === "mesh"}
             {#if shape}The slice as a closed solid, {shaped?.slice?.dimension === 3 ? count(shaped.slice.counts[2], "face") : "not available here"}.
-            {:else if mesh}{count(mesh.result.triangles.length / 3, "triangle")} of the whole surface, uncut. {mesh.result.facts.closed ? "The mesh is closed." : "The mesh is open; a printer needs a closed one."} {mesh.result.notes[0]}{/if}
+            {:else if mesh}{count(mesh.result.triangles.length / 3, "triangle")} of the whole surface, uncut. {mesh.result.facts.closed ? "The mesh is closed." : "The mesh is open; a printer needs a closed one."} {missing(mesh.result)}{" "}{#if meshFormat === "stl" && far && !toOrigin}<b>STL has seven digits. So far from the origin, corners move by a noticeable part of a triangle, and some triangles turn over.</b> Move the shape to the origin, or take OBJ.{/if}{/if}
             Lengths are those of the equation; {meshFormat === "stl" ? "STL names no unit" : "OBJ names no unit"}.
           {:else if !section}There is no section. Add one with the tool "Section plane".
           {:else if table === "line"}{count(cutLines.reduce((sum, c) => sum + c.cut.segments.length / 6, 0), "segment")} from the triangles. This is a preview: it follows the mesh, not the formula.

@@ -61,6 +61,7 @@ fn check(status: i32, reason: &str) -> Result<(), Refusal> {
         ffi::OK => Ok(()),
         ffi::TOO_LARGE => Err(Refusal::OutOfMemory),
         ffi::AMBIGUOUS => Err(Refusal::Ambiguous),
+        ffi::FACE_NOT_STORED => Err(Refusal::FaceNotStored),
         _ => Err(Refusal::Invalid(reason.into())),
     }
 }
@@ -174,7 +175,11 @@ impl Polytope {
     }
 
     /// The points whose last coordinate is `offset`, in one dimension less. It may be empty.
-    pub fn slice(&self, offset: f64) -> Result<Self, Refusal> {
+    ///
+    /// Corners nearer to the plane than `tolerance` times the size of the body count as lying in it.
+    /// Refused with [`Refusal::FaceNotStored`] if the plane touches the body in a face of more dimensions
+    /// than are stored; with faces up to `space() - 1` this does not happen.
+    pub fn slice(&self, offset: f64, tolerance: f64) -> Result<Self, Refusal> {
         let mut normal = room(self.space())?;
         let mut out = std::ptr::null_mut();
         if let Some(last) = normal.last_mut() {
@@ -182,7 +187,13 @@ impl Polytope {
         }
         // SAFETY: the normal has one number per axis.
         let status = unsafe {
-            ffi::cartesian_polytope_slice(self.0.as_ptr(), normal.as_ptr(), offset, &mut out)
+            ffi::cartesian_polytope_slice_within(
+                self.0.as_ptr(),
+                normal.as_ptr(),
+                offset,
+                tolerance,
+                &mut out,
+            )
         };
         check(
             status,
@@ -198,6 +209,10 @@ impl Polytope {
         let status = unsafe {
             ffi::cartesian_polytope_project(self.0.as_ptr(), distance, out.as_mut_ptr(), out.len())
         };
-        check(status, "The eye must lie outside the body.").map(|()| out)
+        check(
+            status,
+            "The eye is too near for this position of the body. With more than four dimensions, every hidden direction needs more distance.",
+        )
+        .map(|()| out)
     }
 }

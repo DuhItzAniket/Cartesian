@@ -13,14 +13,18 @@ import {
   angleOf, cubePositionOf, firstSpace, firstSpaceCamera, inPosition, newShape, planesOf, shapeOf, shapeTitle, turned, wrapped, type SpaceCamera,
 } from "../src/project/space.ts";
 import { boxMarks, ticksOf } from "../src/space/axes.ts";
-import { closer, cornersOf, dot, Lens, lookAlong, lookOf, onto, orbit, shifted } from "../src/space/camera.ts";
-import { boxOnHeights, cellsFor, isFitted, PROBE, probeRequest, rangeOfHeights, roundBox } from "../src/space/heights.ts";
+import { between, closer, cornersOf, dot, holding, Lens, lookAlong, lookOf, onto, orbit, roundBelow, shifted } from "../src/space/camera.ts";
+import { ALLOWED, boxOnHeights, cellsFor, isFitted, megabytesFor, PROBE, probeRequest, rangeOfHeights, roundBox, scaleNote } from "../src/space/heights.ts";
 import { toSvg } from "../src/space/marks.ts";
-import { meshOf, meshOfSolid, obj, stl, type Mesh } from "../src/space/mesh.ts";
-import { cornerPlaces, projectionMarks, requestOf, sliceMarks } from "../src/space/polytope.ts";
-import { contourStep, sectionName } from "../src/space/scene.ts";
-import { axisOf, cutCsv, frameOf, fromShares, inShares, joined, offsets, toShares } from "../src/space/section.ts";
-import { atMost, facesOf, inShort } from "../src/space/words.ts";
+import { meshOf, meshOfSolid, middleOf, moved, obj, stl, tooFarForStl, type Mesh } from "../src/space/mesh.ts";
+import { cornerPlaces, projectionMarks, reachOf, requestOf, sliceMarks } from "../src/space/polytope.ts";
+import { contourStep, heightFor, sectionColour, sectionName, surfacePicture } from "../src/space/scene.ts";
+import { axisOf, cutCsv, frameOf, fromShares, inShares, joined, offsets, planeWords, toShares } from "../src/space/section.ts";
+import { atMost, degrees, facesOf, inShort, missing, number, seenFrom } from "../src/space/words.ts";
+import { Pace } from "../src/space/pace.ts";
+import { pointAt } from "../src/space/pick.ts";
+import { lineOf, partsOf } from "../src/formula/text.ts";
+import { History } from "../src/project/history.ts";
 import { wasmModule } from "./helpers.ts";
 
 const module = new WasmModule(wasmModule);
@@ -88,9 +92,92 @@ test("the box fits beside the numbers in the standard view, and keeps its size w
     const corners = cornersOf(box).map((p) => lens.see(p));
     const [xs, ys] = [corners.map((c) => c[0]), corners.map((c) => c[1])];
     assert.ok(Math.min(...xs) > 39.99 && Math.max(...xs) < 780.01 && Math.min(...ys) > 9.99 && Math.max(...ys) < 570.01);
-    const other = new Lens({ ...firstSpaceCamera, perspective, direction: 10, elevation: 70 }, size, box, false, room);
-    assert.equal(other.scale, lens.scale);
+    // In every direction the middle of the box is in the middle of the room, and every standard view shows all of it.
+    const centre: Triple = [(box.xMin + box.xMax) / 2, (box.yMin + box.yMax) / 2, (box.zMin + box.zMax) / 2];
+    for (const [direction, elevation] of [[10, 70], [170, -40], [90, 0], [-90, 0], [0, 0], [180, 0], [0, 90], [0, -90]]) {
+      for (const [b, middle] of [[box, centre], [{ ...cube(5), zMin: -1, zMax: 1 }, [0, 0, 0]]] as [Box, Triple][]) {
+        const [first, other] = [firstSpaceCamera, { ...firstSpaceCamera, direction, elevation }].map((c) => new Lens({ ...c, perspective }, size, b, false, room));
+        assert.equal(other.scale, first.scale);
+        near(other.see(middle)[0], 410);
+        near(other.see(middle)[1], 290);
+        if (direction % 90 !== 0) continue;
+        for (const [x, y] of cornersOf(b).map((p) => other.see(p))) assert.ok(x > 39.99 && x < 780.01 && y > 9.99 && y < 570.01, `${direction} ${elevation}: ${x} ${y}`);
+      }
+    }
+    // For a figure the present view alone counts, and the box touches the room on two sides.
+    const only = new Lens({ ...firstSpaceCamera, perspective }, size, box, false, room, "this view");
+    const places = cornersOf(box).map((p) => only.see(p));
+    const free = [Math.min(...places.map((c) => c[0])) - 40, 780 - Math.max(...places.map((c) => c[0])), Math.min(...places.map((c) => c[1])) - 10, 570 - Math.max(...places.map((c) => c[1]))];
+    assert.ok(free.filter((v) => Math.abs(v) < 1e-9).length >= 2 && Math.abs(free[0] - free[1]) < 1e-9 && Math.abs(free[2] - free[3]) < 1e-9, free.join());
   }
+});
+
+test("an enlarged picture turns about the point that is studied, which stays where it is", () => {
+  const ball = surface("x^2 + y^2 + z^2 = 1");
+  const entry = { id: 1, result: ball, colour: 1, byHeight: false, opacity: 1, lines: "none", step: 1, stale: false } as const;
+  let camera = closer(firstSpaceCamera, size, 6, 470, 260);
+  const lens = new Lens(camera, size, cube(1.3), false, room);
+  const pressed = [430, 310] as const;
+  const p = pointAt(lens, [entry], null, ...pressed)!;
+  // Shares of a triangle on the screen are not exactly those in space, so the point is a fraction of a pixel beside.
+  const at = [lens.see(p)[0], lens.see(p)[1]] as const;
+  assert.ok(Math.hypot(at[0] - pressed[0], at[1] - pressed[1]) < 0.1);
+  near(Math.hypot(...p), 1, 4e-3, "a point of the ball");
+  assert.ok(dot(p, lens.eye) > 0, "on the near side");
+  for (const [dx, dy] of [[100, 0], [-30, 60], [55, -20]]) {
+    camera = holding(orbit(camera, dx, dy), lens, p, at);
+    const seen = lens.with(camera).see(p);
+    near(seen[0], at[0], 1e-6);
+    near(seen[1], at[1], 1e-6);
+  }
+  // What the section hides cannot be taken hold of, and beside the surface there is nothing.
+  const section = { normal: [0, 0, 1], offset: p[2] - 0.1, hide: "above", hatch: true, colour: 2 } as const;
+  assert.notDeepEqual(pointAt(lens, [entry], section, ...at), p);
+  assert.equal(pointAt(new Lens(firstSpaceCamera, size, cube(1.3), false, room), [entry], null, 5, 5), null);
+});
+
+test("between two views the way is the shorter one and ends exactly", () => {
+  const [from, to] = [{ ...firstSpaceCamera, direction: 170, zoom: 1 }, { ...firstSpaceCamera, direction: -170, elevation: 90, zoom: 4 }];
+  const half = between(from, to, 0.5);
+  assert.deepEqual([half.direction, half.elevation, half.zoom], [180, 60, 2]);
+  assert.deepEqual([between(from, to, 0).direction, between(from, to, 1)], [170, to]);
+});
+
+test("a slow device is known by the pace of its screen, and one disturbance does not count for ever", () => {
+  const thirty = new Pace();
+  assert.ok(thirty.unknown);
+  for (let i = 0; i < 6; i++) thirty.rested(33.3);
+  assert.ok(!thirty.unknown);
+  thirty.begin(0);
+  for (let i = 0; i < 50; i++) thirty.moved(33.4, i * 33);
+  assert.ok(!thirty.weak, "a screen with 30 pictures per second is not a slow device");
+  const sixty = new Pace();
+  for (let i = 0; i < 6; i++) sixty.rested(16.7);
+  sixty.begin(0);
+  for (const late of [30, 30, 30, 17, 40, 40, 40]) sixty.moved(late, 100);
+  assert.ok(!sixty.weak, "three late ones in a row are not enough");
+  sixty.moved(40, 100);
+  assert.ok(sixty.weak);
+  sixty.begin(2000);
+  assert.ok(sixty.weak, "the next movement follows at once");
+  sixty.begin(9000);
+  assert.ok(!sixty.weak, "after a rest the fine picture is tried again");
+});
+
+test("views that follow each other are one step of undo, whatever the pause between them", () => {
+  let now = 0;
+  const history = new History("a", () => now);
+  history.change("b", "text");
+  for (const view of ["b1", "b2", "b3"]) {
+    now += 5000;
+    history.change(view, "gaze", true);
+  }
+  history.undo();
+  assert.equal(history.present, "b");
+  history.undo();
+  assert.equal(history.present, "a");
+  for (let i = 0; i < 2; i++) history.redo();
+  assert.equal(history.present, "b3");
 });
 
 test("turning has no surprises: z stays upright, the way back leads back, the poles are ends", () => {
@@ -187,7 +274,16 @@ test("cells are nearly cubes, and a needle is drawn with equal sides", () => {
   assert.deepEqual(cellsFor("surface", { ...cube(1), zMax: 0 }, null), [72, 72, 36]);
   assert.deepEqual(cellsFor("height", { ...cube(1), zMax: 100 }, null), [120, 120, 2]);
   assert.deepEqual(cellsFor("surface", { ...cube(1), xMax: 999 }, 50), [50, 4, 4]);
-  assert.deepEqual([isFitted(null, cube(1)), isFitted(null, { ...cube(1), zMax: 50 }), isFitted("true", { ...cube(1), zMax: 50 })], [false, true, false]);
+  const high = (zMin: number, zMax: number): Box => ({ ...cube(5), zMin, zMax });
+  // Lengths are equal, also for a hemisphere and for waves that are ten times as wide as high. Only extreme boxes are fitted.
+  assert.deepEqual([cube(1), high(0, 3), high(-1, 1), high(0, 1), high(0, 0.9), high(-15, 15), high(-25, 25)].map((b) => isFitted(null, b)), [false, false, false, false, true, false, true]);
+  assert.equal(isFitted("true", high(-25, 25)), false);
+  // Whatever is not equal is said.
+  assert.deepEqual([scaleNote(null, high(-1, 1)), scaleNote("fit", high(-1, 1)), scaleNote(null, high(-25, 25)), scaleNote("fit", cube(1)), scaleNote("fit", { ...cube(1), xMax: 3 })],
+    [null, "z drawn 5 times as high", "z drawn at 1/5 of its height", null, "x, y and z drawn at different scales"]);
+  // The need is told before the work: the grid of 500 cells and its triangles do not fit into the usual limit.
+  assert.ok(megabytesFor("surface", [72, 72, 72]) < 20 && megabytesFor("surface", [400, 400, 400]) < ALLOWED && megabytesFor("surface", [500, 500, 500]) > ALLOWED);
+  assert.deepEqual([roundBelow(0.7), roundBelow(5), roundBelow(4.9), roundBelow(1234)], [0.5, 5, 2, 1000]);
   assert.deepEqual([contourStep(0, 3), contourStep(-5, 5), contourStep(0, 1e-3)], [0.25, 1, 1e-4]);
 });
 
@@ -216,6 +312,12 @@ test("the plane of a section has its corners in the box and coordinates of its o
   assert.equal(frameOf({ ...flat, offset: 9 }, box).outline.length, 0);
   assert.deepEqual([axisOf(flat), axisOf(slanted), offsets([1, 1, 1], cube(1))], [2, null, [-3, 3]]);
   assert.deepEqual([sectionName(flat), sectionName({ normal: [1, -2, 0], offset: -0.5 })], ["z = 1", "x \u2212 2y = \u22120.5"]);
+  // A table of a slanted section says how its two coordinates lie in space, with all digits.
+  assert.equal(planeWords(level), "");
+  const words = planeWords(frame).split("\n");
+  const read = (name: string) => words.find((l) => l.startsWith(`${name} = (`))!.slice(name.length + 4, -1).split(",").map(Number);
+  assert.deepEqual([read("origin"), read("u"), read("v")], [origin, u, v].map((p) => p.map((c) => c + 0)));
+  assert.match(words.at(-1)!, /rounded to double precision/);
   // In shares of the box, as the graphics card needs it.
   const plane = inShares([1, -2, 0.5], 0.7, box);
   const p: Triple = [0.7 + 2 * 0.25 - 0.5, 0.25, 1];
@@ -399,11 +501,83 @@ test("STL and OBJ hold the closed surface with its outside outside, also if the 
 
 test("words about a surface round to the safe side and name what may be missing", () => {
   assert.deepEqual([atMost(0.00441), atMost(0.0044), atMost(0), atMost(123.4), atMost(9.99)], ["0.0045", "0.0044", "0", "130", "10"]);
-  const measured = surface("x^2 + y^2 + z^2 = 1", { measure: true });
-  assert.match(inShort(measured), /^Drawn within 0\.\d+ of the formula\. Parts smaller than 0\.087 can be missing\.$/);
-  assert.ok(Number(/within (\S+)/.exec(inShort(measured))![1]) >= measured.facts.largestDeviation!);
-  assert.match(inShort(surface("x^2 + y^2 + z^2 = 1")), /^Parts smaller than/);
-  assert.match(inShort(surface("x^2 + y^2 + z^2 = 9")), /^No part of the surface was found in the box\. Parts smaller/);
+  assert.deepEqual([number(-2.21e-16, 2), number(3e12), number(-0.5), degrees(35.26439)], ["\u22122.2 \u00d7 10\u207b\u00b9\u2076", "3 \u00d7 10\u00b9\u00b2", "\u22120.5", "35.26\u00b0"]);
+  assert.deepEqual([[-37.5, 30], [10, -14], [0, 0]].map(([direction, elevation]) => seenFrom({ direction, elevation })), ["from \u221237.5\u00b0, 30\u00b0 above", "from 10\u00b0, 14\u00b0 below", "from 0\u00b0, level"]);
+  const ball = "x^2 + y^2 + z^2 = 1";
+  const measured = surface(ball, { measure: true });
+  // The measured distance holds at the test points and nowhere else.
+  assert.match(inShort(measured), /^At most 0\.\d+ from the formula at the test points\. Parts can be missing only in and beside the cells with triangles\.$/);
+  assert.ok(Number(/most (\S+)/.exec(inShort(measured))![1]) >= measured.facts.largestDeviation!);
+  // Not only small parts: this holds for every text that does not rest on the search.
+  assert.match(inShort(surface(ball)), /^Small parts can be missing, and large ones on which the sign does not change\.$/);
+  assert.match(inShort(surface(ball.replace("1", "9"), { measure: true })), /^No part of the surface was found in the box\. Interval arithmetic excludes every cell\.$/);
+  assert.equal(missing(surface(ball)), "Parts smaller than a cell of 0.087 can be missing, and larger ones on which the sign does not change.");
+  assert.match(inShort(surface("(x^2 + y^2 + z^2 - 1)^2 (x^2 + y^2 + z^2 - 0.1) = 0", { measure: true })), /from the formula at the test points\. Parts of any size can be missing: [\d,]+ cells without triangles are not excluded\.$/);
+  assert.match(inShort(surface("z = x y", { measure: true, cells: [30, 30, 2] })), /Whatever is narrower than a cell of 0\.087 can be missing\.$/);
+  assert.match(inShort(surface("z = x/2 + y/4", { measure: true, cells: [30, 30, 2] })), /^At the test points the formula holds up to rounding errors\./);
+});
+
+test("far from the origin OBJ keeps every digit, and STL is refused silence", () => {
+  const at = (x: number, half = 1.3): Box => ({ xMin: x - half, xMax: x + half, yMin: -half, yMax: half, zMin: -half, zMax: half });
+  const far = surface("(x - 100000)^2 + y^2 + z^2 = 1", { box: at(1e5) });
+  const mesh = meshOf(far);
+  const lines = new TextDecoder().decode(obj(mesh, "Far")).split("\n");
+  const corners = lines.filter((l) => l.startsWith("v ")).map((l) => l.split(" ").slice(1).map(Number) as unknown as Triple);
+  assert.deepEqual(corners, mesh.corners);
+  near(solidity(corners, mesh.triangles).volume, far.facts.volume!, 1e-4);
+  assert.deepEqual([tooFarForStl(far), tooFarForStl(surface("x^2 + y^2 + z^2 = 1"))], [true, false]);
+  const area = ({ corners: c, triangles: t }: Mesh) => {
+    let sum = 0;
+    for (let i = 0; i < t.length; i += 3) {
+      const [a, b, d] = [c[t[i]], c[t[i + 1]], c[t[i + 2]]];
+      const [p, q] = [b.map((v, k) => v - a[k]), d.map((v, k) => v - a[k])];
+      sum += Math.hypot(p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]) / 2;
+    }
+    return sum;
+  };
+  assert.ok(Math.abs(area(readStl(stl(mesh, "Far"))) / far.facts.area - 1) > 3e-3, "the reason for the warning");
+  near(area(readStl(stl(moved(mesh, middleOf(far.settings.box)), "Near"))), far.facts.area, 1e-5);
+});
+
+test("a long formula is divided before signs of the outermost sum, and between brackets", () => {
+  const parts = (text: string) => {
+    const call = readCall(text, "space");
+    return partsOf((call.unpack(module.run(call.request).answer, run) as Formula).tree).map((nodes) => lineOf(["row", ...nodes]).trim());
+  };
+  assert.deepEqual(parts("x^4 + y^4 + z^4 - 5(x^2 + y^2 + z^2) + 11.8 = 0"), ["x\u2074", "+ y\u2074", "+ z\u2074", "\u2212 5(x\u00b2 + y\u00b2 + z\u00b2)", "+ 11.8", "= 0"].map((t) => t.replace("\u2212 ", "\u22125").replace("\u221255", "\u22125").replace(/^([+=]) /, "$1")));
+  assert.deepEqual(parts("(x^2 + 1)^2 (y - 1) = 0").length, 3);
+  assert.deepEqual(parts("z = -x + y").length, 2, "neither z = nor the sign of -x stands alone");
+});
+
+test("the section has a colour that no surface has, and a figure is as high as its box needs", () => {
+  let p: Project = { ...newProject([]), place: "space" };
+  p = addEquation(p, "x^2 + y^2 + z^2 = 4").project;
+  p = changeSpace(p, { section: { normal: [0, 0, 1], offset: 0, hide: "above", hatch: true, colour: 2 } });
+  assert.equal(sectionColour(p), 2);
+  p = addEquation(p, "z = x").project;
+  assert.deepEqual([p.equations.map((e) => e.colour), sectionColour(p)], [[1, 2], 3]);
+  assert.equal(sectionColour(changeEquation(p, p.equations[1].id, { shown: false })), 2);
+
+  const style = { size: { width: 325, height: 325 }, colours: palettes.standard.light, fontSize: 9, measure: (text: string) => 5 * text.length };
+  const low = { ...p, space: { ...p.space, box: { ...cube(5), zMin: -1, zMax: 1 }, section: null } };
+  const height = heightFor(low, [], style);
+  assert.ok(height < 0.65 * 325 && height >= 0.4 * 325, String(height));
+  const { lens } = surfacePicture(low, [], [], { ...style, size: { width: 325, height }, fit: "this view" });
+  const ys = cornersOf(low.space.box).map((c) => lens.see(c)[1]);
+  assert.ok(Math.min(...ys) > 5 && Math.min(...ys) < 20 && Math.max(...ys) > height - 45 && Math.max(...ys) < height - 5, `${ys} of ${height}`);
+  // Enlarged, no number is left, and a bar gives a length instead.
+  const words = (zoom: number) => surfacePicture({ ...p, space: { ...p.space, camera: { ...firstSpaceCamera, zoom } } }, [], [], style).front.flatMap((m) => (m.kind === "text" ? [m.text] : []));
+  assert.ok(!words(1).some((t) => t.startsWith("length")) && words(40).some((t) => /^length 0\.\d+$/.test(t)), words(40).join());
+});
+
+test("the picture of a projection is large enough in every number of dimensions", () => {
+  for (const dimension of [4, 5, 7, 10]) {
+    const shape = newShape("cross", dimension);
+    const turns = planesOf(dimension).map(([from, to], i) => ({ from, to, angle: 20 + 13 * i }));
+    const { body } = shapeResult(requestOf({ ...shape, turns }));
+    const most = Math.max(...Array.from({ length: body.positions.length / 3 }, (_, i) => Math.hypot(...body.positions.subarray(3 * i, 3 * i + 3))));
+    assert.ok(most <= reachOf(shape.size, shape.eye, dimension) * (1 + 1e-6), `${dimension}: ${most}`);
+  }
 });
 
 test("lines and texts of a figure cannot leave their attributes", () => {

@@ -2,14 +2,21 @@
 import type { DrawnPolytope, SurfaceResult } from "../engine/types.ts";
 import { count } from "../plot/words.ts";
 
+const raised: Record<string, string> = { "-": "\u207b", 0: "\u2070", 1: "\u00b9", 2: "\u00b2", 3: "\u00b3", 4: "\u2074", 5: "\u2075", 6: "\u2076", 7: "\u2077", 8: "\u2078", 9: "\u2079" };
+
 export const number = (v: number, digits = 6) => {
   const rounded = Number(v.toPrecision(digits));
-  const text = Math.abs(rounded) >= 1e7 || (rounded !== 0 && Math.abs(rounded) < 1e-4) ? rounded.toExponential().replace("e+", "e") : String(rounded);
-  return text.replaceAll("-", "\u2212");
+  const minus = (text: string) => text.replaceAll("-", "\u2212");
+  if (Math.abs(rounded) < 1e7 && (rounded === 0 || Math.abs(rounded) >= 1e-4)) return minus(String(rounded));
+  const [factor, exponent] = rounded.toExponential().replace("+", "").split("e");
+  return `${minus(factor)} \u00d7 10${[...exponent].map((c) => raised[c]).join("")}`;
 };
 export const degrees = (v: number) => `${number(v, 4)}\u00b0`;
+/** "from −37.5°, 30° above" */
+export const seenFrom = ({ direction, elevation }: { readonly direction: number; readonly elevation: number }) =>
+  `from ${degrees(direction)}, ${elevation === 0 ? "level" : `${degrees(Math.abs(elevation))} ${elevation > 0 ? "above" : "below"}`}`;
 
-/** Two significant digits, rounded up, because "at most" or "within" stands before the number. */
+/** Two significant digits, rounded up, because "at most" stands before the number. */
 export function atMost(value: number): string {
   if (!(value > 0)) return "0";
   const power = 10 ** (Math.floor(Math.log10(value)) - 1);
@@ -23,14 +30,42 @@ export function cellOf({ settings: { box, cells }, form }: SurfaceResult): strin
   return number(Math.max(...sides.slice(0, form === "height" ? 2 : 3)), 2);
 }
 
+/** The measured distance is no larger than the rounding of the numbers. As in bridge/src/space.rs. */
+export function onlyRounding({ facts, settings: { box } }: SurfaceResult): boolean {
+  const scale = Math.max(...Object.values(box).map(Math.abs));
+  return facts.largestDeviation !== null && facts.largestDeviation <= 1e-13 * scale;
+}
+
+/**
+ * What the grid can miss. Not only small parts: a surface on which the function does not change its sign is not found at
+ * any size, and neither are two sheets closer together than a cell.
+ */
+export function missing(result: SurfaceResult): string {
+  const { facts, form } = result;
+  const cell = `a cell of ${cellOf(result)}`;
+  if (form === "height") return `Whatever is narrower than ${cell} can be missing.`;
+  if (facts.missedCells === null) return `Parts smaller than ${cell} can be missing, and larger ones on which the sign does not change.`;
+  if (facts.missedCells > 0) return `Parts of any size can be missing: ${count(facts.missedCells, "cell")} without triangles ${facts.missedCells === 1 ? "is" : "are"} not excluded.`;
+  return facts.bounds === null ? "Interval arithmetic excludes every cell." : `Parts can be missing only in cells of ${cellOf(result)} with triangles and in those that touch them.`;
+}
+
+/** The same for the line below the picture, which has little room on phones. */
+function missingInShort(result: SurfaceResult): string {
+  const { facts, form } = result;
+  if (form === "height" || facts.missedCells) return missing(result);
+  if (facts.missedCells === null) return "Small parts can be missing, and large ones on which the sign does not change.";
+  return facts.bounds === null ? missing(result) : "Parts can be missing only in and beside the cells with triangles.";
+}
+
 /** One line below the picture. What was measured, and what the grid can miss. */
 export function inShort(result: SurfaceResult): string {
   const { facts } = result;
-  const missing = `Parts smaller than ${cellOf(result)} can be missing.`;
-  if (facts.bounds === null) return `No part of the surface was found in the box. ${missing}`;
-  if (result.evidence === "Measured") return `Drawn within ${atMost(facts.largestDeviation!)} of the formula. ${missing}`;
-  if (facts.testPoints > 0) return `The distance to the formula is not known at ${count(facts.unresolvedPoints, "test point")}. ${missing}`;
-  return missing;
+  if (facts.bounds === null) return `No part of the surface was found in the box. ${missingInShort(result)}`;
+  const measured =
+    result.evidence !== "Measured"
+      ? facts.testPoints > 0 ? `The distance to the formula is not known at ${count(facts.unresolvedPoints, "test point")}. ` : ""
+      : onlyRounding(result) ? "At the test points the formula holds up to rounding errors. " : `At most ${atMost(facts.largestDeviation!)} from the formula at the test points. `;
+  return measured + missingInShort(result);
 }
 
 const sided = ["", "", "", "triangle", "quadrilateral", "pentagon", "hexagon", "heptagon", "octagon", "nonagon", "decagon"];

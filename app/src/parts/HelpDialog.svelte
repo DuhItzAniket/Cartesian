@@ -17,6 +17,7 @@
     ["Shift and drag, or Shift and arrows", "move the picture"],
     ["Ctrl and drag, or Ctrl and arrows", "turn a shape in its ticked planes"],
     ["Page Up, Page Down", "move the section, or the slice of a shape"],
+    ["X, Y, Z", "look along an axis; once more, from behind"],
     ["Escape", "end playing, back to Turn"],
   ];
   const inList = [
@@ -46,9 +47,9 @@
       </section>
       <section class="sec">
         <h2>How to read a surface</h2>
-        <p>A surface is computed at the points of a grid and joined by triangles. Whatever is smaller than a cell of the grid can be missing. A surface is therefore never called Enclosed.</p>
+        <p>A surface is computed at the points of a grid and joined by triangles. Of F(x, y, z) = 0 only the places are found where left minus right side changes its sign between two points of the grid. Parts smaller than a cell can be missing, and so can parts of any size: a surface on which the sign does not change, like the circle of the first page, or two sheets closer together than a cell. A surface is therefore never called Enclosed.</p>
         <dl>
-          <dt>Measured</dt><dd>The distance between the triangles and the formula was measured at many points. The largest one is stated. Missing parts are not found by that.</dd>
+          <dt>Measured</dt><dd>The distance between the triangles and the formula was measured at many points. The largest one is stated; between these points it can be larger. In addition, cells without triangles are tested with intervals, and the page says whether something can be missing there.</dd>
           <dt>Preview</dt><dd>Only sampled, or not finished.</dd>
           <dt>Section curve: Enclosed</dt><dd>With one coordinate fixed, the equation is one of the plane, and the plotter encloses its curve. While the plane moves, a dotted line shows the cut of the triangles.</dd>
           <dt>Grey surface</dt><dd>A former one. Nothing is stated about it.</dd>

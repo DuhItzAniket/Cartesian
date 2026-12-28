@@ -41,9 +41,12 @@
   {#if editing}
     <p class="hint s m">Enter keeps the equation and opens a new line. Letters other than {session.inSpace ? "x, y and z" : "x and y"} become sliders.</p>
   {/if}
+  {#each session.drawable.slice(0, 3) as e (e.id)}
+    <div class="shapes"><button type="button" class="btn" onclick={() => session.send(e.id, "space")}>Draw {session.lineOf(e)} here</button></div>
+  {/each}
   {#if elsewhere > 0}
     <button type="button" class="away s" onclick={() => session.goTo(session.inSpace ? "plane" : "space")}>
-      <Icon name={session.inSpace ? "graph" : "cube"} />{elsewhere === 1 ? "One entry" : `${elsewhere} entries`} in {session.inSpace ? "the plane" : "space"}
+      <Icon name={session.inSpace ? "graph" : "cube"} />Go to {session.inSpace ? "the plane" : "space"}, {elsewhere === 1 ? "one entry" : `${elsewhere} entries`}
     </button>
   {/if}
   {#if session.shapeShown}<ShapeControls {session} />{/if}
@@ -81,9 +84,13 @@
     padding: 0 10px;
     border-bottom: 1px solid var(--line);
   }
-  .shapes > :global(.btn) {
+  .shapes > :global(.btn.quiet) {
     gap: 12px;
     color: var(--ink3);
+  }
+  .shapes > .btn {
+    margin: 6px;
+    white-space: normal;
   }
   .away {
     display: flex;

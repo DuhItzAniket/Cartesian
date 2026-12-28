@@ -15,6 +15,7 @@ import {
   parameterOf, removeEquation, sendEquation, type Equation, type Parameter, type Project,
 } from "./project/project.ts";
 import { firstSpace, firstSpaceCamera, newShape, shapeTitle, type Look, type Place, type Section, type Shape, type Space, type SpaceCamera } from "./project/space.ts";
+import { sameCamera } from "./space/camera.ts";
 import { roundBox } from "./space/heights.ts";
 import { offsets } from "./space/section.ts";
 import { SpaceWork } from "./space/work.svelte.ts";
@@ -28,7 +29,7 @@ export type State =
   /** The text cannot be read. */
   | { readonly kind: "problem"; readonly problem: Problem }
   /** The engine refused the plot. */
-  | { readonly kind: "refused"; readonly formula: Formula | null; readonly message: string }
+  | { readonly kind: "refused"; readonly formula: Formula | null; readonly message: string; /** Memory that would be enough. */ readonly megabytes?: number | null }
   /** No result yet for this equation. */
   | { readonly kind: "plotting"; readonly formula: Formula | null }
   | { readonly kind: "stopped"; readonly formula: Formula }
@@ -39,9 +40,9 @@ export type State =
   | { readonly kind: "enclosed"; readonly formula: Formula; readonly result: PlotResult; readonly moved: boolean; readonly rough: boolean }
   /**
    * In space. `moved` if the box is already another one, `coarse` for the first quick mesh, `final` if nothing finer or
-   * measured is on its way.
+   * measured is on its way. `needs`: the wanted grid needs so many megabytes, and the user has not agreed yet.
    */
-  | { readonly kind: "surface"; readonly formula: Formula; readonly result: SurfaceResult; readonly moved: boolean; readonly coarse: boolean; readonly final: boolean }
+  | { readonly kind: "surface"; readonly formula: Formula; readonly result: SurfaceResult; readonly moved: boolean; readonly coarse: boolean; readonly final: boolean; readonly needs: number | null }
   | { readonly kind: "shape"; readonly result: PolytopeResult };
 
 interface Answer {
@@ -126,6 +127,11 @@ export class Session {
   restless = $state<"view" | "value" | null>(null);
   #fitting = $state.raw<AbortController | null>(null);
   #stopped = $state.raw<ReadonlySet<number>>(new Set());
+  /** An equation that was finished and will open the picture in space if it has a z, and those that did so once. */
+  #finished: number | null = null;
+  readonly #opened = new Set<number>();
+  /** The plane of the last section, for switching it off and on. */
+  #lastSection: Section | null = null;
   /** Text of every equation when it could be read last. */
   readonly #readable = new Map<number, string>();
   readonly #plots = new Map<number, LatestPlot>();
@@ -250,6 +256,28 @@ export class Session {
     const last = this.entries.at(-1)?.id === id;
     this.leave(id);
     if (last && !this.full) this.openDraft();
+    this.keep(id);
+  }
+
+  /** An equation is complete. The first one of a project goes into space if it has a z; `follow` waits for its reading. */
+  keep(id: number): void {
+    if (this.inSpace || this.#opened.has(id)) return;
+    this.#finished = id;
+    this.#openSpace();
+  }
+
+  /** With other equations in the plane nobody loses his picture: the page only offers the other one. */
+  #openSpace(): void {
+    const e = this.plane.find((p) => p.id === this.#finished);
+    const reading = e && this.reading(e.text);
+    if (e && !reading) return;
+    this.#finished = null;
+    if (this.inSpace || !e || !reading?.ok || !reading.parameters.includes("z") || this.plane.length > 1) return;
+    const typing = this.draft !== null;
+    this.#opened.add(e.id);
+    this.send(e.id, "space");
+    if (typing) this.openDraft();
+    this.say({ text: "z is the third coordinate, so the surface is drawn in space.", undo: true });
   }
 
   select(id: number): void {
@@ -375,6 +403,9 @@ export class Session {
   follow(): void {
     for (const { text, place } of this.lines) if (text.trim() !== "" && !this.#readings.has(readingKey(text, place))) void this.#read(text, place);
     if (this.start) return;
+    if (this.#finished !== null) this.#openSpace();
+    // An empty picture in space offers what is in the plane.
+    if (this.inSpace && this.entries.length === 0) for (const { text } of this.plane) if (!this.#readings.has(readingKey(text, "plane"))) void this.#read(text, "plane");
     const present = new Set(this.plane.map((e) => e.id));
     for (const id of this.#plots.keys()) if (!present.has(id)) this.#forget(id);
     if (this.inSpace) this.space.follow(this.entries, this.project.space);
@@ -735,13 +766,25 @@ export class Session {
     this.change(changeSpace(this.project, change), group);
   }
 
-  gaze(camera: SpaceCamera, group: string | null = "gaze"): void {
-    this.changeSpace({ camera }, group);
+  /** Views that follow each other are one step of undo, so that looking around does not bury the last change. */
+  gaze(camera: SpaceCamera): void {
+    if (sameCamera(this.project.space.camera, camera)) return;
+    this.#history.change(changeSpace(this.project, { camera }), "gaze", true);
+    this.#take();
   }
 
   resetSpace(): void {
-    this.gaze({ ...firstSpaceCamera, perspective: this.project.space.camera.perspective }, null);
+    this.gaze({ ...firstSpaceCamera, perspective: this.project.space.camera.perspective });
   }
+
+  /** Equations of the plane with a z, which an empty picture in space offers to draw. */
+  readonly drawable = $derived.by<readonly Equation[]>(() => {
+    if (!this.inSpace || this.entries.length > 0) return [];
+    return this.plane.filter((e) => {
+      const reading = this.reading(e.text);
+      return reading?.ok && reading.parameters.includes("z");
+    });
+  });
 
   /** The heights that the application found. Nobody chose them, so there is nothing to undo. */
   setHeights(heights: Pick<Box, "zMin" | "zMax">): void {
@@ -787,7 +830,18 @@ export class Session {
     const { box, section } = this.project.space;
     if (section) {
       this.atSection = false;
+      this.#lastSection = section;
       return this.changeSpace({ section: null });
+    }
+    // The plane as it was, so that the whole and the cut surface can be shown in turn.
+    const last = this.#lastSection;
+    if (last) {
+      const [low, high] = offsets(last.normal, box);
+      if (last.offset >= low && last.offset <= high) {
+        this.changeSpace({ section: last });
+        this.atSection = true;
+        return;
+      }
     }
     const used = this.entries.map((e) => e.colour);
     const colour = [2, 3, 4, 5, 6, 1].find((c) => !used.includes(c)) ?? 2;
@@ -927,6 +981,7 @@ export class Session {
   /** Replaces the project. Undo leads back to the former one. */
   #show(project: Project, fromFile = false): void {
     this.space.trust(fromFile);
+    this.#lastSection = null;
     this.#fitting?.abort();
     const size = this.size;
     const camera = size && (project.range ? cameraOn(project.range, size) : firstCamera(size));

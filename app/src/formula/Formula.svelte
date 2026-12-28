@@ -2,13 +2,16 @@
 
 <script lang="ts">
   import type { FormulaNode } from "../engine/types.ts";
+  import { partsOf } from "./text.ts";
 
   interface Props {
     tree: FormulaNode;
     /** Show every multiplication, as in "Read as". */
     dots?: boolean;
+    /** Made of parts, so that a long formula can go on in the next line. */
+    broken?: boolean;
   }
-  let { tree, dots = false }: Props = $props();
+  let { tree, dots = false, broken = false }: Props = $props();
 
   /** A thin space around functions in a product without a sign, as in books: 2x sin(3x). */
   function thin(row: FormulaNode, i: number): boolean {
@@ -41,4 +44,8 @@
   {/if}
 {/snippet}
 
-<math><mrow>{@render part(tree)}</mrow></math>
+{#if broken}
+  {#each partsOf(tree) as nodes, i (i)}
+    <math><mrow>{#each nodes as node, k (k)}{#if i > 0 && k === 0 && node[0] === "sign"}<mo form="infix">{node[1]}</mo>{:else}{@render part(node)}{/if}{/each}</mrow></math>
+  {/each}
+{:else}<math><mrow>{@render part(tree)}</mrow></math>{/if}

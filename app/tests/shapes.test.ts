@@ -142,9 +142,11 @@ for (const [name, create] of engines) {
     assert.ok(Math.abs(facts.area / (4 * Math.PI) - 1) < 0.02 && Math.abs(facts.volume! / ((4 / 3) * Math.PI) - 1) < 0.03);
     assert.ok(facts.testPoints === (7 * ball.triangles.length) / 3 && facts.largestDeviation! < 0.02);
     assert.ok(facts.bounds!.xMin > -1.001 && facts.bounds!.xMin < -0.99);
-    assert.match(ball.notes[0], /^The formula was computed at 4,913 points of a grid\. Parts smaller than a cell of 0\.16 by 0\.16 by 0\.16 can be missing\.$/);
-    assert.match(ball.notes[1], /^From [\d,]+ test points on the triangles, the equation holds at most 0\.0\d+ away\.$/);
-    assert.equal(ball.notes.length, 2);
+    assert.match(ball.notes[0], /^The formula was computed at 4,913 points of a grid with cells of 0\.16 by 0\.16 by 0\.16\. A part of the surface is found where left minus right side changes its sign between two neighbouring points\.$/);
+    assert.match(ball.notes[1], /^Interval arithmetic excludes the equation from all cells that neither hold a triangle nor touch one that does\./);
+    assert.deepEqual([facts.missedCells, facts.pointsBeyondEdge], [0, 0]);
+    assert.match(ball.notes[2], /^From [\d,]+ test points on the triangles, the equation holds at most 0\.0\d+ away\. Between them it can be more\.$/);
+    assert.equal(ball.notes.length, 3);
     // Every vertex lies on the sphere, and its normal points outwards.
     for (let i = 0; i < ball.positions.length; i += 3) {
       const p = [0, 1, 2].map((d) => ball.positions[i + d] * 2.6 - 1.3);
@@ -161,7 +163,14 @@ for (const [name, create] of engines) {
     assert.ok(root.notes.some((n) => /^At 78 of the 169 points the formula has no value\./.test(n)));
     const none = await engine.surface(askSurface("(x - 0.05)^2 + (y - 0.05)^2 + (z - 0.05)^2 = 0.0001"));
     assert.deepEqual([none.triangles.length, none.facts.bounds], [0, null]);
-    assert.match(none.notes[0], /^No part of the surface was found in the box, looking at 4,913 points\. A part smaller than a cell .* can have been missed\.$/);
+    assert.equal(none.facts.missedCells, null);
+    assert.match(none.notes[1], /^Nothing was found\. Parts can be missing: those smaller than a cell, and parts of any size where the sign does not change/);
+    // With the search, the small ball is found to be possible, and so is a large one on which the sign does not change.
+    for (const [equation, least] of [["(x - 0.05)^2 + (y - 0.05)^2 + (z - 0.05)^2 = 0.0001", 1], ["(x^2 + y^2 + z^2 - 1)^2 = 0", 700]] as const) {
+      const looked = await engine.surface(askSurface(equation, { measure: true }));
+      assert.ok(looked.triangles.length === 0 && looked.facts.missedCells! >= least, `${equation}: ${looked.facts.missedCells}`);
+      assert.match(looked.notes[1], /^Nothing was found, but this does not mean that nothing is there\. Parts of any size can be missing: in [\d,]+ cells? without triangles, for example at x = /);
+    }
     engine.dispose();
   });
 
@@ -187,6 +196,12 @@ for (const [name, create] of engines) {
     assert.deepEqual([plain.slice, plain.sliceVolume, plain.body.counts.slice(0, 3)], [null, null, [10, 45, 120]]);
     const missed = await engine.polytope({ kind: "600-cell", dimension: 4, circumradius: 1, slices: [2] });
     assert.deepEqual([missed.slice!.dimension, missed.slice!.positions.length], [-1, 0]);
+    // A plane through a cell gives the cell. A slice that is refused leaves the body and says why.
+    const cell = await engine.polytope({ kind: "cube", dimension: 4, circumradius: 2, slices: [1] });
+    assert.deepEqual([cell.slice!.counts, cell.sliceVolume!.toFixed(9), cell.sliceRefused], [[8, 12, 6], "8.000000000", null]);
+    const refused = await engine.polytope({ kind: "cube", dimension: 4, circumradius: 2, slices: [Number.NaN] });
+    assert.deepEqual([refused.body.edges.length, refused.slice], [64, null]);
+    assert.match(refused.sliceRefused!, /finite position/);
     await assert.rejects(engine.polytope({ kind: "24-cell", dimension: 5, circumradius: 1 }), kind("shape"));
     await assert.rejects(engine.polytope({ kind: "cube", dimension: 4, circumradius: -1 }), kind("shape"));
     await assert.rejects(engine.polytope({ kind: "cube", dimension: 4, circumradius: 1, eye: 0.1 }), kind("shape"));
@@ -209,7 +224,7 @@ for (const [name, create] of engines) {
       return error.kind === "memory" && /^This has more parts than can be numbered\./.test(error.message);
     });
     await assert.rejects(engine.surface(askSurface("x = y z", { cells: [700, 700, 700] })), (error: PlotError) => {
-      return error.kind === "memory" && /^This needs at least 2,[\d]+ MB of memory; 1,024 MB are allowed\.$/.test(error.message);
+      return error.kind === "memory" && /^This needs at least 2,[\d]+ MB of memory; 1,024 MB are allowed\.$/.test(error.message) && error.megabytes! > 2000;
     });
     // The samples fit, the mesh does not. Nothing was reserved for it.
     await assert.rejects(engine.surface(askSurface("sin(40x) sin(40y) sin(40z) = 0", { cells: [60, 60, 60], megabytes: 4 })), kind("memory"));
