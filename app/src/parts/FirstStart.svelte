@@ -260,8 +260,10 @@
     text-align: left;
     cursor: pointer;
   }
-  .examples button:hover {
-    background: var(--sunk);
+  @media (hover: hover) {
+    .examples button:hover {
+      background: var(--sunk);
+    }
   }
   .examples .on {
     background: var(--raised);

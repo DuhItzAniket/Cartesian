@@ -106,8 +106,10 @@
     text-align: left;
     cursor: pointer;
   }
-  nav button:hover {
-    color: var(--ink);
+  @media (hover: hover) {
+    nav button:hover {
+      color: var(--ink);
+    }
   }
   nav button[aria-current] {
     background: var(--raised);

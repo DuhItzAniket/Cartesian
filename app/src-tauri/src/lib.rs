@@ -59,6 +59,7 @@ pub fn run() {
             files::accept_file,
             files::forget_files,
             look::set_look,
+            look::leave,
             set_logo
         ])
         .run(tauri::generate_context!())

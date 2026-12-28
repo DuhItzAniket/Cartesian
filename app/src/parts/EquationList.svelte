@@ -106,15 +106,19 @@
     text-align: left;
     cursor: pointer;
   }
-  .away:hover {
-    background: var(--sunk);
+  @media (hover: hover) {
+    .away:hover {
+      background: var(--sunk);
+    }
   }
   .away:focus-visible {
     outline-offset: -2px;
   }
-  .add:hover {
-    background: var(--sunk);
-    color: var(--ink2);
+  @media (hover: hover) {
+    .add:hover {
+      background: var(--sunk);
+      color: var(--ink2);
+    }
   }
   .add:focus-visible {
     outline-offset: -2px;

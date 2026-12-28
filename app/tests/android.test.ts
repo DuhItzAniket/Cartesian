@@ -61,5 +61,8 @@ test("the activity gets our class, unless the template does more than it did", (
   // The three places that name the function for the colours of the bars.
   assert.match(own, /fun showLook\(dark: Boolean, ground: Int\)/);
   assert.match(rules, /void showLook\(boolean, int\);/);
+  assert.match(own, /fun leave\(\)/);
+  assert.match(rules, /void leave\(\);/);
+  assert.match(file("src-tauri/src/look.rs"), /"leave",\s*"\(\)V"/);
   assert.match(file("src-tauri/src/look.rs"), /"showLook",\s*"\(ZI\)V"/);
 });

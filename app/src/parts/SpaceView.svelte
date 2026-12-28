@@ -823,8 +823,10 @@
     fill: var(--paper);
     stroke: var(--edge);
   }
-  .gizmo g:hover circle {
-    fill: var(--mark);
+  @media (hover: hover) {
+    .gizmo g:hover circle {
+      fill: var(--mark);
+    }
   }
   .gizmo text {
     font: italic 400 15px var(--math);

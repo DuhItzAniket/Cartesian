@@ -428,8 +428,15 @@ const phoneOnly = {
     await page.getByRole("button", { name: "x", exact: true }).waitFor();
     assert.equal(await page.getByRole("textbox", { name: "Equation" }).getAttribute("inputmode"), "none");
     const key = (name) => page.getByRole("button", { name, exact: true }).tap();
+    // The page never asks for the keyboard of the system in between, not even when the empty line becomes an equation.
+    await page.evaluate(() => {
+      window.modes = new Set();
+      new MutationObserver((all) => all.forEach((m) => m.target.isConnected && window.modes.add(m.target.getAttribute("inputmode")))).observe(document, { subtree: true, attributes: true, attributeFilter: ["inputmode"] });
+    });
     for (const name of ["y", "equals", "x", "to the power of", "2", "minus", "sin", "3", "x"]) await key(name);
     assert.equal(await field(page, 1).inputValue(), "y=x^2-sin(3x)");
+    assert.equal(await field(page, 1).getAttribute("inputmode"), "none");
+    assert.deepEqual(await page.evaluate(() => [...window.modes].filter((mode) => mode !== "none")), []);
     for (let i = 0; i < 2; i++) await key("delete");
     await key("delete");
     assert.equal(await field(page, 1).inputValue(), "y=x^2-", "an empty function goes as a whole");
@@ -1013,8 +1020,8 @@ const single = {
     await settled(page);
     assert.deepEqual(await t.back(), left);
     assert.ok(await page.getByRole("button", { name: "Undo", exact: true }).isEnabled());
-    // In between nobody listens, so that the system can show its gesture.
-    assert.equal(t.listeners.size, 0);
+    // One listener from the start to the end: nothing has to be told to the system in time.
+    assert.equal(t.listeners.size, 1);
     await finish(t);
   },
 
@@ -1050,12 +1057,11 @@ const single = {
           if (left) s.front = false;
           if (left && fault === "ends with Back") await again();
         } else if (all.startsWith("input tap")) await page.touchscreen.tap(Number(rest[1]) / scale, (Number(rest[2]) - bar) / scale);
-        else if (all.startsWith("input text")) await page.keyboard.type(rest[1]);
         else if (first === "input") {
           if (!(fault === "forgets Undo" && all === "input keycombination 113 54")) await page.keyboard.press(rest.slice(1).map((code) => names[code]).join("+"));
         } else if (all === "dumpsys input_method") return `  mShowRequested=false mInputShown=${fault === "two keyboards"}\n`;
         else if (all === "wm density") return "Physical density: 210\n";
-        else if (all === "dumpsys window") return `  InsetsSource id=3 type=statusBars frame=[0,0][540,${bar}] visible=true\n`;
+        else if (all === "dumpsys window") return `  InsetsSource id=3 type=statusBars frame=[0,0][540,${bar}] visible=true\n  InsetsSource id=4 type=navigationBars frame=[0,${Math.floor(page.viewportSize().height * scale) + bar}][540,2000] visible=true\n`;
         else if (all === "dumpsys window windows") {
           const dark = fault === "symbols follow the system" ? s.night : t.looks.at(-1).dark;
           return `  Window #3 Window{1f u0 StatusBar}:\n      apr=LIGHT_STATUS_BARS\n  Window #7 Window{4f u0 ${APP}/${APP}.MainActivity}:\n    mAttrs={(0,0)(fillxfill) ty=BASE_APPLICATION\n${dark ? "" : "      apr=LIGHT_STATUS_BARS LIGHT_NAVIGATION_BARS\n"}      bhv=DEFAULT}\n`;
@@ -1094,7 +1100,7 @@ const single = {
       }
       return said.filter((line) => line.startsWith("ok")).length;
     }
-    assert.equal(await phone(), 9);
+    assert.equal(await phone(), 10);
     const found = {
       "ignores Back": /Back with the keys for formulas left the application/,
       "ends with Back": /Back ended the application/,
@@ -1104,7 +1110,7 @@ const single = {
       "never in front": /the application in front/,
       "two keyboards": /keyboard of the system is open/,
     };
-    await Promise.all([phone("slow").then((n) => assert.equal(n, 9)), ...["ignores Back", "never in front"].map((f) => assert.rejects(phone(f), found[f], f))]);
+    await Promise.all([phone("slow").then((n) => assert.equal(n, 10)), ...["ignores Back", "never in front"].map((f) => assert.rejects(phone(f), found[f], f))]);
     await Promise.all(["ends with Back", "forgets Undo", "two keyboards"].map((f) => assert.rejects(phone(f), found[f], f)));
     await Promise.all(["symbols follow the system", "starts again after turning"].map((f) => assert.rejects(phone(f), found[f], f)));
   },

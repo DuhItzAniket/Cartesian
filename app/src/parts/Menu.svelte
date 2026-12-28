@@ -141,10 +141,15 @@
     text-align: left;
     cursor: pointer;
   }
-  .menu button:hover,
   .menu button:focus-visible {
     background: var(--sunk);
     outline-offset: -2px;
+  }
+  @media (hover: hover) {
+    .menu button:hover {
+      background: var(--sunk);
+      outline-offset: -2px;
+    }
   }
   .menu button:disabled {
     color: var(--ink3);

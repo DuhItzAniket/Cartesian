@@ -11,6 +11,7 @@ const COMMANDS: &[&str] = &[
     "forget_files",
     "set_logo",
     "set_look",
+    "leave",
 ];
 
 fn main() {
