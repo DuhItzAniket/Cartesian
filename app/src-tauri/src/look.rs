@@ -2,10 +2,13 @@
 //! to be readable beside a page whose colours need not be those of the system.
 
 use std::sync::Mutex;
+#[cfg(desktop)]
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::Deserialize;
-use tauri::{AppHandle, Manager, Runtime, WebviewWindow};
+#[cfg(desktop)]
+use tauri::Manager;
+use tauri::{AppHandle, Runtime, WebviewWindow};
 
 use crate::engine::lock;
 
@@ -24,6 +27,7 @@ pub enum Mode {
 pub struct Shown {
     mode: Mutex<Mode>,
     /// See [`remember_system`].
+    #[cfg(desktop)]
     dark_by_file: AtomicBool,
 }
 
