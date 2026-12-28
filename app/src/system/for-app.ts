@@ -1,11 +1,9 @@
 import { onBackButtonPress } from "@tauri-apps/api/app";
-import { invoke, type PluginListener } from "@tauri-apps/api/core";
+import { invoke } from "@tauri-apps/api/core";
 import type { System } from "./types.ts";
 
 const android = /Android/.test(navigator.userAgent);
 let told = "";
-let turn: Promise<unknown> = Promise.resolve();
-let listener: PluginListener | null = null;
 
 export const system: System = {
   setLogo(colour) {
@@ -17,16 +15,12 @@ export const system: System = {
     told = now;
     invoke("set_look", { ...look }).catch(() => {});
   },
-  // While nobody listens, the system handles Back by itself and can show the gesture. Hence the page listens only
-  // while something is open. The calls wait for each other, so that the last wish counts.
-  takeBack(handler) {
+  // The page listens all the time. It once listened only while something was open, so that the system could show its
+  // gesture; in the emulator Back then sometimes left the application although a menu, the keys or the settings were open.
+  takeBack(close) {
     if (!android) return;
-    turn = turn
-      .then(async () => {
-        const before = listener;
-        listener = handler && (await onBackButtonPress(handler));
-        await before?.unregister();
-      })
-      .catch(() => {});
+    onBackButtonPress(() => {
+      if (!close()) invoke("leave").catch(() => {});
+    }).catch(() => {});
   },
 };

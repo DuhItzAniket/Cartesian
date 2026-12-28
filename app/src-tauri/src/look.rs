@@ -121,6 +121,23 @@ fn apply<R: Runtime>(
     })
 }
 
+/// Android, Back with nothing open: the application goes into the background and keeps its work.
+#[tauri::command]
+#[cfg_attr(not(target_os = "android"), allow(unused_variables))]
+pub fn leave<R: Runtime>(window: WebviewWindow<R>) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    window
+        .with_webview(|webview| {
+            webview.jni_handle().exec(|env, activity, _| {
+                if env.call_method(activity, "leave", "()V", &[]).is_err() {
+                    let _ = env.exception_clear();
+                }
+            });
+        })
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 /// iOS: the clock takes the colour that fits the style of the window. 0 follows the system, 1 is light, 2 dark
 /// (`UIUserInterfaceStyle`).
 #[cfg(target_os = "ios")]

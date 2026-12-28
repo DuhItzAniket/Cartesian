@@ -33,9 +33,10 @@ export function changeActivity(generated, own) {
   return change(own, /__PACKAGE__/, name, "package");
 }
 
-export const rules = `# src-tauri/src/look.rs calls this function by its name.
+export const rules = `# src-tauri/src/look.rs calls these functions by their names.
 -keepclassmembers class **.MainActivity {
   public void showLook(boolean, int);
+  public void leave();
 }
 `;
 

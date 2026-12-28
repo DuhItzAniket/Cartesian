@@ -36,13 +36,18 @@ class MainActivity : TauriActivity() {
     showBars()
   }
 
+  /** Called by the page through the command `leave`, for Back with nothing open. */
+  fun leave() {
+    moveTaskToBack(true)
+  }
+
   override fun onConfigurationChanged(newConfig: Configuration) {
     super.onConfigurationChanged(newConfig)
     showBars()
   }
 
   /**
-   * The system calls this at the end of a Back that nothing else has taken. Newer versions put an application
+   * The system calls this at the end of a Back that the page has not taken, as before it is there. Newer versions put an application
    * into the background instead, but only one that was started from the home screen. The work with its history stays
    * in memory in every case this way.
    */

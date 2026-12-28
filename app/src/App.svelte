@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { createEngine } from "#engine";
   import { system } from "#system";
   import { settings } from "./appearance/settings.svelte.ts";
@@ -105,8 +105,7 @@
       if (session.editing !== null) session.leave(session.editing);
     },
   );
-  const listens = $derived(layers.any);
-  $effect(() => system.takeBack(listens ? layers.back : null));
+  onMount(() => system.takeBack(layers.back));
 
   /** Opens the keyboard of the system in place of the formula keys. */
   function useLetters() {

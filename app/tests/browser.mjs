@@ -97,6 +97,8 @@ async function openApplication(size = "computer", { scheme = "light", ...options
   const user = { opens: null, names: "", replaces: true, asked: 0 };
   const looks = [];
   const listeners = new Map();
+  /** How often the page asked to go into the background. */
+  let left = 0;
   const paths = new Map();
   let offered = null;
   const text = (data) => Buffer.from(data, "base64").toString("utf8");
@@ -116,6 +118,7 @@ async function openApplication(size = "computer", { scheme = "light", ...options
     cancel() {},
     set_logo() {},
     set_look: (look) => void looks.push(look),
+    leave: () => void left++,
     open_file() {
       offered = user.opens;
       return { name: offered, text: disk.get(offered) };
@@ -151,7 +154,6 @@ async function openApplication(size = "computer", { scheme = "light", ...options
       assert.equal(event, "back-button");
       listeners.set(Number(handler.replace("__CHANNEL__:", "")), 0);
     },
-    "plugin:app|remove_listener": ({ channelId }) => void listeners.delete(channelId),
   };
   const t = await open(size, scheme, {
     from: application.address,
@@ -174,15 +176,18 @@ async function openApplication(size = "computer", { scheme = "light", ...options
     },
     ...options,
   });
-  /** The Back button. Without a listener the system leaves the application. */
+  /** The Back button. The page closes something or asks to leave; without a listener the system leaves by itself. */
   const back = async () => {
     await t.page.waitForTimeout(60);
     if (listeners.size === 0) return { left: true };
+    const before = left;
     for (const [id, index] of listeners) {
       listeners.set(id, index + 1);
       await t.page.evaluate(([id, index]) => window.callbacks.get(id)({ index, message: { canGoBack: false } }), [id, index]);
     }
-    return { left: false };
+    // The answer comes over the same way as the question.
+    await t.page.waitForTimeout(60);
+    return { left: left > before };
   };
   return { ...t, disk, user, looks, listeners, back };
 }
@@ -1279,8 +1284,8 @@ const single = {
     await settled(page);
     assert.deepEqual(await t.back(), left);
     assert.ok(await page.getByRole("button", { name: "Undo", exact: true }).isEnabled());
-    // In between nobody listens, so that the system can show its gesture.
-    assert.equal(t.listeners.size, 0);
+    // One listener from the start to the end: nothing has to be told to the system in time.
+    assert.equal(t.listeners.size, 1);
     await finish(t);
   },
 
@@ -1359,7 +1364,7 @@ const single = {
       }
       return said.filter((line) => line.startsWith("ok")).length;
     }
-    assert.equal(await phone(), 9);
+    assert.equal(await phone(), 10);
     const found = {
       "ignores Back": /Back with the keys for formulas left the application/,
       "ends with Back": /Back ended the application/,
@@ -1369,7 +1374,7 @@ const single = {
       "never in front": /the application in front/,
       "two keyboards": /keyboard of the system is open/,
     };
-    await Promise.all([phone("slow").then((n) => assert.equal(n, 9)), ...["ignores Back", "never in front"].map((f) => assert.rejects(phone(f), found[f], f))]);
+    await Promise.all([phone("slow").then((n) => assert.equal(n, 10)), ...["ignores Back", "never in front"].map((f) => assert.rejects(phone(f), found[f], f))]);
     await Promise.all(["ends with Back", "forgets Undo", "two keyboards"].map((f) => assert.rejects(phone(f), found[f], f)));
     await Promise.all(["symbols follow the system", "starts again after turning"].map((f) => assert.rejects(phone(f), found[f], f)));
   },

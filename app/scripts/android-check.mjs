@@ -29,6 +29,7 @@ export const KEYS = {
  * cable, and Android then opens its own keyboard as well.
  */
 export const TYPED = [[0, 1], [4, 4], [0, 0]];
+export const TIMES = 8;
 export const TABLE = { rows: 5, columns: 6, height: 52 };
 /** Middle of the menu button of the project in CSS pixels, from the corner of the page. */
 export const MENU = { x: 80, y: 24 };
@@ -296,6 +297,19 @@ export async function check(application, call, { say = console.log, keep = () =>
     await same("the work after Undo and Redo", work);
     say("ok      Undo and Redo still work after the return");
   });
+  // Once Back left the application only now and then, so a single try says little.
+  await part("Back with the settings, again and again", async () => {
+    for (let i = 1; i <= TIMES; i++) {
+      const before = await still("the page");
+      await keys(["Control+,"]);
+      await changed(`the settings, time ${i}`, before);
+      await back();
+      await pause(step);
+      if (!(await inFront())) throw new Error(`Back with the settings left the application, time ${i} of ${TIMES}`);
+      await until(`the closed settings, time ${i}`, async () => difference(before, await screen(), await top()) < SEEN);
+    }
+    say(`ok      Back closes the settings, ${TIMES} times out of ${TIMES}`);
+  });
   await part("clock and symbols, as the system", async () => {
     await barsFit("light system", false);
     await keep("light");
@@ -366,8 +380,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     });
     tell("Web view and messages of the page", () => {
       const version = adb(["shell", "dumpsys", "webviewupdate"]).toString("utf8").split("\n").filter((l) => /Current WebView/.test(l));
-      const log = adb(["logcat", "-d"]).toString("utf8").split("\n").filter((l) => /Console|RustStdout|AndroidRuntime|chromium/i.test(l) && !/StrictMode|Cronet|glBindAttrib/.test(l));
-      return [...version, ...log.slice(-40).map((l) => l.slice(0, 400))];
+      const log = adb(["logcat", "-d"]).toString("utf8").split("\n").filter((l) => /Console|RustStdout|AndroidRuntime|chromium|CoreBackPreview|BackInvoked|BackDispatcher|BackNavigation|moveTaskToBack/i.test(l) && !/StrictMode|Cronet|glBindAttrib/.test(l));
+      return [...version, ...log.slice(-120).map((l) => l.slice(0, 400))];
     });
     tell("Picture in grey: size, then deflate in base64", () => smallPicture(adb(["exec-out", "screencap"])));
     for (const [name, picture] of pictures.slice(-8)) tell(`Before, ${name}`, () => smallPicture(picture));
