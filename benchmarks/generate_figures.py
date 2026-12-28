@@ -3,7 +3,7 @@
 
     python3 benchmarks/generate_figures.py [--results DIR] [--out DIR]
 
-Writes paper/figures/fig1_*.svg to fig9_*.svg and captions.json, which holds the title, the caption, an
+Writes paper/figures/fig1_*.svg to fig10_*.svg and captions.json, which holds the title, the caption, an
 alternative text and the source files of every figure.  The numbers in the captions are computed from the same
 JSON files, so text that quotes them should be copied from there.
 
@@ -1066,6 +1066,77 @@ def fig9(r: Results, f: Figure) -> Caption:
     }
 
 
+def fig10(r: Results, f: Figure) -> Caption:
+    data = r("implicate_v3_physics.json")
+    known, new = (({**data["results"][t], **data["post_hoc"]["results"][t]}) for t in ("test_unseen_constants", "test_unseen_skeleton"))
+    gates = {g["id"]: g for g in data["verdict"]["gates"]}
+
+    def panel(ax: Axes, rows: Sequence[Sequence[Dict[str, Any]]], ys: Sequence[float], methods: Sequence[Tuple[Any, ...]]) -> None:
+        for y, scores in zip(ys, rows):
+            for j, (q, (_, _, color, kind, filled)) in enumerate(zip(scores, methods)):
+                yy = y + (j - (len(methods) - 1) / 2) * 7
+                ax.xerr(*q["ci95"], yy, color)
+                f.marker(ax.px(q["count"] / q["n"]), yy, kind, color, filled)
+
+    f.title(6, 14, "a", "Known structures, new constants")
+    methods = [("model_selected", "network, selected", BLUE, "circle", True), ("training_structures_ic", "closed list, registered", INK, "diamond", True),
+               ("list_prior", "list with frequencies (post hoc)", INK, "diamond", False), ("true_structure_fit", "true structure given", GREY, "square", False)]
+    f.legend(8, 27, [{"label": m[1], "color": m[2], "kind": m[3], "filled": m[4]} for m in methods[:2]], 8)
+    f.legend(8, 36.5, [{"label": m[1], "color": m[2], "kind": m[3], "filled": m[4]} for m in methods[2:]], 8)
+    levels = ("0", "0.005", "0.01", "0.03")
+    a = [[known[m[0]]["trajectories_by_noise"][v]["recovered"] for m in methods] for v in levels] + [[known[m[0]]["fields"]["recovered"] for m in methods]]
+    ax = Axes(f, 76, 44, 150, 160, (0.2, 1), (0, 1))
+    ys = ax.rows(["" for _ in a])
+    for y, (l1, l2) in zip(ys, [("trajectories,", "no noise"), *(("trajectories,", f"{100 * float(v):g} % noise") for v in levels[1:]), ("field equations,", "all noise levels")]):
+        f.text(ax.x - 5, y - 2, l1, TICK, "end")
+        f.text(ax.x - 5, y + 7, l2, TICK, "end")
+    ax.xticks([(v / 100, str(v)) for v in range(20, 101, 20)], "laws recovered / %, axis from 20")
+    ax.frame()
+    panel(ax, a, ys, methods)
+
+    f.title(250, 14, "b", "Structures that do not occur in training")
+    combined = [("model_selected", "network, selected", BLUE, "circle", True), ("model_recombined", "terms of the network", BLUE, "circle", False),
+                ("training_terms_ic", "all training terms, registered", INK, "diamond", True), ("terms_trajectory_prior", "the same, trajectory fit (post hoc)", INK, "diamond", False)]
+    f.legend(252, 27, [{"label": m[1], "color": m[2], "kind": m[3], "filled": m[4]} for m in combined[:2]], 8)
+    f.legend(252, 36.5, [{"label": m[1], "color": m[2], "kind": m[3], "filled": m[4]} for m in combined[2:]], 4)
+    types = [("composite_field", "random field", "equations"), ("klein_gordon", "Klein-Gordon", "equation"), ("composite_potential", "random", "potentials"),
+             ("pendulum_spring", "pendulum with", "spring")]
+    b = [[new[m[0]]["by_type"][f"phys_{t}"]["recovered"] for m in combined] for t, *_ in types]
+    ax = Axes(f, 316, 44, 180, 160, (0, 1), (0, 1))
+    ys = ax.rows(["" for _ in b])
+    for y, (_, l1, l2) in zip(ys, types):
+        f.text(ax.x - 5, y - 2, l1, TICK, "end")
+        f.text(ax.x - 5, y + 7, l2, TICK, "end")
+    ax.xticks(percents(), "laws recovered / %")
+    ax.frame()
+    panel(ax, b, ys, combined)
+
+    def counts(scores: Sequence[Dict[str, Any]]) -> str:
+        return ", ".join(f"{q['count']:,}" for q in scores[:-1]) + f" and {scores[-1]['count']:,} of {scores[0]['n']:,}"
+
+    def state(gate: str) -> str:
+        g = gates[gate]
+        return f"gate {gate}, {'met' if g['met'] else 'not met'}: {g['count']:,} against {g['versus_count']:,} of {g['n']:,}"
+
+    pair = data["post_hoc"]["pairs"]["test_unseen_constants"]["model_selected"]["list_prior"]["recovered"]["physics"]
+    own, own_n = (sum(row[0][k] for row in b) for k in ("count", "n"))
+    return {
+        "title": "Registered run of the 46-million-parameter model on identifiable data: laws recovered beside lists without a network",
+        "caption": (
+            f"Model with {data['training']['num_parameters']:,} parameters, one training run, scored on records at four noise levels whose targets do not occur in training. A law counts as recovered if its structure is right and it agrees with the true law after "
+            "its constants are refitted. "
+            f"(a) Known structures ({state('G6')}). Network with selection, closed list of the training structures as registered, the same list with the frequencies of structures and constants in the training data, and the fit of the true structure, in this order. Trajectories "
+            + "; ".join(f"{name}: {counts(q)}" for name, q in zip(("without noise", *(f"at {100 * float(v):g} %" for v in levels[1:]), "field equations"), a))
+            + f". The list with frequencies was written after the test scores had been seen and is exploratory. Over all {pair['n']:,} records {pair['only_method']} are recovered only by the network and {pair['only_other']} only by this list. "
+            f"(b) Structures that do not occur in training ({state('G7')}). The structure that the network itself writes, the best combination of the terms it proposes, the best combination of all training terms as registered, and the same "
+            "with a fit of the trajectory and a prior on the constants (exploratory; for field equations it keeps the registered answers), in this order. "
+            + "; ".join(f"{l1} {l2}: {counts(q)}" for (_, l1, l2), q in zip(types, b)).replace("random field", "Random field", 1)
+            + f". The network itself recovers {own} of {own_n}. Bars are 95 % Wilson intervals and describe the synthetic generators only."
+        ),
+        "alt": "Two dot plots with confidence intervals. Left: laws with known structure by noise level for the network, two closed lists and the fit of the true structure. Right: laws with unseen structure for the network, its recombined terms and two combinations of training terms.",
+    }
+
+
 FIGURES: List[Tuple[str, float, Callable[[Results, Figure], Caption]]] = [
     ("fig1_symplectic_convergence", 236, fig1),
     ("fig2_egraph_fidget_ablation", 232, fig2),
@@ -1076,6 +1147,7 @@ FIGURES: List[Tuple[str, float, Callable[[Results, Figure], Caption]]] = [
     ("fig7_affine_ns2d_and_prover", 366, fig7),
     ("fig8_community_benchmarks_and_workstation", 208, fig8),
     ("fig9_inductive_prover", 350, fig9),
+    ("fig10_identifiable_v3", 230, fig10),
 ]
 
 

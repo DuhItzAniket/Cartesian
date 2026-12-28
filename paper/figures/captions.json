@@ -100,5 +100,15 @@
     "sources": [
       "benchmarks/results/prover_cpu_1m.json"
     ]
+  },
+  "fig10_identifiable_v3": {
+    "number": 10,
+    "file": "fig10_identifiable_v3.svg",
+    "title": "Registered run of the 46-million-parameter model on identifiable data: laws recovered beside lists without a network",
+    "caption": "Model with 46,295,040 parameters, one training run, scored on records at four noise levels whose targets do not occur in training. A law counts as recovered if its structure is right and it agrees with the true law after its constants are refitted. (a) Known structures (gate G6, met: 2,297 against 2,166 of 2,440). Network with selection, closed list of the training structures as registered, the same list with the frequencies of structures and constants in the training data, and the fit of the true structure, in this order. Trajectories without noise: 196, 198, 198 and 198 of 198; at 0.5 %: 183, 129, 182 and 191 of 191; at 1 %: 194, 138, 194 and 209 of 212; at 3 %: 104, 77, 102 and 111 of 210; field equations: 1,620, 1,624, 1,624 and 1,626 of 1,629. The list with frequencies was written after the test scores had been seen and is exploratory. Over all 2,440 records 13 are recovered only by the network and 16 only by this list. (b) Structures that do not occur in training (gate G7, not met: 427 against 626 of 800). The structure that the network itself writes, the best combination of the terms it proposes, the best combination of all training terms as registered, and the same with a fit of the trajectory and a prior on the constants (exploratory; for field equations it keeps the registered answers), in this order. Random field equations: 2, 174, 199 and 199 of 200; Klein-Gordon equation: 1, 40, 200 and 200 of 200; random potentials: 0, 143, 159 and 179 of 200; pendulum with spring: 0, 70, 68 and 166 of 200. The network itself recovers 3 of 800. Bars are 95 % Wilson intervals and describe the synthetic generators only.",
+    "alt": "Two dot plots with confidence intervals. Left: laws with known structure by noise level for the network, two closed lists and the fit of the true structure. Right: laws with unseen structure for the network, its recombined terms and two combinations of training terms.",
+    "sources": [
+      "benchmarks/results/implicate_v3_physics.json"
+    ]
   }
 }
