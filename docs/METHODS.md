@@ -871,6 +871,91 @@ An exploratory comparison with PySINDy and Operon on the same records is in [RES
 
 **Goal of the roadmap not met.** At least 85 % of the ordinary and 80 % of the partial differential equations with *exact* recovery at 1 % noise (issue 14): not met by any measured checkpoint. G1 and G2 carry the same percentages but count laws after refitting. Before refitting, `model_selected` of the registered run is exact for <!--claim v3.known.model_selected.noise_0_01.exact-->0/600<!--/claim--> physics records at 1 % noise, and the fit of the true structure for <!--claim v3.known.true_structure_fit.noise_0_01.exact-->14/600<!--/claim-->. After refitting the constants, the CPU reference model recovers all <!--claim cpu_ref.small.constants.selected.noise_1pct-->120<!--/claim--> physics records at 1 % noise with known structures, and so does the closed list without a network; this is not credited to the network.
 
+### 14.9 Hybrid method
+
+Files: `hybrid.py` (reference), `hybrid_state.py` (training), `hybrid_eval.py` (development, tuning, gates), `decode_hypotheses.py` (part of the network), `hybrid_records.py` and `hybrid_protocol.py` (new test), [`engines/implicate-laws`](../engines/implicate-laws) (C++).
+
+The lists of section 14.7 and the network answer the same question: which structure, with which constants. The hybrid method puts both into one ranking. Statistics of the training corpora give a prior and start values, least squares gives the constants, and a proposer such as the network can add structures and probability. **It has not been tested.** The counts below are those of validation records.
+
+**Candidates.** Training structures; all combinations of at most three terms that occur in training; combinations of a wider library; structures that a proposer names. Combinations have at most three constants inside functions, and those of the wider library for functions at most two terms and a constant. The wider library has the potentials 1/q, 1/q² and sin q, the field terms u_xxx, u_xxxx, u²u_x and a constant, 27 terms for functions and their derivatives, and 16 for curves. It was written by hand with the generators in view and contains the terms of the withheld families. A solved record of these families therefore shows that the search works and not that the library is complete.
+
+**Criterion.** The smallest
+
+$$J = D + \kappa P - 2\lambda\ln\pi$$
+
+is first, with
+
+| Records | Fit | D | P |
+|---|---|---|---|
+| trajectories | q(0), p(0) and the constants of V, by integrating q' = p, p' = -V'(q) with the scheme of Yoshida between the measured times, equal or not | n ln v for q and for p | -2 ln of the integral of likelihood times prior over the constants, divided by the largest likelihood |
+| fields | weak form of section 14.4 | 81 ln of the unexplained fraction | k ln 81 |
+| functions, derivatives, curves, measured pairs | nonlinear least squares | n ln v, or χ² if uncertainties are given | k ln n |
+
+v is the mean squared residual, bounded by the rounding of the data, and k the number of free constants. For functions the outermost coefficients are solved by linear least squares inside the search for the others (variable projection, Golub and Pereyra 1973), from up to 64 starts, of which the 6 best are refined by the Levenberg-Marquardt method.
+
+**Prior.** The probability of a structure backs off from its training share to combinations:
+
+$$\pi_0 = (1-e)\,s + \frac{0.9\,e}{N_1} + \frac{0.1\,e}{N_2},\qquad \pi = (1-w)\,\pi_0 + w\,q.$$
+
+s is the share among the training records, the second term belongs to the N₁ combinations of training terms, the third to the N₂ other structures of the library. q is the sum of the probabilities that the proposer gives to the structure. As a mixture, π limits the damage: with w = 1/2 a useless proposer costs every other structure 2λ ln 2 in J and does not change their order.
+
+In a structure without training records each constant follows the training distribution of its term, or with probability 0.1 that of all terms together, because a term can have a sign or size there that it never has in training.
+
+**Last decimals.** Most constants in the training part of the mathematics corpus have two decimals. For functions, derivatives and curves J contains -2 ln of the training share of such constants at each place if the data fix the constant to better than 0.005. This separates a sine from a shifted cosine. It is knowledge about the generator and is not used for measured pairs.
+
+**Free numbers.** κ, λ and e are chosen per kind of record on development records, new draws of the generators with an own seed whose targets occur in none of the earlier records. The rule of this choice was committed before ([selection_rule.json](../benchmarks/hybrid/selection_rule.json)): most recovered laws, added over two runs, one with all training structures and one with the own structure of each record left out; at most 1 % of the known records may be lost for it. w is 1/2, because no hypotheses of the network were available; the rule for its choice is written down and has 0 among the values.
+
+| Records | κ | λ | e | Development records: known | own structure withheld |
+|---|---|---|---|---|---|
+| trajectories | 1 | 0.5 | 0.4 | <!--claim hybrid.development.trajectory.known-->289/300<!--/claim--> | <!--claim hybrid.development.trajectory.withheld-->219/300<!--/claim--> |
+| fields | 5 | 1 | 0.2 | <!--claim hybrid.development.field.known-->539/540<!--/claim--> | <!--claim hybrid.development.field.withheld-->538/540<!--/claim--> |
+| functions | 5 | 1 | 0.05 | <!--claim hybrid.development.function.known-->60/60<!--/claim--> | <!--claim hybrid.development.function.withheld-->60/60<!--/claim--> |
+| derivatives | 2 | 1 | 0.05 | <!--claim hybrid.development.derivative.known-->57/60<!--/claim--> | <!--claim hybrid.development.derivative.withheld-->20/60<!--/claim--> |
+| curves | 8 | 1 | 0.05 | <!--claim hybrid.development.curve.known-->60/60<!--/claim--> | <!--claim hybrid.development.curve.withheld-->56/60<!--/claim--> |
+| measured pairs | 8 | 1 | 0.05 | right law first: <!--claim hybrid.development.measured.first-->233/240<!--/claim--> | –  |
+
+**Measured pairs.** Pairs (x, y) in any units, order and spacing are scaled to the range of the corpora, fitted, and fitted again in their own units; the constants refer to these. Uncertainties of y are weights. If all x lie far from zero, as years do, the laws are written in x minus the mean. No prior on constants is used. A divisor that changes its sign between two points or comes close to zero is refused, because a pole beside a single point fits any value there. So a law with a pole inside the measured range is not found, except 1/x and 1/x².
+
+**When the data do not decide.** The result is a list with J, misfit and constants. If the J of further laws lies within 6 of the best, a notice says that the data do not separate them. The number 6 was set by hand. J is not calibrated as a probability.
+
+**C++ engine.** `engines/implicate-laws` has the same method behind a C interface: no external libraries, no threads, progress and cancellation between fits, and the same state file. It compiles to WebAssembly, where its test suite passes as well. On the validation records it puts the same law first as Python for <!--claim hybrid.native.trajectory.first_equal-->300/300<!--/claim--> trajectories, <!--claim hybrid.native.field.first_equal-->540/540<!--/claim--> fields, <!--claim hybrid.native.function.first_equal-->60/60<!--/claim--> functions, <!--claim hybrid.native.derivative.first_equal-->60/60<!--/claim--> derivatives, <!--claim hybrid.native.curve.first_equal-->60/60<!--/claim--> curves. It does not yet turn the token sequences of the network into structures; proposals are handed over as text by `hybrid.proposal_lines`. The state file has 0.2 MB.
+
+**Validation.** Gates set before the tuning, on the validation records of the registered run, without a network:
+
+| Records, recovered after the common refit | Count | At least | |
+|---|---|---|---|
+| fields, all structures known | <!--claim hybrid.gate.field-->535/540<!--/claim--> | 535 | met |
+| trajectories, all structures known | <!--claim hybrid.gate.trajectory_known-->263/300<!--/claim--> | 262 | met |
+| trajectories, own structure withheld | <!--claim hybrid.gate.trajectory_withheld-->200/300<!--/claim--> | 190 | met |
+
+| Validation records | Known: common refit | Known: own constants | Own structure withheld: common refit | Own structure withheld: own constants |
+|---|---|---|---|---|
+| trajectories | <!--claim hybrid.validation.known.trajectory.recovered-->263/300<!--/claim--> | <!--claim hybrid.validation.known.trajectory.recovered_own-->293/300<!--/claim--> | <!--claim hybrid.validation.withheld.trajectory.recovered-->200/300<!--/claim--> | <!--claim hybrid.validation.withheld.trajectory.recovered_own-->209/300<!--/claim--> |
+| fields | <!--claim hybrid.validation.known.field.recovered-->535/540<!--/claim--> | <!--claim hybrid.validation.known.field.recovered_own-->535/540<!--/claim--> | <!--claim hybrid.validation.withheld.field.recovered-->534/540<!--/claim--> | <!--claim hybrid.validation.withheld.field.recovered_own-->534/540<!--/claim--> |
+| functions | <!--claim hybrid.validation.known.function.recovered-->60/60<!--/claim--> | <!--claim hybrid.validation.known.function.recovered_own-->60/60<!--/claim--> | <!--claim hybrid.validation.withheld.function.recovered-->60/60<!--/claim--> | <!--claim hybrid.validation.withheld.function.recovered_own-->60/60<!--/claim--> |
+| derivatives | <!--claim hybrid.validation.known.derivative.recovered-->59/60<!--/claim--> | <!--claim hybrid.validation.known.derivative.recovered_own-->59/60<!--/claim--> | <!--claim hybrid.validation.withheld.derivative.recovered-->30/60<!--/claim--> | <!--claim hybrid.validation.withheld.derivative.recovered_own-->30/60<!--/claim--> |
+| curves | <!--claim hybrid.validation.known.curve.recovered-->60/60<!--/claim--> | <!--claim hybrid.validation.known.curve.recovered_own-->60/60<!--/claim--> | <!--claim hybrid.validation.withheld.curve.recovered-->60/60<!--/claim--> | <!--claim hybrid.validation.withheld.curve.recovered_own-->56/60<!--/claim--> |
+
+Earlier methods on the same records, common refit. The rules and settings of the first four had been chosen on these records:
+
+| Method | trajectories | fields | functions | derivatives | curves |
+|---|---|---|---|---|---|
+| network, `model_selected` | <!--claim hybrid.validation.network.trajectory-->262/300<!--/claim--> | <!--claim hybrid.validation.network.field-->535/540<!--/claim--> | <!--claim hybrid.validation.network.function-->60/60<!--/claim--> | <!--claim hybrid.validation.network.derivative-->56/60<!--/claim--> | <!--claim hybrid.validation.network.curve-->60/60<!--/claim--> |
+| registered list of training structures | <!--claim hybrid.validation.training_structures_ic.trajectory-->210/300<!--/claim--> | <!--claim hybrid.validation.training_structures_ic.field-->535/540<!--/claim--> | – | – | – |
+| PySINDy, chosen setting | <!--claim hybrid.validation.pysindy.trajectory-->243/300<!--/claim--> | <!--claim hybrid.validation.pysindy.field-->533/540<!--/claim--> | – | – | – |
+| Operon, chosen setting | <!--claim external.validation.operon.trajectories-->242/300<!--/claim--> | – | <!--claim external.validation.operon.functions-->58/60<!--/claim--> | <!--claim external.validation.operon.derivatives-->60/60<!--/claim--> up to the phase | – |
+| `closed_list`, published rule | – | – | <!--claim hybrid.validation.closed_list.function-->60/60<!--/claim--> | <!--claim hybrid.validation.closed_list.derivative-->49/60<!--/claim--> | <!--claim hybrid.validation.closed_list.curve-->60/60<!--/claim--> |
+| `closed_list_constants`, published rule | – | – | <!--claim hybrid.validation.closed_list_constants.function-->59/60<!--/claim--> | <!--claim hybrid.validation.closed_list_constants.derivative-->60/60<!--/claim--> | <!--claim hybrid.validation.closed_list_constants.curve-->60/60<!--/claim--> |
+
+- The gate for fields is met without a margin and that for known trajectories with a margin of one record. The third was missed by the first version of the method, with 187 of 300, and met after a correction that the development records also asked for ([research log, entry 046](RESEARCH_LOG.md#entry-046-hybrid-method-trained-lists-with-a-slot-for-the-network)).
+- The gates check the program. They were set after an earlier study had tried similar rules on these validation trajectories, so they say little about quality.
+- *Own structure withheld* means that all records of this structure were removed from the training part before the state was built.
+- In the columns with the own structure withheld the network has no counterpart: it has seen these structures.
+- With the constants of the method more trajectories count than after the common refit, because this refit is the biased regression of ½p² on functions of the measured q ([RESULTS.md](RESULTS.md#comparison-with-pysindy-and-operon)). Both counts are reported from now on.
+- `closed_list` and `closed_list_constants` are the methods of section 14.7 with their published rules, trained on the training part of this corpus.
+
+**New test.** 3,140 new records with new seeds wait for a registered protocol ([fresh_records.json](../benchmarks/hybrid/fresh_records.json), [protocol_draft.json](../benchmarks/hybrid/protocol_draft.json)). None of their laws occurs in an earlier corpus. The primary comparison is the method with against without the network. The program that judges refuses a draft, works once, and compares the checksums of records, state and code. How the network's hypotheses are made on another machine is described in [HYBRID_GPU_STEP.md](../research-ai/HYBRID_GPU_STEP.md).
+
 ---
 
 ## 15. Native runtime
@@ -1078,6 +1163,7 @@ Only sources used in this document. The bibliography of the paper is `paper/refe
 - T. Duff. Interval arithmetic and recursive subdivision for implicit functions and constructive solid geometry. SIGGRAPH 1992. doi:10.1145/133994.134027
 - M. D. Feit, J. A. Fleck, A. Steiger. Solution of the Schrödinger equation by a spectral method. *J. Comput. Phys.* 47 (1982). doi:10.1016/0021-9991(82)90091-2
 - O. Flatt, S. Coward, M. Willsey, Z. Tatlock, P. Panchekha. Small proofs from congruence closure. FMCAD 2022. doi:10.34727/2022/isbn.978-3-85448-053-2_13
+- G. H. Golub, V. Pereyra. The differentiation of pseudo-inverses and nonlinear least squares problems whose variables separate. *SIAM J. Numer. Anal.* 10, 413-432 (1973). doi:10.1137/0710036
 - E. Hairer, C. Lubich, G. Wanner. *Geometric Numerical Integration*. 2nd ed., Springer (2006). doi:10.1007/3-540-30666-8
 - M. Hénon, C. Heiles. The applicability of the third integral of motion: some numerical experiments. *Astron. J.* 69 (1964). doi:10.1086/109234
 - M. Johansson, L. Dixon, A. Bundy. Case-analysis for rippling and inductive proof. ITP 2010, LNCS 6172, 291-306.

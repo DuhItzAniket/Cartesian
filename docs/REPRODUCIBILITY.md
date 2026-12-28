@@ -109,6 +109,7 @@ From `scripts/compare_results.py`:
 | Script | Purpose |
 |---|---|
 | `scripts/check_claims.py` | consistency of ledger, result files and quoted numbers |
+| `scripts/hybrid_validation.py` | collects the validation counts of the hybrid method from its reports ([section 9](#9-what-cannot-be-reproduced-here)) |
 | `scripts/external_baselines_heldout.py` | collects the comparison with PySINDy and Operon from its rows ([section 9](#9-what-cannot-be-reproduced-here)) |
 | `scripts/provenance.py` | record of commit, tools, machine and load |
 | `scripts/check_export.py` | reads exported shards with the Python tokenizer |
@@ -205,6 +206,7 @@ git diff --stat
 | Held-out scores and runtime parity of the released models (`released_models_heldout.json`) | the network part needs the weights, which are private in the Drive vault. The baselines can be repeated without them, see below |
 | The registered run on corrected data (`implicate_v3_physics.json`) | training and the scores of the network need a GPU and weights that are private in the Drive vault. The test tiers are scored once per registration. The corpora, the registered baselines and the post hoc lists can be repeated without weights, see below |
 | The exploratory comparison with PySINDy and Operon (`external_baselines.json`) | the tools need no weights, but the rows of the network do. The answers of the tools can be repeated with the pinned versions, see below |
+| The validation counts of the hybrid method (`hybrid_validation.json`) | can be repeated without weights, but need the corpora of the registered run, which are not in git, see below |
 | Older runtime measurements on the released weights, `wave15_mt_int8_workstation_bench.json` and the runtime part of `wave12_implicate_rt_prover_bench.json` | need the weights; they were written by an earlier runtime that ignored the image input |
 | The four trainings behind the comparison with a closed list (`implicate_cpu_reference.json`) | `reproduce_paper.sh --with-models` repeats only the first configuration and scores it without the tuned decoding rules. The commands are in the ledger under the generator `cpu-reference`; about 11 minutes or more per training on one core, evaluation in addition. The weights are not published, and new weights can change counts by a few records, or by 12 of 80 in the worst case seen |
 | The registered prover experiment (`prover_cpu_1m.json`) | its test is run once by design, see [section 11](#11-inductive-prover). The corpus and the test theorems can be rebuilt and compared with the registered hashes; the weights are not published |
@@ -290,6 +292,32 @@ python3 scripts/external_baselines_heldout.py --scored test_scored.jsonl --run R
 - Step 6 compares the counts of the internal methods with `implicate_v3_physics.json` and stops at a difference. The result file holds the SHA-256 of its inputs. The rows are outside git ([DRIVE_VAULT.md](DRIVE_VAULT.md#the-comparison-with-pysindy-and-operon)).
 - `python3 -m unittest discover -s research-ai/tests -t research-ai -p test_external_baselines.py` and `python3 scripts/test_external_baselines_heldout.py` test the adapter and the collector. The parts that need the tools are skipped without them.
 - Repeating the comparison is a check of the published numbers. The records are used up for choices, so a new comparison needs new ones.
+
+**The hybrid method.** Everything here runs without weights and without a graphics card. `VAULT` holds the three corpora of the registered run, regenerated from their seeds; `RUN/heldout_eval.json` is the report of that run.
+
+```bash
+AI=research-ai/cartesian_ai
+# 1. validation records of reranking.tune, 60 per type
+python3 $AI/external_baselines.py validation --vault-root VAULT --split RUN/heldout_eval.json --out validation.jsonl
+# 2. constants of all training records; stops if the training targets are not those of the run
+python3 $AI/hybrid_state.py --vault-root VAULT --split RUN/heldout_eval.json --table table.pkl
+# 3. development records and the choice of the rules (benchmarks/hybrid/selection_rule.json); the longest step
+python3 $AI/hybrid_eval.py develop --table table.pkl --out development.jsonl
+python3 $AI/hybrid_eval.py tune --table table.pkl --records development.jsonl --out DIR/tuning.json
+# 4. the state file, for both programs
+python3 $AI/hybrid_state.py --table table.pkl --rules DIR/tuning.json --out engines/implicate-laws/data/hybrid_state.txt
+# 5. validation: all structures known, own structure withheld, closed lists, C++ against Python
+python3 $AI/hybrid_eval.py score --table table.pkl --rules DIR/tuning.json --records validation.jsonl --out DIR/known.json
+python3 $AI/hybrid_eval.py score --table table.pkl --rules DIR/tuning.json --records validation.jsonl --withheld --out DIR/withheld.json
+python3 $AI/hybrid_eval.py closed --records validation.jsonl --corpus VAULT/datasets/math_v1_200k --out DIR/closed.json
+python3 $AI/hybrid_native.py --program build/engines/implicate-laws/implicate_laws --state engines/implicate-laws/data/hybrid_state.txt \
+    --records validation.jsonl --out DIR/native.json
+python3 scripts/hybrid_validation.py --folder DIR --selection RUN/selection.json --commit COMMIT --out OUT.json
+```
+
+- `--workers N` uses N processes and does not change a result.
+- The new test records can be written again with `hybrid_records.py` and must have the checksums of `benchmarks/hybrid/fresh_records.json`. They are not scored before their protocol is registered.
+- The step that needs the weights is described in [HYBRID_GPU_STEP.md](../research-ai/HYBRID_GPU_STEP.md).
 
 ## 10. Notebooks for Google Colab
 

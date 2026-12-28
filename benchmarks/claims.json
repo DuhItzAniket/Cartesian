@@ -292,6 +292,15 @@
     "weights"
    ],
    "note": "PySINDy 2.1.0 and pyoperon 0.6.2, both MIT licence, pinned in research-ai/requirements-external.txt. The tools need neither weights nor a GPU; the rows of the network and of the lists they are compared with come from the run implicate_v3, whose weights are not in git. Exploratory: the test records had been scored for that run before. Settings and comparisons are in benchmarks/external_tools/protocol.json, committed before a test record was scored."
+  },
+  "hybrid-validation": {
+   "command": "python3 research-ai/cartesian_ai/hybrid_state.py --vault-root VAULT --split RUN/heldout_eval.json --table TABLE ; python3 research-ai/cartesian_ai/hybrid_eval.py develop --table TABLE --out DEVELOPMENT ; python3 research-ai/cartesian_ai/hybrid_eval.py tune --table TABLE --records DEVELOPMENT --out DIR/tuning.json ; python3 research-ai/cartesian_ai/hybrid_state.py --table TABLE --rules DIR/tuning.json --out engines/implicate-laws/data/hybrid_state.txt ; python3 research-ai/cartesian_ai/hybrid_eval.py score --table TABLE --rules DIR/tuning.json --records VALIDATION --out DIR/known.json ; the same with --withheld --out DIR/withheld.json ; python3 research-ai/cartesian_ai/hybrid_eval.py closed --records VALIDATION --corpus VAULT/datasets/math_v1_200k --out DIR/closed.json ; python3 research-ai/cartesian_ai/hybrid_native.py --program implicate_laws --state engines/implicate-laws/data/hybrid_state.txt --records VALIDATION --out DIR/native.json ; python3 scripts/hybrid_validation.py --folder DIR --selection RUN/selection.json --commit COMMIT --out benchmarks/results/hybrid_validation.json",
+   "run_by": null,
+   "files": [
+    "hybrid_validation.json"
+   ],
+   "needs": [],
+   "note": "VALIDATION are the 1,020 validation records of reranking.tune, written by external_baselines.py validation. The corpora are regenerated from their seeds (docs/REPRODUCIBILITY.md, section 9). No weights and no GPU. Validation, not a test."
   }
  },
  "withdrawn": [
@@ -58902,6 +58911,1302 @@
    "ci95": [
     0.931361,
     0.950038
+   ]
+  },
+  {
+   "id": "hybrid.gate.field",
+   "statement": "Gate of the hybrid method: field equations recovered on validation records",
+   "file": "hybrid_validation.json",
+   "path": "gates.field.count",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network. Common refit. The gate checks the program, not the quality of the method.",
+   "of": "gates.field.n",
+   "value": 535,
+   "total": 540,
+   "ci95": [
+    0.97851,
+    0.996039
+   ]
+  },
+  {
+   "id": "hybrid.gate.trajectory_known",
+   "statement": "Gate of the hybrid method: trajectories recovered on validation records",
+   "file": "hybrid_validation.json",
+   "path": "gates.trajectory_known.count",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network. Common refit. The gate checks the program, not the quality of the method.",
+   "of": "gates.trajectory_known.n",
+   "value": 263,
+   "total": 300,
+   "ci95": [
+    0.834626,
+    0.909183
+   ]
+  },
+  {
+   "id": "hybrid.gate.trajectory_withheld",
+   "statement": "Gate of the hybrid method: validation trajectories recovered with their own structure removed from the training part",
+   "file": "hybrid_validation.json",
+   "path": "gates.trajectory_own_structure_withheld.count",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network. Common refit. The gate checks the program, not the quality of the method.",
+   "of": "gates.trajectory_own_structure_withheld.n",
+   "value": 200,
+   "total": 300,
+   "ci95": [
+    0.611512,
+    0.717607
+   ]
+  },
+  {
+   "id": "hybrid.validation.known.trajectory.recovered",
+   "statement": "Hybrid method without a network, validation trajectories recovered after the common refit",
+   "file": "hybrid_validation.json",
+   "path": "results.known.trajectory.recovered",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network.",
+   "of": "results.known.trajectory.n",
+   "value": 263,
+   "total": 300,
+   "ci95": [
+    0.834626,
+    0.909183
+   ]
+  },
+  {
+   "id": "hybrid.validation.known.trajectory.recovered_own",
+   "statement": "Hybrid method without a network, validation trajectories recovered with the constants of the method",
+   "file": "hybrid_validation.json",
+   "path": "results.known.trajectory.recovered_own",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network.",
+   "of": "results.known.trajectory.n",
+   "value": 293,
+   "total": 300,
+   "ci95": [
+    0.952628,
+    0.988652
+   ]
+  },
+  {
+   "id": "hybrid.validation.known.trajectory.structure",
+   "statement": "Hybrid method without a network, validation trajectories with the right structure",
+   "file": "hybrid_validation.json",
+   "path": "results.known.trajectory.structure",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network.",
+   "of": "results.known.trajectory.n",
+   "value": 293,
+   "total": 300,
+   "ci95": [
+    0.952628,
+    0.988652
+   ]
+  },
+  {
+   "id": "hybrid.validation.known.trajectory.close_over_1",
+   "statement": "Hybrid method without a network, validation trajectories for which the best laws are not separated by the data",
+   "file": "hybrid_validation.json",
+   "path": "results.known.trajectory.close_over_1",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network.",
+   "of": "results.known.trajectory.n",
+   "value": 106,
+   "total": 300,
+   "ci95": [
+    0.301408,
+    0.408967
+   ]
+  },
+  {
+   "id": "hybrid.validation.known.field.recovered",
+   "statement": "Hybrid method without a network, validation field equations recovered after the common refit",
+   "file": "hybrid_validation.json",
+   "path": "results.known.field.recovered",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network.",
+   "of": "results.known.field.n",
+   "value": 535,
+   "total": 540,
+   "ci95": [
+    0.97851,
+    0.996039
+   ]
+  },
+  {
+   "id": "hybrid.validation.known.field.recovered_own",
+   "statement": "Hybrid method without a network, validation field equations recovered with the constants of the method",
+   "file": "hybrid_validation.json",
+   "path": "results.known.field.recovered_own",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network.",
+   "of": "results.known.field.n",
+   "value": 535,
+   "total": 540,
+   "ci95": [
+    0.97851,
+    0.996039
+   ]
+  },
+  {
+   "id": "hybrid.validation.known.field.structure",
+   "statement": "Hybrid method without a network, validation field equations with the right structure",
+   "file": "hybrid_validation.json",
+   "path": "results.known.field.structure",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network.",
+   "of": "results.known.field.n",
+   "value": 540,
+   "total": 540,
+   "ci95": [
+    0.992936,
+    1.0
+   ]
+  },
+  {
+   "id": "hybrid.validation.known.field.close_over_1",
+   "statement": "Hybrid method without a network, validation field equations for which the best laws are not separated by the data",
+   "file": "hybrid_validation.json",
+   "path": "results.known.field.close_over_1",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network.",
+   "of": "results.known.field.n",
+   "value": 1,
+   "total": 540,
+   "ci95": [
+    0.000327,
+    0.010414
+   ]
+  },
+  {
+   "id": "hybrid.validation.known.function.recovered",
+   "statement": "Hybrid method without a network, validation functions recovered after the common refit",
+   "file": "hybrid_validation.json",
+   "path": "results.known.function.recovered",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network.",
+   "of": "results.known.function.n",
+   "value": 60,
+   "total": 60,
+   "ci95": [
+    0.939828,
+    1.0
+   ]
+  },
+  {
+   "id": "hybrid.validation.known.function.recovered_own",
+   "statement": "Hybrid method without a network, validation functions recovered with the constants of the method",
+   "file": "hybrid_validation.json",
+   "path": "results.known.function.recovered_own",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network.",
+   "of": "results.known.function.n",
+   "value": 60,
+   "total": 60,
+   "ci95": [
+    0.939828,
+    1.0
+   ]
+  },
+  {
+   "id": "hybrid.validation.known.function.structure",
+   "statement": "Hybrid method without a network, validation functions with the right structure",
+   "file": "hybrid_validation.json",
+   "path": "results.known.function.structure",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network.",
+   "of": "results.known.function.n",
+   "value": 60,
+   "total": 60,
+   "ci95": [
+    0.939828,
+    1.0
+   ]
+  },
+  {
+   "id": "hybrid.validation.known.function.close_over_1",
+   "statement": "Hybrid method without a network, validation functions for which the best laws are not separated by the data",
+   "file": "hybrid_validation.json",
+   "path": "results.known.function.close_over_1",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network.",
+   "of": "results.known.function.n",
+   "value": 0,
+   "total": 60,
+   "ci95": [
+    0.0,
+    0.060172
+   ]
+  },
+  {
+   "id": "hybrid.validation.known.derivative.recovered",
+   "statement": "Hybrid method without a network, validation derivatives recovered after the common refit",
+   "file": "hybrid_validation.json",
+   "path": "results.known.derivative.recovered",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network.",
+   "of": "results.known.derivative.n",
+   "value": 59,
+   "total": 60,
+   "ci95": [
+    0.911449,
+    0.997052
+   ]
+  },
+  {
+   "id": "hybrid.validation.known.derivative.recovered_own",
+   "statement": "Hybrid method without a network, validation derivatives recovered with the constants of the method",
+   "file": "hybrid_validation.json",
+   "path": "results.known.derivative.recovered_own",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network.",
+   "of": "results.known.derivative.n",
+   "value": 59,
+   "total": 60,
+   "ci95": [
+    0.911449,
+    0.997052
+   ]
+  },
+  {
+   "id": "hybrid.validation.known.derivative.structure",
+   "statement": "Hybrid method without a network, validation derivatives with the right structure",
+   "file": "hybrid_validation.json",
+   "path": "results.known.derivative.structure",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network.",
+   "of": "results.known.derivative.n",
+   "value": 59,
+   "total": 60,
+   "ci95": [
+    0.911449,
+    0.997052
+   ]
+  },
+  {
+   "id": "hybrid.validation.known.derivative.close_over_1",
+   "statement": "Hybrid method without a network, validation derivatives for which the best laws are not separated by the data",
+   "file": "hybrid_validation.json",
+   "path": "results.known.derivative.close_over_1",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network.",
+   "of": "results.known.derivative.n",
+   "value": 5,
+   "total": 60,
+   "ci95": [
+    0.03612,
+    0.180689
+   ]
+  },
+  {
+   "id": "hybrid.validation.known.curve.recovered",
+   "statement": "Hybrid method without a network, validation implicit curves recovered after the common refit",
+   "file": "hybrid_validation.json",
+   "path": "results.known.curve.recovered",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network.",
+   "of": "results.known.curve.n",
+   "value": 60,
+   "total": 60,
+   "ci95": [
+    0.939828,
+    1.0
+   ]
+  },
+  {
+   "id": "hybrid.validation.known.curve.recovered_own",
+   "statement": "Hybrid method without a network, validation implicit curves recovered with the constants of the method",
+   "file": "hybrid_validation.json",
+   "path": "results.known.curve.recovered_own",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network.",
+   "of": "results.known.curve.n",
+   "value": 60,
+   "total": 60,
+   "ci95": [
+    0.939828,
+    1.0
+   ]
+  },
+  {
+   "id": "hybrid.validation.known.curve.structure",
+   "statement": "Hybrid method without a network, validation implicit curves with the right structure",
+   "file": "hybrid_validation.json",
+   "path": "results.known.curve.structure",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network.",
+   "of": "results.known.curve.n",
+   "value": 60,
+   "total": 60,
+   "ci95": [
+    0.939828,
+    1.0
+   ]
+  },
+  {
+   "id": "hybrid.validation.known.curve.close_over_1",
+   "statement": "Hybrid method without a network, validation implicit curves for which the best laws are not separated by the data",
+   "file": "hybrid_validation.json",
+   "path": "results.known.curve.close_over_1",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network.",
+   "of": "results.known.curve.n",
+   "value": 0,
+   "total": 60,
+   "ci95": [
+    0.0,
+    0.060172
+   ]
+  },
+  {
+   "id": "hybrid.validation.withheld.trajectory.recovered",
+   "statement": "Hybrid method without a network, validation trajectories recovered after the common refit, own structure removed from the training part",
+   "file": "hybrid_validation.json",
+   "path": "results.own_structure_withheld.trajectory.recovered",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network.",
+   "of": "results.own_structure_withheld.trajectory.n",
+   "value": 200,
+   "total": 300,
+   "ci95": [
+    0.611512,
+    0.717607
+   ]
+  },
+  {
+   "id": "hybrid.validation.withheld.trajectory.recovered_own",
+   "statement": "Hybrid method without a network, validation trajectories recovered with the constants of the method, own structure removed from the training part",
+   "file": "hybrid_validation.json",
+   "path": "results.own_structure_withheld.trajectory.recovered_own",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network.",
+   "of": "results.own_structure_withheld.trajectory.n",
+   "value": 209,
+   "total": 300,
+   "ci95": [
+    0.642432,
+    0.745929
+   ]
+  },
+  {
+   "id": "hybrid.validation.withheld.trajectory.structure",
+   "statement": "Hybrid method without a network, validation trajectories with the right structure, own structure removed from the training part",
+   "file": "hybrid_validation.json",
+   "path": "results.own_structure_withheld.trajectory.structure",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network.",
+   "of": "results.own_structure_withheld.trajectory.n",
+   "value": 209,
+   "total": 300,
+   "ci95": [
+    0.642432,
+    0.745929
+   ]
+  },
+  {
+   "id": "hybrid.validation.withheld.trajectory.close_over_1",
+   "statement": "Hybrid method without a network, validation trajectories for which the best laws are not separated by the data, own structure removed from the training part",
+   "file": "hybrid_validation.json",
+   "path": "results.own_structure_withheld.trajectory.close_over_1",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network.",
+   "of": "results.own_structure_withheld.trajectory.n",
+   "value": 145,
+   "total": 300,
+   "ci95": [
+    0.427354,
+    0.539734
+   ]
+  },
+  {
+   "id": "hybrid.validation.withheld.field.recovered",
+   "statement": "Hybrid method without a network, validation field equations recovered after the common refit, own structure removed from the training part",
+   "file": "hybrid_validation.json",
+   "path": "results.own_structure_withheld.field.recovered",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network.",
+   "of": "results.own_structure_withheld.field.n",
+   "value": 534,
+   "total": 540,
+   "ci95": [
+    0.975973,
+    0.994898
+   ]
+  },
+  {
+   "id": "hybrid.validation.withheld.field.recovered_own",
+   "statement": "Hybrid method without a network, validation field equations recovered with the constants of the method, own structure removed from the training part",
+   "file": "hybrid_validation.json",
+   "path": "results.own_structure_withheld.field.recovered_own",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network.",
+   "of": "results.own_structure_withheld.field.n",
+   "value": 534,
+   "total": 540,
+   "ci95": [
+    0.975973,
+    0.994898
+   ]
+  },
+  {
+   "id": "hybrid.validation.withheld.field.structure",
+   "statement": "Hybrid method without a network, validation field equations with the right structure, own structure removed from the training part",
+   "file": "hybrid_validation.json",
+   "path": "results.own_structure_withheld.field.structure",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network.",
+   "of": "results.own_structure_withheld.field.n",
+   "value": 539,
+   "total": 540,
+   "ci95": [
+    0.989586,
+    0.999673
+   ]
+  },
+  {
+   "id": "hybrid.validation.withheld.field.close_over_1",
+   "statement": "Hybrid method without a network, validation field equations for which the best laws are not separated by the data, own structure removed from the training part",
+   "file": "hybrid_validation.json",
+   "path": "results.own_structure_withheld.field.close_over_1",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network.",
+   "of": "results.own_structure_withheld.field.n",
+   "value": 6,
+   "total": 540,
+   "ci95": [
+    0.005102,
+    0.024027
+   ]
+  },
+  {
+   "id": "hybrid.validation.withheld.function.recovered",
+   "statement": "Hybrid method without a network, validation functions recovered after the common refit, own structure removed from the training part",
+   "file": "hybrid_validation.json",
+   "path": "results.own_structure_withheld.function.recovered",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network.",
+   "of": "results.own_structure_withheld.function.n",
+   "value": 60,
+   "total": 60,
+   "ci95": [
+    0.939828,
+    1.0
+   ]
+  },
+  {
+   "id": "hybrid.validation.withheld.function.recovered_own",
+   "statement": "Hybrid method without a network, validation functions recovered with the constants of the method, own structure removed from the training part",
+   "file": "hybrid_validation.json",
+   "path": "results.own_structure_withheld.function.recovered_own",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network.",
+   "of": "results.own_structure_withheld.function.n",
+   "value": 60,
+   "total": 60,
+   "ci95": [
+    0.939828,
+    1.0
+   ]
+  },
+  {
+   "id": "hybrid.validation.withheld.function.structure",
+   "statement": "Hybrid method without a network, validation functions with the right structure, own structure removed from the training part",
+   "file": "hybrid_validation.json",
+   "path": "results.own_structure_withheld.function.structure",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network.",
+   "of": "results.own_structure_withheld.function.n",
+   "value": 60,
+   "total": 60,
+   "ci95": [
+    0.939828,
+    1.0
+   ]
+  },
+  {
+   "id": "hybrid.validation.withheld.function.close_over_1",
+   "statement": "Hybrid method without a network, validation functions for which the best laws are not separated by the data, own structure removed from the training part",
+   "file": "hybrid_validation.json",
+   "path": "results.own_structure_withheld.function.close_over_1",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network.",
+   "of": "results.own_structure_withheld.function.n",
+   "value": 5,
+   "total": 60,
+   "ci95": [
+    0.03612,
+    0.180689
+   ]
+  },
+  {
+   "id": "hybrid.validation.withheld.derivative.recovered",
+   "statement": "Hybrid method without a network, validation derivatives recovered after the common refit, own structure removed from the training part",
+   "file": "hybrid_validation.json",
+   "path": "results.own_structure_withheld.derivative.recovered",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network.",
+   "of": "results.own_structure_withheld.derivative.n",
+   "value": 30,
+   "total": 60,
+   "ci95": [
+    0.37735,
+    0.62265
+   ]
+  },
+  {
+   "id": "hybrid.validation.withheld.derivative.recovered_own",
+   "statement": "Hybrid method without a network, validation derivatives recovered with the constants of the method, own structure removed from the training part",
+   "file": "hybrid_validation.json",
+   "path": "results.own_structure_withheld.derivative.recovered_own",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network.",
+   "of": "results.own_structure_withheld.derivative.n",
+   "value": 30,
+   "total": 60,
+   "ci95": [
+    0.37735,
+    0.62265
+   ]
+  },
+  {
+   "id": "hybrid.validation.withheld.derivative.structure",
+   "statement": "Hybrid method without a network, validation derivatives with the right structure, own structure removed from the training part",
+   "file": "hybrid_validation.json",
+   "path": "results.own_structure_withheld.derivative.structure",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network.",
+   "of": "results.own_structure_withheld.derivative.n",
+   "value": 30,
+   "total": 60,
+   "ci95": [
+    0.37735,
+    0.62265
+   ]
+  },
+  {
+   "id": "hybrid.validation.withheld.derivative.close_over_1",
+   "statement": "Hybrid method without a network, validation derivatives for which the best laws are not separated by the data, own structure removed from the training part",
+   "file": "hybrid_validation.json",
+   "path": "results.own_structure_withheld.derivative.close_over_1",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network.",
+   "of": "results.own_structure_withheld.derivative.n",
+   "value": 46,
+   "total": 60,
+   "ci95": [
+    0.645637,
+    0.855604
+   ]
+  },
+  {
+   "id": "hybrid.validation.withheld.curve.recovered",
+   "statement": "Hybrid method without a network, validation implicit curves recovered after the common refit, own structure removed from the training part",
+   "file": "hybrid_validation.json",
+   "path": "results.own_structure_withheld.curve.recovered",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network.",
+   "of": "results.own_structure_withheld.curve.n",
+   "value": 60,
+   "total": 60,
+   "ci95": [
+    0.939828,
+    1.0
+   ]
+  },
+  {
+   "id": "hybrid.validation.withheld.curve.recovered_own",
+   "statement": "Hybrid method without a network, validation implicit curves recovered with the constants of the method, own structure removed from the training part",
+   "file": "hybrid_validation.json",
+   "path": "results.own_structure_withheld.curve.recovered_own",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network.",
+   "of": "results.own_structure_withheld.curve.n",
+   "value": 56,
+   "total": 60,
+   "ci95": [
+    0.840746,
+    0.973771
+   ]
+  },
+  {
+   "id": "hybrid.validation.withheld.curve.structure",
+   "statement": "Hybrid method without a network, validation implicit curves with the right structure, own structure removed from the training part",
+   "file": "hybrid_validation.json",
+   "path": "results.own_structure_withheld.curve.structure",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network.",
+   "of": "results.own_structure_withheld.curve.n",
+   "value": 56,
+   "total": 60,
+   "ci95": [
+    0.840746,
+    0.973771
+   ]
+  },
+  {
+   "id": "hybrid.validation.withheld.curve.close_over_1",
+   "statement": "Hybrid method without a network, validation implicit curves for which the best laws are not separated by the data, own structure removed from the training part",
+   "file": "hybrid_validation.json",
+   "path": "results.own_structure_withheld.curve.close_over_1",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records, not a test. The rules were chosen on development records, but an earlier study had tried similar rules on the validation trajectories. Without a network.",
+   "of": "results.own_structure_withheld.curve.n",
+   "value": 12,
+   "total": 60,
+   "ci95": [
+    0.118285,
+    0.317818
+   ]
+  },
+  {
+   "id": "hybrid.validation.closed_list.function",
+   "statement": "closed_list.py with its published rule, trained on the corpus of the registered run: validation functions recovered",
+   "file": "hybrid_validation.json",
+   "path": "earlier_methods.closed_list.function.recovered",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records of the run implicate_v3; the rule was chosen on other generators' records before.",
+   "of": "earlier_methods.closed_list.function.n",
+   "value": 60,
+   "total": 60,
+   "ci95": [
+    0.939828,
+    1.0
+   ]
+  },
+  {
+   "id": "hybrid.validation.closed_list.derivative",
+   "statement": "closed_list.py with its published rule, trained on the corpus of the registered run: validation derivatives recovered",
+   "file": "hybrid_validation.json",
+   "path": "earlier_methods.closed_list.derivative.recovered",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records of the run implicate_v3; the rule was chosen on other generators' records before.",
+   "of": "earlier_methods.closed_list.derivative.n",
+   "value": 49,
+   "total": 60,
+   "ci95": [
+    0.700802,
+    0.894422
+   ]
+  },
+  {
+   "id": "hybrid.validation.closed_list.curve",
+   "statement": "closed_list.py with its published rule, trained on the corpus of the registered run: validation implicit curves recovered",
+   "file": "hybrid_validation.json",
+   "path": "earlier_methods.closed_list.curve.recovered",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records of the run implicate_v3; the rule was chosen on other generators' records before.",
+   "of": "earlier_methods.closed_list.curve.n",
+   "value": 60,
+   "total": 60,
+   "ci95": [
+    0.939828,
+    1.0
+   ]
+  },
+  {
+   "id": "hybrid.validation.closed_list_constants.function",
+   "statement": "closed_list.py, variant with rounded constants, with its published rule, trained on the corpus of the registered run: validation functions recovered",
+   "file": "hybrid_validation.json",
+   "path": "earlier_methods.closed_list_constants.function.recovered",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records of the run implicate_v3; the rule was chosen on other generators' records before.",
+   "of": "earlier_methods.closed_list_constants.function.n",
+   "value": 59,
+   "total": 60,
+   "ci95": [
+    0.911449,
+    0.997052
+   ]
+  },
+  {
+   "id": "hybrid.validation.closed_list_constants.derivative",
+   "statement": "closed_list.py, variant with rounded constants, with its published rule, trained on the corpus of the registered run: validation derivatives recovered",
+   "file": "hybrid_validation.json",
+   "path": "earlier_methods.closed_list_constants.derivative.recovered",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records of the run implicate_v3; the rule was chosen on other generators' records before.",
+   "of": "earlier_methods.closed_list_constants.derivative.n",
+   "value": 60,
+   "total": 60,
+   "ci95": [
+    0.939828,
+    1.0
+   ]
+  },
+  {
+   "id": "hybrid.validation.closed_list_constants.curve",
+   "statement": "closed_list.py, variant with rounded constants, with its published rule, trained on the corpus of the registered run: validation implicit curves recovered",
+   "file": "hybrid_validation.json",
+   "path": "earlier_methods.closed_list_constants.curve.recovered",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Validation records of the run implicate_v3; the rule was chosen on other generators' records before.",
+   "of": "earlier_methods.closed_list_constants.curve.n",
+   "value": 60,
+   "total": 60,
+   "ci95": [
+    0.939828,
+    1.0
+   ]
+  },
+  {
+   "id": "hybrid.validation.network.function",
+   "statement": "Stored count on the same validation records: the network, model_selected, functions recovered",
+   "file": "hybrid_validation.json",
+   "path": "earlier_methods.network.function.recovered",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "The rule or setting was chosen on these records, so the count is optimistic.",
+   "of": "earlier_methods.network.function.n",
+   "value": 60,
+   "total": 60,
+   "ci95": [
+    0.939828,
+    1.0
+   ]
+  },
+  {
+   "id": "hybrid.validation.network.curve",
+   "statement": "Stored count on the same validation records: the network, model_selected, implicit curves recovered",
+   "file": "hybrid_validation.json",
+   "path": "earlier_methods.network.curve.recovered",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "The rule or setting was chosen on these records, so the count is optimistic.",
+   "of": "earlier_methods.network.curve.n",
+   "value": 60,
+   "total": 60,
+   "ci95": [
+    0.939828,
+    1.0
+   ]
+  },
+  {
+   "id": "hybrid.validation.network.field",
+   "statement": "Stored count on the same validation records: the network, model_selected, field equations recovered",
+   "file": "hybrid_validation.json",
+   "path": "earlier_methods.network.field.recovered",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "The rule or setting was chosen on these records, so the count is optimistic.",
+   "of": "earlier_methods.network.field.n",
+   "value": 535,
+   "total": 540,
+   "ci95": [
+    0.97851,
+    0.996039
+   ]
+  },
+  {
+   "id": "hybrid.validation.network.trajectory",
+   "statement": "Stored count on the same validation records: the network, model_selected, trajectories recovered",
+   "file": "hybrid_validation.json",
+   "path": "earlier_methods.network.trajectory.recovered",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "The rule or setting was chosen on these records, so the count is optimistic.",
+   "of": "earlier_methods.network.trajectory.n",
+   "value": 262,
+   "total": 300,
+   "ci95": [
+    0.830919,
+    0.906308
+   ]
+  },
+  {
+   "id": "hybrid.validation.network.derivative",
+   "statement": "Stored count on the same validation records: the network, model_selected, derivatives recovered",
+   "file": "hybrid_validation.json",
+   "path": "earlier_methods.network.derivative.recovered",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "The rule or setting was chosen on these records, so the count is optimistic.",
+   "of": "earlier_methods.network.derivative.n",
+   "value": 56,
+   "total": 60,
+   "ci95": [
+    0.840746,
+    0.973771
+   ]
+  },
+  {
+   "id": "hybrid.validation.training_structures_ic.field",
+   "statement": "Stored count on the same validation records: the registered list of training structures, field equations recovered",
+   "file": "hybrid_validation.json",
+   "path": "earlier_methods.training_structures_ic.field.recovered",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "The rule or setting was chosen on these records, so the count is optimistic.",
+   "of": "earlier_methods.training_structures_ic.field.n",
+   "value": 535,
+   "total": 540,
+   "ci95": [
+    0.97851,
+    0.996039
+   ]
+  },
+  {
+   "id": "hybrid.validation.training_structures_ic.trajectory",
+   "statement": "Stored count on the same validation records: the registered list of training structures, trajectories recovered",
+   "file": "hybrid_validation.json",
+   "path": "earlier_methods.training_structures_ic.trajectory.recovered",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "The rule or setting was chosen on these records, so the count is optimistic.",
+   "of": "earlier_methods.training_structures_ic.trajectory.n",
+   "value": 210,
+   "total": 300,
+   "ci95": [
+    0.645882,
+    0.74906
+   ]
+  },
+  {
+   "id": "hybrid.validation.pysindy.field",
+   "statement": "Stored count on the same validation records: PySINDy, chosen setting, field equations recovered",
+   "file": "hybrid_validation.json",
+   "path": "earlier_methods.pysindy.field.recovered",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "The rule or setting was chosen on these records, so the count is optimistic.",
+   "of": "earlier_methods.pysindy.field.n",
+   "value": 533,
+   "total": 540,
+   "ci95": [
+    0.973487,
+    0.993707
+   ]
+  },
+  {
+   "id": "hybrid.validation.pysindy.trajectory",
+   "statement": "Stored count on the same validation records: PySINDy, chosen setting, trajectories recovered",
+   "file": "hybrid_validation.json",
+   "path": "earlier_methods.pysindy.trajectory.recovered",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "The rule or setting was chosen on these records, so the count is optimistic.",
+   "of": "earlier_methods.pysindy.trajectory.n",
+   "value": 243,
+   "total": 300,
+   "ci95": [
+    0.761796,
+    0.850365
+   ]
+  },
+  {
+   "id": "hybrid.development.trajectory.known",
+   "statement": "Hybrid method, development trajectories recovered with its own constants, all structures in the training part",
+   "file": "hybrid_validation.json",
+   "path": "development.trajectory.known",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "The rule was chosen on these records, so the count is optimistic.",
+   "of": "development.trajectory.records",
+   "value": 289,
+   "total": 300,
+   "ci95": [
+    0.935546,
+    0.979405
+   ]
+  },
+  {
+   "id": "hybrid.development.trajectory.withheld",
+   "statement": "Hybrid method, development trajectories recovered with its own constants, own structure removed from the training part",
+   "file": "hybrid_validation.json",
+   "path": "development.trajectory.withheld",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "The rule was chosen on these records, so the count is optimistic.",
+   "of": "development.trajectory.records",
+   "value": 219,
+   "total": 300,
+   "ci95": [
+    0.677088,
+    0.777096
+   ]
+  },
+  {
+   "id": "hybrid.development.field.known",
+   "statement": "Hybrid method, development field equations recovered with its own constants, all structures in the training part",
+   "file": "hybrid_validation.json",
+   "path": "development.field.known",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "The rule was chosen on these records, so the count is optimistic.",
+   "of": "development.field.records",
+   "value": 539,
+   "total": 540,
+   "ci95": [
+    0.989586,
+    0.999673
+   ]
+  },
+  {
+   "id": "hybrid.development.field.withheld",
+   "statement": "Hybrid method, development field equations recovered with its own constants, own structure removed from the training part",
+   "file": "hybrid_validation.json",
+   "path": "development.field.withheld",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "The rule was chosen on these records, so the count is optimistic.",
+   "of": "development.field.records",
+   "value": 538,
+   "total": 540,
+   "ci95": [
+    0.986598,
+    0.998984
+   ]
+  },
+  {
+   "id": "hybrid.development.function.known",
+   "statement": "Hybrid method, development functions recovered with its own constants, all structures in the training part",
+   "file": "hybrid_validation.json",
+   "path": "development.function.known",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "The rule was chosen on these records, so the count is optimistic.",
+   "of": "development.function.records",
+   "value": 60,
+   "total": 60,
+   "ci95": [
+    0.939828,
+    1.0
+   ]
+  },
+  {
+   "id": "hybrid.development.function.withheld",
+   "statement": "Hybrid method, development functions recovered with its own constants, own structure removed from the training part",
+   "file": "hybrid_validation.json",
+   "path": "development.function.withheld",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "The rule was chosen on these records, so the count is optimistic.",
+   "of": "development.function.records",
+   "value": 60,
+   "total": 60,
+   "ci95": [
+    0.939828,
+    1.0
+   ]
+  },
+  {
+   "id": "hybrid.development.derivative.known",
+   "statement": "Hybrid method, development derivatives recovered with its own constants, all structures in the training part",
+   "file": "hybrid_validation.json",
+   "path": "development.derivative.known",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "The rule was chosen on these records, so the count is optimistic.",
+   "of": "development.derivative.records",
+   "value": 57,
+   "total": 60,
+   "ci95": [
+    0.862995,
+    0.98285
+   ]
+  },
+  {
+   "id": "hybrid.development.derivative.withheld",
+   "statement": "Hybrid method, development derivatives recovered with its own constants, own structure removed from the training part",
+   "file": "hybrid_validation.json",
+   "path": "development.derivative.withheld",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "The rule was chosen on these records, so the count is optimistic.",
+   "of": "development.derivative.records",
+   "value": 20,
+   "total": 60,
+   "ci95": [
+    0.227293,
+    0.459431
+   ]
+  },
+  {
+   "id": "hybrid.development.curve.known",
+   "statement": "Hybrid method, development implicit curves recovered with its own constants, all structures in the training part",
+   "file": "hybrid_validation.json",
+   "path": "development.curve.known",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "The rule was chosen on these records, so the count is optimistic.",
+   "of": "development.curve.records",
+   "value": 60,
+   "total": 60,
+   "ci95": [
+    0.939828,
+    1.0
+   ]
+  },
+  {
+   "id": "hybrid.development.curve.withheld",
+   "statement": "Hybrid method, development implicit curves recovered with its own constants, own structure removed from the training part",
+   "file": "hybrid_validation.json",
+   "path": "development.curve.withheld",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "The rule was chosen on these records, so the count is optimistic.",
+   "of": "development.curve.records",
+   "value": 56,
+   "total": 60,
+   "ci95": [
+    0.840746,
+    0.973771
+   ]
+  },
+  {
+   "id": "hybrid.development.measured.first",
+   "statement": "Synthetic measured pairs of 12 laws on which the rule was chosen: the right law is first",
+   "file": "hybrid_validation.json",
+   "path": "development.measured.first",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "The rule was chosen on these data sets, so the count is optimistic. Synthetic laws with Gaussian noise of 0 to 3 %.",
+   "of": "development.measured.records",
+   "value": 233,
+   "total": 240,
+   "ci95": [
+    0.94103,
+    0.985801
+   ]
+  },
+  {
+   "id": "hybrid.development.measured.among_not_separated",
+   "statement": "Synthetic measured pairs of 12 laws on which the rule was chosen: the right law is among those not separated from the best",
+   "file": "hybrid_validation.json",
+   "path": "development.measured.among_not_separated",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "The rule was chosen on these data sets, so the count is optimistic. Synthetic laws with Gaussian noise of 0 to 3 %.",
+   "of": "development.measured.records",
+   "value": 237,
+   "total": 240,
+   "ci95": [
+    0.9639,
+    0.99574
+   ]
+  },
+  {
+   "id": "hybrid.development.measured.values_agree",
+   "statement": "Synthetic measured pairs of 12 laws on which the rule was chosen: the first law agrees with the values of the true one",
+   "file": "hybrid_validation.json",
+   "path": "development.measured.values_agree",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "The rule was chosen on these data sets, so the count is optimistic. Synthetic laws with Gaussian noise of 0 to 3 %.",
+   "of": "development.measured.records",
+   "value": 238,
+   "total": 240,
+   "ci95": [
+    0.97013,
+    0.997712
+   ]
+  },
+  {
+   "id": "hybrid.native.function.first_equal",
+   "statement": "Validation functions for which the C++ engine and Python put the same law first",
+   "file": "hybrid_validation.json",
+   "path": "native.kinds.function.first_equal",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Same state file for both programs.",
+   "of": "native.kinds.function.records",
+   "value": 60,
+   "total": 60,
+   "ci95": [
+    0.939828,
+    1.0
+   ]
+  },
+  {
+   "id": "hybrid.native.function.list_equal",
+   "statement": "Validation functions for which the C++ engine and Python give the same list of up to 10 laws",
+   "file": "hybrid_validation.json",
+   "path": "native.kinds.function.list_equal",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Differences concern laws of nearly equal J further down the list.",
+   "of": "native.kinds.function.records",
+   "value": 54,
+   "total": 60,
+   "ci95": [
+    0.798505,
+    0.953357
+   ]
+  },
+  {
+   "id": "hybrid.native.curve.first_equal",
+   "statement": "Validation implicit curves for which the C++ engine and Python put the same law first",
+   "file": "hybrid_validation.json",
+   "path": "native.kinds.curve.first_equal",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Same state file for both programs.",
+   "of": "native.kinds.curve.records",
+   "value": 60,
+   "total": 60,
+   "ci95": [
+    0.939828,
+    1.0
+   ]
+  },
+  {
+   "id": "hybrid.native.curve.list_equal",
+   "statement": "Validation implicit curves for which the C++ engine and Python give the same list of up to 10 laws",
+   "file": "hybrid_validation.json",
+   "path": "native.kinds.curve.list_equal",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Differences concern laws of nearly equal J further down the list.",
+   "of": "native.kinds.curve.records",
+   "value": 51,
+   "total": 60,
+   "ci95": [
+    0.738854,
+    0.919026
+   ]
+  },
+  {
+   "id": "hybrid.native.field.first_equal",
+   "statement": "Validation field equations for which the C++ engine and Python put the same law first",
+   "file": "hybrid_validation.json",
+   "path": "native.kinds.field.first_equal",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Same state file for both programs.",
+   "of": "native.kinds.field.records",
+   "value": 540,
+   "total": 540,
+   "ci95": [
+    0.992936,
+    1.0
+   ]
+  },
+  {
+   "id": "hybrid.native.field.list_equal",
+   "statement": "Validation field equations for which the C++ engine and Python give the same list of up to 10 laws",
+   "file": "hybrid_validation.json",
+   "path": "native.kinds.field.list_equal",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Differences concern laws of nearly equal J further down the list.",
+   "of": "native.kinds.field.records",
+   "value": 540,
+   "total": 540,
+   "ci95": [
+    0.992936,
+    1.0
+   ]
+  },
+  {
+   "id": "hybrid.native.trajectory.first_equal",
+   "statement": "Validation trajectories for which the C++ engine and Python put the same law first",
+   "file": "hybrid_validation.json",
+   "path": "native.kinds.trajectory.first_equal",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Same state file for both programs.",
+   "of": "native.kinds.trajectory.records",
+   "value": 300,
+   "total": 300,
+   "ci95": [
+    0.987357,
+    1.0
+   ]
+  },
+  {
+   "id": "hybrid.native.trajectory.list_equal",
+   "statement": "Validation trajectories for which the C++ engine and Python give the same list of up to 10 laws",
+   "file": "hybrid_validation.json",
+   "path": "native.kinds.trajectory.list_equal",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Differences concern laws of nearly equal J further down the list.",
+   "of": "native.kinds.trajectory.records",
+   "value": 300,
+   "total": 300,
+   "ci95": [
+    0.987357,
+    1.0
+   ]
+  },
+  {
+   "id": "hybrid.native.derivative.first_equal",
+   "statement": "Validation derivatives for which the C++ engine and Python put the same law first",
+   "file": "hybrid_validation.json",
+   "path": "native.kinds.derivative.first_equal",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Same state file for both programs.",
+   "of": "native.kinds.derivative.records",
+   "value": 60,
+   "total": 60,
+   "ci95": [
+    0.939828,
+    1.0
+   ]
+  },
+  {
+   "id": "hybrid.native.derivative.list_equal",
+   "statement": "Validation derivatives for which the C++ engine and Python give the same list of up to 10 laws",
+   "file": "hybrid_validation.json",
+   "path": "native.kinds.derivative.list_equal",
+   "generator": "hybrid-validation",
+   "needs": [],
+   "caveat": "Differences concern laws of nearly equal J further down the list.",
+   "of": "native.kinds.derivative.records",
+   "value": 56,
+   "total": 60,
+   "ci95": [
+    0.840746,
+    0.973771
    ]
   }
  ]

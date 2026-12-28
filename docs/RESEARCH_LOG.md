@@ -441,6 +441,62 @@ Marked numbers in the new entries come from the ledger `benchmarks/claims.json`.
 - **Decision:** The comparison is quoted as exploratory, with the counts of the tools' own rules beside the chosen settings. Nothing is said about PySR.
 - **Open questions:** A comparison on new records, with PySINDy on finer grids and with a common refit that fits the trajectory; PySR; a public benchmark.
 
+### Entry 046: Hybrid method, trained lists with a slot for the network
+- **Date:** 2026-12-28
+- **Question:** Can one method use what the training corpora say about laws, as the closed lists do, reach structures that do not occur there, and take the network's proposals without being harmed by wrong ones? And does it run on a device without Python?
+- **Status:** Development and validation. No test record was scored, neither the old ones, which are used up, nor the new ones.
+- **Rule before tuning:** `benchmarks/hybrid/selection_rule.json` was committed first (`d71caa8`). It fixes the criterion, the grid, the records and objective of the choice, the weight of proposals, and three gates on validation records. Later changes are listed in the file with their reasons.
+- **Known before:** An earlier trial on the 300 validation trajectories had recovered 265 with the own structure in training and 199 without, with λ = 0.5 and a share of 0.3 for unseen structures. The gates (262 and 190) were set with these counts in view.
+- **Method:** [METHODS.md, section 14.9](METHODS.md#149-hybrid-method). Rules chosen on 1,020 development records, new draws whose targets occur in none of the earlier records, then scored on the 1,020 validation records. These were scored more than once, see below; the table shows the last scoring.
+- **Result,** validation records, method without a network:
+
+| Records, recovered after the common refit | Count | At least | |
+|---|---|---|---|
+| fields, all structures known | <!--claim hybrid.gate.field-->535/540<!--/claim--> | 535 | met |
+| trajectories, all structures known | <!--claim hybrid.gate.trajectory_known-->263/300<!--/claim--> | 262 | met |
+| trajectories, own structure withheld | <!--claim hybrid.gate.trajectory_withheld-->200/300<!--/claim--> | 190 | met |
+
+| Validation records | Known: common refit | Known: own constants | Own structure withheld: common refit | Own structure withheld: own constants |
+|---|---|---|---|---|
+| trajectories | <!--claim hybrid.validation.known.trajectory.recovered-->263/300<!--/claim--> | <!--claim hybrid.validation.known.trajectory.recovered_own-->293/300<!--/claim--> | <!--claim hybrid.validation.withheld.trajectory.recovered-->200/300<!--/claim--> | <!--claim hybrid.validation.withheld.trajectory.recovered_own-->209/300<!--/claim--> |
+| fields | <!--claim hybrid.validation.known.field.recovered-->535/540<!--/claim--> | <!--claim hybrid.validation.known.field.recovered_own-->535/540<!--/claim--> | <!--claim hybrid.validation.withheld.field.recovered-->534/540<!--/claim--> | <!--claim hybrid.validation.withheld.field.recovered_own-->534/540<!--/claim--> |
+| functions | <!--claim hybrid.validation.known.function.recovered-->60/60<!--/claim--> | <!--claim hybrid.validation.known.function.recovered_own-->60/60<!--/claim--> | <!--claim hybrid.validation.withheld.function.recovered-->60/60<!--/claim--> | <!--claim hybrid.validation.withheld.function.recovered_own-->60/60<!--/claim--> |
+| derivatives | <!--claim hybrid.validation.known.derivative.recovered-->59/60<!--/claim--> | <!--claim hybrid.validation.known.derivative.recovered_own-->59/60<!--/claim--> | <!--claim hybrid.validation.withheld.derivative.recovered-->30/60<!--/claim--> | <!--claim hybrid.validation.withheld.derivative.recovered_own-->30/60<!--/claim--> |
+| curves | <!--claim hybrid.validation.known.curve.recovered-->60/60<!--/claim--> | <!--claim hybrid.validation.known.curve.recovered_own-->60/60<!--/claim--> | <!--claim hybrid.validation.withheld.curve.recovered-->60/60<!--/claim--> | <!--claim hybrid.validation.withheld.curve.recovered_own-->56/60<!--/claim--> |
+
+Earlier methods on the same records, common refit. The rules and settings of the first four had been chosen on these records:
+
+| Method | trajectories | fields | functions | derivatives | curves |
+|---|---|---|---|---|---|
+| network, `model_selected` | <!--claim hybrid.validation.network.trajectory-->262/300<!--/claim--> | <!--claim hybrid.validation.network.field-->535/540<!--/claim--> | <!--claim hybrid.validation.network.function-->60/60<!--/claim--> | <!--claim hybrid.validation.network.derivative-->56/60<!--/claim--> | <!--claim hybrid.validation.network.curve-->60/60<!--/claim--> |
+| registered list of training structures | <!--claim hybrid.validation.training_structures_ic.trajectory-->210/300<!--/claim--> | <!--claim hybrid.validation.training_structures_ic.field-->535/540<!--/claim--> | – | – | – |
+| PySINDy, chosen setting | <!--claim hybrid.validation.pysindy.trajectory-->243/300<!--/claim--> | <!--claim hybrid.validation.pysindy.field-->533/540<!--/claim--> | – | – | – |
+| Operon, chosen setting | <!--claim external.validation.operon.trajectories-->242/300<!--/claim--> | – | <!--claim external.validation.operon.functions-->58/60<!--/claim--> | <!--claim external.validation.operon.derivatives-->60/60<!--/claim--> up to the phase | – |
+| `closed_list`, published rule | – | – | <!--claim hybrid.validation.closed_list.function-->60/60<!--/claim--> | <!--claim hybrid.validation.closed_list.derivative-->49/60<!--/claim--> | <!--claim hybrid.validation.closed_list.curve-->60/60<!--/claim--> |
+| `closed_list_constants`, published rule | – | – | <!--claim hybrid.validation.closed_list_constants.function-->59/60<!--/claim--> | <!--claim hybrid.validation.closed_list_constants.derivative-->60/60<!--/claim--> | <!--claim hybrid.validation.closed_list_constants.curve-->60/60<!--/claim--> |
+
+- **Second attempt at one gate.** The first version recovered 187 of the 300 trajectories with the own structure withheld and missed the gate of 190. It found no double well, because without this structure no training record has a negative coefficient of q², and the prior of the constants excluded one. The development records show the same fault: none of the 60 double wells there is found either. A constant of an unseen structure now follows the distribution of all terms with a probability of 0.1, a number that was set once and not tuned. The rule for trajectories was chosen again on development records, with the same result, and the validation records were scored a second time. The two other gates had been met before.
+- **Reading of the counts:**
+  - On fields every structure is right. The five misses are Allen-Cahn and Fisher equations whose constants differ too much from the true ones after both fits, the same number as for the registered list and the network.
+  - On trajectories the constants of the method count more often than those after the common refit. The gates use the common refit, because the earlier counts did. With known structures the earlier trial, which had no wider library, recovered two trajectories more.
+  - The earlier closed list with rounded constants does as well on derivatives. The simple closed list misses derivatives by notation, a sine for a shifted cosine.
+  - Without the own structure, derivatives are the weak point. Their combinations fit each other to the level of rounding.
+- **Faults found on the way:**
+  - The term for round constants (from `closed_list_constants`) rejected right structures with one constant that the data hardly determine. It now takes the standard error of each constant into account.
+  - Without uncertainties, a law with a pole beside a single wrong point fitted that point exactly and won. Divisors that change their sign between points are now refused.
+  - The nonlinear fit stopped after four refused steps, so that degenerate starts never moved. The comparison of the C++ engine with Python showed this, because the two chose different laws for two records. Refused steps no longer count as the end.
+  - Measured waves with more periods than the training functions were not found from starts drawn for these. Measured pairs have their own starts, with frequencies up to the limit of the sampling.
+  - The end point of a fit depended on rounding errors where several sets of constants of one structure fit equally well. Now all of them are compared by the decimals of their constants.
+  - These faults were found on development records, in unit tests, on examples and, for the third and the last, on validation records. After the corrections the rules of the kinds concerned were chosen again on the development records. All came out as before.
+- **Measured pairs:** On the 240 synthetic data sets on which the rule was chosen the right law is first for <!--claim hybrid.development.measured.first-->233<!--/claim-->, a count that is optimistic for this reason. Boyle's table of 1662 gives a pressure inversely proportional to the volume as the first law (`src/test_laws.cpp`).
+- **C++ engine:** The same law first as Python for <!--claim hybrid.native.trajectory.first_equal-->300/300<!--/claim--> trajectories, <!--claim hybrid.native.field.first_equal-->540/540<!--/claim--> fields, <!--claim hybrid.native.function.first_equal-->60/60<!--/claim--> functions, <!--claim hybrid.native.derivative.first_equal-->60/60<!--/claim--> derivatives, <!--claim hybrid.native.curve.first_equal-->60/60<!--/claim--> curves, all validation records. The lists behind the first law differ in some places where J is nearly equal. Where the data leave constants open, as for x cos(a x) + sin(a x) + sin x with a near 1, both programs name the same law with different constants. The program used about 8 MB of memory with a state file of 0.2 MB. The times on the laptop and the phone, which the plan limits to 0.2 s and 1 s for laws, were not measured; the server was loaded with other work, so its times are not quoted. The test suite passes under the address and undefined-behaviour sanitizers and, compiled to WebAssembly, in Node.js.
+- **The network:** Its weights are not on this machine. `decode_hypotheses.py` writes its hypotheses from inputs without answers; the validation inputs are exported, and the steps for a laptop with a graphics card are in `research-ai/HYBRID_GPU_STEP.md`. The slot was tried with the hypotheses of the small CPU model on 24 development records, which shows that the path works and nothing about a benefit.
+- **New test records:** 3,140 records with new seeds, no target of which occurs among the 782,128 distinct targets of all earlier corpora and development records: known structures, structures and families that the registered run withheld, and two systems that were in no corpus and no test. Inputs, answers and metadata are separate files outside git; the manifest with their checksums is `benchmarks/hybrid/fresh_records.json`. Two parts of the registered test cannot be repeated: the withheld derivative x cos x + c sin x and the lemniscates have one constant with two decimals, and the earlier corpora hold all its values.
+- **Draft of the protocol:** `benchmarks/hybrid/protocol_draft.json`. One primary comparison, the method with against without the network, with the constants of the method; it is met only with p < 0.05 and at least 2 percentage points. Six secondary comparisons with Holm's correction, thirteen shares that the method without the network has to reach, and both ways of scoring constants throughout. The judging program refuses a draft.
+- **Reading:** On these validation records the trained lists leave the network little to add. This is an expectation and not a result; the draft makes the comparison that decides it.
+- **Open:** the network's hypotheses and the weight of its proposals; registration of the protocol; a port of the normal form of laws to C++, without which the engine cannot take token sequences of the C++ runtime directly; the comparison with PySINDy and Operon on the new records.
+- **Note on numbering:** Entries 044 and 045 belong to branches on the application that were not merged when this was written.
+
 ---
 
 ## 2. Lean theorems in v0.7.0

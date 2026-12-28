@@ -107,6 +107,14 @@ This document lists what Project Cartesian does not show, the assumptions behind
   - The structure must equal that of the target. A sine and a shifted cosine are one function but two structures, which moves the scores for derivatives by several records, in v1 and physics-45m by more than 10.
 - **Domains.** The physical laws have one space dimension and time, or one degree of freedom. Laws with terms outside the generators were not tested.
 - **Decoding.** The search over structures that repairs the heat and wave equations exists in Python and in the C++ runtime. The second half of the repair, the choice by misfit and number of constants, needs Python: the runtime has the criterion, but no code that computes the misfit.
+- **Hybrid method.** It has validation counts and no test. New test records exist, the protocol is a draft, and nothing has been scored.
+  - The network takes no part yet: its weights are not on the machine where the method was developed. That its proposals help has not been shown.
+  - The wider library was written with the generators in view and contains the terms of the withheld families. A law with another term is not found. The method then returns its best approximation, and only the misfit can show that the true law is missing.
+  - The validation trajectories had been used by an earlier study with similar rules, and the gates were set with its counts in view.
+  - J is not a probability, and the limit of 6 below which laws count as not separated was set by hand.
+  - Measured pairs: the rule was chosen on synthetic laws with Gaussian noise. Outliers, errors in x and correlated errors are not treated. Laws with a pole between two points are not considered, except 1/x and 1/x². Training shares of synthetic functions enter the prior.
+  - Trajectories need position and momentum with mass 1, and fields a complete grid of at least 33 by 33 values.
+  - Constants that the data do not determine can differ between the C++ engine and Python, although the laws and their J agree.
 - **No confidence.** The models always return a well-formed expression and give no calibrated measure of trust.
 
 ## Inductive prover

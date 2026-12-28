@@ -1,0 +1,659 @@
+{
+ "schema": "cartesian.hybrid_validation.v1",
+ "description": "Counts of the hybrid method without a network on the validation records of the run implicate_v3. Fields: scripts/hybrid_validation.py",
+ "status": "validation, not a test; the gates check the program, not the quality of the method",
+ "repository_commit": "7078638655412cf292e81d930c33ede70bd7a2337b6d87f4bf3c0167582aeeed",
+ "validation_ids_sha256": "de9256ba3a949b912906c1180eb254f5231f3774c91be7590ed3a2de69ff0c85",
+ "validation_records": 1020,
+ "gates": {
+  "field": {
+   "count": 535,
+   "n": 540,
+   "at_least": 535,
+   "met": true
+  },
+  "trajectory_known": {
+   "count": 263,
+   "n": 300,
+   "at_least": 262,
+   "met": true
+  },
+  "trajectory_own_structure_withheld": {
+   "count": 200,
+   "n": 300,
+   "at_least": 190,
+   "met": true
+  }
+ },
+ "results": {
+  "known": {
+   "curve": {
+    "n": 60,
+    "structure": 60,
+    "recovered": 60,
+    "recovered_own": 60,
+    "law_agrees_own": 60,
+    "close_over_1": 0
+   },
+   "implicit_2d": {
+    "n": 60,
+    "structure": 60,
+    "recovered": 60,
+    "recovered_own": 60,
+    "law_agrees_own": 60,
+    "close_over_1": 0
+   },
+   "derivative": {
+    "n": 60,
+    "structure": 59,
+    "recovered": 59,
+    "recovered_own": 59,
+    "law_agrees_own": 60,
+    "close_over_1": 5
+   },
+   "symbolic_diff": {
+    "n": 60,
+    "structure": 59,
+    "recovered": 59,
+    "recovered_own": 59,
+    "law_agrees_own": 60,
+    "close_over_1": 5
+   },
+   "field": {
+    "n": 540,
+    "structure": 540,
+    "recovered": 535,
+    "recovered_own": 535,
+    "law_agrees_own": 535,
+    "close_over_1": 1
+   },
+   "phys_composite_field": {
+    "n": 60,
+    "structure": 60,
+    "recovered": 60,
+    "recovered_own": 60,
+    "law_agrees_own": 60,
+    "close_over_1": 1
+   },
+   "phys_fisher_kpp": {
+    "n": 60,
+    "structure": 60,
+    "recovered": 59,
+    "recovered_own": 59,
+    "law_agrees_own": 59,
+    "close_over_1": 0
+   },
+   "phys_allen_cahn": {
+    "n": 60,
+    "structure": 60,
+    "recovered": 56,
+    "recovered_own": 56,
+    "law_agrees_own": 56,
+    "close_over_1": 0
+   },
+   "phys_heat_decay": {
+    "n": 60,
+    "structure": 60,
+    "recovered": 60,
+    "recovered_own": 60,
+    "law_agrees_own": 60,
+    "close_over_1": 0
+   },
+   "phys_advection_diffusion": {
+    "n": 60,
+    "structure": 60,
+    "recovered": 60,
+    "recovered_own": 60,
+    "law_agrees_own": 60,
+    "close_over_1": 0
+   },
+   "phys_heat": {
+    "n": 60,
+    "structure": 60,
+    "recovered": 60,
+    "recovered_own": 60,
+    "law_agrees_own": 60,
+    "close_over_1": 0
+   },
+   "phys_burgers": {
+    "n": 60,
+    "structure": 60,
+    "recovered": 60,
+    "recovered_own": 60,
+    "law_agrees_own": 60,
+    "close_over_1": 0
+   },
+   "phys_wave": {
+    "n": 60,
+    "structure": 60,
+    "recovered": 60,
+    "recovered_own": 60,
+    "law_agrees_own": 60,
+    "close_over_1": 0
+   },
+   "phys_damped_wave": {
+    "n": 60,
+    "structure": 60,
+    "recovered": 60,
+    "recovered_own": 60,
+    "law_agrees_own": 60,
+    "close_over_1": 0
+   },
+   "function": {
+    "n": 60,
+    "structure": 60,
+    "recovered": 60,
+    "recovered_own": 60,
+    "law_agrees_own": 60,
+    "close_over_1": 0
+   },
+   "explicit_1d": {
+    "n": 60,
+    "structure": 60,
+    "recovered": 60,
+    "recovered_own": 60,
+    "law_agrees_own": 60,
+    "close_over_1": 0
+   },
+   "trajectory": {
+    "n": 300,
+    "structure": 293,
+    "recovered": 263,
+    "recovered_own": 293,
+    "law_agrees_own": 299,
+    "close_over_1": 106
+   },
+   "phys_pendulum": {
+    "n": 60,
+    "structure": 60,
+    "recovered": 60,
+    "recovered_own": 60,
+    "law_agrees_own": 60,
+    "close_over_1": 1
+   },
+   "phys_composite_potential": {
+    "n": 60,
+    "structure": 55,
+    "recovered": 48,
+    "recovered_own": 55,
+    "law_agrees_own": 60,
+    "close_over_1": 29
+   },
+   "phys_harmonic": {
+    "n": 60,
+    "structure": 59,
+    "recovered": 58,
+    "recovered_own": 59,
+    "law_agrees_own": 59,
+    "close_over_1": 3
+   },
+   "phys_double_well": {
+    "n": 60,
+    "structure": 60,
+    "recovered": 49,
+    "recovered_own": 60,
+    "law_agrees_own": 60,
+    "close_over_1": 35
+   },
+   "phys_duffing": {
+    "n": 60,
+    "structure": 59,
+    "recovered": 48,
+    "recovered_own": 59,
+    "law_agrees_own": 60,
+    "close_over_1": 38
+   }
+  },
+  "own_structure_withheld": {
+   "curve": {
+    "n": 60,
+    "structure": 56,
+    "recovered": 60,
+    "recovered_own": 56,
+    "law_agrees_own": 60,
+    "close_over_1": 12
+   },
+   "implicit_2d": {
+    "n": 60,
+    "structure": 56,
+    "recovered": 60,
+    "recovered_own": 56,
+    "law_agrees_own": 60,
+    "close_over_1": 12
+   },
+   "derivative": {
+    "n": 60,
+    "structure": 30,
+    "recovered": 30,
+    "recovered_own": 30,
+    "law_agrees_own": 59,
+    "close_over_1": 46
+   },
+   "symbolic_diff": {
+    "n": 60,
+    "structure": 30,
+    "recovered": 30,
+    "recovered_own": 30,
+    "law_agrees_own": 59,
+    "close_over_1": 46
+   },
+   "field": {
+    "n": 540,
+    "structure": 539,
+    "recovered": 534,
+    "recovered_own": 534,
+    "law_agrees_own": 535,
+    "close_over_1": 6
+   },
+   "phys_composite_field": {
+    "n": 60,
+    "structure": 60,
+    "recovered": 60,
+    "recovered_own": 60,
+    "law_agrees_own": 60,
+    "close_over_1": 1
+   },
+   "phys_fisher_kpp": {
+    "n": 60,
+    "structure": 60,
+    "recovered": 59,
+    "recovered_own": 59,
+    "law_agrees_own": 59,
+    "close_over_1": 0
+   },
+   "phys_allen_cahn": {
+    "n": 60,
+    "structure": 60,
+    "recovered": 56,
+    "recovered_own": 56,
+    "law_agrees_own": 56,
+    "close_over_1": 0
+   },
+   "phys_heat_decay": {
+    "n": 60,
+    "structure": 59,
+    "recovered": 59,
+    "recovered_own": 59,
+    "law_agrees_own": 60,
+    "close_over_1": 4
+   },
+   "phys_advection_diffusion": {
+    "n": 60,
+    "structure": 60,
+    "recovered": 60,
+    "recovered_own": 60,
+    "law_agrees_own": 60,
+    "close_over_1": 0
+   },
+   "phys_heat": {
+    "n": 60,
+    "structure": 60,
+    "recovered": 60,
+    "recovered_own": 60,
+    "law_agrees_own": 60,
+    "close_over_1": 1
+   },
+   "phys_burgers": {
+    "n": 60,
+    "structure": 60,
+    "recovered": 60,
+    "recovered_own": 60,
+    "law_agrees_own": 60,
+    "close_over_1": 0
+   },
+   "phys_wave": {
+    "n": 60,
+    "structure": 60,
+    "recovered": 60,
+    "recovered_own": 60,
+    "law_agrees_own": 60,
+    "close_over_1": 0
+   },
+   "phys_damped_wave": {
+    "n": 60,
+    "structure": 60,
+    "recovered": 60,
+    "recovered_own": 60,
+    "law_agrees_own": 60,
+    "close_over_1": 0
+   },
+   "function": {
+    "n": 60,
+    "structure": 60,
+    "recovered": 60,
+    "recovered_own": 60,
+    "law_agrees_own": 60,
+    "close_over_1": 5
+   },
+   "explicit_1d": {
+    "n": 60,
+    "structure": 60,
+    "recovered": 60,
+    "recovered_own": 60,
+    "law_agrees_own": 60,
+    "close_over_1": 5
+   },
+   "trajectory": {
+    "n": 300,
+    "structure": 209,
+    "recovered": 200,
+    "recovered_own": 209,
+    "law_agrees_own": 296,
+    "close_over_1": 145
+   },
+   "phys_pendulum": {
+    "n": 60,
+    "structure": 59,
+    "recovered": 59,
+    "recovered_own": 59,
+    "law_agrees_own": 60,
+    "close_over_1": 9
+   },
+   "phys_composite_potential": {
+    "n": 60,
+    "structure": 44,
+    "recovered": 38,
+    "recovered_own": 44,
+    "law_agrees_own": 60,
+    "close_over_1": 31
+   },
+   "phys_harmonic": {
+    "n": 60,
+    "structure": 56,
+    "recovered": 55,
+    "recovered_own": 56,
+    "law_agrees_own": 58,
+    "close_over_1": 20
+   },
+   "phys_double_well": {
+    "n": 60,
+    "structure": 19,
+    "recovered": 19,
+    "recovered_own": 19,
+    "law_agrees_own": 60,
+    "close_over_1": 41
+   },
+   "phys_duffing": {
+    "n": 60,
+    "structure": 31,
+    "recovered": 29,
+    "recovered_own": 31,
+    "law_agrees_own": 58,
+    "close_over_1": 44
+   }
+  }
+ },
+ "earlier_methods": {
+  "network": {
+   "function": {
+    "recovered": 60,
+    "n": 60
+   },
+   "curve": {
+    "recovered": 60,
+    "n": 60
+   },
+   "field": {
+    "recovered": 535,
+    "n": 540
+   },
+   "trajectory": {
+    "recovered": 262,
+    "n": 300
+   },
+   "derivative": {
+    "recovered": 56,
+    "n": 60
+   }
+  },
+  "training_structures_ic": {
+   "field": {
+    "recovered": 535,
+    "n": 540
+   },
+   "trajectory": {
+    "recovered": 210,
+    "n": 300
+   }
+  },
+  "pysindy": {
+   "field": {
+    "recovered": 533,
+    "n": 540
+   },
+   "trajectory": {
+    "recovered": 243,
+    "n": 300
+   }
+  },
+  "operon": {
+   "trajectory": {
+    "recovered": 242,
+    "n": 300
+   },
+   "function": {
+    "recovered": 58,
+    "n": 60
+   },
+   "derivative": {
+    "recovered": 60,
+    "n": 60
+   }
+  },
+  "closed_list": {
+   "function": {
+    "n": 60,
+    "recovered": 60,
+    "recovered_own": 60
+   },
+   "curve": {
+    "n": 60,
+    "recovered": 60,
+    "recovered_own": 60
+   },
+   "derivative": {
+    "n": 60,
+    "recovered": 49,
+    "recovered_own": 49
+   }
+  },
+  "closed_list_constants": {
+   "function": {
+    "n": 60,
+    "recovered": 59,
+    "recovered_own": 59
+   },
+   "curve": {
+    "n": 60,
+    "recovered": 60,
+    "recovered_own": 60
+   },
+   "derivative": {
+    "n": 60,
+    "recovered": 60,
+    "recovered_own": 60
+   }
+  }
+ },
+ "development": {
+  "trajectory": {
+   "rule": {
+    "kappa": 1.0,
+    "lam": 0.5,
+    "unseen": 0.4
+   },
+   "records": 300,
+   "known": 289,
+   "withheld": 219
+  },
+  "field": {
+   "rule": {
+    "kappa": 5.0,
+    "lam": 1.0,
+    "unseen": 0.2
+   },
+   "records": 540,
+   "known": 539,
+   "withheld": 538
+  },
+  "function": {
+   "rule": {
+    "kappa": 5.0,
+    "lam": 1.0,
+    "unseen": 0.05
+   },
+   "records": 60,
+   "known": 60,
+   "withheld": 60
+  },
+  "derivative": {
+   "rule": {
+    "kappa": 2.0,
+    "lam": 1.0,
+    "unseen": 0.05
+   },
+   "records": 60,
+   "known": 57,
+   "withheld": 20
+  },
+  "curve": {
+   "rule": {
+    "kappa": 8.0,
+    "lam": 1.0,
+    "unseen": 0.05
+   },
+   "records": 60,
+   "known": 60,
+   "withheld": 56
+  },
+  "measured": {
+   "rule": {
+    "kappa": 8.0,
+    "lam": 1.0,
+    "unseen": 0.05
+   },
+   "records": 240,
+   "seed": 20261229,
+   "first": 233,
+   "among_not_separated": 237,
+   "values_agree": 238,
+   "by_law": {
+    "line": {
+     "first": 20,
+     "among_not_separated": 20,
+     "values_agree": 20,
+     "n": 20
+    },
+    "inverse": {
+     "first": 20,
+     "among_not_separated": 20,
+     "values_agree": 20,
+     "n": 20
+    },
+    "power": {
+     "first": 17,
+     "among_not_separated": 19,
+     "values_agree": 19,
+     "n": 20
+    },
+    "decay": {
+     "first": 20,
+     "among_not_separated": 20,
+     "values_agree": 20,
+     "n": 20
+    },
+    "decay to a level": {
+     "first": 18,
+     "among_not_separated": 19,
+     "values_agree": 20,
+     "n": 20
+    },
+    "saturation": {
+     "first": 20,
+     "among_not_separated": 20,
+     "values_agree": 20,
+     "n": 20
+    },
+    "logarithm": {
+     "first": 20,
+     "among_not_separated": 20,
+     "values_agree": 20,
+     "n": 20
+    },
+    "root": {
+     "first": 20,
+     "among_not_separated": 20,
+     "values_agree": 20,
+     "n": 20
+    },
+    "parabola": {
+     "first": 18,
+     "among_not_separated": 19,
+     "values_agree": 20,
+     "n": 20
+    },
+    "sine": {
+     "first": 20,
+     "among_not_separated": 20,
+     "values_agree": 20,
+     "n": 20
+    },
+    "damped sine": {
+     "first": 20,
+     "among_not_separated": 20,
+     "values_agree": 20,
+     "n": 20
+    },
+    "bell": {
+     "first": 20,
+     "among_not_separated": 20,
+     "values_agree": 19,
+     "n": 20
+    }
+   }
+  }
+ },
+ "native": {
+  "records": 1020,
+  "kinds": {
+   "function": {
+    "records": 60,
+    "first_equal": 60,
+    "list_equal": 54,
+    "largest_constant_difference": 1.2529413939157994e-11
+   },
+   "curve": {
+    "records": 60,
+    "first_equal": 60,
+    "list_equal": 51,
+    "largest_constant_difference": 8.323258832954621e-11
+   },
+   "field": {
+    "records": 540,
+    "first_equal": 540,
+    "list_equal": 540,
+    "largest_constant_difference": 8.38062706820766e-15
+   },
+   "trajectory": {
+    "records": 300,
+    "first_equal": 300,
+    "list_equal": 300,
+    "largest_constant_difference": 5.862810141622203e-08
+   },
+   "derivative": {
+    "records": 60,
+    "first_equal": 60,
+    "list_equal": 56,
+    "largest_constant_difference": 18.849868303273848
+   }
+  },
+  "different": []
+ },
+ "sha256": {
+  "tuning.json": "0bdcfc7496e79aa29cfaf6c3306dc2fe78980a8013392b7f0e3d41905e9e9e10",
+  "known.json": "abaf9b718ffa119c7c08e9a17c7288bf03a1c7da47a20e4de6326b73a7deed57",
+  "withheld.json": "80f096dbebb52c65d644a97bf87b5856654f2c624dd3b000af538a7bc8fe9d24",
+  "closed.json": "5ff9d36765f2342d52b53d13681144757b34fd57ce0d935909bc7e5c6da33289",
+  "native.json": "cc6817bc83a6410ade4af1ea620e9771faa509f695b2201f7c3587da6d59c153"
+ }
+}

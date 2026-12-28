@@ -32,6 +32,10 @@ Python 3.10 or later. The tokenizer, the data generators, the exporter and the r
 | `external_baselines.py`, `external_laws.py`, `external_diagnosis.py` | PySINDy and Operon on the records of the registered run, translation of their answers, causes of misses; exploratory. Need `requirements-external.txt` |
 | `split_audit.py` | Distance of scored records from the training records; nearest of all training records. Needs NumPy only |
 | `reranking.py` | Beam search over structures; selection by an information criterion; tuning of its rules on validation records. The C++ runtime has the same search (`structure_beam`) and criterion (`choose`); the misfit has to come from here |
+| `hybrid.py`, `hybrid_state.py` | The hybrid method: trained lists with a prior for unseen structures and a slot for proposals of the network, and the training of its state file. The C++ engine `engines/implicate-laws` does the same. Need NumPy only |
+| `hybrid_eval.py`, `hybrid_native.py` | Development records, tuning and validation gates of the hybrid method; comparison of the C++ engine with Python |
+| `decode_hypotheses.py` | The network's part: hypotheses for a file of inputs without answers, on a graphics card or a processor, under Windows or Linux. Steps in [HYBRID_GPU_STEP.md](HYBRID_GPU_STEP.md) |
+| `hybrid_records.py`, `hybrid_protocol.py` | New test records, disjoint from all earlier ones, and their judgement under a protocol. The protocol is a draft and nothing has been scored |
 | `prereg.py` | Gates written before a training run and judged once afterwards |
 | `structure_search.py` | Enumerative search without a network |
 | `eval_closed_loop.py`, `feynman_bench.py` | Refinement of constants from the **true** structure; `feynman_bench.py --mode search` searches for the structure |
