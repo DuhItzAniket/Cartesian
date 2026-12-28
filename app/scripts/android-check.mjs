@@ -23,7 +23,13 @@ export const KEYS = {
   /** From "As the system" to "Light", and from "Light" to "Dark". */
   nextMode: ["Control+,", "Tab", "Tab", "Tab", "Tab", "Tab", "ArrowRight"],
 };
-export const TYPED = "y=x";
+/**
+ * The keys for formulas that write y=x, as row and column, and the size of the table at the lower end of the page with
+ * the height of a row in CSS pixels. They are tapped, as people do: letters sent by adb count as a keyboard with a
+ * cable, and Android then opens its own keyboard as well.
+ */
+export const TYPED = [[0, 1], [4, 4], [0, 0]];
+export const TABLE = { rows: 5, columns: 6, height: 52 };
 /** Middle of the menu button of the project in CSS pixels, from the corner of the page. */
 export const MENU = { x: 80, y: 24 };
 /** Shares of the page: a menu or a curve changes more than `SEEN`; what has returned differs by less than `SAME`. */
@@ -156,7 +162,17 @@ export async function check(application, call, { say = console.log, keep = () =>
   const density = Number(/(\d+)\s*$/.exec((await shell("wm", "density")).trim())?.[1] ?? 420) / 160;
   /** Upper border of the page: below the status bar. */
   const top = async () => Number(/type=statusBars frame=\[\d+,\d+\]\[\d+,(\d+)\]/.exec(await shell("dumpsys", "window"))?.[1] ?? Math.round(48 * density));
+  /** Lower border of the page: above the navigation bar. */
+  const bottom = async () => Number(/type=navigationBars frame=\[\d+,(\d+)\]/.exec(await shell("dumpsys", "window"))?.[1] ?? formOf(await screen()).height - Math.round(24 * density));
   const screen = () => adb(["exec-out", "screencap"]);
+  const typeFormula = async () => {
+    const [low, { width }] = [await bottom(), formOf(await screen())];
+    for (const [row, column] of TYPED) {
+      const [x, y] = [((column + 0.5) * width) / TABLE.columns, low - (TABLE.rows - row - 0.5) * TABLE.height * density];
+      await shell("input", "tap", String(Math.round(x)), String(Math.round(y)));
+      await pause(step / 4);
+    }
+  };
   /** A picture that no longer changes. */
   const still = async (what) => {
     const from = await top();
@@ -214,7 +230,7 @@ export async function check(application, call, { say = console.log, keep = () =>
   await keep("menu");
   await keys(KEYS.newProject);
   await changed("the new project", menu);
-  await shell("input", "text", TYPED);
+  await typeFormula();
   await pause(2 * step);
   const typed = await still("the typed formula, with the keys for formulas");
   // The keyboard of the system would take the first Back for itself.
