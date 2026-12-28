@@ -13,6 +13,7 @@ This document describes how the parts of Project Cartesian fit together: compone
 | Axioma | Lean 4.37.1 | [`engines/axioma`](../engines/axioma) | Proofs about rewrite rules, intervals, integrators and symmetries; the certificate checker `axioma-check`; the proof server and the proof audit of the inductive prover |
 | Implicate | Python (PyTorch) | [`research-ai`](../research-ai) | Neural symbolic regression: synthetic data, model, training, evaluation, baselines; the prover for inductive theorems |
 | Implicate runtime | C++23 | [`engines/implicate-rt`](../engines/implicate-rt) | Inference for trained Implicate models without Python |
+| Implicate laws | C++23 | [`engines/implicate-laws`](../engines/implicate-laws) | Ranked list of laws for trajectories, fields, curves and measured pairs, from trained statistics and with proposals of a network; C interface, no threads, also compiled to WebAssembly |
 | Driver | Rust | [`engines/cartesian-cli`](../engines/cartesian-cli) | Command-line program that links Rust and C++ and calls Lean; benchmarks |
 | Studio | JavaScript, Python | [`studio`](../studio) | Browser page with six laboratories and a local server |
 
@@ -216,7 +217,7 @@ The server answers one JSON object per line with one line. Its commands are `hel
 
 | What | Where | Command |
 |---|---|---|
-| C++ suites (11 programs) | `engines/*/src/test_*.cpp` | `ctest --test-dir build` |
+| C++ suites (12 programs) | `engines/*/src/test_*.cpp` | `ctest --test-dir build` |
 | Rust unit and integration tests | `engines/*/src`, `engines/ordinate/tests`, `engines/cartesian-cli/tests` | `cargo test --workspace` |
 | Lean: sources, build, kernel replay, axioms, checker | `engines/axioma`, `engines/axioma/tests` | `scripts/verify_lean.sh` |
 | Prover: engine, rendering, server, final check, attempts to cheat, benchmark, leakage audit | `research-ai/tests/test_prover_*.py` | the Python command below; tests that need Lean are skipped without it; with `CARTESIAN_REQUIRE_LEAN=1` they fail instead |
