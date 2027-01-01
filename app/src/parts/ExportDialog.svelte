@@ -2,7 +2,7 @@
   import { untrack } from "svelte";
   import { files } from "#files";
   import type { Part } from "../files/types.ts";
-  import { savedFiles } from "../files/words.ts";
+  import { savedFiles, severalDialogs } from "../files/words.ts";
   import { palettes } from "../appearance/palettes.ts";
   import { settings } from "../appearance/settings.svelte.ts";
   import type { Curve } from "../plot/draw.ts";
@@ -205,6 +205,7 @@
       <Check name="Project file, to repeat the figure" bind:checked={also.project}>Project</Check>
       <Check name="Undecided cells as CSV" bind:checked={also.cells} disabled={rows > MOST_ROWS}>Undecided cells</Check>
       <Check name="Equations as LaTeX" bind:checked={also.latex}>LaTeX</Check>
+      {#if severalDialogs(files, Object.values(also))}<p class="s m whole" data-test="dialogs">One dialog per file</p>{/if}
       {#if rows > MOST_ROWS}
         <p class="s m whole">{count(rows, "cell")}; a table holds {count(MOST_ROWS)}</p>
       {:else if also.cells}

@@ -2,7 +2,7 @@
   import { untrack } from "svelte";
   import { files } from "#files";
   import type { Part } from "../files/types.ts";
-  import { savedFiles } from "../files/words.ts";
+  import { savedFiles, severalDialogs } from "../files/words.ts";
   import { palettes } from "../appearance/palettes.ts";
   import { settings } from "../appearance/settings.svelte.ts";
   import { cellsCsv, columns, escape, MILLIMETRES, MOST_ROWS, withResolution, type Column } from "../plot/figure.ts";
@@ -375,6 +375,7 @@
     <div class="two">
       {#if what === "figure"}<Check name="Caption as a text file" bind:checked={also.caption}>Caption</Check>{/if}
       <Check name="Project file, to repeat it" bind:checked={also.project}>Project</Check>
+      {#if severalDialogs(files, [what === "figure" && also.caption, also.project])}<p class="s m whole" data-test="dialogs">One dialog per file</p>{/if}
     </div>
   {/snippet}
 </ExportFrame>

@@ -12,6 +12,8 @@ export interface Example {
   readonly width?: number;
   /** Half the width of the view, or of the box in space. */
   readonly reach: number;
+  /** The same for the small picture, if so much would be too fine for it. */
+  readonly cardReach?: number;
   /** The picture is one of space, of this shape or of the equations, with this section. */
   readonly space?: { readonly shape?: Shape; readonly section?: Section; readonly view?: { readonly direction: number; readonly elevation: number } };
 }
@@ -19,7 +21,7 @@ export interface Example {
 /** The list of an empty picture shows the first four of its kind. */
 export const examples: readonly Example[] = [
   { title: "Circle", caption: "Circle", note: "A circle that sign tests miss", equations: ["(x^2 + y^2 - 9)^2 = 0"], reach: 4.5 },
-  { title: "Rings", caption: "Rings", note: "Rings and crossings", equations: ["sin(x^2 + y^2) = cos(xy)"], reach: 5 },
+  { title: "Rings", caption: "Rings", note: "Rings and crossings", equations: ["sin(x^2 + y^2) = cos(xy)"], reach: 5, cardReach: 3 },
   { title: "Folium", caption: "Folium", note: "A curve that crosses itself", equations: ["x^3 + y^3 = 6xy"], reach: 5 },
   {
     title: "Elliptic curve and circle",

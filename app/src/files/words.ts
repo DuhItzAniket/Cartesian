@@ -8,3 +8,6 @@ export function savedFiles({ keepsFile }: Files, { written, left }: Saved): Noti
     lines: left.length > 0 ? [`Not written: ${left.join(", ")}.`] : [],
   };
 }
+
+/** Where every file asks for its own place, somebody who wants several learns it before the first dialog. */
+export const severalDialogs = ({ asksOnce }: Files, more: readonly boolean[]) => !asksOnce && more.some(Boolean);

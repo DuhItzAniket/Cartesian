@@ -12,10 +12,11 @@
   import Picture from "./Picture.svelte";
 
   let { session, example, side }: { session: Session; example: Example; side: number } = $props();
+  const reach = $derived(example.cardReach ?? example.reach);
   let results = $state.raw<readonly PlotResult[]>([]);
 
   async function compute(): Promise<readonly PlotResult[]> {
-    const { equations, parameters = {}, reach } = example;
+    const { equations, parameters = {} } = example;
     const view = { xMin: -reach, xMax: reach, yMin: -reach, yMax: reach };
     return Promise.all(
       equations.map(async (equation) => {
@@ -44,7 +45,7 @@
     label=""
     smooth
     size={{ width: side, height: side }}
-    camera={{ x: 0, y: 0, unitsPerPixel: (2 * example.reach) / side }}
-    curves={results.map((result, i) => ({ number: i + 1, colour: i + 1, width: side < 100 ? 1.5 : 2, result, stale: false }))}
+    camera={{ x: 0, y: 0, unitsPerPixel: (2 * reach) / side }}
+    curves={results.map((result, i) => ({ number: i + 1, colour: i + 1, width: 1.25, result, stale: false }))}
   />
 {/if}

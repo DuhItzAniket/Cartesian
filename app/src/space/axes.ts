@@ -146,7 +146,10 @@ class Numbers {
     const see = (v: number): Seen => this.#lens.see(put(edge, [[axis, v]]));
     const [from, to] = [see(low[axis]), see(high[axis])];
     const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
-    if (length < 3 * fontSize) return;
+    // Seen from its end it has no direction. A short one keeps its name, and its lowest and highest number if both have room.
+    if (length < 6) return;
+    const short = length < 3 * fontSize;
+    const both = [0, values.length - 1];
     const middle = (low[axis] + high[axis]) / 2;
     const centre = see(middle);
     // Away from the box, along the side that ends at this edge.
@@ -167,10 +170,11 @@ class Numbers {
     away = [away[0] / reach, away[1] / reach];
     const anchor = away[0] < -0.38 ? "end" : away[0] > 0.38 ? "start" : "middle";
     const every = Math.ceil((2 * fontSize * Math.max(1, values.length - 1)) / length);
+    const gap = short && values.length > 1 ? Math.hypot(see(values.at(-1)!)[0] - see(values[0])[0], see(values.at(-1)!)[1] - see(values[0])[1]) : 0;
     const ticks: number[][] = [];
     let widest = 0;
-    values.forEach((v, i) => {
-      if (i % every !== 0) return;
+    if (!short || gap >= 14) values.forEach((v, i) => {
+      if (short ? !both.includes(i) : i % every !== 0) return;
       const [x, y] = see(v);
       ticks.push([x, y, x + 5 * away[0], y + 5 * away[1]]);
       const text = label(v, step);
