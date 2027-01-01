@@ -270,6 +270,93 @@ export const formSingle = {
     }
   },
 
+  async "typing: picture, sheet and sliders stay as they are until a pause, and nothing is stated meanwhile"() {
+    for (const [size, scheme] of [["computer", "light"], ["phone", "dark"]]) {
+      const t = await open(size, scheme);
+      const { page } = t;
+      await add(t, "y = x^2");
+      await settled(page);
+      await edit(t, 1, "y = x^2 + 1");
+      await settled(page);
+      const ends = (await field(page, 1).inputValue()).length;
+      await field(page, 1).evaluate((e, at) => e.setSelectionRange(at, at), ends);
+      await page.evaluate(() => {
+        const canvas = document.querySelector("[role=application] canvas");
+        const colour = (name) => [1, 3, 5].map((i) => Number.parseInt(document.documentElement.style.getPropertyValue(`--${name}`).trim().slice(i, i + 2), 16)).join();
+        const names = Object.fromEntries(["paper", "pos", "neg", "mark"].map((n) => [colour(n), n]));
+        window.seen = [];
+        const look = () => {
+          // Ground in the lower right corner, below every curve of this test.
+          const { width, height } = canvas;
+          const { data } = canvas.getContext("2d").getImageData(width * 0.8, height * 0.7, 30, 30);
+          const grounds = new Set();
+          for (let i = 0; i < data.length; i += 4) grounds.add(names[[data[i], data[i + 1], data[i + 2]].join()]);
+          const input = document.querySelector("ul[aria-label=Equations] input");
+          const line = document.querySelector("[data-test=line]").innerText;
+          const solid = JSON.parse(canvas.dataset.solid).map((c) => c.equation).join();
+          const row = document.querySelector("ul[aria-label=Equations] > li").getBoundingClientRect().height;
+          window.seen.push({ text: input.value, claim: /Enclosed/.test(line), solid, ground: ["pos", "neg"].some((n) => grounds.has(n)), squares: grounds.has("mark"), sliders: document.querySelectorAll(".param").length, row, alert: document.querySelector("[role=alert]") !== null });
+          window.looking = requestAnimationFrame(look);
+        };
+        look();
+      });
+      await page.keyboard.type(" + sin(3x)", { delay: 120 });
+      await settled(page);
+      await page.waitForTimeout(700);
+      const typed = await page.evaluate(() => window.seen.splice(0));
+      const where = `at ${size}`;
+      assert.ok(new Set(typed.map((s) => s.text)).size >= 8, where);
+      assert.deepEqual(typed.filter((s) => !s.ground || s.squares), [], `the ground keeps its tiles ${where}`);
+      assert.deepEqual([...new Set(typed.map((s) => s.sliders))], [0], `s and i never get a slider ${where}`);
+      assert.equal(new Set(typed.map((s) => s.row)).size, 1, `the row keeps its height ${where}: ${[...new Set(typed.map((s) => s.row))]}`);
+      assert.deepEqual(typed.filter((s) => s.alert || (s.claim && s.solid !== s.text)), [], `what is stated is about the text ${where}`);
+      // A pause: the former curve is dotted on plain paper, because nothing is being computed.
+      await page.keyboard.type(" +");
+      await page.getByRole("alert").waitFor();
+      await page.waitForTimeout(700);
+      const paused = await page.evaluate(() => (cancelAnimationFrame(window.looking), window.seen));
+      assert.deepEqual(paused.filter((s) => s.squares), [], `no squares without a computation ${where}`);
+      assert.deepEqual([paused.at(-1).solid, paused.at(-1).ground, paused.at(-1).claim], ["", false, false], where);
+      // A new letter gets its slider after the pause, and keeps it while the line is open.
+      await field(page, 1).fill("y = a x");
+      assert.equal(await page.locator(".param").count(), 0);
+      // Above the keys of a phone there is no room for it.
+      await page.locator("#slider-a").waitFor({ state: isPhone(size) ? "attached" : "visible" });
+      await page.keyboard.type(" +");
+      await page.getByRole("alert").waitFor();
+      assert.equal(await page.locator(".param").count(), 1);
+      // Nothing of the former text comes back after the line was emptied.
+      await field(page, 1).fill("");
+      await page.waitForTimeout(750);
+      await page.keyboard.type("y");
+      await page.waitForTimeout(250);
+      assert.equal(await page.evaluate(() => document.querySelector("[role=application] canvas").dataset.solid), "[]");
+      await finish(t);
+    }
+  },
+
+  async "the heading of the details and the line name the entry that they are about, also beside a new line"() {
+    for (const size of ["computer", "phone"]) {
+      const t = await open(size);
+      const { page } = t;
+      await page.getByRole("textbox", { name: "Equation 1" }).fill("y = sin x");
+      await settled(page);
+      if (size === "computer") {
+        await openDetails(t);
+        await page.getByRole("button", { name: /^Edit equation 1/ }).click();
+      }
+      await field(page, 1).press("Enter");
+      await field(page, 2).waitFor();
+      await settled(page);
+      if (size === "phone") await page.keyboard.press("Control+i");
+      const place = size === "phone" ? page.getByRole("dialog") : page.getByRole("complementary", { name: "Inspector" });
+      await place.getByRole("group", { name: "Properties of equation 1" }).waitFor();
+      assert.equal(await place.getByRole("heading", { name: /^Equation \d$/ }).innerText(), "Equation 1");
+      assert.equal(await place.getByRole("group", { name: /^Properties/ }).getAttribute("aria-label"), "Properties of equation 1");
+      await finish(t);
+    }
+  },
+
   async "the picture keeps its size while values, errors, tiles and dialogs come and go"() {
     for (const size of Object.keys(sizes)) {
       const t = await open(size);

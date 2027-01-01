@@ -15,7 +15,8 @@ export function surfacesOf(session: Session, rough = false): { surfaces: Surface
     const mesh = session.space.meshOf(e.id);
     const state = session.states.get(e.id);
     if (!mesh?.result || !state) continue;
-    const stale = state.kind === "problem" || state.kind === "refused" || state.kind === "stopped" || (state.kind === "plotting" && session.space.isLate(e.id));
+    // While somebody types, the surface of the former text stays until a pause, as the curves of the plane do.
+    const stale = session.typing !== e.id && (state.kind === "problem" || state.kind === "refused" || state.kind === "stopped" || (state.kind === "plotting" && session.space.isLate(e.id)));
     const result: SurfaceResult = rough && mesh.rough ? mesh.rough : mesh.result;
     surfaces.push({ id: e.id, result, stale, ...lookOfSurface(session.project, e, mesh.result) });
     if (session.project.space.section && !stale) cuts.push(session.space.cutOf(e));

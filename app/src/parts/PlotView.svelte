@@ -94,8 +94,8 @@
   /** After this many milliseconds the rest of the picture is made at once, so that the curve does not lag far behind. */
   const LONGEST = 60;
 
-  /** Nothing in the picture has a result. Only after a moment the ground says so, or it would flash with every letter. */
-  const bare = $derived(session.curves.every((c) => c.stale) && (session.curves.length > 0 || session.waiting));
+  /** Nothing in the picture has a result and one is being computed. Only after a moment the ground says so, or it would flash. */
+  const bare = $derived(session.waiting && session.curves.every((c) => c.stale));
   const MOMENT = 200;
   let brief = $state(true);
   $effect(() => {
@@ -124,8 +124,7 @@
       tagged: true,
       colours: settings.colours,
       fontSize,
-      waiting: session.waiting,
-      brief: bare && brief,
+      waiting: bare && !brief,
       frame: tile?.bounds.view ?? null,
       cross: traced?.bounds ?? null,
     };
@@ -142,7 +141,7 @@
     b !== undefined && a.result === b.result && a.stale === b.stale && a.number === b.number && a.colour === b.colour && a.width === b.width;
   /** The layers can serve for the scene, apart from its camera. */
   function fits(old: Scene, now: Scene): boolean {
-    const same = (["ratio", "size", "front", "tiles", "colours", "fontSize", "waiting", "brief"] as const).every((k) => old[k] === now[k]);
+    const same = (["ratio", "size", "front", "tiles", "colours", "fontSize", "waiting"] as const).every((k) => old[k] === now[k]);
     return same && old.curves.length === now.curves.length && old.curves.every((c, i) => sameCurve(c, now.curves[i]));
   }
 

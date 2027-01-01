@@ -81,8 +81,8 @@ export interface Notice {
 const NOTICEABLE = 100;
 /** After a movement the page waits this long before it speaks about the view again. */
 const REST = 180;
-/** Pause in typing after which an error is shown. */
-const TYPING_PAUSE = 700;
+/** Pause in typing after which an error is shown, a former curve is dotted, and new letters get their sliders. */
+const TYPING_PAUSE = 600;
 
 /** Equation and values. A result is true for its view whatever depth and method it was computed with. */
 const contentOf = (r: PlotRequest) => JSON.stringify([r.equation, r.parameters]);
@@ -101,6 +101,10 @@ export class Session {
   editing = $state<number | null>(null);
   /** Line for a new equation; it enters the project with its first letter. */
   draft = $state.raw<Equation | null>(null);
+  /**
+   * The equation into which somebody types, until a pause. Meanwhile the picture and the sliders stay as they were, or they
+   * would come and go with every letter; the line and the signs are empty at once, so nothing is stated about them.
+   */
   typing = $state<number | null>(null);
   tool = $state<Tool>("select");
   spaceTool = $state<SpaceTool>("turn");
@@ -237,6 +241,7 @@ export class Session {
       this.sectionOpened = false;
     }
     this.notice = null;
+    this.typing = null;
     if (this.draft?.place !== this.place) this.draft = null;
     this.#reselect();
     if (!this.lines.some((e) => e.id === this.editing)) this.editing = null;
@@ -300,12 +305,18 @@ export class Session {
     }
     this.typing = id;
     clearTimeout(this.#typingTimer);
-    this.#typingTimer = setTimeout(() => (this.typing = null), TYPING_PAUSE);
+    this.#typingTimer = setTimeout(() => this.#pause(id), TYPING_PAUSE);
+  }
+
+  #pause(id: number): void {
+    if (this.typing === id) this.typing = null;
+    // Nothing is there any more, so a new text does not begin with the curve of the former one.
+    if (this.equation(id)?.text.trim() === "") this.#forget(id);
   }
 
   /** The text field was left. An equation without text disappears. */
   leave(id: number): void {
-    if (this.typing === id) this.typing = null;
+    this.#pause(id);
     this.endGroup();
     if (this.editing === id) this.editing = null;
     if (this.draft?.id === id) {
@@ -397,17 +408,23 @@ export class Session {
 
   // Parameters ---------------------------------------------------------------------------------------
 
-  /** The letters of all equations that can be read, with their values. */
+  /** The letters of all equations that can be read, with their values. In an open line those of its last text that could be read. */
   readonly parameters = $derived.by<readonly { parameter: Parameter; letter: FormulaNode }[]>(() => {
     const letters = new Map<string, FormulaNode>();
     for (const e of this.entries) {
-      const reading = this.reading(e.text, e.place);
+      const now = this.reading(e.text, e.place);
+      if (now?.ok && this.typing !== e.id) this.#lettered.set(e.id, e.text);
+      else if (this.typing !== e.id && this.editing !== e.id) continue;
+      const reading = this.reading(this.#lettered.get(e.id) ?? "", e.place);
       if (reading?.ok) reading.parameters.forEach((name, i) => letters.set(name, reading.letters[i]));
     }
     return [...letters]
       .sort(([a], [b]) => a.localeCompare(b, "en"))
       .map(([name, letter]) => ({ parameter: parameterOf(this.project, name), letter }));
   });
+
+  /** Text of every equation whose letters were shown last. */
+  readonly #lettered = new Map<number, string>();
 
   /** Values of these letters. */
   valuesOf = (names: readonly string[]) => Object.fromEntries(names.map((n) => [n, parameterOf(this.project, n).value]));
@@ -740,6 +757,8 @@ export class Session {
       const state = this.states.get(e.id)!;
       const waits =
         (state.kind === "enclosed" && (state.moved || state.rough) && !this.#stopped.has(e.id)) ||
+        // The picture of a former text stays until the pause.
+        (state.kind === "problem" && this.typing === e.id) ||
         (state.kind === "surface" && (state.moved || !state.final || this.#cutting(e, state.result)) && !this.space.isStopped(e.id));
       return state.kind !== "reading" && state.kind !== "plotting" && !waits;
     }),
@@ -752,7 +771,7 @@ export class Session {
   isLate = (id: number) => (this.inSpace ? this.space.isLate(id) : this.#late.has(id));
   /** The plot of an equation in the wanted depth was stopped; a quick picture may be there. */
   isStopped = (id: number) => (this.inSpace ? this.space.isStopped(id) : this.#stopped.has(id));
-  /** Nothing is there for an equation, and its first plot takes time. */
+  /** An equation has no result, and its plot takes time. */
   readonly waiting = $derived(this.entries.some((e) => this.states.get(e.id)?.kind === "plotting" && this.isLate(e.id)));
 
   /** The curves in the picture. A former result is dotted as soon as it lags behind by a noticeable time. */
@@ -760,8 +779,9 @@ export class Session {
     this.plane.flatMap((e, i): Curve[] => {
       const state = this.states.get(e.id);
       const result = this.#answers.get(e.id)?.result;
-      if (!result || !state || !e.shown || state.kind === "empty") return [];
-      const old = state.kind === "problem" || state.kind === "refused" || state.kind === "stopped" || (state.kind === "plotting" && this.#outdated.has(e.id));
+      const typed = this.typing === e.id;
+      if (!result || !state || !e.shown || (state.kind === "empty" && !typed)) return [];
+      const old = !typed && (state.kind === "problem" || state.kind === "refused" || state.kind === "stopped" || (state.kind === "plotting" && this.#outdated.has(e.id)));
       return [{ number: i + 1, colour: e.colour, width: this.widthOf(e), result, stale: old }];
     }),
   );

@@ -23,10 +23,13 @@
   const formula = $derived(state && "formula" in state ? state.formula : null);
   const result = $derived(state?.kind === "enclosed" && !session.changing ? state.result : null);
   /** While the view or a value changes, the numbers would belong to a former picture. */
-  const none = $derived(session.changing ? "\u2026" : "none");
+  const typed = $derived(equation !== null && session.typing === equation.id);
+  const none = $derived(session.changing || (typed && state?.kind === "problem") ? "\u2026" : "none");
   /** While the field is open, the notes stand below it. */
   const notes = $derived(session.editing === equation?.id ? [] : (formula?.warnings ?? []));
-  const old = $derived(state?.kind === "problem" && equation ? session.lastReadable(equation.id) : null);
+  /** What is said about a text that cannot be read waits for a pause, as in the row. */
+  const unread = $derived(state?.kind === "problem" && !typed);
+  const old = $derived(unread && equation ? session.lastReadable(equation.id) : null);
   const oldFormula = $derived.by(() => {
     const reading = old === null ? null : session.reading(old);
     return reading?.ok ? reading : null;
@@ -53,7 +56,7 @@
         </details>
       {/if}
     </section>
-    {#if state?.kind === "problem"}
+    {#if unread}
       {#if oldFormula && old !== null}
         <section class="sec">
           <h2>Last readable version</h2>

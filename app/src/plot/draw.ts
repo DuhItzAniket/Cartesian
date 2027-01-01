@@ -39,8 +39,6 @@ export interface Scene {
    * stopped, leaves it plain, because nothing is on its way.
    */
   readonly waiting?: boolean;
-  /** Nothing at all has a result, and only for a moment: the ground stays plain, so that the squares do not flash. */
-  readonly brief?: boolean;
   /** A tile or cell with a frame. */
   readonly frame?: View | null;
   /** Line from the frame to the box with its bounds, in units of the page. */
@@ -87,10 +85,10 @@ export class Painter {
   #made: { camera: Camera; size: Size; free: Free; solid: string } | null = null;
   /** Signs and numbers of the curves in the layer of the annotations. */
   #noted: readonly Covered[] = [];
-  /** The numbers of the axes at the last moment of rest. */
-  #kept: KeptAxes | null = null;
   /** Both axes have numbers, or none are wanted. If not, the picture does not say which part of the plane it shows. */
   scaled = true;
+  /** The numbers of the axes at the last moment of rest. */
+  #kept: KeptAxes | null = null;
   /** Layers that are being made in parts. */
   #open: Generator<void, void> | null = null;
 
@@ -153,7 +151,7 @@ export class Painter {
     // What has no result yet, be it a part or all of the view, looks different from a view without a curve.
     const current = curves.filter((c) => !c.stale).map((c) => c.result);
     const paper = packColour(colours.paper);
-    if ((curves.length > 0 || scene.waiting) && !scene.brief) fillPending(pixels, width, ratio, colours);
+    if (current.length > 0 || scene.waiting) fillPending(pixels, width, ratio, colours);
     else pixels.fill(paper);
     for (const { settings } of current) {
       const { xMin, xMax, yMin, yMax } = settings.view;

@@ -150,16 +150,19 @@
             </button>
           {/each}
         </div>
-      {:else if formula}
+      {:else if equation.text.trim() !== ""}
+        <!-- Its place stays while the text cannot be read for a moment. -->
         <div class="read">
-          <span class="hidden-text">Read as</span>
-          <span class="math grow" data-test="read-as" {@attach fade}>
-            <span>{#if hasMath()}<Formula tree={formula.tree} dots />{:else}{formula.text}{/if}</span>
-          </span>
-          {@render elsewhere()}
-          {@render evidence()}
+          {#if formula}
+            <span class="hidden-text">Read as</span>
+            <span class="math grow" data-test="read-as" {@attach fade}>
+              <span>{#if hasMath()}<Formula tree={formula.tree} dots />{:else}{formula.text}{/if}</span>
+            </span>
+            {@render elsewhere()}
+            {@render evidence()}
+          {/if}
         </div>
-        {#each warnings as w, i (i)}
+        {#each quiet ? warnings : [] as w, i (i)}
           <p class="note s"><Icon name="info" size={18} /><span>{w.message}</span></p>
         {/each}
       {/if}
