@@ -960,7 +960,8 @@ export const spaceSingle = {
     await type(page, "Cells along the longest side, 8 to 500", 400);
     const line = page.locator(".status");
     await line.getByText(/^Computing, \d+ %/).first().waitFor();
-    assert.match(await statement(page).innerText(), /Preview[^]*A finer surface is being computed\./);
+    // The measured surface of before stays, and stays Measured, until the quick one of the new request replaces it.
+    await until("the quick surface", async () => /Preview[^]*A finer surface is being computed\./.test(await statement(page).innerText()));
     if (pictures) await page.screenshot({ path: join(pictures, "38-computing.png") });
     await line.getByRole("button", { name: "Stop" }).click();
     await statement(page).getByText("The finer surface was stopped.").waitFor();
