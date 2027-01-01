@@ -31,6 +31,7 @@
   import { isEmpty } from "./project/project.ts";
   import { dataView } from "./data/view.ts";
   import { simulateView } from "./simulate/view.ts";
+  import { isKeyboard } from "./parts/help.ts";
   import { shapeTitle } from "./project/space.ts";
   import { sectionName } from "./space/scene.ts";
 
@@ -167,6 +168,7 @@
   bind:innerWidth={width}
   bind:innerHeight={height}
   onpointerdown={(e) => (touch = e.pointerType === "touch" || (e.pointerType !== "mouse" && touch))}
+  onkeydowncapture={(e) => (session.keyboard ||= isKeyboard(e))}
   onkeydown={(e) => {
     if (!e.defaultPrevented && runByKey(session, e)) e.preventDefault();
   }}

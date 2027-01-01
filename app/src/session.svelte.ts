@@ -132,6 +132,8 @@ export class Session {
   trace = $state.raw<{ id: number; x: number; y: number } | null>(null);
   notice = $state.raw<Notice | null>(null);
   dialog = $state<"export" | "settings" | "help" | "commands" | "details" | null>(null);
+  /** Somebody has used a key that only a real keyboard has, so the help names the keys. */
+  keyboard = $state(false);
   /** The arrangement of the page has a place for the details beside the picture. */
   detailsBeside = $state(false);
   /** They stand there, so nothing has to be opened to read them. */

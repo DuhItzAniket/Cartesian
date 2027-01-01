@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A plot without tools: the comparison of the first page, small pictures of the examples, the preview of a figure.
+  // A plot without tools: the comparison in the help, small pictures of the examples, the preview of a figure.
   import type { Colours } from "../appearance/palettes.ts";
   import { settings } from "../appearance/settings.svelte.ts";
   import type { PlotResult } from "../engine/types.ts";
@@ -17,14 +17,16 @@
     tagged?: boolean;
     colours?: Colours;
     fontSize?: number;
+    /** Drawn finer than the screen, which smooths the lines of a small picture. */
+    smooth?: boolean;
   }
-  let { label, size, camera, curves, tiles = null, grid = false, numbers = false, tagged = false, colours = settings.colours, fontSize = 13 }: Props = $props();
+  let { label, size, camera, curves, tiles = null, grid = false, numbers = false, tagged = false, colours = settings.colours, fontSize = 13, smooth = false }: Props = $props();
   let canvas: HTMLCanvasElement;
   let painter: Painter | undefined;
 
   $effect(() => {
     painter ??= new Painter(canvas);
-    painter.draw({ camera, size, ratio: Math.min(Math.max(devicePixelRatio, 1), 3), curves, front: null, tiles, grid, numbers, tagged, colours, fontSize });
+    painter.draw({ camera, size, ratio: smooth ? 2 * Math.ceil(Math.max(devicePixelRatio, 1)) : Math.min(Math.max(devicePixelRatio, 1), 3), curves, front: null, tiles, grid, numbers, tagged, colours, fontSize });
   });
 </script>
 
