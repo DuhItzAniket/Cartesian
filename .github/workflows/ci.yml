@@ -117,6 +117,12 @@ jobs:
         working-directory: engines/axioma
         run: lake build
 
+      - name: Check the certificates of the application
+        working-directory: engines/axioma
+        run: |
+          .lake/build/bin/axioma-check --batch < ../../app/testdata/certificates.txt | tee /tmp/answers
+          grep -qx "AXIOMA_BATCH total=12 verified=12 rejected=0 malformed=0" /tmp/answers
+
       - name: Verify sources, axioms and checker (no sorry, no custom axiom)
         run: ./scripts/verify_lean.sh
 
