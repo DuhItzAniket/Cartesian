@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { build, preview } from "vite";
 import { check as checkAndroid } from "../scripts/android-check.mjs";
+import { formSingle } from "./browser-form.mjs";
 import { spaceFlows, spacePhone, spaceSingle } from "./browser-space.mjs";
 import {
   accessible, add, address, ANDROID, browser, caption, closeAll, command, download, edit, example, field, finish, isPhone, only, open, openApplication, overflow,
@@ -2230,44 +2231,6 @@ single["a picture without a view cannot be opened, and a file that has one keeps
     await finish(t);
   }
 };
-/** Words that are seen and not only read out: two letters or more outside formulas, units and the name of the project. */
-const visibleWords = (page) =>
-  page.evaluate(() => {
-    const words = [];
-    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    for (let n; (n = walk.nextNode()); ) {
-      const e = n.parentElement;
-      if (e.closest("math, svg, style, script, .hidden-text, .title") || !n.nodeValue.trim() || !e.checkVisibility()) continue;
-      words.push(...n.nodeValue.split(/\s+/).map((w) => w.replace(/[^\p{L}]/gu, "")).filter((w) => w.length > 1 && !["px", "MB", "ms"].includes(w)));
-    }
-    return words;
-  });
-single["few words at rest: names and limits, and nothing that explains a control"] = async () => {
-  for (const size of Object.keys(sizes)) {
-    const t = await open(size);
-    const { page } = t;
-    const count = async (most, needed) => {
-      const words = await visibleWords(page);
-      assert.ok(words.length <= most, `${words.length} words at ${size}: ${words.join(" ")}`);
-      for (const word of needed) assert.ok(words.includes(word), `${word} at ${size}`);
-    };
-    await example(t, /Two curves/);
-    await count(10, ["Plane", "Space", "Enclosed", "empty"]);
-    await edit(t, 2, "(x^2 + y^2 - 9^2 = 0");
-    await page.getByRole("alert").getByText("The bracket at the start is not closed.").waitFor();
-    await count(24, ["result", "bracket"]);
-    await field(page, 2).press("Escape");
-    for (const [name, most, needed] of [[/Cut open/, 14, ["Enclosed", "section", "surface", "Measured"]], [/Its projection/, 24, ["Measured", "shape", "slice", "corners"]]]) {
-      await command(t, "Examples");
-      await example(t, name);
-      const close = page.getByRole("button", { name: "Close the message" });
-      if (await close.count()) await t.press(close);
-      await settled(page);
-      await count(most, needed);
-    }
-    await finish(t);
-  }
-};
 single["the arrangement: tabs, tools, picture and sheet have their places, and every number can be reached"] = async () => {
   for (const [width, height, layout] of [[1440, 900, "wide"], [1024, 768, "tablet"], [768, 1024, "upright"], [844, 390, "flat"], [390, 844, "phone"], [360, 640, "phone"]]) {
     const t = await open({ width, height }, "light", { hasTouch: width < 1200, isMobile: ["phone", "flat"].includes(layout) });
@@ -2367,7 +2330,7 @@ async function run(name, step) {
   }
 }
 
-for (const [name, step] of Object.entries({ ...single, ...spaceSingle })) await run(name, step);
+for (const [name, step] of Object.entries({ ...single, ...formSingle, ...spaceSingle })) await run(name, step);
 for (const size of Object.keys(sizes)) {
   for (const scheme of ["light", "dark"]) {
     for (const [name, step] of Object.entries({ ...flows, ...spaceFlows, ...(isPhone(size) ? { ...phoneOnly, ...spacePhone } : {}) })) {

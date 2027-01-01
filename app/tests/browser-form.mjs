@@ -1,0 +1,414 @@
+// Tests of the rules that every screen keeps, whatever it shows: few words, one word of evidence, nothing cut off,
+// nothing over the curve, a picture that keeps its size, and everything within reach of the keyboard.
+import assert from "node:assert/strict";
+import {
+  accessible, caption, command, edit, example, field, finish, isPhone, line, open, openDetails, overflow, picture, plot, readout, settled, sign, sizes, until,
+} from "./browser-tools.mjs";
+
+/**
+ * Words that are seen and not only read out: two letters or more outside formulas, units and the name of the project.
+ * `but` leaves out parts of the page that have no limit, such as the table of the keys.
+ */
+const visibleWords = (page, root = "body", but = "none") =>
+  page.evaluate(([root, but]) => {
+    const words = [];
+    const walk = document.createTreeWalker(document.querySelector(root), NodeFilter.SHOW_TEXT);
+    for (let n; (n = walk.nextNode()); ) {
+      const e = n.parentElement;
+      if (e.closest(`math, svg, style, script, .hidden-text, .title, option:not(:checked), ${but}`) || !n.nodeValue.trim() || !e.checkVisibility()) continue;
+      words.push(...n.nodeValue.split(/\s+/).map((w) => w.replace(/[^\p{L}]/gu, "")).filter((w) => w.length > 1 && !["px", "mm", "pt", "ppi", "MB", "ms"].includes(w)));
+    }
+    return words;
+  }, [root, but]);
+
+/** Texts and formulas of which a part lies outside the window or outside a part of the page that does not scroll. */
+const cutTexts = (page, root = "body") =>
+  page.evaluate((root) => {
+    const out = [];
+    const seen = (rects, from, name) => {
+      let [x, y] = [false, false];
+      for (let up = from; up; up = up.parentElement) {
+        const { overflowX, overflowY, position } = getComputedStyle(up);
+        const box = up.getBoundingClientRect();
+        for (const r of rects) {
+          if (!x && /hidden|clip/.test(overflowX) && (r.left < box.left - 1 || r.right > box.right + 1)) return out.push(`${name} in ${up.className || up.tagName}`);
+          if (!y && /hidden|clip/.test(overflowY) && (r.top < box.top - 1 || r.bottom > box.bottom + 1)) return out.push(`${name} in ${up.className || up.tagName}`);
+        }
+        // What scrolls can be reached.
+        x ||= /auto|scroll/.test(overflowX) && up.scrollWidth > up.clientWidth;
+        y ||= /auto|scroll/.test(overflowY) && up.scrollHeight > up.clientHeight;
+        if (position === "fixed") break;
+      }
+      if (rects.some((r) => (!x && (r.left < -1 || r.right > innerWidth + 1)) || (!y && (r.top < -1 || r.bottom > innerHeight + 1)))) out.push(`${name} outside the window`);
+    };
+    const top = document.querySelector(root);
+    const walk = document.createTreeWalker(top, NodeFilter.SHOW_TEXT);
+    for (let n; (n = walk.nextNode()); ) {
+      const e = n.parentElement;
+      // The name of the project ends in dots, a formula that is too long fades out, and some words are only read out.
+      if (getComputedStyle(e).clipPath === "inset(50%)" || !n.nodeValue.trim() || e.closest("math, svg, style, script, option, .hidden-text, .title, .table") || !e.checkVisibility()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      // The rectangle of a line of text is higher than its letters.
+      const letters = ({ left, right, top, bottom, height }) => ({ left, right, top: top + 0.12 * height, bottom: bottom - 0.12 * height });
+      seen([...range.getClientRects()].filter((r) => r.width > 0).map(letters), e, n.nodeValue.trim());
+    }
+    for (const e of top.querySelectorAll("math")) if (e.checkVisibility() && !e.closest(".cut, .goes-on")) seen([e.getBoundingClientRect()], e.parentElement, e.textContent);
+    return out;
+  }, root);
+
+/** What lies over the picture: every visible element outside it that meets its rectangle, apart from the box of a tile or a cell. */
+const overPicture = (page, but = "none") =>
+  page.evaluate((but) => {
+    const plot = document.querySelector("[role=application]");
+    const area = plot.getBoundingClientRect();
+    const meets = (b) => b.width > 1 && b.height > 1 && b.left < area.right - 1 && b.right > area.left + 1 && b.top < area.bottom - 1 && b.bottom > area.top + 1;
+    return [...document.querySelectorAll(".app *")]
+      .filter((e) => !plot.contains(e) && !e.contains(plot) && !e.closest(`.hidden-text, [data-test=callout], ${but}`) && e.checkVisibility({ visibilityProperty: true }) && meets(e.getBoundingClientRect()))
+      .map((e) => e.ariaLabel ?? e.getAttribute("class") ?? e.tagName);
+  }, but);
+
+/** Every text of the page outside details and help that is one of the three words. */
+const evidenceWords = (page) =>
+  page.evaluate(() => {
+    const out = [];
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n; (n = walk.nextNode()); ) if (/^\s*(Enclosed|Measured|Preview)\s*$/.test(n.nodeValue) && !n.parentElement.closest(".hidden-text, .inspector, dialog") && n.parentElement.checkVisibility()) out.push(n.nodeValue.trim());
+    return out;
+  });
+
+const closeMessage = async (t) => {
+  const close = t.page.getByRole("button", { name: "Close the message" });
+  if (await close.count()) await t.press(close);
+};
+const open2 = async (t, name) => {
+  await example(t, name);
+  await closeMessage(t);
+  await settled(t.page);
+};
+const dialogOf = (t, name) => t.page.getByRole("dialog", { name });
+const large = { store: { settings: JSON.stringify({ textSize: 2 }) } };
+
+/** Every screen, and how to get there from an empty project. */
+const screens = {
+  "empty plane": async (t) => void (await settled(t.page)),
+  "empty space": async (t) => {
+    await t.press(t.page.getByRole("radio", { name: "Space", exact: true }));
+    await until("the pictures", async () => (await t.page.locator(".examples canvas").count()) === 3);
+  },
+  examples: async (t) => {
+    await command(t, "Examples");
+    await until("the pictures", async () => (await dialogOf(t, "Examples").locator("canvas").count()) === 8);
+  },
+  "two curves": async (t) => open2(t, /Two curves/),
+  "a surface": async (t) => open2(t, /A surface that you turn/),
+  "a section": async (t) => open2(t, /Cut open/),
+  "a shape": async (t) => open2(t, /Its projection/),
+  help: async (t) => {
+    await command(t, "Help");
+    await t.press(t.page.locator("summary", { hasText: "Enclosed and sampled" }));
+    await t.page.getByText("1,050,625 points tested").waitFor();
+  },
+  settings: async (t) => command(t, "Settings"),
+  "own colours": async (t) => {
+    await command(t, "Settings");
+    await dialogOf(t, "Settings").getByRole("radio", { name: /Own colours/ }).check();
+    const curve = dialogOf(t, "Settings").getByRole("textbox", { name: "Curve 1, value" });
+    await curve.fill("#dddddd");
+    await curve.press("Enter");
+    await t.page.getByTestId("contrast").getByText(/It needs 3\./).waitFor();
+  },
+  "check of the device": async (t) => {
+    await command(t, "Settings");
+    await t.press(t.page.getByRole("button", { name: "Device check" }));
+  },
+  "export of a figure": async (t) => {
+    await open2(t, /Two curves/);
+    await command(t, "Export figure");
+    await dialogOf(t, "Export figure").getByLabel("Undecided cells as CSV").check();
+    await caption(t, dialogOf(t, "Export figure"));
+  },
+  "export of a surface": async (t) => {
+    await open2(t, /Cut open/);
+    await command(t, "Export figure");
+    await t.press(t.page.getByRole("radio", { name: "Other" }));
+  },
+  "export of a mesh": async (t) => {
+    await open2(t, /Cut open/);
+    await command(t, "Export figure");
+    await t.press(t.page.getByRole("radio", { name: "3D shape" }));
+  },
+  "export of a table": async (t) => {
+    await open2(t, /Cut open/);
+    await command(t, "Export figure");
+    await t.press(t.page.getByRole("radio", { name: "Data", exact: true }));
+    await until("the first lines", async () => /^surface,line,x,y,z$/m.test(await t.page.getByLabel("First lines of the table").textContent()));
+  },
+};
+
+export const formSingle = {
+  async "few words at rest: names and limits, and nothing that explains a control"() {
+    for (const size of Object.keys(sizes)) {
+      const t = await open(size);
+      const { page } = t;
+      const count = async (most, needed, root, but) => {
+        const words = await visibleWords(page, root, but);
+        assert.ok(words.length <= most, `${words.length} words at ${size}: ${words.join(" ")}`);
+        for (const word of needed) assert.ok(words.includes(word), `${word} at ${size}`);
+      };
+      await settled(page);
+      await count(12, ["Plane", "Space", "Circle", "Elliptic"]);
+      await screens["empty space"](t);
+      await count(12, ["Summits", "Holes", "cube"]);
+      await screens.examples(t);
+      await count(16, ["Examples", "Undecided"], "dialog");
+      await page.keyboard.press("Escape");
+      await t.press(page.getByRole("radio", { name: "Plane", exact: true }));
+      await open2(t, /Two curves/);
+      await count(10, ["Plane", "Space", "Enclosed", "empty"]);
+      await edit(t, 2, "(x^2 + y^2 - 9^2 = 0");
+      await page.getByRole("alert").getByText("The bracket at the start is not closed.").waitFor();
+      await count(24, ["result", "bracket"]);
+      await field(page, 2).press("Escape");
+      for (const [name, most, needed] of [[/Cut open/, 14, ["Enclosed", "section", "surface", "Measured"]], [/Its projection/, 24, ["Measured", "shape", "slice", "corners"]]]) {
+        await command(t, "Examples");
+        await open2(t, name);
+        await count(most, needed);
+      }
+      // The dialogs. In the help the tables of the keys and the notation do not count, and nothing of it is folded open.
+      await command(t, "Help");
+      await count(250, ["Enclosed", "Measured", "Preview", "Undecided", "sampled"], "dialog", ".keys, .notations");
+      await page.keyboard.press("Escape");
+      await command(t, "Settings");
+      await count(30, ["Appearance", "Mode", "Palette"], "dialog");
+      await page.keyboard.press("Escape");
+      await command(t, "Export figure");
+      await count(30, ["Format", "Font", "embedded"].slice(0, 2), "dialog");
+      await page.keyboard.press("Escape");
+      await command(t, "Examples");
+      await open2(t, /Two curves/);
+      await command(t, "Export figure");
+      await count(30, ["Format", "Font", "embedded", "Undecided"], "dialog");
+      await finish(t);
+    }
+  },
+
+  async "one visible word of evidence on every screen, and that of the surface beside a section"() {
+    for (const size of Object.keys(sizes)) {
+      const t = await open(size);
+      const { page } = t;
+      await settled(page);
+      assert.deepEqual(await evidenceWords(page), [], "nothing is stated about nothing");
+      for (const [name, word, rest] of [
+        [/Two curves/, "Enclosed", /% empty/], [/A surface that you turn/, "Measured", /max/], [/Cut open/, "Enclosed", /section, surface Measured/], [/Its projection/, "Measured", /shape;/],
+      ]) {
+        await open2(t, name);
+        assert.deepEqual(await evidenceWords(page), [word], `${name} at ${size}`);
+        assert.equal(await line(page).locator(".word").count(), 1);
+        assert.match((await line(page).innerText()).replace(/\s+/g, " "), rest);
+      }
+      await finish(t);
+    }
+  },
+
+  async "nothing lies over the curve but the two tools of a phone, also with a tile, a trace, an error and a message"() {
+    for (const size of Object.keys(sizes)) {
+      const t = await open(size);
+      const { page, press } = t;
+      const look = async (where) => {
+        assert.deepEqual(await overPicture(page, isPhone(size) ? ".floating" : undefined), [], `${where} at ${size}`);
+        if (isPhone(size)) assert.equal(await page.locator(".floating button").count(), 2);
+      };
+      await look("the empty instrument");
+      await open2(t, /Two curves/);
+      await look("two curves");
+      const box = await plot(page).boundingBox();
+      const tile = { position: { x: 14, y: box.height - 40 } };
+      await (t.touch ? plot(page).tap(tile) : plot(page).click(tile));
+      await readout(t).waitFor();
+      await look("a tile");
+      await page.keyboard.press("Escape");
+      await command(t, "Trace a curve");
+      const near = { position: { x: box.width * 0.6, y: box.height * 0.4 } };
+      await (t.touch ? plot(page).tap(near) : plot(page).hover(near));
+      await readout(t).getByText("Undecided", { exact: true }).waitFor();
+      await look("a traced cell");
+      // On computers the box of the cell is a part of the picture; it has found a place without a curve, or the line has it.
+      if (!t.touch) {
+        const free = await page.evaluate(() => {
+          const canvas = document.querySelector("[role=application] canvas");
+          const [box, all] = [document.querySelector("[data-test=callout]")?.getBoundingClientRect(), canvas.getBoundingClientRect()];
+          if (!box) return true;
+          const ratio = canvas.width / all.width;
+          const colours = [1, 2].map((n) => document.documentElement.style.getPropertyValue(`--curve${n}`)).map((hex) => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16)).join());
+          const { data } = canvas.getContext("2d").getImageData((box.left - all.left) * ratio, (box.top - all.top) * ratio, box.width * ratio, box.height * ratio);
+          for (let i = 0; i < data.length; i += 4) if (colours.includes([data[i], data[i + 1], data[i + 2]].join())) return false;
+          return true;
+        });
+        assert.ok(free, "the box lies over a curve");
+        await page.keyboard.press("Escape");
+      } else await press(line(page).getByRole("button", { name: "End trace" }));
+      await press(page.getByRole("button", { name: "More for equation 2" }));
+      await press(page.getByRole("menuitem", { name: /^Delete/ }));
+      await page.getByTestId("notice").waitFor();
+      await look("a message");
+      await press(page.getByTestId("notice").getByRole("button", { name: "Undo" }));
+      await edit(t, 2, "(x^2 + y^2 - 9^2 = 0");
+      await page.getByRole("alert").waitFor();
+      await look("an error");
+      await finish(t);
+    }
+  },
+
+  async "the picture keeps its size while values, errors, tiles and dialogs come and go"() {
+    for (const size of Object.keys(sizes)) {
+      const t = await open(size);
+      const { page, press } = t;
+      await open2(t, /Two curves/);
+      await page.evaluate(() => {
+        const plot = document.querySelector("[role=application]");
+        const sizes = (window.sizes = new Set());
+        // After every layout, not only at the end of a change.
+        const look = () => {
+          const { x, y, width, height } = plot.getBoundingClientRect();
+          sizes.add(JSON.stringify([x, y, width, height]));
+          requestAnimationFrame(look);
+        };
+        look();
+      });
+      const same = async (what) => assert.equal(await page.evaluate(() => window.sizes.size), 1, `${what} at ${size}: ${await page.evaluate(() => [...window.sizes].join(" "))}`);
+      const slider = page.getByRole("slider", { name: "Parameter a" });
+      await slider.focus();
+      for (let i = 0; i < 12; i++) await page.keyboard.press(i < 8 ? "ArrowRight" : "PageDown");
+      await settled(page);
+      await same("a slider");
+      await (t.touch ? plot(page).tap({ position: { x: 14, y: 200 } }) : plot(page).click({ position: { x: 14, y: 200 } }));
+      if (size === "computer") {
+        await readout(t).waitFor();
+        await page.keyboard.press("Escape");
+      } else await press(line(page).getByRole("button", { name: "Close", exact: true }));
+      await press(sign(page, 2));
+      await press(page.getByRole("button", { name: "Hide curve 2" }));
+      await line(page).getByText("Hidden", { exact: true }).waitFor();
+      await press(page.getByRole("button", { name: "Show curve 2" }));
+      await settled(page);
+      await same("a tile and a hidden curve");
+      for (const name of ["Help", "Settings", "Export figure", "Examples"]) {
+        await command(t, name);
+        await page.getByRole("dialog").waitFor();
+        await page.keyboard.press("Escape");
+        await page.getByRole("dialog").waitFor({ state: "detached" });
+      }
+      await same("dialogs");
+      // On phones the details are a dialog. Beside the picture they take a part of its width, and nothing else changes it.
+      if (size === "computer" || size === "tablet") {
+        // Above the keys of a phone there is less room for the picture; here an error changes nothing.
+        await edit(t, 2, "(x^2 + y^2 - 9^2 = 0");
+        await page.getByRole("alert").waitFor();
+        await field(page, 2).press("Escape");
+        await settled(page);
+        await same("an error");
+      } else {
+        await openDetails(t);
+        await page.keyboard.press("Escape");
+        await same("the details");
+      }
+      await finish(t);
+    }
+  },
+
+  async "the help has no scroll bar on a laptop of the usual size, and the page of its keys fits"() {
+    const t = await open("computer");
+    const { page } = t;
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("F1");
+    const help = page.getByRole("group", { name: "Help" });
+    await until("the formulas", async () => (await help.locator("table math").count()) === 8);
+    const { high, seen } = await help.evaluate((e) => ({ high: e.scrollHeight, seen: e.clientHeight }));
+    assert.ok(high <= seen, `${high} of ${seen}`);
+    await finish(t);
+  },
+
+  async "keyboard only: an example, the fold of the help, the settings, and the focus comes back"() {
+    const t = await open("computer");
+    const { page } = t;
+    const key = (k) => page.keyboard.press(k);
+    const focused = () => page.evaluate(() => document.activeElement.ariaLabel || document.activeElement.textContent.trim());
+    const tabTo = async (name, by = "Tab") => {
+      for (let i = 0; i < 40; i++) {
+        if (name.test(await focused())) return;
+        await key(by);
+      }
+      throw new Error(`the focus never came to ${name}`);
+    };
+    // From the open line the examples come next.
+    assert.equal(await focused(), "Equation 1");
+    await key("Tab");
+    assert.match(await focused(), /^Circle\./);
+    await tabTo(/^Folium\./);
+    const outline = await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle);
+    assert.equal(outline, "solid");
+    await key("Enter");
+    assert.match(await settled(page), /Equation 1: x³ \+ y³ = 6xy/);
+    await tabTo(/^Plot, x from/);
+    await key("F1");
+    await tabTo(/^Enclosed and sampled$/);
+    await key("Enter");
+    await page.getByText("1,050,625 points tested").waitFor();
+    await tabTo(/^Licences$/);
+    await key("Enter");
+    await until("the licences", async () => (await page.getByTestId("licences").textContent()).length > 1000);
+    await key("Escape");
+    assert.match(await focused(), /^Plot, x from/, "the focus is where it was");
+    await key("Control+,");
+    await tabTo(/^System$/);
+    await key("ArrowRight");
+    await key("ArrowRight");
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.mode), "dark");
+    await tabTo(/^Normal$/);
+    await key("ArrowLeft");
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.density), "compact");
+    await key("Escape");
+    assert.match(await focused(), /^Plot, x from/);
+    await finish(t);
+  },
+
+  async "a copy of the last project that cannot be read stays until something else is in the plane"() {
+    const t = await open("computer", "light", { store: { project: "cartesian-project 99\n" } });
+    const { page } = t;
+    const kept = () => page.evaluate(() => localStorage.getItem("cartesian.project"));
+    await settled(page);
+    await page.waitForTimeout(600);
+    await page.evaluate(() => dispatchEvent(new Event("pagehide")));
+    assert.equal(await kept(), "cartesian-project 99\n");
+    await page.keyboard.type("y = x");
+    await until("the new copy", async () => /formula = y = x/.test(await kept()));
+    await finish(t);
+  },
+};
+
+/** One test for each size, so that several processes can share them. */
+for (const size of Object.keys(sizes)) {
+  formSingle[`no text is cut off on any screen at ${size}, with text at 100 and 200 percent`] = async () => {
+    for (const more of [{}, large]) {
+      for (const [name, go] of Object.entries(screens)) {
+        const t = await open(size, "light", more);
+        const { page } = t;
+        const where = `${name}${more === large ? " with large text" : ""}`;
+        try {
+          await go(t);
+          await page.waitForTimeout(60);
+          assert.equal(await overflow(page), 0, where);
+          const root = (await page.getByRole("dialog").count()) > 0 ? "dialog" : "body";
+          assert.deepEqual(await cutTexts(page, root), [], where);
+          if (more === large) await accessible(t, where);
+        } catch (error) {
+          await picture(t, `FAILED-${name}`);
+          error.message = `${where} at ${size}: ${error.message}`;
+          throw error;
+        }
+        await finish(t);
+      }
+    }
+  };
+}
