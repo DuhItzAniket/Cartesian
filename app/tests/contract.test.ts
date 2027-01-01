@@ -196,17 +196,17 @@ test("start values are letters: 1 for the unknown and 0 for its derivatives", ()
 });
 
 /** What the list of commands asks of a session. */
-const fakeSession = (project: Project, start = false) =>
+const fakeSession = (project: Project) =>
   ({
-    project, picture: shownPicture(project.picture), start, selected: null, canUndo: false, canRedo: false, full: false, tool: "select", playing: false, shapeShown: null, tilesTarget: null, tilesId: null, equation: () => null,
+    project, picture: shownPicture(project.picture), selected: null, canUndo: false, canRedo: false, full: false, tool: "select", playing: false, shapeShown: null, tilesTarget: null, tilesId: null, equation: () => null,
     camera: null, size: null, spaceSize: null, inSpace: placeOf(project.picture) === "space", entries: project.equations.filter((e) => e.place === placeOf(project.picture)),
   }) as unknown as Session;
 
 test("every command has a name of its own that no label changes", () => {
   const seen = new Map<string, string>();
   for (const picture of pictures) {
-    for (const start of [true, false]) {
-      const all = commands(fakeSession({ ...newProject(["y = x"]), picture }, start));
+    for (const texts of [[], ["y = x"]]) {
+      const all = commands(fakeSession({ ...newProject(texts), picture }));
       assert.equal(new Set(all.map((c) => c.id)).size, all.length);
       for (const { id, label } of all) {
         assert.match(id, /^[a-z0-9]+(-[a-z0-9]+)*$/);
@@ -242,10 +242,9 @@ test("no tool and no command of the menu is lost in any arrangement", () => {
 });
 
 test("a project with a system or data alone can be saved from every picture", () => {
-  const canSave = (p: Project, start = false) => !commands(fakeSession(p, start)).find((c) => c.id === "save-project")!.disabled;
+  const canSave = (p: Project) => !commands(fakeSession(p)).find((c) => c.id === "save-project")!.disabled;
   const none = { ...newProject(), space: firstSpace };
   for (const picture of pictures) {
     assert.deepEqual([canSave({ ...none, picture }), canSave({ ...none, picture, system: oscillator }), canSave({ ...none, picture, data: pairs })], [false, true, true]);
-    assert.ok(!canSave({ ...none, picture, data: pairs }, true));
   }
 });

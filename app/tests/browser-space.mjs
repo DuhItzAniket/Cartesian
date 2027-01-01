@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  accessible, add, ANDROID, command, download, edit, example, field, finish, isPhone, line, open, openApplication, openDetails, overflow, picture, pictures, pixelsOf, plot, settled, sign, statement, until,
+  accessible, add, ANDROID, caption, command, download, edit, example, field, finish, isPhone, line, open, openApplication, openDetails, overflow, picture, pictures, pixelsOf, plot, settled, sign, statement, until,
 } from "./browser-tools.mjs";
 
 const five = /Cut open by a plane/;
@@ -197,7 +197,6 @@ function readObj(text) {
 export const spaceFlows = {
   async "space: the first formula with z opens the picture in space by itself, later ones are offered it"(t) {
     const { page, press } = t;
-    await page.getByText("Type to replace it").waitFor();
     await press(page.getByRole("textbox", { name: "Equation" }));
     await page.keyboard.type("z = sin(x) cos(y)");
     await page.keyboard.press("Enter");
@@ -242,7 +241,6 @@ export const spaceFlows = {
 
   async "space: a formula with z is offered the other picture, and one without z the way back"(t) {
     const { page, press } = t;
-    await page.getByText("Type to replace it").waitFor();
     await press(page.getByRole("textbox", { name: "Equation" }));
     await page.keyboard.type("z = a sin(x) cos(y)");
     await settled(page);
@@ -480,7 +478,7 @@ export const spaceFlows = {
       await press(dialog.getByRole("radio", { name: what }));
       if (format) await press(dialog.getByRole("radio", { name: format, exact: true }));
       await more();
-      for (const other of ["Save it as a text file", "Project file, to repeat it"]) {
+      for (const other of ["Caption as a text file", "Project file, to repeat it"]) {
         const box = dialog.getByLabel(other);
         if (await box.count()) await box.uncheck();
       }
@@ -490,8 +488,8 @@ export const spaceFlows = {
       await page.waitForTimeout(300);
       await picture(t, "30-export");
       await accessible(t, "export");
-      assert.match(await dialog.getByRole("textbox", { name: "Caption" }).inputValue(), /^Surface x⁴ .* Box: x −2\.5 to 2\.5.* Section z = 1\.5, curve enclosed by interval subdivision\. Mesh from 72 × 72 × 72 cells, at most 0\.00\d+ from the formula at [\d,]+ test points\. Parts can be missing only in cells of 0\.069 with triangles and in those that touch them\. Seen from −37\.5°, 30° above, in perspective\. Applicate \d/);
-      await dialog.getByLabel("Surface").selectOption("150");
+      assert.match(await (await caption(t, dialog)).inputValue(), /^Surface x⁴ .* Box: x −2\.5 to 2\.5.* Section z = 1\.5, curve enclosed by interval subdivision\. Mesh from 72 × 72 × 72 cells, at most 0\.00\d+ from the formula at [\d,]+ test points\. Parts can be missing only in cells of 0\.069 with triangles and in those that touch them\. Seen from −37\.5°, 30° above, in perspective\. Applicate \d/);
+      await dialog.getByLabel("Resolution").selectOption("150");
     });
     assert.equal(svg.name, "Surface with five holes.svg");
     const drawing = svg.bytes.toString("utf8");
@@ -1222,9 +1220,9 @@ export const spaceSingle = {
     assert.deepEqual(await t.back(), left);
     await section.waitFor();
     await command(t, "Examples");
-    await page.getByRole("button", { name: "Open file" }).waitFor();
-    assert.deepEqual(await t.back(), closed, "the first page over a project");
-    await settled(page);
+    await page.getByRole("dialog", { name: "Examples" }).waitFor();
+    assert.deepEqual(await t.back(), closed, "the examples over a project");
+    await page.getByRole("dialog").waitFor({ state: "detached" });
 
     await command(t, "Examples");
     await example(t, summits);
@@ -1330,7 +1328,6 @@ export const spaceSingle = {
       await press(dialog.getByRole("radio", { name: what }));
       if (format?.length === 3) await press(dialog.getByRole("radio", { name: format, exact: true }));
       else if (format) await dialog.getByLabel(format).check();
-      await dialog.getByText(/^The further files get the name of the (figure|shape|table) and lie beside it\.$/).waitFor();
       await press(dialog.getByRole("button", { name: /^Save (SVG|PNG|STL|OBJ|CSV)$/ }));
     };
     const ways = [
@@ -1378,7 +1375,7 @@ export const spaceSingle = {
     const small = phone.page.getByRole("dialog", { name: "Export" });
     assert.equal(await small.getByLabel("Project file, to repeat it").isChecked(), false);
     await small.getByLabel("Project file, to repeat it").check();
-    await small.getByText("On this device the system asks for the place of every file.").waitFor();
+    assert.equal(await small.getByLabel("Caption as a text file").isChecked(), false);
     await finish(phone);
   },
 
@@ -1436,7 +1433,8 @@ export const spaceSingle = {
     await press(page.getByRole("button", { name: /^Shape 2: Simplex/ }));
     assert.equal(await settled(page), shaped);
     while (await undo.isEnabled()) await undo.tap();
-    assert.equal(await page.locator("ul[aria-label=Equations] > li").count(), 0);
+    assert.equal(await field(page, 1).inputValue(), "", "the empty line, with the examples below it");
+    assert.equal(await page.getByRole("list", { name: "Examples" }).getByRole("button").count(), 4);
     for (let i = 0; i < 2; i++) {
       await press(page.getByRole("button", { name: "More", exact: true }));
       await press(page.getByRole("menuitem", { name: "Redo" }));
@@ -1665,15 +1663,15 @@ export const spaceSingle = {
       }
       await page.keyboard.press("Control+e");
       const dialog = page.getByRole("dialog", { name: "Export" });
-      const caption = dialog.getByRole("textbox", { name: "Caption" });
+      const words = await caption(t, dialog);
       for (const text of [null, "A caption of many words. ".repeat(12)]) {
-        if (text) await caption.fill(text);
+        if (text) await words.fill(text);
         await page.waitForTimeout(80);
         const scrolling = await dialog.evaluate((d) =>
           [...d.querySelectorAll("*")].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight).map((e) => e.className || e.tagName),
         );
         assert.ok(scrolling.length <= 1, `${width} x ${height}: ${scrolling}`);
-        assert.ok(await caption.evaluate((e) => e.scrollHeight <= e.clientHeight));
+        assert.ok(await words.evaluate((e) => e.scrollHeight <= e.clientHeight));
       }
       await dialog.getByLabel("Project file, to repeat it").check();
       if (width === 1280 && pictures) await page.screenshot({ path: join(pictures, "43-export-end.png") });

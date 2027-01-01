@@ -96,8 +96,6 @@ export class Session {
   project = $state.raw<Project>(newProject());
   canUndo = $state(false);
   canRedo = $state(false);
-  /** The first page with examples is shown instead of the project. */
-  start = $state(true);
   selected = $state<number | null>(null);
   /** The equation whose text field is open. */
   editing = $state<number | null>(null);
@@ -131,7 +129,7 @@ export class Session {
   /** The curve and the point of the plane next to which a cell is shown. */
   trace = $state.raw<{ id: number; x: number; y: number } | null>(null);
   notice = $state.raw<Notice | null>(null);
-  dialog = $state<"export" | "settings" | "help" | "commands" | "details" | null>(null);
+  dialog = $state<"export" | "settings" | "help" | "commands" | "details" | "examples" | null>(null);
   /** Somebody has used a key that only a real keyboard has, so the help names the keys. */
   keyboard = $state(false);
   /** The arrangement of the page has a place for the details beside the picture. */
@@ -170,6 +168,8 @@ export class Session {
   readonly #chosen = new Map<Place, number | null>();
   /** The plane of the last section, for switching it off and on. */
   #lastSection: Section | null = null;
+  /** The copy of the last project on this device could not be read. It stays as it is until there is another project. */
+  #unread = false;
   /** Text of every equation when it could be read last. */
   readonly #readable = new Map<number, string>();
   readonly #plots = new Map<number, LatestPlot>();
@@ -188,13 +188,11 @@ export class Session {
     const last = load("project");
     const kept = last === null ? null : readHistory(load("history"), last);
     let project = kept?.present ?? newProject();
-    if (kept) this.start = false;
-    else if (last) {
+    if (!kept && last !== null) {
       try {
         ({ project } = readProject(last));
-        this.start = false;
       } catch {
-        // The copy is of no use; the first page is shown.
+        this.#unread = true;
       }
     }
     this.#history = new History(project, undefined, kept?.past, kept?.future);
@@ -266,6 +264,10 @@ export class Session {
   readonly inSpace = $derived(this.place === "space");
   /** These and the line that is being filled in. */
   readonly lines = $derived<readonly Equation[]>(this.draft ? [...this.entries, this.draft] : this.entries);
+  /** Nothing is in the project: the list has an open line and examples. */
+  readonly blank = $derived(isEmpty(this.project));
+  /** What the empty line of an empty list proposes. Enter takes it over. */
+  readonly proposal = $derived(this.lines.every((e, i) => i === 0 && !e.shape && e.text.trim() === "") ? (this.inSpace ? "z = x y" : "y = sin x") : null);
   readonly full = $derived(this.entries.length >= MOST_EQUATIONS);
   /** How much there is in a picture, for its tab while another one is open. */
   countIn = (picture: OpenPicture): number =>
@@ -307,13 +309,20 @@ export class Session {
     this.endGroup();
     if (this.editing === id) this.editing = null;
     if (this.draft?.id === id) {
-      this.draft = null;
+      // The line of an empty project stays open.
+      if (!this.blank) this.draft = null;
       if (this.selected === id) this.selected = this.entries.at(-1)?.id ?? null;
     } else if (this.equation(id)?.shape === null && this.equation(id)?.text.trim() === "") this.remove(id, false);
   }
 
+  /** An empty line takes what it proposes. */
+  fill(id: number): void {
+    if (this.proposal !== null && this.lines[0]?.id === id) this.type(id, this.proposal);
+  }
+
   /** Enter keeps the equation and opens the next line. */
   finish(id: number): void {
+    this.fill(id);
     const last = this.entries.at(-1)?.id === id;
     this.leave(id);
     this.awaited = id;
@@ -458,7 +467,7 @@ export class Session {
     try {
       const extents = await Promise.all(requests.map((r) => extent(this.engine, r, search.signal)));
       // The answer belongs to these curves only. A change of the view has ended the search.
-      const same = this.project.equations === equations && this.project.parameters === parameters && !this.start;
+      const same = this.project.equations === equations && this.project.parameters === parameters;
       if (same && !search.signal.aborted) this.look(cameraOnAll(extents, this.size), null);
     } catch (error) {
       if (!search.signal.aborted) this.say({ text: messageOf(error), wrong: true });
@@ -477,8 +486,11 @@ export class Session {
 
   /** Reads new texts and asks for plots. Called in an effect, so that it runs after every change. */
   follow(): void {
+    // An empty project has a line that is open without being used. It goes with the first entry, wherever that comes from.
+    if (!this.blank) {
+      if (this.draft && this.draft.id !== this.editing) this.draft = null;
+    } else if (this.picture === "plane" || this.picture === "space") this.draft ??= newEquation("", [], this.place);
     for (const { text, place } of this.lines) if (text.trim() !== "" && !this.#readings.has(readingKey(text, place))) void this.#read(text, place);
-    if (this.start) return;
     if (this.#finished !== null) this.#openSpace();
     // An empty picture in space offers what is in the plane.
     if (this.inSpace && this.entries.length === 0) for (const { text } of this.plane) if (!this.#readings.has(readingKey(text, "plane"))) void this.#read(text, "plane");
@@ -1068,20 +1080,16 @@ export class Session {
     return (["axes", "scale", "section", "autoZ"] as const).some((k) => now.space[k] !== saved.space[k]) || (!now.space.autoZ && now.space.box !== saved.space.box);
   });
 
-  /** The first page with nothing behind it. A copy on the device that could not be read stays as it is then. */
-  get #blank(): boolean {
-    return this.start && isEmpty(this.project);
-  }
-
   /** Keeps a copy on the device, so that the next start continues here. */
   autosave(): void {
-    if (this.#blank) return;
-    keep("project", isEmpty(this.project) ? null : this.text());
+    if (this.blank && this.#unread) return;
+    this.#unread = false;
+    keep("project", this.blank ? null : this.text());
   }
 
   /** The application goes into the background, where the system may end it. Keeps the steps for Undo as well. */
   rest(): void {
-    if (this.#blank) return;
+    if (this.blank && this.#unread) return;
     this.autosave();
     const text = load("project");
     // Steps that no longer fit make room for the project.
@@ -1177,7 +1185,6 @@ export class Session {
     this.editing = null;
     this.tile = null;
     this.trace = null;
-    this.start = false;
     this.simulation.reset(run);
     this.change(size ? { ...project, camera, range: null } : project);
     this.#asked = disturbed && camera && project.range ? { range: project.range, camera } : null;

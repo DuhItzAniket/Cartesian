@@ -9,6 +9,7 @@
 //   line       `line(session)`, `Controls`  sign, word, limits and work; then whatever moves the time
 //   details    `Details`                    sections (class `sec`) without a frame; `ClaimText` comes first
 //   export     `Export`                     a dialog of its own, opened by `session.dialog = "export"`
+//   examples   `Examples`                   its pictures (parts/ExampleCard.svelte) for the dialog of all examples
 import type { Component } from "svelte";
 import type { Command } from "./commands.ts";
 import type { LineContent } from "./line.ts";
@@ -31,6 +32,8 @@ export interface PictureView {
   readonly Controls: Component<ViewProps> | null;
   readonly Details: Component<{ session: Session }>;
   readonly Export: Component<ViewProps> | null;
+  /** Below the name of the picture in the dialog of the examples. A press shows the example and closes the dialog. */
+  readonly Examples?: Component<{ session: Session }>;
   /** For screen readers: names of the sheet, of the details, and of the picture. */
   readonly names: { readonly sheet: string; readonly details: string; readonly picture: string };
   line(session: Session): LineContent;

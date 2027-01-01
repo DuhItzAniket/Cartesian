@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { examples } from "../examples.ts";
   import type { Session } from "../session.svelte.ts";
   import Equation from "./Equation.svelte";
+  import ExampleGrid from "./ExampleGrid.svelte";
   import { newShape, onlyInFour, shapeNames } from "../project/space.ts";
   import Icon from "./Icon.svelte";
   import Menu, { type MenuItem } from "./Menu.svelte";
@@ -8,6 +10,7 @@
   import Slider from "./Slider.svelte";
 
   /** The sheet of the plane and of space: entries, the section, a new line, and the values of the letters. */
+  const FEW = 4;
   let { session, keys = false }: { session: Session; keys?: boolean } = $props();
   const shapes = $derived<MenuItem[]>(
     (Object.keys(shapeNames) as (keyof typeof shapeNames)[]).map((kind) => ({
@@ -16,9 +19,16 @@
       action: () => session.addShape(newShape(kind)),
     })),
   );
+  let scroll: HTMLElement;
+  // Another project begins at its first entry, wherever the examples were scrolled to.
+  $effect(() => {
+    void session.project.document;
+    scroll.scrollTop = 0;
+  });
+  const few = $derived(examples.filter((e) => session.inSpace === (e.space !== undefined)).slice(0, FEW));
 </script>
 
-<div class={["scroll sheet", { both: session.parameters.length > 0 }]}>
+<div class={["scroll sheet", { both: session.parameters.length > 0, blank: session.blank }]} bind:this={scroll}>
   <div class="entries">
     <h2 class="hidden-text">Equations</h2>
     <ul aria-label="Equations">
@@ -30,7 +40,7 @@
     {#each session.drawable.slice(0, 3) as e (e.id)}
       <button type="button" class="draw" aria-label="Draw {session.lineOf(e)} here" title="Draw {session.lineOf(e)} here" onclick={() => session.send(e.id, "space")}><Icon name="cube" /><span>{session.lineOf(e)}</span></button>
     {/each}
-    {#if !session.full}
+    {#if !session.full && (session.inSpace || !session.draft)}
       <div class="new">
         {#if !session.draft}
           <button type="button" class="add" aria-label="Type an equation" title="Type an equation" onclick={() => session.openDraft()}><span><Icon name="add" /></span></button>
@@ -40,6 +50,7 @@
         {/if}
       </div>
     {/if}
+    {#if session.blank}<div class="examples"><ExampleGrid {session} examples={few} /></div>{/if}
   </div>
   {#if session.parameters.length > 0}
     <section class="params" aria-labelledby="parameters">
@@ -113,6 +124,27 @@
   .add:focus-visible,
   .draw:focus-visible {
     outline-offset: -2px;
+  }
+  .examples {
+    --across: 2;
+    padding: 10px 16px 16px;
+  }
+  /* A shape is the other way to begin: its button stands beside the open line. */
+  .blank .entries {
+    position: relative;
+  }
+  .blank .new {
+    position: absolute;
+    top: calc(10px * var(--gap));
+    right: 8px;
+    min-height: max(42px, 2rem + 4px, var(--ctl));
+    padding: 0;
+  }
+  :global(.app:not(.keyed)) .blank:has(.new) :global(.eq) {
+    padding-right: calc(12px + var(--ctl));
+  }
+  :global(:is([data-layout="upright"], [data-layout="phone"], [data-layout="flat"])) .examples {
+    --across: 4;
   }
   .params {
     padding: 8px 0;

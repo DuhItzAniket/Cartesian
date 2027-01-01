@@ -29,15 +29,14 @@
   );
   const fileItems = $derived<MenuItem[]>([
     item("new-project"),
-    item(all[1].id),
+    item("examples"),
     item("open-file"),
     item("save-project"),
     item("save-project-as"),
-    { label: "Rename", apart: true, disabled: session.start, action: () => (renaming = true) },
+    { label: "Rename", apart: true, action: () => (renaming = true) },
     ...recent,
   ]);
-  const unsaved = $derived(!session.start && session.unsaved);
-  const title = $derived(session.start ? "Untitled" : session.project.title);
+  const { title } = $derived(session.project);
 </script>
 
 <header class="top">
@@ -66,12 +65,12 @@
     {:else}
       <Menu label="Project {title}" items={fileItems} align="left">
         <span class="hidden-text">Project</span><span class="title">{title}</span>
-        {#if unsaved}<span class="dot" data-test="unsaved"><span class="hidden-text">, not saved</span></span>{/if}
+        {#if session.unsaved}<span class="dot" data-test="unsaved"><span class="hidden-text">, not saved</span></span>{/if}
         <span class="q"><Icon name="down" size={16} /></span>
       </Menu>
     {/if}
   </div>
-  {#if layout !== "phone" && !session.start}<Places {session} kind={layout === "flat" ? "signs" : "bar"} />{/if}
+  {#if layout !== "phone"}<Places {session} kind={layout === "flat" ? "signs" : "bar"} />{/if}
   <div class="right">
     {#each buttons as c (c.id)}
       <IconButton icon={c.icon!} label={c.label} shortcut={c.keys && !small ? keyText(c.keys) : undefined} pressed={c.checked} disabled={c.disabled} onclick={c.run} />

@@ -3,6 +3,8 @@ import { firstSpace, inPosition, newShape, type Section, type Shape } from "./pr
 
 export interface Example {
   readonly title: string;
+  /** One word below the small picture. */
+  readonly caption: string;
   readonly note: string;
   readonly equations: readonly string[];
   readonly parameters?: Readonly<Record<string, number>>;
@@ -14,22 +16,25 @@ export interface Example {
   readonly space?: { readonly shape?: Shape; readonly section?: Section; readonly view?: { readonly direction: number; readonly elevation: number } };
 }
 
+/** The list of an empty picture shows the first four of its kind. */
 export const examples: readonly Example[] = [
-  { title: "Circle", note: "A circle that sign tests miss", equations: ["(x^2 + y^2 - 9)^2 = 0"], reach: 4.5 },
-  { title: "Rings", note: "Rings and crossings", equations: ["sin(x^2 + y^2) = cos(xy)"], reach: 5 },
-  { title: "Folium", note: "A curve that crosses itself", equations: ["x^3 + y^3 = 6xy"], reach: 5 },
-  { title: "Undecided", note: "Filled where undecided", equations: ["e^(sin x + cos y) = sin(e^(x + y))"], reach: 5 },
+  { title: "Circle", caption: "Circle", note: "A circle that sign tests miss", equations: ["(x^2 + y^2 - 9)^2 = 0"], reach: 4.5 },
+  { title: "Rings", caption: "Rings", note: "Rings and crossings", equations: ["sin(x^2 + y^2) = cos(xy)"], reach: 5 },
+  { title: "Folium", caption: "Folium", note: "A curve that crosses itself", equations: ["x^3 + y^3 = 6xy"], reach: 5 },
   {
     title: "Elliptic curve and circle",
+    caption: "Elliptic",
     note: "Two curves, two sliders",
     equations: ["y^2 = x^3 + a x + b", "(x^2 + y^2 - 9)^2 = 0"],
     parameters: { a: -4, b: 1 },
     width: 3,
     reach: 5,
   },
-  { title: "Two summits", note: "A surface that you turn", equations: ["z = (x^2 + 3y^2) e^(1 - x^2 - y^2)"], reach: 2.5, space: {} },
+  { title: "Undecided", caption: "Undecided", note: "Filled where undecided", equations: ["e^(sin x + cos y) = sin(e^(x + y))"], reach: 5 },
+  { title: "Two summits", caption: "Summits", note: "A surface that you turn", equations: ["z = (x^2 + 3y^2) e^(1 - x^2 - y^2)"], reach: 2.5, space: {} },
   {
     title: "Surface with five holes",
+    caption: "Holes",
     note: "Cut open by a plane that you move",
     equations: ["x^4 + y^4 + z^4 - 5(x^2 + y^2 + z^2) + 11.8 = 0"],
     reach: 2.5,
@@ -37,6 +42,7 @@ export const examples: readonly Example[] = [
   },
   {
     title: "Cube in four dimensions",
+    caption: "4-cube",
     note: "Its projection and its slices",
     equations: [],
     reach: 1,

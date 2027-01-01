@@ -6,6 +6,7 @@ import { readCall } from "../src/engine/packed.ts";
 import { systemCall } from "../src/engine/packed-run.ts";
 import type { Place } from "../src/project/space.ts";
 import { WasmModule } from "../src/engine/wasm-module.ts";
+import { examples } from "../src/examples.ts";
 import { lineOf } from "../src/formula/text.ts";
 import { isKeyboard, keyName, keyTables, notation, rightOf, shapeTyped, systemTyped } from "../src/parts/help.ts";
 import { newProject } from "../src/project/project.ts";
@@ -58,4 +59,11 @@ test("only keys that the keyboard of a phone does not have show that there is a 
   const key = (name: string, more = {}) => isKeyboard({ key: name, ctrlKey: false, altKey: false, metaKey: false, ...more });
   assert.deepEqual(["a", "Enter", "Backspace", "F", "Unidentified"].map((k) => key(k)), [false, false, false, false, false]);
   assert.deepEqual([key("ArrowLeft"), key("Escape"), key("F1"), key("k", { ctrlKey: true }), key("x", { altKey: true })], [true, true, true, true, true]);
+});
+
+test("every example has one word below its picture, and an empty list has four or fewer", () => {
+  assert.equal(new Set(examples.map((e) => e.caption)).size, examples.length);
+  for (const { caption } of examples) assert.match(caption, /^[\p{L}\d-]+$/u);
+  assert.deepEqual(examples.filter((e) => !e.space).slice(0, 4).map((e) => e.caption), ["Circle", "Rings", "Folium", "Elliptic"]);
+  assert.deepEqual(examples.filter((e) => e.space).map((e) => e.caption), ["Summits", "Holes", "4-cube"]);
 });

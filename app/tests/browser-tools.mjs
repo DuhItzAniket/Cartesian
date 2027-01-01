@@ -246,10 +246,19 @@ export async function accessible(t, where) {
   assert.deepEqual(violations, [], `${where} at ${t.name}, ${t.scheme}`);
 }
 
-/** Opens an example from the first page. */
+/** Opens an example: from the list of an empty project, which has four of each picture, or else from the dialog with all. */
 export async function example(t, name) {
-  await t.press(t.page.getByRole("button", { name }));
+  const dialog = t.page.getByRole("dialog", { name: "Examples" });
+  const open = (await dialog.count()) > 0;
+  if (!open && (await t.page.getByRole("button", { name }).count()) === 0) await command(t, "Examples");
+  await t.press(((await dialog.count()) > 0 ? dialog : t.page).getByRole("button", { name }));
   return settled(t.page);
+}
+/** The caption of a figure, which is folded at first. */
+export async function caption(t, dialog) {
+  const text = dialog.getByRole("textbox", { name: "Caption" });
+  if ((await text.count()) === 0) await t.press(dialog.locator("summary", { hasText: "Caption" }));
+  return text;
 }
 export const field = (page, n) => page.getByRole("textbox", { name: `Equation ${n}`, exact: true });
 export async function edit(t, n, text) {
@@ -257,7 +266,9 @@ export async function edit(t, n, text) {
   await field(t.page, n).fill(text);
 }
 export async function add(t, text) {
-  await t.press(t.page.getByRole("button", { name: "Type an equation" }));
+  // An empty list has its line open.
+  const line = t.page.getByRole("button", { name: "Type an equation" });
+  if (await line.count()) await t.press(line);
   const n = (await t.page.locator("ul[aria-label=Equations] > li").count());
   await field(t.page, n).fill(text);
   await field(t.page, n).press("Escape");

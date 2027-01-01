@@ -6,7 +6,6 @@ import type { Session } from "./session.svelte.ts";
 import { zoom } from "./plot/view.ts";
 import * as data from "./data/commands.ts";
 import { openPictures, pictureIcons, pictureNames } from "./pictures.ts";
-import { isEmpty } from "./project/project.ts";
 import { planeName, shapeNames } from "./project/space.ts";
 import * as simulate from "./simulate/commands.ts";
 import { closer, lookAlong, lookOf } from "./space/camera.ts";
@@ -61,30 +60,28 @@ export function toolsOf(session: Session): Tools {
 }
 
 export function commands(session: Session): Command[] {
-  const { start, picture } = session;
+  const { picture } = session;
   /** The pictures with a view of their own, which have no list of equations. */
   const own = picture === "simulate" ? simulate : picture === "data" ? data : null;
-  const none = start || own !== null || session.entries.length === 0;
+  const none = own !== null || session.entries.length === 0;
   // A system and data are saved from every picture, whatever its list holds.
-  const unsavable = none && (start || (session.project.system === null && session.project.data === null));
+  const unsavable = none && session.project.system === null && session.project.data === null;
   const selected = session.entries.find((e) => e.id === session.selected);
   return [
     { id: "new-project", label: "New project", icon: "file", file: true, run: () => session.newFile() },
-    start && !isEmpty(session.project)
-      ? { id: "back-to-project", label: "Back to the project", icon: "graph", file: true, run: () => (session.start = false) }
-      : { id: "examples", label: "Examples", icon: "graph", file: true, disabled: start, run: () => (session.start = true) },
+    { id: "examples", label: "Examples", icon: "graph", file: true, run: () => (session.dialog = "examples") },
     { id: "open-file", label: "Open file", icon: "folder", file: true, keys: "Mod+O", run: () => void session.open() },
     { id: "save-project", label: "Save project", icon: "file", file: true, keys: "Mod+S", disabled: unsavable, run: () => void session.save() },
     { id: "save-project-as", label: "Save project under another name", file: true, keys: "Mod+Shift+S", disabled: unsavable, run: () => void session.save(false) },
-    { id: "undo", label: "Undo", icon: "undo", keys: "Mod+Z", disabled: start || !session.canUndo, apart: true, run: () => session.undo() },
-    { id: "redo", label: "Redo", icon: "redo", keys: "Mod+Shift+Z", disabled: start || !session.canRedo, run: () => session.redo() },
+    { id: "undo", label: "Undo", icon: "undo", keys: "Mod+Z", disabled: !session.canUndo, apart: true, run: () => session.undo() },
+    { id: "redo", label: "Redo", icon: "redo", keys: "Mod+Shift+Z", disabled: !session.canRedo, run: () => session.redo() },
     { id: "export-figure", label: "Export figure", icon: "export", keys: "Mod+E", disabled: own ? !own.canExport(session) : none, run: () => (session.dialog = "export") },
-    { id: "add-equation", label: "Add an equation", icon: "add", disabled: start || own !== null || session.full, minor: true, run: () => session.openDraft() },
+    { id: "add-equation", label: "Add an equation", icon: "add", disabled: own !== null || session.full, minor: true, run: () => session.openDraft() },
     { id: "delete-equation", label: "Delete the selected equation", disabled: none || !selected, minor: true, run: () => selected && session.remove(selected.id) },
     { id: "copy-latex", label: "Copy the selected equation as LaTeX", icon: "copy", disabled: none || !selected || selected.shape !== null, minor: true, run: () => selected && void session.copyLatex(selected.id) },
-    ...openPictures.filter((p) => p !== picture).map((p, i) => ({ id: `go-to-${p}`, label: pictureNames[p], icon: pictureIcons[p], disabled: start, apart: i === 0, minor: true, run: () => session.goTo(p) })),
+    ...openPictures.filter((p) => p !== picture).map((p, i) => ({ id: `go-to-${p}`, label: pictureNames[p], icon: pictureIcons[p], apart: i === 0, minor: true, run: () => session.goTo(p) })),
     ...(own ? own.commands(session) : session.inSpace ? inSpace(session, none) : inPlane(session, none)),
-    { id: "details", label: "Details", icon: "details", keys: "Mod+I", disabled: start || (own === null && session.subject === null), apart: true, phone: true, checked: session.detailsBeside ? session.detailsInSight : undefined, run: () => session.toggleDetails() },
+    { id: "details", label: "Details", icon: "details", keys: "Mod+I", disabled: own === null && session.subject === null, apart: true, phone: true, checked: session.detailsBeside ? session.detailsInSight : undefined, run: () => session.toggleDetails() },
     { id: "commands", label: "Commands", icon: "search", keys: "Mod+K", apart: true, run: () => (session.dialog = "commands") },
     { id: "settings", label: "Settings", icon: "settings", keys: "Mod+,", run: () => (session.dialog = "settings") },
     { id: "help", label: "Help", icon: "help", keys: "F1", run: () => (session.dialog = "help") },
@@ -92,14 +89,14 @@ export function commands(session: Session): Command[] {
 }
 
 function inPlane(session: Session, none: boolean): Command[] {
-  const { camera, size, start } = session;
+  const { camera, size } = session;
   const zoomBy = (factor: number) => camera && size && session.look(zoom(camera, size, factor), null);
   const target = session.equation(session.tilesTarget);
   const number = target && session.numberOf(target.id);
   return [
     { id: "whole-curve", label: "Whole curve", icon: "fit", keys: "F", disabled: none, apart: true, minor: true, run: () => void session.fit() },
-    { id: "zoom-in", label: "Zoom in", icon: "zoomin", keys: "+", disabled: start, minor: true, run: () => zoomBy(1.5) },
-    { id: "zoom-out", label: "Zoom out", icon: "zoomout", keys: "\u2212", disabled: start, minor: true, run: () => zoomBy(1 / 1.5) },
+    { id: "zoom-in", label: "Zoom in", icon: "zoomin", keys: "+", minor: true, run: () => zoomBy(1.5) },
+    { id: "zoom-out", label: "Zoom out", icon: "zoomout", keys: "\u2212", minor: true, run: () => zoomBy(1 / 1.5) },
     { id: "zoom-rectangle", label: "Zoom to a rectangle", icon: "zoomwindow", keys: "Z", disabled: none, checked: session.tool === "zoom", run: () => session.useTool(session.tool === "zoom" ? "select" : "zoom") },
     { id: "trace", label: "Trace a curve", icon: "trace", keys: "T", disabled: none, checked: session.tool === "trace", run: () => session.useTool(session.tool === "trace" ? "select" : "trace") },
     {
@@ -109,13 +106,13 @@ function inPlane(session: Session, none: boolean): Command[] {
       equation: target && number !== null && session.entries.length > 1 ? { number, colour: target.colour } : null,
       run: () => session.toggleTiles(),
     },
-    { id: "first-view", label: "First view", keys: "0", disabled: start, run: () => session.reset() },
-    { id: "grid", label: "Grid", icon: "graph", keys: "G", disabled: start, checked: session.project.grid, run: () => session.change({ ...session.project, grid: !session.project.grid }) },
+    { id: "first-view", label: "First view", keys: "0", run: () => session.reset() },
+    { id: "grid", label: "Grid", icon: "graph", keys: "G", checked: session.project.grid, run: () => session.change({ ...session.project, grid: !session.project.grid }) },
   ];
 }
 
 function inSpace(session: Session, none: boolean): Command[] {
-  const { start, spaceSize, shapeShown } = session;
+  const { spaceSize, shapeShown } = session;
   const { camera, section, axes } = session.project.space;
   const zoomBy = (factor: number) => spaceSize && session.gaze(closer(camera, spaceSize, factor));
   const use = (tool: "pan" | "zoom") => () => (session.spaceTool = session.spaceTool === tool ? "turn" : tool);
@@ -147,7 +144,7 @@ function inSpace(session: Session, none: boolean): Command[] {
     },
     { id: "play", label: "Play", name: session.playing ? "Pause" : undefined, icon: session.playing ? "pause" : "play", keys: "Space", disabled: !first, minor: true, run: () => (session.playing = !session.playing) },
     { id: "speed", label: "Speed of playing", disabled: !shapeShown, phone: true, apart: true, items: shapeShown ? speeds.map((s) => ({ label: speedText(s), checked: s === session.speed, action: () => (session.speed = s) })) : [], run: () => {} },
-    ...Object.entries(shapeNames).map(([kind, name]) => ({ id: `add-${kind}`, label: `Add a shape: ${name}`, icon: "add" as const, disabled: start || session.full, minor: true, run: () => session.addShape(kind as keyof typeof shapeNames) })),
+    ...Object.entries(shapeNames).map(([kind, name]) => ({ id: `add-${kind}`, label: `Add a shape: ${name}`, icon: "add" as const, disabled: session.full, minor: true, run: () => session.addShape(kind as keyof typeof shapeNames) })),
     { id: "fit-box", label: "Fit the box to the surface", icon: "fit", disabled: none || shapeShown !== null, apart: true, run: () => session.boxOnSurfaces(true) },
     { id: "axes", label: "Axes", icon: "graph", disabled: none || shapeShown !== null, checked: axes !== "none", run: () => session.changeSpace({ axes: axes === "none" ? "box" : "none" }) },
   ];

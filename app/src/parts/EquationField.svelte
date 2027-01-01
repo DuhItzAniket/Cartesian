@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import type { Problem } from "../engine/types.ts";
+  import { hasMath } from "../formula/text.ts";
   import { LONGEST_FORMULA, type Equation } from "../project/project.ts";
   import type { Session } from "../session.svelte.ts";
 
@@ -25,6 +26,10 @@
     }
   });
 
+  /** What Enter puts into the empty line, seen as a formula until something is typed. */
+  const proposal = $derived(equation.text === "" ? session.proposal : null);
+  const tokens = $derived(proposal?.split(" ") ?? []);
+
   /** The text in pieces, with the places of the error. */
   const pieces = $derived.by(() => {
     const { text } = equation;
@@ -47,7 +52,7 @@
   function key(e: KeyboardEvent) {
     if (e.key === "Enter" && !e.isComposing) {
       e.preventDefault();
-      if (equation.text.trim() !== "") session.finish(id);
+      if (equation.text.trim() !== "" || proposal) session.finish(id);
     } else if (e.key === "Escape") {
       e.stopPropagation();
       input.blur();
@@ -64,6 +69,14 @@
       >
     </div>
   {/if}
+  {#if proposal}
+    <span class="hidden-text" id="proposal-{id}">For example {proposal}</span>
+    {#if hasMath()}
+      <span class="proposal" aria-hidden="true"
+        ><math><mrow>{#each tokens as t, i (i)}{#if t === "="}<mo>=</mo>{:else}{#if i > 0 && tokens[i - 1] !== "="}<mspace width="0.17em" />{/if}<mi>{t}</mi>{/if}{/each}</mrow></math></span
+      >
+    {/if}
+  {/if}
   <input
     bind:this={input}
     type="text"
@@ -71,8 +84,8 @@
     maxlength={LONGEST_FORMULA}
     aria-label="Equation {number}"
     aria-invalid={problem !== null && problem.kind !== "empty"}
-    aria-describedby={problem ? `problem-${id}` : undefined}
-    placeholder={session.entries.length > 0 ? undefined : equation.place === "space" ? "z = x y" : "y = sin x"}
+    aria-describedby={problem ? `problem-${id}` : proposal ? `proposal-${id}` : undefined}
+    placeholder={proposal && !hasMath() ? proposal : undefined}
     autocapitalize="off"
     autocomplete="off"
     autocorrect="off"
@@ -92,9 +105,15 @@
 <style>
   .typed {
     position: relative;
-    border: 2px solid var(--ink);
+    padding: 1px;
+    border: 1px solid var(--edge);
     border-radius: var(--r);
     background: var(--paper);
+  }
+  .typed:focus-within,
+  .typed.wrong {
+    padding: 0;
+    border: 2px solid var(--ink);
   }
   .typed.wrong {
     border-color: var(--bad);
@@ -116,6 +135,14 @@
     outline: none;
   }
   input::placeholder {
+    color: var(--ink3);
+  }
+  .proposal {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    padding: 0 11px;
     color: var(--ink3);
   }
   .marks {
