@@ -25,6 +25,7 @@ pub mod reference;
 pub mod run;
 mod sign_test;
 pub mod space;
+pub mod stored_runs;
 pub mod stored_shapes;
 pub mod system;
 

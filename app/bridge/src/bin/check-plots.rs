@@ -1,17 +1,17 @@
-//! Compares the plots and shapes of this platform with the stored sets. It needs no files, so it can be
+//! Compares the plots, shapes and runs of this platform with the stored sets. It needs no files, so it can be
 //! copied to a phone or started in a simulator.
 //!
 //! `check-plots`             compares; exit code 1 if something differs
-//! `check-plots --print`     prints both sets with the values of this platform
+//! `check-plots --print`     prints all sets with the values of this platform
 //! `check-plots --dump DIR`  writes the packed answers to `DIR/0.bin`, `DIR/1.bin`, ...
 //! `check-plots --answer`    answers one packed request from the standard input on the standard output
 //!
-//! Without a word it also runs the engines for simulations and for laws once.
+//! Without a word it also runs the engine for laws once.
 
 use std::io::{Read, Write};
 use std::time::Instant;
 
-use cartesian_bridge::{answer, encode_error, encode_plot, reference, stored_shapes};
+use cartesian_bridge::{answer, encode_error, encode_plot, reference, stored_runs, stored_shapes};
 
 fn main() {
     if std::env::args().nth(1).as_deref() == Some("--answer") {
@@ -29,12 +29,47 @@ fn main() {
 }
 
 fn simulation() -> usize {
-    if std::env::args().nth(1).is_some() {
+    let mode = std::env::args().nth(1);
+    let entries = stored_runs::parse(stored_runs::STORED);
+    if mode.as_deref() == Some("--dump") {
         return 0;
     }
-    let error = cartesian_shapes::simulation::largest_error();
-    println!("simulation: error {error:.1e}, allowed 1e-8");
-    !(error < 1e-8) as usize
+    let mut different = 0;
+    for entry in &entries {
+        let start = Instant::now();
+        let found = entry.compute();
+        let milliseconds = start.elapsed().as_secs_f64() * 1e3;
+        match found {
+            Ok(v) if mode.is_some() => println!("{} | {v}", entry.text),
+            Ok(v) if entry.matches(&v) => {
+                println!("within     {milliseconds:8.2} ms  {}", entry.text)
+            }
+            Ok(v) => {
+                different += 1;
+                let stored = entry.expected.as_ref().map(ToString::to_string);
+                println!(
+                    "DIFFERENT  {}\n  stored   {}\n  computed {v}",
+                    entry.text,
+                    stored.unwrap_or_default()
+                );
+            }
+            Err(e) => {
+                different += 1;
+                println!("FAILED     {}: {}", entry.text, e.message);
+            }
+        }
+    }
+    if mode.is_none() {
+        println!(
+            "{} {}: {} of {} runs within {:e}",
+            std::env::consts::OS,
+            std::env::consts::ARCH,
+            entries.len() - different,
+            entries.len(),
+            stored_runs::TOLERANCE
+        );
+    }
+    different
 }
 
 fn laws() -> usize {

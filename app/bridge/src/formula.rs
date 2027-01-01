@@ -263,7 +263,7 @@ pub(crate) fn uses_library_functions(expr: &Expr) -> bool {
     !found.is_empty()
 }
 
-fn collect(expr: &Expr, found: &mut Vec<&'static str>) {
+pub(crate) fn collect(expr: &Expr, found: &mut Vec<&'static str>) {
     match expr {
         Expr::Num(_) | Expr::Var(_) => {}
         Expr::Unary(op, a) => {
