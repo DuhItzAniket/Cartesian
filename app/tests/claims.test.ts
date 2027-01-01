@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
-  derivativeClaim, lawsClaim, lawSign, planeClaim, restText, runClaim, sectionClaim, shareOf, spaceClaim, spoken, stepsSentence, tileClaim, traceClaim, zoomClaim, type Claim,
+  derivativeClaim, lawsClaim, lawSign, lightClaim, moveClaim, planeClaim, restText, runClaim, sectionClaim, shareOf, spaceClaim, spoken, stepsSentence, tileClaim, traceClaim, zoomClaim, type Claim,
 } from "../src/claims.ts";
 import { polytopeCall, surfaceCall } from "../src/engine/packed-space.ts";
 import type { Box, Derivative, Formula, Law, LawsResult, PlotRequest, PolytopeRequest, RunPart, RunRequest, Simplified, SurfaceResult, System } from "../src/engine/types.ts";
@@ -171,6 +171,12 @@ test("a tile and a traced cell in the line", () => {
 
 /** What `Statement`, `SpaceStatement` and the section in the inspector said, and the words that say it now if they changed. */
 const reworded = new Map([["Every point of its curve in this view lies inside the drawn line.", "Every point of the curve in this view lies inside the line."]]);
+
+test("a coarser picture while it moves is a Preview, and a tool without a button has a way out", () => {
+  assert.deepEqual([lightClaim.sign, lightClaim.word, restText(lightClaim.rest)], ["preview", "Preview", "fewer triangles"]);
+  assert.deepEqual(lightClaim.sentences, ["The picture has fewer triangles while it moves."]);
+  for (const claim of [moveClaim, zoomClaim, traceClaim(one, null)]) assert.deepEqual([claim.sign, claim.action?.kind], [null, "end"]);
+});
 
 test("every limit of the former statements is still there, and none is stronger", () => {
   const poles = plot("y = tan x") as Extract<State, { kind: "enclosed" }>;

@@ -768,6 +768,39 @@ export const spaceSingle = {
     }
   },
 
+  async "space: a coarser picture while it moves on a slow device is named in the line, and nothing else is stated then"() {
+    const t = await open("phone", "light", { scale: 2 });
+    const { page } = t;
+    await example(t, five);
+    await settled(page);
+    await page.evaluate(() => {
+      const canvas = [...document.querySelectorAll("[role=application] canvas")].at(-1);
+      const cells = () => JSON.stringify(JSON.parse(canvas.dataset.seen).solid.map((s) => s.cells));
+      const fine = cells();
+      const seen = (window.seen = { light: 0, wrong: [] });
+      const channel = new MessageChannel();
+      channel.port1.onmessage = () => {
+        if (cells() === fine) return;
+        seen.light++;
+        const words = [document.querySelector("[data-test=line] .claim")?.innerText ?? "", ...[...document.querySelectorAll("[data-test=evidence] [role=img], [data-test=section-evidence] [role=img]")].map((e) => e.ariaLabel)];
+        if (!/Preview\s+fewer triangles/.test(words[0]) || words.some((w) => /Measured|Enclosed/.test(w))) seen.wrong.push(words.join(" | "));
+      };
+      const next = () => (channel.port2.postMessage(0), requestAnimationFrame(next));
+      next();
+    });
+    const devtools = await t.context.newCDPSession(page);
+    await devtools.send("Emulation.setCPUThrottlingRate", { rate: 6 });
+    for (let i = 0; i < 4 && (await page.evaluate(() => window.seen.light)) < 5; i++) await turningTimes(t, 120);
+    await devtools.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+    const { light, wrong } = await page.evaluate(() => window.seen);
+    console.log(`        ${light} pictures with fewer triangles`);
+    assert.ok(light >= 5);
+    assert.deepEqual(wrong, []);
+    await settled(page);
+    await line(page).getByText("Enclosed", { exact: true }).waitFor();
+    await finish(t);
+  },
+
   async "space: turning computes nothing again"() {
     const t = await open("computer");
     const { page } = t;
