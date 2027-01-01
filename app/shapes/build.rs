@@ -83,7 +83,7 @@ fn emscripten(sources: &[PathBuf], include: &[PathBuf]) {
     let folder = env::var_os("EMSCRIPTEN").map(PathBuf::from);
     let tool = |name: &str| {
         let file = if cfg!(windows) {
-            format!("{name}.bat")
+            format!("{name}.exe")
         } else {
             name.to_string()
         };
