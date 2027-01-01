@@ -62,6 +62,8 @@
   }
   .floating {
     position: absolute;
+    /* Over the picture also while that has the focus. */
+    z-index: 2;
     right: 8px;
     top: 8px;
     padding: 0;

@@ -227,7 +227,14 @@ export const formSingle = {
       const { page, press } = t;
       const look = async (where) => {
         assert.deepEqual(await overPicture(page, isPhone(size) ? ".floating" : undefined), [], `${where} at ${size}`);
-        if (isPhone(size)) assert.equal(await page.locator(".floating button").count(), 2);
+        if (!isPhone(size)) return;
+        assert.equal(await page.locator(".floating button").count(), 2);
+        // And the picture does not lie over them, also while it has the focus.
+        const reached = await page.locator(".floating button").evaluateAll((all) => all.map((e) => {
+          const { x, y, width, height } = e.getBoundingClientRect();
+          return e.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+        }));
+        assert.deepEqual(reached, [true, true], `${where} at ${size}`);
       };
       await look("the empty instrument");
       await open2(t, /Two curves/);

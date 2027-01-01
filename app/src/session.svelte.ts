@@ -786,7 +786,8 @@ export class Session {
       const result = this.#answers.get(e.id)?.result;
       const typed = this.typing === e.id;
       if (!result || !state || !e.shown || (state.kind === "empty" && !typed)) return [];
-      const old = !typed && (state.kind === "problem" || state.kind === "refused" || state.kind === "stopped" || (state.kind === "plotting" && this.#outdated.has(e.id)));
+      // A plot of a new text gets a moment of its own, however long the text could not be read before.
+      const old = (state.kind === "problem" && !typed) || state.kind === "refused" || state.kind === "stopped" || (state.kind === "plotting" && (typed ? this.#late : this.#outdated).has(e.id));
       return [{ number: i + 1, colour: e.colour, width: this.widthOf(e), result, stale: old }];
     }),
   );

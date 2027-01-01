@@ -99,25 +99,28 @@ const pixelTests = () => {
     },
     /** Compares the drawn pixels with triangles that the test projected. Edges may differ by about a pixel. */
     mesh({ colours, width, height }, { triangles, ratio, skip }) {
-      const canvas = new OffscreenCanvas(width, height);
-      const context = canvas.getContext("2d", { willReadFrequently: true });
-      context.scale(ratio, ratio);
+      // With thin lines along the triangles, which close the seams between them, and without. The lines also fill the
+      // narrow end of a gap between two edges; only what is covered without them as well must be drawn.
+      const [context, plain] = [1, 2].map(() => new OffscreenCanvas(width, height).getContext("2d", { willReadFrequently: true }));
+      for (const c of [context, plain]) c.scale(ratio, ratio);
       context.lineWidth = 0.35 / ratio;
-      context.beginPath();
+      let path = new Path2D();
+      const put = () => {
+        context.fill(path);
+        context.stroke(path);
+        plain.fill(path);
+        path = new Path2D();
+      };
       for (let i = 0; i < triangles.length; i += 6) {
-        context.moveTo(triangles[i], triangles[i + 1]);
-        context.lineTo(triangles[i + 2], triangles[i + 3]);
-        context.lineTo(triangles[i + 4], triangles[i + 5]);
-        context.closePath();
-        if (i % 6000 === 0) {
-          context.fill();
-          context.stroke();
-          context.beginPath();
-        }
+        path.moveTo(triangles[i], triangles[i + 1]);
+        path.lineTo(triangles[i + 2], triangles[i + 3]);
+        path.lineTo(triangles[i + 4], triangles[i + 5]);
+        path.closePath();
+        if (i % 6000 === 0) put();
       }
-      context.fill();
-      context.stroke();
+      put();
       const { data } = context.getImageData(0, 0, width, height);
+      const sure = plain.getImageData(0, 0, width, height).data.filter((_, i) => i % 4 === 3).map((v) => Number(v > 127));
       const paper = hex("paper");
       const wanted = new Uint8Array(width * height);
       const drawn = new Uint8Array(width * height);
@@ -130,18 +133,19 @@ const pixelTests = () => {
         for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) if (list[i + dy * width + dx] === value) return true;
         return false;
       };
-      let [missing, extra, size] = [0, 0, 0];
+      let [missing, extra, size, open] = [0, 0, 0, 0];
       for (let y = 8; y < height - 8; y++) {
         for (let x = 8; x < width - 8; x++) {
           // The cross of the axes lies over the picture in the corner.
           if (x > width - skip * ratio && y < skip * ratio) continue;
           const i = y * width + x;
           size += wanted[i];
-          if (wanted[i] && !drawn[i] && !around(wanted, i, 0)) missing++;
+          if (wanted[i] && !drawn[i] && !around(wanted, i, 0) && !around(sure, i, 0)) missing++;
           if (!wanted[i] && drawn[i] && !around(wanted, i, 1)) extra++;
+          if (wanted[i] && !sure[i] && !around(wanted, i, 0)) open++;
         }
       }
-      return { missing, extra, size };
+      return { missing, extra, size, open };
     },
     /** How many places have a pixel of this colour within a distance. */
     places({ colours, width, height }, { points, name, ratio, reach }) {
@@ -706,9 +710,10 @@ export const spaceSingle = {
         const flat = corners.map(project);
         const triangles = faces.flatMap((f) => f.flatMap((v) => flat[v].map((c) => Math.round(c * 100) / 100)));
         await page.evaluate(() => document.querySelectorAll(".floating").forEach((e) => (e.style.visibility = "hidden")));
-        const { missing, extra, size: area } = await pixels(page, "mesh", { triangles, ratio: scale, skip: isPhone(size) ? 0 : 112 });
+        const { missing, extra, size: area, open: gaps } = await pixels(page, "mesh", { triangles, ratio: scale, skip: isPhone(size) ? 0 : 112 });
         await page.evaluate(() => document.querySelectorAll(".floating").forEach((e) => (e.style.visibility = "")));
         assert.ok(area > 10_000);
+        assert.ok(gaps < area / 1000, `${gaps} of ${area} pixels are covered by the lines of the test only`);
         // Nothing is missing. At a grazing edge the card may touch a pixel more than the canvas of the test.
         assert.ok(missing === 0 && extra <= 10, `${missing} missing and ${extra} too many at ${size}, direction ${direction}, elevation ${elevation}: of ${area} pixels`);
       }
@@ -859,7 +864,7 @@ export const spaceSingle = {
     // A letter looks along its axis, and a second time from behind.
     for (const [axis, first, second] of [["z", [0, 90], [0, -90]], ["x", [90, 0], [-90, 0]], ["y", [180, 0], [0, 0]]]) {
       for (const view of [first, second]) {
-        await page.getByTestId("gizmo").getByText(axis, { exact: true }).click();
+        await page.getByTestId("gizmo").getByText({ x: "\u{1d465}", y: "\u{1d466}", z: "\u{1d467}" }[axis], { exact: true }).click();
         await settled(page);
         const { direction, elevation } = (await seen(page)).camera;
         assert.deepEqual([direction, elevation], view, axis);

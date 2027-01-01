@@ -131,7 +131,8 @@ input::-moz-range-thumb { width: 0.875rem; height: 0.875rem; border: 0; backgrou
 .wrong > svg, .wrong b { color: var(--bad); }
 
 .goes-on { mask-image: linear-gradient(to left, transparent, currentColor 2rem); }
-.more-below { mask-image: linear-gradient(to top, transparent, currentColor 16px); }
+/* No mask, which would cut off a menu that is opened in it. */
+.more-below::after { content: ""; position: sticky; bottom: 0; display: block; grid-column: 1 / -1; height: 16px; margin-top: -16px; background: linear-gradient(to top, var(--panel), transparent); pointer-events: none; }
 
 /* Panels */
 .side { background: var(--panel); min-height: 0; min-width: 0; display: flex; flex-direction: column; }
