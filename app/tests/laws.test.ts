@@ -10,13 +10,16 @@ import { PlotError, type Engine, type Law, type LawsResult } from "../src/engine
 import { addEquation, changeParameter, newProject, parameterOf, type Project } from "../src/project/project.ts";
 import { FakeWorker, fakeInvoke, settled, square, wasmEngine } from "./helpers.ts";
 
-/** x, y and perhaps uncertainties of every case of testdata/laws.txt. The bridge compares the results with the reference. */
+/** x, y and perhaps uncertainties of every case of testdata/laws.txt, and the first law of the reference in Python. */
+const references = new Map<string, { structure: string; constants: number[] }>();
 const cases = new Map(
   readFileSync(new URL("../testdata/laws.txt", import.meta.url), "utf8")
     .split(/^case /m)
     .slice(1)
     .map((text) => {
       const [name, ...lines] = text.trim().split("\n");
+      const law = / structure=(\S+) .* constants=(\S+)/.exec(lines.at(-1)!);
+      if (law) references.set(name, { structure: law[1], constants: law[2].split(",").map(Number) });
       return [name, lines.slice(0, -1).map((l) => l.split(" ").map(Number))] as const;
     }),
 );
@@ -46,10 +49,13 @@ for (const [name, create] of [["WebAssembly", () => wasmEngine()], ["native", ()
   });
 }
 
-test("what the signs of every case are", async () => {
+test("WebAssembly: signs and first laws are those of the reference", async () => {
   const engine = wasmEngine();
   const expected: Record<string, [LawsResult["outcome"], ...string[]]> = {
+    boyle: ["law", "no-uncertainty"],
     "line-sigma": ["law"],
+    line: ["law", "no-uncertainty"],
+    years: ["law", "no-uncertainty"],
     "one-wrong-point": ["law", "little-explained", "suspect-point", "no-uncertainty"],
     "sigma-too-small": ["undescribed", "beyond-uncertainty"],
     "not-in-list-sigma": ["undescribed", "beyond-uncertainty"],
@@ -58,6 +64,7 @@ test("what the signs of every case are", async () => {
     few: ["law", "few-points", "no-uncertainty"],
     vague: ["constant", "not-separated", "no-uncertainty"],
   };
+  assert.deepEqual(Object.keys(expected).sort(), [...cases.keys()].sort());
   for (const [name, [outcome, ...signs]] of Object.entries(expected)) {
     const result = await search(engine, name, 3);
     assert.deepEqual([result.outcome, result.signs], [outcome, signs], name);
@@ -65,6 +72,12 @@ test("what the signs of every case are", async () => {
     assert.equal("laws" in result, outcome !== "undescribed", name);
     assert.equal("closest" in result, outcome === "undescribed", name);
     assert.equal(result.evidence, outcome === "undescribed" ? "Preview" : "Measured", name);
+    const reference = references.get(name);
+    if (reference) {
+      const [first] = result.outcome === "undescribed" ? result.closest : result.outcome === "none" ? [] : result.laws;
+      assert.equal(first.structure, reference.structure, name);
+      reference.constants.forEach((c, i) => assert.ok(Math.abs(first.constants[i] - c) <= 1e-3 * Math.abs(c), `${name}: ${first.constants[i]}`));
+    }
     if (name === "vague") assert.deepEqual(result.close, { count: 3, atLeast: false });
     if (name === "line-sigma") assert.ok(result.outcome === "law" && Math.abs(result.laws[0].chiSquared! - 0.85984) < 1e-4);
     if (name === "one-wrong-point") {
