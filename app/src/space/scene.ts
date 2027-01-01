@@ -2,7 +2,7 @@
 import { curveNames, depthColour, mapColour } from "../appearance/palettes.ts";
 import type { PlotResult, PolytopeResult, SectionPlane, SurfaceResult, Triple } from "../engine/types.ts";
 import { label, type Size } from "../plot/view.ts";
-import { entriesOf, type Equation, type Project } from "../project/project.ts";
+import { decimalsOf, entriesOf, stepOf, type Equation, type Project } from "../project/project.ts";
 import type { Section } from "../project/space.ts";
 import { boxMarks, crossLines, crossMarks, ticksOf, type AxisStyle } from "./axes.ts";
 import { cornersOf, dot, Lens, roundBelow, stepFor, type Fit, type Room } from "./camera.ts";
@@ -169,10 +169,18 @@ function handleMarks(section: Section, { at: [x, y], way }: { at: Point; way: Po
   }
   const r = 6.5;
   marks.push({ kind: "path", lines: [[x - r, y - r, x + r, y - r, x + r, y + r, x - r, y + r]], closed: true, fill: colours.ink, stroke: colours.paper, width: 2 });
-  const text = sectionName(section);
+  // Letters as in formulas, and the digits of the field in the list.
+  const decimals = decimalsOf(stepOf({ name: "", value: 0, min: low, max: high }));
+  const pieces = sectionName(section, decimals).split(/([xyz])/).filter((t) => t !== "");
+  const isName = (t: string) => /^[xyz]$/.test(t);
+  const widths = pieces.map((t) => (isName(t) ? 1.2 * measure(t, "name") + 0.1 * fontSize : measure(t)));
+  const whole = widths.reduce((a, b) => a + b, 0);
   // On the other side where buttons or the edge of the window would cover it.
-  const turned = x + 16 + measure(text) > size.width - right;
-  marks.push({ kind: "text", at: [turned ? x - 16 : x + 16, y + 1.6 * fontSize], text, size: fontSize, fill: colours.ink, anchor: turned ? "end" : "start", halo: colours.paper });
+  let at = x + 16 + whole > size.width - right ? x - 16 - whole : x + 16;
+  pieces.forEach((text, i) => {
+    marks.push({ kind: "text", at: [at, y + 1.6 * fontSize], text, size: isName(text) ? 1.2 * fontSize : fontSize, fill: colours.ink, halo: colours.paper, ...(isName(text) && { font: "name" as const }) });
+    at += widths[i];
+  });
   return marks;
 }
 
@@ -197,18 +205,19 @@ function lengthMarks(lens: Lens, { size, colours, fontSize, line = 1 }: PictureS
   return groups.reverse().flatMap(({ names, stretch: s }, i): Mark[] => {
     const [unit, y] = [roundBelow(Math.min(12 * fontSize, 0.4 * size.width) / (pixels * s)), bottom - 1.9 * i * fontSize];
     const wide = unit * pixels * s;
-    const which = groups.length === 1 ? "length" : `along ${names.join(" and ")}:`;
+    const which = groups.length === 1 ? "" : `along ${names.join(" and ")}: `;
     return [
       { kind: "path", lines: [[left, y - 6, left, y, left + wide, y, left + wide, y - 6]], stroke: colours.ink, width: 1.5 * line },
-      { kind: "text", at: [left, y - 0.6 * fontSize], text: `${which} ${number(unit)}`, size: fontSize, fill: colours.ink, halo: colours.paper },
+      { kind: "text", at: [left, y - 0.6 * fontSize], text: `${which}${number(unit)}`, size: fontSize, fill: colours.ink, halo: colours.paper },
     ];
   });
 }
 
-/** "z = 1.5", or "x + 2y = 1" for a slanted plane. */
-export function sectionName(section: Pick<Section, "normal" | "offset">): string {
+/** "z = 1.5", or "x + 2y = 1" for a slanted plane. With `decimals`, so many digits as long as they give the exact value. */
+export function sectionName(section: Pick<Section, "normal" | "offset">, decimals?: number): string {
   const axis = axisOf(section);
-  const offset = number(section.offset, 5);
+  const fixed = decimals === undefined ? "" : section.offset.toFixed(decimals);
+  const offset = fixed !== "" && Number(fixed) === section.offset ? fixed.replace("-", "\u2212") : number(section.offset, 5);
   if (axis !== null) return `${"xyz"[axis]} = ${offset}`;
   const terms = section.normal.flatMap((n, d) => (n === 0 ? [] : [[n, "xyz"[d]] as const]));
   const text = terms.map(([n, letter], i) => {
@@ -326,7 +335,7 @@ export function shapePicture(which: "projection" | "slice", project: Project, co
   const [right, bottom] = [size.width - 1.4 * fontSize - margin[1], size.height - 1.2 * fontSize - margin[2]];
   if (pixels > 8 && pixels < size.width) {
     marks.push({ kind: "path", lines: [[right - pixels, bottom - 6, right - pixels, bottom, right, bottom, right, bottom - 6]], stroke: colours.ink, width: 1.5 * line });
-    marks.push({ kind: "text", at: [right - pixels / 2, bottom - 0.6 * fontSize], text: `length ${number(unit)}`, size: fontSize, fill: colours.ink, anchor: "middle", halo: colours.paper });
+    marks.push({ kind: "text", at: [right - pixels / 2, bottom - 0.6 * fontSize], text: number(unit), size: fontSize, fill: colours.ink, anchor: "middle", halo: colours.paper });
   }
   if (which === "projection") {
     const name = result.settings.dimension === 4 ? "s" : `x${result.settings.dimension}`;

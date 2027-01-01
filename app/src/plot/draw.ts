@@ -34,6 +34,8 @@ export interface Scene {
   readonly fontSize: number;
   /** A result is on its way and none is there yet. */
   readonly waiting?: boolean;
+  /** Nothing at all has a result, and only for a moment: the ground stays plain, so that the squares do not flash. */
+  readonly brief?: boolean;
   /** A tile or cell with a frame. */
   readonly frame?: View | null;
   /** Line from the frame to the box with its bounds, in units of the page. */
@@ -49,6 +51,11 @@ export const PLOT_FONT = '"Source Sans 3", sans-serif';
 const STALE = 128;
 /** Tiles smaller than this get no border, else the borders would hide the tints. */
 const LEAST_BORDER = 6;
+
+/** Strength of these borders. The tint is the statement; the border only shows how it was found. */
+export const TILE_BORDER = 0.4;
+/** Side of the squares where there is no result yet, in units of the page. */
+const PENDING = 12;
 
 /** Distance of the lines on tiles without a value, in units of the page. */
 export const HATCH = 9;
@@ -139,7 +146,8 @@ export class Painter {
     // Whatever has no result, be it a part or all of the view, looks different from a view without a curve.
     const current = curves.filter((c) => !c.stale).map((c) => c.result);
     const paper = packColour(colours.paper);
-    pixels.fill(curves.length > 0 || scene.waiting ? packColour(colours.sunk) : paper);
+    if ((curves.length > 0 || scene.waiting) && !scene.brief) fillPending(pixels, width, ratio, colours);
+    else pixels.fill(paper);
     for (const { settings } of current) {
       const { xMin, xMax, yMin, yMax } = settings.view;
       const [left, right] = [to.x(xMin), to.x(xMax)].map((v) => Math.min(width, Math.max(0, Math.round(v))));
@@ -245,7 +253,7 @@ export class Painter {
     };
     const view = viewOf(camera, size);
     if (left !== 0 || top !== 0 || !still) {
-      g.fillStyle = colours.sunk;
+      g.fillStyle = this.#squares(g, ratio, colours);
       g.fillRect(0, 0, whole.width, whole.height);
     }
     put(this.#ground);
@@ -259,6 +267,22 @@ export class Painter {
     canvas.dataset.solid = made.solid;
     return free;
   }
+
+  /** The squares of `fillPending` as a pattern, because this is drawn with every picture while the view moves. */
+  #squares(g: CanvasRenderingContext2D, ratio: number, colours: Colours): CanvasPattern {
+    const key = `${ratio} ${colours.paper} ${colours.mark}`;
+    if (this.#pattern?.key !== key) {
+      const side = 2 * sideOf(ratio);
+      const tile = new ImageData(side, side);
+      fillPending(new Uint32Array(tile.data.buffer), side, ratio, colours);
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = side;
+      context(canvas).putImageData(tile, 0, 0);
+      this.#pattern = { key, pattern: g.createPattern(canvas, "repeat")! };
+    }
+    return this.#pattern.pattern;
+  }
+  #pattern: { key: string; pattern: CanvasPattern } | null = null;
 
   #resize({ width, height }: Size): Uint32Array {
     for (const canvas of [this.#ground, this.#notes, this.#curves]) {
@@ -278,7 +302,9 @@ export class Painter {
     for (const [x, y, w, h, sign] of largeTiles(result, view, size, LEAST_BORDER * ratio)) if (sign !== 0) g.rect(x, y, w, h);
     g.strokeStyle = colours.tile;
     g.lineWidth = Math.max(0.6 * ratio, 0.6);
+    g.globalAlpha = TILE_BORDER;
     g.stroke();
+    g.globalAlpha = 1;
   }
 
   #lines(g: CanvasRenderingContext2D, scene: Scene, view: View, size: Size, free: Free): void {
@@ -347,6 +373,18 @@ export class Painter {
       g.arc(x, y, 9 * ratio, 0, 2 * Math.PI);
       g.stroke();
     }
+  }
+}
+
+const sideOf = (ratio: number) => Math.max(1, Math.round(PENDING * ratio));
+
+/** Squares where there is no result yet. A flat colour would look like the tint of a tile, which states something. */
+export function fillPending(pixels: Uint32Array, width: number, ratio: number, colours: Pick<Colours, "paper" | "mark">): void {
+  const both = [packColour(colours.paper), packColour(colours.mark)];
+  const side = sideOf(ratio);
+  for (let y = 0; y * width < pixels.length; y++) {
+    const row = Math.floor(y / side);
+    for (let x = 0; x < width; x += side) pixels.fill(both[(x / side + row) % 2], y * width + x, y * width + Math.min(width, x + side));
   }
 }
 

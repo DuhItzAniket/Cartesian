@@ -112,12 +112,12 @@ export const palettes: Readonly<Record<PaletteKey, Palette>> = {
 /** What must be readable on what: name, grounds, and the least contrast after WCAG 2.2 AA. */
 const demands: readonly (readonly [ColourName, readonly ColourName[], number])[] = [
   ["ink", ["paper", "panel", "raised", "sunk", "mark", "pos", "badGround"], 4.5],
-  ["ink2", ["paper", "panel", "raised", "sunk", "pos"], 4.5],
+  ["ink2", ["paper", "panel", "raised", "sunk", "mark", "pos"], 4.5],
   ["ink3", ["paper", "panel", "raised", "sunk"], 4.5],
   ["enclosed", ["paper", "panel", "raised", "pos", "neg"], 4.5],
   ["bad", ["panel", "raised", "badGround"], 4.5],
   ["edge", ["paper", "panel", "raised"], 3],
-  ["axis", ["paper", "pos", "neg"], 3],
+  ["axis", ["paper", "mark", "pos", "neg"], 3],
   ...curveNames.map((name) => [name, ["paper", "pos", "neg", "raised"], 3] as const),
 ];
 

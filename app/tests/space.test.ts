@@ -567,7 +567,17 @@ test("the section has a colour that no surface has, and a figure is as high as i
   assert.ok(Math.min(...ys) > 5 && Math.min(...ys) < 20 && Math.max(...ys) > height - 45 && Math.max(...ys) < height - 5, `${ys} of ${height}`);
   // Enlarged, no number is left, and a bar gives a length instead.
   const words = (zoom: number) => surfacePicture({ ...p, space: { ...p.space, camera: { ...firstSpaceCamera, zoom } } }, [], [], style).front.flatMap((m) => (m.kind === "text" ? [m.text] : []));
-  assert.ok(!words(1).some((t) => t.startsWith("length")) && words(40).some((t) => /^length 0\.\d+$/.test(t)), words(40).join());
+  const bar = (zoom: number) => {
+    const { front } = surfacePicture({ ...p, space: { ...p.space, camera: { ...firstSpaceCamera, zoom } } }, [], [], style);
+    const at = front.findIndex((m) => m.kind === "path" && m.lines.length === 1 && m.lines[0].length === 8 && m.lines[0][1] === m.lines[0][7] && m.lines[0][1] === m.lines[0][3] - 6);
+    const text = front[at + 1];
+    return at < 0 || text?.kind !== "text" ? null : text.text;
+  };
+  assert.equal(bar(1), null);
+  assert.match(bar(40) ?? "", /^0\.\d+$/);
+  // Beside the handle stand the letters of a formula and the digits of the field in the list.
+  const handle = words(1).slice(-2).join("");
+  assert.equal(handle, "z = 0.00");
 });
 
 test("the picture of a projection is large enough in every number of dimensions", () => {

@@ -11,7 +11,7 @@
   import { shapeTitle } from "../project/space.ts";
   import { messageOf, type Session } from "../session.svelte.ts";
   import { surfacesOf } from "../space/from-session.ts";
-  import { paint, toSvg, type Mark } from "../space/marks.ts";
+  import { NAME_FONT, paint, toSvg, type Mark } from "../space/marks.ts";
   import { meshOf, meshOfSolid, middleOf, moved, obj, stl, tooFarForStl } from "../space/mesh.ts";
   import { scaleNote } from "../space/heights.ts";
   import { heightFor, sectionName, shapePicture, surfacePicture, type PictureStyle } from "../space/scene.ts";
@@ -84,8 +84,8 @@
   const fontSize = $derived(points * POINT);
 
   const measurer = document.createElement("canvas").getContext("2d")!;
-  const measure = (text: string) => {
-    measurer.font = `${fontSize}px ${PLOT_FONT}`;
+  const measure = (text: string, font?: "name") => {
+    measurer.font = font ? `italic ${fontSize}px ${NAME_FONT}` : `${fontSize}px ${PLOT_FONT}`;
     return measurer.measureText(text).width;
   };
   const look = $derived<Omit<PictureStyle, "size">>({

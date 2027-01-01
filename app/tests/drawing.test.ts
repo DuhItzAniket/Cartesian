@@ -6,7 +6,7 @@ import type { PlotRequest, PlotResult, View } from "../src/engine/types.ts";
 import { WasmModule } from "../src/engine/wasm-module.ts";
 import { axes, cornerFor, hasScale, placeNear, placesOf, signs, tags, transform, without } from "../src/plot/annotations.ts";
 import { boundsOf, nearestCell, nextCell, tileAt } from "../src/plot/cells.ts";
-import { packColour, type Curve } from "../src/plot/draw.ts";
+import { fillPending, packColour, type Curve } from "../src/plot/draw.ts";
 import { cellsCsv, figureSvg, halvings, shared, withResolution } from "../src/plot/figure.ts";
 import { cameraOnAll, extent } from "../src/plot/fit.ts";
 import { dots, fillTiles, mark, Occupancy, paintCurves } from "../src/plot/raster.ts";
@@ -246,6 +246,17 @@ test("no number of an axis lies under a curve, and each axis keeps a scale", () 
       }
     }
   }
+});
+
+test("the ground without a result has both colours in squares, and none of them is the tint of a tile", () => {
+  const [width, height] = [50, 40];
+  const pixels = new Uint32Array(width * height);
+  fillPending(pixels, width, 1, colours);
+  const [paper, other] = [packColour(colours.paper), packColour(colours.mark)];
+  const at = (x: number, y: number) => pixels[y * width + x];
+  assert.deepEqual([at(0, 0), at(11, 11), at(12, 0), at(0, 12), at(12, 12), at(49, 0)], [paper, paper, other, other, paper, paper]);
+  assert.deepEqual([...new Set(pixels)].sort(), [paper, other].sort());
+  for (const { light, dark } of Object.values(palettes)) for (const c of [light, dark]) assert.ok(new Set([c.paper, c.mark, c.pos, c.neg]).size === 4);
 });
 
 test("the figure in SVG contains every marked cell and is well formed", () => {

@@ -2,7 +2,7 @@
 import { curveNames, textOn, type Colours } from "../appearance/palettes.ts";
 import type { PlotResult, View } from "../engine/types.ts";
 import { axes, placesOf, signs, tags, transform, without } from "./annotations.ts";
-import { HATCH, largeTiles, PLOT_FONT, type Curve } from "./draw.ts";
+import { HATCH, largeTiles, PLOT_FONT, TILE_BORDER, type Curve } from "./draw.ts";
 import { mark, Occupancy } from "./raster.ts";
 import type { Size } from "./view.ts";
 
@@ -67,7 +67,7 @@ export function figureSvg(figure: Figure, measure: (text: string) => number): st
       path(signed[sign].join(""), `fill="${colours[sign]}" shape-rendering="crispEdges"`);
     }
     const large = [...largeTiles(tiles, view, size, 4)].filter((t) => t[4] !== 0).map(([x, y, w, h]) => `M${f(x)} ${f(y)}h${f(w)}v${f(h)}h${f(-w)}z`);
-    path(large.join(""), `fill="none" stroke="${colours.tile}" stroke-width="0.4"`);
+    path(large.join(""), `fill="none" stroke="${colours.tile}" stroke-opacity="${TILE_BORDER}" stroke-width="0.4"`);
   }
   const plus = tiles ? signs(tiles, view, size, free, figure.numbers) : [];
   const places = figure.tagged ? tags(curves.filter((c) => c.result.markedCells > 0), view, size, free, fontSize / 13) : [];

@@ -10,7 +10,7 @@
   import { formerSurfaces, surfacesOf } from "../space/from-session.ts";
   import { scaleNote } from "../space/heights.ts";
   import { coarser } from "../space/latest.ts";
-  import { paint, type Mark } from "../space/marks.ts";
+  import { NAME_FONT, paint, type Mark } from "../space/marks.ts";
   import { Pace } from "../space/pace.ts";
   import { pointAt } from "../space/pick.ts";
   import { sectionName, shapePicture, simplePicture, surfacePicture, type SurfacePicture } from "../space/scene.ts";
@@ -129,9 +129,9 @@
   // Drawing ------------------------------------------------------------------------------------------
 
   let measurer: CanvasRenderingContext2D | null = null;
-  function measure(text: string): number {
+  function measure(text: string, font?: "name"): number {
     measurer ??= document.createElement("canvas").getContext("2d")!;
-    measurer.font = `${fontSize}px ${PLOT_FONT}`;
+    measurer.font = font ? `italic ${fontSize}px ${NAME_FONT}` : `${fontSize}px ${PLOT_FONT}`;
     return measurer.measureText(text).width;
   }
 

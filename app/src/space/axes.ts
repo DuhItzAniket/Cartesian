@@ -10,7 +10,8 @@ const names = ["x", "y", "z"] as const;
 export interface AxisStyle {
   readonly colours: Colours;
   readonly fontSize: number;
-  readonly measure: (text: string) => number;
+  /** Width of a text at `fontSize`, in the font of the page or of the names in formulas. */
+  readonly measure: (text: string, font?: "name") => number;
   /** Width of thin lines; figures are smaller than the screen. */
   readonly line?: number;
 }

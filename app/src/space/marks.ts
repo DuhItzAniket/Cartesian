@@ -33,7 +33,7 @@ export type Mark =
       readonly halo?: string;
     };
 
-const NAME_FONT = '"STIX Two Math", serif';
+export const NAME_FONT = '"STIX Two Math", serif';
 const dots = (width: number) => [width, 2 * width];
 
 export function paint(g: CanvasRenderingContext2D, marks: readonly Mark[]): void {

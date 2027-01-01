@@ -42,7 +42,7 @@
           <dt>Dotted line</dt><dd>A former curve. Nothing is stated about it.</dd>
           <dt>Stripes in two colours</dt><dd>Cells that belong to both curves.</dd>
           <dt>Filled areas</dt><dd>Cells that could not be decided. A larger depth, the affine method or a smaller view can decide more of them.</dd>
-          <dt>Grey areas</dt><dd>No result yet.</dd>
+          <dt>Squares</dt><dd>No result yet.</dd>
         </dl>
       </section>
       <section class="sec">
