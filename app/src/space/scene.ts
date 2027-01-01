@@ -153,6 +153,9 @@ function handleOf(section: Section, outline: readonly Triple[], lens: Lens): { a
   return { at: [from[0], from[1]], way: [(to[0] - from[0]) * unit, (to[1] - from[1]) * unit] };
 }
 
+/** Least distance of a text from the border of the picture. */
+const EDGE = 6;
+
 function handleMarks(section: Section, { at: [x, y], way }: { at: Point; way: Point }, lens: Lens, { size, colours, fontSize, measure, line = 1 }: PictureStyle, right: number): Mark[] {
   const [low, high] = offsets(section.normal, lens.box);
   const length = Math.hypot(...way) * (high - low);
@@ -176,9 +179,17 @@ function handleMarks(section: Section, { at: [x, y], way }: { at: Point; way: Po
   const widths = pieces.map((t) => (isName(t) ? 1.2 * measure(t, "name") + 0.1 * fontSize : measure(t)));
   const whole = widths.reduce((a, b) => a + b, 0);
   // On the other side where buttons or the edge of the window would cover it.
-  let at = x + 16 + whole > size.width - right ? x - 16 - whole : x + 16;
+  const sides = [x + 16, x - 16 - whole].filter((left) => left >= EDGE && left + whole <= size.width - right);
+  // With room at neither side it stands below the arrows or above them. One that is wider than the window would lose its end
+  // or its sign and say something else; the list has it as a whole.
+  const inside = x >= 0 && x <= size.width && y >= 0 && y <= size.height;
+  if (!inside || (sides.length === 0 && whole > size.width - 2 * EDGE)) return marks;
+  const beside = sides.length > 0;
+  const under = y + 34 + 1.6 * fontSize;
+  const level = beside ? y + 1.6 * fontSize : under < size.height - EDGE ? under : y - 34 - 0.8 * fontSize;
+  let at = beside ? sides[0] : Math.min(Math.max(EDGE, x - whole / 2), size.width - EDGE - whole);
   pieces.forEach((text, i) => {
-    marks.push({ kind: "text", at: [at, y + 1.6 * fontSize], text, size: isName(text) ? 1.2 * fontSize : fontSize, fill: colours.ink, halo: colours.paper, ...(isName(text) && { font: "name" as const }) });
+    marks.push({ kind: "text", at: [at, level], text, size: isName(text) ? 1.2 * fontSize : fontSize, fill: colours.ink, halo: colours.paper, ...(isName(text) && { font: "name" as const }) });
     at += widths[i];
   });
   return marks;

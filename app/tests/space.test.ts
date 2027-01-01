@@ -707,6 +707,32 @@ test("both pictures have lists of their own, and an equation can go to the other
   assert.deepEqual(entriesOf(back, "plane").map((e) => e.id), [line, plane]);
 });
 
+test("the text at the handle of a section is inside the picture as a whole, or not there", () => {
+  const measure = (text: string) => 6.5 * text.length;
+  let [there, left] = [0, 0];
+  for (const width of [390, 360, 250, 120]) {
+    for (let direction = -180; direction < 180; direction += 15) {
+      for (const offset of [0, 1.25, -2]) {
+        const project = changeSpace({ ...newProject([]), picture: "space" }, { section: { normal: [-0.125, 0.333, -1.5], offset, hide: "above", hatch: true, colour: 2 }, camera: { ...firstSpaceCamera, direction } });
+        const style = { size: { width, height: 300 }, colours: palettes.standard.light, fontSize: 13, measure };
+        const { front } = surfacePicture(project, [], [], { ...style, margin: [0, 56, 0, 0] });
+        const pieces = front.flatMap((m) => (m.kind === "text" ? [m] : []));
+        const from = pieces.findIndex((m) => /\u22120\.125/.test(m.text));
+        if (from < 0) {
+          left++;
+          continue;
+        }
+        there++;
+        const own = pieces.slice(from, from + 7);
+        assert.equal(own.map((m) => m.text).join("").split(" = ")[0], "\u22120.125x + 0.333y \u2212 1.5z");
+        const last = own.at(-1)!;
+        assert.ok(own[0].at[0] >= 0 && last.at[0] + measure(last.text) <= width && own.every((m) => m.at[1] > 8 && m.at[1] < 300), `${width}, ${direction}, ${offset}: ${own[0].at} to ${last.at}`);
+      }
+    }
+  }
+  assert.ok(there > 150 && left > 50, `${there} and ${left}`);
+});
+
 test("names of axes are the mathematical letters on a canvas, and plain letters in a file", () => {
   assert.equal(italics("z = 1.50, h, A"), "\u{1d467} = 1.50, \u210e, \u{1d434}");
   const written = toSvg([{ kind: "text", at: [1, 2], text: "x", size: 14, fill: "#000000", font: "name" }])[0];

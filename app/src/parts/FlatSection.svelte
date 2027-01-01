@@ -114,6 +114,10 @@
   figure {
     position: relative;
   }
+  /* The name of the upright coordinate stands a little above the picture. */
+  .numbers {
+    overflow: visible;
+  }
   .inside {
     position: absolute;
     top: 0;
