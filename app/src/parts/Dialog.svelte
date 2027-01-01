@@ -17,8 +17,13 @@
   closedByBack(() => true, () => onclose());
 
   $effect(() => {
+    const before = document.activeElement as HTMLElement | null;
     dialog.showModal();
-    return () => dialog.close();
+    return () => {
+      dialog.close();
+      // The browser gives the focus back only while the dialog is a part of the page. What was opened after it keeps it.
+      if (document.activeElement === document.body && before?.isConnected) before.focus();
+    };
   });
 </script>
 
