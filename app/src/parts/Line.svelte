@@ -292,6 +292,11 @@
     .early {
       display: none;
     }
+    /* Three rows, as for the bounds of a tile, keep clear of both borders. */
+    .rest {
+      font-size: 0.8125rem;
+      line-height: 1.15;
+    }
   }
   .box {
     position: absolute;

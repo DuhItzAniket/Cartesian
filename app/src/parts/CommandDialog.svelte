@@ -5,6 +5,8 @@
   import Icon from "./Icon.svelte";
 
   let { session }: { session: Session } = $props();
+  /** Keys are named where there is a keyboard, as in the help. */
+  const keyboard = $derived(session.keyboard || matchMedia("(pointer: fine)").matches);
   let wanted = $state("");
   let at = $state(0);
   let list: HTMLUListElement;
@@ -54,7 +56,7 @@
       <li id="command-{i}" role="option" aria-selected={i === chosen} onclick={() => run(command)}>
         <span class="sign">{#if command.checked}<Icon name="check" />{:else if command.icon}<Icon name={command.icon} />{/if}</span>
         <span class="grow">{command.label}</span>
-        {#if command.keys}<span class="s q">{keyText(command.keys)}</span>{/if}
+        {#if command.keys && keyboard}<span class="s q">{keyText(command.keys)}</span>{/if}
       </li>
     {/each}
   </ul>
@@ -66,10 +68,22 @@
     padding: 12px 20px;
     border-bottom: 1px solid var(--line);
   }
+  /* One border, as at the field of a formula. */
+  .field:focus-visible {
+    border: 2px solid var(--ink);
+    padding: 0 calc(0.625rem - 1px);
+    outline: none;
+  }
   ul {
     overflow: auto;
     max-height: 26rem;
     padding: 4px 0;
+  }
+  /* The dialog fills the window there. */
+  :global([data-layout="phone"]) ul {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
   }
   li {
     display: flex;

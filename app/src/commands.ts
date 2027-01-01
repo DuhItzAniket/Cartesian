@@ -69,16 +69,16 @@ export function commands(session: Session): Command[] {
   const selected = session.entries.find((e) => e.id === session.selected);
   return [
     { id: "new-project", label: "New project", icon: "file", file: true, run: () => session.newFile() },
-    { id: "examples", label: "Examples", icon: "graph", file: true, run: () => (session.dialog = "examples") },
+    { id: "examples", label: "Examples", file: true, run: () => (session.dialog = "examples") },
     { id: "open-file", label: "Open file", icon: "folder", file: true, keys: "Mod+O", run: () => void session.open() },
-    { id: "save-project", label: "Save project", icon: "file", file: true, keys: "Mod+S", disabled: unsavable, run: () => void session.save() },
+    { id: "save-project", label: "Save project", file: true, keys: "Mod+S", disabled: unsavable, run: () => void session.save() },
     { id: "save-project-as", label: "Save project under another name", file: true, keys: "Mod+Shift+S", disabled: unsavable, run: () => void session.save(false) },
     { id: "undo", label: "Undo", icon: "undo", keys: "Mod+Z", disabled: !session.canUndo, apart: true, run: () => session.undo() },
     { id: "redo", label: "Redo", icon: "redo", keys: "Mod+Shift+Z", disabled: !session.canRedo, run: () => session.redo() },
     { id: "export-figure", label: "Export figure", icon: "export", keys: "Mod+E", disabled: own ? !own.canExport(session) : none, run: () => (session.dialog = "export") },
     { id: "add-equation", label: "Add an equation", icon: "add", disabled: own !== null || session.full, minor: true, run: () => session.openDraft() },
     { id: "delete-equation", label: "Delete the selected equation", disabled: none || !selected, minor: true, run: () => selected && session.remove(selected.id) },
-    { id: "copy-latex", label: "Copy the selected equation as LaTeX", icon: "copy", disabled: none || !selected || selected.shape !== null, minor: true, run: () => selected && void session.copyLatex(selected.id) },
+    { id: "copy-latex", label: "Copy the selected equation as LaTeX", disabled: none || !selected || selected.shape !== null, minor: true, run: () => selected && void session.copyLatex(selected.id) },
     ...openPictures.filter((p) => p !== picture).map((p, i) => ({ id: `go-to-${p}`, label: pictureNames[p], icon: pictureIcons[p], apart: i === 0, minor: true, run: () => session.goTo(p) })),
     ...(own ? own.commands(session) : session.inSpace ? inSpace(session, none) : inPlane(session, none)),
     { id: "details", label: "Details", icon: "details", keys: "Mod+I", disabled: own === null && session.subject === null, apart: true, phone: true, checked: session.detailsBeside ? session.detailsInSight : undefined, run: () => session.toggleDetails() },
@@ -107,7 +107,7 @@ function inPlane(session: Session, none: boolean): Command[] {
       run: () => session.toggleTiles(),
     },
     { id: "first-view", label: "First view", keys: "0", run: () => session.reset() },
-    { id: "grid", label: "Grid", icon: "graph", keys: "G", checked: session.project.grid, run: () => session.change({ ...session.project, grid: !session.project.grid }) },
+    { id: "grid", label: "Grid", icon: "grid", keys: "G", checked: session.project.grid, run: () => session.change({ ...session.project, grid: !session.project.grid }) },
   ];
 }
 
@@ -145,8 +145,8 @@ function inSpace(session: Session, none: boolean): Command[] {
     { id: "play", label: "Play", name: session.playing ? "Pause" : undefined, icon: session.playing ? "pause" : "play", keys: "Space", disabled: !first, minor: true, run: () => (session.playing = !session.playing) },
     { id: "speed", label: "Speed of playing", disabled: !shapeShown, phone: true, apart: true, items: shapeShown ? speeds.map((s) => ({ label: speedText(s), checked: s === session.speed, action: () => (session.speed = s) })) : [], run: () => {} },
     ...Object.entries(shapeNames).map(([kind, name]) => ({ id: `add-${kind}`, label: `Add a shape: ${name}`, icon: "add" as const, disabled: session.full, minor: true, run: () => session.addShape(kind as keyof typeof shapeNames) })),
-    { id: "fit-box", label: "Fit the box to the surface", icon: "fit", disabled: none || shapeShown !== null, apart: true, run: () => session.boxOnSurfaces(true) },
-    { id: "axes", label: "Axes", icon: "graph", disabled: none || shapeShown !== null, checked: axes !== "none", run: () => session.changeSpace({ axes: axes === "none" ? "box" : "none" }) },
+    { id: "fit-box", label: "Fit the box to the surface", disabled: none || shapeShown !== null, apart: true, run: () => session.boxOnSurfaces(true) },
+    { id: "axes", label: "Axes", disabled: none || shapeShown !== null, checked: axes !== "none", run: () => session.changeSpace({ axes: axes === "none" ? "box" : "none" }) },
   ];
 }
 

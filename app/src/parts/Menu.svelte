@@ -2,6 +2,8 @@
   import type { IconName } from "./icons.ts";
   export interface MenuItem {
     readonly label: string;
+    /** In place of the label and the note for screen readers, where the note is a short form. */
+    readonly name?: string;
     readonly icon?: IconName;
     readonly note?: string;
     readonly disabled?: boolean;
@@ -41,6 +43,8 @@
     node.style.top = `${below + h <= innerHeight - 8 ? below : Math.max(8, at.top - h - 4)}px`;
     entries()[0]?.focus();
   }
+  /** Without a sign or a mark in any entry there is no column for them. */
+  const signed = $derived(items.some((item) => item.icon || item.checked !== undefined));
   const entries = () => [...(list?.querySelectorAll<HTMLElement>("button:not(:disabled)") ?? [])];
 
   function close(focus = true) {
@@ -92,16 +96,19 @@
           aria-checked={item.checked}
           tabindex="-1"
           disabled={item.disabled}
+          aria-label={item.name}
           onclick={() => {
             close();
             item.action();
           }}
         >
-          <span class="sign">
-            {#if item.checked}<Icon name="check" />{:else if item.icon}<Icon name={item.icon} />{/if}
-          </span>
+          {#if signed}
+            <span class="sign">
+              {#if item.checked}<Icon name="check" />{:else if item.icon}<Icon name={item.icon} />{/if}
+            </span>
+          {/if}
           <span class="grow">{item.label}</span>
-          {#if item.note}<span class="q s">{item.note}</span>{/if}
+          {#if item.note}<span class="q s note">{item.note}</span>{/if}
         </button>
       </li>
     {/each}
@@ -116,7 +123,9 @@
   .menu {
     position: fixed;
     z-index: 20;
-    min-width: 13rem;
+    /* As wide as its entries, wherever it stands. Beside the border of the window it would be squeezed otherwise. */
+    width: max-content;
+    min-width: min(13rem, calc(100vw - 16px));
     max-width: calc(100vw - 16px);
     max-height: calc(100vh - 16px);
     overflow: auto;
@@ -159,6 +168,11 @@
     cursor: default;
   }
   .sign {
+    flex: none;
     width: 20px;
+  }
+  .note {
+    margin-left: 14px;
+    white-space: nowrap;
   }
 </style>

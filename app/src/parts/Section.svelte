@@ -50,7 +50,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<li class={["cut", { sel: session.atSection }]} aria-current={session.atSection} aria-label="Section" onpointerdown={choose} oninput={choose} onkeydown={(e) => e.key !== "Tab" && choose()}>
+<li class={["cut on-raised", { sel: session.atSection }]} aria-current={session.atSection} aria-label="Section" onpointerdown={choose} oninput={choose} onkeydown={(e) => e.key !== "Tab" && choose()}>
   <div class="top">
     <i class="nb" data-curve={sectionColour(session.project)}>{number}</i>
     <h3 class="grow">Section</h3>

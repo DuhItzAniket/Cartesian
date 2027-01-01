@@ -20,3 +20,17 @@ export const fade: Attachment<HTMLElement> = (node) => {
     node.removeEventListener("scroll", look);
   };
 };
+
+/** The end of a list fades into its ground while there is more below, because nothing else shows that it goes on. */
+export const fadeBelow = (node: HTMLElement): (() => void) => {
+  const look = () => node.classList.toggle("more-below", node.scrollHeight - node.clientHeight - node.scrollTop > 1);
+  const observer = new ResizeObserver(look);
+  observer.observe(node);
+  for (const child of node.children) observer.observe(child);
+  node.addEventListener("scroll", look, { passive: true });
+  look();
+  return () => {
+    observer.disconnect();
+    node.removeEventListener("scroll", look);
+  };
+};

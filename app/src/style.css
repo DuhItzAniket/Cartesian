@@ -101,17 +101,20 @@ hr { border: 0; border-top: 1px solid var(--line); }
 input[type="range"] { appearance: none; width: 100%; height: var(--ctl); margin: 0; background: none; cursor: pointer; }
 input::-webkit-slider-runnable-track { height: 2px; background: var(--edge); }
 input::-moz-range-track { height: 2px; background: var(--edge); }
-input::-webkit-slider-thumb { appearance: none; width: 0.875rem; height: 0.875rem; margin-top: calc(1px - 0.4375rem); background: var(--ink); border-radius: 2px; box-shadow: 0 0 0 2px var(--panel); }
-input::-moz-range-thumb { width: 0.875rem; height: 0.875rem; border: 0; background: var(--ink); border-radius: 2px; box-shadow: 0 0 0 2px var(--panel); }
+input::-webkit-slider-thumb { appearance: none; width: 0.875rem; height: 0.875rem; margin-top: calc(1px - 0.4375rem); background: var(--ink); border-radius: 2px; box-shadow: 0 0 0 2px var(--under, var(--panel)); }
+input::-moz-range-thumb { width: 0.875rem; height: 0.875rem; border: 0; background: var(--ink); border-radius: 2px; box-shadow: 0 0 0 2px var(--under, var(--panel)); }
 @media (pointer: coarse) { input::-webkit-slider-thumb { width: 1.25rem; height: 1.25rem; margin-top: calc(1px - 0.625rem); } }
 [data-layout="phone"] input::-webkit-slider-thumb { width: 1.25rem; height: 1.25rem; margin-top: calc(1px - 0.625rem); }
 
+/* The ring of a thumb has the ground on which it lies. */
+.on-raised { --under: var(--raised); }
+
 /* Choice of a colour */
-.swatches { display: flex; flex-wrap: wrap; gap: 2px; }
-.swatches button { display: grid; place-items: center; width: max(1.75rem, calc(var(--ctl) - 0.25rem)); height: max(1.75rem, calc(var(--ctl) - 0.25rem)); border: 2px solid transparent; border-radius: var(--r); background: none; padding: 0; cursor: pointer; }
+.swatches { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.swatches button { display: grid; place-items: center; height: var(--ctl); border: 2px solid transparent; border-radius: var(--r); background: none; padding: 0; cursor: pointer; }
 @media (hover: hover) { .swatches button:hover { border-color: var(--edge); } }
 .swatches button[aria-pressed="true"] { border-color: var(--ink); }
-.swatches i { width: 1.125rem; height: 1.125rem; border-radius: 2px; }
+.swatches i { width: 1.25rem; height: 1.25rem; max-width: 100%; border-radius: 2px; }
 
 /* The number of an equation */
 .nb { display: inline-grid; place-items: center; width: 1.375rem; height: 1.375rem; border-radius: 50%; font-size: 0.8125rem; font-weight: 600; line-height: 1; flex: none; font-style: normal; }
@@ -128,6 +131,7 @@ input::-moz-range-thumb { width: 0.875rem; height: 0.875rem; border: 0; backgrou
 .wrong > svg, .wrong b { color: var(--bad); }
 
 .goes-on { mask-image: linear-gradient(to left, transparent, currentColor 2rem); }
+.more-below { mask-image: linear-gradient(to top, transparent, currentColor 16px); }
 
 /* Panels */
 .side { background: var(--panel); min-height: 0; min-width: 0; display: flex; flex-direction: column; }
@@ -138,3 +142,20 @@ input::-moz-range-thumb { width: 0.875rem; height: 0.875rem; border: 0; backgrou
 .foot { flex: none; padding: 12px 16px; border-top: 1px solid var(--line); display: grid; gap: 8px; }
 
 @media (prefers-reduced-motion: no-preference) { .btn, .seg > button { transition: background-color 80ms, border-color 80ms; } }
+
+/* The system replaces grounds and shadows by its own colours; what they say is said by borders and by its highlight. */
+@media (forced-colors: active) {
+  .btn[aria-pressed="true"], .seg > [aria-checked="true"], .swatches button[aria-pressed="true"] { border: 2px solid Highlight; }
+  .btn[aria-pressed="true"]::before { background: Highlight; forced-color-adjust: none; }
+  .seg > [aria-checked="true"] { box-shadow: none; }
+  .eq.sel, .cut.sel, [role="option"][aria-selected="true"] { border-left: 4px solid Highlight; }
+  .field.number { border: 1px solid; }
+  .check input:checked { background: Highlight; forced-color-adjust: none; }
+  input::-webkit-slider-runnable-track { background: CanvasText; forced-color-adjust: none; }
+  input::-moz-range-track { background: CanvasText; forced-color-adjust: none; }
+  input::-webkit-slider-thumb { background: Highlight; box-shadow: 0 0 0 2px Canvas; forced-color-adjust: none; }
+  input::-moz-range-thumb { background: Highlight; box-shadow: 0 0 0 2px Canvas; forced-color-adjust: none; }
+  .nb, .swatches i { forced-color-adjust: none; }
+  /* The bar of the chosen tab. */
+  button[aria-checked="true"]::after { background: Highlight !important; forced-color-adjust: none; }
+}

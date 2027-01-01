@@ -133,6 +133,8 @@
     position: relative;
     display: block;
     outline: none;
+    /* Its border is seen as well where the browser scrolls to it. */
+    scroll-margin-block: 12px;
   }
   input::placeholder {
     color: var(--ink3);

@@ -36,6 +36,7 @@ export const icons = {
   stop: '<path d="M6 6h12v12H6z"/>',
   enclosed: '<path d="M4 4h16v16H4z" stroke-width="2"/><path d="M7 13h4v4h-4z" fill="currentColor" stroke="none"/><path d="M10 10h4v4h-4z" fill="currentColor" stroke="none"/><path d="M13 7h4v4h-4z" fill="currentColor" stroke="none"/>',
   preview: '<path d="M3.5 17c7 0 9.5-10 17-10" stroke-width="2.5" stroke-dasharray=".1 4.15"/>',
+  grid: '<path d="M8.5 4v16M15.5 4v16M4 8.5h16M4 15.5h16"/>',
   graph: '<path d="M6 4v14h14M6 18c6 0 7-10 13-12"/>',
   measured: '<path d="M12 4v16M8 4h8M8 20h8" stroke-width="2"/><path d="M9 9h6v6H9z" fill="currentColor" stroke="none"/>',
   turn: '<path d="M12 4v16M8 14.5c-2.5-.500-4-1.4-4-2.5 0-1.9 3.6-3 8-3s8 1.1 8 3-3.6 3-7 3M15.5 12.5L13 15l2.5 2.5"/>',

@@ -126,7 +126,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
 <li
   bind:this={row}
-  class={["eq", { sel: selected, bad: problem !== null, open }]}
+  class={["eq", { sel: selected, "on-raised": selected, bad: problem !== null, open }]}
   aria-current={selected}
   onfocusin={() => !session.inSpace && session.select(id)}
   onpointerdown={() => session.select(id)}

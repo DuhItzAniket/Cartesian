@@ -2,6 +2,7 @@
   import { examples } from "../examples.ts";
   import type { Session } from "../session.svelte.ts";
   import Equation from "./Equation.svelte";
+  import { fadeBelow } from "./fade.ts";
   import ExampleGrid from "./ExampleGrid.svelte";
   import { newShape, onlyInFour, shapeNames } from "../project/space.ts";
   import Icon from "./Icon.svelte";
@@ -15,7 +16,8 @@
   const shapes = $derived<MenuItem[]>(
     (Object.keys(shapeNames) as (keyof typeof shapeNames)[]).map((kind) => ({
       label: shapeNames[kind],
-      note: onlyInFour(kind) ? "4 dimensions" : "4 to 10 dimensions",
+      note: onlyInFour(kind) ? "4 D" : "4\u201310 D",
+      name: `${shapeNames[kind]}, ${onlyInFour(kind) ? "4 dimensions" : "4 to 10 dimensions"}`,
       action: () => session.addShape(newShape(kind)),
     })),
   );
@@ -24,6 +26,11 @@
   $effect(() => {
     void session.project.document;
     scroll.scrollTop = 0;
+  });
+  // Once more when a part of the list comes or goes.
+  $effect(() => {
+    void (session.parameters.length > 0);
+    return fadeBelow(scroll);
   });
   const few = $derived(examples.filter((e) => session.inSpace === (e.space !== undefined)).slice(0, FEW));
 </script>

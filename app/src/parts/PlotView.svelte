@@ -498,13 +498,17 @@
   }
   .frame {
     position: absolute;
-    /* Room for the frame of the keyboard focus, which would otherwise cover marked cells. */
-    inset: 2px;
+    inset: 0;
     overflow: hidden;
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
     -webkit-touch-callout: none;
+  }
+  /* The frame of the focus lies around the picture, over what stands beside it, so that it covers no marked cell. */
+  .plot:focus-within {
+    z-index: 1;
+    overflow: visible;
   }
   .frame:focus-visible {
     outline: 2px solid var(--ink);
