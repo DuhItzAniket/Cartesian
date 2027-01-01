@@ -6,6 +6,7 @@
   import { curveWidths, densities, modes, settings, textSizes, type PaletteChoice } from "../appearance/settings.svelte.ts";
   import { messageOf } from "../session.svelte.ts";
   import Icon from "./Icon.svelte";
+  import IconButton from "./IconButton.svelte";
   import Segments from "./Segments.svelte";
 
   const choices = $derived(settings.choices);
@@ -67,33 +68,31 @@
   }
 </script>
 
-<div class="page">
-  <div class="block">
-    <span class="name">Light and dark</span>
-    <Segments label="Light and dark" options={modes.map((m) => [m, { system: "As the system", light: "Light", dark: "Dark" }[m]] as const)} value={choices.mode} onchange={(mode) => settings.change({ mode })} />
+<div class="form">
+  <span class="name">Mode</span>
+  <Segments label="Mode" options={modes.map((m) => [m, { system: "System", light: "Light", dark: "Dark" }[m]] as const)} value={choices.mode} onchange={(mode) => settings.change({ mode })} />
+
+  <span class="name first" id="palette">Palette</span>
+  <div class="palettes" role="radiogroup" aria-labelledby="palette">
+    {#each [...paletteKeys, "own"] as const as k (k)}
+      <div class="palette">
+        <label title={notes[k]}>
+          <input type="radio" name="palette" value={k} checked={choices.palette === k} aria-describedby="note-{k}" onchange={() => choose(k)} />
+          <span class="grow">{names[k]}{#if k === "standard" && choices.palette === k && settings.systemContrast}<span class="m s state">High contrast by the system</span>{/if}</span>
+          {#if k !== "own"}
+            <span class="sample" style:background={palettes[k][settings.mode].paper} style:border-color={palettes[k][settings.mode].edge}>
+              {#each curveNames as c (c)}<i style:background={palettes[k][settings.mode][c]}></i>{/each}
+            </span>
+          {/if}
+        </label>
+        <span class="hidden-text" id="note-{k}">{notes[k]}</span>
+        {#if k === "own" && !own}<IconButton icon="folder" label="Open palette" onclick={open} />{/if}
+      </div>
+    {/each}
   </div>
 
-  <fieldset>
-    <legend>Palette</legend>
-    {#each [...paletteKeys, "own"] as const as k (k)}
-      <label class="palette">
-        <input type="radio" name="palette" value={k} checked={choices.palette === k} onchange={() => choose(k)} />
-        <span class="grow"><span>{names[k]}</span><span class="s m">{notes[k]}</span></span>
-        {#if k !== "own"}
-          <span class="sample" style:background={palettes[k][settings.mode].paper} style:border-color={palettes[k][settings.mode].edge}>
-            {#each curveNames as c (c)}<i style:background={palettes[k][settings.mode][c]}></i>{/each}
-          </span>
-        {/if}
-      </label>
-    {/each}
-    {#if settings.systemContrast && choices.palette === "standard"}
-      <p class="s m">The system asks for high contrast. The palette High contrast is used in place of Standard.</p>
-    {/if}
-  </fieldset>
-
   {#if own}
-    <fieldset>
-      <legend>Own colours, {settings.mode} mode</legend>
+    <div class="whole" role="group" aria-label="Own colours, {settings.mode} mode">
       <div class="own">
         {#each editable as name (name)}
           <label>
@@ -105,12 +104,12 @@
       </div>
       <div data-test="contrast" aria-live="polite">
         {#if weak.length === 0}
-          <p class="s good"><Icon name="check" size={18} />All colours are readable: text has a contrast of at least 4.5, curves and borders of at least 3.</p>
+          <p class="good"><Icon name="check" size={18} />Text &ge; 4.5, curves and borders &ge; 3</p>
         {:else}
           {#each weak as w (w.name)}
             <div class="weak">
               <Icon name="warning" />
-              <p class="s grow"><b>{colourLabels[w.name]}</b> has a contrast of {(Math.floor(w.contrast * 10) / 10).toFixed(1)} on "{colourLabels[w.ground]}". It needs {w.needed}.</p>
+              <p class="grow"><b>{colourLabels[w.name]}</b> has a contrast of {(Math.floor(w.contrast * 10) / 10).toFixed(1)} on "{colourLabels[w.ground]}". It needs {w.needed}.</p>
               {#if w.proposal}
                 <button type="button" class="btn" onclick={() => set(w.name, w.proposal!)}><i class="swatch" style:background={w.proposal}></i>Use {w.proposal}</button>
               {:else}<span class="s m">No colour of this hue is readable on all its grounds.</span>{/if}
@@ -118,74 +117,73 @@
           {/each}
         {/if}
       </div>
-      <div class="row buttons">
-        <button type="button" class="btn" onclick={save}><Icon name="export" />Save palette</button>
-        <button type="button" class="btn" onclick={open}><Icon name="folder" />Open palette</button>
-        <button type="button" class="btn" onclick={restore}>Restore {settings.mode} colours</button>
+      <div class="buttons">
+        <button type="button" class="btn" onclick={save} aria-label="Save palette">Save</button>
+        <button type="button" class="btn" onclick={open} aria-label="Open palette">Open</button>
+        <button type="button" class="btn" onclick={restore} aria-label="Restore {settings.mode} colours">Restore</button>
       </div>
-    </fieldset>
-  {:else}
-    <div class="row buttons"><button type="button" class="btn" onclick={open}><Icon name="folder" />Open palette</button></div>
+    </div>
   {/if}
   {#if said}
-    <div class={["s", { wrong: said.wrong }]} role="status"><p>{said.text}</p>{#each said.lines as line, i (i)}<p class="m">{line}</p>{/each}</div>
+    <div class={["whole s", { wrong: said.wrong }]} role="status"><p>{said.text}</p>{#each said.lines as line, i (i)}<p class="m">{line}</p>{/each}</div>
   {/if}
 
-  <div class="block">
-    <span class="name">Size of the text</span>
-    <Segments label="Size of the text" options={textSizes.map((s) => [String(s), `${Math.round(100 * s)} %`] as const)} value={String(choices.textSize)} onchange={(v) => settings.change({ textSize: Number(v) as (typeof textSizes)[number] })} />
-    <p class="s m">On top of the size that the system or the browser sets.</p>
-  </div>
-  <div class="block">
-    <span class="name">Density</span>
-    <Segments label="Density" options={densities.map((d) => [d, { compact: "Compact", normal: "Normal", roomy: "Roomy" }[d]] as const)} value={choices.density} onchange={(density) => settings.change({ density })} />
-    <p class="s m">Controls for fingers keep their size on touch screens and narrow windows.</p>
-  </div>
-  <div class="block">
-    <span class="name">Width of curves</span>
-    <Segments label="Width of curves" options={curveWidths.map((w) => [String(w), `${w} px`] as const)} value={String(choices.curveWidth)} onchange={(v) => settings.change({ curveWidth: Number(v) as (typeof curveWidths)[number] })} />
-    <p class="s m">For equations without a width of their own.</p>
-  </div>
+  <span class="name">Text size</span>
+  <Segments label="Text size" options={textSizes.map((s) => [String(s), `${Math.round(100 * s)} %`] as const)} value={String(choices.textSize)} onchange={(v) => settings.change({ textSize: Number(v) as (typeof textSizes)[number] })} />
+  <span class="name">Density</span>
+  <Segments label="Density" options={densities.map((d) => [d, { compact: "Compact", normal: "Normal", roomy: "Roomy" }[d]] as const)} value={choices.density} onchange={(density) => settings.change({ density })} />
+  <span class="name">Curve width</span>
+  <Segments label="Curve width" options={curveWidths.map((w) => [String(w), `${w} px`] as const)} value={String(choices.curveWidth)} onchange={(v) => settings.change({ curveWidth: Number(v) as (typeof curveWidths)[number] })} />
 </div>
 
 <style>
-  .page {
+  .form {
     display: grid;
-    gap: 20px;
-    width: 100%;
-    max-width: 44rem;
-  }
-  .block {
-    display: grid;
-    gap: 6px;
+    grid-template-columns: 6.5rem minmax(0, 1fr);
+    align-items: center;
     justify-items: start;
+    gap: 20px 16px;
   }
-  .name,
-  legend {
-    font-weight: 600;
-    padding: 0;
+  .form :global(.seg > button) {
+    padding: 0 0.875rem;
   }
-  fieldset {
-    border: 0;
-    padding: 0;
-    min-width: 0;
-    display: grid;
-    gap: 2px;
+  .name {
+    color: var(--ink2);
   }
-  legend {
-    margin-bottom: 6px;
+  /* On the line of the first palette. */
+  .first {
+    align-self: start;
+    margin-top: -4px;
+    line-height: max(2.5rem, var(--ctl));
+  }
+  .palettes {
+    justify-self: stretch;
+    margin: -4px 0;
   }
   .palette {
     display: flex;
     align-items: center;
-    gap: 12px;
-    min-height: 3rem;
-    padding: 4px 0;
     border-bottom: 1px solid var(--line);
+  }
+  .palette:last-child {
+    border: 0;
+  }
+  .palette label {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    min-height: max(2.5rem, var(--ctl));
     cursor: pointer;
   }
-  .palette .grow {
-    display: grid;
+  /* The picture of the folder ends where the samples end. */
+  .palette > :global(.btn) {
+    margin-right: calc((1.25rem - var(--ctl)) / 2 - 3px);
+    color: var(--ink2);
+  }
+  .state {
+    margin-left: 10px;
   }
   input[type="radio"] {
     appearance: none;
@@ -203,17 +201,21 @@
   .sample {
     display: flex;
     gap: 4px;
-    padding: 6px 8px;
+    padding: 5px 7px;
     border: 1px solid;
     border-radius: var(--r);
   }
   .sample i {
     width: 10px;
-    height: 16px;
+    height: 14px;
+  }
+  .whole {
+    grid-column: 1 / -1;
+    justify-self: stretch;
   }
   .own {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
     gap: 4px 24px;
   }
   .own label {
@@ -222,10 +224,14 @@
     gap: 10px;
     min-height: var(--ctl);
   }
+  .own .grow {
+    text-wrap: balance;
+    line-height: 1.3;
+  }
   input[type="color"] {
     flex: none;
-    width: 2.25rem;
-    height: max(1.75rem, calc(var(--ctl) - 0.5rem));
+    width: var(--ctl);
+    height: var(--ctl);
     padding: 2px;
     border: 1px solid var(--edge);
     border-radius: var(--r);
@@ -233,12 +239,12 @@
     cursor: pointer;
   }
   .code {
-    width: 6rem;
+    width: 5.75rem;
   }
   .good {
     display: flex;
     gap: 6px;
-    margin: 10px 0;
+    margin: 12px 0;
     color: var(--ink2);
   }
   .weak {
@@ -246,11 +252,12 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 8px 10px;
-    padding: 6px 0;
+    padding: 8px 0;
     border-bottom: 1px solid var(--line);
   }
   .weak p {
     min-width: 12rem;
+    line-height: 1.35;
   }
   .weak :global(svg) {
     color: var(--bad);
@@ -261,18 +268,31 @@
     border-radius: 2px;
   }
   .buttons {
+    display: flex;
     flex-wrap: wrap;
-  }
-  fieldset .buttons {
-    margin-top: 10px;
+    gap: 8px;
+    margin-top: 12px;
   }
   .wrong > p:first-child {
     color: var(--bad);
   }
-  :global([data-layout="phone"]) .block > :global(.seg) {
-    width: 100%;
+  /* Every label above its control, and the controls over the whole width. */
+  :global([data-layout="phone"]) .form {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: stretch;
+    gap: 6px;
   }
-  :global([data-layout="phone"]) .palette .sample i {
-    width: 6px;
+  :global([data-layout="phone"]) .name:not(:first-child),
+  :global([data-layout="phone"]) .whole {
+    margin-top: 10px;
+  }
+  :global([data-layout="phone"]) .first {
+    line-height: 1.4;
+  }
+  :global([data-layout="phone"]) .palettes {
+    margin: 0;
+  }
+  :global([data-layout="phone"]) .form :global(.seg > button) {
+    padding: 0 0.25rem;
   }
 </style>

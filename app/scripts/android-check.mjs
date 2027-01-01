@@ -20,8 +20,8 @@ export const KEYS = {
   newProject: ["Enter"],
   undo: ["Control+z"],
   redo: ["Control+y"],
-  /** From "As the system" to "Light", and from "Light" to "Dark". */
-  nextMode: ["Control+,", "Tab", "Tab", "Tab", "Tab", "Tab", "ArrowRight"],
+  /** From "System" to "Light", and from "Light" to "Dark". */
+  nextMode: ["Control+,", "Tab", "Tab", "Tab", "Tab", "ArrowRight"],
 };
 /**
  * The keys for formulas that write y=x, as row and column, and the size of the table at the lower end of the page with

@@ -32,7 +32,7 @@ export const colourLabels: Readonly<Record<ColourName, string>> = {
   line: "Separators",
   edge: "Borders of controls",
   ink: "Text and buttons",
-  ink2: "Second text",
+  ink2: "Secondary text",
   ink3: "Hints",
   enclosed: "The word Enclosed, + and \u2212",
   pos: "Tiles with F > 0",

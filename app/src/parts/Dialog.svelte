@@ -6,7 +6,7 @@
   interface Props {
     title: string;
     /** `panel` stands at the right border, `page` takes most of the window. */
-    kind?: "small" | "panel" | "page";
+    kind?: "small" | "medium" | "panel" | "page";
     onclose: () => void;
     children: Snippet;
     footer?: Snippet;
@@ -68,6 +68,10 @@
     background: var(--sunk);
     opacity: 0.7;
   }
+  .medium {
+    width: min(48rem, var(--wide));
+    height: min(33rem, var(--high));
+  }
   .page {
     width: min(70rem, var(--wide));
     height: min(50rem, var(--high));
@@ -96,6 +100,9 @@
     padding: 0 10px 0 20px;
     border-bottom: 1px solid var(--line);
   }
+  :is(.medium, .page) header {
+    padding-left: 24px;
+  }
   h1 {
     font-size: 1.125rem;
   }
@@ -116,6 +123,9 @@
     padding: 12px 20px;
     border-top: 1px solid var(--line);
   }
+  :is(.medium, .page) footer {
+    padding: 12px 24px;
+  }
   :global([data-layout="phone"]) dialog {
     margin: 0;
     width: 100vw;
@@ -131,7 +141,7 @@
     padding-bottom: env(safe-area-inset-bottom);
   }
   :global([data-layout="phone"]) header {
-    padding-left: 16px;
+    padding: 0 4px 0 16px;
   }
   :global([data-layout="phone"]) footer {
     padding: 12px 16px;

@@ -6,14 +6,12 @@
   import { messageOf, type Session } from "../session.svelte.ts";
   import Appearance from "./Appearance.svelte";
   import Dialog from "./Dialog.svelte";
-  import Logo from "./Logo.svelte";
 
   let { session }: { session: Session } = $props();
-  const pages = ["Appearance", "Device check", "About and licences"] as const;
+  const pages = ["Appearance", "Device check"] as const;
   let page = $state<(typeof pages)[number]>("Appearance");
   let check = $state<string[]>([]);
   let checking = $state(false);
-  let licences = $state("");
 
   async function checkDevice() {
     checking = true;
@@ -42,17 +40,9 @@
     }
     checking = false;
   }
-
-  // The text is part of the application; nothing is fetched from a network.
-  $effect(() => {
-    if (page !== "About and licences" || licences) return;
-    fetch("./licences.txt")
-      .then(async (r) => (r.ok ? r.text() : Promise.reject(new Error(`status ${r.status}`))))
-      .then((t) => (licences = t), (e: unknown) => (licences = `The text could not be read: ${messageOf(e)}`));
-  });
 </script>
 
-<Dialog title="Settings" kind="page" onclose={() => (session.dialog = null)}>
+<Dialog title="Settings" kind="medium" onclose={() => (session.dialog = null)}>
   <div class="settings">
     <nav aria-label="Settings">
       {#each pages as p (p)}
@@ -60,24 +50,14 @@
       {/each}
     </nav>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-    <section aria-labelledby="page" tabindex="0">
-      <h2 id="page">{page}</h2>
+    <section aria-label={page} tabindex="0">
       {#if page === "Appearance"}
         <Appearance />
-      {:else if page === "Device check"}
-        <p class="m">Compares plots and shapes of this device with the stored set of the project and measures the time.</p>
+      {:else}
         <button type="button" class="btn" onclick={checkDevice} disabled={checking}>Start the check</button>
         <ul data-test="check" aria-live="polite">
           {#each check as line (line)}<li>{line}</li>{/each}
         </ul>
-      {:else}
-        <div class="about">
-          <Logo size={64} />
-          <p><b>Cartesian {__APP_VERSION__}</b><br /><span class="m">Trial version, not for use in publications. Engine {session.engineVersion}, {session.engine.place}. MIT licence.</span></p>
-        </div>
-        <p class="m">The application works without a network, an account and telemetry. The text below names all parts of others with their licences, also the fonts Source Sans 3 and STIX Two Math under the SIL Open Font License 1.1.</p>
-        <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-        <pre tabindex="0" aria-label="Licences" data-test="licences">{licences}</pre>
       {/if}
     </section>
   </div>
@@ -87,18 +67,18 @@
   .settings {
     flex: 1;
     display: grid;
-    grid-template-columns: 14rem minmax(0, 1fr);
+    grid-template-columns: 11rem minmax(0, 1fr);
     min-height: 0;
   }
   nav {
-    padding: 14px 0;
+    padding: 12px 0;
     border-right: 1px solid var(--line);
   }
   nav button {
     display: block;
     width: 100%;
     min-height: max(2.5rem, var(--ctl));
-    padding: 0 20px;
+    padding: 0 12px 0 24px;
     border: 0;
     background: none;
     color: var(--ink2);
@@ -121,64 +101,42 @@
     outline-offset: -2px;
   }
   section {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 14px;
     min-width: 0;
     overflow: auto;
-    padding: 1.5rem 2.5rem 2rem;
+    padding: 20px 28px;
     background: var(--paper);
   }
-  h2 {
-    font-size: 1.375rem;
-  }
-  .about {
-    display: flex;
-    align-items: center;
-    gap: 16px;
+  ul {
+    display: grid;
+    gap: 4px;
+    margin-top: 14px;
   }
   li {
     overflow-wrap: anywhere;
   }
-  pre {
-    width: 100%;
-    min-height: 12rem;
-    flex: 1;
-    overflow: auto;
-    border: 1px solid var(--line);
-    padding: 10px;
-    font-size: 0.8125rem;
-    font-family: ui-monospace, Menlo, Consolas, monospace;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-  :global(:is([data-layout="phone"], [data-layout="upright"])) .settings {
+  :global([data-layout="phone"]) .settings {
     display: flex;
     flex-direction: column;
   }
-  :global(:is([data-layout="phone"], [data-layout="upright"])) nav {
+  :global([data-layout="phone"]) nav {
     display: flex;
+    flex: none;
     padding: 0;
     border-right: 0;
     border-bottom: 1px solid var(--line);
-    flex: none;
-    flex-wrap: wrap;
   }
-  :global(:is([data-layout="phone"], [data-layout="upright"])) nav button {
+  :global([data-layout="phone"]) nav button {
+    flex: 1;
     width: auto;
-    flex: 1 0 auto;
-    padding: 0 0.8rem;
+    padding: 0 0.5rem;
     text-align: center;
   }
-  :global(:is([data-layout="phone"], [data-layout="upright"])) nav button[aria-current] {
+  :global([data-layout="phone"]) nav button[aria-current] {
+    background: none;
     box-shadow: inset 0 -3px var(--ink);
   }
-  :global(:is([data-layout="phone"], [data-layout="upright"])) section {
+  :global([data-layout="phone"]) section {
     flex: 1;
     padding: 16px;
-  }
-  :global([data-layout="phone"]) h2 {
-    display: none;
   }
 </style>
