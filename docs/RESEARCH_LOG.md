@@ -647,6 +647,26 @@ Earlier methods on the same records, common refit. The rules and settings of the
   - *Smaller ones:* numbers beyond 10⁶⁰ are refused instead of answered wrongly, both programs want 8 points of a trajectory, laws that agree in the whole range are listed once, the count of laws that are not separated no longer ends with the list, and inputs and answers of the new records lie in separate folders.
 - **Note on numbering:** Entries 045 to 050 belong to branches on the application that were not merged when this was written.
 
+### Entry (number open): Laws from measured pairs in the application, without a page
+- **Date:** 2027-01-01
+- **Commits:** branch `next-law`, local
+- **Question:** Can the application search for laws with the engine of entry 051 without changing what that engine chooses, and how long does it take?
+- **Engine:** Three functions were added to the C interface: signs as bits, texts in full precision, and the deviation of every point. Fit, ranking, rules, JSON and state file are as before. The answers to all 55 calls in `test_laws.cpp`, 17 of them refusals, and those to 13 further cases with 10 and with 1,000 laws are byte for byte the same before and after, with MSVC 14.44 and with GCC 13. The suite passes with MSVC, Clang 23 and GCC, there also under the address and undefined-behaviour sanitizers. `test_hybrid_native.py` passes: Python and C++ choose the same laws on its own new draws.
+- **Warnings:** `hybrid_notice.py` was run with the changed engine (Clang 23, Windows). 39 of its 40 situations have the counts of `benchmarks/results/hybrid_notices.json`. In "one wrong point of 25, 2 standard deviations, uncertainties" a point is named in 111 of 120 sets and not in 110. The unchanged engine gives 111 here too, with MSVC and with GCC, so the difference does not come from this change; its cause was not looked for. The stored file was not replaced.
+- **Open:** `HANDOFF.md` also asks for `hybrid_native.py` on the validation records after every change of `laws.cpp`. The records are not in the repository folder of this machine, so this comparison **was not run**. It has to be before the protocol is registered.
+- **Application:** job 9 of the bridge, natively and as WebAssembly, for 5 to 10,000 pairs with or without uncertainties. Eleven stored cases give the first law of the reference in Python. A law that does not describe the data comes back in a form that no page can take for a result. Tables are read from files and pasted text. Trajectories are left for later.
+- **Time of one search** on a laptop (Core i7-14650HX, Windows 11, one thread, 79 to 85 % of the processor used by other programs, best of five). They are no benchmark:
+
+| Pairs | native (MSVC) | WebAssembly (Node.js 25.9) |
+|---|---|---|
+| 25 | 0.26 to 0.60 s | 0.20 to 0.50 s |
+| 100 | 1.5 to 1.8 s | 1.6 to 1.8 s |
+| 500 | 6.0 to 7.3 s | 7.4 to 9.6 s |
+| 10,000 | 6.3 to 8.9 s | 7.2 to 10.3 s |
+
+  The ranges are over three sets: an exponential decay from 5 to 1 with noise of 0.05, the same with its uncertainties given, and sin(x²) tanh(x), which is in no list. The plan asks for a median of 0.2 s on a laptop and 1 s on a phone for laws. The laptop misses it with 25 pairs by a factor of up to 3, with 500 by a factor of 30 to 37. No phone was measured. The time can be lowered by comparing the structures on fewer points first; that changes the method and needs Python, both comparison runs and an entry of its own.
+- **Stop:** the longest time between two questions of the native engine was 65 ms.
+
 ---
 
 ## 2. Lean theorems in v0.7.0

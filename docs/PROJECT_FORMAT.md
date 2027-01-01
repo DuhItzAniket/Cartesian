@@ -232,7 +232,7 @@ range = -10 to 10
 | | `row` | two or three numbers with spaces between them: x, y and perhaps the standard uncertainty of y; all rows alike, at most 10,000 | the row is left out |
 | `[parameter NAME]` | | `NAME` can also be a start value that no line gives, with its time: `x(0)`, `x'(0)` | 1, and 0 for a derivative |
 
-- Runs and laws that were found are results and are not saved; they are computed again.
+- Runs and laws that were found are results and are not saved; they are computed again. A law that was added to the equations is one of them and is saved with its parameters.
 
 ## 5. Palette
 

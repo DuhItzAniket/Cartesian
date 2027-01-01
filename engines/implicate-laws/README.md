@@ -19,4 +19,6 @@ build/engines/implicate-laws/implicate_laws engines/implicate-laws/data/hybrid_s
 
 For applications: `cartesian_laws_described` returns 0 if the first law does not describe the data. Then show the notice and do not present the law as a result. Show the explained share beside every formula. `cartesian_laws_suspect` names a point that decides, with the law that follows without it. Trajectories need p = dq/dt in the units of q and t. The time for measured pairs hardly grows above 500 points; that for trajectories grows in proportion to their number. Every call reports its progress and can be cancelled.
 
+To draw a law of measured pairs take `cartesian_laws_text`: `formula` has six digits, which moves the curve, and for an offset such as 1700000195 names another function. `cartesian_laws_residuals` gives the deviation of every point, `cartesian_laws_signs` the facts of the notice as bits.
+
 For WebAssembly compile `src/laws.cpp` with Emscripten, C++ exceptions enabled, for example `em++ -std=c++23 -O3 -fwasm-exceptions -sALLOW_MEMORY_GROWTH=1`. The test program runs in Node.js if the state file is embedded.

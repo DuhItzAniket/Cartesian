@@ -49,6 +49,8 @@ The module of the application grew from 450 to 628 kB (compressed from 167 to ab
 
 Since 1 January 2027 the engine for simulations (`simulation_capi.cpp`) and the one for laws (`implicate-laws`, with its statistics for measured pairs) are compiled in every build. The linker leaves out what nothing calls, so the module has 651 kB until the bridge uses them. A trial on Windows with one call of each has 1,091 kB, compressed 391 kB, and no imports; it gives the same 2.4e-10 and the law of Boyle from his 25 pairs, and a refusal from an exception inside the engine for laws arrives as text.
 
+Since the bridge searches for laws, with the engine for simulations still unused, the module has 1,026,650 bytes, compressed 368 kB, and no imports. The engine reports its progress through a callback. In the module the callback stays inside, since nothing can reach the page during a call: a search is one long call in a worker of its own, and "Stop" ends the worker.
+
 ## 4. Alternatives considered
 
 1. **Two modules,** one of Rust and one of C++, joined by JavaScript. The page would have to hand tapes from one memory to the other, and the native application would need a second way for the same thing.
