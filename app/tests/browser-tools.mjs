@@ -60,6 +60,8 @@ export async function open(size, scheme = "light", { store = {}, scale = 1, from
   page.on("console", (m) => ["error", "warning"].includes(m.type()) && !own(m.text()) && faults.push(m.text()));
   page.on("pageerror", (e) => faults.push(String(e)));
   page.on("request", (r) => r.url().startsWith(from) || r.url().startsWith("blob:") || faults.push(`request to ${r.url()}`));
+  // The browser takes up windows for files only while somebody listens. A key right after the start would come before that.
+  page.on("filechooser", () => {});
   // For the application this process plays the engine as well, which holds up the first page on a busy machine.
   await page.goto(from, { timeout: 40_000 });
   await page.waitForLoadState("load");
