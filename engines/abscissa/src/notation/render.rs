@@ -95,6 +95,10 @@ fn name(s: &str, latex: bool) -> String {
     if !latex {
         return s.to_string();
     }
+    let (s, primes) = s.split_at(s.trim_end_matches('\'').len());
+    if !primes.is_empty() {
+        return name(s, latex) + primes;
+    }
     let letter = |s: &str| {
         if s.len() == 1 && s != "_" {
             Some(s.to_string())

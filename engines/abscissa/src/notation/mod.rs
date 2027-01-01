@@ -206,6 +206,11 @@ pub fn read(input: &str, notation: Notation) -> Result<Reading, NotationError> {
 
 /// [`read`] with names of several letters, such as `dq`, that are not to be split into factors.
 /// A declared name counts where it is written as a whole word.
+///
+/// For the unknowns of differential equations a declared name can end in up to four primes, such as `x'`. Then
+/// `x'`, `x''`, `\dot{x}` and `x^{\prime}` are read as names of their own, and every name in front of a round
+/// bracket gives the warning for `f(x)`, so that the caller can find `x(t)` and `x(t-1)`. Without such a name
+/// primes stay an error.
 pub fn read_with_names(input: &str, notation: Notation, names: &[&str]) -> Result<Reading, NotationError> {
     if input.chars().nth(MAX_CHARS).is_some() {
         return error(MAX_CHARS, format!("The formula is longer than {MAX_CHARS} characters."), "Shorten it or split it.");
@@ -213,7 +218,7 @@ pub fn read_with_names(input: &str, notation: Notation, names: &[&str]) -> Resul
     let latex = notation == Notation::Latex;
     let (mut items, mut warnings) = Lexer::new(input, latex, names).run()?;
     bars::pair(&mut items, &mut warnings);
-    let mut parser = Parser { items, pos: 0, latex, depth: 0, last_atom: (0, 0), warnings, rewrites: Vec::new(), swapped: false };
+    let mut parser = Parser { items, pos: 0, latex, depth: 0, last_atom: (0, 0), primed: lex::has_primes(names), warnings, rewrites: Vec::new(), swapped: false };
     let (sides, statement) = parser.statement()?;
     let text = render::statement(&sides, &statement, false);
     let latex = render::statement(&sides, &statement, true);
@@ -344,6 +349,8 @@ struct Parser {
     depth: usize,
     /// First token of the atom that was completed last, and the token after it.
     last_atom: (usize, usize),
+    /// See [`read_with_names`].
+    primed: bool,
     warnings: Vec<Warning>,
     rewrites: Vec<Rewrite>,
     /// See [`Reading::swapped`].
@@ -594,7 +601,8 @@ impl Parser {
             }
             // f(...), and any name in front of a bracket with one name or number: u(x), y(0).
             (Tok::Name(f), Tok::Open(Bracket::Round))
-                if is_function_name(&f)
+                if self.primed
+                    || is_function_name(&f)
                     || matches!((self.ahead(1), self.ahead(2)), (Tok::Name(_) | Tok::Num(_), Tok::Close(Bracket::Round))) =>
             {
                 self.warn(at, format!("{f}(...) is read as {f} times the bracket."));
@@ -998,7 +1006,7 @@ impl Parser {
         let mut plain = self.is_letter();
         let mut start = self.pos;
         let mut u = self.signed()?;
-        let has_coordinate = |names: &[String]| names.iter().any(|n| COORDINATES.contains(&n.as_str()));
+        let has_coordinate = |names: &[String]| names.iter().any(|n| COORDINATES.contains(&unprimed(n)));
         let names = u.free_vars();
         let (mut named, mut coordinate) = (!names.is_empty(), has_coordinate(&names));
         let (mut unclear, mut crossed) = (false, false);
@@ -1012,7 +1020,7 @@ impl Parser {
             } else if *self.tok() == Tok::Times && !matches!(self.ahead(1), Tok::Func(_)) {
                 // ln 2 and cos θ are usually complete, sin 2 and cos ω are not.
                 let logarithm = matches!(name, "ln" | "log" | "log2" | "log10") && matches!(u, Expr::Num(_));
-                let angle = named && u.free_vars().iter().all(|n| ANGLES.contains(&n.as_str()));
+                let angle = named && u.free_vars().iter().all(|n| ANGLES.contains(&unprimed(n)));
                 if coordinate || logarithm || angle {
                     self.warn(at, format!("The argument ends at the multiplication sign: {name} x*y is read as {name}(x)*y. For the other meaning write {name}(x*y)."));
                     break;
@@ -1059,6 +1067,11 @@ impl Parser {
     fn is_letter(&self) -> bool {
         matches!(self.tok(), Tok::Num(_) | Tok::Name(_) | Tok::Const(PI))
     }
+}
+
+/// `x` for the unknown `x'`.
+fn unprimed(name: &str) -> &str {
+    name.trim_end_matches('\'')
 }
 
 /// Letters that usually name a function.

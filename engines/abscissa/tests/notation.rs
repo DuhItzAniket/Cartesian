@@ -997,6 +997,140 @@ fn declared_names_are_not_split() {
     assert_eq!(r.expr, parse_expr("dq + dq").unwrap());
 }
 
+/// Names of a system of differential equations end in primes.
+#[test]
+fn declared_names_with_primes_are_read() {
+    let v = Expr::var;
+    let x = ["x", "x'", "x''"];
+    let tree = Expr::sub(Expr::mul(Expr::neg(v("k")), v("x'")), v("x"));
+    assert_eq!(read_with_names("-k x' - x", Text, &x).unwrap().expr, tree);
+    let theta = ["theta", "theta'"];
+    let cases: &[(&str, Notation, &[&str], &str)] = &[
+        ("x'", Text, &x, "x'"),
+        ("x’", Text, &x, "x'"),
+        ("x′", Text, &x, "x'"),
+        ("x''", Text, &x, "x''"),
+        ("x\"", Text, &x, "x''"),
+        ("x″", Text, &x, "x''"),
+        ("x”", Text, &x, "x''"),
+        ("x'''", Text, &["x'''"], "x'''"),
+        ("x‴", Text, &["x'''"], "x'''"),
+        ("x⁗", Text, &["x''''"], "x''''"),
+        ("x''", Latex, &x, "x''"),
+        (r"x^{\prime\prime}", Latex, &x, "x''"),
+        (r"x^\prime", Latex, &x, "x'"),
+        (r"\dot{x}'", Latex, &x, "x''"),
+        (r"\dot x", Latex, &x, "x'"),
+        (r"\ddot{x}", Latex, &x, "x''"),
+        (r"\dddot{x}", Latex, &["x'''"], "x'''"),
+        ("θ'", Text, &theta, "theta'"),
+        ("theta'", Text, &theta, "theta'"),
+        (r"\theta'", Latex, &theta, "theta'"),
+        (r"\dot{\theta}", Latex, &theta, "theta'"),
+        (r"\dot\theta", Latex, &theta, "theta'"),
+        (r"\theta^{\prime}", Latex, &theta, "theta'"),
+        ("x_1'", Text, &["x_1'"], "x_1'"),
+        ("x₁'", Text, &["x_1'"], "x_1'"),
+        (r"x_{1}'", Latex, &["x_1'"], "x_1'"),
+        (r"\dot{x}_1", Latex, &["x_1'"], "x_1'"),
+        (r"\dot{x_{1}}", Latex, &["x_1'"], "x_1'"),
+        ("vx'", Text, &["vx", "vx'"], "vx'"),
+        (r"\mathrm{vx}'", Latex, &["vx", "vx'"], "vx'"),
+        (r"\dot{\mathrm{vx}}", Latex, &["vx", "vx'"], "vx'"),
+    ];
+    for (input, notation, names, name) in cases {
+        let r = read_with_names(input, *notation, names).unwrap_or_else(|e| panic!("{input}: {e}"));
+        assert_eq!((&r.expr, r.text.as_str(), &r.warnings[..]), (&v(*name), *name, &[][..]), "{input}");
+        // Text and LaTeX read back.
+        for (again, notation) in [(&r.text, Text), (&r.latex, Latex)] {
+            assert_eq!(read_with_names(again, notation, names).unwrap().expr, r.expr, "{input} was written {again}");
+        }
+    }
+    for (input, text, latex) in [
+        ("kx'", "k*x'", "k x'"),
+        ("2x'x", "2*x'*x", "2 x' x"),
+        ("x'^2/2 - cos x", "x'^2/2 - cos(x)", r"\frac{x'^{2}}{2} - \cos\left(x\right)"),
+        ("x'² + |x''|", "x'^2 + abs(x'')", r"x'^{2} + \left|x''\right|"),
+        ("e^-x'", "e^(-x')", "e^{-x'}"),
+        ("sin x'*x", "sin(x')*x", r"\sin\left(x'\right) x"),
+    ] {
+        let r = read_with_names(input, Text, &x).unwrap();
+        assert_eq!((r.text.as_str(), r.latex.as_str()), (text, latex), "{input}");
+        assert_eq!(read_with_names(&r.latex, Latex, &x).unwrap().expr, r.expr, "{input}");
+        assert_eq!(read_with_names(&r.text, Text, &x).unwrap().expr, r.expr, "{input}");
+    }
+    let name = |base: &str, index: Option<&str>| Node::Name { base: base.into(), index: index.map(str::to_string) };
+    assert_eq!(typeset::expression(&v("theta'")), name("θ′", None));
+    assert_eq!(typeset::expression(&v("x_1''")), name("x″", Some("1")));
+    assert_eq!(read_with_names("x_1'", Text, &["x_1'"]).unwrap().latex, "x_{1}'");
+}
+
+#[test]
+fn primes_are_refused_where_no_unknown_has_them() {
+    let refused = |input: &str, notation, names: &[&str], position: usize, message: &str| {
+        let e = read_with_names(input, notation, names).expect_err(input);
+        assert!(e.position == position && e.message.contains(message), "{input}: {e}");
+    };
+    let x = ["x", "x'"];
+    refused("x''", Text, &x, 1, "x'' is not an unknown of this system.");
+    refused("2y' + 1", Text, &x, 2, "y' is not an unknown");
+    refused("x '", Text, &x, 2, "Derivatives");
+    refused("e'", Text, &x, 1, "Derivatives");
+    refused(r"1 + \ddot{x}", Latex, &x, 4, "x'' is not an unknown");
+    refused(r"\dot{x+1}", Latex, &x, 0, "no name below");
+    refused(r"\dot", Latex, &x, 0, "no name below");
+    refused(r"\dot{", Latex, &x, 0, "no name below");
+    refused(r"\dot{\dot{x}}", Latex, &x, 0, "no name below");
+    refused(r"2^x'", Latex, &x, 3, "A prime follows an exponent");
+    // Names without primes change nothing, whatever else is declared.
+    for names in [&[][..], &["x", "vx"]] {
+        for (input, notation, position, message) in [
+            ("f'(x)", Text, 1, "Derivatives"),
+            ("x''", Text, 1, "Derivatives"),
+            ("vx'", Text, 2, "Derivatives"),
+            ("x\"", Text, 1, "no meaning"),
+            (r"x^{\prime}", Latex, 3, "Derivatives"),
+            (r"\dot{x}", Latex, 0, r"\dot is not known"),
+        ] {
+            refused(input, notation, names, position, message);
+        }
+        assert_eq!(read_with_names("a(x+1)", Text, names).unwrap().warnings, []);
+    }
+}
+
+/// So the caller finds x(t) and x(t-1), which are no products in a system.
+#[test]
+fn names_in_front_of_brackets_give_a_warning_beside_primes() {
+    let places = |input: &str, notation| {
+        let r = read_with_names(input, notation, &["x", "x'"]).unwrap();
+        r.warnings.iter().filter(|w| w.message.contains("times the bracket")).map(|w| w.position).collect::<Vec<_>>()
+    };
+    assert_eq!(places("2x(t) - sin x'(t-1) + a(x+1)", Text), [2, 14, 23]);
+    assert_eq!(places(r"\dot{x}\left(t\right)", Latex), [12]);
+    assert_eq!(places("exp(t) + 2(t)", Text), []);
+}
+
+/// A prime or a dot somewhere in random input never causes a panic, and what is read is written back.
+#[test]
+fn random_input_with_primes_never_panics() {
+    let parts = ["x", "'", "''", "\"", "^", "{", "}", r"\prime", r"\dot", r"\ddot ", r"\theta", "_1", "(", ")", "t", "2", " ", "+", "vx", "e", "sin "];
+    let mut rng = SplitMix64::new(77);
+    let names = ["x", "x'", "x''", "vx", "vx'", "theta", "theta'", "x_1", "x_1'"];
+    let mut accepted = 0;
+    for _ in 0..cases(200_000) {
+        let input: String = (0..1 + rng.next_u64() % 8).map(|_| parts[(rng.next_u64() % parts.len() as u64) as usize]).collect();
+        for notation in [Text, Latex] {
+            let Ok(r) = read_with_names(&input, notation, &names) else { continue };
+            accepted += 1;
+            for (again, notation) in [(&r.text, Text), (&r.latex, Latex)] {
+                let back = read_with_names(again, notation, &names).unwrap_or_else(|e| panic!("{input:?} was written {again:?}: {e}"));
+                assert_eq!(without_sq(&back.expr), without_sq(&r.expr), "{input:?} was written {again:?}");
+            }
+        }
+    }
+    assert!(accepted > cases(2_000), "{accepted}");
+}
+
 fn random_tree(rng: &mut SplitMix64, depth: usize) -> Expr {
     const NAMES: [&str; 8] = ["x", "y", "dq", "c_1", "theta", "_", "v_max", "a_1_2"];
     const UNARY: [UnaryOp; 8] = [
