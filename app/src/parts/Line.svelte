@@ -166,6 +166,7 @@
 
 <style>
   .below {
+    container-type: inline-size;
     position: relative;
     flex: none;
     display: flex;
@@ -244,13 +245,23 @@
     gap: 8px;
     flex: none;
   }
-  @media (max-width: 339px) {
+  @container (max-width: 21.2rem) {
     .gives {
       display: none;
     }
   }
+  /* With large text on a phone the limits stand below the word, where they need fewer rows than beside it. */
+  @container (max-width: 16rem) {
+    .words {
+      flex-wrap: wrap;
+      row-gap: 0;
+    }
+    .rest {
+      flex-basis: 100%;
+    }
+  }
   /* A third thing in the line leaves less for the words. */
-  @media (max-width: 374px) {
+  @container (max-width: 23.4rem) {
     .early {
       display: none;
     }
