@@ -374,12 +374,12 @@ export const simulateSingle = {
   },
 
   async "simulate: a halted run goes on, and a saved one goes on in another page where it was"() {
-    // Steps so short that the run takes some seconds.
+    // Steps so short that the run takes many seconds on any device.
     const t = await begun("computer", "light", orbit);
     const { page, press } = t;
     await details(t, async (panel) => {
       await panel.getByRole("checkbox", { name: "Longest step: automatic" }).uncheck();
-      await panel.getByRole("textbox", { name: "Longest step", exact: true }).fill("0.00001");
+      await panel.getByRole("textbox", { name: "Longest step", exact: true }).fill("0.000002");
       await panel.getByRole("textbox", { name: "Longest step", exact: true }).press("Enter");
     });
     await press(line(page).getByRole("button", { name: "Stop" }));
