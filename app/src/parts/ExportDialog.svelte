@@ -2,25 +2,27 @@
   import { untrack } from "svelte";
   import { files } from "#files";
   import type { Part } from "../files/types.ts";
-  import { placeOfFiles, savedFiles } from "../files/words.ts";
+  import { savedFiles } from "../files/words.ts";
   import { palettes } from "../appearance/palettes.ts";
   import { settings } from "../appearance/settings.svelte.ts";
   import type { Curve } from "../plot/draw.ts";
   import { Painter, PLOT_FONT } from "../plot/draw.ts";
-  import { cellsCsv, figureSvg, MILLIMETRES, MOST_ROWS, withResolution } from "../plot/figure.ts";
+  import { cellsCsv, columns, figureSvg, MILLIMETRES, MOST_ROWS, withResolution, type Column } from "../plot/figure.ts";
   import { count } from "../plot/words.ts";
   import { viewOf } from "../plot/view.ts";
   import { messageOf, type Session } from "../session.svelte.ts";
-  import Dialog from "./Dialog.svelte";
-  import NumberField from "./NumberField.svelte";
+  import Check from "./Check.svelte";
+  import ExportFrame from "./ExportFrame.svelte";
+  import FigureSize from "./FigureSize.svelte";
   import Picture from "./Picture.svelte";
+  import Resolution from "./Resolution.svelte";
   import Segments from "./Segments.svelte";
 
   let { session, layout }: { session: Session; layout: string } = $props();
   const POINT = 96 / 72;
 
   let format = $state<"svg" | "png">("svg");
-  let column = $state<"one" | "two" | "other">("one");
+  let column = $state<Column>("one");
   let other = $state(120);
   let points = $state(7);
   let line = $state(0.75);
@@ -35,10 +37,8 @@
   let ownCaption = $state<string | null>(null);
   let problem = $state("");
   let saving = $state(false);
-  let room = $state(0);
-  let high = $state(0);
 
-  const millimetres = $derived(column === "one" ? 86 : column === "two" ? 178 : other);
+  const millimetres = $derived(column === "other" ? other : columns[column]);
   // The figure keeps the proportions of the plot, so that it shows the same cells.
   const proportion = $derived(session.size ? session.size.height / session.size.width : 1);
   const size = $derived({ width: millimetres * MILLIMETRES, height: millimetres * MILLIMETRES * proportion });
@@ -82,19 +82,15 @@
   });
   const text = $derived(ownCaption ?? caption);
 
-  /** Size at which the preview fits into its field, in the units of the page. */
-  const above = $derived(layout === "phone" || layout === "upright");
-  /** Beside the options the preview also has to fit into the height, with its border and the line below it. */
-  const shownHeight = $derived(layout === "phone" ? 240 : above ? 520 : Math.max(60, Math.min(520, high - 110)));
-  const shownWidth = $derived(Math.max(60, Math.min(room - 56, layout === "phone" ? 260 : 560, shownHeight / proportion)));
-  const share = $derived(shownWidth / size.width);
-
-  /** The field is as high as its text, so that it needs no scrollbar beside the one of the options. */
-  function whole(field: HTMLTextAreaElement) {
-    void [text, room, settings.textScale];
-    field.style.height = "0";
-    field.style.height = `${field.scrollHeight + field.offsetHeight - field.clientHeight}px`;
-  }
+  /** Width of the preview in the units of the page. */
+  const fitted = ({ width, height }: { width: number; height: number }) => Math.max(60, Math.min(width, height / proportion));
+  /** What the file does not hold, or why it cannot be saved yet. */
+  const status = $derived.by(() => {
+    if (!ready) return "The plots are not finished yet.";
+    if (missing.length > 0) return `${missing.length === 1 ? "Equation" : "Equations"} ${missing.join(", ")} ${missing.length === 1 ? "has" : "have"} no result and ${missing.length === 1 ? "is" : "are"} not in the figure.`;
+    if (format === "svg") return "Font not embedded";
+    return `${Math.round((millimetres / 25.4) * resolution)} × ${Math.round((millimetres / 25.4) * resolution * proportion)} px`;
+  });
 
   const measure = () => {
     const g = document.createElement("canvas").getContext("2d")!;
@@ -148,200 +144,82 @@
   }
 </script>
 
-<Dialog title="Export figure" kind="page" onclose={() => (session.dialog = null)}>
-  <div class="columns">
-    <div class="desk" bind:clientWidth={room} bind:clientHeight={high}>
-      {#if camera && room > 0}
-        <div class="sheet">
-          <Picture
-            label="Preview of the figure"
-            size={{ width: shownWidth, height: shownWidth * proportion }}
-            camera={{ ...camera, unitsPerPixel: camera.unitsPerPixel / share }}
-            curves={curves.map((c) => ({ ...c, width: c.width * share }))}
-            {tiles}
-            grid={withGrid}
-            numbers={withNumbers}
-            tagged={withLabels}
-            {colours}
-            fontSize={fontSize * share}
-          />
-        </div>
-        <p class="s m">
-          <span data-test="figure-size">{Math.round(millimetres)} mm × {Math.round(millimetres * proportion)} mm</span>
-          <span>shown at {Math.round(share * 100)} %</span>
-        </p>
+<ExportFrame
+  title="Export figure"
+  {layout}
+  {status}
+  {problem}
+  caption={text}
+  oncaption={(t) => (ownCaption = t)}
+  button="Save {format.toUpperCase()}"
+  disabled={!ready || saving || curves.length === 0}
+  onsave={save}
+  onclose={() => (session.dialog = null)}
+>
+  {#snippet desk(room)}
+    {#if camera}
+      {const width = $derived(fitted(room))}
+      {const share = $derived(width / size.width)}
+      <div class="sheet">
+        <Picture
+          label="Preview of the figure"
+          size={{ width, height: width * proportion }}
+          camera={{ ...camera, unitsPerPixel: camera.unitsPerPixel / share }}
+          curves={curves.map((c) => ({ ...c, width: c.width * share }))}
+          {tiles}
+          grid={withGrid}
+          numbers={withNumbers}
+          tagged={withLabels}
+          {colours}
+          fontSize={fontSize * share}
+        />
+      </div>
+      <p class="s m" data-test="figure-size">{Math.round(millimetres)} mm × {Math.round(millimetres * proportion)} mm</p>
+    {/if}
+  {/snippet}
+  {#snippet options()}
+    <span class="name">Format</span>
+    <Segments label="Format" options={[["svg", "SVG"], ["png", "PNG"]]} value={format} onchange={(v) => (format = v)} />
+    {#if format === "png"}<Resolution bind:value={resolution} />{/if}
+    <FigureSize bind:column bind:other />
+    <label class="name" for="points">Text</label>
+    <select id="points" class="field" bind:value={points}>
+      {#each [6, 7, 8, 9, 10, 12] as p (p)}<option value={p}>{p} pt</option>{/each}
+    </select>
+    <label class="name" for="lines">Lines</label>
+    <select id="lines" class="field" bind:value={line}>
+      {#each [0.5, 0.75, 1, 1.5, 2] as w (w)}<option value={w}>{w} pt</option>{/each}
+    </select>
+    <span class="name">Colour</span>
+    <Segments label="Colour" options={[["colour", "Colour"], ["grey", "Greyscale"]]} value={ink} onchange={(v) => (ink = v)} />
+    <span class="name top">Show</span>
+    <div class="two">
+      <Check name="Empty tiles" bind:checked={withTiles} disabled={session.tiles === null}>Tiles</Check>
+      <Check name="Axis numbers" bind:checked={withNumbers}>Numbers</Check>
+      <Check name="Grid" bind:checked={withGrid}>Grid</Check>
+      <Check name="Curve labels" bind:checked={withLabels}>Labels</Check>
+    </div>
+    <span class="name top">Files</span>
+    <div class="two">
+      <Check name="Caption as a text file" bind:checked={also.caption}>Caption</Check>
+      <Check name="Project file, to repeat the figure" bind:checked={also.project}>Project</Check>
+      <Check name="Undecided cells as CSV" bind:checked={also.cells} disabled={rows > MOST_ROWS}>Undecided cells</Check>
+      <Check name="Equations as LaTeX" bind:checked={also.latex}>LaTeX</Check>
+      {#if rows > MOST_ROWS}
+        <p class="s m whole">{count(rows, "cell")}; a table holds {count(MOST_ROWS)}</p>
+      {:else if also.cells}
+        <p class="s m whole">{count(rows, "line")}, {megabytes.toFixed(megabytes < 10 ? 1 : 0)} MB</p>
       {/if}
     </div>
-    <div class="options">
-      <div class="set">
-        <span class="name">Format</span>
-        <Segments label="Format" options={[["svg", "SVG"], ["png", "PNG"]]} value={format} onchange={(v) => (format = v)} />
-        {#if format === "png"}
-          <label class="name" for="resolution">Resolution</label>
-          <select id="resolution" class="field" bind:value={resolution}>
-            {#each [150, 300, 600] as r (r)}<option value={r}>{r} pixels per inch</option>{/each}
-          </select>
-        {/if}
-      </div>
-      <div class="set">
-        <span class="name">View</span>
-        <p>As on screen{#if session.ends}<br /><span class="s m">x {session.ends.x.join(" to ")}, y {session.ends.y.join(" to ")}</span>{/if}</p>
-      </div>
-      <div class="set">
-        <span class="name">Width</span>
-        <div>
-          <Segments label="Width" options={[["one", "One column"], ["two", "Two columns"], ["other", "Other"]]} value={column} onchange={(v) => (column = v)} />
-          {#if column === "other"}
-            <div class="row other"><NumberField label="Width in millimetres" value={other} onchange={(v) => (other = Math.min(1000, Math.max(20, v)))} /><span class="m">mm</span></div>
-          {:else}<p class="s m">86 mm; two columns are 178 mm</p>{/if}
-        </div>
-        <span class="name">Text</span>
-        <div class="two">
-          <select class="field" aria-label="Size of the text" bind:value={points}>
-            {#each [6, 7, 8, 9, 10, 12] as p (p)}<option value={p}>{p} pt</option>{/each}
-          </select>
-          <select class="field" aria-label="Width of the lines" bind:value={line}>
-            {#each [0.5, 0.75, 1, 1.5, 2] as w (w)}<option value={w}>Lines {w} pt</option>{/each}
-          </select>
-        </div>
-        <span class="name">Colour</span>
-        <Segments label="Colour" options={[["colour", "Colour"], ["grey", "Greyscale"]]} value={ink} onchange={(v) => (ink = v)} />
-      </div>
-      <div class="set">
-        <span class="name top">Show</span>
-        <div class="two">
-          <label class="check"><input type="checkbox" bind:checked={withTiles} disabled={session.tiles === null} />Empty tiles</label>
-          <label class="check"><input type="checkbox" bind:checked={withNumbers} />Axis numbers</label>
-          <label class="check"><input type="checkbox" bind:checked={withGrid} />Grid</label>
-          <label class="check"><input type="checkbox" bind:checked={withLabels} />Curve labels</label>
-        </div>
-      </div>
-      <div class="set">
-        <span class="name top">Caption</span>
-        <div>
-          <label class="check"><input type="checkbox" bind:checked={also.caption} />Save it as a text file</label>
-          <textarea class="field" aria-label="Caption" value={text} {@attach whole} oninput={(e) => (ownCaption = e.currentTarget.value)}></textarea>
-        </div>
-      </div>
-      <div class="set">
-        <span class="name top">Also save</span>
-        <div>
-          <label class="check"><input type="checkbox" bind:checked={also.project} />Project file, to repeat the figure</label>
-          <label class="check"><input type="checkbox" bind:checked={also.cells} disabled={rows > MOST_ROWS} />Undecided cells as CSV</label>
-          {#if rows > MOST_ROWS}
-            <p class="s m under">{count(rows)} cells are too many for a table. The limit is {count(MOST_ROWS)}; a smaller depth has fewer.</p>
-          {:else if also.cells}
-            <p class="s m under">{count(rows, "line")}, about {megabytes.toFixed(megabytes < 10 ? 1 : 0)} MB</p>
-          {/if}
-          <label class="check"><input type="checkbox" bind:checked={also.latex} />Equations as LaTeX</label>
-          {#if Object.values(also).some(Boolean)}
-            <p class="s m under">{placeOfFiles(files, "figure")}</p>
-          {/if}
-        </div>
-      </div>
-    </div>
-  </div>
-  {#snippet footer()}
-    <span class="grow s m say-it" role="status">
-      {#if problem}<b class="bad">{problem}</b>
-      {:else if !ready}The plots are not finished yet.
-      {:else if missing.length > 0}{missing.length === 1 ? "Equation" : "Equations"} {missing.join(", ")} {missing.length === 1 ? "has" : "have"} no result and {missing.length === 1 ? "is" : "are"} not in the figure.
-      {:else if format === "svg"}Vector drawing, text stays text. The font is named and not contained.
-      {:else}{Math.round((millimetres / 25.4) * resolution)} × {Math.round((millimetres / 25.4) * resolution * proportion)} pixels{/if}
-    </span>
-    {#if layout !== "phone"}<button type="button" class="btn" onclick={() => (session.dialog = null)}>Cancel</button>{/if}
-    <button type="button" class="btn primary" disabled={!ready || saving || curves.length === 0} onclick={save}>Save {format.toUpperCase()}</button>
   {/snippet}
-</Dialog>
+</ExportFrame>
 
 <style>
-  .columns {
-    flex: 1;
-    display: grid;
-    grid-template: minmax(0, 1fr) / minmax(0, 1fr) 26rem;
-    min-height: 0;
-  }
-  .desk {
-    display: grid;
-    place-items: center;
-    align-content: center;
-    gap: 14px;
-    min-width: 0;
-    background: var(--sunk);
-    border-right: 1px solid var(--line);
-    padding: 16px 0;
-    overflow: hidden;
-  }
   .sheet {
     background: var(--sheet);
     padding: 18px;
   }
-  .desk p {
-    display: flex;
-    gap: 16px;
-  }
-  .options {
-    overflow: auto;
-    padding: 0 20px;
-    scrollbar-width: thin;
-    scrollbar-color: var(--edge) transparent;
-  }
-  .set {
-    grid-template-columns: 5.25rem minmax(0, 1fr);
-    gap: 8px 12px;
-    padding: 11px 0;
-    border-bottom: 1px solid var(--line);
-  }
-  .set:last-child {
-    border: 0;
-  }
-  .set .top {
-    align-self: start;
-    line-height: var(--ctl);
-  }
-  .two {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0 10px;
-  }
-  .other {
-    margin-top: 6px;
-  }
-  .under {
-    padding: 0 0 6px 1.75rem;
-  }
-  textarea {
-    display: block;
-    padding: 7px 10px;
-    font-size: var(--fs-s);
-    line-height: 1.38;
-    resize: none;
-    overflow: hidden;
-  }
-  .say-it {
-    min-width: 12rem;
-  }
-  .bad {
-    color: var(--bad);
-  }
-  :global(:is([data-layout="upright"], [data-layout="phone"])) .columns {
-    display: block;
-    overflow: auto;
-  }
-  :global(:is([data-layout="upright"], [data-layout="phone"])) .desk {
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
-    padding: 10px 0 8px;
-    gap: 6px;
-  }
   :global([data-layout="phone"]) .sheet {
     padding: 8px;
-  }
-  :global(:is([data-layout="upright"], [data-layout="phone"])) .options {
-    overflow: visible;
-    padding: 0 16px;
-  }
-  :global([data-layout="phone"]) .set {
-    grid-template-columns: 4.25rem minmax(0, 1fr);
   }
 </style>

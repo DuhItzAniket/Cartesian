@@ -8,7 +8,3 @@ export function savedFiles({ keepsFile }: Files, { written, left }: Saved): Noti
     lines: left.length > 0 ? [`Not written: ${left.join(", ")}.`] : [],
   };
 }
-
-/** Below the choice of further files. */
-export const placeOfFiles = ({ asksOnce }: Files, first: string) =>
-  asksOnce ? `The further files get the name of the ${first} and lie beside it.` : "On this device the system asks for the place of every file.";

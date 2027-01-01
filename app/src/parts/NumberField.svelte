@@ -44,7 +44,7 @@
   }
 </script>
 
-<span class={["around", { unit: unit !== "" }]} data-unit={unit}><input
+<span class={["around", { unit: unit !== "", word: unit.length > 1 }]} data-unit={unit}><input
   class="field number"
   type="text"
   inputmode="text"
@@ -76,6 +76,9 @@
   }
   .unit input {
     padding-right: calc(8px + 0.37em);
+  }
+  .word input {
+    padding-right: calc(8px + 2em);
   }
   input[aria-invalid="true"] {
     box-shadow: inset 0 0 0 1px var(--bad);

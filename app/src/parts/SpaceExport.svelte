@@ -2,11 +2,11 @@
   import { untrack } from "svelte";
   import { files } from "#files";
   import type { Part } from "../files/types.ts";
-  import { placeOfFiles, savedFiles } from "../files/words.ts";
+  import { savedFiles } from "../files/words.ts";
   import { palettes } from "../appearance/palettes.ts";
   import { settings } from "../appearance/settings.svelte.ts";
   import { PLOT_FONT } from "../plot/draw.ts";
-  import { cellsCsv, escape, MILLIMETRES, MOST_ROWS, withResolution } from "../plot/figure.ts";
+  import { cellsCsv, columns, escape, MILLIMETRES, MOST_ROWS, withResolution, type Column } from "../plot/figure.ts";
   import { count } from "../plot/words.ts";
   import { shapeTitle } from "../project/space.ts";
   import { messageOf, type Session } from "../session.svelte.ts";
@@ -18,8 +18,10 @@
   import { cutCsv, frameOf, planeWords } from "../space/section.ts";
   import { SurfacePainter } from "../space/surface-gl.ts";
   import { atMost, degrees, missing, number, onlyRounding, seenFrom } from "../space/words.ts";
-  import Dialog from "./Dialog.svelte";
-  import NumberField from "./NumberField.svelte";
+  import Check from "./Check.svelte";
+  import ExportFrame from "./ExportFrame.svelte";
+  import FigureSize from "./FigureSize.svelte";
+  import Resolution from "./Resolution.svelte";
   import Segments from "./Segments.svelte";
 
   let { session, layout }: { session: Session; layout: string } = $props();
@@ -32,7 +34,7 @@
   let format = $state<"svg" | "png">("svg");
   let meshFormat = $state<"stl" | "obj">("stl");
   let table = $state<"line" | "cells">("line");
-  let column = $state<"one" | "two" | "other">("one");
+  let column = $state<Column>("one");
   let other = $state(120);
   let points = $state(7);
   let resolution = $state(300);
@@ -47,9 +49,9 @@
   let problem = $state("");
   let saving = $state(false);
   let toOrigin = $state(false);
-  let room = $state(0);
-  let high = $state(0);
-  let desk = $state<HTMLCanvasElement>();
+  /** The preview, and its width in the units of the page. */
+  let sheet = $state<HTMLCanvasElement>();
+  let shownWidth = $state(0);
 
   const all = $derived(surfacesOf(session));
   const surfaces = $derived(all.surfaces.filter((s) => !s.stale));
@@ -62,7 +64,7 @@
   /** The numbers of STL are too coarse for this mesh where it lies. */
   const far = $derived(!shape && mesh !== null && tooFarForStl(mesh.result));
 
-  const millimetres = $derived(column === "one" ? 86 : column === "two" ? 178 : other);
+  const millimetres = $derived(column === "other" ? other : columns[column]);
   /** The whole box is shown, as large as it fits, and not a part of it. */
   const complete = $derived.by(() => {
     const { zoom, right, down } = session.project.space.camera;
@@ -201,22 +203,13 @@
       reader.readAsDataURL(new Blob([bytes], { type: "image/png" }));
     });
 
-  // Preview: the finished figure, drawn smaller by the browser. Beside the options it also has to fit into the height,
-  // with its border and the line below it.
-  const shownHeight = $derived(layout === "phone" ? 220 : layout === "upright" ? 500 : Math.max(60, Math.min(500, high - 110)));
-  const shownWidth = $derived(Math.max(60, Math.min(room - 56, layout === "phone" ? 260 : 540, shownHeight / proportion)));
-
-  /** The field is as high as its text, so that it needs no scrollbar beside the one of the options. */
-  function fieldHeight(field: HTMLTextAreaElement) {
-    void [text, room, settings.textScale];
-    field.style.height = "0";
-    field.style.height = `${field.scrollHeight + field.offsetHeight - field.clientHeight}px`;
-  }
+  // Preview: the finished figure, drawn smaller by the browser.
+  const fitted = ({ width, height }: { width: number; height: number }) => Math.max(60, Math.min(width, height / proportion));
   let previewed = 0;
   $effect(() => {
-    void [style, ready, surfaces, shaped, pane, all.cuts];
-    if (!desk || room === 0 || what === "data") return;
-    const canvas = desk;
+    void [style, ready, surfaces, shaped, pane, all.cuts, shownWidth];
+    if (!sheet || what === "data") return;
+    const canvas = sheet;
     cancelAnimationFrame(previewed);
     previewed = requestAnimationFrame(() => {
       try {
@@ -248,6 +241,19 @@
     return meshFormat === "stl" ? stl(own, session.project.title) : obj(own, note);
   }
 
+  /** The table as text. `few`: its first lines only, for the preview. */
+  function tableFile(few = false): string | Uint8Array<ArrayBuffer> {
+    const frame = frameOf(section!, session.project.space.box);
+    if (table === "line") return cutCsv(cutLines, `Section ${sectionName(section!)}: lines from the triangles of the mesh, a preview. Points of one line follow each other.\n${caption}`);
+    const list = few ? enclosed.slice(0, 1).map(({ number, result }) => ({ number, result: { ...result, cells: result.cells.slice(0, 64), markedCells: Math.min(32, result.markedCells) } })) : enclosed;
+    return cellsCsv(list, [`Undecided cells of the section ${sectionName(section!)}: every point of its curve in the box lies in one of them.`, planeWords(frame), caption].filter(Boolean).join("\n"), frame.names);
+  }
+  const firstLines = $derived.by(() => {
+    if (what !== "data" || !section || !possible) return "";
+    const text = tableFile(true);
+    return (typeof text === "string" ? text : new TextDecoder().decode(text)).split("\n", 18).join("\n");
+  });
+
   async function save() {
     saving = true;
     problem = "";
@@ -257,12 +263,7 @@
       const parts: Part[] = [];
       if (what === "mesh") parts.push({ ending: meshFormat, content: meshFile() });
       else if (what === "data") {
-        const frame = section && frameOf(section, session.project.space.box);
-        const content =
-          table === "line"
-            ? cutCsv(cutLines, `Section ${sectionName(section!)}: lines from the triangles of the mesh, a preview. Points of one line follow each other.\n${caption}`)
-            : cellsCsv(enclosed, [`Undecided cells of the section ${sectionName(section!)}: every point of its curve in the box lies in one of them.`, planeWords(frame!), caption].filter(Boolean).join("\n"), frame!.names);
-        parts.push({ ending: "csv", content });
+        parts.push({ ending: "csv", content: tableFile() });
       } else {
         parts.push({ ending: format, content: format === "svg" ? await svg() : withResolution(await png(whole(resolution / 96)), resolution / 25.4) });
         if (also.caption) parts.push({ ending: "txt", content: `${text}\n` });
@@ -280,241 +281,135 @@
   }
   const possible = $derived(what === "data" ? (table === "line" ? cutLines.length > 0 : enclosed.length > 0 && rows <= MOST_ROWS) : what === "mesh" ? (shape ? shaped?.slice?.dimension === 3 : mesh !== null && mesh.result.triangles.length > 0) : shape ? shaped !== null : surfaces.length > 0);
   const button = $derived(`Save ${(what === "figure" ? format : what === "mesh" ? meshFormat : "csv").toUpperCase()}`);
+
+  /** What the file does not hold, or why it cannot be saved yet. */
+  const status = $derived.by(() => {
+    if (!ready) return "The picture is not finished yet.";
+    if (what !== "figure") return "";
+    if (format === "png") return `${Math.round((millimetres / 25.4) * resolution)} × ${Math.round((millimetres / 25.4) * resolution * proportion)} px`;
+    return shape ? "Font not embedded" : "Surface as image, font not embedded";
+  });
+  /** What is in the mesh or the table, with its limits. */
+  const facts = $derived.by<readonly string[]>(() => {
+    if (what === "mesh") {
+      const unit = `${meshFormat.toUpperCase()} names no unit.`;
+      if (shape) return [shaped?.slice?.dimension === 3 ? `Slice, closed solid, ${count(shaped.slice.counts[2], "face")}.` : "The slice is no solid.", unit];
+      if (!mesh) return ["No surface."];
+      const { triangles, facts } = mesh.result;
+      return [`${count(triangles.length / 3, "triangle")}, uncut, ${facts.closed ? "closed" : "open: no solid"}.`, missing(mesh.result), unit];
+    }
+    if (!section) return ["No section."];
+    if (table === "line") return [`${count(cutLines.reduce((sum, c) => sum + c.cut.segments.length / 6, 0), "segment")}. Preview: from the triangles, not from the formula.`];
+    return [`${count(rows, "cell")}. Every point of the exact curve in the box lies in one of them.`, ...(rows > MOST_ROWS ? [`A table holds ${count(MOST_ROWS)}.`] : [])];
+  });
 </script>
 
-<Dialog title="Export" kind="page" onclose={() => (session.dialog = null)}>
-  <div class="columns">
-    <div class="desk" bind:clientWidth={room} bind:clientHeight={high}>
-      {#if what === "data"}
-        <p class="data">A table with the section {section ? sectionName(section) : ""} as text.</p>
-      {:else if room > 0}
-        <div class="sheet" role="img" aria-label="Preview of the figure"><canvas bind:this={desk} style:width="{shownWidth}px" style:height="{shownWidth * proportion}px"></canvas></div>
-        {#if what === "figure"}
-          <p class="s m">
-            <span data-test="figure-size">{Math.round(millimetres)} mm × {Math.round(millimetres * proportion)} mm</span>
-            <span>shown at {Math.round((shownWidth / size.width) * 100)} %</span>
-          </p>
-        {/if}
-      {/if}
-    </div>
-    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-    <div class="options" tabindex="0" role="group" aria-label="Choices for the export">
-      <div class="set">
-        <span class="name">Save</span>
-        <Segments label="What to save" options={shape ? [["figure", "Figure"], ["mesh", "3D shape"]] : [["figure", "Figure"], ["mesh", "3D shape"], ["data", "Data"]]} value={what} onchange={(v) => (what = v)} />
-        {#if what === "figure"}
-          <span class="name">Format</span>
-          <Segments label="Format" options={[["svg", "SVG"], ["png", "PNG"]]} value={format} onchange={(v) => (format = v)} />
-          {#if format === "png" || !shape}
-            <label class="name" for="resolution">{format === "png" ? "Resolution" : "Surface"}</label>
-            <select id="resolution" class="field" bind:value={resolution}>
-              {#each [150, 300, 600] as r (r)}<option value={r}>{r} pixels per inch</option>{/each}
-            </select>
-          {/if}
-        {:else if what === "mesh"}
-          <span class="name">Format</span>
-          <Segments label="Format" options={[["stl", "STL"], ["obj", "OBJ"]]} value={meshFormat} onchange={(v) => (meshFormat = v)} />
-          {#if !shape && surfaces.length > 1}
-            <label class="name" for="which">Surface</label>
-            <select id="which" class="field" value={String(mesh?.id)} onchange={(e) => (chosen = Number(e.currentTarget.value))}>
-              {#each surfaces as s (s.id)}<option value={String(s.id)}>{session.numberOf(s.id)}: {session.lineOf(entryOf(s.id))}</option>{/each}
-            </select>
-          {/if}
-          {#if meshFormat === "stl" && far}
-            <span class="name top">Place</span>
-            <label class="check"><input type="checkbox" bind:checked={toOrigin} />Move the middle of the box to the origin</label>
-          {/if}
-        {:else}
-          <span class="name top">Table</span>
-          <div class="choices">
-            <label class="check"><input type="radio" name="table" value="line" bind:group={table} disabled={!section} />Points of the cut line, x, y and z</label>
-            <label class="check"><input type="radio" name="table" value="cells" bind:group={table} disabled={enclosed.length === 0} />Undecided cells of the plotter</label>
-          </div>
-        {/if}
+<ExportFrame
+  title="Export"
+  {layout}
+  {status}
+  {problem}
+  caption={what === "figure" ? text : undefined}
+  oncaption={(t) => (ownCaption = t)}
+  {button}
+  disabled={!ready || saving || !possible}
+  onsave={save}
+  onclose={() => (session.dialog = null)}
+>
+  {#snippet desk(room)}
+    {#if what === "data"}
+      <div class="table"><pre aria-label="First lines of the table">{firstLines}</pre></div>
+    {:else}
+      {const width = $derived(fitted(room))}
+      <div class="sheet" role="img" aria-label="Preview of the figure">
+        <canvas bind:this={sheet} bind:clientWidth={shownWidth} style:width="{width}px" style:height="{width * proportion}px"></canvas>
       </div>
-      {#if what === "figure"}
-        <div class="set">
-          {#if shape}
-            <span class="name">Picture</span>
-            <Segments label="Picture of the shape" options={[["projection", "Projection"], ["slice", "Slice"]]} value={pane} onchange={(v) => (pane = v)} />
-          {:else}
-            <span class="name">View</span>
-            <p>As on screen<br /><span class="s m">Direction {number(session.project.space.camera.direction, 4)}°, elevation {number(session.project.space.camera.elevation, 4)}°, {session.project.space.camera.perspective ? "perspective" : "parallel"}</span></p>
-          {/if}
-        </div>
-        <div class="set">
-          <span class="name">Width</span>
-          <div>
-            <Segments label="Width" options={[["one", "One column"], ["two", "Two columns"], ["other", "Other"]]} value={column} onchange={(v) => (column = v)} />
-            {#if column === "other"}
-              <div class="row other"><NumberField label="Width in millimetres" value={other} onchange={(v) => (other = Math.min(1000, Math.max(20, v)))} /><span class="m">mm</span></div>
-            {:else}<p class="s m">86 mm; two columns are 178 mm</p>{/if}
-          </div>
-          <span class="name">Text</span>
-          <select class="field" aria-label="Size of the text" bind:value={points}>
-            {#each [6, 7, 8, 9, 10, 12] as p (p)}<option value={p}>{p} pt</option>{/each}
-          </select>
-          <span class="name">Colour</span>
-          <Segments label="Colour" options={[["colour", "Colour"], ["grey", "Greyscale"]]} value={ink} onchange={(v) => (ink = v)} />
-        </div>
-        <div class="set">
-          <span class="name top">Show</span>
-          <div class="two">
-            {#if !shape}<label class="check"><input type="checkbox" bind:checked={withAxes} disabled={session.project.space.axes === "none"} />Axes</label>{/if}
-            <label class="check"><input type="checkbox" bind:checked={withBar} />{shape ? "Scale" : "Colour bar"}</label>
-            {#if section && !shape}<label class="check"><input type="checkbox" bind:checked={withHandle} />Name of the section</label>{/if}
-          </div>
-        </div>
-        <div class="set">
-          <span class="name top">Caption</span>
-          <div>
-            <label class="check"><input type="checkbox" bind:checked={also.caption} />Save it as a text file</label>
-            <textarea class="field" aria-label="Caption" value={text} {@attach fieldHeight} oninput={(e) => (ownCaption = e.currentTarget.value)}></textarea>
-          </div>
-        </div>
-      {:else}
-        <p class="about m">
-          {#if what === "mesh"}
-            {#if shape}The slice as a closed solid, {shaped?.slice?.dimension === 3 ? count(shaped.slice.counts[2], "face") : "not available here"}.
-            {:else if mesh}{count(mesh.result.triangles.length / 3, "triangle")} of the whole surface, uncut. {mesh.result.facts.closed ? "The mesh is closed." : "The mesh is open; a printer needs a closed one."} {missing(mesh.result)}{" "}{#if meshFormat === "stl" && far && !toOrigin}<b>STL has seven digits. So far from the origin, corners move by a noticeable part of a triangle, and some triangles turn over.</b> Move the shape to the origin, or take OBJ.{/if}{/if}
-            Lengths are those of the equation; {meshFormat === "stl" ? "STL names no unit" : "OBJ names no unit"}.
-          {:else if !section}There is no section. Add one with the tool "Section plane".
-          {:else if table === "line"}{count(cutLines.reduce((sum, c) => sum + c.cut.segments.length / 6, 0), "segment")} from the triangles. This is a preview: it follows the mesh, not the formula.
-          {:else}{count(rows, "cell")}. Every point of the exact curve in the box lies in one of them.{/if}
-        </p>
-      {/if}
-      <div class="set">
-        <span class="name top">Also save</span>
-        <div>
-          <label class="check"><input type="checkbox" bind:checked={also.project} />Project file, to repeat it</label>
-          {#if also.project || (also.caption && what === "figure")}
-            <p class="s m under">{placeOfFiles(files, what === "figure" ? "figure" : what === "mesh" ? "shape" : "table")}</p>
-          {/if}
-        </div>
-      </div>
-    </div>
-  </div>
-  {#snippet footer()}
-    <span class="grow s m say-it" role="status">
-      {#if problem}<b class="bad">{problem}</b>
-      {:else if !ready}The picture is not finished yet.
-      {:else if what === "figure"}
-        {#if format === "png"}{Math.round((millimetres / 25.4) * resolution)} × {Math.round((millimetres / 25.4) * resolution * proportion)} pixels
-        {:else if shape}Vector drawing, text stays text. The font is named and not contained.
-        {:else}Axes and text are vectors. The shaded surface with its lines is an image, {resolution} pixels per inch.{/if}
-      {/if}
-    </span>
-    {#if layout !== "phone"}<button type="button" class="btn" onclick={() => (session.dialog = null)}>Cancel</button>{/if}
-    <button type="button" class="btn primary" disabled={!ready || saving || !possible} onclick={save}>{button}</button>
+      {#if what === "figure"}<p class="s m" data-test="figure-size">{Math.round(millimetres)} mm × {Math.round(millimetres * proportion)} mm</p>{/if}
+    {/if}
   {/snippet}
-</Dialog>
+  {#snippet options()}
+    <div class="whole">
+      <Segments label="What to save" options={shape ? [["figure", "Figure"], ["mesh", "3D shape"]] : [["figure", "Figure"], ["mesh", "3D shape"], ["data", "Data"]]} value={what} onchange={(v) => (what = v)} />
+    </div>
+    {#if what === "figure"}
+      <span class="name">Format</span>
+      <Segments label="Format" options={[["svg", "SVG"], ["png", "PNG"]]} value={format} onchange={(v) => (format = v)} />
+      {#if format === "png" || !shape}<Resolution bind:value={resolution} />{/if}
+      {#if shape}
+        <span class="name">Picture</span>
+        <Segments label="Picture of the shape" options={[["projection", "Projection"], ["slice", "Slice"]]} value={pane} onchange={(v) => (pane = v)} />
+      {/if}
+      <FigureSize bind:column bind:other />
+      <label class="name" for="points">Text</label>
+      <select id="points" class="field" bind:value={points}>
+        {#each [6, 7, 8, 9, 10, 12] as p (p)}<option value={p}>{p} pt</option>{/each}
+      </select>
+      <span class="name">Colour</span>
+      <Segments label="Colour" options={[["colour", "Colour"], ["grey", "Greyscale"]]} value={ink} onchange={(v) => (ink = v)} />
+      <span class="name top">Show</span>
+      <div class="two">
+        {#if !shape}<Check name="Axes" bind:checked={withAxes} disabled={session.project.space.axes === "none"}>Axes</Check>{/if}
+        <Check name={shape ? "Scale" : "Colour bar"} bind:checked={withBar}>{shape ? "Scale" : "Colour bar"}</Check>
+        {#if section && !shape}<Check name="Name of the section" bind:checked={withHandle}>Section</Check>{/if}
+      </div>
+    {:else if what === "mesh"}
+      <span class="name">Format</span>
+      <Segments label="Format" options={[["stl", "STL"], ["obj", "OBJ"]]} value={meshFormat} onchange={(v) => (meshFormat = v)} />
+      {#if !shape && surfaces.length > 1}
+        <label class="name" for="which">Surface</label>
+        <select id="which" class="field" value={String(mesh?.id)} onchange={(e) => (chosen = Number(e.currentTarget.value))}>
+          {#each surfaces as s (s.id)}<option value={String(s.id)}>{session.numberOf(s.id)}: {session.lineOf(entryOf(s.id))}</option>{/each}
+        </select>
+      {/if}
+      {#if meshFormat === "stl" && far}
+        <span class="name">Place</span>
+        <Check name="Move the middle of the box to the origin" bind:checked={toOrigin}>Move the middle of the box to the origin</Check>
+      {/if}
+    {:else}
+      <span class="name">Table</span>
+      <Segments label="Table" options={[["line", "Cut line", "Points of the cut line, x, y and z"], ["cells", "Undecided cells", "Undecided cells of the plotter"]]} value={table} onchange={(v) => (table = v)} />
+    {/if}
+    {#if what !== "figure"}
+      <div class="whole facts m">
+        {#each facts as fact (fact)}<p>{fact}</p>{/each}
+        {#if what === "mesh" && meshFormat === "stl" && far && !toOrigin}<p class="bad"><b>STL has seven digits: so far from the origin corners move, and some triangles turn over.</b></p>{/if}
+      </div>
+    {/if}
+    <span class="name top">Files</span>
+    <div class="two">
+      {#if what === "figure"}<Check name="Caption as a text file" bind:checked={also.caption}>Caption</Check>{/if}
+      <Check name="Project file, to repeat it" bind:checked={also.project}>Project</Check>
+    </div>
+  {/snippet}
+</ExportFrame>
 
 <style>
-  .columns {
-    flex: 1;
-    display: grid;
-    grid-template: minmax(0, 1fr) / minmax(0, 1fr) 26rem;
-    min-height: 0;
-  }
-  .desk {
-    display: grid;
-    place-items: center;
-    align-content: center;
-    gap: 14px;
-    min-width: 0;
-    background: var(--sunk);
-    border-right: 1px solid var(--line);
-    padding: 16px 0;
-    overflow: hidden;
-  }
   .sheet {
     background: var(--sheet);
     padding: 18px;
   }
-  .desk p {
-    display: flex;
-    gap: 16px;
+  .table {
+    width: calc(100% - 32px);
+    padding: 12px 14px;
+    background: var(--paper);
   }
-  .options {
-    overflow: auto;
-    padding: 0 20px;
-    scrollbar-width: thin;
-    scrollbar-color: var(--edge) transparent;
-  }
-  .set {
-    grid-template-columns: 5.25rem minmax(0, 1fr);
-    gap: 8px 12px;
-    padding: 11px 0;
-    border-bottom: 1px solid var(--line);
-  }
-  .set:last-child {
-    border: 0;
-  }
-  .set .top {
-    align-self: start;
-    line-height: var(--ctl);
-  }
-  .two {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0 10px;
-  }
-  .other {
-    margin-top: 6px;
-  }
-  textarea {
-    display: block;
-    padding: 7px 10px;
-    font-size: var(--fs-s);
-    line-height: 1.38;
-    resize: none;
+  /* Long lines fade out at the end, so that nobody takes the visible part for all of them. */
+  pre {
+    margin: 0;
     overflow: hidden;
+    mask-image: linear-gradient(to left, transparent, currentColor 2rem);
+    color: var(--ink2);
+    font: 0.8125rem/1.5 ui-monospace, Menlo, Consolas, monospace;
   }
-  .under {
-    padding: 0 0 6px 1.75rem;
-  }
-  .say-it {
-    min-width: 12rem;
-  }
-  .choices {
+  .facts {
     display: grid;
-  }
-  .choices input {
-    border-radius: 50%;
-  }
-  .about,
-  .data {
-    padding: 11px 0;
-    border-bottom: 1px solid var(--line);
-  }
-  .desk .data {
-    border: 0;
-    padding: 16px;
-  }
-  .options:focus-visible {
-    outline-offset: -2px;
+    gap: 4px;
+    line-height: 1.35;
   }
   .bad {
     color: var(--bad);
   }
-  :global(:is([data-layout="upright"], [data-layout="phone"])) .columns {
-    display: block;
-    overflow: auto;
-  }
-  :global(:is([data-layout="upright"], [data-layout="phone"])) .desk {
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
-    padding: 10px 0 8px;
-    gap: 6px;
-  }
   :global([data-layout="phone"]) .sheet {
     padding: 8px;
-  }
-  :global(:is([data-layout="upright"], [data-layout="phone"])) .options {
-    overflow: visible;
-    padding: 0 16px;
-  }
-  :global([data-layout="phone"]) .set {
-    grid-template-columns: 4.25rem minmax(0, 1fr);
   }
 </style>

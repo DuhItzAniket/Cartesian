@@ -7,6 +7,9 @@ import { mark, Occupancy } from "./raster.ts";
 import type { Size } from "./view.ts";
 
 export const MILLIMETRES = 96 / 25.4;
+/** Usual widths of one and of two columns in journals, in millimetres. */
+export const columns = { one: 86, two: 178 } as const;
+export type Column = keyof typeof columns | "other";
 
 export interface Figure {
   readonly view: View;
