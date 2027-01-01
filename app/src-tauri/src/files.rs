@@ -488,12 +488,26 @@ fn table_text(bytes: Vec<u8>) -> String {
         Some([0xfe, 0xff]) => u16::from_be_bytes,
         _ => {
             return String::from_utf8(bytes)
-                .unwrap_or_else(|e| e.as_bytes().iter().map(|b| char::from(*b)).collect());
+                .unwrap_or_else(|e| e.as_bytes().iter().map(|b| windows_1252(*b)).collect());
         }
     };
     let (pairs, _) = bytes[2..].as_chunks();
     let units: Vec<u16> = pairs.iter().map(|pair| unit(*pair)).collect();
     String::from_utf16_lossy(&units)
+}
+
+/// As Latin-1, but with letters and signs such as the dash for a minus in the place of 32 control characters. Five
+/// of them stay, as in browsers.
+fn windows_1252(byte: u8) -> char {
+    const SIGNS: [char; 32] = [
+        '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž',
+        '\u{8f}', '\u{90}', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}',
+        'ž', 'Ÿ',
+    ];
+    match byte {
+        0x80..=0x9f => SIGNS[usize::from(byte - 0x80)],
+        _ => char::from(byte),
+    }
 }
 
 /// The page could read the file that was opened last: it holds the project with this number, and saving goes
@@ -584,6 +598,10 @@ mod tests {
             assert_eq!(table_text(bytes), text);
         }
         assert_eq!(table_text(vec![0xff, 0xfe, 0x31]), "");
+        // The same bytes as in tests/table.test.ts.
+        let all: Vec<u8> = (0x80..=0x9f).collect();
+        let signs = "€\u{81}‚ƒ„…†‡ˆ‰Š‹Œ\u{8d}Ž\u{8f}\u{90}‘’“”•–—˜™š›œ\u{9d}žŸ";
+        assert_eq!(table_text(all), signs);
     }
 
     #[test]

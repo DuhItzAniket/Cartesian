@@ -52,16 +52,16 @@ const grouped: Record<Decimal, RegExp> = {
 };
 /** Digits with both signs, in any order. */
 const mixed = new RegExp(`^[+-]?(?=[\\d.,]*\\d)(?=[\\d.,]*,)(?=[\\d.,]*\\.)[\\d.,]+${exponent}$`);
-const missing = /^(?:|n\/?a|nan|null|-|—)$/i;
+const missing = /^(?:|n\/?a|nan|null|-|–|—)$/i;
 
 const isNumber = (field: string) => plain.point.test(field) || plain.comma.test(field) || mixed.test(field);
 const numberOf = (field: string, decimal: Decimal) => Number(decimal === "comma" ? field.replaceAll(".", "").replace(",", ".") : field.replaceAll(",", ""));
 
-/** Without quotes and the thin spaces between digits, and with the minus of the keyboard. */
+/** Without quotes and the thin spaces between digits, and with the minus of the keyboard in place of a real one or a dash. */
 function cleaned(raw: string): string {
   const field = raw.trim();
   const inside = /^"(.*)"$/s.exec(field)?.[1].replaceAll('""', '"') ?? /^'(.*)'$/s.exec(field)?.[1] ?? field;
-  const number = inside.trim().replaceAll("\u2212", "-").replace(/(?<=\d)[\u00a0\u202f\u2009](?=\d)/g, "");
+  const number = inside.trim().replace(/[\u2212\u2013]/g, "-").replace(/(?<=\d)[\u00a0\u202f\u2009](?=\d)/g, "");
   return isNumber(number) ? number : inside.trim();
 }
 
@@ -102,10 +102,13 @@ function unitIn(name: string, unit: string): string {
 /** Reads the lines with one divider. Null if no line holds two numbers then. */
 function readWith(divider: Divider, content: readonly { number: number; text: string }[], forced: Decimal | undefined): Table | null {
   const all: Line[] = content.map(({ number, text }) => ({ number, fields: split(text, divider) })).filter((l) => l.fields.some((f) => f !== ""));
-  const start = all.slice(0, MOST_HEADER).findIndex((l) => l.fields.filter(isNumber).length >= 2);
+  let start = all.slice(0, MOST_HEADER).findIndex((l) => l.fields.filter(isNumber).length >= 2);
   if (start < 0) return null;
+  const width = all[start].fields.length;
+  // A line above with one number and otherwise missing values is a row that lacks something, and no name or unit.
+  const incomplete = (l?: Line) => l?.fields.length === width && l.fields.some(isNumber) && l.fields.every((f) => isNumber(f) || missing.test(f));
+  while (incomplete(all[start - 1])) start--;
   const rows = all.slice(start);
-  const width = rows[0].fields.length;
   // Up to the first line of another width or with a word, so that the error is about that line.
   const wrong = rows.findIndex((l) => l.fields.length !== width || l.fields.some((f) => !isNumber(f) && !missing.test(f)));
   const decimal = forced ?? decimalOf(wrong < 0 ? rows : rows.slice(0, wrong));

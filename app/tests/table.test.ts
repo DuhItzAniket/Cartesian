@@ -65,6 +65,14 @@ test("headers, rows of units, comments and empty lines", () => {
   assert.deepEqual(labels("t 1\n3 4"), ["t", "1"], "one number in a line does not begin the table");
   const long = readTable("# of 1662\n\nMeasured by Boyle\nin Oxford, with care\n\nV\tP\n# again\n48\t29.125 # first\n\n46\t30.5625\n");
   assert.deepEqual([long.labels, long.columns, long.lines, long.skipped], [["V", "P"], [[48, 46], [29.125, 30.5625]], [8, 10], 2]);
+  // A first row that lacks a value is a row. It is left out and named, and does not become a name or a unit.
+  for (const [text, labels] of [["x,y\nNA,2\n3,4", ["x", "y"]], ["1;\n-;2\n3;4", ["", ""]]] as const) {
+    const table = readTable(text);
+    assert.deepEqual([table.labels, table.skipped], [labels, 0], text);
+    const { data, leftOut } = takeColumns(table, [0, 1]);
+    assert.deepEqual([data.columns, leftOut], [[[3], [4]], text.startsWith("x") ? [2] : [1, 2]], text);
+  }
+  assert.deepEqual(columns("\u20131 2\n3 \u20134"), [[-1, 3], [2, -4]], "a dash in place of a minus");
   // Names with spaces do not fit a table with spaces. The numbers do.
   const spaces = readTable("Volume (ml) Pressure\n1 2");
   assert.deepEqual([spaces.labels, spaces.skipped], [["", ""], 1]);
@@ -137,6 +145,9 @@ test("encodings of old and foreign programs", () => {
   const utf8 = new TextEncoder().encode(text);
   const latin = Uint8Array.from([...text].map((c) => c.charCodeAt(0)));
   for (const bytes of [utf8, Uint8Array.of(0xef, 0xbb, 0xbf, ...utf8), latin, utf16(true), utf16(false)]) assert.equal(decodeTable(bytes), text);
+  // The same signs as in src-tauri/src/files.rs.
+  const signs = "€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008dŽ\u008f\u0090‘’“”•–—˜™š›œ\u009džŸ";
+  assert.equal(decodeTable(Uint8Array.from(signs, (_, i) => 0x80 + i)), signs);
 });
 
 test("a table survives in a project file", () => {
