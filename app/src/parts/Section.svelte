@@ -64,18 +64,14 @@
     <Segments label="Direction of the plane" options={[["x", "x"], ["y", "y"], ["z", "z"], ["free", "Free"]]} value={axis === null ? "free" : names[axis]} onchange={along} />
   </div>
   {#if axis === null}
-    <div class="ln">
-      <span></span>
-      <div class="normal">
-        {#each names as name, d (name)}
-          <NumberField label="Factor of {name}" value={section.normal[d]} step={0.1} onchange={(v) => tilt(d, v)} />
-          <span class="math">{name}{d < 2 ? " +" : " = d"}</span>
-        {/each}
-      </div>
+    <div class="ln normal">
+      {#each names as name, d (name)}
+        <NumberField label="Factor of {name}" value={section.normal[d]} step={0.1} letter={name} onchange={(v) => tilt(d, v)} />
+      {/each}
     </div>
   {/if}
   <div class="ln valued">
-    <span class="math">{letter}</span>
+    <span class="letter"><math><mi>{letter}</mi></math></span>
     <input
       type="range"
       class="slider"
@@ -110,6 +106,7 @@
 <style>
   /* A block of controls that belongs to one entry. The columns are those of the rows above. */
   .cut {
+    container-type: inline-size;
     display: grid;
     gap: calc(6px * var(--gap));
     padding: calc(4px * var(--gap)) 16px calc(10px * var(--gap));
@@ -148,7 +145,7 @@
   .valued {
     grid-template-columns: 1.375rem minmax(0, 1fr) 4.5rem;
   }
-  .ln > .math,
+  .letter,
   .sign {
     justify-self: center;
   }
@@ -162,15 +159,22 @@
     height: calc(var(--ctl) + 2px);
     color: var(--ink2);
   }
-  .math {
-    font: italic 400 1.22em/1 var(--math);
-    white-space: nowrap;
-  }
+  /* Three fields from where the other controls begin. In a narrow sheet they take the whole row, and with large text a row each. */
   .normal {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr) auto);
-    gap: 5px;
-    align-items: center;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    margin-left: calc(1.375rem + 12px);
+  }
+  @container (max-width: 17.5rem) {
+    .normal {
+      margin-left: 0;
+    }
+  }
+  @container (max-width: 15rem) {
+    .normal {
+      grid-template-columns: minmax(0, 1fr);
+      margin-left: calc(1.375rem + 12px);
+    }
   }
   /* The box stands beside the choice where there is room. */
   .flow {

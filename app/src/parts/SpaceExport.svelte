@@ -5,13 +5,12 @@
   import { savedFiles } from "../files/words.ts";
   import { palettes } from "../appearance/palettes.ts";
   import { settings } from "../appearance/settings.svelte.ts";
-  import { PLOT_FONT } from "../plot/draw.ts";
   import { cellsCsv, columns, escape, MILLIMETRES, MOST_ROWS, withResolution, type Column } from "../plot/figure.ts";
   import { count } from "../plot/words.ts";
   import { shapeTitle } from "../project/space.ts";
   import { messageOf, type Session } from "../session.svelte.ts";
   import { surfacesOf } from "../space/from-session.ts";
-  import { NAME_FONT, paint, toSvg, type Mark } from "../space/marks.ts";
+  import { paint, toSvg, widthOf, type Mark } from "../space/marks.ts";
   import { meshOf, meshOfSolid, middleOf, moved, obj, stl, tooFarForStl } from "../space/mesh.ts";
   import { scaleNote } from "../space/heights.ts";
   import { heightFor, sectionName, shapePicture, surfacePicture, type PictureStyle } from "../space/scene.ts";
@@ -86,10 +85,7 @@
   const fontSize = $derived(points * POINT);
 
   const measurer = document.createElement("canvas").getContext("2d")!;
-  const measure = (text: string, font?: "name") => {
-    measurer.font = font ? `italic ${fontSize}px ${NAME_FONT}` : `${fontSize}px ${PLOT_FONT}`;
-    return measurer.measureText(text).width;
-  };
+  const measure = (text: string, font?: "name") => widthOf(measurer, text, fontSize, font);
   const look = $derived<Omit<PictureStyle, "size">>({
     colours, fontSize, measure, line: 0.9, cutWidth: 2.2, flatBar: false, showAxes: withAxes, showBar: withBar, showHandle: withHandle,
   });

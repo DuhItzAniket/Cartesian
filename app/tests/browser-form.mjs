@@ -335,6 +335,39 @@ export const formSingle = {
     }
   },
 
+  async "a number is seen with all its digits, or dots stand at its end and the tooltip has it"() {
+    for (const more of [{}, large]) {
+      for (const size of Object.keys(sizes)) {
+        const t = await open(size, "light", more);
+        const { page } = t;
+        const where = `at ${size}${more === large ? " with large text" : ""}`;
+        await open2(t, /Cut open/);
+        await t.press(page.getByRole("radio", { name: "Free" }));
+        for (const [name, value] of [["x", "-0.125"], ["y", "0.333"], ["z", "-1.5"]]) {
+          const factor = page.getByRole("textbox", { name: `Factor of ${name}` });
+          await factor.fill(value);
+          await factor.press("Enter");
+        }
+        const factors = await page.getByRole("textbox", { name: /^Factor of/ }).evaluateAll((all) => all.map((e) => [e.value, e.scrollWidth - e.clientWidth, e.title]));
+        assert.deepEqual(factors, [["\u22120.125", 0, ""], ["0.333", 0, ""], ["\u22121.5", 0, ""]], where);
+        await finish(t);
+      }
+    }
+    const t = await open("phone");
+    const { page } = t;
+    await add(t, "y = a x");
+    const value = page.getByRole("textbox", { name: "Value of a" });
+    for (const [typed, long] of [["0.000012345", true], ["1.23456789", true], ["-12345.678", true], ["1.25", false]]) {
+      await value.fill(typed);
+      await value.press("Enter");
+      await field(page, 1).count();
+      await value.evaluate((e) => e.blur());
+      const shown = await value.evaluate((e) => [e.value, e.title, getComputedStyle(e).textOverflow]);
+      assert.deepEqual(shown, [typed.replace("-", "\u2212"), long ? typed.replace("-", "\u2212") : "", "ellipsis"]);
+    }
+    await finish(t);
+  },
+
   async "a steep line has no steps on a screen with one pixel per unit, and every row of pixels has its colour"() {
     const t = await open("computer");
     const { page } = t;

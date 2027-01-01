@@ -54,13 +54,13 @@
 />
 
 <!-- x, w, or x with a number below the line. -->
-{#snippet axisLetter(name: string)}{name.charAt(0)}{#if name.length > 1}<sub>{name.slice(1)}</sub>{/if}{/snippet}
+{#snippet axisLetters(names: readonly string[])}<math><mrow>{#each names as name, i (i)}{#if name.length > 1}<msub><mi>{name.charAt(0)}</mi><mn>{name.slice(1)}</mn></msub>{:else}<mi>{name}</mi>{/if}{/each}</mrow></math>{/snippet}
 
 <div class="controls">
   <h3 class="hidden-text">Slice</h3>
   {#each shape.slices as value, i (i)}
     <div class="ln valued">
-      <span class="math" title={four ? "Position along the fourth direction; 0 is the centre. At each mark the slice passes corners." : `Position along direction ${axisName(shape.dimension - 1 - i)}; 0 is the centre`}>{@render axisLetter(letterOf(i))}</span>
+      <span class="math" title={four ? "Position along the fourth direction; 0 is the centre. At each mark the slice passes corners." : `Position along direction ${axisName(shape.dimension - 1 - i)}; 0 is the centre`}>{@render axisLetters([letterOf(i)])}</span>
       <div class="scale">
         <input
           type="range"
@@ -88,7 +88,7 @@
   <h3 class="hidden-text">Turn the shape</h3>
   {#if shape.kind === "cube" && four}
     <div class="ln">
-      <span class="math" aria-hidden="true" title="What points along the fourth direction">w</span>
+      <span class="math" aria-hidden="true" title="What points along the fourth direction">{@render axisLetters(["w"])}</span>
       <Segments
         label="What points along the fourth direction"
         options={Object.entries(cubePositions).map(([k, [name]]) => [k as CubePosition, name] as const)}
@@ -111,7 +111,7 @@
         <input type="checkbox" checked={chosen(plane)} aria-label="Turn in the plane {planeName(plane)} by dragging and playing" onchange={(e) => choose(plane, e.currentTarget.checked)} />
       </label>
       <span class="plane">
-        <span class="math">{@render axisLetter(axisName(plane[0]))}{@render axisLetter(axisName(plane[1]))}</span>
+        <span class="math">{@render axisLetters([axisName(plane[0]), axisName(plane[1])])}</span>
         <span class={["way", { seen: session.dragsShape || held }]} data-test="way">{#if same(plane, shape.chosen[0])}<Icon name="across" size={16} />{:else if same(plane, shape.chosen[1])}<Icon name="upright" size={16} />{/if}</span>
       </span>
       <input
@@ -139,13 +139,7 @@
     padding-bottom: 2px;
   }
   .math {
-    font: italic 400 1.22em/1 var(--math);
     white-space: nowrap;
-  }
-  sub {
-    font-size: 0.7em;
-    font-style: normal;
-    line-height: 0;
   }
   /* The columns are those of the rows above. */
   .ln {

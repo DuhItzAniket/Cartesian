@@ -89,7 +89,7 @@
         onpointerdown={(e) => e.preventDefault()}
         onclick={() => press(key)}
       >
-        {#if key.face === "erase"}<Icon name="erase" size={24} />{:else if key.face === "power"}<i class="power" aria-hidden="true"></i>{:else if key.kind === "name"}<i>{key.face}</i>{:else}{key.face}{/if}
+        {#if key.face === "erase"}<Icon name="erase" size={24} />{:else if key.face === "power"}<i class="power" aria-hidden="true"></i>{:else if key.kind === "name"}<math><mi>{key.face}</mi></math>{:else}{key.face}{/if}
       </button>
     {/each}
     </div>
@@ -132,23 +132,15 @@
   .digit {
     background: var(--raised);
   }
-  button i {
-    font-family: var(--math);
-    font-style: normal;
-  }
   i {
-    font-size: 1.2em;
-  }
-  .name i,
-  .sign i {
-    font-style: italic;
+    font: 400 1.2em/1 var(--math);
   }
   /* Drawn by the style sheet, because the name of the key is not x followed by n. */
   .power::before {
-    content: "x";
+    content: "\01d465";
   }
   .power::after {
-    content: "n";
+    content: "\01d45b";
     font-size: 0.6em;
     vertical-align: super;
   }

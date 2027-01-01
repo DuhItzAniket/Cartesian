@@ -1,4 +1,5 @@
 // Lines, areas and texts of a picture in space. The screen, PNG and SVG draw the same list, so that a figure is what was seen.
+import { italics } from "../formula/letters.ts";
 import { PLOT_FONT } from "../plot/draw.ts";
 import { escape } from "../plot/figure.ts";
 
@@ -25,7 +26,7 @@ export type Mark =
       readonly text: string;
       readonly size: number;
       readonly fill: string;
-      /** Names of axes are set in italics of the font for formulas. */
+      /** Names of axes are set in the letters of formulas. */
       readonly font?: "name";
       readonly bold?: boolean;
       readonly anchor?: "start" | "middle" | "end";
@@ -33,7 +34,21 @@ export type Mark =
       readonly halo?: string;
     };
 
-export const NAME_FONT = '"STIX Two Math", serif';
+const NAME_FONT = '"STIX Two Math", serif';
+/**
+ * In a file a plain letter stays a letter, also in programs without this font. The font for text of the same family has a
+ * true italic face.
+ */
+const NAME_FONT_IN_FILES = "'STIX Two Text', 'STIX Two Math', serif";
+/** For `document.fonts`, which loads a font for these characters before a canvas uses it. */
+export const nameSample = { font: `18px ${NAME_FONT}`, text: italics("xyz") };
+
+/** Width of a text or of the name of an axis, as `paint` sets it. */
+export function widthOf(g: CanvasRenderingContext2D, text: string, size: number, font?: "name"): number {
+  g.font = `${size}px ${font ? NAME_FONT : PLOT_FONT}`;
+  return g.measureText(font ? italics(text) : text).width;
+}
+
 const dots = (width: number) => [width, 2 * width];
 
 export function paint(g: CanvasRenderingContext2D, marks: readonly Mark[]): void {
@@ -41,16 +56,17 @@ export function paint(g: CanvasRenderingContext2D, marks: readonly Mark[]): void
   for (const m of marks) {
     g.globalAlpha = m.kind === "path" ? (m.opacity ?? 1) : 1;
     if (m.kind === "text") {
-      g.font = m.font ? `italic ${m.size}px ${NAME_FONT}` : `${m.bold ? 600 : 400} ${m.size}px ${PLOT_FONT}`;
+      const text = m.font ? italics(m.text) : m.text;
+      g.font = m.font ? `${m.size}px ${NAME_FONT}` : `${m.bold ? 600 : 400} ${m.size}px ${PLOT_FONT}`;
       g.textAlign = m.anchor === "middle" ? "center" : (m.anchor ?? "start");
       g.textBaseline = "alphabetic";
       if (m.halo) {
         g.strokeStyle = m.halo;
         g.lineWidth = m.size / 3;
-        g.strokeText(m.text, ...m.at);
+        g.strokeText(text, ...m.at);
       }
       g.fillStyle = m.fill;
-      g.fillText(m.text, ...m.at);
+      g.fillText(text, ...m.at);
       continue;
     }
     g.beginPath();
@@ -86,7 +102,7 @@ export function toSvg(marks: readonly Mark[]): string[] {
   return marks.map((m) => {
     if (m.kind === "disc") return `<circle cx="${f(m.at[0])}" cy="${f(m.at[1])}" r="${f(m.radius)}" ${attributes(m.fill, m.stroke, m.width)}/>`;
     if (m.kind === "text") {
-      const font = m.font ? `font-family="${escape(NAME_FONT.replaceAll('"', "'"))}" font-style="italic"` : `font-family="${escape(PLOT_FONT.replaceAll('"', "'"))}"`;
+      const font = m.font ? `font-family="${NAME_FONT_IN_FILES}" font-style="italic"` : `font-family="${escape(PLOT_FONT.replaceAll('"', "'"))}"`;
       const halo = m.halo ? ` stroke="${m.halo}" stroke-width="${f(m.size / 3)}" stroke-linejoin="round" paint-order="stroke"` : "";
       return `<text x="${f(m.at[0])}" y="${f(m.at[1])}" ${font} font-size="${f(m.size)}"${m.bold ? ' font-weight="600"' : ""} text-anchor="${m.anchor ?? "start"}" fill="${m.fill}"${halo}>${escape(m.text)}</text>`;
     }

@@ -203,7 +203,7 @@
         <h2>Box</h2>
         <div class="box">
           {#each ["x", "y", "z"] as const as axis (axis)}
-            <span class="math">{axis}</span>
+            <math><mi>{axis}</mi></math>
             <NumberField label="Least {axis}" value={box[`${axis}Min`]} onchange={(v) => side(axis, "Min", v)} />
             <span class="m">to</span>
             <NumberField label="Greatest {axis}" value={box[`${axis}Max`]} onchange={(v) => side(axis, "Max", v)} />
@@ -287,9 +287,6 @@
     grid-template-columns: 1.25rem minmax(0, 1fr) auto minmax(0, 1fr);
     gap: 8px;
     align-items: center;
-  }
-  .math {
-    font: italic 400 1.15em var(--math);
   }
   .row {
     flex-wrap: wrap;

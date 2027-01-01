@@ -23,6 +23,7 @@ import { axisOf, cutCsv, frameOf, fromShares, inShares, joined, offsets, planeWo
 import { atMost, degrees, facesOf, inShort, missing, number, seenFrom } from "../src/space/words.ts";
 import { Pace } from "../src/space/pace.ts";
 import { pointAt } from "../src/space/pick.ts";
+import { italics } from "../src/formula/letters.ts";
 import { isApart, isHigh, lineOf, partsOf } from "../src/formula/text.ts";
 import { History } from "../src/project/history.ts";
 import { wasmModule } from "./helpers.ts";
@@ -704,4 +705,10 @@ test("both pictures have lists of their own, and an equation can go to the other
   assert.deepEqual(entriesOf(p, "plane").map((e) => e.id), [line]);
   const back = sendEquation(p, plane, "plane")!;
   assert.deepEqual(entriesOf(back, "plane").map((e) => e.id), [line, plane]);
+});
+
+test("names of axes are the mathematical letters on a canvas, and plain letters in a file", () => {
+  assert.equal(italics("z = 1.50, h, A"), "\u{1d467} = 1.50, \u210e, \u{1d434}");
+  const written = toSvg([{ kind: "text", at: [1, 2], text: "x", size: 14, fill: "#000000", font: "name" }])[0];
+  assert.match(written, /font-family="'STIX Two Text', 'STIX Two Math', serif" font-style="italic".*>x<\/text>$/);
 });

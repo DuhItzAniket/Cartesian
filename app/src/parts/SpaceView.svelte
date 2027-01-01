@@ -1,8 +1,8 @@
 <script lang="ts">
   import { colourName } from "../appearance/colour.ts";
   import { settings } from "../appearance/settings.svelte.ts";
+  import { italics } from "../formula/letters.ts";
   import type { SurfaceResult, Triple } from "../engine/types.ts";
-  import { PLOT_FONT } from "../plot/draw.ts";
   import { decimalsOf, onStep, stepOf } from "../project/project.ts";
   import { angleOf, turned, type Shape, type SpaceCamera } from "../project/space.ts";
   import type { Session } from "../session.svelte.ts";
@@ -10,7 +10,7 @@
   import { formerSurfaces, surfacesOf } from "../space/from-session.ts";
   import { scaleNote } from "../space/heights.ts";
   import { coarser } from "../space/latest.ts";
-  import { NAME_FONT, paint, type Mark } from "../space/marks.ts";
+  import { nameSample, paint, widthOf, type Mark } from "../space/marks.ts";
   import { Pace } from "../space/pace.ts";
   import { pointAt } from "../space/pick.ts";
   import { sectionName, shapePicture, simplePicture, surfacePicture, type SurfacePicture } from "../space/scene.ts";
@@ -59,9 +59,9 @@
       if (width >= 20 && height >= 20) session.spaceSize = { width, height };
     });
     observer.observe(frame);
-    const wanted = [`400 13px "Source Sans 3"`, `600 13px "Source Sans 3"`, `italic 18px "STIX Two Math"`];
+    const wanted = [["400 13px \"Source Sans 3\"", "0123\u2212"], ["600 13px \"Source Sans 3\"", "0123\u2212"], [nameSample.font, nameSample.text]];
     // The canvas does not wait for fonts by itself.
-    void Promise.all(wanted.map((f) => document.fonts.load(f, "0123\u2212xyz"))).then(() => fonts++);
+    void Promise.all(wanted.map(([font, text]) => document.fonts.load(font, text))).then(() => fonts++);
     return () => observer.disconnect();
   });
 
@@ -131,8 +131,7 @@
   let measurer: CanvasRenderingContext2D | null = null;
   function measure(text: string, font?: "name"): number {
     measurer ??= document.createElement("canvas").getContext("2d")!;
-    measurer.font = font ? `italic ${fontSize}px ${NAME_FONT}` : `${fontSize}px ${PLOT_FONT}`;
-    return measurer.measureText(text).width;
+    return widthOf(measurer, text, fontSize, font);
   }
 
   let frameRequest = 0;
@@ -606,7 +605,7 @@
       {#if both}
         <div class="title" style:left="{i * paneWidth}px" style:max-width="{paneWidth - (i === 0 && !phone ? 110 : 0)}px">
           <h2>{which === "projection" ? "Projection" : "Slice"}</h2>
-          {#if which === "slice"}<span class="places">{#if shape.shape.dimension === 4}<i>s</i>{" = "}{/if}{shape.shape.slices.map(sliceText).join(", ")}</span>{/if}
+          {#if which === "slice"}<span class="places">{#if shape.shape.dimension === 4}<math><mi>s</mi></math>{" = "}{/if}{shape.shape.slices.map(sliceText).join(", ")}</span>{/if}
         </div>
       {:else}
         <div class="switch">
@@ -635,7 +634,7 @@
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
         <g onclick={() => fromEnd(axis, side)}>
           <circle cx={x} cy={y} r={side > 0 ? 11 : 5} class={{ far: side < 0 }} />
-          {#if side > 0}<text {x} y={y + 4.5}>{axis}</text>{/if}
+          {#if side > 0}<text {x} y={y + 4.5}>{italics(axis)}</text>{/if}
         </g>
       {/each}
     </svg>
@@ -710,10 +709,6 @@
   .places {
     color: var(--ink2);
   }
-  .places i {
-    margin-right: 0.1em;
-    font: italic 400 1.22em/1 var(--math);
-  }
   .switch {
     position: absolute;
     left: 8px;
@@ -778,7 +773,7 @@
     }
   }
   .gizmo text {
-    font: italic 400 15px var(--math);
+    font: 400 15px var(--math);
     text-anchor: middle;
     fill: var(--ink);
   }
