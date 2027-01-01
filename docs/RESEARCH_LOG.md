@@ -654,12 +654,15 @@ Earlier methods on the same records, common refit. The rules and settings of the
 - **Question:** Can the search of Abscissa and its derivative serve typed equations, with a statement about the domain, on every system and within a known time?
 - **Status:** Works natively and as WebAssembly in Node.js 22 or later on one laptop with Windows 11, x86-64. No page shows it, no phone ran it, and Lean was not available on that laptop: the step of the workflow that gives the certificates to `axioma-check` has not run.
 - **Predictions:** the texts, conditions and numbers of steps for 17 equations were written down before, from a port of the search in Python. All agree with the program, and 11 certificates are equal byte by byte. Of 17 texts of derivatives two are printed in another order of their factors, because a later step sorts them: `6*x*(x^2 + 1)^2` and `-sin(x)*sin(y)`.
-- **Random test:** 60,000 equations. Original and simplified form, read again from their texts, were enclosed at 363,323 points, and the enclosures met at all of them. At 11,172 further points the original has no value and the new form has one; a condition of the result was violated at every one. The slopes agreed with difference quotients at 378,318 points.
+- **Random test:** 60,000 equations. Original and simplified form, read again from their texts, were enclosed at 724,345 points, and the enclosures met at all of them; half of the points that were tried have whole coordinates. At 22,174 further points the original has no value and the new form has one; a condition of the result was violated at every one. The slopes agreed with difference quotients at 743,210 points.
 - **Found by the tests:**
   - Exact arithmetic on doubles makes `1.1x - x` to `0.10000000000000009*x`. Such a result is now searched again with decimal numbers that cannot be added.
   - `t + x - x` becomes `t`, and `y = t` is read as a curve over t. The text is then `y(x) = t`.
   - The comparison of a derivative failed for correct formulas where rounding decides, as for the sine of a number with 20 digits. Such points are recognised by interval arithmetic and left out.
-- **Times:** at most 0.4 s natively and 0.3 s as WebAssembly for the slowest request found, a product of 200 factors. All limits count work.
+- **Found by a review:** 36,000 other equations were compared with mpmath at 60 digits, and their 7,185 certificates replayed by a second program in Python that follows the Lean sources. Before the corrections such a comparison showed two errors:
+  - `x^a + 0 ln(x)` became `x^a` without the condition x > 0, because `x^a` was taken to need it as well. For a = 2 it does not. The random test had no whole coordinates and could not see this; it has them now.
+  - Results with e·e could not be typed, because `e^2` is read as a value of the exponential function.
+- **Times:** at most 2 s natively and 1 s as WebAssembly for the slowest request found, the derivative of 98 nested `min`, which is then refused as too long. An earlier version of this entry said 0.4 s. All limits count work.
 - **Open:** times on phones; the run of the workflow with Lean; odd roots; rules with conditions such as x/x = 1, which need a new format of the certificates.
 
 ## 2. Lean theorems in v0.7.0

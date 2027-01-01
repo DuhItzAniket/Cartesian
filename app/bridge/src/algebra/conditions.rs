@@ -1,6 +1,6 @@
 //! Conditions such as x ≠ 0 that a formula needs to have a value.
 
-use abscissa::{BinOp, Expr, RewriteCertificate, RewriteDir, RuleId, Tape, UnaryOp};
+use abscissa::{BinOp, Domain, Expr, RewriteCertificate, RewriteDir, RuleId, Tape, UnaryOp};
 
 use super::{at, squares};
 
@@ -18,6 +18,15 @@ pub struct Condition {
     pub must: Must,
 }
 
+impl Condition {
+    /// At least 0 and not 0 is positive.
+    fn and(&mut self, must: Must) {
+        if self.must != must {
+            self.must = Must::Positive;
+        }
+    }
+}
+
 /// What can be said about the sign of an expression wherever it has a value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Sign {
@@ -33,10 +42,13 @@ fn constant(e: &Expr) -> Option<f64> {
     Some(tape.eval_scalar(&[]))
 }
 
-/// A constant that is certainly not 0, although it may be rounded.
+/// A constant that is certainly positive, or at least certainly not 0. Its value may be rounded so much that not
+/// even the sign is right, as for the sine of a number with 20 digits, but the enclosure contains the true one.
 fn clearly(e: &Expr, positive: bool) -> bool {
-    let least = if matches!(e, Expr::Num(_)) { 0.0 } else { 1e-9 };
-    constant(e).is_some_and(|v| v.is_finite() && (v > least || !positive && v < -least))
+    Tape::try_compile(e, &[]).is_ok_and(|tape| {
+        let (range, _, domain) = tape.eval_interval_decorated(&[]);
+        domain == Domain::Everywhere && (range.lo > 0.0 || !positive && range.hi < 0.0)
+    })
 }
 
 fn sign(e: &Expr) -> Sign {
@@ -80,68 +92,128 @@ fn sign(e: &Expr) -> Sign {
     }
 }
 
+/// A condition of one part of a formula.
+#[derive(Debug, Clone)]
+struct Need {
+    condition: Condition,
+    /// The exponent, if it has letters. `x^a` has a value for every positive x, but for a = 2 also for all others:
+    /// then the condition is enough and not always necessary.
+    exponent: Option<Expr>,
+}
+
+impl Need {
+    fn new(e: &Expr, must: Must, exponent: Option<&Expr>) -> Self {
+        let of = squares(e);
+        Need {
+            condition: Condition { of, must },
+            exponent: exponent.cloned(),
+        }
+    }
+}
+
+/// `x^low` has no value where `x^high` has none: the exponents differ by a whole number, and `low` is not larger.
+/// Two different expressions are compared at three points.
+fn as_strict(low: &Expr, high: &Expr) -> bool {
+    if low == high {
+        return true;
+    }
+    let difference = Expr::sub(high.clone(), low.clone());
+    let names = difference.free_vars();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let Ok(tape) = Tape::try_compile(&difference, &names) else {
+        return false;
+    };
+    let at = |k: usize| {
+        let point: Vec<f64> = (0..names.len())
+            .map(|i| 0.8137 + 0.3719 * k as f64 + 0.5473 * i as f64)
+            .collect();
+        tape.eval_scalar(&point)
+    };
+    let whole = at(0).round();
+    whole >= 0.0 && (0..3).all(|k| (at(k) - whole).abs() < 1e-9)
+}
+
 /// Conditions without repetition.
 #[derive(Default)]
-pub(super) struct Conditions(pub Vec<Condition>);
+struct Conditions(Vec<Need>);
 
 impl Conditions {
-    /// Nothing implies a condition without letters such as 0 ≠ 0, because it cannot hold.
-    pub fn imply(&self, c: &Condition) -> bool {
-        let stronger = |must| must == c.must || must == Must::Positive;
-        let possible = !c.of.free_vars().is_empty();
-        possible && self.0.iter().any(|s| s.of == c.of && stronger(s.must))
+    /// Nothing implies a condition without letters such as 0 ≠ 0, because it cannot hold. A condition that is not
+    /// always necessary implies only one of the same kind.
+    fn imply(&self, c: &Need) -> bool {
+        let of = &c.condition.of;
+        let stronger = |must| must == c.condition.must || must == Must::Positive;
+        let necessary = |s: &Need| match (&s.exponent, &c.exponent) {
+            (None, _) => true,
+            (Some(_), None) => false,
+            (Some(low), Some(high)) => as_strict(low, high),
+        };
+        !of.free_vars().is_empty()
+            && self
+                .0
+                .iter()
+                .any(|s| s.condition.of == *of && stronger(s.condition.must) && necessary(s))
     }
 
-    pub fn add(&mut self, c: Condition) {
-        match self.0.iter_mut().find(|s| s.of == c.of) {
-            // At least 0 and not 0 is positive.
-            Some(same) if same.must != c.must => same.must = Must::Positive,
-            Some(_) => {}
+    fn add(&mut self, c: Need) {
+        let same = |s: &&mut Need| s.condition.of == c.condition.of && s.exponent == c.exponent;
+        match self.0.iter_mut().find(same) {
+            Some(same) => same.condition.and(c.condition.must),
             None => self.0.push(c),
         }
     }
 
-    /// Takes apart what `e` must be, and leaves out what always holds.
-    fn require(&mut self, e: &Expr, must: Must) {
+    /// One condition for every expression.
+    fn listed(self) -> Vec<Condition> {
+        let mut all: Vec<Condition> = Vec::new();
+        for Need { condition, .. } in self.0 {
+            match all.iter_mut().find(|c| c.of == condition.of) {
+                Some(same) => same.and(condition.must),
+                None => all.push(condition),
+            }
+        }
+        all
+    }
+
+    /// Takes apart what `e` must be, and leaves out what always holds. `exponent` as in [`Need`].
+    fn require(&mut self, e: &Expr, must: Must, exponent: Option<&Expr>) {
         let known = sign(e);
         if known == Positive || known == NotNegative && must == Must::NotNegative {
             return;
         }
         if must == Must::NotZero || known == NotNegative {
-            return self.require_not_zero(e);
+            return self.require_not_zero(e, exponent);
         }
         match e {
-            Expr::Binary(BinOp::Mul, a, b) if sign(a) == Positive => self.require(b, must),
-            Expr::Binary(BinOp::Mul | BinOp::Div, a, b) if sign(b) == Positive => {
-                self.require(a, must)
+            Expr::Binary(BinOp::Mul, a, b) if sign(a) == Positive => {
+                self.require(b, must, exponent)
             }
-            _ => self.add(Condition {
-                of: squares(e),
-                must,
-            }),
+            Expr::Binary(BinOp::Mul | BinOp::Div, a, b) if sign(b) == Positive => {
+                self.require(a, must, exponent)
+            }
+            _ => self.add(Need::new(e, must, exponent)),
         }
     }
 
-    fn require_not_zero(&mut self, e: &Expr) {
+    fn require_not_zero(&mut self, e: &Expr, exponent: Option<&Expr>) {
         let must = Must::NotZero;
         if sign(e) == Positive || clearly(e, false) {
             return;
         }
         match e {
             Expr::Binary(BinOp::Mul, a, b) => {
-                self.require_not_zero(a);
-                self.require_not_zero(b);
+                self.require_not_zero(a, exponent);
+                self.require_not_zero(b, exponent);
             }
             Expr::Unary(UnaryOp::Square | UnaryOp::Neg | UnaryOp::Abs | UnaryOp::Sqrt, a)
-            | Expr::Binary(BinOp::Div, a, _) => self.require_not_zero(a),
+            | Expr::Binary(BinOp::Div, a, _) => self.require_not_zero(a, exponent),
             Expr::Binary(BinOp::Pow, a, n) => match constant(n) {
-                Some(n) if n > 0.0 => self.require_not_zero(a),
+                Some(n) if n > 0.0 => self.require_not_zero(a, exponent),
+                // A power with letters is 0 at a = 0 for every positive exponent.
+                None => self.require_not_zero(a, exponent),
                 _ => {}
             },
-            _ => self.add(Condition {
-                of: squares(e),
-                must,
-            }),
+            _ => self.add(Need::new(e, must, exponent)),
         }
     }
 
@@ -151,8 +223,8 @@ impl Conditions {
             Expr::Unary(op, a) => {
                 self.collect(a);
                 match op {
-                    UnaryOp::Ln => self.require(a, Must::Positive),
-                    UnaryOp::Sqrt => self.require(a, Must::NotNegative),
+                    UnaryOp::Ln => self.require(a, Must::Positive, None),
+                    UnaryOp::Sqrt => self.require(a, Must::NotNegative, None),
                     _ => {}
                 }
             }
@@ -160,13 +232,13 @@ impl Conditions {
                 self.collect(a);
                 self.collect(b);
                 match op {
-                    BinOp::Div => self.require(b, Must::NotZero),
+                    BinOp::Div => self.require(b, Must::NotZero, None),
                     BinOp::Pow => match constant(b) {
                         Some(n) if n.fract() == 0.0 && n >= 0.0 => {}
-                        Some(n) if n.fract() == 0.0 => self.require(a, Must::NotZero),
-                        Some(n) if n > 0.0 => self.require(a, Must::NotNegative),
-                        // For an exponent that varies this is enough, but not always necessary.
-                        _ => self.require(a, Must::Positive),
+                        Some(n) if n.fract() == 0.0 => self.require(a, Must::NotZero, None),
+                        Some(n) if n > 0.0 => self.require(a, Must::NotNegative, None),
+                        Some(_) => self.require(a, Must::Positive, None),
+                        None => self.require(a, Must::Positive, Some(b)),
                     },
                     _ => {}
                 }
@@ -176,7 +248,7 @@ impl Conditions {
 }
 
 /// What `e` needs to have a value, apart from overflow. Conditions that always hold are left out.
-pub(super) fn needs(e: &Expr) -> Conditions {
+fn needs(e: &Expr) -> Conditions {
     let mut found = Conditions::default();
     found.collect(e);
     found
@@ -185,9 +257,9 @@ pub(super) fn needs(e: &Expr) -> Conditions {
 /// Conditions of `before` that do not follow from those of `after`.
 pub(super) fn lost(before: &Expr, after: &Expr) -> Vec<Condition> {
     let rest = needs(after);
-    let mut found = needs(before).0;
-    found.retain(|c| !rest.imply(c));
-    found
+    let mut found = needs(before);
+    found.0.retain(|c| !rest.imply(c));
+    found.listed()
 }
 
 /// Conditions of the parts that the steps erased, unless the result has them as well. A part that came in by
@@ -219,5 +291,5 @@ pub(super) fn erased(cert: &RewriteCertificate, shown: impl Fn(&Expr) -> Expr) -
             }
         }
     }
-    found.0
+    found.listed()
 }

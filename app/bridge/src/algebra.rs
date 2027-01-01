@@ -17,7 +17,9 @@ use std::f64::consts::{E, PI};
 use abscissa::notation::typeset::{self, Node};
 use abscissa::notation::{Reading, Statement, Written, restate, written};
 use abscissa::{BinOp, CostModel, Domain, Expr, Interval, RewriteCertificate, RewriteDir};
-use abscissa::{RewriteStep, SaturationConfig, SaturationReport, SplitMix64, StopReason, Tape};
+use abscissa::{
+    RewriteStep, SaturationConfig, SaturationReport, SplitMix64, StopReason, Tape, UnaryOp,
+};
 use abscissa::{differentiate, fingerprint, is_identifier, simplify_unless};
 
 pub use self::conditions::{Condition, Must};
@@ -233,11 +235,15 @@ fn is_constant(e: &Expr) -> bool {
     }
 }
 
-/// `a ^ 2` as the square of a, which is printed and computed in the same way.
+/// `a ^ 2` as the square of a, which is printed and computed in the same way, and powers of Euler's number as
+/// values of the exponential function, as which they are read.
 fn squares(e: &Expr) -> Expr {
+    let euler = |e: &Expr| *e == Expr::num(E);
     match e {
         Expr::Num(_) | Expr::Var(_) => e.clone(),
+        Expr::Unary(UnaryOp::Square, a) if euler(a) => Expr::unary(UnaryOp::Exp, Expr::int(2)),
         Expr::Unary(op, a) => Expr::unary(*op, squares(a)),
+        Expr::Binary(BinOp::Pow, a, n) if euler(a) => Expr::unary(UnaryOp::Exp, squares(n)),
         Expr::Binary(BinOp::Pow, a, n) if **n == Expr::int(2) => Expr::sq(squares(a)),
         Expr::Binary(op, a, b) => Expr::binary(*op, squares(a), squares(b)),
     }
@@ -457,6 +463,9 @@ fn slope(e: &Expr, letter: &str, stopped: &dyn Fn() -> bool) -> Result<Option<Ex
     let mut constants = Vec::new();
     let protected = protect(&name_constants(e), &mut constants);
     let raw = put_back(&differentiate(&protected, letter), &constants);
+    if stopped() {
+        return Ok(None);
+    }
     let raw = products::tidy(&raw);
     let parts = raw.node_count();
     if parts > MAX_DERIVATIVE_NODES {
@@ -764,5 +773,35 @@ impl Derivative {
             ("largest", json::optional(largest)),
         ]);
         json::object(&all)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The rules make no wrong derivative that a test could ask for, so wrong ones are given to the comparison.
+    #[test]
+    fn a_wrong_derivative_is_noticed() {
+        let plain = |text: &str| {
+            let formula = read_plain(&format!("y = {text}"), Coordinates::Plane);
+            formula.unwrap().reading.expr
+        };
+        for (f, right, wrong) in [
+            ("x^3", "3x^2", "3x^2 + 1e-4"),
+            ("sin x", "cos x", "-cos x"),
+            ("a x^2", "2a x", "2x"),
+            ("ln x", "1/x", "1/|x| + 0.00001"),
+            ("max(x, 0)", "(1 + x/|x|)/2", "1"),
+        ] {
+            let largest = |slope: &str| {
+                let (compared, without_value, largest) =
+                    compare(&plain(f), &plain(slope), "x").unwrap();
+                assert!(compared >= FEWEST_POINTS && without_value == 0, "{f}");
+                largest
+            };
+            assert!(largest(right) < 1e-13, "{f}");
+            assert!(largest(wrong) > MOST_DIFFERENCE, "{f}");
+        }
     }
 }

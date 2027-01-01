@@ -106,6 +106,13 @@ fn equations_get_shorter_with_steps_and_conditions() {
         // Exact sums of decimal numbers are added, others stay: 1.1 - 1 is no number with few digits.
         ("y = 0.1x + 0.1x", "y = 0.2*x", (2, 2), ""),
         ("y = 1.1x - x + 0", "y = 1.1*x - x", (1, 1), ""),
+        // For a = 2 the rest has a value at every x, so it does not say what the logarithm or x/x needed.
+        ("y = x^a + 0 ln x", "y = x^a", (2, 2), "x > 0"),
+        ("y = x^x + (x/x - x/x)", "y = x^x", (2, 2), "x ≠ 0"),
+        ("y = x^a - x^a + x^(2a)", "y = x^(2*a)", (2, 2), "x > 0"),
+        ("y = x^a - x^a + x^a", "y = x^a", (2, 2), ""),
+        // e^2 is read as a value of the exponential function.
+        ("y = e*e*x + 0", "y = e^2*x", (2, 2), ""),
     ] {
         let s = simplified(equation);
         assert_eq!(s.text.as_deref(), Some(text), "{equation}");
@@ -278,6 +285,13 @@ fn derivatives_are_written_as_people_write_them() {
         ("y = a sin(w t)", 0, "y(t) = a*w*cos(w*t)", ""),
         ("P(V) = c/V", 0, "P(V) = -c/V^2", ""),
         ("x^2 = y", 0, "y = 2*x", ""),
+        ("y = (e x)^2", 0, "y = 2*e^2*x", ""),
+        ("y = x^a", 0, "y = a*x^(a - 1)", ""),
+        ("y = x^(a + a)", 0, "y = 2*a*x^(2*a - 1)", ""),
+        ("y = x^a - ln x", 0, "y = a*x^(a - 1) - 1/x", "x > 0"),
+        ("z = (1/y)/(1/x^y)", 0, "z = x^(y - 1)", "y ≠ 0, x ≠ 0"),
+        ("z = x^y + x/x", 1, "z = x^y*ln(x)", ""),
+        ("z = x^y + x/x", 0, "z = y*x^(y - 1)", "x ≠ 0"),
     ] {
         let d = derived(equation, variable);
         assert_eq!(d.text.as_deref(), Some(text), "{equation}");
@@ -445,7 +459,7 @@ fn answers_are_json_behind_two_words() {
     assert_eq!(text, derived("z = x y^2", 1).to_json());
 }
 
-/// The longest requests that the limits allow. In a release build the slowest took 0.4 s on a laptop.
+/// The longest requests that the limits allow. In a release build the slowest, the last one, took 2 s on a laptop.
 #[test]
 fn the_limits_end_every_search_in_seconds() {
     let join = |n: usize, sign: &str, part: &dyn Fn(usize) -> String| {
@@ -464,6 +478,7 @@ fn the_limits_end_every_search_in_seconds() {
         nest(5, "cosh("),
         nest(96, "max(1,"),
         nest(60, "sin("),
+        format!("y = {}x{}", "min(".repeat(98), ",x)/x".repeat(98)),
     ] {
         let start = std::time::Instant::now();
         let s = simplified(&equation);
@@ -557,6 +572,24 @@ fn all_hold(all: &[Condition], point: &[f64]) -> bool {
     })
 }
 
+/// Every part has a value, which the value of the whole does not say: min(1/0, 1) is computed as 1.
+fn defined(e: &Expr, point: &[f64]) -> bool {
+    let whole = Tape::compile(e, &NAMES).eval_scalar(point).is_finite();
+    whole
+        && match e {
+            Expr::Num(_) | Expr::Var(_) => true,
+            Expr::Unary(_, a) => defined(a, point),
+            Expr::Binary(_, a, b) => defined(a, point) && defined(b, point),
+        }
+}
+
+/// The second function has a value where the first certainly has none. The enclosure of a power such as x^a says
+/// nothing at x = -2, a = 2; there the computed values decide.
+fn gained([first, second]: [&Expr; 2], known: Domain, point: &[f64]) -> bool {
+    known == Domain::Everywhere
+        || known == Domain::Unknown && defined(second, point) && !defined(first, point)
+}
+
 /// Random equations at random points. The original, its simplified form and its derivative are read from their
 /// texts, as the page would do. The two first are compared by enclosures that contain the exact values, so a
 /// difference is no question of rounding; the third with a difference quotient. Where the original has no value
@@ -588,8 +621,15 @@ fn random_equations_keep_their_values_and_have_the_slopes_of_a_difference_quotie
         let request = of(&equation, coordinates);
         let s = simplify(&request, &|| false).unwrap().unwrap();
         check(&s.certificate).unwrap();
-        let points: Vec<Vec<f64>> = (0..8)
-            .map(|_| (0..5).map(|_| (rng.next_f64() - 0.5) * 6.0).collect())
+        // Half of them have whole coordinates: only there something is exactly 0, and a letter in an exponent whole.
+        let points: Vec<Vec<f64>> = (0..16)
+            .map(|k| {
+                let mut coordinate = || match k % 2 {
+                    0 => (rng.next_f64() - 0.5) * 6.0,
+                    _ => rng.gen_range_i64(-3, 3) as f64,
+                };
+                (0..5).map(|_| coordinate()).collect()
+            })
             .collect();
         let enclosure = |tape: &Tape, point: &[f64]| {
             let at: Vec<Interval> = point.iter().map(|v| Interval::point(*v)).collect();
@@ -601,14 +641,12 @@ fn random_equations_keep_their_values_and_have_the_slopes_of_a_difference_quotie
             let is_function =
                 |f: &Formula| matches!(f.reading.statement, Statement::Function { .. });
             let functions = is_function(&before) && is_function(&after);
-            let pair = [&before, &after].map(|f| {
-                // The difference has x in place of the argument of a function.
-                let e = match functions {
-                    true => &f.reading.expr,
-                    false => &f.difference,
-                };
-                Tape::compile(e, &NAMES)
+            // The difference has x in place of the argument of a function.
+            let sides = [&before, &after].map(|f| match functions {
+                true => &f.reading.expr,
+                false => &f.difference,
             });
+            let pair = sides.map(|e| Tape::compile(e, &NAMES));
             // `f = x` becomes `x = f`, which turns the sign.
             let left = |text: &str| text.split(" = ").next().unwrap().to_string();
             let equation_of_letter =
@@ -623,7 +661,7 @@ fn random_equations_keep_their_values_and_have_the_slopes_of_a_difference_quotie
                         assert!(meet, "{equation} -> {text} at {point:?}");
                         same += 1;
                     }
-                    (Domain::Nowhere, Domain::Everywhere) => {
+                    (Domain::Nowhere, known) if gained(sides, known, point) => {
                         let hold = all_hold(&s.conditions, point);
                         assert!(!hold, "{equation} -> {text} at {point:?}: no condition");
                         gaps += 1;
@@ -656,12 +694,14 @@ fn random_equations_keep_their_values_and_have_the_slopes_of_a_difference_quotie
                 continue;
             };
             let after = read_in(text, coordinates).unwrap();
-            let pair = [&before, &after].map(|f| Tape::compile(&function(f), &NAMES));
+            let sides = [&before, &after].map(function);
+            let pair = [&sides[0], &sides[1]].map(|e| Tape::compile(e, &NAMES));
             let by = NAMES.iter().position(|n| n == letter).unwrap();
             for point in &points {
                 let (range, in_f) = enclosure(&pair[0], point);
+                let slope = pair[1].eval_scalar(point);
                 let in_slope = enclosure(&pair[1], point).1;
-                if in_f == Domain::Nowhere && in_slope == Domain::Everywhere {
+                if in_f == Domain::Nowhere && gained([&sides[0], &sides[1]], in_slope, point) {
                     let hold = all_hold(&d.conditions, point);
                     assert!(!hold, "{equation} -> {text} at {point:?}: no condition");
                 }
@@ -675,8 +715,12 @@ fn random_equations_keep_their_values_and_have_the_slopes_of_a_difference_quotie
                 let size = 1.0 + wide.abs() + value(0.0).abs();
                 // A difference of two numbers that are mostly rounding can be 0 for every step.
                 let sharp = range.width() <= 1e-9 * size;
-                let steady = sharp && (wide - narrow).abs() <= 1e-5 * size && size < 1e4;
-                let slope = pair[1].eval_scalar(point);
+                // At a kink, as whole numbers meet, both sides have slopes of their own.
+                let bend = (value(1e-5) + value(-1e-5) - 2.0 * value(0.0)) / 1e-5;
+                let steady = sharp
+                    && (wide - narrow).abs() <= 1e-5 * size
+                    && bend.abs() <= 1e-4 * size
+                    && size < 1e4;
                 if in_f == Domain::Everywhere && steady && slope.is_finite() {
                     let error = (slope - wide).abs();
                     assert!(
