@@ -1041,6 +1041,22 @@ The refit that all methods get uses the energy relation ½p² = E - V(q), whose 
 - The scores depend on the adapter. They are scores of the tool with this adapter, and those with the tool's own rule are listed beside them.
 - Synthetic records of one project. Nothing follows about measured data, about running time, which was not measured, or about the tools in other domains.
 
+### Hybrid method, validation only
+
+**Question.** Can one method use the statistics of the training corpora, reach structures that do not occur there, and take proposals of the network?
+
+**Setup.** `hybrid.py` and its C++ version `engines/implicate-laws`, without the network, on the 1,020 validation records of the registered run. Rules chosen on development records ([METHODS.md, section 14.9](METHODS.md#149-hybrid-method)). Source: `hybrid_validation.json`.
+
+| Records, recovered after the common refit | Count | At least | |
+|---|---|---|---|
+| fields, all structures known | <!--claim hybrid.gate.field-->535/540<!--/claim--> | 535 | met |
+| trajectories, all structures known | <!--claim hybrid.gate.trajectory_known-->263/300<!--/claim--> | 262 | met |
+| trajectories, own structure withheld | <!--claim hybrid.gate.trajectory_withheld-->200/300<!--/claim--> | 190 | met |
+
+With the constants of the method instead of the common refit <!--claim hybrid.validation.known.trajectory.recovered_own-->293<!--/claim--> of the known trajectories count, and <!--claim hybrid.validation.withheld.trajectory.recovered_own-->209<!--/claim--> of those with the own structure withheld. The C++ version puts the same law first as Python on every one of these records. Functions, derivatives, curves and the earlier methods on the same records are compared in METHODS.md.
+
+**Reading.** No statement about new records follows. These are validation records, the first gate is met without a margin, the second with one record, and the third only after a correction of the method. Whether the network adds anything is open: its hypotheses do not exist yet. By these counts the method alone would miss about 26 of the 2,040 new records of known structure, so the network can add at most about 1.3 percentage points there. New test records and a draft of their protocol are in `benchmarks/hybrid`. How often the notice of the method warns rightly on synthetic measured pairs is in METHODS.md (`hybrid_notices.json`).
+
 ### Published scores of the released models
 
 **Question.** What do the scores that were published with these models show?
