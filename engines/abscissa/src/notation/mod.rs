@@ -248,6 +248,38 @@ pub fn read_with_names(input: &str, notation: Notation, names: &[&str]) -> Resul
     Ok(Reading { expr, statement, swapped: parser.swapped, variables, parameters, warnings, rewrites: parser.rewrites, text, latex })
 }
 
+/// A formula as text, as LaTeX and as printed parts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Written {
+    pub text: String,
+    pub latex: String,
+    pub tree: typeset::Node,
+}
+
+/// What `reading` states, about other sides. `right` is `None` for a function, whose definition is `left`.
+pub fn restate(reading: &Reading, left: &Expr, right: Option<&Expr>) -> Written {
+    let sides = (left.clone(), right.cloned());
+    let expr = match right {
+        None => left.clone(),
+        Some(right) => Expr::sub(left.clone(), right.clone()),
+    };
+    Written {
+        text: render::statement(&sides, &reading.statement, false),
+        latex: render::statement(&sides, &reading.statement, true),
+        tree: typeset::statement(&Reading { expr, swapped: false, ..reading.clone() }),
+    }
+}
+
+/// An expression alone.
+pub fn written(e: &Expr) -> Written {
+    let sides = (e.clone(), None);
+    Written {
+        text: render::statement(&sides, &Statement::Expression, false),
+        latex: render::statement(&sides, &Statement::Expression, true),
+        tree: typeset::expression(e),
+    }
+}
+
 fn too_large<T>(at: usize) -> Result<T, NotationError> {
     error(
         at,

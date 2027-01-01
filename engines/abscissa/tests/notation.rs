@@ -3,7 +3,7 @@
 //! Their enclosures are tested in `engines/ordinate/tests/notation_enclosure.rs`.
 
 use abscissa::notation::typeset::{self, Node};
-use abscissa::notation::{MAX_CHARS, MAX_DEPTH, Notation, Reading, Relation, Statement, read, read_with_names};
+use abscissa::notation::{MAX_CHARS, MAX_DEPTH, Notation, Reading, Relation, Statement, read, read_with_names, restate, written};
 use abscissa::{BinOp, Expr, SplitMix64, Tape, UnaryOp, differentiate, parse_expr, parse_implicit, parse_latex};
 use Notation::{Latex, Text};
 
@@ -1251,4 +1251,27 @@ fn rewritten_functions_agree_with_the_standard_library() {
         assert!((Tape::compile(&cbrt, &["x"]).eval_dual(&[x], 0).der - 1.0 / 12.0).abs() < 1e-16);
         assert!(slope.eval_scalar(&[x]).is_nan());
     }
+}
+
+#[test]
+fn a_statement_can_be_written_about_other_sides() {
+    let expr = |source: &str| read(source, Text).unwrap().expr;
+    let of = |source: &str, left: &str, right: Option<&str>| {
+        restate(&read(source, Text).unwrap(), &expr(left), right.map(expr).as_ref())
+    };
+    for (source, left, right, text, latex) in [
+        ("y = 2x", "5x", None, "y = 5*x", "y = 5 x"),
+        ("x + x = y", "2x", None, "y = 2*x", "y = 2 x"),
+        ("g(t) = t t", "t^2", None, "g(t) = t^2", "g\\left(t\\right) = t^{2}"),
+        ("x^2 = 4", "x^2 - 4", Some("0"), "x^2 - 4 = 0", "x^{2} - 4 = 0"),
+        ("x < 4", "x - 4", Some("0"), "x - 4 < 0", "x - 4 < 0"),
+    ] {
+        let new = of(source, left, right);
+        assert_eq!((new.text.as_str(), new.latex.as_str()), (text, latex), "{source}");
+        // The printed parts are those of the same text.
+        assert_eq!(new.tree, typeset::statement(&read(text, Text).unwrap()), "{source}");
+    }
+    let alone = written(&expr("x/3"));
+    assert_eq!((alone.text.as_str(), alone.latex.as_str()), ("x/3", "\\frac{x}{3}"));
+    assert_eq!(alone.tree, typeset::expression(&expr("x/3")));
 }
