@@ -131,6 +131,7 @@ This document lists what Project Cartesian does not show, the assumptions behind
   - The new test can hardly show a gain by the network of more than about 1.3 percentage points on known structures, because the method alone misses so few of them by the validation counts.
   - Trajectories need position and momentum with mass 1, and fields a complete grid of at least 33 by 33 values.
   - Constants that the data do not determine can differ between the C++ engine and Python, although the laws and their J agree.
+  - Without uncertainties the method takes deviations below 2·10⁻⁶ of the largest |y| for rounding, so it cannot see a small change of a large y: a frequency of 10 MHz that swings by 2 Hz is called a constant and explained to 100 %. The application refuses such data and asks to subtract a constant, and it computes the explained share from the deviations. With uncertainties the laws are compared rightly, but a law at that level comes without the signs for a pattern and, if it has few constants, for few points.
   - In the application: measured pairs only, 5 to 10,000 of them; more are refused and not thinned out. It gives no standard errors of the constants. A search with 500 pairs or more took 6 to 10 seconds on a laptop, the limit of the plan is 0.2 s for the median of laws ([research log](RESEARCH_LOG.md)); the time on a phone is not known. In the browser it shows no share that is done. There is no page for it yet.
 - **No confidence.** The models always return a well-formed expression and give no calibrated measure of trust.
 

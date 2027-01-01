@@ -665,7 +665,12 @@ Earlier methods on the same records, common refit. The rules and settings of the
 | 10,000 | 6.3 to 8.9 s | 7.2 to 10.3 s |
 
   The ranges are over three sets: an exponential decay from 5 to 1 with noise of 0.05, the same with its uncertainties given, and sin(x²) tanh(x), which is in no list. The plan asks for a median of 0.2 s on a laptop and 1 s on a phone for laws. The laptop misses it with 25 pairs by a factor of up to 3, with 500 by a factor of 30 to 37. No phone was measured. The time can be lowered by comparing the structures on fewer points first; that changes the method and needs Python, both comparison runs and an entry of its own.
-- **Stop:** the longest time between two questions of the native engine was 65 ms.
+- **Stop:** the longest time between two questions of the native engine was 65 ms, and 84 ms in a later run with 10,000 pairs and 50 laws.
+- **Check by a second engineer:** 109 ordinary sets of pairs and 700 with extreme numbers were searched natively and as WebAssembly. For the ordinary ones every returned law was computed again in Python from its text; deviations, misfit, explained share and χ² agree. Both builds give the same first law or the same refusal for all ordinary sets and for 696 extreme ones; in the other four, several laws without meaning fit almost equally well. Four faults were corrected, without a change of fit, ranking or JSON (829 sets byte for byte the same):
+  - *A false constant.* y = 10⁷ + 2 sin x with noise of 0.01 came back as a constant that explains everything, because the engine takes deviations below 2·10⁻⁶ of the largest |y| for rounding. Such data are refused now with what to do, and the explained share comes from the deviations.
+  - *A printed law that was another curve.* With six digits 52 of 4,117 laws for ordinary data lay further from the fitted curve than a tenth of their misfit and 10⁻⁵ of the range. The printed law now has as many digits as it needs.
+  - *A lost row.* A first row of a table with a missing value was taken for names or units and disappeared without a word.
+  - *Old encodings.* The native application read the bytes 128 to 159 as control characters, the browser as signs, among them the dash that some programs write for a minus. Both read signs now, and the dash before a number is a minus.
 
 ---
 
