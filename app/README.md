@@ -9,7 +9,7 @@ Version `0.8.0-trial.1` is a test version. The plan is in [docs/APPLICATION_PLAN
 ## Get a finished build
 
 1. Open the page "Actions" of the repository on GitHub and choose "Application".
-2. Open the newest run. A pull request to `main` that changes `app/`, one of the engines `abscissa`, `ordinate`, `applicate` or `spissitude`, or the workflow starts one; a push without a pull request does not. The button "Run workflow" appears only after the workflow has been merged into `main`. A run with a red mark can still hold files: each job keeps its files before it compares plots and starts the program.
+2. Open the newest run. A pull request to `main` that changes `app/`, one of the engines `abscissa`, `ordinate`, `applicate`, `spissitude` or `implicate-laws`, or the workflow starts one; a push without a pull request does not. The button "Run workflow" appears only after the workflow has been merged into `main`. A run with a red mark can still hold files: each job keeps its files before it compares plots and starts the program.
 3. Download the artifact for your system at the bottom of the page. GitHub keeps it for 30 days. A login to GitHub is needed.
 4. Unpack the zip file. `SHA256SUMS.txt` holds the checksums. To compare: `sha256sum -c SHA256SUMS.txt` (Linux), `shasum -a 256 -c SHA256SUMS.txt` (macOS), `Get-FileHash FILE` (Windows, PowerShell).
 
@@ -126,8 +126,7 @@ npm run test:browser                 # in Chromium, also the page of the applica
 npm run test:browser -- FOLDER keyboard   # with pictures, only tests with "keyboard" in the name; "a|b" for several, "single" for those of one size
 PART=1/2 npm run test:browser        # the first half; a second process takes PART=2/2
 node scripts/android-check.mjs io.github.duhitzaniket.cartesian.trial FOLDER   # installed application on a connected phone or emulator: Back, work in memory, clock and symbols
-npm run wasm:simulation              # the engine for simulations as WebAssembly, which no page uses yet
-cargo run --release -p cartesian-bridge --bin check-plots   # stored plots and shapes on this system, with times
+cargo run --release -p cartesian-bridge --bin check-plots   # stored plots and shapes on this system, with times, and the engines for simulations and laws once
 ```
 
 The browser tests run every flow at 1440 × 900, 1024 × 768, 390 × 844 and 360 × 640 in light and dark, with the rules of [axe](https://github.com/dequelabs/axe-core) for accessibility, with text at 200 %, and once with the keyboard alone. One rule is relaxed for one element: the name of a printed formula is the formula in words, not its letters.
@@ -148,8 +147,8 @@ What only a device shows is checked by `scripts/android-check.mjs` in the emulat
 
 | Folder | Content |
 |---|---|
-| `shapes/` | the C++ engines for surfaces and polytopes: compiled by its build script with the compiler of the system or with Emscripten, behind a safe interface in Rust |
-| `bridge/` | Rust, no external crates: unpacks a request, checks it, calls reader and plotter, packs the answer; proposals for equations that cannot be read; the sign test of the first page; surfaces, sections and polytopes (`space.rs`); the stored plots and shapes |
+| `shapes/` | the C++ engines for surfaces and polytopes, and those for simulations and for laws, which no page uses yet: compiled by its build script with the compiler of the system or with Emscripten, behind a safe interface in Rust |
+| `bridge/` | Rust, no external crates: unpacks a request, checks it, calls reader and plotter, packs the answer; proposals for equations that cannot be read; the sign test of the first page; surfaces, sections and polytopes (`space.rs`); the stored plots and shapes. `algebra.rs`, `laws.rs`, `system.rs` and `run.rs` only refuse so far |
 | `wasm/` | the bridge as a WebAssembly module without imports |
 | `src-tauri/` | the application: a window, the engine behind two commands (`engine.rs`), files behind the dialogs of the system (`files.rs`), title bar and symbols of the system (`look.rs`) |
 | `android/` | the activity of the Android application. `scripts/android-prepare.mjs` puts it into the generated project and changes the manifest |
@@ -157,6 +156,7 @@ What only a device shows is checked by `scripts/android-check.mjs` in the emulat
 | `src/engine/` | the interface `Engine` and its implementations for WebAssembly and native code; a server can be a third one |
 | `src/session.svelte.ts` | the state: project, undo, readings, results, files |
 | `src/project/`, `src/files/` | project, history, file formats, saving and opening |
+| `src/simulate/`, `src/data/` | what a project file says about a system of differential equations and about measured pairs. No page shows them yet |
 | `src/space/` | the picture in space: `work.svelte.ts` asks the engine (a coarse surface first, then the wanted one, then its measured distance), `camera.ts` holds view and projection, `surface-gl.ts` draws surfaces with WebGL2, `scene.ts`, `axes.ts` and `polytope.ts` make lines and texts for screen, PNG and SVG |
 | `src/plot/` | view, drawing on the screen, places of numbers and signs, figures as SVG |
 | `src/appearance/` | palettes, contrast, settings. All colours are in `palettes.ts` |

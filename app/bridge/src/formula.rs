@@ -4,7 +4,7 @@ use abscissa::ast::{BinOp, Expr, UnaryOp};
 use abscissa::notation::{self, Notation, Reading, Statement, typeset};
 use ordinate::bind_parameters;
 
-use crate::{Error, ErrorKind, json, limits, proposals};
+use crate::{Error, ErrorKind, algebra, json, limits, proposals};
 
 /// Where an equation is drawn. All other letters are parameters.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -242,6 +242,7 @@ impl Formula {
                     ])
                 })),
             ),
+            ("slopes", strings(&algebra::slopes(self))),
             (
                 "rewrites",
                 json::list(r.rewrites.iter().map(|w| {

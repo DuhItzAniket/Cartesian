@@ -1,17 +1,12 @@
 [package]
 name = "cartesian-shapes"
-description = "The C++ engines for surfaces and polytopes behind a safe interface, compiled together with the application."
+description = "The C++ engines for surfaces, polytopes, simulations and laws behind a safe interface, compiled together with the application."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 links = "cartesian_shapes"
-
-[features]
-# Also compiles the engine for simulations. The application does not use it yet; its test shows on
-# every system that the same way carries it.
-simulation = []
 
 [dependencies]
 abscissa = { path = "../../engines/abscissa" }

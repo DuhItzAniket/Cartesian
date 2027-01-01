@@ -1,6 +1,7 @@
 use std::ptr::NonNull;
 
-use crate::{Refusal, ffi, room};
+use crate::ffi::shapes as ffi;
+use crate::{Refusal, room};
 
 /// The regular polytopes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

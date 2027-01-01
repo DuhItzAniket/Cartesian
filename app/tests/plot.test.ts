@@ -112,6 +112,16 @@ function manualEngine(engineMilliseconds = 1) {
     surface: other,
     cut: other,
     polytope: other,
+    simplify: other,
+    derivative: other,
+    laws: other,
+    readSystem: other,
+    openRun: other,
+    continueRun: other,
+    closeRun: other,
+    saveRun: other,
+    restoreRun: other,
+    arrows: other,
     plot: (request, signal) =>
       new Promise((resolve, reject) => {
         signal!.addEventListener("abort", () => reject(signal!.reason));

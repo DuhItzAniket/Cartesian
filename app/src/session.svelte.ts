@@ -12,8 +12,8 @@ import { readProject, writeProject } from "./project/format.ts";
 import { History } from "./project/history.ts";
 import { keepHistory, readHistory } from "./project/kept.ts";
 import {
-  addEquation, changeEquation, changeParameter, changeSpace, entriesOf, MOST_DEPTH, MOST_EQUATIONS, moveEquation, newEquation, newProject,
-  parameterOf, removeEquation, sendEquation, tilesFor, type Equation, type Parameter, type Project,
+  addEquation, changeEquation, changeParameter, changeSpace, entriesOf, isEmpty, MOST_DEPTH, MOST_EQUATIONS, moveEquation, newEquation, newProject,
+  parameterOf, placeOf, removeEquation, sendEquation, tilesFor, type Equation, type Parameter, type Picture as OpenPicture, type Project,
 } from "./project/project.ts";
 import { firstSpace, firstSpaceCamera, newShape, shapeTitle, type Look, type Place, type Section, type Shape, type Space, type SpaceCamera } from "./project/space.ts";
 import { sameCamera } from "./space/camera.ts";
@@ -216,7 +216,7 @@ export class Session {
       this.sectionOpened = false;
     }
     this.notice = null;
-    if (this.draft?.place !== this.project.place) this.draft = null;
+    if (this.draft?.place !== this.place) this.draft = null;
     this.#reselect();
     if (!this.lines.some((e) => e.id === this.editing)) this.editing = null;
     if (!this.project.space.section) this.atSection = false;
@@ -235,8 +235,10 @@ export class Session {
 
   /** The equations of the plane, and those of the picture that is open. */
   readonly plane = $derived<readonly Equation[]>(entriesOf(this.project, "plane"));
-  readonly entries = $derived<readonly Equation[]>(entriesOf(this.project, this.project.place));
-  readonly inSpace = $derived(this.project.place === "space");
+  /** Where new entries belong, and whose are in the list. */
+  readonly place = $derived<Place>(placeOf(this.project.picture));
+  readonly entries = $derived<readonly Equation[]>(entriesOf(this.project, this.place));
+  readonly inSpace = $derived(this.place === "space");
   /** These and the line that is being filled in. */
   readonly lines = $derived<readonly Equation[]>(this.draft ? [...this.entries, this.draft] : this.entries);
   readonly full = $derived(this.entries.length >= MOST_EQUATIONS);
@@ -250,7 +252,7 @@ export class Session {
       this.say({ text: `${this.inSpace ? "Space" : "The plane"} holds ${MOST_EQUATIONS} equations. Delete one to add another.` });
       return;
     }
-    this.draft ??= newEquation("", this.project.equations, this.project.place);
+    this.draft ??= newEquation("", this.project.equations, this.place);
     this.editing = this.selected = this.draft.id;
     this.atSection = false;
   }
@@ -814,10 +816,10 @@ export class Session {
   // Space --------------------------------------------------------------------------------------------
 
   /** Opens the other picture of the project. */
-  goTo(place: Place): void {
-    if (place === this.project.place) return;
+  goTo(picture: OpenPicture): void {
+    if (picture === this.project.picture) return;
     this.#leavePicture();
-    this.change({ ...this.project, place });
+    this.change({ ...this.project, picture });
     this.#reselect();
   }
 
@@ -836,7 +838,7 @@ export class Session {
   #leavePicture(): void {
     this.#fitting?.abort();
     this.endGroup();
-    this.#chosen.set(this.project.place, this.selected);
+    this.#chosen.set(this.place, this.selected);
     this.draft = null;
     this.editing = null;
     this.tile = null;
@@ -950,7 +952,7 @@ export class Session {
     if (!from || !section) return;
     if (this.plane.length >= MOST_EQUATIONS) return this.say({ text: `The plane holds ${MOST_EQUATIONS} equations. Delete one there first.` });
     this.#leavePicture();
-    const { project, id: copy } = addEquation({ ...this.project, place: "plane" }, from.text);
+    const { project, id: copy } = addEquation({ ...this.project, picture: "plane" }, from.text);
     this.change(changeParameter(project, "z", { value: section.offset }));
     if (copy !== null) this.select(copy);
   }
@@ -980,7 +982,7 @@ export class Session {
   /** The selected entry, or the one that was selected last in the open picture, or its first one. */
   #reselect(): void {
     const entry = (id: number | null | undefined) => this.entries.find((e) => e.id === id);
-    this.selected = (entry(this.selected) ?? entry(this.#chosen.get(this.project.place)) ?? this.entries[0])?.id ?? null;
+    this.selected = (entry(this.selected) ?? entry(this.#chosen.get(this.place)) ?? this.entries[0])?.id ?? null;
   }
 
   readonly #versions = () => ({ application: __APP_VERSION__, engine: this.engineVersion });
@@ -990,20 +992,20 @@ export class Session {
   /** The view does not count: looking around is no work that could be lost. */
   readonly unsaved = $derived.by(() => {
     const [now, saved] = [this.project, this.#files.get(this.project.document)?.saved];
-    if (now.equations.length === 0 || now === saved) return false;
-    if (!saved || (["title", "equations", "parameters", "grid", "tilesOf"] as const).some((k) => now[k] !== saved[k])) return true;
+    if (isEmpty(now) || now === saved) return false;
+    if (!saved || (["title", "equations", "parameters", "grid", "tilesOf", "system", "data"] as const).some((k) => now[k] !== saved[k])) return true;
     return (["axes", "scale", "section", "autoZ"] as const).some((k) => now.space[k] !== saved.space[k]) || (!now.space.autoZ && now.space.box !== saved.space.box);
   });
 
   /** The first page with nothing behind it. A copy on the device that could not be read stays as it is then. */
   get #blank(): boolean {
-    return this.start && this.project.equations.length === 0;
+    return this.start && isEmpty(this.project);
   }
 
   /** Keeps a copy on the device, so that the next start continues here. */
   autosave(): void {
     if (this.#blank) return;
-    keep("project", this.project.equations.length > 0 ? this.text() : null);
+    keep("project", isEmpty(this.project) ? null : this.text());
   }
 
   /** The application goes into the background, where the system may end it. Keeps the steps for Undo as well. */
@@ -1104,7 +1106,7 @@ export class Session {
     this.#trust(fromFile);
     this.playing = false;
     this.sectionOpened = false;
-    this.atSection = project.place === "space" && project.space.section !== null;
+    this.atSection = project.picture === "space" && project.space.section !== null;
     this.spaceTool = "turn";
     this.#chosen.clear();
     this.selected = this.entries[0]?.id ?? null;

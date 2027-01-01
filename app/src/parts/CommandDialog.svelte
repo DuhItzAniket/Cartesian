@@ -49,7 +49,7 @@
     />
   </div>
   <ul id="commands" role="listbox" aria-label="Commands" bind:this={list}>
-    {#each found as command, i (command.label)}
+    {#each found as command, i (command.id)}
       <!-- svelte-ignore a11y_click_events_have_key_events -->
       <li id="command-{i}" role="option" aria-selected={i === chosen} onclick={() => run(command)}>
         <span class="sign">{#if command.checked}<Icon name="check" />{:else if command.icon}<Icon name={command.icon} />{/if}</span>

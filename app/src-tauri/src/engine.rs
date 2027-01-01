@@ -41,9 +41,25 @@ impl Stop {
 /// Jobs that are known to the application, by the number that the page gave them.
 pub struct Jobs {
     known: Mutex<HashMap<u64, Stop>>,
-    /// Places for plots that may run at the same time.
-    places: Mutex<usize>,
+    /// For plots and other long jobs that may run at the same time.
+    places: Places,
+    /// For a search for laws. It can take many seconds, and plots must not wait for it.
+    search: Places,
+}
+
+/// Jobs that may run at the same time; the others wait.
+struct Places {
+    free: Mutex<usize>,
     changed: Condvar,
+}
+
+impl Places {
+    fn new(free: usize) -> Self {
+        Places {
+            free: Mutex::new(free),
+            changed: Condvar::new(),
+        }
+    }
 }
 
 /// A panic of an engine must not make the application unusable, hence no poisoned locks.
@@ -52,11 +68,11 @@ pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 /// One place, given back when it is dropped, also after a panic.
-struct Place<'a>(&'a Jobs);
+struct Place<'a>(&'a Places);
 
 impl Drop for Place<'_> {
     fn drop(&mut self) {
-        *lock(&self.0.places) += 1;
+        *lock(&self.0.free) += 1;
         self.0.changed.notify_all();
     }
 }
@@ -72,8 +88,8 @@ impl Jobs {
     fn with_places(places: usize) -> Self {
         Jobs {
             known: Mutex::default(),
-            places: Mutex::new(places),
-            changed: Condvar::new(),
+            places: Places::new(places),
+            search: Places::new(1),
         }
     }
 
@@ -88,26 +104,38 @@ impl Jobs {
         if let Some(stop) = lock(&self.known).remove(&id) {
             stop.set();
             // The lock makes sure that no job is just between its question and its sleep.
-            drop(lock(&self.places));
-            self.changed.notify_all();
+            for places in [&self.places, &self.search] {
+                drop(lock(&places.free));
+                places.changed.notify_all();
+            }
         }
     }
 
-    /// Runs `work` when a place is free. `work` returns `None` if it noticed that it was stopped.
+    /// Runs `work` when a place for plots is free. `work` returns `None` if it noticed that it was stopped.
     fn run<T>(&self, id: u64, stop: &Stop, work: impl FnOnce() -> Option<T>) -> Option<T> {
-        let mut places = lock(&self.places);
-        while *places == 0 && !stop.is_set() {
-            places = self
+        self.run_in(&self.places, id, stop, work)
+    }
+
+    fn run_in<T>(
+        &self,
+        places: &Places,
+        id: u64,
+        stop: &Stop,
+        work: impl FnOnce() -> Option<T>,
+    ) -> Option<T> {
+        let mut free = lock(&places.free);
+        while *free == 0 && !stop.is_set() {
+            free = places
                 .changed
-                .wait(places)
+                .wait(free)
                 .unwrap_or_else(PoisonError::into_inner);
         }
         if stop.is_set() {
             return None;
         }
-        *places -= 1;
-        drop(places);
-        let _place = Place(self);
+        *free -= 1;
+        drop(free);
+        let _place = Place(places);
         self.finish(id, work)
     }
 
@@ -145,10 +173,17 @@ fn with_head(milliseconds: f64, packed: &[u8]) -> Vec<u8> {
     out
 }
 
-/// Plots, sign tests, surfaces and polytopes; the first byte of a request is its job. A section is not
-/// among them: it usually cuts a surface that is still there, and moves with the finger.
+/// Jobs that share the places for plots: plots, sign tests, surfaces, polytopes, simplified and derived
+/// equations, and opening or restoring a run; the first byte of a request is its job. A section is not among
+/// them: it usually cuts a surface that is still there, and moves with the finger. Nor is a piece of a run
+/// (22): it takes a few hundredths of a second, and the picture would stand still behind a plot.
 fn is_long(request: &[u8]) -> bool {
-    matches!(request.first(), Some(2 | 4 | 5 | 7))
+    matches!(request.first(), Some(2 | 4 | 5 | 7 | 10 | 11 | 21 | 26))
+}
+
+/// A search for laws has a place of its own.
+fn is_search(request: &[u8]) -> bool {
+    request.first() == Some(&9)
 }
 
 #[tauri::command]
@@ -163,6 +198,8 @@ pub async fn compute(
         let work = || timed_answer(&request, &stop);
         if is_long(&request) {
             jobs.run(id, &stop, work)
+        } else if is_search(&request) {
+            jobs.run_in(&jobs.search, id, &stop, work)
         } else {
             jobs.run_beside(id, work)
         }
@@ -269,7 +306,7 @@ mod tests {
             "{:?}",
             start.elapsed()
         );
-        assert_eq!(*lock(&jobs.places), 2);
+        assert_eq!(*lock(&jobs.places.free), 2);
         assert!(lock(&jobs.known).is_empty());
     }
 
@@ -307,7 +344,7 @@ mod tests {
         jobs.cancel(1);
         assert!(worker.join().unwrap().is_none());
         assert_eq!(jobs.progress(1), None);
-        assert_eq!(*lock(&jobs.places), 1);
+        assert_eq!(*lock(&jobs.places.free), 1);
     }
 
     /// The first byte tells what waits for a place.
@@ -323,6 +360,30 @@ mod tests {
             .unwrap();
         let start = 12 + ENGINE_VERSION.len();
         assert_eq!(answer[start + 4..start + 8], [0; 4], "an error");
+        assert!(lock(&jobs.known).is_empty());
+    }
+
+    /// A plot needs no place of a search, and a search none of a plot. Two searches wait for each other, and one
+    /// that waits can be withdrawn.
+    #[test]
+    fn a_search_for_laws_and_plots_do_not_wait_for_each_other() {
+        let long: Vec<u8> = (0..=30).filter(|job| is_long(&[*job])).collect();
+        assert_eq!(long, [2, 4, 5, 7, 10, 11, 21, 26]);
+        assert!(is_search(&[9, 0, 0, 0]) && !is_search(&[22, 0, 0, 0]));
+        let jobs = Arc::new(Jobs::with_places(1));
+        let (search, plot, second) = (jobs.announce(1), jobs.announce(2), jobs.announce(3));
+        let done = jobs.run_in(&jobs.search, 1, &search, || {
+            let plotted = jobs.run(2, &plot, || Some("plot"));
+            let (other, stop) = (Arc::clone(&jobs), second.clone());
+            let waits = std::thread::spawn(move || {
+                other.run_in(&other.search, 3, &stop, || Some("second search"))
+            });
+            std::thread::sleep(Duration::from_millis(50));
+            jobs.cancel(3);
+            Some((plotted, waits.join().unwrap()))
+        });
+        assert_eq!(done, Some((Some("plot"), None)));
+        assert_eq!((*lock(&jobs.search.free), *lock(&jobs.places.free)), (1, 1));
         assert!(lock(&jobs.known).is_empty());
     }
 
@@ -354,7 +415,7 @@ mod tests {
         for t in threads {
             assert!(t.join().unwrap().is_some());
         }
-        assert_eq!((*lock(&most), *lock(&jobs.places)), (2, 2));
+        assert_eq!((*lock(&most), *lock(&jobs.places.free)), (2, 2));
     }
 
     #[test]

@@ -1,15 +1,16 @@
-//! Surfaces and polytopes from the C++ engines Applicate and Spissitude, behind a safe interface.
+//! Surfaces, polytopes, simulations and the search for laws from the C++ engines Applicate, Spissitude and
+//! Implicate, behind a safe interface.
 //!
 //! The C interface returns a status for everything that can go wrong; no exception crosses it. All
 //! memory of a shape belongs to the C++ side and is freed with the value.
 
 mod ffi;
+pub mod laws;
 mod polytope;
-#[cfg(feature = "simulation")]
-pub mod simulation_check;
+pub mod simulation;
 mod surface;
 
-pub use ffi::{CutFacts, SurfaceFacts};
+pub use ffi::shapes::{CutFacts, SurfaceFacts};
 pub use polytope::{Kind, Polytope};
 pub use surface::{Cut, Form, Grid, Surface};
 

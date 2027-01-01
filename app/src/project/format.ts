@@ -1,9 +1,12 @@
 // Project files. docs/PROJECT_FORMAT.md is the description; the tests compare its example.
 import { polytopeKinds, type PolytopeKind, type View } from "../engine/types.ts";
+import { readData, writeData } from "../data/data.ts";
 import { FileError, oneLine, readSections, type Section } from "../files/lines.ts";
+import { readSystem, writeSystem } from "../simulate/system.ts";
 import {
   changeParameter,
   entriesOf,
+  isEmpty,
   LEAST_DEPTH,
   lineWidths,
   LONGEST_FORMULA,
@@ -11,6 +14,7 @@ import {
   MOST_EQUATIONS,
   newEquation,
   newProject,
+  pictures,
   type Equation,
   type Project,
 } from "./project.ts";
@@ -33,13 +37,17 @@ import {
   type Shape,
   type Space,
 } from "./space.ts";
+import { each, either, NUMBER, numbers, oneNumber, oneOf, range, within } from "./values.ts";
 
 /**
  * Version 2 added space. A project without anything in space is still written as version 1, with `tiles = selected` as in
- * version 2; the first applications skip that word and take the first equation.
+ * version 2; the first applications skip that word and take the first equation. Version 3 added systems, data and their
+ * pictures, and is written only for projects that have one of them.
  */
-export const PROJECT_VERSION = 2;
+export const PROJECT_VERSION = 3;
 const MOST_PARAMETERS = 200;
+/** A letter, or the start value of a system that a slider gives, such as `x(0)` and `x'(0)`. */
+const parameterHeading = new RegExp(`^parameter (\\p{L}[\\p{L}\\p{N}_]{0,40}(?:'{0,3}\\(${NUMBER}\\))?)$`, "u");
 
 export interface Versions {
   readonly application: string;
@@ -50,9 +58,10 @@ export interface Versions {
 export function writeProject(project: Project, view: View | null, versions: Versions): string {
   const chosen = project.equations.findIndex((e) => e.id === project.tilesOf);
   const tiles = project.tilesOf === null ? "off" : chosen < 0 ? "selected" : chosen + 1;
-  const spatial = project.place === "space" || entriesOf(project, "space").length > 0;
+  const spatial = project.picture === "space" || entriesOf(project, "space").length > 0;
+  const further = project.system !== null || project.data !== null || project.picture === "simulate" || project.picture === "data";
   const lines = [
-    `cartesian-project ${spatial ? 2 : 1}`,
+    `cartesian-project ${further ? 3 : spatial ? 2 : 1}`,
     `title = ${oneLine(project.title)}`,
     `application = ${versions.application}`,
     `engine = ${versions.engine}`,
@@ -61,7 +70,10 @@ export function writeProject(project: Project, view: View | null, versions: Vers
   ];
   if (view) lines.push(`x = ${view.xMin} to ${view.xMax}`, `y = ${view.yMin} to ${view.yMax}`);
   lines.push(`grid = ${project.grid ? "on" : "off"}`, `tiles = ${tiles}`);
-  if (spatial) lines.push(`picture = ${project.place}`, ...writeSpace(project.space));
+  if (spatial || further) lines.push(`picture = ${project.picture}`);
+  if (spatial) lines.push(...writeSpace(project.space));
+  if (project.system) lines.push("", ...writeSystem(project.system));
+  if (project.data) lines.push("", ...writeData(project.data, project.dataView));
   project.equations.forEach((e, i) => {
     if (e.shape) {
       lines.push("", `[shape ${i + 1}]`, ...writeShape(e.shape), `colour = ${e.colour}`, `shown = ${e.shown ? "yes" : "no"}`);
@@ -134,34 +146,6 @@ const writeShape = (s: Shape) => [
   `eye = ${s.eye}`,
 ];
 
-const NUMBER = "[-+]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?";
-const oneNumber = new RegExp(`^${NUMBER}$`);
-const twoNumbers = new RegExp(`^(${NUMBER})\\s+to\\s+(${NUMBER})$`);
-
-function range(value: string): [number, number] | null {
-  const match = twoNumbers.exec(value);
-  if (!match) return null;
-  const [low, high] = [Number(match[1]), Number(match[2])];
-  return Number.isFinite(low) && Number.isFinite(high) && low < high && Number.isFinite(high - low) ? [low, high] : null;
-}
-
-/** So many numbers with spaces between them. */
-function numbers(value: string, count: number): number[] | null {
-  const parts = value.split(/\s+/);
-  const list = parts.map(Number);
-  return parts.length === count && parts.every((p) => oneNumber.test(p)) && list.every(Number.isFinite) ? list : null;
-}
-
-/** One number between two bounds. */
-function within(value: string, least: number, most: number): number | null {
-  const number = numbers(value, 1)?.[0];
-  return number !== undefined && number >= least && number <= most ? number : null;
-}
-
-const oneOf = <T extends string>(value: string, options: readonly T[]) => options.find((o) => o === value) ?? null;
-
-const either = (value: string, yes: string, no: string) => (value === yes ? true : value === no ? false : null);
-
 /**
  * Reads a project file that may be foreign or damaged. Whatever makes no sense is left out and named in
  * `notes` with its line; the file never changes what is not described. Throws a `FileError` if
@@ -178,11 +162,13 @@ export function readProject(text: string): { project: Project; notes: string[]; 
   /** The same with a gap for every one that was skipped, because `tiles` counts all of the file. */
   const numbered: (Equation | null)[] = [];
   let parameters = 0;
+  /** A system and a table of data can be in a file once. */
+  const taken = new Set<string>();
 
   for (const section of sections) {
     const { heading, line } = section;
     const equation = /^(equation|shape) \d{1,3}$/.exec(heading);
-    const parameter = /^parameter (\p{L}[\p{L}\p{N}_]{0,40})$/u.exec(heading);
+    const parameter = parameterHeading.exec(heading);
     if (heading === "") {
       each(section, notes, {
         title: (v) => ((project = { ...project, title: v.slice(0, 120) || "Untitled" }), true),
@@ -205,10 +191,10 @@ export function readProject(text: string): { project: Project; notes: string[]; 
           return true;
         },
         picture: (v) => {
-          const place = oneOf(v, ["plane", "space"]);
-          if (place) project = { ...project, place };
-          pictured ||= place !== null;
-          return place !== null;
+          const picture = oneOf(v, pictures);
+          if (picture) project = { ...project, picture };
+          pictured ||= picture !== null;
+          return picture !== null;
         },
       });
       if (x && y) project = { ...project, range: { xMin: x[0], xMax: x[1], yMin: y[0], yMax: y[1] } };
@@ -216,6 +202,10 @@ export function readProject(text: string): { project: Project; notes: string[]; 
       project = { ...project, space: readSpace(section, notes, project.space) };
     } else if (heading === "section") {
       project = { ...project, space: { ...project.space, section: readSection(section, notes) } };
+    } else if ((heading === "system" || heading === "data") && !taken.has(heading)) {
+      taken.add(heading);
+      if (heading === "system") project = { ...project, system: readSystem(section, notes) };
+      else project = { ...project, ...readData(section, notes) };
     } else if (equation) {
       const place = equation[1] === "shape" || section.entries.some((x) => x.key === "place" && x.value === "space") ? "space" : "plane";
       if (equations.filter((e) => e.place === place).length === MOST_EQUATIONS) {
@@ -304,15 +294,16 @@ export function readProject(text: string): { project: Project; notes: string[]; 
       notes.push(`Line ${line}: the part "${heading.slice(0, 40)}" is not known and was skipped.`);
     }
   }
-  if (equations.length === 0) throw new FileError("The file contains no equation.");
+  project = { ...project, equations };
+  if (isEmpty(project)) throw new FileError("The file contains no equation.");
   const flat = equations.filter((e) => e.place === "plane");
   // Versions before `selected` wrote a number also if nobody had chosen one. With one equation in the plane both say the
   // same, and the tiles shall go on to the next one that is added. Without any, those versions wrote `off`.
   const chosen = flat.length > 1 ? flat.find((e) => e === numbered[Number(tiles) - 1]) : undefined;
   const tilesOf = tiles === "off" && flat.length > 0 ? null : (chosen?.id ?? "selected");
   // A file that does not say what is open.
-  if (flat.length === 0 && !pictured) project = { ...project, place: "space" };
-  return { project: { ...project, equations, tilesOf }, notes: shorten(notes), versions };
+  if (flat.length === 0 && !pictured) project = { ...project, picture: equations.length > 0 ? "space" : project.system ? "simulate" : "data" };
+  return { project: { ...project, tilesOf }, notes: shorten(notes), versions };
 }
 
 function readSpace(section: Section, notes: string[], start: Space): Space {
@@ -469,14 +460,6 @@ function readShape(section: Section, notes: string[]): { shape: Shape; colour: n
   // An eye inside the shape sees nothing.
   if (shape.eye !== 0 && shape.eye <= shape.size) shape = { ...shape, eye: newShape(shape.kind, shape.dimension, shape.size).eye };
   return { shape, colour, shown };
-}
-
-function each(section: Section, notes: string[], keys: Record<string, (value: string) => boolean>): void {
-  for (const { key, value, line } of section.entries) {
-    const take = Object.hasOwn(keys, key) ? keys[key] : null;
-    if (!take) notes.push(`Line ${line} was skipped: "${key.slice(0, 40)}" is not known here.`);
-    else if (!take(value)) notes.push(`Line ${line} was skipped: "${key}" cannot be "${value.slice(0, 40)}".`);
-  }
 }
 
 /** In the order of the lines. A file full of errors must not fill the window. */

@@ -14,6 +14,7 @@ on:
       - "engines/ordinate/**"
       - "engines/applicate/**"
       - "engines/spissitude/**"
+      - "engines/implicate-laws/**"
       - "Cargo.toml"
       - ".github/workflows/app.yml"
   workflow_dispatch:
@@ -91,9 +92,6 @@ jobs:
         run: |
           rustup target add wasm32-unknown-unknown
           npm run build:web
-
-      - name: Compile the engine for simulations the same way and run it once
-        run: npm run wasm:simulation
 
       - name: Unit tests, with a comparison of native code and WebAssembly
         run: npm test
@@ -186,7 +184,7 @@ jobs:
       - &hashes
         name: Compare the plots and shapes of this system with the stored ones
         if: ${{ !cancelled() }}
-        run: cargo run --release --locked -p cartesian-bridge --features simulation --bin check-plots
+        run: cargo run --release --locked -p cartesian-bridge --bin check-plots
 
   windows:
     name: Windows (NSIS and MSI, x64)
@@ -329,7 +327,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           if arch -x86_64 /usr/bin/true; then
-            cargo run --release --locked -p cartesian-bridge --features simulation --bin check-plots --target x86_64-apple-darwin
+            cargo run --release --locked -p cartesian-bridge --bin check-plots --target x86_64-apple-darwin
           else
             echo "::warning::Rosetta is missing. The plots and shapes of Intel processors were not compared."
           fi
@@ -432,7 +430,7 @@ jobs:
           export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$compilers/x86_64-linux-android26-clang"
           export CXX_x86_64_linux_android="$compilers/x86_64-linux-android26-clang++"
           export AR_x86_64_linux_android="$compilers/llvm-ar"
-          cargo build --release --locked -p cartesian-bridge --features simulation --bin check-plots --target x86_64-linux-android
+          cargo build --release --locked -p cartesian-bridge --bin check-plots --target x86_64-linux-android
           mkdir -p output/emulator
           cp target/x86_64-linux-android/release/check-plots scripts/android-check.mjs output/emulator/
 
@@ -627,7 +625,7 @@ jobs:
       - name: Compare the plots and shapes of iOS with the stored ones
         if: ${{ !cancelled() }}
         run: |
-          cargo build --release --locked -p cartesian-bridge --features simulation --bin check-plots --target "$SIMULATOR_RUST"
+          cargo build --release --locked -p cartesian-bridge --bin check-plots --target "$SIMULATOR_RUST"
           xcrun simctl spawn "$DEVICE" "$PWD/target/$SIMULATOR_RUST/release/check-plots"
 
       - name: Start the application in the simulator

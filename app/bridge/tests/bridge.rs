@@ -726,3 +726,54 @@ fn engine_version_is_the_one_of_the_engine_workspace() {
     let manifest = include_str!("../../../Cargo.toml");
     assert!(manifest.contains(&format!("version = \"{ENGINE_VERSION}\"")));
 }
+
+/// The limit of a long request does not hold for the others.
+#[test]
+fn every_job_has_a_limit_of_its_own() {
+    let plot = longest(2);
+    assert_eq!(plot, 12_136);
+    assert_eq!([1, 3, 4, 5, 6, 7, 8, 10, 11].map(longest), [plot; 9]);
+    assert_eq!(
+        [9, 20, 21, 24].map(longest),
+        [240_032, 72_584, 72_584, 72_584]
+    );
+    assert_eq!([22, 23, 25, 26].map(longest), [32, 32, 32, 3_000_008]);
+    assert!((0..100).all(|job| longest(job) <= MAX_REQUEST_LENGTH));
+    for job in (1..=11).chain(20..=26) {
+        let mut bytes = vec![0; longest(job)];
+        bytes[..4].copy_from_slice(&job.to_le_bytes());
+        // A polytope without turns and slices is shorter. All others can have this length.
+        assert_eq!(unpack(&bytes).is_some(), job != 7, "{job}");
+        bytes.push(0);
+        assert_eq!(unpack(&bytes), None, "{job}");
+    }
+}
+
+#[test]
+fn unknown_jobs_are_refused() {
+    for job in [0, 12, 19, 27, u32::MAX] {
+        let mut bytes = pack(2, 3, 5, [0; 3], &[("a", 9.0)], "x = a + y");
+        bytes[..4].copy_from_slice(&job.to_le_bytes());
+        assert_eq!(unpack(&bytes), None, "{job}");
+    }
+}
+
+/// `errorKinds` in the page is read by these numbers.
+#[test]
+fn new_kinds_of_errors_follow_the_old_ones() {
+    use ErrorKind::*;
+    assert_eq!(
+        [Position, Data, System, Start, Run, Saved].map(|k| k as u32),
+        [12, 13, 14, 15, 16, 17]
+    );
+    let error = Error {
+        line: Some(3),
+        ..Error::new(System, "x is given twice.")
+    };
+    let bytes = encode_error(&error);
+    let text = std::str::from_utf8(&bytes[8..]).unwrap();
+    assert!(
+        text.contains("\"kind\":14,") && text.contains("\"line\":3,"),
+        "{text}"
+    );
+}

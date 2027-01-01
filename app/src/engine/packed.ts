@@ -13,7 +13,7 @@ import {
   type TileBounds,
 } from "./types.ts";
 
-const LAYOUT = 0x4350_0005;
+const LAYOUT = 0x4350_0006;
 const REQUEST_HEAD = 64;
 const PLOT_HEAD = 96;
 const SIGN_TEST_HEAD = 24;
@@ -32,16 +32,17 @@ export interface Call<T> {
   readonly request: Bytes;
   /**
    * Where the job waits. Reading a formula or the bounds of a tile is `quick`, takes no noticeable time and does not wait
-   * for plots. Shapes in space have a worker of their own, which keeps the last surfaces for sections.
+   * for plots. Shapes in space have a worker of their own, which keeps the last surfaces for sections. So has the search
+   * for `laws`, which is one long call, and so have `runs`, whose worker holds all that are open.
    */
-  readonly lane: "quick" | "plots" | "shapes";
+  readonly lane: "quick" | "plots" | "shapes" | "laws" | "runs";
   unpack(answer: Bytes, run: Run): T;
 }
 
 export const readCall = (text: string, coordinates: Coordinates = "plane"): Call<Reading> => ({
-  request: pack(1, { equation: checked(text), depth: coordinates === "space" ? 1 : 0, view: { xMin: 0, xMax: 1, yMin: 0, yMax: 1 } }),
+  request: packText(1, text, coordinates),
   lane: "quick",
-  unpack: (answer) => unpackReading(answer),
+  unpack: (answer) => unpackReading<Reading>(answer),
 });
 
 export const plotCall = (request: PlotRequest): Call<PlotResult> => ({
@@ -94,6 +95,22 @@ export function packedParameters(given: Readonly<Record<string, number>> = {}) {
   return { parameters, names: new TextEncoder().encode(parameters.map(([name]) => `${name}\n`).join("")) };
 }
 
+/** A request about a formula alone. `variable` is an index in `slopes` of its reading. */
+export const packText = (job: number, text: string, coordinates: Coordinates = "plane", variable = 0): Bytes =>
+  pack(
+    job,
+    { equation: text, depth: coordinates === "space" ? 1 : 0, view: { xMin: 0, xMax: 1, yMin: 0, yMax: 1 } },
+    { level: variable, column: 0, row: 0 },
+  );
+
+/** A request of eight words; those that are not given are 0. */
+export function packWords(...words: number[]): Bytes {
+  const bytes = new Uint8Array(32);
+  const data = new DataView(bytes.buffer);
+  words.forEach((word, i) => data.setUint32(4 * i, word, true));
+  return bytes;
+}
+
 function pack(job: number, request: PlotRequest, tile: Tile = { level: 0, column: 0, row: 0 }): Bytes {
   const encoder = new TextEncoder();
   const equation = encoder.encode(checked(request.equation));
@@ -123,15 +140,18 @@ function shorts(bytes: Bytes, start: number, count: number): Uint16Array {
 
 interface PackedProblem extends Omit<Problem, "kind"> {
   readonly kind: number;
+  /** Of a system. */
+  readonly line: number | null;
   readonly megabytes?: number | null;
 }
 
-function problem(packed: PackedProblem): Problem {
+function problem(packed: PackedProblem): Problem & Pick<PackedProblem, "line"> {
   const { megabytes: _, ...rest } = packed;
   return { ...rest, kind: (errorKinds[packed.kind] ?? "internal") as ErrorKind };
 }
 
-function unpackReading(bytes: Bytes): Reading {
+/** An answer in JSON alone: what was read, or why it cannot be read. */
+export function unpackReading<T>(bytes: Bytes): T | ReturnType<typeof problem> {
   const answer = JSON.parse(new TextDecoder().decode(bytes));
   // A request that cannot even be unpacked is answered in the packed form.
   return answer.ok ? answer : problem(answer);
@@ -146,7 +166,7 @@ export function opened(bytes: Bytes): DataView {
   if (data.getUint32(4, true) !== 0) {
     const packed: PackedProblem = JSON.parse(new TextDecoder().decode(bytes.subarray(8)));
     const { kind, message, position } = problem(packed);
-    throw new PlotError(kind, message, position, packed.megabytes ?? null);
+    throw new PlotError(kind, message, position, packed.megabytes ?? null, packed.line);
   }
   return data;
 }

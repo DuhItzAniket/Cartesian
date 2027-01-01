@@ -45,7 +45,9 @@ The same C++ program was compiled in every way: a mesh of 72³ cells, the same w
 - **Reproducibility.** The module of the application was built twice, in two folders, with two installations of Emscripten that compiled their libraries separately: same bytes (SHA-256 `75f2d056…2886`, 627,924 bytes). This was done on one computer.
 - **On the servers of GitHub** the archive has 308 MB. Here it was fetched and unpacked in 38 s, and the module including the libraries took 56 s. wasi-sdk is smaller (195 MB) and needs no Python.
 
-The module of the application grew from 450 to 628 kB (compressed from 167 to about 240 kB). With the simulation engine it has 753 kB, and that engine reproduces an oscillation with an error of 2.4e-10 (`npm run wasm:simulation`).
+The module of the application grew from 450 to 628 kB (compressed from 167 to about 240 kB). With the simulation engine it had 753 kB in a trial, and that engine reproduces an oscillation with an error of 2.4e-10.
+
+Since 1 January 2027 the engine for simulations (`simulation_capi.cpp`) and the one for laws (`implicate-laws`, with its statistics for measured pairs) are compiled in every build. The linker leaves out what nothing calls, so the module has 651 kB until the bridge uses them. A trial on Windows with one call of each has 1,091 kB, compressed 391 kB, and no imports; it gives the same 2.4e-10 and the law of Boyle from his 25 pairs, and a refusal from an exception inside the engine for laws arrives as text.
 
 ## 4. Alternatives considered
 

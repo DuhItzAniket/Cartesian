@@ -14,9 +14,9 @@
   closedByBack(() => renaming, () => (document.activeElement as HTMLElement | null)?.blur());
 
   const all = $derived(commands(session));
-  const item = (label: string, more: Partial<MenuItem> = {}): MenuItem => {
-    const c = all.find((x) => x.label === label)!;
-    return { label, icon: c.icon, note: c.keys && !small ? keyText(c.keys) : undefined, disabled: c.disabled, action: c.run, ...more };
+  const item = (id: string, more: Partial<MenuItem> = {}): MenuItem => {
+    const c = all.find((x) => x.id === id)!;
+    return { label: c.label, icon: c.icon, note: c.keys && !small ? keyText(c.keys) : undefined, disabled: c.disabled, action: c.run, ...more };
   };
   const recent = $derived<MenuItem[]>(
     session.recent.map((r, i) => ({
@@ -27,11 +27,11 @@
     })),
   );
   const fileItems = $derived<MenuItem[]>([
-    item("New project"),
-    item(all[1].label),
-    item("Open file"),
-    item("Save project"),
-    item("Save project under another name"),
+    item("new-project"),
+    item(all[1].id),
+    item("open-file"),
+    item("save-project"),
+    item("save-project-as"),
     { label: "Rename", apart: true, disabled: session.start, action: () => (renaming = true) },
     ...recent,
   ]);

@@ -12,21 +12,27 @@ use abscissa::notation::typeset::Node;
 use abscissa::{Domain, Expr, Interval, Tape};
 use ordinate::{CellClass, Enclosure, QuadCell, visit_plot_2d};
 
+pub mod algebra;
 mod formula;
 mod json;
+pub mod laws;
 mod limits;
 mod missed;
 mod packed;
+mod packed_run;
 mod proposals;
 pub mod reference;
+pub mod run;
 mod sign_test;
 pub mod space;
 pub mod stored_shapes;
+pub mod system;
 
 pub use formula::{Coordinates, Formula, read, read_in};
 pub use limits::{DEFAULT_MEMORY, MAX_DEPTH, MAX_EQUATION_LENGTH, MAX_SIGN_TEST, MIN_DEPTH};
 pub use packed::{
-    Job, LAYOUT, MAX_REQUEST_LENGTH, Task, answer, answer_unless, encode_error, encode_plot, unpack,
+    Job, LAYOUT, MAX_REQUEST_LENGTH, Task, answer, answer_unless, encode_error, encode_plot,
+    longest, unpack,
 };
 pub use sign_test::SignTest;
 
@@ -137,6 +143,7 @@ pub struct TileBounds {
     pub range: Option<(f64, f64)>,
 }
 
+/// `errorKinds` in `src/engine/types.ts` has the same order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[repr(u32)]
 pub enum ErrorKind {
@@ -157,6 +164,16 @@ pub enum ErrorKind {
     Shape = 11,
     /// A slice lies so close to a face that rounding decides.
     Position = 12,
+    /// Measured pairs that cannot be used. [`Error::position`] is then the row, counted from 0.
+    Data = 13,
+    /// The lines of a system do not fit together.
+    System = 14,
+    /// A run cannot begin from its start values.
+    Start = 15,
+    /// There is no open run with this number.
+    Run = 16,
+    /// A saved run is damaged, or comes from another version or system.
+    Saved = 17,
 }
 
 /// A complete equation that can take the place of one that cannot be read.
@@ -173,6 +190,8 @@ pub struct Error {
     pub kind: ErrorKind,
     /// Place in the equation, in UTF-16 units as in JavaScript strings, or `None`.
     pub position: Option<u32>,
+    /// For a system: the line of its text, counted from 0.
+    pub line: Option<u32>,
     /// Place of a bracket that is not closed.
     pub opening: Option<u32>,
     pub message: String,

@@ -5,4 +5,4 @@
   let { session }: { session: Session } = $props();
 </script>
 
-<Segments label="Picture" options={[["plane", "Plane"], ["space", "Space"]]} value={session.project.place} onchange={(place) => session.goTo(place)} />
+<Segments label="Picture" options={[["plane", "Plane"], ["space", "Space"]]} value={session.place} onchange={(place) => session.goTo(place)} />

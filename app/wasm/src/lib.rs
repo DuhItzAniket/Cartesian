@@ -137,10 +137,3 @@ fn answer_with(bytes: Vec<u8>) -> usize {
     OUTPUT.set(bytes);
     length
 }
-
-/// Error of a short run of the simulation engine. Not part of the application.
-#[cfg(feature = "simulation")]
-#[unsafe(no_mangle)]
-pub extern "C" fn simulation_error() -> f64 {
-    cartesian_shapes::simulation_check::largest_error()
-}

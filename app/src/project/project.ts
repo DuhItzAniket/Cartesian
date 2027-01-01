@@ -1,5 +1,7 @@
 import type { Method, View } from "../engine/types.ts";
+import type { Data } from "../data/data.ts";
 import type { Camera } from "../plot/view.ts";
+import type { SystemEntry } from "../simulate/system.ts";
 import { firstLook, firstSpace, type Look, type Place, type Shape, type Space } from "./space.ts";
 
 /** In the plane, and again in space. */
@@ -8,6 +10,12 @@ export const LEAST_DEPTH = 4;
 export const MOST_DEPTH = 12;
 export const lineWidths = [1, 2, 3, 4, 6] as const;
 export const LONGEST_FORMULA = 1000;
+
+/** What a project shows. `Place` says something else: where an entry of the list belongs. */
+export const pictures = ["plane", "space", "simulate", "data"] as const;
+export type Picture = (typeof pictures)[number];
+/** Where new entries belong while a picture is open. */
+export const placeOf = (picture: Picture): Place => (picture === "space" ? "space" : "plane");
 
 export interface Equation {
   /** Stays the same while the equation is moved in the list. Not saved. */
@@ -51,9 +59,17 @@ export interface Project {
   /** Whose empty tiles are shown: those of an equation that the user has chosen, of the selected one, or none. Surfaces have no tiles. */
   readonly tilesOf: number | "selected" | null;
   /** The picture that is open. */
-  readonly place: Place;
+  readonly picture: Picture;
   readonly space: Space;
+  readonly system: SystemEntry | null;
+  readonly data: Data | null;
+  /** What the picture of the data shows, each axis with a scale of its own. Null: all points. */
+  readonly dataView: View | null;
 }
+
+/** Nothing in it is worth keeping. Whoever asks for the equations alone forgets a system and data. */
+export const isEmpty = ({ equations, system, data }: Pick<Project, "equations" | "system" | "data">): boolean =>
+  equations.length === 0 && system === null && data === null;
 
 let nextId = 1;
 export const newId = () => nextId++;
@@ -80,8 +96,11 @@ export function newProject(texts: readonly string[] = [], title = "Untitled"): P
     range: null,
     grid: false,
     tilesOf: "selected",
-    place: "plane",
+    picture: "plane",
     space: firstSpace,
+    system: null,
+    data: null,
+    dataView: null,
   };
 }
 
@@ -93,10 +112,11 @@ export function changeSpace(project: Project, change: Partial<Space>): Project {
   return { ...project, space: { ...project.space, ...change } };
 }
 
-/** Adds an equation or a shape to the picture that is open. */
+/** Adds an equation or a shape to the picture that is open. Beside a system or data it belongs to the plane. */
 export function addEquation(project: Project, text: string, shape: Shape | null = null): { project: Project; id: number | null } {
-  if (entriesOf(project, project.place).length >= MOST_EQUATIONS) return { project, id: null };
-  const equation = { ...newEquation(text, project.equations, project.place), shape };
+  const place = placeOf(project.picture);
+  if (entriesOf(project, place).length >= MOST_EQUATIONS) return { project, id: null };
+  const equation = { ...newEquation(text, project.equations, place), shape };
   return { project: { ...project, equations: [...project.equations, equation] }, id: equation.id };
 }
 
@@ -136,10 +156,11 @@ export function sendEquation(project: Project, id: number, place: Place): Projec
   if (!from || from.place === place || entriesOf(project, place).length >= MOST_EQUATIONS) return null;
   const rest = removeEquation(project, id);
   const { colour } = newEquation("", rest.equations, place);
-  return { ...rest, equations: [...rest.equations, { ...from, place, colour }], place };
+  return { ...rest, equations: [...rest.equations, { ...from, place, colour }], picture: place };
 }
 
-export const defaultParameter = (name: string): Parameter => ({ name, value: 1, min: -10, max: 10 });
+/** 1, and 0 for the start value of a derivative, such as `x'(0)`: what is not pushed is at rest. */
+export const defaultParameter = (name: string): Parameter => ({ name, value: name.includes("'") ? 0 : 1, min: -10, max: 10 });
 
 export function parameterOf(project: Project, name: string): Parameter {
   return project.parameters.find((p) => p.name === name) ?? defaultParameter(name);

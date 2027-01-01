@@ -1,11 +1,11 @@
 # Project files and palettes
 
-The application saves a project as a text file with the ending `.cartesian` and own colours as a text file with the ending `.palette`. Both can be read, compared and changed with any editor. This page describes versions 1 and 2 of projects and version 1 of palettes. The code is in `app/src/project/format.ts`, `app/src/appearance/palette-file.ts` and `app/src/files/lines.ts`; the tests read the three examples below.
+The application saves a project as a text file with the ending `.cartesian` and own colours as a text file with the ending `.palette`. Both can be read, compared and changed with any editor. This page describes versions 1 to 3 of projects and version 1 of palettes. The code is in `app/src/project/format.ts`, `app/src/simulate/system.ts`, `app/src/data/data.ts`, `app/src/appearance/palette-file.ts` and `app/src/files/lines.ts`; the tests read the four examples below.
 
 ## 1. Common form
 
 - UTF-8, one entry per line. Line ends of all systems are accepted; the application writes a line feed.
-- The first line names the kind of file and the version of the format: `cartesian-project 1`, `cartesian-project 2` or `cartesian-palette 1`.
+- The first line names the kind of file and the version of the format: `cartesian-project 1`, `cartesian-project 2`, `cartesian-project 3` or `cartesian-palette 1`.
 - `key = value`. The first equals sign ends the key; the value may contain others, as in `formula = y = x`. Spaces at both ends of a value do not count.
 - `[heading]` starts a part. Entries before the first heading belong to the whole file.
 - Empty lines and lines that start with `#` are skipped. They are not kept when the file is saved again.
@@ -169,7 +169,72 @@ shown = yes
 - For an equation in space, `line`, `method` and `depth` have no effect. They are kept for the case that it returns to the plane.
 - The positions of a section and of slices, the angles and the box are exact numbers. Surfaces, sections and measured distances are not saved; they are computed again.
 
-## 4. Palette
+## 4. Simulations and data, version 3
+
+A project with a system of differential equations, with measured pairs, or with one of their pictures open, has version 3. It contains everything of the versions before, with the same meaning, and the parts below. All other projects are still written as version 1 or 2. The application reads, keeps and writes these parts; it does not show them yet.
+
+```text
+cartesian-project 3
+title = Oscillator and air
+application = 0.8.0-trial.1
+engine = 0.1.0
+
+[view]
+grid = off
+tiles = selected
+picture = simulate
+
+[system]
+formula = x'' = -k x
+formula = x(0) = 1
+formula = E = x'^2/2 + k x^2/2
+end = 20
+rows = 2000
+method = explicit
+tolerance = 1e-8
+absolute-tolerance = auto
+longest-step = auto
+
+[data]
+name = boyle.csv
+kind = pairs
+labels = volume; pressure
+shown = yes
+x = 20 to 50
+y = 25 to 75
+row = 48 29.125
+row = 36 39.3125
+row = 24 58.8125
+
+[parameter k]
+value = 4
+range = 0 to 10
+
+[parameter x'(0)]
+value = 0
+range = -10 to 10
+```
+
+| Part | Key | Value | If it is missing or wrong |
+|---|---|---|---|
+| `[view]` | `picture` | also `simulate` and `data` | if nothing is in the plane: `space` if something is there, else `simulate` with a system, else `data` |
+| `[system]`, at most one | `formula` | one line of the system: an equation, a start value, a definition or a condition, up to 1,000 characters; repeated, at most 64, in the order of the file | the line is left out; without any line the part is skipped |
+| | `end` | a number, the end of the run; the start stands in the lines | 20 |
+| | `rows` | 2 to 20,000 rows of the result | 2000 |
+| | `method` | `explicit`, `implicit` | `explicit` |
+| | `tolerance` | 1e-11 to 1e-2, relative | 1e-8 |
+| | `absolute-tolerance`, `longest-step` | a positive number, or `auto` | `auto` |
+| `[data]`, at most one | `name` | of the file they come from, up to 120 characters | `Data` |
+| | `kind` | `pairs` | `pairs`; with another word the part is skipped |
+| | `labels` | one per column, separated by semicolons, up to 60 characters each | none |
+| | `shown` | `yes`, `no`: the points are drawn in the plane as well | `yes` |
+| | `x`, `y` | `LOW to HIGH`, what the picture of the data shows; each axis has a scale of its own | all points |
+| | `row` | two or three numbers with spaces between them: x, y and perhaps the standard uncertainty of y; all rows alike, at most 10,000 | the row is left out |
+| `[parameter NAME]` | | `NAME` can also be a start value that no line gives, with its time: `x(0)`, `x'(0)` | 1, and 0 for a derivative |
+
+- Runs and laws that were found are results and are not saved; they are computed again.
+
+## 5. Palette
 
 A palette changes single colours of a ready one, for light and dark separately.
 
@@ -189,16 +254,16 @@ curve1 = #7fb2ff
 - `base` is `standard`, `contrast`, `colourblind` or `grey`.
 - Colours are written `#rrggbb`. The names are `paper`, `panel`, `raised`, `sunk`, `mark`, `line`, `edge`, `ink`, `ink2`, `ink3`, `enclosed`, `pos`, `neg`, `tile`, `bad`, `bad-ground`, `grid`, `axis` `curve1` to `curve6`, and `map-low` and `map-high` for the lowest and highest value on a surface. `pos` and `neg` are the tiles with F > 0 and F < 0.
 
-## 5. Foreign and damaged files
+## 6. Foreign and damaged files
 
-- A file with another first line, a file of version 0 or of a later version, a project without any equation or shape and a palette without any colour are refused with a reason.
+- A file with another first line, a file of version 0 or of a later version, a project without any equation, shape, system or data and a palette without any colour are refused with a reason.
 - Anything else that makes no sense is skipped. The application names the lines and opens the rest.
 - Unknown keys and parts are skipped as well and are lost when the file is saved again.
-- Files of more than one million characters are refused.
+- Files of more than 4,194,304 characters are refused.
 - Opening a file only computes plots. A file cannot start a program, name another file or cause a connection.
 
-## 6. Versions
+## 7. Versions
 
-A change that older applications would misunderstand gets a new number in the first line. Version 2 of projects added space; an older application would have read an equation in space as one of the plane. New applications read all earlier versions. Entries that older applications can skip without harm may be added without a new number, such as `tiles = selected`.
+A change that older applications would misunderstand gets a new number in the first line. Version 2 of projects added space; an older application would have read an equation in space as one of the plane. Version 3 added systems and data; an older application would have saved the project without them. New applications read all earlier versions. Entries that older applications can skip without harm may be added without a new number, such as `tiles = selected`.
 
 The folder `app/testdata/projects` holds files that earlier states of the application have written. The tests read all of them.

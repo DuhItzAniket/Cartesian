@@ -11,7 +11,6 @@
   "scripts": {
     "emscripten": "node scripts/emscripten.mjs",
     "wasm": "node scripts/build-wasm.mjs",
-    "wasm:simulation": "node scripts/check-simulation.mjs",
     "dev": "npm run wasm && vite --mode web",
     "build:web": "npm run licences && npm run wasm && vite build --mode web",
     "build:app": "vite build --mode app",

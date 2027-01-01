@@ -877,7 +877,7 @@ const single = {
     const t = await openApplication();
     const { page, disk } = t;
     disk.set("mine.cartesian", project("Mine"));
-    disk.set("newer.cartesian", project("Newer", "cartesian-project 3"));
+    disk.set("newer.cartesian", project("Newer", "cartesian-project 4"));
     disk.set("other.cartesian", project("Other"));
     const newer = disk.get("newer.cartesian");
     const notice = page.getByTestId("notice");
@@ -888,7 +888,7 @@ const single = {
     await openFile("mine.cartesian");
     await page.getByRole("button", { name: "Project Mine", exact: true }).waitFor();
     await openFile("newer.cartesian");
-    await notice.getByText("newer.cartesian was not opened. The file has version 3").waitFor();
+    await notice.getByText("newer.cartesian was not opened. The file has version 4").waitFor();
     await add(t, "y = x");
     await page.getByTestId("unsaved").waitFor();
     await page.keyboard.press("Control+s");

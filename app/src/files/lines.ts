@@ -14,7 +14,8 @@ export class FileError extends Error {
   }
 }
 
-const LONGEST = 1_000_000;
+/** In characters. `MAX_OPENED` in src-tauri/src/files.rs is the same number of bytes. */
+const LONGEST = 4_194_304;
 
 /**
  * Splits a file into sections; the first one has no heading. Lines that belong to neither form are

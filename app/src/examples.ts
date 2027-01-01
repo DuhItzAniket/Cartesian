@@ -49,7 +49,7 @@ export function projectOf({ title, equations, parameters, width, reach, space }:
     const texts = space.shape ? [""] : equations;
     const list = texts.map((text) => ({ ...newEquation(text, [], "space"), shape: space.shape ?? null }));
     const box = { xMin: -reach, xMax: reach, yMin: -reach, yMax: reach, zMin: -reach, zMax: reach };
-    return { ...newProject([], title), equations: list, place: "space", space: { ...firstSpace, box: space.shape ? firstSpace.box : box, section: space.section ?? null, camera: { ...firstSpace.camera, ...space.view } } };
+    return { ...newProject([], title), equations: list, picture: "space", space: { ...firstSpace, box: space.shape ? firstSpace.box : box, section: space.section ?? null, camera: { ...firstSpace.camera, ...space.view } } };
   }
   let project = newProject(equations, title);
   for (const [name, value] of Object.entries(parameters ?? {})) project = changeParameter(project, name, { value });

@@ -1,12 +1,18 @@
-import { plotCall, readCall, signTestCall, tileCall, type Call } from "./packed.ts";
+import { plotCall, readCall, signTestCall, tileCall, type Bytes, type Call } from "./packed.ts";
+import { derivativeCall, simplifyCall } from "./packed-algebra.ts";
+import { lawsCall } from "./packed-laws.ts";
+import { arrowsCall, closeCall, moreCall, openCall, restoreCall, saveCall, systemCall } from "./packed-run.ts";
 import { cutCall, polytopeCall, surfaceCall } from "./packed-space.ts";
 import {
   PlotError,
+  type ArrowsRequest,
   type Coordinates,
   type Engine,
+  type LawsRequest,
   type Plane,
   type PlotRequest,
   type PolytopeRequest,
+  type RunRequest,
   type SurfaceRequest,
   type Tile,
   type Watch,
@@ -21,7 +27,9 @@ interface Job {
 }
 
 type LaneName = Call<unknown>["lane"];
-const laneNames: readonly LaneName[] = ["quick", "plots", "shapes"];
+const laneNames: readonly LaneName[] = ["quick", "plots", "shapes", "laws", "runs"];
+/** Their workers compute in steps and keep what later requests need, so they are told to give up and never ended. */
+const keeping: readonly LaneName[] = ["shapes", "runs"];
 
 /** What this class needs of a worker, so that the tests can replace it. */
 export type WorkerLike = Pick<Worker, "postMessage" | "terminate" | "onmessage" | "onerror">;
@@ -31,9 +39,9 @@ const MOST_PLOTTERS = 3;
 
 /**
  * The engine as WebAssembly in workers: one for short answers, which must not wait while somebody types,
- * up to three for plots, and one for shapes in space. A running plot cannot be interrupted, so aborting it ends
- * its worker and starts a new one. Surfaces are computed in steps; their worker is told to give up and keeps the
- * surfaces that it has.
+ * up to three for plots, and one each for shapes in space, for a search for laws and for runs. A running plot or
+ * search cannot be interrupted, so aborting it ends its worker and starts a new one. Surfaces and runs are computed in
+ * steps; their workers are told to give up and keep the surfaces and the open runs that they have.
  */
 export class WasmEngine implements Engine {
   readonly place = "WebAssembly on this device";
@@ -41,7 +49,7 @@ export class WasmEngine implements Engine {
   readonly #createWorker: () => WorkerLike;
   #module: Promise<WebAssembly.Module> | null = null;
   readonly #lanes: Record<LaneName, Lane[]>;
-  readonly #waiting: Record<LaneName, Job[]> = { quick: [], plots: [], shapes: [] };
+  readonly #waiting: Record<LaneName, Job[]> = { quick: [], plots: [], shapes: [], laws: [], runs: [] };
   #nextId = 1;
 
   /** `load` is called for the first request, and again for the next one if it failed. */
@@ -51,7 +59,7 @@ export class WasmEngine implements Engine {
     const processors = globalThis.navigator?.hardwareConcurrency ?? 2;
     const count = plotters ?? Math.min(MOST_PLOTTERS, Math.max(1, processors - 1));
     const plots = Array.from({ length: count }, () => new Lane());
-    this.#lanes = { quick: [new Lane()], plots, shapes: [new Lane()] };
+    this.#lanes = { quick: [new Lane()], plots, shapes: [new Lane()], laws: [new Lane()], runs: [new Lane()] };
   }
 
   read = async (text: string, coordinates?: Coordinates) => this.#run(readCall(text, coordinates));
@@ -62,6 +70,17 @@ export class WasmEngine implements Engine {
   surface = async (request: SurfaceRequest, watch?: Watch) => this.#run(surfaceCall(request), watch);
   cut = async (request: SurfaceRequest, plane: Plane, watch?: Watch) => this.#run(cutCall(request, plane), watch);
   polytope = async (request: PolytopeRequest, watch?: Watch) => this.#run(polytopeCall(request), watch);
+  simplify = async (text: string, coordinates?: Coordinates, signal?: AbortSignal) => this.#run(simplifyCall(text, coordinates), { signal });
+  derivative = async (text: string, variable: number, coordinates?: Coordinates, signal?: AbortSignal) =>
+    this.#run(derivativeCall(text, variable, coordinates), { signal });
+  laws = async (request: LawsRequest, watch?: Watch) => this.#run(lawsCall(request), watch);
+  readSystem = async (text: string) => this.#run(systemCall(text));
+  openRun = async (request: RunRequest) => this.#run(openCall(request));
+  continueRun = async (run: number, from: number, budget: number, signal?: AbortSignal) => this.#run(moreCall(run, from, budget), { signal });
+  closeRun = async (run: number) => this.#run(closeCall(run));
+  saveRun = async (run: number) => this.#run(saveCall(run));
+  restoreRun = async (bytes: Bytes) => this.#run(restoreCall(bytes));
+  arrows = async (request: ArrowsRequest) => this.#run(arrowsCall(request));
 
   dispose(): void {
     const lanes = Object.values(this.#lanes).flat();
@@ -172,7 +191,7 @@ export class WasmEngine implements Engine {
     const name = job.call.lane;
     const lane = this.#lanes[name].find((l) => l.running === job);
     if (!lane) this.#waiting[name] = this.#waiting[name].filter((other) => other !== job);
-    else if (name === "shapes" && lane.worker) {
+    else if (keeping.includes(name) && lane.worker) {
       lane.worker.postMessage({ cancel: job.id } satisfies ToWorker);
       lane.running = null;
     } else lane.stop();

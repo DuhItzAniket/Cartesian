@@ -27,6 +27,7 @@
   import TopBar from "./parts/TopBar.svelte";
   import { Session } from "./session.svelte.ts";
   import { emptyShare } from "./plot/words.ts";
+  import { isEmpty } from "./project/project.ts";
   import { shapeTitle } from "./project/space.ts";
   import { sectionName } from "./space/scene.ts";
   import { axisOf } from "./space/section.ts";
@@ -104,7 +105,7 @@
   // Back on Android closes what was opened last: a menu or a dialog (they say so themselves), the keys and the open
   // line, a tool, a box in the plot, a section that was switched on, a shape that turns by itself, the first page over a
   // project. Then it leaves the application. What a file contains is not taken away.
-  closedByBack(() => session.start && session.project.equations.length > 0, () => (session.start = false));
+  closedByBack(() => session.start && !isEmpty(session.project), () => (session.start = false));
   closedByBack(() => !session.start && !session.inSpace && session.tool !== "select", () => session.useTool("select"));
   const spatial = $derived(!session.start && session.inSpace);
   closedByBack(() => spatial && session.spaceTool !== "turn", () => (session.spaceTool = "turn"));
@@ -152,7 +153,7 @@
   let saying = "";
   function saidIn(node: HTMLElement) {
     const observer = new ResizeObserver(() => {
-      const arrangement = [innerWidth, settings.textScale, session.project.place, session.start].join();
+      const arrangement = [innerWidth, settings.textScale, session.project.picture, session.start].join();
       const height = node.scrollHeight;
       sayHeight = arrangement === saying ? Math.max(sayHeight, height) : height;
       saying = arrangement;

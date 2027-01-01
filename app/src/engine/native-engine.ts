@@ -1,12 +1,18 @@
-import { plotCall, readCall, signTestCall, tileCall, type Call } from "./packed.ts";
+import { plotCall, readCall, signTestCall, tileCall, type Bytes, type Call } from "./packed.ts";
+import { derivativeCall, simplifyCall } from "./packed-algebra.ts";
+import { lawsCall } from "./packed-laws.ts";
+import { arrowsCall, closeCall, moreCall, openCall, restoreCall, saveCall, systemCall } from "./packed-run.ts";
 import { cutCall, polytopeCall, surfaceCall } from "./packed-space.ts";
 import {
   PlotError,
+  type ArrowsRequest,
   type Coordinates,
   type Engine,
+  type LawsRequest,
   type Plane,
   type PlotRequest,
   type PolytopeRequest,
+  type RunRequest,
   type SurfaceRequest,
   type Tile,
   type Watch,
@@ -39,6 +45,17 @@ export class NativeEngine implements Engine {
   surface = async (request: SurfaceRequest, watch?: Watch) => this.#run(surfaceCall(request), watch);
   cut = async (request: SurfaceRequest, plane: Plane, watch?: Watch) => this.#run(cutCall(request, plane), watch);
   polytope = async (request: PolytopeRequest, watch?: Watch) => this.#run(polytopeCall(request), watch);
+  simplify = async (text: string, coordinates?: Coordinates, signal?: AbortSignal) => this.#run(simplifyCall(text, coordinates), { signal });
+  derivative = async (text: string, variable: number, coordinates?: Coordinates, signal?: AbortSignal) =>
+    this.#run(derivativeCall(text, variable, coordinates), { signal });
+  laws = async (request: LawsRequest, watch?: Watch) => this.#run(lawsCall(request), watch);
+  readSystem = async (text: string) => this.#run(systemCall(text));
+  openRun = async (request: RunRequest) => this.#run(openCall(request));
+  continueRun = async (run: number, from: number, budget: number, signal?: AbortSignal) => this.#run(moreCall(run, from, budget), { signal });
+  closeRun = async (run: number) => this.#run(closeCall(run));
+  saveRun = async (run: number) => this.#run(saveCall(run));
+  restoreRun = async (bytes: Bytes) => this.#run(restoreCall(bytes));
+  arrows = async (request: ArrowsRequest) => this.#run(arrowsCall(request));
 
   dispose(): void {}
 

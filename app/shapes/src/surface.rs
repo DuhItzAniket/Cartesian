@@ -3,7 +3,8 @@ use std::ptr::NonNull;
 
 use abscissa::Tape;
 
-use crate::{CutFacts, Refusal, SurfaceFacts, ffi, room};
+use crate::ffi::shapes as ffi;
+use crate::{CutFacts, Refusal, SurfaceFacts, room};
 
 /// What the tape says about the surface.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

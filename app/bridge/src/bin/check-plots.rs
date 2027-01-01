@@ -6,7 +6,7 @@
 //! `check-plots --dump DIR`  writes the packed answers to `DIR/0.bin`, `DIR/1.bin`, ...
 //! `check-plots --answer`    answers one packed request from the standard input on the standard output
 //!
-//! Built with the feature `simulation`, it also runs the engine for simulations once.
+//! Without a word it also runs the engines for simulations and for laws once.
 
 use std::io::{Read, Write};
 use std::time::Instant;
@@ -24,23 +24,28 @@ fn main() {
             .expect("the answer could not be written");
         return;
     }
-    let different = plots() + shapes() + simulation();
+    let different = plots() + shapes() + simulation() + laws();
     std::process::exit((different > 0) as i32);
 }
 
-#[cfg(not(feature = "simulation"))]
-fn simulation() -> usize {
-    0
-}
-
-#[cfg(feature = "simulation")]
 fn simulation() -> usize {
     if std::env::args().nth(1).is_some() {
         return 0;
     }
-    let error = cartesian_shapes::simulation_check::largest_error();
+    let error = cartesian_shapes::simulation::largest_error();
     println!("simulation: error {error:.1e}, allowed 1e-8");
     !(error < 1e-8) as usize
+}
+
+fn laws() -> usize {
+    if std::env::args().nth(1).is_some() {
+        return 0;
+    }
+    let start = Instant::now();
+    let first = cartesian_shapes::laws::boyle(25);
+    let milliseconds = start.elapsed().as_secs_f64() * 1e3;
+    println!("laws: {first:?} for the data of Boyle, {milliseconds:.0} ms");
+    !first.is_ok_and(|(structure, _)| structure == "C*x^-1") as usize
 }
 
 fn shapes() -> usize {

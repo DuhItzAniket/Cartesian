@@ -550,7 +550,7 @@ test("a long formula is divided before signs of the outermost sum, and between b
 });
 
 test("the section has a colour that no surface has, and a figure is as high as its box needs", () => {
-  let p: Project = { ...newProject([]), place: "space" };
+  let p: Project = { ...newProject([]), picture: "space" };
   p = addEquation(p, "x^2 + y^2 + z^2 = 4").project;
   p = changeSpace(p, { section: { normal: [0, 0, 1], offset: 0, hide: "above", hatch: true, colour: 2 } });
   assert.equal(sectionColour(p), 2);
@@ -590,7 +590,7 @@ test("lines and texts of a figure cannot leave their attributes", () => {
 // Project ------------------------------------------------------------------------------------------
 
 function spatial(): Project {
-  let p: Project = { ...newProject(["y = x"], "Both"), place: "space" };
+  let p: Project = { ...newProject(["y = x"], "Both"), picture: "space" };
   p = addEquation(p, "x^2 + y^2 + z^2 = a").project;
   p = addEquation(p, "", turned({ ...newShape("simplex", 6), slices: [0.1, -0.25, 1 / 3], chosen: [[1, 5], [0, 3]] }, [2, 4], 12.5)).project;
   p = changeEquation(p, p.equations[1].id, { look: { colouring: "height", opacity: 40, lines: "triangles", contourStep: 0.1 + 0.2, cells: 111 }, colour: 4 });
@@ -618,7 +618,7 @@ test("a project with space survives saving and opening; one without space keeps 
   assert.ok(!/space|place|picture/.test(plain));
   // Files of version 1 open in the plane as before.
   const old = readProject("cartesian-project 1\n[equation 1]\nformula = z = x y\n[parameter z]\nvalue = 2").project;
-  assert.deepEqual([old.place, old.equations[0].place, old.space], ["plane", "plane", firstSpace]);
+  assert.deepEqual([old.picture, old.equations[0].place, old.space], ["plane", "plane", firstSpace]);
 });
 
 test("wrong entries about space are named and left out", () => {
@@ -629,7 +629,7 @@ test("wrong entries about space are named and left out", () => {
   assert.equal(notes.length, 9, notes.join("\n"));
   assert.match(notes.at(-1)!, /^\d+ more lines were skipped/);
   const [e, s] = project.equations;
-  assert.deepEqual([project.place, e.look.opacity, e.look.cells, project.space.camera, project.space.box.zMax], ["space", 100, null, firstSpaceCamera, 1]);
+  assert.deepEqual([project.picture, e.look.opacity, e.look.cells, project.space.camera, project.space.box.zMax], ["space", 100, null, firstSpaceCamera, 1]);
   assert.deepEqual([s.shape!.kind, s.shape!.dimension, s.shape!.turns, s.shape!.slices], ["24-cell", 4, [], [0]]);
   assert.ok(s.shape!.eye > s.shape!.size);
   assert.throws(() => readProject("cartesian-project 2\n[space]\nx = 0 to 1"), FileError);
@@ -665,7 +665,7 @@ test("both pictures have lists of their own, and an equation can go to the other
   let p = newProject(["y = x", "z = x"]);
   const [line, plane] = p.equations.map((e) => e.id);
   p = sendEquation(p, plane, "space")!;
-  assert.deepEqual([p.place, entriesOf(p, "plane").map((e) => e.id), entriesOf(p, "space").map((e) => [e.id, e.colour])], ["space", [line], [[plane, 1]]]);
+  assert.deepEqual([p.picture, entriesOf(p, "plane").map((e) => e.id), entriesOf(p, "space").map((e) => [e.id, e.colour])], ["space", [line], [[plane, 1]]]);
   assert.equal(sendEquation(p, plane, "space"), null);
   for (let i = 0; i < 8; i++) p = addEquation(p, `z = ${i}`).project;
   assert.equal(entriesOf(p, "space").length, MOST_EQUATIONS);

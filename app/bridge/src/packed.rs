@@ -21,6 +21,15 @@
 //! number of slices. Circumradius and distance of the eye follow as `f64`; for every turn two axes as words
 //! and the angle as `f64`; the position of every slice as `f64`.
 //!
+//! **Laws** for measured pairs (job 9) have the words: job, kind of the data (0 pairs), flags (bit 0: a third
+//! column with uncertainties), most laws in the answer (0: 10), number of rows, 0, 0, 0; then one column after
+//! the other as `f64`.
+//!
+//! To **simplify** (job 10) and to **derive** (job 11) an equation the form of job 1 is used, without
+//! parameters. The fifth word is the number of the variable, as in `slopes` of the reading.
+//!
+//! **Systems and runs** (jobs 20 to 26) are described in `packed_run.rs`. 12 to 19 are free.
+//!
 //! **Answers.** Reading: JSON. All others start with [`LAYOUT`] and a word that is 0, or the kind of the
 //! error; an error continues with JSON. A plot continues with depth, number of marked cells, number of
 //! tiles that follow, evaluations, flags (bit 0: library functions), excluded tiles, affine evaluations,
@@ -51,22 +60,29 @@
 //! `u32` per edge, the number of corners of every 2-face and their vertices as `u32`. The text follows; it
 //! says why there is no slice although one was asked for.
 //!
-//! An error in JSON has `megabytes`, the memory that is needed, if the limit was too low.
+//! Laws, a simplified and a derived equation continue with JSON.
+//!
+//! An error in JSON has `line`, the line of a system, and `megabytes`, the memory that is needed, if the limit
+//! was too low.
 
 use cartesian_shapes::{Form, Grid};
 
+use crate::algebra::{self, AlgebraRequest};
 use crate::formula::Coordinates;
+use crate::packed_run::RunTask;
+use crate::run::MOST_SAVED;
 use crate::space::{
     Cut, Drawn, Plane, Polytope, PolytopeRequest, Recent, Surface, SurfaceRequest, SurfaceWork,
     polytope,
 };
+use crate::system::{MOST_STATES, MOST_TEXT};
 use crate::{
-    Error, ErrorKind, Method, Plot, Request, Section, Sign, SignTest, TileBounds, View, json,
+    Error, ErrorKind, Method, Plot, Request, Section, Sign, SignTest, TileBounds, View, json, laws,
     limits, plot_unless, read_in, sign_test, tile_bounds,
 };
 
 /// First word of every packed answer. It changes with the layout.
-pub const LAYOUT: u32 = 0x4350_0005;
+pub const LAYOUT: u32 = 0x4350_0006;
 
 const HEAD: usize = 64;
 /// The same with a plane of space behind the view.
@@ -75,9 +91,24 @@ const SPACE_HEAD: usize = 112;
 const MAX_PARAMETERS: usize = 200;
 /// Turns and slices of a polytope. A request with more would exceed the length below.
 const MAX_STEPS: usize = 400;
-/// A longer request is refused before memory is reserved for it.
-pub const MAX_REQUEST_LENGTH: usize =
-    SECTION_HEAD + 40 * MAX_PARAMETERS + 4 * limits::MAX_EQUATION_LENGTH;
+/// A value and up to 32 bytes of the name for every parameter.
+const PARAMETERS: usize = 40 * MAX_PARAMETERS;
+/// The longest head before the parameters and the text of a system: that of job 24, with a value per state.
+const SYSTEM_HEAD: usize = 72 + 8 * MOST_STATES;
+
+/// Most bytes of a request for this job. A longer one is refused.
+pub const fn longest(job: u32) -> usize {
+    match job {
+        9 => laws::HEAD + 24 * laws::MOST_PAIRS,
+        20 | 21 | 24 => SYSTEM_HEAD + PARAMETERS + 4 * MOST_TEXT,
+        22 | 23 | 25 => 32,
+        26 => 8 + MOST_SAVED,
+        _ => SECTION_HEAD + PARAMETERS + 4 * limits::MAX_EQUATION_LENGTH,
+    }
+}
+
+/// The longest request of all. The module reserves no memory for a longer one.
+pub const MAX_REQUEST_LENGTH: usize = longest(26);
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Job<'a> {
@@ -96,27 +127,34 @@ pub enum Job<'a> {
     Surface(SurfaceRequest<'a>),
     Cut(SurfaceRequest<'a>, Plane),
     Polytope(PolytopeRequest),
+    /// The whole request; `laws.rs` reads it.
+    Laws(&'a [u8]),
+    Simplify(AlgebraRequest<'a>),
+    /// By the variable with this number.
+    Derivative(AlgebraRequest<'a>, u32),
+    /// One of the jobs 20 to 26: the whole request; `packed_run.rs` reads it.
+    Run(&'a [u8]),
 }
 
-struct Packed<'a>(&'a [u8]);
+pub(crate) struct Packed<'a>(pub(crate) &'a [u8]);
 
 impl<'a> Packed<'a> {
-    fn word(&self, i: usize) -> Option<u32> {
+    pub(crate) fn word(&self, i: usize) -> Option<u32> {
         let bytes = self.0.get(4 * i..4 * i + 4)?;
         Some(u32::from_le_bytes(bytes.try_into().ok()?))
     }
 
-    fn number(&self, at: usize) -> Option<f64> {
+    pub(crate) fn number(&self, at: usize) -> Option<f64> {
         let bytes = self.0.get(at..at + 8)?;
         Some(f64::from_le_bytes(bytes.try_into().ok()?))
     }
 
-    fn numbers(&self, at: usize, count: usize) -> Option<Vec<f64>> {
+    pub(crate) fn numbers(&self, at: usize, count: usize) -> Option<Vec<f64>> {
         (0..count).map(|i| self.number(at + 8 * i)).collect()
     }
 
     /// Values and names of the parameters and the equation, behind a head of this length.
-    fn formula(&self, head: usize) -> Option<(Vec<f64>, Vec<&'a str>, &'a str)> {
+    pub(crate) fn formula(&self, head: usize) -> Option<(Vec<f64>, Vec<&'a str>, &'a str)> {
         let (count, names_length) = (self.word(3)? as usize, self.word(7)? as usize);
         if count > MAX_PARAMETERS {
             return None;
@@ -186,16 +224,18 @@ impl<'a> Packed<'a> {
 }
 
 pub fn unpack(bytes: &[u8]) -> Option<Job<'_>> {
-    if bytes.len() > MAX_REQUEST_LENGTH {
-        return None;
-    }
     let packed = Packed(bytes);
     let (word, number) = (|i| packed.word(i), |at| packed.number(at));
     let job = word(0)?;
+    if bytes.len() > longest(job) {
+        return None;
+    }
     match job {
         5 => return packed.surface().map(|(request, _)| Job::Surface(request)),
         6 => return packed.surface().map(|(r, plane)| Job::Cut(r, plane)),
         7 => return packed.polytope().map(Job::Polytope),
+        9 => return Some(Job::Laws(bytes)),
+        20..=26 => return Some(Job::Run(bytes)),
         _ => {}
     }
     let section = match job {
@@ -215,12 +255,20 @@ pub fn unpack(bytes: &[u8]) -> Option<Job<'_>> {
         HEAD
     };
     let (values, names, equation) = packed.formula(head)?;
-    if job == 1 {
+    if let 1 | 10 | 11 = job {
         let coordinates = match word(1)? {
             1 => Coordinates::Space,
             _ => Coordinates::Plane,
         };
-        return Some(Job::Read(equation, coordinates));
+        let request = AlgebraRequest {
+            equation,
+            coordinates,
+        };
+        return Some(match job {
+            1 => Job::Read(equation, coordinates),
+            10 => Job::Simplify(request),
+            _ => Job::Derivative(request, word(4)?),
+        });
     }
     let flags = word(2)?;
     let request = Request {
@@ -264,8 +312,8 @@ pub fn answer(bytes: &[u8]) -> Vec<u8> {
     answer_unless(bytes, &|| false, &|_| {}).expect("nobody stops this request")
 }
 
-/// Answers a packed request, or returns `None` if `stopped` answers `true` while a plot or a surface is
-/// computed. While a surface is computed, `progress` receives numbers from 0 to 1.
+/// Answers a packed request, or returns `None` if `stopped` answers `true` while it is computed. While a
+/// surface is computed or laws are searched, `progress` receives numbers from 0 to 1.
 pub fn answer_unless(
     bytes: &[u8],
     stopped: &dyn Fn() -> bool,
@@ -295,7 +343,24 @@ pub fn answer_unless(
             sign_test(&request, cells).map(|s| encode_sign_test(&s))
         }
         Some(Job::Polytope(request)) => polytope(&request).and_then(|p| encode_polytope(&p)),
-        Some(Job::Surface(_) | Job::Cut(..)) => {
+        Some(Job::Simplify(request)) => match algebra::simplify(&request, stopped) {
+            Ok(None) => return None,
+            Ok(Some(simplified)) => Ok(encode_json(&simplified.to_json())),
+            Err(e) => Err(e),
+        },
+        Some(Job::Derivative(request, variable)) => {
+            match algebra::derivative(&request, variable, stopped) {
+                Ok(None) => return None,
+                Ok(Some(derivative)) => Ok(encode_json(&derivative.to_json())),
+                Err(e) => Err(e),
+            }
+        }
+        Some(Job::Laws(request)) => match laws::search(request, stopped, progress) {
+            Ok(None) => return None,
+            Ok(Some(found)) => Ok(encode_json(&found.to_json())),
+            Err(e) => Err(e),
+        },
+        Some(Job::Surface(_) | Job::Cut(..) | Job::Run(_)) => {
             let mut task = Task::new(bytes);
             loop {
                 if stopped() {
@@ -317,7 +382,7 @@ const STEP: u64 = 100_000;
 static RECENT: Recent = Recent::new();
 
 /// A packed request that is answered in steps, for places where nobody can interrupt a running call, as in
-/// WebAssembly. Surfaces and their sections take many steps, all other jobs one.
+/// WebAssembly. Surfaces, their sections and runs take many steps, all other jobs one.
 pub struct Task(State);
 
 enum State {
@@ -327,6 +392,7 @@ enum State {
         key: Vec<u8>,
         plane: Option<Plane>,
     },
+    Run(RunTask),
     Answered(Vec<u8>),
 }
 
@@ -335,6 +401,7 @@ impl Task {
         let (request, plane) = match unpack(bytes) {
             Some(Job::Surface(request)) => (request, None),
             Some(Job::Cut(request, plane)) => (request, Some(plane)),
+            Some(Job::Run(request)) => return Task(State::Run(RunTask::new(request))),
             _ => return Task(State::Other(bytes.to_vec())),
         };
         // The same surface, whatever the plane and whether its distance is measured.
@@ -364,6 +431,13 @@ impl Task {
         match std::mem::replace(&mut self.0, State::Answered(Vec::new())) {
             State::Other(bytes) => Some(answer(&bytes)),
             State::Answered(answer) => Some(answer),
+            State::Run(mut run) => {
+                let answer = run.advance(evaluations);
+                if answer.is_none() {
+                    self.0 = State::Run(run);
+                }
+                answer
+            }
             State::Surface {
                 mut work,
                 key,
@@ -392,6 +466,7 @@ impl Task {
     pub fn progress(&self) -> f64 {
         match &self.0 {
             State::Surface { work, .. } => work.progress(),
+            State::Run(run) => run.progress(),
             _ => 0.0,
         }
     }
@@ -402,18 +477,18 @@ fn packed_or_error(answer: Result<Vec<u8>, Error>) -> Vec<u8> {
 }
 
 /// A buffer for so many bytes. A large answer that does not fit into memory is an error, not a crash.
-fn buffer(bytes: usize) -> Result<Vec<u8>, Error> {
+pub(crate) fn buffer(bytes: usize) -> Result<Vec<u8>, Error> {
     let mut out = Vec::new();
     out.try_reserve_exact(bytes)
         .map_err(|_| Error::new(ErrorKind::Memory, "The device has not enough free memory."))?;
     Ok(out)
 }
 
-fn put_words(out: &mut Vec<u8>, values: &[u32]) {
+pub(crate) fn put_words(out: &mut Vec<u8>, values: &[u32]) {
     values.iter().for_each(|v| out.extend(v.to_le_bytes()));
 }
 
-fn put_numbers(out: &mut Vec<u8>, values: &[f64]) {
+pub(crate) fn put_numbers(out: &mut Vec<u8>, values: &[f64]) {
     values.iter().for_each(|v| out.extend(v.to_le_bytes()));
 }
 
@@ -590,18 +665,25 @@ fn encode_sign_test(s: &SignTest) -> Vec<u8> {
     out
 }
 
+fn encode_json(json: &str) -> Vec<u8> {
+    let mut out = words(&[LAYOUT, 0]);
+    out.extend(json.as_bytes());
+    out
+}
+
 pub fn encode_error(e: &Error) -> Vec<u8> {
     let mut out = words(&[LAYOUT, e.kind as u32]);
     out.extend(error_json(e).as_bytes());
     out
 }
 
-fn error_json(e: &Error) -> String {
+pub(crate) fn error_json(e: &Error) -> String {
     let place = |p: Option<u32>| json::optional(p.map(|p| p.to_string()));
     json::object(&[
         ("ok", "false".into()),
         ("kind", (e.kind as u32).to_string()),
         ("position", place(e.position)),
+        ("line", place(e.line)),
         ("opening", place(e.opening)),
         ("message", json::string(&e.message)),
         ("advice", json::string(&e.advice)),

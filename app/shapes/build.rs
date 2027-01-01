@@ -28,17 +28,19 @@ fn main() {
     let include = [
         engines.join("applicate/include"),
         engines.join("spissitude/include"),
+        engines.join("implicate-laws/include"),
     ];
     let mut sources = vec![
         engines.join("applicate/src/surface_capi.cpp"),
+        engines.join("applicate/src/simulation_capi.cpp"),
         engines.join("spissitude/src/spissitude_capi.cpp"),
+        engines.join("implicate-laws/src/laws.cpp"),
     ];
-    if env::var_os("CARGO_FEATURE_SIMULATION").is_some() {
-        sources.push(engines.join("applicate/src/simulation_capi.cpp"));
-    }
-    for path in sources.iter().chain(&include) {
+    let state = engines.join("implicate-laws/data/hybrid_state.txt");
+    for path in sources.iter().chain(&include).chain([&state]) {
         println!("cargo:rerun-if-changed={}", path.display());
     }
+    write_state(&state, &["measured"]);
     if env::var("CARGO_CFG_TARGET_ARCH").unwrap() == "wasm32" {
         let system = here.join("wasm/system.cpp");
         println!("cargo:rerun-if-changed={}", system.display());
@@ -47,6 +49,35 @@ fn main() {
     } else {
         native(&sources, &include);
     }
+}
+
+/// Copies the wanted kinds of data from the trained statistics for laws, which hold all six. `src/laws.rs`
+/// makes the copy a part of the program.
+fn write_state(from: &Path, wanted: &[&str]) {
+    let text = std::fs::read_to_string(from).expect("the statistics for laws are missing");
+    let mut parts: Vec<Vec<&str>> = vec![Vec::new()];
+    for line in text.lines() {
+        if line.starts_with("kind ") || line == "end" {
+            parts.push(Vec::new());
+        }
+        parts.last_mut().unwrap().push(line);
+    }
+    let head = &parts[0];
+    assert!(
+        head.len() == 3 && head[2].starts_with("kinds ") && parts.last().unwrap() == &["end"],
+        "{} has an unknown form",
+        from.display()
+    );
+    let count = format!("kinds {}", wanted.len());
+    let mut lines = vec![head[0], head[1], &count];
+    for kind in wanted {
+        let start = format!("kind {kind} ");
+        let part = parts.iter().find(|p| p[0].starts_with(&start));
+        lines.extend(part.unwrap_or_else(|| panic!("no statistics for {kind}")));
+    }
+    lines.push("end");
+    let out = PathBuf::from(env::var("OUT_DIR").unwrap()).join("laws_state.txt");
+    std::fs::write(out, lines.join("\n") + "\n").expect("the statistics could not be written");
 }
 
 fn native(sources: &[PathBuf], include: &[PathBuf]) {

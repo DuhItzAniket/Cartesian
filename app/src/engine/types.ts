@@ -1,3 +1,11 @@
+import type { Derivative, Simplified } from "./types-algebra.ts";
+import type { LawsRequest, LawsResult } from "./types-laws.ts";
+import type { Arrows, ArrowsRequest, RunOpened, RunPart, RunRequest, SystemReading } from "./types-run.ts";
+
+export type * from "./types-algebra.ts";
+export type * from "./types-laws.ts";
+export type * from "./types-run.ts";
+
 /**
  * The only way from the page to an engine. Two implementations exist: WebAssembly in workers
  * (`wasm-engine.ts`, web version) and native commands (`native-engine.ts`, application). A server can
@@ -29,6 +37,27 @@ export interface Engine {
   cut(request: SurfaceRequest, plane: Plane, watch?: Watch): Promise<CutResult>;
   /** Turns, projects and slices a regular polytope. */
   polytope(request: PolytopeRequest, watch?: Watch): Promise<PolytopeResult>;
+  /** Simplifies an equation and returns the steps. Rejects like `plot`. */
+  simplify(text: string, coordinates?: Coordinates, signal?: AbortSignal): Promise<Simplified>;
+  /** Derives the function of an equation by the letter with this index in `slopes` of its reading. Rejects like `plot`. */
+  derivative(text: string, variable: number, coordinates?: Coordinates, signal?: AbortSignal): Promise<Derivative>;
+  /** Looks for laws that describe measured pairs. Rejects like `plot`; the kind `data` has the row as its position. */
+  laws(request: LawsRequest, watch?: Watch): Promise<LawsResult>;
+  /** Reads a system of differential equations, one statement per line. As with `read`, a text that cannot be read is an answer. */
+  readSystem(text: string): Promise<SystemReading>;
+  /** Opens a run. Nothing is computed before `continueRun` asks for it. */
+  openRun(request: RunRequest): Promise<RunOpened>;
+  /**
+   * Works for about `budget` thousand evaluations and returns the rows from `from` on. With budget 0 it only reads. An
+   * aborted call loses nothing: the run stays open and keeps what it has.
+   */
+  continueRun(run: number, from: number, budget: number, signal?: AbortSignal): Promise<RunPart>;
+  closeRun(run: number): Promise<void>;
+  saveRun(run: number): Promise<Uint8Array<ArrayBuffer>>;
+  /** Opens a run that was saved by the same version on the same system. */
+  restoreRun(bytes: Uint8Array<ArrayBuffer>): Promise<RunOpened>;
+  /** Rates of a system on a grid. */
+  arrows(request: ArrowsRequest): Promise<Arrows>;
   dispose(): void;
 }
 
@@ -76,6 +105,8 @@ export interface Formula {
   /** Functions of the system library that the plot uses. */
   readonly library: readonly LibraryFunction[];
   readonly warnings: readonly { readonly position: number; readonly message: string }[];
+  /** The letters by which the function of the equation can be derived. None so far. */
+  readonly slopes: readonly string[];
   readonly rewrites: readonly { readonly function: string; readonly formula: string; readonly domain: string }[];
 }
 
@@ -375,6 +406,7 @@ export interface PolytopeResult extends Provenance {
   readonly sliceVolume: number | null;
 }
 
+/** In the order of `ErrorKind` in bridge/src/lib.rs. */
 export const errorKinds = [
   "none",
   "empty",
@@ -389,21 +421,29 @@ export const errorKinds = [
   "memory",
   "shape",
   "position",
+  "data",
+  "system",
+  "start",
+  "run",
+  "saved",
 ] as const;
 export type ErrorKind = Exclude<(typeof errorKinds)[number], "none">;
 
 export class PlotError extends Error {
   readonly kind: ErrorKind;
-  /** Place in the equation, counted from 0 in UTF-16 units, or null. */
+  /** Place in the equation, counted from 0 in UTF-16 units, or null. For `data` the row, counted from 0. */
   readonly position: number | null;
   /** For `memory`: how many megabytes are needed, if a higher limit would help. */
   readonly megabytes: number | null;
+  /** Line of a system, counted from 0, or null. */
+  readonly line: number | null;
 
-  constructor(kind: ErrorKind, message: string, position: number | null = null, megabytes: number | null = null) {
+  constructor(kind: ErrorKind, message: string, position: number | null = null, megabytes: number | null = null, line: number | null = null) {
     super(message);
     this.name = "PlotError";
     this.kind = kind;
     this.position = position;
     this.megabytes = megabytes;
+    this.line = line;
   }
 }

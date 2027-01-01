@@ -131,7 +131,7 @@ python3 scripts/check_claims.py                # compare the numbers in the text
 | [docs/RESEARCH_LOG.md](docs/RESEARCH_LOG.md) | chronological record |
 | [docs/ADRS/](docs/ADRS) | nine architecture decision records |
 | [docs/APPLICATION_PLAN.md](docs/APPLICATION_PLAN.md) | plan for the application; the application and its instructions are in [app/README.md](app/README.md) |
-| [docs/PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md) | project files and palettes of the application, version 1 |
+| [docs/PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md) | project files (versions 1 to 3) and palettes (version 1) of the application |
 | [research-ai/README.md](research-ai/README.md) | data, training and evaluation of Implicate |
 | [research-ai/MODEL_CARDS.md](research-ai/MODEL_CARDS.md), [research-ai/DATASHEETS.md](research-ai/DATASHEETS.md) | models and training data |
 | [paper/](paper) | manuscript, bibliography, figures |

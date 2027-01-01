@@ -44,13 +44,16 @@ test("a project survives saving and opening, bit for bit", () => {
 
 test("the example in the description of the format can be read, and names every key", () => {
   const text = readFileSync(new URL("../../docs/PROJECT_FORMAT.md", import.meta.url), "utf8");
-  const [project, spatial, palette] = [...text.matchAll(/```text\n(cartesian-[^]*?)```/g)].map((m) => m[1]);
+  const [project, spatial, further, palette] = [...text.matchAll(/```text\n(cartesian-[^]*?)```/g)].map((m) => m[1]);
   const read = readProject(project);
   assert.deepEqual(read.notes, []);
   const inSpace = readProject(spatial);
   assert.deepEqual(inSpace.notes, []);
   // Written again it is the same text, so every key is known and in its place.
   assert.equal(writeProject(inSpace.project, null, { application: "0.8.0-trial.1", engine: "0.1.0" }), spatial);
+  const measured = readProject(further);
+  assert.deepEqual(measured.notes, []);
+  assert.equal(writeProject(measured.project, null, { application: "0.8.0-trial.1", engine: "0.1.0" }), further);
   const keys = (file: string) => new Set([...file.matchAll(/^([a-z][a-z-]*) = /gm)].map((m) => m[1]));
   assert.deepEqual(keys(project), keys(writeProject(example(), view, versions)));
   assert.deepEqual(readPalette(palette).notes, []);
@@ -65,7 +68,7 @@ test("foreign files are refused in plain words", () => {
     [writePalette({ name: "x", base: "grey", light: { ink: "#000000" }, dark: {} }), "no project"],
     [`cartesian-project ${PROJECT_VERSION + 1}\n[equation 1]\nformula = y = x`, `version ${PROJECT_VERSION + 1}`],
     ["cartesian-project 1\ntitle = nothing", "no equation"],
-    ["cartesian-project 1\n".padEnd(1_000_002, "x"), "too large"],
+    ["cartesian-project 1\n".padEnd(4_194_306, "x"), "too large"],
   ]) {
     assert.throws(() => readProject(text), (e) => e instanceof FileError && e.message.includes(words), words);
   }
@@ -163,18 +166,18 @@ test("the steps for Undo survive the end of the application, and only with their
 });
 
 test("the steps for Undo hold the picture in space, and damaged ones are refused", () => {
-  const history = new History<Project>({ ...newProject(["y = x"]), place: "space" });
+  const history = new History<Project>({ ...newProject(["y = x"]), picture: "space" });
   history.change(addEquation(history.present, "z = x*y").project);
   history.change(addEquation(history.present, "", newShape("simplex", 6)).project);
   history.change(changeSpace(history.present, { section: { normal: [1, 0, 0.5], offset: 1, hide: "above", hatch: true, colour: 2 }, scale: "fit", axes: "cross" }));
-  history.change({ ...history.present, place: "plane" });
+  history.change({ ...history.present, picture: "plane" });
   history.undo();
   const text = keepHistory(history, "p", true);
   const kept = readHistory(text, "p")!;
   assert.deepEqual([kept.present, kept.past.length, kept.future.length, kept.saved], [history.present, 3, 1, true]);
   assert.equal(kept.past.at(-1)!.equations[2].shape!.dimension, 6);
   const damage: ((p: any) => void)[] = [
-    (p) => delete p.space, (p) => (p.place = "hall"), (p) => (p.space.box.xMin = 5), (p) => (p.space.box.zMax = null), (p) => (p.space.camera.zoom = 0),
+    (p) => delete p.space, (p) => (p.picture = "hall"), (p) => (p.space.box.xMin = 5), (p) => (p.space.box.zMax = null), (p) => (p.space.camera.zoom = 0),
     (p) => (p.space.camera.elevation = 91), (p) => (p.space.scale = "x"), (p) => (p.space.axes = null), (p) => (p.space.section.normal = [0, 0, 0]),
     (p) => (p.space.section.normal = [1, 1]), (p) => (p.space.section.hide = 1), (p) => (p.space.section.colour = 1.5), (p) => delete p.equations[1].look,
     (p) => (p.equations[1].look.opacity = 55), (p) => (p.equations[1].look.cells = 1e6), (p) => (p.equations[1].place = "x"), (p) => delete p.equations[1].shape,
@@ -220,7 +223,7 @@ test("tiles belong to the chosen equation, else to the selected one, and never t
 test("tiles belong to the plane only", () => {
   let p = newProject(["y = x", "y = 2x"]);
   const [a, b] = p.equations.map((e) => e.id);
-  const { project, id } = addEquation({ ...p, place: "space", tilesOf: b }, "z = x");
+  const { project, id } = addEquation({ ...p, picture: "space", tilesOf: b }, "z = x");
   p = project;
   assert.equal(tilesFor(p, id, null, () => true), b);
   assert.equal(tilesFor({ ...p, tilesOf: "selected" }, id, null, () => true), a, "a surface is selected");
@@ -261,7 +264,7 @@ test("files that earlier applications have written open without a note and keep 
     const { project: p, notes } = readProject(text);
     assert.deepEqual(notes, [], name);
     const owner = p.tilesOf === null ? "off" : p.tilesOf === "selected" ? "selected" : p.equations.findIndex((e) => e.id === p.tilesOf) + 1;
-    assert.deepEqual([p.place, owner, entriesOf(p, "plane").length, entriesOf(p, "space").length], [place, tiles, plane, space], name);
+    assert.deepEqual([p.picture, owner, entriesOf(p, "plane").length, entriesOf(p, "space").length], [place, tiles, plane, space], name);
     const again = writeProject(p, p.range, { application: "0.8.0-trial.1", engine: "0.1.0" });
     // Only the word for the tiles may differ from what was there.
     const rest = (file: string) => file.replace(/^tiles = .*$/m, "");
@@ -380,7 +383,7 @@ test("a palette survives saving and opening, and damaged ones are explained", ()
 test("extreme files are refused or skipped with a reason", () => {
   const file = (first: string, more = "") => `${first}\n[equation 1]\nformula = y = a x\n${more}`;
   assert.throws(() => readProject(file("cartesian-project 0")), /version 0/);
-  assert.throws(() => readProject(file("cartesian-project 3")), /version 3/);
+  assert.throws(() => readProject(file("cartesian-project 4")), /version 4/);
   // The ends of the range are numbers, but their distance is not.
   const { project, notes } = readProject(file("cartesian-project 1", "depth = auto\n[parameter a]\nrange = -1e308 to 1e308\n"));
   assert.match(notes[0], /"range" cannot be/);
