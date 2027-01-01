@@ -29,7 +29,6 @@ const request = { system: "x' = x", end: 1, rows: 10 };
 const waiting: [string, RegExp, (e: Engine) => Promise<unknown>][] = [
   ["simplify", /cannot simplify equations yet/, (e) => e.simplify("y = x + x")],
   ["derivative", /cannot compute derivatives yet/, (e) => e.derivative("z = x y", 1, "space")],
-  ["laws", /cannot search for laws yet/, (e) => e.laws({ columns: pairs.columns })],
   ["openRun", /cannot simulate yet/, (e) => e.openRun(request)],
   ["continueRun", /cannot simulate yet/, (e) => e.continueRun(1, 0, 200)],
   ["closeRun", /cannot simulate yet/, (e) => e.closeRun(1)],

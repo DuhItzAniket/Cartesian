@@ -1,16 +1,17 @@
-// Laws for measured pairs. The engine does not search yet.
+// Laws for measured pairs. `app/bridge/src/laws.rs` is the other side.
 import type { FormulaNode, Provenance } from "./types.ts";
 
 export interface LawsRequest {
-  /** x, y and perhaps the standard uncertainties of y, all of one length. */
+  /** x, y and perhaps the standard uncertainties of y, all of one length: 5 to 10,000 rows in any order. */
   readonly columns: readonly (readonly number[])[];
-  /** Most laws in the answer. 10 if it is missing. */
+  /** Most laws in the answer, up to 50. 10 if it is missing. */
   readonly keep?: number;
 }
 
 export interface Law {
   readonly structure: string;
   readonly origin: "training" | "terms" | "library" | "proposal";
+  /** The equation y = f(x) with numbers of six digits, printed and as text. */
   readonly tree: FormulaNode;
   readonly text: string;
   /** The equation of the plane that draws it, with constants that read back to the same numbers. */
@@ -47,7 +48,7 @@ interface LawsFacts extends Provenance {
   readonly signs: readonly LawSign[];
   /** Laws that the data do not separate, the first included; `atLeast` if there may be more. */
   readonly close: { readonly count: number; readonly atLeast: boolean };
-  /** The point that decides the result, and the first law without it. */
+  /** The point that decides the result, by its row, and the first law without it. Nothing was removed from the data. */
   readonly suspect: {
     readonly index: number;
     readonly x: number;
