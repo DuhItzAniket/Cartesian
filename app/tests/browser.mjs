@@ -351,7 +351,8 @@ const flows = {
     await accessible(t, "notice");
     // On a phone a message of several lines takes some height of the picture. Without it the view is the one of the file.
     await t.press(page.getByRole("button", { name: "Close the message" }));
-    assert.equal(await settled(page), before);
+    // The picture gets its size back a refresh later.
+    await until("the former view", async () => (await settled(page)) === before).catch(async () => assert.equal(await settled(page), before));
     await t.press(page.getByRole("button", { name: /^Project / }));
     await t.press(page.getByRole("menuitem", { name: /^changed/ }));
     await until("the recent file", async () => (await page.getByRole("heading", { level: 1 }).innerText()) === "Cartesian: Changed");
