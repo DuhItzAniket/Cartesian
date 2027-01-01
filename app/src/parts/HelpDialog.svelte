@@ -328,6 +328,22 @@
       display: grid;
     }
   }
+  /* With large text on a phone the two columns stand below each other. */
+  @container (max-width: 17.5rem) {
+    tr,
+    td,
+    .notations td,
+    :is(.notations, .keys) td:first-child {
+      display: block;
+      width: auto;
+      height: auto;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    tr {
+      margin-bottom: 10px;
+    }
+  }
   :global([data-layout="phone"]) .help {
     padding: 14px 16px;
   }

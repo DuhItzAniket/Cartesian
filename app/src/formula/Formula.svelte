@@ -2,7 +2,7 @@
 
 <script lang="ts">
   import type { FormulaNode } from "../engine/types.ts";
-  import { partsOf } from "./text.ts";
+  import { isApart, isHigh, partsOf } from "./text.ts";
 
   interface Props {
     tree: FormulaNode;
@@ -12,14 +12,13 @@
     broken?: boolean;
   }
   let { tree, dots = false, broken = false }: Props = $props();
-
-  /** A thin space around functions in a product without a sign, as in books: 2x sin(3x). */
-  function thin(row: FormulaNode, i: number): boolean {
-    const [before, sign] = [row[i - 2] as FormulaNode | undefined, row[i - 1]];
-    if (dots || !Array.isArray(sign) || sign[0] !== "times" || sign[1]) return false;
-    return (row[i] as FormulaNode)[0] === "call" || before?.[0] === "call";
-  }
 </script>
+
+{#snippet space(row: readonly FormulaNode[], i: number)}{#if !dots && isApart(row, i)}<mspace width="0.1667em" />{/if}{/snippet}
+{#snippet row(nodes: readonly FormulaNode[])}{#each nodes as node, i (i)}{@render space(nodes, i)}{@render part(node)}{/each}{/snippet}
+{#snippet enclosed(open: string, node: FormulaNode, close: string)}
+  <mrow><mo fence="true" form="prefix" stretchy={isHigh(node) ? "true" : "false"}>{open}</mo>{@render part(node)}<mo fence="true" form="postfix" stretchy={isHigh(node) ? "true" : "false"}>{close}</mo></mrow>
+{/snippet}
 
 {#snippet part(node: FormulaNode)}
   {#if node[0] === "number"}<mn>{node[1]}</mn>
@@ -29,23 +28,23 @@
     {#if node[2] === null}<mi>{node[1]}</mi>{:else}<msub><mi>{node[1]}</mi><mi>{node[2]}</mi></msub>{/if}
   {:else if node[0] === "sign"}<mo>{node[1]}</mo>
   {:else if node[0] === "times"}<mo>{dots || node[1] ? "\u00b7" : "\u2062"}</mo>
-  {:else if node[0] === "row"}<mrow>{#each node.slice(1) as child, i (i)}{#if thin(node, i + 1)}<mspace width="0.1667em" />{/if}{@render part(child as FormulaNode)}{/each}</mrow>
+  {:else if node[0] === "row"}<mrow>{@render row(node.slice(1) as FormulaNode[])}</mrow>
   {:else if node[0] === "fraction"}<mfrac>{@render part(node[1])}{@render part(node[2])}</mfrac>
   {:else if node[0] === "power"}<msup>{@render part(node[1])}{@render part(node[2])}</msup>
   {:else if node[0] === "root"}
     {#if node[1]}<mroot>{@render part(node[2])}{@render part(node[1])}</mroot>{:else}<msqrt>{@render part(node[2])}</msqrt>{/if}
-  {:else if node[0] === "brackets"}<mrow><mo>(</mo>{@render part(node[1])}<mo>)</mo></mrow>
-  {:else if node[0] === "bars"}<mrow><mo fence="true" form="prefix" stretchy="true">|</mo>{@render part(node[1])}<mo fence="true" form="postfix" stretchy="true">|</mo></mrow>
+  {:else if node[0] === "brackets"}{@render enclosed("(", node[1], ")")}
+  {:else if node[0] === "bars"}{@render enclosed("|", node[1], "|")}
   {:else if node[0] === "call"}
     <mrow>
       {#if node[2]}<msup><mi>{node[1]}</mi>{@render part(node[2])}</msup>{:else}<mi>{node[1]}</mi>{/if}
-      <mo>&#8289;</mo><mrow><mo>(</mo>{@render part(node[3])}<mo>)</mo></mrow>
+      <mo>&#8289;</mo>{@render enclosed("(", node[3], ")")}
     </mrow>
   {/if}
 {/snippet}
 
 {#if broken}
   {#each partsOf(tree) as nodes, i (i)}
-    <math><mrow>{#each nodes as node, k (k)}{#if i > 0 && k === 0 && node[0] === "sign"}<mo form="infix">{node[1]}</mo>{:else}{@render part(node)}{/if}{/each}</mrow></math>
+    <math><mrow>{#each nodes as node, k (k)}{@render space(nodes, k)}{#if i > 0 && k === 0 && node[0] === "sign"}<mo form="infix">{node[1]}</mo>{:else}{@render part(node)}{/if}{/each}{@render space(nodes, nodes.length)}</mrow></math>
   {/each}
 {:else}<math><mrow>{@render part(tree)}</mrow></math>{/if}

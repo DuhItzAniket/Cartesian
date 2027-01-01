@@ -2,7 +2,7 @@
 // nothing over the curve, a picture that keeps its size, and everything within reach of the keyboard.
 import assert from "node:assert/strict";
 import {
-  accessible, caption, command, edit, example, field, finish, isPhone, line, open, openDetails, overflow, picture, plot, readout, settled, sign, sizes, until,
+  accessible, add, caption, command, edit, example, field, finish, isPhone, line, open, openDetails, overflow, picture, plot, readout, settled, sign, sizes, until,
 } from "./browser-tools.mjs";
 
 /**
@@ -45,7 +45,7 @@ const cutTexts = (page, root = "body") =>
     const walk = document.createTreeWalker(top, NodeFilter.SHOW_TEXT);
     for (let n; (n = walk.nextNode()); ) {
       const e = n.parentElement;
-      // The name of the project ends in dots, a formula that is too long fades out, and some words are only read out.
+      // The name of the project ends in dots, formulas are looked at below, and some words are only read out.
       if (getComputedStyle(e).clipPath === "inset(50%)" || !n.nodeValue.trim() || e.closest("math, svg, style, script, option, .hidden-text, .title, .table") || !e.checkVisibility()) continue;
       const range = document.createRange();
       range.selectNodeContents(n);
@@ -53,7 +53,17 @@ const cutTexts = (page, root = "body") =>
       const letters = ({ left, right, top, bottom, height }) => ({ left, right, top: top + 0.12 * height, bottom: bottom - 0.12 * height });
       seen([...range.getClientRects()].filter((r) => r.width > 0).map(letters), e, n.nodeValue.trim());
     }
-    for (const e of top.querySelectorAll("math")) if (e.checkVisibility() && !e.closest(".cut, .goes-on")) seen([e.getBoundingClientRect()], e.parentElement, e.textContent);
+    for (const e of top.querySelectorAll("math")) {
+      if (!e.checkVisibility() || e.closest(".cut, .goes-on")) continue;
+      seen([e.getBoundingClientRect()], e.parentElement, e.textContent);
+      // Its box ends with the line, whatever is in it. What does not fit shows in the line.
+      for (let up = e.parentElement; up && up !== top; up = up.parentElement) {
+        const { overflowX } = getComputedStyle(up);
+        if (overflowX === "visible") continue;
+        if (/hidden|clip/.test(overflowX) && up.scrollWidth > up.clientWidth) out.push(`${e.textContent} is wider than ${up.className || up.tagName} and does not fade out`);
+        break;
+      }
+    }
     return out;
   }, root);
 
@@ -315,6 +325,46 @@ export const formSingle = {
       }
       await finish(t);
     }
+  },
+
+  async "a formula that does not fit gets smaller letters, and fades out if that is not enough"() {
+    const texts = ["y = 0.33333333333333333 x + 2", "sin(x y) cos(x+y) = x^2 - 1/2", "y = 3 sin(2 pi x) cos(5x) - 1", "y = 123456789 sin(x) + b"];
+    const seen = { whole: 0, smaller: 0, faded: 0 };
+    for (const more of [{}, large]) {
+      for (const size of Object.keys(sizes)) {
+        const t = await open(size, "light", more);
+        const { page } = t;
+        for (const text of texts) await add(t, text);
+        await settled(page);
+        const rows = await page.locator(".eq .line").evaluateAll((all) => all.map((e) => ({ over: e.scrollWidth - e.clientWidth, cut: e.classList.contains("cut"), mask: getComputedStyle(e).maskImage, share: Number(e.style.getPropertyValue("--shrink")) })));
+        assert.equal(rows.length, texts.length);
+        rows.forEach(({ over, cut, mask, share }, i) => {
+          const where = `${texts[i]} at ${size}${more === large ? ", large" : ""}: ${over} px too wide, letters ${share}`;
+          assert.equal(cut, over > 0, where);
+          assert.equal(mask !== "none", cut, where);
+          assert.ok(share >= 0.8 && share <= 1 && (!cut || share === 0.8), where);
+          seen[cut ? "faded" : share < 1 ? "smaller" : "whole"]++;
+        });
+        await finish(t);
+      }
+    }
+    assert.ok(Object.values(seen).every((n) => n > 2), JSON.stringify(seen));
+  },
+
+  async "a function stands apart from its factor in the row, and brackets close to what they enclose"() {
+    const t = await open("computer");
+    const { page } = t;
+    await add(t, "y = a sin(3x) + 2 cos(x)");
+    await add(t, "(x^2 + y^2 - 9)^2 = 0");
+    await add(t, "y = ((x + 1)/2)^2");
+    await settled(page);
+    const rows = page.locator(".eq .line");
+    assert.equal(await rows.nth(0).locator("mspace").count(), 2);
+    const gaps = await rows.nth(0).evaluate((e) => [...e.querySelectorAll("mspace")].map((m) => m.getBoundingClientRect().width));
+    assert.ok(gaps.every((g) => g > 2), gaps.join());
+    const stretched = (i) => rows.nth(i).locator("mo[fence=true]").evaluateAll((all) => all.map((e) => e.getAttribute("stretchy")).join());
+    assert.deepEqual([await stretched(1), await stretched(2)], ["false,false", "true,true"]);
+    await finish(t);
   },
 
   async "the help has no scroll bar on a laptop of the usual size, and the page of its keys fits"() {

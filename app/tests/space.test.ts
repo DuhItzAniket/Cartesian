@@ -23,7 +23,7 @@ import { axisOf, cutCsv, frameOf, fromShares, inShares, joined, offsets, planeWo
 import { atMost, degrees, facesOf, inShort, missing, number, seenFrom } from "../src/space/words.ts";
 import { Pace } from "../src/space/pace.ts";
 import { pointAt } from "../src/space/pick.ts";
-import { lineOf, partsOf } from "../src/formula/text.ts";
+import { isApart, isHigh, lineOf, partsOf } from "../src/formula/text.ts";
 import { History } from "../src/project/history.ts";
 import { wasmModule } from "./helpers.ts";
 
@@ -547,6 +547,22 @@ test("a long formula is divided before signs of the outermost sum, and between b
   assert.deepEqual(parts("x^4 + y^4 + z^4 - 5(x^2 + y^2 + z^2) + 11.8 = 0"), ["x\u2074", "+ y\u2074", "+ z\u2074", "\u2212 5(x\u00b2 + y\u00b2 + z\u00b2)", "+ 11.8", "= 0"].map((t) => t.replace("\u2212 ", "\u22125").replace("\u221255", "\u22125").replace(/^([+=]) /, "$1")));
   assert.deepEqual(parts("(x^2 + 1)^2 (y - 1) = 0").length, 3);
   assert.deepEqual(parts("z = -x + y").length, 2, "neither z = nor the sign of -x stands alone");
+  assert.deepEqual(parts("y = 3 sin(x) cos(5x) - 1"), ["y = 3 sin(x)", "cos(5x)", "\u22121"], "and between two functions");
+  assert.deepEqual(parts("y = 3 x sin(x + 1)"), ["y = 3x sin(x + 1)"], "a letter stays with its function");
+});
+
+test("a function stands apart from the factor beside it, also where a formula is divided", () => {
+  const tree = (text: string) => {
+    const call = readCall(text);
+    return (call.unpack(module.run(call.request).answer, run) as Formula).tree;
+  };
+  /** The pieces with a bar at every thin space. */
+  const spaces = (text: string) => partsOf(tree(text)).map((nodes) => [...nodes.keys(), nodes.length].map((i) => `${isApart(nodes, i) ? "|" : ""}${nodes[i] ? lineOf(nodes[i]) : ""}`).join("").trim());
+  assert.deepEqual(spaces("y = a sin(3x) + 2 cos(x)"), ["y = a|sin(3x)", "+ 2|cos(x)"]);
+  assert.deepEqual(spaces("y = sin(x) cos(x) x"), ["y = sin(x)|", "cos(x)|x"]);
+  assert.deepEqual(spaces("y = a (x + 1)"), ["y = a(x + 1)"]);
+  const high = (text: string) => isHigh(tree(`y = ${text}`));
+  assert.deepEqual(["x^2 + y^2 - 9", "sin(3x)", "x/2", "sqrt(x)", "x^(1/2)", "e^(x^2)"].map(high), [false, false, true, true, true, true]);
 });
 
 test("the section has a colour that no surface has, and a figure is as high as its box needs", () => {
