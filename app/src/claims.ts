@@ -242,14 +242,21 @@ interface Cut {
 }
 
 /** The curves in the plane of the section. The word of the surface stays beside them, because it is weaker. */
-export function sectionClaim({ enclosed, refused, surface, axis, names }: Cut): Claim {
+export function sectionClaim({ enclosed, refused, surface, axis }: Omit<Cut, "names">): Claim {
   if (!enclosed) return claim("preview", "Preview", ["section"], ["The dotted line is the cut of the triangles.", refused ? "The plotter cannot enclose this section." : "The plotter encloses the curve when the plane is at rest."]);
-  const letters = axis === null ? "In the plane, every point has two coordinates, s and t." : `With ${"xyz"[axis]} fixed, the equation has only ${names.join(" and ")}.`;
   return claim("enclosed", "Enclosed", ["section", `surface ${surface}`], [
-    `${letters} The plotter excludes every tinted tile. The solid curve in space shows the cells that are left.`,
+    `Every point of the section in the box lies inside the solid line${axis === null ? ", apart from the rounding of the slanted plane, about 1e\u221216 of its size" : ""}.`,
     `The surface itself is ${surface === "Preview" ? "a Preview" : surface}.`,
   ]);
 }
+
+/** On what this rests, in front of the sentences about the arithmetic. */
+export const basisOfSection = ({ axis, names }: Pick<Cut, "axis" | "names">): string[] => [
+  axis === null
+    ? "Every point of the plane has two coordinates, s and t. The directions in which they are measured are rounded."
+    : `With ${"xyz"[axis]} fixed, the equation has only ${names.join(" and ")}.`,
+  "The plotter excludes every tinted tile. The solid line in space shows the cells that are left.",
+];
 
 // Runs -----------------------------------------------------------------------------------------------
 

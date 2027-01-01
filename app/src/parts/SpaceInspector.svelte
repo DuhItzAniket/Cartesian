@@ -9,8 +9,9 @@
   import { lookAlong, lookOf, tilted, type Look } from "../space/camera.ts";
   import { cellsFor, isFitted, megabytesFor, normalCells, scaleNote } from "../space/heights.ts";
   import { lookOfSurface } from "../space/scene.ts";
-  import { axisOf } from "../space/section.ts";
+  import { axisOf, frameOf } from "../space/section.ts";
   import { capital, facesOf, number, partsName } from "../space/words.ts";
+  import { basisOfSection } from "../claims.ts";
   import { claimOf, claimOfSection } from "../line.ts";
   import ClaimText from "./ClaimText.svelte";
   import FlatSection from "./FlatSection.svelte";
@@ -32,6 +33,7 @@
   const notes = $derived(session.editing === entry?.id ? [] : (formula?.warnings ?? []));
   const cells = $derived(entry?.look.cells ?? normalCells(formula?.form ?? "surface"));
   const cuts = $derived(section ? session.entries.filter((e) => session.told.get(e.id)?.kind === "surface").map((e) => ({ e, ...session.space.cutOf(e) })) : []);
+  const enclosed = $derived(claimOfSection(session)?.sign === "enclosed");
   const cutAxis = $derived(section ? axisOf(section) : null);
   let width = $state(0);
   const memory = $derived(formula && formula.form !== "curve" ? Math.round(megabytesFor(formula.form, cellsFor(formula.form, box, cells)) / 10) * 10 : 0);
@@ -85,7 +87,16 @@
       <div bind:clientWidth={width}><FlatSection {session} {width} /></div>
       {#if cuts.length === 0}
         <p class="m">There is no surface to cut.</p>
-      {:else}<ClaimText claim={claimOfSection(session)} test="section-statement" />{/if}
+      {:else}<ClaimText claim={claimOfSection(session)} test="section-statement" />
+        {#if enclosed && formula}
+          <details>
+            <summary><Icon name="right" />What does this rest on?</summary>
+            <ul class="basis">
+              {#each [...basisOfSection({ axis: cutAxis, names: frameOf(section, box).names }), ...basis(formula, cutAxis === null ? "affine" : "interval")] as line (line)}<li>{line}</li>{/each}
+            </ul>
+          </details>
+        {/if}
+      {/if}
       {#if cutAxis === 2 && entry && !entry.shape}
         <button type="button" class="btn wide" onclick={() => session.openInPlane(entry.id)}><Icon name="graph" />Open in the plane</button>
       {/if}

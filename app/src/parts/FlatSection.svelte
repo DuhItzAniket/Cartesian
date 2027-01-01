@@ -1,6 +1,7 @@
 <script lang="ts">
   import { settings } from "../appearance/settings.svelte.ts";
   import { transform } from "../plot/annotations.ts";
+  import { italics } from "../formula/letters.ts";
   import type { Curve } from "../plot/draw.ts";
   import { cameraOn, viewOf } from "../plot/view.ts";
   import type { Session } from "../session.svelte.ts";
@@ -32,7 +33,8 @@
     const { view } = frame;
     const share = view ? (view.yMax - view.yMin) / (view.xMax - view.xMin) : 1;
     const wide = width - margin;
-    return { width: wide, height: Math.round(wide * Math.min(1.15, Math.max(0.35, share))) };
+    // As high as the strip that was computed, or a little higher, so that it can be seen.
+    return { width: wide, height: Math.max(48, Math.round(wide * Math.min(1.15, share))) };
   });
 
   // The numbers stand outside, where they cover no cell and keep their places while the section moves.
@@ -47,9 +49,19 @@
       const first = Math.ceil(low / step - 1e-9);
       return Array.from({ length: Math.max(0, Math.floor(high / step + 1e-9) - first + 1) }, (_, i) => ({ value: (first + i) * step, text: numbered((first + i) * step, step) }));
     };
+    const [right, up] = frame.names;
+    // The names of the coordinates stand at the ends, where a number gives way to them.
+    const ends = [
+      { text: right, x: width, y: size.height, dx: 0, dy: 0, at: [width - 1, size.height + 4 + fontSize], anchor: "end", name: true },
+      { text: up, x: margin, y: 0, dx: 0, dy: 0, at: [margin - 7, 0.6 * fontSize], anchor: "end", name: true },
+    ];
+    const clear = (t: { at: number[]; anchor: string; text: string }) => (t.anchor === "middle" ? t.at[0] + 0.3 * fontSize * t.text.length < width - 1.1 * fontSize : t.at[1] > 1.7 * fontSize);
     return [
+      ...[
       ...side(view.xMin, view.xMax, size.width).map(({ value, text }) => ({ text, x: margin + to.x(value), y: size.height, dx: 0, dy: 4, at: [Math.min(margin + to.x(value), width - 0.3 * fontSize * text.length), size.height + 4 + fontSize], anchor: "middle" })),
       ...side(view.yMin, view.yMax, size.height).map(({ value, text }) => ({ text, x: margin, y: to.y(value), dx: -4, dy: 0, at: [margin - 7, Math.min(size.height, Math.max(0.7 * fontSize, to.y(value) + 0.35 * fontSize))], anchor: "end" })),
+      ].filter(clear).map((t) => ({ ...t, name: false })),
+      ...ends,
     ];
   });
   const camera = $derived(frame.view && cameraOn(frame.view, size));
@@ -81,19 +93,18 @@
     <svg class="numbers" width={width} height={size.height + 1.6 * fontSize} aria-hidden="true">
       {#each ticks as t (`${t.anchor}${t.text}`)}
         <path d="M{t.x} {t.y}l{t.dx} {t.dy}" />
-        <text x={t.at[0]} y={t.at[1]} text-anchor={t.anchor} font-size={fontSize}>{t.text}</text>
+        <text class={{ name: t.name }} x={t.at[0]} y={t.at[1]} text-anchor={t.anchor} font-size={t.name ? 1.25 * fontSize : fontSize}>{t.name ? italics(t.text) : t.text}</text>
       {/each}
     </svg>
     <div class="inside" style:left="{margin}px">
     {#if ready}
-      <Picture {label} {size} {camera} {curves} tiles={tiles.result} tagged={curves.length > 1} {fontSize} />
+      <Picture {label} {size} {camera} {curves} smooth bounded tiles={tiles.result} tagged={curves.length > 1} {fontSize} />
     {:else}
       <svg width={size.width} height={size.height} viewBox="0 0 {size.width} {size.height}" role="img" aria-label={label}>
         <path d={lines.join("")} stroke={settings.colours[`curve${colour}` as "curve1"]} />
       </svg>
     {/if}
     </div>
-    <figcaption class="s m">{frame.names[0]} to the right, {frame.names[1]} up{#if frame.names[0] === "s"}, measured in the plane{/if}</figcaption>
   </figure>
 {:else}
   <p class="m">The plane does not meet the box.</p>
@@ -125,7 +136,8 @@
     stroke-width: 2.5;
     stroke-dasharray: 2.5 4;
   }
-  figcaption {
-    margin-top: 4px;
+  .numbers .name {
+    font-family: var(--math);
+    fill: var(--ink);
   }
 </style>

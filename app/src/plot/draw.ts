@@ -45,6 +45,8 @@ export interface Scene {
    * stopped, leaves it plain, because nothing is on its way.
    */
   readonly waiting?: boolean;
+  /** Nothing is asked beyond the results, as beside a section that ends with its box: the ground there has the colour of an empty place. */
+  readonly bounded?: boolean;
   /** A tile or cell with a frame. */
   readonly frame?: View | null;
   /** Line from the frame to the box with its bounds, in units of the page. */
@@ -164,7 +166,8 @@ export class Painter {
     // What has no result yet, be it a part or all of the view, looks different from a view without a curve.
     const current = curves.filter((c) => !c.stale).map((c) => c.result);
     const paper = packColour(colours.paper);
-    if (current.length > 0 || scene.waiting) fillPending(pixels, width, ratio, colours);
+    if (scene.bounded) pixels.fill(packColour(colours.sunk));
+    else if (current.length > 0 || scene.waiting) fillPending(pixels, width, ratio, colours);
     else pixels.fill(paper);
     for (const { settings } of current) {
       const { xMin, xMax, yMin, yMax } = settings.view;

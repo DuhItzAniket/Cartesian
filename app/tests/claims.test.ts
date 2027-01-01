@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
+  basisOfSection,
   derivativeClaim, lawsClaim, lawSign, lightClaim, moveClaim, planeClaim, restText, runClaim, sectionClaim, shareOf, spaceClaim, spoken, stepsSentence, tileClaim, traceClaim, zoomClaim, type Claim,
 } from "../src/claims.ts";
 import { polytopeCall, surfaceCall } from "../src/engine/packed-space.ts";
@@ -97,9 +98,9 @@ test("the line in the plane: the word, and the limit that belongs to it", () => 
 test("the line in space: what was measured, and what the grid can miss", () => {
   assert.deepEqual(line(spaceClaim(meshed(twoSummits), inSpace)), ["measured", "Measured", ["max 0.0048", "may miss < 0.042"]]);
   assert.deepEqual(line(spaceClaim(meshed(fiveHoles), inSpace)), ["measured", "Measured", ["max 0.0044", "may miss only near triangles"]]);
-  assert.deepEqual(line(sectionClaim({ enclosed: true, refused: false, surface: "Measured", axis: 2, names: ["x", "y"] })), ["enclosed", "Enclosed", ["section", "surface Measured"]]);
-  assert.deepEqual(sectionClaim({ enclosed: true, refused: false, surface: "Preview", axis: 2, names: ["x", "y"] }).rest, ["section", "surface Preview"]);
-  assert.deepEqual(line(sectionClaim({ enclosed: false, refused: false, surface: "Measured", axis: 2, names: ["x", "y"] })), ["preview", "Preview", ["section"]]);
+  assert.deepEqual(line(sectionClaim({ enclosed: true, refused: false, surface: "Measured", axis: 2 })), ["enclosed", "Enclosed", ["section", "surface Measured"]]);
+  assert.deepEqual(sectionClaim({ enclosed: true, refused: false, surface: "Preview", axis: 2 }).rest, ["section", "surface Preview"]);
+  assert.deepEqual(line(sectionClaim({ enclosed: false, refused: false, surface: "Measured", axis: 2 })), ["preview", "Preview", ["section"]]);
   // A part of any size can be missing, and the sign is no longer that of a measurement alone.
   const open = spaceClaim(meshed(hidden), inSpace)!;
   assert.deepEqual([open.sign, open.rest[1]], ["warning", "may miss any size"]);
@@ -182,7 +183,7 @@ test("every limit of the former statements is still there, and none is stronger"
   const poles = plot("y = tan x") as Extract<State, { kind: "enclosed" }>;
   const logarithm = plot("y = ln x");
   const late = { ...inPlane, late: true };
-  const cut = { enclosed: true, refused: false, surface: "Measured", axis: 2, names: ["x", "y"] } as const;
+  const cut = { enclosed: true, refused: false, surface: "Measured", axis: 2 } as const;
   const shaped = shape() as Extract<State, { kind: "shape" }>;
   const error = spaceClaim(shaped, inSpace)!;
   const cases: [Claim | null, readonly string[]][] = [
@@ -217,8 +218,8 @@ test("every limit of the former statements is still there, and none is stronger"
       "Corners nearer to the plane of the slice than 0.0000003 of the size count as lying in it, because angles and positions are rounded.",
       "Area and volume of the slice are computed from its corners. Their error is not measured.",
     ]],
-    [sectionClaim(cut), ["With z fixed, the equation has only x and y. The plotter excludes every tinted tile. The solid curve in space shows the cells that are left.", "The surface itself is Measured."]],
-    [sectionClaim({ ...cut, axis: null, surface: "Preview" }), ["In the plane, every point has two coordinates, s and t. The plotter excludes every tinted tile. The solid curve in space shows the cells that are left.", "The surface itself is a Preview."]],
+    [sectionClaim(cut), ["Every point of the section in the box lies inside the solid line.", "The surface itself is Measured."]],
+    [sectionClaim({ ...cut, axis: null, surface: "Preview" }), ["Every point of the section in the box lies inside the solid line, apart from the rounding of the slanted plane, about 1e\u221216 of its size.", "The surface itself is a Preview."]],
     [sectionClaim({ ...cut, enclosed: false }), ["The dotted line is the cut of the triangles.", "The plotter encloses the curve when the plane is at rest."]],
     [sectionClaim({ ...cut, enclosed: false, refused: true }), ["The plotter cannot enclose this section."]],
   ];
@@ -227,6 +228,9 @@ test("every limit of the former statements is still there, and none is stronger"
     const now = [...claim.sentences, ...claim.rest];
     for (const sentence of former) assert.ok(now.includes(reworded.get(sentence) ?? sentence), `"${sentence}" is not in ${JSON.stringify(now)}`);
   }
+  // How it was found stands in the fold of the details.
+  assert.deepEqual(basisOfSection({ axis: 2, names: ["x", "y"] }), ["With z fixed, the equation has only x and y.", "The plotter excludes every tinted tile. The solid line in space shows the cells that are left."]);
+  assert.match(basisOfSection({ axis: null, names: ["s", "t"] })[0], /^Every point of the plane has two coordinates, s and t\./);
   // The word is the one of the engine, whatever happens.
   for (const result of [twoSummits, fiveHoles, hidden, unmeasured, nothing]) {
     const claim = spaceClaim(meshed(result), inSpace)!;

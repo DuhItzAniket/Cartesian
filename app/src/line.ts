@@ -5,7 +5,7 @@ import { outward } from "./plot/words.ts";
 import type { Equation } from "./project/project.ts";
 import type { Session } from "./session.svelte.ts";
 import { normalCells } from "./space/heights.ts";
-import { axisOf, frameOf } from "./space/section.ts";
+import { axisOf } from "./space/section.ts";
 
 /** Something that takes a noticeable time. */
 export interface Work {
@@ -53,7 +53,7 @@ export function claimOf(session: Session, e: Equation): Claim | null {
 
 /** What may be said about the curves of the section, or null if it cuts nothing. */
 export function claimOfSection(session: Session): Claim | null {
-  const { section, box } = session.project.space;
+  const { section } = session.project.space;
   if (session.space.moving) return null;
   if (session.lightPicture) return lightClaim;
   const cut = session.entries.flatMap((e) => {
@@ -66,7 +66,6 @@ export function claimOfSection(session: Session): Claim | null {
     refused: cut.some(({ e }) => session.space.refused(e)),
     surface: cut.every(({ state }) => !state.moved && state.result.evidence === "Measured") ? "Measured" : "Preview",
     axis: axisOf(section),
-    names: frameOf(section, box).names,
   });
 }
 
