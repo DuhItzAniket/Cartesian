@@ -68,6 +68,7 @@ A phone in the same network opens `http://ADDRESS-OF-THE-COMPUTER:8000`. The pag
 
 ## What it does
 
+- **Start.** The application opens with an empty plane, an open line and four examples as small pictures, computed on the device; Space has its own. Enter in the empty line takes the formula that it proposes. The first letter makes the examples go, and they come back when the project is empty again. "Examples" in the menu of the project shows all of them over any project.
 - **Formulas.** Type `y = 2x sin 3x`, `x^2 + y^2 = 4`, `y = x²/2` or LaTeX such as `y = \frac{x}{2}`. Below the open line stands how the formula was understood, with every multiplication. If a formula can mean two things, a note says which one was taken. If it cannot be read, the place is marked, the reason is given, and up to two complete equations are offered. The rules are in [METHODS, section 1.1](../docs/METHODS.md#11-reading-formulas-as-people-write-them).
 - **Letters** other than x and y become sliders. A press on the letter with its arrow opens the range.
 - **Six equations** with number and colour. A press on the number hides or shows the curve; a hidden one has a ring. The menu of the row opens the details, duplicates, moves and deletes the equation, sends it into space, or copies it as LaTeX.
@@ -79,21 +80,22 @@ A phone in the same network opens `http://ADDRESS-OF-THE-COMPUTER:8000`. The pag
 - **Depth.** By itself the plotter goes so deep that a cell is narrower than a pixel of the screen, one step less while something moves; a slow equation gets a quick coarse picture first. A fixed depth from 4 to 12 can be chosen.
 - **Space.** The tabs "Plane" and "Space" change the picture; each has a list of its own, and a dot at a tab says that there is something in it. If the first formula of a project has a z, Space opens by itself, with Undo; beside other equations, and for a formula without z in space, the row offers the other picture with a button. [More below](#space).
 - **Undo** for every change, also of the view, after deleting, and after another project has taken the place of one with unsaved changes; a message says so then, and the former project comes back with its file. In space, views that follow each other are one step.
-- **Settings.** Light, dark or as the system; palettes for high contrast, colour blindness and grey print; own colours with a check of their contrast; size of the text, density, width of the curves.
-- **Files.** Projects as text ([format](../docs/PROJECT_FORMAT.md)), figures as SVG and PNG with a width in millimetres, undecided cells as CSV, equations as LaTeX, surfaces and slices as STL and OBJ, sections as CSV. The browser saves by download, the application through the dialog of the system. On computers a figure or a shape and what is saved with it (caption, copy of the project, table, LaTeX) need one dialog: the further files get the name of the first and lie beside it, and one question asks about files that are already there; the key Return keeps them, and Escape saves nothing. On phones the system gives an application access to single files only, so every file has a dialog of its own.
+- **Settings.** Light, dark or as the system; palettes for high contrast, colour blindness and grey print; own colours with a check of their contrast; size of the text, density, width of the curves. The second page is the check of the device.
+- **Help** says on one page what Enclosed, Measured and Preview mean and what each does not say, what the signs in the picture are, how the less usual notations are read, and the keys, where there is a keyboard. "Enclosed and sampled" in it computes on the device how the plotter and a test of the sign draw the same circle. Version and licences stand at its end.
+- **Files.** Projects as text ([format](../docs/PROJECT_FORMAT.md)), figures as SVG and PNG with a width in millimetres and an editable caption, undecided cells as CSV, equations as LaTeX, surfaces and slices as STL and OBJ, sections as CSV. The browser saves by download, the application through the dialog of the system. On computers a figure or a shape and what is saved with it (caption, copy of the project, table, LaTeX) need one dialog: the further files get the name of the first and lie beside it, and one question asks about files that are already there; the key Return keeps them, and Escape saves nothing. On phones the system gives an application access to single files only, so every file has a dialog of its own.
 - **Keyboard.** Ctrl K (on Apple systems ⌘ K) lists all commands, F1 opens the help.
 
 The page keeps settings, the present project with its last 50 steps for Undo, and copies of the last eight projects on the device, nowhere else.
 
 ## What to try
 
-1. Replace the equation of the first page by your own.
-2. Open the example "Two curves, two sliders", move the sliders, click a tile, trace the curve.
+1. Type an equation of your own into the empty line.
+2. Open the example "Elliptic", move the sliders, click a tile, trace the curve.
 3. Open Settings, "Device check", and start the check. It compares 34 plots and 32 shapes with the stored ones and measures `sin(x*y) = 0` at depth 8 and a surface with 187,656 triangles. Please note the text for the report, together with the model of the device. The limit in the plan is about 100 ms on the phone.
 4. On the phone: rotate it, type with the formula keys and with the letters ("abc"), switch between light and dark, press Back with a menu open and with nothing open, come back, and set a larger font in the settings of the system.
 5. Save a project and open it again; export a figure.
-6. Open the example "Surface with five holes". Turn it with a finger, enlarge it with two, drag the square handle of the section. Note whether it moves smoothly and whether the line says "Preview, fewer triangles" meanwhile.
-7. Open "Cube in four dimensions", press Play, and move the slider s.
+6. Open the example "Holes". Turn it with a finger, enlarge it with two, drag the square handle of the section. Note whether it moves smoothly and whether the line says "Preview, fewer triangles" meanwhile.
+7. Open the example "4-cube", press Play, and move the slider s.
 
 ## Build it yourself
 
@@ -131,7 +133,7 @@ node scripts/android-check.mjs io.github.duhitzaniket.cartesian.trial FOLDER   #
 cargo run --release -p cartesian-bridge --bin check-plots   # stored plots, shapes, runs and searches for laws on this system, with times
 ```
 
-The browser tests run every flow at 1440 × 900, 1024 × 768, 390 × 844 and 360 × 640 in light and dark, with the rules of [axe](https://github.com/dequelabs/axe-core) for accessibility, with text at 200 %, and once with the keyboard alone. One rule is relaxed for one element: the name of a printed formula is the formula in words, not its letters.
+The browser tests run every flow at 1440 × 900, 1024 × 768, 390 × 844 and 360 × 640 in light and dark, with the rules of [axe](https://github.com/dequelabs/axe-core) for accessibility, with text at 200 %, and with the keyboard alone. `tests/browser-form.mjs` holds the rules of the form for every screen: a greatest number of words, one word of evidence, nothing cut off, nothing over the curve, and a picture that keeps its size. One rule is relaxed for one element: the name of a printed formula is the formula in words, not its letters.
 
 `testdata/plots.txt` holds 34 plots with the number of cells and a fingerprint of all cells. Native code and WebAssembly must reproduce them on every system. 17 of them use only operations that IEEE 754 fixes. The others use sin, cos, exp, ln or general powers from the library of the system, so equality there is an observation. It is not a proof that the libraries agree: moving the results of these functions by one unit in the last place changed none of the 32 plots that the set had then.
 
