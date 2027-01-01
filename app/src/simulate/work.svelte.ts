@@ -1,9 +1,14 @@
 import { faultClaim, runClaim, UNREAD, type Claim } from "../claims.ts";
 import { PlotError, type Engine, type FormulaNode, type RunRequest, type System, type SystemReading } from "../engine/types.ts";
 import type { LineContent, Work } from "../line.ts";
+import type { Size } from "../plot/view.ts";
 import { parameterOf, type Parameter, type Project } from "../project/project.ts";
+import { cameraOn, contains, firstCamera, rangeOf, resized, sameCamera, viewOf, type Range, type RunCamera } from "./camera.ts";
+import { axesOf, choose, type Axes, type Column } from "./columns.ts";
 import { RunFollower, type FollowedRun } from "./follower.ts";
+import type { Path } from "./paint.ts";
 import { newSystem, requestOf, type SystemEntry } from "./system.ts";
+import { usualSpeed } from "./time.ts";
 
 /** What a run needs of a session. */
 export interface SimulationHost {
@@ -11,6 +16,8 @@ export interface SimulationHost {
   readonly project: Project;
   /** Makes one step for Undo; changes of the same group are one step. */
   change(project: Project, group?: string | null): void;
+  /** The next change is a step of its own. */
+  endGroup?(): void;
   say(notice: { readonly text: string; readonly wrong?: boolean }): void;
   /** The next answer in the line is read out once. */
   announce(): void;
@@ -21,6 +28,13 @@ const NOTICEABLE = 150;
 /** Pause in typing after which an error is shown. As in the session. */
 const TYPING_PAUSE = 700;
 const READINGS = 50;
+/** A path may lag behind a value by so many milliseconds before it is dotted. As in the session. */
+const LAGS = 100;
+/** While a value moves, one run follows the other within a moment, and all that holds for each of them is this. */
+const MOVING: Claim = { sign: "preview", subject: null, word: "Preview", rest: [], sentences: [] };
+
+/** Counts the paths of all projects. */
+let paths = 0;
 
 /** A comparison is part of how a run is checked and not of what it is. */
 const contentOf = (r: RunRequest) => JSON.stringify([r.system, r.parameters, r.end, r.rows, r.method, r.tolerance, r.absoluteTolerance, r.longestStep]);
@@ -35,7 +49,19 @@ export class SimulationWork {
   readonly #follower: RunFollower;
   #readings = $state.raw<ReadonlyMap<string, SystemReading>>(new Map());
   readonly #asked = new Set<string>();
+  /** The last one that could be read. Its letters keep their places while somebody types. */
+  #known = $state.raw<System | null>(null);
+  #knownLines: readonly string[] = [];
   #run = $state.raw<FollowedRun | null>(null);
+  /** The last one that has rows. While the end of a run is looked for it has none yet. */
+  #seen = $state.raw<FollowedRun | null>(null);
+  #path = $state.raw<Path | null>(null);
+  #pathOf = "";
+  /** The path is the one of a former system or value, for longer than LAGS. */
+  stale = $state(false);
+  #staleTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The system whose columns the path has. */
+  #pathSystem: System | null = null;
   /** What the engine was asked for last. Null while there is nothing to compute. */
   #wanted = $state.raw<RunRequest | null>(null);
   #fault = $state.raw<string | null>(null);
@@ -51,15 +77,25 @@ export class SimulationWork {
   typing = $state(false);
   /** The clock of the picture goes. */
   playing = $state(false);
-  /** The row that is shown as the present moment. */
-  at = $state(0);
-  /** Seconds of the run per second of the clock. */
-  speed = $state(1);
-  /** Columns of the rows on both axes: 0 is the time, then states and quantities. Null: chosen by the picture. */
-  across = $state<number | null>(null);
-  upwards = $state<number | null>(null);
+  /** The moment that is shown, in the time of the run. Null: the last one that is computed. */
+  time = $state<number | null>(null);
+  /** Time of the run per second of the clock. Null: as its length needs it. */
+  speed = $state<number | null>(null);
+  /** Names of the columns on both axes. Null: chosen by the picture. */
+  across = $state<string | null>(null);
+  upwards = $state.raw<readonly string[] | null>(null);
   trail = $state(true);
-  arrows = $state(false);
+  /** Arrows of direction, where every place has one. */
+  arrows = $state(true);
+
+  size = $state.raw<Size | null>(null);
+  camera = $state.raw<RunCamera | null>(null);
+  /** The user has chosen the view, so it does not follow the run. */
+  #ownView = false;
+  /** The start is being dragged, so nothing moves below the hand. */
+  holding = $state(false);
+  /** What the view was made for, and whether the path was complete then. */
+  #framed: { readonly axes: string; readonly text: string; readonly complete: boolean } | null = null;
 
   constructor(host: SimulationHost) {
     this.#host = host;
@@ -89,11 +125,15 @@ export class SimulationWork {
 
   /** The letters of the system with their values, for sliders. Those of `starts` are start values, such as x'(0). */
   get letters(): readonly { readonly parameter: Parameter; readonly letter: FormulaNode }[] {
-    const { system } = this;
-    return system ? system.parameters.map((name, i) => ({ parameter: parameterOf(this.#host.project, name), letter: system.letters[i] })) : [];
+    const { known } = this;
+    return known ? known.parameters.map((name, i) => ({ parameter: parameterOf(this.#host.project, name), letter: known.letters[i] })) : [];
   }
   get starts(): ReadonlySet<string> {
-    return new Set((this.system?.states ?? []).flatMap((s) => s.letter ?? []));
+    return new Set((this.known?.states ?? []).flatMap((s) => s.letter ?? []));
+  }
+  /** The system, or while its text cannot be read, the one before. Nothing is computed for that one. */
+  get known(): System | null {
+    return this.system ?? this.#known;
   }
 
   /** Changes the text of the system. Without any text there is no system. */
@@ -109,6 +149,26 @@ export class SimulationWork {
     clearTimeout(this.#typingTimer);
     this.#typingTimer = setTimeout(() => (this.typing = false), TYPING_PAUSE);
     this.setLines(line < this.lines.length ? this.lines.map((l, i) => (i === line ? text : l)) : [...this.lines, text], `system ${line}`);
+  }
+
+  /** The field of a line was left. One without text goes. `next`: Enter, which opens a new line below the last one. */
+  leave(line: number, next = false): void {
+    this.typing = false;
+    this.#host.endGroup?.();
+    const { lines } = this;
+    if (this.editing === line) this.editing = null;
+    if (lines[line]?.trim() === "") this.setLines(lines.filter((_, i) => i !== line));
+    if (next) this.editing = this.lines.length;
+  }
+
+  /** Moves a line up (-1) or down (1). */
+  move(line: number, by: number): void {
+    const lines = [...this.lines];
+    const other = line + by;
+    if (other < 0 || other >= lines.length) return;
+    [lines[line], lines[other]] = [lines[other], lines[line]];
+    if (this.editing === line) this.editing = other;
+    this.setLines(lines);
   }
 
   /** End, rows, method and tolerances. */
@@ -127,6 +187,18 @@ export class SimulationWork {
   get former(): FollowedRun | null {
     return this.#isPresent ? null : this.#run;
   }
+  /** The lines from which `known` was read. */
+  get knownLines(): readonly string[] {
+    return this.system ? this.lines : this.#knownLines;
+  }
+  /** For numbers and the time: the present run, and for a moment the one before it, so that they do not flicker. */
+  get shown(): FollowedRun | null {
+    return this.#seen !== null && (this.#seen === this.run || !this.stale) ? this.#seen : null;
+  }
+  /** All rows that are computed, of the present or the former run. Under one number rows are only added. */
+  get path(): Path | null {
+    return this.#path;
+  }
   get #isPresent(): boolean {
     return this.#run !== null && this.#wanted !== null && contentOf(this.#run.request) === contentOf(this.#wanted);
   }
@@ -141,12 +213,17 @@ export class SimulationWork {
     if (!open || text.trim() === "") {
       this.playing = false;
       this.#follower.pause();
-      if (text.trim() === "") this.#forget();
+      if (text.trim() === "") {
+        this.#forget();
+        this.#known = this.#run = this.#seen = this.#path = null;
+      }
       return;
     }
     const { entry, reading } = this;
     if (!reading) return void this.#read(text);
     if (!reading.ok) return this.#forget();
+    this.#known = reading;
+    this.#knownLines = this.lines;
     const wanted = requestOf(entry!, Object.fromEntries(reading.parameters.map((n) => [n, parameterOf(this.#host.project, n).value])));
     const before = this.#wanted;
     if (before && contentOf(before) === contentOf(wanted)) {
@@ -154,6 +231,7 @@ export class SimulationWork {
       return;
     }
     this.#wanted = wanted;
+    this.#lag();
     this.#begin();
     const saved = this.#saved;
     this.#saved = null;
@@ -163,10 +241,17 @@ export class SimulationWork {
       });
     }
     // The same system with another value: the run follows the slider, and it is compared when the slider rests.
-    const moving = before !== null && textOf(before) === textOf(wanted);
+    const moving = before !== null && (this.holding || textOf(before) === textOf(wanted));
     if (!saved) this.#follower.start(wanted, moving);
     this.#follower.resume();
     if (!moving) this.#host.announce();
+  }
+
+  /** Nothing more comes without another change. */
+  get settled(): boolean {
+    const { lines, reading, run } = this;
+    if (lines.length === 0 || this.#fault !== null || (reading && !reading.ok)) return true;
+    return run !== null && !run.moving && (run.part.done || this.#halted);
   }
 
   /** The comparison that was left out because it takes long. */
@@ -191,18 +276,143 @@ export class SimulationWork {
   /** Another project is shown. `saved` is the state of its run, which then goes on where it was. */
   reset(saved: Uint8Array<ArrayBuffer> | null = null): void {
     this.#forget();
-    this.#run = null;
+    this.#run = this.#seen = this.#path = this.#known = null;
+    this.#pathOf = "";
+    this.#framed = null;
     this.#saved = saved;
-    this.editing = this.across = this.upwards = null;
-    this.playing = false;
-    this.at = 0;
-    this.speed = 1;
+    this.editing = null;
+    this.across = this.upwards = this.time = this.speed = this.camera = null;
+    this.playing = this.#ownView = this.stale = false;
+    clearTimeout(this.#staleTimer);
+    this.#staleTimer = undefined;
   }
 
   /** The state of the present run for a project file, or null if there is none or it is too large. */
   async save(): Promise<Uint8Array<ArrayBuffer> | null> {
     if (!this.run) return null;
     return this.#follower.save().catch(() => null);
+  }
+
+  // The moment ---------------------------------------------------------------------------------------
+
+  /** Where the track begins and ends, and how far the run is computed. Null without a run. */
+  get span(): { readonly from: number; readonly to: number; readonly reached: number } | null {
+    const { shown: run, path } = this;
+    if (!run || !path) return null;
+    const { from, end } = run.opened;
+    return { from, to: run.part.endedAt ?? end, reached: path.count > 0 ? path.rows[(path.count - 1) * path.width] : from };
+  }
+  /** Time of the run per second of the clock. */
+  get pace(): number {
+    const { span, entry } = this;
+    return this.speed ?? usualSpeed(span ? span.to - span.from : (entry?.end ?? 1));
+  }
+
+  /** Plays from the moment that is shown, or from the start if that is the last one. */
+  play(): void {
+    const { span } = this;
+    if (!this.playing && span && (this.time === null || this.time === span.to)) this.time = span.from;
+    this.playing = !this.playing;
+  }
+  /** The moment goes to `time`; the end and everything after it is the last row, also if more are computed later. */
+  seek(time: number): void {
+    const { span } = this;
+    if (!span) return;
+    const ahead = Math.sign(span.to - span.from);
+    this.time = ahead * (time - span.to) >= 0 ? null : ahead * (time - span.from) <= 0 ? span.from : time;
+  }
+  /** By a share of the whole run. */
+  step(share: number): void {
+    const { span } = this;
+    if (span) this.seek((this.time ?? span.reached) + share * (span.to - span.from));
+  }
+  /** The clock went on by so many seconds. Where the run is not computed yet, the moment waits. */
+  tick(seconds: number): void {
+    const { span, run } = this;
+    if (!span || !run) return;
+    const ahead = Math.sign(span.to - span.from);
+    const next = (this.time ?? span.from) + ahead * this.pace * seconds;
+    if (ahead * (next - span.reached) < 0) this.time = next;
+    else if (run.part.ended !== null || run.part.done) {
+      this.time = null;
+      this.playing = false;
+    } else if (!this.#halted) this.time = span.reached;
+    else this.playing = false;
+  }
+
+  // The view -----------------------------------------------------------------------------------------
+
+  /** The system of the path that is drawn, which may still be a former one. Its columns are those of the rows. */
+  get drawn(): System | null {
+    return (this.#path && this.#pathSystem) ?? this.known;
+  }
+  get axes(): Axes | null {
+    const system = this.drawn;
+    return system && axesOf(system, this.across, this.upwards);
+  }
+  choose(axis: "across" | "upwards", column: Column): void {
+    if (this.axes) ({ across: this.across, upwards: this.upwards } = choose(this.axes, axis, column));
+  }
+
+  look(camera: RunCamera): void {
+    this.#ownView = true;
+    this.camera = camera;
+  }
+
+  /** The ranges of both axes that hold the whole path. */
+  #ranges(): readonly [Range, Range] | null {
+    const { run, path, axes } = this;
+    if (!run || !path || !axes) return null;
+    const range = (c: Column): Range | null => {
+      if (c.index > 0) return rangeOf(run.part, path, c.index);
+      const ends = [run.opened.from, run.part.endedAt ?? run.opened.end];
+      return [Math.min(...ends), Math.max(...ends)];
+    };
+    const ups = axes.upwards.flatMap((c) => [range(c) ?? []].filter((r): r is Range => r.length === 2));
+    const x = range(axes.across);
+    return x && ups.length > 0 ? [x, [Math.min(...ups.map((r) => r[0])), Math.max(...ups.map((r) => r[1]))]] : null;
+  }
+
+  /** Shows the whole path. The view follows the run again. */
+  showAll(): void {
+    this.#ownView = false;
+    this.#framed = null;
+    if (this.size && !this.run) this.camera = firstCamera(this.size);
+    this.frame();
+  }
+
+  /**
+   * Called after every change of the run, the axes and the size. The view follows the first run of a system on these axes
+   * until its path is complete. Later a value moves the path and not the view, unless the path leaves it and the value
+   * rests. A view that the user has chosen stays.
+   */
+  frame(): void {
+    const { size, run, axes } = this;
+    if (!size) return;
+    const camera = (this.camera ??= firstCamera(size));
+    if (!run || run.rowCount === 0 || !axes) return;
+    const shown = JSON.stringify([axes.across.name, axes.upwards.map((c) => c.name)]);
+    if (this.holding) return;
+    // Another start is a value, also if it stands in a line.
+    const text = textOf({ ...run.request, system: this.drawn!.statements.filter((s) => s.role !== "start").map((s) => s.text).join("\n") });
+    if (this.#framed?.axes !== shown) this.#ownView = false;
+    const ranges = this.#ownView ? null : this.#ranges();
+    if (!ranges) return;
+    const settled = this.#framed?.axes === shown && this.#framed.text === text && this.#framed.complete;
+    if (!settled || (!run.moving && !contains(viewOf(camera, size), ...ranges))) {
+      const next = cameraOn(...ranges, size, axes.equal, axes.across.kind === "time");
+      if (!sameCamera(next, camera)) this.camera = next;
+    }
+    this.#framed = { axes: shown, text, complete: settled || run.part.ended !== null };
+  }
+
+  /** The picture got a size. */
+  resize(size: Size): void {
+    const { size: before, camera, axes } = this;
+    this.size = size;
+    if (before && camera) this.camera = resized(camera, before, size, axes?.equal ?? true);
+    if (!this.#ownView) this.#framed = null;
+    this.frame();
   }
 
   // The line -----------------------------------------------------------------------------------------
@@ -219,6 +429,13 @@ export class SimulationWork {
         else if (action === "resume") this.goOn();
       },
     };
+  }
+
+  /** The same for a page on which values move: the word stays at its place until they rest. */
+  get calmLine(): LineContent {
+    const { line, shown, reading } = this;
+    const moves = reading?.ok === true && this.#fault === null && shown !== null && (shown.moving || (!this.run && (this.holding || textOf(shown.request) === (this.#wanted && textOf(this.#wanted)))));
+    return moves ? { ...line, claim: MOVING, passing: true } : line;
   }
 
   #claim(): Claim | null {
@@ -252,9 +469,32 @@ export class SimulationWork {
     this.#late = false;
   }
 
+  /** Something else is wanted now. If its path is not there soon, the present one is dotted. */
+  #lag(): void {
+    this.#staleTimer ??= setTimeout(() => {
+      this.#staleTimer = undefined;
+      this.stale = this.#path !== null && this.#seen !== this.run;
+    }, LAGS);
+  }
+
   #show(run: FollowedRun): void {
     this.#run = run;
     if (run.part.done) this.#onTime();
+    if (run.rowCount === 0) return;
+    this.#seen = run;
+    // While a value moves, every run is a little late when it comes. As long as they come, the picture follows.
+    clearTimeout(this.#staleTimer);
+    this.#staleTimer = undefined;
+    this.stale = false;
+    if (this.#seen !== this.run) this.#lag();
+    // A run with the same content has the same rows. So the one that is compared goes on with the path of the one before it,
+    // which was not, and nothing vanishes for a moment.
+    const content = contentOf(run.request);
+    const same = this.#path !== null && this.#pathOf === content;
+    if (!same || run.rowCount > this.#path!.count) this.#path = { id: same ? this.#path!.id : ++paths, rows: run.rows, count: run.rowCount, width: run.part.width };
+    this.#pathOf = content;
+    const reading = this.#readings.get(run.request.system);
+    if (reading?.ok) this.#pathSystem = reading;
   }
   #fail(error: unknown): void {
     this.#fault = error instanceof Error ? error.message : String(error);
@@ -264,6 +504,7 @@ export class SimulationWork {
   #forget(): void {
     if (this.#wanted) this.#follower.stop();
     this.#wanted = null;
+    this.#lag();
     this.#fault = null;
     this.#halted = false;
     this.#onTime();
