@@ -262,16 +262,15 @@ export async function add(t, text) {
   await field(t.page, n).fill(text);
   await field(t.page, n).press("Escape");
 }
-/** A command of the top bar: a button on large screens, an entry of the menu on phones. */
+/** A command of the page: a button of the bar or a tool where it has one, and an entry of the menu More elsewhere. */
 export async function command(t, name) {
-  const file = /project|file|Examples/i.test(name);
-  // Large text leads to the arrangement of a phone on a tablet as well.
-  const more = await t.page.getByRole("banner").getByRole("button", { name: "More", exact: true }).count();
-  if (more > 0 && !file) {
+  if (!/project|file|Examples/i.test(name)) {
+    const button = t.page.getByRole("banner").or(t.page.getByRole("group", { name: "Tools" })).getByRole("button", { name, exact: true });
+    if (await button.count()) return t.press(button);
     await t.press(t.page.getByRole("button", { name: "More", exact: true }));
-    await t.press(t.page.getByRole("menuitem", { name, exact: true }));
-  } else if (["Export figure", "Settings", "Help"].includes(name)) await t.press(t.page.getByRole("banner").getByRole("button", { name, exact: true }));
-  else {
+    // The keys of the command stand behind its name on computers.
+    await t.press(t.page.locator("[role^=menuitem]").filter({ has: t.page.getByText(name, { exact: true }) }));
+  } else {
     await t.press(t.page.getByRole("button", { name: /^Project / }));
     await t.press(t.page.getByRole("menuitem", { name: new RegExp(`^${name}`) }).first());
   }
@@ -282,6 +281,21 @@ export async function download(t, action) {
 }
 /** One of several saved files. The browser may report them in another order than they were saved in. */
 export const saved = (files, ending) => files.find((f) => f.suggestedFilename().endsWith(`.${ending}`));
+/**
+ * The details of the chosen entry: opened beside the picture on computers and tablets, where they stay, and over the page
+ * elsewhere.
+ */
+export async function openDetails(t) {
+  const inspector = t.page.getByRole("complementary", { name: "Inspector" });
+  if (await inspector.count()) return inspector;
+  // On the narrowest phones the line has no room for the button beside Play, and the menu More has it.
+  const button = t.page.getByRole("button", { name: "Details", exact: true });
+  if (await button.count()) await t.press(button);
+  else await command(t, "Details");
+  const dialog = t.page.getByRole("dialog");
+  await inspector.or(dialog).waitFor();
+  return (await inspector.count()) ? inspector : dialog;
+}
 /** The whole sentences in the details. */
 export const statement = (page) => page.getByTestId("statement");
 /** The line below the picture, and what stands in it, without what is only read out. */

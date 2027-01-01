@@ -54,23 +54,28 @@
 </li>
 
 <style>
+  /* A slider begins where the formulas begin. Long names push it to the right. */
   .param {
     display: grid;
-    grid-template-columns: minmax(2.25rem, auto) minmax(0, 1fr) 4.75rem;
-    gap: 4px 10px;
+    grid-template-columns: minmax(2.125rem, auto) minmax(0, 1fr) 5.25rem;
     align-items: center;
-    margin-bottom: 6px;
+    min-height: max(var(--ctl), calc(40px * var(--gap)));
+    padding: 0 16px;
+  }
+  .param > :global(.around) {
+    margin-left: 12px;
   }
   .name {
     display: flex;
     align-items: center;
-    gap: 3px;
-    min-width: 24px;
-    min-height: var(--ctl);
-    padding: 0;
+    gap: 1px;
+    /* A finger needs more than the letter: the border at the left belongs to the button. */
+    min-width: 44px;
+    height: var(--ctl);
+    margin-left: -10px;
+    padding: 0 0 0 10px;
     border: 0;
     background: none;
-    font-size: 1.05em;
     cursor: pointer;
     color: var(--ink3);
   }
@@ -80,20 +85,17 @@
   .name[aria-expanded="true"] > :global(svg) {
     transform: rotate(180deg);
   }
-  /* A finger needs a longer way than a mouse: the slider gets a line of its own. */
-  :global(:is([data-layout="tablet"], [data-layout="upright"], [data-layout="phone"], [data-layout="flat"])) .param {
-    grid-template-columns: minmax(0, 1fr) 4.75rem;
-  }
-  :global(:is([data-layout="tablet"], [data-layout="upright"], [data-layout="phone"], [data-layout="flat"])) .param > input[type="range"] {
-    grid-column: 1 / -1;
-    grid-row: 2;
-  }
   .range {
     grid-column: 1 / -1;
     display: grid;
     grid-template-columns: auto 1fr auto 1fr;
     gap: 8px;
     align-items: center;
-    padding: 2px 0 6px;
+    padding: 2px 0 6px 2.125rem;
+  }
+  @media (max-height: 699px) {
+    :global([data-layout="phone"]) .param {
+      min-height: 44px;
+    }
   }
 </style>

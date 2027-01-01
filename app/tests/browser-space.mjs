@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  accessible, add, ANDROID, command, download, edit, example, field, finish, isPhone, line, open, openApplication, overflow, picture, pictures, pixelsOf, plot, settled, sign, statement, until,
+  accessible, add, ANDROID, command, download, edit, example, field, finish, isPhone, line, open, openApplication, openDetails, overflow, picture, pictures, pixelsOf, plot, settled, sign, statement, until,
 } from "./browser-tools.mjs";
 
 const five = /Cut open by a plane/;
@@ -17,15 +17,19 @@ const seen = (page) =>
     return JSON.parse([...document.querySelectorAll("[role=application] canvas")].at(-1).dataset.seen);
   });
 
-/** Opens the panel with all properties, where it is not beside the picture, and closes it again after the action. */
+/** Opens the details and closes them again after the action, so that the picture has its usual size. */
 async function details(t, action) {
-  const inspector = t.page.getByRole("complementary", { name: "Inspector" });
-  if (await inspector.count()) return action(inspector);
-  await t.press(t.page.getByRole("button", { name: "Details", exact: true }));
-  const dialog = t.page.getByRole("dialog");
-  const result = await action(dialog);
-  await t.press(dialog.getByRole("button", { name: "Close" }));
+  const panel = await openDetails(t);
+  const result = await action(panel);
+  await t.press(panel.getByRole("button", { name: /^Close/ }));
+  await panel.waitFor({ state: "detached" });
   return result;
+}
+/** One of the standard views: a tool beside the picture, and a part of the menu More on phones. */
+async function standardView(t, name) {
+  const tool = t.page.getByRole("button", { name: "Standard views" });
+  await t.press((await tool.count()) ? tool : t.page.getByRole("button", { name: "More", exact: true }));
+  await t.press(t.page.getByRole("menuitemcheckbox", { name: new RegExp(`^${name}`) }));
 }
 async function type(page, label, value) {
   const input = page.getByRole("textbox", { name: label, exact: true });
@@ -219,16 +223,18 @@ export const spaceFlows = {
     // An empty picture in space offers it as well.
     await press(page.getByRole("radio", { name: "Space", exact: true }));
     const here = page.getByRole("button", { name: "Draw z = xy here" });
-    await here.first().waitFor();
+    await here.waitFor();
     await accessible(t, "empty picture in space");
     await picture(t, "19-empty-space");
-    await press(here.last());
+    await press(here);
     assert.match(await settled(page), /^Picture in space, .*, z drawn at 1\/6 of its height\. Surface 1: z = xy/);
     // What is not drawn in equal lengths is said, and one press changes it.
     const scale = page.getByTestId("scale");
-    await scale.getByText("z drawn at 1/6 of its height").waitFor();
+    await scale.getByText("1/6", { exact: true }).waitFor();
+    await press(scale.getByRole("button", { name: "Z drawn at 1/6 of its height" }));
+    await page.getByRole("menu").getByText("z drawn at 1/6 of its height").waitFor();
     await accessible(t, "note about the scale");
-    await press(scale.getByRole("button", { name: "Equal scales" }));
+    await press(page.getByRole("menuitem", { name: "Equal scales" }));
     await scale.waitFor({ state: "detached" });
     assert.doesNotMatch(await settled(page), /drawn at/);
     assert.equal(await overflow(page), 0);
@@ -241,7 +247,7 @@ export const spaceFlows = {
     await page.keyboard.type("z = a sin(x) cos(y)");
     await settled(page);
     const offer = page.getByTestId("other-picture");
-    await offer.getByText("In space it is the third coordinate.").waitFor();
+    assert.match(await offer.getByRole("button").getAttribute("title"), /^Draw the surface in space\. .*In space it is the third coordinate\.$/);
     await accessible(t, "offer of the other picture");
     await picture(t, "20-offer");
     await press(offer.getByRole("button", { name: "Draw the surface in space" }));
@@ -256,7 +262,7 @@ export const spaceFlows = {
     await line(page).getByText("No result", { exact: true }).waitFor();
     await edit(t, 1, "x^2 + y^2 = 4");
     await settled(page);
-    await offer.getByText("Without z this is a wall that stands on its curve").waitFor();
+    assert.match(await offer.getByRole("button").getAttribute("title"), /Without z this is a wall that stands on its curve/);
     await press(offer.getByRole("button", { name: "Draw the curve in the plane" }));
     assert.match(await settled(page), /^Plot, x from .* Equation 1: x² \+ y² = 4/);
     // Undo leads back into space.
@@ -280,13 +286,12 @@ export const spaceFlows = {
     await undo(t);
     await settled(page);
     assert.deepEqual([(await seen(page)).camera.direction, (await seen(page)).camera.elevation], [-37.5, 30]);
-    await press(page.getByRole("button", { name: "Zoom in" }));
+    await command(t, "Zoom in");
     assert.equal((await seen(page)).camera.zoom, 1.5);
     await press(page.getByRole("button", { name: "Show everything" }));
     assert.equal((await seen(page)).camera.zoom, 1);
     const view = async (name) => {
-      await press(page.getByRole("button", { name: "Standard views" }));
-      await press(page.getByRole("menuitemcheckbox", { name: new RegExp(`^${name}`) }));
+      await standardView(t, name);
       await settled(page);
       return (await seen(page)).camera;
     };
@@ -322,7 +327,7 @@ export const spaceFlows = {
       await accessible(t, "properties of a surface");
       await picture(t, "22-properties");
       await type(page, "Cells along the longest side, 8 to 500", 40);
-      await until("the coarser grid", async () => /Now 36 × 36 × 40 cells/.test(await panel.innerText()));
+      await until("the coarser grid", async () => /36 × 36 × 40 cells, /.test(await panel.innerText()));
       await type(page, "Greatest x", 1);
       await until("the smaller box", async () => /open/.test(await panel.getByTestId("facts").innerText()));
       await press(panel.getByRole("radio", { name: "Cross" }));
@@ -418,13 +423,27 @@ export const spaceFlows = {
     await type(page, "Angle xw in degrees", 20);
     await settled(page);
     const angle = page.getByRole("textbox", { name: "Angle xw in degrees" });
-    await press(page.getByRole("radio", { name: "Shape", exact: true }));
+    // The tool says by its description which way turns in which plane, and the arrows beside the planes do as well.
+    const tool = page.getByRole("button", { name: "Dragging turns the shape" });
+    assert.match(await tool.getAttribute("title"), /^Dragging turns the shape: sideways in xw/);
+    const arrows = page.getByTestId("way").first();
+    const slider = page.getByRole("slider", { name: "Angle in the plane xw" });
+    const place = await slider.boundingBox();
+    assert.equal(await arrows.evaluate((e) => getComputedStyle(e).visibility), "hidden");
+    await page.keyboard.down("Control");
+    await until("the arrows while Ctrl is held", () => arrows.evaluate((e) => getComputedStyle(e).visibility === "visible"));
+    await page.keyboard.up("Control");
+    await until("no arrows after Ctrl", () => arrows.evaluate((e) => getComputedStyle(e).visibility === "hidden"));
+    await press(tool);
+    assert.equal(await tool.getAttribute("aria-pressed"), "true");
+    await until("the arrows with the tool", () => arrows.evaluate((e) => getComputedStyle(e).visibility === "visible"));
+    assert.deepEqual(await slider.boundingBox(), place, "nothing moves when they come");
     const { width, height } = await plot(page).boundingBox();
     await drag(t, [width * 0.3, height * 0.6], [width * 0.3 + 50, height * 0.6]);
     await settled(page);
     assert.equal(await angle.inputValue(), "40.0", "a way of 50 pixels turns by 20 degrees");
     // With reduced motion playing goes on in steps.
-    await press(page.getByRole("button", { name: "Play" }));
+    await press(page.getByRole("button", { name: "Play", exact: true }));
     await until("the first step", async () => (await angle.inputValue()) !== "40.0");
     assert.equal(Number(await angle.inputValue()) % 15, 10, "a step of 15 degrees");
     await press(page.getByRole("button", { name: "Pause" }));
@@ -524,7 +543,7 @@ export const spaceFlows = {
       assert.ok(height > 120 && width > 200, `picture of ${width} x ${height}`);
       const hidden = await page.evaluate(() => {
         const bad = [];
-        for (const e of document.querySelectorAll("header button, .floating button, .below button, .tools button, .places button")) {
+        for (const e of document.querySelectorAll("header button, .below button, .tools button, .places button")) {
           if (!e.checkVisibility()) continue;
           const { left, right, top, bottom } = e.getBoundingClientRect();
           const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
@@ -677,7 +696,7 @@ export const spaceSingle = {
           await type(page, "Elevation in degrees", elevation);
           await press(panel.getByRole("radio", { name: parallel ? "Parallel" : "Perspective" }));
         });
-        for (let z = 1; z < zoom; z *= 1.5) await press(page.getByRole("button", { name: "Zoom in" }));
+        for (let z = 1; z < zoom; z *= 1.5) await command(t, "Zoom in");
         await settled(page);
         const what = await seen(page);
         assert.deepEqual([what.camera.direction, what.camera.elevation, what.camera.perspective], [direction, elevation, !parallel]);
@@ -699,6 +718,7 @@ export const spaceSingle = {
     const t = await open("computer", "light", { prepare });
     const { page, press } = t;
     await example(t, five);
+    await openDetails(t);
     const table = async () => {
       await command(t, "Export figure");
       const dialog = page.getByRole("dialog", { name: "Export" });
@@ -788,7 +808,7 @@ export const spaceSingle = {
     const place = projector(after)(summit);
     assert.ok(after.camera.zoom > 1.8 && Math.hypot(place[0] - before[0], place[1] - before[1]) < 1.5, `${before} to ${place}`);
     await plot(page).press("0");
-    await page.getByRole("radio", { name: "Zoom to a rectangle" }).click();
+    await page.getByRole("button", { name: "Zoom to a rectangle" }).click();
     await drag(t, [before[0] - 50, before[1] - 40], [before[0] + 50, before[1] + 40]);
     await settled(page);
     const large = await seen(page);
@@ -950,7 +970,7 @@ export const spaceSingle = {
     await key("Space");
     await page.getByRole("button", { name: "Pause" }).waitFor();
     await key("Escape");
-    await page.getByRole("button", { name: "Play" }).waitFor();
+    await page.getByRole("button", { name: "Play", exact: true }).waitFor();
     await finish(t);
   },
 
@@ -958,6 +978,7 @@ export const spaceSingle = {
     const t = await open("computer");
     const { page } = t;
     await example(t, five);
+    await openDetails(t);
     await sign(page, 1).click();
     await type(page, "Cells along the longest side, 8 to 500", 400);
     await line(page).getByRole("img", { name: "Computing" }).waitFor();
@@ -979,6 +1000,7 @@ export const spaceSingle = {
     const t = await open("computer");
     const { page } = t;
     await example(t, five);
+    await openDetails(t);
     await sign(page, 1).click();
     await type(page, "Cells along the longest side, 8 to 500", 500);
     // At once, before seconds of work, and with the coarser surface still in the picture.
@@ -1003,6 +1025,7 @@ export const spaceSingle = {
     await page.keyboard.type("(x^2+y^2+z^2-9)^2*(x^2+y^2+z^2-1) = 0");
     await page.keyboard.press("Enter");
     await until("the picture in space", async () => /^Picture in space/.test((await plot(page).getAttribute("aria-label")) ?? ""));
+    await openDetails(t);
     assert.match(await settled(page), /Parts of any size can be missing: [\d,]+ cells without triangles are not excluded\./);
     await statement(page).getByText(/Parts of any size can be missing: in [\d,]+ cells without triangles, for example at x = .*, interval arithmetic cannot exclude the equation\./).waitFor();
     await page.getByRole("button", { name: "Close the message" }).click();
@@ -1011,7 +1034,7 @@ export const spaceSingle = {
     await finish(t);
   },
 
-  async "space: a jump to another view shows the way between, and a pressed button stays dark under the pointer"() {
+  async "space: a jump to another view shows the way between, and a pressed button keeps its mark under the pointer"() {
     const t = await open("computer", "light", { reducedMotion: "no-preference" });
     const { page } = t;
     await example(t, summits);
@@ -1030,8 +1053,15 @@ export const spaceSingle = {
     const button = page.getByRole("button", { name: "Section plane" });
     await button.click();
     await page.waitForTimeout(200);
-    const [ground, sign] = await button.evaluate((e) => [getComputedStyle(e).backgroundColor, getComputedStyle(e).color].map((c) => c.match(/\d+/g).slice(0, 3).reduce((sum, v) => sum + Number(v), 0)));
-    assert.ok(ground < 300 && sign > 600, `${ground} under ${sign}`);
+    const mark = () => button.evaluate((e) => {
+      const bar = getComputedStyle(e, "::before");
+      const colour = (name) => `rgb(${[1, 3, 5].map((i) => Number.parseInt(document.documentElement.style.getPropertyValue(name).slice(i, i + 2), 16)).join(", ")})`;
+      return [getComputedStyle(e).backgroundColor === colour("--mark"), getComputedStyle(e).color === colour("--ink"), bar.width === "2px" && bar.backgroundColor === colour("--ink")];
+    });
+    assert.deepEqual(await mark(), [true, true, true], "under the pointer");
+    await page.mouse.move(600, 400);
+    await page.waitForTimeout(200);
+    assert.deepEqual(await mark(), [true, true, true], "without it");
     await finish(t);
   },
 
@@ -1066,6 +1096,7 @@ export const spaceSingle = {
     await page.keyboard.type("z = a sin(x + y)");
     await page.getByRole("button", { name: "Draw the surface in space" }).click();
     await page.keyboard.press("Escape");
+    await openDetails(t);
     const first = await settled(page);
     const slider = page.getByRole("slider", { name: "Parameter a" });
     await slider.focus();
@@ -1087,11 +1118,11 @@ export const spaceSingle = {
     await page.getByRole("button", { name: "Draw the surface in space" }).click();
     await settled(page);
     const offer = page.getByTestId("other-picture");
-    await offer.getByText("With w this is the cube in four dimensions.").waitFor();
+    await until("the offer of the shape", async () => /With w this is the cube in four dimensions\.$/.test(await offer.getByRole("button").getAttribute("title")));
     await offer.getByRole("button", { name: "Draw the shape" }).click();
     assert.match(await settled(page), /Cube in four dimensions\. Slice at 0: 8 corners/);
     const angle = page.getByRole("textbox", { name: "Angle xw in degrees" });
-    await page.getByRole("button", { name: "Play" }).click();
+    await page.getByRole("button", { name: "Play", exact: true }).click();
     const seenAngles = new Set();
     for (let i = 0; i < 20; i++) {
       seenAngles.add(await angle.inputValue());
@@ -1128,14 +1159,18 @@ export const spaceSingle = {
     const t = await open("computer");
     const { page } = t;
     await example(t, five);
+    await openDetails(t);
     await page.getByRole("button", { name: "Open in the plane" }).click();
     const words = await settled(page);
     assert.match(words, /^Plot, x from .* Equation 1: x⁴/);
     assert.equal(await page.getByRole("textbox", { name: "Value of z" }).inputValue(), "1.50");
     assert.ok((await pixelsOf(page, "curve1")) > 300);
-    await page.getByRole("button", { name: "Go to space, one entry" }).click();
+    // The tab of the other picture says that there is something in it.
+    const tab = (name) => page.getByRole("radiogroup", { name: "Picture", exact: true }).getByRole("radio", { name, exact: true });
+    assert.deepEqual([await tab("Space").getAttribute("title"), await tab("Plane").getAttribute("title")], ["1 entry", null]);
+    await tab("Space").click();
     assert.match(await settled(page), /^Picture in space.*Section z = 1\.5/);
-    await page.getByRole("button", { name: "Go to the plane, one entry" }).waitFor();
+    assert.deepEqual([await tab("Space").getAttribute("title"), await tab("Plane").getAttribute("title")], [null, "1 entry"]);
     await finish(t);
   },
 
@@ -1160,7 +1195,7 @@ export const spaceSingle = {
 
     await command(t, "Examples");
     await example(t, summits);
-    for (const name of ["Standard views", "Add a shape", /^Project /, "More", /^More for equation 1/]) {
+    for (const name of ["Add a shape", /^Project /, "More", /^More for equation 1/]) {
       await press(page.getByRole("button", { name, exact: typeof name === "string" }).first());
       await menu.waitFor();
       assert.deepEqual(await t.back(), closed, String(name));
@@ -1225,9 +1260,25 @@ export const spaceSingle = {
     // Tablets have tools beside the picture.
     const tablet = await openApplication("tablet", { userAgent: ANDROID });
     await example(tablet, five);
-    await tablet.press(tablet.page.getByRole("radio", { name: "Move the picture" }));
+    const views = tablet.page.getByRole("button", { name: "Standard views" });
+    await tablet.press(views);
+    await tablet.page.getByRole("menu").waitFor();
     assert.deepEqual(await tablet.back(), closed);
-    assert.equal(await tablet.page.getByRole("radio", { name: "Turn", exact: true }).getAttribute("aria-checked"), "true");
+    await tablet.page.getByRole("menu").waitFor({ state: "detached" });
+    await standardView(tablet, "Move the picture");
+    // No button shows this tool, so the line does, with a way out.
+    const moving = line(tablet.page).getByText("Move", { exact: true });
+    await moving.waitFor();
+    assert.deepEqual(await tablet.back(), closed);
+    await moving.waitFor({ state: "detached" });
+    await standardView(tablet, "Move the picture");
+    await tablet.press(line(tablet.page).getByRole("button", { name: "End moving" }));
+    await moving.waitFor({ state: "detached" });
+    const rectangle = tablet.page.getByRole("button", { name: "Zoom to a rectangle" });
+    await tablet.press(rectangle);
+    assert.equal(await rectangle.getAttribute("aria-pressed"), "true");
+    assert.deepEqual(await tablet.back(), closed);
+    assert.equal(await rectangle.getAttribute("aria-pressed"), "false");
     assert.deepEqual(await tablet.back(), left);
     await finish(tablet);
   },
@@ -1374,6 +1425,7 @@ export const spaceSingle = {
       await page.keyboard.press("Enter");
       await until("the picture in space", async () => /^Picture in space/.test((await plot(page).getAttribute("aria-label")) ?? ""));
       await page.keyboard.press("Escape");
+      await openDetails(t);
       await settled(page);
       const devtools = await t.context.newCDPSession(page);
       await devtools.send("Emulation.setCPUThrottlingRate", { rate: 4 });
@@ -1429,6 +1481,7 @@ export const spaceSingle = {
     const t = await open({ width: 1280, height: 760 });
     const { page, context } = t;
     await example(t, five);
+    await openDetails(t);
     await sign(page, 1).click();
     const devtools = await context.newCDPSession(page);
     const seen = new Set();

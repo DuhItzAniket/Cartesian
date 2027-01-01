@@ -16,7 +16,7 @@ import { check as checkAndroid } from "../scripts/android-check.mjs";
 import { spaceFlows, spacePhone, spaceSingle } from "./browser-space.mjs";
 import {
   accessible, add, address, ANDROID, browser, closeAll, command, download, edit, example, field, finish, isPhone, only, open, openApplication, overflow,
-  line, picture, pictures, pixelsOf, plot, range, readout, root, saved, settled, sign, sizes, statement, until,
+  line, openDetails, picture, pictures, pixelsOf, plot, range, readout, root, saved, settled, sign, sizes, statement, until,
 } from "./browser-tools.mjs";
 
 /** The values of the trace are a cell of the circle with this radius around the origin. */
@@ -152,16 +152,12 @@ const flows = {
     await plot(page).press("Escape");
     assert.equal(await call.getByText("Empty", { exact: true }).count(), 0);
 
-    if (isPhone(t.name)) {
-      await press(page.getByRole("button", { name: "Hide the empty tiles" }));
-    } else {
-      await press(page.getByRole("button", { name: /^Equation whose empty tiles are shown/ }));
-      await press(page.getByRole("menuitemcheckbox", { name: "Equation 2" }));
-      await settled(page);
-      // A few pixels at the borders of numbers have the colour by chance.
-      assert.ok((await pixelsOf(page, "neg")) < 200, "the circle equation is positive everywhere else");
-      await page.getByLabel("Empty tiles of").uncheck();
-    }
+    await press(page.getByRole("button", { name: "More for equation 2" }));
+    await press(page.getByRole("menuitemcheckbox", { name: "Always show its tiles" }));
+    await settled(page);
+    // A few pixels at the borders of numbers have the colour by chance.
+    assert.ok((await pixelsOf(page, "neg")) < 200, "the circle equation is positive everywhere else");
+    await press(page.getByRole("button", { name: "Hide the empty tiles of equation 2" }));
     await settled(page);
     assert.ok((await pixelsOf(page, "pos")) < 200);
   },
@@ -174,31 +170,26 @@ const flows = {
     const owner = async () => {
       await settled(page);
       const tinted = (await pixelsOf(page, "pos")) + (await pixelsOf(page, "neg")) + (await pixelsOf(page, "tile")) > 2000;
-      if (isPhone(t.name)) {
-        const button = page.locator(".floating button").first();
-        const name = await button.getAttribute("aria-label");
-        const number = (await button.locator(".nb").count()) ? await button.locator(".nb").innerText() : null;
-        assert.ok(number === null || name.endsWith(`of equation ${number}`), name);
-        const on = (await button.getAttribute("aria-pressed")) === "true";
-        assert.equal(on, tinted, `the button is ${on ? "on" : "off"}`);
-        if (on) {
-          const close = page.getByRole("button", { name: "Close the message" });
-          if (await close.count()) await press(close);
-          // The box of the line says what the tints mean, and of which equation.
-          await press(line(page).locator("button.claim"));
-          const legend = line(page).getByTestId("legend");
-          await legend.getByText("F > 0").waitFor();
-          assert.equal(await legend.locator(".nb").innerText().catch(() => number), number);
-          const said = await line(page).getByTestId("claim").innerText();
-          assert.ok(new RegExp(`no point of equation ${number}\\.|^.*is not drawn`, "s").test(said), said);
-          await page.keyboard.press("Escape");
-        }
-        return on ? Number(number) : null;
+      const button = page.getByRole("group", { name: "Tools" }).getByRole("button", { name: /empty tiles/i });
+      const name = await button.getAttribute("aria-label");
+      const number = /of equation (\d)$/.exec(name)?.[1] ?? null;
+      // With one equation its number would say nothing.
+      if ((await list.locator("> li").count()) > 1) assert.equal(number, (await button.locator(".nb").count()) ? await button.locator(".nb").innerText() : null);
+      const on = (await button.getAttribute("aria-pressed")) === "true";
+      assert.equal(on, tinted, `the button is ${on ? "on" : "off"}`);
+      if (on) {
+        const close = page.getByRole("button", { name: "Close the message" });
+        if (await close.count()) await press(close);
+        // The box of the line says what the tints mean, and of which equation.
+        await press(line(page).locator("button.claim"));
+        const legend = line(page).getByTestId("legend");
+        await legend.getByText("F > 0").waitFor();
+        if ((await list.locator("> li").count()) > 1) assert.equal(await legend.locator(".nb").innerText(), number);
+        const said = await line(page).getByTestId("claim").innerText();
+        assert.ok(new RegExp(`no point of equation ${number}\\.|^.*is not drawn`, "s").test(said), said);
+        await page.keyboard.press("Escape");
       }
-      const on = await page.getByLabel("Empty tiles of").isChecked();
-      assert.equal(on, tinted, `the switch is ${on ? "on" : "off"}`);
-      if (!on) return null;
-      return Number(await page.locator(".tools .nb").innerText());
+      return on ? Number(number) : null;
     };
     assert.equal(await owner(), 1);
     await press(page.getByRole("button", { name: "Hide curve 1" }));
@@ -213,20 +204,21 @@ const flows = {
     assert.equal(await owner(), 2, "the only one that is shown");
     await press(page.getByRole("button", { name: "Undo", exact: true }).first());
     assert.equal(await owner(), 1);
-    // Tapping the row selects it.
-    await press(list.locator("> li").nth(1).locator(".nb"));
+    // Tapping the row selects it. Its number hides the curve, so the sign of the row is pressed.
+    await press(sign(page, 2));
     assert.equal(await owner(), 2);
-    if (!isPhone(t.name)) {
-      const choose = async (name) => {
-        await press(page.getByRole("button", { name: /^Equation whose empty tiles are shown/ }));
-        await press(page.getByRole("menuitemcheckbox", { name }));
-      };
-      await choose("Equation 1");
-      await press(list.locator("> li").nth(1).locator(".nb"));
-      assert.equal(await owner(), 1, "the choice of the user counts more than the selection");
-      await choose("The selected equation");
-      assert.equal(await owner(), 2);
-    }
+    const choose = async (n, before) => {
+      await press(list.getByRole("button", { name: `More for equation ${n}` }));
+      const item = page.getByRole("menuitemcheckbox", { name: "Always show its tiles" });
+      assert.equal(await item.getAttribute("aria-checked"), String(before));
+      await press(item);
+    };
+    await choose(1, false);
+    await press(sign(page, 2));
+    assert.equal(await owner(), 1, "the choice of the user counts more than the selection");
+    await choose(1, true);
+    await press(sign(page, 2));
+    assert.equal(await owner(), 2);
     await press(list.getByRole("button", { name: "More for equation 2" }));
     await press(page.getByRole("menuitem", { name: /^Delete/ }));
     assert.equal(await owner(), 1);
@@ -241,7 +233,7 @@ const flows = {
   async "equations: hide, reorder, duplicate, delete, and undo for all of it"(t) {
     const { page, press } = t;
     await example(t, /Two curves/);
-    const colours = () => page.locator("ul[aria-label=Equations] > li > .nb").evaluateAll((all) => all.map((e) => e.dataset.curve).join(""));
+    const colours = () => page.locator("ul[aria-label=Equations] > li > .no > .nb").evaluateAll((all) => all.map((e) => e.dataset.curve).join(""));
     const undo = () => press(page.getByRole("button", { name: "Undo", exact: true }).first());
     await press(page.getByRole("button", { name: "Hide curve 2" }));
     await settled(page);
@@ -284,25 +276,44 @@ const flows = {
     const before = await plot(page).boundingBox();
     const sentence = "Every point of the curve in this view lies inside the line.";
     await press(claim);
-    if (t.name === "computer") {
-      // The details stand beside the picture already.
-      assert.match(await page.evaluate(() => document.activeElement.innerText), new RegExp(`${sentence}[^]*say nothing about the others`));
-      assert.equal(await line(page).getByRole("dialog").count(), 0);
-    } else {
-      const box = line(page).getByRole("dialog", { name: "Equation 1" });
-      for (const text of [sentence, "F = left \u2212 right"]) await box.getByText(text).waitFor();
-      await picture(t, "03-line-box");
-      await accessible(t, "box of the line");
-      await page.keyboard.press("Escape");
-      await box.waitFor({ state: "detached" });
-      assert.equal(await claim.evaluate((e) => e === document.activeElement), true, "the focus goes back");
-      await press(claim);
-      await page.locator("ul[aria-label=Equations] > li").first().locator(".nb").tap();
-      await box.waitFor({ state: "detached" });
-      await press(claim);
-      await press(box.getByRole("button", { name: "Details" }));
+    const box = line(page).getByRole("dialog", { name: "Equation 1" });
+    for (const text of [sentence, "F = left \u2212 right"]) await box.getByText(text).waitFor();
+    await picture(t, "03-line-box");
+    await accessible(t, "box of the line");
+    await page.keyboard.press("Escape");
+    await box.waitFor({ state: "detached" });
+    assert.equal(await claim.evaluate((e) => e === document.activeElement), true, "the focus goes back");
+    await press(claim);
+    await press(sign(page, 1));
+    await box.waitFor({ state: "detached" });
+    await press(claim);
+    await press(box.getByRole("button", { name: "Details" }));
+    if (isPhone(t.name)) {
       await page.getByRole("dialog", { name: "Equation 1" }).getByText(sentence).waitFor();
       await press(page.getByRole("dialog", { name: "Equation 1" }).getByRole("button", { name: "Close" }));
+    } else {
+      // Beside the picture, which they make narrower. There the same words open no box.
+      const inspector = page.getByRole("complementary", { name: "Inspector" });
+      await inspector.getByText(sentence).waitFor();
+      await settled(page);
+      assert.ok((await plot(page).boundingBox()).width < before.width - 200);
+      await press(claim);
+      assert.match(await page.evaluate(() => document.activeElement.innerText), new RegExp(`${sentence}[^]*say nothing about the others`));
+      assert.equal(await line(page).getByRole("dialog").count(), 0);
+      await picture(t, "03-details");
+      await accessible(t, "details");
+      // The button that opens them keeps its place and closes them, and they are remembered.
+      const button = page.getByRole("banner").getByRole("button", { name: "Details" });
+      const place = await button.boundingBox();
+      await page.reload();
+      await settled(page);
+      await inspector.waitFor();
+      assert.deepEqual(await button.boundingBox(), place);
+      await press(inspector.getByRole("button", { name: "Close the details" }));
+      await inspector.waitFor({ state: "detached" });
+      assert.deepEqual(await button.boundingBox(), place);
+      assert.ok(await button.evaluate((e) => e === document.activeElement), "the focus goes to the button");
+      await settled(page);
     }
     // A message takes the place of the line for its time. It covers nothing, and the picture keeps its size.
     await press(page.locator("ul[aria-label=Equations]").getByRole("button", { name: "More for equation 2" }));
@@ -633,6 +644,7 @@ const single = {
     // Empty in the first view, with a circle on the right that takes the plotter long to enclose.
     const text = "((x-12)^2+y^2-4) (sin(5 x y)^2+cos(5 x y)^2 - 1/2) = 0";
     await page.keyboard.type(text);
+    await openDetails(t);
     await settled(page);
     const box = await plot(page).boundingBox();
     const seen = { claims: [], grey: 0, curve: 0 };
@@ -718,6 +730,8 @@ const single = {
     const t = await open({ width: 1600, height: 1000 }, "light", { scale: 2 });
     const { page } = t;
     await example(t, /Two curves/);
+    await openDetails(t);
+    await settled(page);
     const devtools = await t.context.newCDPSession(page);
     await devtools.send("Emulation.setCPUThrottlingRate", { rate: 4 });
     await page.evaluate(() => {
@@ -987,7 +1001,7 @@ const single = {
     const { page } = t;
     await example(t, /A circle/);
     const { x, y, width, height } = await plot(page).boundingBox();
-    await page.getByRole("radio", { name: "Trace the selected curve" }).click();
+    await page.getByRole("button", { name: "Trace a curve" }).click();
     await page.mouse.move(x + width / 2 + 150, y + height / 2 - 170);
     await assertTraced(t, 3);
     await plot(page).focus();
@@ -1015,6 +1029,7 @@ const single = {
     const t = await open("computer");
     const { page } = t;
     await page.keyboard.type("y = ln x");
+    await openDetails(t);
     const words = await settled(page);
     assert.match(words, /99\.\d+ % of the view is empty/);
     const area = await page.evaluate(() => {
@@ -1541,7 +1556,7 @@ const single = {
     await field(page, 1).fill("(x - 100)^2 + y^2 = 4");
     await field(page, 1).press("Escape");
     const first = range(await settled(page));
-    assert.ok(first[0] === -5 && first[1] === 5, String(first));
+    assert.ok(first[0] === -first[1] && first[1] >= 5 && first[1] < 6, String(first));
 
     await search();
     await line(page).getByRole("button", { name: "Stop" }).click();
@@ -1585,6 +1600,7 @@ const single = {
       // A cell is not wider than about a pixel of the screen.
       const cell = await page.evaluate(() => document.querySelector("[role=application] canvas").width);
       if (width >= 1200) {
+        await openDetails(t);
         const depth = Number(await page.getByRole("textbox", { name: "Depth, 4 to 12" }).inputValue());
         assert.ok(cell / 2 ** depth <= 1.1, `${cell} pixels, depth ${depth}`);
       }
@@ -1604,6 +1620,7 @@ const single = {
     await chooser.setFiles({ name: "far.cartesian", mimeType: "text/plain", buffer: Buffer.from(far) });
     await until("the far view", async () => range(await settled(page))[0] < -90_000);
     await page.getByRole("button", { name: "Close the message" }).click();
+    await openDetails(t);
     const devtools = await context.newCDPSession(page);
     /** Parts of the lines around the plot that do not lie completely inside, and the line with its words. */
     const look = () =>
@@ -1832,17 +1849,19 @@ const single = {
     await until("the whole curve", async () => Math.abs(range(await settled(page))[0] + range(await settled(page))[1]) < 0.1);
     const whole = range(await settled(page));
     assert.ok(whole[2] < -3 && whole[2] > -4.2 && whole[3] > 3, String(whole));
-    await page.getByRole("radio", { name: "Zoom to a rectangle" }).click();
+    const rectangle = page.getByRole("button", { name: "Zoom to a rectangle" });
+    await rectangle.click();
+    assert.equal(await rectangle.getAttribute("aria-pressed"), "true");
     await page.mouse.move(x + width / 2, y + height / 2 - 100);
     await page.mouse.down();
     await page.mouse.move(x + width / 2 + 100, y + height / 2, { steps: 4 });
     await page.screenshot({ path: pictures ? join(pictures, "15-rectangle.png") : undefined });
     await page.mouse.up();
     await until("the rectangle", async () => range(await settled(page))[1] < whole[1] / 2);
-    assert.equal(await page.getByRole("radio", { name: "Select", exact: true }).getAttribute("aria-checked"), "true");
+    assert.equal(await rectangle.getAttribute("aria-pressed"), "false", "one rectangle, then the tool is put away");
     await page.getByRole("button", { name: "Undo" }).click();
     await until("the view before", async () => range(await settled(page))[1] === whole[1]);
-    await page.getByRole("radio", { name: "Trace the selected curve" }).click();
+    await page.getByRole("button", { name: "Trace a curve" }).click();
     await page.mouse.move(x + width / 2 + 5, y + 30);
     const call = page.getByTestId("callout");
     await call.getByText("Undecided", { exact: true }).waitFor();
@@ -1981,6 +2000,8 @@ const single = {
     const { page } = t;
     const slow = `0*(${Array.from({ length: 99 }, (_, i) => `(x+${i})^y`).join("+")}) = 0`;
     await example(t, /A circle/);
+    await openDetails(t);
+    await settled(page);
     const curve = await pixelsOf(page, "curve1");
     await edit(t, 1, slow);
     const plotting = line(page).getByRole("img", { name: "Plotting" });
@@ -2000,7 +2021,7 @@ const single = {
     await until("the sign of the stopped plot", async () => (await sign(page, 1).getAttribute("aria-label")) === "Stopped");
     assert.equal(await plotting.count(), 0);
     // Chosen, it gets the tiles, which is a new plot. Stopped once more, the line has the way back.
-    await page.locator("ul[aria-label=Equations] > li").first().locator(".nb").click();
+    await sign(page, 1).click();
     await plotting.waitFor();
     await line(page).getByRole("button", { name: "Stop" }).click();
     await line(page).getByText("Stopped", { exact: true }).waitFor();
@@ -2047,7 +2068,7 @@ const single = {
   async "check of the device and licences"() {
     const t = await open("computer");
     const { page } = t;
-    await page.getByRole("button", { name: "Settings" }).click();
+    await command(t, "Settings");
     await page.getByRole("button", { name: "Device check" }).click();
     await page.getByRole("button", { name: "Start the check" }).click();
     const lines = page.getByTestId("check");
@@ -2066,6 +2087,7 @@ const single = {
     const t = await open("computer");
     const { page } = t;
     await example(t, /Two curves/);
+    await openDetails(t);
     const text = await page.evaluate(() => document.body.innerText + [...document.querySelectorAll("[aria-label]")].map((e) => e.ariaLabel).join());
     for (const word of ["Import", "Explore", "Checks", "Find a formula", "Server", "Boyle", "Measure", "proved"]) {
       assert.ok(!text.includes(word) || (word === "proved" && /not proved/.test(text)), word);
@@ -2106,6 +2128,89 @@ single["a picture without a view cannot be opened, and a file that has one keeps
     const file = await download(t, () => command(t, "Save project"));
     const saved = file.bytes.toString("utf8");
     for (const part of ["picture = simulate", "formula = x'' = -x", "[parameter x(0)]\nvalue = 2"]) assert.ok(saved.includes(part), part);
+    await finish(t);
+  }
+};
+/** Words that are seen and not only read out: two letters or more outside formulas, units and the name of the project. */
+const visibleWords = (page) =>
+  page.evaluate(() => {
+    const words = [];
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n; (n = walk.nextNode()); ) {
+      const e = n.parentElement;
+      if (e.closest("math, svg, style, script, .hidden-text, .title") || !n.nodeValue.trim() || !e.checkVisibility()) continue;
+      words.push(...n.nodeValue.split(/\s+/).map((w) => w.replace(/[^\p{L}]/gu, "")).filter((w) => w.length > 1 && !["px", "MB", "ms"].includes(w)));
+    }
+    return words;
+  });
+single["few words at rest: names and limits, and nothing that explains a control"] = async () => {
+  for (const size of Object.keys(sizes)) {
+    const t = await open(size);
+    const { page } = t;
+    const count = async (most, needed) => {
+      const words = await visibleWords(page);
+      assert.ok(words.length <= most, `${words.length} words at ${size}: ${words.join(" ")}`);
+      for (const word of needed) assert.ok(words.includes(word), `${word} at ${size}`);
+    };
+    await example(t, /Two curves/);
+    await count(10, ["Plane", "Space", "Enclosed", "empty"]);
+    await edit(t, 2, "(x^2 + y^2 - 9^2 = 0");
+    await page.getByRole("alert").getByText("The bracket at the start is not closed.").waitFor();
+    await count(24, ["result", "bracket"]);
+    await field(page, 2).press("Escape");
+    for (const [name, most, needed] of [[/Cut open/, 14, ["Enclosed", "section", "surface", "Measured"]], [/Its projection/, 24, ["Measured", "shape", "slice", "corners"]]]) {
+      await command(t, "Examples");
+      await example(t, name);
+      const close = page.getByRole("button", { name: "Close the message" });
+      if (await close.count()) await t.press(close);
+      await settled(page);
+      await count(most, needed);
+    }
+    await finish(t);
+  }
+};
+single["the arrangement: tabs, tools, picture and sheet have their places, and every number can be reached"] = async () => {
+  for (const [width, height, layout] of [[1440, 900, "wide"], [1024, 768, "tablet"], [768, 1024, "upright"], [844, 390, "flat"], [390, 844, "phone"], [360, 640, "phone"]]) {
+    const t = await open({ width, height }, "light", { hasTouch: width < 1200, isMobile: ["phone", "flat"].includes(layout) });
+    const { page } = t;
+    const press = (locator) => (width < 1200 ? locator.tap() : locator.click());
+    await press(page.getByRole("button", { name: /Two curves/ }));
+    await settled(page);
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.layout), layout);
+    const box = (locator) => locator.boundingBox();
+    const tabs = await box(page.getByRole("radiogroup", { name: "Picture", exact: true }));
+    const [tools, area, lower] = [await box(page.getByRole("group", { name: "Tools" })), await box(plot(page)), await box(line(page))];
+    assert.ok(layout === "phone" ? tabs.y + tabs.height === height : tabs.y === 0, JSON.stringify(tabs));
+    if (layout !== "phone" && layout !== "flat") {
+      assert.ok(Math.abs(tabs.x + tabs.width / 2 - width / 2) < 3, "the tabs in the middle");
+      assert.ok(tools.x >= area.x + area.width, "the tools beside the picture, not over it");
+    } else assert.equal(await page.getByRole("group", { name: "Tools" }).getByRole("button").count(), 2);
+    assert.ok(lower.y >= area.y + area.height);
+    if (layout === "phone") assert.ok(area.height >= (height < 700 ? 0.4 : 0.41) * height - 5, `a picture of ${area.height}`);
+    // Both sliders with their fields lie completely in sight.
+    const end = layout === "phone" ? tabs.y : height;
+    for (const name of ["Value of a", "Value of b"]) {
+      const field = await box(page.getByRole("textbox", { name }));
+      assert.ok(field.y > 0 && field.y + field.height <= end, `${name} at ${width} x ${height}: ${JSON.stringify(field)}`);
+    }
+    // The sign in a row is a picture: no stop of the keyboard, and no button.
+    assert.equal(await page.getByTestId("evidence").locator("button, [tabindex]").count(), 0);
+    // One mark for what is chosen or pressed, and it is not solid ink.
+    const mark = await page.evaluate(() => {
+      const hex = document.documentElement.style.getPropertyValue("--mark");
+      const wanted = `rgb(${[1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16)).join(", ")})`;
+      return [...document.querySelectorAll('.btn[aria-pressed="true"], .seg [aria-checked="true"]')].map((e) => getComputedStyle(e).backgroundColor === wanted);
+    });
+    assert.ok(mark.length > 0 && mark.every(Boolean));
+    // Ctrl I opens and closes the details in every arrangement.
+    const details = page.getByRole("complementary", { name: "Inspector" }).or(page.getByRole("dialog", { name: "Equation 1" }));
+    await page.keyboard.press("Control+i");
+    await details.waitFor();
+    await page.keyboard.press("Control+i");
+    await details.waitFor({ state: "detached" });
+    // The dot at the tab, and its description.
+    await press(page.getByRole("radio", { name: "Space", exact: true }));
+    assert.equal(await page.getByRole("radio", { name: "Plane", exact: true }).getAttribute("title"), "2 entries");
     await finish(t);
   }
 };

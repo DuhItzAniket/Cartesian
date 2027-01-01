@@ -72,7 +72,7 @@
     aria-label="Equation {number}"
     aria-invalid={problem !== null && problem.kind !== "empty"}
     aria-describedby={problem ? `problem-${id}` : undefined}
-    placeholder="Type an equation"
+    placeholder={session.entries.length > 0 ? undefined : equation.place === "space" ? "z = x y" : "y = sin x"}
     autocapitalize="off"
     autocomplete="off"
     autocorrect="off"

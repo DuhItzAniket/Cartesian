@@ -8,7 +8,7 @@
   import NumberField from "./NumberField.svelte";
   import Segments from "./Segments.svelte";
 
-  /** Slices and turns of the shape that the picture shows. */
+  /** Slices and turns of the shape that the picture shows, below its row. */
   let { session }: { session: Session } = $props();
   const entry = $derived(session.shapeShown!);
   const shape = $derived(entry.shape!);
@@ -19,13 +19,17 @@
   const step = $derived(stepOf({ name: "", value: 0, min: -shape.size, max: shape.size }));
   const change = (next: (s: Shape) => Shape, group: string) => session.adjustShape(id, next, group);
 
+  /** Ctrl or Cmd turns the shape as the pressed tool does, so the arrows say which way turns in which plane. */
+  let held = $state(false);
+  const same = (a: readonly [number, number], b: readonly [number, number] | undefined) => b !== undefined && a[0] === b[0] && a[1] === b[1];
+
   /** With more than four dimensions, the planes of one hidden axis at a time. */
   let hidden = $state(3);
   const axis = $derived(Math.min(hidden, shape.dimension - 1));
   const planes = $derived(planesOf(shape.dimension).filter(([, to]) => to === axis));
   const turns = $derived(planes.map((plane) => ({ plane, angle: angleOf(shape, plane) })));
   const position = $derived(shape.kind === "cube" && four ? cubePositionOf(shape) : null);
-  const chosen = (plane: readonly [number, number]) => shape.chosen.some((p) => p[0] === plane[0] && p[1] === plane[1]);
+  const chosen = (plane: readonly [number, number]) => shape.chosen.some((p) => same(plane, p));
 
   function choose(plane: [number, number], on: boolean) {
     change((s) => ({ ...s, chosen: on ? [...s.chosen, plane] : s.chosen.filter((p) => p[0] !== plane[0] || p[1] !== plane[1]) }), "chosen");
@@ -43,11 +47,20 @@
   };
 </script>
 
-<section class="sec" aria-labelledby="slice-title">
-  <h2 id="slice-title">Slice</h2>
+<svelte:window
+  onkeydown={(e) => (held = e.ctrlKey || e.metaKey)}
+  onkeyup={(e) => (held = e.ctrlKey || e.metaKey)}
+  onblur={() => (held = false)}
+/>
+
+<!-- x, w, or x with a number below the line. -->
+{#snippet axisLetter(name: string)}{name.charAt(0)}{#if name.length > 1}<sub>{name.slice(1)}</sub>{/if}{/snippet}
+
+<div class="controls">
+  <h3 class="hidden-text">Slice</h3>
   {#each shape.slices as value, i (i)}
-    <div class="line">
-      <span class="math">{letterOf(i)}</span>
+    <div class="ln valued">
+      <span class="math" title={four ? "Position along the fourth direction; 0 is the centre. At each mark the slice passes corners." : `Position along direction ${axisName(shape.dimension - 1 - i)}; 0 is the centre`}>{@render axisLetter(letterOf(i))}</span>
       <div class="scale">
         <input
           type="range"
@@ -71,37 +84,36 @@
       <NumberField label="Position {letterOf(i)} of the slice" {value} decimals={decimalsOf(step)} {step} onchange={(v) => slice(i, v)} />
     </div>
   {/each}
-  <p class="m s">
-    {#if four}<i class="math">s</i> is the position along the fourth direction; 0 is the centre.{#if marks.length > 0}{" "}At each mark the slice passes corners.{/if}
-    {:else}One position for every direction after the third; 0 is the centre.{/if}
-  </p>
-</section>
 
-<section class="sec" aria-labelledby="turn-title">
-  <h2 id="turn-title">Turn the shape</h2>
+  <h3 class="hidden-text">Turn the shape</h3>
   {#if shape.kind === "cube" && four}
-    <Segments
-      label="What points along the fourth direction"
-      options={Object.entries(cubePositions).map(([k, [name]]) => [k as CubePosition, name] as const)}
-      value={position ?? ("none" as CubePosition)}
-      onchange={(p) => session.adjustShape(id, (s) => inPosition(s, p))}
-    />
-    <p class="m s">{position ? `${position === "edge" ? "An" : "A"} ${cubePositions[position][0].toLowerCase()} of the cube points along the fourth direction.` : "No part of the cube points exactly along the fourth direction."}</p>
+    <div class="ln">
+      <span class="math" aria-hidden="true" title="What points along the fourth direction">w</span>
+      <Segments
+        label="What points along the fourth direction"
+        options={Object.entries(cubePositions).map(([k, [name]]) => [k as CubePosition, name] as const)}
+        value={position ?? ("none" as CubePosition)}
+        onchange={(p) => session.adjustShape(id, (s) => inPosition(s, p))}
+      />
+    </div>
   {/if}
   {#if !four}
-    <div class="set">
-      <label class="name" for="hidden-axis">Into</label>
-      <select id="hidden-axis" class="field" value={axis} onchange={(e) => (hidden = Number(e.currentTarget.value))}>
-        {#each Array.from({ length: shape.dimension - 3 }, (_, i) => i + 3) as a (a)}<option value={a}>direction {axisName(a)}</option>{/each}
+    <div class="ln">
+      <span></span>
+      <select class="field" aria-label="Direction into which the planes turn" title="Direction into which the planes turn" value={axis} onchange={(e) => (hidden = Number(e.currentTarget.value))}>
+        {#each Array.from({ length: shape.dimension - 3 }, (_, i) => i + 3) as a (a)}<option value={a}>{axisName(a).replace(/\d/g, (d) => String.fromCharCode(0x2080 + Number(d)))}</option>{/each}
       </select>
     </div>
   {/if}
   {#each turns as { plane, angle } (plane.join())}
-    <div class="line">
-      <label class="check plane" title="Turn in this plane by dragging and playing">
+    <div class="ln angle">
+      <label class="check" title="Turn in the plane {planeName(plane)} by dragging and playing">
         <input type="checkbox" checked={chosen(plane)} aria-label="Turn in the plane {planeName(plane)} by dragging and playing" onchange={(e) => choose(plane, e.currentTarget.checked)} />
-        <span class="math">{planeName(plane)}</span>
       </label>
+      <span class="plane">
+        <span class="math">{@render axisLetter(axisName(plane[0]))}{@render axisLetter(axisName(plane[1]))}</span>
+        <span class={["way", { seen: session.dragsShape || held }]} data-test="way">{#if same(plane, shape.chosen[0])}<Icon name="across" size={16} />{:else if same(plane, shape.chosen[1])}<Icon name="upright" size={16} />{/if}</span>
+      </span>
       <input
         type="range"
         class="slider"
@@ -115,57 +127,74 @@
         onchange={() => session.endGroup()}
         onkeydown={(e) => keyed(e, 1, (by) => change((s) => turned(s, plane, angle + by), `angle ${plane}`))}
       />
-      <NumberField label="Angle {planeName(plane)} in degrees" value={angle} decimals={1} onchange={(v) => change((s) => turned(s, plane, v), `angle ${plane}`)} />
+      <NumberField label="Angle {planeName(plane)} in degrees" value={angle} decimals={1} unit="°" onchange={(v) => change((s) => turned(s, plane, v), `angle ${plane}`)} />
     </div>
   {/each}
-  <div class="play">
-    <button type="button" class="btn" disabled={shape.chosen.length === 0} onclick={() => (session.playing = !session.playing)}>
-      <Icon name={session.playing ? "pause" : "play"} />{session.playing ? "Pause" : "Play"}
-    </button>
-    <select class="field" aria-label="Speed of playing" bind:value={session.speed}>
-      {#each [5, 15, 30, 60, 90] as v (v)}<option value={v}>{v}° per second</option>{/each}
-    </select>
-  </div>
-  <div class="set">
-    <span class="name">Dragging</span>
-    <Segments label="What dragging turns" options={[["view", "View"], ["shape", "Shape"]]} value={session.dragsShape ? "shape" : "view"} onchange={(v) => (session.dragsShape = v === "shape")} />
-  </div>
-  <p class="m s">{shape.chosen.length === 0 ? "Tick a plane to turn the shape in it." : `Sideways turns in ${planeName(shape.chosen[0])}${shape.chosen[1] ? `, up and down in ${planeName(shape.chosen[1])}` : ""}. Playing turns in all ticked planes.`}</p>
-</section>
+</div>
 
 <style>
-  .sec {
+  .controls {
     display: grid;
-    gap: 8px;
-  }
-  .sec > h2 {
-    margin-bottom: 0;
+    gap: calc(6px * var(--gap));
+    padding-bottom: 2px;
   }
   .math {
-    font: italic 400 1.15em var(--math);
+    font: italic 400 1.22em/1 var(--math);
     white-space: nowrap;
   }
-  .line {
+  sub {
+    font-size: 0.7em;
+    font-style: normal;
+    line-height: 0;
+  }
+  /* The columns are those of the rows above. */
+  .ln {
     display: grid;
-    grid-template-columns: 1.5rem minmax(0, 1fr) 4.75rem;
-    gap: 10px;
+    grid-template-columns: 1.375rem minmax(0, 1fr);
+    gap: 0 12px;
     align-items: center;
   }
-  .line:has(.plane) {
-    grid-template-columns: 4rem minmax(0, 1fr) 5.75rem;
+  .ln > .math {
+    justify-self: center;
+  }
+  .valued {
+    grid-template-columns: 1.375rem minmax(0, 1fr) 4.5rem;
+    align-items: start;
+  }
+  .valued > .math {
+    line-height: var(--ctl);
+  }
+  .angle {
+    grid-template-columns: 1.375rem 2.75rem minmax(0, 1fr) 5.25rem;
+  }
+  .check {
+    justify-content: center;
+    width: max(44px, var(--ctl));
+    margin: 0 calc((1.375rem - max(44px, var(--ctl))) / 2);
   }
   .plane {
-    gap: 8px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  /* Their place stays, so that nothing moves when the tool is pressed. */
+  .way {
+    visibility: hidden;
+    color: var(--ink2);
+  }
+  .seen {
+    visibility: visible;
   }
   .scale {
     position: relative;
   }
   .marks {
     position: relative;
-    height: 1.35rem;
+    height: 1.05rem;
     /* From the middle of the thumb at one end to its middle at the other. */
-    margin: -6px 0.4375rem 0;
+    margin: -9px 0.4375rem 2px;
     font-size: 0.8125rem;
+    line-height: 1.1;
     color: var(--ink2);
   }
   .marks span {
@@ -175,14 +204,27 @@
   .marks span::before {
     content: "";
     display: block;
-    height: 6px;
+    height: 5px;
     width: 0;
     margin: 0 auto;
     border-left: 1px solid var(--edge);
   }
-  .play {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 10px;
+  :global(:root:not([data-layout="wide"])) .marks {
+    margin-top: -13px;
+  }
+  :global([data-layout="phone"]) .controls {
+    gap: 4px;
+    padding: 0;
+  }
+  :global([data-layout="phone"]) .marks {
+    margin-inline: 0.625rem;
+  }
+  @media (pointer: coarse) {
+    .marks {
+      margin: -13px 0.625rem 2px;
+    }
+  }
+  :global([data-layout="upright"]) .controls {
+    max-width: 32rem;
   }
 </style>
