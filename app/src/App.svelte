@@ -154,9 +154,10 @@
   const detailsTitle = $derived.by(() => {
     if (session.inSpace && session.atSection && session.project.space.section) return `Section ${sectionName(session.project.space.section)}`;
     if (own) return own.names.details;
-    if (session.selected === null) return "Details";
-    const e = session.equation(session.selected);
-    return e?.shape ? shapeTitle(e.shape) : `${session.inSpace ? "Surface" : "Equation"} ${session.numberOf(session.selected)}`;
+    // The same entry as in the line and in the details themselves, and not a new line that is still empty.
+    const e = session.subject;
+    if (e === null) return "Details";
+    return e.shape ? shapeTitle(e.shape) : `${session.inSpace ? "Surface" : "Equation"} ${session.numberOf(e.id)}`;
   });
 
   /** The details stand beside the picture, which stays in sight while they change it. Where it would be too narrow for that they lie over the page. */
