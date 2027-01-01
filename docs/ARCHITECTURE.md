@@ -16,6 +16,7 @@ This document describes how the parts of Project Cartesian fit together: compone
 | Implicate laws | C++23 | [`engines/implicate-laws`](../engines/implicate-laws) | Ranked list of laws for trajectories, fields, curves and measured pairs, from trained statistics and with proposals of a network; C interface, no threads, also compiled to WebAssembly |
 | Driver | Rust | [`engines/cartesian-cli`](../engines/cartesian-cli) | Command-line program that links Rust and C++ and calls Lean; benchmarks |
 | Studio | JavaScript, Python | [`studio`](../studio) | Browser page with six laboratories and a local server |
+| Application | Rust, TypeScript, Svelte | [`app`](../app) | One page for browsers, computers and phones. Pictures in the plane and in space. Simplified and derived equations, runs of differential equations and laws from measured pairs are complete below the page, which does not show them yet |
 
 The Rust workspace has no external crates. The C++ code has no external libraries. The Lean library does not use Mathlib. Python code uses the standard library, with NumPy and PyTorch where a table in [REPRODUCIBILITY.md](REPRODUCIBILITY.md) says so.
 
@@ -40,12 +41,13 @@ flowchart TD
     PV -->|"complete proof scripts, files"| FC["Final check: lean, leanchecker, ProofAudit.lean"]
 ```
 
-There are four kinds of boundary.
+There are five kinds of boundary.
 
 1. **Shared memory between Rust and C++.** A tape is passed as a view of two arrays (section 3). Nothing is copied or converted.
 2. **Text to Lean.** Certificates go to the standard input of `axioma-check` (section 5). The prover sends one JSON object per line to its own Lean process, and proof files to the final check (section 8).
 3. **Files between Python and C++.** Trained weights are stored in `.ctsn` files (section 6).
 4. **HTTP between browser and server**, on the loopback interface only (section 7).
+5. **Packed requests in the application.** The page sends one block of bytes to the bridge ([`app/bridge`](../app/bridge)), which answers with another, as WebAssembly in a worker or as a command of the native window. The number of the job chooses the engine: 1 to 8 plots and shapes, 9 laws, 10 and 11 simplification and derivative, 20 to 26 systems and runs. The layouts are in [`packed.rs`](../app/bridge/src/packed.rs) and [`packed_run.rs`](../app/bridge/src/packed_run.rs).
 
 Two limits of this picture:
 

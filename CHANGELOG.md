@@ -20,6 +20,11 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 - `abscissa::notation`: declared names can end in primes. Without such a name every formula is read as before.
 - Eleven stored runs, `app/testdata/runs.txt`, for the comparison of all systems. Project files can hold a saved run, `[run]`.
 
+**Laws from measured pairs in the application, without a page so far (1 January 2027)**
+- Job 9 of the bridge: the engine `implicate-laws` searches 5 to 10,000 pairs, with or without uncertainties, and answers with laws, deviations, signs and a doubtful point. Data that change too little for their size are refused with what to do.
+- `cartesian_laws_signs`, `cartesian_laws_text` and `cartesian_laws_residuals` in the C interface. They choose nothing: fit, ranking and JSON are as before.
+- Tables of pairs are read from files and pasted text, with decimal commas, units, missing values and old encodings. Eleven stored searches, `app/testdata/laws.txt`.
+
 **Simplified and derived equations, without a page so far (1 January 2027)**
 - `app/bridge/src/algebra.rs`, jobs 10 and 11: a shorter form of an equation with its steps, the conditions that were lost and the certificate for `axioma-check`; the derivative of y = f(x), x = f(y) and z = f(x, y), compared with dual numbers at up to 64 points ([app/README.md](app/README.md#simplify-and-derivative)).
 - `simplify_unless`: the search of Abscissa can be stopped. `RuleId::identity`, `RewriteCertificate::shortened`, `notation::restate` and `notation::written`. No result of the search changes.

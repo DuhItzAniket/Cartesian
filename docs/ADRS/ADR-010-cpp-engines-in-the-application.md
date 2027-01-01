@@ -51,6 +51,8 @@ Since 1 January 2027 the engine for simulations (`simulation_capi.cpp`) and the 
 
 Since the bridge searches for laws, with the engine for simulations still unused, the module has 1,031,019 bytes, compressed 372 kB, and no imports. The engine reports its progress through a callback. In the module the callback stays inside, since nothing can reach the page during a call: a search is one long call in a worker of its own, and "Stop" ends the worker.
 
+With all parts together (plots, shapes, algebra, runs and laws) the module has 1,486,384 bytes, compressed 539 kB, and no imports.
+
 ## 4. Alternatives considered
 
 1. **Two modules,** one of Rust and one of C++, joined by JavaScript. The page would have to hand tapes from one memory to the other, and the native application would need a second way for the same thing.

@@ -645,9 +645,9 @@ Earlier methods on the same records, common refit. The rules and settings of the
   - *A comparison against the network* used the constants as written, which would have counted against it, because its four digits are meant to be refitted. It now uses the common refit. This was found while correcting, not by the review.
   - *Earlier lists, PySINDy and Operon* were missing. All can answer the new inputs now. The two programs take part in comparisons that decide nothing, since they do not know the training corpora.
   - *Smaller ones:* numbers beyond 10⁶⁰ are refused instead of answered wrongly, both programs want 8 points of a trajectory, laws that agree in the whole range are listed once, the count of laws that are not separated no longer ends with the list, and inputs and answers of the new records lie in separate folders.
-- **Note on numbering:** Entries 045 to 050 belong to branches on the application that were not merged when this was written.
+- **Note on numbering:** Entries 045 to 050 belong to branches on the application that were not merged when this was written. Number 051 was given twice, on the branch of the application and here. Both are published, so both keep it, and texts name the subject beside the number.
 
-### Entry (number open): Systems of differential equations in the application, without a picture
+### Entry 052: Systems of differential equations in the application, without a picture
 - **Date:** 2027-01-01
 - **Question:** Can people type a system of differential equations as they write it, and does the application say correctly how far its solution can be trusted?
 - **What was built:** text to system, runs with a comparison, saving, requests for WebAssembly and native code, and the calls for the page. No page shows them. The C++ engine was not changed. Ordinary equations only: fields, many particles, a Hamiltonian as input, own spacetimes and changes during a run are not part of it, so phase 4c of the plan is not finished.
@@ -662,7 +662,7 @@ Earlier methods on the same records, common refit. The rules and settings of the
 - **The reader** got primes. The former and the new one were compared on 6,000,000 random inputs without declared primes, 834,014 of them readable: same trees, warnings, errors and printed forms. This comparison was done once and is not in the repository.
 - **Checked on:** Windows 11, x86-64, native and as WebAssembly in Node.js. Not on a phone, and no time was measured there. A piece of 200,000 evaluations takes about 16 ms as WebAssembly on this laptop for the Lorenz system.
 
-### Entry (number when merged): Simplified and derived equations in the application
+### Entry 053: Simplified and derived equations in the application
 - **Date:** 2027-01-01
 - **Question:** Can the search of Abscissa and its derivative serve typed equations, with a statement about the domain, on every system and within a known time?
 - **Status:** Works natively and as WebAssembly in Node.js 22 or later on one laptop with Windows 11, x86-64. No page shows it, no phone ran it, and Lean was not available on that laptop: the step of the workflow that gives the certificates to `axioma-check` has not run.
@@ -678,10 +678,10 @@ Earlier methods on the same records, common refit. The rules and settings of the
 - **Times:** at most 2 s natively and 1 s as WebAssembly for the slowest request found, the derivative of 98 nested `min`, which is then refused as too long. An earlier version of this entry said 0.4 s. All limits count work.
 - **Open:** times on phones; the run of the workflow with Lean; odd roots; rules with conditions such as x/x = 1, which need a new format of the certificates.
 
-### Entry (number open): Laws from measured pairs in the application, without a page
+### Entry 054: Laws from measured pairs in the application, without a page
 - **Date:** 2027-01-01
 - **Commits:** branch `next-law`, local
-- **Question:** Can the application search for laws with the engine of entry 051 without changing what that engine chooses, and how long does it take?
+- **Question:** Can the application search for laws with the engine of the hybrid method (entry 051) without changing what that engine chooses, and how long does it take?
 - **Engine:** Three functions were added to the C interface: signs as bits, texts in full precision, and the deviation of every point. Fit, ranking, rules, JSON and state file are as before. The answers to all 55 calls in `test_laws.cpp`, 17 of them refusals, and those to 13 further cases with 10 and with 1,000 laws are byte for byte the same before and after, with MSVC 14.44 and with GCC 13. The suite passes with MSVC, Clang 23 and GCC, there also under the address and undefined-behaviour sanitizers. `test_hybrid_native.py` passes: Python and C++ choose the same laws on its own new draws.
 - **Warnings:** `hybrid_notice.py` was run with the changed engine (Clang 23, Windows). 39 of its 40 situations have the counts of `benchmarks/results/hybrid_notices.json`. In "one wrong point of 25, 2 standard deviations, uncertainties" a point is named in 111 of 120 sets and not in 110. The unchanged engine gives 111 here too, with MSVC and with GCC, so the difference does not come from this change; its cause was not looked for. The stored file was not replaced.
 - **Open:** `HANDOFF.md` also asks for `hybrid_native.py` on the validation records after every change of `laws.cpp`. The records are not in the repository folder of this machine, so this comparison **was not run**. It has to be before the protocol is registered.
@@ -702,6 +702,26 @@ Earlier methods on the same records, common refit. The rules and settings of the
   - *A printed law that was another curve.* With six digits 52 of 4,117 laws for ordinary data lay further from the fitted curve than a tenth of their misfit and 10⁻⁵ of the range. The printed law now has as many digits as it needs.
   - *A lost row.* A first row of a table with a missing value was taken for names or units and disappeared without a word.
   - *Old encodings.* The native application read the bytes 128 to 159 as control characters, the browser as signs, among them the dash that some programs write for a minus. Both read signs now, and the dash before a number is a minus.
+
+### Entry 055: Algebra, runs and laws in one application
+- **Date:** 2027-01-01
+- **Question:** The parts of entries 052 to 054 were made side by side on three branches. Do they work together, and how large and fast is the result?
+- **Status:** Merged on the local branch `app-next`. The conflicts were in documents and in one test only. That test had expected refusals from the parts; it now asks one engine, through both interfaces of the page, for every kind of answer. Behind the native one stands the WebAssembly module there; compiled native code is tested in Rust. No view shows the parts, and no gate of the plan is met.
+- **Tests on one laptop** (Core i7-14650HX, Windows 11, cargo 1.99): 136 in Rust for bridge and shapes, 21 for the commands of the application, 209 in Node.js, 224 in Chromium 161 without a graphics card. 34 plots, 32 shapes, 11 runs and 11 searches are as stored. The workspace at the root has 163 tests without `cartesian-cli` on Windows, and 190 with it in Ubuntu 24.04 under WSL with Rust 1.100.1 and GCC 13. All 18 C++ suites pass with MSVC; the options that `cl` does not know were translated outside the repository.
+- **Size:** the WebAssembly module has 1,486,384 bytes, compressed 539 kB, and no imports. Before the three parts it had 651 kB. The technical review of the design expected about 1.1 MB, which was too low.
+- **Times** on the same laptop while other programs used between a fifth and nearly all of the processor; lowest and highest of five, for searches with 100 pairs and more of three. They are no benchmark:
+
+| Work | native (MSVC) | WebAssembly (Node.js 25.9) |
+|---|---|---|
+| Lorenz system to t = 40 with its comparison | not measured | 13 to 25 ms |
+| Stiff van der Pol oscillator to t = 100, implicit / explicit | not measured | 5 to 9 ms / 105 to 231 ms |
+| Laws from Boyle's 25 pairs | 0.6 to 0.9 s | 0.6 to 0.9 s |
+| Laws from 100 / 500 / 10,000 pairs of a decay with noise | 1.5 to 1.7 / 6.5 to 7.1 / 7.3 to 8.4 s | 2.3 to 2.5 / 7.3 to 8.9 / 7.9 to 8.5 s |
+| Simplify (x + 1)² - x² - 2x - 1 | 35 to 60 ms | 26 to 48 ms |
+| Simplify a product of 200 factors x | 0.23 to 0.34 s | 0.21 to 0.29 s |
+| Derivative of 98 nested `min`, refused at the end | 1.5 to 2.2 s | 0.5 to 0.7 s |
+
+- **Not run:** the workflow, any phone, macOS, iOS, Lean, the Python tests, and `hybrid_native.py` on the validation records.
 
 ---
 
