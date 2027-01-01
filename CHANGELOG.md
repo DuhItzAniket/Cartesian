@@ -14,6 +14,12 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 
 ### Added
 
+**Systems of differential equations in the application, without a picture yet (1 January 2027)**
+- A system is typed as text: equations of order 1 to 4 in the usual notations, start values, definitions, conditions ([SIMULATION.md, section 8](docs/SIMULATION.md#8-in-the-application)). Missing start values are parameters.
+- Every run is compared with a finer one and is "Measured" only if both agree, otherwise "Preview". Runs work in pieces, can be paused, saved and continued, and give the same bits however they are divided.
+- `abscissa::notation`: declared names can end in primes. Without such a name every formula is read as before.
+- Eleven stored runs, `app/testdata/runs.txt`, for the comparison of all systems. Project files can hold a saved run, `[run]`.
+
 **Surfaces and polytopes in the application (28 December 2026)**
 - `surface_mesh.hpp` and `surface_capi.hpp`: surfaces z = f(x, y), the measured distance between a mesh and its formula, sections with a plane, and a C interface that computes in steps, with a limit on memory, progress and an end at any time.
 - Marching tetrahedra (`mesh_export.hpp`) run layer by layer, can leave out triangles at poles and steps, and count connected parts. **Changed:** the vertices are numbered in the same order whatever the compiler; before, GCC and Clang gave different orders. All published numbers are the same.

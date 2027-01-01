@@ -457,6 +457,19 @@ Tests (`test_simulation`):
 | Radau IIA with fixed steps at tolerances 10⁻³ to 10⁻¹³ | the same bits |
 | Times counted from 1.7 × 10¹² | y' = 1 correct to 1e-9 |
 
+**In the application** every run is compared with a finer one ([SIMULATION.md, section 8](SIMULATION.md#8-in-the-application)). Measured there with relative tolerance 10⁻⁸ and absolute tolerance 10⁻¹⁰, 2,000 rows (`app/bridge/tests/run.rs`, x86-64 Windows):
+
+| Problem | Against the known solution | Said by the application |
+|---|---|---|
+| x'' = -x to t = 20 | error 1.37e-8 | Measured, difference 1.37e-8 |
+| the same at tolerances 10⁻⁴, 10⁻⁶, 10⁻⁸, 10⁻¹⁰ | errors 5.8e-4, 4.9e-6, 4.6e-8, 4.6e-10 | the same differences |
+| Damped oscillator to t = 30 | error below 5e-8 | Measured, difference 1.1e-8 |
+| Pendulum from an angle of 2, after one period by the elliptic integral | back within 1.2e-8 and 5.3e-8 | Measured; the energy changes by 9.8e-7 up to t = 20 |
+| Kepler, e = 0.6, after 2π | back within 8.5e-7 | Measured; energy 1.6e-8 and angular momentum 1.5e-8 up to t = 20 |
+| Lorenz system, σ = 10, ρ = 28, β = 8/3, to t = 40 | none known | Preview, both runs agree to t = 21.4 |
+| x'' = 1000 (1 - x²) x' - x to t = 100 | 1.9313613205 by another program | explicit: 86,698 steps, warning, Preview; implicit: 74 steps, Measured |
+| y' = y² | ends at t = 1 | grows without bound near t = 1.0000000005, Preview |
+
 For energy over long times the symplectic methods above remain the right choice: here the energy error grows with time.
 
 ---

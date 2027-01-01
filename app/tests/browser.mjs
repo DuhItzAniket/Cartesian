@@ -1887,8 +1887,8 @@ const single = {
     await finish(t);
   },
 };
-/** The engine for shapes in space in its worker. */
-single["shapes in space: stored results, progress, and a surface that is given up"] = async () => {
+/** The engine for shapes in space and for runs in its workers. */
+single["shapes in space and runs: stored results, progress, and work that is given up"] = async () => {
   const folder = mkdtempSync(join(tmpdir(), "cartesian-engine-page-"));
   const input = join(root, "tests", "engine-page", "index.html");
   await build({ root, mode: "web", logLevel: "error", build: { outDir: folder, emptyOutDir: true, rolldownOptions: { input } } });
@@ -1904,6 +1904,10 @@ single["shapes in space: stored results, progress, and a surface that is given u
     const { shapes, different, progress } = await page.evaluate(() => window.check());
     assert.deepEqual(different, []);
     assert.ok(shapes >= 30 && progress > 0);
+    const runs = await page.evaluate(() => window.checkRuns());
+    assert.deepEqual(runs.different, []);
+    // A piece of a run that is withdrawn leaves the run and its rows, and the next question is answered soon.
+    assert.ok(runs.runs === 11 && runs.ended === "AbortError" && runs.rowsComputed > 1 && !runs.done && runs.waited < 1000, JSON.stringify(runs));
     const given = await page.evaluate(() => window.giveUp());
     assert.equal(given.ended, "AbortError");
     assert.equal(given.reports.length, 3);

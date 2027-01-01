@@ -19,7 +19,7 @@
 //!   bound, 5 no value, 6 out of memory), phase (0 looks for the end, 1 runs, 2 compares, 3 done), warnings of
 //!   the run and of the finer one (bits of `CartesianSimWarning`), rows computed, first row here, rows here,
 //!   numbers per row, number of facts, flags (1 done, 2 measured, 4 library functions, 8 the last row lies off
-//!   the raster, 16 the finer run was left out because it would take too long), failed state plus 1 or 0, and
+//!   the raster, 16 the finer run was left out because it would take too long, 32 implicit method), failed state plus 1 or 0, and
 //!   three zeros.
 //! - 10 numbers, NaN while unknown: share, time, last step, limit of the step (infinity for equations), time
 //!   of the finer run, time of the end, the same of the finer run, time up to which both agree, largest
@@ -274,7 +274,8 @@ fn encode_part(run: &Run, first: u32, most: u32) -> Result<Vec<u8>, Error> {
         | (run.is_measured() as u32) << 1
         | (run.uses_library_functions() as u32) << 2
         | (run.off_raster as u32) << 3
-        | (run.is_left_out() as u32) << 4;
+        | (run.is_left_out() as u32) << 4
+        | ((run.method() == Method::Implicit) as u32) << 5;
 
     let mut out = buffer(208 + 64 * facts.len() + 8 * rows.len())?;
     put_words(&mut out, &[LAYOUT, 0, ended as u32, run.phase() as u32]);

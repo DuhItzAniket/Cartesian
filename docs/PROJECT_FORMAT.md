@@ -1,6 +1,6 @@
 # Project files and palettes
 
-The application saves a project as a text file with the ending `.cartesian` and own colours as a text file with the ending `.palette`. Both can be read, compared and changed with any editor. This page describes versions 1 to 3 of projects and version 1 of palettes. The code is in `app/src/project/format.ts`, `app/src/simulate/system.ts`, `app/src/data/data.ts`, `app/src/appearance/palette-file.ts` and `app/src/files/lines.ts`; the tests read the four examples below.
+The application saves a project as a text file with the ending `.cartesian` and own colours as a text file with the ending `.palette`. Both can be read, compared and changed with any editor. This page describes versions 1 to 3 of projects and version 1 of palettes. The code is in `app/src/project/format.ts`, `app/src/simulate/system.ts`, `app/src/simulate/saved.ts`, `app/src/data/data.ts`, `app/src/appearance/palette-file.ts` and `app/src/files/lines.ts`; the tests read the four examples below.
 
 ## 1. Common form
 
@@ -171,7 +171,7 @@ shown = yes
 
 ## 4. Simulations and data, version 3
 
-A project with a system of differential equations, with measured pairs, or with one of their pictures open, has version 3. It contains everything of the versions before, with the same meaning, and the parts below. All other projects are still written as version 1 or 2. The application reads, keeps and writes these parts; it does not show them yet.
+A project with a system of differential equations, with measured pairs, or with one of their pictures open, has version 3. It contains everything of the versions before, with the same meaning, and the parts below. All other projects are still written as version 1 or 2. The application reads, keeps and writes these parts; it does not show them yet. The lines of a system are described in [SIMULATION.md](SIMULATION.md#8-in-the-application).
 
 ```text
 cartesian-project 3
@@ -224,6 +224,8 @@ range = -10 to 10
 | | `method` | `explicit`, `implicit` | `explicit` |
 | | `tolerance` | 1e-11 to 1e-2, relative | 1e-8 |
 | | `absolute-tolerance`, `longest-step` | a positive number, or `auto` | `auto` |
+| `[run]`, at most one, only beside a system | `bytes` | length of the saved run, 1 to 3,000,000 | the run is left out and computed again |
+| | `data` | the state of the run in base64, at most 1,000 characters per line; repeated, in the order of the file | the same |
 | `[data]`, at most one | `name` | of the file they come from, up to 120 characters | `Data` |
 | | `kind` | `pairs` | `pairs`; with another word the part is skipped |
 | | `labels` | one per column, separated by semicolons, up to 60 characters each | none |
@@ -232,7 +234,7 @@ range = -10 to 10
 | | `row` | two or three numbers with spaces between them: x, y and perhaps the standard uncertainty of y; all rows alike, at most 10,000 | the row is left out |
 | `[parameter NAME]` | | `NAME` can also be a start value that no line gives, with its time: `x(0)`, `x'(0)` | 1, and 0 for a derivative |
 
-- Runs and laws that were found are results and are not saved; they are computed again.
+- Results are not saved; they are computed again. The one exception is a run that the user saves in order to go on with it, `[run]`. It is kept as the engine wrote it. Another version or another system refuses it, and then the run starts from its beginning. It is left out if the file would become too large to be opened. Its comparison with a finer run is always done anew, so a file cannot make a result "Measured".
 
 ## 5. Palette
 

@@ -711,6 +711,10 @@ impl Run {
         self.plan.rates.len()
     }
 
+    pub(crate) fn method(&self) -> Method {
+        self.plan.control.method
+    }
+
     pub(crate) fn has_rates(&self) -> bool {
         self.plan.with_rates
     }

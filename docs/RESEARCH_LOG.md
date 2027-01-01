@@ -647,6 +647,15 @@ Earlier methods on the same records, common refit. The rules and settings of the
   - *Smaller ones:* numbers beyond 10⁶⁰ are refused instead of answered wrongly, both programs want 8 points of a trajectory, laws that agree in the whole range are listed once, the count of laws that are not separated no longer ends with the list, and inputs and answers of the new records lie in separate folders.
 - **Note on numbering:** Entries 045 to 050 belong to branches on the application that were not merged when this was written.
 
+### Entry (number open): Systems of differential equations in the application, without a picture
+- **Date:** 2027-01-01
+- **Question:** Can people type a system of differential equations as they write it, and does the application say correctly how far its solution can be trusted?
+- **What was built:** text to system, runs with a comparison, saving, requests for WebAssembly and native code, and the calls for the page. No page shows them. The C++ engine was not changed. Ordinary equations only: fields, many particles, a Hamiltonian as input, own spacetimes and changes during a run are not part of it, so phase 4c of the plan is not finished.
+- **Result:** the predictions of the design, from a copy of the explicit method in Python, agreed with the engine in all steps and errors that were compared, for example 281 steps and an error of 1.37e-8 for the oscillator to t = 20, and 4,841 steps and agreement to t = 21.4 for the Lorenz system. The guess of fewer than 2,000 steps of the implicit method for the stiff example was far too high: it takes 74. The numbers stand in [METHODS.md, section 8.4](METHODS.md#84-general-systems).
+- **Evidence:** a run is "Measured" only if a second run with a hundredth of the tolerance agrees within 1 % of the range of every state and ends at the same place. Two tests show the limits of this: an impulse that is shorter than the steps is missed by both runs, and the result is called Measured although it is wrong; a condition that only the finer run notices makes it a Preview.
+- **The reader** got primes. The former and the new one were compared on 6,000,000 random inputs without declared primes, 834,014 of them readable: same trees, warnings, errors and printed forms. This comparison was done once and is not in the repository.
+- **Checked on:** Windows 11, x86-64, native and as WebAssembly in Node.js. Not on a phone, and no time was measured there. A piece of 200,000 evaluations takes about 16 ms as WebAssembly on this laptop for the Lorenz system.
+
 ---
 
 ## 2. Lean theorems in v0.7.0

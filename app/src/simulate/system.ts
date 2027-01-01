@@ -1,5 +1,5 @@
 // A system of differential equations as a project holds it: its text and how it is run.
-import type { RunMethod } from "../engine/types.ts";
+import type { RunMethod, RunRequest } from "../engine/types.ts";
 import { oneLine, type Section } from "../files/lines.ts";
 import { each, numbers, oneOf, within } from "../project/values.ts";
 
@@ -25,6 +25,18 @@ export const [LEAST_TOLERANCE, MOST_TOLERANCE] = [1e-11, 1e-2];
 
 export const newSystem = (lines: readonly string[] = []): SystemEntry => ({
   lines, end: 20, rows: 2000, method: "explicit", tolerance: 1e-8, absolute: null, longest: null,
+});
+
+/** What the engine is asked for. `parameters` has a value for every name in `parameters` of the reading. */
+export const requestOf = (s: SystemEntry, parameters: Readonly<Record<string, number>>): RunRequest => ({
+  system: s.lines.join("\n"),
+  parameters,
+  end: s.end,
+  rows: s.rows,
+  method: s.method,
+  tolerance: s.tolerance,
+  absoluteTolerance: s.absolute ?? undefined,
+  longestStep: s.longest ?? undefined,
 });
 
 /** The part `[system]` of a project file. */
