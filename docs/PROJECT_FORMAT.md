@@ -218,7 +218,7 @@ range = -10 to 10
 | Part | Key | Value | If it is missing or wrong |
 |---|---|---|---|
 | `[view]` | `picture` | also `simulate` and `data` | if nothing is in the plane: `space` if something is there, else `simulate` with a system, else `data` |
-| `[system]`, at most one | `formula` | one line of the system: an equation, a start value, a definition or a condition, up to 1,000 characters; repeated, at most 64, in the order of the file | the line is left out; without any line the part is skipped |
+| `[system]`, at most one | `formula` | one line of the system: an equation, a start value, a definition or a condition, or several with semicolons; repeated, in the order of the file, up to 16,000 characters together | the line is left out; without any line the part is skipped |
 | | `end` | a number, the end of the run; the start stands in the lines | 20 |
 | | `rows` | 2 to 20,000 rows of the result | 2000 |
 | | `method` | `explicit`, `implicit` | `explicit` |
@@ -234,7 +234,7 @@ range = -10 to 10
 | | `row` | two or three numbers with spaces between them: x, y and perhaps the standard uncertainty of y; all rows alike, at most 10,000 | the row is left out |
 | `[parameter NAME]` | | `NAME` can also be a start value that no line gives, with its time: `x(0)`, `x'(0)` | 1, and 0 for a derivative |
 
-- Results are not saved; they are computed again. The one exception is a run that the user saves in order to go on with it, `[run]`. It is kept as the engine wrote it. Another version or another system refuses it, and then the run starts from its beginning. It is left out if the file would become too large to be opened. Its comparison with a finer run is always done anew, so a file cannot make a result "Measured".
+- Results are not saved; they are computed again. The one exception is a run that the user saves in order to go on with it, `[run]`. It is kept as the engine wrote it. Another version or another system refuses it, and so does a file whose system, values or settings are not those of the run. Then the run starts from its beginning. It is left out if the file would become too large to be opened. Its comparison with a finer run is always done anew, so a file cannot make a result "Measured".
 
 ## 5. Palette
 

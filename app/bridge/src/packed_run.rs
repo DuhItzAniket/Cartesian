@@ -16,7 +16,7 @@
 //! **22, more of a run:** eight words: 22, run, first row, most rows (0: as many as fit into 4 MiB), budget in
 //! thousands of evaluations (0: only read), 0, 0, 0. Answer:
 //! - 16 words: `LAYOUT`, 0, end (0 not ended, 1 finished, 2 condition, 3 step too small, 4 grows without
-//!   bound, 5 no value, 6 out of memory), phase (0 looks for the end, 1 runs, 2 compares, 3 done), warnings of
+//!   bound, 5 no value, 6 out of memory, 7 beyond the largest number), phase (0 looks for the end, 1 runs, 2 compares, 3 done), warnings of
 //!   the run and of the finer one (bits of `CartesianSimWarning`), rows computed, first row here, rows here,
 //!   numbers per row, number of facts, flags (1 done, 2 measured, 4 library functions, 8 the last row lies off
 //!   the raster, 16 the finer run was left out because it would take too long, 32 implicit method), failed state plus 1 or 0, and
@@ -37,7 +37,8 @@
 //! columns, rows, cells without a value, flags (4 library functions), and two `f32` per cell.
 //!
 //! **25, save:** 25 and the run. Answer: `LAYOUT`, 0, length, 0, and the bytes.
-//! **26, restore:** 26, length, and the bytes. The answer is that of job 21.
+//! **26, restore:** 26, length, and the bytes, then the request of job 21 that the run must belong to. Without it
+//! every saved run is taken. The answer is that of job 21.
 
 use cartesian_shapes::simulation::{Ended, Method};
 
@@ -166,11 +167,11 @@ fn answer(request: &[u8]) -> Result<Vec<u8>, Error> {
             Ok(out)
         }
         26 => {
-            let saved = request.get(8..).ok_or_else(unreadable)?;
-            if saved.len() != word(1)? as usize {
-                return Err(unreadable());
-            }
-            opened(Run::restore(saved)?, checksum(saved) as u32)
+            let rest = request.get(8..).ok_or_else(unreadable)?;
+            let (saved, wanted) =
+                (rest.split_at_checked(word(1)? as usize)).ok_or_else(unreadable)?;
+            let wanted = Some(wanted).filter(|w| !w.is_empty());
+            opened(Run::restore_for(saved, wanted)?, checksum(saved) as u32)
         }
         _ => Err(unreadable()),
     }

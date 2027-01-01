@@ -27,13 +27,14 @@ pub struct Outcome {
     pub last: Vec<f64>,
 }
 
-const WORDS: [(&str, Ended); 6] = [
+const WORDS: [(&str, Ended); 7] = [
     ("finished", Ended::Finished),
     ("condition", Ended::Event),
     ("step-too-small", Ended::StepTooSmall),
     ("blow-up", Ended::BlowUp),
     ("undefined", Ended::Undefined),
     ("out-of-memory", Ended::OutOfMemory),
+    ("overflow", Ended::Overflow),
 ];
 
 impl std::fmt::Display for Outcome {

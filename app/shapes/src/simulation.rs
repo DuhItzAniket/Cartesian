@@ -68,6 +68,9 @@ pub enum Ended {
     /// A right side has no value.
     Undefined,
     OutOfMemory,
+    /// The numbers of the computer end here, as for e^t at t = 709. The engine says `BlowUp`; the caller, who
+    /// knows the rates, can tell both apart.
+    Overflow,
 }
 
 /// A run in work.

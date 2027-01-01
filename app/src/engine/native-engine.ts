@@ -54,7 +54,7 @@ export class NativeEngine implements Engine {
   continueRun = async (run: number, from: number, budget: number, signal?: AbortSignal) => this.#run(moreCall(run, from, budget), { signal });
   closeRun = async (run: number) => this.#run(closeCall(run));
   saveRun = async (run: number) => this.#run(saveCall(run));
-  restoreRun = async (bytes: Bytes) => this.#run(restoreCall(bytes));
+  restoreRun = async (bytes: Bytes, request: RunRequest) => this.#run(restoreCall(bytes, request));
   arrows = async (request: ArrowsRequest) => this.#run(arrowsCall(request));
 
   dispose(): void {}

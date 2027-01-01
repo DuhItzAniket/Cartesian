@@ -86,6 +86,8 @@ const THROW: &str =
     "x'' = -k x' v; y'' = -g - k y' v; v = sqrt(x'^2 + y'^2); y >= 0; x(0) = 0; y(0) = 0";
 const LORENZ: &str =
     "x' = σ(y - x); y' = x(ρ - z) - y; z' = x y - β z; x(0) = 1; y(0) = 1; z(0) = 1";
+/// The condition has no value behind t = 1.
+const DOMAIN: &str = "x'' = -x/4; x(0) = 0; x'(0) = 1; h = ln(1 + 1e-9 - t); h >= -30";
 const CHAOS: [(&str, f64); 3] = [("sigma", 10.0), ("rho", 28.0), ("beta", 8.0 / 3.0)];
 
 // Known solutions ----------------------------------------------------------------------------------------
@@ -310,6 +312,32 @@ fn failures_are_found_and_never_measured() {
     near(rows(&run).nth(900).unwrap()[1], 10.0, 1e-6);
     assert_eq!(run.finer_counts().steps, 0, "a failed run is not compared");
     assert!(run.agrees_until().is_nan() && run.facts()[0].difference.is_nan());
+    // e^t is finite at all times. It is the numbers that end, at 1.8e308, and not the solution.
+    for (text, end) in [
+        ("x' = x; x(0) = 1", 800.0),
+        ("x' = 1000x; x(0) = 1", 1.0),
+        ("x' = x ln x; x(0) = 2", 20.0),
+    ] {
+        let run = done(&ask(text, &[], end));
+        assert_eq!(
+            (run.ended(), run.failed(), run.is_measured()),
+            (Ended::Overflow, Some(0), false),
+            "{text}"
+        );
+    }
+    // A large state that only grows evenly has nothing to do with the end, which is that of x = √(1 - 2t).
+    let run = done(&ask("z' = 10^9; x' = -1/x; z(0) = 0; x(0) = 1", &[], 2.0));
+    assert_eq!((run.ended(), run.failed()), (Ended::StepTooSmall, None));
+    near(run.counts().time, 0.5, 1e-5);
+    // x = (1 - t/10)^(-10) and x = 1/(1 - t) do end.
+    for (text, end) in [
+        ("x' = x^1.1; x(0) = 1", 10.0),
+        ("x' = 1/(t - 1)^2; x(0) = 0", 1.0),
+    ] {
+        let run = done(&ask(text, &[], 20.0));
+        assert_eq!(run.ended(), Ended::BlowUp, "{text}");
+        near(run.counts().time, end, 1e-6);
+    }
     // x = √(1 - 2t), whose slope is infinite at 1/2.
     let run = done(&ask("x' = -1/x; x(0) = 1", &[], 2.0));
     assert_eq!(
@@ -438,6 +466,85 @@ fn a_condition_is_checked_at_the_start() {
     near(last(&done(&request))[0], -1.0, 1e-9);
 }
 
+/// The engine takes neither a pole nor the border of the domain for a crossing. The run does not go on behind
+/// them: it ends at the last row in which the condition holds, and no second run confirms that place.
+#[test]
+fn a_condition_that_loses_its_value_ends_the_run() {
+    for (condition, end) in [
+        ("sqrt(1 - x) >= 0", 1.0),
+        ("sqrt(1 - x^2) > 0", 1.0),
+        ("1/(1.2345 - x) > 0", 1.2345),
+        ("ln(1.5 - x) > -50", 1.5),
+        ("x <= 2.5; 1/(1.2345 - x) > 0", 1.2345),
+    ] {
+        let run = done(&ask(&format!("x' = 1; x(0) = 0; {condition}"), &[], 3.0));
+        let time = last(&run)[0];
+        assert!(
+            time < end && time > end - 0.002 && rows(&run).count() > 1900,
+            "{condition}: {time}"
+        );
+        assert_eq!(
+            (run.ended(), run.is_measured(), run.counts().time),
+            (Ended::Event, false, time)
+        );
+    }
+    // Where the values do cross 0 the end is exact and confirmed, as before.
+    let run = done(&ask("x' = 1; x(0) = 0; 1/(1.2345 - x) < 2", &[], 3.0));
+    near(last(&run)[0], 0.7345, 1e-12);
+    assert!(run.is_measured());
+}
+
+/// The end of a run that a condition ends lies between two rows of the finer one. It is compared as well: it is
+/// what is asked for, such as the place where a body lands.
+#[test]
+fn the_ends_of_both_runs_are_compared() {
+    let text = "x' = x^2; x(0) = 1; x < 1000";
+    let run = done(&ask(text, &[], 3.0));
+    let (end, other) = (last(&run)[0], run.finer_counts().time);
+    near(end, 0.999, 1e-9);
+    assert!(end != other && run.is_measured());
+    assert_eq!(run.agrees_until(), end);
+}
+
+/// Near t = 1 numbers have a distance of 2.2e-16. 2,000 rows do not fit before this end, and some had the same time.
+#[test]
+fn rows_have_different_times_however_early_a_run_ends() {
+    for limit in ["1e-15", "1e-12", "1e-9", "1e-6"] {
+        let run = done(&ask(&format!("x' = 1; x(1) = 0; x <= {limit}"), &[], 5.0));
+        let times: Vec<f64> = rows(&run).map(|r| r[0]).collect();
+        assert!(times.windows(2).all(|w| w[0] < w[1]), "{limit}: {times:?}");
+        assert!(times.len() >= 2 && run.ended() == Ended::Event && run.is_measured());
+        near(
+            times[times.len() - 1],
+            1.0 + limit.parse::<f64>().unwrap(),
+            1e-15,
+        );
+    }
+}
+
+/// A rocket on the ground has height 0 and speed 0, and rises. It ended where it started.
+#[test]
+fn a_condition_at_rest_is_decided_by_the_acceleration() {
+    let end = |text: &str| {
+        let run = done(&ask(text, &[], 3.0));
+        (run.ended(), last(&run)[0], run.is_measured())
+    };
+    let finished = (Ended::Finished, 3.0, true);
+    assert_eq!(end("y'' = 2; y(0) = 0; y'(0) = 0; y >= 0"), finished);
+    assert_eq!(
+        end("y''' = 2; y(0) = 0; y'(0) = 0; y''(0) = 0; y >= 0"),
+        finished
+    );
+    for at_once in ["y'' = -2", "y'' = 0", "y'' = 6t - 2"] {
+        let text = format!("{at_once}; y(0) = 0; y'(0) = 0; y >= 0");
+        assert_eq!(end(&text), (Ended::Event, 0.0, false), "{at_once}");
+    }
+    // It rises and comes back: y = t^2 - t^3/2.
+    let (how, time, measured) = end("y'' = 2 - 3t; y(0) = 0; y'(0) = 0; y >= 0");
+    assert!(how == Ended::Event && measured);
+    near(time, 2.0, 1e-9);
+}
+
 #[test]
 fn the_first_of_several_conditions_ends_the_run() {
     let run = done(&ask("x' = 1; x(0) = 0; x <= 3; t < 2; x^2 < 20", &[], 10.0));
@@ -518,6 +625,7 @@ fn the_division_of_the_work_changes_nothing() {
             ..ask(PENDULUM, &[("g", 9.81), ("l", 1.0)], 5.0)
         },
         ask("y' = y^2; y(0) = 1", &[], 2.0),
+        ask(DOMAIN, &[], 3.0),
     ] {
         let by = |evaluations: u64| {
             let mut run = Run::open(&request, &[]).unwrap();
@@ -597,6 +705,8 @@ fn a_saved_run_goes_on_with_the_same_bits() {
         },
         ask("y' = y^2; y(0) = 1", &[], 2.0),
         ask("y'' = -10; y >= 0; y(0) = 0; y'(0) = -1", &[], 2.0),
+        ask(DOMAIN, &[], 3.0),
+        ask("x' = x; x(0) = 1", &[], 800.0),
     ] {
         let bytes = packed(&request);
         let whole = everything(&done(&request));
@@ -694,6 +804,76 @@ fn damaged_and_foreign_runs_are_refused() {
             let _ = run.work(50_000);
         }
     }
+}
+
+/// A file can be edited. Rows of one system must not be shown beside the formulas of another one.
+#[test]
+fn a_saved_run_belongs_to_its_request() {
+    let letters = [("k", 4.0), ("x'(0)", 0.0)];
+    let text = "x'' = -k x\nx(0) = 1\nE = x'^2/2 + k x^2/2";
+    let request = ask(text, &letters, 20.0);
+    let mut run = Run::open(&request, &packed(&request)).unwrap();
+    while !run.work(100_000).unwrap() {}
+    let saved = run.save().unwrap();
+    let restore = |wanted: &RunRequest| Run::restore_for(&saved, Some(&packed(wanted)));
+    // Spaces, empty lines, the order of the letters and superfluous ones change no row.
+    let same = RunRequest {
+        names: vec!["x'(0)", "old", "k"],
+        values: vec![0.0, 7.0, 4.0],
+        ..ask("x''  = -k x\n\n x(0)=1\nE = x'^2/2 + k x^2/2\n", &[], 20.0)
+    };
+    let mut again = restore(&same).unwrap();
+    while !again.work(100_000).unwrap() {}
+    assert!(everything(&again) == everything(&run) && again.is_measured());
+    // What is compared is said by the request.
+    let mut alone = restore(&RunRequest {
+        compare: false,
+        ..request.clone()
+    })
+    .unwrap();
+    assert!(alone.work(1).unwrap() && !alone.is_measured());
+    for other in [
+        ask(&text.replace("-k", "-2k"), &letters, 20.0),
+        ask(&text.replace("= 1", "= 2"), &letters, 20.0),
+        ask(&text.replace("E =", "F ="), &letters, 20.0),
+        ask(&format!("{text}\nx < 9"), &letters, 20.0),
+        ask(text, &[("k", 4.5), ("x'(0)", 0.0)], 20.0),
+        ask(text, &letters, 21.0),
+        RunRequest {
+            rows: 1999,
+            ..request.clone()
+        },
+        RunRequest {
+            relative: 1e-7,
+            ..request.clone()
+        },
+        RunRequest {
+            method: Method::Implicit,
+            ..request.clone()
+        },
+        RunRequest {
+            rates: true,
+            ..request.clone()
+        },
+    ] {
+        let e = restore(&other).unwrap_err();
+        assert_eq!(
+            (e.kind, e.message.as_str()),
+            (
+                ErrorKind::Saved,
+                "The saved run belongs to another system or to other values."
+            ),
+            "{other:?}"
+        );
+    }
+    let mut packed_both = [words(&[26, saved.len() as u32]), saved.clone()].concat();
+    packed_both.extend(packed(&request));
+    let _alone = crate::alone();
+    let bytes = answer(&packed_both);
+    assert_eq!((word(&bytes, 1), bytes.len()), (0, 96));
+    answer(&words(&[23, word(&bytes, 2)]));
+    packed_both.truncate(packed_both.len() - 1);
+    assert_eq!(word(&answer(&packed_both), 1), ErrorKind::Saved as u32);
 }
 
 #[test]
@@ -815,6 +995,21 @@ fn every_limit_of_a_request_holds_exactly() {
                 ..base.clone()
             },
             Some(ErrorKind::View),
+        ),
+        // The distance of the rows would be 0, which means no rows.
+        (
+            RunRequest {
+                end: 5e-324,
+                ..base.clone()
+            },
+            Some(ErrorKind::View),
+        ),
+        (
+            RunRequest {
+                end: 1e-300,
+                ..base.clone()
+            },
+            None,
         ),
         (
             RunRequest {

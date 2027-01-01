@@ -139,9 +139,10 @@ The code is `app/bridge/src/system.rs` (text), `run.rs` (runs) and `packed_run.r
 - The independent variable is t. It is x if a derivative says so, `dy/dx`, or if x is no unknown and occurs while t does not, as in `y' = x - y`.
 - `x(t)` is x. `x(t-1)` and `x(0)` on a right side are refused and not read as products.
 - At most 64 lines of 1,000 characters, 64 unknowns of first order, 16 quantities, 4 conditions, 200 parameters.
-- A condition that does not hold at the start is an error. One that is exactly fulfilled there and does not improve, such as `y >= 0` for a ball on the ground that does not rise, ends the run at once.
+- A condition that does not hold at the start is an error. One that is exactly fulfilled there and does not improve, such as `y >= 0` for a ball on the ground that does not rise, ends the run at once. Where its first change is 0 as well, a ten-thousandth of the run is computed to see whether it rises, as a rocket at rest does.
+- A condition that falls through 0 ends the run at this place. The engine takes neither a pole nor the border of the domain for such a crossing, for example `sqrt(x) >= 0` where x becomes negative. The application therefore looks at the conditions in every row as well: the run ends at the last row in which they hold. This place is as rough as the distance of the rows, and the run stays a Preview.
 
-**A run** has 2 to 20,000 rows at equal distances. With a condition the end is looked for first, so that the rows are spread over the part that is run. Then a second run follows with a hundredth of the tolerances and with steps of at most a 5,000th of the length, and both are compared row by row.
+**A run** has 2 to 20,000 rows at equal distances, and fewer if a condition ends it so early that their times would not be different numbers. With a condition the end is looked for first, so that the rows are spread over the part that is run. Then a second run follows with a hundredth of the tolerances and with steps of at most a 5,000th of the length, and both are compared row by row, and at their ends.
 
 | Said about a run | Meaning |
 |---|---|
@@ -153,6 +154,8 @@ The code is `app/bridge/src/system.rs` (text), `run.rs` (runs) and `packed_run.r
 
 A comparison that would take more than 2 × 10⁹ evaluations of a formula is left out, and the run stays a Preview, unless it is asked for. The estimate assumes that steps shrink by 100^(1/5), or 100^(1/4) for the implicit method.
 
+**Ends.** "Grows without bound" is said only if the largest state grows by its own size in less than a millionth of the time so far, as y' = y² does before t = 1. For x' = x at t = 707 the solution is finite and only the numbers of the computer end, which is said. Everywhere else the application only says that it found no solution beyond a time.
+
 **Pieces.** The page asks for a piece of about 40 ms and gets the rows that are new. Pausing means not asking. Size and number of the pieces change no bit (tested). At most four runs are open. A change of a value starts a new run from the beginning.
 
-**Saving.** A saved run holds the request, the rows and the state of the engine, up to 3,000,000 bytes, and continues with the same bits on the same version and system; others refuse it. The comparison is not saved but done anew, so that the word "Measured" never comes from a file.
+**Saving.** A saved run holds the request, the rows and the state of the engine, up to 3,000,000 bytes, and continues with the same bits on the same version and system; others refuse it. The comparison is not saved but done anew, so that the word "Measured" never comes from a file. A saved run is accepted only together with the system, the values and the settings to which it belongs.

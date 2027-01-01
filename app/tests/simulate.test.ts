@@ -132,12 +132,16 @@ for (const [name, create] of engines) {
       const { engineMilliseconds: _, ...part } = await engine.continueRun(run, 0, 1_000_000);
       return part;
     };
-    const again = await engine.restoreRun(bytes);
+    const again = await engine.restoreRun(bytes, lorenz);
     assert.notEqual(again.run, run);
     assert.deepEqual(await end(again.run), await end(run));
+    // It belongs to this system with these values, and to no other.
+    for (const other of [oscillator, { ...lorenz, end: 41 }, { ...lorenz, parameters: { ...lorenz.parameters, rho: 27 } }]) {
+      await assert.rejects(engine.restoreRun(bytes, other), (e: PlotError) => kind("saved")(e) && /belongs to another system/.test(e.message));
+    }
     bytes[500] ^= 1;
-    await assert.rejects(engine.restoreRun(bytes), kind("saved"));
-    await assert.rejects(engine.restoreRun(new Uint8Array(3_000_001)), kind("saved"));
+    await assert.rejects(engine.restoreRun(bytes, lorenz), kind("saved"));
+    await assert.rejects(engine.restoreRun(new Uint8Array(3_000_001), lorenz), kind("saved"));
     engine.dispose();
   });
 
@@ -214,6 +218,15 @@ test("WebAssembly: a withdrawn piece leaves the run open with all its rows", asy
   engine.dispose();
 });
 
+test("e^t does not end, but the numbers do", async () => {
+  const engine = wasmEngine();
+  const part = await runToEnd(engine, { system: "x' = x; x(0) = 1", end: 800, rows: 100 });
+  assert.deepEqual([part.ended, part.failed, part.evidence], ["overflow", 0, "Preview"]);
+  const sudden = await runToEnd(engine, { system: "x' = x^2; x(0) = 1", end: 2, rows: 100 });
+  assert.deepEqual([sudden.ended, sudden.failed], ["blow-up", 0]);
+  engine.dispose();
+});
+
 test("every example runs to its end", async () => {
   const engine = wasmEngine();
   for (const example of systemExamples) {
@@ -237,6 +250,8 @@ test("every warning and every end has its words", () => {
   assert.equal(Object.values(warningWords).filter(({ word, more }) => word.length < 25 && more.endsWith(".")).length, 6);
   const words = (ended: RunPart["ended"], failed: number | null = null) => endWords({ ended, failed }, "t = 3.2", (i) => ["x", "x′"][i]);
   assert.deepEqual([words(null), words("finished"), words("condition"), words("blow-up", 0)], [null, null, "Stops at t = 3.2", "x grows without bound near t = 3.2"]);
+  // The solution itself may be finite there.
+  assert.equal(words("overflow", 0), "x is too large for the numbers of a computer from t = 3.2");
   assert.deepEqual([words("undefined", 1), words("undefined"), words("step-too-small")], ["x′ has no value at t = 3.2", "The solution has no value at t = 3.2", "No solution found beyond t = 3.2"]);
 });
 
@@ -258,7 +273,7 @@ function watched(engine: Engine, more: (part: RunPart, n: number) => RunPart = (
     },
     closeRun: async (run: number) => (calls.push("close"), engine.closeRun(run)),
     saveRun: (run: number) => engine.saveRun(run),
-    restoreRun: async (bytes: Uint8Array<ArrayBuffer>) => (calls.push("restore"), engine.restoreRun(bytes)),
+    restoreRun: async (bytes: Uint8Array<ArrayBuffer>, request: RunRequest) => (calls.push("restore"), engine.restoreRun(bytes, request)),
   };
   return { engine: spy as unknown as Engine, calls, budgets, opened };
 }
@@ -364,6 +379,56 @@ test("faults are handed over, and a run that was lost starts again once", async 
   assert.ok(kind("run")(errors[1]));
 });
 
+test("a run that is stopped while it is opened is closed and not shown", async () => {
+  const spy = watched(wasmEngine());
+  const shown: FollowedRun[] = [];
+  const follower = new RunFollower(spy.engine, (run) => shown.push(run), unwanted);
+  follower.start(oscillator);
+  follower.stop();
+  await until(() => spy.calls.includes("close"));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual([spy.calls, shown.length], [["open", "close"], 0]);
+  // The same for a saved run, whose promise must not stay open.
+  follower.start(oscillator);
+  await until(() => shown.at(-1)?.part.done === true);
+  const bytes = await follower.save();
+  const restored = follower.restore(oscillator, bytes);
+  follower.stop();
+  await assert.rejects(restored, { name: "AbortError" });
+  await until(() => spy.calls.filter((c) => c === "close").length === 3);
+  // And it can be started again at once.
+  follower.start(lorenz);
+  follower.stop();
+  follower.start(oscillator);
+  await until(() => shown.at(-1)?.part.evidence === "Measured");
+  assert.ok(shown.every((s) => s.request === oscillator));
+  follower.stop();
+});
+
+test("a saved run of another system is not shown, and the wanted one is computed", async () => {
+  const shown: FollowedRun[] = [];
+  const follower = new RunFollower(wasmEngine(), (run) => shown.push(run), unwanted);
+  follower.start({ ...oscillator, system: "x'' = -4x\nx(0) = 7\nE = x" });
+  await until(() => shown.at(-1)?.part.done === true);
+  const bytes = await follower.save();
+  const before = shown.length;
+  await assert.rejects(follower.restore(oscillator, bytes), kind("saved"));
+  await until(() => shown.length > before && shown.at(-1)!.part.done);
+  assert.ok(shown.slice(before).every((s) => s.request === oscillator && s.rows[1] === 1));
+  follower.stop();
+});
+
+test("a run whose answer fails is closed", async () => {
+  const errors: unknown[] = [];
+  const spy = watched(wasmEngine(), () => {
+    throw new Error("incomplete");
+  });
+  const follower = new RunFollower(spy.engine, unwanted, (e) => errors.push(e));
+  follower.start(oscillator);
+  await until(() => errors.length === 1);
+  assert.deepEqual(spy.calls, ["open", "more", "close"]);
+});
+
 // Saved runs in project files ---------------------------------------------------------------------------------
 
 test("a run in a project file survives, and a damaged one is named and left out", () => {
@@ -398,4 +463,40 @@ test("a run that would make the file too large to be opened is left out", () => 
   const text = writeProject(project, null, versions, new Uint8Array(3_000_000));
   assert.ok(!text.includes("[run]") && text.length < LONGEST);
   assert.ok(readProject(text).project.data);
+});
+
+test("the size of a file is counted in bytes, as the application does when it opens one", () => {
+  // 15,000 characters with 45,000 bytes, and data beside them.
+  const column = Array.from({ length: 5200 }, (_, i) => -Math.PI * (i + 1));
+  const data = { name: "a", labels: ["", ""], shown: true, columns: [column, column] };
+  const system = newSystem([`# ${"漢".repeat(15_000)}`, "x'' = -x"]);
+  const project = (rows: number) =>
+    ({ ...newProject(), system, data: { ...data, columns: data.columns.map((c) => c.slice(0, rows)) } }) as unknown as Project;
+  const run = new Uint8Array(3_000_000);
+  let [kept, left] = [0, 0];
+  for (let rows = 100; rows <= 5200; rows += 100) {
+    const text = writeProject(project(rows), null, versions, run);
+    assert.ok(Buffer.byteLength(text) <= LONGEST, `${rows} rows: ${Buffer.byteLength(text)} bytes`);
+    if (text.includes("[run]")) kept++;
+    else left++;
+  }
+  assert.ok(kept > 0 && left > 0, `${kept} and ${left}`);
+});
+
+test("a file keeps every system that the engine reads", async () => {
+  const engine = wasmEngine();
+  const terms = Array.from({ length: 30 }, (_, i) => `q_${i} = ${"1 + ".repeat(10)}${i}`);
+  const inOneLine = ["x' = -x", ...terms].join("; ");
+  const commented = ["x' = -x", ...Array.from({ length: 100 }, (_, i) => `# Note ${i}`), ...terms, "x(0) = 2"];
+  assert.ok(inOneLine.length > 1000);
+  for (const lines of [[inOneLine], commented]) {
+    const project: Project = { ...newProject(), system: newSystem(lines), picture: "simulate" };
+    assert.ok((await engine.readSystem(lines.join("\n"))).ok);
+    const { project: read, notes } = readProject(writeProject(project, null, versions));
+    assert.deepEqual([read.system!.lines, notes], [lines, []]);
+  }
+  // Beyond what the engine reads, lines are left out and named.
+  const { project, notes } = readProject(`cartesian-project 3\n[system]\nformula = x' = -x\nformula = # ${"y".repeat(15_999)}\n`);
+  assert.deepEqual([project.system!.lines, notes.length], [["x' = -x"], 1]);
+  engine.dispose();
 });

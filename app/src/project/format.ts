@@ -101,7 +101,8 @@ export function writeProject(project: Project, view: View | null, versions: Vers
   const text = `${lines.join("\n")}\n`;
   if (!project.system || !run) return text;
   const whole = `${text}\n${writeRun(run).join("\n")}\n`;
-  return whole.length <= LONGEST ? whole : text;
+  // The application counts bytes when it opens a file, not characters.
+  return new TextEncoder().encode(whole).length <= LONGEST ? whole : text;
 }
 
 function writeSpace({ box, autoZ, camera, axes, scale, section }: Space): string[] {

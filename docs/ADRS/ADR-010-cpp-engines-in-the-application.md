@@ -47,7 +47,7 @@ The same C++ program was compiled in every way: a mesh of 72³ cells, the same w
 
 The module of the application grew from 450 to 628 kB (compressed from 167 to about 240 kB). With the simulation engine it had 753 kB in a trial, and that engine reproduces an oscillation with an error of 2.4e-10.
 
-Since 1 January 2027 the engine for simulations (`simulation_capi.cpp`) and the one for laws (`implicate-laws`, with its statistics for measured pairs) are compiled in every build. The linker leaves out what nothing calls, so the module has 651 kB until the bridge uses them. A trial on Windows with one call of each has 1,091 kB, compressed 391 kB, and no imports; it gives the same 2.4e-10 and the law of Boyle from his 25 pairs, and a refusal from an exception inside the engine for laws arrives as text. With the bridge for simulations, and without that for laws, the module has 970 kB, compressed 364 kB.
+Since 1 January 2027 the engine for simulations (`simulation_capi.cpp`) and the one for laws (`implicate-laws`, with its statistics for measured pairs) are compiled in every build. The linker leaves out what nothing calls, so the module has 651 kB until the bridge uses them. A trial on Windows with one call of each has 1,091 kB, compressed 391 kB, and no imports; it gives the same 2.4e-10 and the law of Boyle from his 25 pairs, and a refusal from an exception inside the engine for laws arrives as text. With the bridge for simulations, and without that for laws, the module has 978 kB, compressed 367 kB.
 
 ## 4. Alternatives considered
 

@@ -28,6 +28,11 @@ pub const DEFAULT_MEMORY: u64 = 256 << 20;
 pub const AGREEMENT: f64 = 0.01;
 /// Evaluations of a formula beyond which the finer run is not started unless it is asked for.
 pub const MOST_COMPARISON: f64 = 2e9;
+/// A solution that grows without bound near a time doubles again and again in ever shorter times. If the time in
+/// which it grows by its own size is longer than this share of the run so far, it does not do that.
+const SUDDEN: f64 = 1e-6;
+/// A run whose largest state is beyond this ended because the numbers do, at 1.8e308: its rates are larger still.
+const LAST_NUMBERS: f64 = 1e290;
 /// Two times closer than this share of the distance of the rows are the same row. Far from 0 the times of
 /// rows are rounded by up to 1e-7 of it.
 const SAME_TIME: f64 = 1e-6;
@@ -91,7 +96,7 @@ const NOTHING: Facts = Facts {
 };
 
 /// A function of the time and the states.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct Function {
     tape: Tape,
     /// Which of them it reads.
@@ -139,7 +144,7 @@ fn compile(expr: &Expr, system: &System) -> Result<Tape, Error> {
 }
 
 /// Everything that defines a run.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct Plan {
     rates: Vec<Tape>,
     conditions: Vec<Tape>,
@@ -166,29 +171,28 @@ impl Plan {
         self.rates.iter().map(|t| t.eval_scalar(inputs)).collect()
     }
 
-    fn simulation(&self, control: Control) -> Result<Simulation, Error> {
+    fn simulation(&self, control: Control, to: f64) -> Result<Simulation, Error> {
         let system = Ode {
             rates: &self.rates,
             start: &self.start,
             parameters: &self.parameters,
             conditions: &self.conditions,
             from: self.from,
-            to: self.end,
+            to,
         };
         Simulation::ode(&system, &control).map_err(refusal)
     }
 
-    /// Distance of the rows over this length.
-    fn interval(&self, length: f64) -> f64 {
-        length.abs() / f64::from(self.rows)
+    /// Distance of the rows of a run that ends here. A run that a condition ends at once has fewer rows than
+    /// were asked for, because their times must be different numbers.
+    fn interval(&self, to: f64) -> f64 {
+        let least = f64::EPSILON / SAME_TIME * self.from.abs().max(to.abs());
+        ((to - self.from).abs() / f64::from(self.rows)).max(least)
     }
 
-    fn length(&self) -> f64 {
-        (self.end - self.from).abs()
-    }
-
-    fn finer(&self) -> Control {
-        let most = self.length() / 5000.0;
+    /// The control of the run for the comparison, which stops here at the latest.
+    fn finer(&self, to: f64) -> Control {
+        let most = (to - self.from).abs() / 5000.0;
         Control {
             relative: (self.control.relative / 100.0).max(1e-13),
             absolute: (self.control.absolute / 100.0).max(f64::MIN_POSITIVE),
@@ -267,6 +271,12 @@ pub struct Run {
     finite: bool,
     /// The last row is not at from + k intervals.
     pub(crate) off_raster: bool,
+    /// Where the engine stops at the latest: the end, or the row at which a condition no longer held.
+    to: f64,
+    /// A condition does not hold in some row although the engine saw no crossing. The run ends at the row before.
+    lost: bool,
+    /// The first row in which a condition does not hold, until it is known whether the engine ends the run there.
+    failing: f64,
 
     pub(crate) finer_ended: Ended,
     /// The finer run was not started because it would take too long.
@@ -298,6 +308,9 @@ fn check_times(from: f64, end: f64) -> Result<(), Error> {
     }
     if length == 0.0 {
         return refuse("The run ends where it starts.");
+    }
+    if length / f64::from(MOST_ROWS) < f64::MIN_POSITIVE {
+        return refuse("The run is too short for the numbers of a computer.");
     }
     if 16.0 * f64::EPSILON * from.abs().max(end.abs()) > 1e-10 * length {
         return refuse("The run is too short for a time so far from 0.");
@@ -361,15 +374,16 @@ impl Run {
             with_rates: request.rates,
         };
 
-        let interval = plan.interval(plan.length());
+        let interval = plan.interval(plan.end);
         let estimate = |control: Control| {
-            let simulation = plan.simulation(Control {
+            let control = Control {
                 interval,
                 ..control
-            })?;
+            };
+            let simulation = plan.simulation(control, plan.end)?;
             simulation.estimate().map_err(refusal)
         };
-        let (main, finer) = (estimate(plan.control)?, estimate(plan.finer())?);
+        let (main, finer) = (estimate(plan.control)?, estimate(plan.finer(plan.end))?);
         let table = 8.0 * (f64::from(plan.rows) + 2.0) * plan.width() as f64;
         let bytes = main.memory_bytes + main.output_bytes + table;
         let finer_bytes = match plan.compare {
@@ -413,6 +427,9 @@ impl Run {
             facts: vec![NOTHING; plan.columns()],
             finite: true,
             off_raster: false,
+            to: plan.end,
+            lost: false,
+            failing: f64::NAN,
             finer_ended: Ended::Not,
             left_out: false,
             most_comparison: MOST_COMPARISON,
@@ -430,7 +447,12 @@ impl Run {
         } else if run.plan.conditions.is_empty() {
             run.begin(interval)?;
         } else {
-            run.main = Some(run.plan.simulation(run.plan.control)?);
+            // The rows are not kept; the conditions are looked at in them. They do not change the steps.
+            let control = Control {
+                interval,
+                ..run.plan.control
+            };
+            run.main = Some(run.plan.simulation(control, run.to)?);
         }
         Ok(run)
     }
@@ -441,8 +463,10 @@ impl Run {
             interval,
             ..self.plan.control
         };
-        self.main = Some(self.plan.simulation(control)?);
+        self.main = Some(self.plan.simulation(control, self.to)?);
         (self.interval, self.phase, self.stopped) = (interval, Phase::Running, Ended::Not);
+        (self.failing, self.taken) = (f64::NAN, 0);
+        self.waiting.clear();
         Ok(())
     }
 
@@ -488,10 +512,37 @@ impl Run {
         let row = self.waiting[start..start + width].to_vec();
         self.taken += 1;
         match self.phase {
-            Phase::Comparing => self.compare(&row),
+            Phase::Comparing => self.compare(&row, false),
+            _ if self.lost => {}
+            // The run has gone on behind it.
+            _ if !self.failing.is_nan() => self.lose()?,
+            _ if !self.holds(&row) => self.failing = row[0],
+            Phase::Locating => {}
             _ => self.store(&row)?,
         }
         Ok(true)
+    }
+
+    /// Whether all conditions hold in this row. The engine ends a run where a condition falls through 0, but it
+    /// goes on over a pole, over the border of the domain, and over a gap between two of its samples.
+    fn holds(&self, row: &[f64]) -> bool {
+        // At the start they were looked at before.
+        if self.plan.conditions.is_empty() || row[0] == self.plan.from {
+            return true;
+        }
+        let inputs = self.plan.inputs(row);
+        (self.plan.conditions.iter()).all(|c| c.eval_scalar(&inputs) >= 0.0)
+    }
+
+    /// Called when a condition does not hold in the row at `failing` and the engine did not end the run there.
+    fn lose(&mut self) -> Result<(), Error> {
+        if self.phase != Phase::Locating {
+            self.lost = true;
+            return Ok(());
+        }
+        // The rows are spread over the part up to there.
+        (self.to, self.target) = (self.failing, self.failing);
+        self.begin(self.plan.interval(self.to))
     }
 
     fn store_start(&mut self) -> Result<(), Error> {
@@ -534,8 +585,8 @@ impl Run {
         Ok(())
     }
 
-    /// Compares a row of the finer run with the one of the same time.
-    fn compare(&mut self, row: &[f64]) {
+    /// Compares a row of the finer run with the one of the same time, or both ends, whose times can differ.
+    fn compare(&mut self, row: &[f64], are_ends: bool) {
         let Some(own) = self
             .table
             .chunks_exact(self.plan.width())
@@ -543,7 +594,8 @@ impl Run {
         else {
             return;
         };
-        if !self.comparable || (own[0] - row[0]).abs() > SAME_TIME * self.interval {
+        let same_time = are_ends || (own[0] - row[0]).abs() <= SAME_TIME * self.interval;
+        if !self.comparable || !same_time {
             self.comparable = false;
             return;
         }
@@ -573,7 +625,7 @@ impl Run {
         self.largest_share = self.largest_share.max(largest);
         self.disagreed |= largest > AGREEMENT;
         if !self.disagreed {
-            self.agrees_until = row[0];
+            self.agrees_until = own[0];
         }
         self.compared += 1;
     }
@@ -585,17 +637,39 @@ impl Run {
             .main
             .as_ref()
             .ok_or_else(|| internal("There is no simulation."))?;
+        if !self.failing.is_nan() && self.phase <= Phase::Running {
+            let interval = match self.phase {
+                Phase::Locating => self.plan.interval(self.plan.end),
+                _ => self.interval,
+            };
+            // Where a condition ends the run its value is 0 up to rounding.
+            let is_end =
+                how == Ended::Event && (main.time() - self.failing).abs() <= SAME_TIME * interval;
+            if !is_end && self.phase == Phase::Locating {
+                return self.lose();
+            }
+            self.lost |= !is_end;
+            self.failing = f64::NAN;
+        }
         match self.phase {
             Phase::Locating => {
                 let end = main.time();
                 if how == Ended::Event && end != self.plan.from {
                     self.target = end;
                 }
-                self.begin(self.plan.interval(self.target - self.plan.from))
+                self.begin(self.plan.interval(self.target))
             }
             Phase::Running => {
                 let (time, state) = (main.time(), main.state().map_err(refusal)?);
-                self.ended = how;
+                self.ended = match how {
+                    Ended::BlowUp => self.growth_of(time, &state),
+                    _ => how,
+                };
+                self.lost |= how == Ended::Finished && self.to != self.plan.end;
+                if self.lost {
+                    (self.ended, self.phase) = (Ended::Event, Phase::Done);
+                    return Ok(());
+                }
                 // The engine writes no row if it fails at the start.
                 if self.table.is_empty() {
                     self.store_start()?;
@@ -608,8 +682,34 @@ impl Run {
             _ => {
                 self.finer_ended = how;
                 self.phase = Phase::Done;
+                // A run that a condition ends mostly ends between two rows of the finer one.
+                let finer =
+                    (self.finer.as_ref()).ok_or_else(|| internal("There is no simulation."))?;
+                if how == self.ended && self.compared + 1 == self.table.len() / self.plan.width() {
+                    let end = [&[finer.time()], &finer.state().map_err(refusal)?[..]].concat();
+                    self.compare(&end, true);
+                }
                 Ok(())
             }
+        }
+    }
+
+    /// What to say where the engine can go no further and some state is large. It says "grows without bound" for
+    /// all of these.
+    fn growth_of(&self, time: f64, state: &[f64]) -> Ended {
+        let rates = self
+            .plan
+            .rates_at(&self.plan.inputs(&[&[time], state].concat()));
+        let Some(i) = largest(state) else {
+            return Ended::StepTooSmall;
+        };
+        let doubling = state[i].abs() / rates[i].abs();
+        if doubling <= SUDDEN * (time - self.plan.from).abs() {
+            Ended::BlowUp
+        } else if state[i].abs() > LAST_NUMBERS {
+            Ended::Overflow
+        } else {
+            Ended::StepTooSmall
         }
     }
 
@@ -631,9 +731,9 @@ impl Run {
         }
         let control = Control {
             interval: self.interval,
-            ..self.plan.finer()
+            ..self.plan.finer(self.to)
         };
-        self.finer = Some(self.plan.simulation(control)?);
+        self.finer = Some(self.plan.simulation(control, self.to)?);
         let states = self.plan.rates.len();
         self.scales = self.facts[..states].iter().map(scale_of).collect();
         for facts in &mut self.facts {
@@ -733,7 +833,11 @@ impl Run {
     }
 
     pub fn counts(&self) -> Counts {
-        self.counts_of(self.main.as_ref(), self.plan.from)
+        let mut counts = self.counts_of(self.main.as_ref(), self.plan.from);
+        if self.lost {
+            counts.time = self.last_time();
+        }
+        counts
     }
 
     /// The same of the finer run; its time is NaN if there is none.
@@ -784,16 +888,7 @@ impl Run {
     pub fn failed(&self) -> Option<usize> {
         let state = self.main.as_ref()?.state().ok()?;
         match self.ended {
-            Ended::BlowUp => {
-                let larger = |a: usize, b: usize| {
-                    if state[b].abs() > state[a].abs() {
-                        b
-                    } else {
-                        a
-                    }
-                };
-                (0..state.len()).reduce(larger)
-            }
+            Ended::BlowUp | Ended::Overflow => largest(&state),
             Ended::Undefined => {
                 let time = self.main.as_ref()?.time();
                 let inputs = self.plan.inputs(&[&[time], &state[..]].concat());
@@ -816,8 +911,9 @@ impl Run {
         };
         put(version().as_bytes());
         put(&self.packed);
-        // A search for the end and a run that ends at its start begin again.
-        let begun = self.phase > Phase::Locating;
+        // A search for the end begins again, and so does a run that ended at its start or at a lost condition.
+        let lost = self.lost || !self.failing.is_nan() || self.to != self.plan.end;
+        let begun = self.phase > Phase::Locating && !lost;
         if let Some(main) = self.main.as_ref().filter(|_| begun) {
             let width = self.plan.rates.len() + 1;
             let rows = self
@@ -846,6 +942,12 @@ impl Run {
 
     /// A run that [`Run::save`] has written, of the same version on the same system.
     pub fn restore(bytes: &[u8]) -> Result<Run, Error> {
+        Run::restore_for(bytes, None)
+    }
+
+    /// The same, but only if it is a run of this request (job 21), which then also says what is compared. A file
+    /// can be edited: the rows of one system must not stand beside the formulas of another one.
+    pub fn restore_for(bytes: &[u8], wanted: Option<&[u8]>) -> Result<Run, Error> {
         let damaged = || Error::new(ErrorKind::Saved, "The saved run is damaged.");
         let body = bytes.len().checked_sub(8).ok_or_else(damaged)?;
         let (body, sum) = bytes.split_at(body);
@@ -872,7 +974,17 @@ impl Run {
             }
             _ => return Err(damaged()),
         };
-        let request = open_request(packed).ok_or_else(damaged)?;
+        let mut request = open_request(packed).ok_or_else(damaged)?;
+        let mut packed = packed;
+        if let Some(wanted) = wanted {
+            let asked =
+                open_request(wanted).ok_or_else(|| internal("The request cannot be read."))?;
+            if !is_same_run(&request, &asked) {
+                let message = "The saved run belongs to another system or to other values.";
+                return Err(Error::new(ErrorKind::Saved, message));
+            }
+            (request, packed) = (asked, wanted);
+        }
         let mut run = Run::open(&request, packed).map_err(|_| damaged())?;
         let Some((rows, state, ended, taken, times)) = begun else {
             return Ok(run);
@@ -889,7 +1001,7 @@ impl Run {
         let [interval, target] = numbers(times)[..] else {
             return Err(damaged());
         };
-        let whole = run.plan.interval(run.plan.length());
+        let whole = run.plan.interval(run.plan.end);
         let good = run.phase != Phase::Done
             && rows.len().is_multiple_of(width)
             && target.is_finite()
@@ -927,8 +1039,24 @@ impl Run {
     }
 }
 
+/// Whether two requests give the same rows, whatever they say about the comparison and about spaces in the text.
+fn is_same_run(a: &RunRequest, b: &RunRequest) -> bool {
+    let (Ok(one), Ok(other)) = (read_system(a.system), read_system(b.system)) else {
+        return false;
+    };
+    let values = |r: &RunRequest, s: &System| s.values(&r.names, &r.values, true).ok();
+    let control = |r: &RunRequest| (r.end, r.rows, r.method, r.relative, r.absolute, r.longest);
+    (one.from, &one.independent, &one.parameters)
+        == (other.from, &other.independent, &other.parameters)
+        && one.states == other.states
+        && one.quantities == other.quantities
+        && one.conditions == other.conditions
+        && values(a, &one) == values(b, &other)
+        && (control(a), a.rates) == (control(b), b.rates)
+}
+
 const MAGIC: &[u8] = b"CRTRUN01";
-const ENDS: [Ended; 7] = [
+const ENDS: [Ended; 8] = [
     Ended::Not,
     Ended::Finished,
     Ended::Event,
@@ -936,6 +1064,7 @@ const ENDS: [Ended; 7] = [
     Ended::BlowUp,
     Ended::Undefined,
     Ended::OutOfMemory,
+    Ended::Overflow,
 ];
 
 /// The state of the engine belongs to one build of it.
@@ -949,6 +1078,18 @@ pub(crate) fn checksum(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xcbf2_9ce4_8422_2325, |sum, byte| {
         (sum ^ u64::from(*byte)).wrapping_mul(0x0000_0100_0000_01b3)
     })
+}
+
+/// Index of the state with the largest absolute value.
+fn largest(state: &[f64]) -> Option<usize> {
+    let larger = |a: usize, b: usize| {
+        if state[b].abs() > state[a].abs() {
+            b
+        } else {
+            a
+        }
+    };
+    (0..state.len()).reduce(larger)
 }
 
 /// What a difference of a state is compared with: its range, or its size if it hardly moves.
@@ -1024,12 +1165,41 @@ fn ends_at_once(system: &System, plan: &Plan) -> Result<bool, Error> {
                 )
             });
         }
-        let forward = (plan.end - plan.from).signum();
-        let rises = function.rate(&inputs, &rates) * forward > 0.0;
-        ends |= value == 0.0 && !rises;
+        if value == 0.0 && rates.iter().all(|r| r.is_finite()) {
+            let forward = (plan.end - plan.from).signum();
+            let rise = function.rate(&inputs, &rates) * forward;
+            ends |=
+                rise < 0.0 || rise.is_nan() || rise == 0.0 && !rises_from_rest(&function, plan)?;
+        }
     }
     // Without a rate the run ends for that reason.
-    Ok(ends && rates.iter().all(|r| r.is_finite()))
+    Ok(ends)
+}
+
+/// Whether a condition that is 0 at the start, with slope 0, is positive soon after: a rocket that leaves the
+/// ground does so, and a ball that lies on it does not.
+fn rises_from_rest(condition: &Function, plan: &Plan) -> Result<bool, Error> {
+    let soon = plan.from + (plan.end - plan.from) * 1e-4;
+    let free = Plan {
+        conditions: Vec::new(),
+        ..plan.clone()
+    };
+    let mut simulation = free.simulation(free.control, soon)?;
+    for _ in 0..100 {
+        match simulation.run(100, &mut Vec::new()).map_err(refusal)? {
+            Ended::Not => {}
+            Ended::Finished => {
+                let row = [
+                    &[simulation.time()],
+                    &simulation.state().map_err(refusal)?[..],
+                ]
+                .concat();
+                return Ok(condition.tape.eval_scalar(&plan.inputs(&row)) > 0.0);
+            }
+            _ => break,
+        }
+    }
+    Ok(false)
 }
 
 fn internal(message: &str) -> Error {

@@ -26,7 +26,7 @@ const NO_STATE = 0xffff_ffff;
 
 /** In the order of the bits. */
 const warnings: readonly RunWarning[] = ["stiff", "ill-posed", "boundary", "degenerate", "fixed-step", "slow"];
-const ends: readonly (RunEnd | null)[] = [null, "finished", "condition", "step-too-small", "blow-up", "undefined", "out-of-memory"];
+const ends: readonly (RunEnd | null)[] = [null, "finished", "condition", "step-too-small", "blow-up", "undefined", "out-of-memory", "overflow"];
 const phases = ["locating", "running", "comparing", "done"] as const;
 const methods = { explicit: "Dormand-Prince 5(4)", implicit: "Radau IIA, order 5" } as const;
 
@@ -120,9 +120,10 @@ export const saveCall = (run: number): Call<Bytes> => ({
   },
 });
 
-export const restoreCall = (bytes: Bytes): Call<RunOpened> => {
+/** Refused if the bytes do not belong to this request, whatever it says about the comparison. */
+export const restoreCall = (bytes: Bytes, request: RunRequest): Call<RunOpened> => {
   if (bytes.length > MOST_SAVED) throw new PlotError("saved", "The saved run is damaged.");
-  return { request: join(packWords(26, bytes.length).subarray(0, 8), bytes), lane: "runs", unpack: unpackOpened };
+  return { request: join(join(packWords(26, bytes.length).subarray(0, 8), bytes), packOpen(request)), lane: "runs", unpack: unpackOpened };
 };
 
 const known = (number: number) => (Number.isNaN(number) ? null : number);

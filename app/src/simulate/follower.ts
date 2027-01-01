@@ -20,6 +20,8 @@ const REST = 180;
 /** In thousands of evaluations. */
 const [FIRST_BUDGET, LEAST_BUDGET, MOST_BUDGET] = [200, 10, 100_000];
 
+const replaced = () => new DOMException("Another run took its place.", "AbortError");
+
 interface Wanted {
   readonly request: RunRequest;
   readonly moving: boolean;
@@ -41,6 +43,8 @@ export class RunFollower {
   #wanted: Wanted | null = null;
   #present: { readonly wanted: Wanted; readonly opened: RunOpened; rows: Float64Array; count: number; part: RunPart | null } | null = null;
   #budget = FIRST_BUDGET;
+  /** Changes when `stop` is called, for a run that is being opened then. */
+  #stops = 0;
   #paused = false;
   #busy = false;
   #timer: ReturnType<typeof setTimeout> | undefined;
@@ -88,6 +92,7 @@ export class RunFollower {
 
   /** Closes the run. What was shown belongs to the page. */
   stop(): void {
+    this.#stops++;
     clearTimeout(this.#timer);
     this.#replace(null);
     this.#close();
@@ -99,7 +104,7 @@ export class RunFollower {
   }
 
   #replace(wanted: Wanted | null): void {
-    this.#wanted?.saved?.refused(new DOMException("Another run took its place.", "AbortError"));
+    this.#wanted?.saved?.refused(replaced());
     this.#wanted = wanted;
   }
 
@@ -134,22 +139,30 @@ export class RunFollower {
   async #open(wanted: Wanted): Promise<void> {
     this.#close();
     const { request, saved } = wanted;
+    const stops = this.#stops;
+    const stopped = () => this.#stops !== stops;
     try {
       let opened: RunOpened | null = null;
       if (saved) {
         try {
-          opened = await this.#engine.restoreRun(saved.bytes);
-          saved.opened();
+          opened = await this.#engine.restoreRun(saved.bytes, request);
+          if (stopped()) saved.refused(replaced());
+          else saved.opened();
         } catch (error) {
           saved.refused(error);
         }
       }
+      if (!opened && stopped()) return;
       opened ??= await this.#engine.openRun(request);
+      if (stopped()) {
+        this.#engine.closeRun(opened.run).catch(() => {});
+        return;
+      }
       // One row for the start, and one for an end between two rows.
       const rows = new Float64Array((request.rows + 2) * (1 + opened.columns + opened.rates));
       this.#present = { wanted, opened, rows, count: 0, part: null };
     } catch (error) {
-      if (!this.#wanted) this.#fail(error, request);
+      if (!this.#wanted && !stopped()) this.#fail(error, request);
     }
   }
 
@@ -180,7 +193,7 @@ export class RunFollower {
       });
     } catch (error) {
       if (this.#present !== present) return;
-      this.#present = null;
+      this.#close();
       // Another page, or a crash of the engine, closed the run. It is repeatable, so it starts again, once.
       const lost = error instanceof PlotError && error.kind === "run" && present.part !== null;
       if (lost && !this.#wanted) this.#wanted = { request: wanted.request, moving: wanted.moving };

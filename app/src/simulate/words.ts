@@ -23,6 +23,7 @@ export function endWords({ ended, failed }: Pick<RunPart, "ended" | "failed">, t
     "blow-up": `${name} grows without bound near ${time}`,
     undefined: `${name} has no value at ${time}`,
     "out-of-memory": "Not enough memory",
+    overflow: `${name} is too large for the numbers of a computer from ${time}`,
   };
   return ended && words[ended];
 }

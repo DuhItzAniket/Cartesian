@@ -3,7 +3,7 @@ import type { Formula, FormulaNode, LibraryFunction, Problem, Provenance, View }
 
 export type RunMethod = "explicit" | "implicit";
 export type RunWarning = "stiff" | "ill-posed" | "boundary" | "degenerate" | "fixed-step" | "slow";
-export type RunEnd = "finished" | "condition" | "step-too-small" | "blow-up" | "undefined" | "out-of-memory";
+export type RunEnd = "finished" | "condition" | "step-too-small" | "blow-up" | "undefined" | "out-of-memory" | "overflow";
 
 export interface SystemStatement {
   readonly role: "derivative" | "start" | "definition" | "condition";
