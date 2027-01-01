@@ -429,7 +429,7 @@
     // Seen from the front, the plane does not move on the screen; then up is towards its normal.
     const by = Math.sqrt(along) * (high - low) > 30 ? (dx * way[0] + dy * way[1]) / along : (-dy / 200) * (high - low);
     const step = stepOf({ name: "", value: 0, min: low, max: high });
-    session.cutAt({ offset: onStep(pressed.offset + by, step) }, "section");
+    session.cutAt({ offset: onStep(pressed.offset + by, step) }, "section", true);
   }
 
   function step(by: number): void {
@@ -660,13 +660,18 @@
   }
   .frame {
     position: absolute;
-    inset: 2px;
+    inset: 0;
     overflow: hidden;
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
     -webkit-touch-callout: none;
     cursor: grab;
+  }
+  /* The frame of the focus lies around the picture, over what stands beside it, so that it covers no marked cell. */
+  .plot:focus-within {
+    z-index: 1;
+    overflow: visible;
   }
   .frame:focus-visible {
     outline: 2px solid var(--ink);

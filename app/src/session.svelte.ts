@@ -174,6 +174,8 @@ export class Session {
   #lastSection: Section | null = null;
   /** The copy of the last project on this device could not be read. It stays as it is until there is another project. */
   #unread = false;
+  /** Something was done here since everything was kept on the device. Another window may have kept newer work meanwhile. */
+  #touched = false;
   /** Text of every equation when it could be read last. */
   readonly #readable = new Map<number, string>();
   readonly #plots = new Map<number, LatestPlot>();
@@ -205,12 +207,14 @@ export class Session {
     this.selected = this.entries[0]?.id ?? null;
     files.forget();
     if (kept?.saved) this.#file(null);
+    this.#touched = false;
   }
 
   // Changes ------------------------------------------------------------------------------------------
 
-  change(next: Project, group: string | null = null): void {
-    this.#history.change(next, group);
+  change(next: Project, group: string | null = null, patient = false): void {
+    this.#history.change(next, group, patient);
+    this.#touched = true;
     this.#take();
   }
 
@@ -233,6 +237,7 @@ export class Session {
   }
 
   #afterJump(): void {
+    this.#touched = true;
     const { document } = this.project;
     this.#take();
     if (this.project.document !== document) {
@@ -950,14 +955,15 @@ export class Session {
     this.fieldOpen = false;
   }
 
-  changeSpace(change: Partial<Space>, group: string | null = null): void {
-    this.change(changeSpace(this.project, change), group);
+  changeSpace(change: Partial<Space>, group: string | null = null, patient = false): void {
+    this.change(changeSpace(this.project, change), group, patient);
   }
 
   /** Views that follow each other are one step of undo, so that looking around does not bury the last change. */
   gaze(camera: SpaceCamera): void {
     if (sameCamera(this.project.space.camera, camera)) return;
     this.#history.change(changeSpace(this.project, { camera }), "gaze", true);
+    this.#touched = true;
     this.#take();
   }
 
@@ -1039,13 +1045,13 @@ export class Session {
     this.atSection = true;
   }
 
-  /** Changes the section. Its plane stays in the box. */
-  cutAt(change: Partial<Section>, group: string | null = null): void {
+  /** Changes the section. Its plane stays in the box. `patient`: one drag of the hand is one step of undo, however slow it is. */
+  cutAt(change: Partial<Section>, group: string | null = null, patient = false): void {
     const { box, section } = this.project.space;
     if (!section) return;
     const next = { ...section, ...change };
     const [low, high] = offsets(next.normal, box);
-    this.changeSpace({ section: { ...next, offset: Math.min(high, Math.max(low, next.offset)) } }, group);
+    this.changeSpace({ section: { ...next, offset: Math.min(high, Math.max(low, next.offset)) } }, group, patient);
   }
 
   /** The curve of a section z = offset as an equation of the plane, where z is a letter with this value. */
@@ -1109,7 +1115,8 @@ export class Session {
 
   /** The application goes into the background, where the system may end it. Keeps the steps for Undo as well. */
   rest(): void {
-    if (this.blank && this.#unread) return;
+    if ((this.blank && this.#unread) || !this.#touched) return;
+    this.#touched = false;
     this.autosave();
     const text = load("project");
     // Steps that no longer fit make room for the project.
@@ -1149,6 +1156,7 @@ export class Session {
   }
 
   #file(name: string | null, project = this.project): void {
+    this.#touched = true;
     this.#files = new Map([...this.#files, [project.document, { name, saved: project }]]);
   }
 
