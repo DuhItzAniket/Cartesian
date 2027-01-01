@@ -77,7 +77,7 @@ fn compile(expr: &Expr, names: &[&str]) -> Result<Tape, Error> {
 /// The same expression with integer powers written as products and squares: x^4 as (x²)², x^3 as x² x, x^-2
 /// as 1/x². The function `pow` of the systems differs in the last digit even for squares; products do not,
 /// and are faster.
-fn with_products(expr: &Expr) -> Expr {
+pub(crate) fn with_products(expr: &Expr) -> Expr {
     match expr {
         Expr::Num(_) | Expr::Var(_) => expr.clone(),
         Expr::Unary(op, a) => Expr::Unary(*op, with_products(a).into()),

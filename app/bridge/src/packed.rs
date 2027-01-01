@@ -102,7 +102,7 @@ pub const fn longest(job: u32) -> usize {
         9 => laws::HEAD + 24 * laws::MOST_PAIRS,
         20 | 21 | 24 => SYSTEM_HEAD + PARAMETERS + 4 * MOST_TEXT,
         22 | 23 | 25 => 32,
-        26 => 8 + MOST_SAVED,
+        26 => 8 + MOST_SAVED + longest(21),
         _ => SECTION_HEAD + PARAMETERS + 4 * limits::MAX_EQUATION_LENGTH,
     }
 }

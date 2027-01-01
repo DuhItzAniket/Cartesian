@@ -176,7 +176,7 @@ function packPolytope(request: PolytopeRequest): Bytes {
 }
 
 /** Reads an answer from its start to its end. The constructor throws the error that it may contain. */
-class Reader {
+export class Reader {
   readonly #bytes: Bytes;
   readonly #data: DataView;
   #at = 0;
@@ -191,8 +191,9 @@ class Reader {
   /** Whole numbers of 64 bits. All of them are far below 2^53. */
   integers = (count: number) => this.#each(count, 8, (at) => Number(this.#data.getBigInt64(at, true)));
   fingerprint = () => this.#each(1, 8, (at) => this.#data.getBigUint64(at, true))[0].toString(16).padStart(16, "0");
-  // Copies, because a view must start at a multiple of 4. Every platform is little-endian, like the answer.
+  // Copies, because a view must start at a multiple of 4 or 8. Every platform is little-endian, like the answer.
   singles = (count: number) => new Float32Array(this.#copy(4 * count).buffer);
+  doubles = (count: number) => new Float64Array(this.#copy(8 * count).buffer);
   indices = (count: number) => new Uint32Array(this.#copy(4 * count).buffer);
   text = (length: number) => new TextDecoder().decode(this.#copy(length));
 

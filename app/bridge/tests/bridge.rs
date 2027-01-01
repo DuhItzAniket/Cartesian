@@ -737,7 +737,10 @@ fn every_job_has_a_limit_of_its_own() {
         [9, 20, 21, 24].map(longest),
         [240_032, 72_584, 72_584, 72_584]
     );
-    assert_eq!([22, 23, 25, 26].map(longest), [32, 32, 32, 3_000_008]);
+    assert_eq!(
+        [22, 23, 25, 26].map(longest),
+        [32, 32, 32, 3_000_008 + longest(21)]
+    );
     assert!((0..100).all(|job| longest(job) <= MAX_REQUEST_LENGTH));
     for job in (1..=11).chain(20..=26) {
         let mut bytes = vec![0; longest(job)];

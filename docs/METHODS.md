@@ -80,7 +80,7 @@ An expression is a tree of finite doubles, variables, the unary operations `neg,
 | LaTeX | An exponent, index or argument without braces is one character, and Greek letters need the backslash | `\frac12x`, `x^10`, `x_10` | `(1/2)*x`, refused, refused |
 | Copied text | Italic letters of formula fonts, `½`, `ⁿ`, `ℏ` and long dashes are read, characters without width are skipped. Bold and other styles are refused | `𝑦=𝑥²` | `y = x^2` |
 
-A longer name such as `dq` must be declared (`read_with_names`) or written `\mathrm{dq}` in LaTeX. The complete rules are in the documentation of the module.
+A longer name such as `dq` must be declared (`read_with_names`) or written `\mathrm{dq}` in LaTeX. A declared name can end in primes, which the unknowns of differential equations need: with `x'` declared, `x'`, `x′` and `\dot{x}` are this name. Without such a declaration primes stay an error. The complete rules are in the documentation of the module.
 
 **Result.** Besides the tree, the reader returns the kind of statement (expression, function `y = f(x)`, equation, or inequality), the coordinates among x, y, z, t, all other names as parameters, warnings with their position, and the formula as text and LaTeX. An equation F = G and an inequality F < G give the tree of F - G, a function gives f. The argument of a function counts as a variable, also if it is not a coordinate, as in `V(r) = k/r`. The curve to plot (`Reading::implicit`) is x = f(y) for the argument y and y = f(x) for every other argument, which is replaced by x. The renderings are made from the tree, so they show what was understood and not what was typed. `notation::typeset` gives the same as a tree of printed parts for the application. Reading them again gives the same tree, except that `sq(a)` and `a^2` are written alike, and if names that cannot be typed undeclared, such as `dq` from `\mathrm{dq}`, are declared. An error has a position in characters, a sentence that says what is wrong, and one that says what to write.
 
@@ -456,6 +456,19 @@ Tests (`test_simulation`):
 | Impulse of width 0.05 in a run of length 100, default options, tolerances 10⁻³ to 10⁻⁹ | error below a tenth of the tolerance |
 | Radau IIA with fixed steps at tolerances 10⁻³ to 10⁻¹³ | the same bits |
 | Times counted from 1.7 × 10¹² | y' = 1 correct to 1e-9 |
+
+**In the application** every run is compared with a finer one ([SIMULATION.md, section 8](SIMULATION.md#8-in-the-application)). Measured there with relative tolerance 10⁻⁸ and absolute tolerance 10⁻¹⁰, 2,000 rows (`app/bridge/tests/run.rs`, x86-64 Windows):
+
+| Problem | Against the known solution | Said by the application |
+|---|---|---|
+| x'' = -x to t = 20 | error 1.37e-8 | Measured, difference 1.37e-8 |
+| the same at tolerances 10⁻⁴, 10⁻⁶, 10⁻⁸, 10⁻¹⁰ | errors 5.8e-4, 4.9e-6, 4.6e-8, 4.6e-10 | the same differences |
+| Damped oscillator to t = 30 | error below 5e-8 | Measured, difference 1.1e-8 |
+| Pendulum from an angle of 2, after one period by the elliptic integral | back within 1.2e-8 and 5.3e-8 | Measured; the energy changes by 9.8e-7 up to t = 20 |
+| Kepler, e = 0.6, after 2π | back within 8.5e-7 | Measured; energy 1.6e-8 and angular momentum 1.5e-8 up to t = 20 |
+| Lorenz system, σ = 10, ρ = 28, β = 8/3, to t = 40 | none known | Preview, both runs agree to t = 21.4 |
+| x'' = 1000 (1 - x²) x' - x to t = 100 | 1.9313613205 by another program | explicit: 86,698 steps, warning, Preview; implicit: 74 steps, Measured |
+| y' = y² | ends at t = 1 | grows without bound near t = 1.0000000005, Preview |
 
 For energy over long times the symplectic methods above remain the right choice: here the energy error grows with time.
 

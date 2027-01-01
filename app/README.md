@@ -119,14 +119,14 @@ The results are in `target/release/bundle`. While building for Windows and Linux
 ## Tests
 
 ```bash
-cargo test --locked                  # limits, packing, stored plots and shapes with native code
+cargo test --locked                  # limits, packing, stored plots, shapes and runs with native code
 npm run check                        # types and accessibility rules
 npm run build:web && npm test        # both engine implementations, drawing, native code against WebAssembly
 npm run test:browser                 # in Chromium, also the page of the application with stand-ins for its commands: npx playwright install chromium, or CHROMIUM_PATH=…
 npm run test:browser -- FOLDER keyboard   # with pictures, only tests with "keyboard" in the name; "a|b" for several, "single" for those of one size
 PART=1/2 npm run test:browser        # the first half; a second process takes PART=2/2
 node scripts/android-check.mjs io.github.duhitzaniket.cartesian.trial FOLDER   # installed application on a connected phone or emulator: Back, work in memory, clock and symbols
-cargo run --release -p cartesian-bridge --bin check-plots   # stored plots and shapes on this system, with times, and the engines for simulations and laws once
+cargo run --release -p cartesian-bridge --bin check-plots   # stored plots, shapes and runs on this system, with times, and the engine for laws once
 ```
 
 The browser tests run every flow at 1440 × 900, 1024 × 768, 390 × 844 and 360 × 640 in light and dark, with the rules of [axe](https://github.com/dequelabs/axe-core) for accessibility, with text at 200 %, and once with the keyboard alone. One rule is relaxed for one element: the name of a printed formula is the formula in words, not its letters.
@@ -134,6 +134,8 @@ The browser tests run every flow at 1440 × 900, 1024 × 768, 390 × 844 and 360
 `testdata/plots.txt` holds 34 plots with the number of cells and a fingerprint of all cells. Native code and WebAssembly must reproduce them on every system. 17 of them use only operations that IEEE 754 fixes. The others use sin, cos, exp, ln or general powers from the library of the system, so equality there is an observation. It is not a proof that the libraries agree: moving the results of these functions by one unit in the last place changed none of the 32 plots that the set had then.
 
 `testdata/shapes.txt` does the same for surfaces, sections and polytopes. 22 of the 32 lines use only operations that IEEE 754 fixes and must be equal bit by bit. The others must have the same numbers of vertices, edges and triangles, and lengths, areas and volumes within 1e-11; the reason for this number stands in `bridge/src/stored_shapes.rs`.
+
+`testdata/runs.txt` holds the ends of eleven runs of differential equations. Equal bits cannot be asked for, because the control of the steps uses `pow` of the system. Every number of the last row must agree within 1e-9 of its size, or of 1 if it is smaller, and the steps within 1 percent.
 
 Two browser tests drag the plot and move a slider with the processor slowed down four times and print how many pictures came late. The numbers depend on the machine and on what else runs on it; the tests fail if in three runs more than a third is late, or more than a third of the new curves hold up the screen for longer than 16 ms. Two further tests look after every refresh whether the page says something about values or equations that the pixels do not show, one in the plane and one in space.
 
@@ -147,8 +149,8 @@ What only a device shows is checked by `scripts/android-check.mjs` in the emulat
 
 | Folder | Content |
 |---|---|
-| `shapes/` | the C++ engines for surfaces and polytopes, and those for simulations and for laws, which no page uses yet: compiled by its build script with the compiler of the system or with Emscripten, behind a safe interface in Rust |
-| `bridge/` | Rust, no external crates: unpacks a request, checks it, calls reader and plotter, packs the answer; proposals for equations that cannot be read; the sign test of the first page; surfaces, sections and polytopes (`space.rs`); the stored plots and shapes. `algebra.rs`, `laws.rs`, `system.rs` and `run.rs` only refuse so far |
+| `shapes/` | the C++ engines for surfaces, polytopes and simulations, and the one for laws, which nothing uses yet: compiled by its build script with the compiler of the system or with Emscripten, behind a safe interface in Rust |
+| `bridge/` | Rust, no external crates: unpacks a request, checks it, calls reader and plotter, packs the answer; proposals for equations that cannot be read; the sign test of the first page; surfaces, sections and polytopes (`space.rs`); systems of differential equations as text (`system.rs`) and their runs (`run.rs`), described in [SIMULATION.md](../docs/SIMULATION.md#8-in-the-application); the stored plots, shapes and runs. `algebra.rs` and `laws.rs` only refuse so far |
 | `wasm/` | the bridge as a WebAssembly module without imports |
 | `src-tauri/` | the application: a window, the engine behind two commands (`engine.rs`), files behind the dialogs of the system (`files.rs`), title bar and symbols of the system (`look.rs`) |
 | `android/` | the activity of the Android application. `scripts/android-prepare.mjs` puts it into the generated project and changes the manifest |
@@ -156,7 +158,8 @@ What only a device shows is checked by `scripts/android-check.mjs` in the emulat
 | `src/engine/` | the interface `Engine` and its implementations for WebAssembly and native code; a server can be a third one |
 | `src/session.svelte.ts` | the state: project, undo, readings, results, files |
 | `src/project/`, `src/files/` | project, history, file formats, saving and opening |
-| `src/simulate/`, `src/data/` | what a project file says about a system of differential equations and about measured pairs. No page shows them yet |
+| `src/simulate/` | systems and runs, without a picture yet: what a project file says about them (`system.ts`, `saved.ts`), `follower.ts`, which keeps one run going and hands over its rows, words for warnings and ends, examples |
+| `src/data/` | what a project file says about measured pairs. No page shows them yet |
 | `src/space/` | the picture in space: `work.svelte.ts` asks the engine (a coarse surface first, then the wanted one, then its measured distance), `camera.ts` holds view and projection, `surface-gl.ts` draws surfaces with WebGL2, `scene.ts`, `axes.ts` and `polytope.ts` make lines and texts for screen, PNG and SVG |
 | `src/plot/` | view, drawing on the screen, places of numbers and signs, figures as SVG |
 | `src/appearance/` | palettes, contrast, settings. All colours are in `palettes.ts` |

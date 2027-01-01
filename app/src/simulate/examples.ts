@@ -1,0 +1,46 @@
+// Systems to start with. Start values are parameters, so that they can be dragged.
+import { changeParameter, newProject, type Project } from "../project/project.ts";
+import { newSystem, type SystemEntry } from "./system.ts";
+
+export interface SystemExample {
+  readonly title: string;
+  readonly lines: readonly string[];
+  readonly parameters: Readonly<Record<string, number>>;
+  readonly settings?: Partial<Omit<SystemEntry, "lines">>;
+}
+
+export const systemExamples: readonly SystemExample[] = [
+  {
+    title: "Pendulum",
+    lines: ["θ'' = -(g/l) sin θ", "E = θ'^2/2 - (g/l) cos θ", "X = l sin θ", "Y = -l cos θ"],
+    parameters: { g: 9.81, l: 1, "theta(0)": 2, "theta'(0)": 0 },
+  },
+  {
+    title: "Orbit",
+    lines: ["x'' = -x/r^3", "y'' = -y/r^3", "r = sqrt(x^2 + y^2)", "E = (x'^2 + y'^2)/2 - 1/r", "L = x y' - y x'"],
+    parameters: { "x(0)": 0.4, "x'(0)": 0, "y(0)": 0, "y'(0)": 2 },
+  },
+  {
+    title: "Throw",
+    lines: ["x'' = -k x' v", "y'' = -g - k y' v", "v = sqrt(x'^2 + y'^2)", "y >= 0"],
+    parameters: { g: 9.81, k: 0.1, "x(0)": 0, "x'(0)": 3, "y(0)": 0, "y'(0)": 5 },
+    settings: { end: 10 },
+  },
+  {
+    title: "Lorenz",
+    lines: ["x' = σ(y - x)", "y' = x(ρ - z) - y", "z' = x y - β z"],
+    parameters: { sigma: 10, rho: 28, beta: 2.6666666666666665, "x(0)": 1, "y(0)": 1, "z(0)": 1 },
+    settings: { end: 40, rows: 8000 },
+  },
+  {
+    title: "Prey",
+    lines: ["x' = a x - b x y", "y' = -c y + d x y"],
+    parameters: { a: 1, b: 1, c: 1, d: 1, "x(0)": 2, "y(0)": 1 },
+  },
+  { title: "Slopes", lines: ["y' = x - y"], parameters: { "y(0)": 1 }, settings: { end: 5 } },
+];
+
+export function projectOfSystem({ title, lines, parameters, settings }: SystemExample): Project {
+  const project: Project = { ...newProject([], title), system: { ...newSystem(lines), ...settings }, picture: "simulate" };
+  return Object.entries(parameters).reduce((p, [name, value]) => changeParameter(p, name, { value }), project);
+}

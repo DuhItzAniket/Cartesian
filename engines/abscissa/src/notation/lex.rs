@@ -190,6 +190,11 @@ fn greek_letter(c: char) -> Option<&'static str> {
     }
 }
 
+/// Names of a system of differential equations, in which a name with a prime is an unknown of its own.
+pub(super) fn has_primes(names: &[&str]) -> bool {
+    names.iter().any(|n| n.ends_with('\''))
+}
+
 /// The plain character for full-width forms, which some keyboards for East Asian scripts produce, and for
 /// the italic letters of formulas in documents. Other styles, such as bold, can mean another quantity.
 fn plain(c: char) -> char {
@@ -329,6 +334,10 @@ pub(super) struct Lexer<'a> {
     i: usize,
     latex: bool,
     names: &'a [&'a str],
+    /// A declared name ends in a prime. Otherwise primes and dots are refused like before.
+    primed: bool,
+    /// Dots above the name that is read next.
+    dots: usize,
     items: Vec<Item>,
     space: bool,
     new_line: bool,
@@ -349,6 +358,8 @@ impl<'a> Lexer<'a> {
             i: 0,
             latex,
             names,
+            primed: has_primes(names),
+            dots: 0,
             items: Vec::new(),
             space: false,
             new_line: false,
@@ -358,6 +369,67 @@ impl<'a> Lexer<'a> {
             side: None,
             warnings: Vec::new(),
         }
+    }
+
+    /// Counts the primes at the present place and skips them. In LaTeX they can also be written as an exponent.
+    fn primes(&mut self) -> usize {
+        let mut count = 0;
+        while let Some(c) = self.peek(0) {
+            count += match c {
+                '\'' | '‘' | '’' | '′' => 1,
+                '"' | '“' | '”' | '″' => 2,
+                '‴' => 3,
+                '⁗' => 4,
+                _ => match self.raised_primes() {
+                    Some((n, end)) => {
+                        self.i = end;
+                        count += n;
+                        continue;
+                    }
+                    None => break,
+                },
+            };
+            self.i += 1;
+        }
+        count
+    }
+
+    /// The number of primes in `^\prime` or `^{\prime\prime}`, and the end of this exponent.
+    fn raised_primes(&self) -> Option<(usize, usize)> {
+        let skip = |i| self.end_of(i, char::is_whitespace);
+        let prime = |i: usize| {
+            let end = i + "\\prime".len();
+            let whole = self.chars[i..].iter().take(6).copied().eq("\\prime".chars()) && !self.chars.get(end).is_some_and(|c| c.is_ascii_alphabetic());
+            whole.then_some(end)
+        };
+        if !self.latex || self.peek(0) != Some('^') {
+            return None;
+        }
+        let start = skip(self.i + 1);
+        if self.chars.get(start) != Some(&'{') {
+            return prime(start).map(|end| (1, end));
+        }
+        let (mut count, mut i) = (0, skip(start + 1));
+        while let Some(end) = prime(i) {
+            count += 1;
+            i = skip(end);
+        }
+        (count > 0 && self.chars.get(i) == Some(&'}')).then_some((count, i + 1))
+    }
+
+    /// Pushes a name together with the primes that follow it and the dots above it.
+    fn push_name(&mut self, mut name: String, at: usize) -> Result<(), NotationError> {
+        let dots = std::mem::take(&mut self.dots);
+        let (start, primes) = (self.i, if self.primed { self.primes() } else { 0 });
+        if dots + primes > 0 {
+            name.extend(std::iter::repeat_n('\'', dots + primes));
+            if !self.names.contains(&name.as_str()) {
+                let place = if dots > 0 { at } else { start };
+                return error(place, format!("{} is not an unknown of this system.", shorten(&name)), "Write an equation for it.");
+            }
+        }
+        self.push(Tok::Name(name), at);
+        Ok(())
     }
 
     pub(super) fn run(mut self) -> Result<(Vec<Item>, Vec<Warning>), NotationError> {
@@ -669,8 +741,7 @@ impl<'a> Lexer<'a> {
         let raw = self.text(at, raw_end);
         if self.pending == 0 && self.names.contains(&raw.as_str()) && is_identifier(&raw) {
             self.i = raw_end;
-            self.push(Tok::Name(raw), at);
-            return Ok(());
+            return self.push_name(raw, at);
         }
         if self.chars[at] == '_' {
             return error(
@@ -882,9 +953,33 @@ impl<'a> Lexer<'a> {
         if self.peek(0) == Some('_') || self.peek(0).and_then(lowered).is_some() {
             return error(self.i, "A name has two indices.", "Write one index, for example a_12.");
         }
-        let tok = if name == "e" { Tok::Const(E) } else { Tok::Name(name) };
-        self.push(tok, at);
-        Ok(())
+        if name == "e" && self.dots == 0 {
+            self.push(Tok::Const(E), at);
+            return Ok(());
+        }
+        let single = self.latex && !digits && !self.chars[..self.i].ends_with(&['}']);
+        if single && self.primed && (self.peek(0) == Some('\'') || self.raised_primes().is_some()) {
+            return error(
+                self.i,
+                "A prime follows an exponent or a part of a fraction.",
+                "Write braces around the name and its prime, as in e^{x'} and \\frac{x'}{2}.",
+            );
+        }
+        self.push_name(name, at)
+    }
+
+    /// The place of the brace that closes the one at `start`.
+    fn closing_brace(&self, start: usize) -> Option<usize> {
+        let mut depth = 0usize;
+        let length = self.chars[start..].iter().position(|&c| {
+            match c {
+                '{' => depth += 1,
+                '}' => depth -= 1,
+                _ => {}
+            }
+            depth == 0
+        });
+        length.map(|n| start + n)
     }
 
     fn index(&mut self, at: usize) -> Result<String, NotationError> {
@@ -893,20 +988,11 @@ impl<'a> Lexer<'a> {
         let start = self.i;
         let text = match self.peek(0) {
             Some('{') => {
-                let mut depth = 0usize;
-                let close = self.chars[start..].iter().position(|&c| {
-                    match c {
-                        '{' => depth += 1,
-                        '}' => depth -= 1,
-                        _ => {}
-                    }
-                    depth == 0
-                });
-                let Some(length) = close else {
+                let Some(close) = self.closing_brace(start) else {
                     return error(start, "The brace of this index is not closed.", "Write the index as in x_{12}.");
                 };
-                self.i = start + length + 1;
-                self.text(start + 1, start + length)
+                self.i = close + 1;
+                self.text(start + 1, close)
             }
             Some('\\') if self.latex => {
                 let brace = self.end_of(start + 1, |c| c.is_ascii_alphabetic());
@@ -1057,6 +1143,7 @@ impl<'a> Lexer<'a> {
                 self.push(Tok::Const(PI), at);
                 self.refuse_index("π", at)?;
             }
+            "dot" | "ddot" | "dddot" if self.primed => return self.dotted(word.len() - 2, at, alone),
             "exponentialE" => self.push(Tok::Const(E), at),
             "differentialD" => self.push(Tok::Name("d".to_string()), at),
             "phi" | "epsilon" | "theta" | "rho" | "sigma" | "varphi" | "varepsilon" | "vartheta" | "varrho" | "varsigma" => {
@@ -1095,6 +1182,35 @@ impl<'a> Lexer<'a> {
         Ok(())
     }
 
+    /// A name with dots above it, which mean the same as primes: `\dot{x}`, `\ddot\theta`, `\dot{x}_1`.
+    fn dotted(&mut self, count: usize, at: usize, alone: bool) -> Result<(), NotationError> {
+        self.skip_spaces();
+        let start = self.i;
+        let inner = match self.peek(0) {
+            Some('{') => {
+                let close = self.closing_brace(start).unwrap_or(start);
+                self.i = close + 1;
+                self.text((start + 1).min(close), close)
+            }
+            Some('\\') => {
+                self.i = self.end_of(start + 1, |c| c.is_ascii_alphabetic());
+                self.text(start, self.i)
+            }
+            _ => {
+                self.i = (start + 1).min(self.chars.len());
+                self.text(start, self.i)
+            }
+        };
+        let items = if inner.contains("dot") { None } else { Lexer::new(&inner, true, self.names).run().ok() };
+        match items.as_ref().map(|(items, _)| &items[..]) {
+            Some([Item { tok: Tok::Name(name), .. }, Item { tok: Tok::End, .. }]) if !name.ends_with('\'') => {
+                self.dots = count;
+                self.name(name.clone(), at, !alone)
+            }
+            _ => error(at, "The dots have no name below them.", "Write \\dot{x}, with one name in the braces."),
+        }
+    }
+
     /// `\mathrm{name}` and its relatives.
     fn upright(&mut self, command: &str, at: usize) -> Result<(), NotationError> {
         self.skip_spaces();
@@ -1106,8 +1222,7 @@ impl<'a> Lexer<'a> {
         let name = body.trim();
         self.i = end + 1;
         if self.names.contains(&name) && is_identifier(name) && self.peek(0) != Some('_') {
-            self.push(Tok::Name(name.to_string()), at);
-            return Ok(());
+            return self.push_name(name.to_string(), at);
         }
         if UNKNOWN.iter().any(|(w, s)| *w == name && *s == CONDITION) {
             return unknown_word(name, at);

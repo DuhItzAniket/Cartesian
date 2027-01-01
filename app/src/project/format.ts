@@ -1,7 +1,8 @@
 // Project files. docs/PROJECT_FORMAT.md is the description; the tests compare its example.
 import { polytopeKinds, type PolytopeKind, type View } from "../engine/types.ts";
 import { readData, writeData } from "../data/data.ts";
-import { FileError, oneLine, readSections, type Section } from "../files/lines.ts";
+import { FileError, LONGEST, oneLine, readSections, type Section } from "../files/lines.ts";
+import { readRun, writeRun } from "../simulate/saved.ts";
 import { readSystem, writeSystem } from "../simulate/system.ts";
 import {
   changeParameter,
@@ -54,8 +55,11 @@ export interface Versions {
   readonly engine: string;
 }
 
-/** `view` is what the plot shows; `project.camera` alone does not say how wide the plot is. */
-export function writeProject(project: Project, view: View | null, versions: Versions): string {
+/**
+ * `view` is what the plot shows; `project.camera` alone does not say how wide the plot is. `run` is the state of a run of
+ * the system. It is left out if the file would become too large to be opened; the run can be computed again.
+ */
+export function writeProject(project: Project, view: View | null, versions: Versions, run: Uint8Array | null = null): string {
   const chosen = project.equations.findIndex((e) => e.id === project.tilesOf);
   const tiles = project.tilesOf === null ? "off" : chosen < 0 ? "selected" : chosen + 1;
   const spatial = project.picture === "space" || entriesOf(project, "space").length > 0;
@@ -94,7 +98,11 @@ export function writeProject(project: Project, view: View | null, versions: Vers
   for (const p of project.parameters) {
     lines.push("", `[parameter ${p.name}]`, `value = ${p.value}`, `range = ${p.min} to ${p.max}`);
   }
-  return `${lines.join("\n")}\n`;
+  const text = `${lines.join("\n")}\n`;
+  if (!project.system || !run) return text;
+  const whole = `${text}\n${writeRun(run).join("\n")}\n`;
+  // The application counts bytes when it opens a file, not characters.
+  return new TextEncoder().encode(whole).length <= LONGEST ? whole : text;
 }
 
 function writeSpace({ box, autoZ, camera, axes, scale, section }: Space): string[] {
@@ -149,9 +157,9 @@ const writeShape = (s: Shape) => [
 /**
  * Reads a project file that may be foreign or damaged. Whatever makes no sense is left out and named in
  * `notes` with its line; the file never changes what is not described. Throws a `FileError` if
- * nothing can be used.
+ * nothing can be used. `run` is the state of a run that was saved with the system.
  */
-export function readProject(text: string): { project: Project; notes: string[]; versions: Partial<Versions> } {
+export function readProject(text: string): { project: Project; notes: string[]; versions: Partial<Versions>; run: Uint8Array<ArrayBuffer> | null } {
   const notes: string[] = [];
   const sections = readSections(text, "cartesian-project", PROJECT_VERSION, notes);
   let project = newProject();
@@ -162,7 +170,8 @@ export function readProject(text: string): { project: Project; notes: string[]; 
   /** The same with a gap for every one that was skipped, because `tiles` counts all of the file. */
   const numbered: (Equation | null)[] = [];
   let parameters = 0;
-  /** A system and a table of data can be in a file once. */
+  let run: Uint8Array<ArrayBuffer> | null = null;
+  /** A system, its run and a table of data can be in a file once. */
   const taken = new Set<string>();
 
   for (const section of sections) {
@@ -202,9 +211,10 @@ export function readProject(text: string): { project: Project; notes: string[]; 
       project = { ...project, space: readSpace(section, notes, project.space) };
     } else if (heading === "section") {
       project = { ...project, space: { ...project.space, section: readSection(section, notes) } };
-    } else if ((heading === "system" || heading === "data") && !taken.has(heading)) {
+    } else if ((heading === "system" || heading === "data" || heading === "run") && !taken.has(heading)) {
       taken.add(heading);
-      if (heading === "system") project = { ...project, system: readSystem(section, notes) };
+      if (heading === "run") run = readRun(section, notes);
+      else if (heading === "system") project = { ...project, system: readSystem(section, notes) };
       else project = { ...project, ...readData(section, notes) };
     } else if (equation) {
       const place = equation[1] === "shape" || section.entries.some((x) => x.key === "place" && x.value === "space") ? "space" : "plane";
@@ -303,7 +313,7 @@ export function readProject(text: string): { project: Project; notes: string[]; 
   const tilesOf = tiles === "off" && flat.length > 0 ? null : (chosen?.id ?? "selected");
   // A file that does not say what is open.
   if (flat.length === 0 && !pictured) project = { ...project, picture: equations.length > 0 ? "space" : project.system ? "simulate" : "data" };
-  return { project: { ...project, tilesOf }, notes: shorten(notes), versions };
+  return { project: { ...project, tilesOf }, notes: shorten(notes), versions, run: project.system && run };
 }
 
 function readSpace(section: Section, notes: string[], start: Space): Space {

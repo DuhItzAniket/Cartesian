@@ -1,5 +1,5 @@
 // A system of differential equations as a project holds it: its text and how it is run.
-import type { RunMethod } from "../engine/types.ts";
+import type { RunMethod, RunRequest } from "../engine/types.ts";
 import { oneLine, type Section } from "../files/lines.ts";
 import { each, numbers, oneOf, within } from "../project/values.ts";
 
@@ -17,14 +17,25 @@ export interface SystemEntry {
   readonly longest: number | null;
 }
 
-/** As in bridge/src/system.rs and bridge/src/run.rs, where the limits are enforced. */
-export const MOST_LINES = 64;
-export const LONGEST_LINE = 1000;
+/** As in bridge/src/system.rs and bridge/src/run.rs, where the limits are enforced. Of all lines together, in characters. */
+export const MOST_TEXT = 16_000;
 export const [LEAST_ROWS, MOST_ROWS] = [2, 20_000];
 export const [LEAST_TOLERANCE, MOST_TOLERANCE] = [1e-11, 1e-2];
 
 export const newSystem = (lines: readonly string[] = []): SystemEntry => ({
   lines, end: 20, rows: 2000, method: "explicit", tolerance: 1e-8, absolute: null, longest: null,
+});
+
+/** What the engine is asked for. `parameters` has a value for every name in `parameters` of the reading. */
+export const requestOf = (s: SystemEntry, parameters: Readonly<Record<string, number>>): RunRequest => ({
+  system: s.lines.join("\n"),
+  parameters,
+  end: s.end,
+  rows: s.rows,
+  method: s.method,
+  tolerance: s.tolerance,
+  absoluteTolerance: s.absolute ?? undefined,
+  longestStep: s.longest ?? undefined,
 });
 
 /** The part `[system]` of a project file. */
@@ -43,13 +54,19 @@ export const writeSystem = (s: SystemEntry): string[] => [
 export function readSystem(section: Section, notes: string[]): SystemEntry | null {
   let system = newSystem();
   const lines: string[] = [];
+  let length = 0;
   const positive = (key: "absolute" | "longest") => (v: string) => {
     const number = within(v, Number.MIN_VALUE, Number.MAX_VALUE);
     system = { ...system, [key]: number };
     return number !== null || v === "auto";
   };
   each(section, notes, {
-    formula: (v) => v !== "" && [...v].length <= LONGEST_LINE && lines.length < MOST_LINES && lines.push(v) > 0,
+    formula: (v) => {
+      const whole = length + [...v].length + (length > 0 ? 1 : 0);
+      if (v === "" || whole > MOST_TEXT) return false;
+      length = whole;
+      return lines.push(v) > 0;
+    },
     end: (v) => {
       const end = numbers(v, 1)?.[0];
       if (end !== undefined) system = { ...system, end };
@@ -83,7 +100,7 @@ export function isSystem({ lines, end, rows, method, tolerance, absolute, longes
   const isPositive = (v: number | null) => v === null || (Number.isFinite(v) && v > 0);
   return (
     Array.isArray(lines) &&
-    lines.every((line) => typeof line === "string" && line.length <= 2 * LONGEST_LINE) &&
+    lines.every((line) => typeof line === "string" && line.length <= 2 * MOST_TEXT) &&
     Number.isFinite(end) &&
     Number.isInteger(rows) && rows >= LEAST_ROWS && rows <= MOST_ROWS &&
     ["explicit", "implicit"].includes(method) &&

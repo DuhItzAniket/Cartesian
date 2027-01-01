@@ -126,11 +126,13 @@ fn last(node: &Node) -> &Node {
 }
 
 fn name(s: &str) -> Node {
+    let (s, primes) = s.split_at(s.trim_end_matches('\'').len());
+    let primes = ["", "′", "″", "‴", "⁗"].get(primes.len()).map_or_else(|| "′".repeat(primes.len()), |p| p.to_string());
     let (base, index) = match s.split_once('_') {
         Some((base, index)) if !base.is_empty() && !index.is_empty() => (base, Some(index)),
         _ => (s, None),
     };
-    Node::Name { base: letter(base), index: index.map(letter) }
+    Node::Name { base: letter(base) + &primes, index: index.map(letter) }
 }
 
 fn letter(word: &str) -> String {

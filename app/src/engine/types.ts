@@ -55,7 +55,7 @@ export interface Engine {
   closeRun(run: number): Promise<void>;
   saveRun(run: number): Promise<Uint8Array<ArrayBuffer>>;
   /** Opens a run that was saved by the same version on the same system. */
-  restoreRun(bytes: Uint8Array<ArrayBuffer>): Promise<RunOpened>;
+  restoreRun(bytes: Uint8Array<ArrayBuffer>, request: RunRequest): Promise<RunOpened>;
   /** Rates of a system on a grid. */
   arrows(request: ArrowsRequest): Promise<Arrows>;
   dispose(): void;

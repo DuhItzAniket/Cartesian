@@ -1,13 +1,15 @@
-// Systems of ordinary differential equations and their runs. The engine does not compute them yet.
+// Systems of ordinary differential equations and their runs. Fields are not among them yet.
 import type { Formula, FormulaNode, LibraryFunction, Problem, Provenance, View } from "./types.ts";
 
 export type RunMethod = "explicit" | "implicit";
 export type RunWarning = "stiff" | "ill-posed" | "boundary" | "degenerate" | "fixed-step" | "slow";
-export type RunEnd = "finished" | "condition" | "step-too-small" | "blow-up" | "undefined" | "out-of-memory";
+export type RunEnd = "finished" | "condition" | "step-too-small" | "blow-up" | "undefined" | "out-of-memory" | "overflow";
 
 export interface SystemStatement {
   readonly role: "derivative" | "start" | "definition" | "condition";
+  /** Of the unknown, or of what is defined. Null for a condition. */
   readonly name: string | null;
+  /** 2 for the equation of x'' and 1 for the start value x'(0). */
   readonly order: number;
   /** Line of the text, and its first character in the whole text, counted from 0 in UTF-16 units. */
   readonly line: number;
@@ -62,8 +64,11 @@ export interface RunRequest {
   readonly absoluteTolerance?: number;
   /** No step is longer, so nothing that lasts longer is missed. Automatic if it is missing. */
   readonly longestStep?: number;
-  /** Compare with a finer run. True if it is missing. */
-  readonly compare?: boolean;
+  /**
+   * Compare with a finer run. True if it is missing. A comparison that would take very long is left out then and starts
+   * only with "always".
+   */
+  readonly compare?: boolean | "always";
   /** Also return the rates of all columns, for arrows. */
   readonly rates?: boolean;
   readonly megabytes?: number;
@@ -71,15 +76,19 @@ export interface RunRequest {
 
 export interface RunOpened {
   readonly run: number;
+  readonly states: number;
   /** Number of leading columns: states, then quantities. */
   readonly columns: number;
+  /** As many rates follow in every row, or none. */
   readonly rates: number;
   readonly from: number;
   readonly end: number;
+  /** Memory that the run and its comparison may take. */
   readonly bytes: number;
   readonly evaluationsPerStep: number;
 }
 
+/** Over all rows. NaN if there is no value, for example for the change of a quantity without a first value. */
 export interface ColumnFacts {
   readonly low: number;
   readonly high: number;
@@ -109,14 +118,22 @@ export interface RunPart extends Provenance {
   readonly warnings: readonly RunWarning[];
   readonly finerWarnings: readonly RunWarning[];
   readonly share: number;
+  /** Reached by the run, and the size of its last step. */
   readonly time: number;
-  readonly step: number;
+  readonly step: number | null;
+  readonly finerTime: number | null;
   readonly endedAt: number | null;
   readonly finerEndedAt: number | null;
   /** Up to here both runs differ by less than 1 % of the range of every state. */
   readonly agreesUntil: number | null;
+  /** Largest difference of the two runs, as a share of the range of its state. */
   readonly largestShare: number | null;
+  /** The finer run would take too long and was not started. `compare: "always"` starts it. */
+  readonly comparisonLeftOut: boolean;
+  /** Time between two rows. Null while the end is looked for. */
   readonly interval: number | null;
+  /** The last row is nearer to the one before, because the run ended between two. */
+  readonly offRaster: boolean;
   /** Index of the state at which the run failed, or null. */
   readonly failed: number | null;
   readonly counts: RunCounts;
@@ -150,4 +167,5 @@ export interface Arrows extends Provenance {
   /** Two rates per cell, row by row from below; NaN without a value. */
   readonly arrows: Float32Array;
   readonly undefinedPoints: number;
+  readonly usesLibraryFunctions: boolean;
 }

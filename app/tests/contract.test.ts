@@ -24,18 +24,11 @@ test("the kinds of errors have the numbers of the bridge", () => {
   assert.equal(errorKinds.length, 18);
 });
 
-const request = { system: "x' = x", end: 1, rows: 10 };
 /** Every call that waits for its engine. */
 const waiting: [string, RegExp, (e: Engine) => Promise<unknown>][] = [
   ["simplify", /cannot simplify equations yet/, (e) => e.simplify("y = x + x")],
   ["derivative", /cannot compute derivatives yet/, (e) => e.derivative("z = x y", 1, "space")],
   ["laws", /cannot search for laws yet/, (e) => e.laws({ columns: pairs.columns })],
-  ["openRun", /cannot simulate yet/, (e) => e.openRun(request)],
-  ["continueRun", /cannot simulate yet/, (e) => e.continueRun(1, 0, 200)],
-  ["closeRun", /cannot simulate yet/, (e) => e.closeRun(1)],
-  ["saveRun", /cannot simulate yet/, (e) => e.saveRun(1)],
-  ["restoreRun", /cannot simulate yet/, (e) => e.restoreRun(new Uint8Array(3))],
-  ["arrows", /cannot simulate yet/, (e) => e.arrows({ system: "x' = x", time: 0, across: null, upwards: 0, values: [1], view: { xMin: 0, xMax: 1, yMin: 0, yMax: 1 }, columns: 2, rows: 2 })],
 ];
 
 for (const [name, create] of [["WebAssembly", () => wasmEngine()], ["native", () => new NativeEngine(fakeInvoke().invoke)]] as [string, () => Engine][]) {
@@ -44,8 +37,6 @@ for (const [name, create] of [["WebAssembly", () => wasmEngine()], ["native", ()
     for (const [call, words, run] of waiting) {
       await assert.rejects(run(engine), (e) => e instanceof PlotError && e.kind === "internal" && words.test(e.message), call);
     }
-    const system = await engine.readSystem("x'' = -x");
-    assert.ok(!system.ok && system.kind === "internal" && system.line === null && /cannot simulate yet/.test(system.message));
     const formula = await engine.read("y = x^2");
     assert.ok(formula.ok);
     assert.deepEqual(formula.slopes, []);
