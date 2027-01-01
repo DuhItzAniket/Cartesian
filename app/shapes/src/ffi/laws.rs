@@ -1,6 +1,6 @@
 //! The part of `cartesian/laws.h` that the application needs: laws for measured pairs.
 
-use std::ffi::{c_char, c_double, c_int, c_void};
+use std::ffi::{c_char, c_double, c_int, c_uint, c_void};
 
 #[repr(C)]
 pub struct State {
@@ -48,6 +48,10 @@ pub struct Point {
     pub formula: *const c_char,
 }
 
+pub const SHOWN: c_int = 0;
+pub const PRECISE: c_int = 1;
+pub const LETTERS: c_int = 2;
+
 unsafe extern "C" {
     pub fn cartesian_laws_defaults(options: *mut LawsOptions);
     pub fn cartesian_laws_state_read(
@@ -75,5 +79,21 @@ unsafe extern "C" {
     pub fn cartesian_laws_notice(result: *const LawsResult) -> *const c_char;
     pub fn cartesian_laws_offset(result: *const LawsResult) -> c_double;
     pub fn cartesian_laws_fitted(result: *const LawsResult) -> c_int;
+    pub fn cartesian_laws_signs(result: *const LawsResult) -> c_uint;
+    /// `index` -1 is the law without the suspected point. `text` is one of the three numbers below.
+    pub fn cartesian_laws_text(
+        result: *const LawsResult,
+        index: c_int,
+        text: c_int,
+    ) -> *const c_char;
+    pub fn cartesian_laws_residuals(
+        result: *const LawsResult,
+        index: c_int,
+        n: c_int,
+        x: *const c_double,
+        y: *const c_double,
+        sigma: *const c_double,
+        residuals: *mut c_double,
+    ) -> c_int;
     pub fn cartesian_laws_result_free(result: *mut LawsResult);
 }

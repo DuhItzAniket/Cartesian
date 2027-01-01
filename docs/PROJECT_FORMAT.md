@@ -234,7 +234,7 @@ range = -10 to 10
 | | `row` | two or three numbers with spaces between them: x, y and perhaps the standard uncertainty of y; all rows alike, at most 10,000 | the row is left out |
 | `[parameter NAME]` | | `NAME` can also be a start value that no line gives, with its time: `x(0)`, `x'(0)` | 1, and 0 for a derivative |
 
-- Results are not saved; they are computed again. The one exception is a run that the user saves in order to go on with it, `[run]`. It is kept as the engine wrote it. Another version or another system refuses it, and so does a file whose system, values or settings are not those of the run. Then the run starts from its beginning. It is left out if the file would become too large to be opened. Its comparison with a finer run is always done anew, so a file cannot make a result "Measured".
+- Results, such as runs and laws that were found, are not saved; they are computed again. A law that was added to the equations is one of them and is saved with its parameters. The one exception among results is a run that the user saves in order to go on with it, `[run]`. It is kept as the engine wrote it. Another version or another system refuses it, and so does a file whose system, values or settings are not those of the run. Then the run starts from its beginning. It is left out if the file would become too large to be opened. Its comparison with a finer run is always done anew, so a file cannot make a result "Measured".
 
 ## 5. Palette
 

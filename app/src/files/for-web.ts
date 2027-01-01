@@ -1,3 +1,4 @@
+import { decodeTable } from "../data/table.ts";
 import type { Ending, Files, Part } from "./types.ts";
 
 const types: Record<Ending, string> = {
@@ -44,14 +45,17 @@ export const files: Files = {
     const input = document.createElement("input");
     input.type = "file";
     // Phones do not know the ending and would offer no file.
-    if (!matchMedia("(pointer: coarse)").matches) input.accept = `.${ending},text/plain`;
+    if (!matchMedia("(pointer: coarse)").matches) input.accept = ending === "csv" ? ".csv,.tsv,.txt,.dat,text/csv,text/plain" : `.${ending},text/plain`;
     return new Promise((resolve, reject) => {
       input.addEventListener("cancel", () => resolve(null));
       input.addEventListener("change", () => {
         const file = input.files?.[0];
         if (!file) resolve(null);
         else if (file.size > LARGEST) reject(new Error("The file is larger than 4 MB."));
-        else file.text().then((text) => resolve({ name: file.name, text }), reject);
+        else {
+          const text = ending === "csv" ? file.arrayBuffer().then((b) => decodeTable(new Uint8Array(b))) : file.text();
+          text.then((text) => resolve({ name: file.name, text }), reject);
+        }
       });
       input.click();
     });

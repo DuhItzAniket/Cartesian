@@ -662,8 +662,6 @@ Earlier methods on the same records, common refit. The rules and settings of the
 - **The reader** got primes. The former and the new one were compared on 6,000,000 random inputs without declared primes, 834,014 of them readable: same trees, warnings, errors and printed forms. This comparison was done once and is not in the repository.
 - **Checked on:** Windows 11, x86-64, native and as WebAssembly in Node.js. Not on a phone, and no time was measured there. A piece of 200,000 evaluations takes about 16 ms as WebAssembly on this laptop for the Lorenz system.
 
----
-
 ### Entry (number when merged): Simplified and derived equations in the application
 - **Date:** 2027-01-01
 - **Question:** Can the search of Abscissa and its derivative serve typed equations, with a statement about the domain, on every system and within a known time?
@@ -679,6 +677,33 @@ Earlier methods on the same records, common refit. The rules and settings of the
   - Results with e·e could not be typed, because `e^2` is read as a value of the exponential function.
 - **Times:** at most 2 s natively and 1 s as WebAssembly for the slowest request found, the derivative of 98 nested `min`, which is then refused as too long. An earlier version of this entry said 0.4 s. All limits count work.
 - **Open:** times on phones; the run of the workflow with Lean; odd roots; rules with conditions such as x/x = 1, which need a new format of the certificates.
+
+### Entry (number open): Laws from measured pairs in the application, without a page
+- **Date:** 2027-01-01
+- **Commits:** branch `next-law`, local
+- **Question:** Can the application search for laws with the engine of entry 051 without changing what that engine chooses, and how long does it take?
+- **Engine:** Three functions were added to the C interface: signs as bits, texts in full precision, and the deviation of every point. Fit, ranking, rules, JSON and state file are as before. The answers to all 55 calls in `test_laws.cpp`, 17 of them refusals, and those to 13 further cases with 10 and with 1,000 laws are byte for byte the same before and after, with MSVC 14.44 and with GCC 13. The suite passes with MSVC, Clang 23 and GCC, there also under the address and undefined-behaviour sanitizers. `test_hybrid_native.py` passes: Python and C++ choose the same laws on its own new draws.
+- **Warnings:** `hybrid_notice.py` was run with the changed engine (Clang 23, Windows). 39 of its 40 situations have the counts of `benchmarks/results/hybrid_notices.json`. In "one wrong point of 25, 2 standard deviations, uncertainties" a point is named in 111 of 120 sets and not in 110. The unchanged engine gives 111 here too, with MSVC and with GCC, so the difference does not come from this change; its cause was not looked for. The stored file was not replaced.
+- **Open:** `HANDOFF.md` also asks for `hybrid_native.py` on the validation records after every change of `laws.cpp`. The records are not in the repository folder of this machine, so this comparison **was not run**. It has to be before the protocol is registered.
+- **Application:** job 9 of the bridge, natively and as WebAssembly, for 5 to 10,000 pairs with or without uncertainties. Eleven stored cases give the first law of the reference in Python. A law that does not describe the data comes back in a form that no page can take for a result. Tables are read from files and pasted text. Trajectories are left for later.
+- **Time of one search** on a laptop (Core i7-14650HX, Windows 11, one thread, 79 to 85 % of the processor used by other programs, best of five). They are no benchmark:
+
+| Pairs | native (MSVC) | WebAssembly (Node.js 25.9) |
+|---|---|---|
+| 25 | 0.26 to 0.60 s | 0.20 to 0.50 s |
+| 100 | 1.5 to 1.8 s | 1.6 to 1.8 s |
+| 500 | 6.0 to 7.3 s | 7.4 to 9.6 s |
+| 10,000 | 6.3 to 8.9 s | 7.2 to 10.3 s |
+
+  The ranges are over three sets: an exponential decay from 5 to 1 with noise of 0.05, the same with its uncertainties given, and sin(x²) tanh(x), which is in no list. The plan asks for a median of 0.2 s on a laptop and 1 s on a phone for laws. The laptop misses it with 25 pairs by a factor of up to 3, with 500 by a factor of 30 to 37. No phone was measured. The time can be lowered by comparing the structures on fewer points first; that changes the method and needs Python, both comparison runs and an entry of its own.
+- **Stop:** the longest time between two questions of the native engine was 65 ms, and 84 ms in a later run with 10,000 pairs and 50 laws.
+- **Check by a second engineer:** 109 ordinary sets of pairs and 700 with extreme numbers were searched natively and as WebAssembly. For the ordinary ones every returned law was computed again in Python from its text; deviations, misfit, explained share and χ² agree. Both builds give the same first law or the same refusal for all ordinary sets and for 696 extreme ones; in the other four, several laws without meaning fit almost equally well. Four faults were corrected, without a change of fit, ranking or JSON (829 sets byte for byte the same):
+  - *A false constant.* y = 10⁷ + 2 sin x with noise of 0.01 came back as a constant that explains everything, because the engine takes deviations below 2·10⁻⁶ of the largest |y| for rounding. Such data are refused now with what to do, and the explained share comes from the deviations.
+  - *A printed law that was another curve.* With six digits 52 of 4,117 laws for ordinary data lay further from the fitted curve than a tenth of their misfit and 10⁻⁵ of the range. The printed law now has as many digits as it needs.
+  - *A lost row.* A first row of a table with a missing value was taken for names or units and disappeared without a word.
+  - *Old encodings.* The native application read the bytes 128 to 159 as control characters, the browser as signs, among them the dash that some programs write for a minus. Both read signs now, and the dash before a number is a minus.
+
+---
 
 ## 2. Lean theorems in v0.7.0
 

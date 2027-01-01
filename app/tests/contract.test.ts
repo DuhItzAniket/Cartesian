@@ -5,7 +5,7 @@ import test from "node:test";
 import { commands } from "../src/commands.ts";
 import { newData, type Data } from "../src/data/data.ts";
 import { NativeEngine } from "../src/engine/native-engine.ts";
-import { errorKinds, PlotError, type Engine } from "../src/engine/types.ts";
+import { errorKinds, type Engine } from "../src/engine/types.ts";
 import { PROJECT_VERSION, readProject, writeProject } from "../src/project/format.ts";
 import { History } from "../src/project/history.ts";
 import { keepHistory, readHistory } from "../src/project/kept.ts";
@@ -24,17 +24,31 @@ test("the kinds of errors have the numbers of the bridge", () => {
   assert.equal(errorKinds.length, 18);
 });
 
-/** Every call that waits for its engine. */
-const waiting: [string, RegExp, (e: Engine) => Promise<unknown>][] = [
-  ["laws", /cannot search for laws yet/, (e) => e.laws({ columns: pairs.columns })],
-];
-
 for (const [name, create] of [["WebAssembly", () => wasmEngine()], ["native", () => new NativeEngine(fakeInvoke().invoke)]] as [string, () => Engine][]) {
-  test(`${name}: what the engine cannot do yet is refused with a reason`, async () => {
+  test(`${name}: one engine answers for algebra, laws and simulations`, async () => {
     const engine = create();
-    for (const [call, words, run] of waiting) {
-      await assert.rejects(run(engine), (e) => e instanceof PlotError && e.kind === "internal" && words.test(e.message), call);
-    }
+    const formula = await engine.read("z = x y^2", "space");
+    assert.ok(formula.ok);
+    assert.deepEqual(formula.slopes, ["x", "y"]);
+    assert.equal((await engine.simplify("y = x + x")).text, "y = 2*x");
+    assert.equal((await engine.derivative("z = x y", 1, "space")).text, "z = x");
+    const found = await engine.laws({ columns: [[1, 2, 4, 5, 8, 10], [2, 4, 8, 10, 16, 20]] });
+    assert.ok(found.outcome === "law");
+    assert.equal(found.laws[0].text, "y = 2*x");
+    const system = await engine.readSystem("x'' = -x");
+    assert.ok(system.ok);
+    const request = { system: "x' = x\nx(0) = 1", end: 1, rows: 10 };
+    const { run } = await engine.openRun(request);
+    let part = await engine.continueRun(run, 0, 200);
+    while (part.phase !== "done") part = await engine.continueRun(run, 0, 200);
+    assert.equal(part.evidence, "Measured");
+    assert.ok(Math.abs(part.facts[0].last - Math.E) < 1e-6);
+    const again = await engine.restoreRun(await engine.saveRun(run), request);
+    await engine.closeRun(run);
+    await engine.closeRun(again.run);
+    const view = { xMin: 0, xMax: 1, yMin: 0, yMax: 1 };
+    const field = await engine.arrows({ system: "x' = y\ny' = -x", time: 0, across: 0, upwards: 1, values: [0, 0], view, columns: 2, rows: 2 });
+    assert.equal(field.arrows.length, 8);
     engine.dispose();
   });
 }

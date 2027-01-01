@@ -30,7 +30,25 @@ void check(bool ok, const char* what, int line) {
 using State = std::unique_ptr<cartesian_laws_state, decltype(&cartesian_laws_state_free)>;
 using Result = std::unique_ptr<cartesian_laws_result, decltype(&cartesian_laws_result_free)>;
 
-Result owned(cartesian_laws_result* r) { return Result(r, cartesian_laws_result_free); }
+// Every result of this file comes through here: the bits say the same as `described` and the sentences.
+Result owned(cartesian_laws_result* r) {
+    if (r) {
+        const unsigned signs = cartesian_laws_signs(r);
+        const std::string notice = cartesian_laws_notice(r);
+        const auto says = [&](const char* words) { return notice.find(words) != std::string::npos; };
+        CHECK((cartesian_laws_described(r) == 1) == !(signs & (CARTESIAN_LAWS_NONE | CARTESIAN_LAWS_EXCESS | CARTESIAN_LAWS_BEYOND_ROUNDING |
+                                                               CARTESIAN_LAWS_UNEXPLAINED | CARTESIAN_LAWS_PATTERN)));
+        CHECK(notice.empty() == (signs == 0));
+        CHECK(!(signs & CARTESIAN_LAWS_EXCESS) == !says("times the given uncertainties"));
+        CHECK(!(signs & CARTESIAN_LAWS_LITTLE_EXPLAINED) == !says("of the variation of y."));
+        CHECK(!(signs & CARTESIAN_LAWS_FEW_POINTS) == !says("points are few"));
+        CHECK(!(signs & CARTESIAN_LAWS_NOT_SEPARATED) == !says("do not separate"));
+        CHECK(!(signs & CARTESIAN_LAWS_MORE_CLOSE) == !says("do not separate at least"));
+        CHECK(!(signs & CARTESIAN_LAWS_SUSPECT) == !says("Check the point"));
+        CHECK(!(signs & CARTESIAN_LAWS_SUSPECT_SAME) == !says("lies far from the first law"));
+    }
+    return Result(r, cartesian_laws_result_free);
+}
 
 cartesian_law law(const Result& r, int i = 0) {
     cartesian_law out{};
@@ -321,6 +339,81 @@ void what_the_notice_says(const cartesian_laws_state* s) {
     }
 }
 
+// What an application draws: texts in full precision, and the deviation of every point.
+void texts_and_deviations(const cartesian_laws_state* s) {
+    std::mt19937 random(5);
+    std::normal_distribution<double> gauss(0.0, 1.0);
+    const std::vector<double> x = even(0.2, 6.0, 25);
+    std::vector<double> y, sigma;
+    for (size_t i = 0; i < x.size(); ++i) {
+        sigma.push_back(0.02 + 0.01 * static_cast<double>(i % 3));
+        y.push_back(2.0 * x[i] + 1.0 + sigma[i] * gauss(random));
+    }
+    const int n = static_cast<int>(x.size());
+    for (const double* u : {static_cast<const double*>(nullptr), static_cast<const double*>(sigma.data())}) {
+        cartesian_laws_options o;
+        cartesian_laws_defaults(&o);
+        o.keep = 1000;
+        const Result r = owned(cartesian_laws_measured(s, n, x.data(), y.data(), u, &o, nullptr, 0));
+        CHECK(cartesian_laws_count(r.get()) > 100);
+        for (int k = 0; k < cartesian_laws_count(r.get()); ++k) {
+            std::vector<double> rest(x.size());
+            CHECK(cartesian_laws_residuals(r.get(), k, n, x.data(), y.data(), u, rest.data()) == 1);
+            // misfit^2 = sum (r/sigma)^2 / sum 1/sigma^2
+            double square = 0.0, weight = 0.0;
+            for (size_t i = 0; i < x.size(); ++i) {
+                square += rest[i] * rest[i];
+                weight += u ? 1.0 / (sigma[i] * sigma[i]) : 1.0;
+            }
+            CHECK(std::abs(std::sqrt(square / weight) - law(r, k).misfit) < 1e-9);
+        }
+        const std::string precise = cartesian_laws_text(r.get(), 0, CARTESIAN_LAWS_PRECISE);
+        CHECK(std::string(cartesian_laws_text(r.get(), 0, CARTESIAN_LAWS_LETTERS)) == "{0}*x + {1}");
+        CHECK(std::string(cartesian_laws_text(r.get(), 0, CARTESIAN_LAWS_SHOWN)) == law(r).formula);
+        char* end = nullptr;
+        CHECK(std::strtod(precise.c_str(), &end) == law(r).constants[0]);
+        CHECK(std::string(end).starts_with("*x + ") && std::strtod(end + 5, nullptr) == law(r).constants[1]);
+    }
+    // far from zero: six digits of the offset would be another law
+    std::vector<double> seconds, heights;
+    for (int i = 0; i < 40; ++i) {
+        seconds.push_back(1.7e9 + 10.0 * i);
+        heights.push_back(5.0 + 0.3 * i);
+    }
+    const Result late = pairs(s, seconds, heights);
+    CHECK(cartesian_laws_offset(late.get()) == 1700000195.0);
+    CHECK(std::string(law(late).formula).find("(x - 1.7e+09)") != std::string::npos);
+    for (const int text : {CARTESIAN_LAWS_SHOWN, CARTESIAN_LAWS_PRECISE, CARTESIAN_LAWS_LETTERS})
+        CHECK(std::string(cartesian_laws_text(late.get(), 0, text)).find("(x - 1700000195)") != std::string::npos);
+    // a small change of a large y: six digits of the level would move the curve by more than the change
+    std::vector<double> level, known(x.size(), 0.01);
+    for (size_t i = 0; i < x.size(); ++i) level.push_back(10000123.4 + 2.0 * std::sin(x[i]) + 0.01 * gauss(random));
+    const Result high = owned(cartesian_laws_measured(s, n, x.data(), level.data(), known.data(), nullptr, nullptr, 0));
+    CHECK(law(high).structure == std::string("C*sin(C*x)+C"));
+    const std::string level_shown = cartesian_laws_text(high.get(), 0, CARTESIAN_LAWS_SHOWN);
+    CHECK(std::string(law(high).formula).ends_with(" + 1.00001e+07"));
+    CHECK(level_shown.rfind(" + ") != std::string::npos && std::abs(std::strtod(level_shown.c_str() + level_shown.rfind(" + ") + 3, nullptr) - 10000123.4) < 0.02);
+    // without the suspected point
+    std::vector<double> wrong = y;
+    wrong[12] += 15.0;
+    const Result spoiled = pairs(s, x, wrong);
+    cartesian_laws_point point;
+    CHECK(cartesian_laws_suspect(spoiled.get(), &point) == 1);
+    CHECK(std::string(cartesian_laws_text(spoiled.get(), -1, CARTESIAN_LAWS_SHOWN)) == point.formula);
+    CHECK(std::string(cartesian_laws_text(spoiled.get(), -1, CARTESIAN_LAWS_PRECISE)).size() > std::strlen(point.formula));
+    CHECK(!*cartesian_laws_text(spoiled.get(), -1, CARTESIAN_LAWS_LETTERS) && !*cartesian_laws_text(late.get(), -1, CARTESIAN_LAWS_SHOWN));
+    // nothing for other indices, other kinds and missing arguments
+    double rest[25];
+    CHECK(!*cartesian_laws_text(late.get(), 1000, 0) && !*cartesian_laws_text(late.get(), 0, 3) && !*cartesian_laws_text(nullptr, 0, 0));
+    CHECK(cartesian_laws_residuals(late.get(), 1000, n, x.data(), y.data(), nullptr, rest) == 0);
+    CHECK(cartesian_laws_residuals(late.get(), -1, n, x.data(), y.data(), nullptr, rest) == 0);
+    CHECK(cartesian_laws_residuals(late.get(), 0, n, x.data(), nullptr, nullptr, rest) == 0);
+    CHECK(cartesian_laws_residuals(nullptr, 0, n, x.data(), y.data(), nullptr, rest) == 0);
+    CHECK(cartesian_laws_signs(nullptr) == CARTESIAN_LAWS_NONE);
+    const Result other = owned(cartesian_laws_points(s, "function", n, x.data(), y.data(), nullptr, nullptr, 0));
+    CHECK(!*cartesian_laws_text(other.get(), 0, 0) && cartesian_laws_residuals(other.get(), 0, n, x.data(), y.data(), nullptr, rest) == 0);
+}
+
 struct Calls {
     int count = 0, stop_after = 1 << 30;
     double last = 0.0;
@@ -454,6 +547,7 @@ int main(int argc, char** argv) {
     points(state.get());
     measured(state.get());
     what_the_notice_says(state.get());
+    texts_and_deviations(state.get());
     interface(state.get());
     proposals(state.get());
     damaged_states(text);

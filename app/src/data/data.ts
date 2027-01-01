@@ -1,6 +1,7 @@
 // Measured pairs as a project holds them.
 import type { View } from "../engine/types.ts";
 import { oneLine, type Section } from "../files/lines.ts";
+import type { Project } from "../project/project.ts";
 import { each, either, numbers, range } from "../project/values.ts";
 
 export interface Data {
@@ -20,6 +21,25 @@ const LONGEST_NAME = 120;
 const LONGEST_LABEL = 60;
 
 export const newData = (columns: Data["columns"], name = "Data", labels = columns.map(() => "")): Data => ({ name, labels, columns, shown: true });
+
+/** Puts data into a project, or takes them out. Another table is shown with all its points; a new name keeps the view. */
+export function changeData(project: Project, data: Data | null): Project {
+  const same = data !== null && data.columns === project.data?.columns;
+  return { ...project, data, dataView: same ? project.dataView : null };
+}
+
+/** Smallest rectangle around all points with their uncertainties. It can be a line or a point. */
+export function extentOf({ columns: [x, y, sigma] }: Data): View {
+  const view = { xMin: x[0], xMax: x[0], yMin: y[0], yMax: y[0] };
+  x.forEach((v, i) => {
+    const around = sigma?.[i] ?? 0;
+    view.xMin = Math.min(view.xMin, v);
+    view.xMax = Math.max(view.xMax, v);
+    view.yMin = Math.min(view.yMin, y[i] - around);
+    view.yMax = Math.max(view.yMax, y[i] + around);
+  });
+  return view;
+}
 
 const shortened = (text: string, most: number) => [...oneLine(text)].slice(0, most).join("").trim();
 
