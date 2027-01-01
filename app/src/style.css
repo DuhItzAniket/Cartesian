@@ -19,17 +19,23 @@
   --fs: 0.9375rem;
   --fs-s: 0.84375rem;
   --ctl: max(32px, 1.75rem);
+  /* A number field is as high as every control and looks lower by this much above and below. */
+  --low: 2px;
   --gap: 1;
+  --bar: max(48px, 2.25rem);
   --line-h: max(44px, 2.75rem);
+  /* Tabs at the lower border, on phones. */
+  --nav: max(60px, 3.5rem);
+  --side: 20rem;
   font-size: calc(var(--text-scale) * 100%);
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
 }
 :root[data-density="compact"] { --ctl: max(28px, 1.6rem); --gap: 0.6; }
 :root[data-density="roomy"] { --ctl: max(38px, 1.9rem); --gap: 1.35; }
-:root:not([data-layout="wide"]) { --fs: 1rem; --fs-s: 0.875rem; --ctl: max(44px, 1.75rem); }
+:root:not([data-layout="wide"]) { --fs: 1rem; --fs-s: 0.875rem; --ctl: max(44px, 1.75rem); --low: 4px; --side: 18rem; }
 :root:not([data-layout="wide"], [data-layout="flat"]) { --line-h: max(52px, 3.25rem); }
-@media (pointer: coarse) { :root { --fs: 1rem; --fs-s: 0.875rem; --ctl: max(44px, 1.75rem); } }
+@media (pointer: coarse) { :root { --fs: 1rem; --fs-s: 0.875rem; --ctl: max(44px, 1.75rem); --low: 4px; } }
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; }
 html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
@@ -38,6 +44,8 @@ body { font: 400 var(--fs) / 1.4 var(--text); color: var(--ink); background: var
 h1, h2, h3 { font-size: var(--fs); font-weight: 600; line-height: 1.3; }
 b, strong { font-weight: 600; }
 math { font-family: var(--math); font-size: 1.22em; font-variant-numeric: normal; }
+/* The bar of a root keeps clear of what stands below it. */
+msqrt > :first-child, mroot > :first-child { padding-top: 0.16em; }
 svg { display: block; }
 ul { padding: 0; list-style: none; }
 [hidden] { display: none !important; }
@@ -59,20 +67,22 @@ button, input, select, textarea { font: inherit; color: inherit; font-variant-nu
 @media (hover: hover) { .btn.primary:hover { background: var(--ink2); border-color: var(--ink2); } }
 .btn.quiet { border-color: transparent; background: none; }
 @media (hover: hover) { .btn.quiet:not([aria-pressed="true"], [aria-checked="true"]):hover { background: var(--sunk); } }
-@media (hover: hover) { .btn:is([aria-pressed="true"], [aria-checked="true"]):hover { background: var(--ink2); } }
-.btn.icon { width: var(--ctl); padding: 0; flex: none; }
-.btn[aria-pressed="true"], .btn[aria-checked="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.btn.icon { position: relative; width: var(--ctl); padding: 0; flex: none; }
+/* What is chosen or pressed has the same mark everywhere: its ground, and a bar at one side. Solid ink is for what acts. */
+.btn[aria-pressed="true"] { background: var(--mark); border-color: transparent; }
+.btn[aria-pressed="true"]::before { content: ""; position: absolute; left: -1px; top: 4px; bottom: 4px; width: 2px; background: var(--ink); }
 .btn:disabled { color: var(--ink3); border: 1px dashed var(--edge); background: none; cursor: default; }
 .btn.quiet:disabled { border-color: transparent; opacity: 0.55; }
 .seg { display: flex; flex-wrap: wrap; border: 1px solid var(--edge); border-radius: var(--r); background: var(--raised); min-height: calc(var(--ctl) + 2px); }
-.seg > button { min-height: var(--ctl); border: 0; background: none; padding: 0 0.6rem; flex: 1 1 auto; cursor: pointer; }
+.seg > button { min-height: var(--ctl); border: 0; background: none; padding: 0 0.5rem; flex: 1 1 auto; cursor: pointer; white-space: nowrap; }
+.seg > button:first-child { border-top-left-radius: 3px; border-bottom-left-radius: 3px; }
+.seg > button:last-child { border-top-right-radius: 3px; border-bottom-right-radius: 3px; }
 .seg > button + button { border-left: 1px solid var(--line); }
-@media (hover: hover) { .seg > button:hover { background: var(--sunk); } }
-.seg > [aria-checked="true"] { background: var(--ink); color: var(--paper); font-weight: 600; }
-@media (hover: hover) { .seg > [aria-checked="true"]:hover { background: var(--ink); color: var(--paper); font-weight: 600; } }
+@media (hover: hover) { .seg > button:not([aria-checked="true"]):hover { background: var(--sunk); } }
+.seg > [aria-checked="true"] { background: var(--mark); font-weight: 600; box-shadow: inset 0 -2px var(--ink); }
 .field { min-height: var(--ctl); width: 100%; border: 1px solid var(--edge); border-radius: var(--r); background: var(--raised); padding: 0 0.625rem; }
 select.field { cursor: pointer; }
-.field.number { text-align: right; }
+.field.number { text-align: right; height: var(--ctl); min-height: 0; padding: 0 8px; border: solid transparent; border-width: var(--low) 0; border-radius: 4px / calc(4px + var(--low)); background-clip: padding-box; box-shadow: inset 0 0 0 1px var(--edge); }
 .check { display: flex; align-items: center; gap: 0.6rem; min-height: var(--ctl); cursor: pointer; }
 .check input { appearance: none; width: 1.125rem; height: 1.125rem; border: 1.5px solid var(--edge); border-radius: 2px; background: var(--raised); flex: none; display: grid; place-items: center; cursor: pointer; }
 .check input:checked { background: var(--ink); border-color: var(--ink); }
@@ -104,13 +114,16 @@ input::-moz-range-thumb { width: 0.875rem; height: 0.875rem; border: 0; backgrou
 .swatches i { width: 1.125rem; height: 1.125rem; border-radius: 2px; }
 
 /* The number of an equation */
-.nb { display: inline-grid; place-items: center; width: 1.25rem; height: 1.25rem; border-radius: 50%; font-size: 0.8125rem; font-weight: 600; line-height: 1; flex: none; font-style: normal; }
-[data-curve="1"] { background: var(--curve1); color: var(--on-curve1); }
-[data-curve="2"] { background: var(--curve2); color: var(--on-curve2); }
-[data-curve="3"] { background: var(--curve3); color: var(--on-curve3); }
-[data-curve="4"] { background: var(--curve4); color: var(--on-curve4); }
-[data-curve="5"] { background: var(--curve5); color: var(--on-curve5); }
-[data-curve="6"] { background: var(--curve6); color: var(--on-curve6); }
+.nb { display: inline-grid; place-items: center; width: 1.375rem; height: 1.375rem; border-radius: 50%; font-size: 0.8125rem; font-weight: 600; line-height: 1; flex: none; font-style: normal; }
+[data-curve="1"] { --own: var(--curve1); --on-own: var(--on-curve1); }
+[data-curve="2"] { --own: var(--curve2); --on-own: var(--on-curve2); }
+[data-curve="3"] { --own: var(--curve3); --on-own: var(--on-curve3); }
+[data-curve="4"] { --own: var(--curve4); --on-own: var(--on-curve4); }
+[data-curve="5"] { --own: var(--curve5); --on-own: var(--on-curve5); }
+[data-curve="6"] { --own: var(--curve6); --on-own: var(--on-curve6); }
+[data-curve] { background: var(--own); color: var(--on-own); }
+/* Not drawn: a ring. */
+.nb.off { background: none; color: var(--ink2); box-shadow: inset 0 0 0 2px var(--own); }
 
 .wrong > svg, .wrong b { color: var(--bad); }
 

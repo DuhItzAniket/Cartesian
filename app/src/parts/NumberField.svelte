@@ -5,9 +5,11 @@
     /** Digits after the point that are shown. The field always holds the exact value while it is edited. */
     decimals?: number;
     step?: number;
+    /** Stands behind the number, inside the field. The name of the field says it in words. */
+    unit?: string;
     onchange: (value: number) => void;
   }
-  let { label, value, decimals, step = 1, onchange }: Props = $props();
+  let { label, value, decimals, step = 1, unit = "", onchange }: Props = $props();
   let text = $state<string | null>(null);
 
   const shown = $derived.by(() => {
@@ -42,7 +44,7 @@
   }
 </script>
 
-<input
+<span class={["around", { unit: unit !== "" }]} data-unit={unit}><input
   class="field number"
   type="text"
   inputmode="text"
@@ -54,10 +56,28 @@
   oninput={(e) => (text = e.currentTarget.value)}
   onblur={commit}
   onkeydown={key}
-/>
+/></span>
 
 <style>
+  .around {
+    position: relative;
+    display: block;
+    flex: 1;
+    min-width: 0;
+  }
+  .unit::after {
+    content: attr(data-unit);
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    line-height: 1;
+    pointer-events: none;
+  }
+  .unit input {
+    padding-right: calc(8px + 0.37em);
+  }
   input[aria-invalid="true"] {
-    border-color: var(--bad);
+    box-shadow: inset 0 0 0 1px var(--bad);
   }
 </style>

@@ -40,6 +40,13 @@ export const icons = {
   measured: '<path d="M12 4v16M8 4h8M8 20h8" stroke-width="2"/><path d="M9 9h6v6H9z" fill="currentColor" stroke="none"/>',
   turn: '<path d="M12 4v16M8 14.5c-2.5-.500-4-1.4-4-2.5 0-1.9 3.6-3 8-3s8 1.1 8 3-3.6 3-7 3M15.5 12.5L13 15l2.5 2.5"/>',
   section: '<path d="M4 13.5l8-4 8 4-8 4z"/><path d="M8 10.5V6l4-2 4 2v4.5M12 4v5.5"/>',
+  /** Dragging turns the shape and not the view. */
+  turnshape: '<path d="M12 9l4.5 2.6v5.2L12 19.4l-4.5-2.6v-5.2zM7.5 11.6l4.5 2.6 4.5-2.6M12 14.2v5.2"/><path d="M4.5 9.5A8.5 8.5 0 0118.8 7.3M19.3 3.3v4.2h-4.2"/>',
+  /** The plain cube is the tab of space and nothing else. */
+  addshape: '<path d="M10 3.5l6 3.4v3.6M10 3.5L4 6.9v6.8l6 3.4M4 6.9l6 3.4 6-3.4M10 10.3v6.8M18 14.5v6M15 17.5h6"/>',
+  views: '<path d="M12 13V4M12 13l7.5 4.3M12 13l-7.5 4.3"/>',
+  across: '<path d="M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4"/>',
+  upright: '<path d="M12 4v16M8 8l4-4 4 4M8 16l4 4 4-4"/>',
   cube: '<path d="M12 4l7 4v8l-7 4-7-4V8zM5 8l7 4 7-4M12 12v8"/>',
   play: '<path d="M8 5.5l10.5 6.5L8 18.5z"/>',
   pause: '<path d="M8.5 5.5v13M15.5 5.5v13"/>',
