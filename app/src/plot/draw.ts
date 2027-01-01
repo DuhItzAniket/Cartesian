@@ -22,6 +22,12 @@ export interface Scene {
   readonly size: Size;
   /** Pixels of the canvas per unit of the page. */
   readonly ratio: number;
+  /**
+   * The curves are drawn this many times finer than the canvas in both directions, and every pixel takes the mean. So a line
+   * has no steps on a screen with one pixel per unit, and no cell is left out: a pixel that holds a part of one has a part
+   * of its colour.
+   */
+  readonly finer?: number;
   readonly curves: readonly Curve[];
   /** Number of the curve that lies on top where the widened lines meet. */
   readonly front: number | null;
@@ -80,6 +86,8 @@ export class Painter {
   readonly #notes = document.createElement("canvas");
   readonly #curves = document.createElement("canvas");
   #image: ImageData | null = null;
+  /** For the curves, if they are finer than the ground. */
+  #fine: ImageData | null = null;
   #mask = new Uint8Array(0);
   #wide = new Uint8Array(0);
   #made: { camera: Camera; size: Size; free: Free; solid: string } | null = null;
@@ -135,13 +143,18 @@ export class Painter {
     const { camera, size, ratio, colours, curves } = scene;
     const whole = { width: Math.max(1, Math.round(size.width * ratio)), height: Math.max(1, Math.round(size.height * ratio)) };
     const { width, height } = whole;
-    const pixels = this.#resize(whole);
+    const finer = scene.finer ?? 1;
+    const fine = { width: width * finer, height: height * finer };
+    const pixels = this.#resize(whole, fine);
     const view = viewOf(camera, size);
     const to = transform(view, whole);
 
     const mask = this.#mask.fill(0);
-    curves.forEach((c, i) => mark(mask, whole, c.result, view, c.stale ? STALE : 1 << i));
-    const occupancy = new Occupancy(mask, whole, ratio);
+    for (const [i, c] of curves.entries()) {
+      mark(mask, fine, c.result, view, c.stale ? STALE : 1 << i);
+      if (finer > 1) yield;
+    }
+    const occupancy = new Occupancy(mask, fine, ratio * finer);
     const solid = JSON.stringify(curves.flatMap((c) => (c.stale ? [] : [{ number: c.number, equation: c.result.settings.equation, values: c.result.settings.parameters }])));
     this.#made = { camera, size, free: occupancy.free.bind(occupancy), solid };
     // Former curves keep numbers and boxes away, but are no part of the result.
@@ -176,21 +189,24 @@ export class Painter {
     if (scene.tiles) this.#borders(g, scene.tiles, view, whole, ratio, colours);
 
     yield;
-    pixels.fill(0);
+    const image = this.#fine ?? this.#image!;
+    const lines = new Uint32Array(image.data.buffer).fill(0);
     if (current.some((r) => r.markedCells > 0)) {
       const strokes = curves.map((c): Stroke | null =>
-        c.stale ? null : { colour: packColour(colours[curveNames[c.colour - 1]]), width: c.width * ratio },
+        c.stale ? null : { colour: packColour(colours[curveNames[c.colour - 1]]), width: c.width * ratio * finer },
       );
       const order = curves.map((_, i) => i).sort((a, b) => Number(curves[a].number === scene.front) - Number(curves[b].number === scene.front));
       // Cells in which the formula may have no value stay as thin as they are, so that a pole differs from a curve.
       let wide = mask;
       if (current.some((r) => r.uncertainCells > 0)) {
         wide = this.#wide.fill(0);
-        curves.forEach((c, i) => c.stale || mark(wide, whole, c.result, view, 1 << i, true));
+        curves.forEach((c, i) => c.stale || mark(wide, fine, c.result, view, 1 << i, true));
       }
-      paintCurves(pixels, mask, whole, strokes, order, Math.max(2, Math.round(3 * ratio)), wide);
+      yield;
+      paintCurves(lines, mask, fine, strokes, order, Math.max(2, Math.round(3 * ratio)) * finer, wide);
     }
-    context(this.#curves).putImageData(this.#image!, 0, 0);
+    if (finer > 1) yield;
+    context(this.#curves).putImageData(image, 0, 0);
   }
 
   /** Signs of the tiles, dots of former curves, numbers of the curves. */
@@ -253,7 +269,7 @@ export class Painter {
     const top = size.height / 2 - (made.camera.y - camera.y) / camera.unitsPerPixel - (made.size.height / 2) * scale;
     const still = scale === 1 && this.#ground.width === whole.width && this.#ground.height === whole.height;
     const put = (layer: HTMLCanvasElement) => {
-      if (still) g.drawImage(layer, Math.round(left * ratio), Math.round(top * ratio));
+      if (still) g.drawImage(layer, Math.round(left * ratio), Math.round(top * ratio), whole.width, whole.height);
       else g.drawImage(layer, left * ratio, top * ratio, made.size.width * scale * ratio, made.size.height * scale * ratio);
     };
     const view = viewOf(camera, size);
@@ -289,16 +305,17 @@ export class Painter {
   }
   #pattern: { key: string; pattern: CanvasPattern } | null = null;
 
-  #resize({ width, height }: Size): Uint32Array {
-    for (const canvas of [this.#ground, this.#notes, this.#curves]) {
-      if (canvas.width !== width) canvas.width = width;
-      if (canvas.height !== height) canvas.height = height;
+  #resize({ width, height }: Size, fine: Size): Uint32Array {
+    for (const [canvas, size] of [[this.#ground, { width, height }], [this.#notes, { width, height }], [this.#curves, fine]] as const) {
+      if (canvas.width !== size.width) canvas.width = size.width;
+      if (canvas.height !== size.height) canvas.height = size.height;
     }
-    if (this.#image?.width !== width || this.#image.height !== height) {
-      this.#image = new ImageData(width, height);
-      this.#mask = new Uint8Array(width * height);
-      this.#wide = new Uint8Array(width * height);
-    }
+    if (this.#image?.width !== width || this.#image.height !== height) this.#image = new ImageData(width, height);
+    if (fine.width === width) this.#fine = null;
+    else if (this.#fine?.width !== fine.width || this.#fine.height !== fine.height) this.#fine = new ImageData(fine.width, fine.height);
+    const pixels = fine.width * fine.height;
+    // Kept while the curves are drawn coarser for a movement.
+    if (this.#mask.length !== pixels) [this.#mask, this.#wide] = [new Uint8Array(pixels), new Uint8Array(pixels)];
     return new Uint32Array(this.#image.data.buffer);
   }
 

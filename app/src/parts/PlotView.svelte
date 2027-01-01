@@ -76,7 +76,7 @@
   let wanted: Scene | null = null;
   let frameRequest = 0;
   let lateDrawing: ReturnType<typeof setTimeout> | undefined;
-  /** The scene of the layers, when they were finished, and how many milliseconds they took. */
+  /** The scene of the layers, when they were finished, and how many milliseconds they took, or would without the finer curves. */
   let made: { scene: Scene; at: number; took: number } | null = null;
   /** Late pictures of the present movement, and whether that has happened on this device. */
   let lagging = 0;
@@ -93,6 +93,11 @@
   const SHARE = 5;
   /** After this many milliseconds the rest of the picture is made at once, so that the curve does not lag far behind. */
   const LONGEST = 60;
+  const FINER = 2;
+  /** A finer picture takes so many times as long as the same one without it. */
+  const costOf = ({ finer }: Scene) => (finer === FINER ? 4 : 1);
+  /** Where even the plain picture takes so long, a finer one would hold up what comes next. */
+  const TOO_SLOW = 40;
 
   /** Nothing in the picture has a result and one is being computed. Only after a moment the ground says so, or it would flash. */
   const bare = $derived(session.waiting && session.curves.every((c) => c.stale));
@@ -115,6 +120,8 @@
       size,
       // Canvases above two pixels per unit cost time and show nothing more.
       ratio: Math.min(devicePixelRatio, 2),
+      // At rest, on a screen with one pixel per unit, the curves are drawn twice as fine.
+      finer: devicePixelRatio < 1.5 && session.restless === null ? FINER : 1,
       curves: session.curves,
       front: session.selected === null ? null : session.numberOf(session.selected),
       tiles: tiles?.result ?? null,
@@ -141,7 +148,7 @@
     b !== undefined && a.result === b.result && a.stale === b.stale && a.number === b.number && a.colour === b.colour && a.width === b.width;
   /** The layers can serve for the scene, apart from its camera. */
   function fits(old: Scene, now: Scene): boolean {
-    const same = (["ratio", "size", "front", "tiles", "colours", "fontSize", "waiting"] as const).every((k) => old[k] === now[k]);
+    const same = (["ratio", "finer", "size", "front", "tiles", "colours", "fontSize", "waiting"] as const).every((k) => old[k] === now[k]);
     return same && old.curves.length === now.curves.length && old.curves.every((c, i) => sameCurve(c, now.curves[i]));
   }
 
@@ -155,7 +162,7 @@
     clearTimeout(lateDrawing);
     if (!painter || !wanted) return;
     const now = performance.now();
-    if (open && session.restless !== "view" && open.scene.camera === wanted.camera && open.scene.size === wanted.size && open.scene.colours === wanted.colours) {
+    if (open && session.restless !== "view" && open.scene.camera === wanted.camera && open.from.finer === wanted.finer && open.scene.size === wanted.size && open.scene.colours === wanted.colours) {
       proceed(open, now);
       return;
     }
@@ -167,8 +174,8 @@
     painted = now;
     // One pixel per unit is enough for a picture that moves on a device that cannot keep up.
     if (lagging > 3) weak = true;
-    const scene: Scene = weak && session.restless ? { ...wanted, ratio: 1 } : wanted;
-    let old = made !== null && fits(made.scene, scene) && (moving || made.scene.camera === scene.camera);
+    const scene: Scene = weak && session.restless ? { ...wanted, ratio: 1 } : made && made.took > TOO_SLOW ? { ...wanted, finer: 1 } : wanted;
+    let old = made !== null && fits(made.scene, moving ? { ...scene, finer: made.scene.finer } : scene) && (moving || made.scene.camera === scene.camera);
     if (!old && made && moving && made.scene.size === scene.size && made.scene.ratio === scene.ratio && made.took > 2) {
       const rest = made.at + 8 * made.took - now;
       if (rest > 0) {
@@ -177,7 +184,7 @@
       }
     }
     const full = { ...scene, covered: lastCovered, leader: lastLeader };
-    if (!old && !moving && made && made.took > SLOW && made.scene.camera === scene.camera && made.scene.size === scene.size) {
+    if (!old && !moving && made && made.took * costOf(scene) > SLOW && made.scene.camera === scene.camera && made.scene.size === scene.size) {
       open = { from: wanted, scene: full, parts: painter.begin(full), since: now, took: 0 };
       drawing = true;
       proceed(open, now);
@@ -185,7 +192,7 @@
     }
     const { free } = old ? painter.move(full) : painter.draw(full);
     if (!old) {
-      made = { scene, at: now, took: performance.now() - now };
+      made = { scene, at: now, took: (performance.now() - now) / costOf(scene) };
       judge(made.took, 14);
     }
     finish(scene, free, old);
@@ -207,9 +214,9 @@
     drawing = !part.done || wanted !== job.from;
     if (drawing) frameRequest ||= requestAnimationFrame(paint);
     if (!part.done) return;
-    made = { scene: job.scene, at: now, took: job.took };
+    made = { scene: job.scene, at: now, took: job.took / costOf(job.scene) };
     // One in parts may take a few refreshes before the curve lags behind.
-    judge(job.took, 40);
+    judge(made.took, 40);
     open = null;
     finish(job.scene, part.value.free, false);
   }

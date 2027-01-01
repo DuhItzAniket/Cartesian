@@ -2058,10 +2058,20 @@ const single = {
           marks.set(p, (marks.get(p) ?? new Set()).add(n));
         }
         let bad = 0;
+        /** With one pixel per unit every pixel is the mean of four: beside another curve a mixture of both colours, and of nothing else. */
+        const mixed = (p, colour) => {
+          const near = new Set([-2, -1, 0, 1, 2].flatMap((dy) => [-2, -1, 0, 1, 2].flatMap((dx) => [...(marks.get(p + dy * canvas.width + dx) ?? [])])));
+          const all = [...near].map((n) => colours[n - 1].split(",").map(Number));
+          return all.some((a, i) => all.slice(i + 1).some((b) => {
+            const along = a.map((v, k) => b[k] - v);
+            const share = along.reduce((s, v, k) => s + v * (colour[k] - a[k]), 0) / along.reduce((s, v) => s + v * v, 0);
+            return share > 0 && share < 1 && along.every((v, k) => Math.abs(a[k] + share * v - colour[k]) < 3);
+          }));
+        };
         for (const [p, set] of marks) {
           const colour = [data[4 * p], data[4 * p + 1], data[4 * p + 2]].join();
           // Any curve may stand for another one that marks the same pixel, but nothing else.
-          if (!colours.includes(colour)) bad++;
+          if (!colours.includes(colour)) bad += Number(devicePixelRatio > 1 || !mixed(p, colour.split(",").map(Number)));
           else if (set.size === 1 && colours[[...set][0] - 1] !== colour) {
             // The pixel can also belong to a neighbouring cell of the other curve.
             const other = colours.indexOf(colour) + 1;

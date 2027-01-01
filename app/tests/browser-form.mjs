@@ -335,6 +335,50 @@ export const formSingle = {
     }
   },
 
+  async "a steep line has no steps on a screen with one pixel per unit, and every row of pixels has its colour"() {
+    const t = await open("computer");
+    const { page } = t;
+    await add(t, "y = 4.37 x + 0.3");
+    await command(t, "Hide the empty tiles of equation 1");
+    await settled(page);
+    await page.waitForTimeout(150);
+    const { rows, most, full } = await page.evaluate(() => {
+      const canvas = document.querySelector("[role=application] canvas");
+      const { width, height } = canvas;
+      const view = JSON.parse(canvas.dataset.view);
+      const { data } = canvas.getContext("2d").getImageData(0, 0, width, height);
+      const of = (name) => [1, 3, 5].map((i) => Number.parseInt(document.documentElement.style.getPropertyValue(`--${name}`).trim().slice(i, i + 2), 16));
+      const [line, paper] = [of("curve1"), of("paper")];
+      // The middle of the line in every row, from the share of its colour in the pixels. Rows with an axis or a number are left out.
+      const middles = [];
+      let full = 0;
+      // The disc with the number of the curve stands near the lower border.
+      for (let y = 0; y < 0.6 * height; y++) {
+        let [sum, at, other] = [0, 0, false];
+        // What the line should be, for the part of the row in which it is looked for.
+        const near = ((view.yMax - ((y + 0.5) / height) * (view.yMax - view.yMin) - 0.3) / 4.37 - view.xMin) / (view.xMax - view.xMin) * width;
+        for (let x = Math.max(0, Math.round(near) - 12); x < Math.min(width, near + 12); x++) {
+          const p = 4 * (y * width + x);
+          const share = (paper[0] - data[p]) / (paper[0] - line[0]);
+          if (Math.abs(share) < 0.02) continue;
+          // A mixture of both colours and nothing else.
+          if ([1, 2].some((k) => Math.abs(paper[k] + share * (line[k] - paper[k]) - data[p + k]) > 4)) other = true;
+          [sum, at] = [sum + share, at + share * x];
+          if (share > 0.99) full++;
+        }
+        if (!other && sum > 0) middles.push([y, at / sum]);
+      }
+      const n = middles.length;
+      const mean = (k) => middles.reduce((s, m) => s + m[k], 0) / n;
+      const [my, mx] = [mean(0), mean(1)];
+      const slope = middles.reduce((s, [y, x]) => s + (y - my) * (x - mx), 0) / middles.reduce((s, [y]) => s + (y - my) ** 2, 0);
+      return { rows: n, most: Math.max(...middles.map(([y, x]) => Math.abs(x - mx - slope * (y - my)))), full: full / n };
+    });
+    assert.ok(rows > 300 && full >= 1, `${rows} rows, ${full} pixels in full colour each`);
+    assert.ok(most < 0.4, `the line is up to ${most.toFixed(2)} pixels beside its middle`);
+    await finish(t);
+  },
+
   async "the heading of the details and the line name the entry that they are about, also beside a new line"() {
     for (const size of ["computer", "phone"]) {
       const t = await open(size);
