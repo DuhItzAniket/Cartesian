@@ -385,6 +385,14 @@ void texts_and_deviations(const cartesian_laws_state* s) {
     CHECK(std::string(law(late).formula).find("(x - 1.7e+09)") != std::string::npos);
     for (const int text : {CARTESIAN_LAWS_SHOWN, CARTESIAN_LAWS_PRECISE, CARTESIAN_LAWS_LETTERS})
         CHECK(std::string(cartesian_laws_text(late.get(), 0, text)).find("(x - 1700000195)") != std::string::npos);
+    // a small change of a large y: six digits of the level would move the curve by more than the change
+    std::vector<double> level, known(x.size(), 0.01);
+    for (size_t i = 0; i < x.size(); ++i) level.push_back(10000123.4 + 2.0 * std::sin(x[i]) + 0.01 * gauss(random));
+    const Result high = owned(cartesian_laws_measured(s, n, x.data(), level.data(), known.data(), nullptr, nullptr, 0));
+    CHECK(law(high).structure == std::string("C*sin(C*x)+C"));
+    const std::string level_shown = cartesian_laws_text(high.get(), 0, CARTESIAN_LAWS_SHOWN);
+    CHECK(std::string(law(high).formula).ends_with(" + 1.00001e+07"));
+    CHECK(level_shown.rfind(" + ") != std::string::npos && std::abs(std::strtod(level_shown.c_str() + level_shown.rfind(" + ") + 3, nullptr) - 10000123.4) < 0.02);
     // without the suspected point
     std::vector<double> wrong = y;
     wrong[12] += 15.0;

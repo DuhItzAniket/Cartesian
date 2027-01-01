@@ -122,7 +122,8 @@ unsigned cartesian_laws_signs(const cartesian_laws_result* result);
 
 /* Measured pairs: a law as text. Index -1 is the first law without the suspected point, which has no LETTERS. "" if there is none. */
 enum {
-    CARTESIAN_LAWS_SHOWN = 0,   /* 6 digits, as `formula`, but as many for the offset as it needs: (x - 1700000195) and not (x - 1.7e+09) */
+    CARTESIAN_LAWS_SHOWN = 0,   /* 6 digits, as `formula`, or as many as the curve needs to stay where it is: (x - 1700000195) and not
+                                   (x - 1.7e+09), 10000123.4 + 2*sin(x) and not 1.00001e+07 + 2*sin(x) */
     CARTESIAN_LAWS_PRECISE = 1, /* constants and offset read back to the same double-precision numbers */
     CARTESIAN_LAWS_LETTERS = 2  /* the same with {0}, {1} and so on in the place of constants[0], constants[1] and so on */
 };

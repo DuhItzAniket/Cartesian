@@ -119,9 +119,9 @@ private:
     size_t at_ = 0;
 };
 
-std::string shortest(double value) {
+std::string shortest(double value, int digits = 6) {
     char buffer[40];
-    std::snprintf(buffer, sizeof buffer, "%.6g", value);
+    std::snprintf(buffer, sizeof buffer, "%.*g", digits, value);
     return buffer;
 }
 
@@ -238,14 +238,15 @@ double power(double u, int n) {
     return n < 0 ? 1.0 / out : out;
 }
 
-// Constants with 6 digits, with all digits, or as {0}, {1} and so on, their places in the list of constants.
+// Constants with 6 digits or as many as are wanted, with all digits, or as {0}, {1} and so on, their places in the list of constants.
 enum class Style { usual, precise, letters };
 
 struct Pen {
     const double* c;
     Style style = Style::usual;
+    int digits = 6;  // of the usual style
 
-    std::string number(double value) const { return style == Style::precise ? lossless(value) : shortest(value); }
+    std::string number(double value) const { return style == Style::precise ? lossless(value) : shortest(value, digits); }
     std::string constant(int index) const { return style == Style::letters ? "{" + std::to_string(index) + "}" : number(c[index]); }
 };
 
@@ -2130,13 +2131,34 @@ std::unique_ptr<Result> rank_trees(const TreeKind& data, Kind kind, const std::s
     const auto printed = [&](const Tree& tree, const Vector& constants) {
         return in_x(print_sum(tree.terms, {constants.data()}, variable) + (kind == Kind::curve ? " = 0" : ""));
     };
-    // The same with enough digits of the offset for a curve that does not move.
-    const auto further_texts = [&](const Tree& tree, const Vector& constants) {
+    // The same with enough digits for a curve that does not move. Six are too few for a small change of a large y, as 10000123 + 2*sin(x),
+    // and where large terms cancel: more are taken until no point of the curve moves by more than a tenth of the misfit or 1e-5 of the range of y.
+    const auto further_texts = [&](const Tree& tree, const Vector& constants, double misfit) {
+        const double size = std::abs(fitter.offset);
         const auto shifted = [&](double error) {
-            return fitter.offset == 0.0 ? "x" : std::string("(x ") + (fitter.offset < 0.0 ? "+ " : "- ") + lossless(std::abs(fitter.offset), error) + ")";
+            return size == 0.0 ? "x" : std::string("(x ") + (fitter.offset < 0.0 ? "+ " : "- ") + lossless(size, error) + ")";
         };
-        const std::string near = shifted(1e-6 * fitter.sx), same = shifted(0.0);
-        return Texts{in_x(print_sum(tree.terms, {constants.data()}, near)), in_x(print_sum(tree.terms, {constants.data(), Style::precise}, same)),
+        Arena arena(last.n);
+        const auto values = [&](const Vector& c, const Vector& at) {
+            Vector out(at.size());
+            sum_value(tree.terms, c.data(), at.data(), nullptr, false, arena, out.data());
+            return out;
+        };
+        const Vector wanted = values(constants, last.x());
+        const double range = last.range_of_y() * last.sy;
+        const double allowed = std::max(0.1 * misfit, range > 0.0 ? 1e-5 * range : 1e-6 * std::abs(wanted[0]));
+        int digits = 6;
+        double error = 1e-6 * fitter.sx;
+        for (; digits < 17; ++digits, error *= 0.1) {
+            Vector c = constants, at = last.x();
+            for (double& v : c) v = std::strtod(shortest(v, digits).c_str(), nullptr);
+            const double moved = (fitter.offset < 0.0 ? -1.0 : 1.0) * (size - std::strtod(lossless(size, error).c_str(), nullptr));
+            for (double& v : at) v += moved;
+            const Vector found = values(c, at);
+            if (std::equal(found.begin(), found.end(), wanted.begin(), [&](double a, double b) { return std::abs(a - b) <= allowed; })) break;
+        }
+        const std::string near = shifted(error), same = shifted(0.0);
+        return Texts{in_x(print_sum(tree.terms, {constants.data(), Style::usual, digits}, near)), in_x(print_sum(tree.terms, {constants.data(), Style::precise}, same)),
                      in_x(print_sum(tree.terms, {constants.data(), Style::letters}, same))};
     };
     std::vector<Law> laws;
@@ -2210,13 +2232,13 @@ std::unique_ptr<Result> rank_trees(const TreeKind& data, Kind kind, const std::s
                 out->suspect_y = y[index];
                 out->suspect_structure = tree.name;
                 out->suspect_formula = printed(tree, in_units(tree, c));
-                out->suspect_texts = further_texts(tree, in_units(tree, c));
+                out->suspect_texts = further_texts(tree, in_units(tree, c), 0.0);
                 out->suspect_texts.letters.clear();  // its constants are not part of the result
             }
         }
         for (Law& law : out->laws) {
             if (!benchmark) {
-                law.texts = further_texts(*law.tree, law.constants);
+                law.texts = further_texts(*law.tree, law.constants, law.misfit);
                 law.terms = law.tree->terms;
             }
             law.tree = nullptr;
