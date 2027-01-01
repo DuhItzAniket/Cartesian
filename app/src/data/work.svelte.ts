@@ -1,4 +1,6 @@
-import { PlotError, type Engine, type LawsResult } from "../engine/types.ts";
+import { faultClaim, lawsClaim } from "../claims.ts";
+import { PlotError, type Engine, type Law, type LawsResult } from "../engine/types.ts";
+import type { LineContent } from "../line.ts";
 import type { Project } from "../project/project.ts";
 import { addLaw } from "./add-law.ts";
 import type { Data } from "./data.ts";
@@ -13,6 +15,8 @@ export interface LawsHost {
   readonly usedLetters: Iterable<string>;
   /** Makes one step for Undo. */
   change(project: Project): void;
+  /** The next answer in the line is read out once. */
+  announce?(): void;
 }
 
 export type LawsState =
@@ -37,6 +41,12 @@ export class LawsWork {
   #answers = $state.raw<ReadonlyMap<Columns, LawsResult | PlotError>>(new Map());
   #running = $state.raw<{ readonly columns: Columns; readonly stop: AbortController } | null>(null);
   #share = $state.raw<number | null>(null);
+  /** The table to which the two choices below belong. */
+  #chosenFor: Columns | null = null;
+  /** The law whose curve is shown, by its place in the list. */
+  chosen = $state(0);
+  /** The laws that do not describe the data were asked for. */
+  closest = $state(false);
 
   constructor(host: LawsHost) {
     this.#host = host;
@@ -51,6 +61,24 @@ export class LawsWork {
     return answer instanceof PlotError ? { kind: "refused", message: answer.message, row: answer.kind === "data" ? answer.position : null } : { kind: "found", result: answer };
   }
 
+  /** The laws that may be shown now: none that does not describe the data, unless somebody asked for them. */
+  get shown(): readonly Law[] {
+    const { state } = this;
+    if (state.kind !== "found" || state.result.outcome === "none") return [];
+    return state.result.outcome !== "undescribed" ? state.result.laws : this.closest ? state.result.closest : [];
+  }
+
+  /** What the line below the picture says. */
+  get line(): LineContent {
+    const { state } = this;
+    return {
+      claim: state.kind === "found" ? lawsClaim(state.result, this.chosen, this.closest) : state.kind === "refused" ? faultClaim(state.message) : null,
+      about: "",
+      work: state.kind === "searching" ? { name: "Searching for laws", share: state.share, stop: () => this.stop() } : null,
+      act: (action) => void (action === "closest" && (this.closest = true)),
+    };
+  }
+
   /** One search at a time; a new one ends the former. */
   async find(): Promise<void> {
     const columns = this.#host.project.data?.columns;
@@ -59,6 +87,8 @@ export class LawsWork {
     const running = { columns, stop: new AbortController() };
     this.#running = running;
     this.#share = null;
+    this.#choose(columns);
+    this.#host.announce?.();
     const watch = { signal: running.stop.signal, onProgress: (share: number) => void (this.#running === running && (this.#share = share)) };
     let answer: LawsResult | PlotError;
     try {
@@ -82,7 +112,16 @@ export class LawsWork {
 
   /** Called after every change of the project: nobody waits for the laws of another table. */
   follow(): void {
-    if (this.#running && this.#running.columns !== this.#host.project.data?.columns) this.stop();
+    const columns = this.#host.project.data?.columns ?? null;
+    if (this.#running && this.#running.columns !== columns) this.stop();
+    if (columns !== this.#chosenFor) this.#choose(columns);
+  }
+
+  /** The first law of a table, and not the laws that do not describe it. */
+  #choose(columns: Columns | null): void {
+    this.#chosenFor = columns;
+    this.chosen = 0;
+    this.closest = false;
   }
 
   /** Adds the law at this place of the list to the equations. Returns the number of the equation, or null if there is no room or no such law. */

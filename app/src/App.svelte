@@ -24,10 +24,13 @@
   import SettingsDialog from "./parts/SettingsDialog.svelte";
   import TileLegend from "./parts/TileLegend.svelte";
   import Toolbar from "./parts/Toolbar.svelte";
+  import Tools from "./parts/Tools.svelte";
   import TopBar from "./parts/TopBar.svelte";
   import { lineOf } from "./line.ts";
   import { Session } from "./session.svelte.ts";
   import { isEmpty } from "./project/project.ts";
+  import { dataView } from "./data/view.ts";
+  import { simulateView } from "./simulate/view.ts";
   import { shapeTitle } from "./project/space.ts";
   import { sectionName } from "./space/scene.ts";
 
@@ -68,12 +71,15 @@
   });
   const phone = $derived(layout === "phone");
 
+  /** What a picture with a view of its own puts into the places of the page. Null for the plane and space. */
+  const own = $derived(session.picture === "simulate" ? simulateView : session.picture === "data" ? dataView : null);
+
   let touch = $state(matchMedia("(pointer: coarse)").matches);
   let letters = $state(false);
   /** The field of the first page is in use. */
   let firstField = $state(false);
   /** The keys for formulas take the place of the keyboard of the system on phones. */
-  const typing = $derived(session.start ? firstField : session.editing !== null);
+  const typing = $derived(session.start ? firstField : session.editing !== null || session.fieldOpen);
   const small = $derived(phone || layout === "flat");
   const keys = $derived(small && touch && typing && !letters);
   /** One of the two keyboards takes a part of a small window. The picture and the open line share the rest. */
@@ -105,7 +111,7 @@
   // line, a tool, a box in the plot, a section that was switched on, a shape that turns by itself, the first page over a
   // project. Then it leaves the application. What a file contains is not taken away.
   closedByBack(() => session.start && !isEmpty(session.project), () => (session.start = false));
-  closedByBack(() => !session.start && !session.inSpace && session.tool !== "select", () => session.useTool("select"));
+  closedByBack(() => !session.start && session.picture === "plane" && session.tool !== "select", () => session.useTool("select"));
   const spatial = $derived(!session.start && session.inSpace);
   closedByBack(() => spatial && session.spaceTool !== "turn", () => (session.spaceTool = "turn"));
   closedByBack(() => spatial && session.sectionOpened && session.project.space.section !== null, () => session.toggleSection());
@@ -139,6 +145,7 @@
 
   const detailsTitle = $derived.by(() => {
     if (session.inSpace && session.atSection && session.project.space.section) return `Section ${sectionName(session.project.space.section)}`;
+    if (own) return own.names.details;
     if (session.selected === null) return "Details";
     const e = session.equation(session.selected);
     return e?.shape ? shapeTitle(e.shape) : `${session.inSpace ? "Surface" : "Equation"} ${session.numberOf(session.selected)}`;
@@ -169,12 +176,13 @@
     </div>
   {:else}
     <main class="work">
-      <aside class="side list" aria-label="Equations and parameters">
+      <aside class="side list" aria-label={own?.names.sheet ?? "Equations and parameters"}>
         {#if layout === "flat" && !tight}<div class="places"><PlaceSwitch {session} /></div>{/if}
-        <EquationList {session} {keys} />
+        {#if own}<own.Sheet {session} {layout} {keys} />{:else}<EquationList {session} {keys} />{/if}
       </aside>
-      <section class="mid" aria-label="Plot">
-        {#if !small}<Toolbar {session} {layout} />{/if}
+      <section class="mid" aria-label={own?.names.picture ?? "Plot"}>
+        {#if !small && own}<div class="places alone"><PlaceSwitch {session} /></div>
+        {:else if !small}<Toolbar {session} {layout} />{/if}
         {#if phone && !tight}
           <div class="places">
             <PlaceSwitch {session} />
@@ -183,13 +191,23 @@
             {/if}
           </div>
         {/if}
-        {#if session.inSpace}<SpaceView {session} {layout} />{:else}<PlotView {session} {layout} />{/if}
-        <Line {session} {layout} content={lineOf(session, layout === "wide")}>{#snippet legend()}<TileLegend {session} />{/snippet}</Line>
+        {#if own}
+          <div class="stage">
+            <div class="picture"><own.View {session} {layout} /></div>
+            <Tools commands={own.commands(session)} tools={own.tools} few={own.few} {small} />
+          </div>
+          {#if own.Controls}
+            <Line {session} {layout} content={own.line(session)}>{#snippet controls()}<own.Controls {session} {layout} />{/snippet}</Line>
+          {:else}<Line {session} {layout} content={own.line(session)} />{/if}
+        {:else}
+          {#if session.inSpace}<SpaceView {session} {layout} />{:else}<PlotView {session} {layout} />{/if}
+          <Line {session} {layout} content={lineOf(session, layout === "wide")}>{#snippet legend()}<TileLegend {session} />{/snippet}</Line>
+        {/if}
       </section>
       {#if docked}
-        <aside class="side inspector" aria-label="Inspector">{#if session.inSpace}<SpaceInspector {session} />{:else}<Inspector {session} />{/if}</aside>
+        <aside class="side inspector" aria-label="Inspector">{#if own}<div class="head"><h2>{detailsTitle}</h2></div><own.Details {session} />{:else if session.inSpace}<SpaceInspector {session} />{:else}<Inspector {session} />{/if}</aside>
       {/if}
-      {#if keys}<FormulaKeys onletters={useLetters} ondone={() => session.editing !== null && session.keep(session.editing)} />{/if}
+      {#if keys}<FormulaKeys system={own === simulateView} onletters={useLetters} ondone={() => session.editing !== null && session.keep(session.editing)} />{/if}
     </main>
   {/if}
 
@@ -197,14 +215,15 @@
   {#if session.notice && session.start}<Notice {session} floating />{/if}
 </div>
 
-{#if session.dialog === "export" && session.inSpace}<SpaceExport {session} {layout} />
+{#if session.dialog === "export" && own}{#if own.Export}<own.Export {session} {layout} />{/if}
+{:else if session.dialog === "export" && session.inSpace}<SpaceExport {session} {layout} />
 {:else if session.dialog === "export"}<ExportDialog {session} {layout} />
 {:else if session.dialog === "settings"}<SettingsDialog {session} />
 {:else if session.dialog === "help"}<HelpDialog {session} />
 {:else if session.dialog === "commands"}<CommandDialog {session} />
 {:else if session.dialog === "details"}
   <Dialog title={detailsTitle} kind="panel" onclose={() => (session.dialog = null)}>
-    {#if session.inSpace}<SpaceInspector {session} headed={false} />{:else}<Inspector {session} headed={false} />{/if}
+    {#if own}<own.Details {session} />{:else if session.inSpace}<SpaceInspector {session} headed={false} />{:else}<Inspector {session} headed={false} />{/if}
   </Dialog>
 {/if}
 
@@ -250,6 +269,20 @@
   .places > :global(.seg) {
     flex: 1;
   }
+  .alone > :global(.seg) {
+    flex: none;
+  }
+  .stage {
+    position: relative;
+    flex: 1;
+    display: flex;
+    min-height: 0;
+  }
+  .picture {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+  }
   .tablet .work {
     grid-template-columns: 18rem minmax(0, 1fr);
   }
@@ -275,7 +308,7 @@
     flex: 1 0 auto;
     border-bottom: 1px solid var(--line);
   }
-  .phone .mid > :global(.plot) {
+  .phone .mid > :global(:is(.plot, .stage)) {
     flex: 1 0 max(100px, min(180px, 100vh - 258px), min(41vh, 100vh - 424px));
   }
   .phone .list {
@@ -305,7 +338,7 @@
     flex: 1;
     min-height: 0;
   }
-  .phone.keyed .mid > :global(.plot) {
+  .phone.keyed .mid > :global(:is(.plot, .stage)) {
     flex: 1 0 min(100px, 16vh);
     height: auto;
   }

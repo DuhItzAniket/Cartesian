@@ -2067,6 +2067,24 @@ single["settings of a version with a light logo are read, and the logo stays ink
   assert.deepEqual([kept.mode, kept.density, "logo" in kept], ["dark", "compact", false]);
   await finish(t);
 };
+single["a picture without a view cannot be opened, and a file that has one keeps what is in it"] = async () => {
+  const text = "cartesian-project 3\ntitle = Spring\n[view]\npicture = simulate\n[system]\nformula = x'' = -x\nend = 20\nrows = 500\n[equation 1]\nformula = y = x\n[parameter x(0)]\nvalue = 2\nrange = -10 to 10\n";
+  for (const size of ["computer", "phone"]) {
+    const t = await open(size, "light", { store: { project: text } });
+    const { page } = t;
+    assert.match(await settled(page), /^Plot, .*Equation 1: y = x/);
+    assert.deepEqual(await page.getByRole("radiogroup", { name: "Picture" }).getByRole("radio").allInnerTexts(), ["Plane", "Space"]);
+    await page.keyboard.press("Control+k");
+    const list = page.getByRole("dialog");
+    await list.waitFor();
+    for (const name of ["Simulate", "Data"]) assert.equal(await list.getByText(name, { exact: true }).count(), 0, name);
+    await page.keyboard.press("Escape");
+    const file = await download(t, () => command(t, "Save project"));
+    const saved = file.bytes.toString("utf8");
+    for (const part of ["picture = simulate", "formula = x'' = -x", "[parameter x(0)]\nvalue = 2"]) assert.ok(saved.includes(part), part);
+    await finish(t);
+  }
+};
 /** The engine for shapes in space and for runs in its workers. */
 single["shapes in space and runs: stored results, progress, and work that is given up"] = async () => {
   const folder = mkdtempSync(join(tmpdir(), "cartesian-engine-page-"));

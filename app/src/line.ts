@@ -23,6 +23,8 @@ export interface LineContent {
   /** What the claim is about, in front of it for screen readers: "Equation 1". Empty for a run and laws. */
   readonly about: string;
   readonly work: Work | null;
+  /** Another claim follows soon, as while a run is computed. The line keeps its number of rows until then. */
+  readonly passing?: boolean;
   /** The button of the claim was pressed. */
   act?(action: Action): void;
 }

@@ -2,7 +2,10 @@ import { files } from "#files";
 import { settings } from "./appearance/settings.svelte.ts";
 import { PlotError, type Box, type Engine, type Formula, type FormulaNode, type PlotRequest, type PlotResult, type PolytopeKind, type PolytopeResult, type Problem, type Reading, type SurfaceResult, type Tile, type TileBounds } from "./engine/types.ts";
 import { addRecent, keep, load, recentFiles, type Recent } from "./files/store.ts";
+import { changeData, type Data } from "./data/data.ts";
+import { LawsWork } from "./data/work.svelte.ts";
 import { lineOf } from "./formula/text.ts";
+import { shownPicture } from "./pictures.ts";
 import { boundsOf, nearestCell } from "./plot/cells.ts";
 import type { Curve } from "./plot/draw.ts";
 import { cameraOnAll, extent } from "./plot/fit.ts";
@@ -19,6 +22,7 @@ import { firstSpace, firstSpaceCamera, newShape, shapeTitle, type Look, type Pla
 import { sameCamera } from "./space/camera.ts";
 import { roundBox } from "./space/heights.ts";
 import { offsets } from "./space/section.ts";
+import { SimulationWork } from "./simulate/work.svelte.ts";
 import { SpaceWork } from "./space/work.svelte.ts";
 
 /** What the page knows about an equation at this moment. */
@@ -116,6 +120,11 @@ export class Session {
   /** Dragging turns the shape itself instead of the view. */
   dragsShape = $state(false);
   readonly space = new SpaceWork(this);
+  /** The system of the project and its run, and the search for laws in its data. */
+  readonly simulation: SimulationWork;
+  readonly laws: LawsWork;
+  /** A field for formulas is open in a view of its own, so the keys for formulas are wanted there as well. */
+  fieldOpen = $state(false);
   size = $state.raw<Size | null>(null);
   tile = $state.raw<{ id: number; content: string; tile: Tile; bounds: TileBounds } | null>(null);
   /** The curve and the point of the plane next to which a cell is shown. */
@@ -167,6 +176,8 @@ export class Session {
 
   constructor(engine: Engine) {
     this.engine = engine;
+    this.simulation = new SimulationWork(this);
+    this.laws = new LawsWork(this);
     const last = load("project");
     const kept = last === null ? null : readHistory(load("history"), last);
     let project = kept?.present ?? newProject();
@@ -216,6 +227,7 @@ export class Session {
     const { document } = this.project;
     this.#take();
     if (this.project.document !== document) {
+      this.simulation.reset();
       this.#trust();
       this.sectionOpened = false;
     }
@@ -239,6 +251,8 @@ export class Session {
 
   /** The equations of the plane, and those of the picture that is open. */
   readonly plane = $derived<readonly Equation[]>(entriesOf(this.project, "plane"));
+  /** The picture that is seen. */
+  readonly picture = $derived<OpenPicture>(shownPicture(this.project.picture));
   /** Where new entries belong, and whose are in the list. */
   readonly place = $derived<Place>(placeOf(this.project.picture));
   readonly entries = $derived<readonly Equation[]>(entriesOf(this.project, this.place));
@@ -448,10 +462,23 @@ export class Session {
     const present = new Set(this.plane.map((e) => e.id));
     for (const id of this.#plots.keys()) if (!present.has(id)) this.#forget(id);
     if (this.inSpace) this.space.follow(this.entries, this.project.space);
-    else {
-      this.space.rest();
-      for (const e of this.plane) this.#plot(e);
-    }
+    else this.space.rest();
+    if (this.picture === "plane") for (const e of this.plane) this.#plot(e);
+    this.simulation.follow(this.picture === "simulate");
+    this.laws.follow();
+  }
+
+  /** The next answer in the line of the open view is read out once. */
+  announce(): void {
+    this.awaited = "view";
+  }
+  /** Every letter that a formula of the project uses, in any picture. */
+  get usedLetters(): string[] {
+    const readings = this.project.equations.map((e) => this.reading(e.text, e.place));
+    return [...readings.flatMap((r) => (r?.ok ? r.parameters : [])), ...(this.simulation.system?.parameters ?? [])];
+  }
+  setData(data: Data | null): void {
+    this.change(changeData(this.project, data));
   }
 
   readonly #reading = new Set<string>();
@@ -831,7 +858,7 @@ export class Session {
 
   /** Opens the other picture of the project. */
   goTo(picture: OpenPicture): void {
-    if (picture === this.project.picture) return;
+    if (picture === this.picture) return;
     this.#leavePicture();
     this.change({ ...this.project, picture });
     this.#reselect();
@@ -859,6 +886,7 @@ export class Session {
     this.trace = null;
     this.playing = false;
     this.atSection = false;
+    this.fieldOpen = false;
   }
 
   changeSpace(change: Partial<Space>, group: string | null = null): void {
@@ -1000,7 +1028,7 @@ export class Session {
   }
 
   readonly #versions = () => ({ application: __APP_VERSION__, engine: this.engineVersion });
-  text = () => writeProject(this.project, this.view ?? this.project.range, this.#versions());
+  text = (run: Uint8Array | null = null) => writeProject(this.project, this.view ?? this.project.range, this.#versions(), run);
   /** Name of the file into which the next saving goes. */
   readonly fileName = $derived(this.#files.get(this.project.document)?.name ?? null);
   /** The view does not count: looking around is no work that could be lost. */
@@ -1035,8 +1063,12 @@ export class Session {
     try {
       // What is written is the project of this moment, also if it is changed while the dialog is open.
       const { project } = this;
-      const text = this.text();
+      const alone = this.text();
+      const view = this.view ?? project.range;
       const former = this.fileName;
+      // A run goes into the file, so that it goes on where it was. The copy on the device has none; it is computed again.
+      const run = await this.simulation.save();
+      const text = run ? writeProject(project, view, this.#versions(), run) : alone;
       const name = await files.saveProject(project.document, project.title, text, again && former !== null);
       if (name === null) return;
       const shown = name || former || project.title;
@@ -1079,8 +1111,8 @@ export class Session {
       this.say({ text: `${name || "The file"} was not opened. ${messageOf(error)}`, wrong: true });
       return false;
     }
-    const { project, notes, versions } = read;
-    const left = this.#show(project, true);
+    const { project, notes, versions, run } = read;
+    const left = this.#show(project, true, run);
     if (isFile) this.#file(name || project.title);
     addRecent(name || project.title, text);
     this.recent = recentFiles();
@@ -1104,7 +1136,7 @@ export class Session {
    * Replaces the project. Undo leads back to the former one with its file and everything in it, so there is no
    * question before; if it had changes that are in no file, the message for the user is returned.
    */
-  #show(project: Project, fromFile = false): Notice | null {
+  #show(project: Project, fromFile = false, run: Uint8Array<ArrayBuffer> | null = null): Notice | null {
     const [before, unsaved] = [this.project, this.unsaved];
     this.notice = null;
     this.#lastSection = null;
@@ -1116,6 +1148,7 @@ export class Session {
     this.tile = null;
     this.trace = null;
     this.start = false;
+    this.simulation.reset(run);
     this.change(size ? { ...project, camera, range: null } : project);
     this.#trust(fromFile);
     this.playing = false;

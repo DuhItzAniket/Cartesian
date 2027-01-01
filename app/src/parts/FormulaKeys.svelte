@@ -2,7 +2,13 @@
   // Keys for formulas on phones. They act on the focused text field, which keeps the focus.
   import Icon from "./Icon.svelte";
 
-  let { onletters, ondone = () => {} }: { onletters: () => void; ondone?: () => void } = $props();
+  interface Props {
+    /** The letters of a system, with the time and the sign of a derivative, in place of those of an equation. */
+    system?: boolean;
+    onletters: () => void;
+    ondone?: () => void;
+  }
+  let { system = false, onletters, ondone = () => {} }: Props = $props();
 
   interface Key {
     readonly face: string;
@@ -13,11 +19,12 @@
     readonly kind?: "digit" | "name";
   }
   const digit = (d: string): Key => ({ face: d, name: d, text: d, kind: "digit" });
-  const rows: readonly (readonly Key[])[] = [
+  const letter = (l: string): Key => ({ face: l, name: l, text: l, kind: "name" });
+  const rows = $derived<readonly (readonly Key[])[]>([
     [
-      { face: "x", name: "x", text: "x", kind: "name" },
-      { face: "y", name: "y", text: "y", kind: "name" },
-      { face: "z", name: "z", text: "z", kind: "name" },
+      letter("x"),
+      letter("y"),
+      ...(system ? [letter("t"), { face: "\u2032", name: "derivative", text: "'" }] : [letter("z")]),
       { face: "(", name: "opening bracket", text: "(" },
       { face: ")", name: "closing bracket", text: ")" },
       { face: "power", name: "to the power of", text: "^" },
@@ -27,7 +34,7 @@
     [digit("4"), digit("5"), digit("6"), { face: "\u00d7", name: "times", text: "*" }, { face: "\u03c0", name: "pi", text: "pi" }, { face: "cos", name: "cos", text: "cos()", back: 1 }],
     [digit("1"), digit("2"), digit("3"), { face: "\u2212", name: "minus", text: "-" }, { face: "e", name: "e", text: "e", kind: "name" }, { face: "ln", name: "ln", text: "ln()", back: 1 }],
     [{ face: "abc", name: "abc, letters" }, digit("0"), { face: ".", name: "decimal point", text: ".", kind: "digit" }, { face: "+", name: "plus", text: "+" }, { face: "=", name: "equals", text: "=" }, { face: "Done", name: "Done" }],
-  ];
+  ]);
 
   /** Without a further bracket, all brackets of the text have their partner; one more would have none. */
   function stepsOver(text: string, at: number): boolean {
@@ -72,10 +79,11 @@
 
 <div class="keys" role="group" aria-label="Formula keys" data-keys>
   {#each rows as row, i (i)}
+    <div class="row">
     {#each row as key (key.face)}
       <button
         type="button"
-        class={[key.kind ?? "sign", { seventh: row.length === 7, done: key.face === "Done" }]}
+        class={[key.kind ?? "sign", { done: key.face === "Done" }]}
         aria-label={key.name}
         tabindex="-1"
         onpointerdown={(e) => e.preventDefault()}
@@ -84,14 +92,13 @@
         {#if key.face === "erase"}<Icon name="erase" size={24} />{:else if key.face === "power"}<i class="power" aria-hidden="true"></i>{:else if key.kind === "name"}<i>{key.face}</i>{:else}{key.face}{/if}
       </button>
     {/each}
+    </div>
   {/each}
 </div>
 
 <style>
   .keys {
     display: grid;
-    /* Six keys in a row, and seven in the first one. */
-    grid-template-columns: repeat(42, 1fr);
     grid-auto-rows: 3.1875rem;
     gap: 1px;
     flex: none;
@@ -102,8 +109,15 @@
     -webkit-user-select: none;
     touch-action: manipulation;
   }
+  /* Six keys, and seven or eight in the first row. */
+  .row {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 1px;
+    align-items: stretch;
+  }
   button {
-    grid-column: span 7;
     display: grid;
     place-items: center;
     border: 0;
@@ -111,9 +125,6 @@
     background: var(--panel);
     font-size: 1.1875rem;
     cursor: pointer;
-  }
-  .seventh {
-    grid-column: span 6;
   }
   button:active {
     background: var(--mark);

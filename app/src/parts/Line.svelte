@@ -30,6 +30,17 @@
   /** While something is computed and nothing is there, its sign at the right is enough. */
   const shown = $derived(claim !== null && claim.word !== "");
 
+  /**
+   * On phones the controls need the width: the limits of a run without a fault are in the box, and a fault has a row of its
+   * own. So has a question beside the limits of what is shown.
+   */
+  const brief = $derived(small && controls !== undefined && claim?.sign !== "warning");
+  let faulty = $state(false);
+  $effect(() => {
+    if (claim && !content.passing) faulty = claim.sign === "warning";
+  });
+  const two = $derived(small && ((claim?.question !== undefined && claim.rest.length > 0) || (controls !== undefined && faulty)));
+
   const act = () => claim?.action && content.act?.(claim.action.kind);
 
   let line: HTMLElement;
@@ -83,13 +94,13 @@
   {#if claim?.sign}<Sign kind={claim.sign} size={20} />{/if}
   <b class="word">{claim?.word}</b>
   {#if claim && claim.rest.length > 0}
-    <span class="rest" data-test={claim.sign === "enclosed" && claim.rest.some((part) => part.startsWith("x ")) ? "view" : undefined}>
+    <span class={brief ? "hidden-text" : "rest"} data-test={claim.sign === "enclosed" && claim.rest.some((part) => part.startsWith("x ")) ? "view" : undefined}>
       {#each claim.rest as part, i (i)}<span>{#if part === NO_VALUE}<Sign kind="undefined" size={14} />{" "}{/if}{part}{i < claim.rest.length - 1 && !part.endsWith(";") ? "," : ""}</span>{" "}{/each}
     </span>
   {/if}
 {/snippet}
 
-<div class={["below", { two: claim && ((claim.question && claim.rest.length > 0) || (controls && claim.sign === "warning")) }]} data-test="line" bind:this={line}>
+<div class={["below", { two }]} data-test="line" bind:this={line}>
   {#if session.notice}
     <Notice {session} />
   {:else}
@@ -116,7 +127,7 @@
         {#if work.stop}<IconButton icon="stop" label="Stop" onclick={() => work.stop?.()} />{/if}
       </span>
     {/if}
-    {@render controls?.()}
+    {#if controls}<div class="controls">{@render controls()}</div>{/if}
     {#if !session.detailsInSight && !(small && controls) && claim?.action?.kind !== "end"}
       <!-- On the smallest screens the words need its place; their box leads to the details as well. -->
       <span class={{ gives: claim && claim.sentences.length > 0 }}><IconButton icon="details" label="Details" onclick={() => (session.dialog = "details")} /></span>
@@ -148,6 +159,16 @@
   }
   .two {
     flex-wrap: wrap;
+  }
+  .controls {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .two > .controls {
+    flex-basis: 100%;
   }
   .claim {
     display: flex;

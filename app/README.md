@@ -173,7 +173,8 @@ The engine and its interface (`Engine.simplify`, `Engine.derivative`) are comple
 | `src/engine/` | the interface `Engine` and its implementations for WebAssembly and native code; a server can be a third one |
 | `src/session.svelte.ts` | the state: project, undo, readings, results, files |
 | `src/project/`, `src/files/` | project, history, file formats, saving and opening |
-| `src/simulate/` | systems and runs, without a picture yet: what a project file says about them (`system.ts`, `saved.ts`), `follower.ts`, which keeps one run going and hands over its rows, words for warnings and ends, examples |
+| `src/views.ts`, `src/pictures.ts` | what a picture with a view of its own gives to the page (sheet, picture, tools, line, details), and which pictures can be opened. Those of `simulate` and `data` are prepared and closed: `ready` in their `commands.ts` opens them |
+| `src/simulate/` | systems and runs, without a picture yet: what a project file says about them (`system.ts`, `saved.ts`), `follower.ts`, which keeps one run going and hands over its rows, `work.svelte.ts`, the state for the page, words for warnings and ends, examples |
 | `src/data/` | measured pairs in a project (`data.ts`), reading tables from files and pasted text (`table.ts`), the state of a search for laws (`work.svelte.ts`), and a law as an equation with sliders (`add-law.ts`). No page shows them yet |
 | `src/space/` | the picture in space: `work.svelte.ts` asks the engine (a coarse surface first, then the wanted one, then its measured distance), `camera.ts` holds view and projection, `surface-gl.ts` draws surfaces with WebGL2, `scene.ts`, `axes.ts` and `polytope.ts` make lines and texts for screen, PNG and SVG |
 | `src/plot/` | view, drawing on the screen, places of numbers and signs, figures as SVG |

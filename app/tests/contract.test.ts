@@ -11,6 +11,7 @@ import { History } from "../src/project/history.ts";
 import { keepHistory, readHistory } from "../src/project/kept.ts";
 import { addEquation, changeParameter, isEmpty, newProject, parameterOf, pictures, placeOf, sendEquation, type Project } from "../src/project/project.ts";
 import { firstSpace } from "../src/project/space.ts";
+import { shownPicture } from "../src/pictures.ts";
 import type { Session } from "../src/session.svelte.ts";
 import { newSystem } from "../src/simulate/system.ts";
 import { FakeWorker, fakeInvoke, settled, wasmEngine } from "./helpers.ts";
@@ -197,7 +198,7 @@ test("start values are letters: 1 for the unknown and 0 for its derivatives", ()
 /** What the list of commands asks of a session. */
 const fakeSession = (project: Project, start = false) =>
   ({
-    project, start, selected: null, canUndo: false, canRedo: false, full: false, tool: "select", playing: false, shapeShown: null, tilesTarget: null, tilesId: null,
+    project, picture: shownPicture(project.picture), start, selected: null, canUndo: false, canRedo: false, full: false, tool: "select", playing: false, shapeShown: null, tilesTarget: null, tilesId: null,
     camera: null, size: null, spaceSize: null, inSpace: placeOf(project.picture) === "space", entries: project.equations.filter((e) => e.place === placeOf(project.picture)),
   }) as unknown as Session;
 
