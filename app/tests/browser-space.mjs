@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  accessible, add, ANDROID, command, download, edit, example, field, finish, isPhone, open, openApplication, overflow, picture, pictures, pixelsOf, plot, settled, statement, until,
+  accessible, add, ANDROID, command, download, edit, example, field, finish, isPhone, line, open, openApplication, overflow, picture, pictures, pixelsOf, plot, settled, sign, statement, until,
 } from "./browser-tools.mjs";
 
 const five = /Cut open by a plane/;
@@ -253,7 +253,7 @@ export const spaceFlows = {
     await edit(t, 1, "z = 2x +");
     await page.getByRole("alert").waitFor();
     assert.equal(await field(page, 1).getAttribute("aria-invalid"), "true");
-    if (!isPhone(t.name)) assert.match(await statement(page).first().innerText(), /No result/);
+    await line(page).getByText("No result", { exact: true }).waitFor();
     await edit(t, 1, "x^2 + y^2 = 4");
     await settled(page);
     await offer.getByText("Without z this is a wall that stands on its curve").waitFor();
@@ -339,7 +339,9 @@ export const spaceFlows = {
   async "space: a section by number, slider and hand, enclosed when it is at rest"(t) {
     const { page, press } = t;
     assert.match(await example(t, five), /Section z = 1\.5\./);
-    await page.getByText("Section curve: Enclosed").first().waitFor();
+    // The word of the curve is not taken for one of the surface.
+    await line(page).getByText("surface Measured").waitFor();
+    assert.match((await line(page).innerText()).replace(/\s+/g, " "), /^Section: Enclosed section, surface Measured/);
     assert.ok((await pixels(page, "near", "curve2")) > 300);
     await picture(t, "24-section");
     await accessible(t, "section");
@@ -522,7 +524,7 @@ export const spaceFlows = {
       assert.ok(height > 120 && width > 200, `picture of ${width} x ${height}`);
       const hidden = await page.evaluate(() => {
         const bad = [];
-        for (const e of document.querySelectorAll("header button, .floating button, .told button, .tools button, .places button")) {
+        for (const e of document.querySelectorAll("header button, .floating button, .below button, .tools button, .places button")) {
           if (!e.checkVisibility()) continue;
           const { left, right, top, bottom } = e.getBoundingClientRect();
           const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
@@ -532,18 +534,19 @@ export const spaceFlows = {
       });
       assert.deepEqual(hidden, [], size);
       // What the picture says can be read from its first word on.
-      const said = page.getByTestId("told");
-      if (await said.count()) {
-        const cut = await said.evaluate((box) => {
-          const [outer, inner] = [box, box.querySelector("[data-test=statement]")].map((e) => e.getBoundingClientRect());
-          return { above: outer.top - inner.top, below: inner.bottom - outer.bottom, reached: box.scrollHeight >= inner.bottom - outer.top + box.scrollTop - 1 };
+      const cut = await line(page).evaluate((box) => {
+        const outer = box.getBoundingClientRect();
+        return [...box.querySelectorAll(".claim *")].filter((e) => !e.closest(".hidden-text") && e.getBoundingClientRect().width > 0).some((e) => {
+          const { left, right, top, bottom } = e.getBoundingClientRect();
+          return left < outer.left - 0.5 || right > outer.right + 0.5 || top < outer.top - 0.5 || bottom > outer.bottom + 0.5;
         });
-        assert.ok(cut.above <= 0 && (cut.below <= 0 || cut.reached), `${size}: ${JSON.stringify(cut)}`);
-      }
+      });
+      assert.ok(!cut, size);
+      assert.match(await line(page).innerText(), /Enclosed[^]*section,\s+surface Measured/);
     }
     await picture(t, "32-large-text");
     await details(t, async (panel) => {
-      await panel.getByText("Section curve: Enclosed").waitFor();
+      await panel.getByTestId("section-statement").getByText("Enclosed", { exact: true }).waitFor();
       assert.equal(await overflow(page), 0);
       await picture(t, "33-large-text-details");
     });
@@ -666,6 +669,8 @@ export const spaceSingle = {
       await settled(page);
       const { corners, faces } = await savedMesh(t);
       assert.ok(faces.length > 100_000);
+      // The message about the saved file has the place of the line with the button for the details.
+      await press(page.getByRole("button", { name: "Close the message" }));
       for (const [direction, elevation, parallel, zoom] of [[-37.5, 30, false, 1], [110, -20, false, 1], [0, 90, true, 1], [-150, 5, true, 1.5]]) {
         await details(t, async (panel) => {
           await type(page, "Direction in degrees", direction);
@@ -674,9 +679,6 @@ export const spaceSingle = {
         });
         for (let z = 1; z < zoom; z *= 1.5) await press(page.getByRole("button", { name: "Zoom in" }));
         await settled(page);
-        // The message about the saved file lies over the picture.
-        const close = page.getByRole("button", { name: "Close the message" });
-        if (await close.count()) await press(close);
         const what = await seen(page);
         assert.deepEqual([what.camera.direction, what.camera.elevation, what.camera.perspective], [direction, elevation, !parallel]);
         const project = projector(what);
@@ -829,7 +831,7 @@ export const spaceSingle = {
       await message.getByText("No WebGL2 on this device.").waitFor();
       await until("the simpler picture", async () => (await pixels(page, "drawn")) > 20_000);
       // The evidence and the section do not depend on the drawing.
-      await page.getByText("Section curve: Enclosed").first().waitFor();
+      await line(page).getByText("Enclosed", { exact: true }).waitFor();
       await accessible(t, "without WebGL2");
       if (pictures) await page.screenshot({ path: join(pictures, `36-no-webgl2-${size}.png`) });
       await command(t, "Export figure");
@@ -956,15 +958,16 @@ export const spaceSingle = {
     const t = await open("computer");
     const { page } = t;
     await example(t, five);
-    await page.locator("ul[aria-label=Equations] > li").first().getByText("Measured").click();
+    await sign(page, 1).click();
     await type(page, "Cells along the longest side, 8 to 500", 400);
-    const line = page.locator(".status");
-    await line.getByText(/^Computing, \d+ %/).first().waitFor();
+    await line(page).getByRole("img", { name: "Computing" }).waitFor();
+    await line(page).getByText(/^\d+ %$/).waitFor();
     // The measured surface of before stays, and stays Measured, until the quick one of the new request replaces it.
     await until("the quick surface", async () => /Preview[^]*A finer surface is being computed\./.test(await statement(page).innerText()));
     if (pictures) await page.screenshot({ path: join(pictures, "38-computing.png") });
-    await line.getByRole("button", { name: "Stop" }).click();
+    await line(page).getByRole("button", { name: "Stop" }).click();
     await statement(page).getByText("The finer surface was stopped.").waitFor();
+    await line(page).getByRole("button", { name: "Go on" }).waitFor();
     assert.match(await plot(page).getAttribute("aria-label"), /Surface 1/);
     await type(page, "Cells along the longest side, 8 to 500", 60);
     await settled(page);
@@ -976,19 +979,20 @@ export const spaceSingle = {
     const t = await open("computer");
     const { page } = t;
     await example(t, five);
-    await page.locator("ul[aria-label=Equations] > li").first().getByText("Measured").click();
+    await sign(page, 1).click();
     await type(page, "Cells along the longest side, 8 to 500", 500);
     // At once, before seconds of work, and with the coarser surface still in the picture.
-    const asked = statement(page).getByTestId("memory");
-    await asked.getByText(/^With 500 cells along the longest side, the surface needs about 1,\d\d\d MB of memory\. It is not computed before you agree\./).waitFor({ timeout: 3000 });
+    const asked = line(page).getByTestId("memory");
+    await asked.getByText(/^1,\d\d\d MB$/).waitFor({ timeout: 3000 });
+    await statement(page).getByText(/^With 500 cells along the longest side, the surface needs about 1,\d\d\d MB of memory\. It is not computed before you agree\./).waitFor();
     const words = await settled(page);
     assert.match(words, /Surface 1: .* Measured\./);
     await accessible(t, "question about the memory");
     if (pictures) await page.screenshot({ path: join(pictures, "39-memory.png") });
-    await asked.getByRole("button", { name: "Compute anyway" }).click();
-    await page.locator(".status").getByText(/^Computing, \d+ %/).first().waitFor();
+    await asked.getByRole("button", { name: "Compute" }).click();
+    await line(page).getByRole("img", { name: "Computing" }).waitFor();
     assert.equal(await asked.count(), 0);
-    await page.locator(".status").getByRole("button", { name: "Stop" }).click();
+    await line(page).getByRole("button", { name: "Stop" }).click();
     await statement(page).getByText("The finer surface was stopped.").waitFor();
     await finish(t);
   },
@@ -1001,6 +1005,8 @@ export const spaceSingle = {
     await until("the picture in space", async () => /^Picture in space/.test((await plot(page).getAttribute("aria-label")) ?? ""));
     assert.match(await settled(page), /Parts of any size can be missing: [\d,]+ cells without triangles are not excluded\./);
     await statement(page).getByText(/Parts of any size can be missing: in [\d,]+ cells without triangles, for example at x = .*, interval arithmetic cannot exclude the equation\./).waitFor();
+    await page.getByRole("button", { name: "Close the message" }).click();
+    await line(page).getByText("may miss any size").waitFor();
     if (pictures) await page.screenshot({ path: join(pictures, "40-missed.png") });
     await finish(t);
   },
@@ -1112,8 +1118,7 @@ export const spaceSingle = {
           }),
         );
         assert.deepEqual(outside, [], `${width} x ${height}`);
-        const status = await page.locator(".status").boundingBox().catch(() => null);
-        if (status) assert.ok(await page.getByText("This device").first().isVisible());
+        await line(page).getByText(name === five ? "Enclosed" : "Measured", { exact: true }).waitFor();
         await finish(t);
       }
     }
@@ -1377,8 +1382,8 @@ export const spaceSingle = {
         const frame = document.querySelector("[role=application]");
         const look = () => {
           const wanted = Object.fromEntries([...document.querySelectorAll("ul[aria-label=Equations] ~ * input[type=range], .params input[type=range]")].map((e) => [e.ariaLabel.replace("Parameter ", ""), e.valueAsNumber]));
-          const words = [document.querySelector("[data-test=statement]").innerText, document.querySelector("[data-test=evidence]")?.innerText ?? "", frame.ariaLabel, document.querySelector("[data-test=size]")?.innerText ?? ""].join(" ");
-          const claims = /Measured|Preview|At most|triangles/.test(words);
+          const words = [document.querySelector("[data-test=statement]").innerText, document.querySelector("[data-test=line]").innerText, document.querySelector("[data-test=evidence] [role=img]")?.ariaLabel ?? "", frame.ariaLabel].join(" ");
+          const claims = /Measured|Preview|At most|triangles|max |may miss/.test(words);
           seen[claims ? "claims" : "silent"]++;
           const { solid } = JSON.parse([...frame.querySelectorAll("canvas")].at(-1).dataset.seen);
           if (!claims) return;
@@ -1420,11 +1425,11 @@ export const spaceSingle = {
     }
   },
 
-  async "space: nothing is cut off beside and below the picture at any width, and the line gives way in its order"() {
+  async "space: nothing is cut off beside and below the picture at any width, and the line keeps its height"() {
     const t = await open({ width: 1280, height: 760 });
     const { page, context } = t;
     await example(t, five);
-    await page.locator("ul[aria-label=Equations] > li").first().getByText("Measured").click();
+    await sign(page, 1).click();
     const devtools = await context.newCDPSession(page);
     const seen = new Set();
     for (const name of ["a surface", "a shape"]) {
@@ -1437,9 +1442,9 @@ export const spaceSingle = {
           await devtools.send("Emulation.setDeviceMetricsOverride", { width, height: 760, deviceScaleFactor: scale, mobile: false });
           await until(`the width ${width}`, () => page.evaluate((w) => innerWidth === w, width));
           await settled(page);
-          const { out, device, status } = await page.evaluate(() => {
+          const { out, height, wide, device } = await page.evaluate(() => {
             const out = [];
-            for (const line of document.querySelectorAll(".status, .strip, .tools")) {
+            for (const line of document.querySelectorAll(".below, .tools")) {
               if (line.scrollWidth > line.clientWidth || line.scrollHeight > line.clientHeight) out.push(`${line.className} is too full`);
               const { left, right } = line.getBoundingClientRect();
               for (const e of line.querySelectorAll("*")) {
@@ -1447,20 +1452,18 @@ export const spaceSingle = {
                 if (e.checkVisibility() && !e.closest(".hidden-text") && box.width > 0 && (box.left < left - 0.5 || box.right > right + 0.5)) out.push(`${line.className}: ${e.textContent.trim() || e.tagName}`);
               }
             }
-            const line = document.querySelector(".status");
-            const shown = (part) => [...line.querySelectorAll(`[data-part="${part}"]`)].map((e) => Number(e.checkVisibility()));
-            const device = [...document.querySelectorAll(".status, .strip")].some((e) => e.innerText.includes("This device") || e.querySelector('[aria-label="This device"], [title]'));
-            return { out, device, status: line && ["more", "numbers", "hint", "equation", "words"].flatMap(shown) };
+            return { out, height: document.querySelector(".below").getBoundingClientRect().height, wide: document.documentElement.dataset.layout === "wide", device: document.querySelector("[data-test=provenance]")?.textContent };
           });
           assert.deepEqual(out, [], `${name}, ${width} at ${scale}`);
-          assert.ok(device, `the device has no name at ${width}`);
-          if (!status) continue;
-          assert.match(status.join(""), /^0*1*$/, `${name}, ${width} at ${scale}: ${status}`);
-          seen.add(`${name} ${status.join("")}`);
+          assert.equal(height, wide ? 44 : 52, `${name}, ${width} at ${scale}`);
+          if (wide) assert.match(device, /this device/i, `the place of the computation at ${width}`);
+          const words = (await line(page).innerText()).replace(/\s+/g, " ");
+          assert.match(words, name === "a surface" ? /Measured max 0\.\d+, may miss only near triangles/ : /Measured shape; slice: 8 corners, 12 edges, 6 faces/);
+          seen.add(`${name} ${wide}`);
         }
       }
     }
-    assert.ok(seen.has("a surface 11111") && seen.size >= 4, `full and shorter lines were seen: ${[...seen]}`);
+    assert.equal(seen.size, 4);
     await finish(t);
   },
 
@@ -1478,7 +1481,8 @@ export const spaceSingle = {
     await press(page.getByRole("radio", { name: "Plane", exact: true }));
     await settled(page);
     await tiles.waitFor();
-    await page.getByTestId("told").getByText("Tinted: no point of equation 2.").waitFor();
+    await press(line(page).locator("button.claim"));
+    await line(page).getByText("The tinted tiles contain no point of equation 2. They say nothing about the others.").waitFor();
     await finish(t);
   },
 
@@ -1534,7 +1538,7 @@ export const spaceSingle = {
         await example(t, name);
         assert.equal(await overflow(page), 0);
         const outside = await page.evaluate(() =>
-          [...document.querySelectorAll("button, input, canvas, h1, [data-test=told]")].flatMap((e) => {
+          [...document.querySelectorAll("button, input, canvas, h1, [data-test=line]")].flatMap((e) => {
             for (let up = e; up; up = up.parentElement) if (up.scrollHeight > up.clientHeight && /auto|scroll/.test(getComputedStyle(up).overflowY)) return [];
             const { left, right, top, bottom, width } = e.getBoundingClientRect();
             return e.checkVisibility() && width > 1 && (left < -0.5 || top < -0.5 || right > innerWidth + 0.5 || bottom > innerHeight + 0.5) ? [e.ariaLabel || e.textContent || e.tagName] : [];

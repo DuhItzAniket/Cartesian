@@ -122,8 +122,12 @@ export class Session {
   trace = $state.raw<{ id: number; x: number; y: number } | null>(null);
   notice = $state.raw<Notice | null>(null);
   dialog = $state<"export" | "settings" | "help" | "commands" | "details" | null>(null);
-  /** False if the explanation of the tiles has no free corner; the status line shows it then. */
-  legendInPlot = $state(false);
+  /** The details stand beside the picture, so nothing has to be opened to read them. */
+  detailsInSight = $state(false);
+  /** The box of a tile or a traced cell has no free place in the plot; the line below shows its values then. */
+  cellInLine = $state(false);
+  /** An entry that was finished, or a run or a search of the open view: its answer is read out once to those who cannot see it. */
+  awaited = $state<number | "view" | null>(null);
   recent = $state.raw<Recent[]>(recentFiles());
   engineVersion = $state("unknown");
   /**
@@ -244,6 +248,8 @@ export class Session {
   readonly full = $derived(this.entries.length >= MOST_EQUATIONS);
 
   numberOf = (id: number) => this.lines.findIndex((e) => e.id === id) + 1;
+  /** The entry that the line and the details speak about. A new line that is still empty leaves it at the one before. */
+  readonly subject = $derived(this.entries.find((e) => e.id === this.selected) ?? (this.draft ? this.entries.at(-1) : this.entries[0]) ?? null);
   equation = (id: number | null) => this.lines.find((e) => e.id === id) ?? null;
   widthOf = (e: Equation) => e.width ?? settings.choices.curveWidth;
 
@@ -286,6 +292,7 @@ export class Session {
   finish(id: number): void {
     const last = this.entries.at(-1)?.id === id;
     this.leave(id);
+    this.awaited = id;
     if (last && !this.full) this.openDraft();
     this.keep(id);
   }
@@ -772,6 +779,13 @@ export class Session {
     if (tool !== "trace") this.trace = null;
   }
 
+  /** Ends what the line shows in place of the evidence: the values of a tile, tracing, or the choice of a rectangle. */
+  endTool(): void {
+    if (this.inSpace) this.spaceTool = "turn";
+    else if (this.shownTile) this.tile = null;
+    else this.useTool("select");
+  }
+
   async askTile(tile: Tile): Promise<void> {
     const shown = this.tiles;
     if (!shown) return;
@@ -1123,7 +1137,8 @@ export class Session {
   say(notice: Notice): void {
     this.notice = notice;
     clearTimeout(this.#noticeTimer);
-    if (!notice.wrong) this.#noticeTimer = setTimeout(() => (this.notice = null), 10_000);
+    // It takes the place of the evidence, so it goes soon, if it does not offer a way back.
+    if (!notice.wrong) this.#noticeTimer = setTimeout(() => (this.notice = null), notice.undoTo ? 10_000 : 6000);
   }
 
   async copyLatex(id: number): Promise<void> {

@@ -208,7 +208,7 @@ export async function settled(page) {
   return plot(page).getAttribute("aria-label");
 }
 export const range = (label) =>
-  [...label.replaceAll("\u2212", "-").matchAll(/[xy] from (\S+) to ([^,. ]+(?:\.\d+)?)/g)].flatMap((m) => [Number(m[1]), Number(m[2])]);
+  [...label.replaceAll("\u2212", "-").matchAll(/[xy] (?:from (\S+) to ([^,. ]+(?:\.\d+)?)|\u2208 \[(\S+), (\S+?)\])/g)].flatMap((m) => [Number(m[1] ?? m[3]), Number(m[2] ?? m[4])]);
 
 /** Pixels of the canvas that have exactly the colour with this name. */
 export const pixelsOf = (page, name) =>
@@ -282,7 +282,14 @@ export async function download(t, action) {
 }
 /** One of several saved files. The browser may report them in another order than they were saved in. */
 export const saved = (files, ending) => files.find((f) => f.suggestedFilename().endsWith(`.${ending}`));
+/** The whole sentences in the details. */
 export const statement = (page) => page.getByTestId("statement");
+/** The line below the picture, and what stands in it, without what is only read out. */
+export const line = (page) => page.getByTestId("line");
+/** The sign in the row of an entry; its name has the word and the limits. */
+export const sign = (page, n) => page.locator("ul[aria-label=Equations] > li").nth(n - 1).getByTestId("evidence").getByRole("img");
+/** The values of a tile or a traced cell: a box in the plot of a computer, the line elsewhere. */
+export const readout = (t) => (t.name === "computer" ? t.page.getByTestId("callout") : line(t.page).locator(".claim"));
 
 /** Closes the page of a test and fails if something happened that must not. */
 export async function finish(t) {

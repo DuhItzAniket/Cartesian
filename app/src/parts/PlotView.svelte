@@ -3,13 +3,15 @@
   import Formula from "../formula/Formula.svelte";
   import { hasMath, lineOf } from "../formula/text.ts";
   import type { Free } from "../plot/annotations.ts";
-  import { cornerFor, placeNear, transform } from "../plot/annotations.ts";
+  import { placeNear, transform } from "../plot/annotations.ts";
   import { nearestCell, nextCell, tileAt } from "../plot/cells.ts";
   import { Painter, type Curve, type Scene } from "../plot/draw.ts";
   import { pan, viewOf, zoom } from "../plot/view.ts";
-  import { emptyShare, outward } from "../plot/words.ts";
+  import { claimOfCell } from "../line.ts";
+  import { emptyShare } from "../plot/words.ts";
   import type { Session } from "../session.svelte.ts";
   import IconButton from "./IconButton.svelte";
+  import Sign from "./Sign.svelte";
   import { zoomGestures } from "./zoom-gestures.ts";
 
   let { session, layout }: { session: Session; layout: string } = $props();
@@ -19,11 +21,7 @@
   let canvas: HTMLCanvasElement;
   let painter = $state.raw<Painter>();
   let fonts = $state(0);
-  let former = $state<HTMLDivElement>();
-  let formerAt = $state.raw<{ left: number; top: number; corner: string } | null>(null);
-  let legend = $state<HTMLDivElement>();
   let callout = $state<HTMLDivElement>();
-  let legendAt = $state.raw<{ left: number; top: number; corner: string } | null>(null);
   let calloutAt = $state.raw<{ left: number; top: number } | null>(null);
   type Covered = { left: number; top: number; width: number; height: number }[];
   let lastCovered: Covered = [];
@@ -47,13 +45,10 @@
   const traced = $derived(session.traced);
   const box = $derived(tile ?? (traced && { ...traced, bounds: { view: traced.bounds } }));
 
-  /** Bounds of the tile or cell in the box, rounded outward. */
-  const ends = $derived.by(() => {
-    if (!box) return null;
-    const { xMin, xMax, yMin, yMax } = box.bounds.view;
-    // A cell is hardly wider than a pixel; more than two digits of its width say nothing.
-    const digits = tile ? 4 : 2;
-    return { x: outward(xMin, xMax, digits), y: outward(yMin, yMax, digits) };
+  /** What the box says. On small screens the line below the plot says it. */
+  const cell = $derived(layout === "wide" && box ? claimOfCell(session) : null);
+  $effect(() => {
+    if (!box) session.cellInLine = false;
   });
 
   $effect(() => {
@@ -106,7 +101,7 @@
   const LONGEST = 60;
 
   $effect(() => {
-    void [fonts, legend, callout, former, box, session.former, session.changing, phone];
+    void [fonts, callout, box, session.changing, phone];
     if (!camera || !size) return;
     wanted = {
       camera,
@@ -232,12 +227,14 @@
     const covered: Covered = [];
     const clear: Free = (l, t, r, b) => free(l, t, r, b) && !covered.some((c) => l < c.left + c.width && r > c.left && t < c.top + c.height && b > c.top);
     if (buttons && buttonsAt) covered.push(buttonsAt);
-    if (box && callout) {
+    if (box && callout && !session.cellInLine) {
       const calloutSize = { width: callout.offsetWidth, height: callout.offsetHeight };
       const to = transform(view, size);
       const { xMin, xMax, yMin, yMax } = box.bounds.view;
       const around = { left: Math.max(0, to.x(xMin)), right: Math.min(size.width, to.x(xMax)), top: Math.max(0, to.y(yMax)), bottom: Math.min(size.height, to.y(yMin)) };
       const at = placeNear(calloutSize, around, size, clear);
+      // It stays there until it is closed, so that it does not jump to and fro.
+      if (!at.clear) session.cellInLine = true;
       if (at.left !== calloutAt?.left || at.top !== calloutAt.top) calloutAt = at;
       covered.push({ ...at, ...calloutSize });
       // Straight up or down, if the box stands there.
@@ -248,30 +245,9 @@
         else if (at.top > around.bottom) leader = { x, from: around.bottom, to: at.top };
       }
     }
-    if (legend) {
-      const legendSize = { width: legend.offsetWidth, height: legend.offsetHeight };
-      const corners = ["bottom-left", "bottom-right", "top-left", "top-right"] as const;
-      // While the view moves, the box keeps its corner as long as it can.
-      const kept = session.restless !== null && corners.find((c) => c === legendAt?.corner);
-      const order = kept ? [kept, ...corners.filter((c) => c !== kept)] : corners;
-      const at = cornerFor(legendSize, size, clear, order, { left: 44, right: 12, top: 12, bottom: 36 });
-      if (at?.corner !== legendAt?.corner || at?.left !== legendAt?.left || at?.top !== legendAt?.top) legendAt = at;
-      if (at) covered.push({ ...at, ...legendSize });
-    }
-    if (former) {
-      const formerSize = { width: former.offsetWidth, height: former.offsetHeight };
-      const at = cornerFor(formerSize, size, clear, ["top-left", "top-right", "bottom-right", "bottom-left"], { left: 44, right: 12, top: 14, bottom: 36 });
-      if (at?.corner !== formerAt?.corner || at?.left !== formerAt?.left || at?.top !== formerAt?.top) formerAt = at;
-      if (at) covered.push({ ...at, ...formerSize });
-    }
     if (JSON.stringify(covered) !== JSON.stringify(lastCovered)) lastCovered = covered;
     if (JSON.stringify(leader) !== JSON.stringify(lastLeader)) lastLeader = leader;
   }
-
-  $effect(() => {
-    // The place in the status line takes over what has no room in the plot.
-    session.legendInPlot = legendAt !== null && !phone;
-  });
 
   const at = (e: MouseEvent) => {
     const { left, top } = frame.getBoundingClientRect();
@@ -439,27 +415,21 @@
     const shown = session.curves.filter((c) => session.states.get(session.plane[c.number - 1].id)?.kind === "enclosed");
     const [x, y] = [session.ends!.x, session.ends!.y];
     const place = `Plot, x from ${x[0]} to ${x[1]}, y from ${y[0]} to ${y[1]}.`;
+    const former = session.former ? [`Dotted: ${session.former}.`] : [];
     // The results still belong to a former view or value.
-    if (session.changing) return place;
+    if (session.changing) return [place, ...former].join(" ");
     const parts = shown.map((c) => {
       const e = session.plane[c.number - 1];
       const empty = c.result.markedCells === 0 ? "no point in this view" : `${emptyShare(c.result)} of the view is empty`;
       return `Equation ${c.number}: ${session.lineOf(e)}, ${empty}.`;
     });
-    return [place, ...parts].join(" ");
+    return [place, ...parts, ...former].join(" ");
   });
 
   const difference = $derived.by(() => {
     const state = tile && session.states.get(tile.id);
     return state && "formula" in state ? (state.formula?.difference ?? null) : null;
   });
-  /** The formula has values on the chosen tile. */
-  const defined = $derived(tile !== null && !Number.isNaN(tile.bounds.low));
-  const others = $derived.by(() => {
-    const numbers = session.curves.map((c) => c.number).filter((n) => n !== tiles?.number);
-    return numbers.length === 1 ? `equation ${numbers[0]}` : "the other equations";
-  });
-  const chosenColour = $derived(session.equation(tile?.id ?? traced?.id ?? tiles?.id ?? null)?.colour);
 </script>
 
 <div class="plot">
@@ -492,50 +462,11 @@
     {/if}
   </div>
 
-  {#if tiles && !phone}
-    <div
-      class={["legend", { away: !legendAt }]}
-      bind:this={legend}
-      aria-hidden={!legendAt}
-      style:left="{legendAt?.left ?? 0}px"
-      style:top="{legendAt?.top ?? 0}px"
-      data-test="legend"
-    >
-      <p><i class="nb" data-curve={chosenColour && session.equation(tiles.id)?.colour}>{tiles.number}</i><b>{session.changing === "value" || session.changing === "picture" ? `Equation ${tiles.number} is changing` : `No point of equation ${tiles.number}`}</b></p>
-      <p><i class="chip pos">+</i>F &gt; 0</p>
-      <p><i class="chip neg">&minus;</i>F &lt; 0</p>
-      {#if tiles.result.undefinedTiles > 0}<p><i class="chip none"></i>F has no value</p>{/if}
-      {#if layout === "wide"}
-        <p class="m">F: left side minus right side.{#if session.curves.length > 1}<br />The tiles say nothing about {others}.{/if}</p>
-      {/if}
-    </div>
-  {/if}
-
-  {#if session.former && !phone}
-    <div class={["legend old", { away: !formerAt }]} bind:this={former} style:left="{formerAt?.left ?? 0}px" style:top="{formerAt?.top ?? 0}px">
-      <p><span class="dots"></span>{session.former}</p>
-    </div>
-  {/if}
-
-  {#if box}
-    <div class={["callout", { away: !calloutAt }]} bind:this={callout} style:left="{calloutAt?.left ?? 0}px" style:top="{calloutAt?.top ?? 0}px" data-test="callout" role="status">
-      {#if tile}
-        <b><i class="nb" data-curve={chosenColour}>{tile.number}</i>{defined ? `No point of equation ${tile.number} here` : `Equation ${tile.number} has no value here`}</b>
-        <dl>
-          <dt>x</dt><dd>{ends?.x.join(" to ")}</dd>
-          <dt>y</dt><dd>{ends?.y.join(" to ")}</dd>
-          <dt class="f">{#if difference}F = {#if hasMath()}<Formula tree={difference} />{:else}{lineOf(difference)}{/if}{/if}</dt>
-          {#if defined}<dt>is between</dt><dd>{outward(tile.bounds.low, tile.bounds.high).join(" and ")}</dd>{/if}
-        </dl>
-        {#if !defined}<p class="m">The formula is defined at no point of this tile.</p>{/if}
-      {:else if traced}
-        <b><i class="nb" data-curve={chosenColour}>{traced.number}</i>Undecided cell of equation {traced.number}</b>
-        <dl>
-          <dt>x</dt><dd>{ends?.x.join(" to ")}</dd>
-          <dt>y</dt><dd>{ends?.y.join(" to ")}</dd>
-        </dl>
-        <p class="m">If the curve has a point here, it lies between these bounds.</p>
-      {/if}
+  {#if cell}
+    <div class={["callout", { away: !calloutAt || session.cellInLine }]} bind:this={callout} style:left="{calloutAt?.left ?? 0}px" style:top="{calloutAt?.top ?? 0}px" title={cell.sentences[0]} data-test="callout">
+      <b>{#if cell.subject}<i class="nb" data-curve={cell.subject.colour}>{cell.subject.number}</i>{/if}{#if cell.sign}<Sign kind={cell.sign} />{/if}<span>{cell.word}</span></b>
+      {#each cell.rest as part (part)}<p>{part}</p>{/each}
+      {#if difference}<p class="f m">F = {#if hasMath()}<Formula tree={difference} />{:else}{lineOf(difference)}{/if}</p>{/if}
     </div>
   {/if}
 
@@ -599,66 +530,20 @@
     border: 1.5px dashed var(--ink);
     pointer-events: none;
   }
-  .legend,
   .callout {
     position: absolute;
     background: var(--raised);
-    border: 1px solid var(--line);
+    border: 1px solid var(--ink);
     border-radius: var(--r);
     padding: 8px 12px;
+    font-family: "Source Sans 3", "STIX Two Math", sans-serif;
     font-size: var(--fs-s);
     pointer-events: none;
     width: max-content;
-    max-width: calc(100% - 16px);
-  }
-  .legend {
-    display: grid;
-    gap: 4px;
-  }
-  .legend p {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .old {
-    padding: 7px 12px;
-  }
-  .dots {
-    width: 1.5rem;
-    border-top: 3px dotted var(--ink3);
-  }
-  .legend .m {
-    display: block;
-    max-width: 14.1rem;
-    line-height: 1.3;
-  }
-  .chip {
-    width: 1.25rem;
-    height: 1.125rem;
-    border: 1px solid var(--tile);
-    display: grid;
-    place-items: center;
-    line-height: 1;
-    font-style: normal;
-    color: var(--enclosed);
-  }
-  .pos {
-    background: var(--pos);
-  }
-  .neg {
-    background: var(--neg);
-  }
-  .none {
-    background: repeating-linear-gradient(135deg, var(--tile) 0 1px, var(--paper) 1px 5px);
+    max-width: min(20rem, calc(100% - 16px));
   }
   .away {
     visibility: hidden;
-  }
-  .callout {
-    border-color: var(--ink);
-    padding: 10px 12px;
-    min-width: 14rem;
-    max-width: min(20rem, calc(100% - 16px));
   }
   .callout b {
     display: flex;
@@ -666,19 +551,7 @@
     gap: 8px;
     margin-bottom: 3px;
   }
-  .callout dl {
-    display: grid;
-    grid-template-columns: auto auto;
-    gap: 2px 16px;
-  }
-  .callout dt {
-    color: var(--ink2);
-  }
-  .callout dd {
-    text-align: right;
-  }
   .callout .f {
-    grid-column: 1 / -1;
     overflow: hidden;
     white-space: nowrap;
   }

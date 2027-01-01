@@ -12,25 +12,24 @@
   import FirstStart from "./parts/FirstStart.svelte";
   import FormulaKeys from "./parts/FormulaKeys.svelte";
   import HelpDialog from "./parts/HelpDialog.svelte";
-  import Icon from "./parts/Icon.svelte";
   import IconButton from "./parts/IconButton.svelte";
   import Inspector from "./parts/Inspector.svelte";
+  import Line from "./parts/Line.svelte";
+  import Notice from "./parts/Notice.svelte";
   import PlaceSwitch from "./parts/PlaceSwitch.svelte";
   import PlotView from "./parts/PlotView.svelte";
   import SpaceExport from "./parts/SpaceExport.svelte";
   import SpaceInspector from "./parts/SpaceInspector.svelte";
   import SpaceView from "./parts/SpaceView.svelte";
   import SettingsDialog from "./parts/SettingsDialog.svelte";
-  import Statement from "./parts/Statement.svelte";
-  import StatusLine from "./parts/StatusLine.svelte";
+  import TileLegend from "./parts/TileLegend.svelte";
   import Toolbar from "./parts/Toolbar.svelte";
   import TopBar from "./parts/TopBar.svelte";
+  import { lineOf } from "./line.ts";
   import { Session } from "./session.svelte.ts";
-  import { emptyShare } from "./plot/words.ts";
   import { isEmpty } from "./project/project.ts";
   import { shapeTitle } from "./project/space.ts";
   import { sectionName } from "./space/scene.ts";
-  import { axisOf } from "./space/section.ts";
 
   const session = new Session(createEngine());
 
@@ -145,29 +144,9 @@
     return e?.shape ? shapeTitle(e.shape) : `${session.inSpace ? "Surface" : "Equation"} ${session.numberOf(session.selected)}`;
   });
 
-  /**
-   * Height of the statement below the picture on phones and tablets. It holds the longest one so far, so that the picture does not
-   * change its size with every sentence, but no word is cut off.
-   */
-  let sayHeight = $state(0);
-  let saying = "";
-  function saidIn(node: HTMLElement) {
-    const observer = new ResizeObserver(() => {
-      const arrangement = [innerWidth, settings.textScale, session.project.picture, session.start].join();
-      const height = node.scrollHeight;
-      sayHeight = arrangement === saying ? Math.max(sayHeight, height) : height;
-      saying = arrangement;
-    });
-    observer.observe(node);
-    return () => observer.disconnect();
-  }
-
-  /**
-   * The view in words, if curves leave no room for numbers at the axes. In the line below the plot it takes the place of
-   * the empty share, which the details name as well.
-   */
-  const unscaled = $derived(session.unscaled && session.ends ? `x from ${session.ends.x.join(" to ")}, y from ${session.ends.y.join(" to ")}` : null);
-  const told = $derived(session.tiles && { number: session.tiles.number, share: emptyShare(session.tiles.result), hatched: session.tiles.result.undefinedTiles > 0 });
+  /** The details have a place of their own beside or below the picture. */
+  const docked = $derived(layout === "wide" || layout === "upright");
+  $effect.pre(() => void (session.detailsInSight = docked));
 </script>
 
 <svelte:window
@@ -205,74 +184,17 @@
           </div>
         {/if}
         {#if session.inSpace}<SpaceView {session} {layout} />{:else}<PlotView {session} {layout} />{/if}
-        {#if layout === "wide"}
-          <StatusLine {session} />
-        {:else if layout === "tablet"}
-          <div class="strip" style:height={session.inSpace && sayHeight > 0 ? `max(5rem, ${sayHeight + 17}px)` : undefined}>
-            <div class="grow" {@attach saidIn}><Statement {session} short view={unscaled} /></div>
-            {#if session.busy}
-              <button type="button" class="btn" onclick={() => session.stop()}><Icon name="stop" />Stop</button>
-            {:else if session.inSpace && session.atSection && session.selected !== null && axisOf(session.project.space.section ?? { normal: [1, 1, 1] }) === 2}
-              <button type="button" class="btn" onclick={() => session.openInPlane(session.selected!)}><Icon name="graph" />Open in the plane</button>
-            {:else}
-              <span class="row m" title={session.engine.place}><Icon name="device" /><span class={{ "hidden-text": width / settings.textScale < 1040 }}>This device</span></span>
-            {/if}
-            <button type="button" class="btn" onclick={() => (session.dialog = "details")}><Icon name="info" />Details</button>
-          </div>
-        {:else if small && !tight}
-          <div class={["told", { free: session.inSpace }]} data-test="told" style:height={session.inSpace && sayHeight > 0 ? `${sayHeight + 14}px` : undefined}>
-            {#if session.inSpace && !session.busy}
-              <div class="grow" {@attach saidIn}><Statement {session} short /></div>
-              <IconButton icon="info" label="Details" onclick={() => (session.dialog = "details")} />
-            {:else if session.inSpace}
-              <Icon name="info" />
-              <p class="grow"><b>Computing, {Math.round(100 * session.space.progress)} %.</b></p>
-              <button type="button" class="btn" onclick={() => session.stop()}>Stop</button>
-            {:else if session.tool === "trace"}
-              <Icon name="trace" />
-              <p class="grow">Drag along the selected curve.</p>
-              <button type="button" class="btn" onclick={() => session.useTool("select")}>Done</button>
-            {:else if session.tool === "zoom"}
-              <Icon name="zoomwindow" />
-              <p class="grow">Draw a rectangle.</p>
-              <button type="button" class="btn" onclick={() => session.useTool("select")}>Cancel</button>
-            {:else if session.busy}
-              <Icon name="info" />
-              <p class="grow"><b>{session.searching ? "Searching for the whole curve." : "Plotting."}</b>{#if session.former}{" "}A dotted line is a former curve.{/if}</p>
-              <button type="button" class="btn" onclick={() => session.stop()}>Stop</button>
-            {:else}
-              <!-- One button for all of these, so that a tap is not lost when the words change. -->
-              {#if session.former}
-                <span class="dots"></span>
-                <p class="grow">{session.former}</p>
-              {:else if told && !session.changing}
-                <span class="green"><Icon name="enclosed" /></span>
-                <p class="grow"><b>Tinted: no point of equation {told.number}.</b> {#if unscaled}<span data-test="view">{unscaled}.</span>{:else}{told.share} of this view is empty.{/if}{#if told.hatched}{" "}Hatched: no value.{/if}</p>
-              {:else}
-                <div class="grow"><Statement {session} short view={unscaled} /></div>
-              {/if}
-              <IconButton icon="info" label="Details" onclick={() => (session.dialog = "details")} />
-            {/if}
-          </div>
-        {/if}
+        <Line {session} {layout} content={lineOf(session, layout === "wide")}>{#snippet legend()}<TileLegend {session} />{/snippet}</Line>
       </section>
-      {#if layout === "wide" || layout === "upright"}
+      {#if docked}
         <aside class="side inspector" aria-label="Inspector">{#if session.inSpace}<SpaceInspector {session} />{:else}<Inspector {session} />{/if}</aside>
       {/if}
       {#if keys}<FormulaKeys onletters={useLetters} ondone={() => session.editing !== null && session.keep(session.editing)} />{/if}
     </main>
   {/if}
 
-  {#if session.notice}
-    <div class={["notice", { wrong: session.notice.wrong }]} role="status" data-test="notice">
-      <div class="grow">
-        <p>{session.notice.text}</p>
-        {#each session.notice.lines ?? [] as line, i (i)}<p class="s">{line}</p>{/each}
-      </div>
-      {#if session.notice.undoTo}<button type="button" class="btn" onclick={() => session.undoTo(session.notice!.undoTo!)}>Undo</button>{/if}
-      <IconButton icon="close" label="Close the message" onclick={() => (session.notice = null)} />
-    </div>
-  {/if}
+  <!-- Everywhere else a message takes the place of the line for its time. -->
+  {#if session.notice && session.start}<Notice {session} floating />{/if}
 </div>
 
 {#if session.dialog === "export" && session.inSpace}<SpaceExport {session} {layout} />
@@ -317,32 +239,6 @@
     min-width: 0;
     min-height: 0;
   }
-  .strip {
-    display: flex;
-    align-items: center;
-    gap: 20px;
-    /* A fixed height: if the words changed it, the plot would get another size with every sentence. */
-    height: 5rem;
-    flex: none;
-    overflow: auto;
-    padding: 8px 16px;
-    background: var(--panel);
-    border-top: 1px solid var(--line);
-  }
-  .told {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    height: 4.25rem;
-    flex: none;
-    overflow: auto;
-    scrollbar-width: none;
-    padding: 4px 4px 4px 14px;
-    background: var(--panel);
-    border-top: 1px solid var(--line);
-    font-size: 0.875rem;
-    line-height: 1.3;
-  }
   .places {
     display: flex;
     gap: 6px;
@@ -354,74 +250,6 @@
   .places > :global(.seg) {
     flex: 1;
   }
-  .told :global(.say),
-  .strip :global(.say) {
-    gap: 0 10px;
-  }
-  .told .btn {
-    margin-right: 8px;
-  }
-  /* Margins in place of centring, which would push the first line of a long text out of reach above the edge. */
-  .strip,
-  .told {
-    align-items: flex-start;
-  }
-  .strip > :global(*),
-  .told > :global(*) {
-    margin-block: auto;
-  }
-  .strip {
-    max-height: 42vh;
-  }
-  .told.free {
-    min-height: 5.5rem;
-    max-height: 42vh;
-  }
-  .dots {
-    width: 1.5rem;
-    border-top: 3px dotted var(--ink3);
-  }
-  .green {
-    color: var(--enclosed);
-  }
-  .notice {
-    position: absolute;
-    z-index: 10;
-    left: 50%;
-    bottom: calc(2.5rem + env(safe-area-inset-bottom));
-    transform: translateX(-50%);
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 6px 12px;
-    width: max-content;
-    max-width: min(36rem, calc(100% - 24px));
-    padding: 6px 6px 6px 14px;
-    background: var(--raised);
-    border: 1px solid var(--ink);
-    border-radius: var(--r);
-  }
-  .notice > .grow {
-    flex: 1 1 12rem;
-    overflow-wrap: break-word;
-  }
-  /* The keys for formulas lie at the lower border. */
-  .keyed > .notice {
-    top: calc(max(48px, 2.25rem) + 8px + env(safe-area-inset-top));
-    bottom: auto;
-  }
-  /* On a phone on its side the list with the open line is on the left. The message stays over the plot. */
-  .flat > .notice {
-    left: auto;
-    right: calc(12px + env(safe-area-inset-right));
-    transform: none;
-    max-width: calc(min(60%, 100% - 16rem) - 24px);
-  }
-  .notice.wrong {
-    border-color: var(--bad);
-  }
-
   .tablet .work {
     grid-template-columns: 18rem minmax(0, 1fr);
   }
@@ -478,7 +306,7 @@
     min-height: 0;
   }
   .phone.keyed .mid > :global(.plot) {
-    flex: 1;
+    flex: 1 0 min(100px, 16vh);
     height: auto;
   }
   .phone.keyed .list {

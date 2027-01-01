@@ -16,14 +16,13 @@ import { check as checkAndroid } from "../scripts/android-check.mjs";
 import { spaceFlows, spacePhone, spaceSingle } from "./browser-space.mjs";
 import {
   accessible, add, address, ANDROID, browser, closeAll, command, download, edit, example, field, finish, isPhone, only, open, openApplication, overflow,
-  picture, pictures, pixelsOf, plot, range, root, saved, settled, sizes, statement, until,
+  line, picture, pictures, pixelsOf, plot, range, readout, root, saved, settled, sign, sizes, statement, until,
 } from "./browser-tools.mjs";
 
-/** The box of the trace shows a cell of the circle with this radius around the origin. */
-async function assertTraced({ page }, radius) {
-  await settled(page);
-  const text = (await page.getByTestId("callout").innerText()).replaceAll("\u2212", "-");
-  const [x0, x1, y0, y1] = [...text.matchAll(/[xy]\s+(\S+) to (\S+)/g)].flatMap((m) => [Number(m[1]), Number(m[2])]);
+/** The values of the trace are a cell of the circle with this radius around the origin. */
+async function assertTraced(t, radius) {
+  await settled(t.page);
+  const [x0, x1, y0, y1] = range(await readout(t).innerText());
   const near = Math.hypot(...[[x0, x1], [y0, y1]].map(([a, b]) => (a * b <= 0 ? 0 : Math.min(Math.abs(a), Math.abs(b)))));
   const far = Math.hypot(Math.max(Math.abs(x0), Math.abs(x1)), Math.max(Math.abs(y0), Math.abs(y1)));
   assert.ok(near <= radius + 1e-9 && far >= radius - 1e-9, `the traced cell is between ${near} and ${far}, the circle at ${radius}`);
@@ -64,7 +63,8 @@ const flows = {
     assert.equal(await field(page, 1).inputValue(), "y = 2x sin 3x");
     assert.match(await settled(page), /Equation 1: y = 2x sin\(3x\)/);
     assert.equal((await page.getByTestId("read-as").innerText()).normalize("NFKC").replace(/\s/g, ""), "y=2·x·sin\u2061(3·x)");
-    await page.getByTestId("evidence").getByText("Enclosed").waitFor({ state: isPhone(t.name) ? "attached" : "visible" });
+    await page.getByTestId("evidence").getByRole("img", { name: /^Enclosed, \d\d\.\d\d % empty$/ }).waitFor();
+    await line(page).getByText("Enclosed", { exact: true }).waitFor();
     await page.waitForTimeout(750);
     await picture(t, "02-typed");
     await accessible(t, "typed");
@@ -112,7 +112,11 @@ const flows = {
     const box = await field(page, 2).boundingBox();
     assert.ok(open - box.x < 16 && equals - open > 80 && equals < box.x + box.width);
     assert.equal(await field(page, 2).getAttribute("aria-invalid"), "true");
-    if (!isPhone(t.name)) assert.match(await statement(page).first().innerText(), /(No result|Equation 2 cannot be read)[\s\S]*Equation 1 is not affected/);
+    // The line names the equation; the other one keeps its evidence.
+    assert.match(await line(page).innerText(), /^Equation 2:\s+2\s+No result/);
+    // Above the keys of a phone only the open row is seen.
+    if (!isPhone(t.name)) assert.match(await sign(page, 1).getAttribute("aria-label"), /^Enclosed, /);
+    await until("the description", async () => /Equation 1: y² = x³ \+ ax \+ b, 99\.\d\d % of the view is empty\. Dotted: Equation 2 before the last change\.$/.test(await plot(page).getAttribute("aria-label")));
     // The former curve is dotted: no pixel has the colour of a result.
     assert.equal(await pixelsOf(page, "curve2"), 0);
     assert.ok((await pixelsOf(page, "curve1")) > 300);
@@ -135,16 +139,18 @@ const flows = {
     const box = await plot(page).boundingBox();
     const at = { position: { x: 14, y: box.height / 2 - 14 } };
     await (t.touch ? plot(page).tap(at) : plot(page).click(at));
-    const call = page.getByTestId("callout");
-    await call.getByText("No point of equation 1 here").waitFor();
+    const call = readout(t);
+    await call.getByText("Empty", { exact: true }).waitFor();
     const words = (await call.innerText()).replaceAll("\u2212", "-");
-    const [low, high] = words.match(/is between\s+(\S+) and (\S+)/).slice(1).map(Number);
-    assert.ok(low > 0 && high > low, words);
+    const [low, high] = words.match(/F \u2208 \[(\S+), (\S+)\]/).slice(1).map(Number);
+    assert.ok(low > 0 && high > low && /^(?:Equation 1:\s+)?1\s+\+\s+Empty/.test(words), words);
+    assert.match(await call.getAttribute("title"), /^This tile contains no point of equation 1\. F, its left minus right side, lies between /);
+    assert.equal(range(words).length, 4, "its bounds in x and y");
     await page.waitForTimeout(100);
     await picture(t, "03-graph");
     await accessible(t, "graph");
     await plot(page).press("Escape");
-    assert.equal(await call.count(), 0);
+    assert.equal(await call.getByText("Empty", { exact: true }).count(), 0);
 
     if (isPhone(t.name)) {
       await press(page.getByRole("button", { name: "Hide the empty tiles" }));
@@ -175,7 +181,18 @@ const flows = {
         assert.ok(number === null || name.endsWith(`of equation ${number}`), name);
         const on = (await button.getAttribute("aria-pressed")) === "true";
         assert.equal(on, tinted, `the button is ${on ? "on" : "off"}`);
-        if (on) await page.getByTestId("told").getByText(new RegExp(`no point of equation ${number}`)).waitFor();
+        if (on) {
+          const close = page.getByRole("button", { name: "Close the message" });
+          if (await close.count()) await press(close);
+          // The box of the line says what the tints mean, and of which equation.
+          await press(line(page).locator("button.claim"));
+          const legend = line(page).getByTestId("legend");
+          await legend.getByText("F > 0").waitFor();
+          assert.equal(await legend.locator(".nb").innerText().catch(() => number), number);
+          const said = await line(page).getByTestId("claim").innerText();
+          assert.ok(new RegExp(`no point of equation ${number}\\.|^.*is not drawn`, "s").test(said), said);
+          await page.keyboard.press("Escape");
+        }
         return on ? Number(number) : null;
       }
       const on = await page.getByLabel("Empty tiles of").isChecked();
@@ -255,6 +272,50 @@ const flows = {
     assert.equal(await page.getByRole("button", { name: "Type an equation" }).count(), 0);
     for (let i = 1; i <= 6; i++) assert.ok((await pixelsOf(page, `curve${i}`)) > 40, `curve ${i} is seen`);
     await picture(t, "06-six-equations");
+  },
+
+  async "the line: one word with its limits, and the whole sentences in its box and in the details"(t) {
+    const { page, press } = t;
+    await example(t, /Two curves/);
+    const claim = line(page).locator("button.claim");
+    assert.match((await claim.innerText()).replace(/\s+/g, " "), /^Equation 1: 1 Enclosed 99\.\d\d % empty$/);
+    // The word of the evidence is seen once; the rows have its sign and the details the sentences.
+    assert.equal(await line(page).locator(".word").count(), 1);
+    const before = await plot(page).boundingBox();
+    const sentence = "Every point of the curve in this view lies inside the line.";
+    await press(claim);
+    if (t.name === "computer") {
+      // The details stand beside the picture already.
+      assert.match(await page.evaluate(() => document.activeElement.innerText), new RegExp(`${sentence}[^]*say nothing about the others`));
+      assert.equal(await line(page).getByRole("dialog").count(), 0);
+    } else {
+      const box = line(page).getByRole("dialog", { name: "Equation 1" });
+      for (const text of [sentence, "F = left \u2212 right"]) await box.getByText(text).waitFor();
+      await picture(t, "03-line-box");
+      await accessible(t, "box of the line");
+      await page.keyboard.press("Escape");
+      await box.waitFor({ state: "detached" });
+      assert.equal(await claim.evaluate((e) => e === document.activeElement), true, "the focus goes back");
+      await press(claim);
+      await page.locator("ul[aria-label=Equations] > li").first().locator(".nb").tap();
+      await box.waitFor({ state: "detached" });
+      await press(claim);
+      await press(box.getByRole("button", { name: "Details" }));
+      await page.getByRole("dialog", { name: "Equation 1" }).getByText(sentence).waitFor();
+      await press(page.getByRole("dialog", { name: "Equation 1" }).getByRole("button", { name: "Close" }));
+    }
+    // A message takes the place of the line for its time. It covers nothing, and the picture keeps its size.
+    await press(page.locator("ul[aria-label=Equations]").getByRole("button", { name: "More for equation 2" }));
+    await press(page.getByRole("menuitem", { name: /^Delete/ }));
+    const message = line(page).getByTestId("notice");
+    await message.getByText("Equation 2 was deleted.").waitFor();
+    const [outer, inner] = [await line(page).boundingBox(), await message.boundingBox()];
+    assert.ok(inner.y >= outer.y && inner.y + inner.height <= outer.y + outer.height);
+    if (!isPhone(t.name)) assert.deepEqual(await plot(page).boundingBox(), before);
+    await press(message.getByRole("button", { name: "Undo" }));
+    await settled(page);
+    await claim.waitFor();
+    assert.deepEqual(await plot(page).boundingBox(), before);
   },
 
   async "project files: save, open, damaged files, recent ones"(t) {
@@ -399,7 +460,7 @@ const flows = {
     // Buttons that lie outside the window or under another part cannot be used.
     const hidden = await page.evaluate(() => {
       const bad = [];
-      for (const e of document.querySelectorAll("header button, .floating button, .told button, .tools button")) {
+      for (const e of document.querySelectorAll("header button, .floating button, .below button, .tools button")) {
         if (!e.checkVisibility()) continue;
         const { left, right, top, bottom } = e.getBoundingClientRect();
         const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
@@ -416,7 +477,8 @@ const phoneOnly = {
     const { page, press } = t;
     await example(t, /Two curves/);
     for (const n of [1, 2]) await press(page.getByRole("button", { name: `Hide curve ${n}` }));
-    await statement(page).first().getByText("Hidden").waitFor();
+    await line(page).getByText("Hidden", { exact: true }).waitFor();
+    assert.equal(await line(page).getByRole("heading").count(), 0);
     await accessible(t, "a line below the plot");
   },
 
@@ -477,15 +539,19 @@ const phoneOnly = {
     await page.getByRole("menuitemcheckbox", { name: "Trace a curve" }).tap();
     await send("touchStart", [{ x: box.x + 60, y: cy + 10, id: 0 }]);
     await send("touchMove", [{ x: box.x + 90, y: cy + 20, id: 0 }]);
+    // A finger that leaves while it still moves makes the browser swallow the next tap.
+    await page.waitForTimeout(200);
     await send("touchEnd", []);
-    await page.getByTestId("callout").getByText("Undecided cell of equation 1").waitFor();
+    await readout(t).getByText("Undecided", { exact: true }).waitFor();
+    assert.equal(await page.getByTestId("callout").count(), 0, "nothing lies over the curve");
     await picture(t, "07-trace");
     await assertTraced(t, 3);
     await page.setViewportSize({ width: t.page.viewportSize().height, height: t.page.viewportSize().width });
     await assertTraced(t, 3);
     await page.setViewportSize(sizes[t.name]);
     await settled(page);
-    await page.getByTestId("told").getByRole("button", { name: "Done" }).tap();
+    await line(page).getByRole("button", { name: "End trace" }).tap();
+    await line(page).getByText("Enclosed", { exact: true }).waitFor();
     await page.setViewportSize({ width: 844, height: 390 });
     await settled(page);
     assert.equal(await overflow(page), 0);
@@ -580,7 +646,10 @@ const single = {
       const share = (Date.now() - start) / 2500;
       x = box.x + box.width - 40 - Math.min(1, share) * (box.width - 100) + 5 * Math.sin(Date.now() / 60);
       await page.mouse.move(x, y);
-      const words = await page.evaluate(() => [document.querySelector("[data-test=statement]").innerText, document.querySelector("[role=application]").ariaLabel]);
+      const words = await page.evaluate(() => [
+        ...[...document.querySelectorAll("[data-test=statement], [data-test=line]")].map((e) => e.innerText),
+        ...[...document.querySelectorAll("[role=application], [data-test=evidence] [role=img]")].map((e) => e.ariaLabel),
+      ]);
       if (Date.now() - start > 200) seen.claims.push(...words.filter((w) => /no point|empty|Enclosed|lies inside/.test(w)));
       if (share > 1.2) seen.curve = Math.max(seen.curve, await pixelsOf(page, "curve1"));
     }
@@ -588,7 +657,7 @@ const single = {
     assert.ok(seen.curve > 300, "the circle appears while the pointer still moves");
     await page.mouse.up();
     await settled(page);
-    assert.match(await statement(page).innerText(), /Enclosed[\s\S]*Every point of its curve/);
+    assert.match(await statement(page).innerText(), /Enclosed[\s\S]*Every point of the curve in this view lies inside the line/);
     await finish(t);
   },
 
@@ -663,9 +732,11 @@ const single = {
         for (const [name, value] of Object.entries(before)) if (wanted[name] !== value) left.set(`${name} ${value}`, now);
         for (const [name, value] of Object.entries(wanted)) left.delete(`${name} ${value}`);
         before = wanted;
-        const words = [document.querySelector("[data-test=statement]").innerText, frame.ariaLabel, document.querySelector("[data-test=legend]")?.innerText ?? ""].join(" ");
-        const claims = /Enclosed|no point of|is empty|lies inside/.test(words);
-        const first = /Enclosed|no point of equation 1|lies inside|Equation 1:/.test(words);
+        // The line and the details are about the first equation, and every row has the sign of its own.
+        const signs = [...document.querySelectorAll("ul[aria-label=Equations] > li")].map((e) => e.querySelector("[data-test=evidence] [role=img]")?.ariaLabel ?? "");
+        const words = [document.querySelector("[data-test=statement]").innerText, document.querySelector("[data-test=line]").innerText, frame.ariaLabel, signs[0]].join(" ");
+        const claims = /Enclosed|no point of|empty|lies inside|F > 0/.test(words + signs.join());
+        const first = /Enclosed|no point of equation 1|lies inside|Equation 1:|F > 0/.test(words);
         seen[claims ? "claims" : "silent"]++;
         for (const { number, equation, values } of JSON.parse(frame.querySelector("canvas").dataset.solid)) {
           const other = Object.entries(values).filter(([name, value]) => name in wanted && Math.abs(wanted[name] - value) > 1e-9);
@@ -727,7 +798,7 @@ const single = {
       const [x0, x1, y0, y1] = range(await settled(page));
       await view.waitFor();
       const inside = await page.evaluate(() => {
-        const [words, line] = [document.querySelector("[data-test=view]").getBoundingClientRect(), document.querySelector(".told, .strip")];
+        const [words, line] = [document.querySelector("[data-test=view]").getBoundingClientRect(), document.querySelector("[data-test=line]")];
         const box = line.getBoundingClientRect();
         return line.scrollHeight <= line.clientHeight && line.scrollWidth <= line.clientWidth && words.top >= box.top && words.bottom <= box.bottom;
       });
@@ -737,13 +808,91 @@ const single = {
         // The same line without tiles.
         await page.getByRole("button", { name: /^Hide the empty tiles/ }).tap();
         await settled(page);
-        assert.ok(await page.evaluate(() => document.querySelector(".told").scrollHeight <= document.querySelector(".told").clientHeight));
+        assert.ok(await page.evaluate(() => document.querySelector("[data-test=line]").scrollHeight <= document.querySelector("[data-test=line]").clientHeight));
         assert.deepEqual(range(await view.innerText()), [x0, x1, y0, y1]);
       }
       await accessible(t, "a full view");
       await picture(t, "22-full");
       await finish(t);
     }
+  },
+
+  async "no word of the line is cut off or covered, on any screen and for any result"() {
+    for (const width of [1440, 1024, 390, 360, 320]) {
+      const phone = width < 700;
+      const t = await open({ width, height: phone ? 745 : 900 }, "light", { hasTouch: width < 1200, isMobile: phone });
+      const { page, press } = t;
+      const look = async (words) => {
+        await settled(page);
+        const { text, height, faults } = await page.evaluate(() => {
+          const line = document.querySelector("[data-test=line]");
+          const outer = line.getBoundingClientRect();
+          const words = [...line.querySelectorAll(".word, .rest > span, .claim .nb, .claim .sign")].map((e) => [e.textContent.trim(), e.getBoundingClientRect()]);
+          const buttons = [...line.querySelectorAll("button:not(.claim)")].map((e) => e.getBoundingClientRect());
+          const inside = (b) => b.left >= outer.left + 8 && b.right <= outer.right && b.top >= outer.top && b.bottom <= outer.bottom;
+          const meets = (b) => buttons.some((c) => b.left < c.right && c.left < b.right && b.top < c.bottom && c.top < b.bottom);
+          return { text: line.querySelector(".claim").innerText.replace(/\s+/g, " "), height: outer.height, faults: words.filter(([, b]) => !inside(b) || meets(b)).map(([name]) => name) };
+        });
+        assert.match(text, words, `${text} at ${width}`);
+        assert.deepEqual(faults, [], `${text} at ${width}`);
+        assert.equal(height, width >= 1200 ? 44 : 52, `${text} at ${width}`);
+      };
+      await example(t, /Two curves/);
+      await look(/^Equation 1: 1 Enclosed 99\.\d\d % empty$/);
+      const type = async (text) => {
+        await edit(t, 2, text);
+        await field(page, 2).press("Escape");
+      };
+      await type("y = ln x");
+      await look(/^Equation 2: 2 Enclosed (thin: may have no value, )?no value$/);
+      await type("y = tan x");
+      await look(/^Equation 2: 2 Enclosed thin: may have no value, 9\d\.\d\d % empty$/);
+      await page.goto(address);
+      await settled(page);
+      for (const [name, words] of [
+        [/A surface that you turn/, /^Surface 1: Measured max 0\.0048, may miss < 0\.042$/],
+        [/Cut open/, /^Section: Enclosed section, surface Measured$/],
+        [/Its projection/, /^Shape 1: Measured shape; slice: 12 corners, 18 edges, 8 faces$/],
+      ]) {
+        await command(t, "Examples");
+        await press(page.getByRole("button", { name }));
+        // The message about the project before stands in the line until it is closed.
+        const close = page.getByRole("button", { name: "Close the message" });
+        if (await close.count()) await press(close);
+        await look(words);
+        if (!/Cut open/.test(String(name))) continue;
+        await press(sign(page, 1));
+        await look(/^Surface 1: Measured max 0\.0044, may miss only near triangles$/);
+      }
+      await finish(t);
+    }
+  },
+
+  async "the answer to a finished equation is read out once, and nothing while a slider moves"() {
+    const t = await open("computer");
+    const { page } = t;
+    const said = page.getByTestId("said");
+    await page.keyboard.type("y = a x^2");
+    await settled(page);
+    await page.waitForTimeout(300);
+    assert.equal(await said.textContent(), "", "not while somebody types");
+    await page.keyboard.press("Enter");
+    await until("the spoken line", async () => /^Equation 1: Enclosed, 99\.\d\d % empty$/.test(await said.textContent()));
+    assert.equal(await said.getAttribute("role"), "status");
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => {
+      window.heard = [];
+      new MutationObserver(() => window.heard.push(document.querySelector("[data-test=said]").textContent)).observe(document.querySelector("[data-test=said]"), { characterData: true, childList: true, subtree: true });
+    });
+    await page.getByRole("slider", { name: "Parameter a" }).focus();
+    for (let i = 0; i < 8; i++) {
+      await page.keyboard.press("ArrowRight");
+      await page.waitForTimeout(60);
+    }
+    await settled(page);
+    await page.waitForTimeout(400);
+    assert.deepEqual((await page.evaluate(() => window.heard)).filter((text) => text !== ""), []);
+    await finish(t);
   },
 
   async "projects with the names of commands, or with the same name, leave the menu as it is"() {
@@ -785,7 +934,7 @@ const single = {
         await settled(page);
         const out = await page.evaluate(() => {
           const out = [];
-          for (const line of document.querySelectorAll(".status, .strip, .tools, .top")) {
+          for (const line of document.querySelectorAll(".below, .tools, .top")) {
             const { left, right } = line.getBoundingClientRect();
             for (const e of line.querySelectorAll("*")) {
               const box = e.getBoundingClientRect();
@@ -851,18 +1000,20 @@ const single = {
     assert.ok((await pixelsOf(page, "curve1")) < 0.02 * area);
     assert.ok((await pixelsOf(page, "tile")) > 0.04 * area, "the left half is hatched");
     await statement(page).getByText("In the hatched tiles the formula has no value.").waitFor();
-    await page.getByTestId("legend").getByText("F has no value").waitFor();
+    await page.getByTestId("legend").getByText("no value").waitFor();
     await page.keyboard.press("Escape");
     const box = await plot(page).boundingBox();
     await page.mouse.click(box.x + 150, box.y + 300);
     const call = page.getByTestId("callout");
-    await call.getByText("Equation 1 has no value here").waitFor();
+    await call.getByText("no value").waitFor();
+    assert.match(await call.getAttribute("title"), /^Equation 1 has no value here/);
     if (pictures) await page.screenshot({ path: join(pictures, "17-logarithm.png") });
     await accessible(t, "tile without a value");
     await plot(page).press("Escape");
     await edit(t, 1, "y = tan x");
     await settled(page);
-    await page.getByTestId("uncertain").getByText("may have no value").waitFor();
+    await statement(page).getByText(/^Where the line is thin, the formula may have no value, for example at a pole\. [\d,]+ undecided cells are of this kind\.$/).waitFor();
+    await line(page).getByText("thin: may have no value").waitFor();
     if (pictures) await page.screenshot({ path: join(pictures, "18-tangent.png") });
     await edit(t, 1, "r = 1 + cos(theta)");
     await field(page, 1).press("Escape");
@@ -997,13 +1148,18 @@ const single = {
       await dialog.waitFor({ state: "detached" });
     }
     await plot(page).tap({ position: { x: 14, y: 300 } });
-    await page.getByTestId("callout").waitFor();
+    const tile = line(page).getByText("Empty", { exact: true });
+    await tile.waitFor();
     assert.deepEqual(await t.back(), closed);
-    await page.getByTestId("callout").waitFor({ state: "detached" });
+    await tile.waitFor({ state: "detached" });
+    await press(line(page).locator("button.claim"));
+    await line(page).getByRole("dialog").waitFor();
+    assert.deepEqual(await t.back(), closed);
+    await line(page).getByRole("dialog").waitFor({ state: "detached" });
     // One over the other: a tool, then the open line. The last one that was opened goes first.
     await press(page.getByRole("button", { name: "More", exact: true }));
     await press(page.getByRole("menuitemcheckbox", { name: "Trace a curve" }));
-    const tracing = page.getByTestId("told").getByText("Drag along the selected curve.");
+    const tracing = line(page).getByText("Trace", { exact: true });
     await tracing.waitFor();
     await press(page.getByRole("button", { name: "Type an equation" }));
     await keys.waitFor();
@@ -1350,12 +1506,12 @@ const single = {
       });
     const t = await open("computer", "light", { prepare });
     const { page } = t;
-    const status = page.locator(".status");
+    const searching = line(page).getByRole("img", { name: "Searching for the whole curve" });
     const search = async () => {
       await plot(page).focus();
       await page.evaluate(() => (window.hold = true));
       await page.keyboard.press("f");
-      await status.getByText("Searching for the whole curve").waitFor();
+      await searching.waitFor();
     };
     await page.keyboard.type("y = x");
     await field(page, 1).fill("(x - 100)^2 + y^2 = 4");
@@ -1364,8 +1520,8 @@ const single = {
     assert.ok(first[0] === -5 && first[1] === 5, String(first));
 
     await search();
-    await status.getByRole("button", { name: "Stop" }).click();
-    await status.getByText("Searching for the whole curve").waitFor({ state: "detached" });
+    await line(page).getByRole("button", { name: "Stop" }).click();
+    await searching.waitFor({ state: "detached" });
     await page.evaluate(() => window.release());
     await page.waitForTimeout(500);
     assert.deepEqual(range(await settled(page)), first, "a search that was stopped");
@@ -1405,8 +1561,7 @@ const single = {
       // A cell is not wider than about a pixel of the screen.
       const cell = await page.evaluate(() => document.querySelector("[role=application] canvas").width);
       if (width >= 1200) {
-        // The line may have left it out for lack of room.
-        const depth = Number(/depth (\d+)/.exec(await page.locator(".status").textContent())[1]);
+        const depth = Number(await page.getByRole("textbox", { name: "Depth, 4 to 12" }).inputValue());
         assert.ok(cell / 2 ** depth <= 1.1, `${cell} pixels, depth ${depth}`);
       }
       await finish(t);
@@ -1426,11 +1581,11 @@ const single = {
     await until("the far view", async () => range(await settled(page))[0] < -90_000);
     await page.getByRole("button", { name: "Close the message" }).click();
     const devtools = await context.newCDPSession(page);
-    /** Parts of the lines around the plot that do not lie completely inside, and what the status line shows. */
+    /** Parts of the lines around the plot that do not lie completely inside, and the line with its words. */
     const look = () =>
       page.evaluate(() => {
         const out = [];
-        for (const line of document.querySelectorAll(".status, .strip, .tools")) {
+        for (const line of document.querySelectorAll(".below, .tools")) {
           if (line.scrollWidth > line.clientWidth || line.scrollHeight > line.clientHeight) out.push(`${line.className} is too full`);
           const { left, right } = line.getBoundingClientRect();
           for (const e of line.querySelectorAll("*")) {
@@ -1438,9 +1593,8 @@ const single = {
             if (e.checkVisibility() && !e.closest(".hidden-text") && box.width > 0 && (box.left < left - 0.5 || box.right > right + 0.5)) out.push(`${line.className}: ${e.textContent.trim() || e.tagName}`);
           }
         }
-        const shown = (part) => document.querySelector(`.status [data-part="${part}"]`)?.checkVisibility() ?? false;
-        const device = [...document.querySelectorAll(".status, .strip")].some((e) => e.innerText.includes("This device") || e.querySelector('[aria-label="This device"]'));
-        return { out, device, status: document.querySelector(".status") && ["numbers", "equation", "words", "key", "view"].map(shown) };
+        const line = document.querySelector(".below");
+        return { out, height: line.getBoundingClientRect().height, view: line.querySelector("[data-test=view]")?.innerText, device: document.querySelector("[data-test=provenance]")?.textContent, wide: document.documentElement.dataset.layout === "wide" };
       });
     const seen = new Set();
     for (const scale of [1, 1.25, 1.5, 1.75]) {
@@ -1450,18 +1604,19 @@ const single = {
         await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
         for (const moment of ["while plotting", "at rest"]) {
           if (moment === "at rest") await settled(page);
-          const { out, device, status } = await look();
+          const { out, height, view, device, wide } = await look();
           assert.deepEqual(out, [], `${width} at ${scale}, ${moment}`);
-          // On tablets the button Stop takes its place for a moment.
-          if (status || moment === "at rest") assert.ok(device, `the device has no name at ${width}, ${moment}`);
-          if (!status || moment !== "at rest") continue;
-          // What is less important never stays while something more important has gone.
-          seen.add(status.map(Number).join(""));
-          assert.match(status.map(Number).join(""), /^0*1*$/, `${width} at ${scale}`);
+          // The line never changes its height, whatever it says, and so the picture never changes its size.
+          assert.equal(height, wide ? 44 : 52, `${width} at ${scale}, ${moment}`);
+          seen.add(wide);
+          if (moment !== "at rest") continue;
+          // The long numbers of the view are there as a whole.
+          if (view) assert.equal(range(view).length, 4, view);
+          if (wide) assert.match(device, /this device/i, `the place of the computation at ${width}`);
         }
       }
     }
-    assert.ok(seen.has("11111") && seen.size >= 3, `the line was full and shorter ones were seen: ${[...seen]}`);
+    assert.ok(seen.size === 2, "both arrangements were seen");
     if (pictures) {
       await devtools.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 760, deviceScaleFactor: 1.5, mobile: false });
       await settled(page);
@@ -1666,8 +1821,8 @@ const single = {
     await page.getByRole("radio", { name: "Trace the selected curve" }).click();
     await page.mouse.move(x + width / 2 + 5, y + 30);
     const call = page.getByTestId("callout");
-    await call.getByText("Undecided cell of equation 1").waitFor();
-    const [y0, y1] = (await call.innerText()).match(/y\s+(\S+) to (\S+)/).slice(1).map(Number);
+    await call.getByText("Undecided", { exact: true }).waitFor();
+    const [, , y0, y1] = range(await call.innerText());
     assert.ok(y0 > 2.95 && y1 < 3.05 && y0 < y1, `${y0} ${y1}`);
     await finish(t);
   },
@@ -1714,7 +1869,7 @@ const single = {
     // Tracing with the arrow keys.
     await key("t");
     await key("ArrowRight");
-    const place = async () => (await page.getByTestId("callout").innerText()).match(/x\s+(\S+) to/)[1];
+    const place = async () => (await page.getByTestId("callout").innerText()).match(/x \u2208 \[(\S+),/)[1];
     const first = await place();
     await key("ArrowRight");
     await key("ArrowRight");
@@ -1804,21 +1959,29 @@ const single = {
     await example(t, /A circle/);
     const curve = await pixelsOf(page, "curve1");
     await edit(t, 1, slow);
-    const line = page.locator(".status");
-    await line.getByText("Plotting").waitFor();
-    assert.equal(await page.getByTestId("evidence").getByText("Enclosed").count(), 0);
-    assert.match(await statement(page).innerText(), /Plotting[\s\S]*nothing is stated about it/);
+    const plotting = line(page).getByRole("img", { name: "Plotting" });
+    await plotting.waitFor();
+    assert.equal(await sign(page, 1).getAttribute("aria-label"), "Plotting");
+    assert.equal(await page.getByText("Enclosed", { exact: true }).count(), 0);
+    assert.match(await statement(page).innerText(), /The engine has not finished equation 1\. A dotted line is a former curve; nothing is stated about it\./);
     assert.equal(await page.getByTestId("cells").innerText(), "none");
     // Until the first quick picture, which is a result for the new equation.
-    const former = page.getByText("Equation 1 before the last change");
-    if (await former.isVisible()) assert.equal(await pixelsOf(page, "curve1"), 0, "the former curve is no result");
+    const former = /Dotted: Equation 1 before the last change\./.test(await plot(page).getAttribute("aria-label"));
+    if (former) assert.equal(await pixelsOf(page, "curve1"), 0, "the former curve is no result");
     if (pictures) await page.screenshot({ path: join(pictures, "16-plotting.png") });
     await field(page, 1).press("Escape");
     await add(t, "y = x");
     await until("the other equation", async () => (await pixelsOf(page, "curve2")) > 300);
-    await line.getByRole("button", { name: "Stop" }).click();
-    await page.getByTestId("evidence").getByText("Stopped").waitFor();
-    assert.equal(await line.getByText("Plotting").count(), 0);
+    await line(page).getByRole("button", { name: "Stop" }).click();
+    await until("the sign of the stopped plot", async () => (await sign(page, 1).getAttribute("aria-label")) === "Stopped");
+    assert.equal(await plotting.count(), 0);
+    // Chosen, it gets the tiles, which is a new plot. Stopped once more, the line has the way back.
+    await page.locator("ul[aria-label=Equations] > li").first().locator(".nb").click();
+    await plotting.waitFor();
+    await line(page).getByRole("button", { name: "Stop" }).click();
+    await line(page).getByText("Stopped", { exact: true }).waitFor();
+    await line(page).getByRole("button", { name: "Plot again" }).click();
+    await plotting.waitFor();
     await edit(t, 1, "(x^2 + y^2 - 9)^2 = 0");
     assert.match(await settled(page), /Equation 1: \(x²/);
     assert.ok(Math.abs((await pixelsOf(page, "curve1")) - curve) < 0.1 * curve);

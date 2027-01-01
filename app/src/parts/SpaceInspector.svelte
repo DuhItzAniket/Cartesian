@@ -9,22 +9,23 @@
   import { lookAlong, lookOf, tilted, type Look } from "../space/camera.ts";
   import { cellsFor, isFitted, megabytesFor, normalCells, scaleNote } from "../space/heights.ts";
   import { lookOfSurface, sectionColour, sectionName } from "../space/scene.ts";
-  import { axisOf, frameOf } from "../space/section.ts";
+  import { axisOf } from "../space/section.ts";
   import { capital, facesOf, number, partsName } from "../space/words.ts";
+  import { claimOf, claimOfSection } from "../line.ts";
+  import ClaimText from "./ClaimText.svelte";
   import FlatSection from "./FlatSection.svelte";
   import Icon from "./Icon.svelte";
   import IconButton from "./IconButton.svelte";
   import Menu from "./Menu.svelte";
   import NumberField from "./NumberField.svelte";
   import Segments from "./Segments.svelte";
-  import SpaceStatement from "./SpaceStatement.svelte";
   import Typing from "./Typing.svelte";
   import { equationMenu } from "./equation-menu.ts";
 
   let { session, headed = true }: { session: Session; headed?: boolean } = $props();
   const space = $derived(session.project.space);
   const { camera, box, section } = $derived(space);
-  const entry = $derived(session.entries.find((e) => e.id === session.selected) ?? session.entries[0] ?? null);
+  const entry = $derived(session.subject);
   const n = $derived(entry ? session.numberOf(entry.id) : 0);
   const status = $derived(entry && session.told.get(entry.id));
   const formula = $derived(status && "formula" in status ? status.formula : null);
@@ -34,7 +35,6 @@
   const notes = $derived(session.editing === entry?.id ? [] : (formula?.warnings ?? []));
   const cells = $derived(entry?.look.cells ?? normalCells(formula?.form ?? "surface"));
   const cuts = $derived(section ? session.entries.filter((e) => session.told.get(e.id)?.kind === "surface").map((e) => ({ e, ...session.space.cutOf(e) })) : []);
-  const enclosed = $derived(cuts.length > 0 && cuts.every((c) => session.space.isEnclosed(c.e)));
   const cutAxis = $derived(section ? axisOf(section) : null);
   let width = $state(0);
   const memory = $derived(formula && formula.form !== "curve" ? Math.round(megabytesFor(formula.form, cellsFor(formula.form, box, cells)) / 10) * 10 : 0);
@@ -95,30 +95,13 @@
       <div bind:clientWidth={width}><FlatSection {session} {width} /></div>
       {#if cuts.length === 0}
         <p class="m">There is no surface to cut.</p>
-      {:else if enclosed}
-        <div class="say enclosed" data-test="section-statement">
-          <Icon name="enclosed" size={24} />
-          <h3 class="t">Section curve: Enclosed</h3>
-          <p>
-            {#if cutAxis !== null}With {"xyz"[cutAxis]} fixed, the equation has only {frameOf(section, box).names.join(" and ")}.{:else}In the plane, every point has two coordinates, s and t.{/if}
-            The plotter excludes every tinted tile. The solid curve in space shows the cells that are left.
-          </p>
-        </div>
-      {:else}
-        <div class="say" data-test="section-statement">
-          <Icon name="preview" size={24} />
-          <h3 class="t">Section: Preview</h3>
-          <p>
-            The dotted line is the cut of the triangles. {#if cuts.some((c) => session.space.refused(c.e))}The plotter cannot enclose this section.{:else}The plotter encloses the curve when the plane is at rest.{/if}
-          </p>
-        </div>
-      {/if}
+      {:else}<ClaimText claim={claimOfSection(session)} test="section-statement" />{/if}
       {#if cutAxis === 2 && entry && !entry.shape}
         <button type="button" class="btn wide" onclick={() => session.openInPlane(entry.id)}><Icon name="graph" />Open in the plane</button>
       {/if}
     </section>
-    {#if result}
-      <section class="sec"><SpaceStatement session={session} short={false} /></section>
+    {#if result && entry}
+      <section class="sec"><ClaimText claim={claimOf(session, entry)} /></section>
     {/if}
     {@render facts()}
     {@render view()}
@@ -149,7 +132,7 @@
       </section>
     {/if}
     <section class="sec">
-      <SpaceStatement {session} />
+      <ClaimText claim={claimOf(session, entry)} />
       {#each notes as note, i (i)}
         <p class="note s"><Icon name="info" size={18} /><span>{note.message}</span></p>
       {/each}
@@ -366,14 +349,14 @@
   .note > :global(svg) {
     justify-self: center;
   }
+  .sec > :global(.text):not(:first-child) {
+    margin-top: 10px;
+  }
   .origin {
     padding-left: 1.5rem;
     overflow-wrap: anywhere;
   }
   .kv + p {
     margin-top: 6px;
-  }
-  .sec > :global(.say) {
-    margin-top: 4px;
   }
 </style>

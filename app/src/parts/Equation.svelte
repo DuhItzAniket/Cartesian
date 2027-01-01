@@ -3,14 +3,16 @@
   import type { Formula as Read } from "../engine/types.ts";
   import Formula from "../formula/Formula.svelte";
   import { hasMath } from "../formula/text.ts";
+  import { spoken } from "../claims.ts";
+  import { claimOf } from "../line.ts";
   import type { Equation } from "../project/project.ts";
   import { shapeOf, shapeTitle } from "../project/space.ts";
   import type { Session } from "../session.svelte.ts";
   import EquationField from "./EquationField.svelte";
-  import Evidence from "./Evidence.svelte";
   import Icon from "./Icon.svelte";
   import IconButton from "./IconButton.svelte";
   import Menu from "./Menu.svelte";
+  import Sign from "./Sign.svelte";
   import { equationMenu } from "./equation-menu.ts";
   import { fade } from "./fade.ts";
 
@@ -34,6 +36,9 @@
   const what = $derived(equation.place === "space" ? (shape ? "shape" : "surface") : "curve");
   const formula = $derived("formula" in status ? (status.formula as Read) : null);
   const warnings = $derived(formula?.warnings ?? []);
+
+  /** The word and its limits stand in the line once the row is selected. */
+  const claim = $derived(claimOf(session, equation));
 
   /** What the letters say about the picture to which the equation belongs. */
   const other = $derived.by(() => {
@@ -145,6 +150,7 @@
   {/if}
   {#if !open}
     <div class="acts">
+      {@render evidence()}
       <IconButton
         icon={equation.shown ? "show" : "hide"}
         label={`${equation.shown ? "Hide" : "Show"} ${what} ${number}`}
@@ -158,8 +164,8 @@
     <div class="msg wrong" id="problem-{id}" role="alert">
       <Icon name="warning" />
       <b>{problem.message}</b>
-      {#if keys && session.hasOldCurve(id)}<p class="s former"><i class="dots"></i>Equation {number} before the last change</p>{/if}
-      <p class="s">{problem.advice}{#if problem.proposals.length > 1 && problem.opening !== null}{" "}Which equation is meant?{/if}</p>
+      <!-- Above the keys there is room for the reason and the proposals. The advice is still read out. -->
+      <p class={["s", { "hidden-text": keys }]}>{problem.advice}{#if problem.proposals.length > 1 && problem.opening !== null}{" "}Which equation is meant?{/if}</p>
       {#each problem.proposals as p (p.text)}
         <button type="button" class="btn fix" onclick={() => take(p.text)}>
           <span class="math">{#if hasMath()}<Formula tree={p.tree} />{:else}{p.text}{/if}</span>
@@ -174,8 +180,9 @@
         <span class="math" data-test="read-as" {@attach fade}>
           <span>{#if hasMath()}<Formula tree={formula.tree} dots />{:else}{formula.text}{/if}</span>
         </span>
+        <span class="grow"></span>
+        {@render evidence()}
       </p>
-      <Evidence {session} {equation} />
       {#each warnings as w, i (i)}
         <p class="note s"><Icon name="info" size={18} /><span>{w.message}</span></p>
       {/each}
@@ -183,17 +190,20 @@
     </div>
   {:else if !open}
     <div class="meta">
-      <div class="row">
-        <Evidence {session} {equation} />
-        {#if warnings.length > 0}
-          <span class="noted s" title={warnings.map((w) => w.message).join(" ")} data-test="noted"><Icon name="info" size={18} /><span>Note</span></span>
-        {/if}
-      </div>
+      {#if warnings.length > 0}
+        <span class="noted s" title={warnings.map((w) => w.message).join(" ")} data-test="noted"><Icon name="info" size={18} /><span>Note</span></span>
+      {/if}
       {#if !shape}<p class="typed s q">Typed: {equation.text}</p>{/if}
     </div>
     {#if other && (selected || equation.place === "plane")}<div class="meta elsewhere">{@render elsewhere()}</div>{/if}
   {/if}
 </li>
+
+{#snippet evidence()}
+  <span class="evidence" data-test="evidence">
+    {#if claim?.sign}<Sign kind={claim.sign} name={claim.word === "" ? (session.inSpace ? "Computing" : "Plotting") : spoken("", claim)} title={claim.sentences[0] ?? claim.rest[0]} />{/if}
+  </span>
+{/snippet}
 
 {#snippet elsewhere()}
   {#if other}
@@ -257,15 +267,6 @@
     gap: 4px;
     color: var(--ink2);
   }
-  .former {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-  .dots {
-    width: 1.5rem;
-    border-top: 3px dotted var(--ink3);
-  }
   .line :global(math) {
     font-size: calc(1.22em * var(--shrink));
   }
@@ -274,6 +275,15 @@
   }
   .acts {
     display: flex;
+    align-items: center;
+  }
+  /* The place stays while nothing is stated. */
+  .evidence {
+    display: inline-flex;
+    justify-content: center;
+    flex: none;
+    width: 1.75rem;
+    align-self: center;
   }
   .meta {
     grid-column: 2 / -1;

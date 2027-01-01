@@ -7,18 +7,20 @@
   import { basis, cellSize, count, emptyShare, milliseconds } from "../plot/words.ts";
   import { LEAST_DEPTH, lineWidths, MOST_DEPTH } from "../project/project.ts";
   import type { Session } from "../session.svelte.ts";
+  import { claimOf } from "../line.ts";
+  import ClaimText from "./ClaimText.svelte";
   import Icon from "./Icon.svelte";
   import IconButton from "./IconButton.svelte";
   import Menu from "./Menu.svelte";
   import NumberField from "./NumberField.svelte";
   import Segments from "./Segments.svelte";
-  import Statement from "./Statement.svelte";
+  import TileLegend from "./TileLegend.svelte";
   import Typing from "./Typing.svelte";
   import { equationMenu } from "./equation-menu.ts";
   import { fade } from "./fade.ts";
 
   let { session, headed = true }: { session: Session; headed?: boolean } = $props();
-  const equation = $derived(session.entries.find((e) => e.id === session.selected) ?? session.entries[0] ?? null);
+  const equation = $derived(session.subject);
   const n = $derived(equation ? session.numberOf(equation.id) : 0);
   const state = $derived(equation && session.states.get(equation.id));
   const formula = $derived(state && "formula" in state ? state.formula : null);
@@ -48,7 +50,7 @@
   <div class="scroll" tabindex="0" role="group" aria-label="Properties of equation {n}">
     {#if !headed}<h2 class="hidden-text">Result</h2>{/if}
     <section class="sec">
-      <Statement {session} />
+      <ClaimText claim={claimOf(session, equation)}><TileLegend {session} /></ClaimText>
       {#each notes as note, i (i)}
         <p class="note s"><Icon name="info" size={18} /><span>{note.message}</span></p>
       {/each}

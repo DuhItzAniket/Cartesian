@@ -20,6 +20,7 @@
   --fs-s: 0.84375rem;
   --ctl: max(32px, 1.75rem);
   --gap: 1;
+  --line-h: max(44px, 2.75rem);
   font-size: calc(var(--text-scale) * 100%);
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
@@ -27,6 +28,7 @@
 :root[data-density="compact"] { --ctl: max(28px, 1.6rem); --gap: 0.6; }
 :root[data-density="roomy"] { --ctl: max(38px, 1.9rem); --gap: 1.35; }
 :root:not([data-layout="wide"]) { --fs: 1rem; --fs-s: 0.875rem; --ctl: max(44px, 1.75rem); }
+:root:not([data-layout="wide"], [data-layout="flat"]) { --line-h: max(52px, 3.25rem); }
 @media (pointer: coarse) { :root { --fs: 1rem; --fs-s: 0.875rem; --ctl: max(44px, 1.75rem); } }
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; }
@@ -110,12 +112,6 @@ input::-moz-range-thumb { width: 0.875rem; height: 0.875rem; border: 0; backgrou
 [data-curve="5"] { background: var(--curve5); color: var(--on-curve5); }
 [data-curve="6"] { background: var(--curve6); color: var(--on-curve6); }
 
-/* A statement with its sign */
-.say { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr); gap: 4px 10px; }
-.say p { grid-column: 2; color: var(--ink2); }
-.say .t { grid-column: 2; font-size: 1.0625rem; line-height: 1.5rem; font-weight: 600; color: inherit; }
-.measured .t { color: var(--ink); }
-.enclosed .t, .enclosed > svg, .enclosed b { color: var(--enclosed); }
 .wrong > svg, .wrong b { color: var(--bad); }
 
 .goes-on { mask-image: linear-gradient(to left, transparent, currentColor 2rem); }
