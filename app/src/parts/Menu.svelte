@@ -24,8 +24,9 @@
     children?: Snippet;
     align?: "left" | "right";
     icon?: IconName;
+    disabled?: boolean;
   }
-  let { label, items, children, align = "right", icon = "more" }: Props = $props();
+  let { label, items, children, align = "right", icon = "more", disabled = false }: Props = $props();
   let open = $state(false);
   let button: HTMLButtonElement;
   let list = $state<HTMLUListElement>();
@@ -75,6 +76,7 @@
   title={open ? undefined : label}
   aria-haspopup="menu"
   aria-expanded={open}
+  {disabled}
   onclick={() => (open = !open)}
 >
   {#if children}{@render children()}{:else}<Icon name={icon} />{/if}
@@ -120,6 +122,7 @@
     overflow: auto;
     padding: 4px 0;
     background: var(--raised);
+    color: var(--ink);
     border: 1px solid var(--edge);
     border-radius: var(--r);
     outline: none;

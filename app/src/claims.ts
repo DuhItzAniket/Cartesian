@@ -158,7 +158,13 @@ export function traceClaim(subject: Subject, ends: InPlane["view"]): Claim {
 /** The tool that waits for a rectangle. */
 export const zoomClaim: Claim = claim(null, "Zoom box", [], [], { action: { kind: "end", label: "End zoom box" } });
 
+/** The tool that moves the picture in space. No button shows that it is chosen. */
+export const moveClaim: Claim = claim(null, "Move", [], [], { action: { kind: "end", label: "End moving" } });
+
 // Space ----------------------------------------------------------------------------------------------
+
+/** While the picture moves on a slow device it shows a coarser mesh than the one that was measured. */
+export const lightClaim: Claim = claim("preview", "Preview", ["fewer triangles"], ["The picture has fewer triangles while it moves."]);
 
 /** What was measured, and what the grid can miss. */
 function limitsOf(result: SurfaceResult): string[] {

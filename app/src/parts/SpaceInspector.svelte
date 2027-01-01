@@ -4,25 +4,22 @@
   import { settings } from "../appearance/settings.svelte.ts";
   import type { Box } from "../engine/types.ts";
   import { basis, count, milliseconds } from "../plot/words.ts";
-  import { LEAST_DIMENSION, leastEye, MOST_CELLS, LEAST_CELLS, MOST_DIMENSION, newShape, onlyInFour, opacities, shapeTitle, type Axes } from "../project/space.ts";
+  import { LEAST_DIMENSION, leastEye, MOST_CELLS, LEAST_CELLS, MOST_DIMENSION, newShape, onlyInFour, opacities, type Axes } from "../project/space.ts";
   import type { Session } from "../session.svelte.ts";
   import { lookAlong, lookOf, tilted, type Look } from "../space/camera.ts";
   import { cellsFor, isFitted, megabytesFor, normalCells, scaleNote } from "../space/heights.ts";
-  import { lookOfSurface, sectionColour, sectionName } from "../space/scene.ts";
+  import { lookOfSurface } from "../space/scene.ts";
   import { axisOf } from "../space/section.ts";
   import { capital, facesOf, number, partsName } from "../space/words.ts";
   import { claimOf, claimOfSection } from "../line.ts";
   import ClaimText from "./ClaimText.svelte";
   import FlatSection from "./FlatSection.svelte";
   import Icon from "./Icon.svelte";
-  import IconButton from "./IconButton.svelte";
-  import Menu from "./Menu.svelte";
   import NumberField from "./NumberField.svelte";
   import Segments from "./Segments.svelte";
-  import Typing from "./Typing.svelte";
-  import { equationMenu } from "./equation-menu.ts";
 
-  let { session, headed = true }: { session: Session; headed?: boolean } = $props();
+  /** What is known about the chosen entry of the picture in space, and how it is computed, drawn and seen. */
+  let { session }: { session: Session } = $props();
   const space = $derived(session.project.space);
   const { camera, box, section } = $derived(space);
   const entry = $derived(session.subject);
@@ -62,9 +59,9 @@
       <span class="name">Look along</span>
       <Segments label="Look along" options={[["x", "x"], ["y", "y"], ["z", "z"], ["standard", "Standard"]]} value={lookOf(camera) ?? ("none" as Look)} onchange={(v) => session.gaze(lookAlong(camera, v, false))} />
       <span class="name">Direction</span>
-      <div class="unit"><NumberField label="Direction in degrees" value={camera.direction} decimals={1} step={5} onchange={(v) => session.gaze(tilted(camera, v, camera.elevation))} />°</div>
+      <NumberField label="Direction in degrees" value={camera.direction} decimals={1} step={5} unit="°" onchange={(v) => session.gaze(tilted(camera, v, camera.elevation))} />
       <span class="name">Elevation</span>
-      <div class="unit"><NumberField label="Elevation in degrees" value={camera.elevation} decimals={1} step={5} onchange={(v) => session.gaze(tilted(camera, camera.direction, v))} />°</div>
+      <NumberField label="Elevation in degrees" value={camera.elevation} decimals={1} step={5} unit="°" onchange={(v) => session.gaze(tilted(camera, camera.direction, v))} />
     </div>
   </section>
 {/snippet}
@@ -81,16 +78,9 @@
 {/snippet}
 
 {#if session.atSection && section}
-  {#if headed}
-    <div class="head">
-      <i class="nb" data-curve={sectionColour(session.project)}>{session.entries.length + 1}</i>
-      <h2 class="grow">Section {sectionName(section)}</h2>
-      <IconButton icon="close" label="Remove the section" onclick={() => session.toggleSection()} />
-    </div>
-  {/if}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div class="scroll" tabindex="0" role="group" aria-label="Properties of the section">
-    {#if !headed}<h2 class="hidden-text">Section</h2>{/if}
+    <h2 class="hidden-text">Section</h2>
     <section class="sec">
       <div bind:clientWidth={width}><FlatSection {session} {width} /></div>
       {#if cuts.length === 0}
@@ -106,18 +96,10 @@
     {@render facts()}
     {@render view()}
   </div>
-  {@render foot()}
 {:else if entry}
-  {#if headed}
-    <div class="head">
-      <i class="nb" data-curve={entry.colour}>{n}</i>
-      <h2 class="grow">{entry.shape ? shapeTitle(entry.shape) : `Surface ${n}`}</h2>
-      <Menu label="More for {entry.shape ? "shape" : "surface"} {n}" items={equationMenu(session, entry, !matchMedia("(pointer: coarse)").matches)} />
-    </div>
-  {/if}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div class="scroll" tabindex="0" role="group" aria-label="Properties of {entry.shape ? "shape" : "surface"} {n}">
-    {#if !headed}<h2 class="hidden-text">Result</h2>{/if}
+    <h2 class="hidden-text">Result</h2>
     {#if shape}
       <section class="sec" data-test="slice">
         <h2>This slice</h2>
@@ -150,7 +132,7 @@
       {/if}
     </section>
     {#if status?.kind === "problem"}
-      <Typing space />
+      <!-- Nothing is known about a text that cannot be read. -->
     {:else if entry.shape}
       <section class="sec">
         <h2>The whole shape</h2>
@@ -168,14 +150,12 @@
             <NumberField label="Dimensions, {LEAST_DIMENSION} to {MOST_DIMENSION}" value={entry.shape.dimension} onchange={(v) => session.adjustShape(entry.id, (s) => newShape(s.kind, v), "dimension")} />
           {/if}
           <span class="name">Size</span>
-          <div>
+          <div title="Distance of the corners from the centre">
             <NumberField label="Distance of the corners from the centre" value={entry.shape.size} step={0.1} onchange={(v) => v > 0 && v <= 1e6 && session.adjustShape(entry.id, (s) => ({ ...s, size: v, slices: s.slices.map((p) => (p * v) / s.size), eye: (s.eye * v) / s.size }), "size")} />
-            <p class="m s">distance of the corners from the centre</p>
           </div>
           <span class="name">Eye</span>
-          <div>
+          <div title="Distance along {entry.shape.dimension === 4 ? "the fourth direction" : "each hidden direction"}; 0 for a parallel projection">
             <NumberField label="Distance of the eye along the hidden directions" value={entry.shape.eye} step={0.1} onchange={(v) => session.adjustShape(entry.id, (s) => ({ ...s, eye: v <= 0 ? 0 : Math.max(leastEye(s.size, s.dimension), v) }), "eye")} />
-            <p class="m s">{entry.shape.eye > 0 ? `distance along ${entry.shape.dimension === 4 ? "the fourth direction" : "each hidden direction"}; 0 for a parallel projection` : "parallel projection along the hidden directions"}</p>
           </div>
         </div>
       </section>
@@ -204,7 +184,7 @@
       </section>
       {@render colours()}
       <section class="sec">
-        <h2>Grid of the computation</h2>
+        <h2>Grid</h2>
         <div class="set">
           <span class="name">Cells</span>
           <div class="with">
@@ -215,7 +195,7 @@
         {#if (status?.kind === "surface" ? status.needs : status?.kind === "refused" ? status.megabytes : null) != null}
           <button type="button" class="btn wide" onclick={() => session.space.agree(entry.id)}>Compute with {memory.toLocaleString("en")} MB</button>
         {/if}
-        <p class="m s">Along the longest side of the box. {#if memory > 100}About {memory.toLocaleString("en")} MB of memory.{" "}{/if}{result ? `Now ${result.settings.cells.slice(0, result.form === "height" ? 2 : 3).join(" × ")} cells, ${count(result.triangles.length / 3, "triangle")}.` : ""} Twice as many cells take about {formula?.form === "height" ? "four" : "eight"} times as long.</p>
+        <p class="m s">{result ? `${result.settings.cells.slice(0, result.form === "height" ? 2 : 3).join(" × ")} cells, ${count(result.triangles.length / 3, "triangle")}` : ""}{#if memory > 100}{result ? ", " : ""}about {memory.toLocaleString("en")} MB{/if}</p>
       </section>
     {/if}
     {#if !entry.shape}
@@ -229,7 +209,7 @@
             <NumberField label="Greatest {axis}" value={box[`${axis}Max`]} onchange={(v) => side(axis, "Max", v)} />
           {/each}
         </div>
-        <label class="check"><input type="checkbox" checked={space.autoZ} onchange={(e) => session.changeSpace({ autoZ: e.currentTarget.checked })} />Heights chosen from the surface</label>
+        <label class="check"><input type="checkbox" checked={space.autoZ} onchange={(e) => session.changeSpace({ autoZ: e.currentTarget.checked })} />Heights from the surface</label>
         <div class="row">
           <button type="button" class="btn" disabled={!result?.facts.bounds} onclick={() => session.boxOnSurfaces(true)}>Fit to the surface</button>
           <button type="button" class="btn" onclick={() => session.boxOnSurfaces(false)}>First box</button>
@@ -251,10 +231,6 @@
     {/if}
     {@render origin()}
   </div>
-  {@render foot()}
-{:else}
-  {#if headed}<div class="head"><h2>No surface</h2></div>{/if}
-  <div class="scroll"><Typing space /></div>
 {/if}
 
 {#snippet facts()}
@@ -291,12 +267,6 @@
   </section>
 {/snippet}
 
-{#snippet foot()}
-  <div class="foot">
-    <button type="button" class="btn" onclick={() => (session.dialog = "export")}><Icon name="export" />Export</button>
-  </div>
-{/snippet}
-
 <style>
   .set .top {
     align-self: start;
@@ -307,15 +277,10 @@
     margin-top: 12px;
     white-space: normal;
   }
-  .unit,
   .with {
     display: flex;
     align-items: center;
     gap: 8px;
-  }
-  .with > :global(input) {
-    flex: 1;
-    min-width: 0;
   }
   .box {
     display: grid;

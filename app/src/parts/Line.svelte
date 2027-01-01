@@ -19,12 +19,14 @@
     legend?: Snippet;
     /** To the right of the claim, such as the time of a run. */
     controls?: Snippet;
+    /** A button that needs no more than its own place, such as Play for a shape. */
+    aside?: Snippet;
   }
   /**
    * The line below the picture: what may be said about it, what is being computed, and messages for their time. Its height
    * does not follow the words, so that they do not change the size of the picture.
    */
-  let { session, layout, content, legend, controls }: Props = $props();
+  let { session, layout, content, legend, controls, aside }: Props = $props();
   const small = $derived(layout === "phone" || layout === "flat");
   const { claim, work, about } = $derived(content);
   const key = $derived(claim && JSON.stringify([claim.word, claim.rest, claim.sentences, about]));
@@ -145,16 +147,17 @@
         {#if work.stop}<IconButton icon="stop" label="Stop" onclick={() => work.stop?.()} />{/if}
       </span>
     {/if}
+    {#if aside}<span class="ask">{@render aside()}</span>{/if}
     {#if controls}<div class="controls">{@render controls()}</div>{/if}
-    {#if !session.detailsInSight && !(small && controls) && claim?.action?.kind !== "end"}
-      <!-- On the smallest screens the words need its place; their box leads to the details as well. -->
-      <span class={{ gives: claim && claim.sentences.length > 0 }}><IconButton icon="details" label="Details" onclick={() => (session.dialog = "details")} /></span>
+    {#if small && !controls && claim?.action?.kind !== "end" && (session.subject !== null || session.picture === "simulate" || session.picture === "data")}
+      <!-- Elsewhere it stands in the bar. On the smallest screens the words need its place; their box and the menu More lead to the details as well. -->
+      <span class={{ gives: claim && claim.sentences.length > 0, early: aside }}><IconButton icon="details" label="Details" onclick={() => session.toggleDetails()} /></span>
     {/if}
     {#if open && claim}
       <!-- svelte-ignore a11y_interactive_supports_focus -->
       <div class="box" role="dialog" aria-label={about || claim.word} tabindex="-1" onkeydown={(e) => e.key === "Escape" && (e.preventDefault(), e.stopPropagation(), close())}>
         <ClaimText {claim} headed={false} test="claim">{@render legend?.()}</ClaimText>
-        <button type="button" class="btn" onclick={() => ((open = false), (session.dialog = "details"))}><Icon name="details" />Details</button>
+        <button type="button" class="btn" onclick={() => ((open = false), session.toggleDetails(true))}><Icon name="details" />Details</button>
       </div>
     {/if}
   {/if}
@@ -243,6 +246,12 @@
   }
   @media (max-width: 339px) {
     .gives {
+      display: none;
+    }
+  }
+  /* A third thing in the line leaves less for the words. */
+  @media (max-width: 374px) {
+    .early {
       display: none;
     }
   }

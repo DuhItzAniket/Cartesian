@@ -124,6 +124,9 @@ export function newShape(kind: PolytopeKind, dimension = 4, size?: number): Shap
 
 export const shapeTitle = (s: Shape) => (onlyInFour(s.kind) ? shapeNames[s.kind] : `${shapeNames[s.kind]} in ${["four", "five", "six", "seven", "eight", "nine", "ten"][s.dimension - 4]} dimensions`);
 
+/** "4-cube": as short as in books, for the list. */
+export const shapeShort = (s: Shape) => (onlyInFour(s.kind) ? shapeNames[s.kind] : `${s.dimension}-${shapeNames[s.kind].toLowerCase()}`);
+
 /** The planes with one of the axes after the third, in which a turn changes the shape of the picture. */
 export function planesOf(dimension: number): [number, number][] {
   const planes: [number, number][] = [];

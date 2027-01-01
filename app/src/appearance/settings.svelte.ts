@@ -19,6 +19,8 @@ interface Choices {
   density: (typeof densities)[number];
   /** Of curves for which the project names no width. */
   curveWidth: number;
+  /** The details are open beside the picture, where the window is wide enough. */
+  details: boolean;
 }
 
 const defaults: Choices = {
@@ -28,6 +30,7 @@ const defaults: Choices = {
   textSize: 1,
   density: "normal",
   curveWidth: 2,
+  details: false,
 };
 
 function loadChoices(): Choices {
@@ -47,6 +50,7 @@ function loadChoices(): Choices {
       textSize: one<number>(textSizes, saved.textSize, 1),
       density: one(densities, saved.density, defaults.density),
       curveWidth: one<number>(curveWidths, saved.curveWidth, defaults.curveWidth),
+      details: saved.details === true,
     };
   } catch {
     return defaults;

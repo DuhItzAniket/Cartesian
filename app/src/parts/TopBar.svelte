@@ -1,11 +1,12 @@
 <script lang="ts">
   import { closedByBack } from "../back.svelte.ts";
-  import { commands, keyText } from "../commands.ts";
+  import { commands, inBar, keyText, moreItems } from "../commands.ts";
   import type { Session } from "../session.svelte.ts";
   import Icon from "./Icon.svelte";
   import IconButton from "./IconButton.svelte";
   import Logo from "./Logo.svelte";
   import Menu, { type MenuItem } from "./Menu.svelte";
+  import Places from "./Places.svelte";
 
   let { session, layout }: { session: Session; layout: string } = $props();
   const small = $derived(layout === "phone" || layout === "flat");
@@ -13,6 +14,7 @@
   closedByBack(() => renaming, () => (document.activeElement as HTMLElement | null)?.blur());
 
   const all = $derived(commands(session));
+  const buttons = $derived(inBar(layout).map((id) => all.find((c) => c.id === id)!));
   const item = (id: string, more: Partial<MenuItem> = {}): MenuItem => {
     const c = all.find((x) => x.id === id)!;
     return { label: c.label, icon: c.icon, note: c.keys && !small ? keyText(c.keys) : undefined, disabled: c.disabled, action: c.run, ...more };
@@ -34,17 +36,13 @@
     { label: "Rename", apart: true, disabled: session.start, action: () => (renaming = true) },
     ...recent,
   ]);
-  const phoneItems = $derived<MenuItem[]>(
-    all.filter((c) => !c.minor && !c.file).map((c) => ({ label: c.label, icon: c.icon, disabled: c.disabled, checked: c.checked, apart: c.apart, action: c.run })),
-  );
   const unsaved = $derived(!session.start && session.unsaved);
   const title = $derived(session.start ? "Untitled" : session.project.title);
 </script>
 
 <header class="top">
-  <Logo />
-  {#if !small}<span class="name">Cartesian</span>{/if}
-  <div class="doc">
+  <div class="left">
+    <Logo />
     <h1 class="hidden-text">Cartesian: {title}</h1>
     {#if renaming}
       <!-- svelte-ignore a11y_autofocus -->
@@ -68,93 +66,70 @@
     {:else}
       <Menu label="Project {title}" items={fileItems} align="left">
         <span class="hidden-text">Project</span><span class="title">{title}</span>
-        {#if unsaved}{#if small}<span class="hidden-text">, not saved</span><span aria-hidden="true">*</span>{:else}<span class="q s" data-test="unsaved">not saved</span>{/if}{/if}
-        <Icon name="down" />
+        {#if unsaved}<span class="dot" data-test="unsaved"><span class="hidden-text">, not saved</span></span>{/if}
+        <span class="q"><Icon name="down" size={16} /></span>
       </Menu>
     {/if}
   </div>
-  <span class="grow"></span>
-  {#if !small}
-    <button type="button" class={["btn cmd", { icon: layout !== "wide" }]} title="Commands ({keyText('Mod+K')})" aria-label={layout === "wide" ? undefined : "Commands"} onclick={() => (session.dialog = "commands")}>
-      <Icon name="search" />
-      {#if layout === "wide"}<span>Commands</span><span class="kbd">{keyText("Mod+K")}</span>{/if}
-    </button>
-  {/if}
-  <IconButton icon="undo" label="Undo" shortcut={keyText("Mod+Z")} disabled={session.start || !session.canUndo} onclick={() => session.undo()} />
-  {#if small}
-    <Menu label="More" items={phoneItems} />
-  {:else}
-    <IconButton icon="redo" label="Redo" shortcut={keyText("Mod+Shift+Z")} disabled={session.start || !session.canRedo} onclick={() => session.redo()} />
-    <IconButton icon="export" label="Export figure" shortcut={keyText("Mod+E")} disabled={session.start || session.entries.length === 0} onclick={() => (session.dialog = "export")} />
-    <IconButton icon="help" label="Help" shortcut="F1" onclick={() => (session.dialog = "help")} />
-    <IconButton icon="settings" label="Settings" shortcut={keyText("Mod+,")} onclick={() => (session.dialog = "settings")} />
-  {/if}
+  {#if layout !== "phone" && !session.start}<Places {session} kind={layout === "flat" ? "signs" : "bar"} />{/if}
+  <div class="right">
+    {#each buttons as c (c.id)}
+      <IconButton icon={c.icon!} label={c.label} shortcut={c.keys && !small ? keyText(c.keys) : undefined} pressed={c.checked} disabled={c.disabled} onclick={c.run} />
+    {/each}
+    <Menu label="More" items={moreItems(session, layout)} />
+  </div>
 </header>
 
 <style>
+  /* The tabs stay in the middle, however long the name is. */
   .top {
-    position: relative;
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     align-items: center;
-    gap: 4px;
-    min-height: max(48px, 2.25rem);
+    min-height: var(--bar);
     padding: 0 8px 0 12px;
     border-bottom: 1px solid var(--line);
     background: var(--panel);
   }
-  .name {
-    font-weight: 600;
-    margin-left: 6px;
-  }
-  .doc {
-    /* In the middle without a transform, which would move the menu as well. */
-    position: absolute;
-    left: 33%;
-    right: 33%;
+  .left,
+  .right {
     display: flex;
-    justify-content: center;
-    pointer-events: none;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
   }
-  .doc > :global(*) {
-    pointer-events: auto;
+  .right {
+    grid-column: 3;
+    justify-content: flex-end;
   }
-  .doc :global(.btn) {
-    max-width: 100%;
+  .left > :global(.btn) {
+    min-width: 0;
+    padding: 0 6px 0 8px;
+  }
+  .field {
+    margin-left: 6px;
+    max-width: 20rem;
   }
   .title {
     min-width: 0;
-    font-weight: 600;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .cmd {
-    margin-right: 4px;
-    color: var(--ink2);
+  .dot {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--ink);
   }
-  .cmd:not(.icon) {
-    width: 12.9rem;
-    justify-content: flex-start;
-  }
-  .cmd.icon {
-    border-color: transparent;
-    background: none;
-  }
-  .kbd {
-    margin-left: auto;
-    font-size: var(--fs-s);
-    color: var(--ink3);
+  .q {
+    flex: none;
   }
   :global(:is([data-layout="phone"], [data-layout="flat"])) .top {
     padding: 0 4px 0 12px;
   }
-  :global(:is([data-layout="phone"], [data-layout="flat"])) .doc {
-    position: static;
-    justify-content: flex-start;
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-  :global(:is([data-layout="phone"], [data-layout="flat"])) .grow {
-    display: none;
+  :global([data-layout="phone"]) .top {
+    grid-template-columns: minmax(0, 1fr) auto auto;
   }
 </style>

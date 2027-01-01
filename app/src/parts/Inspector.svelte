@@ -10,16 +10,13 @@
   import { claimOf } from "../line.ts";
   import ClaimText from "./ClaimText.svelte";
   import Icon from "./Icon.svelte";
-  import IconButton from "./IconButton.svelte";
-  import Menu from "./Menu.svelte";
   import NumberField from "./NumberField.svelte";
   import Segments from "./Segments.svelte";
   import TileLegend from "./TileLegend.svelte";
-  import Typing from "./Typing.svelte";
-  import { equationMenu } from "./equation-menu.ts";
   import { fade } from "./fade.ts";
 
-  let { session, headed = true }: { session: Session; headed?: boolean } = $props();
+  /** What is known about the equation that is selected, and how it is computed and drawn. */
+  let { session }: { session: Session } = $props();
   const equation = $derived(session.subject);
   const n = $derived(equation ? session.numberOf(equation.id) : 0);
   const state = $derived(equation && session.states.get(equation.id));
@@ -39,23 +36,16 @@
 </script>
 
 {#if equation}
-  {#if headed}
-    <div class="head">
-      <i class="nb" data-curve={equation.colour}>{n}</i>
-      <h2 class="grow">Equation {n}</h2>
-      <Menu label="More for equation {n}" items={equationMenu(session, equation, !matchMedia("(pointer: coarse)").matches)} />
-    </div>
-  {/if}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div class="scroll" tabindex="0" role="group" aria-label="Properties of equation {n}">
-    {#if !headed}<h2 class="hidden-text">Result</h2>{/if}
+    <h2 class="hidden-text">Result</h2>
     <section class="sec">
       <ClaimText claim={claimOf(session, equation)}><TileLegend {session} /></ClaimText>
       {#each notes as note, i (i)}
         <p class="note s"><Icon name="info" size={18} /><span>{note.message}</span></p>
       {/each}
       {#if formula && state?.kind !== "hidden"}
-        <details open>
+        <details>
           <summary><Icon name="right" />What does this rest on?</summary>
           <ul class="basis">
             {#each basis(formula, equation.method) as line (line)}<li>{line}</li>{/each}
@@ -74,10 +64,9 @@
           </button>
         </section>
       {/if}
-      <Typing />
     {:else}
       <section class="sec">
-        <h2>Result in this view</h2>
+        <h2 class="hidden-text">Result in this view</h2>
         <dl class="kv" data-test="result">
           {#if session.ends}
             <dt>x</dt>
@@ -100,7 +89,7 @@
         </dl>
       </section>
       <section class="sec">
-        <h2>Computation</h2>
+        <h2 class="hidden-text">Computation</h2>
         <div class="set">
           <span class="name">Method</span>
           <Segments
@@ -111,19 +100,11 @@
           />
           <span class="name">Depth</span>
           <div class="row">
-            <span class="step"><IconButton icon="remove" label="Less depth" disabled={depthNow <= LEAST_DEPTH} onclick={() => depth(depthNow - 1)} /></span>
-            <span class="grow centre"><NumberField label="Depth, {LEAST_DEPTH} to {MOST_DEPTH}" value={depthNow} onchange={depth} /></span>
-            <span class="step"><IconButton icon="add" label="More depth" disabled={depthNow >= MOST_DEPTH} onclick={() => depth(depthNow + 1)} /></span>
+            <NumberField label="Depth, {LEAST_DEPTH} to {MOST_DEPTH}" value={depthNow} onchange={depth} />
+            <label class="check">
+              <input type="checkbox" title="As fine as the screen" checked={equation.depth === null} onchange={(e) => session.adjust(equation.id, { depth: e.currentTarget.checked ? null : depthNow })} />Auto
+            </label>
           </div>
-          <span></span>
-          <label class="check">
-            <input type="checkbox" checked={equation.depth === null} onchange={(e) => session.adjust(equation.id, { depth: e.currentTarget.checked ? null : depthNow })} />As fine as the screen
-          </label>
-        </div>
-      </section>
-      <section class="sec">
-        <h2>Appearance</h2>
-        <div class="set">
           <span class="name">Colour</span>
           <div class="swatches" role="group" aria-label="Colour">
             {#each [1, 2, 3, 4, 5, 6] as c (c)}
@@ -138,16 +119,13 @@
               </button>
             {/each}
           </div>
-          <label class="name" for="line">Line</label>
-          <select
-            id="line"
-            class="field"
+          <span class="name">Line</span>
+          <Segments
+            label="Width of the line in pixels"
+            options={[["null", "Auto"], ...lineWidths.map((w) => [String(w), String(w)] as const)]}
             value={String(equation.width)}
-            onchange={(e) => session.adjust(equation.id, { width: e.currentTarget.value === "null" ? null : Number(e.currentTarget.value) })}
-          >
-            <option value="null">As in the settings, {settings.choices.curveWidth} px</option>
-            {#each lineWidths as w (w)}<option value={String(w)}>{w} px</option>{/each}
-          </select>
+            onchange={(w) => session.adjust(equation.id, { width: w === "null" ? null : Number(w) })}
+          />
         </div>
       </section>
       {#if result}
@@ -163,13 +141,6 @@
       {/if}
     {/if}
   </div>
-  <div class="foot">
-    <button type="button" class="btn" onclick={() => (session.dialog = "export")}><Icon name="export" />Export figure</button>
-    <button type="button" class="btn" disabled={!formula} onclick={() => session.copyLatex(equation.id)}><Icon name="copy" />Copy as LaTeX</button>
-  </div>
-{:else}
-  <div class="head"><h2>No equation</h2></div>
-  <div class="scroll"><Typing /></div>
 {/if}
 
 <style>
@@ -199,17 +170,8 @@
     padding-left: 1.5rem;
     overflow-wrap: anywhere;
   }
-  .step :global(.btn) {
-    border-color: var(--edge);
-    background: var(--raised);
-  }
-  .step :global(.btn:disabled) {
-    border: 1px dashed var(--edge);
-    background: none;
-    opacity: 1;
-  }
-  .centre :global(input) {
-    text-align: center;
+  .row {
+    gap: 12px;
   }
   .old {
     margin: 2px 0 6px;

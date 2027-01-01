@@ -4,7 +4,7 @@
   import { system } from "#system";
   import { settings } from "./appearance/settings.svelte.ts";
   import { closedByBack, layers } from "./back.svelte.ts";
-  import { runByKey } from "./commands.ts";
+  import { commands, runByKey, toolsOf } from "./commands.ts";
   import CommandDialog from "./parts/CommandDialog.svelte";
   import Dialog from "./parts/Dialog.svelte";
   import EquationList from "./parts/EquationList.svelte";
@@ -16,14 +16,14 @@
   import Inspector from "./parts/Inspector.svelte";
   import Line from "./parts/Line.svelte";
   import Notice from "./parts/Notice.svelte";
-  import PlaceSwitch from "./parts/PlaceSwitch.svelte";
+  import Places from "./parts/Places.svelte";
   import PlotView from "./parts/PlotView.svelte";
   import SpaceExport from "./parts/SpaceExport.svelte";
   import SpaceInspector from "./parts/SpaceInspector.svelte";
   import SpaceView from "./parts/SpaceView.svelte";
   import SettingsDialog from "./parts/SettingsDialog.svelte";
   import TileLegend from "./parts/TileLegend.svelte";
-  import Toolbar from "./parts/Toolbar.svelte";
+  import ShapePlay from "./parts/ShapePlay.svelte";
   import Tools from "./parts/Tools.svelte";
   import TopBar from "./parts/TopBar.svelte";
   import { lineOf } from "./line.ts";
@@ -151,9 +151,16 @@
     return e?.shape ? shapeTitle(e.shape) : `${session.inSpace ? "Surface" : "Equation"} ${session.numberOf(session.selected)}`;
   });
 
-  /** The details have a place of their own beside or below the picture. */
-  const docked = $derived(layout === "wide" || layout === "upright");
-  $effect.pre(() => void (session.detailsInSight = docked));
+  /** The details stand beside the picture, which stays in sight while they change it. Where it would be too narrow for that they lie over the page. */
+  $effect.pre(() => void (session.detailsBeside = !session.start && (layout === "wide" || (layout === "tablet" && width / settings.textScale >= 1000))));
+  /** The tools over the picture, on phones. */
+  let over = $state<HTMLElement>();
+  const tools = $derived(toolsOf(session));
+  /** The button that opened the details is there on every one of these arrangements. */
+  function closeDetails() {
+    session.toggleDetails(false);
+    document.querySelector<HTMLElement>('header [aria-label="Details"]')?.focus();
+  }
 </script>
 
 <svelte:window
@@ -167,7 +174,7 @@
 />
 <svelte:document onvisibilitychange={() => document.visibilityState === "hidden" && session.rest()} />
 
-<div class={["app", layout, { keyed: tight }]}>
+<div class={["app", layout, { keyed: tight, detailed: session.detailsInSight }]}>
   <TopBar {session} {layout} />
   {#if session.start}
     <div class="first">
@@ -177,38 +184,32 @@
   {:else}
     <main class="work">
       <aside class="side list" aria-label={own?.names.sheet ?? "Equations and parameters"}>
-        {#if layout === "flat" && !tight}<div class="places"><PlaceSwitch {session} /></div>{/if}
         {#if own}<own.Sheet {session} {layout} {keys} />{:else}<EquationList {session} {keys} />{/if}
       </aside>
       <section class="mid" aria-label={own?.names.picture ?? "Plot"}>
-        {#if !small && own}<div class="places alone"><PlaceSwitch {session} /></div>
-        {:else if !small}<Toolbar {session} {layout} />{/if}
-        {#if phone && !tight}
-          <div class="places">
-            <PlaceSwitch {session} />
-            {#if session.inSpace && !session.shapeShown}
-              <IconButton icon="section" label="Section plane" pressed={session.project.space.section !== null} onclick={() => session.toggleSection()} />
-            {/if}
+        <div class="stage">
+          <div class="picture">
+            {#if own}<own.View {session} {layout} />{:else if session.inSpace}<SpaceView {session} {layout} />{:else}<PlotView {session} {layout} {over} />{/if}
           </div>
-        {/if}
+          <Tools commands={commands(session)} tools={tools.tools} few={tools.few} {small} bind:node={over} />
+        </div>
         {#if own}
-          <div class="stage">
-            <div class="picture"><own.View {session} {layout} /></div>
-            <Tools commands={own.commands(session)} tools={own.tools} few={own.few} {small} />
-          </div>
           {#if own.Controls}
             <Line {session} {layout} content={own.line(session)}>{#snippet controls()}<own.Controls {session} {layout} />{/snippet}</Line>
           {:else}<Line {session} {layout} content={own.line(session)} />{/if}
         {:else}
-          {#if session.inSpace}<SpaceView {session} {layout} />{:else}<PlotView {session} {layout} />{/if}
-          <Line {session} {layout} content={lineOf(session, layout === "wide")}>{#snippet legend()}<TileLegend {session} />{/snippet}</Line>
+          <Line {session} {layout} content={lineOf(session, layout === "wide")} aside={session.shapeShown ? play : undefined}>{#snippet legend()}<TileLegend {session} />{/snippet}</Line>
         {/if}
       </section>
-      {#if docked}
-        <aside class="side inspector" aria-label="Inspector">{#if own}<div class="head"><h2>{detailsTitle}</h2></div><own.Details {session} />{:else if session.inSpace}<SpaceInspector {session} />{:else}<Inspector {session} />{/if}</aside>
+      {#if session.detailsInSight}
+        <aside class="side inspector" aria-label="Inspector">
+          <div class="head"><h2 class="grow">{detailsTitle}</h2><IconButton icon="close" label="Close the details" onclick={closeDetails} /></div>
+          {@render details()}
+        </aside>
       {/if}
       {#if keys}<FormulaKeys system={own === simulateView} onletters={useLetters} ondone={() => session.editing !== null && session.keep(session.editing)} />{/if}
     </main>
+    {#if phone && !tight}<nav aria-label="Pictures"><Places {session} kind="tabs" /></nav>{/if}
   {/if}
 
   <!-- Everywhere else a message takes the place of the line for its time. -->
@@ -223,15 +224,20 @@
 {:else if session.dialog === "commands"}<CommandDialog {session} />
 {:else if session.dialog === "details"}
   <Dialog title={detailsTitle} kind="panel" onclose={() => (session.dialog = null)}>
-    {#if own}<own.Details {session} />{:else if session.inSpace}<SpaceInspector {session} headed={false} />{:else}<Inspector {session} headed={false} />{/if}
+    {@render details()}
   </Dialog>
 {/if}
+
+{#snippet details()}
+  {#if own}<own.Details {session} />{:else if session.inSpace}<SpaceInspector {session} />{:else}<Inspector {session} />{/if}
+{/snippet}
+{#snippet play()}<ShapePlay {session} {small} />{/snippet}
 
 <style>
   .app {
     position: relative;
     display: grid;
-    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+    grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
     height: calc(100% - var(--covered, 0px));
     padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
   }
@@ -242,9 +248,12 @@
   }
   .work {
     display: grid;
-    grid-template-columns: 20rem minmax(0, 1fr) 20rem;
+    grid-template-columns: var(--side) minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
     min-height: 0;
+  }
+  .detailed .work {
+    grid-template-columns: var(--side) minmax(0, 1fr) var(--side);
   }
   .list {
     border-right: 1px solid var(--line);
@@ -258,21 +267,8 @@
     min-width: 0;
     min-height: 0;
   }
-  .places {
-    display: flex;
-    gap: 6px;
-    flex: none;
-    padding: 6px 12px;
-    background: var(--panel);
-    border-bottom: 1px solid var(--line);
-  }
-  .places > :global(.seg) {
-    flex: 1;
-  }
-  .alone > :global(.seg) {
-    flex: none;
-  }
   .stage {
+    container-type: inline-size;
     position: relative;
     flex: 1;
     display: flex;
@@ -281,54 +277,44 @@
   .picture {
     position: relative;
     flex: 1;
+    display: flex;
     min-width: 0;
   }
-  .tablet .work {
-    grid-template-columns: 18rem minmax(0, 1fr);
-  }
-  /* Upright: the plot across the full width, list and inspector side by side below it. */
+  /* Upright: the picture across the whole width, the sheet below it. */
   .upright .work {
-    grid-template-columns: 22rem minmax(0, 1fr);
-    grid-template-rows: minmax(0, 54fr) minmax(0, 46fr);
+    grid-template: minmax(0, 56fr) minmax(0, 44fr) / minmax(0, 1fr);
   }
   .upright .mid {
-    grid-column: 1 / -1;
     grid-row: 1;
     border-bottom: 1px solid var(--line);
   }
-  .upright .inspector {
-    border-left: 0;
+  .upright .list {
+    grid-row: 2;
+    border-right: 0;
   }
+  /* Phones: the picture keeps two fifths of the window, the sheet takes what it needs and scrolls. */
   .phone .work {
     display: flex;
     flex-direction: column;
   }
-  /* The plot takes what the list leaves, and two fifths of the window if a part of the list stays in sight. */
+  /* The sheet gives way first, down to one row, and only then the picture: where the line needs several rows. */
   .phone .mid {
-    flex: 1 0 auto;
+    flex: 1 1 auto;
     border-bottom: 1px solid var(--line);
   }
-  .phone .mid > :global(:is(.plot, .stage)) {
-    flex: 1 0 max(100px, min(180px, 100vh - 258px), min(41vh, 100vh - 424px));
+  .phone .stage {
+    flex: 1 1 max(100px, min(41vh, 100vh - var(--bar) - var(--line-h) - var(--nav) - 48px));
   }
   .phone .list {
     order: 2;
-    flex: 0 1 auto;
+    flex: 0 100000 auto;
+    min-height: 3.25rem;
     border-right: 0;
-    padding-bottom: env(safe-area-inset-bottom);
   }
-  /* Not seen on phones, but still the headings of what follows. */
-  .phone .list :global(.head),
-  .phone .list :global(#parameters) {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    min-height: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .phone .list :global(.head .btn) {
-    display: none;
+  @media (max-height: 699px) {
+    .phone .stage {
+      flex-basis: max(100px, min(40vh, 100vh - var(--bar) - var(--line-h) - var(--nav) - 48px));
+    }
   }
   .phone :global(.keys) {
     order: 3;
@@ -338,22 +324,15 @@
     flex: 1;
     min-height: 0;
   }
-  .phone.keyed .mid > :global(:is(.plot, .stage)) {
+  .phone.keyed .stage {
     flex: 1 0 min(100px, 16vh);
-    height: auto;
   }
   .phone.keyed .list {
     flex: none;
+    min-height: 0;
     max-height: 45%;
-    padding-bottom: 0;
   }
-  .keyed .list :global(.eq:not(.open)),
-  .keyed .list :global(.cut),
-  .keyed .list :global(.shapes),
-  .keyed .list :global(.away),
-  .keyed .list :global(.add),
-  .keyed .list :global(.hint),
-  .keyed .list :global(.params) {
+  .keyed .list :global(:is(.eq:not(.open), .cut, .new, .draw, .params)) {
     display: none;
   }
   .flat .work {

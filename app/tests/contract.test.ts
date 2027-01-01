@@ -2,7 +2,7 @@
 // than equations.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { commands } from "../src/commands.ts";
+import { commands, inBar, moreItems, toolsOf } from "../src/commands.ts";
 import { newData, type Data } from "../src/data/data.ts";
 import { NativeEngine } from "../src/engine/native-engine.ts";
 import { errorKinds, type Engine } from "../src/engine/types.ts";
@@ -198,7 +198,7 @@ test("start values are letters: 1 for the unknown and 0 for its derivatives", ()
 /** What the list of commands asks of a session. */
 const fakeSession = (project: Project, start = false) =>
   ({
-    project, picture: shownPicture(project.picture), start, selected: null, canUndo: false, canRedo: false, full: false, tool: "select", playing: false, shapeShown: null, tilesTarget: null, tilesId: null,
+    project, picture: shownPicture(project.picture), start, selected: null, canUndo: false, canRedo: false, full: false, tool: "select", playing: false, shapeShown: null, tilesTarget: null, tilesId: null, equation: () => null,
     camera: null, size: null, spaceSize: null, inSpace: placeOf(project.picture) === "space", entries: project.equations.filter((e) => e.place === placeOf(project.picture)),
   }) as unknown as Session;
 
@@ -216,6 +216,29 @@ test("every command has a name of its own that no label changes", () => {
     }
   }
   assert.ok(["save-project", "undo", "trace", "section", "add-cube", "look-along-x", "go-to-space", "go-to-plane"].every((id) => seen.has(id)));
+});
+
+test("no tool and no command of the menu is lost in any arrangement", () => {
+  for (const place of ["plane", "space"] as const) {
+    const session = fakeSession({ ...newProject([place === "plane" ? "y = x" : "z = x"]), picture: place });
+    const all = commands(session);
+    const { tools, few } = toolsOf(session);
+    for (const id of [...tools, ...few]) assert.ok(id === null || all.some((c) => c.id === id && c.icon), String(id));
+    assert.equal(few.length, 2);
+    for (const layout of ["wide", "tablet", "upright", "phone", "flat"]) {
+      const small = layout === "phone" || layout === "flat";
+      const labels = moreItems(session, layout).map((i) => i.label);
+      assert.equal(new Set(labels).size, labels.length, labels.join());
+      for (const c of all) {
+        if (c.file || (c.minor && !tools.includes(c.id)) || (c.phone && !small)) continue;
+        const button = inBar(layout).includes(c.id) || (small ? few : tools).includes(c.id);
+        const names = c.items ? c.items.map((i) => i.label) : [c.label];
+        assert.ok(names.every((n) => labels.includes(n) !== button), `${c.id} on ${layout}: ${labels}`);
+      }
+      // One finger must be enough to enlarge.
+      if (small) for (const name of ["Zoom in", "Zoom out", "Zoom to a rectangle"]) assert.ok(labels.includes(name), name);
+    }
+  }
 });
 
 test("a project with a system or data alone can be saved from every picture", () => {

@@ -3,7 +3,7 @@
   import { settings } from "../appearance/settings.svelte.ts";
   import type { SurfaceResult, Triple } from "../engine/types.ts";
   import { PLOT_FONT } from "../plot/draw.ts";
-  import { onStep, stepOf } from "../project/project.ts";
+  import { decimalsOf, onStep, stepOf } from "../project/project.ts";
   import { angleOf, turned, type Shape, type SpaceCamera } from "../project/space.ts";
   import type { Session } from "../session.svelte.ts";
   import { between, closer, holding, Lens, lookAlong, onto, orbit, sameCamera, shifted, tilted, type Look } from "../space/camera.ts";
@@ -16,9 +16,9 @@
   import { sectionName, shapePicture, simplePicture, surfacePicture, type SurfacePicture } from "../space/scene.ts";
   import { offsets } from "../space/section.ts";
   import { NoGraphics, SurfacePainter, type Surface } from "../space/surface-gl.ts";
-  import { inShort, number, seenFrom } from "../space/words.ts";
-  import IconButton from "./IconButton.svelte";
-  import LookMenu from "./LookMenu.svelte";
+  import { capital, inShort, number, seenFrom } from "../space/words.ts";
+  import Icon from "./Icon.svelte";
+  import Menu from "./Menu.svelte";
   import Segments from "./Segments.svelte";
   import { zoomGestures } from "./zoom-gestures.ts";
 
@@ -149,6 +149,7 @@
   $effect(() => () => {
     cancelAnimationFrame(frameRequest);
     session.space.shows(null);
+    session.lightPicture = false;
   });
 
   let picture: SurfacePicture | null = null;
@@ -197,11 +198,8 @@
   /** The coarse meshes are seen at this moment. */
   let rough = $state(false);
 
-  /** On phones buttons lie over the right side of the picture, or over its top if it is low; elsewhere the cross of the axes. */
-  const low = $derived(size !== null && size.height < 4 * Math.max(44, 28 * settings.textScale) + 20);
-  /** Units beside the choice between projection and slice, which stands in the same row as the buttons then. */
-  const beside = $derived(low && shape && !both && size ? size.width / settings.textScale - 144 : Infinity);
-  const margin = $derived<[number, number, number, number]>(!phone ? [8, 0, 0, 0] : low ? [44, 0, 0, 0] : [0, 56, 0, 0]);
+  /** On phones two buttons lie over the corner of the picture: one below the other, or side by side if it is low. */
+  const margin = $derived<[number, number, number, number]>(!phone ? [8, 0, 0, 0] : layout === "flat" ? [44, 0, 0, 0] : [0, 56, 0, 0]);
 
   function draw(now: number): void {
     frameRequest = 0;
@@ -224,7 +222,7 @@
       const context = begin(front, ratio);
       panes.forEach((which, i) => {
         if (!shaped) return;
-        const pane = shapePicture(which, project, shape!.colour, shaped, { ...style, size: { width: wide, height: size!.height }, margin: [both ? 2.8 * fontSize : low ? 46 : 48 + 1.4 * fontSize, phone && !low ? 52 : 0, 0, 0] });
+        const pane = shapePicture(which, project, shape!.colour, shaped, { ...style, size: { width: wide, height: size!.height }, margin: [both ? 2.8 * fontSize : 0, 0, 0, 0] });
         if (i === 0) lens = pane.lens;
         context.save();
         context.beginPath();
@@ -255,7 +253,8 @@
     } else fill(back, ratio, [...picture.back, ...simplePicture(picture, coarse)]);
     paint(begin(front, ratio), picture.front);
     expose(lens, size.width, drawn.surfaces);
-    // A coarse mesh that stands for a surface while it moves, or without the graphics card, is named in the picture.
+    // A coarse mesh that stands for a surface while it moves is named in the line, one without the graphics card in the picture.
+    session.lightPicture = rough;
     const there = surfaces.filter((s) => !s.stale && (graphics === "card" || coarseOf.get(s.id) === s.result));
     session.space.shows({
       surfaces: new Map(there.map((s) => [s.id, s.result])),
@@ -539,8 +538,15 @@
     gaze(sameCamera(view(side), camera) ? view(-side) : view(side), false);
   }
 
+  /** With the digits of its field. */
+  function sliceText(value: number): string {
+    const size = shape?.shape?.size ?? 1;
+    const fixed = value.toFixed(decimalsOf(stepOf({ name: "", value: 0, min: -size, max: size })));
+    return Number(fixed) === value ? fixed.replace("-", "\u2212") : number(value, 4);
+  }
   const note = $derived(shape || surfaces.length === 0 ? null : scaleNote(session.project.space.scale, session.project.space.box));
-  const focus = () => frame.focus();
+  /** "1/6" or "4 ×": how much longer or shorter a length is drawn along z. */
+  const noteSign = $derived(/1\/\S+/.exec(note ?? "")?.[0] ?? /(\S+) times/.exec(note ?? "")?.[1].concat("\u2009\u00d7") ?? "");
 
   const description = $derived.by(() => {
     const seen = `Seen ${seenFrom(camera)}.`;
@@ -557,7 +563,7 @@
       return s?.kind === "surface" ? [`Surface ${session.numberOf(e.id)}: ${session.lineOf(e)}, ${colourName(settings.colours[`curve${e.colour}` as "curve1"])}. ${s.result.evidence}. ${inShort(s.result)}`] : [];
     });
     if (parts.length === 0) parts.push("No surface.");
-    return `Picture in space, ${ends}${note ? `, ${note}` : ""}. ${parts.join(" ")}${section ? ` Section ${sectionName(section)}.` : ""} ${seen}`;
+    return `Picture in space, ${ends}${note ? `, ${note}` : ""}. ${parts.join(" ")}${section ? ` Section ${sectionName(section)}.` : ""}${former ? ` Grey: ${former}.` : ""} ${seen}`;
   });
 </script>
 
@@ -597,38 +603,27 @@
 
   {#if shape?.shape}
     {#each panes as which, i (which)}
-      <div class="title" style:left="{i * paneWidth}px" style:max-width="{paneWidth - (i === 0 && !phone ? 110 : phone ? 64 : 0)}px">
-        {#if both}
+      {#if both}
+        <div class="title" style:left="{i * paneWidth}px" style:max-width="{paneWidth - (i === 0 && !phone ? 110 : 0)}px">
           <h2>{which === "projection" ? "Projection" : "Slice"}</h2>
-        {:else}
+          {#if which === "slice"}<span class="places">{#if shape.shape.dimension === 4}<i>s</i>{" = "}{/if}{shape.shape.slices.map(sliceText).join(", ")}</span>{/if}
+        </div>
+      {:else}
+        <div class="switch">
           <Segments label="Picture of the shape" options={[["projection", "Projection"], ["slice", "Slice"]]} value={session.shapePicture} onchange={(v) => (session.shapePicture = v)} />
-        {/if}
-        <p class={["s m", { "hidden-text": low && !both }]}>
-          {#if which === "projection"}
-            {shape.shape.eye > 0 ? `seen from the distance ${number(shape.shape.eye, 4)}` : "parallel projection"}{#if shape.shape.dimension === 4}; the slice is tinted{/if}
-          {:else}
-            {shape.shape.dimension === 4 ? "s" : "positions"} = {shape.shape.slices.map((v) => number(v, 4)).join(", ")}
-          {/if}
-        </p>
-      </div>
+        </div>
+      {/if}
       {#if i > 0}<div class="between" style:left="{i * paneWidth}px"></div>{/if}
     {/each}
     {#if shaped?.slice && shaped.slice.dimension < 3 && panes.includes("slice")}
       <p class="nothing" style:left="{both ? paneWidth : 0}px" style:width="{paneWidth}px">{shaped.slice.dimension < 0 ? "The slice is empty here." : "The slice is flat here."}</p>
     {/if}
-  {:else if surfaces.length === 0 && !session.busy && session.settled}
-    <div class="empty">
-      {#if session.drawable.length > 0}
-        {#each session.drawable.slice(0, 3) as e (e.id)}
-          <button type="button" class="btn" onclick={() => (session.send(e.id, "space"), focus())}>Draw {session.lineOf(e)} here</button>
-        {/each}
-      {:else}<p class="s">{session.entries.length === 0 ? "Type an equation with x, y and z, for example z = x*y." : "No surface to draw."}</p>{/if}
-    </div>
   {/if}
   {#if note}
-    <div class="scale s" data-test="scale">
-      <span>{note}</span>
-      <button type="button" onclick={() => session.changeSpace({ scale: "true" })}>Equal scales</button>
+    <div class="scale" data-test="scale">
+      <Menu label={capital(note)} align="left" items={[{ label: note, disabled: true, action: () => {} }, { label: "Equal scales", action: () => session.changeSpace({ scale: "true" }) }]}>
+        <span class="hidden-text">{capital(note)}</span>{#if noteSign}<span class="sign" aria-hidden="true"><Icon name="upright" size={16} />{noteSign}</span>{:else}<Icon name="upright" size={16} />{/if}
+      </Menu>
     </div>
   {/if}
 
@@ -651,22 +646,6 @@
       {#if graphics === "lost"}<b>The graphics card was reset.</b> The picture is drawn more simply until it is back.
       {:else if phone}<b>No WebGL2 on this device.</b> The surface is drawn more simply, and a figure cannot be saved.
       {:else}<b>No WebGL2 on this device.</b> The surface is drawn with fewer triangles, without lines and hatching. Numbers, sections, 3D files and tables are not affected; a figure cannot be saved.{#if reason && !reason.includes("no WebGL2")}{" "}{reason}{/if}{/if}
-    </div>
-  {:else if rough && !shape}
-    <div class="notice-graphics s">Fewer triangles while it moves</div>
-  {:else if former && !shape}
-    <div class="notice-graphics s" role="status"><span class="grey"></span>Grey: {former}</div>
-  {/if}
-
-  {#if phone}
-    <div class={["floating", { low }]}>
-      <LookMenu {session} align="right" />
-      <!-- Two fingers enlarge as well, and the menu of views leads back. -->
-      {#if beside >= 184}
-        <IconButton icon="zoomin" label="Zoom in" onclick={() => paneSize && gaze(closer(camera, paneSize, 1.5), false)} />
-        <IconButton icon="zoomout" label="Zoom out" onclick={() => paneSize && gaze(closer(camera, paneSize, 1 / 1.5), false)} />
-      {/if}
-      {#if beside >= 96}<IconButton icon="fit" label="Show everything" onclick={() => gaze({ ...camera, zoom: 1, right: 0, down: 0 }, false)} />{/if}
     </div>
   {/if}
 </div>
@@ -720,13 +699,25 @@
   }
   .title {
     position: absolute;
-    top: 10px;
+    top: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 10px;
     padding: 0 14px;
     pointer-events: none;
   }
-  .title :global(.seg) {
-    width: max-content;
-    pointer-events: auto;
+  .places {
+    color: var(--ink2);
+  }
+  .places i {
+    margin-right: 0.1em;
+    font: italic 400 1.22em/1 var(--math);
+  }
+  .switch {
+    position: absolute;
+    left: 8px;
+    top: 8px;
   }
   .between {
     position: absolute;
@@ -744,59 +735,17 @@
     color: var(--ink2);
     pointer-events: none;
   }
-  .empty {
-    position: absolute;
-    left: 50%;
-    bottom: 12px;
-    transform: translateX(-50%);
-    display: grid;
-    gap: 6px;
-    width: max-content;
-    max-width: calc(100% - 24px);
-    padding: 7px 12px;
-    background: var(--raised);
-    border: 1px solid var(--line);
-    border-radius: var(--r);
-    text-align: center;
-    color: var(--ink2);
-  }
-  .empty:has(.btn) {
-    padding: 0;
-    border: 0;
-    background: none;
-  }
-  .empty .btn {
-    white-space: normal;
-    color: var(--ink);
-  }
   .scale {
     position: absolute;
-    left: 12px;
-    top: 10px;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0 10px;
-    max-width: calc(100% - 124px);
-    padding: 0 6px;
+    left: 8px;
+    top: 8px;
     border-radius: var(--r);
     background: var(--paper);
-    color: var(--ink2);
-    pointer-events: none;
   }
-  .scale button {
-    min-height: 1.75rem;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--ink);
-    text-decoration: underline;
-    text-underline-offset: 3px;
-    cursor: pointer;
-    pointer-events: auto;
-  }
-  :global(:root:not([data-layout="wide"])) .scale button {
-    min-height: 44px;
+  .sign {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
   }
   .gizmo {
     position: absolute;
@@ -842,25 +791,5 @@
     background: var(--raised);
     border: 1px solid var(--line);
     border-radius: var(--r);
-  }
-  .grey {
-    display: inline-block;
-    width: 1em;
-    height: 0.8em;
-    margin-right: 8px;
-    background: var(--edge);
-  }
-  .floating {
-    position: absolute;
-    right: 8px;
-    top: 8px;
-    display: flex;
-    flex-direction: column;
-    background: var(--raised);
-    border: 1px solid var(--line);
-    border-radius: var(--r);
-  }
-  .floating.low {
-    flex-direction: row;
   }
 </style>

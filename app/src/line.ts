@@ -1,6 +1,6 @@
 // What stands in the line below the picture, for the plane and for space. The views of runs and data make the same
 // object themselves (src/views.ts).
-import { planeClaim, sectionClaim, spaceClaim, tileClaim, traceClaim, zoomClaim, type Action, type Claim } from "./claims.ts";
+import { lightClaim, moveClaim, planeClaim, sectionClaim, spaceClaim, tileClaim, traceClaim, zoomClaim, type Action, type Claim } from "./claims.ts";
 import { outward } from "./plot/words.ts";
 import type { Equation } from "./project/project.ts";
 import type { Session } from "./session.svelte.ts";
@@ -40,6 +40,7 @@ export function claimOf(session: Session, e: Equation): Claim | null {
   const n = session.numberOf(e.id);
   const about = { subject: isMany(session) ? { number: n, colour: e.colour } : null, n, late: session.isLate(e.id), stopped: session.isStopped(e.id) };
   if (session.inSpace) {
+    if (session.lightPicture && state.kind === "surface") return { ...lightClaim, subject: about.subject };
     const form = state.kind === "surface" ? state.result.form : "formula" in state ? (state.formula?.form ?? "surface") : "surface";
     return spaceClaim(state, { ...about, cells: e.look.cells ?? normalCells(form) });
   }
@@ -51,6 +52,7 @@ export function claimOf(session: Session, e: Equation): Claim | null {
 /** What may be said about the curves of the section, or null if it cuts nothing. */
 export function claimOfSection(session: Session): Claim | null {
   const { section, box } = session.project.space;
+  if (session.lightPicture) return lightClaim;
   const cut = session.entries.flatMap((e) => {
     const state = session.told.get(e.id);
     return state?.kind === "surface" ? [{ e, state }] : [];
@@ -106,6 +108,8 @@ export function lineOf(session: Session, beside: boolean): LineContent {
     if ((inSpace ? session.spaceTool : session.tool) === "zoom") return line(zoomClaim, "");
     if (!inSpace && session.tool === "trace" && entry) return line(traceClaim({ number: session.numberOf(entry.id), colour: entry.colour }, null));
   }
+  if (inSpace && session.spaceTool === "pan") return line(moveClaim, "");
+  if (inSpace && session.lightPicture && !session.shapeShown) return line(lightClaim, "");
   if (inSpace && session.atSection) {
     const claim = claimOfSection(session);
     if (claim) return line(claim, "Section");

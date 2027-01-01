@@ -10,12 +10,11 @@
   import { claimOfCell } from "../line.ts";
   import { emptyShare } from "../plot/words.ts";
   import type { Session } from "../session.svelte.ts";
-  import IconButton from "./IconButton.svelte";
   import Sign from "./Sign.svelte";
   import { zoomGestures } from "./zoom-gestures.ts";
 
-  let { session, layout }: { session: Session; layout: string } = $props();
-  const phone = $derived(layout === "phone" || layout === "flat");
+  /** `over`: the tools that lie over the picture on phones. */
+  let { session, layout, over }: { session: Session; layout: string; over?: HTMLElement } = $props();
 
   let frame: HTMLDivElement;
   let canvas: HTMLCanvasElement;
@@ -26,8 +25,7 @@
   type Covered = { left: number; top: number; width: number; height: number }[];
   let lastCovered: Covered = [];
   let lastLeader: { x: number; from: number; to: number } | null = null;
-  let buttons = $state<HTMLDivElement>();
-  /** Place of the buttons over the plot. It is measured only when it can change, because that costs a layout of the page. */
+  /** Place of the tools over the plot. It is measured only when it can change, because that costs a layout of the page. */
   let buttonsAt: Covered[number] | null = null;
   let band = $state.raw<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   let dragging = $state(false);
@@ -37,11 +35,6 @@
   const { camera, size } = $derived({ camera: session.camera, size: session.size });
   const tiles = $derived(session.tiles);
   const tile = $derived(session.shownTile);
-  /** The equation of the button for the tiles. */
-  const target = $derived.by(() => {
-    const e = session.equation(session.tilesTarget);
-    return e && { number: session.numberOf(e.id), colour: e.colour };
-  });
   const traced = $derived(session.traced);
   const box = $derived(tile ?? (traced && { ...traced, bounds: { view: traced.bounds } }));
 
@@ -64,9 +57,10 @@
   });
 
   $effect(() => {
-    const box = buttons;
+    const box = over;
     void size;
-    if (!box) return;
+    buttonsAt = null;
+    if (!box || getComputedStyle(box).position !== "absolute") return;
     const measure = () => {
       buttonsAt = { left: box.offsetLeft - 4, top: box.offsetTop - 4, width: box.offsetWidth + 8, height: box.offsetHeight + 8 };
     };
@@ -114,7 +108,7 @@
   });
 
   $effect(() => {
-    void [fonts, callout, box, session.changing, phone];
+    void [fonts, callout, box, session.changing, over];
     if (!camera || !size) return;
     wanted = {
       camera,
@@ -240,7 +234,7 @@
     let leader: typeof lastLeader = null;
     const covered: Covered = [];
     const clear: Free = (l, t, r, b) => free(l, t, r, b) && !covered.some((c) => l < c.left + c.width && r > c.left && t < c.top + c.height && b > c.top);
-    if (buttons && buttonsAt) covered.push(buttonsAt);
+    if (buttonsAt) covered.push(buttonsAt);
     if (box && callout && !session.cellInLine) {
       const calloutSize = { width: callout.offsetWidth, height: callout.offsetHeight };
       const to = transform(view, size);
@@ -400,7 +394,7 @@
       e.preventDefault();
       return;
     }
-    const tools = { v: "select", h: "pan", z: "zoom", t: "trace" } as const;
+    const tools = { v: "select", z: "zoom", t: "trace" } as const;
     const action: Record<string, () => void> = {
       "+": () => session.look(zoom(camera!, size!, 1.25)),
       "=": () => session.look(zoom(camera!, size!, 1.25)),
@@ -484,21 +478,6 @@
     </div>
   {/if}
 
-  {#if phone}
-    <div class="floating" bind:this={buttons}>
-      <IconButton
-        icon="tiles"
-        label={target ? `${session.tilesId === null ? "Show" : "Hide"} the empty tiles of equation ${target.number}` : "Empty tiles: no curve is shown"}
-        pressed={session.tilesId !== null}
-        disabled={target === null}
-        equation={target}
-        onclick={() => session.toggleTiles()}
-      />
-      <IconButton icon="zoomin" label="Zoom in" onclick={() => camera && size && session.look(zoom(camera, size, 1.5), null)} />
-      <IconButton icon="zoomout" label="Zoom out" onclick={() => camera && size && session.look(zoom(camera, size, 1 / 1.5), null)} />
-      <IconButton icon="fit" label="Whole curve" onclick={() => void session.fit()} />
-    </div>
-  {/if}
 </div>
 
 <style>
@@ -524,10 +503,7 @@
     outline: 2px solid var(--ink);
     outline-offset: 0;
   }
-  .pan {
-    cursor: grab;
-  }
-  .dragging:is(.pan, .select) {
+  .dragging.select {
     cursor: grabbing;
   }
   .zoom,
@@ -571,20 +547,5 @@
   }
   .callout .f :global(math) {
     font-size: 1.05em;
-  }
-  .floating {
-    position: absolute;
-    right: 8px;
-    top: 8px;
-    display: flex;
-    flex-direction: column;
-    background: var(--raised);
-    border: 1px solid var(--line);
-    border-radius: var(--r);
-  }
-  @media (max-height: 40rem) {
-    .floating {
-      flex-direction: row;
-    }
   }
 </style>

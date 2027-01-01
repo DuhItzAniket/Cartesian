@@ -66,7 +66,8 @@ export interface Picture {
   readonly scaled: boolean;
 }
 
-export type Tool = "select" | "pan" | "zoom" | "trace";
+/** `select` and `turn`: no tool is pressed. Dragging moves the plane, and turns space. */
+export type Tool = "select" | "zoom" | "trace";
 export type SpaceTool = "turn" | "pan" | "zoom";
 export interface Notice {
   readonly text: string;
@@ -131,8 +132,12 @@ export class Session {
   trace = $state.raw<{ id: number; x: number; y: number } | null>(null);
   notice = $state.raw<Notice | null>(null);
   dialog = $state<"export" | "settings" | "help" | "commands" | "details" | null>(null);
-  /** The details stand beside the picture, so nothing has to be opened to read them. */
-  detailsInSight = $state(false);
+  /** The arrangement of the page has a place for the details beside the picture. */
+  detailsBeside = $state(false);
+  /** They stand there, so nothing has to be opened to read them. */
+  readonly detailsInSight = $derived(this.detailsBeside && settings.choices.details);
+  /** The picture on the screen has a coarse mesh in place of the computed surface, because it moves on a slow device. */
+  lightPicture = $state(false);
   /** The box of a tile or a traced cell has no free place in the plot; the line below shows its values then. */
   cellInLine = $state(false);
   /** An entry that was finished, or a run or a search of the open view: its answer is read out once to those who cannot see it. */
@@ -260,6 +265,9 @@ export class Session {
   /** These and the line that is being filled in. */
   readonly lines = $derived<readonly Equation[]>(this.draft ? [...this.entries, this.draft] : this.entries);
   readonly full = $derived(this.entries.length >= MOST_EQUATIONS);
+  /** How much there is in a picture, for its tab while another one is open. */
+  countIn = (picture: OpenPicture): number =>
+    picture === "plane" || picture === "space" ? entriesOf(this.project, picture).length : Number((picture === "data" ? this.project.data : this.project.system) !== null);
 
   numberOf = (id: number) => this.lines.findIndex((e) => e.id === id) + 1;
   /** The entry that the line and the details speak about. A new line that is still empty leaves it at the one before. */
@@ -798,6 +806,12 @@ export class Session {
 
   toggleTiles(): void {
     this.showTilesOf(this.project.tilesOf === null ? "selected" : null);
+  }
+
+  /** Opens or closes the details, beside the picture or over the page. */
+  toggleDetails(open = !this.detailsInSight): void {
+    if (this.detailsBeside) settings.change({ details: open });
+    else this.dialog = "details";
   }
 
   useTool(tool: Tool): void {

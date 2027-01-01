@@ -10,7 +10,7 @@
   let list: HTMLUListElement;
   const found = $derived.by(() => {
     const words = wanted.toLowerCase().split(/\s+/).filter(Boolean);
-    return commands(session).filter((c) => !c.disabled && words.every((w) => c.label.toLowerCase().includes(w)));
+    return commands(session).filter((c) => !c.disabled && !c.items && c.id !== "commands" && words.every((w) => c.label.toLowerCase().includes(w)));
   });
   const chosen = $derived(Math.min(at, found.length - 1));
 
@@ -85,11 +85,11 @@
     }
   }
   li[aria-selected="true"] {
-    background: var(--ink);
-    color: var(--paper);
+    background: var(--mark);
+    box-shadow: inset 3px 0 var(--ink);
   }
   li[aria-selected="true"] .q {
-    color: var(--paper);
+    color: var(--ink2);
   }
   .sign {
     width: 20px;

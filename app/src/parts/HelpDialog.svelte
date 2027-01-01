@@ -9,8 +9,8 @@
     ["Arrows", "move the view, or the traced point"],
     ["Shift and arrows", "the same in large steps"],
     ["Enter", "bounds of the tile in the middle of the view"],
-    ["Escape", "close, back to Select"],
-    ["V, H, Z, T", "Select, Move, Zoom to a rectangle, Trace"],
+    ["Escape", "close, end the tool"],
+    ["Z, T", "Zoom to a rectangle, Trace"],
   ];
   const inSpace = [
     ["Drag, or arrows", "turn the picture; the z axis stays upright"],
@@ -18,13 +18,13 @@
     ["Ctrl and drag, or Ctrl and arrows", "turn a shape in its ticked planes"],
     ["Page Up, Page Down", "move the section, or the slice of a shape"],
     ["X, Y, Z", "look along an axis; once more, from behind"],
-    ["Escape", "end playing, back to Turn"],
+    ["Escape", "end playing, end the tool"],
   ];
   const inList = [
     ["Enter", "keep the equation and open a new line"],
     ["Alt and arrows up, down", "move the equation in the list"],
   ];
-  const keyed = $derived(commands(session).filter((c) => c.keys && !["T", "Z", "Space"].includes(c.keys)));
+  const keyed = $derived(commands(session).filter((c) => c.keys && c.id !== "commands" && !["T", "Z", "Space"].includes(c.keys)));
 </script>
 
 <Dialog title="Help" kind="page" onclose={() => (session.dialog = null)}>
@@ -36,7 +36,7 @@
         <p>The plotter divides the view into tiles and excludes those that contain no point of the curve. The curve is what is left. A line is therefore never thinner than what could not be excluded, and it can be wider than the curve.</p>
         <dl>
           <dt>Enclosed</dt><dd>Every point of the curve in this view lies inside the line.</dd>
-          <dt>Tinted tiles</dt><dd>contain no point of one equation. Its number stands beside "Empty tiles of", on phones in the button and below the plot. + and &minus; give the sign of left minus right side. They say nothing about other equations.</dd>
+          <dt>Tinted tiles</dt><dd>contain no point of one equation. With several equations, its number is on the tile button. + and &minus; give the sign of left minus right side. They say nothing about other equations.</dd>
           <dt>Hatched tiles</dt><dd>The formula has no value there, such as ln x for x below 0.</dd>
           <dt>Thin line</dt><dd>Undecided cells in which the formula may have no value, for example at a pole of tan x.</dd>
           <dt>Dotted line</dt><dd>A former curve. Nothing is stated about it.</dd>
