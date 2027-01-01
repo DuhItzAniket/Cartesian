@@ -1,7 +1,7 @@
 import type { Colours } from "../appearance/palettes.ts";
 import { curveNames, textOn } from "../appearance/palettes.ts";
 import { signOf, type PlotResult, type View } from "../engine/types.ts";
-import { axes, hasScale, placesOf, signs, tags, transform, unitOf, without, type AxisNumber, type Covered, type Free, type Tag } from "./annotations.ts";
+import { axes, hasScale, placesOf, screenAxes, signs, tags, transform, unitOf, without, type AxisNumber, type Covered, type Free, type KeptAxes, type Tag } from "./annotations.ts";
 import { dots, fillTiles, mark, Occupancy, paintCurves, type Stroke, type Tints } from "./raster.ts";
 import { viewOf, type Camera, type Size } from "./view.ts";
 
@@ -32,7 +32,12 @@ export interface Scene {
   readonly tagged: boolean;
   readonly colours: Colours;
   readonly fontSize: number;
-  /** A result is on its way and none is there yet. */
+  /** The numbers of the axes are those of the screen, see `screenAxes`; without it they are those of a figure. */
+  readonly live?: "rest" | "moving";
+  /**
+   * A result is being computed and none is there yet: the ground has squares. A text that cannot be read, or a plot that was
+   * stopped, leaves it plain, because nothing is on its way.
+   */
   readonly waiting?: boolean;
   /** Nothing at all has a result, and only for a moment: the ground stays plain, so that the squares do not flash. */
   readonly brief?: boolean;
@@ -82,6 +87,8 @@ export class Painter {
   #made: { camera: Camera; size: Size; free: Free; solid: string } | null = null;
   /** Signs and numbers of the curves in the layer of the annotations. */
   #noted: readonly Covered[] = [];
+  /** The numbers of the axes at the last moment of rest. */
+  #kept: KeptAxes | null = null;
   /** Both axes have numbers, or none are wanted. If not, the picture does not say which part of the plane it shows. */
   scaled = true;
   /** Layers that are being made in parts. */
@@ -143,7 +150,7 @@ export class Painter {
     if (curves.some((c) => c.stale)) for (let p = 0; p < mask.length; p++) mask[p] &= ~STALE;
     yield;
 
-    // Whatever has no result, be it a part or all of the view, looks different from a view without a curve.
+    // What has no result yet, be it a part or all of the view, looks different from a view without a curve.
     const current = curves.filter((c) => !c.stale).map((c) => c.result);
     const paper = packColour(colours.paper);
     if ((curves.length > 0 || scene.waiting) && !scene.brief) fillPending(pixels, width, ratio, colours);
@@ -311,8 +318,13 @@ export class Painter {
     const { ratio, colours, fontSize } = scene;
     const to = transform(view, size);
     g.font = `${fontSize}px ${PLOT_FONT}`;
-    const all = axes(view, scene.size, fontSize, (text) => g.measureText(text).width, free);
-    this.scaled = !scene.numbers || hasScale(all);
+    const measure = (text: string) => g.measureText(text).width;
+    const now = scene.live ? screenAxes(view, scene.size, fontSize, measure, free) : null;
+    // What is stated at the end of a movement is about the numbers that will be there then.
+    this.scaled = !scene.numbers || hasScale(now?.axes ?? axes(view, scene.size, fontSize, measure, free));
+    const shown = scene.live === "moving" ? screenAxes(view, scene.size, fontSize, measure, free, this.#kept) : now;
+    this.#kept = shown?.kept ?? null;
+    const all = shown?.axes ?? axes(view, scene.size, fontSize, measure, free);
     const line = Math.max(1, Math.round(ratio));
     if (scene.grid) {
       g.fillStyle = scene.tiles ? colours.tile : colours.grid;
@@ -332,8 +344,8 @@ export class Painter {
     g.strokeStyle = colours.paper;
     // Long ones are thinner, so that nobody takes them for an axis.
     const thick = (n: AxisNumber) => (n.inside ? Math.max(1, 0.7 * ratio) : axis);
-    for (const n of all.bottom) g.fillRect(n.tick * ratio - thick(n) / 2, n.far ? 0 : size.height - n.length * ratio, thick(n), n.length * ratio);
-    for (const n of all.left) g.fillRect(n.far ? size.width - n.length * ratio : 0, n.tick * ratio - thick(n) / 2, n.length * ratio, thick(n));
+    for (const n of [...all.bottom, ...(all.without?.bottom ?? [])]) g.fillRect(n.tick * ratio - thick(n) / 2, n.far ? 0 : size.height - n.length * ratio, thick(n), n.length * ratio);
+    for (const n of [...all.left, ...(all.without?.left ?? [])]) g.fillRect(n.far ? size.width - n.length * ratio : 0, n.tick * ratio - thick(n) / 2, n.length * ratio, thick(n));
     g.fillStyle = colours.ink2;
     for (const { text, x, y, anchor } of [...all.bottom, ...all.left]) {
       g.textAlign = anchor === "middle" ? "center" : anchor;

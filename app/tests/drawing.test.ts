@@ -4,7 +4,7 @@ import test from "node:test";
 import { palettes } from "../src/appearance/palettes.ts";
 import type { PlotRequest, PlotResult, View } from "../src/engine/types.ts";
 import { WasmModule } from "../src/engine/wasm-module.ts";
-import { axes, cornerFor, hasScale, placeNear, placesOf, signs, tags, transform, without } from "../src/plot/annotations.ts";
+import { axes, cornerFor, hasScale, placeNear, placesOf, screenAxes, signs, tags, transform, without, type Axes, type Free } from "../src/plot/annotations.ts";
 import { boundsOf, nearestCell, nextCell, tileAt } from "../src/plot/cells.ts";
 import { fillPending, packColour, type Curve } from "../src/plot/draw.ts";
 import { cellsCsv, figureSvg, halvings, shared, withResolution } from "../src/plot/figure.ts";
@@ -387,6 +387,44 @@ test("every number stands at its tick, on the screen and in a figure, or is left
     }
   }
   assert.ok(moved > 5 && out > 0 && all > 100 && within > 5, `${within} inside, ${moved} moved, ${out} pictures with few numbers, ${all} in all`);
+});
+
+test("on the screen a number stands at its tick or is left out, and while something moves the choice stays", () => {
+  const view = { xMin: -6, xMax: 6, yMin: -4.5, yMax: 4.5 };
+  const s = { width: 1080, height: 810 };
+  const measure = (t: string) => 7 * t.length;
+  const freeOf = (equation: string, v = view): Free => {
+    const mask = new Uint8Array(s.width * s.height);
+    mark(mask, s, plot(equation, { view: v, depth: 10 }), v, 1);
+    const occupancy = new Occupancy(mask, s, 1);
+    return occupancy.free.bind(occupancy);
+  };
+  const names = ({ bottom, left }: Axes) => [bottom, left].map((all) => all.map((n) => n.text.replace("\u2212", "-")).join(" "));
+  const atTicks = ({ bottom, left }: Axes) => {
+    for (const n of bottom) assert.deepEqual([n.anchor, n.x, n.y], ["middle", n.tick, bottom[0].y]);
+    for (const n of left) assert.deepEqual([n.y, n.x], [n.tick, left[0].x]);
+  };
+  const whole = ["-5 -4 -3 -2 -1 0 1 2 3 4 5", "-4 -3 -2 -1 0 1 2 3 4"];
+  const empty = screenAxes(view, s, 13, measure, () => true);
+  assert.deepEqual(names(empty.axes), whole, "whole numbers on a computer");
+  atTicks(empty.axes);
+  // The curve crosses the lower border at 3 and the left one at -2.
+  const rest = screenAxes(view, s, 13, measure, freeOf("(x - 3)(y + 2) = 0"));
+  assert.deepEqual(names(rest.axes), ["-5 -4 -3 -2 -1 0 1 2 4 5", "-4 -3 -1 0 1 2 3 4"]);
+  atTicks(rest.axes);
+  assert.deepEqual([rest.axes.without!.bottom, rest.axes.without!.left].map((all) => all.map((n) => n.text)), [["3"], ["\u22122"]], "their ticks stay");
+  // A slider moves the curve to other numbers: nothing blinks, and the next rest decides again.
+  const other = freeOf("(x - 1)(y - 3) = 0");
+  const moving = screenAxes(view, s, 13, measure, other, rest.kept);
+  assert.deepEqual(names(moving.axes), names(rest.axes));
+  assert.deepEqual(names(screenAxes(view, s, 13, measure, other, null).axes), ["-5 -4 -3 -2 -1 0 2 3 4 5", "-4 -3 -2 -1 0 1 2 4"]);
+  // The view moves: the numbers go with the plane and stay at their ticks, and new ones come in at the border.
+  const moved = screenAxes({ xMin: -4.6, xMax: 7.4, yMin: -4.2, yMax: 4.8 }, s, 13, measure, other, rest.kept);
+  assert.deepEqual(names(moved.axes), ["-4 -3 -2 -1 0 1 2 4 5 6 7", "-3 -1 0 1 2 3 4"]);
+  atTicks(moved.axes);
+  // Another step has other numbers, so they are chosen anew.
+  const near = { xMin: -1.2, xMax: 1.2, yMin: -0.9, yMax: 0.9 };
+  assert.deepEqual(names(screenAxes(near, s, 13, measure, () => true, rest.kept).axes)[0], "-1.0 -0.8 -0.6 -0.4 -0.2 0 0.2 0.4 0.6 0.8 1.0");
 });
 
 test("a view with many curves keeps a scale, and one without room for any number is told", () => {

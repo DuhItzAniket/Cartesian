@@ -120,6 +120,7 @@
       tiles: tiles?.result ?? null,
       grid: session.project.grid,
       numbers: true,
+      live: session.restless === null ? "rest" : "moving",
       tagged: true,
       colours: settings.colours,
       fontSize,

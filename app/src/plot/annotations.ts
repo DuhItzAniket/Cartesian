@@ -57,6 +57,8 @@ export interface Axes {
   readonly bottom: readonly AxisNumber[];
   /** Numbers of the vertical axis. */
   readonly left: readonly AxisNumber[];
+  /** Numbers that are left out on the screen. Their ticks stay, so that the steps stay even. */
+  readonly without?: { readonly bottom: readonly AxisNumber[]; readonly left: readonly AxisNumber[] };
 }
 
 /**
@@ -83,8 +85,81 @@ const SEARCH = 4;
  * plot, each at the end of its tick, which then reaches from the border to it. A view that is full of curves has no
  * place for a number at all; see `hasScale`.
  */
-export function axes(view: View, size: Size, fontSize: number, measure: (text: string) => number, free: Free): Axes {
-  const usual = gridStep((view.xMax - view.xMin) / size.width, 3.4 * fontSize);
+export const axes = (view: View, size: Size, fontSize: number, measure: (text: string) => number, free: Free): Axes =>
+  placed({ view, size, fontSize, measure, fixed: false }, gridStep(unitsOf(view, size), APART * fontSize), free);
+
+/** Least distance of the numbers in a figure and on the screen, as a multiple of the size of the text. */
+const APART = 3.4;
+const APART_ON_SCREEN = 4.7;
+const unitsOf = (view: View, size: Size) => (view.xMax - view.xMin) / size.width;
+
+/** What was decided about the numbers of an axis when the picture was at rest. */
+interface KeptAxis {
+  readonly step: number;
+  readonly place: Place;
+  /** Where the numbers stand across the axis, and those that were left out, because a curve covers them. */
+  readonly at: ReadonlyMap<string, number>;
+  readonly hidden: ReadonlySet<string>;
+}
+export interface KeptAxes {
+  readonly usual: number;
+  readonly size: Size;
+  readonly fontSize: number;
+  readonly bottom: KeptAxis;
+  readonly left: KeptAxis;
+}
+
+/**
+ * The numbers on the screen. Every one stands exactly at its tick, all of an axis in one line, and one that a curve would
+ * cross is left out as a whole. With `kept` something moves: the numbers go with the plane, and which of them are there is
+ * not decided again before the picture is at rest. Otherwise they would jump and blink with every step of a slider.
+ *
+ * An axis that would have no scale this way takes the other places of `axes`, also in line with the ticks.
+ */
+export function screenAxes(view: View, size: Size, fontSize: number, measure: (text: string) => number, free: Free, kept: KeptAxes | null = null): { axes: Axes; kept: KeptAxes } {
+  const on: Plot = { view, size, fontSize, measure, fixed: true };
+  const usual = gridStep(unitsOf(view, size), APART_ON_SCREEN * fontSize);
+  const everywhere = { at: new Map<string, number>(), hidden: new Set<string>() };
+  /** All numbers of an axis at its border, whatever covers them. */
+  const every = (numbers: typeof lowerNumbers, step: number, place: Place) => numbers(on, step, place === "far" ? "far" : "near", () => true, everywhere);
+  const without = ({ bottom, left }: Pick<KeptAxes, "bottom" | "left">) => ({
+    bottom: every(lowerNumbers, bottom.step, bottom.place).filter((n) => bottom.hidden.has(n.text)),
+    left: every(leftNumbers, left.step, left.place).filter((n) => left.hidden.has(n.text)),
+  });
+  if (kept?.usual === usual && kept.size.width === size.width && kept.size.height === size.height && kept.fontSize === fontSize) {
+    const all = (): boolean => true;
+    return { axes: { ...grid(view, usual), bottom: lowerNumbers(on, kept.bottom.step, kept.bottom.place, all, kept.bottom), left: leftNumbers(on, kept.left.step, kept.left.place, all, kept.left), without: without(kept) }, kept };
+  }
+  const found = placed(on, usual, free);
+  const keep = (axis: Found, across: (n: AxisNumber) => number, numbers: typeof lowerNumbers): KeptAxis => {
+    const at = new Map(axis.numbers.map((n) => [n.text, across(n)]));
+    return { step: axis.step, place: axis.place, at, hidden: new Set(every(numbers, axis.step, axis.place).flatMap((n) => (at.has(n.text) ? [] : [n.text]))) };
+  };
+  const next = { usual, size, fontSize, bottom: keep(found.lower, (n) => n.y, lowerNumbers), left: keep(found.upright, (n) => n.x, leftNumbers) };
+  return { axes: { ...found, without: without(next) }, kept: next };
+}
+
+interface Plot {
+  readonly view: View;
+  readonly size: Size;
+  readonly fontSize: number;
+  readonly measure: (text: string) => number;
+  /** A number stands at its tick or not at all. */
+  readonly fixed: boolean;
+}
+interface Found {
+  readonly step: number;
+  readonly place: Place;
+  readonly numbers: readonly AxisNumber[];
+}
+
+function grid(view: View, step: number): Pick<Axes, "step" | "gridX" | "gridY"> {
+  const isAxis = (v: number) => Math.abs(v) < step / 2;
+  return { step, gridX: gridLines(view.xMin, view.xMax, step).filter((v) => !isAxis(v)), gridY: gridLines(view.yMin, view.yMax, step).filter((v) => !isAxis(v)) };
+}
+
+function placed(on: Plot, usual: number, free: Free): Axes & { readonly lower: Found; readonly upright: Found } {
+  const { view, fontSize, measure } = on;
   const closer = gridStep(0.4 * usual, 1);
   const half = 0.62 * fontSize;
   const taken: [number, number, number, number][] = [];
@@ -94,28 +169,21 @@ export function axes(view: View, size: Size, fontSize: number, measure: (text: s
     const left = n.anchor === "middle" ? n.x - wide / 2 : n.anchor === "end" ? n.x - wide : n.x;
     return [left, n.y - half, left + wide, n.y + half];
   };
-  const best = (numbers: (step: number, place: Place) => AxisNumber[]): AxisNumber[] => {
-    let most: AxisNumber[] = [];
+  const best = (numbers: typeof lowerNumbers): Found => {
+    let most: Found = { step: usual, place: "near", numbers: [] };
     for (const place of ["near", "far", "inside"] as const) {
       for (const step of [usual, closer]) {
-        const found = numbers(step, place);
-        if (found.length > most.length) most = found;
-        if (most.length >= 2) return most;
+        const found = numbers(on, step, place, clear);
+        if (found.length > most.numbers.length) most = { step, place, numbers: found };
+        if (most.numbers.length >= 2) return most;
       }
     }
     return most;
   };
-  const bottom = best((step, place) => lowerNumbers(step, place, view, size, fontSize, measure, clear));
-  taken.push(...bottom.map(box));
-  const left = best((step, place) => leftNumbers(step, place, view, size, fontSize, measure, clear));
-  const isAxis = (v: number) => Math.abs(v) < usual / 2;
-  return {
-    step: usual,
-    gridX: gridLines(view.xMin, view.xMax, usual).filter((v) => !isAxis(v)),
-    gridY: gridLines(view.yMin, view.yMax, usual).filter((v) => !isAxis(v)),
-    bottom,
-    left,
-  };
+  const lower = best(lowerNumbers);
+  taken.push(...lower.numbers.map(box));
+  const upright = best(leftNumbers);
+  return { ...grid(view, usual), bottom: lower.numbers, left: upright.numbers, lower, upright };
 }
 
 /** Both axes have at least two numbers. Otherwise the page has to say in words what the plot shows. */
@@ -124,8 +192,10 @@ export const hasScale = ({ bottom, left }: Axes) => bottom.length >= 2 && left.l
 /** At the lower or left border, at the opposite one, or anywhere between them. */
 type Place = "near" | "far" | "inside";
 
+type Decided = Pick<KeptAxis, "at" | "hidden">;
+
 /** Numbers of the horizontal axis. */
-function lowerNumbers(step: number, place: Place, view: View, size: Size, fontSize: number, measure: (text: string) => number, clear: Free): AxisNumber[] {
+function lowerNumbers({ view, size, fontSize, measure, fixed }: Plot, step: number, place: Place, clear: Free, decided?: Decided): AxisNumber[] {
   const { width, height } = size;
   const half = 0.62 * fontSize;
   const far = place === "far";
@@ -138,11 +208,13 @@ function lowerNumbers(step: number, place: Place, view: View, size: Size, fontSi
     const tick = transform(view, size).x(value);
     if (tick < 2 * fontSize || tick > width - fontSize) continue;
     const text = label(value, step);
+    if (decided?.hidden.has(text)) continue;
+    const before = decided?.at.get(text);
     const wide = measure(text);
     const inLine = (y: number) => ({ anchor: "middle", left: tick - wide / 2, x: tick, y }) as const;
     const places = place === "inside"
-      ? lengths(FURTHER * unit, line - half, SEARCH * unit).map((by) => inLine(line - by))
-      : [
+      ? decided ? before === undefined ? [] : [inLine(before)] : lengths(FURTHER * unit, line - half, SEARCH * unit).map((by) => inLine(line - by))
+      : fixed ? [inLine(line)] : [
           inLine(line),
           { anchor: "end", left: tick - BESIDE * unit - wide, x: tick - BESIDE * unit, y: line } as const,
           { anchor: "start", left: tick + BESIDE * unit, x: tick + BESIDE * unit, y: line } as const,
@@ -157,7 +229,7 @@ function lowerNumbers(step: number, place: Place, view: View, size: Size, fontSi
 }
 
 /** Numbers of the vertical axis. */
-function leftNumbers(step: number, place: Place, view: View, size: Size, fontSize: number, measure: (text: string) => number, clear: Free): AxisNumber[] {
+function leftNumbers({ view, size, fontSize, measure, fixed }: Plot, step: number, place: Place, clear: Free, decided?: Decided): AxisNumber[] {
   const { width, height } = size;
   const unit = unitOf(fontSize);
   const half = 0.62 * fontSize;
@@ -168,12 +240,14 @@ function leftNumbers(step: number, place: Place, view: View, size: Size, fontSiz
     const tick = transform(view, size).y(value);
     if (tick < fontSize || tick > height - 2 * fontSize) continue;
     const text = label(value, step);
+    if (decided?.hidden.has(text)) continue;
+    const before = decided?.at.get(text);
     const wide = measure(text);
     const x = far ? width - BORDER * unit - wide : BORDER * unit;
     const aside = half + BESIDE * unit;
     const places = place === "inside"
-      ? lengths(FURTHER * unit, width - x - wide - 4 * unit, SEARCH * unit).map((by) => [x + by, tick] as const)
-      : ([[x, tick], [x, tick - aside], [x, tick + aside], [x + (far ? -1 : 1) * FURTHER * unit, tick]] as const);
+      ? decided ? before === undefined ? [] : [[before, tick] as const] : lengths(FURTHER * unit, width - x - wide - 4 * unit, SEARCH * unit).map((by) => [x + by, tick] as const)
+      : fixed ? [[x, tick] as const] : ([[x, tick], [x, tick - aside], [x, tick + aside], [x + (far ? -1 : 1) * FURTHER * unit, tick]] as const);
     const at = places.find(([l, y]) => y + half < last && clear(l - 2, y - half, l + wide + 2, y + half));
     if (!at) continue;
     last = at[1] - half;
