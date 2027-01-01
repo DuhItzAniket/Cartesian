@@ -37,15 +37,41 @@ fn simulation() -> usize {
     !(error < 1e-8) as usize
 }
 
+/// The searches of `testdata/laws.txt`, with their times.
 fn laws() -> usize {
     if std::env::args().nth(1).is_some() {
         return 0;
     }
-    let start = Instant::now();
-    let first = cartesian_shapes::laws::boyle(25);
-    let milliseconds = start.elapsed().as_secs_f64() * 1e3;
-    println!("laws: {first:?} for the data of Boyle, {milliseconds:.0} ms");
-    !first.is_ok_and(|(structure, _)| structure == "C*x^-1") as usize
+    use cartesian_bridge::laws::{search, stored};
+    let cases = stored::parse(stored::STORED);
+    let mut different = 0;
+    for case in &cases {
+        let start = Instant::now();
+        let answer = search(&case.request(), &|| false, &|_| {});
+        let milliseconds = start.elapsed().as_secs_f64() * 1e3;
+        let wrong = match answer {
+            Ok(Some(answer)) => case.compare(&answer.found),
+            Ok(None) => vec!["it was stopped".into()],
+            Err(e) => vec![e.message],
+        };
+        different += !wrong.is_empty() as usize;
+        let word = if wrong.is_empty() {
+            "within    "
+        } else {
+            "DIFFERENT "
+        };
+        let (name, rows) = (case.name, case.columns[0].len());
+        println!(
+            "{word} {milliseconds:8.2} ms  laws for {name}, {rows} pairs {}",
+            wrong.join(", ")
+        );
+    }
+    println!(
+        "{} of {} searches for laws as stored",
+        cases.len() - different,
+        cases.len()
+    );
+    different
 }
 
 fn shapes() -> usize {
