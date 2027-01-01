@@ -1,4 +1,4 @@
-// Short words for the warnings and ends of a run. The second sentence is what a press shows.
+// Short words for the warnings and ends of a run. `src/claims.ts` makes sentences of them.
 import type { RunEnd, RunPart, RunWarning } from "../engine/types.ts";
 
 export const warningWords: Readonly<Record<RunWarning, { readonly word: string; readonly more: string }>> = {
@@ -27,9 +27,3 @@ export function endWords({ ended, failed }: Pick<RunPart, "ended" | "failed">, t
   };
   return ended && words[ended];
 }
-
-/** What "Measured" and "Preview" mean for a run. */
-export const evidenceWords = {
-  Measured: "A second run with a hundredth of the tolerance agrees. The difference is no bound of the error: both runs can miss something shorter than a step.",
-  Preview: "No second run confirms this one all the way.",
-} as const;
