@@ -27,8 +27,6 @@ test("the kinds of errors have the numbers of the bridge", () => {
 const request = { system: "x' = x", end: 1, rows: 10 };
 /** Every call that waits for its engine. */
 const waiting: [string, RegExp, (e: Engine) => Promise<unknown>][] = [
-  ["simplify", /cannot simplify equations yet/, (e) => e.simplify("y = x + x")],
-  ["derivative", /cannot compute derivatives yet/, (e) => e.derivative("z = x y", 1, "space")],
   ["laws", /cannot search for laws yet/, (e) => e.laws({ columns: pairs.columns })],
   ["openRun", /cannot simulate yet/, (e) => e.openRun(request)],
   ["continueRun", /cannot simulate yet/, (e) => e.continueRun(1, 0, 200)],
@@ -46,9 +44,6 @@ for (const [name, create] of [["WebAssembly", () => wasmEngine()], ["native", ()
     }
     const system = await engine.readSystem("x'' = -x");
     assert.ok(!system.ok && system.kind === "internal" && system.line === null && /cannot simulate yet/.test(system.message));
-    const formula = await engine.read("y = x^2");
-    assert.ok(formula.ok);
-    assert.deepEqual(formula.slopes, []);
     engine.dispose();
   });
 }

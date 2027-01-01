@@ -1,4 +1,4 @@
-// Simplified and derived equations. The engine does not compute them yet.
+// Simplified and derived equations. What the engine does is described in bridge/src/algebra.rs.
 import type { FormulaNode, Provenance } from "./types.ts";
 
 /** One step of a simplification that changes the printed formula. */
@@ -11,11 +11,11 @@ export interface Step {
 }
 
 interface Algebra {
-  /** As it can be typed, or null if it cannot. */
+  /** The new equation as it can be typed, or null if it cannot. A derivative is the function there: y = 2*x. */
   readonly text: string | null;
   readonly latex: string;
   readonly tree: FormulaNode;
-  /** Under these conditions, such as x ≠ 0, and where both sides have a value, they are equal. */
+  /** What the former expression needed to have a value and the new one does not. Under these conditions, such as x ≠ 0, and where both sides have a value, they are equal. */
   readonly conditions: readonly FormulaNode[];
 }
 
@@ -35,13 +35,14 @@ export interface Simplified extends Algebra, Omit<Provenance, "evidence"> {
   readonly certificate: string;
 }
 
-/** Compared with a second method at test points. Preview if fewer than 8 of them could be compared. */
+/** dy/dx, compared with a second method at test points. Preview if fewer than 8 of them could be compared. */
 export interface Derivative extends Algebra, Provenance {
   readonly evidence: "Measured" | "Preview";
   readonly points: number;
+  /** Points at which both methods have a value that is not mostly rounding. */
   readonly compared: number;
   /** Points at which only the second method has a value. */
   readonly withoutValue: number;
-  /** Largest difference, as a share of the larger value or of 1. */
+  /** Largest difference, as a share of the larger value or of 1. Null if too few points were compared. */
   readonly largest: number | null;
 }

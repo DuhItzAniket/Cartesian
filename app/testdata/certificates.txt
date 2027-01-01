@@ -1,0 +1,123 @@
+ORIG (add (var x) (int 0))
+OPT (var x)
+STEPS 1
+STEP add_zero_r fwd - | (add (var x) (int 0)) | (var x)
+END
+ORIG (mul (var x) (var x))
+OPT (sq (var x))
+STEPS 1
+STEP sq_def bwd - | (mul (var x) (var x)) | (sq (var x))
+END
+ORIG (add (mul (int 2) (var x)) (mul (int 3) (var x)))
+OPT (mul (int 5) (var x))
+STEPS 2
+STEP distrib_r bwd - | (add (mul (int 2) (var x)) (mul (int 3) (var x))) | (mul (add (int 2) (int 3)) (var x))
+STEP const_fold fwd L | (mul (add (int 2) (int 3)) (var x)) | (mul (int 5) (var x))
+END
+ORIG (sub (mul (int 3) (add (var x) (int 2))) (mul (int 4) (add (var x) (int 1))))
+OPT (sub (int 2) (var x))
+STEPS 25
+STEP sub_def fwd - | (sub (mul (int 3) (add (var x) (int 2))) (mul (int 4) (add (var x) (int 1)))) | (add (mul (int 3) (add (var x) (int 2))) (neg (mul (int 4) (add (var x) (int 1)))))
+STEP add_comm fwd LR | (add (mul (int 3) (add (var x) (int 2))) (neg (mul (int 4) (add (var x) (int 1))))) | (add (mul (int 3) (add (int 2) (var x))) (neg (mul (int 4) (add (var x) (int 1)))))
+STEP distrib_l fwd L | (add (mul (int 3) (add (int 2) (var x))) (neg (mul (int 4) (add (var x) (int 1))))) | (add (add (mul (int 3) (int 2)) (mul (int 3) (var x))) (neg (mul (int 4) (add (var x) (int 1)))))
+STEP add_assoc fwd - | (add (add (mul (int 3) (int 2)) (mul (int 3) (var x))) (neg (mul (int 4) (add (var x) (int 1))))) | (add (mul (int 3) (int 2)) (add (mul (int 3) (var x)) (neg (mul (int 4) (add (var x) (int 1))))))
+STEP add_comm fwd - | (add (mul (int 3) (int 2)) (add (mul (int 3) (var x)) (neg (mul (int 4) (add (var x) (int 1)))))) | (add (add (mul (int 3) (var x)) (neg (mul (int 4) (add (var x) (int 1))))) (mul (int 3) (int 2)))
+STEP distrib_l fwd LRL | (add (add (mul (int 3) (var x)) (neg (mul (int 4) (add (var x) (int 1))))) (mul (int 3) (int 2))) | (add (add (mul (int 3) (var x)) (neg (add (mul (int 4) (var x)) (mul (int 4) (int 1))))) (mul (int 3) (int 2)))
+STEP neg_add_dist fwd LR | (add (add (mul (int 3) (var x)) (neg (add (mul (int 4) (var x)) (mul (int 4) (int 1))))) (mul (int 3) (int 2))) | (add (add (mul (int 3) (var x)) (add (neg (mul (int 4) (var x))) (neg (mul (int 4) (int 1))))) (mul (int 3) (int 2)))
+STEP add_assoc bwd L | (add (add (mul (int 3) (var x)) (add (neg (mul (int 4) (var x))) (neg (mul (int 4) (int 1))))) (mul (int 3) (int 2))) | (add (add (add (mul (int 3) (var x)) (neg (mul (int 4) (var x)))) (neg (mul (int 4) (int 1)))) (mul (int 3) (int 2)))
+STEP add_assoc fwd - | (add (add (add (mul (int 3) (var x)) (neg (mul (int 4) (var x)))) (neg (mul (int 4) (int 1)))) (mul (int 3) (int 2))) | (add (add (mul (int 3) (var x)) (neg (mul (int 4) (var x)))) (add (neg (mul (int 4) (int 1))) (mul (int 3) (int 2))))
+STEP mul_comm fwd LL | (add (add (mul (int 3) (var x)) (neg (mul (int 4) (var x)))) (add (neg (mul (int 4) (int 1))) (mul (int 3) (int 2)))) | (add (add (mul (var x) (int 3)) (neg (mul (int 4) (var x)))) (add (neg (mul (int 4) (int 1))) (mul (int 3) (int 2))))
+STEP mul_comm fwd LRL | (add (add (mul (var x) (int 3)) (neg (mul (int 4) (var x)))) (add (neg (mul (int 4) (int 1))) (mul (int 3) (int 2)))) | (add (add (mul (var x) (int 3)) (neg (mul (var x) (int 4)))) (add (neg (mul (int 4) (int 1))) (mul (int 3) (int 2))))
+STEP mul_neg_r bwd LR | (add (add (mul (var x) (int 3)) (neg (mul (var x) (int 4)))) (add (neg (mul (int 4) (int 1))) (mul (int 3) (int 2)))) | (add (add (mul (var x) (int 3)) (mul (var x) (neg (int 4)))) (add (neg (mul (int 4) (int 1))) (mul (int 3) (int 2))))
+STEP distrib_l bwd L | (add (add (mul (var x) (int 3)) (mul (var x) (neg (int 4)))) (add (neg (mul (int 4) (int 1))) (mul (int 3) (int 2)))) | (add (mul (var x) (add (int 3) (neg (int 4)))) (add (neg (mul (int 4) (int 1))) (mul (int 3) (int 2))))
+STEP const_fold fwd LRR | (add (mul (var x) (add (int 3) (neg (int 4)))) (add (neg (mul (int 4) (int 1))) (mul (int 3) (int 2)))) | (add (mul (var x) (add (int 3) (int -4))) (add (neg (mul (int 4) (int 1))) (mul (int 3) (int 2))))
+STEP const_fold fwd LR | (add (mul (var x) (add (int 3) (int -4))) (add (neg (mul (int 4) (int 1))) (mul (int 3) (int 2)))) | (add (mul (var x) (int -1)) (add (neg (mul (int 4) (int 1))) (mul (int 3) (int 2))))
+STEP const_fold fwd RLL | (add (mul (var x) (int -1)) (add (neg (mul (int 4) (int 1))) (mul (int 3) (int 2)))) | (add (mul (var x) (int -1)) (add (neg (int 4)) (mul (int 3) (int 2))))
+STEP const_fold fwd RL | (add (mul (var x) (int -1)) (add (neg (int 4)) (mul (int 3) (int 2)))) | (add (mul (var x) (int -1)) (add (int -4) (mul (int 3) (int 2))))
+STEP const_fold fwd RR | (add (mul (var x) (int -1)) (add (int -4) (mul (int 3) (int 2)))) | (add (mul (var x) (int -1)) (add (int -4) (int 6)))
+STEP const_fold fwd R | (add (mul (var x) (int -1)) (add (int -4) (int 6))) | (add (mul (var x) (int -1)) (int 2))
+STEP mul_comm fwd L | (add (mul (var x) (int -1)) (int 2)) | (add (mul (int -1) (var x)) (int 2))
+STEP add_comm fwd - | (add (mul (int -1) (var x)) (int 2)) | (add (int 2) (mul (int -1) (var x)))
+STEP const_fold bwd RL | (add (int 2) (mul (int -1) (var x))) | (add (int 2) (mul (neg (int 1)) (var x)))
+STEP mul_neg_l fwd R | (add (int 2) (mul (neg (int 1)) (var x))) | (add (int 2) (neg (mul (int 1) (var x))))
+STEP mul_one_l fwd RL | (add (int 2) (neg (mul (int 1) (var x)))) | (add (int 2) (neg (var x)))
+STEP sub_def bwd - | (add (int 2) (neg (var x))) | (sub (int 2) (var x))
+END
+ORIG (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (int 1))
+OPT (int 0)
+STEPS 23
+STEP const_fold bwd R | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (int 1)) | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (add (int 1) (int 0)))
+STEP add_neg_self bwd RR | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (add (int 1) (int 0))) | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (add (int 1) (add (add (var x) (mul (add (var x) (int 1)) (var x))) (neg (add (var x) (mul (add (var x) (int 1)) (var x)))))))
+STEP add_comm bwd RRRL | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (add (int 1) (add (add (var x) (mul (add (var x) (int 1)) (var x))) (neg (add (var x) (mul (add (var x) (int 1)) (var x))))))) | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (add (int 1) (add (add (var x) (mul (add (var x) (int 1)) (var x))) (neg (add (mul (add (var x) (int 1)) (var x)) (var x))))))
+STEP mul_comm fwd RRRLL | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (add (int 1) (add (add (var x) (mul (add (var x) (int 1)) (var x))) (neg (add (mul (add (var x) (int 1)) (var x)) (var x)))))) | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (add (int 1) (add (add (var x) (mul (add (var x) (int 1)) (var x))) (neg (add (mul (var x) (add (var x) (int 1))) (var x))))))
+STEP distrib_l fwd RRRLL | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (add (int 1) (add (add (var x) (mul (add (var x) (int 1)) (var x))) (neg (add (mul (var x) (add (var x) (int 1))) (var x)))))) | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (add (int 1) (add (add (var x) (mul (add (var x) (int 1)) (var x))) (neg (add (add (mul (var x) (var x)) (mul (var x) (int 1))) (var x))))))
+STEP add_assoc fwd RRRL | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (add (int 1) (add (add (var x) (mul (add (var x) (int 1)) (var x))) (neg (add (add (mul (var x) (var x)) (mul (var x) (int 1))) (var x)))))) | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (add (int 1) (add (add (var x) (mul (add (var x) (int 1)) (var x))) (neg (add (mul (var x) (var x)) (add (mul (var x) (int 1)) (var x)))))))
+STEP sq_def bwd RRRLL | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (add (int 1) (add (add (var x) (mul (add (var x) (int 1)) (var x))) (neg (add (mul (var x) (var x)) (add (mul (var x) (int 1)) (var x))))))) | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (add (int 1) (add (add (var x) (mul (add (var x) (int 1)) (var x))) (neg (add (sq (var x)) (add (mul (var x) (int 1)) (var x)))))))
+STEP pow_two_sq bwd RRRLL | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (add (int 1) (add (add (var x) (mul (add (var x) (int 1)) (var x))) (neg (add (sq (var x)) (add (mul (var x) (int 1)) (var x))))))) | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (add (int 1) (add (add (var x) (mul (add (var x) (int 1)) (var x))) (neg (add (pow (var x) (int 2)) (add (mul (var x) (int 1)) (var x)))))))
+STEP mul_one_r fwd RRRLRL | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (add (int 1) (add (add (var x) (mul (add (var x) (int 1)) (var x))) (neg (add (pow (var x) (int 2)) (add (mul (var x) (int 1)) (var x))))))) | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (add (int 1) (add (add (var x) (mul (add (var x) (int 1)) (var x))) (neg (add (pow (var x) (int 2)) (add (var x) (var x)))))))
+STEP add_same fwd RRRLR | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (add (int 1) (add (add (var x) (mul (add (var x) (int 1)) (var x))) (neg (add (pow (var x) (int 2)) (add (var x) (var x))))))) | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (add (int 1) (add (add (var x) (mul (add (var x) (int 1)) (var x))) (neg (add (pow (var x) (int 2)) (mul (int 2) (var x)))))))
+STEP neg_add_dist fwd RRR | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (add (int 1) (add (add (var x) (mul (add (var x) (int 1)) (var x))) (neg (add (pow (var x) (int 2)) (mul (int 2) (var x))))))) | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (add (int 1) (add (add (var x) (mul (add (var x) (int 1)) (var x))) (add (neg (pow (var x) (int 2))) (neg (mul (int 2) (var x)))))))
+STEP add_assoc bwd R | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (add (int 1) (add (add (var x) (mul (add (var x) (int 1)) (var x))) (add (neg (pow (var x) (int 2))) (neg (mul (int 2) (var x))))))) | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (add (add (int 1) (add (var x) (mul (add (var x) (int 1)) (var x)))) (add (neg (pow (var x) (int 2))) (neg (mul (int 2) (var x))))))
+STEP add_assoc bwd RL | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (add (add (int 1) (add (var x) (mul (add (var x) (int 1)) (var x)))) (add (neg (pow (var x) (int 2))) (neg (mul (int 2) (var x)))))) | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (add (add (add (int 1) (var x)) (mul (add (var x) (int 1)) (var x))) (add (neg (pow (var x) (int 2))) (neg (mul (int 2) (var x))))))
+STEP add_comm bwd RLL | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (add (add (add (int 1) (var x)) (mul (add (var x) (int 1)) (var x))) (add (neg (pow (var x) (int 2))) (neg (mul (int 2) (var x)))))) | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (add (add (add (var x) (int 1)) (mul (add (var x) (int 1)) (var x))) (add (neg (pow (var x) (int 2))) (neg (mul (int 2) (var x))))))
+STEP mul_one_r bwd RLL | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (add (add (add (var x) (int 1)) (mul (add (var x) (int 1)) (var x))) (add (neg (pow (var x) (int 2))) (neg (mul (int 2) (var x)))))) | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (add (add (mul (add (var x) (int 1)) (int 1)) (mul (add (var x) (int 1)) (var x))) (add (neg (pow (var x) (int 2))) (neg (mul (int 2) (var x))))))
+STEP distrib_l bwd RL | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (add (add (mul (add (var x) (int 1)) (int 1)) (mul (add (var x) (int 1)) (var x))) (add (neg (pow (var x) (int 2))) (neg (mul (int 2) (var x)))))) | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (add (mul (add (var x) (int 1)) (add (int 1) (var x))) (add (neg (pow (var x) (int 2))) (neg (mul (int 2) (var x))))))
+STEP add_comm bwd RLR | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (add (mul (add (var x) (int 1)) (add (int 1) (var x))) (add (neg (pow (var x) (int 2))) (neg (mul (int 2) (var x)))))) | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (add (mul (add (var x) (int 1)) (add (var x) (int 1))) (add (neg (pow (var x) (int 2))) (neg (mul (int 2) (var x))))))
+STEP sq_def bwd RL | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (add (mul (add (var x) (int 1)) (add (var x) (int 1))) (add (neg (pow (var x) (int 2))) (neg (mul (int 2) (var x)))))) | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (add (sq (add (var x) (int 1))) (add (neg (pow (var x) (int 2))) (neg (mul (int 2) (var x))))))
+STEP pow_two_sq bwd RL | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (add (sq (add (var x) (int 1))) (add (neg (pow (var x) (int 2))) (neg (mul (int 2) (var x)))))) | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (add (pow (add (var x) (int 1)) (int 2)) (add (neg (pow (var x) (int 2))) (neg (mul (int 2) (var x))))))
+STEP add_assoc bwd R | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (add (pow (add (var x) (int 1)) (int 2)) (add (neg (pow (var x) (int 2))) (neg (mul (int 2) (var x)))))) | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (add (add (pow (add (var x) (int 1)) (int 2)) (neg (pow (var x) (int 2)))) (neg (mul (int 2) (var x)))))
+STEP sub_def bwd RL | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (add (add (pow (add (var x) (int 1)) (int 2)) (neg (pow (var x) (int 2)))) (neg (mul (int 2) (var x))))) | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (add (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (neg (mul (int 2) (var x)))))
+STEP sub_def bwd R | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (add (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (neg (mul (int 2) (var x))))) | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))))
+STEP sub_self fwd - | (sub (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x))) (sub (sub (pow (add (var x) (int 1)) (int 2)) (pow (var x) (int 2))) (mul (int 2) (var x)))) | (int 0)
+END
+ORIG (sub (div (int 1) (var x)) (div (int 1) (var x)))
+OPT (int 0)
+STEPS 1
+STEP sub_self fwd - | (sub (div (int 1) (var x)) (div (int 1) (var x))) | (int 0)
+END
+ORIG (add (mul (ln (var x)) (int 0)) (var x))
+OPT (var x)
+STEPS 2
+STEP mul_zero_r fwd L | (add (mul (ln (var x)) (int 0)) (var x)) | (add (int 0) (var x))
+STEP add_zero_l fwd - | (add (int 0) (var x)) | (var x)
+END
+ORIG (add (sub (sqrt (var x)) (sqrt (var x))) (var x))
+OPT (var x)
+STEPS 2
+STEP sub_self fwd L | (add (sub (sqrt (var x)) (sqrt (var x))) (var x)) | (add (int 0) (var x))
+STEP add_zero_l fwd - | (add (int 0) (var x)) | (var x)
+END
+ORIG (sub (add (pow (var x) (int 2)) (mul (int 2) (var x))) (add (mul (int 2) (var x)) (int 9)))
+OPT (sub (sq (var x)) (int 9))
+STEPS 8
+STEP sub_def fwd - | (sub (add (pow (var x) (int 2)) (mul (int 2) (var x))) (add (mul (int 2) (var x)) (int 9))) | (add (add (pow (var x) (int 2)) (mul (int 2) (var x))) (neg (add (mul (int 2) (var x)) (int 9))))
+STEP neg_add_dist fwd R | (add (add (pow (var x) (int 2)) (mul (int 2) (var x))) (neg (add (mul (int 2) (var x)) (int 9)))) | (add (add (pow (var x) (int 2)) (mul (int 2) (var x))) (add (neg (mul (int 2) (var x))) (neg (int 9))))
+STEP add_assoc bwd - | (add (add (pow (var x) (int 2)) (mul (int 2) (var x))) (add (neg (mul (int 2) (var x))) (neg (int 9)))) | (add (add (add (pow (var x) (int 2)) (mul (int 2) (var x))) (neg (mul (int 2) (var x)))) (neg (int 9)))
+STEP add_assoc fwd L | (add (add (add (pow (var x) (int 2)) (mul (int 2) (var x))) (neg (mul (int 2) (var x)))) (neg (int 9))) | (add (add (pow (var x) (int 2)) (add (mul (int 2) (var x)) (neg (mul (int 2) (var x))))) (neg (int 9)))
+STEP add_neg_self fwd LR | (add (add (pow (var x) (int 2)) (add (mul (int 2) (var x)) (neg (mul (int 2) (var x))))) (neg (int 9))) | (add (add (pow (var x) (int 2)) (int 0)) (neg (int 9)))
+STEP add_zero_r fwd L | (add (add (pow (var x) (int 2)) (int 0)) (neg (int 9))) | (add (pow (var x) (int 2)) (neg (int 9)))
+STEP pow_two_sq fwd L | (add (pow (var x) (int 2)) (neg (int 9))) | (add (sq (var x)) (neg (int 9)))
+STEP sub_def bwd - | (add (sq (var x)) (neg (int 9))) | (sub (sq (var x)) (int 9))
+END
+ORIG (add (sin (mul (mul (int 2) (var _pi)) (var x))) (int 0))
+OPT (sin (mul (mul (int 2) (var _pi)) (var x)))
+STEPS 1
+STEP add_zero_r fwd - | (add (sin (mul (mul (int 2) (var _pi)) (var x))) (int 0)) | (sin (mul (mul (int 2) (var _pi)) (var x)))
+END
+ORIG (sub (pow (var x) (int 3)) (mul (int 3) (pow (var x) (int 3))))
+OPT (mul (int -2) (pow (var x) (int 3)))
+STEPS 8
+STEP sub_def fwd - | (sub (pow (var x) (int 3)) (mul (int 3) (pow (var x) (int 3)))) | (add (pow (var x) (int 3)) (neg (mul (int 3) (pow (var x) (int 3)))))
+STEP mul_one_r bwd L | (add (pow (var x) (int 3)) (neg (mul (int 3) (pow (var x) (int 3))))) | (add (mul (pow (var x) (int 3)) (int 1)) (neg (mul (int 3) (pow (var x) (int 3)))))
+STEP mul_comm fwd RL | (add (mul (pow (var x) (int 3)) (int 1)) (neg (mul (int 3) (pow (var x) (int 3))))) | (add (mul (pow (var x) (int 3)) (int 1)) (neg (mul (pow (var x) (int 3)) (int 3))))
+STEP mul_neg_r bwd R | (add (mul (pow (var x) (int 3)) (int 1)) (neg (mul (pow (var x) (int 3)) (int 3)))) | (add (mul (pow (var x) (int 3)) (int 1)) (mul (pow (var x) (int 3)) (neg (int 3))))
+STEP distrib_l bwd - | (add (mul (pow (var x) (int 3)) (int 1)) (mul (pow (var x) (int 3)) (neg (int 3)))) | (mul (pow (var x) (int 3)) (add (int 1) (neg (int 3))))
+STEP const_fold fwd RR | (mul (pow (var x) (int 3)) (add (int 1) (neg (int 3)))) | (mul (pow (var x) (int 3)) (add (int 1) (int -3)))
+STEP const_fold fwd R | (mul (pow (var x) (int 3)) (add (int 1) (int -3))) | (mul (pow (var x) (int 3)) (int -2))
+STEP mul_comm fwd - | (mul (pow (var x) (int 3)) (int -2)) | (mul (int -2) (pow (var x) (int 3)))
+END
+ORIG (add (mul (rat 3602879701896397 36028797018963968) (var x)) (mul (rat 3602879701896397 18014398509481984) (var x)))
+OPT (mul (add (rat 3602879701896397 36028797018963968) (rat 3602879701896397 18014398509481984)) (var x))
+STEPS 1
+STEP distrib_r bwd - | (add (mul (rat 3602879701896397 36028797018963968) (var x)) (mul (rat 3602879701896397 18014398509481984) (var x))) | (mul (add (rat 3602879701896397 36028797018963968) (rat 3602879701896397 18014398509481984)) (var x))
+END

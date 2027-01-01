@@ -1,3 +1,11 @@
+//! Simplified and derived equations. The texts and the numbers of steps were written down before the program
+//! ran, from a port of the search in Python and by hand, and then compared with it.
+
+use abscissa::notation::typeset::Node;
+use abscissa::notation::{Statement, written};
+use abscissa::{BinOp, Domain, Expr, Interval, SplitMix64, StopReason, Tape, UnaryOp};
+use abscissa::{DatasetGenConfig, DatasetGenerator};
+use cartesian_bridge::algebra::*;
 use cartesian_bridge::*;
 
 fn request(job: u32, space: u32, variable: u32, equation: &str) -> Vec<u8> {
@@ -8,12 +16,54 @@ fn request(job: u32, space: u32, variable: u32, equation: &str) -> Vec<u8> {
     out
 }
 
-#[test]
-fn requests_name_the_equation_the_picture_and_the_variable() {
-    let of = |equation, coordinates| algebra::AlgebraRequest {
+fn of(equation: &str, coordinates: Coordinates) -> AlgebraRequest<'_> {
+    AlgebraRequest {
         equation,
         coordinates,
-    };
+    }
+}
+
+/// Equations with z belong to space.
+fn place(equation: &str) -> Coordinates {
+    match equation.contains('z') {
+        true => Coordinates::Space,
+        false => Coordinates::Plane,
+    }
+}
+
+fn simplified(equation: &str) -> Simplified {
+    let found = simplify(&of(equation, place(equation)), &|| false);
+    found
+        .unwrap_or_else(|e| panic!("{equation}: {}", e.message))
+        .unwrap()
+}
+
+fn derived(equation: &str, variable: u32) -> Derivative {
+    let found = derivative(&of(equation, place(equation)), variable, &|| false);
+    found
+        .unwrap_or_else(|e| panic!("{equation}: {}", e.message))
+        .unwrap()
+}
+
+fn refused<T: std::fmt::Debug>(result: Result<Option<T>, Error>) -> (ErrorKind, String) {
+    let e = result.unwrap_err();
+    (e.kind, e.message)
+}
+
+fn conditions(all: &[Condition]) -> String {
+    let words = all.iter().map(|c| {
+        let sign = match c.must {
+            Must::NotZero => "≠",
+            Must::Positive => ">",
+            Must::NotNegative => "≥",
+        };
+        format!("{} {sign} 0", written(&c.of).text)
+    });
+    words.collect::<Vec<_>>().join(", ")
+}
+
+#[test]
+fn requests_name_the_equation_the_picture_and_the_variable() {
     assert_eq!(
         unpack(&request(10, 0, 0, "y = x + x")),
         Some(Job::Simplify(of("y = x + x", Coordinates::Plane)))
@@ -24,14 +74,625 @@ fn requests_name_the_equation_the_picture_and_the_variable() {
     );
 }
 
-/// Until there is a result, the page gets a reason.
 #[test]
-fn what_is_missing_is_said() {
-    for (job, words) in [(10, "cannot simplify"), (11, "cannot compute derivatives")] {
-        let bytes = answer(&request(job, 0, 0, "y = x + x"));
-        assert_eq!(bytes[..4], LAYOUT.to_le_bytes());
-        assert_eq!(bytes[4..8], (ErrorKind::Internal as u32).to_le_bytes());
-        assert!(std::str::from_utf8(&bytes[8..]).unwrap().contains(words));
+fn equations_get_shorter_with_steps_and_conditions() {
+    // Steps in the certificate, and those that change the printed formula.
+    for (equation, text, steps, lost) in [
+        ("y = x + 0", "y = x", (1, 1), ""),
+        ("y = x*x", "y = x^2", (1, 1), ""),
+        ("y = 2x + 3x", "y = 5*x", (2, 2), ""),
+        ("y = (x+1)^2 - x^2 - 2x - 1", "y = 0", (23, 21), ""),
+        ("x^2 + 2x = 2x + 9", "x^2 - 9 = 0", (8, 7), ""),
+        ("x = y + y", "x = 2*y", (1, 1), ""),
+        ("y = 1/x - 1/x", "y = 0", (1, 1), "x ≠ 0"),
+        ("y = 1/x + 1/x - 1/x", "y = 1/x", (4, 4), ""),
+        ("y = 0 ln x + x", "y = x", (2, 2), "x > 0"),
+        ("y = sqrt(x) - sqrt(x) + x", "y = x", (2, 2), "x ≥ 0"),
+        ("y = x^3 - 3x^3", "y = -2*x^3", (8, 8), ""),
+        // Not in the specification from here on.
+        ("y = 1/sqrt(x) - 1/sqrt(x)", "y = 0", (1, 1), "x > 0"),
+        ("y = ln(x^2 + 1) 0 + x", "y = x", (2, 2), ""),
+        ("y = x^a - x^a", "y = 0", (1, 1), "x > 0"),
+        ("y = 1/(x (x-1)) 0", "y = 0", (1, 1), "x ≠ 0, x - 1 ≠ 0"),
+        ("y = 3(x+2) - 4(x+1)", "y = 2 - x", (25, 25), ""),
+        ("y = x + (a + (x - 2))", "y = a + 2*x - 2", (8, 8), ""),
+        ("x + x = y", "y = 2*x", (1, 1), ""),
+        ("z = x y + x y", "z = 2*x*y", (4, 4), ""),
+        ("g(t) = t + t", "g(t) = 2*t", (1, 1), ""),
+        ("x^2 + x^2 < y + y", "2*(x^2 - y) < 0", (7, 6), ""),
+        ("y = e^x + e^x", "y = 2*e^x", (1, 1), ""),
+        // y = t would be a curve over t.
+        ("y = t + x - x", "y(x) = t", (4, 4), ""),
+        // Exact sums of decimal numbers are added, others stay: 1.1 - 1 is no number with few digits.
+        ("y = 0.1x + 0.1x", "y = 0.2*x", (2, 2), ""),
+        ("y = 1.1x - x + 0", "y = 1.1*x - x", (1, 1), ""),
+    ] {
+        let s = simplified(equation);
+        assert_eq!(s.text.as_deref(), Some(text), "{equation}");
+        assert!(s.changed, "{equation}");
+        assert_eq!(
+            (s.certificate.steps.len(), s.steps().len()),
+            steps,
+            "{equation}"
+        );
+        assert_eq!(conditions(&s.conditions), lost, "{equation}");
+        assert_eq!(s.report.stop_reason, StopReason::Saturated, "{equation}");
+        assert_eq!(s.difference, text.ends_with(" 0") && !text.starts_with('y'));
+        check(&s.certificate).unwrap();
     }
-    assert!(read("y = x").unwrap().to_json().contains("\"slopes\":[]"));
+}
+
+#[test]
+fn what_cannot_get_shorter_stays_as_it_was_typed() {
+    for (equation, stop) in [
+        ("y = x^2", StopReason::Saturated),
+        ("x^2 + y^2 = 9", StopReason::Saturated),
+        ("x^2 = y", StopReason::Saturated),
+        ("9 = x", StopReason::Saturated),
+        ("y = sin(2 pi x)", StopReason::Saturated),
+        ("y = x/x", StopReason::Saturated),
+        ("y = sin^2 x + cos^2 x", StopReason::Saturated),
+        ("y = 1.1x - x", StopReason::Saturated),
+        ("y = (x^2+1)^2 - (x^2-1)^2", StopReason::NodeLimit),
+    ] {
+        let s = simplified(equation);
+        let reading = read(equation).unwrap().reading;
+        assert!(!s.changed, "{equation} became {}", s.written.text);
+        assert_eq!(s.report.stop_reason, stop, "{equation}");
+        assert_eq!(s.text.as_ref(), Some(&reading.text), "{equation}");
+        assert_eq!(
+            s.written.tree,
+            abscissa::notation::typeset::statement(&reading)
+        );
+        assert!(s.conditions.is_empty() && s.steps().is_empty());
+        let stop = if stop == StopReason::Saturated {
+            "saturated"
+        } else {
+            "limit"
+        };
+        let end = format!(
+            "\"changed\":false,\"difference\":{},\"stop\":\"{stop}\",\"certificateSteps\":0,\"steps\":[],\"certificate\":\"\"}}",
+            s.difference
+        );
+        assert!(s.to_json().ends_with(&end), "{}", s.to_json());
+    }
+}
+
+/// The first step cannot be left out: no single rule leads from `2x + 3x` to `5x`.
+const FIVE_X: &str = "ORIG (add (mul (int 2) (var x)) (mul (int 3) (var x)))
+OPT (mul (int 5) (var x))
+STEPS 2
+STEP distrib_r bwd - | (add (mul (int 2) (var x)) (mul (int 3) (var x))) | (mul (add (int 2) (int 3)) (var x))
+STEP const_fold fwd L | (mul (add (int 2) (int 3)) (var x)) | (mul (int 5) (var x))
+";
+
+#[test]
+fn a_certificate_says_exactly_what_was_done() {
+    let s = simplified("y = 2x + 3x");
+    assert_eq!(s.certificate_text(), FIVE_X);
+    let steps = s.steps();
+    assert_eq!((steps[0].rule, steps[1].rule), ("distrib_r", "const_fold"));
+    let row = |e: &str| {
+        let e = abscissa::notation::read(e, abscissa::notation::Notation::Text).unwrap();
+        abscissa::notation::typeset::statement(&e)
+    };
+    assert_eq!(steps[0].identity, Some(row("a c + b c = (a + b) c")));
+    assert_eq!(steps[1].identity, None);
+    assert_eq!(steps[1].tree, row("5x"));
+    // π is a name there, so that the certificate does not speak of the nearest double.
+    let s = simplified("y = sin(2 pi x) + 0");
+    let text = s.certificate_text();
+    assert!(text.contains("(var _pi)") && !text.contains("(rat"));
+    assert_eq!(s.text.as_deref(), Some("y = sin(2*pi*x)"));
+}
+
+#[test]
+fn altered_steps_are_refused() {
+    let good = simplified("y = (x+1)^2 - x^2 - 2x - 1").certificate;
+    check(&good).unwrap();
+    let mut altered = [good.clone(), good.clone(), good.clone(), good.clone()];
+    altered[0].optimized = Expr::int(1);
+    altered[1].steps.remove(3);
+    altered[2].steps[0].path.push(0);
+    // Both ends are equal, but a step is none.
+    let after = Expr::add(altered[3].steps[2].after.clone(), Expr::int(0));
+    altered[3].steps[2].after = after.clone();
+    altered[3].steps[3].before = after;
+    for c in altered {
+        assert_eq!(check(&c).unwrap_err().kind, ErrorKind::Internal);
+    }
+}
+
+const CERTIFIED: [&str; 12] = [
+    "y = x + 0",
+    "y = x*x",
+    "y = 2x + 3x",
+    "y = 3(x+2) - 4(x+1)",
+    "y = (x+1)^2 - x^2 - 2x - 1",
+    "y = 1/x - 1/x",
+    "y = ln(x)*0 + x",
+    "y = sqrt(x) - sqrt(x) + x",
+    "x^2 + 2x = 2x + 9",
+    "y = sin(2 pi x) + 0",
+    "y = x^3 - 3x^3",
+    "y = 0.1x + 0.2x",
+];
+
+/// The workflow gives this file to the Lean program `axioma-check`. To write it again after a change of the
+/// search: `CARTESIAN_WRITE_CERTIFICATES=1 cargo test -p cartesian-bridge --test algebra`.
+#[test]
+fn the_certificates_for_lean_are_those_of_this_program() {
+    let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../testdata/certificates.txt");
+    let text: String = CERTIFIED
+        .iter()
+        .map(|e| simplified(e).certificate_text() + "END\n")
+        .collect();
+    if std::env::var_os("CARTESIAN_WRITE_CERTIFICATES").is_some() {
+        std::fs::write(file, &text).unwrap();
+    }
+    // A copy of the repository on Windows can have other line ends.
+    let stored = std::fs::read_to_string(file).unwrap().replace("\r\n", "\n");
+    assert!(stored == text, "{file} is out of date");
+}
+
+#[test]
+fn derivatives_are_written_as_people_write_them() {
+    for (equation, variable, text, lost) in [
+        ("y = x^2", 0, "y = 2*x", ""),
+        ("y = x^3", 0, "y = 3*x^2", ""),
+        ("y = sin x", 0, "y = cos(x)", ""),
+        ("y = ln x", 0, "y = 1/x", "x > 0"),
+        ("y = sqrt x", 0, "y = 1/(2*sqrt(x))", ""),
+        ("y = 1/x", 0, "y = -1/x^2", ""),
+        ("y = x/3", 0, "y = 1/3", ""),
+        ("y = x sin 2", 0, "y = sin(2)", ""),
+        ("y = sin(2 pi x)", 0, "y = 2*pi*cos(2*pi*x)", ""),
+        ("y = a x^2 + b x + c", 0, "y = 2*a*x + b", ""),
+        ("y = 2x sin 3x", 0, "y = 2*sin(3*x) + 6*x*cos(3*x)", ""),
+        ("y = x/(x+1)", 0, "y = 1/(x + 1)^2", ""),
+        // The specification has 6*(x^2 + 1)^2*x: names now come before brackets.
+        ("y = (x^2+1)^3", 0, "y = 6*x*(x^2 + 1)^2", ""),
+        ("x = y^2", 0, "x = 2*y", ""),
+        ("z = sin x cos y", 0, "z = cos(x)*cos(y)", ""),
+        // The specification has sin(x)*(-sin(y)): the sign now comes first.
+        ("z = sin x cos y", 1, "z = -sin(x)*sin(y)", ""),
+        ("y = 5", 0, "y = 0", ""),
+        // Not in the specification, or there without a text.
+        ("y = tan x", 0, "y = 1/cos(x)^2", ""),
+        ("y = cot x", 0, "y = -1/sin(x)^2", ""),
+        ("y = x^2/2", 0, "y = x", ""),
+        ("y = x ln x", 0, "y = ln(x) + 1", ""),
+        ("y = e^(-x^2)", 0, "y = -2*x*e^(-x^2)", ""),
+        ("y = cos(x/2)", 0, "y = -sin(x/2)/2", ""),
+        ("y = x cos x", 0, "y = cos(x) - x*sin(x)", ""),
+        ("y = x^(1/3)", 0, "y = x^(-2/3)/3", ""),
+        ("y = x^1.1", 0, "y = 1.1*x^0.1", ""),
+        ("y = 0.1 x^3", 0, "y = 0.3*x^2", ""),
+        ("y = ln|x|", 0, "y = 1/x", ""),
+        ("y = x |x|", 0, "y = 2*abs(x)", ""),
+        ("y = ln(a x)", 0, "y = 1/x", "a*x > 0"),
+        ("y = sinh x", 0, "y = cosh(x)", ""),
+        ("y = x^x", 0, "y = x^x*(ln(x) + 1)", ""),
+        ("y = 2^x", 0, "y = ln(2)*2^x", ""),
+        ("y = t x", 0, "y(x) = t", ""),
+        ("y = a sin(w t)", 0, "y(t) = a*w*cos(w*t)", ""),
+        ("P(V) = c/V", 0, "P(V) = -c/V^2", ""),
+        ("x^2 = y", 0, "y = 2*x", ""),
+    ] {
+        let d = derived(equation, variable);
+        assert_eq!(d.text.as_deref(), Some(text), "{equation}");
+        assert_eq!(conditions(&d.conditions), lost, "{equation}");
+        assert!(
+            d.compared >= 24 && d.without_value == 0,
+            "{equation}: {d:?}"
+        );
+        // The largest was 7.8e-16. A library of another system may round differently.
+        assert!(d.largest.unwrap() <= 1e-13, "{equation}: {:?}", d.largest);
+    }
+}
+
+#[test]
+fn a_derivative_is_printed_as_a_quotient() {
+    let d = derived("z = x y", 1);
+    assert_eq!(d.written.latex, "\\frac{\\partial z}{\\partial y} = x");
+    let name = |s: &str| Node::Name {
+        base: s.into(),
+        index: None,
+    };
+    let quotient = Node::Fraction(Box::new(name("∂z")), Box::new(name("∂y")));
+    let row = Node::Row(vec![quotient, Node::Sign("="), name("x")]);
+    assert_eq!(d.written.tree, row);
+    let json = d.to_json();
+    assert!(json.contains("\"text\":\"z = x\"") && json.contains("[\"name\",\"∂z\",null]"));
+    let end = ",\"points\":64,\"compared\":64,\"withoutValue\":0,\"largest\":0.0}";
+    assert!(json.ends_with(end), "{json}");
+    let d = derived("omega_1(theta) = theta^2", 0);
+    let latex = "\\frac{d\\omega_{1}}{d\\theta} = 2 \\theta";
+    assert_eq!(d.written.latex, latex);
+}
+
+#[test]
+fn the_reading_says_by_which_letters_an_equation_can_be_derived() {
+    for (equation, coordinates, letters) in [
+        ("y = x^2", Coordinates::Plane, "x"),
+        ("x^2 = y", Coordinates::Plane, "x"),
+        ("x = y^2", Coordinates::Plane, "y"),
+        ("g(t) = t^2", Coordinates::Plane, "t"),
+        ("P(V) = c/V", Coordinates::Plane, "V"),
+        ("x^2 + y^2 = 9", Coordinates::Plane, ""),
+        ("y < x", Coordinates::Plane, ""),
+        ("a = x", Coordinates::Plane, ""),
+        ("a = x^2", Coordinates::Plane, ""),
+        ("z = x y", Coordinates::Space, "x y"),
+        ("x = y z", Coordinates::Space, "y z"),
+        ("x y = z", Coordinates::Space, "x y"),
+        ("x^2 + y^2 + z^2 = 9", Coordinates::Space, ""),
+    ] {
+        let formula = read_in(equation, coordinates).unwrap();
+        assert_eq!(slopes(&formula).join(" "), letters, "{equation}");
+        let listed = letters.split_whitespace().map(|l| format!("\"{l}\""));
+        let listed = listed.collect::<Vec<_>>().join(",");
+        assert!(
+            formula
+                .to_json()
+                .contains(&format!("\"slopes\":[{listed}]"))
+        );
+        for variable in 0..3 {
+            let known = variable < letters.split_whitespace().count();
+            let found = derivative(&of(equation, coordinates), variable as u32, &|| false);
+            assert_eq!(found.is_ok(), known, "{equation}, {variable}");
+        }
+    }
+    let circle = of("x^2 + y^2 = 9", Coordinates::Plane);
+    let (kind, message) = refused(derivative(&circle, 0, &|| false));
+    assert_eq!(kind, ErrorKind::Expression);
+    assert!(message.starts_with("There is a derivative for y = f(x)"));
+}
+
+#[test]
+fn places_without_a_formula_are_counted_or_refused() {
+    let d = derived("y = max(x, |x|)", 0);
+    assert!(d.without_value > 0 && d.compared >= 8, "{d:?}");
+    assert!(d.largest.is_some());
+    let cbrt = of("y = cbrt x", Coordinates::Plane);
+    let (kind, message) = refused(derivative(&cbrt, 0, &|| false));
+    assert_eq!(kind, ErrorKind::Expression);
+    assert_eq!(message, "No usable formula for this derivative.");
+    // Too few points say nothing.
+    let d = derived("y = sqrt(-1 - x^2)", 0);
+    assert_eq!((d.compared, d.largest), (0, None));
+    assert!(d.to_json().ends_with("\"largest\":null}"));
+    // Where rounding decides, nothing is compared: the sine of 1e300 has no correct digit.
+    let d = derived("y = sin(e^(x + x))", 0);
+    assert!(d.compared < 50 && d.largest.unwrap() < 1e-9, "{d:?}");
+}
+
+#[test]
+fn refusals_have_a_kind_and_a_reason() {
+    let plane = |equation| of(equation, Coordinates::Plane);
+    let long = format!("y = {}", ["x"; 201].join("+"));
+    let (kind, message) = refused(simplify(&plane(&long), &|| false));
+    assert_eq!(kind, ErrorKind::TooLarge);
+    assert_eq!(message, "The equation has 401 parts. This works up to 400.");
+    assert_eq!(refused(derivative(&plane(&long), 0, &|| false)).1, message);
+    let nested = format!("y = {}x{}", "max(1,".repeat(96), ")".repeat(96));
+    let (kind, message) = refused(derivative(&plane(&nested), 0, &|| false));
+    assert_eq!(kind, ErrorKind::TooLarge);
+    assert!(
+        message.starts_with("The derivative has ") && message.ends_with("The limit is 2000."),
+        "{message}"
+    );
+    // This program uses names of this kind itself.
+    for equation in ["y = \\mathrm{_pi} x", "y = \\mathrm{_a} x"] {
+        assert!(read(equation).is_ok(), "{equation}");
+        let message = "This equation cannot be written into a certificate.";
+        let expected = (ErrorKind::Expression, message.to_string());
+        assert_eq!(refused(simplify(&plane(equation), &|| false)), expected);
+        assert_eq!(
+            refused(derivative(&plane(equation), 0, &|| false)),
+            expected
+        );
+    }
+    for (equation, kind) in [
+        ("", ErrorKind::Empty),
+        ("x +", ErrorKind::Syntax),
+        ("x + 1", ErrorKind::Expression),
+    ] {
+        assert_eq!(refused(simplify(&plane(equation), &|| false)).0, kind);
+        assert_eq!(refused(derivative(&plane(equation), 0, &|| false)).0, kind);
+        let as_read = encode_error(&read(equation).unwrap_err());
+        assert_eq!(answer(&request(10, 0, 0, equation)), as_read);
+    }
+}
+
+#[test]
+fn a_request_that_nobody_wants_any_more_ends() {
+    let equation = "y = (x^2+1)^2 - (x^2-1)^2";
+    assert_eq!(
+        simplify(&of(equation, Coordinates::Plane), &|| true),
+        Ok(None)
+    );
+    assert_eq!(
+        derivative(&of(equation, Coordinates::Plane), 0, &|| true),
+        Ok(None)
+    );
+    for limit in [2, 50, 200] {
+        let asked = std::cell::Cell::new(0);
+        let stopped = || {
+            asked.set(asked.get() + 1);
+            asked.get() >= limit
+        };
+        assert_eq!(
+            simplify(&of(equation, Coordinates::Plane), &stopped),
+            Ok(None)
+        );
+        assert_eq!(asked.get(), limit, "it goes on after the answer");
+        let bytes = request(10, 0, 0, equation);
+        assert_eq!(answer_unless(&bytes, &|| true, &|_| {}), None);
+    }
+}
+
+#[test]
+fn answers_are_json_behind_two_words() {
+    let bytes = answer(&request(10, 0, 0, "y = 1/x - 1/x"));
+    assert_eq!(bytes[..8], [LAYOUT.to_le_bytes(), [0; 4]].concat());
+    let text = std::str::from_utf8(&bytes[8..]).unwrap();
+    assert_eq!(text, simplified("y = 1/x - 1/x").to_json());
+    let condition = r#""conditions":[["row",["name","x",null],["sign","≠"],["number","0"]]]"#;
+    assert!(text.contains(condition), "{text}");
+    let bytes = answer(&request(11, 1, 1, "z = x y^2"));
+    let text = std::str::from_utf8(&bytes[8..]).unwrap();
+    assert_eq!(text, derived("z = x y^2", 1).to_json());
+}
+
+/// The longest requests that the limits allow. In a release build the slowest took 0.4 s on a laptop.
+#[test]
+fn the_limits_end_every_search_in_seconds() {
+    let join = |n: usize, sign: &str, part: &dyn Fn(usize) -> String| {
+        let parts: Vec<String> = (0..n).map(part).collect();
+        format!("y = {}", parts.join(sign))
+    };
+    let nest = |n: usize, f: &str| format!("y = {}x{}", f.repeat(n), ")".repeat(n));
+    let letters = ["a", "b", "c", "d", "f", "g", "h"];
+    for equation in [
+        join(200, " ", &|_| "x".into()),
+        join(57, "+", &|i| format!("{}x{}", i % 7 + 1, letters[i % 7])),
+        join(40, "+", &|i| format!("{}x^{}", i % 7 + 1, i % 5)),
+        join(24, "", &|i| format!("(x+{i})")),
+        join(90, "+", &|_| "0x".into()),
+        nest(5, "tan("),
+        nest(5, "cosh("),
+        nest(96, "max(1,"),
+        nest(60, "sin("),
+    ] {
+        let start = std::time::Instant::now();
+        let s = simplified(&equation);
+        check(&s.certificate).unwrap();
+        let json = s.to_json().len();
+        let _ = derivative(&of(&equation, Coordinates::Plane), 0, &|| false);
+        let took = start.elapsed().as_secs_f64();
+        assert!(json < 5_000_000, "{json} bytes for {equation}");
+        // Ten times what it takes without optimisation here, for a slow computer that does other work.
+        let most = if cfg!(debug_assertions) { 60.0 } else { 6.0 };
+        assert!(took < most, "{took} s for {equation}");
+    }
+}
+
+#[test]
+fn expressions_of_the_data_sets_never_fail() {
+    let mut generator = DatasetGenerator::new(DatasetGenConfig {
+        seed: 20_270_101,
+        num_points: 4,
+        ..DatasetGenConfig::default()
+    });
+    let mut changed = 0;
+    for sample in generator.gen_batch(300) {
+        let equation = format!("{} = 0", written(&sample.expr).text);
+        let s = simplified(&equation);
+        assert!(s.text.is_some(), "{equation} -> {}", s.written.text);
+        let (before, after) = (&s.certificate.original, &s.certificate.optimized);
+        assert!(after.node_count() <= before.node_count(), "{equation}");
+        changed += s.changed as u32;
+    }
+    assert!(changed > 30, "{changed}");
+}
+
+const NAMES: [&str; 5] = ["x", "y", "z", "a", "t"];
+
+fn random(rng: &mut SplitMix64, letters: &[&str], depth: usize) -> Expr {
+    if depth == 0 || rng.gen_range_usize(7) == 0 {
+        return match rng.gen_range_usize(8) {
+            0 | 1 => Expr::int(rng.gen_range_i64(-4, 9)),
+            2 => Expr::num(rng.gen_range_i64(-30, 30) as f64 / 10.0),
+            3 => {
+                let third = Expr::div(Expr::int(1), Expr::int(3));
+                let all = [Expr::num(std::f64::consts::PI), Expr::num(0.375), third];
+                all[rng.gen_range_usize(3)].clone()
+            }
+            _ => Expr::var(letters[rng.gen_range_usize(letters.len())]),
+        };
+    }
+    let a = random(rng, letters, depth - 1);
+    use BinOp::{Add, Div, Max, Min, Mul, Pow, Sub};
+    const OPS: [BinOp; 15] = [
+        Add, Add, Add, Sub, Sub, Sub, Mul, Mul, Mul, Mul, Div, Div, Pow, Min, Max,
+    ];
+    match rng.gen_range_usize(25) {
+        0 => Expr::neg(a),
+        1 => Expr::unary(UnaryOp::Sin, a),
+        2 => Expr::unary(UnaryOp::Cos, a),
+        3 => Expr::unary(UnaryOp::Exp, a),
+        4 => Expr::unary(UnaryOp::Ln, a),
+        5 => Expr::unary(UnaryOp::Sqrt, a),
+        6 => Expr::unary(UnaryOp::Abs, a),
+        7 => Expr::pow(a, Expr::int(rng.gen_range_i64(-3, 4))),
+        // Parts that disappear.
+        8 => Expr::sub(a.clone(), a),
+        9 => Expr::mul(a, Expr::int(0)),
+        n => Expr::binary(OPS[n - 10], a, random(rng, letters, depth - 1)),
+    }
+}
+
+/// The function of an equation with a letter alone on one side.
+fn function(f: &Formula) -> Expr {
+    let e = &f.reading.expr;
+    match (&f.reading.statement, e) {
+        (Statement::Function { .. }, _) => e.clone(),
+        (_, Expr::Binary(BinOp::Sub, l, r)) => match &**l {
+            Expr::Var(v) if !r.free_vars().contains(v) => (**r).clone(),
+            _ => (**l).clone(),
+        },
+        _ => unreachable!(),
+    }
+}
+
+fn all_hold(all: &[Condition], point: &[f64]) -> bool {
+    all.iter().all(|c| {
+        let v = Tape::compile(&c.of, &NAMES).eval_scalar(point);
+        match c.must {
+            Must::NotZero => v != 0.0 && !v.is_nan(),
+            Must::Positive => v > 0.0,
+            Must::NotNegative => v >= 0.0,
+        }
+    })
+}
+
+/// Random equations at random points. The original, its simplified form and its derivative are read from their
+/// texts, as the page would do. The two first are compared by enclosures that contain the exact values, so a
+/// difference is no question of rounding; the third with a difference quotient. Where the original has no value
+/// and the result has one, a condition must say so.
+#[test]
+fn random_equations_keep_their_values_and_have_the_slopes_of_a_difference_quotient() {
+    let scale = std::env::var("CARTESIAN_TEST_SCALE");
+    let scale: usize = scale.ok().and_then(|s| s.parse().ok()).unwrap_or(1);
+    let cases = scale * if cfg!(debug_assertions) { 300 } else { 3000 };
+    let mut rng = SplitMix64::new(0x0051_07E5);
+    let (mut same, mut gaps, mut slope_points, mut refused, mut untyped) = (0, 0, 0, 0, 0);
+    for i in 0..cases {
+        let (coordinates, letters): (_, &[&str]) = match i % 3 {
+            0 => (Coordinates::Space, &["x", "y", "a"]),
+            _ => (Coordinates::Plane, &["x", "a", "x", "t", "x"]),
+        };
+        let e = written(&random(&mut rng, letters, 2 + i % 4)).text;
+        let equation = match i % 3 {
+            0 => format!("z = {e}"),
+            1 => format!("y = {e}"),
+            _ => {
+                let other = random(&mut rng, &["x", "y", "a"], 2);
+                format!("{e} = {}", written(&other).text)
+            }
+        };
+        let Ok(before) = read_in(&equation, coordinates) else {
+            continue;
+        };
+        let request = of(&equation, coordinates);
+        let s = simplify(&request, &|| false).unwrap().unwrap();
+        check(&s.certificate).unwrap();
+        let points: Vec<Vec<f64>> = (0..8)
+            .map(|_| (0..5).map(|_| (rng.next_f64() - 0.5) * 6.0).collect())
+            .collect();
+        let enclosure = |tape: &Tape, point: &[f64]| {
+            let at: Vec<Interval> = point.iter().map(|v| Interval::point(*v)).collect();
+            let (range, _, domain) = tape.eval_interval_decorated(&at);
+            (range, domain)
+        };
+        if let Some(text) = &s.text {
+            let after = read_in(text, coordinates).unwrap();
+            let is_function =
+                |f: &Formula| matches!(f.reading.statement, Statement::Function { .. });
+            let functions = is_function(&before) && is_function(&after);
+            let pair = [&before, &after].map(|f| {
+                // The difference has x in place of the argument of a function.
+                let e = match functions {
+                    true => &f.reading.expr,
+                    false => &f.difference,
+                };
+                Tape::compile(e, &NAMES)
+            });
+            // `f = x` becomes `x = f`, which turns the sign.
+            let left = |text: &str| text.split(" = ").next().unwrap().to_string();
+            let equation_of_letter =
+                before.reading.statement == Statement::Equation && !s.difference;
+            let turned = equation_of_letter && left(text) != left(&before.reading.text);
+            for point in &points {
+                let [(a, in_a), (b, in_b)] = [0, 1].map(|k| enclosure(&pair[k], point));
+                let a = if turned { a.neg() } else { a };
+                match (in_a, in_b) {
+                    (Domain::Everywhere, Domain::Everywhere) => {
+                        let meet = a.lo <= b.hi && b.lo <= a.hi;
+                        assert!(meet, "{equation} -> {text} at {point:?}");
+                        same += 1;
+                    }
+                    (Domain::Nowhere, Domain::Everywhere) => {
+                        let hold = all_hold(&s.conditions, point);
+                        assert!(!hold, "{equation} -> {text} at {point:?}: no condition");
+                        gaps += 1;
+                    }
+                    (Domain::Everywhere, Domain::Nowhere) => {
+                        panic!("{equation} -> {text} has no value at {point:?}")
+                    }
+                    _ => {}
+                }
+            }
+        } else {
+            untyped += 1;
+        }
+        for (variable, letter) in slopes(&before).iter().enumerate() {
+            let d = match derivative(&request, variable as u32, &|| false) {
+                Ok(d) => d.unwrap(),
+                Err(e) => {
+                    assert!(
+                        matches!(e.kind, ErrorKind::Expression | ErrorKind::TooLarge),
+                        "{equation}: {}",
+                        e.message
+                    );
+                    refused += 1;
+                    continue;
+                }
+            };
+            assert!(d.largest.is_none_or(|l| l < 1e-8), "{equation}: {d:?}");
+            let Some(text) = &d.text else {
+                untyped += 1;
+                continue;
+            };
+            let after = read_in(text, coordinates).unwrap();
+            let pair = [&before, &after].map(|f| Tape::compile(&function(f), &NAMES));
+            let by = NAMES.iter().position(|n| n == letter).unwrap();
+            for point in &points {
+                let (range, in_f) = enclosure(&pair[0], point);
+                let in_slope = enclosure(&pair[1], point).1;
+                if in_f == Domain::Nowhere && in_slope == Domain::Everywhere {
+                    let hold = all_hold(&d.conditions, point);
+                    assert!(!hold, "{equation} -> {text} at {point:?}: no condition");
+                }
+                let value = |step: f64| {
+                    let mut at = point.clone();
+                    at[by] += step;
+                    pair[0].eval_scalar(&at)
+                };
+                let quotient = |h: f64| (value(h) - value(-h)) / (2.0 * h);
+                let (wide, narrow) = (quotient(1e-4), quotient(1e-5));
+                let size = 1.0 + wide.abs() + value(0.0).abs();
+                // A difference of two numbers that are mostly rounding can be 0 for every step.
+                let sharp = range.width() <= 1e-9 * size;
+                let steady = sharp && (wide - narrow).abs() <= 1e-5 * size && size < 1e4;
+                let slope = pair[1].eval_scalar(point);
+                if in_f == Domain::Everywhere && steady && slope.is_finite() {
+                    let error = (slope - wide).abs();
+                    assert!(
+                        error < 1e-4 * size,
+                        "{equation} -> {text} at {point:?}: {slope} and {wide}"
+                    );
+                    slope_points += 1;
+                }
+            }
+        }
+    }
+    let counts = (same, gaps, slope_points, refused, untyped);
+    println!("compared, without a value before, slopes, refused, cannot be typed: {counts:?}");
+    assert!(
+        same > 5 * cases && gaps > cases / 20 && slope_points > 5 * cases,
+        "{counts:?}"
+    );
+    assert!(refused < cases / 20 && untyped <= cases / 50, "{counts:?}");
 }
