@@ -245,7 +245,8 @@
     gap: 8px;
     flex: none;
   }
-  @container (max-width: 21.2rem) {
+  /* Measured without the padding of the line: windows below 340 and 375 pixels with text of the usual size. */
+  @container (max-width: 19.95rem) {
     .gives {
       display: none;
     }
@@ -261,7 +262,7 @@
     }
   }
   /* A third thing in the line leaves less for the words. */
-  @container (max-width: 23.4rem) {
+  @container (max-width: 22.15rem) {
     .early {
       display: none;
     }

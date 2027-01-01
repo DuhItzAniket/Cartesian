@@ -1,6 +1,6 @@
 import { files } from "#files";
 import { settings } from "./appearance/settings.svelte.ts";
-import { PlotError, type Box, type Engine, type Formula, type FormulaNode, type PlotRequest, type PlotResult, type PolytopeKind, type PolytopeResult, type Problem, type Reading, type SurfaceResult, type Tile, type TileBounds } from "./engine/types.ts";
+import { PlotError, type Box, type Engine, type Formula, type FormulaNode, type PlotRequest, type PlotResult, type PolytopeKind, type PolytopeResult, type Problem, type Reading, type SurfaceResult, type Tile, type TileBounds, type View } from "./engine/types.ts";
 import { addRecent, keep, load, recentFiles, type Recent } from "./files/store.ts";
 import { changeData, type Data } from "./data/data.ts";
 import { LawsWork } from "./data/work.svelte.ts";
@@ -412,11 +412,24 @@ export class Session {
   /** Ends of the view as text. */
   readonly ends = $derived(this.view && { x: endsOf(this.view.xMin, this.view.xMax), y: endsOf(this.view.yMin, this.view.yMax) });
 
+  /**
+   * The part of the plane that a file asked for, and the camera that shows it. A message in the line can take some of the
+   * height of the picture for a moment; the view belongs to the size without it.
+   */
+  #asked: { readonly range: View; readonly camera: Camera } | null = null;
+
   /** The plot got a size. The first one decides about the first view, which is no change of the user. */
   resize(size: Size): void {
     this.size = size;
     this.#pixelRatio = devicePixelRatio;
     const { camera, range } = this.project;
+    if (this.#asked && camera === this.#asked.camera) {
+      const again = cameraOn(this.#asked.range, size);
+      this.#asked = this.notice ? { ...this.#asked, camera: again } : null;
+      this.#history.amend({ ...this.project, camera: again });
+      this.#take();
+      return;
+    }
     if (camera && !range) return;
     this.#history.amend({ ...this.project, camera: range ? cameraOn(range, size) : firstCamera(size), range: null });
     this.#take();
@@ -1152,6 +1165,7 @@ export class Session {
    */
   #show(project: Project, fromFile = false, run: Uint8Array<ArrayBuffer> | null = null): Notice | null {
     const [before, unsaved] = [this.project, this.unsaved];
+    const disturbed = this.notice !== null;
     this.notice = null;
     this.#lastSection = null;
     this.#fitting?.abort();
@@ -1164,6 +1178,7 @@ export class Session {
     this.start = false;
     this.simulation.reset(run);
     this.change(size ? { ...project, camera, range: null } : project);
+    this.#asked = disturbed && camera && project.range ? { range: project.range, camera } : null;
     this.#trust(fromFile);
     this.playing = false;
     this.sectionOpened = false;

@@ -1277,6 +1277,9 @@ export const spaceSingle = {
 
     await command(t, "Examples");
     await example(t, cube);
+    // The message about the project before stands in the line, where Play is, until it is closed.
+    const message = page.getByRole("button", { name: "Close the message" });
+    if (await message.count()) await press(message);
     await press(page.getByRole("button", { name: "Play", exact: true }));
     await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
     await press(page.getByRole("button", { name: "Details", exact: true }));
