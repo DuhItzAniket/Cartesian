@@ -142,12 +142,19 @@ impl Product {
         }
         // |u|^2 is u^2, and u^2/|u| is |u|.
         let given = std::mem::take(&mut self.factors);
-        for (base, power) in given.clone() {
-            let size = Expr::unary(UnaryOp::Abs, base.clone());
-            let odd = given.iter().any(|(b, n)| *b == size && n % 2 != 0);
+        let odd: Vec<Expr> = given
+            .iter()
+            .filter_map(|(base, power)| match base {
+                Expr::Unary(UnaryOp::Abs, u) if power % 2 != 0 => Some((**u).clone()),
+                _ => None,
+            })
+            .collect();
+        for (base, power) in given {
             match base {
                 Expr::Unary(UnaryOp::Abs, u) if power % 2 == 0 => self.factor(*u, power),
-                _ if power % 2 == 0 && odd => self.factor(size, power),
+                base if power % 2 == 0 && odd.contains(&base) => {
+                    self.factor(Expr::unary(UnaryOp::Abs, base), power)
+                }
                 base => self.factor(base, power),
             }
         }
