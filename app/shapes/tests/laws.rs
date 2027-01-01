@@ -85,6 +85,30 @@ fn a_wrong_point_is_named() {
     assert!(suspect.precise.len() > suspect.shown.len());
 }
 
+/// The engine says 1 for deviations below 2e-6 of the largest |y|, also where they are half of its variation.
+#[test]
+fn the_explained_share_is_that_of_the_variation() {
+    let x: Vec<f64> = (0..25).map(|i| f64::from(i) * 0.4).collect();
+    let y: Vec<f64> = (0..25)
+        .map(|i| 1e5 + 2.0 * x[i].sin() + [0.01, -0.02, 0.015, -0.005][i % 4])
+        .collect();
+    let sigma = [0.015; 25];
+    for sigma in [None, Some(&sigma[..])] {
+        let found = find(&x, &y, sigma).unwrap();
+        for law in &found.laws {
+            let mean = y.iter().map(|y| y - 1e5).sum::<f64>() / 25.0;
+            let all: f64 = y.iter().map(|y| (y - 1e5 - mean).powi(2)).sum();
+            let unit = sigma.map_or(1.0, |s| s[0]);
+            let left: f64 = law.residuals.iter().map(|r| (r * unit).powi(2)).sum();
+            let share = 1.0 - left / all;
+            assert!((law.explained - share).abs() < 1e-9 && law.explained < 1.0);
+        }
+        assert!(found.laws[0].explained > 0.9998);
+    }
+    // All y are equal: nothing is left to explain.
+    assert_eq!(find(&x, &[3.0; 25], None).unwrap().laws[0].explained, 1.0);
+}
+
 /// The engine asks between two fits, on another thread too.
 #[test]
 fn a_search_reports_its_progress_and_can_be_stopped() {

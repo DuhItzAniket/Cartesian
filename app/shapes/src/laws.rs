@@ -66,7 +66,7 @@ pub struct Law {
     pub structure: String,
     /// `training`, `terms` or `library`.
     pub origin: String,
-    /// f(x) with constants of six digits.
+    /// f(x) with constants of six digits, or of as many as the curve needs to stay where it is.
     pub shown: String,
     /// f(x) with constants that read back to the same numbers.
     pub precise: String,
@@ -79,7 +79,7 @@ pub struct Law {
     pub score: f64,
     /// Root mean square of y - f(x), weighted with the uncertainties if there are any.
     pub misfit: f64,
-    /// Share of the variation of y, at most 1.
+    /// Share of the variation of y, at most 1. Below 0 the mean of y would lie closer to the points.
     pub explained: f64,
     /// Per degree of freedom; NaN without uncertainties.
     pub chi_squared: f64,
@@ -251,6 +251,12 @@ unsafe fn copied(
                 0 => Vec::new(),
                 many => std::slice::from_raw_parts(law.constants, many as usize).to_vec(),
             };
+            // The engine says 1 as soon as the deviations are below its limit for rounding, a share of the largest
+            // |y| and not of the variation: 1 would be wrong for a small change of a large y.
+            let explained = match law.explained {
+                1.0 => explained(pairs, &residuals),
+                share => share,
+            };
             laws.push(Law {
                 structure: text(law.structure),
                 origin: text(law.origin),
@@ -261,7 +267,7 @@ unsafe fn copied(
                 residuals,
                 score: law.score,
                 misfit: law.misfit,
-                explained: law.explained,
+                explained,
                 chi_squared: law.chi_squared,
             });
         }
@@ -285,6 +291,20 @@ unsafe fn copied(
             notice: text(ffi::cartesian_laws_notice(result)),
         })
     }
+}
+
+/// 1 - sum of the squares of `residuals` / sum of the squares of y - mean, with the weights 1/sigma² if there are
+/// uncertainties, by which the residuals are divided already. 1 if all y are equal.
+fn explained(pairs: &Pairs, residuals: &[f64]) -> f64 {
+    let sigma = |i: usize| pairs.sigma.map_or(1.0, |s| s[i]);
+    // Differences to the first y, because the mean of large numbers has large errors.
+    let y = |i: usize| pairs.y[i] - pairs.y[0];
+    let weight = |i: usize| sigma(i).powi(-2);
+    let n = pairs.y.len();
+    let mean = (0..n).map(|i| weight(i) * y(i)).sum::<f64>() / (0..n).map(weight).sum::<f64>();
+    let all: f64 = (0..n).map(|i| ((y(i) - mean) / sigma(i)).powi(2)).sum();
+    let left: f64 = residuals.iter().map(|r| r * r).sum();
+    if all > 0.0 { 1.0 - left / all } else { 1.0 }
 }
 
 /// # Safety

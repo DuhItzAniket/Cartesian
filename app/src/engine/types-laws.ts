@@ -11,7 +11,7 @@ export interface LawsRequest {
 export interface Law {
   readonly structure: string;
   readonly origin: "training" | "terms" | "library" | "proposal";
-  /** The equation y = f(x) with numbers of six digits, printed and as text. */
+  /** The equation y = f(x) with numbers of six digits, or of as many as the curve needs to stay where it is, printed and as text. */
   readonly tree: FormulaNode;
   readonly text: string;
   /** The equation of the plane that draws it, with constants that read back to the same numbers. */
@@ -23,7 +23,7 @@ export interface Law {
   readonly residuals: readonly number[];
   /** Root mean square of y - f(x) in the units of y, weighted with the uncertainties if there are any. No uncertainty itself. */
   readonly deviation: number;
-  /** Share of the variation that it explains, at most 1. */
+  /** Share of the variation that it explains, at most 1. Below 0 the mean of y would lie closer to the points. */
   readonly explained: number;
   /** Per degree of freedom; null without uncertainties. */
   readonly chiSquared: number | null;
@@ -48,7 +48,7 @@ interface LawsFacts extends Provenance {
   readonly signs: readonly LawSign[];
   /** Laws that the data do not separate, the first included; `atLeast` if there may be more. */
   readonly close: { readonly count: number; readonly atLeast: boolean };
-  /** The point that decides the result, by its row, and the first law without it. Nothing was removed from the data. */
+  /** A point far from the laws, by its row, and the first law without it. It decides the result if `changesLaw`. Nothing was removed from the data. */
   readonly suspect: {
     readonly index: number;
     readonly x: number;

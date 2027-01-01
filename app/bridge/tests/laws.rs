@@ -215,6 +215,55 @@ fn pairs_that_cannot_be_used_are_refused_with_their_row() {
     );
 }
 
+/// A clock of 10 MHz whose frequency swings by 2 Hz. The engine calls it a constant that explains everything, because it
+/// takes deviations below 2e-6 of y for rounding. Without the constant it finds the sine.
+#[test]
+fn a_small_change_of_a_large_y_is_no_constant() {
+    let x: Vec<f64> = (0..25).map(|i| f64::from(i) * 0.4).collect();
+    let swing = |level: f64| -> Vec<f64> {
+        let noise = [0.01, -0.02, 0.015, -0.005];
+        (0..25)
+            .map(|i| level + 2.0 * x[i].sin() + noise[i % 4])
+            .collect()
+    };
+    let words =
+        "The values of y differ too little for their size. Subtract a constant from all of them.";
+    // Above and just below the limit of the engine.
+    for level in [1e7, -1e7, 1e9, 4e5, 1e5] {
+        let (kind, row, message) = refusal(&answer(&stored::pack(&[x.clone(), swing(level)], 0)));
+        assert_eq!((kind, row), (ErrorKind::Data as u32, None), "{level}");
+        assert_eq!(message, words);
+    }
+    for level in [0.0, 1e3] {
+        let packed = answer(&stored::pack(&[x.clone(), swing(level)], 1));
+        let text = json(&packed);
+        assert!(text.starts_with("{\"outcome\":\"law\""), "{text}");
+        assert!(text.contains("\"structure\":\"C*sin(C*x)"), "{text}");
+    }
+    // The uncertainties separate the laws at every level, and the printed law has digits enough for its curve.
+    let columns = [x.clone(), swing(10_000_123.4), vec![0.015; 25]];
+    let found = search(&stored::pack(&columns, 1), &|| false, &|_| {});
+    let found = found.unwrap().unwrap().found;
+    let law = &found.laws[0];
+    assert!(law.explained > 0.9998 && law.explained < 1.0);
+    let pairs = Pairs {
+        x: &columns[0],
+        y: &columns[1],
+        sigma: None,
+    };
+    let (rms, _) = drawn(&format!("y = {}", law.shown), &pairs);
+    assert!((rms - law.misfit).abs() < 0.1 * law.misfit, "{}", law.shown);
+    // With uncertainties that hide the swing, a constant that explains everything is no answer either.
+    let columns = [x.clone(), swing(1e7), vec![3.0; 25]];
+    let (kind, _, message) = refusal(&answer(&stored::pack(&columns, 1)));
+    assert_eq!((kind, message.as_str()), (ErrorKind::Data as u32, words));
+    // A constant that is measured with noise, and one that never changes, stay constants.
+    for columns in [case("constant").columns, vec![x.clone(), vec![3.0; 25]]] {
+        let packed = answer(&stored::pack(&columns, 1));
+        assert!(json(&packed).starts_with("{\"outcome\":\"constant\""));
+    }
+}
+
 #[test]
 fn a_damaged_request_is_refused() {
     let whole = case("line-sigma").request();

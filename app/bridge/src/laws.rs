@@ -21,6 +21,13 @@ pub const MOST_PAIRS: usize = 10_000;
 /// Most laws in an answer.
 pub const MOST_LAWS: u32 = 50;
 const USUAL_LAWS: u32 = 10;
+/// The engine takes deviations below 2e-6 of the largest |y| for rounding and no longer compares laws by them. Near
+/// that limit the first law can be a constant although y clearly depends on x. This is 2.5 times the limit.
+const UNRESOLVED: f64 = 5e-6;
+/// What a law has to explain there all the same. With uncertainties the engine compares the laws by these and not by
+/// its limit, but a law that explains less than 90 % would come without its sign.
+const RESOLVED_SHARE: f64 = 0.9999;
+const RESOLVED_SHARE_WEIGHTED: f64 = 0.9;
 /// Bytes before the columns of a request.
 pub(crate) const HEAD: usize = 32;
 
@@ -52,6 +59,11 @@ pub fn search(
     let Some(found) = engine::search(&pairs, keep, stopped, progress).map_err(refused)? else {
         return Ok(None);
     };
+    if unresolved(&found, &pairs) {
+        return Err(data(
+            "The values of y differ too little for their size. Subtract a constant from all of them.",
+        ));
+    }
     Ok(Some(Found {
         weighted: pairs.sigma.is_some(),
         trees: found
@@ -121,6 +133,19 @@ fn check(pairs: &Pairs) -> Result<(), Error> {
         return Err(data("All y are zero."));
     }
     Ok(())
+}
+
+/// The deviations of the first law are a noticeable part of the variation of y, and the engine took them for rounding.
+fn unresolved(found: &engine::Found, pairs: &Pairs) -> bool {
+    let share = match pairs.sigma {
+        None => RESOLVED_SHARE,
+        Some(_) => RESOLVED_SHARE_WEIGHTED,
+    };
+    let largest = pairs.y.iter().fold(0.0, |m: f64, y| m.max(y.abs()));
+    found
+        .laws
+        .first()
+        .is_some_and(|law| law.misfit < UNRESOLVED * largest && law.explained < share)
 }
 
 fn refused(refusal: Refusal) -> Error {
