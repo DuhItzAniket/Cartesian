@@ -112,7 +112,6 @@ export async function openApplication(size = "computer", { scheme = "light", ...
     },
     cancel() {},
     progress: () => 0.5,
-    set_logo() {},
     set_look: (look) => void looks.push(look),
     leave: () => void left++,
     open_file() {

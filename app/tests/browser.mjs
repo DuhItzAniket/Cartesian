@@ -366,7 +366,6 @@ const flows = {
     const [chooser] = await Promise.all([page.waitForEvent("filechooser"), press(dialog.getByRole("button", { name: "Open palette" }))]);
     await chooser.setFiles({ name: "x.palette", mimeType: "text/plain", buffer: Buffer.from(file.bytes.toString("utf8").replace(chosen, "#7a7a7a")) });
     await until("the opened palette", async () => (await value.inputValue()) === "#7a7a7a");
-    await press(dialog.getByRole("radio", { name: "Light", exact: true }).last());
     await press(dialog.getByRole("radio", { name: "Roomy" }));
     await press(dialog.getByRole("radio", { name: "4 px" }));
     await press(dialog.getByRole("button", { name: "Close" }));
@@ -376,9 +375,9 @@ const flows = {
     assert.match(await settled(page), /Equation 1: y² = x³/);
     const kept = await page.evaluate(() => {
       const { style, dataset } = document.documentElement;
-      return [style.getPropertyValue("--curve1"), dataset.density, document.querySelector("header svg").dataset.logo];
+      return [style.getPropertyValue("--curve1"), dataset.density, JSON.parse(localStorage["cartesian.settings"]).curveWidth];
     });
-    assert.deepEqual(kept, ["#7a7a7a", "roomy", "light"]);
+    assert.deepEqual(kept, ["#7a7a7a", "roomy", 4]);
   },
 
   async "text at 200 percent: nothing is cut off and everything can be reached"(t) {
@@ -1886,6 +1885,24 @@ const single = {
     }
     await finish(t);
   },
+};
+single["settings of a version with a light logo are read, and the logo stays ink black"] = async () => {
+  const t = await open("computer", "light", { store: { settings: JSON.stringify({ mode: "dark", palette: "contrast", textSize: 1.15, density: "roomy", curveWidth: 3, logo: "light", own: null }) } });
+  const { page } = t;
+  await example(t, /Two curves/);
+  const look = () => page.evaluate(() => {
+    const { dataset } = document.documentElement;
+    return [dataset.mode, dataset.density, getComputedStyle(document.querySelector("header svg rect")).fill];
+  });
+  assert.deepEqual(await look(), ["dark", "roomy", "rgb(20, 26, 24)"]);
+  await command(t, "Settings");
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  for (const name of ["High contrast", "115 %", "3 px"]) assert.ok(await dialog.getByRole("radio", { name }).first().isChecked(), name);
+  assert.equal(await dialog.getByText("Logo", { exact: true }).count(), 0);
+  await dialog.getByRole("radio", { name: "Compact" }).click();
+  const kept = await page.evaluate(() => JSON.parse(localStorage["cartesian.settings"]));
+  assert.deepEqual([kept.mode, kept.density, "logo" in kept], ["dark", "compact", false]);
+  await finish(t);
 };
 /** The engine for shapes in space and for runs in its workers. */
 single["shapes in space and runs: stored results, progress, and work that is given up"] = async () => {

@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "The page may ask the engine, follow and withdraw a request, hand over content for the save dialog of the system, receive the text of a file that the user chose, change the picture of the window, and say whether the page is light or dark. It has no access to paths, folders or the network.",
+  "description": "The page may ask the engine, follow and withdraw a request, hand over content for the save dialog of the system, receive the text of a file that the user chose, and say whether the page is light or dark. It has no access to paths, folders or the network.",
   "windows": [
     "main"
   ],
@@ -14,7 +14,6 @@
     "allow-open-file",
     "allow-accept-file",
     "allow-forget-files",
-    "allow-set-logo",
     "allow-set-look"
   ]
 }

@@ -106,22 +106,20 @@ function parts(pixels) {
   return { ...drawing, n, letter: letter(pair), lines: lines(n, pair, drawing.depth, drawing.width) };
 }
 
-function icon(pixels, { shown = pixels, ground = INK, sign = LIGHT, faint = 1 } = {}) {
+function icon(pixels, shown = pixels) {
   const { n, lines, letter, opacity, halo } = parts(pixels);
   const crisp = n < 512 ? ' shape-rendering="crispEdges"' : "";
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n} ${n}" width="${shown}" height="${shown}"><clipPath id="edge"><rect width="${n}" height="${n}" rx="${n * CORNER}"/></clipPath><g clip-path="url(#edge)"><rect width="${n}" height="${n}" fill="${ground}"/><path d="${lines}" fill="${sign}" opacity="${opacity * faint}"${crisp}/><path d="${letter}" fill="${sign}" stroke="${ground}" stroke-width="${halo}" stroke-linejoin="round"/><path d="${letter}" fill="${sign}"/></g></svg>\n`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n} ${n}" width="${shown}" height="${shown}"><clipPath id="edge"><rect width="${n}" height="${n}" rx="${n * CORNER}"/></clipPath><g clip-path="url(#edge)"><rect width="${n}" height="${n}" fill="${INK}"/><path d="${lines}" fill="${LIGHT}" opacity="${opacity}"${crisp}/><path d="${letter}" fill="${LIGHT}" stroke="${INK}" stroke-width="${halo}" stroke-linejoin="round"/><path d="${letter}" fill="${LIGHT}"/></g></svg>\n`;
 }
 
 const alone = letter(circles(256, 168));
 const mark = (colour) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="66 76 360 360" width="512" height="512"><path d="${alone}" fill="${colour}"/></svg>\n`;
 /** Android shows 72 of the 108 units of these pictures; the 512 units of the icon fill these 72. */
 const android = (content) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-128 -128 768 768" width="432" height="432">${content}</svg>\n`;
-const LIGHT_LINES = 0.3 / 0.42;
 
 const write = (name, content) => writeFileSync(name, content);
 mkdirSync("icon/desktop", { recursive: true });
 write("icon/icon.svg", icon(512));
-write("icon/icon-light.svg", icon(512, { ground: LIGHT, sign: INK, faint: LIGHT_LINES }));
 write("icon/icon-small.svg", icon(32));
 write("icon/mark-black.svg", mark(INK));
 write("icon/mark-white.svg", mark(LIGHT));
@@ -156,8 +154,7 @@ async function render(svg, size) {
   return { size, png: Buffer.from(png, "base64"), rows };
 }
 const sizes = new Map();
-for (const size of [16, 20, 24, 32, 40, 48, 64, 128, 256, 512, 1024]) sizes.set(size, await render(icon(size, { shown: size }), size));
-const light = await render(icon(128, { ground: LIGHT, sign: INK, faint: LIGHT_LINES }), 128);
+for (const size of [16, 20, 24, 32, 40, 48, 64, 128, 256, 512, 1024]) sizes.set(size, await render(icon(size, size), size));
 await browser.close();
 
 /** Older resource compilers of Windows accept PNG only for the largest picture; the others are bitmaps. */
@@ -209,7 +206,6 @@ function bitmap({ size, rows }) {
   write("icon/desktop/icon.icns", block("icns", Buffer.concat(Object.entries(kinds).map(([kind, s]) => block(kind, sizes.get(s).png)))));
 }
 for (const [name, s] of [["32x32", 32], ["128x128", 128], ["128x128@2x", 256], ["icon", 512]]) write(`icon/desktop/${name}.png`, sizes.get(s).png);
-write("icon/desktop/window-light.png", light.png);
-for (const old of ["icon/icon-ink.svg", "icon/mark-green.svg", "src-tauri/icons/window-ink.png"]) rmSync(old, { force: true });
+for (const old of ["icon/icon-ink.svg", "icon/mark-green.svg", "src-tauri/icons/window-ink.png", "icon/icon-light.svg", "icon/desktop/window-light.png", "src-tauri/icons/window-light.png"]) rmSync(old, { force: true });
 
 process.exit(spawnSync(process.execPath, ["scripts/icons.mjs"], { stdio: "inherit" }).status ?? 1);

@@ -7,25 +7,6 @@ mod engine;
 mod files;
 mod look;
 
-/// The picture of the window and in the task bar while the application runs. The icon in the menus of the
-/// system belongs to the installed files and does not change.
-#[cfg(desktop)]
-#[tauri::command]
-fn set_logo(window: tauri::WebviewWindow, light: bool) -> Result<(), String> {
-    let icon = if light {
-        tauri::include_image!("icons/window-light.png")
-    } else {
-        tauri::include_image!("icons/128x128.png")
-    };
-    window.set_icon(icon).map_err(|e| e.to_string())
-}
-
-#[cfg(not(desktop))]
-#[tauri::command]
-fn set_logo(light: bool) {
-    let _ = light;
-}
-
 /// The page may only show itself. The content security policy already forbids it to load anything
 /// from the network; this forbids it to leave.
 fn is_own_page(url: &tauri::Url) -> bool {
@@ -59,8 +40,7 @@ pub fn run() {
             files::accept_file,
             files::forget_files,
             look::set_look,
-            look::leave,
-            set_logo
+            look::leave
         ])
         .run(tauri::generate_context!())
         .expect("the window could not be opened");

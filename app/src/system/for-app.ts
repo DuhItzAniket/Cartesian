@@ -6,9 +6,6 @@ const android = /Android/.test(navigator.userAgent);
 let told = "";
 
 export const system: System = {
-  setLogo(colour) {
-    invoke("set_logo", { light: colour === "light" }).catch(() => {});
-  },
   setLook(look) {
     const now = JSON.stringify(look);
     if (now === told) return;

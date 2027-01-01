@@ -158,6 +158,7 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 
 ### Changed
 
+- **Removed:** the choice of a light logo in the settings of the application, with its command for the window. The logo is the letter on ink black everywhere; the other stored settings stay.
 - Logo of the application: the letter C from two circles in the golden ratio on ink black, with the lines of the tiles around it (`app/icon/`). `npm run logo` draws all files again from one source.
 - Architecture picture redrawn: every engine is shown by an example of its own subject, for light and dark pages (`docs/assets/source/architecture.py`). The badges of the README are drawn in the repository in the same colours (`docs/assets/source/badges.py`).
 - README rewritten: architecture diagram, badges for the languages and the state of the project, shorter tables of results and limits, and the next steps of the roadmap. No result changed.

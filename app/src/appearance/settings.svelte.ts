@@ -6,7 +6,6 @@ import { applyColours, paletteKeys, palettes, type Colours, type Mode, type Pale
 
 export const textSizes = [1, 1.15, 1.3, 1.5, 2] as const;
 export const densities = ["compact", "normal", "roomy"] as const;
-export const logos = ["ink", "light"] as const;
 export const modes = ["system", "light", "dark"] as const;
 export const curveWidths = [1, 2, 3, 4] as const;
 
@@ -20,7 +19,6 @@ interface Choices {
   density: (typeof densities)[number];
   /** Of curves for which the project names no width. */
   curveWidth: number;
-  logo: (typeof logos)[number];
 }
 
 const defaults: Choices = {
@@ -30,7 +28,6 @@ const defaults: Choices = {
   textSize: 1,
   density: "normal",
   curveWidth: 2,
-  logo: "ink",
 };
 
 function loadChoices(): Choices {
@@ -50,7 +47,6 @@ function loadChoices(): Choices {
       textSize: one<number>(textSizes, saved.textSize, 1),
       density: one(densities, saved.density, defaults.density),
       curveWidth: one<number>(curveWidths, saved.curveWidth, defaults.curveWidth),
-      logo: one(logos, saved.logo, defaults.logo),
     };
   } catch {
     return defaults;
@@ -116,12 +112,11 @@ class Settings {
 
   /** Puts everything into the style sheet. Called before the first picture and after every change. */
   apply(root = document.documentElement): void {
-    const { textSize, density, logo } = this.choices;
+    const { textSize, density } = this.choices;
     applyColours(this.colours, this.mode, root);
     root.style.setProperty("--text-scale", String(textSize));
     root.dataset.density = density;
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", this.colours.panel);
-    system.setLogo(logo);
     const ground = this.colours.panel;
     system.setLook({ mode: this.choices.mode, dark: readableOn(ground, ["#000000", "#ffffff"]) === "#ffffff", ground });
   }

@@ -3,7 +3,7 @@
   import { isHex } from "../appearance/colour.ts";
   import { readPalette, writePalette } from "../appearance/palette-file.ts";
   import { colourLabels, curveNames, paletteKeys, palettes, weaknesses, type ColourName, type Mode } from "../appearance/palettes.ts";
-  import { curveWidths, densities, logos, modes, settings, textSizes, type PaletteChoice } from "../appearance/settings.svelte.ts";
+  import { curveWidths, densities, modes, settings, textSizes, type PaletteChoice } from "../appearance/settings.svelte.ts";
   import { messageOf } from "../session.svelte.ts";
   import Icon from "./Icon.svelte";
   import Segments from "./Segments.svelte";
@@ -145,13 +145,6 @@
     <span class="name">Width of curves</span>
     <Segments label="Width of curves" options={curveWidths.map((w) => [String(w), `${w} px`] as const)} value={String(choices.curveWidth)} onchange={(v) => settings.change({ curveWidth: Number(v) as (typeof curveWidths)[number] })} />
     <p class="s m">For equations without a width of their own.</p>
-  </div>
-  <div class="block">
-    <span class="name">Logo</span>
-    <Segments label="Logo" options={logos.map((l) => [l, { ink: "Ink black", light: "Light" }[l]] as const)} value={choices.logo} onchange={(logo) => settings.change({ logo })} />
-    <p class="s m">
-      Changes the logo in the application{#if files.keepsFile}{" "}and, on computers, the picture of the window while it runs. The icon in the menus of the system stays ink black{/if}.
-    </p>
   </div>
 </div>
 

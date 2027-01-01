@@ -10,8 +10,6 @@ export interface Look {
 
 /** What the window of the application can do and a page in a browser cannot. */
 export interface System {
-  /** Picture of the window, where the system lets an application change it. */
-  setLogo(colour: "ink" | "light"): void;
   /** Title bar, clock and symbols of the system in the colours that are readable on the page. */
   setLook(look: Look): void;
   /** Gives the Back button of Android to `close`. If that returns false, nothing was open and the application is left. */

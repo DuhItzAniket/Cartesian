@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { settings } from "../appearance/settings.svelte.ts";
   import { closedByBack } from "../back.svelte.ts";
   import { commands, keyText } from "../commands.ts";
   import type { Session } from "../session.svelte.ts";
@@ -43,7 +42,7 @@
 </script>
 
 <header class="top">
-  <Logo choice={settings.choices.logo} />
+  <Logo />
   {#if !small}<span class="name">Cartesian</span>{/if}
   <div class="doc">
     <h1 class="hidden-text">Cartesian: {title}</h1>

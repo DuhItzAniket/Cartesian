@@ -9,7 +9,6 @@ const COMMANDS: &[&str] = &[
     "open_file",
     "accept_file",
     "forget_files",
-    "set_logo",
     "set_look",
     "leave",
 ];

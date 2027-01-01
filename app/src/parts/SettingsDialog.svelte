@@ -7,7 +7,6 @@
   import Appearance from "./Appearance.svelte";
   import Dialog from "./Dialog.svelte";
   import Logo from "./Logo.svelte";
-  import { settings } from "../appearance/settings.svelte.ts";
 
   let { session }: { session: Session } = $props();
   const pages = ["Appearance", "Device check", "About and licences"] as const;
@@ -73,7 +72,7 @@
         </ul>
       {:else}
         <div class="about">
-          <Logo choice={settings.choices.logo} size={64} />
+          <Logo size={64} />
           <p><b>Cartesian {__APP_VERSION__}</b><br /><span class="m">Trial version, not for use in publications. Engine {session.engineVersion}, {session.engine.place}. MIT licence.</span></p>
         </div>
         <p class="m">The application works without a network, an account and telemetry. The text below names all parts of others with their licences, also the fonts Source Sans 3 and STIX Two Math under the SIL Open Font License 1.1.</p>
