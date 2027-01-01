@@ -105,7 +105,7 @@ export interface Formula {
   /** Functions of the system library that the plot uses. */
   readonly library: readonly LibraryFunction[];
   readonly warnings: readonly { readonly position: number; readonly message: string }[];
-  /** The letters by which the function of the equation can be derived. None so far. */
+  /** The letters by which the function of the equation can be derived: one for y = f(x), two for z = f(x, y), or none. */
   readonly slopes: readonly string[];
   readonly rewrites: readonly { readonly function: string; readonly formula: string; readonly domain: string }[];
 }

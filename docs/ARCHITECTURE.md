@@ -148,7 +148,7 @@ It knows <!--claim chains.rules-->28<!--/claim--> rules (`axioma-check --rules`)
 
 What acceptance means is stated in [METHODS.md, section 2](METHODS.md#2-rewriting-with-certificates): equality in exact arithmetic wherever both expressions are defined. It says nothing about rounding.
 
-The Rust side separates two levels of evidence. `verify_locally` replays the steps in Rust and yields `Assurance::LocalCheckOnly`. Only `AxiomaChecker::verify`, which runs the Lean program, yields `Assurance::LeanVerified`. The checker is searched beside the running program, then at the path in `CARTESIAN_AXIOMA_CHECK`, then in the source tree.
+The Rust side separates two levels of evidence. `verify_locally` replays the steps in Rust and yields `Assurance::LocalCheckOnly`. Only `AxiomaChecker::verify`, which runs the Lean program, yields `Assurance::LeanVerified`. The checker is searched beside the running program, then at the path in `CARTESIAN_AXIOMA_CHECK`, then in the source tree. The application never starts it. It replays the steps in Rust, compares both ends with `fingerprint`, which does not know the rules, and hands out the certificate as a file ([app/README.md](../app/README.md#simplify-and-derivative)).
 
 ## 6. The `.ctsn` weight format
 

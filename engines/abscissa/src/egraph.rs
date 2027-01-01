@@ -168,6 +168,14 @@ impl RuleId {
         RuleId::ALL.into_iter().find(|r| r.lean_name() == name)
     }
 
+    /// Both sides of the rule with the names `a`, `b` and `c`, or `None` for `const_fold`.
+    pub fn identity(self) -> Option<(Expr, Expr)> {
+        let (left, right) = self.patterns()?;
+        let names = ["a", "b", "c"].map(Expr::var);
+        let vars = [Some(&names[0]), Some(&names[1]), Some(&names[2])];
+        Some((build(left, &vars, &names[0]), build(right, &vars, &names[0])))
+    }
+
     /// Left and right pattern of the rule. The search and the local checker share this table;
     /// `const_fold` is computed, not a pattern.
     fn patterns(self) -> Option<(&'static Pat, &'static Pat)> {
@@ -260,20 +268,22 @@ pub fn matches_rule_root(lhs: &Expr, rhs: &Expr, rule: RuleId) -> bool {
     }
 }
 
+/// The term of a pattern. Variables without a binding become `fill`.
+fn build(pat: &Pat, vars: &[Option<&Expr>; PAT_VARS], fill: &Expr) -> Expr {
+    match pat {
+        Pat::V(i) => vars[*i].unwrap_or(fill).clone(),
+        Pat::Int(n) => Expr::int(*n),
+        Pat::Un(op, p) => Expr::unary(*op, build(p, vars, fill)),
+        Pat::Bin(op, p, q) => Expr::binary(*op, build(p, vars, fill), build(q, vars, fill)),
+        Pat::PowN(p, n) => Expr::pow(build(p, vars, fill), Expr::int(*n)),
+    }
+}
+
 /// Rewrite `e` at the root by one rule application, or `None` if the rule does not match.
 ///
 /// Variables that occur only on the target side (`0 -> a * 0`) are instantiated with `fill`.
 /// `const_fold` backwards splits an integer `n` into `(n - 1) + 1`.
 pub fn apply_rule_root(e: &Expr, rule: RuleId, dir: RewriteDir, fill: &Expr) -> Option<Expr> {
-    fn build(pat: &Pat, vars: &[Option<&Expr>; PAT_VARS], fill: &Expr) -> Expr {
-        match pat {
-            Pat::V(i) => vars[*i].unwrap_or(fill).clone(),
-            Pat::Int(n) => Expr::int(*n),
-            Pat::Un(op, p) => Expr::unary(*op, build(p, vars, fill)),
-            Pat::Bin(op, p, q) => Expr::binary(*op, build(p, vars, fill), build(q, vars, fill)),
-            Pat::PowN(p, n) => Expr::pow(build(p, vars, fill), Expr::int(*n)),
-        }
-    }
     let Some((lhs, rhs)) = rule.patterns() else {
         return match dir {
             RewriteDir::Forward => fold_constants(e),
@@ -551,6 +561,11 @@ impl RewriteCertificate {
     pub fn into_locally_checked(self) -> Result<CheckedRewrite, CertificateError> {
         self.check_locally()?;
         Ok(CheckedRewrite { certificate: self, assurance: Assurance::LocalCheckOnly })
+    }
+
+    /// Cuts out detours: revisited expressions, and runs of steps that one rule application can replace.
+    pub fn shortened(self) -> Self {
+        shorten(self)
     }
 
     /// True if some step erases a subterm containing `div`, `ln`, `sqrt` or `rpow`, or introduces
@@ -1789,12 +1804,16 @@ impl Saturation {
         g.merge(a, b, Reason::Rule(rule, dir))
     }
 
-    /// Run the reducing rules to a fixpoint.
-    fn reduce(&mut self) -> bool {
+    /// Run the reducing rules to a fixpoint. Returns whether the e-graph changed, or `None` as soon as
+    /// `go_on` answers `false`.
+    fn reduce(&mut self, go_on: &mut dyn FnMut() -> bool) -> Option<bool> {
         let mut any = false;
         for _ in 0..64 {
             let mut changed = false;
             for (rule, dir) in REDUCING {
+                if !go_on() {
+                    return None;
+                }
                 let mut merged = false;
                 for (t, s) in self.search(rule, dir) {
                     merged |= self.apply(rule, dir, t, s);
@@ -1809,21 +1828,26 @@ impl Saturation {
                 break;
             }
         }
-        any
+        Some(any)
     }
 
     /// Apply one batch of exploratory rewrites, taking matches from the rules in turn so that no
-    /// rule exhausts the node budget. Returns true if the e-graph changed.
-    fn explore(&mut self) -> bool {
+    /// rule exhausts the node budget. Answers like [`Saturation::reduce`].
+    fn explore(&mut self, go_on: &mut dyn FnMut() -> bool) -> Option<bool> {
         let mut changed = false;
         for group in [&EXPLORING[..], &EXPANDING[..]] {
             let mut queues: Vec<_> = group
                 .iter()
-                .map(|&(rule, dir)| (rule, dir, self.search(rule, dir).into_iter()))
-                .collect();
+                .map(|&(rule, dir)| {
+                    go_on().then(|| (rule, dir, self.search(rule, dir).into_iter()))
+                })
+                .collect::<Option<_>>()?;
             let start = self.egraph.enodes;
             let batch = (self.max_enodes / 4).max(16);
             loop {
+                if !go_on() {
+                    return None;
+                }
                 let mut progress = false;
                 for (rule, dir, matches) in &mut queues {
                     if self.egraph.enodes >= self.max_enodes.min(start + batch) {
@@ -1840,7 +1864,7 @@ impl Saturation {
             }
             self.egraph.rebuild();
         }
-        changed
+        Some(changed)
     }
 }
 
@@ -1919,7 +1943,8 @@ fn saturate_once(
     model: CostModel,
     config: &SaturationConfig,
     max_proof_steps: usize,
-) -> (Option<RewriteCertificate>, SaturationReport) {
+    go_on: &mut dyn FnMut() -> bool,
+) -> Option<(Option<RewriteCertificate>, SaturationReport)> {
     let mut egraph = EGraph::new();
     let root = egraph.add_expr(expr);
     let mut run = Saturation {
@@ -1934,16 +1959,16 @@ fn saturate_once(
             break StopReason::IterationLimit;
         }
         iterations += 1;
-        let reduced = run.reduce();
+        let reduced = run.reduce(go_on)?;
         if run.egraph.enodes >= run.max_enodes {
             break StopReason::NodeLimit;
         }
-        if !run.explore() && !reduced {
+        if !run.explore(go_on)? && !reduced {
             break StopReason::Saturated;
         }
     };
     if stop_reason != StopReason::Saturated {
-        run.reduce();
+        run.reduce(go_on)?;
     }
     let mut report = SaturationReport {
         stop_reason,
@@ -1958,7 +1983,7 @@ fn saturate_once(
     let improved =
         cheaper.and_then(|(_, best)| run.egraph.explain_equality(root, best, max_proof_steps));
     report.proof_limit_reached = cheaper.is_some() && improved.is_none();
-    (improved.map(shorten), report)
+    Some((improved.map(shorten), report))
 }
 
 /// Simplify by equality saturation and return a certificate for the result.
@@ -1971,6 +1996,17 @@ pub fn simplify_with_report(
     cost_model: CostModel,
     config: &SaturationConfig,
 ) -> (RewriteCertificate, SaturationReport) {
+    simplify_unless(expr, cost_model, config, &mut || true).expect("nobody stops this search")
+}
+
+/// As [`simplify_with_report`], but asks `go_on` before every round, before every rule direction and before
+/// every pass over the matches, and returns `None` as soon as it answers `false`.
+pub fn simplify_unless(
+    expr: &Expr,
+    cost_model: CostModel,
+    config: &SaturationConfig,
+    go_on: &mut dyn FnMut() -> bool,
+) -> Option<(RewriteCertificate, SaturationReport)> {
     let mut total = RewriteCertificate::identity(expr);
     let mut report = SaturationReport {
         stop_reason: StopReason::Unsupported,
@@ -1982,11 +2018,14 @@ pub fn simplify_with_report(
     };
     // NaN is not equal to itself, so `e - e = 0` fails for non-finite constants.
     if matches!(expr.check_representable(), Err(FormatError::NonFinite(_))) {
-        return (total, report);
+        return Some((total, report));
     }
     for round in 1..=config.max_rounds.max(1) {
+        if !go_on() {
+            return None;
+        }
         let remaining = config.max_proof_steps - total.steps.len();
-        let (step, last) = saturate_once(&total.optimized, cost_model, config, remaining);
+        let (step, last) = saturate_once(&total.optimized, cost_model, config, remaining, go_on)?;
         report = SaturationReport { rounds: round, ..last };
         let Some(step) = step else { break };
         total.steps.extend(step.steps);
@@ -1998,7 +2037,7 @@ pub fn simplify_with_report(
     if report.rounds > 1 {
         total = shorten(total);
     }
-    (total, report)
+    Some((total, report))
 }
 
 /// [`simplify_with_report`] with an e-node budget and default values for the other limits.
@@ -2254,6 +2293,40 @@ mod tests {
     }
 
     #[test]
+    fn identities_are_instances_of_their_rules() {
+        for rule in RuleId::ALL {
+            match rule.identity() {
+                Some((l, r)) => assert!(matches_rule_root(&l, &r, rule), "{:?}", rule),
+                None => assert_eq!(rule, RuleId::ConstFold),
+            }
+        }
+        assert_eq!(RuleId::DistribR.identity(), Some((p("(a + b) * c"), p("a * c + b * c"))));
+    }
+
+    #[test]
+    fn a_search_that_nobody_stops_is_the_same_and_others_end_at_once() {
+        let config = SaturationConfig::default();
+        for src in ["2 * x + 3 * x", "(x + 1)^2 - x^2 - 2 * x - 1", "1/x - 1/x", "(x^2 + 1)^2 - (x^2 - 1)^2"] {
+            let (e, model) = (p(src), CostModel::AstSize);
+            let mut asked = 0;
+            let whole = simplify_unless(&e, model, &config, &mut || {
+                asked += 1;
+                true
+            });
+            assert_eq!(whole, Some(simplify_with_report(&e, model, &config)), "{}", src);
+            assert_eq!(simplify_unless(&e, model, &config, &mut || false), None);
+            for limit in [1, 2, 50.min(asked), asked] {
+                let mut questions = 0;
+                let stopped = simplify_unless(&e, model, &config, &mut || {
+                    questions += 1;
+                    questions < limit
+                });
+                assert_eq!((stopped, questions), (None, limit), "{}", src);
+            }
+        }
+    }
+
+    #[test]
     fn rule_names_match_the_lean_table_exactly() {
         // Read from the source so that a rule added on either side breaks this test.
         let lean = include_str!("../../axioma/Axioma/RewriteRules.lean");
@@ -2319,8 +2392,8 @@ mod tests {
         };
         run.egraph.add_expr(&p("(a + b) * (c - b) + sin(a * 1 + 0) * (b + a)"));
         for _ in 0..4 {
-            run.reduce();
-            run.explore();
+            run.reduce(&mut || true);
+            run.explore(&mut || true);
         }
         let g = &run.egraph;
         let mut owner = HashMap::new();
@@ -2477,8 +2550,8 @@ mod tests {
                 };
                 let root = run.egraph.add_expr(&e);
                 for _ in 0..3 {
-                    run.reduce();
-                    run.explore();
+                    run.reduce(&mut || true);
+                    run.explore(&mut || true);
                 }
                 let (cost, best) = run.egraph.extract(root, model).unwrap();
                 let term = run.egraph.term(best);

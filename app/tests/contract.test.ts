@@ -26,8 +26,6 @@ test("the kinds of errors have the numbers of the bridge", () => {
 
 /** Every call that waits for its engine. */
 const waiting: [string, RegExp, (e: Engine) => Promise<unknown>][] = [
-  ["simplify", /cannot simplify equations yet/, (e) => e.simplify("y = x + x")],
-  ["derivative", /cannot compute derivatives yet/, (e) => e.derivative("z = x y", 1, "space")],
   ["laws", /cannot search for laws yet/, (e) => e.laws({ columns: pairs.columns })],
 ];
 
@@ -37,9 +35,6 @@ for (const [name, create] of [["WebAssembly", () => wasmEngine()], ["native", ()
     for (const [call, words, run] of waiting) {
       await assert.rejects(run(engine), (e) => e instanceof PlotError && e.kind === "internal" && words.test(e.message), call);
     }
-    const formula = await engine.read("y = x^2");
-    assert.ok(formula.ok);
-    assert.deepEqual(formula.slopes, []);
     engine.dispose();
   });
 }

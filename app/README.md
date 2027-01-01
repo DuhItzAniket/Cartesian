@@ -2,7 +2,7 @@
 
 Equations, typed as people write them, in two pictures of one project. **Plane:** up to six equations in x and y, drawn by the Rust engine Ordinate; the page only draws the cells that the engine marks. **Space:** up to six surfaces in x, y and z, and shapes in four to ten dimensions, computed by the C++ engines Applicate and Spissitude, which can be turned, enlarged and cut. The same page runs as a web version (engine as WebAssembly) and as an application for Windows, Linux, macOS, Android and iOS (engine as native code, window by [Tauri](https://tauri.app) 2).
 
-Version `0.8.0-trial.1` is a test version. The plan is in [docs/APPLICATION_PLAN.md](../docs/APPLICATION_PLAN.md); the picture in the plane is its phase 3, the one in space its phase 4b. Finding formulas, import of data, pages with explanations, checked simplification and a server do not exist yet and are not shown.
+Version `0.8.0-trial.1` is a test version. The plan is in [docs/APPLICATION_PLAN.md](../docs/APPLICATION_PLAN.md); the picture in the plane is its phase 3, the one in space its phase 4b. Finding formulas, import of data, pages with explanations and a server do not exist yet and are not shown. The engine for simplified and derived equations exists, but no page shows it.
 
 **What was tested so far:** this version as web version in Chromium and as a Linux package under a virtual display, on Ubuntu 24.04, x86-64, both without a graphics card. An earlier state with the plane only was installed on a laptop with Windows 11 and a phone with Android 15 on 28 December 2026 ([research log, entry 047](../docs/RESEARCH_LOG.md)). The corrections after that test and after a review of them have not been on a device yet; those for Android are checked by the emulator of the workflow. The picture in space has been on no device: how smoothly it turns there is not known. The builds for all systems are described in [`.github/workflows/app.yml`](../.github/workflows/app.yml).
 
@@ -137,6 +137,8 @@ The browser tests run every flow at 1440 × 900, 1024 × 768, 390 × 844 and 360
 
 `testdata/runs.txt` holds the ends of eleven runs of differential equations. Equal bits cannot be asked for, because the control of the steps uses `pow` of the system. Every number of the last row must agree within 1e-9 of its size, or of 1 if it is smaller, and the steps within 1 percent.
 
+`testdata/certificates.txt` holds the steps of 12 simplified equations. Native code and WebAssembly must make exactly this file, and the job `lean4-axioma` of the workflow `ci.yml` gives it to the Lean program `axioma-check`. Random equations are simplified and derived in `bridge/tests/algebra.rs` and compared with the original at random points: the values by enclosures, the slopes by difference quotients. `CARTESIAN_TEST_SCALE=20 cargo test --release -p cartesian-bridge --test algebra` takes 60,000 of them.
+
 Two browser tests drag the plot and move a slider with the processor slowed down four times and print how many pictures came late. The numbers depend on the machine and on what else runs on it; the tests fail if in three runs more than a third is late, or more than a third of the new curves hold up the screen for longer than 16 ms. Two further tests look after every refresh whether the page says something about values or equations that the pixels do not show, one in the plane and one in space.
 
 Another test turns a surface with 187,656 triangles. The machine of the tests has no graphics card, so the browser draws with the processor: about 33 to 45 % of the pictures were late, with and without slowing down. This says nothing about devices with a graphics card, except that the page itself needs little time.
@@ -145,12 +147,22 @@ Another test turns a surface with 187,656 triangles. The machine of the tests ha
 
 What only a device shows is checked by `scripts/android-check.mjs` in the emulator of the workflow. It changes settings of the device: animations off, no turning by itself, light system. Its answers are played in `tests/android-check.test.ts`, and the changes to the generated Android project are tested in `tests/android.test.ts`.
 
+## Simplify and derivative
+
+The engine and its interface (`Engine.simplify`, `Engine.derivative`) are complete. No page calls them yet.
+
+- **Simplify** gives a shorter form of `y = f(x)`, `z = f(x, y)` or, for any other equation, of left minus right side, with its steps. Every step is one of the 28 rules of [Abscissa](../engines/abscissa), and this application replays all of them before it returns a result. That is not a check by Lean, which does not run in the application. The steps can be saved as a certificate for the Lean program [`axioma-check`](../docs/ARCHITECTURE.md#5-certificates-and-axioma-check) in the source code.
+- **Conditions.** `1/x - 1/x` becomes 0, which has a value at x = 0 where the original has none. The result then says x ≠ 0. For a power with a letter in its exponent, such as xᵃ, the condition is x > 0. That is enough, but for a = 2 not necessary.
+- **"Shorter", never "simplest".** The rules are those of sums and products. `x/x` and `sin²x + cos²x` stay, and the search ends after 1,024 parts of its graph.
+- **Derivative** gives dy/dx, or ∂z/∂x and ∂z/∂y. It has no certificate. It is compared with dual numbers at up to 64 fixed points, and the largest difference is part of the result; a difference above 1e-6 is an error and no result. Points at which rounding alone could change more than the ninth digit are left out. Odd roots such as `cbrt x` are refused, because the rules give no usable formula.
+- **Limits.** 400 parts of an equation, 2,000 of a derivative. They count work and not time, so every system gives the same formula and the same steps; only the largest difference of a derivative can depend a little on the system. The slowest request found, the derivative of 98 nested `min`, which is refused in the end, took 2 s natively and 1 s as WebAssembly in Node.js on a laptop with Windows; on a phone nothing was measured.
+
 ## How it is built
 
 | Folder | Content |
 |---|---|
 | `shapes/` | the C++ engines for surfaces, polytopes and simulations, and the one for laws, which nothing uses yet: compiled by its build script with the compiler of the system or with Emscripten, behind a safe interface in Rust |
-| `bridge/` | Rust, no external crates: unpacks a request, checks it, calls reader and plotter, packs the answer; proposals for equations that cannot be read; the sign test of the first page; surfaces, sections and polytopes (`space.rs`); systems of differential equations as text (`system.rs`) and their runs (`run.rs`), described in [SIMULATION.md](../docs/SIMULATION.md#8-in-the-application); the stored plots, shapes and runs. `algebra.rs` and `laws.rs` only refuse so far |
+| `bridge/` | Rust, no external crates: unpacks a request, checks it, calls reader and plotter, packs the answer; proposals for equations that cannot be read; the sign test of the first page; surfaces, sections and polytopes (`space.rs`); simplified and derived equations (`algebra.rs`, [below](#simplify-and-derivative)); systems of differential equations as text (`system.rs`) and their runs (`run.rs`), described in [SIMULATION.md](../docs/SIMULATION.md#8-in-the-application); the stored plots, shapes and runs. `laws.rs` only refuses so far |
 | `wasm/` | the bridge as a WebAssembly module without imports |
 | `src-tauri/` | the application: a window, the engine behind two commands (`engine.rs`), files behind the dialogs of the system (`files.rs`), title bar and symbols of the system (`look.rs`) |
 | `android/` | the activity of the Android application. `scripts/android-prepare.mjs` puts it into the generated project and changes the manifest |

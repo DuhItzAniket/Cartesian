@@ -20,6 +20,11 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 - `abscissa::notation`: declared names can end in primes. Without such a name every formula is read as before.
 - Eleven stored runs, `app/testdata/runs.txt`, for the comparison of all systems. Project files can hold a saved run, `[run]`.
 
+**Simplified and derived equations, without a page so far (1 January 2027)**
+- `app/bridge/src/algebra.rs`, jobs 10 and 11: a shorter form of an equation with its steps, the conditions that were lost and the certificate for `axioma-check`; the derivative of y = f(x), x = f(y) and z = f(x, y), compared with dual numbers at up to 64 points ([app/README.md](app/README.md#simplify-and-derivative)).
+- `simplify_unless`: the search of Abscissa can be stopped. `RuleId::identity`, `RewriteCertificate::shortened`, `notation::restate` and `notation::written`. No result of the search changes.
+- 12 certificates of the application are compared on every system and given to Lean in the workflow.
+
 **Surfaces and polytopes in the application (28 December 2026)**
 - `surface_mesh.hpp` and `surface_capi.hpp`: surfaces z = f(x, y), the measured distance between a mesh and its formula, sections with a plane, and a C interface that computes in steps, with a limit on memory, progress and an end at any time.
 - Marching tetrahedra (`mesh_export.hpp`) run layer by layer, can leave out triangles at poles and steps, and count connected parts. **Changed:** the vertices are numbered in the same order whatever the compiler; before, GCC and Clang gave different orders. All published numbers are the same.
