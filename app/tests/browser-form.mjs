@@ -427,6 +427,7 @@ export const formSingle = {
     }
     const during = await page.evaluate(() => window.log.slice());
     assert.ok(during.length <= 2, during.join("\n"));
+    assert.ok(during.every((words, i) => i === 0 || !/Measured|Preview|%/.test(words)), during.join("\n"));
     assert.equal(during.at(-1).trim(), "#", "empty");
     await page.mouse.up();
     assert.match(await settled(page), /Measured/);

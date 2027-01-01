@@ -84,6 +84,7 @@ export class SpaceWork {
   /** A value of a surface is changing. Nothing is stated about it meanwhile. */
   moving = $state(false);
   #movingTimer: ReturnType<typeof setTimeout> | undefined;
+  #stirs = 0;
   /** Share of the running surface that is done. */
   progress = $state(0);
 
@@ -138,13 +139,19 @@ export class SpaceWork {
     }
     clearTimeout(this.#restTimer);
     clearTimeout(this.#movingTimer);
+    this.#stirs++;
     if (this.moving) this.moving = false;
   }
 
   #stir(): void {
     if (!this.moving) this.moving = true;
     clearTimeout(this.#movingTimer);
-    this.#movingTimer = setTimeout(() => (this.moving = false), QUIET);
+    const last = ++this.#stirs;
+    const rest = () => {
+      if (last === this.#stirs) this.moving = false;
+    };
+    // On a slow device the next step of the slider may already wait while the page works. It comes before the next refresh.
+    this.#movingTimer = setTimeout(() => requestAnimationFrame(() => setTimeout(rest)), QUIET);
   }
 
   #requestOf(e: Equation, space: Space): SurfaceRequest | null {

@@ -112,9 +112,12 @@ const pixelTests = () => {
         path = new Path2D();
       };
       for (let i = 0; i < triangles.length; i += 6) {
-        path.moveTo(triangles[i], triangles[i + 1]);
-        path.lineTo(triangles[i + 2], triangles[i + 3]);
-        path.lineTo(triangles[i + 4], triangles[i + 5]);
+        const [ax, ay, bx, by, cx, cy] = triangles.slice(i, i + 6);
+        // All the same way round, or a front and a back of one path would cancel each other.
+        const turned = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax) < 0;
+        path.moveTo(ax, ay);
+        path.lineTo(turned ? cx : bx, turned ? cy : by);
+        path.lineTo(turned ? bx : cx, turned ? by : cy);
         path.closePath();
         if (i % 6000 === 0) put();
       }
