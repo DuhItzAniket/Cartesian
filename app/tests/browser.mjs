@@ -1638,7 +1638,10 @@ const single = {
     await field(page, 1).fill("(x - 100)^2 + y^2 = 4");
     await field(page, 1).press("Escape");
     const first = range(await settled(page));
-    assert.ok(first[0] === -first[1] && first[1] >= 5 && first[1] < 6, String(first));
+    // The first view shows -5 to 5 in the smaller of the width and five quarters of the height, and more where there is room. It is told with one decimal.
+    const { width, height } = await plot(page).boundingBox();
+    const [right, up] = [width, height].map((side) => (5 * side) / Math.min(width, 1.25 * height));
+    [-right, right, -up, up].forEach((end, i) => assert.ok(Math.abs(first[i] - end) <= 0.0501, `${first} for ${width} x ${height}`));
 
     await search();
     await line(page).getByRole("button", { name: "Stop" }).click();
@@ -1735,7 +1738,15 @@ const single = {
           if (moment !== "at rest") continue;
           // The long numbers of the view are there as a whole.
           if (view) assert.equal(range(view).length, 4, view);
-          if (wide) assert.match(device, /this device/i, `the place of the computation at ${width}`);
+          // The details stand beside the picture from 1000 units on, and lie over the page below that. They name the place everywhere.
+          assert.equal(device !== undefined, width >= 1000, `the details at ${width}`);
+          let place = device;
+          if (width < 1000) {
+            await page.keyboard.press("Control+i");
+            place = await page.getByRole("dialog").getByTestId("provenance").textContent();
+            await page.keyboard.press("Escape");
+          }
+          assert.match(place, /this device/i, `the place of the computation at ${width}`);
         }
       }
     }
@@ -1977,12 +1988,16 @@ const single = {
     assert.equal(a, -1);
     await tabTo(/^Plot, x from/);
     const frame = await page.evaluate(() => {
-      const { outlineWidth, outlineStyle } = getComputedStyle(document.activeElement);
+      const { outlineWidth, outlineStyle, outlineOffset } = getComputedStyle(document.activeElement);
       const box = document.activeElement.getBoundingClientRect();
-      const around = document.activeElement.parentElement.getBoundingClientRect();
-      return { outlineStyle, wide: Number.parseFloat(outlineWidth), room: Math.min(box.left - around.left, box.top - around.top, around.right - box.right, around.bottom - box.bottom) };
+      const cut = [...(function* () { for (let up = document.activeElement.parentElement; up; up = up.parentElement) yield up; })()].some((up) => {
+        const { overflowX } = getComputedStyle(up);
+        const b = up.getBoundingClientRect();
+        return overflowX !== "visible" && (b.left > box.left - 2 || b.right < box.right + 2 || b.top > box.top - 2 || b.bottom < box.bottom + 2);
+      });
+      return { outlineStyle, wide: Number.parseFloat(outlineWidth), away: Number.parseFloat(outlineOffset), cut };
     });
-    assert.ok(frame.outlineStyle === "solid" && frame.wide >= 2 && frame.room >= frame.wide, "the frame of the focus covers no part of the plot");
+    assert.ok(frame.outlineStyle === "solid" && frame.wide >= 2 && frame.away >= 0 && !frame.cut, "the frame of the focus lies around the plot, covers no part of it and is seen as a whole");
     const before = range(await settled(page));
     await key("ArrowRight");
     await until("the move", async () => range(await settled(page))[0] > before[0]);

@@ -429,6 +429,143 @@ export const formSingle = {
     await finish(t);
   },
 
+  async "menus: no text meets another one, the border stays free, and a sign stands for one thing"() {
+    for (const [size, scale] of [["phone", 1], ["small-phone", 1], ["computer", 1], ["phone", 2]]) {
+      const t = await open(size, "light", scale === 2 ? large : {});
+      const { page, press } = t;
+      await screens["empty space"](t);
+      await press(page.getByRole("button", { name: "Add a shape" }));
+      const menu = page.getByRole("menu", { name: "Add a shape" });
+      await menu.getByRole("menuitem", { name: "Cross-polytope, 4 to 10 dimensions" }).waitFor();
+      const { free, meets, signs } = await menu.evaluate((e) => {
+        const box = e.getBoundingClientRect();
+        const text = (node) => {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          return [...range.getClientRects()];
+        };
+        const rows = [...e.querySelectorAll("button")].map((b) => [text(b.querySelector(".grow")), text(b.querySelector(".note"))]);
+        return { free: Math.min(box.left, innerWidth - box.right), meets: rows.filter(([a, b]) => a.some((r) => b.some((s) => r.right > s.left - 6 && r.top < s.bottom && s.top < r.bottom))).length, signs: e.querySelectorAll(".sign").length };
+      });
+      assert.deepEqual([meets, signs], [0, 0], `${size} at ${scale}`);
+      assert.ok(free >= 8, `${free} px beside the menu at ${size}`);
+      await finish(t);
+    }
+    const t = await open("phone");
+    const { page, press } = t;
+    await open2(t, /Two curves/);
+    const signsOf = async (button) => {
+      await press(button);
+      const all = await page.getByRole("menu").locator("button:has(.sign svg)").evaluateAll((all) => all.filter((e) => e.getAttribute("aria-checked") !== "true").map((e) => [e.querySelector(".grow").textContent, e.querySelector(".sign svg").innerHTML]));
+      await page.keyboard.press("Escape");
+      return all;
+    };
+    const tab = await page.getByRole("radio", { name: "Plane", exact: true }).locator("svg").innerHTML();
+    const all = [["Plane", tab], ...(await signsOf(page.getByRole("button", { name: /^Project / }))), ...(await signsOf(page.getByRole("button", { name: "More", exact: true }))), ...(await signsOf(page.getByRole("button", { name: "More for equation 1" })))];
+    const names = new Map();
+    for (const [name, sign] of all) names.set(sign, new Set([...(names.get(sign) ?? []), name]));
+    assert.deepEqual([...names.values()].filter((set) => set.size > 1).map((set) => [...set]), []);
+    await finish(t);
+    // For a finger no keys are named in the list of commands, which fills the window.
+    const fresh = await open("phone");
+    await command(fresh, "Commands");
+    const list = fresh.page.getByRole("listbox", { name: "Commands" });
+    assert.ok(!/Ctrl/.test(await list.innerText()));
+    const { bottom } = await list.evaluate((e) => ({ bottom: e.getBoundingClientRect().bottom }));
+    assert.ok(Math.abs(bottom - sizes.phone.height) <= 1, String(bottom));
+    await finish(fresh);
+  },
+
+  async "details: the six colours stand in one row, and a small section shows nothing beyond its box"() {
+    for (const size of Object.keys(sizes)) {
+      const t = await open(size);
+      const { page } = t;
+      await open2(t, /Two curves/);
+      const panel = await openDetails(t);
+      const tops = await panel.getByRole("group", { name: "Colour" }).getByRole("button").evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().top)));
+      assert.ok(tops.length === 6 && new Set(tops).size === 1, `${tops} at ${size}`);
+      await finish(t);
+    }
+    const t = await open("phone", "dark");
+    const { page, press } = t;
+    await press(page.getByRole("radio", { name: "Space", exact: true }));
+    await add(t, "z = sin(x) cos(y)");
+    await settled(page);
+    await command(t, "Section plane");
+    await press(page.getByRole("radio", { name: "Free" }));
+    await settled(page);
+    const flat = (await openDetails(t)).getByTestId("flat-section");
+    await until("the enclosed curve", async () => (await flat.getAttribute("data-ready")) === "true");
+    const { high, mark } = await flat.evaluate((figure) => {
+      const canvas = figure.querySelector("canvas");
+      const hex = document.documentElement.style.getPropertyValue("--mark").trim();
+      const wanted = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
+      const { data } = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
+      let mark = 0;
+      for (let i = 0; i < data.length; i += 4) mark += wanted.every((v, k) => data[i + k] === v);
+      return { high: canvas.getBoundingClientRect().height, mark };
+    });
+    assert.ok(high >= 48 && mark < 20, `${high} px high, ${mark} pixels of the squares`);
+    assert.deepEqual((await flat.locator("text.name").allTextContents()).map((s) => s.normalize("NFKC")), ["s", "t"]);
+    await finish(t);
+  },
+
+  async "with the colours of the system, what is pressed, chosen and dragged is still seen"() {
+    const t = await open("computer", "light", { forcedColors: "active" });
+    const { page } = t;
+    await open2(t, /Two curves/);
+    await command(t, "Trace a curve");
+    const seen = await page.evaluate(() => {
+      const at = (selector) => document.querySelector(selector);
+      const border = (e, side) => Number.parseFloat(getComputedStyle(e)[`border${side}Width`]);
+      const [pressed, other] = [at('.tools [aria-label="Trace a curve"]'), at('.tools [aria-label="Zoom in"]')];
+      const rows = [...document.querySelectorAll(".eq")];
+      return { pressed: [border(pressed, "Top"), getComputedStyle(pressed).borderTopColor], other: [border(other, "Top"), getComputedStyle(other).borderTopColor], rows: rows.map((e) => border(e, "Left")) };
+    });
+    assert.ok(seen.pressed[0] === 2 && seen.pressed.join() !== seen.other.join(), JSON.stringify(seen));
+    assert.deepEqual(seen.rows, [4, 0]);
+    // Without a visible thumb two places of it would look the same.
+    const slider = page.getByRole("slider", { name: "Parameter a" });
+    const clip = await slider.boundingBox();
+    const shots = [];
+    for (const key of ["Home", "PageUp"]) {
+      if (key === "Home") await slider.evaluate((e) => ((e.value = e.min), e.dispatchEvent(new Event("input", { bubbles: true }))));
+      else for (let i = 0; i < 6; i++) await slider.press(key);
+      await settled(page);
+      await page.mouse.move(700, 300);
+      await plot(page).focus();
+      shots.push(await page.screenshot({ clip: { ...clip, width: clip.width / 2 } }));
+    }
+    assert.ok(!shots[0].equals(shots[1]), "the thumb of a slider is seen");
+    await picture(t, "forced-colours");
+    await finish(t);
+  },
+
+  async "a window that was only looked at does not write its project over that of another one"() {
+    const t = await open("computer");
+    const first = t.page;
+    await open2(t, /Two curves/);
+    await first.waitForTimeout(600);
+    // It goes into the background, as with a new tab, and keeps its project once.
+    const hide = (page) => page.evaluate(() => dispatchEvent(new Event("pagehide")));
+    await hide(first);
+    const second = await t.context.newPage();
+    await second.goto(first.url());
+    await settled(second);
+    await second.getByRole("button", { name: /^Edit equation 1/ }).click();
+    await second.getByRole("textbox", { name: "Equation 1" }).fill("y = x");
+    await second.waitForTimeout(700);
+    await hide(first);
+    await first.reload();
+    assert.match(await settled(first), /Equation 1: y = x,/);
+    await second.close();
+    // What was done since goes onto the device at once.
+    await edit(t, 1, "y = 2x");
+    await hide(first);
+    assert.match(await first.evaluate(() => localStorage.getItem("cartesian.project")), /formula = y = 2x/);
+    await finish(t);
+  },
+
   async "a number is seen with all its digits, or dots stand at its end and the tooltip has it"() {
     for (const more of [{}, large]) {
       for (const size of Object.keys(sizes)) {

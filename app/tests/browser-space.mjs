@@ -377,7 +377,11 @@ export const spaceFlows = {
         return { count: boxes.length, over: boxes.filter((b) => touch(b, inside) || b.right > figure.getBoundingClientRect().right + 0.5).length, pairs: boxes.filter((a, i) => boxes.some((b, k) => k > i && touch(a, b))).length };
       });
       assert.ok(places.count >= 6 && places.over === 0 && places.pairs === 0, JSON.stringify(places));
+      await panel.getByText("Every point of the section in the box lies inside the solid line.", { exact: true }).waitFor();
+      const fold = panel.locator("summary", { hasText: "What does this rest on?" }).first();
+      await press(fold);
       await panel.getByText("With z fixed, the equation has only x and y.").waitFor();
+      await panel.getByText("The plotter excludes every tinted tile. The solid line in space shows the cells that are left.").waitFor();
       await accessible(t, "details of a section");
       await picture(t, "25-section-details");
     });
@@ -1374,7 +1378,9 @@ export const spaceSingle = {
     await command(phone, "Export figure");
     const small = phone.page.getByRole("dialog", { name: "Export" });
     assert.equal(await small.getByLabel("Project file, to repeat it").isChecked(), false);
+    assert.equal(await small.getByTestId("dialogs").count(), 0);
     await small.getByLabel("Project file, to repeat it").check();
+    await small.getByText("One dialog per file", { exact: true }).waitFor();
     assert.equal(await small.getByLabel("Caption as a text file").isChecked(), false);
     await finish(phone);
   },
