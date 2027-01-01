@@ -27,7 +27,7 @@ const one = { number: 1, colour: 1 };
 const plot = (equation: string, more: Partial<PlotRequest> = {}): State => ({
   kind: "enclosed", formula, result: plotDirectly(module, ask(equation, { depth: 9, tiles: true, ...more })), moved: false, rough: false,
 });
-const inPlane = { subject: null, n: 1, late: false, stopped: false, changing: false, tinted: true, view: null } as const;
+const inPlane = { subject: null, n: 1, late: false, stopped: false, changing: false, tiles: { number: 1, others: false }, view: null } as const;
 const inSpace = { subject: null, n: 1, late: false, stopped: false, cells: 72 } as const;
 
 const cube = (r: number): Box => ({ xMin: -r, xMax: r, yMin: -r, yMax: r, zMin: -r, zMax: r });
@@ -77,7 +77,11 @@ test("the line in the plane: the word, and the limit that belongs to it", () => 
   const sure: State = { ...logarithm, result: { ...logarithm.result, uncertainCells: 0 } };
   assert.deepEqual(planeClaim(sure, inPlane)!.rest, ["no value"]);
   // The hatching belongs to the tiles; without them the share is said.
-  assert.match(planeClaim(sure, { ...inPlane, tinted: false })!.rest[0], /% empty$/);
+  assert.match(planeClaim(sure, { ...inPlane, tiles: null })!.rest[0], /% empty$/);
+  // Those of another equation say nothing about this one.
+  const other = planeClaim(sure, { ...inPlane, tiles: { number: 2, others: true } })!;
+  assert.match(other.rest[0], /% empty$/);
+  assert.ok(other.sentences.includes("The tinted tiles contain no point of equation 2. They say nothing about the others."));
   // A pole weighs more than the share, and nothing that the axes lack makes it disappear.
   const poles = planeClaim(plot("y = tan x"), inPlane)!;
   assert.equal(poles.rest[0], "thin: may have no value");
@@ -177,6 +181,7 @@ test("every limit of the former statements is still there, and none is stronger"
   const error = spaceClaim(shaped, inSpace)!;
   const cases: [Claim | null, readonly string[]][] = [
     [planeClaim(plot("y = x"), inPlane), ["The tinted tiles contain no point of equation 1.", "Every point of its curve in this view lies inside the drawn line."]],
+    [planeClaim(plot("y = x"), { ...inPlane, tiles: { number: 1, others: true } }), ["The tinted tiles contain no point of equation 1. They say nothing about the others."]],
     [planeClaim(plot("x = 90"), inPlane), ["This view contains no point of equation 1."]],
     [planeClaim(logarithm, inPlane), ["In the hatched tiles the formula has no value."]],
     [planeClaim(poles, inPlane), [`Where the line is thin, the formula may have no value, for example at a pole. ${String(poles.result.uncertainCells).replace(/\B(?=(\d{3})+$)/g, ",")} undecided cells are of this kind.`]],
@@ -275,6 +280,18 @@ test("a run is Measured with its largest difference, or Preview as far as both r
 
   const long = runClaim({ ...part, evidence: "Preview", comparisonLeftOut: true }, { system, moving: false });
   assert.deepEqual([end(long), long.action], ["not compared", { kind: "compare", label: "Compare" }]);
+});
+
+test("a comparison whose finer run is hardly finer says so", async () => {
+  // The longest step is as short as that of the finer run, so both take nearly the same steps.
+  const { part, system } = await ran({ system: "x'' = -10000 x", parameters: { "x(0)": 1, "x'(0)": 0 }, end: 20, rows: 41, tolerance: 1e-2, longestStep: 0.004 });
+  const error = Math.abs(part.rows[1] - Math.cos(100 * part.rows[0]));
+  assert.ok(part.evidence === "Measured" && error > 20 * part.facts[0].difference!, `${error} and ${part.facts[0].difference}`);
+  const claim = runClaim(part, { system, moving: false });
+  assert.deepEqual([claim.sign, claim.word, claim.rest.at(-1)], ["warning", "Measured", "finer run hardly finer"]);
+  assert.match(claim.sentences.join(" "), /The error can be much larger than the difference\./);
+  // Without a limit of its own, or with an ordinary one, the finer run has far more.
+  for (const longestStep of [undefined, 0.5]) assert.equal(runClaim((await ran({ ...oscillator, longestStep })).part, { system, moving: false }).sign, "measured");
 });
 
 test("the end of a run and its warnings stand in the line", async () => {

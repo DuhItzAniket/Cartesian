@@ -74,20 +74,21 @@ interface About {
 interface InPlane extends About {
   /** Something moves, or the picture of the result is not on the screen yet. */
   readonly changing: boolean;
-  /** The empty tiles are those of this equation. */
-  readonly tinted: boolean;
+  /** Whose empty tiles are shown, and whether there are curves of other equations. */
+  readonly tiles: { readonly number: number; readonly others: boolean } | null;
   /** Ends of the view, if the axes have no numbers. */
   readonly view: { readonly x: readonly [string, string]; readonly y: readonly [string, string] } | null;
 }
 
 /** An equation of the plane. Null: nothing is stated. */
-export function planeClaim(state: State, { subject, n, late, stopped, changing, tinted, view }: InPlane): Claim | null {
+export function planeClaim(state: State, { subject, n, late, stopped, changing, tiles, view }: InPlane): Claim | null {
   const about = { subject };
   if (changing && (state.kind === "enclosed" || state.kind === "plotting")) return null;
   switch (state.kind) {
     case "enclosed": {
       const { result } = state;
       const thin = result.uncertainCells > 0;
+      const tinted = tiles?.number === n;
       const rest: string[] = [];
       const sentences: string[] = [];
       if (result.markedCells === 0) {
@@ -99,8 +100,8 @@ export function planeClaim(state: State, { subject, n, late, stopped, changing, 
         else if (tinted && result.undefinedTiles > 0) rest.push(NO_VALUE);
         else rest.push(`${emptyShare(result).replace("more than", ">")} empty`);
         sentences.push("Every point of the curve in this view lies inside the line.");
-        if (tinted) sentences.push(`The tinted tiles contain no point of equation ${n}.`);
       }
+      if (tiles && (!tinted || result.markedCells > 0)) sentences.push(`The tinted tiles contain no point of equation ${tiles.number}.${tiles.others ? " They say nothing about the others." : ""}`);
       if (tinted && result.undefinedTiles > 0) sentences.push("In the hatched tiles the formula has no value.");
       if (thin) {
         const cells = result.uncertainCells;
@@ -246,6 +247,11 @@ export function sectionClaim({ enclosed, refused, surface, axis, names }: Cut): 
 
 // Runs -----------------------------------------------------------------------------------------------
 
+/** What the engine refused, in its words. */
+export const faultClaim = (message: string): Claim => claim("error", "No result", [message], []);
+/** A system that cannot be read. The reason stands at its line. */
+export const UNREAD: Claim = claim("error", "No result", [], ["The system is not computed until it can be read."]);
+
 /** Three digits, rounded towards the start: a moment later the runs may differ. */
 function notAfter(time: number, from: number): string {
   const near = Number(time.toPrecision(3));
@@ -253,6 +259,9 @@ function notAfter(time: number, from: number): string {
   if (ahead * (near - time) <= 0) return number(near);
   return number(Number((near - ahead * 10 ** (Math.floor(Math.log10(Math.abs(time))) - 2)).toPrecision(3)));
 }
+
+/** A finer run has at least about twice as many steps, if the longest step that somebody set is not as short as its own. */
+const isFiner = ({ counts, finerCounts }: RunPart) => finerCounts.steps >= 1.5 * counts.steps;
 
 interface OfRun {
   readonly system: Pick<System, "states" | "quantities" | "from" | "independent">;
@@ -272,6 +281,7 @@ export function runClaim(part: RunPart, { system, moving }: OfRun): Claim {
   if (end) rest.push(part.failed === null ? end.charAt(0).toLowerCase() + end.slice(1) : end);
   // The end that somebody asked for with a condition is no fault.
   const broken = end !== null && ended !== "condition";
+  const weak = evidence === "Measured" && !isFiner(part);
 
   if (evidence === "Measured") {
     const differences = part.facts.map((f) => f.difference ?? 0);
@@ -281,6 +291,10 @@ export function runClaim(part: RunPart, { system, moving }: OfRun): Claim {
       `The largest difference to a finer run is ${atMost(largest)}${largest > 0 ? `, in ${names[differences.indexOf(largest)]}` : ""}.`,
       "A second run with a hundredth of the tolerance agrees. The difference is no bound of the error: both runs can miss something shorter than a step.",
     );
+    if (weak) {
+      rest.push("finer run hardly finer");
+      sentences.push("The finer run took hardly more steps, because the longest step is so short. The error can be much larger than the difference.");
+    }
   } else if (!done) {
     sentences.push(part.phase === "comparing" ? "The run is being compared with a finer one." : "The run is not finished.");
   } else if (comparisonLeftOut) {
@@ -295,7 +309,7 @@ export function runClaim(part: RunPart, { system, moving }: OfRun): Claim {
   rest.push(...warned.map((w) => w.word.toLowerCase()));
   sentences.push(...warned.map((w) => `${w.word}. ${w.more}`));
   if (end) sentences.unshift(`${end}.`);
-  const sign = broken || warned.length > 0 ? "warning" : evidence === "Measured" ? "measured" : "preview";
+  const sign = broken || weak || warned.length > 0 ? "warning" : evidence === "Measured" ? "measured" : "preview";
   const again = done && comparisonLeftOut ? ({ action: { kind: "compare", label: "Compare" } } as const) : {};
   return claim(sign, evidence, rest, sentences, again);
 }
