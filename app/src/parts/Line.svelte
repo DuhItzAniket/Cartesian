@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { tick, type Snippet } from "svelte";
+  import { tick, untrack, type Snippet } from "svelte";
+  import { settings } from "../appearance/settings.svelte.ts";
   import { closedByBack } from "../back.svelte.ts";
   import { NO_VALUE, spoken } from "../claims.ts";
   import { claimOf, nameOf, type LineContent } from "../line.ts";
@@ -20,8 +21,8 @@
     controls?: Snippet;
   }
   /**
-   * The line below the picture: what may be said about it, what is being computed, and messages for their time. Its height is
-   * fixed, so that no words change the size of the picture.
+   * The line below the picture: what may be said about it, what is being computed, and messages for their time. Its height
+   * does not follow the words, so that they do not change the size of the picture.
    */
   let { session, layout, content, legend, controls }: Props = $props();
   const small = $derived(layout === "phone" || layout === "flat");
@@ -40,6 +41,23 @@
     if (claim && !content.passing) faulty = claim.sign === "warning";
   });
   const two = $derived(small && ((claim?.question !== undefined && claim.rest.length > 0) || (controls !== undefined && faulty)));
+
+  /**
+   * The most that the words have needed at this width and size of the text. Where they take more rows than the line has, in
+   * narrow windows and with large text, it keeps that height. Otherwise it would grow with the words, the picture would
+   * get another size, the words would go because the view has changed, and all of it would begin again.
+   */
+  let width = $state(0);
+  let needed = $state.raw({ of: "", height: 0 });
+  const place = $derived(`${width} ${settings.textScale}`);
+  const kept = $derived(needed.of === place ? needed.height : 0);
+  let words = $state<HTMLElement>();
+  // At once and not with an observer: that of the picture would come first, and the words would be gone again.
+  $effect(() => {
+    void key;
+    const height = Math.ceil(words?.getBoundingClientRect().height ?? 0);
+    if (height > untrack(() => kept)) needed = { of: place, height };
+  });
 
   const act = () => claim?.action && content.act?.(claim.action.kind);
 
@@ -88,7 +106,7 @@
 
 <svelte:window onpointerdown={(e) => open && !line.contains(e.target as Node) && (open = false)} />
 
-{#snippet words()}
+{#snippet parts()}
   {#if about}<span class="hidden-text">{about}: </span>{/if}
   {#if claim?.subject}<i class="nb" data-curve={claim.subject.colour} aria-hidden="true">{claim.subject.number}</i>{/if}
   {#if claim?.sign}<Sign kind={claim.sign} size={20} />{/if}
@@ -100,14 +118,14 @@
   {/if}
 {/snippet}
 
-<div class={["below", { two }]} data-test="line" bind:this={line}>
+<div class={["below", { two }]} data-test="line" bind:this={line} bind:clientWidth={width} style:min-height={kept > 0 ? `max(var(--line-h), ${kept}px)` : undefined}>
   {#if session.notice}
     <Notice {session} />
   {:else}
     {#if claim && shown && claim.sentences.length > 0}
-      <button type="button" class={["claim", claim.sign]} bind:this={button} title={open ? undefined : claim.sentences[0]} aria-expanded={session.detailsInSight ? undefined : open} onclick={press}>{@render words()}</button>
+      <button type="button" class={["claim", claim.sign]} bind:this={button} title={open ? undefined : claim.sentences[0]} aria-expanded={session.detailsInSight ? undefined : open} onclick={press}><span class="words" bind:this={words}>{@render parts()}</span></button>
     {:else if claim && shown}
-      <p class={["claim", claim.sign]}>{@render words()}</p>
+      <p class={["claim", claim.sign]}><span class="words" bind:this={words}>{@render parts()}</span></p>
     {/if}
     {#if !controls}<span class="grow"></span>{/if}
     {#if claim?.question || claim?.action}
@@ -170,10 +188,15 @@
   .two > .controls {
     flex-basis: 100%;
   }
-  .claim {
+  .words {
     display: flex;
     align-items: center;
     gap: 8px;
+    min-width: 0;
+  }
+  .claim {
+    display: flex;
+    align-items: center;
     min-width: 0;
     min-height: var(--line-h);
     padding: 0;
@@ -205,7 +228,8 @@
     /* The sign of membership is in the font for formulas only. */
     font-family: "Source Sans 3", "STIX Two Math", sans-serif;
     font-size: var(--fs-s);
-    line-height: 1.25;
+    /* Three rows on a phone, as for the bounds of a tile, are not higher than the line. */
+    line-height: 1.2;
   }
   .rest :global(.sign) {
     vertical-align: -2px;

@@ -868,6 +868,30 @@ const single = {
     }
   },
 
+  async "the line and the picture come to rest where the words need more rows than the line has"() {
+    for (const [width, height, textSize] of [[480, 320, 1], [444, 400, 1], [320, 568, 1.5], [360, 640, 2], [700, 420, 2], [1024, 768, 2]]) {
+      const t = await open({ width, height }, "light", { store: { settings: JSON.stringify({ textSize }) } });
+      const { page } = t;
+      for (const text of ["y = tan x", "x^2 + y^2 = 4", "sin(20x) sin(20y) = 0"]) {
+        if (text === "y = tan x") {
+          await page.getByRole("textbox", { name: "Equation" }).click();
+          await page.keyboard.press("Control+a");
+          await page.keyboard.type(text);
+        } else await edit(t, 1, text);
+        await field(page, 1).press("Escape");
+        await settled(page);
+        // A change of the size would begin again after the rest that the words wait for.
+        const sizes = new Set();
+        for (let i = 0; i < 12; i++) {
+          sizes.add(JSON.stringify([await plot(page).boundingBox(), await plot(page).getAttribute("data-ready"), await line(page).locator(".word").innerText()]));
+          await page.waitForTimeout(50);
+        }
+        assert.equal(sizes.size, 1, `${text} at ${width} x ${height}, ${textSize}: ${[...sizes].slice(0, 3)}`);
+      }
+      await finish(t);
+    }
+  },
+
   async "the answer to a finished equation is read out once, and nothing while a slider moves"() {
     const t = await open("computer");
     const { page } = t;
