@@ -103,7 +103,7 @@ function inPlane(session: Session, none: boolean): Command[] {
       id: "tiles", icon: "tiles", disabled: none || target === null, minor: true, checked: session.tilesId !== null,
       label: "Empty tiles",
       name: number === null ? undefined : `${session.tilesId === null ? "Show" : "Hide"} the empty tiles of equation ${number}`,
-      equation: target && number !== null && session.entries.length > 1 ? { number, colour: target.colour } : null,
+      equation: target && number !== null && session.lines.length > 1 ? { number, colour: target.colour } : null,
       run: () => session.toggleTiles(),
     },
     { id: "first-view", label: "First view", keys: "0", run: () => session.reset() },

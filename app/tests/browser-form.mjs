@@ -335,6 +335,100 @@ export const formSingle = {
     }
   },
 
+  async "a message takes neither Stop nor the values of a tool away, and one about a fault goes with the next action"() {
+    for (const size of ["computer", "phone"]) {
+      const t = await open(size);
+      const { page, press } = t;
+      await open2(t, /Two curves/);
+      const words = () => line(page).locator(".word").innerText();
+      const notice = page.getByTestId("notice");
+      const fail = async () => {
+        const [chooser] = await Promise.all([page.waitForEvent("filechooser"), command(t, "Open file")]);
+        await chooser.setFiles({ name: "bad.cartesian", mimeType: "text/plain", buffer: Buffer.from("hello") });
+        await notice.getByText(/bad\.cartesian was not opened/).waitFor();
+        await page.waitForTimeout(400);
+      };
+      await fail();
+      // Looking at it and going to its button is no answer.
+      await page.keyboard.press("Tab");
+      assert.equal(await notice.count(), 1);
+      await command(t, "Trace a curve");
+      const box = await plot(page).boundingBox();
+      const near = { position: { x: box.width * 0.6, y: box.height * 0.4 } };
+      await (t.touch ? plot(page).tap(near) : plot(page).hover(near));
+      await readout(t).getByText("Undecided", { exact: true }).waitFor();
+      assert.equal(await notice.count(), 0);
+      if (t.touch) await press(line(page).getByRole("button", { name: "End trace" }));
+      else await plot(page).press("Escape");
+      assert.equal(await words(), "Enclosed");
+      await fail();
+      await press(sign(page, 2));
+      await until("the words after the message", async () => (await notice.count()) === 0 && (await words()) === "Enclosed");
+      // A message with a way back stays beside a plot that takes long, and so does its button.
+      await press(page.getByRole("button", { name: "More for equation 2" }));
+      await press(page.getByRole("menuitem", { name: /^Delete/ }));
+      await notice.getByText("Equation 2 was deleted.").waitFor();
+      const slow = `0*(${Array.from({ length: 99 }, (_, i) => `(x+${i})^y`).join("+")}) = 0`;
+      await edit(t, 1, slow);
+      await line(page).getByRole("button", { name: "Stop" }).waitFor();
+      assert.equal(await notice.count(), 1, "the way back is there as well");
+      await press(line(page).getByRole("button", { name: "Stop" }));
+      await until("the end of the plot", async () => (await line(page).getByRole("button", { name: "Stop" }).count()) === 0);
+      await finish(t);
+    }
+  },
+
+  async "the claim about equation 1 has its number as soon as a second line is open"() {
+    for (const size of ["computer", "phone"]) {
+      const t = await open(size);
+      const { page } = t;
+      await field(page, 1).fill("y = sin x");
+      await settled(page);
+      assert.equal(await line(page).locator(".nb").count(), 0, "one equation needs none");
+      await field(page, 1).press("Enter");
+      await field(page, 2).waitFor();
+      await settled(page);
+      assert.equal(await line(page).locator(".claim .nb").innerText(), "1");
+      assert.equal(await page.getByRole("button", { name: "Hide the empty tiles of equation 1" }).locator(".nb").innerText(), "1");
+      await finish(t);
+    }
+  },
+
+  async "space: while a slider moves nothing is stated, and the words do not blink"() {
+    const project = "cartesian-project 2\ntitle = T\n[view]\npicture = space\n[equation 1]\nplace = space\nformula = x^2+y^2+a z^2 = 9\n[parameter a]\nvalue = 1\nrange = -5 to 5\n";
+    const t = await open("computer", "light", { store: { project } });
+    const { page } = t;
+    await settled(page);
+    await page.evaluate(() => {
+      window.log = [];
+      const look = () => {
+        const line = document.querySelector("[data-test=line]").innerText.replace(/\s+/g, " ").trim();
+        const sign = document.querySelector("[data-test=evidence] [role=img]")?.ariaLabel ?? "";
+        const now = `${line} # ${sign}`;
+        if (window.log.at(-1) !== now) window.log.push(now);
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    const b = await page.getByRole("slider", { name: "Parameter a" }).boundingBox();
+    const y = b.y + b.height / 2;
+    await page.mouse.move(b.x + 60, y);
+    await page.mouse.down();
+    for (let i = 0; i < 40; i++) {
+      await page.mouse.move(b.x + 60 + 2 * i, y);
+      await page.waitForTimeout(16);
+    }
+    const during = await page.evaluate(() => window.log.slice());
+    assert.ok(during.length <= 2, during.join("\n"));
+    assert.equal(during.at(-1).trim(), "#", "empty");
+    await page.mouse.up();
+    assert.match(await settled(page), /Measured/);
+    const all = await page.evaluate(() => window.log);
+    assert.ok(all.length <= 6, all.join("\n"));
+    assert.match(all.at(-1), /^Surface 1: Measured .* # Measured, /);
+    await finish(t);
+  },
+
   async "a number is seen with all its digits, or dots stand at its end and the tooltip has it"() {
     for (const more of [{}, large]) {
       for (const size of Object.keys(sizes)) {

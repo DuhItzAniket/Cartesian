@@ -61,6 +61,20 @@
     if (height > untrack(() => kept)) needed = { of: place, height };
   });
 
+  /** What waits for an answer, and the values of a tool, are what the user wants to see now; a message gives way to them. */
+  const notice = $derived(claim?.question !== undefined || claim?.action?.kind === "end" ? null : session.notice);
+  /**
+   * A message about a fault stays until the next thing that somebody does, so that the words about the picture come back.
+   * Only when a press or a key has ended, or what is pressed could move away from under the finger.
+   */
+  let faced: typeof session.notice = null;
+  const face = () => (faced = session.notice);
+  const answer = (e: Event) => {
+    if (!faced?.wrong || session.notice !== faced || session.dialog !== null) return;
+    if (e instanceof KeyboardEvent ? /^(Tab|Shift|Control|Alt|Meta|Escape)$/.test(e.key) : line.querySelector("[data-test=notice]")?.contains(e.target as Node)) return;
+    session.notice = null;
+  };
+
   const act = () => claim?.action && content.act?.(claim.action.kind);
 
   let line: HTMLElement;
@@ -106,7 +120,13 @@
   });
 </script>
 
-<svelte:window onpointerdown={(e) => open && !line.contains(e.target as Node) && (open = false)} />
+<svelte:window
+  onpointerdown={(e) => open && !line.contains(e.target as Node) && (open = false)}
+  onpointerdowncapture={face}
+  onkeydowncapture={face}
+  onclick={answer}
+  onkeyup={answer}
+/>
 
 {#snippet parts()}
   {#if about}<span class="hidden-text">{about}: </span>{/if}
@@ -120,9 +140,21 @@
   {/if}
 {/snippet}
 
+{#snippet working()}
+  {#if work}
+    <span class="work">
+      <Sign kind="working" size={20} name={work.name} title={work.name} />
+      {#if work.share !== null}<span class="s">{Math.round(100 * work.share)} %</span>{/if}
+      {#if work.stop}<IconButton icon="stop" label="Stop" onclick={() => work.stop?.()} />{/if}
+    </span>
+  {/if}
+{/snippet}
+
 <div class={["below", { two }]} data-test="line" bind:this={line} bind:clientWidth={width} style:min-height={kept > 0 ? `max(var(--line-h), ${kept}px)` : undefined}>
-  {#if session.notice}
+  {#if notice}
     <Notice {session} />
+    {@render working()}
+    {#if aside && !small}<span class="ask">{@render aside()}</span>{/if}
   {:else}
     {#if claim && shown && claim.sentences.length > 0}
       <button type="button" class={["claim", claim.sign]} bind:this={button} title={open ? undefined : claim.sentences[0]} aria-expanded={session.detailsInSight ? undefined : open} onclick={press}><span class="words" bind:this={words}>{@render parts()}</span></button>
@@ -140,13 +172,7 @@
         {/if}
       </span>
     {/if}
-    {#if work}
-      <span class="work">
-        <Sign kind="working" size={20} name={work.name} title={work.name} />
-        {#if work.share !== null}<span class="s">{Math.round(100 * work.share)} %</span>{/if}
-        {#if work.stop}<IconButton icon="stop" label="Stop" onclick={() => work.stop?.()} />{/if}
-      </span>
-    {/if}
+    {@render working()}
     {#if aside}<span class="ask">{@render aside()}</span>{/if}
     {#if controls}<div class="controls">{@render controls()}</div>{/if}
     {#if small && !controls && claim?.action?.kind !== "end" && (session.subject !== null || session.picture === "simulate" || session.picture === "data")}

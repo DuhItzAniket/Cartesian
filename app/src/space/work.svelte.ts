@@ -25,6 +25,8 @@ const NOTICEABLE = 150;
 const REST = 140;
 /** Points of the surface that is shown while the user decides about the memory for a finer one. */
 const POINTS = 2_000_000;
+/** After a movement of a value the page waits this long before it speaks about the surface again, as in the plane. */
+const QUIET = 180;
 /** Halvings for the curve of a section: cells about as wide as a pixel of the picture. */
 const DEPTH = 10;
 
@@ -79,6 +81,9 @@ export class SpaceWork {
   #plots = $state.raw<ReadonlyMap<number, PlotResult>>(new Map());
   #shapes = $state.raw<ReadonlyMap<number, { key: string; result: PolytopeResult | PlotError }>>(new Map());
   #picture = $state.raw<SpacePicture | null>(null);
+  /** A value of a surface is changing. Nothing is stated about it meanwhile. */
+  moving = $state(false);
+  #movingTimer: ReturnType<typeof setTimeout> | undefined;
   /** Share of the running surface that is done. */
   progress = $state(0);
 
@@ -132,6 +137,14 @@ export class SpaceWork {
       this.#onTime(id);
     }
     clearTimeout(this.#restTimer);
+    clearTimeout(this.#movingTimer);
+    if (this.moving) this.moving = false;
+  }
+
+  #stir(): void {
+    if (!this.moving) this.moving = true;
+    clearTimeout(this.#movingTimer);
+    this.#movingTimer = setTimeout(() => (this.moving = false), QUIET);
   }
 
   #requestOf(e: Equation, space: Space): SurfaceRequest | null {
@@ -187,6 +200,7 @@ export class SpaceWork {
     if ((request ? keyOf(request) : "") === (before ? keyOf(before) : "")) return;
     const surface = this.#surfaces.get(id) ?? new LatestSurface(this.#session.engine, (o) => this.#receive(id, o), (share) => (this.progress = share));
     this.#surfaces.set(id, surface);
+    if (before && request && before.equation === request.equation && contentOf(before) !== contentOf(request)) this.#stir();
     if (this.#stopped.has(id)) this.#stopped = new Set([...this.#stopped].filter((s) => s !== id));
     if (!request || !reading?.ok) {
       this.#wanted.delete(id);

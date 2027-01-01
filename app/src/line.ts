@@ -29,7 +29,8 @@ export interface LineContent {
   act?(action: Action): void;
 }
 
-const isMany = (session: Session) => session.entries.length > 1;
+/** A new line counts as soon as it is open: on a phone it stands right below the claim, which must not seem to be about it. */
+const isMany = (session: Session) => session.lines.length > 1;
 export const nameOf = (session: Session, e: Equation) => `${e.shape ? "Shape" : session.inSpace ? "Surface" : "Equation"} ${session.numberOf(e.id)}`;
 
 /** What may be said about an entry of the list, or null. */
@@ -40,6 +41,7 @@ export function claimOf(session: Session, e: Equation): Claim | null {
   const n = session.numberOf(e.id);
   const about = { subject: isMany(session) ? { number: n, colour: e.colour } : null, n, late: session.isLate(e.id), stopped: session.isStopped(e.id) };
   if (session.inSpace) {
+    if (session.space.moving && (state.kind === "surface" || state.kind === "plotting")) return null;
     if (session.lightPicture && state.kind === "surface") return { ...lightClaim, subject: about.subject };
     const form = state.kind === "surface" ? state.result.form : "formula" in state ? (state.formula?.form ?? "surface") : "surface";
     return spaceClaim(state, { ...about, cells: e.look.cells ?? normalCells(form) });
@@ -52,6 +54,7 @@ export function claimOf(session: Session, e: Equation): Claim | null {
 /** What may be said about the curves of the section, or null if it cuts nothing. */
 export function claimOfSection(session: Session): Claim | null {
   const { section, box } = session.project.space;
+  if (session.space.moving) return null;
   if (session.lightPicture) return lightClaim;
   const cut = session.entries.flatMap((e) => {
     const state = session.told.get(e.id);
@@ -109,6 +112,8 @@ export function lineOf(session: Session, beside: boolean): LineContent {
     if (!inSpace && session.tool === "trace" && entry) return line(traceClaim({ number: session.numberOf(entry.id), colour: entry.colour }, null));
   }
   if (inSpace && session.spaceTool === "pan") return line(moveClaim, "");
+  // While a value moves the words would come and go with every step, and so would the share of a work that begins anew.
+  if (inSpace && session.space.moving) return { ...line(null), work: null };
   if (inSpace && session.lightPicture && !session.shapeShown) return line(lightClaim, "");
   if (inSpace && session.atSection) {
     const claim = claimOfSection(session);

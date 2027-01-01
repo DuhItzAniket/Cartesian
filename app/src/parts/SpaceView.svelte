@@ -577,7 +577,7 @@
     aria-label={description}
     aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown + - 0 F X Y Z P S PageUp PageDown"
     tabindex="0"
-    data-ready={!session.busy && session.settled && !gazing && !gliding && !drawing}
+    data-ready={!session.busy && session.settled && !session.space.moving && !gazing && !gliding && !drawing}
     data-graphics={graphics}
     onpointerdown={down}
     onpointermove={move}
