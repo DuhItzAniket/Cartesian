@@ -447,8 +447,12 @@ pub async fn open_file<R: Runtime>(
     let mut dialog = dialog(&window);
     // Android and iOS do not know the ending and would offer no file.
     if cfg!(desktop) {
+        let endings: &[&str] = match ending {
+            "csv" => &["csv", "tsv", "txt", "dat"],
+            _ => &[ending],
+        };
         dialog = dialog
-            .add_filter(label, &[ending])
+            .add_filter(label, endings)
             .add_filter("All files", &["*"]);
     }
     let chosen = tauri::async_runtime::spawn_blocking(move || dialog.blocking_pick_file());
@@ -465,12 +469,31 @@ pub async fn open_file<R: Runtime>(
     if bytes.len() as u64 > MAX_OPENED {
         return Err("The file is larger than 4 MB.".into());
     }
-    let text = String::from_utf8(bytes).map_err(|_| "The file is not a text file.")?;
+    let text = match ending {
+        "csv" => table_text(bytes),
+        _ => String::from_utf8(bytes).map_err(|_| "The file is not a text file.")?,
+    };
     let name = shown_name(&path);
     if ending == "cartesian" {
         current.offer(path);
     }
     Ok(Some(Opened { name, text }))
+}
+
+/// Programs write tables as UTF-8, as UTF-16 with a mark at the start, or in an old encoding of one byte, in
+/// which only names of columns can hold other letters. `decodeTable` in `src/data/table.ts` does the same.
+fn table_text(bytes: Vec<u8>) -> String {
+    let unit: fn([u8; 2]) -> u16 = match bytes.get(..2) {
+        Some([0xff, 0xfe]) => u16::from_le_bytes,
+        Some([0xfe, 0xff]) => u16::from_be_bytes,
+        _ => {
+            return String::from_utf8(bytes)
+                .unwrap_or_else(|e| e.as_bytes().iter().map(|b| char::from(*b)).collect());
+        }
+    };
+    let (pairs, _) = bytes[2..].as_chunks();
+    let units: Vec<u16> = pairs.iter().map(|pair| unit(*pair)).collect();
+    String::from_utf16_lossy(&units)
 }
 
 /// The page could read the file that was opened last: it holds the project with this number, and saving goes
@@ -542,6 +565,25 @@ mod tests {
         current.forget();
         current.accept(1);
         assert_eq!((now(1), now(2)), (None, None));
+    }
+
+    #[test]
+    fn tables_come_in_several_encodings() {
+        let text = "L\u{e4}nge;Kraft\n1,5;2\n";
+        let wide = |mark: [u8; 2], bytes: fn(u16) -> [u8; 2]| {
+            let units = text.encode_utf16().flat_map(bytes);
+            mark.into_iter().chain(units).collect::<Vec<u8>>()
+        };
+        let latin = text.chars().map(|c| c as u8).collect();
+        for bytes in [
+            text.as_bytes().to_vec(),
+            latin,
+            wide([0xff, 0xfe], u16::to_le_bytes),
+            wide([0xfe, 0xff], u16::to_be_bytes),
+        ] {
+            assert_eq!(table_text(bytes), text);
+        }
+        assert_eq!(table_text(vec![0xff, 0xfe, 0x31]), "");
     }
 
     #[test]

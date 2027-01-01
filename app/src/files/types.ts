@@ -32,6 +32,7 @@ export interface Files {
   save(name: string, files: readonly Part[]): Promise<Saved | null>;
   /** Saves the project with the number `document` and returns the name of the file, or null as above. With `again` it goes into the file that was chosen for it. */
   saveProject(document: number, name: string, content: string, again: boolean): Promise<string | null>;
+  /** For `csv` the user can also choose other tables: tsv, txt and dat, in any of the usual encodings. */
   open(ending: Ending): Promise<Opened | null>;
   /** The file that was opened last holds the project with this number: saving it again goes into the file. */
   accept(document: number): Promise<void>;
