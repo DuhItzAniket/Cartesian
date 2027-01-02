@@ -9,7 +9,7 @@ import {
  * Words that are seen and not only read out: two letters or more outside formulas, units and the name of the project.
  * `but` leaves out parts of the page that have no limit, such as the table of the keys.
  */
-const visibleWords = (page, root = "body", but = "none") =>
+export const visibleWords = (page, root = "body", but = "none") =>
   page.evaluate(([root, but]) => {
     const words = [];
     const walk = document.createTreeWalker(document.querySelector(root), NodeFilter.SHOW_TEXT);
@@ -22,7 +22,7 @@ const visibleWords = (page, root = "body", but = "none") =>
   }, [root, but]);
 
 /** Texts and formulas of which a part lies outside the window or outside a part of the page that does not scroll. */
-const cutTexts = (page, root = "body") =>
+export const cutTexts = (page, root = "body") =>
   page.evaluate((root) => {
     const out = [];
     const seen = (rects, from, name) => {

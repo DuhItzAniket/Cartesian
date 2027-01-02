@@ -214,4 +214,4 @@ No gate of the phases below is met. Simulate and Data have a view since 2 Januar
 |---|---|---|
 | 4c. Simulate | Systems of ordinary differential equations as text, runs that are compared with a finer run, pause, saving and continuing, arrows of the direction field (entry 052) | Fields, many particles, a Hamiltonian as input, own spacetimes, changes during a run |
 | 5. Find a formula | Laws from measured pairs, tables from files and pasted text (entry 054) | Trajectories and fields, about which the gate speaks; the comparison on the validation records. The limit of 0.2 s is missed: a search takes 0.3 to 10 s on a laptop. No phone was measured |
-| 6. Version 1.0 | Simplification with steps, conditions and a certificate as a file, and derivatives (entry 053) | The view; a check by Lean in the application; the run of the workflow that gives 12 stored certificates to Lean; the manual |
+| 6. Version 1.0 | Simplification with steps, conditions and a certificate as a file, and derivatives (entry 053), and their view | A check by Lean in the application; the run of the workflow that gives 12 stored certificates to Lean; the manual |

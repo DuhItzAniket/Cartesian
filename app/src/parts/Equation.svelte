@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
+  import Algebra from "../algebra/Algebra.svelte";
   import type { Formula as Read } from "../engine/types.ts";
   import Formula from "../formula/Formula.svelte";
   import { hasMath } from "../formula/text.ts";
@@ -155,6 +156,7 @@
     </div>
     {#if shape && session.shapeShown?.id === id}<div class="block"><ShapeControls {session} /></div>{/if}
   {/if}
+  {#if session.algebra.shownFor(equation)}<Algebra {session} {equation} {number} />{/if}
 </li>
 
 {#snippet evidence()}

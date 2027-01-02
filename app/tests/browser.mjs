@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { build, preview } from "vite";
 import { check as checkAndroid } from "../scripts/android-check.mjs";
+import { algebraFlows, algebraSingle } from "./browser-algebra.mjs";
 import { dataFlows, dataSingle } from "./browser-data.mjs";
 import { formSingle } from "./browser-form.mjs";
 import { simulateFlows, simulatePhone, simulateSingle } from "./browser-simulate.mjs";
@@ -2436,10 +2437,10 @@ async function run(name, step) {
   }
 }
 
-for (const [name, step] of Object.entries({ ...single, ...formSingle, ...spaceSingle, ...simulateSingle, ...dataSingle })) await run(name, step);
+for (const [name, step] of Object.entries({ ...single, ...formSingle, ...spaceSingle, ...algebraSingle, ...simulateSingle, ...dataSingle })) await run(name, step);
 for (const size of Object.keys(sizes)) {
   for (const scheme of ["light", "dark"]) {
-    for (const [name, step] of Object.entries({ ...flows, ...spaceFlows, ...simulateFlows, ...dataFlows, ...(isPhone(size) ? { ...phoneOnly, ...spacePhone, ...simulatePhone } : {}) })) {
+    for (const [name, step] of Object.entries({ ...flows, ...spaceFlows, ...algebraFlows, ...simulateFlows, ...dataFlows, ...(isPhone(size) ? { ...phoneOnly, ...spacePhone, ...simulatePhone } : {}) })) {
       await run(`${size}, ${scheme}: ${name}`, async () => {
         const t = await open(size, scheme);
         try {
