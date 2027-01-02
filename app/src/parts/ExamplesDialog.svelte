@@ -17,7 +17,7 @@
   });
 </script>
 
-<Dialog title="Examples" kind="medium" onclose={close}>
+<Dialog title="Examples" kind="tall" onclose={close}>
   <div class="all">
     {#each groups as { picture, Own, list } (picture)}
       <section>
@@ -30,17 +30,23 @@
 
 <style>
   .all {
-    --across: 5;
+    --across: 6;
     flex: 1;
     display: grid;
     align-content: start;
-    gap: 20px;
-    padding: 16px 24px 24px;
+    gap: 16px;
+    padding: 20px 24px 24px;
     overflow: auto;
     background: var(--paper);
   }
-  h2 {
-    margin-bottom: 8px;
+  /* The names of the pictures in a column, so that all of them are in sight. */
+  section {
+    display: grid;
+    grid-template-columns: 5.5rem minmax(0, 1fr);
+    gap: 8px;
+  }
+  :global(:is([data-layout="phone"], [data-layout="flat"])) section {
+    grid-template-columns: minmax(0, 1fr);
   }
   :global([data-layout="phone"]) .all {
     --across: 3;

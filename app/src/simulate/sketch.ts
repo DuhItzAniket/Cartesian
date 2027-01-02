@@ -14,9 +14,16 @@ export interface Sketch {
 }
 const made = new Map<string, Sketch>();
 
-export async function sketch(engine: Engine, example: SystemExample): Promise<Sketch> {
-  const before = made.get(example.title);
-  if (before) return before;
+let queue: Promise<unknown> = Promise.resolve();
+
+/** One after the other: the engine keeps few runs open, and the one of the project is among them. */
+export function sketch(engine: Engine, example: SystemExample): Promise<Sketch> {
+  const next = queue.then(() => made.get(example.title) ?? compute(engine, example));
+  queue = next.catch(() => {});
+  return next;
+}
+
+async function compute(engine: Engine, example: SystemExample): Promise<Sketch> {
   const project = projectOfSystem(example);
   const entry = project.system!;
   const system = (await engine.readSystem(entry.lines.join("\n"))) as System;
