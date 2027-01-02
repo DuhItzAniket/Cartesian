@@ -53,10 +53,13 @@ function joined(parts: readonly FormulaNode[]): FormulaNode[] {
   const out: FormulaNode[] = [];
   parts.forEach((part, i) => {
     const before = out.at(-1);
-    if (part[0] !== "row" || !isSign(part[1], MINUS) || i === 0) return void (i === 0 ? out.push(...partsOf(part)) : out.push(part));
+    // At the start and behind a relation the minus is the sign of its term, and stays in a row of its own: between two terms it
+    // would have the space of a difference.
+    if (part[0] !== "row" || !isSign(part[1], MINUS) || i === 0) return void out.push(part);
     const factor = before?.[0] === "times" || parts[i + 1]?.[0] === "times";
     if (factor || isSign(before, MINUS) || !isSign(before)) return void out.push(["brackets", part]);
-    if (isSign(before, "+")) out.pop();
+    if (!isSign(before, "+")) return void out.push(part);
+    out.pop();
     out.push(...partsOf(part));
   });
   return out;

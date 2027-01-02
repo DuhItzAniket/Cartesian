@@ -148,6 +148,7 @@
   .starts {
     grid-column: 2 / -1;
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     margin: 4px 8px 2px 0;
   }

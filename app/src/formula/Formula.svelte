@@ -42,7 +42,7 @@
     {:else}
       {const [, letter, primes] = $derived(indexed(node[1]))}
       <!-- The index stands below the primes, which are as large as those without an index. -->
-      {#if primes}<msubsup><mi>{letter}</mi><mi>{node[2]}</mi><mpadded voffset="-0.48em"><mi class="primes">{primes}</mi></mpadded></msubsup>{:else}<msub><mi>{letter}</mi><mi>{node[2]}</mi></msub>{/if}
+      {#if primes}<msubsup><mi>{letter}</mi><mi>{node[2]}</mi><mpadded voffset="-0.48em" height="0.35em"><mi class="primes">{primes}</mi></mpadded></msubsup>{:else}<msub><mi>{letter}</mi><mi>{node[2]}</mi></msub>{/if}
     {/if}
   {:else if node[0] === "sign"}<mo>{node[1]}</mo>
   {:else if node[0] === "times"}<mo>{dots || node[1] ? "\u00b7" : "\u2062"}</mo>

@@ -211,6 +211,11 @@
     gap: 8px;
     min-width: 0;
   }
+  /* The words wrap before the time of a run gives way. */
+  .timed:not(.apart) > .controls {
+    flex: none;
+    margin-left: auto;
+  }
   .two > .controls {
     flex-basis: 100%;
   }
