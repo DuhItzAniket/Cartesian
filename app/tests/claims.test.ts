@@ -321,6 +321,11 @@ test("the end of a run and its warnings stand in the line", async () => {
   assert.equal(lost.sentences[0], "x grows without bound near t = 1.");
   const stiff = runClaim({ ...fall.part, evidence: "Preview", ended: "finished", endedAt: 20, warnings: ["stiff"] }, { system: fall.system, moving: false });
   assert.deepEqual([stiff.sign, stiff.rest.at(-1)], ["warning", "stiff"]);
+  // A stiff system takes hardly more steps the second time, and the warning stands beside that.
+  const vanDerPol = await ran({ system: "x'' = 1000(1 - x^2) x' - x", parameters: { "x(0)": 2, "x'(0)": 0 }, end: 20, rows: 200 });
+  const slow = runClaim(vanDerPol.part, { system: vanDerPol.system, moving: false });
+  assert.deepEqual([slow.sign, slow.word, slow.rest], ["warning", "Preview", ["finer run hardly finer", "stiff"]]);
+  assert.doesNotMatch(slow.sentences.join(" "), /dashed/);
   // Both agree to the end, so nothing is dashed, and only the warning stands against the word Measured.
   const agreed = runClaim({ ...fall.part, evidence: "Preview", warnings: ["stiff"] }, { system: fall.system, moving: false });
   assert.deepEqual([agreed.sign, agreed.word, agreed.rest], ["warning", "Preview", ["stops at t = 1", "both runs agree", "stiff"]]);
