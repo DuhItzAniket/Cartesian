@@ -1039,7 +1039,7 @@ export const formSingle = {
     await finish(t);
   },
 
-  async "the help has no scroll bar on a laptop of the usual size, and the page of its keys fits"() {
+  async "the help has no scroll bar on a laptop of the usual size and on a tablet, and the page of its keys fits"() {
     const t = await open("computer");
     const { page } = t;
     await page.keyboard.press("Escape");
@@ -1049,6 +1049,13 @@ export const formSingle = {
     const { high, seen } = await help.evaluate((e) => ({ high: e.scrollHeight, seen: e.clientHeight }));
     assert.ok(high <= seen, `${high} of ${seen}`);
     await finish(t);
+    // A tablet has no keys to show, and the foot stays in one line.
+    const tablet = await open("tablet");
+    await command(tablet, "Help");
+    const all = tablet.page.getByRole("group", { name: "Help" });
+    await until("the formulas", async () => (await all.locator("table math").count()) === 8);
+    assert.ok(await all.evaluate((e) => e.scrollHeight <= e.clientHeight), "the help scrolls on a tablet");
+    await finish(tablet);
   },
 
   async "keyboard only: an example, the fold of the help, the settings, and the focus comes back"() {

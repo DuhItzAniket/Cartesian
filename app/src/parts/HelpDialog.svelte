@@ -313,6 +313,13 @@
     .keys section {
       break-inside: avoid;
     }
+    /* One line on a tablet, so that nothing is left for a second one below the border. */
+    .about {
+      column-gap: 14px;
+      margin-top: 2px;
+      padding-top: 2px;
+      font-size: var(--fs-s);
+    }
     .keys section:first-child {
       margin-top: 0;
     }
