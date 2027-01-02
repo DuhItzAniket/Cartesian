@@ -33,7 +33,7 @@
   </div>
   {#if beside}<div class={["beside", { short: !data }]}><DataTable {session} /></div>{/if}
   {#if !beside && data}<div class="scroll" {@attach fadeBelow}><LawList {session} /></div>{/if}
-  {#if !data && table.rows.length === 0}<div class="examples"><DataExamples {session} /></div>{/if}
+  {#if session.blank && table.rows.length === 0}<div class="examples"><DataExamples {session} /></div>{/if}
 </div>
 
 {#if small && table.open}

@@ -229,6 +229,19 @@ const paste = (page, text) =>
     (document.activeElement ?? document.body).dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
   }, text);
 
+dataSingle["data: a project with an equation offers no example, which would close it"] = on("computer", {}, async (t) => {
+  const { page } = t;
+  await field(page, 1).fill("y = x");
+  await field(page, 1).press("Escape");
+  await t.press(page.getByRole("radio", { name: "Data", exact: true }));
+  await settled(page);
+  assert.equal(await page.getByRole("button", { name: boyle }).count(), 0);
+  await page.getByRole("button", { name: "Open data" }).waitFor();
+  await t.press(page.getByRole("radio", { name: "Simulate", exact: true }));
+  await settled(page);
+  assert.equal(await page.getByRole("list", { name: "Examples" }).count(), 0);
+});
+
 dataSingle["data: pasted, dropped, refused, and back with Undo"] = on("computer", {}, async (t) => {
   const { page } = t;
   await atData(t);

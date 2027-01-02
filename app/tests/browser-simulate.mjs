@@ -1,6 +1,6 @@
 // Runs of systems in the browser: every flow at every size, and tests that need one size only.
 import assert from "node:assert/strict";
-import { accessible, download, caption, isPhone, line, open, openDetails, overflow, picture, pictures, plot, settled, statement, until } from "./browser-tools.mjs";
+import { accessible, command, download, caption, field, isPhone, line, open, openDetails, overflow, picture, pictures, plot, settled, statement, until } from "./browser-tools.mjs";
 
 /** A project file with a system. `letters` are values of letters, also of start values such as x(0). */
 const fileOf = (lines, letters = {}, more = []) =>
@@ -13,6 +13,7 @@ const fileOf = (lines, letters = {}, more = []) =>
 const pendulum = fileOf(["θ'' = -(g/l) sin θ - b θ'", "E = θ'^2/2 - (g/l) cos θ"], { g: 9.81, l: 1, b: 0.2, "theta(0)": 2, "theta'(0)": 0 });
 const orbit = fileOf(["x'' = -x/r^3", "y'' = -y/r^3", "r = sqrt(x^2 + y^2)"], { "x(0)": 0.4, "x'(0)": 0, "y(0)": 0, "y'(0)": 2 });
 const lorenz = fileOf(["x' = 10 (y - x)", "y' = x (28 - z) - y", "z' = x y - 8z/3"], { "x(0)": 1, "y(0)": 1, "z(0)": 1 }, ["end = 40", "rows = 8000"]);
+/** Nothing to simulate, and an equation in the plane. */
 const empty = fileOf([]);
 
 /** Starts the page again with this project, as after the last use of the device. */
@@ -79,7 +80,10 @@ const details = async (t, action) => {
 export const simulateFlows = {
   async "simulate: an example runs, is compared with a finer run, plays and is scrubbed"(t) {
     const { page, press } = t;
-    await begin(t, empty);
+    await command(t, "New project");
+    await field(page, 1).press("Escape");
+    await press(page.getByRole("radio", { name: "Simulate", exact: true }));
+    await settled(page);
     const examples = page.getByRole("list", { name: "Examples" }).getByRole("button");
     assert.deepEqual(await examples.allInnerTexts(), ["Pendulum", "Orbit", "Lorenz", "Prey"]);
     await until("the pictures of the examples", () => page.evaluate(() => [...document.querySelectorAll(".examples canvas")].every((c) => c.width !== 300)));
@@ -131,6 +135,7 @@ export const simulateFlows = {
   async "simulate: a system is typed, with start values, sliders and an error at its place"(t) {
     const { page, press, touch } = t;
     await begin(t, empty);
+    assert.equal(await page.getByRole("list", { name: "Examples" }).count(), 0, "an example would close the project with its equation in the plane");
     const first = lineField(page, 1);
     assert.equal(await first.evaluate((e) => e === document.activeElement), !touch, "a touch screen shows its keyboard when it is asked to");
     await press(first);
