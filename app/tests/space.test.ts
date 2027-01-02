@@ -550,6 +550,8 @@ test("a long formula is divided before signs of the outermost sum, and between b
   assert.deepEqual(parts("z = -x + y").length, 2, "neither z = nor the sign of -x stands alone");
   assert.deepEqual(parts("y = 3 sin(x) cos(5x) - 1"), ["y = 3 sin(x)", "cos(5x)", "\u22121"], "and between two functions");
   assert.deepEqual(parts("y = 3 x sin(x + 1)"), ["y = 3x sin(x + 1)"], "a letter stays with its function");
+  assert.deepEqual(parts("z = (x^2 + 3y^2) e^(1 - x^2 - y^2)").length, 2, "and before a power with a long exponent");
+  assert.deepEqual(parts("z = (x + 3) e^x").length, 1);
 });
 
 test("a function stands apart from the factor beside it, also where a formula is divided", () => {

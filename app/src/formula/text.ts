@@ -42,11 +42,13 @@ export function lineOf(node: FormulaNode): string {
 
 /**
  * The parts between which a formula may go on in the next line: before every sign of the outermost sum and relation. The
- * sign begins the new line, as in books. A product is divided only between two factors that have brackets, and nothing inside them.
+ * sign begins the new line, as in books. A product is divided only beside brackets, before another pair of them or before a
+ * power with a long exponent, and nothing inside them is.
  */
 export function partsOf(node: FormulaNode): FormulaNode[][] {
   const flat = (n: FormulaNode): FormulaNode[] => (n[0] === "row" ? (n.slice(1) as FormulaNode[]).flatMap(flat) : [n]);
   const bracket = (n: FormulaNode | undefined): boolean => n?.[0] === "brackets" || n?.[0] === "call" || (n?.[0] === "power" && bracket(n[1]));
+  const long = (n: FormulaNode | undefined): boolean => n?.[0] === "power" && n[2][0] === "row";
   const parts: FormulaNode[][] = [[]];
   const all = flat(node);
   all.forEach((n, i) => {
@@ -55,7 +57,7 @@ export function partsOf(node: FormulaNode): FormulaNode[][] {
     // "z =" stays with what follows; a line with a single letter would be lost.
     const alone = parts.length === 1 && parts[0].length === 1 && parts[0][0][0] === "name";
     if (n[0] === "sign" && n[1] !== "," && before && before[0] !== "sign" && !alone) parts.push([n]);
-    else if (n[0] === "times" && !n[1] && bracket(before) && bracket(next)) {
+    else if (n[0] === "times" && !n[1] && bracket(before) && (bracket(next) || long(next))) {
       // Beside a function the product stays at the end of its piece, where it becomes a thin space.
       if (before![0] === "call" || next![0] === "call") parts.at(-1)!.push(n);
       parts.push([]);
