@@ -379,14 +379,27 @@ export function lawsClaim(result: LawsResult, index: number, closest = false): C
 
 // Algebra --------------------------------------------------------------------------------------------
 
+/** A search for a shorter form or a derivative is given up after so many seconds. */
+export const LONGEST_SEARCH = 10;
+
+/** Nothing shorter was found. That is no claim that there is nothing. */
+export const unchangedText = ({ stop }: Pick<Simplified, "stop">): string =>
+  stop === "saturated" ? "No shorter form found" : stop === "unsupported" ? "Not searched: a number in it is not finite" : "No shorter form found, search stopped at its limit";
+
 /** Steps are no evidence of their own kind. They have a number and this sentence, and no word. */
-export const stepsSentence = ({ steps, conditions }: Pick<Simplified, "steps" | "conditions">) =>
-  `${count(steps.length, "step")}, replayed by this application, not by Lean. Both forms are equal wherever both are defined${conditions.length > 0 ? " and the conditions beside the result hold" : ""}.`;
+export const stepsSentence = ({ steps, conditions, stop }: Pick<Simplified, "steps" | "conditions" | "stop">) =>
+  `${count(steps.length, "step")}, replayed by this application, not by Lean. Both forms are equal wherever both are defined${conditions.length > 0 ? " and the conditions beside the result hold" : ""}.${stop === "limit" || stop === "proof" ? " The search stopped at its limit." : ""}`;
+
+/** The new equation takes the place of the former one or stands below it, and its formula cannot carry the conditions. */
+export const drawnBeyond = (kind: "simplified" | "derivative", conditions: readonly string[]) =>
+  `${kind === "simplified" ? "Equal" : "The derivative"} where ${conditions.join(", ")}; drawn elsewhere too.`;
 
 export function derivativeClaim({ evidence, compared, points, withoutValue, largest }: Derivative): Claim {
-  const without = withoutValue > 0 ? [`At ${count(withoutValue, "point")} only the second method has a value.`] : [];
+  const only = count(withoutValue, "point");
+  const without = withoutValue > 0 ? [`At ${only} only the second method has a value.`] : [];
+  const rest = withoutValue > 0 ? [`no value at ${only}`] : [];
   if (evidence === "Preview" || largest === null) {
-    return claim("preview", "Preview", [`compared at ${count(compared, "point")}`], [`Only ${compared} of ${count(points, "point")} could be compared with a second method.`, ...without]);
+    return claim("preview", "Preview", [`compared at ${count(compared, "point")}`, ...rest], [`Only ${compared} of ${count(points, "point")} could be compared with a second method.`, ...without]);
   }
-  return claim("measured", "Measured", [`max \u0394 ${atMost(largest)}`], [`Compared with a second method at ${count(compared, "point")}: the largest difference is ${atMost(largest)} of the larger value or of 1. Elsewhere it can be larger.`, ...without]);
+  return claim("measured", "Measured", [`max \u0394 ${atMost(largest)}`, count(compared, "point"), ...rest], [`Compared with a second method at ${count(compared, "point")}: the largest difference is ${atMost(largest)} of the larger value or of 1. Elsewhere it can be larger.`, ...without]);
 }
