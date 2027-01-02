@@ -37,7 +37,7 @@ const MAX_PROOF_TEXT: usize = 1_000_000;
 pub const COMPARED_POINTS: u32 = 64;
 const FEWEST_POINTS: u32 = 8;
 /// A point is not compared if rounding alone can change a value by more than this share, as for the sine of a
-/// number with 20 digits.
+/// number with 20 digits, or for a value below the smallest number.
 const MOST_ROUNDING: f64 = 1e-9;
 /// With a larger difference at a point that is compared, the formula is wrong and not the rounding.
 const MOST_DIFFERENCE: f64 = 1e-6;
@@ -85,7 +85,8 @@ pub struct Derivative {
     pub compared: u32,
     /// Points at which only the second method has one.
     pub without_value: u32,
-    /// Largest `|a - b| / max(1, |a|, |b|)` over the compared points, if there are enough of them.
+    /// Largest `|a - b| / max(|a|, |b|)` over the compared points, if there are enough of them, and `|a - b|` where
+    /// the formula is exactly 0.
     pub largest: Option<f64>,
 }
 
@@ -442,10 +443,6 @@ pub fn derivative(
         let message = "No usable formula for this derivative.";
         return Err(Error::new(ErrorKind::Expression, message));
     }
-    if largest > MOST_DIFFERENCE {
-        let message = "The derivative differs from a second method, so there is no result.";
-        return Err(Error::new(ErrorKind::Internal, message));
-    }
     let equation = state(&formula.reading, &side, &slope);
     Ok(Some(Derivative {
         written: as_quotient(&name, &letter, letters.len() > 1, &slope),
@@ -560,6 +557,7 @@ fn protect(e: &Expr, constants: &mut Vec<Expr>) -> Expr {
 
 /// Compares a derivative with dual numbers, which use no formula for it, where rounding allows that. Returns
 /// the number of compared points, of points at which only the dual number has a value, and the largest difference.
+/// An error if they differ.
 fn compare(f: &Expr, slope: &Expr, letter: &str) -> Result<(u32, u32, f64), Error> {
     const COORDINATES: [&str; 4] = ["x", "y", "z", "t"];
     let parameters = f.free_vars();
@@ -580,7 +578,7 @@ fn compare(f: &Expr, slope: &Expr, letter: &str) -> Result<(u32, u32, f64), Erro
     // The bits of the numbers are made here and not by functions of a library, so that every system has the
     // same points: sizes from 1/64 to 2048 for coordinates and from 1/8 to 16 for parameters, both signs.
     let mut random = SplitMix64::new(0x4341_5254);
-    let (mut compared, mut without_value, mut largest) = (0, 0, 0f64);
+    let (mut compared, mut without_value, mut largest, mut differs) = (0, 0, 0f64, false);
     for _ in 0..COMPARED_POINTS {
         let point: Vec<f64> = (0..names.len())
             .map(|i| {
@@ -600,18 +598,35 @@ fn compare(f: &Expr, slope: &Expr, letter: &str) -> Result<(u32, u32, f64), Erro
             without_value += 1;
             continue;
         }
-        let scale = value.abs().max(dual.der.abs()).max(1.0);
         let at: Vec<Interval> = point.iter().map(|v| Interval::point(*v)).collect();
-        let sharp = |tape: &Tape, most: f64| {
-            let (range, _, domain) = tape.eval_interval_decorated(&at);
-            domain == Domain::Everywhere && range.width() <= MOST_ROUNDING * most
+        let (of_slope, _, defined) = slope.eval_interval_decorated(&at);
+        let (of_f, _, also) = f.eval_interval_decorated(&at);
+        // An error of the function counts for its slope as if it came from a step as wide as the coordinate. Then the
+        // value must be so large that rounding cannot hide a wrong one.
+        let needed = of_slope.width().max(of_f.width() / point[by].abs()) / MOST_ROUNDING;
+        let size = value.abs().max(dual.der.abs());
+        // A formula that is exactly 0 has no size. It agrees with a slope that is only rounding, unless the function
+        // itself is below the smallest number, for then every slope is 0.
+        let is_zero = of_slope.lo == 0.0 && of_slope.hi == 0.0;
+        let vanishes = of_f.width() > 0.0 && of_f.lo.abs().max(of_f.hi.abs()) < f64::MIN_POSITIVE;
+        let says_something = if is_zero {
+            !vanishes
+        } else {
+            size > 0.0 && size >= needed
         };
-        // An error of the function counts for its slope as if it came from a step as wide as the coordinate.
-        if !(sharp(&slope, scale) && sharp(&f, scale * point[by].abs())) {
+        if [defined, also] != [Domain::Everywhere; 2] || !says_something {
             continue;
         }
         compared += 1;
-        largest = largest.max((value / scale - dual.der / scale).abs());
+        if size > 0.0 {
+            let share = (value / size - dual.der / size).abs();
+            largest = largest.max(if is_zero { size } else { share });
+            differs |= share * (size / size.max(needed)) > MOST_DIFFERENCE;
+        }
+    }
+    if differs {
+        let message = "The derivative differs from a second method, so there is no result.";
+        return Err(Error::new(ErrorKind::Internal, message));
     }
     Ok((compared, without_value, largest))
 }
@@ -794,14 +809,35 @@ mod tests {
             ("ln x", "1/x", "1/|x| + 0.00001"),
             ("max(x, 0)", "(1 + x/|x|)/2", "1"),
         ] {
-            let largest = |slope: &str| {
-                let (compared, without_value, largest) =
-                    compare(&plain(f), &plain(slope), "x").unwrap();
-                assert!(compared >= FEWEST_POINTS && without_value == 0, "{f}");
-                largest
-            };
-            assert!(largest(right) < 1e-13, "{f}");
-            assert!(largest(wrong) > MOST_DIFFERENCE, "{f}");
+            let (compared, without_value, largest) =
+                compare(&plain(f), &plain(right), "x").unwrap();
+            assert!(compared >= FEWEST_POINTS && without_value == 0, "{f}");
+            assert!(largest < 1e-13, "{f}");
+            let error = compare(&plain(f), &plain(wrong), "x").unwrap_err();
+            assert!(error.message.contains("differs"), "{f}");
+        }
+    }
+
+    /// The same for values that are so small that every difference was below the limit.
+    #[test]
+    fn a_wrong_derivative_of_a_small_function_is_noticed_or_not_compared() {
+        let plain = |text: &str| {
+            let formula = read_plain(&format!("y = {text}"), Coordinates::Plane);
+            formula.unwrap().reading.expr
+        };
+        let result = |f: &str, slope: &str| compare(&plain(f), &plain(slope), "x");
+        for (f, right, wrong) in [
+            ("10^-9 sin x", "10^-9 cos x", "0"),
+            ("10^-9 sin x", "10^-9 cos x", "10^-9 sin x"),
+            ("10^-300 x^2", "2*10^-300 x", "10^-300 x"),
+            ("(x + 1)^2 - x^2 - 2x", "0", "10^-3"),
+        ] {
+            assert!(result(f, right).unwrap().0 > 50, "{f}");
+            assert!(result(f, wrong).is_err(), "{f}");
+        }
+        // Nothing but zeros below the smallest number: no point says anything.
+        for slope in ["-2x e^(-10^9 - x^2)", "e^(-10^9 - x^2)", "0"] {
+            assert_eq!(result("e^(-10^9 - x^2)", slope).unwrap().0, 0, "{slope}");
         }
     }
 }

@@ -296,12 +296,19 @@ fn derivatives_are_written_as_people_write_them() {
         let d = derived(equation, variable);
         assert_eq!(d.text.as_deref(), Some(text), "{equation}");
         assert_eq!(conditions(&d.conditions), lost, "{equation}");
+        // At many points x^y is far below the rounding of 1, and its slope is not compared there.
+        let fewest = if equation.contains("x^y + x/x") {
+            8
+        } else {
+            24
+        };
         assert!(
-            d.compared >= 24 && d.without_value == 0,
+            d.compared >= fewest && d.without_value == 0,
             "{equation}: {d:?}"
         );
-        // The largest was 7.8e-16. A library of another system may round differently.
-        assert!(d.largest.unwrap() <= 1e-13, "{equation}: {:?}", d.largest);
+        // The largest was 1.6e-13 of the slope, for x/(x + 1), where the second method subtracts two large parts. As a
+        // share of 1 it was 7.8e-16. A library of another system may round differently.
+        assert!(d.largest.unwrap() <= 1e-12, "{equation}: {:?}", d.largest);
     }
 }
 
@@ -376,6 +383,14 @@ fn places_without_a_formula_are_counted_or_refused() {
     let d = derived("y = sqrt(-1 - x^2)", 0);
     assert_eq!((d.compared, d.largest), (0, None));
     assert!(d.to_json().ends_with("\"largest\":null}"));
+    // Values below the smallest number are 0 in both methods, whatever the formula says.
+    for equation in ["y = e^(-10^9 - x^2)", "y = e^(-e^(x^2 + 100))"] {
+        let d = derived(equation, 0);
+        assert_eq!((d.compared, d.largest), (0, None), "{equation}");
+    }
+    // A slope of 0 is compared with 0, and says something.
+    let d = derived("y = 5", 0);
+    assert_eq!((d.compared, d.largest), (64, Some(0.0)));
     // Where rounding decides, nothing is compared: the sine of 1e300 has no correct digit.
     let d = derived("y = sin(e^(x + x))", 0);
     assert!(d.compared < 50 && d.largest.unwrap() < 1e-9, "{d:?}");
