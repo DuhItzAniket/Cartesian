@@ -68,6 +68,8 @@ export const dataFlows = {
     assert.match(await settled(page), /^Plot, x from .* 25 points\.$/);
     assert.equal(await line(page).locator(".claim").count(), 0, "points alone claim nothing");
     await picture(t, "41-data-points");
+    const tops = await page.locator(".first button").evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().top)));
+    assert.ok(tops.length === 3 && new Set(tops).size === 1, `table, file and search stand in one row: ${tops}`);
     await findLaw(t);
     assert.match(await answered(t), /25 points\. Curve: y = 1406\.9\/x\.$/);
     assert.equal(await words(page), "Measured rms 0.235, σ unknown");

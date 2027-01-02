@@ -24,9 +24,8 @@
     {#if data}
       <button type="button" class="btn points" title={data.name} aria-pressed={table.open} onclick={() => (table.open = !table.open)}><Icon name="table" />{count(data.columns[0].length, "point")}</button>
       <IconButton icon="folder" label="Open data" onclick={() => void table.openFile()} />
-      <span class="grow"></span>
-      {#if search.kind === "searching"}<button type="button" class="btn" onclick={() => laws.stop()}><Icon name="stop" />Stop</button>
-      {:else if search.kind !== "found"}<button type="button" class="btn primary" onclick={() => void laws.find()}>Find law</button>{/if}
+      {#if search.kind === "searching"}<button type="button" class="btn last" onclick={() => laws.stop()}><Icon name="stop" />Stop</button>
+      {:else if search.kind !== "found"}<button type="button" class="btn primary last" onclick={() => void laws.find()}>Find law</button>{/if}
     {:else}
       <button type="button" class="btn" onclick={() => void table.openFile()}><Icon name="folder" />Open data</button>
       {#if small}<button type="button" class="btn" onclick={() => (table.open = true)}><Icon name="table" />Table</button>{/if}
@@ -55,13 +54,21 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: 4px;
     flex: none;
     min-height: calc(36px + 1rem * var(--gap));
-    padding: 4px 16px;
+    padding: 4px 12px 4px 16px;
   }
-  .points {
+  .first > .btn + .btn:not(.last) {
+    margin-left: 4px;
+  }
+  /* All of them stand in one row on tablets as well. */
+  .points,
+  .last {
     padding: 0 0.625rem;
+  }
+  .last {
+    margin-left: auto;
   }
   .beside {
     display: flex;
