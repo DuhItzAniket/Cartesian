@@ -10,11 +10,11 @@ import { cameraOn, contains, panned, rangeOf, resized, viewOf, zoomed, type RunC
 import { axesOf, choose, columnsOf, directionsOf, speedsOf } from "../src/simulate/columns.ts";
 import { requestFor } from "../src/simulate/directions.ts";
 import { projectOfSystem, systemExamples } from "../src/simulate/examples.ts";
-import { runCsv, runSvg, type RunFigure } from "../src/simulate/figure.ts";
+import { frameOf, runCsv, runSvg, type RunFigure } from "../src/simulate/figure.ts";
 import { nameInPicture } from "../src/formula/letters.ts";
 import { axesOfScales, without, type Free, type KeptScales } from "../src/plot/annotations.ts";
 import { piecesOf, rowsOf } from "../src/simulate/lines.ts";
-import { arrowsOf, clipped, freeBeside, numbersOf, paleOf, RunPainter, type RunScene } from "../src/simulate/paint.ts";
+import { arrowsOf, clipped, freeBeside, paleOf, RunPainter, type RunScene } from "../src/simulate/paint.ts";
 import { startOf } from "../src/simulate/start.ts";
 import { newSystem, requestOf } from "../src/simulate/system.ts";
 import { rowAfter, rowAt, speedsFor, speedText, timeDecimals, timeText, usualSpeed } from "../src/simulate/time.ts";
@@ -306,10 +306,11 @@ test("the played path and the computed one can be seen in every palette", () => 
 test("every axis has the numbers of its own scale, in line with their ticks and not below a button", () => {
   const view = viewOf(cameraOn([0, 20], [-0.003, 0.003], size, false), size);
   const measure = (t: string) => 7 * t.length;
-  const { bottom, left } = numbersOf(view, size, 13, measure);
+  const numbers = (free: Free) => axesOfScales(view, size, 13, measure, free).axes;
+  const { bottom, left } = numbers(() => true);
   assert.ok(bottom.some((n) => n.text === "10") && left.some((n) => n.text === "0.002"), JSON.stringify(left.map((n) => n.text)));
   assert.ok(bottom.every((n) => n.x === n.tick) && left.every((n) => n.y === n.tick));
-  const under = numbersOf(view, size, 13, measure, without(() => true, [{ left: 700, top: 550, width: 100, height: 50 }])).bottom;
+  const under = numbers(without(() => true, [{ left: 700, top: 550, width: 100, height: 50 }])).bottom;
   assert.ok(under.length < bottom.length && under.every((n) => n.x + 10 < 700));
 });
 
@@ -363,6 +364,15 @@ test("a figure and a table hold what the engine returned", async () => {
   const y = size.height / 2 + s.camera.y / s.camera.upwards;
   assert.ok(svg.includes(`M${Number(x.toFixed(2))} ${Number(y.toFixed(2))}L`), `${x} ${y}`);
   assert.ok(!/NaN|Infinity/.test(svg));
+  // Every number stands outside the plot, so that none is left out for a curve: the steps are even on both axes.
+  const frame = frameOf(figure, (t) => 7 * t.length);
+  const shown = (inside: (t: (typeof frame.texts)[number]) => boolean) => frame.texts.filter((t) => !t.name && inside(t)).map((t) => Number(t.text.replace("\u2212", "-")));
+  for (const [numbers, grid] of [[shown((t) => t.x >= 0), frame.gridX], [shown((t) => t.x < 0), frame.gridY]] as const) {
+    assert.deepEqual(numbers, grid.map((v) => Number(v.toFixed(9))));
+    assert.ok(numbers.length >= 4 && new Set(numbers.slice(1).map((v, i) => (v - numbers[i]).toFixed(6))).size === 1, numbers.join());
+  }
+  assert.equal(frame.texts.filter((t) => !t.name && t.x >= 0 && t.y <= size.height).length, 0);
+  assert.ok(svg.includes(`viewBox="0 0 ${Number((frame.left + size.width + frame.right).toFixed(2))} `));
   await engine.closeRun(run);
 });
 

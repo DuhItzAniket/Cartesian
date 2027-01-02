@@ -93,6 +93,18 @@ const APART = 3.4;
 const APART_ON_SCREEN = 4.7;
 const unitsOf = (view: View, size: Size) => (view.xMax - view.xMin) / size.width;
 
+/** Distance of the numbers on an axis: as close as their texts allow. */
+export function stepFor(lo: number, hi: number, length: number, least: number, wide: ((text: string) => number) | null, apart: number): number {
+  const units = (hi - lo) / length;
+  let step = gridStep(units, least);
+  for (let i = 0; wide && i < 6; i++) {
+    const widest = Math.max(0, ...gridLines(lo, hi, step).map((v) => wide(label(v, step))));
+    if (step / units >= widest + apart) break;
+    step = gridStep(units, widest + apart);
+  }
+  return step;
+}
+
 /** What was decided about the numbers of an axis when the picture was at rest. */
 interface KeptAxis {
   readonly step: number;
@@ -116,9 +128,9 @@ export interface KeptAxes {
  *
  * An axis that would have no scale this way takes the other places of `axes`, also in line with the ticks.
  */
-export function screenAxes(view: View, size: Size, fontSize: number, measure: (text: string) => number, free: Free, kept: KeptAxes | null = null, apart = APART_ON_SCREEN): { axes: Axes; kept: KeptAxes } {
+export function screenAxes(view: View, size: Size, fontSize: number, measure: (text: string) => number, free: Free, kept: KeptAxes | null = null): { axes: Axes; kept: KeptAxes } {
   const on: Plot = { view, size, fontSize, measure, fixed: true };
-  const usual = gridStep(unitsOf(view, size), apart * fontSize);
+  const usual = gridStep(unitsOf(view, size), APART_ON_SCREEN * fontSize);
   const everywhere = { at: new Map<string, number>(), hidden: new Set<string>() };
   /** All numbers of an axis at its border, whatever covers them. */
   const every = (numbers: typeof lowerNumbers, step: number, place: Place) => numbers(on, step, place === "far" ? "far" : "near", () => true, everywhere);
@@ -145,16 +157,15 @@ export interface KeptScales {
 }
 /**
  * The same for a picture in which each axis has a scale of its own, such as that of a run or of data, and so a step of its
- * own. In a figure the numbers may stand as close together as elsewhere in figures.
+ * own.
  */
-export function axesOfScales(view: View, size: Size, fontSize: number, measure: (text: string) => number, free: Free, kept: KeptScales | null = null, figure = false): { axes: Axes; kept: KeptScales } {
-  const apart = figure ? APART : APART_ON_SCREEN;
-  const lower = screenAxes(view, size, fontSize, measure, free, kept?.lower, apart);
+export function axesOfScales(view: View, size: Size, fontSize: number, measure: (text: string) => number, free: Free, kept: KeptScales | null = null): { axes: Axes; kept: KeptScales } {
+  const lower = screenAxes(view, size, fontSize, measure, free, kept?.lower);
   const half = 0.62 * fontSize;
   const taken = lower.axes.bottom.map(({ text, x, y }) => ({ left: x - measure(text) / 2 - 5, top: y - half, width: measure(text) + 10, height: 2 * half }));
   // The step follows from the scale across, so the upright axis is asked for in a view that has its own scale on both.
   const own = { ...view, xMin: 0, xMax: ((view.yMax - view.yMin) / size.height) * size.width };
-  const upright = screenAxes(own, size, fontSize, measure, without(free, taken), kept?.upright, apart);
+  const upright = screenAxes(own, size, fontSize, measure, without(free, taken), kept?.upright);
   const { step, gridX, bottom } = lower.axes;
   const { gridY, left } = upright.axes;
   return {

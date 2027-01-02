@@ -34,15 +34,11 @@
   const shown = $derived(claim !== null && claim.word !== "");
 
   /**
-   * On phones the controls need the width: the limits of a run without a fault are in the box, and a fault has a row of its
-   * own. So has a question beside the limits of what is shown.
+   * On phones the controls of a run have a row of their own, whatever is said beside them: the words have room for every
+   * limit, and neither Play nor the picture moves when they change. So has a question beside the limits of what is shown.
    */
-  const brief = $derived(small && controls !== undefined && claim?.sign !== "warning");
-  let faulty = $state(false);
-  $effect(() => {
-    if (claim && !content.passing) faulty = claim.sign === "warning";
-  });
-  const two = $derived(small && ((claim?.question !== undefined && claim.rest.length > 0) || (controls !== undefined && faulty)));
+  const apart = $derived(layout === "phone" && controls !== undefined);
+  const two = $derived(apart || (small && claim?.question !== undefined && claim.rest.length > 0));
 
   /**
    * The most that the words have needed at this width and size of the text. Where they take more rows than the line has, in
@@ -134,7 +130,7 @@
   {#if claim?.sign}<Sign kind={claim.sign} size={20} />{/if}
   <b class="word">{claim?.word}</b>
   {#if claim && claim.rest.length > 0}
-    <span class={brief ? "hidden-text" : "rest"} data-test={claim.sign === "enclosed" && claim.rest.some((part) => part.startsWith("x ")) ? "view" : undefined}>
+    <span class="rest" data-test={claim.sign === "enclosed" && claim.rest.some((part) => part.startsWith("x ")) ? "view" : undefined}>
       {#each claim.rest as part, i (i)}<span>{#if part === NO_VALUE}<Sign kind="undefined" size={14} />{" "}{/if}{part}{i < claim.rest.length - 1 && !part.endsWith(";") ? "," : ""}</span>{" "}{/each}
     </span>
   {/if}
@@ -150,7 +146,7 @@
   {/if}
 {/snippet}
 
-<div class={["below", { two }]} data-test="line" bind:this={line} bind:clientWidth={width} style:min-height={kept > 0 ? `max(var(--line-h), ${kept}px)` : undefined}>
+<div class={["below", { two, apart, timed: controls !== undefined }]} data-test="line" bind:this={line} bind:clientWidth={width} style:--kept="{kept}px">
   {#if notice}
     <Notice {session} />
     {@render working()}
@@ -198,7 +194,7 @@
     display: flex;
     align-items: center;
     gap: 4px 8px;
-    min-height: var(--line-h);
+    min-height: max(var(--line-h), var(--kept));
     max-height: 42vh;
     padding: 0 8px 0 16px;
     background: var(--panel);
@@ -217,6 +213,25 @@
   }
   .two > .controls {
     flex-basis: 100%;
+  }
+  /* The words of a run stand close above its time. A finger still finds them on the whole height of a button. */
+  .apart {
+    align-content: space-between;
+    gap: 0;
+    min-height: calc(6px + max(1.75rem, var(--kept)) + var(--ctl));
+    padding-top: 6px;
+  }
+  .apart > .claim {
+    position: relative;
+    min-height: 1.75rem;
+  }
+  .apart > button.claim::after {
+    content: "";
+    position: absolute;
+    inset: -6px 0 -10px;
+  }
+  .apart > .controls {
+    position: relative;
   }
   .words {
     display: flex;
@@ -284,6 +299,16 @@
       row-gap: 0;
     }
     .rest {
+      flex-basis: 100%;
+    }
+  }
+  /* Beside the time of a run they do so earlier, whatever they say, so that nothing moves with them. */
+  @container (max-width: 31rem) {
+    .timed:not(.apart) .words {
+      flex-wrap: wrap;
+      row-gap: 0;
+    }
+    .timed:not(.apart) .rest {
       flex-basis: 100%;
     }
   }

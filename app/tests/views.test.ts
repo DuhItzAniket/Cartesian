@@ -78,8 +78,8 @@ test("typing: an error waits for a pause, letters are one step, and without text
   work.type(0, "x' =");
   await until(() => work.reading !== null);
   assert.ok(!work.reading!.ok);
-  assert.equal(work.line.claim, null, "not while somebody types");
-  work.typing = false;
+  assert.equal(work.calmLine.claim, null, "not while somebody types");
+  work.leave(0);
   assert.deepEqual([work.line.claim!.word, work.line.claim!.sign], ["No result", "error"]);
   work.type(0, "x' = -x");
   work.type(1, "y' = x");

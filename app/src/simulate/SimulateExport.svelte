@@ -20,7 +20,7 @@
   import { colourOf, directionsOf } from "./columns.ts";
   import { requestFor } from "./directions.ts";
   import { nameInPicture } from "../formula/letters.ts";
-  import { namesAt, runCsv, runSvg, type RunFigure } from "./figure.ts";
+  import { frameOf, runCsv, runSvg, type RunFigure } from "./figure.ts";
   import { RunPainter, type Field } from "./paint.ts";
   import { rowAfter } from "./time.ts";
 
@@ -46,14 +46,31 @@
   let saving = $state(false);
 
   const millimetres = $derived(column === "other" ? other : columns[column]);
-  const size = $derived.by(() => {
+  const names = $derived(show.names && axes ? ([axes.across, axes.upwards].map((c) => [c].flat().map(({ tree }) => lineOf(tree)).join(", ")) as [string, string]) : null);
+  const measure = $derived.by(() => {
+    const g = document.createElement("canvas").getContext("2d")!;
+    g.font = `${points * POINT}px ${PLOT_FONT}`;
+    return (t: string) => g.measureText(t).width;
+  });
+  /** The plot shows what the screen shows. It gets the width that its numbers leave. */
+  const plot = $derived.by(() => {
+    const { width, height } = screen ?? { width: 1, height: 1 };
     const wide = millimetres * MILLIMETRES;
-    return { width: wide, height: (wide * (screen?.height ?? 1)) / (screen?.width ?? 1) };
+    const of = (size: { width: number; height: number }) => {
+      const share = width / size.width;
+      return { size, camera: camera && { ...camera, across: camera.across * share, upwards: camera.upwards * share } };
+    };
+    let result = of({ width: wide, height: (wide * height) / width });
+    // How much they leave follows from the steps of the numbers, and those from the size.
+    for (let i = 0; i < 2 && result.camera; i++) {
+      const { left, right } = frameOf({ camera: result.camera, size: result.size, fontSize: points * POINT, numbers: show.numbers, names }, measure);
+      const inner = Math.max(0.4 * wide, wide - left - right);
+      result = of({ width: inner, height: (inner * height) / width });
+    }
+    return result;
   });
-  const own = $derived.by(() => {
-    const share = (screen?.width ?? 1) / size.width;
-    return camera && { ...camera, across: camera.across * share, upwards: camera.upwards * share };
-  });
+  const size = $derived(plot.size);
+  const own = $derived(plot.camera);
 
   let field = $state.raw<Field | null>(null);
   $effect(() => {
@@ -83,11 +100,6 @@
   });
   const text = $derived(ownCaption ?? caption);
 
-  const measure = $derived.by(() => {
-    const g = document.createElement("canvas").getContext("2d")!;
-    g.font = `${points * POINT}px ${PLOT_FONT}`;
-    return (t: string) => g.measureText(t).width;
-  });
   const figure = $derived.by<RunFigure | null>(() => {
     if (!own || !axes || !path || !run) return null;
     const colours = ink === "grey" ? palettes.grey.light : settings.palette.light;
@@ -102,36 +114,47 @@
       dashedFrom: agrees === null ? Infinity : rowAfter(path, agrees),
       lineWidth: line * POINT,
       numbers: show.numbers,
-      names: show.names ? [axes.across, axes.upwards].map((c) => [c].flat().map(({ tree }) => lineOf(tree)).join(", ")) as [string, string] : null,
+      names,
       title: session.project.title,
       caption: text,
     };
   });
   const svg = $derived(figure && runSvg(figure, measure));
+  const frame = $derived(figure && frameOf(figure, measure));
+  const whole = $derived({ width: size.width + (frame ? frame.left + frame.right : 0), height: size.height + (frame ? frame.top + frame.bottom : 0) });
 
-  async function png({ size, colours, names, ...f }: RunFigure): Promise<Uint8Array<ArrayBuffer>> {
+  async function png(figure: RunFigure): Promise<Uint8Array<ArrayBuffer>> {
     const ratio = resolution / 96;
-    if (size.width * ratio * size.height * ratio > 36e6) throw new Error("The picture would have more than 36 million pixels. Choose a smaller width or resolution.");
+    const { size, colours, fontSize } = figure;
+    const { left, right, top, bottom, ticks, texts, gridX, gridY } = frameOf(figure, measure);
+    const all = { width: left + size.width + right, height: top + size.height + bottom };
+    if (all.width * ratio * all.height * ratio > 36e6) throw new Error("The picture would have more than 36 million pixels. Choose a smaller width or resolution.");
     const painter = new RunPainter(Array.from({ length: 6 }, () => document.createElement("canvas")));
-    const places = namesAt({ names, size, fontSize: f.fontSize }, measure);
-    const scene = { ...f, size, colours, ratio, former: false, timed: false, at: f.path!.count - 1, trail: true, speed: null, covered: places.map((n) => n.covered), plain: true };
+    const scene = { ...figure, ratio, former: false, timed: false, at: figure.path!.count - 1, trail: true, speed: null, covered: [], plain: { gridX, gridY } };
     while (!painter.draw(scene)) await new Promise(requestAnimationFrame);
     const canvas = document.createElement("canvas");
-    canvas.width = Math.round(size.width * ratio);
-    canvas.height = Math.round(size.height * ratio);
+    canvas.width = Math.round(all.width * ratio);
+    canvas.height = Math.round(all.height * ratio);
     const g = canvas.getContext("2d")!;
+    g.fillStyle = colours.paper;
+    g.fillRect(0, 0, canvas.width, canvas.height);
+    g.translate(Math.round(left * ratio), Math.round(top * ratio));
     for (const layer of painter.layers) g.drawImage(layer, 0, 0);
     g.scale(ratio, ratio);
-    g.font = `${1.3 * f.fontSize}px "STIX Two Math", ${PLOT_FONT}`;
-    g.strokeStyle = colours.paper;
-    g.lineWidth = f.fontSize / 4;
-    g.lineJoin = "round";
-    g.fillStyle = colours.ink;
-    for (const n of places) {
-      g.textAlign = n.anchor;
-      const text = n.text.split(", ").map(nameInPicture).join(", ");
-      g.strokeText(text, n.x, n.y);
-      g.fillText(text, n.x, n.y);
+    g.strokeStyle = colours.axis;
+    g.lineWidth = 0.9;
+    g.strokeRect(0, 0, size.width, size.height);
+    g.beginPath();
+    for (const [x0, y0, x1, y1] of ticks) {
+      g.moveTo(x0, y0);
+      g.lineTo(x1, y1);
+    }
+    g.stroke();
+    for (const t of texts) {
+      g.font = t.name ? `${1.3 * fontSize}px "STIX Two Math", ${PLOT_FONT}` : `${fontSize}px ${PLOT_FONT}`;
+      g.fillStyle = t.name ? colours.ink : colours.ink2;
+      g.textAlign = t.anchor === "middle" ? "center" : t.anchor;
+      g.fillText(t.name ? t.text.split(", ").map(nameInPicture).join(", ") : t.text, t.x, t.y);
     }
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
     if (!blob) throw new Error("The picture is too large for this device. Choose a smaller width or resolution.");
@@ -159,7 +182,7 @@
     }
   }
 
-  const proportion = $derived(size.height / size.width);
+  const proportion = $derived(whole.height / whole.width);
   const fitted = ({ width, height }: { width: number; height: number }) => Math.max(60, Math.min(width, height / proportion));
   const status = $derived(format === "svg" ? "Font not embedded" : `${Math.round((millimetres / 25.4) * resolution)} \u00d7 ${Math.round((millimetres / 25.4) * resolution * proportion)} px`);
 </script>

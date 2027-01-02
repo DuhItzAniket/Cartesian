@@ -56,7 +56,7 @@ interface Tools {
 }
 /** The tools of the open picture. */
 export function toolsOf(session: Session): Tools {
-  if (session.picture === "simulate") return simulate;
+  if (session.picture === "simulate") return { tools: simulate.tools, few: simulate.fewOf(session) };
   if (session.picture === "data") return data;
   if (!session.inSpace) return { tools: ["whole-curve", "zoom-in", "zoom-out", "zoom-rectangle", null, "trace", "tiles", ...(session.project.data ? ["points"] : [])], few: ["tiles", "whole-curve"] };
   const own = session.shapeShown ? "turn-shape" : "section";

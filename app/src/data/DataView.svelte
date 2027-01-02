@@ -8,7 +8,7 @@
   import { transform, type Covered } from "../plot/annotations.ts";
   import { LatestPlot } from "../plot/latest.ts";
   import { count } from "../plot/words.ts";
-  import { rangeText, type Size } from "../plot/view.ts";
+  import { firstCamera, rangeText, viewOf, type Size } from "../plot/view.ts";
   import { MOST_DEPTH } from "../project/project.ts";
   import type { ViewProps } from "../views.ts";
   import ColumnsDialog from "./ColumnsDialog.svelte";
@@ -37,7 +37,7 @@
   const law = $derived(laws.law);
   const strip = $derived(whole && law && picture.residuals ? stripIn(whole.height) : 0);
   const size = $derived(whole && { width: whole.width, height: whole.height - strip });
-  const view = $derived(size && (viewOfData(session, size, fontSize, small) ?? { xMin: -5, xMax: 5, yMin: (-5 * size.height) / size.width, yMax: (5 * size.height) / size.width }));
+  const view = $derived(size && (viewOfData(session, size, fontSize, small) ?? viewOf(firstCamera(size), size)));
 
   $effect(() => {
     painter = new DataPainter(canvas);

@@ -230,7 +230,8 @@ test("no tool and no command of the menu is lost in any arrangement", () => {
     const all = commands(session);
     const { tools, few } = toolsOf(session);
     for (const id of [...tools, ...few]) assert.ok(id === null || all.some((c) => c.id === id && c.icon), String(id));
-    assert.equal(few.length, 2);
+    // Without a run that has directions the button for them is not there, and it stands in the menu then.
+    assert.equal(few.length, place === "simulate" ? 0 : 2);
     for (const layout of ["wide", "tablet", "upright", "phone", "flat"]) {
       const small = layout === "phone" || layout === "flat";
       const labels = moreItems(session, layout).map((i) => i.label);

@@ -14,7 +14,7 @@
   import { number } from "../space/words.ts";
   import type { ViewProps } from "../views.ts";
   import { panned, zoomed, type RunCamera } from "./camera.ts";
-  import { colourOf, columnsOf, directionsOf, speedsOf, type Column } from "./columns.ts";
+  import { colourOf, columnsOf, directionsOf, type Column } from "./columns.ts";
   import { LatestField, requestFor } from "./directions.ts";
   import { headOf, RunPainter, type Field, type RunScene } from "./paint.ts";
   import { nameInPicture } from "../formula/letters.ts";
@@ -38,7 +38,7 @@
   const size = $derived(sim.size);
   const path = $derived(sim.path);
   /** Also while a changed text is being read, so that nothing goes and comes back. Null if it cannot be read. */
-  const system = $derived(sim.reading && !sim.reading.ok ? null : sim.known);
+  const system = $derived(!sim.typing && sim.reading && !sim.reading.ok ? null : sim.known);
   const timed = $derived(axes?.across.kind === "time");
   const row = $derived(path ? rowAt(path, sim.time) : 0);
 
@@ -56,7 +56,7 @@
   const unseen = $derived(sim.camera === null);
   // The view follows the run and the axes.
   $effect(() => {
-    void [sim.run, sim.size, sim.axes, sim.holding, unseen];
+    void [sim.run, sim.size, sim.axes, sim.holding, sim.tools, unseen];
     untrack(() => sim.frame());
   });
 
@@ -68,7 +68,7 @@
 
   const latest = $derived(new LatestField(session.engine, (answer) => (field = answer)));
   $effect(() => {
-    if (!sim.reading && sim.lines.length > 0) return;
+    if ((!sim.reading || sim.typing) && sim.lines.length > 0) return;
     const of = sim.arrows && system && axes && directionsOf(system, axes);
     if (!of || !camera || !size) return latest.ask(null);
     latest.ask(requestFor(system!, sim.lines.join("\n"), session.valuesOf(system!.parameters), of, camera, size));
@@ -79,14 +79,8 @@
   const agrees = $derived(sim.shown?.part.evidence === "Preview" ? sim.shown.part.agreesUntil : null);
   const dashedFrom = $derived(path && agrees !== null ? rowAfter(path, agrees) : Infinity);
 
-  const speeds = $derived(system && axes && present ? speedsOf(system, axes) : null);
-  /** The time in which a point goes as far as its arrow is long: 1, 2 or 5 times a power of ten, for at most 100 pixels. */
-  const fitting = $derived.by(() => {
-    const facts = sim.shown?.part.facts;
-    if (!speeds || !facts || !camera) return null;
-    const fastest = Math.max(...speeds.flatMap((c) => [Math.abs(facts[c - 1].low), Math.abs(facts[c - 1].high)]).filter(Number.isFinite));
-    return fastest > 0 ? gridStep((100 * camera.across) / fastest / 2.5, 1) : 1;
-  });
+  const speeds = $derived(system && present ? sim.speeds : null);
+  const fitting = $derived(camera && sim.arrowTime(camera));
   /** It stays while the arrow is being dragged. */
   let held: number | null = null;
   const scale = $derived.by(() => (sim.holding && held !== null ? held : (held = fitting)));
@@ -344,6 +338,11 @@
     };
   }
   $effect(() => (over && small ? untrack(() => corner(over)) : undefined));
+  $effect(() => {
+    const box = small ? covered.find((c) => c.of === over) : undefined;
+    untrack(() => (sim.tools = box ?? null));
+  });
+  $effect(() => () => void (sim.tools = null));
 
   /** Above the keys of a phone with large text the two tools reach down to the lower corner. */
   const low = $derived(small && size !== null && size.height < 112 + 38 * settings.textScale);

@@ -6,10 +6,14 @@ import { directionsOf } from "./columns.ts";
 /** True from the commit in which the view works. Then the page has its tab. */
 export const ready: boolean = true;
 
+/** The system of the picture. While somebody types it is the one before, as in the picture. */
+const inUse = ({ typing, known, system }: Session["simulation"]) => (typing ? known : system);
+
 /** Everything that can be done in the picture of a run, in the order of the list of commands. */
 export function commands(session: Session): Command[] {
   const { simulation: run, project } = session;
-  const { system, axes, camera, size } = run;
+  const { axes, camera, size } = run;
+  const system = inUse(run);
   const none = system === null;
   const zoomBy = (factor: number) => camera && size && run.look(zoomed(camera, size, factor));
   return [
@@ -27,5 +31,12 @@ export function commands(session: Session): Command[] {
 /** The tools beside the picture by the `id` of their command; null is a gap. `few` are the two that lie over it on phones. */
 export const tools: readonly (string | null)[] = ["whole-path", "zoom-in", "zoom-out", null, "trail", "directions"];
 export const few: readonly string[] = ["directions", "whole-path"];
+/** Of these only what can be used: a button without a use would cover a part of the path. */
+export function fewOf({ simulation }: Session): readonly string[] {
+  const { axes } = simulation;
+  const system = inUse(simulation);
+  if (!axes) return [];
+  return system && directionsOf(system, axes) ? few : few.filter((id) => id !== "directions");
+}
 /** There is something to export. */
 export const canExport = (session: Session): boolean => (session.simulation.run?.rowCount ?? 0) > 1;

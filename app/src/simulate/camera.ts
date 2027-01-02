@@ -1,6 +1,6 @@
 // What the picture of a run shows. Unlike in the plane, each axis has a scale of its own.
 import type { RunPart, View } from "../engine/types.ts";
-import type { Size } from "../plot/view.ts";
+import { firstCamera as planeCamera, type Size } from "../plot/view.ts";
 
 export interface RunCamera {
   /** The middle of the picture. */
@@ -16,6 +16,8 @@ const [FINEST, COARSEST] = [1e-300, 1e300];
 /** Free borders in pixels, for the numbers and for the names of the axes. */
 const BORDER = { left: 56, right: 32, top: 40, bottom: 52 };
 const ROOF = 58;
+/** The row of numbers at the lower border with the distance that a line keeps from it, and the same for those at the left. */
+const [NUMBERS_BELOW, NUMBERS_LEFT] = [38, 42];
 
 export const sameCamera = (a: RunCamera, b: RunCamera) => a.x === b.x && a.y === b.y && a.across === b.across && a.upwards === b.upwards;
 
@@ -39,20 +41,48 @@ const widened = ([low, high]: Range): Range => {
   return [low - room, high + room];
 };
 
-/** The camera that shows both ranges with a border. `equal`: a circle stays a circle. `roof`: nothing lies beside the name of the upright axis. */
-export function cameraOn(x: Range, y: Range, { width, height }: Size, equal: boolean, roof = false): RunCamera {
+/**
+ * The camera that shows both ranges with a border. `equal`: a circle stays a circle. `roof`: nothing lies beside the name of
+ * the upright axis. `aside`: free pixels at the right border, where tools lie over the picture.
+ */
+export function cameraOn(x: Range, y: Range, size: Size, equal: boolean, { roof = false, aside = 0 } = {}): RunCamera {
+  const { width, height } = size;
   const [[x0, x1], [y0, y1]] = [widened(x), widened(y)];
   const less = Math.min(1, width / 560, height / 420);
-  const { left, right, bottom } = BORDER;
+  const { left, bottom } = BORDER;
+  const right = Math.max(BORDER.right, aside / less);
   const top = roof ? ROOF / less : BORDER.top;
   const scale = (length: number, place: number) => Math.min(COARSEST, Math.max(FINEST, length / Math.max(20, place)));
   let across = scale(x1 - x0, width - less * (left + right));
   let upwards = scale(y1 - y0, height - less * (top + bottom));
   if (equal) across = upwards = Math.max(across, upwards);
-  return { x: (x0 + x1) / 2 - (across * less * (left - right)) / 2, y: (y0 + y1) / 2 - (upwards * less * (bottom - top)) / 2, across, upwards };
+  const camera = { x: (x0 + x1) / 2 - (across * less * (left - right)) / 2, y: (y0 + y1) / 2 - (upwards * less * (bottom - top)) / 2, across, upwards };
+  return clearOfNumbers(camera, size, [x1, y1], [less * right, less * top], equal);
 }
 
-export const firstCamera = (size: Size): RunCamera => cameraOn([-4, 4], [-3, 3], size, true);
+/**
+ * An axis that would run through the numbers of the other one moves beside them. `ends`: the highest values of both ranges,
+ * which stay at these distances from the right and the upper border.
+ */
+function clearOfNumbers(c: RunCamera, { width, height }: Size, [x1, y1]: readonly [number, number], [right, top]: readonly [number, number], equal: boolean): RunCamera {
+  const [left, below] = [width / 2 - c.x / c.across, height / 2 - c.y / c.upwards];
+  // With equal scales one of them would change the other, so the picture only moves.
+  const move = (place: number, wanted: number, length: number, end: number, free: number, units: number) => {
+    if (!(place > 2 && place < wanted)) return null;
+    if (equal) return { centre: (length / 2 - wanted) * units, units };
+    const own = end / Math.max(20, length - wanted - free);
+    return { centre: (length / 2 - wanted) * own, units: own };
+  };
+  const x = move(left, NUMBERS_LEFT, width, x1, right, c.across);
+  const y = move(below, NUMBERS_BELOW, height, y1, top, c.upwards);
+  return { x: x?.centre ?? c.x, y: y?.centre ?? c.y, across: x?.units ?? c.across, upwards: y?.units ?? c.upwards };
+}
+
+/** An empty picture shows what the one of the plane shows. */
+export const firstCamera = (size: Size): RunCamera => {
+  const { x, y, unitsPerPixel } = planeCamera(size);
+  return { x, y, across: unitsPerPixel, upwards: unitsPerPixel };
+};
 
 export const panned = (c: RunCamera, dx: number, dy: number): RunCamera => ({ ...c, x: c.x - dx * c.across, y: c.y + dy * c.upwards });
 

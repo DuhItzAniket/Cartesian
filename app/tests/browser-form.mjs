@@ -427,6 +427,8 @@ export const formSingle = {
       assert.deepEqual([...new Set(typed.map((s) => s.sliders))], [0], `s and i never get a slider ${where}`);
       assert.equal(new Set(typed.map((s) => s.row)).size, 1, `the row keeps its height ${where}: ${[...new Set(typed.map((s) => s.row))]}`);
       assert.deepEqual(typed.filter((s) => s.alert || (s.claim && s.solid !== s.text)), [], `what is stated is about the text ${where}`);
+      // The word goes with the first letter and comes back once, after the last one.
+      assert.ok(typed.filter((s, i) => i > 0 && s.claim !== typed[i - 1].claim).length <= 2, `the word does not blink ${where}`);
       // A pause: the former curve is dotted on plain paper, because nothing is being computed.
       await page.keyboard.type(" +");
       await page.getByRole("alert").waitFor();
@@ -478,7 +480,7 @@ export const formSingle = {
       assert.ok(new Set(typed.map((s) => s.text)).size >= 6, where);
       // s and i are letters for a moment, and the last texts cannot be read.
       assert.deepEqual(typed.filter((s) => s.dotted || s.alert || s.sliders !== first.sliders || s.row !== first.row), [], where);
-      assert.deepEqual(typed.filter((s) => /No result/.test(s.words) || (s.words !== "" && /\($|3 ?$|\+ ?$/.test(s.text))), [], `nothing is said about a text that is being typed ${where}`);
+      assert.deepEqual(typed.filter((s) => s.words !== "" && s.text !== first.text), [], `nothing is said about a text that is being typed ${where}`);
       await page.getByRole("alert").waitFor();
       const paused = (await page.evaluate(() => (cancelAnimationFrame(window.looking), window.seen))).at(-1);
       assert.deepEqual([paused.dotted, paused.words, paused.sliders], [true, "No result", first.sliders], where);

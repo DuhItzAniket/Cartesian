@@ -1,10 +1,11 @@
 import { faultClaim, runClaim, UNREAD, type Claim } from "../claims.ts";
 import { PlotError, type Engine, type FormulaNode, type RunRequest, type System, type SystemReading } from "../engine/types.ts";
 import type { LineContent, Work } from "../line.ts";
-import type { Size } from "../plot/view.ts";
+import type { Covered } from "../plot/annotations.ts";
+import { gridStep, type Size } from "../plot/view.ts";
 import { parameterOf, type Parameter, type Project } from "../project/project.ts";
 import { cameraIn, cameraOn, contains, firstCamera, rangeOf, resized, sameCamera, viewOf, type Range, type RunCamera } from "./camera.ts";
-import { axesOf, choose, type Axes, type Column } from "./columns.ts";
+import { axesOf, choose, speedsOf, type Axes, type Column } from "./columns.ts";
 import { RunFollower, type FollowedRun } from "./follower.ts";
 import type { Path } from "./paint.ts";
 import { firstRunView, newSystem, requestOf, type RunView, type SystemEntry } from "./system.ts";
@@ -97,6 +98,8 @@ export class SimulationWork {
   }
   /** The start is being dragged, so nothing moves below the hand. */
   holding = $state(false);
+  /** The tools that lie over the picture on phones. What the view shows keeps out of their place. */
+  tools = $state.raw<Covered | null>(null);
   /** What the view was made for, and whether the path was complete then. */
   #framed: { readonly axes: string; readonly text: string; readonly complete: boolean } | null = null;
 
@@ -134,9 +137,9 @@ export class SimulationWork {
   get starts(): ReadonlySet<string> {
     return new Set((this.known?.states ?? []).flatMap((s) => s.letter ?? []));
   }
-  /** The system, or while its text cannot be read, the one before. Nothing is computed for that one. */
+  /** The system, or the one before while its text is being typed or cannot be read. Nothing is computed for that one. */
   get known(): System | null {
-    return this.system ?? this.#known;
+    return (this.typing ? null : this.system) ?? this.#known;
   }
 
   /** Changes the text of the system. Without any text there is no system. */
@@ -206,7 +209,7 @@ export class SimulationWork {
   }
   /** The lines from which `known` was read. */
   get knownLines(): readonly string[] {
-    return this.system ? this.lines : this.#knownLines;
+    return this.system && !this.typing ? this.lines : this.#knownLines;
   }
   /** For numbers and the time: the present run, and for a moment the one before it, so that they do not flicker. */
   get shown(): FollowedRun | null {
@@ -239,11 +242,12 @@ export class SimulationWork {
     }
     const { entry, reading } = this;
     if (!reading) return void this.#read(text);
-    // The picture stays until the pause. The line says nothing about it, because the text is another one.
-    if (!reading.ok) return this.typing ? undefined : this.#forget(true);
-    this.#known = reading;
+    // Everything stays as it is until the pause, as while a slider moves. The line says nothing about it, because the text is
+    // another one.
+    if (this.typing) return;
+    if (!reading.ok) return this.#forget(true);
+    this.#known = this.#lettered = reading;
     this.#knownLines = this.lines;
-    if (!this.typing) this.#lettered = reading;
     const wanted = requestOf(entry!, Object.fromEntries(reading.parameters.map((n) => [n, parameterOf(this.#host.project, n).value])));
     const before = this.#wanted;
     if (before && contentOf(before) === contentOf(wanted)) {
@@ -271,9 +275,9 @@ export class SimulationWork {
   get settled(): boolean {
     const { lines, reading, run } = this;
     if (lines.length === 0) return true;
-    if (!reading) return false;
     // The picture of a former text stays until the pause.
-    if (!reading.ok) return !this.typing;
+    if (!reading || this.typing) return false;
+    if (!reading.ok) return true;
     if (this.#fault !== null) return true;
     return run !== null && !run.moving && (run.part.done || this.#halted);
   }
@@ -444,10 +448,41 @@ export class SimulationWork {
     if (!ranges) return;
     const settled = this.#framed?.axes === shown && this.#framed.text === text && this.#framed.complete;
     if (!settled || (!run.moving && !contains(viewOf(camera, size), ...ranges))) {
-      const next = cameraOn(...ranges, size, axes.equal, axes.across.kind === "time");
+      const roof = axes.across.kind === "time";
+      let next = cameraOn(...ranges, size, axes.equal, { roof });
+      const { tools } = this;
+      if (tools && this.#isUnder(tools, next, size, axes)) next = cameraOn(...ranges, size, axes.equal, { roof, aside: size.width - tools.left + 8 });
       if (!sameCamera(next, camera)) this.#following = next;
     }
     this.#framed = { axes: shown, text, complete: settled || run.part.ended !== null };
+  }
+
+  /** The path, its last point or the arrow of the speed at the start would lie under the tools. */
+  #isUnder(tools: Covered, camera: RunCamera, size: Size, axes: Axes): boolean {
+    const path = this.#path!;
+    const px = (x: number) => size.width / 2 + (x - camera.x) / camera.across;
+    const py = (y: number) => size.height / 2 - (y - camera.y) / camera.upwards;
+    const isIn = (x: number, y: number) => x > tools.left && x < tools.left + tools.width && y > tools.top && y < tools.top + tools.height;
+    const at = (row: number, column: number) => path.rows[row * path.width + column];
+    const { across, upwards } = axes;
+    for (const c of upwards) for (let r = 0; r < path.count; r++) if (isIn(px(at(r, across.index)), py(at(r, c.index)))) return true;
+    const speeds = this.speeds;
+    const time = speeds && this.arrowTime(camera);
+    return speeds !== null && time !== null && isIn(px(at(0, across.index) + time * at(0, speeds[0])), py(at(0, upwards[0].index) + time * at(0, speeds[1])));
+  }
+
+  /** Columns of the speed, if the picture shows the place of a point. */
+  get speeds(): readonly [number, number] | null {
+    const { drawn, axes } = this;
+    return drawn && axes && speedsOf(drawn, axes);
+  }
+  /** The time in which a point goes as far as its arrow is long: 1, 2 or 5 times a power of ten, for at most 100 pixels. */
+  arrowTime(camera: RunCamera): number | null {
+    const facts = this.shown?.part.facts;
+    const { speeds } = this;
+    if (!speeds || !facts) return null;
+    const fastest = Math.max(...speeds.flatMap((c) => [Math.abs(facts[c - 1].low), Math.abs(facts[c - 1].high)]).filter(Number.isFinite));
+    return fastest > 0 ? gridStep((100 * camera.across) / fastest / 2.5, 1) : 1;
   }
 
   /** The picture got a size. */
@@ -475,16 +510,18 @@ export class SimulationWork {
     };
   }
 
-  /** The same for a page on which values move: the word stays at its place until they rest. */
+  /** The same for a page on which values move: the word stays at its place until they rest, and goes while somebody types. */
   get calmLine(): LineContent {
     const { line, shown, reading } = this;
+    // The words would come and go with every letter.
+    if (this.typing) return { ...line, claim: null, passing: true };
     const moves = reading?.ok === true && this.#fault === null && shown !== null && (shown.moving || (!this.run && (this.holding || textOf(shown.request) === (this.#wanted && textOf(this.#wanted)))));
     return moves ? { ...line, claim: MOVING, passing: true } : line;
   }
 
   #claim(): Claim | null {
     const { reading, system, run } = this;
-    if (reading && !reading.ok) return this.typing || reading.kind === "empty" ? null : UNREAD;
+    if (reading && !reading.ok) return reading.kind === "empty" ? null : UNREAD;
     if (this.#fault !== null) return faultClaim(this.#fault);
     // Of a former run nothing is stated.
     if (!system || !run) return null;

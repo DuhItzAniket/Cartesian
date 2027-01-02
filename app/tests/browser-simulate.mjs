@@ -43,14 +43,8 @@ async function choose(t, axis, name) {
   await t.press(t.page.getByRole("menuitemcheckbox", { name, exact: true }));
   await settled(t.page);
 }
-/** Where the run is compared and its limits are seen: in the line, and on phones in its box. */
-async function limits(t) {
-  if (!isPhone(t.name)) return line(t.page).locator(".claim").innerText();
-  await t.press(line(t.page).locator(".claim"));
-  const text = await t.page.getByTestId("claim").innerText();
-  await t.page.keyboard.press("Escape");
-  return text;
-}
+/** Where the run is compared and its limits are seen: in the line, on phones as well. */
+const limits = (t) => line(t.page).locator(".claim .rest").innerText();
 /** The canvases that are seen, on each other, as colours of pixels: how many have the colour of a variable of the page. */
 const pixels = (page, names) =>
   page.evaluate((names) => {
@@ -92,10 +86,10 @@ export const simulateFlows = {
     assert.match(described, /^Run, y over x\. Measured, max \u0394 \S+( \u00d7 10\S+)?\. x /);
     const close = page.getByRole("button", { name: "Close the message" });
     if (await close.count()) await press(close);
-    // One word of evidence, at every size, and its limit beside it or in its box.
+    // One word of evidence, at every size, and its limit beside it.
     assert.equal(await word(page).innerText(), "Measured");
     assert.equal(await page.getByText("Measured", { exact: true }).filter({ visible: true }).count(), 1, "in the line, and nowhere else while the details are closed");
-    assert.match(await limits(t), /max \u0394|largest difference to a finer run/);
+    assert.match(await limits(t), /max \u0394/);
     const box = await time(page).boundingBox();
     assert.ok(box.width >= 100, `the track is ${box.width} px long`);
     assert.equal(await now(page), 20);
@@ -142,8 +136,9 @@ export const simulateFlows = {
     await lineField(page, 3).press("Escape");
     await settled(page);
     assert.equal(await row(page, 1).locator("math").count() > 0, true);
-    assert.equal(await row(page, 1).locator(".nb").innerText(), "1");
-    assert.equal(await row(page, 2).locator(".nb").count(), 0, "a definition is no curve");
+    assert.equal(await page.locator("ul[aria-label=System] .nb").count(), 0, "a number belongs to a curve over the time");
+    // The start has its time beside it: x has another value while the run plays.
+    assert.deepEqual((await row(page, 1).locator(".start .name").allInnerTexts()).map((s) => s.normalize("NFKC").replace(/\s/g, "")), ["x(0)", "x\u2032(0)"]);
     assert.deepEqual([await number(start(page, "x")), await number(start(page, "x\u2032"))], [1, 0]);
     assert.equal(await page.getByRole("slider", { name: /^Parameter/ }).count(), 1, "k, and no slider for a start value");
     await start(page, "x\u2032").fill("2");
@@ -177,7 +172,7 @@ export const simulateFlows = {
     assert.match(await settled(page), /^Run, x, x\u2032, E over t\./);
     const colours = await pixels(page, ["curve1", "curve2", "curve3"]);
     assert.ok(colours.every((n) => n > 50), colours.join());
-    assert.equal(await row(page, 1).locator(".nb").getAttribute("data-curve"), "1");
+    assert.deepEqual([await row(page, 1).locator(".nb").getAttribute("data-curve"), await row(page, 1).locator(".nb").innerText()], ["1", "1"]);
     await picture(t, "simulate-time");
     assert.ok((await overflow(page)) <= 0);
   },
@@ -319,8 +314,8 @@ export const simulateSingle = {
 
   async "simulate: the end of a run is said in the line, and the track ends there"() {
     for (const [lines, letters, said, at] of [
-      [["x'' = -x'", "y'' = -10", "y >= 0"], { "x(0)": 0, "x'(0)": 3, "y(0)": 0, "y'(0)": 5 }, /stops at t = 1\b/, 1],
-      [["x' = x^2"], { "x(0)": 1 }, /x grows without bound near t = 1\b/, 1],
+      [["x'' = -x'", "y'' = -10", "y >= 0"], { "x(0)": 0, "x'(0)": 3, "y(0)": 0, "y'(0)": 5 }, /ends at t = 1,\s+max \u0394/, 1],
+      [["x' = x^2"], { "x(0)": 1 }, /unbounded near t = 1\b/, 1],
     ]) {
       const t = await begun("computer", "light", fileOf(lines, letters));
       const { page } = t;
@@ -331,9 +326,9 @@ export const simulateSingle = {
       await t.context.close();
       assert.deepEqual(t.faults, []);
     }
-    // On a phone such a fault has a row of its own, and the track keeps its length.
+    // On a phone the words have a row of their own, and the track keeps its length.
     const t = await begun("small-phone", "dark", fileOf(["x' = x^2"], { "x(0)": 1 }));
-    assert.match(await line(t.page).locator(".claim").innerText(), /x grows without bound near t = 1/);
+    assert.match(await line(t.page).locator(".claim").innerText(), /unbounded near t = 1/);
     assert.ok((await time(t.page).boundingBox()).width >= 100);
     assert.ok((await overflow(t.page)) <= 0);
     await picture(t, "simulate-end");
@@ -369,6 +364,140 @@ export const simulateSingle = {
     assert.equal(new Set(seen.map((s) => JSON.stringify(s.slice(1)))).size, 1, "the button, the handles and the numbers keep their places");
     await t.context.close();
     assert.deepEqual(t.faults, []);
+  },
+
+  async "simulate: while somebody types nothing moves and nothing is stated, and a run that ends early moves nothing either"() {
+    for (const size of ["computer", "phone"]) {
+      const t = await begun(size, "light", fileOf(["x'' = -x"], { "x(0)": 1, "x'(0)": 0 }));
+      const { page } = t;
+      await t.press(page.getByRole("button", { name: /^Edit formula 1/ }));
+      await settled(page);
+      const watch = (names) =>
+        page.evaluate((names) => {
+          const box = (e) => e && [e.getBoundingClientRect()].map((r) => [r.left, r.top, r.width, r.height].map(Math.round).join()).join();
+          const look = {
+            word: () => document.querySelector("[data-test=line] .word")?.textContent ?? "",
+            play: () => box(document.querySelector(".play")),
+            picture: () => box(document.querySelector("[role=application]")),
+            ring: () => box(document.querySelector(".handle.start")),
+            tools: () => `${box(document.querySelector(".tools"))} ${document.querySelectorAll(".tools :enabled").length}`,
+            // Numbers, axes and arrows.
+            ground: () => document.querySelector("[role=application] canvas").toDataURL(),
+          };
+          window.seen = Object.fromEntries(names.map((n) => [n, []]));
+          window.watching = true;
+          requestAnimationFrame(function step() {
+            for (const n of names) if (window.seen[n].at(-1) !== look[n]()) window.seen[n].push(look[n]());
+            if (window.watching) requestAnimationFrame(step);
+          });
+        }, names);
+      const seen = () => page.evaluate(() => ((window.watching = false), window.seen));
+      await watch(["word", "play", "picture", "ring", "tools", "ground"]);
+      const field = lineField(page, 1);
+      await field.press("End");
+      for (const letter of " - 0.3 x' + cos(2t)") {
+        await field.pressSequentially(letter);
+        await page.waitForTimeout(90);
+      }
+      const typed = await seen();
+      assert.ok(typed.word.length <= 2 && typed.word.at(-1) === "", `the words go with the first letter: ${typed.word}`);
+      for (const n of ["play", "picture", "ring", "tools", "ground"]) assert.equal(typed[n].length, 1, `${size}: ${n} ${n === "ground" ? "" : typed[n]}`);
+      await until("the words after the pause", async () => (await word(page).count()) === 1);
+      await settled(page);
+      assert.equal(await word(page).innerText(), "Measured");
+      await t.context.close();
+      assert.deepEqual(t.faults, []);
+
+      // The words of the end are longer, and Play stays under the pointer that goes for it.
+      for (const lines of [["x' = a x^2 - x"], ["x'' = 0", "y'' = -a", "y >= 0"]]) {
+        const other = await begun(size, "light", fileOf(lines, { a: 0.5, "x(0)": 1, "y(0)": 1, "x'(0)": 1, "y'(0)": 1 }));
+        const places = () => other.page.evaluate(() => [".play", "[role=application]"].map((s) => [document.querySelector(s).getBoundingClientRect()].map((r) => [r.left, r.top, r.width, r.height].map(Math.round).join()).join()).join(" | "));
+        const before = await places();
+        const slider = other.page.getByRole("slider", { name: "Parameter a" });
+        await slider.focus();
+        const during = new Set();
+        for (let i = 0; i < 20; i++) {
+          await slider.press("PageUp");
+          during.add(await places());
+        }
+        await settled(other.page);
+        during.add(await places());
+        assert.match(await line(other.page).locator(".rest").innerText(), /unbounded near|ends at/);
+        assert.deepEqual([...during], [before], `${size}: ${lines}`);
+        await other.context.close();
+        assert.deepEqual(other.faults, []);
+      }
+    }
+  },
+
+  async "simulate: a stopped comparison is not being compared, and rows too far apart are no result"() {
+    const t = await open("computer", "light", { store: { project: fileOf(["x'' = -36000000 x"], { "x(0)": 1, "x'(0)": 0 }, ["end = 40"]) } });
+    const { page, press } = t;
+    const rest = () => line(page).locator(".claim").innerText();
+    await until("the comparison", () => page.locator('[data-test=line] .work').innerHTML().then((h) => h.includes("Comparing with a finer run")).catch(() => false), 20000);
+    await press(line(page).getByRole("button", { name: "Stop" }));
+    await openDetails(t);
+    assert.match(await statement(page).innerText(), /The comparison with a finer run was stopped\. Nothing is known about the error\./);
+    assert.doesNotMatch(await page.locator("body").innerText(), /being compared/);
+    assert.match(await rest(), /Preview\s+rows too far apart,\s+not compared/);
+    await page.keyboard.press("Control+e");
+    const text = await (await caption(t, page.getByRole("dialog", { name: "Export figure" }))).inputValue();
+    assert.match(text, /was stopped\..*the line joins 2,001 rows/);
+    await t.context.close();
+    assert.deepEqual(t.faults, []);
+
+    // A run that was stopped on its way ends in the caption where its last row is.
+    const half = await open("computer", "light", { store: { project: fileOf(["x'' = -x"], { "x(0)": 1, "x'(0)": 0 }, ["end = 60", "longest-step = 0.000002"]) } });
+    await half.press(line(half.page).getByRole("button", { name: "Stop" }));
+    await settled(half.page);
+    assert.match(await line(half.page).locator(".claim").innerText(), /Preview\s+stopped/);
+    await half.page.keyboard.press("Control+e");
+    const said = await (await caption(half, half.page.getByRole("dialog", { name: "Export figure" }))).inputValue();
+    const [, last] = /, t from 0 to (\d+(?:\.\d+)?) of 60\. Preview: The run was stopped at t = /.exec(said) ?? [];
+    assert.ok(Number(last) > 0 && Number(last) < 60, said);
+    await half.context.close();
+
+    // 101 Hz at a hundred rows per second would be a clean curve with one period in a second.
+    const fast = await begun("phone", "light", fileOf(["x'' = -(202 pi)^2 x"], { "x(0)": 1, "x'(0)": 0 }));
+    assert.match(await line(fast.page).locator(".claim").innerText(), /Preview\s+rows too far apart/);
+    await picture(fast, "simulate-rows");
+    await fast.context.close();
+    assert.deepEqual([...t.faults, ...fast.faults], []);
+  },
+
+  async "simulate: on phones no handle and no end of the path lies under a tool, and only tools that can be used are there"() {
+    for (const [size, text, tools] of [["phone", orbit, 1], ["small-phone", orbit, 1], [{ width: 320, height: 568 }, orbit, 1], ["small-phone", pendulum, 2], ["small-phone", lorenz, 1]]) {
+      const t = await begun(size, "light", text, { hasTouch: true, isMobile: true });
+      const { page } = t;
+      assert.equal(await page.getByRole("group", { name: "Tools" }).getByRole("button").count(), tools);
+      assert.equal(await page.getByRole("group", { name: "Tools" }).locator(":disabled").count(), 0);
+      const look = () =>
+        page.evaluate(() =>
+          [...document.querySelectorAll(".handle")].map((b) => {
+            const r = b.getBoundingClientRect();
+            const on = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            return b.contains(on) ? "" : `${b.ariaLabel} below ${on?.closest("button")?.ariaLabel ?? on?.className}`;
+          }).filter(Boolean),
+        );
+      assert.deepEqual(await look(), [], JSON.stringify(size));
+      await choose(t, "right", "t");
+      // The moment at the end of the run is beside the tools and not under them.
+      const free = await page.evaluate(() => {
+        const box = document.querySelector(".tools").getBoundingClientRect();
+        const all = document.querySelectorAll("[role=application] canvas");
+        const moment = all[all.length - 1];
+        const area = moment.getBoundingClientRect();
+        const ratio = moment.width / area.width;
+        const { data, width } = moment.getContext("2d").getImageData(0, 0, moment.width, moment.height);
+        let inside = 0;
+        for (let y = Math.ceil((box.top - area.top) * ratio); y < (box.bottom - area.top) * ratio; y++) for (let x = Math.ceil((box.left - area.left) * ratio); x < Math.min(width, (box.right - area.left) * ratio); x++) if (data[4 * (y * width + x) + 3] > 0) inside++;
+        return inside;
+      });
+      // A hair of the time line may pass it.
+      assert.ok(free < 400, `${JSON.stringify(size)}: ${free} pixels of the moment under the tools`);
+      await t.context.close();
+      assert.deepEqual(t.faults, []);
+    }
   },
 
   async "simulate: a halted run goes on, and a saved one goes on in another page where it was"() {
@@ -415,7 +544,7 @@ export const simulateSingle = {
     await page.keyboard.press("Control+e");
     const dialog = page.getByRole("dialog", { name: "Export figure" });
     const text = await (await caption(t, dialog)).inputValue();
-    assert.match(text, /^θ″ = .*with b = 0\.2, g = 9\.81, l = 1, θ\(0\) = 2, θ′\(0\) = 0\. θ′ over θ, t from 0 to 20\. Measured: The largest difference to a finer run is .*no bound of the error.* steps, engine /);
+    assert.match(text, /^θ″ = .*with b = 0\.2, g = 9\.81, l = 1, θ\(0\) = 2, θ′\(0\) = 0\. θ′ over θ, t from 0 to 20\. Measured: Largest difference at the rows to a run with a hundredth of the tolerance: .*No bound of the error.* steps; the line joins 2,001 rows\. Engine /);
     await dialog.getByRole("checkbox", { name: "Values of the run as CSV" }).check();
     await dialog.getByRole("checkbox", { name: "System as LaTeX" }).check();
     await accessible(t, "the export of a run");
@@ -609,7 +738,7 @@ export const simulateSingle = {
         while (walk.nextNode()) if (walk.currentNode.data.trim() && seen(walk.currentNode.parentElement)) found.push(...(walk.currentNode.data.match(/\p{L}{2,}/gu) ?? []));
         return found;
       });
-      assert.deepEqual(words, size === "computer" ? ["Measured", "max"] : ["Measured"]);
+      assert.deepEqual(words, ["Measured", "max"]);
       await t.context.close();
     }
   },

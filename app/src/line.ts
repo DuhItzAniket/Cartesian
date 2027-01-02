@@ -35,9 +35,10 @@ export const nameOf = (session: Session, e: Equation) => `${e.shape ? "Shape" : 
 
 /** What may be said about an entry of the list, or null. */
 export function claimOf(session: Session, e: Equation): Claim | null {
-  // A text that cannot be read for a moment while somebody types is no fault yet.
+  // While somebody types, a text is no fault yet, and the words would come and go with every letter. That a slow plot is being
+  // computed has no words.
   const state = session.told.get(e.id);
-  if (!state || (state.kind === "problem" && session.typing === e.id)) return null;
+  if (!state || (session.typing === e.id && state.kind !== "plotting")) return null;
   const n = session.numberOf(e.id);
   const about = { subject: isMany(session) ? { number: n, colour: e.colour } : null, n, late: session.isLate(e.id), stopped: session.isStopped(e.id) };
   if (session.inSpace) {

@@ -31,7 +31,7 @@
     const own = new Set((row.statements ?? []).filter((s) => s.role === "derivative").map((s) => s.name));
     return (sim.known?.states ?? []).filter((s) => own.has(s.of) && s.letter !== null);
   });
-  /** A colour means a curve: over the time every value has its own. */
+  /** A colour means a curve: over the time every value has its own, and its number. Elsewhere the numbers stand for nothing. */
   const colour = $derived.by(() => {
     const { axes, known } = sim;
     if (!axes || axes.across.kind !== "time") return null;
@@ -68,8 +68,8 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<li class={["eq", { open, sel: open && !empty, bad: problem !== null, empty }]} bind:this={element} onfocusout={out} onkeydown={key}>
-  {#if !empty}<span class="no">{#if row.number !== null}<i class={["nb", { ring: colour === null }]} data-curve={colour}>{row.number}</i>{/if}</span>{/if}
+<li class={["eq", { open, sel: open, bad: problem !== null, empty }]} bind:this={element} onfocusout={out} onkeydown={key}>
+  {#if !empty}<span class="no">{#if row.number !== null && colour !== null}<i class="nb" data-curve={colour}>{row.number}</i>{/if}</span>{/if}
   {#if open}
     <div class="entry">
       <SystemField {session} {line} text={row.text} {problem} offset={row.offset} {keys} proposes={empty} />
@@ -82,7 +82,7 @@
       <FormulaLine of={row} title={row.text}>{#if row.statements && hasMath()}{#each row.statements as s (s.position)}<span class="statement"><Formula tree={s.tree} broken /></span>{/each}{:else}{spoken}{/if}</FormulaLine>
     </button>
     <div class="end">
-      {#if starts.length > 0}<span class="starts">{#each starts as s (s.name)}<StartField {session} letter={s.letter!} tree={s.tree} />{/each}</span>{/if}
+      {#if starts.length > 0}<span class="starts">{#each starts as s (s.name)}<StartField {session} letter={s.letter!} tree={s.tree} from={sim.known!.from} />{/each}</span>{/if}
       <div class="acts">
         {#if notes.length > 0}<span class="noted" title={notes.join(" ")} role="img" aria-label="Note: {notes.join(" ")}"><Icon name="info" size={18} /></span>{/if}
         <Menu label="More for formula {line + 1}" {items} />
@@ -121,11 +121,6 @@
   /* In the middle of the field, which has a border of 2 px. */
   .open > .no {
     margin-top: calc((max(38px, 2rem, var(--ctl) - 4px) + 4px - var(--ctl)) / 2);
-  }
-  /* No curve has its colour, so it has none. */
-  .ring {
-    box-shadow: inset 0 0 0 1.5px var(--ink3);
-    color: var(--ink2);
   }
   .entry {
     grid-column: 2 / -1;
@@ -206,11 +201,6 @@
     :global([data-layout="phone"]) .eq:not(.open) {
       min-height: 44px;
       padding-block: 0;
-    }
-  }
-  @media (forced-colors: active) {
-    .ring {
-      border: 1.5px solid;
     }
   }
 </style>

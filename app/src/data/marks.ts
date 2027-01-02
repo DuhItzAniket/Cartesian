@@ -2,8 +2,8 @@
 // figures use the same list, so they show the same. The curve of a law comes from the plotter and is no part of it.
 import type { ColourName } from "../appearance/palettes.ts";
 import type { PlotResult, View } from "../engine/types.ts";
-import { axesOfScales, transform, unitOf, without, type Covered, type Free, type KeptScales } from "../plot/annotations.ts";
-import { gridLines, gridStep, label, type Size } from "../plot/view.ts";
+import { axesOfScales, stepFor, transform, unitOf, without, type Covered, type Free, type KeptScales } from "../plot/annotations.ts";
+import { gridLines, label, type Size } from "../plot/view.ts";
 import type { Room } from "./frame.ts";
 
 /** The curve of a law. Between the points nothing was measured, and outside of them even less: there it is paler. */
@@ -81,18 +81,6 @@ export const stripIn = (height: number): number => (height < 200 ? 0 : Math.roun
 
 /** Room for the numbers of the axes, and on phones for the buttons over the picture. */
 export const roomFor = (fontSize: number, buttons = false): Room => ({ left: 4.6 * fontSize, right: (buttons ? 4.4 : 2) * fontSize, top: 2.4 * fontSize, bottom: 3 * fontSize });
-
-/** Distance of the numbers on an axis: as close as their texts allow. */
-function stepFor(lo: number, hi: number, length: number, least: number, wide: ((text: string) => number) | null, apart: number): number {
-  const units = (hi - lo) / length;
-  let step = gridStep(units, least);
-  for (let i = 0; wide && i < 6; i++) {
-    const widest = Math.max(0, ...gridLines(lo, hi, step).map((v) => wide(label(v, step))));
-    if (step / units >= widest + apart) break;
-    step = gridStep(units, widest + apart);
-  }
-  return step;
-}
 
 /** The least of 1, 2 or 5 times a power of ten that is not smaller. */
 export function roundUp(value: number): number {

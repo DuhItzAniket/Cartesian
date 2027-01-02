@@ -68,13 +68,16 @@
 {/if}
 
 <style>
-  /* The words beside it come and go while values change. The track keeps its place, unless they need more: 100cqi is the
-     width of the line. */
+  /* The words beside it come and go, and a run can end early. Play keeps its place all the same: what the words get follows
+     from the width of the line (100cqi) alone, and where they need more they take several rows. */
   .transport {
     container-type: inline-size;
     flex: none;
-    width: min(100%, 100cqi - 15rem);
+    width: max(100cqi - 20rem, 50cqi);
     margin-left: auto;
+  }
+  .small {
+    width: max(100cqi - 16rem, 8rem);
   }
   .parts {
     display: flex;
@@ -84,11 +87,8 @@
   .small > .parts {
     gap: 4px;
   }
-  .small {
-    width: min(100%, 100cqi + 20px - 7.5rem);
-  }
   /* In a row of its own below the words. */
-  :global(.two) .transport {
+  :global(.apart) .transport {
     width: 100%;
   }
   .play {
