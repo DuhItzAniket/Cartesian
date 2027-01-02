@@ -323,6 +323,7 @@
       .filter((c) => axis === "across" || c.kind !== "time")
       .map((c) => ({
         label: lineOf(c.tree),
+        tree: c.tree,
         checked: axis === "across" ? c.name === axes?.across.name : axes?.upwards.some((u) => u.name === c.name) === true,
         action: () => sim.choose(axis, c),
       }));

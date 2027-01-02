@@ -1,6 +1,7 @@
 // Everything that can be done with one step. The tools beside the picture, the menu More, the list of commands and the
 // keys use it.
 import { algebraCommands } from "./algebra/commands.ts";
+import type { FormulaNode } from "./engine/types.ts";
 import type { IconName } from "./parts/icons.ts";
 import type { MenuItem } from "./parts/Menu.svelte";
 import type { Session } from "./session.svelte.ts";
@@ -15,6 +16,8 @@ export interface Command {
   /** Stays the same whatever the label says, and belongs to one command only. */
   readonly id: string;
   readonly label: string;
+  /** The end of the label, if it is a letter. */
+  readonly tree?: FormulaNode;
   /** Name of the button, if it says what a press does now. The label stays the same. */
   readonly name?: string;
   /** For the tooltip and the description, if the label does not say everything. */
@@ -125,7 +128,7 @@ function inSpace(session: Session, none: boolean): Command[] {
   const note = (keys: string) => (globalThis.matchMedia?.("(pointer: coarse)").matches ? undefined : keys);
   const views: MenuItem[] = [
     { label: "Standard view", note: note("0"), checked: look === "standard", action: () => session.resetSpace() },
-    ...(["x", "y", "z"] as const).map((axis) => ({ label: `Along ${axis}`, note: note(axis.toUpperCase()), checked: look === axis, action: () => session.gaze(lookAlong(camera, axis)) })),
+    ...(["x", "y", "z"] as const).map((axis) => ({ label: `Along ${axis}`, tree: ["name", axis, null] as const, note: note(axis.toUpperCase()), checked: look === axis, action: () => session.gaze(lookAlong(camera, axis)) })),
     { label: "Perspective", note: note("P"), apart: true, checked: camera.perspective, action: turning },
     { label: "Move the picture", note: note("Shift"), checked: session.spaceTool === "pan", action: use("pan") },
   ];
@@ -136,7 +139,7 @@ function inSpace(session: Session, none: boolean): Command[] {
     { id: "zoom-rectangle", label: "Zoom to a rectangle", icon: "zoomwindow", disabled: none, checked: session.spaceTool === "zoom", run: use("zoom") },
     { id: "views", label: "Standard views", icon: "views", disabled: none, minor: true, apart: true, items: views, run: () => {} },
     { id: "standard-view", label: "Standard view", icon: "views", keys: "0", disabled: none, minor: true, run: () => session.resetSpace() },
-    ...(["x", "y", "z"] as const).map((axis) => ({ id: `look-along-${axis}`, label: `Look along ${axis}`, icon: "views" as const, keys: axis.toUpperCase(), disabled: none, minor: true, run: () => session.gaze(lookAlong(camera, axis)) })),
+    ...(["x", "y", "z"] as const).map((axis) => ({ id: `look-along-${axis}`, label: `Look along ${axis}`, tree: ["name", axis, null] as const, icon: "views" as const, keys: axis.toUpperCase(), disabled: none, minor: true, run: () => session.gaze(lookAlong(camera, axis)) })),
     { id: "perspective", label: "Perspective", icon: "perspective", keys: "P", disabled: none, checked: camera.perspective, minor: true, run: turning },
     { id: "move-picture", label: "Move the picture", icon: "pan", disabled: none, checked: session.spaceTool === "pan", minor: true, run: use("pan") },
     { id: "section", label: "Section plane", icon: "section", keys: "S", disabled: none || shapeShown !== null, minor: true, checked: section !== null, run: () => session.toggleSection() },
@@ -169,7 +172,7 @@ export function moreItems(session: Session, layout: string): MenuItem[] {
     const above = apart && items.length > 0;
     apart = false;
     if (c.items) items.push(...c.items.map((item, i) => ({ ...item, note: undefined, disabled: c.disabled, apart: i === 0 ? above : false })));
-    else items.push({ label: c.label, icon: c.icon, note: c.keys && !small ? keyText(c.keys) : undefined, disabled: c.disabled, checked: c.checked, apart: above, action: c.run });
+    else items.push({ label: c.label, tree: c.tree, icon: c.icon, note: c.keys && !small ? keyText(c.keys) : undefined, disabled: c.disabled, checked: c.checked, apart: above, action: c.run });
   }
   return items;
 }

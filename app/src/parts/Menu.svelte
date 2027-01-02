@@ -1,7 +1,10 @@
 <script module lang="ts">
+  import type { FormulaNode } from "../engine/types.ts";
   import type { IconName } from "./icons.ts";
   export interface MenuItem {
     readonly label: string;
+    /** The end of the label, if it is a letter or a formula. */
+    readonly tree?: FormulaNode;
     /** In place of the label and the note for screen readers, where the note is a short form. */
     readonly name?: string;
     readonly icon?: IconName;
@@ -17,7 +20,9 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { closedByBack } from "../back.svelte.ts";
+  import { fadeBelow } from "./fade.ts";
   import Icon from "./Icon.svelte";
+  import Label from "./Label.svelte";
 
   interface Props {
     label: string;
@@ -35,6 +40,11 @@
   closedByBack(() => open, () => close());
 
   function place(node: HTMLUListElement) {
+    // A list that goes on ends in the middle of an entry, so that it does not look complete.
+    if (node.scrollHeight > node.clientHeight) {
+      const middles = [...node.children].map((li) => (li as HTMLElement).offsetTop + (li as HTMLElement).offsetHeight / 2);
+      node.style.maxHeight = `${Math.max(...middles.filter((m) => m < node.clientHeight))}px`;
+    }
     const at = button.getBoundingClientRect();
     const { offsetWidth: w, offsetHeight: h } = node;
     const left = align === "right" ? at.right - w : at.left;
@@ -42,6 +52,7 @@
     const below = at.bottom + 4;
     node.style.top = `${below + h <= innerHeight - 8 ? below : Math.max(8, at.top - h - 4)}px`;
     entries()[0]?.focus();
+    return fadeBelow(node);
   }
   /** Without a sign or a mark in any entry there is no column for them. */
   const signed = $derived(items.some((item) => item.icon || item.checked !== undefined));
@@ -96,7 +107,7 @@
           aria-checked={item.checked}
           tabindex="-1"
           disabled={item.disabled}
-          aria-label={item.name}
+          aria-label={item.name ?? (item.tree && item.label)}
           onclick={() => {
             close();
             item.action();
@@ -107,7 +118,7 @@
               {#if item.checked}<Icon name="check" />{:else if item.icon}<Icon name={item.icon} />{/if}
             </span>
           {/if}
-          <span class="grow">{item.label}</span>
+          <span class="grow"><Label label={item.label} tree={item.tree} /></span>
           {#if item.note}<span class="q s note">{item.note}</span>{/if}
         </button>
       </li>
@@ -130,6 +141,7 @@
     max-height: calc(100vh - 16px);
     overflow: auto;
     padding: 4px 0;
+    --fading: var(--raised);
     background: var(--raised);
     color: var(--ink);
     border: 1px solid var(--edge);

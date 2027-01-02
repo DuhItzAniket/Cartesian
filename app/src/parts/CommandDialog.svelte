@@ -3,6 +3,7 @@
   import type { Session } from "../session.svelte.ts";
   import Dialog from "./Dialog.svelte";
   import Icon from "./Icon.svelte";
+  import Label from "./Label.svelte";
 
   let { session }: { session: Session } = $props();
   /** Keys are named where there is a keyboard, as in the help. */
@@ -53,9 +54,9 @@
   <ul id="commands" role="listbox" aria-label="Commands" bind:this={list}>
     {#each found as command, i (command.id)}
       <!-- svelte-ignore a11y_click_events_have_key_events -->
-      <li id="command-{i}" role="option" aria-selected={i === chosen} onclick={() => run(command)}>
+      <li id="command-{i}" role="option" aria-selected={i === chosen} aria-label={command.tree && command.label} onclick={() => run(command)}>
         <span class="sign">{#if command.checked}<Icon name="check" />{:else if command.icon}<Icon name={command.icon} />{/if}</span>
-        <span class="grow">{command.label}</span>
+        <span class="grow"><Label label={command.label} tree={command.tree} /></span>
         {#if command.keys && keyboard}<span class="s q">{keyText(command.keys)}</span>{/if}
       </li>
     {/each}
