@@ -17,6 +17,7 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 **Systems of differential equations in the application, without a picture yet (1 January 2027)**
 - A system is typed as text: equations of order 1 to 4 in the usual notations, start values, definitions, conditions ([SIMULATION.md, section 8](docs/SIMULATION.md#8-in-the-application)). Missing start values are parameters.
 - Every run is compared with a finer one and is "Measured" only if both agree, otherwise "Preview". Runs work in pieces, can be paused, saved and continued, and give the same bits however they are divided. A condition also ends a run where it loses its value, and a saved run is accepted only for its own system.
+- `abscissa::notation` prints `tan`, `cot`, `sec`, `csc`, logarithms with a base and even roots under the names with which they were typed, in text, LaTeX and printed parts; until now `tan(x)/4` came back as `(sin(x)/cos(x))/4`. Expressions, values, certificates and saved files are the same (2 January 2027).
 - `abscissa::notation`: declared names can end in primes. Without such a name every formula is read as before.
 - Eleven stored runs, `app/testdata/runs.txt`, for the comparison of all systems. Project files can hold a saved run, `[run]`.
 

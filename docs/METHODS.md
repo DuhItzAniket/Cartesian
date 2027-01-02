@@ -98,6 +98,8 @@ A longer name such as `dq` must be declared (`read_with_names`) or written `\mat
 | n-th root, n even, n ≥ 6 | u^(1/n) | u ≥ 0 |
 | n-th root, n odd | max(u, 0)^(1/n) - max(-u, 0)^(1/n) | all u |
 
+**Printing.** Text, LaTeX and printed parts name a function as it was typed: `tan(x)/4` stays `tan(x)/4`, and `sin(x)/cos(x)` stays a quotient. The reader makes a second tree from the same input for this, in which such a function is a mark (`names.rs`), and uses it only if it gives the expression again when the marks are replaced. Nothing that computes sees it. Simplified and derived forms of a formula use the names that were typed in it. `sinh` and its relatives and odd roots are recognised by their shape.
+
 Since these are ordinary trees, the enclosures of [section 3](#3-interval-and-affine-arithmetic) hold for them. A box that contains a pole gets the whole line. `tanh` and `coth` contain u once, so their interval has no excess from repetition. Hyperbolic functions and odd roots are recognised by the shape of the tree and written by name; the others are shown rewritten. A typed power x^(1/3) stays a power, which is undefined for x < 0, and gives a warning.
 
 **Differences to `parse_expr`.** Everything that `parse_expr` accepts gives the same tree if its names of several letters are declared, except for:

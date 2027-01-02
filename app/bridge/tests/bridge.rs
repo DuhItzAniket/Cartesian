@@ -488,6 +488,48 @@ fn a_relation_in_closed_brackets_is_named() {
     }
 }
 
+/// `y = tan(x)/4` came back as (sin(x)/cos(x))/4, and nobody knew it again. What is computed is the same.
+#[test]
+fn functions_keep_the_names_that_were_typed() {
+    let formula = read("y = tan(x)/4 + log_2 x").unwrap();
+    assert_eq!(formula.reading.text, "y = tan(x)/4 + log_2(x)");
+    let latex = "y = \\frac{\\tan\\left(x\\right)}{4} + \\log_{2}\\left(x\\right)";
+    assert_eq!(formula.reading.latex, latex);
+    let json = formula.to_json();
+    let tree = r#"["row",["name","y",null],["sign","="],["row",["fraction",["call","tan",null,["name","x",null]],["number","4"]],["sign","+"],["call","log₂",null,["name","x",null]]]]"#;
+    assert!(json.contains(&format!("\"tree\":{tree}")), "{json}");
+    let typed = Request {
+        equation: "y = tan(x)/4 + log_2 x",
+        names: vec![],
+        values: vec![],
+        view: View {
+            x_min: -5.0,
+            x_max: 5.0,
+            y_min: -4.0,
+            y_max: 4.0,
+        },
+        depth: 7,
+        method: Method::Interval,
+        tiles: true,
+        fingerprint: true,
+        section: None,
+    };
+    let by_hand = Request {
+        equation: "y = (sin(x)/cos(x))/4 + ln(x)/ln(2)",
+        ..typed.clone()
+    };
+    assert_eq!(plot(&typed).unwrap(), plot(&by_hand).unwrap());
+    assert!(
+        read(by_hand.equation)
+            .unwrap()
+            .to_json()
+            .contains("[\"call\",\"sin\"")
+    );
+    // A correction is shown with them as well.
+    let proposals = read("y = tan(x").unwrap_err().proposals;
+    assert!(format!("{:?}", proposals[0].tree).contains("\"tan\""));
+}
+
 /// What a message says about brackets is so, for all short rows of these tokens.
 #[test]
 fn messages_about_brackets_are_true() {

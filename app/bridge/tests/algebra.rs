@@ -312,6 +312,25 @@ fn derivatives_are_written_as_people_write_them() {
     }
 }
 
+/// The steps and the certificate know only sine and cosine; the printed formulas keep the tangent.
+#[test]
+fn functions_that_were_typed_by_name_keep_it() {
+    for (equation, text) in [
+        ("y = tan x + tan x", "y = 2*tan(x)"),
+        ("y = log_2(x) + 0", "y = log_2(x)"),
+        ("y = sin x/cos x + 0", "y = sin(x)/cos(x)"),
+        ("tan(x) = 2 y + tan(x) + 0", "-2*y = 0"),
+    ] {
+        let found = simplified(equation);
+        assert_eq!(found.text.as_deref(), Some(text), "{equation}");
+        assert!(check(&found.certificate).is_ok());
+        assert!(!found.certificate_text().contains("tan"), "{equation}");
+    }
+    let found = derived("y = x tan x", 0);
+    assert_eq!(found.written.text, "dy/dx = tan(x) + x/cos(x)^2");
+    assert_eq!(found.text.as_deref(), Some("y = tan(x) + x/cos(x)^2"));
+}
+
 #[test]
 fn a_derivative_is_printed_as_a_quotient() {
     let d = derived("z = x y", 1);

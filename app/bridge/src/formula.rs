@@ -218,7 +218,7 @@ impl Formula {
             ("tree", json::node(&typeset::statement(r))),
             (
                 "difference",
-                json::node(&typeset::expression(&self.difference)),
+                json::node(&r.names().typeset(&self.difference)),
             ),
             ("parameters", strings(&self.parameters)),
             (

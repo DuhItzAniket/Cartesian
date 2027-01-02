@@ -15,7 +15,7 @@ mod products;
 use std::f64::consts::{E, PI};
 
 use abscissa::notation::typeset::{self, Node};
-use abscissa::notation::{Reading, Statement, Written, restate, written};
+use abscissa::notation::{Names, Reading, Statement, Written, restate, written};
 use abscissa::{BinOp, CostModel, Domain, Expr, Interval, RewriteCertificate, RewriteDir};
 use abscissa::{
     RewriteStep, SaturationConfig, SaturationReport, SplitMix64, StopReason, Tape, UnaryOp,
@@ -70,6 +70,8 @@ pub struct Simplified {
     /// What the former expression needed to have a value and the new one does not.
     pub conditions: Vec<Condition>,
     pub report: SaturationReport,
+    /// Functions that the equation has by name, such as `tan`, which the steps do not know.
+    pub names: Names,
 }
 
 /// The derivative of the function of an equation.
@@ -400,6 +402,7 @@ pub fn simplify(
             certificate,
             conditions: Vec::new(),
             report,
+            names: Names::default(),
         }));
     }
     let result = shown(&certificate.optimized);
@@ -412,6 +415,7 @@ pub fn simplify(
         conditions: conditions::erased(&certificate, shown),
         certificate,
         report,
+        names: reading.names(),
     }))
 }
 
@@ -445,7 +449,12 @@ pub fn derivative(
     }
     let equation = state(&formula.reading, &side, &slope);
     Ok(Some(Derivative {
-        written: as_quotient(&name, &letter, letters.len() > 1, &slope),
+        written: as_quotient(
+            &name,
+            &letter,
+            letters.len() > 1,
+            formula.reading.names().written(&slope),
+        ),
         text: typed(&formula, &side, &slope, &equation.text),
         conditions: conditions::lost(e, &slope),
         compared,
@@ -631,8 +640,8 @@ fn compare(f: &Expr, slope: &Expr, letter: &str) -> Result<(u32, u32, f64), Erro
     Ok((compared, without_value, largest))
 }
 
-/// `dy/dx = e`, or with ∂ if there are several letters.
-fn as_quotient(name: &str, letter: &str, partial: bool, e: &Expr) -> Written {
+/// `dy/dx = formula`, or with ∂ if there are several letters.
+fn as_quotient(name: &str, letter: &str, partial: bool, formula: Written) -> Written {
     let sign = if partial { "∂" } else { "d" };
     let d = |name: &str| match typeset::expression(&Expr::var(name)) {
         Node::Name { base, index } => Node::Name {
@@ -645,7 +654,6 @@ fn as_quotient(name: &str, letter: &str, partial: bool, e: &Expr) -> Written {
         let sign = if partial { "\\partial " } else { "d" };
         format!("{sign}{}", written(&Expr::var(name)).latex)
     };
-    let formula = written(e);
     Written {
         text: format!("{sign}{name}/{sign}{letter} = {}", formula.text),
         latex: format!(
@@ -707,9 +715,10 @@ impl Simplified {
         if !self.changed {
             return steps;
         }
-        let mut before = typeset::expression(&shown(&self.certificate.original));
+        let print = |e: &Expr| self.names.typeset(&shown(e));
+        let mut before = print(&self.certificate.original);
         for step in &self.certificate.steps {
-            let tree = typeset::expression(&shown(&step.after));
+            let tree = print(&step.after);
             if tree == before {
                 continue;
             }
