@@ -1440,8 +1440,10 @@ export const spaceSingle = {
     await page.reload();
     assert.match(await settled(page), /^Plot, .*Equation 1: y = x/);
     const undo = page.getByRole("button", { name: "Undo", exact: true });
+    // One step: the way into the plane was none. Undo stays where the equation was typed.
     await undo.tap();
-    await undo.tap();
+    assert.match(await settled(page), /^Plot without a curve/);
+    await press(page.getByRole("radio", { name: "Space", exact: true }));
     // The shape is there, but nothing is selected any more; the picture shows the first entry.
     assert.match(await settled(page), /^Picture in space, .*Section z = 1\.5/);
     await press(page.getByRole("button", { name: /^Shape 2: Simplex/ }));

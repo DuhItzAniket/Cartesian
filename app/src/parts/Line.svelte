@@ -33,11 +33,12 @@
   /** While something is computed and nothing is there, its sign at the right is enough. */
   const shown = $derived(claim !== null && claim.word !== "");
 
+  let width = $state(0);
   /**
-   * On phones the controls of a run have a row of their own, whatever is said beside them: the words have room for every
+   * On phones, and in low windows with large text, the controls of a run have a row of their own, whatever is said beside them: the words have room for every
    * limit, and neither Play nor the picture moves when they change. So has a question beside the limits of what is shown.
    */
-  const apart = $derived(layout === "phone" && controls !== undefined);
+  const apart = $derived(controls !== undefined && (layout === "phone" || (small && width > 0 && width < 25 * 16 * settings.textScale)));
   const two = $derived(apart || (small && claim?.question !== undefined && claim.rest.length > 0));
 
   /**
@@ -45,7 +46,6 @@
    * narrow windows and with large text, it keeps that height. Otherwise it would grow with the words, the picture would
    * get another size, the words would go because the view has changed, and all of it would begin again.
    */
-  let width = $state(0);
   let needed = $state.raw({ of: "", height: 0 });
   const place = $derived(`${width} ${settings.textScale}`);
   const kept = $derived(needed.of === place ? needed.height : 0);

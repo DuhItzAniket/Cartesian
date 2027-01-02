@@ -60,6 +60,8 @@ export interface Project {
   readonly tilesOf: number | "selected" | null;
   /** The picture that is open. */
   readonly picture: Picture;
+  /** The picture in which this state was made, as long as another one is looked at. Redo leads back there. */
+  readonly began?: Picture;
   readonly space: Space;
   readonly system: SystemEntry | null;
   readonly runView: RunView;

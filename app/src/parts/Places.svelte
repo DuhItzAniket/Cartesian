@@ -9,7 +9,10 @@
     /** In the bar, in the bar without words, or at the lower border of a phone. */
     kind: "bar" | "signs" | "tabs";
   }
-  /** The pictures of the project. A dot says that there is something in one that is not open. */
+  /**
+   * The pictures of the project. The sign of one that holds something is as dark as text, and its description says how much. A
+   * dot would be the one that means "not saved" beside the name of the project.
+   */
   let { session, kind }: Props = $props();
   let group: HTMLDivElement;
   const amount = (picture: Picture) => (picture === session.picture ? 0 : session.countIn(picture));
@@ -34,11 +37,12 @@
       type="button"
       role="radio"
       aria-checked={picture === session.picture}
+      class={{ holds: amount(picture) > 0 }}
       title={note(picture)}
       tabindex={picture === session.picture ? 0 : -1}
       onclick={() => session.goTo(picture)}
     >
-      <span class="sign"><Icon name={pictureIcons[picture]} size={kind === "tabs" ? 22 : 20} />{#if amount(picture) > 0}<i></i>{/if}</span>
+      <span class="sign"><Icon name={pictureIcons[picture]} size={kind === "tabs" ? 22 : 20} /></span>
       <span class="word">{pictureNames[picture]}</span>
     </button>
   {/each}
@@ -83,18 +87,8 @@
     height: 3px;
     background: var(--ink);
   }
-  .sign {
-    position: relative;
-  }
-  .sign i {
-    position: absolute;
-    right: -3px;
-    top: -2px;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--ink2);
-    box-shadow: 0 0 0 1.5px var(--panel);
+  .holds > .sign {
+    color: var(--ink);
   }
   .bar,
   .signs {

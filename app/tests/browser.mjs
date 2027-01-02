@@ -2466,9 +2466,12 @@ single["the arrangement: tabs, tools, picture and sheet have their places, and e
     await details.waitFor();
     await page.keyboard.press("Control+i");
     await details.waitFor({ state: "detached" });
-    // The dot at the tab, and its description.
+    // The description of a tab says what it holds. Its sign is darker than that of an empty one, and there is no dot, which
+    // means "not saved" beside the name of the project.
     await press(page.getByRole("radio", { name: "Space", exact: true }));
     assert.equal(await page.getByRole("radio", { name: "Plane", exact: true }).getAttribute("title"), "2 entries");
+    const tones = await page.evaluate(() => ["Plane", "Data"].map((name) => getComputedStyle([...document.querySelectorAll("[role=radio]")].find((e) => e.textContent.trim() === name).querySelector(".sign")).color));
+    assert.notEqual(...tones);
     await finish(t);
   }
 };

@@ -222,14 +222,13 @@ export class Session {
   // Changes ------------------------------------------------------------------------------------------
 
   change(next: Project, group: string | null = null, patient = false): void {
-    this.#history.change(next, group, patient);
+    this.#history.change(made(next), group, patient);
     this.#touched = true;
     this.#take();
   }
 
   /** A change that nobody made, such as a view that follows a result. There is nothing to undo. */
   amend(next: Project): void {
-    this.#began.set(next, this.#began.get(this.project) ?? this.project.picture);
     this.#history.amend(next);
     this.#take();
   }
@@ -247,14 +246,10 @@ export class Session {
     this.#afterJump();
   }
 
-  /** The picture in which a state was made. Until the next change somebody may have looked at others. */
-  readonly #began = new WeakMap<Project, OpenPicture>();
-
   redo(): void {
     this.#history.redo();
     const { present } = this.#history;
-    const picture = this.#began.get(present) ?? present.picture;
-    if (picture !== present.picture) this.#history.amend({ ...present, picture });
+    if (present.began) this.#history.amend({ ...made(present), picture: present.began });
     this.#afterJump();
   }
 
@@ -961,7 +956,7 @@ export class Session {
     if (picture === this.picture) return;
     this.#leavePicture();
     // Looking is no work: Undo leads back to the last change, and to the picture in which it was made.
-    this.amend({ ...this.project, picture });
+    this.amend({ ...this.project, picture, began: this.project.began ?? this.project.picture });
     this.#touched = true;
     this.#reselect();
   }
@@ -1000,7 +995,7 @@ export class Session {
   /** Views that follow each other are one step of undo, so that looking around does not bury the last change. */
   gaze(camera: SpaceCamera): void {
     if (sameCamera(this.project.space.camera, camera)) return;
-    this.#history.change(changeSpace(this.project, { camera }), "gaze", true);
+    this.#history.change(made(changeSpace(this.project, { camera })), "gaze", true);
     this.#touched = true;
     this.#take();
   }
@@ -1292,6 +1287,13 @@ export class Session {
     const reading = this.reading(e.text, e.place);
     return reading?.ok ? lineOf(reading.tree) : e.text;
   }
+}
+
+/** A state as it is when it is made. */
+function made(project: Project): Project {
+  if (project.began === undefined) return project;
+  const { began: _, ...rest } = project;
+  return rest;
 }
 
 const readingKey = (text: string, place: Place) => `${place} ${text}`;

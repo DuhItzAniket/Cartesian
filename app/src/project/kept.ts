@@ -84,6 +84,7 @@ function isProject(p: Project): boolean {
     isView(p.runView.range) &&
     isRunView(p.runView) &&
     pictures.includes(picture) &&
+    (p.began === undefined || pictures.includes(p.began)) &&
     isSpace(space) &&
     (p.system === null || isSystem(p.system)) &&
     (p.data === null || isData(p.data)) &&
