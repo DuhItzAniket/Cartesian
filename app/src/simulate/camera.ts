@@ -26,6 +26,13 @@ export const viewOf = ({ x, y, across, upwards }: RunCamera, { width, height }: 
   yMax: y + (height / 2) * upwards,
 });
 
+/** The camera that shows this part of the plane, and with equal scales a little more of it on one of the axes. */
+export function cameraIn({ xMin, xMax, yMin, yMax }: View, { width, height }: Size, equal: boolean): RunCamera {
+  const [across, upwards] = [(xMax - xMin) / width, (yMax - yMin) / height];
+  const both = Math.max(across, upwards);
+  return { x: (xMin + xMax) / 2, y: (yMin + yMax) / 2, ...(equal ? { across: both, upwards: both } : { across, upwards }) };
+}
+
 /** A range that is a single value, or none, gets a width. */
 const widened = ([low, high]: Range): Range => {
   const room = high - low > 1e-9 * Math.max(Math.abs(low), Math.abs(high)) ? 0 : Math.abs(low) / 2 || 1;

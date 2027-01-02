@@ -73,6 +73,9 @@
   /** What a picture with a view of its own puts into the places of the page. Null for the plane and space. */
   const own = $derived(session.picture === "simulate" ? simulateView : session.picture === "data" ? dataView : null);
 
+  /** An empty line between the picture and an empty sheet below it would only take the place of the picture. */
+  const without = $derived((phone || layout === "upright") && session.notice === null && (own ? own.isEmpty(session) : session.blank));
+
   let touch = $state(matchMedia("(pointer: coarse)").matches);
   let letters = $state(false);
   const typing = $derived(session.editing !== null || session.fieldOpen);
@@ -112,6 +115,7 @@
   closedByBack(() => session.inSpace && session.spaceTool !== "turn", () => (session.spaceTool = "turn"));
   closedByBack(() => session.inSpace && session.sectionOpened && session.project.space.section !== null, () => session.toggleSection());
   closedByBack(() => session.inSpace && session.playing, () => (session.playing = false));
+  closedByBack(() => session.picture === "simulate" && session.simulation.playing, () => (session.simulation.playing = false));
   closedByBack(() => session.shownTile !== null, () => (session.tile = null));
   closedByBack(
     () => typing,
@@ -145,6 +149,7 @@
 
   /** The key Done: the line is complete. */
   function done() {
+    if (own === simulateView) return session.simulation.finish();
     const id = session.editing;
     if (id === null) return;
     session.fill(id);
@@ -193,16 +198,15 @@
     <section class="mid" aria-label={own?.names.picture ?? "Plot"}>
       <div class="stage">
         <div class="picture">
-          {#if own}<own.View {session} {layout} />{:else if session.inSpace}<SpaceView {session} {layout} />{:else}<PlotView {session} {layout} {over} />{/if}
+          {#if own}<own.View {session} {layout} {over} />{:else if session.inSpace}<SpaceView {session} {layout} />{:else}<PlotView {session} {layout} {over} />{/if}
         </div>
         <Tools commands={commands(session)} tools={tools.tools} few={tools.few} {small} bind:node={over} />
       </div>
-      {#if own}
-        {#if own.Controls}
-          <Line {session} {layout} content={own.line(session)}>{#snippet controls()}<own.Controls {session} {layout} />{/snippet}</Line>
-        {:else}<Line {session} {layout} content={own.line(session)} />{/if}
-      {:else if !((phone || layout === "upright") && session.blank && session.notice === null)}
-        <!-- An empty line between the picture and an empty list would only take the place of the picture. -->
+      {#if without}<!-- Nothing. -->
+      {:else if own?.Controls}
+        <Line {session} {layout} content={own.line(session)}>{#snippet controls()}<own.Controls {session} {layout} />{/snippet}</Line>
+      {:else if own}<Line {session} {layout} content={own.line(session)} />
+      {:else}
         <Line {session} {layout} content={lineOf(session, layout === "wide")} aside={session.shapeShown ? play : undefined}>{#snippet legend()}<TileLegend {session} />{/snippet}</Line>
       {/if}
     </section>

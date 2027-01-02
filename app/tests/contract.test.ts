@@ -106,6 +106,8 @@ test("a system and data survive saving and opening, and only they need version 3
     [{ ...plain, system: oscillator }, 3],
     [{ ...inSpace, system: oscillator, data: pairs }, 3],
     [{ ...newProject(), system: { ...oscillator, end: -5, rows: 20_000, method: "implicit", tolerance: 1e-11, absolute: 1e-12, longest: 0.1 + 0.2 }, picture: "simulate" }, 3],
+    [{ ...newProject(), system: oscillator, runView: { across: "t", upwards: ["x", "x'", "E"], range: { xMin: 0, xMax: 0.1 + 0.2, yMin: -1e-9, yMax: 1e21 }, path: false, directions: false }, picture: "simulate" }, 3],
+    [{ ...newProject(), system: oscillator, runView: { ...newProject().runView, across: "E" }, picture: "simulate" }, 3],
     [{ ...newProject(), data: { ...pairs, columns: [...pairs.columns, [0.1, 0.2, 0.3]], labels: ["a", "", "c"], shown: false }, dataView: { xMin: 0, xMax: 50, yMin: -1e-9, yMax: 1e21 } }, 3],
     [{ ...newProject(), data: newData([[1], [2]]), picture: "data" }, 3],
     [{ ...plain, picture: "simulate" }, 3],
@@ -136,6 +138,8 @@ test("damaged systems and data are named and left out", () => {
   assert.deepEqual(project.data, newData([[1, 3], [2, 4]]));
   assert.equal(notes.length, 8, notes.join("\n"));
   assert.ok(notes[0].startsWith("Line 4 was skipped") && notes[6].startsWith("Line 13 was skipped"), notes.join("\n"));
+  const looked = readProject("cartesian-project 3\n[system]\nformula = x' = x\nacross = a b\nupwards = x; = y\nx = 3 to 1\ny = 0 to 1\npath = perhaps\ndirections = off\n");
+  assert.deepEqual([looked.project.runView, looked.notes.length], [{ ...newProject().runView, directions: false }, 4]);
   const refused = (...lines: string[]) => assert.throws(() => readProject(["cartesian-project 3", ...lines].join("\n")), /contains no equation/);
   refused("[system]", "end = 3");
   refused("[data]", "name = nothing");
@@ -172,7 +176,7 @@ test("the steps for Undo hold a system and every table once", () => {
     (k) => (k.present.data.columns = 7), (k) => (k.present.data.labels = ["a"]), (k) => (k.present.data.shown = 1), (k) => delete k.present.data,
     (k) => (k.present.dataView = { xMin: 1, xMax: 0, yMin: 0, yMax: 1 }), (k) => delete k.present.system, (k) => (k.present.system.lines = "x"),
     (k) => (k.present.system.lines[0] = 5), (k) => (k.present.system.rows = 1), (k) => (k.present.system.method = "guess"), (k) => (k.present.system.tolerance = 1),
-    (k) => (k.present.system.end = null), (k) => (k.present.system.longest = 0), (k) => (k.present.picture = "motion"),
+    (k) => (k.present.system.end = null), (k) => delete k.present.runView, (k) => (k.present.runView.across = "a b"), (k) => (k.present.runView.upwards = [1]), (k) => (k.present.runView.path = 1), (k) => (k.present.runView.range = { xMin: 1, xMax: 0, yMin: 0, yMax: 1 }), (k) => (k.present.system.longest = 0), (k) => (k.present.picture = "motion"),
   ];
   for (const harm of damage) {
     const broken = JSON.parse(text);
@@ -199,6 +203,7 @@ test("start values are letters: 1 for the unknown and 0 for its derivatives", ()
 const fakeSession = (project: Project) =>
   ({
     project, picture: shownPicture(project.picture), selected: null, canUndo: false, canRedo: false, full: false, tool: "select", playing: false, shapeShown: null, tilesTarget: null, tilesId: null, equation: () => null,
+    simulation: { run: null, span: null, system: null, axes: null, camera: null, size: null, playing: false, trail: true, arrows: true },
     camera: null, size: null, spaceSize: null, inSpace: placeOf(project.picture) === "space", entries: project.equations.filter((e) => e.place === placeOf(project.picture)),
   }) as unknown as Session;
 

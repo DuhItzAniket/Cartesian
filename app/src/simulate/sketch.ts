@@ -6,14 +6,13 @@ import { axesOf } from "./columns.ts";
 import { projectOfSystem, type SystemExample } from "./examples.ts";
 import { requestOf } from "./system.ts";
 
-interface Sketch {
+export interface Sketch {
   readonly points: readonly (readonly [number, number])[];
   readonly x: readonly [number, number];
   readonly y: readonly [number, number];
   readonly equal: boolean;
 }
 const made = new Map<string, Sketch>();
-const SIDE = 140;
 
 export async function sketch(engine: Engine, example: SystemExample): Promise<Sketch> {
   const before = made.get(example.title);
@@ -40,9 +39,9 @@ export async function sketch(engine: Engine, example: SystemExample): Promise<Sk
   }
 }
 
-export function drawSketch(canvas: HTMLCanvasElement, { points, x, y, equal }: Sketch, axis: string, curve: string, paper: string): void {
+/** The colours are those of the axes, the path and the ground. */
+export function drawSketch(canvas: HTMLCanvasElement, { points, x, y, equal }: Sketch, side: number, axis: string, curve: string, paper: string): void {
   const ratio = Math.min(devicePixelRatio, 2);
-  const side = canvas.clientWidth || SIDE;
   canvas.width = canvas.height = Math.round(side * ratio);
   const g = canvas.getContext("2d")!;
   const camera = cameraOn(x, y, { width: 1000, height: 1000 }, equal);

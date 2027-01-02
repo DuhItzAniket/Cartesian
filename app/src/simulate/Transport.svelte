@@ -36,21 +36,13 @@
     else return;
     e.preventDefault();
   }
-  /** The words beside it come and go while values change. The track keeps its place, unless they need more. */
-  let whole = $state(0);
-  function measured(node: HTMLElement) {
-    const line = node.closest<HTMLElement>('[data-test="line"]') ?? node;
-    const observer = new ResizeObserver(() => (whole = line.clientWidth));
-    observer.observe(line);
-    return () => observer.disconnect();
-  }
   function focused(node: HTMLElement): void {
     node.querySelector("input")?.focus();
   }
 </script>
 
 {#if sim.lines.length > 0}
-<div class={["transport", { small }]} role="group" aria-label="Time" style:--whole="{whole}px" {@attach measured}>
+<div class={["transport", { small }]} role="group" aria-label="Time">
 <div class="parts">
   <button type="button" class="play" aria-label={sim.playing ? "Pause" : "Play"} title="{sim.playing ? 'Pause' : 'Play'} (Space)" disabled={!span} onclick={() => sim.play()}>
     <span><Icon name={sim.playing ? "pause" : "play"} size={18} /></span>
@@ -61,7 +53,7 @@
     <input type="range" min="0" max="1" step="any" value={(now - from) / (to - from || 1)} disabled={!span} aria-label="Time" aria-valuetext="{letter} = {shown}" oninput={(e) => sim.seek(from + e.currentTarget.valueAsNumber * (to - from))} onkeydown={key} />
   </div>
   <span class={["time", { nothing: !span }]}>
-    <span class="now" style:min-width="calc({width}ch + 0.9em)"><i>{letter}</i> <span data-test="time">{shown}</span></span>
+    <span class="now" style:min-width="calc({width}ch + 0.9em)"><math><mi>{letter}</mi></math> <span data-test="time">{shown}</span></span>
     {#if ending && sim.entry}
       <span class="end" {@attach focused} onfocusout={() => (ending = false)} role="presentation"><NumberField label="End of the run" value={sim.entry.end} onchange={(end) => sim.adjust({ end }, "end")} /></span>
     {:else}<button type="button" class="of" aria-label="End of the run: {last}" title="End of the run" onclick={() => (ending = true)}>/ {last}</button>{/if}
@@ -76,11 +68,12 @@
 {/if}
 
 <style>
-  /* Its left end stays where it is: the line without its usual words and without the button for the details. */
+  /* The words beside it come and go while values change. The track keeps its place, unless they need more: 100cqi is the
+     width of the line. */
   .transport {
     container-type: inline-size;
     flex: none;
-    width: min(100%, var(--whole) - 17rem);
+    width: min(100%, 100cqi - 15rem);
     margin-left: auto;
   }
   .parts {
@@ -92,7 +85,7 @@
     gap: 4px;
   }
   .small {
-    width: min(100%, var(--whole) - 7.5rem);
+    width: min(100%, 100cqi + 20px - 7.5rem);
   }
   /* In a row of its own below the words. */
   :global(.two) .transport {
@@ -175,12 +168,9 @@
   .now {
     text-align: right;
   }
-  i {
-    font-style: normal;
-  }
-  .now > i {
+  .now :global(math) {
     margin-right: 0.15em;
-    font: italic 400 1.15em/1 var(--math);
+    font-size: 1.15em;
   }
   .of {
     min-height: var(--ctl);

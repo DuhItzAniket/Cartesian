@@ -13,15 +13,15 @@
   import { onStep } from "../project/project.ts";
   import { number } from "../space/words.ts";
   import type { ViewProps } from "../views.ts";
-  import { panned, zoomed } from "./camera.ts";
+  import { panned, zoomed, type RunCamera } from "./camera.ts";
   import { colourOf, columnsOf, directionsOf, speedsOf, type Column } from "./columns.ts";
   import { LatestField, requestFor } from "./directions.ts";
   import { headOf, RunPainter, type Field, type RunScene } from "./paint.ts";
-  import { nameInPicture } from "./letters.ts";
+  import { nameInPicture } from "../formula/letters.ts";
   import { startOf, type StartValue } from "./start.ts";
   import { rowAfter, rowAt } from "./time.ts";
 
-  let { session, layout }: ViewProps = $props();
+  let { session, layout, over }: ViewProps = $props();
   const sim = $derived(session.simulation);
   const small = $derived(layout === "phone" || layout === "flat");
 
@@ -56,7 +56,7 @@
   const unseen = $derived(sim.camera === null);
   // The view follows the run and the axes.
   $effect(() => {
-    void [sim.run, sim.size, sim.across, sim.upwards, sim.holding, unseen];
+    void [sim.run, sim.size, sim.axes, sim.holding, unseen];
     untrack(() => sim.frame());
   });
 
@@ -108,6 +108,7 @@
       across: axes?.across.index ?? 0,
       timed: timed === true,
       at: row,
+      moving: moving || sim.holding || !sim.settled,
       trail: sim.trail,
       lineWidth: settings.choices.curveWidth,
     };
@@ -137,6 +138,19 @@
 
   // View ---------------------------------------------------------------------------------------------
 
+  /** Somebody moves or enlarges the picture. */
+  let moving = $state(false);
+  let still: ReturnType<typeof setTimeout> | undefined;
+  /** As in the session: after a movement so many milliseconds pass before anything is decided about the view again. */
+  const REST = 180;
+  function look(camera: RunCamera): void {
+    moving = true;
+    clearTimeout(still);
+    still = setTimeout(() => (moving = false), REST);
+    sim.look(camera);
+  }
+  $effect(() => () => clearTimeout(still));
+
   const pointers = new Map<number, { x: number; y: number }>();
   let dragging = $state(false);
   const at = (e: MouseEvent) => {
@@ -144,7 +158,7 @@
     return [e.clientX - left, e.clientY - top] as const;
   };
   const gestures = zoomGestures(
-    (factor, x, y) => sim.camera && sim.size && sim.look(zoomed(sim.camera, sim.size, factor, x, y)),
+    (factor, x, y) => sim.camera && sim.size && look(zoomed(sim.camera, sim.size, factor, x, y)),
     () => pointers.size,
   );
   function grip() {
@@ -167,11 +181,12 @@
     const after = grip();
     let next = panned(sim.camera, after.x - before.x, after.y - before.y);
     if (before.reach > 5 && after.reach > 5) next = zoomed(next, sim.size, after.reach / before.reach, after.x, after.y);
-    sim.look(next);
+    look(next);
   }
   function up(e: PointerEvent): void {
     pointers.delete(e.pointerId);
     dragging = pointers.size > 0;
+    if (!dragging) session.endGroup();
   }
 
   /** Steps of the keys through the time, as shares of the run. */
@@ -186,9 +201,9 @@
       PageUp: () => sim.step(1 / 20),
       Home: () => sim.span && sim.seek(sim.span.from),
       End: () => sim.span && sim.seek(sim.span.to),
-      "+": () => camera && size && sim.look(zoomed(camera, size, 1.25)),
-      "=": () => camera && size && sim.look(zoomed(camera, size, 1.25)),
-      "-": () => camera && size && sim.look(zoomed(camera, size, 0.8)),
+      "+": () => camera && size && look(zoomed(camera, size, 1.25)),
+      "=": () => camera && size && look(zoomed(camera, size, 1.25)),
+      "-": () => camera && size && look(zoomed(camera, size, 0.8)),
       f: () => sim.showAll(),
       0: () => sim.showAll(),
       t: () => !timed && (sim.trail = !sim.trail),
@@ -197,7 +212,7 @@
     };
     const name = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (pan && (e.shiftKey || pan[1] !== 0)) {
-      if (camera) sim.look(panned(camera, 40 * pan[0], 40 * pan[1]));
+      if (camera) look(panned(camera, 40 * pan[0], 40 * pan[1]));
     } else if (Object.hasOwn(action, name)) action[name]();
     else return;
     e.preventDefault();
@@ -253,7 +268,7 @@
     // From the border of the ring.
     const from = [root.x + (9 * (x - root.x)) / length, root.y + (9 * (y - root.y)) / length];
     const head = headOf(from[0], from[1], x, y, 9);
-    return `M${from[0] + 2} ${from[1] + 2}L${x + 2} ${y + 2}${head ? `M${head.map(([a, b]) => `${a + 2} ${b + 2}`).join("L")}` : ""}`;
+    return `M${from[0]} ${from[1]}L${x} ${y}${head ? `M${head.map(([a, b]) => `${a} ${b}`).join("L")}` : ""}`;
   }
 
   function put(h: Handle, px: number, py: number): void {
@@ -327,6 +342,7 @@
       covered = covered.filter((c) => c.of !== node);
     };
   }
+  $effect(() => (over && small ? untrack(() => corner(over)) : undefined));
 
   const description = $derived.by(() => {
     if (!axes || !path) return "Run: nothing is drawn";
@@ -355,7 +371,7 @@
     aria-label={description}
     aria-keyshortcuts="Space ArrowLeft ArrowRight PageUp PageDown Home End Shift+ArrowLeft Shift+ArrowRight ArrowUp ArrowDown + - F"
     tabindex="0"
-    data-ready={sim.settled && !drawing && !sim.playing}
+    data-ready={sim.settled && !drawing && !moving && !sim.playing}
     onpointerdown={down}
     onpointermove={move}
     onpointerup={up}
@@ -372,7 +388,7 @@
       aria-label={h.name}
       aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown"
       title={h.kind === "speed" && speed ? `Speed. The arrow is as long as the way in ${number(speed.time)}.` : "Start"}
-      style:transform="translate({h.x + 2}px, {h.y + 2}px)"
+      style:transform="translate({h.x}px, {h.y}px)"
       onpointerdown={(e) => grab(e, h)}
       onpointermove={(e) => drag(e, h)}
       onpointerup={release}
@@ -406,9 +422,14 @@
     overflow: hidden;
     background: var(--paper);
   }
+  /* The frame of the focus lies around the picture, over what stands beside it, so that it covers nothing of it. */
+  .plot:has(> .frame:focus-visible) {
+    z-index: 1;
+    overflow: visible;
+  }
   .frame {
     position: absolute;
-    inset: 2px;
+    inset: 0;
     overflow: hidden;
     touch-action: none;
     user-select: none;
@@ -517,5 +538,6 @@
     width: 14px;
     height: 3px;
     border-radius: 1px;
+    forced-color-adjust: none;
   }
 </style>

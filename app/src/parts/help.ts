@@ -33,6 +33,16 @@ export const keyTables: readonly KeyTable[] = [
     [["F", "0"], "show everything, standard view"],
     [["Space"], "play"],
   ]],
+  ["Simulate", [
+    [["Space"], "play"],
+    [["\u2190 \u2192"], "1/200 of the time"],
+    [["Page Up", "Page Down"], "1/20"],
+    [["Home", "End"], "start, end"],
+    [["\u2191 \u2193", "with Shift"], "move view"],
+    [["F", "0"], "whole path"],
+    [["T", "D"], "path, directions"],
+    [["G"], "grid"],
+  ]],
   ["List", [
     [["Enter"], "next equation"],
     [["Alt \u2191 \u2193"], "move the equation"],

@@ -76,7 +76,7 @@ export function writeProject(project: Project, view: View | null, versions: Vers
   lines.push(`grid = ${project.grid ? "on" : "off"}`, `tiles = ${tiles}`);
   if (spatial || further) lines.push(`picture = ${project.picture}`);
   if (spatial) lines.push(...writeSpace(project.space));
-  if (project.system) lines.push("", ...writeSystem(project.system));
+  if (project.system) lines.push("", ...writeSystem(project.system, project.runView));
   if (project.data) lines.push("", ...writeData(project.data, project.dataView));
   project.equations.forEach((e, i) => {
     if (e.shape) {
@@ -214,7 +214,7 @@ export function readProject(text: string): { project: Project; notes: string[]; 
     } else if ((heading === "system" || heading === "data" || heading === "run") && !taken.has(heading)) {
       taken.add(heading);
       if (heading === "run") run = readRun(section, notes);
-      else if (heading === "system") project = { ...project, system: readSystem(section, notes) };
+      else if (heading === "system") project = { ...project, ...readSystem(section, notes) };
       else project = { ...project, ...readData(section, notes) };
     } else if (equation) {
       const place = equation[1] === "shape" || section.entries.some((x) => x.key === "place" && x.value === "space") ? "space" : "plane";

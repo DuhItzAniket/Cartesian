@@ -15,8 +15,8 @@
 </script>
 
 <span class="start">
-  <span class="name" aria-hidden="true">{#if hasMath()}<Formula {tree} />{:else}{lineOf(tree)}{/if}</span>
   <NumberField label="Start value of {lineOf(tree)}" value={parameter.value} {decimals} {step} onchange={(value) => session.setParameter(letter, { value })} />
+  <span class="name" aria-hidden="true">{#if hasMath()}<Formula {tree} />{:else}{lineOf(tree)}{/if}</span>
 </span>
 
 <style>
@@ -30,19 +30,17 @@
     flex: 0 1 5.75rem;
     width: 5.75rem;
   }
+  /* Its name stands inside, at the left. Nobody could know which of two fields is the speed. */
   .name {
     position: absolute;
     left: 9px;
     top: 50%;
     transform: translateY(-50%);
     color: var(--ink2);
+    line-height: 1;
     pointer-events: none;
   }
-  .name :global(math) {
-    font-size: 1.1em;
-  }
-  .start > :global(.field) {
+  .start :global(input) {
     padding-left: 2.1rem;
-    padding-right: 9px;
   }
 </style>

@@ -27,6 +27,7 @@ function page(project: Project, engine: Engine = wasmEngine()) {
       host.groups.push(group);
       work.follow(true);
     },
+    amend: (next: Project) => void (host.project = next),
     say: ({ text }: { text: string }) => void host.said.push(text),
     announce: () => void host.announced++,
   };

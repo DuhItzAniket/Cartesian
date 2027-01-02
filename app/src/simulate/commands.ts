@@ -2,9 +2,10 @@ import type { Command } from "../commands.ts";
 import type { Session } from "../session.svelte.ts";
 import { zoomed } from "./camera.ts";
 import { directionsOf } from "./columns.ts";
+import { speedsFor, speedText } from "./time.ts";
 
 /** True from the commit in which the view works. Then the page has its tab. */
-export const ready: boolean = false;
+export const ready: boolean = true;
 
 /** Everything that can be done in the picture of a run, in the order of the list of commands. */
 export function commands(session: Session): Command[] {
@@ -13,15 +14,16 @@ export function commands(session: Session): Command[] {
   const none = system === null;
   const zoomBy = (factor: number) => camera && size && run.look(zoomed(camera, size, factor));
   return [
-    { id: "play", label: "Play", icon: "play", keys: "Space", disabled: run.run === null, apart: true, checked: run.playing, run: () => run.play() },
-    { id: "restart", label: "Back to the start", icon: "restart", keys: "Home", disabled: run.run === null, run: () => run.span && run.seek(run.span.from) },
+    { id: "play", label: "Play", name: run.playing ? "Pause" : undefined, icon: run.playing ? "pause" : "play", keys: "Space", disabled: run.run === null, minor: true, run: () => run.play() },
+    { id: "restart", label: "Back to the start", icon: "restart", keys: "Home", disabled: run.run === null, phone: true, apart: true, run: () => run.span && run.seek(run.span.from) },
     { id: "whole-path", label: "Whole path", icon: "fit", keys: "F", disabled: none, apart: true, run: () => run.showAll() },
     { id: "zoom-in", label: "Zoom in", icon: "zoomin", keys: "+", disabled: none, run: () => zoomBy(1.5) },
     { id: "zoom-out", label: "Zoom out", icon: "zoomout", keys: "\u2212", disabled: none, run: () => zoomBy(1 / 1.5) },
     // Over the time the path is the picture.
-    { id: "trail", label: "Path", icon: "trail", keys: "T", disabled: none || axes?.across.kind === "time", checked: run.trail || axes?.across.kind === "time", run: () => (run.trail = !run.trail) },
+    { id: "trail", label: "Path", icon: "trail", keys: "T", disabled: none || axes?.across.kind === "time", checked: !none && run.trail && axes?.across.kind !== "time", run: () => (run.trail = !run.trail) },
     { id: "directions", label: "Directions", icon: "arrows", keys: "D", disabled: !system || !axes || !directionsOf(system, axes), checked: run.arrows && system !== null && axes !== null && directionsOf(system, axes) !== null, run: () => (run.arrows = !run.arrows) },
-    { id: "grid", label: "Grid", icon: "graph", keys: "G", checked: project.grid, run: () => session.change({ ...project, grid: !project.grid }) },
+    { id: "speed", label: "Speed of playing", disabled: run.span === null, phone: true, apart: true, items: run.span ? speedsFor(run.span.to - run.span.from).map((s) => ({ label: speedText(s), checked: s === run.pace, action: () => (run.speed = s) })) : [], run: () => {} },
+    { id: "grid", label: "Grid", icon: "grid", keys: "G", apart: true, checked: project.grid, run: () => session.change({ ...project, grid: !project.grid }) },
   ];
 }
 /** The tools beside the picture by the `id` of their command; null is a gap. `few` are the two that lie over it on phones. */

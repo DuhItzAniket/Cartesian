@@ -6,14 +6,15 @@ import type { Claim } from "../src/claims.ts";
 import { palettes } from "../src/appearance/palettes.ts";
 import type { System } from "../src/engine/types.ts";
 import { changeParameter, newProject, parameterOf, type Project } from "../src/project/project.ts";
-import { cameraOn, contains, panned, rangeOf, resized, viewOf, zoomed } from "../src/simulate/camera.ts";
+import { cameraOn, contains, panned, rangeOf, resized, viewOf, zoomed, type RunCamera } from "../src/simulate/camera.ts";
 import { axesOf, choose, columnsOf, directionsOf, speedsOf } from "../src/simulate/columns.ts";
 import { requestFor } from "../src/simulate/directions.ts";
 import { projectOfSystem, systemExamples } from "../src/simulate/examples.ts";
 import { runCsv, runSvg, type RunFigure } from "../src/simulate/figure.ts";
-import { nameInPicture } from "../src/simulate/letters.ts";
+import { nameInPicture } from "../src/formula/letters.ts";
+import { axesOfScales, without, type Free, type KeptScales } from "../src/plot/annotations.ts";
 import { piecesOf, rowsOf } from "../src/simulate/lines.ts";
-import { arrowsOf, clipped, numbersOf, paleOf, RunPainter, type RunScene } from "../src/simulate/paint.ts";
+import { arrowsOf, clipped, freeBeside, numbersOf, paleOf, RunPainter, type RunScene } from "../src/simulate/paint.ts";
 import { startOf } from "../src/simulate/start.ts";
 import { newSystem, requestOf } from "../src/simulate/system.ts";
 import { rowAfter, rowAt, speedsFor, speedText, timeDecimals, timeText, usualSpeed } from "../src/simulate/time.ts";
@@ -195,13 +196,15 @@ test("the sliders of the examples begin in their middle part", () => {
 
 /** A canvas that counts what is drawn on it. */
 function fakeCanvas() {
-  const counts = { lines: 0, dashes: new Set<string>(), strokes: [] as string[] };
+  const counts = { lines: 0, dashes: new Set<string>(), strokes: [] as string[], fills: [] as string[], dots: [] as [number, number][] };
   const context = new Proxy({} as Record<string, unknown>, {
     get: (own, name: string) => {
       if (name in own) return own[name];
       if (name === "measureText") return (t: string) => ({ width: 7 * t.length });
       if (name === "lineTo") return () => counts.lines++;
       if (name === "setLineDash") return (d: number[]) => counts.dashes.add(d.join(" "));
+      if (name === "arc") return (x: number, y: number) => counts.dots.push([x, y]);
+      if (name === "fill") return () => counts.fills.push(String(own.fillStyle));
       if (name === "stroke") return () => counts.strokes.push(String(own.strokeStyle));
       return () => {};
     },
@@ -272,7 +275,7 @@ test("solid, dashed and dotted have one meaning each", () => {
     const { painter, counts } = painting();
     finish(painter, scene(turning(500), { at: 499, ...more }));
     const all = (layers: number[]) => layers.flatMap((i) => [...counts[i].dashes]);
-    return { path: all([1, 2]), played: all([3, 4]), colours: new Set(layersColours(counts)), moment: counts[5].lines };
+    return { lines: counts[1].lines + counts[2].lines, dots: [1, 2].flatMap((i) => counts[i].dots), fills: new Set([1, 2].flatMap((i) => counts[i].fills)), path: all([1, 2]), played: all([3, 4]), colours: new Set(layersColours(counts)), moment: counts[5].lines };
   };
   const layersColours = (counts: ReturnType<typeof painting>["counts"]) => [1, 2, 3, 4].flatMap((i) => counts[i].strokes);
   const grey = paleOf(colours.ink3, colours.paper);
@@ -282,8 +285,11 @@ test("solid, dashed and dotted have one meaning each", () => {
   const beyond = draw({ dashedFrom: 300 });
   assert.deepEqual([new Set(beyond.path), new Set(beyond.played)], [new Set(["", "7 5"]), new Set(["", "7 5"])]);
   const former = draw({ former: true });
-  assert.deepEqual([former.path, former.played, former.moment], [["0 5.5"], [], 0]);
-  assert.deepEqual(former.colours, new Set([colours.ink3]));
+  // Dots and no line at all. They keep their distance where the path goes around the same way again.
+  assert.deepEqual([former.lines, former.played, former.moment], [0, [], 0]);
+  assert.ok(former.dots.length > 50);
+  former.dots.forEach(([x, y], i) => former.dots.slice(0, i).forEach(([u, v]) => assert.ok(Math.hypot(u - x, v - y) > 4.9, `${[x, y, u, v]}`)));
+  assert.deepEqual(former.fills, new Set([colours.ink3]));
   // Without its path only the point is seen.
   assert.deepEqual(draw({ trail: false }).path, []);
 });
@@ -303,8 +309,24 @@ test("every axis has the numbers of its own scale, in line with their ticks and 
   const { bottom, left } = numbersOf(view, size, 13, measure);
   assert.ok(bottom.some((n) => n.text === "10") && left.some((n) => n.text === "0.002"), JSON.stringify(left.map((n) => n.text)));
   assert.ok(bottom.every((n) => n.x === n.tick) && left.every((n) => n.y === n.tick));
-  const under = numbersOf(view, size, 13, measure, [{ left: 700, top: 550, width: 100, height: 50 }]).bottom;
+  const under = numbersOf(view, size, 13, measure, without(() => true, [{ left: 700, top: 550, width: 100, height: 50 }])).bottom;
   assert.ok(under.length < bottom.length && under.every((n) => n.x + 10 < 700));
+});
+
+test("a number that the path crosses is left out with its tick in place, and decided again only at rest", () => {
+  // A path along the lower border, from -1 to 0.
+  const rows = new Float64Array([0, -1, -1.12, 1, 0, -1.12]);
+  const s = scene({ id: 1, rows, count: 2, width: 3 }, { camera: { x: 0, y: 0, across: 0.004, upwards: 0.004 }, size: { width: 800, height: 600 } });
+  const { size: of, camera } = s;
+  const measure = (t: string) => 7 * t.length;
+  const at = (free: Free, kept: KeptScales | null = null) => axesOfScales(viewOf(camera, of), of, 13, measure, free, kept);
+  const all = at(() => true);
+  const crossed = at(freeBeside(s));
+  const texts = (a: typeof all) => a.axes.bottom.map((n) => n.text);
+  assert.deepEqual(texts(crossed), texts(all).filter((t) => Number(t.replace("\u2212", "-")) > 0), `${texts(all)} and ${texts(crossed)}`);
+  assert.equal(crossed.axes.without!.bottom.length, texts(all).length - texts(crossed).length, "the ticks stay");
+  assert.deepEqual(texts(at(() => true, crossed.kept)), texts(crossed), "while something moves nothing comes or goes");
+  assert.equal(freeBeside({ ...s, trail: false })(0, 0, of.width, of.height), true);
 });
 
 test("a line that leaves the picture far behind is cut where it goes out, with the same direction", () => {
@@ -350,6 +372,7 @@ function page(project: Project) {
   const host = {
     engine, project,
     change: (next: Project) => ((host.project = next), work.follow(true)),
+    amend: (next: Project) => void (host.project = next),
     say: () => {}, announce: () => {},
   };
   const work = new SimulationWork(host);
@@ -437,15 +460,25 @@ test("the view follows a new system and not a value, until the path leaves it", 
   assert.ok(holds());
   // A view of the user stays, also for another system.
   const own = zoomed(wider, size, 4);
+  const isOwn = (c: RunCamera) => (["x", "y", "across", "upwards"] as const).every((k) => Math.abs(c[k] - own[k]) <= 1e-12 * size.width * own.across);
   work.look(own);
   host.change(changeParameter(host.project, "y'(0)", { value: 1 }));
-  assert.equal(await frame(), own);
+  assert.ok(isOwn(await frame()));
   work.showAll();
   assert.ok(holds());
   // Other axes need another view.
   work.look(own);
-  work.across = "t";
-  assert.notEqual(await frame(), own);
+  work.choose("across", columnsOf(work.drawn!)[0]);
+  assert.ok(!isOwn(await frame()));
+  work.choose("across", columnsOf(work.drawn!)[1]);
+  await frame();
+  // And so do other unknowns, which nobody has to choose.
+  work.look(own);
+  host.change({ ...host.project, system: newSystem(["u' = v", "v' = -u"]) });
+  assert.ok(!isOwn(await frame()));
+  assert.equal(host.project.runView.range, null);
+  host.change(example("Orbit"));
+  await frame();
   // Nothing moves below the hand.
   const now = work.camera;
   work.holding = true;
@@ -461,7 +494,7 @@ test("lines: Enter opens the next one, an empty one goes, and they change places
   const { host, work } = page(newProject());
   work.editing = 0;
   work.type(0, "x' = v");
-  work.leave(0, true);
+  work.finish(true);
   assert.equal(work.editing, 1);
   work.type(1, "v' = -x");
   work.leave(1);
@@ -475,5 +508,9 @@ test("lines: Enter opens the next one, an empty one goes, and they change places
   work.type(0, "");
   work.leave(0);
   assert.equal(host.project.system, null);
+  // The first line takes what it proposes.
+  work.editing = 0;
+  work.finish();
+  assert.deepEqual([work.lines, work.editing], [["x'' = -x"], null]);
   work.reset();
 });

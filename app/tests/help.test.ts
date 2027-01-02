@@ -9,7 +9,8 @@ import { WasmModule } from "../src/engine/wasm-module.ts";
 import { examples } from "../src/examples.ts";
 import { lineOf } from "../src/formula/text.ts";
 import { isKeyboard, keyName, keyTables, notation, rightOf, shapeTyped, systemTyped } from "../src/parts/help.ts";
-import { newProject } from "../src/project/project.ts";
+import { openPictures, pictureNames } from "../src/pictures.ts";
+import { newProject, type Picture } from "../src/project/project.ts";
 import { shapeOf, shapeShort } from "../src/project/space.ts";
 import type { Session } from "../src/session.svelte.ts";
 import { wasmModule } from "./helpers.ts";
@@ -39,14 +40,16 @@ test("every notation of the help is read as the help shows it", () => {
 });
 
 test("the keys of the help are those of the commands", () => {
-  const session = (place: "plane" | "space") =>
+  const session = (place: Picture) =>
     ({
       project: newProject(), picture: place, inSpace: place === "space", entries: [], equation: () => null, selected: null, spaceTool: "turn", tool: "select", shapeShown: null, camera: null,
+      simulation: { run: null, span: null, system: null, axes: null, camera: null, size: null, playing: false, trail: true, arrows: true },
       canUndo: false, canRedo: false, full: false, tilesTarget: null, tilesId: null, spaceSize: null, size: null, playing: false,
     }) as unknown as Session;
   const named = new Map(keyTables.map(([title, rows]) => [title, new Set(rows.flatMap(([keys]) => keys))]));
   const everywhere = named.get("Everywhere")!;
-  for (const [place, title] of [["plane", "Plane"], ["space", "Space"]] as const) {
+  for (const place of openPictures) {
+    const title = pictureNames[place];
     const keys = commands(session(place)).flatMap((c) => c.keys ?? []).map((k) => k.replaceAll("+", " ").trim() || "+");
     const own = named.get(title)!;
     for (const key of keys) assert.ok(everywhere.has(key) || own.has(key), `${key} is missing in the help for ${title}`);

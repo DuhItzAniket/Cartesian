@@ -6,8 +6,9 @@
 import { contrast, mixed } from "../appearance/colour.ts";
 import type { Colours } from "../appearance/palettes.ts";
 import type { View } from "../engine/types.ts";
-import { axes, transform, unitOf, without, type AxisNumber, type Covered } from "../plot/annotations.ts";
+import { axesOfScales, transform, unitOf, without, type Axes, type AxisNumber, type Covered, type Free, type KeptScales } from "../plot/annotations.ts";
 import { PLOT_FONT } from "../plot/draw.ts";
+import { Occupancy } from "../plot/raster.ts";
 import type { Size } from "../plot/view.ts";
 import { sameCamera, viewOf, type RunCamera } from "./camera.ts";
 
@@ -61,6 +62,8 @@ export interface RunScene {
   readonly speed: { readonly columns: readonly [number, number]; readonly time: number } | null;
   /** Rectangles of the page over the picture, where no number is put. */
   readonly covered: readonly Covered[];
+  /** Something moves: the numbers of the axes go with the picture, and which of them are there is decided again at rest. */
+  readonly moving?: boolean;
   /** For a figure: the whole path in its full colour, without a moment. */
   readonly plain?: boolean;
 }
@@ -74,7 +77,7 @@ const TAIL = 600;
 const SHADES = 24;
 /** Lengths of a dash and the gap after it, and the distance of dots. */
 const DASH = [7, 5];
-const DOTS = [0, 5.5];
+const DOTS = 5.5;
 /** Nothing further away from the picture than this many units is handed to the canvas, which counts with few digits. */
 const FAR = 20_000;
 /** Distance of the arrows in units of the page. */
@@ -132,6 +135,8 @@ interface Drawing {
   readonly ratio: number;
   /** Rows that are drawn. */
   row: number;
+  /** The dots of a former path. */
+  readonly dots: Dots;
   readonly pens: Pen[];
 }
 
@@ -181,7 +186,7 @@ class PathLayer {
         g.setTransform(1, 0, 0, 1, 0, 0);
         g.clearRect(0, 0, this.#spare.width, this.#spare.height);
         const pens = look.lines.map((): Pen => ({ x: 0, y: 0, up: true, length: 0 }));
-        this.#next = { look, to, drawing: { key: look.key, camera, size, ratio, row: 0, pens } };
+        this.#next = { look, to, drawing: { key: look.key, camera, size, ratio, row: 0, pens, dots: new Dots() } };
       }
       const { drawing, look: own, to: end } = this.#next;
       if (!this.#draw(context(this.#spare), drawing, own, end, deadline)) return false;
@@ -215,11 +220,12 @@ class PathLayer {
       const from = drawing.row;
       let end = Math.min(to, from + PIECE);
       if (from < look.dashedFrom) end = Math.min(end, Math.max(from + 1, look.dashedFrom));
-      const dashed = !look.dotted && from >= look.dashedFrom;
+      const dashed = from >= look.dashedFrom;
       if (dashed) g.lineCap = "butt";
-      g.setLineDash(look.dotted ? DOTS : dashed ? DASH : []);
+      g.setLineDash(dashed ? DASH : []);
       look.lines.forEach(({ column, colour }, i) => {
-        g.strokeStyle = colour;
+        g.strokeStyle = g.fillStyle = colour;
+        if (look.dotted) return drawing.dots.put(g, look, [look.across, column], [from, end], camera, size, pens[i]);
         g.lineDashOffset = pens[i].length;
         line(g, look.path, [look.across, column], [from, end], camera, size, pens[i], i === 0 ? this.lengths : null);
       });
@@ -228,6 +234,53 @@ class PathLayer {
       if (performance.now() >= deadline) break;
     }
     return drawing.row >= to;
+  }
+}
+
+/**
+ * Dots along a path, with even gaps also where it goes around the same way again. A line with gaps would fill them then, and
+ * look like a path that is there.
+ */
+class Dots {
+  readonly #taken = new Map<string, readonly [number, number]>();
+
+  #isFree(x: number, y: number): boolean {
+    // Two dots never share a field: its diagonal is the least distance.
+    const least = 0.9 * DOTS;
+    const [c, r] = [x, y].map((v) => Math.floor((v * Math.SQRT2) / least));
+    for (let i = c - 2; i <= c + 2; i++) {
+      for (let j = r - 2; j <= r + 2; j++) {
+        const other = this.#taken.get(`${i} ${j}`);
+        if (other && Math.hypot(other[0] - x, other[1] - y) < least) return false;
+      }
+    }
+    this.#taken.set(`${c} ${r}`, [x, y]);
+    return true;
+  }
+
+  put(g: CanvasRenderingContext2D, { path: { rows, width }, width: thick }: Look, [cx, cy]: readonly [number, number], [from, end]: readonly [number, number], camera: RunCamera, size: Size, pen: Pen): void {
+    const [left, top] = [size.width / 2 - camera.x / camera.across, size.height / 2 + camera.y / camera.upwards];
+    g.beginPath();
+    for (let r = from; r < end; r++) {
+      const x = left + rows[r * width + cx] / camera.across;
+      const y = top - rows[r * width + cy] / camera.upwards;
+      const part = pen.up || !Number.isFinite(x + y) ? null : clipped(pen.x, pen.y, x, y);
+      if (part) {
+        const [x0, y0, x1, y1] = part;
+        const long = Math.hypot(x1 - x0, y1 - y0);
+        // `length` is the way since the last dot.
+        let at = DOTS - pen.length;
+        for (; at <= long; at += DOTS) {
+          const [px, py] = [x0 + ((x1 - x0) * at) / long, y0 + ((y1 - y0) * at) / long];
+          if (px < 0 || py < 0 || px > size.width || py > size.height || !this.#isFree(px, py)) continue;
+          g.moveTo(px + thick / 2, py);
+          g.arc(px, py, thick / 2, 0, 2 * Math.PI);
+        }
+        pen.length = long - (at - DOTS);
+      }
+      [pen.x, pen.y, pen.up] = [x, y, !Number.isFinite(x + y)];
+    }
+    g.fill();
   }
 }
 
@@ -271,6 +324,7 @@ export class RunPainter {
   readonly #played: PathLayer;
   readonly #moment: HTMLCanvasElement;
   #last: RunScene | null = null;
+  #kept: KeptScales | null = null;
 
   /** Six canvases from below: ground, two for the computed path, two for the played one, the moment. */
   constructor([ground, a, b, c, d, moment]: readonly HTMLCanvasElement[]) {
@@ -288,7 +342,9 @@ export class RunPainter {
     const last = this.#last;
     this.#last = scene;
     const same = (...keys: (keyof RunScene)[]) => last !== null && keys.every((k) => last[k] === scene[k]);
-    if (!same("size", "ratio", "colours", "fontSize", "grid", "field", "covered") || !sameCamera(last!.camera, scene.camera)) this.#drawGround(scene);
+    // At rest a number that the path crosses is left out.
+    const crossed = !scene.moving && !same("path", "moving", "trail", "former", "across", "upwards", "timed");
+    if (crossed || !same("size", "ratio", "colours", "fontSize", "grid", "field", "covered") || !sameCamera(last!.camera, scene.camera)) this.#drawGround(scene);
 
     this.#computed.pieces = this.#played.pieces = this.pieces = 0;
     const deadline = performance.now() + SHARE;
@@ -423,7 +479,9 @@ export class RunPainter {
     const view = viewOf(camera, size);
     const to = transform(view, size);
     g.font = `${fontSize}px ${PLOT_FONT}`;
-    const all = numbersOf(view, size, fontSize, (text) => g.measureText(text).width, scene.covered);
+    const free = without(scene.moving ? () => true : freeBeside(scene), scene.covered);
+    const { axes: all, kept } = axesOfScales(view, size, fontSize, (text) => g.measureText(text).width, free, scene.moving ? this.#kept : null, scene.plain);
+    this.#kept = kept;
     const thin = Math.max(1, Math.round(ratio)) / ratio;
     const sharp = (v: number, w: number) => Math.round((v - w / 2) * ratio) / ratio;
     if (scene.grid) {
@@ -435,15 +493,15 @@ export class RunPainter {
       g.strokeStyle = mixed(colours.paper, colours.edge, 0.6);
       g.lineWidth = scene.plain ? 0.7 : 1;
       g.lineJoin = g.lineCap = "round";
-      for (const [x0, y0, x1, y1] of arrowsOf(field, view, size)) arrow(g, x0, y0, x1, y1, 4.5);
+      for (const [x0, y0, x1, y1] of arrowsOf(field, view, size, scene.plain ? scene.covered : [])) arrow(g, x0, y0, x1, y1, 4.5);
     }
     const axis = 1.25;
     g.fillStyle = colours.axis;
     g.fillRect(to.x(0) - axis / 2, 0, axis, size.height);
     g.fillRect(0, to.y(0) - axis / 2, size.width, axis);
     const thick = (n: AxisNumber) => (n.inside ? 0.7 : axis);
-    for (const n of all.bottom) g.fillRect(n.tick - thick(n) / 2, n.far ? 0 : size.height - n.length, thick(n), n.length);
-    for (const n of all.left) g.fillRect(n.far ? size.width - n.length : 0, n.tick - thick(n) / 2, n.length, thick(n));
+    for (const n of [...all.bottom, ...all.without!.bottom]) g.fillRect(n.tick - thick(n) / 2, n.far ? 0 : size.height - n.length, thick(n), n.length);
+    for (const n of [...all.left, ...all.without!.left]) g.fillRect(n.far ? size.width - n.length : 0, n.tick - thick(n) / 2, n.length, thick(n));
     g.textBaseline = "middle";
     g.lineWidth = 3 * unitOf(fontSize);
     g.lineJoin = "round";
@@ -457,24 +515,46 @@ export class RunPainter {
   }
 }
 
-/** Numbers and grid lines of both axes, each with the step that its own scale needs. */
-export function numbersOf(view: View, size: Size, fontSize: number, measure: (text: string) => number, covered: readonly Covered[] = []) {
-  // A number below a button is left out, and one that is not in line with its tick as well.
-  const seen = ({ text, x, y, anchor }: AxisNumber) => {
-    const wide = measure(text);
-    const left = anchor === "start" ? x : anchor === "end" ? x - wide : x - wide / 2;
-    return without(() => true, covered)(left, y - 0.6 * fontSize, left + wide, y + 0.6 * fontSize);
+/** Pixels of the picture in which places are looked for, in units of the page. */
+const FIELD = Occupancy.FIELD;
+/** Steps in which a line goes through these fields. */
+const STEP = 3;
+
+/** Where no path lies. Asked at rest only, because every row is looked at. */
+export function freeBeside({ path, trail, former, timed, across, upwards, camera, size }: Pick<RunScene, "path" | "trail" | "former" | "timed" | "across" | "upwards" | "camera" | "size">): Free {
+  if (!path || (!trail && !former && !timed)) return () => true;
+  const [wide, high] = [Math.ceil(size.width / FIELD), Math.ceil(size.height / FIELD)];
+  const mask = new Uint8Array(wide * high);
+  const put = (x: number, y: number) => {
+    if (x >= 0 && y >= 0 && x < size.width && y < size.height) mask[Math.floor(y / FIELD) * wide + Math.floor(x / FIELD)] = 1;
   };
-  const { bottom, gridX } = axes(view, size, fontSize, measure, () => true);
-  const taken = bottom.map(({ x, y }) => ({ left: x - 2 * fontSize, top: y - 0.7 * fontSize, width: 4 * fontSize, height: 1.4 * fontSize }));
-  // The step follows from the scale across, so the upright axis is asked for in a view that has its own scale on both.
-  const own = { ...view, xMin: 0, xMax: ((view.yMax - view.yMin) / size.height) * size.width };
-  const { left, gridY } = axes(own, size, fontSize, measure, without(() => true, taken));
-  return { bottom: bottom.filter((n) => n.x === n.tick && seen(n)), left: left.filter((n) => n.y === n.tick && seen(n)), gridX, gridY };
+  const [left, top] = [size.width / 2 - camera.x / camera.across, size.height / 2 + camera.y / camera.upwards];
+  for (const { column } of upwards) {
+    let [px, py] = [Number.NaN, Number.NaN];
+    for (let r = 0; r < path.count; r++) {
+      const x = left + path.rows[r * path.width + across] / camera.across;
+      const y = top - path.rows[r * path.width + column] / camera.upwards;
+      // A line between two places far outside can still cross the picture; most do not.
+      const beside = Math.max(x, px) < 0 || Math.max(y, py) < 0 || Math.min(x, px) > size.width || Math.min(y, py) > size.height;
+      const part = beside || !Number.isFinite(x + y + px + py) ? null : clipped(px, py, x, y);
+      if (part) {
+        const [x0, y0, x1, y1] = part;
+        const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / STEP));
+        for (let i = 0; i <= steps; i++) put(x0 + ((x1 - x0) * i) / steps, y0 + ((y1 - y0) * i) / steps);
+      } else if (!beside) put(x, y);
+      [px, py] = [x, y];
+    }
+  }
+  const occupancy = new Occupancy(mask, { width: wide, height: high }, 1 / FIELD);
+  return occupancy.free.bind(occupancy);
 }
 
-/** The arrows of a field in units of the page, all of one length; only their direction is a result. */
-export function* arrowsOf({ view: from, columns, rows, arrows }: Field, view: View, size: Size): Generator<[number, number, number, number]> {
+/** Numbers and grid lines of a figure. */
+export const numbersOf = (view: View, size: Size, fontSize: number, measure: (text: string) => number, free: Free = () => true): Axes =>
+  axesOfScales(view, size, fontSize, measure, free, null, true).axes;
+
+/** The arrows of a field in units of the page, all of one length; only their direction is a result. None meets a name in `covered`. */
+export function* arrowsOf({ view: from, columns, rows, arrows }: Field, view: View, size: Size, covered: readonly Covered[] = []): Generator<[number, number, number, number]> {
   const to = transform(view, size);
   const [wide, high] = [(from.xMax - from.xMin) / columns, (from.yMax - from.yMin) / rows];
   const [across, upwards] = [size.width / (view.xMax - view.xMin), size.height / (view.yMax - view.yMin)];
@@ -486,6 +566,7 @@ export function* arrowsOf({ view: from, columns, rows, arrows }: Field, view: Vi
     const x = to.x(from.xMin + ((k % columns) + 0.5) * wide);
     const y = to.y(from.yMin + (Math.floor(k / columns) + 0.5) * high);
     if (x < -half || y < -half || x > size.width + half || y > size.height + half) continue;
+    if (!without(() => true, covered)(x - half, y - half, x + half, y + half)) continue;
     const [ux, uy] = [(half * dx) / length, (half * dy) / length];
     yield [x - ux, y - uy, x + ux, y + uy];
   }

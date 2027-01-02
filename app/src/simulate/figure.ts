@@ -1,13 +1,13 @@
 // A run as a vector drawing and as a table. The drawing has the places of the screen.
 import type { System } from "../engine/types.ts";
 import { lineOf } from "../formula/text.ts";
-import { transform } from "../plot/annotations.ts";
+import { transform, without } from "../plot/annotations.ts";
 import { PLOT_FONT } from "../plot/draw.ts";
 import { escape, MILLIMETRES } from "../plot/figure.ts";
 import { mixed } from "../appearance/colour.ts";
 import { viewOf } from "./camera.ts";
 import { columnsOf } from "./columns.ts";
-import { arrowsOf, clipped, headOf, numbersOf, type Path, type RunScene } from "./paint.ts";
+import { arrowsOf, clipped, freeBeside, headOf, numbersOf, type Path, type RunScene } from "./paint.ts";
 
 export interface RunFigure extends Pick<RunScene, "camera" | "size" | "colours" | "fontSize" | "grid" | "path" | "across" | "upwards" | "dashedFrom" | "lineWidth" | "field"> {
   readonly numbers: boolean;
@@ -17,6 +17,8 @@ export interface RunFigure extends Pick<RunScene, "camera" | "size" | "colours" 
   readonly caption: string;
 }
 
+/** A name that formulas print in italics. */
+const isLetter = (name: string) => /^\p{L}[\u2032-\u2034\u2057]*$/u.test(name);
 const f = (v: number) => String(Number(v.toFixed(2)));
 
 /** A path in pieces of drawing commands: before the row `dashedFrom`, and after it. */
@@ -60,10 +62,12 @@ export function runSvg(figure: RunFigure, measure: (text: string) => number): st
     `<rect width="${f(width)}" height="${f(height)}" fill="${colours.paper}"/>`,
   ];
   const draw = (d: string, attributes: string) => d && out.push(`<path d="${d}" fill="none" ${attributes}/>`);
-  const all = numbersOf(view, size, fontSize, measure, names ? namesAt(figure, measure).map((n) => n.covered) : []);
+  const covered = namesAt(figure, measure).map((n) => n.covered);
+  const free = without(freeBeside({ ...figure, trail: true, former: false, timed: false }), covered);
+  const all = numbersOf(view, size, fontSize, measure, free);
   if (figure.grid) draw([...all.gridX.map((x) => `M${f(to.x(x))} 0V${f(height)}`), ...all.gridY.map((y) => `M0 ${f(to.y(y))}H${f(width)}`)].join(""), `stroke="${colours.grid}" stroke-width="0.75"`);
   if (field) {
-    const lines = [...arrowsOf(field, view, size)].map(([x0, y0, x1, y1]) => {
+    const lines = [...arrowsOf(field, view, size, covered)].map(([x0, y0, x1, y1]) => {
       const head = headOf(x0, y0, x1, y1, 4.5);
       return head ? `M${f(x0)} ${f(y0)}L${f(x1)} ${f(y1)}M${head.map(([x, y]) => `${f(x)} ${f(y)}`).join("L")}` : "";
     });
@@ -79,7 +83,7 @@ export function runSvg(figure: RunFigure, measure: (text: string) => number): st
   }
   const font = (family: string) => `font-family="${escape(family.replaceAll('"', "'"))}"`;
   if (figure.numbers) {
-    const ticks = [...all.bottom.map((n) => `M${f(n.tick)} ${n.far ? "0v" : `${f(height)}v-`}${f(n.length)}`), ...all.left.map((n) => `M${n.far ? `${f(width)} ${f(n.tick)}h-` : `0 ${f(n.tick)}h`}${f(n.length)}`)];
+    const ticks = [...[...all.bottom, ...all.without!.bottom].map((n) => `M${f(n.tick)} ${n.far ? "0v" : `${f(height)}v-`}${f(n.length)}`), ...[...all.left, ...all.without!.left].map((n) => `M${n.far ? `${f(width)} ${f(n.tick)}h-` : `0 ${f(n.tick)}h`}${f(n.length)}`)];
     draw(ticks.join(""), `stroke="${colours.axis}" stroke-width="0.9"`);
     out.push(
       `<g ${font(PLOT_FONT)} font-size="${f(fontSize)}" fill="${colours.ink2}" stroke="${colours.paper}" stroke-width="${f(fontSize / 5)}" stroke-linejoin="round" paint-order="stroke">`,
@@ -89,8 +93,9 @@ export function runSvg(figure: RunFigure, measure: (text: string) => number): st
   }
   if (names) {
     out.push(
-      `<g ${font('"STIX Two Math", serif')} font-size="${f(1.3 * fontSize)}" fill="${colours.ink}" stroke="${colours.paper}" stroke-width="${f(fontSize / 4)}" stroke-linejoin="round" paint-order="stroke">`,
-      ...namesAt(figure, measure).map((n) => `<text x="${f(n.x)}" y="${f(n.y)}" text-anchor="${n.anchor}">${escape(n.text)}</text>`),
+      // Plain letters: programs without the font would show empty boxes for the characters of formulas.
+      `<g ${font('"STIX Two Text", "STIX Two Math", serif')} font-size="${f(1.3 * fontSize)}" fill="${colours.ink}" stroke="${colours.paper}" stroke-width="${f(fontSize / 4)}" stroke-linejoin="round" paint-order="stroke">`,
+      ...namesAt(figure, measure).map((n) => `<text x="${f(n.x)}" y="${f(n.y)}" text-anchor="${n.anchor}"${n.text.split(", ").every(isLetter) ? ' font-style="italic"' : ""}>${escape(n.text)}</text>`),
       "</g>",
     );
   }

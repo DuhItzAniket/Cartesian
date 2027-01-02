@@ -1,7 +1,7 @@
 import type { Method, View } from "../engine/types.ts";
 import type { Data } from "../data/data.ts";
 import type { Camera } from "../plot/view.ts";
-import type { SystemEntry } from "../simulate/system.ts";
+import { firstRunView, type RunView, type SystemEntry } from "../simulate/system.ts";
 import { firstLook, firstSpace, type Look, type Place, type Shape, type Space } from "./space.ts";
 
 /** In the plane, and again in space. */
@@ -62,6 +62,7 @@ export interface Project {
   readonly picture: Picture;
   readonly space: Space;
   readonly system: SystemEntry | null;
+  readonly runView: RunView;
   readonly data: Data | null;
   /** What the picture of the data shows, each axis with a scale of its own. Null: all points. */
   readonly dataView: View | null;
@@ -99,6 +100,7 @@ export function newProject(texts: readonly string[] = [], title = "Untitled"): P
     picture: "plane",
     space: firstSpace,
     system: null,
+    runView: firstRunView,
     data: null,
     dataView: null,
   };

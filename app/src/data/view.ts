@@ -11,6 +11,7 @@ export const dataView: PictureView = {
   Controls: null,
   Details: DataDetails,
   Export: DataExport,
+  isEmpty: (session) => session.project.data === null,
   names: { sheet: "Data and laws", details: "Law", picture: "Data" },
   line: (session) => session.laws.line,
   commands,

@@ -3,11 +3,11 @@ import { PlotError, type Engine, type FormulaNode, type RunRequest, type System,
 import type { LineContent, Work } from "../line.ts";
 import type { Size } from "../plot/view.ts";
 import { parameterOf, type Parameter, type Project } from "../project/project.ts";
-import { cameraOn, contains, firstCamera, rangeOf, resized, sameCamera, viewOf, type Range, type RunCamera } from "./camera.ts";
+import { cameraIn, cameraOn, contains, firstCamera, rangeOf, resized, sameCamera, viewOf, type Range, type RunCamera } from "./camera.ts";
 import { axesOf, choose, type Axes, type Column } from "./columns.ts";
 import { RunFollower, type FollowedRun } from "./follower.ts";
 import type { Path } from "./paint.ts";
-import { newSystem, requestOf, type SystemEntry } from "./system.ts";
+import { firstRunView, newSystem, requestOf, type RunView, type SystemEntry } from "./system.ts";
 import { usualSpeed } from "./time.ts";
 
 /** What a run needs of a session. */
@@ -15,7 +15,9 @@ export interface SimulationHost {
   readonly engine: Engine;
   readonly project: Project;
   /** Makes one step for Undo; changes of the same group are one step. */
-  change(project: Project, group?: string | null): void;
+  change(project: Project, group?: string | null, patient?: boolean): void;
+  /** The same for a change that nobody made, so there is nothing to undo. */
+  amend(project: Project): void;
   /** The next change is a step of its own. */
   endGroup?(): void;
   say(notice: { readonly text: string; readonly wrong?: boolean }): void;
@@ -25,8 +27,10 @@ export interface SimulationHost {
 
 /** Waits that are longer have a sign, in milliseconds. */
 const NOTICEABLE = 150;
-/** Pause in typing after which an error is shown. As in the session. */
-const TYPING_PAUSE = 700;
+/** What the first line of an empty system proposes. */
+export const PROPOSAL = "x'' = -x";
+/** Pause in typing after which an error is shown, a former path is dotted, and new letters get their sliders. As in the session. */
+const TYPING_PAUSE = 600;
 const READINGS = 50;
 /** A path may lag behind a value by so many milliseconds before it is dotted. As in the session. */
 const LAGS = 100;
@@ -52,6 +56,8 @@ export class SimulationWork {
   /** The last one that could be read. Its letters keep their places while somebody types. */
   #known = $state.raw<System | null>(null);
   #knownLines: readonly string[] = [];
+  /** The one whose letters have sliders. Somebody who types would else see them come and go with every letter. */
+  #lettered = $state.raw<System | null>(null);
   #run = $state.raw<FollowedRun | null>(null);
   /** The last one that has rows. While the end of a run is looked for it has none yet. */
   #seen = $state.raw<FollowedRun | null>(null);
@@ -81,17 +87,14 @@ export class SimulationWork {
   time = $state<number | null>(null);
   /** Time of the run per second of the clock. Null: as its length needs it. */
   speed = $state<number | null>(null);
-  /** Names of the columns on both axes. Null: chosen by the picture. */
-  across = $state<string | null>(null);
-  upwards = $state.raw<readonly string[] | null>(null);
-  trail = $state(true);
-  /** Arrows of direction, where every place has one. */
-  arrows = $state(true);
 
   size = $state.raw<Size | null>(null);
-  camera = $state.raw<RunCamera | null>(null);
-  /** The user has chosen the view, so it does not follow the run. */
-  #ownView = false;
+  /** The view that follows the run, as long as nobody has chosen another one. */
+  #following = $state.raw<RunCamera | null>(null);
+  get camera(): RunCamera | null {
+    const { range } = this.#host.project.runView;
+    return range && this.size ? cameraIn(range, this.size, this.axes?.equal ?? true) : this.#following;
+  }
   /** The start is being dragged, so nothing moves below the hand. */
   holding = $state(false);
   /** What the view was made for, and whether the path was complete then. */
@@ -125,7 +128,7 @@ export class SimulationWork {
 
   /** The letters of the system with their values, for sliders. Those of `starts` are start values, such as x'(0). */
   get letters(): readonly { readonly parameter: Parameter; readonly letter: FormulaNode }[] {
-    const { known } = this;
+    const known = this.#lettered;
     return known ? known.parameters.map((name, i) => ({ parameter: parameterOf(this.#host.project, name), letter: known.letters[i] })) : [];
   }
   get starts(): ReadonlySet<string> {
@@ -140,24 +143,38 @@ export class SimulationWork {
   setLines(lines: readonly string[], group: string | null = null): void {
     const { project } = this.#host;
     const system = lines.some((line) => line.trim() !== "") ? { ...(project.system ?? newSystem()), lines } : null;
-    this.#host.change({ ...project, system }, group);
+    this.#host.change({ ...project, system, runView: system ? project.runView : firstRunView }, group);
   }
 
   /** The same for a line that somebody types in: an error waits for a pause, and the letters are one step of Undo. */
   type(line: number, text: string): void {
     this.typing = true;
     clearTimeout(this.#typingTimer);
-    this.#typingTimer = setTimeout(() => (this.typing = false), TYPING_PAUSE);
+    this.#typingTimer = setTimeout(() => this.#pause(), TYPING_PAUSE);
     this.setLines(line < this.lines.length ? this.lines.map((l, i) => (i === line ? text : l)) : [...this.lines, text], `system ${line}`);
   }
 
-  /** The field of a line was left. One without text goes. `next`: Enter, which opens a new line below the last one. */
-  leave(line: number, next = false): void {
+  #pause(): void {
+    clearTimeout(this.#typingTimer);
     this.typing = false;
+    this.follow(this.#open);
+  }
+
+  /** The field of a line was left. One without text goes. */
+  leave(line: number): void {
+    this.#pause();
     this.#host.endGroup?.();
     const { lines } = this;
     if (this.editing === line) this.editing = null;
     if (lines[line]?.trim() === "") this.setLines(lines.filter((_, i) => i !== line));
+  }
+  /** Enter or the key Done: the open line is complete, and that of an empty system takes what it proposes. `next` opens a new one below the last. */
+  finish(next = false): void {
+    const { editing } = this;
+    if (editing === null) return;
+    if (this.lines.length === 0) this.type(0, PROPOSAL);
+    this.#host.announce();
+    this.leave(editing);
     if (next) this.editing = this.lines.length;
   }
 
@@ -200,7 +217,8 @@ export class SimulationWork {
     return this.#path;
   }
   get #isPresent(): boolean {
-    return this.#run !== null && this.#wanted !== null && contentOf(this.#run.request) === contentOf(this.#wanted);
+    // While a changed text is being read, or cannot be, its run is not wanted yet.
+    return this.#run !== null && this.#wanted?.system === this.lines.join("\n") && contentOf(this.#run.request) === contentOf(this.#wanted);
   }
 
   /**
@@ -215,15 +233,17 @@ export class SimulationWork {
       this.#follower.pause();
       if (text.trim() === "") {
         this.#forget();
-        this.#known = this.#run = this.#seen = this.#path = null;
+        this.#known = this.#lettered = this.#run = this.#seen = this.#path = null;
       }
       return;
     }
     const { entry, reading } = this;
     if (!reading) return void this.#read(text);
-    if (!reading.ok) return this.#forget();
+    // The picture stays until the pause. The line says nothing about it, because the text is another one.
+    if (!reading.ok) return this.typing ? undefined : this.#forget(true);
     this.#known = reading;
     this.#knownLines = this.lines;
+    if (!this.typing) this.#lettered = reading;
     const wanted = requestOf(entry!, Object.fromEntries(reading.parameters.map((n) => [n, parameterOf(this.#host.project, n).value])));
     const before = this.#wanted;
     if (before && contentOf(before) === contentOf(wanted)) {
@@ -250,7 +270,11 @@ export class SimulationWork {
   /** Nothing more comes without another change. */
   get settled(): boolean {
     const { lines, reading, run } = this;
-    if (lines.length === 0 || this.#fault !== null || (reading && !reading.ok)) return true;
+    if (lines.length === 0) return true;
+    if (!reading) return false;
+    // The picture of a former text stays until the pause.
+    if (!reading.ok) return !this.typing;
+    if (this.#fault !== null) return true;
     return run !== null && !run.moving && (run.part.done || this.#halted);
   }
 
@@ -276,13 +300,13 @@ export class SimulationWork {
   /** Another project is shown. `saved` is the state of its run, which then goes on where it was. */
   reset(saved: Uint8Array<ArrayBuffer> | null = null): void {
     this.#forget();
-    this.#run = this.#seen = this.#path = this.#known = null;
+    this.#run = this.#seen = this.#path = this.#known = this.#lettered = null;
     this.#pathOf = "";
     this.#framed = null;
     this.#saved = saved;
     this.editing = null;
-    this.across = this.upwards = this.time = this.speed = this.camera = null;
-    this.playing = this.#ownView = this.stale = false;
+    this.time = this.speed = this.#following = null;
+    this.playing = this.stale = false;
     clearTimeout(this.#staleTimer);
     this.#staleTimer = undefined;
   }
@@ -348,15 +372,33 @@ export class SimulationWork {
   }
   get axes(): Axes | null {
     const system = this.drawn;
-    return system && axesOf(system, this.across, this.upwards);
+    const { across, upwards } = this.#host.project.runView;
+    return system && axesOf(system, across, upwards);
   }
+  #view(change: Partial<RunView>, group: string | null = null, patient = false): void {
+    const { project } = this.#host;
+    this.#host.change({ ...project, runView: { ...project.runView, ...change } }, group, patient);
+  }
+  /** Other axes show the whole path again. */
   choose(axis: "across" | "upwards", column: Column): void {
-    if (this.axes) ({ across: this.across, upwards: this.upwards } = choose(this.axes, axis, column));
+    if (this.axes) this.#view({ ...choose(this.axes, axis, column), range: null });
+  }
+  get trail(): boolean {
+    return this.#host.project.runView.path;
+  }
+  set trail(path: boolean) {
+    this.#view({ path });
+  }
+  get arrows(): boolean {
+    return this.#host.project.runView.directions;
+  }
+  set arrows(directions: boolean) {
+    this.#view({ directions });
   }
 
+  /** Views that follow each other are one step of Undo, as in space. */
   look(camera: RunCamera): void {
-    this.#ownView = true;
-    this.camera = camera;
+    if (this.size) this.#view({ range: viewOf(camera, this.size) }, "run view", true);
   }
 
   /** The ranges of both axes that hold the whole path. */
@@ -375,9 +417,9 @@ export class SimulationWork {
 
   /** Shows the whole path. The view follows the run again. */
   showAll(): void {
-    this.#ownView = false;
+    if (this.#host.project.runView.range) this.#view({ range: null });
     this.#framed = null;
-    if (this.size && !this.run) this.camera = firstCamera(this.size);
+    if (this.size && !this.run) this.#following = firstCamera(this.size);
     this.frame();
   }
 
@@ -389,29 +431,31 @@ export class SimulationWork {
   frame(): void {
     const { size, run, axes } = this;
     if (!size) return;
-    const camera = (this.camera ??= firstCamera(size));
+    const camera = (this.#following ??= firstCamera(size));
     if (!run || run.rowCount === 0 || !axes) return;
     const shown = JSON.stringify([axes.across.name, axes.upwards.map((c) => c.name)]);
     if (this.holding) return;
     // Another start is a value, also if it stands in a line.
     const text = textOf({ ...run.request, system: this.drawn!.statements.filter((s) => s.role !== "start").map((s) => s.text).join("\n") });
-    if (this.#framed?.axes !== shown) this.#ownView = false;
-    const ranges = this.#ownView ? null : this.#ranges();
+    const { project } = this.#host;
+    // A text with other unknowns has other axes, and the chosen part belongs to the former ones.
+    if (this.#framed && this.#framed.axes !== shown && project.runView.range) this.#host.amend({ ...project, runView: { ...project.runView, range: null } });
+    const ranges = this.#ranges();
     if (!ranges) return;
     const settled = this.#framed?.axes === shown && this.#framed.text === text && this.#framed.complete;
     if (!settled || (!run.moving && !contains(viewOf(camera, size), ...ranges))) {
       const next = cameraOn(...ranges, size, axes.equal, axes.across.kind === "time");
-      if (!sameCamera(next, camera)) this.camera = next;
+      if (!sameCamera(next, camera)) this.#following = next;
     }
     this.#framed = { axes: shown, text, complete: settled || run.part.ended !== null };
   }
 
   /** The picture got a size. */
   resize(size: Size): void {
-    const { size: before, camera, axes } = this;
+    const before = this.size;
     this.size = size;
-    if (before && camera) this.camera = resized(camera, before, size, axes?.equal ?? true);
-    if (!this.#ownView) this.#framed = null;
+    if (before && this.#following) this.#following = resized(this.#following, before, size, this.axes?.equal ?? true);
+    if (this.#framed) this.#framed = { ...this.#framed, complete: false };
     this.frame();
   }
 
@@ -500,11 +544,15 @@ export class SimulationWork {
     this.#fault = error instanceof Error ? error.message : String(error);
     this.#onTime();
   }
-  /** There is nothing to compute. The run that was there stays as a former one. */
-  #forget(): void {
+  /** There is nothing to compute. The run that was there stays as a former one, and is dotted `atOnce` if the line says why. */
+  #forget(atOnce = false): void {
     if (this.#wanted) this.#follower.stop();
     this.#wanted = null;
-    this.#lag();
+    if (atOnce) {
+      clearTimeout(this.#staleTimer);
+      this.#staleTimer = undefined;
+      this.stale = this.#path !== null;
+    } else this.#lag();
     this.#fault = null;
     this.#halted = false;
     this.#onTime();

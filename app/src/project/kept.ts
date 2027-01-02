@@ -1,7 +1,7 @@
 // The steps for Undo, kept on the device while the application is not in front. Android can end it there at any time.
 import { isData, type Data } from "../data/data.ts";
 import { polytopeKinds } from "../engine/types.ts";
-import { isSystem } from "../simulate/system.ts";
+import { isRunView, isSystem } from "../simulate/system.ts";
 import type { History } from "./history.ts";
 import { entriesOf, LEAST_DEPTH, lineWidths, LONGEST_FORMULA, MOST_DEPTH, MOST_EQUATIONS, pictures, reserveIds, type Project } from "./project.ts";
 import { LEAST_CELLS, LEAST_DIMENSION, LEAST_ZOOM, MOST_CELLS, MOST_DIMENSION, MOST_ZOOM, onlyInFour, opacities, planesOf, type Look, type Shape, type Space } from "./space.ts";
@@ -81,6 +81,8 @@ function isProject(p: Project): boolean {
     (camera === null || (areNumbers(camera.x, camera.y, camera.unitsPerPixel) && camera.unitsPerPixel > 0)) &&
     isView(p.range) &&
     isView(p.dataView) &&
+    isView(p.runView.range) &&
+    isRunView(p.runView) &&
     pictures.includes(picture) &&
     isSpace(space) &&
     (p.system === null || isSystem(p.system)) &&

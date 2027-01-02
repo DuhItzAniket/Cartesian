@@ -1,9 +1,12 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import type { SystemProblem } from "../engine/types.ts";
+  import type { FormulaNode, SystemProblem } from "../engine/types.ts";
+  import Formula from "../formula/Formula.svelte";
+  import { hasMath } from "../formula/text.ts";
   import { LONGEST_FORMULA } from "../project/project.ts";
   import type { Session } from "../session.svelte.ts";
   import { piecesOf } from "./lines.ts";
+  import { PROPOSAL } from "./work.svelte.ts";
 
   interface Props {
     session: Session;
@@ -14,13 +17,16 @@
     /** Place of the line in the whole text, to which the places of the error refer. */
     offset: number;
     keys: boolean;
-    /** What Enter takes while nothing is typed. */
-    example?: string;
+    /** Enter takes the proposal of the empty system while nothing is typed. */
+    proposes: boolean;
   }
-  let { session, line, text, problem, offset, keys, example = "" }: Props = $props();
+  let { session, line, text, problem, offset, keys, proposes }: Props = $props();
   const sim = $derived(session.simulation);
   let input: HTMLInputElement;
   let scrolled = $state(0);
+  const proposal = $derived(proposes && text === "");
+  /** As the reader prints it. */
+  const printed: FormulaNode = ["row", ["name", "x\u2033", null], ["sign", "="], ["row", ["sign", "\u2212"], ["name", "x", null]]];
 
   // Opened by a press on the formula or as a new line.
   $effect(() => {
@@ -33,10 +39,7 @@
   function key(e: KeyboardEvent): void {
     if (e.key === "Enter" && !e.isComposing) {
       e.preventDefault();
-      if (text.trim() === "" && example) sim.type(line, example);
-      else if (text.trim() === "") return;
-      session.announce();
-      sim.leave(line, line >= sim.lines.length - 1);
+      if (text.trim() !== "" || proposes) sim.finish(line >= sim.lines.length - 1);
     } else if (e.key === "Escape") {
       e.stopPropagation();
       input.blur();
@@ -61,6 +64,10 @@
       <span style:transform="translateX({-scrolled}px)">{#each piecesOf(text, problem, offset) as p, i (i)}{#if p.marked}<mark>{p.text}</mark>{:else}{p.text}{/if}{/each}</span>
     </div>
   {/if}
+  {#if proposal}
+    <span class="hidden-text" id="system-proposal">For example {PROPOSAL}</span>
+    {#if hasMath()}<span class="proposal" aria-hidden="true"><Formula tree={printed} /></span>{/if}
+  {/if}
   <input
     bind:this={input}
     type="text"
@@ -68,8 +75,8 @@
     maxlength={LONGEST_FORMULA}
     aria-label="Formula {line + 1}"
     aria-invalid={problem !== null}
-    aria-describedby={problem ? `system-problem-${line}` : undefined}
-    placeholder={example.replace("''", "\u2033").replace("-", "\u2212")}
+    aria-describedby={problem ? `system-problem-${line}` : proposal ? "system-proposal" : undefined}
+    placeholder={proposal && !hasMath() ? PROPOSAL : undefined}
     autocapitalize="off"
     autocomplete="off"
     autocorrect="off"
@@ -87,9 +94,15 @@
 <style>
   .typed {
     position: relative;
-    border: 2px solid var(--ink);
+    padding: 1px;
+    border: 1px solid var(--edge);
     border-radius: var(--r);
     background: var(--paper);
+  }
+  .typed:focus-within,
+  .typed.wrong {
+    padding: 0;
+    border: 2px solid var(--ink);
   }
   .typed.wrong {
     border-color: var(--bad);
@@ -97,7 +110,7 @@
   input,
   .marks {
     width: 100%;
-    height: max(36px, calc(var(--ctl) - 4px));
+    height: max(38px, 2rem, calc(var(--ctl) - 4px));
     padding: 0 10px;
     border: 0;
     font: 400 1.0625rem/1.4 var(--text);
@@ -108,12 +121,19 @@
     position: relative;
     display: block;
     outline: none;
+    /* Its border is seen as well where the browser scrolls to it. */
+    scroll-margin-block: 12px;
   }
   input::placeholder {
     color: var(--ink3);
-    font-family: var(--math);
-    font-style: italic;
-    opacity: 1;
+  }
+  .proposal {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    padding: 0 11px;
+    color: var(--ink3);
   }
   .marks {
     position: absolute;

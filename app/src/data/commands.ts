@@ -32,7 +32,7 @@ export function commands(session: Session): Command[] {
     { id: "zoom-out", label: "Zoom out", icon: "zoomout", keys: "\u2212", disabled: none, run: () => zoomBy(1 / 1.5) },
     { id: "zoom-rectangle", label: "Zoom to a rectangle", icon: "zoomwindow", keys: "Z", disabled: none, checked: !none && laws.picture.zooming, run: () => (laws.picture.zooming = !laws.picture.zooming) },
     { id: "residuals", label: "Residuals", icon: "residuals", keys: "R", disabled: none || laws.law === null, checked: !none && laws.law !== null && laws.picture.residuals, run: () => (laws.picture.residuals = !laws.picture.residuals) },
-    { id: "grid", label: "Grid", icon: "graph", keys: "G", checked: project.grid, run: () => session.change({ ...project, grid: !project.grid }) },
+    { id: "grid", label: "Grid", icon: "grid", keys: "G", checked: project.grid, run: () => session.change({ ...project, grid: !project.grid }) },
     { id: "remove-data", label: "Remove the data", disabled: none, minor: true, run: () => laws.table.clear() },
   ];
 }

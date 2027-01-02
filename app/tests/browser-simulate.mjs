@@ -1,6 +1,6 @@
 // Runs of systems in the browser: every flow at every size, and tests that need one size only.
 import assert from "node:assert/strict";
-import { accessible, download, isPhone, line, open, overflow, picture, pictures, plot, settled, statement, until } from "./browser-tools.mjs";
+import { accessible, download, caption, isPhone, line, open, openDetails, overflow, picture, pictures, plot, settled, statement, until } from "./browser-tools.mjs";
 
 /** A project file with a system. `letters` are values of letters, also of start values such as x(0). */
 const fileOf = (lines, letters = {}, more = []) =>
@@ -69,21 +69,16 @@ const pixels = (page, names) =>
     });
   }, names);
 const details = async (t, action) => {
-  const beside = t.page.getByRole("group", { name: "Properties of the run" });
-  const opened = (await beside.count()) === 0;
-  if (opened && isPhone(t.name)) {
-    await t.press(line(t.page).locator(".claim"));
-    await t.press(t.page.getByTestId("line").getByRole("button", { name: "Details" }));
-  } else if (opened) await t.press(t.page.getByRole("button", { name: "Details", exact: true }));
-  const result = await action(beside);
-  if (opened) await t.press(t.page.getByRole("dialog").getByRole("button", { name: "Close" }));
+  await openDetails(t);
+  const result = await action(t.page.getByRole("group", { name: "Properties of the run" }));
+  await t.press(t.page.getByRole("button", { name: /^Close/ }).first());
   return result;
 };
 
 /** Flows that run at every size, in light and dark. */
 export const simulateFlows = {
   async "simulate: an example runs, is compared with a finer run, plays and is scrubbed"(t) {
-    const { page, press, name } = t;
+    const { page, press } = t;
     await begin(t, empty);
     const examples = page.getByRole("list", { name: "Examples" }).getByRole("button");
     assert.deepEqual(await examples.allInnerTexts(), ["Pendulum", "Orbit", "Lorenz", "Prey"]);
@@ -99,7 +94,7 @@ export const simulateFlows = {
     if (await close.count()) await press(close);
     // One word of evidence, at every size, and its limit beside it or in its box.
     assert.equal(await word(page).innerText(), "Measured");
-    assert.equal(await page.getByText("Measured", { exact: true }).filter({ visible: true }).count(), name === "computer" ? 2 : 1, "in the line, and in the details beside the picture");
+    assert.equal(await page.getByText("Measured", { exact: true }).filter({ visible: true }).count(), 1, "in the line, and nowhere else while the details are closed");
     assert.match(await limits(t), /max \u0394|largest difference to a finer run/);
     const box = await time(page).boundingBox();
     assert.ok(box.width >= 100, `the track is ${box.width} px long`);
@@ -288,6 +283,7 @@ export const simulateSingle = {
     const t = await begun("computer", "light", lorenz);
     const { page } = t;
     assert.match(await line(page).locator(".claim").innerText(), /Preview\s+agrees to t 21\.\d/);
+    await openDetails(t);
     assert.match(await statement(page).innerText(), /Both agree until t = 21\.\d; the line is dashed from there on\./);
     // The gaps are in the picture: the same path without dashes has the same pixels before 21.4 and many more after it.
     await choose(t, "right", "t");
@@ -348,6 +344,8 @@ export const simulateSingle = {
   async "simulate: while a value moves nothing flickers, and the word comes back when it rests"() {
     const t = await begun("computer", "light", pendulum);
     const { page } = t;
+    await openDetails(t);
+    await settled(page);
     const thumb = await page.getByRole("slider", { name: "Parameter b" }).boundingBox();
     await page.evaluate(() => {
       window.seen = new Set();
@@ -416,9 +414,9 @@ export const simulateSingle = {
     await page.evaluate(() => document.activeElement?.blur());
     await page.keyboard.press("Control+e");
     const dialog = page.getByRole("dialog", { name: "Export figure" });
-    const caption = await dialog.getByRole("textbox", { name: "Caption" }).inputValue();
-    assert.match(caption, /^θ″ = .*with b = 0\.2, g = 9\.81, l = 1, θ\(0\) = 2, θ′\(0\) = 0\. θ′ over θ, t from 0 to 20\. Measured: The largest difference to a finer run is .*no bound of the error.* steps, engine /);
-    await dialog.getByRole("checkbox", { name: "Values as CSV" }).check();
+    const text = await (await caption(t, dialog)).inputValue();
+    assert.match(text, /^θ″ = .*with b = 0\.2, g = 9\.81, l = 1, θ\(0\) = 2, θ′\(0\) = 0\. θ′ over θ, t from 0 to 20\. Measured: The largest difference to a finer run is .*no bound of the error.* steps, engine /);
+    await dialog.getByRole("checkbox", { name: "Values of the run as CSV" }).check();
     await dialog.getByRole("checkbox", { name: "System as LaTeX" }).check();
     await accessible(t, "the export of a run");
     await picture(t, "simulate-export");

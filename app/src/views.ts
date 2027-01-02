@@ -19,6 +19,8 @@ export interface ViewProps {
   session: Session;
   /** "wide", "tablet", "upright", "phone" or "flat". */
   layout: string;
+  /** The tools that lie over the picture on phones, so that no number of an axis is put below them. */
+  over?: HTMLElement;
 }
 export interface SheetProps extends ViewProps {
   /** The formula keys lie below, so a field does not call the keyboard of the system (`inputmode="none"`). */
@@ -32,8 +34,10 @@ export interface PictureView {
   readonly Controls: Component<ViewProps> | null;
   readonly Details: Component<{ session: Session }>;
   readonly Export: Component<ViewProps> | null;
-  /** Below the name of the picture in the dialog of the examples. A press shows the example and closes the dialog. */
-  readonly Examples?: Component<{ session: Session }>;
+  /** Below the name of the picture in the dialog of the examples. A press shows the example, after `onopen` has closed the dialog. */
+  readonly Examples?: Component<{ session: Session; heading?: string; onopen?: () => void }>;
+  /** Nothing is in it, so there is no line between the picture and the empty sheet where both lie below each other. */
+  isEmpty(session: Session): boolean;
   /** For screen readers: names of the sheet, of the details, and of the picture. */
   readonly names: { readonly sheet: string; readonly details: string; readonly picture: string };
   line(session: Session): LineContent;

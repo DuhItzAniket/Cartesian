@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { build, preview } from "vite";
 import { check as checkAndroid } from "../scripts/android-check.mjs";
 import { formSingle } from "./browser-form.mjs";
+import { simulateFlows, simulatePhone, simulateSingle } from "./browser-simulate.mjs";
 import { spaceFlows, spacePhone, spaceSingle } from "./browser-space.mjs";
 import {
   accessible, add, address, ANDROID, browser, caption, closeAll, command, download, edit, example, field, finish, isPhone, only, open, openApplication, overflow,
@@ -2355,10 +2356,10 @@ async function run(name, step) {
   }
 }
 
-for (const [name, step] of Object.entries({ ...single, ...formSingle, ...spaceSingle })) await run(name, step);
+for (const [name, step] of Object.entries({ ...single, ...formSingle, ...spaceSingle, ...simulateSingle })) await run(name, step);
 for (const size of Object.keys(sizes)) {
   for (const scheme of ["light", "dark"]) {
-    for (const [name, step] of Object.entries({ ...flows, ...spaceFlows, ...(isPhone(size) ? { ...phoneOnly, ...spacePhone } : {}) })) {
+    for (const [name, step] of Object.entries({ ...flows, ...spaceFlows, ...simulateFlows, ...(isPhone(size) ? { ...phoneOnly, ...spacePhone, ...simulatePhone } : {}) })) {
       await run(`${size}, ${scheme}: ${name}`, async () => {
         const t = await open(size, scheme);
         try {

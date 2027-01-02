@@ -116,9 +116,9 @@ export interface KeptAxes {
  *
  * An axis that would have no scale this way takes the other places of `axes`, also in line with the ticks.
  */
-export function screenAxes(view: View, size: Size, fontSize: number, measure: (text: string) => number, free: Free, kept: KeptAxes | null = null): { axes: Axes; kept: KeptAxes } {
+export function screenAxes(view: View, size: Size, fontSize: number, measure: (text: string) => number, free: Free, kept: KeptAxes | null = null, apart = APART_ON_SCREEN): { axes: Axes; kept: KeptAxes } {
   const on: Plot = { view, size, fontSize, measure, fixed: true };
-  const usual = gridStep(unitsOf(view, size), APART_ON_SCREEN * fontSize);
+  const usual = gridStep(unitsOf(view, size), apart * fontSize);
   const everywhere = { at: new Map<string, number>(), hidden: new Set<string>() };
   /** All numbers of an axis at its border, whatever covers them. */
   const every = (numbers: typeof lowerNumbers, step: number, place: Place) => numbers(on, step, place === "far" ? "far" : "near", () => true, everywhere);
@@ -137,6 +137,30 @@ export function screenAxes(view: View, size: Size, fontSize: number, measure: (t
   };
   const next = { usual, size, fontSize, bottom: keep(found.lower, (n) => n.y, lowerNumbers), left: keep(found.upright, (n) => n.x, leftNumbers) };
   return { axes: { ...found, without: without(next) }, kept: next };
+}
+
+export interface KeptScales {
+  readonly lower: KeptAxes;
+  readonly upright: KeptAxes;
+}
+/**
+ * The same for a picture in which each axis has a scale of its own, such as that of a run or of data, and so a step of its
+ * own. In a figure the numbers may stand as close together as elsewhere in figures.
+ */
+export function axesOfScales(view: View, size: Size, fontSize: number, measure: (text: string) => number, free: Free, kept: KeptScales | null = null, figure = false): { axes: Axes; kept: KeptScales } {
+  const apart = figure ? APART : APART_ON_SCREEN;
+  const lower = screenAxes(view, size, fontSize, measure, free, kept?.lower, apart);
+  const half = 0.62 * fontSize;
+  const taken = lower.axes.bottom.map(({ text, x, y }) => ({ left: x - measure(text) / 2 - 5, top: y - half, width: measure(text) + 10, height: 2 * half }));
+  // The step follows from the scale across, so the upright axis is asked for in a view that has its own scale on both.
+  const own = { ...view, xMin: 0, xMax: ((view.yMax - view.yMin) / size.height) * size.width };
+  const upright = screenAxes(own, size, fontSize, measure, without(free, taken), kept?.upright, apart);
+  const { step, gridX, bottom } = lower.axes;
+  const { gridY, left } = upright.axes;
+  return {
+    axes: { step, gridX, gridY, bottom, left, without: { bottom: lower.axes.without!.bottom, left: upright.axes.without!.left } },
+    kept: { lower: lower.kept, upright: upright.kept },
+  };
 }
 
 interface Plot {

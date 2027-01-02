@@ -22,7 +22,7 @@
     {#each groups as { picture, Own, list } (picture)}
       <section>
         <h2 id="examples-{picture}">{pictureNames[picture]}</h2>
-        {#if Own}<Own {session} />{:else}<ExampleGrid {session} examples={list} heading="examples-{picture}" onopen={close} />{/if}
+        {#if Own}<Own {session} heading="examples-{picture}" onopen={close} />{:else}<ExampleGrid {session} examples={list} heading="examples-{picture}" onopen={close} />{/if}
       </section>
     {/each}
   </div>

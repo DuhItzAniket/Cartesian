@@ -1,5 +1,6 @@
 // Draws the picture of the data on a canvas.
 import { curveNames, type Colours } from "../appearance/palettes.ts";
+import { italics } from "../formula/letters.ts";
 import { transform, type Free } from "../plot/annotations.ts";
 import { packColour, PLOT_FONT } from "../plot/draw.ts";
 import { dots, mark, Occupancy, paintCurves } from "../plot/raster.ts";
@@ -10,16 +11,12 @@ export const MATH_FONT = '"STIX Two Math", math, serif';
 /** Share of the strength of the curve where there are no points. */
 export const PALE = 0.4;
 
-/** Letters as in a formula, which the font for formulas has in places of their own. */
-export const slanted = (text: string) =>
-  [...text].map((c) => (/[a-z]/.test(c) ? String.fromCodePoint(0x1d44e + c.charCodeAt(0) - 97) : c === "\u03c3" ? "\u{1d70e}" : c)).join("");
-
 const fontOf = (size: number, math: boolean) => `${size}px ${math ? MATH_FONT : PLOT_FONT}`;
 let ruler: CanvasRenderingContext2D | null = null;
 export const measure: Measure = (text, size, math) => {
   ruler ??= document.createElement("canvas").getContext("2d")!;
   ruler.font = fontOf(size, math);
-  return ruler.measureText(math ? slanted(text) : text).width;
+  return ruler.measureText(math ? italics(text) : text).width;
 };
 
 const context = (canvas: HTMLCanvasElement) => canvas.getContext("2d")!;
@@ -156,7 +153,7 @@ function put(g: CanvasRenderingContext2D, m: Mark, colours: Colours, ratio: numb
       g.stroke();
     }
   } else {
-    const text = m.math ? slanted(m.text) : m.text;
+    const text = m.math ? italics(m.text) : m.text;
     g.font = fontOf(m.size * ratio, m.math);
     g.textAlign = m.anchor === "start" ? "left" : m.anchor === "end" ? "right" : "center";
     g.textBaseline = "alphabetic";

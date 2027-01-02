@@ -218,6 +218,12 @@ export class Session {
     this.#take();
   }
 
+  /** A change that nobody made, such as a view that follows a result. There is nothing to undo. */
+  amend(next: Project): void {
+    this.#history.amend(next);
+    this.#take();
+  }
+
   endGroup = () => this.#history.endGroup();
 
   undo(): void {
@@ -984,8 +990,7 @@ export class Session {
   /** The heights that the application found. Nobody chose them, so there is nothing to undo. */
   setHeights(heights: Pick<Box, "zMin" | "zMax">): void {
     const { space } = this.project;
-    this.#history.amend(changeSpace(this.project, { box: { ...space.box, ...heights } }));
-    this.#take();
+    this.amend(changeSpace(this.project, { box: { ...space.box, ...heights } }));
     this.follow();
   }
 
@@ -1245,7 +1250,7 @@ export class Session {
     const e = this.equation(id);
     const reading = e && this.reading(e.text, e.place);
     if (!reading?.ok) return;
-    this.say((await copy(reading.latex)) ? { text: `Copied: ${reading.latex}` } : { text: "The system refused access to the clipboard.", wrong: true });
+    this.say(await copied(reading.latex));
   }
 
   /** The equation in one line, for descriptions. */
@@ -1265,6 +1270,10 @@ function without<T extends ReadonlySet<number> | ReadonlyMap<number, unknown>>(a
   copy.delete(id);
   return copy as unknown as T;
 }
+
+/** Copies a text and says so, or why not. */
+export const copied = async (text: string): Promise<Notice> =>
+  (await copy(text)) ? { text: `Copied: ${text}` } : { text: "The system refused access to the clipboard.", wrong: true };
 
 async function copy(text: string): Promise<boolean> {
   try {
