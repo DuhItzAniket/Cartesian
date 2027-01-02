@@ -761,7 +761,8 @@ Earlier methods on the same records, common refit. The rules and settings of the
   - All examples are at least as Measured as before; the largest distance of a Measured one is 0.016 %. The van der Pol equation with μ = 1000 over several periods is a Preview now, since the spikes of its speed are shorter than a row. Two runs with 20,000 rows took half and two thirds more time for it; the examples take 6 to 27 ms as before.
 - **Constants.** With uncertainties, 3 tanh x came back as 11,313 e^(−0.446 |x|) sin(0.000317 x) with six digits each. The data know the product of two constants. A law is now marked if the standard error of a constant, from the slopes at the fit, is above a quarter of it and would be a tenth of that with the others fixed. In the 320 searches of the review 20 laws are marked, among them the 5 first laws of this kind for tanh and none of the right form. The fit, the ranking and the list are as before; that such a fit does not end in the smallest deviation is a limit of the method ([LIMITATIONS.md](LIMITATIONS.md)).
 - **The form.** In 26 of 100 laws without a warning the form was not the one that made the data. Every law therefore says that others can fit, and a line without another limit says it too.
-- **Tests:** numbers of the last complete run are in [HANDOFF.md](../HANDOFF.md).
+- **Refusals.** A formula such as x/0 had a derivative "where 0 ≠ 0". The first correction judged by the conditions and refused (−1)^t as well, which has values at whole t; the test with random equations found it. Now the interval of the whole formula decides.
+- **Tests** at the end of these corrections: 172 in Rust (bridge, shapes, native commands), 289 in Node.js, 398 in Chromium. 34 plots, 32 shapes, 11 runs and 11 searches are as stored, natively and as WebAssembly. The module has 1,523,721 bytes.
 - **Not run:** as in entry 056.
 
 ---
