@@ -142,7 +142,7 @@ export const algebraFlows = {
     await picture(t, "42-derivative");
     await accessible(t, "a derivative");
     await press(fold(page));
-    await block(page).getByText(/^Compared with a second method at \d\d points: the largest difference is .* Elsewhere it can be larger\.$/).waitFor();
+    await block(page).getByText(/^Largest relative difference to a second method at these points, absolute where the formula is 0\. Elsewhere it can be larger\.$/).waitFor();
     await picture(t, "42-derivative-open");
     await accessible(t, "the comparison of a derivative");
     // A slider changes no formula.

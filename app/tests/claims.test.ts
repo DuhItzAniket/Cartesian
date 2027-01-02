@@ -408,7 +408,7 @@ test("a law never stands without its limits", async () => {
   const boyle = (await search("boyle")) as Found;
   const claim = lawsClaim(boyle, 0);
   assert.deepEqual(line(claim), ["warning", "Measured", ["rms 0.235", "\u03c3 unknown"]]);
-  assert.match(claim.sentences.join(" "), /The deviation at the 25 points is 0\.235, a root mean square\. Between the points nothing was measured\. Another form, also one outside the list, can fit as well\. The points have no uncertainties\./);
+  assert.match(claim.sentences.join(" "), /^rms 0\.235 at the 25 points; nothing was measured between them\. Another form, also one outside the list, can fit as well\. No uncertainties: nothing tells whether the deviations are too large for the law\.$/);
   assert.equal(shareOf(boyle.laws[0]), "R\u00b2 0.9999");
   // No notation of an uncertainty for what is none.
   assert.ok(!JSON.stringify(claim).includes("\u00b1"));
@@ -466,7 +466,9 @@ test("steps are counted and not proved, and a derivative says with what it was c
   const slope: Derivative = await engine.derivative("y = sin(x^2)", 0);
   const claim = derivativeClaim(slope);
   assert.equal(claim.word, slope.evidence);
-  assert.match(claim.sentences[0], new RegExp(`second method at ${slope.compared} points`));
+  // The number of the points stands beside the word, and the sentence speaks of these.
+  assert.equal(claim.rest[1], `${slope.compared} points`);
+  assert.match(claim.sentences[0], /^Largest relative difference to a second method at these points, absolute where the formula is 0\. Elsewhere it can be larger\.$/);
   const few = derivativeClaim({ ...slope, evidence: "Preview", compared: 3, largest: null });
   assert.deepEqual([few.word, few.rest], ["Preview", ["compared at 3 points"]]);
 });

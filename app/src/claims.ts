@@ -403,9 +403,9 @@ export function lawsClaim(result: LawsResult, index: number, closest = false): C
   if (sign === "measured" && !constant) rest.push("other forms can fit");
   return claim(sign, "Measured", rest, [
     ...notice,
-    `The deviation at the ${count(points, "point")} is ${number(law.deviation, 3)}, a root mean square${weighted ? " weighted with the uncertainties" : ""}. Between the points nothing was measured. Another form, also one outside the list, can fit as well.`,
+    `${weighted ? "Weighted rms" : "rms"} ${number(law.deviation, 3)} at the ${count(points, "point")}; nothing was measured between them. Another form, also one outside the list, can fit as well.`,
     ...(law.loose ? ["The data do not fix its constants: some can take very different values together, and it fits as well."] : []),
-    ...(weighted ? [] : ["The points have no uncertainties. Nothing tells whether the deviations are too large for the law, so a wrong one can pass."]),
+    ...(weighted ? [] : ["No uncertainties: nothing tells whether the deviations are too large for the law."]),
   ]);
 }
 
@@ -433,5 +433,5 @@ export function derivativeClaim({ evidence, compared, points, withoutValue, larg
   if (evidence === "Preview" || largest === null) {
     return claim("preview", "Preview", [`compared at ${count(compared, "point")}`, ...rest], [`Only ${compared} of ${count(points, "point")} could be compared with a second method.`, ...without]);
   }
-  return claim("measured", "Measured", [`max \u0394 ${atMost(largest)}`, count(compared, "point"), ...rest], [`Compared with a second method at ${count(compared, "point")}: the largest difference is ${atMost(largest)} of the larger value, or of 1 where the formula is 0. Elsewhere it can be larger.`, ...without]);
+  return claim("measured", "Measured", [`max \u0394 ${atMost(largest)}`, count(compared, "point"), ...rest], ["Largest relative difference to a second method at these points, absolute where the formula is 0. Elsewhere it can be larger.", ...without]);
 }
