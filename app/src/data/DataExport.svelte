@@ -82,7 +82,7 @@
   /** Width of the preview in the units of the page. */
   const fitted = ({ width, height }: { width: number; height: number }) => Math.max(60, Math.min(width, height / whole));
   function paint(chart: ReturnType<typeof chartIn>) {
-    return (canvas: HTMLCanvasElement) => new DataPainter(canvas).draw(chart, colours, Math.min(Math.max(devicePixelRatio, 1), 3));
+    return (canvas: HTMLCanvasElement) => new DataPainter(canvas).draw(chart, colours, Math.min(Math.max(devicePixelRatio, 2), 3));
   }
   const status = $derived.by(() => {
     if (format === "csv") return count(data.columns[0].length, "row");

@@ -93,7 +93,7 @@
     {:else}<button type="button" class="btn quiet sigma" aria-label="Add uncertainties {letters[2]}" title="Add uncertainties of y" onclick={() => table.weigh(true)}><Icon name="add" size={14} />{@render letter(letters[2])}</button>{/if}
   </div>
   <div class="around" bind:this={around} bind:clientHeight={high} onscroll={() => (top = around.scrollTop)}>
-    <div class="all" style:height="{length * rowHeight}px">
+    <div class={["all", { three: table.weighted }]} style:height="{length * rowHeight}px">
       {#each rows as r (r)}
         {const row = $derived(table.rows[r])}
         {const short = $derived(table.stateOf(row) === "short")}
@@ -124,6 +124,7 @@
 
 <style>
   .table {
+    container-type: inline-size;
     display: flex;
     flex-direction: column;
     flex: 1;
@@ -203,6 +204,7 @@
     border-radius: 0;
     background: var(--raised);
     text-align: right;
+    text-overflow: ellipsis;
   }
   .all .row > input:last-of-type {
     border-right-width: 1px;
@@ -219,5 +221,12 @@
   .marked .n {
     color: var(--bad);
     font-weight: 600;
+  }
+  /* In a narrow sheet three columns have room for eight digits that way; a longer number ends in dots. */
+  @container (max-width: 19rem) {
+    .three input {
+      padding: 0 6px;
+      font-size: var(--fs-s);
+    }
   }
 </style>
