@@ -344,6 +344,9 @@
   }
   $effect(() => (over && small ? untrack(() => corner(over)) : undefined));
 
+  /** Above the keys of a phone with large text the two tools reach down to the lower corner. */
+  const low = $derived(small && size !== null && size.height < 112 + 38 * settings.textScale);
+
   const description = $derived.by(() => {
     if (!axes || !path) return "Run: nothing is drawn";
     const names = axes.upwards.map((c) => lineOf(c.tree)).join(", ");
@@ -381,6 +384,8 @@
     {#each ["ground", "path", "path", "path", "path", "moment"] as layer, i (i)}<canvas class={layer} bind:this={canvases[i]}></canvas>{/each}
   </div>
 
+  <!-- In a layer of their own, because the target of one at the border is wider than the picture. -->
+  <div class="handles">
   {#each handles as h (h.key)}
     <button
       type="button"
@@ -400,6 +405,7 @@
       <svg class="arrow" aria-hidden="true"><path d={arrowTo(h)} /></svg>
     {/if}
   {/each}
+  </div>
 
   {#if axes}
     <div class="axis up" {@attach corner}>
@@ -407,11 +413,13 @@
         <span class="hidden-text">Upright axis: </span><span class="names">{#each axes.upwards as c (c.name)}<span>{@render nameOf(c)}</span>{/each}</span><Icon name="down" size={16} />
       </Menu>
     </div>
-    <div class="axis right" {@attach corner}>
-      <Menu label="Axis to the right" items={items("across")}>
-        <span class="hidden-text">Axis to the right: </span><span class="names"><span>{@render nameOf(axes.across)}</span></span><Icon name="down" size={16} />
-      </Menu>
-    </div>
+    {#if !low}
+      <div class="axis right" {@attach corner}>
+        <Menu label="Axis to the right" items={items("across")}>
+          <span class="hidden-text">Axis to the right: </span><span class="names"><span>{@render nameOf(axes.across)}</span></span><Icon name="down" size={16} />
+        </Menu>
+      </div>
+    {/if}
   {/if}
 </div>
 
@@ -455,6 +463,12 @@
     width: 100%;
     height: 100%;
   }
+  .handles {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
   /* The target is larger than what is seen. */
   .handle {
     position: absolute;
@@ -470,6 +484,7 @@
     background: none;
     cursor: grab;
     touch-action: none;
+    pointer-events: auto;
   }
   .handle.fine {
     left: -14px;

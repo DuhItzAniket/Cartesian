@@ -99,7 +99,8 @@
 <style>
   .keys {
     display: grid;
-    grid-auto-rows: 3.1875rem;
+    /* With large text they leave room for the picture, the line and the open field. */
+    grid-auto-rows: min(3.1875rem, max(44px, 8.5vh));
     gap: 1px;
     flex: none;
     background: var(--line);
@@ -123,8 +124,12 @@
     border: 0;
     border-radius: 0;
     background: var(--panel);
-    font-size: 1.1875rem;
+    /* Large text grows as far as a key is wide. */
+    font-size: min(1.1875rem, 7.5vw);
     cursor: pointer;
+  }
+  button > :global(svg) {
+    max-width: 75%;
   }
   button:active {
     background: var(--mark);
@@ -148,11 +153,11 @@
     background: var(--ink);
     color: var(--paper);
     font-weight: 600;
-    font-size: 1rem;
+    font-size: min(1rem, 6vw);
   }
   @media (max-height: 44rem) {
     .keys {
-      grid-auto-rows: 2.75rem;
+      grid-auto-rows: min(2.75rem, max(44px, 8.5vh));
     }
   }
 </style>

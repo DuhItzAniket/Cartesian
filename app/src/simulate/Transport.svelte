@@ -191,6 +191,18 @@
     width: 4.5rem;
     margin-left: 6px;
   }
+  @media (forced-colors: active) {
+    .track > i {
+      background: linear-gradient(CanvasText, CanvasText) 0 / var(--computed) 100% no-repeat GrayText;
+      forced-color-adjust: none;
+    }
+    .track > i::after {
+      background: Highlight;
+    }
+    .play:enabled > span {
+      border: 2px solid;
+    }
+  }
   /* The time of the end goes before the track gets too short for a finger. */
   @container (max-width: 15rem) {
     .of {

@@ -42,6 +42,7 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div class="scroll" tabindex="0" role="group" aria-label="Properties of the run">
+  <h2 class="hidden-text">Result</h2>
   <section class="sec">
     <div style:min-height={line.passing && height > 0 ? `${height}px` : undefined} {@attach measured}><ClaimText claim={line.claim} /></div>
     {#if stiff}<button type="button" class="btn after" onclick={() => sim.adjust({ method: "implicit" })}>Implicit method</button>{/if}
@@ -110,7 +111,7 @@
   {#if part && system}
     <section class="sec">
       <details>
-        <summary><Icon name="right" />Basis</summary>
+        <summary><Icon name="right" />How it was computed</summary>
         <dl class="kv" data-test="counts">
           <dt>Steps</dt><dd>{count(part.counts.steps)}</dd>
           <dt>Rejected</dt><dd>{count(part.counts.rejected)}</dd>
