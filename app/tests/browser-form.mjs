@@ -96,11 +96,16 @@ const open2 = async (t, name) => {
   await closeMessage(t);
   await settled(t.page);
 };
+/** The menu of a row, and one of its entries. */
+const ofEquation = async (t, n, name) => {
+  await t.press(t.page.getByRole("button", { name: `More for equation ${n}` }));
+  if (name) await t.press(t.page.getByRole("menuitem", { name, exact: true }));
+};
 const dialogOf = (t, name) => t.page.getByRole("dialog", { name });
 const large = { store: { settings: JSON.stringify({ textSize: 2 }) } };
 
 /** Every screen, and how to get there from an empty project. */
-const screens = {
+export const screens = {
   "empty plane": async (t) => void (await settled(t.page)),
   "empty space": async (t) => {
     await t.press(t.page.getByRole("radio", { name: "Space", exact: true }));
@@ -111,7 +116,32 @@ const screens = {
     await until("the pictures", async () => (await dialogOf(t, "Examples").locator("canvas").count()) === 15);
   },
   "two curves": async (t) => open2(t, /Two curves/),
+  "a shorter form": async (t) => {
+    await add(t, "y = sqrt(x) - sqrt(x) + 1/(x+1) - 1/(x+1)");
+    await add(t, "y = x(x+3) - 3x");
+    await settled(t.page);
+    await ofEquation(t, 1, "Simplify");
+    await t.page.getByTestId("result").waitFor();
+  },
+  "the steps of a shorter form": async (t) => {
+    await add(t, "x^2 + 2x = 2x + 9 - y^2");
+    await settled(t.page);
+    await ofEquation(t, 1, "Simplify");
+    await t.press(t.page.getByTestId("algebra").getByRole("button", { name: /steps$/ }));
+    await t.page.getByRole("button", { name: "Certificate" }).waitFor();
+  },
+  "a derivative": async (t) => {
+    await add(t, "y = tan(x)/4 + log_2 x");
+    await settled(t.page);
+    await ofEquation(t, 1, "Derivative");
+    await t.press(t.page.getByTestId("algebra").getByRole("button", { name: /Measured/ }));
+    await settled(t.page);
+  },
   "a surface": async (t) => open2(t, /A surface that you turn/),
+  "the menu of a surface": async (t) => {
+    await open2(t, /A surface that you turn/);
+    await ofEquation(t, 1);
+  },
   "a section": async (t) => open2(t, /Cut open/),
   "a shape": async (t) => open2(t, /Its projection/),
   "empty system": async (t) => {
@@ -625,6 +655,28 @@ export const formSingle = {
     const { bottom } = await list.evaluate((e) => ({ bottom: e.getBoundingClientRect().bottom }));
     assert.ok(Math.abs(bottom - sizes.phone.height) <= 1, String(bottom));
     await finish(fresh);
+
+    // A letter in a menu is set as in a formula, and read out with the words before it.
+    const small = await open("small-phone");
+    await open2(small, /^Orbit\./);
+    const letters = async () => small.page.getByRole("menu").locator("math").evaluateAll((all) => all.map((e) => [e.textContent.trim(), e.closest("button").ariaLabel]));
+    await small.press(small.page.getByRole("button", { name: /^Axis to the right/ }));
+    assert.deepEqual((await letters()).map(([, name]) => name), ["t", "x", "x\u2032", "y", "y\u2032", "r", "E", "L"]);
+    await small.page.keyboard.press("Escape");
+    await open2(small, /Cut open/);
+    await small.press(small.page.getByRole("button", { name: "More", exact: true }));
+    assert.deepEqual(await letters(), ["x", "y", "z"].map((letter) => [letter, `Along ${letter}`]));
+    // The menu is longer than the window. Its lower border goes through an entry, so that nobody takes it for the end.
+    const more = small.page.getByRole("menu", { name: "More" });
+    const ends = () => more.evaluate((e) => {
+      const below = e.getBoundingClientRect().bottom;
+      return { goesOn: e.matches(".more-below"), cut: [...e.querySelectorAll("button")].some((b) => b.getBoundingClientRect().top < below - 12 && b.getBoundingClientRect().bottom > below + 12) };
+    });
+    assert.deepEqual(await ends(), { goesOn: true, cut: true });
+    await more.evaluate((e) => e.scrollTo(0, e.scrollHeight));
+    await until("the end of the menu", async () => !(await ends()).goesOn);
+    assert.ok(await more.getByRole("menuitem", { name: "Help" }).evaluate((e) => e.getBoundingClientRect().bottom <= e.closest("ul").getBoundingClientRect().bottom));
+    await finish(small);
   },
 
   async "details: the six colours stand in one row, and a small section shows nothing beyond its box"() {
@@ -764,6 +816,15 @@ export const formSingle = {
       assert.deepEqual(shown, [typed.replace("-", "\u2212"), long ? typed.replace("-", "\u2212") : "", "ellipsis"]);
     }
     await finish(t);
+    // Three columns of a table in the narrow sheet of a tablet have room for the pressures of Boyle.
+    for (const size of Object.keys(sizes)) {
+      const t = await open(size);
+      await screens["a table"](t);
+      const cells = await t.page.locator("[data-cell]").evaluateAll((all) => all.map((e) => [e.value, e.scrollWidth - e.clientWidth, getComputedStyle(e).textOverflow]));
+      assert.ok(cells.some(([value]) => value === "30.5625") && cells.length > 30, size);
+      assert.deepEqual(cells.filter(([, over, end]) => over > 0 || end !== "ellipsis"), [], size);
+      await finish(t);
+    }
   },
 
   async "a steep line has no steps on a screen with one pixel per unit, and every row of pixels has its colour"() {
