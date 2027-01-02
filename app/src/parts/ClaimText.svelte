@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import type { Claim } from "../claims.ts";
+  import { unbroken } from "../plot/words.ts";
   import Sign from "./Sign.svelte";
 
   interface Props {
@@ -29,7 +30,7 @@
   {#if claim}
     {#if headed && claim.word}<h3 class={claim.sign}>{#if claim.sign}<Sign kind={claim.sign} size={22} />{/if}{claim.word}</h3>{/if}
     {@render children?.()}
-    {#each sentences as sentence, i (i)}<p>{sentence}</p>{/each}
+    {#each sentences as sentence, i (i)}<p>{unbroken(sentence)}</p>{/each}
   {/if}
 </div>
 

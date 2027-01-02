@@ -50,6 +50,9 @@ export function cellSize({ settings: { view, depth } }: PlotResult): string {
   return `${text(view.xMax - view.xMin)} \u00d7 ${text(view.yMax - view.yMin)}`;
 }
 
+/** In a text that goes on in the next line, a number with a power of ten stays in one. */
+export const unbroken = (text: string) => text.replaceAll(" \u00d7 ", "\u00a0\u00d7\u00a0");
+
 export const milliseconds = (ms: number) => (ms < 9.95 ? `${ms.toFixed(1)} ms` : ms < 9950 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`);
 
 const names: Record<LibraryFunction, string> = { sin: "sin", cos: "cos", exp: "the exponential function", ln: "ln", powers: "general powers" };

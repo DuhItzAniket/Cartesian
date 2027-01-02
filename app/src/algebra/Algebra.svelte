@@ -9,7 +9,7 @@
   import Icon from "../parts/Icon.svelte";
   import IconButton from "../parts/IconButton.svelte";
   import Sign from "../parts/Sign.svelte";
-  import { count } from "../plot/words.ts";
+  import { count, unbroken } from "../plot/words.ts";
   import type { Equation } from "../project/project.ts";
   import { copied, messageOf, type Session } from "../session.svelte.ts";
   import { differenceOf } from "./forms.ts";
@@ -138,7 +138,7 @@
           <p class="s m">{stepsSentence(answer.result)}</p>
           <button type="button" class="btn" title="{count(answer.result.certificateSteps, "step")} for axioma-check, the Lean program" onclick={() => void save()}><Icon name="file" />Certificate</button>
         {:else if claim}
-          {#each claim.sentences as sentence, i (i)}<p class="s m">{sentence.replaceAll(" \u00d7 ", "\u00a0\u00d7\u00a0")}</p>{/each}
+          {#each claim.sentences as sentence, i (i)}<p class="s m">{unbroken(sentence)}</p>{/each}
           <button type="button" class="btn" onclick={async () => session.say(await copied(result.latex))}>Copy as LaTeX</button>
         {/if}
       </div>

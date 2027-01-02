@@ -294,8 +294,11 @@ export function runClaim(part: RunPart, { system, moving }: OfRun): Claim {
   if (end) rest.push(part.failed === null ? end.charAt(0).toLowerCase() + end.slice(1) : end);
   // The end that somebody asked for with a condition is no fault.
   const broken = end !== null && ended !== "condition";
-  // Both agree, but the second one is no better than the first.
-  const weak = evidence !== "Measured" && done && agreesUntil !== null && agreesUntil === endedAt && !isFiner(part);
+  /** Both agree to the end, and yet it is no measurement. */
+  const whole = evidence !== "Measured" && done && agreesUntil !== null && agreesUntil === endedAt;
+  // The second one is no better than the first.
+  const weak = whole && !isFiner(part);
+  const warned = [...new Set([...warnings, ...finerWarnings])].map((w) => warningWords[w]);
 
   if (evidence === "Measured") {
     const differences = part.facts.map((f) => f.difference ?? 0);
@@ -313,12 +316,14 @@ export function runClaim(part: RunPart, { system, moving }: OfRun): Claim {
   } else if (weak) {
     rest.push("finer run hardly finer");
     sentences.push("The finer run agrees, but it took hardly more steps. The error can be much larger than the difference.");
+  } else if (whole && warned.length > 0) {
+    if (!broken) rest.push("both runs agree");
+    sentences.push("Both runs agree to the end. Beside the warning their difference is no measure of the error.");
   } else if (agreesUntil !== null) {
     if (!broken) rest.push(`agrees to ${t} ${notAfter(agreesUntil, system.from)}`);
     sentences.push(`No second run confirms this one all the way. Both agree until ${t} = ${notAfter(agreesUntil, system.from)}; the line is dashed from there on.`);
   } else if (!moving) sentences.push("No second run confirms this one.");
 
-  const warned = [...new Set([...warnings, ...finerWarnings])].map((w) => warningWords[w]);
   rest.push(...warned.map((w) => w.word.toLowerCase()));
   sentences.push(...warned.map((w) => `${w.word}. ${w.more}`));
   if (end) sentences.unshift(`${end}.`);
@@ -401,5 +406,5 @@ export function derivativeClaim({ evidence, compared, points, withoutValue, larg
   if (evidence === "Preview" || largest === null) {
     return claim("preview", "Preview", [`compared at ${count(compared, "point")}`, ...rest], [`Only ${compared} of ${count(points, "point")} could be compared with a second method.`, ...without]);
   }
-  return claim("measured", "Measured", [`max \u0394 ${atMost(largest)}`, count(compared, "point"), ...rest], [`Compared with a second method at ${count(compared, "point")}: the largest difference is ${atMost(largest)} of the larger value or of 1. Elsewhere it can be larger.`, ...without]);
+  return claim("measured", "Measured", [`max \u0394 ${atMost(largest)}`, count(compared, "point"), ...rest], [`Compared with a second method at ${count(compared, "point")}: the largest difference is ${atMost(largest)} of the larger value, or of 1 where the formula is 0. Elsewhere it can be larger.`, ...without]);
 }
