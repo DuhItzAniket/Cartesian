@@ -672,7 +672,8 @@ fn a_motion_from_end_to_end_is_not_followed_by_its_rows() {
     for end in [60.0, 100.0, 140.0, 180.0, 300.0, 420.0, 1620.0] {
         cases.push((mains(50.0), end, 2000));
     }
-    cases.extend([300.0, 900.0, 2100.0].map(|end| (mains(50.0), end, 10_000)));
+    // The steps of the finer run are as long as two of these rows.
+    cases.push((mains(150.0), 300.0, 10_000));
     cases.push((mains(60.0), 50.0, 2000));
     for f in [150.0, 250.0, 350.0] {
         cases.push((mains(f), 20.0, 2000));

@@ -43,9 +43,6 @@ const SAME_TIME: f64 = 1e-6;
 /// The finer run has at least so many steps for one of the run. Steps that are shorter by this factor leave about
 /// an eighth of the error, so the difference shows the rest. With nearly the same steps it would show nothing.
 const FINER: f64 = 1.5;
-/// Fewest steps of the finer run. No fraction of whole numbers is near to it, so the ends of the steps come to all
-/// places between the rows, and no period is the same as a longer one at all of them.
-const FINER_STEPS: f64 = 5090.1699;
 /// A state that changes by less than this share of its size does not move, up to rounding.
 const STILL: f64 = 1e-9;
 /// Largest distance of the solution from the line that joins the rows for which it follows the line, as a share of
@@ -320,7 +317,7 @@ impl Plan {
 
     /// The control of the run for the comparison with one that has come this far.
     fn finer(&self, reached: f64) -> Control {
-        let most = ((reached - self.from).abs() / FINER_STEPS).max(self.shortest(reached));
+        let most = ((reached - self.from).abs() / 5000.0).max(self.shortest(reached));
         Control {
             relative: (self.control.relative / 100.0).max(1e-13),
             absolute: (self.control.absolute / 100.0).max(f64::MIN_POSITIVE),
@@ -644,9 +641,8 @@ impl Run {
             self.stopped = simulation.run(steps, &mut self.waiting).map_err(refusal)?;
             let progress = simulation.progress();
             let done = progress.evaluations - before;
-            let between = self.interval / f64::from(BETWEEN);
-            // A longer step has rows of the engine in it.
-            if self.phase != Phase::Locating && progress.step.abs() < between {
+            // Also after a long step, which has rows of the engine in it: those stand at the same places in every row.
+            if self.phase != Phase::Locating {
                 let state = simulation.state().map_err(refusal)?;
                 self.step = Some([&[progress.t], &state[..]].concat());
             }
@@ -970,7 +966,7 @@ impl Run {
         }
         let size = self.plan.rates.len() as f64;
         let used = self.main.as_ref().map_or(0, |m| m.progress().evaluations) as f64;
-        let least = FINER_STEPS * self.evaluations_per_step;
+        let least = 5000.0 * self.evaluations_per_step;
         let expected = size * least.max(used * growth(self.plan.control.method));
         if expected > self.most_comparison && !self.plan.always {
             self.left_out = true;
@@ -1769,10 +1765,10 @@ mod tests {
             rates: false,
             memory_limit: DEFAULT_MEMORY,
         };
-        // 5,090.17 steps with 6 evaluations of 2 formulas.
+        // 5,000 steps with 6 evaluations of 2 formulas.
         for (most, always, compared) in [
-            (61_083.0, false, true),
-            (61_082.0, false, false),
+            (60_000.0, false, true),
+            (59_999.0, false, false),
             (1.0, true, true),
         ] {
             request.always = always;
