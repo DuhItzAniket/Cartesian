@@ -108,12 +108,78 @@ const screens = {
   },
   examples: async (t) => {
     await command(t, "Examples");
-    await until("the pictures", async () => (await dialogOf(t, "Examples").locator("canvas").count()) === 8);
+    await until("the pictures", async () => (await dialogOf(t, "Examples").locator("canvas").count()) === 15);
   },
   "two curves": async (t) => open2(t, /Two curves/),
   "a surface": async (t) => open2(t, /A surface that you turn/),
   "a section": async (t) => open2(t, /Cut open/),
   "a shape": async (t) => open2(t, /Its projection/),
+  "empty system": async (t) => {
+    await t.press(t.page.getByRole("radio", { name: "Simulate", exact: true }));
+    await until("the pictures", async () => (await t.page.locator(".examples canvas").count()) === 4);
+  },
+  "a run": async (t) => open2(t, /^Orbit\./),
+  "a run with directions": async (t) => open2(t, /^Pendulum\./),
+  "a run over the time": async (t) => {
+    await open2(t, /^Orbit\./);
+    await t.press(t.page.getByRole("button", { name: /^Axis to the right/ }));
+    await t.press(t.page.getByRole("menuitemcheckbox", { name: "t", exact: true }));
+    for (const name of ["E", "x\u2032"]) {
+      await t.press(t.page.getByRole("button", { name: /^Upright axis/ }));
+      await t.press(t.page.getByRole("menuitemcheckbox", { name, exact: true }));
+    }
+    await settled(t.page);
+  },
+  "a system that cannot be read": async (t) => {
+    await open2(t, /^Orbit\./);
+    await t.press(t.page.getByRole("button", { name: /^Edit formula 3/ }));
+    await t.page.getByRole("textbox", { name: "Formula 3" }).fill("r = sqrt(x^2 + y^2");
+    await t.page.getByRole("alert").waitFor();
+    await settled(t.page);
+  },
+  "details of a run": async (t) => {
+    await open2(t, /^Orbit\./);
+    await openDetails(t);
+  },
+  "export of a run": async (t) => {
+    await open2(t, /^Pendulum\./);
+    await command(t, "Export figure");
+    await t.page.getByTestId("figure-size").waitFor();
+  },
+  "empty data": async (t) => {
+    await t.press(t.page.getByRole("radio", { name: "Data", exact: true }));
+    await until("the picture", async () => (await t.page.locator(".examples canvas").count()) === 1);
+  },
+  points: async (t) => open2(t, /^Boyle 1662\./),
+  "a law": async (t) => {
+    await screens.points(t);
+    await t.press(t.page.getByRole("button", { name: "Find law", exact: true }));
+    await until("the laws", async () => (await t.page.getByRole("list", { name: "Laws" }).count()) === 1, 60_000);
+    await settled(t.page);
+  },
+  "all laws": async (t) => {
+    await screens["a law"](t);
+    await t.press(t.page.getByRole("button", { name: /^\d+ more$/ }));
+  },
+  "a table": async (t) => {
+    await screens.points(t);
+    await t.press(t.page.getByRole("button", { name: "25 points" }));
+    await t.press(t.page.getByRole("button", { name: "Add uncertainties \u03c3" }));
+  },
+  "details of a law": async (t) => {
+    await screens["a law"](t);
+    await openDetails(t);
+  },
+  "export of a law": async (t) => {
+    await screens["a law"](t);
+    await command(t, "Export figure");
+    await t.page.getByTestId("figure-size").waitFor();
+  },
+  "points in the plane": async (t) => {
+    await screens["a law"](t);
+    await t.press(t.page.getByRole("button", { name: "Draw the law in the plane" }).first());
+    await settled(t.page);
+  },
   help: async (t) => {
     await command(t, "Help");
     await t.press(t.page.locator("summary", { hasText: "Enclosed and sampled" }));
@@ -151,7 +217,7 @@ const screens = {
   "export of a table": async (t) => {
     await open2(t, /Cut open/);
     await command(t, "Export figure");
-    await t.press(t.page.getByRole("radio", { name: "Data", exact: true }));
+    await t.press(t.page.getByRole("dialog").getByRole("radio", { name: "Data", exact: true }));
     await until("the first lines", async () => /^surface,line,x,y,z$/m.test(await t.page.getByLabel("First lines of the table").textContent()));
   },
 };
@@ -171,7 +237,8 @@ export const formSingle = {
       await screens["empty space"](t);
       await count(12, ["Summits", "Holes", "cube"]);
       await screens.examples(t);
-      await count(16, ["Examples", "Undecided"], "dialog");
+      // The names of four pictures and of fifteen examples.
+      await count(24, ["Examples", "Undecided", "Pendulum", "Boyle"], "dialog");
       await page.keyboard.press("Escape");
       await t.press(page.getByRole("radio", { name: "Plane", exact: true }));
       await open2(t, /Two curves/);
@@ -185,6 +252,19 @@ export const formSingle = {
         await open2(t, name);
         await count(most, needed);
       }
+      // Runs and data keep within the limits of their drawings. On phones the limit of a run is in the box of its word.
+      await screens["a run"](t);
+      await count(12, ["Simulate", "Measured"]);
+      await screens["a law"](t);
+      await count(14, ["Data", "points", "Measured", "rms", "unknown"]);
+      await command(t, "New project");
+      if (isPhone(size)) await field(page, 1).press("Escape");
+      await screens["empty system"](t);
+      await count(12, ["Pendulum", "Orbit", "Lorenz", "Prey"]);
+      await screens["empty data"](t);
+      await count(12, ["Open", "data", "Boyle"]);
+      await command(t, "Examples");
+      await open2(t, /Its projection/);
       // The dialogs. In the help the tables of the keys and the notation do not count, and nothing of it is folded open.
       await command(t, "Help");
       await count(250, ["Enclosed", "Measured", "Preview", "Undecided", "sampled"], "dialog", ".keys, .notations");
@@ -210,7 +290,7 @@ export const formSingle = {
       await settled(page);
       assert.deepEqual(await evidenceWords(page), [], "nothing is stated about nothing");
       for (const [name, word, rest] of [
-        [/Two curves/, "Enclosed", /% empty/], [/A surface that you turn/, "Measured", /max/], [/Cut open/, "Enclosed", /section, surface Measured/], [/Its projection/, "Measured", /shape;/],
+        [/Two curves/, "Enclosed", /% empty/], [/A surface that you turn/, "Measured", /max/], [/Cut open/, "Enclosed", /section, surface Measured/], [/Its projection/, "Measured", /shape;/], [/^Orbit\./, "Measured", isPhone(size) ? /./ : /max \u0394/],
       ]) {
         await open2(t, name);
         assert.deepEqual(await evidenceWords(page), [word], `${name} at ${size}`);
@@ -338,6 +418,40 @@ export const formSingle = {
       await page.keyboard.type("y");
       await page.waitForTimeout(250);
       assert.equal(await page.evaluate(() => document.querySelector("[role=application] canvas").dataset.solid), "[]");
+      await finish(t);
+    }
+  },
+
+  async "typing a system: path, rows and sliders stay as they are until a pause, and nothing is stated meanwhile"() {
+    for (const [size, scheme] of [["computer", "light"], ["phone", "dark"]]) {
+      const t = await open(size, scheme);
+      const { page, press } = t;
+      await open2(t, /^Pendulum\./);
+      await press(page.getByRole("button", { name: /^Edit formula 2/ }));
+      const line = page.getByRole("textbox", { name: "Formula 2" });
+      await line.evaluate((e) => e.setSelectionRange(e.value.length, e.value.length));
+      await page.evaluate(() => {
+        window.seen = [];
+        const look = () => {
+          const row = document.querySelectorAll("ul[aria-label=System] > li")[1];
+          const words = document.querySelector("[data-test=line] .word")?.textContent ?? "";
+          const label = document.querySelector("[role=application]").ariaLabel;
+          window.seen.push({ text: row.querySelector("input").value, words, dotted: /Dotted/.test(label), sliders: [...document.querySelectorAll(".param input[type=range]")].map((e) => e.id).join(), row: row.getBoundingClientRect().height, alert: document.querySelector("[role=alert]") !== null });
+          window.looking = requestAnimationFrame(look);
+        };
+        look();
+      });
+      await page.keyboard.type(" + sin(3 ", { delay: 110 });
+      const typed = await page.evaluate(() => window.seen.splice(0));
+      const where = `at ${size}`;
+      const first = typed[0];
+      assert.ok(new Set(typed.map((s) => s.text)).size >= 6, where);
+      // s and i are letters for a moment, and the last texts cannot be read.
+      assert.deepEqual(typed.filter((s) => s.dotted || s.alert || s.sliders !== first.sliders || s.row !== first.row), [], where);
+      assert.deepEqual(typed.filter((s) => /No result/.test(s.words) || (s.words !== "" && /\($|3 ?$|\+ ?$/.test(s.text))), [], `nothing is said about a text that is being typed ${where}`);
+      await page.getByRole("alert").waitFor();
+      const paused = (await page.evaluate(() => (cancelAnimationFrame(window.looking), window.seen))).at(-1);
+      assert.deepEqual([paused.dotted, paused.words, paused.sliders], [true, "No result", first.sliders], where);
       await finish(t);
     }
   },
@@ -546,6 +660,22 @@ export const formSingle = {
     }
     assert.ok(!shots[0].equals(shots[1]), "the thumb of a slider is seen");
     await picture(t, "forced-colours");
+    // The time of a run: how far it is played, and Play. And the chosen law.
+    await command(t, "Examples");
+    await open2(t, /^Orbit\./);
+    const time = page.getByRole("slider", { name: "Time", exact: true });
+    await time.press("Home");
+    for (let i = 0; i < 8; i++) await time.press("PageUp");
+    await settled(page);
+    const track = await page.locator(".track").boundingBox();
+    const colours = await page.screenshot({ clip: { x: track.x + 4, y: track.y + track.height / 2 - 1, width: 1, height: 2 } });
+    assert.ok(!colours.equals(await page.screenshot({ clip: { x: track.x + track.width - 20, y: track.y + track.height / 2 - 1, width: 1, height: 2 } })), "the played part differs from the rest");
+    assert.ok((await page.locator(".play > span").evaluate((e) => Number.parseFloat(getComputedStyle(e).borderTopWidth))) >= 2);
+    await picture(t, "forced-colours-run");
+    await command(t, "Examples");
+    await screens["all laws"](t);
+    assert.deepEqual(await page.locator(".law").evaluateAll((all) => all.slice(0, 2).map((e) => Number.parseFloat(getComputedStyle(e).borderLeftWidth))), [4, 0]);
+    await picture(t, "forced-colours-laws");
     await finish(t);
   },
 
@@ -728,6 +858,32 @@ export const formSingle = {
       }
       await finish(t);
     }
+    // The pictures of a run and of data, whose line has a track or the numbers of a point.
+    for (const size of Object.keys(sizes)) {
+      const t = await open(size);
+      const { page, press } = t;
+      const measure = () => plot(page).evaluate((e) => JSON.stringify(Object.values(e.getBoundingClientRect().toJSON())));
+      await open2(t, /^Pendulum\./);
+      const run = await measure();
+      await press(page.getByRole("button", { name: "Play", exact: true }));
+      await page.waitForTimeout(200);
+      await press(page.getByRole("button", { name: "Pause", exact: true }));
+      const slider = page.getByRole("slider", { name: "Parameter b" });
+      for (let i = 0; i < 5; i++) {
+        await slider.press("ArrowRight");
+        assert.equal(await measure(), run, `a value at ${size}`);
+      }
+      await settled(page);
+      assert.equal(await measure(), run, `a run at ${size}`);
+      await command(t, "Examples");
+      await screens["a law"](t);
+      const law = await measure();
+      await plot(page).focus();
+      await page.keyboard.press("Enter");
+      await line(page).getByText(/^Point \d+$/).waitFor();
+      assert.equal(await measure(), law, `a point at ${size}`);
+      await finish(t);
+    }
   },
 
   async "a formula that does not fit gets smaller letters, and fades out if that is not enough"() {
@@ -752,6 +908,29 @@ export const formSingle = {
       }
     }
     assert.ok(Object.values(seen).every((n) => n > 2), JSON.stringify(seen));
+  },
+
+  async "a line of a system and a law that do not fit get smaller letters as well, and fade out if that is not enough"() {
+    const lines = ["x'' = -0.123456789012345 sin(x) cos(x) - 1234567.8 x' + sqrt(x^2 + x'^2)", "y' = 1/(1 + x^2 + y^2 + x^2 y^2 + 123456 x y) - y"];
+    const project = `cartesian-project 3\ntitle = T\n[view]\npicture = simulate\n[system]\n${lines.map((l) => `formula = ${l}\n`).join("")}end = 1\n`;
+    for (const more of [1, 2]) {
+      for (const size of Object.keys(sizes)) {
+        const t = await open(size, "light", { store: { project, ...(more === 2 ? large.store : {}) } });
+        const { page } = t;
+        await settled(page);
+        const look = async (count, what) => {
+          await until("the size of the letters", () => page.locator(".eq .line").evaluateAll((all) => all.every((e) => e.style.getPropertyValue("--shrink") !== "")));
+          const rows = await page.locator(".eq .line").evaluateAll((all) => all.map((e) => ({ over: e.scrollWidth - e.clientWidth, cut: e.classList.contains("cut"), low: e.firstElementChild.offsetHeight > e.clientHeight, mask: getComputedStyle(e).maskImage !== "none", share: Number(e.style.getPropertyValue("--shrink")) })));
+          assert.ok(rows.length >= count, what);
+          for (const { over, cut, low, mask, share } of rows) assert.ok(cut === (over > 0 || low) && mask === cut && share >= 0.8 && share <= 1, `${what} at ${size}, text ${more}: ${JSON.stringify(rows)}`);
+        };
+        await look(2, "a system");
+        await command(t, "Examples");
+        await screens["all laws"](t);
+        await look(5, "laws");
+        await finish(t);
+      }
+    }
   },
 
   async "a function stands apart from its factor in the row, and brackets close to what they enclose"() {

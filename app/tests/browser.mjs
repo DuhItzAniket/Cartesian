@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { build, preview } from "vite";
 import { check as checkAndroid } from "../scripts/android-check.mjs";
+import { dataFlows, dataSingle } from "./browser-data.mjs";
 import { formSingle } from "./browser-form.mjs";
 import { simulateFlows, simulatePhone, simulateSingle } from "./browser-simulate.mjs";
 import { spaceFlows, spacePhone, spaceSingle } from "./browser-space.mjs";
@@ -96,15 +97,18 @@ const flows = {
     await command(t, "Help");
     const help = page.getByRole("dialog", { name: "Help" });
     await until("the formulas", async () => (await help.locator("table math").count()) === 8);
-    // Every sentence once. Those about runs and laws come with their pictures.
+    // Every sentence once.
     const text = (await help.innerText()).replace(/\s+/g, " ");
     for (const sentence of [
       "Every point of the curve in this view lies inside the line. The line can be wider than the curve.",
-      "An error was measured at points. It is not a bound: elsewhere it can be larger.",
+      "An error was measured at points, or a difference to a second computation. It is not a bound: elsewhere it can be larger.",
       "Only sampled, or not finished.",
       "Never Enclosed. max is the largest distance to the formula at the test points. Parts smaller than a cell of the grid can be missing. With F(x, y, z) = 0, so can parts of any size: where left minus right side keeps its sign, or two sheets lie closer than a cell.",
       "The corners’ distance from the centre, against the exact one. Area and volume of a slice: not measured.",
       "Can be Enclosed at rest. While it moves: Preview, the dotted cut of the triangles.",
+      "Never Enclosed. \u0394 is the largest difference to a finer run, not the error. Both runs can miss the same short impulse.",
+      "rms is the deviation at the data points. Nothing is measured between them. The list holds about 870 forms. Tried on synthetic data, no independent test.",
+      "Runs disagree",
       "Nothing about the others. + and \u2212: sign of left minus right side.",
       "Undecided, may have no value, as at a pole",
       "Former curve or surface. Nothing is stated.",
@@ -112,7 +116,7 @@ const flows = {
       "No network, no account, no telemetry.",
     ]) assert.equal(text.split(sentence).length, 2, sentence);
     assert.match(text, /Cartesian \d+\.\d+\.\d+\S* .* Engine \d+\.\d+\.\d+ .* MIT licence/);
-    assert.ok(!/\bRun\b|\bLaw\b|Simulate|unknown/.test(text.replace(/Space play.*/, "")), "only what the page has");
+    assert.match(text, /x'' = -x\s*Simulate/, "a system is typed in its own picture");
     // Keys are named where there are some.
     assert.equal(await help.getByText("Ctrl K", { exact: true }).count(), t.touch ? 0 : 1);
     assert.equal(await help.locator("figure").count(), 0, "nothing is computed before somebody asks");
@@ -2198,7 +2202,7 @@ const single = {
     const lines = page.getByTestId("check");
     await lines.getByText("median of 5").waitFor({ timeout: 60_000 });
     const text = await lines.innerText();
-    assert.match(text, /^(\d+) of \1 plots equal[^]*(\d\d) of \2 shapes equal[^]*Surface with 187,656 triangles: \d+ ms/);
+    assert.match(text, /^(\d+) of \1 plots equal[^]*(\d\d) of \2 shapes equal[^]*(\d+) of \3 runs end as the stored ones, within 1e-9[^]*Surface with 187,656 triangles: \d+ ms/);
     console.log(text.replace(/^/gm, "    "));
     await page.keyboard.press("Escape");
     await command(t, "Help");
@@ -2239,23 +2243,73 @@ single["settings of a version with a light logo are read, and the logo stays ink
   assert.deepEqual([kept.mode, kept.density, "logo" in kept], ["dark", "compact", false]);
   await finish(t);
 };
-single["a picture without a view cannot be opened, and a file that has one keeps what is in it"] = async () => {
-  const text = "cartesian-project 3\ntitle = Spring\n[view]\npicture = simulate\n[system]\nformula = x'' = -x\nend = 20\nrows = 500\n[equation 1]\nformula = y = x\n[parameter x(0)]\nvalue = 2\nrange = -10 to 10\n";
+single["four pictures of one project: each keeps what it has while another one is open, in the page, in a file and after a reload"] = async () => {
+  const text = "cartesian-project 3\ntitle = All\n[view]\npicture = simulate\n[system]\nformula = x'' = -x\nend = 20\nrows = 500\nacross = t\nupwards = x; x'\nx = 0 to 10\ny = -3 to 3\n[data]\nname = d\nrow = 1 2\nrow = 2 4\nrow = 3 6.5\n[equation 1]\nformula = y = x\n[equation 2]\nformula = z = x y\nplace = space\n[parameter x(0)]\nvalue = 2\nrange = -10 to 10\n";
   for (const size of ["computer", "phone"]) {
     const t = await open(size, "light", { store: { project: text } });
-    const { page } = t;
-    assert.match(await settled(page), /^Plot, .*Equation 1: y = x/);
-    assert.deepEqual(await page.getByRole("radiogroup", { name: "Picture" }).getByRole("radio").allInnerTexts(), ["Plane", "Space"]);
-    await page.keyboard.press("Control+k");
-    const list = page.getByRole("dialog");
-    await list.waitFor();
-    for (const name of ["Simulate", "Data"]) assert.equal(await list.getByText(name, { exact: true }).count(), 0, name);
-    await page.keyboard.press("Escape");
+    const { page, press } = t;
+    const tab = (name) => page.getByRole("radio", { name, exact: true });
+    const isRun = /^Run, x, x\u2032 over t\. Measured/;
+    const view = () => page.evaluate(() => document.querySelector("[role=application] canvas").toDataURL());
+    assert.match(await settled(page), isRun);
+    assert.deepEqual(await page.getByRole("radiogroup", { name: "Picture" }).getByRole("radio").allInnerTexts(), ["Plane", "Space", "Simulate", "Data"]);
+    assert.deepEqual(await Promise.all(["Plane", "Space", "Simulate", "Data"].map((name) => tab(name).getAttribute("title"))), ["1 entry", "1 entry", null, "1 entry"]);
+    // A moment in the middle of the run stays as well.
+    await page.getByRole("slider", { name: "Time", exact: true }).press("Home");
+    await page.getByRole("slider", { name: "Time", exact: true }).press("PageUp");
+    assert.match(await settled(page), /t 1, x /);
+    const ground = await view();
+    for (const [name, words] of [["Plane", /^Plot, .*Equation 1: y = x, .* 3 points of d\.$/], ["Space", /Surface 1: z = xy/], ["Data", /^Plot, x from .* 3 points\.$/], ["Simulate", /t 1, x /]]) {
+      await press(tab(name));
+      assert.match(await settled(page), words, name);
+    }
+    assert.match(await settled(page), isRun);
+    assert.equal(await view(), ground, "axes and view of the run");
     const file = await download(t, () => command(t, "Save project"));
     const saved = file.bytes.toString("utf8");
-    for (const part of ["picture = simulate", "formula = x'' = -x", "[parameter x(0)]\nvalue = 2"]) assert.ok(saved.includes(part), part);
+    for (const part of ["picture = simulate", "formula = x'' = -x", "across = t\nupwards = x; x'\nx = 0 to 10\ny = -3 to 3", "[run]\nbytes = ", "[parameter x(0)]\nvalue = 2", "row = 3 6.5", "place = space"]) assert.ok(saved.includes(part), part);
+    // After a reload the run is computed again, because the copy on the device has no state of it.
+    await page.waitForTimeout(600);
+    await page.evaluate(() => dispatchEvent(new Event("pagehide")));
+    await page.reload();
+    assert.match(await settled(page), isRun);
+    assert.ok(!(await page.evaluate(() => localStorage.getItem("cartesian.project"))).includes("[run]"));
+    await press(tab("Data"));
+    assert.match(await settled(page), /3 points\.$/);
     await finish(t);
+    // The file in a fresh page.
+    const other = await open(size);
+    const [chooser] = await Promise.all([other.page.waitForEvent("filechooser"), command(other, "Open file")]);
+    await chooser.setFiles({ name: "all.cartesian", mimeType: "text/plain", buffer: file.bytes });
+    await other.page.getByRole("application", { name: /^Run/ }).waitFor();
+    assert.match(await settled(other.page), isRun);
+    assert.equal(await other.page.getByTestId("notice").count(), 0, "the run goes on where it was, so there is nothing to say");
+    await finish(other);
   }
+};
+single["a run that was saved by another version or device is refused with its reason, and computed again"] = async () => {
+  const first = await open("computer");
+  await example(first, /^Orbit\./);
+  const file = (await download(first, () => command(first, "Save project"))).bytes.toString("utf8");
+  await finish(first);
+  const data = [...file.matchAll(/^data = (.*)$/gm)].map((m) => m[1]).join("");
+  const state = Buffer.from(data, "base64");
+  // The head of the state names the version and the system that made it.
+  const at = state.indexOf("wasm32");
+  assert.ok(at > 0, state.subarray(0, 80).toString("latin1"));
+  state.write("arm64_", at, "latin1");
+  // The sum at the end is right again, as in a file that is whole and comes from elsewhere.
+  let sum = 0xcbf29ce484222325n;
+  for (const byte of state.subarray(0, -8)) sum = ((sum ^ BigInt(byte)) * 0x100000001b3n) & 0xffffffffffffffffn;
+  state.writeBigUInt64LE(sum, state.length - 8);
+  const foreign = file.replace(/^data = .*$(\r?\n)?/gm, "").trimEnd() + "\n" + state.toString("base64").match(/.{1,1000}/g).map((l) => `data = ${l}\n`).join("");
+  const t = await open("computer");
+  const [chooser] = await Promise.all([t.page.waitForEvent("filechooser"), command(t, "Open file")]);
+  await chooser.setFiles({ name: "run.cartesian", mimeType: "text/plain", buffer: Buffer.from(foreign) });
+  await t.page.getByTestId("notice").getByText("This run was saved by another version or system. It is computed again.").waitFor();
+  await t.press(t.page.getByRole("button", { name: "Close the message" }));
+  assert.match(await settled(t.page), /^Run, y over x\. Measured, max \u0394/);
+  await finish(t);
 };
 single["the arrangement: tabs, tools, picture and sheet have their places, and every number can be reached"] = async () => {
   for (const [width, height, layout] of [[1440, 900, "wide"], [1024, 768, "tablet"], [768, 1024, "upright"], [844, 390, "flat"], [390, 844, "phone"], [360, 640, "phone"]]) {
@@ -2356,10 +2410,10 @@ async function run(name, step) {
   }
 }
 
-for (const [name, step] of Object.entries({ ...single, ...formSingle, ...spaceSingle, ...simulateSingle })) await run(name, step);
+for (const [name, step] of Object.entries({ ...single, ...formSingle, ...spaceSingle, ...simulateSingle, ...dataSingle })) await run(name, step);
 for (const size of Object.keys(sizes)) {
   for (const scheme of ["light", "dark"]) {
-    for (const [name, step] of Object.entries({ ...flows, ...spaceFlows, ...simulateFlows, ...(isPhone(size) ? { ...phoneOnly, ...spacePhone, ...simulatePhone } : {}) })) {
+    for (const [name, step] of Object.entries({ ...flows, ...spaceFlows, ...simulateFlows, ...dataFlows, ...(isPhone(size) ? { ...phoneOnly, ...spacePhone, ...simulatePhone } : {}) })) {
       await run(`${size}, ${scheme}: ${name}`, async () => {
         const t = await open(size, scheme);
         try {

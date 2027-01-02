@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { accessible, command, download, field, finish, isPhone, line, open, overflow, picture, plot, root, saved, settled, until } from "./browser-tools.mjs";
+import { accessible, caption as captionOf, command, download, field, finish, isPhone, line, open, openDetails, overflow, picture, plot, root, saved, settled, until } from "./browser-tools.mjs";
 
 /** The columns of a case of testdata/laws.txt as a file. */
 const stored = (name) => {
@@ -143,7 +143,7 @@ export const dataFlows = {
     const dialog = page.getByRole("dialog", { name: "run 7.txt" });
     await dialog.waitFor();
     const use = (n) => dialog.getByRole("radiogroup", { name: new RegExp(`^Use of column ${n}`) });
-    const roles = async () => Promise.all([1, 2, 3, 4].map(async (n) => (await use(n).locator("[aria-checked=true]").allInnerTexts()).join("")));
+    const roles = async () => Promise.all([1, 2, 3, 4].map(async (n) => (await use(n).locator("[aria-checked=true]").evaluateAll((all) => all.map((e) => e.ariaLabel))).join("")));
     assert.deepEqual(await roles(), ["x", "y", "", ""]);
     await t.press(use(2).getByRole("radio", { name: "x" }));
     assert.deepEqual(await roles(), ["y", "x", "", ""], "x and y are always there");
@@ -352,7 +352,7 @@ dataSingle["data: the point that decides is named and never removed by itself"] 
   await answered(t);
   assert.match(await words(page), /^Measured rms 3\.04, σ unknown, little explained: R² 0\.5533, check point 13$/);
   await picture(t, "50-data-suspect");
-  const inspector = page.getByRole("complementary", { name: "Inspector" });
+  const inspector = await openDetails(t);
   await inspector.getByRole("heading", { name: "Without point 13" }).waitFor();
   await inspector.getByRole("button", { name: "Point 13" }).click();
   await until("its row", () => page.evaluate(() => document.activeElement.getAttribute("aria-label") === "y, row 13"));
@@ -372,9 +372,11 @@ dataSingle["data: the details on a phone lead to the point in the table"] = on("
   await findLaw(t);
   await answered(t);
   await t.press(line(page).getByRole("button", { name: "Details", exact: true }));
-  const dialog = page.getByRole("dialog");
-  assert.match(await dialog.getByTestId("law").innerText(), /R²\s+0\.5533\s+rms\s+3\.03905\s+J\s+\u221222\.\d+\s+Constant\s+2\.39264\d+/);
-  assert.match(await dialog.getByTestId("data").innerText(), /Points\s+25\s+x\s+0\.2 to 5\.96\s+y\s+1\.406 to 22\.147\s+σ\s+unknown/);
+  const dialog = page.getByRole("dialog", { name: "Law" });
+  // The letters are formulas, whose text on the screen has other characters.
+  const rowsOf = (id) => dialog.getByTestId(id).evaluate((list) => [...list.children].map((e) => e.textContent.replace(/\s+/g, "")).join(" ").replace(/(\d)to(?=[\d\u2212])/g, "$1 to "));
+  assert.match(await rowsOf("law"), /R²\s+0\.5533\s+rms\s+3\.03905\s+J\s+\u221222\.\d+\s+Constant\s+2\.39264\d+/);
+  assert.match(await rowsOf("data"), /Points\s+25\s+x\s+0\.2 to 5\.96\s+y\s+1\.406 to 22\.147\s+σ\s+unknown/);
   await picture(t, "55-data-details");
   await accessible(t, "data, details");
   await t.press(dialog.getByRole("button", { name: "Point 13" }));
@@ -397,7 +399,7 @@ dataSingle["data: figure and table as files, and a project that brings everythin
   await picture(t, "51-data-export");
   await accessible(t, "data, export");
   assert.equal(await dialog.getByTestId("figure-size").innerText().then((s) => s.startsWith("86 mm × ")), true);
-  const caption = await dialog.getByRole("textbox", { name: "Caption" }).inputValue();
+  const caption = await (await captionOf(t, dialog)).inputValue();
   assert.match(caption, /^Boyle 1662, 25 points\. Curve: y = 1406\.9\/x \(Measured: rms 0\.235, σ unknown\); paler outside the points\. Below: y − f\(x\)\. View: /);
   const files = [];
   page.on("download", (d) => files.push(d));
@@ -414,13 +416,13 @@ dataSingle["data: figure and table as files, and a project that brings everythin
 
   await page.keyboard.press("Control+e");
   await dialog.getByRole("radio", { name: "PNG" }).click();
-  await dialog.getByRole("checkbox", { name: "Project file" }).uncheck();
-  await dialog.getByRole("checkbox", { name: "Save it as a text file" }).uncheck();
+  await dialog.getByRole("checkbox", { name: "Project file, to repeat the figure" }).uncheck();
+  await dialog.getByRole("checkbox", { name: "Caption as a text file" }).uncheck();
   const png = await download(t, () => dialog.getByRole("button", { name: "Save PNG" }).click());
   assert.equal(png.bytes.readUInt32BE(16), Math.round((86 / 25.4) * 300));
   await page.keyboard.press("Control+e");
   await dialog.getByRole("radio", { name: "CSV" }).click();
-  await dialog.getByRole("checkbox", { name: "Project file" }).uncheck();
+  await dialog.getByRole("checkbox", { name: "Project file, to repeat the figure" }).uncheck();
   const csv = await download(t, () => dialog.getByRole("button", { name: "Save CSV" }).click());
   const rows = csv.bytes.toString("utf8").trim().split("\n");
   assert.deepEqual(rows.slice(0, 3), ["# Boyle 1662", "# f(x) is the right side of y = 1406.9/x", "volume,pressure (inHg),y - f"]);
