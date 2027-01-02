@@ -407,6 +407,8 @@ pub fn simplify(
         }));
     }
     let result = shown(&certificate.optimized);
+    // 1/(x - x) shows only here that it has no value.
+    check_value(&result)?;
     let written = state(reading, &side, &result);
     Ok(Some(Simplified {
         changed,

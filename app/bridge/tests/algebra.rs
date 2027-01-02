@@ -405,6 +405,16 @@ fn places_without_a_formula_are_counted_or_refused() {
         assert_eq!(refused(derivative(&of, 0, &|| false)), expected);
         assert_eq!(refused(simplify(&of, &|| false)), expected);
     }
+    // Here only the shorter form tells it, which would be 1/0.
+    for equation in [
+        "y = 1/(x - x)",
+        "y = sqrt(abs(x) - abs(x) - 1)",
+        "y = ln(x) + log_2(x - x)",
+    ] {
+        let (kind, message) = refused(simplify(&of(equation, Coordinates::Plane), &|| false));
+        assert_eq!(kind, ErrorKind::Expression, "{equation}");
+        assert_eq!(message, "The formula has no value.", "{equation}");
+    }
     // At a whole exponent this one has values.
     assert!(simplify(&of("y = (-1)^a x", Coordinates::Plane), &|| false).is_ok());
     // Too few points say nothing.
