@@ -43,14 +43,16 @@ const widened = ([low, high]: Range): Range => {
 
 /**
  * The camera that shows both ranges with a border. `equal`: a circle stays a circle. `roof`: nothing lies beside the name of
- * the upright axis. `aside`: free pixels at the right border, where tools lie over the picture.
+ * the upright axis. `aside`: free pixels at the right border, where tools lie over the picture. `below`: the same at the
+ * lower border, for the name of the other axis.
  */
-export function cameraOn(x: Range, y: Range, size: Size, equal: boolean, { roof = false, aside = 0 } = {}): RunCamera {
+export function cameraOn(x: Range, y: Range, size: Size, equal: boolean, { roof = false, aside = 0, below = 0 } = {}): RunCamera {
   const { width, height } = size;
   const [[x0, x1], [y0, y1]] = [widened(x), widened(y)];
   const less = Math.min(1, width / 560, height / 420);
-  const { left, bottom } = BORDER;
+  const { left } = BORDER;
   const right = Math.max(BORDER.right, aside / less);
+  const bottom = Math.max(BORDER.bottom, below / less);
   const top = roof ? ROOF / less : BORDER.top;
   const scale = (length: number, place: number) => Math.min(COARSEST, Math.max(FINEST, length / Math.max(20, place)));
   let across = scale(x1 - x0, width - less * (left + right));

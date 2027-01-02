@@ -26,6 +26,7 @@
   const small = $derived(layout === "phone" || layout === "flat");
 
   let frame: HTMLDivElement;
+  let right = $state<HTMLElement>();
   let canvases: HTMLCanvasElement[] = $state([]);
   let painter = $state.raw<RunPainter>();
   let fonts = $state(0);
@@ -56,7 +57,7 @@
   const unseen = $derived(sim.camera === null);
   // The view follows the run and the axes.
   $effect(() => {
-    void [sim.run, sim.size, sim.axes, sim.holding, sim.tools, unseen];
+    void [sim.run, sim.size, sim.axes, sim.holding, sim.tools, sim.corner, unseen];
     untrack(() => sim.frame());
   });
 
@@ -339,10 +340,14 @@
   }
   $effect(() => (over && small ? untrack(() => corner(over)) : undefined));
   $effect(() => {
-    const box = small ? covered.find((c) => c.of === over) : undefined;
-    untrack(() => (sim.tools = box ?? null));
+    const box = (node: HTMLElement | undefined): Covered | null => {
+      const found = covered.find((c) => c.of === node);
+      return found ? { left: found.left, top: found.top, width: found.width, height: found.height } : null;
+    };
+    const [tools, corner] = [small ? box(over) : null, box(right)];
+    untrack(() => ([sim.tools, sim.corner] = [tools, corner]));
   });
-  $effect(() => () => void (sim.tools = null));
+  $effect(() => () => void (sim.tools = sim.corner = null));
 
   /** Above the keys of a phone with large text the two tools reach down to the lower corner. */
   const low = $derived(small && size !== null && size.height < 112 + 38 * settings.textScale);
@@ -414,7 +419,7 @@
       </Menu>
     </div>
     {#if !low}
-      <div class="axis right" {@attach corner}>
+      <div class="axis right" bind:this={right} {@attach corner}>
         <Menu label="Axis to the right" items={items("across")}>
           <span class="hidden-text">Axis to the right: </span><span class="names"><span>{@render nameOf(axes.across)}</span></span><Icon name="down" size={16} />
         </Menu>

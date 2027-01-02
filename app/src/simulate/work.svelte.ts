@@ -101,6 +101,17 @@ export class SimulationWork {
   /** The tools that lie over the picture on phones. What the view shows keeps out of their place. */
   tools = $state.raw<Covered | null>(null);
   /** What the view was made for, and whether the path was complete then. */
+  #corner = $state.raw<Covered | null>(null);
+  /** The button with the name of the axis to the right. No path ends under it. */
+  get corner(): Covered | null {
+    return this.#corner;
+  }
+  set corner(box: Covered | null) {
+    if (JSON.stringify(box) === JSON.stringify(this.#corner)) return;
+    this.#corner = box;
+    // It is measured after the first picture.
+    if (this.#framed) this.#framed = { ...this.#framed, complete: false };
+  }
   #framed: { readonly axes: string; readonly text: string; readonly complete: boolean } | null = null;
 
   constructor(host: SimulationHost) {
@@ -456,22 +467,25 @@ export class SimulationWork {
     if (!settled || (!run.moving && !contains(viewOf(camera, size), ...ranges))) {
       const roof = axes.across.kind === "time";
       let next = cameraOn(...ranges, size, axes.equal, { roof });
-      const { tools } = this;
-      if (tools && this.#isUnder(tools, next, size, axes)) next = cameraOn(...ranges, size, axes.equal, { roof, aside: size.width - tools.left + 8 });
+      const { tools, corner } = this;
+      const aside = tools && this.#isUnder(tools, next, size, axes) ? size.width - tools.left + 8 : 0;
+      if (aside > 0) next = cameraOn(...ranges, size, axes.equal, { roof, aside });
+      if (corner && this.#isUnder(corner, next, size, axes, true)) next = cameraOn(...ranges, size, axes.equal, { roof, aside, below: size.height - corner.top + 8 });
       if (!sameCamera(next, camera)) this.#following = next;
     }
     this.#framed = { axes: shown, text, complete: settled || run.part.ended !== null };
   }
 
-  /** The path, its last point or the arrow of the speed at the start would lie under the tools. */
-  #isUnder(tools: Covered, camera: RunCamera, size: Size, axes: Axes): boolean {
+  /** The path, or of it only the `ends` with their rings, or the arrow of the speed at the start would lie under this box. */
+  #isUnder(tools: Covered, camera: RunCamera, size: Size, axes: Axes, ends = false): boolean {
     const path = this.#path!;
     const px = (x: number) => size.width / 2 + (x - camera.x) / camera.across;
     const py = (y: number) => size.height / 2 - (y - camera.y) / camera.upwards;
-    const isIn = (x: number, y: number) => x > tools.left && x < tools.left + tools.width && y > tools.top && y < tools.top + tools.height;
+    const ring = ends ? 8 : 0;
+    const isIn = (x: number, y: number) => x > tools.left - ring && x < tools.left + tools.width + ring && y > tools.top - ring && y < tools.top + tools.height + ring;
     const at = (row: number, column: number) => path.rows[row * path.width + column];
     const { across, upwards } = axes;
-    for (const c of upwards) for (let r = 0; r < path.count; r++) if (isIn(px(at(r, across.index)), py(at(r, c.index)))) return true;
+    for (const c of upwards) for (let r = 0; r < path.count; r += ends ? Math.max(1, path.count - 1) : 1) if (isIn(px(at(r, across.index)), py(at(r, c.index)))) return true;
     const speeds = this.speeds;
     const time = speeds && this.arrowTime(camera);
     return speeds !== null && time !== null && isIn(px(at(0, across.index) + time * at(0, speeds[0])), py(at(0, upwards[0].index) + time * at(0, speeds[1])));

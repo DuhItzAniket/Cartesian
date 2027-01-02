@@ -435,6 +435,69 @@ export const simulateSingle = {
     }
   },
 
+  async "simulate: on phones the sign of work and Stop make no line higher, and no path ends under the name of an axis"() {
+    for (const size of ["phone", "small-phone"]) {
+      const t = await begun(size, "light", fileOf(["x' = -100000 a (x - cos t)"], { a: 1, "x(0)": 1 }));
+      const { page } = t;
+      const places = () => page.evaluate(() => [".play", "[role=application]"].map((s) => [document.querySelector(s).getBoundingClientRect()].map((r) => [r.top, r.height].map(Math.round).join()).join()).join(" | "));
+      const before = await places();
+      await page.evaluate(() => {
+        window.seen = new Set();
+        window.stops = new Set();
+        requestAnimationFrame(function step() {
+          window.seen.add([".play", "[role=application]"].map((s) => [document.querySelector(s).getBoundingClientRect()].map((r) => [r.top, r.height].map(Math.round).join()).join()).join(" | "));
+          const stop = document.querySelector("[data-test=line] [aria-label=Stop]")?.getBoundingClientRect();
+          // A finger finds it on more than what is seen.
+          if (stop) for (const y of [stop.top - 5, stop.bottom + 5]) window.stops.add(document.elementFromPoint(stop.left + stop.width / 2, y)?.closest("button")?.ariaLabel ?? "nothing");
+          requestAnimationFrame(step);
+        });
+      });
+      const slider = page.getByRole("slider", { name: "Parameter a" });
+      await slider.focus();
+      for (let i = 0; i < 3; i++) await slider.press("PageUp");
+      await line(page).getByRole("button", { name: "Stop" }).waitFor();
+      await settled(page);
+      assert.deepEqual(await page.evaluate(() => [...window.seen]), [before], size);
+      assert.deepEqual(await page.evaluate(() => [...window.stops]), ["Stop"], size);
+      await t.context.close();
+      assert.deepEqual(t.faults, []);
+    }
+    for (const size of ["computer", "tablet", "phone", "small-phone", { width: 320, height: 568 }]) {
+      for (const [lines, letters] of [[["x' = -x"], { "x(0)": 1 }], [["h' = -0.5 sqrt(h)", "h >= 0.001"], { "h(0)": 1 }], [["x' = -1/(2x)"], { "x(0)": 1 }]]) {
+        const t = await begun(size, "light", fileOf(lines, letters));
+        const { page } = t;
+        // The moment is the lowest and last thing that is drawn on its canvas.
+        const over = await page.evaluate(() => {
+          const moment = [...document.querySelectorAll("[role=application] canvas")].at(-1);
+          const area = moment.getBoundingClientRect();
+          const ratio = moment.width / area.width;
+          const name = document.querySelector(".axis.right").getBoundingClientRect();
+          const [left, top] = [name.left - area.left, name.top - area.top].map((v) => Math.floor(v * ratio));
+          const { data } = moment.getContext("2d").getImageData(left, top, moment.width - left, moment.height - top);
+          let inside = 0;
+          for (let i = 3; i < data.length; i += 4) inside += data[i] > 0;
+          return inside;
+        });
+        // A hair of the time line may pass it.
+        assert.ok(over < 130, `${JSON.stringify(size)}, ${lines}: ${over} pixels of the moment under the name of the axis`);
+        await t.context.close();
+        assert.deepEqual(t.faults, []);
+      }
+    }
+  },
+
+  async "simulate: a pole at a row stops neither the picture nor the details"() {
+    for (const [lines, letters] of [[["x' = 1", "q = 1/(x - 1)"], { "x(0)": 0 }], [["x' = -x", "q = 1/(t - 5)"], { "x(0)": 1 }]]) {
+      const t = await begun("computer", "light", fileOf(lines, letters));
+      const { page } = t;
+      assert.match(await line(page).locator(".claim").innerText(), /Preview[^]*q has no value at t = [15]/);
+      await openDetails(t);
+      assert.match(await page.getByRole("group", { name: "Properties of the run" }).innerText(), /Largest change from the start/);
+      await t.context.close();
+      assert.deepEqual(t.faults, []);
+    }
+  },
+
   async "simulate: a stopped comparison is not being compared, and rows too far apart are no result"() {
     const t = await open("computer", "light", { store: { project: fileOf(["x'' = -36000000 x"], { "x(0)": 1, "x'(0)": 0 }, ["end = 40"]) } });
     const { page, press } = t;

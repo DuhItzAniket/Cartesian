@@ -235,7 +235,18 @@
   .room {
     min-height: 1.75rem;
   }
-  .apart > button.claim::after {
+  /* Beside them a sign of work goes into no line of its own, and no button makes this one higher. */
+  .apart > .claim,
+  .apart > .room {
+    flex: 1 1 0;
+  }
+  .apart > :is(.ask, .work) :global(.btn) {
+    position: relative;
+    height: 1.75rem;
+    min-height: 0;
+  }
+  .apart > button.claim::after,
+  .apart > :is(.ask, .work) :global(.btn::after) {
     content: "";
     position: absolute;
     inset: -6px 0 -10px;
