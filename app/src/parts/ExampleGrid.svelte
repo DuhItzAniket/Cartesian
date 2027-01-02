@@ -1,6 +1,7 @@
 <script lang="ts">
   import { projectOf, type Example } from "../examples.ts";
   import type { Session } from "../session.svelte.ts";
+  import Cards from "./Cards.svelte";
   import ExampleCard from "./ExampleCard.svelte";
   import PlanePicture from "./PlanePicture.svelte";
   import SpacePicture from "./SpacePicture.svelte";
@@ -23,7 +24,7 @@
   }
 </script>
 
-<ul aria-label={heading ? undefined : "Examples"} aria-labelledby={heading}>
+<Cards {heading}>
   {#each examples as example (example.title)}
     <li>
       <ExampleCard caption={example.caption} name={nameOf(example)} onclick={() => open(example)}>
@@ -33,16 +34,4 @@
       </ExampleCard>
     </li>
   {/each}
-</ul>
-
-<style>
-  /* The place decides how many stand side by side at most; with large text there are fewer. */
-  ul {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(max(3.75rem, (100% - (var(--across) - 1) * 12px) / var(--across) - 0.1px), 1fr));
-    gap: 10px 12px;
-  }
-  li {
-    display: grid;
-  }
-</style>
+</Cards>

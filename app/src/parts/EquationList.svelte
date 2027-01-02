@@ -8,7 +8,7 @@
   import Icon from "./Icon.svelte";
   import Menu, { type MenuItem } from "./Menu.svelte";
   import Section from "./Section.svelte";
-  import Slider from "./Slider.svelte";
+  import Parameters from "./Parameters.svelte";
 
   /** The sheet of the plane and of space: entries, the section, a new line, and the values of the letters. */
   const FEW = 4;
@@ -59,16 +59,7 @@
     {/if}
     {#if session.blank}<div class="examples"><ExampleGrid {session} examples={few} /></div>{/if}
   </div>
-  {#if session.parameters.length > 0}
-    <section class="params" aria-labelledby="parameters">
-      <h2 id="parameters" class="hidden-text">Parameters</h2>
-      <ul>
-        {#each session.parameters as { parameter, letter } (parameter.name)}
-          <Slider {session} {parameter} tree={letter} />
-        {/each}
-      </ul>
-    </section>
-  {/if}
+  <Parameters {session} letters={session.parameters} />
 </div>
 
 <style>
@@ -153,32 +144,10 @@
   :global(:is([data-layout="upright"], [data-layout="phone"], [data-layout="flat"])) .examples {
     --across: 4;
   }
-  .params {
-    padding: 8px 0;
-  }
-  .params::before {
-    content: "";
-    display: block;
-    height: 1px;
-    margin: 0 16px 8px;
-    background: var(--line);
-  }
-  :global([data-layout="phone"]) .params {
-    padding: 0 0 4px;
-  }
-  :global([data-layout="phone"]) .params::before {
-    display: none;
-  }
   /* Below the picture across the whole width: formulas at the left, numbers at the right. */
   :global([data-layout="upright"]) .both {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-  :global([data-layout="upright"]) .both > .params {
-    border-left: 1px solid var(--line);
-  }
-  :global([data-layout="upright"]) .params::before {
-    display: none;
   }
   :global([data-layout="phone"]) .new {
     min-height: 44px;

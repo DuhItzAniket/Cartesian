@@ -9,6 +9,7 @@
   import { shapeOf, shapeShort, shapeTitle } from "../project/space.ts";
   import type { Session } from "../session.svelte.ts";
   import EquationField from "./EquationField.svelte";
+  import FormulaLine from "./FormulaLine.svelte";
   import Icon from "./Icon.svelte";
   import IconButton from "./IconButton.svelte";
   import Menu from "./Menu.svelte";
@@ -82,37 +83,6 @@
     session.move(id, e.key === "ArrowUp" ? -1 : 1);
   }
 
-  /** Not everything is seen: a part is wider than the line, or there are more than three lines. The end fades out. */
-  let cut = $state(false);
-  const LEAST = 0.8;
-  /**
-   * Makes the letters a little smaller where a part is too wide, and lets the end fade if that is not enough. The box of a
-   * formula ends with the line, whatever is in it, so only the width that could be scrolled says how much is needed.
-   */
-  function measured(node: HTMLElement) {
-    // Neither another formula nor the font of the formulas needs to change the size of the line.
-    void formula;
-    const look = () => {
-      const size = (share: number) => node.style.setProperty("--shrink", share.toFixed(2));
-      size(1);
-      let share = Math.floor((node.clientWidth / node.scrollWidth) * 50) / 50;
-      for (; share < 1 && share >= LEAST; share -= 0.02) {
-        size(share);
-        if (node.scrollWidth <= node.clientWidth) break;
-      }
-      if (share < LEAST) size(LEAST);
-      cut = node.scrollWidth > node.clientWidth || (node.firstElementChild as HTMLElement).offsetHeight > node.clientHeight;
-    };
-    const observer = new ResizeObserver(look);
-    observer.observe(node);
-    if (node.firstElementChild) observer.observe(node.firstElementChild);
-    document.fonts.addEventListener("loadingdone", look);
-    return () => {
-      observer.disconnect();
-      document.fonts.removeEventListener("loadingdone", look);
-    };
-  }
-
   function take(text: string) {
     session.type(id, text);
     session.endGroup();
@@ -172,10 +142,7 @@
       <button type="button" class="formula shape" aria-label="Shape {number}: {shapeTitle(shape)}, {shapeShort(shape)}" title={shapeTitle(shape)} onclick={() => session.select(id)}>{shapeShort(shape)}</button>
     {:else}
       <button type="button" class="formula" aria-label="Edit equation {number}: {session.lineOf(equation)}" onclick={() => (session.editing = id)}>
-        <!-- A line of its own: some web views centre the content of a button that is too wide for it. -->
-        <span class={["line", { cut }]} title={equation.text} {@attach measured}>
-          <span>{#if formula && hasMath()}<Formula tree={formula.tree} broken />{:else}{formula?.text ?? equation.text}{/if}</span>
-        </span>
+        <FormulaLine of={formula} title={equation.text}>{#if formula && hasMath()}<Formula tree={formula.tree} broken />{:else}{formula?.text ?? equation.text}{/if}</FormulaLine>
       </button>
     {/if}
     <div class="acts">
@@ -260,25 +227,8 @@
     text-align: left;
     cursor: text;
   }
-  .line {
-    display: block;
-    width: 100%;
-    max-height: calc(5.8em + 6px);
-    padding: 3px 0;
-    line-height: 1.5;
-    text-wrap: balance;
-    overflow: hidden;
-    overflow-wrap: anywhere;
-  }
-  .line > span,
   .math > span {
     display: inline-block;
-  }
-  .line :global(math) {
-    font-size: calc(1.22em * var(--shrink, 1));
-  }
-  .line.cut {
-    mask-image: linear-gradient(to left, transparent, currentColor 1.5rem);
   }
   .eq:has(> .no .off) .formula {
     color: var(--ink2);

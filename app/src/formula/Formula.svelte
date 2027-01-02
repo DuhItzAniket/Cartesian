@@ -2,6 +2,7 @@
 
 <script lang="ts">
   import type { FormulaNode } from "../engine/types.ts";
+  import { nameInPicture } from "./letters.ts";
   import { isApart, isHigh, partsOf } from "./text.ts";
 
   interface Props {
@@ -12,6 +13,9 @@
     broken?: boolean;
   }
   let { tree, dots = false, broken = false }: Props = $props();
+
+  /** The browser slants a letter alone, but not one with the sign of a derivative. */
+  const primed = (name: string) => (/^.[\u2032-\u2034\u2057]/u.test(name) ? nameInPicture(name) : name);
 </script>
 
 {#snippet space(row: readonly FormulaNode[], i: number)}{#if !dots && isApart(row, i)}<mspace width="0.1667em" />{/if}{/snippet}
@@ -25,7 +29,7 @@
   {:else if node[0] === "scientific"}
     <mrow><mn>{node[1]}</mn><mo>×</mo><msup><mn>10</mn><mn>{node[2].replace("-", "\u2212")}</mn></msup></mrow>
   {:else if node[0] === "name"}
-    {#if node[2] === null}<mi>{node[1]}</mi>{:else}<msub><mi>{node[1]}</mi><mi>{node[2]}</mi></msub>{/if}
+    {#if node[2] === null}<mi>{primed(node[1])}</mi>{:else}<msub><mi>{primed(node[1])}</mi><mi>{node[2]}</mi></msub>{/if}
   {:else if node[0] === "sign"}<mo>{node[1]}</mo>
   {:else if node[0] === "times"}<mo>{dots || node[1] ? "\u00b7" : "\u2062"}</mo>
   {:else if node[0] === "row"}<mrow>{@render row(node.slice(1) as FormulaNode[])}</mrow>
@@ -45,6 +49,6 @@
 
 {#if broken}
   {#each partsOf(tree) as nodes, i (i)}
-    <math><mrow>{#each nodes as node, k (k)}{@render space(nodes, k)}{#if i > 0 && k === 0 && node[0] === "sign"}<mo form="infix">{node[1]}</mo>{:else}{@render part(node)}{/if}{/each}{@render space(nodes, nodes.length)}</mrow></math>
+    <math><mrow>{#each nodes as node, k (k)}{@render space(nodes, k)}{#if node[0] === "sign" && (k === 0 ? i > 0 : nodes[k - 1][0] === "sign")}<mo form={k === 0 ? "infix" : "prefix"}>{node[1]}</mo>{:else}{@render part(node)}{/if}{/each}{@render space(nodes, nodes.length)}</mrow></math>
   {/each}
 {:else}<math><mrow>{@render part(tree)}</mrow></math>{/if}
