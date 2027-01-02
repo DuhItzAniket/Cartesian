@@ -718,6 +718,33 @@ fn a_motion_from_end_to_end_is_not_followed_by_its_rows() {
     }
 }
 
+/// Rows that all stand at the same place of a fast motion have the range of rounding. What is beside them is large
+/// against that, and no pole.
+#[test]
+fn a_motion_that_looks_the_same_in_all_rows_is_no_pole() {
+    for (quantity, end, rows) in [
+        ("sin(2π 70 t)", 50.0, 1000),
+        ("325 cos(2π 50 t)", 40.0, 2000),
+        ("325 sin(2π 50 t)", 40.0, 2000),
+        ("-cos(2π 100 t)", 20.0, 2000),
+        ("2 + cos(2π 200 t)", 20.0, 2000),
+        ("exp(sin(2π 300 t))", 20.0, 2000),
+    ] {
+        for (rate, compare) in [("-x/10", true), ("-x/10", false), ("0", true), ("1", true)] {
+            let text = format!("x' = {rate}; x(0) = 1; u = {quantity}");
+            let run = done(&RunRequest {
+                rows,
+                compare,
+                ..ask(&text, &[], end)
+            });
+            let gap = run.gap();
+            assert!(!run.is_measured() && !run.is_followed(), "{text}: {gap:?}");
+            assert!(gap.share.is_finite(), "{text}: {gap:?}");
+            assert_eq!(gap.column, Some(1), "{text}");
+        }
+    }
+}
+
 /// A row beside a pole gives a lowest or highest value of any size, and everything else is small against it.
 #[test]
 fn a_row_beside_a_pole_is_no_measured_range() {

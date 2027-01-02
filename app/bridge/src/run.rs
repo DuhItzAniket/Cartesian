@@ -1027,6 +1027,11 @@ impl Run {
             let (number, row) = (rows.enumerate())
                 .filter(|(_, row)| value(row).is_finite())
                 .max_by(|a, b| value(a.1).total_cmp(&value(b.1)))?;
+            // A larger value between the rows is away from the line, and the row is not the end of the range.
+            let seen = (sign * self.facts[column].high).max(sign * self.facts[column].low);
+            if seen > value(row) + 2.0 * limit {
+                return None;
+            }
             let inputs = self.plan.inputs(&row[..=states]);
             let rates = self.plan.rates_at(&inputs);
             let beside = |side: f64| {
