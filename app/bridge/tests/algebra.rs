@@ -398,14 +398,21 @@ fn places_without_a_formula_are_counted_or_refused() {
     let (kind, message) = refused(derivative(&cbrt, 0, &|| false));
     assert_eq!(kind, ErrorKind::Expression);
     assert_eq!(message, "No usable formula for this derivative.");
+    // A formula without any value has no slope, whatever could be written down for it.
+    for equation in ["y = sqrt(-1 - x^2)", "y = x/0", "y = ln(-1) x"] {
+        let of = of(equation, Coordinates::Plane);
+        let expected = (ErrorKind::Expression, "The formula has no value.".into());
+        assert_eq!(refused(derivative(&of, 0, &|| false)), expected);
+        assert_eq!(refused(simplify(&of, &|| false)), expected);
+    }
+    // At a whole exponent this one has values.
+    assert!(simplify(&of("y = (-1)^a x", Coordinates::Plane), &|| false).is_ok());
     // Too few points say nothing.
-    let d = derived("y = sqrt(-1 - x^2)", 0);
-    assert_eq!((d.compared, d.largest), (0, None));
-    assert!(d.to_json().ends_with("\"largest\":null}"));
     // Values below the smallest number are 0 in both methods, whatever the formula says.
     for equation in ["y = e^(-10^9 - x^2)", "y = e^(-e^(x^2 + 100))"] {
         let d = derived(equation, 0);
         assert_eq!((d.compared, d.largest), (0, None), "{equation}");
+        assert!(d.to_json().ends_with("\"largest\":null}"));
     }
     // A slope of 0 is compared with 0, and says something.
     let d = derived("y = 5", 0);
@@ -635,6 +642,7 @@ fn random_equations_keep_their_values_and_have_the_slopes_of_a_difference_quotie
     let cases = scale * if cfg!(debug_assertions) { 300 } else { 3000 };
     let mut rng = SplitMix64::new(0x0051_07E5);
     let (mut same, mut gaps, mut slope_points, mut refused, mut untyped) = (0, 0, 0, 0, 0);
+    let mut valueless = 0;
     for i in 0..cases {
         let (coordinates, letters): (_, &[&str]) = match i % 3 {
             0 => (Coordinates::Space, &["x", "y", "a"]),
@@ -653,8 +661,6 @@ fn random_equations_keep_their_values_and_have_the_slopes_of_a_difference_quotie
             continue;
         };
         let request = of(&equation, coordinates);
-        let s = simplify(&request, &|| false).unwrap().unwrap();
-        check(&s.certificate).unwrap();
         // Half of them have whole coordinates: only there something is exactly 0, and a letter in an exponent whole.
         let points: Vec<Vec<f64>> = (0..16)
             .map(|k| {
@@ -670,6 +676,21 @@ fn random_equations_keep_their_values_and_have_the_slopes_of_a_difference_quotie
             let (range, _, domain) = tape.eval_interval_decorated(&at);
             (range, domain)
         };
+        let s = match simplify(&request, &|| false) {
+            Ok(s) => s.unwrap(),
+            // Said only of a formula that has a value at none of the points.
+            Err(e) => {
+                assert_eq!(e.message, "The formula has no value.", "{equation}");
+                let tape = Tape::compile(&before.difference, &NAMES);
+                for point in &points {
+                    let (_, domain) = enclosure(&tape, point);
+                    assert_ne!(domain, Domain::Everywhere, "{equation} at {point:?}");
+                }
+                valueless += 1;
+                continue;
+            }
+        };
+        check(&s.certificate).unwrap();
         if let Some(text) = &s.text {
             let after = read_in(text, coordinates).unwrap();
             let is_function =
@@ -773,4 +794,5 @@ fn random_equations_keep_their_values_and_have_the_slopes_of_a_difference_quotie
         "{counts:?}"
     );
     assert!(refused < cases / 20 && untyped <= cases / 50, "{counts:?}");
+    assert!(valueless > 0 && valueless < cases / 8, "{valueless}");
 }

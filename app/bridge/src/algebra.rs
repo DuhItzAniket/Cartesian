@@ -368,6 +368,7 @@ pub fn simplify(
     let formula = read_checked(request)?;
     let reading = &formula.reading;
     let (side, e) = side_of(reading);
+    check_value(e)?;
     let Some((mut certificate, report)) = shorter(&name_constants(e), stopped)? else {
         return Ok(None);
     };
@@ -407,26 +408,32 @@ pub fn simplify(
     }
     let result = shown(&certificate.optimized);
     let written = state(reading, &side, &result);
-    let conditions = possible(conditions::erased(&certificate, shown))?;
     Ok(Some(Simplified {
         changed,
         difference,
         text: typed(&formula, &side, &result, &written.text),
         written,
-        conditions,
+        conditions: conditions::erased(&certificate, shown),
         certificate,
         report,
         names: reading.names(),
     }))
 }
 
-/// A result that holds nowhere is none.
-fn possible(conditions: Vec<Condition>) -> Result<Vec<Condition>, Error> {
-    if conditions.iter().any(Condition::is_impossible) {
+/// Refuses a formula that has a value nowhere, such as x/0. That is a statement about the formula with all numbers in
+/// the places of its letters. A condition such as -1 > 0 would not do: it is enough for (-1)^t and not necessary.
+fn check_value(e: &Expr) -> Result<(), Error> {
+    let names = e.free_vars();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let nowhere = Tape::try_compile(e, &names).is_ok_and(|tape| {
+        let all = vec![Interval::entire(); names.len()];
+        tape.eval_interval_decorated(&all).2 == Domain::Nowhere
+    });
+    if nowhere {
         let message = "The formula has no value.";
         return Err(Error::new(ErrorKind::Expression, message));
     }
-    Ok(conditions)
+    Ok(())
 }
 
 /// Derives the function of an equation by the letter with this number in [`slopes`]. `None` if `stopped`
@@ -446,13 +453,13 @@ pub fn derivative(
         return Err(Error::new(ErrorKind::Expression, message));
     };
     let (side, e) = side_of(&formula.reading);
+    check_value(e)?;
     if stopped() {
         return Ok(None);
     }
     let Some(slope) = slope(e, &letter, stopped)? else {
         return Ok(None);
     };
-    let conditions = possible(conditions::lost(e, &slope))?;
     let (compared, without_value, largest) = compare(e, &slope, &letter)?;
     if without_value >= FEWEST_POINTS && compared < FEWEST_POINTS {
         let message = "No usable formula for this derivative.";
@@ -467,7 +474,7 @@ pub fn derivative(
             formula.reading.names().written(&slope),
         ),
         text: typed(&formula, &side, &slope, &equation.text),
-        conditions,
+        conditions: conditions::lost(e, &slope),
         compared,
         without_value,
         largest: (compared >= FEWEST_POINTS).then_some(largest),

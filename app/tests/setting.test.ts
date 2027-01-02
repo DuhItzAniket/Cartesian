@@ -83,4 +83,7 @@ test("a form that is longer on paper is no shorter form, and an index belongs to
 test("a formula without any value has no derivative and no shorter form", async () => {
   await assert.rejects(engine.derivative("y = x/0", 0), /The formula has no value\./);
   await assert.rejects(engine.derivative("y = ln(-1) x", 0), /The formula has no value\./);
+  await assert.rejects(engine.simplify("y = x/0 + 1 - 1"), /The formula has no value\./);
+  // (-1)^a has one at every whole a, although the condition of a power says more than is needed.
+  assert.ok((await engine.simplify("y = (-1)^a x + 2x - 2x")).changed);
 });

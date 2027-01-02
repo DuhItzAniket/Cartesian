@@ -62,8 +62,11 @@ for (const [name, create] of [["WebAssembly", () => wasmEngine()], ["native", ()
     assert.ok(result.compared > 50 && result.largest! < 1e-13);
     assert.deepEqual(result.tree[1], ["fraction", ["name", "∂z", null], ["name", "∂y", null]]);
     assert.equal(result.latex, "\\frac{\\partial z}{\\partial y} = 2 x y");
-    const nowhere = await engine.derivative("y = sqrt(-1 - x^2)", 0);
+    // Values below the smallest number of the computer are compared with nothing.
+    const nowhere = await engine.derivative("y = e^(-10^9 - x^2)", 0);
     assert.deepEqual([nowhere.evidence, nowhere.compared, nowhere.largest], ["Preview", 0, null]);
+    // Without a value anywhere there is nothing to derive.
+    await assert.rejects(engine.derivative("y = sqrt(-1 - x^2)", 0), { message: "The formula has no value." });
     engine.dispose();
   });
 
