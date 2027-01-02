@@ -2,7 +2,7 @@
 // figures use the same list, so they show the same. The curve of a law comes from the plotter and is no part of it.
 import type { ColourName } from "../appearance/palettes.ts";
 import type { PlotResult, View } from "../engine/types.ts";
-import { transform, unitOf, without, type Covered, type Free } from "../plot/annotations.ts";
+import { axesOfScales, transform, unitOf, without, type Covered, type Free, type KeptScales } from "../plot/annotations.ts";
 import { gridLines, gridStep, label, type Size } from "../plot/view.ts";
 import type { Room } from "./frame.ts";
 
@@ -39,6 +39,22 @@ export interface Chart {
   readonly numbers: boolean;
   readonly fontSize: number;
   readonly curve: LawCurve | null;
+  /**
+   * On the screen every number stands at its tick or is left out, which is decided at rest; without it the numbers are those
+   * of a figure, which give way to curve and points.
+   */
+  readonly live?: "rest" | "moving";
+  /** Rectangles of the page over the picture, where no number is put. */
+  readonly covered?: readonly Covered[];
+  /** The curve is drawn this many times finer than the canvas, which smooths it on a screen with one pixel per unit. */
+  readonly finer?: number;
+}
+
+/** What was decided about the texts of the screen at the last moment of rest. */
+export interface KeptTexts {
+  readonly scales: KeptScales;
+  /** Left ends of the two names, or null if they had no place. */
+  readonly names: readonly [number | null, number | null];
 }
 
 export type Mark =
@@ -52,7 +68,7 @@ export type Measure = (text: string, size: number, math: boolean) => number;
 /** More points than this are drawn as small squares, without their uncertainties. */
 export const MOST_RINGS = 2000;
 /** Up to so many points also keep the numbers away. */
-const KEEPS_AWAY = 300;
+export const MOST_KEEPING_AWAY = 300;
 const RING = 3.5;
 /** A ring and the distance that texts keep from it. */
 const BESIDE = 7;
@@ -116,7 +132,7 @@ export function pointsOf({ size, view, columns, fontSize, suspect, picked }: Pic
  * The marks of the picture and of the strip, each with its own origin. `free` says where no curve lies. Numbers and names
  * keep away from it and from the points, and one that finds no place is left out.
  */
-export function marksOf(chart: Chart, measure: Measure, free: Free = () => true): { picture: Mark[]; strip: Mark[] } {
+export function marksOf(chart: Chart, measure: Measure, free: Free = () => true, kept: KeptTexts | null = null): { picture: Mark[]; strip: Mark[]; kept: KeptTexts | null } {
   const { size, view, columns: [xs], fontSize, residuals } = chart;
   const { width, height } = size;
   const u = unitOf(fontSize);
@@ -127,9 +143,11 @@ export function marksOf(chart: Chart, measure: Measure, free: Free = () => true)
   const text = (x: number, y: number, text: string, anchor: "start" | "middle" | "end", colour: ColourName = "ink2", math = false, size = fontSize): Mark => ({ kind: "text", x, y, text, anchor, colour, size, math });
 
   const number = (t: string) => measure(t, fontSize, false);
+  /** Everywhere, for the steps. Which numbers are there is decided below, when it is known where points and names are. */
+  const screen = chart.live ? axesOfScales(view, size, fontSize, number, () => true).axes : null;
   const stepX = stepFor(view.xMin, view.xMax, width, 3.4 * fontSize, number, 14 * u);
   const stepY = stepFor(view.yMin, view.yMax, height, 3.4 * fontSize, null, 0);
-  const [linesX, linesY] = [gridLines(view.xMin, view.xMax, stepX), gridLines(view.yMin, view.yMax, stepY)];
+  const [linesX, linesY] = screen ? [screen.gridX, screen.gridY] : [gridLines(view.xMin, view.xMax, stepX), gridLines(view.yMin, view.yMax, stepY)];
   if (chart.grid) {
     picture.push(...linesX.map((v) => line(to.x(v), 0, to.x(v), height, "grid")), ...linesY.map((v) => line(0, to.y(v), width, to.y(v), "grid")));
   }
@@ -140,9 +158,9 @@ export function marksOf(chart: Chart, measure: Measure, free: Free = () => true)
   picture.push(...marks);
 
   const strip = chart.strip > 0 && residuals ? stripOf(chart, residuals, points, number, text, line) : [];
-  if (!chart.numbers) return { picture, strip };
-  const taken: Covered[] = points.length <= KEEPS_AWAY ? points.map(({ x, y }) => ({ left: x - BESIDE * u, top: y - BESIDE * u, width: 2 * BESIDE * u, height: 2 * BESIDE * u })) : [];
-  const clear = (c: Covered) => c.left > 2 * u && c.left + c.width < width - 2 * u && without(free, taken)(c.left, c.top, c.left + c.width, c.top + c.height);
+  if (!chart.numbers) return { picture, strip, kept: null };
+  const taken: Covered[] = points.length <= MOST_KEEPING_AWAY ? points.map(({ x, y }) => ({ left: x - BESIDE * u, top: y - BESIDE * u, width: 2 * BESIDE * u, height: 2 * BESIDE * u })) : [];
+  const clear = (c: Covered) => c.left > 2 * u && c.left + c.width < width - 2 * u && without(free, [...taken, ...(chart.covered ?? [])])(c.left, c.top, c.left + c.width, c.top + c.height);
   const put = (c: Covered, ...marks: Mark[]) => {
     taken.push({ ...c, left: c.left - 5 * u, width: c.width + 10 * u });
     picture.push(...marks);
@@ -157,21 +175,34 @@ export function marksOf(chart: Chart, measure: Measure, free: Free = () => true)
     return own;
   };
   const row = height - 10 * u - 0.7 * half;
+  const places: [number | null, number | null] = [null, null];
   if (xs) {
+    const moving = chart.live === "moving" && kept !== null;
     const x = named("x", chart.names[0]);
     for (let left = width - 10 * u - x.wide; left > 0.3 * width; left -= 8 * u) {
-      const at = { left, top: row - half, width: x.wide, height: 2 * half };
-      if (!clear(at)) continue;
-      put(at, ...x.marks(left, row));
+      const at = { left: moving ? (kept.names[0] ?? left) : left, top: row - half, width: x.wide, height: 2 * half };
+      if (moving ? kept.names[0] === null : !clear(at)) continue;
+      put(at, ...x.marks(at.left, row));
+      places[0] = at.left;
       break;
     }
     const y = named("y", chart.names[1]);
     for (let left = 10 * u; left + y.wide < 0.7 * width; left += 8 * u) {
-      const at = { left, top: 8 * u, width: y.wide, height: 2 * half };
-      if (!clear(at)) continue;
-      put(at, ...y.marks(left, at.top + half));
+      const at = { left: moving ? (kept.names[1] ?? left) : left, top: 8 * u, width: y.wide, height: 2 * half };
+      if (moving ? kept.names[1] === null : !clear(at)) continue;
+      put(at, ...y.marks(at.left, at.top + half));
+      places[1] = at.left;
       break;
     }
+  }
+  if (chart.live) {
+    const still = chart.live === "rest" || kept === null;
+    const { axes, kept: scales } = axesOfScales(view, size, fontSize, number, still ? without(free, [...taken, ...(chart.covered ?? [])]) : () => true, still ? null : kept.scales);
+    const thick = (inside: boolean) => (inside ? 0.7 : 1.25);
+    for (const n of [...axes.bottom, ...axes.without!.bottom]) picture.push(n.far ? line(n.tick, 0, n.tick, n.length, "axis", thick(n.inside)) : line(n.tick, height - n.length, n.tick, height, "axis", thick(n.inside)));
+    for (const n of [...axes.left, ...axes.without!.left]) picture.push(n.far ? line(width - n.length, n.tick, width, n.tick, "axis", thick(n.inside)) : line(0, n.tick, n.length, n.tick, "axis", thick(n.inside)));
+    for (const n of [...axes.bottom, ...axes.left]) picture.push(text(n.x, n.y, n.text, n.anchor));
+    return { picture, strip, kept: { scales, names: places } };
   }
   const tick = 6 * u;
   /** A curve or a pole along a border takes the place of all its numbers. Then they stand further inside, in line with each other. */
@@ -206,7 +237,7 @@ export function marksOf(chart: Chart, measure: Measure, free: Free = () => true)
       return { text, places: (inside) => [0, -half - 5 * u, half + 5 * u].map((by) => ({ left: 10 * u + inside, top: y + by - half, width: wide, height: 2 * half })) };
     }),
   );
-  return { picture, strip };
+  return { picture, strip, kept: null };
 }
 
 /** The deviation of every point, below it: what a law leaves over shows a pattern here long before the curve does. */

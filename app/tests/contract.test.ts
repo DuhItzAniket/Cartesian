@@ -11,7 +11,7 @@ import { History } from "../src/project/history.ts";
 import { keepHistory, readHistory } from "../src/project/kept.ts";
 import { addEquation, changeParameter, isEmpty, newProject, parameterOf, pictures, placeOf, sendEquation, type Project } from "../src/project/project.ts";
 import { firstSpace } from "../src/project/space.ts";
-import { shownPicture } from "../src/pictures.ts";
+import { openPictures, shownPicture } from "../src/pictures.ts";
 import type { Session } from "../src/session.svelte.ts";
 import { newSystem } from "../src/simulate/system.ts";
 import { FakeWorker, fakeInvoke, settled, wasmEngine } from "./helpers.ts";
@@ -204,6 +204,7 @@ const fakeSession = (project: Project) =>
   ({
     project, picture: shownPicture(project.picture), selected: null, canUndo: false, canRedo: false, full: false, tool: "select", playing: false, shapeShown: null, tilesTarget: null, tilesId: null, equation: () => null,
     simulation: { run: null, span: null, system: null, axes: null, camera: null, size: null, playing: false, trail: true, arrows: true },
+    laws: { state: { kind: "ready" }, law: null, table: { open: false }, picture: { zooming: false, residuals: true } },
     camera: null, size: null, spaceSize: null, inSpace: placeOf(project.picture) === "space", entries: project.equations.filter((e) => e.place === placeOf(project.picture)),
   }) as unknown as Session;
 
@@ -224,8 +225,8 @@ test("every command has a name of its own that no label changes", () => {
 });
 
 test("no tool and no command of the menu is lost in any arrangement", () => {
-  for (const place of ["plane", "space"] as const) {
-    const session = fakeSession({ ...newProject([place === "plane" ? "y = x" : "z = x"]), picture: place });
+  for (const place of openPictures) {
+    const session = fakeSession({ ...newProject([place === "space" ? "z = x" : "y = x"]), system: oscillator, data: pairs, picture: place });
     const all = commands(session);
     const { tools, few } = toolsOf(session);
     for (const id of [...tools, ...few]) assert.ok(id === null || all.some((c) => c.id === id && c.icon), String(id));
@@ -241,7 +242,7 @@ test("no tool and no command of the menu is lost in any arrangement", () => {
         assert.ok(names.every((n) => labels.includes(n) !== button), `${c.id} on ${layout}: ${labels}`);
       }
       // One finger must be enough to enlarge.
-      if (small) for (const name of ["Zoom in", "Zoom out", "Zoom to a rectangle"]) assert.ok(labels.includes(name), name);
+      if (small) for (const name of ["Zoom in", "Zoom out", ...(place === "simulate" ? [] : ["Zoom to a rectangle"])]) assert.ok(labels.includes(name), name);
     }
   }
 });

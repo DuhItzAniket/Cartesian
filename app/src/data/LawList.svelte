@@ -3,7 +3,7 @@
   import type { Law } from "../engine/types.ts";
   import Formula from "../formula/Formula.svelte";
   import { hasMath, lineOf } from "../formula/text.ts";
-  import { fade } from "../parts/fade.ts";
+  import FormulaLine from "../parts/FormulaLine.svelte";
   import Icon from "../parts/Icon.svelte";
   import IconButton from "../parts/IconButton.svelte";
   import Sign from "../parts/Sign.svelte";
@@ -31,10 +31,10 @@
 {#snippet row(law: Law, i: number)}
   {const sign = $derived(about(law, i))}
   {const chosen = $derived(laws.chosen === i)}
-  <li class={["law", { sel: chosen, weak: laws.closest }]} aria-current={chosen}>
+  <li class={["law eq", { sel: chosen, "on-raised": chosen, weak: laws.closest }]} aria-current={chosen}>
     <span class="n" aria-hidden="true">{i + 1}</span>
     <button type="button" class="formula" aria-pressed={chosen} aria-label="Law {i + 1}, formula: {lineOf(law.tree)}, {shareOf(law)}" onclick={() => (laws.chosen = i)}>
-      <span class="line" {@attach fade}><span>{#if hasMath()}<Formula tree={law.tree} broken />{:else}{law.text}{/if}</span></span>
+      <FormulaLine of={law} title={law.text}>{#if hasMath()}<Formula tree={law.tree} broken />{:else}{law.text}{/if}</FormulaLine>
       <span class="share s">{shareOf(law)}</span>
     </button>
     {#if sign}<Sign kind={sign.kind} name={sign.name} title={sign.name} />{/if}
@@ -95,20 +95,11 @@
     text-align: left;
     cursor: pointer;
   }
-  .line {
-    display: block;
-    max-width: 100%;
-    padding: 2px 0;
-    overflow: hidden;
-  }
-  .line > span {
-    display: inline-block;
-  }
   /* A fraction does not touch the next row of a long formula. */
-  .line :global(math) {
+  .formula :global(math) {
     padding-block: 0.1em;
   }
-  .weak .line {
+  .weak .formula {
     color: var(--ink2);
   }
   .share {

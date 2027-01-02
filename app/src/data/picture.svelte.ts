@@ -12,6 +12,8 @@ export class PictureState {
   picked = $state<number | null>(null);
   /** The strip with the deviations is shown. */
   residuals = $state(true);
+  /** The view is so narrow that the engine cannot plot the curve in it. */
+  undrawn = $state(false);
   /** What is on the screen, for the commands and for figures. */
   seen = $state.raw<{ readonly size: Size; readonly view: View; readonly curve: PlotResult | null } | null>(null);
 }

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
+  import { hasMath } from "../formula/text.ts";
   import Dialog from "../parts/Dialog.svelte";
   import Icon from "../parts/Icon.svelte";
   import Segments from "../parts/Segments.svelte";
@@ -75,7 +76,7 @@
             <th class={{ off: roleOf(c) < 0 }}>
               <div class="roles" role="radiogroup" aria-label="Use of column {c + 1}{table.labels[c] ? `, ${table.labels[c]}` : ""}">
                 {#each letters as letter, role (letter)}
-                  <button type="button" role="radio" aria-checked={roleOf(c) === role} onclick={() => give(c, roleOf(c) === role ? -1 : role)}>{letter}</button>
+                  <button type="button" role="radio" aria-checked={roleOf(c) === role} aria-label={letter} onclick={() => give(c, roleOf(c) === role ? -1 : role)}>{#if hasMath()}<math><mi>{letter}</mi></math>{:else}{letter}{/if}</button>
                 {/each}
               </div>
               {#if table.labels.some((l) => l !== "")}<span class="label">{table.labels[c]}</span>{/if}
@@ -191,7 +192,6 @@
     border: 0;
     background: none;
     color: var(--ink2);
-    font: italic 400 1.15em/1 var(--math);
     cursor: pointer;
   }
   .roles button + button {

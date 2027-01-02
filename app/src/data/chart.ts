@@ -16,11 +16,15 @@ interface Seen {
   readonly fontSize: number;
 }
 
-export function chartOf({ project, laws }: Session, { size, view, strip, curve, fontSize }: Seen): Chart {
+/** Of the screen only. */
+type Live = Pick<Chart, "live" | "covered" | "finer">;
+
+export function chartOf({ project, laws }: Session, { size, view, strip, curve, fontSize }: Seen, live: Live = {}): Chart {
   const { data } = project;
   const { law, state, picture } = laws;
   const ends = data && extentOf(data);
   return {
+    ...live,
     size,
     view,
     strip,

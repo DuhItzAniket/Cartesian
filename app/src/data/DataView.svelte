@@ -5,7 +5,7 @@
   import { PlotError, type PlotResult } from "../engine/types.ts";
   import { lineOf } from "../formula/text.ts";
   import { zoomGestures } from "../parts/zoom-gestures.ts";
-  import { transform } from "../plot/annotations.ts";
+  import { transform, type Covered } from "../plot/annotations.ts";
   import { LatestPlot } from "../plot/latest.ts";
   import { count } from "../plot/words.ts";
   import { rangeText, type Size } from "../plot/view.ts";
@@ -21,7 +21,7 @@
   import { decodeTable } from "./table.ts";
 
   /** The points of `session.project.data`, the curve of the chosen law, and below them what it leaves over. */
-  let { session, layout }: ViewProps = $props();
+  let { session, layout, over }: ViewProps = $props();
   const { laws } = $derived(session);
   const { picture, table } = $derived(laws);
   const small = $derived(layout === "phone" || layout === "flat");
@@ -66,9 +66,10 @@
   const plots = $derived(
     new LatestPlot(session.engine, (o) => {
       final = o.final;
+      // A view at the limit of the numbers has its points and no curve, and the line says so; everything else is a fault.
+      picture.undrawn = "error" in o && o.error instanceof PlotError && o.error.kind === "view";
       if ("result" in o) answer = o.result;
-      // A view at the limit of the numbers has its points and no curve; everything else is a fault.
-      else if (!(o.error instanceof PlotError && o.error.kind === "view")) session.say({ text: o.error instanceof Error ? o.error.message : String(o.error), wrong: true });
+      else if (!picture.undrawn) session.say({ text: o.error instanceof Error ? o.error.message : String(o.error), wrong: true });
     }),
   );
   const wanted = $derived.by(() => {
@@ -95,7 +96,18 @@
 
   // The picture --------------------------------------------------------------------------------------
 
-  const chart = $derived<Chart | null>(size && view && chartOf(session, { size, view, strip, curve: shown, fontSize }));
+  /** The tools over the picture. */
+  let covered = $state.raw<readonly Covered[]>([]);
+  $effect(() => {
+    const box = over;
+    if (!box || !small) return void (covered = []);
+    const observer = new ResizeObserver(() => (covered = [{ left: box.offsetLeft - 4, top: box.offsetTop - 4, width: box.offsetWidth + 8, height: box.offsetHeight + 8 }]));
+    observer.observe(box);
+    observer.observe(frame);
+    return () => observer.disconnect();
+  });
+  const resting = $derived(!moving && (law === null || final));
+  const chart = $derived<Chart | null>(size && view && chartOf(session, { size, view, strip, curve: shown, fontSize }, { live: resting ? "rest" : "moving", covered, finer: resting && devicePixelRatio < 1.5 ? 2 : 1 }));
   let drawing = $state(true);
   let frameRequest = 0;
   $effect(() => {
@@ -316,10 +328,14 @@
     overflow: hidden;
     background: var(--paper);
   }
+  /* The frame of the focus lies around the picture, over what stands beside it, so that it covers nothing of it. */
+  .plot:has(> .frame:focus-visible) {
+    z-index: 1;
+    overflow: visible;
+  }
   .frame {
     position: absolute;
-    /* Room for the frame of the keyboard focus. */
-    inset: 2px;
+    inset: 0;
     overflow: hidden;
     touch-action: none;
     user-select: none;

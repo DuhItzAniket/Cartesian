@@ -44,6 +44,7 @@ test("the keys of the help are those of the commands", () => {
     ({
       project: newProject(), picture: place, inSpace: place === "space", entries: [], equation: () => null, selected: null, spaceTool: "turn", tool: "select", shapeShown: null, camera: null,
       simulation: { run: null, span: null, system: null, axes: null, camera: null, size: null, playing: false, trail: true, arrows: true },
+      laws: { state: { kind: "ready" }, law: null, table: { open: false }, picture: { zooming: false, residuals: true } },
       canUndo: false, canRedo: false, full: false, tilesTarget: null, tilesId: null, spaceSize: null, size: null, playing: false,
     }) as unknown as Session;
   const named = new Map(keyTables.map(([title, rows]) => [title, new Set(rows.flatMap(([keys]) => keys))]));

@@ -8,7 +8,7 @@
   import { messageOf, type Session } from "../session.svelte.ts";
   import Comparison from "./Comparison.svelte";
   import Dialog from "./Dialog.svelte";
-  import { keyName, keyTables, notation, rightOf, shapeTyped, systemTyped } from "./help.ts";
+  import { keyName, keyTables, notation, rightOf, shapeTyped, systemTyped, type KeyTable } from "./help.ts";
   import Icon from "./Icon.svelte";
   import Sign from "./Sign.svelte";
   import Swatch, { type SwatchKind } from "./Swatch.svelte";
@@ -17,6 +17,9 @@
   const runs = openPictures.includes("simulate");
   const laws = openPictures.includes("data");
   const keyboard = $derived(session.keyboard || matchMedia("(pointer: fine)").matches);
+
+  /** The keys of the open picture, and those that hold in all of them. */
+  const isHere = ([title]: KeyTable) => title === pictureNames[session.picture] || title === "Everywhere" || (title === "List" && session.picture !== "data");
 
   // Once, although reading looks at the readings that are there.
   onMount(() => {
@@ -53,6 +56,13 @@
       .then((t) => (licences = t), (e: unknown) => (licences = `The text could not be read: ${messageOf(e)}`));
   }
 </script>
+
+{#snippet keysOf([title, rows]: KeyTable)}
+  <section>
+    <h2>{title}</h2>
+    <table><tbody>{#each rows as [keys, what] (what)}<tr><td>{#each keys as key (key)}<kbd>{keyName(key)}</kbd>{/each}</td><td>{what}</td></tr>{/each}</tbody></table>
+  </section>
+{/snippet}
 
 <Dialog title="Help" kind="page" onclose={() => (session.dialog = null)}>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -94,12 +104,11 @@
       </div>
       {#if keyboard}
         <div class="keys">
-          {#each keyTables as [title, rows] (title)}
-            <section>
-              <h2>{title}</h2>
-              <table><tbody>{#each rows as [keys, what] (what)}<tr><td>{#each keys as key (key)}<kbd>{keyName(key)}</kbd>{/each}</td><td>{what}</td></tr>{/each}</tbody></table>
-            </section>
-          {/each}
+          {#each keyTables.filter(isHere) as table (table[0])}{@render keysOf(table)}{/each}
+          <details>
+            <summary><Icon name="right" />Other pictures</summary>
+            {#each keyTables.filter((table) => !isHere(table)) as table (table[0])}{@render keysOf(table)}{/each}
+          </details>
         </div>
       {/if}
     </div>
@@ -252,7 +261,9 @@
   .keys td {
     line-height: 1.4;
   }
-  .keys section + section {
+  .keys section + section,
+  .keys details section,
+  .keys details {
     margin-top: 12px;
   }
   kbd {

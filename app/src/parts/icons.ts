@@ -56,6 +56,7 @@ export const icons = {
   details: '<path d="M4 5h16v14H4zM14.5 5v14"/>',
   simulate: '<path d="M6 4h12M12 4l4.3 9.2"/><path d="M17.5 13.2a2.9 2.9 0 100 5.8 2.9 2.9 0 000-5.8z"/><path d="M5 15.5a9 9 0 005.5 4" stroke-dasharray="2.2 2.4"/>',
   data: '<path d="M3.5 18.5C10 18.5 11 6 20.5 6"/><path d="M4.2 13.7h2.6v2.6H4.2zM10.2 14.7h2.6v2.6h-2.6zM11.7 6.2h2.6v2.6h-2.6zM17.2 9.2h2.6v2.6h-2.6z" fill="currentColor" stroke="none"/>',
+  points: '<path d="M6 15.2a2.3 2.3 0 100 4.6 2.3 2.3 0 000-4.6zM11 8.7a2.3 2.3 0 100 4.6 2.3 2.3 0 000-4.6zM18 4.2a2.3 2.3 0 100 4.6 2.3 2.3 0 000-4.6z"/>',
   arrows: '<path d="M4 7.5h6.5M8.3 5.3l2.2 2.2-2.2 2.2M14 9.5l5-4M15.9 5.2l3.1.3-.3 3.1M4.5 18.5l5-4M6.4 14.2l3.1.3-.3 3.1M13.5 16.5H20M17.8 14.3l2.2 2.2-2.2 2.2"/>',
   trail: '<path d="M4 18c0-7 4-12 8-9s3 6 6.5 1.5"/><path d="M18.7 6.4a2.3 2.3 0 100 4.6 2.3 2.3 0 000-4.6z" fill="currentColor" stroke="none"/>',
   restart: '<path d="M6.5 5.5v13M18 6l-8.5 6L18 18z"/>',

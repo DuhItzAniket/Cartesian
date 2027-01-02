@@ -84,7 +84,10 @@ export class LawsWork {
     const claim = (): Claim | null => {
       if (picture.zooming) return zoomClaim;
       if (data && picture.picked !== null && picture.picked < data.columns[0].length) return pointClaim(data, picture.picked, this.law);
-      if (state.kind === "found") return lawsClaim(state.result, this.chosen, this.closest);
+      if (state.kind === "found") {
+        const claim = lawsClaim(state.result, this.chosen, this.closest);
+        return this.law && picture.undrawn ? { ...claim, rest: [...claim.rest, "view too narrow for the curve"] } : claim;
+      }
       return state.kind === "refused" ? faultClaim(state.row === null ? state.message : `Row ${state.row + 1}: ${state.message}`) : null;
     };
     return {

@@ -43,6 +43,14 @@ export const keyTables: readonly KeyTable[] = [
     [["T", "D"], "path, directions"],
     [["G"], "grid"],
   ]],
+  ["Data", [
+    [["Mod Enter"], "find law"],
+    [["Enter"], "point in the middle"],
+    [["\u2190 \u2192"], "next point, or move view"],
+    [["Z", "R"], "zoom to a rectangle, residuals"],
+    [["F", "0"], "all points"],
+    [["G"], "grid"],
+  ]],
   ["List", [
     [["Enter"], "next equation"],
     [["Alt \u2191 \u2193"], "move the equation"],

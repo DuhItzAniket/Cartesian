@@ -5,7 +5,7 @@ import { viewOn, zoomed } from "./frame.ts";
 import { roomFor } from "./marks.ts";
 
 /** True from the commit in which the view works. Then the page has its tab. */
-export const ready: boolean = false;
+export const ready: boolean = true;
 
 /** What is seen now: the view that somebody chose, or all points. Null without data or before the picture has a size. */
 export function viewOfData(session: Session, size = session.laws.picture.seen?.size, fontSize = 13, buttons = false) {

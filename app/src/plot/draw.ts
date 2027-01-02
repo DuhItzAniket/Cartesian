@@ -17,6 +17,15 @@ export interface Curve {
   readonly stale: boolean;
 }
 
+/** Something else in the plane, such as points of data. It lies below the curves, so that it covers no marked cell. */
+export interface Underlay {
+  draw(g: CanvasRenderingContext2D, view: View, size: Size, ratio: number, colours: Colours): void;
+  /** The same for a figure, as elements. */
+  svg(view: View, size: Size, colours: Colours): readonly string[];
+  /** Where no number of an axis is put. */
+  places(view: View, size: Size): readonly Covered[];
+}
+
 export interface Scene {
   readonly camera: Camera;
   readonly size: Size;
@@ -55,6 +64,7 @@ export interface Scene {
   readonly cross?: View | null;
   /** Rectangles of the page that lie over the plot, where no number is put. */
   readonly covered?: readonly Covered[];
+  readonly below?: Underlay | null;
 }
 
 export const PLOT_FONT = '"Source Sans 3", sans-serif';
@@ -283,7 +293,8 @@ export class Painter {
     put(this.#ground);
     const free: Free = (l, t, r, b) => made.free((l - left) / scale, (t - top) / scale, (r - left) / scale, (b - top) / scale);
     const noted = this.#noted.map((c) => ({ left: left + c.left * scale, top: top + c.top * scale, width: c.width * scale, height: c.height * scale }));
-    this.#lines(g, scene, view, whole, without(free, [...(scene.covered ?? []), ...noted]));
+    this.#lines(g, scene, view, whole, without(free, [...(scene.covered ?? []), ...noted, ...(scene.below?.places(view, size) ?? [])]));
+    scene.below?.draw(g, view, size, ratio, colours);
     this.#marks(g, scene, view, whole);
     put(this.#notes);
     put(this.#curves);

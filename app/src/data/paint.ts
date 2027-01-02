@@ -5,7 +5,7 @@ import { transform, type Free } from "../plot/annotations.ts";
 import { packColour, PLOT_FONT } from "../plot/draw.ts";
 import { dots, mark, Occupancy, paintCurves } from "../plot/raster.ts";
 import type { Size } from "../plot/view.ts";
-import { marksOf, pointsOf, type Chart, type LawCurve, type Mark, type Measure } from "./marks.ts";
+import { marksOf, pointsOf, type Chart, type KeptTexts, type LawCurve, type Mark, type Measure } from "./marks.ts";
 
 export const MATH_FONT = '"STIX Two Math", math, serif';
 /** Share of the strength of the curve where there are no points. */
@@ -32,6 +32,7 @@ interface Layer {
   readonly width: number;
   readonly height: number;
   readonly ratio: number;
+  readonly finer: number;
   readonly colour: string;
   readonly free: Free;
 }
@@ -42,6 +43,7 @@ export class DataPainter {
   #image: ImageData | null = null;
   #mask = new Uint8Array(0);
   #layer: Layer | null = null;
+  #kept: KeptTexts | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
     this.#canvas = canvas;
@@ -55,7 +57,8 @@ export class DataPainter {
     sized(this.#canvas, whole.width, whole.height + below);
     const g = context(this.#canvas);
     const layer = chart.curve && this.#made(chart, chart.curve, whole, ratio, colours);
-    const marks = marksOf(chart, measure, layer?.free);
+    const marks = marksOf(chart, measure, layer?.free, this.#kept);
+    this.#kept = marks.kept;
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.fillStyle = colours.paper;
     g.fillRect(0, 0, whole.width, whole.height + below);
@@ -80,31 +83,32 @@ export class DataPainter {
   }
 
   #made(chart: Chart, curve: LawCurve, whole: Size, ratio: number, colours: Colours): Layer {
-    const { view } = chart;
+    const { view, finer = 1 } = chart;
+    const fine = { width: whole.width * finer, height: whole.height * finer };
     const colour = colours[curveNames[curve.colour - 1]];
     const old = this.#layer;
     const same = (a: LawCurve, b: LawCurve) => a.result === b.result && a.width === b.width && a.former === b.former;
-    if (old && same(old.curve, curve) && old.view === view && old.width === whole.width && old.height === whole.height && old.ratio === ratio && old.colour === colour) return old;
-    if (this.#image?.width !== whole.width || this.#image.height !== whole.height) {
-      this.#image = new ImageData(whole.width, whole.height);
-      this.#mask = new Uint8Array(whole.width * whole.height);
+    if (old && same(old.curve, curve) && old.view === view && old.width === whole.width && old.height === whole.height && old.ratio === ratio && old.finer === finer && old.colour === colour) return old;
+    if (this.#image?.width !== fine.width || this.#image.height !== fine.height) {
+      this.#image = new ImageData(fine.width, fine.height);
+      this.#mask = new Uint8Array(fine.width * fine.height);
     }
     const mask = this.#mask.fill(0);
-    mark(mask, whole, curve.result, view, 1);
-    const occupancy = new Occupancy(mask, whole, ratio);
+    mark(mask, fine, curve.result, view, 1);
+    const occupancy = new Occupancy(mask, fine, ratio * finer);
     if (!curve.former) {
       const pixels = new Uint32Array(this.#image.data.buffer).fill(0);
       // As in the plane: cells in which the formula may have no value stay as thin as they are, so that a pole differs from a curve.
       let wide = mask;
-      if (curve.result.uncertainCells > 0) mark((wide = new Uint8Array(mask.length)), whole, curve.result, view, 1, true);
-      paintCurves(pixels, mask, whole, [{ colour: packColour(colour), width: curve.width * ratio }], [0], 1, wide);
-      sized(this.#curve, whole.width, whole.height);
+      if (curve.result.uncertainCells > 0) mark((wide = new Uint8Array(mask.length)), fine, curve.result, view, 1, true);
+      paintCurves(pixels, mask, fine, [{ colour: packColour(colour), width: curve.width * ratio * finer }], [0], 1, wide);
+      sized(this.#curve, fine.width, fine.height);
       context(this.#curve).putImageData(this.#image, 0, 0);
     }
-    return (this.#layer = { curve, view, ...whole, ratio, colour, free: occupancy.free.bind(occupancy) });
+    return (this.#layer = { curve, view, ...whole, ratio, finer, colour, free: occupancy.free.bind(occupancy) });
   }
 
-  #put(g: CanvasRenderingContext2D, { view }: Chart, curve: LawCurve, whole: Size, ratio: number, colours: Colours): void {
+  #put(g: CanvasRenderingContext2D, { view, finer = 1 }: Chart, curve: LawCurve, whole: Size, ratio: number, colours: Colours): void {
     const to = transform(view, whole);
     const clip = (x: number) => Math.min(whole.width, Math.max(0, Math.round(to.x(x))));
     const [from, end] = [clip(curve.from), clip(curve.to)];
@@ -112,7 +116,7 @@ export class DataPainter {
     for (const [left, right, alpha] of [[0, from, PALE], [from, end, 1], [end, whole.width, PALE]] as const) {
       if (right <= left) continue;
       g.globalAlpha = curve.former ? 1 : alpha;
-      if (!curve.former) g.drawImage(this.#curve, left, 0, right - left, whole.height, left, 0, right - left, whole.height);
+      if (!curve.former) g.drawImage(this.#curve, left * finer, 0, (right - left) * finer, whole.height * finer, left, 0, right - left, whole.height);
       else {
         g.fillStyle = colours.ink3;
         for (const [x, y] of centres) {

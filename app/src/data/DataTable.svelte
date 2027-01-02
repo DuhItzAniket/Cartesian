@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick } from "svelte";
+  import { hasMath } from "../formula/text.ts";
   import Icon from "../parts/Icon.svelte";
   import IconButton from "../parts/IconButton.svelte";
   import type { Session } from "../session.svelte.ts";
@@ -73,12 +74,14 @@
   const isWrong = (text: string) => text.trim() !== "" && readNumber(text) === null;
 </script>
 
+{#snippet letter(name: string)}{#if hasMath()}<math><mi>{name}</mi></math>{:else}{name}{/if}{/snippet}
+
 <div class="table" role="group" aria-label="Table" style:--columns={columns.length}>
   <div class="row heads">
     <span></span>
     {#each columns as c (c)}
       <span class="title">
-        <i aria-hidden="true">{letters[c]}</i>
+        <span class="letter" aria-hidden="true">{@render letter(letters[c])}</span>
         {#if c < 2}
           <input type="text" aria-label="Name of {letters[c]}" disabled={!data} maxlength="60" value={data?.labels[c] ?? ""} onchange={(e) => table.name(c, e.currentTarget.value.trim())} onkeydown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
         {:else if counts.weighted < counts.whole && counts.weighted > 0}
@@ -87,7 +90,7 @@
       </span>
     {/each}
     {#if table.weighted}<IconButton icon="remove" label="Remove the uncertainties" onclick={() => table.weigh(false)} />
-    {:else}<button type="button" class="btn quiet sigma" aria-label="Add uncertainties {letters[2]}" title="Add uncertainties of y" onclick={() => table.weigh(true)}><Icon name="add" size={14} /><i>{letters[2]}</i></button>{/if}
+    {:else}<button type="button" class="btn quiet sigma" aria-label="Add uncertainties {letters[2]}" title="Add uncertainties of y" onclick={() => table.weigh(true)}><Icon name="add" size={14} />{@render letter(letters[2])}</button>{/if}
   </div>
   <div class="around" bind:this={around} bind:clientHeight={high} onscroll={() => (top = around.scrollTop)}>
     <div class="all" style:height="{length * rowHeight}px">
@@ -138,9 +141,6 @@
     width: 100%;
     padding: 0;
   }
-  .sigma i {
-    font: italic 400 1.15em/1 var(--math);
-  }
   .heads {
     flex: none;
     height: auto;
@@ -153,8 +153,8 @@
     min-width: 0;
     padding-left: 10px;
   }
-  .title i {
-    font: italic 400 1.15em/1 var(--math);
+  .letter {
+    color: var(--ink);
   }
   .title input {
     flex: 1;

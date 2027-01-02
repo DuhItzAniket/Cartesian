@@ -11,6 +11,7 @@
   import { number } from "../space/words.ts";
   import { copyLatexOf } from "./copy.ts";
   import { extentOf } from "./data.ts";
+  import { MOST_RINGS } from "./marks.ts";
 
   let { session }: { session: Session } = $props();
   const { laws } = $derived(session);
@@ -36,6 +37,8 @@
   }
 </script>
 
+{#snippet letter(name: string)}{#if hasMath()}<math><mi>{name}</mi></math>{:else}{name}{/if}{/snippet}
+
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div class="scroll" tabindex="0" role="group" aria-label="Details of the law">
   {#if !session.detailsInSight}<h2 class="hidden-text">Result</h2>{/if}
@@ -54,12 +57,12 @@
         <IconButton icon="copy" label="Copy the law as LaTeX" onclick={() => void copyLatexOf(session, law.text)} />
       </div>
       <dl class="kv" data-test="law">
-        <dt>R²</dt><dd>{shareOf(law).slice(3)}</dd>
+        <dt>{@render letter("R")}²</dt><dd>{shareOf(law).slice(3)}</dd>
         <dt>rms</dt><dd>{number(law.deviation)}</dd>
-        {#if law.chiSquared !== null}<dt>χ²/ν</dt><dd>{number(law.chiSquared)}</dd>{/if}
-        <dt title="Smaller is better. Only differences have a meaning.">J</dt><dd>{number(law.score)}</dd>
+        {#if law.chiSquared !== null}<dt>{@render letter("\u03c7")}²/{@render letter("\u03bd")}</dt><dd>{number(law.chiSquared)}</dd>{/if}
+        <dt title="Smaller is better. Only differences have a meaning.">{@render letter("J")}</dt><dd>{number(law.score)}</dd>
         {#each law.constants as c, i (i)}<dt>{law.constants.length > 1 ? `Constant ${i + 1}` : "Constant"}</dt><dd>{exact(c)}</dd>{/each}
-        {#if result.offset !== 0}<dt>x is counted from</dt><dd>{exact(result.offset)}</dd>{/if}
+        {#if result.offset !== 0}<dt>{@render letter("x")} is counted from</dt><dd>{exact(result.offset)}</dd>{/if}
       </dl>
     </section>
   {/if}
@@ -68,9 +71,9 @@
       <h3 class="name">{data.name}</h3>
       <dl class="kv" data-test="data">
         <dt>Points</dt><dd>{count(data.columns[0].length)}</dd>
-        <dt>x</dt><dd>{from(around.x)}</dd>
-        <dt>y</dt><dd>{from(around.y)}</dd>
-        <dt>σ</dt><dd>{data.columns.length > 2 ? "known" : "unknown"}</dd>
+        <dt>{@render letter("x")}</dt><dd>{from(around.x)}</dd>
+        <dt>{@render letter("y")}</dt><dd>{from(around.y)}</dd>
+        <dt>{@render letter("\u03c3")}</dt><dd>{data.columns.length < 3 ? "unknown" : data.columns[0].length > MOST_RINGS ? "known, not drawn" : "known"}</dd>
         {#if leftOut.length > 0}<dt>Lines left out</dt><dd>{leftOut.slice(0, 12).join(", ")}{leftOut.length > 12 ? ` and ${leftOut.length - 12} more` : ""}</dd>{/if}
       </dl>
     </section>
@@ -88,6 +91,10 @@
 <style>
   h3 {
     margin-bottom: 8px;
+  }
+  /* Letters in the rows of numbers have the size of the words beside them. */
+  dt :global(math) {
+    font-size: 1.1em;
   }
   .name {
     overflow-wrap: anywhere;

@@ -11,7 +11,7 @@ import { marksOf, type Chart, type LawCurve, type Mark, type Measure } from "./m
 import { PALE } from "./paint.ts";
 
 const f = (v: number) => String(Number(v.toFixed(3)));
-const fonts = { text: PLOT_FONT.replaceAll('"', "'"), math: "'STIX Two Math', 'Cambria Math', serif" };
+const fonts = { text: PLOT_FONT.replaceAll('"', "'"), math: "'STIX Two Text', 'STIX Two Math', 'Cambria Math', serif" };
 
 export function chartSvg(chart: Chart, colours: Colours, measure: Measure, { title, caption }: { readonly title: string; readonly caption: string }): string {
   const { size, curve, view } = chart;
@@ -23,7 +23,7 @@ export function chartSvg(chart: Chart, colours: Colours, measure: Measure, { tit
   if (curve) mark(mask, pixels, curve.result, view, 1);
   const occupancy = new Occupancy(mask, pixels, ratio);
   const marks = marksOf(chart, measure, occupancy.free.bind(occupancy));
-  const draw = (m: Mark) => drawn(m, colours);
+  const draw = (m: Mark) => markSvg(m, colours);
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${f(width / MILLIMETRES)}mm" height="${f((height + strip) / MILLIMETRES)}mm" viewBox="0 0 ${f(width)} ${f(height + strip)}">`,
     `<title>${escape(title)}</title>`,
@@ -48,7 +48,7 @@ export function chartSvg(chart: Chart, colours: Colours, measure: Measure, { tit
   ].join("\n");
 }
 
-function drawn(m: Mark, colours: Colours): string {
+export function markSvg(m: Mark, colours: Colours): string {
   const colour = colours[m.colour];
   if (m.kind === "line") return `<path d="M${f(m.x1)} ${f(m.y1)}L${f(m.x2)} ${f(m.y2)}" stroke="${colour}" stroke-width="${f(m.width)}"/>`;
   if (m.kind === "ring") {
