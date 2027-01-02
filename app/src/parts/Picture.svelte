@@ -3,7 +3,7 @@
   import type { Colours } from "../appearance/palettes.ts";
   import { settings } from "../appearance/settings.svelte.ts";
   import type { PlotResult } from "../engine/types.ts";
-  import { Painter, type Curve } from "../plot/draw.ts";
+  import { Painter, type Curve, type Underlay } from "../plot/draw.ts";
   import type { Camera, Size } from "../plot/view.ts";
 
   interface Props {
@@ -21,14 +21,15 @@
     smooth?: boolean;
     /** What lies beyond the results is not a part of the question. */
     bounded?: boolean;
+    below?: Underlay | null;
   }
-  let { label, size, camera, curves, tiles = null, grid = false, numbers = false, tagged = false, colours = settings.colours, fontSize = 13, smooth = false, bounded = false }: Props = $props();
+  let { label, size, camera, curves, tiles = null, grid = false, numbers = false, tagged = false, colours = settings.colours, fontSize = 13, smooth = false, bounded = false, below = null }: Props = $props();
   let canvas: HTMLCanvasElement;
   let painter: Painter | undefined;
 
   $effect(() => {
     painter ??= new Painter(canvas);
-    painter.draw({ camera, size, ratio: smooth ? 2 * Math.ceil(Math.max(devicePixelRatio, 1)) : Math.min(Math.max(devicePixelRatio, 1), 3), curves, front: null, tiles, grid, numbers, tagged, colours, fontSize, bounded });
+    painter.draw({ camera, size, ratio: smooth ? 2 * Math.ceil(Math.max(devicePixelRatio, 1)) : Math.min(Math.max(devicePixelRatio, 1), 3), curves, front: null, tiles, grid, numbers, tagged, colours, fontSize, bounded, below });
   });
 </script>
 

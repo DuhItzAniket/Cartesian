@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { files } from "#files";
+  import { pointsBelow } from "../data/underlay.ts";
   import type { Part } from "../files/types.ts";
   import { savedFiles, severalDialogs } from "../files/words.ts";
   import { palettes } from "../appearance/palettes.ts";
@@ -32,6 +33,8 @@
   let withNumbers = $state(true);
   let withGrid = $state(untrack(() => session.project.grid));
   let withLabels = $state(true);
+  const { data } = $derived(session.project);
+  let withPoints = $state(untrack(() => session.project.data?.shown === true));
   // Where every file asks for its own place, one file is enough at first; an SVG file contains the caption.
   let also = $state({ caption: files.asksOnce, project: files.asksOnce, cells: false, latex: false });
   let ownCaption = $state<string | null>(null);
@@ -60,6 +63,7 @@
   const megabytes = $derived(Math.max(0.1, (rows * 80) / 1e6));
   const tiles = $derived(withTiles ? (session.tiles?.result ?? null) : null);
   const fontSize = $derived(points * POINT);
+  const below = (size: number) => (data && withPoints ? pointsBelow(data, size) : null);
 
   const caption = $derived.by(() => {
     const list = curves.map((c) => {
@@ -74,6 +78,7 @@
     return [
       `${curves.length > 1 ? "Curves" : "Curve"} ${joined ?? ""}${values.length > 0 ? `, with ${values.join(", ")}` : ""}.`,
       tiles && session.tiles ? `Tinted tiles contain no point of curve ${session.tiles.number}; + and \u2212 give the sign of left minus right side.` : "",
+      data && withPoints ? `Points: ${data.name}, ${count(data.columns[0].length, "pair")}.` : "",
       `View: x ${x[0]} to ${x[1]}, y ${y[0]} to ${y[1]}.`,
       `${how.charAt(0).toUpperCase()}${how.slice(1)}, Ordinate ${session.engineVersion}.`,
     ]
@@ -102,7 +107,7 @@
     const canvas = document.createElement("canvas");
     const ratio = resolution / 96;
     if (size.width * ratio * size.height * ratio > 36e6) throw new Error("The picture would have more than 36 million pixels. Choose a smaller width or resolution.");
-    new Painter(canvas).draw({ camera: camera!, size, ratio, curves, front: null, tiles, grid: withGrid, numbers: withNumbers, tagged: withLabels, colours, fontSize });
+    new Painter(canvas).draw({ camera: camera!, size, ratio, curves, front: null, tiles, grid: withGrid, numbers: withNumbers, tagged: withLabels, colours, fontSize, below: below(fontSize) });
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
     if (!blob) throw new Error("The picture is too large for this device. Choose a smaller width or resolution.");
     return withResolution(new Uint8Array(await blob.arrayBuffer()), resolution / 25.4);
@@ -117,7 +122,7 @@
       const content =
         format === "png"
           ? await png()
-          : figureSvg({ view: viewOf(camera, size), size, curves, tiles, grid: withGrid, numbers: withNumbers, tagged: withLabels, colours, fontSize, title, caption: text }, measure());
+          : figureSvg({ view: viewOf(camera, size), size, curves, tiles, grid: withGrid, numbers: withNumbers, tagged: withLabels, colours, fontSize, title, caption: text, below: below(fontSize) }, measure());
       // Everything is made before the first file is written, so that a failure leaves no half of a set.
       const parts: Part[] = [{ ending: format, content }];
       if (also.caption) parts.push({ ending: "txt", content: `${text}\n` });
@@ -172,6 +177,7 @@
           tagged={withLabels}
           {colours}
           fontSize={fontSize * share}
+          below={below(fontSize * share)}
         />
       </div>
       <p class="s m" data-test="figure-size">{Math.round(millimetres)} mm × {Math.round(millimetres * proportion)} mm</p>
@@ -198,6 +204,7 @@
       <Check name="Axis numbers" bind:checked={withNumbers}>Numbers</Check>
       <Check name="Grid" bind:checked={withGrid}>Grid</Check>
       <Check name="Curve labels" bind:checked={withLabels}>Labels</Check>
+      {#if data}<Check name="Points of the data" bind:checked={withPoints}>Points</Check>{/if}
     </div>
     <span class="name top">Files</span>
     <div class="two">

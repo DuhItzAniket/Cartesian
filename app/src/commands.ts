@@ -54,7 +54,7 @@ interface Tools {
 export function toolsOf(session: Session): Tools {
   if (session.picture === "simulate") return simulate;
   if (session.picture === "data") return data;
-  if (!session.inSpace) return { tools: ["whole-curve", "zoom-in", "zoom-out", "zoom-rectangle", null, "trace", "tiles"], few: ["tiles", "whole-curve"] };
+  if (!session.inSpace) return { tools: ["whole-curve", "zoom-in", "zoom-out", "zoom-rectangle", null, "trace", "tiles", ...(session.project.data ? ["points"] : [])], few: ["tiles", "whole-curve"] };
   const own = session.shapeShown ? "turn-shape" : "section";
   return { tools: ["show-everything", "zoom-in", "zoom-out", "zoom-rectangle", null, "views", own], few: [own, "show-everything"] };
 }
@@ -89,12 +89,12 @@ export function commands(session: Session): Command[] {
 }
 
 function inPlane(session: Session, none: boolean): Command[] {
-  const { camera, size } = session;
+  const { camera, size, project: { data } } = session;
   const zoomBy = (factor: number) => camera && size && session.look(zoom(camera, size, factor), null);
   const target = session.equation(session.tilesTarget);
   const number = target && session.numberOf(target.id);
   return [
-    { id: "whole-curve", label: "Whole curve", icon: "fit", keys: "F", disabled: none, apart: true, minor: true, run: () => void session.fit() },
+    { id: "whole-curve", label: "Whole curve", icon: "fit", keys: "F", disabled: none && !data?.shown, apart: true, minor: true, run: () => void session.fit() },
     { id: "zoom-in", label: "Zoom in", icon: "zoomin", keys: "+", minor: true, run: () => zoomBy(1.5) },
     { id: "zoom-out", label: "Zoom out", icon: "zoomout", keys: "\u2212", minor: true, run: () => zoomBy(1 / 1.5) },
     { id: "zoom-rectangle", label: "Zoom to a rectangle", icon: "zoomwindow", keys: "Z", disabled: none, checked: session.tool === "zoom", run: () => session.useTool(session.tool === "zoom" ? "select" : "zoom") },
@@ -106,6 +106,7 @@ function inPlane(session: Session, none: boolean): Command[] {
       equation: target && number !== null && session.lines.length > 1 ? { number, colour: target.colour } : null,
       run: () => session.toggleTiles(),
     },
+    ...(data ? [{ id: "points", label: "Points", icon: "points" as const, minor: true, checked: data.shown, run: () => session.change({ ...session.project, data: { ...data, shown: !data.shown } }) }] : []),
     { id: "first-view", label: "First view", keys: "0", run: () => session.reset() },
     { id: "grid", label: "Grid", icon: "grid", keys: "G", checked: session.project.grid, run: () => session.change({ ...session.project, grid: !session.project.grid }) },
   ];

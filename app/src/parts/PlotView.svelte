@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pointsBelow } from "../data/underlay.ts";
   import { settings } from "../appearance/settings.svelte.ts";
   import Formula from "../formula/Formula.svelte";
   import { hasMath, lineOf } from "../formula/text.ts";
@@ -8,7 +9,7 @@
   import { Painter, type Curve, type Scene } from "../plot/draw.ts";
   import { pan, viewOf, zoom } from "../plot/view.ts";
   import { claimOfCell } from "../line.ts";
-  import { emptyShare } from "../plot/words.ts";
+  import { count, emptyShare } from "../plot/words.ts";
   import type { Session } from "../session.svelte.ts";
   import Sign from "./Sign.svelte";
   import { zoomGestures } from "./zoom-gestures.ts";
@@ -72,6 +73,10 @@
 
   const fontSize = $derived(13 * settings.textScale);
 
+  const { data } = $derived(session.project);
+  const points = $derived(data?.shown ? data : null);
+  const below = $derived(points && pointsBelow(points, fontSize));
+
   /** The scene that the page wants, drawn with the next picture of the screen and not more often. */
   let wanted: Scene | null = null;
   let frameRequest = 0;
@@ -134,6 +139,7 @@
       waiting: bare && !brief,
       frame: tile?.bounds.view ?? null,
       cross: traced?.bounds ?? null,
+      below,
     };
     drawing = true;
     frameRequest ||= requestAnimationFrame(paint);
@@ -425,20 +431,21 @@
   }
 
   const description = $derived.by(() => {
-    if (session.curves.length === 0 || !session.view) return "Plot without a curve";
+    const beside = points ? ` ${count(points.columns[0].length, "point")} of ${points.name}.` : "";
+    if (session.curves.length === 0 || !session.view) return `Plot without a curve${beside && `.${beside}`}`;
     // While somebody types, the curve of the former text is seen for a moment, and nothing is said about it.
     const shown = session.curves.filter((c) => session.states.get(session.plane[c.number - 1].id)?.kind === "enclosed");
     const [x, y] = [session.ends!.x, session.ends!.y];
     const place = `Plot, x from ${x[0]} to ${x[1]}, y from ${y[0]} to ${y[1]}.`;
     const former = session.former ? [`Dotted: ${session.former}.`] : [];
     // The results still belong to a former view or value.
-    if (session.changing) return [place, ...former].join(" ");
+    if (session.changing) return [place, ...former].join(" ") + beside;
     const parts = shown.map((c) => {
       const e = session.plane[c.number - 1];
       const empty = c.result.markedCells === 0 ? "no point in this view" : `${emptyShare(c.result)} of the view is empty`;
       return `Equation ${c.number}: ${session.lineOf(e)}, ${empty}.`;
     });
-    return [place, ...parts, ...former].join(" ");
+    return [place, ...parts, ...former].join(" ") + beside;
   });
 
   const difference = $derived.by(() => {

@@ -2,7 +2,7 @@ import { files } from "#files";
 import { settings } from "./appearance/settings.svelte.ts";
 import { PlotError, type Box, type Engine, type Formula, type FormulaNode, type PlotRequest, type PlotResult, type PolytopeKind, type PolytopeResult, type Problem, type Reading, type SurfaceResult, type Tile, type TileBounds, type View } from "./engine/types.ts";
 import { addRecent, keep, load, recentFiles, type Recent } from "./files/store.ts";
-import { changeData, type Data } from "./data/data.ts";
+import { changeData, extentOf, type Data } from "./data/data.ts";
 import { LawsWork } from "./data/work.svelte.ts";
 import { lineOf } from "./formula/text.ts";
 import { shownPicture } from "./pictures.ts";
@@ -487,7 +487,9 @@ export class Session {
   async fit(): Promise<void> {
     if (!this.size) return;
     const requests = this.plane.flatMap((e) => (e.shown ? (this.#requestOf(e) ?? []) : []));
-    if (requests.length === 0) return this.reset();
+    const { data } = this.project;
+    const around = data?.shown ? [extentOf(data)] : [];
+    if (requests.length === 0) return around.length > 0 ? this.look(cameraOnAll(around, this.size), null) : this.reset();
     this.#fitting?.abort();
     const search = new AbortController();
     this.#fitting = search;
@@ -496,7 +498,7 @@ export class Session {
       const extents = await Promise.all(requests.map((r) => extent(this.engine, r, search.signal)));
       // The answer belongs to these curves only. A change of the view has ended the search.
       const same = this.project.equations === equations && this.project.parameters === parameters;
-      if (same && !search.signal.aborted) this.look(cameraOnAll(extents, this.size), null);
+      if (same && !search.signal.aborted) this.look(cameraOnAll([...extents, ...around], this.size), null);
     } catch (error) {
       if (!search.signal.aborted) this.say({ text: messageOf(error), wrong: true });
       search.abort();

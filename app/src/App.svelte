@@ -74,7 +74,7 @@
   const own = $derived(session.picture === "simulate" ? simulateView : session.picture === "data" ? dataView : null);
 
   /** An empty line between the picture and an empty sheet below it would only take the place of the picture. */
-  const without = $derived((phone || layout === "upright") && session.notice === null && (own ? own.isEmpty(session) : session.blank));
+  const without = $derived((phone || layout === "upright") && session.notice === null && (own ? own.isEmpty(session) : session.entries.length === 0));
 
   let touch = $state(matchMedia("(pointer: coarse)").matches);
   let letters = $state(false);

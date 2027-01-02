@@ -2,7 +2,7 @@
 import { curveNames, textOn, type Colours } from "../appearance/palettes.ts";
 import type { PlotResult, View } from "../engine/types.ts";
 import { axes, placesOf, signs, tags, transform, without } from "./annotations.ts";
-import { HATCH, largeTiles, PLOT_FONT, TILE_BORDER, type Curve } from "./draw.ts";
+import { HATCH, largeTiles, PLOT_FONT, TILE_BORDER, type Curve, type Underlay } from "./draw.ts";
 import { mark, Occupancy } from "./raster.ts";
 import type { Size } from "./view.ts";
 
@@ -25,6 +25,7 @@ export interface Figure {
   readonly title: string;
   /** Equations, view, method and version, for people and programs that open the file. */
   readonly caption: string;
+  readonly below?: Underlay | null;
 }
 
 export const escape = (text: string) =>
@@ -74,7 +75,7 @@ export function figureSvg(figure: Figure, measure: (text: string) => number): st
   }
   const plus = tiles ? signs(tiles, view, size, free, figure.numbers) : [];
   const places = figure.tagged ? tags(curves.filter((c) => c.result.markedCells > 0), view, size, free, fontSize / 13) : [];
-  const all = axes(view, size, fontSize, measure, without(free, placesOf(plus, places, fontSize)));
+  const all = axes(view, size, fontSize, measure, without(free, [...placesOf(plus, places, fontSize), ...(figure.below?.places(view, size) ?? [])]));
   if (figure.grid) {
     const lines = [...all.gridX.map((x) => `M${f(to.x(x))} 0V${f(height)}`), ...all.gridY.map((y) => `M0 ${f(to.y(y))}H${f(width)}`)];
     path(lines.join(""), `fill="none" stroke="${tiles ? colours.tile : colours.grid}" stroke-width="0.75"`);
@@ -97,6 +98,7 @@ export function figureSvg(figure: Figure, measure: (text: string) => number): st
       "</g>",
     );
   }
+  out.push(...(figure.below?.svg(view, size, colours) ?? []));
   if (plus.length > 0) {
     out.push(
       `<g ${font} font-size="${f(1.12 * fontSize)}" fill="${colours.enclosed}" text-anchor="middle">`,
