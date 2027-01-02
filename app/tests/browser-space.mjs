@@ -415,6 +415,14 @@ export const spaceFlows = {
       await picture(t, "28-cube-slice");
       await press(page.getByRole("radio", { name: "Projection", exact: true }));
     }
+    /** From the slice to the first angle. */
+    const between = async () => {
+      const [from, to] = await Promise.all(["Position s of the slice", "Angle xw in degrees"].map((name) => page.getByRole("textbox", { name }).boundingBox()));
+      return Math.round(to.y - from.y);
+    };
+    const marks = page.locator(".marks span");
+    assert.ok((await marks.count()) > 0);
+    const room = await between();
     // At the marks of the slider the slice passes corners, although the angles are rounded.
     for (const [s, parts] of [[0, "6 corners, 12 edges, 8 faces"], [1, "4 corners, 6 edges, 4 faces"], [-1, "4 corners, 6 edges, 4 faces"]]) {
       await type(page, "Position s of the slice", s);
@@ -451,6 +459,12 @@ export const spaceFlows = {
     await drag(t, [width * 0.3, height * 0.6], [width * 0.3 + 50, height * 0.6]);
     await settled(page);
     assert.equal(await angle.inputValue(), "40.0", "a way of 50 pixels turns by 20 degrees");
+    await type(page, "Angle yw in degrees", 9);
+    await type(page, "Angle zw in degrees", 17);
+    await until("no marks, because there would be too many", async () => (await marks.count()) === 0);
+    assert.equal(await between(), room, "nothing moves when the marks go");
+    await undo(t);
+    await undo(t);
     // Somebody asks for this movement, so it is smooth with reduced motion too, which every page of these tests has.
     assert.ok(await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches));
     await press(page.getByRole("button", { name: "Play", exact: true }));
