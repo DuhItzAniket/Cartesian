@@ -156,6 +156,7 @@
       <button type="button" class={["claim", claim.sign]} bind:this={button} title={open ? undefined : claim.sentences[0]} aria-expanded={session.detailsInSight ? undefined : open} onclick={press}><span class="words" bind:this={words}>{@render parts()}</span></button>
     {:else if claim && shown}
       <p class={["claim", claim.sign]}><span class="words" bind:this={words}>{@render parts()}</span></p>
+    {:else if apart}<span class="room"></span>
     {/if}
     {#if !controls}<span class="grow"></span>{/if}
     {#if claim?.question || claim?.action}
@@ -228,6 +229,10 @@
   }
   .apart > .claim {
     position: relative;
+    min-height: 1.75rem;
+  }
+  /* Without words their row stays, or Play would go up into it. */
+  .room {
     min-height: 1.75rem;
   }
   .apart > button.claim::after {

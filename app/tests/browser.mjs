@@ -2188,6 +2188,11 @@ const single = {
       await page.getByRole("button", { name: /A circle/ }).click();
       await until("the first plot", async () => (await plot(page).getAttribute("data-ready")) === "true");
       const go = (name) => page.getByRole("radio", { name, exact: true }).click();
+      // A project that holds something offers no example in the other pictures, but the dialog does.
+      const example = async (name) => {
+        await command({ page, press: (l) => l.click() }, "Examples");
+        await page.getByRole("dialog").getByRole("button", { name }).click();
+      };
       const word = () => page.locator("[data-test=line] .word").innerText().catch(() => "");
       if (!early) await page.waitForTimeout(1500);
       else {
@@ -2216,10 +2221,10 @@ const single = {
       }
       await until("the surface", async () => (await word()) === "Measured");
       await go("Simulate");
-      await page.getByRole("button", { name: /^Orbit/ }).click();
+      await example(/^Orbit/);
       await until("the run", async () => (await word()) === "Measured");
       await go("Data");
-      await page.getByRole("button", { name: /^Boyle 1662/ }).click();
+      await example(/^Boyle 1662/);
       await page.getByRole("button", { name: "Find law", exact: true }).click();
       await until("the law", async () => (await word()) === "Measured");
       await context.close();
