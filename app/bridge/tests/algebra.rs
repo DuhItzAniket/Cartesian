@@ -565,6 +565,9 @@ fn expressions_of_the_data_sets_never_fail() {
 
 const NAMES: [&str; 5] = ["x", "y", "z", "a", "t"];
 
+/// Points at which a formula that is said to have no value is looked at again.
+const EXTRA_POINTS: usize = 300;
+
 fn random(rng: &mut SplitMix64, letters: &[&str], depth: usize) -> Expr {
     if depth == 0 || rng.gen_range_usize(7) == 0 {
         return match rng.gen_range_usize(8) {
@@ -696,6 +699,19 @@ fn random_equations_keep_their_values_and_have_the_slopes_of_a_difference_quotie
                     let (_, domain) = enclosure(&tape, point);
                     assert_ne!(domain, Domain::Everywhere, "{equation} at {point:?}");
                 }
+                // More points, near and far, each with a value of its own for every part of both sides.
+                let mut more = SplitMix64::new(i as u64 + 1);
+                for k in 0..EXTRA_POINTS {
+                    let size = [0.1, 5.0, 100.0][k % 3];
+                    let point: Vec<f64> = (0..NAMES.len())
+                        .map(|_| match k % 2 {
+                            0 => more.gen_range_i64(-5, 5) as f64,
+                            _ => (more.next_f64() - 0.5) * 2.0 * size,
+                        })
+                        .collect();
+                    let all = defined(&before.reading.expr, &point);
+                    assert!(!all, "{equation} at {point:?}");
+                }
                 valueless += 1;
                 continue;
             }
@@ -804,5 +820,7 @@ fn random_equations_keep_their_values_and_have_the_slopes_of_a_difference_quotie
         "{counts:?}"
     );
     assert!(refused < cases / 20 && untyped <= cases / 50, "{counts:?}");
-    assert!(valueless > 0 && valueless < cases / 8, "{valueless}");
+    // About one in nine of such formulas has no value anywhere: 33 of 300, give or take 6, or 333 of 3000.
+    println!("without a value anywhere: {valueless} of {cases}");
+    assert!(valueless > 0 && valueless < cases / 6, "{valueless}");
 }
