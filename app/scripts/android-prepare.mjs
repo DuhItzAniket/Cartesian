@@ -16,7 +16,8 @@ function change(text, from, to, what) {
 }
 
 export function changeManifest(manifest) {
-  let out = change(manifest, /^\s*<uses-permission android:name="android\.permission\.INTERNET"\s*\/>\s*\n/m, "", "permission for the network");
+  // On Windows the template has lines that end with a carriage return.
+  let out = change(manifest.replaceAll("\r\n", "\n"), /^\s*<uses-permission android:name="android\.permission\.INTERNET"\s*\/>\s*\n/m, "", "permission for the network");
   if (/enableOnBackInvokedCallback|windowSoftInputMode/.test(out)) throw new Error("The template for Android now sets the gesture for Back or the keyboard itself. Check app/scripts/android-prepare.mjs.");
   out = change(out, /<application\n/, '<application\n        android:enableOnBackInvokedCallback="true"\n', "application");
   // Otherwise a turned phone would load the page again and lose the steps for Undo.

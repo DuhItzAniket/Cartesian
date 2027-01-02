@@ -47,6 +47,7 @@ test("the manifest loses the network and gets the gesture for Back and room for 
   assert.match(changed, /<activity\n\s+android:windowSoftInputMode="adjustResize"\n/);
   const added = /\n\s+android:(enableOnBackInvokedCallback|windowSoftInputMode)="\w+"/g;
   assert.equal(changed.replace(added, ""), manifest.replace('    <uses-permission android:name="android.permission.INTERNET" />\n\n', ""), "nothing else changes");
+  assert.equal(changeManifest(manifest.replaceAll("\n", "\r\n")), changed, "the template as Windows writes it");
   assert.throws(() => changeManifest(changed), /has changed \(permission for the network\)/);
   assert.throws(() => changeManifest(manifest.replace("|uiMode", "")), /after turning/);
   assert.throws(() => changeManifest(manifest.replace("<activity", '<activity android:windowSoftInputMode="adjustPan"')), /itself/);
@@ -57,6 +58,7 @@ test("the activity gets our class, unless the template does more than it did", (
   const changed: string = changeActivity(activity, own);
   assert.match(changed, /^package io\.github\.example\.app\n/);
   assert.ok(!changed.includes("__PACKAGE__"));
+  assert.equal(changeActivity(activity.replaceAll("\n", "\r\n"), own), changed, "the template as Windows writes it");
   assert.throws(() => changeActivity(activity.replace("enableEdgeToEdge()", "enableEdgeToEdge()\n    installSplashScreen()"), own), /MainActivity\.kt/);
   // The three places that name the function for the colours of the bars.
   assert.match(own, /fun showLook\(dark: Boolean, ground: Int\)/);
