@@ -13,7 +13,7 @@
   const empty = $derived(sim.lines.length === 0);
   /** With the one that is being added. It stays the same field when its first letter makes it a line of the system. */
   const rows = $derived(rowsOf(empty || sim.editing === sim.lines.length ? [...sim.lines, ""] : sim.lines, sim.known, sim.knownLines));
-  const problem = $derived(sim.reading && !sim.reading.ok && sim.reading.kind !== "empty" && !sim.typing ? sim.reading : null);
+  const problem = $derived(sim.reading && !sim.reading.ok && !["empty", "internal"].includes(sim.reading.kind) && !sim.typing ? sim.reading : null);
   const letters = $derived(sim.letters.filter((l) => !sim.starts.has(l.parameter.name)));
   /** In the order of the sheet, as the first four of the other pictures. */
   const first = ["Pendulum", "Orbit", "Lorenz", "Prey"];

@@ -43,6 +43,7 @@ let paths = 0;
 
 /** A comparison is part of how a run is checked and not of what it is. */
 const contentOf = (r: RunRequest) => JSON.stringify([r.system, r.parameters, r.end, r.rows, r.method, r.tolerance, r.absoluteTolerance, r.longestStep]);
+const hasFailed = (reading: SystemReading) => !reading.ok && reading.kind === "internal";
 const textOf = (r: RunRequest) => contentOf({ ...r, parameters: {} });
 
 /**
@@ -100,7 +101,6 @@ export class SimulationWork {
   holding = $state(false);
   /** The tools that lie over the picture on phones. What the view shows keeps out of their place. */
   tools = $state.raw<Covered | null>(null);
-  /** What the view was made for, and whether the path was complete then. */
   #corner = $state.raw<Covered | null>(null);
   /** The button with the name of the axis to the right. No path ends under it. */
   get corner(): Covered | null {
@@ -112,6 +112,7 @@ export class SimulationWork {
     // It is measured after the first picture.
     if (this.#framed) this.#framed = { ...this.#framed, complete: false };
   }
+  /** What the view was made for, and whether the path was complete then. */
   #framed: { readonly axes: string; readonly text: string; readonly complete: boolean } | null = null;
 
   constructor(host: SimulationHost) {
@@ -240,7 +241,9 @@ export class SimulationWork {
    * it is another one. `open`: the picture is seen; otherwise nothing is computed.
    */
   follow(open: boolean): void {
+    const opened = open && !this.#open;
     this.#open = open;
+    if (opened) this.#rereadFailed();
     const text = this.lines.join("\n");
     if (!open || text.trim() === "") {
       this.playing = false;
@@ -262,6 +265,7 @@ export class SimulationWork {
     const wanted = requestOf(entry!, Object.fromEntries(reading.parameters.map((n) => [n, parameterOf(this.#host.project, n).value])));
     const before = this.#wanted;
     if (before && contentOf(before) === contentOf(wanted)) {
+      if (opened && this.#fault === NOT_LOADED) return this.goOn();
       if (!this.#halted) this.#follower.resume();
       return;
     }
@@ -308,6 +312,10 @@ export class SimulationWork {
     this.#onTime();
   }
   goOn(): void {
+    if (this.#unheard !== null) {
+      this.#rereadFailed();
+      return this.follow(this.#open);
+    }
     const [failed, wanted] = [this.#fault !== null, this.#wanted];
     this.#begin();
     if (failed && wanted) this.#follower.start(wanted);
@@ -315,7 +323,15 @@ export class SimulationWork {
   }
   /** There is a connection again, for which the engine has waited. */
   retry(): void {
-    if (this.#open && this.#fault === NOT_LOADED) this.goOn();
+    if (this.#open && (this.#fault ?? this.#unheard) === NOT_LOADED) this.goOn();
+  }
+  /** Why the engine could not read the text, which says nothing about the text. */
+  get #unheard(): string | null {
+    const { reading } = this;
+    return reading && !reading.ok && hasFailed(reading) ? reading.message : null;
+  }
+  #rereadFailed(): void {
+    if ([...this.#readings.values()].some(hasFailed)) this.#readings = new Map([...this.#readings].filter(([, r]) => !hasFailed(r)));
   }
 
   /** Another project is shown. `saved` is the state of its run, which then goes on where it was. */
@@ -541,6 +557,7 @@ export class SimulationWork {
 
   #claim(): Claim | null {
     const { reading, system, run } = this;
+    if (this.#unheard !== null) return faultClaim(this.#unheard);
     if (reading && !reading.ok) return reading.kind === "empty" ? null : UNREAD;
     if (this.#fault !== null) return faultClaim(this.#fault);
     // Of a former run nothing is stated.
@@ -633,6 +650,7 @@ export class SimulationWork {
       reading = { ok: false, kind, position: null, opening: null, line: null, message: error instanceof Error ? error.message : String(error), advice: "", proposals: [] };
     }
     this.#asked.delete(text);
+    if (!hasFailed(reading)) this.#rereadFailed();
     this.#readings = new Map([...[...this.#readings].filter(([t]) => t !== text).slice(1 - READINGS), [text, reading]]);
     this.follow(this.#open);
   }

@@ -2231,6 +2231,53 @@ const single = {
     }
   },
 
+  async "formulas and systems that the engine could not read for want of a connection are read again, and can be"() {
+    const context = await browser.newContext({ viewport: sizes.computer });
+    const page = await context.newPage();
+    const faults = [];
+    page.on("pageerror", (e) => faults.push(String(e)));
+    let missing = false;
+    await page.route(/worker/i, (route) => (missing ? route.fulfill({ status: 503 }) : route.continue()));
+    await page.goto(address);
+    await add({ page, press: (l) => l.click() }, "y = x^2");
+    await add({ page, press: (l) => l.click() }, "y = 2x");
+    await settled(page);
+    const words = () => page.getByTestId("line").locator(".claim").innerText().catch(() => "");
+    const again = page.getByTestId("line").getByRole("button", { name: "Try again" });
+    missing = true;
+    await page.reload();
+    await again.waitFor();
+    assert.match(await words(), /No result[^]*The engine could not be loaded\. Is there a connection\?/);
+    assert.equal(await page.getByRole("alert").count(), 0, "the text is not wrong");
+    // Each of the three ways: the button, the event, and a look at another picture.
+    missing = false;
+    await again.click();
+    await until("the curve", async () => /Enclosed/.test(await words()));
+    missing = true;
+    await page.reload();
+    await again.waitFor();
+    await page.getByRole("radio", { name: "Simulate", exact: true }).click();
+    await page.getByRole("textbox", { name: "Formula 1", exact: true }).fill("x'' = -x");
+    await page.keyboard.press("Escape");
+    await again.waitFor();
+    missing = false;
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await until("the run", async () => /Measured/.test(await words()));
+    await page.getByRole("radio", { name: "Plane", exact: true }).click();
+    await until("the curve again", async () => /Enclosed/.test(await words()));
+    missing = true;
+    await page.reload();
+    await again.waitFor();
+    await page.getByRole("radio", { name: "Simulate", exact: true }).click();
+    await again.waitFor();
+    await page.getByRole("radio", { name: "Plane", exact: true }).click();
+    missing = false;
+    await page.getByRole("radio", { name: "Simulate", exact: true }).click();
+    await until("the run of an opened picture", async () => /Measured/.test(await words()));
+    await context.close();
+    assert.deepEqual(faults, []);
+  },
+
   async "looking at other pictures is no step of Undo, and the keyboard keeps its place after a deletion"() {
     const t = await open("computer");
     const { page } = t;

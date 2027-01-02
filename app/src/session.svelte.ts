@@ -576,9 +576,13 @@ export class Session {
       reading = { ok: false, kind, position: null, opening: null, message: messageOf(error), advice: "", proposals: [] };
     }
     this.#reading.delete(key);
-    // A failure of the engine is not a property of the text, so it is asked again next time.
-    const known = [...this.#readings].filter(([k, r]) => k !== key && (r.ok || r.kind !== "internal")).slice(-200);
-    this.#readings = new Map([...known, [key, reading]]);
+    // Once the engine answers, what it could not read before is asked again.
+    if (!hasFailed(reading)) this.#rereadFailed();
+    this.#readings = new Map([...[...this.#readings].filter(([k]) => k !== key).slice(-200), [key, reading]]);
+  }
+  /** A failure of the engine is not a property of the text. */
+  #rereadFailed(): void {
+    if ([...this.#readings.values()].some(hasFailed)) this.#readings = new Map([...this.#readings].filter(([, r]) => !hasFailed(r)));
   }
 
   reading = (text: string, place: Place = "plane"): Reading | null => this.#readings.get(readingKey(text, place)) ?? null;
@@ -740,18 +744,20 @@ export class Session {
   }
 
   resume(id: number): void {
+    this.#rereadFailed();
     if (this.inSpace) return this.space.resume(id);
     this.#wanted.delete(id);
     this.#stopped = without(this.#stopped, id);
     this.follow();
   }
 
-  /** What failed because a part of the engine did not come is asked for again as soon as there is a connection. */
+  /** What failed because a part of the engine did not come is asked for again as soon as there is a connection, and when its picture is opened. */
   retry = (): void => {
     for (const { id } of this.entries) {
       const state = this.states.get(id);
       if (state?.kind === "refused" && state.message === NOT_LOADED) this.resume(id);
     }
+    this.#rereadFailed();
     this.simulation.retry();
   };
 
@@ -760,6 +766,7 @@ export class Session {
     if (e.text.trim() === "") return { kind: "empty" };
     const reading = this.reading(e.text, e.place);
     if (!reading) return { kind: "reading" };
+    if (hasFailed(reading)) return { kind: "refused", formula: null, message: reading.message };
     if (!reading.ok) return { kind: "problem", problem: reading };
     if (e.place === "space") return this.space.state(e);
     const formula = reading;
@@ -959,6 +966,7 @@ export class Session {
     this.amend({ ...this.project, picture, began: this.project.began ?? this.project.picture });
     this.#touched = true;
     this.#reselect();
+    this.retry();
   }
 
   /** Draws an equation in the other picture and opens that one. */
@@ -1298,6 +1306,7 @@ function made(project: Project): Project {
 
 const readingKey = (text: string, place: Place) => `${place} ${text}`;
 
+const hasFailed = (reading: Reading): reading is Reading & { readonly ok: false } => !reading.ok && reading.kind === "internal";
 /** A copy without one entry, or the same map or set if it is not in it. */
 function without<T extends ReadonlySet<number> | ReadonlyMap<number, unknown>>(all: T, id: number): T {
   if (!all.has(id)) return all;
