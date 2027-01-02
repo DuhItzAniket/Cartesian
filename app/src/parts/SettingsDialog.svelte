@@ -1,7 +1,9 @@
 <script lang="ts">
   import storedText from "../../testdata/plots.txt?raw";
   import storedShapesText from "../../testdata/shapes.txt?raw";
+  import storedRunsText from "../../testdata/runs.txt?raw";
   import { compareStoredPlots, medianTime, readStoredPlots } from "../stored-plots.ts";
+  import { compareStoredRuns, readStoredRuns, TOLERANCE } from "../stored-runs.ts";
   import { compareStoredShapes, readStoredShapes, timedSurface } from "../stored-shapes.ts";
   import { messageOf, type Session } from "../session.svelte.ts";
   import Appearance from "./Appearance.svelte";
@@ -22,6 +24,8 @@
       const median = await medianTime(session.engine, 15);
       const shapes = readStoredShapes(storedShapesText);
       const otherShapes = await compareStoredShapes(session.engine, shapes);
+      const runs = readStoredRuns(storedRunsText);
+      const otherRuns = await compareStoredRuns(session.engine, runs);
       const times: number[] = [];
       for (let i = 0; i < 5; i++) times.push((await session.engine.surface(timedSurface)).engineMilliseconds);
       times.sort((a, b) => a - b);
@@ -31,6 +35,9 @@
         `sin(x*y) = 0 at depth 8: ${median.toFixed(1)} ms in the engine (median of 15)`,
         `${shapes.length - otherShapes.length} of ${shapes.length} shapes equal to the stored ones`,
         ...otherShapes.map((s) => `Different: ${s.text}`),
+        // Not equal bits: the control of the steps uses a function of the system, whose last digit can differ.
+        `${runs.length - otherRuns.length} of ${runs.length} runs end as the stored ones, within ${TOLERANCE}`,
+        ...otherRuns.map((r) => `Different: ${r.text}`),
         `Surface with 187,656 triangles: ${times[2].toFixed(0)} ms in the engine (median of 5)`,
         `${session.engine.place}, version ${__APP_VERSION__}`,
         navigator.userAgent,
