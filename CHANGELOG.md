@@ -25,7 +25,8 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 - `cartesian_laws_signs`, `cartesian_laws_text` and `cartesian_laws_residuals` in the C interface. They choose nothing: fit, ranking and JSON are as before.
 - Tables of pairs are read from files and pasted text, with decimal commas, units, missing values and old encodings. Eleven stored searches, `app/testdata/laws.txt`.
 
-**Simplified and derived equations, without a page so far (1 January 2027)**
+**Simplified and derived equations (1 and 2 January 2027)**
+- In the application: Simplify and Derivative in the menu of an equation and in the commands. Below the equation stand the result with its conditions, Replace and Add, the steps as formulas and the certificate as a file, or the comparison of a derivative.
 - `app/bridge/src/algebra.rs`, jobs 10 and 11: a shorter form of an equation with its steps, the conditions that were lost and the certificate for `axioma-check`; the derivative of y = f(x), x = f(y) and z = f(x, y), compared with dual numbers at up to 64 points ([app/README.md](app/README.md#simplify-and-derivative)).
 - `simplify_unless`: the search of Abscissa can be stopped. `RuleId::identity`, `RewriteCertificate::shortened`, `notation::restate` and `notation::written`. No result of the search changes.
 - 12 certificates of the application are compared on every system and given to Lean in the workflow.
