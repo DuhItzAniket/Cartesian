@@ -292,14 +292,20 @@ test("a run is Measured with its largest difference, or Preview as far as both r
   assert.deepEqual([end(long), long.action], ["not compared", { kind: "compare", label: "Compare" }]);
 });
 
-test("a comparison whose finer run is hardly finer says so", async () => {
-  // The longest step is as short as that of the finer run, so both take nearly the same steps.
+test("a finer run is finer even beside the shortest steps, and where it is not the word is Preview", async () => {
+  // The longest step is as short as that of the finer run would be without it. Both took the same steps, and a difference
+  // of 2.8e-5 stood beside an error of 1.7e-3.
   const { part, system } = await ran({ system: "x'' = -10000 x", parameters: { "x(0)": 1, "x'(0)": 0 }, end: 20, rows: 41, tolerance: 1e-2, longestStep: 0.004 });
   const error = Math.abs(part.rows[1] - Math.cos(100 * part.rows[0]));
-  assert.ok(part.evidence === "Measured" && error > 20 * part.facts[0].difference!, `${error} and ${part.facts[0].difference}`);
+  assert.ok(part.evidence === "Measured" && error > 1e-3 && error < 1.1 * part.facts[0].difference!, `${error} and ${part.facts[0].difference}`);
+  assert.ok(part.finerCounts.steps > 2 * part.counts.steps, `${part.counts.steps} and ${part.finerCounts.steps}`);
   const claim = runClaim(part, { system, moving: false });
-  assert.deepEqual([claim.sign, claim.word, claim.rest.at(-1)], ["warning", "Measured", "finer run hardly finer"]);
-  assert.match(claim.sentences.join(" "), /The error can be much larger than the difference\./);
+  assert.deepEqual([claim.sign, claim.word, claim.rest.length], ["measured", "Measured", 1]);
+  // The engine gives the word Preview to a run whose finer one took nearly the same steps, although both agree.
+  const same: RunPart = { ...part, evidence: "Preview", finerCounts: { ...part.finerCounts, steps: part.counts.steps + 6 } };
+  const weak = runClaim(same, { system, moving: false });
+  assert.deepEqual([weak.sign, weak.word, weak.rest.at(-1)], ["warning", "Preview", "finer run hardly finer"]);
+  assert.match(weak.sentences.join(" "), /The error can be much larger than the difference\./);
   // Without a limit of its own, or with an ordinary one, the finer run has far more.
   for (const longestStep of [undefined, 0.5]) assert.equal(runClaim((await ran({ ...oscillator, longestStep })).part, { system, moving: false }).sign, "measured");
 });

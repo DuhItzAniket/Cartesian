@@ -38,17 +38,19 @@
 //! - **Bars.** `|2|x|-3|` is `|2*|x| - 3|`. The rule is in `bars.rs`.
 //!
 //! Functions that [`Expr`] does not have are rewritten; [`Reading::rewrites`] lists the formulas and where
-//! they are defined.
+//! they are defined. They are printed under the names with which they were typed, see `names.rs`.
 //!
 //! Input is limited to [`MAX_CHARS`] characters, [`MAX_DEPTH`] levels and [`MAX_NODES`] nodes of the tree.
 
 mod bars;
 mod lex;
+mod names;
 mod render;
 pub mod typeset;
 
 use crate::ast::{BinOp, Expr, UnaryOp};
 use lex::{Bracket, Func, Item, Lexer, Tok};
+pub use names::Names;
 use std::f64::consts::{E, PI};
 use std::fmt;
 
@@ -172,7 +174,13 @@ pub struct Reading {
     pub text: String,
     /// The same as LaTeX.
     pub latex: String,
+    /// What is printed in place of the expression, if a function such as `tan` was typed by name.
+    pub printed: Option<Printed>,
 }
+
+/// An expression with names of functions that [`Expr`] does not have. It can only be printed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Printed(Expr);
 
 impl Reading {
     /// The expression whose zeros are the curve in the plane. For a function of `y` it is `x - expr`. For
@@ -187,6 +195,11 @@ impl Reading {
             Statement::Function { .. } => Expr::sub(Expr::var("y"), self.expr.clone()),
             _ => self.expr.clone(),
         }
+    }
+
+    /// The functions that were typed by name.
+    pub fn names(&self) -> Names {
+        self.printed.as_ref().map_or_else(Names::default, |p| Names::of(&p.0))
     }
 }
 
@@ -218,14 +231,14 @@ pub fn read_with_names(input: &str, notation: Notation, names: &[&str]) -> Resul
     let latex = notation == Notation::Latex;
     let (mut items, mut warnings) = Lexer::new(input, latex, names).run()?;
     bars::pair(&mut items, &mut warnings);
-    let mut parser = Parser { items, pos: 0, latex, depth: 0, last_atom: (0, 0), primed: lex::has_primes(names), warnings, rewrites: Vec::new(), swapped: false };
+    let mut parser = Parser { items, pos: 0, latex, depth: 0, last_atom: (0, 0), primed: lex::has_primes(names), warnings, rewrites: Vec::new(), swapped: false, named: false };
     let (sides, statement) = parser.statement()?;
-    let text = render::statement(&sides, &statement, false);
-    let latex = render::statement(&sides, &statement, true);
-    let expr = match sides {
-        (expr, None) => expr,
-        (lhs, Some(rhs)) => Expr::sub(lhs, rhs),
-    };
+    let named = parser.named_sides(&sides, &statement);
+    let printed = named.as_ref().unwrap_or(&sides);
+    let text = render::statement(printed, &statement, false);
+    let latex = render::statement(printed, &statement, true);
+    let printed = named.map(|sides| Printed(whole(sides)));
+    let expr = whole(sides);
     if expr.node_count() > MAX_NODES {
         return too_large(0);
     }
@@ -250,7 +263,7 @@ pub fn read_with_names(input: &str, notation: Notation, names: &[&str]) -> Resul
     let mut warnings = parser.warnings;
     warnings.sort_by(|a, b| (a.position, &a.message).cmp(&(b.position, &b.message)));
     warnings.dedup();
-    Ok(Reading { expr, statement, swapped: parser.swapped, variables, parameters, warnings, rewrites: parser.rewrites, text, latex })
+    Ok(Reading { expr, statement, swapped: parser.swapped, variables, parameters, warnings, rewrites: parser.rewrites, text, latex, printed })
 }
 
 /// A formula as text, as LaTeX and as printed parts.
@@ -262,16 +275,13 @@ pub struct Written {
 }
 
 /// What `reading` states, about other sides. `right` is `None` for a function, whose definition is `left`.
+/// Functions that were typed by name in `reading` keep their names.
 pub fn restate(reading: &Reading, left: &Expr, right: Option<&Expr>) -> Written {
-    let sides = (left.clone(), right.cloned());
-    let expr = match right {
-        None => left.clone(),
-        Some(right) => Expr::sub(left.clone(), right.clone()),
-    };
+    let sides = reading.names().sides(&(left.clone(), right.cloned()));
     Written {
         text: render::statement(&sides, &reading.statement, false),
         latex: render::statement(&sides, &reading.statement, true),
-        tree: typeset::statement(&Reading { expr, swapped: false, ..reading.clone() }),
+        tree: typeset::statement(&Reading { printed: Some(Printed(whole(sides))), swapped: false, ..reading.clone() }),
     }
 }
 
@@ -374,6 +384,23 @@ fn leading(e: &Expr) -> &Expr {
 
 type Sides = (Expr, Option<Expr>);
 
+/// The expression of a statement: the one side, or the left minus the right one.
+fn whole(sides: Sides) -> Expr {
+    match sides {
+        (e, None) => e,
+        (left, Some(right)) => Expr::sub(left, right),
+    }
+}
+
+/// The n-th root for even n from 4 on.
+fn even_root(u: Expr, n: &Expr) -> Expr {
+    if *n == Expr::int(4) {
+        Expr::unary(UnaryOp::Sqrt, Expr::unary(UnaryOp::Sqrt, u))
+    } else {
+        power(u, Expr::div(Expr::int(1), n.clone()))
+    }
+}
+
 struct Parser {
     items: Vec<Item>,
     pos: usize,
@@ -387,9 +414,25 @@ struct Parser {
     rewrites: Vec<Rewrite>,
     /// See [`Reading::swapped`].
     swapped: bool,
+    /// Make the tree for [`Reading::printed`].
+    named: bool,
 }
 
 impl Parser {
+    /// The same sides with names of functions. `None` if none was typed, or if the second tree says anything else.
+    fn named_sides(&mut self, sides: &Sides, statement: &Statement) -> Option<Sides> {
+        if self.rewrites.is_empty() {
+            return None;
+        }
+        let kept = (self.warnings.clone(), self.rewrites.clone(), self.swapped);
+        (self.pos, self.depth, self.last_atom, self.named, self.swapped) = (0, 0, (0, 0), true, false);
+        let found = self.statement();
+        (self.warnings, self.rewrites, self.swapped) = kept;
+        let (named, about) = found.ok()?;
+        let same = names::expanded(&named.0) == sides.0 && named.1.as_ref().map(names::expanded) == sides.1;
+        (same && about == *statement && named != *sides).then_some(named)
+    }
+
     fn tok(&self) -> &Tok {
         &self.items[self.pos].tok
     }
@@ -911,7 +954,7 @@ impl Parser {
             Some(2) => Ok(sqrt(u)),
             Some(4) => {
                 self.note(Rewrite { function: "root_4(u)", formula: "sqrt(sqrt(u))", domain: "u >= 0" });
-                Ok(sqrt(sqrt(u)))
+                Ok(if self.named { names::root(u, n.clone()) } else { even_root(u, n) })
             }
             Some(k) if k >= 3 && k % 2 == 1 => {
                 self.may_repeat(&u, at)?;
@@ -920,7 +963,7 @@ impl Parser {
             }
             Some(k) if k >= 6 => {
                 self.note(EVEN_ROOT);
-                Ok(power(u, Expr::div(Expr::int(1), n.clone())))
+                Ok(if self.named { names::root(u, n.clone()) } else { even_root(u, n) })
             }
             _ => error(at, "The index of a root must be a whole number from 2 on.", "Write a power for other exponents, as in x^(1/a)."),
         }
@@ -970,10 +1013,16 @@ impl Parser {
                         return error(at, "The base of a logarithm must be positive and different from 1.", suggestion);
                     }
                     self.note(LOG_BASE);
-                    log_base(u, b)
+                    if self.named { names::log(u, b) } else { log_base(u, b) }
                 }
                 (_, None) => {
                     self.may_repeat(&u, at)?;
+                    if let (true, Some(mark)) = (self.named, names::plain(f, &u)) {
+                        return Ok(match exponent {
+                            Some(n) => power(mark, n),
+                            None => mark,
+                        });
+                    }
                     let (expr, rewrite) = expand(f, u);
                     if let Some(rewrite) = rewrite {
                         self.note(rewrite);

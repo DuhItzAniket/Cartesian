@@ -273,7 +273,7 @@ function notAfter(time: number, from: number): string {
   return number(Number((near - ahead * 10 ** (Math.floor(Math.log10(Math.abs(time))) - 2)).toPrecision(3)));
 }
 
-/** A finer run has at least about twice as many steps, if the longest step that somebody set is not as short as its own. */
+/** As `FINER` in bridge/src/run.rs. The engine calls no other run Measured. */
 const isFiner = ({ counts, finerCounts }: RunPart) => finerCounts.steps >= 1.5 * counts.steps;
 
 interface OfRun {
@@ -294,7 +294,8 @@ export function runClaim(part: RunPart, { system, moving }: OfRun): Claim {
   if (end) rest.push(part.failed === null ? end.charAt(0).toLowerCase() + end.slice(1) : end);
   // The end that somebody asked for with a condition is no fault.
   const broken = end !== null && ended !== "condition";
-  const weak = evidence === "Measured" && !isFiner(part);
+  // Both agree, but the second one is no better than the first.
+  const weak = evidence !== "Measured" && done && agreesUntil !== null && agreesUntil === endedAt && !isFiner(part);
 
   if (evidence === "Measured") {
     const differences = part.facts.map((f) => f.difference ?? 0);
@@ -304,15 +305,14 @@ export function runClaim(part: RunPart, { system, moving }: OfRun): Claim {
       `The largest difference to a finer run is ${atMost(largest)}${largest > 0 ? `, in ${names[differences.indexOf(largest)]}` : ""}.`,
       "A second run with a hundredth of the tolerance agrees. The difference is no bound of the error: both runs can miss something shorter than a step.",
     );
-    if (weak) {
-      rest.push("finer run hardly finer");
-      sentences.push("The finer run took hardly more steps, because the longest step is so short. The error can be much larger than the difference.");
-    }
   } else if (!done) {
     sentences.push(part.phase === "comparing" ? "The run is being compared with a finer one." : "The run is not finished.");
   } else if (comparisonLeftOut) {
     if (!broken) rest.push("not compared");
     sentences.push("The comparison with a finer run would take very long and was not started. Nothing is known about the error.");
+  } else if (weak) {
+    rest.push("finer run hardly finer");
+    sentences.push("The finer run agrees, but it took hardly more steps. The error can be much larger than the difference.");
   } else if (agreesUntil !== null) {
     if (!broken) rest.push(`agrees to ${t} ${notAfter(agreesUntil, system.from)}`);
     sentences.push(`No second run confirms this one all the way. Both agree until ${t} = ${notAfter(agreesUntil, system.from)}; the line is dashed from there on.`);

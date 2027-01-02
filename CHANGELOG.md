@@ -25,6 +25,7 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 **Systems of differential equations in the application (1 January 2027)**
 - A system is typed as text: equations of order 1 to 4 in the usual notations, start values, definitions, conditions ([SIMULATION.md, section 8](docs/SIMULATION.md#8-in-the-application)). Missing start values are parameters.
 - Every run is compared with a finer one and is "Measured" only if both agree, otherwise "Preview". Runs work in pieces, can be paused, saved and continued, and give the same bits however they are divided. A condition also ends a run where it loses its value, and a saved run is accepted only for its own system.
+- `abscissa::notation` prints `tan`, `cot`, `sec`, `csc`, logarithms with a base and even roots under the names with which they were typed, in text, LaTeX and printed parts; until now `tan(x)/4` came back as `(sin(x)/cos(x))/4`. Expressions, values, certificates and saved files are the same (2 January 2027).
 - `abscissa::notation`: declared names can end in primes. Without such a name every formula is read as before.
 - Eleven stored runs, `app/testdata/runs.txt`, for the comparison of all systems. Project files can hold a saved run, `[run]`.
 
@@ -200,6 +201,10 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 
 ### Fixed
 
+- **Runs in the application** could be called Measured beside a second run with the same steps: with a longest step of at most a 5,000th of the range, or if a condition ended the run early. The second run now has shorter steps in every case. Ends that lie rows apart, quantities and states that do not move in the first run are compared as well (2 January 2027).
+- **Derivatives in the application** with very small values were called Measured although nothing could have been noticed: a point at which both methods gave 0 counted, and a difference was compared with 1. Now it is compared with the value, and such points do not count (2 January 2027).
+- `y = x^2 {x > 0}` was answered with "A bracket is not closed." Now the message says that a condition inside brackets cannot be read, and proposes the formula without it (2 January 2027).
+- **Surfaces in the application** whose height exists on a line or in a point only, such as z = sqrt(-x²), were called Measured although nearly all of their triangles stand where the formula has no value, and once without any largest distance. They are a Preview now (2 January 2027).
 - The test that sends random proof steps to Lean chose other steps in every run, because it depended on the order of a set. The steps are now the same in every run.
 - **Lost zeros.** Interval endpoints were rounded to nearest, so tiles that contain a zero could be labelled free of zeros.
 - **False equations.** Constants were folded with rounding, for example for 2^53 + 1; folding now happens only if the result is exact.

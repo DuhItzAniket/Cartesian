@@ -404,10 +404,10 @@ fn readings_report_names_rewrites_and_renderings() {
     assert_eq!(r.parameters, ["a", "omega", "phi"]);
     assert_eq!(r.rewrites.len(), 1);
     assert_eq!((r.rewrites[0].function, r.rewrites[0].domain), ("tan(u)", "cos(u) not 0"));
-    assert_eq!(r.text, "y = a*sin(omega*t + phi) + sin(x)/cos(x)");
+    assert_eq!(r.text, "y = a*sin(omega*t + phi) + tan(x)");
     assert_eq!(
         r.latex,
-        r"y = a \sin\left(\omega t + \phi\right) + \frac{\sin\left(x\right)}{\cos\left(x\right)}"
+        r"y = a \sin\left(\omega t + \phi\right) + \tan\left(x\right)"
     );
     for (input, text, latex) in [
         ("1/2x", "(1/2)*x", r"\frac{1}{2} x"),
@@ -1385,6 +1385,63 @@ fn rewritten_functions_agree_with_the_standard_library() {
         assert!((Tape::compile(&cbrt, &["x"]).eval_dual(&[x], 0).der - 1.0 / 12.0).abs() < 1e-16);
         assert!(slope.eval_scalar(&[x]).is_nan());
     }
+}
+
+/// The expression has no tangent, and the printed formula says what was typed. Both are checked by reading it back.
+#[test]
+fn functions_are_printed_under_the_names_that_were_typed() {
+    for (input, text, latex, printed) in [
+        ("y = tan(x)/4", "y = tan(x)/4", r"y = \frac{\tan\left(x\right)}{4}", "y = ((tan(x))/(4))"),
+        ("cot^2 x", "cot(x)^2", r"\cot^{2}\left(x\right)", "cot^(2)(x)"),
+        ("2 sec x csc x", "2*sec(x)*csc(x)", r"2 \sec\left(x\right) \csc\left(x\right)", "2 sec(x) csc(x)"),
+        ("log_2 x", "log_2(x)", r"\log_{2}\left(x\right)", "log₂(x)"),
+        ("log_2^3(x)", "log_2(x)^3", r"\log_{2}\left(x\right)^{3}", "log₂(x)^(3)"),
+        ("-lg(x+1)", "-log_10(x + 1)", r"-\log_{10}\left(x + 1\right)", " − log₁₀(x + 1)"),
+        ("log_a x", "log_a(x)", r"\log_{a}\left(x\right)", "log_a(x)"),
+        ("log_a(x)^2", "log_a(x)^2", r"\log_{a}\left(x\right)^{2}", "(log_a(x))^(2)"),
+        ("log_(v_1)(x)", "log_(v_1)(x)", r"\log_{v_{1}}\left(x\right)", "((ln(x))/(ln(v_1)))"),
+        ("log_(a+1)(x)", "log_(a + 1)(x)", r"\log_{a + 1}\left(x\right)", "((ln(x))/(ln(a + 1)))"),
+        ("root_4(x) + root_6 x", "root_4(x) + root_6(x)", r"\sqrt[4]{x} + \sqrt[6]{x}", "root_4(x) + root_6(x)"),
+        ("sinh(tan x)", "sinh(tan(x))", r"\sinh\left(\tan\left(x\right)\right)", "sinh(tan(x))"),
+        ("tan(tan(log_2 x))", "tan(tan(log_2(x)))", r"\tan\left(\tan\left(\log_{2}\left(x\right)\right)\right)", "tan(tan(log₂(x)))"),
+        // Both forms in one formula stay apart, and what was typed by hand gets no name.
+        ("tan x = sin x/cos x", "tan(x) = sin(x)/cos(x)", r"\tan\left(x\right) = \frac{\sin\left(x\right)}{\cos\left(x\right)}", "tan(x) = ((sin(x))/(cos(x)))"),
+        ("1/cos x", "1/cos(x)", r"\frac{1}{\cos\left(x\right)}", "((1)/(cos(x)))"),
+        ("ln(x)/ln(2)", "ln(x)/ln(2)", r"\frac{\ln\left(x\right)}{\ln\left(2\right)}", "((ln(x))/(ln(2)))"),
+        ("sqrt(sqrt(x))", "sqrt(sqrt(x))", r"\sqrt{\sqrt{x}}", "sqrt(sqrt(x))"),
+    ] {
+        let r = read(input, Text).unwrap();
+        assert_eq!((r.text.as_str(), r.latex.as_str()), (text, latex), "{input}");
+        assert_eq!(linear(&typeset::statement(&r)), printed, "{input}");
+        assert!(check_round_trip(input, &r));
+        // No name in the expression that is computed.
+        assert!(r.expr.free_vars().iter().all(|n| ["x", "a", "v_1"].contains(&n.as_str())), "{input}");
+    }
+    assert_eq!(read("tan x", Text).unwrap().expr, expected("sin(x)/cos(x)"));
+    // `f` and `f = y` as well.
+    assert_eq!(linear(&typeset::statement(&read("tan x = y", Text).unwrap())), "tan(x) = y");
+}
+
+/// Other expressions about a formula have the names that were typed in it, and no others.
+#[test]
+fn names_are_kept_in_other_expressions() {
+    let expr = |source: &str| read(source, Text).unwrap().expr;
+    let typed = read("y = tan(x) + log_2(x) + root_6(x)", Text).unwrap();
+    for (other, text) in [
+        ("2 tan(3x)", "2*tan(3*x)"),
+        ("1/cos(x) + log_3(x)", "1/cos(x) + ln(x)/ln(3)"),
+        ("log_2(tan x)^2", "log_2(tan(x))^2"),
+        ("sin(x)/cos(2x)", "sin(x)/cos(2*x)"),
+        ("root_6(x + 1) + root_4(x)", "root_6(x + 1) + sqrt(sqrt(x))"),
+    ] {
+        assert_eq!(typed.names().written(&expr(other)).text, text, "{other}");
+        let new = restate(&typed, &expr(other), None);
+        assert_eq!(new.text, format!("y = {text}"));
+        assert_eq!(read(&new.text, Text).unwrap().expr, expr(other));
+    }
+    let plain = read("y = sin(x)/cos(x)", Text).unwrap();
+    assert!(plain.printed.is_none());
+    assert_eq!(restate(&plain, &expr("tan x"), None).text, "y = sin(x)/cos(x)");
 }
 
 #[test]

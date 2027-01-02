@@ -163,8 +163,16 @@ impl SurfaceWork {
 
     pub fn finish(self) -> Result<Surface, Error> {
         let unfinished = || Error::new(ErrorKind::Internal, "The surface is not finished.");
+        let mut facts = self.shape.facts().ok_or_else(unfinished)?;
+        // A triangle at the edge of the domain reaches a little beyond it. Where most points of the triangles have no
+        // value, as for a height that exists on a line only, the triangles show what is not there.
+        let edge = facts.points_beyond_edge;
+        if edge > facts.test_points - facts.unresolved_points - edge {
+            (facts.unresolved_points, facts.points_beyond_edge) =
+                (facts.unresolved_points + edge, 0);
+        }
         Ok(Surface {
-            facts: self.shape.facts().ok_or_else(unfinished)?,
+            facts,
             shape: Arc::new(self.shape),
             form: self.form,
             grid: self.grid,

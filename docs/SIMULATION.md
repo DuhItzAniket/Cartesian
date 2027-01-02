@@ -142,14 +142,14 @@ The code is `app/bridge/src/system.rs` (text), `run.rs` (runs) and `packed_run.r
 - A condition that does not hold at the start is an error. One that is exactly fulfilled there and does not improve, such as `y >= 0` for a ball on the ground that does not rise, ends the run at once. Where its first change is 0 as well, a ten-thousandth of the run is computed to see whether it rises, as a rocket at rest does.
 - A condition that falls through 0 ends the run at this place. The engine takes neither a pole nor the border of the domain for such a crossing, for example `sqrt(x) >= 0` where x becomes negative. The application therefore looks at the conditions in every row as well: the run ends at the last row in which they hold. This place is as rough as the distance of the rows, and the run stays a Preview.
 
-**A run** has 2 to 20,000 rows at equal distances, and fewer if a condition ends it so early that their times would not be different numbers. With a condition the end is looked for first, so that the rows are spread over the part that is run. Then a second run follows with a hundredth of the tolerances and with steps of at most a 5,000th of the length, and both are compared row by row, and at their ends.
+**A run** has 2 to 20,000 rows at equal distances, and fewer if a condition ends it so early that their times would not be different numbers. With a condition the end is looked for first, so that the rows are spread over the part that is run. Then a second run follows with a hundredth of the tolerances, and both are compared row by row, and at their ends. Its steps are at most a 5,000th of the part that was run. Where a longest step is given, they are also shorter than it by a factor of 2.5, or 3.2 for the implicit method; with the same limit both runs would take the same steps and agree whatever their error.
 
 | Said about a run | Meaning |
 |---|---|
-| Measured | Both runs ended in the same way, at the same time up to 1 % of the length, without a warning; every quantity has a value in every row; and no state differs by more than 1 % of its range |
+| Measured | Both runs ended in the same way, at the same time up to 1 % of the length, without a warning; every quantity has a value in every row; the second run has at least 1.5 times as many steps; and no state differs by more than 1 % of its range, and no quantity by more than 1 % of its range or of what a change of the states by their range does to it |
 | Preview | everything else, also while the comparison goes on |
 | difference | largest distance from the finer run, per column. It is no bound of the error |
-| agrees until | last time up to which no state differs by more than 1 % of its range |
+| agrees until | last time up to which no state and no quantity differs by more than that |
 | change | largest distance of a column from its first value: for an energy its drift |
 
 A comparison that would take more than 2 × 10⁹ evaluations of a formula is left out, and the run stays a Preview, unless it is asked for. The estimate assumes that steps shrink by 100^(1/5), or 100^(1/4) for the implicit method.

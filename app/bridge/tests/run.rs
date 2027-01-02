@@ -513,7 +513,10 @@ fn rows_have_different_times_however_early_a_run_ends() {
         let run = done(&ask(&format!("x' = 1; x(1) = 0; x <= {limit}"), &[], 5.0));
         let times: Vec<f64> = rows(&run).map(|r| r[0]).collect();
         assert!(times.windows(2).all(|w| w[0] < w[1]), "{limit}: {times:?}");
-        assert!(times.len() >= 2 && run.ended() == Ended::Event && run.is_measured());
+        assert!(times.len() >= 2 && run.ended() == Ended::Event);
+        // Up to the first end there are only 5 numbers, too few for shorter steps.
+        let steps = (run.counts().steps, run.finer_counts().steps);
+        assert_eq!(run.is_measured(), limit != "1e-15", "{limit}: {steps:?}");
         near(
             times[times.len() - 1],
             1.0 + limit.parse::<f64>().unwrap(),
@@ -576,6 +579,157 @@ fn both_runs_can_miss_the_same_impulse() {
     near(last(&seen)[1], 0.0002 * std::f64::consts::PI.sqrt(), 1e-8);
 }
 
+/// Where a longest step and not the tolerance sets the steps, both runs had the same ones, and a difference of
+/// 2.8e-5 stood beside an error of 1.7e-3. Now the finer run has 2.5 times as many, and the difference shows the error.
+#[test]
+fn the_finer_run_is_finer_however_short_the_longest_step_is() {
+    let text = "x'' = -10000 x; x(0) = 1; x'(0) = 0";
+    for (method, longest) in [
+        (Method::Explicit, 0.004),
+        (Method::Explicit, 0.0041),
+        (Method::Explicit, 0.002),
+        (Method::Implicit, 0.002),
+    ] {
+        let run = done(&RunRequest {
+            rows: 40,
+            relative: 1e-2,
+            absolute: 1e-4,
+            method,
+            longest,
+            ..ask(text, &[], 20.0)
+        });
+        let (steps, finer) = (run.counts().steps, run.finer_counts().steps);
+        assert!(finer > 2 * steps, "{longest}: {steps} and {finer}");
+        let error = error(&run, |t| [(100.0 * t).cos(), -100.0 * (100.0 * t).sin()]);
+        let difference = run.facts().iter().map(|f| f.difference).fold(0.0, f64::max);
+        assert!(
+            run.is_measured() && error < 1.1 * difference,
+            "{longest}: {error:e} and {difference:e}"
+        );
+    }
+}
+
+/// The part that is run counts, and not how far it could have gone. Both runs had 4 steps.
+#[test]
+fn the_finer_run_is_made_for_the_part_that_is_run() {
+    let fall = "y'' = -10; y(0) = 5; y'(0) = 0; y >= 0";
+    let run = done(&ask(fall, &[], 1e5));
+    near(last(&run)[0], 1.0, 1e-12);
+    assert!(
+        run.is_measured() && run.finer_counts().steps >= 5000,
+        "{:?}",
+        run.finer_counts()
+    );
+}
+
+/// If the finer run never reaches the condition, it ends shortly behind the place where the run ended.
+#[test]
+fn a_condition_that_the_finer_run_does_not_meet_costs_no_endless_comparison() {
+    // The steps of the run are so wide that the error carries x over the limit.
+    let text = "x'' = -x; x(0) = 1; x'(0) = 0; x < 1.001";
+    let run = done(&RunRequest {
+        relative: 1e-2,
+        absolute: 1e-2,
+        rows: 20,
+        ..ask(text, &[], 1e5)
+    });
+    assert!(
+        run.ended() == Ended::Event && !run.is_measured(),
+        "{:?}",
+        run.counts()
+    );
+    let (end, finer) = (last(&run)[0], run.finer_counts());
+    assert!(
+        finer.time < 1.03 * end && finer.steps < 20_000,
+        "{end} and {finer:?}"
+    );
+}
+
+/// A run that ends up to some rows earlier or later than the finer one is compared at its end as well. x is the
+/// time here, so its difference is at least the one of the two ends.
+#[test]
+fn ends_that_lie_rows_apart_are_compared() {
+    let mut apart = 0;
+    for speed in ["20", "31", "44", "57", "60", "73", "85", "91"] {
+        let text =
+            format!("x' = 1; x(0) = 0; y'' = -{speed}^2 y; y(0) = 1; y'(0) = 0; y >= 2x/3 - 1");
+        let run = done(&RunRequest {
+            relative: 1e-2,
+            absolute: 1e-2,
+            ..ask(&text, &[], 40.0)
+        });
+        let (end, other) = (last(&run)[0], run.finer_counts().time);
+        if run.ended() != Ended::Event || (end - other).abs() > 0.01 * end {
+            assert!(!run.is_measured());
+            continue;
+        }
+        apart += ((end - other).abs() > run.facts()[0].high / 2000.0) as u32;
+        let difference = run.facts()[0].difference;
+        assert!(
+            difference > 0.999 * (end - other).abs(),
+            "{speed}: {end} and {other}, {difference:e}"
+        );
+    }
+    assert!(apart >= 2, "{apart}");
+}
+
+/// A run that stands still agrees only with one that stands still. It missed an impulse that moves the finer one by
+/// 0.0035, and called that one percent of 1000, or of 1.
+#[test]
+fn a_run_that_shows_no_change_agrees_with_no_other() {
+    for start in ["1000", "0"] {
+        let text = format!("x' = e^(-((t - 50.05)/0.002)^2); x(0) = {start}");
+        let run = done(&ask(&text, &[], 100.0));
+        let x = run.facts()[0];
+        assert!(x.high - x.low < 1e-6 && x.difference > 0.003, "{x:?}");
+        assert!(!run.is_measured() && run.agrees_until() < 51.0, "{start}");
+    }
+    // Nothing moves in both of them.
+    let still = done(&ask("x' = 0; x(0) = 1000; y' = -y; y(0) = 0", &[], 100.0));
+    assert!(still.is_measured() && still.largest_share() == 0.0);
+}
+
+/// The states agree within a few thousandths, and yet a quantity does not, near a pole or where only one of the runs
+/// has a value. A conserved one has no range apart from its error and agrees.
+#[test]
+fn quantities_have_to_agree_too() {
+    let quantity = |q: &str| {
+        done(&RunRequest {
+            relative: 1e-3,
+            absolute: 1e-5,
+            rows: 200,
+            ..ask(&format!("{OSCILLATOR}; {q}"), &[], 20.0)
+        })
+    };
+    for q in [
+        "E = x'^2 + x^2",
+        "E = x'^2 + x^2 - 1",
+        "E = 1000 + x",
+        "E = t",
+        "E = x^3 - 3x",
+    ] {
+        let run = quantity(q);
+        assert!(
+            run.is_measured() && run.agrees_until() == 20.0,
+            "{q}: {:?}",
+            run.facts()[2]
+        );
+    }
+    for q in [
+        "E = 1/(x - 1.0003)",
+        "E = ln(1.00001 - x)",
+        "E = sqrt(0.9999 + x)",
+    ] {
+        let run = quantity(q);
+        assert!(run.facts()[0].difference < 0.005, "{q}");
+        assert!(
+            !run.is_measured() && run.agrees_until() < 20.0,
+            "{q}: {:?}",
+            run.facts()[2]
+        );
+    }
+}
+
 // Rates, quantities and facts --------------------------------------------------------------------------------
 
 #[test]
@@ -601,7 +755,11 @@ fn rates_are_the_derivatives_of_all_columns() {
 /// A quantity without a value in one row keeps its facts from the others, and the run is a Preview.
 #[test]
 fn a_quantity_without_a_value_is_no_measured_result() {
-    let run = done(&ask("x' = 1; x(0) = 0; q = 1/x; s = sqrt(x - 1)", &[], 2.0));
+    // No row lies at x = 1, where rounding decides whether s has a value.
+    let run = done(&RunRequest {
+        rows: 1999,
+        ..ask("x' = 1; x(0) = 0; q = 1/x; s = sqrt(x - 1)", &[], 2.0)
+    });
     let [x, q, s] = run.facts() else { panic!() };
     assert!(x.difference < 1e-9 && !run.is_measured() && run.agrees_until() == 2.0);
     assert!(q.first == f64::INFINITY && (q.low - 0.5).abs() < 1e-9 && q.change.is_nan());

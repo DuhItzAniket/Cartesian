@@ -2,6 +2,7 @@
 //!
 //! The brackets are those of [`super::render`]: they stand where the tree of the expression needs them.
 
+use super::names::{self, Name};
 use super::render::{hyperbolic, odd_root_of};
 use super::{Reading, Relation, Statement, is_function_name};
 use crate::ast::{BinOp, Expr, UnaryOp, latex_scientific};
@@ -29,8 +30,9 @@ pub enum Node {
     Brackets(Box<Node>),
     /// Absolute value.
     Bars(Box<Node>),
-    /// A function with its argument, which is printed in brackets, and its exponent.
-    Call { name: &'static str, power: Option<Box<Node>>, of: Box<Node> },
+    /// A function with its argument, which is printed in brackets, and its exponent. The base of a logarithm is part
+    /// of the name if it is a number: `log₂`.
+    Call { name: String, power: Option<Box<Node>>, of: Box<Node> },
 }
 
 /// Binding strength, weakest first.
@@ -49,7 +51,7 @@ const MINUS: &str = "−";
 
 /// The formula as it was read: both sides with the relation, or the expression alone.
 pub fn statement(reading: &Reading) -> Node {
-    let e = &reading.expr;
+    let e = reading.printed.as_ref().map_or(&reading.expr, |p| &p.0);
     let sides = |sign: &'static str| match e {
         Expr::Binary(BinOp::Sub, l, r) => Node::Row(vec![expression(l), Node::Sign(sign), expression(r)]),
         _ => expression(e),
@@ -168,7 +170,14 @@ fn number(v: f64) -> (Node, Level) {
 }
 
 fn set(e: &Expr) -> (Node, Level) {
-    let call = |name, u: &Expr| (Node::Call { name, power: None, of: boxed(u) }, Atom);
+    let call = |name: &str, u: &Expr| (Node::Call { name: name.into(), power: None, of: boxed(u) }, Atom);
+    if let Some((name, u)) = names::named(e) {
+        return match name {
+            Name::Plain(name) => call(name, u),
+            Name::Log(base) => logarithm(base, u),
+            Name::Root(n) => (Node::Root { index: Some(boxed(n)), of: boxed(u) }, Atom),
+        };
+    }
     if let Some((function, u)) = hyperbolic(e) {
         return call(function, u);
     }
@@ -197,8 +206,26 @@ fn set(e: &Expr) -> (Node, Level) {
             BinOp::Pow => power(l, r),
             BinOp::Min | BinOp::Max => {
                 let pair = row([expression(l), Node::Sign(","), expression(r)]);
-                (Node::Call { name: op.name(), power: None, of: Box::new(pair) }, Atom)
+                (Node::Call { name: op.name().into(), power: None, of: Box::new(pair) }, Atom)
             }
+        },
+    }
+}
+
+/// A logarithm with its base as an index. A base that is no number and no single letter cannot be one here, so the
+/// quotient is printed that is computed.
+fn logarithm(base: &Expr, u: &Expr) -> (Node, Level) {
+    match base {
+        Expr::Num(v) if base.as_exact_int().is_some() => {
+            let digits = v.to_string().chars().filter_map(|c| char::from_u32('₀' as u32 + c.to_digit(10)?)).collect::<String>();
+            (Node::Call { name: format!("log{digits}"), power: None, of: boxed(u) }, Atom)
+        }
+        _ => match expression(base) {
+            Node::Name { base: letter, index: None } => {
+                let name = Node::Name { base: "log".into(), index: Some(letter) };
+                (row([name, Node::Brackets(boxed(u))]), Power)
+            }
+            _ => set(&super::log_base(u.clone(), base.clone())),
         },
     }
 }
@@ -254,10 +281,13 @@ fn power(base: &Expr, exponent: &Expr) -> (Node, Level) {
     if exponent.as_exact_int().is_some_and(|n| n >= 2) {
         let function = hyperbolic(base).or_else(|| match base {
             Expr::Unary(op @ (UnaryOp::Sin | UnaryOp::Cos | UnaryOp::Ln), u) => Some((op.name(), &**u)),
-            _ => None,
+            _ => match names::named(base)? {
+                (Name::Plain(name), u) => Some((name, u)),
+                _ => None,
+            },
         });
         if let Some((name, u)) = function {
-            return (Node::Call { name, power: Some(boxed(exponent)), of: boxed(u) }, Power);
+            return (Node::Call { name: name.into(), power: Some(boxed(exponent)), of: boxed(u) }, Power);
         }
     }
     (Node::Power(Box::new(unsigned(base, Atom)), boxed(exponent)), Power)

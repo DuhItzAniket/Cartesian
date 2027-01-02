@@ -28,7 +28,7 @@ test("every notation of the help is read as the help shows it", () => {
   const shown = notation.map((text) => [text, lineOf(rightOf(read(`y = ${text}`).tree))]);
   assert.deepEqual(shown, [
     ["1/2x", "1/2 x"], ["e^2x", "e² x"], ["sin^2 x", "sin²(x)"], ["log x", "ln(x)"],
-    ["log_2 x", "ln(x)/ln(2)"], ["cbrt(x)", "root_3(x)"], ["x_1 + alpha", "x_1 + α"], ["\\frac{x}{2}", "x/2"],
+    ["log_2 x", "log₂(x)"], ["cbrt(x)", "root_3(x)"], ["x_1 + alpha", "x_1 + α"], ["\\frac{x}{2}", "x/2"],
   ]);
   // Half of x, and not one divided by 2x.
   const half = rightOf(read("y = 1/2x").tree);

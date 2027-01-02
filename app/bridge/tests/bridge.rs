@@ -449,6 +449,128 @@ fn errors_name_the_place() {
     assert_eq!((open.opening, open.position), (Some(7), None));
 }
 
+/// `y = x^2 {x > 0}` was answered with "A bracket is not closed.", although it is.
+#[test]
+fn a_relation_in_closed_brackets_is_named() {
+    let condition = "A condition inside brackets cannot be read.";
+    let equation = "An equation inside brackets cannot be read.";
+    for (text, position, message, proposal) in [
+        ("y = x^2 {x > 0}", 8, condition, "y = x^2"),
+        ("y = x^2 (0 < x < 5)", 8, condition, "y = x^2"),
+        (
+            "y = x^{2} \\left\\{x \\ge 0\\right\\}",
+            16,
+            condition,
+            "y = x^{2}",
+        ),
+        (
+            "y = \\frac{x}{2} \\{x>0\\}",
+            17,
+            condition,
+            "y = \\frac{x}{2}",
+        ),
+        ("x^2 + y^2 < 4 {y > 0}", 14, condition, "x^2 + y^2 < 4"),
+        ("y = {x > 0: x^2, x < 0: 0}", 4, condition, ""),
+        ("y = max(x, 1 > 2)", 7, condition, ""),
+        ("(y = x + (1))", 0, equation, "y = x + (1)"),
+        ("y = (x = 2)", 4, equation, ""),
+    ] {
+        let e = read(text).unwrap_err();
+        assert_eq!(
+            (e.message.as_str(), e.position),
+            (message, Some(position)),
+            "{text}"
+        );
+        assert_eq!(e.opening, None, "{text}");
+        let proposals: Vec<&str> = e.proposals.iter().map(|p| p.text.as_str()).collect();
+        let expected: Vec<&str> = [proposal].into_iter().filter(|p| !p.is_empty()).collect();
+        assert_eq!(proposals, expected, "{text}");
+    }
+}
+
+/// `y = tan(x)/4` came back as (sin(x)/cos(x))/4, and nobody knew it again. What is computed is the same.
+#[test]
+fn functions_keep_the_names_that_were_typed() {
+    let formula = read("y = tan(x)/4 + log_2 x").unwrap();
+    assert_eq!(formula.reading.text, "y = tan(x)/4 + log_2(x)");
+    let latex = "y = \\frac{\\tan\\left(x\\right)}{4} + \\log_{2}\\left(x\\right)";
+    assert_eq!(formula.reading.latex, latex);
+    let json = formula.to_json();
+    let tree = r#"["row",["name","y",null],["sign","="],["row",["fraction",["call","tan",null,["name","x",null]],["number","4"]],["sign","+"],["call","log₂",null,["name","x",null]]]]"#;
+    assert!(json.contains(&format!("\"tree\":{tree}")), "{json}");
+    let typed = Request {
+        equation: "y = tan(x)/4 + log_2 x",
+        names: vec![],
+        values: vec![],
+        view: View {
+            x_min: -5.0,
+            x_max: 5.0,
+            y_min: -4.0,
+            y_max: 4.0,
+        },
+        depth: 7,
+        method: Method::Interval,
+        tiles: true,
+        fingerprint: true,
+        section: None,
+    };
+    let by_hand = Request {
+        equation: "y = (sin(x)/cos(x))/4 + ln(x)/ln(2)",
+        ..typed.clone()
+    };
+    assert_eq!(plot(&typed).unwrap(), plot(&by_hand).unwrap());
+    assert!(
+        read(by_hand.equation)
+            .unwrap()
+            .to_json()
+            .contains("[\"call\",\"sin\"")
+    );
+    // A correction is shown with them as well.
+    let proposals = read("y = tan(x").unwrap_err().proposals;
+    assert!(format!("{:?}", proposals[0].tree).contains("\"tan\""));
+}
+
+/// What a message says about brackets is so, for all short rows of these tokens.
+#[test]
+fn messages_about_brackets_are_true() {
+    let parts = ["x", "(", ")", "{", "}", "[", "=", ">", "+"];
+    let mut seen = [0; 4];
+    for code in 0..parts.len().pow(6) {
+        let row: Vec<&str> = (0..6)
+            .map(|i| parts[code / parts.len().pow(i) % parts.len()])
+            .collect();
+        let text = row.join(" ");
+        let Err(e) = read(&text) else { continue };
+        // The pairs of the whole text, whatever stands between them.
+        let (mut open, mut unopened, mut crossed) = (Vec::new(), false, false);
+        for part in &row {
+            match *part {
+                "(" | "[" | "{" => open.push(*part),
+                ")" | "}" => match open.pop() {
+                    None => unopened = true,
+                    Some(o) => crossed |= (o == "(") != (*part == ")") || o == "[",
+                },
+                _ => {}
+            }
+        }
+        for (i, (words, is_true)) in [
+            ("is not closed", !open.is_empty() || crossed),
+            ("no opening bracket", unopened || crossed),
+            ("does not match", crossed),
+            ("inside brackets", text.contains(['=', '>'])),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if e.message.contains(words) {
+                seen[i] += 1;
+                assert!(is_true, "{text}: {}", e.message);
+            }
+        }
+    }
+    assert!(seen.iter().all(|n| *n > 100), "{seen:?}");
+}
+
 #[test]
 fn proposals_are_complete_equations() {
     for (equation, expected) in [
