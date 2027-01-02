@@ -13,7 +13,10 @@
 {:else}{lineOf(tree)}{/if}
 
 <style>
+  /* Fractions in two lines keep apart. */
   span {
+    display: inline-block;
+    padding-block: 2px;
     white-space: nowrap;
   }
 </style>

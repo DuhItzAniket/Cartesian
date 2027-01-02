@@ -162,6 +162,8 @@
     grid-column: 1 / -1;
     min-width: 0;
     margin: calc(4px * var(--gap)) 0 0;
+    /* Below it the sheet fades where it goes on. */
+    scroll-margin-bottom: 18px;
     outline: none;
   }
   .algebra:focus-visible {
@@ -185,7 +187,8 @@
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: 0 20px;
+    gap: 4px 20px;
+    padding: 2px 0;
   }
   .form {
     min-width: 0;
