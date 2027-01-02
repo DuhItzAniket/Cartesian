@@ -20,7 +20,7 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 - A project keeps its four pictures with views and axes while another one is open, in its file and after a reload. The file holds axes, view, path and directions of a run ([PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md#4-simulations-and-data-version-3)), and its state if the project is saved. A state from another version or system is refused with that reason, and the run is computed again.
 - The device check compares the eleven stored runs, within 1e-9 and not bit by bit.
 - The dialog of the examples shows all four pictures at once. The help shows the keys of the open picture first.
-- **Fixed:** more than four small pictures of runs at the same time closed each other. The dots of a former path that goes around more than once filled its gaps, so it looked like a present one. Keys for formulas, tools and the button Table were cut off or covered with text at 200 percent on phones.
+- **Fixed:** more than four small pictures of runs at the same time closed each other. The dots of a former path that goes around more than once filled its gaps, so it looked like a present one. A long run had no share and no Stop if the run before it ended a moment after the change, or if it followed a slider. Keys for formulas, tools and the button Table were cut off or covered with text at 200 percent on phones.
 
 **Systems of differential equations in the application (1 January 2027)**
 - A system is typed as text: equations of order 1 to 4 in the usual notations, start values, definitions, conditions ([SIMULATION.md, section 8](docs/SIMULATION.md#8-in-the-application)). Missing start values are parameters.

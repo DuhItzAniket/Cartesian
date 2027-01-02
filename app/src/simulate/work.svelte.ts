@@ -501,6 +501,10 @@ export class SimulationWork {
   #begin(): void {
     this.#fault = null;
     this.#halted = false;
+    this.#wait();
+  }
+  /** Something is computed. If it takes long, the line says so and offers to stop it. */
+  #wait(): void {
     if (this.#late || this.#lateTimer !== undefined) return;
     this.#lateTimer = setTimeout(() => {
       this.#lateTimer = undefined;
@@ -523,7 +527,10 @@ export class SimulationWork {
 
   #show(run: FollowedRun): void {
     this.#run = run;
-    if (run.part.done) this.#onTime();
+    // A former run can answer after the change, and its end says nothing about the one that is waited for. The one that is
+    // compared begins by itself when a value rests.
+    if (this.#isPresent && run.part.done) this.#onTime();
+    else if (this.#isPresent && !run.moving && !this.#halted) this.#wait();
     if (run.rowCount === 0) return;
     this.#seen = run;
     // While a value moves, every run is a little late when it comes. As long as they come, the picture follows.

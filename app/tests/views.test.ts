@@ -132,6 +132,41 @@ test("a run is saved with its project and goes on where it was", async () => {
   for (const { work } of [first, second, third]) work.reset();
 });
 
+test("a run that takes long can be stopped, also if a former one ends after the change, and when a slider rests", async () => {
+  const engine = wasmEngine();
+  let hold: Promise<void> | null = null;
+  const slow = altered(engine, {
+    continueRun: async (...a: Parameters<Engine["continueRun"]>) => {
+      const answer = await engine.continueRun(...a);
+      if (hold) await hold;
+      // No answer of a long run comes at once.
+      else await new Promise((resolve) => setTimeout(resolve, 20));
+      return answer;
+    },
+  });
+  const { host, work } = page(example("Orbit"), slow);
+  let release = () => {};
+  hold = new Promise((resolve) => (release = resolve));
+  work.follow(true);
+  await until(() => work.reading !== null);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  // The first run has answered, and the page does not know it yet.
+  work.adjust({ longest: 0.00002 });
+  hold = null;
+  release();
+  await until(() => work.line.work !== null && work.run !== null);
+  assert.ok(work.line.work!.stop && !work.run!.part.done);
+  work.halt();
+  assert.equal(work.line.work, null);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  assert.equal(work.line.work, null, "an answer that was on its way does not say that something is computed");
+  // The run of a slider is quick or not; the one that is compared follows by itself and can be stopped as well.
+  host.change(changeParameter(host.project, "y'(0)", { value: 1.5 }));
+  await until(() => work.run !== null && !work.run.moving && work.line.work !== null);
+  assert.equal(work.run!.part.done, false);
+  work.reset();
+});
+
 test("nothing is computed while another picture is open, and the run goes on afterwards", async () => {
   const engine = wasmEngine();
   let asked = 0;
