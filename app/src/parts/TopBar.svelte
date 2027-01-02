@@ -2,7 +2,8 @@
   import { closedByBack } from "../back.svelte.ts";
   import { commands, inBar, keyText, moreItems } from "../commands.ts";
   import type { Session } from "../session.svelte.ts";
-  import Icon from "./Icon.svelte";
+  import { keepFocus } from "./focus.ts";
+import Icon from "./Icon.svelte";
   import IconButton from "./IconButton.svelte";
   import Logo from "./Logo.svelte";
   import Menu, { type MenuItem } from "./Menu.svelte";
@@ -11,6 +12,7 @@
   let { session, layout }: { session: Session; layout: string } = $props();
   const small = $derived(layout === "phone" || layout === "flat");
   let renaming = $state(false);
+  let right: HTMLDivElement;
   closedByBack(() => renaming, () => (document.activeElement as HTMLElement | null)?.blur());
 
   const all = $derived(commands(session));
@@ -71,9 +73,9 @@
     {/if}
   </div>
   {#if layout !== "phone"}<Places {session} kind={layout === "flat" ? "signs" : "bar"} />{/if}
-  <div class="right">
+  <div class="right" bind:this={right}>
     {#each buttons as c (c.id)}
-      <IconButton icon={c.icon!} label={c.label} shortcut={c.keys && !small ? keyText(c.keys) : undefined} pressed={c.checked} disabled={c.disabled} onclick={c.run} />
+      <IconButton icon={c.icon!} label={c.label} shortcut={c.keys && !small ? keyText(c.keys) : undefined} pressed={c.checked} disabled={c.disabled} onclick={() => void keepFocus(c.run, () => right.querySelector<HTMLElement>(".btn:not(:disabled)"))} />
     {/each}
     <Menu label="More" items={moreItems(session, layout)} />
   </div>

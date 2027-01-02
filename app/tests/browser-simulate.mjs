@@ -503,6 +503,11 @@ export const simulateSingle = {
     const { page, press } = t;
     const rest = () => line(page).locator(".claim").innerText();
     await until("the comparison", () => page.locator('[data-test=line] .work').innerHTML().then((h) => h.includes("Comparing with a finer run")).catch(() => false), 20000);
+    const focused = () => page.evaluate(() => document.activeElement?.ariaLabel || document.activeElement?.className || "nothing");
+    await line(page).getByRole("button", { name: "Stop" }).press("Enter");
+    await until("the keyboard at Go on", async () => (await focused()) === "Go on");
+    await page.keyboard.press("Enter");
+    await until("the keyboard in the line", async () => /claim/.test(await focused()));
     await press(line(page).getByRole("button", { name: "Stop" }));
     await openDetails(t);
     assert.match(await statement(page).innerText(), /The comparison with a finer run was stopped\. Nothing is known about the error\./);

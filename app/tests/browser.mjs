@@ -2292,6 +2292,8 @@ const single = {
     for (const name of ["Space", "Simulate", "Data"]) await go(name);
     await undo.click();
     await until("the plane", async () => /Plane/.test(await chosen()));
+    // It was the last step, so its button rests.
+    await until("the focus at Redo", () => page.getByRole("button", { name: "Redo", exact: true }).evaluate((e) => e === document.activeElement));
     assert.equal(await page.getByRole("button", { name: /^Edit equation 1/ }).count(), 0, "one step takes the equation back");
     await go("Data");
     await page.getByRole("button", { name: "Redo", exact: true }).click();
@@ -2302,6 +2304,20 @@ const single = {
     await add(t, "y = 2x");
     await settled(page);
     const focused = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.tagName);
+    // An equation goes down by two places without being looked for in between, by its keys and by its menu.
+    await page.getByRole("button", { name: /^Edit equation 1/ }).focus();
+    for (const n of [2, 3]) {
+      await page.keyboard.press("Alt+ArrowDown");
+      await until(`the focus at equation ${n}`, async () => new RegExp(`^Edit equation ${n}: y = x`).test(await focused()));
+    }
+    for (const n of [2, 1]) {
+      await page.keyboard.press("Alt+ArrowUp");
+      await until(`the focus at equation ${n}`, async () => new RegExp(`^Edit equation ${n}: y = x`).test(await focused()));
+    }
+    await page.getByRole("button", { name: "More for equation 1" }).press("Enter");
+    await page.getByRole("menuitem", { name: /^Move down/ }).press("Enter");
+    await until("the focus at the menu", async () => /^More for equation 2/.test(await focused()));
+    await page.getByRole("button", { name: "Undo", exact: true }).press("Enter");
     for (const [n, next] of [[2, /^Edit equation 2: y = 2x/], [2, /^Edit equation 1: y = x/], [1, /^(Type an equation|Equation 1)$/]]) {
       await page.getByRole("button", { name: `More for equation ${n}` }).focus();
       await page.keyboard.press("Enter");

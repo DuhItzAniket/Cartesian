@@ -18,7 +18,7 @@
   import Sign from "./Sign.svelte";
   import { equationMenu } from "./equation-menu.ts";
   import { fade } from "./fade.ts";
-  import { focusEntry } from "./focus.ts";
+  import { focusEntry, keepFocus } from "./focus.ts";
 
   interface Props {
     session: Session;
@@ -89,7 +89,7 @@
     if (session.inSpace && e.key !== "Tab" && !e.key.startsWith("Shift")) session.select(id);
     if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
     e.preventDefault();
-    session.move(id, e.key === "ArrowUp" ? -1 : 1);
+    void keepFocus(() => session.move(id, e.key === "ArrowUp" ? -1 : 1));
   }
 
   function take(text: string) {

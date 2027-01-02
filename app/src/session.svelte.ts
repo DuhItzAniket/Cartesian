@@ -1306,9 +1306,9 @@ function made(project: Project): Project {
   return rest;
 }
 
+const hasFailed = (reading: Reading): reading is Reading & { readonly ok: false } => !reading.ok && reading.kind === "internal";
 const readingKey = (text: string, place: Place) => `${place} ${text}`;
 
-const hasFailed = (reading: Reading): reading is Reading & { readonly ok: false } => !reading.ok && reading.kind === "internal";
 /** A copy without one entry, or the same map or set if it is not in it. */
 function without<T extends ReadonlySet<number> | ReadonlyMap<number, unknown>>(all: T, id: number): T {
   if (!all.has(id)) return all;
@@ -1326,12 +1326,14 @@ async function copy(text: string): Promise<boolean> {
     await navigator.clipboard.writeText(text);
     return true;
   } catch {
-    // Some web views know only the old way.
+    // Some web views know only the old way. It takes the focus.
+    const before = document.activeElement as HTMLElement | null;
     const field = document.body.appendChild(document.createElement("textarea"));
     field.value = text;
     field.select();
     const done = document.execCommand("copy");
     field.remove();
+    before?.focus();
     return done;
   }
 }

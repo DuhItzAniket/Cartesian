@@ -1,6 +1,7 @@
 import { algebraItems } from "../algebra/commands.ts";
 import type { Equation } from "../project/project.ts";
 import type { Session } from "../session.svelte.ts";
+import { keepFocus } from "./focus.ts";
 import type { MenuItem } from "./Menu.svelte";
 
 /** `keyboard` adds the keys that do the same. `deleted` is called when the entry is gone. */
@@ -22,8 +23,8 @@ export function equationMenu(session: Session, equation: Equation, keyboard = tr
     ...(equation.shape ? [] : [{ label: "Copy as LaTeX", disabled: !readable, action: () => void session.copyLatex(id) } as const]),
     ...(equation.shape ? [] : [{ label: other === "space" ? "Draw in space" : "Draw in the plane", icon: other === "space" ? "cube" : "graph", disabled: !readable, action: () => session.send(id, other) } as const]),
     ...algebraItems(session, equation),
-    { label: "Move up", note: keyboard ? "Alt \u2191" : undefined, apart: true, disabled: at <= 0, action: () => session.move(id, -1) },
-    { label: "Move down", note: keyboard ? "Alt \u2193" : undefined, disabled: at < 0 || at === session.entries.length - 1, action: () => session.move(id, 1) },
+    { label: "Move up", note: keyboard ? "Alt \u2191" : undefined, apart: true, disabled: at <= 0, action: () => void keepFocus(() => session.move(id, -1)) },
+    { label: "Move down", note: keyboard ? "Alt \u2193" : undefined, disabled: at < 0 || at === session.entries.length - 1, action: () => void keepFocus(() => session.move(id, 1)) },
     { label: "Delete", icon: "close", apart: true, action: () => (session.remove(id), deleted()) },
   ];
 }

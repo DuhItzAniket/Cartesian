@@ -4,6 +4,7 @@
   import { closedByBack } from "../back.svelte.ts";
   import { NO_VALUE, spoken } from "../claims.ts";
   import { claimOf, nameOf, type LineContent } from "../line.ts";
+import { keepFocus } from "./focus.ts";
   import type { Session } from "../session.svelte.ts";
   import ClaimText from "./ClaimText.svelte";
   import Icon from "./Icon.svelte";
@@ -71,7 +72,9 @@
     session.notice = null;
   };
 
-  const act = () => claim?.action && content.act?.(claim.action.kind);
+  /** Stop and Go on change places, and the keyboard goes with them, or to the words until the other one is there. */
+  const keep = (action: () => void) => void keepFocus(action, () => line.querySelector<HTMLElement>(".ask button") ?? button);
+  const act = () => keep(() => claim?.action && content.act?.(claim.action.kind));
 
   let line: HTMLElement;
   let button = $state<HTMLButtonElement>();
@@ -141,7 +144,7 @@
     <span class="work">
       <Sign kind="working" size={20} name={work.name} title={work.name} />
       {#if work.share !== null}<span class="s">{Math.round(100 * work.share)} %</span>{/if}
-      {#if work.stop}<IconButton icon="stop" label="Stop" onclick={() => work.stop?.()} />{/if}
+      {#if work.stop}<IconButton icon="stop" label="Stop" onclick={() => keep(() => work.stop?.())} />{/if}
     </span>
   {/if}
 {/snippet}
