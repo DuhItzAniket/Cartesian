@@ -1,7 +1,7 @@
 // Formulas of steps as they are shown. Nothing is computed here: the parts of a formula are put into another order.
 import type { FormulaNode } from "../engine/types.ts";
 import { setOf } from "../formula/setting.ts";
-import { isHigh, lineOf } from "../formula/text.ts";
+import { isHigh } from "../formula/text.ts";
 
 const sign = (text: string): FormulaNode => ["sign", text];
 /** Nothing to see. Beside it a plus or minus is one between two terms and has the space for that. */
@@ -49,11 +49,17 @@ export function piecesOf(tree: FormulaNode): (string | FormulaNode)[][] {
   return pieces.map((piece) => piece.map((part) => (Array.isArray(part) ? (["row", ...part] as unknown as FormulaNode) : part)));
 }
 
+/** Letters, numbers, operations and pairs of brackets. Their width on paper says less: x x is as wide as x². */
+function partsIn(node: FormulaNode): number {
+  const inside = node.slice(1).filter((part) => Array.isArray(part)) as unknown as FormulaNode[];
+  return inside.reduce((sum, part) => sum + partsIn(part), node[0] === "row" ? 0 : 1);
+}
+
 /**
- * Whether the result is shorter to somebody who reads it. The engine counts the parts of its graph, in which equal ones count
- * once and functions such as cosh are written with others, so a form with fewer parts can be longer on paper.
+ * Whether the result is no longer to somebody who reads it. The engine counts the parts of its graph, in which equal ones
+ * count once and functions such as cosh are written with others, so a form with fewer parts can be longer on paper.
  */
-export const isShorter = (result: FormulaNode, before: FormulaNode): boolean => lineOf(result).length < lineOf(before).length;
+export const isShorter = (result: FormulaNode, before: FormulaNode): boolean => partsIn(result) <= partsIn(before);
 
 /** Steps that are seen at first: all of a few, or the first two and the last two. */
 const MOST = 6;

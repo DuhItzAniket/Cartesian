@@ -49,8 +49,8 @@ test("of many steps the first two and the last two are seen", () => {
 });
 
 test("words: no fourth kind of evidence, and the limit of the search is said", async () => {
-  assert.equal(unchangedText(await engine.simplify("y = x/x")), "No shorter form found");
-  assert.equal(unchangedText(await engine.simplify("y = (x^2+1)^2 - (x^2-1)^2")), "No shorter form found, search stopped at its limit");
+  assert.equal(unchangedText(await engine.simplify("y = x/x")), "No shorter form found by ring rules");
+  assert.equal(unchangedText(await engine.simplify("y = (x^2+1)^2 - (x^2-1)^2")), "No shorter form found by ring rules, search stopped at its limit");
   const lost = await engine.simplify("y = 1/x - 1/x");
   assert.equal(stepsSentence(lost), "Replayed by this application, not by Lean. Both forms are equal wherever both are defined and the conditions beside the result hold.");
   for (const stop of ["limit", "proof"] as const) assert.match(stepsSentence({ ...lost, stop }), / hold\. The search stopped at its limit\.$/);

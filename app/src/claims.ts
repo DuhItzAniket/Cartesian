@@ -414,9 +414,9 @@ export function lawsClaim(result: LawsResult, index: number, closest = false): C
 /** A search for a shorter form or a derivative is given up after so many seconds. */
 export const LONGEST_SEARCH = 10;
 
-/** Nothing shorter was found. That is no claim that there is nothing. */
+/** Nothing shorter was found. That is no claim that there is nothing: the engine knows no rule for sin, ln or a division. */
 export const unchangedText = ({ stop }: Pick<Simplified, "stop">): string =>
-  stop === "saturated" ? "No shorter form found" : stop === "unsupported" ? "Not searched: a number in it is not finite" : "No shorter form found, search stopped at its limit";
+  stop === "saturated" ? "No shorter form found by ring rules" : stop === "unsupported" ? "Not searched: a number in it is not finite" : "No shorter form found by ring rules, search stopped at its limit";
 
 /** Steps are no evidence of their own kind. They have a number, which stands above, and this sentence, and no word. */
 export const stepsSentence = ({ conditions, stop }: Pick<Simplified, "conditions" | "stop">) =>

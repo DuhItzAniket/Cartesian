@@ -73,7 +73,8 @@ test("a form that is longer on paper is no shorter form, and an index belongs to
   const long = "(x^2+y^2-1)^3 = x^2 y^3 + (x+y)^2 - x^2 - 2x y - y^2";
   const result = await engine.simplify(long);
   assert.ok(result.changed && !isShorter(result.tree, await read(long)), lineOf(result.tree));
-  for (const text of ["y = x(x+3) - 3x", "y = 1/x - 1/x", "x^2 + 2x = 2x + 9 - y^2"]) assert.ok(isShorter((await engine.simplify(text)).tree, await read(text)), text);
+  const short = ["y = a x + b x", "y = a x^2 + b x^2", "y = x*x", "y = x*x*x"];
+  for (const text of [...short, "y = x(x+3) - 3x", "y = 1/x - 1/x", "x^2 + 2x = 2x + 9 - y^2"]) assert.ok(isShorter((await engine.simplify(text)).tree, await read(text)), text);
   const indexed: FormulaNode = ["name", "\u03b8\u2033", "1"];
   assert.equal(lineOf(indexed), "\u03b8_1\u2033");
   // Long results are divided in their brackets, too.

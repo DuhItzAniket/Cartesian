@@ -177,7 +177,7 @@ export const algebraFlows = {
     await add(t, "y = x/x");
     await settled(page);
     await choose(t, 1, "Simplify");
-    await block(page).getByText("No shorter form found", { exact: true }).waitFor();
+    await block(page).getByText("No shorter form found by ring rules", { exact: true }).waitFor();
     assert.deepEqual(await block(page).getByRole("button").evaluateAll((all) => all.map((e) => e.ariaLabel)), ["Close"]);
     await press(block(page).getByRole("button", { name: "Close" }));
     await block(page).waitFor({ state: "detached" });
@@ -187,7 +187,7 @@ export const algebraFlows = {
     await field(page, 1).press("Escape");
     await settled(page);
     await choose(t, 1, "Simplify");
-    await block(page).getByText("No shorter form found, search stopped at its limit", { exact: true }).waitFor();
+    await block(page).getByText("No shorter form found by ring rules, search stopped at its limit", { exact: true }).waitFor();
     await reachable(t, "nothing shorter");
     await picture(t, "43-unchanged");
     await accessible(t, "nothing shorter");
