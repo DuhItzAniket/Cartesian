@@ -38,7 +38,7 @@ export const keyTables: readonly KeyTable[] = [
     [["\u2190 \u2192"], "1/200 of the time"],
     [["Page Up", "Page Down"], "1/20"],
     [["Home", "End"], "start, end"],
-    [["\u2191 \u2193", "with Shift"], "move view"],
+    [["\u2191 \u2193", "Shift \u2190 \u2192"], "move view"],
     [["F", "0"], "whole path"],
     [["T", "D"], "path, directions"],
     [["G"], "grid"],

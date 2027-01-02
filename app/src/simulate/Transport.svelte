@@ -47,7 +47,7 @@
   <button type="button" class="play" aria-label={sim.playing ? "Pause" : "Play"} title="{sim.playing ? 'Pause' : 'Play'} (Space)" disabled={!span} onclick={() => sim.play()}>
     <span><Icon name={sim.playing ? "pause" : "play"} size={18} /></span>
   </button>
-  {#if !small}<IconButton icon="restart" label="Back to the start" shortcut="Home" disabled={!span} onclick={() => sim.seek(from)} />{/if}
+  {#if !small}<span class="back"><IconButton icon="restart" label="Back to the start" shortcut="Home" disabled={!span} onclick={() => sim.seek(from)} /></span>{/if}
   <div class="track" style:--played={share(now)} style:--computed={share(span?.reached ?? from)}>
     <i></i>
     <input type="range" min="0" max="1" step="any" value={(now - from) / (to - from || 1)} disabled={!span} aria-label="Time" aria-valuetext="{letter} = {shown}" oninput={(e) => sim.seek(from + e.currentTarget.valueAsNumber * (to - from))} onkeydown={key} />
@@ -59,9 +59,9 @@
     {:else}<button type="button" class="of" aria-label="End of the run: {last}" title="End of the run" onclick={() => (ending = true)}>/ {last}</button>{/if}
   </span>
   {#if !small}
-    <Menu label="Speed" items={speedsFor(to - from).map((speed) => ({ label: speedText(speed), checked: speed === sim.pace, action: () => (sim.speed = speed) }))}>
+    <span class="speed"><Menu label="Speed" items={speedsFor(to - from).map((speed) => ({ label: speedText(speed), checked: speed === sim.pace, action: () => (sim.speed = speed) }))}>
       <span class="hidden-text">Speed: </span>{speedText(sim.pace)}<Icon name="down" size={16} />
-    </Menu>
+    </Menu></span>
   {/if}
 </div>
 </div>
@@ -201,6 +201,17 @@
     }
     .play:enabled > span {
       border: 2px solid;
+    }
+  }
+  /* Beside open details on a tablet. The speed is in them as well, and the start at the left end of the track. */
+  @container (max-width: 22rem) {
+    .speed {
+      display: none;
+    }
+  }
+  @container (max-width: 19rem) {
+    .back {
+      display: none;
     }
   }
   /* The time of the end goes before the track gets too short for a finger. */

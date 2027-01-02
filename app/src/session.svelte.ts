@@ -962,6 +962,8 @@ export class Session {
     this.playing = false;
     this.atSection = false;
     this.fieldOpen = false;
+    // An answer of the picture that is left must not be looked for in the line of the next one.
+    this.awaited = null;
   }
 
   changeSpace(change: Partial<Space>, group: string | null = null, patient = false): void {

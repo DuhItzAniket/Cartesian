@@ -311,9 +311,9 @@ export class SimulationWork {
     this.#staleTimer = undefined;
   }
 
-  /** The state of the present run for a project file, or null if there is none or it is too large. */
+  /** The state of the present run for a project file, or null if there is none or it is too large. One that came with a file and was not seen yet stays as it is. */
   async save(): Promise<Uint8Array<ArrayBuffer> | null> {
-    if (!this.run) return null;
+    if (!this.run) return this.#saved;
     return this.#follower.save().catch(() => null);
   }
 

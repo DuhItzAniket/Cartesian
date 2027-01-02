@@ -2,7 +2,6 @@ import type { Command } from "../commands.ts";
 import type { Session } from "../session.svelte.ts";
 import { zoomed } from "./camera.ts";
 import { directionsOf } from "./columns.ts";
-import { speedsFor, speedText } from "./time.ts";
 
 /** True from the commit in which the view works. Then the page has its tab. */
 export const ready: boolean = true;
@@ -22,7 +21,6 @@ export function commands(session: Session): Command[] {
     // Over the time the path is the picture.
     { id: "trail", label: "Path", icon: "trail", keys: "T", disabled: none || axes?.across.kind === "time", checked: !none && run.trail && axes?.across.kind !== "time", run: () => (run.trail = !run.trail) },
     { id: "directions", label: "Directions", icon: "arrows", keys: "D", disabled: !system || !axes || !directionsOf(system, axes), checked: run.arrows && system !== null && axes !== null && directionsOf(system, axes) !== null, run: () => (run.arrows = !run.arrows) },
-    { id: "speed", label: "Speed of playing", disabled: run.span === null, phone: true, apart: true, items: run.span ? speedsFor(run.span.to - run.span.from).map((s) => ({ label: speedText(s), checked: s === run.pace, action: () => (run.speed = s) })) : [], run: () => {} },
     { id: "grid", label: "Grid", icon: "grid", keys: "G", apart: true, checked: project.grid, run: () => session.change({ ...project, grid: !project.grid }) },
   ];
 }

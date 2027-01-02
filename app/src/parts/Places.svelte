@@ -127,8 +127,8 @@
     font-size: 0.8125rem;
   }
   .tabs button[aria-checked="true"]::after {
-    left: calc(50% - 1.7rem);
-    right: calc(50% - 1.7rem);
+    left: max(8px, 50% - 1.7rem);
+    right: max(8px, 50% - 1.7rem);
     top: -1px;
     bottom: auto;
   }
