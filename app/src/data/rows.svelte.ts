@@ -58,6 +58,13 @@ export class RowsWork {
   /** The columns from which `rows` were made, or that were made from them. */
   #own: Columns | null = null;
   #document = -1;
+  /** The rows as they were typed, by the columns that were made of them, or by the project as long as no row is whole. Undo and Redo bring them back. */
+  readonly #typed = new WeakMap<Columns, Unfinished>();
+  readonly #loose = new Map<number, Unfinished>();
+  /** Something was typed here since the copy on the device. */
+  touched = false;
+  /** Takes what stands in the cell that is open. The table sets it. */
+  settle: (() => void) | null = null;
   /** Lines of a file that were left out, by the columns that were taken from it. */
   readonly #left = new WeakMap<Columns, readonly number[]>();
 
@@ -76,6 +83,12 @@ export class RowsWork {
     }
     this.#document = document;
     this.#own = columns;
+    const typed = columns ? this.#typed.get(columns) : this.#loose.get(document);
+    if (typed) {
+      this.rows = typed.rows;
+      this.weighted = typed.weighted;
+      return;
+    }
     this.rows = columns ? columns[0].map((_, i): Row => [cellText(columns[0][i]), cellText(columns[1][i]), columns[2] ? cellText(columns[2][i]) : ""]) : [];
     this.weighted = columns?.length === 3;
   }
@@ -190,6 +203,12 @@ export class RowsWork {
     this.weighted = kept.weighted === true;
     this.open = true;
     [this.#own, this.#document] = [data?.columns ?? null, document];
+    this.#remember();
+  }
+  #remember(): void {
+    const typed = { rows: this.rows, weighted: this.weighted };
+    if (this.#own) this.#typed.set(this.#own, typed);
+    else this.#loose.set(this.#document, typed);
   }
 
   // Tables from elsewhere ----------------------------------------------------------------------------
@@ -251,6 +270,7 @@ export class RowsWork {
     const { project } = this.#host;
     if (!project.data) return;
     this.open = false;
+    this.#loose.delete(project.document);
     this.#host.change(changeData(project, null));
     this.#host.say?.({ text: `${project.data.name} was removed.`, undoTo: project });
   }
@@ -274,6 +294,11 @@ export class RowsWork {
 
   /** The whole rows become the data of the project, if they are others than before. */
   #commit(): void {
+    this.touched = true;
+    this.#take();
+    this.#remember();
+  }
+  #take(): void {
     const { project } = this.#host;
     const { data } = project;
     const points = this.rows.filter((r) => this.stateOf(r) === "whole").map((r) => r.map(readNumber));

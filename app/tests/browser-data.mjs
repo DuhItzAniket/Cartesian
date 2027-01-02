@@ -508,9 +508,31 @@ dataSingle["data: Tab goes from number to number, what was typed is seen as it w
   await until("the row to go", async () => (await values()).join() === "1,2,5,1.234");
   await cell(page, "x", 3).fill("7");
   await cell(page, "x", 3).press("Enter");
+  // A number in the cell that is still open is typed as well, and a second window that only looks on takes nothing away.
+  await page.keyboard.type("8");
+  const second = await t.context.newPage();
+  await second.goto(page.url());
+  await page.reload();
+  await second.close({ runBeforeUnload: true });
+  await settled(page);
+  assert.deepEqual(await values(), ["1", "2", "5", "1.234", "7", "8"]);
   await page.reload();
   await settled(page);
-  assert.deepEqual(await values(), ["1", "2", "5", "1.234", "7"]);
+  assert.deepEqual(await values(), ["1", "2", "5", "1.234", "7", "8"]);
+});
+
+dataSingle["data: a table is pasted into the empty one, and the keyboard goes on with Find law and the other laws"] = on("computer", {}, async (t) => {
+  const { page } = t;
+  await atData(t);
+  const focused = () => page.evaluate(() => document.activeElement?.ariaLabel || document.activeElement?.innerText || "nothing");
+  await cell(page, "x", 1).focus();
+  await paste(page, Array.from({ length: 12 }, (_, i) => `${i + 1}\t${(3 * (i + 1) ** 1.5 + 0.05 * (-1) ** i).toFixed(3)}`).join("\n"));
+  await until("the focus at Find law", async () => (await focused()) === "Find law");
+  await page.keyboard.press("Enter");
+  await answered(t);
+  const shown = await laws(page).count();
+  await page.getByRole("button", { name: /^\d+ more$/ }).press("Enter");
+  await until("the focus at the next law", async () => new RegExp(`^Law ${shown + 1}, formula`).test(await focused()));
 });
 
 dataSingle["data: in upright windows nothing lies on the example, and in none is the scale lost"] = async () => {

@@ -1155,8 +1155,10 @@ export class Session {
 
   /** The application goes into the background, where the system may end it. Keeps the steps for Undo as well. */
   rest(): void {
-    const { unfinished } = this.laws.table;
-    keep("rows", unfinished && JSON.stringify(unfinished));
+    const { table } = this.laws;
+    table.settle?.();
+    if (table.touched || this.#touched) keep("rows", table.unfinished && JSON.stringify(table.unfinished));
+    table.touched = false;
     if ((this.blank && this.#unread) || !this.#touched) return;
     this.#touched = false;
     this.autosave();

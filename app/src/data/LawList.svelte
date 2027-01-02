@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import { lawsClaim, lawSign, shareOf, spoken } from "../claims.ts";
   import type { Law } from "../engine/types.ts";
   import Formula from "../formula/Formula.svelte";
@@ -17,6 +18,13 @@
   const first = $derived(all.filter(({ law, i }) => law.close || i === 0));
   const others = $derived(all.filter(({ law, i }) => !law.close && i > 0));
   let more = $state(false);
+  let list = $state<HTMLUListElement>();
+  /** The button goes, and the keyboard goes on with the first law that it has shown. */
+  async function showMore() {
+    more = true;
+    await tick();
+    list?.children[first.length]?.querySelector<HTMLElement>(".formula")?.focus();
+  }
   const open = $derived(more || others.some(({ i }) => i === laws.chosen));
   const result = $derived(laws.state.kind === "found" ? laws.state.result : null);
 
@@ -42,12 +50,12 @@
 {/snippet}
 
 {#if all.length > 0}
-  <ul aria-label="Laws">
+  <ul aria-label="Laws" bind:this={list}>
     {#each first as { law, i } (i)}{@render row(law, i)}{/each}
     {#if open}{#each others as { law, i } (i)}{@render row(law, i)}{/each}{/if}
   </ul>
   {#if others.length > 0 && !open}
-    <button type="button" class="more" onclick={() => (more = true)}><Icon name="down" />{others.length} more</button>
+    <button type="button" class="more" onclick={showMore}><Icon name="down" />{others.length} more</button>
   {/if}
 {/if}
 

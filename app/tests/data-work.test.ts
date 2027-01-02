@@ -28,8 +28,15 @@ function page(project: Project = { ...newProject(), picture: "data" }) {
       laws.follow();
     },
     say: (n: Notice) => void host.said.push(n),
+    undone: [] as Project[],
     undo() {
+      host.undone.push(host.project);
       host.project = host.steps.pop()!;
+      laws.follow();
+    },
+    redo() {
+      host.steps.push(host.project);
+      host.project = host.undone.pop()!;
       laws.follow();
     },
   };
@@ -67,13 +74,34 @@ test("only whole rows are points, and uncertainties count when every row has one
   const { columns } = data();
   table.name(1, "P (kPa)");
   assert.ok(data().columns === columns && data().labels[1] === "P (kPa)");
-  // Undo brings the table back as the project has it.
+  // Undo brings the table back as it was typed, with the row that is no point.
   host.undo();
   host.undo();
-  assert.deepEqual([data().columns.length, table.rows], [2, [["1", "2.5", ""], ["3", "\u22120.004", ""]]]);
-  table.removeRow(0);
-  table.removeRow(0);
+  assert.deepEqual([data().columns.length, table.rows, table.weighted], [2, [["1", "2.5", "0.1"], ["2", "x", "junk"], ["3", "\u22124e-3", ""]], true]);
+  for (let i = 0; i < 3; i++) table.removeRow(0);
   assert.deepEqual([host.project.data, table.rows], [null, []]);
+});
+
+test("one step of Undo takes back one number, and no row that is not finished", () => {
+  const { host, table } = page();
+  const column = ["1", "2", "3", "4", "5"];
+  column.forEach((x, i) => table.type(i, 0, x));
+  const first = table.rows;
+  table.type(0, 1, "10");
+  table.type(1, 1, "20");
+  const all = table.rows;
+  host.undo();
+  assert.deepEqual([host.project.data!.columns, table.rows.map((r) => r[0]), table.rows[1][1]], [[[1], [10]], column, ""]);
+  host.undo();
+  assert.deepEqual([host.project.data, table.rows], [null, first]);
+  host.redo();
+  host.redo();
+  assert.deepEqual([host.project.data!.columns, table.rows], [[[1, 2], [10, 20]], all]);
+  // Data that somebody has removed do not come back with them.
+  table.clear();
+  assert.deepEqual([host.project.data, table.rows], [null, []]);
+  host.undo();
+  assert.deepEqual(table.rows, all);
 });
 
 test("a comma is seen as it was read, and rows that lack a number survive the end of the application", () => {

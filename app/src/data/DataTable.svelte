@@ -18,7 +18,7 @@
   const refused = $derived(laws.kind === "refused" && laws.row !== null ? table.rowOf(laws.row) : -1);
   const suspect = $derived(laws.kind === "found" && laws.result.suspect ? table.rowOf(laws.result.suspect.index) : -1);
 
-  let around: HTMLDivElement;
+  let around = $state<HTMLDivElement>();
   let top = $state(0);
   let high = $state(400);
   let rowHeight = $state(32);
@@ -28,9 +28,10 @@
   /** The row that is being used has its button. */
   let active = $state<number | null>(null);
 
-  const cell = (row: number, column: number) => around.querySelector<HTMLInputElement>(`[data-cell="${row} ${column}"]`);
+  const cell = (row: number, column: number) => around?.querySelector<HTMLInputElement>(`[data-cell="${row} ${column}"]`);
   async function go(row: number, column: number) {
     const to = Math.min(length - 1, Math.max(0, row));
+    if (!around) return;
     if (!cell(to, column)) {
       // The observers of the two heights come later, and in a dialog that has just opened both are still unknown.
       high = around.clientHeight;
@@ -81,8 +82,19 @@
     void tick().then(() => {
       const field = cell(row, column);
       if (field) field.value = table.rows[row]?.[column] ?? "";
+      // The table has closed, because the data are there.
+      else if (document.activeElement === document.body) document.querySelector<HTMLElement>(".sheet > .first > .last")?.focus();
     });
   }
+  // The page goes away while a cell is open.
+  $effect(() => {
+    table.settle = () => {
+      const field = document.activeElement as HTMLInputElement | null;
+      const [row, column] = (around?.contains(field) && field!.dataset.cell?.split(" ").map(Number)) || [];
+      if (row !== undefined) type(field!, row, column!);
+    };
+    return () => (table.settle = null);
+  });
   const isWrong = (text: string) => text.trim() !== "" && readNumber(text) === null;
 </script>
 
@@ -104,7 +116,7 @@
     {#if table.weighted}<IconButton icon="remove" label="Remove the uncertainties" onclick={() => table.weigh(false)} />
     {:else}<button type="button" class="btn quiet sigma" aria-label="Add uncertainties {letters[2]}" title="Add uncertainties of y" onclick={() => table.weigh(true)}><Icon name="add" size={14} />{@render letter(letters[2])}</button>{/if}
   </div>
-  <div class="around" bind:this={around} bind:clientHeight={high} onscroll={() => (top = around.scrollTop)}>
+  <div class="around" bind:this={around} bind:clientHeight={high} onscroll={(e) => (top = e.currentTarget.scrollTop)}>
     <div class={["all", { three: table.weighted }]} style:height="{length * rowHeight}px">
       {#each rows as r (r)}
         {const row = $derived(table.rows[r])}
