@@ -171,7 +171,7 @@ shown = yes
 
 ## 4. Simulations and data, version 3
 
-A project with a system of differential equations, with measured pairs, or with one of their pictures open, has version 3. It contains everything of the versions before, with the same meaning, and the parts below. All other projects are still written as version 1 or 2. The application reads, keeps and writes these parts; it does not show them yet. The lines of a system are described in [SIMULATION.md](SIMULATION.md#8-in-the-application).
+A project with a system of differential equations, with measured pairs, or with one of their pictures open, has version 3. It contains everything of the versions before, with the same meaning, and the parts below. All other projects are still written as version 1 or 2. The lines of a system are described in [SIMULATION.md](SIMULATION.md#8-in-the-application).
 
 ```text
 cartesian-project 3
@@ -194,6 +194,10 @@ method = explicit
 tolerance = 1e-8
 absolute-tolerance = auto
 longest-step = auto
+across = x
+upwards = x'
+x = -2 to 2
+y = -3 to 3
 
 [data]
 name = boyle.csv
@@ -224,6 +228,9 @@ range = -10 to 10
 | | `method` | `explicit`, `implicit` | `explicit` |
 | | `tolerance` | 1e-11 to 1e-2, relative | 1e-8 |
 | | `absolute-tolerance`, `longest-step` | a positive number, or `auto` | `auto` |
+| | `across`, `upwards` | names of the columns on the axes of the picture: the time, an unknown such as `x'`, or a definition; `upwards` can have several with semicolons between them, which are shown over the time | chosen by the picture |
+| | `x`, `y` | `LOW to HIGH`, the part that the picture shows, in the order across, upwards | the whole path |
+| | `path`, `directions` | `on`, `off`: the path, and the arrows of direction | `on` |
 | `[run]`, at most one, only beside a system | `bytes` | length of the saved run, 1 to 3,000,000 | the run is left out and computed again |
 | | `data` | the state of the run in base64, at most 1,000 characters per line; repeated, in the order of the file | the same |
 | `[data]`, at most one | `name` | of the file they come from, up to 120 characters | `Data` |

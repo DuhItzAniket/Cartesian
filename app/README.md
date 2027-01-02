@@ -1,10 +1,10 @@
 # Application (trial)
 
-Equations, typed as people write them, in two pictures of one project. **Plane:** up to six equations in x and y, drawn by the Rust engine Ordinate; the page only draws the cells that the engine marks. **Space:** up to six surfaces in x, y and z, and shapes in four to ten dimensions, computed by the C++ engines Applicate and Spissitude, which can be turned, enlarged and cut. The same page runs as a web version (engine as WebAssembly) and as an application for Windows, Linux, macOS, Android and iOS (engine as native code, window by [Tauri](https://tauri.app) 2).
+Equations, typed as people write them, in four pictures of one project. **Plane:** up to six equations in x and y, drawn by the Rust engine Ordinate; the page only draws the cells that the engine marks. **Space:** up to six surfaces in x, y and z, and shapes in four to ten dimensions, computed by the C++ engines Applicate and Spissitude, which can be turned, enlarged and cut. **Simulate:** systems of ordinary differential equations as text, run by Applicate and compared with a finer run. **Data:** measured pairs and the laws that Implicate finds for them. The same page runs as a web version (engine as WebAssembly) and as an application for Windows, Linux, macOS, Android and iOS (engine as native code, window by [Tauri](https://tauri.app) 2).
 
-Version `0.8.0-trial.1` is a test version. The plan is in [docs/APPLICATION_PLAN.md](../docs/APPLICATION_PLAN.md); the picture in the plane is its phase 3, the one in space its phase 4b. Simplified and derived equations, runs of differential equations and the search for laws in measured pairs work below the page, in both versions, but no view shows them yet. Pages with explanations and a server do not exist.
+Version `0.8.0-trial.1` is a test version. The plan is in [docs/APPLICATION_PLAN.md](../docs/APPLICATION_PLAN.md); the picture in the plane is its phase 3, the one in space its phase 4b, runs and laws are first parts of its phases 4c and 5. Simplified and derived equations work below the page, in both versions, but no view shows them yet. Pages with explanations and a server do not exist.
 
-**What was tested so far:** this version as web version in Chromium and as a Linux package under a virtual display, on Ubuntu 24.04, x86-64, both without a graphics card. An earlier state with the plane only was installed on a laptop with Windows 11 and a phone with Android 15 on 28 December 2026 ([research log, entry 047](../docs/RESEARCH_LOG.md)). The corrections after that test and after a review of them have not been on a device yet; those for Android are checked by the emulator of the workflow. The picture in space has been on no device: how smoothly it turns there is not known. The builds for all systems are described in [`.github/workflows/app.yml`](../.github/workflows/app.yml).
+**What was tested so far:** this version as web version in Chromium and as a Linux package under a virtual display, on Ubuntu 24.04, x86-64, both without a graphics card. An earlier state with the plane only was installed on a laptop with Windows 11 and a phone with Android 15 on 28 December 2026 ([research log, entry 047](../docs/RESEARCH_LOG.md)). The corrections after that test and after a review of them have not been on a device yet; those for Android are checked by the emulator of the workflow. The pictures in space, of runs and of data have been on no device: how smoothly they move there is not known. The builds for all systems are described in [`.github/workflows/app.yml`](../.github/workflows/app.yml).
 
 ## Get a finished build
 
@@ -78,11 +78,14 @@ A phone in the same network opens `http://ADDRESS-OF-THE-COMPUTER:8000`. The pag
 - **Arrangement.** Bar, sheet with everything that is a formula or a number, picture with its tools in a column beside it, and the line below it. The details are closed at first. On computers and tablets their button in the bar opens them beside the picture, which stays in sight, and the choice is remembered; elsewhere they lie over the page. On phones the tabs of the pictures stand at the lower border, two tools lie over the corner of the picture, and the menu More has all others. Whatever is chosen or pressed has one mark: a tinted ground and a bar.
 - **Tools.** Whole curve, zoom in and out, zoom to a rectangle, trace, tiles. Without a pressed tool dragging moves the view. The wheel, two fingers and the arrow keys work as well.
 - **Depth.** By itself the plotter goes so deep that a cell is narrower than a pixel of the screen, one step less while something moves; a slow equation gets a quick coarse picture first. A fixed depth from 4 to 12 can be chosen.
-- **Space.** The tabs "Plane" and "Space" change the picture; each has a list of its own, and a dot at a tab says that there is something in it. If the first formula of a project has a z, Space opens by itself, with Undo; beside other equations, and for a formula without z in space, the row offers the other picture with a button. [More below](#space).
+- **Four pictures.** The tabs "Plane", "Space", "Simulate" and "Data" change the picture. Each keeps what it has, its view and its moment while another one is open, and a dot at a tab says that there is something in it. Only the open picture computes, apart from a search for laws, which goes on.
+- **Space.** If the first formula of a project has a z, Space opens by itself, with Undo; beside other equations, and for a formula without z in space, the row offers the other picture with a button. [More below](#space).
+- **Simulate.** A system of equations, one per line, with its start values in fields below them. It runs at once; play, scrub, and drag the start or its speed in the picture. [More below](#simulate).
+- **Data.** Pairs from a file, pasted, dropped or typed, and "Find law". [More below](#data).
 - **Undo** for every change, also of the view, after deleting, and after another project has taken the place of one with unsaved changes; a message says so then, and the former project comes back with its file. In space, views that follow each other are one step.
 - **Settings.** Light, dark or as the system; palettes for high contrast, colour blindness and grey print; own colours with a check of their contrast; size of the text, density, width of the curves. The second page is the check of the device.
-- **Help** says on one page what Enclosed, Measured and Preview mean and what each does not say, what the signs in the picture are, how the less usual notations are read, and the keys, where there is a keyboard. "Enclosed and sampled" in it computes on the device how the plotter and a test of the sign draw the same circle. Version and licences stand at its end.
-- **Files.** Projects as text ([format](../docs/PROJECT_FORMAT.md)), figures as SVG and PNG with a width in millimetres and an editable caption, undecided cells as CSV, equations as LaTeX, surfaces and slices as STL and OBJ, sections as CSV. The browser saves by download, the application through the dialog of the system. On computers a figure or a shape and what is saved with it (caption, copy of the project, table, LaTeX) need one dialog: the further files get the name of the first and lie beside it, and one question asks about files that are already there; the key Return keeps them, and Escape saves nothing. On phones the system gives an application access to single files only, so every file has a dialog of its own.
+- **Help** says on one page what Enclosed, Measured and Preview mean and what each does not say, what the signs in the picture are, how the less usual notations are read, and the keys of the open picture, where there is a keyboard; those of the others are in a fold. "Enclosed and sampled" in it computes on the device how the plotter and a test of the sign draw the same circle. Version and licences stand at its end.
+- **Files.** Projects as text ([format](../docs/PROJECT_FORMAT.md)), figures as SVG and PNG with a width in millimetres and an editable caption, undecided cells as CSV, equations as LaTeX, surfaces and slices as STL and OBJ, sections, runs and deviations from a law as CSV. The browser saves by download, the application through the dialog of the system. On computers a figure or a shape and what is saved with it (caption, copy of the project, table, LaTeX) need one dialog: the further files get the name of the first and lie beside it, and one question asks about files that are already there; the key Return keeps them, and Escape saves nothing. On phones the system gives an application access to single files only, so every file has a dialog of its own.
 - **Keyboard.** Ctrl K (on Apple systems ⌘ K) lists all commands, F1 opens the help.
 
 The page keeps settings, the present project with its last 50 steps for Undo, and copies of the last eight projects on the device, nowhere else.
@@ -91,11 +94,13 @@ The page keeps settings, the present project with its last 50 steps for Undo, an
 
 1. Type an equation of your own into the empty line.
 2. Open the example "Elliptic", move the sliders, click a tile, trace the curve.
-3. Open Settings, "Device check", and start the check. It compares 34 plots and 32 shapes with the stored ones and measures `sin(x*y) = 0` at depth 8 and a surface with 187,656 triangles. Please note the text for the report, together with the model of the device. The limit in the plan is about 100 ms on the phone.
+3. Open Settings, "Device check", and start the check. It compares 34 plots, 32 shapes and 11 runs with the stored ones and measures `sin(x*y) = 0` at depth 8 and a surface with 187,656 triangles. Please note the text for the report, together with the model of the device. The limit in the plan is about 100 ms on the phone.
 4. On the phone: rotate it, type with the formula keys and with the letters ("abc"), switch between light and dark, press Back with a menu open and with nothing open, come back, and set a larger font in the settings of the system.
 5. Save a project and open it again; export a figure.
 6. Open the example "Holes". Turn it with a finger, enlarge it with two, drag the square handle of the section. Note whether it moves smoothly and whether the line says "Preview, fewer triangles" meanwhile.
 7. Open the example "4-cube", press Play, and move the slider s.
+8. Open the example "Pendulum" in Simulate, press Play, and drag the ring at the start. Open "Lorenz" and read until when both runs agree.
+9. Open "Boyle 1662" in Data, press "Find law", then the plus at the law. Note how long the search takes on the phone.
 
 ## Build it yourself
 
@@ -167,7 +172,7 @@ The engine and its interface (`Engine.simplify`, `Engine.derivative`) are comple
 
 | Folder | Content |
 |---|---|
-| `shapes/` | the C++ engines for surfaces, polytopes, simulations and laws: compiled by its build script with the compiler of the system or with Emscripten, behind a safe interface in Rust. No page uses those for simulations and laws yet |
+| `shapes/` | the C++ engines for surfaces, polytopes, simulations and laws: compiled by its build script with the compiler of the system or with Emscripten, behind a safe interface in Rust |
 | `bridge/` | Rust, no external crates: unpacks a request, checks it, calls reader and plotter, packs the answer; proposals for equations that cannot be read; the sign test of the first page; surfaces, sections and polytopes (`space.rs`); simplified and derived equations (`algebra.rs`, [below](#simplify-and-derivative)); systems of differential equations as text (`system.rs`) and their runs (`run.rs`), described in [SIMULATION.md](../docs/SIMULATION.md#8-in-the-application); the search for laws in measured pairs (`laws.rs`, [METHODS, section 14.9](../docs/METHODS.md)); the stored plots, shapes, runs and searches |
 | `wasm/` | the bridge as a WebAssembly module without imports |
 | `src-tauri/` | the application: a window, the engine behind two commands (`engine.rs`), files behind the dialogs of the system (`files.rs`), title bar and symbols of the system (`look.rs`) |
@@ -176,9 +181,9 @@ The engine and its interface (`Engine.simplify`, `Engine.derivative`) are comple
 | `src/engine/` | the interface `Engine` and its implementations for WebAssembly and native code; a server can be a third one |
 | `src/session.svelte.ts` | the state: project, undo, readings, results, files |
 | `src/project/`, `src/files/` | project, history, file formats, saving and opening |
-| `src/views.ts`, `src/pictures.ts` | what a picture with a view of its own gives to the page (sheet, picture, tools, line, details), and which pictures can be opened. Those of `simulate` and `data` are prepared and closed: `ready` in their `commands.ts` opens them |
-| `src/simulate/` | systems and runs, without a picture yet: what a project file says about them (`system.ts`, `saved.ts`), `follower.ts`, which keeps one run going and hands over its rows, `work.svelte.ts`, the state for the page, words for warnings and ends, examples |
-| `src/data/` | measured pairs in a project (`data.ts`), reading tables from files and pasted text (`table.ts`), the state of a search for laws (`work.svelte.ts`), and a law as an equation with sliders (`add-law.ts`). No page shows them yet |
+| `src/views.ts`, `src/pictures.ts` | what a picture with a view of its own gives to the page (sheet, picture, tools, line, details), and which pictures can be opened |
+| `src/simulate/` | systems and runs: what a project file says about them (`system.ts`, `saved.ts`), `follower.ts`, which keeps one run going and hands over its rows, `work.svelte.ts`, the state for the page, `paint.ts`, which draws a path once and then only continues it, `camera.ts` and `columns.ts` for axes with scales of their own, figures, words for warnings and ends, examples |
+| `src/data/` | measured pairs in a project (`data.ts`), reading tables from files and pasted text (`table.ts`), the table as it is typed (`rows.svelte.ts`), the state of a search for laws (`work.svelte.ts`), the picture as a list of marks for screen and file (`marks.ts`), its points in the plane (`underlay.ts`), and a law as an equation with sliders (`add-law.ts`) |
 | `src/space/` | the picture in space: `work.svelte.ts` asks the engine (a coarse surface first, then the wanted one, then its measured distance), `camera.ts` holds view and projection, `surface-gl.ts` draws surfaces with WebGL2, `scene.ts`, `axes.ts` and `polytope.ts` make lines and texts for screen, PNG and SVG |
 | `src/plot/` | view, drawing on the screen, places of numbers and signs, figures as SVG |
 | `src/appearance/` | palettes, contrast, settings. All colours are in `palettes.ts` |
@@ -196,7 +201,7 @@ The engine and its interface (`Engine.simplify`, `Engine.derivative`) are comple
 - **Files.** The page of the application has no access to files. It hands content and a proposed name to `save_files` or `save_project` and gets text from `open_file`; the user chooses the place in the dialog of the system, which belongs to the window. Without a dialog of their own are written only a project into the file that was chosen for it, and, on computers, files that belong to a chosen one, with the same name beside it. An opened file counts as chosen only after the page could read it. On computers a file is written beside the old one and then takes its place, so that a failure leaves the old one. The dialogs come from `tauri-plugin-dialog`; its commands and those of `tauri-plugin-fs` are not open to the page and are removed from the build.
 - **Closed to the network.** The content security policy allows only parts of the application itself, the window cannot leave its page, and the page may call only the eleven commands of `build.rs`, one of them on Android only, where it may also listen to the Back button. There is no update check and no telemetry. On Android the network permission is removed.
 - **Android.** The page answers Back all the time: it closes what was opened last, or asks `MainActivity.kt` to put the application into the background. It once listened only while something was open, so that the system could show its preview of the home screen; in the emulator Back then sometimes left the application although something was open. The preview is therefore missing. Before the page is there, the system handles Back; Android would then finish an application that was not started from the home screen, and `MainActivity.kt` puts it into the background instead. If Android ends it there to free memory, the steps for Undo come back from the device, the name of the file does not. The page gets the part of the window that bars, cutout and keyboard leave free, whatever the version of the web view. With a keyboard attached to the phone by cable or radio, the first letter typed there can open the keyboard of the system beside the keys for formulas; Back then closes one after the other. Seen in the emulator; the page does not ask for that keyboard.
-- **What Back closes.** Whatever was opened last: a menu, a dialog, the range of a slider, the keys and the open line, a tool, the box of a tile, a section that the user has switched on (switching it on again brings back its plane), a shape that turns by itself, and the first page over a project. A section that came with a file or with Undo is part of the project and stays. Going from the plane into space is a choice and nothing that Back undoes.
+- **What Back closes.** Whatever was opened last: a menu, a dialog, the range of a slider, the keys and the open line, a tool, the box of a tile, a section that the user has switched on (switching it on again brings back its plane), a shape that turns by itself, a run that plays, the numbers of a point. A section that came with a file or with Undo is part of the project and stays. Going from the plane into space is a choice and nothing that Back undoes.
 - **Words and pixels in space.** The line, its sentences, signs in the list, numbers and description speak of the result whose picture is on the screen. While a new surface is drawn they still describe the former one, if it belongs to the same formula, values and box; otherwise nothing is stated for that moment.
 - **Bars of the system.** The page says which mode was chosen, which colour stands at the bars and whether white or black is readable on it. Android colours clock, symbols and navigation bar after that colour. On iOS the clock follows the mode, so with own colours that are dark in the light mode it is hard to read. Windows and macOS colour the title bar after the mode; under Linux it depends on the desktop. Checked by a test so far: what the page says, and, in the emulator, what Android shows.
 - **Words and room.** All sentences of evidence are made in `src/claims.ts`, from a result and nothing else, and its tests compare them with results of the engines: no limit of a former text is missing, and none is stronger. In the line no word is cut off; on phones the limits take two lines, and only on the narrowest phones and with large text the button for the details gives way, which the box of the line and the menu More have too. The arrangement of the page follows the width of the window in relation to the text, including the standard font of the browser. The numbers of the axes stand at their ticks or are left out. If an axis would have fewer than two that way, all of its numbers stand at the opposite border, and if that is full of curves as well, inside the plot, each at the end of a tick that reaches from the border to it. In a view that is so full that this fails too, the line below the plot names the view in place of the empty share; the details name it always.
@@ -232,20 +237,48 @@ Where z = f(x, y) has no value, as outside the circle of a hemisphere, the edge 
 
 How the C++ code gets into the application on every system is decided in [ADR-010](../docs/ADRS/ADR-010-cpp-engines-in-the-application.md).
 
+## Simulate
+
+**A system** is text, one line per equation, start value, definition or condition ([SIMULATION.md](../docs/SIMULATION.md#8-in-the-application)). An equation has a number, in a ring, or in a disc if the picture shows its value as a curve of this colour over the time. Start values that no line gives are fields with their names below the equation; every other letter has a slider. An error stands at its line, and the other lines keep their place. Several lines can be pasted at once.
+
+**The picture** shows the path of the run up to the present moment in colour and the rest as a thin line. Both axes can show the time, any unknown and any definition that changes, and over the time several at once; x and y of a place have equal scales, everything else a scale of its own. Arrows of direction are there where every place has one, and only their direction is a result. The start and the arrow of its speed can be dragged, or moved by the arrow keys. The view follows a new system and not a value, unless the path leaves it; one that somebody has chosen stays.
+
+| Line | Meaning |
+|---|---|
+| solid, in colour | played |
+| solid, thin and grey | computed, not played yet |
+| dashed | both runs disagree from there on |
+| dotted, grey | the run before the last change; nothing is stated about it |
+
+**What a run claims.** Never Enclosed. Every run is compared with a finer one: Measured with the largest difference, or Preview with the time up to which both agree. The difference is no bound of the error. How a run ended stands in the line, and the time ends there. While a value moves only the weak word Preview is there, because nothing is compared.
+
+**Saving.** A project file holds system, values, axes, view and the state of the run, which goes on where it was, also if it was halted. Another version or system refuses that state; the page says so and computes the run again. The comparison is never saved, so no file can make a run Measured. The copy on the device has no state, and the run is computed again after a reload.
+
+**Limits.** 20,000 rows. Ordinary differential equations only. Pictures of three unknowns show two of them.
+
+## Data
+
+**Pairs** x, y and perhaps the standard uncertainty of y come from a file (CSV, TSV or text), from the clipboard, by a drop on the window, or are typed. A table that can be read in one way is taken at once; otherwise the page asks which columns are meant and what a comma means, and names the lines that it leaves out. At most 10,000.
+
+**Laws.** "Find law" looks through about 870 forms, without a network. The laws that the data do not separate come first, the others stand behind one line. Every law has its R² and the sign of its limits in its row, and the word in the line: rms, σ unknown, little explained, few points, a point to check, laws alike. Without uncertainties even noise can come back as a law, so nearly every law carries a warning. If no law describes the data, none is shown before somebody asks for the closest ones, and those are dotted. The search was tried on synthetic data and has no independent test.
+
+**The picture** has the points as rings, with bars of uncertainty up to 2,000 points, the curve at less strength beyond the data, and below it what the law leaves over, as the engine gives it. "Draw the law in the plane" makes an equation with sliders at the fitted numbers; the points are drawn there as well, below the curve, and a tool hides them. The plane has one scale for both axes, so data whose x and y differ by powers of ten look flat there.
+
+**Not saved** are the laws, like all results. They are found again by "Find law".
+
 ## Differences from the approved design
 
 - The number of a curve stands beside it and not on it, and the explanation of the tiles is in the details and in the box of the line. Both would otherwise cover marked cells.
-- The views Explore and Checks, import of data, the tools Point and Measure, PDF and copying the figure are not shown, because they do not exist.
+- The views Explore and Checks, the tools Point and Measure, PDF and copying the figure are not shown, because they do not exist.
 - A sixth curve colour was added: plum in light, lime in dark mode.
 - The range of a slider opens with its letter. On tablets and phones the slider has a line of its own, because a finger needs a longer way than a mouse.
 - Hatched tiles, thin lines at poles and the choice "As fine as the screen" are new; the design had no function with a limited domain.
 - On phones the plot takes the room that the list leaves, instead of two fifths of the window.
-- A pale border of two pixels stays around the plot for the frame of the keyboard focus, which would otherwise cover marked cells.
+- The frame of the keyboard focus lies around the plot and not inside it, where it would cover marked cells.
 - The logo is the letter alone on ink black; the design showed an earlier one.
 - A formula with z opens the picture in space by itself only if it is the only equation of the plane. Otherwise the page offers it, so that nobody loses the picture that he is looking at. In the plane, z stays a letter with a slider.
-- The tools Point and Measure, PDF and the tabs of other views are not shown, because they do not exist.
 - The mesh of z = f(x, y) has two numbers of cells, because its heights are computed and not looked for.
-- On phones the choice between projection and slice stands in the picture, and "Plane | Space" stays above it.
+- On phones the choice between projection and slice stands in the picture.
 - New are the choices of lines on a surface, opacity, box and cells, the button "Add a shape", Play, and what dragging turns.
 - The picture keeps its size while it turns. In the design it was fitted again in every direction, which looks like breathing.
 - The numbers of the flat section stand outside it, where they cover no cell. A long formula goes on in the next line before a sign.

@@ -208,10 +208,10 @@ The Simulate view shows motion, not only curves: objects are launched by draggin
 
 ## State of 1 January 2027
 
-No gate of the phases below is met. No view shows these parts yet.
+No gate of the phases below is met. Simulate and Data have a view since 2 January 2027; simplification has none yet.
 
 | Phase | Exists, natively and as WebAssembly | Missing |
 |---|---|---|
-| 4c. Simulate | Systems of ordinary differential equations as text, runs that are compared with a finer run, pause, saving and continuing, arrows of the direction field (entry 052) | The view; fields, many particles, a Hamiltonian as input, own spacetimes, changes during a run |
-| 5. Find a formula | Laws from measured pairs, tables from files and pasted text (entry 054) | The view; trajectories and fields, about which the gate speaks; the comparison on the validation records. The limit of 0.2 s is missed: a search takes 0.3 to 10 s on a laptop. No phone was measured |
+| 4c. Simulate | Systems of ordinary differential equations as text, runs that are compared with a finer run, pause, saving and continuing, arrows of the direction field (entry 052) | Fields, many particles, a Hamiltonian as input, own spacetimes, changes during a run |
+| 5. Find a formula | Laws from measured pairs, tables from files and pasted text (entry 054) | Trajectories and fields, about which the gate speaks; the comparison on the validation records. The limit of 0.2 s is missed: a search takes 0.3 to 10 s on a laptop. No phone was measured |
 | 6. Version 1.0 | Simplification with steps, conditions and a certificate as a file, and derivatives (entry 053) | The view; a check by Lean in the application; the run of the workflow that gives 12 stored certificates to Lean; the manual |

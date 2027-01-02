@@ -14,13 +14,21 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 
 ### Added
 
-**Systems of differential equations in the application, without a picture yet (1 January 2027)**
+**Simulate and Data in the application (2 January 2027)**
+- The tabs Simulate and Data ([app/README.md](app/README.md#simulate)). A system of differential equations is typed, runs at once, is compared with a finer run, played and scrubbed; its start can be dragged. Measured pairs are opened, pasted, dropped or typed, and "Find law" shows the laws with their limits, the curve and what it leaves over. Both have details, figures as SVG and PNG, tables as CSV and keys.
+- The points of the data are drawn in the plane as well, below the curves, with a tool and in figures.
+- A project keeps its four pictures with views and axes while another one is open, in its file and after a reload. The file holds axes, view, path and directions of a run ([PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md#4-simulations-and-data-version-3)), and its state if the project is saved. A state from another version or system is refused with that reason, and the run is computed again.
+- The device check compares the eleven stored runs, within 1e-9 and not bit by bit.
+- The dialog of the examples shows all four pictures at once. The help shows the keys of the open picture first.
+- **Fixed:** more than four small pictures of runs at the same time closed each other. The dots of a former path that goes around more than once filled its gaps, so it looked like a present one. Keys for formulas, tools and the button Table were cut off or covered with text at 200 percent on phones.
+
+**Systems of differential equations in the application (1 January 2027)**
 - A system is typed as text: equations of order 1 to 4 in the usual notations, start values, definitions, conditions ([SIMULATION.md, section 8](docs/SIMULATION.md#8-in-the-application)). Missing start values are parameters.
 - Every run is compared with a finer one and is "Measured" only if both agree, otherwise "Preview". Runs work in pieces, can be paused, saved and continued, and give the same bits however they are divided. A condition also ends a run where it loses its value, and a saved run is accepted only for its own system.
 - `abscissa::notation`: declared names can end in primes. Without such a name every formula is read as before.
 - Eleven stored runs, `app/testdata/runs.txt`, for the comparison of all systems. Project files can hold a saved run, `[run]`.
 
-**Laws from measured pairs in the application, without a page so far (1 January 2027)**
+**Laws from measured pairs in the application (1 January 2027)**
 - Job 9 of the bridge: the engine `implicate-laws` searches 5 to 10,000 pairs, with or without uncertainties, and answers with laws, deviations, signs and a doubtful point. Data that change too little for their size are refused with what to do.
 - `cartesian_laws_signs`, `cartesian_laws_text` and `cartesian_laws_residuals` in the C interface. They choose nothing: fit, ranking and JSON are as before.
 - Tables of pairs are read from files and pasted text, with decimal commas, units, missing values and old encodings. Eleven stored searches, `app/testdata/laws.txt`.
