@@ -551,6 +551,35 @@ export const formSingle = {
     await finish(t);
   },
 
+  async "four tabs fit at every width and size of the text, beside the name and the buttons or at the lower border"() {
+    for (const textSize of [1, 1.15, 1.5, 2]) {
+      const t = await open({ width: 1440, height: 900 }, "light", { store: { settings: JSON.stringify({ textSize }) } });
+      const { page } = t;
+      await open2(t, /Two summits/);
+      for (const width of [1440, 1280, 1200, 1100, 1024, 930, 900, 820, 768, 700, 640, 560, 430, 390, 360, 320]) {
+        await page.setViewportSize({ width, height: width < 700 ? 844 : 900 });
+        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        const { tabs, others, cut, layout } = await page.evaluate(() => {
+          const box = (e) => (({ left, right, top, bottom }) => ({ left, right, top, bottom }))(e.getBoundingClientRect());
+          const all = [...document.querySelectorAll(".places [role=radio]")];
+          return {
+            layout: document.documentElement.dataset.layout,
+            tabs: all.map(box),
+            others: [...document.querySelectorAll("header .left > *, header .right > *")].filter((e) => !e.classList.contains("hidden-text")).map(box),
+            cut: all.filter((e) => e.scrollWidth > e.clientWidth + 1 || [...e.querySelectorAll(".word")].some((w) => getComputedStyle(w).clipPath === "none" && (w.getBoundingClientRect().left < e.getBoundingClientRect().left || w.getBoundingClientRect().right > e.getBoundingClientRect().right))).length,
+          };
+        });
+        const where = `${width} px, text ${textSize}, ${layout}: ${JSON.stringify({ tabs, others })}`;
+        assert.equal(tabs.length, 4, where);
+        assert.equal(cut, 0, where);
+        tabs.forEach((a, i) => assert.ok(a.left >= 0 && a.right <= width + 0.5 && a.right - a.left >= 44 && (i === 0 || a.left >= tabs[i - 1].right - 1), where));
+        for (const a of tabs) for (const b of others) assert.ok(a.right <= b.left + 0.5 || b.right <= a.left + 0.5 || a.top >= b.bottom || b.top >= a.bottom, where);
+        for (const b of others) assert.ok(b.left >= 0 && b.right <= width + 0.5, where);
+      }
+      await finish(t);
+    }
+  },
+
   async "menus: no text meets another one, the border stays free, and a sign stands for one thing"() {
     for (const [size, scale] of [["phone", 1], ["small-phone", 1], ["computer", 1], ["phone", 2]]) {
       const t = await open(size, "light", scale === 2 ? large : {});

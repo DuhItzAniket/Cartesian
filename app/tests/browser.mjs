@@ -1300,6 +1300,28 @@ const single = {
     await settled(page);
     assert.deepEqual(await t.back(), left);
     assert.ok(await page.getByRole("button", { name: "Undo", exact: true }).isEnabled());
+    // A run that plays, the open line of a system, and the numbers of a point.
+    await example(t, /^Orbit\./);
+    await press(page.getByRole("button", { name: "Play", exact: true }));
+    await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
+    assert.deepEqual(await t.back(), closed, "a run");
+    await page.getByRole("button", { name: "Play", exact: true }).waitFor();
+    await press(page.getByRole("button", { name: /^Edit formula 1/ }));
+    await keys.waitFor();
+    assert.deepEqual(await t.back(), closed, "a line of the system");
+    await keys.waitFor({ state: "detached" });
+    await example(t, /^Boyle/);
+    await press(page.getByRole("button", { name: "25 points" }));
+    await dialog.waitFor();
+    assert.deepEqual(await t.back(), closed, "the table");
+    await dialog.waitFor({ state: "detached" });
+    await plot(page).focus();
+    await page.keyboard.press("Enter");
+    const point = line(page).getByText(/^Point \d+$/);
+    await point.waitFor();
+    assert.deepEqual(await t.back(), closed, "a point");
+    await point.waitFor({ state: "detached" });
+    assert.deepEqual(await t.back(), left);
     // One listener from the start to the end: nothing has to be told to the system in time.
     assert.equal(t.listeners.size, 1);
     await finish(t);
@@ -2157,21 +2179,25 @@ const single = {
     await context.close();
   },
 
-  async "the examples are a dialog with the pictures of both kinds, and closing it changes nothing"() {
+  async "the examples are a dialog with the pictures of all four kinds, and closing it changes nothing"() {
     for (const size of ["computer", "phone"]) {
       const t = await open(size);
       const { page, press } = t;
       const before = await example(t, /Rings/);
       await command(t, "Examples");
       const dialog = page.getByRole("dialog", { name: "Examples" });
-      assert.deepEqual(await dialog.getByRole("heading", { level: 2 }).allInnerTexts(), ["Plane", "Space"]);
+      assert.deepEqual(await dialog.getByRole("heading", { level: 2 }).allInnerTexts(), ["Plane", "Space", "Simulate", "Data"]);
       assert.deepEqual(await dialog.getByRole("list", { name: "Plane" }).getByRole("button").allInnerTexts(), ["Circle", "Rings", "Folium", "Elliptic", "Undecided"]);
       assert.deepEqual(await dialog.getByRole("list", { name: "Space" }).getByRole("button").allInnerTexts(), ["Summits", "Holes", "4-cube"]);
-      await until("the pictures", async () => (await dialog.locator("canvas").count()) === 8);
+      assert.deepEqual(await dialog.getByRole("list", { name: "Simulate" }).getByRole("button").allInnerTexts(), ["Pendulum", "Orbit", "Throw", "Lorenz", "Prey", "Slopes"]);
+      assert.deepEqual(await dialog.getByRole("list", { name: "Data" }).getByRole("button").allInnerTexts(), ["Boyle 1662"]);
+      // Also the six runs, of which the engine keeps only four open at a time.
+      await until("the pictures", async () => (await dialog.locator("canvas").count()) === 15);
+      assert.equal(await page.getByTestId("notice").count(), 0);
       assert.equal(await overflow(page), 0);
       await picture(t, "27-examples");
       await accessible(t, "examples");
-      await press(dialog.getByRole("button", { name: "Close" }));
+      await press(dialog.getByRole("button", { name: "Close", exact: true }));
       assert.equal(await settled(page), before);
       await command(t, "Examples");
       await press(dialog.getByRole("button", { name: /Filled where undecided/ }));

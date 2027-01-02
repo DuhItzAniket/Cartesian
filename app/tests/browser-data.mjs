@@ -105,7 +105,15 @@ export const dataFlows = {
     assert.match(await settled(page), /Equation 1: y = a\/x/);
     await until("the slider", async () => (await page.getByRole("slider", { name: "Parameter a" }).count()) === 1);
     assert.equal(await page.getByRole("slider", { name: "Parameter a" }).getAttribute("aria-valuetext"), "1406.9040393239127");
-    await t.press(page.getByRole("button", { name: "Undo", exact: true }).first());
+    // The points are there as well, and a tool takes them away: a button on computers and tablets, an entry of More on phones.
+    assert.match(await settled(page), /25 points of Boyle 1662\.$/);
+    await command(t, "Points");
+    assert.ok(!/points of/.test(await settled(page)));
+    await command(t, "Points");
+    await settled(page);
+    await picture(t, "42-data-plane");
+    // One step for each press of the tool, and one for the law and the plane together.
+    for (let i = 0; i < 3; i++) await t.press(page.getByRole("button", { name: "Undo", exact: true }).first());
     assert.match(await settled(page), /25 points\. Curve: y = 1406\.9\/x\.$/);
   },
 

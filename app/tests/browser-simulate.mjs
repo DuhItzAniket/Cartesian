@@ -560,6 +560,45 @@ export const simulateSingle = {
     }
   },
 
+  async "simulate: beside open details the line has room for the track, and what gives way is in the details"() {
+    for (const width of [1024, 1100, 1200, 1440]) {
+      const t = await begun({ width, height: 768 }, "light", lorenz);
+      const { page } = t;
+      await openDetails(t);
+      await settled(page);
+      const { line: whole, parts } = await page.evaluate(() => {
+        const line = document.querySelector("[data-test=line]");
+        const box = (e) => (({ left, right }) => [left, right])(e.getBoundingClientRect());
+        return { line: box(line), parts: [...line.querySelectorAll(".claim, .play, .back, .track, .time, .speed")].filter((e) => e.checkVisibility()).map((e) => [e.className.split(" ")[0], ...box(e)]) };
+      });
+      const where = `${width}: ${JSON.stringify([whole, parts])}`;
+      parts.forEach(([, left, right], i) => assert.ok(left >= whole[0] && right <= whole[1] + 1 && (i === 0 || left >= parts[i - 1][2] - 1), where));
+      const track = parts.find(([name]) => name === "track");
+      assert.ok(track[2] - track[1] >= 60, where);
+      await page.getByRole("combobox", { name: "Speed" }).waitFor();
+      await t.context.close();
+      assert.deepEqual(t.faults, []);
+    }
+  },
+
+  async "simulate: a run that came with a file is still in it if the file is saved before anybody looks at the run"() {
+    const t = await begun("computer", "light", orbit);
+    const first = (await download(t, () => t.page.keyboard.press("Control+s"))).bytes.toString("utf8");
+    const other = await open("computer");
+    const choice = other.page.waitForEvent("filechooser");
+    await other.page.keyboard.press("Control+o");
+    await (await choice).setFiles({ name: "run.cartesian", mimeType: "text/plain", buffer: Buffer.from(first.replace("picture = simulate", "picture = plane")) });
+    await until("the project", async () => /Orbit|Test/.test(await other.page.getByRole("banner").innerText()));
+    const again = (await download(other, () => other.page.keyboard.press("Control+s"))).bytes.toString("utf8");
+    const state = (text) => text.slice(text.indexOf("[run]")).trim();
+    assert.ok(state(first).length > 1000);
+    assert.equal(state(again), state(first));
+    for (const { context, faults } of [t, other]) {
+      await context.close();
+      assert.deepEqual(faults, []);
+    }
+  },
+
   async "simulate: few words at rest"() {
     for (const size of ["computer", "phone"]) {
       const t = await begun(size, "light", pendulum);

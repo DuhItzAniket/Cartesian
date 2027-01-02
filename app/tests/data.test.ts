@@ -7,6 +7,8 @@ import { chartSvg, tableCsv } from "../src/data/figure.ts";
 import { between, panned, pointAt, viewOn, zoomed } from "../src/data/frame.ts";
 import { marksOf, roomFor, roundUp, stripIn, type Chart, type Mark } from "../src/data/marks.ts";
 import { readTable } from "../src/data/table.ts";
+import { pointsBelow } from "../src/data/underlay.ts";
+import { figureSvg } from "../src/plot/figure.ts";
 import { palettes } from "../src/appearance/palettes.ts";
 import type { Law } from "../src/engine/types.ts";
 import { wasmEngine } from "./helpers.ts";
@@ -83,6 +85,30 @@ test("points, uncertainties, and numbers that nothing covers", () => {
   const many = Array.from({ length: 2001 }, (_, i) => i);
   const crowd = marksOf(chart(newData([many, many, many.map(() => 50)]), { numbers: false }), measure).picture;
   assert.ok(crowd.length > 2000 && only(crowd, "ring").every((m) => m.r < 2) && !only(crowd, "line").some((m) => m.x1 === m.x2 && m.x1 !== only(crowd, "line")[0].x1));
+});
+
+test("the points in the plane lie below every curve, and no number of an axis lies on one", async () => {
+  const engine = wasmEngine();
+  const view = { xMin: 0, xMax: 60, yMin: 0, yMax: 30 };
+  const near = { ...boyle, columns: [[10, 20, 40], [1, 15, 29]] };
+  const below = pointsBelow(near, 13);
+  assert.equal(below.places(view, size).length, 3);
+  const figure = {
+    view, size, tiles: null, grid: false, numbers: true, tagged: false, colours: palettes.standard.light, fontSize: 13, title: "", caption: "",
+    curves: [{ number: 1, colour: 1, width: 2, stale: false, result: await engine.plot({ equation: "y = x/2", view, depth: 8, tiles: false }) }],
+  };
+  const plain = (text: string) => measure(text, 13);
+  const svg = figureSvg({ ...figure, below }, plain);
+  assert.equal(svg.match(/<circle/g)!.length, 3);
+  assert.ok(svg.lastIndexOf("<circle") < svg.indexOf(`fill="${palettes.standard.light.curve1}"`), "the curve comes after the points and covers them");
+  // The point (10, 1) lies where a number of the lower axis stands without it.
+  for (const { left, top, width, height } of below.places(view, size)) {
+    for (const [, x, y, text] of svg.matchAll(/<text x="([\d.]+)" y="([\d.]+)" text-anchor="middle">([^<]*)</g)) {
+      const [l, r, t, b] = [Number(x) - plain(text) / 2, Number(x) + plain(text) / 2, Number(y) - 11, Number(y)];
+      assert.ok(r <= left || l >= left + width || b <= top || t >= top + height, `${text} lies on a point`);
+    }
+  }
+  engine.dispose();
 });
 
 test("the strip shows the deviations of the engine, and the sign of a point is a second ring", () => {
