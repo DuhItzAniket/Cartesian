@@ -49,7 +49,7 @@
     </ul>
     {#if problem && problem.line === null}<p class="msg" role="alert">{problem.message}<span class="hidden-text">{" "}{problem.advice}</span></p>{/if}
     {#if empty}
-      <div class="examples"><SystemExamples {session} titles={first} /></div>
+      {#if session.blank}<div class="examples"><SystemExamples {session} titles={first} /></div>{/if}
     {:else if sim.editing !== sim.lines.length}
       <div class="new">
         <button type="button" class="add" aria-label="Add a formula" title="Add a formula" onclick={() => (sim.editing = sim.lines.length)}><span><Icon name="add" /></span></button>

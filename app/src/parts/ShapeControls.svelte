@@ -75,7 +75,8 @@
           onchange={() => session.endGroup()}
           onkeydown={(e) => keyed(e, step, (by) => slice(i, onStep(value + by, step)))}
         />
-        {#if marks.length > 0}
+        <!-- Their place stays when a turned shape has too many, so that the picture keeps its size. -->
+        {#if four}
           <div class="marks" aria-hidden="true">
             {#each marks as m (m)}<span style:left="{((m / shape.size + 1) / 2) * 100}%">{#if marks.length <= 5}{number(m, 3)}{/if}</span>{/each}
           </div>

@@ -28,7 +28,7 @@
   const empty = $derived(!data && table.rows.length === 0);
 </script>
 
-{#snippet examples()}<div class="examples"><DataExamples {session} /></div>{/snippet}
+{#snippet examples()}{#if session.blank}<div class="examples"><DataExamples {session} /></div>{/if}{/snippet}
 
 <div class={["sheet", { empty }]}>
   <div class="first" bind:this={first}>

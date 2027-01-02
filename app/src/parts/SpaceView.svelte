@@ -458,13 +458,12 @@
     }, "shape");
   }
 
-  // Playing: the chosen planes turn by themselves. With reduced motion they go on in single steps, twice a second.
+  // Playing: the chosen planes turn by themselves, also with reduced motion, because somebody has asked for this movement.
   // The effect depends on the shape that plays and not on its angles, so that playing stays one step of undo.
   const playingId = $derived(session.playing && shape ? shape.id : null);
   $effect(() => {
     const id = playingId;
     if (id === null) return;
-    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     let last = performance.now();
     let request = 0;
     const by = (degrees: number) =>
@@ -474,10 +473,6 @@
       last = now;
       request = requestAnimationFrame(next);
     };
-    if (calm) {
-      const timer = setInterval(() => by(session.speed / 2), 500);
-      return () => (clearInterval(timer), session.endGroup());
-    }
     request = requestAnimationFrame(next);
     return () => (cancelAnimationFrame(request), session.endGroup());
   });
