@@ -80,9 +80,11 @@ async function applicationServer() {
   return { address: own.resolvedUrls.local[0], close: async () => (await own.close(), rmSync(folder, { recursive: true, force: true })) };
 }
 
+const question = /evaluateJavascript\("([^"]+)"\)/.exec(readFileSync(join(root, "android/MainActivity.kt"), "utf8"))[1];
+
 /**
  * Opens the page of the application with stand-ins for its commands: the engine as WebAssembly, and files, looks and
- * the Back button as in src-tauri/src and in the plugin of Tauri for Android. The Rust part has its own tests.
+ * the Back button as in src-tauri/src and android/MainActivity.kt. The Rust part has its own tests.
  */
 export async function openApplication(size = "computer", { scheme = "light", ...options } = {}) {
   application ??= await applicationServer();
@@ -91,9 +93,6 @@ export async function openApplication(size = "computer", { scheme = "light", ...
   /** What the user does in the dialogs of the system: the name for a file (null closes the dialog), and so on. */
   const user = { opens: null, names: "", replaces: true, asked: 0 };
   const looks = [];
-  const listeners = new Map();
-  /** How often the page asked to go into the background. */
-  let left = 0;
   const paths = new Map();
   let offered = null;
   const text = (data) => Buffer.from(data, "base64").toString("utf8");
@@ -113,7 +112,6 @@ export async function openApplication(size = "computer", { scheme = "light", ...
     cancel() {},
     progress: () => 0.5,
     set_look: (look) => void looks.push(look),
-    leave: () => void left++,
     open_file() {
       offered = user.opens;
       return { name: offered, text: disk.get(offered) };
@@ -145,10 +143,6 @@ export async function openApplication(size = "computer", { scheme = "light", ...
       }
       return saved;
     },
-    "plugin:app|register_listener"({ event, handler }) {
-      assert.equal(event, "back-button");
-      listeners.set(Number(handler.replace("__CHANNEL__:", "")), 0);
-    },
   };
   const t = await open(size, scheme, {
     from: application.address,
@@ -175,20 +169,14 @@ export async function openApplication(size = "computer", { scheme = "light", ...
     },
     ...options,
   });
-  /** The Back button. The page closes something or asks to leave; without a listener the system leaves by itself. */
+  /** The Back button, with the question that MainActivity.kt asks. Without the answer true the application is left. */
   const back = async () => {
     await t.page.waitForTimeout(60);
-    if (listeners.size === 0) return { left: true };
-    const before = left;
-    for (const [id, index] of listeners) {
-      listeners.set(id, index + 1);
-      await t.page.evaluate(([id, index]) => window.callbacks.get(id)({ index, message: { canGoBack: false } }), [id, index]);
-    }
-    // The answer comes over the same way as the question.
+    const closed = await t.page.evaluate(question);
     await t.page.waitForTimeout(60);
-    return { left: left > before };
+    return { left: closed !== true };
   };
-  return { ...t, disk, user, looks, listeners, back };
+  return { ...t, disk, user, looks, back };
 }
 
 export async function until(what, test, limit = 15_000) {

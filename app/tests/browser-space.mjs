@@ -1333,7 +1333,6 @@ export const spaceSingle = {
     assert.deepEqual(await t.back(), closed);
     await page.getByRole("button", { name: "Play", exact: true }).waitFor();
     assert.deepEqual(await t.back(), left);
-    assert.equal(t.listeners.size, 1);
     await finish(t);
 
     // Tablets have tools beside the picture.

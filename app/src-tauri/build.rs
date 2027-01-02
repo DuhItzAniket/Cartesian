@@ -10,7 +10,6 @@ const COMMANDS: &[&str] = &[
     "accept_file",
     "forget_files",
     "set_look",
-    "leave",
 ];
 
 fn main() {

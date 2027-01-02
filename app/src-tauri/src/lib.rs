@@ -39,8 +39,7 @@ pub fn run() {
             files::open_file,
             files::accept_file,
             files::forget_files,
-            look::set_look,
-            look::leave
+            look::set_look
         ])
         .run(tauri::generate_context!())
         .expect("the window could not be opened");

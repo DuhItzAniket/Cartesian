@@ -1323,8 +1323,6 @@ const single = {
     assert.deepEqual(await t.back(), closed, "a point");
     await point.waitFor({ state: "detached" });
     assert.deepEqual(await t.back(), left);
-    // One listener from the start to the end: nothing has to be told to the system in time.
-    assert.equal(t.listeners.size, 1);
     await finish(t);
   },
 

@@ -4,6 +4,8 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
 import android.view.View
+import android.webkit.WebView
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.core.graphics.Insets
@@ -14,6 +16,7 @@ import androidx.core.view.WindowInsetsCompat
 class MainActivity : TauriActivity() {
   /** Whether the page is dark, once it has said so. Until then the bars follow the system, as the first picture does. */
   private var pageIsDark: Boolean? = null
+  private var page: WebView? = null
 
   override fun onCreate(savedInstanceState: Bundle?) {
     showBars()
@@ -27,6 +30,29 @@ class MainActivity : TauriActivity() {
       // The web view learns that nothing is left to do. If the insets were consumed, it would keep former ones.
       WindowInsetsCompat.Builder(insets).setInsets(covering, Insets.NONE).build()
     }
+    // Back belongs to the application from the first moment to the last, and nobody has to register for it: the page
+    // once did, and a start on which that failed let the system leave with something open.
+    onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+      override fun handleOnBackPressed() = back()
+    })
+  }
+
+  override fun onWebViewCreate(webView: WebView) {
+    super.onWebViewCreate(webView)
+    page = webView
+  }
+
+  /**
+   * The page closes what was opened last and says whether there was anything (app/src/system/for-app.ts). If not, or if
+   * it is not there yet, the application goes into the background, where the work with its history stays in memory.
+   */
+  private fun back() {
+    val page = page ?: return leave()
+    page.evaluateJavascript("window.cartesianBack ? window.cartesianBack() : false") { closed -> if (closed != "true") leave() }
+  }
+
+  private fun leave() {
+    moveTaskToBack(true)
   }
 
   /** Called by the page through the command `set_look` (src-tauri/src/look.rs), on the thread of the window. */
@@ -36,23 +62,9 @@ class MainActivity : TauriActivity() {
     showBars()
   }
 
-  /** Called by the page through the command `leave`, for Back with nothing open. */
-  fun leave() {
-    moveTaskToBack(true)
-  }
-
   override fun onConfigurationChanged(newConfig: Configuration) {
     super.onConfigurationChanged(newConfig)
     showBars()
-  }
-
-  /**
-   * The system calls this at the end of a Back that the page has not taken, as before it is there. Newer versions put an application
-   * into the background instead, but only one that was started from the home screen. The work with its history stays
-   * in memory in every case this way.
-   */
-  override fun finishAfterTransition() {
-    if (!isTaskRoot || !moveTaskToBack(true)) super.finishAfterTransition()
   }
 
   private fun content(): View = findViewById<View>(android.R.id.content)!!

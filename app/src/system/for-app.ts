@@ -1,4 +1,3 @@
-import { onBackButtonPress } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import type { System } from "./types.ts";
 
@@ -12,12 +11,8 @@ export const system: System = {
     told = now;
     invoke("set_look", { ...look }).catch(() => {});
   },
-  // The page listens all the time. It once listened only while something was open, so that the system could show its
-  // gesture; in the emulator Back then sometimes left the application although a menu, the keys or the settings were open.
+  // MainActivity.kt calls this at every Back and leaves the application if it returns false.
   takeBack(close) {
-    if (!android) return;
-    onBackButtonPress(() => {
-      if (!close()) invoke("leave").catch(() => {});
-    }).catch(() => {});
+    if (android) Object.assign(window, { cartesianBack: close });
   },
 };
