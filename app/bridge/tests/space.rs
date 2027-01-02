@@ -133,6 +133,47 @@ fn surfaces_are_never_called_enclosed_or_proved() {
     assert!(edge.notes().iter().any(|n| n.contains("has no value")));
 }
 
+/// A height that exists on a line or in a point only is drawn with triangles that stand beyond it. None or nearly
+/// none of their points could be compared, and the word was Measured, once without any largest distance.
+#[test]
+fn triangles_beside_the_domain_are_not_called_measured() {
+    for equation in [
+        "z = ln(10^-12 - x^2 - y^2) + 30",
+        "z = sqrt(-x^2)",
+        "z = (x - y)^0.5 + (y - x)^0.5",
+    ] {
+        let s = surface(&SurfaceRequest {
+            measure: true,
+            grid: Grid {
+                low: [-5.0; 3],
+                high: [5.0; 3],
+                cells: [20; 3],
+            },
+            ..request(equation)
+        })
+        .unwrap();
+        let f = &s.facts;
+        assert!(f.triangles > 0 && !s.is_measured(), "{equation}: {f:?}");
+        assert!(2 * f.unresolved_points > f.test_points, "{equation}: {f:?}");
+        let words = format!(
+            "At {} test points on the triangles, the formula has no value",
+            f.unresolved_points
+        );
+        assert!(
+            s.notes().iter().any(|n| n.starts_with(&words)),
+            "{:?}",
+            s.notes()
+        );
+    }
+    // Triangles at the edge of a real surface reach a little beyond it, and that is no fault.
+    let cap = surface(&SurfaceRequest {
+        measure: true,
+        ..request("z = sqrt(1 - x^2 - y^2)")
+    })
+    .unwrap();
+    assert!(cap.is_measured() && cap.facts.unresolved_points == 0);
+}
+
 /// Surfaces far larger than a cell of which the mesh shows nothing or only a part. The notes must not speak
 /// of small parts only, and the search with intervals must find them.
 #[test]
