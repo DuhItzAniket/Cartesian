@@ -1,17 +1,19 @@
 import type { PictureView } from "../views.ts";
 import { commands, few, tools } from "./commands.ts";
 import SimulateDetails from "./SimulateDetails.svelte";
+import SimulateExport from "./SimulateExport.svelte";
 import SimulateSheet from "./SimulateSheet.svelte";
 import SimulateView from "./SimulateView.svelte";
+import Transport from "./Transport.svelte";
 
 export const simulateView: PictureView = {
   Sheet: SimulateSheet,
   View: SimulateView,
-  Controls: null,
+  Controls: Transport,
   Details: SimulateDetails,
-  Export: null,
+  Export: SimulateExport,
   names: { sheet: "System and values", details: "Run", picture: "Run" },
-  line: (session) => session.simulation.line,
+  line: (session) => session.simulation.calmLine,
   commands,
   tools,
   few,

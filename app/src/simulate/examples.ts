@@ -12,8 +12,8 @@ export interface SystemExample {
 export const systemExamples: readonly SystemExample[] = [
   {
     title: "Pendulum",
-    lines: ["θ'' = -(g/l) sin θ", "E = θ'^2/2 - (g/l) cos θ", "X = l sin θ", "Y = -l cos θ"],
-    parameters: { g: 9.81, l: 1, "theta(0)": 2, "theta'(0)": 0 },
+    lines: ["θ'' = -(g/l) sin θ - b θ'", "E = θ'^2/2 - (g/l) cos θ"],
+    parameters: { g: 9.81, l: 1, b: 0.2, "theta(0)": 2, "theta'(0)": 0 },
   },
   {
     title: "Orbit",
@@ -28,8 +28,8 @@ export const systemExamples: readonly SystemExample[] = [
   },
   {
     title: "Lorenz",
-    lines: ["x' = σ(y - x)", "y' = x(ρ - z) - y", "z' = x y - β z"],
-    parameters: { sigma: 10, rho: 28, beta: 2.6666666666666665, "x(0)": 1, "y(0)": 1, "z(0)": 1 },
+    lines: ["x' = σ(y - x)", "y' = x(ρ - z) - y", "z' = x y - β z", "β = 8/3"],
+    parameters: { sigma: 10, rho: 28, "x(0)": 1, "y(0)": 1, "z(0)": 1 },
     settings: { end: 40, rows: 8000 },
   },
   {
@@ -40,7 +40,13 @@ export const systemExamples: readonly SystemExample[] = [
   { title: "Slopes", lines: ["y' = x - y"], parameters: { "y(0)": 1 }, settings: { end: 5 } },
 ];
 
+/** The next of 1, 2 and 5 times a power of ten, as the end of a slider. */
+function above(value: number): number {
+  const power = 10 ** Math.floor(Math.log10(value));
+  return Number((([1, 2, 5].find((m) => m * power >= value) ?? 10) * power).toPrecision(1));
+}
+
 export function projectOfSystem({ title, lines, parameters, settings }: SystemExample): Project {
   const project: Project = { ...newProject([], title), system: { ...newSystem(lines), ...settings }, picture: "simulate" };
-  return Object.entries(parameters).reduce((p, [name, value]) => changeParameter(p, name, { value }), project);
+  return Object.entries(parameters).reduce((p, [name, value]) => changeParameter(p, name, name.includes("(") ? { value } : { value, min: 0, max: above(2 * value) }), project);
 }
