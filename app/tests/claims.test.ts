@@ -15,6 +15,7 @@ import { requestOf as runRequestOf } from "../src/simulate/system.ts";
 import { boxOnHeights, cellsFor, PROBE, probeRequest, rangeOfHeights } from "../src/space/heights.ts";
 import { requestOf } from "../src/space/polytope.ts";
 import type { State } from "../src/session.svelte.ts";
+import { atMost, number } from "../src/space/words.ts";
 import { runToEnd } from "../src/stored-runs.ts";
 import { ask, plotDirectly, wasmEngine, wasmModule } from "./helpers.ts";
 
@@ -339,9 +340,15 @@ test("a line between rows that are too far apart is no result, and a run that wa
   const fast = await ran({ system: "x'' = -(202 pi)^2 x", parameters: { "x(0)": 1, "x'(0)": 0 }, end: 20, rows: 2000 });
   const claim = runClaim(fast.part, { system: fast.system, moving: false });
   assert.deepEqual(line(claim), ["warning", "Preview", ["rows too far apart"]]);
-  assert.match(claim.sentences[0], /^The line joins the rows and is not the solution: between them the solution is up to \d+ % of the range away from it, near t = \d/);
+  assert.match(claim.sentences[0], /^The line joins the rows\. Between them x\u2032? leaves it by \d+ % of its range, near t = \d/);
   assert.match(claim.sentences.join(" "), /Both runs agree to the end\. Largest difference at the rows/);
   assert.ok(fast.part.facts[0].low < -0.99, "the lowest value is that of the solution");
+  // What leaves it is named: an orbit looks right while one of its speeds does not.
+  const orbit = projectOfSystem(systemExamples.find((e) => e.title === "Orbit")!);
+  const slower = { ...Object.fromEntries(orbit.parameters.map((p) => [p.name, p.value])), "y'(0)": 0.9 };
+  const round = await ran(runRequestOf(orbit.system!, slower));
+  const named = runClaim(round.part, { system: round.system, moving: false });
+  assert.match(named.sentences[0], /^The line joins the rows\. Between them y\u2032 leaves it by 2\.\d % of its range, near t = \d/);
   // Without a comparison the run itself knows it.
   const alone = await ran({ system: "x'' = -400000 x", parameters: { "x(0)": 1, "x'(0)": 0 }, end: 5, rows: 2000, compare: false });
   assert.deepEqual(line(runClaim(alone.part, { system: alone.system, moving: true })), ["warning", "Preview", ["rows too far apart"]]);
@@ -352,6 +359,23 @@ test("a line between rows that are too far apart is no result, and a run that wa
   assert.deepEqual(line(halted("comparing")), ["preview", "Preview", ["not compared"]]);
   assert.match(halted("comparing").sentences.join(" "), /^The comparison with a finer run was stopped\. Nothing is known about the error\.$/);
   assert.deepEqual([halted("running").rest, halted("running").sentences], [["stopped"], ["The run was stopped at t = 4.623."]]);
+});
+
+test("a pole at a row or beside one is said, and no infinite number stops the page", async () => {
+  const pole = (k: number, x = "x' = 1") => ran({ system: `${x}\nq = 1/(${x === "x' = 1" ? "x" : "t"} - ${k})`, parameters: { "x(0)": x === "x' = 1" ? 0 : 1 }, end: 20, rows: 2000 });
+  // In one of the two runs there is no number, or in both.
+  for (const { part, system } of [await pole(1), await pole(5, "x' = -x")]) {
+    const claim = runClaim(part, { system, moving: false });
+    assert.equal(claim.word, "Preview");
+    assert.match(end(claim), /q has no value at t = [15]$/);
+    assert.doesNotMatch(claim.sentences.join(" "), /\u2013|NaN|Infinity/);
+  }
+  // A number of any size in one row would be the whole range.
+  const beside = await pole(11);
+  const claim = runClaim(beside.part, { system: beside.system, moving: false });
+  assert.deepEqual(line(claim), ["warning", "Preview", ["q may be unbounded near t = 11"]]);
+  assert.equal(claim.sentences[0], "q may be unbounded near t = 11. Its lowest or highest value is that of one row.");
+  assert.deepEqual([atMost(Infinity), number(Infinity), number(NaN)], ["\u2013", "\u2013", "\u2013"]);
 });
 
 test("a quantity or a right side without a value is named, and the runs agree all the same", async () => {

@@ -44,7 +44,7 @@ export const moreCall = (run: number, from: number, budget: number): Call<RunPar
   lane: "runs",
   unpack(answer, { engineVersion, place, engineMilliseconds }) {
     const read = new Reader(answer);
-    const [, , end, phase, ownWarnings, finerWarnings, rowsComputed, firstRow, rowCount, width, factCount, flags, failed] = read.words(16);
+    const [, , end, phase, ownWarnings, finerWarnings, rowsComputed, firstRow, rowCount, width, factCount, flags, failed, farthest] = read.words(16);
     if (answer.length !== PART_HEAD + FACTS * factCount + 8 * width * rowCount) throw incomplete();
     const [share, time, step, , finerTime, endedAt, finerEndedAt, agreesUntil, largestShare, interval, gap, gapAt] = read.numbers(12);
     const counts = (): RunCounts => {
@@ -81,6 +81,7 @@ export const moreCall = (run: number, from: number, budget: number): Call<RunPar
       followed: (flags & 64) === 0,
       gap: known(gap),
       gapAt: known(gapAt),
+      gapOf: farthest > 0 ? farthest - 1 : null,
       failed: failed > 0 ? failed - 1 : null,
       counts: own,
       finerCounts: finer,

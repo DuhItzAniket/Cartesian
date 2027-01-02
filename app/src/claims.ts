@@ -310,9 +310,14 @@ export function runClaim(part: RunPart, { system, moving, halted = false }: OfRu
   const largest = Math.max(0, ...differences);
   const difference = `Largest difference at the rows to a run with a hundredth of the tolerance: ${atMost(largest)}${largest > 0 ? `, in ${names[differences.indexOf(largest)]}` : ""}.`;
 
-  if (!followed) {
+  if (part.gap === Infinity) {
+    const unbounded = `${names[part.gapOf!]} may be unbounded near ${t} = ${number(part.gapAt!, 4)}`;
+    rest.push(unbounded);
+    sentences.push(`${unbounded}. Its lowest or highest value is that of one row.`);
+  } else if (!followed) {
+    const [what, whole] = part.gapOf === null ? ["the solution", "the length"] : [names[part.gapOf], "its range"];
     rest.push("rows too far apart");
-    sentences.push(`The line joins the rows and is not the solution: between them the solution is up to ${number(100 * part.gap!, 2)} % of the range away from it, near ${t} = ${number(part.gapAt!, 3)}. Take more rows or an earlier end.`);
+    sentences.push(`The line joins the rows. Between them ${what} leaves it by ${number(100 * part.gap!, 2)} % of ${whole}, near ${t} = ${number(part.gapAt!, 3)}.`);
   }
   if (evidence === "Measured") {
     rest.push(`max \u0394 ${atMost(largest)}`);

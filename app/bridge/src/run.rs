@@ -43,6 +43,9 @@ const SAME_TIME: f64 = 1e-6;
 /// The finer run has at least so many steps for one of the run. Steps that are shorter by this factor leave about
 /// an eighth of the error, so the difference shows the rest. With nearly the same steps it would show nothing.
 const FINER: f64 = 1.5;
+/// Fewest steps of the finer run. No fraction of whole numbers is near to it, so the ends of the steps come to all
+/// places between the rows, and no period is the same as a longer one at all of them.
+const FINER_STEPS: f64 = 5090.1699;
 /// A state that changes by less than this share of its size does not move, up to rounding.
 const STILL: f64 = 1e-9;
 /// Largest distance of the solution from the line that joins the rows for which it follows the line, as a share of
@@ -53,6 +56,9 @@ pub const FOLLOWED: f64 = 0.01;
 const BETWEEN: u32 = 2;
 /// Rows at which the size of a quantity is looked at, for [`Run::scales`].
 const SAMPLES: usize = 200;
+/// How far beside a row a quantity is looked at again, as a share of the distance of the rows. In so short a time a
+/// motion that the rows follow changes by a small part of the range.
+const BESIDE: f64 = 1.0 / 1024.0;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct RunRequest<'a> {
@@ -135,22 +141,40 @@ impl Facts {
     }
 }
 
-/// How far a column goes beyond the values of two rows between them. Steps are not kept, and a run that is not
+/// How far a column leaves the line between its values in two rows. Steps are not kept, and a run that is not
 /// compared has nothing else to tell that it is faster than its rows.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Excursion {
-    /// Lowest and highest value since the last row, and the time of the one that was seen last.
+    /// Value in the last row, lowest and highest one since then, and the largest way down and up.
+    from: f64,
     low: f64,
     high: f64,
+    fall: f64,
+    rise: f64,
+    /// When one of these was last seen to grow.
     time: f64,
     /// Over the whole run.
     most: f64,
     at: f64,
 }
 
+/// The largest distance of the solution from the line that joins the rows.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Gap {
+    /// As a share of the range of a column or of the length. Infinite if the lowest or highest value of a quantity
+    /// is that of a pole beside a row. NaN before the end of the run.
+    pub share: f64,
+    pub at: f64,
+    /// The state or quantity that is so far away, or None if it is the time.
+    pub column: Option<usize>,
+}
+
 const NO_EXCURSION: Excursion = Excursion {
+    from: f64::NAN,
     low: f64::INFINITY,
     high: f64::NEG_INFINITY,
+    fall: 0.0,
+    rise: 0.0,
     time: f64::NAN,
     most: 0.0,
     at: f64::NAN,
@@ -158,19 +182,39 @@ const NO_EXCURSION: Excursion = Excursion {
 
 impl Excursion {
     fn see(&mut self, v: f64, time: f64) {
-        if v < self.low || v > self.high {
-            (self.low, self.high) = (self.low.min(v), self.high.max(v));
+        let before = (self.low, self.high, self.fall, self.rise);
+        (self.low, self.high) = (self.low.min(v), self.high.max(v));
+        (self.fall, self.rise) = (self.fall.max(self.high - v), self.rise.max(v - self.low));
+        if before != (self.low, self.high, self.fall, self.rise) {
             self.time = time;
         }
     }
 
-    /// Called at a row. Without a value at one end there is no line.
-    fn close(&mut self, before: f64, now: f64) {
-        let most = (before.min(now) - self.low).max(self.high - before.max(now));
+    /// Called at a row. Without a value at one end there is no line. The line goes one way: a column that goes back
+    /// by some length is away from it by half of that at least, also if it stays between both values, such as an
+    /// oscillation that is at its two ends in both rows.
+    fn close(&mut self, now: f64, time: f64) {
+        self.see(now, time);
+        let before = self.from;
+        let beyond = (before.min(now) - self.low).max(self.high - before.max(now));
+        let back = if now < before { self.rise } else { self.fall };
+        let most = beyond.max(back / 2.0);
         if before.is_finite() && now.is_finite() && most > self.most && most.is_finite() {
             (self.most, self.at) = (most, self.time);
         }
-        (self.low, self.high) = (f64::INFINITY, f64::NEG_INFINITY);
+        self.start(now, time);
+    }
+
+    /// The next line begins at this value.
+    fn start(&mut self, v: f64, time: f64) {
+        let (most, at) = (self.most, self.at);
+        *self = Excursion {
+            from: v,
+            most,
+            at,
+            ..NO_EXCURSION
+        };
+        self.see(v, time);
     }
 }
 
@@ -276,7 +320,7 @@ impl Plan {
 
     /// The control of the run for the comparison with one that has come this far.
     fn finer(&self, reached: f64) -> Control {
-        let most = ((reached - self.from).abs() / 5000.0).max(self.shortest(reached));
+        let most = ((reached - self.from).abs() / FINER_STEPS).max(self.shortest(reached));
         Control {
             relative: (self.control.relative / 100.0).max(1e-13),
             absolute: (self.control.absolute / 100.0).max(f64::MIN_POSITIVE),
@@ -354,11 +398,10 @@ pub struct Run {
     target: f64,
     table: Vec<f64>,
     facts: Vec<Facts>,
-    /// Of every state and quantity.
+    /// Of every state and quantity, in the run and in the finer one.
     excursions: Vec<Excursion>,
-    /// Largest distance of the solution from the line that joins the rows, and when.
-    gap: f64,
-    gap_at: f64,
+    finer_excursions: Vec<Excursion>,
+    gap: Gap,
     /// All quantities have a value in all rows, and between them wherever that was looked at.
     finite: bool,
     /// The last row is not at from + k intervals.
@@ -521,8 +564,12 @@ impl Run {
             table: Vec::new(),
             facts: vec![NOTHING; plan.columns()],
             excursions: vec![NO_EXCURSION; plan.columns()],
-            gap: f64::NAN,
-            gap_at: f64::NAN,
+            finer_excursions: vec![NO_EXCURSION; plan.columns()],
+            gap: Gap {
+                share: f64::NAN,
+                at: f64::NAN,
+                column: None,
+            },
             finite: true,
             off_raster: false,
             to: plan.end,
@@ -677,21 +724,27 @@ impl Run {
         let (a, b) = (row(right - 1), row(right));
         let length = (self.last_time() - self.plan.from).abs();
         let scale = |i: usize| if i == 0 { length } else { self.scales[i - 1] };
-        let parts: Vec<(f64, f64)> = (0..place.len())
-            .map(|i| ((b[i] - a[i]) / scale(i), (place[i] - a[i]) / scale(i)))
-            .filter(|(along, off)| along.is_finite() && off.is_finite())
+        let parts: Vec<(usize, (f64, f64))> = (0..place.len())
+            .map(|i| (i, ((b[i] - a[i]) / scale(i), (place[i] - a[i]) / scale(i))))
+            .filter(|(_, (along, off))| along.is_finite() && off.is_finite())
             .collect();
-        let sum = |f: &dyn Fn(&(f64, f64)) -> f64| parts.iter().map(f).sum::<f64>();
+        let sum = |f: &dyn Fn(&(f64, f64)) -> f64| parts.iter().map(|(_, p)| f(p)).sum::<f64>();
         let share =
             (sum(&|(along, off)| along * off) / sum(&|(along, _)| along * along)).clamp(0.0, 1.0);
-        let gap = (parts.iter()).fold(0.0, |most: f64, (along, off)| {
-            most.max((off - share * along).abs())
-        });
-        if gap > self.gap {
-            (self.gap, self.gap_at) = (gap, place[0]);
+        for (i, (along, off)) in parts {
+            self.widen((off - share * along).abs(), place[0], i.checked_sub(1));
+        }
+        for (excursion, v) in self.finer_excursions.iter_mut().zip(&place[1..]) {
+            excursion.see(*v, place[0]);
         }
         for (facts, v) in self.facts.iter_mut().zip(&place[1..]) {
             facts.miss(*v, place[0]);
+        }
+    }
+
+    fn widen(&mut self, share: f64, at: f64, column: Option<usize>) {
+        if share > self.gap.share {
+            self.gap = Gap { share, at, column };
         }
     }
 
@@ -742,9 +795,9 @@ impl Run {
             if first {
                 let change = if v.is_finite() { 0.0 } else { f64::NAN };
                 (facts.first, facts.change, facts.change_at) = (*v, change, row[0]);
+                self.excursions[i].start(*v, row[0]);
             } else {
-                let before = self.table[self.table.len() - width + 1 + i];
-                self.excursions[i].close(before, *v);
+                self.excursions[i].close(*v, row[0]);
             }
             facts.last = *v;
             facts.see(*v, row[0]);
@@ -785,11 +838,17 @@ impl Run {
         let own = &self.table[number * width..(number + 1) * width];
         let inputs = self.plan.inputs(row);
         let quantities = (self.plan.quantities.iter()).map(|q| q.tape.eval_scalar(&inputs));
-        let values = row[1..].iter().copied().chain(quantities);
+        let values: Vec<f64> = row[1..].iter().copied().chain(quantities).collect();
         let mut largest: f64 = 0.0;
-        for (i, (v, facts)) in values.zip(&mut self.facts).enumerate() {
+        for (i, (v, facts)) in values.iter().zip(&mut self.facts).enumerate() {
             let own = own[1 + i];
             if !v.is_finite() && !own.is_finite() {
+                continue;
+            }
+            facts.miss(*v, row[0]);
+            // A value in one of the runs only is no agreement, and no difference either.
+            if !v.is_finite() || !own.is_finite() {
+                largest = f64::INFINITY;
                 continue;
             }
             let difference = (v - own).abs();
@@ -797,13 +856,22 @@ impl Run {
                 (facts.difference, facts.difference_at) = (difference, row[0]);
             }
             let share = difference / self.scales[i];
-            // A value in one of the runs only is no agreement.
             largest = largest.max(if share.is_nan() { f64::INFINITY } else { share });
         }
         self.largest_share = self.largest_share.max(largest);
         self.disagreed |= largest > AGREEMENT;
-        if !self.disagreed {
-            self.agrees_until = self.table[number * width];
+        if self.disagreed {
+            return;
+        }
+        self.agrees_until = self.table[number * width];
+        for (i, v) in values.iter().enumerate() {
+            let excursion = &mut self.finer_excursions[i];
+            match number {
+                0 => excursion.start(*v, row[0]),
+                _ => excursion.close(*v, row[0]),
+            }
+            let (most, at) = (excursion.most / self.scales[i], excursion.at);
+            self.widen(most, at, Some(i));
         }
     }
 
@@ -902,7 +970,7 @@ impl Run {
         }
         let size = self.plan.rates.len() as f64;
         let used = self.main.as_ref().map_or(0, |m| m.progress().evaluations) as f64;
-        let least = 5000.0 * self.evaluations_per_step;
+        let least = FINER_STEPS * self.evaluations_per_step;
         let expected = size * least.max(used * growth(self.plan.control.method));
         if expected > self.most_comparison && !self.plan.always {
             self.left_out = true;
@@ -934,13 +1002,51 @@ impl Run {
     /// What the run itself knows about the line that joins its rows, as soon as all ranges are known.
     fn measure_line(&mut self) {
         self.scales = self.scales();
-        (self.gap, self.gap_at) = (0.0, self.plan.from);
-        for (excursion, scale) in self.excursions.iter().zip(&self.scales) {
-            let gap = excursion.most / scale;
-            if gap > self.gap {
-                (self.gap, self.gap_at) = (gap, excursion.at);
+        self.gap = Gap {
+            share: 0.0,
+            at: self.plan.from,
+            column: None,
+        };
+        for i in 0..self.scales.len() {
+            let Excursion { most, at, .. } = self.excursions[i];
+            self.widen(most / self.scales[i], at, Some(i));
+        }
+        for i in self.plan.rates.len()..self.scales.len() {
+            if let Some(time) = self.pole(i) {
+                self.widen(f64::INFINITY, time, Some(i));
             }
         }
+    }
+
+    /// The time of the row with the lowest or highest value of a quantity, if that is the value beside a pole. So
+    /// large a range hides everything else. Very close to the row, on the line on which the states move there, the
+    /// quantity falls back on both sides or goes on growing.
+    fn pole(&self, column: usize) -> Option<f64> {
+        let (states, width) = (self.plan.rates.len(), self.plan.width());
+        let quantity = &self.plan.quantities[column - states];
+        let limit = AGREEMENT * self.scales[column];
+        [1.0, -1.0].into_iter().find_map(|sign| {
+            let value = |row: &[f64]| sign * row[1 + column];
+            let rows = self.table.chunks_exact(width);
+            let (number, row) = (rows.enumerate())
+                .filter(|(_, row)| value(row).is_finite())
+                .max_by(|a, b| value(a.1).total_cmp(&value(b.1)))?;
+            let inputs = self.plan.inputs(&row[..=states]);
+            let rates = self.plan.rates_at(&inputs);
+            let beside = |side: f64| {
+                let by = side * BESIDE * self.interval;
+                let mut inputs = inputs.clone();
+                inputs[0] += by;
+                let moved = inputs[1..].iter_mut().zip(&rates);
+                moved.for_each(|(state, rate)| *state += by * rate);
+                sign * quantity.tape.eval_scalar(&inputs) - value(row)
+            };
+            let (before, after) = (beside(-1.0), beside(1.0));
+            let is_inside = number > 0 && number + 1 < self.table.len() / width;
+            let falls = before < -limit && after < -limit;
+            let grows = is_inside && (before > limit || after > limit);
+            (falls || grows).then_some(row[0])
+        })
     }
 
     /// For a state its range. For a quantity also the change that it makes at least if the states change by their
@@ -998,13 +1104,11 @@ impl Run {
     /// by [`Run::largest_share`] at the rows, and that is no fault of the line.
     pub fn is_followed(&self) -> bool {
         let differs = self.largest_share.max(0.0).min(AGREEMENT);
-        self.gap.is_nan() || self.gap <= FOLLOWED + differs
+        self.gap.share.is_nan() || self.gap.share <= FOLLOWED + differs
     }
 
-    /// Largest distance of the solution from the line that joins the rows, as a share of the range of a column or of
-    /// the length, and when. NaN before the end of the run.
-    pub fn gap(&self) -> (f64, f64) {
-        (self.gap, self.gap_at)
+    pub fn gap(&self) -> Gap {
+        self.gap
     }
 
     pub fn phase(&self) -> Phase {
@@ -1176,9 +1280,8 @@ impl Run {
             let taken = (self.phase > Phase::Running) as u8;
             let seen = self.facts.iter().zip(&self.excursions).flat_map(|(f, e)| {
                 let facts = [f.low, f.high, f.change, f.change_at, f.missing_at];
-                facts
-                    .into_iter()
-                    .chain([e.low, e.high, e.time, e.most, e.at])
+                let between = [e.from, e.low, e.high, e.fall, e.rise, e.time, e.most, e.at];
+                facts.into_iter().chain(between)
             });
             put(&seen.flat_map(f64::to_le_bytes).collect::<Vec<u8>>());
             put(&[ended as u8, taken]);
@@ -1213,7 +1316,7 @@ impl Run {
             Error::new(ErrorKind::Saved, message)
         };
         let Some(mut rest) = body.strip_prefix(MAGIC) else {
-            let earlier = body.starts_with(EARLIER);
+            let earlier = EARLIER.iter().any(|magic| body.starts_with(magic));
             return Err(if earlier { foreign() } else { damaged() });
         };
         let mut parts = Vec::new();
@@ -1281,15 +1384,16 @@ impl Run {
         }
         // What was seen between the rows. That the line is followed is looked at again by the finer run.
         let seen = numbers(seen);
-        if seen.len() != 10 * run.facts.len() {
+        if seen.len() != 13 * run.facts.len() {
             return Err(damaged());
         }
         let columns = run.facts.iter_mut().zip(&mut run.excursions);
-        for ((f, e), seen) in columns.zip(seen.chunks_exact(10)) {
+        for ((f, e), seen) in columns.zip(seen.chunks_exact(13)) {
             (f.low, f.high, f.change) = (seen[0], seen[1], seen[2]);
             (f.change_at, f.missing_at) = (seen[3], seen[4]);
-            (e.low, e.high, e.time) = (seen[5], seen[6], seen[7]);
-            (e.most, e.at) = (seen[8], seen[9]);
+            (e.from, e.low, e.high) = (seen[5], seen[6], seen[7]);
+            (e.fall, e.rise, e.time) = (seen[8], seen[9], seen[10]);
+            (e.most, e.at) = (seen[11], seen[12]);
             run.finite &= f.missing_at.is_nan();
         }
         let main = run.main.as_mut().ok_or_else(damaged)?;
@@ -1328,9 +1432,9 @@ fn is_same_run(a: &RunRequest, b: &RunRequest) -> bool {
         && (control(a), a.rates) == (control(b), b.rates)
 }
 
-const MAGIC: &[u8] = b"CRTRUN02";
-/// Had nothing about the places between the rows.
-const EARLIER: &[u8] = b"CRTRUN01";
+const MAGIC: &[u8] = b"CRTRUN03";
+/// Had nothing about the places between the rows, and then not whether a column goes back there.
+const EARLIER: [&[u8]; 2] = [b"CRTRUN01", b"CRTRUN02"];
 const ENDS: [Ended; 8] = [
     Ended::Not,
     Ended::Finished,
@@ -1665,10 +1769,10 @@ mod tests {
             rates: false,
             memory_limit: DEFAULT_MEMORY,
         };
-        // 5,000 steps with 6 evaluations of 2 formulas.
+        // 5,090.17 steps with 6 evaluations of 2 formulas.
         for (most, always, compared) in [
-            (60_000.0, false, true),
-            (59_999.0, false, false),
+            (61_083.0, false, true),
+            (61_082.0, false, false),
             (1.0, true, true),
         ] {
             request.always = always;

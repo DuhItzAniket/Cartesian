@@ -2,7 +2,7 @@
 import type { RunEnd, RunPart, RunWarning } from "../engine/types.ts";
 
 export const warningWords: Readonly<Record<RunWarning, { readonly word: string; readonly more: string }>> = {
-  stiff: { word: "Stiff", more: "Stability sets the steps. The implicit method needs far fewer." },
+  stiff: { word: "Stiff", more: "Stability sets the steps." },
   "ill-posed": { word: "Ill-posed", more: "The shortest waves grow fastest, so the grid decides." },
   boundary: { word: "Reflection at an end", more: "Something moves through an end that keeps its value." },
   degenerate: { word: "Diffusion vanishes", more: "Write it as a flux." },

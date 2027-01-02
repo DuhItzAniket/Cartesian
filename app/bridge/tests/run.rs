@@ -641,7 +641,7 @@ fn a_run_that_is_faster_than_its_rows_is_not_measured() {
         ("orbit", done(&with(3, ask(orbit, &[], 20.0))), 0.1),
     ];
     for (name, run, least) in &runs {
-        let (gap, at) = run.gap();
+        let (gap, at) = (run.gap().share, run.gap().at);
         println!("{name}: {gap:?} at {at}, {:?}", run.facts()[0]);
         assert!(!run.is_followed() && !run.is_measured(), "{name}");
         assert!(gap > *least && (0.0..=20.0).contains(&at), "{name}: {gap}");
@@ -661,6 +661,105 @@ fn a_run_that_is_faster_than_its_rows_is_not_measured() {
     }
 }
 
+/// A motion that is at its two ends in rows that follow each other stays between them, and goes there and back
+/// several times. What stands beside a slow state has to be seen as well, and so has a run without a finer one.
+#[test]
+fn a_motion_from_end_to_end_is_not_followed_by_its_rows() {
+    let first = |f: f64| format!("x' = -{:?} sin({:?} t); x(0) = 1", TAU * f, TAU * f);
+    let mains = |f: f64| format!("x' = -x/10; x(0) = 1; u = 325 cos({:?} t)", TAU * f);
+    let fading = "v' = -v/10; v(0) = 1; u = v cos(2π 50 t)";
+    let mut cases = vec![(first(12.5), 20.0, 100), (first(350.0), 20.0, 2000)];
+    for end in [60.0, 100.0, 140.0, 180.0, 300.0, 420.0, 1620.0] {
+        cases.push((mains(50.0), end, 2000));
+    }
+    cases.extend([300.0, 900.0, 2100.0].map(|end| (mains(50.0), end, 10_000)));
+    cases.push((mains(60.0), 50.0, 2000));
+    for f in [150.0, 250.0, 350.0] {
+        cases.push((mains(f), 20.0, 2000));
+    }
+    cases.push((fading.into(), 60.0, 2000));
+    for (text, end, rows) in &cases {
+        for (method, compare) in [
+            (Method::Explicit, true),
+            (Method::Implicit, true),
+            (Method::Explicit, false),
+        ] {
+            // Without a finer run only the steps see a motion, and those of a slow state do not see a fast quantity.
+            let beside = text.contains("u =");
+            if beside && !compare {
+                continue;
+            }
+            let run = done(&RunRequest {
+                rows: *rows,
+                method,
+                compare,
+                ..ask(text, &[], *end)
+            });
+            let gap = run.gap();
+            assert!(!run.is_measured(), "{text}, {end}, {rows}: {gap:?}");
+            assert!(gap.share > 0.05, "{text}, {end}, {rows}: {gap:?}");
+            assert_eq!(gap.column, Some(usize::from(beside)));
+        }
+    }
+    // A jump and a fast decay go one way, and so does a motion with rows enough.
+    for (text, end) in [
+        ("x' = -1000 x; x(0) = 1".to_string(), 2.0),
+        ("x' = 1000(1 - x^2); x(0) = -0.5".into(), 2.0),
+        ("x' = 1; x(0) = 0; u = tanh(1000(x - 7.003))".into(), 20.0),
+        (first(12.5), 1.0),
+        (mains(50.0), 0.5),
+    ] {
+        let run = done(&ask(&text, &[], end));
+        // The engine calls the fast ones stiff, which is another reason.
+        let stiff = run.counts().warnings > 0;
+        assert!(run.is_followed(), "{text}: {:?}", run.gap());
+        assert!(run.is_measured() != stiff, "{text}");
+    }
+}
+
+/// A row beside a pole gives a lowest or highest value of any size, and everything else is small against it.
+#[test]
+fn a_row_beside_a_pole_is_no_measured_range() {
+    let pole = |k: u32, power: u32| format!("x' = 1; x(0) = 0; q = 1/(x - {k})^{power}");
+    let mut cases: Vec<(String, f64)> = Vec::new();
+    for k in 1..20 {
+        cases.extend([(pole(k, 1), f64::from(k)), (pole(k, 2), f64::from(k))]);
+    }
+    cases.push(("x' = -x; x(0) = 1; q = 1/(t - 3.00003)".into(), 3.0));
+    cases.push(("x' = -x; x(0) = 1; q = ln(abs(t - 5.0000001))".into(), 5.0));
+    for (text, at) in &cases {
+        let run = done(&ask(text, &[], 20.0));
+        let (gap, missing) = (run.gap(), run.facts()[1].missing_at);
+        println!("{text}: {gap:?} {missing} {:?}", run.facts()[1]);
+        assert!(!run.is_measured(), "{text}: {:?}", run.facts()[1]);
+        // In some rows the quantity has no number at all, in one of the runs or in both.
+        assert!(gap.share > 0.01 || missing.is_finite(), "{text}: {gap:?}");
+        if missing.is_finite() || gap.share.is_infinite() {
+            let time = if missing.is_finite() { missing } else { gap.at };
+            near(time, *at, 1e-4);
+        }
+        let differs = run.facts()[1].difference;
+        assert!(differs.is_finite(), "{text}: {differs}");
+    }
+    // Corners, a smooth end and a fast decay have their lowest and highest values in rows as well.
+    for text in [
+        "x' = 1; x(0) = 0; q = abs(x - 11)",
+        "x' = 1; x(0) = 0; q = sqrt(abs(x - 11))",
+        "x' = 1; x(0) = 0; q = 1/(x + 0.01)",
+        "x' = 1; x(0) = 0; q = exp(-1000 x)",
+        "x'' = -x; x(0) = 1; x'(0) = 0; q = x^2",
+        "x' = 1; x(0) = 0; q = 1/(1 + (x - 11)^2/0.01)",
+    ] {
+        let run = done(&ask(text, &[], 20.0));
+        assert!(
+            run.is_measured(),
+            "{text}: {:?} {:?}",
+            run.gap(),
+            run.facts()
+        );
+    }
+}
+
 /// Without a comparison the run itself tells it, however its end is reached.
 #[test]
 fn a_run_without_a_finer_one_knows_its_rows_too() {
@@ -670,7 +769,11 @@ fn a_run_without_a_finer_one_knows_its_rows_too() {
             compare: false,
             ..ask(&system, &[], 5.0)
         });
-        assert!(!run.is_followed() && run.gap().0 > 0.05, "{:?}", run.gap());
+        assert!(
+            !run.is_followed() && run.gap().share > 0.05,
+            "{:?}",
+            run.gap()
+        );
     }
     // A solution that leaves every scale and one that jumps within a row follow their lines.
     for text in ["y' = y^2; y(0) = 1", "x' = 1000(1 - x^2); x(0) = -0.5"] {

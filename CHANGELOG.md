@@ -21,7 +21,7 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 - Letters in menus are set as in formulas. A menu that is longer than the window ends in the middle of an entry and fades, so that nobody takes its border for the end.
 - The device check compares the eleven stored runs, within 1e-9 and not bit by bit.
 - **Corrected after three reviews** (2 January 2027, before any release):
-  - A run that is faster than its rows was drawn as a slow one and called Measured. The solution is now looked at between the rows; if it leaves the line, the run is a Preview with "rows too far apart". Lowest and highest values are those of the solution.
+  - A run that is faster than its rows was drawn as a slow one and called Measured. The solution is now looked at between the rows; if it leaves the line, the run is a Preview with "rows too far apart", also if it goes there and back between two rows. A quantity whose lowest or highest value stands beside a pole "may be unbounded". Otherwise lowest and highest values are those of the solution.
   - After Stop a run was still said to be compared, its caption named an end that was not reached, and a quantity without a value was said to be a disagreement. Each has words of its own now. Where a right side has no value, the rate is named and not the unknown.
   - Every law says that another form can fit, and one whose constants the data leave open says that. "No dependence on x" is "no clear dependence on x", and an explained share of 0 has no sign.
   - While somebody types in Simulate, path, view and arrows stay, and the words go until a pause, in the plane too. Play keeps its place. On phones every limit of a run is seen, and no handle lies under a tool.

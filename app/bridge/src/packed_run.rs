@@ -20,11 +20,11 @@
 //!   the run and of the finer one (bits of `CartesianSimWarning`), rows computed, first row here, rows here,
 //!   numbers per row, number of facts, flags (1 done, 2 measured, 4 library functions, 8 the last row lies off
 //!   the raster, 16 the finer run was left out because it would take too long, 32 implicit method, 64 the line between the rows is not the
-//!   solution), failed state plus 1 or 0, and three zeros.
+//!   solution), failed state plus 1 or 0, state or quantity that is farthest from that line plus 1 or 0, and two zeros.
 //! - 12 numbers, NaN while unknown: share, time, last step, limit of the step (infinity for equations), time
 //!   of the finer run, time of the end, the same of the finer run, time up to which both agree, largest
 //!   difference as a share of the range of its state, distance of the rows, largest distance of the solution from
-//!   the line that joins them as a share of a range or of the length, and its time.
+//!   the line that joins them as a share of a range or of the length (infinity beside a pole), and its time.
 //! - 8 words of 64 bits: steps, rejected steps, evaluations, steps at the limit; the same of the finer run.
 //! - For every state and quantity 9 numbers: lowest, highest, first and last value, largest change from the
 //!   first and its time, largest difference to the finer run and its time, first time without a value.
@@ -286,7 +286,8 @@ fn encode_part(run: &Run, first: u32, most: u32) -> Result<Vec<u8>, Error> {
     let counts = [computed, first, rows.len() / width, width, facts.len()];
     put_words(&mut out, &counts.map(|n| n as u32));
     let failed = run.failed().map_or(0, |i| i as u32 + 1);
-    put_words(&mut out, &[flags, failed, 0, 0, 0]);
+    let farthest = run.gap().column.map_or(0, |i| i as u32 + 1);
+    put_words(&mut out, &[flags, failed, farthest, 0, 0]);
     let at_end = |ended: Ended, time: f64| if ended == Ended::Not { f64::NAN } else { time };
     put_numbers(
         &mut out,
@@ -301,8 +302,8 @@ fn encode_part(run: &Run, first: u32, most: u32) -> Result<Vec<u8>, Error> {
             run.agrees_until(),
             run.largest_share(),
             run.interval,
-            run.gap().0,
-            run.gap().1,
+            run.gap().share,
+            run.gap().at,
         ],
     );
     for Counts {

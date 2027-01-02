@@ -76,7 +76,7 @@
           <dt class="what">Largest change from the start</dt><dd></dd>
           {#each quantities as c (c.name)}
             <dt>{#if hasMath()}<Formula tree={c.tree} />{:else}{lineOf(c.tree)}{/if}</dt>
-            <dd>{#if factOf(c)!.change >= 0}{atMost(factOf(c)!.change)}{:else}{"\u2013"}{/if}</dd>
+            <dd>{Number.isNaN(factOf(c)!.change) ? "\u2013" : atMost(factOf(c)!.change)}</dd>
           {/each}
         </dl>
       {/if}

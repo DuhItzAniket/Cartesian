@@ -141,9 +141,14 @@ export interface RunPart extends Provenance {
   readonly offRaster: boolean;
   /** The solution follows the line that joins the rows. False: it is faster than they are, and the line is another curve. */
   readonly followed: boolean;
-  /** Its largest distance from that line, as a share of a range or of the length, and when. Null before the end. */
+  /**
+   * Its largest distance from that line, as a share of a range or of the length, and when. Null before the end. Infinite if
+   * the lowest or highest value of a quantity is that of a pole beside a row.
+   */
   readonly gap: number | null;
   readonly gapAt: number | null;
+  /** Index of the state or quantity that is so far away, or null for the time. */
+  readonly gapOf: number | null;
   /** Index of the state at which the run failed, or null. */
   readonly failed: number | null;
   readonly counts: RunCounts;

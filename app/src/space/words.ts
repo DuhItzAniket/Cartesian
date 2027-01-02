@@ -5,6 +5,7 @@ import { count } from "../plot/words.ts";
 const raised: Record<string, string> = { "-": "\u207b", 0: "\u2070", 1: "\u00b9", 2: "\u00b2", 3: "\u00b3", 4: "\u2074", 5: "\u2075", 6: "\u2076", 7: "\u2077", 8: "\u2078", 9: "\u2079" };
 
 export const number = (v: number, digits = 6) => {
+  if (!Number.isFinite(v)) return "\u2013";
   const rounded = Number(v.toPrecision(digits));
   const minus = (text: string) => text.replaceAll("-", "\u2212");
   if (Math.abs(rounded) < 1e7 && (rounded === 0 || Math.abs(rounded) >= 1e-4)) return minus(String(rounded));
@@ -19,6 +20,7 @@ export const seenFrom = ({ direction, elevation }: { readonly direction: number;
 /** Two significant digits, rounded up, because "at most" stands before the number. */
 export function atMost(value: number): string {
   if (!(value > 0)) return "0";
+  if (value === Infinity) return number(value);
   const power = 10 ** (Math.floor(Math.log10(value)) - 1);
   const digits = Math.ceil(value / power - 1e-9);
   return number(digits * power, 3);
